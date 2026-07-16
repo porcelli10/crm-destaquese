@@ -23,6 +23,7 @@ type IndexQuery = {
   queueIds: string;
   tags: string;
   users: string;
+  isGroup?: string;
 };
 
 interface TicketData {
@@ -47,7 +48,8 @@ export const index = async (req: Request, res: Response): Promise<Response> => {
     queueIds: queueIdsStringified,
     tags: tagIdsStringified,
     users: userIdsStringified,
-    withUnreadMessages
+    withUnreadMessages,
+    isGroup
   } = req.query as IndexQuery;
 
   const userId = req.user.id;
@@ -81,6 +83,7 @@ export const index = async (req: Request, res: Response): Promise<Response> => {
     userId,
     queueIds,
     withUnreadMessages,
+    isGroup,
     companyId,
 
 

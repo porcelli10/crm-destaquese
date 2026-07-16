@@ -163,6 +163,7 @@ const TicketsListCustom = (props) => {
     selectedQueueIds,
     updateCount,
     style,
+    isGroup,
   } = props;
   const classes = useStyles();
   const [pageNumber, setPageNumber] = useState(1);
@@ -175,7 +176,7 @@ const TicketsListCustom = (props) => {
   useEffect(() => {
     dispatch({ type: "RESET" });
     setPageNumber(1);
-  }, [status, searchParam, dispatch, showAll, tags, users, selectedQueueIds]);
+  }, [status, searchParam, dispatch, showAll, tags, users, selectedQueueIds, isGroup]);
 
   const { tickets, hasMore, loading } = useTickets({
     pageNumber,
@@ -185,6 +186,7 @@ const TicketsListCustom = (props) => {
     tags: JSON.stringify(tags),
     users: JSON.stringify(users),
     queueIds: JSON.stringify(selectedQueueIds),
+    isGroup,
   });
 
   useEffect(() => {
@@ -204,9 +206,17 @@ const TicketsListCustom = (props) => {
     const companyId = localStorage.getItem("companyId");
     const socket = socketManager.getSocket(companyId);
 
+    // Respeita o filtro de grupo da aba: "true" só grupos, "false" só não-grupos.
+    const matchesGroupFilter = (ticket) => {
+      if (isGroup === "true") return ticket.isGroup === true;
+      if (isGroup === "false") return !ticket.isGroup;
+      return true;
+    };
+
     const shouldUpdateTicket = (ticket) =>
       (!ticket.userId || ticket.userId === user?.id || showAll) &&
-      (!ticket.queueId || selectedQueueIds.indexOf(ticket.queueId) > -1);
+      (!ticket.queueId || selectedQueueIds.indexOf(ticket.queueId) > -1) &&
+      matchesGroupFilter(ticket);
 
     const notBelongsToUserQueues = (ticket) =>
       ticket.queueId && selectedQueueIds.indexOf(ticket.queueId) === -1;
@@ -274,7 +284,7 @@ const TicketsListCustom = (props) => {
     return () => {
       socket.disconnect();
     };
-  }, [status, showAll, user, selectedQueueIds, tags, users, profile, queues, socketManager]);
+  }, [status, showAll, user, selectedQueueIds, tags, users, profile, queues, socketManager, isGroup]);
 
   useEffect(() => {
     if (typeof updateCount === "function") {

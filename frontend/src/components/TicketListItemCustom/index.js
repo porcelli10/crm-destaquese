@@ -515,7 +515,7 @@ const useStyles = makeStyles((theme) => ({
 
         </ListItemSecondaryAction>
         <span className={classes.secondaryContentSecond} >
-          {ticket.status === "pending" && (
+          {ticket.status === "pending" && !ticket.isGroup && (
             <ButtonWithSpinner
               //color="primary"
               style={{ backgroundColor: 'green', color: 'white', padding: '0px', bottom: '17px', borderRadius: '6px', left: '8px', fontSize: '0.6rem' }}
@@ -530,7 +530,7 @@ const useStyles = makeStyles((theme) => ({
             </ButtonWithSpinner>
 
           )}
-          {(ticket.status !== "closed") && (
+          {(ticket.status !== "closed") && !ticket.isGroup && (
             <ButtonWithSpinner
               //color="primary"
               style={{ backgroundColor: 'red', color: 'white', padding: '0px', bottom: '0px', borderRadius: '6px', left: '8px', fontSize: '0.6rem' }}

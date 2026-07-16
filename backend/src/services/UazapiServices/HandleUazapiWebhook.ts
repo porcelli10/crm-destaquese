@@ -11,6 +11,7 @@ import Message from "../../models/Message";
 import Contact from "../../models/Contact";
 import CreateOrUpdateContactService from "../ContactServices/CreateOrUpdateContactService";
 import FindOrCreateTicketService from "../TicketServices/FindOrCreateTicketService";
+import UpdateTicketService from "../TicketServices/UpdateTicketService";
 import CreateMessageService from "../MessageServices/CreateMessageService";
 import { stopUazapiPoller } from "./StartUazapiSession";
 import { getGroupInfo } from "./uazapiApi";
@@ -255,6 +256,18 @@ const handleIncomingMessage = async (
       await ticket.update({
         lastMessage: persistBody || (mediaFileName ? "📎 mídia" : "")
       });
+
+      // Resposta genuína do dono pelo celular (não é eco de um envio nosso pela
+      // API): aceita o ticket automaticamente (pending → open = "atendendo"),
+      // o que dispara ticket.accepted e pausa a IA — espelha o iaSolution.
+      // Só em conversas privadas; grupos não têm fluxo de aceitar.
+      if (fromMe && !isGroup && ticket.status === "pending") {
+        await UpdateTicketService({
+          ticketData: { status: "open" },
+          ticketId: ticket.id,
+          companyId
+        });
+      }
     }
 
     // Encaminha ao agente APENAS mensagens que NÃO são de grupo — recebidas e

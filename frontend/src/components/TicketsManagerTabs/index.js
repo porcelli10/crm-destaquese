@@ -10,6 +10,7 @@ import Tab from "@material-ui/core/Tab";
 import Badge from "@material-ui/core/Badge";
 import MoveToInboxIcon from "@material-ui/icons/MoveToInbox";
 import CheckBoxIcon from "@material-ui/icons/CheckBox";
+import GroupIcon from "@material-ui/icons/Group";
 
 import FormControlLabel from "@material-ui/core/FormControlLabel";
 import Switch from "@material-ui/core/Switch";
@@ -278,6 +279,12 @@ const TicketsManagerTabs = () => {
             label={i18n.t("tickets.tabs.closed.title")}
             classes={{ root: classes.tab }}
           />
+          <Tab
+            value={"group"}
+            icon={<GroupIcon />}
+            label={"Grupos"}
+            classes={{ root: classes.tab }}
+          />
         </Tabs>
       </Paper>
       <Paper square elevation={0} className={classes.ticketOptionsBox}>
@@ -353,12 +360,14 @@ const TicketsManagerTabs = () => {
           <TicketsList
             status="open"
             showAll={showAllTickets}
+            isGroup="false"
             selectedQueueIds={selectedQueueIds}
             updateCount={(val) => setOpenCount(val)}
             style={applyPanelStyle("open")}
           />
           <TicketsList
             status="pending"
+            isGroup="false"
             selectedQueueIds={selectedQueueIds}
             updateCount={(val) => setPendingCount(val)}
             style={applyPanelStyle("pending")}
@@ -369,6 +378,15 @@ const TicketsManagerTabs = () => {
         <TicketsList
           status="closed"
           showAll={true}
+          isGroup="false"
+          selectedQueueIds={selectedQueueIds}
+        />
+      </TabPanel>
+      <TabPanel value={tab} name="group" className={classes.ticketsWrapper}>
+        <TicketsList
+          status="pending"
+          showAll={true}
+          isGroup="true"
           selectedQueueIds={selectedQueueIds}
         />
       </TabPanel>
@@ -380,6 +398,7 @@ const TicketsManagerTabs = () => {
         <TicketsList
           searchParam={searchParam}
           showAll={true}
+          isGroup="false"
           tags={selectedTags}
           users={selectedUsers}
           selectedQueueIds={selectedQueueIds}

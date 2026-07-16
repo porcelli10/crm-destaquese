@@ -25,6 +25,7 @@ interface Request {
   tags: number[];
   users: number[];
   companyId: number;
+  isGroup?: string;
 }
 
 interface Response {
@@ -45,7 +46,8 @@ const ListTicketsService = async ({
   showAll,
   userId,
   withUnreadMessages,
-  companyId
+  companyId,
+  isGroup
 }: Request): Promise<Response> => {
   let whereCondition: Filterable["where"] = {
     [Op.or]: [{ userId }, { status: "pending" }],
@@ -205,6 +207,16 @@ const ListTicketsService = async ({
         [Op.in]: ticketsIntersection
       }
     };
+  }
+
+  // Filtro de grupos (aba "Grupos" x abas normais). Aplicado por último para
+  // não ser descartado pelos blocos acima que reatribuem whereCondition.
+  //  - "true":  só tickets de grupo
+  //  - "false": exclui grupos (isGroup false ou null)
+  if (isGroup === "true") {
+    whereCondition = { ...whereCondition, isGroup: true };
+  } else if (isGroup === "false") {
+    whereCondition = { ...whereCondition, isGroup: { [Op.not]: true } };
   }
 
   const limit = 40;

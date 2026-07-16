@@ -131,7 +131,7 @@ const TicketActionButtonsCustom = ({ ticket }) => {
 					/>
 				</>
 			)}
-			{ticket.status === "pending" && (
+			{ticket.status === "pending" && !ticket.isGroup && (
 				<ButtonWithSpinner
 					loading={loading}
 					size="small"
