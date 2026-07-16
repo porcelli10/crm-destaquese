@@ -24,7 +24,8 @@ const CheckContactNumber = async (
   if (
     defaultWhatsapp.channel === "official" ||
     defaultWhatsapp.channel === "hub" ||
-    defaultWhatsapp.channel === "iasolution"
+    defaultWhatsapp.channel === "iasolution" ||
+    defaultWhatsapp.channel === "uazapi"
   ) {
     return { jid: `${number}@s.whatsapp.net`, exists: true };
   }

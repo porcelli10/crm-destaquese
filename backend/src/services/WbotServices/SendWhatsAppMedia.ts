@@ -12,6 +12,7 @@ import formatBody from "../../helpers/Mustache";
 import SendMediaMessageOfficial from "../WABAServices/SendMediaMessageOfficial";
 import SendMediaMessageHub from "../HubServices/SendMediaMessageHub";
 import SendMediaMessageIaSolution from "../IaSolutionServices/SendMediaMessageIaSolution";
+import SendMediaMessageUazapi from "../UazapiServices/SendMediaMessageUazapi";
 
 interface Request {
   media: Express.Multer.File;
@@ -137,6 +138,12 @@ const SendWhatsAppMedia = async ({
   // Canal iaSolution Hub (WhatsApp Cloud API): envia via API REST do iaSolution
   if (ticket.whatsapp?.channel === "iasolution") {
     await SendMediaMessageIaSolution({ media, ticket, body });
+    return {} as WAMessage;
+  }
+
+  // Canal uazapi (uazapiGO): envia via API REST do uazapi
+  if (ticket.whatsapp?.channel === "uazapi") {
+    await SendMediaMessageUazapi({ media, ticket, body });
     return {} as WAMessage;
   }
 

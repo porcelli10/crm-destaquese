@@ -13,7 +13,8 @@ const CheckIsValidContact = async (
   if (
     defaultWhatsapp.channel === "official" ||
     defaultWhatsapp.channel === "hub" ||
-    defaultWhatsapp.channel === "iasolution"
+    defaultWhatsapp.channel === "iasolution" ||
+    defaultWhatsapp.channel === "uazapi"
   ) {
     return;
   }

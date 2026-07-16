@@ -70,7 +70,14 @@ const QrcodeModal = ({ open, onClose, whatsAppId }) => {
           </div>
           <div>
             {qrCode ? (
-              <QRCode value={qrCode} size={256} />
+              // Canais que já entregam o QR como imagem (ex.: uazapi, em
+              // data:image/png;base64,...) são renderizados como <img>; o
+              // baileys entrega a string crua, que o qrcode.react codifica.
+              qrCode.startsWith("data:image") ? (
+                <img src={qrCode} alt="QR Code" width={256} height={256} />
+              ) : (
+                <QRCode value={qrCode} size={256} />
+              )
             ) : (
               <span>{i18n.t("qrCodeModal.waiting")}</span>
             )}

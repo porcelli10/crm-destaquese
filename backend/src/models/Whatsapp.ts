@@ -114,6 +114,15 @@ class Whatsapp extends Model<Whatsapp> {
   @Column(DataType.TEXT)
   iasolutionToken: string;
 
+  // Credenciais do canal uazapi (uazapiGO) — usadas quando channel === "uazapi".
+  // O servidor/admintoken são globais (env); guardamos aqui o token e o id da
+  // instância criada para esta conexão.
+  @Column(DataType.TEXT)
+  uazapiToken: string;
+
+  @Column
+  uazapiInstanceId: string;
+
   @Default(false)
   @AllowNull
   @Column

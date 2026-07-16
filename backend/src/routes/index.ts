@@ -39,6 +39,7 @@ import officialTemplateRoutes from "./officialTemplateRoutes";
 import embeddedSignupRoutes from "./embeddedSignupRoutes";
 import hubWebhookRoutes from "./hubWebhookRoutes";
 import iasolutionWebhookRoutes from "./iasolutionWebhookRoutes";
+import uazapiWebhookRoutes from "./uazapiWebhookRoutes";
 import kanbanAutomationRoutes from "./kanbanAutomationRoutes";
 import kanbanCustomFieldRoutes from "./kanbanCustomFieldRoutes";
 const routes = Router();
@@ -90,6 +91,9 @@ routes.use("/hub-webhook", hubWebhookRoutes);   // Webhook cadastrado no painel 
 
 // iaSolution Hub (WhatsApp Cloud API) — URL inclui o id da conexão
 routes.use("/iasolution-webhook", iasolutionWebhookRoutes);
+
+// uazapi (uazapiGO — WhatsApp via QR Code) — URL inclui o id da conexão
+routes.use("/uazapi-webhook", uazapiWebhookRoutes);
 
 // Automações do Kanban (por coluna)
 routes.use(kanbanAutomationRoutes);

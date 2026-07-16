@@ -1,0 +1,163 @@
+import axios, { AxiosInstance } from "axios";
+import { logger } from "../../utils/logger";
+
+// Cliente de baixo nível da API uazapiGO (https://docs.uazapi.com).
+// Servidor e admintoken são globais, vindos do ambiente:
+//   UAZAPI_URL         ex.: https://destaqueseagora.uazapi.com
+//   UAZAPI_ADMIN_TOKEN token de administrador (cria/lista instâncias)
+// Cada instância tem seu próprio token (header "token"), guardado em
+// Whatsapp.uazapiToken.
+
+const UAZAPI_URL = (process.env.UAZAPI_URL || "").replace(/\/+$/, "");
+const UAZAPI_ADMIN_TOKEN = process.env.UAZAPI_ADMIN_TOKEN || "";
+
+export const isUazapiConfigured = (): boolean =>
+  Boolean(UAZAPI_URL && UAZAPI_ADMIN_TOKEN);
+
+export interface UazapiInstance {
+  id?: string;
+  token?: string;
+  status?: string;
+  paircode?: string;
+  qrcode?: string;
+  name?: string;
+  owner?: string;
+  profileName?: string;
+  [key: string]: any;
+}
+
+export interface UazapiStatus {
+  connected?: boolean;
+  loggedIn?: boolean;
+  jid?: string | null;
+}
+
+const api = (): AxiosInstance =>
+  axios.create({
+    baseURL: UAZAPI_URL,
+    timeout: 45000,
+    headers: { "Content-Type": "application/json" }
+  });
+
+/**
+ * Cria uma nova instância no servidor uazapi (usa o admintoken).
+ * Retorna o objeto com `token` (token da instância) e `instance.id`.
+ */
+export const createInstance = async (
+  name: string
+): Promise<{ token: string; instance: UazapiInstance }> => {
+  const { data } = await api().post(
+    "/instance/create",
+    { name },
+    { headers: { admintoken: UAZAPI_ADMIN_TOKEN } }
+  );
+  const token = data?.token || data?.instance?.token;
+  return { token, instance: data?.instance || {} };
+};
+
+/**
+ * Conecta a instância ao WhatsApp. Sem `phone`, retorna o QR Code
+ * (instance.qrcode em base64 data-uri). Com `phone`, usa pairing code.
+ */
+export const connectInstance = async (
+  token: string,
+  phone?: string
+): Promise<{
+  connected: boolean;
+  loggedIn: boolean;
+  instance: UazapiInstance;
+}> => {
+  const { data } = await api().post(
+    "/instance/connect",
+    phone ? { phone } : {},
+    { headers: { token } }
+  );
+  return {
+    connected: Boolean(data?.connected),
+    loggedIn: Boolean(data?.loggedIn),
+    instance: data?.instance || {}
+  };
+};
+
+/**
+ * Consulta o status da instância. `status.connected && status.loggedIn`
+ * indica conexão ativa; `instance.owner` traz o número conectado.
+ */
+export const getInstanceStatus = async (
+  token: string
+): Promise<{ status: UazapiStatus; instance: UazapiInstance }> => {
+  const { data } = await api().get("/instance/status", { headers: { token } });
+  return { status: data?.status || {}, instance: data?.instance || {} };
+};
+
+/**
+ * Garante que o webhook da instância aponte para a nossa URL (idempotente):
+ * se já existir um webhook com a mesma URL, não recria.
+ */
+export const ensureWebhook = async (
+  token: string,
+  url: string,
+  events: string[]
+): Promise<void> => {
+  try {
+    const { data } = await api().get("/webhook", { headers: { token } });
+    const existing = Array.isArray(data) ? data : [];
+    const already = existing.find((w: any) => w?.url === url);
+    if (already) return;
+  } catch (err) {
+    logger.warn(`Uazapi ensureWebhook GET falhou, tentando criar: ${err}`);
+  }
+
+  await api().post(
+    "/webhook",
+    {
+      url,
+      events,
+      enabled: true,
+      action: "add",
+      addUrlEvents: false,
+      addUrlTypesMessages: false
+    },
+    { headers: { token } }
+  );
+};
+
+/** Desconecta e deleta a instância no uazapi (limpeza ao remover a conexão). */
+export const deleteInstance = async (token: string): Promise<void> => {
+  await api().delete("/instance", { headers: { token } });
+};
+
+/** Envia uma mensagem de texto. `number` pode ser o telefone (ex.: 5511...). */
+export const sendText = async (
+  token: string,
+  number: string,
+  text: string,
+  options: Record<string, any> = {}
+): Promise<any> => {
+  const { data } = await api().post(
+    "/send/text",
+    { number, text, ...options },
+    { headers: { token } }
+  );
+  return data;
+};
+
+/**
+ * Envia mídia. `type` = image|video|audio|ptt|document|sticker.
+ * `file` é uma URL pública (ou base64). `docName` só para document.
+ */
+export const sendMedia = async (
+  token: string,
+  number: string,
+  type: string,
+  file: string,
+  text = "",
+  docName = ""
+): Promise<any> => {
+  const body: Record<string, any> = { number, type, file, text };
+  if (docName) body.docName = docName;
+  const { data } = await api().post("/send/media", body, {
+    headers: { token }
+  });
+  return data;
+};

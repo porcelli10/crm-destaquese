@@ -409,6 +409,7 @@ const WhatsAppModal = ({ open, onClose, whatsAppId }) => {
                     <MenuItem value="official">WhatsApp API Oficial (Meta Cloud)</MenuItem>
                     <MenuItem value="hub">Hub NotificaMe (WhatsApp / Facebook / Instagram)</MenuItem>
                     <MenuItem value="iasolution">iaSolution Hub (WhatsApp)</MenuItem>
+                    <MenuItem value="uazapi">WhatsApp (uazapi — QR Code)</MenuItem>
                   </Field>
                 </FormControl>
                 {values.channel === "official" && (
@@ -648,6 +649,24 @@ const WhatsAppModal = ({ open, onClose, whatsAppId }) => {
                       </div>
                     )}
                   </>
+                )}
+                {values.channel === "uazapi" && (
+                  <div
+                    style={{
+                      border: "1px solid #682EE3",
+                      borderRadius: 8,
+                      padding: "12px 16px",
+                      margin: "8px 0 4px",
+                      fontSize: 13,
+                    }}
+                  >
+                    Conexão via <strong>QR Code</strong>. Dê um nome à conexão e
+                    clique em <strong>Salvar</strong>: o QR Code aparecerá na tela
+                    de Conexões. Abra o WhatsApp no celular em{" "}
+                    <strong>Aparelhos conectados &gt; Conectar um aparelho</strong>{" "}
+                    e escaneie. O servidor uazapi já está configurado no sistema —
+                    não é preciso informar tokens aqui.
+                  </div>
                 )}
                 <div>
                   <Field

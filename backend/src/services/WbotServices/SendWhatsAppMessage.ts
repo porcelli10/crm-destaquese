@@ -10,6 +10,7 @@ import formatBody from "../../helpers/Mustache";
 import SendTextMessageOfficial from "../WABAServices/SendTextMessageOfficial";
 import SendTextMessageHub from "../HubServices/SendTextMessageHub";
 import SendTextMessageIaSolution from "../IaSolutionServices/SendTextMessageIaSolution";
+import SendTextMessageUazapi from "../UazapiServices/SendTextMessageUazapi";
 
 interface Request {
   body: string;
@@ -37,6 +38,12 @@ const SendWhatsAppMessage = async ({
   // Canal iaSolution Hub (WhatsApp Cloud API): envia via API REST do iaSolution
   if (ticket.whatsapp?.channel === "iasolution") {
     await SendTextMessageIaSolution({ body, ticket });
+    return {} as WAMessage;
+  }
+
+  // Canal uazapi (uazapiGO): envia via API REST do uazapi
+  if (ticket.whatsapp?.channel === "uazapi") {
+    await SendTextMessageUazapi({ body, ticket });
     return {} as WAMessage;
   }
 

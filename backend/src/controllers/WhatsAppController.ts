@@ -8,6 +8,9 @@ import DeleteWhatsAppService from "../services/WhatsappService/DeleteWhatsAppSer
 import ListWhatsAppsService from "../services/WhatsappService/ListWhatsAppsService";
 import ShowWhatsAppService from "../services/WhatsappService/ShowWhatsAppService";
 import UpdateWhatsAppService from "../services/WhatsappService/UpdateWhatsAppService";
+import { deleteInstance } from "../services/UazapiServices/uazapiApi";
+import { stopUazapiPoller } from "../services/UazapiServices/StartUazapiSession";
+import { logger } from "../utils/logger";
 
 interface WhatsappData {
   name: string;
@@ -184,7 +187,19 @@ export const remove = async (
   const { whatsappId } = req.params;
   const { companyId } = req.user;
 
-  await ShowWhatsAppService(whatsappId, companyId);
+  const whatsapp = await ShowWhatsAppService(whatsappId, companyId);
+
+  // Canal uazapi: para o polling e deleta a instância no servidor uazapi.
+  if (whatsapp.channel === "uazapi") {
+    stopUazapiPoller(+whatsappId);
+    if (whatsapp.uazapiToken) {
+      try {
+        await deleteInstance(whatsapp.uazapiToken);
+      } catch (err) {
+        logger.warn(`Falha ao deletar instância uazapi (wpp ${whatsappId}): ${err}`);
+      }
+    }
+  }
 
   await DeleteWhatsAppService(whatsappId);
   removeWbot(+whatsappId);

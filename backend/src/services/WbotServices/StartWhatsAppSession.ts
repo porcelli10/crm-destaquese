@@ -5,11 +5,19 @@ import { getIO } from "../../libs/socket";
 import wbotMonitor from "./wbotMonitor";
 import { logger } from "../../utils/logger";
 import * as Sentry from "@sentry/node";
+import { StartUazapiSession } from "../UazapiServices/StartUazapiSession";
 
 export const StartWhatsAppSession = async (
   whatsapp: Whatsapp,
   companyId: number
 ): Promise<void> => {
+  // Canal uazapi (uazapiGO): gateway HTTP com conexão via QR Code no painel.
+  // Cria/conecta a instância e faz polling do status até conectar.
+  if (whatsapp.channel === "uazapi") {
+    await StartUazapiSession(whatsapp);
+    return;
+  }
+
   // Canais baseados em token (API Oficial Meta Cloud, Hub NotificaMe e
   // iaSolution): não há sessão Baileys nem QR Code, marcamos CONNECTED direto.
   if (
