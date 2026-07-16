@@ -11,6 +11,7 @@ import Message from "../../models/Message";
 import CreateOrUpdateContactService from "../ContactServices/CreateOrUpdateContactService";
 import FindOrCreateTicketService from "../TicketServices/FindOrCreateTicketService";
 import CreateMessageService from "../MessageServices/CreateMessageService";
+import isSafePublicUrl from "../../helpers/isSafePublicUrl";
 
 const publicFolder = path.resolve(__dirname, "..", "..", "..", "public");
 
@@ -74,6 +75,11 @@ const downloadAndStoreMedia = async (
   fileUrl: string,
   mimeType?: string
 ): Promise<string | null> => {
+  // Anti-SSRF: só baixa de URLs públicas (bloqueia IPs internos/metadata).
+  if (!(await isSafePublicUrl(fileUrl))) {
+    logger.warn(`Hub: URL de mídia bloqueada (SSRF): ${fileUrl}`);
+    return null;
+  }
   try {
     const { data } = await axios.get(fileUrl, {
       responseType: "arraybuffer",

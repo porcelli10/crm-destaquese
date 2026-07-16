@@ -15,14 +15,16 @@ import { logger } from "../utils/logger";
  * conexão oficial.
  */
 export const index = async (req: Request, res: Response): Promise<Response> => {
-  const VERIFY_TOKEN = process.env.VERIFY_TOKEN || "whaticket";
+  // Sem default público: se VERIFY_TOKEN não estiver setado, o token global
+  // simplesmente não é aceito (fail-closed); tokens por conexão continuam válidos.
+  const VERIFY_TOKEN = process.env.VERIFY_TOKEN;
 
   const mode = req.query["hub.mode"];
   const token = req.query["hub.verify_token"];
   const challenge = req.query["hub.challenge"];
 
   if (mode === "subscribe" && token) {
-    let valid = token === VERIFY_TOKEN;
+    let valid = Boolean(VERIFY_TOKEN) && token === VERIFY_TOKEN;
 
     if (!valid) {
       const found = await Whatsapp.findOne({

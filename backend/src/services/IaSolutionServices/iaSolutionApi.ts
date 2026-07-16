@@ -1,5 +1,6 @@
 import axios from "axios";
 import Whatsapp from "../../models/Whatsapp";
+import isSafePublicUrl from "../../helpers/isSafePublicUrl";
 
 /**
  * Cliente HTTP para o iaSolution Hub (wrapper da WhatsApp Cloud API).
@@ -207,6 +208,10 @@ export const downloadIaSolutionMedia = async (
   whatsapp: Whatsapp,
   downloadUrl: string
 ): Promise<{ buffer: Buffer; mimeType: string }> => {
+  // Anti-SSRF: não baixar (nem enviar o Bearer do canal) para hosts internos.
+  if (!(await isSafePublicUrl(downloadUrl))) {
+    throw new Error(`iaSolution: URL de mídia bloqueada (SSRF): ${downloadUrl}`);
+  }
   const { data, headers } = await axios.get(downloadUrl, {
     headers: { Authorization: `Bearer ${whatsapp.iasolutionToken}` },
     responseType: "arraybuffer",

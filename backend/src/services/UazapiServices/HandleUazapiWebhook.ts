@@ -13,6 +13,7 @@ import CreateOrUpdateContactService from "../ContactServices/CreateOrUpdateConta
 import FindOrCreateTicketService from "../TicketServices/FindOrCreateTicketService";
 import UpdateTicketService from "../TicketServices/UpdateTicketService";
 import CreateMessageService from "../MessageServices/CreateMessageService";
+import isSafePublicUrl from "../../helpers/isSafePublicUrl";
 import { stopUazapiPoller } from "./StartUazapiSession";
 import { getGroupInfo } from "./uazapiApi";
 import DispatchUazapiIntegration from "./DispatchUazapiIntegration";
@@ -47,6 +48,11 @@ const resolveMedia = (messageType: string): string | null => {
 const downloadAndStoreMedia = async (
   fileUrl: string
 ): Promise<{ fileName: string; mimeType: string } | null> => {
+  // Anti-SSRF: só baixa de URLs públicas (bloqueia IPs internos/metadata).
+  if (!(await isSafePublicUrl(fileUrl))) {
+    logger.warn(`Uazapi: URL de mídia bloqueada (SSRF): ${fileUrl}`);
+    return null;
+  }
   try {
     const { data, headers } = await axios.get(fileUrl, {
       responseType: "arraybuffer",
