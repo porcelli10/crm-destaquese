@@ -8,7 +8,6 @@ import { getIO } from "../../libs/socket";
 import { logger } from "../../utils/logger";
 import Whatsapp from "../../models/Whatsapp";
 import Message from "../../models/Message";
-import Ticket from "../../models/Ticket";
 import CreateOrUpdateContactService from "../ContactServices/CreateOrUpdateContactService";
 import FindOrCreateTicketService from "../TicketServices/FindOrCreateTicketService";
 import CreateMessageService from "../MessageServices/CreateMessageService";
@@ -129,12 +128,17 @@ const handleIncomingMessage = async (
   for (const message of messages) {
     if (!message) continue;
 
-    // Ignora mensagens de grupo: o remetente vem como @lid e não temos o
-    // telefone real do participante.
+    // [Ajuste 2 — coleta temporária] Loga o payload cru ANTES de qualquer
+    // filtro, para descobrir onde vem o telefone real quando o chatid é @lid.
+    logger.info(`[uazapi-raw] ${JSON.stringify(message)}`);
+
+    // Ignora mensagens de grupo: o participante vem como @lid e não temos o
+    // telefone real.
     if (message?.isGroup === true) continue;
 
-    // O número real do contato está no chatid (@s.whatsapp.net). O campo
-    // `sender` é um @lid interno do WhatsApp, NÃO o telefone.
+    // O número do contato está no chatid (@s.whatsapp.net). O campo `sender` é
+    // um @lid interno do WhatsApp, NÃO o telefone. Contatos que chegam como
+    // @lid ainda são descartados aqui (serão tratados no Ajuste 2).
     const chatid = String(message?.chatid || "");
     if (!chatid.includes("@s.whatsapp.net")) continue;
     const number = numberFromJid(chatid);
@@ -145,18 +149,20 @@ const handleIncomingMessage = async (
     const messageId =
       message?.messageid || message?.id || `${new Date().getTime()}_uazapi`;
 
+    // Dedup: as respostas enviadas pela API (SendTextMessageUazapi) já criam a
+    // Message no CRM; o eco delas volta como fromMe pelo webhook — não recriar.
+    const alreadyPersisted =
+      Boolean(messageId) && Boolean(await Message.findByPk(messageId));
+
     let body = message?.text || "";
     let mediaType = "conversation";
     let mediaFileName: string | undefined;
 
-    // Só baixa a mídia para public/ quando ela vai ser usada:
-    //  - recebidas: sempre (o CRM exibe o arquivo);
-    //  - enviadas (fromMe): apenas se a conexão tem integração (agente) — senão
-    //    o download seria desperdiçado, pois não há dispatch nem registro no CRM.
+    // Baixa a mídia para public/ só quando vamos persistir a mensagem (recebida
+    // OU enviada nova). Ambas aparecem no CRM, então a mídia é necessária; no
+    // eco já persistido não baixa.
     const media = resolveMedia(message?.messageType);
-    const wantMedia = !fromMe || Boolean(whatsapp.integrationId);
-
-    if (media && message?.fileURL && wantMedia) {
+    if (media && message?.fileURL && !alreadyPersisted) {
       const stored = await downloadAndStoreMedia(message.fileURL);
       if (stored) {
         mediaFileName = stored.fileName;
@@ -164,37 +170,38 @@ const handleIncomingMessage = async (
       }
     }
 
-    let ticket: Ticket | undefined;
-    let contactName = number;
-    let contactNumber = number;
+    // Contato da conversa: na recebida é o remetente; na enviada (fromMe) é o
+    // DESTINATÁRIO. Em ambos o número vem do chatid. No fromMe não usamos o
+    // senderName (que é o próprio dono) — e o service não sobrescreve o nome de
+    // um contato já existente.
+    const contactName = fromMe ? number : message?.senderName || number;
 
-    if (!fromMe) {
-      // Mensagem RECEBIDA: cria contato/ticket e persiste no CRM.
-      contactName = message?.senderName || number;
+    const contact = await CreateOrUpdateContactService({
+      name: contactName,
+      number,
+      isGroup: false,
+      companyId,
+      whatsappId: whatsapp.id
+    });
 
-      const contact = await CreateOrUpdateContactService({
-        name: contactName,
-        number,
-        isGroup: false,
-        companyId,
-        whatsappId: whatsapp.id
-      });
+    const ticket = await FindOrCreateTicketService(
+      contact,
+      whatsapp.id,
+      1,
+      companyId
+    );
 
-      ticket = await FindOrCreateTicketService(
-        contact,
-        whatsapp.id,
-        1,
-        companyId
-      );
-
+    // Persiste no CRM — RECEBIDAS e ENVIADAS (fromMe) — exceto o eco de um envio
+    // que já gravamos (dedup por id).
+    if (!alreadyPersisted) {
       await CreateMessageService({
         messageData: {
           id: messageId,
           ticketId: ticket.id,
           contactId: contact.id,
           body,
-          fromMe: false,
-          read: false,
+          fromMe,
+          read: fromMe,
           mediaType,
           mediaUrl: mediaFileName
         },
@@ -204,20 +211,15 @@ const handleIncomingMessage = async (
       await ticket.update({
         lastMessage: body || (mediaFileName ? "📎 mídia" : "")
       });
-
-      contactName = contact.name;
-      contactNumber = contact.number;
     }
-    // Mensagem ENVIADA (fromMe): NÃO cria registro no CRM — o envio pelo próprio
-    // sistema já persistiu a mensagem, e o eco do celular não deve virar ticket.
-    // Apenas encaminha ao agente abaixo.
 
-    // Encaminha ao agente externo — RECEBIDAS e ENVIADAS (fromMe). O filtro/
-    // tratamento por fromMe é responsabilidade do agente.
+    // Encaminha ao agente SEMPRE — recebidas e enviadas (fromMe), inclusive o
+    // eco já persistido (o agente usa isso para anti-eco / pausar só na resposta
+    // humana). O dedup acima decide apenas a gravação no CRM, não o dispatch.
     await DispatchUazapiIntegration({
       whatsapp,
       ticket,
-      contact: { name: contactName, number: contactNumber },
+      contact: { name: contact.name, number: contact.number },
       message: {
         id: messageId,
         body,
