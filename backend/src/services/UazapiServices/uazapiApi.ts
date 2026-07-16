@@ -127,6 +127,19 @@ export const deleteInstance = async (token: string): Promise<void> => {
   await api().delete("/instance", { headers: { token } });
 };
 
+/** Busca informações de um grupo (nome/subject em `Name`). */
+export const getGroupInfo = async (
+  token: string,
+  groupjid: string
+): Promise<any> => {
+  const { data } = await api().post(
+    "/group/info",
+    { groupjid },
+    { headers: { token } }
+  );
+  return Array.isArray(data) ? data[0] : data;
+};
+
 /** Envia uma mensagem de texto. `number` pode ser o telefone (ex.: 5511...). */
 export const sendText = async (
   token: string,

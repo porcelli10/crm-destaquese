@@ -37,6 +37,7 @@ interface WhatsappData {
   hubChannel?: string;
   hubFrom?: string;
   iasolutionToken?: string;
+  importGroups?: boolean;
 }
 
 interface Request {
@@ -91,7 +92,8 @@ const UpdateWhatsAppService = async ({
     hubToken,
     hubChannel,
     hubFrom,
-    iasolutionToken
+    iasolutionToken,
+    importGroups
   } = whatsappData;
 
   try {
@@ -151,7 +153,8 @@ const UpdateWhatsAppService = async ({
     hubToken,
     hubChannel,
     hubFrom,
-    iasolutionToken
+    iasolutionToken,
+    importGroups
   });
 
   await AssociateWhatsappQueue(whatsapp, queueIds);

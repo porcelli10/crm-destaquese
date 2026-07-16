@@ -123,6 +123,12 @@ class Whatsapp extends Model<Whatsapp> {
   @Column
   uazapiInstanceId: string;
 
+  // Canal uazapi: quando true, mensagens de grupo aparecem no CRM. Mesmo assim,
+  // grupos NUNCA são encaminhados ao agente externo.
+  @Default(false)
+  @Column
+  importGroups: boolean;
+
   @Default(false)
   @AllowNull
   @Column

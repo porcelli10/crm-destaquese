@@ -43,6 +43,7 @@ interface WhatsappData {
   hubChannel?: string;
   hubFrom?: string;
   iasolutionToken?: string;
+  importGroups?: boolean;
 }
 
 interface QueryParams {
@@ -86,7 +87,8 @@ export const store = async (req: Request, res: Response): Promise<Response> => {
     hubToken,
     hubChannel,
     hubFrom,
-    iasolutionToken
+    iasolutionToken,
+    importGroups
   }: WhatsappData = req.body;
   const { companyId } = req.user;
 
@@ -119,7 +121,8 @@ export const store = async (req: Request, res: Response): Promise<Response> => {
     hubToken,
     hubChannel,
     hubFrom,
-    iasolutionToken
+    iasolutionToken,
+    importGroups
   });
 
   StartWhatsAppSession(whatsapp, companyId);

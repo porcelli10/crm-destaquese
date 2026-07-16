@@ -126,7 +126,9 @@ const WhatsAppModal = ({ open, onClose, whatsAppId }) => {
     hubChannel: "whatsapp",
     hubFrom: "",
     // Canal iaSolution Hub (WhatsApp Cloud API)
-    iasolutionToken: ""
+    iasolutionToken: "",
+    // Canal uazapi: exibir mensagens de grupo no CRM (nunca vão ao agente)
+    importGroups: false
   };
 
   const [whatsApp, setWhatsApp] = useState(initialState);
@@ -651,22 +653,39 @@ const WhatsAppModal = ({ open, onClose, whatsAppId }) => {
                   </>
                 )}
                 {values.channel === "uazapi" && (
-                  <div
-                    style={{
-                      border: "1px solid #682EE3",
-                      borderRadius: 8,
-                      padding: "12px 16px",
-                      margin: "8px 0 4px",
-                      fontSize: 13,
-                    }}
-                  >
-                    Conexão via <strong>QR Code</strong>. Dê um nome à conexão e
-                    clique em <strong>Salvar</strong>: o QR Code aparecerá na tela
-                    de Conexões. Abra o WhatsApp no celular em{" "}
-                    <strong>Aparelhos conectados &gt; Conectar um aparelho</strong>{" "}
-                    e escaneie. O servidor uazapi já está configurado no sistema —
-                    não é preciso informar tokens aqui.
-                  </div>
+                  <>
+                    <div
+                      style={{
+                        border: "1px solid #682EE3",
+                        borderRadius: 8,
+                        padding: "12px 16px",
+                        margin: "8px 0 4px",
+                        fontSize: 13,
+                      }}
+                    >
+                      Conexão via <strong>QR Code</strong>. Dê um nome à conexão e
+                      clique em <strong>Salvar</strong>: o QR Code aparecerá na
+                      tela de Conexões. Abra o WhatsApp no celular em{" "}
+                      <strong>Aparelhos conectados &gt; Conectar um aparelho</strong>{" "}
+                      e escaneie. O servidor uazapi já está configurado no sistema
+                      — não é preciso informar tokens aqui.
+                    </div>
+                    <FormControlLabel
+                      control={
+                        <Field
+                          as={Switch}
+                          color="primary"
+                          name="importGroups"
+                          checked={values.importGroups}
+                        />
+                      }
+                      label="Receber mensagens de grupos no CRM"
+                    />
+                    <p style={{ margin: "0 0 4px", fontSize: 11, color: "#888" }}>
+                      Quando ligado, conversas de grupo aparecem no CRM. Mensagens
+                      de grupo nunca são enviadas ao agente de IA.
+                    </p>
+                  </>
                 )}
                 <div>
                   <Field

@@ -8,10 +8,12 @@ import { getIO } from "../../libs/socket";
 import { logger } from "../../utils/logger";
 import Whatsapp from "../../models/Whatsapp";
 import Message from "../../models/Message";
+import Contact from "../../models/Contact";
 import CreateOrUpdateContactService from "../ContactServices/CreateOrUpdateContactService";
 import FindOrCreateTicketService from "../TicketServices/FindOrCreateTicketService";
 import CreateMessageService from "../MessageServices/CreateMessageService";
 import { stopUazapiPoller } from "./StartUazapiSession";
+import { getGroupInfo } from "./uazapiApi";
 import DispatchUazapiIntegration from "./DispatchUazapiIntegration";
 
 const publicFolder = path.resolve(__dirname, "..", "..", "..", "public");
@@ -119,6 +121,29 @@ const handleConnection = async (
     });
 };
 
+/**
+ * Nome do contato de grupo. Busca o subject via /group/info apenas quando o
+ * contato do grupo ainda não existe (evita chamada à API a cada mensagem);
+ * para grupos já conhecidos usa o nome atual.
+ */
+const resolveGroupName = async (
+  whatsapp: Whatsapp,
+  groupJid: string,
+  number: string,
+  companyId: number
+): Promise<string> => {
+  const existing = await Contact.findOne({ where: { number, companyId } });
+  if (existing?.name) return existing.name;
+
+  try {
+    const info = await getGroupInfo(whatsapp.uazapiToken, groupJid);
+    return info?.Name || info?.name || info?.subject || number;
+  } catch (err) {
+    logger.warn(`Uazapi getGroupInfo falhou (${groupJid}): ${err}`);
+    return number;
+  }
+};
+
 const handleIncomingMessage = async (
   whatsapp: Whatsapp,
   raw: any
@@ -132,15 +157,18 @@ const handleIncomingMessage = async (
     // filtro, para descobrir onde vem o telefone real quando o chatid é @lid.
     logger.info(`[uazapi-raw] ${JSON.stringify(message)}`);
 
-    // Ignora mensagens de grupo: o participante vem como @lid e não temos o
-    // telefone real.
-    if (message?.isGroup === true) continue;
-
-    // O número do contato está no chatid (@s.whatsapp.net). O campo `sender` é
-    // um @lid interno do WhatsApp, NÃO o telefone. Contatos que chegam como
-    // @lid ainda são descartados aqui (serão tratados no Ajuste 2).
     const chatid = String(message?.chatid || "");
-    if (!chatid.includes("@s.whatsapp.net")) continue;
+    const isGroup = message?.isGroup === true || chatid.endsWith("@g.us");
+
+    // Grupos só entram no CRM se a conexão permitir (flag importGroups). Mesmo
+    // permitidos, NUNCA são encaminhados ao agente (ver dispatch no fim).
+    if (isGroup && !whatsapp.importGroups) continue;
+
+    // Identificador do contato:
+    //  - privado: número do chatid (@s.whatsapp.net). @lid ainda é descartado
+    //    (será tratado no Ajuste 2). O `sender` é @lid interno, não o telefone.
+    //  - grupo: id do grupo (chatid @g.us).
+    if (!isGroup && !chatid.includes("@s.whatsapp.net")) continue;
     const number = numberFromJid(chatid);
     if (!number) continue;
 
@@ -170,26 +198,42 @@ const handleIncomingMessage = async (
       }
     }
 
-    // Contato da conversa: na recebida é o remetente; na enviada (fromMe) é o
-    // DESTINATÁRIO. Em ambos o número vem do chatid. No fromMe não usamos o
-    // senderName (que é o próprio dono) — e o service não sobrescreve o nome de
-    // um contato já existente.
-    const contactName = fromMe ? number : message?.senderName || number;
+    // Nome/identificação do contato:
+    //  - grupo: nome do grupo (via /group/info, só quando o contato é novo);
+    //  - privado recebido: senderName;
+    //  - privado enviado (fromMe): número do DESTINATÁRIO (senderName seria o
+    //    próprio dono, e o service não sobrescreve nome de contato já existente).
+    let contactName: string;
+    if (isGroup) {
+      contactName = await resolveGroupName(whatsapp, chatid, number, companyId);
+    } else {
+      contactName = fromMe ? number : message?.senderName || number;
+    }
 
     const contact = await CreateOrUpdateContactService({
       name: contactName,
       number,
-      isGroup: false,
+      isGroup,
       companyId,
       whatsappId: whatsapp.id
     });
 
+    // Para grupos, passamos o contato do grupo como `groupContact` (5º arg) para
+    // o ticket ser marcado como isGroup: true.
     const ticket = await FindOrCreateTicketService(
       contact,
       whatsapp.id,
       1,
-      companyId
+      companyId,
+      isGroup ? contact : undefined
     );
+
+    // Em grupo, prefixa o remetente no corpo (o participante vem como @lid, sem
+    // contato próprio no CRM), para saber quem falou.
+    const persistBody =
+      isGroup && !fromMe && message?.senderName
+        ? `*${message.senderName}*: ${body}`
+        : body;
 
     // Persiste no CRM — RECEBIDAS e ENVIADAS (fromMe) — exceto o eco de um envio
     // que já gravamos (dedup por id).
@@ -199,7 +243,7 @@ const handleIncomingMessage = async (
           id: messageId,
           ticketId: ticket.id,
           contactId: contact.id,
-          body,
+          body: persistBody,
           fromMe,
           read: fromMe,
           mediaType,
@@ -209,26 +253,28 @@ const handleIncomingMessage = async (
       });
 
       await ticket.update({
-        lastMessage: body || (mediaFileName ? "📎 mídia" : "")
+        lastMessage: persistBody || (mediaFileName ? "📎 mídia" : "")
       });
     }
 
-    // Encaminha ao agente SEMPRE — recebidas e enviadas (fromMe), inclusive o
-    // eco já persistido (o agente usa isso para anti-eco / pausar só na resposta
-    // humana). O dedup acima decide apenas a gravação no CRM, não o dispatch.
-    await DispatchUazapiIntegration({
-      whatsapp,
-      ticket,
-      contact: { name: contact.name, number: contact.number },
-      message: {
-        id: messageId,
-        body,
-        fromMe,
-        mediaType,
-        fileName: mediaFileName
-      },
-      raw: message
-    });
+    // Encaminha ao agente APENAS mensagens que NÃO são de grupo — recebidas e
+    // enviadas (fromMe), inclusive o eco já persistido (o agente usa isso para
+    // anti-eco / pausar só na resposta humana). Grupos nunca vão ao agente.
+    if (!isGroup) {
+      await DispatchUazapiIntegration({
+        whatsapp,
+        ticket,
+        contact: { name: contact.name, number: contact.number },
+        message: {
+          id: messageId,
+          body,
+          fromMe,
+          mediaType,
+          fileName: mediaFileName
+        },
+        raw: message
+      });
+    }
   }
 };
 

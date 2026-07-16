@@ -40,6 +40,7 @@ interface Request {
   iasolutionToken?: string;
   uazapiToken?: string;
   uazapiInstanceId?: string;
+  importGroups?: boolean;
 }
 
 interface Response {
@@ -80,7 +81,8 @@ const CreateWhatsAppService = async ({
   hubFrom = null,
   iasolutionToken = null,
   uazapiToken = null,
-  uazapiInstanceId = null
+  uazapiInstanceId = null,
+  importGroups = false
 }: Request): Promise<Response> => {
 
   const company = await Company.findOne({
@@ -205,7 +207,8 @@ const CreateWhatsAppService = async ({
       hubFrom,
       iasolutionToken,
       uazapiToken,
-      uazapiInstanceId
+      uazapiInstanceId,
+      importGroups
     },
     { include: ["queues"] }
   );
