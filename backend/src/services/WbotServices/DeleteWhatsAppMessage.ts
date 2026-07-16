@@ -6,7 +6,10 @@ import GetWbotMessage from "../../helpers/GetWbotMessage";
 import Message from "../../models/Message";
 import Ticket from "../../models/Ticket";
 
-const DeleteWhatsAppMessage = async (messageId: string): Promise<Message> => {
+const DeleteWhatsAppMessage = async (
+  messageId: string,
+  companyId?: number
+): Promise<Message> => {
   const message = await Message.findByPk(messageId, {
     include: [
       {
@@ -19,6 +22,10 @@ const DeleteWhatsAppMessage = async (messageId: string): Promise<Message> => {
 
   if (!message) {
     throw new AppError("No message found with this ID.");
+  }
+
+  if (companyId !== undefined && Number(message.companyId) !== Number(companyId)) {
+    throw new AppError("ERR_NO_PERMISSION", 403);
   }
 
   const { ticket } = message;

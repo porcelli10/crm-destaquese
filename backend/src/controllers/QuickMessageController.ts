@@ -80,8 +80,9 @@ export const store = async (req: Request, res: Response): Promise<Response> => {
 
 export const show = async (req: Request, res: Response): Promise<Response> => {
   const { id } = req.params;
+  const { companyId } = req.user;
 
-  const record = await ShowService(id);
+  const record = await ShowService(id, companyId);
 
   return res.status(200).json(record);
 };
@@ -110,6 +111,7 @@ export const update = async (
     ...data,
     userId: req.user.id,
     id,
+    companyId,
   });
 
   const io = getIO();
@@ -128,7 +130,7 @@ export const remove = async (
   const { id } = req.params;
   const { companyId } = req.user;
 
-  await DeleteService(id);
+  await DeleteService(id, companyId);
 
   const io = getIO();
   io.to(`company-${companyId}-mainchannel`).emit(`company-${companyId}-quickmessage`, {
@@ -154,12 +156,16 @@ export const mediaUpload = async (
   res: Response
 ): Promise<Response> => {
   const { id } = req.params;
+  const { companyId } = req.user;
   const files = req.files as Express.Multer.File[];
   const file = head(files);
 
   try {
-    const quickmessage = await QuickMessage.findByPk(id);
-    
+    const quickmessage = await QuickMessage.findOne({ where: { id, companyId } });
+    if (!quickmessage) {
+      throw new AppError("ERR_NO_QUICKMESSAGE_FOUND", 404);
+    }
+
     quickmessage.update ({
       mediaPath: file.filename,
       mediaName: file.originalname
@@ -179,7 +185,10 @@ export const deleteMedia = async (
   const { companyId } = req.user
 
   try {
-    const quickmessage = await QuickMessage.findByPk(id);
+    const quickmessage = await QuickMessage.findOne({ where: { id, companyId } });
+    if (!quickmessage) {
+      throw new AppError("ERR_NO_QUICKMESSAGE_FOUND", 404);
+    }
     const filePath = path.resolve("public","quickMessage",quickmessage.mediaName);
     const fileExists = fs.existsSync(filePath);
     if (fileExists) {

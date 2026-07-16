@@ -39,17 +39,21 @@ type QueryFilteredNotes = {
 
 export const index = async (req: Request, res: Response): Promise<Response> => {
   const { searchParam, pageNumber } = req.query as IndexQuery;
+  const { companyId } = req.user;
 
   const { ticketNotes, count, hasMore } = await ListTicketNotesService({
     searchParam,
-    pageNumber
+    pageNumber,
+    companyId
   });
 
   return res.json({ ticketNotes, count, hasMore });
 };
 
 export const list = async (req: Request, res: Response): Promise<Response> => {
-  const ticketNotes: TicketNote[] = await FindAllTicketNotesService();
+  const { companyId } = req.user;
+
+  const ticketNotes: TicketNote[] = await FindAllTicketNotesService(companyId);
 
   return res.status(200).json(ticketNotes);
 };
@@ -78,8 +82,9 @@ export const store = async (req: Request, res: Response): Promise<Response> => {
 
 export const show = async (req: Request, res: Response): Promise<Response> => {
   const { id } = req.params;
+  const { companyId } = req.user;
 
-  const ticketNote = await ShowTicketNoteService(id);
+  const ticketNote = await ShowTicketNoteService(id, companyId);
 
   return res.status(200).json(ticketNote);
 };
@@ -89,6 +94,7 @@ export const update = async (
   res: Response
 ): Promise<Response> => {
   const ticketNote: UpdateTicketNoteData = req.body;
+  const { companyId } = req.user;
 
   const schema = Yup.object().shape({
     note: Yup.string()
@@ -100,7 +106,10 @@ export const update = async (
     throw new AppError(err.message);
   }
 
-  const recordUpdated = await UpdateTicketNoteService(ticketNote);
+  const recordUpdated = await UpdateTicketNoteService({
+    ...ticketNote,
+    companyId
+  });
 
   return res.status(200).json(recordUpdated);
 };
@@ -110,12 +119,13 @@ export const remove = async (
   res: Response
 ): Promise<Response> => {
   const { id } = req.params;
+  const { companyId } = req.user;
 
   if (req.user.profile !== "admin") {
     throw new AppError("ERR_NO_PERMISSION", 403);
   }
 
-  await DeleteTicketNoteService(id);
+  await DeleteTicketNoteService(id, companyId);
 
   return res.status(200).json({ message: "Observação removida" });
 };

@@ -40,7 +40,13 @@ const UpdateUserService = async ({
 
   const requestUser = await User.findByPk(requestUserId);
 
-  if (requestUser.super === false && userData.companyId !== companyId) {
+  // Isolamento multi-tenant: um admin não-super só pode editar usuários da
+  // própria empresa. Usa o companyId REAL do usuário-alvo (não o do body, que é
+  // controlado pelo cliente e permitia tomada de conta entre empresas).
+  if (
+    requestUser.super === false &&
+    Number(user.companyId) !== Number(companyId)
+  ) {
     throw new AppError("O usuário não pertence à esta empresa");
   }
 

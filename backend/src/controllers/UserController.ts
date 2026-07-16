@@ -91,8 +91,9 @@ export const store = async (req: Request, res: Response): Promise<Response> => {
 
 export const show = async (req: Request, res: Response): Promise<Response> => {
   const { userId } = req.params;
+  const { companyId } = req.user;
 
-  const user = await ShowUserService(userId);
+  const user = await ShowUserService(userId, companyId);
 
   return res.status(200).json(user);
 };

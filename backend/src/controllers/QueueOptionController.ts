@@ -30,8 +30,9 @@ export const store = async (req: Request, res: Response): Promise<Response> => {
 
 export const show = async (req: Request, res: Response): Promise<Response> => {
   const { queueOptionId } = req.params;
+  const { companyId } = req.user;
 
-  const queueOption = await ShowService(queueOptionId);
+  const queueOption = await ShowService(queueOptionId, companyId);
 
   return res.status(200).json(queueOption);
 };

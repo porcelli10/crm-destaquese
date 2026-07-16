@@ -6,15 +6,20 @@ interface Data {
   message: string;
   userId: number | string;
   id?: number | string;
+  companyId?: number;
 }
 
 const UpdateService = async (data: Data): Promise<QuickMessage> => {
-  const { id, shortcode, message, userId } = data;
+  const { id, shortcode, message, userId, companyId } = data;
 
   const record = await QuickMessage.findByPk(id);
 
   if (!record) {
     throw new AppError("ERR_NO_TICKETNOTE_FOUND", 404);
+  }
+
+  if (companyId !== undefined && Number(record.companyId) !== Number(companyId)) {
+    throw new AppError("ERR_NO_PERMISSION", 403);
   }
 
   await record.update({

@@ -29,6 +29,10 @@ const UpdateService = async (data: Data, companyId: number): Promise<Campaign> =
     throw new AppError("ERR_NO_CAMPAIGN_FOUND", 404);
   }
 
+  if (companyId !== undefined && Number(record.companyId) !== Number(companyId)) {
+    throw new AppError("ERR_NO_PERMISSION", 403);
+  }
+
   if (["INATIVA", "PROGRAMADA", "CANCELADA"].indexOf(data.status) === -1) {
     throw new AppError(
       "Só é permitido alterar campanha Inativa e Programada",
