@@ -3,13 +3,14 @@ import * as Sentry from "@sentry/node";
 import QueueIntegrations from "../../models/QueueIntegrations";
 import Whatsapp from "../../models/Whatsapp";
 import Ticket from "../../models/Ticket";
-import Contact from "../../models/Contact";
 import { logger } from "../../utils/logger";
 
 interface Params {
   whatsapp: Whatsapp;
-  ticket: Ticket;
-  contact: Contact;
+  // Opcional: mensagens ENVIADAS (fromMe) são encaminhadas sem criar ticket no
+  // CRM, então podem não ter ticket associado.
+  ticket?: Ticket;
+  contact: { name: string; number: string };
   message: {
     id: string;
     body: string;
@@ -21,9 +22,11 @@ interface Params {
 }
 
 /**
- * Encaminha uma mensagem RECEBIDA pelo canal uazapi para a integração externa
- * (agente) configurada na conexão. Espelha DispatchOfficialIntegration, mas com
- * channel "uazapi" e mediaUrl como URL PÚBLICA completa (o agente baixa dela).
+ * Encaminha uma mensagem do canal uazapi (RECEBIDA ou ENVIADA/fromMe) para a
+ * integração externa (agente) configurada na conexão. Espelha
+ * DispatchOfficialIntegration, mas com channel "uazapi" e mediaUrl como URL
+ * PÚBLICA completa (o agente baixa dela). O tratamento por `fromMe` é feito
+ * pelo próprio agente.
  */
 const DispatchUazapiIntegration = async ({
   whatsapp,
