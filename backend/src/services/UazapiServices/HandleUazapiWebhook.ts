@@ -132,9 +132,17 @@ const handleIncomingMessage = async (
     if (message?.fromMe === true) continue;
 
     const companyId = whatsapp.companyId;
-    const isGroup = Boolean(message?.isGroup);
-    const jid = message?.sender || message?.chatid || "";
-    const number = numberFromJid(jid);
+
+    // Ignora mensagens de grupo: o remetente vem como @lid e não temos o
+    // telefone real do participante.
+    if (message?.isGroup === true) continue;
+
+    // O número real do contato está no chatid (@s.whatsapp.net). O campo
+    // `sender` é um @lid interno do WhatsApp, NÃO o telefone — por isso não é
+    // usado para identificar o contato.
+    const chatid = String(message?.chatid || "");
+    if (!chatid.includes("@s.whatsapp.net")) continue;
+    const number = numberFromJid(chatid);
     if (!number) continue;
 
     const contactName = message?.senderName || number;
@@ -142,7 +150,7 @@ const handleIncomingMessage = async (
     const contact = await CreateOrUpdateContactService({
       name: contactName,
       number,
-      isGroup,
+      isGroup: false,
       companyId,
       whatsappId: whatsapp.id
     });
