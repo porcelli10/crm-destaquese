@@ -145,14 +145,18 @@ const handleIncomingMessage = async (
     const messageId =
       message?.messageid || message?.id || `${new Date().getTime()}_uazapi`;
 
-    // Baixa a mídia (se houver) para a pasta public/ — vale para recebidas e
-    // enviadas, para o agente sempre receber uma URL pública.
     let body = message?.text || "";
     let mediaType = "conversation";
     let mediaFileName: string | undefined;
 
+    // Só baixa a mídia para public/ quando ela vai ser usada:
+    //  - recebidas: sempre (o CRM exibe o arquivo);
+    //  - enviadas (fromMe): apenas se a conexão tem integração (agente) — senão
+    //    o download seria desperdiçado, pois não há dispatch nem registro no CRM.
     const media = resolveMedia(message?.messageType);
-    if (media && message?.fileURL) {
+    const wantMedia = !fromMe || Boolean(whatsapp.integrationId);
+
+    if (media && message?.fileURL && wantMedia) {
       const stored = await downloadAndStoreMedia(message.fileURL);
       if (stored) {
         mediaFileName = stored.fileName;
