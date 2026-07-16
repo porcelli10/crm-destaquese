@@ -12,6 +12,7 @@ import CreateOrUpdateContactService from "../ContactServices/CreateOrUpdateConta
 import FindOrCreateTicketService from "../TicketServices/FindOrCreateTicketService";
 import CreateMessageService from "../MessageServices/CreateMessageService";
 import { stopUazapiPoller } from "./StartUazapiSession";
+import DispatchUazapiIntegration from "./DispatchUazapiIntegration";
 
 const publicFolder = path.resolve(__dirname, "..", "..", "..", "public");
 
@@ -182,6 +183,21 @@ const handleIncomingMessage = async (
     });
 
     await ticket.update({ lastMessage: body || (mediaUrl ? "📎 mídia" : "") });
+
+    // Encaminha a mensagem RECEBIDA para a integração externa (agente), se houver.
+    await DispatchUazapiIntegration({
+      whatsapp,
+      ticket,
+      contact,
+      message: {
+        id: message?.messageid || message?.id || `${new Date().getTime()}_uazapi`,
+        body,
+        fromMe: false,
+        mediaType,
+        fileName: mediaUrl // handleIncomingMessage setou mediaUrl = stored.fileName
+      },
+      raw: message
+    });
   }
 };
 

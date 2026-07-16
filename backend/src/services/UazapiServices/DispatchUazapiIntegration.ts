@@ -1,0 +1,78 @@
+import axios from "axios";
+import * as Sentry from "@sentry/node";
+import QueueIntegrations from "../../models/QueueIntegrations";
+import Whatsapp from "../../models/Whatsapp";
+import Ticket from "../../models/Ticket";
+import Contact from "../../models/Contact";
+import { logger } from "../../utils/logger";
+
+interface Params {
+  whatsapp: Whatsapp;
+  ticket: Ticket;
+  contact: Contact;
+  message: {
+    id: string;
+    body: string;
+    fromMe: boolean;
+    mediaType: string; // "conversation" | image | video | audio | application
+    fileName?: string; // nome do arquivo salvo em public/ (quando for mídia)
+  };
+  raw: any; // objeto `message` cru do uazapi
+}
+
+/**
+ * Encaminha uma mensagem RECEBIDA pelo canal uazapi para a integração externa
+ * (agente) configurada na conexão. Espelha DispatchOfficialIntegration, mas com
+ * channel "uazapi" e mediaUrl como URL PÚBLICA completa (o agente baixa dela).
+ */
+const DispatchUazapiIntegration = async ({
+  whatsapp,
+  ticket,
+  contact,
+  message,
+  raw
+}: Params): Promise<void> => {
+  try {
+    const integrationId =
+      ticket?.integrationId || whatsapp?.integrationId || null;
+    if (!integrationId) return;
+
+    const integration = await QueueIntegrations.findByPk(integrationId);
+    if (!integration) return;
+    if (integration.type !== "n8n" && integration.type !== "webhook") return;
+    if (!integration.urlN8N) return;
+
+    // URL pública do arquivo já salvo pelo handler na pasta public (a mesma que o
+    // uazapi baixa no envio de mídia). O agente baixa dela sem auth.
+    const mediaUrl = message.fileName
+      ? `${process.env.BACKEND_URL}/public/${message.fileName}`
+      : undefined;
+
+    const payload = {
+      channel: "uazapi",
+      companyId: whatsapp.companyId,
+      whatsappId: whatsapp.id,
+      ticketId: ticket?.id,
+      fromMe: message.fromMe,
+      type:
+        message.mediaType && message.mediaType !== "conversation"
+          ? message.mediaType
+          : "text",
+      body: message.body || "",
+      messageId: message.id,
+      mediaUrl,
+      contact: { name: contact.name, number: contact.number },
+      raw
+    };
+
+    await axios.post(integration.urlN8N, payload, {
+      headers: { "Content-Type": "application/json" },
+      timeout: 15000
+    });
+  } catch (err) {
+    Sentry.captureException(err);
+    logger.error(`DispatchUazapiIntegration error: ${err}`);
+  }
+};
+
+export default DispatchUazapiIntegration;
