@@ -115,6 +115,27 @@ export const StartUazapiSession = async (
         uazapiToken: token,
         uazapiInstanceId: created.instance?.id || ""
       });
+    } else {
+      // A instância já existe (ex.: restart do backend). Se ela já está
+      // conectada, NÃO reconecta — apenas confirma o status. Isso evita a
+      // chamada desnecessária a /instance/connect (que pode retornar 429) e o
+      // falso DISCONNECTED quando o servidor uazapi limita a requisição.
+      try {
+        const { status, instance } = await getInstanceStatus(token);
+        if (status?.connected && status?.loggedIn) {
+          await whatsapp.update({
+            status: "CONNECTED",
+            qrcode: "",
+            session: instance?.owner || whatsapp.session || ""
+          });
+          emitSession(whatsapp);
+          return;
+        }
+      } catch (err) {
+        logger.warn(
+          `Uazapi getStatus no boot falhou (wpp ${whatsapp.id}): ${err}`
+        );
+      }
     }
 
     const webhookUrl = `${process.env.BACKEND_URL}/uazapi-webhook/${whatsapp.id}`;
