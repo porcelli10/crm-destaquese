@@ -154,10 +154,6 @@ const handleIncomingMessage = async (
   for (const message of messages) {
     if (!message) continue;
 
-    // [Ajuste 2 — coleta temporária] Loga o payload cru ANTES de qualquer
-    // filtro, para descobrir onde vem o telefone real quando o chatid é @lid.
-    logger.info(`[uazapi-raw] ${JSON.stringify(message)}`);
-
     const chatid = String(message?.chatid || "");
     const isGroup = message?.isGroup === true || chatid.endsWith("@g.us");
 
