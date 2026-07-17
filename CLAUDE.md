@@ -118,14 +118,26 @@ docker build -t crm-destaquese-frontend:latest \
   --build-arg STACK_NAME=atendimento_destaque_se \
   --build-arg REACT_APP_COLOR='#682EE3' \
   --build-arg REACT_APP_TAB_NAME='Destaque-se Atendimento' \
+  --build-arg REACT_APP_FACEBOOK_APP_ID=1353333190047603 \
+  --build-arg REACT_APP_FACEBOOK_CONFIG_ID=2070997357158625 \
+  --build-arg REACT_APP_FACEBOOK_GRAPH_VERSION=v21.0 \
   .
 ```
 
-Os args de Facebook (`REACT_APP_FACEBOOK_*`) existem no Dockerfile mas estão **vazios** na imagem em produção — não invente valores. Para conferir com que args a imagem no ar foi construída:
+**Os três args de Facebook são obrigatórios.** Sem eles o botão "Conectar com Facebook" (Embedded Signup da Meta) falha com _"App ID / Config ID ausentes no frontend"_ — o guard está em `frontend/src/components/WhatsAppModal/index.js:150`. Ficaram vazios até 2026-07-17; foi assim que o bug apareceu. App ID e Config ID são **públicos** (vão para o bundle por design); os valores acima espelham os do backend (`FACEBOOK_APP_ID` / `FACEBOOK_CONFIG_ID` no stack file) e precisam continuar iguais. O `FACEBOOK_APP_SECRET` é secret e **nunca** entra no frontend.
+
+Para conferir com que args a imagem no ar foi construída:
 
 ```bash
 docker image inspect crm-destaquese-frontend:latest \
   --format '{{range .Config.Env}}{{println .}}{{end}}' | grep REACT_APP
+```
+
+Atenção: isso mostra só os `ENV` da imagem — **não** prova que o CRA inlinou o valor no bundle. A prova real é procurar o valor no JS compilado:
+
+```bash
+docker run --rm --entrypoint sh crm-destaquese-frontend:latest \
+  -c 'grep -rlo 2070997357158625 build/static/js/'   # deve listar arquivos
 ```
 
 **Não use `--no-cache`.** Os Dockerfiles foram reordenados (commit `7a4cb35`) para cachear o `yarn install`; `--no-cache` joga isso fora e o build vai de ~2 min para muitos minutos. O cache do Docker invalida por conteúdo — é seguro.
@@ -145,6 +157,10 @@ docker service ls | grep crm-destaquese                       # todos 1/1
 # Rotas novas devem dar 401 (existem, pedem token); uma rota falsa dá 404.
 curl -s -o /dev/null -w '%{http_code}\n' https://api2.destaqueseagora.com.br/api/kanban/lead
 curl -s -o /dev/null -w '%{http_code}\n' https://atende.destaqueseagora.com.br/   # 200
+
+# O bundle NO AR tem os IDs do Facebook? (pega o chunk que o index.html referencia)
+MAIN=$(curl -s https://atende.destaqueseagora.com.br/ | grep -o 'main\.[a-f0-9]*\.chunk\.js' | head -1)
+curl -s https://atende.destaqueseagora.com.br/static/js/$MAIN | grep -c 2070997357158625   # >= 1
 
 # Migrations aplicadas?
 docker exec $(docker ps -q -f name=crm-destaquese_postgres) \
@@ -208,6 +224,7 @@ O sistema usa o estilo visual **Editorial Bold**. Decisões já tomadas — não
 | nodemon causa EMFILE em produção | `docker-entrypoint.sh` usa `node dist/server.js` diretamente |
 | Traefik não carrega config JSON | Config em `.yaml` em `/etc/easypanel/traefik/config/` |
 | brands/ estava no .gitignore | Removido — pasta `brands/` agora versionada no git |
+| "Conectar com Facebook" dava _App ID / Config ID ausentes_ | Build do frontend agora passa `REACT_APP_FACEBOOK_APP_ID` / `_CONFIG_ID` / `_GRAPH_VERSION` (passo 3) — ver 2026-07-17 |
 
 ---
 
