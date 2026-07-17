@@ -75,24 +75,41 @@ const downloadAndStoreMedia = async (
   }
 };
 
+// Converte o status textual do uazapi para a escala de ack do WhatsApp/Baileys,
+// a MESMA usada pelo frontend (MessagesList: 1=relógio/pendente, 2=✓ enviado,
+// 3=✓✓ entregue, 4/5=✓✓ azul lido/ouvido). O mapeamento anterior estava
+// deslocado -1 (SENT→1), então uma mensagem ENVIADA aparecia com o reloginho
+// de "aguardando envio" para sempre.
 const mapAck = (status: string): number => {
   switch ((status || "").toUpperCase()) {
     case "SENT":
     case "SERVER_ACK":
-      return 1;
+      return 2; // ✓ enviado ao servidor
     case "DELIVERED":
     case "DELIVERY_ACK":
-      return 2;
+      return 3; // ✓✓ entregue
     case "READ":
-      return 3;
+    case "READ_ACK":
+      return 4; // ✓✓ azul (lido)
     case "PLAYED":
-      return 4;
+      return 5; // áudio ouvido
     case "ERROR":
     case "FAILED":
-      return 5;
+      return 0; // falha — sem confirmação (não rebaixa via guard ack>atual)
     default:
       return 0;
   }
+};
+
+// O evento de status do uazapi pode trazer o ack como texto (status/messageStatus)
+// ou como número já na escala Baileys (ack/messageAck). Cobrimos os dois.
+const resolveAck = (upd: any): number => {
+  const s = upd?.status ?? upd?.messageStatus ?? upd?.state;
+  if (typeof s === "string" && s.trim()) return mapAck(s);
+  const n = upd?.ack ?? upd?.messageAck;
+  if (typeof n === "number") return n;
+  if (typeof n === "string" && /^\d+$/.test(n)) return parseInt(n, 10);
+  return 0;
 };
 
 /** Atualiza o status da conexão quando o uazapi avisa (evento connection). */
@@ -301,7 +318,12 @@ const handleMessageUpdate = async (payload: any): Promise<void> => {
   const message = await Message.findByPk(messageId);
   if (!message) return;
 
-  const ack = mapAck(upd?.status);
+  const ack = resolveAck(upd);
+  // Diagnóstico temporário: confirma o formato real do evento de status do
+  // uazapi (campo e valor). Remover depois de validado em produção.
+  logger.info(
+    `Uazapi ack update: id=${messageId} status=${upd?.status ?? upd?.messageStatus ?? upd?.ack} -> ack=${ack} (atual=${message.ack})`
+  );
   if (ack > message.ack) {
     await message.update({ ack });
     if (message.companyId) {
@@ -346,6 +368,14 @@ const HandleUazapiWebhook = async (
       await handleIncomingMessage(whatsapp, getMessage(payload));
       return;
     }
+
+    // Diagnóstico temporário: registra eventos não tratados para descobrir sob
+    // qual EventType o uazapi entrega os updates de status (ack). Remover depois.
+    logger.info(
+      `Uazapi evento não tratado: EventType=${eventType} keys=${Object.keys(
+        payload || {}
+      ).join(",")}`
+    );
   } catch (err) {
     Sentry.captureException(err);
     logger.error(`Erro ao processar webhook uazapi (${eventType}): ${err}`);
