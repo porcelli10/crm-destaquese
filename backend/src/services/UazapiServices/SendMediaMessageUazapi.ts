@@ -78,7 +78,8 @@ const SendMediaMessageUazapi = async ({
         read: true,
         mediaType: localType,
         mediaUrl: fileName,
-        ack: 1
+        // Envio retornou sucesso → mensagem ENVIADA: nasce em ack 2 (✓).
+        ack: 2
       },
       companyId: ticket.companyId
     });

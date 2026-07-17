@@ -48,7 +48,9 @@ const SendTextMessageUazapi = async ({
         fromMe: true,
         read: true,
         mediaType: "conversation",
-        ack: 1
+        // /send/text retornou sucesso (com messageid) → mensagem ENVIADA:
+        // nasce em ack 2 (✓), não em 1 (reloginho de "aguardando envio").
+        ack: 2
       },
       companyId: ticket.companyId
     });
