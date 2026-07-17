@@ -2,10 +2,10 @@ import { Op } from "sequelize";
 import EmitTicketUpdate from "./EmitTicketUpdate";
 import AppError from "../../errors/AppError";
 import Whatsapp from "../../models/Whatsapp";
-import Contact from "../../models/Contact";
 import Ticket from "../../models/Ticket";
 import Tag from "../../models/Tag";
 import TicketTag from "../../models/TicketTag";
+import FindContactByNumber from "../../helpers/FindContactByNumber";
 import RunEnterAutomationsService from "../KanbanAutomationServices/RunEnterAutomationsService";
 
 interface Request {
@@ -71,10 +71,8 @@ const MoveKanbanCardService = async ({
     if (!number) {
       throw new AppError("Informe o número ou o ticketId", 400);
     }
-    const validNumber = String(number).replace(/\D/g, "");
-    const contact = await Contact.findOne({
-      where: { number: validNumber, companyId }
-    });
+    // Busca tolerante ao 9º dígito (celular BR). NÃO cria contato: só localiza.
+    const contact = await FindContactByNumber(number, companyId);
     if (!contact) {
       throw new AppError("Contato não encontrado", 404);
     }
