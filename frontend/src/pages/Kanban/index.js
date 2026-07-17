@@ -28,6 +28,8 @@ import ViewColumnOutlinedIcon from "@material-ui/icons/ViewColumnOutlined";
 import PersonAddOutlinedIcon from "@material-ui/icons/PersonAddOutlined";
 import TuneOutlinedIcon from "@material-ui/icons/TuneOutlined";
 import MoreVertIcon from "@material-ui/icons/MoreVert";
+import SearchIcon from "@material-ui/icons/Search";
+import InputAdornment from "@material-ui/core/InputAdornment";
 import ColumnConfigModal from "../../components/ColumnConfigModal";
 import CardDetailsModal from "../../components/CardDetailsModal";
 import EventOutlinedIcon from "@material-ui/icons/EventOutlined";
@@ -95,6 +97,14 @@ const useStyles = makeStyles((theme) => ({
   "@global": {
     ".react-trello-lane .smooth-dnd-container": {
       minHeight: "70vh",
+      // Espaço extra no fim para o último card não ficar colado na borda
+      // inferior da coluna (antes ele ficava escondido ao rolar até o fim).
+      paddingBottom: 48,
+    },
+    // Garante o scroll interno da coluna com folga no rodapé.
+    ".react-trello-lane": {
+      maxHeight: "100%",
+      paddingBottom: 16,
     },
   },
   container: {
@@ -137,6 +147,7 @@ const Kanban = () => {
 
   const [tags, setTags] = useState([]);
   const [tickets, setTickets] = useState([]);
+  const [search, setSearch] = useState("");
   const { user } = useContext(AuthContext);
   const socketManager = useContext(SocketContext);
   const refreshTimer = useRef(null);
@@ -340,7 +351,9 @@ const Kanban = () => {
           showAll: profile === "admin",
         },
       });
-      setTickets(data.tickets);
+      // Grupos não entram no pipeline (não são leads); filtra aqui para sumir
+      // das colunas, das contagens e do CSV de uma vez.
+      setTickets((data.tickets || []).filter((t) => !t.isGroup));
     } catch (err) {
       console.log(err);
       setTickets([]);
@@ -397,7 +410,19 @@ const Kanban = () => {
     // Antes filtrava por tags.length === 0, então um ticket com uma tag comum
     // (não-kanban) sumia do board. Agora consideramos só as tags de coluna.
     const kanbanTagIds = tags.map((t) => t.id);
-    const filteredTickets = tickets.filter(
+
+    // Busca de lead: filtra por nome ou número do contato (aplicada a todas as
+    // colunas). Vazio = mostra tudo.
+    const term = search.trim().toLowerCase();
+    const visibleTickets = term
+      ? tickets.filter(
+          (t) =>
+            (t.contact?.name || "").toLowerCase().includes(term) ||
+            (t.contact?.number || "").includes(term)
+        )
+      : tickets;
+
+    const filteredTickets = visibleTickets.filter(
       (ticket) =>
         !(ticket.tags || []).some((t) => kanbanTagIds.includes(t.id))
     );
@@ -578,7 +603,7 @@ const Kanban = () => {
         },
       },
       ...tags.map((tag) => {
-        const tagsTickets = tickets.filter((ticket) => {
+        const tagsTickets = visibleTickets.filter((ticket) => {
           const tagIds = ticket.tags.map((t) => t.id);
           return tagIds.includes(tag.id);
         });
@@ -613,7 +638,7 @@ const Kanban = () => {
   useEffect(() => {
     popularCards();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tags, tickets, cardFields]);
+  }, [tags, tickets, cardFields, search]);
 
   // ATENÇÃO react-trello chama onCardMoveAcrossLanes(fromLaneId, toLaneId, cardId).
   // Portanto os nomes abaixo estão "trocados" em relação ao real:
@@ -751,6 +776,28 @@ const Kanban = () => {
           Novo card
         </Button>
         <div style={{ flex: 1 }} />
+        <TextField
+          placeholder="Buscar lead (nome ou número)"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          variant="outlined"
+          size="small"
+          style={{ minWidth: 260 }}
+          InputProps={{
+            startAdornment: (
+              <InputAdornment position="start">
+                <SearchIcon fontSize="small" style={{ color: "#888" }} />
+              </InputAdornment>
+            ),
+            endAdornment: search ? (
+              <InputAdornment position="end">
+                <IconButton size="small" onClick={() => setSearch("")}>
+                  <span style={{ fontSize: 18, color: "#888" }}>×</span>
+                </IconButton>
+              </InputAdornment>
+            ) : null,
+          }}
+        />
         <Tooltip title="Configurar aparência do card">
           <IconButton color="primary" onClick={() => setConfigOpen(true)}>
             <TuneOutlinedIcon />
