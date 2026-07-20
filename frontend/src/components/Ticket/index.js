@@ -12,6 +12,7 @@ import TicketHeader from "../TicketHeader";
 import TicketInfo from "../TicketInfo";
 import TicketActionButtons from "../TicketActionButtonsCustom";
 import MessagesList from "../MessagesList";
+import ConversationWindow from "../ConversationWindow";
 import api from "../../services/api";
 import { ReplyMessageProvider } from "../../context/ReplyingMessage/ReplyingMessageContext";
 import toastError from "../../errors/toastError";
@@ -161,6 +162,9 @@ const Ticket = () => {
           ticketId={ticket.id}
           isGroup={ticket.isGroup}
         ></MessagesList>
+        {ticket?.whatsapp?.channel === "official" && (
+          <ConversationWindow ticket={ticket} />
+        )}
         <MessageInput ticketId={ticket.id} ticketStatus={ticket.status} />
       </>
     );
