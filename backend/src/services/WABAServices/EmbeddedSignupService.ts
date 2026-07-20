@@ -147,7 +147,7 @@ const EmbeddedSignupService = async (
   code: string,
   wabaId: string,
   phoneNumberId: string,
-  coexistence = false
+  coexistence = true
 ): Promise<EmbeddedSignupResult> => {
   if (!getAppId() || !getAppSecret()) {
     throw new Error(

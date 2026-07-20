@@ -129,8 +129,9 @@ const WhatsAppModal = ({ open, onClose, whatsAppId }) => {
     officialVerifyToken: "",
     officialApiVersion: "v21.0",
     // Coexistência: número que já roda no app WhatsApp Business e continua
-    // funcionando nele depois de conectar na Cloud API.
-    officialCoexistence: false,
+    // funcionando nele depois de conectar na Cloud API. Toda conexão oficial é
+    // feita assim — não há mais switch para desligar.
+    officialCoexistence: true,
     // Canal Hub NotificaMe (WhatsApp / Facebook / Instagram)
     hubToken: "",
     hubChannel: "whatsapp",
@@ -158,10 +159,12 @@ const WhatsAppModal = ({ open, onClose, whatsAppId }) => {
   // Inicia o Embedded Signup da Meta: abre o popup do Facebook, captura o
   // waba_id/phone_number_id e o authorization code, envia ao backend para
   // trocar pelas credenciais e preenche o formulário automaticamente.
+  // Toda conexão oficial roda em Coexistência (o app do celular continua
+  // funcionando). O backend também força isso — ver EmbeddedSignupController.
   const handleEmbeddedSignup = async (
     setFieldValue,
     currentName,
-    coexistence = false
+    coexistence = true
   ) => {
     const appId = process.env.REACT_APP_FACEBOOK_APP_ID;
     const configId = process.env.REACT_APP_FACEBOOK_CONFIG_ID;
@@ -277,8 +280,8 @@ const WhatsAppModal = ({ open, onClose, whatsAppId }) => {
         override_default_response_type: true,
         extras: {
           setup: {},
-          // Coexistência exige este featureType; para número novo vai vazio.
-          featureType: coexistence ? "whatsapp_business_app_onboarding" : "",
+          // Coexistência exige este featureType.
+          featureType: "whatsapp_business_app_onboarding",
           sessionInfoVersion: "3",
         },
       });
@@ -478,17 +481,6 @@ const WhatsAppModal = ({ open, onClose, whatsAppId }) => {
                         Conecte o WhatsApp automaticamente pelo Facebook — sem
                         precisar copiar tokens manualmente.
                       </p>
-                      <FormControlLabel
-                        control={
-                          <Field
-                            as={Switch}
-                            color="primary"
-                            name="officialCoexistence"
-                            checked={!!values.officialCoexistence}
-                          />
-                        }
-                        label="Já uso o app WhatsApp Business neste número (Coexistência)"
-                      />
                       <p
                         style={{
                           margin: "0 0 8px",
@@ -496,18 +488,14 @@ const WhatsAppModal = ({ open, onClose, whatsAppId }) => {
                           color: "#888",
                         }}
                       >
-                        Mantém o app do celular funcionando normalmente. O
-                        número precisa estar ativo no app WhatsApp Business há
-                        pelo menos 7 dias, e o celular vai pedir a leitura de um
-                        QR Code.
+                        A conexão é feita em <b>Coexistência</b>: o app WhatsApp
+                        Business do celular continua funcionando normalmente. O
+                        número precisa estar ativo no app há pelo menos 7 dias,
+                        e o celular vai pedir a leitura de um QR Code.
                       </p>
                       <Button
                         onClick={() =>
-                          handleEmbeddedSignup(
-                            setFieldValue,
-                            values.name,
-                            values.officialCoexistence
-                          )
+                          handleEmbeddedSignup(setFieldValue, values.name)
                         }
                         disabled={fbLoading}
                         variant="contained"

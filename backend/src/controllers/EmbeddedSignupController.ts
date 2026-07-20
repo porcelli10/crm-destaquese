@@ -8,14 +8,18 @@ import EmbeddedSignupService from "../services/WABAServices/EmbeddedSignupServic
  * Retorna as credenciais prontas para o frontend preencher o formulário de
  * criação da conexão (o usuário ainda define nome, filas, etc. e salva).
  *
- * Com `coexistence: true` o número continua ativo no app WhatsApp Business e o
- * passo de registro é pulado.
+ * Toda conexão oficial é feita em Coexistência: o número continua ativo no app
+ * WhatsApp Business e o passo de registro é pulado. O `coexistence` do body é
+ * ignorado de propósito — um frontend com bundle antigo em cache mandaria
+ * `false` e o POST /register resultante desconectaria o app do celular do
+ * cliente. Para voltar a permitir onboarding sem coexistência, reative o
+ * parâmetro aqui e o switch no WhatsAppModal.
  *
  * POST /whatsapp/embedded-signup
- * body: { code, wabaId, phoneNumberId, coexistence? }
+ * body: { code, wabaId, phoneNumberId }
  */
 export const store = async (req: Request, res: Response): Promise<Response> => {
-  const { code, wabaId, phoneNumberId, coexistence } = req.body;
+  const { code, wabaId, phoneNumberId } = req.body;
 
   if (!code || !wabaId || !phoneNumberId) {
     throw new AppError(
@@ -25,12 +29,7 @@ export const store = async (req: Request, res: Response): Promise<Response> => {
   }
 
   try {
-    const result = await EmbeddedSignupService(
-      code,
-      wabaId,
-      phoneNumberId,
-      Boolean(coexistence)
-    );
+    const result = await EmbeddedSignupService(code, wabaId, phoneNumberId);
     return res.status(200).json(result);
   } catch (err: any) {
     const metaMsg = err?.response?.data?.error?.message;
