@@ -150,6 +150,10 @@ const WhatsAppModal = ({ open, onClose, whatsAppId }) => {
   const [integrations, setIntegrations] = useState([]);
   const [selectedIntegration, setSelectedIntegration] = useState(null);
   const [fbLoading, setFbLoading] = useState(false);
+  // Vira true quando o Embedded Signup conclui nesta sessão do modal. Junto de
+  // whatsAppId (edição de conexão já existente), define se escondemos os campos
+  // de credencial — que só interessam a quem preenche manualmente.
+  const [fbConnected, setFbConnected] = useState(false);
 
   // Inicia o Embedded Signup da Meta: abre o popup do Facebook, captura o
   // waba_id/phone_number_id e o authorization code, envia ao backend para
@@ -250,6 +254,7 @@ const WhatsAppModal = ({ open, onClose, whatsAppId }) => {
               "officialCoexistence",
               Boolean(data.officialCoexistence)
             );
+            setFbConnected(true);
             if (data.suggestedName && !currentName) {
               setFieldValue("name", data.suggestedName);
             }
@@ -373,6 +378,7 @@ const WhatsAppModal = ({ open, onClose, whatsAppId }) => {
     setWhatsApp(initialState);
 	  setSelectedQueueId(null);
     setSelectedQueueIds([]);
+    setFbConnected(false);
   };
 
   return (
@@ -512,7 +518,11 @@ const WhatsAppModal = ({ open, onClose, whatsAppId }) => {
                           fontWeight: 600,
                         }}
                       >
-                        {fbLoading ? "Conectando..." : "Conectar com o Facebook"}
+                        {fbLoading
+                          ? "Conectando..."
+                          : fbConnected || (whatsAppId && values.officialPhoneNumberId)
+                          ? "Reconectar com o Facebook"
+                          : "Conectar com o Facebook"}
                         {fbLoading && (
                           <CircularProgress
                             size={18}
@@ -520,65 +530,99 @@ const WhatsAppModal = ({ open, onClose, whatsAppId }) => {
                           />
                         )}
                       </Button>
-                      <p style={{ margin: "8px 0 0", fontSize: 11, color: "#888" }}>
-                        ou preencha os dados manualmente abaixo
-                      </p>
+                      {!(fbConnected || (whatsAppId && values.officialPhoneNumberId)) && (
+                        <p style={{ margin: "8px 0 0", fontSize: 11, color: "#888" }}>
+                          ou preencha os dados manualmente abaixo
+                        </p>
+                      )}
                     </div>
-                    <div>
-                      <Field
-                        as={TextField}
-                        label="Phone Number ID"
-                        name="officialPhoneNumberId"
-                        fullWidth
-                        variant="outlined"
-                        margin="dense"
-                        helperText="ID do número de telefone (Cloud API) — usado para receber as mensagens."
-                      />
-                    </div>
-                    <div>
-                      <Field
-                        as={TextField}
-                        label="WhatsApp Business Account ID (WABA ID)"
-                        name="officialWabaId"
-                        fullWidth
-                        variant="outlined"
-                        margin="dense"
-                      />
-                    </div>
-                    <div>
-                      <Field
-                        as={TextField}
-                        label="Token de Acesso (Permanente)"
-                        name="officialAccessToken"
-                        fullWidth
-                        multiline
-                        rows={2}
-                        variant="outlined"
-                        margin="dense"
-                        helperText="Token do System User com permissão whatsapp_business_messaging."
-                      />
-                    </div>
-                    <div>
-                      <Field
-                        as={TextField}
-                        label="Verify Token (webhook)"
-                        name="officialVerifyToken"
-                        fullWidth
-                        variant="outlined"
-                        margin="dense"
-                        helperText="Token de verificação cadastrado na Meta ao configurar o webhook."
-                      />
-                    </div>
-                    <div>
-                      <Field
-                        as={TextField}
-                        label="Versão da API"
-                        name="officialApiVersion"
-                        fullWidth
-                        variant="outlined"
-                        margin="dense"
-                      />
-                    </div>
+                    {(fbConnected || (whatsAppId && values.officialPhoneNumberId)) && (
+                      <div
+                        style={{
+                          border: "1px solid #C8E6C9",
+                          background: "#F1F8E9",
+                          borderRadius: 8,
+                          padding: "10px 14px",
+                          margin: "8px 0 4px",
+                          fontSize: 13,
+                          color: "#2E7D32",
+                        }}
+                      >
+                        <b>✓ Conectado à API Oficial</b>
+                        {values.officialCoexistence && " · Coexistência ativa"}
+                        <div style={{ marginTop: 4, fontSize: 12, color: "#5b6b5b" }}>
+                          {values.officialPhoneNumberId
+                            ? `Número (ID …${String(values.officialPhoneNumberId).slice(-4)})`
+                            : ""}
+                          {values.officialWabaId
+                            ? ` · WABA …${String(values.officialWabaId).slice(-4)}`
+                            : ""}
+                        </div>
+                        <div style={{ marginTop: 4, fontSize: 11, color: "#888" }}>
+                          As credenciais são gerenciadas automaticamente. Para
+                          trocá-las, use “Reconectar com o Facebook”.
+                        </div>
+                      </div>
+                    )}
+                    {!(fbConnected || (whatsAppId && values.officialPhoneNumberId)) && (
+                      <>
+                        <div>
+                          <Field
+                            as={TextField}
+                            label="Phone Number ID"
+                            name="officialPhoneNumberId"
+                            fullWidth
+                            variant="outlined"
+                            margin="dense"
+                            helperText="ID do número de telefone (Cloud API) — usado para receber as mensagens."
+                          />
+                        </div>
+                        <div>
+                          <Field
+                            as={TextField}
+                            label="WhatsApp Business Account ID (WABA ID)"
+                            name="officialWabaId"
+                            fullWidth
+                            variant="outlined"
+                            margin="dense"
+                          />
+                        </div>
+                        <div>
+                          <Field
+                            as={TextField}
+                            label="Token de Acesso (Permanente)"
+                            name="officialAccessToken"
+                            fullWidth
+                            multiline
+                            rows={2}
+                            variant="outlined"
+                            margin="dense"
+                            helperText="Token do System User com permissão whatsapp_business_messaging."
+                          />
+                        </div>
+                        <div>
+                          <Field
+                            as={TextField}
+                            label="Verify Token (webhook)"
+                            name="officialVerifyToken"
+                            fullWidth
+                            variant="outlined"
+                            margin="dense"
+                            helperText="Token de verificação cadastrado na Meta ao configurar o webhook."
+                          />
+                        </div>
+                        <div>
+                          <Field
+                            as={TextField}
+                            label="Versão da API"
+                            name="officialApiVersion"
+                            fullWidth
+                            variant="outlined"
+                            margin="dense"
+                          />
+                        </div>
+                      </>
+                    )}
                     <div>
                       <TextField
                         label="Callback URL (cadastrar na Meta)"
