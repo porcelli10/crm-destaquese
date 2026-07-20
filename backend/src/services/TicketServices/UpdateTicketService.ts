@@ -299,6 +299,19 @@ const UpdateTicketService = async ({
     // ex.: pausar um agente de IA para o número do cliente.
     if (oldStatus === "pending" && status === "open") {
       DispatchTicketAcceptedWebhook(ticket, companyId);
+    } else if (ticket.userId && ticket.userId !== oldUserId) {
+      // Ticket transferido para outro atendente: mantem o agente de IA pausado
+      // e informa quem passou a ser o responsavel.
+      DispatchAutomationWebhook(companyId, {
+        event: "ticket.assigned",
+        number: ticket.contact?.number,
+        contactName: ticket.contact?.name,
+        ticketId: ticket.id,
+        ticketUuid: ticket.uuid,
+        queueId: ticket.queueId,
+        userId: ticket.userId,
+        companyId
+      });
     }
 
     // Ticket encerrado: dispara webhook externo (best-effort), ex.: retomar o
