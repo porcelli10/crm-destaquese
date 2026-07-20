@@ -33,6 +33,7 @@ interface WhatsappData {
   officialAccessToken?: string;
   officialVerifyToken?: string;
   officialApiVersion?: string;
+  officialCoexistence?: boolean;
   hubToken?: string;
   hubChannel?: string;
   hubFrom?: string;
@@ -89,6 +90,7 @@ const UpdateWhatsAppService = async ({
     officialAccessToken,
     officialVerifyToken,
     officialApiVersion,
+    officialCoexistence,
     hubToken,
     hubChannel,
     hubFrom,
@@ -150,6 +152,7 @@ const UpdateWhatsAppService = async ({
     officialAccessToken,
     officialVerifyToken,
     officialApiVersion,
+    officialCoexistence,
     hubToken,
     hubChannel,
     hubFrom,

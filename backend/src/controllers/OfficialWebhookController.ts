@@ -57,9 +57,20 @@ export const webHook = async (
       if (Array.isArray(body.entry)) {
         body.entry.forEach((entry: any) => {
           entry.changes?.forEach((change: any) => {
-            if (change.field === "messages" && change.value) {
-              HandleOfficialWebhook(change.value).catch(err =>
+            // "messages": fluxo normal da Cloud API (recebidas + status).
+            // "smb_message_echoes": Coexistência — mensagens que o atendente
+            // enviou pelo app WhatsApp Business no celular.
+            if (
+              (change.field === "messages" ||
+                change.field === "smb_message_echoes") &&
+              change.value
+            ) {
+              HandleOfficialWebhook(change.value, change.field).catch(err =>
                 logger.error(`HandleOfficialWebhook error: ${err}`)
+              );
+            } else if (change.field) {
+              logger.debug(
+                `Webhook oficial: field "${change.field}" recebido e não tratado`
               );
             }
           });

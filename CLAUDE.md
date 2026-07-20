@@ -225,6 +225,33 @@ O sistema usa o estilo visual **Editorial Bold**. Decisões já tomadas — não
 | Traefik não carrega config JSON | Config em `.yaml` em `/etc/easypanel/traefik/config/` |
 | brands/ estava no .gitignore | Removido — pasta `brands/` agora versionada no git |
 | "Conectar com Facebook" dava _App ID / Config ID ausentes_ | Build do frontend agora passa `REACT_APP_FACEBOOK_APP_ID` / `_CONFIG_ID` / `_GRAPH_VERSION` (passo 3) — ver 2026-07-17 |
+| Coexistência quebrava (o `/register` derrubava o app do celular) | Flag `officialCoexistence` pula o registro e usa `featureType: whatsapp_business_app_onboarding` — ver seção abaixo |
+
+---
+
+## Coexistência (WhatsApp Business app + Cloud API no mesmo número)
+
+Ligado pelo switch **"Já uso o app WhatsApp Business neste número"** no modal de conexão (canal `official`). Grava `Whatsapps.officialCoexistence`.
+
+O que a flag muda:
+- Frontend manda `featureType: "whatsapp_business_app_onboarding"` no `FB.login`.
+- Backend **pula** o `POST /{phone-number-id}/register`. Registrar um número em coexistência **desconecta o app do celular** — por isso o passo é condicional, nunca "best-effort".
+- Webhook aceita o field `smb_message_echoes`: mensagens que o atendente envia pelo celular entram no CRM como `fromMe: true`.
+
+### Sem isto no painel da Meta, não funciona
+
+1. **Webhooks → WhatsApp Business Account**: assinar o field **`smb_message_echoes`**.
+2. Habilitar o fluxo de **Coexistência** na configuração do Embedded Signup.
+3. Pré-requisito do cliente: número ativo no app WhatsApp Business há **7+ dias**, app atualizado, celular com câmera (o fluxo pede leitura de QR Code).
+
+### Limites da Coexistência (da Meta, não contornáveis)
+
+- Throughput fixo de **20 mensagens/s**.
+- **Grupos não funcionam** na Cloud API.
+- Listas de transmissão viram somente-leitura.
+- Mensagens temporárias, "ver uma vez" e localização ao vivo ficam desabilitadas.
+
+Sync de histórico (`history`) e de contatos (`smb_app_state_sync`) **não** está implementado — exige concluir a importação dentro de 24h do onboarding.
 
 ---
 

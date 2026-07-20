@@ -98,6 +98,13 @@ class Whatsapp extends Model<Whatsapp> {
   @Column
   officialApiVersion: string;
 
+  // Coexistência: o número segue ativo no app WhatsApp Business e também na
+  // Cloud API. Quando true, o Embedded Signup pula o /register e passamos a
+  // aceitar os webhooks smb_message_echoes (mensagens enviadas pelo celular).
+  @Default(false)
+  @Column
+  officialCoexistence: boolean;
+
   // Credenciais do canal Hub NotificaMe — usadas quando channel === "hub"
   @Column(DataType.TEXT)
   hubToken: string;

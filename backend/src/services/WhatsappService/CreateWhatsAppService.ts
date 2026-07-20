@@ -34,6 +34,7 @@ interface Request {
   officialAccessToken?: string;
   officialVerifyToken?: string;
   officialApiVersion?: string;
+  officialCoexistence?: boolean;
   hubToken?: string;
   hubChannel?: string;
   hubFrom?: string;
@@ -76,6 +77,7 @@ const CreateWhatsAppService = async ({
   officialAccessToken = null,
   officialVerifyToken = null,
   officialApiVersion = "v21.0",
+  officialCoexistence = false,
   hubToken = null,
   hubChannel = null,
   hubFrom = null,
@@ -202,6 +204,7 @@ const CreateWhatsAppService = async ({
       officialAccessToken,
       officialVerifyToken,
       officialApiVersion,
+      officialCoexistence,
       hubToken,
       hubChannel,
       hubFrom,

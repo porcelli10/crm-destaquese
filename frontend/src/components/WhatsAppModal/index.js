@@ -65,6 +65,13 @@ const SessionSchema = Yup.object().shape({
 const FB_GRAPH_VERSION =
   process.env.REACT_APP_FACEBOOK_GRAPH_VERSION || "v21.0";
 
+// Origens de onde o popup do Embedded Signup pode postar mensagens.
+const FB_ALLOWED_ORIGINS = [
+  "https://www.facebook.com",
+  "https://web.facebook.com",
+  "https://business.facebook.com",
+];
+
 // Carrega o SDK do Facebook sob demanda e o inicializa uma única vez.
 const loadFacebookSdk = () =>
   new Promise((resolve, reject) => {
@@ -121,6 +128,9 @@ const WhatsAppModal = ({ open, onClose, whatsAppId }) => {
     officialAccessToken: "",
     officialVerifyToken: "",
     officialApiVersion: "v21.0",
+    // Coexistência: número que já roda no app WhatsApp Business e continua
+    // funcionando nele depois de conectar na Cloud API.
+    officialCoexistence: false,
     // Canal Hub NotificaMe (WhatsApp / Facebook / Instagram)
     hubToken: "",
     hubChannel: "whatsapp",
@@ -144,7 +154,11 @@ const WhatsAppModal = ({ open, onClose, whatsAppId }) => {
   // Inicia o Embedded Signup da Meta: abre o popup do Facebook, captura o
   // waba_id/phone_number_id e o authorization code, envia ao backend para
   // trocar pelas credenciais e preenche o formulário automaticamente.
-  const handleEmbeddedSignup = async (setFieldValue, currentName) => {
+  const handleEmbeddedSignup = async (
+    setFieldValue,
+    currentName,
+    coexistence = false
+  ) => {
     const appId = process.env.REACT_APP_FACEBOOK_APP_ID;
     const configId = process.env.REACT_APP_FACEBOOK_CONFIG_ID;
     if (!appId || !configId) {
@@ -156,19 +170,28 @@ const WhatsAppModal = ({ open, onClose, whatsAppId }) => {
 
     setFbLoading(true);
 
-    const sessionInfo = { wabaId: null, phoneNumberId: null };
+    const sessionInfo = {
+      wabaId: null,
+      phoneNumberId: null,
+      event: null,
+      currentStep: null,
+    };
     const messageHandler = (event) => {
-      if (
-        typeof event.origin !== "string" ||
-        !event.origin.endsWith("facebook.com")
-      )
-        return;
+      // Allowlist explícita. Um endsWith("facebook.com") aceitaria origens do
+      // tipo https://evil-facebook.com.
+      if (!FB_ALLOWED_ORIGINS.includes(event.origin)) return;
       try {
         const data =
           typeof event.data === "string"
             ? JSON.parse(event.data)
             : event.data;
         if (data.type === "WA_EMBEDDED_SIGNUP") {
+          // sessionInfoVersion "3" entrega também o desfecho do fluxo:
+          // FINISH, FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING (Coexistência)
+          // ou CANCEL — este último com o passo em que o usuário parou.
+          sessionInfo.event = data.event || sessionInfo.event;
+          sessionInfo.currentStep =
+            data.data?.current_step || sessionInfo.currentStep;
           sessionInfo.wabaId = data.data?.waba_id || sessionInfo.wabaId;
           sessionInfo.phoneNumberId =
             data.data?.phone_number_id || sessionInfo.phoneNumberId;
@@ -190,15 +213,24 @@ const WhatsAppModal = ({ open, onClose, whatsAppId }) => {
         const code = response?.authResponse?.code;
         if (!code) {
           setFbLoading(false);
-          toast.error("Conexão cancelada ou não autorizada.");
+          toast.error(
+            sessionInfo.currentStep
+              ? `Conexão interrompida na etapa "${sessionInfo.currentStep}".`
+              : "Conexão cancelada ou não autorizada."
+          );
           return;
         }
         (async () => {
           try {
+            const isCoexistence =
+              coexistence ||
+              sessionInfo.event === "FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING";
+
             const { data } = await api.post("/whatsapp/embedded-signup", {
               code,
               wabaId: sessionInfo.wabaId,
               phoneNumberId: sessionInfo.phoneNumberId,
+              coexistence: isCoexistence,
             });
             setFieldValue("channel", "official");
             setFieldValue(
@@ -214,11 +246,17 @@ const WhatsAppModal = ({ open, onClose, whatsAppId }) => {
               "officialApiVersion",
               data.officialApiVersion || FB_GRAPH_VERSION
             );
+            setFieldValue(
+              "officialCoexistence",
+              Boolean(data.officialCoexistence)
+            );
             if (data.suggestedName && !currentName) {
               setFieldValue("name", data.suggestedName);
             }
             toast.success(
-              "WhatsApp conectado! Revise os dados e salve a conexão."
+              data.officialCoexistence
+                ? "WhatsApp conectado em Coexistência! O app do celular continua funcionando. Revise os dados e salve a conexão."
+                : "WhatsApp conectado! Revise os dados e salve a conexão."
             );
           } catch (err) {
             toastError(err);
@@ -232,7 +270,12 @@ const WhatsAppModal = ({ open, onClose, whatsAppId }) => {
         config_id: configId,
         response_type: "code",
         override_default_response_type: true,
-        extras: { setup: {}, featureType: "", sessionInfoVersion: "3" },
+        extras: {
+          setup: {},
+          // Coexistência exige este featureType; para número novo vai vazio.
+          featureType: coexistence ? "whatsapp_business_app_onboarding" : "",
+          sessionInfoVersion: "3",
+        },
       });
     } catch (err) {
       window.removeEventListener("message", messageHandler);
@@ -429,9 +472,36 @@ const WhatsAppModal = ({ open, onClose, whatsAppId }) => {
                         Conecte o WhatsApp automaticamente pelo Facebook — sem
                         precisar copiar tokens manualmente.
                       </p>
+                      <FormControlLabel
+                        control={
+                          <Field
+                            as={Switch}
+                            color="primary"
+                            name="officialCoexistence"
+                            checked={!!values.officialCoexistence}
+                          />
+                        }
+                        label="Já uso o app WhatsApp Business neste número (Coexistência)"
+                      />
+                      <p
+                        style={{
+                          margin: "0 0 8px",
+                          fontSize: 11,
+                          color: "#888",
+                        }}
+                      >
+                        Mantém o app do celular funcionando normalmente. O
+                        número precisa estar ativo no app WhatsApp Business há
+                        pelo menos 7 dias, e o celular vai pedir a leitura de um
+                        QR Code.
+                      </p>
                       <Button
                         onClick={() =>
-                          handleEmbeddedSignup(setFieldValue, values.name)
+                          handleEmbeddedSignup(
+                            setFieldValue,
+                            values.name,
+                            values.officialCoexistence
+                          )
                         }
                         disabled={fbLoading}
                         variant="contained"

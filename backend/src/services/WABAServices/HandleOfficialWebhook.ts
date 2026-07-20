@@ -113,10 +113,16 @@ const mapStatusToAck = (status: string): number => {
 };
 
 /**
- * Processa um objeto `value` de uma mudança (change) do webhook oficial,
- * tratando mensagens recebidas e atualizações de status (ack).
+ * Processa um objeto `value` de uma mudança (change) do webhook oficial.
+ *
+ * `field === "messages"`           → mensagens recebidas + atualizações de ack.
+ * `field === "smb_message_echoes"` → Coexistência: mensagens que o atendente
+ *                                    enviou pelo app WhatsApp Business.
  */
-const HandleOfficialWebhook = async (value: any): Promise<void> => {
+const HandleOfficialWebhook = async (
+  value: any,
+  field = "messages"
+): Promise<void> => {
   const phoneNumberId = value?.metadata?.phone_number_id;
   if (!phoneNumberId) return;
 
@@ -148,6 +154,79 @@ const HandleOfficialWebhook = async (value: any): Promise<void> => {
 
   const companyId = whatsapp.companyId;
   const io = getIO();
+
+  // --- Coexistência: echo das mensagens enviadas pelo app do celular ---
+  if (field === "smb_message_echoes") {
+    const echoes = Array.isArray(value.message_echoes)
+      ? value.message_echoes
+      : [];
+
+    for (const echo of echoes) {
+      try {
+        // A mensagem já pode existir: as que saem pela Cloud API são gravadas
+        // no envio (SendTextMessageOfficial) e a Meta ecoa de volta. Como o id
+        // da Message é o próprio wamid e CreateMessageService faz upsert,
+        // reprocessar sobrescreveria o ack já recebido.
+        const alreadyStored = await Message.findByPk(echo.id);
+        if (alreadyStored) continue;
+
+        // No echo, `from` é o número do próprio negócio — o cliente é o `to`.
+        const contact = await CreateOrUpdateContactService({
+          name: echo.to,
+          number: echo.to,
+          isGroup: false,
+          companyId,
+          whatsappId: whatsapp.id
+        });
+
+        const ticket = await FindOrCreateTicketService(
+          contact,
+          whatsapp.id,
+          1,
+          companyId
+        );
+
+        const { body, media } = parseIncomingMessage(echo);
+
+        let mediaUrl: string | undefined;
+        let mediaType = "conversation";
+
+        if (media?.mediaId) {
+          const fileName = await downloadAndStoreMedia(whatsapp, media.mediaId);
+          if (fileName) {
+            mediaUrl = fileName;
+            mediaType = media.mediaType;
+          }
+        }
+
+        await CreateMessageService({
+          messageData: {
+            id: echo.id,
+            ticketId: ticket.id,
+            contactId: contact.id,
+            body,
+            fromMe: true,
+            read: true,
+            ack: 1,
+            mediaType,
+            mediaUrl
+          },
+          companyId
+        });
+
+        await ticket.update({ lastMessage: body });
+
+        // Deliberadamente NÃO chamamos DispatchOfficialIntegration nem
+        // markOfficialMessageRead: quem escreveu foi o atendente, no celular.
+        // Disparar o agente de IA aqui faria o bot responder a si mesmo.
+      } catch (err) {
+        Sentry.captureException(err);
+        logger.error(`Erro ao processar echo de mensagem (Coexistência): ${err}`);
+      }
+    }
+
+    return;
+  }
 
   // --- Atualizações de status (ack) ---
   if (Array.isArray(value.statuses)) {

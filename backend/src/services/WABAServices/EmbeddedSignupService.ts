@@ -34,6 +34,8 @@ export interface EmbeddedSignupResult {
   suggestedName: string;
   /** número de telefone legível, quando disponível */
   displayPhoneNumber: string | null;
+  /** true quando o número segue ativo também no app WhatsApp Business */
+  officialCoexistence: boolean;
 }
 
 /**
@@ -144,7 +146,8 @@ const fetchPhoneInfo = async (
 const EmbeddedSignupService = async (
   code: string,
   wabaId: string,
-  phoneNumberId: string
+  phoneNumberId: string,
+  coexistence = false
 ): Promise<EmbeddedSignupResult> => {
   if (!getAppId() || !getAppSecret()) {
     throw new Error(
@@ -157,8 +160,16 @@ const EmbeddedSignupService = async (
   // Inscreve o app na WABA (sem isso, não recebemos webhooks dessa conta).
   await subscribeAppToWaba(wabaId, token);
 
-  // Registra o número (best-effort).
-  await registerPhoneNumber(phoneNumberId, token);
+  // Registra o número (best-effort). Em Coexistência esse passo NÃO pode
+  // acontecer: o número já está registrado pelo app WhatsApp Business e chamar
+  // /register aqui desconectaria o app do celular.
+  if (coexistence) {
+    logger.info(
+      `EmbeddedSignup: Coexistência ativa — registro do número ${phoneNumberId} pulado (já registrado pelo app WhatsApp Business).`
+    );
+  } else {
+    await registerPhoneNumber(phoneNumberId, token);
+  }
 
   const { displayPhoneNumber, verifiedName } = await fetchPhoneInfo(
     phoneNumberId,
@@ -169,7 +180,9 @@ const EmbeddedSignupService = async (
     verifiedName || displayPhoneNumber || `Oficial ${phoneNumberId}`;
 
   logger.info(
-    `EmbeddedSignup concluído: waba=${wabaId} phone=${phoneNumberId} (${displayPhoneNumber || "?"})`
+    `EmbeddedSignup concluído: waba=${wabaId} phone=${phoneNumberId} (${
+      displayPhoneNumber || "?"
+    })${coexistence ? " [Coexistência]" : ""}`
   );
 
   return {
@@ -178,7 +191,8 @@ const EmbeddedSignupService = async (
     officialAccessToken: token,
     officialApiVersion: getVersion(),
     suggestedName,
-    displayPhoneNumber
+    displayPhoneNumber,
+    officialCoexistence: coexistence
   };
 };
 
