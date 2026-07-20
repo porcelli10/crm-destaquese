@@ -1,8 +1,23 @@
 import { Router } from "express";
 import isAuth from "../middleware/isAuth";
+import tokenAuth from "../middleware/tokenAuth";
 import * as OfficialTemplateController from "../controllers/OfficialTemplateController";
 
 const officialTemplateRoutes = Router();
+
+// --- API externa (autenticada pelo token da conexão, não por JWT) ---
+// Envio de template: inicia conversa mesmo com a janela de 24h fechada.
+officialTemplateRoutes.post(
+  "/api/message-template/send",
+  tokenAuth,
+  OfficialTemplateController.sendExternal
+);
+
+officialTemplateRoutes.get(
+  "/api/message-template",
+  tokenAuth,
+  OfficialTemplateController.listExternal
+);
 
 officialTemplateRoutes.get(
   "/official-connections",

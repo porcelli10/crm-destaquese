@@ -13,8 +13,10 @@ import {
   Unique,
   BelongsToMany,
   ForeignKey,
-  BelongsTo
+  BelongsTo,
+  BeforeCreate
 } from "sequelize-typescript";
+import { v4 as uuidv4 } from "uuid";
 import Queue from "./Queue";
 import Ticket from "./Ticket";
 import WhatsappQueue from "./WhatsappQueue";
@@ -163,8 +165,19 @@ class Whatsapp extends Model<Whatsapp> {
   @BelongsTo(() => Company)
   company: Company;
 
+  // Token da conexão para a API externa (Authorization: Bearer). Gerado
+  // automaticamente como UUID quando não informado, para não depender de o
+  // usuário digitar algo forte (e nunca ficar vazio, o que casaria com
+  // qualquer conexão no tokenAuth).
   @Column
   token: string;
+
+  @BeforeCreate
+  static setToken(whatsapp: Whatsapp) {
+    if (!whatsapp.token || !whatsapp.token.trim()) {
+      whatsapp.token = uuidv4();
+    }
+  }
 
   //@Default(0)
   //@Column

@@ -9,7 +9,11 @@ type HeaderParams = {
 
 const tokenAuth = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
-    const token = req.headers.authorization.replace('Bearer ', '');
+    const token = (req.headers.authorization || "").replace("Bearer ", "").trim();
+    // Guard: token vazio casaria com qualquer conexão cujo token é "" no banco.
+    if (!token) {
+      throw new Error();
+    }
     const whatsapp = await Whatsapp.findOne({ where: { token } });
     if (whatsapp) {
       req.params = {

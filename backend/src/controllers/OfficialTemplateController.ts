@@ -262,6 +262,159 @@ export const send = async (req: Request, res: Response): Promise<Response> => {
 };
 
 /**
+ * Monta o array `components` da Graph API a partir de um objeto simples de
+ * variáveis ({ "{{1}}": "João", "{{2}}": "123" } ou { "1": "João" }). As
+ * variáveis são ordenadas pelo número do placeholder e viram parâmetros do
+ * corpo (component "body"). Retorna undefined se não houver variáveis.
+ */
+const buildBodyComponents = (
+  manualVariables?: Record<string, string>
+): any[] | undefined => {
+  if (!manualVariables || typeof manualVariables !== "object") return undefined;
+
+  const parsed = Object.keys(manualVariables)
+    .map(key => ({
+      index: parseInt(key.replace(/\D/g, ""), 10),
+      value: manualVariables[key]
+    }))
+    .filter(v => !Number.isNaN(v.index))
+    .sort((a, b) => a.index - b.index);
+
+  if (!parsed.length) return undefined;
+
+  return [
+    {
+      type: "body",
+      parameters: parsed.map(v => ({ type: "text", text: String(v.value) }))
+    }
+  ];
+};
+
+/**
+ * Substitui os placeholders {{n}} do texto pelos valores informados, para
+ * gravar no histórico do CRM um corpo legível da mensagem enviada.
+ */
+const renderPreviewBody = (
+  processedText?: string,
+  manualVariables?: Record<string, string>
+): string | undefined => {
+  if (!processedText) return undefined;
+  if (!manualVariables) return processedText;
+
+  return Object.keys(manualVariables).reduce((text, key) => {
+    const index = key.replace(/\D/g, "");
+    const placeholder = new RegExp(`\\{\\{\\s*${index}\\s*\\}\\}`, "g");
+    return text.replace(placeholder, String(manualVariables[key]));
+  }, processedText);
+};
+
+/**
+ * Envio de template via API externa, autenticado pelo token da conexão
+ * (middleware tokenAuth injeta req.params.whatsappId). Inicia conversas mesmo
+ * com a janela de 24h fechada — o que o /api/messages/send não faz.
+ *
+ * POST /api/message-template/send
+ * headers: Authorization: Bearer <token da conexão>
+ * body: {
+ *   number, templateName,
+ *   languageCode?      (default "pt_BR"),
+ *   processedText?     (texto com {{1}}, {{2}} — vira o preview no CRM),
+ *   manualVariables?   ({ "{{1}}": "João" }),
+ *   components?        (formato bruto da Meta; tem prioridade sobre manualVariables)
+ * }
+ */
+export const sendExternal = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  const { whatsappId } = req.params as unknown as { whatsappId: string };
+  const {
+    number,
+    templateName,
+    languageCode,
+    processedText,
+    manualVariables,
+    components
+  } = req.body;
+
+  if (!number || !templateName) {
+    throw new AppError("number e templateName são obrigatórios", 400);
+  }
+
+  const whatsapp = await Whatsapp.findByPk(whatsappId);
+  if (!whatsapp) {
+    throw new AppError("ERR_NO_WAPP_FOUND", 404);
+  }
+
+  if (!TEMPLATE_CHANNELS.includes(whatsapp.channel)) {
+    throw new AppError("Conexão não suporta envio de templates", 400);
+  }
+
+  const companyId = whatsapp.companyId;
+  const cleanNumber = String(number).replace(/\D/g, "");
+
+  const contact = await CreateOrUpdateContactService({
+    name: cleanNumber,
+    number: cleanNumber,
+    isGroup: false,
+    companyId,
+    whatsappId: whatsapp.id
+  });
+
+  const ticketBase = await FindOrCreateTicketService(
+    contact,
+    whatsapp.id,
+    0,
+    companyId
+  );
+
+  const ticket = await ShowTicketService(ticketBase.id, companyId);
+
+  await sendTemplateByChannel({
+    ticket,
+    templateName,
+    languageCode: languageCode || "pt_BR",
+    // `components` bruto vence; senão montamos a partir de manualVariables.
+    components: components || buildBodyComponents(manualVariables),
+    previewBody: renderPreviewBody(processedText, manualVariables)
+  });
+
+  return res.json({ message: "Template enviado", ticketId: ticket.id });
+};
+
+/**
+ * Lista os templates da conexão via API externa (token da conexão).
+ * GET /api/message-template
+ */
+export const listExternal = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  const { whatsappId } = req.params as unknown as { whatsappId: string };
+
+  const whatsapp = await Whatsapp.findByPk(whatsappId);
+  if (!whatsapp) {
+    throw new AppError("ERR_NO_WAPP_FOUND", 404);
+  }
+
+  if (!TEMPLATE_CHANNELS.includes(whatsapp.channel)) {
+    throw new AppError("Conexão não suporta templates", 400);
+  }
+
+  const templates = await listTemplatesByChannel(whatsapp);
+  const approved = templates.filter((t: any) => t.status === "APPROVED");
+
+  const { searchParam } = req.query as { searchParam?: string };
+  const filtered = searchParam
+    ? approved.filter((t: any) =>
+        t.name?.toLowerCase().includes(searchParam.toLowerCase())
+      )
+    : approved;
+
+  return res.json({ templates: filtered, count: filtered.length });
+};
+
+/**
  * Envia um template escolhendo a conexão (remetente) e o número de destino,
  * criando o contato/ticket se necessário. Usado para iniciar conversas.
  * POST /official-templates/send-to
