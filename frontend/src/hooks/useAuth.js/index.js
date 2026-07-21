@@ -39,7 +39,18 @@ const useAuth = () => {
     async (error) => {
       const originalRequest = error.config;
 
-      if (error?.response?.status === 403 && !originalRequest._retry) {
+      // O backend usa 403 para DUAS coisas: token invalido (isAuth) e falta de
+      // permissao (ex.: ERR_NO_PERMISSION). Só o primeiro pode disparar refresh
+      // e logout — tratar o segundo como sessao expirada expulsava o usuário de
+      // dentro do sistema em vez de so mostrar o erro.
+      const backendError = error?.response?.data?.error;
+      const isTokenError =
+        error?.response?.status === 403 &&
+        typeof backendError === "string" &&
+        (backendError.startsWith("Invalid token") ||
+          backendError === "ERR_SESSION_EXPIRED");
+
+      if (isTokenError && !originalRequest._retry) {
         if (isRefreshing) {
           return new Promise((resolve, reject) => {
             failedRequestsQueue.push({ resolve, reject });
@@ -89,7 +100,7 @@ const useAuth = () => {
 
       if (
         error?.response?.status === 401 ||
-        (error?.response?.status === 403 && originalRequest._retry)
+        (isTokenError && originalRequest._retry)
       ) {
         localStorage.removeItem("token");
         localStorage.removeItem("companyId");

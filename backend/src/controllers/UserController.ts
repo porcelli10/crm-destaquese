@@ -91,9 +91,16 @@ export const store = async (req: Request, res: Response): Promise<Response> => {
 
 export const show = async (req: Request, res: Response): Promise<Response> => {
   const { userId } = req.params;
-  const { companyId } = req.user;
+  const { companyId, id: requestUserId } = req.user;
 
-  const user = await ShowUserService(userId, companyId);
+  // O super-admin administra usuários de qualquer empresa; os demais ficam
+  // restritos à propria (`super` nao vem no JWT, entao le do banco).
+  const requestUser = await User.findByPk(requestUserId);
+
+  const user = await ShowUserService(
+    userId,
+    requestUser?.super ? undefined : companyId
+  );
 
   return res.status(200).json(user);
 };
@@ -131,19 +138,32 @@ export const remove = async (
   res: Response
 ): Promise<Response> => {
   const { userId } = req.params;
-  const { companyId } = req.user;
+  const { companyId, id: requestUserId } = req.user;
 
   if (req.user.profile !== "admin") {
     throw new AppError("ERR_NO_PERMISSION", 403);
   }
 
-  await DeleteUserService(userId, companyId);
+  // super-admin remove usuário de qualquer empresa: escopa pela empresa REAL do
+  // alvo, mantendo o DeleteUserService sempre escopado (nunca sem companyId).
+  const requestUser = await User.findByPk(requestUserId);
+  let targetCompanyId = companyId;
+
+  if (requestUser?.super) {
+    const target = await ShowUserService(userId);
+    targetCompanyId = target.companyId;
+  }
+
+  await DeleteUserService(userId, targetCompanyId);
 
   const io = getIO();
-  io.to(`company-${companyId}-mainchannel`).emit(`company-${companyId}-user`, {
-    action: "delete",
-    userId
-  });
+  io.to(`company-${targetCompanyId}-mainchannel`).emit(
+    `company-${targetCompanyId}-user`,
+    {
+      action: "delete",
+      userId
+    }
+  );
 
   return res.status(200).json({ message: "User deleted" });
 };
