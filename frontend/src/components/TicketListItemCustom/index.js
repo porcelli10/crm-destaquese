@@ -378,12 +378,9 @@ const useStyles = makeStyles((theme) => ({
       ></TicketMessagesDialog>
       <ListItem dense button
         onClick={(e) => {
-          if (ticket.status === "pending") {
-            // Ticket ainda não aceito: clicar em qualquer parte do card abre o
-            // preview (somente leitura) da conversa, sem aceitar.
-            setOpenTicketMessageDialog(true);
-            return;
-          }
+          // Abre a conversa no painel da direita, inclusive para tickets
+          // pendentes: o ticket entra em modo somente leitura (campo de
+          // digitação desabilitado) com o botão "Aceitar" no cabeçalho.
           handleSelectTicket(ticket);
         }}
         selected={ticketId && +ticketId === ticket.id}
