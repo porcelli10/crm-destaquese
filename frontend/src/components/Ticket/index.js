@@ -168,7 +168,12 @@ const Ticket = () => {
         {ticket?.whatsapp?.channel === "official" && (
           <ConversationWindow ticket={ticket} />
         )}
-        <MessageInput ticketId={ticket.id} ticketStatus={ticket.status} />
+        <MessageInput
+          ticketId={ticket.id}
+          ticketStatus={ticket.status}
+          contactId={contact.id}
+          contactName={contact.name}
+        />
       </>
     );
   };

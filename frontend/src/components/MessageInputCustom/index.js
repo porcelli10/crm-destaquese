@@ -13,7 +13,9 @@ import CircularProgress from "@material-ui/core/CircularProgress";
 import { green } from "@material-ui/core/colors";
 import AttachFileIcon from "@material-ui/icons/AttachFile";
 import DescriptionOutlinedIcon from "@material-ui/icons/DescriptionOutlined";
+import ScheduleOutlinedIcon from "@material-ui/icons/ScheduleOutlined";
 import TemplateModal from "../TemplateModal";
+import ScheduleModal from "../ScheduleModal";
 import IconButton from "@material-ui/core/IconButton";
 import MoodIcon from "@material-ui/icons/Mood";
 import SendIcon from "@material-ui/icons/Send";
@@ -472,7 +474,7 @@ const CustomInput = (props) => {
 };
 
 const MessageInputCustom = (props) => {
-  const { ticketStatus, ticketId } = props;
+  const { ticketStatus, ticketId, contactId, contactName } = props;
   const classes = useStyles();
 
   const [medias, setMedias] = useState([]);
@@ -481,6 +483,8 @@ const MessageInputCustom = (props) => {
   const [loading, setLoading] = useState(false);
   const [recording, setRecording] = useState(false);
   const [templateModalOpen, setTemplateModalOpen] = useState(false);
+  const [scheduleModalOpen, setScheduleModalOpen] = useState(false);
+  const [scheduleBody, setScheduleBody] = useState("");
   const inputRef = useRef();
   const { setReplyingMessage, replyingMessage } =
     useContext(ReplyMessageContext);
@@ -758,6 +762,34 @@ const MessageInputCustom = (props) => {
             open={templateModalOpen}
             onClose={() => setTemplateModalOpen(false)}
             ticketId={ticketId}
+          />
+
+          <IconButton
+            aria-label="schedule-message"
+            component="span"
+            disabled={loading || ticketStatus !== "open"}
+            onClick={() => {
+              // Leva o que já está digitado para o modal e limpa o campo: se o
+              // atendente vai agendar, não deve sobrar texto para enviar agora.
+              setScheduleBody(inputMessage);
+              setInputMessage("");
+              setScheduleModalOpen(true);
+            }}
+            title="Agendar mensagem"
+          >
+            <ScheduleOutlinedIcon className={classes.sendMessageIcons} />
+          </IconButton>
+
+          <ScheduleModal
+            open={scheduleModalOpen}
+            onClose={() => {
+              setScheduleModalOpen(false);
+              setScheduleBody("");
+            }}
+            ticketId={ticketId}
+            contactId={contactId}
+            contactName={contactName}
+            initialBody={scheduleBody}
           />
 
           <SignSwitch

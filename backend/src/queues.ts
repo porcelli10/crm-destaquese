@@ -29,6 +29,10 @@ import { addSeconds, differenceInSeconds } from "date-fns";
 import formatBody from "./helpers/Mustache";
 import { ClosedAllOpenTickets } from "./services/WbotServices/wbotClosedTickets";
 import RunIdleAutomationsService from "./services/KanbanAutomationServices/RunIdleAutomationsService";
+import ShowTicketService from "./services/TicketServices/ShowTicketService";
+import SendWhatsAppMessage from "./services/WbotServices/SendWhatsAppMessage";
+import SendWhatsAppMedia from "./services/WbotServices/SendWhatsAppMedia";
+import { lookup } from "mime-types";
 
 
 const nodemailer = require('nodemailer');
@@ -270,18 +274,42 @@ async function handleSendScheduledMessage(job) {
   }
 
   try {
-    const whatsapp = await GetDefaultWhatsApp(schedule.companyId);
-
     let filePath = null;
     if (schedule.mediaPath) {
       filePath = path.resolve("public", schedule.mediaPath);
     }
 
-    await SendMessage(whatsapp, {
-      number: schedule.contact.number,
-      body: formatBody(schedule.body, schedule.contact),
-      mediaPath: filePath
-    });
+    if (schedule.ticketId) {
+      // Agendado de dentro de uma conversa: envia pelo ticket, o que garante a
+      // conexão certa, o canal certo (baileys/official/uazapi/hub) e o registro
+      // da mensagem no histórico do atendimento.
+      const ticket = await ShowTicketService(
+        schedule.ticketId,
+        schedule.companyId
+      );
+      const body = formatBody(schedule.body, ticket.contact);
+
+      if (filePath) {
+        const media = {
+          originalname: schedule.mediaName || path.basename(filePath),
+          filename: path.basename(filePath),
+          path: filePath,
+          mimetype: (lookup(filePath) || "application/octet-stream") as string
+        } as Express.Multer.File;
+
+        await SendWhatsAppMedia({ media, ticket, body });
+      } else {
+        await SendWhatsAppMessage({ body, ticket });
+      }
+    } else {
+      const whatsapp = await GetDefaultWhatsApp(schedule.companyId);
+
+      await SendMessage(whatsapp, {
+        number: schedule.contact.number,
+        body: formatBody(schedule.body, schedule.contact),
+        mediaPath: filePath
+      });
+    }
 
     await scheduleRecord?.update({
       sentAt: moment().format("YYYY-MM-DD HH:mm"),

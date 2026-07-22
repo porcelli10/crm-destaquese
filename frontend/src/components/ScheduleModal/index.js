@@ -68,7 +68,10 @@ const ScheduleSchema = Yup.object().shape({
 	sendAt: Yup.string().required("Obrigatório")
 });
 
-const ScheduleModal = ({ open, onClose, scheduleId, contactId, cleanContact, reload }) => {
+// `ticketId` + `contactName`: agendamento feito de dentro de uma conversa. O
+// contato fica travado (nada de Autocomplete) e o envio sai pela conexão do
+// próprio ticket, registrando a mensagem no histórico do atendimento.
+const ScheduleModal = ({ open, onClose, scheduleId, contactId, contactName, ticketId, initialBody, cleanContact, reload }) => {
 	const classes = useStyles();
 	const history = useHistory();
 	const { user } = useContext(AuthContext);
@@ -107,14 +110,28 @@ const ScheduleModal = ({ open, onClose, scheduleId, contactId, cleanContact, rel
 		if (open) {
 			try {
 				(async () => {
-					const { data: contactList } = await api.get('/contacts/list', { params: { companyId: companyId } });
-					let customList = contactList.map((c) => ({ id: c.id, name: c.name }));
-					if (isArray(customList)) {
-						setContacts([{ id: "", name: "" }, ...customList]);
+					// Vindo de uma conversa o contato já está definido — não vale
+					// carregar a agenda inteira só para preencher um campo travado.
+					if (!ticketId) {
+						const { data: contactList } = await api.get('/contacts/list', { params: { companyId: companyId } });
+						let customList = contactList.map((c) => ({ id: c.id, name: c.name }));
+						if (isArray(customList)) {
+							setContacts([{ id: "", name: "" }, ...customList]);
+						}
 					}
 					if (contactId) {
 						setSchedule(prevState => {
 							return { ...prevState, contactId }
+						});
+					}
+					if (ticketId) {
+						setSchedule(prevState => {
+							return { ...prevState, ticketId }
+						});
+					}
+					if (initialBody && !scheduleId) {
+						setSchedule(prevState => {
+							return { ...prevState, body: initialBody }
 						});
 					}
 
@@ -130,7 +147,7 @@ const ScheduleModal = ({ open, onClose, scheduleId, contactId, cleanContact, rel
 				toastError(err);
 			}
 		}
-	}, [scheduleId, contactId, open, user]);
+	}, [scheduleId, contactId, ticketId, initialBody, open, user]);
 
 	const handleClose = () => {
 		onClose();
@@ -234,7 +251,11 @@ const ScheduleModal = ({ open, onClose, scheduleId, contactId, cleanContact, rel
 				scroll="paper"
 			>
 				<DialogTitle id="form-dialog-title">
-					{schedule.status === 'ERRO' ? 'Erro de Envio' : `Mensagem ${capitalize(schedule.status)}`}
+					{schedule.status === 'ERRO'
+						? 'Erro de Envio'
+						: !schedule.status
+							? 'Agendar mensagem'
+							: `Mensagem ${capitalize(schedule.status)}`}
 				</DialogTitle>
 				<div style={{ display: "none" }}>
 					<input
@@ -259,6 +280,16 @@ const ScheduleModal = ({ open, onClose, scheduleId, contactId, cleanContact, rel
 						<Form>
 							<DialogContent dividers>
 								<div className={classes.multFieldLine}>
+									{ticketId ? (
+										<TextField
+											label="Contato"
+											value={contactName || currentContact.name || ""}
+											variant="outlined"
+											fullWidth
+											disabled
+											InputLabelProps={{ shrink: true }}
+										/>
+									) : (
 									<FormControl
 										variant="outlined"
 										fullWidth
@@ -279,6 +310,7 @@ const ScheduleModal = ({ open, onClose, scheduleId, contactId, cleanContact, rel
 											renderInput={(params) => <TextField {...params} variant="outlined" placeholder="Contato" />}
 										/>
 									</FormControl>
+									)}
 								</div>
 								<br />
 								<div className={classes.multFieldLine}>

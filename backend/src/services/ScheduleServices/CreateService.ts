@@ -8,6 +8,7 @@ interface Request {
   sendAt: string;
   contactId: number | string;
   companyId: number | string;
+  ticketId?: number | string;
   userId?: number | string;
 }
 
@@ -16,6 +17,7 @@ const CreateService = async ({
   sendAt,
   contactId,
   companyId,
+  ticketId,
   userId
 }: Request): Promise<Schedule> => {
   const schema = Yup.object().shape({
@@ -35,6 +37,7 @@ const CreateService = async ({
       sendAt,
       contactId,
       companyId,
+      ticketId,
       userId,
       status: 'PENDENTE'
     }
