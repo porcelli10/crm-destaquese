@@ -17,6 +17,7 @@ import {
 } from "./whatsappOfficialApi";
 import DispatchOfficialIntegration from "./DispatchOfficialIntegration";
 import DispatchAutomationWebhook from "../TicketServices/DispatchAutomationWebhook";
+import UpdateTicketService from "../TicketServices/UpdateTicketService";
 
 const publicFolder = path.resolve(__dirname, "..", "..", "..", "public");
 
@@ -281,6 +282,20 @@ const HandleOfficialWebhook = async (
           `Coexistência: echo ${echo.id} gravado no ticket ${ticket.id} (contato ${echo.to})`
         );
 
+        // O atendente respondeu pelo celular: aceita o ticket na hora
+        // (pending → open = "atendendo"), como já fazem os canais uazapi e
+        // iaSolution. Isso tira a conversa da aba Aguardando e dispara o
+        // ticket.accepted, que é o evento que o agente de IA entende como
+        // "humano assumiu".
+        const wasPending = ticket.status === "pending";
+        if (wasPending) {
+          await UpdateTicketService({
+            ticketData: { status: "open" },
+            ticketId: ticket.id,
+            companyId
+          });
+        }
+
         // O atendente respondeu pelo celular — um humano assumiu a conversa
         // fora do CRM. Avisamos os dois canais do agente de IA para ele pausar,
         // exatamente como faria se a resposta tivesse saído daqui.
@@ -305,19 +320,25 @@ const HandleOfficialWebhook = async (
 
         // Canal de pausa (Setting automationWebhookUrl), o mesmo por onde
         // trafegam ticket.accepted / ticket.assigned / ticket.closed.
-        await DispatchAutomationWebhook(companyId, {
-          event: "ticket.human_replied",
-          source: "smb_app",
-          channel: "official",
-          number: contact.number,
-          contactName: contact.name,
-          body,
-          ticketId: ticket.id,
-          ticketUuid: ticket.uuid,
-          queueId: ticket.queueId,
-          userId: ticket.userId,
-          companyId
-        });
+        //
+        // Só quando o ticket NÃO estava aguardando: se estava, o aceite acima
+        // já mandou ticket.accepted por este mesmo canal e repetir aqui seria
+        // um segundo aviso de pausa para a mesma resposta.
+        if (!wasPending) {
+          await DispatchAutomationWebhook(companyId, {
+            event: "ticket.human_replied",
+            source: "smb_app",
+            channel: "official",
+            number: contact.number,
+            contactName: contact.name,
+            body,
+            ticketId: ticket.id,
+            ticketUuid: ticket.uuid,
+            queueId: ticket.queueId,
+            userId: ticket.userId,
+            companyId
+          });
+        }
 
         // markOfficialMessageRead continua de fora: quem escreveu foi o
         // atendente, não há o que marcar como lido.
