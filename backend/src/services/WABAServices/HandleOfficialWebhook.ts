@@ -168,12 +168,81 @@ const HandleOfficialWebhook = async (
 
     for (const echo of echoes) {
       try {
-        // A mensagem já pode existir: as que saem pela Cloud API são gravadas
-        // no envio (SendTextMessageOfficial) e a Meta ecoa de volta. Como o id
-        // da Message é o próprio wamid e CreateMessageService faz upsert,
-        // reprocessar sobrescreveria o ack já recebido.
+        // O echo não traz só mensagens novas: apagar ou editar uma mensagem no
+        // celular também chega aqui, como um tipo próprio que referencia a
+        // original. Tem que vir ANTES do guard de "já gravada" — nesses casos o
+        // esperado é justamente que ela já exista.
+        if (echo.type === "revoke" || echo.type === "edit") {
+          const payload = echo[echo.type] || {};
+          const originalId =
+            payload.original_message_id || echo.original_message_id;
+
+          const original = originalId
+            ? await Message.findByPk(originalId)
+            : null;
+
+          if (!original) {
+            logger.warn(
+              `Coexistência: ${echo.type} para mensagem desconhecida (${originalId}) — ignorado`
+            );
+            continue;
+          }
+
+          if (echo.type === "revoke") {
+            await original.update({ isDeleted: true });
+          } else {
+            const { body: newBody } = parseIncomingMessage(
+              payload.message || payload
+            );
+            await original.update({ body: newBody, isEdited: true });
+          }
+
+          io.to(original.ticketId.toString()).emit(
+            `company-${companyId}-appMessage`,
+            { action: "update", message: original }
+          );
+
+          logger.info(
+            `Coexistência: ${echo.type} aplicado na mensagem ${originalId}`
+          );
+
+          // Sem disparo para o agente de IA: quem sinalizou que um humano
+          // assumiu foi a mensagem original, já encaminhada na hora.
+          continue;
+        }
+
+        // Idempotência: a Meta reentrega o webhook quando não recebe 200 a
+        // tempo. Como o id da Message é o próprio wamid e CreateMessageService
+        // faz upsert, reprocessar sobrescreveria o ack já recebido e dispararia
+        // de novo o aviso de "humano assumiu" para o agente de IA.
         const alreadyStored = await Message.findByPk(echo.id);
         if (alreadyStored) continue;
+
+        const { body, media } = parseIncomingMessage(echo);
+
+        let mediaUrl: string | undefined;
+        let mediaType = "conversation";
+
+        if (media?.mediaId) {
+          const fileName = await downloadAndStoreMedia(whatsapp, media.mediaId);
+          if (fileName) {
+            mediaUrl = fileName;
+            mediaType = media.mediaType;
+          }
+        }
+
+        // Tipo que não sabemos ler (ou mídia que não baixou) viraria uma
+        // mensagem em branco no meio da conversa — e um body vazio indo para o
+        // agente de IA. Descartamos antes de criar contato/ticket, para não
+        // abrir atendimento por causa de um echo que não tem conteúdo.
+        if (!body && !mediaUrl) {
+          logger.warn(
+            `Coexistência: echo ${echo.id} do tipo "${echo.type}" sem conteúdo aproveitável — ignorado. Payload: ${JSON.stringify(
+              echo
+            )}`
+          );
+          continue;
+        }
 
         // No echo, `from` é o número do próprio negócio — o cliente é o `to`.
         const contact = await CreateOrUpdateContactService({
@@ -190,19 +259,6 @@ const HandleOfficialWebhook = async (
           1,
           companyId
         );
-
-        const { body, media } = parseIncomingMessage(echo);
-
-        let mediaUrl: string | undefined;
-        let mediaType = "conversation";
-
-        if (media?.mediaId) {
-          const fileName = await downloadAndStoreMedia(whatsapp, media.mediaId);
-          if (fileName) {
-            mediaUrl = fileName;
-            mediaType = media.mediaType;
-          }
-        }
 
         await CreateMessageService({
           messageData: {
