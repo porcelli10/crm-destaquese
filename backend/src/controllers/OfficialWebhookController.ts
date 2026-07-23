@@ -65,11 +65,19 @@ export const webHook = async (
                 change.field === "smb_message_echoes") &&
               change.value
             ) {
+              if (change.field === "smb_message_echoes") {
+                logger.info(
+                  `Webhook oficial: field "smb_message_echoes" recebido (Coexistência)`
+                );
+              }
               HandleOfficialWebhook(change.value, change.field).catch(err =>
                 logger.error(`HandleOfficialWebhook error: ${err}`)
               );
             } else if (change.field) {
-              logger.debug(
+              // info (não debug): o logger roda em nível info em produção, e
+              // saber qual field a Meta está mandando é essencial para
+              // diagnosticar Coexistência.
+              logger.info(
                 `Webhook oficial: field "${change.field}" recebido e não tratado`
               );
             }

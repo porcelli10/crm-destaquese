@@ -161,6 +161,10 @@ const HandleOfficialWebhook = async (
       ? value.message_echoes
       : [];
 
+    logger.info(
+      `Coexistência: ${echoes.length} echo(s) para a conexão ${whatsapp.id} (${whatsapp.name})`
+    );
+
     for (const echo of echoes) {
       try {
         // A mensagem já pode existir: as que saem pela Cloud API são gravadas
@@ -215,6 +219,10 @@ const HandleOfficialWebhook = async (
         });
 
         await ticket.update({ lastMessage: body });
+
+        logger.info(
+          `Coexistência: echo ${echo.id} gravado no ticket ${ticket.id} (contato ${echo.to})`
+        );
 
         // Deliberadamente NÃO chamamos DispatchOfficialIntegration nem
         // markOfficialMessageRead: quem escreveu foi o atendente, no celular.
