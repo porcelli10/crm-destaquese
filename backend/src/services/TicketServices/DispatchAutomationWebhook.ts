@@ -34,10 +34,15 @@ const DispatchAutomationWebhook = async (
     );
   } catch (err: any) {
     Sentry.captureException(err);
+    // O corpo da resposta costuma ser objeto: interpolar direto vira
+    // "[object Object]" e o log não serve para nada.
+    const detalhe = err?.response?.data
+      ? JSON.stringify(err.response.data)
+      : err?.message || String(err);
     logger.error(
-      `Erro no automation webhook: ${
-        err?.response?.data || err?.message || err
-      }`
+      `Erro no automation webhook (${payload?.event}, company ${companyId}, HTTP ${
+        err?.response?.status || "?"
+      }): ${detalhe}`
     );
   }
 };

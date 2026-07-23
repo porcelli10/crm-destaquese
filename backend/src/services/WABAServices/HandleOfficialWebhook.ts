@@ -318,28 +318,13 @@ const HandleOfficialWebhook = async (
           source: "smb_app"
         });
 
-        // Canal de pausa (Setting automationWebhookUrl), o mesmo por onde
-        // trafegam ticket.accepted / ticket.assigned / ticket.closed.
+        // Não mandamos nada pelo canal de automação aqui. O aceite acima já
+        // dispara ticket.accepted, que é o evento que o agente entende como
+        // "humano assumiu"; e quando o ticket já estava aberto, o agente se
+        // pausa pelo fromMe do dispatch acima. Um evento próprio
+        // ("ticket.human_replied") foi tentado e o agente respondeu erro a cada
+        // echo — ele só trata accepted/assigned/closed/resolved.
         //
-        // Só quando o ticket NÃO estava aguardando: se estava, o aceite acima
-        // já mandou ticket.accepted por este mesmo canal e repetir aqui seria
-        // um segundo aviso de pausa para a mesma resposta.
-        if (!wasPending) {
-          await DispatchAutomationWebhook(companyId, {
-            event: "ticket.human_replied",
-            source: "smb_app",
-            channel: "official",
-            number: contact.number,
-            contactName: contact.name,
-            body,
-            ticketId: ticket.id,
-            ticketUuid: ticket.uuid,
-            queueId: ticket.queueId,
-            userId: ticket.userId,
-            companyId
-          });
-        }
-
         // markOfficialMessageRead continua de fora: quem escreveu foi o
         // atendente, não há o que marcar como lido.
       } catch (err) {
