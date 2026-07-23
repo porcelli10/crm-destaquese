@@ -21,6 +21,12 @@ interface DispatchParams {
   message: DispatchMessage;
   /** payload bruto recebido da Meta (apenas para mensagens recebidas) */
   raw?: any;
+  /**
+   * Origem da mensagem. "smb_app" = o atendente respondeu pelo app WhatsApp
+   * Business no celular (echo de Coexistência); o agente de IA usa isso para
+   * saber que um humano assumiu a conversa fora do CRM.
+   */
+  source?: "crm" | "smb_app";
 }
 
 /**
@@ -37,7 +43,8 @@ const DispatchOfficialIntegration = async ({
   ticket,
   contact,
   message,
-  raw
+  raw,
+  source = "crm"
 }: DispatchParams): Promise<void> => {
   try {
     const integrationId =
@@ -60,6 +67,7 @@ const DispatchOfficialIntegration = async ({
       whatsappId: whatsapp.id,
       ticketId: ticket?.id,
       fromMe: message.fromMe,
+      source,
       type:
         message.mediaType && message.mediaType !== "conversation"
           ? message.mediaType

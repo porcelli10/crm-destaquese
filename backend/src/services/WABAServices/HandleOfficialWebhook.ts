@@ -16,6 +16,7 @@ import {
   markOfficialMessageRead
 } from "./whatsappOfficialApi";
 import DispatchOfficialIntegration from "./DispatchOfficialIntegration";
+import DispatchAutomationWebhook from "../TicketServices/DispatchAutomationWebhook";
 
 const publicFolder = path.resolve(__dirname, "..", "..", "..", "public");
 
@@ -224,9 +225,46 @@ const HandleOfficialWebhook = async (
           `Coexistência: echo ${echo.id} gravado no ticket ${ticket.id} (contato ${echo.to})`
         );
 
-        // Deliberadamente NÃO chamamos DispatchOfficialIntegration nem
-        // markOfficialMessageRead: quem escreveu foi o atendente, no celular.
-        // Disparar o agente de IA aqui faria o bot responder a si mesmo.
+        // O atendente respondeu pelo celular — um humano assumiu a conversa
+        // fora do CRM. Avisamos os dois canais do agente de IA para ele pausar,
+        // exatamente como faria se a resposta tivesse saído daqui.
+        //
+        // Não há risco de o bot responder a si mesmo: vai `fromMe: true`, e o
+        // caminho de envio do próprio CRM (SendTextMessageOfficial) já dispara
+        // essa mesma integração com `fromMe: true` desde sempre.
+        await DispatchOfficialIntegration({
+          whatsapp,
+          ticket,
+          contact,
+          message: {
+            id: echo.id,
+            body,
+            fromMe: true,
+            mediaType,
+            mediaUrl
+          },
+          raw: echo,
+          source: "smb_app"
+        });
+
+        // Canal de pausa (Setting automationWebhookUrl), o mesmo por onde
+        // trafegam ticket.accepted / ticket.assigned / ticket.closed.
+        await DispatchAutomationWebhook(companyId, {
+          event: "ticket.human_replied",
+          source: "smb_app",
+          channel: "official",
+          number: contact.number,
+          contactName: contact.name,
+          body,
+          ticketId: ticket.id,
+          ticketUuid: ticket.uuid,
+          queueId: ticket.queueId,
+          userId: ticket.userId,
+          companyId
+        });
+
+        // markOfficialMessageRead continua de fora: quem escreveu foi o
+        // atendente, não há o que marcar como lido.
       } catch (err) {
         Sentry.captureException(err);
         logger.error(`Erro ao processar echo de mensagem (Coexistência): ${err}`);
