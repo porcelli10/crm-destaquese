@@ -226,6 +226,7 @@ O sistema usa o estilo visual **Editorial Bold**. Decisões já tomadas — não
 | brands/ estava no .gitignore | Removido — pasta `brands/` agora versionada no git |
 | "Conectar com Facebook" dava _App ID / Config ID ausentes_ | Build do frontend agora passa `REACT_APP_FACEBOOK_APP_ID` / `_CONFIG_ID` / `_GRAPH_VERSION` (passo 3) — ver 2026-07-17 |
 | Coexistência quebrava (o `/register` derrubava o app do celular) | Flag `officialCoexistence` pula o registro e usa `featureType: whatsapp_business_app_onboarding` — ver seção abaixo |
+| PDF/imagem gerados no backend não funcionam com puppeteer | A imagem é `node:20-alpine` **sem Chromium**. Use biblioteca JS pura (o módulo de O.S. usa `pdfkit`) — ver seção abaixo |
 
 ---
 
@@ -255,10 +256,46 @@ Sync de histórico (`history`) e de contatos (`smb_app_state_sync`) **não** est
 
 ---
 
+## Ordem de Serviço (O.S.)
+
+Módulo criado em 2026-07-27 (commit `92a5653`). Gera uma O.S. a partir de um
+atendimento, com orçamento por itens e envio do PDF ao cliente.
+Doc completa: `docs/CHANGELOG-2026-07-27.md`.
+
+- Tabelas `ServiceOrders` + `ServiceOrderItems`; número **sequencial por
+  empresa** (índice único `(companyId, number)` + retry na violação, sem lock).
+- Fluxo: `aberto → avaliacao → orcamento → aprovado|reprovado → concluido →
+  garantia`. Transições livres, só a lista é validada; `statusHistory` guarda
+  status + data + usuário.
+- Rotas em `/service-orders*`. Criar/editar: qualquer usuário logado da empresa.
+  **Excluir: só admin.**
+- Frontend: página `/service-orders`, item na sidebar, "Gerar ordem de serviço"
+  no menu do ticket e histórico no drawer do contato.
+
+### Duas armadilhas que já custaram caro
+
+1. **Nada de puppeteer para gerar PDF.** O `puppeteer` está no `package.json`
+   mas a imagem do backend (`node:20-alpine`) não tem Chromium. O PDF da O.S.
+   usa **PDFKit** (JS puro).
+2. **O PDF vai na RAIZ de `public/`, nunca em subpasta.** Ao enviar mídia, os
+   senders gravam `mediaUrl: path.basename(media.path)` e o frontend monta
+   `${BACKEND_URL}/public/<arquivo>`. Numa subpasta o envio funciona, mas o
+   download da mensagem dentro do CRM quebra sem erro visível.
+
+Para enviar arquivo pelo ticket, reuse **`SendWhatsAppMedia`** — é o dispatcher
+que resolve o canal (official/uazapi/hub/iasolution/baileys). Ele só consome
+`path`, `mimetype` e `originalname`, então basta um `Express.Multer.File`
+mínimo. No canal oficial o envio depende da **janela de 24h** estar aberta.
+
+---
+
 ## Credenciais de acesso (admin padrão)
 
 - Email: `admin@admin.com`
-- Senha: `123456`
+- Senha: **desconhecida** — o `123456` que constava aqui **não funciona mais**
+  (a API devolve `ERR_INVALID_CREDENTIALS`, verificado em 2026-07-27). A senha
+  foi trocada em algum momento. Peça a credencial ao usuário quando precisar de
+  um teste autenticado; não tente adivinhar nem mexer no hash no banco.
 
 ---
 
