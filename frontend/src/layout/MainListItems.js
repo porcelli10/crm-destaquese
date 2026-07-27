@@ -19,7 +19,6 @@ import ContactsOutlinedIcon from "@material-ui/icons/ContactsOutlined";
 import ScheduleOutlinedIcon from "@material-ui/icons/ScheduleOutlined";
 import LocalOfferOutlinedIcon from "@material-ui/icons/LocalOfferOutlined";
 import ForumOutlinedIcon from "@material-ui/icons/ForumOutlined";
-import HelpOutlineIcon from "@material-ui/icons/HelpOutline";
 import SendOutlinedIcon from "@material-ui/icons/SendOutlined";
 import ListAltOutlinedIcon from "@material-ui/icons/ListAltOutlined";
 import GroupOutlinedIcon from "@material-ui/icons/GroupOutlined";
@@ -27,7 +26,6 @@ import SettingsOutlinedIcon from "@material-ui/icons/SettingsOutlined";
 import AccountTreeOutlinedIcon from "@material-ui/icons/AccountTreeOutlined";
 import AnnouncementOutlinedIcon from "@material-ui/icons/AnnouncementOutlined";
 import ChatBubbleOutlineOutlinedIcon from "@material-ui/icons/ChatBubbleOutlineOutlined";
-import MemoryOutlinedIcon from "@material-ui/icons/MemoryOutlined";
 import DeviceHubOutlinedIcon from "@material-ui/icons/DeviceHubOutlined";
 import SyncAltOutlinedIcon from "@material-ui/icons/SyncAltOutlined";
 import FolderOutlinedIcon from "@material-ui/icons/FolderOutlined";
@@ -206,7 +204,6 @@ const MainListItems = (props) => {
   const [openCampaignSubmenu, setOpenCampaignSubmenu] = useState(false);
   const [showCampaigns, setShowCampaigns] = useState(false);
   const [showKanban, setShowKanban] = useState(false);
-  const [showOpenAi, setShowOpenAi] = useState(false);
   const [showIntegrations, setShowIntegrations] = useState(false); const history = useHistory();
   const [showSchedules, setShowSchedules] = useState(false);
   const [showInternalChat, setShowInternalChat] = useState(false);
@@ -240,7 +237,6 @@ const MainListItems = (props) => {
 
       setShowCampaigns(planConfigs.plan.useCampaigns);
       setShowKanban(planConfigs.plan.useKanban);
-      setShowOpenAi(planConfigs.plan.useOpenAi);
       setShowIntegrations(planConfigs.plan.useIntegrations);
       setShowSchedules(planConfigs.plan.useSchedules);
       setShowInternalChat(planConfigs.plan.useInternalChat);
@@ -407,12 +403,6 @@ const MainListItems = (props) => {
         }
       />
 
-      <ListItemLink
-        to="/helps"
-        primary={i18n.t("mainDrawer.listItems.helps")}
-        icon={<HelpOutlineIcon />}
-      />
-
       <Can
         role={user.profile}
         perform="drawer-admin-items:view"
@@ -484,20 +474,6 @@ const MainListItems = (props) => {
               </>
             )}
 
-            {user.super && (
-              <ListItemLink
-                to="/announcements"
-                primary={i18n.t("mainDrawer.listItems.annoucements")}
-                icon={<AnnouncementOutlinedIcon />}
-              />
-            )}
-            {showOpenAi && (
-              <ListItemLink
-                to="/prompts"
-                primary={i18n.t("mainDrawer.listItems.prompts")}
-                icon={<MemoryOutlinedIcon />}
-              />
-            )}
             {showIntegrations && (
               <ListItemLink
                 to="/queue-integration"
