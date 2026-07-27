@@ -12,8 +12,7 @@ import FindOrCreateTicketService from "../TicketServices/FindOrCreateTicketServi
 import CreateMessageService from "../MessageServices/CreateMessageService";
 import {
   downloadOfficialMedia,
-  getOfficialMediaUrl,
-  markOfficialMessageRead
+  getOfficialMediaUrl
 } from "./whatsappOfficialApi";
 import DispatchOfficialIntegration from "./DispatchOfficialIntegration";
 import DispatchAutomationWebhook from "../TicketServices/DispatchAutomationWebhook";
@@ -324,9 +323,6 @@ const HandleOfficialWebhook = async (
         // pausa pelo fromMe do dispatch acima. Um evento próprio
         // ("ticket.human_replied") foi tentado e o agente respondeu erro a cada
         // echo — ele só trata accepted/assigned/closed/resolved.
-        //
-        // markOfficialMessageRead continua de fora: quem escreveu foi o
-        // atendente, não há o que marcar como lido.
       } catch (err) {
         Sentry.captureException(err);
         logger.error(`Erro ao processar echo de mensagem (Coexistência): ${err}`);
@@ -423,8 +419,16 @@ const HandleOfficialWebhook = async (
           raw: msg
         });
 
-        // Marca como lida na conta oficial (best-effort)
-        markOfficialMessageRead(whatsapp, msg.id);
+        // NÃO marcamos a mensagem como lida na Cloud API.
+        //
+        // Em Coexistência o status de leitura sincroniza com o app WhatsApp
+        // Business do celular: mandar o read receipt aqui apagava o contador
+        // de não-lidas da conversa no aparelho assim que o webhook chegava —
+        // antes de qualquer humano (ou a IA) ter olhado. O atendente perdia a
+        // conversa de vista no celular.
+        //
+        // O preço é o cliente não receber mais o check azul vindo do CRM
+        // (fica no "entregue"). Decisão do Fabio em 2026-07-27.
       } catch (err) {
         Sentry.captureException(err);
         logger.error(`Erro ao processar mensagem oficial recebida: ${err}`);

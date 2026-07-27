@@ -236,21 +236,7 @@ export const downloadOfficialMedia = async (
   return Buffer.from(data);
 };
 
-/**
- * Marca uma mensagem recebida como lida (check azul) na conta oficial.
- */
-export const markOfficialMessageRead = async (
-  whatsapp: Whatsapp,
-  messageId: string
-): Promise<void> => {
-  try {
-    const client = buildClient(whatsapp);
-    await client.post(`/${whatsapp.officialPhoneNumberId}/messages`, {
-      messaging_product: "whatsapp",
-      status: "read",
-      message_id: messageId
-    });
-  } catch {
-    // marcar como lida é best-effort; não deve interromper o fluxo
-  }
-};
+// Removido em 2026-07-27: markOfficialMessageRead (POST status: "read").
+// Em Coexistência o read receipt sincronizava com o app do celular e zerava o
+// contador de não-lidas da conversa antes de alguém atender. Ver comentário em
+// HandleOfficialWebhook.ts, no processamento de `value.messages`.
