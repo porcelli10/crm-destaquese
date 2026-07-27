@@ -1,0 +1,168 @@
+import * as Yup from "yup";
+import { Request, Response } from "express";
+import fs from "fs";
+import AppError from "../errors/AppError";
+
+import CreateServiceOrderService from "../services/ServiceOrderServices/CreateServiceOrderService";
+import ListServiceOrdersService from "../services/ServiceOrderServices/ListServiceOrdersService";
+import ShowServiceOrderService from "../services/ServiceOrderServices/ShowServiceOrderService";
+import UpdateServiceOrderService from "../services/ServiceOrderServices/UpdateServiceOrderService";
+import DeleteServiceOrderService from "../services/ServiceOrderServices/DeleteServiceOrderService";
+import GenerateServiceOrderPdfService from "../services/ServiceOrderServices/GenerateServiceOrderPdfService";
+import SendServiceOrderPdfService from "../services/ServiceOrderServices/SendServiceOrderPdfService";
+import { SERVICE_ORDER_STATUSES } from "../services/ServiceOrderServices/serviceOrderStatus";
+
+type IndexQuery = {
+  searchParam?: string;
+  status?: string;
+  contactId?: string;
+  ticketId?: string;
+  dateFrom?: string;
+  dateTo?: string;
+  pageNumber?: string;
+};
+
+const itemSchema = Yup.object().shape({
+  description: Yup.string().required(),
+  type: Yup.string(),
+  quantity: Yup.number(),
+  unitPrice: Yup.number()
+});
+
+export const index = async (req: Request, res: Response): Promise<Response> => {
+  const { companyId } = req.user;
+  const {
+    searchParam,
+    status,
+    contactId,
+    ticketId,
+    dateFrom,
+    dateTo,
+    pageNumber
+  } = req.query as IndexQuery;
+
+  const { serviceOrders, count, hasMore } = await ListServiceOrdersService({
+    companyId,
+    searchParam,
+    status,
+    contactId,
+    ticketId,
+    dateFrom,
+    dateTo,
+    pageNumber
+  });
+
+  return res.json({ serviceOrders, count, hasMore });
+};
+
+export const statuses = async (
+  _req: Request,
+  res: Response
+): Promise<Response> => {
+  return res.json(SERVICE_ORDER_STATUSES);
+};
+
+export const store = async (req: Request, res: Response): Promise<Response> => {
+  const { companyId, id: userId } = req.user;
+
+  const schema = Yup.object().shape({
+    customerName: Yup.string(),
+    ticketId: Yup.number(),
+    contactId: Yup.number(),
+    reportedIssue: Yup.string(),
+    items: Yup.array().of(itemSchema)
+  });
+
+  try {
+    await schema.validate(req.body);
+  } catch (err) {
+    throw new AppError(err.message);
+  }
+
+  const serviceOrder = await CreateServiceOrderService({
+    ...req.body,
+    companyId,
+    userId: +userId
+  });
+
+  return res.status(200).json(serviceOrder);
+};
+
+export const show = async (req: Request, res: Response): Promise<Response> => {
+  const { id } = req.params;
+  const { companyId } = req.user;
+
+  const serviceOrder = await ShowServiceOrderService(id, companyId);
+
+  return res.status(200).json(serviceOrder);
+};
+
+export const update = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  const { id } = req.params;
+  const { companyId, id: userId } = req.user;
+
+  const schema = Yup.object().shape({
+    status: Yup.string(),
+    items: Yup.array().of(itemSchema)
+  });
+
+  try {
+    await schema.validate(req.body);
+  } catch (err) {
+    throw new AppError(err.message);
+  }
+
+  const serviceOrder = await UpdateServiceOrderService({
+    ...req.body,
+    id,
+    companyId,
+    userId: +userId
+  });
+
+  return res.status(200).json(serviceOrder);
+};
+
+export const remove = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  const { id } = req.params;
+  const { companyId, profile } = req.user;
+
+  if (profile !== "admin") {
+    throw new AppError("ERR_NO_PERMISSION", 403);
+  }
+
+  await DeleteServiceOrderService(id, companyId);
+
+  return res.status(200).json({ message: "Ordem de serviço removida" });
+};
+
+export const pdf = async (req: Request, res: Response): Promise<void> => {
+  const { id } = req.params;
+  const { companyId } = req.user;
+
+  const { filePath, fileName } = await GenerateServiceOrderPdfService(
+    id,
+    companyId
+  );
+
+  res.setHeader("Content-Type", "application/pdf");
+  res.setHeader("Content-Disposition", `inline; filename="${fileName}"`);
+
+  const stream = fs.createReadStream(filePath);
+  stream.pipe(res);
+};
+
+export const send = async (req: Request, res: Response): Promise<Response> => {
+  const { id } = req.params;
+  const { companyId } = req.user;
+  const { ticketId, body } = req.body;
+
+  await SendServiceOrderPdfService({ id, companyId, ticketId, body });
+
+  return res.status(200).json({ message: "Ordem de serviço enviada" });
+};

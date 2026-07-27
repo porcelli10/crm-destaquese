@@ -1,0 +1,358 @@
+import fs from "fs";
+import path from "path";
+import PDFDocument from "pdfkit";
+import { format } from "date-fns";
+import ServiceOrder from "../../models/ServiceOrder";
+import Company from "../../models/Company";
+import { statusLabel } from "./serviceOrderStatus";
+import { toNumber } from "./helpers";
+import ShowServiceOrderService from "./ShowServiceOrderService";
+
+// PDFKit (JS puro) em vez do puppeteer que já existe no projeto: a imagem do
+// backend é node:20-alpine e não tem Chromium — o puppeteer só é usado num
+// caminho que não roda em produção.
+
+const PURPLE = "#682EE3";
+const CREAM = "#F5F3EF";
+const BORDER = "#E5E2DA";
+const GRAY = "#666666";
+
+// O PDF vai na raiz de public/ de propósito: quando ele é enviado ao cliente,
+// a mensagem guarda só o basename do arquivo (mediaUrl) e o frontend monta
+// `${BACKEND_URL}/public/<arquivo>`. Numa subpasta o link da mensagem quebra.
+const pdfFolder = path.resolve(__dirname, "..", "..", "..", "public");
+
+const formatMoney = (value: any): string => {
+  const fixed = toNumber(value).toFixed(2);
+  const [int, dec] = fixed.split(".");
+  const withDots = int.replace(/\B(?=(\d{3})+(?!\d))/g, ".");
+  return `R$ ${withDots},${dec}`;
+};
+
+const formatDate = (value: any, withTime = true): string => {
+  if (!value) return "-";
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return "-";
+  return format(date, withTime ? "dd/MM/yyyy HH:mm" : "dd/MM/yyyy");
+};
+
+const sanitize = (value: any): string => {
+  if (value === null || value === undefined || value === "") return "-";
+  return String(value);
+};
+
+interface Response {
+  filePath: string;
+  fileName: string;
+}
+
+// Separado do service para poder ser exercitado sem banco.
+export const renderServiceOrderPdf = async (
+  serviceOrder: any,
+  companyName: string
+): Promise<Response> => {
+  const company = { name: companyName };
+
+  if (!fs.existsSync(pdfFolder)) {
+    fs.mkdirSync(pdfFolder, { recursive: true });
+    fs.chmodSync(pdfFolder, 0o777);
+  }
+
+  const orderNumber = String(serviceOrder.number).padStart(4, "0");
+  const fileName = `OS-${orderNumber}-${Date.now()}.pdf`;
+  const filePath = path.resolve(pdfFolder, fileName);
+
+  const doc = new PDFDocument({ size: "A4", margin: 40 });
+  const stream = fs.createWriteStream(filePath);
+  doc.pipe(stream);
+
+  const pageWidth =
+    doc.page.width - doc.page.margins.left - doc.page.margins.right;
+  const left = doc.page.margins.left;
+
+  // ---------- Cabeçalho ----------
+  doc.rect(0, 0, doc.page.width, 90).fill(PURPLE);
+
+  doc
+    .fillColor("#FFFFFF")
+    .fontSize(18)
+    .font("Helvetica-Bold")
+    // Largura limitada: o número da O.S. ocupa a direita da mesma linha.
+    .text(company?.name || "Ordem de Serviço", left, 28, {
+      width: pageWidth - 190,
+      ellipsis: true,
+      lineBreak: false
+    });
+
+  doc
+    .fontSize(22)
+    .text(`O.S. Nº ${orderNumber}`, left, 28, {
+      width: pageWidth,
+      align: "right"
+    });
+
+  doc
+    .fontSize(10)
+    .font("Helvetica")
+    .text(
+      `Aberta em ${formatDate(serviceOrder.openedAt || serviceOrder.createdAt)}`,
+      left,
+      58,
+      { width: pageWidth }
+    )
+    .text(`Situação: ${statusLabel(serviceOrder.status)}`, left, 58, {
+      width: pageWidth,
+      align: "right"
+    });
+
+  doc.y = 110;
+  doc.fillColor("#000000");
+
+  // ---------- Blocos ----------
+  const sectionTitle = (title: string) => {
+    if (doc.y > doc.page.height - 120) doc.addPage();
+    doc
+      .moveDown(0.6)
+      .fillColor(PURPLE)
+      .font("Helvetica-Bold")
+      .fontSize(11)
+      .text(title.toUpperCase(), left, doc.y, { characterSpacing: 0.8 });
+
+    const y = doc.y + 2;
+    doc
+      .moveTo(left, y)
+      .lineTo(left + pageWidth, y)
+      .lineWidth(1)
+      .strokeColor(PURPLE)
+      .stroke();
+
+    doc.moveDown(0.5).fillColor("#000000");
+  };
+
+  // Duas colunas de "rótulo: valor" para economizar página.
+  const fieldRow = (
+    fields: { label: string; value: any; full?: boolean }[]
+  ) => {
+    fields.forEach(field => {
+      if (doc.y > doc.page.height - 90) doc.addPage();
+
+      const width = field.full ? pageWidth : pageWidth / 2 - 10;
+
+      doc
+        .font("Helvetica")
+        .fontSize(8)
+        .fillColor(GRAY)
+        .text(field.label.toUpperCase(), { width, continued: false });
+
+      doc
+        .font("Helvetica")
+        .fontSize(10)
+        .fillColor("#000000")
+        .text(sanitize(field.value), { width });
+
+      doc.moveDown(0.35);
+    });
+  };
+
+  sectionTitle("Cliente");
+  fieldRow([
+    { label: "Nome", value: serviceOrder.customerName, full: true },
+    { label: "Telefone", value: serviceOrder.customerPhone, full: true },
+    { label: "CPF/CNPJ", value: serviceOrder.customerDocument, full: true },
+    { label: "Endereço", value: serviceOrder.address, full: true }
+  ]);
+
+  sectionTitle("Equipamento");
+  fieldRow([
+    { label: "Tipo", value: serviceOrder.equipmentType, full: true },
+    { label: "Marca", value: serviceOrder.brand, full: true },
+    { label: "Modelo", value: serviceOrder.model, full: true },
+    { label: "Nº de série / IMEI", value: serviceOrder.serialNumber, full: true },
+    { label: "Acessórios entregues", value: serviceOrder.accessories, full: true },
+    { label: "Estado de conservação", value: serviceOrder.condition, full: true }
+  ]);
+
+  sectionTitle("Problema relatado");
+  fieldRow([{ label: "Descrição", value: serviceOrder.reportedIssue, full: true }]);
+
+  if (serviceOrder.diagnosis) {
+    sectionTitle("Laudo técnico");
+    fieldRow([{ label: "Avaliação", value: serviceOrder.diagnosis, full: true }]);
+  }
+
+  if (serviceOrder.solution) {
+    sectionTitle("Serviço executado");
+    fieldRow([{ label: "Descrição", value: serviceOrder.solution, full: true }]);
+  }
+
+  // ---------- Orçamento ----------
+  const items = serviceOrder.items || [];
+
+  if (items.length) {
+    sectionTitle("Orçamento");
+
+    const cols = {
+      desc: left,
+      qty: left + pageWidth - 210,
+      unit: left + pageWidth - 140,
+      total: left + pageWidth - 70
+    };
+
+    const headerY = doc.y;
+    doc.rect(left, headerY - 2, pageWidth, 16).fill(CREAM);
+
+    doc
+      .fillColor(GRAY)
+      .font("Helvetica-Bold")
+      .fontSize(8)
+      .text("ITEM", cols.desc + 4, headerY + 2, { width: pageWidth - 220 })
+      .text("QTD", cols.qty, headerY + 2, { width: 60, align: "right" })
+      .text("UNIT.", cols.unit, headerY + 2, { width: 60, align: "right" })
+      .text("TOTAL", cols.total, headerY + 2, { width: 66, align: "right" });
+
+    doc.y = headerY + 20;
+
+    let subtotal = 0;
+
+    items.forEach(item => {
+      if (doc.y > doc.page.height - 140) doc.addPage();
+
+      const quantity = toNumber(item.quantity);
+      const unitPrice = toNumber(item.unitPrice);
+      const lineTotal = quantity * unitPrice;
+      subtotal += lineTotal;
+
+      const rowY = doc.y;
+      const label =
+        item.type === "peca" ? `${item.description} (peça)` : item.description;
+
+      doc
+        .fillColor("#000000")
+        .font("Helvetica")
+        .fontSize(9)
+        .text(label, cols.desc + 4, rowY, { width: pageWidth - 220 });
+
+      const textBottom = doc.y;
+
+      doc
+        .text(String(quantity).replace(".", ","), cols.qty, rowY, {
+          width: 60,
+          align: "right"
+        })
+        .text(formatMoney(unitPrice), cols.unit, rowY, {
+          width: 60,
+          align: "right"
+        })
+        .text(formatMoney(lineTotal), cols.total, rowY, {
+          width: 66,
+          align: "right"
+        });
+
+      doc.y = Math.max(textBottom, rowY + 12) + 3;
+
+      doc
+        .moveTo(left, doc.y - 2)
+        .lineTo(left + pageWidth, doc.y - 2)
+        .lineWidth(0.5)
+        .strokeColor(BORDER)
+        .stroke();
+    });
+
+    const totalsRow = (label: string, value: string, bold = false) => {
+      const y = doc.y + 4;
+      doc
+        .font(bold ? "Helvetica-Bold" : "Helvetica")
+        .fontSize(bold ? 12 : 9)
+        .fillColor(bold ? PURPLE : "#000000")
+        .text(label, cols.unit - 90, y, { width: 150, align: "right" })
+        .text(value, cols.total, y, { width: 66, align: "right" });
+      doc.y = y + (bold ? 18 : 14);
+    };
+
+    totalsRow("Subtotal", formatMoney(subtotal));
+
+    if (toNumber(serviceOrder.discount) > 0) {
+      totalsRow("Desconto", `- ${formatMoney(serviceOrder.discount)}`);
+    }
+
+    totalsRow("TOTAL", formatMoney(serviceOrder.totalValue), true);
+  }
+
+  // ---------- Condições ----------
+  sectionTitle("Condições");
+  fieldRow([
+    {
+      label: "Previsão de entrega",
+      value: serviceOrder.deliveryForecast
+        ? formatDate(serviceOrder.deliveryForecast, false)
+        : "-",
+      full: true
+    },
+    {
+      label: "Forma de pagamento",
+      value: serviceOrder.paymentMethod,
+      full: true
+    },
+    {
+      label: "Garantia",
+      value: serviceOrder.warrantyDays
+        ? `${serviceOrder.warrantyDays} dias a partir da entrega`
+        : "-",
+      full: true
+    }
+  ]);
+
+  // ---------- Assinaturas ----------
+  if (doc.y > doc.page.height - 130) doc.addPage();
+
+  const signY = doc.page.height - 110;
+  const signWidth = pageWidth / 2 - 20;
+
+  doc
+    .moveTo(left, signY)
+    .lineTo(left + signWidth, signY)
+    .lineWidth(0.5)
+    .strokeColor("#000000")
+    .stroke();
+
+  doc
+    .moveTo(left + pageWidth - signWidth, signY)
+    .lineTo(left + pageWidth, signY)
+    .stroke();
+
+  doc
+    .font("Helvetica")
+    .fontSize(8)
+    .fillColor(GRAY)
+    .text("Assinatura do cliente", left, signY + 6, {
+      width: signWidth,
+      align: "center"
+    })
+    .text(
+      company?.name || "Responsável técnico",
+      left + pageWidth - signWidth,
+      signY + 6,
+      { width: signWidth, align: "center" }
+    );
+
+  doc.end();
+
+  await new Promise<void>((resolve, reject) => {
+    stream.on("finish", () => resolve());
+    stream.on("error", reject);
+  });
+
+  return { filePath, fileName };
+};
+
+const GenerateServiceOrderPdfService = async (
+  id: string | number,
+  companyId: number
+): Promise<Response> => {
+  const serviceOrder = await ShowServiceOrderService(id, companyId);
+  const company = await Company.findByPk(companyId);
+
+  return renderServiceOrderPdf(serviceOrder, company?.name || "");
+};
+
+export default GenerateServiceOrderPdfService;

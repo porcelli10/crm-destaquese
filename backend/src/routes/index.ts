@@ -42,6 +42,7 @@ import iasolutionWebhookRoutes from "./iasolutionWebhookRoutes";
 import uazapiWebhookRoutes from "./uazapiWebhookRoutes";
 import kanbanAutomationRoutes from "./kanbanAutomationRoutes";
 import kanbanCustomFieldRoutes from "./kanbanCustomFieldRoutes";
+import serviceOrderRoutes from "./serviceOrderRoutes";
 const routes = Router();
 
 routes.use(userRoutes);
@@ -100,5 +101,8 @@ routes.use(kanbanAutomationRoutes);
 
 // Campos personalizados do card (API externa)
 routes.use(kanbanCustomFieldRoutes);
+
+// Ordens de Serviço (O.S.)
+routes.use(serviceOrderRoutes);
 
 export default routes;

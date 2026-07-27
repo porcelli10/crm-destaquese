@@ -1,0 +1,372 @@
+import React, {
+  useState,
+  useEffect,
+  useReducer,
+  useCallback,
+  useContext,
+} from "react";
+import { toast } from "react-toastify";
+
+import { makeStyles } from "@material-ui/core/styles";
+import Paper from "@material-ui/core/Paper";
+import Button from "@material-ui/core/Button";
+import Table from "@material-ui/core/Table";
+import TableBody from "@material-ui/core/TableBody";
+import TableCell from "@material-ui/core/TableCell";
+import TableHead from "@material-ui/core/TableHead";
+import TableRow from "@material-ui/core/TableRow";
+import IconButton from "@material-ui/core/IconButton";
+import TextField from "@material-ui/core/TextField";
+import InputAdornment from "@material-ui/core/InputAdornment";
+import MenuItem from "@material-ui/core/MenuItem";
+import Chip from "@material-ui/core/Chip";
+import Tooltip from "@material-ui/core/Tooltip";
+import SearchIcon from "@material-ui/icons/Search";
+import EditIcon from "@material-ui/icons/Edit";
+import DeleteOutlineIcon from "@material-ui/icons/DeleteOutline";
+import PictureAsPdfIcon from "@material-ui/icons/PictureAsPdf";
+import SendIcon from "@material-ui/icons/Send";
+
+import MainContainer from "../../components/MainContainer";
+import MainHeader from "../../components/MainHeader";
+import MainHeaderButtonsWrapper from "../../components/MainHeaderButtonsWrapper";
+import Title from "../../components/Title";
+import TableRowSkeleton from "../../components/TableRowSkeleton";
+import ConfirmationModal from "../../components/ConfirmationModal";
+import ServiceOrderModal from "../../components/ServiceOrderModal";
+
+import api from "../../services/api";
+import toastError from "../../errors/toastError";
+import { SocketContext } from "../../context/Socket/SocketContext";
+import { AuthContext } from "../../context/Auth/AuthContext";
+import {
+  SERVICE_ORDER_STATUSES,
+  statusLabel,
+  statusColor,
+  formatMoney,
+  formatOrderNumber,
+  openServiceOrderPdf,
+} from "../../helpers/serviceOrders";
+
+const reducer = (state, action) => {
+  if (action.type === "LOAD_ORDERS") {
+    const orders = action.payload;
+    const newOrders = [];
+
+    orders.forEach((order) => {
+      const index = state.findIndex((s) => s.id === order.id);
+      if (index !== -1) {
+        state[index] = order;
+      } else {
+        newOrders.push(order);
+      }
+    });
+
+    return [...state, ...newOrders];
+  }
+
+  if (action.type === "UPDATE_ORDER") {
+    const order = action.payload;
+    const index = state.findIndex((s) => s.id === order.id);
+
+    if (index !== -1) {
+      state[index] = order;
+      return [...state];
+    }
+    return [order, ...state];
+  }
+
+  if (action.type === "DELETE_ORDER") {
+    const orderId = action.payload;
+    const index = state.findIndex((s) => s.id === orderId);
+    if (index !== -1) {
+      state.splice(index, 1);
+    }
+    return [...state];
+  }
+
+  if (action.type === "RESET") {
+    return [];
+  }
+
+  return state;
+};
+
+const useStyles = makeStyles((theme) => ({
+  mainPaper: {
+    flex: 1,
+    padding: theme.spacing(1),
+    overflowY: "scroll",
+    ...theme.scrollbarStyles,
+  },
+  filter: {
+    width: 180,
+  },
+}));
+
+const ServiceOrders = () => {
+  const classes = useStyles();
+  const { user } = useContext(AuthContext);
+  const socketManager = useContext(SocketContext);
+
+  const [orders, dispatch] = useReducer(reducer, []);
+  const [loading, setLoading] = useState(false);
+  const [pageNumber, setPageNumber] = useState(1);
+  const [hasMore, setHasMore] = useState(false);
+  const [searchParam, setSearchParam] = useState("");
+  const [statusFilter, setStatusFilter] = useState("");
+  const [modalOpen, setModalOpen] = useState(false);
+  const [selectedOrderId, setSelectedOrderId] = useState(null);
+  const [deletingOrder, setDeletingOrder] = useState(null);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+
+  const fetchOrders = useCallback(async () => {
+    try {
+      const { data } = await api.get("/service-orders", {
+        params: { searchParam, status: statusFilter, pageNumber },
+      });
+      dispatch({ type: "LOAD_ORDERS", payload: data.serviceOrders });
+      setHasMore(data.hasMore);
+    } catch (err) {
+      toastError(err);
+    } finally {
+      setLoading(false);
+    }
+  }, [searchParam, statusFilter, pageNumber]);
+
+  useEffect(() => {
+    dispatch({ type: "RESET" });
+    setPageNumber(1);
+  }, [searchParam, statusFilter]);
+
+  useEffect(() => {
+    setLoading(true);
+    const delayDebounceFn = setTimeout(() => {
+      fetchOrders();
+    }, 500);
+    return () => clearTimeout(delayDebounceFn);
+  }, [searchParam, statusFilter, pageNumber, fetchOrders]);
+
+  useEffect(() => {
+    const socket = socketManager.getSocket(user.companyId);
+
+    socket.on(`company-${user.companyId}-serviceOrder`, (data) => {
+      if (data.action === "create" || data.action === "update") {
+        dispatch({ type: "UPDATE_ORDER", payload: data.record });
+      }
+      if (data.action === "delete") {
+        dispatch({ type: "DELETE_ORDER", payload: +data.record.id });
+      }
+    });
+
+    return () => {
+      socket.disconnect();
+    };
+  }, [socketManager, user]);
+
+  const handleOpenModal = (orderId = null) => {
+    setSelectedOrderId(orderId);
+    setModalOpen(true);
+  };
+
+  const handleCloseModal = () => {
+    setSelectedOrderId(null);
+    setModalOpen(false);
+  };
+
+  const handleDelete = async (orderId) => {
+    try {
+      await api.delete(`/service-orders/${orderId}`);
+      toast.success("Ordem de serviço removida.");
+      dispatch({ type: "DELETE_ORDER", payload: orderId });
+    } catch (err) {
+      toastError(err);
+    }
+    setDeletingOrder(null);
+  };
+
+  const handlePdf = async (order) => {
+    try {
+      await openServiceOrderPdf(order.id, order.number);
+    } catch (err) {
+      toastError(err);
+    }
+  };
+
+  const handleSend = async (order) => {
+    try {
+      await api.post(`/service-orders/${order.id}/send`, {});
+      toast.success("Ordem de serviço enviada ao cliente.");
+    } catch (err) {
+      toastError(err);
+    }
+  };
+
+  const handleScroll = (e) => {
+    if (!hasMore || loading) return;
+    const { scrollTop, scrollHeight, clientHeight } = e.currentTarget;
+    if (scrollHeight - (scrollTop + 100) < clientHeight) {
+      setPageNumber((prev) => prev + 1);
+    }
+  };
+
+  return (
+    <MainContainer>
+      <ConfirmationModal
+        title={
+          deletingOrder &&
+          `Excluir a O.S. nº ${formatOrderNumber(deletingOrder.number)}?`
+        }
+        open={confirmOpen}
+        onClose={setConfirmOpen}
+        onConfirm={() => handleDelete(deletingOrder.id)}
+      >
+        Esta ação não pode ser desfeita. O orçamento e o histórico da ordem
+        também serão apagados.
+      </ConfirmationModal>
+
+      <ServiceOrderModal
+        open={modalOpen}
+        onClose={handleCloseModal}
+        serviceOrderId={selectedOrderId}
+        onSaved={(order) => dispatch({ type: "UPDATE_ORDER", payload: order })}
+      />
+
+      <MainHeader>
+        <Title>Ordens de Serviço</Title>
+        <MainHeaderButtonsWrapper>
+          <TextField
+            placeholder="Buscar por nº, cliente, marca..."
+            type="search"
+            value={searchParam}
+            onChange={(e) => setSearchParam(e.target.value)}
+            InputProps={{
+              startAdornment: (
+                <InputAdornment position="start">
+                  <SearchIcon style={{ color: "gray" }} />
+                </InputAdornment>
+              ),
+            }}
+          />
+          <TextField
+            select
+            label="Situação"
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value)}
+            className={classes.filter}
+          >
+            <MenuItem value="">Todas</MenuItem>
+            {SERVICE_ORDER_STATUSES.map((status) => (
+              <MenuItem key={status} value={status}>
+                {statusLabel(status)}
+              </MenuItem>
+            ))}
+          </TextField>
+          <Button
+            variant="contained"
+            color="primary"
+            onClick={() => handleOpenModal(null)}
+          >
+            Nova O.S.
+          </Button>
+        </MainHeaderButtonsWrapper>
+      </MainHeader>
+
+      <Paper
+        className={classes.mainPaper}
+        variant="outlined"
+        onScroll={handleScroll}
+      >
+        <Table size="small">
+          <TableHead>
+            <TableRow>
+              <TableCell align="center">Nº</TableCell>
+              <TableCell>Cliente</TableCell>
+              <TableCell>Equipamento</TableCell>
+              <TableCell align="center">Situação</TableCell>
+              <TableCell align="right">Valor</TableCell>
+              <TableCell align="center">Aberta em</TableCell>
+              <TableCell align="center">Ações</TableCell>
+            </TableRow>
+          </TableHead>
+          <TableBody>
+            {orders.map((order) => (
+              <TableRow key={order.id} hover>
+                <TableCell align="center">
+                  {formatOrderNumber(order.number)}
+                </TableCell>
+                <TableCell>
+                  {order.customerName}
+                  {order.customerPhone && (
+                    <div style={{ fontSize: 11, color: "#888" }}>
+                      {order.customerPhone}
+                    </div>
+                  )}
+                </TableCell>
+                <TableCell>
+                  {[order.equipmentType, order.brand, order.model]
+                    .filter(Boolean)
+                    .join(" · ") || "-"}
+                </TableCell>
+                <TableCell align="center">
+                  <Chip
+                    size="small"
+                    label={statusLabel(order.status)}
+                    style={{
+                      backgroundColor: statusColor(order.status),
+                      color: "#fff",
+                    }}
+                  />
+                </TableCell>
+                <TableCell align="right">
+                  {formatMoney(order.totalValue)}
+                </TableCell>
+                <TableCell align="center">
+                  {order.createdAt
+                    ? new Date(order.createdAt).toLocaleDateString("pt-BR")
+                    : "-"}
+                </TableCell>
+                <TableCell align="center">
+                  <Tooltip title="Editar">
+                    <IconButton
+                      size="small"
+                      onClick={() => handleOpenModal(order.id)}
+                    >
+                      <EditIcon fontSize="small" />
+                    </IconButton>
+                  </Tooltip>
+                  <Tooltip title="Gerar PDF">
+                    <IconButton size="small" onClick={() => handlePdf(order)}>
+                      <PictureAsPdfIcon fontSize="small" />
+                    </IconButton>
+                  </Tooltip>
+                  <Tooltip title="Enviar ao cliente">
+                    <IconButton size="small" onClick={() => handleSend(order)}>
+                      <SendIcon fontSize="small" />
+                    </IconButton>
+                  </Tooltip>
+                  {user.profile === "admin" && (
+                    <Tooltip title="Excluir">
+                      <IconButton
+                        size="small"
+                        onClick={() => {
+                          setDeletingOrder(order);
+                          setConfirmOpen(true);
+                        }}
+                      >
+                        <DeleteOutlineIcon fontSize="small" />
+                      </IconButton>
+                    </Tooltip>
+                  )}
+                </TableCell>
+              </TableRow>
+            ))}
+            {loading && <TableRowSkeleton columns={7} />}
+          </TableBody>
+        </Table>
+      </Paper>
+    </MainContainer>
+  );
+};
+
+export default ServiceOrders;

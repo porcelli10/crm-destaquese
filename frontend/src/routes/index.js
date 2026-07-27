@@ -39,6 +39,7 @@ import QueueIntegration from "../pages/QueueIntegration";
 import ForgetPassword from "../pages/ForgetPassWord/"; // Reset PassWd
 import CampaignsPhrase from "../pages/CampaignsPhrase";
 import FlowBuilder from "../pages/FlowBuilder";
+import ServiceOrders from "../pages/ServiceOrders";
 import FlowBuilderConfig from "../pages/FlowBuilderConfig";
 
 const Routes = () => {
@@ -89,6 +90,12 @@ const Routes = () => {
                   isPrivate
                 />
                 <Route exact path="/tags" component={Tags} isPrivate />
+                <Route
+                  exact
+                  path="/service-orders"
+                  component={ServiceOrders}
+                  isPrivate
+                />
                 <Route exact path="/contacts" component={Contacts} isPrivate />
                 <Route exact path="/helps" component={Helps} isPrivate />
                 <Route exact path="/users" component={Users} isPrivate />

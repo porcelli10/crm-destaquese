@@ -20,6 +20,7 @@ import { CardHeader } from "@material-ui/core";
 import { ContactForm } from "../ContactForm";
 import ContactModal from "../ContactModal";
 import { ContactNotes } from "../ContactNotes";
+import ContactServiceOrders from "../ContactServiceOrders";
 
 const drawerWidth = 320;
 
@@ -165,6 +166,12 @@ const ContactDrawer = ({ open, handleDrawerClose, contact, ticket, loading }) =>
 								{i18n.t("ticketOptionsMenu.appointmentsModal.title")}
 							</Typography>
 							<ContactNotes ticket={ticket} />
+						</Paper>
+						<Paper square variant="outlined" className={classes.contactDetails}>
+							<Typography variant="subtitle1" style={{marginBottom: 10}}>
+								Ordens de Serviço
+							</Typography>
+							<ContactServiceOrders contact={contact} ticket={ticket} />
 						</Paper>
 						<Paper square variant="outlined" className={classes.contactDetails}>
 							<ContactModal

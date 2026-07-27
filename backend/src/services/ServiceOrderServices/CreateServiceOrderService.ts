@@ -1,0 +1,172 @@
+import AppError from "../../errors/AppError";
+import ServiceOrder from "../../models/ServiceOrder";
+import ServiceOrderItem from "../../models/ServiceOrderItem";
+import Contact from "../../models/Contact";
+import Ticket from "../../models/Ticket";
+import User from "../../models/User";
+import { isValidStatus } from "./serviceOrderStatus";
+import {
+  ServiceOrderItemData,
+  calculateTotal,
+  pickWritable,
+  toNumber,
+  toDateOrNull,
+  reloadServiceOrder,
+  emitServiceOrder,
+  appendStatusHistory
+} from "./helpers";
+
+interface Request {
+  companyId: number;
+  userId?: number;
+  ticketId?: number;
+  contactId?: number;
+  status?: string;
+  customerName?: string;
+  customerPhone?: string;
+  customerDocument?: string;
+  address?: string;
+  equipmentType?: string;
+  brand?: string;
+  model?: string;
+  serialNumber?: string;
+  accessories?: string;
+  condition?: string;
+  devicePassword?: string;
+  reportedIssue?: string;
+  diagnosis?: string;
+  solution?: string;
+  internalNotes?: string;
+  discount?: number | string;
+  paymentMethod?: string;
+  warrantyDays?: number | string;
+  deliveryForecast?: string | Date;
+  items?: ServiceOrderItemData[];
+}
+
+// O número é sequencial por empresa e existe índice único (companyId, number).
+// Em vez de travar a tabela, tentamos MAX+1 e reagimos à violação de unicidade
+// — duas O.S. abertas no mesmo instante são raras e o retry resolve.
+const MAX_ATTEMPTS = 5;
+
+const nextNumber = async (companyId: number): Promise<number> => {
+  const last = await ServiceOrder.findOne({
+    where: { companyId },
+    order: [["number", "DESC"]],
+    attributes: ["number"]
+  });
+
+  return (last?.number || 0) + 1;
+};
+
+const CreateServiceOrderService = async ({
+  companyId,
+  userId,
+  ticketId,
+  contactId,
+  items = [],
+  ...data
+}: Request): Promise<ServiceOrder> => {
+  if (data.status && !isValidStatus(data.status)) {
+    throw new AppError("ERR_INVALID_SERVICE_ORDER_STATUS");
+  }
+
+  let resolvedContactId = contactId;
+  let { customerName, customerPhone } = data;
+
+  // Abrindo a partir de um atendimento: puxa cliente e telefone do ticket.
+  if (ticketId) {
+    const ticket = await Ticket.findOne({
+      where: { id: ticketId, companyId },
+      include: [{ model: Contact, as: "contact" }]
+    });
+
+    if (!ticket) {
+      throw new AppError("ERR_NO_TICKET_FOUND", 404);
+    }
+
+    resolvedContactId = resolvedContactId || ticket.contactId;
+    customerName = customerName || ticket.contact?.name;
+    customerPhone = customerPhone || ticket.contact?.number;
+  } else if (resolvedContactId) {
+    const contact = await Contact.findOne({
+      where: { id: resolvedContactId, companyId }
+    });
+
+    if (!contact) {
+      throw new AppError("ERR_NO_CONTACT_FOUND", 404);
+    }
+
+    customerName = customerName || contact.name;
+    customerPhone = customerPhone || contact.number;
+  }
+
+  if (!customerName) {
+    throw new AppError("ERR_SERVICE_ORDER_NO_CUSTOMER");
+  }
+
+  const user = userId ? await User.findByPk(userId) : null;
+  const status = data.status || "aberto";
+
+  let serviceOrder: ServiceOrder;
+
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      // eslint-disable-next-line no-await-in-loop
+      serviceOrder = await ServiceOrder.create({
+        ...pickWritable(data),
+        number: await nextNumber(companyId),
+        companyId,
+        userId: userId || null,
+        ticketId: ticketId || null,
+        contactId: resolvedContactId || null,
+        status,
+        customerName,
+        customerPhone,
+        discount: toNumber(data.discount),
+        warrantyDays: Math.trunc(toNumber(data.warrantyDays)),
+        deliveryForecast: toDateOrNull(data.deliveryForecast),
+        totalValue: calculateTotal(items, data.discount),
+        openedAt: new Date(),
+        approvedAt: status === "aprovado" ? new Date() : null,
+        closedAt: status === "concluido" ? new Date() : null,
+        statusHistory: appendStatusHistory(null, {
+          status,
+          userId,
+          userName: user?.name
+        })
+      } as any);
+      break;
+    } catch (err: any) {
+      const isDuplicate =
+        err?.name === "SequelizeUniqueConstraintError" &&
+        String(err?.parent?.constraint || "").includes(
+          "service_orders_company_number"
+        );
+
+      if (!isDuplicate || attempt >= MAX_ATTEMPTS) {
+        throw err;
+      }
+    }
+  }
+
+  if (items.length) {
+    await ServiceOrderItem.bulkCreate(
+      items.map(item => ({
+        serviceOrderId: serviceOrder.id,
+        description: item.description,
+        type: item.type || "servico",
+        quantity: toNumber(item.quantity) || 1,
+        unitPrice: toNumber(item.unitPrice)
+      })) as any
+    );
+  }
+
+  const created = await reloadServiceOrder(serviceOrder.id);
+
+  emitServiceOrder(companyId, "create", created);
+
+  return created;
+};
+
+export default CreateServiceOrderService;

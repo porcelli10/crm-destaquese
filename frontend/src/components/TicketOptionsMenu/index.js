@@ -12,6 +12,7 @@ import { Can } from "../Can";
 import { AuthContext } from "../../context/Auth/AuthContext";
 
 import ScheduleModal from "../ScheduleModal";
+import ServiceOrderModal from "../ServiceOrderModal";
 
 const TicketOptionsMenu = ({ ticket, menuOpen, handleClose, anchorEl }) => {
 	const [confirmationOpen, setConfirmationOpen] = useState(false);
@@ -21,6 +22,7 @@ const TicketOptionsMenu = ({ ticket, menuOpen, handleClose, anchorEl }) => {
 
 	const [scheduleModalOpen, setScheduleModalOpen] = useState(false);
 	const [contactId, setContactId] = useState(null);
+	const [serviceOrderModalOpen, setServiceOrderModalOpen] = useState(false);
 
 	useEffect(() => {
 		return () => {
@@ -63,6 +65,11 @@ const TicketOptionsMenu = ({ ticket, menuOpen, handleClose, anchorEl }) => {
 		setContactId(null);
 	}
 
+	const handleOpenServiceOrderModal = () => {
+		handleClose();
+		setServiceOrderModalOpen(true);
+	}
+
 	return (
 		<>
 			<Menu
@@ -86,6 +93,9 @@ const TicketOptionsMenu = ({ ticket, menuOpen, handleClose, anchorEl }) => {
 				</MenuItem>
 				<MenuItem onClick={handleOpenTransferModal}>
 					{i18n.t("ticketOptionsMenu.transfer")}
+				</MenuItem>
+				<MenuItem onClick={handleOpenServiceOrderModal}>
+					Gerar ordem de serviço
 				</MenuItem>
 				<Can
 					role={user.profile}
@@ -121,6 +131,16 @@ const TicketOptionsMenu = ({ ticket, menuOpen, handleClose, anchorEl }) => {
 				contactId={contactId}
 				contactName={ticket.contact?.name}
 				ticketId={ticket.id}
+			/>
+			<ServiceOrderModal
+				open={serviceOrderModalOpen}
+				onClose={() => setServiceOrderModalOpen(false)}
+				initialData={{
+					ticketId: ticket.id,
+					contactId: ticket.contact?.id,
+					customerName: ticket.contact?.name || "",
+					customerPhone: ticket.contact?.number || "",
+				}}
 			/>
 		</>
 	);

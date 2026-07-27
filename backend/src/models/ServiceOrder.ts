@@ -1,0 +1,151 @@
+import {
+  Table,
+  Column,
+  CreatedAt,
+  UpdatedAt,
+  Model,
+  PrimaryKey,
+  AutoIncrement,
+  DataType,
+  ForeignKey,
+  BelongsTo,
+  HasMany,
+  Default
+} from "sequelize-typescript";
+import Company from "./Company";
+import Contact from "./Contact";
+import Ticket from "./Ticket";
+import User from "./User";
+import ServiceOrderItem from "./ServiceOrderItem";
+
+@Table({ tableName: "ServiceOrders" })
+class ServiceOrder extends Model<ServiceOrder> {
+  @PrimaryKey
+  @AutoIncrement
+  @Column
+  id: number;
+
+  // Sequencial por empresa (não é o id). Índice único (companyId, number).
+  @Column
+  number: number;
+
+  @ForeignKey(() => Company)
+  @Column
+  companyId: number;
+
+  @BelongsTo(() => Company)
+  company: Company;
+
+  @ForeignKey(() => Contact)
+  @Column
+  contactId: number;
+
+  @BelongsTo(() => Contact)
+  contact: Contact;
+
+  @ForeignKey(() => Ticket)
+  @Column
+  ticketId: number;
+
+  @BelongsTo(() => Ticket)
+  ticket: Ticket;
+
+  @ForeignKey(() => User)
+  @Column
+  userId: number;
+
+  @BelongsTo(() => User)
+  user: User;
+
+  @Default("aberto")
+  @Column(DataType.STRING)
+  status: string;
+
+  // Snapshot do cliente no momento da abertura.
+  @Column(DataType.STRING)
+  customerName: string;
+
+  @Column(DataType.STRING)
+  customerPhone: string;
+
+  @Column(DataType.STRING)
+  customerDocument: string;
+
+  @Column(DataType.TEXT)
+  address: string;
+
+  @Column(DataType.STRING)
+  equipmentType: string;
+
+  @Column(DataType.STRING)
+  brand: string;
+
+  @Column(DataType.STRING)
+  model: string;
+
+  @Column(DataType.STRING)
+  serialNumber: string;
+
+  @Column(DataType.TEXT)
+  accessories: string;
+
+  @Column(DataType.TEXT)
+  condition: string;
+
+  @Column(DataType.STRING)
+  devicePassword: string;
+
+  @Column(DataType.TEXT)
+  reportedIssue: string;
+
+  @Column(DataType.TEXT)
+  diagnosis: string;
+
+  @Column(DataType.TEXT)
+  solution: string;
+
+  @Column(DataType.TEXT)
+  internalNotes: string;
+
+  @Default(0)
+  @Column(DataType.DECIMAL(10, 2))
+  discount: number;
+
+  @Default(0)
+  @Column(DataType.DECIMAL(10, 2))
+  totalValue: number;
+
+  @Column(DataType.STRING)
+  paymentMethod: string;
+
+  @Default(0)
+  @Column
+  warrantyDays: number;
+
+  @Column(DataType.DATE)
+  openedAt: Date;
+
+  @Column(DataType.DATE)
+  deliveryForecast: Date;
+
+  @Column(DataType.DATE)
+  approvedAt: Date;
+
+  @Column(DataType.DATE)
+  closedAt: Date;
+
+  // JSON: [{ status, at, userId, userName }]
+  @Column(DataType.TEXT)
+  statusHistory: string;
+
+  @HasMany(() => ServiceOrderItem)
+  items: ServiceOrderItem[];
+
+  @CreatedAt
+  createdAt: Date;
+
+  @UpdatedAt
+  updatedAt: Date;
+}
+
+export default ServiceOrder;

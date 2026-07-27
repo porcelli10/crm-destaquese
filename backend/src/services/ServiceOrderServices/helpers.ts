@@ -1,0 +1,140 @@
+import ServiceOrder from "../../models/ServiceOrder";
+import ServiceOrderItem from "../../models/ServiceOrderItem";
+import Contact from "../../models/Contact";
+import Ticket from "../../models/Ticket";
+import User from "../../models/User";
+import { getIO } from "../../libs/socket";
+
+export interface ServiceOrderItemData {
+  id?: number;
+  description: string;
+  type?: string;
+  quantity?: number | string;
+  unitPrice?: number | string;
+}
+
+// DECIMAL do Postgres volta como string no Sequelize — sempre normalizar antes
+// de somar, senão "10" + "5" vira "105".
+export const toNumber = (value: any): number => {
+  const parsed = parseFloat(value);
+  return Number.isFinite(parsed) ? parsed : 0;
+};
+
+// Campos que o cliente pode gravar. Tudo que não estiver aqui (id, number,
+// totalValue, statusHistory, createdAt...) é descartado: o payload chega por
+// spread de req.body e não pode ditar chave primária nem valores calculados.
+export const WRITABLE_FIELDS = [
+  "status",
+  "customerName",
+  "customerPhone",
+  "customerDocument",
+  "address",
+  "equipmentType",
+  "brand",
+  "model",
+  "serialNumber",
+  "accessories",
+  "condition",
+  "devicePassword",
+  "reportedIssue",
+  "diagnosis",
+  "solution",
+  "internalNotes",
+  "discount",
+  "paymentMethod",
+  "warrantyDays",
+  "deliveryForecast"
+];
+
+export const pickWritable = (data: any = {}): any => {
+  const picked: any = {};
+  WRITABLE_FIELDS.forEach(field => {
+    if (data[field] !== undefined) picked[field] = data[field];
+  });
+  return picked;
+};
+
+// Campo de data vindo de <input type="date"> chega como "" quando vazio, e o
+// Sequelize estoura ao converter "" em DATE.
+export const toDateOrNull = (value: any): Date | null => {
+  if (value === null || value === undefined || value === "") return null;
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? null : date;
+};
+
+export const calculateTotal = (
+  items: ServiceOrderItemData[] = [],
+  discount: number | string = 0
+): number => {
+  const subtotal = items.reduce(
+    (acc, item) => acc + toNumber(item.quantity) * toNumber(item.unitPrice),
+    0
+  );
+  const total = subtotal - toNumber(discount);
+  return Math.round((total < 0 ? 0 : total) * 100) / 100;
+};
+
+export const serviceOrderIncludes = [
+  {
+    model: ServiceOrderItem,
+    as: "items"
+  },
+  {
+    model: Contact,
+    as: "contact",
+    attributes: ["id", "name", "number", "email"]
+  },
+  {
+    model: Ticket,
+    as: "ticket",
+    attributes: ["id", "uuid", "status"]
+  },
+  {
+    model: User,
+    as: "user",
+    attributes: ["id", "name"]
+  }
+];
+
+export const reloadServiceOrder = async (
+  id: number
+): Promise<ServiceOrder> => {
+  return ServiceOrder.findByPk(id, {
+    include: serviceOrderIncludes,
+    order: [[{ model: ServiceOrderItem, as: "items" }, "id", "ASC"]]
+  });
+};
+
+export const emitServiceOrder = (
+  companyId: number,
+  action: "create" | "update" | "delete",
+  record: ServiceOrder | { id: number }
+): void => {
+  const io = getIO();
+  io.to(`company-${companyId}-mainchannel`).emit(
+    `company-${companyId}-serviceOrder`,
+    { action, record }
+  );
+};
+
+export const appendStatusHistory = (
+  current: string | null,
+  entry: { status: string; userId?: number; userName?: string }
+): string => {
+  let history: any[] = [];
+  try {
+    history = current ? JSON.parse(current) : [];
+    if (!Array.isArray(history)) history = [];
+  } catch {
+    history = [];
+  }
+
+  history.push({
+    status: entry.status,
+    at: new Date().toISOString(),
+    userId: entry.userId || null,
+    userName: entry.userName || null
+  });
+
+  return JSON.stringify(history);
+};

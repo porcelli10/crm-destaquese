@@ -1,0 +1,131 @@
+import AppError from "../../errors/AppError";
+import ServiceOrder from "../../models/ServiceOrder";
+import ServiceOrderItem from "../../models/ServiceOrderItem";
+import User from "../../models/User";
+import { isValidStatus } from "./serviceOrderStatus";
+import {
+  ServiceOrderItemData,
+  WRITABLE_FIELDS,
+  calculateTotal,
+  toNumber,
+  toDateOrNull,
+  reloadServiceOrder,
+  emitServiceOrder,
+  appendStatusHistory
+} from "./helpers";
+
+interface Request {
+  id: string | number;
+  companyId: number;
+  userId?: number;
+  items?: ServiceOrderItemData[];
+  [key: string]: any;
+}
+
+// Os mesmos campos graváveis da criação, mais o revínculo com contato/ticket.
+// Tudo que não estiver aqui (number, companyId, totalValue, statusHistory...)
+// é ignorado de propósito.
+const EDITABLE_FIELDS = [...WRITABLE_FIELDS, "contactId", "ticketId"];
+
+const UpdateServiceOrderService = async ({
+  id,
+  companyId,
+  userId,
+  items,
+  ...data
+}: Request): Promise<ServiceOrder> => {
+  const serviceOrder = await ServiceOrder.findOne({
+    where: { id, companyId },
+    include: [{ model: ServiceOrderItem, as: "items" }]
+  });
+
+  if (!serviceOrder) {
+    throw new AppError("ERR_NO_SERVICE_ORDER_FOUND", 404);
+  }
+
+  if (data.status && !isValidStatus(data.status)) {
+    throw new AppError("ERR_INVALID_SERVICE_ORDER_STATUS");
+  }
+
+  const payload: any = {};
+  EDITABLE_FIELDS.forEach(field => {
+    if (data[field] !== undefined) {
+      payload[field] = data[field];
+    }
+  });
+
+  if (payload.discount !== undefined) {
+    payload.discount = toNumber(payload.discount);
+  }
+  if (payload.warrantyDays !== undefined) {
+    payload.warrantyDays = Math.trunc(toNumber(payload.warrantyDays));
+  }
+  if (payload.deliveryForecast !== undefined) {
+    payload.deliveryForecast = toDateOrNull(payload.deliveryForecast);
+  }
+
+  const statusChanged =
+    payload.status !== undefined && payload.status !== serviceOrder.status;
+
+  if (statusChanged) {
+    const user = userId ? await User.findByPk(userId) : null;
+
+    payload.statusHistory = appendStatusHistory(serviceOrder.statusHistory, {
+      status: payload.status,
+      userId,
+      userName: user?.name
+    });
+
+    // Carimba as datas do fluxo na primeira vez que o status é atingido.
+    if (payload.status === "aprovado" && !serviceOrder.approvedAt) {
+      payload.approvedAt = new Date();
+    }
+    if (payload.status === "concluido" && !serviceOrder.closedAt) {
+      payload.closedAt = new Date();
+    }
+  }
+
+  // Itens só são tocados quando vêm no payload: um PATCH de status não pode
+  // apagar o orçamento.
+  if (items !== undefined) {
+    await ServiceOrderItem.destroy({ where: { serviceOrderId: serviceOrder.id } });
+
+    if (items.length) {
+      await ServiceOrderItem.bulkCreate(
+        items.map(item => ({
+          serviceOrderId: serviceOrder.id,
+          description: item.description,
+          type: item.type || "servico",
+          quantity: toNumber(item.quantity) || 1,
+          unitPrice: toNumber(item.unitPrice)
+        })) as any
+      );
+    }
+  }
+
+  // O total sempre reflete os itens atuais + o desconto atual, venham eles do
+  // payload ou do que já estava gravado.
+  const effectiveItems =
+    items !== undefined
+      ? items
+      : (serviceOrder.items || []).map(item => ({
+          description: item.description,
+          quantity: item.quantity,
+          unitPrice: item.unitPrice
+        }));
+
+  const effectiveDiscount =
+    payload.discount !== undefined ? payload.discount : serviceOrder.discount;
+
+  payload.totalValue = calculateTotal(effectiveItems, effectiveDiscount);
+
+  await serviceOrder.update(payload);
+
+  const updated = await reloadServiceOrder(serviceOrder.id);
+
+  emitServiceOrder(companyId, "update", updated);
+
+  return updated;
+};
+
+export default UpdateServiceOrderService;
