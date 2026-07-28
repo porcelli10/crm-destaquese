@@ -1,11 +1,14 @@
 import fs from "fs";
 import AppError from "../../errors/AppError";
-import Ticket from "../../models/Ticket";
 import ShowTicketService from "../TicketServices/ShowTicketService";
 import SendWhatsAppMedia from "../WbotServices/SendWhatsAppMedia";
 import GenerateServiceOrderPdfService from "./GenerateServiceOrderPdfService";
 import ShowServiceOrderService from "./ShowServiceOrderService";
 import { statusLabel } from "./serviceOrderStatus";
+import {
+  formatServiceOrderNumber,
+  resolveServiceOrderTicketId
+} from "./helpers";
 
 interface Request {
   id: string | number;
@@ -22,18 +25,11 @@ const SendServiceOrderPdfService = async ({
 }: Request): Promise<void> => {
   const serviceOrder = await ShowServiceOrderService(id, companyId);
 
-  // Prioridade: ticket informado na chamada → ticket de origem da O.S. →
-  // atendimento mais recente do mesmo contato.
-  let targetTicketId = ticketId || serviceOrder.ticketId;
-
-  if (!targetTicketId && serviceOrder.contactId) {
-    const lastTicket = await Ticket.findOne({
-      where: { contactId: serviceOrder.contactId, companyId },
-      order: [["updatedAt", "DESC"]],
-      attributes: ["id"]
-    });
-    targetTicketId = lastTicket?.id;
-  }
+  const targetTicketId = await resolveServiceOrderTicketId(
+    serviceOrder,
+    companyId,
+    ticketId
+  );
 
   if (!targetTicketId) {
     throw new AppError("ERR_SERVICE_ORDER_NO_TICKET_TO_SEND");
@@ -48,9 +44,8 @@ const SendServiceOrderPdfService = async ({
 
   const caption =
     body ||
-    `Segue a Ordem de Serviço nº ${String(serviceOrder.number).padStart(
-      4,
-      "0"
+    `Segue a Ordem de Serviço nº ${formatServiceOrderNumber(
+      serviceOrder.number
     )} (${statusLabel(serviceOrder.status)}).`;
 
   // SendWhatsAppMedia é o dispatcher que já resolve o canal (oficial, uazapi,

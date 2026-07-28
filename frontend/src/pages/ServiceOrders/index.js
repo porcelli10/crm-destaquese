@@ -26,6 +26,7 @@ import EditIcon from "@material-ui/icons/Edit";
 import DeleteOutlineIcon from "@material-ui/icons/DeleteOutline";
 import PictureAsPdfIcon from "@material-ui/icons/PictureAsPdf";
 import SendIcon from "@material-ui/icons/Send";
+import NotificationsActiveIcon from "@material-ui/icons/NotificationsActive";
 
 import MainContainer from "../../components/MainContainer";
 import MainHeader from "../../components/MainHeader";
@@ -34,6 +35,7 @@ import Title from "../../components/Title";
 import TableRowSkeleton from "../../components/TableRowSkeleton";
 import ConfirmationModal from "../../components/ConfirmationModal";
 import ServiceOrderModal from "../../components/ServiceOrderModal";
+import ServiceOrderNotificationsModal from "../../components/ServiceOrderNotificationsModal";
 
 import api from "../../services/api";
 import toastError from "../../errors/toastError";
@@ -119,6 +121,7 @@ const ServiceOrders = () => {
   const [selectedOrderId, setSelectedOrderId] = useState(null);
   const [deletingOrder, setDeletingOrder] = useState(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
 
   const fetchOrders = useCallback(async () => {
     try {
@@ -232,6 +235,11 @@ const ServiceOrders = () => {
         onSaved={(order) => dispatch({ type: "UPDATE_ORDER", payload: order })}
       />
 
+      <ServiceOrderNotificationsModal
+        open={notificationsOpen}
+        onClose={() => setNotificationsOpen(false)}
+      />
+
       <MainHeader>
         <Title>Ordens de Serviço</Title>
         <MainHeaderButtonsWrapper>
@@ -262,6 +270,19 @@ const ServiceOrders = () => {
               </MenuItem>
             ))}
           </TextField>
+          {/* A configuração vale para a empresa toda; o PUT exige admin. */}
+          {user.profile === "admin" && (
+            <Tooltip title="Configurar os avisos automáticos ao cliente">
+              <Button
+                variant="outlined"
+                color="primary"
+                startIcon={<NotificationsActiveIcon />}
+                onClick={() => setNotificationsOpen(true)}
+              >
+                Avisos
+              </Button>
+            </Tooltip>
+          )}
           <Button
             variant="contained"
             color="primary"

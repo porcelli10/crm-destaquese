@@ -3,6 +3,7 @@ import ServiceOrder from "../../models/ServiceOrder";
 import ServiceOrderItem from "../../models/ServiceOrderItem";
 import User from "../../models/User";
 import { isValidStatus } from "./serviceOrderStatus";
+import NotifyServiceOrderStatusService from "./NotifyServiceOrderStatusService";
 import {
   ServiceOrderItemData,
   WRITABLE_FIELDS,
@@ -124,6 +125,16 @@ const UpdateServiceOrderService = async ({
   const updated = await reloadServiceOrder(serviceOrder.id);
 
   emitServiceOrder(companyId, "update", updated);
+
+  // Aviso automático ao cliente (o serviço decide se aquele status avisa).
+  // Depois do emit para o painel não ficar esperando o WhatsApp responder.
+  if (statusChanged) {
+    await NotifyServiceOrderStatusService({
+      serviceOrder: updated,
+      companyId,
+      status: payload.status
+    });
+  }
 
   return updated;
 };

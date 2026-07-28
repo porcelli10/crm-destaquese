@@ -11,6 +11,11 @@ import DeleteServiceOrderService from "../services/ServiceOrderServices/DeleteSe
 import GenerateServiceOrderPdfService from "../services/ServiceOrderServices/GenerateServiceOrderPdfService";
 import SendServiceOrderPdfService from "../services/ServiceOrderServices/SendServiceOrderPdfService";
 import { SERVICE_ORDER_STATUSES } from "../services/ServiceOrderServices/serviceOrderStatus";
+import {
+  ShowServiceOrderNotificationsService,
+  UpdateServiceOrderNotificationsService
+} from "../services/ServiceOrderServices/ServiceOrderNotificationSettings";
+import { NOTIFICATION_VARIABLES } from "../services/ServiceOrderServices/serviceOrderNotifications";
 
 type IndexQuery = {
   searchParam?: string;
@@ -60,6 +65,36 @@ export const statuses = async (
   res: Response
 ): Promise<Response> => {
   return res.json(SERVICE_ORDER_STATUSES);
+};
+
+export const notifications = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  const { companyId } = req.user;
+
+  const config = await ShowServiceOrderNotificationsService(companyId);
+
+  return res.json({ notifications: config, variables: NOTIFICATION_VARIABLES });
+};
+
+export const updateNotifications = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  const { companyId, profile } = req.user;
+
+  // Configuração vale para a empresa toda — mesma régua do resto de Settings.
+  if (profile !== "admin") {
+    throw new AppError("ERR_NO_PERMISSION", 403);
+  }
+
+  const config = await UpdateServiceOrderNotificationsService(
+    companyId,
+    req.body?.notifications
+  );
+
+  return res.json({ notifications: config, variables: NOTIFICATION_VARIABLES });
 };
 
 export const store = async (req: Request, res: Response): Promise<Response> => {

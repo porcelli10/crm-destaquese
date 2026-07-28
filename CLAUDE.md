@@ -269,6 +269,20 @@ Doc completa: `docs/CHANGELOG-2026-07-27.md`.
   status + data + usuário.
 - Rotas em `/service-orders*`. Criar/editar: qualquer usuário logado da empresa.
   **Excluir: só admin.**
+- **Aviso automático ao cliente:** mudar o status dispara uma mensagem de texto
+  no WhatsApp, se aquele status estiver ligado. Configurável por empresa no
+  botão **"Avisos"** da página de O.S. (só admin salva): quais status avisam e
+  o texto de cada um, com variáveis `{{numero}}`, `{{cliente}}`, `{{status}}`,
+  `{{equipamento}}`, `{{marca}}`, `{{modelo}}`, `{{previsao}}`, `{{total}}`.
+  - Guardado em `Settings`, chave **`serviceOrderNotifications`**, um JSON por
+    empresa (a coluna `value` é TEXT, cabe). Sem registro = padrões de
+    `serviceOrderNotifications.ts` (avaliação e concluído ligados).
+  - Rotas `GET|PUT /service-orders/notifications` — declaradas **antes** de
+    `/service-orders/:id`, senão "notifications" vira um id.
+  - Envio best-effort: falha (sem ticket, conexão fora, janela de 24h fechada
+    no canal oficial) não derruba a atualização do status, só loga.
+  - Só a **alteração** avisa. Criar uma O.S. já num status ligado não dispara
+    nada.
 - Frontend: página `/service-orders`, item na sidebar, "Gerar ordem de serviço"
   no menu do ticket e histórico no drawer do contato.
 

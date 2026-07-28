@@ -25,6 +25,7 @@ import {
   statusLabel,
   formatMoney,
   openServiceOrderPdf,
+  fetchNotifiedStatuses,
 } from "../../helpers/serviceOrders";
 
 const useStyles = makeStyles((theme) => ({
@@ -103,6 +104,10 @@ const ServiceOrderModal = ({
   const [sending, setSending] = useState(false);
   const [savedId, setSavedId] = useState(null);
   const [savedNumber, setSavedNumber] = useState(null);
+  // Status como está no banco — serve para saber se o salvamento vai mudar de
+  // status (e, com isso, disparar o aviso automático ao cliente).
+  const [savedStatus, setSavedStatus] = useState(null);
+  const [notifiedStatuses, setNotifiedStatuses] = useState([]);
 
   const fetchOrder = useCallback(async () => {
     setLoading(true);
@@ -127,12 +132,23 @@ const ServiceOrderModal = ({
       );
       setSavedId(data.id);
       setSavedNumber(data.number);
+      setSavedStatus(data.status);
     } catch (err) {
       toastError(err);
     } finally {
       setLoading(false);
     }
   }, [serviceOrderId]);
+
+  // Só para o aviso "o cliente será avisado" — se a busca falhar, o modal
+  // continua funcionando, apenas sem a dica.
+  useEffect(() => {
+    if (!open) return;
+
+    fetchNotifiedStatuses()
+      .then(setNotifiedStatuses)
+      .catch(() => setNotifiedStatuses([]));
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -146,6 +162,7 @@ const ServiceOrderModal = ({
     setItems([]);
     setSavedId(null);
     setSavedNumber(null);
+    setSavedStatus(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, serviceOrderId, fetchOrder]);
 
@@ -208,6 +225,7 @@ const ServiceOrderModal = ({
       const data = await persist();
       setSavedId(data.id);
       setSavedNumber(data.number);
+      setSavedStatus(data.status);
       toast.success(
         `Ordem de serviço nº ${String(data.number).padStart(4, "0")} salva.`
       );
@@ -228,6 +246,7 @@ const ServiceOrderModal = ({
       const data = await persist();
       setSavedId(data.id);
       setSavedNumber(data.number);
+      setSavedStatus(data.status);
       if (onSaved) onSaved(data);
       await openServiceOrderPdf(data.id, data.number);
     } catch (err) {
@@ -243,6 +262,7 @@ const ServiceOrderModal = ({
       const data = await persist();
       setSavedId(data.id);
       setSavedNumber(data.number);
+      setSavedStatus(data.status);
       if (onSaved) onSaved(data);
       await api.post(`/service-orders/${data.id}/send`, {});
       toast.success("Ordem de serviço enviada ao cliente.");
@@ -252,6 +272,12 @@ const ServiceOrderModal = ({
       setSending(false);
     }
   };
+
+  // Só uma O.S. já salva dispara aviso, e só quando o status muda de fato.
+  const willNotifyCustomer =
+    !!savedId &&
+    order.status !== savedStatus &&
+    notifiedStatuses.includes(order.status);
 
   const field = (label, key, extra = {}) => (
     <TextField
@@ -284,6 +310,9 @@ const ServiceOrderModal = ({
               <Grid item xs={12} sm={6}>
                 {field("Situação", "status", {
                   select: true,
+                  helperText: willNotifyCustomer
+                    ? "Ao salvar, o cliente será avisado por WhatsApp."
+                    : undefined,
                   children: SERVICE_ORDER_STATUSES.map((status) => (
                     <MenuItem key={status} value={status}>
                       {statusLabel(status)}

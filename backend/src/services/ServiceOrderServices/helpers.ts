@@ -117,6 +117,32 @@ export const emitServiceOrder = (
   );
 };
 
+export const formatServiceOrderNumber = (number: number | string): string =>
+  String(number || 0).padStart(4, "0");
+
+// Para falar com o cliente precisamos de um ticket: é ele que carrega a conexão
+// (canal) usada no envio. Prioridade: ticket informado na chamada → ticket de
+// origem da O.S. → atendimento mais recente do mesmo contato.
+export const resolveServiceOrderTicketId = async (
+  serviceOrder: ServiceOrder,
+  companyId: number,
+  ticketId?: number
+): Promise<number | undefined> => {
+  if (ticketId) return ticketId;
+  if (serviceOrder.ticketId) return serviceOrder.ticketId;
+
+  if (serviceOrder.contactId) {
+    const lastTicket = await Ticket.findOne({
+      where: { contactId: serviceOrder.contactId, companyId },
+      order: [["updatedAt", "DESC"]],
+      attributes: ["id"]
+    });
+    return lastTicket?.id;
+  }
+
+  return undefined;
+};
+
 export const appendStatusHistory = (
   current: string | null,
   entry: { status: string; userId?: number; userName?: string }

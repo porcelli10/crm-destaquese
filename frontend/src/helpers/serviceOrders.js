@@ -33,6 +33,15 @@ const STATUS_COLORS = {
 
 export const statusLabel = (status) => STATUS_LABELS[status] || status;
 
+// Quais status avisam o cliente é configurável por empresa (modal "Avisos" na
+// página de O.S.), então vem sempre do backend.
+export const fetchNotifiedStatuses = async () => {
+  const { data } = await api.get("/service-orders/notifications");
+  return Object.entries(data.notifications || {})
+    .filter(([, entry]) => entry && entry.enabled)
+    .map(([status]) => status);
+};
+
 export const statusColor = (status) => STATUS_COLORS[status] || "#6B7280";
 
 export const formatMoney = (value) => {
