@@ -1,4 +1,5 @@
 import { Chip, Paper, TextField } from "@material-ui/core";
+import tagTones from "../../helpers/tagTones";
 import Autocomplete from "@material-ui/lab/Autocomplete";
 import React, { useEffect, useRef, useState } from "react";
 import { isArray, isString } from "lodash";
@@ -91,16 +92,21 @@ export function TagsContainer({ ticket }) {
                     value.map((option, index) => (
                         <Chip
                             variant="outlined"
+                            // Mesma etiqueta monocromática do resto do sistema:
+                            // fundo claro e escrita escura do mesmo matiz, com
+                            // contraste calculado. Era cor cheia com texto
+                            // branco fixo — numa tag amarela, ilegível.
                             style={{
-                                background: option.color || '#eee',
-                                color: "#FFF",
-                                marginRight: 1,
+                                background: tagTones(option.color).background,
+                                color: tagTones(option.color).text,
+                                borderColor: tagTones(option.color).border,
+                                marginRight: 4,
                                 fontWeight: 600,
-                                borderRadius: 3,
-                                fontSize: "0.8em",
+                                borderRadius: 5,
+                                fontSize: "0.7rem",
                                 whiteSpace: "nowrap"
                             }}
-                            label={option.name.toUpperCase()}
+                            label={option.name}
                             {...getTagProps({ index })}
                             size="small"
                         />
