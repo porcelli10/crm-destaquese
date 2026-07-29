@@ -1,6 +1,7 @@
 import { Request, Response } from "express";
 import { getIO } from "../libs/socket";
 
+import ShowTicketService from "../services/TicketServices/ShowTicketService";
 import AppError from "../errors/AppError";
 import Tag from "../models/Tag";
 
@@ -156,16 +157,22 @@ export const syncTags = async (
   const data = req.body;
   const { companyId } = req.user;
 
-  const ticket = await SyncTagService({ ...data, companyId });
+  const sincronizado = await SyncTagService({ ...data, companyId });
 
   // Avisa as listas de atendimento que as tags mudaram.
   //
   // Antes daqui não saía evento nenhum: quem estivesse com a tela aberta só
   // veria a mudança recarregando. Passou a importar com a aba Suporte, que se
-  // decide justamente pela tag — sem o evento, o ticket não "iria" para lá.
+  // decide justamente pela tag.
   //
-  // Mesmas salas que o UpdateTicketService usa, para os mesmos ouvintes.
-  if (ticket) {
+  // ATENÇÃO: recarrega pelo ShowTicketService em vez de emitir o que o
+  // SyncTagService devolve. Aquele faz `findByPk(id, { include: [Tag] })` — só
+  // as tags. Emitir esse objeto entregava um ticket SEM contact, queue, user e
+  // whatsapp, e a lista quebrava ao renderizar `ticket.contact.name`
+  // (tela preta). O ShowTicketService traz as cinco associações, igual ao que
+  // o UpdateTicketService emite.
+  if (sincronizado) {
+    const ticket = await ShowTicketService(sincronizado.id, companyId);
     const io = getIO();
     io.to(`company-${companyId}-${ticket.status}`)
       .to(`company-${companyId}-notification`)
@@ -176,9 +183,11 @@ export const syncTags = async (
         action: "update",
         ticket
       });
+
+    return res.json(ticket);
   }
 
-  return res.json(ticket);
+  return res.json(sincronizado);
 };
 
 // API externa: atribui uma tag ao atendimento de um contato identificado

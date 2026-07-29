@@ -407,7 +407,12 @@ const useStyles = makeStyles((theme) => ({
                   whiteSpace: "nowrap",
                 }}
               >
-                {ticket.contact.name}
+                {/* Encadeamento opcional de propósito: um ticket chegando por
+                    socket sem a associação `contact` derrubava a lista inteira
+                    com "Cannot read property 'name' of undefined" — a tela
+                    ficava preta. A origem foi corrigida no backend, mas uma
+                    linha de lista não deve quebrar a tela por dado faltando. */}
+                {ticket.contact?.name || "Contato sem nome"}
               </span>
               {profile === "admin" && (
                 <Tooltip title={i18n.t("ticketsListItem.tooltip.peek")}>
