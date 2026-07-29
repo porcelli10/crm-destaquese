@@ -19,6 +19,7 @@ import NewTicketModal from "../NewTicketModal";
 import TicketsList from "../TicketsListCustom";
 import TabPanel from "../TabPanel";
 
+import api from "../../services/api";
 import { i18n } from "../../translate/i18n";
 import { AuthContext } from "../../context/Auth/AuthContext";
 import { Can } from "../Can";
@@ -165,6 +166,38 @@ const TicketsManagerTabs = () => {
 
   const [openCount, setOpenCount] = useState(0);
   const [pendingCount, setPendingCount] = useState(0);
+  const [supportCount, setSupportCount] = useState(0);
+
+  /*
+   * Aba Suporte.
+   *
+   * A tag é localizada pelo NOME, sem diferenciar maiúsculas. Não há coluna no
+   * banco marcando "esta é a tag de suporte" — criar uma exigiria migration e
+   * tela de configuração. Pelo nome, o admin só precisa criar a tag "Suporte"
+   * na tela de Tags e a aba passa a funcionar.
+   *
+   * Efeito colateral a saber: se alguém renomear a tag, a aba fica vazia.
+   */
+  const [supportTagId, setSupportTagId] = useState(null);
+
+  useEffect(() => {
+    let ativo = true;
+    (async () => {
+      try {
+        const { data } = await api.get("/tags/list");
+        const encontrada = (Array.isArray(data) ? data : []).find(
+          (t) => t.name?.trim().toLowerCase() === "suporte"
+        );
+        if (ativo) setSupportTagId(encontrada?.id ?? null);
+      } catch (err) {
+        // Sem a tag a aba simplesmente não aparece; não vale interromper a tela.
+        console.warn("nao foi possivel localizar a tag Suporte", err);
+      }
+    })();
+    return () => {
+      ativo = false;
+    };
+  }, []);
 
   const userQueueIds = user.queues.map((q) => q.id);
   const [selectedQueueIds, setSelectedQueueIds] = useState(userQueueIds || []);
@@ -355,6 +388,22 @@ const TicketsManagerTabs = () => {
             }
             value={"pending"}
           />
+          {/* A aba só existe se houver uma tag chamada "Suporte". Sem ela,
+              mostrar uma aba permanentemente vazia só confundiria. */}
+          {supportTagId && (
+            <Tab
+              label={
+                <Badge
+                  className={classes.badge}
+                  badgeContent={supportCount}
+                  color="secondary"
+                >
+                  Suporte
+                </Badge>
+              }
+              value={"support"}
+            />
+          )}
         </Tabs>
         <Paper className={classes.ticketsWrapper}>
           <TicketsList
@@ -369,9 +418,26 @@ const TicketsManagerTabs = () => {
             status="pending"
             isGroup="false"
             selectedQueueIds={selectedQueueIds}
+            // Tickets com a tag Suporte saem daqui e vão para a aba Suporte,
+            // senão o mesmo atendimento apareceria em dois lugares esperando.
+            excludeTags={supportTagId ? [supportTagId] : undefined}
             updateCount={(val) => setPendingCount(val)}
             style={applyPanelStyle("pending")}
           />
+          {/* Aba Suporte: aguardando alguém assumir E com a tag. Ao aceitar, o
+              status vira "open" e o ticket passa a aparecer em Atendendo —
+              deixa de casar com este filtro sem precisar tirar a tag. */}
+          {supportTagId && (
+            <TicketsList
+              status="pending"
+              isGroup="false"
+              showAll={showAllTickets}
+              selectedQueueIds={selectedQueueIds}
+              tags={[supportTagId]}
+              updateCount={(val) => setSupportCount(val)}
+              style={applyPanelStyle("support")}
+            />
+          )}
         </Paper>
       </TabPanel>
       <TabPanel value={tab} name="closed" className={classes.ticketsWrapper}>

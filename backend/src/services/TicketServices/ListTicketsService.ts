@@ -23,6 +23,7 @@ interface Request {
   withUnreadMessages?: string;
   queueIds: number[];
   tags: number[];
+  excludeTags?: number[];
   users: number[];
   companyId: number;
   isGroup?: string;
@@ -39,6 +40,7 @@ const ListTicketsService = async ({
   pageNumber = "1",
   queueIds,
   tags,
+  excludeTags,
   users,
   status,
   date,
@@ -186,6 +188,34 @@ const ListTicketsService = async ({
         [Op.in]: ticketsIntersection
       }
     };
+  }
+
+  // Exclusão por tag. Serve à aba "Aguardando": quando um ticket recebe a tag
+  // de Suporte ele passa a ser listado na aba Suporte, e precisa sair daqui —
+  // senão o mesmo atendimento apareceria em dois lugares esperando alguém.
+  //
+  // Depois de aceito o ticket vira `open` e aparece em "Atendendo" mesmo com a
+  // tag, o que é o comportamento desejado: a exclusão vale só para os
+  // pendentes.
+  //
+  // Usa `Op.and` em vez de sobrescrever `id`, para conviver com o filtro de
+  // inclusão acima caso os dois cheguem juntos.
+  if (Array.isArray(excludeTags) && excludeTags.length > 0) {
+    const ticketTags = await TicketTag.findAll({
+      where: { tagId: { [Op.in]: excludeTags } },
+      attributes: ["ticketId"]
+    });
+    const excluir = [...new Set(ticketTags.map(t => t.ticketId))];
+
+    if (excluir.length > 0) {
+      whereCondition = {
+        ...whereCondition,
+        [Op.and]: [
+          ...((whereCondition as any)[Op.and] || []),
+          { id: { [Op.notIn]: excluir } }
+        ]
+      };
+    }
   }
 
   if (Array.isArray(users) && users.length > 0) {

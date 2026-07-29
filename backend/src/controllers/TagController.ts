@@ -156,9 +156,29 @@ export const syncTags = async (
   const data = req.body;
   const { companyId } = req.user;
 
-  const tags = await SyncTagService({ ...data, companyId });
+  const ticket = await SyncTagService({ ...data, companyId });
 
-  return res.json(tags);
+  // Avisa as listas de atendimento que as tags mudaram.
+  //
+  // Antes daqui não saía evento nenhum: quem estivesse com a tela aberta só
+  // veria a mudança recarregando. Passou a importar com a aba Suporte, que se
+  // decide justamente pela tag — sem o evento, o ticket não "iria" para lá.
+  //
+  // Mesmas salas que o UpdateTicketService usa, para os mesmos ouvintes.
+  if (ticket) {
+    const io = getIO();
+    io.to(`company-${companyId}-${ticket.status}`)
+      .to(`company-${companyId}-notification`)
+      .to(`queue-${ticket.queueId}-${ticket.status}`)
+      .to(`queue-${ticket.queueId}-notification`)
+      .to(ticket.id.toString())
+      .emit(`company-${companyId}-ticket`, {
+        action: "update",
+        ticket
+      });
+  }
+
+  return res.json(ticket);
 };
 
 // API externa: atribui uma tag ao atendimento de um contato identificado

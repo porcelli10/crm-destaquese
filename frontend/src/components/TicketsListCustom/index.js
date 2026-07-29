@@ -158,6 +158,7 @@ const TicketsListCustom = (props) => {
     status,
     searchParam,
     tags,
+    excludeTags,
     users,
     showAll,
     selectedQueueIds,
@@ -176,7 +177,7 @@ const TicketsListCustom = (props) => {
   useEffect(() => {
     dispatch({ type: "RESET" });
     setPageNumber(1);
-  }, [status, searchParam, dispatch, showAll, tags, users, selectedQueueIds, isGroup]);
+  }, [status, searchParam, dispatch, showAll, tags, excludeTags, users, selectedQueueIds, isGroup]);
 
   const { tickets, hasMore, loading } = useTickets({
     pageNumber,
@@ -184,6 +185,7 @@ const TicketsListCustom = (props) => {
     status,
     showAll,
     tags: JSON.stringify(tags),
+    excludeTags: JSON.stringify(excludeTags),
     users: JSON.stringify(users),
     queueIds: JSON.stringify(selectedQueueIds),
     isGroup,
@@ -213,10 +215,34 @@ const TicketsListCustom = (props) => {
       return true;
     };
 
+    /*
+     * Respeita os filtros de tag da aba.
+     *
+     * Aguardando e Suporte são as DUAS listas com status "pending", separadas
+     * apenas pelo filtro do servidor. Sem esta checagem, o evento de socket
+     * fazia as duas adicionarem o mesmo ticket (o reducer faz `unshift` quando
+     * não encontra), e ele aparecia nos dois lugares.
+     *
+     * `tags` inclui; `excludeTags` exclui. Depende do ticket vir com as tags,
+     * o que o SyncTagsService garante.
+     */
+    const matchesTagFilter = (ticket) => {
+      const ids = (ticket.tags || []).map((t) => t.id);
+
+      if (Array.isArray(tags) && tags.length > 0) {
+        if (!tags.every((id) => ids.includes(id))) return false;
+      }
+      if (Array.isArray(excludeTags) && excludeTags.length > 0) {
+        if (excludeTags.some((id) => ids.includes(id))) return false;
+      }
+      return true;
+    };
+
     const shouldUpdateTicket = (ticket) =>
       (!ticket.userId || ticket.userId === user?.id || showAll) &&
       (!ticket.queueId || selectedQueueIds.indexOf(ticket.queueId) > -1) &&
-      matchesGroupFilter(ticket);
+      matchesGroupFilter(ticket) &&
+      matchesTagFilter(ticket);
 
     const notBelongsToUserQueues = (ticket) =>
       ticket.queueId && selectedQueueIds.indexOf(ticket.queueId) === -1;
@@ -246,6 +272,17 @@ const TicketsListCustom = (props) => {
       }
 
       if (data.action === "update" && notBelongsToUserQueues(data.ticket)) {
+        dispatch({ type: "DELETE_TICKET", payload: data.ticket.id });
+      }
+
+      // Deixou de casar com o filtro de tag desta aba: precisa SAIR daqui.
+      // É o caminho de volta do caso acima — sem isto, um ticket que recebe a
+      // tag Suporte apareceria em Suporte e continuaria parado em Aguardando.
+      if (
+        data.action === "update" &&
+        data.ticket?.status === status &&
+        !matchesTagFilter(data.ticket)
+      ) {
         dispatch({ type: "DELETE_TICKET", payload: data.ticket.id });
       }
 
@@ -284,7 +321,7 @@ const TicketsListCustom = (props) => {
     return () => {
       socket.disconnect();
     };
-  }, [status, showAll, user, selectedQueueIds, tags, users, profile, queues, socketManager, isGroup]);
+  }, [status, showAll, user, selectedQueueIds, tags, excludeTags, users, profile, queues, socketManager, isGroup]);
 
   useEffect(() => {
     if (typeof updateCount === "function") {

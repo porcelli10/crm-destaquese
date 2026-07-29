@@ -22,6 +22,9 @@ type IndexQuery = {
   withUnreadMessages: string;
   queueIds: string;
   tags: string;
+  // Tags a EXCLUIR do resultado. Usado pela aba "Aguardando", que não deve
+  // repetir os tickets já listados na aba Suporte.
+  excludeTags?: string;
   users: string;
   isGroup?: string;
 };
@@ -46,6 +49,7 @@ export const index = async (req: Request, res: Response): Promise<Response> => {
     searchParam,
     showAll,
     queueIds: queueIdsStringified,
+    excludeTags: excludeTagsStringified,
     tags: tagIdsStringified,
     users: userIdsStringified,
     withUnreadMessages,
@@ -63,6 +67,11 @@ export const index = async (req: Request, res: Response): Promise<Response> => {
     queueIds = JSON.parse(queueIdsStringified);
   }
 
+  let excludeTagsIds: number[] = [];
+  if (excludeTagsStringified) {
+    excludeTagsIds = JSON.parse(excludeTagsStringified);
+  }
+
   if (tagIdsStringified) {
     tagsIds = JSON.parse(tagIdsStringified);
   }
@@ -74,6 +83,7 @@ export const index = async (req: Request, res: Response): Promise<Response> => {
   const { tickets, count, hasMore } = await ListTicketsService({
     searchParam,
     tags: tagsIds,
+    excludeTags: excludeTagsIds,
     users: usersIds,
     pageNumber,
     status,

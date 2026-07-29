@@ -18,7 +18,10 @@ const SyncTags = async ({
   await TicketTag.destroy({ where: { ticketId } });
   await TicketTag.bulkCreate(tagList);
 
-  ticket?.reload();
+  // O `reload` estava sem `await`: quem recebia o ticket de volta podia ver a
+  // lista de tags ANTERIOR. Passou a importar quando as abas começaram a se
+  // decidir por tag — o socket levaria o estado velho.
+  await ticket?.reload();
 
   return ticket;
 };
