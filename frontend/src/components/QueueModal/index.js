@@ -319,7 +319,7 @@ const QueueModal = ({ open, onClose, queueId }) => {
                           </InputAdornment>
                         ),
                         endAdornment: (
-                          <IconButton
+                          <IconButton aria-label="Escolher cor"
                             size="small"
                             color="default"
                             onClick={() => setColorPickerModalOpen(true)}

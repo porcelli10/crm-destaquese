@@ -56,11 +56,11 @@ function ContactListsTable(props) {
                 <PeopleIcon />
               </IconButton>
 
-              <IconButton size="small" onClick={() => handleEdit(contactList)}>
+              <IconButton aria-label="Editar contato" size="small" onClick={() => handleEdit(contactList)}>
                 <EditIcon />
               </IconButton>
 
-              <IconButton
+              <IconButton aria-label="Excluir contato"
                 size="small"
                 onClick={() => handleDelete(contactList)}
               >

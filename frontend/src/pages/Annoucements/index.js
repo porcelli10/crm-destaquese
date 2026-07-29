@@ -17,7 +17,10 @@ import InputAdornment from "@material-ui/core/InputAdornment";
 
 import DeleteOutlineIcon from "@material-ui/icons/DeleteOutline";
 import EditIcon from "@material-ui/icons/Edit";
+import Tooltip from "@material-ui/core/Tooltip";
 
+import AnnouncementOutlinedIcon from "@material-ui/icons/AnnouncementOutlined";
+import EmptyState from "../../components/EmptyState";
 import MainContainer from "../../components/MainContainer";
 import MainHeader from "../../components/MainHeader";
 import Title from "../../components/Title";
@@ -86,7 +89,7 @@ const useStyles = makeStyles((theme) => ({
     flex: 1,
     // padding: theme.spacing(1),
     padding: theme.padding,
-    overflowY: "scroll",
+    overflowY: "auto",
     ...theme.scrollbarStyles,
   },
 }));
@@ -259,6 +262,8 @@ const Announcements = () => {
             <Grid spacing={2} container>
               <Grid xs={6} sm={6} item>
                 <TextField
+                  variant="outlined"
+                  size="small"
                   fullWidth
                   placeholder={i18n.t("announcements.searchPlaceholder")}
                   type="search"
@@ -267,7 +272,7 @@ const Announcements = () => {
                   InputProps={{
                     startAdornment: (
                       <InputAdornment position="start">
-                        <SearchIcon style={{ color: "gray" }} />
+                        <SearchIcon fontSize="small" color="disabled" />
                       </InputAdornment>
                     ),
                   }}
@@ -327,26 +332,49 @@ const Announcements = () => {
                     {announcement.status ? i18n.t("announcements.active") : i18n.t("announcements.inactive")}
                   </TableCell>
                   <TableCell align="center">
-                    <IconButton
-                      size="small"
-                      onClick={() => handleEditAnnouncement(announcement)}
-                    >
-                      <EditIcon />
-                    </IconButton>
+                    <Tooltip title="Editar informativo">
+                      <IconButton
+                        size="small"
+                        aria-label={`Editar ${announcement.title}`}
+                        onClick={() => handleEditAnnouncement(announcement)}
+                      >
+                        <EditIcon />
+                      </IconButton>
+                    </Tooltip>
 
-                    <IconButton
-                      size="small"
-                      onClick={(e) => {
-                        setConfirmModalOpen(true);
-                        setDeletingAnnouncement(announcement);
-                      }}
-                    >
-                      <DeleteOutlineIcon />
-                    </IconButton>
+                    <Tooltip title="Excluir informativo">
+                      <IconButton
+                        size="small"
+                        aria-label={`Excluir ${announcement.title}`}
+                        onClick={(e) => {
+                          setConfirmModalOpen(true);
+                          setDeletingAnnouncement(announcement);
+                        }}
+                      >
+                        <DeleteOutlineIcon />
+                      </IconButton>
+                    </Tooltip>
                   </TableCell>
                 </TableRow>
               ))}
               {loading && <TableRowSkeleton columns={5} />}
+              {!loading && announcements.length === 0 && (
+                <EmptyState
+                  colSpan={5}
+                  icon={<AnnouncementOutlinedIcon />}
+                  title="Nenhum informativo publicado"
+                  description="Informativos aparecem como aviso para os usuários do painel."
+                  action={
+                    <Button
+                      variant="contained"
+                      color="primary"
+                      onClick={handleOpenAnnouncementModal}
+                    >
+                      {i18n.t("announcements.buttons.add")}
+                    </Button>
+                  }
+                />
+              )}
             </>
           </TableBody>
         </Table>

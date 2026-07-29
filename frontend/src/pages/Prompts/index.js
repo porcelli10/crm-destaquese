@@ -9,11 +9,14 @@ import {
   TableCell,
   TableHead,
   TableRow,
+  Tooltip,
   Typography // Importar Typography do Material-UI
 } from "@material-ui/core";
 
 import { makeStyles } from "@material-ui/core/styles";
 
+import MemoryOutlinedIcon from "@material-ui/icons/MemoryOutlined";
+import EmptyState from "../../components/EmptyState";
 import MainContainer from "../../components/MainContainer";
 import MainHeader from "../../components/MainHeader";
 import MainHeaderButtonsWrapper from "../../components/MainHeaderButtonsWrapper";
@@ -35,7 +38,7 @@ const useStyles = makeStyles((theme) => ({
   mainPaper: {
     flex: 1,
     padding: theme.spacing(1),
-    overflowY: "scroll",
+    overflowY: "auto",
     ...theme.scrollbarStyles,
   },
   customTableCell: {
@@ -251,31 +254,54 @@ const Prompts = () => {
           <TableBody>
             <>
               {prompts.map((prompt) => (
-                <TableRow key={prompt.id}>
+                <TableRow key={prompt.id} hover>
                   <TableCell align="left">{prompt.name}</TableCell>
                   <TableCell align="left">{prompt.queue?.name}</TableCell>
                   <TableCell align="left">{prompt.maxTokens}</TableCell>
                   <TableCell align="center">
-                    <IconButton
-                      size="small"
-                      onClick={() => handleEditPrompt(prompt)}
-                    >
-                      <Edit />
-                    </IconButton>
+                    <Tooltip title="Editar prompt">
+                      <IconButton
+                        size="small"
+                        aria-label={`Editar prompt ${prompt.name}`}
+                        onClick={() => handleEditPrompt(prompt)}
+                      >
+                        <Edit />
+                      </IconButton>
+                    </Tooltip>
 
-                    <IconButton
-                      size="small"
-                      onClick={() => {
-                        setSelectedPrompt(prompt);
-                        setConfirmModalOpen(true);
-                      }}
-                    >
-                      <DeleteOutline />
-                    </IconButton>
+                    <Tooltip title="Excluir prompt">
+                      <IconButton
+                        size="small"
+                        aria-label={`Excluir prompt ${prompt.name}`}
+                        onClick={() => {
+                          setSelectedPrompt(prompt);
+                          setConfirmModalOpen(true);
+                        }}
+                      >
+                        <DeleteOutline />
+                      </IconButton>
+                    </Tooltip>
                   </TableCell>
                 </TableRow>
               ))}
               {loading && <TableRowSkeleton columns={4} />}
+              {!loading && prompts.length === 0 && (
+                <EmptyState
+                  colSpan={4}
+                  icon={<MemoryOutlinedIcon />}
+                  title="Nenhum prompt configurado"
+                  description="Prompts definem como o agente de IA responde em cada fila."
+                  action={
+                    <Button
+                      variant="contained"
+                      color="primary"
+                      onClick={handleOpenPromptModal}
+                    >
+                      {i18n.t("prompts.buttons.add")}
+                    </Button>
+                  }
+                />
+              )}
             </>
           </TableBody>
         </Table>

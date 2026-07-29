@@ -185,7 +185,7 @@ const TagModal = ({ open, onClose, tagId, reload }) => {
 												</InputAdornment>
 											),
 											endAdornment: (
-												<IconButton
+												<IconButton aria-label="Escolher cor"
 													size="small"
 													color="default"
 													onClick={() => setColorPickerModalOpen(!colorPickerModalOpen)}

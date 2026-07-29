@@ -26,8 +26,11 @@ import DeleteOutlineIcon from "@material-ui/icons/DeleteOutline";
 import EditIcon from "@material-ui/icons/Edit";
 import CheckCircleIcon from "@material-ui/icons/CheckCircle";
 import BlockIcon from "@material-ui/icons/Block";
+import { green, grey } from "@material-ui/core/colors";
 
 import api from "../../services/api";
+import EmptyState from "../../components/EmptyState";
+import PersonAddOutlinedIcon from "@material-ui/icons/PersonAddOutlined";
 import TableRowSkeleton from "../../components/TableRowSkeleton";
 import ContactListItemModal from "../../components/ContactListItemModal";
 import ConfirmationModal from "../../components/ConfirmationModal/";
@@ -93,7 +96,7 @@ const useStyles = makeStyles((theme) => ({
   mainPaper: {
     flex: 1,
     padding: theme.spacing(1),
-    overflowY: "scroll",
+    overflowY: "auto",
     ...theme.scrollbarStyles,
   },
 }));
@@ -291,6 +294,8 @@ const ContactListItems = () => {
             <Grid spacing={2} container>
               <Grid xs={12} sm={6} item>
                 <TextField
+                  variant="outlined"
+                  size="small"
                   fullWidth
                   placeholder={i18n.t("contactListItems.searchPlaceholder")}
                   type="search"
@@ -299,7 +304,7 @@ const ContactListItems = () => {
                   InputProps={{
                     startAdornment: (
                       <InputAdornment position="start">
-                        <SearchIcon style={{ color: "gray" }} />
+                        <SearchIcon fontSize="small" color="disabled" />
                       </InputAdornment>
                     ),
                   }}
@@ -383,25 +388,26 @@ const ContactListItems = () => {
               {contacts.map((contact) => (
                 <TableRow key={contact.id}>
                   <TableCell align="center" style={{ width: "0%" }}>
-                    <IconButton>
-                      {contact.isWhatsappValid ? (
-                        <CheckCircleIcon
-                          titleAccess="Whatsapp Válido"
-                          htmlColor="green"
-                        />
-                      ) : (
-                        <BlockIcon
-                          titleAccess="Whatsapp Inválido"
-                          htmlColor="grey"
-                        />
-                      )}
-                    </IconButton>
+                    {/* Era um IconButton sem onClick: recebia foco pelo Tab e
+                        não fazia nada, e o leitor de tela anunciava "botão".
+                        Isto é indicador de status, não ação. */}
+                    {contact.isWhatsappValid ? (
+                      <CheckCircleIcon
+                        titleAccess="WhatsApp válido"
+                        htmlColor={green[600]}
+                      />
+                    ) : (
+                      <BlockIcon
+                        titleAccess="WhatsApp inválido"
+                        htmlColor={grey[500]}
+                      />
+                    )}
                   </TableCell>
                   <TableCell>{contact.name}</TableCell>
                   <TableCell align="center">{contact.number}</TableCell>
                   <TableCell align="center">{contact.email}</TableCell>
                   <TableCell align="center">
-                    <IconButton
+                    <IconButton aria-label="Editar contato"
                       size="small"
                       onClick={() => hadleEditContact(contact.id)}
                     >
@@ -411,7 +417,7 @@ const ContactListItems = () => {
                       role={user.profile}
                       perform="contacts-page:deleteContact"
                       yes={() => (
-                        <IconButton
+                        <IconButton aria-label="Excluir contato"
                           size="small"
                           onClick={() => {
                             setConfirmOpen(true);
@@ -425,7 +431,21 @@ const ContactListItems = () => {
                   </TableCell>
                 </TableRow>
               ))}
-              {loading && <TableRowSkeleton columns={4} />}
+              {/* 5 colunas na tabela — o skeleton pedia 4. */}
+              {loading && <TableRowSkeleton columns={5} />}
+              {!loading && contacts.length === 0 && (
+                <EmptyState
+                  colSpan={5}
+                  icon={<PersonAddOutlinedIcon />}
+                  title="Nenhum contato nesta lista"
+                  description="Adicione um a um ou importe a planilha de exemplo que fica na tela de Listas de Contatos."
+                  action={
+                    <Button variant="contained" color="primary" onClick={handleOpenContactListItemModal}>
+                      {i18n.t("contactListItems.buttons.add")}
+                    </Button>
+                  }
+                />
+              )}
             </>
           </TableBody>
         </Table>

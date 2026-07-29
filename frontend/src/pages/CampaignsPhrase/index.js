@@ -25,6 +25,8 @@ import { CircularProgress, Grid, Stack } from "@mui/material";
 import { Can } from "../../components/Can";
 import { AuthContext } from "../../context/Auth/AuthContext";
 import CampaignModalPhrase from "../../components/CampaignModalPhrase";
+import TextFieldsOutlinedIcon from "@material-ui/icons/TextFieldsOutlined";
+import EmptyState from "../../components/EmptyState";
 
 const reducer = (state, action) => {
   if (action.type === "LOAD_CAMPAIGNS") {
@@ -77,7 +79,7 @@ const useStyles = makeStyles((theme) => ({
     flex: 1,
     borderRadius: 12,
     padding: theme.spacing(1),
-    overflowY: "scroll",
+    overflowY: "auto",
     ...theme.scrollbarStyles,
   },
 }));
@@ -172,6 +174,8 @@ const CampaignsPhrase = () => {
             <Grid spacing={2} container>
               <Grid xs={6} sm={6} item>
                 {/* <TextField
+                  variant="outlined"
+                  size="small"
                   fullWidth
                   placeholder={i18n.t("campaigns.searchPlaceholder")}
                   type="search"
@@ -180,7 +184,7 @@ const CampaignsPhrase = () => {
                   InputProps={{
                     startAdornment: (
                       <InputAdornment position="start">
-                        <SearchIcon style={{ color: "gray" }} />
+                        <SearchIcon fontSize="small" color="disabled" />
                       </InputAdornment>
                     ),
                   }}
@@ -256,7 +260,7 @@ const CampaignsPhrase = () => {
                     </Stack>
                   </Grid>
                   <Grid item xs={4} align="end">
-                    <IconButton
+                    <IconButton aria-label="Editar frase"
                       size="small"
                       onClick={() => {
                         setCampaignFlowSelected(flow.id);
@@ -269,7 +273,7 @@ const CampaignsPhrase = () => {
                       role={user.profile}
                       perform="contacts-page:deleteContact"
                       yes={() => (
-                        <IconButton
+                        <IconButton aria-label="Excluir frase"
                           size="small"
                           onClick={(e) => {
                             setConfirmModalOpen(true);
@@ -291,6 +295,13 @@ const CampaignsPhrase = () => {
               >
                 <CircularProgress />
               </Stack>
+            )}
+            {!loading && campaignflows.length === 0 && (
+              <EmptyState
+                icon={<TextFieldsOutlinedIcon />}
+                title="Nenhuma frase cadastrada"
+                description="Frases são os textos que a campanha envia. Cadastre a primeira para poder usá-la num fluxo."
+              />
             )}
           </>
         </Stack>

@@ -461,7 +461,7 @@ const ServiceOrderModal = ({
                     toNumber(item.quantity) * toNumber(item.unitPrice)
                   )}
                 </div>
-                <IconButton
+                <IconButton aria-label="Remover item"
                   size="small"
                   onClick={() => handleRemoveItem(index)}
                   style={{ marginTop: 10 }}

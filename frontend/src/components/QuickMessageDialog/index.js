@@ -274,7 +274,7 @@ const QuickMessageDialog = ({ open, onClose, quickemessageId, reload }) => {
                                             <Button startIcon={<AttachFileIcon />}>
                                                 {attachment ? attachment.name : quickemessage.mediaName}
                                             </Button>
-                                            <IconButton
+                                            <IconButton aria-label="Excluir"
                                                 onClick={() => setConfirmationOpen(true)}
                                                 color="secondary"
                                             >

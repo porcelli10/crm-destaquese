@@ -26,7 +26,9 @@ const useStyles = makeStyles((theme) => ({
         boxShadow: "none !important",
     },
     icons: {
-        color: "#fff",
+        // Herda a tinta da barra superior. Era branco fixo, de quando o topo
+        // era roxo sólido — na barra clara o ícone sumiria.
+        color: "inherit",
     },
     customBadge: {
         backgroundColor: "#f44336",

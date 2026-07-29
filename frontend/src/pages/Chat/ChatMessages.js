@@ -163,7 +163,7 @@ export default function ChatMessages({
             className={classes.input}
             endAdornment={
               <InputAdornment position="end">
-                <IconButton
+                <IconButton aria-label="Enviar mensagem"
                   onClick={() => {
                     if (contentMessage.trim() !== "") {
                       handleSendMessage(contentMessage);

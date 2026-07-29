@@ -9,6 +9,8 @@ import ListItemSecondaryAction from '@material-ui/core/ListItemSecondaryAction';
 import IconButton from '@material-ui/core/IconButton';
 import DeleteIcon from '@material-ui/icons/Delete';
 import EditIcon from '@material-ui/icons/Edit';
+import CheckCircleOutlineIcon from '@material-ui/icons/CheckCircleOutline';
+import EmptyState from '../../components/EmptyState';
 import { i18n } from '../../translate/i18n';
 
 const useStyles = makeStyles({
@@ -113,15 +115,22 @@ const ToDoList = () => {
             <ListItem key={index} className={classes.list}>
               <ListItemText primary={task.text} secondary={task.updatedAt.toLocaleString()} />
               <ListItemSecondaryAction>
-                <IconButton onClick={() => handleEditTask(index)}>
+                <IconButton aria-label="Editar tarefa" onClick={() => handleEditTask(index)}>
                   <EditIcon />
                 </IconButton>
-                <IconButton onClick={() => handleDeleteTask(index)}>
+                <IconButton aria-label="Excluir tarefa" onClick={() => handleDeleteTask(index)}>
                   <DeleteIcon />
                 </IconButton>
               </ListItemSecondaryAction>
             </ListItem>
           ))}
+          {tasks.length === 0 && (
+            <EmptyState
+              icon={<CheckCircleOutlineIcon />}
+              title="Nenhuma tarefa anotada"
+              description="Use o campo acima para registrar o que não pode ser esquecido no atendimento."
+            />
+          )}
         </List>
       </div>
     </div>

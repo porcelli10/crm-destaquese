@@ -22,6 +22,9 @@ import InputAdornment from "@material-ui/core/InputAdornment";
 
 import DeleteOutlineIcon from "@material-ui/icons/DeleteOutline";
 import EditIcon from "@material-ui/icons/Edit";
+import SearchOutlinedIcon from "@material-ui/icons/SearchOutlined";
+import LocalOfferOutlinedIcon from "@material-ui/icons/LocalOfferOutlined";
+import EmptyState from "../../components/EmptyState";
 import MainContainer from "../../components/MainContainer";
 import MainHeader from "../../components/MainHeader";
 import MainHeaderButtonsWrapper from "../../components/MainHeaderButtonsWrapper";
@@ -37,6 +40,7 @@ import { Chip } from "@material-ui/core";
 import { Tooltip } from "@material-ui/core";
 import { SocketContext } from "../../context/Socket/SocketContext";
 import { AuthContext } from "../../context/Auth/AuthContext";
+import tagTones from "../../helpers/tagTones";
 
 const reducer = (state, action) => {
   if (action.type === "LOAD_TAGS") {
@@ -86,7 +90,7 @@ const useStyles = makeStyles((theme) => ({
   mainPaper: {
     flex: 1,
     padding: theme.spacing(1),
-    overflowY: "scroll",
+    overflowY: "auto",
     ...theme.scrollbarStyles,
   },
 }));
@@ -220,6 +224,9 @@ return (
         <Title>{i18n.t("tags.title")}</Title>
         <MainHeaderButtonsWrapper>
           <TextField
+            variant="outlined"
+            size="small"
+            style={{ minWidth: 260 }}
             placeholder={i18n.t("contacts.searchPlaceholder")}
             type="search"
             value={searchParam}
@@ -227,7 +234,7 @@ return (
             InputProps={{
               startAdornment: (
                 <InputAdornment position="start">
-                  <SearchIcon style={{ color: "gray" }} />
+                  <SearchIcon fontSize="small" color="disabled" />
                 </InputAdornment>
               ),
             }}
@@ -261,14 +268,14 @@ return (
           <TableBody>
             <>
               {tags.map((tag) => (
-                <TableRow key={tag.id}>
+                <TableRow key={tag.id} hover>
                   <TableCell align="center">
                     <Chip
                       variant="outlined"
                       style={{
-                        backgroundColor: tag.color,
-                        textShadow: "1px 1px 1px #000",
-                        color: "white",
+                        backgroundColor: tagTones(tag.color).background,
+                        color: tagTones(tag.color).text,
+                        borderColor: tagTones(tag.color).border,
                       }}
                       label={tag.name}
                       size="small"
@@ -276,23 +283,58 @@ return (
                   </TableCell>
                   <TableCell align="center">{tag.ticketsCount}</TableCell>
                   <TableCell align="center">
-                    <IconButton size="small" onClick={() => handleEditTag(tag)}>
-                      <EditIcon />
-                    </IconButton>
+                    <Tooltip title="Editar tag">
+                      <IconButton
+                        size="small"
+                        aria-label={`Editar tag ${tag.name}`}
+                        onClick={() => handleEditTag(tag)}
+                      >
+                        <EditIcon />
+                      </IconButton>
+                    </Tooltip>
 
-                    <IconButton
-                      size="small"
-                      onClick={(e) => {
-                        setConfirmModalOpen(true);
-                        setDeletingTag(tag);
-                      }}
-                    >
-                      <DeleteOutlineIcon />
-                    </IconButton>
+                    <Tooltip title="Excluir tag">
+                      <IconButton
+                        size="small"
+                        aria-label={`Excluir tag ${tag.name}`}
+                        onClick={(e) => {
+                          setConfirmModalOpen(true);
+                          setDeletingTag(tag);
+                        }}
+                      >
+                        <DeleteOutlineIcon />
+                      </IconButton>
+                    </Tooltip>
                   </TableCell>
                 </TableRow>
               ))}
-              {loading && <TableRowSkeleton columns={4} />}
+              {/* 3 colunas na tabela — o skeleton pedia 4 e transbordava. */}
+              {loading && <TableRowSkeleton columns={3} />}
+              {!loading && tags.length === 0 && (
+                <EmptyState
+                  colSpan={3}
+                  icon={searchParam ? <SearchOutlinedIcon /> : <LocalOfferOutlinedIcon />}
+                  title={
+                    searchParam ? "Nenhuma tag encontrada" : "Nenhuma tag ainda"
+                  }
+                  description={
+                    searchParam
+                      ? "Confira a grafia do nome da tag."
+                      : "Tags marcam os atendimentos por assunto e alimentam as colunas do Kanban."
+                  }
+                  action={
+                    !searchParam && (
+                      <Button
+                        variant="contained"
+                        color="primary"
+                        onClick={handleOpenTagModal}
+                      >
+                        {i18n.t("tags.buttons.add")}
+                      </Button>
+                    )
+                  }
+                />
+              )}
             </>
           </TableBody>
         </Table>

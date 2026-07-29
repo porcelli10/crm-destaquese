@@ -1,0 +1,34 @@
+/*
+ * Estilos globais do sistema.
+ *
+ * Carregado em `index.js`, antes de tudo. Vale para MUI, JSS e
+ * styled-components — por isso as regras que precisam alcançar a biblioteca
+ * inteira moram aqui, e não no tema.
+ */
+
+/*
+ * Movimento reduzido.
+ *
+ * Quem marca "reduzir movimento" no sistema operacional geralmente o faz por
+ * enxaqueca, vertigem ou desconforto vestibular — não por preferência
+ * estética. O sistema tem animação na entrada do login, no hover dos cards do
+ * Kanban, na abertura da sidebar e nos efeitos do próprio MUI. Nada disso
+ * respeitava a escolha.
+ *
+ * Por que 0.01ms e não 0: componentes que aguardam `transitionend` ou
+ * `animationend` para prosseguir podem nunca receber o evento com duração
+ * zero, e travam num estado intermediário. Um valor ínfimo é imperceptível e
+ * mantém os eventos disparando.
+ */
+@media (prefers-reduced-motion: reduce) {
+	*,
+	*::before,
+	*::after {
+		animation-duration: 0.01ms !important;
+		animation-iteration-count: 1 !important;
+		animation-delay: 0ms !important;
+		transition-duration: 0.01ms !important;
+		transition-delay: 0ms !important;
+		scroll-behavior: auto !important;
+	}
+}

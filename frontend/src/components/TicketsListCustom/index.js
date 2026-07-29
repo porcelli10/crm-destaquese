@@ -26,7 +26,7 @@ const useStyles = makeStyles((theme) => ({
   ticketsList: {
     flex: 1,
     maxHeight: "100%",
-    overflowY: "scroll",
+    overflowY: "auto",
     ...theme.scrollbarStyles,
     borderTop: "2px solid rgba(0, 0, 0, 0.12)",
   },

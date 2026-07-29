@@ -20,8 +20,15 @@ import InputAdornment from "@material-ui/core/InputAdornment";
 import IconButton from "@material-ui/core/IconButton";
 import DeleteOutlineIcon from "@material-ui/icons/DeleteOutline";
 import EditIcon from "@material-ui/icons/Edit";
+import CloudUploadIcon from "@material-ui/icons/CloudUpload";
+import GetAppIcon from "@material-ui/icons/GetApp";
+import SendIcon from "@material-ui/icons/Send";
+import NoteAddIcon from "@material-ui/icons/NoteAdd";
 import api from "../../services/api";
 import TableRowSkeleton from "../../components/TableRowSkeleton";
+import SearchOutlinedIcon from "@material-ui/icons/SearchOutlined";
+import ContactsOutlinedIcon from "@material-ui/icons/ContactsOutlined";
+import EmptyState from "../../components/EmptyState";
 import ContactModal from "../../components/ContactModal";
 import SendTemplateModal from "../../components/SendTemplateModal";
 import CreateTemplateModal from "../../components/CreateTemplateModal";
@@ -89,8 +96,12 @@ const useStyles = makeStyles((theme) => ({
   mainPaper: {
     flex: 1,
     padding: theme.spacing(1),
-    overflowY: "scroll",
+    // "scroll" desenha a barra mesmo com a lista curta; "auto" só quando precisa.
+    overflowY: "auto",
     ...theme.scrollbarStyles,
+  },
+  searchField: {
+    minWidth: 260,
   },
 }));
 
@@ -297,6 +308,9 @@ const Contacts = () => {
         <Title>{i18n.t("contacts.title")}</Title>
         <MainHeaderButtonsWrapper>
           <TextField
+            className={classes.searchField}
+            variant="outlined"
+            size="small"
             placeholder={i18n.t("contacts.searchPlaceholder")}
             type="search"
             value={searchParam}
@@ -304,24 +318,57 @@ const Contacts = () => {
             InputProps={{
               startAdornment: (
                 <InputAdornment position="start">
-                  <SearchIcon style={{ color: "gray" }} />
+                  <SearchIcon fontSize="small" color="disabled" />
                 </InputAdornment>
               ),
             }}
           />
-          {/*<Button
-            variant="contained"
-            color="primary"
-            onClick={(e) => setConfirmOpen(true)}
-          >
-            {i18n.t("contacts.buttons.import")}
-          </Button>*/}
+          {/* Uma ação primária só. As demais recuam para `outlined` com ícone —
+              antes as seis eram roxas sólidas e nenhuma se destacava. */}
           <Button
-            variant="contained"
+            variant="outlined"
             color="primary"
+            startIcon={<CloudUploadIcon />}
             onClick={handleOpenImportModal}
           >
             {i18n.t("contacts.buttons.import")}
+          </Button>
+          <CSVLink
+            style={{ textDecoration: "none" }}
+            separator=";"
+            filename={"contatos.csv"}
+            data={contacts.map((contact) => ({
+              name: contact.name,
+              number: contact.number,
+              email: contact.email,
+            }))}
+          >
+            <Button
+              variant="outlined"
+              color="primary"
+              startIcon={<GetAppIcon />}
+            >
+              {i18n.t("contacts.buttons.export")}
+            </Button>
+          </CSVLink>
+          <Button
+            variant="outlined"
+            color="primary"
+            startIcon={<SendIcon />}
+            onClick={() => {
+              setTemplateNumber("");
+              setSendTemplateOpen(true);
+            }}
+          >
+            Enviar template
+          </Button>
+          <Button
+            variant="outlined"
+            color="primary"
+            startIcon={<NoteAddIcon />}
+            onClick={() => setCreateTemplateOpen(true)}
+          >
+            Criar template
           </Button>
           <Button
             variant="contained"
@@ -330,29 +377,6 @@ const Contacts = () => {
           >
             {i18n.t("contacts.buttons.add")}
           </Button>
-          <Button
-            variant="contained"
-            color="primary"
-            onClick={() => {
-              setTemplateNumber("");
-              setSendTemplateOpen(true);
-            }}
-          >
-            Enviar Template
-          </Button>
-          <Button
-            variant="contained"
-            color="primary"
-            onClick={() => setCreateTemplateOpen(true)}
-          >
-            Criar Template
-          </Button>
-         <CSVLink style={{ textDecoration:'none'}} separator=";" filename={'contatos.csv'} data={contacts.map((contact) => ({ name: contact.name, number: contact.number, email: contact.email }))}>
-          <Button	variant="contained" color="primary"> 
-            {i18n.t("contacts.buttons.export")}
-          </Button>
-          </CSVLink>		  
-
         </MainHeaderButtonsWrapper>
       </MainHeader>
       <Paper
@@ -365,13 +389,11 @@ const Contacts = () => {
             <TableRow>
               <TableCell padding="checkbox" />
               <TableCell>{i18n.t("contacts.table.name")}</TableCell>
-              <TableCell align="center">
-                {i18n.t("contacts.table.whatsapp")}
-              </TableCell>
-              <TableCell align="center">
-                {i18n.t("contacts.table.email")}
-              </TableCell>
-              <TableCell align="center">
+              {/* Dado alinhado à esquerda se lê em coluna; centralizado obriga
+                  o olho a caçar o início de cada linha. */}
+              <TableCell>{i18n.t("contacts.table.whatsapp")}</TableCell>
+              <TableCell>{i18n.t("contacts.table.email")}</TableCell>
+              <TableCell align="right">
                 {i18n.t("contacts.table.actions")}
               </TableCell>
             </TableRow>
@@ -379,48 +401,86 @@ const Contacts = () => {
           <TableBody>
             <>
               {contacts.map((contact) => (
-                <TableRow key={contact.id}>
+                <TableRow key={contact.id} hover>
                   <TableCell style={{ paddingRight: 0 }}>
                     {<Avatar src={contact.profilePicUrl} />}
                   </TableCell>
                   <TableCell>{contact.name}</TableCell>
-                  <TableCell align="center">{contact.number}</TableCell>
-                  <TableCell align="center">{contact.email}</TableCell>
-                  <TableCell align="center">
-                    <IconButton
-                      size="small"
-                      onClick={() => {
-                        setContactTicket(contact);
-                        setNewTicketModalOpen(true);
-                      }}
-                    >
-                      <WhatsAppIcon />
-                    </IconButton>
-                    <IconButton
-                      size="small"
-                      onClick={() => hadleEditContact(contact.id)}
-                    >
-                      <EditIcon />
-                    </IconButton>
+                  <TableCell>{contact.number}</TableCell>
+                  <TableCell>{contact.email}</TableCell>
+                  <TableCell align="right">
+                    {/* Ícone sozinho não diz o que faz, e leitor de tela não lê
+                        um <svg>. Tooltip resolve o mouse, aria-label o teclado. */}
+                    <Tooltip title="Abrir conversa">
+                      <IconButton
+                        size="small"
+                        aria-label={`Abrir conversa com ${contact.name}`}
+                        onClick={() => {
+                          setContactTicket(contact);
+                          setNewTicketModalOpen(true);
+                        }}
+                      >
+                        <WhatsAppIcon />
+                      </IconButton>
+                    </Tooltip>
+                    <Tooltip title="Editar contato">
+                      <IconButton
+                        size="small"
+                        aria-label={`Editar ${contact.name}`}
+                        onClick={() => hadleEditContact(contact.id)}
+                      >
+                        <EditIcon />
+                      </IconButton>
+                    </Tooltip>
                     <Can
                       role={user.profile}
                       perform="contacts-page:deleteContact"
                       yes={() => (
-                        <IconButton
-                          size="small"
-                          onClick={(e) => {
-                            setConfirmOpen(true);
-                            setDeletingContact(contact);
-                          }}
-                        >
-                          <DeleteOutlineIcon />
-                        </IconButton>
+                        <Tooltip title="Excluir contato">
+                          <IconButton
+                            size="small"
+                            aria-label={`Excluir ${contact.name}`}
+                            onClick={(e) => {
+                              setConfirmOpen(true);
+                              setDeletingContact(contact);
+                            }}
+                          >
+                            <DeleteOutlineIcon />
+                          </IconButton>
+                        </Tooltip>
                       )}
                     />
                   </TableCell>
                 </TableRow>
               ))}
               {loading && <TableRowSkeleton avatar columns={3} />}
+              {!loading && contacts.length === 0 && (
+                <EmptyState
+                  colSpan={5}
+                  icon={searchParam ? <SearchOutlinedIcon /> : <ContactsOutlinedIcon />}
+                  title={
+                    searchParam
+                      ? "Nenhum contato encontrado"
+                      : "Nenhum contato ainda"
+                  }
+                  description={
+                    searchParam
+                      ? "Confira a grafia do nome ou busque pelo número, com DDD."
+                      : "Os contatos entram aqui sozinhos quando alguém escreve. Você também pode importar sua lista ou cadastrar um agora."
+                  }
+                  action={
+                    !searchParam && (
+                      <Button
+                        variant="contained"
+                        color="primary"
+                        onClick={handleOpenContactModal}
+                      >
+                        {i18n.t("contacts.buttons.add")}
+                      </Button>
+                    )
+                  }
+                />
+              )}
             </>
           </TableBody>
         </Table>

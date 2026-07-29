@@ -53,7 +53,7 @@ const useStyles = makeStyles(theme => ({
 		flexDirection: "column",
 		padding: "8px 0px 8px 8px",
 		height: "100%",
-		overflowY: "scroll",
+		overflowY: "auto",
 		...theme.scrollbarStyles,
 	},
 
@@ -114,7 +114,7 @@ const ContactDrawer = ({ open, handleDrawerClose, contact, ticket, loading }) =>
 				}}
 			>
 				<div className={classes.header}>
-					<IconButton onClick={handleDrawerClose}>
+					<IconButton aria-label="Fechar dados do contato" onClick={handleDrawerClose}>
 						<CloseIcon />
 					</IconButton>
 					<Typography style={{ justifySelf: "center" }}>

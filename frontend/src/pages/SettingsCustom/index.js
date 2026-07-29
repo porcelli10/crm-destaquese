@@ -28,7 +28,7 @@ const useStyles = makeStyles((theme) => ({
   },
   mainPaper: {
     ...theme.scrollbarStyles,
-    overflowY: "scroll",
+    overflowY: "auto",
     flex: 1,
   },
   tab: {
@@ -37,7 +37,7 @@ const useStyles = makeStyles((theme) => ({
   },
   paper: {
     ...theme.scrollbarStyles,
-    overflowY: "scroll",
+    overflowY: "auto",
     padding: theme.spacing(2),
     display: "flex",
     alignItems: "center",

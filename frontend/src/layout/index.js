@@ -22,6 +22,7 @@ import AccountCircle from "@material-ui/icons/AccountCircle";
 import CachedIcon from "@material-ui/icons/Cached";
 
 import MainListItems from "./MainListItems";
+import Wordmark from "../components/Wordmark";
 import NotificationsPopOver from "../components/NotificationsPopOver";
 import NotificationsVolume from "../components/NotificationsVolume";
 import UserModal from "../components/UserModal";
@@ -32,7 +33,6 @@ import { i18n } from "../translate/i18n";
 import toastError from "../errors/toastError";
 import AnnouncementsPopover from "../components/AnnouncementsPopover";
 
-import logo from "../assets/logo.png";
 import { SocketContext } from "../context/Socket/SocketContext";
 import ChatPopover from "../pages/Chat/ChatPopover";
 
@@ -54,14 +54,14 @@ const useStyles = makeStyles((theme) => ({
       height: "calc(100vh - 56px)",
     },
     backgroundColor: theme.palette.fancyBackground,
-    '& .MuiButton-outlinedPrimary': {
-      color: theme.mode === 'light' ? '#FFF' : '#FFF',
-	  //backgroundColor: theme.mode === 'light' ? '#682ee2' : '#682ee2',
-	backgroundColor: theme.mode === 'light' ? theme.palette.primary.main : '#1c1c1c',
-      //border: theme.mode === 'light' ? '1px solid rgba(0 124 102)' : '1px solid rgba(255, 255, 255, 0.5)',
-    },
+    // O override que existia aqui pintava TODO botão `outlined` de roxo sólido
+    // com texto branco, deixando ação primária e secundária idênticas. Era o que
+    // fazia telas como Contatos virarem uma fileira de botões roxos iguais.
+    // A distinção agora vem do tema (App.js), como deve ser.
     '& .MuiTab-textColorPrimary.Mui-selected': {
-      color: theme.mode === 'light' ? 'Primary' : '#FFF',
+      // Antes era a string 'Primary', que não é cor CSS válida — o navegador
+      // descartava e a aba seguia sem destaque.
+      color: theme.mode === 'light' ? theme.palette.primary.main : '#FFF',
     }
   },
   avatar: {
@@ -69,9 +69,24 @@ const useStyles = makeStyles((theme) => ({
   },
   toolbar: {
     paddingRight: 24,
-    color: theme.palette.dark.main,
+    color: theme.palette.chromeText,
     background: theme.palette.barraSuperior,
-    boxShadow: "0 1px 0 rgba(0,0,0,0.08)",
+    // Fio no lugar da sombra: sombra sob uma barra clara suja o creme.
+    borderBottom: `1px solid ${theme.palette.chromeBorder}`,
+    boxShadow: "none",
+    // Os ícones herdam a tinta da barra em vez de branco fixo.
+    "& .MuiIconButton-root": {
+      color: theme.palette.chromeTextMuted,
+    },
+    "& .MuiIconButton-root:hover": {
+      color: theme.palette.chromeText,
+      backgroundColor: theme.palette.type === "light"
+        ? "rgba(0,0,0,0.04)"
+        : "rgba(255,255,255,0.08)",
+    },
+    "& .MuiSvgIcon-root": {
+      fontSize: 21,
+    },
   },
   toolbarIcon: {
     display: "flex",
@@ -79,13 +94,21 @@ const useStyles = makeStyles((theme) => ({
     justifyContent: "space-between",
     padding: "0 8px 0 16px",
     minHeight: "56px",
-    background: "#682EE3",
-    borderBottom: "1px solid rgba(255,255,255,0.12)",
+    // Mesma superfície da sidebar: o cabeçalho deixa de ser um bloco à parte.
+    background: theme.palette.barraSuperior,
+    borderBottom: `1px solid ${theme.palette.chromeBorder}`,
+    "& .MuiIconButton-root": {
+      color: theme.palette.chromeTextMuted,
+    },
     [theme.breakpoints.down("sm")]: {
       height: "56px"
     }
   },
   appBar: {
+    // A AppBar carrega o fundo primário por padrão. Sem isto, sobra uma faixa
+    // roxa nas bordas onde o Toolbar não cobre.
+    background: theme.palette.barraSuperior,
+    color: theme.palette.chromeText,
     zIndex: theme.zIndex.drawer + 1,
     transition: theme.transitions.create(["width", "margin"], {
       easing: theme.transitions.easing.sharp,
@@ -111,8 +134,15 @@ const useStyles = makeStyles((theme) => ({
   },
   title: {
     flexGrow: 1,
-    fontSize: 14,
-    color: "white",
+    fontSize: 13,
+    fontWeight: 400,
+    // A saudação é contexto, não manchete: recua para o cinza e deixa o
+    // primeiro plano para a marca e as ações.
+    color: theme.palette.chromeTextMuted,
+    "& b": {
+      fontWeight: 600,
+      color: theme.palette.chromeText,
+    },
   },
   drawerPaper: {
     position: "relative",
@@ -135,6 +165,22 @@ const useStyles = makeStyles((theme) => ({
       easing: theme.transitions.easing.sharp,
       duration: theme.transitions.duration.leavingScreen,
     }),
+    // Recolhido, o texto some de verdade. Antes ele continuava lá e só era
+    // CORTADO pela largura de 72px — sobrava a primeira letra de cada item
+    // ("D", "A", "K"...), que lia como defeito.
+    "& .MuiListItemText-root": {
+      display: "none",
+    },
+    // Sem o rótulo, o ícone assume a linha inteira e fica centralizado.
+    "& .MuiListItemIcon-root": {
+      minWidth: 0,
+      width: "100%",
+      justifyContent: "center",
+    },
+    // O subtítulo "Administração" também some — sozinho ele não orienta nada.
+    "& .MuiListSubheader-root": {
+      display: "none",
+    },
     width: theme.spacing(7),
     [theme.breakpoints.up("sm")]: {
       width: theme.spacing(9),
@@ -164,22 +210,11 @@ const useStyles = makeStyles((theme) => ({
   containerWithScroll: {
     flex: 1,
     padding: theme.spacing(1),
-    overflowY: "scroll",
+    overflowY: "auto",
     ...theme.scrollbarStyles,
   },
   NotificationsPopOver: {
     // color: theme.barraSuperior.secondary.main,
-  },
-  logo: {
-    width: "80%",
-    height: "auto",
-    maxWidth: 180,
-    [theme.breakpoints.down("sm")]: {
-      width: "auto",
-      height: "80%",
-      maxWidth: 180,
-    },
-    logo: theme.logo
   },
 }));
 
@@ -366,9 +401,12 @@ const LoggedInLayout = ({ children, themeToggle }) => {
         open={drawerOpen}
       >
         <div className={classes.toolbarIcon}>
-          <img src={logo} className={classes.logo} alt="logo" />
-          <IconButton onClick={() => setDrawerOpen(!drawerOpen)}>
-            <ChevronLeftIcon style={{ color: "#FFFFFF" }} />
+          <Wordmark compact={!drawerOpen} />
+          <IconButton
+            onClick={() => setDrawerOpen(!drawerOpen)}
+            aria-label="Recolher menu"
+          >
+            <ChevronLeftIcon />
           </IconButton>
         </div>
         <Divider />
@@ -421,15 +459,17 @@ const LoggedInLayout = ({ children, themeToggle }) => {
           </Typography>
           
           <div>
-            <IconButton edge="start">
-              <LanguageOutlined
-                aria-label="account of current user"
-                aria-controls="menu-appbar"
-                aria-haspopup="true"
-                onClick={handlemenuLanguage}
-                variant="contained"
-                style={{ color: "white",marginRight:10 }}
-              />
+            {/* O onClick estava no ícone SVG, não no botão: o teclado focava o
+                botão e o Enter não disparava nada. E o aria-label dizia
+                "account of current user" — copiado do menu de usuário. */}
+            <IconButton
+              edge="start"
+              aria-label="Escolher idioma"
+              aria-controls="menu-appbar-language"
+              aria-haspopup="true"
+              onClick={handlemenuLanguage}
+            >
+              <LanguageOutlined />
             </IconButton>
             <Menu
               id="menu-appbar-language"
@@ -452,8 +492,8 @@ const LoggedInLayout = ({ children, themeToggle }) => {
             </Menu>
           </div>          
 
-          <IconButton edge="start" onClick={toggleColorMode}>
-            {theme.mode === 'dark' ? <Brightness7Icon style={{ color: "white" }} /> : <Brightness4Icon style={{ color: "white" }} />}
+          <IconButton aria-label="Alternar modo claro e escuro" edge="start" onClick={toggleColorMode}>
+            {theme.mode === 'dark' ? <Brightness7Icon /> : <Brightness4Icon />}
           </IconButton>
 
           <NotificationsVolume
@@ -466,7 +506,7 @@ const LoggedInLayout = ({ children, themeToggle }) => {
             aria-label={i18n.t("mainDrawer.appBar.refresh")}
             color="inherit"
           >
-            <CachedIcon style={{ color: "white" }} />
+            <CachedIcon />
           </IconButton>
 
           {user.id && <NotificationsPopOver volume={volume} />}
@@ -482,7 +522,6 @@ const LoggedInLayout = ({ children, themeToggle }) => {
               aria-haspopup="true"
               onClick={handleMenu}
               variant="contained"
-              style={{ color: "white" }}
             >
               <AccountCircle />
             </IconButton>

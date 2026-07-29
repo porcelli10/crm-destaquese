@@ -1,20 +1,54 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="pt-BR">
 	<head>
-		<title>Atendechat</title>
+		<meta charset="utf-8" />
+		<title>%REACT_APP_TAB_NAME%</title>
+		<script>
+			// O CRA troca %REACT_APP_*% no build. Se a variável não foi passada,
+			// o marcador fica literal na aba — este resgate evita isso.
+			if (document.title.charAt(0) === "%") {
+				document.title = "Destaque-se Atendimento";
+			}
+		</script>
+
+		<!-- O tema pede Inter (App.js). Antes só Roboto era carregada, então a
+		     fonte caía no fallback sem ninguém perceber. -->
+		<link rel="preconnect" href="https://fonts.googleapis.com" />
+		<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
 		<link
 			rel="stylesheet"
-			href="https://fonts.googleapis.com/css?family=Roboto:300,400,500,700&display=swap"
+			href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
 		/>
-		<link rel="apple-touch-icon" href="%PUBLIC_URL%/apple-touch-icon.png" />
+
+		<!-- Os arquivos aqui são .jpg; o apple-touch-icon apontava para .png,
+		     que não existe na pasta. -->
+		<link rel="apple-touch-icon" href="%PUBLIC_URL%/apple-touch-icon.jpg" />
 		<link rel="icon" href="%PUBLIC_URL%/favicon.ico" />
-		<link rel=”shortcut icon” href=”%PUBLIC_URL%/favicon.ico”>
 		<link rel="manifest" href="%PUBLIC_URL%/manifest.json" />
-		<meta name="theme-color" content="#000000" />
+
+		<!-- Acompanha a barra superior, que deixou de ser roxa. -->
+		<meta
+			name="theme-color"
+			content="#FFFFFF"
+			media="(prefers-color-scheme: light)"
+		/>
+		<meta
+			name="theme-color"
+			content="#1C1C2E"
+			media="(prefers-color-scheme: dark)"
+		/>
+		<!-- Faz barra de rolagem e controles nativos seguirem o modo escuro. -->
+		<meta name="color-scheme" content="light dark" />
+
+		<meta
+			name="description"
+			content="Atendimento por WhatsApp da Destaque-se: conversas, campanhas e ordens de serviço num painel só."
+		/>
 		<meta
 			name="viewport"
 			content="minimum-scale=1, initial-scale=1, width=device-width"
 		/>
+
 		<!-- Issue workaround for React v16. -->
 		<script>
 			// See https://github.com/facebook/react/issues/20829#issuecomment-802088260
@@ -22,7 +56,7 @@
 		</script>
 	</head>
 	<body>
-		<noscript>You need to enable JavaScript to run this app.</noscript>
+		<noscript>Você precisa habilitar o JavaScript para usar este sistema.</noscript>
 		<div id="root"></div>
 	</body>
 </html>

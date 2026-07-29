@@ -20,7 +20,7 @@ import Container from "@material-ui/core/Container";
 import api from "../../services/api";
 import { i18n } from "../../translate/i18n";
 import moment from "moment";
-import logo from "../../assets/logo.png";
+import Wordmark from "../../components/Wordmark";
 import { toast } from 'react-toastify'; 
 import toastError from '../../errors/toastError';
 import 'react-toastify/dist/ReactToastify.css';
@@ -168,11 +168,7 @@ const handleSendEmail = async (values) => {
         <CssBaseline />
         <div className={classes.paper}>
           <div>
-            <img
-              style={{ margin: "0 auto", height: "80px", width: "100%" }}
-              src={logo}
-              alt="Whats"
-            />
+            <Wordmark size={42} />
           </div>
           <Typography component="h1" variant="h5">
             {i18n.t("resetPassword.title")}
@@ -252,7 +248,7 @@ const handleSendEmail = async (values) => {
                           InputProps={{
                             endAdornment: (
                               <InputAdornment position="end">
-                                <IconButton
+                                <IconButton aria-label="Mostrar ou ocultar a senha"
                                   onClick={togglePasswordVisibility}
                                 >
                                   {showPassword ? (
@@ -288,7 +284,7 @@ const handleSendEmail = async (values) => {
                           InputProps={{
                             endAdornment: (
                               <InputAdornment position="end">
-                                <IconButton
+                                <IconButton aria-label="Mostrar ou ocultar a senha"
                                   onClick={toggleConfirmPasswordVisibility}
                                 >
                                   {showConfirmPassword ? (

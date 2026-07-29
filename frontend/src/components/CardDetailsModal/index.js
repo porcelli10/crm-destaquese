@@ -16,6 +16,7 @@ import SaveOutlinedIcon from "@material-ui/icons/SaveOutlined";
 import { toast } from "react-toastify";
 import api from "../../services/api";
 import toastError from "../../errors/toastError";
+import tagTones from "../../helpers/tagTones";
 
 const CHANNEL_LABEL = {
   iasolution: "iaSolution",
@@ -167,8 +168,9 @@ const CardDetailsModal = ({ open, onClose, ticket, onChanged, onOpenTicket }) =>
                   height: 20,
                   marginRight: 4,
                   marginBottom: 2,
-                  background: tag.color || "#999",
-                  color: "#fff",
+                  background: tagTones(tag.color).background,
+                  color: tagTones(tag.color).text,
+                  border: `1px solid ${tagTones(tag.color).border}`,
                 }}
               />
             ))}

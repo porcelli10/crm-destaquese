@@ -24,6 +24,8 @@ import Title from "../../components/Title";
 import SubscriptionModal from "../../components/SubscriptionModal";
 import api from "../../services/api";
 import { i18n } from "../../translate/i18n";
+import EmptyState from "../../components/EmptyState";
+import ReceiptOutlinedIcon from "@material-ui/icons/ReceiptOutlined";
 import TableRowSkeleton from "../../components/TableRowSkeleton";
 import UserModal from "../../components/UserModal";
 import ConfirmationModal from "../../components/ConfirmationModal";
@@ -79,7 +81,7 @@ const useStyles = makeStyles((theme) => ({
   mainPaper: {
     flex: 1,
     padding: theme.spacing(1),
-    overflowY: "scroll",
+    overflowY: "auto",
     ...theme.scrollbarStyles,
   },
 }));
@@ -232,7 +234,16 @@ const Invoices = () => {
                   </TableCell>
                 </TableRow>
               ))}
-              {loading && <TableRowSkeleton columns={4} />}
+              {/* 6 colunas na tabela — o skeleton pedia 4. */}
+              {loading && <TableRowSkeleton columns={6} />}
+              {!loading && invoices.length === 0 && (
+                <EmptyState
+                  colSpan={6}
+                  icon={<ReceiptOutlinedIcon />}
+                  title="Nenhuma fatura por aqui"
+                  description="As faturas da sua assinatura aparecem nesta lista assim que forem emitidas."
+                />
+              )}
             </>
           </TableBody>
         </Table>

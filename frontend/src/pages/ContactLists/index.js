@@ -21,6 +21,10 @@ import EditIcon from "@material-ui/icons/Edit";
 import PeopleIcon from "@material-ui/icons/People";
 import DownloadIcon from "@material-ui/icons/GetApp";
 
+import Tooltip from "@material-ui/core/Tooltip";
+
+import ListAltOutlinedIcon from "@material-ui/icons/ListAltOutlined";
+import EmptyState from "../../components/EmptyState";
 import MainContainer from "../../components/MainContainer";
 import MainHeader from "../../components/MainHeader";
 import Title from "../../components/Title";
@@ -84,7 +88,7 @@ const useStyles = makeStyles((theme) => ({
   mainPaper: {
     flex: 1,
     padding: theme.spacing(1),
-    overflowY: "scroll",
+    overflowY: "auto",
     ...theme.scrollbarStyles,
   },
 }));
@@ -226,6 +230,8 @@ const ContactLists = () => {
             <Grid spacing={2} container>
               <Grid xs={7} sm={6} item>
                 <TextField
+                  variant="outlined"
+                  size="small"
                   fullWidth
                   placeholder={i18n.t("contacts.searchPlaceholder")}
                   type="search"
@@ -234,7 +240,7 @@ const ContactLists = () => {
                   InputProps={{
                     startAdornment: (
                       <InputAdornment position="start">
-                        <SearchIcon style={{ color: "gray" }} />
+                        <SearchIcon fontSize="small" color="disabled" />
                       </InputAdornment>
                     ),
                   }}
@@ -276,45 +282,76 @@ const ContactLists = () => {
           <TableBody>
             <>
               {contactLists.map((contactList) => (
-                <TableRow key={contactList.id}>
+                <TableRow key={contactList.id} hover>
                   <TableCell align="center">{contactList.name}</TableCell>
                   <TableCell align="center">
                     {contactList.contactsCount || 0}
                   </TableCell>
                   <TableCell align="center">
                     <a href={planilhaExemplo} download="planilha.xlsx">
-                      <IconButton size="small" title="Baixar Planilha Exemplo">
-                        <DownloadIcon />
-                      </IconButton>
+                      <Tooltip title="Baixar planilha de exemplo">
+                        <IconButton
+                          size="small"
+                          aria-label="Baixar planilha de exemplo"
+                        >
+                          <DownloadIcon />
+                        </IconButton>
+                      </Tooltip>
                     </a>
 
-                    <IconButton
-                      size="small"
-                      onClick={() => goToContacts(contactList.id)}
-                    >
-                      <PeopleIcon />
-                    </IconButton>
+                    <Tooltip title="Ver contatos da lista">
+                      <IconButton
+                        size="small"
+                        aria-label={`Ver contatos de ${contactList.name}`}
+                        onClick={() => goToContacts(contactList.id)}
+                      >
+                        <PeopleIcon />
+                      </IconButton>
+                    </Tooltip>
 
-                    <IconButton
-                      size="small"
-                      onClick={() => handleEditContactList(contactList)}
-                    >
-                      <EditIcon />
-                    </IconButton>
+                    <Tooltip title="Editar lista">
+                      <IconButton
+                        size="small"
+                        aria-label={`Editar ${contactList.name}`}
+                        onClick={() => handleEditContactList(contactList)}
+                      >
+                        <EditIcon />
+                      </IconButton>
+                    </Tooltip>
 
-                    <IconButton
-                      size="small"
-                      onClick={(e) => {
-                        setConfirmModalOpen(true);
-                        setDeletingContactList(contactList);
-                      }}
-                    >
-                      <DeleteOutlineIcon />
-                    </IconButton>
+                    <Tooltip title="Excluir lista">
+                      <IconButton
+                        size="small"
+                        aria-label={`Excluir ${contactList.name}`}
+                        onClick={(e) => {
+                          setConfirmModalOpen(true);
+                          setDeletingContactList(contactList);
+                        }}
+                      >
+                        <DeleteOutlineIcon />
+                      </IconButton>
+                    </Tooltip>
                   </TableCell>
                 </TableRow>
               ))}
               {loading && <TableRowSkeleton columns={3} />}
+              {!loading && contactLists.length === 0 && (
+                <EmptyState
+                  colSpan={3}
+                  icon={<ListAltOutlinedIcon />}
+                  title="Nenhuma lista de contatos"
+                  description="Listas agrupam os contatos que vão receber uma campanha. Baixe a planilha de exemplo para importar em massa."
+                  action={
+                    <Button
+                      variant="contained"
+                      color="primary"
+                      onClick={handleOpenContactListModal}
+                    >
+                      {i18n.t("contactLists.buttons.add")}
+                    </Button>
+                  }
+                />
+              )}
             </>
           </TableBody>
         </Table>

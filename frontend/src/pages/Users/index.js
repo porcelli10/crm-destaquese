@@ -13,6 +13,10 @@ import IconButton from "@material-ui/core/IconButton";
 import SearchIcon from "@material-ui/icons/Search";
 import TextField from "@material-ui/core/TextField";
 import InputAdornment from "@material-ui/core/InputAdornment";
+import Tooltip from "@material-ui/core/Tooltip";
+import SearchOutlinedIcon from "@material-ui/icons/SearchOutlined";
+import PersonOutlineOutlinedIcon from "@material-ui/icons/PersonOutlineOutlined";
+import EmptyState from "../../components/EmptyState";
 
 import DeleteOutlineIcon from "@material-ui/icons/DeleteOutline";
 import EditIcon from "@material-ui/icons/Edit";
@@ -78,7 +82,7 @@ const useStyles = makeStyles((theme) => ({
   mainPaper: {
     flex: 1,
     padding: theme.spacing(1),
-    overflowY: "scroll",
+    overflowY: "auto",
     ...theme.scrollbarStyles,
   },
 }));
@@ -210,6 +214,9 @@ const Users = () => {
         <Title>{i18n.t("users.title")}</Title>
         <MainHeaderButtonsWrapper>
           <TextField
+            variant="outlined"
+            size="small"
+            style={{ minWidth: 260 }}
             placeholder={i18n.t("contacts.searchPlaceholder")}
             type="search"
             value={searchParam}
@@ -217,7 +224,7 @@ const Users = () => {
             InputProps={{
               startAdornment: (
                 <InputAdornment position="start">
-                  <SearchIcon style={{ color: "gray" }} />
+                  <SearchIcon fontSize="small" color="disabled" />
                 </InputAdornment>
               ),
             }}
@@ -257,32 +264,66 @@ const Users = () => {
           <TableBody>
             <>
               {users.map((user) => (
-                <TableRow key={user.id}>
+                <TableRow key={user.id} hover>
 				  <TableCell align="center">{user.id}</TableCell>
                   <TableCell align="center">{user.name}</TableCell>
                   <TableCell align="center">{user.email}</TableCell>
                   <TableCell align="center">{user.profile}</TableCell>
                   <TableCell align="center">
-                    <IconButton
-                      size="small"
-                      onClick={() => handleEditUser(user)}
-                    >
-                      <EditIcon />
-                    </IconButton>
+                    <Tooltip title="Editar usuário">
+                      <IconButton
+                        size="small"
+                        aria-label={`Editar ${user.name}`}
+                        onClick={() => handleEditUser(user)}
+                      >
+                        <EditIcon />
+                      </IconButton>
+                    </Tooltip>
 
-                    <IconButton
-                      size="small"
-                      onClick={(e) => {
-                        setConfirmModalOpen(true);
-                        setDeletingUser(user);
-                      }}
-                    >
-                      <DeleteOutlineIcon />
-                    </IconButton>
+                    <Tooltip title="Excluir usuário">
+                      <IconButton
+                        size="small"
+                        aria-label={`Excluir ${user.name}`}
+                        onClick={(e) => {
+                          setConfirmModalOpen(true);
+                          setDeletingUser(user);
+                        }}
+                      >
+                        <DeleteOutlineIcon />
+                      </IconButton>
+                    </Tooltip>
                   </TableCell>
                 </TableRow>
               ))}
-              {loading && <TableRowSkeleton columns={4} />}
+              {/* 5 colunas na tabela — o skeleton pedia 4 e deixava um vão. */}
+              {loading && <TableRowSkeleton columns={5} />}
+              {!loading && users.length === 0 && (
+                <EmptyState
+                  colSpan={5}
+                  icon={searchParam ? <SearchOutlinedIcon /> : <PersonOutlineOutlinedIcon />}
+                  title={
+                    searchParam
+                      ? "Nenhum usuário encontrado"
+                      : "Nenhum usuário cadastrado"
+                  }
+                  description={
+                    searchParam
+                      ? "Confira a grafia do nome ou busque pelo e-mail."
+                      : "Cadastre sua equipe para distribuir os atendimentos entre os atendentes."
+                  }
+                  action={
+                    !searchParam && (
+                      <Button
+                        variant="contained"
+                        color="primary"
+                        onClick={handleOpenUserModal}
+                      >
+                        {i18n.t("users.buttons.add")}
+                      </Button>
+                    )
+                  }
+                />
+              )}
             </>
           </TableBody>
         </Table>

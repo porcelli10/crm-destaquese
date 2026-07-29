@@ -355,7 +355,7 @@ const ScheduleModal = ({ open, onClose, scheduleId, contactId, contactName, tick
 										<Button startIcon={<AttachFile />}>
 											{attachment ? attachment.name : schedule.mediaName}
 										</Button>
-										<IconButton
+										<IconButton aria-label="Excluir"
 											onClick={() => setConfirmationOpen(true)}
 											color="secondary"
 										>

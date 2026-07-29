@@ -52,7 +52,7 @@ const useStyles = makeStyles((theme) => ({
     flexDirection: "column",
     flexGrow: 1,
     padding: "20px 20px 20px 20px",
-    overflowY: "scroll",
+    overflowY: "auto",
     ...theme.scrollbarStyles,
   },
 
@@ -81,14 +81,14 @@ const useStyles = makeStyles((theme) => ({
     },
 
     whiteSpace: "pre-wrap",
-    backgroundColor: "#ffffff",
-    color: "#2A2A33",
+    backgroundColor: theme.mode === "light" ? "#FFFFFF" : "#2A2A3A",
+    color: theme.mode === "light" ? "#2A2A33" : "#F3F3F3",
     alignSelf: "flex-start",
     borderTopLeftRadius: 4,
     borderTopRightRadius: 16,
     borderBottomLeftRadius: 16,
     borderBottomRightRadius: 16,
-    border: "1px solid #ECE9E2",
+    border: theme.mode === "light" ? "1px solid #ECE9E2" : "1px solid #3A3A4A",
     paddingLeft: 5,
     paddingRight: 5,
     paddingTop: 5,
@@ -99,7 +99,7 @@ const useStyles = makeStyles((theme) => ({
   quotedContainerLeft: {
     margin: "-3px -80px 6px -6px",
     overflow: "hidden",
-    backgroundColor: "#f0f0f0",
+    backgroundColor: theme.mode === "light" ? "#F2F0EA" : "#23233A",
     borderRadius: "7.5px",
     display: "flex",
     position: "relative",
@@ -136,14 +136,14 @@ const useStyles = makeStyles((theme) => ({
     },
 
     whiteSpace: "pre-wrap",
-    backgroundColor: "#ECE7FB",
-    color: "#2A2A33",
+    backgroundColor: theme.mode === "light" ? "#ECE7FB" : "#3A2F63",
+    color: theme.mode === "light" ? "#2A2A33" : "#F3F3F3",
     alignSelf: "flex-end",
     borderTopLeftRadius: 16,
     borderTopRightRadius: 16,
     borderBottomLeftRadius: 16,
     borderBottomRightRadius: 4,
-    border: "1px solid #DED5F7",
+    border: theme.mode === "light" ? "1px solid #DED5F7" : "1px solid #4A3D7A",
     paddingLeft: 5,
     paddingRight: 5,
     paddingTop: 5,
@@ -154,7 +154,7 @@ const useStyles = makeStyles((theme) => ({
   quotedContainerRight: {
     margin: "-3px -80px 6px -6px",
     overflowY: "hidden",
-    backgroundColor: "#cfe9ba",
+    backgroundColor: theme.mode === "light" ? "#DED5F7" : "#2E2550",
     borderRadius: "7.5px",
     display: "flex",
     position: "relative",
@@ -176,7 +176,7 @@ const useStyles = makeStyles((theme) => ({
   messageActionsButton: {
     display: "none",
     position: "relative",
-    color: "#999",
+    color: theme.mode === "light" ? "#8A8A93" : "#9A9AA8",
     zIndex: 1,
     backgroundColor: "inherit",
     opacity: "90%",
@@ -221,7 +221,7 @@ const useStyles = makeStyles((theme) => ({
     position: "absolute",
     bottom: 0,
     right: 5,
-    color: "#999",
+    color: theme.mode === "light" ? "#8A8A93" : "#9A9AA8",
   },
 
   dailyTimestamp: {
@@ -237,7 +237,7 @@ const useStyles = makeStyles((theme) => ({
   },
 
   dailyTimestampText: {
-    color: "#808888",
+    color: theme.mode === "light" ? "#6B6B6B" : "#A5A5A5",
     padding: 8,
     alignSelf: "center",
     marginLeft: "0px",
@@ -685,7 +685,7 @@ const MessagesList = ({ ticket, ticketId, isGroup }) => {
               {renderNumberTicket(message, index)}
               {renderMessageDivider(message, index)}
               <div className={classes.messageCenter}>
-                <IconButton
+                <IconButton aria-label="Opções da mensagem"
                   variant="contained"
                   size="small"
                   id="messageActionsButton"
@@ -717,7 +717,7 @@ const MessagesList = ({ ticket, ticketId, isGroup }) => {
               {renderNumberTicket(message, index)}
               {renderMessageDivider(message, index)}
               <div className={classes.messageLeft}>
-                <IconButton
+                <IconButton aria-label="Opções da mensagem"
                   variant="contained"
                   size="small"
                   id="messageActionsButton"
@@ -768,7 +768,7 @@ const MessagesList = ({ ticket, ticketId, isGroup }) => {
               {renderNumberTicket(message, index)}
               {renderMessageDivider(message, index)}
               <div className={classes.messageRight}>
-                <IconButton
+                <IconButton aria-label="Opções da mensagem"
                   variant="contained"
                   size="small"
                   id="messageActionsButton"

@@ -201,7 +201,7 @@ const KanbanAutomationsModal = ({ open, onClose, tagId, tagName, tags }) => {
               <Typography variant="body2" style={{ flex: 1 }}>
                 {describe(a, tags)}
               </Typography>
-              <IconButton size="small" onClick={() => handleDelete(a.id)}>
+              <IconButton aria-label="Excluir automação" size="small" onClick={() => handleDelete(a.id)}>
                 <DeleteOutlineIcon fontSize="small" />
               </IconButton>
             </Paper>

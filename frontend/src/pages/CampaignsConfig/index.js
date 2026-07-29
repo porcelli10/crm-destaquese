@@ -34,7 +34,7 @@ const useStyles = makeStyles((theme) => ({
   mainPaper: {
     flex: 1,
     padding: theme.spacing(1),
-    overflowY: "scroll",
+    overflowY: "auto",
     ...theme.scrollbarStyles,
   },
   textRight: {
@@ -297,7 +297,7 @@ const CampaignsConfig = () => {
                       settings.variables.map((v, k) => (
                         <TableRow key={k}>
                           <TableCell>
-                            <IconButton
+                            <IconButton aria-label="Remover variável"
                               size="small"
                               onClick={() => {
                                 setSelectedKey(v.key);

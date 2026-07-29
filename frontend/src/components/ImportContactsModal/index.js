@@ -141,7 +141,7 @@ const ImportContactsModal = ( props ) => {
                             {i18n.t("contactImportModal.title")}
                         </Grid>
                         <Grid item xs={6} className={classes.cCloseModal}>
-                            <IconButton onClick={onClose}>
+                            <IconButton aria-label="Fechar" onClick={onClose}>
                                 <CloseOutlined />  
                             </IconButton>                                                                          
                         </Grid>

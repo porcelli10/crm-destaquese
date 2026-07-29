@@ -99,7 +99,7 @@ const useStyles = makeStyles((theme) => ({
     padding: theme.spacing(1),
     position: "relative",
     backgroundColor: "#F8F9FA",
-    overflowY: "scroll",
+    overflowY: "auto",
     ...theme.scrollbarStyles,
   },
   speeddial: {

@@ -10,7 +10,7 @@ import { makeStyles } from "@material-ui/core/styles";
 import Paper from "@material-ui/core/Paper";
 import InputBase from "@material-ui/core/InputBase";
 import CircularProgress from "@material-ui/core/CircularProgress";
-import { green } from "@material-ui/core/colors";
+import { green, red } from "@material-ui/core/colors";
 import AttachFileIcon from "@material-ui/icons/AttachFile";
 import DescriptionOutlinedIcon from "@material-ui/icons/DescriptionOutlined";
 import ScheduleOutlinedIcon from "@material-ui/icons/ScheduleOutlined";
@@ -48,7 +48,7 @@ const useStyles = makeStyles((theme) => ({
     display: "flex",
     flexDirection: "column",
     alignItems: "center",
-    borderTop: "1px solid rgba(0, 0, 0, 0.12)",
+    borderTop: theme.palette.type === "light" ? "1px solid #E5E2DA" : "1px solid #3A3A4A",
   },
 
   newMessageBox: {
@@ -81,7 +81,9 @@ const useStyles = makeStyles((theme) => ({
   },
 
   sendMessageIcons: {
-    color: "grey",
+    // Era a cor CSS "grey", fixa — os ícones de anexo, emoji e envio
+    // ficavam no mesmo cinza no modo escuro.
+    color: theme.palette.type === "light" ? "#6B6B6B" : "#9A9AA8",
   },
 
   uploadInput: {
@@ -94,15 +96,15 @@ const useStyles = makeStyles((theme) => ({
     position: "relative",
     justifyContent: "space-between",
     alignItems: "center",
-    backgroundColor: "#eee",
-    borderTop: "1px solid rgba(0, 0, 0, 0.12)",
+    backgroundColor: theme.palette.type === "light" ? "#F5F3EF" : "#2A2A3A",
+    borderTop: theme.palette.type === "light" ? "1px solid #E5E2DA" : "1px solid #3A3A4A",
   },
 
   emojiBox: {
     position: "absolute",
     bottom: 63,
     width: 40,
-    borderTop: "1px solid #e8e8e8",
+    borderTop: theme.palette.type === "light" ? "1px solid #E5E2DA" : "1px solid #3A3A4A",
   },
 
   circleLoading: {
@@ -126,11 +128,13 @@ const useStyles = makeStyles((theme) => ({
   },
 
   cancelAudioIcon: {
-    color: "red",
+    // Vermelho e verde aqui são sinal: cancelar x enviar o áudio. Tons do
+    // MUI no lugar das palavras cruas do CSS, que são berrantes.
+    color: red[600],
   },
 
   sendAudioIcon: {
-    color: "green",
+    color: green[700],
   },
 
   replyginMsgWrapper: {
@@ -147,7 +151,7 @@ const useStyles = makeStyles((theme) => ({
     flex: 1,
     marginRight: 5,
     overflowY: "hidden",
-    backgroundColor: "rgba(0, 0, 0, 0.05)",
+    backgroundColor: theme.palette.type === "light" ? "rgba(0,0,0,0.05)" : "rgba(255,255,255,0.07)",
     borderRadius: "7.5px",
     display: "flex",
     position: "relative",
@@ -164,19 +168,31 @@ const useStyles = makeStyles((theme) => ({
   replyginContactMsgSideColor: {
     flex: "none",
     width: "4px",
-    backgroundColor: "#35cd96",
+    // Era #35cd96 (verde do WhatsApp). Mensagem do contato = neutra,
+    flex: "none",
+    width: "4px",
+    // como a bolha recebida.
+    flex: "none",
+    width: "4px",
+    backgroundColor: theme.palette.type === "light" ? "#B9B3A8" : "#5A5A6A",
   },
 
   replyginSelfMsgSideColor: {
     flex: "none",
     width: "4px",
-    backgroundColor: "#6bcbef",
+    // Era #6bcbef (azul do WhatsApp). Mensagem sua = roxo, como a bolha
+    flex: "none",
+    width: "4px",
+    // enviada.
+    flex: "none",
+    width: "4px",
+    backgroundColor: theme.palette.primary.main,
   },
 
   messageContactName: {
     display: "flex",
-    color: "#6bcbef",
-    fontWeight: 500,
+    color: theme.palette.primary.main,
+    fontWeight: 600,
   },
 }));
 

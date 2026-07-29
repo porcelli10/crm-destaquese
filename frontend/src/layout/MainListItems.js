@@ -6,7 +6,7 @@ import ListItemIcon from "@material-ui/core/ListItemIcon";
 import ListItemText from "@material-ui/core/ListItemText";
 import ListSubheader from "@material-ui/core/ListSubheader";
 import Divider from "@material-ui/core/Divider";
-import { Badge, Collapse, List } from "@material-ui/core";
+import { Badge, Collapse, List, Tooltip } from "@material-ui/core";
 import ExpandLessIcon from "@material-ui/icons/ExpandLess";
 import ExpandMoreIcon from "@material-ui/icons/ExpandMore";
 
@@ -110,10 +110,16 @@ const useStyles = makeStyles((theme) => ({
 }));
 
 
+// Com o menu recolhido o rótulo some (regra em layout/index.js), então o ícone
+// fica sozinho. O tooltip devolve o nome. Um contexto evita passar a prop por
+// todos os ~18 pontos onde ListItemLink é usado.
+const MenuRecolhidoContext = React.createContext(false);
+
 function ListItemLink(props) {
   const { icon, primary, to, className } = props;
   const classes = useStyles();
   const location = useLocation();
+  const recolhido = useContext(MenuRecolhidoContext);
   const isActive = to === "/" ? location.pathname === "/" : location.pathname.startsWith(to);
 
   const renderLink = React.useMemo(
@@ -124,18 +130,29 @@ function ListItemLink(props) {
     [to]
   );
 
+  const item = (
+    <ListItem
+      button
+      dense
+      component={renderLink}
+      className={`${classes.listItem}${className ? ` ${className}` : ""}`}
+      selected={isActive}
+      aria-label={primary}
+    >
+      {icon ? <ListItemIcon>{icon}</ListItemIcon> : null}
+      <ListItemText primary={primary} />
+    </ListItem>
+  );
+
   return (
     <li>
-      <ListItem
-        button
-        dense
-        component={renderLink}
-        className={`${classes.listItem}${className ? ` ${className}` : ""}`}
-        selected={isActive}
-      >
-        {icon ? <ListItemIcon>{icon}</ListItemIcon> : null}
-        <ListItemText primary={primary} />
-      </ListItem>
+      {recolhido ? (
+        <Tooltip title={primary} placement="right">
+          {item}
+        </Tooltip>
+      ) : (
+        item
+      )}
     </li>
   );
 }
@@ -337,6 +354,7 @@ const MainListItems = (props) => {
   };
 
   return (
+    <MenuRecolhidoContext.Provider value={!!collapsed}>
     <div className={classes.menuWrapper} onClick={drawerClose}>
       <Can
         role={user.profile}
@@ -549,6 +567,7 @@ const MainListItems = (props) => {
         )}
       />
     </div>
+    </MenuRecolhidoContext.Provider>
   );
 };
 

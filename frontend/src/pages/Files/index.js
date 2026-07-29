@@ -22,7 +22,10 @@ import InputAdornment from "@material-ui/core/InputAdornment";
 
 import DeleteOutlineIcon from "@material-ui/icons/DeleteOutline";
 import EditIcon from "@material-ui/icons/Edit";
+import Tooltip from "@material-ui/core/Tooltip";
 
+import FolderOutlinedIcon from "@material-ui/icons/FolderOutlined";
+import EmptyState from "../../components/EmptyState";
 import MainContainer from "../../components/MainContainer";
 import MainHeader from "../../components/MainHeader";
 import MainHeaderButtonsWrapper from "../../components/MainHeaderButtonsWrapper";
@@ -85,7 +88,7 @@ const useStyles = makeStyles((theme) => ({
     mainPaper: {
         flex: 1,
         padding: theme.spacing(1),
-        overflowY: "scroll",
+        overflowY: "auto",
         ...theme.scrollbarStyles,
     },
 }));
@@ -219,6 +222,8 @@ const FileLists = () => {
                 <Title>{i18n.t("files.title")} ({files.length})</Title>
                 <MainHeaderButtonsWrapper>
                     <TextField
+                        variant="outlined"
+                        size="small"
                         placeholder={i18n.t("contacts.searchPlaceholder")}
                         type="search"
                         value={searchParam}
@@ -226,7 +231,7 @@ const FileLists = () => {
                         InputProps={{
                             startAdornment: (
                                 <InputAdornment position="start">
-                                    <SearchIcon style={{ color: "gray" }} />
+                                    <SearchIcon fontSize="small" color="disabled" />
                                 </InputAdornment>
                             ),
                         }}
@@ -262,23 +267,50 @@ const FileLists = () => {
                                         {fileList.name}
                                     </TableCell>
                                     <TableCell align="center">
-                                        <IconButton size="small" onClick={() => handleEditFileList(fileList)}>
-                                            <EditIcon />
-                                        </IconButton>
+                                        <Tooltip title="Editar lista de arquivos">
+                                            <IconButton
+                                                size="small"
+                                                aria-label={`Editar ${fileList.name}`}
+                                                onClick={() => handleEditFileList(fileList)}
+                                            >
+                                                <EditIcon />
+                                            </IconButton>
+                                        </Tooltip>
 
-                                        <IconButton
-                                            size="small"
-                                            onClick={(e) => {
-                                                setConfirmModalOpen(true);
-                                                setDeletingFileList(fileList);
-                                            }}
-                                        >
-                                            <DeleteOutlineIcon />
-                                        </IconButton>
+                                        <Tooltip title="Excluir lista de arquivos">
+                                            <IconButton
+                                                size="small"
+                                                aria-label={`Excluir ${fileList.name}`}
+                                                onClick={(e) => {
+                                                    setConfirmModalOpen(true);
+                                                    setDeletingFileList(fileList);
+                                                }}
+                                            >
+                                                <DeleteOutlineIcon />
+                                            </IconButton>
+                                        </Tooltip>
                                     </TableCell>
                                 </TableRow>
                             ))}
-                            {loading && <TableRowSkeleton columns={4} />}
+                            {/* 2 colunas na tabela — o skeleton pedia 4. */}
+                            {loading && <TableRowSkeleton columns={2} />}
+                            {!loading && files.length === 0 && (
+                                <EmptyState
+                                    colSpan={2}
+                                    icon={<FolderOutlinedIcon />}
+                                    title="Nenhuma lista de arquivos"
+                                    description="Agrupe arquivos para anexar de uma vez nas campanhas."
+                                    action={
+                                        <Button
+                                            variant="contained"
+                                            color="primary"
+                                            onClick={handleOpenFileListModal}
+                                        >
+                                            {i18n.t("files.buttons.add")}
+                                        </Button>
+                                    }
+                                />
+                            )}
                         </>
                     </TableBody>
                 </Table>

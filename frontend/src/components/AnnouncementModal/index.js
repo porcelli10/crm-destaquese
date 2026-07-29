@@ -280,7 +280,7 @@ const AnnouncementModal = ({ open, onClose, announcementId, reload }) => {
                       <Button startIcon={<AttachFileIcon />}>
                         {attachment ? attachment.name : announcement.mediaName}
                       </Button>
-                      <IconButton
+                      <IconButton aria-label="Excluir"
                         onClick={() => setConfirmationOpen(true)}
                         color="secondary"
                       >

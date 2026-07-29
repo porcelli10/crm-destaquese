@@ -33,7 +33,7 @@ const useStyles = makeStyles((theme) => ({
     maxHeight: 3000,
     maxWidth: 5000,
     padding: theme.spacing(1),
-    overflowY: "scroll",
+    overflowY: "auto",
     ...theme.scrollbarStyles,
   },
 }));
@@ -244,11 +244,10 @@ export default function AnnouncementsPopover() {
         open={showAnnouncementDialog}
         handleClose={() => setShowAnnouncementDialog(false)}
       />
-      <IconButton
+      <IconButton aria-label="Informativos"
         variant="contained"
         aria-describedby={id}
         onClick={handleClick}
-        style={{ color: "white" }}
       >
         <Badge
           color="secondary"

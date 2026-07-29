@@ -135,7 +135,7 @@ export function QueueOptionStepper({ queueId, options, updateOptions }) {
           />
           {option.edition && (
             <>
-              <IconButton
+              <IconButton aria-label="Salvar opção"
                 color="primary"
                 variant="outlined"
                 size="small"
@@ -144,7 +144,7 @@ export function QueueOptionStepper({ queueId, options, updateOptions }) {
               >
                 <SaveIcon />
               </IconButton>
-              <IconButton
+              <IconButton aria-label="Excluir opção"
                 variant="outlined"
                 color="secondary"
                 size="small"
@@ -162,7 +162,7 @@ export function QueueOptionStepper({ queueId, options, updateOptions }) {
       <>
         <Typography>
           {option.title !== "" ? option.title : "Título não definido"}
-          <IconButton
+          <IconButton aria-label="Editar opção"
             variant="outlined"
             size="small"
             className={classes.button}

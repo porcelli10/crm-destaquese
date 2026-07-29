@@ -45,14 +45,14 @@ function QuickMessagesTable(props) {
                     <TableCell align="left">{message.message}</TableCell>
                     { !readOnly ? (
                         <TableCell align="center">
-                            <IconButton
+                            <IconButton aria-label="Editar mensagem rápida"
                                 size="small"
                                 onClick={() => handleEdit(message)}
                             >
                                 <EditIcon />
                             </IconButton>
 
-                            <IconButton
+                            <IconButton aria-label="Excluir mensagem rápida"
                                 size="small"
                                 onClick={() => handleDelete(message)}
                             >

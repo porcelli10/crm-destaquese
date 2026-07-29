@@ -18,9 +18,13 @@ import CheckCircleIcon from '@material-ui/icons/CheckCircle';
 import DeleteOutlineIcon from "@material-ui/icons/DeleteOutline";
 import EditIcon from "@material-ui/icons/Edit";
 
+import Tooltip from "@material-ui/core/Tooltip";
 import MainContainer from "../../components/MainContainer";
 import MainHeader from "../../components/MainHeader";
 import Title from "../../components/Title";
+import SearchOutlinedIcon from "@material-ui/icons/SearchOutlined";
+import FlashOnOutlinedIcon from "@material-ui/icons/FlashOnOutlined";
+import EmptyState from "../../components/EmptyState";
 
 import api from "../../services/api";
 import { i18n } from "../../translate/i18n";
@@ -90,7 +94,7 @@ const useStyles = makeStyles((theme) => ({
   mainPaper: {
     flex: 1,
     padding: theme.spacing(1),
-    overflowY: "scroll",
+    overflowY: "auto",
     ...theme.scrollbarStyles,
   },
 }));
@@ -238,6 +242,8 @@ const Quickemessages = () => {
               <Grid xs={6} sm={6} item>
                 <TextField
                   fullWidth
+                  variant="outlined"
+                  size="small"
                   placeholder={i18n.t("quickMessages.searchPlaceholder")}
                   type="search"
                   value={searchParam}
@@ -245,7 +251,7 @@ const Quickemessages = () => {
                   InputProps={{
                     startAdornment: (
                       <InputAdornment position="start">
-                        <SearchIcon style={{ color: "gray" }} />
+                        <SearchIcon fontSize="small" color="disabled" />
                       </InputAdornment>
                     ),
                   }}
@@ -288,34 +294,67 @@ const Quickemessages = () => {
           <TableBody>
             <>
               {quickemessages.map((quickemessage) => (
-                <TableRow key={quickemessage.id}>
+                <TableRow key={quickemessage.id} hover>
                   <TableCell align="center">{quickemessage.shortcode}</TableCell>
 
                   <TableCell align="center">
                     {quickemessage.mediaName ?? i18n.t("quickMessages.noAttachment")}
                   </TableCell>
                   <TableCell align="center">
-                    <IconButton
-                      size="small"
-                      onClick={() => handleEditQuickemessage(quickemessage)}
-                    >
-                      <EditIcon />
-                    </IconButton>
+                    <Tooltip title="Editar mensagem rápida">
+                      <IconButton
+                        size="small"
+                        aria-label={`Editar ${quickemessage.shortcode}`}
+                        onClick={() => handleEditQuickemessage(quickemessage)}
+                      >
+                        <EditIcon />
+                      </IconButton>
+                    </Tooltip>
 
-
-                    <IconButton
-                      size="small"
-                      onClick={(e) => {
-                        setConfirmModalOpen(true);
-                        setDeletingQuickemessage(quickemessage);
-                      }}
-                    >
-                      <DeleteOutlineIcon />
-                    </IconButton>
+                    <Tooltip title="Excluir mensagem rápida">
+                      <IconButton
+                        size="small"
+                        aria-label={`Excluir ${quickemessage.shortcode}`}
+                        onClick={(e) => {
+                          setConfirmModalOpen(true);
+                          setDeletingQuickemessage(quickemessage);
+                        }}
+                      >
+                        <DeleteOutlineIcon />
+                      </IconButton>
+                    </Tooltip>
                   </TableCell>
                 </TableRow>
               ))}
-              {loading && <TableRowSkeleton columns={5} />}
+              {/* A tabela tem 3 colunas; o skeleton pedia 5 e transbordava. */}
+              {loading && <TableRowSkeleton columns={3} />}
+              {!loading && quickemessages.length === 0 && (
+                <EmptyState
+                  colSpan={3}
+                  icon={searchParam ? <SearchOutlinedIcon /> : <FlashOnOutlinedIcon />}
+                  title={
+                    searchParam
+                      ? "Nenhuma mensagem rápida encontrada"
+                      : "Nenhuma mensagem rápida ainda"
+                  }
+                  description={
+                    searchParam
+                      ? "Confira a grafia do atalho."
+                      : "Crie respostas prontas e chame cada uma pelo atalho durante o atendimento."
+                  }
+                  action={
+                    !searchParam && (
+                      <Button
+                        variant="contained"
+                        color="primary"
+                        onClick={handleOpenQuickMessageDialog}
+                      >
+                        {i18n.t("quickMessages.buttons.add")}
+                      </Button>
+                    )
+                  }
+                />
+              )}
             </>
           </TableBody>
         </Table>

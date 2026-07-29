@@ -31,6 +31,8 @@ import MainContainer from "../../components/MainContainer";
 import MainHeader from "../../components/MainHeader";
 import MainHeaderButtonsWrapper from "../../components/MainHeaderButtonsWrapper";
 import Title from "../../components/Title";
+import EmptyState from "../../components/EmptyState";
+import WifiTetheringOutlinedIcon from "@material-ui/icons/WifiTetheringOutlined";
 import TableRowSkeleton from "../../components/TableRowSkeleton";
 
 import api from "../../services/api";
@@ -48,7 +50,7 @@ const useStyles = makeStyles(theme => ({
 	mainPaper: {
 		flex: 1,
 		padding: theme.spacing(1),
-		overflowY: "scroll",
+		overflowY: "auto",
 		...theme.scrollbarStyles,
 	},
 	customTableCell: {
@@ -369,7 +371,8 @@ const Connections = () => {
 					</TableHead>
 					<TableBody>
 						{loading ? (
-							<TableRowSkeleton />
+							/* Sem `columns`, o skeleton renderizava linhas sem nenhuma célula. */
+							<TableRowSkeleton columns={6} />
 						) : (
 							<>
 								{whatsApps?.length > 0 &&
@@ -403,14 +406,14 @@ const Connections = () => {
 												perform="connections-page:editOrDeleteConnection"
 												yes={() => (
 													<TableCell align="center">
-														<IconButton
+														<IconButton aria-label="Editar conexão"
 															size="small"
 															onClick={() => handleEditWhatsApp(whatsApp)}
 														>
 															<Edit />
 														</IconButton>
 
-														<IconButton
+														<IconButton aria-label="Excluir conexão"
 															size="small"
 															onClick={e => {
 																handleOpenConfirmationModal("delete", whatsApp.id);
@@ -423,6 +426,25 @@ const Connections = () => {
 											/>
 										</TableRow>
 									))}
+									{!whatsApps?.length && (
+										<EmptyState
+											colSpan={6}
+											icon={<WifiTetheringOutlinedIcon />}
+											title="Nenhuma conexão cadastrada"
+											description="Conecte um número de WhatsApp para começar a receber e responder mensagens no painel."
+											action={
+												<Can
+													role={user.profile}
+													perform="connections-page:addConnection"
+													yes={() => (
+														<Button variant="contained" color="primary" onClick={handleOpenWhatsAppModal}>
+															{i18n.t("connections.buttons.add")}
+														</Button>
+													)}
+												/>
+											}
+										/>
+									)}
 							</>
 						)}
 					</TableBody>

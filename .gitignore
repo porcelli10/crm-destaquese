@@ -5,3 +5,10 @@ build/
 instances.json
 # brands/ (incluído no repositório para white label)
 certificates/
+# Skills e ferramentas locais de desenvolvimento (npx skills add)
+.agents/
+.claude/
+skills-lock.json
+
+# Prints de referência trocados durante o desenvolvimento
+exemplo/

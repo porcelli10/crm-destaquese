@@ -51,11 +51,37 @@ const App = () => {
                     root: {
                         borderRadius: 10,
                         padding: "7px 18px",
+                        // Foco visível no teclado — o outline padrão some com o
+                        // borderRadius e deixa a navegação por Tab às cegas.
+                        "&:focus-visible": {
+                            outline: `2px solid ${mode === "light" ? "#682EE3" : "#FFFFFF"}`,
+                            outlineOffset: 2,
+                        },
                     },
                     contained: {
                         boxShadow: "none",
                         "&:hover": {
                             boxShadow: "none",
+                        },
+                    },
+                    // Ação secundária tem que recuar. Antes toda ação era
+                    // `contained primary`, então nada se destacava.
+                    outlined: {
+                        borderColor: mode === "light" ? "#DDD9D0" : "#3A3A4A",
+                    },
+                    outlinedPrimary: {
+                        borderColor: mode === "light" ? "rgba(104,46,227,0.4)" : "rgba(255,255,255,0.4)",
+                        "&:hover": {
+                            borderColor: mode === "light" ? "#682EE3" : "#FFFFFF",
+                            backgroundColor: mode === "light" ? "rgba(104,46,227,0.05)" : "rgba(255,255,255,0.08)",
+                        },
+                    },
+                },
+                MuiIconButton: {
+                    root: {
+                        "&:focus-visible": {
+                            outline: `2px solid ${mode === "light" ? "#682EE3" : "#FFFFFF"}`,
+                            outlineOffset: 1,
                         },
                     },
                 },
@@ -184,7 +210,15 @@ const App = () => {
                 total: mode === "light" ? "#fff" : "#222",
                 messageIcons: mode === "light" ? "#6B6B6B" : "#F3F3F3",
                 inputBackground: mode === "light" ? "#FFFFFF" : "#333",
-                barraSuperior: mode === "light" ? "#682EE3" : "#1C1C2E",
+                // A barra superior era um bloco roxo sólido — o traço mais
+                // datado da interface, e ainda engolia a logo (roxo no roxo).
+                // Agora é superfície: branca como a sidebar, separada do
+                // conteúdo por um fio. O roxo fica para a ação.
+                barraSuperior: mode === "light" ? "#FFFFFF" : "#1C1C2E",
+                // Tinta e fio da moldura (topo e cabeçalho da sidebar).
+                chromeText: mode === "light" ? "#1A1A1A" : "#F3F3F3",
+                chromeTextMuted: mode === "light" ? "#6B6B6B" : "#A5A5A5",
+                chromeBorder: mode === "light" ? "#E5E2DA" : "#2E2E3E",
 				boxticket: mode === "light" ? "#E8E5DF" : "#666",
 				campaigntab: mode === "light" ? "#E5E2DC" : "#666",
 				mediainput: mode === "light" ? "#EAE8E3" : "#1c1c1c",

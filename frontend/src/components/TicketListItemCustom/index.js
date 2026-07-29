@@ -5,16 +5,12 @@ import { parseISO, format, isSameDay } from "date-fns";
 import clsx from "clsx";
 
 import { makeStyles } from "@material-ui/core/styles";
-import { green, grey, red, blue } from "@material-ui/core/colors";
+import { green, grey, blue, red } from "@material-ui/core/colors";
 import ListItem from "@material-ui/core/ListItem";
-import ListItemText from "@material-ui/core/ListItemText";
-import ListItemAvatar from "@material-ui/core/ListItemAvatar";
-import ListItemSecondaryAction from "@material-ui/core/ListItemSecondaryAction";
 import Typography from "@material-ui/core/Typography";
 import Avatar from "@material-ui/core/Avatar";
 import Divider from "@material-ui/core/Divider";
 import Badge from "@material-ui/core/Badge";
-import Box from "@material-ui/core/Box";
 
 import { i18n } from "../../translate/i18n";
 
@@ -27,19 +23,31 @@ import { TicketsContext } from "../../context/Tickets/TicketsContext";
 import toastError from "../../errors/toastError";
 import { v4 as uuidv4 } from "uuid";
 
-import RoomIcon from '@material-ui/icons/Room';
-import WhatsAppIcon from "@material-ui/icons/WhatsApp";
 import AndroidIcon from "@material-ui/icons/Android";
 import VisibilityIcon from "@material-ui/icons/Visibility";
 import TicketMessagesDialog from "../TicketMessagesDialog";
-import DoneIcon from '@material-ui/icons/Done';
-import ClearOutlinedIcon from '@material-ui/icons/ClearOutlined';
-import contrastColor from "../../helpers/contrastColor";
 import ContactTag from "../ContactTag";
+import Tag from "../Tag";
 
 const useStyles = makeStyles((theme) => ({
+  // A linha era montada com ListItemText + DOIS ListItemSecondaryAction (um
+  // deles aninhado dentro do `primary`, uso que o MUI não prevê), avatar com
+  // margem negativa e blocos deslocados por `top` negativo. Cada peça
+  // corrigia o desalinhamento da anterior.
+  //
+  // Agora é uma coluna flex simples: cabeçalho, mensagem, tags e ações
+  // empilhados. Sem posição absoluta e sem deslocamento — o que permite ligar
+  // `content-visibility`, que RECORTA o que sai da caixa do elemento.
   ticket: {
     position: "relative",
+    display: "flex",
+    alignItems: "flex-start",
+    gap: 10,
+    // Espaço para a faixa da fila, que continua absoluta por ser decoração.
+    paddingLeft: 16,
+    paddingRight: 12,
+    paddingTop: 10,
+    paddingBottom: 10,
     transition: "background-color 0.15s ease",
     "&:hover": {
       backgroundColor: "rgba(0,0,0,0.035)",
@@ -50,148 +58,130 @@ const useStyles = makeStyles((theme) => ({
     "&.Mui-selected:hover": {
       backgroundColor: "rgba(104,46,227,0.12)",
     },
+    // Agora que nada escapa da caixa, o navegador pode pular estilo, layout e
+    // pintura do que está fora da tela. A lista traz 40 tickets por página e
+    // ACUMULA ao rolar — sem isto o custo cresce com o tamanho da lista.
+    //
+    // O `auto` em contain-intrinsic-size guarda a altura real após a primeira
+    // aparição; sem ele a barra de rolagem pularia, já que a altura varia com
+    // as tags e os botões.
+    contentVisibility: "auto",
+    containIntrinsicSize: "auto 104px",
   },
 
   pendingTicket: {
     cursor: "unset",
   },
-  queueTag: {
-    background: "#FCFCFC",
-    color: "#000",
-    marginRight: 1,
-    padding: 1,
-    fontWeight: 'bold',
-    paddingLeft: 5,
-    paddingRight: 5,
-    borderRadius: 6,
-    fontSize: "0.8em",
-    whiteSpace: "nowrap"
-  },
-  noTicketsDiv: {
-    display: "flex",
-    height: "100px",
-    margin: 40,
-    flexDirection: "column",
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  newMessagesCount: {
-    position: "absolute",
-    alignSelf: "center",
-    marginRight: 8,
-    marginLeft: "auto",
-    top: "10px",
-    left: "20px",
-    borderRadius: 0,
-  },
-  noTicketsText: {
-    textAlign: "center",
-    color: "rgb(104, 121, 146)",
-    fontSize: "14px",
-    lineHeight: "1.4",
-  },
-  connectionTag: {
-    background: "green",
-    color: "#FFF",
-    marginRight: 3,
-    padding: 1,
-    fontWeight: 'bold',
-    paddingLeft: 6,
-    paddingRight: 6,
-    borderRadius: 6,
-    fontSize: "0.75em",
-    whiteSpace: "nowrap"
-  },
-  noTicketsTitle: {
-    textAlign: "center",
-    fontSize: "16px",
-    fontWeight: "600",
-    margin: "0px",
-  },
 
-  contactNameWrapper: {
-    display: "flex",
-    justifyContent: "space-between",
-    marginLeft: "5px",
-  },
-
-  lastMessageTime: {
-    justifySelf: "flex-end",
-    textAlign: "right",
-    position: "relative",
-    top: -21
-  },
-
-  closedBadge: {
-    alignSelf: "center",
-    justifySelf: "flex-end",
-    marginRight: 32,
-    marginLeft: "auto",
-  },
-
-  contactLastMessage: {
-    paddingRight: "0%",
-    marginLeft: "5px",
-  },
-
-
-  badgeStyle: {
-    color: "white",
-    backgroundColor: green[500],
-  },
-
-  acceptButton: {
-    position: "absolute",
-    right: "108px",
-  },
-
-
-  acceptButton: {
-    position: "absolute",
-    left: "50%",
-  },
-
-
+  // Faixa colorida da fila, coladinha na borda esquerda.
   ticketQueueColor: {
     flex: "none",
-    width: "8px",
+    width: "5px",
     height: "100%",
     position: "absolute",
-    top: "0%",
-    left: "0%",
+    top: 0,
+    left: 0,
   },
 
-  ticketInfo: {
-    position: "relative",
-    top: -13
+  avatar: {
+    width: 48,
+    height: 48,
+    borderRadius: 10,
+    flexShrink: 0,
   },
-  secondaryContentSecond: {
-    display: 'flex',
-    // marginTop: 5,
-    //marginLeft: "5px",
-    alignItems: "flex-start",
-    flexWrap: "wrap",
-    flexDirection: "row",
-    alignContent: "flex-start",
+
+  // Coluna do conteúdo. `minWidth: 0` é obrigatório: sem ele o filho flex se
+  // recusa a encolher e o truncamento com reticências nunca acontece.
+  corpo: {
+    flex: 1,
+    minWidth: 0,
+    display: "flex",
+    flexDirection: "column",
+    gap: 3,
   },
-  ticketInfo1: {
-    position: "relative",
-    top: 13,
-    right: 0
+
+  linhaTopo: {
+    display: "flex",
+    alignItems: "center",
+    gap: 8,
   },
-  Radiusdot: {
+
+  nome: {
+    flex: 1,
+    minWidth: 0,
+    fontWeight: 600,
+    display: "flex",
+    alignItems: "center",
+    gap: 6,
+  },
+
+  // Hora e contador ficam à direita do nome, no fluxo — antes eram um
+  // ListItemSecondaryAction puxado 21px para cima.
+  ladoDireito: {
+    display: "flex",
+    alignItems: "center",
+    gap: 6,
+    flexShrink: 0,
+  },
+
+  hora: {
+    fontSize: 11,
+    color: theme.palette.type === "light" ? "#8A8A93" : "#9A9AA8",
+    whiteSpace: "nowrap",
+    fontVariantNumeric: "tabular-nums",
+  },
+
+  naoLidas: {
     "& .MuiBadge-badge": {
-      borderRadius: 2,
-      position: "inherit",
-      height: 16,
-      margin: 2,
-      padding: 3
+      position: "static",
+      transform: "none",
+      borderRadius: 10,
+      height: 18,
+      minWidth: 18,
+      padding: "0 5px",
+      color: "#FFF",
+      backgroundColor: green[600],
     },
-    "& .MuiBadge-anchorOriginTopRightRectangle": {
-      transform: "scale(1) translate(0%, -40%)",
-    },
+  },
 
-  }
+  ultimaMensagem: {
+    fontSize: "0.8125rem",
+    color: theme.palette.type === "light" ? "#6B6B6B" : "#A5A5A5",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+    "& p": { margin: 0 },
+  },
+
+  // Tags e ações: linha que quebra sozinha.
+  faixa: {
+    display: "flex",
+    flexWrap: "wrap",
+    alignItems: "center",
+    gap: 4,
+  },
+
+  actionButton: {
+    padding: "1px 8px",
+    minHeight: 22,
+    fontSize: "0.68rem",
+    borderRadius: 6,
+    color: "#FFF",
+  },
+
+  // Verde e vermelho aqui carregam significado, não decoração: o atendente
+  // localiza a ação pela cor antes de ler o texto. São os tons calibrados do
+  // MUI, não as palavras 'green'/'red' do CSS, que são berrantes e não têm
+  // variação para o modo escuro.
+  acceptButton: {
+    backgroundColor: green[600],
+    "&:hover": { backgroundColor: green[700] },
+  },
+  closeButton: {
+    backgroundColor: red[600],
+    "&:hover": { backgroundColor: red[700] },
+  },
+
 }));
   {/*PLW DESIGN INSERIDO O dentro do const handleChangeTab*/}
   const TicketListItemCustom = ({ ticket }) => {
@@ -376,8 +366,10 @@ const useStyles = makeStyles((theme) => ({
         handleClose={() => setOpenTicketMessageDialog(false)}
         ticketId={ticket.id}
       ></TicketMessagesDialog>
-      <ListItem dense button
-        onClick={(e) => {
+      <ListItem
+        dense
+        button
+        onClick={() => {
           // Abre a conversa no painel da direita, inclusive para tickets
           // pendentes: o ticket entra em modo somente leitura (campo de
           // digitação desabilitado) com o botão "Aceitar" no cabeçalho.
@@ -388,174 +380,142 @@ const useStyles = makeStyles((theme) => ({
           [classes.pendingTicket]: ticket.status === "pending",
         })}
       >
-        <Tooltip arrow placement="right" title={ticket.queue?.name?.toUpperCase() || i18n.t("ticketsListItem.noQueue")} >
-          <span style={{ backgroundColor: ticket.queue?.color || "#7C7C7C" }} className={classes.ticketQueueColor}></span>
+        <Tooltip
+          arrow
+          placement="right"
+          title={ticket.queue?.name || i18n.t("ticketsListItem.noQueue")}
+        >
+          <span
+            style={{ backgroundColor: ticket.queue?.color || "#7C7C7C" }}
+            className={classes.ticketQueueColor}
+          />
         </Tooltip>
-        <ListItemAvatar>
-          {ticket.status !== "pending" ?
-            <Avatar
-              style={{
-                marginTop: "-20px",
-                marginLeft: "-3px",
-                width: "55px",
-                height: "55px",
-                borderRadius: "10%",
-              }}
-              src={ticket?.contact?.profilePicUrl}
-            />
-            :
-            <Avatar
-              style={{
-                marginTop: "-30px",
-                marginLeft: "0px",
-                width: "50px",
-                height: "50px",
-                borderRadius: "10%",
-              }}
-              src={ticket?.contact?.profilePicUrl}
-            />
-          }
-        </ListItemAvatar>
-        <ListItemText
-          disableTypography
 
-          primary={
-            <span className={classes.contactNameWrapper}>
-              <Typography
-                noWrap
-                component="span"
-                variant="body2"
-                color="textPrimary"
+        <Avatar
+          className={classes.avatar}
+          src={ticket?.contact?.profilePicUrl}
+          alt=""
+        />
+
+        <div className={classes.corpo}>
+          <div className={classes.linhaTopo}>
+            <Typography noWrap component="span" variant="body2" className={classes.nome}>
+              <span
+                style={{
+                  overflow: "hidden",
+                  textOverflow: "ellipsis",
+                  whiteSpace: "nowrap",
+                }}
               >
                 {ticket.contact.name}
-                {profile === "admin" && (
-                  <Tooltip title={i18n.t("ticketsListItem.tooltip.peek")}>
-                    <VisibilityIcon
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setOpenTicketMessageDialog(true);
-                      }}
-                      fontSize="small"
-                      style={{
-                        color: blue[700],
-                        cursor: "pointer",
-                        marginLeft: 10,
-                        verticalAlign: "middle"
-                      }}
-                    />
-                  </Tooltip>
-                )}
-              </Typography>
-              <ListItemSecondaryAction>
-                <Box className={classes.ticketInfo1}>{renderTicketInfo()}</Box>
-              </ListItemSecondaryAction>
-            </span>
+              </span>
+              {profile === "admin" && (
+                <Tooltip title={i18n.t("ticketsListItem.tooltip.peek")}>
+                  <VisibilityIcon
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setOpenTicketMessageDialog(true);
+                    }}
+                    fontSize="small"
+                    style={{ color: blue[700], cursor: "pointer", flexShrink: 0 }}
+                  />
+                </Tooltip>
+              )}
+              {renderTicketInfo()}
+            </Typography>
 
-          }
-          secondary={
-            <span className={classes.contactNameWrapper}>
-
-              <Typography
-                className={classes.contactLastMessage}
-                noWrap
-                component="span"
-                variant="body2"
-                color="textSecondary"
-              > {ticket.lastMessage.includes('data:image/png;base64') ? <MarkdownWrapper> Localização</MarkdownWrapper> : <MarkdownWrapper>{ticket.lastMessage}</MarkdownWrapper>}
-                <span className={classes.secondaryContentSecond} >
-                  {ticket?.whatsapp?.name ? <Badge className={classes.connectionTag}>{ticket?.whatsapp?.name?.toUpperCase()}</Badge> : <br></br>}
-                  {ticketUser ? <Badge style={{ backgroundColor: "#000000" }} className={classes.connectionTag}>{ticketUser}</Badge> : <br></br>}
-                  <Badge style={{ backgroundColor: ticket.queue?.color || "#7c7c7c" }} className={classes.connectionTag}>{ticket.queue?.name?.toUpperCase() || i18n.t("ticketsListItem.noQueue")}</Badge>
+            <span className={classes.ladoDireito}>
+              {ticket.lastMessage && (
+                <span className={classes.hora}>
+                  {isSameDay(parseISO(ticket.updatedAt), new Date())
+                    ? format(parseISO(ticket.updatedAt), "HH:mm")
+                    : format(parseISO(ticket.updatedAt), "dd/MM/yyyy")}
                 </span>
-                <span style={{ paddingTop: "2px" }} className={classes.secondaryContentSecond} >
-                  {tag?.map((tag) => {
-                    return (
-                      <ContactTag tag={tag} key={`ticket-contact-tag-${ticket.id}-${tag.id}`} />
-                    );
-                  })}
-                </span>
-              </Typography>
-
-              <Badge
-                className={classes.newMessagesCount}
-                badgeContent={ticket.unreadMessages}
-                classes={{
-                  badge: classes.badgeStyle,
-                }}
-              />
+              )}
+              {ticket.unreadMessages > 0 && (
+                <Badge
+                  className={classes.naoLidas}
+                  badgeContent={ticket.unreadMessages}
+                />
+              )}
             </span>
-          }
+          </div>
 
-        />
-        <ListItemSecondaryAction>
-          {ticket.lastMessage && (
-            <>
+          <div className={classes.ultimaMensagem}>
+            {ticket.lastMessage?.includes("data:image/png;base64") ? (
+              <MarkdownWrapper>Localização</MarkdownWrapper>
+            ) : (
+              <MarkdownWrapper>{ticket.lastMessage}</MarkdownWrapper>
+            )}
+          </div>
 
-              <Typography
-                className={classes.lastMessageTime}
-                component="span"
-                variant="body2"
-                color="textSecondary"
-              >
+          <div className={classes.faixa}>
+            {ticket?.whatsapp?.name && (
+              // green[800] e não [700]: no tom mais claro o cálculo de
+              // contraste escolhe texto preto, que fica sujo no verde.
+              <Tag color={green[800]}>{ticket.whatsapp.name}</Tag>
+            )}
+            {ticketUser && <Tag color={grey[800]}>{ticketUser}</Tag>}
+            <Tag color={ticket.queue?.color}>
+              {ticket.queue?.name || i18n.t("ticketsListItem.noQueue")}
+            </Tag>
+            {tag?.map((t) => (
+              <ContactTag tag={t} key={`ticket-contact-tag-${ticket.id}-${t.id}`} />
+            ))}
+          </div>
 
-                {isSameDay(parseISO(ticket.updatedAt), new Date()) ? (
-                  <>{format(parseISO(ticket.updatedAt), "HH:mm")}</>
-                ) : (
-                  <>{format(parseISO(ticket.updatedAt), "dd/MM/yyyy")}</>
-                )}
-              </Typography>
-
-              <br />
-
-            </>
+          {!ticket.isGroup && (
+            <div className={classes.faixa}>
+              {ticket.status === "pending" && (
+                <ButtonWithSpinner
+                  // Verde: o atendente acha "aceitar" pela cor antes de ler.
+                  variant="contained"
+                  className={clsx(classes.actionButton, classes.acceptButton)}
+                  size="small"
+                  loading={loading}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleAcepptTicket(ticket.id);
+                  }}
+                >
+                  {i18n.t("ticketsList.buttons.accept")}
+                </ButtonWithSpinner>
+              )}
+              {ticket.status !== "closed" && (
+                <ButtonWithSpinner
+                  // Vermelho: finalizar encerra o atendimento.
+                  variant="contained"
+                  className={clsx(classes.actionButton, classes.closeButton)}
+                  size="small"
+                  loading={loading}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleCloseTicket(ticket.id);
+                  }}
+                >
+                  {i18n.t("ticketsList.buttons.closed")}
+                </ButtonWithSpinner>
+              )}
+              {ticket.status === "closed" && (
+                <ButtonWithSpinner
+                  // Verde como "aceitar": reabrir devolve o ticket ao
+                  // atendimento. Era vermelho, mas só por cópia do botão de
+                  // fechar — reabrir não encerra nada.
+                  variant="contained"
+                  className={clsx(classes.actionButton, classes.acceptButton)}
+                  size="small"
+                  loading={loading}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    handleReopenTicket(ticket.id);
+                  }}
+                >
+                  {i18n.t("ticketsList.buttons.reopen")}
+                </ButtonWithSpinner>
+              )}
+            </div>
           )}
-
-        </ListItemSecondaryAction>
-        <span className={classes.secondaryContentSecond} >
-          {ticket.status === "pending" && !ticket.isGroup && (
-            <ButtonWithSpinner
-              //color="primary"
-              style={{ backgroundColor: 'green', color: 'white', padding: '0px', bottom: '17px', borderRadius: '6px', left: '8px', fontSize: '0.6rem' }}
-              variant="contained"
-              className={classes.acceptButton}
-              size="small"
-              loading={loading}
-			  //PLW DESIGN INSERIDO O handleChangeTab
-              onClick={e => { e.stopPropagation(); handleAcepptTicket(ticket.id); }}
-            >
-              {i18n.t("ticketsList.buttons.accept")}
-            </ButtonWithSpinner>
-
-          )}
-          {(ticket.status !== "closed") && !ticket.isGroup && (
-            <ButtonWithSpinner
-              //color="primary"
-              style={{ backgroundColor: 'red', color: 'white', padding: '0px', bottom: '0px', borderRadius: '6px', left: '8px', fontSize: '0.6rem' }}
-              variant="contained"
-              className={classes.acceptButton}
-              size="small"
-              loading={loading}
-              onClick={e => { e.stopPropagation(); handleCloseTicket(ticket.id); }}
-            >
-              {i18n.t("ticketsList.buttons.closed")}
-            </ButtonWithSpinner>
-
-          )}
-          {(ticket.status === "closed") && (
-            <ButtonWithSpinner
-              //color="primary"
-              style={{ backgroundColor: 'red', color: 'white', padding: '0px', bottom: '0px', borderRadius: '6px', left: '8px', fontSize: '0.6rem' }}
-              variant="contained"
-              className={classes.acceptButton}
-              size="small"
-              loading={loading}
-              onClick={e => handleReopenTicket(ticket.id)}
-            >
-              {i18n.t("ticketsList.buttons.reopen")}
-            </ButtonWithSpinner>
-
-          )}
-        </span>
+        </div>
       </ListItem>
 
       <Divider variant="inset" component="li" />

@@ -193,7 +193,7 @@ const PromptModal = ({ open, onClose, promptId, refreshPrompts }) => {
                                         InputProps={{
                                             endAdornment: (
                                                 <InputAdornment position="end">
-                                                    <IconButton onClick={handleToggleApiKey}>
+                                                    <IconButton aria-label="Mostrar ou ocultar a chave" onClick={handleToggleApiKey}>
                                                         {showApiKey ? <VisibilityOff /> : <Visibility />}
                                                     </IconButton>
                                                 </InputAdornment>

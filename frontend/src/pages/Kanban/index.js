@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useContext, useRef, useMemo } from "react";
-import { makeStyles } from "@material-ui/core/styles";
+import { makeStyles, useTheme } from "@material-ui/core/styles";
+import Tag from "../../components/Tag";
 import api from "../../services/api";
 import { AuthContext } from "../../context/Auth/AuthContext";
 import { SocketContext } from "../../context/Socket/SocketContext";
@@ -92,19 +93,118 @@ const formatSchedule = (sendAt) => {
 };
 
 const useStyles = makeStyles((theme) => ({
-  // Faz a área que aceita soltar cards preencher a coluna inteira (antes o
-  // drop-zone era só a altura dos cards, então só pegava perto do topo).
+  // O react-trello estiliza com styled-components, que injeta DEPOIS do JSS.
+  // Com a mesma especificidade (uma classe), quem entra depois vence — por
+  // isso as regras de layout aqui precisam de `!important`. Só cor e borda,
+  // que a biblioteca não define, passam sem ele.
   "@global": {
-    ".react-trello-lane .smooth-dnd-container": {
-      minHeight: "70vh",
-      // Espaço extra no fim para o último card não ficar colado na borda
-      // inferior da coluna (antes ele ficava escondido ao rolar até o fim).
-      paddingBottom: 48,
+    // Medido no navegador (F12) — nao deduzido:
+    //   board 752px | coluna 1129px | smooth-dnd min-height 622px (=70vh)
+    // A coluna ficava MAIOR que o quadro porque `height: 100%` resolvia contra
+    // um pai sem altura, e o `min-height: 70vh` inflava o conteudo.
+    //
+    // styled-components injeta depois do JSS, entao layout aqui precisa de
+    // `!important` para vencer o estilo da biblioteca.
+
+    // 1) Da altura ao contêiner intermediario, senao o 100% da coluna nao tem
+    //    contra o que resolver.
+    ".react-trello-board > div": {
+      height: "100% !important",
+      alignItems: "stretch !important",
     },
-    // Garante o scroll interno da coluna com folga no rodapé.
+
+    // 1b) O smooth-dnd embrulha CADA COLUNA num
+    //     `.smooth-dnd-draggable-wrapper` — o mesmo que faz com cada card.
+    //     Esse embrulho tem altura automatica, entao o `height: 100%` da coluna
+    //     resolvia contra o conteudo e ela ia a 1093px num quadro de 752px.
+    //     Medido no F12; era o elo que faltava.
+    //
+    //     O `> div >` limita aos embrulhos DE COLUNA: os de card ficam mais
+    //     fundo (dentro da coluna) e nao podem receber altura 100%.
+    ".react-trello-board > div > .smooth-dnd-draggable-wrapper": {
+      height: "100% !important",
+    },
+
+    // 2) A coluna segura o proprio conteudo em vez de crescer.
+    //
+    //    ATENCAO: aqui NAO entra `height`. A altura vem inline, em pixels, do
+    //    `style` de cada coluna (ver `alturaColuna`) — e `!important` em folha
+    //    de estilo VENCE estilo inline, entao um `height: 100% !important`
+    //    aqui anularia a medicao silenciosamente.
     ".react-trello-lane": {
-      maxHeight: "100%",
-      paddingBottom: 16,
+      overflow: "hidden !important",
+      paddingBottom: 8,
+    },
+
+    // 3) O elemento que rola e o filho da coluna que CONTEM a lista.
+    //    Nao da para usar `> div` simples: o LaneHeader foi substituido por um
+    //    componente nosso, que tambem e <div>, e vinha antes (media 66px).
+    //    `:has` mira pelo conteudo; o `nth-of-type(2)` cobre navegador antigo.
+    ".react-trello-lane > div:has(> .smooth-dnd-container), .react-trello-lane > div:nth-of-type(2)": {
+      flex: "1 1 auto !important",
+      // Filho flex nasce com `min-height: auto` e CRESCE para caber o conteudo
+      // em vez de rolar. Sem esta linha, `overflow-y` nao produz barra.
+      minHeight: "0 !important",
+      maxHeight: "none !important",
+      alignSelf: "stretch !important",
+      overflowY: "auto !important",
+      overflowX: "hidden !important",
+      paddingBottom: 12,
+      paddingRight: 6,
+      "&::-webkit-scrollbar": { width: 8 },
+      "&::-webkit-scrollbar-track": {
+        backgroundColor:
+          theme.palette.type === "light" ? "rgba(0,0,0,0.06)" : "rgba(255,255,255,0.06)",
+        borderRadius: 4,
+      },
+      "&::-webkit-scrollbar-thumb": {
+        backgroundColor: theme.palette.type === "light" ? "#B5AEA1" : "#55556B",
+        borderRadius: 4,
+      },
+      "&::-webkit-scrollbar-thumb:hover": {
+        backgroundColor: theme.palette.type === "light" ? "#968D7E" : "#6B6B85",
+      },
+      scrollbarWidth: "thin",
+      scrollbarColor:
+        theme.palette.type === "light"
+          ? "#B5AEA1 rgba(0,0,0,0.06)"
+          : "#55556B rgba(255,255,255,0.06)",
+    },
+
+    // 4) A area de soltar cobre a coluna inteira SEM forcar altura. Era
+    //    `min-height: 70vh`, valor fixo que estufava a coluna para 1129px.
+    ".react-trello-lane .smooth-dnd-container": {
+      minHeight: "100% !important",
+      boxSizing: "border-box",
+    },
+
+    ".react-trello-card": {
+      backgroundColor:
+        theme.palette.type === "light" ? "#FFFFFF !important" : "#2E2E3E !important",
+      border:
+        theme.palette.type === "light"
+          ? "1px solid #DFDBD2 !important"
+          : "1px solid #43435A !important",
+      borderRadius: "10px !important",
+      boxShadow:
+        theme.palette.type === "light"
+          ? "0 1px 3px rgba(0,0,0,0.07) !important"
+          : "0 1px 3px rgba(0,0,0,0.35) !important",
+      padding: "10px 12px !important",
+      marginBottom: "8px !important",
+      transition: "border-color 0.15s ease, box-shadow 0.15s ease",
+      // Uma coluna cheia rola centenas de cards. Fora da tela, o navegador
+      // pula o trabalho de layout e pintura. Medi 196px por card no F12.
+      contentVisibility: "auto",
+      containIntrinsicSize: "auto 196px",
+      "&:hover": {
+        borderColor:
+          theme.palette.type === "light" ? "#B9A9F0 !important" : "#6B5BA8 !important",
+        boxShadow:
+          theme.palette.type === "light"
+            ? "0 3px 10px rgba(104,46,227,0.13) !important"
+            : "0 3px 10px rgba(0,0,0,0.5) !important",
+      },
     },
   },
   container: {
@@ -122,11 +222,14 @@ const useStyles = makeStyles((theme) => ({
   },
   boardWrap: {
     flex: 1,
+    // Mesmo motivo do `minHeight: 0` lá dentro: um filho flex não encolhe
+    // abaixo do próprio conteúdo sem isto, e a altura da coluna vaza.
+    minHeight: 0,
     overflow: "hidden",
     padding: theme.spacing(1),
   },
   button: {
-    background: "#682EE3",
+    background: theme.palette.primary.main,
     border: "none",
     padding: "8px 12px",
     color: "white",
@@ -143,6 +246,49 @@ const useStyles = makeStyles((theme) => ({
 
 const Kanban = () => {
   const classes = useStyles();
+  const theme = useTheme();
+  // Os cartões do react-trello são montados como JSX solto, fora do makeStyles,
+  // então precisam das cores em mão. Antes eram #666/#888/#EEE fixos, que não
+  // acompanhavam o modo escuro.
+  const escuro = theme.palette.type === "dark";
+  const tom = {
+    fraco: escuro ? "#9A9AA8" : "#888888",
+    medio: escuro ? "#B5B5C0" : "#666666",
+    linha: escuro ? "#3A3A4A" : "#E0E0E0",
+    neutro: escuro ? "#3A3A4A" : "#EEEEEE",
+    destaque: theme.palette.primary.main,
+    valor: escuro ? "#4ECB8D" : "#159F5B",
+    // A coluna fica entre a página e o card: mais escura que o creme da página,
+    // mais clara que... nada — o card é branco puro. São três camadas, e é a
+    // diferença entre elas que faz o card ter contorno perceptível.
+    coluna: escuro ? "#20202C" : "#EDEAE2",
+    texto: escuro ? "#F3F3F3" : "#222222",
+  };
+
+  // A altura da coluna vem MEDIDA, em pixels, e não por `height: 100%`.
+  //
+  // Motivo: entre o quadro e a coluna há uma cadeia de contêineres do
+  // react-trello e do smooth-dnd, e basta um deles ficar com altura automática
+  // para o percentual resolver contra o conteúdo — foi o que aconteceu
+  // (coluna com 1093px dentro de um quadro de 752px). Pixel não tem pai.
+  const boardWrapRef = useRef(null);
+  const [alturaColuna, setAlturaColuna] = useState(0);
+
+  useEffect(() => {
+    const el = boardWrapRef.current;
+    if (!el) return;
+    const medir = () => setAlturaColuna(el.clientHeight);
+    medir();
+    // Acompanha redimensionamento da janela e abrir/fechar da sidebar.
+    if (typeof ResizeObserver === "undefined") {
+      window.addEventListener("resize", medir);
+      return () => window.removeEventListener("resize", medir);
+    }
+    const ro = new ResizeObserver(medir);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
   const history = useHistory();
 
   const [tags, setTags] = useState([]);
@@ -360,14 +506,22 @@ const Kanban = () => {
     }
   };
 
+  // As duas buscas são independentes — colunas (tags) e cards (tickets) não
+  // dependem uma da outra. Encadeadas com `await`, somavam duas idas e voltas
+  // à VPS: ~124 ms de rede cada, para consultas que o banco responde em menos
+  // de 1 ms. Em paralelo, o custo passa a ser o da mais lenta.
+  //
+  // `allSettled` e não `all`: se as tags falharem, os cards ainda aparecem.
   const fetchTags = async () => {
-    try {
-      const response = await api.get("/tags/kanban");
-      const fetchedTags = response.data.lista ?? [];
-      setTags(fetchedTags);
-      await fetchTickets(jsonString);
-    } catch (error) {
-      console.log(error);
+    const [resTags] = await Promise.allSettled([
+      api.get("/tags/kanban"),
+      fetchTickets(jsonString),
+    ]);
+
+    if (resTags.status === "fulfilled") {
+      setTags(resTags.value.data.lista ?? []);
+    } else {
+      console.log(resTags.reason);
     }
   };
 
@@ -438,12 +592,12 @@ const Kanban = () => {
             setDetailsOpen(true);
           }}
         >
-          <div style={{ color: "#666" }}>{ticket.contact.number}</div>
+          <div style={{ color: tom.medio }}>{ticket.contact.number}</div>
 
           <div style={{ marginTop: 2 }}>
             <span
               style={{
-                color: Number(ticket.value) > 0 ? "#159F5B" : "#682EE3",
+                color: Number(ticket.value) > 0 ? tom.valor : tom.destaque,
                 fontWeight: 700,
                 cursor: "pointer",
               }}
@@ -462,7 +616,7 @@ const Kanban = () => {
 
           {cardFields.agent && (ticket.user?.name || ticket.queue?.name) && (
             <div style={{ display: "flex", alignItems: "center", gap: 4, marginTop: 4 }}>
-              <PersonOutlineOutlinedIcon style={{ fontSize: 15, color: "#888" }} />
+              <PersonOutlineOutlinedIcon style={{ fontSize: 15, color: tom.fraco }} />
               <span>
                 {ticket.user?.name || "Sem responsável"}
                 {ticket.queue?.name ? ` · ${ticket.queue.name}` : ""}
@@ -471,7 +625,7 @@ const Kanban = () => {
           )}
 
           {cardFields.waitTime && (
-            <div style={{ display: "flex", alignItems: "center", gap: 4, marginTop: 4, color: "#888" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 4, marginTop: 4, color: tom.fraco }}>
               <AccessTimeOutlinedIcon style={{ fontSize: 15 }} />
               <span>Atualizado {timeAgo(ticket.updatedAt)}</span>
             </div>
@@ -484,7 +638,7 @@ const Kanban = () => {
                 alignItems: "center",
                 gap: 4,
                 marginTop: 4,
-                color: "#682EE3",
+                color: tom.destaque,
                 fontWeight: 600,
               }}
             >
@@ -495,20 +649,18 @@ const Kanban = () => {
 
           {cardFields.tags && (
             <div style={{ display: "flex", flexWrap: "wrap", gap: 4, marginTop: 6 }}>
+              {/* Mesma etiqueta do resto do sistema: fundo claro e escrita
+                  escura do mesmo matiz. Era Chip com a cor cheia e texto
+                  branco — o último ponto que ainda fazia isso. */}
               {ticket.whatsapp?.channel && (
-                <Chip
-                  size="small"
-                  label={CHANNEL_LABEL[ticket.whatsapp.channel] || ticket.whatsapp.channel}
-                  style={{ height: 20, fontSize: "0.68rem", background: "#EEE" }}
-                />
+                <Tag color={tom.neutro}>
+                  {CHANNEL_LABEL[ticket.whatsapp.channel] || ticket.whatsapp.channel}
+                </Tag>
               )}
               {(ticket.tags || []).map((t) => (
-                <Chip
-                  key={t.id}
-                  size="small"
-                  label={t.name}
-                  style={{ height: 20, fontSize: "0.68rem", background: t.color || "#999", color: "#fff" }}
-                />
+                <Tag key={t.id} color={t.color}>
+                  {t.name}
+                </Tag>
               ))}
             </div>
           )}
@@ -519,7 +671,7 @@ const Kanban = () => {
                 style={{
                   marginTop: 6,
                   paddingTop: 6,
-                  borderTop: "1px dashed #E0E0E0",
+                  borderTop: `1px dashed ${tom.linha}`,
                 }}
               >
                 {ticket.customFields.slice(0, 2).map((cf) => (
@@ -533,7 +685,7 @@ const Kanban = () => {
                       textOverflow: "ellipsis",
                     }}
                   >
-                    <span style={{ color: "#888", fontWeight: 600 }}>
+                    <span style={{ color: tom.fraco, fontWeight: 600 }}>
                       {cf.name}:
                     </span>
                     <span
@@ -547,7 +699,7 @@ const Kanban = () => {
                   </div>
                 ))}
                 {ticket.customFields.length > 2 && (
-                  <div style={{ color: "#682EE3", fontSize: "0.72rem", marginTop: 2 }}>
+                  <div style={{ color: tom.destaque, fontSize: "0.72rem", marginTop: 2 }}>
                     +{ticket.customFields.length - 2} campo
                     {ticket.customFields.length - 2 === 1 ? "" : "s"} · clique para ver
                   </div>
@@ -556,7 +708,7 @@ const Kanban = () => {
             )}
 
           {cardFields.lastMessage && ticket.lastMessage && (
-            <div style={{ marginTop: 6, color: "#777", fontStyle: "italic" }}>
+            <div style={{ marginTop: 6, color: tom.fraco, fontStyle: "italic" }}>
               {ticket.lastMessage.length > 60
                 ? ticket.lastMessage.slice(0, 60) + "…"
                 : ticket.lastMessage}
@@ -565,7 +717,7 @@ const Kanban = () => {
 
           <button
             className={classes.button}
-            style={{ marginTop: 8, background: "#8863E6" }}
+            style={{ marginTop: 8 }}
             onClick={(e) => {
               e.stopPropagation();
               setDetailsTicket(ticket);
@@ -597,9 +749,11 @@ const Kanban = () => {
         label: filteredTickets.length.toString(),
         cards: filteredTickets.map(buildCard),
         style: {
-          backgroundColor: "#fff",
-          borderTop: "3px solid #159F5B",
-          color: "#222",
+          backgroundColor: tom.coluna,
+          borderTop: `3px solid ${tom.valor}`,
+          color: tom.texto,
+          // Altura em pixels, medida — ver comentário em `alturaColuna`.
+          ...(alturaColuna ? { height: alturaColuna, maxHeight: alturaColuna } : {}),
         },
       },
       ...tags.map((tag) => {
@@ -619,9 +773,10 @@ const Kanban = () => {
           label: tagsTickets.length.toString(),
           cards: tagsTickets.map(buildCard),
           style: {
-            backgroundColor: "#fff",
-            borderTop: `3px solid ${tag.color || "#999"}`,
-            color: "#222",
+            backgroundColor: tom.coluna,
+            borderTop: `3px solid ${tag.color || tom.fraco}`,
+            color: tom.texto,
+            ...(alturaColuna ? { height: alturaColuna, maxHeight: alturaColuna } : {}),
           },
         };
       }),
@@ -637,8 +792,11 @@ const Kanban = () => {
 
   useEffect(() => {
     popularCards();
+    // `alturaColuna` entra aqui porque ela é medida DEPOIS do primeiro render:
+    // sem essa dependência as colunas ficariam com a altura 0 do estado inicial
+    // e nunca seriam remontadas com o valor real.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tags, tickets, cardFields, search]);
+  }, [tags, tickets, cardFields, search, alturaColuna]);
 
   // ATENÇÃO react-trello chama onCardMoveAcrossLanes(fromLaneId, toLaneId, cardId).
   // Portanto os nomes abaixo estão "trocados" em relação ao real:
@@ -786,26 +944,26 @@ const Kanban = () => {
           InputProps={{
             startAdornment: (
               <InputAdornment position="start">
-                <SearchIcon fontSize="small" style={{ color: "#888" }} />
+                <SearchIcon fontSize="small" color="disabled" />
               </InputAdornment>
             ),
             endAdornment: search ? (
               <InputAdornment position="end">
-                <IconButton size="small" onClick={() => setSearch("")}>
-                  <span style={{ fontSize: 18, color: "#888" }}>×</span>
+                <IconButton aria-label="Limpar busca" size="small" onClick={() => setSearch("")}>
+                  <span style={{ fontSize: 18, color: tom.fraco }}>×</span>
                 </IconButton>
               </InputAdornment>
             ) : null,
           }}
         />
         <Tooltip title="Configurar aparência do card">
-          <IconButton color="primary" onClick={() => setConfigOpen(true)}>
+          <IconButton aria-label="Configurar aparência do card" color="primary" onClick={() => setConfigOpen(true)}>
             <TuneOutlinedIcon />
           </IconButton>
         </Tooltip>
       </div>
 
-      <div className={classes.boardWrap}>
+      <div className={classes.boardWrap} ref={boardWrapRef}>
         <Board
           data={file}
           draggable
@@ -917,7 +1075,7 @@ const Kanban = () => {
       <Dialog open={configOpen} onClose={() => setConfigOpen(false)} maxWidth="xs" fullWidth>
         <DialogTitle>Aparência do card</DialogTitle>
         <DialogContent>
-          <p style={{ marginTop: 0, color: "#777", fontSize: "0.85rem" }}>
+          <p style={{ marginTop: 0, color: tom.fraco, fontSize: "0.85rem" }}>
             Escolha quais informações aparecem nos cards do pipeline (vale para
             toda a empresa).
           </p>

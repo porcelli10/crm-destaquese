@@ -34,7 +34,7 @@ const useStyles = makeStyles((theme) => ({
     maxHeight: 300,
     maxWidth: 500,
     padding: theme.spacing(1),
-    overflowY: "scroll",
+    overflowY: "auto",
     ...theme.scrollbarStyles,
   },
 }));
@@ -223,12 +223,11 @@ export default function ChatPopover() {
 
   return (
     <div>
-      <IconButton
+      <IconButton aria-label="Conversas internas"
         aria-describedby={id}
         variant="contained"
         color={invisible ? "default" : "inherit"}
         onClick={handleClick}
-        style={{ color: "white" }}
       >
         <Badge color="secondary" variant="dot" invisible={invisible}>
           <ForumIcon />

@@ -278,11 +278,11 @@ const FilesModal = ({ open, onClose, fileListId, reload }) => {
                                                                     id={`file-upload-${index}`}
                                                                 />
                                                                 <label htmlFor={`file-upload-${index}`}>
-                                                                    <IconButton component="span">
+                                                                    <IconButton aria-label="Anexar arquivo" component="span">
                                                                         <AttachFileIcon />
                                                                     </IconButton>
                                                                 </label>
-                                                                <IconButton
+                                                                <IconButton aria-label="Remover arquivo"
                                                                     size="small"
                                                                     onClick={() => remove(index)}
                                                                 >

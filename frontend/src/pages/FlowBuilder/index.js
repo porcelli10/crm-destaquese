@@ -83,7 +83,7 @@ const useStyles = makeStyles((theme) => ({
     flex: 1,
     borderRadius: 12,
     padding: theme.spacing(1),
-    overflowY: "scroll",
+    overflowY: "auto",
     ...theme.scrollbarStyles,
   },
 }));
@@ -293,6 +293,8 @@ const FlowBuilder = () => {
         <Title>Fluxos de conversa</Title>
         <MainHeaderButtonsWrapper>
           <TextField
+            variant="outlined"
+            size="small"
             placeholder={i18n.t("contacts.searchPlaceholder")}
             type="search"
             value={searchParam}
@@ -300,7 +302,7 @@ const FlowBuilder = () => {
             InputProps={{
               startAdornment: (
                 <InputAdornment position="start">
-                  <SearchIcon style={{ color: "gray" }} />
+                  <SearchIcon fontSize="small" color="disabled" />
                 </InputAdornment>
               ),
             }}
@@ -390,13 +392,13 @@ const FlowBuilder = () => {
                       sx={{ color: "#252525", width: "21px", height: "21px" }}
                     />
                   </Button>
-                  {/* <IconButton
+                  {/* <IconButton aria-label="Editar fluxo"
                     size="small"
                     onClick={() => hadleEditContact(contact.id, contact.name)}
                   >
                     <EditIcon style={{ color: "#ededed" }} />
                   </IconButton>
-                  <IconButton
+                  <IconButton aria-label="Duplicar fluxo"
                     size="small"
                     onClick={e => {
                       setConfirmDuplicateOpen(true);
@@ -405,7 +407,7 @@ const FlowBuilder = () => {
                   >
                     <ContentCopy style={{ color: "#ededed" }} />
                   </IconButton>
-                  <IconButton
+                  <IconButton aria-label="Abrir editor do fluxo"
                     size="small"
                     onClick={() => history.push(`/flowbuilder/${contact.id}`)}
                   >
@@ -417,7 +419,7 @@ const FlowBuilder = () => {
                     role={user.profile}
                     perform="contacts-page:deleteContact"
                     yes={() => (
-                      <IconButton
+                      <IconButton aria-label="Excluir fluxo"
                         size="small"
                         onClick={e => {
                           setConfirmOpen(true);

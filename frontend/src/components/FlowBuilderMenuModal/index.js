@@ -212,7 +212,7 @@ const FlowBuilderMenuModal = ({ open, onSave, onUpdate, data, close }) => {
                     }
                   />
                   {arrayOption.length === item.number && (
-                    <IconButton onClick={() => removeOption(item.number)}>
+                    <IconButton aria-label="Remover opção" onClick={() => removeOption(item.number)}>
                       <Delete />
                     </IconButton>
                   )}

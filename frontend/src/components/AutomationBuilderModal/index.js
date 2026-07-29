@@ -403,7 +403,7 @@ const AutomationBuilderModal = ({
                   ))}
                 </Select>
               </FormControl>
-              <IconButton size="small" onClick={() => setTriggers((p) => p.filter((_, idx) => idx !== i))}>
+              <IconButton aria-label="Remover" size="small" onClick={() => setTriggers((p) => p.filter((_, idx) => idx !== i))}>
                 <DeleteOutlineIcon fontSize="small" />
               </IconButton>
             </div>
@@ -446,7 +446,7 @@ const AutomationBuilderModal = ({
                   ))}
                 </Select>
               </FormControl>
-              <IconButton size="small" onClick={() => setActions((p) => p.filter((_, idx) => idx !== i))}>
+              <IconButton aria-label="Remover" size="small" onClick={() => setActions((p) => p.filter((_, idx) => idx !== i))}>
                 <DeleteOutlineIcon fontSize="small" />
               </IconButton>
             </div>

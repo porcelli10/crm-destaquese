@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import toastError from "../../errors/toastError";
 import api from "../../services/api";
 import { i18n } from "../../translate/i18n";
+import tagTones from "../../helpers/tagTones";
 
 export function TagsFilter({ onFiltered }) {
   const [tags, setTags] = useState([]);
@@ -44,9 +45,9 @@ export function TagsFilter({ onFiltered }) {
             <Chip
               variant="outlined"
               style={{
-                backgroundColor: option.color || "#eee",
-                textShadow: "1px 1px 1px #000",
-                color: "white",
+                backgroundColor: tagTones(option.color).background,
+                color: tagTones(option.color).text,
+                borderColor: tagTones(option.color).border,
               }}
               label={option.name}
               {...getTagProps({ index })}

@@ -240,7 +240,7 @@ const ContactModal = ({ open, onClose, contactId, initialValues, onSave }) => {
 															margin="dense"
 															className={classes.textField}
 														/>
-														<IconButton
+														<IconButton aria-label="Remover informação"
 															size="small"
 															onClick={() => remove(index)}
 														>

@@ -30,6 +30,8 @@ import {
 
 import SearchIcon from "@material-ui/icons/Search";
 
+import DeviceHubOutlinedIcon from "@material-ui/icons/DeviceHubOutlined";
+import EmptyState from "../../components/EmptyState";
 import MainContainer from "../../components/MainContainer";
 import MainHeader from "../../components/MainHeader";
 import MainHeaderButtonsWrapper from "../../components/MainHeaderButtonsWrapper";
@@ -94,7 +96,7 @@ const useStyles = makeStyles((theme) => ({
     flex: 1,
     padding: theme.spacing(2),
     margin: theme.spacing(1),
-    overflowY: "scroll",
+    overflowY: "auto",
     ...theme.scrollbarStyles,
   },
   avatar: {
@@ -248,6 +250,8 @@ const QueueIntegration = () => {
         <Title>{i18n.t("queueIntegration.title")} ({queueIntegration.length})</Title>
         <MainHeaderButtonsWrapper>
           <TextField
+            variant="outlined"
+            size="small"
             placeholder={i18n.t("queueIntegration.searchPlaceholder")}
             type="search"
             value={searchParam}
@@ -300,26 +304,50 @@ const QueueIntegration = () => {
                   <TableCell align="center">{integration.id}</TableCell>
                   <TableCell align="center">{integration.name}</TableCell>
                   <TableCell align="center">
-                    <IconButton
-                      size="small"
-                      onClick={() => handleEditIntegration(integration)}
-                    >
-                      <Edit color="secondary" />
-                    </IconButton>
+                    <Tooltip title="Editar integração">
+                      <IconButton
+                        size="small"
+                        aria-label={`Editar integração ${integration.name}`}
+                        onClick={() => handleEditIntegration(integration)}
+                      >
+                        <Edit color="secondary" />
+                      </IconButton>
+                    </Tooltip>
 
-                    <IconButton
-                      size="small"
-                      onClick={(e) => {
-                        setConfirmModalOpen(true);
-                        setDeletingUser(integration);
-                      }}
-                    >
-                      <DeleteOutline color="secondary" />
-                    </IconButton>
+                    <Tooltip title="Excluir integração">
+                      <IconButton
+                        size="small"
+                        aria-label={`Excluir integração ${integration.name}`}
+                        onClick={(e) => {
+                          setConfirmModalOpen(true);
+                          setDeletingUser(integration);
+                        }}
+                      >
+                        <DeleteOutline color="secondary" />
+                      </IconButton>
+                    </Tooltip>
                   </TableCell>
                 </TableRow>
               ))}
-              {loading && <TableRowSkeleton columns={7} />}
+              {/* A linha tem 4 células; o skeleton pedia 7 e transbordava. */}
+              {loading && <TableRowSkeleton columns={4} />}
+              {!loading && queueIntegration.length === 0 && (
+                <EmptyState
+                  colSpan={4}
+                  icon={<DeviceHubOutlinedIcon />}
+                  title="Nenhuma integração configurada"
+                  description="Conecte o atendimento a um fluxo externo: Typebot, n8n, Dialogflow ou webhook."
+                  action={
+                    <Button
+                      variant="contained"
+                      color="primary"
+                      onClick={handleOpenUserModal}
+                    >
+                      {i18n.t("queueIntegration.buttons.add")}
+                    </Button>
+                  }
+                />
+              )}
             </>
           </TableBody>
         </Table>

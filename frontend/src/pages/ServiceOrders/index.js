@@ -32,6 +32,9 @@ import MainContainer from "../../components/MainContainer";
 import MainHeader from "../../components/MainHeader";
 import MainHeaderButtonsWrapper from "../../components/MainHeaderButtonsWrapper";
 import Title from "../../components/Title";
+import SearchOutlinedIcon from "@material-ui/icons/SearchOutlined";
+import DescriptionOutlinedIcon from "@material-ui/icons/DescriptionOutlined";
+import EmptyState from "../../components/EmptyState";
 import TableRowSkeleton from "../../components/TableRowSkeleton";
 import ConfirmationModal from "../../components/ConfirmationModal";
 import ServiceOrderModal from "../../components/ServiceOrderModal";
@@ -98,7 +101,7 @@ const useStyles = makeStyles((theme) => ({
   mainPaper: {
     flex: 1,
     padding: theme.spacing(1),
-    overflowY: "scroll",
+    overflowY: "auto",
     ...theme.scrollbarStyles,
   },
   filter: {
@@ -244,6 +247,9 @@ const ServiceOrders = () => {
         <Title>Ordens de Serviço</Title>
         <MainHeaderButtonsWrapper>
           <TextField
+            variant="outlined"
+            size="small"
+            style={{ minWidth: 260 }}
             placeholder="Buscar por nº, cliente, marca..."
             type="search"
             value={searchParam}
@@ -251,13 +257,15 @@ const ServiceOrders = () => {
             InputProps={{
               startAdornment: (
                 <InputAdornment position="start">
-                  <SearchIcon style={{ color: "gray" }} />
+                  <SearchIcon fontSize="small" color="disabled" />
                 </InputAdornment>
               ),
             }}
           />
           <TextField
             select
+            variant="outlined"
+            size="small"
             label="Situação"
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
@@ -349,7 +357,7 @@ const ServiceOrders = () => {
                 </TableCell>
                 <TableCell align="center">
                   <Tooltip title="Editar">
-                    <IconButton
+                    <IconButton aria-label="Editar ordem de serviço"
                       size="small"
                       onClick={() => handleOpenModal(order.id)}
                     >
@@ -357,18 +365,18 @@ const ServiceOrders = () => {
                     </IconButton>
                   </Tooltip>
                   <Tooltip title="Gerar PDF">
-                    <IconButton size="small" onClick={() => handlePdf(order)}>
+                    <IconButton aria-label="Gerar PDF" size="small" onClick={() => handlePdf(order)}>
                       <PictureAsPdfIcon fontSize="small" />
                     </IconButton>
                   </Tooltip>
                   <Tooltip title="Enviar ao cliente">
-                    <IconButton size="small" onClick={() => handleSend(order)}>
+                    <IconButton aria-label="Enviar ao cliente" size="small" onClick={() => handleSend(order)}>
                       <SendIcon fontSize="small" />
                     </IconButton>
                   </Tooltip>
                   {user.profile === "admin" && (
                     <Tooltip title="Excluir">
-                      <IconButton
+                      <IconButton aria-label="Excluir ordem de serviço"
                         size="small"
                         onClick={() => {
                           setDeletingOrder(order);
@@ -383,6 +391,34 @@ const ServiceOrders = () => {
               </TableRow>
             ))}
             {loading && <TableRowSkeleton columns={7} />}
+            {!loading && orders.length === 0 && (
+              <EmptyState
+                colSpan={7}
+                icon={searchParam || statusFilter ? <SearchOutlinedIcon /> : <DescriptionOutlinedIcon />}
+                title={
+                  searchParam || statusFilter
+                    ? "Nenhuma ordem de serviço encontrada"
+                    : "Nenhuma ordem de serviço ainda"
+                }
+                description={
+                  searchParam || statusFilter
+                    ? "Ajuste a busca ou troque a situação para “Todas”."
+                    : "Abra uma O.S. por aqui ou direto do atendimento, pelo menu do ticket."
+                }
+                action={
+                  !searchParam &&
+                  !statusFilter && (
+                    <Button
+                      variant="contained"
+                      color="primary"
+                      onClick={() => handleOpenModal(null)}
+                    >
+                      Nova O.S.
+                    </Button>
+                  )
+                }
+              />
+            )}
           </TableBody>
         </Table>
       </Paper>

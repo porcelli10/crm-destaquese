@@ -10,9 +10,12 @@ import {
   TableCell,
   TableHead,
   TableRow,
+  Tooltip,
   Typography,
 } from "@material-ui/core";
 
+import LayersOutlinedIcon from "@material-ui/icons/LayersOutlined";
+import EmptyState from "../../components/EmptyState";
 import MainContainer from "../../components/MainContainer";
 import MainHeader from "../../components/MainHeader";
 import MainHeaderButtonsWrapper from "../../components/MainHeaderButtonsWrapper";
@@ -31,7 +34,7 @@ const useStyles = makeStyles((theme) => ({
   mainPaper: {
     flex: 1,
     padding: theme.spacing(1),
-    overflowY: "scroll",
+    overflowY: "auto",
     ...theme.scrollbarStyles,
   },
   customTableCell: {
@@ -257,26 +260,50 @@ const Queues = () => {
                     </div>
                   </TableCell>
                   <TableCell align="center">
-                    <IconButton
-                      size="small"
-                      onClick={() => handleEditQueue(queue)}
-                    >
-                      <Edit />
-                    </IconButton>
+                    <Tooltip title="Editar fila">
+                      <IconButton
+                        size="small"
+                        aria-label={`Editar fila ${queue.name}`}
+                        onClick={() => handleEditQueue(queue)}
+                      >
+                        <Edit />
+                      </IconButton>
+                    </Tooltip>
 
-                    <IconButton
-                      size="small"
-                      onClick={() => {
-                        setSelectedQueue(queue);
-                        setConfirmModalOpen(true);
-                      }}
-                    >
-                      <DeleteOutline />
-                    </IconButton>
+                    <Tooltip title="Excluir fila">
+                      <IconButton
+                        size="small"
+                        aria-label={`Excluir fila ${queue.name}`}
+                        onClick={() => {
+                          setSelectedQueue(queue);
+                          setConfirmModalOpen(true);
+                        }}
+                      >
+                        <DeleteOutline />
+                      </IconButton>
+                    </Tooltip>
                   </TableCell>
                 </TableRow>
               ))}
-              {loading && <TableRowSkeleton columns={4} />}
+              {/* 6 colunas na tabela — o skeleton pedia 4. */}
+              {loading && <TableRowSkeleton columns={6} />}
+              {!loading && queues.length === 0 && (
+                <EmptyState
+                  colSpan={6}
+                  icon={<LayersOutlinedIcon />}
+                  title="Nenhuma fila criada"
+                  description="Filas separam os atendimentos por setor e definem quem recebe cada conversa."
+                  action={
+                    <Button
+                      variant="contained"
+                      color="primary"
+                      onClick={handleOpenQueueModal}
+                    >
+                      {i18n.t("queues.buttons.add")}
+                    </Button>
+                  }
+                />
+              )}
             </>
           </TableBody>
         </Table>

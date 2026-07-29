@@ -6,7 +6,12 @@ const useStyles = makeStyles(theme => ({
 	contactsHeader: {
 		display: "flex",
 		alignItems: "center",
-		padding: "0px 6px 6px 6px",
+		justifyContent: "space-between",
+		// Sem o wrap, as telas com muitos botões (Contatos, Conexões) estouram a
+		// largura em notebook e o botão principal sai da área visível.
+		flexWrap: "wrap",
+		gap: theme.spacing(1.5),
+		padding: theme.spacing(0, 0.5, 2, 0.5),
 	},
 }));
 

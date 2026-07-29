@@ -555,7 +555,7 @@ const CampaignModal = ({
                           : campaign.mediaName}
                       </Button>
                       {campaignEditable && (
-                        <IconButton
+                        <IconButton aria-label="Excluir"
                           onClick={() => setConfirmationOpen(true)}
                           color="secondary"
                         >

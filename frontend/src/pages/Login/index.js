@@ -14,7 +14,7 @@ import { versionSystem } from "../../../package.json";
 import { i18n } from "../../translate/i18n";
 import { nomeEmpresa } from "../../../package.json";
 import { AuthContext } from "../../context/Auth/AuthContext";
-import logo from "../../assets/logo.png";
+import Wordmark from "../../components/Wordmark";
 import {LanguageOutlined} from "@material-ui/icons";
 import {IconButton, Menu, MenuItem} from "@material-ui/core";
 import LanguageControl from "../../components/LanguageControl";
@@ -200,15 +200,17 @@ const Login = () => {
 	return (
 		<div className={classes.root}>
 		<div className={classes.languageControl}>
-			<IconButton edge="start">
-				<LanguageOutlined
-					aria-label="account of current user"
-					aria-controls="menu-appbar"
-					aria-haspopup="true"
-					onClick={handlemenuLanguage}
-					variant="contained"
-					style={{ color: "#555", marginRight:10 }}
-				/>
+			{/* Mesmo defeito do layout: o clique estava no ícone, não no botão,
+			    então o teclado não alcançava o seletor de idioma. */}
+			<IconButton
+				edge="start"
+				aria-label="Escolher idioma"
+				aria-controls="menu-appbar"
+				aria-haspopup="true"
+				onClick={handlemenuLanguage}
+				style={{ color: "#555", marginRight: 10 }}
+			>
+				<LanguageOutlined />
 			</IconButton>
 			<Menu
 				id="menu-appbar-language"
@@ -234,7 +236,7 @@ const Login = () => {
 			<CssBaseline/>
 			<div className={classes.paper}>
 				<div className={classes.logoWrapper}>
-					<img className={classes.logoImg} src={logo} alt="Logo" />
+					<Wordmark size={48} />
 				</div>
 				<form className={classes.form} noValidate onSubmit={handlSubmit}>
 					<TextField

@@ -196,13 +196,76 @@ ERROR: Validation error
 O sistema usa o estilo visual **Editorial Bold**. Decisões já tomadas — não reverter:
 
 - **Fundo geral:** `#F5F3EF` (creme quente)
-- **Cor primária:** `#682EE3` (roxo Destaque-se)
+- **Cor primária:** `#682EE3` (roxo Destaque-se) — **só para ação e estado
+  ativo.** Título, texto e moldura são tinta. Foi o roxo espalhado em tudo que
+  deixou a interface com cara antiga: quando tudo destaca, nada destaca.
 - **Login:** fundo creme, card branco com borda superior roxa de 4px
 - **Sidebar:** fundo branco, borda direita `1px solid #E5E2DA`, sem sombra
+- **Barra superior (2026-07-29):** branca como a sidebar, separada por um fio
+  `chromeBorder`, texto em tinta. **Era roxa sólida** — o traço mais datado da
+  interface. Os ícones herdam a cor da barra; não volte a fixar `color:"white"`
+  neles (era isso que os fazia sumir ao trocar o fundo).
 - **Item ativo no menu:** marcador esquerdo `3px solid #682EE3` + fundo `rgba(104,46,227,0.07)`
-- **Ícones do menu:** emoji (componente `<Ei>`) — não MUI icons
+- **Ícones do menu:** MUI outlined (`DashboardOutlinedIcon` etc.), definidos em
+  `MainListItems.js`. (Este arquivo dizia "emoji, componente `<Ei>`" até
+  2026-07-29 — estava desatualizado, não existe `<Ei>` no código.)
+- **Emoji: nenhum, em lugar nenhum da interface.** Decisão do Fabio em
+  2026-07-29. Emoji renderiza diferente em cada sistema operacional, não aceita
+  cor nem tamanho e destoa de produto B2B. Use ícone MUI outlined. O `©` do
+  rodapé do Signup não conta — é símbolo tipográfico, não emoji.
+  Para conferir antes de commitar:
+  `node -e "const t=require('fs').readFileSync(f,'utf8'); console.log([...t.matchAll(/\p{Extended_Pictographic}/gu)].length)"`
 - **Subheader "Administração":** uppercase 10px, letter-spacing 1.2px
 - **Scrollbars:** 6px, tom creme, sem inset shadow
+
+### Etiquetas: `components/Tag` + `helpers/tagTones`
+
+Toda etiqueta colorida (tag de contato, fila, conexão, usuário) é
+**monocromática**: fundo claro e escrita escura **da mesma cor**. Uma tag
+laranja fica laranja claro com escrita laranja escura.
+
+`helpers/tagTones(cor)` devolve `{ background, text, border }`. Ele converte
+para HSL — RGB não separa matiz de luminosidade —, preserva o matiz e **escurece
+a escrita em laço até atingir 4,5:1 de contraste**. Sem esse laço o amarelo
+parava em 3,6:1. Testado nos 24 matizes da roda: pior caso 4,53:1.
+
+Cinza, preto e branco (saturação < 8%) caem num cinza neutro — forçar saturação
+neles inventaria um matiz que o usuário não escolheu.
+
+**Não crave `color: "#FFF"` numa etiqueta.** A cor de fundo vem do usuário; com
+texto branco fixo, uma tag amarela fica ilegível. Era assim antes, e quatro
+telas disfarçavam com `textShadow: "1px 1px 1px #000"` — um halo preto atrás do
+texto. Nenhuma faz mais isso.
+
+`helpers/contrastColor.js` ficou órfão nessa mudança (devolvia só preto ou
+branco). Está no repositório sem uso.
+
+### A marca: use sempre `components/Wordmark`
+
+Nunca coloque `<img src={logo}>` direto. O componente escolhe o arquivo certo
+conforme o modo e o espaço. `size` é a **altura** em px; a largura acompanha.
+
+| Arquivo em `src/assets/` | Quando | Como foi feito |
+|---|---|---|
+| `destaque-se-logo.png` | modo claro | branco → tinta |
+| `destaque-se-logo-dark.png` | modo escuro | original, só reduzido |
+| `destaque-se-mark.png` | sidebar recolhida | recorte do "D" |
+
+Os três derivam de `brands/atendimento_destaque_se-logo.png` (4000×2000, 876 KB),
+reduzidos para ~813px de largura e recortados na borda do conteúdo — o original
+tem muita área transparente, que faria a logo renderizar pequena dentro de uma
+caixa grande.
+
+**A pegadinha que já custou caro:** na arte original, a palavra "estaque-se" é
+**branca** — medido, 62% dos pixels opacos são `#FFFFFF`. Ela serve para fundo
+escuro e **some em qualquer superfície clara**. Como a interface agora é clara,
+a variante do modo claro tem esse branco convertido em tinta. Se você trocar a
+arte, mantenha os nomes dos arquivos **e garanta que a versão clara tenha o
+texto escuro**, senão a logo desaparece de novo.
+
+`assets/logo.png` é a logo do **atendechat** (produto original) e não deve mais
+ser usada em lugar nenhum — era falha de white-label, visível até na tela de
+login.
 
 ### Onde estão os estilos
 | O que | Arquivo |
@@ -211,6 +274,33 @@ O sistema usa o estilo visual **Editorial Bold**. Decisões já tomadas — não
 | AppBar + Drawer | `frontend/src/layout/index.js` |
 | Itens do menu + emojis | `frontend/src/layout/MainListItems.js` |
 | Página de login | `frontend/src/pages/Login/index.js` |
+
+### Padrão das telas de listagem (2026-07-29)
+
+24 páginas montam o mesmo esqueleto: `MainContainer > MainHeader (Title +
+MainHeaderButtonsWrapper) > Paper > Table`. Mexer nesses componentes
+compartilhados muda todas elas de uma vez.
+
+- **O roxo é da ação, não do texto.** `Title` é tinta escura (`#1A1A1A`),
+  peso 700, e renderiza `<h1>` (era `<h5>` roxo, sem `<h1>` na página). Aceita
+  `subtitle` opcional.
+- **Uma ação primária por tela.** Só ela é `contained color="primary"`, sem
+  ícone. As secundárias são `outlined color="primary"` **com** `startIcon` —
+  o ícone compensa o recuo visual. Contatos tinha 6 botões roxos idênticos e
+  nenhum se destacava.
+- **Toda tabela precisa de estado vazio.** Componente `EmptyState`
+  (`colSpan` = nº de colunas para usar dentro do `TableBody`). Emoji como
+  ícone, pelo mesmo vocabulário da sidebar. O texto diz o próximo passo —
+  nunca "nenhum registro encontrado". Trate busca vazia e lista vazia com
+  textos diferentes.
+- **`TableRowSkeleton` rende 5 linhas** (`rows` para mudar). **Confira o
+  `columns` contra o `<TableHead>`** — várias telas pediam número errado
+  (QueueIntegration pedia 7 numa tabela de 3) e transbordavam.
+- **Ícone de ação sempre com `Tooltip` + `aria-label`.** Um `<svg>` sozinho
+  não diz nada para o mouse nem para o leitor de tela.
+- **Campo de busca:** `variant="outlined" size="small"`, ícone
+  `<SearchIcon fontSize="small" color="disabled" />`. Nada de `color: "gray"`
+  fixo, que ignora o modo escuro.
 
 ---
 

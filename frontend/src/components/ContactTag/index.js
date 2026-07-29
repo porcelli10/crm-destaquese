@@ -1,26 +1,17 @@
-import { makeStyles } from "@material-ui/styles";
 import React from "react";
+import Tag from "../Tag";
 
-const useStyles = makeStyles(theme => ({
-    tag: {
-        padding: "1px 5px",
-        borderRadius: "3px",
-        fontSize: "0.8em",
-        fontWeight: "bold",
-        color: "#FFF",
-        marginRight: "5px",
-        whiteSpace: "nowrap"
-    }
-}));
-
-const ContactTag = ({ tag }) => {
-    const classes = useStyles();
-
-    return (
-        <div className={classes.tag} style={{ backgroundColor: tag.color, marginTop: "2px" }}>
-            {tag.name.toUpperCase()}
-        </div>
-    )
-}
+/**
+ * Tag de contato exibida no ticket. A aparência vive em `components/Tag`, para
+ * que etiqueta de contato, de fila e de conexão sejam a mesma coisa na tela.
+ *
+ * Antes saía daqui `color: "#FFF"` fixo sobre a cor escolhida pelo usuário —
+ * uma tag clara ficava com texto branco em fundo claro.
+ */
+const ContactTag = ({ tag }) => (
+	<Tag color={tag.color} style={{ marginRight: 5, marginTop: 2 }}>
+		{tag.name}
+	</Tag>
+);
 
 export default ContactTag;

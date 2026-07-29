@@ -4,6 +4,7 @@ import React, { useEffect, useState } from "react";
 import toastError from "../../errors/toastError";
 import api from "../../services/api";
 import { i18n } from "../../translate/i18n";
+import tagTones from "../../helpers/tagTones";
 
 export function UsersFilter({ onFiltered, initialUsers }) {
   const [users, setUsers] = useState([]);
@@ -63,9 +64,9 @@ export function UsersFilter({ onFiltered, initialUsers }) {
             <Chip
               variant="outlined"
               style={{
-                backgroundColor: "#bfbfbf",
-                textShadow: "1px 1px 1px #000",
-                color: "white",
+                backgroundColor: tagTones("#BFBFBF").background,
+                color: tagTones("#BFBFBF").text,
+                borderColor: tagTones("#BFBFBF").border,
               }}
               label={option.name}
               {...getUserProps({ index })}

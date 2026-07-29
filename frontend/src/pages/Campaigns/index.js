@@ -31,6 +31,8 @@ import Title from "../../components/Title";
 
 import api from "../../services/api";
 import { i18n } from "../../translate/i18n";
+import EmptyState from "../../components/EmptyState";
+import SendOutlinedIcon from "@material-ui/icons/SendOutlined";
 import TableRowSkeleton from "../../components/TableRowSkeleton";
 import CampaignModal from "../../components/CampaignModal";
 import ConfirmationModal from "../../components/ConfirmationModal";
@@ -90,7 +92,7 @@ const useStyles = makeStyles((theme) => ({
   mainPaper: {
     flex: 1,
     padding: theme.spacing(1),
-    overflowY: "scroll",
+    overflowY: "auto",
     ...theme.scrollbarStyles,
   },
 }));
@@ -274,6 +276,8 @@ const Campaigns = () => {
             <Grid spacing={2} container>
               <Grid xs={6} sm={6} item>
                 <TextField
+                  variant="outlined"
+                  size="small"
                   fullWidth
                   placeholder={i18n.t("campaigns.searchPlaceholder")}
                   type="search"
@@ -282,7 +286,7 @@ const Campaigns = () => {
                   InputProps={{
                     startAdornment: (
                       <InputAdornment position="start">
-                        <SearchIcon style={{ color: "gray" }} />
+                        <SearchIcon fontSize="small" color="disabled" />
                       </InputAdornment>
                     ),
                   }}
@@ -380,7 +384,7 @@ const Campaigns = () => {
                         <PlayCircleOutlineIcon />
                       </IconButton>
                     )}
-                    <IconButton
+                    <IconButton aria-label="Ver relatório da campanha"
                       onClick={() =>
                         history.push(`/campaign/${campaign.id}/report`)
                       }
@@ -388,14 +392,14 @@ const Campaigns = () => {
                     >
                       <DescriptionIcon />
                     </IconButton>
-                    <IconButton
+                    <IconButton aria-label="Editar campanha"
                       size="small"
                       onClick={() => handleEditCampaign(campaign)}
                     >
                       <EditIcon />
                     </IconButton>
 
-                    <IconButton
+                    <IconButton aria-label="Excluir campanha"
                       size="small"
                       onClick={(e) => {
                         setConfirmModalOpen(true);
@@ -407,7 +411,21 @@ const Campaigns = () => {
                   </TableCell>
                 </TableRow>
               ))}
-              {loading && <TableRowSkeleton columns={8} />}
+              {/* 7 colunas na tabela — o skeleton pedia 8. */}
+              {loading && <TableRowSkeleton columns={7} />}
+              {!loading && campaigns.length === 0 && (
+                <EmptyState
+                  colSpan={7}
+                  icon={<SendOutlinedIcon />}
+                  title="Nenhuma campanha criada"
+                  description="Campanhas disparam uma mensagem para uma lista de contatos, no ritmo que você definir."
+                  action={
+                    <Button variant="contained" color="primary" onClick={handleOpenCampaignModal}>
+                      {i18n.t("campaigns.buttons.add")}
+                    </Button>
+                  }
+                />
+              )}
             </>
           </TableBody>
         </Table>

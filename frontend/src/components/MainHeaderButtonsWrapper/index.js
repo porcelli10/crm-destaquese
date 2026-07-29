@@ -6,9 +6,13 @@ const useStyles = makeStyles(theme => ({
 	MainHeaderButtonsWrapper: {
 		flex: "none",
 		marginLeft: "auto",
-		"& > *": {
-			margin: theme.spacing(1),
-		},
+		display: "flex",
+		alignItems: "center",
+		flexWrap: "wrap",
+		justifyContent: "flex-end",
+		// `gap` no lugar da margem em cada filho: a margem antiga também empurrava
+		// as bordas do grupo, desalinhando os botões em relação ao título.
+		gap: theme.spacing(1),
 	},
 }));
 
