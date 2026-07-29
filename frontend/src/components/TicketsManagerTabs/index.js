@@ -1,4 +1,4 @@
-import React, { useContext, useEffect, useRef, useState } from "react";
+import React, { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useHistory } from "react-router-dom";
 
 import { makeStyles } from "@material-ui/core/styles";
@@ -179,6 +179,24 @@ const TicketsManagerTabs = () => {
    * Efeito colateral a saber: se alguém renomear a tag, a aba fica vazia.
    */
   const [supportTagId, setSupportTagId] = useState(null);
+
+  /*
+   * REFERÊNCIA ESTÁVEL, e isto não é detalhe de estilo.
+   *
+   * Escrever o array direto no JSX — `tags={[supportTagId]}` — cria uma
+   * referência NOVA a cada render. O TicketsListCustom tem `tags` e
+   * `excludeTags` nas dependências do
+   * efeito que dá RESET na lista — com referência sempre nova, o efeito
+   * disparava a cada render, limpava a lista, provocava novo render e entrava
+   * em laço. Resultado: a aba Aguardando ficava permanentemente vazia e a API
+   * era chamada sem parar.
+   *
+   * O useMemo prende a referência ao id da tag, que só muda uma vez.
+   */
+  const supportTags = useMemo(
+    () => (supportTagId ? [supportTagId] : undefined),
+    [supportTagId]
+  );
 
   useEffect(() => {
     let ativo = true;
@@ -420,7 +438,7 @@ const TicketsManagerTabs = () => {
             selectedQueueIds={selectedQueueIds}
             // Tickets com a tag Suporte saem daqui e vão para a aba Suporte,
             // senão o mesmo atendimento apareceria em dois lugares esperando.
-            excludeTags={supportTagId ? [supportTagId] : undefined}
+            excludeTags={supportTags}
             updateCount={(val) => setPendingCount(val)}
             style={applyPanelStyle("pending")}
           />
@@ -433,7 +451,7 @@ const TicketsManagerTabs = () => {
               isGroup="false"
               showAll={showAllTickets}
               selectedQueueIds={selectedQueueIds}
-              tags={[supportTagId]}
+              tags={supportTags}
               updateCount={(val) => setSupportCount(val)}
               style={applyPanelStyle("support")}
             />
