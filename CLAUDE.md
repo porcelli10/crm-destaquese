@@ -366,6 +366,11 @@ Sidebar: item "Relatórios" logo abaixo do Dashboard.
 
 ### O tempo NÃO sai do TicketTraking — sai da mensagem
 
+> Vale para o **Dashboard também** (2026-07-30). A conta mora em
+> `services/ReportService/messageTimes.ts` e as duas telas a importam — duas
+> implementações da mesma métrica divergem, e o sistema mostrando tempos médios
+> diferentes em duas telas é pior do que ter uma tela só.
+
 Quem atende nesta operação é um agente de IA. O ticket vira `open` **sem
 atendente** e quase nunca é fechado. Conferido na base de produção em
 2026-07-30, empresa 3, 392 atendimentos:
@@ -416,6 +421,37 @@ A página rola inteira (`scrollArea`), diferente das outras telas de listagem
 onde só a tabela rola: com filtros, resumo e três gráficos acima dela, uma
 tabela de altura fixa sobraria uns poucos pixels. O `MainContainer` não foi
 tocado.
+
+---
+
+## Dashboard — o que mudou em 2026-07-30
+
+Os dois cartões de tempo (**T.M. de Conversa** e **T.M. de Espera**) foram
+substituídos por **Tempo até a 1ª resposta** e **Tempo até o encerramento**,
+ambos medianas vindas de `messageTimes.ts`, com a amostra ao lado.
+
+O que estava errado, medido na produção:
+
+- **O filtro de período cortava por colunas vazias.** `date_from` filtrava
+  `tt."queuedAt"` e `date_to` filtrava `tt."finishedAt"` — nulos em 406 e 394
+  de 408 trakings. Abrindo o painel no mês corrente, o filtro descartava quase
+  tudo: "finalizados" caía de 13 para **2** e os dois tempos vinham nulos.
+  Agora o corte é por `t."createdAt"`, a única data que sempre existe.
+- **`formatTime(null)` inventava um zero.** Fazia
+  `moment().startOf("day").add(null)` e devolvia **"00h 00m"** — os dois
+  cartões mostravam isso o tempo todo. Quem formata agora é
+  `helpers/reports.formatDuration`, compartilhado com Relatórios, que devolve
+  travessão quando não há dado.
+- A tabela de atendentes usa a mesma CTE e estava quase vazia pelo mesmo
+  motivo; voltou a ter dados.
+
+`avgSupportTime` e `avgWaitTime` continuam no retorno (a tabela de atendentes
+depende da CTE), mas **não são mais exibidos**. Não os coloque de volta num
+cartão: `avgWaitTime` é estruturalmente nulo nesta operação.
+
+O período vai como literal SQL, não como replacement `?`: a mesma condição
+entra em dois pontos da consulta e a ordem posicional dos `?` não sobreviveria
+a isso. Os valores passam por `isDate()` e `Number()` antes.
 
 ---
 

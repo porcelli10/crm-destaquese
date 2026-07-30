@@ -123,6 +123,11 @@ const messages = {
           newContacts: "Novos contatos",
           averageTalkTime: "T.M. de Conversa",
           averageWaitTime: "T.M. de Espera",
+          firstResponse: "Tempo até a 1ª resposta",
+          resolution: "Tempo até o encerramento",
+          median: "mediana",
+          sample: "sobre {{n}} atendimentos",
+          noSample: "sem dado no período",
         },
         buttons: {
           filter: "Filtrar",

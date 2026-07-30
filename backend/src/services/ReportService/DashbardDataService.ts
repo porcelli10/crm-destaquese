@@ -1,8 +1,8 @@
 /* eslint-disable import/no-extraneous-dependencies */
 /* eslint-disable camelcase */
 import { QueryTypes } from "sequelize";
-import * as _ from "lodash";
 import sequelize from "../../database";
+import { messageTimesCtes, messageTimesSelect } from "./messageTimes";
 
 export interface DashboardData {
   counters: any;
@@ -15,12 +15,58 @@ export interface Params {
   date_to?: string;
 }
 
+const isDate = (value: any): boolean =>
+  typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value);
+
 export default async function DashboardDataService(
   companyId: string | number,
   params: Params
 ): Promise<DashboardData> {
+  /**
+   * O período corta pela ABERTURA do ticket.
+   *
+   * Antes cortava por `tt."queuedAt"` (início) e `tt."finishedAt"` (fim), e as
+   * duas colunas estão praticamente vazias nesta operação: na conferência de
+   * 2026-07-30, 2 de 408 trakings tinham `queuedAt` e 14 tinham `finishedAt`.
+   * O efeito era o filtro descartar quase tudo — abrindo o painel no mês
+   * corrente, "finalizados" caía de 14 para 2 e os dois tempos vinham nulos,
+   * que a tela mostrava como "00h 00m".
+   *
+   * Vai como literal, e não como replacement `?`, porque a mesma condição
+   * precisa entrar em dois pontos da consulta e a ordem posicional dos `?`
+   * não sobreviveria a isso. Os valores são validados antes.
+   */
+  const periodSql = (alias: string): string => {
+    const col = `${alias}."createdAt"`;
+    const parts: string[] = [];
+
+    if (params.days !== undefined && params.days !== null) {
+      const days = parseInt(`${params.days}`.replace(/\D/g, ""), 10);
+      if (Number.isInteger(days) && days > 0) {
+        parts.push(`and ${col} >= (now() - interval '${days} days')`);
+      }
+    }
+    if (isDate(params.date_from)) {
+      parts.push(`and ${col} >= '${params.date_from} 00:00:00-03:00'`);
+    }
+    if (isDate(params.date_to)) {
+      parts.push(`and ${col} <= '${params.date_to} 23:59:59.999-03:00'`);
+    }
+
+    return parts.join(" ");
+  };
+
   const query = `
     with
+    -- Os tickets do período, para os tempos medidos por mensagem. Corta por
+    -- t."createdAt" porque é a única data que sempre existe — ver o comentário
+    -- do filtro, no fim deste arquivo.
+    filtered as (
+      select t."id", t."createdAt"
+      from "Tickets" t
+      where t."companyId" = ${Number(companyId)} ${periodSql("t")}
+    ),
+    ${messageTimesCtes("filtered")},
     traking as (
       select
         c.name "companyName",
@@ -54,6 +100,11 @@ export default async function DashboardDataService(
     ),
     counters as (
       select
+${messageTimesSelect()},
+        -- Herdados do TicketTraking. Não são exibidos desde 2026-07-30: nesta
+        -- operação a IA atende e o traking fica vazio, então "waitTime" é
+        -- sempre nulo e "supportTime" descreve ~3% dos atendimentos. Ficam no
+        -- retorno porque a tabela de atendentes usa a mesma CTE.
         (select avg("supportTime") from traking where "supportTime" > 0) "avgSupportTime",
         (select avg("waitTime") from traking where "waitTime" > 0) "avgWaitTime",
         (
@@ -110,27 +161,11 @@ export default async function DashboardDataService(
       (select coalesce(json_agg(a.*), '[]')::jsonb from attedants a) attendants;
   `;
 
-  let where = 'where tt."companyId" = ?';
-  const replacements: any[] = [companyId];
+  // Mesma condição de período da CTE `filtered`, agora sobre o ticket do join
+  // (`t`) e não sobre as datas do traking.
+  const where = `where tt."companyId" = ${Number(companyId)} ${periodSql("t")}`;
 
-  if (_.has(params, "days")) {
-    where += ` and tt."queuedAt" >= (now() - '? days'::interval)`;
-    replacements.push(parseInt(`${params.days}`.replace(/\D/g, ""), 10));
-  }
-
-  if (_.has(params, "date_from")) {
-    where += ` and tt."queuedAt" >= ?`;
-    replacements.push(`${params.date_from} 00:00:00`);
-  }
-
-  if (_.has(params, "date_to")) {
-    where += ` and tt."finishedAt" <= ?`;
-    replacements.push(`${params.date_to} 23:59:59`);
-  }
-
-  replacements.push(companyId);
-  replacements.push(companyId);
-  replacements.push(companyId);
+  const replacements: any[] = [companyId, companyId, companyId];
 
   const finalQuery = query.replace("-- filterPeriod", where);
 

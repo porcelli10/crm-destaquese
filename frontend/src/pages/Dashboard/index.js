@@ -35,6 +35,7 @@ import { isEmpty } from "lodash";
 import moment from "moment";
 import { ChartsDate } from "./ChartsDate";
 import { i18n } from "../../translate/i18n";
+import { formatDuration } from "../../helpers/reports";
 
 const useStyles = makeStyles((theme) => ({
   // Removidas 15 classes mortas — card1..card9 (fundo roxo, texto #eee) viviam
@@ -97,6 +98,11 @@ const useStyles = makeStyles((theme) => ({
     fontWeight: 700,
     lineHeight: 1.1,
     color: theme.palette.type === "dark" ? "#FFF" : "#2A2A33",
+  },
+  metricHint: {
+    fontSize: 11,
+    marginTop: 3,
+    color: theme.palette.type === "dark" ? "#8A8A95" : "#8A8A8A",
   },
 }));
 
@@ -178,14 +184,12 @@ const Dashboard = () => {
     setLoading(false);
   }
 
-  function formatTime(minutes) {
-    return moment()
-      .startOf("day")
-      .add(minutes, "minutes")
-      .format("HH[h] mm[m]");
-  }
+  // `formatTime` saiu daqui: fazia moment().add(minutes) e, com `minutes`
+  // nulo, devolvia "00h 00m" — um zero inventado onde não havia dado. Quem
+  // formata agora é `helpers/reports.formatDuration`, compartilhado com a tela
+  // de Relatórios, que devolve travessão quando não há o que mostrar.
 
-  const MetricCard = ({ label, value, icon, color }) => (
+  const MetricCard = ({ label, value, hint, icon, color }) => (
     <Grid item xs={12} sm={6} md={4}>
       <Paper className={classes.metricPaper} elevation={0}>
         <div className={classes.iconBadge} style={{ backgroundColor: `${color}1A` }}>
@@ -194,10 +198,25 @@ const Dashboard = () => {
         <div>
           <Typography className={classes.metricLabel}>{label}</Typography>
           <Typography className={classes.metricValue}>{value}</Typography>
+          {hint && (
+            <Typography className={classes.metricHint}>{hint}</Typography>
+          )}
         </div>
       </Paper>
     </Grid>
   );
+
+  // A amostra fica ao lado do número: uma mediana sobre 5 atendimentos e uma
+  // sobre 254 não valem a mesma coisa, e sem isso as duas parecem iguais.
+  const sampleHint = (count) =>
+    count
+      ? `${i18n.t("dashboard.counters.median")}, ${i18n.t(
+          "dashboard.counters.sample",
+          // `n` e não `count`: no i18next, `count` liga a máquina de plural e
+          // faz a chave procurar variantes que não existem aqui.
+          { n: count }
+        )}`
+      : i18n.t("dashboard.counters.noSample");
 
     const GetContacts = (all) => {
     let props = {};
@@ -347,19 +366,26 @@ const Dashboard = () => {
           />
 
           
-          {/* T.M. DE ATENDIMENTO */}
+          {/* TEMPO ATE A 1a RESPOSTA
+              Substituiu "T.M. de Conversa" e "T.M. de Espera", que vinham do
+              TicketTraking. Nesta operação quem atende é um agente de IA: o
+              ticket vira "open" sem atendente e quase nunca é fechado, então o
+              traking fica vazio e os dois cartões mostravam "00h 00m". Agora a
+              conta é feita sobre as mensagens — ver messageTimes.ts no backend. */}
           <MetricCard
-            label={i18n.t("dashboard.counters.averageTalkTime")}
-            value={formatTime(counters.avgSupportTime)}
-            icon={<AccessAlarmIcon />}
+            label={i18n.t("dashboard.counters.firstResponse")}
+            value={formatDuration(counters.firstResponseMedian)}
+            hint={sampleHint(counters.firstResponseSample)}
+            icon={<TimerIcon />}
             color="#682EE3"
           />
 
-          {/* T.M. DE ESPERA */}
+          {/* TEMPO ATE O ENCERRAMENTO */}
           <MetricCard
-            label={i18n.t("dashboard.counters.averageWaitTime")}
-            value={formatTime(counters.avgWaitTime)}
-            icon={<TimerIcon />}
+            label={i18n.t("dashboard.counters.resolution")}
+            value={formatDuration(counters.resolutionMedian)}
+            hint={sampleHint(counters.resolutionSample)}
+            icon={<AccessAlarmIcon />}
             color="#682EE3"
           />
 		  

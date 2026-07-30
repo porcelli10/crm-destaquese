@@ -122,6 +122,11 @@ const messages = {
 					newContacts: "New contacts",
 					averageTalkTime: "Avg. Talk Time",
 					averageWaitTime: "Avg. Wait Time",
+					firstResponse: "Time to first reply",
+					resolution: "Time to close",
+					median: "median",
+					sample: "over {{n}} conversations",
+					noSample: "no data in the period",
 				},
 				buttons: {
 					filter: "Filter",
