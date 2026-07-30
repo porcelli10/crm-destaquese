@@ -106,6 +106,41 @@ const useStyles = makeStyles((theme) => ({
     // styled-components injeta depois do JSS, entao layout aqui precisa de
     // `!important` para vencer o estilo da biblioteca.
 
+    // 0) A barra HORIZONTAL do quadro.
+    //
+    //    Era a padrao do navegador — larga, cinza e encostada no rodape —
+    //    enquanto as barras verticais das colunas ja tinham tratamento proprio
+    //    logo abaixo. O contraste entre as duas era o que saltava aos olhos.
+    //
+    //    Fica um pouco mais alta que a vertical (10px contra 8px) de proposito:
+    //    barra horizontal e arrastada com o cursor mais vezes que a vertical,
+    //    que quase sempre e rolada pela roda do mouse.
+    ".react-trello-board": {
+      // Sem isto, passar do fim do quadro no trackpad dispara o "voltar" do
+      // navegador e o atendente perde a tela.
+      overscrollBehaviorX: "contain",
+      "&::-webkit-scrollbar": {
+        height: 10,
+      },
+      "&::-webkit-scrollbar-track": {
+        backgroundColor:
+          theme.palette.type === "light" ? "rgba(0,0,0,0.05)" : "rgba(255,255,255,0.05)",
+        borderRadius: 5,
+      },
+      "&::-webkit-scrollbar-thumb": {
+        backgroundColor: theme.palette.type === "light" ? "#B5AEA1" : "#55556B",
+        borderRadius: 5,
+      },
+      "&::-webkit-scrollbar-thumb:hover": {
+        backgroundColor: theme.palette.type === "light" ? "#968D7E" : "#6B6B85",
+      },
+      scrollbarWidth: "thin",
+      scrollbarColor:
+        theme.palette.type === "light"
+          ? "#B5AEA1 rgba(0,0,0,0.05)"
+          : "#55556B rgba(255,255,255,0.05)",
+    },
+
     // 1) Da altura ao contêiner intermediario, senao o 100% da coluna nao tem
     //    contra o que resolver.
     ".react-trello-board > div": {
@@ -277,7 +312,20 @@ const Kanban = () => {
   useEffect(() => {
     const el = boardWrapRef.current;
     if (!el) return;
-    const medir = () => setAlturaColuna(el.clientHeight);
+
+    // A barra horizontal do quadro vive DENTRO da caixa dele. Medindo só o
+    // `clientHeight` do embrulho, a coluna ficava com a altura cheia e a barra
+    // passava por cima do rodapé dela — era isso que fazia a rolagem parecer
+    // colada no conteúdo.
+    //
+    // `offsetHeight - clientHeight` dá a altura real da barra e vale zero
+    // quando não há transbordo, então não sobra faixa vazia num quadro que
+    // cabe na tela.
+    const medir = () => {
+      const board = el.querySelector(".react-trello-board");
+      const barra = board ? board.offsetHeight - board.clientHeight : 0;
+      setAlturaColuna(el.clientHeight - barra);
+    };
     medir();
     // Acompanha redimensionamento da janela e abrir/fechar da sidebar.
     if (typeof ResizeObserver === "undefined") {
@@ -286,6 +334,17 @@ const Kanban = () => {
     }
     const ro = new ResizeObserver(medir);
     ro.observe(el);
+
+    // O quadro também: a barra só aparece quando entram colunas suficientes
+    // para transbordar, e nesse instante quem muda de tamanho é a caixa de
+    // conteúdo DELE, não a do embrulho. Sem observar aqui, a primeira medição
+    // (feita com o quadro ainda vazio) ficaria valendo para sempre.
+    //
+    // Não há risco de laço: a altura da coluna não influi no transbordo
+    // horizontal, que depende da largura e do número de colunas.
+    const board = el.querySelector(".react-trello-board");
+    if (board) ro.observe(board);
+
     return () => ro.disconnect();
   }, []);
 
