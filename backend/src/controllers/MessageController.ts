@@ -8,6 +8,7 @@ import Queue from "../models/Queue";
 import User from "../models/User";
 import Whatsapp from "../models/Whatsapp";
 import formatBody from "../helpers/Mustache";
+import { logger } from "../utils/logger";
 
 import ListMessagesService from "../services/MessageServices/ListMessagesService";
 import ShowTicketService from "../services/TicketServices/ShowTicketService";
@@ -175,6 +176,14 @@ export const send = async (req: Request, res: Response): Promise<Response> => {
     }
 
     if (messageData.closeTicket) {
+      // Quem chama a API externa (o agente de IA, hoje) pode pedir o
+      // fechamento junto com a mensagem. Sem este log não havia como saber que
+      // um ticket foi fechado por aqui: o atendente via a conversa voltar para
+      // Aguardando/Suporte na próxima mensagem do cliente e parecia que o
+      // aceite nunca tinha acontecido.
+      logger.info(
+        `API externa pediu closeTicket no ticket ${ticket.id} (empresa ${companyId})`
+      );
       setTimeout(async () => {
         await UpdateTicketService({
           ticketId: ticket.id,
