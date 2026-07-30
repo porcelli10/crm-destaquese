@@ -1,5 +1,6 @@
 import Ticket from "../../models/Ticket";
 import UpdateTicketService from "./UpdateTicketService";
+import DispatchTicketAcceptedWebhook from "./DispatchTicketAcceptedWebhook";
 import { logger } from "../../utils/logger";
 
 /**
@@ -41,6 +42,21 @@ const AcceptTicketFromPhoneReply = async (
   await ticket.reload();
 
   if (ticket.status === "open") {
+    // O `ticket.accepted` — o evento que PAUSA o agente de IA — só é disparado
+    // pelo UpdateTicketService na transição exata `pending -> open`. Ao tirar o
+    // guard de status, `closed -> open` passou a ser alcançável (resposta pelo
+    // celular numa conversa já encerrada) e cairia fora daquele if: o ticket
+    // abriria e o agente continuaria ativo com um humano respondendo.
+    //
+    // Aqui só completamos o que faltou. Em `pending -> open` não repetimos o
+    // disparo — quem manda continua sendo o UpdateTicketService.
+    if (anterior !== "pending") {
+      await DispatchTicketAcceptedWebhook(ticket, companyId);
+      logger.info(
+        `${canal}: ticket.accepted disparado para o ticket ${ticket.id} (${anterior} -> open, transição que o UpdateTicketService não cobre)`
+      );
+    }
+
     logger.info(
       `${canal}: ticket ${ticket.id} aceito pela resposta no celular (${anterior} -> open)`
     );
