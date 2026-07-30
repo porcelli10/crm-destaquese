@@ -43,6 +43,7 @@ import uazapiWebhookRoutes from "./uazapiWebhookRoutes";
 import kanbanAutomationRoutes from "./kanbanAutomationRoutes";
 import kanbanCustomFieldRoutes from "./kanbanCustomFieldRoutes";
 import serviceOrderRoutes from "./serviceOrderRoutes";
+import reportRoutes from "./reportRoutes";
 const routes = Router();
 
 routes.use(userRoutes);
@@ -104,5 +105,8 @@ routes.use(kanbanCustomFieldRoutes);
 
 // Ordens de Serviço (O.S.)
 routes.use(serviceOrderRoutes);
+
+// Relatórios (atendimentos, com filtro por etiqueta/fila/atendente/canal)
+routes.use(reportRoutes);
 
 export default routes;

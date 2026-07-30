@@ -1,0 +1,316 @@
+import React, { useCallback, useEffect, useState } from "react";
+import { toast } from "react-toastify";
+import moment from "moment";
+
+import Paper from "@material-ui/core/Paper";
+import Table from "@material-ui/core/Table";
+import TableBody from "@material-ui/core/TableBody";
+import TableCell from "@material-ui/core/TableCell";
+import TableHead from "@material-ui/core/TableHead";
+import TableRow from "@material-ui/core/TableRow";
+import Button from "@material-ui/core/Button";
+import Typography from "@material-ui/core/Typography";
+import { makeStyles } from "@material-ui/core/styles";
+
+import AssessmentOutlinedIcon from "@material-ui/icons/AssessmentOutlined";
+import BackspaceOutlinedIcon from "@material-ui/icons/BackspaceOutlined";
+
+import MainContainer from "../../components/MainContainer";
+import MainHeader from "../../components/MainHeader";
+import MainHeaderButtonsWrapper from "../../components/MainHeaderButtonsWrapper";
+import Title from "../../components/Title";
+import EmptyState from "../../components/EmptyState";
+import TableRowSkeleton from "../../components/TableRowSkeleton";
+import ButtonWithSpinner from "../../components/ButtonWithSpinner";
+import Tag from "../../components/Tag";
+
+import api from "../../services/api";
+import toastError from "../../errors/toastError";
+import Filters from "./Filters";
+import Summary from "./Summary";
+import {
+  statusLabel,
+  statusColor,
+  formatDuration,
+  formatDateTime,
+} from "../../helpers/reports";
+
+const COLUMNS = 9;
+
+const defaultFilters = () => ({
+  // Mês corrente: é o recorte que o gestor pede primeiro, e evita abrir a tela
+  // varrendo a base inteira.
+  dateFrom: moment().startOf("month").format("YYYY-MM-DD"),
+  dateTo: moment().format("YYYY-MM-DD"),
+  status: "",
+  tagMode: "any",
+  tags: [],
+  queues: [],
+  users: [],
+  whatsapps: [],
+});
+
+const useStyles = makeStyles((theme) => ({
+  mainPaper: {
+    flex: 1,
+    padding: theme.spacing(1),
+    overflowY: "auto",
+    ...theme.scrollbarStyles,
+  },
+  contactCell: {
+    lineHeight: 1.3,
+  },
+  contactNumber: {
+    fontSize: "0.75rem",
+    color: theme.palette.type === "light" ? "#6B6B6B" : "#A5A5A5",
+  },
+  tagList: {
+    display: "flex",
+    flexWrap: "wrap",
+    gap: 4,
+  },
+  statusDot: {
+    display: "inline-block",
+    width: 8,
+    height: 8,
+    borderRadius: "50%",
+    marginRight: 6,
+    verticalAlign: "middle",
+  },
+  muted: {
+    color: theme.palette.type === "light" ? "#8A8A8A" : "#7A7A85",
+  },
+}));
+
+const Reports = () => {
+  const classes = useStyles();
+
+  const [draft, setDraft] = useState(defaultFilters);
+  const [applied, setApplied] = useState(defaultFilters);
+  const [pageNumber, setPageNumber] = useState(1);
+  // Clicar em "Aplicar filtros" sem mexer em nada tem que recarregar mesmo
+  // assim — é como o usuário atualiza os números do dia.
+  const [refreshKey, setRefreshKey] = useState(0);
+
+  const [rows, setRows] = useState([]);
+  const [summary, setSummary] = useState(null);
+  const [hasMore, setHasMore] = useState(false);
+  const [loading, setLoading] = useState(false);
+
+  const fetchReport = useCallback(async () => {
+    setLoading(true);
+    try {
+      const { data } = await api.get("/reports/tickets", {
+        params: {
+          dateFrom: applied.dateFrom || undefined,
+          dateTo: applied.dateTo || undefined,
+          status: applied.status || undefined,
+          tagMode: applied.tagMode,
+          tagIds: applied.tags.map((tag) => tag.id),
+          queueIds: applied.queues.map((queue) => queue.id),
+          userIds: applied.users.map((user) => user.id),
+          whatsappIds: applied.whatsapps.map((whatsApp) => whatsApp.id),
+          pageNumber,
+        },
+      });
+
+      // Página 1 troca a lista; as seguintes empilham (rolagem infinita).
+      setRows((prev) =>
+        pageNumber === 1 ? data.tickets : [...prev, ...data.tickets]
+      );
+      setSummary(data.summary);
+      setHasMore(data.hasMore);
+    } catch (err) {
+      toastError(err);
+    } finally {
+      setLoading(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [applied, pageNumber, refreshKey]);
+
+  useEffect(() => {
+    fetchReport();
+  }, [fetchReport]);
+
+  const handleApply = () => {
+    if (
+      draft.dateFrom &&
+      draft.dateTo &&
+      moment(draft.dateFrom).isAfter(moment(draft.dateTo))
+    ) {
+      toast.error("A data inicial não pode ser depois da data final.");
+      return;
+    }
+
+    setPageNumber(1);
+    setApplied(draft);
+    setRefreshKey((prev) => prev + 1);
+  };
+
+  const handleClear = () => {
+    const cleared = defaultFilters();
+    setDraft(cleared);
+    setPageNumber(1);
+    setApplied(cleared);
+    setRefreshKey((prev) => prev + 1);
+  };
+
+  const handleScroll = (e) => {
+    if (!hasMore || loading) return;
+    const { scrollTop, scrollHeight, clientHeight } = e.currentTarget;
+    if (scrollHeight - (scrollTop + 100) < clientHeight) {
+      setPageNumber((prev) => prev + 1);
+    }
+  };
+
+  const isFiltered =
+    applied.tags.length > 0 ||
+    applied.queues.length > 0 ||
+    applied.users.length > 0 ||
+    applied.whatsapps.length > 0 ||
+    !!applied.status;
+
+  return (
+    <MainContainer>
+      <MainHeader>
+        <Title subtitle="Atendimentos por período, etiqueta, fila, atendente e canal.">
+          Relatórios
+        </Title>
+        <MainHeaderButtonsWrapper>
+          <Button
+            variant="outlined"
+            color="primary"
+            startIcon={<BackspaceOutlinedIcon />}
+            onClick={handleClear}
+          >
+            Limpar
+          </Button>
+          <ButtonWithSpinner
+            loading={loading}
+            variant="contained"
+            color="primary"
+            onClick={handleApply}
+          >
+            Aplicar filtros
+          </ButtonWithSpinner>
+        </MainHeaderButtonsWrapper>
+      </MainHeader>
+
+      <Filters values={draft} onChange={setDraft} />
+
+      <Summary summary={summary} />
+
+      <Paper
+        className={classes.mainPaper}
+        variant="outlined"
+        onScroll={handleScroll}
+      >
+        <Table size="small">
+          <TableHead>
+            <TableRow>
+              <TableCell>Contato</TableCell>
+              <TableCell>Conexão</TableCell>
+              <TableCell>Fila</TableCell>
+              <TableCell>Atendente</TableCell>
+              <TableCell>Etiquetas</TableCell>
+              <TableCell>Situação</TableCell>
+              <TableCell align="center">Aberto em</TableCell>
+              <TableCell align="center">Espera</TableCell>
+              <TableCell align="center">Duração</TableCell>
+            </TableRow>
+          </TableHead>
+          <TableBody>
+            {rows.map((row) => (
+              <TableRow key={row.id} hover>
+                <TableCell className={classes.contactCell}>
+                  <div>{row.contactName || "—"}</div>
+                  <div className={classes.contactNumber}>
+                    {row.contactNumber}
+                  </div>
+                </TableCell>
+                <TableCell>{row.whatsappName || "—"}</TableCell>
+                <TableCell>
+                  {row.queueName ? (
+                    <Tag color={row.queueColor || "#BFBFBF"}>
+                      {row.queueName}
+                    </Tag>
+                  ) : (
+                    <span className={classes.muted}>Sem fila</span>
+                  )}
+                </TableCell>
+                <TableCell>
+                  {row.userName || (
+                    <span className={classes.muted}>Sem atendente</span>
+                  )}
+                </TableCell>
+                <TableCell>
+                  {row.tags.length ? (
+                    <div className={classes.tagList}>
+                      {row.tags.map((tag) => (
+                        <Tag key={tag.id} color={tag.color}>
+                          {tag.name}
+                        </Tag>
+                      ))}
+                    </div>
+                  ) : (
+                    <span className={classes.muted}>—</span>
+                  )}
+                </TableCell>
+                <TableCell>
+                  <span
+                    className={classes.statusDot}
+                    style={{ backgroundColor: statusColor(row.status) }}
+                  />
+                  {statusLabel(row.status)}
+                </TableCell>
+                <TableCell align="center">
+                  {formatDateTime(row.createdAt)}
+                </TableCell>
+                <TableCell align="center">
+                  {formatDuration(row.waitTime)}
+                </TableCell>
+                <TableCell align="center">
+                  {formatDuration(row.supportTime)}
+                </TableCell>
+              </TableRow>
+            ))}
+
+            {loading && <TableRowSkeleton columns={COLUMNS} />}
+
+            {!loading && rows.length === 0 && (
+              <EmptyState
+                colSpan={COLUMNS}
+                icon={<AssessmentOutlinedIcon />}
+                title={
+                  isFiltered
+                    ? "Nenhum atendimento com esses filtros"
+                    : "Nenhum atendimento no período"
+                }
+                description={
+                  isFiltered
+                    ? "Tire uma etiqueta ou amplie o período para ver mais resultados."
+                    : "Escolha outro intervalo de datas para ver o histórico de atendimentos."
+                }
+              />
+            )}
+          </TableBody>
+        </Table>
+
+        {!loading && rows.length > 0 && (
+          <Typography
+            variant="body2"
+            align="center"
+            className={classes.muted}
+            style={{ padding: 12, fontSize: "0.75rem" }}
+          >
+            {hasMore
+              ? `Mostrando ${rows.length} de ${summary?.total ?? 0} atendimentos — role para carregar mais.`
+              : `${rows.length} de ${summary?.total ?? 0} atendimentos.`}
+          </Typography>
+        )}
+      </Paper>
+    </MainContainer>
+  );
+};
+
+export default Reports;

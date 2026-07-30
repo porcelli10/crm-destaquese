@@ -11,6 +11,7 @@ import ExpandLessIcon from "@material-ui/icons/ExpandLess";
 import ExpandMoreIcon from "@material-ui/icons/ExpandMore";
 
 import DashboardOutlinedIcon from "@material-ui/icons/DashboardOutlined";
+import AssessmentOutlinedIcon from "@material-ui/icons/AssessmentOutlined";
 import QuestionAnswerOutlinedIcon from "@material-ui/icons/QuestionAnswerOutlined";
 import ViewColumnOutlinedIcon from "@material-ui/icons/ViewColumnOutlined";
 import FlashOnOutlinedIcon from "@material-ui/icons/FlashOnOutlined";
@@ -364,6 +365,20 @@ const MainListItems = (props) => {
             to="/"
             primary="Dashboard"
             icon={<DashboardOutlinedIcon />}
+          />
+        )}
+      />
+
+      {/* Mesma permissão do Dashboard: o relatório cruza o atendimento da
+          empresa inteira, e o backend recusa quem não é admin. */}
+      <Can
+        role={user.profile}
+        perform="dashboard:view"
+        yes={() => (
+          <ListItemLink
+            to="/reports"
+            primary="Relatórios"
+            icon={<AssessmentOutlinedIcon />}
           />
         )}
       />

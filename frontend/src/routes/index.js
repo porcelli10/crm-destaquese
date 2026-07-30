@@ -60,6 +60,7 @@ const QueueIntegration = lazy(() => import("../pages/QueueIntegration"));
 const CampaignsPhrase = lazy(() => import("../pages/CampaignsPhrase"));
 const FlowBuilder = lazy(() => import("../pages/FlowBuilder"));
 const ServiceOrders = lazy(() => import("../pages/ServiceOrders"));
+const Reports = lazy(() => import("../pages/Reports"));
 const FlowBuilderConfig = lazy(() => import("../pages/FlowBuilderConfig"));
 
 const Routes = () => {
@@ -87,6 +88,7 @@ const Routes = () => {
               <WhatsAppsProvider>
                 <LoggedInLayout>
                   <Route exact path="/" component={Dashboard} isPrivate />
+                  <Route exact path="/reports" component={Reports} isPrivate />
                   <Route
                     exact
                     path="/tickets/:ticketId?"

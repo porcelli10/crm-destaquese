@@ -346,6 +346,41 @@ Sync de histórico (`history`) e de contatos (`smb_app_state_sync`) **não** est
 
 ---
 
+## Relatórios (2026-07-30)
+
+Tela `/reports` — lista de **atendimentos** (tickets) com filtro por período,
+etiqueta, fila, atendente, conexão e situação, mais um resumo no topo.
+Sidebar: item "Relatórios" logo abaixo do Dashboard.
+
+- Backend: `GET /reports/tickets` → `ReportController.tickets` →
+  `services/ReportService/TicketsReportService.ts`. **Admin apenas**, mesma
+  régua do Dashboard (`dashboard:view` nas regras do frontend); quem não é
+  admin leva 403 `ERR_NO_PERMISSION`.
+- O período corta pelo `Ticket.createdAt` (abertura do atendimento). Os tempos
+  de espera e de atendimento vêm do `TicketTraking` — o `Ticket` não os guarda.
+  Ticket reaberto tem vários trakings; vale o último.
+- Filtro de etiquetas tem dois modos: **qualquer uma** (`tagMode=any`) e
+  **todas** (`tagMode=all`, `HAVING COUNT(DISTINCT tagId) = N`). O modo aparece
+  na tela porque o número muda muito entre um e outro.
+
+### Três armadilhas desta consulta
+
+1. **As chaves estrangeiras precisam estar no `attributes` do `Ticket.findAll`.**
+   Com `limit` + o include de etiquetas (belongsToMany), o Sequelize pagina numa
+   subconsulta e junta por fora; o que não estiver selecionado some da
+   subconsulta e o JOIN estoura com _column Ticket.contactId does not exist_.
+2. **O SQL cru do filtro de etiquetas precisa saber o apelido da tabela.** Na
+   consulta principal o Ticket é `"Ticket"`; dentro do include das médias o
+   Sequelize usa o nome da associação, `"ticket"` minúsculo. Por isso
+   `buildWhere(params, alias)` recebe o apelido.
+3. **Os ids da query string entram em SQL cru** — passam por `toIds()`, que só
+   deixa passar inteiro positivo. Não remova.
+
+Sem exportação (Excel/PDF) por decisão de 2026-07-30: a tela é para consulta.
+`xlsx` já está no `package.json` do frontend se isso mudar.
+
+---
+
 ## Ordem de Serviço (O.S.)
 
 Módulo criado em 2026-07-27 (commit `92a5653`). Gera uma O.S. a partir de um
