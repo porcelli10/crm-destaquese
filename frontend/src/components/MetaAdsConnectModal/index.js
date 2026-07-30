@@ -138,29 +138,33 @@ const MetaAdsConnectModal = ({ open, onClose, onSaved }) => {
   /**
    * Autoriza pelo popup do Facebook. O cliente não vê token nenhum.
    *
-   * Usa a configuração de login de anúncios quando existir; sem ela, cai no
-   * `scope` clássico. As duas formas devolvem um `code`, e o backend faz a
-   * troca — o app secret nunca chega ao navegador.
+   * EXIGE uma configuração de login (`config_id`). Este app é do tipo
+   * "Business", e nele o Facebook recusa `scope` solto com "Invalid Scopes:
+   * ads_read" — as permissões têm que vir da configuração. Tentar assim
+   * mostrava ao usuário um erro do Facebook que não dizia o que fazer, então
+   * preferimos barrar antes, com a instrução.
    */
   const handleFacebook = async () => {
+    const configId = process.env.REACT_APP_FACEBOOK_ADS_CONFIG_ID;
+
+    if (!configId) {
+      toast.error(
+        "Falta criar a configuração de login de anúncios na Meta (com ads_read e business_management) e informar o id dela no build. Use o token manual enquanto isso."
+      );
+      return;
+    }
+
     setOcupado(true);
     try {
       const FB = await carregarSdk();
-      const configId = process.env.REACT_APP_FACEBOOK_ADS_CONFIG_ID;
 
-      const opcoes = configId
-        ? {
-            config_id: configId,
-            response_type: "code",
-            override_default_response_type: true,
-          }
-        : {
-            scope: "ads_read,business_management",
-            response_type: "code",
-            override_default_response_type: true,
-          };
-
-      const resposta = await new Promise((resolve) => FB.login(resolve, opcoes));
+      const resposta = await new Promise((resolve) =>
+        FB.login(resolve, {
+          config_id: configId,
+          response_type: "code",
+          override_default_response_type: true,
+        })
+      );
       const code = resposta?.authResponse?.code;
 
       if (!code) {
@@ -256,6 +260,17 @@ const MetaAdsConnectModal = ({ open, onClose, onSaved }) => {
             <Typography className={classes.ajuda} style={{ marginTop: 0 }}>
               O cliente entra com a conta dele e escolhe quais portfólios e
               contas de anúncios liberar. Nenhum token passa pelas suas mãos.
+              {!process.env.REACT_APP_FACEBOOK_ADS_CONFIG_ID && (
+                <>
+                  <br />
+                  <br />
+                  <strong>Ainda não configurado:</strong> falta criar a
+                  configuração de login de anúncios na Meta (Login para Empresas
+                  → Configurações), com <strong>ads_read</strong> e{" "}
+                  <strong>business_management</strong>, e informar o id dela no
+                  build. Até lá, use o token manual abaixo.
+                </>
+              )}
             </Typography>
 
             <div className={classes.separador}>
