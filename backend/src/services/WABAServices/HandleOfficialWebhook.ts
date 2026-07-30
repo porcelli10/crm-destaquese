@@ -293,6 +293,26 @@ const HandleOfficialWebhook = async (
             ticketId: ticket.id,
             companyId
           });
+
+          // Confere no banco em vez de confiar no retorno: o
+          // UpdateTicketService engolia erros e devolvia undefined, então
+          // "chamei" não era o mesmo que "mudou". Se o status não virou
+          // "open", o ticket fica preso em Aguardando/Suporte mesmo com o
+          // atendente respondendo pelo celular — e isso precisa aparecer.
+          await ticket.reload();
+          if (ticket.status === "open") {
+            logger.info(
+              `Coexistência: ticket ${ticket.id} aceito pela resposta no celular (pending -> open)`
+            );
+          } else {
+            logger.error(
+              `Coexistência: ticket ${ticket.id} NÃO saiu de pending apesar da resposta no celular — status atual "${ticket.status}"`
+            );
+          }
+        } else {
+          logger.info(
+            `Coexistência: ticket ${ticket.id} não precisou de aceite (status "${ticket.status}")`
+          );
         }
 
         // O atendente respondeu pelo celular — um humano assumiu a conversa

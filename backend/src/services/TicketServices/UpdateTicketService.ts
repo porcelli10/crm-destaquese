@@ -21,6 +21,7 @@ import Whatsapp from "../../models/Whatsapp";
 import { Op } from "sequelize";
 import AppError from "../../errors/AppError";
 import Company from "../../models/Company";
+import { logger } from "../../utils/logger";
 
 interface TicketData {
   status?: string;
@@ -355,6 +356,16 @@ const UpdateTicketService = async ({
     return { ticket, oldStatus, oldUserId };
   } catch (err) {
     Sentry.captureException(err);
+    // Sem este log, qualquer falha aqui era invisível: o catch engolia o erro,
+    // a função devolvia undefined e quem chamou seguia como se tivesse dado
+    // certo. Um ticket que não muda de status por causa disso não deixava
+    // rastro nenhum nos logs — foi exatamente o que travou a investigação de
+    // 2026-07-30 sobre o aceite pelo celular.
+    logger.error(
+      `UpdateTicketService falhou (ticket ${ticketId}, empresa ${companyId}, alvo ${JSON.stringify(
+        ticketData
+      )}): ${err}`
+    );
   }
 };
 
