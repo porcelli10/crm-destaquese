@@ -275,6 +275,32 @@ login.
 | Itens do menu + emojis | `frontend/src/layout/MainListItems.js` |
 | Página de login | `frontend/src/pages/Login/index.js` |
 
+### Carregamento entre telas — onde fica o Suspense (2026-07-30)
+
+As telas internas entram por `lazy`, e o limite do `Suspense` decide o que
+some enquanto o arquivo chega. **São dois, de propósito:**
+
+| Onde | Fallback | Atende |
+|---|---|---|
+| Fora do `Switch` | `BackdropLoading` | telas públicas (Signup, ForgetPassword) |
+| Dentro do `LoggedInLayout` | `ContentLoading` | toda a navegação do app |
+
+Havia só o de fora. Como o React esconde a árvore inteira sob o limite que
+suspendeu (`display: none` nos nós já montados), trocar de tela fazia menu,
+barra superior e conteúdo sumirem juntos, deixando apenas o `Backdrop` — que
+o usuário via como **a tela ficando preta e voltando**. Só acontecia na
+primeira visita a cada tela, porque depois o arquivo fica em cache; por isso
+passava por intermitente.
+
+Com o limite dentro do layout, só o miolo espera e a moldura não pisca. Se
+acrescentar uma tela `lazy`, ela já entra no limite certo — mas **não mova as
+rotas para fora desse `Suspense`**.
+
+O `BackdropLoading` também deixou de ser preto: ele cobre a tela quando ainda
+não há nada atrás (abertura da sessão, login, logout), e o preto translúcido
+padrão do `Backdrop` do MUI lia como tela quebrada, não como espera. Agora usa
+`palette.fancyBackground`.
+
 ### Padrão das telas de listagem (2026-07-29)
 
 24 páginas montam o mesmo esqueleto: `MainContainer > MainHeader (Title +

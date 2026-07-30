@@ -4,6 +4,7 @@ import { ToastContainer } from "react-toastify";
 
 import LoggedInLayout from "../layout";
 import BackdropLoading from "../components/BackdropLoading";
+import ContentLoading from "../components/ContentLoading";
 import { AuthProvider } from "../context/Auth/AuthContext";
 import { TicketsContextProvider } from "../context/Tickets/TicketsContext";
 import { WhatsAppsProvider } from "../context/WhatsApp/WhatsAppsContext";
@@ -77,9 +78,9 @@ const Routes = () => {
     <BrowserRouter>
       <AuthProvider>
         <TicketsContextProvider>
-          {/* Um Suspense só, em volta de tudo: enquanto o arquivo da tela
-              chega, aparece o mesmo indicador de carregamento já usado na
-              verificação de sessão. */}
+          {/* Suspense de fora: vale só para as telas públicas (cadastro e
+              recuperação de senha), que ficam fora do layout e não têm moldura
+              para preservar. */}
           <Suspense fallback={<BackdropLoading />}>
             <Switch>
               <Route exact path="/login" component={Login} />
@@ -87,6 +88,13 @@ const Routes = () => {
               <Route exact path="/forgetpsw" component={ForgetPassword} />
               <WhatsAppsProvider>
                 <LoggedInLayout>
+                  {/* Suspense de dentro, e é ele que atende a navegação do
+                      app. Antes existia só o de fora: ao trocar de tela, o
+                      React escondia a árvore inteira — menu, barra superior,
+                      conteúdo — e deixava apenas o Backdrop, o que aparecia
+                      como a tela ficando preta e voltando. Aqui o limite é o
+                      miolo: a moldura não pisca. */}
+                  <Suspense fallback={<ContentLoading />}>
                   <Route exact path="/" component={Dashboard} isPrivate />
                   <Route exact path="/reports" component={Reports} isPrivate />
                   <Route
@@ -219,6 +227,7 @@ const Routes = () => {
                       />
                     </>
                   )}
+                  </Suspense>
                 </LoggedInLayout>
               </WhatsAppsProvider>
             </Switch>
