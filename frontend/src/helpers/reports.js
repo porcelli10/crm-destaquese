@@ -14,17 +14,25 @@ export const statusColor = (status) =>
   status === "open" ? "#682EE3" : "#8A8A8A";
 
 /**
- * Minutos → "2h 15m". Zero é um valor legítimo (atendeu na hora); só ausência
- * de dado vira travessão.
+ * Minutos → "26s", "12m", "2h 15m". Zero é um valor legítimo (respondeu na
+ * hora); só ausência de dado vira travessão.
+ *
+ * Os segundos existem porque a mediana de resposta do agente de IA fica abaixo
+ * de um minuto nos dias bons — arredondar tudo para minuto mostraria "0m" no
+ * melhor resultado da operação.
  */
 export const formatDuration = (minutes) => {
-  if (minutes === null || minutes === undefined || Number.isNaN(minutes)) {
+  const value = Number(minutes);
+  if (minutes === null || minutes === undefined || !Number.isFinite(value)) {
     return "—";
   }
 
-  const total = Math.max(0, Math.round(minutes));
-  const hours = Math.floor(total / 60);
-  const rest = total % 60;
+  const total = Math.max(0, value);
+  if (total < 1) return `${Math.round(total * 60)}s`;
+
+  const whole = Math.round(total);
+  const hours = Math.floor(whole / 60);
+  const rest = whole % 60;
 
   if (hours && rest) return `${hours}h ${rest}m`;
   if (hours) return `${hours}h`;

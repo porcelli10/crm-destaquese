@@ -28,6 +28,7 @@ import api from "../../services/api";
 import toastError from "../../errors/toastError";
 import Filters from "./Filters";
 import Summary from "./Summary";
+import Charts from "./Charts";
 import {
   statusLabel,
   statusColor,
@@ -51,11 +52,18 @@ const defaultFilters = () => ({
 });
 
 const useStyles = makeStyles((theme) => ({
-  mainPaper: {
+  // Diferente das outras telas de listagem, aqui quem rola é a página inteira,
+  // não só a tabela: com filtros, resumo e três gráficos acima dela, uma
+  // tabela de altura fixa sobraria uns poucos pixels. O `MainContainer` é
+  // compartilhado por 24 telas e não foi tocado.
+  scrollArea: {
     flex: 1,
-    padding: theme.spacing(1),
     overflowY: "auto",
+    paddingRight: theme.spacing(0.5),
     ...theme.scrollbarStyles,
+  },
+  mainPaper: {
+    padding: theme.spacing(1),
   },
   contactCell: {
     lineHeight: 1.3,
@@ -94,6 +102,7 @@ const Reports = () => {
 
   const [rows, setRows] = useState([]);
   const [summary, setSummary] = useState(null);
+  const [charts, setCharts] = useState(null);
   const [hasMore, setHasMore] = useState(false);
   const [loading, setLoading] = useState(false);
 
@@ -119,6 +128,7 @@ const Reports = () => {
         pageNumber === 1 ? data.tickets : [...prev, ...data.tickets]
       );
       setSummary(data.summary);
+      setCharts(data.charts);
       setHasMore(data.hasMore);
     } catch (err) {
       toastError(err);
@@ -196,27 +206,26 @@ const Reports = () => {
         </MainHeaderButtonsWrapper>
       </MainHeader>
 
-      <Filters values={draft} onChange={setDraft} />
+      <div className={classes.scrollArea} onScroll={handleScroll}>
+        <Filters values={draft} onChange={setDraft} />
 
-      <Summary summary={summary} />
+        <Summary summary={summary} />
 
-      <Paper
-        className={classes.mainPaper}
-        variant="outlined"
-        onScroll={handleScroll}
-      >
+        <Charts charts={charts} />
+
+        <Paper className={classes.mainPaper} variant="outlined">
         <Table size="small">
           <TableHead>
             <TableRow>
               <TableCell>Contato</TableCell>
               <TableCell>Conexão</TableCell>
               <TableCell>Fila</TableCell>
-              <TableCell>Atendente</TableCell>
+              <TableCell>Atendido por</TableCell>
               <TableCell>Etiquetas</TableCell>
               <TableCell>Situação</TableCell>
               <TableCell align="center">Aberto em</TableCell>
-              <TableCell align="center">Espera</TableCell>
-              <TableCell align="center">Duração</TableCell>
+              <TableCell align="center">1ª resposta</TableCell>
+              <TableCell align="center">Última msg.</TableCell>
             </TableRow>
           </TableHead>
           <TableBody>
@@ -238,9 +247,14 @@ const Reports = () => {
                     <span className={classes.muted}>Sem fila</span>
                   )}
                 </TableCell>
+                {/* Sem atendente = a IA cuidou sozinha. O banco não registra
+                    "quem respondeu", então o critério é este — o mesmo do
+                    gráfico e dos cartões, para os três não se contradizerem. */}
                 <TableCell>
                   {row.userName || (
-                    <span className={classes.muted}>Sem atendente</span>
+                    <Tag color="#BFBFBF" title="Nenhum atendente assumiu — respondido pelo agente de IA">
+                      IA
+                    </Tag>
                   )}
                 </TableCell>
                 <TableCell>
@@ -267,10 +281,10 @@ const Reports = () => {
                   {formatDateTime(row.createdAt)}
                 </TableCell>
                 <TableCell align="center">
-                  {formatDuration(row.waitTime)}
+                  {formatDuration(row.firstResponse)}
                 </TableCell>
                 <TableCell align="center">
-                  {formatDuration(row.supportTime)}
+                  {formatDateTime(row.lastMessageAt)}
                 </TableCell>
               </TableRow>
             ))}
@@ -308,7 +322,8 @@ const Reports = () => {
               : `${rows.length} de ${summary?.total ?? 0} atendimentos.`}
           </Typography>
         )}
-      </Paper>
+        </Paper>
+      </div>
     </MainContainer>
   );
 };
