@@ -511,11 +511,39 @@ Doc completa: `docs/CHANGELOG-2026-07-27.md`.
 - Frontend: página `/service-orders`, item na sidebar, "Gerar ordem de serviço"
   no menu do ticket e histórico no drawer do contato.
 
+### Logo da empresa no PDF (2026-07-30)
+
+Cada empresa pode subir a própria logo, que aparece no cabeçalho do PDF.
+Botão **"Logo"** na página de O.S. (só admin), ao lado de "Avisos".
+
+- Guardada em `Settings`, chave **`serviceOrderLogo`**; o arquivo vai para
+  `public/` com o id da empresa no nome (`os-logo-<companyId>-<ts>.png`) — o
+  multer usa o nome original, e duas empresas subindo "logo.png" se
+  sobrescreveriam.
+- Rotas `GET|POST|DELETE /service-orders/logo`, declaradas **antes** de
+  `/service-orders/:id`, senão "logo" vira um id.
+- **Com logo o cabeçalho fica BRANCO** e o roxo vira um filete de 3pt. Não é
+  preferência: logo é arte de terceiro, quase sempre desenhada para papel
+  branco e com texto escuro — sobre a faixa roxa sólida ela sumiria, que é a
+  mesma armadilha da marca Destaque-se descrita mais acima. Sem logo, nada
+  muda: segue a faixa roxa com o nome da empresa.
+- **PNG ou JPG apenas** — o PDFKit não desenha webp nem svg. A validação é no
+  upload de propósito: aceitar outro formato só quebraria na hora de gerar o
+  PDF, com a O.S. já criada.
+- **Limite de 600 KB, e o limite é sobre o PDF.** O PDFKit **embute a imagem
+  como está**, sem redimensionar: a arte original de 876 KB levou o PDF de
+  3,5 KB para 901 KB — e esse PDF vai ao cliente por WhatsApp. Não dá para
+  reduzir no servidor: **a imagem `node:20-alpine` não tem `sharp`**
+  (conferido dentro do container; ele existe só no `node_modules` local, como
+  dependência transitiva). Mesma família da armadilha do puppeteer abaixo.
+- Falha ao desenhar a imagem não impede a emissão: loga e sai sem a logo.
+
 ### Duas armadilhas que já custaram caro
 
 1. **Nada de puppeteer para gerar PDF.** O `puppeteer` está no `package.json`
    mas a imagem do backend (`node:20-alpine`) não tem Chromium. O PDF da O.S.
-   usa **PDFKit** (JS puro).
+   usa **PDFKit** (JS puro). Pela mesma razão, **não conte com `sharp`**: ele
+   também não está na imagem.
 2. **O PDF vai na RAIZ de `public/`, nunca em subpasta.** Ao enviar mídia, os
    senders gravam `mediaUrl: path.basename(media.path)` e o frontend monta
    `${BACKEND_URL}/public/<arquivo>`. Numa subpasta o envio funciona, mas o
