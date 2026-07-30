@@ -11,7 +11,7 @@ import Message from "../../models/Message";
 import Contact from "../../models/Contact";
 import CreateOrUpdateContactService from "../ContactServices/CreateOrUpdateContactService";
 import FindOrCreateTicketService from "../TicketServices/FindOrCreateTicketService";
-import UpdateTicketService from "../TicketServices/UpdateTicketService";
+import AcceptTicketFromPhoneReply from "../TicketServices/AcceptTicketFromPhoneReply";
 import CreateMessageService from "../MessageServices/CreateMessageService";
 import isSafePublicUrl from "../../helpers/isSafePublicUrl";
 import { stopUazapiPoller } from "./StartUazapiSession";
@@ -280,16 +280,13 @@ const handleIncomingMessage = async (
         lastMessage: persistBody || (mediaFileName ? "📎 mídia" : "")
       });
 
-      // Resposta genuína do dono pelo celular (não é eco de um envio nosso pela
-      // API): aceita o ticket automaticamente (pending → open = "atendendo"),
-      // o que dispara ticket.accepted e pausa a IA — espelha o iaSolution.
+      // Resposta genuína do dono pelo celular (estamos dentro do
+      // `!alreadyPersisted`, então não é eco de um envio nosso pela API):
+      // leva o ticket para "Atendendo", o que dispara ticket.accepted e pausa
+      // a IA. Sem olhar o status, na mesma régua do disparo que pausa.
       // Só em conversas privadas; grupos não têm fluxo de aceitar.
-      if (fromMe && !isGroup && ticket.status === "pending") {
-        await UpdateTicketService({
-          ticketData: { status: "open" },
-          ticketId: ticket.id,
-          companyId
-        });
+      if (fromMe && !isGroup) {
+        await AcceptTicketFromPhoneReply(ticket, companyId, "uazapi");
       }
     }
 

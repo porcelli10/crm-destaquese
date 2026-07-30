@@ -16,7 +16,7 @@ import {
 } from "./whatsappOfficialApi";
 import DispatchOfficialIntegration from "./DispatchOfficialIntegration";
 import DispatchAutomationWebhook from "../TicketServices/DispatchAutomationWebhook";
-import UpdateTicketService from "../TicketServices/UpdateTicketService";
+import AcceptTicketFromPhoneReply from "../TicketServices/AcceptTicketFromPhoneReply";
 
 const publicFolder = path.resolve(__dirname, "..", "..", "..", "public");
 
@@ -281,39 +281,11 @@ const HandleOfficialWebhook = async (
           `Coexistência: echo ${echo.id} gravado no ticket ${ticket.id} (contato ${echo.to})`
         );
 
-        // O atendente respondeu pelo celular: aceita o ticket na hora
-        // (pending → open = "atendendo"), como já fazem os canais uazapi e
-        // iaSolution. Isso tira a conversa da aba Aguardando e dispara o
-        // ticket.accepted, que é o evento que o agente de IA entende como
-        // "humano assumiu".
-        const wasPending = ticket.status === "pending";
-        if (wasPending) {
-          await UpdateTicketService({
-            ticketData: { status: "open" },
-            ticketId: ticket.id,
-            companyId
-          });
-
-          // Confere no banco em vez de confiar no retorno: o
-          // UpdateTicketService engolia erros e devolvia undefined, então
-          // "chamei" não era o mesmo que "mudou". Se o status não virou
-          // "open", o ticket fica preso em Aguardando/Suporte mesmo com o
-          // atendente respondendo pelo celular — e isso precisa aparecer.
-          await ticket.reload();
-          if (ticket.status === "open") {
-            logger.info(
-              `Coexistência: ticket ${ticket.id} aceito pela resposta no celular (pending -> open)`
-            );
-          } else {
-            logger.error(
-              `Coexistência: ticket ${ticket.id} NÃO saiu de pending apesar da resposta no celular — status atual "${ticket.status}"`
-            );
-          }
-        } else {
-          logger.info(
-            `Coexistência: ticket ${ticket.id} não precisou de aceite (status "${ticket.status}")`
-          );
-        }
+        // O atendente respondeu pelo celular: leva o ticket para "Atendendo".
+        // Roda em todo echo, na mesma régua do disparo que pausa a IA logo
+        // abaixo — todo `smb_message_echoes` é, por definição, mensagem
+        // digitada no aparelho: a Meta não ecoa o que sai pela Cloud API.
+        await AcceptTicketFromPhoneReply(ticket, companyId, "Coexistência");
 
         // O atendente respondeu pelo celular — um humano assumiu a conversa
         // fora do CRM. Avisamos os dois canais do agente de IA para ele pausar,

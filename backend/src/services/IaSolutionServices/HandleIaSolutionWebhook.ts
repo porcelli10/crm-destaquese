@@ -10,7 +10,7 @@ import Message from "../../models/Message";
 import Ticket from "../../models/Ticket";
 import CreateOrUpdateContactService from "../ContactServices/CreateOrUpdateContactService";
 import FindOrCreateTicketService from "../TicketServices/FindOrCreateTicketService";
-import UpdateTicketService from "../TicketServices/UpdateTicketService";
+import AcceptTicketFromPhoneReply from "../TicketServices/AcceptTicketFromPhoneReply";
 import CreateMessageService from "../MessageServices/CreateMessageService";
 import { downloadIaSolutionMedia, markIaSolutionMessageRead } from "./iaSolutionApi";
 import DispatchAutomationWebhook from "../TicketServices/DispatchAutomationWebhook";
@@ -255,16 +255,10 @@ const processValue = async (
         await ticket.update({ lastMessage: body });
 
         if (isOutbound) {
-          // Resposta enviada pelo celular: aceita o ticket automaticamente
-          // (pending -> open), o que dispara o webhook ticket.accepted (pausa
-          // a IA). Só quando estava aguardando.
-          if (ticket.status === "pending") {
-            await UpdateTicketService({
-              ticketData: { status: "open" },
-              ticketId: ticket.id,
-              companyId
-            });
-          }
+          // Resposta enviada pelo celular: leva o ticket para "Atendendo", o
+          // que dispara o webhook ticket.accepted (pausa a IA). Sem olhar o
+          // status, na mesma régua do disparo que pausa.
+          await AcceptTicketFromPhoneReply(ticket, companyId, "iaSolution");
         } else {
           // Mensagem recebida: encaminha para a IA e marca como lida.
           DispatchAutomationWebhook(companyId, {
