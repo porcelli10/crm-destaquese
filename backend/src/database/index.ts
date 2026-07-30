@@ -39,6 +39,7 @@ import Prompt from "../models/Prompt";
 import QueueIntegrations from "../models/QueueIntegrations";
 import KanbanAutomation from "../models/KanbanAutomation";
 import TicketCustomField from "../models/TicketCustomField";
+import TicketReferral from "../models/TicketReferral";
 import ServiceOrder from "../models/ServiceOrder";
 import ServiceOrderItem from "../models/ServiceOrderItem";
 import { FlowDefaultModel } from "../models/FlowDefault";
@@ -94,6 +95,7 @@ const models = [
   QueueIntegrations,
   KanbanAutomation,
   TicketCustomField,
+  TicketReferral,
   ServiceOrder,
   ServiceOrderItem,
   FlowDefaultModel,

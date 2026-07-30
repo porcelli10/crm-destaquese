@@ -17,6 +17,7 @@ import {
 import DispatchOfficialIntegration from "./DispatchOfficialIntegration";
 import DispatchAutomationWebhook from "../TicketServices/DispatchAutomationWebhook";
 import AcceptTicketFromPhoneReply from "../TicketServices/AcceptTicketFromPhoneReply";
+import SaveTicketReferralService from "../TicketServices/SaveTicketReferralService";
 
 const publicFolder = path.resolve(__dirname, "..", "..", "..", "public");
 
@@ -369,6 +370,14 @@ const HandleOfficialWebhook = async (
           1,
           companyId
         );
+
+        // De qual anúncio veio. A Meta manda isto UMA VEZ, junto da primeira
+        // mensagem de quem clicou num Click-to-WhatsApp, e não existe endpoint
+        // para consultar depois — o que não for gravado agora se perde, e com
+        // ele a ligação entre o anúncio pago e a conversa. Vem antes de
+        // persistir a mensagem de propósito: se a mensagem falhar, a origem
+        // ainda fica registrada.
+        await SaveTicketReferralService(ticket.id, companyId, msg.referral);
 
         const { body, media } = parseIncomingMessage(msg);
 

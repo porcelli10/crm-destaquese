@@ -9,6 +9,7 @@ import ForumOutlinedIcon from "@material-ui/icons/ForumOutlined";
 import HourglassEmptyOutlined from "@material-ui/icons/HourglassEmptyOutlined";
 import CheckCircleOutlineIcon from "@material-ui/icons/CheckCircleOutline";
 import MemoryOutlinedIcon from "@material-ui/icons/MemoryOutlined";
+import TrendingUpOutlinedIcon from "@material-ui/icons/TrendingUpOutlined";
 import PersonOutlineOutlinedIcon from "@material-ui/icons/PersonOutlineOutlined";
 import TimerOutlinedIcon from "@material-ui/icons/TimerOutlined";
 import DoneAllOutlinedIcon from "@material-ui/icons/DoneAllOutlined";
@@ -114,28 +115,39 @@ const Summary = ({ summary }) => {
       />
       <Card
         md={3}
+        label="Vieram de anúncio"
+        value={data.fromAds ?? 0}
+        hint={
+          data.fromAds
+            ? share(data.fromAds || 0, total)
+            : "nenhum Click-to-WhatsApp no período"
+        }
+        icon={<TrendingUpOutlinedIcon />}
+      />
+
+      <Card
+        md={3}
         label="Aguardando"
         value={data.pending ?? 0}
         hint={`${data.open ?? 0} em atendimento`}
         icon={<HourglassEmptyOutlined />}
       />
-
       <Card
-        md={4}
+        md={3}
         label="Tempo até a 1ª resposta"
         value={formatDuration(data.firstResponseMedian)}
         hint={`mediana, ${sample(data.firstResponseSample)}`}
         icon={<TimerOutlinedIcon />}
       />
       <Card
-        md={4}
+        md={3}
         label="Tempo até o encerramento"
         value={formatDuration(data.resolutionMedian)}
         hint={`mediana, ${sample(data.resolutionSample)}`}
         icon={<DoneAllOutlinedIcon />}
       />
       <Card
-        md={4}
+        md={3}
         label="Finalizados"
         value={data.closed ?? 0}
         hint={share(data.closed || 0, total)}

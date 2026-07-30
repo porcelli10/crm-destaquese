@@ -166,7 +166,20 @@ ${messageTimesSelect()},
         JOIN "TicketTags" tt ON tt."ticketId" = f."id"
         JOIN "Tags" tag ON tag."id" = tt."tagId"
         GROUP BY 1, 2, 3
-      ) g) AS "byTag";
+      ) g) AS "byTag",
+      -- Origem em anúncio (Click-to-WhatsApp). JOIN e não LEFT JOIN: aqui só
+      -- interessa quem veio de anúncio; o resto do relatório já conta o total.
+      (SELECT count(*) FROM filtered f
+        JOIN "TicketReferrals" r ON r."ticketId" = f."id") AS "fromAds",
+      (SELECT coalesce(json_agg(a ORDER BY a.total DESC), '[]'::json) FROM (
+        SELECT r."sourceId" AS id,
+               coalesce(NULLIF(r."headline", ''), r."sourceId") AS titulo,
+               r."sourceType" AS tipo,
+               count(*) AS total
+        FROM filtered f
+        JOIN "TicketReferrals" r ON r."ticketId" = f."id"
+        GROUP BY 1, 2, 3
+      ) a) AS "byAd";
   `;
 
   const row: any = await sequelize.query(query, {
@@ -183,6 +196,7 @@ ${messageTimesSelect()},
       contacts: toNumber(row?.contacts),
       aiHandled: toNumber(row?.aiHandled),
       humanHandled: toNumber(row?.humanHandled),
+      fromAds: toNumber(row?.fromAds),
       ...parseMessageTimes(row)
     },
     charts: {
@@ -201,6 +215,12 @@ ${messageTimesSelect()},
         name: t.name,
         color: t.color,
         total: toNumber(t.total)
+      })),
+      byAd: (row?.byAd || []).map((a: any) => ({
+        id: a.id,
+        title: a.titulo,
+        type: a.tipo,
+        total: toNumber(a.total)
       }))
     }
   };

@@ -97,6 +97,7 @@ const Charts = ({ charts }) => {
   );
   const byTag = charts?.byTag || [];
   const topTags = byTag.slice(0, TAG_LIMIT);
+  const byAd = (charts?.byAd || []).slice(0, TAG_LIMIT);
 
   const tooltipStyle = {
     backgroundColor: dark ? "#2A2A3A" : "#FFFFFF",
@@ -191,6 +192,51 @@ const Charts = ({ charts }) => {
                   <Cell key={tag.id} fill={tagTones(tag.color).text} />
                 ))}
               </Bar>
+            </BarChart>
+          </ResponsiveContainer>
+        </Panel>
+      </Grid>
+
+      <Grid item xs={12}>
+        <Panel
+          title="Atendimentos por anúncio"
+          subtitle="De qual anúncio Click-to-WhatsApp veio cada conversa. A Meta manda essa informação uma única vez, junto da primeira mensagem — conversas anteriores a 30/07/2026 não têm origem registrada."
+          empty={!byAd.length}
+        >
+          <ResponsiveContainer width="100%" height={Math.max(160, byAd.length * 42)}>
+            <BarChart
+              data={byAd}
+              layout="vertical"
+              margin={{ top: 4, right: 16, left: 8, bottom: 0 }}
+            >
+              <CartesianGrid stroke={grid} horizontal={false} />
+              <XAxis
+                type="number"
+                allowDecimals={false}
+                tick={{ fill: axis, fontSize: 12 }}
+                stroke={grid}
+              />
+              <YAxis
+                type="category"
+                dataKey="title"
+                width={220}
+                tick={{ fill: axis, fontSize: 12 }}
+                stroke={grid}
+              />
+              <Tooltip
+                contentStyle={tooltipStyle}
+                cursor={{ fill: dark ? "#ffffff10" : "#682EE30D" }}
+                formatter={(value, name, item) => [
+                  `${value} atendimento${value === 1 ? "" : "s"}`,
+                  item?.payload?.type === "post" ? "Publicação" : "Anúncio"
+                ]}
+              />
+              <Bar
+                dataKey="total"
+                name="Atendimentos"
+                fill={ACCENT}
+                radius={[0, 4, 4, 0]}
+              />
             </BarChart>
           </ResponsiveContainer>
         </Panel>
