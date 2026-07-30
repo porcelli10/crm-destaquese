@@ -313,18 +313,19 @@ const Kanban = () => {
     const el = boardWrapRef.current;
     if (!el) return;
 
-    // A barra horizontal do quadro vive DENTRO da caixa dele. Medindo só o
-    // `clientHeight` do embrulho, a coluna ficava com a altura cheia e a barra
-    // passava por cima do rodapé dela — era isso que fazia a rolagem parecer
-    // colada no conteúdo.
+    // Mede o QUADRO, não o embrulho.
     //
-    // `offsetHeight - clientHeight` dá a altura real da barra e vale zero
-    // quando não há transbordo, então não sobra faixa vazia num quadro que
-    // cabe na tela.
+    // `clientHeight` inclui o padding, e o embrulho tem 8px em cima e 8px
+    // embaixo — a coluna saía 16px mais alta que o quadro e o rodapé dela
+    // passava por baixo da barra horizontal. Medido no navegador: quadro 763px,
+    // coluna 779px, fundo da coluna em 918px contra 892px do quadro.
+    //
+    // O `clientHeight` do quadro já resolve os dois lados: não tem o padding do
+    // embrulho e, onde a barra ocupa espaço (Windows, Linux), já vem
+    // descontada. Onde a barra é sobreposta (macOS), não há o que descontar.
     const medir = () => {
       const board = el.querySelector(".react-trello-board");
-      const barra = board ? board.offsetHeight - board.clientHeight : 0;
-      setAlturaColuna(el.clientHeight - barra);
+      setAlturaColuna(board ? board.clientHeight : el.clientHeight);
     };
     medir();
     // Acompanha redimensionamento da janela e abrir/fechar da sidebar.
