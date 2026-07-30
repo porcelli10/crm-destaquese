@@ -59,6 +59,47 @@ const traduzErro = (err: any): AppError => {
 };
 
 /**
+ * Troca o authorization code do Login do Facebook para Empresas por um token.
+ *
+ * Mesmo mecanismo que o Embedded Signup do WhatsApp já usa (`response_type:
+ * "code"` no FB.login) — e o mesmo app. Muda só quais permissões a
+ * configuração de login pede: aqui `ads_read` e `business_management`.
+ */
+export const trocarCodigoPorToken = async (code: string): Promise<string> => {
+  const appId = process.env.FACEBOOK_APP_ID;
+  const appSecret = process.env.FACEBOOK_APP_SECRET;
+
+  if (!appId || !appSecret) {
+    throw new AppError(
+      "Integração com a Meta não configurada: defina FACEBOOK_APP_ID e FACEBOOK_APP_SECRET no backend.",
+      500
+    );
+  }
+
+  try {
+    const { data } = await axios.get(
+      `${GRAPH_BASE}/${version()}/oauth/access_token`,
+      {
+        params: { client_id: appId, client_secret: appSecret, code },
+        timeout: 30000
+      }
+    );
+
+    if (!data?.access_token) {
+      throw new AppError(
+        "A Meta não devolveu um token. Tente autorizar novamente.",
+        400
+      );
+    }
+
+    return data.access_token;
+  } catch (err) {
+    if (err instanceof AppError) throw err;
+    throw traduzErro(err);
+  }
+};
+
+/**
  * Valida o token e devolve quais contas de anúncios ele enxerga.
  *
  * É o primeiro passo de qualquer conexão: sem isto, guardaríamos um token que

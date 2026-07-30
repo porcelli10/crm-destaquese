@@ -17,6 +17,39 @@ import api from "../../services/api";
 import toastError from "../../errors/toastError";
 import { AuthContext } from "../../context/Auth/AuthContext";
 
+const FB_GRAPH_VERSION =
+  process.env.REACT_APP_FACEBOOK_GRAPH_VERSION || "v21.0";
+
+// Carrega o SDK sob demanda e inicializa uma vez só — mesma rotina do
+// WhatsAppModal. Se o SDK já estiver na página (o usuário passou pela tela de
+// Conexões antes), reaproveita.
+const carregarSdk = () =>
+  new Promise((resolve, reject) => {
+    if (window.FB) {
+      resolve(window.FB);
+      return;
+    }
+    window.fbAsyncInit = function () {
+      window.FB.init({
+        appId: process.env.REACT_APP_FACEBOOK_APP_ID,
+        autoLogAppEvents: true,
+        xfbml: true,
+        version: FB_GRAPH_VERSION,
+      });
+      resolve(window.FB);
+    };
+    const scriptId = "facebook-jssdk";
+    if (document.getElementById(scriptId)) return;
+    const js = document.createElement("script");
+    js.id = scriptId;
+    js.src = "https://connect.facebook.net/en_US/sdk.js";
+    js.async = true;
+    js.defer = true;
+    js.crossOrigin = "anonymous";
+    js.onerror = () => reject(new Error("Falha ao carregar o SDK do Facebook."));
+    document.body.appendChild(js);
+  });
+
 const useStyles = makeStyles((theme) => ({
   ajuda: {
     fontSize: "0.75rem",
@@ -42,6 +75,23 @@ const useStyles = makeStyles((theme) => ({
     fontFamily: "monospace",
     fontSize: "0.7rem",
     color: theme.palette.type === "light" ? "#8A8A8A" : "#7A7A85",
+  },
+  separador: {
+    display: "flex",
+    alignItems: "center",
+    gap: theme.spacing(1),
+    margin: theme.spacing(2, 0, 1),
+    fontSize: "0.6875rem",
+    textTransform: "uppercase",
+    letterSpacing: "0.06em",
+    color: theme.palette.type === "light" ? "#9A9A9A" : "#7A7A85",
+    "&::before, &::after": {
+      content: '""',
+      flex: 1,
+      height: 1,
+      backgroundColor:
+        theme.palette.type === "light" ? "#EDEAE3" : "#3A3A48",
+    },
   },
 }));
 
@@ -84,6 +134,50 @@ const MetaAdsConnectModal = ({ open, onClose, onSaved }) => {
       }
     })();
   }, [open, user]);
+
+  /**
+   * Autoriza pelo popup do Facebook. O cliente não vê token nenhum.
+   *
+   * Usa a configuração de login de anúncios quando existir; sem ela, cai no
+   * `scope` clássico. As duas formas devolvem um `code`, e o backend faz a
+   * troca — o app secret nunca chega ao navegador.
+   */
+  const handleFacebook = async () => {
+    setOcupado(true);
+    try {
+      const FB = await carregarSdk();
+      const configId = process.env.REACT_APP_FACEBOOK_ADS_CONFIG_ID;
+
+      const opcoes = configId
+        ? {
+            config_id: configId,
+            response_type: "code",
+            override_default_response_type: true,
+          }
+        : {
+            scope: "ads_read,business_management",
+            response_type: "code",
+            override_default_response_type: true,
+          };
+
+      const resposta = await new Promise((resolve) => FB.login(resolve, opcoes));
+      const code = resposta?.authResponse?.code;
+
+      if (!code) {
+        // Fechar o popup no meio cai aqui. Não é erro do sistema.
+        toast.info("Autorização cancelada.");
+        return;
+      }
+
+      const { data } = await api.post("/meta-ads/oauth", { code, label });
+      setCredentialId(data.credentialId);
+      setAccounts(data.accounts || []);
+    } catch (err) {
+      toastError(err);
+    } finally {
+      setOcupado(false);
+    }
+  };
 
   const handleValidar = async () => {
     setOcupado(true);
@@ -148,6 +242,26 @@ const MetaAdsConnectModal = ({ open, onClose, onSaved }) => {
       <DialogContent>
         {etapaToken ? (
           <>
+            <Button
+              variant="contained"
+              color="primary"
+              fullWidth
+              disabled={ocupado}
+              onClick={handleFacebook}
+              style={{ marginBottom: 12 }}
+            >
+              Autorizar com o Facebook
+            </Button>
+
+            <Typography className={classes.ajuda} style={{ marginTop: 0 }}>
+              O cliente entra com a conta dele e escolhe quais portfólios e
+              contas de anúncios liberar. Nenhum token passa pelas suas mãos.
+            </Typography>
+
+            <div className={classes.separador}>
+              ou informe um token manualmente
+            </div>
+
             <TextField
               label="Token de acesso da Meta"
               value={token}

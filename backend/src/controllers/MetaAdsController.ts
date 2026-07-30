@@ -4,6 +4,7 @@ import AppError from "../errors/AppError";
 import User from "../models/User";
 import {
   ConectarMetaCredentialService,
+  ConectarMetaPorCodigoService,
   ListarContasDaCredencialService,
   VincularContaService,
   ListarContasVinculadasService,
@@ -39,6 +40,24 @@ export const conectar = async (
     accessToken,
     label
   );
+
+  return res.status(200).json(result);
+};
+
+/**
+ * Autorização pelo popup do Facebook. O cliente nunca vê um token: autoriza no
+ * popup e o backend troca o `code` por acesso. Mesmo app e mesmo mecanismo do
+ * Embedded Signup do WhatsApp — muda só quais permissões a configuração de
+ * login pede.
+ */
+export const oauth = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  const { companyId } = await carregarPermissoes(req);
+  const { code, label } = req.body;
+
+  const result = await ConectarMetaPorCodigoService(companyId, code, label);
 
   return res.status(200).json(result);
 };

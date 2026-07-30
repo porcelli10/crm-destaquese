@@ -2,7 +2,11 @@ import MetaCredential from "../../models/MetaCredential";
 import MetaAdAccount from "../../models/MetaAdAccount";
 import Company from "../../models/Company";
 import AppError from "../../errors/AppError";
-import { inspecionarToken, MetaAccountInfo } from "./metaAdsApi";
+import {
+  inspecionarToken,
+  trocarCodigoPorToken,
+  MetaAccountInfo
+} from "./metaAdsApi";
 
 /**
  * O token NUNCA sai daqui para o mundo. Ele dá acesso à conta de anúncios de
@@ -39,7 +43,36 @@ export const ConectarMetaCredentialService = async (
     throw new AppError("Informe o token de acesso da Meta.", 400);
   }
 
-  const info = await inspecionarToken(accessToken.trim());
+  return guardarCredencial(companyId, accessToken.trim(), label);
+};
+
+/**
+ * Mesma coisa, mas a partir do authorization code do Login do Facebook para
+ * Empresas — o caminho em que o cliente autoriza no popup e nunca vê um token.
+ *
+ * Daqui para baixo o fluxo é idêntico ao do token colado: o que muda é só como
+ * o token chegou até aqui.
+ */
+export const ConectarMetaPorCodigoService = async (
+  companyId: number,
+  code: string,
+  label?: string
+): Promise<ConectarResponse> => {
+  if (!code) {
+    throw new AppError("Autorização da Meta incompleta (sem code).", 400);
+  }
+
+  const accessToken = await trocarCodigoPorToken(code);
+
+  return guardarCredencial(companyId, accessToken, label);
+};
+
+const guardarCredencial = async (
+  companyId: number,
+  accessToken: string,
+  label?: string
+): Promise<ConectarResponse> => {
+  const info = await inspecionarToken(accessToken);
 
   if (!info.accounts.length) {
     throw new AppError(
