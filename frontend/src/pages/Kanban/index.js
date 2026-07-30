@@ -313,19 +313,41 @@ const Kanban = () => {
     const el = boardWrapRef.current;
     if (!el) return;
 
-    // Mede o QUADRO, não o embrulho.
+    // Mede o espaço que a coluna REALMENTE tem dentro do quadro.
     //
-    // `clientHeight` inclui o padding, e o embrulho tem 8px em cima e 8px
-    // embaixo — a coluna saía 16px mais alta que o quadro e o rodapé dela
-    // passava por baixo da barra horizontal. Medido no navegador: quadro 763px,
-    // coluna 779px, fundo da coluna em 918px contra 892px do quadro.
+    // Medido no navegador, com a aplicação em produção (não deduzido):
+    //   quadro .......... 763px de altura, padding 5px em cima e 5px embaixo
+    //   coluna .......... margin 5px em cima e 5px embaixo
+    // Sobram 763 - 10 - 10 = 743px. Dar 763 à coluna a fazia transbordar 20px
+    // e o rodapé dela cobria a faixa da barra horizontal — era isso que fazia
+    // a rolagem mal aparecer.
     //
-    // O `clientHeight` do quadro já resolve os dois lados: não tem o padding do
-    // embrulho e, onde a barra ocupa espaço (Windows, Linux), já vem
-    // descontada. Onde a barra é sobreposta (macOS), não há o que descontar.
+    // Antes a conta saía do `clientHeight` do EMBRULHO, que ainda por cima
+    // inclui os 8px de padding dele em cada lado.
+    //
+    // Os valores vêm do DOM em vez de constantes: padding e margin são do
+    // react-trello, e uma atualização da biblioteca mudaria os números sem
+    // avisar.
     const medir = () => {
       const board = el.querySelector(".react-trello-board");
-      setAlturaColuna(board ? board.clientHeight : el.clientHeight);
+      if (!board) {
+        setAlturaColuna(el.clientHeight);
+        return;
+      }
+
+      const csBoard = getComputedStyle(board);
+      const util =
+        board.clientHeight -
+        parseFloat(csBoard.paddingTop || 0) -
+        parseFloat(csBoard.paddingBottom || 0);
+
+      const lane = board.querySelector(".react-trello-lane");
+      const csLane = lane ? getComputedStyle(lane) : null;
+      const margens = csLane
+        ? parseFloat(csLane.marginTop || 0) + parseFloat(csLane.marginBottom || 0)
+        : 0;
+
+      setAlturaColuna(Math.max(0, util - margens));
     };
     medir();
     // Acompanha redimensionamento da janela e abrir/fechar da sidebar.
