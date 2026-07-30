@@ -7,6 +7,8 @@ import Company from "../../models/Company";
 import { statusLabel } from "./serviceOrderStatus";
 import { toNumber } from "./helpers";
 import ShowServiceOrderService from "./ShowServiceOrderService";
+import { resolveServiceOrderLogoPath } from "./ServiceOrderLogoService";
+import { logger } from "../../utils/logger";
 
 // PDFKit (JS puro) em vez do puppeteer que já existe no projeto: a imagem do
 // backend é node:20-alpine e não tem Chromium — o puppeteer só é usado num
@@ -49,7 +51,8 @@ interface Response {
 // Separado do service para poder ser exercitado sem banco.
 export const renderServiceOrderPdf = async (
   serviceOrder: any,
-  companyName: string
+  companyName: string,
+  logoPath?: string | null
 ): Promise<Response> => {
   const company = { name: companyName };
 
@@ -71,39 +74,97 @@ export const renderServiceOrderPdf = async (
   const left = doc.page.margins.left;
 
   // ---------- Cabeçalho ----------
-  doc.rect(0, 0, doc.page.width, 90).fill(PURPLE);
+  //
+  // Com logo da empresa, a faixa fica BRANCA e o roxo vira um filete embaixo.
+  // Não é preferência: logo é arte de terceiro, quase sempre desenhada para
+  // papel branco, e a maioria tem texto escuro. Sobre a faixa roxa sólida,
+  // essa logo simplesmente sumiria — foi exatamente o que já aconteceu neste
+  // projeto com a marca Destaque-se (ver CLAUDE.md).
+  //
+  // Sem logo, nada muda: segue a faixa roxa com o nome da empresa, como
+  // sempre foi.
+  const temLogo = Boolean(logoPath);
+  const alturaCabecalho = 90;
 
-  doc
-    .fillColor("#FFFFFF")
-    .fontSize(18)
-    .font("Helvetica-Bold")
-    // Largura limitada: o número da O.S. ocupa a direita da mesma linha.
-    .text(company?.name || "Ordem de Serviço", left, 28, {
-      width: pageWidth - 190,
-      ellipsis: true,
-      lineBreak: false
-    });
+  if (temLogo) {
+    doc.rect(0, 0, doc.page.width, alturaCabecalho).fill("#FFFFFF");
+    doc.rect(0, alturaCabecalho - 3, doc.page.width, 3).fill(PURPLE);
 
-  doc
-    .fontSize(22)
-    .text(`O.S. Nº ${orderNumber}`, left, 28, {
-      width: pageWidth,
-      align: "right"
-    });
+    // `fit` preserva a proporção e nunca estoura a caixa, seja a arte
+    // horizontal ou quadrada. A altura manda: 44px deixa respiro na faixa.
+    try {
+      // Sem `align`: o padrão do PDFKit já é encostar à esquerda, e o tipo da
+      // biblioteca só aceita "center" | "right".
+      doc.image(logoPath as string, left, 22, {
+        fit: [190, 44],
+        valign: "center"
+      });
+    } catch (err) {
+      // Arquivo corrompido ou formato que o PDFKit não lê. A O.S. sai sem a
+      // logo — deixar de emitir por causa da marca seria pior.
+      logger.warn(
+        `O.S.: não foi possível desenhar a logo (${logoPath}): ${err}`
+      );
+    }
 
-  doc
-    .fontSize(10)
-    .font("Helvetica")
-    .text(
-      `Aberta em ${formatDate(serviceOrder.openedAt || serviceOrder.createdAt)}`,
-      left,
-      58,
-      { width: pageWidth }
-    )
-    .text(`Situação: ${statusLabel(serviceOrder.status)}`, left, 58, {
-      width: pageWidth,
-      align: "right"
-    });
+    doc
+      .fillColor("#1A1A1A")
+      .fontSize(22)
+      .font("Helvetica-Bold")
+      .text(`O.S. Nº ${orderNumber}`, left, 26, {
+        width: pageWidth,
+        align: "right"
+      });
+
+    doc
+      .fillColor(GRAY)
+      .fontSize(10)
+      .font("Helvetica")
+      .text(
+        `Aberta em ${formatDate(
+          serviceOrder.openedAt || serviceOrder.createdAt
+        )}   ·   Situação: ${statusLabel(serviceOrder.status)}`,
+        left,
+        56,
+        { width: pageWidth, align: "right" }
+      );
+  } else {
+    doc.rect(0, 0, doc.page.width, alturaCabecalho).fill(PURPLE);
+
+    doc
+      .fillColor("#FFFFFF")
+      .fontSize(18)
+      .font("Helvetica-Bold")
+      // Largura limitada: o número da O.S. ocupa a direita da mesma linha.
+      .text(company?.name || "Ordem de Serviço", left, 28, {
+        width: pageWidth - 190,
+        ellipsis: true,
+        lineBreak: false
+      });
+
+    doc
+      .fontSize(22)
+      .text(`O.S. Nº ${orderNumber}`, left, 28, {
+        width: pageWidth,
+        align: "right"
+      });
+
+    doc
+      .fontSize(10)
+      .font("Helvetica")
+      .text(
+        `Aberta em ${formatDate(
+          serviceOrder.openedAt || serviceOrder.createdAt
+        )}`,
+        left,
+        58,
+        { width: pageWidth }
+      )
+      .text(`Situação: ${statusLabel(serviceOrder.status)}`, left, 58, {
+        width: pageWidth,
+        align: "right"
+      });
+  }
 
   doc.y = 110;
   doc.fillColor("#000000");
@@ -351,8 +412,9 @@ const GenerateServiceOrderPdfService = async (
 ): Promise<Response> => {
   const serviceOrder = await ShowServiceOrderService(id, companyId);
   const company = await Company.findByPk(companyId);
+  const logoPath = await resolveServiceOrderLogoPath(companyId);
 
-  return renderServiceOrderPdf(serviceOrder, company?.name || "");
+  return renderServiceOrderPdf(serviceOrder, company?.name || "", logoPath);
 };
 
 export default GenerateServiceOrderPdfService;

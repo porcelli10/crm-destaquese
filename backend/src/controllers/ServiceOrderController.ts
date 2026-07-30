@@ -16,6 +16,11 @@ import {
   UpdateServiceOrderNotificationsService
 } from "../services/ServiceOrderServices/ServiceOrderNotificationSettings";
 import { NOTIFICATION_VARIABLES } from "../services/ServiceOrderServices/serviceOrderNotifications";
+import {
+  ShowServiceOrderLogoService,
+  SaveServiceOrderLogoService,
+  RemoveServiceOrderLogoService
+} from "../services/ServiceOrderServices/ServiceOrderLogoService";
 
 type IndexQuery = {
   searchParam?: string;
@@ -200,4 +205,46 @@ export const send = async (req: Request, res: Response): Promise<Response> => {
   await SendServiceOrderPdfService({ id, companyId, ticketId, body });
 
   return res.status(200).json({ message: "Ordem de serviço enviada" });
+};
+
+export const logo = async (req: Request, res: Response): Promise<Response> => {
+  const { companyId } = req.user;
+
+  const result = await ShowServiceOrderLogoService(companyId);
+
+  return res.status(200).json(result);
+};
+
+export const uploadLogo = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  const { companyId, profile } = req.user;
+
+  // A logo vale para a empresa toda — mesma régua dos Avisos.
+  if (profile !== "admin") {
+    throw new AppError("ERR_NO_PERMISSION", 403);
+  }
+
+  const result = await SaveServiceOrderLogoService(
+    companyId,
+    req.file as Express.Multer.File
+  );
+
+  return res.status(200).json(result);
+};
+
+export const removeLogo = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  const { companyId, profile } = req.user;
+
+  if (profile !== "admin") {
+    throw new AppError("ERR_NO_PERMISSION", 403);
+  }
+
+  await RemoveServiceOrderLogoService(companyId);
+
+  return res.status(200).json({ fileName: null });
 };

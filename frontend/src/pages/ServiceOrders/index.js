@@ -27,6 +27,7 @@ import DeleteOutlineIcon from "@material-ui/icons/DeleteOutline";
 import PictureAsPdfIcon from "@material-ui/icons/PictureAsPdf";
 import SendIcon from "@material-ui/icons/Send";
 import NotificationsActiveIcon from "@material-ui/icons/NotificationsActive";
+import ImageOutlinedIcon from "@material-ui/icons/ImageOutlined";
 
 import MainContainer from "../../components/MainContainer";
 import MainHeader from "../../components/MainHeader";
@@ -39,6 +40,7 @@ import TableRowSkeleton from "../../components/TableRowSkeleton";
 import ConfirmationModal from "../../components/ConfirmationModal";
 import ServiceOrderModal from "../../components/ServiceOrderModal";
 import ServiceOrderNotificationsModal from "../../components/ServiceOrderNotificationsModal";
+import ServiceOrderLogoModal from "../../components/ServiceOrderLogoModal";
 
 import api from "../../services/api";
 import toastError from "../../errors/toastError";
@@ -125,6 +127,7 @@ const ServiceOrders = () => {
   const [deletingOrder, setDeletingOrder] = useState(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
+  const [logoOpen, setLogoOpen] = useState(false);
 
   const fetchOrders = useCallback(async () => {
     try {
@@ -243,6 +246,11 @@ const ServiceOrders = () => {
         onClose={() => setNotificationsOpen(false)}
       />
 
+      <ServiceOrderLogoModal
+        open={logoOpen}
+        onClose={() => setLogoOpen(false)}
+      />
+
       <MainHeader>
         <Title>Ordens de Serviço</Title>
         <MainHeaderButtonsWrapper>
@@ -288,6 +296,19 @@ const ServiceOrders = () => {
                 onClick={() => setNotificationsOpen(true)}
               >
                 Avisos
+              </Button>
+            </Tooltip>
+          )}
+          {/* A logo vale para a empresa toda; o upload exige admin. */}
+          {user.profile === "admin" && (
+            <Tooltip title="Logo que aparece no PDF da Ordem de Serviço">
+              <Button
+                variant="outlined"
+                color="primary"
+                startIcon={<ImageOutlinedIcon />}
+                onClick={() => setLogoOpen(true)}
+              >
+                Logo
               </Button>
             </Tooltip>
           )}

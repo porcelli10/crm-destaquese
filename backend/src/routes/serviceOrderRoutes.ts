@@ -1,9 +1,12 @@
 import express from "express";
+import multer from "multer";
 import isAuth from "../middleware/isAuth";
+import uploadConfig from "../config/upload";
 
 import * as ServiceOrderController from "../controllers/ServiceOrderController";
 
 const serviceOrderRoutes = express.Router();
+const upload = multer(uploadConfig);
 
 serviceOrderRoutes.get(
   "/service-orders/statuses",
@@ -22,6 +25,27 @@ serviceOrderRoutes.put(
   "/service-orders/notifications",
   isAuth,
   ServiceOrderController.updateNotifications
+);
+
+// Também antes de "/service-orders/:id", pelo mesmo motivo: senão "logo"
+// entraria como id e cairia no show/update/delete de uma O.S.
+serviceOrderRoutes.get(
+  "/service-orders/logo",
+  isAuth,
+  ServiceOrderController.logo
+);
+
+serviceOrderRoutes.post(
+  "/service-orders/logo",
+  isAuth,
+  upload.single("file"),
+  ServiceOrderController.uploadLogo
+);
+
+serviceOrderRoutes.delete(
+  "/service-orders/logo",
+  isAuth,
+  ServiceOrderController.removeLogo
 );
 
 serviceOrderRoutes.get("/service-orders", isAuth, ServiceOrderController.index);
