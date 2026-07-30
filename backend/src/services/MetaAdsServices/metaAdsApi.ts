@@ -1,0 +1,124 @@
+import axios from "axios";
+import AppError from "../../errors/AppError";
+import { logger } from "../../utils/logger";
+
+const GRAPH_BASE = "https://graph.facebook.com";
+
+// Mesma variável que o Embedded Signup do WhatsApp já usa — um app só para
+// tudo que é Meta neste projeto.
+const version = (): string => process.env.FACEBOOK_GRAPH_VERSION || "v21.0";
+
+export interface MetaAccountInfo {
+  adAccountId: string;
+  name: string;
+  currency: string;
+  status: number | null;
+}
+
+export interface MetaTokenInfo {
+  metaUserId: string | null;
+  expiresAt: Date | null;
+  accounts: MetaAccountInfo[];
+}
+
+/**
+ * Traduz o erro da Meta para algo que o usuário consiga agir.
+ *
+ * O erro cru ("(#200) Provide valid app ID") não diz o que fazer. Estes três
+ * casos cobrem quase tudo que aparece ao colar um token à mão.
+ */
+const traduzErro = (err: any): AppError => {
+  const meta = err?.response?.data?.error;
+  const code = meta?.code;
+  const sub = meta?.error_subcode;
+
+  if (code === 190 && sub === 463) {
+    return new AppError(
+      "O token expirou. Gere um novo no Business Manager da Meta.",
+      400
+    );
+  }
+  if (code === 190) {
+    return new AppError(
+      "Token inválido ou revogado. Confira se copiou o token inteiro.",
+      400
+    );
+  }
+  if (code === 200 || code === 10 || code === 803) {
+    return new AppError(
+      "O token não tem permissão de leitura de anúncios (ads_read). Gere um token com essa permissão.",
+      400
+    );
+  }
+
+  logger.error(`Meta Ads: erro não mapeado: ${JSON.stringify(meta || err?.message)}`);
+  return new AppError(
+    meta?.message || "Não foi possível falar com a Meta. Tente de novo.",
+    400
+  );
+};
+
+/**
+ * Valida o token e devolve quais contas de anúncios ele enxerga.
+ *
+ * É o primeiro passo de qualquer conexão: sem isto, guardaríamos um token que
+ * só falharia semanas depois, na hora de buscar o gasto — longe da causa e
+ * sem ninguém olhando.
+ */
+export const inspecionarToken = async (
+  accessToken: string
+): Promise<MetaTokenInfo> => {
+  const v = version();
+
+  let metaUserId: string | null = null;
+  let expiresAt: Date | null = null;
+
+  // `debug_token` precisa do app token (id|secret). Sem o secret configurado
+  // seguimos sem a validade — é informação auxiliar, não bloqueia a conexão.
+  const appId = process.env.FACEBOOK_APP_ID;
+  const appSecret = process.env.FACEBOOK_APP_SECRET;
+
+  if (appId && appSecret) {
+    try {
+      const { data } = await axios.get(`${GRAPH_BASE}/${v}/debug_token`, {
+        params: {
+          input_token: accessToken,
+          access_token: `${appId}|${appSecret}`
+        }
+      });
+      const info = data?.data;
+      metaUserId = info?.user_id ? String(info.user_id) : null;
+      // `expires_at` 0 = não vence (token de usuário de sistema).
+      if (info?.expires_at) {
+        expiresAt = new Date(Number(info.expires_at) * 1000);
+      }
+    } catch (err) {
+      logger.warn(
+        `Meta Ads: debug_token falhou (seguindo sem validade): ${err}`
+      );
+    }
+  }
+
+  try {
+    const { data } = await axios.get(`${GRAPH_BASE}/${v}/me/adaccounts`, {
+      params: {
+        access_token: accessToken,
+        fields: "account_id,name,currency,account_status",
+        limit: 200
+      }
+    });
+
+    const accounts: MetaAccountInfo[] = (data?.data || []).map((a: any) => ({
+      // A Meta devolve `account_id` sem o prefixo e `id` com ele. Guardamos
+      // sempre com o prefixo, que é o formato aceito nos endpoints.
+      adAccountId: a.id || `act_${a.account_id}`,
+      name: a.name || "",
+      currency: a.currency || "",
+      status: typeof a.account_status === "number" ? a.account_status : null
+    }));
+
+    return { metaUserId, expiresAt, accounts };
+  } catch (err) {
+    throw traduzErro(err);
+  }
+};

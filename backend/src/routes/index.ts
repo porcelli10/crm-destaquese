@@ -44,6 +44,7 @@ import kanbanAutomationRoutes from "./kanbanAutomationRoutes";
 import kanbanCustomFieldRoutes from "./kanbanCustomFieldRoutes";
 import serviceOrderRoutes from "./serviceOrderRoutes";
 import reportRoutes from "./reportRoutes";
+import metaAdsRoutes from "./metaAdsRoutes";
 const routes = Router();
 
 routes.use(userRoutes);
@@ -108,5 +109,8 @@ routes.use(serviceOrderRoutes);
 
 // Relatórios (atendimentos, com filtro por etiqueta/fila/atendente/canal)
 routes.use(reportRoutes);
+
+// Anuncios da Meta (contas por empresa)
+routes.use(metaAdsRoutes);
 
 export default routes;

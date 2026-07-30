@@ -55,6 +55,7 @@ const API_PREFIXES = [
   "/invoices",
   "/kanban",
   "/messages",
+  "/meta-ads",
   "/plans",
   "/prompt",
   "/queue",

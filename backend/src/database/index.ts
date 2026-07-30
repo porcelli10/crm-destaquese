@@ -40,6 +40,8 @@ import QueueIntegrations from "../models/QueueIntegrations";
 import KanbanAutomation from "../models/KanbanAutomation";
 import TicketCustomField from "../models/TicketCustomField";
 import TicketReferral from "../models/TicketReferral";
+import MetaCredential from "../models/MetaCredential";
+import MetaAdAccount from "../models/MetaAdAccount";
 import ServiceOrder from "../models/ServiceOrder";
 import ServiceOrderItem from "../models/ServiceOrderItem";
 import { FlowDefaultModel } from "../models/FlowDefault";
@@ -96,6 +98,8 @@ const models = [
   KanbanAutomation,
   TicketCustomField,
   TicketReferral,
+  MetaCredential,
+  MetaAdAccount,
   ServiceOrder,
   ServiceOrderItem,
   FlowDefaultModel,
