@@ -356,28 +356,66 @@ Sidebar: item "Relatórios" logo abaixo do Dashboard.
   `services/ReportService/TicketsReportService.ts`. **Admin apenas**, mesma
   régua do Dashboard (`dashboard:view` nas regras do frontend); quem não é
   admin leva 403 `ERR_NO_PERMISSION`.
-- O período corta pelo `Ticket.createdAt` (abertura do atendimento). Os tempos
-  de espera e de atendimento vêm do `TicketTraking` — o `Ticket` não os guarda.
-  Ticket reaberto tem vários trakings; vale o último.
+- O período corta pelo `Ticket.createdAt` (abertura do atendimento).
 - Filtro de etiquetas tem dois modos: **qualquer uma** (`tagMode=any`) e
   **todas** (`tagMode=all`, `HAVING COUNT(DISTINCT tagId) = N`). O modo aparece
   na tela porque o número muda muito entre um e outro.
+- Três gráficos (recharts): atendimentos por dia separando IA de humano,
+  atendimentos por etiqueta (10 maiores, e o subtítulo diz quantas ficaram de
+  fora) e a mediana do tempo de resposta por dia.
 
-### Três armadilhas desta consulta
+### O tempo NÃO sai do TicketTraking — sai da mensagem
 
-1. **As chaves estrangeiras precisam estar no `attributes` do `Ticket.findAll`.**
+Quem atende nesta operação é um agente de IA. O ticket vira `open` **sem
+atendente** e quase nunca é fechado. Conferido na base de produção em
+2026-07-30, empresa 3, 392 atendimentos:
+
+| | |
+|---|---|
+| trakings com `queuedAt` | **2** de 408 → espera sempre vazia |
+| trakings com `finishedAt` | **14** → "duração" descrevia 3% dos casos |
+| tickets sem atendente humano | **360** de 392 (92%) |
+| abertos x fechados | 355 x 5 |
+
+Por isso a métrica principal é **tempo até a 1ª resposta**: da primeira
+mensagem do cliente até a primeira `fromMe`. Existe em **254** dos 392 e mede
+exatamente o que a IA faz.
+
+**Mediana, não média.** Um único caso de 11 dias levava a média para 4h46
+enquanto a mediana real era 12 min. Os cartões de tempo mostram o tamanho da
+amostra ao lado do número — uma mediana sobre 5 casos e uma sobre 254 não valem
+a mesma coisa.
+
+**"IA" na tela quer dizer `userId IS NULL`.** O banco não registra quem
+respondeu; o critério é não ter atendente humano. Cartão, gráfico e coluna
+usam o mesmo, para os três não se contradizerem.
+
+### Quatro armadilhas desta consulta
+
+1. **O filtro tem UMA implementação** (`buildWhere`, SQL cru), usada pela
+   listagem paginada (via `literal`, dentro do Sequelize) e pela consulta de
+   agregados. Duas implementações divergem, e um resumo que não bate com a
+   lista embaixo dele é pior do que não ter resumo.
+2. **As chaves estrangeiras precisam estar no `attributes` do `Ticket.findAll`.**
    Com `limit` + o include de etiquetas (belongsToMany), o Sequelize pagina numa
    subconsulta e junta por fora; o que não estiver selecionado some da
    subconsulta e o JOIN estoura com _column Ticket.contactId does not exist_.
-2. **O SQL cru do filtro de etiquetas precisa saber o apelido da tabela.** Na
-   consulta principal o Ticket é `"Ticket"`; dentro do include das médias o
-   Sequelize usa o nome da associação, `"ticket"` minúsculo. Por isso
-   `buildWhere(params, alias)` recebe o apelido.
-3. **Os ids da query string entram em SQL cru** — passam por `toIds()`, que só
-   deixa passar inteiro positivo. Não remova.
+3. **Os ids, datas e status entram em SQL cru** — passam por `toIds()`,
+   `isDate()` e uma lista fixa de status. Não remova nenhum dos três.
+4. **Não arredonde os minutos para inteiro no backend.** A mediana de resposta
+   da IA fica em torno de 0,4 min (26 s) nos dias bons; inteiro transformaria o
+   melhor resultado da operação em "0m". `toMinutes` guarda duas casas e
+   `helpers/reports.formatDuration` decide entre "26s", "12m" e "2h 15m".
+   Pelo mesmo motivo, `AVG`/`percentile_cont` que voltam NULL viram `null` e
+   não `0` — `Number(null)` é 0, e "sem dado" viraria um número errado.
 
 Sem exportação (Excel/PDF) por decisão de 2026-07-30: a tela é para consulta.
 `xlsx` já está no `package.json` do frontend se isso mudar.
+
+A página rola inteira (`scrollArea`), diferente das outras telas de listagem
+onde só a tabela rola: com filtros, resumo e três gráficos acima dela, uma
+tabela de altura fixa sobraria uns poucos pixels. O `MainContainer` não foi
+tocado.
 
 ---
 
