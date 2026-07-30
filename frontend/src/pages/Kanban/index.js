@@ -112,24 +112,24 @@ const useStyles = makeStyles((theme) => ({
     //    enquanto as barras verticais das colunas ja tinham tratamento proprio
     //    logo abaixo. O contraste entre as duas era o que saltava aos olhos.
     //
-    //    Fica um pouco mais alta que a vertical (10px contra 8px) de proposito:
-    //    barra horizontal e arrastada com o cursor mais vezes que a vertical,
-    //    que quase sempre e rolada pela roda do mouse.
+    //    Mesma espessura e mesmo raio das verticais (8px / 4px): as duas
+    //    aparecem lado a lado no canto do quadro, e qualquer diferenca entre
+    //    elas le como descuido.
     ".react-trello-board": {
       // Sem isto, passar do fim do quadro no trackpad dispara o "voltar" do
       // navegador e o atendente perde a tela.
       overscrollBehaviorX: "contain",
       "&::-webkit-scrollbar": {
-        height: 10,
+        height: 8,
       },
       "&::-webkit-scrollbar-track": {
         backgroundColor:
-          theme.palette.type === "light" ? "rgba(0,0,0,0.05)" : "rgba(255,255,255,0.05)",
-        borderRadius: 5,
+          theme.palette.type === "light" ? "rgba(0,0,0,0.06)" : "rgba(255,255,255,0.06)",
+        borderRadius: 4,
       },
       "&::-webkit-scrollbar-thumb": {
         backgroundColor: theme.palette.type === "light" ? "#B5AEA1" : "#55556B",
-        borderRadius: 5,
+        borderRadius: 4,
       },
       "&::-webkit-scrollbar-thumb:hover": {
         backgroundColor: theme.palette.type === "light" ? "#968D7E" : "#6B6B85",
@@ -137,8 +137,8 @@ const useStyles = makeStyles((theme) => ({
       scrollbarWidth: "thin",
       scrollbarColor:
         theme.palette.type === "light"
-          ? "#B5AEA1 rgba(0,0,0,0.05)"
-          : "#55556B rgba(255,255,255,0.05)",
+          ? "#B5AEA1 rgba(0,0,0,0.06)"
+          : "#55556B rgba(255,255,255,0.06)",
     },
 
     // 1) Da altura ao contêiner intermediario, senao o 100% da coluna nao tem
