@@ -333,7 +333,13 @@ const TicketsReportService = async (
     raw: true
   });
 
+  // O AVG do Postgres devolve NULL quando nenhuma linha entra na conta, e
+  // `Number(null)` é 0 — sem esta guarda, "não há dado" viraria "0m" na tela,
+  // que é um número errado, não um vazio.
   const toMinutes = (seconds: any) => {
+    if (seconds === null || seconds === undefined || seconds === "") {
+      return null;
+    }
     const value = Number(seconds);
     return Number.isFinite(value) ? Math.round(value / 60) : null;
   };
