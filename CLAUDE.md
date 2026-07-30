@@ -120,11 +120,25 @@ docker build -t crm-destaquese-frontend:latest \
   --build-arg REACT_APP_TAB_NAME='Destaque-se Atendimento' \
   --build-arg REACT_APP_FACEBOOK_APP_ID=1353333190047603 \
   --build-arg REACT_APP_FACEBOOK_CONFIG_ID=2070997357158625 \
+  --build-arg REACT_APP_FACEBOOK_ADS_CONFIG_ID=1753201792525000 \
   --build-arg REACT_APP_FACEBOOK_GRAPH_VERSION=v21.0 \
   .
 ```
 
-**Os três args de Facebook são obrigatórios.** Sem eles o botão "Conectar com Facebook" (Embedded Signup da Meta) falha com _"App ID / Config ID ausentes no frontend"_ — o guard está em `frontend/src/components/WhatsAppModal/index.js:150`. Ficaram vazios até 2026-07-17; foi assim que o bug apareceu. App ID e Config ID são **públicos** (vão para o bundle por design); os valores acima espelham os do backend (`FACEBOOK_APP_ID` / `FACEBOOK_CONFIG_ID` no stack file) e precisam continuar iguais. O `FACEBOOK_APP_SECRET` é secret e **nunca** entra no frontend.
+**São DUAS configurações de login diferentes, e não se misturam:**
+
+| Variável | Configuração | Ativos |
+|---|---|---|
+| `REACT_APP_FACEBOOK_CONFIG_ID` | Conexão do WhatsApp (Coexistência) | WABA e números |
+| `REACT_APP_FACEBOOK_ADS_CONFIG_ID` | Contas de anúncios | Portfólio e contas de anúncios |
+
+Não acrescente `ads_read` na configuração do WhatsApp para reaproveitá-la: ela
+está amarrada ao `featureType: whatsapp_business_app_onboarding`, e mexer nela
+arrisca o fluxo que **desconecta o app do celular do cliente** se der errado.
+Além disso, pedir acesso aos anúncios no meio do onboarding do WhatsApp derruba
+a conversão e é motivo de recusa na revisão da Meta.
+
+**Os args de Facebook são obrigatórios.** Sem eles o botão "Conectar com Facebook" (Embedded Signup da Meta) falha com _"App ID / Config ID ausentes no frontend"_ — o guard está em `frontend/src/components/WhatsAppModal/index.js:150`. Ficaram vazios até 2026-07-17; foi assim que o bug apareceu. App ID e Config ID são **públicos** (vão para o bundle por design); os valores acima espelham os do backend (`FACEBOOK_APP_ID` / `FACEBOOK_CONFIG_ID` no stack file) e precisam continuar iguais. O `FACEBOOK_APP_SECRET` é secret e **nunca** entra no frontend.
 
 Para conferir com que args a imagem no ar foi construída:
 
