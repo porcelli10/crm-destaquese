@@ -12,6 +12,7 @@ import ExpandMoreIcon from "@material-ui/icons/ExpandMore";
 
 import DashboardOutlinedIcon from "@material-ui/icons/DashboardOutlined";
 import AssessmentOutlinedIcon from "@material-ui/icons/AssessmentOutlined";
+import TrendingUpOutlinedIcon from "@material-ui/icons/TrendingUpOutlined";
 import QuestionAnswerOutlinedIcon from "@material-ui/icons/QuestionAnswerOutlined";
 import ViewColumnOutlinedIcon from "@material-ui/icons/ViewColumnOutlined";
 import FlashOnOutlinedIcon from "@material-ui/icons/FlashOnOutlined";
@@ -521,6 +522,14 @@ const MainListItems = (props) => {
                 icon={<DeviceHubOutlinedIcon />}
               />
             )}
+
+            {/* Conta de anúncios da Meta. Fica na Administração, junto das
+                outras integrações: é configuração, não operação do dia. */}
+            <ListItemLink
+              to="/meta-ads"
+              primary="Anúncios (Meta)"
+              icon={<TrendingUpOutlinedIcon />}
+            />
             <ListItemLink
               to="/connections"
               primary={i18n.t("mainDrawer.listItems.connections")}
