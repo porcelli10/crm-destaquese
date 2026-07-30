@@ -283,16 +283,15 @@ const MetaAdsConnectModal = ({ open, onClose, onSaved }) => {
               fullWidth
             />
             <Typography className={classes.ajuda}>
-              Gere um token com a permissão <strong>ads_read</strong> no
-              Business Manager da Meta. Ele é validado aqui antes de ser
-              guardado — se não servir, você descobre agora e não semanas
-              depois, quando o relatório aparecer vazio.
+              O caminho manual serve para quando a autorização pelo Facebook não
+              é possível — conta de sistema, ou acesso concedido por terceiro.
+              Gere o token com a permissão <strong>ads_read</strong> no Business
+              Manager.
               <br />
               <br />
-              O botão de autorizar pelo Facebook, sem token, entra quando a
-              revisão do app na Meta liberar o acesso avançado a{" "}
-              <strong>ads_read</strong>. O que você conectar agora continua
-              valendo.
+              De um jeito ou de outro, o acesso é validado antes de ser
+              guardado: se não servir, você descobre agora e não semanas depois,
+              quando o relatório aparecer vazio.
             </Typography>
           </>
         ) : (
