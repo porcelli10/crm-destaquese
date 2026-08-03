@@ -547,6 +547,28 @@ e a tela passaria a dar 404 do Google a cada carregamento, longe da causa.
 `calendarId` entra nas dependências do efeito que busca os eventos — sem isso,
 trocar de agenda só teria efeito depois de navegar de mês.
 
+### Detalhe do compromisso e contagem (2026-08-03)
+
+Clicar no chip abre: compromisso do Google vai para `components/GoogleEventModal`
+(somente leitura, com botão para abrir na agenda); disparo do CRM abre a edição.
+Antes o clique não fazia nada — os ícones de editar/excluir só aparecem no hover
+e são alvos minúsculos.
+
+**A descrição vira TEXTO PURO no backend (`htmlParaTexto`).** O Google devolve a
+descrição em HTML porque o editor da agenda é rich text. Injetar isso na tela
+seria XSS a partir de um convite de agenda: quem consegue criar evento na agenda
+do cliente escreveria script na nossa página. Não troque por
+`dangerouslySetInnerHTML`.
+
+**Dia inteiro no Google tem fim EXCLUSIVO**: evento de um dia vem com `end` no
+dia seguinte. Sem descontar (`fimRealDeDiaInteiro`), o chip pinta dois dias no
+calendário e o modal escreve "3 a 4 de agosto" para um compromisso de um dia.
+
+**O número saiu do título e virou legenda com as duas contagens.** Era
+`Agendamentos (N)` contando só os disparos do CRM; com a agenda ligada, um `(0)`
+ao lado de dezenas de compromissos na tela lia como defeito. Agora o `subtitle`
+diz "0 disparos agendados · 28 compromissos da agenda no período".
+
 ### Variáveis (backend apenas — o frontend não ganha build arg novo)
 
 ```

@@ -15,6 +15,9 @@ import MainHeaderButtonsWrapper from "../../components/MainHeaderButtonsWrapper"
 import ScheduleModal from "../../components/ScheduleModal";
 import ConfirmationModal from "../../components/ConfirmationModal";
 import GoogleCalendarConnect from "../../components/GoogleCalendarConnect";
+import GoogleEventModal, {
+  fimRealDeDiaInteiro,
+} from "../../components/GoogleEventModal";
 import toastError from "../../errors/toastError";
 import moment from "moment";
 import { SocketContext } from "../../context/Socket/SocketContext";
@@ -156,6 +159,7 @@ const Schedules = () => {
   const [googleEvents, setGoogleEvents] = useState([]);
   const [google, setGoogle] = useState({ conectado: false, calendarId: null });
   const [intervalo, setIntervalo] = useState(intervaloInicial);
+  const [eventoAberto, setEventoAberto] = useState(null);
 
   const fetchSchedules = useCallback(async () => {
     try {
@@ -222,6 +226,24 @@ const Schedules = () => {
     setIntervalo((atual) =>
       atual.start === novo.start && atual.end === novo.end ? atual : novo
     );
+  }, []);
+
+  /*
+   * Clicar no chip: compromisso do Google abre o detalhe (somente leitura),
+   * disparo do CRM abre a edição.
+   *
+   * Antes, clicar não fazia nada — os ícones de editar/excluir só aparecem no
+   * hover e são alvos minúsculos dentro do chip.
+   */
+  const handleSelectEvent = useCallback((event) => {
+    if (event.origem === "google") {
+      setEventoAberto(event.google);
+      return;
+    }
+    if (event.schedule) {
+      setSelectedSchedule(event.schedule);
+      setScheduleModalOpen(true);
+    }
   }, []);
 
   const handleGoogleChange = useCallback((status) => {
@@ -351,8 +373,31 @@ const Schedules = () => {
         contactId={contactId}
         cleanContact={cleanContact}
       />
+      <GoogleEventModal
+        open={Boolean(eventoAberto)}
+        evento={eventoAberto}
+        onClose={() => setEventoAberto(null)}
+      />
       <MainHeader>
-        <Title>{i18n.t("schedules.title")} ({schedules.length})</Title>
+        {/* O número saiu do título e virou legenda com as DUAS contagens.
+            Com a agenda ligada, "Agendamentos (0)" ao lado de dezenas de
+            compromissos na tela lia como erro — o zero era verdade, mas contava
+            só os disparos do CRM. */}
+        <Title
+          subtitle={[
+            `${schedules.length} ${
+              schedules.length === 1 ? "disparo agendado" : "disparos agendados"
+            }`,
+            google.conectado &&
+              `${googleEvents.length} ${
+                googleEvents.length === 1 ? "compromisso" : "compromissos"
+              } da agenda no período`,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
+        >
+          {i18n.t("schedules.title")}
+        </Title>
         <MainHeaderButtonsWrapper>
           <GoogleCalendarConnect onChange={handleGoogleChange} />
           <TextField
@@ -392,6 +437,7 @@ const Schedules = () => {
           events={[
             ...schedules.map((schedule) => ({
               origem: "crm",
+              schedule,
               tooltip: `Disparo para ${schedule.contact?.name || ""}`.trim(),
               title: (
                 <div className="event-container">
@@ -414,15 +460,21 @@ const Schedules = () => {
             })),
             ...googleEvents.map((evento) => ({
               origem: "google",
+              google: evento,
               tooltip: [evento.title, evento.location]
                 .filter(Boolean)
                 .join(" — "),
               title: <div style={eventTitleStyle}>{evento.title}</div>,
               start: new Date(evento.start),
-              end: new Date(evento.end),
+              // Dia inteiro no Google termina no dia SEGUINTE (fim exclusivo).
+              // Sem descontar, um compromisso de um dia pintaria dois.
+              end: evento.allDay
+                ? fimRealDeDiaInteiro(evento.end).endOf("day").toDate()
+                : new Date(evento.end),
               allDay: evento.allDay,
             })),
           ]}
+          onSelectEvent={handleSelectEvent}
           onRangeChange={handleRangeChange}
           /* Sem isto o título vira "[object Object]" no atributo `title` do
              chip, porque o título é JSX e não texto. */

@@ -36,6 +36,12 @@ export interface GoogleCalendarInfo {
   papel: string;
 }
 
+export interface GoogleAttendee {
+  nome: string | null;
+  email: string | null;
+  resposta: string | null;
+}
+
 export interface GoogleEvent {
   id: string;
   title: string;
@@ -44,7 +50,38 @@ export interface GoogleEvent {
   allDay: boolean;
   location: string | null;
   htmlLink: string | null;
+  descricao: string | null;
+  organizador: string | null;
+  participantes: GoogleAttendee[];
 }
+
+/**
+ * A descrição do Google vem em HTML (o editor da agenda é rich text) e sai
+ * daqui como TEXTO PURO.
+ *
+ * Não é preciosismo: injetar esse HTML na tela seria abrir XSS a partir de um
+ * convite de agenda — qualquer um que consiga criar evento na agenda do cliente
+ * escreveria script na nossa página. Renderizar o HTML cru como texto também não
+ * serve: o usuário veria as tags. Então convertemos aqui.
+ */
+const htmlParaTexto = (html?: string): string | null => {
+  if (!html) return null;
+
+  const texto = html
+    .replace(/<\s*br\s*\/?\s*>/gi, "\n")
+    .replace(/<\s*\/\s*(p|div|li|tr)\s*>/gi, "\n")
+    .replace(/<[^>]*>/g, "")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&lt;/gi, "<")
+    .replace(/&gt;/gi, ">")
+    .replace(/&quot;/gi, '"')
+    .replace(/&#3\d;/g, "'")
+    .replace(/&amp;/gi, "&")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+
+  return texto || null;
+};
 
 export const credenciaisConfiguradas = (): boolean =>
   Boolean(
@@ -304,7 +341,14 @@ export const listarEventos = async (
           end: e.end?.dateTime || e.end?.date,
           allDay,
           location: e.location || null,
-          htmlLink: e.htmlLink || null
+          htmlLink: e.htmlLink || null,
+          descricao: htmlParaTexto(e.description),
+          organizador: e.organizer?.displayName || e.organizer?.email || null,
+          participantes: (e.attendees || []).map((a: any) => ({
+            nome: a.displayName || null,
+            email: a.email || null,
+            resposta: a.responseStatus || null
+          }))
         };
       })
       .filter((e: GoogleEvent) => e.start && e.end);
