@@ -495,6 +495,80 @@ a isso. Os valores passam por `isDate()` e `Number()` antes.
 
 ---
 
+## Agenda do Google em Agendamentos (2026-08-03)
+
+Os compromissos da agenda do Google aparecem no calendário da tela
+`/schedules`, junto dos disparos. **Somente leitura** — o CRM não cria, edita
+nem apaga nada no Google.
+
+Botão **"Conectar agenda do Google"** no cabeçalho da tela (só admin conecta e
+desconecta; os demais veem os eventos e mais nada).
+
+- Backend: `services/GoogleCalendarServices/` (`googleCalendarApi.ts` fala com o
+  Google via axios; `GoogleCalendarService.ts` tem as regras), controller e
+  `routes/googleCalendarRoutes.ts`.
+- Tabela `GoogleCredentials`, **índice único em `companyId`**: uma agenda por
+  empresa, não por atendente. Numa operação onde a IA atende quase tudo, agenda
+  pessoal de atendente não responde "o que a operação tem hoje" e multiplicaria
+  o trabalho de renovar token.
+- Guardamos o **refresh token**; o de acesso é cache de ~1h, renovado sozinho
+  com 60s de margem. O refresh **nunca sai por API**, nem para admin — mesma
+  regra do `MetaCredential`.
+- Escopos: `calendar.readonly` + `userinfo.email`. **Não peça `calendar`**
+  (escrita) para "já deixar pronto": encarece a revisão do Google e um app que
+  pede escrita sem usar volta da revisão com pedido de justificativa.
+
+### Variáveis (backend apenas — o frontend não ganha build arg novo)
+
+```
+GOOGLE_CLIENT_ID=...
+GOOGLE_CLIENT_SECRET=...        # segredo, só no stack file da VPS
+GOOGLE_REDIRECT_URI=https://api2.destaqueseagora.com.br/google-calendar/callback
+```
+
+O fluxo é todo server-side: o popup vai ao Google, o Google devolve o código ao
+**backend** e o backend guarda. Por isso não há `REACT_APP_GOOGLE_*` — diferente
+do Facebook, aqui nada precisa ser inlinado no bundle. Sem as três variáveis o
+botão aparece desabilitado com a explicação no tooltip, em vez de dar erro.
+
+### A rota de callback é pública, e tem de continuar assim
+
+`GET /google-calendar/callback` **não passa por `isAuth`**: quem chega nela é o
+navegador redirecionado pelo Google, sem cabeçalho de sessão. Quem identifica a
+empresa é o `state`, um JWT assinado com o `JWT_SECRET` e válido por 10 min.
+Não troque o `state` por um `companyId` solto — qualquer um chamaria o callback
+com o id de outra empresa e plantaria a própria agenda nela.
+
+### Três armadilhas
+
+1. **`access_type=offline` + `prompt=consent` são obrigatórios.** Sem
+   `prompt=consent`, a partir da SEGUNDA autorização da mesma conta o Google
+   devolve só o token de acesso, e a conexão morre em 1h — num erro que só
+   aparece no dia seguinte. Ainda assim o reconectar pode voltar sem refresh
+   token: nesse caso reaproveitamos o que já está no banco, nunca gravamos nulo.
+2. **`singleEvents=true` ao listar.** Sem isso uma reunião semanal volta como UM
+   evento com regra de recorrência e a tela mostra só a primeira ocorrência —
+   parecendo agenda vazia.
+3. **O intervalo de datas é guardado como string ISO, e o aviso ao componente
+   pai passa por `ref`.** Com objeto `Date` novo ou callback nova a cada render,
+   o efeito de busca entra em laço infinito de requisições. É a mesma armadilha
+   documentada no `TicketsManagerTabs`.
+
+### Enquanto a tela de consentimento estiver em "Teste"
+
+Só e-mails cadastrados como **usuários de teste** conseguem conectar, e o Google
+**invalida o refresh token a cada 7 dias** — a agenda "para de funcionar
+sozinha" toda semana. Para produção é preciso publicar o app e passar pela
+verificação do Google (escopo de Calendar é sensível). O código traduz esse erro
+para "A autorização do Google expirou ou foi revogada. Conecte a agenda
+novamente", mas a causa é essa.
+
+Também é preciso **ativar a Google Calendar API** no projeto do Google Cloud e
+cadastrar o URI de redirecionamento **exato** acima (sem barra no fim), senão o
+Google recusa com `redirect_uri_mismatch` antes de chegar no nosso código.
+
+---
+
 ## Ordem de Serviço (O.S.)
 
 Módulo criado em 2026-07-27 (commit `92a5653`). Gera uma O.S. a partir de um

@@ -42,6 +42,7 @@ import TicketCustomField from "../models/TicketCustomField";
 import TicketReferral from "../models/TicketReferral";
 import MetaCredential from "../models/MetaCredential";
 import MetaAdAccount from "../models/MetaAdAccount";
+import GoogleCredential from "../models/GoogleCredential";
 import ServiceOrder from "../models/ServiceOrder";
 import ServiceOrderItem from "../models/ServiceOrderItem";
 import { FlowDefaultModel } from "../models/FlowDefault";
@@ -100,6 +101,7 @@ const models = [
   TicketReferral,
   MetaCredential,
   MetaAdAccount,
+  GoogleCredential,
   ServiceOrder,
   ServiceOrderItem,
   FlowDefaultModel,

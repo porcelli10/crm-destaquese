@@ -14,6 +14,7 @@ import { i18n } from "../../translate/i18n";
 import MainHeaderButtonsWrapper from "../../components/MainHeaderButtonsWrapper";
 import ScheduleModal from "../../components/ScheduleModal";
 import ConfirmationModal from "../../components/ConfirmationModal";
+import GoogleCalendarConnect from "../../components/GoogleCalendarConnect";
 import toastError from "../../errors/toastError";
 import moment from "moment";
 import { SocketContext } from "../../context/Socket/SocketContext";
@@ -34,6 +35,37 @@ function getUrlParam(paramName) {
   const searchParams = new URLSearchParams(window.location.search);
   return searchParams.get(paramName);
 }
+
+/*
+ * O react-big-calendar avisa a faixa visível de DUAS formas: no mês e na agenda
+ * manda `{ start, end }`; na semana e no dia manda um ARRAY de dias. Tratar só o
+ * objeto faria a busca da agenda do Google parar de acontecer justamente nas
+ * visões de semana e dia.
+ */
+const normalizarIntervalo = (range) => {
+  if (Array.isArray(range)) {
+    if (!range.length) return null;
+    return {
+      start: moment(range[0]).startOf("day").toISOString(),
+      end: moment(range[range.length - 1]).endOf("day").toISOString(),
+    };
+  }
+  if (range?.start && range?.end) {
+    return {
+      start: moment(range.start).startOf("day").toISOString(),
+      end: moment(range.end).endOf("day").toISOString(),
+    };
+  }
+  return null;
+};
+
+// A tela abre no mês, e o calendário só avisa a faixa quando o usuário NAVEGA —
+// na primeira renderização não chama nada. Sem este intervalo inicial, a agenda
+// só apareceria depois de trocar de mês e voltar.
+const intervaloInicial = () => ({
+  start: moment().startOf("month").startOf("week").toISOString(),
+  end: moment().endOf("month").endOf("week").toISOString(),
+});
 
 const eventTitleStyle = {
   fontSize: "14px", // Defina um tamanho de fonte menor
@@ -119,6 +151,11 @@ const Schedules = () => {
   const [scheduleModalOpen, setScheduleModalOpen] = useState(false);
   const [contactId, setContactId] = useState(+getUrlParam("contactId"));
 
+  // Agenda do Google (leitura). Fica separada dos disparos: vem de outra fonte,
+  // não é paginada e é refeita a cada faixa de datas que o usuário abre.
+  const [googleEvents, setGoogleEvents] = useState([]);
+  const [googleConectado, setGoogleConectado] = useState(false);
+  const [intervalo, setIntervalo] = useState(intervaloInicial);
 
   const fetchSchedules = useCallback(async () => {
     try {
@@ -139,6 +176,54 @@ const Schedules = () => {
       handleOpenScheduleModal();
     }
   }, [contactId]);
+
+  /*
+   * Eventos da agenda, só da faixa visível — pedir a agenda inteira do cliente
+   * ao Google a cada abertura da tela seria caro e desnecessário.
+   *
+   * O intervalo é guardado como string ISO de propósito: é o que permite pô-lo
+   * nas dependências. Com objetos `Date`, a referência nova a cada render
+   * dispararia o efeito sem parar (a mesma armadilha que já derrubou a aba
+   * Aguardando em TicketsManagerTabs).
+   */
+  useEffect(() => {
+    if (!googleConectado) {
+      setGoogleEvents([]);
+      return undefined;
+    }
+
+    let ativo = true;
+    (async () => {
+      try {
+        const { data } = await api.get("/google-calendar/events", {
+          params: { start: intervalo.start, end: intervalo.end },
+        });
+        if (ativo) setGoogleEvents(data.events || []);
+      } catch (err) {
+        // A agenda é acessório da tela: os agendamentos do CRM continuam ali.
+        if (ativo) setGoogleEvents([]);
+        toastError(err);
+      }
+    })();
+
+    return () => {
+      ativo = false;
+    };
+  }, [googleConectado, intervalo.start, intervalo.end]);
+
+  const handleRangeChange = useCallback((range) => {
+    const novo = normalizarIntervalo(range);
+    if (!novo) return;
+    // Só troca se mudou de verdade: o calendário reavisa a mesma faixa em
+    // algumas interações, e trocar por igual refaria a busca à toa.
+    setIntervalo((atual) =>
+      atual.start === novo.start && atual.end === novo.end ? atual : novo
+    );
+  }, []);
+
+  const handleGoogleChange = useCallback((status) => {
+    setGoogleConectado(Boolean(status?.conectado));
+  }, []);
 
   const socketManager = useContext(SocketContext);
 
@@ -263,6 +348,7 @@ const Schedules = () => {
       <MainHeader>
         <Title>{i18n.t("schedules.title")} ({schedules.length})</Title>
         <MainHeaderButtonsWrapper>
+          <GoogleCalendarConnect onChange={handleGoogleChange} />
           <TextField
             variant="outlined"
             size="small"
@@ -295,26 +381,66 @@ const Schedules = () => {
           weekdayFormat: "dddd"
       }}
           localizer={localizer}
-          events={schedules.map((schedule) => ({
-            title: (
-              <div className="event-container">
-                <div style={eventTitleStyle}>{schedule.contact.name}</div>
-                <DeleteOutlineIcon
-                  onClick={() => handleDeleteSchedule(schedule.id)}
-                  className="delete-icon"
-                />
-                <EditIcon
-                  onClick={() => {
-                    handleEditSchedule(schedule);
-                    setScheduleModalOpen(true);
-                  }}
-                  className="edit-icon"
-                />
-              </div>
-            ),
-            start: new Date(schedule.sendAt),
-            end: new Date(schedule.sendAt),
-          }))}
+          /* Duas fontes no mesmo calendário: os disparos do CRM e, se a agenda
+             estiver conectada, os compromissos do Google (somente leitura). */
+          events={[
+            ...schedules.map((schedule) => ({
+              origem: "crm",
+              tooltip: `Disparo para ${schedule.contact?.name || ""}`.trim(),
+              title: (
+                <div className="event-container">
+                  <div style={eventTitleStyle}>{schedule.contact.name}</div>
+                  <DeleteOutlineIcon
+                    onClick={() => handleDeleteSchedule(schedule.id)}
+                    className="delete-icon"
+                  />
+                  <EditIcon
+                    onClick={() => {
+                      handleEditSchedule(schedule);
+                      setScheduleModalOpen(true);
+                    }}
+                    className="edit-icon"
+                  />
+                </div>
+              ),
+              start: new Date(schedule.sendAt),
+              end: new Date(schedule.sendAt),
+            })),
+            ...googleEvents.map((evento) => ({
+              origem: "google",
+              tooltip: [evento.title, evento.location]
+                .filter(Boolean)
+                .join(" — "),
+              title: <div style={eventTitleStyle}>{evento.title}</div>,
+              start: new Date(evento.start),
+              end: new Date(evento.end),
+              allDay: evento.allDay,
+            })),
+          ]}
+          onRangeChange={handleRangeChange}
+          /* Sem isto o título vira "[object Object]" no atributo `title` do
+             chip, porque o título é JSX e não texto. */
+          tooltipAccessor={(event) => event.tooltip || null}
+          /* Um disparo prestes a sair e um compromisso da agenda não podem ser
+             desenhados iguais: o primeiro é ação do CRM (roxo), o segundo é
+             informação de fora (tinta sobre creme). */
+          eventPropGetter={(event) =>
+            event.origem === "google"
+              ? {
+                  style: {
+                    backgroundColor: "#EFEDE7",
+                    color: "#3A3A42",
+                    border: "1px solid #E5E2DA",
+                    borderLeft: "3px solid #6B6B72",
+                  },
+                }
+              : {
+                  style: {
+                    backgroundColor: "#682EE3",
+                    borderColor: "#682EE3",
+                  },
+                }
+          }
           startAccessor="start"
           endAccessor="end"
           style={{ height: 500 }}

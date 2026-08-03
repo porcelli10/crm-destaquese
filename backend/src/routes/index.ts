@@ -45,6 +45,7 @@ import kanbanCustomFieldRoutes from "./kanbanCustomFieldRoutes";
 import serviceOrderRoutes from "./serviceOrderRoutes";
 import reportRoutes from "./reportRoutes";
 import metaAdsRoutes from "./metaAdsRoutes";
+import googleCalendarRoutes from "./googleCalendarRoutes";
 const routes = Router();
 
 routes.use(userRoutes);
@@ -112,5 +113,8 @@ routes.use(reportRoutes);
 
 // Anuncios da Meta (contas por empresa)
 routes.use(metaAdsRoutes);
+
+// Agenda do Google (leitura, exibida na tela de Agendamentos)
+routes.use(googleCalendarRoutes);
 
 export default routes;
