@@ -518,6 +518,33 @@ desconecta; os demais veem os eventos e mais nada).
   (escrita) para "já deixar pronto": encarece a revisão do Google e um app que
   pede escrita sem usar volta da revisão com pedido de justificativa.
 
+### NUNCA use `include_granted_scopes` aqui (2026-08-03)
+
+Esse parâmetro faz o token **herdar tudo que a conta já concedeu ao mesmo client
+ID**. Ele esteve na URL de consentimento por algumas horas em 2026-08-03, e como
+o client `381609332181` é compartilhado com outra integração da casa (o conjunto
+Gmail + Drive + Calendar sugere n8n/automações), o refresh token do CRM chegou ao
+banco com:
+
+```
+https://mail.google.com/   .../auth/drive   .../auth/calendar (escrita)
+gmail.compose  gmail.modify  gmail.labels  drive.file  drive.metadata
+```
+
+Um token que só precisa **ler agenda** podia ler e enviar e-mail. Conferir os
+escopos de verdade depois de conectar, com o token do banco:
+
+```bash
+curl -s "https://oauth2.googleapis.com/tokeninfo?access_token=$AT" | python3 -c 'import sys,json;print(json.load(sys.stdin)["scope"])'
+```
+
+O esperado são só `calendar.readonly`, `userinfo.email` e `openid`.
+
+**O certo é um OAuth client dedicado ao CRM**, não reaproveitar o das
+automações: enquanto o client for o mesmo, revogar o acesso do CRM na Conta
+Google derruba a outra integração junto, porque a concessão é por (conta,
+client).
+
 ### Qual agenda (2026-08-03, mesmo dia)
 
 Um seletor no cabeçalho escolhe a agenda; só admin troca. Rotas

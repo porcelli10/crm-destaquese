@@ -157,6 +157,13 @@ const traduzErro = (err: any): AppError => {
  * token. Sem `prompt=consent`, a partir da SEGUNDA autorização da mesma conta o
  * Google devolve só o token de acesso — e a conexão morreria em 1h, num erro
  * que só apareceria no dia seguinte.
+ *
+ * NÃO acrescente `include_granted_scopes=true`. Ele existe para autorização
+ * incremental e faz o token HERDAR tudo que aquela conta já concedeu a este
+ * mesmo client ID. Estava aqui até 2026-08-03, e como o client é compartilhado
+ * com outra integração da casa, o token do CRM chegou ao banco podendo ler e
+ * enviar e-mail e mexer no Drive — precisando apenas ler agenda. O estrago de um
+ * vazamento passava a ser a conta Google inteira.
  */
 export const montarUrlDeConsentimento = (state: string): string => {
   exigirCredenciais();
@@ -168,7 +175,6 @@ export const montarUrlDeConsentimento = (state: string): string => {
     scope: SCOPES,
     access_type: "offline",
     prompt: "consent",
-    include_granted_scopes: "true",
     state
   });
 
