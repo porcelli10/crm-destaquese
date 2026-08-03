@@ -2,10 +2,10 @@ import React, { useCallback, useContext, useEffect, useRef, useState } from "rea
 import { toast } from "react-toastify";
 
 import Button from "@material-ui/core/Button";
-import MenuItem from "@material-ui/core/MenuItem";
 import TextField from "@material-ui/core/TextField";
 import Tooltip from "@material-ui/core/Tooltip";
 import Typography from "@material-ui/core/Typography";
+import Autocomplete from "@material-ui/lab/Autocomplete";
 import { makeStyles } from "@material-ui/core/styles";
 import EventAvailableOutlinedIcon from "@material-ui/icons/EventAvailableOutlined";
 import LinkOffOutlinedIcon from "@material-ui/icons/LinkOffOutlined";
@@ -30,7 +30,7 @@ const useStyles = makeStyles((theme) => ({
     whiteSpace: "nowrap",
   },
   seletor: {
-    minWidth: 200,
+    minWidth: 260,
   },
 }));
 
@@ -222,24 +222,33 @@ const GoogleCalendarConnect = ({ onChange }) => {
         </ConfirmationModal>
 
         {isAdmin && agendas.length > 0 ? (
-          <TextField
-            select
-            size="small"
-            variant="outlined"
-            label="Agenda"
+          /* Autocomplete, não Select: nesta operação a conta tem 80 agendas
+             (uma por cliente), e uma lista de rolagem sem busca seria inútil. */
+          <Autocomplete
             className={classes.seletor}
-            value={status.calendarId || "primary"}
+            size="small"
+            disableClearable
+            options={agendas}
+            getOptionLabel={(agenda) =>
+              `${agenda.nome}${agenda.principal ? " (principal)" : ""}`
+            }
+            getOptionSelected={(agenda, valor) => agenda.id === valor?.id}
+            value={
+              agendas.find((a) => a.id === status.calendarId) || agendas[0]
+            }
             disabled={trocando}
-            onChange={(e) => handleTrocarAgenda(e.target.value)}
-            helperText={status.email || ""}
-          >
-            {agendas.map((agenda) => (
-              <MenuItem key={agenda.id} value={agenda.id}>
-                {agenda.nome}
-                {agenda.principal ? " (principal)" : ""}
-              </MenuItem>
-            ))}
-          </TextField>
+            onChange={(_, agenda) => {
+              if (agenda?.id) handleTrocarAgenda(agenda.id);
+            }}
+            renderInput={(params) => (
+              <TextField
+                {...params}
+                variant="outlined"
+                label="Agenda"
+                helperText={status.email || ""}
+              />
+            )}
+          />
         ) : (
           <Typography className={classes.conta} title={status.email || ""}>
             Agenda: {status.email || "conectada"}

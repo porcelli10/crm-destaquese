@@ -239,7 +239,7 @@ export const listarAgendas = async (
       timeout: 30000
     });
 
-    return (data?.items || []).map((c: any) => ({
+    const agendas: GoogleCalendarInfo[] = (data?.items || []).map((c: any) => ({
       id: String(c.id),
       // `summaryOverride` é o apelido que o dono deu; ganha do nome original,
       // que é como ele reconhece a agenda na interface do Google.
@@ -247,6 +247,15 @@ export const listarAgendas = async (
       principal: Boolean(c.primary),
       papel: c.accessRole || ""
     }));
+
+    // O Google devolve numa ordem própria, que não ajuda quem procura. Na conta
+    // desta operação são 80 agendas (uma por cliente): sem ordenar por nome,
+    // achar a certa vira rolagem às cegas. A principal fica no topo por ser o
+    // padrão de quem acabou de conectar.
+    return agendas.sort((a, b) => {
+      if (a.principal !== b.principal) return a.principal ? -1 : 1;
+      return a.nome.localeCompare(b.nome, "pt-BR", { sensitivity: "base" });
+    });
   } catch (err) {
     throw traduzErro(err);
   }

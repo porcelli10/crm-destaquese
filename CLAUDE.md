@@ -523,12 +523,22 @@ desconecta; os demais veem os eventos e mais nada).
 Um seletor no cabeçalho escolhe a agenda; só admin troca. Rotas
 `GET /google-calendar/calendars` e `PUT /google-calendar/calendar`.
 
-**Conectar não basta — quase sempre é preciso trocar a agenda.** A conexão nasce
-em `primary`, e a agenda principal de uma conta usada só para integração
-costuma estar **vazia**: os compromissos moram numa agenda de trabalho ou numa
-compartilhada por outra pessoa. Foi exatamente o que aconteceu no primeiro
-teste com `destaqueseapi@gmail.com` — conectou certo e a tela ficou vazia, sem
-nenhum erro no log, porque a busca acertava a agenda errada.
+**Conectar não basta — é preciso escolher a agenda.** A conexão nasce em
+`primary`, que nesta operação está vazia.
+
+A conta `destaqueseapi@gmail.com` tem **80 agendas, uma por cliente** ("Lucas -
+Smart Case", "Dean - Zero 11 Celulares", "Marcos - Maximus"...). A `primary`
+tinha **0 eventos** no mês visível — por isso o primeiro teste conectou certo e
+mostrou a tela vazia, **sem nenhum erro no log**. Se aparecer "conectou mas não
+mostra nada", o primeiro palpite é agenda errada, não falha de integração.
+
+Por isso o seletor é `Autocomplete` com busca, e não `Select`: rolar 80 itens
+sem procurar não é usável. A lista vem **ordenada por nome** do backend, com a
+principal no topo.
+
+Como cada cliente tem a própria agenda nessa conta, o `calendarId` por empresa
+faz o serviço de "cada empresa do CRM vê a agenda dela" — a mesma conta Google
+conectada em empresas diferentes, cada uma apontando para a sua.
 
 A lista vem com `minAccessRole=reader`, e o `PUT` **confere o id contra a lista
 da conta antes de gravar**: id que a conta não enxerga entraria no banco calado
