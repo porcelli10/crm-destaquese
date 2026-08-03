@@ -61,6 +61,25 @@ const DispatchOfficialIntegration = async ({
 
     const resolvedContact = contact || ticket?.contact;
 
+    /*
+     * `mediaUrl` tem de sair daqui como URL BAIXÁVEL.
+     *
+     * Os três pontos que chamam este dispatcher passam apenas o nome do arquivo
+     * (`path.basename` no envio, o nome salvo por `downloadAndStoreMedia` no
+     * recebimento). O agente recebia "1785782597504_midia.jpg" e não tinha como
+     * buscar o arquivo — o canal uazapi sempre mandou a URL completa, então o
+     * agente foi feito esperando URL. Foi assim que uma conversa do canal
+     * oficial travou logo depois de uma imagem em 2026-08-03.
+     *
+     * A normalização fica aqui, e não em cada chamada, para não depender de
+     * três lugares lembrarem da mesma regra.
+     */
+    const mediaUrl = message.mediaUrl
+      ? /^https?:\/\//i.test(message.mediaUrl)
+        ? message.mediaUrl
+        : `${process.env.BACKEND_URL}/public/${message.mediaUrl}`
+      : undefined;
+
     const payload = {
       channel: "official",
       companyId: whatsapp.companyId,
@@ -74,7 +93,7 @@ const DispatchOfficialIntegration = async ({
           : "text",
       body: message.body,
       messageId: message.id,
-      mediaUrl: message.mediaUrl,
+      mediaUrl,
       contact: resolvedContact
         ? { name: resolvedContact.name, number: resolvedContact.number }
         : undefined,
