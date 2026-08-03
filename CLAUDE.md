@@ -518,6 +518,25 @@ desconecta; os demais veem os eventos e mais nada).
   (escrita) para "já deixar pronto": encarece a revisão do Google e um app que
   pede escrita sem usar volta da revisão com pedido de justificativa.
 
+### Qual agenda (2026-08-03, mesmo dia)
+
+Um seletor no cabeçalho escolhe a agenda; só admin troca. Rotas
+`GET /google-calendar/calendars` e `PUT /google-calendar/calendar`.
+
+**Conectar não basta — quase sempre é preciso trocar a agenda.** A conexão nasce
+em `primary`, e a agenda principal de uma conta usada só para integração
+costuma estar **vazia**: os compromissos moram numa agenda de trabalho ou numa
+compartilhada por outra pessoa. Foi exatamente o que aconteceu no primeiro
+teste com `destaqueseapi@gmail.com` — conectou certo e a tela ficou vazia, sem
+nenhum erro no log, porque a busca acertava a agenda errada.
+
+A lista vem com `minAccessRole=reader`, e o `PUT` **confere o id contra a lista
+da conta antes de gravar**: id que a conta não enxerga entraria no banco calado
+e a tela passaria a dar 404 do Google a cada carregamento, longe da causa.
+
+`calendarId` entra nas dependências do efeito que busca os eventos — sem isso,
+trocar de agenda só teria efeito depois de navegar de mês.
+
 ### Variáveis (backend apenas — o frontend não ganha build arg novo)
 
 ```

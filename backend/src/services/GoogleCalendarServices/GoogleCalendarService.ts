@@ -5,9 +5,11 @@ import AppError from "../../errors/AppError";
 import authConfig from "../../config/auth";
 import { logger } from "../../utils/logger";
 import {
+  GoogleCalendarInfo,
   GoogleEvent,
   buscarEmailDaConta,
   credenciaisConfiguradas,
+  listarAgendas,
   listarEventos,
   montarUrlDeConsentimento,
   renovarAccessToken,
@@ -162,6 +164,54 @@ const tokenValido = async (credential: GoogleCredential): Promise<string> => {
  * Empresa sem agenda conectada devolve lista vazia, não erro: a tela de
  * Agendamentos tem de funcionar igual para quem nunca conectou nada.
  */
+const exigirCredencial = async (
+  companyId: number
+): Promise<GoogleCredential> => {
+  const credential = await GoogleCredential.findOne({ where: { companyId } });
+
+  if (!credential) {
+    throw new AppError("Nenhuma agenda do Google conectada.", 400);
+  }
+
+  return credential;
+};
+
+export const ListarAgendasService = async (
+  companyId: number
+): Promise<GoogleCalendarInfo[]> => {
+  const credential = await exigirCredencial(companyId);
+  const accessToken = await tokenValido(credential);
+
+  return listarAgendas(accessToken);
+};
+
+/**
+ * Troca qual agenda alimenta a tela.
+ *
+ * Confere contra a lista da conta antes de gravar: um id que a conta não
+ * enxerga entraria no banco sem reclamar e a tela passaria a dar 404 do Google a
+ * cada carregamento — longe da causa e sem ninguém olhando.
+ */
+export const EscolherAgendaService = async (
+  companyId: number,
+  calendarId: string
+): Promise<GoogleCalendarStatus> => {
+  const credential = await exigirCredencial(companyId);
+  const accessToken = await tokenValido(credential);
+  const agendas = await listarAgendas(accessToken);
+
+  if (!agendas.some(a => a.id === calendarId)) {
+    throw new AppError(
+      "Essa agenda não está disponível na conta conectada.",
+      400
+    );
+  }
+
+  await credential.update({ calendarId });
+
+  return StatusGoogleCalendarService(companyId);
+};
+
 export const ListarEventosService = async (
   companyId: number,
   start: Date,

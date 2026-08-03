@@ -29,6 +29,13 @@ export interface GoogleTokens {
   expiresAt: Date;
 }
 
+export interface GoogleCalendarInfo {
+  id: string;
+  nome: string;
+  principal: boolean;
+  papel: string;
+}
+
 export interface GoogleEvent {
   id: string;
   title: string;
@@ -208,6 +215,40 @@ export const buscarEmailDaConta = async (
     // Enfeite: sem o e-mail a conexão funciona igual, só fica sem rótulo.
     logger.warn(`Google Calendar: userinfo falhou (seguindo sem e-mail): ${err}`);
     return null;
+  }
+};
+
+/**
+ * Agendas que a conta enxerga.
+ *
+ * `primary` (a agenda principal) costuma estar VAZIA em conta usada só para
+ * integração — os compromissos moram numa agenda de trabalho ou numa
+ * compartilhada por outra pessoa. Sem esta lista, a tela buscaria para sempre na
+ * agenda errada e pareceria que a conexão não funciona.
+ *
+ * `minAccessRole=reader` descarta agendas que a conta enxerga mas não pode ler,
+ * que só entrariam na lista para dar erro quando escolhidas.
+ */
+export const listarAgendas = async (
+  accessToken: string
+): Promise<GoogleCalendarInfo[]> => {
+  try {
+    const { data } = await axios.get(`${CALENDAR_BASE}/users/me/calendarList`, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+      params: { minAccessRole: "reader", maxResults: 250, showHidden: false },
+      timeout: 30000
+    });
+
+    return (data?.items || []).map((c: any) => ({
+      id: String(c.id),
+      // `summaryOverride` é o apelido que o dono deu; ganha do nome original,
+      // que é como ele reconhece a agenda na interface do Google.
+      nome: c.summaryOverride || c.summary || String(c.id),
+      principal: Boolean(c.primary),
+      papel: c.accessRole || ""
+    }));
+  } catch (err) {
+    throw traduzErro(err);
   }
 };
 

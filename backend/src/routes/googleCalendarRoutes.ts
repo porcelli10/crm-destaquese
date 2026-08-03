@@ -32,6 +32,20 @@ googleCalendarRoutes.get(
   GoogleCalendarController.callback
 );
 
+// Quais agendas a conta conectada enxerga, para o admin escolher.
+googleCalendarRoutes.get(
+  "/google-calendar/calendars",
+  isAuth,
+  GoogleCalendarController.calendars
+);
+
+// Troca a agenda que alimenta a tela.
+googleCalendarRoutes.put(
+  "/google-calendar/calendar",
+  isAuth,
+  GoogleCalendarController.chooseCalendar
+);
+
 googleCalendarRoutes.get(
   "/google-calendar/events",
   isAuth,

@@ -154,7 +154,7 @@ const Schedules = () => {
   // Agenda do Google (leitura). Fica separada dos disparos: vem de outra fonte,
   // não é paginada e é refeita a cada faixa de datas que o usuário abre.
   const [googleEvents, setGoogleEvents] = useState([]);
-  const [googleConectado, setGoogleConectado] = useState(false);
+  const [google, setGoogle] = useState({ conectado: false, calendarId: null });
   const [intervalo, setIntervalo] = useState(intervaloInicial);
 
   const fetchSchedules = useCallback(async () => {
@@ -187,7 +187,7 @@ const Schedules = () => {
    * Aguardando em TicketsManagerTabs).
    */
   useEffect(() => {
-    if (!googleConectado) {
+    if (!google.conectado) {
       setGoogleEvents([]);
       return undefined;
     }
@@ -209,7 +209,10 @@ const Schedules = () => {
     return () => {
       ativo = false;
     };
-  }, [googleConectado, intervalo.start, intervalo.end]);
+    // `calendarId` entra nas dependências para que trocar de agenda refaça a
+    // busca na hora — sem ele, a tela continuaria mostrando a agenda anterior
+    // até alguém navegar de mês.
+  }, [google.conectado, google.calendarId, intervalo.start, intervalo.end]);
 
   const handleRangeChange = useCallback((range) => {
     const novo = normalizarIntervalo(range);
@@ -222,7 +225,10 @@ const Schedules = () => {
   }, []);
 
   const handleGoogleChange = useCallback((status) => {
-    setGoogleConectado(Boolean(status?.conectado));
+    setGoogle({
+      conectado: Boolean(status?.conectado),
+      calendarId: status?.calendarId || null,
+    });
   }, []);
 
   const socketManager = useContext(SocketContext);

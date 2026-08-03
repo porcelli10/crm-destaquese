@@ -6,6 +6,8 @@ import { logger } from "../utils/logger";
 import {
   ConectarGoogleCalendarService,
   DesconectarGoogleCalendarService,
+  EscolherAgendaService,
+  ListarAgendasService,
   ListarEventosService,
   StatusGoogleCalendarService,
   UrlDeAutorizacaoService,
@@ -105,6 +107,35 @@ export const callback = async (req: Request, res: Response): Promise<void> => {
         )
       );
   }
+};
+
+export const calendars = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  exigirAdmin(req);
+  const { companyId } = req.user;
+
+  return res
+    .status(200)
+    .json({ calendars: await ListarAgendasService(companyId) });
+};
+
+export const chooseCalendar = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  exigirAdmin(req);
+  const { companyId } = req.user;
+  const { calendarId } = req.body;
+
+  if (!calendarId || typeof calendarId !== "string") {
+    throw new AppError("Informe qual agenda usar.", 400);
+  }
+
+  return res
+    .status(200)
+    .json(await EscolherAgendaService(companyId, calendarId));
 };
 
 export const remove = async (

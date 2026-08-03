@@ -2,6 +2,8 @@ import React, { useCallback, useContext, useEffect, useRef, useState } from "rea
 import { toast } from "react-toastify";
 
 import Button from "@material-ui/core/Button";
+import MenuItem from "@material-ui/core/MenuItem";
+import TextField from "@material-ui/core/TextField";
 import Tooltip from "@material-ui/core/Tooltip";
 import Typography from "@material-ui/core/Typography";
 import { makeStyles } from "@material-ui/core/styles";
@@ -27,6 +29,9 @@ const useStyles = makeStyles((theme) => ({
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",
   },
+  seletor: {
+    minWidth: 200,
+  },
 }));
 
 /**
@@ -44,6 +49,8 @@ const GoogleCalendarConnect = ({ onChange }) => {
   const [status, setStatus] = useState(null);
   const [conectando, setConectando] = useState(false);
   const [confirmarRemocao, setConfirmarRemocao] = useState(false);
+  const [agendas, setAgendas] = useState([]);
+  const [trocando, setTrocando] = useState(false);
 
   /*
    * O aviso ao pai passa por uma ref, não pela lista de dependências.
@@ -77,6 +84,49 @@ const GoogleCalendarConnect = ({ onChange }) => {
   useEffect(() => {
     carregarStatus();
   }, [carregarStatus]);
+
+  /*
+   * A lista de agendas da conta, só para quem pode trocar.
+   *
+   * `primary` costuma estar vazia em conta usada só para integração — os
+   * compromissos moram numa agenda de trabalho ou numa compartilhada. Sem poder
+   * escolher, a tela buscaria para sempre na agenda errada.
+   */
+  const conectado = Boolean(status?.conectado);
+  useEffect(() => {
+    if (!conectado || !isAdmin) {
+      setAgendas([]);
+      return undefined;
+    }
+
+    let ativo = true;
+    (async () => {
+      try {
+        const { data } = await api.get("/google-calendar/calendars");
+        if (ativo) setAgendas(data.calendars || []);
+      } catch (err) {
+        if (ativo) setAgendas([]);
+        toastError(err);
+      }
+    })();
+
+    return () => {
+      ativo = false;
+    };
+  }, [conectado, isAdmin]);
+
+  const handleTrocarAgenda = async (calendarId) => {
+    try {
+      setTrocando(true);
+      await api.put("/google-calendar/calendar", { calendarId });
+      // Recarregar avisa a tela, que refaz a busca dos eventos na agenda nova.
+      await carregarStatus();
+    } catch (err) {
+      toastError(err);
+    } finally {
+      setTrocando(false);
+    }
+  };
 
   /*
    * O popup é servido pelo BACKEND (a rota de callback), então é de lá que a
@@ -171,9 +221,30 @@ const GoogleCalendarConnect = ({ onChange }) => {
           agenda do Google, e os agendamentos do CRM continuam como estão.
         </ConfirmationModal>
 
-        <Typography className={classes.conta} title={status.email || ""}>
-          Agenda: {status.email || "conectada"}
-        </Typography>
+        {isAdmin && agendas.length > 0 ? (
+          <TextField
+            select
+            size="small"
+            variant="outlined"
+            label="Agenda"
+            className={classes.seletor}
+            value={status.calendarId || "primary"}
+            disabled={trocando}
+            onChange={(e) => handleTrocarAgenda(e.target.value)}
+            helperText={status.email || ""}
+          >
+            {agendas.map((agenda) => (
+              <MenuItem key={agenda.id} value={agenda.id}>
+                {agenda.nome}
+                {agenda.principal ? " (principal)" : ""}
+              </MenuItem>
+            ))}
+          </TextField>
+        ) : (
+          <Typography className={classes.conta} title={status.email || ""}>
+            Agenda: {status.email || "conectada"}
+          </Typography>
+        )}
         {isAdmin && (
           <Button
             variant="outlined"
