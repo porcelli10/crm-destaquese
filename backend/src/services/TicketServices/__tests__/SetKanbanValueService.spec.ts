@@ -1,0 +1,155 @@
+// Models mockados por factory (não carrega o Sequelize real / sem banco).
+jest.mock("../../../models/Ticket", () => ({
+  __esModule: true,
+  default: { findOne: jest.fn() }
+}));
+jest.mock("../../../models/Tag", () => ({
+  __esModule: true,
+  default: { findOne: jest.fn(), findAll: jest.fn() }
+}));
+jest.mock("../../../models/Setting", () => ({
+  __esModule: true,
+  default: { findOne: jest.fn() }
+}));
+jest.mock("../../../models/TicketTag", () => ({
+  __esModule: true,
+  default: { findOne: jest.fn(), create: jest.fn(), destroy: jest.fn() }
+}));
+jest.mock("../EmitTicketUpdate", () => ({ __esModule: true, default: jest.fn() }));
+jest.mock("../../KanbanAutomationServices/RunEnterAutomationsService", () => ({
+  __esModule: true,
+  default: jest.fn()
+}));
+jest.mock("../../../utils/logger", () => ({
+  logger: { warn: jest.fn(), info: jest.fn(), error: jest.fn(), debug: jest.fn() }
+}));
+
+import SetKanbanValueService from "../SetKanbanValueService";
+import Ticket from "../../../models/Ticket";
+import Tag from "../../../models/Tag";
+import Setting from "../../../models/Setting";
+import TicketTag from "../../../models/TicketTag";
+import RunEnterAutomationsService from "../../KanbanAutomationServices/RunEnterAutomationsService";
+
+const mock = (fn: any) => fn as jest.Mock;
+
+const COMPANY = 10;
+const CLOSED_TAG = { id: 7, name: "Fechado", companyId: COMPANY };
+
+const fakeTicket = (value: number) => {
+  const t: any = { id: 123, companyId: COMPANY, value };
+  t.update = jest.fn(async (data: any) => {
+    Object.assign(t, data);
+    return t;
+  });
+  return t;
+};
+
+describe("SetKanbanValueService — fechamento automático por valor", () => {
+  beforeEach(() => {
+    jest.resetAllMocks();
+    mock(Setting.findOne).mockResolvedValue({ value: String(CLOSED_TAG.id) });
+    mock(Tag.findOne).mockResolvedValue(CLOSED_TAG);
+    mock(Tag.findAll).mockResolvedValue([{ id: 5 }, { id: CLOSED_TAG.id }]);
+    mock(TicketTag.findOne).mockResolvedValue(null);
+    mock(TicketTag.create).mockResolvedValue({});
+  });
+
+  it("move para a coluna de fechamento quando o valor é lançado pela 1ª vez", async () => {
+    const ticket = fakeTicket(0);
+    mock(Ticket.findOne).mockResolvedValue(ticket);
+
+    const res = await SetKanbanValueService({
+      ticketId: 123,
+      companyId: COMPANY,
+      value: 250.5
+    });
+
+    expect(ticket.update).toHaveBeenCalledWith({ value: 250.5 });
+    expect(res.movedToColumn).toEqual({ id: 7, name: "Fechado" });
+    // saiu das outras colunas e entrou na de fechamento
+    expect(TicketTag.destroy).toHaveBeenCalled();
+    expect(TicketTag.create).toHaveBeenCalledWith(
+      expect.objectContaining({ ticketId: 123, tagId: CLOSED_TAG.id })
+    );
+    expect(RunEnterAutomationsService).toHaveBeenCalled();
+  });
+
+  it("corrigir um valor já lançado NÃO mexe na coluna", async () => {
+    const ticket = fakeTicket(100);
+    mock(Ticket.findOne).mockResolvedValue(ticket);
+
+    const res = await SetKanbanValueService({
+      ticketId: 123,
+      companyId: COMPANY,
+      value: 120
+    });
+
+    expect(ticket.update).toHaveBeenCalledWith({ value: 120 });
+    expect(res.movedToColumn).toBeNull();
+    expect(TicketTag.create).not.toHaveBeenCalled();
+    expect(TicketTag.destroy).not.toHaveBeenCalled();
+  });
+
+  it("valor zerado não move nada", async () => {
+    const ticket = fakeTicket(0);
+    mock(Ticket.findOne).mockResolvedValue(ticket);
+
+    const res = await SetKanbanValueService({
+      ticketId: 123,
+      companyId: COMPANY,
+      value: 0
+    });
+
+    expect(res.movedToColumn).toBeNull();
+    expect(TicketTag.create).not.toHaveBeenCalled();
+  });
+
+  it("sem coluna configurada, só grava o valor", async () => {
+    mock(Setting.findOne).mockResolvedValue(null);
+    const ticket = fakeTicket(0);
+    mock(Ticket.findOne).mockResolvedValue(ticket);
+
+    const res = await SetKanbanValueService({
+      ticketId: 123,
+      companyId: COMPANY,
+      value: 300
+    });
+
+    expect(ticket.update).toHaveBeenCalledWith({ value: 300 });
+    expect(res.movedToColumn).toBeNull();
+    expect(TicketTag.create).not.toHaveBeenCalled();
+  });
+
+  it("coluna configurada que foi apagada não impede a gravação do valor", async () => {
+    mock(Tag.findOne).mockResolvedValue(null);
+    const ticket = fakeTicket(0);
+    mock(Ticket.findOne).mockResolvedValue(ticket);
+
+    const res = await SetKanbanValueService({
+      ticketId: 123,
+      companyId: COMPANY,
+      value: 300
+    });
+
+    expect(ticket.update).toHaveBeenCalledWith({ value: 300 });
+    expect(res.movedToColumn).toBeNull();
+    expect(TicketTag.create).not.toHaveBeenCalled();
+  });
+
+  it("card já na coluna de fechamento não redispara as automações", async () => {
+    mock(TicketTag.findOne).mockResolvedValue({ ticketId: 123, tagId: CLOSED_TAG.id });
+    const ticket = fakeTicket(0);
+    mock(Ticket.findOne).mockResolvedValue(ticket);
+
+    const res = await SetKanbanValueService({
+      ticketId: 123,
+      companyId: COMPANY,
+      value: 300
+    });
+
+    expect(res.movedToColumn).toEqual({ id: 7, name: "Fechado" });
+    expect(TicketTag.create).not.toHaveBeenCalled();
+    expect(RunEnterAutomationsService).not.toHaveBeenCalled();
+  });
+});

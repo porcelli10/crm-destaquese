@@ -1,6 +1,5 @@
 import { Request, Response } from "express";
 import { getIO } from "../libs/socket";
-import AppError from "../errors/AppError";
 import Ticket from "../models/Ticket";
 
 import CreateTicketService from "../services/TicketServices/CreateTicketService";
@@ -11,6 +10,7 @@ import ShowTicketService from "../services/TicketServices/ShowTicketService";
 import UpdateTicketService from "../services/TicketServices/UpdateTicketService";
 import ListTicketsServiceKanban from "../services/TicketServices/ListTicketsServiceKanban";
 import CreateKanbanCardService from "../services/TicketServices/CreateKanbanCardService";
+import SetKanbanValueService from "../services/TicketServices/SetKanbanValueService";
 
 type IndexQuery = {
   searchParam: string;
@@ -163,15 +163,15 @@ export const setKanbanValue = async (
   const { companyId } = req.user;
   const { value } = req.body as { value: number };
 
-  const ticket = await Ticket.findOne({ where: { id: ticketId, companyId } });
-  if (!ticket) {
-    throw new AppError("ERR_NO_TICKET_FOUND", 404);
-  }
+  const { ticket, movedToColumn } = await SetKanbanValueService({
+    ticketId,
+    companyId,
+    value
+  });
 
-  const parsed = Number(value);
-  await ticket.update({ value: isNaN(parsed) ? 0 : parsed });
-
-  return res.status(200).json({ ticketId: ticket.id, value: ticket.value });
+  return res
+    .status(200)
+    .json({ ticketId: ticket.id, value: ticket.value, movedToColumn });
 };
 
 export const kanban = async (req: Request, res: Response): Promise<Response> => {

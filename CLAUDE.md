@@ -647,6 +647,34 @@ Google recusa com `redirect_uri_mismatch` antes de chegar no nosso código.
 
 ---
 
+## Kanban — fechamento automático por valor (2026-08-05)
+
+Lançar o valor de um negócio no card move o card sozinho para a **coluna de
+fechamento**, escolhida por empresa no botão de configurações do pipeline
+(ícone de ajustes, ao lado da busca). Vazio = desligado.
+
+- Guardado em `Settings`, chave **`kanbanClosedTagId`** (id da tag kanban).
+  Só admin salva — o `PUT /settings/:key` já exige admin, e o seletor fica
+  desabilitado para os demais.
+- Backend: `services/TicketServices/SetKanbanValueService.ts`, chamado pelo
+  `PUT /kanban/tickets/:ticketId/value`. A resposta traz `movedToColumn` para
+  a tela avisar; sem o aviso o card sumiria da coluna que o usuário está
+  olhando, sem explicação.
+- **O gatilho é a transição de "sem valor" para "com valor"**, não qualquer
+  gravação. Um card que a equipe moveu para outra coluna depois do fechamento
+  (pós-venda, garantia) voltaria para "Fechado" a cada correção de digitação.
+- **Trocar de coluna tem UMA implementação:**
+  `services/TicketServices/SetTicketKanbanColumnService.ts`. A API externa
+  (`MoveKanbanCardService`) e o fechamento por valor passam por ela. Duas
+  implementações divergiriam no que é silencioso — o card em duas colunas ao
+  mesmo tempo. Ela **não** dispara automações: quem chama decide, porque a
+  regra difere (a API externa dispara sempre; o fechamento por valor só quando
+  o card muda de coluna de fato, senão repete a mensagem ao cliente).
+- Mover é **best-effort**: coluna apagada, ou falha ao mover, não desfaz a
+  gravação do valor — só loga.
+
+---
+
 ## Ordem de Serviço (O.S.)
 
 Módulo criado em 2026-07-27 (commit `92a5653`). Gera uma O.S. a partir de um

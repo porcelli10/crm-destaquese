@@ -1,12 +1,11 @@
 import { Op } from "sequelize";
-import EmitTicketUpdate from "./EmitTicketUpdate";
 import AppError from "../../errors/AppError";
 import Whatsapp from "../../models/Whatsapp";
 import Ticket from "../../models/Ticket";
 import Tag from "../../models/Tag";
-import TicketTag from "../../models/TicketTag";
 import FindContactByNumber from "../../helpers/FindContactByNumber";
 import RunEnterAutomationsService from "../KanbanAutomationServices/RunEnterAutomationsService";
+import SetTicketKanbanColumnService from "./SetTicketKanbanColumnService";
 
 interface Request {
   whatsappId: number;
@@ -95,30 +94,13 @@ const MoveKanbanCardService = async ({
     throw new AppError("Nenhum atendimento encontrado para este card", 404);
   }
 
-  // Remove o card das outras colunas (tags kanban) e adiciona na coluna destino.
-  const columns = await Tag.findAll({ where: { companyId, kanban: 1 } });
-  const otherColumnIds = columns
-    .map(c => c.id)
-    .filter(id => id !== targetTag!.id);
-
-  if (otherColumnIds.length) {
-    await TicketTag.destroy({
-      where: { ticketId: ticket.id, tagId: { [Op.in]: otherColumnIds } }
-    });
-  }
-
-  const already = await TicketTag.findOne({
-    where: { ticketId: ticket.id, tagId: targetTag.id }
+  // Remove o card das outras colunas (tags kanban) e adiciona na coluna destino
+  // (também emite a atualização em tempo real).
+  await SetTicketKanbanColumnService({
+    ticketId: ticket.id,
+    tagId: targetTag.id,
+    companyId
   });
-  if (!already) {
-    await TicketTag.create({
-      ticketId: ticket.id,
-      tagId: targetTag.id
-    } as any);
-  }
-
-  // Atualiza Kanban e lista de atendimentos em tempo real.
-  await EmitTicketUpdate(ticket.id, companyId);
 
   // Dispara automações "ao entrar" da coluna destino (best-effort).
   RunEnterAutomationsService({

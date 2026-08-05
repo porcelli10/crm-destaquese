@@ -399,6 +399,9 @@ const Kanban = () => {
   const [configOpen, setConfigOpen] = useState(false);
   const [savingConfig, setSavingConfig] = useState(false);
 
+  // Coluna que recebe o card quando um valor é lançado ("" = desligado)
+  const [closedTagId, setClosedTagId] = useState("");
+
   // Menu (⋮) e configurações da coluna
   const [colMenuAnchor, setColMenuAnchor] = useState(null);
   const [colMenuLane, setColMenuLane] = useState({ id: null, name: "" });
@@ -421,10 +424,16 @@ const Kanban = () => {
   const handleSaveValue = async () => {
     setSavingValue(true);
     try {
-      await api.put(`/kanban/tickets/${valueTicket.id}/value`, {
+      const { data } = await api.put(`/kanban/tickets/${valueTicket.id}/value`, {
         value: Number(String(valueInput).replace(",", ".")) || 0,
       });
       setValueOpen(false);
+      // O backend move o card para a coluna de fechamento quando o valor é
+      // lançado pela primeira vez; sem o aviso, o card "sumiria" da coluna
+      // onde o usuário estava olhando, sem explicação.
+      if (data?.movedToColumn?.name) {
+        toast.success(`Negócio movido para "${data.movedToColumn.name}".`);
+      }
       await fetchTickets(jsonString);
     } catch (err) {
       toast.error("Não foi possível salvar o valor.");
@@ -546,6 +555,8 @@ const Kanban = () => {
       if (setting?.value) {
         setCardFields({ ...DEFAULT_CARD_FIELDS, ...JSON.parse(setting.value) });
       }
+      const closed = (data || []).find((s) => s.key === "kanbanClosedTagId");
+      setClosedTagId(closed?.value ? String(closed.value) : "");
     } catch (err) {
       // mantém o default se não houver config
     }
@@ -562,7 +573,10 @@ const Kanban = () => {
       await api.put("/settings/kanbanCardFields", {
         value: JSON.stringify(cardFields),
       });
-      toast.success("Aparência do card salva!");
+      await api.put("/settings/kanbanClosedTagId", {
+        value: closedTagId ? String(closedTagId) : "",
+      });
+      toast.success("Configurações do pipeline salvas!");
       setConfigOpen(false);
     } catch (err) {
       toast.error("Não foi possível salvar a configuração.");
@@ -1038,8 +1052,8 @@ const Kanban = () => {
             ) : null,
           }}
         />
-        <Tooltip title="Configurar aparência do card">
-          <IconButton aria-label="Configurar aparência do card" color="primary" onClick={() => setConfigOpen(true)}>
+        <Tooltip title="Configurações do pipeline">
+          <IconButton aria-label="Configurações do pipeline" color="primary" onClick={() => setConfigOpen(true)}>
             <TuneOutlinedIcon />
           </IconButton>
         </Tooltip>
@@ -1153,9 +1167,9 @@ const Kanban = () => {
         </DialogActions>
       </Dialog>
 
-      {/* Dialog: Configurar aparência do card */}
+      {/* Dialog: Configurações do pipeline */}
       <Dialog open={configOpen} onClose={() => setConfigOpen(false)} maxWidth="xs" fullWidth>
-        <DialogTitle>Aparência do card</DialogTitle>
+        <DialogTitle>Configurações do pipeline</DialogTitle>
         <DialogContent>
           <p style={{ marginTop: 0, color: tom.fraco, fontSize: "0.85rem" }}>
             Escolha quais informações aparecem nos cards do pipeline (vale para
@@ -1180,6 +1194,38 @@ const Kanban = () => {
               />
             </div>
           ))}
+
+          <div style={{ marginTop: 20 }}>
+            <div style={{ fontWeight: 700, fontSize: "0.9rem" }}>
+              Fechamento automático
+            </div>
+            <p style={{ marginTop: 4, color: tom.fraco, fontSize: "0.85rem" }}>
+              Ao lançar o valor de um negócio pela primeira vez, o card vai
+              sozinho para esta coluna. Corrigir um valor já lançado não move o
+              card.
+            </p>
+            <FormControl variant="outlined" margin="dense" fullWidth>
+              <InputLabel id="closed-column-label">
+                Coluna de fechamento
+              </InputLabel>
+              <Select
+                labelId="closed-column-label"
+                label="Coluna de fechamento"
+                value={closedTagId}
+                disabled={profile !== "admin"}
+                onChange={(e) => setClosedTagId(e.target.value)}
+              >
+                <MenuItem value="">
+                  <em>Não mover (desligado)</em>
+                </MenuItem>
+                {tags.map((tag) => (
+                  <MenuItem key={tag.id} value={String(tag.id)}>
+                    {tag.name}
+                  </MenuItem>
+                ))}
+              </Select>
+            </FormControl>
+          </div>
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setConfigOpen(false)} color="secondary">
