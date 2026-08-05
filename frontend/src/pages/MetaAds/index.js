@@ -30,7 +30,20 @@ import api from "../../services/api";
 import toastError from "../../errors/toastError";
 import { AuthContext } from "../../context/Auth/AuthContext";
 
-const COLUMNS = 5;
+const COLUMNS = 6;
+
+/**
+ * Uma conta só devolve a venda à Meta se o token tiver as permissões de
+ * eventos. Como isso não aparece em lugar nenhum da Meta depois de autorizar,
+ * a tela mostra por conta — senão a falha só apareceria no primeiro
+ * fechamento, semanas depois.
+ */
+const conversoesTag = (conversions) => {
+  if (conversions?.ready) return { cor: "#3FA45B", texto: "Ativas" };
+  if (conversions?.known)
+    return { cor: "#D14343", texto: "Faltam permissões" };
+  return { cor: "#8A8A8A", texto: "Não verificado" };
+};
 
 const useStyles = makeStyles((theme) => ({
   mainPaper: {
@@ -147,6 +160,7 @@ const MetaAds = () => {
               <TableCell>Empresa no CRM</TableCell>
               <TableCell>Moeda</TableCell>
               <TableCell>Acesso</TableCell>
+              <TableCell>Conversões</TableCell>
               <TableCell align="center">Ações</TableCell>
             </TableRow>
           </TableHead>
@@ -170,6 +184,27 @@ const MetaAds = () => {
                         {conta.credential.label}
                       </div>
                     )}
+                  </TableCell>
+                  <TableCell>
+                    {(() => {
+                      const c = conversoesTag(conta.conversions);
+                      const faltando = conta.conversions?.missing || [];
+                      return (
+                        <Tooltip
+                          title={
+                            conta.conversions?.ready
+                              ? "Vendas fechadas no Kanban são devolvidas à Meta"
+                              : faltando.length
+                              ? `Falta autorizar: ${faltando.join(", ")}`
+                              : "Não deu para conferir as permissões deste token"
+                          }
+                        >
+                          <span>
+                            <Tag color={c.cor}>{c.texto}</Tag>
+                          </span>
+                        </Tooltip>
+                      );
+                    })()}
                   </TableCell>
                   <TableCell align="center">
                     <Tooltip title="Desvincular esta conta">

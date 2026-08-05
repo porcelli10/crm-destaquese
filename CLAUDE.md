@@ -704,6 +704,36 @@ contarmos — e aí a campanha passa a mirar quem compra, não quem só conversa
   anúncio" + "Conversão"). **O `ctwaClid` não sai por essa rota** — é o
   identificador do clique de uma pessoa real; a tela recebe só o booleano.
 
+### Cada cliente tem o próprio Business Manager (2026-08-05)
+
+Medido pela Graph API: as WABAs pertencem ao BM **do cliente**, não ao da
+Destaque-se — Ótica Ipês, Referencia Cell, Smart2026 e Alex Cell têm cada uma
+o seu; só a "Fábio Destaque-se Empresa" está no `BM 01 - Destaque-se`
+(`111679751760492`), que é onde vive o app **"Coex Destaque-se"**
+(`1353333190047603`).
+
+Consequência: **um token gerado no BM da Destaque-se só enxerga a WABA dela**.
+Para os clientes, ou eles autorizam pelo popup (Login para Empresas, o caminho
+que escala), ou compartilham conta de anúncios + WABA como parceiros do BM 01.
+Nenhum cliente precisa criar app: o app é sempre o da Destaque-se.
+
+"Preciso criar um app" ao gerar token de usuário de sistema **não** significa
+que falta app — significa que você está num BM que não tem o app vinculado.
+
+### O aviso de permissão está na tela, não no log (2026-08-05)
+
+`MetaCredentials.scopes` guarda o que o `debug_token` respondeu, e
+`diagnosticarConversao` compara com o necessário. A tela de Anúncios ganhou a
+coluna **Conversões** (Ativas / Faltam permissões / Não verificado) e o modal
+avisa na hora de conectar.
+
+Sem isso, um token sem `whatsapp_business_manage_events` conecta, lista contas
+e parece certo — a falha só apareceria no primeiro fechamento, semanas depois
+e longe de quem autorizou. **Sem lista de escopos não afirmamos que está tudo
+certo** (`known: false` → "Não verificado"): prometer o que não se sabe é pior
+do que admitir a dúvida. Relistar as contas de uma credencial atualiza os
+escopos — é assim que uma permissão recém-aprovada aparece sem reconectar.
+
 **Falta na Meta para funcionar** (o código já está pronto e loga o motivo
 exato quando falha):
 

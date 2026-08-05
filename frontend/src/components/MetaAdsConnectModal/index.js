@@ -63,6 +63,18 @@ const useStyles = makeStyles((theme) => ({
     overflowY: "auto",
     ...theme.scrollbarStyles,
   },
+  // Avisa sem barrar: a conexão serve para relatório mesmo sem a permissão de
+  // eventos, então o tom é de alerta, não de erro.
+  aviso: {
+    fontSize: "0.8rem",
+    lineHeight: 1.5,
+    padding: theme.spacing(1.25, 1.5),
+    borderRadius: 6,
+    borderLeft: "3px solid #E0A800",
+    backgroundColor:
+      theme.palette.type === "light" ? "#FDF6E3" : "rgba(224,168,0,0.12)",
+    marginBottom: theme.spacing(1.5),
+  },
   linha: {
     display: "flex",
     alignItems: "center",
@@ -106,6 +118,7 @@ const MetaAdsConnectModal = ({ open, onClose, onSaved }) => {
   const [selecionadas, setSelecionadas] = useState({});
   const [empresas, setEmpresas] = useState([]);
   const [empresaAlvo, setEmpresaAlvo] = useState("");
+  const [conversions, setConversions] = useState(null);
   const [ocupado, setOcupado] = useState(false);
 
   const limpar = () => {
@@ -115,6 +128,7 @@ const MetaAdsConnectModal = ({ open, onClose, onSaved }) => {
     setAccounts([]);
     setSelecionadas({});
     setEmpresaAlvo("");
+    setConversions(null);
   };
 
   useEffect(() => {
@@ -176,6 +190,7 @@ const MetaAdsConnectModal = ({ open, onClose, onSaved }) => {
       const { data } = await api.post("/meta-ads/oauth", { code, label });
       setCredentialId(data.credentialId);
       setAccounts(data.accounts || []);
+      setConversions(data.conversions || null);
     } catch (err) {
       toastError(err);
     } finally {
@@ -192,6 +207,7 @@ const MetaAdsConnectModal = ({ open, onClose, onSaved }) => {
       });
       setCredentialId(data.credentialId);
       setAccounts(data.accounts || []);
+      setConversions(data.conversions || null);
       if (!data.accounts?.length) {
         toast.info("O token é válido mas não enxerga nenhuma conta.");
       }
@@ -311,6 +327,21 @@ const MetaAdsConnectModal = ({ open, onClose, onSaved }) => {
           </>
         ) : (
           <>
+            {/* Conectou, mas consegue devolver as vendas? Sem este aviso, a
+                resposta só apareceria no primeiro fechamento — semanas depois,
+                e longe de quem autorizou. */}
+            {conversions && !conversions.ready && (
+              <Typography variant="body2" className={classes.aviso}>
+                <strong>Conversões não vão sair por esta conexão.</strong>{" "}
+                {conversions.known
+                  ? `Falta autorizar ${conversions.missing.join(" e ")}.`
+                  : "Não deu para conferir as permissões deste token."}{" "}
+                O restante (gasto e desempenho das campanhas) funciona
+                normalmente — dá para vincular agora e resolver a permissão
+                depois.
+              </Typography>
+            )}
+
             {user?.super && (
               <TextField
                 select

@@ -5,8 +5,17 @@ import AppError from "../../errors/AppError";
 import {
   inspecionarToken,
   trocarCodigoPorToken,
-  MetaAccountInfo
+  diagnosticarConversao,
+  MetaAccountInfo,
+  DiagnosticoConversao
 } from "./metaAdsApi";
+
+/** Escopos guardados como texto viram lista de novo aqui. */
+const listaDeEscopos = (credential: MetaCredential): string[] =>
+  (credential.scopes || "")
+    .split(",")
+    .map(s => s.trim())
+    .filter(Boolean);
 
 /**
  * O token NUNCA sai daqui para o mundo. Ele dá acesso à conta de anúncios de
@@ -25,6 +34,8 @@ export interface ConectarResponse {
   credentialId: number;
   expiresAt: Date | null;
   accounts: MetaAccountInfo[];
+  /** se este token consegue devolver as vendas à Meta, e o que falta */
+  conversions: DiagnosticoConversao;
 }
 
 /**
@@ -86,13 +97,15 @@ const guardarCredencial = async (
     label: label || null,
     accessToken: accessToken.trim(),
     expiresAt: info.expiresAt,
-    metaUserId: info.metaUserId
+    metaUserId: info.metaUserId,
+    scopes: info.scopes.join(",") || null
   } as any);
 
   return {
     credentialId: credential.id,
     expiresAt: info.expiresAt,
-    accounts: info.accounts
+    accounts: info.accounts,
+    conversions: diagnosticarConversao(info.scopes)
   };
 };
 
@@ -114,9 +127,13 @@ export const ListarContasDaCredencialService = async (
 
   const info = await inspecionarToken(credential.accessToken);
 
-  // Aproveita para atualizar a validade: o token pode ter sido renovado na
-  // Meta desde que foi colado aqui.
-  await credential.update({ expiresAt: info.expiresAt });
+  // Aproveita para atualizar validade e permissões: o token pode ter sido
+  // renovado na Meta — e é assim que uma permissão recém-aprovada aparece aqui
+  // sem ninguém reconectar nada.
+  await credential.update({
+    expiresAt: info.expiresAt,
+    scopes: info.scopes.join(",") || credential.scopes
+  });
 
   return info.accounts;
 };
@@ -216,7 +233,12 @@ export const ListarContasVinculadasService = async (
     name: conta.name,
     currency: conta.currency,
     active: conta.active,
-    credential: conta.credential ? semToken(conta.credential) : null
+    credential: conta.credential ? semToken(conta.credential) : null,
+    // Por conta, porque cada cliente autoriza a sua: uma pode estar apta a
+    // enviar conversão e a outra não.
+    conversions: conta.credential
+      ? diagnosticarConversao(listaDeEscopos(conta.credential))
+      : { ready: false, missing: [], known: false }
   }));
 };
 

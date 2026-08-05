@@ -19,7 +19,46 @@ export interface MetaTokenInfo {
   metaUserId: string | null;
   expiresAt: Date | null;
   accounts: MetaAccountInfo[];
+  /** permissões que a Meta diz que o token tem (debug_token) */
+  scopes: string[];
 }
+
+/**
+ * Permissões sem as quais a devolução da venda à Meta não acontece.
+ *
+ * `whatsapp_business_manage_events` é a que costuma faltar: ela não vem nas
+ * configurações de login antigas, e sem ela a conexão parece perfeita — lista
+ * contas, salva, some do caminho — e só falha no primeiro fechamento.
+ */
+export const ESCOPOS_DE_CONVERSAO = [
+  "whatsapp_business_management",
+  "whatsapp_business_manage_events"
+];
+
+export interface DiagnosticoConversao {
+  ready: boolean;
+  missing: string[];
+  /** false quando a Meta não devolveu escopos (sem app secret configurado) */
+  known: boolean;
+}
+
+/**
+ * O que falta neste token para enviar conversões.
+ *
+ * Sem lista de escopos não afirmamos que está tudo bem: `known: false` deixa a
+ * tela dizer "não deu para conferir" em vez de prometer o que não sabe.
+ */
+export const diagnosticarConversao = (
+  scopes: string[] | null | undefined
+): DiagnosticoConversao => {
+  if (!scopes || !scopes.length) {
+    return { ready: false, missing: ESCOPOS_DE_CONVERSAO, known: false };
+  }
+
+  const missing = ESCOPOS_DE_CONVERSAO.filter(s => !scopes.includes(s));
+
+  return { ready: missing.length === 0, missing, known: true };
+};
 
 /**
  * Traduz o erro da Meta para algo que o usuário consiga agir.
@@ -113,6 +152,7 @@ export const inspecionarToken = async (
 
   let metaUserId: string | null = null;
   let expiresAt: Date | null = null;
+  let scopes: string[] = [];
 
   // `debug_token` precisa do app token (id|secret). Sem o secret configurado
   // seguimos sem a validade — é informação auxiliar, não bloqueia a conexão.
@@ -133,6 +173,7 @@ export const inspecionarToken = async (
       if (info?.expires_at) {
         expiresAt = new Date(Number(info.expires_at) * 1000);
       }
+      scopes = Array.isArray(info?.scopes) ? info.scopes : [];
     } catch (err) {
       logger.warn(
         `Meta Ads: debug_token falhou (seguindo sem validade): ${err}`
@@ -158,7 +199,7 @@ export const inspecionarToken = async (
       status: typeof a.account_status === "number" ? a.account_status : null
     }));
 
-    return { metaUserId, expiresAt, accounts };
+    return { metaUserId, expiresAt, accounts, scopes };
   } catch (err) {
     throw traduzErro(err);
   }

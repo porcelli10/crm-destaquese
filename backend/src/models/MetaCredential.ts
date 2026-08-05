@@ -53,6 +53,11 @@ class MetaCredential extends Model<MetaCredential> {
   @Column
   metaUserId: string;
 
+  // Permissões do token, separadas por vírgula, como a Meta respondeu no
+  // debug_token. É o que diz se esta conexão consegue enviar conversões.
+  @Column(DataType.TEXT)
+  scopes: string;
+
   @HasMany(() => MetaAdAccount)
   adAccounts: MetaAdAccount[];
 
