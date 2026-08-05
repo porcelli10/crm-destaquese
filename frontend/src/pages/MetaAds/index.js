@@ -13,8 +13,14 @@ import IconButton from "@material-ui/core/IconButton";
 import Tooltip from "@material-ui/core/Tooltip";
 import Typography from "@material-ui/core/Typography";
 
+import Tabs from "@material-ui/core/Tabs";
+import Tab from "@material-ui/core/Tab";
+import TextField from "@material-ui/core/TextField";
+import MenuItem from "@material-ui/core/MenuItem";
+
 import LinkOffIcon from "@material-ui/icons/LinkOff";
 import TrendingUpOutlinedIcon from "@material-ui/icons/TrendingUpOutlined";
+import SendOutlinedIcon from "@material-ui/icons/SendOutlined";
 
 import MainContainer from "../../components/MainContainer";
 import MainHeader from "../../components/MainHeader";
@@ -33,6 +39,24 @@ import toastError from "../../errors/toastError";
 import { AuthContext } from "../../context/Auth/AuthContext";
 
 const COLUMNS = 6;
+const EVENT_COLUMNS = 5;
+
+const formatBRL = (v) =>
+  (Number(v) || 0).toLocaleString("pt-BR", {
+    style: "currency",
+    currency: "BRL",
+  });
+
+const formatDate = (s) =>
+  s
+    ? new Date(s).toLocaleString("pt-BR", {
+        day: "2-digit",
+        month: "2-digit",
+        year: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+      })
+    : "—";
 
 /**
  * Uma conta só devolve a venda à Meta se o token tiver as permissões de
@@ -56,6 +80,28 @@ const useStyles = makeStyles((theme) => ({
     padding: theme.spacing(1),
     overflowY: "auto",
     ...theme.scrollbarStyles,
+  },
+  abas: {
+    minHeight: 40,
+    marginBottom: theme.spacing(1),
+    borderBottom:
+      theme.palette.type === "light" ? "1px solid #E5E2DA" : "1px solid #333",
+  },
+  barraEventos: {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: theme.spacing(2),
+    flexWrap: "wrap",
+    padding: theme.spacing(0.5, 1, 1.5),
+  },
+  filtro: {
+    minWidth: 160,
+  },
+  maisWrapper: {
+    display: "flex",
+    justifyContent: "center",
+    padding: theme.spacing(1.5),
   },
   muted: {
     color: theme.palette.type === "light" ? "#8A8A8A" : "#7A7A85",
@@ -95,6 +141,40 @@ const MetaAds = () => {
   const [conversionConfig, setConversionConfig] = useState(null);
   const [removendo, setRemovendo] = useState(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
+
+  // Aba de eventos: o que já foi devolvido à Meta
+  const [aba, setAba] = useState(0);
+  const [eventos, setEventos] = useState([]);
+  const [eventStatus, setEventStatus] = useState("sent");
+  const [eventPage, setEventPage] = useState(1);
+  const [eventTotals, setEventTotals] = useState(null);
+  const [eventHasMore, setEventHasMore] = useState(false);
+  const [loadingEventos, setLoadingEventos] = useState(false);
+
+  const carregarEventos = useCallback(async (status, page) => {
+    setLoadingEventos(true);
+    try {
+      const { data } = await api.get("/meta-ads/conversion-events", {
+        params: { status, pageNumber: page },
+      });
+      // Página 1 troca a lista; as seguintes acumulam.
+      setEventos((prev) =>
+        page > 1 ? [...prev, ...(data.events || [])] : data.events || []
+      );
+      setEventTotals(data.totals || null);
+      setEventHasMore(Boolean(data.hasMore));
+    } catch (err) {
+      toastError(err);
+    } finally {
+      setLoadingEventos(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (aba !== 1) return;
+    setEventPage(1);
+    carregarEventos(eventStatus, 1);
+  }, [aba, eventStatus, carregarEventos]);
 
   const carregar = useCallback(async () => {
     setLoading(true);
@@ -177,6 +257,131 @@ const MetaAds = () => {
         </MainHeaderButtonsWrapper>
       </MainHeader>
 
+      <Tabs
+        value={aba}
+        onChange={(e, v) => setAba(v)}
+        indicatorColor="primary"
+        textColor="primary"
+        className={classes.abas}
+      >
+        <Tab label="Contas conectadas" />
+        <Tab label="Conversões enviadas" />
+      </Tabs>
+
+      {aba === 1 ? (
+        <Paper className={classes.mainPaper} variant="outlined">
+          <div className={classes.barraEventos}>
+            <TextField
+              select
+              size="small"
+              variant="outlined"
+              label="Situação"
+              value={eventStatus}
+              onChange={(e) => setEventStatus(e.target.value)}
+              className={classes.filtro}
+            >
+              <MenuItem value="sent">Enviadas</MenuItem>
+              <MenuItem value="pending">Pendentes</MenuItem>
+              <MenuItem value="all">Todas</MenuItem>
+            </TextField>
+
+            {eventTotals && (
+              <Typography variant="body2" className={classes.muted}>
+                {eventTotals.sentCount} conversão
+                {eventTotals.sentCount === 1 ? "" : "ões"} enviada
+                {eventTotals.sentCount === 1 ? "" : "s"} ·{" "}
+                {formatBRL(eventTotals.sentValue)} devolvidos à Meta
+              </Typography>
+            )}
+          </div>
+
+          <Table size="small">
+            <TableHead>
+              <TableRow>
+                <TableCell>Enviada em</TableCell>
+                <TableCell>Cliente</TableCell>
+                <TableCell>Anúncio</TableCell>
+                <TableCell>Valor</TableCell>
+                <TableCell>Situação</TableCell>
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {eventos.map((ev) => (
+                <TableRow key={ev.id} hover>
+                  <TableCell>{formatDate(ev.conversionSentAt)}</TableCell>
+                  <TableCell>
+                    <div>{ev.contactName || `Ticket ${ev.ticketId}`}</div>
+                    <div className={classes.conta}>{ev.contactNumber}</div>
+                  </TableCell>
+                  <TableCell>
+                    <div>{ev.headline || "—"}</div>
+                    <div className={classes.conta}>{ev.sourceId}</div>
+                  </TableCell>
+                  <TableCell>
+                    {ev.conversionSentAt
+                      ? formatBRL(ev.conversionValue)
+                      : ev.ticketValue > 0
+                      ? formatBRL(ev.ticketValue)
+                      : "—"}
+                  </TableCell>
+                  <TableCell>
+                    {ev.conversionSentAt ? (
+                      <Tag color="#3FA45B">Enviada</Tag>
+                    ) : (
+                      <Tooltip
+                        title={
+                          ev.ticketValue > 0
+                            ? "Tem valor mas ainda não foi para a coluna de fechamento"
+                            : "Falta lançar o valor do negócio no card"
+                        }
+                      >
+                        <span>
+                          <Tag color="#8A8A8A">Pendente</Tag>
+                        </span>
+                      </Tooltip>
+                    )}
+                  </TableCell>
+                </TableRow>
+              ))}
+
+              {loadingEventos && <TableRowSkeleton columns={EVENT_COLUMNS} />}
+
+              {!loadingEventos && eventos.length === 0 && (
+                <EmptyState
+                  colSpan={EVENT_COLUMNS}
+                  icon={<SendOutlinedIcon />}
+                  title={
+                    eventStatus === "pending"
+                      ? "Nenhuma conversão pendente"
+                      : "Nenhuma conversão enviada ainda"
+                  }
+                  description={
+                    eventStatus === "pending"
+                      ? "Todo atendimento vindo de anúncio com valor fechado já foi devolvido à Meta."
+                      : "Feche um negócio com valor na coluna de fechamento do pipeline: a venda é devolvida à Meta e aparece aqui."
+                  }
+                />
+              )}
+            </TableBody>
+          </Table>
+
+          {eventHasMore && !loadingEventos && (
+            <div className={classes.maisWrapper}>
+              <Button
+                variant="outlined"
+                color="primary"
+                onClick={() => {
+                  const proxima = eventPage + 1;
+                  setEventPage(proxima);
+                  carregarEventos(eventStatus, proxima);
+                }}
+              >
+                Carregar mais
+              </Button>
+            </div>
+          )}
+        </Paper>
+      ) : (
       <Paper className={classes.mainPaper} variant="outlined">
         <Table size="small">
           <TableHead>
@@ -271,6 +476,7 @@ const MetaAds = () => {
           </Typography>
         )}
       </Paper>
+      )}
     </MainContainer>
   );
 };

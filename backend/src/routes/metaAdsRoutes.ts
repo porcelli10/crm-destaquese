@@ -51,6 +51,13 @@ metaAdsRoutes.post(
   MetaAdsController.testConversionConfig
 );
 
+// Histórico do que foi devolvido à Meta (e do que ficou pendente).
+metaAdsRoutes.get(
+  "/meta-ads/conversion-events",
+  isAuth,
+  MetaAdsController.conversionEvents
+);
+
 metaAdsRoutes.delete(
   "/meta-ads/conversion-config",
   isAuth,

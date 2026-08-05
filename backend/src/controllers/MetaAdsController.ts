@@ -11,6 +11,7 @@ import {
   ListarContasVinculadasService,
   DesvincularContaService
 } from "../services/MetaAdsServices/MetaAdAccountServices";
+import ListConversionEventsService from "../services/MetaAdsServices/ListConversionEventsService";
 import {
   MostrarConversionConfigService,
   SalvarConversionConfigService,
@@ -182,6 +183,25 @@ export const testConversionConfig = async (
   }
 
   const resultado = await TestarConversionConfigService(dataset, token);
+
+  return res.status(200).json(resultado);
+};
+
+export const conversionEvents = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  const { companyId } = await carregarPermissoes(req);
+  const { status, pageNumber } = req.query as {
+    status?: string;
+    pageNumber?: string;
+  };
+
+  const resultado = await ListConversionEventsService({
+    companyId,
+    status,
+    pageNumber
+  });
 
   return res.status(200).json(resultado);
 };
