@@ -2,6 +2,7 @@ import { Request, Response } from "express";
 
 import AppError from "../errors/AppError";
 import User from "../models/User";
+import MetaConversionConfig from "../models/MetaConversionConfig";
 import {
   ConectarMetaCredentialService,
   ConectarMetaPorCodigoService,
@@ -10,6 +11,12 @@ import {
   ListarContasVinculadasService,
   DesvincularContaService
 } from "../services/MetaAdsServices/MetaAdAccountServices";
+import {
+  MostrarConversionConfigService,
+  SalvarConversionConfigService,
+  TestarConversionConfigService,
+  RemoverConversionConfigService
+} from "../services/MetaAdsServices/MetaConversionConfigServices";
 
 /**
  * `super` não vem no JWT — mesma observação do UserController. Ler do banco é
@@ -124,4 +131,68 @@ export const remove = async (
   await DesvincularContaService(Number(id), companyId, isSuper);
 
   return res.status(200).json({ message: "Conta de anúncios desvinculada" });
+};
+
+// ---- Destino das conversões (dataset + token do Gerenciador de Eventos) ----
+
+export const conversionConfig = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  const { companyId } = await carregarPermissoes(req);
+
+  const config = await MostrarConversionConfigService(companyId);
+
+  return res.status(200).json(config);
+};
+
+export const saveConversionConfig = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  const { companyId } = await carregarPermissoes(req);
+  const { datasetId, accessToken, active } = req.body;
+
+  const config = await SalvarConversionConfigService({
+    companyId,
+    datasetId,
+    accessToken,
+    active
+  });
+
+  return res.status(200).json(config);
+};
+
+export const testConversionConfig = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  const { companyId } = await carregarPermissoes(req);
+  const { datasetId, accessToken } = req.body;
+
+  // Sem token no corpo, testa o que já está guardado — é o caso de "isso
+  // ainda funciona?" depois de semanas.
+  let token = accessToken;
+  let dataset = datasetId;
+
+  if (!token) {
+    const salvo = await MetaConversionConfig.findOne({ where: { companyId } });
+    token = salvo?.accessToken;
+    dataset = dataset || salvo?.datasetId;
+  }
+
+  const resultado = await TestarConversionConfigService(dataset, token);
+
+  return res.status(200).json(resultado);
+};
+
+export const removeConversionConfig = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  const { companyId } = await carregarPermissoes(req);
+
+  await RemoverConversionConfigService(companyId);
+
+  return res.status(200).json({ message: "Destino de conversões removido" });
 };

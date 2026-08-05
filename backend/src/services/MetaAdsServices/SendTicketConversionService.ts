@@ -6,6 +6,7 @@ import TicketReferral from "../../models/TicketReferral";
 import Whatsapp from "../../models/Whatsapp";
 import MetaCredential from "../../models/MetaCredential";
 import MetaAdAccount from "../../models/MetaAdAccount";
+import MetaConversionConfig from "../../models/MetaConversionConfig";
 import { getClosedTagId } from "../../helpers/KanbanClosedColumn";
 import {
   obterOuCriarDataset,
@@ -84,19 +85,28 @@ const SendTicketConversionService = async ({
       return { enviado: false, motivo: "conexão sem WABA (canal não oficial)" };
     }
 
-    // O token é o da integração de ANÚNCIOS. A conta de anúncios pode estar
-    // vinculada à empresa por uma credencial de outra (a Destaque-se rodando
-    // anúncios para o cliente) — por isso a conta vem primeiro.
     const conta = await MetaAdAccount.findOne({
       where: { companyId, active: true },
       include: [{ model: MetaCredential }],
       order: [["id", "ASC"]]
     });
+
+    // Destino: o dataset próprio da empresa (token do Gerenciador de Eventos)
+    // vem primeiro. É o caminho que não depende de App Review — quem
+    // configurou já provou que o token escreve, no teste do cadastro.
+    const config = await MetaConversionConfig.findOne({
+      where: { companyId, active: true }
+    });
+
+    // Sem destino próprio, cai no caminho oficial: dataset criado na WABA,
+    // assinado pelo token da integração de ANÚNCIOS. A conta de anúncios vem
+    // primeiro porque a credencial pode ser de outra empresa (a Destaque-se
+    // rodando anúncios para o cliente).
     const credential =
       conta?.credential ||
       (await MetaCredential.findOne({ where: { companyId } }));
 
-    if (!credential?.accessToken) {
+    if (!config && !credential?.accessToken) {
       return {
         enviado: false,
         motivo: "integração de Anúncios (Meta) não conectada"
@@ -115,18 +125,20 @@ const SendTicketConversionService = async ({
     }
 
     try {
-      let datasetId = whatsapp.metaDatasetId;
+      let datasetId = config?.datasetId || whatsapp.metaDatasetId;
+      const token = config?.accessToken || credential!.accessToken;
+
       if (!datasetId) {
         datasetId = await obterOuCriarDataset(
           whatsapp.officialWabaId,
-          credential.accessToken
+          credential!.accessToken
         );
         await whatsapp.update({ metaDatasetId: datasetId });
       }
 
       const eventId = `crm-ticket-${ticket.id}`;
 
-      await enviarEvento(datasetId, credential.accessToken, {
+      await enviarEvento(datasetId, token, {
         eventName: EVENT_NAME,
         ctwaClid: referral.ctwaClid,
         wabaId: whatsapp.officialWabaId,
@@ -140,8 +152,13 @@ const SendTicketConversionService = async ({
         conversionEventId: eventId
       } as any);
 
+      // Sinal de vida na tela, para não precisar de log de container.
+      if (config) {
+        await config.update({ lastEventAt: new Date(), lastError: null });
+      }
+
       logger.info(
-        `[meta-capi] ${EVENT_NAME} de ${valor} enviado à Meta (ticket ${ticket.id}, anúncio ${referral.sourceId})`
+        `[meta-capi] ${EVENT_NAME} de ${valor} enviado ao dataset ${datasetId} (ticket ${ticket.id}, anúncio ${referral.sourceId})`
       );
 
       return { enviado: true, valor };
@@ -153,10 +170,13 @@ const SendTicketConversionService = async ({
         { where: { id: referral.id } }
       );
 
+      const motivo = explicarErro(err);
+      if (config) {
+        await config.update({ lastError: motivo });
+      }
+
       logger.error(
-        `[meta-capi] falha ao enviar a conversão do ticket ${ticket.id}: ${explicarErro(
-          err
-        )}`
+        `[meta-capi] falha ao enviar a conversão do ticket ${ticket.id}: ${motivo}`
       );
       return { enviado: false, motivo: "falha ao falar com a Meta" };
     }

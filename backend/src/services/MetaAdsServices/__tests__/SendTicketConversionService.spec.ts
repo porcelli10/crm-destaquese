@@ -27,6 +27,10 @@ jest.mock("../../../models/MetaAdAccount", () => ({
   __esModule: true,
   default: { findOne: jest.fn() }
 }));
+jest.mock("../../../models/MetaConversionConfig", () => ({
+  __esModule: true,
+  default: { findOne: jest.fn() }
+}));
 jest.mock("../../../models/Tag", () => ({
   __esModule: true,
   default: { findOne: jest.fn(), findAll: jest.fn() }
@@ -49,6 +53,7 @@ import Whatsapp from "../../../models/Whatsapp";
 import Setting from "../../../models/Setting";
 import MetaAdAccount from "../../../models/MetaAdAccount";
 import MetaCredential from "../../../models/MetaCredential";
+import MetaConversionConfig from "../../../models/MetaConversionConfig";
 import { obterOuCriarDataset, enviarEvento } from "../metaConversionsApi";
 
 const mock = (fn: any) => fn as jest.Mock;
@@ -92,8 +97,103 @@ describe("SendTicketConversionService — devolver a venda à Meta", () => {
       currency: "BRL",
       credential: { accessToken: "TOKEN_ADS" }
     });
+    mock(MetaConversionConfig.findOne).mockResolvedValue(null);
     mock(obterOuCriarDataset).mockResolvedValue("DATASET_1");
     mock(enviarEvento).mockResolvedValue({ events_received: 1 });
+  });
+
+  describe("destino próprio (dataset + token do Gerenciador de Eventos)", () => {
+    const configFake = (extra: any = {}) => ({
+      id: 1,
+      datasetId: "1795077248031420",
+      accessToken: "TOKEN_PIXEL",
+      active: true,
+      update: jest.fn(),
+      ...extra
+    });
+
+    it("prefere o dataset próprio e nem toca no token de Anúncios", async () => {
+      mock(MetaConversionConfig.findOne).mockResolvedValue(configFake());
+
+      const res = await SendTicketConversionService({
+        ticketId: TICKET,
+        companyId: COMPANY
+      });
+
+      expect(res).toEqual({ enviado: true, valor: 899.9 });
+      expect(enviarEvento).toHaveBeenCalledWith(
+        "1795077248031420",
+        "TOKEN_PIXEL",
+        expect.objectContaining({ ctwaClid: CLID, wabaId: WABA })
+      );
+      // não cria dataset na WABA quando já sabe para onde mandar
+      expect(obterOuCriarDataset).not.toHaveBeenCalled();
+    });
+
+    it("funciona mesmo sem integração de Anúncios conectada", async () => {
+      mock(MetaConversionConfig.findOne).mockResolvedValue(configFake());
+      mock(MetaAdAccount.findOne).mockResolvedValue(null);
+      mock(MetaCredential.findOne).mockResolvedValue(null);
+
+      const res = await SendTicketConversionService({
+        ticketId: TICKET,
+        companyId: COMPANY
+      });
+
+      expect(res).toEqual({ enviado: true, valor: 899.9 });
+      expect(enviarEvento).toHaveBeenCalled();
+    });
+
+    it("guarda o sinal de vida no sucesso e o erro na falha", async () => {
+      const config = configFake();
+      mock(MetaConversionConfig.findOne).mockResolvedValue(config);
+
+      await SendTicketConversionService({ ticketId: TICKET, companyId: COMPANY });
+      expect(config.update).toHaveBeenCalledWith(
+        expect.objectContaining({ lastEventAt: expect.any(Date), lastError: null })
+      );
+
+      jest.clearAllMocks();
+      const config2 = configFake();
+      mock(MetaConversionConfig.findOne).mockResolvedValue(config2);
+      mock(TicketReferral.findOne).mockResolvedValue(referralFake());
+      mock(TicketReferral.update).mockResolvedValue([1]);
+      mock(Ticket.findOne).mockResolvedValue({
+        id: TICKET,
+        companyId: COMPANY,
+        value: 899.9,
+        whatsappId: 10
+      });
+      mock(Setting.findOne).mockResolvedValue({ value: "7" });
+      mock(TicketTag.findOne).mockResolvedValue({ ticketId: TICKET, tagId: 7 });
+      mock(Whatsapp.findByPk).mockResolvedValue({
+        id: 10,
+        officialWabaId: WABA,
+        metaDatasetId: null,
+        update: jest.fn()
+      });
+      mock(enviarEvento).mockRejectedValue(new Error("recusado"));
+
+      await SendTicketConversionService({ ticketId: TICKET, companyId: COMPANY });
+      expect(config2.update).toHaveBeenCalledWith(
+        expect.objectContaining({ lastError: expect.any(String) })
+      );
+    });
+
+    it("desligado no switch, volta ao caminho da WABA", async () => {
+      // `active: false` não entra no findOne (where active: true) — o serviço
+      // não deve inventar um destino desligado.
+      mock(MetaConversionConfig.findOne).mockResolvedValue(null);
+
+      await SendTicketConversionService({ ticketId: TICKET, companyId: COMPANY });
+
+      expect(obterOuCriarDataset).toHaveBeenCalled();
+      expect(enviarEvento).toHaveBeenCalledWith(
+        "DATASET_1",
+        "TOKEN_ADS",
+        expect.anything()
+      );
+    });
   });
 
   it("envia Purchase com valor, ctwa_clid e WABA quando tudo está no lugar", async () => {

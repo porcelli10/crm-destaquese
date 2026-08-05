@@ -704,6 +704,35 @@ contarmos — e aí a campanha passa a mirar quem compra, não quem só conversa
   anúncio" + "Conversão"). **O `ctwaClid` não sai por essa rota** — é o
   identificador do clique de uma pessoa real; a tela recebe só o booleano.
 
+### Dois destinos possíveis, e o próprio vem primeiro (2026-08-05)
+
+O botão **Conversões** na tela de Anúncios guarda `dataset (pixel) + token` do
+Gerenciador de Eventos, por empresa (`MetaConversionConfigs`, um por empresa).
+Havendo destino próprio ativo, é ele que recebe os eventos; sem ele, vale o
+caminho oficial (dataset criado na WABA + token da integração de Anúncios).
+
+**Por que o atalho existe:** o token do Gerenciador de Eventos escreve no
+dataset **sem App Review**. Medido em 2026-08-05 num token real: escopo
+`read_ads_dataset_quality` com `granular_scopes` amarrado ao dataset, e mesmo
+assim `POST /{dataset}/events` respondeu _"param data must be non-empty"_ — ou
+seja, a credencial passou e só o corpo estava vazio. É esse mesmo truque que o
+botão **Testar** usa para validar sem gravar evento nenhum: erro de payload =
+credencial boa; erro #200/#10/#190 = credencial ruim.
+
+**O que continua em aberto:** a doc da Meta manda criar o dataset na WABA, e
+não confirma que um dataset de pixel de site atribua o `ctwa_clid` ao anúncio.
+Aceitar o evento (`events_received: 1`) não é o mesmo que atribuir. Se as
+conversões não aparecerem na campanha, o dataset é o suspeito — não o código.
+
+**Token em tabela própria, nunca em `Settings`:** `GET /settings` devolve tudo
+para qualquer usuário logado, e esse token dá o direito de gravar eventos
+falsos no dataset de anúncios da empresa — evento falso não se apaga, já
+entrou na otimização. Ele também nunca volta pela API: a tela recebe só
+`hasToken`, e salvar sem preencher o campo mantém o guardado.
+
+`lastEventAt`/`lastError` na tabela existem para a tela responder "está
+funcionando?" sem ninguém abrir log de container.
+
 ### Cada cliente tem o próprio Business Manager (2026-08-05)
 
 Medido pela Graph API: as WABAs pertencem ao BM **do cliente**, não ao da

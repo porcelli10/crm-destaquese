@@ -30,4 +30,31 @@ metaAdsRoutes.delete(
   MetaAdsController.remove
 );
 
+// Destino das conversões: dataset (pixel) + token do Gerenciador de Eventos.
+// Declaradas ANTES de nada com ":id" nesse prefixo — "conversion-config" não
+// pode virar um id.
+metaAdsRoutes.get(
+  "/meta-ads/conversion-config",
+  isAuth,
+  MetaAdsController.conversionConfig
+);
+
+metaAdsRoutes.put(
+  "/meta-ads/conversion-config",
+  isAuth,
+  MetaAdsController.saveConversionConfig
+);
+
+metaAdsRoutes.post(
+  "/meta-ads/conversion-config/test",
+  isAuth,
+  MetaAdsController.testConversionConfig
+);
+
+metaAdsRoutes.delete(
+  "/meta-ads/conversion-config",
+  isAuth,
+  MetaAdsController.removeConversionConfig
+);
+
 export default metaAdsRoutes;

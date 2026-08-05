@@ -24,6 +24,8 @@ import EmptyState from "../../components/EmptyState";
 import TableRowSkeleton from "../../components/TableRowSkeleton";
 import ConfirmationModal from "../../components/ConfirmationModal";
 import MetaAdsConnectModal from "../../components/MetaAdsConnectModal";
+import MetaConversionConfigModal from "../../components/MetaConversionConfigModal";
+import SwapHorizOutlinedIcon from "@material-ui/icons/SwapHorizOutlined";
 import Tag from "../../components/Tag";
 
 import api from "../../services/api";
@@ -38,7 +40,10 @@ const COLUMNS = 6;
  * a tela mostra por conta — senão a falha só apareceria no primeiro
  * fechamento, semanas depois.
  */
-const conversoesTag = (conversions) => {
+const conversoesTag = (conversions, datasetProprio) => {
+  // Com dataset próprio configurado, o envio não passa mais pelo token de
+  // Anúncios — as permissões dele deixam de importar para a conversão.
+  if (datasetProprio) return { cor: "#3FA45B", texto: "Dataset próprio" };
   if (conversions?.ready) return { cor: "#3FA45B", texto: "Ativas" };
   if (conversions?.known)
     return { cor: "#D14343", texto: "Faltam permissões" };
@@ -86,14 +91,20 @@ const MetaAds = () => {
   const [accounts, setAccounts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [connectOpen, setConnectOpen] = useState(false);
+  const [conversionOpen, setConversionOpen] = useState(false);
+  const [conversionConfig, setConversionConfig] = useState(null);
   const [removendo, setRemovendo] = useState(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
 
   const carregar = useCallback(async () => {
     setLoading(true);
     try {
-      const { data } = await api.get("/meta-ads/accounts");
-      setAccounts(data?.accounts || []);
+      const [contasRes, configRes] = await Promise.all([
+        api.get("/meta-ads/accounts"),
+        api.get("/meta-ads/conversion-config").catch(() => ({ data: null })),
+      ]);
+      setAccounts(contasRes.data?.accounts || []);
+      setConversionConfig(configRes.data || null);
     } catch (err) {
       toastError(err);
     } finally {
@@ -137,11 +148,25 @@ const MetaAds = () => {
         onSaved={carregar}
       />
 
+      <MetaConversionConfigModal
+        open={conversionOpen}
+        onClose={() => setConversionOpen(false)}
+        onSaved={carregar}
+      />
+
       <MainHeader>
         <Title subtitle="Conecte a conta de anúncios da Meta para acompanhar de qual campanha vem cada atendimento.">
           Integrações de anúncios
         </Title>
         <MainHeaderButtonsWrapper>
+          <Button
+            variant="outlined"
+            color="primary"
+            startIcon={<SwapHorizOutlinedIcon />}
+            onClick={() => setConversionOpen(true)}
+          >
+            Conversões
+          </Button>
           <Button
             variant="contained"
             color="primary"
@@ -187,12 +212,15 @@ const MetaAds = () => {
                   </TableCell>
                   <TableCell>
                     {(() => {
-                      const c = conversoesTag(conta.conversions);
+                      const proprio = Boolean(conversionConfig?.active);
+                      const c = conversoesTag(conta.conversions, proprio);
                       const faltando = conta.conversions?.missing || [];
                       return (
                         <Tooltip
                           title={
-                            conta.conversions?.ready
+                            proprio
+                              ? `As conversões vão para o dataset ${conversionConfig.datasetId}`
+                              : conta.conversions?.ready
                               ? "Vendas fechadas no Kanban são devolvidas à Meta"
                               : faltando.length
                               ? `Falta autorizar: ${faltando.join(", ")}`

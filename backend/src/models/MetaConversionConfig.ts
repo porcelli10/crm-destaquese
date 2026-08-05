@@ -1,0 +1,67 @@
+import {
+  Table,
+  Column,
+  CreatedAt,
+  UpdatedAt,
+  Model,
+  PrimaryKey,
+  AutoIncrement,
+  ForeignKey,
+  BelongsTo,
+  Default,
+  DataType
+} from "sequelize-typescript";
+
+import Company from "./Company";
+
+/**
+ * Para onde esta empresa manda as conversões: dataset (pixel) do Gerenciador
+ * de Eventos + o token que escreve nele.
+ *
+ * É o caminho que não depende de App Review — o token do Gerenciador de
+ * Eventos já pode gravar no dataset dele. Quando não existe registro, o envio
+ * cai no caminho oficial (dataset criado na WABA, token da integração de
+ * Anúncios).
+ *
+ * O `accessToken` NUNCA sai por API, nem para admin: quem o tiver grava
+ * eventos falsos no dataset de anúncios da empresa, que é o que decide para
+ * quem a Meta mostra os anúncios dela. Mesma regra do `MetaCredential`.
+ */
+@Table({ tableName: "MetaConversionConfigs" })
+class MetaConversionConfig extends Model<MetaConversionConfig> {
+  @PrimaryKey
+  @AutoIncrement
+  @Column
+  id: number;
+
+  @ForeignKey(() => Company)
+  @Column
+  companyId: number;
+
+  @BelongsTo(() => Company)
+  company: Company;
+
+  @Column
+  datasetId: string;
+
+  @Column(DataType.TEXT)
+  accessToken: string;
+
+  @Default(true)
+  @Column
+  active: boolean;
+
+  @Column
+  lastEventAt: Date;
+
+  @Column(DataType.TEXT)
+  lastError: string;
+
+  @CreatedAt
+  createdAt: Date;
+
+  @UpdatedAt
+  updatedAt: Date;
+}
+
+export default MetaConversionConfig;
