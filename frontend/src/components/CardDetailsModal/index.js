@@ -52,6 +52,7 @@ const Row = ({ label, children }) => (
 const CardDetailsModal = ({ open, onClose, ticket, onChanged, onOpenTicket }) => {
   const [full, setFull] = useState(null);
   const [fields, setFields] = useState([]);
+  const [conversion, setConversion] = useState(null);
   const [loading, setLoading] = useState(false);
   const [newName, setNewName] = useState("");
   const [newValue, setNewValue] = useState("");
@@ -64,12 +65,16 @@ const CardDetailsModal = ({ open, onClose, ticket, onChanged, onOpenTicket }) =>
     if (!ticketId) return;
     setLoading(true);
     try {
-      const [ticketRes, fieldsRes] = await Promise.all([
+      const [ticketRes, fieldsRes, conversionRes] = await Promise.all([
         api.get(`/tickets/${ticketId}`).catch(() => ({ data: null })),
         api.get(`/ticket-custom-fields/${ticketId}`).catch(() => ({ data: [] })),
+        api
+          .get(`/kanban/tickets/${ticketId}/conversion`)
+          .catch(() => ({ data: null })),
       ]);
       if (ticketRes.data) setFull(ticketRes.data);
       setFields(fieldsRes.data || []);
+      setConversion(conversionRes.data || null);
     } catch (err) {
       toastError(err);
     } finally {
@@ -81,6 +86,7 @@ const CardDetailsModal = ({ open, onClose, ticket, onChanged, onOpenTicket }) =>
     if (open) {
       setFull(null);
       setFields([]);
+      setConversion(null);
       setNewName("");
       setNewValue("");
       loadAll();
@@ -152,6 +158,27 @@ const CardDetailsModal = ({ open, onClose, ticket, onChanged, onOpenTicket }) =>
           {CHANNEL_LABEL[t.whatsapp?.channel] || t.whatsapp?.channel || "—"}
         </Row>
         <Row label="Status">{t.status || "—"}</Row>
+        {conversion?.fromAd && (
+          <>
+            <Row label="Veio do anúncio">
+              {conversion.headline || conversion.sourceId || "—"}
+            </Row>
+            <Row label="Conversão">
+              {conversion.conversionSentAt ? (
+                <span style={{ color: "#159F5B" }}>
+                  {formatBRL(conversion.conversionValue)} enviados à Meta em{" "}
+                  {formatDate(conversion.conversionSentAt)}
+                </span>
+              ) : (
+                <span style={{ color: "#888" }}>
+                  {conversion.hasClid
+                    ? "ainda não enviada — sai quando o card fechar com valor"
+                    : "sem id de clique: este anúncio não permite atribuição"}
+                </span>
+              )}
+            </Row>
+          </>
+        )}
         <Row label="Criado em">{formatDate(t.createdAt)}</Row>
         <Row label="Atualizado em">{formatDate(t.updatedAt)}</Row>
         {t.lastMessage ? (

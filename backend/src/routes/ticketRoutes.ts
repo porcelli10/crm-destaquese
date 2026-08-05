@@ -19,6 +19,12 @@ ticketRoutes.post("/kanban/cards", isAuth, TicketController.kanbanCard);
 
 ticketRoutes.put("/kanban/tickets/:ticketId/value", isAuth, TicketController.setKanbanValue);
 
+ticketRoutes.get(
+  "/kanban/tickets/:ticketId/conversion",
+  isAuth,
+  TicketController.conversionStatus
+);
+
 ticketRoutes.put("/tickets/:ticketId", isAuth, TicketController.update);
 
 ticketRoutes.delete("/tickets/:ticketId", isAuth, TicketController.remove);

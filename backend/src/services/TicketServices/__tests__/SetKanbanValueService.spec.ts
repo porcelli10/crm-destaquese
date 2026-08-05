@@ -16,6 +16,11 @@ jest.mock("../../../models/TicketTag", () => ({
   default: { findOne: jest.fn(), create: jest.fn(), destroy: jest.fn() }
 }));
 jest.mock("../EmitTicketUpdate", () => ({ __esModule: true, default: jest.fn() }));
+// O envio da conversão à Meta tem teste próprio; aqui só não pode sair da caixa.
+jest.mock("../../MetaAdsServices/SendTicketConversionService", () => ({
+  __esModule: true,
+  default: jest.fn()
+}));
 jest.mock("../../KanbanAutomationServices/RunEnterAutomationsService", () => ({
   __esModule: true,
   default: jest.fn()

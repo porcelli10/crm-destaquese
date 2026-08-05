@@ -1,0 +1,171 @@
+import { logger } from "../../utils/logger";
+import Ticket from "../../models/Ticket";
+import Tag from "../../models/Tag";
+import TicketTag from "../../models/TicketTag";
+import TicketReferral from "../../models/TicketReferral";
+import Whatsapp from "../../models/Whatsapp";
+import MetaCredential from "../../models/MetaCredential";
+import MetaAdAccount from "../../models/MetaAdAccount";
+import { getClosedTagId } from "../../helpers/KanbanClosedColumn";
+import {
+  obterOuCriarDataset,
+  enviarEvento,
+  explicarErro
+} from "./metaConversionsApi";
+
+/** Evento enviado ao fechar o negócio. */
+const EVENT_NAME = "Purchase";
+
+interface Request {
+  ticketId: number;
+  companyId: number;
+}
+
+type Resultado =
+  | { enviado: true; valor: number }
+  | { enviado: false; motivo: string };
+
+/**
+ * Devolve a venda à Meta quando o card está na coluna de fechamento COM valor.
+ *
+ * Fecha o ciclo do anúncio Click-to-WhatsApp: a Meta sabe quanto gastou para
+ * gerar a conversa, mas só sabe que ela virou venda se contarmos. Com o evento,
+ * a campanha passa a mirar quem compra em vez de quem só puxa conversa.
+ *
+ * Pode ser chamado de qualquer caminho que mexa na coluna ou no valor: ele
+ * revalida TODAS as condições no banco, e por isso é idempotente. Nunca lança —
+ * falar com a Meta não pode derrubar a operação do CRM.
+ *
+ * Só envia quando há valor: um Purchase de R$ 0 estragaria o ROAS que a Meta
+ * calcula. Card arrastado para "Fechado" sem valor fica pendente, e a conversão
+ * sai sozinha assim que o valor for lançado.
+ */
+const SendTicketConversionService = async ({
+  ticketId,
+  companyId
+}: Request): Promise<Resultado> => {
+  try {
+    const ticket = await Ticket.findOne({ where: { id: ticketId, companyId } });
+    if (!ticket) return { enviado: false, motivo: "ticket não encontrado" };
+
+    const valor = Number(ticket.value) || 0;
+    if (valor <= 0) return { enviado: false, motivo: "sem valor lançado" };
+
+    // Está mesmo na coluna de fechamento? Quem chama pode ter movido para
+    // outra coluna; a verdade é o banco.
+    const closedTagId = await getClosedTagId(companyId);
+    if (!closedTagId) {
+      return { enviado: false, motivo: "coluna de fechamento não configurada" };
+    }
+
+    const naColuna = await TicketTag.findOne({
+      where: { ticketId: ticket.id, tagId: closedTagId }
+    });
+    if (!naColuna) {
+      return { enviado: false, motivo: "card não está na coluna de fechamento" };
+    }
+
+    // Sem o id do clique não há o que atribuir: o atendimento não veio de
+    // anúncio (ou veio antes de gravarmos referral).
+    const referral = await TicketReferral.findOne({
+      where: { ticketId: ticket.id }
+    });
+    if (!referral?.ctwaClid) {
+      return { enviado: false, motivo: "atendimento não veio de anúncio" };
+    }
+    if (referral.conversionSentAt) {
+      return { enviado: false, motivo: "conversão já enviada" };
+    }
+
+    const whatsapp = ticket.whatsappId
+      ? await Whatsapp.findByPk(ticket.whatsappId)
+      : null;
+    if (!whatsapp?.officialWabaId) {
+      return { enviado: false, motivo: "conexão sem WABA (canal não oficial)" };
+    }
+
+    // O token é o da integração de ANÚNCIOS. A conta de anúncios pode estar
+    // vinculada à empresa por uma credencial de outra (a Destaque-se rodando
+    // anúncios para o cliente) — por isso a conta vem primeiro.
+    const conta = await MetaAdAccount.findOne({
+      where: { companyId, active: true },
+      include: [{ model: MetaCredential }],
+      order: [["id", "ASC"]]
+    });
+    const credential =
+      conta?.credential ||
+      (await MetaCredential.findOne({ where: { companyId } }));
+
+    if (!credential?.accessToken) {
+      return {
+        enviado: false,
+        motivo: "integração de Anúncios (Meta) não conectada"
+      };
+    }
+
+    // Reserva ANTES de enviar: dois caminhos podem disparar ao mesmo tempo
+    // (lançar o valor já move o card), e a Meta não deduplica. Quem não
+    // conseguir marcar, desiste.
+    const [reservados] = await TicketReferral.update(
+      { conversionSentAt: new Date() } as any,
+      { where: { id: referral.id, conversionSentAt: null } }
+    );
+    if (!reservados) {
+      return { enviado: false, motivo: "conversão já enviada" };
+    }
+
+    try {
+      let datasetId = whatsapp.metaDatasetId;
+      if (!datasetId) {
+        datasetId = await obterOuCriarDataset(
+          whatsapp.officialWabaId,
+          credential.accessToken
+        );
+        await whatsapp.update({ metaDatasetId: datasetId });
+      }
+
+      const eventId = `crm-ticket-${ticket.id}`;
+
+      await enviarEvento(datasetId, credential.accessToken, {
+        eventName: EVENT_NAME,
+        ctwaClid: referral.ctwaClid,
+        wabaId: whatsapp.officialWabaId,
+        value: valor,
+        currency: conta?.currency || "BRL",
+        eventId
+      });
+
+      await referral.update({
+        conversionValue: valor,
+        conversionEventId: eventId
+      } as any);
+
+      logger.info(
+        `[meta-capi] ${EVENT_NAME} de ${valor} enviado à Meta (ticket ${ticket.id}, anúncio ${referral.sourceId})`
+      );
+
+      return { enviado: true, valor };
+    } catch (err) {
+      // Libera a trava: o erro pode ser temporário (rede, token a renovar) e a
+      // próxima mudança de status deve poder tentar de novo.
+      await TicketReferral.update(
+        { conversionSentAt: null } as any,
+        { where: { id: referral.id } }
+      );
+
+      logger.error(
+        `[meta-capi] falha ao enviar a conversão do ticket ${ticket.id}: ${explicarErro(
+          err
+        )}`
+      );
+      return { enviado: false, motivo: "falha ao falar com a Meta" };
+    }
+  } catch (err) {
+    logger.error(
+      `[meta-capi] erro inesperado ao processar a conversão do ticket ${ticketId}: ${err}`
+    );
+    return { enviado: false, motivo: "erro inesperado" };
+  }
+};
+
+export default SendTicketConversionService;

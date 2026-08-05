@@ -673,6 +673,50 @@ fechamento**, escolhida por empresa no botão de configurações do pipeline
 - Mover é **best-effort**: coluna apagada, ou falha ao mover, não desfaz a
   gravação do valor — só loga.
 
+### Devolver a venda à Meta (Conversions API) — 2026-08-05
+
+Card na coluna de fechamento **com valor** dispara um evento **Purchase** para
+a Meta, amarrado ao anúncio que originou a conversa. Fecha o ciclo: a Meta
+sabe o que gastou para gerar a conversa, mas só sabe que virou venda se
+contarmos — e aí a campanha passa a mirar quem compra, não quem só conversa.
+
+- `services/MetaAdsServices/SendTicketConversionService.ts` decide, e
+  `metaConversionsApi.ts` fala com a Meta. Chamado por todos os caminhos que
+  mexem na coluna (arrastar o card, lançar o valor, API externa) — ele
+  **revalida tudo no banco**, então é idempotente e seguro de chamar de
+  qualquer lugar. Nunca lança.
+- **O token é o da integração de ANÚNCIOS** (`MetaCredentials`), não o do
+  WhatsApp. A conta de anúncios vem primeiro (`MetaAdAccounts` da empresa),
+  porque a credencial pode ser de outra empresa — é o caso da Destaque-se
+  rodando anúncios para o cliente.
+- O **dataset é da WABA**, não da conta de anúncios: `POST /{waba_id}/dataset`
+  cria, e o id fica em `Whatsapps.metaDatasetId` como cache (é fixo por WABA).
+- **Só envia com valor.** Purchase de R$ 0 estragaria o ROAS que a Meta
+  calcula. Card arrastado para "Fechado" sem valor fica pendente e a conversão
+  sai sozinha quando o valor for lançado.
+- **A Meta não deduplica** eventos de Business Messaging — está na doc dela. A
+  trava é nossa: `TicketReferrals.conversionSentAt` é gravado **antes** do
+  envio (`UPDATE ... WHERE conversionSentAt IS NULL`, quem não marcar desiste)
+  e **volta a nulo se o envio falhar**, para a próxima tentativa poder tentar.
+- Sem `ctwaClid` não há o que atribuir: atendimento que não veio de anúncio
+  nunca gera evento. Em produção, 34 dos 40 referrals têm o clid.
+- `GET /kanban/tickets/:id/conversion` alimenta o modal do card ("Veio do
+  anúncio" + "Conversão"). **O `ctwaClid` não sai por essa rota** — é o
+  identificador do clique de uma pessoa real; a tela recebe só o booleano.
+
+**Falta na Meta para funcionar** (o código já está pronto e loga o motivo
+exato quando falha):
+
+1. Conectar a **integração de Anúncios** no CRM — `MetaCredentials` está
+   vazia em produção, então hoje nada é enviado.
+2. A configuração de login **de Anúncios** precisa pedir também
+   `whatsapp_business_management` e `whatsapp_business_manage_events`. O token
+   do WhatsApp em produção tem a primeira mas **não a segunda** (conferido por
+   `debug_token` em 2026-08-05).
+   **Mexa na configuração de Anúncios, nunca na do WhatsApp** — a do WhatsApp
+   está amarrada ao `whatsapp_business_app_onboarding` e derruba a
+   Coexistência, como já está avisado mais acima.
+
 ---
 
 ## Ordem de Serviço (O.S.)

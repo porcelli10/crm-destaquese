@@ -1,6 +1,7 @@
 import { Request, Response } from "express";
 import { getIO } from "../libs/socket";
 import Ticket from "../models/Ticket";
+import TicketReferral from "../models/TicketReferral";
 
 import CreateTicketService from "../services/TicketServices/CreateTicketService";
 import DeleteTicketService from "../services/TicketServices/DeleteTicketService";
@@ -172,6 +173,38 @@ export const setKanbanValue = async (
   return res
     .status(200)
     .json({ ticketId: ticket.id, value: ticket.value, movedToColumn });
+};
+
+/**
+ * Origem (anúncio) e situação da conversão devolvida à Meta.
+ *
+ * O `ctwaClid` NÃO sai daqui: é o identificador do clique de uma pessoa real
+ * num anúncio, e a tela só precisa saber se ele existe. Devolvemos o booleano.
+ */
+export const conversionStatus = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  const { ticketId } = req.params;
+  const { companyId } = req.user;
+
+  const referral = await TicketReferral.findOne({
+    where: { ticketId, companyId }
+  });
+
+  if (!referral) {
+    return res.status(200).json({ fromAd: false });
+  }
+
+  return res.status(200).json({
+    fromAd: true,
+    sourceId: referral.sourceId,
+    sourceType: referral.sourceType,
+    headline: referral.headline,
+    hasClid: Boolean(referral.ctwaClid),
+    conversionSentAt: referral.conversionSentAt,
+    conversionValue: referral.conversionValue
+  });
 };
 
 export const kanban = async (req: Request, res: Response): Promise<Response> => {

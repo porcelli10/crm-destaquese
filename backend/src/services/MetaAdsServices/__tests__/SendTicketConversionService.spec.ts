@@ -1,0 +1,267 @@
+// Models e HTTP mockados: nada aqui fala com banco nem com a Meta de verdade.
+jest.mock("../../../models/Ticket", () => ({
+  __esModule: true,
+  default: { findOne: jest.fn() }
+}));
+jest.mock("../../../models/TicketTag", () => ({
+  __esModule: true,
+  default: { findOne: jest.fn() }
+}));
+jest.mock("../../../models/TicketReferral", () => ({
+  __esModule: true,
+  default: { findOne: jest.fn(), update: jest.fn() }
+}));
+jest.mock("../../../models/Whatsapp", () => ({
+  __esModule: true,
+  default: { findByPk: jest.fn() }
+}));
+jest.mock("../../../models/Setting", () => ({
+  __esModule: true,
+  default: { findOne: jest.fn() }
+}));
+jest.mock("../../../models/MetaCredential", () => ({
+  __esModule: true,
+  default: { findOne: jest.fn() }
+}));
+jest.mock("../../../models/MetaAdAccount", () => ({
+  __esModule: true,
+  default: { findOne: jest.fn() }
+}));
+jest.mock("../../../models/Tag", () => ({
+  __esModule: true,
+  default: { findOne: jest.fn(), findAll: jest.fn() }
+}));
+jest.mock("../metaConversionsApi", () => ({
+  __esModule: true,
+  obterOuCriarDataset: jest.fn(),
+  enviarEvento: jest.fn(),
+  explicarErro: (e: any) => String(e)
+}));
+jest.mock("../../../utils/logger", () => ({
+  logger: { warn: jest.fn(), info: jest.fn(), error: jest.fn(), debug: jest.fn() }
+}));
+
+import SendTicketConversionService from "../SendTicketConversionService";
+import Ticket from "../../../models/Ticket";
+import TicketTag from "../../../models/TicketTag";
+import TicketReferral from "../../../models/TicketReferral";
+import Whatsapp from "../../../models/Whatsapp";
+import Setting from "../../../models/Setting";
+import MetaAdAccount from "../../../models/MetaAdAccount";
+import MetaCredential from "../../../models/MetaCredential";
+import { obterOuCriarDataset, enviarEvento } from "../metaConversionsApi";
+
+const mock = (fn: any) => fn as jest.Mock;
+
+const COMPANY = 3;
+const TICKET = 500;
+const CLID = "ARAqTdQ_CLID_EXEMPLO";
+const WABA = "1426100655886090";
+
+const referralFake = (extra: any = {}) => ({
+  id: 77,
+  ticketId: TICKET,
+  ctwaClid: CLID,
+  sourceId: "120210000",
+  conversionSentAt: null,
+  update: jest.fn(),
+  ...extra
+});
+
+describe("SendTicketConversionService — devolver a venda à Meta", () => {
+  beforeEach(() => {
+    jest.resetAllMocks();
+    mock(Ticket.findOne).mockResolvedValue({
+      id: TICKET,
+      companyId: COMPANY,
+      value: 899.9,
+      whatsappId: 10
+    });
+    mock(Setting.findOne).mockResolvedValue({ value: "7" }); // coluna fechamento
+    mock(TicketTag.findOne).mockResolvedValue({ ticketId: TICKET, tagId: 7 });
+    mock(TicketReferral.findOne).mockResolvedValue(referralFake());
+    mock(TicketReferral.update).mockResolvedValue([1]);
+    mock(Whatsapp.findByPk).mockResolvedValue({
+      id: 10,
+      officialWabaId: WABA,
+      metaDatasetId: null,
+      update: jest.fn()
+    });
+    mock(MetaAdAccount.findOne).mockResolvedValue({
+      id: 1,
+      currency: "BRL",
+      credential: { accessToken: "TOKEN_ADS" }
+    });
+    mock(obterOuCriarDataset).mockResolvedValue("DATASET_1");
+    mock(enviarEvento).mockResolvedValue({ events_received: 1 });
+  });
+
+  it("envia Purchase com valor, ctwa_clid e WABA quando tudo está no lugar", async () => {
+    const res = await SendTicketConversionService({
+      ticketId: TICKET,
+      companyId: COMPANY
+    });
+
+    expect(res).toEqual({ enviado: true, valor: 899.9 });
+    expect(enviarEvento).toHaveBeenCalledWith(
+      "DATASET_1",
+      "TOKEN_ADS",
+      expect.objectContaining({
+        eventName: "Purchase",
+        ctwaClid: CLID,
+        wabaId: WABA,
+        value: 899.9,
+        currency: "BRL"
+      })
+    );
+  });
+
+  it("reserva o envio ANTES de chamar a Meta (não duplica)", async () => {
+    await SendTicketConversionService({ ticketId: TICKET, companyId: COMPANY });
+
+    // a trava é um UPDATE condicionado a conversionSentAt nulo
+    expect(TicketReferral.update).toHaveBeenCalledWith(
+      expect.objectContaining({ conversionSentAt: expect.any(Date) }),
+      expect.objectContaining({
+        where: expect.objectContaining({ conversionSentAt: null })
+      })
+    );
+  });
+
+  it("não envia de novo se outro caminho já reservou", async () => {
+    mock(TicketReferral.update).mockResolvedValue([0]);
+
+    const res = await SendTicketConversionService({
+      ticketId: TICKET,
+      companyId: COMPANY
+    });
+
+    expect(res).toEqual({ enviado: false, motivo: "conversão já enviada" });
+    expect(enviarEvento).not.toHaveBeenCalled();
+  });
+
+  it("não envia conversão já enviada antes", async () => {
+    mock(TicketReferral.findOne).mockResolvedValue(
+      referralFake({ conversionSentAt: new Date() })
+    );
+
+    const res = await SendTicketConversionService({
+      ticketId: TICKET,
+      companyId: COMPANY
+    });
+
+    expect(res).toEqual({ enviado: false, motivo: "conversão já enviada" });
+    expect(enviarEvento).not.toHaveBeenCalled();
+  });
+
+  it("card sem valor não vira Purchase de R$ 0", async () => {
+    mock(Ticket.findOne).mockResolvedValue({
+      id: TICKET,
+      companyId: COMPANY,
+      value: 0,
+      whatsappId: 10
+    });
+
+    const res = await SendTicketConversionService({
+      ticketId: TICKET,
+      companyId: COMPANY
+    });
+
+    expect(res).toEqual({ enviado: false, motivo: "sem valor lançado" });
+    expect(enviarEvento).not.toHaveBeenCalled();
+  });
+
+  it("card fora da coluna de fechamento não envia", async () => {
+    mock(TicketTag.findOne).mockResolvedValue(null);
+
+    const res = await SendTicketConversionService({
+      ticketId: TICKET,
+      companyId: COMPANY
+    });
+
+    expect(res).toEqual({
+      enviado: false,
+      motivo: "card não está na coluna de fechamento"
+    });
+    expect(enviarEvento).not.toHaveBeenCalled();
+  });
+
+  it("atendimento que não veio de anúncio não envia", async () => {
+    mock(TicketReferral.findOne).mockResolvedValue(
+      referralFake({ ctwaClid: null })
+    );
+
+    const res = await SendTicketConversionService({
+      ticketId: TICKET,
+      companyId: COMPANY
+    });
+
+    expect(res).toEqual({
+      enviado: false,
+      motivo: "atendimento não veio de anúncio"
+    });
+    expect(enviarEvento).not.toHaveBeenCalled();
+  });
+
+  it("sem integração de Anúncios conectada, não envia", async () => {
+    mock(MetaAdAccount.findOne).mockResolvedValue(null);
+    mock(MetaCredential.findOne).mockResolvedValue(null);
+
+    const res = await SendTicketConversionService({
+      ticketId: TICKET,
+      companyId: COMPANY
+    });
+
+    expect(res).toEqual({
+      enviado: false,
+      motivo: "integração de Anúncios (Meta) não conectada"
+    });
+    expect(enviarEvento).not.toHaveBeenCalled();
+  });
+
+  it("conexão sem WABA (canal não oficial) não envia", async () => {
+    mock(Whatsapp.findByPk).mockResolvedValue({ id: 10, officialWabaId: null });
+
+    const res = await SendTicketConversionService({
+      ticketId: TICKET,
+      companyId: COMPANY
+    });
+
+    expect(res).toEqual({
+      enviado: false,
+      motivo: "conexão sem WABA (canal não oficial)"
+    });
+  });
+
+  it("falha ao falar com a Meta libera a trava para tentar de novo", async () => {
+    mock(enviarEvento).mockRejectedValue(new Error("timeout"));
+
+    const res = await SendTicketConversionService({
+      ticketId: TICKET,
+      companyId: COMPANY
+    });
+
+    expect(res).toEqual({ enviado: false, motivo: "falha ao falar com a Meta" });
+    // último update devolve conversionSentAt para null
+    const ultimo = mock(TicketReferral.update).mock.calls.pop();
+    expect(ultimo[0]).toEqual({ conversionSentAt: null });
+  });
+
+  it("reaproveita o dataset já guardado na conexão", async () => {
+    mock(Whatsapp.findByPk).mockResolvedValue({
+      id: 10,
+      officialWabaId: WABA,
+      metaDatasetId: "DATASET_JA_EXISTE",
+      update: jest.fn()
+    });
+
+    await SendTicketConversionService({ ticketId: TICKET, companyId: COMPANY });
+
+    expect(obterOuCriarDataset).not.toHaveBeenCalled();
+    expect(enviarEvento).toHaveBeenCalledWith(
+      "DATASET_JA_EXISTE",
+      "TOKEN_ADS",
+      expect.anything()
+    );
+  });
+});

@@ -66,6 +66,18 @@ class TicketReferral extends Model<TicketReferral> {
   @Column(DataType.TEXT)
   ctwaClid: string;
 
+  // Quando a venda foi devolvida à Meta. É a trava contra envio duplicado: a
+  // Meta não deduplica eventos de Business Messaging, o controle é nosso.
+  @Column
+  conversionSentAt: Date;
+
+  // Valor enviado, para conferir contra o relatório de anúncios depois.
+  @Column
+  conversionValue: number;
+
+  @Column
+  conversionEventId: string;
+
   @CreatedAt
   createdAt: Date;
 

@@ -2,6 +2,7 @@ import { Op } from "sequelize";
 import Tag from "../../models/Tag";
 import TicketTag from "../../models/TicketTag";
 import EmitTicketUpdate from "./EmitTicketUpdate";
+import SendTicketConversionService from "../MetaAdsServices/SendTicketConversionService";
 
 interface Request {
   ticketId: number;
@@ -45,6 +46,11 @@ const SetTicketKanbanColumnService = async ({
 
   // Atualiza Kanban e lista de atendimentos em tempo real.
   await EmitTicketUpdate(ticketId, companyId);
+
+  // Devolve a venda à Meta se esta for a coluna de fechamento (o serviço
+  // revalida tudo e deduplica; aqui não se decide nada). Best-effort e sem
+  // await: falar com a Meta não pode segurar o arrastar do card.
+  SendTicketConversionService({ ticketId, companyId });
 
   return { moved: !already };
 };

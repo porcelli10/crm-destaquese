@@ -22,6 +22,10 @@ jest.mock("../../../models/TicketTag", () => ({
   default: { findOne: jest.fn(), create: jest.fn(), destroy: jest.fn() }
 }));
 jest.mock("../EmitTicketUpdate", () => ({ __esModule: true, default: jest.fn() }));
+jest.mock("../../MetaAdsServices/SendTicketConversionService", () => ({
+  __esModule: true,
+  default: jest.fn()
+}));
 jest.mock("../../KanbanAutomationServices/RunEnterAutomationsService", () => ({
   __esModule: true,
   default: jest.fn()

@@ -100,6 +100,11 @@ class Whatsapp extends Model<Whatsapp> {
   @Column
   officialApiVersion: string;
 
+  // Dataset da WABA que recebe as conversões (Conversions API para Business
+  // Messaging). Criado uma vez por WABA e guardado aqui como cache — não muda.
+  @Column
+  metaDatasetId: string;
+
   // Coexistência: o número segue ativo no app WhatsApp Business e também na
   // Cloud API. Quando true, o Embedded Signup pula o /register e passamos a
   // aceitar os webhooks smb_message_echoes (mensagens enviadas pelo celular).

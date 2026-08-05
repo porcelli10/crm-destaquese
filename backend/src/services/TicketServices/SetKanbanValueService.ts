@@ -2,12 +2,9 @@ import AppError from "../../errors/AppError";
 import { logger } from "../../utils/logger";
 import Ticket from "../../models/Ticket";
 import Tag from "../../models/Tag";
-import Setting from "../../models/Setting";
 import SetTicketKanbanColumnService from "./SetTicketKanbanColumnService";
 import RunEnterAutomationsService from "../KanbanAutomationServices/RunEnterAutomationsService";
-
-/** Chave em Settings com o id da coluna de fechamento (por empresa). */
-export const KANBAN_CLOSED_TAG_SETTING = "kanbanClosedTagId";
+import { getClosedTagId } from "../../helpers/KanbanClosedColumn";
 
 interface Request {
   ticketId: number | string;
@@ -54,10 +51,7 @@ const SetKanbanValueService = async ({
   }
 
   try {
-    const setting = await Setting.findOne({
-      where: { companyId, key: KANBAN_CLOSED_TAG_SETTING }
-    });
-    const closedTagId = Number(setting?.value);
+    const closedTagId = await getClosedTagId(companyId);
     if (!closedTagId) {
       return { ticket, movedToColumn: null };
     }
