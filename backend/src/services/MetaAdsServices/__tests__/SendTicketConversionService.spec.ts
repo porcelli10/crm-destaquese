@@ -296,10 +296,9 @@ describe("SendTicketConversionService — devolver a venda à Meta", () => {
       companyId: COMPANY
     });
 
-    expect(res).toEqual({
-      enviado: false,
-      motivo: "atendimento não veio de anúncio"
-    });
+    expect(res.enviado).toBe(false);
+    expect(res).toHaveProperty("motivo");
+    expect((res as any).motivo).toMatch(/não veio de anúncio/);
     expect(enviarEvento).not.toHaveBeenCalled();
   });
 
@@ -312,11 +311,34 @@ describe("SendTicketConversionService — devolver a venda à Meta", () => {
       companyId: COMPANY
     });
 
-    expect(res).toEqual({
-      enviado: false,
-      motivo: "integração de Anúncios (Meta) não conectada"
-    });
+    expect(res.enviado).toBe(false);
+    expect((res as any).motivo).toMatch(/sem destino/);
     expect(enviarEvento).not.toHaveBeenCalled();
+  });
+
+  it("registra no log quando o card fecha e a conversão não sai", async () => {
+    // O silêncio foi o que fez o primeiro teste em produção parecer defeito:
+    // card fechado, nada enviado, nenhuma explicação em lugar nenhum.
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const { logger } = require("../../../utils/logger");
+    mock(TicketReferral.findOne).mockResolvedValue(referralFake({ ctwaClid: null }));
+
+    await SendTicketConversionService({ ticketId: TICKET, companyId: COMPANY });
+
+    expect(logger.info).toHaveBeenCalledWith(
+      expect.stringContaining("a conversão não saiu")
+    );
+  });
+
+  it("card fora da coluna de fechamento NÃO polui o log", async () => {
+    // Este caminho roda a cada movimento de card no Kanban.
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const { logger } = require("../../../utils/logger");
+    mock(TicketTag.findOne).mockResolvedValue(null);
+
+    await SendTicketConversionService({ ticketId: TICKET, companyId: COMPANY });
+
+    expect(logger.info).not.toHaveBeenCalled();
   });
 
   it("conexão sem WABA (canal não oficial) não envia", async () => {

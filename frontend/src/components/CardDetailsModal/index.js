@@ -158,26 +158,33 @@ const CardDetailsModal = ({ open, onClose, ticket, onChanged, onOpenTicket }) =>
           {CHANNEL_LABEL[t.whatsapp?.channel] || t.whatsapp?.channel || "—"}
         </Row>
         <Row label="Status">{t.status || "—"}</Row>
+        {/* A linha aparece SEMPRE, inclusive quando não há o que enviar: o
+            silêncio fazia parecer defeito quando o atendimento simplesmente
+            não tinha vindo de anúncio. */}
         {conversion?.fromAd && (
-          <>
-            <Row label="Veio do anúncio">
-              {conversion.headline || conversion.sourceId || "—"}
-            </Row>
-            <Row label="Conversão">
-              {conversion.conversionSentAt ? (
-                <span style={{ color: "#159F5B" }}>
-                  {formatBRL(conversion.conversionValue)} enviados à Meta em{" "}
-                  {formatDate(conversion.conversionSentAt)}
-                </span>
-              ) : (
-                <span style={{ color: "#888" }}>
-                  {conversion.hasClid
-                    ? "ainda não enviada — sai quando o card fechar com valor"
-                    : "sem id de clique: este anúncio não permite atribuição"}
-                </span>
-              )}
-            </Row>
-          </>
+          <Row label="Veio do anúncio">
+            {conversion.headline || conversion.sourceId || "—"}
+          </Row>
+        )}
+        {conversion && (
+          <Row label="Conversão">
+            {!conversion.fromAd ? (
+              <span style={{ color: "#888" }}>
+                não veio de anúncio — não há conversão a devolver à Meta
+              </span>
+            ) : conversion.conversionSentAt ? (
+              <span style={{ color: "#159F5B" }}>
+                {formatBRL(conversion.conversionValue)} enviados à Meta em{" "}
+                {formatDate(conversion.conversionSentAt)}
+              </span>
+            ) : (
+              <span style={{ color: "#888" }}>
+                {conversion.hasClid
+                  ? "ainda não enviada — sai quando o card fechar com valor"
+                  : "sem id de clique: este anúncio não permite atribuição"}
+              </span>
+            )}
+          </Row>
         )}
         <Row label="Criado em">{formatDate(t.createdAt)}</Row>
         <Row label="Atualizado em">{formatDate(t.updatedAt)}</Row>

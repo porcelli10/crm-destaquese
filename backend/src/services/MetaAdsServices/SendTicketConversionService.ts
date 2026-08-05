@@ -49,11 +49,14 @@ const SendTicketConversionService = async ({
     const ticket = await Ticket.findOne({ where: { id: ticketId, companyId } });
     if (!ticket) return { enviado: false, motivo: "ticket não encontrado" };
 
-    const valor = Number(ticket.value) || 0;
-    if (valor <= 0) return { enviado: false, motivo: "sem valor lançado" };
-
     // Está mesmo na coluna de fechamento? Quem chama pode ter movido para
     // outra coluna; a verdade é o banco.
+    //
+    // Esta é a primeira pergunta, e não o valor, porque é ela que separa o
+    // silêncio do aviso: o serviço roda a CADA movimento de card, e logar
+    // fora da coluna de fechamento afogaria o log. Daqui para baixo, todo
+    // não-envio é registrado — o card fechou e a venda não foi devolvida, e
+    // quem configurou merece saber por quê sem abrir o banco.
     const closedTagId = await getClosedTagId(companyId);
     if (!closedTagId) {
       return { enviado: false, motivo: "coluna de fechamento não configurada" };
@@ -66,14 +69,26 @@ const SendTicketConversionService = async ({
       return { enviado: false, motivo: "card não está na coluna de fechamento" };
     }
 
+    const desistir = (motivo: string): Resultado => {
+      logger.info(
+        `[meta-capi] ticket ${ticket.id} fechou mas a conversão não saiu: ${motivo}`
+      );
+      return { enviado: false, motivo };
+    };
+
+    const valor = Number(ticket.value) || 0;
+    if (valor <= 0) return desistir("sem valor lançado");
+
     // Sem o id do clique não há o que atribuir: o atendimento não veio de
     // anúncio (ou veio antes de gravarmos referral).
     const referral = await TicketReferral.findOne({
       where: { ticketId: ticket.id }
     });
     if (!referral?.ctwaClid) {
-      return { enviado: false, motivo: "atendimento não veio de anúncio" };
+      return desistir("atendimento não veio de anúncio (sem ctwa_clid)");
     }
+    // Reentrada normal (o card volta para a coluna, alguém corrige o valor):
+    // não é problema, não polui o log.
     if (referral.conversionSentAt) {
       return { enviado: false, motivo: "conversão já enviada" };
     }
@@ -82,7 +97,7 @@ const SendTicketConversionService = async ({
       ? await Whatsapp.findByPk(ticket.whatsappId)
       : null;
     if (!whatsapp?.officialWabaId) {
-      return { enviado: false, motivo: "conexão sem WABA (canal não oficial)" };
+      return desistir("conexão sem WABA (canal não oficial)");
     }
 
     const conta = await MetaAdAccount.findOne({
@@ -107,10 +122,9 @@ const SendTicketConversionService = async ({
       (await MetaCredential.findOne({ where: { companyId } }));
 
     if (!config && !credential?.accessToken) {
-      return {
-        enviado: false,
-        motivo: "integração de Anúncios (Meta) não conectada"
-      };
+      return desistir(
+        "sem destino: configure o dataset em Anúncios (Meta) > Conversões"
+      );
     }
 
     // Reserva ANTES de enviar: dois caminhos podem disparar ao mesmo tempo
