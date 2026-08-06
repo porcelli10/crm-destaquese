@@ -121,7 +121,7 @@ docker build -t crm-destaquese-frontend:latest \
   --build-arg REACT_APP_FACEBOOK_APP_ID=1353333190047603 \
   --build-arg REACT_APP_FACEBOOK_CONFIG_ID=2070997357158625 \
   --build-arg REACT_APP_FACEBOOK_ADS_CONFIG_ID=1753201792525000 \
-  --build-arg REACT_APP_FACEBOOK_INSTAGRAM_CONFIG_ID=<criar na Meta> \
+  --build-arg REACT_APP_FACEBOOK_INSTAGRAM_CONFIG_ID=1981876755823377 \
   --build-arg REACT_APP_FACEBOOK_GRAPH_VERSION=v21.0 \
   .
 ```
@@ -901,8 +901,12 @@ não há identificador comum —, mas o cliente vai ver dois cards.
 ### Build arg novo (obrigatório)
 
 ```
---build-arg REACT_APP_FACEBOOK_INSTAGRAM_CONFIG_ID=<id da configuração de Instagram>
+--build-arg REACT_APP_FACEBOOK_INSTAGRAM_CONFIG_ID=1981876755823377
 ```
+
+Id criado na Meta em 2026-08-06. Como os outros Config ID, é **público** (vai
+para o bundle por design) — o que não pode sair daqui é o `FACEBOOK_APP_SECRET`.
+**Ainda não foi para produção:** o canal Instagram inteiro está sem commit.
 
 **São TRÊS configurações de login agora, e não se misturam:**
 
@@ -920,9 +924,12 @@ reusa `FACEBOOK_APP_ID` / `FACEBOOK_APP_SECRET` / `FACEBOOK_GRAPH_VERSION`.
 
 O código está pronto e loga o motivo exato quando falha. Na Meta ainda é preciso:
 
-1. Criar a **configuração de login de Instagram** pedindo `instagram_basic`,
+1. ~~Criar a **configuração de login de Instagram**~~ — **feita em 2026-08-06**,
+   id `1981876755823377`. Ela precisa pedir `instagram_basic`,
    `instagram_manage_messages`, `pages_show_list`, `pages_manage_metadata` e
-   `business_management`.
+   `business_management`; **os escopos ainda não foram conferidos** — o jeito de
+   confirmar é conectar e ler o `debug_token`, como foi feito com o token de
+   Anúncios.
    **Mexa nessa configuração, nunca na do WhatsApp** — a do WhatsApp está
    amarrada ao `whatsapp_business_app_onboarding` e derruba a Coexistência.
 2. Assinar o objeto **Instagram** nos Webhooks do app, com o field `messages`
