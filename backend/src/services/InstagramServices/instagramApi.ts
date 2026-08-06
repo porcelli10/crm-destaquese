@@ -141,8 +141,17 @@ export const fetchInstagramProfile = async (
  * o envio funciona e NADA chega — a falha só apareceria quando um cliente
  * mandasse a primeira mensagem.
  *
- * `subscribed_fields` precisa incluir `messages`; os demais são o que sabemos
- * tratar hoje. Campo que não pedimos aqui a Meta simplesmente não entrega.
+ * Pedimos SÓ `messages`, que é o único campo que o handler processa. Campo
+ * assinado sem tratamento correspondente não é inofensivo: cada evento vira
+ * uma linha "evento não tratado" no log, e um log ruidoso é um log que ninguém
+ * lê. O eco das mensagens que saem vem dentro de `messages` mesmo, com
+ * `is_echo` — não precisa de `message_echoes`.
+ *
+ * Se um dia houver ack de entrega/leitura no Instagram, o campo a acrescentar
+ * é `message_reads` (e `message_deliveries`). **Não existe `messaging_seen`** —
+ * esse nome foi tentado em 2026-08-06 e a Meta recusou a inscrição inteira com
+ * `#100 Param subscribed_fields[2] must be one of {...}`. A lista válida sai
+ * nessa própria mensagem de erro, que é a fonte mais confiável que existe.
  */
 export const subscribePageToApp = async (
   pageId: string,
@@ -152,14 +161,7 @@ export const subscribePageToApp = async (
     `${GRAPH_BASE}/${getInstagramApiVersion()}/${pageId}/subscribed_apps`,
     {},
     {
-      params: {
-        subscribed_fields: [
-          "messages",
-          "messaging_postbacks",
-          "messaging_seen",
-          "message_reactions"
-        ].join(",")
-      },
+      params: { subscribed_fields: "messages" },
       headers: { Authorization: `Bearer ${pageAccessToken}` },
       timeout: 30000
     }
