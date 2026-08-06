@@ -234,134 +234,97 @@ const trocarCodigoPorTokenCurto = async (
   return { accessToken: data.access_token, userId: String(data.user_id || "") };
 };
 
+const descreverErroMeta = (err: any): string => {
+  const meta = err?.response?.data?.error;
+  return meta
+    ? `${meta.type} #${meta.code} ${meta.message}`
+    : err?.response?.data?.error_message || err?.message || String(err);
+};
+
 /**
- * Troca o token de 1h por um de 60 dias. Sem isto a conexão morre na hora.
+ * Promove o token para 60 dias, e **não derruba a conexão se não conseguir**.
  *
- * TEMPORÁRIO — CASCATA DE VARIANTES. Assim que o log disser qual funciona,
- * isto vira uma chamada só. Não deixe a cascata virar permanente: quatro
- * requisições onde bastaria uma é lentidão e ruído no log.
+ * ## Por que isso não é best-effort por preguiça
  *
- * Por que existe: a variante 1 é EXATAMENTE o que a doc da Meta especifica
- * (conferido em developers.facebook.com/docs/instagram-platform/reference/access_token),
- * e mesmo assim ela responde `#100 Unsupported request - method type: get` com
- * um token IGAA real. O diagnóstico mostrou que todos os parâmetros saem certos
- * — o que muda é o TIPO da exceção: token falso volta como `OAuthException`
- * (#190), token IGAA válido volta como `IGApiException` (#100). São handlers
- * diferentes do lado da Meta: com token válido a requisição é roteada para a
- * API do Instagram, e lá o GET nesse nó não existe.
+ * `graph.instagram.com/access_token` não existe para este app. Medido em
+ * produção em 2026-08-06 com um token IGAA real: as duas tentativas seguintes
+ * responderam `IGApiException #100 Unsupported request - method type: <verbo>`,
+ * ecoando o verbo enviado —
  *
- * Cada variante custa uma ida ao usuário para reautorizar se testada sozinha.
- * O usuário já reautorizou três vezes — testar as quatro numa tentativa só é
- * respeitar o tempo dele.
+ *   - `GET  /access_token`  → "method type: get"
+ *   - `POST /access_token`  → "method type: post"
+ *
+ * — e o caminho versionado e o token via `Bearer` deram o mesmo. Rejeitar GET
+ * *e* POST, repetindo o verbo de volta, é o que a Graph responde quando não
+ * consegue **rotear** a requisição; não é restrição de método. A chamada é
+ * exatamente a que a referência da Meta especifica
+ * (developers.facebook.com/docs/instagram-platform/reference/access_token),
+ * e o token está bom: IGAA de 213 chars, com `instagram_business_basic` e
+ * `instagram_business_manage_messages` concedidas.
+ *
+ * Ou seja: o obstáculo está na configuração do app do lado da Meta, não no
+ * nosso payload — e nenhuma variante nossa contorna isso.
+ *
+ * ## A escolha
+ *
+ * Antes, falhar aqui abortava a conexão inteira, e o canal ficava 100%
+ * inutilizável por causa da **validade** do token, não da capacidade dele. O
+ * mesmo token conversa: é ele que `/me` e `subscribed_apps` usam em seguida.
+ *
+ * Então tentamos, nesta ordem:
+ *   1. `ig_exchange_token` — o caminho documentado;
+ *   2. `ig_refresh_token`  — se o token já nascer longo, é este que renova;
+ *   3. seguir com o token como está, gravando a validade como DESCONHECIDA.
+ *
+ * O passo 3 é honesto, não otimista: `instagramTokenExpiresAt` fica nulo, o
+ * job diário tenta renovar todo dia (nulo entra no filtro) e loga o motivo
+ * enquanto não der. Se o token for mesmo de 1h, a conexão cai em uma hora — e
+ * o WARN abaixo diz isso em letras claras, para não parecer defeito novo.
  */
-interface VarianteTroca {
-  nome: string;
-  executar: () => Promise<any>;
-}
-
-const trocarPorTokenLongo = async (
+const promoverToken = async (
   shortToken: string
-): Promise<{ accessToken: string; expiresAt: Date }> => {
-  const versao = getInstagramApiVersion();
-
-  const variantes: VarianteTroca[] = [
-    {
-      // 1. O que a doc manda. Falha hoje com IGApiException #100.
-      nome: "GET sem versao",
-      executar: () =>
-        axios.get(`${GRAPH_BASE}/access_token`, {
-          params: {
-            grant_type: "ig_exchange_token",
-            client_secret: getAppSecret(),
-            access_token: shortToken
-          },
-          timeout: 30000
-        })
-    },
-    {
-      // 2. Com prefixo de versão: se o roteamento para a API do Instagram é o
-      //    problema, o caminho versionado cai no handler versionado.
-      nome: "GET com versao",
-      executar: () =>
-        axios.get(`${GRAPH_BASE}/${versao}/access_token`, {
-          params: {
-            grant_type: "ig_exchange_token",
-            client_secret: getAppSecret(),
-            access_token: shortToken
-          },
-          timeout: 30000
-        })
-    },
-    {
-      // 3. A mensagem de erro reclama do MÉTODO. Vale testar o óbvio.
-      nome: "POST sem versao",
-      executar: () =>
-        axios.post(
-          `${GRAPH_BASE}/access_token`,
-          new URLSearchParams({
-            grant_type: "ig_exchange_token",
-            client_secret: getAppSecret(),
-            access_token: shortToken
-          }),
-          {
-            headers: { "Content-Type": "application/x-www-form-urlencoded" },
-            timeout: 30000
-          }
-        )
-    },
-    {
-      // 4. Token no cabeçalho em vez da query — é como o resto do nosso código
-      //    fala com a Graph do Instagram (ver instagramApi.ts).
-      nome: "GET com Bearer",
-      executar: () =>
-        axios.get(`${GRAPH_BASE}/access_token`, {
-          params: {
-            grant_type: "ig_exchange_token",
-            client_secret: getAppSecret()
-          },
-          headers: { Authorization: `Bearer ${shortToken}` },
-          timeout: 30000
-        })
-    }
+): Promise<{ accessToken: string; expiresAt: Date | null }> => {
+  const tentativas = [
+    { nome: "ig_exchange_token", caminho: "access_token", grant: "ig_exchange_token" },
+    { nome: "ig_refresh_token", caminho: "refresh_access_token", grant: "ig_refresh_token" }
   ];
 
   const falhas: string[] = [];
 
-  for (const variante of variantes) {
+  for (const t of tentativas) {
     try {
-      const { data } = await variante.executar();
+      const { data } = await axios.get(`${GRAPH_BASE}/${t.caminho}`, {
+        params: {
+          grant_type: t.grant,
+          client_secret: getAppSecret(),
+          access_token: shortToken
+        },
+        timeout: 30000
+      });
+
       if (data?.access_token) {
         logger.info(
-          `Instagram [token de 60 dias] VARIANTE QUE FUNCIONOU: "${variante.nome}" (expires_in=${data.expires_in}). Simplifique trocarPorTokenLongo para só ela.`
+          `Instagram: token promovido por ${t.nome} (expires_in=${data.expires_in})`
         );
         return {
           accessToken: data.access_token,
           expiresAt: calcularExpiracao(data.expires_in)
         };
       }
-      falhas.push(`${variante.nome}: 200 sem access_token`);
+      falhas.push(`${t.nome}: 200 sem access_token`);
     } catch (err: any) {
-      const meta = err?.response?.data?.error;
-      falhas.push(
-        `${variante.nome}: ${
-          meta
-            ? `${meta.type} #${meta.code} ${meta.message}`
-            : err?.message || String(err)
-        }`
-      );
+      falhas.push(`${t.nome}: ${descreverErroMeta(err)}`);
     }
   }
 
-  logger.error(
-    `Instagram [token de 60 dias] as ${variantes.length} variantes falharam:\n  - ${falhas.join(
-      "\n  - "
-    )}`
+  logger.warn(
+    `Instagram: NÃO foi possível obter token de 60 dias — seguindo com o token do login, validade DESCONHECIDA.\n` +
+      `  Tentativas: ${falhas.join(" | ")}\n` +
+      `  Consequência: se este token for o de 1h, a conexão para de funcionar dentro de uma hora e será preciso reconectar.\n` +
+      `  Causa provável: a configuração do produto Instagram no app da Meta — o endpoint de troca não responde para este app.`
   );
 
-  throw new AppError(
-    "O Instagram recusou a troca pelo token de longa duração. O motivo exato de cada tentativa está no log do servidor.",
-    400
-  );
+  return { accessToken: shortToken, expiresAt: null };
 };
 
 /**
@@ -441,7 +404,7 @@ export const ConectarInstagramService = async (
   exigirConfiguracao();
 
   const curto = await trocarCodigoPorTokenCurto(code);
-  const longo = await trocarPorTokenLongo(curto.accessToken);
+  const longo = await promoverToken(curto.accessToken);
   const perfil = await buscarPerfilDaConta(longo.accessToken);
 
   await comEtapa(
@@ -459,7 +422,9 @@ export const ConectarInstagramService = async (
       instagramAppScopedId: perfil.instagramAppScopedId,
       instagramUsername: perfil.instagramUsername,
       instagramAccessToken: longo.accessToken,
-      instagramTokenExpiresAt: longo.expiresAt.toISOString()
+      instagramTokenExpiresAt: longo.expiresAt
+        ? longo.expiresAt.toISOString()
+        : null
     }),
     "EX",
     PENDENTE_TTL_SEGUNDOS
@@ -486,7 +451,8 @@ export interface CredenciaisInstagram {
   instagramAppScopedId: string;
   instagramUsername: string;
   instagramAccessToken: string;
-  instagramTokenExpiresAt: Date;
+  /** Nulo quando a Meta não deixou promover o token — ver promoverToken. */
+  instagramTokenExpiresAt: Date | null;
 }
 
 /**
@@ -515,7 +481,9 @@ export const ResgatarConexaoPendente = async (
     instagramAppScopedId: dados.instagramAppScopedId,
     instagramUsername: dados.instagramUsername || "",
     instagramAccessToken: dados.instagramAccessToken,
-    instagramTokenExpiresAt: new Date(dados.instagramTokenExpiresAt)
+    instagramTokenExpiresAt: dados.instagramTokenExpiresAt
+      ? new Date(dados.instagramTokenExpiresAt)
+      : null
   };
 };
 
@@ -567,7 +535,14 @@ export const RenovarTokensInstagramService = async (): Promise<void> => {
     where: {
       channel: "instagram",
       instagramAccessToken: { [Op.ne]: null },
-      instagramTokenExpiresAt: { [Op.lt]: limite }
+      // Validade NULA entra também: é a conexão que nasceu sem conseguir a
+      // promoção para 60 dias (ver promoverToken). Deixá-la de fora seria
+      // esquecer justamente a que mais precisa de renovação — e o job é o
+      // único lugar onde a Meta pode voltar a aceitar sem ninguém reconectar.
+      [Op.or]: [
+        { instagramTokenExpiresAt: { [Op.lt]: limite } },
+        { instagramTokenExpiresAt: { [Op.is]: null } }
+      ]
     }
   });
 
