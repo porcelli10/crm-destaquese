@@ -31,12 +31,14 @@ import { i18n } from "../../translate/i18n";
 import { openApi } from "../../services/api";
 import toastError from "../../errors/toastError";
 import moment from "moment";
+import { nomeEmpresa } from "../../../package.json";
+
 const Copyright = () => {
 	return (
 		<Typography variant="body2" color="textSecondary" align="center">
 			{"Copyright © "}
 			<Link color="inherit" href="#">
-				PLW
+				{nomeEmpresa}
 			</Link>{" "}
 		   {new Date().getFullYear()}
 			{"."}

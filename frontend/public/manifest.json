@@ -1,20 +1,35 @@
 {
-	"short_name": "Atendechat",
-	"name": "Atendechat",
+	"short_name": "Destaque-se",
+	"name": "Destaque-se Atendimento",
+	"description": "Atendimento por WhatsApp da Destaque-se: conversas, campanhas e ordens de serviço num painel só.",
+	"lang": "pt-BR",
 	"icons": [
 		{
 			"src": "favicon.ico",
-			"sizes": "64x64 32x32 24x24 16x16",
+			"sizes": "256x256 128x128 64x64 48x48 32x32 16x16",
 			"type": "image/x-icon"
 		},
 		{
-			"src": "/android-chrome-192x192.png",
+			"src": "android-chrome-192x192.png",
 			"sizes": "192x192",
-			"type": "image/png"
+			"type": "image/png",
+			"purpose": "any"
+		},
+		{
+			"src": "android-chrome-512x512.png",
+			"sizes": "512x512",
+			"type": "image/png",
+			"purpose": "any"
+		},
+		{
+			"src": "maskable-512x512.png",
+			"sizes": "512x512",
+			"type": "image/png",
+			"purpose": "maskable"
 		}
 	],
 	"start_url": ".",
 	"display": "standalone",
-	"theme_color": "#000000",
-	"background_color": "#ffffff"
+	"theme_color": "#FFFFFF",
+	"background_color": "#F5F3EF"
 }

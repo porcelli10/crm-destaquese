@@ -20,10 +20,12 @@
 			href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
 		/>
 
-		<!-- Os arquivos aqui são .jpg; o apple-touch-icon apontava para .png,
-		     que não existe na pasta. -->
-		<link rel="apple-touch-icon" href="%PUBLIC_URL%/apple-touch-icon.jpg" />
-		<link rel="icon" href="%PUBLIC_URL%/favicon.ico" />
+		<!-- Marca Destaque-se. Eram arquivos .jpg com a bolha roxa do
+		     atendechat — o produto original. -->
+		<link rel="icon" href="%PUBLIC_URL%/favicon.ico" sizes="any" />
+		<link rel="icon" type="image/png" sizes="32x32" href="%PUBLIC_URL%/favicon-32x32.png" />
+		<link rel="icon" type="image/png" sizes="16x16" href="%PUBLIC_URL%/favicon-16x16.png" />
+		<link rel="apple-touch-icon" href="%PUBLIC_URL%/apple-touch-icon.png" />
 		<link rel="manifest" href="%PUBLIC_URL%/manifest.json" />
 
 		<!-- Acompanha a barra superior, que deixou de ser roxa. -->
@@ -47,6 +49,45 @@
 		<meta
 			name="viewport"
 			content="minimum-scale=1, initial-scale=1, width=device-width"
+		/>
+
+		<!-- Prévia ao compartilhar o link (WhatsApp, Slack, redes sociais).
+		     Sem estas tags o robô do WhatsApp caía no favicon — que até agora
+		     era a marca do atendechat.
+
+		     A URL da imagem é ABSOLUTA de propósito: og:image relativa é
+		     recusada por parte dos robôs (LinkedIn, Slack antigo). Fica
+		     cravada em `atende` mesmo na segunda VPS — a imagem é a mesma, só
+		     carrega do outro host. Não troque por %REACT_APP_*%: se o build
+		     não passar a variável, o CRA substitui por vazio e a prévia
+		     quebra sem erro. -->
+		<meta property="og:type" content="website" />
+		<meta property="og:site_name" content="Destaque-se Atendimento" />
+		<meta property="og:title" content="Destaque-se Atendimento" />
+		<meta
+			property="og:description"
+			content="Atendimento por WhatsApp da Destaque-se: conversas, campanhas e ordens de serviço num painel só."
+		/>
+		<meta property="og:url" content="https://atende.destaqueseagora.com.br/" />
+		<meta
+			property="og:image"
+			content="https://atende.destaqueseagora.com.br/og-image.png"
+		/>
+		<meta property="og:image:width" content="1200" />
+		<meta property="og:image:height" content="630" />
+		<meta property="og:image:type" content="image/png" />
+		<meta property="og:image:alt" content="Destaque-se" />
+		<meta property="og:locale" content="pt_BR" />
+
+		<meta name="twitter:card" content="summary_large_image" />
+		<meta name="twitter:title" content="Destaque-se Atendimento" />
+		<meta
+			name="twitter:description"
+			content="Atendimento por WhatsApp da Destaque-se: conversas, campanhas e ordens de serviço num painel só."
+		/>
+		<meta
+			name="twitter:image"
+			content="https://atende.destaqueseagora.com.br/og-image.png"
 		/>
 
 		<!-- Issue workaround for React v16. -->
