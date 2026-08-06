@@ -124,6 +124,33 @@ export const UrlDeAutorizacaoService = (
   return `${AUTH_BASE}/oauth/authorize?${params.toString()}`;
 };
 
+/**
+ * Carimba a etapa e a URL no erro antes de deixá-lo subir.
+ *
+ * O callback faz quatro chamadas à Meta e o log só dizia "Instagram callback:
+ * <mensagem>". Quando a Meta respondeu `#100 Unsupported request - method type:
+ * get`, não havia como saber QUAL das quatro falhou — as três GET são
+ * estruturalmente válidas quando sondadas sem token, então o erro só existe com
+ * token real e não dá para reproduzir por fora. Sem a etapa no log, diagnosticar
+ * exige pedir ao usuário que repita o passo, que foi o que aconteceu.
+ */
+const comEtapa = async <T>(
+  etapa: string,
+  url: string,
+  fn: () => Promise<T>
+): Promise<T> => {
+  try {
+    return await fn();
+  } catch (err: any) {
+    const meta = err?.response?.data?.error;
+    const detalhe = meta
+      ? `#${meta.code}${meta.error_subcode ? `/${meta.error_subcode}` : ""} ${meta.message}`
+      : err?.response?.data?.error_message || err?.message || String(err);
+    logger.error(`Instagram [${etapa}] ${url} → ${detalhe}`);
+    throw err;
+  }
+};
+
 /** Token de curta duração (1h) + o id da conta que autorizou. */
 const trocarCodigoPorTokenCurto = async (
   code: string
@@ -142,10 +169,13 @@ const trocarCodigoPorTokenCurto = async (
     code: limpo
   });
 
-  const { data } = await axios.post(`${TOKEN_BASE}/oauth/access_token`, body, {
-    headers: { "Content-Type": "application/x-www-form-urlencoded" },
-    timeout: 30000
-  });
+  const url = `${TOKEN_BASE}/oauth/access_token`;
+  const { data } = await comEtapa("troca do code", url, () =>
+    axios.post(url, body, {
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      timeout: 30000
+    })
+  );
 
   if (!data?.access_token) {
     throw new AppError("O Instagram não devolveu o token de acesso.", 400);
@@ -158,14 +188,17 @@ const trocarCodigoPorTokenCurto = async (
 const trocarPorTokenLongo = async (
   shortToken: string
 ): Promise<{ accessToken: string; expiresAt: Date }> => {
-  const { data } = await axios.get(`${GRAPH_BASE}/access_token`, {
-    params: {
-      grant_type: "ig_exchange_token",
-      client_secret: getAppSecret(),
-      access_token: shortToken
-    },
-    timeout: 30000
-  });
+  const url = `${GRAPH_BASE}/access_token`;
+  const { data } = await comEtapa("token de 60 dias", url, () =>
+    axios.get(url, {
+      params: {
+        grant_type: "ig_exchange_token",
+        client_secret: getAppSecret(),
+        access_token: shortToken
+      },
+      timeout: 30000
+    })
+  );
 
   if (!data?.access_token) {
     throw new AppError(
@@ -201,13 +234,13 @@ interface PerfilDaConta {
 const buscarPerfilDaConta = async (
   accessToken: string
 ): Promise<PerfilDaConta> => {
-  const { data } = await axios.get(
-    `${GRAPH_BASE}/${getInstagramApiVersion()}/me`,
-    {
+  const url = `${GRAPH_BASE}/${getInstagramApiVersion()}/me`;
+  const { data } = await comEtapa("perfil da conta", url, () =>
+    axios.get(url, {
       params: { fields: "user_id,username,name" },
       headers: { Authorization: `Bearer ${accessToken}` },
       timeout: 30000
-    }
+    })
   );
 
   const userId = String(data?.user_id || data?.id || "");
@@ -260,7 +293,11 @@ export const ConectarInstagramService = async (
   const longo = await trocarPorTokenLongo(curto.accessToken);
   const perfil = await buscarPerfilDaConta(longo.accessToken);
 
-  await subscribeInstagramAccount(perfil.instagramUserId, longo.accessToken);
+  await comEtapa(
+    "inscricao no webhook",
+    `${GRAPH_BASE}/${getInstagramApiVersion()}/${perfil.instagramUserId}/subscribed_apps`,
+    () => subscribeInstagramAccount(perfil.instagramUserId, longo.accessToken)
+  );
 
   const handle = randomBytes(24).toString("hex");
 
