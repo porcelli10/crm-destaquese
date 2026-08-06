@@ -246,6 +246,28 @@ const HandleOfficialWebhook = async (
         }
 
         // No echo, `from` é o número do próprio negócio — o cliente é o `to`.
+        //
+        // O `to` falta em parte dos echoes (16 de 136 em 24h, medido em
+        // produção em 2026-08-06). Sem este guard a falha acontecia lá dentro,
+        // no `rawNumber.replace` do CreateOrUpdateContactService, como um
+        // TypeError que não dizia de qual echo veio — e a mensagem que o
+        // atendente mandou pelo celular sumia sem deixar rastro.
+        //
+        // Logamos o payload inteiro porque ainda não sabemos que echo é esse; a
+        // suspeita é mensagem de grupo, que a Coexistência não cobre. Só o
+        // payload real vai dizer.
+        //
+        // `to_user_id` NÃO serve de substituto: vem como "BR.959445630501504",
+        // não é telefone, e viraria um contato com número inválido.
+        if (!echo.to) {
+          logger.warn(
+            `Coexistência: echo ${echo.id} do tipo "${echo.type}" sem destinatário (to) — ignorado. Payload: ${JSON.stringify(
+              echo
+            )}`
+          );
+          continue;
+        }
+
         const contact = await CreateOrUpdateContactService({
           name: echo.to,
           number: echo.to,
