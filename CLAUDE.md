@@ -924,12 +924,44 @@ reusa `FACEBOOK_APP_ID` / `FACEBOOK_APP_SECRET` / `FACEBOOK_GRAPH_VERSION`.
 
 O código está pronto e loga o motivo exato quando falha. Na Meta ainda é preciso:
 
-1. ~~Criar a **configuração de login de Instagram**~~ — **feita em 2026-08-06**,
-   id `1981876755823377`. Ela precisa pedir `instagram_basic`,
-   `instagram_manage_messages`, `pages_show_list`, `pages_manage_metadata` e
-   `business_management`; **os escopos ainda não foram conferidos** — o jeito de
-   confirmar é conectar e ler o `debug_token`, como foi feito com o token de
-   Anúncios.
+1. ~~Criar a **configuração de login de Instagram**~~ — feita em 2026-08-06.
+   **A que está no bundle em produção é a `1615918616800350`**, variação
+   **General**. (Houve uma anterior, `1981876755823377`, que devolvia
+   `Invalid Scopes: email, instagram_basic` — não use.)
+
+   Variação: **General**. Não existe variação de Instagram, e a de "Cadastro
+   incorporado do WhatsApp" é a da Coexistência. A escolha **não pode ser
+   alterada depois**; errou, cria outra.
+
+   As seis permissões, e para que serve cada uma:
+
+   | Permissão | Para quê |
+   |---|---|
+   | `instagram_basic` | ler o perfil da conta |
+   | `instagram_manage_messages` | enviar e receber DM |
+   | **`pages_messaging`** | **inscrever a Página no field `messages`** |
+   | `pages_show_list` | listar as Páginas em `/me/accounts` |
+   | `pages_read_engagement` | ler `instagram_business_account` da Página |
+   | `pages_manage_metadata` | chamar `/{page-id}/subscribed_apps` |
+
+   **`pages_messaging` é a que se esquece, e o sintoma não aponta para ela:**
+   o popup abre, o login lista a conta certinho, e só o `subscribed_apps`
+   falha com `#200 To subscribe to the messages field, one of these
+   permissions is needed: pages_messaging`. Foi o que travou a primeira
+   conexão real, em 2026-08-06.
+
+   **Nada de `email` nem `public_profile`.** Login para Empresas concede
+   ativos de negócio, não perfil pessoal; pedir isso devolve `Invalid Scopes`
+   e o popup morre antes de abrir.
+
+   **`instagram_basic` só é válido depois que o produto Instagram existe no
+   app.** Se ele voltar como escopo inválido, o que falta é adicionar o
+   produto (Messenger → aba Instagram → Adicionar conta), não mexer na
+   configuração.
+
+   **Permissão acrescentada depois exige reconectar** — token já emitido não
+   ganha escopo novo.
+
    **Mexa nessa configuração, nunca na do WhatsApp** — a do WhatsApp está
    amarrada ao `whatsapp_business_app_onboarding` e derruba a Coexistência.
 2. Assinar o objeto **Instagram** nos Webhooks do app, com o field `messages`
