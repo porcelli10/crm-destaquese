@@ -167,6 +167,36 @@ docker service update --force crm-destaquese_backend    # migrations rodam aqui
 docker service update --force crm-destaquese_frontend
 ```
 
+#### Mudou variável no stack file? `stack deploy` NÃO substitui o `--force`
+
+Variável nova só entra com `docker stack deploy -c stack-crm-destaquese.yml
+crm-destaquese`. Mas ele só recria serviço cuja **spec** mudou — e imagem
+`:latest` reconstruída **não muda a spec**. Ou seja:
+
+```bash
+docker stack deploy -c stack-crm-destaquese.yml crm-destaquese   # pega as variáveis
+docker service update --force crm-destaquese_backend             # pega a IMAGEM
+docker service update --force crm-destaquese_frontend            # idem
+```
+
+Aconteceu em 2026-08-06: o backend ganhou as variáveis do Instagram (spec
+mudou) e subiu com a imagem nova; o frontend não teve mudança de spec e **ficou
+com a imagem antiga**, mesmo aparecendo `1/1` e `crm-destaquese-frontend:latest`
+no `docker service ls`. Passou despercebido porque a conferência do bundle foi
+feita **dentro da imagem** (`docker run ... grep build/static/js/`), que estava
+correta — o que estava velho era o container.
+
+**Confira sempre pela URL pública, e olhe o `content-type`.** O `serve -s`
+responde **200 com o index.html** para arquivo inexistente, então baixar um
+chunk e não achar a string não prova nada — pode ser o HTML disfarçado:
+
+```bash
+# o chunk que o index.html no ar referencia tem de existir de verdade
+MAIN=$(curl -s https://atende.destaqueseagora.com.br/ | grep -o 'main\.[a-f0-9]*\.chunk\.js' | head -1)
+curl -s -o /dev/null -w 'content-type: %{content_type}\n' \
+  https://atende.destaqueseagora.com.br/static/js/$MAIN   # tem de ser application/javascript
+```
+
 ### 5. Verificar
 
 ```bash
@@ -1039,6 +1069,73 @@ escopo novo.
 Pré-requisito do cliente: conta **Comercial ou de Criador**, com "Permitir
 acesso a mensagens" ligado nas configurações de privacidade do Instagram.
 **Página do Facebook não é mais necessária.**
+
+### ONDE PAREI EM 2026-08-06 — `IGApiException #100` em tudo
+
+Deploy feito e verificado; o login funciona; **nenhuma conexão foi concluída
+ainda.** Retomar por aqui.
+
+**O sintoma.** Toda chamada a `graph.instagram.com` com um token IGAA válido
+volta como `IGApiException #100 Unsupported request - method type: <verbo>`,
+ecoando o verbo enviado. Medido em produção com seis tentativas reais:
+
+| Chamada | Resposta |
+|---|---|
+| `GET /access_token` (troca por 60 dias) | `#100 ... method type: get` |
+| `GET /v21.0/access_token` | `#100 ... method type: get` |
+| `POST /access_token` | `#100 ... method type: **post**` |
+| `GET /access_token` com `Bearer` | `#100 ... method type: get` |
+| `GET /refresh_access_token` | `#100 ... method type: get` |
+| `GET /v21.0/me` | `#100 ... method type: get` |
+
+**Não é problema de método, nem de endpoint.** Recusar GET *e* POST devolvendo
+o verbo é o que a Graph responde quando não consegue **rotear**; e como o `/me`
+falha igual, não é um nó específico — é o host inteiro recusando o token.
+
+**O login está certo, e isso é o que despista.** O token vem `IGAA`, ~213
+chars, com `instagram_business_basic` e `instagram_business_manage_messages`
+concedidas. Redirect URI, escopos e credenciais, tudo funcionando. A conta é
+Comercial. O erro não menciona permissão em lugar nenhum.
+
+**Suspeito principal: a conta não é testadora do app** (confirmado com o Fabio
+em 2026-08-06 que isso nunca foi feito). Sem Advanced Access, a API do
+Instagram só atende conta com papel no app; o OAuth emite o token normalmente e
+a API recusa depois. É o item 5 acima — estava anotado como pendência e não foi
+ligado ao sintoma durante cinco tentativas.
+
+**Próximo passo, nesta ordem:**
+
+1. App da Meta → **Funções do app → Funções → Testadores do Instagram** →
+   adicionar o `@usuario`. (Também aparece dentro do produto Instagram, em
+   *API setup with Instagram login*.)
+2. No app do Instagram, na conta convidada: **Configurações → Apps e sites →
+   Convites de testador** → **aceitar**. Adicionar sem aceitar não vale.
+3. Reconectar no CRM e ler o log.
+
+Se depois disso o `#100` continuar, o próximo suspeito é a configuração do
+produto Instagram no app (não o nosso código — ele já foi conferido linha a
+linha contra a referência da Meta).
+
+### Duas cascatas TEMPORÁRIAS no código
+
+Existem só enquanto o `#100` não estiver resolvido, para não gastar uma
+reautorização do usuário por palpite. **Colapse as duas quando souber qual
+caminho funciona** — requisição a mais é lentidão e log poluído:
+
+- `promoverToken` tenta `ig_exchange_token`, depois `ig_refresh_token`, e se
+  nenhum passar **segue com o token do login** gravando
+  `instagramTokenExpiresAt` **nulo**. Nulo é honesto, não otimista: entra no
+  filtro do job diário (`[Op.is]: null`), que tenta renovar todo dia e loga o
+  motivo. Se o token for mesmo o de 1h, a conexão cai em uma hora.
+- `buscarPerfilDaConta` sonda `/me` sem versão, `/me` com versão e
+  `/{user_id}`, e **não derruba a conexão** se todos falharem: a resposta da
+  troca do `code` já traz o `user_id`, que é o id usado no envio e no webhook.
+  O `/me` só acrescenta o `@usuario`, que é cosmético.
+
+A inscrição no webhook (`subscribeInstagramAccount`, que tenta com e sem
+versão) **continua fatal** — conexão que não recebe webhook não é conexão, só
+parece uma. É nela que a próxima tentativa vai parar se o convite de testador
+ainda não estiver aceito.
 
 ---
 
