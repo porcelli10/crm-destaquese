@@ -5,6 +5,7 @@ import AppError from "../../errors/AppError";
 import Whatsapp from "../../models/Whatsapp";
 import ShowWhatsAppService from "./ShowWhatsAppService";
 import AssociateWhatsappQueue from "./AssociateWhatsappQueue";
+import { ResgatarConexaoPendente } from "../InstagramServices/InstagramConnectService";
 
 interface WhatsappData {
   name?: string;
@@ -37,10 +38,12 @@ interface WhatsappData {
   hubToken?: string;
   hubChannel?: string;
   hubFrom?: string;
-  instagramUserId?: string;
-  instagramPageId?: string;
-  instagramAccessToken?: string;
-  instagramUsername?: string;
+  /**
+   * Presente só quando o usuário reconectou a conta nesta edição. Ausente é o
+   * caso normal — editar nome ou filas de uma conexão de Instagram não deve
+   * mexer no token.
+   */
+  instagramConnectHandle?: string;
   iasolutionToken?: string;
   importGroups?: boolean;
 }
@@ -98,10 +101,7 @@ const UpdateWhatsAppService = async ({
     hubToken,
     hubChannel,
     hubFrom,
-    instagramUserId,
-    instagramPageId,
-    instagramAccessToken,
-    instagramUsername,
+    instagramConnectHandle,
     iasolutionToken,
     importGroups
   } = whatsappData;
@@ -132,6 +132,20 @@ const UpdateWhatsAppService = async ({
   }
 
   const whatsapp = await ShowWhatsAppService(whatsappId, companyId);
+
+  // Só sobrescreve as credenciais do Instagram quando o usuário reconectou de
+  // fato. Sem esta guarda, salvar uma edição qualquer apagaria o token — e o
+  // sintoma seria "parou de funcionar depois que mexi no nome".
+  const instagramCredenciais = instagramConnectHandle
+    ? await ResgatarConexaoPendente(companyId, instagramConnectHandle)
+    : null;
+
+  if (instagramConnectHandle && !instagramCredenciais) {
+    throw new AppError(
+      "A autorização do Instagram expirou. Clique em Conectar com Instagram novamente antes de salvar.",
+      400
+    );
+  }
 
   await whatsapp.update({
     name,
@@ -164,10 +178,7 @@ const UpdateWhatsAppService = async ({
     hubToken,
     hubChannel,
     hubFrom,
-    instagramUserId,
-    instagramPageId,
-    instagramAccessToken,
-    instagramUsername,
+    ...(instagramCredenciais || {}),
     iasolutionToken,
     importGroups
   });

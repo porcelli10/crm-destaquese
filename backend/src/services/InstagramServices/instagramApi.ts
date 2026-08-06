@@ -2,12 +2,13 @@ import axios from "axios";
 import Whatsapp from "../../models/Whatsapp";
 
 /**
- * Cliente da Instagram Messaging API (Graph API da Meta, com Facebook Login).
+ * Cliente da Instagram Messaging API (**Instagram API com Instagram Login**).
  *
- * O token usado é sempre o *Page access token* da Página vinculada à conta do
- * Instagram — guardado em `Whatsapp.instagramAccessToken`. A rota de envio, no
- * entanto, é a da CONTA do Instagram (`{ig-user-id}/messages`), não a da
- * Página: é a combinação que a Meta espera aqui.
+ * O token é o da própria conta profissional do Instagram — guardado em
+ * `Whatsapp.instagramAccessToken` —, e o host é `graph.instagram.com`, NÃO
+ * `graph.facebook.com`. Não há Página do Facebook em lugar nenhum deste fluxo:
+ * trocar o host de volta faz a Meta responder com erro de permissão, porque um
+ * token de Instagram não é aceito na Graph do Facebook.
  *
  * Diferenças que já custaram tempo, em relação à Cloud API do WhatsApp:
  *
@@ -21,12 +22,21 @@ import Whatsapp from "../../models/Whatsapp";
  * 4. Não existe template/HSM. Fora da janela de 24h o envio simplesmente
  *    falha, e não há como iniciar conversa. Ver o comentário em
  *    SendTextMessageInstagram.
+ * 5. O token EXPIRA em 60 dias. Quem renova é o InstagramTokenMonitor, no
+ *    queues.ts — ver RenovarTokensInstagramService.
  */
 
-const GRAPH_BASE = "https://graph.facebook.com";
+export const GRAPH_BASE = "https://graph.instagram.com";
 
+/**
+ * Versão da Graph do Instagram. Tem variável própria de propósito: desde a
+ * migração para Instagram Login as duas APIs são independentes, e subir a
+ * versão do WhatsApp não deveria arrastar o Instagram junto (nem o contrário).
+ */
 export const getInstagramApiVersion = (): string =>
-  process.env.FACEBOOK_GRAPH_VERSION || "v21.0";
+  process.env.INSTAGRAM_GRAPH_VERSION ||
+  process.env.FACEBOOK_GRAPH_VERSION ||
+  "v21.0";
 
 const buildClient = (whatsapp: Whatsapp) =>
   axios.create({
@@ -137,9 +147,13 @@ export const fetchInstagramProfile = async (
 };
 
 /**
- * Inscreve o app nos webhooks da Página vinculada. Sem isto a conexão é criada,
- * o envio funciona e NADA chega — a falha só apareceria quando um cliente
- * mandasse a primeira mensagem.
+ * Inscreve o app nos webhooks da própria conta do Instagram. Sem isto a conexão
+ * é criada, o envio funciona e NADA chega — a falha só apareceria quando um
+ * cliente mandasse a primeira mensagem.
+ *
+ * Com Instagram Login a inscrição é na CONTA (`/{ig-user-id}/subscribed_apps`),
+ * não numa Página. Era o `pages_messaging` que faltava no fluxo antigo e travou
+ * a primeira conexão real; aqui essa permissão deixou de existir.
  *
  * Pedimos SÓ `messages`, que é o único campo que o handler processa. Campo
  * assinado sem tratamento correspondente não é inofensivo: cada evento vira
@@ -147,22 +161,22 @@ export const fetchInstagramProfile = async (
  * lê. O eco das mensagens que saem vem dentro de `messages` mesmo, com
  * `is_echo` — não precisa de `message_echoes`.
  *
- * Se um dia houver ack de entrega/leitura no Instagram, o campo a acrescentar
- * é `message_reads` (e `message_deliveries`). **Não existe `messaging_seen`** —
- * esse nome foi tentado em 2026-08-06 e a Meta recusou a inscrição inteira com
- * `#100 Param subscribed_fields[2] must be one of {...}`. A lista válida sai
- * nessa própria mensagem de erro, que é a fonte mais confiável que existe.
+ * Se um dia houver ack de entrega/leitura, o campo a acrescentar é
+ * `message_reads`. **Não existe `messaging_seen`** — esse nome foi tentado em
+ * 2026-08-06 e a Meta recusou a inscrição inteira com `#100 Param
+ * subscribed_fields[2] must be one of {...}`. A lista válida sai nessa própria
+ * mensagem de erro, que é a fonte mais confiável que existe.
  */
-export const subscribePageToApp = async (
-  pageId: string,
-  pageAccessToken: string
+export const subscribeInstagramAccount = async (
+  instagramUserId: string,
+  accessToken: string
 ): Promise<void> => {
   await axios.post(
-    `${GRAPH_BASE}/${getInstagramApiVersion()}/${pageId}/subscribed_apps`,
+    `${GRAPH_BASE}/${getInstagramApiVersion()}/${instagramUserId}/subscribed_apps`,
     {},
     {
       params: { subscribed_fields: "messages" },
-      headers: { Authorization: `Bearer ${pageAccessToken}` },
+      headers: { Authorization: `Bearer ${accessToken}` },
       timeout: 30000
     }
   );

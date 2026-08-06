@@ -42,10 +42,9 @@ interface WhatsappData {
   hubToken?: string;
   hubChannel?: string;
   hubFrom?: string;
-  instagramUserId?: string;
-  instagramPageId?: string;
-  instagramAccessToken?: string;
-  instagramUsername?: string;
+  // Instagram: só o handle de uso único devolvido pelo callback. O token e os
+  // ids da conta vêm com ele, do Redis — nunca do corpo da requisição.
+  instagramConnectHandle?: string;
   iasolutionToken?: string;
   importGroups?: boolean;
 }
@@ -91,10 +90,7 @@ export const store = async (req: Request, res: Response): Promise<Response> => {
     hubToken,
     hubChannel,
     hubFrom,
-    instagramUserId,
-    instagramPageId,
-    instagramAccessToken,
-    instagramUsername,
+    instagramConnectHandle,
     iasolutionToken,
     importGroups
   }: WhatsappData = req.body;
@@ -129,10 +125,7 @@ export const store = async (req: Request, res: Response): Promise<Response> => {
     hubToken,
     hubChannel,
     hubFrom,
-    instagramUserId,
-    instagramPageId,
-    instagramAccessToken,
-    instagramUsername,
+    instagramConnectHandle,
     iasolutionToken,
     importGroups
   });

@@ -121,18 +121,20 @@ docker build -t crm-destaquese-frontend:latest \
   --build-arg REACT_APP_FACEBOOK_APP_ID=1353333190047603 \
   --build-arg REACT_APP_FACEBOOK_CONFIG_ID=2070997357158625 \
   --build-arg REACT_APP_FACEBOOK_ADS_CONFIG_ID=1753201792525000 \
-  --build-arg REACT_APP_FACEBOOK_INSTAGRAM_CONFIG_ID=1981876755823377 \
   --build-arg REACT_APP_FACEBOOK_GRAPH_VERSION=v21.0 \
   .
 ```
 
-**São TRÊS configurações de login diferentes, e não se misturam:**
+**São DUAS configurações de login diferentes, e não se misturam:**
 
 | Variável | Configuração | Ativos |
 |---|---|---|
 | `REACT_APP_FACEBOOK_CONFIG_ID` | Conexão do WhatsApp (Coexistência) | WABA e números |
 | `REACT_APP_FACEBOOK_ADS_CONFIG_ID` | Contas de anúncios | Portfólio e contas de anúncios |
-| `REACT_APP_FACEBOOK_INSTAGRAM_CONFIG_ID` | Instagram Direct | Páginas e contas do Instagram |
+
+O **Instagram Direct não tem build arg** desde 2026-08-06: ele usa Instagram
+Login, que é redirecionamento puro e não passa pelo SDK do Facebook. Havia um
+`REACT_APP_FACEBOOK_INSTAGRAM_CONFIG_ID` aqui — não o traga de volta.
 
 Não acrescente `ads_read` na configuração do WhatsApp para reaproveitá-la: ela
 está amarrada ao `featureType: whatsapp_business_app_onboarding`, e mexer nela
@@ -820,19 +822,82 @@ exato quando falha):
 
 ## Instagram Direct — canal nativo (2026-08-06)
 
-Canal `instagram` na conexão: fala **direto com a Meta** pela Instagram
-Messaging API, usando o mesmo app "Coex Destaque-se" que já atende o WhatsApp
-oficial. Não confundir com `channel: "hub"` + `hubChannel: "instagram"`, que
-passa pelo intermediário pago NotificaMe e continua existindo.
+Canal `instagram` na conexão: fala **direto com a Meta** pela **Instagram API
+com Instagram Login**, usando o mesmo app "Coex Destaque-se" que já atende o
+WhatsApp oficial. Não confundir com `channel: "hub"` + `hubChannel:
+"instagram"`, que passa pelo intermediário pago NotificaMe e continua existindo.
 
 - Recebimento: `services/InstagramServices/HandleInstagramWebhook.ts`.
 - Envio: `SendTextMessageInstagram.ts` / `SendMediaMessageInstagram.ts`,
   plugados nos dispatchers de sempre (`SendWhatsAppMessage` / `SendWhatsAppMedia`).
 - Cliente HTTP: `instagramApi.ts`. Conexão: `InstagramConnectService.ts`
-  (`POST /instagram/accounts` e `POST /instagram/subscribe`).
-- Campos em `Whatsapps`: `instagramUserId` (conta profissional — é a chave que
-  liga o webhook à conexão), `instagramPageId`, `instagramAccessToken` (token
-  **da Página**) e `instagramUsername`.
+  (`GET /instagram/auth-url`, `GET /instagram/callback`, `GET /instagram/config`).
+- Campos em `Whatsapps`: `instagramUserId` (conta profissional — é a chave da
+  rota de envio e do webhook), `instagramAppScopedId`, `instagramAccessToken`
+  (token **da própria conta**, 60 dias), `instagramTokenExpiresAt` e
+  `instagramUsername`.
+
+### Não passa por Página do Facebook (2026-08-06, mesmo dia)
+
+Nasceu com Facebook Login (o token era de uma Página, `instagramPageId`) e foi
+**trocado no mesmo dia** pela variante com Instagram Login, antes de ir ao ar.
+O motivo é de operação, não de código: exigir Página do Facebook trava o
+cliente que não tem uma, ou que não sabe qual é.
+
+Não foi preciso app novo — o produto **Instagram** entra no mesmo app. O que ele
+tem de próprio são as **credenciais**:
+
+| | Antes (Facebook Login) | Agora (Instagram Login) |
+|---|---|---|
+| Credencial | `FACEBOOK_APP_ID/SECRET` | **`INSTAGRAM_APP_ID/SECRET`** |
+| Login | `FB.login` (SDK JS + Config ID) | **redirecionamento comum** |
+| Host da Graph | `graph.facebook.com` | **`graph.instagram.com`** |
+| Token | de Página, não expirava | **da conta, 60 dias** |
+| `subscribed_apps` | na Página | na própria conta |
+| Build arg no frontend | `..._INSTAGRAM_CONFIG_ID` | **nenhum** |
+
+**Usar `FACEBOOK_APP_ID` aqui devolve `Invalid platform app`** — são apps
+distintos aos olhos da Meta, apesar de morarem no mesmo painel. Pelo mesmo
+motivo o host importa: token de Instagram não é aceito na Graph do Facebook.
+
+`REACT_APP_FACEBOOK_INSTAGRAM_CONFIG_ID` **foi removido do Dockerfile e do
+código**. Não o reintroduza: ele pertencia ao fluxo por Página. As três
+configurações de login citadas mais acima viraram **duas** (WhatsApp e
+Anúncios) — o Instagram não usa nenhuma.
+
+### O token expira, e isso é o novo jeito de esse canal quebrar
+
+O token vale 60 dias. Quem renova é o **`InstagramTokenMonitor`** no
+`queues.ts`, às 4h, renovando o que vence em até 10 dias
+(`DIAS_PARA_RENOVAR`). Duas regras da Meta explicam esses números:
+
+- O token precisa ter **≥ 24h de vida** para poder ser renovado — por isso não
+  renovamos no ato da conexão.
+- **Token já expirado não se renova.** Não há recuperação automática: o cliente
+  tem de reconectar. É a razão da margem ser de 10 dias, e não de 1.
+
+Se uma conexão de Instagram "parou sozinha" sem ninguém ter mexido, o primeiro
+palpite é token vencido — procure `falha ao renovar o token da conexão` no log.
+
+### O token não passa pelo navegador
+
+O callback guarda a credencial no **Redis** (`instagram:pending:<empresa>:<handle>`,
+15 min) e devolve à tela só um **handle de uso único**. Quem troca handle por
+token é o `CreateWhatsAppService`, no servidor.
+
+No fluxo antigo o token de Página ia dentro do formulário. Um segredo que envia
+DM em nome do cliente não tem por que passar pelo browser — e o `GET
+/whatsapp/:id` também deixou de entregá-lo ao modal (`delete
+data.instagramAccessToken` no `fetchSession`).
+
+Consequência prática: **autorizar não conecta — é preciso salvar**, e dentro de
+15 minutos. Passou disso, o salvar recusa com "A autorização do Instagram
+expirou" em vez de gravar uma conexão sem token, que salvaria bonito e não
+enviaria nem receberia nada.
+
+Na **edição**, ausência de handle é o caso normal: sem ele as credenciais não
+são tocadas. Sem essa guarda, mudar o nome da conexão apagaria o token — e o
+sintoma seria "parou de funcionar depois que mexi no nome".
 
 ### O webhook é o MESMO endereço do WhatsApp
 
@@ -872,10 +937,16 @@ Consequências práticas:
    manda um `phone_number_id` fictício; aqui o teste manda um id de conta real,
    e um fallback só serviria para gravar a conversa de uma empresa dentro de
    outra.
-3. **A inscrição da Página nos webhooks não é best-effort.** Roda no momento em
-   que o usuário escolhe a conta, e falha a conexão inteira se der errado. Sem
-   ela a conexão salva, o envio funciona e nada chega — falha que só apareceria
-   quando um cliente escrevesse, longe de quem clicou em conectar.
+3. **A inscrição da conta nos webhooks não é best-effort.** Roda dentro do
+   callback, e falha a autorização inteira se der errado. Sem ela a conexão
+   salva, o envio funciona e nada chega — falha que só apareceria quando um
+   cliente escrevesse, longe de quem clicou em conectar.
+4. **`entry.id` é procurado em DOIS campos.** A Meta devolve dois ids para a
+   mesma conta (`user_id`, o da rota de envio, e o app-scoped `id`) e a doc do
+   Instagram Login não é consistente sobre qual aparece no webhook. Guardamos os
+   dois (`instagramUserId`, `instagramAppScopedId`) e o handler casa por
+   qualquer um. **Confirme qual é na primeira conexão real** e, se um deles
+   nunca aparecer, simplifique — mas não antes de ver o payload.
 
 ### Janela de 24h, e não há template
 
@@ -898,81 +969,76 @@ chamado pelos 17 dígitos.
 A mesma pessoa no WhatsApp e no Instagram vira **dois contatos**. É o correto —
 não há identificador comum —, mas o cliente vai ver dois cards.
 
-### Build arg novo (obrigatório)
+### Variáveis (backend apenas — o frontend não ganha build arg)
 
 ```
---build-arg REACT_APP_FACEBOOK_INSTAGRAM_CONFIG_ID=1981876755823377
+INSTAGRAM_APP_ID=1703199080967894
+INSTAGRAM_APP_SECRET=...        # segredo, só no stack file da VPS
+INSTAGRAM_REDIRECT_URI=https://api2.destaqueseagora.com.br/instagram/callback
 ```
 
-Id criado na Meta em 2026-08-06. Como os outros Config ID, é **público** (vai
-para o bundle por design) — o que não pode sair daqui é o `FACEBOOK_APP_SECRET`.
-**Ainda não foi para produção:** o canal Instagram inteiro está sem commit.
+**O App ID do Instagram é `1703199080967894`** (criado em 2026-08-06). Repare
+que ele **não** é o `1353333190047603` do Facebook — os dois convivem no mesmo
+app "Coex Destaque-se", mas são identidades diferentes para a Meta. Trocar um
+pelo outro devolve `Invalid platform app`, e o erro não diz qual é o certo.
 
-**São TRÊS configurações de login agora, e não se misturam:**
+Como na Agenda do Google, o fluxo é todo server-side: o popup vai ao Instagram,
+o Instagram devolve o código ao **backend** e o backend guarda. Por isso não há
+`REACT_APP_INSTAGRAM_*` — nada precisa ser inlinado no bundle. Sem as três
+variáveis o botão aparece desabilitado com a explicação no tooltip
+(`GET /instagram/config`), em vez de dar erro no clique.
 
-| Variável | Configuração | Ativos |
-|---|---|---|
-| `REACT_APP_FACEBOOK_CONFIG_ID` | Conexão do WhatsApp (Coexistência) | WABA e números |
-| `REACT_APP_FACEBOOK_ADS_CONFIG_ID` | Contas de anúncios | Portfólio e contas de anúncios |
-| `REACT_APP_FACEBOOK_INSTAGRAM_CONFIG_ID` | Instagram Direct | Páginas e contas do Instagram |
+### A rota de callback é pública, e tem de continuar assim
 
-Sem o arg, o botão "Conectar com Facebook" do Instagram avisa que o Config ID
-está ausente — mesmo guard do WhatsApp. O backend não ganha variável nova:
-reusa `FACEBOOK_APP_ID` / `FACEBOOK_APP_SECRET` / `FACEBOOK_GRAPH_VERSION`.
+`GET /instagram/callback` **não passa por `isAuth`**: quem chega nela é o
+navegador redirecionado pelo Instagram, sem cabeçalho de sessão. Quem identifica
+a empresa é o `state`, um JWT assinado com o `JWT_SECRET` e válido por 10 min.
+Não troque o `state` por um `companyId` solto — qualquer um chamaria o callback
+com o id de outra empresa e plantaria a própria conta nela. Mesma regra do
+Google Calendar.
+
+Ela responde **200 mesmo no erro**, de propósito: a página precisa carregar para
+avisar o opener e se fechar. Um 4xx deixaria o popup numa tela de erro do
+navegador e o modal esperando para sempre.
 
 ### Falta na Meta para funcionar
 
-O código está pronto e loga o motivo exato quando falha. Na Meta ainda é preciso:
+O código está pronto e loga o motivo exato quando falha. Na Meta é preciso:
 
-1. ~~Criar a **configuração de login de Instagram**~~ — feita em 2026-08-06.
-   **A que está no bundle em produção é a `1615918616800350`**, variação
-   **General**. (Houve uma anterior, `1981876755823377`, que devolvia
-   `Invalid Scopes: email, instagram_basic` — não use.)
-
-   Variação: **General**. Não existe variação de Instagram, e a de "Cadastro
-   incorporado do WhatsApp" é a da Coexistência. A escolha **não pode ser
-   alterada depois**; errou, cria outra.
-
-   As seis permissões, e para que serve cada uma:
+1. ~~Adicionar o produto **Instagram** ao app "Coex Destaque-se" → *API setup
+   with Instagram login*~~ — feito em 2026-08-06. App ID `1703199080967894`;
+   o secret está no stack file da VPS e **não** no git.
+2. Cadastrar o **OAuth redirect URI** exato, sem barra no fim:
+   `https://api2.destaqueseagora.com.br/instagram/callback`. Divergiu, a Meta
+   recusa antes de chegar no nosso código.
+3. As permissões, no mesmo lugar:
 
    | Permissão | Para quê |
    |---|---|
-   | `instagram_basic` | ler o perfil da conta |
-   | `instagram_manage_messages` | enviar e receber DM |
-   | **`pages_messaging`** | **inscrever a Página no field `messages`** |
-   | `pages_show_list` | listar as Páginas em `/me/accounts` |
-   | `pages_read_engagement` | ler `instagram_business_account` da Página |
-   | `pages_manage_metadata` | chamar `/{page-id}/subscribed_apps` |
+   | `instagram_business_basic` | ler o perfil da conta |
+   | `instagram_business_manage_messages` | enviar e receber DM, e inscrever nos webhooks |
 
-   **`pages_messaging` é a que se esquece, e o sintoma não aponta para ela:**
-   o popup abre, o login lista a conta certinho, e só o `subscribed_apps`
-   falha com `#200 To subscribe to the messages field, one of these
-   permissions is needed: pages_messaging`. Foi o que travou a primeira
-   conexão real, em 2026-08-06.
+   São só duas. Comentários, publicação e insights têm escopo próprio e não
+   são pedidos — permissão que o produto não usa é motivo de recusa no App
+   Review. **Nada de `pages_*`**: elas pertenciam ao fluxo por Página e não
+   existem aqui (era o `pages_messaging` esquecido que travou a primeira
+   conexão real).
+4. Configurar o **webhook do produto Instagram** com o field `messages`,
+   apontando para a mesma callback `https://api2.destaqueseagora.com.br/webhooks`.
+   O `body.object` continua `"instagram"`, então o `OfficialWebhookController`
+   roteia igual.
+5. **App Review** para `instagram_business_manage_messages` — sem Advanced
+   Access só contas com papel no app conseguem conversar. É o gargalo real,
+   igual ao `whatsapp_business_manage_events` das conversões. Para testar
+   antes, adicione a conta como **Instagram Tester** em App roles → Roles e
+   aceite o convite no app do Instagram (Configurações → Apps e sites).
 
-   **Nada de `email` nem `public_profile`.** Login para Empresas concede
-   ativos de negócio, não perfil pessoal; pedir isso devolve `Invalid Scopes`
-   e o popup morre antes de abrir.
+**Permissão acrescentada depois exige reconectar** — token já emitido não ganha
+escopo novo.
 
-   **`instagram_basic` só é válido depois que o produto Instagram existe no
-   app.** Se ele voltar como escopo inválido, o que falta é adicionar o
-   produto (Messenger → aba Instagram → Adicionar conta), não mexer na
-   configuração.
-
-   **Permissão acrescentada depois exige reconectar** — token já emitido não
-   ganha escopo novo.
-
-   **Mexa nessa configuração, nunca na do WhatsApp** — a do WhatsApp está
-   amarrada ao `whatsapp_business_app_onboarding` e derruba a Coexistência.
-2. Assinar o objeto **Instagram** nos Webhooks do app, com o field `messages`
-   (a mesma callback `https://api2.destaqueseagora.com.br/webhooks`).
-3. **App Review** para `instagram_manage_messages` — sem Advanced Access, só
-   contas com papel no app conseguem conversar. É o gargalo real, igual ao
-   `whatsapp_business_manage_events` das conversões.
-
-Pré-requisito do cliente: conta **Comercial ou de Criador**, vinculada a uma
-Página do Facebook que ele administre, e com "Permitir acesso a mensagens" ligado
-nas configurações de privacidade do Instagram.
+Pré-requisito do cliente: conta **Comercial ou de Criador**, com "Permitir
+acesso a mensagens" ligado nas configurações de privacidade do Instagram.
+**Página do Facebook não é mais necessária.**
 
 ---
 

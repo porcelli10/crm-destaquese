@@ -2,6 +2,7 @@ import fs from "fs";
 import path from "path";
 import axios from "axios";
 import { extension as mimeExtension } from "mime-types";
+import { Op } from "sequelize";
 import * as Sentry from "@sentry/node";
 
 import { logger } from "../../utils/logger";
@@ -120,17 +121,29 @@ const downloadAndStoreMedia = async (
 /**
  * Localiza a conexão do Instagram correspondente ao evento.
  *
- * A chave é o id da conta profissional (`entry.id`). Sem fallback para "a
- * única conexão cadastrada", diferente do canal oficial do WhatsApp: lá o
- * fallback existe porque o botão "Testar" da Meta manda um phone_number_id
- * fictício. Aqui o teste manda um id de conta real, e um fallback só serviria
- * para gravar a conversa de uma empresa dentro de outra.
+ * `entry.id` é procurado nos DOIS ids que a Meta devolve para a mesma conta:
+ * `user_id` (o da rota de envio, em `instagramUserId`) e o app-scoped
+ * (`instagramAppScopedId`). A documentação do Instagram Login não é consistente
+ * sobre qual deles aparece no webhook, e errar o palpite produz exatamente a
+ * falha mais cara deste canal — "conectou e não chega nada" —, que só apareceria
+ * quando um cliente escrevesse.
+ *
+ * Sem fallback para "a única conexão cadastrada", diferente do canal oficial do
+ * WhatsApp: lá o fallback existe porque o botão "Testar" da Meta manda um
+ * phone_number_id fictício. Aqui o teste manda um id de conta real, e um
+ * fallback só serviria para gravar a conversa de uma empresa dentro de outra.
  */
 const findInstagramConnection = async (
-  instagramUserId: string
+  accountId: string
 ): Promise<Whatsapp | null> =>
   Whatsapp.findOne({
-    where: { instagramUserId, channel: "instagram" }
+    where: {
+      channel: "instagram",
+      [Op.or]: [
+        { instagramUserId: accountId },
+        { instagramAppScopedId: accountId }
+      ]
+    }
   });
 
 /**

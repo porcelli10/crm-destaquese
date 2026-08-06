@@ -1,140 +1,409 @@
 import axios from "axios";
+import { randomBytes } from "crypto";
+import { sign, verify } from "jsonwebtoken";
+import { Op } from "sequelize";
+
+import AppError from "../../errors/AppError";
+import authConfig from "../../config/auth";
+import Whatsapp from "../../models/Whatsapp";
+import { cacheLayer } from "../../libs/cache";
 import { logger } from "../../utils/logger";
-import { subscribePageToApp, getInstagramApiVersion } from "./instagramApi";
+import {
+  GRAPH_BASE,
+  getInstagramApiVersion,
+  subscribeInstagramAccount
+} from "./instagramApi";
 
 /**
- * Conexão de uma conta do Instagram pelo Facebook Login for Business.
+ * Conexão de uma conta do Instagram pela **Instagram API com Instagram Login**.
  *
- * O popup do frontend devolve um `code`; aqui trocamos por um token de usuário,
- * listamos as Páginas que ele administra, e de cada Página tiramos a conta do
- * Instagram vinculada. O token que fica guardado é o *da Página* — é ele que
- * a Instagram Messaging API aceita.
+ * Não passa por Página do Facebook, e por isso não usa o SDK JS do Facebook: o
+ * login do Instagram é um redirecionamento comum, sem `FB.login` e sem
+ * "configuração de login". O popup vai ao Instagram, o Instagram devolve o
+ * `code` ao BACKEND (rota pública de callback) e o backend guarda o token —
+ * o mesmo desenho da Agenda do Google, e pela mesma razão: assim o token não
+ * transita pelo navegador.
  *
- * Por que passa por Página: esta é a "Instagram API com Facebook Login". A
- * variante com Instagram Login dispensa a Página, mas usaria outro app e outro
- * fluxo de token — e o app "Coex Destaque-se" já existe, já é o do WhatsApp
- * oficial e já é o dono da callback URL. Um segundo app significaria uma
- * segunda revisão da Meta, do zero.
+ * Credenciais: o produto Instagram tem **App ID e App Secret próprios**, que
+ * NÃO são os do Facebook. Ficam no mesmo app "Coex Destaque-se" (App Dashboard
+ * → Instagram → API setup with Instagram login), então não há app novo nem
+ * revisão da Meta do zero — mas usar `FACEBOOK_APP_ID` aqui devolve
+ * `Invalid platform app`.
  *
- * ATENÇÃO: use a configuração de login DE INSTAGRAM. Não acrescente escopos do
- * Instagram na configuração do WhatsApp — ela está amarrada ao
- * `whatsapp_business_app_onboarding` e mexer nela arrisca a Coexistência.
+ * O token vale 60 dias e é renovado por `RenovarTokensInstagramService`.
  */
 
-const GRAPH_BASE = "https://graph.facebook.com";
+/** Onde nasce o consentimento. Note que NÃO é graph.instagram.com. */
+const AUTH_BASE = "https://www.instagram.com";
 
-const getAppId = (): string => process.env.FACEBOOK_APP_ID || "";
-const getAppSecret = (): string => process.env.FACEBOOK_APP_SECRET || "";
+/** Onde o `code` vira token. Também não é graph.instagram.com. */
+const TOKEN_BASE = "https://api.instagram.com";
 
-export interface InstagramAccountOption {
+/**
+ * `instagram_business_basic` lê o perfil da conta; o resto é DM.
+ *
+ * Nada além disso: comentários, publicação e insights têm escopo próprio, e
+ * pedir permissão que o produto não usa é motivo de recusa no App Review — a
+ * mesma regra já aplicada ao `calendar.readonly` da Agenda do Google.
+ */
+const SCOPES = ["instagram_business_basic", "instagram_business_manage_messages"];
+
+const PURPOSE = "instagram-oauth";
+
+/** Quanto tempo a credencial recém-obtida espera o usuário salvar a conexão. */
+const PENDENTE_TTL_SEGUNDOS = 15 * 60;
+
+/** Renova o que vence dentro deste prazo. Ver RenovarTokensInstagramService. */
+export const DIAS_PARA_RENOVAR = 10;
+
+const getAppId = (): string => process.env.INSTAGRAM_APP_ID || "";
+const getAppSecret = (): string => process.env.INSTAGRAM_APP_SECRET || "";
+const getRedirectUri = (): string => process.env.INSTAGRAM_REDIRECT_URI || "";
+
+export const credenciaisConfiguradas = (): boolean =>
+  Boolean(getAppId() && getAppSecret() && getRedirectUri());
+
+const exigirConfiguracao = (): void => {
+  if (!credenciaisConfiguradas()) {
+    throw new AppError(
+      "Conexão do Instagram não configurada: defina INSTAGRAM_APP_ID, INSTAGRAM_APP_SECRET e INSTAGRAM_REDIRECT_URI no backend.",
+      400
+    );
+  }
+};
+
+/**
+ * O `state` é um JWT curto, não um id solto.
+ *
+ * A rota de callback é PÚBLICA — o Instagram redireciona o navegador para lá,
+ * sem cabeçalho de sessão. Se o state fosse só o companyId, qualquer um
+ * chamaria o callback com o id de outra empresa e plantaria a própria conta
+ * nela. Mesma regra do callback da Agenda do Google.
+ */
+export const assinarState = (companyId: number, userId: number): string =>
+  sign({ companyId, userId, purpose: PURPOSE }, authConfig.secret, {
+    expiresIn: "10m"
+  });
+
+export const lerState = (state: string): { companyId: number } => {
+  try {
+    const payload = verify(state, authConfig.secret) as any;
+    if (payload?.purpose !== PURPOSE || !payload?.companyId) {
+      throw new Error("state fora de propósito");
+    }
+    return { companyId: Number(payload.companyId) };
+  } catch (err) {
+    throw new AppError(
+      "A autorização expirou ou é inválida. Tente conectar novamente.",
+      400
+    );
+  }
+};
+
+/**
+ * URL da tela de consentimento, para o frontend abrir num popup.
+ *
+ * Quem redireciona é o NAVEGADOR. Se o backend respondesse 302, o axios
+ * seguiria o redirect por baixo dos panos e o usuário nunca veria a tela do
+ * Instagram — a mesma armadilha anotada no GoogleCalendarController.
+ */
+export const UrlDeAutorizacaoService = (
+  companyId: number,
+  userId: number
+): string => {
+  exigirConfiguracao();
+
+  const params = new URLSearchParams({
+    client_id: getAppId(),
+    redirect_uri: getRedirectUri(),
+    response_type: "code",
+    scope: SCOPES.join(","),
+    state: assinarState(companyId, userId)
+  });
+
+  return `${AUTH_BASE}/oauth/authorize?${params.toString()}`;
+};
+
+/** Token de curta duração (1h) + o id da conta que autorizou. */
+const trocarCodigoPorTokenCurto = async (
+  code: string
+): Promise<{ accessToken: string; userId: string }> => {
+  // O Instagram acrescenta "#_" ao final do code na URL de retorno. O fragmento
+  // não chega ao servidor, mas já apareceu colado no valor em algumas versões
+  // do fluxo — tirar é barato, e o erro que ele causa ("Invalid authorization
+  // code") não aponta para a causa.
+  const limpo = String(code).replace(/#_$/, "");
+
+  const body = new URLSearchParams({
+    client_id: getAppId(),
+    client_secret: getAppSecret(),
+    grant_type: "authorization_code",
+    redirect_uri: getRedirectUri(),
+    code: limpo
+  });
+
+  const { data } = await axios.post(`${TOKEN_BASE}/oauth/access_token`, body, {
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    timeout: 30000
+  });
+
+  if (!data?.access_token) {
+    throw new AppError("O Instagram não devolveu o token de acesso.", 400);
+  }
+
+  return { accessToken: data.access_token, userId: String(data.user_id || "") };
+};
+
+/** Troca o token de 1h por um de 60 dias. Sem isto a conexão morre na hora. */
+const trocarPorTokenLongo = async (
+  shortToken: string
+): Promise<{ accessToken: string; expiresAt: Date }> => {
+  const { data } = await axios.get(`${GRAPH_BASE}/access_token`, {
+    params: {
+      grant_type: "ig_exchange_token",
+      client_secret: getAppSecret(),
+      access_token: shortToken
+    },
+    timeout: 30000
+  });
+
+  if (!data?.access_token) {
+    throw new AppError(
+      "O Instagram não devolveu o token de longa duração.",
+      400
+    );
+  }
+
+  return {
+    accessToken: data.access_token,
+    expiresAt: calcularExpiracao(data.expires_in)
+  };
+};
+
+/**
+ * `expires_in` vem em segundos. Quando não vem, assumimos 60 dias — que é o
+ * valor documentado. Assumir "não expira" seria pior: o job nunca renovaria e a
+ * conexão cairia sozinha.
+ */
+const calcularExpiracao = (expiresIn: any): Date => {
+  const segundos = Number(expiresIn) || 60 * 24 * 3600;
+  return new Date(Date.now() + segundos * 1000);
+};
+
+interface PerfilDaConta {
+  /** `user_id`: o id usado na rota de envio e (quase sempre) no webhook */
+  instagramUserId: string;
+  /** `id`: o outro id da mesma conta, app-scoped */
+  instagramAppScopedId: string;
+  instagramUsername: string | null;
+}
+
+const buscarPerfilDaConta = async (
+  accessToken: string
+): Promise<PerfilDaConta> => {
+  const { data } = await axios.get(
+    `${GRAPH_BASE}/${getInstagramApiVersion()}/me`,
+    {
+      params: { fields: "user_id,username,name" },
+      headers: { Authorization: `Bearer ${accessToken}` },
+      timeout: 30000
+    }
+  );
+
+  const userId = String(data?.user_id || data?.id || "");
+  if (!userId) {
+    throw new AppError(
+      "Não foi possível identificar a conta do Instagram autorizada.",
+      400
+    );
+  }
+
+  return {
+    instagramUserId: userId,
+    instagramAppScopedId: String(data?.id || ""),
+    instagramUsername: data?.username || null
+  };
+};
+
+export interface ContaConectada {
+  /** Chave de uso único que o frontend devolve no salvar. NÃO é o token. */
+  handle: string;
   instagramUserId: string;
   instagramUsername: string | null;
-  instagramPageId: string;
-  instagramPageName: string | null;
-  instagramAccessToken: string;
-  /** nome sugerido para a conexão */
   suggestedName: string;
 }
 
-const exchangeCodeForToken = async (code: string): Promise<string> => {
-  const { data } = await axios.get(
-    `${GRAPH_BASE}/${getInstagramApiVersion()}/oauth/access_token`,
-    {
-      params: {
-        client_id: getAppId(),
-        client_secret: getAppSecret(),
-        code
-      },
-      timeout: 30000
-    }
-  );
-
-  const token = data?.access_token;
-  if (!token) {
-    throw new Error(
-      "Falha ao obter o token de acesso (resposta sem access_token)"
-    );
-  }
-  return token;
-};
+const chavePendente = (companyId: number, handle: string): string =>
+  `instagram:pending:${companyId}:${handle}`;
 
 /**
- * Lista as Páginas do usuário já trazendo o token de cada uma e a conta do
- * Instagram vinculada — tudo num pedido só. `instagram_business_account` vem
- * nulo quando a Página não tem Instagram profissional conectado, e essas são
- * descartadas: oferecê-las ao usuário só produziria uma conexão que nunca
- * recebe mensagem.
+ * Fluxo completo do callback: troca o code, promove o token para 60 dias,
+ * identifica a conta, inscreve nos webhooks e guarda a credencial em Redis à
+ * espera do salvar.
+ *
+ * **O token não vai para o navegador.** O frontend recebe só um `handle` de uso
+ * único; quem troca handle por token é o CreateWhatsAppService, no servidor. No
+ * fluxo antigo o token de Página trafegava dentro do formulário — um segredo
+ * que envia DM em nome do cliente não tem por que passar pelo browser.
+ *
+ * A inscrição nos webhooks NÃO é best-effort: sem ela a conexão salva, o envio
+ * funciona e nenhuma mensagem chega — falha que só apareceria quando um cliente
+ * escrevesse, longe de quem clicou em conectar.
  */
-const fetchPagesWithInstagram = async (
-  userToken: string
-): Promise<InstagramAccountOption[]> => {
-  const { data } = await axios.get(
-    `${GRAPH_BASE}/${getInstagramApiVersion()}/me/accounts`,
-    {
-      params: {
-        fields:
-          "id,name,access_token,instagram_business_account{id,username,name}",
-        limit: 200
-      },
-      headers: { Authorization: `Bearer ${userToken}` },
-      timeout: 30000
-    }
-  );
-
-  const pages: any[] = data?.data || [];
-
-  return pages
-    .filter(page => page?.instagram_business_account?.id)
-    .map(page => {
-      const ig = page.instagram_business_account;
-      return {
-        instagramUserId: ig.id,
-        instagramUsername: ig.username || null,
-        instagramPageId: page.id,
-        instagramPageName: page.name || null,
-        instagramAccessToken: page.access_token,
-        suggestedName: ig.username
-          ? `@${ig.username}`
-          : ig.name || page.name || `Instagram ${ig.id}`
-      };
-    });
-};
-
-/**
- * Troca o code pelas contas do Instagram disponíveis. Não grava nada: quem
- * escolhe a conta é o usuário na tela, e a conexão só nasce quando ele salva.
- */
-export const ListInstagramAccountsService = async (
+export const ConectarInstagramService = async (
+  companyId: number,
   code: string
-): Promise<InstagramAccountOption[]> => {
-  if (!getAppId() || !getAppSecret()) {
-    throw new Error(
-      "Conexão do Instagram não configurada: defina FACEBOOK_APP_ID e FACEBOOK_APP_SECRET no .env do backend."
-    );
-  }
+): Promise<ContaConectada> => {
+  exigirConfiguracao();
 
-  const userToken = await exchangeCodeForToken(code);
-  const accounts = await fetchPagesWithInstagram(userToken);
+  const curto = await trocarCodigoPorTokenCurto(code);
+  const longo = await trocarPorTokenLongo(curto.accessToken);
+  const perfil = await buscarPerfilDaConta(longo.accessToken);
+
+  await subscribeInstagramAccount(perfil.instagramUserId, longo.accessToken);
+
+  const handle = randomBytes(24).toString("hex");
+
+  await cacheLayer.set(
+    chavePendente(companyId, handle),
+    JSON.stringify({
+      instagramUserId: perfil.instagramUserId,
+      instagramAppScopedId: perfil.instagramAppScopedId,
+      instagramUsername: perfil.instagramUsername,
+      instagramAccessToken: longo.accessToken,
+      instagramTokenExpiresAt: longo.expiresAt.toISOString()
+    }),
+    "EX",
+    PENDENTE_TTL_SEGUNDOS
+  );
 
   logger.info(
-    `Instagram: ${accounts.length} conta(s) profissional(is) encontrada(s) no login`
+    `Instagram: conta ${perfil.instagramUserId} (${
+      perfil.instagramUsername || "sem @"
+    }) autorizada e inscrita nos webhooks — empresa ${companyId}`
   );
 
-  return accounts;
+  return {
+    handle,
+    instagramUserId: perfil.instagramUserId,
+    instagramUsername: perfil.instagramUsername,
+    suggestedName: perfil.instagramUsername
+      ? `@${perfil.instagramUsername}`
+      : `Instagram ${perfil.instagramUserId}`
+  };
+};
+
+export interface CredenciaisInstagram {
+  instagramUserId: string;
+  instagramAppScopedId: string;
+  instagramUsername: string;
+  instagramAccessToken: string;
+  instagramTokenExpiresAt: Date;
+}
+
+/**
+ * Troca o handle pela credencial guardada, e apaga a chave: um handle vale uma
+ * vez só. Chamado por Create/UpdateWhatsAppService no momento de salvar.
+ *
+ * Devolve null quando o handle não existe mais (expirou, ou já foi usado) —
+ * quem chama decide, porque na edição de uma conexão já conectada não haver
+ * handle é o caso NORMAL, não um erro.
+ */
+export const ResgatarConexaoPendente = async (
+  companyId: number,
+  handle: string
+): Promise<CredenciaisInstagram | null> => {
+  if (!handle) return null;
+
+  const chave = chavePendente(companyId, handle);
+  const bruto = await cacheLayer.get(chave);
+  if (!bruto) return null;
+
+  await cacheLayer.del(chave);
+
+  const dados = JSON.parse(bruto);
+  return {
+    instagramUserId: dados.instagramUserId,
+    instagramAppScopedId: dados.instagramAppScopedId,
+    instagramUsername: dados.instagramUsername || "",
+    instagramAccessToken: dados.instagramAccessToken,
+    instagramTokenExpiresAt: new Date(dados.instagramTokenExpiresAt)
+  };
 };
 
 /**
- * Inscreve o app nos webhooks da Página escolhida.
+ * Renova um token de 60 dias por mais 60. Roda no InstagramTokenMonitor.
  *
- * NÃO é best-effort de propósito: sem a inscrição a conexão salva bonitinho, o
- * envio funciona e nenhuma mensagem chega — uma falha que só apareceria quando
- * um cliente escrevesse, longe de quem clicou em conectar. Melhor recusar
- * agora e dizer o motivo.
+ * Duas regras da Meta que explicam o desenho do job:
+ *
+ * 1. O token precisa ter **pelo menos 24h de vida** para poder ser renovado —
+ *    por isso não renovamos no ato da conexão, e o job só olha o que está
+ *    perto de vencer.
+ * 2. Token **já expirado não se renova**. Não há recuperação automática: o
+ *    usuário tem de reconectar. É a razão da margem de 10 dias, e não de 1.
  */
-export const SubscribeInstagramPageService = async (
-  pageId: string,
-  pageAccessToken: string
+export const RenovarTokenInstagram = async (
+  whatsapp: Whatsapp
 ): Promise<void> => {
-  await subscribePageToApp(pageId, pageAccessToken);
-  logger.info(`Instagram: app inscrito nos webhooks da Página ${pageId}`);
+  const { data } = await axios.get(`${GRAPH_BASE}/refresh_access_token`, {
+    params: {
+      grant_type: "ig_refresh_token",
+      access_token: whatsapp.instagramAccessToken
+    },
+    timeout: 30000
+  });
+
+  if (!data?.access_token) {
+    throw new Error("resposta sem access_token");
+  }
+
+  await whatsapp.update({
+    instagramAccessToken: data.access_token,
+    instagramTokenExpiresAt: calcularExpiracao(data.expires_in)
+  });
+};
+
+/**
+ * Renova todas as conexões de Instagram perto de vencer.
+ *
+ * Falha de uma conexão não impede as outras: um token revogado pelo cliente
+ * (que desinstalou o app no Instagram) é permanente, e deixá-lo derrubar o laço
+ * faria uma conta quebrada travar a renovação de todas as demais.
+ */
+export const RenovarTokensInstagramService = async (): Promise<void> => {
+  const limite = new Date(
+    Date.now() + DIAS_PARA_RENOVAR * 24 * 60 * 60 * 1000
+  );
+
+  const conexoes = await Whatsapp.findAll({
+    where: {
+      channel: "instagram",
+      instagramAccessToken: { [Op.ne]: null },
+      instagramTokenExpiresAt: { [Op.lt]: limite }
+    }
+  });
+
+  if (!conexoes.length) return;
+
+  logger.info(
+    `Instagram: ${conexoes.length} token(s) perto de vencer — renovando`
+  );
+
+  for (const whatsapp of conexoes) {
+    try {
+      await RenovarTokenInstagram(whatsapp);
+      logger.info(
+        `Instagram: token da conexão ${whatsapp.id} renovado até ${whatsapp.instagramTokenExpiresAt?.toISOString()}`
+      );
+    } catch (err: any) {
+      const meta = err?.response?.data?.error;
+      logger.error(
+        `Instagram: falha ao renovar o token da conexão ${whatsapp.id} (${
+          whatsapp.name
+        }): ${
+          meta ? `#${meta.code} ${meta.message}` : err?.message || String(err)
+        }. A conexão precisará ser reconectada na tela.`
+      );
+    }
+  }
 };

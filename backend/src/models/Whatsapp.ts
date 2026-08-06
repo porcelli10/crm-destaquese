@@ -124,22 +124,29 @@ class Whatsapp extends Model<Whatsapp> {
   @Column
   hubFrom: string;
 
-  // Instagram Direct nativo (Graph API da Meta) — usados quando
-  // channel === "instagram". Não confundir com hubChannel === "instagram",
-  // que passa pelo intermediário NotificaMe.
+  // Instagram Direct nativo (Instagram API com Instagram Login) — usados
+  // quando channel === "instagram". Não confundir com hubChannel ===
+  // "instagram", que passa pelo intermediário NotificaMe.
   //
-  // Id da conta profissional do Instagram: é o `entry.id` do webhook e o
-  // `{ig-user-id}` da rota de envio.
+  // Id da conta profissional (o `user_id` do /me): é o `{ig-user-id}` da rota
+  // de envio e a chave que liga um webhook a esta conexão.
   @Column
   instagramUserId: string;
 
-  // Página do Facebook vinculada. O token abaixo é o token DELA, e é nela que
-  // o app é inscrito para receber os webhooks.
+  // O outro id que a Meta devolve para a MESMA conta (o `id` do /me,
+  // app-scoped). Guardado só porque a doc da Meta não é consistente sobre qual
+  // dos dois aparece em `entry.id` do webhook — o handler procura pelos dois.
   @Column
-  instagramPageId: string;
+  instagramAppScopedId: string;
 
+  // Token da própria conta do Instagram (não de Página). Vale 60 dias e é
+  // renovado pelo job InstagramTokenMonitor; sem renovação a conexão morre.
   @Column(DataType.TEXT)
   instagramAccessToken: string;
+
+  // Quando o token acima expira. É por esta data que o job decide o que renovar.
+  @Column
+  instagramTokenExpiresAt: Date;
 
   @Column
   instagramUsername: string;

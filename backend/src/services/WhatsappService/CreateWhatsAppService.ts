@@ -5,6 +5,7 @@ import Whatsapp from "../../models/Whatsapp";
 import Company from "../../models/Company";
 import Plan from "../../models/Plan";
 import AssociateWhatsappQueue from "./AssociateWhatsappQueue";
+import { ResgatarConexaoPendente } from "../InstagramServices/InstagramConnectService";
 
 interface Request {
   name: string;
@@ -39,9 +40,12 @@ interface Request {
   hubChannel?: string;
   hubFrom?: string;
   instagramUserId?: string;
-  instagramPageId?: string;
-  instagramAccessToken?: string;
   instagramUsername?: string;
+  /**
+   * Chave de uso único devolvida pelo callback do Instagram. O token NÃO vem
+   * do formulário: quem o guarda é o Redis, e ele é resgatado aqui no servidor.
+   */
+  instagramConnectHandle?: string;
   iasolutionToken?: string;
   uazapiToken?: string;
   uazapiInstanceId?: string;
@@ -86,9 +90,8 @@ const CreateWhatsAppService = async ({
   hubChannel = null,
   hubFrom = null,
   instagramUserId = null,
-  instagramPageId = null,
-  instagramAccessToken = null,
   instagramUsername = null,
+  instagramConnectHandle = null,
   iasolutionToken = null,
   uazapiToken = null,
   uazapiInstanceId = null,
@@ -159,6 +162,27 @@ const CreateWhatsAppService = async ({
     throw new AppError("ERR_WAPP_GREETING_REQUIRED");
   }
 
+  // Instagram: o token nunca chega pelo formulário. O que vem é um handle de
+  // uso único, trocado aqui pela credencial que o callback guardou no Redis.
+  // Recusar a criação quando o handle não resolve é de propósito: uma conexão
+  // de Instagram sem token salva bonitinho e não envia nem recebe nada.
+  const instagramCredenciais =
+    channel === "instagram"
+      ? await (async () => {
+          const credenciais = await ResgatarConexaoPendente(
+            companyId,
+            instagramConnectHandle
+          );
+          if (!credenciais) {
+            throw new AppError(
+              "A autorização do Instagram expirou. Clique em Conectar com Instagram novamente antes de salvar.",
+              400
+            );
+          }
+          return credenciais;
+        })()
+      : {};
+
   if (token !== null && token !== "") {
     const tokenSchema = Yup.object().shape({
       token: Yup.string()
@@ -216,10 +240,7 @@ const CreateWhatsAppService = async ({
       hubToken,
       hubChannel,
       hubFrom,
-      instagramUserId,
-      instagramPageId,
-      instagramAccessToken,
-      instagramUsername,
+      ...instagramCredenciais,
       iasolutionToken,
       uazapiToken,
       uazapiInstanceId,

@@ -29,6 +29,7 @@ import { addSeconds, differenceInSeconds } from "date-fns";
 import formatBody from "./helpers/Mustache";
 import { ClosedAllOpenTickets } from "./services/WbotServices/wbotClosedTickets";
 import RunIdleAutomationsService from "./services/KanbanAutomationServices/RunIdleAutomationsService";
+import { RenovarTokensInstagramService } from "./services/InstagramServices/InstagramConnectService";
 import ShowTicketService from "./services/TicketServices/ShowTicketService";
 import SendWhatsAppMessage from "./services/WbotServices/SendWhatsAppMessage";
 import SendWhatsAppMedia from "./services/WbotServices/SendWhatsAppMedia";
@@ -81,6 +82,15 @@ export const campaignQueue = new BullQueue("CampaignQueue", connection);
 
 export const kanbanAutomationMonitor = new BullQueue(
   "KanbanAutomationMonitor",
+  connection
+);
+
+// Renovação dos tokens do Instagram Direct. Diferente de todo o resto, aqui a
+// credencial expira sozinha: o token do Instagram Login vale 60 dias, e sem
+// este job a conexão para de funcionar dois meses depois de criada, num dia em
+// que ninguém mexeu em nada.
+export const instagramTokenMonitor = new BullQueue(
+  "InstagramTokenMonitor",
   connection
 );
 
@@ -1019,6 +1029,14 @@ async function handleKanbanIdleAutomations() {
   }
 }
 
+async function handleInstagramTokenRefresh() {
+  try {
+    await RenovarTokensInstagramService();
+  } catch (e: any) {
+    logger.error(`InstagramTokenMonitor error: ${e?.message || e}`);
+  }
+}
+
 export async function startQueueProcess() {
 
   logger.info("[🏁] - Iniciando processamento de filas");
@@ -1033,6 +1051,8 @@ export async function startQueueProcess() {
 
 
   kanbanAutomationMonitor.process("VerifyIdle", handleKanbanIdleAutomations);
+
+  instagramTokenMonitor.process("RefreshTokens", handleInstagramTokenRefresh);
 
   campaignQueue.process("VerifyCampaigns", 1, handleVerifyCampaigns);
 
@@ -1112,6 +1132,18 @@ export async function startQueueProcess() {
     {},
     {
       repeat: { cron: "*/30 * * * *", key: "verify-kanban-idle" },
+      removeOnComplete: true
+    }
+  );
+
+  // Tokens do Instagram: uma vez por dia, de madrugada. A margem de renovação
+  // é de 10 dias (ver DIAS_PARA_RENOVAR), então uma passada diária dá dez
+  // chances antes de vencer — e token vencido NÃO se renova, só reconectando.
+  instagramTokenMonitor.add(
+    "RefreshTokens",
+    {},
+    {
+      repeat: { cron: "0 4 * * *", key: "refresh-instagram-tokens" },
       removeOnComplete: true
     }
   );

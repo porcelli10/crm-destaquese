@@ -48,11 +48,12 @@ ENV REACT_APP_FACEBOOK_CONFIG_ID=$REACT_APP_FACEBOOK_CONFIG_ID
 ARG REACT_APP_FACEBOOK_ADS_CONFIG_ID
 ENV REACT_APP_FACEBOOK_ADS_CONFIG_ID=$REACT_APP_FACEBOOK_ADS_CONFIG_ID
 
-# Terceira configuração de login: Instagram Direct. Também separada — pedir
-# escopos de Instagram na configuração do WhatsApp mexeria no fluxo de
-# Coexistência, que é o que pode desconectar o app do celular do cliente.
-ARG REACT_APP_FACEBOOK_INSTAGRAM_CONFIG_ID
-ENV REACT_APP_FACEBOOK_INSTAGRAM_CONFIG_ID=$REACT_APP_FACEBOOK_INSTAGRAM_CONFIG_ID
+# O Instagram Direct NÃO tem build arg. Desde a migração para a Instagram API
+# com Instagram Login (2026-08-06) o consentimento é um redirecionamento comum,
+# sem SDK do Facebook e sem "configuração de login" — nada precisa ser inlinado
+# no bundle. As credenciais (INSTAGRAM_APP_ID/SECRET/REDIRECT_URI) ficam só no
+# backend. Não reintroduza REACT_APP_FACEBOOK_INSTAGRAM_CONFIG_ID: ele pertencia
+# ao fluxo antigo, que passava por Página do Facebook.
 
 ARG REACT_APP_FACEBOOK_GRAPH_VERSION
 ENV REACT_APP_FACEBOOK_GRAPH_VERSION=$REACT_APP_FACEBOOK_GRAPH_VERSION
