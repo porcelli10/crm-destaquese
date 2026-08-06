@@ -134,6 +134,29 @@ export const UrlDeAutorizacaoService = (
  * token real e não dá para reproduzir por fora. Sem a etapa no log, diagnosticar
  * exige pedir ao usuário que repita o passo, que foi o que aconteceu.
  */
+/**
+ * Segredo vira "<12 chars>" no log. Sem isso, diagnosticar exigiria escolher
+ * entre não ver nada e imprimir a credencial num log que qualquer um com acesso
+ * ao container lê.
+ */
+const redigir = (valor: any): string =>
+  valor === undefined || valor === null
+    ? "AUSENTE"
+    : String(valor).length === 0
+    ? "VAZIO"
+    : `<${String(valor).length} chars>`;
+
+const descreverParams = (params: any): string => {
+  if (!params) return "(sem params)";
+  return Object.entries(params)
+    .map(([k, v]) =>
+      k === "client_secret" || k === "access_token"
+        ? `${k}=${redigir(v)}`
+        : `${k}=${v}`
+    )
+    .join("&");
+};
+
 const comEtapa = async <T>(
   etapa: string,
   url: string,
@@ -146,7 +169,21 @@ const comEtapa = async <T>(
     const detalhe = meta
       ? `#${meta.code}${meta.error_subcode ? `/${meta.error_subcode}` : ""} ${meta.message}`
       : err?.response?.data?.error_message || err?.message || String(err);
+
     logger.error(`Instagram [${etapa}] ${url} → ${detalhe}`);
+
+    // O que SAIU, não o que eu acho que saiu. A hipótese de que um parâmetro
+    // não estava chegando só se confirma (ou cai) olhando o config do axios.
+    const cfg = err?.config;
+    if (cfg) {
+      logger.error(
+        `Instagram [${etapa}] enviado: ${String(cfg.method).toUpperCase()} ${cfg.url} ? ${descreverParams(cfg.params)}`
+      );
+    }
+    logger.error(
+      `Instagram [${etapa}] resposta crua: ${JSON.stringify(err?.response?.data)}`
+    );
+
     throw err;
   }
 };
@@ -180,6 +217,19 @@ const trocarCodigoPorTokenCurto = async (
   if (!data?.access_token) {
     throw new AppError("O Instagram não devolveu o token de acesso.", 400);
   }
+
+  // O prefixo diz o TIPO do token: "IGAA" é do Business Login for Instagram,
+  // "EAA" é do Facebook. O endpoint de troca por 60 dias trata os dois de forma
+  // diferente, e a doc da Meta ilustra o exemplo com um token EAA — saber qual
+  // chegou é o que separa "endpoint errado" de "token de outro tipo".
+  logger.info(
+    `Instagram: token curto obtido (prefixo ${String(data.access_token).slice(
+      0,
+      4
+    )}, ${String(data.access_token).length} chars); campos na resposta: ${Object.keys(
+      data
+    ).join(",")}; permissoes: ${data.permissions || "(nenhuma)"}`
+  );
 
   return { accessToken: data.access_token, userId: String(data.user_id || "") };
 };
