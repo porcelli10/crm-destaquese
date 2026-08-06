@@ -37,6 +37,7 @@ import flowCampaignRoutes from "./flowCampaignRoutes";
 import officialWebhookRoutes from "./officialWebhookRoutes";
 import officialTemplateRoutes from "./officialTemplateRoutes";
 import embeddedSignupRoutes from "./embeddedSignupRoutes";
+import instagramRoutes from "./instagramRoutes";
 import hubWebhookRoutes from "./hubWebhookRoutes";
 import iasolutionWebhookRoutes from "./iasolutionWebhookRoutes";
 import uazapiWebhookRoutes from "./uazapiWebhookRoutes";
@@ -89,6 +90,10 @@ routes.use(flowCampaignRoutes)
 routes.use("/webhooks", officialWebhookRoutes); // Callback URL da Meta
 routes.use(officialTemplateRoutes);             // message templates
 routes.use(embeddedSignupRoutes);               // Embedded Signup (FB Login for Business)
+
+// Instagram Direct nativo. As mensagens chegam por /webhooks (callback única do
+// app na Meta) — aqui ficam só as rotas de conectar a conta.
+routes.use(instagramRoutes);
 
 // Hub NotificaMe (WhatsApp / Facebook / Instagram)
 routes.use("/hub-webhook", hubWebhookRoutes);   // Webhook cadastrado no painel do NotificaMe

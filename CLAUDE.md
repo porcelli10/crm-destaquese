@@ -121,16 +121,18 @@ docker build -t crm-destaquese-frontend:latest \
   --build-arg REACT_APP_FACEBOOK_APP_ID=1353333190047603 \
   --build-arg REACT_APP_FACEBOOK_CONFIG_ID=2070997357158625 \
   --build-arg REACT_APP_FACEBOOK_ADS_CONFIG_ID=1753201792525000 \
+  --build-arg REACT_APP_FACEBOOK_INSTAGRAM_CONFIG_ID=<criar na Meta> \
   --build-arg REACT_APP_FACEBOOK_GRAPH_VERSION=v21.0 \
   .
 ```
 
-**São DUAS configurações de login diferentes, e não se misturam:**
+**São TRÊS configurações de login diferentes, e não se misturam:**
 
 | Variável | Configuração | Ativos |
 |---|---|---|
 | `REACT_APP_FACEBOOK_CONFIG_ID` | Conexão do WhatsApp (Coexistência) | WABA e números |
 | `REACT_APP_FACEBOOK_ADS_CONFIG_ID` | Contas de anúncios | Portfólio e contas de anúncios |
+| `REACT_APP_FACEBOOK_INSTAGRAM_CONFIG_ID` | Instagram Direct | Páginas e contas do Instagram |
 
 Não acrescente `ads_read` na configuração do WhatsApp para reaproveitá-la: ela
 está amarrada ao `featureType: whatsapp_business_app_onboarding`, e mexer nela
@@ -281,6 +283,43 @@ texto escuro**, senão a logo desaparece de novo.
 ser usada em lugar nenhum — era falha de white-label, visível até na tela de
 login.
 
+### Ícones e prévia do link (2026-08-06)
+
+Os cinco ícones de `frontend/public/` eram **o mesmo .jpg** de 112.803 bytes: a
+bolha roxa do atendechat. Foram trocados por PNG da marca Destaque-se, gerados
+de `brands/atendimento_destaque_se-favicon.ico` (que é um PNG 950×653, apesar da
+extensão).
+
+- **Favicon transparente; ícone de app com fundo branco.** iOS e Windows compõem
+  transparência sobre **preto**, e a marca sumiria no `apple-touch-icon`.
+- `maskable-512x512.png` tem margem maior (22%): o Android recorta o ícone em
+  círculo e o "D" encostado na borda seria cortado.
+- **O `favicon.ico` do repositório é sobrescrito no build.** O
+  `copy_brand_assets.sh` (roda no Dockerfile do frontend) copia
+  `brands/${STACK_NAME}-favicon.ico` por cima dele. Por isso a arte em `brands/`
+  também foi trocada pelo ICO de verdade — mexer só em `public/` seria inútil.
+
+**Por que a prévia do link mostrava o atendechat:** o `index.html` não tinha
+**nenhuma** tag `og:`. Sem ela o robô do WhatsApp cai no `apple-touch-icon`, que
+era a bolha roxa. Agora há `og:*` + `twitter:*` apontando para
+`public/og-image.png` (1200×630, logo clara sobre o creme).
+
+- **A URL da `og:image` é absoluta e cravada** em `atende.destaqueseagora.com.br`.
+  Robô nenhum é obrigado a resolver caminho relativo, e alguns recusam. Na
+  segunda VPS a prévia carrega a imagem do outro host — é a mesma arte.
+- **Não troque a URL por `%REACT_APP_*%`.** Se o build não passar a variável, o
+  CRA substitui por vazio e a prévia quebra **sem erro de build** — a mesma
+  armadilha dos IDs do Facebook.
+- **A logo do og-image é a variante clara** (`destaque-se-logo.png`, texto em
+  tinta). A escura tem o texto branco e sumiria no fundo creme.
+- Cuidado ao testar: o `serve -s` responde **200 com o index.html** para arquivo
+  inexistente. `curl` na `og-image.png` "funcionando" não prova nada — confira o
+  `content-type`.
+
+Depois do deploy, force o WhatsApp/Facebook a reler o `head` no
+[Sharing Debugger](https://developers.facebook.com/tools/debug/) — a prévia
+antiga fica em cache por dias.
+
 ### Onde estão os estilos
 | O que | Arquivo |
 |---|---|
@@ -354,6 +393,7 @@ compartilhados muda todas elas de uma vez.
 | nodemon causa EMFILE em produção | `docker-entrypoint.sh` usa `node dist/server.js` diretamente |
 | Traefik não carrega config JSON | Config em `.yaml` em `/etc/easypanel/traefik/config/` |
 | brands/ estava no .gitignore | Removido — pasta `brands/` agora versionada no git |
+| Login dizia "Copyright Atendechat - v 6.0.0" | `nomeEmpresa` no `frontend/package.json` virou `Destaque-se`. É de lá que sai o rodapé do Login (e o do Signup, hoje desligado) — não há texto fixo no componente. O `versionSystem` continua `6.0.0`, a versão do produto original |
 | "Conectar com Facebook" dava _App ID / Config ID ausentes_ | Build do frontend agora passa `REACT_APP_FACEBOOK_APP_ID` / `_CONFIG_ID` / `_GRAPH_VERSION` (passo 3) — ver 2026-07-17 |
 | Coexistência quebrava (o `/register` derrubava o app do celular) | Flag `officialCoexistence` pula o registro e usa `featureType: whatsapp_business_app_onboarding` — ver seção abaixo |
 | PDF/imagem gerados no backend não funcionam com puppeteer | A imagem é `node:20-alpine` **sem Chromium**. Use biblioteca JS pura (o módulo de O.S. usa `pdfkit`) — ver seção abaixo |
@@ -775,6 +815,125 @@ exato quando falha):
    **Mexa na configuração de Anúncios, nunca na do WhatsApp** — a do WhatsApp
    está amarrada ao `whatsapp_business_app_onboarding` e derruba a
    Coexistência, como já está avisado mais acima.
+
+---
+
+## Instagram Direct — canal nativo (2026-08-06)
+
+Canal `instagram` na conexão: fala **direto com a Meta** pela Instagram
+Messaging API, usando o mesmo app "Coex Destaque-se" que já atende o WhatsApp
+oficial. Não confundir com `channel: "hub"` + `hubChannel: "instagram"`, que
+passa pelo intermediário pago NotificaMe e continua existindo.
+
+- Recebimento: `services/InstagramServices/HandleInstagramWebhook.ts`.
+- Envio: `SendTextMessageInstagram.ts` / `SendMediaMessageInstagram.ts`,
+  plugados nos dispatchers de sempre (`SendWhatsAppMessage` / `SendWhatsAppMedia`).
+- Cliente HTTP: `instagramApi.ts`. Conexão: `InstagramConnectService.ts`
+  (`POST /instagram/accounts` e `POST /instagram/subscribe`).
+- Campos em `Whatsapps`: `instagramUserId` (conta profissional — é a chave que
+  liga o webhook à conexão), `instagramPageId`, `instagramAccessToken` (token
+  **da Página**) e `instagramUsername`.
+
+### O webhook é o MESMO endereço do WhatsApp
+
+A Meta manda tudo que o app assina para uma callback URL só, e distingue pelo
+`body.object`. Por isso o Instagram entra no `OfficialWebhookController`
+(`/webhooks`) e não numa rota nova: um segundo endereço exigiria um segundo
+app, e com ele uma segunda revisão da Meta do zero.
+
+O `WebHookController.ts` + `webHookRoutes.ts` que existiam desde o atendechat
+**foram removidos**: `handleMessage` estava comentado, a pasta
+`FacebookServices/` nunca existiu neste repo, filtravam por uma coluna
+(`facebookPageUserId`) que não existe no model e a rota não estava montada em
+lugar nenhum. Respondiam 200 e jogavam tudo fora.
+
+### O formato NÃO é o da Cloud API
+
+É Messenger Platform: `entry[].messaging[]`, não `entry[].changes[].value`.
+Consequências práticas:
+
+1. **Sem `messaging_product` no corpo do envio** — é `{recipient, message}`.
+2. **Mídia recebida não tem media id**: vem como URL pública já assinada do CDN
+   da Meta. Baixa-se direto (passando pelo `isSafePublicUrl`, como no Hub), sem
+   resolver `/{media-id}` como no WhatsApp.
+3. **Mídia enviada é por URL** — a Meta é quem busca o arquivo. Vale a mesma
+   regra da O.S.: o arquivo tem de estar na **raiz de `public/`**.
+4. **Anexo e legenda não cabem na mesma mensagem.** `message` leva ou `text` ou
+   `attachment`. Quando há legenda, ela sai como uma segunda mensagem — por
+   isso duas chamadas e dois registros em `SendMediaMessageInstagram`.
+
+### Três armadilhas
+
+1. **`is_echo` tem de ser descartado.** Toda mensagem que sai da conta volta
+   pelo webhook, inclusive a que o próprio CRM acabou de enviar e já gravou.
+   Sem o guard, cada envio aparece duas vezes na conversa.
+2. **Não existe fallback de "a única conexão cadastrada"**, diferente do canal
+   oficial do WhatsApp. Lá o fallback existe porque o botão "Testar" da Meta
+   manda um `phone_number_id` fictício; aqui o teste manda um id de conta real,
+   e um fallback só serviria para gravar a conversa de uma empresa dentro de
+   outra.
+3. **A inscrição da Página nos webhooks não é best-effort.** Roda no momento em
+   que o usuário escolhe a conta, e falha a conexão inteira se der errado. Sem
+   ela a conexão salva, o envio funciona e nada chega — falha que só apareceria
+   quando um cliente escrevesse, longe de quem clicou em conectar.
+
+### Janela de 24h, e não há template
+
+O Instagram **não tem HSM**. Passadas 24h da última mensagem do cliente a Meta
+recusa o envio e não existe forma de reabrir a conversa — nem pagando. Por isso
+o erro sobe como `AppError` em vez de ser engolido: o atendente precisa ver que
+a mensagem não saiu. O aviso também está na tela de conexão.
+
+`TEMPLATE_CHANNELS` no `TemplateModal` continua `["official", "iasolution"]` —
+não acrescente `instagram` ali.
+
+### O contato é um IGSID, não um telefone
+
+`Contact.number` guarda o IGSID (17 dígitos). Ele não bate com
+`^55\d{10,11}$`, então `brazilianNumberVariants` devolve só ele mesmo e **não
+há risco de colidir com o 9º dígito**. O nome vem de
+`fetchInstagramProfile` (`@usuario`); sem essa consulta o contato nasceria
+chamado pelos 17 dígitos.
+
+A mesma pessoa no WhatsApp e no Instagram vira **dois contatos**. É o correto —
+não há identificador comum —, mas o cliente vai ver dois cards.
+
+### Build arg novo (obrigatório)
+
+```
+--build-arg REACT_APP_FACEBOOK_INSTAGRAM_CONFIG_ID=<id da configuração de Instagram>
+```
+
+**São TRÊS configurações de login agora, e não se misturam:**
+
+| Variável | Configuração | Ativos |
+|---|---|---|
+| `REACT_APP_FACEBOOK_CONFIG_ID` | Conexão do WhatsApp (Coexistência) | WABA e números |
+| `REACT_APP_FACEBOOK_ADS_CONFIG_ID` | Contas de anúncios | Portfólio e contas de anúncios |
+| `REACT_APP_FACEBOOK_INSTAGRAM_CONFIG_ID` | Instagram Direct | Páginas e contas do Instagram |
+
+Sem o arg, o botão "Conectar com Facebook" do Instagram avisa que o Config ID
+está ausente — mesmo guard do WhatsApp. O backend não ganha variável nova:
+reusa `FACEBOOK_APP_ID` / `FACEBOOK_APP_SECRET` / `FACEBOOK_GRAPH_VERSION`.
+
+### Falta na Meta para funcionar
+
+O código está pronto e loga o motivo exato quando falha. Na Meta ainda é preciso:
+
+1. Criar a **configuração de login de Instagram** pedindo `instagram_basic`,
+   `instagram_manage_messages`, `pages_show_list`, `pages_manage_metadata` e
+   `business_management`.
+   **Mexa nessa configuração, nunca na do WhatsApp** — a do WhatsApp está
+   amarrada ao `whatsapp_business_app_onboarding` e derruba a Coexistência.
+2. Assinar o objeto **Instagram** nos Webhooks do app, com o field `messages`
+   (a mesma callback `https://api2.destaqueseagora.com.br/webhooks`).
+3. **App Review** para `instagram_manage_messages` — sem Advanced Access, só
+   contas com papel no app conseguem conversar. É o gargalo real, igual ao
+   `whatsapp_business_manage_events` das conversões.
+
+Pré-requisito do cliente: conta **Comercial ou de Criador**, vinculada a uma
+Página do Facebook que ele administre, e com "Permitir acesso a mensagens" ligado
+nas configurações de privacidade do Instagram.
 
 ---
 

@@ -1,12 +1,18 @@
 import { Request, Response } from "express";
 import Whatsapp from "../models/Whatsapp";
 import HandleOfficialWebhook from "../services/WABAServices/HandleOfficialWebhook";
+import HandleInstagramWebhook from "../services/InstagramServices/HandleInstagramWebhook";
 import { logger } from "../utils/logger";
 
 /**
- * Webhook da API Oficial do WhatsApp (Meta Cloud API).
- * Nome próprio (OfficialWebhookController) para não colidir com o
- * WebHookController genérico do Facebook (Messenger/Instagram) já existente.
+ * Callback URL única do nosso app na Meta (/webhooks).
+ *
+ * A Meta manda TUDO que o app assina para o mesmo endereço, e distingue a
+ * origem pelo `body.object`. Por isso o Instagram entra aqui e não numa rota
+ * própria: um segundo endereço exigiria um segundo app.
+ *
+ *   whatsapp_business_account → Cloud API do WhatsApp (+ Coexistência)
+ *   instagram                 → Instagram Direct
  */
 
 /**
@@ -43,7 +49,7 @@ export const index = async (req: Request, res: Response): Promise<Response> => {
 
 /**
  * Recebimento de eventos (POST). Trata o canal oficial do WhatsApp
- * (whatsapp_business_account).
+ * (whatsapp_business_account) e o Instagram Direct (instagram).
  */
 export const webHook = async (
   req: Request,
@@ -88,6 +94,22 @@ export const webHook = async (
       return res.status(200).json({ message: "EVENT_RECEIVED" });
     }
 
+    // Instagram Direct. A estrutura é a do Messenger Platform (entry[].messaging),
+    // não a da Cloud API (entry[].changes) — por isso a entry inteira vai para o
+    // handler, em vez de um `change.value`.
+    if (body.object === "instagram") {
+      if (Array.isArray(body.entry)) {
+        body.entry.forEach((entry: any) => {
+          HandleInstagramWebhook(entry).catch(err =>
+            logger.error(`HandleInstagramWebhook error: ${err}`)
+          );
+        });
+      }
+
+      return res.status(200).json({ message: "EVENT_RECEIVED" });
+    }
+
+    logger.info(`Webhook da Meta: object "${body.object}" não tratado`);
     return res.status(404).json({ message: body });
   } catch (error) {
     logger.error(`OfficialWebhookController error: ${error}`);

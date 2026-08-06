@@ -27,6 +27,13 @@ interface DispatchParams {
    * saber que um humano assumiu a conversa fora do CRM.
    */
   source?: "crm" | "smb_app";
+  /**
+   * Nome do canal no payload que vai ao agente. O Instagram nativo reusa este
+   * dispatcher em vez de ter o próprio: a regra de qual integração disparar e
+   * a normalização do mediaUrl abaixo são as mesmas, e duas cópias divergiriam
+   * justamente no que é silencioso.
+   */
+  channel?: string;
 }
 
 /**
@@ -44,7 +51,8 @@ const DispatchOfficialIntegration = async ({
   contact,
   message,
   raw,
-  source = "crm"
+  source = "crm",
+  channel = "official"
 }: DispatchParams): Promise<void> => {
   try {
     const integrationId =
@@ -81,7 +89,7 @@ const DispatchOfficialIntegration = async ({
       : undefined;
 
     const payload = {
-      channel: "official",
+      channel,
       companyId: whatsapp.companyId,
       whatsappId: whatsapp.id,
       ticketId: ticket?.id,

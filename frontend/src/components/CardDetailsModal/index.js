@@ -23,6 +23,8 @@ const CHANNEL_LABEL = {
   official: "Oficial",
   baileys: "WhatsApp",
   hub: "Hub",
+  instagram: "Instagram",
+  uazapi: "uazapi",
 };
 
 const formatBRL = (v) =>

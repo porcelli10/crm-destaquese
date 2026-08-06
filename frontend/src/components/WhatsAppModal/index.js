@@ -136,6 +136,11 @@ const WhatsAppModal = ({ open, onClose, whatsAppId }) => {
     hubToken: "",
     hubChannel: "whatsapp",
     hubFrom: "",
+    // Canal Instagram Direct nativo (Graph API da Meta)
+    instagramUserId: "",
+    instagramPageId: "",
+    instagramAccessToken: "",
+    instagramUsername: "",
     // Canal iaSolution Hub (WhatsApp Cloud API)
     iasolutionToken: "",
     // Canal uazapi: exibir mensagens de grupo no CRM (nunca vão ao agente)
@@ -155,6 +160,11 @@ const WhatsAppModal = ({ open, onClose, whatsAppId }) => {
   // whatsAppId (edição de conexão já existente), define se escondemos os campos
   // de credencial — que só interessam a quem preenche manualmente.
   const [fbConnected, setFbConnected] = useState(false);
+  // Contas do Instagram devolvidas pelo login. Fica com mais de um item quando
+  // o usuário administra várias Páginas com Instagram vinculado — aí ele
+  // escolhe qual conectar.
+  const [igAccounts, setIgAccounts] = useState([]);
+  const [igLoading, setIgLoading] = useState(false);
 
   // Inicia o Embedded Signup da Meta: abre o popup do Facebook, captura o
   // waba_id/phone_number_id e o authorization code, envia ao backend para
@@ -292,6 +302,93 @@ const WhatsAppModal = ({ open, onClose, whatsAppId }) => {
     }
   };
 
+  // Aplica a conta escolhida no formulário. A inscrição nos webhooks acontece
+  // AQUI, e não no salvar: se a Página não puder ser inscrita, a conexão
+  // receberia mensagem nenhuma, e o usuário só descobriria quando um cliente
+  // escrevesse. Melhor falhar na frente de quem clicou em conectar.
+  const applyInstagramAccount = async (account, setFieldValue, currentName) => {
+    setIgLoading(true);
+    try {
+      await api.post("/instagram/subscribe", {
+        pageId: account.instagramPageId,
+        accessToken: account.instagramAccessToken,
+      });
+
+      setFieldValue("channel", "instagram");
+      setFieldValue("instagramUserId", account.instagramUserId);
+      setFieldValue("instagramPageId", account.instagramPageId);
+      setFieldValue("instagramAccessToken", account.instagramAccessToken);
+      setFieldValue("instagramUsername", account.instagramUsername || "");
+      if (account.suggestedName && !currentName) {
+        setFieldValue("name", account.suggestedName);
+      }
+      setIgAccounts([]);
+      toast.success(
+        "Instagram conectado! Revise os dados e salve a conexão."
+      );
+    } catch (err) {
+      toastError(err);
+    } finally {
+      setIgLoading(false);
+    }
+  };
+
+  // Login do Instagram. Usa uma configuração de login PRÓPRIA
+  // (REACT_APP_FACEBOOK_INSTAGRAM_CONFIG_ID) — a do WhatsApp está amarrada ao
+  // featureType whatsapp_business_app_onboarding e mexer nela arrisca a
+  // Coexistência, que é o fluxo capaz de desconectar o app do celular do
+  // cliente. Nunca reaproveite uma pela outra.
+  const handleInstagramConnect = async (setFieldValue, currentName) => {
+    const appId = process.env.REACT_APP_FACEBOOK_APP_ID;
+    const configId = process.env.REACT_APP_FACEBOOK_INSTAGRAM_CONFIG_ID;
+    if (!appId || !configId) {
+      toast.error(
+        "Conexão do Instagram não configurada (App ID / Config ID de Instagram ausentes no frontend)."
+      );
+      return;
+    }
+
+    setIgLoading(true);
+
+    try {
+      const FB = await loadFacebookSdk();
+
+      // O SDK rejeita callback async — mesma armadilha do Embedded Signup.
+      const onLogin = (response) => {
+        const code = response?.authResponse?.code;
+        if (!code) {
+          setIgLoading(false);
+          toast.error("Conexão cancelada ou não autorizada.");
+          return;
+        }
+        (async () => {
+          try {
+            const { data } = await api.post("/instagram/accounts", { code });
+            if (data.length === 1) {
+              await applyInstagramAccount(data[0], setFieldValue, currentName);
+              return;
+            }
+            // Mais de uma conta: quem escolhe é o usuário.
+            setIgAccounts(data);
+          } catch (err) {
+            toastError(err);
+          } finally {
+            setIgLoading(false);
+          }
+        })();
+      };
+
+      FB.login(onLogin, {
+        config_id: configId,
+        response_type: "code",
+        override_default_response_type: true,
+      });
+    } catch (err) {
+      setIgLoading(false);
+      toast.error(err.message || "Erro ao iniciar a conexão do Instagram.");
+    }
+  };
+
     useEffect(() => {
       const fetchSession = async () => {
         if (!whatsAppId) return;
@@ -382,6 +479,7 @@ const WhatsAppModal = ({ open, onClose, whatsAppId }) => {
 	  setSelectedQueueId(null);
     setSelectedQueueIds([]);
     setFbConnected(false);
+    setIgAccounts([]);
   };
 
   return (
@@ -461,6 +559,7 @@ const WhatsAppModal = ({ open, onClose, whatsAppId }) => {
                     {/* Baileys (QR Code) desativado temporariamente — reativar removendo o comentario abaixo */}
                     {/* <MenuItem value="baileys">WhatsApp (QR Code)</MenuItem> */}
                     <MenuItem value="official">WhatsApp API Oficial (Meta Cloud)</MenuItem>
+                    <MenuItem value="instagram">Instagram Direct (Meta)</MenuItem>
                     <MenuItem value="hub">Hub NotificaMe (WhatsApp / Facebook / Instagram)</MenuItem>
                     <MenuItem value="iasolution">iaSolution Hub (WhatsApp)</MenuItem>
                     <MenuItem value="uazapi">WhatsApp (uazapi — QR Code)</MenuItem>
@@ -622,6 +721,112 @@ const WhatsAppModal = ({ open, onClose, whatsAppId }) => {
                         helperText="Cole esta URL no campo Callback URL do webhook do app na Meta."
                       />
                     </div>
+                  </>
+                )}
+                {values.channel === "instagram" && (
+                  <>
+                    <div
+                      style={{
+                        border: "1px solid #682EE3",
+                        borderRadius: 8,
+                        padding: "12px 16px",
+                        margin: "8px 0 4px",
+                        textAlign: "center",
+                      }}
+                    >
+                      <p style={{ margin: "0 0 8px", fontSize: 13 }}>
+                        Conecte o Instagram Direct pelo Facebook. A conta
+                        precisa ser <b>Comercial ou de Criador</b> e estar
+                        vinculada a uma <b>Página do Facebook</b> que você
+                        administre.
+                      </p>
+                      <p
+                        style={{
+                          margin: "0 0 8px",
+                          fontSize: 11,
+                          color: "#888",
+                        }}
+                      >
+                        Atenção: o Instagram não tem template. Só é possível
+                        responder dentro de <b>24h</b> desde a última mensagem
+                        do cliente — passado esse prazo, não há como reabrir a
+                        conversa.
+                      </p>
+                      <Button
+                        onClick={() =>
+                          handleInstagramConnect(setFieldValue, values.name)
+                        }
+                        color="primary"
+                        variant="contained"
+                        disabled={igLoading}
+                      >
+                        {igLoading
+                          ? "Conectando..."
+                          : values.instagramUserId
+                          ? "Conectar outra conta"
+                          : "Conectar com Facebook"}
+                      </Button>
+                    </div>
+
+                    {igAccounts.length > 1 && (
+                      <FormControl margin="dense" variant="outlined" fullWidth>
+                        <InputLabel id="ig-account-select-label">
+                          Escolha a conta do Instagram
+                        </InputLabel>
+                        <Select
+                          labelId="ig-account-select-label"
+                          id="ig-account-select"
+                          label="Escolha a conta do Instagram"
+                          value=""
+                          onChange={(e) => {
+                            const account = igAccounts.find(
+                              (a) => a.instagramUserId === e.target.value
+                            );
+                            if (account) {
+                              applyInstagramAccount(
+                                account,
+                                setFieldValue,
+                                values.name
+                              );
+                            }
+                          }}
+                        >
+                          {igAccounts.map((account) => (
+                            <MenuItem
+                              key={account.instagramUserId}
+                              value={account.instagramUserId}
+                            >
+                              {account.instagramUsername
+                                ? `@${account.instagramUsername}`
+                                : account.instagramUserId}
+                              {account.instagramPageName
+                                ? ` — ${account.instagramPageName}`
+                                : ""}
+                            </MenuItem>
+                          ))}
+                        </Select>
+                      </FormControl>
+                    )}
+
+                    {values.instagramUserId && (
+                      <div>
+                        <TextField
+                          label="Conta conectada"
+                          value={
+                            values.instagramUsername
+                              ? `@${values.instagramUsername} (${values.instagramUserId})`
+                              : values.instagramUserId
+                          }
+                          fullWidth
+                          variant="outlined"
+                          margin="dense"
+                          InputProps={{ readOnly: true }}
+                          helperText={`Página do Facebook: ${
+                            values.instagramPageId || "—"
+                          }`}
+                        />
+                      </div>
+                    )}
                   </>
                 )}
                 {values.channel === "hub" && (

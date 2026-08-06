@@ -13,6 +13,7 @@ import SendMediaMessageOfficial from "../WABAServices/SendMediaMessageOfficial";
 import SendMediaMessageHub from "../HubServices/SendMediaMessageHub";
 import SendMediaMessageIaSolution from "../IaSolutionServices/SendMediaMessageIaSolution";
 import SendMediaMessageUazapi from "../UazapiServices/SendMediaMessageUazapi";
+import SendMediaMessageInstagram from "../InstagramServices/SendMediaMessageInstagram";
 
 interface Request {
   media: Express.Multer.File;
@@ -132,6 +133,12 @@ const SendWhatsAppMedia = async ({
   // Canal Hub NotificaMe (WhatsApp/Facebook/Instagram): envia via SDK do Hub
   if (ticket.whatsapp?.channel === "hub") {
     await SendMediaMessageHub({ media, ticket, body });
+    return {} as WAMessage;
+  }
+
+  // Canal Instagram Direct nativo (Graph API da Meta)
+  if (ticket.whatsapp?.channel === "instagram") {
+    await SendMediaMessageInstagram({ media, ticket, body });
     return {} as WAMessage;
   }
 

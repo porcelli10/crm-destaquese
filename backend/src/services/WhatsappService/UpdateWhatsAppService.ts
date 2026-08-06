@@ -37,6 +37,10 @@ interface WhatsappData {
   hubToken?: string;
   hubChannel?: string;
   hubFrom?: string;
+  instagramUserId?: string;
+  instagramPageId?: string;
+  instagramAccessToken?: string;
+  instagramUsername?: string;
   iasolutionToken?: string;
   importGroups?: boolean;
 }
@@ -94,6 +98,10 @@ const UpdateWhatsAppService = async ({
     hubToken,
     hubChannel,
     hubFrom,
+    instagramUserId,
+    instagramPageId,
+    instagramAccessToken,
+    instagramUsername,
     iasolutionToken,
     importGroups
   } = whatsappData;
@@ -156,6 +164,10 @@ const UpdateWhatsAppService = async ({
     hubToken,
     hubChannel,
     hubFrom,
+    instagramUserId,
+    instagramPageId,
+    instagramAccessToken,
+    instagramUsername,
     iasolutionToken,
     importGroups
   });

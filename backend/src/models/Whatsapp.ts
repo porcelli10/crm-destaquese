@@ -124,6 +124,26 @@ class Whatsapp extends Model<Whatsapp> {
   @Column
   hubFrom: string;
 
+  // Instagram Direct nativo (Graph API da Meta) — usados quando
+  // channel === "instagram". Não confundir com hubChannel === "instagram",
+  // que passa pelo intermediário NotificaMe.
+  //
+  // Id da conta profissional do Instagram: é o `entry.id` do webhook e o
+  // `{ig-user-id}` da rota de envio.
+  @Column
+  instagramUserId: string;
+
+  // Página do Facebook vinculada. O token abaixo é o token DELA, e é nela que
+  // o app é inscrito para receber os webhooks.
+  @Column
+  instagramPageId: string;
+
+  @Column(DataType.TEXT)
+  instagramAccessToken: string;
+
+  @Column
+  instagramUsername: string;
+
   // Token do canal iaSolution Hub — usado quando channel === "iasolution"
   @Column(DataType.TEXT)
   iasolutionToken: string;

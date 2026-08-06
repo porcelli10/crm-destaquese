@@ -1,0 +1,83 @@
+import * as Sentry from "@sentry/node";
+import AppError from "../../errors/AppError";
+import Ticket from "../../models/Ticket";
+import Whatsapp from "../../models/Whatsapp";
+import formatBody from "../../helpers/Mustache";
+import CreateMessageService from "../MessageServices/CreateMessageService";
+import DispatchOfficialIntegration from "../WABAServices/DispatchOfficialIntegration";
+import { sendInstagramText } from "./instagramApi";
+
+interface Request {
+  body: string;
+  ticket: Ticket;
+}
+
+/**
+ * Envia uma mensagem de texto pelo Instagram Direct e persiste o registro
+ * localmente. O echo (`is_echo`) chega pelo webhook depois, mas é descartado
+ * lá — quem grava a mensagem enviada é aqui.
+ *
+ * JANELA DE 24H, SEM SAÍDA: diferente do WhatsApp, o Instagram não tem
+ * template. Passadas 24h desde a última mensagem do cliente, a Meta recusa o
+ * envio (erro #10) e não existe forma de reabrir a conversa — nem pagando.
+ * Por isso o erro sobe como AppError em vez de ser engolido: o atendente
+ * precisa ver que a mensagem não saiu, senão fica esperando resposta de uma
+ * mensagem que nunca chegou.
+ */
+const SendTextMessageInstagram = async ({
+  body,
+  ticket
+}: Request): Promise<void> => {
+  // ticket.whatsapp do ShowTicketService não traz o token por segurança.
+  const whatsapp = await Whatsapp.findByPk(ticket.whatsappId);
+
+  if (!whatsapp) {
+    throw new AppError("ERR_SENDING_WAPP_MSG");
+  }
+
+  const formattedBody = formatBody(body, ticket.contact);
+
+  try {
+    const messageId = await sendInstagramText({
+      whatsapp,
+      to: ticket.contact.number,
+      body: formattedBody
+    });
+
+    await CreateMessageService({
+      messageData: {
+        id: messageId || `${new Date().getTime()}_ig`,
+        ticketId: ticket.id,
+        body: formattedBody,
+        fromMe: true,
+        read: true,
+        mediaType: "conversation",
+        ack: 1
+      },
+      companyId: ticket.companyId
+    });
+
+    await ticket.update({ lastMessage: formattedBody });
+
+    await DispatchOfficialIntegration({
+      whatsapp,
+      ticket,
+      message: {
+        id: messageId,
+        body: formattedBody,
+        fromMe: true,
+        mediaType: "conversation"
+      },
+      channel: "instagram"
+    });
+  } catch (err: any) {
+    Sentry.captureException(err);
+    console.log(
+      "SendTextMessageInstagram error:",
+      err?.response?.data || err?.message || err
+    );
+    throw new AppError("ERR_SENDING_WAPP_MSG");
+  }
+};
+
+export default SendTextMessageInstagram;

@@ -61,6 +61,8 @@ const CHANNEL_LABEL = {
   official: "Oficial",
   baileys: "WhatsApp",
   hub: "Hub",
+  instagram: "Instagram",
+  uazapi: "uazapi",
 };
 
 // "há 3d", "há 2h", "há 15min", "agora"

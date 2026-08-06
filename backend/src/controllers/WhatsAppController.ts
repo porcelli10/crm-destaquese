@@ -42,6 +42,10 @@ interface WhatsappData {
   hubToken?: string;
   hubChannel?: string;
   hubFrom?: string;
+  instagramUserId?: string;
+  instagramPageId?: string;
+  instagramAccessToken?: string;
+  instagramUsername?: string;
   iasolutionToken?: string;
   importGroups?: boolean;
 }
@@ -87,6 +91,10 @@ export const store = async (req: Request, res: Response): Promise<Response> => {
     hubToken,
     hubChannel,
     hubFrom,
+    instagramUserId,
+    instagramPageId,
+    instagramAccessToken,
+    instagramUsername,
     iasolutionToken,
     importGroups
   }: WhatsappData = req.body;
@@ -121,6 +129,10 @@ export const store = async (req: Request, res: Response): Promise<Response> => {
     hubToken,
     hubChannel,
     hubFrom,
+    instagramUserId,
+    instagramPageId,
+    instagramAccessToken,
+    instagramUsername,
     iasolutionToken,
     importGroups
   });

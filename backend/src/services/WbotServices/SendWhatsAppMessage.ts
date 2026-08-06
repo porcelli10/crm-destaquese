@@ -11,6 +11,7 @@ import SendTextMessageOfficial from "../WABAServices/SendTextMessageOfficial";
 import SendTextMessageHub from "../HubServices/SendTextMessageHub";
 import SendTextMessageIaSolution from "../IaSolutionServices/SendTextMessageIaSolution";
 import SendTextMessageUazapi from "../UazapiServices/SendTextMessageUazapi";
+import SendTextMessageInstagram from "../InstagramServices/SendTextMessageInstagram";
 
 interface Request {
   body: string;
@@ -32,6 +33,12 @@ const SendWhatsAppMessage = async ({
   // Canal Hub NotificaMe (WhatsApp/Facebook/Instagram): envia via SDK do Hub
   if (ticket.whatsapp?.channel === "hub") {
     await SendTextMessageHub({ body, ticket });
+    return {} as WAMessage;
+  }
+
+  // Canal Instagram Direct nativo (Graph API da Meta)
+  if (ticket.whatsapp?.channel === "instagram") {
+    await SendTextMessageInstagram({ body, ticket });
     return {} as WAMessage;
   }
 

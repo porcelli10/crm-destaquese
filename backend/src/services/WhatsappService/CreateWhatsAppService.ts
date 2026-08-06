@@ -38,6 +38,10 @@ interface Request {
   hubToken?: string;
   hubChannel?: string;
   hubFrom?: string;
+  instagramUserId?: string;
+  instagramPageId?: string;
+  instagramAccessToken?: string;
+  instagramUsername?: string;
   iasolutionToken?: string;
   uazapiToken?: string;
   uazapiInstanceId?: string;
@@ -81,6 +85,10 @@ const CreateWhatsAppService = async ({
   hubToken = null,
   hubChannel = null,
   hubFrom = null,
+  instagramUserId = null,
+  instagramPageId = null,
+  instagramAccessToken = null,
+  instagramUsername = null,
   iasolutionToken = null,
   uazapiToken = null,
   uazapiInstanceId = null,
@@ -208,6 +216,10 @@ const CreateWhatsAppService = async ({
       hubToken,
       hubChannel,
       hubFrom,
+      instagramUserId,
+      instagramPageId,
+      instagramAccessToken,
+      instagramUsername,
       iasolutionToken,
       uazapiToken,
       uazapiInstanceId,

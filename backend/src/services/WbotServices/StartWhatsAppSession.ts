@@ -18,12 +18,14 @@ export const StartWhatsAppSession = async (
     return;
   }
 
-  // Canais baseados em token (API Oficial Meta Cloud, Hub NotificaMe e
-  // iaSolution): não há sessão Baileys nem QR Code, marcamos CONNECTED direto.
+  // Canais baseados em token (API Oficial Meta Cloud, Hub NotificaMe,
+  // iaSolution e Instagram Direct): não há sessão Baileys nem QR Code,
+  // marcamos CONNECTED direto.
   if (
     whatsapp.channel === "official" ||
     whatsapp.channel === "hub" ||
-    whatsapp.channel === "iasolution"
+    whatsapp.channel === "iasolution" ||
+    whatsapp.channel === "instagram"
   ) {
     await whatsapp.update({ status: "CONNECTED", qrcode: "" });
     const ioOfficial = getIO();
