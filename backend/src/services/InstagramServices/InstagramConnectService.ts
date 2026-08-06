@@ -234,33 +234,134 @@ const trocarCodigoPorTokenCurto = async (
   return { accessToken: data.access_token, userId: String(data.user_id || "") };
 };
 
-/** Troca o token de 1h por um de 60 dias. Sem isto a conexão morre na hora. */
+/**
+ * Troca o token de 1h por um de 60 dias. Sem isto a conexão morre na hora.
+ *
+ * TEMPORÁRIO — CASCATA DE VARIANTES. Assim que o log disser qual funciona,
+ * isto vira uma chamada só. Não deixe a cascata virar permanente: quatro
+ * requisições onde bastaria uma é lentidão e ruído no log.
+ *
+ * Por que existe: a variante 1 é EXATAMENTE o que a doc da Meta especifica
+ * (conferido em developers.facebook.com/docs/instagram-platform/reference/access_token),
+ * e mesmo assim ela responde `#100 Unsupported request - method type: get` com
+ * um token IGAA real. O diagnóstico mostrou que todos os parâmetros saem certos
+ * — o que muda é o TIPO da exceção: token falso volta como `OAuthException`
+ * (#190), token IGAA válido volta como `IGApiException` (#100). São handlers
+ * diferentes do lado da Meta: com token válido a requisição é roteada para a
+ * API do Instagram, e lá o GET nesse nó não existe.
+ *
+ * Cada variante custa uma ida ao usuário para reautorizar se testada sozinha.
+ * O usuário já reautorizou três vezes — testar as quatro numa tentativa só é
+ * respeitar o tempo dele.
+ */
+interface VarianteTroca {
+  nome: string;
+  executar: () => Promise<any>;
+}
+
 const trocarPorTokenLongo = async (
   shortToken: string
 ): Promise<{ accessToken: string; expiresAt: Date }> => {
-  const url = `${GRAPH_BASE}/access_token`;
-  const { data } = await comEtapa("token de 60 dias", url, () =>
-    axios.get(url, {
-      params: {
-        grant_type: "ig_exchange_token",
-        client_secret: getAppSecret(),
-        access_token: shortToken
-      },
-      timeout: 30000
-    })
-  );
+  const versao = getInstagramApiVersion();
 
-  if (!data?.access_token) {
-    throw new AppError(
-      "O Instagram não devolveu o token de longa duração.",
-      400
-    );
+  const variantes: VarianteTroca[] = [
+    {
+      // 1. O que a doc manda. Falha hoje com IGApiException #100.
+      nome: "GET sem versao",
+      executar: () =>
+        axios.get(`${GRAPH_BASE}/access_token`, {
+          params: {
+            grant_type: "ig_exchange_token",
+            client_secret: getAppSecret(),
+            access_token: shortToken
+          },
+          timeout: 30000
+        })
+    },
+    {
+      // 2. Com prefixo de versão: se o roteamento para a API do Instagram é o
+      //    problema, o caminho versionado cai no handler versionado.
+      nome: "GET com versao",
+      executar: () =>
+        axios.get(`${GRAPH_BASE}/${versao}/access_token`, {
+          params: {
+            grant_type: "ig_exchange_token",
+            client_secret: getAppSecret(),
+            access_token: shortToken
+          },
+          timeout: 30000
+        })
+    },
+    {
+      // 3. A mensagem de erro reclama do MÉTODO. Vale testar o óbvio.
+      nome: "POST sem versao",
+      executar: () =>
+        axios.post(
+          `${GRAPH_BASE}/access_token`,
+          new URLSearchParams({
+            grant_type: "ig_exchange_token",
+            client_secret: getAppSecret(),
+            access_token: shortToken
+          }),
+          {
+            headers: { "Content-Type": "application/x-www-form-urlencoded" },
+            timeout: 30000
+          }
+        )
+    },
+    {
+      // 4. Token no cabeçalho em vez da query — é como o resto do nosso código
+      //    fala com a Graph do Instagram (ver instagramApi.ts).
+      nome: "GET com Bearer",
+      executar: () =>
+        axios.get(`${GRAPH_BASE}/access_token`, {
+          params: {
+            grant_type: "ig_exchange_token",
+            client_secret: getAppSecret()
+          },
+          headers: { Authorization: `Bearer ${shortToken}` },
+          timeout: 30000
+        })
+    }
+  ];
+
+  const falhas: string[] = [];
+
+  for (const variante of variantes) {
+    try {
+      const { data } = await variante.executar();
+      if (data?.access_token) {
+        logger.info(
+          `Instagram [token de 60 dias] VARIANTE QUE FUNCIONOU: "${variante.nome}" (expires_in=${data.expires_in}). Simplifique trocarPorTokenLongo para só ela.`
+        );
+        return {
+          accessToken: data.access_token,
+          expiresAt: calcularExpiracao(data.expires_in)
+        };
+      }
+      falhas.push(`${variante.nome}: 200 sem access_token`);
+    } catch (err: any) {
+      const meta = err?.response?.data?.error;
+      falhas.push(
+        `${variante.nome}: ${
+          meta
+            ? `${meta.type} #${meta.code} ${meta.message}`
+            : err?.message || String(err)
+        }`
+      );
+    }
   }
 
-  return {
-    accessToken: data.access_token,
-    expiresAt: calcularExpiracao(data.expires_in)
-  };
+  logger.error(
+    `Instagram [token de 60 dias] as ${variantes.length} variantes falharam:\n  - ${falhas.join(
+      "\n  - "
+    )}`
+  );
+
+  throw new AppError(
+    "O Instagram recusou a troca pelo token de longa duração. O motivo exato de cada tentativa está no log do servidor.",
+    400
+  );
 };
 
 /**
