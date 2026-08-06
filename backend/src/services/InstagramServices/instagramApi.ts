@@ -171,13 +171,34 @@ export const subscribeInstagramAccount = async (
   instagramUserId: string,
   accessToken: string
 ): Promise<void> => {
-  await axios.post(
-    `${GRAPH_BASE}/${getInstagramApiVersion()}/${instagramUserId}/subscribed_apps`,
-    {},
-    {
-      params: { subscribed_fields: "messages" },
-      headers: { Authorization: `Bearer ${accessToken}` },
-      timeout: 30000
+  // Tenta sem versão e com versão. Medido em produção em 2026-08-06, um token
+  // IGAA válido levou `IGApiException #100 Unsupported request` em toda chamada
+  // a graph.instagram.com, inclusive nos caminhos documentados — enquanto a
+  // causa (do lado da Meta) não estiver identificada, não dá para saber qual
+  // forma do caminho este app aceita. O erro que sobe é o da ÚLTIMA tentativa.
+  const caminhos = [
+    `${GRAPH_BASE}/${instagramUserId}/subscribed_apps`,
+    `${GRAPH_BASE}/${getInstagramApiVersion()}/${instagramUserId}/subscribed_apps`
+  ];
+
+  let ultimoErro: any;
+
+  for (const url of caminhos) {
+    try {
+      await axios.post(
+        url,
+        {},
+        {
+          params: { subscribed_fields: "messages" },
+          headers: { Authorization: `Bearer ${accessToken}` },
+          timeout: 30000
+        }
+      );
+      return;
+    } catch (err) {
+      ultimoErro = err;
     }
-  );
+  }
+
+  throw ultimoErro;
 };

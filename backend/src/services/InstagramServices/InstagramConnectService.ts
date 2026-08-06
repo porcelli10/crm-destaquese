@@ -345,30 +345,76 @@ interface PerfilDaConta {
   instagramUsername: string | null;
 }
 
+/**
+ * Descobre a conta autorizada. **Não pode falhar a conexão**, porque não
+ * precisa: a resposta da troca do `code` já traz o `user_id`, e é ele que a
+ * rota de envio e o webhook usam. O `/me` só acrescenta o `@usuario`, que é
+ * cosmético — sem ele a conexão nasce com o id no lugar do nome.
+ *
+ * Sondamos três caminhos porque, medido em produção em 2026-08-06, um token
+ * IGAA válido levou `IGApiException #100 Unsupported request` em TODA chamada
+ * a `graph.instagram.com` — inclusive `/v21.0/me`, que é o caminho documentado.
+ * Enquanto a causa (do lado da Meta) não está identificada, tentar as três e
+ * registrar o resultado de cada uma custa 3 requisições e evita mais uma
+ * rodada de reautorização do usuário a cada palpite.
+ */
 const buscarPerfilDaConta = async (
-  accessToken: string
+  accessToken: string,
+  userIdDoLogin: string
 ): Promise<PerfilDaConta> => {
-  const url = `${GRAPH_BASE}/${getInstagramApiVersion()}/me`;
-  const { data } = await comEtapa("perfil da conta", url, () =>
-    axios.get(url, {
-      params: { fields: "user_id,username,name" },
-      headers: { Authorization: `Bearer ${accessToken}` },
-      timeout: 30000
-    })
-  );
+  const versao = getInstagramApiVersion();
 
-  const userId = String(data?.user_id || data?.id || "");
-  if (!userId) {
+  const caminhos = [
+    { nome: "/me sem versao", url: `${GRAPH_BASE}/me` },
+    { nome: "/me com versao", url: `${GRAPH_BASE}/${versao}/me` },
+    { nome: "/{user_id} sem versao", url: `${GRAPH_BASE}/${userIdDoLogin}` }
+  ];
+
+  const falhas: string[] = [];
+
+  for (const caminho of caminhos) {
+    if (caminho.url.endsWith("/")) continue;
+    try {
+      const { data } = await axios.get(caminho.url, {
+        params: { fields: "user_id,username" },
+        headers: { Authorization: `Bearer ${accessToken}` },
+        timeout: 30000
+      });
+
+      const userId = String(data?.user_id || data?.id || "");
+      if (userId) {
+        logger.info(
+          `Instagram: perfil lido por "${caminho.nome}" — @${data?.username || "sem username"} (${userId})`
+        );
+        return {
+          instagramUserId: userId,
+          instagramAppScopedId: String(data?.id || ""),
+          instagramUsername: data?.username || null
+        };
+      }
+      falhas.push(`${caminho.nome}: 200 sem id`);
+    } catch (err: any) {
+      falhas.push(`${caminho.nome}: ${descreverErroMeta(err)}`);
+    }
+  }
+
+  if (!userIdDoLogin) {
     throw new AppError(
       "Não foi possível identificar a conta do Instagram autorizada.",
       400
     );
   }
 
+  logger.warn(
+    `Instagram: nenhum caminho de perfil respondeu — usando o user_id do login (${userIdDoLogin}).\n` +
+      `  Tentativas: ${falhas.join(" | ")}\n` +
+      `  A conexão nasce sem o @usuario; isso é cosmético e não impede enviar nem receber.`
+  );
+
   return {
-    instagramUserId: userId,
-    instagramAppScopedId: String(data?.id || ""),
-    instagramUsername: data?.username || null
+    instagramUserId: userIdDoLogin,
+    instagramAppScopedId: "",
+    instagramUsername: null
   };
 };
 
@@ -405,7 +451,7 @@ export const ConectarInstagramService = async (
 
   const curto = await trocarCodigoPorTokenCurto(code);
   const longo = await promoverToken(curto.accessToken);
-  const perfil = await buscarPerfilDaConta(longo.accessToken);
+  const perfil = await buscarPerfilDaConta(longo.accessToken, curto.userId);
 
   await comEtapa(
     "inscricao no webhook",
