@@ -5,7 +5,10 @@ import AppError from "../errors/AppError";
 import Whatsapp from "../models/Whatsapp";
 import ShowTicketService from "../services/TicketServices/ShowTicketService";
 import SendTemplateMessageOfficial from "../services/WABAServices/SendTemplateMessageOfficial";
-import { listOfficialTemplates } from "../services/WABAServices/whatsappOfficialApi";
+import {
+  listOfficialTemplates,
+  createOfficialTemplate
+} from "../services/WABAServices/whatsappOfficialApi";
 import SendTemplateMessageIaSolution from "../services/IaSolutionServices/SendTemplateMessageIaSolution";
 import {
   listIaSolutionTemplates,
@@ -163,15 +166,26 @@ export const create = async (req: Request, res: Response): Promise<Response> => 
     throw new AppError("ERR_NO_WAPP_FOUND", 404);
   }
 
-  if (whatsapp.channel !== "iasolution") {
+  if (!TEMPLATE_CHANNELS.includes(whatsapp.channel)) {
+    throw new AppError("Conexão não suporta criação de templates", 400);
+  }
+
+  // Template pertence à WABA, não ao número. Sem o id da conta o POST iria para
+  // /undefined/message_templates e voltaria um erro da Meta sem relação com a causa.
+  if (whatsapp.channel === "official" && !whatsapp.officialWabaId) {
     throw new AppError(
-      "Criação de template pelo painel disponível apenas para conexões iaSolution. Para o canal oficial, use o Gerenciador da Meta.",
+      "A conexão oficial não tem o id da conta do WhatsApp (WABA) gravado. Reconecte a conexão pelo Facebook para criar templates.",
       400
     );
   }
 
   try {
-    const template = await createIaSolutionTemplate({
+    const createTemplate =
+      whatsapp.channel === "iasolution"
+        ? createIaSolutionTemplate
+        : createOfficialTemplate;
+
+    const template = await createTemplate({
       whatsapp,
       name,
       category,

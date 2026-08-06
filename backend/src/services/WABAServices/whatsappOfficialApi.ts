@@ -53,6 +53,50 @@ export const sendOfficialText = async ({
   return data?.messages?.[0]?.id;
 };
 
+interface CreateTemplateParams {
+  whatsapp: Whatsapp;
+  /** minúsculas, números e _ — a Meta recusa qualquer outra coisa */
+  name: string;
+  /** UTILITY | MARKETING */
+  category: string;
+  /** código do idioma, ex: pt_BR */
+  language: string;
+  /** HEADER/BODY/FOOTER/BUTTONS no formato da Graph API */
+  components: any[];
+}
+
+/**
+ * Cria um message template na WABA. O template nasce PENDING e só pode ser
+ * enviado depois que a Meta aprovar — não há como forçar.
+ *
+ * O endereço é a WABA (officialWabaId), não o phone number id: templates
+ * pertencem à conta, e todos os números dela os compartilham.
+ */
+export const createOfficialTemplate = async ({
+  whatsapp,
+  name,
+  category,
+  language,
+  components
+}: CreateTemplateParams): Promise<any> => {
+  const client = buildClient(whatsapp);
+  const { data } = await client.post(
+    `/${whatsapp.officialWabaId}/message_templates`,
+    { name, category, language, components }
+  );
+
+  // a Meta devolve { id, status, category }; normalizamos para o formato que o
+  // CRM já usa ao listar, para a tela não precisar saber de onde veio.
+  return {
+    id: data?.id,
+    name,
+    language,
+    category: data?.category || category,
+    status: data?.status || "PENDING",
+    components
+  };
+};
+
 interface SendTemplateParams {
   whatsapp: Whatsapp;
   to: string;

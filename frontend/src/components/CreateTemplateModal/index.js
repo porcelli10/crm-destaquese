@@ -69,10 +69,10 @@ const CreateTemplateModal = ({ open, onClose, onCreated }) => {
     const fetchConnections = async () => {
       try {
         const { data } = await api.get("/official-connections");
-        // criação de template só é suportada em conexões iaSolution
-        const iaConns = (data || []).filter((c) => c.channel === "iasolution");
-        setConnections(iaConns);
-        if (iaConns.length === 1) setWhatsappId(iaConns[0].id);
+        // a rota já devolve só os canais que suportam template (official e iaSolution)
+        const conns = data || [];
+        setConnections(conns);
+        if (conns.length === 1) setWhatsappId(conns[0].id);
       } catch (err) {
         toastError(err);
       }
@@ -146,20 +146,21 @@ const CreateTemplateModal = ({ open, onClose, onCreated }) => {
       <DialogTitle>Criar template</DialogTitle>
       <DialogContent dividers>
         <FormControl variant="outlined" fullWidth className={classes.field}>
-          <InputLabel>Conexão (iaSolution)</InputLabel>
+          <InputLabel>Conexão</InputLabel>
           <Select
             value={whatsappId}
             onChange={(e) => setWhatsappId(e.target.value)}
-            label="Conexão (iaSolution)"
+            label="Conexão"
           >
             {connections.length === 0 && (
               <MenuItem value="" disabled>
-                Nenhuma conexão iaSolution encontrada
+                Nenhuma conexão com suporte a template encontrada
               </MenuItem>
             )}
             {connections.map((conn) => (
               <MenuItem key={conn.id} value={conn.id}>
                 {conn.name}
+                {conn.displayPhoneNumber ? ` — ${conn.displayPhoneNumber}` : ""}
               </MenuItem>
             ))}
           </Select>
