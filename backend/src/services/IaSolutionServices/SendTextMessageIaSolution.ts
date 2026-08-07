@@ -1,6 +1,7 @@
 import * as Sentry from "@sentry/node";
 import AppError from "../../errors/AppError";
 import Ticket from "../../models/Ticket";
+import { AutorDaMensagem, camposDoAutor } from "../../helpers/autorDaMensagem";
 import Whatsapp from "../../models/Whatsapp";
 import formatBody from "../../helpers/Mustache";
 import CreateMessageService from "../MessageServices/CreateMessageService";
@@ -9,6 +10,8 @@ import { sendIaSolutionText } from "./iaSolutionApi";
 interface Request {
   body: string;
   ticket: Ticket;
+  /** quem está mandando — ver SendWhatsAppMessage */
+  autor?: AutorDaMensagem;
 }
 
 /**
@@ -17,7 +20,8 @@ interface Request {
  */
 const SendTextMessageIaSolution = async ({
   body,
-  ticket
+  ticket,
+  autor
 }: Request): Promise<void> => {
   // Busca a conexão completa (o ticket.whatsapp do ShowTicketService pode não
   // trazer o token por segurança).
@@ -43,6 +47,7 @@ const SendTextMessageIaSolution = async ({
         ticketId: ticket.id,
         body: formattedBody,
         fromMe: true,
+        ...camposDoAutor(autor),
         read: true,
         mediaType: "conversation",
         ack: 1

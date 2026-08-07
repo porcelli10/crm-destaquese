@@ -17,6 +17,7 @@ import UpdateTicketService from "../services/TicketServices/UpdateTicketService"
 import DeleteWhatsAppMessage from "../services/WbotServices/DeleteWhatsAppMessage";
 import SendWhatsAppMedia from "../services/WbotServices/SendWhatsAppMedia";
 import SendWhatsAppMessage from "../services/WbotServices/SendWhatsAppMessage";
+import { autorUsuario, AUTOR_IA } from "../helpers/autorDaMensagem";
 import CheckContactNumber from "../services/WbotServices/CheckNumber";
 import CheckIsValidContact from "../services/WbotServices/CheckIsValidContact";
 import GetProfilePicUrl from "../services/WbotServices/GetProfilePicUrl";
@@ -72,13 +73,22 @@ export const store = async (req: Request, res: Response): Promise<Response> => {
   SetTicketMessagesAsRead(ticket);
 
   if (medias) {
+    // Quem chegou até aqui passou pelo isAuth: é uma PESSOA escrevendo no
+    // painel. É esta a única origem que sabe qual atendente foi.
+    const autor = autorUsuario(Number(req.user?.id));
+
     await Promise.all(
       medias.map(async (media: Express.Multer.File, index) => {
-        await SendWhatsAppMedia({ media, ticket, body: Array.isArray(body) ? body[index] : body });
+        await SendWhatsAppMedia({ media, ticket, body: Array.isArray(body) ? body[index] : body, autor });
       })
     );
   } else {
-    const send = await SendWhatsAppMessage({ body, ticket, quotedMsg });
+    const send = await SendWhatsAppMessage({
+      body,
+      ticket,
+      quotedMsg,
+      autor: autorUsuario(Number(req.user?.id))
+    });
   }
 
   return res.send();
@@ -148,7 +158,7 @@ export const send = async (req: Request, res: Response): Promise<Response> => {
           // helper Baileys-only (helpers/SendMessage), então enviamos direto
           // pelo sender que trata o canal correto.
           if (whatsapp.channel !== "baileys") {
-            await SendWhatsAppMedia({ media, ticket, body });
+            await SendWhatsAppMedia({ media, ticket, body, autor: AUTOR_IA });
             return;
           }
           await req.app.get("queues").messageQueue.add(
@@ -167,7 +177,14 @@ export const send = async (req: Request, res: Response): Promise<Response> => {
         })
       );
     } else {
-      await SendWhatsAppMessage({ body: formatBody(body, contact), ticket });
+      // Esta rota é autenticada pelo TOKEN DA CONEXÃO, não por sessão de
+      // usuário: quem entra por aqui é o agente de IA. É o que separa, na
+      // conversa, a resposta automática da resposta de uma pessoa.
+      await SendWhatsAppMessage({
+        body: formatBody(body, contact),
+        ticket,
+        autor: AUTOR_IA
+      });
 
       await ticket.update({
         lastMessage: body,

@@ -7,6 +7,7 @@ import ffmpegPath from "@ffmpeg-installer/ffmpeg";
 import AppError from "../../errors/AppError";
 import GetTicketWbot from "../../helpers/GetTicketWbot";
 import Ticket from "../../models/Ticket";
+import { AutorDaMensagem } from "../../helpers/autorDaMensagem";
 import { lookup } from "mime-types";
 import formatBody from "../../helpers/Mustache";
 import SendMediaMessageOfficial from "../WABAServices/SendMediaMessageOfficial";
@@ -19,6 +20,8 @@ interface Request {
   media: Express.Multer.File;
   ticket: Ticket;
   body?: string;
+  /** quem está mandando — ver SendWhatsAppMessage */
+  autor?: AutorDaMensagem;
 }
 
 const publicFolder = path.resolve(__dirname, "..", "..", "..", "public");
@@ -122,35 +125,36 @@ export const getMessageOptions = async (
 const SendWhatsAppMedia = async ({
   media,
   ticket,
-  body
+  body,
+  autor
 }: Request): Promise<WAMessage> => {
   // Canal oficial (Meta Cloud API): envia via Graph API e persiste localmente
   if (ticket.whatsapp?.channel === "official") {
-    await SendMediaMessageOfficial({ media, ticket, body });
+    await SendMediaMessageOfficial({ media, ticket, body, autor });
     return {} as WAMessage;
   }
 
   // Canal Hub NotificaMe (WhatsApp/Facebook/Instagram): envia via SDK do Hub
   if (ticket.whatsapp?.channel === "hub") {
-    await SendMediaMessageHub({ media, ticket, body });
+    await SendMediaMessageHub({ media, ticket, body, autor });
     return {} as WAMessage;
   }
 
   // Canal Instagram Direct nativo (Graph API da Meta)
   if (ticket.whatsapp?.channel === "instagram") {
-    await SendMediaMessageInstagram({ media, ticket, body });
+    await SendMediaMessageInstagram({ media, ticket, body, autor });
     return {} as WAMessage;
   }
 
   // Canal iaSolution Hub (WhatsApp Cloud API): envia via API REST do iaSolution
   if (ticket.whatsapp?.channel === "iasolution") {
-    await SendMediaMessageIaSolution({ media, ticket, body });
+    await SendMediaMessageIaSolution({ media, ticket, body, autor });
     return {} as WAMessage;
   }
 
   // Canal uazapi (uazapiGO): envia via API REST do uazapi
   if (ticket.whatsapp?.channel === "uazapi") {
-    await SendMediaMessageUazapi({ media, ticket, body });
+    await SendMediaMessageUazapi({ media, ticket, body, autor });
     return {} as WAMessage;
   }
 

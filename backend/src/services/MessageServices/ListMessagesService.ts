@@ -5,6 +5,7 @@ import Message from "../../models/Message";
 import Ticket from "../../models/Ticket";
 import ShowTicketService from "../TicketServices/ShowTicketService";
 import Queue from "../../models/Queue";
+import User from "../../models/User";
 
 interface Request {
   ticketId: string;
@@ -65,6 +66,13 @@ const ListMessagesService = async ({
       {
         model: Queue,
         as: "queue"
+      },
+      {
+        // Só o nome: a conversa precisa dizer QUEM respondeu, e nada mais do
+        // usuário tem por que trafegar junto de cada mensagem.
+        model: User,
+        as: "user",
+        attributes: ["id", "name"]
       }
     ],
     offset,

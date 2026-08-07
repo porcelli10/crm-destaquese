@@ -1216,6 +1216,56 @@ de qual empresa é a conexão, que é justamente a proteção descrita abaixo.
 
 ---
 
+## Quem respondeu cada mensagem (2026-08-07)
+
+`Messages.origin` + `Messages.userId`. Antes disto o banco **não registrava
+autoria em lugar nenhum** — o Dashboard e os Relatórios inferem "IA" por
+`Tickets.userId IS NULL`, que é uma aproximação no nível do ATENDIMENTO e não
+serve para dizer, mensagem a mensagem, se quem respondeu foi uma pessoa.
+
+| `origin` | quem | onde é definido |
+|---|---|---|
+| `user` | pessoa, pelo CRM (o `userId` diz quem) | `MessageController.store` |
+| `phone` | pessoa, pelo app do celular | `HandleOfficialWebhook` (eco da Coexistência) |
+| `ai` | o agente de IA | `MessageController.send` (`/api/messages/send`) |
+| `system` | campanha, O.S., agendamento | reservado |
+| NULO | anterior a 2026-08-07 | — |
+
+**Nulo tem de continuar existindo.** As 21 mil mensagens já no banco não têm
+como ser classificadas depois do fato; preencher qualquer valor nelas seria
+inventar histórico. A tela mostra selo só onde há certeza.
+
+### O selo aparece só na resposta humana
+
+`components/MessageAuthorBadge`: ícone de pessoa (CRM, com o nome no tooltip)
+ou de celular. **IA e sistema não ganham marca nenhuma** — nesta operação 92%
+dos atendimentos não têm atendente humano, então a resposta humana é a exceção,
+e é a exceção que precisa se destacar. Marcar as duas encheria a conversa de
+ícone e não distinguiria nada.
+
+### Como a autoria viaja
+
+`helpers/autorDaMensagem.ts` define o tipo e os atalhos (`autorUsuario`,
+`AUTOR_IA`, `AUTOR_CELULAR`, `AUTOR_SISTEMA`). O objeto atravessa
+`SendWhatsAppMessage`/`SendWhatsAppMedia` até os 10 senders de canal, que o
+espalham no `messageData` com `camposDoAutor(autor)`.
+
+`camposDoAutor` devolve `{}` quando não há autor, de propósito: gravar
+`origin: null` explicitamente por cima de um valor existente apagaria a
+autoria numa regravação.
+
+### A ressalva do Baileys
+
+`phone` só é distinguível no canal `official`, onde a Coexistência entrega o
+eco do celular num field próprio (`smb_message_echoes`). **No Baileys a
+mensagem enviada pelo CRM e a enviada pelo celular voltam pelo mesmo eco** e
+seriam indistinguíveis. Não afeta esta operação: medido em 2026-08-07, 100%
+das 3.966 mensagens enviadas em 7 dias saíram pelo canal oficial, e não há
+nenhuma conexão Baileys cadastrada. Se um dia houver, o `origin` dessas
+mensagens nasce nulo — o que é honesto.
+
+---
+
 ## Campanhas por SMS (2026-08-07) — etapa 1
 
 Revenda: a conta no provedor é **da plataforma** (credenciais no servidor,

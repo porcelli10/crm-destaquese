@@ -1,6 +1,7 @@
 import * as Sentry from "@sentry/node";
 import AppError from "../../errors/AppError";
 import Ticket from "../../models/Ticket";
+import { AutorDaMensagem, camposDoAutor } from "../../helpers/autorDaMensagem";
 import Whatsapp from "../../models/Whatsapp";
 import formatBody from "../../helpers/Mustache";
 import CreateMessageService from "../MessageServices/CreateMessageService";
@@ -9,6 +10,8 @@ import { sendText } from "./uazapiApi";
 interface Request {
   body: string;
   ticket: Ticket;
+  /** quem está mandando — ver SendWhatsAppMessage */
+  autor?: AutorDaMensagem;
 }
 
 /**
@@ -17,7 +20,8 @@ interface Request {
  */
 const SendTextMessageUazapi = async ({
   body,
-  ticket
+  ticket,
+  autor
 }: Request): Promise<void> => {
   const whatsapp = await Whatsapp.findByPk(ticket.whatsappId);
 
@@ -46,6 +50,7 @@ const SendTextMessageUazapi = async ({
         ticketId: ticket.id,
         body: formattedBody,
         fromMe: true,
+        ...camposDoAutor(autor),
         read: true,
         mediaType: "conversation",
         // /send/text retornou sucesso (com messageid) → mensagem ENVIADA:

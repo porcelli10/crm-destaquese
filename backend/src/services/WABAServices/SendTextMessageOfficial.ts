@@ -1,6 +1,7 @@
 import * as Sentry from "@sentry/node";
 import AppError from "../../errors/AppError";
 import Ticket from "../../models/Ticket";
+import { AutorDaMensagem, camposDoAutor } from "../../helpers/autorDaMensagem";
 import Whatsapp from "../../models/Whatsapp";
 import formatBody from "../../helpers/Mustache";
 import CreateMessageService from "../MessageServices/CreateMessageService";
@@ -10,6 +11,8 @@ import DispatchOfficialIntegration from "./DispatchOfficialIntegration";
 interface Request {
   body: string;
   ticket: Ticket;
+  /** quem está mandando — ver SendWhatsAppMessage */
+  autor?: AutorDaMensagem;
 }
 
 /**
@@ -19,7 +22,8 @@ interface Request {
  */
 const SendTextMessageOfficial = async ({
   body,
-  ticket
+  ticket,
+  autor
 }: Request): Promise<void> => {
   // Garante que temos as credenciais da conexão carregadas
   // Busca a conexão completa (o ticket.whatsapp do ShowTicketService não traz
@@ -45,6 +49,7 @@ const SendTextMessageOfficial = async ({
         ticketId: ticket.id,
         body: formattedBody,
         fromMe: true,
+        ...camposDoAutor(autor),
         read: true,
         mediaType: "conversation",
         ack: 1

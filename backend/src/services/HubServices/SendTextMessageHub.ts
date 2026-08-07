@@ -1,6 +1,7 @@
 import * as Sentry from "@sentry/node";
 import AppError from "../../errors/AppError";
 import Ticket from "../../models/Ticket";
+import { AutorDaMensagem, camposDoAutor } from "../../helpers/autorDaMensagem";
 import Whatsapp from "../../models/Whatsapp";
 import formatBody from "../../helpers/Mustache";
 import CreateMessageService from "../MessageServices/CreateMessageService";
@@ -9,6 +10,8 @@ import { getHubChannel, TextContent } from "./notificameHubClient";
 interface Request {
   body: string;
   ticket: Ticket;
+  /** quem está mandando — ver SendWhatsAppMessage */
+  autor?: AutorDaMensagem;
 }
 
 /**
@@ -16,7 +19,11 @@ interface Request {
  * e persiste o registro localmente — a API do Hub não devolve "echo" das
  * mensagens enviadas (assim como a Cloud API oficial).
  */
-const SendTextMessageHub = async ({ body, ticket }: Request): Promise<void> => {
+const SendTextMessageHub = async ({
+  body,
+  ticket,
+  autor
+}: Request): Promise<void> => {
   // Busca a conexão completa: o ticket.whatsapp do ShowTicketService pode não
   // trazer as credenciais do Hub.
   const whatsapp = await Whatsapp.findByPk(ticket.whatsappId);
@@ -45,6 +52,7 @@ const SendTextMessageHub = async ({ body, ticket }: Request): Promise<void> => {
         ticketId: ticket.id,
         body: formattedBody,
         fromMe: true,
+        ...camposDoAutor(autor),
         read: true,
         mediaType: "conversation",
         ack: 1

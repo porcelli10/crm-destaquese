@@ -9,6 +9,7 @@ import Whatsapp from "../../models/Whatsapp";
 import Message from "../../models/Message";
 import CreateOrUpdateContactService from "../ContactServices/CreateOrUpdateContactService";
 import FindOrCreateTicketService from "../TicketServices/FindOrCreateTicketService";
+import { AUTOR_CELULAR, camposDoAutor } from "../../helpers/autorDaMensagem";
 import CreateMessageService from "../MessageServices/CreateMessageService";
 import {
   downloadOfficialMedia,
@@ -293,7 +294,12 @@ const HandleOfficialWebhook = async (
             read: true,
             ack: 1,
             mediaType,
-            mediaUrl
+            mediaUrl,
+            // Eco da Coexistência: quem digitou foi uma PESSOA, no app do
+            // celular. É o único lugar do sistema onde isso é identificável —
+            // e é justamente a resposta que não aparece em lugar nenhum como
+            // trabalho humano, porque não passou pelo CRM.
+            ...camposDoAutor(AUTOR_CELULAR)
           },
           companyId
         });

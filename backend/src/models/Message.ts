@@ -14,6 +14,7 @@ import Contact from "./Contact";
 import Ticket from "./Ticket";
 import Company from "./Company";
 import Queue from "./Queue";
+import User from "./User";
 
 @Table
 class Message extends Model<Message> {
@@ -108,6 +109,25 @@ class Message extends Model<Message> {
   @Default(false)
   @Column
   isEdited: boolean;
+
+  /**
+   * Quem escreveu: `user` (pessoa pelo CRM), `phone` (pessoa pelo celular),
+   * `ai` (o agente), `system` (campanha, O.S., agendamento).
+   *
+   * **Nulo em mensagem anterior a 2026-08-07** — origem desconhecida, e assim
+   * deve ficar: classificar depois do fato seria inventar histórico. Ver a
+   * migration `20260807210000-add-origin-to-messages`.
+   */
+  @Column(DataType.STRING)
+  origin: string | null;
+
+  /** Preenchido só quando `origin === "user"`: qual atendente escreveu. */
+  @ForeignKey(() => User)
+  @Column
+  userId: number | null;
+
+  @BelongsTo(() => User)
+  user: User;
 }
 
 export default Message;

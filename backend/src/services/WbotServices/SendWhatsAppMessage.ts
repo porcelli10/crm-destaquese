@@ -5,6 +5,7 @@ import AppError from "../../errors/AppError";
 import GetTicketWbot from "../../helpers/GetTicketWbot";
 import Message from "../../models/Message";
 import Ticket from "../../models/Ticket";
+import { AutorDaMensagem } from "../../helpers/autorDaMensagem";
 
 import formatBody from "../../helpers/Mustache";
 import SendTextMessageOfficial from "../WABAServices/SendTextMessageOfficial";
@@ -17,40 +18,48 @@ interface Request {
   body: string;
   ticket: Ticket;
   quotedMsg?: Message;
+  /**
+   * Quem está mandando. Viaja daqui até o serviço que grava a `Message`, para
+   * a conversa poder mostrar que aquela resposta saiu de uma pessoa e não do
+   * agente de IA. Sem isso a mensagem nasce sem autoria — que é o que valia
+   * para tudo até 2026-08-07.
+   */
+  autor?: AutorDaMensagem;
 }
 
 const SendWhatsAppMessage = async ({
   body,
   ticket,
-  quotedMsg
+  quotedMsg,
+  autor
 }: Request): Promise<WAMessage> => {
   // Canal oficial (Meta Cloud API): envia via Graph API e persiste localmente
   if (ticket.whatsapp?.channel === "official") {
-    await SendTextMessageOfficial({ body, ticket });
+    await SendTextMessageOfficial({ body, ticket, autor });
     return {} as WAMessage;
   }
 
   // Canal Hub NotificaMe (WhatsApp/Facebook/Instagram): envia via SDK do Hub
   if (ticket.whatsapp?.channel === "hub") {
-    await SendTextMessageHub({ body, ticket });
+    await SendTextMessageHub({ body, ticket, autor });
     return {} as WAMessage;
   }
 
   // Canal Instagram Direct nativo (Graph API da Meta)
   if (ticket.whatsapp?.channel === "instagram") {
-    await SendTextMessageInstagram({ body, ticket });
+    await SendTextMessageInstagram({ body, ticket, autor });
     return {} as WAMessage;
   }
 
   // Canal iaSolution Hub (WhatsApp Cloud API): envia via API REST do iaSolution
   if (ticket.whatsapp?.channel === "iasolution") {
-    await SendTextMessageIaSolution({ body, ticket });
+    await SendTextMessageIaSolution({ body, ticket, autor });
     return {} as WAMessage;
   }
 
   // Canal uazapi (uazapiGO): envia via API REST do uazapi
   if (ticket.whatsapp?.channel === "uazapi") {
-    await SendTextMessageUazapi({ body, ticket });
+    await SendTextMessageUazapi({ body, ticket, autor });
     return {} as WAMessage;
   }
 

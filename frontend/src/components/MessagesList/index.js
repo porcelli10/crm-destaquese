@@ -22,6 +22,7 @@ import {
 } from "@material-ui/icons";
 
 import MarkdownWrapper from "../MarkdownWrapper";
+import MessageAuthorBadge from "../MessageAuthorBadge";
 import ModalImageCors from "../ModalImageCors";
 import MessageOptionsMenu from "../MessageOptionsMenu";
 import whatsBackground from "../../assets/wa-background.png";
@@ -798,6 +799,9 @@ const MessagesList = ({ ticket, ticketId, isGroup }) => {
                   <MarkdownWrapper>{message.mediaType === "locationMessage" ? null : message.body}</MarkdownWrapper>
                   <span className={classes.timestamp}>
 				    {message.isEdited && <span>{i18n.t("messagesList.edited")}</span>}
+                    {/* Antes da hora: o selo qualifica a mensagem, e depois do
+                        ack ele competiria com os tiques de entrega. */}
+                    <MessageAuthorBadge message={message} />
                     {format(parseISO(message.createdAt), "HH:mm")}
                     {renderMessageAck(message)}
                   </span>

@@ -2,6 +2,7 @@ import * as Sentry from "@sentry/node";
 import path from "path";
 import AppError from "../../errors/AppError";
 import Ticket from "../../models/Ticket";
+import { AutorDaMensagem, camposDoAutor } from "../../helpers/autorDaMensagem";
 import Whatsapp from "../../models/Whatsapp";
 import formatBody from "../../helpers/Mustache";
 import CreateMessageService from "../MessageServices/CreateMessageService";
@@ -11,6 +12,8 @@ interface Request {
   media: Express.Multer.File;
   ticket: Ticket;
   body?: string;
+  /** quem está mandando — ver SendWhatsAppMessage */
+  autor?: AutorDaMensagem;
 }
 
 /** Converte o mimetype no mediaType local usado na persistência. */
@@ -39,7 +42,8 @@ const resolveUazapiType = (mimetype: string): string => {
 const SendMediaMessageUazapi = async ({
   media,
   ticket,
-  body
+  body,
+  autor
 }: Request): Promise<void> => {
   const whatsapp = await Whatsapp.findByPk(ticket.whatsappId);
 
@@ -75,6 +79,7 @@ const SendMediaMessageUazapi = async ({
         ticketId: ticket.id,
         body: bodyMessage || media.originalname,
         fromMe: true,
+        ...camposDoAutor(autor),
         read: true,
         mediaType: localType,
         mediaUrl: fileName,

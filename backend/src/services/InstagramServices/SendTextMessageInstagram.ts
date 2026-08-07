@@ -1,6 +1,7 @@
 import * as Sentry from "@sentry/node";
 import AppError from "../../errors/AppError";
 import Ticket from "../../models/Ticket";
+import { AutorDaMensagem, camposDoAutor } from "../../helpers/autorDaMensagem";
 import Whatsapp from "../../models/Whatsapp";
 import formatBody from "../../helpers/Mustache";
 import CreateMessageService from "../MessageServices/CreateMessageService";
@@ -10,6 +11,8 @@ import { sendInstagramText } from "./instagramApi";
 interface Request {
   body: string;
   ticket: Ticket;
+  /** quem está mandando — ver SendWhatsAppMessage */
+  autor?: AutorDaMensagem;
 }
 
 /**
@@ -26,7 +29,8 @@ interface Request {
  */
 const SendTextMessageInstagram = async ({
   body,
-  ticket
+  ticket,
+  autor
 }: Request): Promise<void> => {
   // ticket.whatsapp do ShowTicketService não traz o token por segurança.
   const whatsapp = await Whatsapp.findByPk(ticket.whatsappId);
@@ -50,6 +54,7 @@ const SendTextMessageInstagram = async ({
         ticketId: ticket.id,
         body: formattedBody,
         fromMe: true,
+        ...camposDoAutor(autor),
         read: true,
         mediaType: "conversation",
         ack: 1
@@ -66,6 +71,7 @@ const SendTextMessageInstagram = async ({
         id: messageId,
         body: formattedBody,
         fromMe: true,
+        ...camposDoAutor(autor),
         mediaType: "conversation"
       },
       channel: "instagram"

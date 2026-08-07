@@ -2,6 +2,7 @@ import * as Sentry from "@sentry/node";
 import path from "path";
 import AppError from "../../errors/AppError";
 import Ticket from "../../models/Ticket";
+import { AutorDaMensagem, camposDoAutor } from "../../helpers/autorDaMensagem";
 import Whatsapp from "../../models/Whatsapp";
 import formatBody from "../../helpers/Mustache";
 import CreateMessageService from "../MessageServices/CreateMessageService";
@@ -16,6 +17,8 @@ interface Request {
   media: Express.Multer.File;
   ticket: Ticket;
   body?: string;
+  /** quem está mandando — ver SendWhatsAppMessage */
+  autor?: AutorDaMensagem;
 }
 
 /** Tipo guardado no CRM (o da Meta é outro vocabulário — ver instagramApi). */
@@ -43,7 +46,8 @@ const resolveLocalMediaType = (mimetype: string): string => {
 const SendMediaMessageInstagram = async ({
   media,
   ticket,
-  body
+  body,
+  autor
 }: Request): Promise<void> => {
   const whatsapp = await Whatsapp.findByPk(ticket.whatsappId);
 
@@ -70,6 +74,7 @@ const SendMediaMessageInstagram = async ({
         ticketId: ticket.id,
         body: media.originalname,
         fromMe: true,
+        ...camposDoAutor(autor),
         read: true,
         mediaType,
         mediaUrl: fileName,
@@ -87,6 +92,7 @@ const SendMediaMessageInstagram = async ({
         id: messageId,
         body: media.originalname,
         fromMe: true,
+        ...camposDoAutor(autor),
         mediaType,
         mediaUrl: fileName
       },
@@ -109,6 +115,7 @@ const SendMediaMessageInstagram = async ({
             ticketId: ticket.id,
             body: bodyMessage,
             fromMe: true,
+            ...camposDoAutor(autor),
             read: true,
             mediaType: "conversation",
             ack: 1
