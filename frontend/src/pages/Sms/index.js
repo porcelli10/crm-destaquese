@@ -31,6 +31,7 @@ import TableRowSkeleton from "../../components/TableRowSkeleton";
 import api from "../../services/api";
 import toastError from "../../errors/toastError";
 import { AuthContext } from "../../context/Auth/AuthContext";
+import SmsSegmentCounter from "../../components/SmsSegmentCounter";
 
 const useStyles = makeStyles(theme => ({
   area: {
@@ -94,6 +95,9 @@ const Sms = () => {
   const [carregando, setCarregando] = useState(true);
 
   const [novoNumero, setNovoNumero] = useState("");
+  const [envioNumero, setEnvioNumero] = useState("");
+  const [envioTexto, setEnvioTexto] = useState("");
+  const [enviando, setEnviando] = useState(false);
   const [creditoAberto, setCreditoAberto] = useState(false);
   const [creditoAlvo, setCreditoAlvo] = useState(null);
   const [creditoQtd, setCreditoQtd] = useState("");
@@ -128,6 +132,51 @@ const Sms = () => {
   useEffect(() => {
     carregar();
   }, [carregar]);
+
+  const podeEnviar = Boolean(saldo?.enabled && saldo?.providerReady);
+
+  /**
+   * O backend responde 200 mesmo recusando, com o motivo no corpo — "sem
+   * saldo", "descadastrado" e "o provedor recusou" precisam virar mensagens
+   * diferentes. Um erro genérico faria o usuário tentar de novo sem saber o
+   * que corrigir.
+   */
+  const handleEnviar = async () => {
+    setEnviando(true);
+    try {
+      const { data } = await api.post("/sms/send", {
+        number: envioNumero,
+        text: envioTexto,
+      });
+
+      if (data.ok) {
+        toast.success(
+          `SMS enviado (${data.segmentos} ${
+            data.segmentos === 1 ? "segmento" : "segmentos"
+          } debitados).`
+        );
+        setEnvioNumero("");
+        setEnvioTexto("");
+        carregar();
+      } else {
+        const motivos = {
+          numero_invalido: "Número inválido.",
+          descadastrado:
+            "Este número pediu para não receber SMS. Reative-o na lista abaixo se foi engano.",
+          sem_saldo: "Saldo insuficiente.",
+          limite_diario: "Limite diário atingido.",
+          desligado: "SMS não está ativo para esta empresa.",
+          recusado_pelo_provedor: `O provedor recusou: ${data.detalhe || "sem detalhe"}. O crédito foi estornado.`,
+        };
+        toast.error(motivos[data.motivo] || "Não foi possível enviar.");
+        carregar();
+      }
+    } catch (err) {
+      toastError(err);
+    } finally {
+      setEnviando(false);
+    }
+  };
 
   const handleDescadastrar = async () => {
     if (!novoNumero.trim()) return;
@@ -236,6 +285,74 @@ const Sms = () => {
             </Paper>
           </Grid>
         </Grid>
+
+        {/* Envio avulso ---------------------------------------------------- */}
+        {user?.profile === "admin" && (
+          <div className={classes.bloco}>
+            <Typography variant="subtitle1" gutterBottom>
+              <strong>Enviar um SMS</strong>
+            </Typography>
+            <Typography variant="body2" color="textSecondary" gutterBottom>
+              Para mandar um SMS único, sem montar campanha. Desconta do mesmo
+              saldo e aparece no extrato abaixo.
+            </Typography>
+
+            <Grid container spacing={2} alignItems="flex-start">
+              <Grid item xs={12} sm={4}>
+                <TextField
+                  fullWidth
+                  size="small"
+                  variant="outlined"
+                  label="Número"
+                  placeholder="5511999999999"
+                  value={envioNumero}
+                  onChange={e => setEnvioNumero(e.target.value)}
+                  disabled={!podeEnviar}
+                />
+              </Grid>
+              <Grid item xs={12} sm={8}>
+                <TextField
+                  fullWidth
+                  size="small"
+                  variant="outlined"
+                  label="Mensagem"
+                  multiline
+                  rows={3}
+                  value={envioTexto}
+                  onChange={e => setEnvioTexto(e.target.value)}
+                  disabled={!podeEnviar}
+                />
+                <SmsSegmentCounter text={envioTexto} />
+                <div style={{ marginTop: 8 }}>
+                  <Button
+                    variant="contained"
+                    color="primary"
+                    onClick={handleEnviar}
+                    disabled={
+                      !podeEnviar ||
+                      enviando ||
+                      !envioNumero.trim() ||
+                      !envioTexto.trim()
+                    }
+                  >
+                    {enviando ? "Enviando..." : "Enviar"}
+                  </Button>
+                  {!podeEnviar && (
+                    <Typography
+                      variant="caption"
+                      color="textSecondary"
+                      style={{ marginLeft: 12 }}
+                    >
+                      {saldo?.enabled
+                        ? "Provedor não configurado no servidor."
+                        : "SMS não contratado para esta empresa."}
+                    </Typography>
+                  )}
+                </div>
+              </Grid>
+            </Grid>
+          </div>
+        )}
 
         {/* Extrato -------------------------------------------------------- */}
         <div className={classes.bloco}>

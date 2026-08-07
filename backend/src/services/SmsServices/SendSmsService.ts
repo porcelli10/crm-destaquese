@@ -40,12 +40,15 @@ const SendSmsService = async ({
   companyId,
   numero,
   texto,
-  campaignId
+  campaignId,
+  origem
 }: {
   companyId: number;
   numero: string;
   texto: string;
   campaignId?: number | null;
+  /** aparece no extrato; usado pelo envio avulso para se distinguir da campanha */
+  origem?: string;
 }): Promise<ResultadoEnvioSms> => {
   const limpo = normalizar(numero);
 
@@ -66,7 +69,9 @@ const SendSmsService = async ({
     return { ok: false, motivo: "numero_invalido", detalhe: "mensagem vazia", segmentos: 0 };
   }
 
-  const descricao = `SMS para ${limpo}${campaignId ? ` (campanha ${campaignId})` : ""}`;
+  const descricao = `SMS para ${limpo}${
+    campaignId ? ` (campanha ${campaignId})` : origem ? ` (${origem})` : ""
+  }`;
 
   const debito = await debitar({
     companyId,

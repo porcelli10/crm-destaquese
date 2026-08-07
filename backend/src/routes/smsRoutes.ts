@@ -9,6 +9,7 @@ const smsRoutes = express.Router();
 smsRoutes.get("/sms/balance", isAuth, SmsController.saldo);
 smsRoutes.get("/sms/transactions", isAuth, SmsController.extrato);
 smsRoutes.post("/sms/preview", isAuth, SmsController.previa);
+smsRoutes.post("/sms/send", isAuth, SmsController.enviar);
 
 // Descadastro da própria lista (a permissão de admin é conferida no controller).
 smsRoutes.get("/sms/opt-outs", isAuth, SmsController.listarDescadastros);

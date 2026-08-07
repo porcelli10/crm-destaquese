@@ -18,6 +18,7 @@ import {
   normalizar
 } from "../services/SmsServices/SmsOptOutService";
 import { smsConfigurado, obterProvedor } from "../services/SmsServices/smsProvider";
+import SendSmsService from "../services/SmsServices/SendSmsService";
 
 /**
  * Saldo, extrato e descadastro de SMS.
@@ -118,6 +119,43 @@ export const previa = async (req: Request, res: Response): Promise<Response> => 
     contacts: destinatarios,
     totalSegments: contagem.segmentos * destinatarios
   });
+};
+
+/**
+ * Envio avulso: um número, uma mensagem.
+ *
+ * Passa pelo MESMO `SendSmsService` da campanha, e é isso que importa aqui:
+ * descadastro conferido, débito antes do envio, estorno se o provedor recusar
+ * e a linha no extrato. Um caminho de envio "simples" que pulasse essas etapas
+ * seria a porta pela qual o saldo fica negativo e um número descadastrado
+ * volta a receber.
+ *
+ * Admin apenas: cada clique gasta crédito que a empresa comprou.
+ */
+export const enviar = async (req: Request, res: Response): Promise<Response> => {
+  await exigirAdmin(req);
+  const { companyId } = req.user;
+  const { number, text } = req.body as { number: string; text: string };
+
+  if (!normalizar(number)) {
+    throw new AppError("Informe um número válido.", 400);
+  }
+
+  if (!String(text || "").trim()) {
+    throw new AppError("Escreva a mensagem.", 400);
+  }
+
+  const resultado = await SendSmsService({
+    companyId,
+    numero: number,
+    texto: text,
+    origem: "envio avulso"
+  });
+
+  // 200 mesmo na recusa, com o motivo no corpo: a tela precisa distinguir
+  // "sem saldo" de "descadastrado" de "o provedor recusou", e um 4xx genérico
+  // transformaria os três na mesma mensagem inútil.
+  return res.status(200).json(resultado);
 };
 
 /* ------------------------------------------------------------------ */
