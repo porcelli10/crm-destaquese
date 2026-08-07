@@ -45,6 +45,16 @@ class Campaign extends Model<Campaign> {
   @Column({ defaultValue: "INATIVA" })
   status: string; // INATIVA, PROGRAMADA, EM_ANDAMENTO, CANCELADA, FINALIZADA
 
+  /**
+   * Por qual meio a campanha dispara: "whatsapp" (Baileys, o de sempre) ou
+   * "sms". Default no banco, para que toda campanha já existente continue
+   * fazendo exatamente o que fazia.
+   *
+   * SMS não tem mídia: `mediaPath` e `fileListId` são ignorados nesse canal.
+   */
+  @Column({ defaultValue: "whatsapp" })
+  channel: string;
+
   @Column
   mediaPath: string;
 

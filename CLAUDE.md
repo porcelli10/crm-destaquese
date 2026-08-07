@@ -1216,6 +1216,107 @@ de qual empresa é a conexão, que é justamente a proteção descrita abaixo.
 
 ---
 
+## Campanhas por SMS (2026-08-07) — etapa 1
+
+Revenda: a conta no provedor é **da plataforma** (credenciais no servidor,
+nenhum cliente contrata nada por fora), e cada empresa tem um saldo em
+**segmentos** que a Destaque-se libera. Tela `/sms`, item na Administração.
+
+Etapa 1 = o motor. Crédito é liberado pelo super admin no painel; a compra por
+PIX é a etapa 2 e entra em `creditar()` sem mudar mais nada.
+
+### Segmento, não mensagem — e acento dobra a conta
+
+`helpers/smsSegments.ts`, com **12 testes**. Não é "dividir por 160":
+
+| | GSM-7 | UCS-2 |
+|---|---|---|
+| 1 segmento | 160 | **70** |
+| concatenado | 153/pedaço | 67/pedaço |
+
+**Um único caractere fora do GSM-03.38 joga a mensagem inteira para UCS-2.**
+"ã", "ç", "á", "õ", emoji e as aspas curvas que o Word insere sozinho fazem
+isso; "à", "é", "ü", "ñ", "ö" **não** fazem. Medido no teste: os mesmos 140
+caracteres custam **1 segmento sem acento e 3 com**.
+
+Errar isso não dá erro em lugar nenhum — a mensagem sai e a fatura vem o
+dobro. Por isso a conta tem **uma** implementação: o `POST /sms/preview` é o
+mesmo código que cobra, e o contador da tela pergunta a ele em vez de contar
+sozinho. Um contador próprio no frontend divergiria, e a divergência apareceria
+como "a tela disse 1 SMS e vieram 2 na fatura".
+
+### O débito é condicional, atômico e ANTES do envio
+
+`SmsBalanceService.debitar` faz `UPDATE ... WHERE balance >= N`. Zero linhas
+afetadas = sem saldo. **Não** troque por ler-comparar-gravar: o disparo de
+campanha roda N workers em paralelo sobre a mesma empresa, e a janela entre a
+leitura e a escrita produz saldo negativo — SMS que a Destaque-se pagou ao
+provedor e não recebeu do cliente.
+
+Debitar **antes** e estornar se o provedor recusar. Debitar depois perde
+dinheiro em toda falha de rede: o provedor entrega, a resposta se perde,
+ninguém cobra.
+
+A Comtele responde **200 mesmo recusando**, com `Success: false` no corpo.
+Tratar HTTP 200 como sucesso daria campanha "enviada" que nunca saiu, com o
+segmento debitado.
+
+### Teto diário protege a conta MASTER, não o cliente
+
+A conta no provedor é uma só. Um cliente disparando para lista comprada derruba
+a reputação dela e o SMS para para **todos os outros clientes junto**. Por isso
+`dailyLimit` por empresa (0 = sem teto) e o bloqueio global em `SmsOptOuts` com
+`companyId` nulo. Cliente novo começa com teto baixo.
+
+O consumo do dia conta débitos **menos estornos** — senão uma instabilidade do
+provedor derrubaria a campanha por "limite atingido".
+
+### Descadastro é obrigatório, e são duas camadas
+
+Anatel exige saída em envio publicitário; a LGPD dá o direito de revogar. Com
+`companyId` = descadastro daquele remetente. Com `companyId` **nulo** =
+bloqueio global da Destaque-se.
+
+O índice único é **parcial nos dois casos**: `(companyId, number)` não impede
+dois bloqueios globais do mesmo número, porque NULL nunca é igual a NULL.
+
+### Onde o disparador ramifica
+
+`queues.ts`, em `handleDispatchCampaign`, **antes** do `GetWhatsappWbot` — que
+derrubaria o disparo com "Wbot não encontrado" antes de chegar no envio.
+Campanha de SMS não passa perto do Baileys, não tem mídia e não tem lista de
+arquivos.
+
+Contato que falha **não** recebe `deliveredAt`. Marcar assim mesmo deixaria a
+campanha "100% concluída" com metade não enviada.
+
+### Provedor trocável, e um simulado
+
+`smsProvider.ts` tem uma interface e duas implementações: **Comtele** e
+**simulado**, que só registra no log. O simulado é o padrão quando
+`SMS_PROVIDER` não está definido — é ele que permite testar saldo, débito,
+estorno e extrato de ponta a ponta sem conta no provedor e sem gastar SMS.
+
+Trocar de fornecedor de SMS é rotina. Amarrar o CRM a um seria repetir o que a
+NotificaMe já representa no canal Hub.
+
+### Variáveis (backend apenas)
+
+```
+SMS_PROVIDER=comtele      # ou "simulado" (padrão) — nada é enviado de verdade
+SMS_API_KEY=...           # segredo, só no stack file da VPS
+```
+
+Sem elas o canal SMS aparece desabilitado na campanha, com o motivo na tela,
+em vez de deixar montar e falhar no disparo.
+
+### O que a etapa 1 NÃO faz
+
+Não recebe SMS (exigiria número dedicado), não manda mídia, não cobra do
+cliente dentro do sistema e não emite nota. A compra por PIX é a etapa 2.
+
+---
+
 ## Ordem de Serviço (O.S.)
 
 Módulo criado em 2026-07-27 (commit `92a5653`). Gera uma O.S. a partir de um

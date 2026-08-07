@@ -18,10 +18,20 @@ interface Data {
   message4?: string;
   message5?: string;
   fileListId: number;
+  /** "whatsapp" (padrão) ou "sms" */
+  channel?: string;
 }
+
+const CANAIS = ["whatsapp", "sms"];
 
 const UpdateService = async (data: Data, companyId: number): Promise<Campaign> => {
   const { id } = data;
+
+  // Mesma razão do CreateService: canal fora da lista cairia no ramo do
+  // WhatsApp calado, e a campanha sairia pelo meio errado.
+  if (data.channel && !CANAIS.includes(data.channel)) {
+    throw new AppError("Canal de campanha inválido.", 400);
+  }
 
   const record = await Campaign.findByPk(id);
 

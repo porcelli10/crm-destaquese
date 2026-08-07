@@ -14,6 +14,7 @@ import ContactListItem from "./models/ContactListItem";
 import { isEmpty, isNil, isArray } from "lodash";
 import CampaignSetting from "./models/CampaignSetting";
 import CampaignShipping from "./models/CampaignShipping";
+import SendSmsService from "./services/SmsServices/SendSmsService";
 import GetWhatsappWbot from "./helpers/GetWhatsappWbot";
 import sequelize from "./database";
 import { getMessageOptions } from "./services/WbotServices/SendWhatsAppMedia";
@@ -813,6 +814,58 @@ async function handlePrepareContact(job) {
   }
 }
 
+/**
+ * Dispara UM contato de uma campanha por SMS.
+ *
+ * Fica separado do caminho do WhatsApp de propósito: os dois não compartilham
+ * nada além de "pegar o CampaignShipping". SMS não tem wbot, não tem mídia,
+ * não tem lista de arquivos e cobra por segmento.
+ *
+ * Uma falha aqui NÃO derruba a campanha — cada contato é independente, e um
+ * número inválido no meio de uma lista de mil não pode parar os outros. O
+ * `SendSmsService` já não lança; o try/catch é para o inesperado.
+ */
+async function dispararCampanhaSms(campaignShippingId: number, campaign: any) {
+  const campaignShipping = await CampaignShipping.findByPk(campaignShippingId, {
+    include: [{ model: ContactListItem, as: "contact" }]
+  });
+
+  if (!campaignShipping) {
+    logger.error(`[🚨] - CampaignShipping ${campaignShippingId} não encontrado`);
+    return;
+  }
+
+  try {
+    const resultado = await SendSmsService({
+      companyId: campaign.companyId,
+      numero: campaignShipping.number,
+      texto: campaignShipping.message,
+      campaignId: campaign.id
+    });
+
+    if (resultado.ok) {
+      // `deliveredAt` é o que a tela usa para contar o progresso da campanha.
+      await campaignShipping.update({ deliveredAt: moment() });
+      logger.info(
+        `[sms] campanha ${campaign.id}: ${campaignShipping.number} enviado (${resultado.segmentos} segmento(s))`
+      );
+    } else {
+      // Sem `deliveredAt`: não entregue é não entregue. Marcar assim mesmo
+      // deixaria a campanha "100% concluída" com metade não enviada.
+      logger.warn(
+        `[sms] campanha ${campaign.id}: ${campaignShipping.number} NÃO enviado — ${resultado.motivo}${
+          resultado.detalhe ? ` (${resultado.detalhe})` : ""
+        }`
+      );
+    }
+  } catch (err: any) {
+    Sentry.captureException(err);
+    logger.error(
+      `[sms] campanha ${campaign.id}: erro inesperado em ${campaignShipping.number} — ${err.message}`
+    );
+  }
+}
+
 async function handleDispatchCampaign(job) {
   try {
     const { data } = job;
@@ -823,6 +876,15 @@ async function handleDispatchCampaign(job) {
     const campaign = await getCampaign(campaignId);
     if (!campaign) {
       logger.error(`[🚨] - Campanha ${campaignId} não encontrada`);
+      return;
+    }
+
+    // Campanha por SMS sai por outro caminho e termina aqui: nada abaixo se
+    // aplica. Não há wbot, não há mídia, não há lista de arquivos — e o
+    // `GetWhatsappWbot` logo abaixo derrubaria o disparo com "Wbot não
+    // encontrado" antes mesmo de chegar no envio.
+    if (campaign.channel === "sms") {
+      await dispararCampanhaSms(campaignShippingId, campaign);
       return;
     }
 

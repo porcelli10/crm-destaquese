@@ -17,7 +17,11 @@ interface Data {
   message4?: string;
   message5?: string;
   fileListId: number;
+  /** "whatsapp" (padrão) ou "sms" */
+  channel?: string;
 }
+
+const CANAIS = ["whatsapp", "sms"];
 
 const CreateService = async (data: Data): Promise<Campaign> => {
   const { name } = data;
@@ -32,6 +36,13 @@ const CreateService = async (data: Data): Promise<Campaign> => {
     await ticketnoteSchema.validate({ name });
   } catch (err: any) {
     throw new AppError(err.message);
+  }
+
+  // Canal desconhecido não pode chegar ao banco: o disparador ramifica por
+  // igualdade exata, e um valor fora da lista cairia no ramo do WhatsApp sem
+  // ninguém perceber — a campanha sairia pelo meio errado.
+  if (data.channel && !CANAIS.includes(data.channel)) {
+    throw new AppError("Canal de campanha inválido.", 400);
   }
 
   if (data.scheduledAt != null && data.scheduledAt != "") {

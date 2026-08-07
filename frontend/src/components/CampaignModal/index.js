@@ -35,6 +35,7 @@ import {
 } from "@material-ui/core";
 import { AuthContext } from "../../context/Auth/AuthContext";
 import ConfirmationModal from "../ConfirmationModal";
+import SmsSegmentCounter from "../SmsSegmentCounter";
 
 const useStyles = makeStyles((theme) => ({
   root: {
@@ -105,6 +106,7 @@ const CampaignModal = ({
     whatsappId: "",
     contactListId: "",
     tagListId: "Nenhuma",
+    channel: "whatsapp",
     companyId,
   };
 
@@ -117,6 +119,24 @@ const CampaignModal = ({
   const [campaignEditable, setCampaignEditable] = useState(true);
   const attachmentFile = useRef(null);
   const [tagLists, setTagLists] = useState([]);
+  const [saldoSms, setSaldoSms] = useState(null);
+
+  // SMS só aparece como opção para quem contratou E com o provedor
+  // configurado no servidor. Oferecer o canal e falhar no disparo seria pior
+  // do que não oferecer.
+  const smsAtivo = Boolean(saldoSms?.enabled && saldoSms?.providerReady);
+
+  useEffect(() => {
+    if (!open) return;
+    (async () => {
+      try {
+        const { data } = await api.get("/sms/balance");
+        setSaldoSms(data);
+      } catch (err) {
+        setSaldoSms(null);
+      }
+    })();
+  }, [open]);
 
   useEffect(() => {
     return () => {
@@ -265,21 +285,31 @@ const CampaignModal = ({
     }
   };
 
-  const renderMessageField = (identifier) => {
+  const renderMessageField = (identifier, values) => {
     return (
-      <Field
-        as={TextField}
-        id={identifier}
-        name={identifier}
-        fullWidth
-        rows={5}
-        label={i18n.t(`campaigns.dialog.form.${identifier}`)}
-        placeholder={i18n.t("campaigns.dialog.form.messagePlaceholder")}
-        multiline={true}
-        variant="outlined"
-        helperText={i18n.t("campaigns.dialog.form.helper")}
-        disabled={!campaignEditable && campaign.status !== "CANCELADA"}
-      />
+      <>
+        <Field
+          as={TextField}
+          id={identifier}
+          name={identifier}
+          fullWidth
+          rows={5}
+          label={i18n.t(`campaigns.dialog.form.${identifier}`)}
+          placeholder={i18n.t("campaigns.dialog.form.messagePlaceholder")}
+          multiline={true}
+          variant="outlined"
+          helperText={i18n.t("campaigns.dialog.form.helper")}
+          disabled={!campaignEditable && campaign.status !== "CANCELADA"}
+        />
+        {/* Só no SMS: é o único canal em que cada caractere a mais custa
+            dinheiro, e o custo precisa aparecer ANTES do disparo. */}
+        {values?.channel === "sms" && (
+          <SmsSegmentCounter
+            text={values[identifier] || ""}
+            contactListId={values.contactListId}
+          />
+        )}
+      </>
     );
   };
 
@@ -437,11 +467,41 @@ const CampaignModal = ({
                     </FormControl>
                   </Grid>
                   <Grid xs={12} md={4} item>
+                    {/* Canal antes da conexão de propósito: escolher SMS
+                        torna a conexão irrelevante, e perguntar primeiro o que
+                        depois some é o que confunde. */}
                     <FormControl
                       variant="outlined"
                       margin="dense"
                       fullWidth
                       className={classes.formControl}
+                    >
+                      <InputLabel id="channel-selection-label">Canal</InputLabel>
+                      <Field
+                        as={Select}
+                        label="Canal"
+                        labelId="channel-selection-label"
+                        id="channel"
+                        name="channel"
+                        disabled={!campaignEditable}
+                      >
+                        <MenuItem value="whatsapp">WhatsApp</MenuItem>
+                        <MenuItem value="sms" disabled={!smsAtivo}>
+                          SMS{smsAtivo ? ` (saldo: ${saldoSms?.balance ?? 0})` : " — não contratado"}
+                        </MenuItem>
+                      </Field>
+                    </FormControl>
+                  </Grid>
+                  <Grid xs={12} md={4} item>
+                    <FormControl
+                      variant="outlined"
+                      margin="dense"
+                      fullWidth
+                      className={classes.formControl}
+                      // Campanha por SMS não sai por conexão nenhuma: o
+                      // provedor é da plataforma. Deixar o campo habilitado
+                      // faria o usuário escolher algo que não é usado.
+                      disabled={values.channel === "sms"}
                     >
                       <InputLabel id="whatsapp-selection-label">
                         {i18n.t("campaigns.dialog.form.whatsapp")}
@@ -531,19 +591,19 @@ const CampaignModal = ({
                     </Tabs>
                     <Box style={{ paddingTop: 20, border: "none" }}>
                       {messageTab === 0 && (
-                        <>{renderMessageField("message1")}</>
+                        <>{renderMessageField("message1", values)}</>
                       )}
                       {messageTab === 1 && (
-                        <>{renderMessageField("message2")}</>
+                        <>{renderMessageField("message2", values)}</>
                       )}
                       {messageTab === 2 && (
-                        <>{renderMessageField("message3")}</>
+                        <>{renderMessageField("message3", values)}</>
                       )}
                       {messageTab === 3 && (
-                        <>{renderMessageField("message4")}</>
+                        <>{renderMessageField("message4", values)}</>
                       )}
                       {messageTab === 4 && (
-                        <>{renderMessageField("message5")}</>
+                        <>{renderMessageField("message5", values)}</>
                       )}
                     </Box>
                   </Grid>
@@ -585,16 +645,22 @@ const CampaignModal = ({
                     {i18n.t("campaigns.dialog.buttons.cancel")}
                   </Button>
                 )}
-                {!attachment && !campaign.mediaPath && campaignEditable && (
-                  <Button
-                    color="primary"
-                    onClick={() => attachmentFile.current.click()}
-                    disabled={isSubmitting}
-                    variant="outlined"
-                  >
-                    {i18n.t("campaigns.dialog.buttons.attach")}
-                  </Button>
-                )}
+                {/* SMS não leva anexo. Deixar o botão aqui faria o usuário
+                    montar a campanha com imagem e ela sair sem — sem erro
+                    nenhum na tela. */}
+                {values.channel !== "sms" &&
+                  !attachment &&
+                  !campaign.mediaPath &&
+                  campaignEditable && (
+                    <Button
+                      color="primary"
+                      onClick={() => attachmentFile.current.click()}
+                      disabled={isSubmitting}
+                      variant="outlined"
+                    >
+                      {i18n.t("campaigns.dialog.buttons.attach")}
+                    </Button>
+                  )}
                 <Button
                   onClick={handleClose}
                   color="secondary"

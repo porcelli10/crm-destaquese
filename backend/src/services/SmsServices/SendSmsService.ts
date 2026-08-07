@@ -1,0 +1,122 @@
+import { contarSms } from "../../helpers/smsSegments";
+import { logger } from "../../utils/logger";
+import { obterProvedor } from "./smsProvider";
+import { debitar, estornar, obterOuCriarSaldo } from "./SmsBalanceService";
+import { estaBloqueado, normalizar } from "./SmsOptOutService";
+
+export type MotivoFalhaSms =
+  | "numero_invalido"
+  | "descadastrado"
+  | "sem_saldo"
+  | "limite_diario"
+  | "desligado"
+  | "recusado_pelo_provedor";
+
+export interface ResultadoEnvioSms {
+  ok: boolean;
+  motivo?: MotivoFalhaSms;
+  detalhe?: string;
+  segmentos: number;
+  idExterno?: string;
+}
+
+/**
+ * Manda UM SMS, cobrando do saldo da empresa.
+ *
+ * ## A ordem importa, e é esta
+ *
+ * 1. **Descadastro primeiro.** Antes de qualquer coisa, inclusive de contar
+ *    segmento — número bloqueado não pode nem ser cobrado.
+ * 2. **Débito antes do envio.** Debitar depois perderia dinheiro em toda
+ *    falha de rede: o provedor entrega, a resposta se perde, e ninguém cobra.
+ * 3. **Estorno se o provedor recusar.** Sem isso o cliente pagaria por
+ *    mensagem que não saiu, e não teria como perceber.
+ *
+ * Nunca lança: quem chama é o disparador de campanha, contato a contato, e um
+ * número inválido no meio de uma lista de mil não pode derrubar os outros
+ * novecentos e noventa e nove.
+ */
+const SendSmsService = async ({
+  companyId,
+  numero,
+  texto,
+  campaignId
+}: {
+  companyId: number;
+  numero: string;
+  texto: string;
+  campaignId?: number | null;
+}): Promise<ResultadoEnvioSms> => {
+  const limpo = normalizar(numero);
+
+  // Celular brasileiro com DDI tem 12 ou 13 dígitos (55 + DDD + 8 ou 9).
+  // Abaixo de 10 não é telefone; o provedor recusaria e ainda cobraria a
+  // tentativa em alguns contratos.
+  if (limpo.length < 10) {
+    return { ok: false, motivo: "numero_invalido", segmentos: 0 };
+  }
+
+  if (await estaBloqueado(limpo, companyId)) {
+    return { ok: false, motivo: "descadastrado", segmentos: 0 };
+  }
+
+  const contagem = contarSms(texto);
+
+  if (contagem.segmentos === 0) {
+    return { ok: false, motivo: "numero_invalido", detalhe: "mensagem vazia", segmentos: 0 };
+  }
+
+  const descricao = `SMS para ${limpo}${campaignId ? ` (campanha ${campaignId})` : ""}`;
+
+  const debito = await debitar({
+    companyId,
+    segments: contagem.segmentos,
+    description: descricao,
+    campaignId
+  });
+
+  if (!debito.ok) {
+    return {
+      ok: false,
+      motivo: debito.motivo as MotivoFalhaSms,
+      segmentos: contagem.segmentos
+    };
+  }
+
+  const saldo = await obterOuCriarSaldo(companyId);
+  const provedor = obterProvedor();
+
+  const resposta = await provedor.enviar({
+    numero: limpo,
+    texto,
+    remetente: saldo.senderName
+  });
+
+  if (!resposta.ok) {
+    await estornar({
+      companyId,
+      segments: contagem.segmentos,
+      description: `estorno — ${descricao}: ${resposta.erro}`,
+      campaignId
+    });
+
+    logger.warn(
+      `[sms] envio para ${limpo} recusado por ${provedor.nome}: ${resposta.erro}`
+    );
+
+    return {
+      ok: false,
+      motivo: "recusado_pelo_provedor",
+      detalhe: resposta.erro,
+      segmentos: contagem.segmentos
+    };
+  }
+
+  return {
+    ok: true,
+    segmentos: contagem.segmentos,
+    idExterno: resposta.idExterno
+  };
+};
+
+export default SendSmsService;

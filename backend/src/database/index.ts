@@ -43,6 +43,9 @@ import TicketReferral from "../models/TicketReferral";
 import MetaCredential from "../models/MetaCredential";
 import MetaAdAccount from "../models/MetaAdAccount";
 import MetaConversionConfig from "../models/MetaConversionConfig";
+import SmsBalance from "../models/SmsBalance";
+import SmsTransaction from "../models/SmsTransaction";
+import SmsOptOut from "../models/SmsOptOut";
 import GoogleCredential from "../models/GoogleCredential";
 import ServiceOrder from "../models/ServiceOrder";
 import ServiceOrderItem from "../models/ServiceOrderItem";
@@ -103,6 +106,9 @@ const models = [
   MetaCredential,
   MetaAdAccount,
   MetaConversionConfig,
+  SmsBalance,
+  SmsTransaction,
+  SmsOptOut,
   GoogleCredential,
   ServiceOrder,
   ServiceOrderItem,

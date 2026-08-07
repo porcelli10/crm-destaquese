@@ -13,6 +13,7 @@ import ExpandMoreIcon from "@material-ui/icons/ExpandMore";
 import DashboardOutlinedIcon from "@material-ui/icons/DashboardOutlined";
 import AssessmentOutlinedIcon from "@material-ui/icons/AssessmentOutlined";
 import TrendingUpOutlinedIcon from "@material-ui/icons/TrendingUpOutlined";
+import SmsOutlinedIcon from "@material-ui/icons/SmsOutlined";
 import QuestionAnswerOutlinedIcon from "@material-ui/icons/QuestionAnswerOutlined";
 import ViewColumnOutlinedIcon from "@material-ui/icons/ViewColumnOutlined";
 import FlashOnOutlinedIcon from "@material-ui/icons/FlashOnOutlined";
@@ -529,6 +530,14 @@ const MainListItems = (props) => {
               to="/meta-ads"
               primary="Anúncios (Meta)"
               icon={<TrendingUpOutlinedIcon />}
+            />
+            {/* Créditos de SMS, extrato e descadastros. Fica na Administração
+                pelo mesmo motivo dos Anúncios: é contratação e controle, não
+                operação do dia — quem dispara usa a tela de Campanhas. */}
+            <ListItemLink
+              to="/sms"
+              primary="SMS"
+              icon={<SmsOutlinedIcon />}
             />
             <ListItemLink
               to="/connections"
