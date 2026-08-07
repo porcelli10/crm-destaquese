@@ -431,7 +431,7 @@ const Connections = () => {
 											colSpan={6}
 											icon={<WifiTetheringOutlinedIcon />}
 											title="Nenhuma conexão cadastrada"
-											description="Conecte um número de WhatsApp para começar a receber e responder mensagens no painel."
+											description="Conecte um WhatsApp ou uma conta do Instagram para começar a receber e responder mensagens no painel."
 											action={
 												<Can
 													role={user.profile}

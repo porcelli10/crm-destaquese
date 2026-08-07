@@ -312,7 +312,7 @@ const messages = {
       connections: {
         title: "Conexiones",
         toasts: {
-          deleted: "¡Conexión con WhatsApp eliminada con éxito!",
+          deleted: "¡Conexión eliminada con éxito!",
         },
         confirmationModal: {
           deleteTitle: "Eliminar",
@@ -321,7 +321,7 @@ const messages = {
           disconnectMessage: "¿Está seguro? Necesitará leer el código QR nuevamente.",
         },
         buttons: {
-          add: "Agregar WhatsApp",
+          add: "Crear una conexión",
           disconnect: "desconectar",
           tryAgain: "Intentar nuevamente",
           qrcode: "CÓDIGO QR",
@@ -356,8 +356,8 @@ const messages = {
       },
       whatsappModal: {
         title: {
-          add: "Agregar WhatsApp",
-          edit: "Editar WhatsApp",
+          add: "Nueva conexión",
+          edit: "Editar conexión",
         },
         formErrors: {
           name: {
