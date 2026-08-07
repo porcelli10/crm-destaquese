@@ -10,6 +10,7 @@ import {
   Divider,
   IconButton,
   makeStyles,
+  Tooltip,
 } from "@material-ui/core";
 
 import {
@@ -258,6 +259,13 @@ const useStyles = makeStyles((theme) => ({
 
   ackDoneAllIcon: {
     color: green[500],
+    fontSize: 18,
+    verticalAlign: "middle",
+    marginLeft: 4,
+  },
+
+  ackFailedIcon: {
+    color: "#D14343",
     fontSize: 18,
     verticalAlign: "middle",
     marginLeft: 4,
@@ -518,6 +526,17 @@ const MessagesList = ({ ticket, ticketId, isGroup }) => {
   };
 
   const renderMessageAck = (message) => {
+    // ack 0 = a operadora recusou. Antes isto não desenhava nada e a falha
+    // ficava invisível: o atendente via a mensagem no histórico e acreditava
+    // que tinha saído. Pior ainda, o canal oficial gravava `failed` como 5,
+    // que pintava o tique VERDE DE LIDA numa mensagem que nunca chegou.
+    if (message.ack === 0) {
+      return (
+        <Tooltip title="Não entregue — a operadora recusou esta mensagem">
+          <Block fontSize="small" className={classes.ackFailedIcon} />
+        </Tooltip>
+      );
+    }
     if (message.ack === 1) {
       return <AccessTime fontSize="small" className={classes.ackIcons} />;
     }

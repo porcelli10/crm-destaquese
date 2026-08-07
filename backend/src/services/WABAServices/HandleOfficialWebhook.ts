@@ -100,18 +100,36 @@ const downloadAndStoreMedia = async (
   }
 };
 
+/**
+ * Traduz o status da Cloud API para a escala de `ack` que a CONVERSA usa.
+ *
+ * A escala do CRM é a do Baileys, que veio primeiro e é a que
+ * `MessagesList.renderMessageAck` interpreta:
+ *
+ *   0 erro · 1 pendente · 2 enviada · 3 entregue · 4/5 lida
+ *
+ * Até 2026-08-07 este mapa devolvia um número a menos em tudo (`sent → 1`,
+ * `read → 3`), e o resultado aparecia na tela como três defeitos:
+ *
+ *   - mensagem enviada ficava com o RELÓGIO, porque 1 é "pendente";
+ *   - mensagem lida aparecia como só entregue;
+ *   - e `failed → 5` pintava o tique VERDE DE LIDA numa mensagem que não
+ *     chegou — o pior dos três, porque o atendente acreditava no envio.
+ *
+ * Escala errada não dá erro em lugar nenhum: só mente na tela.
+ */
 const mapStatusToAck = (status: string): number => {
   switch (status) {
     case "sent":
-      return 1;
-    case "delivered":
       return 2;
-    case "read":
+    case "delivered":
       return 3;
+    case "read":
+      return 4;
     case "failed":
-      return 5;
-    default:
       return 0;
+    default:
+      return 1;
   }
 };
 
@@ -292,7 +310,11 @@ const HandleOfficialWebhook = async (
             body,
             fromMe: true,
             read: true,
-            ack: 1,
+            // 2 = enviada. O eco só existe porque a mensagem JÁ SAIU do
+            // celular do atendente; nascer como 1 ("pendente") deixava o
+            // relógio na tela para sempre, porque a Meta quase nunca manda
+            // atualização de status para mensagem enviada pelo app.
+            ack: 2,
             mediaType,
             mediaUrl,
             // Eco da Coexistência: quem digitou foi uma PESSOA, no app do
