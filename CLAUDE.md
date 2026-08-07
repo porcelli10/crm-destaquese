@@ -988,6 +988,36 @@ a mensagem não saiu. O aviso também está na tela de conexão.
 `TEMPLATE_CHANNELS` no `TemplateModal` continua `["official", "iasolution"]` —
 não acrescente `instagram` ali.
 
+### A foto de perfil não cabia em `varchar(255)` (2026-08-07)
+
+A primeira DM real derrubou o handler com `value too long for type character
+varying(255)`. A URL da foto do CDN da Meta tem **527 caracteres** — medido —
+porque vem assinada (`?stp=...&_nc_ohc=...&oh=...&oe=...`). Não existe versão
+curta.
+
+O estrago era silencioso e caro: quebrava dentro do
+`CreateOrUpdateContactService`, **antes** de criar contato, ticket e mensagem.
+Como o webhook já respondeu 200, a Meta não reenvia — **a mensagem do cliente
+se perdia**, deixando só uma linha de ERROR no log. "Conectou, o cliente
+escreveu e não apareceu nada."
+
+`Contacts.profilePicUrl` virou **TEXT** (migration
+`20260807140000-widen-contact-profile-pic-url`). TEXT e não um VARCHAR maior:
+em Postgres os dois têm o mesmo formato em disco, `varchar(n) → text` não
+reescreve a tabela, e um teto novo só adiaria o mesmo bug.
+
+Medidos no mesmo dia, para não procurar no lugar errado da próxima vez:
+
+| Campo | Tamanho real | Coluna | Situação |
+|---|---|---|---|
+| `profilePicUrl` | **527** | era `varchar(255)` | **estourava** |
+| `Messages.id` (o `mid`) | 164 | `varchar(255)` | folgado |
+| `Contact.number` (IGSID) | 17 | `varchar(255)` | folgado |
+
+A URL expira em ~5 dias, e isso **não** é problema: o
+`CreateOrUpdateContactService` regrava a foto a cada mensagem recebida, então
+ela se renova sozinha enquanto o contato conversar.
+
 ### O contato é um IGSID, não um telefone
 
 `Contact.number` guarda o IGSID (17 dígitos). Ele não bate com

@@ -11,7 +11,8 @@ import {
   Default,
   HasMany,
   ForeignKey,
-  BelongsTo
+  BelongsTo,
+  DataType
 } from "sequelize-typescript";
 import ContactCustomField from "./ContactCustomField";
 import Ticket from "./Ticket";
@@ -39,8 +40,13 @@ class Contact extends Model<Contact> {
   @Column
   email: string;
 
+  /**
+   * TEXT, não STRING: a URL da foto do CDN da Meta é assinada e passa de 500
+   * caracteres (medido: 527 no Instagram). Ver a migration
+   * 20260807140000-widen-contact-profile-pic-url.
+   */
   @Default("")
-  @Column
+  @Column(DataType.TEXT)
   profilePicUrl: string;
 
   @Default(false)
