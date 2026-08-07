@@ -118,7 +118,12 @@ export const UrlDeAutorizacaoService = (
     redirect_uri: getRedirectUri(),
     response_type: "code",
     scope: SCOPES.join(","),
-    state: assinarState(companyId, userId)
+    state: assinarState(companyId, userId),
+    // Sem isto, um navegador já logado numa conta do Instagram pode atravessar
+    // a tela de consentimento sem perguntar nada e conectar a conta ERRADA —
+    // calada. O sintoma seria "conectou, mas nenhuma DM chega", longe da causa.
+    // Mesma razão do `prompt=consent` na Agenda do Google.
+    force_reauth: "true"
   });
 
   return `${AUTH_BASE}/oauth/authorize?${params.toString()}`;
@@ -242,89 +247,61 @@ const descreverErroMeta = (err: any): string => {
 };
 
 /**
- * Promove o token para 60 dias, e **não derruba a conexão se não conseguir**.
+ * Promove o token de 1h para 60 dias. **Falhar aqui derruba a conexão**, de
+ * propósito.
  *
- * ## Por que isso não é best-effort por preguiça
+ * O caminho é UM: `ig_exchange_token`. Não há cascata porque não há escolha —
+ * o que chega aqui é o token curto recém-saído da troca do `code`, e
+ * `ig_refresh_token` só aceita token que já seja longo e tenha ≥ 24h de vida.
+ * Como fallback ele nunca poderia funcionar; renovar é papel do
+ * `RenovarTokensInstagramService`, que roda no job diário.
  *
- * `graph.instagram.com/access_token` não existe para este app. Medido em
- * produção em 2026-08-06 com um token IGAA real: as duas tentativas seguintes
- * responderam `IGApiException #100 Unsupported request - method type: <verbo>`,
- * ecoando o verbo enviado —
+ * ## Por que é fatal
  *
- *   - `GET  /access_token`  → "method type: get"
- *   - `POST /access_token`  → "method type: post"
+ * Até 2026-08-07 esta função tolerava a falha e seguia com o token do login,
+ * gravando validade nula. Aquilo era uma muleta para o `IGApiException #100`
+ * que derrubava TODA chamada a `graph.instagram.com`, e existia para não
+ * inutilizar o canal por causa da validade do token enquanto a causa não era
+ * conhecida.
  *
- * — e o caminho versionado e o token via `Bearer` deram o mesmo. Rejeitar GET
- * *e* POST, repetindo o verbo de volta, é o que a Graph responde quando não
- * consegue **rotear** a requisição; não é restrição de método. A chamada é
- * exatamente a que a referência da Meta especifica
- * (developers.facebook.com/docs/instagram-platform/reference/access_token),
- * e o token está bom: IGAA de 213 chars, com `instagram_business_basic` e
- * `instagram_business_manage_messages` concedidas.
+ * A causa era a conta não ter papel no app (Testador do Instagram). Resolvida
+ * e medida em produção em 2026-08-07 com token real: `/me`, `subscribed_apps`,
+ * `me/conversations` e `ig_refresh_token` respondem normalmente.
  *
- * Ou seja: o obstáculo está na configuração do app do lado da Meta, não no
- * nosso payload — e nenhuma variante nossa contorna isso.
- *
- * ## A escolha
- *
- * Antes, falhar aqui abortava a conexão inteira, e o canal ficava 100%
- * inutilizável por causa da **validade** do token, não da capacidade dele. O
- * mesmo token conversa: é ele que `/me` e `subscribed_apps` usam em seguida.
- *
- * Então tentamos, nesta ordem:
- *   1. `ig_exchange_token` — o caminho documentado;
- *   2. `ig_refresh_token`  — se o token já nascer longo, é este que renova;
- *   3. seguir com o token como está, gravando a validade como DESCONHECIDA.
- *
- * O passo 3 é honesto, não otimista: `instagramTokenExpiresAt` fica nulo, o
- * job diário tenta renovar todo dia (nulo entra no filtro) e loga o motivo
- * enquanto não der. Se o token for mesmo de 1h, a conexão cai em uma hora — e
- * o WARN abaixo diz isso em letras claras, para não parecer defeito novo.
+ * Com o obstáculo removido, tolerar a falha só produziria o pior desfecho
+ * possível: uma conexão que salva bonito, envia e recebe por uma hora e então
+ * morre sozinha — o defeito aparecendo longe de quem clicou em conectar. É a
+ * mesma régua já aplicada à inscrição no webhook.
  */
 const promoverToken = async (
   shortToken: string
-): Promise<{ accessToken: string; expiresAt: Date | null }> => {
-  const tentativas = [
-    { nome: "ig_exchange_token", caminho: "access_token", grant: "ig_exchange_token" },
-    { nome: "ig_refresh_token", caminho: "refresh_access_token", grant: "ig_refresh_token" }
-  ];
+): Promise<{ accessToken: string; expiresAt: Date }> => {
+  const url = `${GRAPH_BASE}/access_token`;
 
-  const falhas: string[] = [];
-
-  for (const t of tentativas) {
-    try {
-      const { data } = await axios.get(`${GRAPH_BASE}/${t.caminho}`, {
-        params: {
-          grant_type: t.grant,
-          client_secret: getAppSecret(),
-          access_token: shortToken
-        },
-        timeout: 30000
-      });
-
-      if (data?.access_token) {
-        logger.info(
-          `Instagram: token promovido por ${t.nome} (expires_in=${data.expires_in})`
-        );
-        return {
-          accessToken: data.access_token,
-          expiresAt: calcularExpiracao(data.expires_in)
-        };
-      }
-      falhas.push(`${t.nome}: 200 sem access_token`);
-    } catch (err: any) {
-      falhas.push(`${t.nome}: ${descreverErroMeta(err)}`);
-    }
-  }
-
-  logger.warn(
-    `Instagram: NÃO foi possível obter token de 60 dias — seguindo com o token do login, validade DESCONHECIDA.\n` +
-      `  Tentativas: ${falhas.join(" | ")}\n` +
-      `  Consequência: se este token for o de 1h, a conexão para de funcionar dentro de uma hora e será preciso reconectar.\n` +
-      `  Causa provável: a configuração do produto Instagram no app da Meta — o endpoint de troca não responde para este app.`
+  const { data } = await comEtapa("troca por 60 dias", url, () =>
+    axios.get(url, {
+      params: {
+        grant_type: "ig_exchange_token",
+        client_secret: getAppSecret(),
+        access_token: shortToken
+      },
+      timeout: 30000
+    })
   );
 
-  return { accessToken: shortToken, expiresAt: null };
+  if (!data?.access_token) {
+    throw new AppError(
+      "O Instagram não devolveu o token de longa duração. Tente conectar novamente.",
+      400
+    );
+  }
+
+  logger.info(`Instagram: token promovido a 60 dias (expires_in=${data.expires_in})`);
+
+  return {
+    accessToken: data.access_token,
+    expiresAt: calcularExpiracao(data.expires_in)
+  };
 };
 
 /**
@@ -351,51 +328,41 @@ interface PerfilDaConta {
  * rota de envio e o webhook usam. O `/me` só acrescenta o `@usuario`, que é
  * cosmético — sem ele a conexão nasce com o id no lugar do nome.
  *
- * Sondamos três caminhos porque, medido em produção em 2026-08-06, um token
- * IGAA válido levou `IGApiException #100 Unsupported request` em TODA chamada
- * a `graph.instagram.com` — inclusive `/v21.0/me`, que é o caminho documentado.
- * Enquanto a causa (do lado da Meta) não está identificada, tentar as três e
- * registrar o resultado de cada uma custa 3 requisições e evita mais uma
- * rodada de reautorização do usuário a cada palpite.
+ * Um caminho só: `/me` sem versão. Havia três sondagens aqui, muleta do
+ * `IGApiException #100` de 2026-08-06 — enquanto a causa era desconhecida,
+ * gastar 3 requisições era mais barato do que gastar uma reautorização do
+ * usuário por palpite. Medido em produção em 2026-08-07, com a conta já
+ * testadora do app, `/me` responde; as outras duas nunca foram necessárias.
+ *
+ * O `fields` pede `user_id,username`, e a Meta devolve o `id` app-scoped junto
+ * sem ser pedido (conferido no mesmo teste) — que é de onde sai o
+ * `instagramAppScopedId`.
  */
 const buscarPerfilDaConta = async (
   accessToken: string,
   userIdDoLogin: string
 ): Promise<PerfilDaConta> => {
-  const versao = getInstagramApiVersion();
+  try {
+    const { data } = await axios.get(`${GRAPH_BASE}/me`, {
+      params: { fields: "user_id,username" },
+      headers: { Authorization: `Bearer ${accessToken}` },
+      timeout: 30000
+    });
 
-  const caminhos = [
-    { nome: "/me sem versao", url: `${GRAPH_BASE}/me` },
-    { nome: "/me com versao", url: `${GRAPH_BASE}/${versao}/me` },
-    { nome: "/{user_id} sem versao", url: `${GRAPH_BASE}/${userIdDoLogin}` }
-  ];
-
-  const falhas: string[] = [];
-
-  for (const caminho of caminhos) {
-    if (caminho.url.endsWith("/")) continue;
-    try {
-      const { data } = await axios.get(caminho.url, {
-        params: { fields: "user_id,username" },
-        headers: { Authorization: `Bearer ${accessToken}` },
-        timeout: 30000
-      });
-
-      const userId = String(data?.user_id || data?.id || "");
-      if (userId) {
-        logger.info(
-          `Instagram: perfil lido por "${caminho.nome}" — @${data?.username || "sem username"} (${userId})`
-        );
-        return {
-          instagramUserId: userId,
-          instagramAppScopedId: String(data?.id || ""),
-          instagramUsername: data?.username || null
-        };
-      }
-      falhas.push(`${caminho.nome}: 200 sem id`);
-    } catch (err: any) {
-      falhas.push(`${caminho.nome}: ${descreverErroMeta(err)}`);
+    const userId = String(data?.user_id || data?.id || "");
+    if (userId) {
+      logger.info(
+        `Instagram: perfil lido — @${data?.username || "sem username"} (${userId})`
+      );
+      return {
+        instagramUserId: userId,
+        instagramAppScopedId: String(data?.id || ""),
+        instagramUsername: data?.username || null
+      };
     }
+    logger.warn("Instagram: /me respondeu 200 sem id.");
+  } catch (err: any) {
+    logger.warn(`Instagram: /me falhou — ${descreverErroMeta(err)}`);
   }
 
   if (!userIdDoLogin) {
@@ -406,8 +373,7 @@ const buscarPerfilDaConta = async (
   }
 
   logger.warn(
-    `Instagram: nenhum caminho de perfil respondeu — usando o user_id do login (${userIdDoLogin}).\n` +
-      `  Tentativas: ${falhas.join(" | ")}\n` +
+    `Instagram: usando o user_id do login (${userIdDoLogin}).\n` +
       `  A conexão nasce sem o @usuario; isso é cosmético e não impede enviar nem receber.`
   );
 
@@ -497,7 +463,10 @@ export interface CredenciaisInstagram {
   instagramAppScopedId: string;
   instagramUsername: string;
   instagramAccessToken: string;
-  /** Nulo quando a Meta não deixou promover o token — ver promoverToken. */
+  /**
+   * Sempre preenchido em conexão nova (o `promoverToken` falha se não
+   * conseguir). Continua opcional pelas conexões criadas antes de 2026-08-07.
+   */
   instagramTokenExpiresAt: Date | null;
 }
 
@@ -581,10 +550,10 @@ export const RenovarTokensInstagramService = async (): Promise<void> => {
     where: {
       channel: "instagram",
       instagramAccessToken: { [Op.ne]: null },
-      // Validade NULA entra também: é a conexão que nasceu sem conseguir a
-      // promoção para 60 dias (ver promoverToken). Deixá-la de fora seria
-      // esquecer justamente a que mais precisa de renovação — e o job é o
-      // único lugar onde a Meta pode voltar a aceitar sem ninguém reconectar.
+      // Validade NULA entra também. Conexão nova não nasce mais assim — desde
+      // 2026-08-07 o `promoverToken` falha a conexão em vez de gravar nulo —,
+      // mas as criadas antes disso ficaram no banco com validade desconhecida,
+      // e são justamente as que mais precisam de renovação.
       [Op.or]: [
         { instagramTokenExpiresAt: { [Op.lt]: limite } },
         { instagramTokenExpiresAt: { [Op.is]: null } }

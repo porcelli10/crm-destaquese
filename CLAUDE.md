@@ -1038,8 +1038,9 @@ O código está pronto e loga o motivo exato quando falha. Na Meta é preciso:
 1. ~~Adicionar o produto **Instagram** ao app "Coex Destaque-se" → *API setup
    with Instagram login*~~ — feito em 2026-08-06. App ID `1703199080967894`;
    o secret está no stack file da VPS e **não** no git.
-2. Cadastrar o **OAuth redirect URI** exato, sem barra no fim:
-   `https://api2.destaqueseagora.com.br/instagram/callback`. Divergiu, a Meta
+2. ~~Cadastrar o **OAuth redirect URI** exato, sem barra no fim:
+   `https://api2.destaqueseagora.com.br/instagram/callback`~~ — feito;
+   conferido em 2026-08-07 contra a URL de exemplo do painel. Divergiu, a Meta
    recusa antes de chegar no nosso código.
 3. As permissões, no mesmo lugar:
 
@@ -1053,15 +1054,27 @@ O código está pronto e loga o motivo exato quando falha. Na Meta é preciso:
    Review. **Nada de `pages_*`**: elas pertenciam ao fluxo por Página e não
    existem aqui (era o `pages_messaging` esquecido que travou a primeira
    conexão real).
-4. Configurar o **webhook do produto Instagram** com o field `messages`,
-   apontando para a mesma callback `https://api2.destaqueseagora.com.br/webhooks`.
-   O `body.object` continua `"instagram"`, então o `OfficialWebhookController`
-   roteia igual.
-5. **App Review** para `instagram_business_manage_messages` — sem Advanced
-   Access só contas com papel no app conseguem conversar. É o gargalo real,
-   igual ao `whatsapp_business_manage_events` das conversões. Para testar
-   antes, adicione a conta como **Instagram Tester** em App roles → Roles e
-   aceite o convite no app do Instagram (Configurações → Apps e sites).
+
+   **Cuidado com os nomes quase iguais.** Em 2026-08-07 o caso de uso do App
+   Review estava com `instagram_basic`, `instagram_manage_messages`,
+   `pages_show_list` e `pages_read_engagement` — as quatro do fluxo **por
+   Página**, que não usamos — e **sem** `instagram_business_manage_messages`,
+   que é a que importa. `instagram_basic` e `instagram_business_basic` são
+   permissões diferentes de fluxos diferentes; aprovar a errada não desbloqueia
+   nada. Antes de remover as `pages_*`, confira se não estão amarradas ao caso
+   de uso **do WhatsApp** — mexer nele é o que derruba a Coexistência.
+4. ~~Configurar o **webhook do produto Instagram** com o field `messages`,
+   apontando para a mesma callback
+   `https://api2.destaqueseagora.com.br/webhooks`~~ — feito; `subscribed_apps`
+   confirmou o field `messages` em 2026-08-07. O `body.object` continua
+   `"instagram"`, então o `OfficialWebhookController` roteia igual.
+5. **App Review** para `instagram_business_manage_messages` — **é o único
+   bloqueio que resta**. Sem Advanced Access, só conta com papel no app
+   consegue conversar; foi essa a causa do `#100` descrito abaixo. É o mesmo
+   gargalo do `whatsapp_business_manage_events` das conversões. Para testar
+   antes, adicione a conta como **Testadora do Instagram** em Funções do app →
+   Funções e **aceite o convite** no app do Instagram (Configurações → Apps e
+   sites → Convites de testador). Adicionar sem aceitar não vale.
 
 **Permissão acrescentada depois exige reconectar** — token já emitido não ganha
 escopo novo.
@@ -1070,72 +1083,74 @@ Pré-requisito do cliente: conta **Comercial ou de Criador**, com "Permitir
 acesso a mensagens" ligado nas configurações de privacidade do Instagram.
 **Página do Facebook não é mais necessária.**
 
-### ONDE PAREI EM 2026-08-06 — `IGApiException #100` em tudo
+### O `IGApiException #100` — resolvido em 2026-08-07
 
-Deploy feito e verificado; o login funciona; **nenhuma conexão foi concluída
-ainda.** Retomar por aqui.
+Ficou aberto um dia e vale guardar, porque o sintoma não parece com a causa.
 
 **O sintoma.** Toda chamada a `graph.instagram.com` com um token IGAA válido
-volta como `IGApiException #100 Unsupported request - method type: <verbo>`,
-ecoando o verbo enviado. Medido em produção com seis tentativas reais:
+voltava `IGApiException #100 Unsupported request - method type: <verbo>`,
+ecoando o verbo enviado — GET *e* POST, `/access_token` e `/me` igualmente.
+Isso é o que a Graph responde quando não consegue **rotear**, então parecia
+endpoint errado ou app mal configurado. O código chegou a ser conferido linha a
+linha contra a referência da Meta, sem achar nada — porque não havia nada.
 
-| Chamada | Resposta |
-|---|---|
-| `GET /access_token` (troca por 60 dias) | `#100 ... method type: get` |
-| `GET /v21.0/access_token` | `#100 ... method type: get` |
-| `POST /access_token` | `#100 ... method type: **post**` |
-| `GET /access_token` com `Bearer` | `#100 ... method type: get` |
-| `GET /refresh_access_token` | `#100 ... method type: get` |
-| `GET /v21.0/me` | `#100 ... method type: get` |
+**A causa: a conta não tinha papel no app.** Sem Advanced Access, a API do
+Instagram só atende conta que seja **Testadora do Instagram**. O OAuth emite o
+token normalmente, com os escopos concedidos, e a API recusa depois — o erro
+não menciona permissão em lugar nenhum. **Token bom + tudo recusado = procure
+papel da conta no app, não o payload.**
 
-**Não é problema de método, nem de endpoint.** Recusar GET *e* POST devolvendo
-o verbo é o que a Graph responde quando não consegue **rotear**; e como o `/me`
-falha igual, não é um nó específico — é o host inteiro recusando o token.
+Medido em 2026-08-07 com um token real, depois do convite aceito:
 
-**O login está certo, e isso é o que despista.** O token vem `IGAA`, ~213
-chars, com `instagram_business_basic` e `instagram_business_manage_messages`
-concedidas. Redirect URI, escopos e credenciais, tudo funcionando. A conta é
-Comercial. O erro não menciona permissão em lugar nenhum.
+| Chamada | Antes | Depois |
+|---|---|---|
+| `GET /me` (e `/v21.0/me`, `/v23.0/me`) | `#100` | `@totaltechregistro`, BUSINESS |
+| `GET me/subscribed_apps` | — | já inscrita, field `messages` |
+| `GET me/conversations` | — | conversas reais |
+| `GET /refresh_access_token` | `#100` | token de 60 dias |
 
-**Suspeito principal: a conta não é testadora do app** (confirmado com o Fabio
-em 2026-08-06 que isso nunca foi feito). Sem Advanced Access, a API do
-Instagram só atende conta com papel no app; o OAuth emite o token normalmente e
-a API recusa depois. É o item 5 acima — estava anotado como pendência e não foi
-ligado ao sintoma durante cinco tentativas.
+Dois achados de passagem, que valem para o código:
 
-**Próximo passo, nesta ordem:**
+- **Os dois ids existem mesmo e são diferentes**: `user_id`
+  `17841449794283839` e o app-scoped `id` `27825697633764117`. O handler do
+  webhook casa pelos dois — mantenha assim (armadilha nº 4 acima).
+- **O `/me` devolve o `id` app-scoped sem ser pedido**, mesmo com
+  `fields=user_id,username`. É de lá que sai o `instagramAppScopedId`.
 
-1. App da Meta → **Funções do app → Funções → Testadores do Instagram** →
-   adicionar o `@usuario`. (Também aparece dentro do produto Instagram, em
-   *API setup with Instagram login*.)
-2. No app do Instagram, na conta convidada: **Configurações → Apps e sites →
-   Convites de testador** → **aceitar**. Adicionar sem aceitar não vale.
-3. Reconectar no CRM e ler o log.
+### O que foi simplificado em 2026-08-07
 
-Se depois disso o `#100` continuar, o próximo suspeito é a configuração do
-produto Instagram no app (não o nosso código — ele já foi conferido linha a
-linha contra a referência da Meta).
+As duas cascatas temporárias que existiam enquanto o `#100` estava aberto
+foram colapsadas, agora que se sabe qual caminho responde:
 
-### Duas cascatas TEMPORÁRIAS no código
+- **`promoverToken`: uma chamada, e falhar derruba a conexão.** Só
+  `ig_exchange_token`. O `ig_refresh_token` saiu porque nunca poderia ter
+  funcionado ali: o que chega é o token **curto** recém-saído da troca do
+  `code`, e o refresh só aceita token já longo e com ≥24h de vida. Renovar é
+  papel do job diário. E a tolerância à falha saiu junto — ela era muleta do
+  `#100`; sem o obstáculo, seguir com o token do login só produziria uma
+  conexão que salva bonito, funciona por uma hora e morre sozinha.
+- **`buscarPerfilDaConta`: só `/me` sem versão.** As outras duas sondagens
+  nunca foram necessárias. Continua **não** derrubando a conexão: o `user_id`
+  já vem da troca do `code`, e o `/me` só acrescenta o `@usuario`, cosmético.
 
-Existem só enquanto o `#100` não estiver resolvido, para não gastar uma
-reautorização do usuário por palpite. **Colapse as duas quando souber qual
-caminho funciona** — requisição a mais é lentidão e log poluído:
+O filtro `instagramTokenExpiresAt IS NULL` **continua** no job diário, embora
+conexão nova não nasça mais com validade nula: as criadas antes de 2026-08-07
+ficaram assim no banco.
 
-- `promoverToken` tenta `ig_exchange_token`, depois `ig_refresh_token`, e se
-  nenhum passar **segue com o token do login** gravando
-  `instagramTokenExpiresAt` **nulo**. Nulo é honesto, não otimista: entra no
-  filtro do job diário (`[Op.is]: null`), que tenta renovar todo dia e loga o
-  motivo. Se o token for mesmo o de 1h, a conexão cai em uma hora.
-- `buscarPerfilDaConta` sonda `/me` sem versão, `/me` com versão e
-  `/{user_id}`, e **não derruba a conexão** se todos falharem: a resposta da
-  troca do `code` já traz o `user_id`, que é o id usado no envio e no webhook.
-  O `/me` só acrescenta o `@usuario`, que é cosmético.
+A inscrição no webhook (`subscribeInstagramAccount`) **continua fatal** —
+conexão que não recebe webhook não é conexão, só parece uma.
 
-A inscrição no webhook (`subscribeInstagramAccount`, que tenta com e sem
-versão) **continua fatal** — conexão que não recebe webhook não é conexão, só
-parece uma. É nela que a próxima tentativa vai parar se o convite de testador
-ainda não estiver aceito.
+### `force_reauth=true` na URL de consentimento (2026-08-07)
+
+Sem ele, um navegador já logado numa conta do Instagram pode atravessar a tela
+de consentimento sem perguntar nada e conectar **a conta errada**, calada — e o
+sintoma seria "conectou, mas nenhuma DM chega", longe da causa. Mesma razão do
+`prompt=consent` na Agenda do Google. Não remova.
+
+O `scope` da nossa URL continua com **duas** permissões. A URL de exemplo que o
+painel da Meta exibe pede cinco e **não tem `state`** — ela serve para testar à
+mão, nunca para o CRM: sem o `state` (JWT de 10 min) o callback público não sabe
+de qual empresa é a conexão, que é justamente a proteção descrita abaixo.
 
 ---
 
