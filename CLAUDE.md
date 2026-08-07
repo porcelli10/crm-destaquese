@@ -852,6 +852,13 @@ exato quando falha):
 
 ## Instagram Direct — canal nativo (2026-08-06)
 
+> **Estado em 2026-08-07:** primeira conexão real concluída e **recebimento
+> funcionando em produção** — a DM da `@carloscarrilhoo` virou o ticket 945 na
+> conexão 15 (`@totaltechregistro`), com contato, foto e mensagem gravados, 12s
+> do webhook ao ticket. Falta provar o **envio** pelo CRM (é ele que exercita o
+> guard de `is_echo`) e sair o **App Review** de
+> `instagram_business_manage_messages`, sem o qual nenhum cliente conecta.
+
 Canal `instagram` na conexão: fala **direto com a Meta** pela **Instagram API
 com Instagram Login**, usando o mesmo app "Coex Destaque-se" que já atende o
 WhatsApp oficial. Não confundir com `channel: "hub"` + `hubChannel:
@@ -1100,7 +1107,8 @@ O código está pronto e loga o motivo exato quando falha. Na Meta é preciso:
    `"instagram"`, então o `OfficialWebhookController` roteia igual.
 5. **App Review** para `instagram_business_manage_messages` — **é o único
    bloqueio que resta**. Sem Advanced Access, só conta com papel no app
-   consegue conversar; foi essa a causa do `#100` descrito abaixo. É o mesmo
+   consegue conversar; foi essa a causa do `#100`, provada abaixo com duas
+   contas no mesmo dia ("A prova: duas contas, mesmo código"). É o mesmo
    gargalo do `whatsapp_business_manage_events` das conversões. Para testar
    antes, adicione a conta como **Testadora do Instagram** em Funções do app →
    Funções e **aceite o convite** no app do Instagram (Configurações → Apps e
@@ -1146,6 +1154,30 @@ Dois achados de passagem, que valem para o código:
   webhook casa pelos dois — mantenha assim (armadilha nº 4 acima).
 - **O `/me` devolve o `id` app-scoped sem ser pedido**, mesmo com
   `fields=user_id,username`. É de lá que sai o `instagramAppScopedId`.
+
+#### A prova: duas contas, mesmo código, mesmo app
+
+No mesmo dia, minutos depois de a `@totaltechregistro` conectar inteira, o
+Fabio tentou conectar **outra** conta, que não era testadora. Log de produção:
+
+```
+10:29:16  totaltechregistro  → token curto (210 chars) → 60 dias → perfil → webhook  OK
+10:48:37  a outra conta      → token curto (211 chars) → #100 Unsupported request
+```
+
+Mesmo binário, mesmo app, mesmo endpoint, minutos de diferença. **A única
+variável era o papel da conta no app.** Se o `#100` reaparecer algum dia, é
+isso — não perca tempo no payload.
+
+Repare também que a conta não testadora recebeu **duas** permissões, as que a
+nossa URL pede. As cinco que aparecem no token da `@totaltechregistro` vieram
+do token gerado à mão no painel da Meta, **não** do nosso fluxo — o `scope` do
+código está certo.
+
+E foi aqui que a decisão de tornar o `promoverToken` **fatal** se pagou no
+mesmo dia: a conexão falhou na hora, com mensagem na tela. No código anterior
+ela teria sido salva com token de 1h e validade nula, e o defeito apareceria
+uma hora depois, longe de quem clicou.
 
 ### O que foi simplificado em 2026-08-07
 
