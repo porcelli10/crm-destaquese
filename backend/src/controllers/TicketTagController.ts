@@ -2,68 +2,87 @@ import { Request, Response } from "express";
 import AppError from "../errors/AppError";
 import TicketTag from '../models/TicketTag';
 import Tag from '../models/Tag'
+import Ticket from '../models/Ticket'
 import EmitTicketUpdate from "../services/TicketServices/EmitTicketUpdate";
 import SendTicketConversionService from "../services/MetaAdsServices/SendTicketConversionService";
+
+/**
+ * Confere que o atendimento é da empresa de quem chamou.
+ *
+ * Estas duas rotas recebem ids soltos na URL e são o caminho que a tela do
+ * Kanban usa para arrastar o card. Até 2026-08-07 nenhuma das duas conferia
+ * empresa: qualquer usuário autenticado podia etiquetar o atendimento de outra
+ * empresa passando o id na URL, e o vínculo era gravado sem reclamar. Numa
+ * base multiempresa isso é vazamento entre inquilinos, e é silencioso — quem
+ * sofre não vê nada acontecer.
+ */
+const exigirTicketDaEmpresa = async (
+  ticketId: string | number,
+  companyId: number
+): Promise<Ticket> => {
+  const ticket = await Ticket.findOne({ where: { id: ticketId, companyId } });
+
+  if (!ticket) {
+    throw new AppError("ERR_NO_TICKET_FOUND", 404);
+  }
+
+  return ticket;
+};
 
 export const store = async (req: Request, res: Response): Promise<Response> => {
   const { ticketId, tagId } = req.params;
   const { companyId } = req.user;
 
-  try {
-    const ticketTag = await TicketTag.create({ ticketId, tagId });
-    await EmitTicketUpdate(Number(ticketId), companyId);
+  await exigirTicketDaEmpresa(ticketId, companyId);
 
-    // Arrastar o card no Kanban cai aqui (DELETE das colunas + PUT da nova).
-    // Se a nova for a coluna de fechamento, devolve a venda à Meta — o serviço
-    // revalida as condições e deduplica. Best-effort, sem segurar a resposta.
-    SendTicketConversionService({ ticketId: Number(ticketId), companyId });
+  // A tag também precisa ser da empresa: sem isto, um id de tag de outra
+  // empresa entraria no vínculo e apareceria na tela como etiqueta alheia.
+  const tag = await Tag.findOne({ where: { id: tagId, companyId } });
 
-    return res.status(201).json(ticketTag);
-  } catch (error) {
-    return res.status(500).json({ error: 'Failed to store ticket tag.' });
+  if (!tag) {
+    throw new AppError("ERR_NO_TAG_FOUND", 404);
   }
+
+  // findOrCreate, e não create: arrastar duas vezes para a mesma coluna
+  // gravava uma segunda linha idêntica, e a tag aparecia repetida no card.
+  const [ticketTag] = await TicketTag.findOrCreate({
+    where: { ticketId: Number(ticketId), tagId: Number(tagId) },
+    defaults: { ticketId: Number(ticketId), tagId: Number(tagId) } as any
+  });
+
+  await EmitTicketUpdate(Number(ticketId), companyId);
+
+  // Arrastar o card no Kanban cai aqui (DELETE das colunas + PUT da nova).
+  // Se a nova for a coluna de fechamento, devolve a venda à Meta — o serviço
+  // revalida as condições e deduplica. Best-effort, sem segurar a resposta.
+  SendTicketConversionService({ ticketId: Number(ticketId), companyId });
+
+  return res.status(201).json(ticketTag);
 };
 
-/*
-export const remove = async (req: Request, res: Response): Promise<Response> => {
-  const { ticketId } = req.params;
-
-
-
-  try {
-    await TicketTag.destroy({ where: { ticketId } });
-    return res.status(200).json({ message: 'Ticket tags removed successfully.' });
-  } catch (error) {
-    return res.status(500).json({ error: 'Failed to remove ticket tags.' });
-  }
-};
-*/
 export const remove = async (req: Request, res: Response): Promise<Response> => {
   const { ticketId } = req.params;
   const { companyId } = req.user;
 
-  try {
-    // Retrieve tagIds associated with the provided ticketId from TicketTags
-    const ticketTags = await TicketTag.findAll({ where: { ticketId } });
-    const tagIds = ticketTags.map((ticketTag) => ticketTag.tagId);
+  await exigirTicketDaEmpresa(ticketId, companyId);
 
-    // Find the tagIds with kanban = 1 in the Tags table
-    const tagsWithKanbanOne = await Tag.findAll({
-      where: {
-        id: tagIds,
-        kanban: 1,
-      },
+  // Só as tags de COLUNA saem: as etiquetas comuns do atendimento (assunto,
+  // origem, prioridade) não têm nada a ver com a posição no funil e some-las
+  // ao arrastar o card apagaria classificação que alguém fez à mão.
+  const colunas = await Tag.findAll({
+    where: { companyId, kanban: 1 },
+    attributes: ["id"]
+  });
+
+  const idsDeColuna = colunas.map(c => c.id);
+
+  if (idsDeColuna.length) {
+    await TicketTag.destroy({
+      where: { ticketId, tagId: idsDeColuna }
     });
-
-    // Remove the tagIds with kanban = 1 from TicketTags
-    const tagIdsWithKanbanOne = tagsWithKanbanOne.map((tag) => tag.id);
-    if (tagIdsWithKanbanOne)
-    await TicketTag.destroy({ where: { ticketId, tagId: tagIdsWithKanbanOne } });
-
-    await EmitTicketUpdate(Number(ticketId), companyId);
-
-    return res.status(200).json({ message: 'Ticket tags removed successfully.' });
-  } catch (error) {
-    return res.status(500).json({ error: 'Failed to remove ticket tags.' });
   }
+
+  await EmitTicketUpdate(Number(ticketId), companyId);
+
+  return res.status(200).json({ message: 'Ticket tags removed successfully.' });
 };

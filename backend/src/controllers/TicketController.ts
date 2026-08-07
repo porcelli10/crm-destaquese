@@ -12,6 +12,7 @@ import UpdateTicketService from "../services/TicketServices/UpdateTicketService"
 import ListTicketsServiceKanban from "../services/TicketServices/ListTicketsServiceKanban";
 import CreateKanbanCardService from "../services/TicketServices/CreateKanbanCardService";
 import SetKanbanValueService from "../services/TicketServices/SetKanbanValueService";
+import SetTicketStageService from "../services/TicketServices/SetTicketStageService";
 
 type IndexQuery = {
   searchParam: string;
@@ -173,6 +174,29 @@ export const setKanbanValue = async (
   return res
     .status(200)
     .json({ ticketId: ticket.id, value: ticket.value, movedToColumn });
+};
+
+/**
+ * Move o atendimento para uma etapa do funil, a partir da tela do ticket.
+ *
+ * `tagId: null` tira o card do funil — é o equivalente a arrastar para
+ * "Aberto" no Kanban, onde a primeira coluna não é uma tag de verdade.
+ */
+export const setKanbanColumn = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  const { ticketId } = req.params;
+  const { companyId } = req.user;
+  const { tagId } = req.body as { tagId: number | null };
+
+  const resultado = await SetTicketStageService({
+    ticketId,
+    tagId: tagId === undefined || tagId === null ? null : Number(tagId),
+    companyId
+  });
+
+  return res.status(200).json(resultado);
 };
 
 /**

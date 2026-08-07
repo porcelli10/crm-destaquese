@@ -8,6 +8,7 @@ import { MoreVert, Replay } from "@material-ui/icons";
 import { i18n } from "../../translate/i18n";
 import api from "../../services/api";
 import TicketOptionsMenu from "../TicketOptionsMenu";
+import TicketStageSelect from "../TicketStageSelect";
 import ButtonWithSpinner from "../ButtonWithSpinner";
 import toastError from "../../errors/toastError";
 import { AuthContext } from "../../context/Auth/AuthContext";
@@ -79,6 +80,11 @@ const TicketActionButtonsCustom = ({ ticket }) => {
 
 	return (
 		<div className={classes.actionButtons}>
+			{/* Fora dos ramos de status de propósito: a etapa do funil é uma
+			    propriedade do lead, não do atendimento. Some junto com o
+			    atendimento fechado seria perder a informação bem na hora de
+			    conferir onde o negócio parou. */}
+			<TicketStageSelect ticket={ticket} />
 			{ticket.status === "closed" && (
 				<ButtonWithSpinner
 					loading={loading}
