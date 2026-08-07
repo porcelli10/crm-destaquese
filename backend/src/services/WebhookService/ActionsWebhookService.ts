@@ -1,3 +1,4 @@
+import { AUTOR_SISTEMA } from "../../helpers/autorDaMensagem";
 import AppError from "../../errors/AppError";
 import { WebhookModel } from "../../models/Webhook";
 import { sendMessageFlow } from "../../controllers/MessageController";
@@ -322,7 +323,8 @@ export const ActionsWebhookService = async (
           await SendWhatsAppMessage({
             body: bodyFila,
             ticket: ticketDetails,
-            quotedMsg: null
+            quotedMsg: null,
+            autor: AUTOR_SISTEMA
           });
 
           SetTicketMessagesAsRead(ticketDetails);
@@ -414,7 +416,8 @@ export const ActionsWebhookService = async (
           await SendWhatsAppMessage({
             body: bodyFila,
             ticket: ticketDetails,
-            quotedMsg: null
+            quotedMsg: null,
+            autor: AUTOR_SISTEMA
           });
 
           SetTicketMessagesAsRead(ticketDetails);
@@ -456,7 +459,8 @@ export const ActionsWebhookService = async (
             await SendWhatsAppMessage({
               body: msg,
               ticket: ticketDetails,
-              quotedMsg: null
+              quotedMsg: null,
+              autor: AUTOR_SISTEMA
             });
 
             SetTicketMessagesAsRead(ticketDetails);
@@ -664,7 +668,8 @@ export const ActionsWebhookService = async (
           await SendWhatsAppMessage({
             body: msg.body,
             ticket: ticketDetails,
-            quotedMsg: null
+            quotedMsg: null,
+            autor: AUTOR_SISTEMA
           });
 
           SetTicketMessagesAsRead(ticketDetails);

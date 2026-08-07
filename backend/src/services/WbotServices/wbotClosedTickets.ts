@@ -1,3 +1,4 @@
+import { AUTOR_SISTEMA } from "../../helpers/autorDaMensagem";
 import { Op } from "sequelize";
 import Ticket from "../../models/Ticket"
 import Whatsapp from "../../models/Whatsapp"
@@ -89,7 +90,7 @@ export const ClosedAllOpenTickets = async (companyId: number): Promise<void> => 
             closeTicket(showTicket, showTicket.status, bodyExpiresMessageInactive);
 
             if (expiresInactiveMessage !== "" && expiresInactiveMessage !== undefined) {
-              const sentMessage = await SendWhatsAppMessage({ body: bodyExpiresMessageInactive, ticket: showTicket });
+              const sentMessage = await SendWhatsAppMessage({ body: bodyExpiresMessageInactive, ticket: showTicket, autor: AUTOR_SISTEMA });
 
               await verifyMessage(sentMessage, showTicket, showTicket.contact);
             }

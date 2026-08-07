@@ -1,3 +1,4 @@
+import { AUTOR_SISTEMA } from "../../helpers/autorDaMensagem";
 import path, { join } from "path";
 import { promisify } from "util";
 import { readFile, writeFile } from "fs";
@@ -1389,7 +1390,7 @@ export const handleRating = async (
 
   if (complationMessage) {
     const body = formatBody(`\u200e${complationMessage}`, ticket.contact);
-    await SendWhatsAppMessage({ body, ticket });
+    await SendWhatsAppMessage({ body, ticket, autor: AUTOR_SISTEMA });
   }
 
   await ticketTraking.update({

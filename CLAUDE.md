@@ -1235,13 +1235,31 @@ serve para dizer, mensagem a mensagem, se quem respondeu foi uma pessoa.
 como ser classificadas depois do fato; preencher qualquer valor nelas seria
 inventar histórico. A tela mostra selo só onde há certeza.
 
-### O selo aparece só na resposta humana
+### O selo em cada mensagem
 
-`components/MessageAuthorBadge`: ícone de pessoa (CRM, com o nome no tooltip)
-ou de celular. **IA e sistema não ganham marca nenhuma** — nesta operação 92%
-dos atendimentos não têm atendente humano, então a resposta humana é a exceção,
-e é a exceção que precisa se destacar. Marcar as duas encheria a conversa de
-ícone e não distinguiria nada.
+`components/MessageAuthorBadge`:
+
+| `origin` | ícone | tooltip |
+|---|---|---|
+| `user` | pessoa | "Respondida por «nome», pelo CRM" |
+| `phone` | celular | "Respondida por uma pessoa, pelo celular" |
+| `ai` | robô (`AndroidOutlined`) | "Respondida pelo agente de IA" |
+| `system` | engrenagem | "Envio automático do sistema" |
+| nulo | **nenhum** | — |
+
+Todos com a mesma opacidade e o mesmo tamanho, de propósito: eles informam,
+não hierarquizam. Dar destaque a um faria a conversa parecer cheia de avisos.
+
+Mensagem sem `origin` continua sem selo, e isso não é esquecimento — é não
+afirmar o que não se sabe.
+
+**`SmartToy` não existe no MUI v4**; por isso o robô é `AndroidOutlined`.
+
+Os 11 pontos de envio automático (aviso de O.S., PDF da O.S., avaliação e
+despedida do ticket, encerramento por inatividade, automações do Kanban e as
+ações do webhook) marcam `AUTOR_SISTEMA`. Foram ligados de uma vez porque selo
+pela metade é pior do que nenhum: parte das mensagens automáticas com
+engrenagem e parte sem leria como defeito.
 
 ### Como a autoria viaja
 

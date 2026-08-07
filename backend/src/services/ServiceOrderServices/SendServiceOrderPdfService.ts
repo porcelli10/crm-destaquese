@@ -1,3 +1,4 @@
+import { AUTOR_SISTEMA } from "../../helpers/autorDaMensagem";
 import fs from "fs";
 import AppError from "../../errors/AppError";
 import ShowTicketService from "../TicketServices/ShowTicketService";
@@ -59,7 +60,7 @@ const SendServiceOrderPdfService = async ({
     size: fs.statSync(filePath).size
   } as Express.Multer.File;
 
-  await SendWhatsAppMedia({ media, ticket, body: caption });
+  await SendWhatsAppMedia({ media, ticket, body: caption, autor: AUTOR_SISTEMA });
 };
 
 export default SendServiceOrderPdfService;

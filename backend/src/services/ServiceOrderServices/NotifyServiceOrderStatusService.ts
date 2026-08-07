@@ -1,3 +1,4 @@
+import { AUTOR_SISTEMA } from "../../helpers/autorDaMensagem";
 import * as Sentry from "@sentry/node";
 import { logger } from "../../utils/logger";
 import ServiceOrder from "../../models/ServiceOrder";
@@ -47,7 +48,7 @@ const NotifyServiceOrderStatusService = async ({
 
     const ticket = await ShowTicketService(ticketId, companyId);
 
-    await SendWhatsAppMessage({ body, ticket });
+    await SendWhatsAppMessage({ body, ticket, autor: AUTOR_SISTEMA });
 
     logger.info(
       `[O.S. ${serviceOrder.id}] aviso de status "${status}" enviado no ticket ${ticketId}`

@@ -1,3 +1,4 @@
+import { AUTOR_SISTEMA } from "../../helpers/autorDaMensagem";
 import axios from "axios";
 import { Op } from "sequelize";
 import { addMinutes } from "date-fns";
@@ -41,7 +42,8 @@ const ExecuteAutomationActionsService = async (
           if (a.body) {
             await SendWhatsAppMessage({
               body: formatBody(a.body, ticket.contact),
-              ticket
+              ticket,
+              autor: AUTOR_SISTEMA
             });
           }
           break;
