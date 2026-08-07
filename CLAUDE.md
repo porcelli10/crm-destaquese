@@ -1216,6 +1216,40 @@ de qual empresa é a conexão, que é justamente a proteção descrita abaixo.
 
 ---
 
+## A escala de `ack` é UMA, e é a do Baileys (2026-08-07)
+
+```
+0 não entregue · 1 pendente · 2 enviada · 3 entregue · 4/5 lida
+```
+
+Quem interpreta é `MessagesList.renderMessageAck`. **Todo canal novo tem de
+traduzir o status dele para esta escala** — ela veio primeiro e é a que a tela
+lê.
+
+O canal oficial gravava um número a menos em tudo (`sent → 1`, `delivered → 2`,
+`read → 3`) e `failed → 5`. Escala errada **não dá erro em lugar nenhum**: só
+mente na tela, e mentiu por meses em três frentes ao mesmo tempo —
+
+1. **Enviada com relógio**, porque 1 é "pendente" (2.476 mensagens). Pior no
+   eco da Coexistência, que nascia com `ack: 1` fixo e quase nunca recebe
+   atualização de status da Meta — ficava preso para sempre. Hoje nasce com 2:
+   o eco só existe porque a mensagem **já saiu** do aparelho.
+2. **Lida aparecendo como só entregue** (2.625).
+3. **Falhou aparecendo como LIDA, em verde** (38). O atendente acreditava no
+   envio de mensagem que a operadora recusou. Era o pior dos três.
+
+O mapa correto está em `HandleOfficialWebhook.mapStatusToAck`, e `ack 0` agora
+desenha um bloqueio vermelho ("Não entregue"). Sem ele, `failed → 0` só trocaria
+a mentira por invisibilidade.
+
+O histórico do canal oficial foi convertido em 2026-08-07 (`3→4`, `2→3`, `1→2`,
+`5→0`, nesta ordem, senão uma conversão pega a outra). O recorte foi por
+`updatedAt < deploy`: mensagem antiga que recebeu status **depois** do deploy já
+estava na escala nova. As 4.681 do uazapi não foram tocadas — outro escritor, já
+correto.
+
+---
+
 ## Quem respondeu cada mensagem (2026-08-07)
 
 `Messages.origin` + `Messages.userId`. Antes disto o banco **não registrava
