@@ -6,6 +6,7 @@ import Tag from "../../models/Tag";
 import FindContactByNumber from "../../helpers/FindContactByNumber";
 import RunEnterAutomationsService from "../KanbanAutomationServices/RunEnterAutomationsService";
 import SetTicketKanbanColumnService from "./SetTicketKanbanColumnService";
+import { logger } from "../../utils/logger";
 
 interface Request {
   whatsappId: number;
@@ -22,6 +23,19 @@ interface Request {
  * API externa (autenticada pelo token da conexão). O card é localizado pelo
  * ticketId ou pelo número (atendimento ativo). Dispara as automações "ao
  * entrar" da coluna de destino.
+ *
+ * ## Por que tudo aqui loga
+ *
+ * Quem chama isto é um agente de IA, sem ninguém olhando. Até 2026-08-07 este
+ * caminho era MUDO: nem sucesso, nem "coluna não existe", nem "número sem
+ * contato" deixavam rastro. Quando o card não se movia, as quatro causas
+ * possíveis — não chamou, número não bateu, coluna errada, já estava lá —
+ * produziam exatamente o mesmo silêncio, e não havia como responder qual foi
+ * sem reproduzir o caso à mão.
+ *
+ * Os warns repetem o VALOR recebido de propósito. "Coluna não encontrada"
+ * sozinho não distingue `"suporte"` minúsculo de `"Suporte "` com espaço
+ * sobrando — que é o erro que um agente de IA comete de verdade.
  */
 const MoveKanbanCardService = async ({
   whatsappId,
@@ -55,10 +69,18 @@ const MoveKanbanCardService = async ({
       });
     }
   } else {
+    logger.warn(
+      `[kanban-api] conexão ${whatsappId} (empresa ${companyId}): chamada sem "column" nem "tagId"`
+    );
     throw new AppError("Informe a coluna (column) ou tagId de destino", 400);
   }
 
   if (!targetTag) {
+    logger.warn(
+      `[kanban-api] conexão ${whatsappId} (empresa ${companyId}): coluna de destino não encontrada — recebido ${
+        tagId ? `tagId=${tagId}` : `column="${column}"`
+      }`
+    );
     throw new AppError("Coluna de destino não encontrada", 404);
   }
 
@@ -68,11 +90,17 @@ const MoveKanbanCardService = async ({
     ticket = await Ticket.findOne({ where: { id: ticketId, companyId } });
   } else {
     if (!number) {
+      logger.warn(
+        `[kanban-api] conexão ${whatsappId} (empresa ${companyId}): chamada sem "number" nem "ticketId" (destino "${targetTag.name}")`
+      );
       throw new AppError("Informe o número ou o ticketId", 400);
     }
     // Busca tolerante ao 9º dígito (celular BR). NÃO cria contato: só localiza.
     const contact = await FindContactByNumber(number, companyId);
     if (!contact) {
+      logger.warn(
+        `[kanban-api] conexão ${whatsappId} (empresa ${companyId}): nenhum contato para o número "${number}" — card não movido para "${targetTag.name}"`
+      );
       throw new AppError("Contato não encontrado", 404);
     }
     ticket =
@@ -91,16 +119,29 @@ const MoveKanbanCardService = async ({
   }
 
   if (!ticket) {
+    logger.warn(
+      `[kanban-api] conexão ${whatsappId} (empresa ${companyId}): nenhum atendimento para ${
+        ticketId ? `o ticket ${ticketId}` : `o número "${number}"`
+      } — card não movido para "${targetTag.name}"`
+    );
     throw new AppError("Nenhum atendimento encontrado para este card", 404);
   }
 
   // Remove o card das outras colunas (tags kanban) e adiciona na coluna destino
   // (também emite a atualização em tempo real).
-  await SetTicketKanbanColumnService({
+  const { moved } = await SetTicketKanbanColumnService({
     ticketId: ticket.id,
     tagId: targetTag.id,
     companyId
   });
+
+  // `moved` separa "mudou de coluna" de "já estava lá". Sem essa distinção,
+  // um agente chamando em laço pareceria estar trabalhando.
+  logger.info(
+    moved
+      ? `[kanban-api] conexão ${whatsappId} moveu o ticket ${ticket.id} → "${targetTag.name}" (empresa ${companyId})`
+      : `[kanban-api] conexão ${whatsappId}: ticket ${ticket.id} já estava em "${targetTag.name}" (empresa ${companyId})`
+  );
 
   // Dispara automações "ao entrar" da coluna destino (best-effort).
   RunEnterAutomationsService({
