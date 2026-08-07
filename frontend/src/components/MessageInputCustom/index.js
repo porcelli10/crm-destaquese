@@ -12,6 +12,7 @@ import InputBase from "@material-ui/core/InputBase";
 import CircularProgress from "@material-ui/core/CircularProgress";
 import { green, red } from "@material-ui/core/colors";
 import AttachFileIcon from "@material-ui/icons/AttachFile";
+import FlashOnOutlinedIcon from "@material-ui/icons/FlashOnOutlined";
 import DescriptionOutlinedIcon from "@material-ui/icons/DescriptionOutlined";
 import ScheduleOutlinedIcon from "@material-ui/icons/ScheduleOutlined";
 import TemplateModal from "../TemplateModal";
@@ -374,6 +375,11 @@ const CustomInput = (props) => {
         return {
           value: m.message,
           label: `/${m.shortcode} - ${truncatedMessage}`,
+          // O atalho separado do rótulo: é por ele que a busca filtra. Antes o
+          // filtro comparava contra o rótulo INTEIRO, que inclui o começo da
+          // mensagem — digitar "/bom" trazia respostas cujo atalho é outro, só
+          // porque "bom" aparecia no meio do texto delas.
+          shortcode: String(m.shortcode || ""),
           mediaPath: m.mediaPath,
         };
       });
@@ -383,24 +389,35 @@ const CustomInput = (props) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  /**
+   * A barra abre a lista de respostas rápidas.
+   *
+   * **`/` sozinho lista TODAS.** Antes era preciso digitar pelo menos duas
+   * letras (`inputMessage.length > 1`), então quem não sabia o atalho de cor
+   * digitava a barra, não via nada e concluía que o recurso não existia. Um
+   * menu por atalho só serve se ele mostrar o que existe.
+   *
+   * O filtro casa pelo ATALHO, não pelo rótulo inteiro — ver o comentário no
+   * `shortcode` acima.
+   */
   useEffect(() => {
-    if (
-      isString(inputMessage) &&
-      !isEmpty(inputMessage) &&
-      inputMessage.length > 1
-    ) {
-      const firstWord = inputMessage.charAt(0);
-      setPopupOpen(firstWord.indexOf("/") > -1);
+    if (isString(inputMessage) && inputMessage.startsWith("/")) {
+      setPopupOpen(true);
 
-      const filteredOptions = quickMessages.filter(
-        (m) => m.label.indexOf(inputMessage) > -1
-      );
+      const digitado = inputMessage.slice(1).toLowerCase();
+
+      const filteredOptions = digitado
+        ? quickMessages.filter((m) =>
+            m.shortcode.toLowerCase().startsWith(digitado)
+          )
+        : quickMessages;
+
       setOptions(filteredOptions);
     } else {
       setPopupOpen(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [inputMessage]);
+  }, [inputMessage, quickMessages]);
 
   const onKeyPress = (e) => {
     if (loading || e.shiftKey) return;
@@ -763,6 +780,22 @@ const MessageInputCustom = (props) => {
             disableOption={disableOption}
             handleChangeMedias={handleChangeMedias}
           />
+
+          {/*
+            O atalho é a barra, mas ninguém descobre uma tecla sozinho: o
+            recurso existia e passava por inexistente. O botão só escreve "/"
+            no campo — quem abre a lista continua sendo o mesmo efeito, então
+            não há um segundo caminho para manter.
+          */}
+          <IconButton
+            aria-label="Respostas rápidas"
+            component="span"
+            disabled={disableOption()}
+            onClick={() => setInputMessage("/")}
+            title="Respostas rápidas (ou digite / no campo)"
+          >
+            <FlashOnOutlinedIcon className={classes.sendMessageIcons} />
+          </IconButton>
 
           <IconButton
             aria-label="send-template"
