@@ -36,6 +36,7 @@ import CardDetailsModal from "../../components/CardDetailsModal";
 import EventOutlinedIcon from "@material-ui/icons/EventOutlined";
 import PersonOutlineOutlinedIcon from "@material-ui/icons/PersonOutlineOutlined";
 import AccessTimeOutlinedIcon from "@material-ui/icons/AccessTimeOutlined";
+import toastError from "../../errors/toastError";
 
 // Campos configuráveis do card do Kanban (config salva na empresa via Settings)
 const CARD_FIELDS = [
@@ -901,32 +902,34 @@ const Kanban = () => {
   //   cardId        => coluna de ORIGEM (fromLaneId)
   //   sourceLaneId  => coluna de DESTINO (toLaneId)  -> é a tag a adicionar
   //   targetLaneId  => id do TICKET (cardId)
+  //
+  // UMA requisição, e é a mesma que o seletor de etapa do ticket usa.
+  //
+  // Antes eram três: DELETE das tags de coluna, PUT da nova e POST das
+  // automações. Isso tinha dois defeitos. Não era atômico — falhando o PUT
+  // depois do DELETE, o card ficava sem coluna nenhuma e o lead sumia do
+  // funil. E era um segundo caminho de "trocar de coluna", divergindo do
+  // SetTicketKanbanColumnService justamente no que é silencioso.
+  //
+  // A coluna de origem não é mais enviada: o backend a resolve no banco, o
+  // que é mais confiável do que confiar nos parâmetros trocados acima.
   const handleCardMove = async (cardId, sourceLaneId, targetLaneId) => {
     const ticketId = targetLaneId; // id real do ticket
     const destinationTagId = sourceLaneId; // coluna de destino
-    try {
-      // remove as tags de coluna (kanban) atuais do ticket
-      await api.delete(`/ticket-tags/${ticketId}`);
-      // "Aberto" (lane0) não é uma tag real — só remover já move para lá
-      if (destinationTagId && destinationTagId !== "lane0") {
-        await api.put(`/ticket-tags/${ticketId}/${destinationTagId}`);
-        toast.success(i18n.t("kanban.toasts.added"));
-      }
 
-      // dispara automações de entrada (destino) e saída (origem) — best-effort
-      if (destinationTagId && destinationTagId !== "lane0") {
-        try {
-          await api.post("/kanban-automations/trigger", {
-            ticketId,
-            tagId: destinationTagId,
-            sourceTagId: cardId !== "lane0" ? cardId : undefined,
-          });
-        } catch (e) {
-          // não bloqueia o move
-        }
-      }
+    // "Aberto" (lane0) não é uma tag real — tagId null tira o card do funil
+    const tagId =
+      destinationTagId && destinationTagId !== "lane0"
+        ? destinationTagId
+        : null;
+
+    try {
+      await api.put(`/kanban/tickets/${ticketId}/column`, { tagId });
+      if (tagId) toast.success(i18n.t("kanban.toasts.added"));
     } catch (err) {
-      console.log(err);
+      // O card já se moveu na tela (o react-trello move sozinho). Sem avisar,
+      // o usuário acreditaria numa mudança que não foi gravada.
+      toastError(err);
     }
   };
 
