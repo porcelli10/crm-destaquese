@@ -92,41 +92,14 @@ const ListTicketsServiceKanban = async ({
     };
   }
 
-  // Mantém no board os atendimentos FINALIZADOS que ainda estão numa coluna do
-  // Kanban: encerrar o atendimento (status "closed") não pode fazer o card
-  // sumir da pipeline. Tickets fechados que NÃO estão em nenhuma coluna (o
-  // histórico que nunca entrou no funil) continuam de fora — senão a coluna
-  // "Aberto" receberia todos os atendimentos já encerrados da empresa.
-  const kanbanTags = await Tag.findAll({
-    where: { companyId, kanban: 1 },
-    attributes: ["id"]
-  });
-  const kanbanTagIds = kanbanTags.map(t => t.id);
-
-  let pipelineTicketIds: number[] = [];
-  if (kanbanTagIds.length) {
-    const pipelineTicketTags = await TicketTag.findAll({
-      where: { tagId: { [Op.in]: kanbanTagIds } },
-      attributes: ["ticketId"]
-    });
-    pipelineTicketIds = [...new Set(pipelineTicketTags.map(t => t.ticketId))];
-  }
-
-  // Usa [Op.and] (e não a chave `status` direta) para sobreviver ao spread do
-  // bloco de busca abaixo, que redefine [Op.or].
+  // Inclui os atendimentos FINALIZADOS ("closed") no board: encerrar o
+  // atendimento não pode fazer o card sumir da pipeline. Ele permanece na
+  // coluna onde estava — ou em "Aberto", se não estava em nenhuma. Nesta
+  // operação a IA mantém os atendimentos abertos e fechar é raro, então não há
+  // risco de inundar "Aberto" com histórico.
   whereCondition = {
     ...whereCondition,
-    [Op.and]: [
-      ...(((whereCondition as any)[Op.and] as any[]) || []),
-      {
-        [Op.or]: [
-          { status: { [Op.in]: ["pending", "open"] } },
-          ...(pipelineTicketIds.length
-            ? [{ id: { [Op.in]: pipelineTicketIds } }]
-            : [])
-        ]
-      }
-    ]
+    status: { [Op.in]: ["pending", "open", "closed"] }
   };
 
   if (searchParam) {
