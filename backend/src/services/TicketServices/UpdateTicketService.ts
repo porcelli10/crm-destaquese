@@ -83,7 +83,9 @@ const UpdateTicketService = async ({
     });
 
     if (isNil(whatsappId)) {
-      whatsappId = ticket.whatsappId.toString();
+      // Card do Kanban pode não ter conexão (whatsappId nulo): não há o que
+      // herdar, e `null.toString()` derrubava o encerramento do card.
+      whatsappId = ticket.whatsappId ? ticket.whatsappId.toString() : null;
     }
 
     await SetTicketMessagesAsRead(ticket);
@@ -92,7 +94,10 @@ const UpdateTicketService = async ({
     const oldUserId = ticket.user?.id;
     const oldQueueId = ticket.queueId;
 
-    if (oldStatus === "closed" || Number(whatsappId) !== ticket.whatsappId) {
+    if (
+      oldStatus === "closed" ||
+      (ticket.whatsappId != null && Number(whatsappId) !== ticket.whatsappId)
+    ) {
       // let otherTicket = await Ticket.findOne({
       //   where: {
       //     contactId: ticket.contactId,
@@ -118,12 +123,15 @@ const UpdateTicketService = async ({
     }
 
     if (status !== undefined && ["closed"].indexOf(status) > -1) {
-      const { complationMessage, ratingMessage } = await ShowWhatsAppService(
-        ticket.whatsappId,
-        companyId
-      );
+      // Sem conexão (card de Kanban avulso) não há canal para avaliação nem
+      // mensagem de encerramento — apenas finaliza o card.
+      const wapp = ticket.whatsappId
+        ? await ShowWhatsAppService(ticket.whatsappId, companyId)
+        : null;
+      const complationMessage = wapp?.complationMessage;
+      const ratingMessage = wapp?.ratingMessage;
 
-      if (setting?.value === "enabled") {
+      if (wapp && setting?.value === "enabled") {
         if (ticketTraking.ratingAt == null) {
           const ratingTxt = ratingMessage || "";
           let bodyRatingMessage = `\u200e${ratingTxt}\n\n`;
