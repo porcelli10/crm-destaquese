@@ -102,15 +102,23 @@ export const storeUpload = async (req: Request, res: Response) : Promise<Respons
 
   const promises = contacts.map(async contact => {
 
-    const newContact : ContactData = {name: contact.Nome, number: contact.Telefone.replace(/\D/g, '')}
-
     try{
 
-      const contact = await createUploadedContact( newContact, companyId, schema )
-      contactAdded.push( {contactName: contact.name, contactId: contact.id} );
+      // Célula ausente, vazia ou numérica (o xlsx entrega telefone como number)
+      // não pode derrubar a importação inteira: coagimos para string e, se o
+      // número ficar vazio, o schema abaixo reprova só esta linha (errorBag).
+      const newContact : ContactData = {
+        name: String(contact?.Nome ?? "").trim(),
+        number: String(contact?.Telefone ?? "").replace(/\D/g, '')
+      }
+
+      const contact2 = await createUploadedContact( newContact, companyId, schema )
+      contactAdded.push( {contactName: contact2.name, contactId: contact2.id} );
 
     }catch(e){
-      errorBag.push({contactName: contact.Nome, error: e || e.message});
+      // A tela lê `error.message`; o objeto de erro cru perde o `message` no
+      // JSON (não é enumerável), então mandamos a string já extraída.
+      errorBag.push({contactName: contact?.Nome, error: { message: e?.message || String(e) }});
     }
   });
 
