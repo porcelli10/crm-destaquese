@@ -210,7 +210,13 @@ export const send = async (req: Request, res: Response): Promise<Response> => {
       }, 1000);
     }
 
-    SetTicketMessagesAsRead(ticket);
+    // NÃO marcamos as mensagens como lidas aqui. Quem entra por esta rota é o
+    // agente de IA respondendo — a conversa deve continuar "não respondida" no
+    // celular do cliente (Coexistência), com o badge de contagem. No canal
+    // oficial isso já é inofensivo (não há sessão Baileys, o read receipt nunca
+    // sai), mas numa conexão Baileys o SetTicketMessagesAsRead dispararia o
+    // markRead e zeraria o contador do aparelho. Ver comentário em
+    // HandleOfficialWebhook.ts e a remoção de markOfficialMessageRead.
 
     return res.send({ mensagem: "Mensagem enviada" });
   } catch (err: any) {
