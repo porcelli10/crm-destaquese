@@ -1706,11 +1706,20 @@ qualquer jeito.
 - **Saldo realizado e previsto são separados.** Misturar faz o lojista achar
   que tem dinheiro que ainda não recebeu.
 
-**O.S. concluída vira conta a receber** (`financeReceivableOnStatus`, padrão
-`concluido`, `off` desliga). Guardas: uma por O.S. (índice único parcial em
-`serviceOrderId`), valor zero não vira cobrança, e best-effort. Nasce **em
-aberto** mesmo com forma de pagamento preenchida — escolher como vai pagar não
-é ter pago.
+**O.S. concluída lança o recebimento no Caixa** (`financeReceivableOnStatus`,
+padrão `concluido`, `off` desliga). Guardas: uma por O.S. (índice único parcial
+em `serviceOrderId`), valor zero não vira lançamento, e best-effort.
+
+**Nasce JÁ RECEBIDO** (`paidAt` = hoje), decisão do Fabio em 2026-08-13: no
+balcão o cliente retira e paga no mesmo ato, e obrigar alguém a dar baixa em
+toda O.S. concluída seria trabalho repetido — e esquecido, deixando o Caixa
+mostrando "a receber" um dinheiro que já entrou.
+
+**A ressalva, para quem for mexer:** o texto padrão do aviso de "concluído" diz
+_"o serviço foi finalizado, você já pode vir fazer a retirada"_ — no fluxo
+escrito, o cliente ainda não veio. Numa loja onde o aparelho fica dias
+esperando retirada, isto conta dinheiro antes de ele entrar. A correção é de um
+clique (desfazer baixa, na tela do Caixa) e não apaga nada.
 
 ### Compras: o custo médio é o ponto
 

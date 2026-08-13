@@ -1,0 +1,167 @@
+jest.mock("../../../models/FinancialEntry", () => ({
+  __esModule: true,
+  default: { findOne: jest.fn(), create: jest.fn() }
+}));
+jest.mock("../../../models/Setting", () => ({
+  __esModule: true,
+  default: { findOne: jest.fn() }
+}));
+jest.mock("../../../utils/logger", () => ({
+  logger: { warn: jest.fn(), info: jest.fn(), error: jest.fn() }
+}));
+
+import CreateReceivableFromServiceOrderService from "../CreateReceivableFromServiceOrderService";
+import FinancialEntry from "../../../models/FinancialEntry";
+import Setting from "../../../models/Setting";
+
+const mock = (fn: any) => fn as jest.Mock;
+
+const COMPANY = 4;
+
+const os = (extra: any = {}) => ({
+  id: 30,
+  number: 12,
+  companyId: COMPANY,
+  customerName: "Maria",
+  totalValue: 350,
+  paymentMethod: "PIX",
+  contactId: 9,
+  ...extra
+});
+
+const hoje = () => new Date().toISOString().slice(0, 10);
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  mock(Setting.findOne).mockResolvedValue(null); // sem config = padrão "concluido"
+  mock(FinancialEntry.findOne).mockResolvedValue(null);
+  mock(FinancialEntry.create).mockImplementation(async (d: any) => ({ ...d }));
+});
+
+describe("O.S. concluída entra no Caixa", () => {
+  it("lança JÁ RECEBIDO — o valor sobe em 'Recebido', não em 'A receber'", async () => {
+    /*
+     * É a regra pedida em 2026-08-13: no balcão o cliente retira e paga no
+     * mesmo ato. `paidAt` preenchido é o que faz o cartão "Recebido" e o DRE
+     * em regime de caixa enxergarem o dinheiro.
+     */
+    await CreateReceivableFromServiceOrderService({
+      serviceOrder: os() as any,
+      companyId: COMPANY,
+      status: "concluido"
+    });
+
+    const criado = mock(FinancialEntry.create).mock.calls[0][0];
+    expect(criado.paidAt).toBe(hoje());
+    expect(criado.type).toBe("receita");
+    expect(criado.amount).toBe(350);
+  });
+
+  it("vencimento e pagamento no mesmo dia", async () => {
+    await CreateReceivableFromServiceOrderService({
+      serviceOrder: os() as any,
+      companyId: COMPANY,
+      status: "concluido"
+    });
+
+    const criado = mock(FinancialEntry.create).mock.calls[0][0];
+    expect(criado.dueDate).toBe(criado.paidAt);
+  });
+
+  it("leva a forma de pagamento da O.S.", async () => {
+    await CreateReceivableFromServiceOrderService({
+      serviceOrder: os() as any,
+      companyId: COMPANY,
+      status: "concluido"
+    });
+
+    expect(mock(FinancialEntry.create).mock.calls[0][0].paymentMethod).toBe("PIX");
+  });
+
+  it("amarra o lançamento à O.S. — é o que impede a segunda cobrança", async () => {
+    await CreateReceivableFromServiceOrderService({
+      serviceOrder: os() as any,
+      companyId: COMPANY,
+      status: "concluido"
+    });
+
+    expect(mock(FinancialEntry.create).mock.calls[0][0].serviceOrderId).toBe(30);
+  });
+});
+
+describe("quando NÃO lança", () => {
+  it("status diferente do configurado", async () => {
+    await CreateReceivableFromServiceOrderService({
+      serviceOrder: os() as any,
+      companyId: COMPANY,
+      status: "aprovado"
+    });
+
+    expect(FinancialEntry.create).not.toHaveBeenCalled();
+  });
+
+  it("desligado com 'off'", async () => {
+    mock(Setting.findOne).mockResolvedValue({ value: "off" });
+
+    await CreateReceivableFromServiceOrderService({
+      serviceOrder: os() as any,
+      companyId: COMPANY,
+      status: "concluido"
+    });
+
+    expect(FinancialEntry.create).not.toHaveBeenCalled();
+  });
+
+  it("valor zero não vira lançamento", async () => {
+    // Um recebimento de R$ 0 no extrato é uma linha que ninguém sabe o que é.
+    await CreateReceivableFromServiceOrderService({
+      serviceOrder: os({ totalValue: 0 }) as any,
+      companyId: COMPANY,
+      status: "concluido"
+    });
+
+    expect(FinancialEntry.create).not.toHaveBeenCalled();
+  });
+
+  it("O.S. que já tem lançamento não gera outro", async () => {
+    // Mover o card para frente e para trás cobraria o cliente duas vezes.
+    mock(FinancialEntry.findOne).mockResolvedValue({ id: 1 });
+
+    await CreateReceivableFromServiceOrderService({
+      serviceOrder: os() as any,
+      companyId: COMPANY,
+      status: "concluido"
+    });
+
+    expect(FinancialEntry.create).not.toHaveBeenCalled();
+  });
+});
+
+describe("nunca derruba a mudança de status", () => {
+  it("erro ao gravar é engolido e logado", async () => {
+    mock(FinancialEntry.create).mockRejectedValue(new Error("banco caiu"));
+
+    await expect(
+      CreateReceivableFromServiceOrderService({
+        serviceOrder: os() as any,
+        companyId: COMPANY,
+        status: "concluido"
+      })
+    ).resolves.toBeUndefined();
+  });
+});
+
+describe("isolamento entre empresas", () => {
+  it("a busca por lançamento existente inclui a empresa", async () => {
+    await CreateReceivableFromServiceOrderService({
+      serviceOrder: os() as any,
+      companyId: COMPANY,
+      status: "concluido"
+    });
+
+    expect(mock(FinancialEntry.findOne).mock.calls[0][0].where).toEqual({
+      companyId: COMPANY,
+      serviceOrderId: 30
+    });
+  });
+});

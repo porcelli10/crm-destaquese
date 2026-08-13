@@ -35,7 +35,7 @@ interface Request {
 }
 
 /**
- * Gera a conta a receber quando a O.S. chega no status configurado.
+ * Lanca o recebimento no Caixa quando a O.S. chega no status configurado.
  *
  * ## Três guardas
  *
@@ -47,8 +47,8 @@ interface Request {
  * 3. **Best-effort.** Falha aqui não desfaz a mudança de status — igual ao
  *    aviso ao cliente e à baixa de estoque.
  *
- * O vencimento nasce no dia (à vista, que é como assistência técnica trabalha)
- * e fica editável na tela.
+ * O lancamento nasce com vencimento e pagamento no MESMO dia — a venda de
+ * balcao e a vista. Os dois campos continuam editaveis na tela.
  */
 const CreateReceivableFromServiceOrderService = async ({
   serviceOrder,
@@ -85,9 +85,26 @@ const CreateReceivableFromServiceOrderService = async ({
       category: "Serviços",
       amount: total,
       dueDate: hoje,
-      // Nasce EM ABERTO mesmo quando a O.S. tem forma de pagamento: escolher
-      // como vai pagar não é o mesmo que ter pago. Quem baixa é o caixa.
-      paidAt: null,
+      /*
+       * Nasce JÁ RECEBIDO (decisão do Fabio, 2026-08-13).
+       *
+       * No balcão de assistência o cliente retira e paga no mesmo ato, então
+       * obrigar alguém a abrir o Caixa e dar baixa em toda O.S. concluída
+       * seria trabalho repetido — e, na prática, esquecido: o dinheiro entrava
+       * e o Caixa continuava mostrando "a receber".
+       *
+       * A RESSALVA, para quem for mexer aqui: o texto padrão do aviso de
+       * "concluído" diz "o serviço foi finalizado, você já pode vir fazer a
+       * retirada" — ou seja, no fluxo escrito o cliente ainda NÃO veio. Numa
+       * loja onde o aparelho fica dias esperando retirada, isto conta dinheiro
+       * antes de ele entrar.
+       *
+       * A correção é de um clique: o botão de desfazer baixa, na tela do
+       * Caixa, devolve o lançamento para "em aberto" sem apagar nada. E quem
+       * quiser o comportamento antigo para a loja inteira pode apontar
+       * `financeReceivableOnStatus` para outro status.
+       */
+      paidAt: hoje,
       paymentMethod: serviceOrder.paymentMethod || null,
       serviceOrderId: serviceOrder.id,
       contactId: serviceOrder.contactId || null,
@@ -95,7 +112,7 @@ const CreateReceivableFromServiceOrderService = async ({
     } as any);
 
     logger.info(
-      `Financeiro: conta a receber criada para a O.S. ${serviceOrder.number} (R$ ${total})`
+      `Financeiro: recebimento da O.S. ${serviceOrder.number} lancado (R$ ${total})`
     );
   } catch (err: any) {
     logger.error(
