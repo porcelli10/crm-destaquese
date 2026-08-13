@@ -525,6 +525,48 @@ const MessagesAPI = () => {
           </Typography>
         </Grid>
       </Grid>
+
+      <Typography variant="h6" color="primary" className={classes.elementMargin}>
+        Consultar produtos no estoque
+      </Typography>
+      <Grid container>
+        <Grid item xs={12}>
+          <Typography className={classes.elementMargin} component="div">
+            <p>
+              Consulta o catálogo da loja — feita para o agente de IA responder
+              perguntas como <i>"vocês têm tela de iPhone 11? quanto custa?"</i>{" "}
+              sem inventar. A busca aceita as palavras em <b>qualquer ordem</b>:
+              <code> iphone 11 tela</code> encontra <i>"Tela iPhone 11
+              Original"</i>. Produto inativo não aparece, e quem tem saldo vem
+              primeiro.
+            </p>
+            <b>Endpoint: </b> {process.env.REACT_APP_BACKEND_URL + "/api/products/search?q=tela+iphone+11"} <br />
+            <b>{i18n.t("messagesAPI.labels.method2")}: </b> GET <br />
+            <b>Headers: </b> Authorization (Bearer + token da conexão) <br />
+            <b>Query: </b> <code>q</code> (obrigatório) · <code>quantidade=true</code> (opcional) · <code>limit</code> (padrão 10, máximo 25) <br />
+            <b>Retorno: </b> {'{ "products": [ { "name": "Tela iPhone 11 Original", "sku": "TL11", "unit": "UN", "price": 389.9, "available": true } ], "count": 1 }'} <br />
+            <p style={{ marginBottom: 0 }}>
+              <small>
+                <b>Somente leitura:</b> esta rota não movimenta estoque. A baixa
+                das peças acontece pela Ordem de Serviço.
+                <br />
+                <b>available</b> responde "tem ou não tem". O saldo exato só sai
+                com <code>quantidade=true</code> — use com cuidado, porque
+                "temos 3 unidades" costuma virar pedido de reserva. Serviço
+                aparece sempre disponível: mão de obra não acaba.
+                <br />
+                <b>Busca vazia devolve erro 400</b>, e não uma lista vazia —
+                assim o agente não responde "não temos" a uma consulta que nunca
+                chegou a ser feita.
+                <br />
+                <b>Acento conta:</b> <code>camera</code> não encontra{" "}
+                <i>"Câmera"</i>.
+              </small>
+            </p>
+            <small><b>Token:</b> use o token da <b>conexão do WhatsApp</b> (menu Conexões). Não é o login do usuário.</small>
+          </Typography>
+        </Grid>
+      </Grid>
     </Paper>
   );
 };
