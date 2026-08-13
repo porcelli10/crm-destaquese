@@ -1839,6 +1839,49 @@ O custo usa `avgCost` e cai para `costPrice` quando não há compra registrada.
 
 8 testes novos (custo médio), somados aos 26 do estoque.
 
+## Estoque — consulta pelo agente de IA (2026-08-13)
+
+`GET /api/products/search?q=tela+iphone+11`, autenticada por **`tokenAuth`**
+(Bearer = token da CONEXÃO), como `/api/kanban/lead`. Serve para o agente
+responder "vocês têm tela de iPhone 11? quanto custa?" sem inventar.
+
+```json
+{ "products": [ { "name": "...", "sku": "...", "unit": "UN",
+                  "price": 389.9, "available": true } ], "count": 1 }
+```
+
+**SÓ LEITURA, por decisão.** O agente não movimenta estoque: um modelo que erra
+a quantidade corrompe o saldo em silêncio, e não há ganho — a baixa acontece
+pela O.S., que uma pessoa controla.
+
+**`tokenAuth` SUBSTITUI o `req.params` inteiro** por `{ whatsappId }`. Uma rota
+`/api/products/:id` perderia o `:id` antes do controller. É por isso que todas
+as rotas externas leem de `req.query` ou do corpo — não da URL.
+
+Quatro decisões que mudam o resultado prático:
+
+1. **Todos os termos precisam bater, em qualquer ordem.** Um `ILIKE` da frase
+   inteira acharia "Tela iPhone 11 Original" mas **não** "iPhone 11 — tela
+   original". O cliente não escreve como o cadastro. A busca quebra em
+   palavras e exige todas, em nome, código ou categoria.
+   **Limitação conhecida:** acento conta — "camera" não acha "Câmera".
+   Resolver exige a extensão `unaccent` do Postgres.
+2. **Busca vazia é ERRO (400), não lista vazia.** Devolver `[]` faria o agente
+   dizer "não temos" para uma pergunta que ele nunca chegou a fazer.
+3. **O saldo exato só sai com `?quantidade=true`.** "Temos 3 unidades" convida
+   o cliente a pedir para separar e expõe informação de negócio; o padrão
+   responde `available: true/false`. Serviço nunca expõe saldo — mão de obra
+   não acaba.
+4. **A empresa vem da CONEXÃO**, nunca do que o chamador mandou — é o que
+   impede o token de uma loja ler o catálogo de outra. Teto de 10 resultados
+   (máximo 25): resposta grande infla o prompt sem ajudar.
+
+15 testes em `__tests__/SearchProductsForAgentService.spec.ts`.
+
+**Falta decidir com o cliente:** se o agente informa PREÇO ou só
+disponibilidade. Preço desatualizado dito pelo agente prende a loja àquele
+número na frente do cliente.
+
 ## ERP — fatia 1: estoque (2026-08-13)
 
 Primeira fatia de ERP. Tela `/products` ("Estoque" na sidebar): catálogo de

@@ -11,6 +11,7 @@ import {
 } from "../services/StockServices/ProductServices";
 import MoveStockService from "../services/StockServices/MoveStockService";
 import { statusQueDaBaixa } from "../services/StockServices/ConsumeServiceOrderStockService";
+import SearchProductsForAgentService from "../services/StockServices/SearchProductsForAgentService";
 
 type IndexQuery = {
   searchParam?: string;
@@ -126,4 +127,35 @@ export const stockSettings = async (
   const status = await statusQueDaBaixa(companyId);
 
   return res.json({ consumeOnStatus: status });
+};
+
+/*
+ * GET /api/products/search — consulta do agente de IA (API externa).
+ *
+ * Autenticacao por `tokenAuth`: o Bearer e o token da CONEXAO, e e ele que diz
+ * de qual empresa e o catalogo. Mesmo desenho de /api/kanban/lead.
+ *
+ * ATENCAO: o `tokenAuth` SUBSTITUI o `req.params` inteiro por { whatsappId }.
+ * Parametro na URL seria apagado antes de chegar aqui — por isso tudo vem da
+ * query string, como nas outras rotas externas.
+ */
+export const searchViaApi = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  const { whatsappId } = req.params as unknown as { whatsappId: number };
+  const { q, quantidade, limit } = req.query as {
+    q?: string;
+    quantidade?: string;
+    limit?: string;
+  };
+
+  const produtos = await SearchProductsForAgentService({
+    whatsappId,
+    q,
+    quantidade: quantidade === "true" || quantidade === "1",
+    limit: limit ? Number(limit) : undefined
+  });
+
+  return res.json({ products: produtos, count: produtos.length });
 };
