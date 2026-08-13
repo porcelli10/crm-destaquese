@@ -29,6 +29,7 @@ import Login from "../pages/Login/";
  */
 const Signup = lazy(() => import("../pages/Signup/"));
 const ForgetPassword = lazy(() => import("../pages/ForgetPassWord/"));
+const PublicServiceOrder = lazy(() => import("../pages/PublicServiceOrder"));
 
 const Dashboard = lazy(() => import("../pages/Dashboard/"));
 const TicketResponsiveContainer = lazy(() =>
@@ -65,6 +66,7 @@ const Products = lazy(() => import("../pages/Products"));
 const Purchases = lazy(() => import("../pages/Purchases"));
 const Finance = lazy(() => import("../pages/Finance"));
 const MarginReport = lazy(() => import("../pages/MarginReport"));
+const Dre = lazy(() => import("../pages/Dre"));
 const Reports = lazy(() => import("../pages/Reports"));
 const MetaAds = lazy(() => import("../pages/MetaAds"));
 const Sms = lazy(() => import("../pages/Sms"));
@@ -92,6 +94,13 @@ const Routes = () => {
               <Route exact path="/login" component={Login} />
               <Route exact path="/signup" component={Signup} />
               <Route exact path="/forgetpsw" component={ForgetPassword} />
+              {/*
+                Acompanhamento da O.S. pelo cliente: FORA do LoggedInLayout e
+                sem isPrivate. Quem abre nao e usuario do CRM — mostrar sidebar
+                e barra de atendimento a ele seria confuso, e o `isPrivate`
+                jogaria para o login.
+              */}
+              <Route exact path="/os/:token" component={PublicServiceOrder} />
               <WhatsAppsProvider>
                 <LoggedInLayout>
                   {/* Suspense de dentro, e é ele que atende a navegação do
@@ -151,6 +160,7 @@ const Routes = () => {
                   />
                   <Route exact path="/finance" component={Finance} isPrivate />
                   <Route exact path="/margin" component={MarginReport} isPrivate />
+                  <Route exact path="/dre" component={Dre} isPrivate />
                   <Route exact path="/contacts" component={Contacts} isPrivate />
                   <Route exact path="/helps" component={Helps} isPrivate />
                   <Route exact path="/users" component={Users} isPrivate />

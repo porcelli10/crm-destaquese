@@ -5,6 +5,7 @@ import Contact from "../../models/Contact";
 import Ticket from "../../models/Ticket";
 import User from "../../models/User";
 import { isValidStatus } from "./serviceOrderStatus";
+import { gerarToken } from "./PublicServiceOrderService";
 import {
   ServiceOrderItemData,
   calculateTotal,
@@ -128,6 +129,9 @@ const CreateServiceOrderService = async ({
         deliveryForecast: toDateOrNull(data.deliveryForecast),
         totalValue: calculateTotal(items, data.discount),
         openedAt: new Date(),
+        // Link publico de acompanhamento: nasce com a O.S., senao a mensagem
+        // automatica do primeiro status sairia sem ele.
+        publicToken: gerarToken(),
         approvedAt: status === "aprovado" ? new Date() : null,
         closedAt: status === "concluido" ? new Date() : null,
         statusHistory: appendStatusHistory(null, {

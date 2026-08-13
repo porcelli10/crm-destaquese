@@ -9,6 +9,8 @@ import {
   listEntries,
   summary
 } from "../services/FinancialServices/FinancialEntryServices";
+import DreService from "../services/FinancialServices/DreService";
+import AppErrorDre from "../errors/AppError";
 
 type Query = {
   type?: string;
@@ -81,4 +83,26 @@ export const remove = async (req: Request, res: Response): Promise<Response> => 
 
   await deleteEntry(req.params.id, req.user.companyId);
   return res.status(200).json({ message: "Lançamento removido" });
+};
+
+/*
+ * GET /finance/dre — receitas e despesas por categoria, com comparacao.
+ *
+ * Admin: para onde foi o dinheiro da loja nao e numero para a equipe toda ver,
+ * mesma regua do Dashboard, Relatorios e Margem.
+ */
+export const dre = async (req: Request, res: Response): Promise<Response> => {
+  if (req.user.profile !== "admin") {
+    throw new AppErrorDre("ERR_NO_PERMISSION", 403);
+  }
+
+  const { dateFrom, dateTo, regime } = req.query as any;
+
+  if (!dateFrom || !dateTo) {
+    throw new AppErrorDre("ERR_DRE_PERIOD_REQUIRED");
+  }
+
+  return res.json(
+    await DreService({ companyId: req.user.companyId, dateFrom, dateTo, regime })
+  );
 };

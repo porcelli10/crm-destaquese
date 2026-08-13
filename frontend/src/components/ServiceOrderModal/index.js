@@ -18,6 +18,7 @@ import SendIcon from "@material-ui/icons/Send";
 import { makeStyles } from "@material-ui/core/styles";
 
 import { toast } from "react-toastify";
+import LinkOutlinedIcon from "@material-ui/icons/LinkOutlined";
 import ProductPicker from "../ProductPicker";
 import {
   CHECKLIST_ITENS,
@@ -288,6 +289,18 @@ const ServiceOrderModal = ({
 
   // Salva antes de gerar/enviar: o PDF sai do que está no banco, então o
   // usuário nunca recebe um PDF diferente do que está vendo na tela.
+  const copiarLink = async () => {
+    const url = `${window.location.origin}/os/${order.publicToken}`;
+    try {
+      await navigator.clipboard.writeText(url);
+      toast.success("Link copiado. O cliente acompanha a O.S. por ele.");
+    } catch {
+      // Navegador sem permissao de area de transferencia (ou http): mostrar o
+      // link e melhor do que uma falha silenciosa.
+      window.prompt("Copie o link:", url);
+    }
+  };
+
   const handlePdf = async () => {
     setSaving(true);
     try {
@@ -626,6 +639,20 @@ const ServiceOrderModal = ({
         >
           Gerar PDF
         </Button>
+        {/*
+          O link publico e o mesmo que vai na mensagem automatica ({{link}}).
+          Copiar aqui serve para quem quer mandar a mao — por outro canal, ou
+          de novo.
+        */}
+        {!!order.publicToken && (
+          <Button
+            onClick={copiarLink}
+            disabled={loading}
+            startIcon={<LinkOutlinedIcon />}
+          >
+            Copiar link do cliente
+          </Button>
+        )}
         <Button
           onClick={handleSend}
           disabled={saving || sending || loading}

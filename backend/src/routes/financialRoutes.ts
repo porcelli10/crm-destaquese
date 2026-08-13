@@ -8,6 +8,8 @@ const financialRoutes = express.Router();
 // Nome fixo antes de "/finance/:id", senão "summary" vira um id.
 financialRoutes.get("/finance/summary", isAuth, FinancialController.overview);
 
+financialRoutes.get("/finance/dre", isAuth, FinancialController.dre);
+
 financialRoutes.get("/finance", isAuth, FinancialController.index);
 financialRoutes.post("/finance", isAuth, FinancialController.store);
 financialRoutes.put("/finance/:id", isAuth, FinancialController.update);

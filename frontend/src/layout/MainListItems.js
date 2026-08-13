@@ -415,6 +415,18 @@ const MainListItems = (props) => {
         )}
       />
 
+      <Can
+        role={user.profile}
+        perform="dashboard:view"
+        yes={() => (
+          <ListItemLink
+            to="/dre"
+            primary="DRE"
+            icon={<AssessmentOutlinedIcon />}
+          />
+        )}
+      />
+
       <ListItemLink
         to="/tickets"
         primary={i18n.t("mainDrawer.listItems.tickets")}

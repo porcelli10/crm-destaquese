@@ -1592,6 +1592,78 @@ cliente dentro do sistema e não emite nota. A compra por PIX é a etapa 2.
 
 ---
 
+## ERP — fatia 3: link do cliente e DRE (2026-08-13)
+
+Construída depois de comparar com o **InforOS** (`inforos.com.br`), sistema de
+O.S. para assistência técnica que o Fabio usa como referência. A comparação
+mostrou que o CRM já está **à frente no WhatsApp** — o InforOS vende "WhatsApp
+Inbox" como diferencial, e aqui o atendimento multi-atendente com IA é o
+produto. O que faltava mesmo era isto.
+
+### Acompanhamento da O.S. pelo cliente
+
+Página **pública** em `/os/<token>`: o cliente vê status, equipamento,
+diagnóstico, orçamento, prazo e garantia — e **aprova ou reprova o orçamento**.
+Sem login. O link vai na mensagem automática pela variável **`{{link}}`**.
+
+- Backend: `services/ServiceOrderServices/PublicServiceOrderService.ts`,
+  `routes/publicServiceOrderRoutes.ts` (**sem `isAuth`**, prefixo `/public`).
+- Frontend: `pages/PublicServiceOrder`, rota **fora do `LoggedInLayout`** e sem
+  `isPrivate` — quem abre não é usuário do CRM.
+
+**Token, nunca o id.** `/os/57` seria adivinhável: trocar o número abriria a
+O.S. de outro cliente, com nome, aparelho e valor. O token é
+`gen_random_uuid()` sem hífens — 32 hexadecimais, 128 bits.
+
+**A resposta é montada por INCLUSÃO, campo a campo.** Devolver o registro e
+apagar dois campos é como o vazamento acontece: alguém acrescenta uma coluna no
+model meses depois e ela sai pela rota pública sem ninguém notar. Ficam de fora,
+com motivo: `devicePassword` (é a senha do aparelho — numa página sem login,
+entregar o celular a quem tiver o link), `internalNotes` (recado entre
+técnicos), `customerDocument`/`address`, `statusHistory` (nomes e horários
+internos) e `checklist` (o estado do aparelho é do termo assinado).
+
+**Token errado e O.S. inexistente respondem a mesma coisa.** Diferenciar
+contaria a quem tenta adivinhar se chegou perto.
+
+**A aprovação NÃO passa pelo `UpdateServiceOrderService`**, e é de propósito:
+aquele serviço dispara baixa de estoque, conta a receber e aviso ao cliente, e
+espera um `userId` de quem mexeu — aqui não há usuário logado. O público faz o
+mínimo (status + histórico + emit) e grava `"Cliente (link público)"` no
+histórico, em vez de parecer que um atendente mexeu. Só age em `orcamento`: sem
+essa trava, alguém com o link reprovaria uma O.S. já concluída.
+
+**Sem `FRONTEND_URL` a variável `{{link}}` vira vazio**, não
+`"undefined/os/abc"` — a frase perde o link e continua fazendo sentido.
+
+O backfill da migration usa `UPDATE ... gen_random_uuid()` por linha. Um
+`DEFAULT` fixo daria o **mesmo** token para todas as O.S. existentes, e um link
+abriria a ordem de qualquer um.
+
+### DRE
+
+`GET /finance/dre` (admin). Receitas e despesas por categoria, com participação
+e comparação com o período anterior. Tela `/dre`.
+
+- **Regime é escolha de quem lê**, e aparece na tela: **caixa** corta por
+  `paidAt` (o que entrou e saiu), **competência** por `dueDate` (o que venceu).
+  Os dois são legítimos e quase nunca iguais; mostrar um só, sem dizer qual, é
+  como o relatório passa a "não bater".
+- **A comparação usa a MESMA duração**, não "o mês anterior": um filtro de 10
+  dias compara com os 10 dias anteriores. Durações diferentes produzem uma
+  variação que não significa nada.
+- **Variação percentual com base zero é `null`**, não `Infinity%` nem `NaN%`.
+- **Despesa subindo troca a cor da seta.** Verde para "receita subiu" e para
+  "despesa caiu".
+- **Não é DRE contábil** (sem CMV, deduções, impostos, depreciação) — isso
+  exigiria plano de contas e regime tributário. A tela diz isso no rodapé.
+
+### O que já existia e não foi refeito
+
+**As O.S. do contato aparecem no ticket desde 2026-07-27**: `ContactDrawer`
+renderiza `ContactServiceOrders` com número, valor e status. É o que o InforOS
+chama de "WhatsApp Inbox com as O.S. do cliente".
+
 ## ERP — fatia 2: caixa, compras, bancada e margem (2026-08-13)
 
 Construído junto, na mesma leva do estoque. **Fiscal (NF-e/NFC-e), PDV

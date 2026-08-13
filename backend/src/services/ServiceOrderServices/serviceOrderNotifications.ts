@@ -27,7 +27,8 @@ export const NOTIFICATION_VARIABLES = [
   { key: "{{marca}}", label: "Marca" },
   { key: "{{modelo}}", label: "Modelo" },
   { key: "{{previsao}}", label: "Previsão de entrega" },
-  { key: "{{total}}", label: "Valor total" }
+  { key: "{{total}}", label: "Valor total" },
+  { key: "{{link}}", label: "Link para o cliente acompanhar a O.S." }
 ];
 
 export const DEFAULT_NOTIFICATIONS: ServiceOrderNotificationConfig = {
@@ -140,7 +141,22 @@ export const renderNotificationMessage = (
     marca: serviceOrder.brand || "",
     modelo: serviceOrder.model || "",
     previsao: formatDate(serviceOrder.deliveryForecast),
-    total: formatMoney(serviceOrder.totalValue)
+    total: formatMoney(serviceOrder.totalValue),
+    /*
+     * Link publico de acompanhamento.
+     *
+     * Sem FRONTEND_URL configurada o link sairia como "undefined/os/abc" —
+     * pior do que nao sair. Nesse caso a variavel vira vazio, e a frase perde
+     * o link mas continua fazendo sentido.
+     *
+     * O.S. gravada antes desta migration nao tem token; idem.
+     */
+    link:
+      process.env.FRONTEND_URL && serviceOrder.publicToken
+        ? `${process.env.FRONTEND_URL.replace(/\/+$/, "")}/os/${
+            serviceOrder.publicToken
+          }`
+        : ""
   };
 
   return template

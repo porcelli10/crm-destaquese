@@ -125,6 +125,13 @@ class ServiceOrder extends Model<ServiceOrder> {
   @Column(DataType.DATE)
   openedAt: Date;
 
+  /**
+   * Token do link publico de acompanhamento (32 hex). Nao e o id: /os/57
+   * seria adivinhavel e abriria a O.S. de outro cliente.
+   */
+  @Column(DataType.STRING)
+  publicToken: string;
+
   @Column(DataType.DATE)
   deliveryForecast: Date;
 
