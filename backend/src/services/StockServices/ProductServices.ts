@@ -1,0 +1,244 @@
+import { Op, WhereOptions, col } from "sequelize";
+import * as Yup from "yup";
+
+import AppError from "../../errors/AppError";
+import Product from "../../models/Product";
+import StockMovement from "../../models/StockMovement";
+import User from "../../models/User";
+
+/*
+ * Campos que o cliente pode gravar. `stock` NÃO está aqui de propósito: saldo
+ * só muda por `MoveStockService`, que registra o porquê no razão. Um PUT que
+ * aceitasse `stock` deixaria o extrato mentindo — o saldo mudaria e não
+ * haveria linha explicando.
+ */
+const CAMPOS_GRAVAVEIS = [
+  "name",
+  "sku",
+  "barcode",
+  "category",
+  "unit",
+  "costPrice",
+  "salePrice",
+  "minStock",
+  "type",
+  "ncm",
+  "origin",
+  "notes",
+  "active"
+];
+
+const schema = Yup.object().shape({
+  name: Yup.string().required("ERR_PRODUCT_NAME_REQUIRED").min(2)
+});
+
+const limpar = (data: any): any => {
+  const payload: any = {};
+  CAMPOS_GRAVAVEIS.forEach(campo => {
+    if (data[campo] !== undefined) payload[campo] = data[campo];
+  });
+
+  // String vazia vira nulo: o índice único parcial de `sku` ignora nulo, e
+  // duas fichas com sku "" colidiriam sem motivo.
+  ["sku", "barcode", "category", "ncm", "origin"].forEach(campo => {
+    if (payload[campo] === "") payload[campo] = null;
+  });
+
+  return payload;
+};
+
+const skuJaUsado = async (
+  companyId: number,
+  sku: string,
+  ignorarId?: number
+): Promise<boolean> => {
+  if (!sku) return false;
+
+  const existente = await Product.findOne({
+    where: {
+      companyId,
+      sku,
+      ...(ignorarId ? { id: { [Op.ne]: ignorarId } } : {})
+    }
+  });
+
+  return Boolean(existente);
+};
+
+export const createProduct = async (
+  data: any,
+  companyId: number
+): Promise<Product> => {
+  try {
+    await schema.validate(data);
+  } catch (err: any) {
+    throw new AppError(err.message);
+  }
+
+  const payload = limpar(data);
+
+  /*
+   * A checagem aqui é conveniência: quem garante é o índice único parcial no
+   * banco. Duas requisições simultâneas com o mesmo sku passariam as duas por
+   * este `findOne` — e a segunda morreria no índice, que é o certo.
+   */
+  if (await skuJaUsado(companyId, payload.sku)) {
+    throw new AppError("ERR_PRODUCT_SKU_ALREADY_EXISTS");
+  }
+
+  return Product.create({ ...payload, companyId } as any);
+};
+
+export const updateProduct = async (
+  id: string | number,
+  data: any,
+  companyId: number
+): Promise<Product> => {
+  const product = await Product.findOne({ where: { id, companyId } });
+
+  if (!product) {
+    throw new AppError("ERR_NO_PRODUCT_FOUND", 404);
+  }
+
+  const payload = limpar(data);
+
+  if (payload.sku && (await skuJaUsado(companyId, payload.sku, product.id))) {
+    throw new AppError("ERR_PRODUCT_SKU_ALREADY_EXISTS");
+  }
+
+  await product.update(payload);
+
+  return product.reload();
+};
+
+export const showProduct = async (
+  id: string | number,
+  companyId: number
+): Promise<Product> => {
+  const product = await Product.findOne({ where: { id, companyId } });
+
+  if (!product) {
+    throw new AppError("ERR_NO_PRODUCT_FOUND", 404);
+  }
+
+  return product;
+};
+
+interface ListaRequest {
+  companyId: number;
+  searchParam?: string;
+  category?: string;
+  onlyActive?: boolean;
+  /** Só o que está abaixo do mínimo. É a tela de "o que preciso comprar". */
+  belowMin?: boolean;
+  pageNumber?: string | number;
+}
+
+export const listProducts = async ({
+  companyId,
+  searchParam,
+  category,
+  onlyActive,
+  belowMin,
+  pageNumber = 1
+}: ListaRequest) => {
+  const where: WhereOptions = { companyId };
+
+  if (onlyActive) (where as any).active = true;
+  if (category) (where as any).category = category;
+
+  if (searchParam) {
+    const termo = `%${String(searchParam).toLowerCase().trim()}%`;
+    (where as any)[Op.or] = [
+      { name: { [Op.iLike]: termo } },
+      { sku: { [Op.iLike]: termo } },
+      { barcode: { [Op.iLike]: termo } },
+      { category: { [Op.iLike]: termo } }
+    ];
+  }
+
+  if (belowMin) {
+    /*
+     * `minStock > 0` faz parte da condição: zero significa "não me avise", e
+     * sem isso todo produto zerado sem mínimo definido apareceria como falta.
+     *
+     * A comparação entre DUAS COLUNAS não sai do operador do Sequelize — ele
+     * trataria `"minStock"` como valor literal. Daí o `col()`, que gera
+     * `stock <= "minStock"` em SQL.
+     */
+    (where as any)[Op.and] = [
+      ...(((where as any)[Op.and] as any[]) || []),
+      { minStock: { [Op.gt]: 0 } },
+      { stock: { [Op.lte]: col("minStock") } } as any
+    ];
+  }
+
+  const limit = 20;
+  const offset = limit * (Number(pageNumber) - 1);
+
+  const { count, rows: products } = await Product.findAndCountAll({
+    where,
+    limit,
+    offset,
+    order: [["name", "ASC"]]
+  });
+
+  return { products, count, hasMore: count > offset + products.length };
+};
+
+/**
+ * Desativa. NÃO apaga.
+ *
+ * O produto aparece em O.S. antigas e no razão do estoque; apagar deixaria o
+ * histórico órfão e a `ON DELETE CASCADE` do movimento levaria o extrato
+ * junto. Exclusão de verdade só faz sentido para quem nunca movimentou —
+ * e nesse caso desativar também resolve.
+ */
+export const deactivateProduct = async (
+  id: string | number,
+  companyId: number
+): Promise<Product> => {
+  const product = await Product.findOne({ where: { id, companyId } });
+
+  if (!product) {
+    throw new AppError("ERR_NO_PRODUCT_FOUND", 404);
+  }
+
+  await product.update({ active: false });
+
+  return product.reload();
+};
+
+interface MovimentosRequest {
+  companyId: number;
+  productId?: string | number;
+  serviceOrderId?: string | number;
+  pageNumber?: string | number;
+}
+
+export const listMovements = async ({
+  companyId,
+  productId,
+  serviceOrderId,
+  pageNumber = 1
+}: MovimentosRequest) => {
+  const where: any = { companyId };
+  if (productId) where.productId = productId;
+  if (serviceOrderId) where.serviceOrderId = serviceOrderId;
+
+  const limit = 30;
+  const offset = limit * (Number(pageNumber) - 1);
+
+  const { count, rows: movements } = await StockMovement.findAndCountAll({
+    where,
+    limit,
+    offset,
+    order: [["createdAt", "DESC"], ["id", "DESC"]],
+    include: [
+      { model: Product, attributes: ["id", "name", "sku", "unit"] },
+      { model: User, attributes: ["id", "name"] }
+    ]
+  });
+
+  return { movements, count, hasMore: count > offset + movements.length };
+};

@@ -1,0 +1,101 @@
+import {
+  Table,
+  Column,
+  CreatedAt,
+  UpdatedAt,
+  Model,
+  PrimaryKey,
+  AutoIncrement,
+  DataType,
+  ForeignKey,
+  BelongsTo,
+  HasMany,
+  Default
+} from "sequelize-typescript";
+import Company from "./Company";
+import StockMovement from "./StockMovement";
+
+/**
+ * Produto ou peça do catálogo da loja.
+ *
+ * `stock` é o saldo de trabalho e só deve ser alterado por `MoveStockService`,
+ * com `UPDATE` condicional. Quem escrever `produto.stock = x; produto.save()`
+ * em algum lugar reabre a corrida que o serviço fecha — ver o comentário lá.
+ */
+@Table({ tableName: "Products" })
+class Product extends Model<Product> {
+  @PrimaryKey
+  @AutoIncrement
+  @Column
+  id: number;
+
+  @ForeignKey(() => Company)
+  @Column
+  companyId: number;
+
+  @BelongsTo(() => Company)
+  company: Company;
+
+  @Column(DataType.STRING)
+  name: string;
+
+  @Column(DataType.STRING)
+  sku: string;
+
+  @Column(DataType.STRING)
+  barcode: string;
+
+  @Column(DataType.STRING)
+  category: string;
+
+  @Default("UN")
+  @Column(DataType.STRING)
+  unit: string;
+
+  @Default(0)
+  @Column(DataType.DECIMAL(10, 2))
+  costPrice: number;
+
+  @Default(0)
+  @Column(DataType.DECIMAL(10, 2))
+  salePrice: number;
+
+  @Default(0)
+  @Column(DataType.DECIMAL(10, 2))
+  stock: number;
+
+  @Default(0)
+  @Column(DataType.DECIMAL(10, 2))
+  minStock: number;
+
+  // "peca" | "servico" — serviço não controla saldo.
+  @Default("peca")
+  @Column(DataType.STRING)
+  type: string;
+
+  // Fiscais: sem uso enquanto não houver emissão de nota, mas nascem junto
+  // para não obrigar a repassar o catálogo inteiro depois.
+  @Column(DataType.STRING)
+  ncm: string;
+
+  @Column(DataType.STRING)
+  origin: string;
+
+  @Column(DataType.TEXT)
+  notes: string;
+
+  @Default(true)
+  @Column
+  active: boolean;
+
+  @HasMany(() => StockMovement)
+  movements: StockMovement[];
+
+  @CreatedAt
+  createdAt: Date;
+
+  @UpdatedAt
+  updatedAt: Date;
+}
+
+export default Product;

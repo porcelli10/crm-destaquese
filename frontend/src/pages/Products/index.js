@@ -1,0 +1,382 @@
+import React, {
+  useState,
+  useEffect,
+  useReducer,
+  useCallback,
+  useContext,
+} from "react";
+import { toast } from "react-toastify";
+
+import { makeStyles } from "@material-ui/core/styles";
+import Paper from "@material-ui/core/Paper";
+import Button from "@material-ui/core/Button";
+import Table from "@material-ui/core/Table";
+import TableBody from "@material-ui/core/TableBody";
+import TableCell from "@material-ui/core/TableCell";
+import TableHead from "@material-ui/core/TableHead";
+import TableRow from "@material-ui/core/TableRow";
+import IconButton from "@material-ui/core/IconButton";
+import TextField from "@material-ui/core/TextField";
+import InputAdornment from "@material-ui/core/InputAdornment";
+import Tooltip from "@material-ui/core/Tooltip";
+import FormControlLabel from "@material-ui/core/FormControlLabel";
+import Switch from "@material-ui/core/Switch";
+import SearchIcon from "@material-ui/icons/Search";
+import EditIcon from "@material-ui/icons/Edit";
+import BlockIcon from "@material-ui/icons/BlockOutlined";
+import SwapVertOutlinedIcon from "@material-ui/icons/SwapVertOutlined";
+import Inventory2OutlinedIcon from "@material-ui/icons/Inbox";
+
+import MainContainer from "../../components/MainContainer";
+import MainHeader from "../../components/MainHeader";
+import MainHeaderButtonsWrapper from "../../components/MainHeaderButtonsWrapper";
+import Title from "../../components/Title";
+import Tag from "../../components/Tag";
+import EmptyState from "../../components/EmptyState";
+import TableRowSkeleton from "../../components/TableRowSkeleton";
+import ConfirmationModal from "../../components/ConfirmationModal";
+import ProductModal from "../../components/ProductModal";
+import StockMovementModal from "../../components/StockMovementModal";
+
+import api from "../../services/api";
+import toastError from "../../errors/toastError";
+import { AuthContext } from "../../context/Auth/AuthContext";
+import {
+  formatMoney,
+  formatQuantity,
+  stockLevel,
+} from "../../helpers/products";
+
+const reducer = (state, action) => {
+  if (action.type === "LOAD") {
+    const novos = [];
+    action.payload.forEach((p) => {
+      const i = state.findIndex((s) => s.id === p.id);
+      if (i !== -1) state[i] = p;
+      else novos.push(p);
+    });
+    return [...state, ...novos];
+  }
+
+  if (action.type === "UPDATE") {
+    const p = action.payload;
+    const i = state.findIndex((s) => s.id === p.id);
+    if (i !== -1) {
+      state[i] = p;
+      return [...state];
+    }
+    return [p, ...state];
+  }
+
+  if (action.type === "RESET") return [];
+
+  return state;
+};
+
+const useStyles = makeStyles((theme) => ({
+  mainPaper: {
+    flex: 1,
+    padding: theme.spacing(1),
+    overflowY: "auto",
+    ...theme.scrollbarStyles,
+  },
+  saldo: {
+    fontVariantNumeric: "tabular-nums",
+    fontWeight: 600,
+  },
+  inativo: {
+    opacity: 0.5,
+  },
+  nome: {
+    display: "flex",
+    alignItems: "center",
+    gap: 6,
+  },
+  sku: {
+    fontSize: "0.6875rem",
+    color: theme.palette.tintaFraca,
+  },
+}));
+
+// A cor do saldo é semântica, não decoração: o atendente lê o estado antes do
+// número. Sem saldo é vermelho; no mínimo, laranja.
+const CORES = {
+  negativo: "#DC2626",
+  zerado: "#DC2626",
+  baixo: "#F97316",
+  ok: "#16A34A",
+  servico: "#6B7280",
+};
+
+const Products = () => {
+  const classes = useStyles();
+  const { user } = useContext(AuthContext);
+
+  const [products, dispatch] = useReducer(reducer, []);
+  const [loading, setLoading] = useState(false);
+  const [pageNumber, setPageNumber] = useState(1);
+  const [hasMore, setHasMore] = useState(false);
+  const [searchParam, setSearchParam] = useState("");
+  const [belowMin, setBelowMin] = useState(false);
+  const [modalOpen, setModalOpen] = useState(false);
+  const [selectedId, setSelectedId] = useState(null);
+  const [movimentando, setMovimentando] = useState(null);
+  const [desativando, setDesativando] = useState(null);
+
+  const fetchProducts = useCallback(async () => {
+    try {
+      const { data } = await api.get("/products", {
+        params: {
+          searchParam,
+          belowMin: belowMin ? "true" : undefined,
+          pageNumber,
+        },
+      });
+      dispatch({ type: "LOAD", payload: data.products });
+      setHasMore(data.hasMore);
+    } catch (err) {
+      toastError(err);
+    } finally {
+      setLoading(false);
+    }
+  }, [searchParam, belowMin, pageNumber]);
+
+  useEffect(() => {
+    dispatch({ type: "RESET" });
+    setPageNumber(1);
+  }, [searchParam, belowMin]);
+
+  useEffect(() => {
+    setLoading(true);
+    const t = setTimeout(fetchProducts, 500);
+    return () => clearTimeout(t);
+  }, [searchParam, belowMin, pageNumber, fetchProducts]);
+
+  const recarregar = async () => {
+    dispatch({ type: "RESET" });
+    setPageNumber(1);
+    await fetchProducts();
+  };
+
+  const handleScroll = (e) => {
+    if (!hasMore || loading) return;
+    const { scrollTop, scrollHeight, clientHeight } = e.currentTarget;
+    if (scrollHeight - (scrollTop + 100) < clientHeight) {
+      setPageNumber((p) => p + 1);
+    }
+  };
+
+  const desativar = async (product) => {
+    try {
+      await api.delete(`/products/${product.id}`);
+      toast.success("Produto desativado. O histórico dele continua.");
+      await recarregar();
+    } catch (err) {
+      toastError(err);
+    }
+    setDesativando(null);
+  };
+
+  const abrir = (id = null) => {
+    setSelectedId(id);
+    setModalOpen(true);
+  };
+
+  return (
+    <MainContainer>
+      <ProductModal
+        open={modalOpen}
+        onClose={() => {
+          setModalOpen(false);
+          setSelectedId(null);
+        }}
+        productId={selectedId}
+        onSaved={recarregar}
+      />
+
+      <StockMovementModal
+        open={Boolean(movimentando)}
+        product={movimentando}
+        onClose={() => setMovimentando(null)}
+        onMoved={recarregar}
+      />
+
+      <ConfirmationModal
+        title={
+          desativando ? `Desativar "${desativando.name}"?` : ""
+        }
+        open={Boolean(desativando)}
+        onClose={() => setDesativando(null)}
+        onConfirm={() => desativar(desativando)}
+      >
+        Ele some do catálogo e do orçamento, mas continua aparecendo nas O.S. e
+        nos movimentos antigos. Nada é apagado.
+      </ConfirmationModal>
+
+      <MainHeader>
+        <Title subtitle="Peças e serviços da sua loja, com saldo e histórico de movimentação.">
+          Estoque
+        </Title>
+        <MainHeaderButtonsWrapper>
+          <TextField
+            variant="outlined"
+            size="small"
+            style={{ minWidth: 260 }}
+            placeholder="Buscar por nome, código ou categoria..."
+            type="search"
+            value={searchParam}
+            onChange={(e) => setSearchParam(e.target.value)}
+            InputProps={{
+              startAdornment: (
+                <InputAdornment position="start">
+                  <SearchIcon fontSize="small" color="disabled" />
+                </InputAdornment>
+              ),
+            }}
+          />
+          <Tooltip title="Só o que está no mínimo ou abaixo dele">
+            <FormControlLabel
+              control={
+                <Switch
+                  size="small"
+                  checked={belowMin}
+                  onChange={(e) => setBelowMin(e.target.checked)}
+                  color="primary"
+                />
+              }
+              label="Repor"
+            />
+          </Tooltip>
+          <Button variant="contained" color="primary" onClick={() => abrir(null)}>
+            Novo produto
+          </Button>
+        </MainHeaderButtonsWrapper>
+      </MainHeader>
+
+      <Paper
+        className={classes.mainPaper}
+        variant="outlined"
+        onScroll={handleScroll}
+      >
+        <Table size="small">
+          <TableHead>
+            <TableRow>
+              <TableCell>Produto</TableCell>
+              <TableCell>Categoria</TableCell>
+              <TableCell align="right">Custo</TableCell>
+              <TableCell align="right">Venda</TableCell>
+              <TableCell align="right">Saldo</TableCell>
+              <TableCell align="center">Ações</TableCell>
+            </TableRow>
+          </TableHead>
+          <TableBody>
+            {products.map((product) => {
+              const nivel = stockLevel(product);
+              return (
+                <TableRow
+                  key={product.id}
+                  className={product.active ? undefined : classes.inativo}
+                >
+                  <TableCell>
+                    <div className={classes.nome}>
+                      {product.name}
+                      {product.type === "servico" && (
+                        <Tag color="#6B7280">Serviço</Tag>
+                      )}
+                      {!product.active && <Tag color="#DC2626">Inativo</Tag>}
+                    </div>
+                    {product.sku && (
+                      <div className={classes.sku}>{product.sku}</div>
+                    )}
+                  </TableCell>
+                  <TableCell>{product.category || "—"}</TableCell>
+                  <TableCell align="right">
+                    {formatMoney(product.costPrice)}
+                  </TableCell>
+                  <TableCell align="right">
+                    {formatMoney(product.salePrice)}
+                  </TableCell>
+                  <TableCell align="right">
+                    {product.type === "servico" ? (
+                      "—"
+                    ) : (
+                      <span
+                        className={classes.saldo}
+                        style={{ color: CORES[nivel] }}
+                        title={
+                          nivel === "negativo"
+                            ? "Saldo negativo: saiu peça que não tinha entrada registrada"
+                            : nivel === "baixo"
+                            ? "No estoque mínimo ou abaixo"
+                            : undefined
+                        }
+                      >
+                        {formatQuantity(product.stock)} {product.unit}
+                      </span>
+                    )}
+                  </TableCell>
+                  <TableCell align="center">
+                    {product.type !== "servico" && (
+                      <Tooltip title="Movimentar estoque">
+                        <IconButton
+                          size="small"
+                          aria-label={`Movimentar estoque de ${product.name}`}
+                          onClick={() => setMovimentando(product)}
+                        >
+                          <SwapVertOutlinedIcon fontSize="small" />
+                        </IconButton>
+                      </Tooltip>
+                    )}
+                    <Tooltip title="Editar">
+                      <IconButton
+                        size="small"
+                        aria-label={`Editar ${product.name}`}
+                        onClick={() => abrir(product.id)}
+                      >
+                        <EditIcon fontSize="small" />
+                      </IconButton>
+                    </Tooltip>
+                    {user.profile === "admin" && product.active && (
+                      <Tooltip title="Desativar">
+                        <IconButton
+                          size="small"
+                          aria-label={`Desativar ${product.name}`}
+                          onClick={() => setDesativando(product)}
+                        >
+                          <BlockIcon fontSize="small" />
+                        </IconButton>
+                      </Tooltip>
+                    )}
+                  </TableCell>
+                </TableRow>
+              );
+            })}
+
+            {loading && <TableRowSkeleton columns={6} />}
+
+            {!loading && !products.length && (
+              <EmptyState
+                colSpan={6}
+                icon={<Inventory2OutlinedIcon />}
+                title={
+                  searchParam || belowMin
+                    ? "Nada encontrado"
+                    : "Nenhum produto cadastrado"
+                }
+                description={
+                  searchParam
+                    ? "Tente outro termo de busca."
+                    : belowMin
+                    ? "Nenhum produto está no estoque mínimo — nada a repor."
+                    : "Cadastre suas peças para controlar saldo e usá-las no orçamento da O.S."
+                }
+              />
+            )}
+          </TableBody>
+        </Table>
+      </Paper>
+    </MainContainer>
+  );
+};
+
+export default Products;

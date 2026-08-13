@@ -18,6 +18,7 @@ import SendIcon from "@material-ui/icons/Send";
 import { makeStyles } from "@material-ui/core/styles";
 
 import { toast } from "react-toastify";
+import ProductPicker from "../ProductPicker";
 import api from "../../services/api";
 import toastError from "../../errors/toastError";
 import {
@@ -80,7 +81,13 @@ const emptyOrder = {
   deliveryForecast: "",
 };
 
-const emptyItem = { description: "", type: "servico", quantity: 1, unitPrice: 0 };
+const emptyItem = {
+  productId: null,
+  description: "",
+  type: "servico",
+  quantity: 1,
+  unitPrice: 0,
+};
 
 const toNumber = (value) => {
   const parsed = parseFloat(value);
@@ -124,6 +131,7 @@ const ServiceOrderModal = ({
       });
       setItems(
         (data.items || []).map((item) => ({
+          productId: item.productId || null,
           description: item.description,
           type: item.type || "servico",
           quantity: toNumber(item.quantity),
@@ -176,6 +184,28 @@ const ServiceOrderModal = ({
     );
   };
 
+  /*
+   * Escolher do catálogo preenche a linha inteira: descrição, preço de venda e
+   * tipo. O preço continua editável — desconto e negociação acontecem, e
+   * travar o valor no cadastro obrigaria a mexer no produto para dar um
+   * abatimento numa O.S.
+   */
+  const handlePickProduct = (index, produto) => {
+    setItems((prev) =>
+      prev.map((item, i) =>
+        i === index
+          ? {
+              ...item,
+              productId: produto.id,
+              description: produto.name,
+              type: produto.type || item.type,
+              unitPrice: toNumber(produto.salePrice) || item.unitPrice,
+            }
+          : item
+      )
+    );
+  };
+
   const handleAddItem = () => setItems((prev) => [...prev, { ...emptyItem }]);
 
   const handleRemoveItem = (index) =>
@@ -195,6 +225,7 @@ const ServiceOrderModal = ({
     items: items
       .filter((item) => item.description && item.description.trim())
       .map((item) => ({
+        productId: item.productId || null,
         description: item.description.trim(),
         type: item.type || "servico",
         quantity: toNumber(item.quantity) || 1,
@@ -410,16 +441,20 @@ const ServiceOrderModal = ({
             {items.map((item, index) => (
               // eslint-disable-next-line react/no-array-index-key
               <div className={classes.itemRow} key={index}>
-                <TextField
-                  label="Descrição"
-                  value={item.description}
-                  onChange={(e) =>
-                    handleItemChange(index, "description", e.target.value)
-                  }
-                  variant="outlined"
-                  margin="dense"
-                  style={{ flex: 1 }}
-                />
+                <div style={{ flex: 1, minWidth: 0 }}>
+                  <ProductPicker
+                    value={item.productId}
+                    description={item.description}
+                    onType={(texto) => {
+                      // Digitar por cima DESFAZ o vínculo: o item passou a ser
+                      // outra coisa, e manter o productId daria baixa numa peça
+                      // que ninguém escolheu.
+                      handleItemChange(index, "description", texto);
+                      if (item.productId) handleItemChange(index, "productId", null);
+                    }}
+                    onPick={(produto) => handlePickProduct(index, produto)}
+                  />
+                </div>
                 <TextField
                   label="Tipo"
                   select

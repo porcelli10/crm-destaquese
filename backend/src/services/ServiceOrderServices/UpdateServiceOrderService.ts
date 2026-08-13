@@ -4,6 +4,7 @@ import ServiceOrderItem from "../../models/ServiceOrderItem";
 import User from "../../models/User";
 import { isValidStatus } from "./serviceOrderStatus";
 import NotifyServiceOrderStatusService from "./NotifyServiceOrderStatusService";
+import ConsumeServiceOrderStockService from "../StockServices/ConsumeServiceOrderStockService";
 import {
   ServiceOrderItemData,
   WRITABLE_FIELDS,
@@ -95,6 +96,7 @@ const UpdateServiceOrderService = async ({
       await ServiceOrderItem.bulkCreate(
         items.map(item => ({
           serviceOrderId: serviceOrder.id,
+          productId: item.productId || null,
           description: item.description,
           type: item.type || "servico",
           quantity: toNumber(item.quantity) || 1,
@@ -133,6 +135,15 @@ const UpdateServiceOrderService = async ({
       serviceOrder: updated,
       companyId,
       status: payload.status
+    });
+
+    // Baixa das peças no estoque, se este for o status configurado. Também
+    // best-effort: falha em baixar peça não desfaz a mudança de status.
+    await ConsumeServiceOrderStockService({
+      serviceOrder: updated,
+      companyId,
+      status: payload.status,
+      userId
     });
   }
 

@@ -23,6 +23,7 @@ import ScheduleOutlinedIcon from "@material-ui/icons/ScheduleOutlined";
 import LocalOfferOutlinedIcon from "@material-ui/icons/LocalOfferOutlined";
 import ForumOutlinedIcon from "@material-ui/icons/ForumOutlined";
 import BuildOutlinedIcon from "@material-ui/icons/BuildOutlined";
+import Inventory2OutlinedIcon from "@material-ui/icons/Inbox";
 import SendOutlinedIcon from "@material-ui/icons/SendOutlined";
 import ListAltOutlinedIcon from "@material-ui/icons/ListAltOutlined";
 import GroupOutlinedIcon from "@material-ui/icons/GroupOutlined";
@@ -428,6 +429,12 @@ const MainListItems = (props) => {
         to="/service-orders"
         primary="Ordens de Serviço"
         icon={<BuildOutlinedIcon />}
+      />
+
+      <ListItemLink
+        to="/products"
+        primary="Estoque"
+        icon={<Inventory2OutlinedIcon />}
       />
 
       <ListItemLink

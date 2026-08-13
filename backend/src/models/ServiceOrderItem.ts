@@ -12,6 +12,7 @@ import {
   Default
 } from "sequelize-typescript";
 import ServiceOrder from "./ServiceOrder";
+import Product from "./Product";
 
 @Table({ tableName: "ServiceOrderItems" })
 class ServiceOrderItem extends Model<ServiceOrderItem> {
@@ -26,6 +27,17 @@ class ServiceOrderItem extends Model<ServiceOrderItem> {
 
   @BelongsTo(() => ServiceOrder)
   serviceOrder: ServiceOrder;
+
+  /**
+   * Vínculo opcional com o catálogo. Sem ele o item é texto livre, como
+   * sempre foi — e a baixa automática de estoque só olha os que TÊM produto.
+   */
+  @ForeignKey(() => Product)
+  @Column
+  productId: number;
+
+  @BelongsTo(() => Product)
+  product: Product;
 
   @Column(DataType.STRING)
   description: string;

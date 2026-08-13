@@ -49,6 +49,8 @@ import SmsOptOut from "../models/SmsOptOut";
 import GoogleCredential from "../models/GoogleCredential";
 import ServiceOrder from "../models/ServiceOrder";
 import ServiceOrderItem from "../models/ServiceOrderItem";
+import Product from "../models/Product";
+import StockMovement from "../models/StockMovement";
 import { FlowDefaultModel } from "../models/FlowDefault";
 import { FlowBuilderModel } from "../models/FlowBuilder";
 import { FlowAudioModel } from "../models/FlowAudio";
@@ -112,6 +114,8 @@ const models = [
   GoogleCredential,
   ServiceOrder,
   ServiceOrderItem,
+  Product,
+  StockMovement,
   FlowDefaultModel,
   FlowBuilderModel,
   FlowAudioModel,

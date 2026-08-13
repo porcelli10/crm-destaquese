@@ -7,6 +7,8 @@ import { getIO } from "../../libs/socket";
 
 export interface ServiceOrderItemData {
   id?: number;
+  /** Vinculo opcional com o catalogo; sem ele o item e texto livre. */
+  productId?: number | null;
   description: string;
   type?: string;
   quantity?: number | string;

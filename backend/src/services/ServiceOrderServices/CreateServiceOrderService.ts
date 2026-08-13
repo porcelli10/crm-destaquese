@@ -154,6 +154,7 @@ const CreateServiceOrderService = async ({
     await ServiceOrderItem.bulkCreate(
       items.map(item => ({
         serviceOrderId: serviceOrder.id,
+        productId: item.productId || null,
         description: item.description,
         type: item.type || "servico",
         quantity: toNumber(item.quantity) || 1,

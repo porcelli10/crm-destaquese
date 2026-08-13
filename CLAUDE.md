@@ -1592,6 +1592,104 @@ cliente dentro do sistema e não emite nota. A compra por PIX é a etapa 2.
 
 ---
 
+## ERP — fatia 1: estoque (2026-08-13)
+
+Primeira fatia de ERP. Tela `/products` ("Estoque" na sidebar): catálogo de
+peças e serviços por empresa, com saldo, mínimo e razão de movimentos.
+
+- Tabelas `Products` e `StockMovements`; `ServiceOrderItems` ganhou
+  `productId` **opcional**.
+- Backend: `services/StockServices/` — `MoveStockService` (o núcleo),
+  `ProductServices` (CRUD e listagem), `ConsumeServiceOrderStockService`
+  (baixa pela O.S.).
+- Rotas `/products*`. As de nome fixo (`/products/movements`,
+  `/products/stock-settings`) vêm **antes** de `/products/:id` — a mesma
+  armadilha de "notifications", "logo" e "board".
+- Frontend: `pages/Products`, `components/ProductModal`,
+  `components/StockMovementModal`, `components/ProductPicker`.
+
+**Escopo decidido em 2026-08-13:** só estoque, **sem emissão fiscal**.
+Compras, financeiro da loja e PDV ficaram para depois.
+
+### O saldo só muda por `MoveStockService`
+
+É o **único** caminho que escreve em `Products.stock`, e ele usa
+`UPDATE ... WHERE stock >= :qtd` — a mesma trava de `SmsBalanceService.debitar`,
+pelo mesmo motivo. Ler o saldo, comparar em JavaScript e gravar deixa uma
+janela entre a leitura e a escrita: dois atendentes dando baixa na última peça
+ao mesmo tempo passariam os dois pela comparação. Quem chega depois afeta zero
+linhas e desiste.
+
+**Não escreva `produto.stock = x; produto.save()` em lugar nenhum.** `stock`
+também não está nos campos graváveis do `PUT /products/:id`: saldo que muda sem
+linha no razão deixa o extrato mentindo.
+
+**`returning: true`, não `reload()`.** O `balanceAfter` do razão precisa ser o
+valor exato resultante **daquele** movimento; um reload leria o saldo já
+alterado por outra transação e o extrato mostraria uma conta que não fecha.
+
+**"ajuste" é contagem física:** a quantidade informada é o saldo que passa a
+valer, e o razão guarda a **diferença**. Gravar o valor absoluto faria a soma do
+extrato divergir do saldo. Ajuste que não muda nada não vira linha.
+
+### A baixa pela O.S.
+
+Configurável em `Settings`, chave **`stockConsumeOnStatus`**. Padrão
+`aprovado` — é quando a oficina começa o serviço e a peça sai da prateleira. Em
+"concluído" o saldo ficaria alto durante todo o conserto; em "orçamento" cairia
+por causa de um orçamento que o cliente ainda pode recusar. `off` desliga.
+
+Três regras que evitam estrago:
+
+1. **Só itens com `productId`.** Texto livre é ignorado — é isso que deixa o
+   recurso nascer ligado sem quebrar nada. Medido em 2026-08-13: **todos** os
+   itens em produção são texto livre (na verdade não há item nenhum).
+2. **Uma vez por O.S.** A trava é o próprio razão: se já existe movimento com
+   aquele `serviceOrderId`, não faz nada. Sem isso, mover o card para
+   "aprovado", voltar e aprovar de novo baixaria a peça duas vezes — e estoque
+   que some sozinho é o tipo de bug que ninguém liga ao Kanban.
+3. **Nunca derruba a mudança de status.** Best-effort, como o aviso ao cliente.
+
+**Aqui o saldo PODE ficar negativo** (`permitirNegativo`), diferente do
+movimento feito à mão. Recusar travaria o conserto por um cadastro incompleto; o
+negativo é o sinal de que faltou dar entrada em alguma coisa, aparece em
+vermelho na lista e vai para o log. Movimento manual **nunca** usa isso — quem
+digita o número está afirmando que contou.
+
+### Detalhes que já foram provados no Postgres
+
+Validado em 2026-08-13 contra o banco de produção, dentro de transação
+revertida (nada persistiu):
+
+- **Índice único parcial** `(companyId, sku) WHERE sku IS NOT NULL AND sku <> ''`:
+  dois produtos sem código convivem, o mesmo código em empresas diferentes
+  convive, e o repetido na mesma empresa é recusado. Sem o parcial, `''` de dois
+  cadastros colidiria sem motivo — por isso o serviço converte string vazia em
+  nulo.
+- **O `UPDATE` condicional** recusou tirar 5 de um saldo 2 (ficou 2) e aceitou
+  tirar 2 de 2 (ficou 0).
+
+### Duas coisas que não são preferência
+
+- **Produto sai de circulação DESATIVADO, não apagado.** Ele aparece em O.S. e
+  movimentos antigos, e o `ON DELETE CASCADE` do movimento levaria o extrato
+  junto. Por isso o `DELETE /products/:id` desativa, e só admin.
+- **`productId` no item da O.S. é opcional.** A oficina orça coisa fora do
+  catálogo o tempo todo ("cola", "taxa de urgência"); exigir cadastro para orçar
+  travaria o balcão. O `ProductPicker` é `freeSolo`, e digitar por cima **desfaz
+  o vínculo** — manter o `productId` daria baixa numa peça que ninguém escolheu.
+
+### Os campos fiscais existem sem emissão
+
+`ncm`, `unit` e `origin` nasceram junto embora não haja NF-e. Acrescentá-los
+depois obrigaria a revisar um catálogo já com milhares de itens, um a um.
+
+**CFOP não está no produto de propósito:** ele descreve a **operação** (venda
+dentro do estado, remessa para conserto, devolução), não o produto — o mesmo
+item sai com CFOP diferente conforme o que se faz com ele.
+
+26 testes em `services/StockServices/__tests__/`.
+
 ## Ordem de Serviço (O.S.)
 
 Módulo criado em 2026-07-27 (commit `92a5653`). Gera uma O.S. a partir de um

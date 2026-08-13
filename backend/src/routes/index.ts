@@ -46,6 +46,7 @@ import kanbanAutomationRoutes from "./kanbanAutomationRoutes";
 import kanbanCustomFieldRoutes from "./kanbanCustomFieldRoutes";
 import kanbanTemplateRoutes from "./kanbanTemplateRoutes";
 import serviceOrderRoutes from "./serviceOrderRoutes";
+import productRoutes from "./productRoutes";
 import reportRoutes from "./reportRoutes";
 import metaAdsRoutes from "./metaAdsRoutes";
 import googleCalendarRoutes from "./googleCalendarRoutes";
@@ -118,6 +119,9 @@ routes.use(kanbanCustomFieldRoutes);
 
 // Ordens de Serviço (O.S.)
 routes.use(serviceOrderRoutes);
+
+// Estoque: catálogo de produtos/peças e o razão de movimentos
+routes.use(productRoutes);
 
 // Relatórios (atendimentos, com filtro por etiqueta/fila/atendente/canal)
 routes.use(reportRoutes);
