@@ -3,7 +3,7 @@ import React from "react";
 import Grid from "@material-ui/core/Grid";
 import Paper from "@material-ui/core/Paper";
 import Typography from "@material-ui/core/Typography";
-import { makeStyles } from "@material-ui/core/styles";
+import { makeStyles, useTheme } from "@material-ui/core/styles";
 
 import ForumOutlinedIcon from "@material-ui/icons/ForumOutlined";
 import HourglassEmptyOutlined from "@material-ui/icons/HourglassEmptyOutlined";
@@ -16,7 +16,10 @@ import DoneAllOutlinedIcon from "@material-ui/icons/DoneAllOutlined";
 
 import { formatDuration } from "../../helpers/reports";
 
-const ACCENT = "#682EE3";
+// O acento do modo escuro é o mesmo roxo clareado da primária do tema: o
+// `#682EE3` sobre o painel escuro dá 2,5:1 e o ícone praticamente sumia.
+const acento = (theme) =>
+  theme.palette.type === "dark" ? theme.palette.primary.main : "#682EE3";
 
 const useStyles = makeStyles((theme) => ({
   paper: {
@@ -26,8 +29,8 @@ const useStyles = makeStyles((theme) => ({
     height: "100%",
     borderRadius: 14,
     border:
-      theme.palette.type === "dark" ? "1px solid #333" : "1px solid #E5E2DA",
-    backgroundColor: theme.palette.type === "dark" ? "#2A2A3A" : "#FFFFFF",
+      `1px solid ${theme.palette.borda}`,
+    backgroundColor: theme.palette.superficie,
   },
   iconBadge: {
     width: 42,
@@ -38,37 +41,38 @@ const useStyles = makeStyles((theme) => ({
     justifyContent: "center",
     flexShrink: 0,
     marginRight: theme.spacing(1.5),
-    backgroundColor: `${ACCENT}1A`,
+    backgroundColor: theme.palette.marcaSuave,
   },
   label: {
     fontSize: 12,
     fontWeight: 600,
-    color: theme.palette.type === "dark" ? "#BBB" : "#6B6B72",
+    color: theme.palette.type === "dark" ? theme.palette.tintaSuave : "#6B6B72",
     marginBottom: 2,
   },
   value: {
     fontSize: 23,
     fontWeight: 700,
     lineHeight: 1.1,
-    color: theme.palette.type === "dark" ? "#FFF" : "#1A1A1A",
+    color: theme.palette.tinta,
   },
   // A amostra fica ao lado do número de propósito: uma mediana sobre 5 casos e
   // uma sobre 254 não valem a mesma coisa, e sem isso as duas parecem iguais.
   hint: {
     fontSize: 11,
     marginTop: 2,
-    color: theme.palette.type === "dark" ? "#8A8A95" : "#8A8A8A",
+    color: theme.palette.type === "dark" ? theme.palette.tintaFraca : "#8A8A8A",
   },
 }));
 
 const Card = ({ label, value, hint, icon, md }) => {
   const classes = useStyles();
+  const theme = useTheme();
 
   return (
     <Grid item xs={12} sm={6} md={md}>
       <Paper className={classes.paper} elevation={0}>
         <span className={classes.iconBadge} aria-hidden="true">
-          {React.cloneElement(icon, { style: { fontSize: 23, color: ACCENT } })}
+          {React.cloneElement(icon, { style: { fontSize: 23, color: acento(theme) } })}
         </span>
         <div>
           <Typography className={classes.label}>{label}</Typography>

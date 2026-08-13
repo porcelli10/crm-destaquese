@@ -426,19 +426,22 @@ export function CompaniesManagerGrid(props) {
     return i18n.t("settings.company.form.disabled")
   };
 
+  // A tinta vai junto do fundo: a linha de vencimento é sempre um pastel CLARO,
+  // e sem fixar a cor do texto ele vem do tema — quase branco no modo escuro,
+  // ilegível justamente na linha que existe para chamar atenção.
   const rowStyle = (record) => {
     if (moment(record.dueDate).isValid()) {
       const now = moment();
       const dueDate = moment(record.dueDate);
       const diff = dueDate.diff(now, "days");
       if (diff === 5) {
-        return { backgroundColor: "#fffead" };
+        return { backgroundColor: "#fffead", color: "#1A1A1A" };
       }
       if (diff >= -3 && diff <= 4) {
-        return { backgroundColor: "#f7cc8f" };
+        return { backgroundColor: "#f7cc8f", color: "#1A1A1A" };
       }
       if (diff === -4) {
-        return { backgroundColor: "#fa8c8c" };
+        return { backgroundColor: "#fa8c8c", color: "#1A1A1A" };
       }
     }
     return {};

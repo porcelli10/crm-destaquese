@@ -352,6 +352,121 @@ Depois do deploy, force o WhatsApp/Facebook a reler o `head` no
 [Sharing Debugger](https://developers.facebook.com/tools/debug/) — a prévia
 antiga fica em cache por dias.
 
+### Modo escuro: a paleta tem nome, e mora em `App.js` (2026-08-13)
+
+`PALETAS = { light, dark }` no topo de `frontend/src/App.js`. Cada tom tem nome
+e existe nos **dois** modos. **Nada fora de `App.js` deve escolher cor** — quem
+precisa de uma superfície pede `palette.superficie`, de um fio pede
+`palette.borda`.
+
+| Token | claro | escuro | para quê |
+|---|---|---|---|
+| `canvas` | `#F5F3EF` | `#15151F` | fundo da página, lista de mensagens |
+| `superficie` | `#FFFFFF` | `#1E1E2B` | papel, card, sidebar, barra superior |
+| `superficie2` | `#EAE8E3` | `#282836` | cabeçalho de tabela, campo, card do Kanban |
+| `superficie3` | `#E5E2DC` | `#32323F` | painéis e abas |
+| `borda` / `bordaForte` / `bordaSuave` | creme | `#2F2F3E` / `#3C3C4E` / `#2A2A38` | fios |
+| `tinta` / `tintaSuave` / `tintaFraca` | `#1A1A1A` / `#6B6B6B` / `#8A8A93` | `#ECECF2` / `#A2A2B2` / `#8E8EA0` | texto |
+
+Os valores do modo **claro** são exatamente os que já estavam no ar — a mudança
+só lhes deu nome. O escuro foi refeito inteiro.
+
+**A primária escura é `#A78BFA`, um roxo CLARO — e isso muda o texto do botão.**
+`#682EE3` sobre o fundo escuro dá **2,42:1**, abaixo do mínimo até para
+elemento de interface; era por isso que o tema antigo trocava a primária por
+**branco** no escuro, e com ela ia embora qualquer traço da marca. Clarear o
+mesmo matiz devolve a marca com 6,05:1. Como a primária ficou clara, o MUI
+calcula sozinho texto **escuro** para o `contained` — é o padrão certo no
+escuro. **Não crave `color: "#FFF"` sobre a primária**; use
+`palette.primary.contrastText`, senão o rótulo some.
+
+**`background.default` e `background.paper` NÃO estavam definidos.** Sem eles o
+MUI caía no `#303030`/`#424242` dele — um cinza que não pertence a paleta
+nenhuma. Era o que pintava a gaveta, os diálogos e o `Paper` das 24 telas de
+listagem. Uma linha conserta tudo isso de uma vez; não a remova.
+
+Contrastes medidos (WCAG, contra `superficie`): tinta 13,99:1 · tintaSuave
+6,54:1 · tintaFraca 4,51:1 sobre `superficie2` · marca 6,05:1 · tinta do botão
+sobre a marca 6,53:1.
+
+#### O que costuma quebrar, e por quê
+
+- **Cor do modo claro cravada.** O menu inteiro (`MainListItems`) tinha rótulo
+  `#3A3A42` e ícone `#6B6B72` fixos: tinta escura sobre sidebar escura. O mesmo
+  na lista de atendimentos (`rgba(0,0,0,0.035)` de hover, que sobre fundo
+  escuro simplesmente não existe) e no aviso de mensagem apagada
+  (`rgba(0,0,0,0.36)`).
+- **Bloco pastel com texto do tema.** Linha de vencimento em `CompaniesManager`
+  e `Financeiro`, caixa vermelha em `Prompts`: fundo claro fixo + texto herdado
+  = quase branco sobre pastel. Quando o fundo é sempre claro, **fixe a tinta
+  junto** (`color: "#1A1A1A"`).
+- **CSS de biblioteca.** O `react-big-calendar` é claro e fixo (fio `#DDD`, dia
+  fora do mês `#e6e6e6`). Não tem tema — as classes que pintam estão
+  redesenhadas dentro do `mainPaper` de `pages/Schedules`.
+- **`CssBaseline` fora do ThemeProvider.** O do `index.js` pinta o `body` com o
+  tema padrão do MUI, branco. Um efeito em `App.js` pinta `document.body` e
+  ajusta `color-scheme` — sem ele havia um piscar branco a cada recarga e um
+  vazamento claro na borracha do scroll.
+- **Recharts é SVG solto**, fora do `makeStyles`: as cores vão em mão
+  (`Charts.js`). As barras por etiqueta usam `tagTones(cor).text` no claro e
+  `.background` no escuro — `text` é a versão escura do matiz, feita para
+  escrever sobre a etiqueta clara, e como barra ela desaparece no painel
+  escuro.
+
+#### Existem DOIS temas, e o segundo não é redundância (2026-08-13)
+
+Parte do sistema é **MUI v5** (`@mui/material`): o SpeedDial e os campos do
+FlowBuilder, os seletores de data do `@mui/x-date-pickers`. O `ThemeProvider`
+do v4 **não alcança** nenhum deles — são bibliotecas diferentes, com contextos
+diferentes. Sem o provider v5 eles caem no tema padrão do v5, claro e azul:
+campo de fundo branco no modo escuro e o `#1976d2` do MUI no meio de um sistema
+roxo.
+
+`App.js` monta os dois a partir dos **mesmos tokens** e aninha
+`ThemeProviderV5 > ThemeProvider`. Não há conflito de estilo: o v4 escreve via
+JSS e o v5 via emotion. Ao acrescentar componente de `@mui/material`, ele já
+nasce no modo certo — **não** o estilize com hex.
+
+### FlowBuilder: o acento é do bloco, o resto é do tema (2026-08-13)
+
+`pages/FlowBuilderConfig/nodes/nodeTheme.js`. Cada tipo de bloco tem um
+**acento** — é por ele que se reconhece "isto é uma pergunta" antes de ler o
+rótulo — e é a única cor que o bloco escolhe. Superfície, fio e tinta saem do
+`useTonsDoNo(acento, cartaoClaro)`.
+
+Antes, os 13 arquivos escreviam as próprias cores em `style` inline, e não
+concordavam entre si: nove eram cartões quase brancos (`#FEFAFA`, `#F8FCFD`,
+`#ffffff`) com título `#232323` — no escuro, blocos brancos com texto preto — e
+quatro eram `#555` chapado. O `ticketNode` sozinho tinha borda azul, ícone verde
+e lixeira laranja.
+
+- **O modo claro não mudou**: cada bloco passa o próprio `cartaoClaro` e recebe
+  o mesmo valor de volta. Só o escuro é calculado.
+- **No escuro o acento cru não serve** — `#215E97` dá 1,6:1 contra o cartão. O
+  helper clareia o mesmo matiz **em laço até 4,5:1**, a técnica de
+  `helpers/tagTones` na direção oposta (lá o fundo é claro e o texto escurece).
+- **O cartão separa pouco do quadro** (1,6 a 2,0:1). Quem desenha o contorno é
+  o fio no acento, não a diferença de superfície.
+- **O corpo do texto é `#BEBECA`, não `tintaSuave`.** O cinza do sistema é
+  calibrado contra superfícies neutras; sobre um cartão tingido ele cai para
+  3,66:1 no laranja.
+- **A alça de conexão era `#0000FF`** — azul puro, a única cor do sistema que
+  não vinha de lugar nenhum. Agora é a primária (`useTomDaAlca`), e a seta
+  dentro dela usa `contrastText`: no escuro a primária é clara e a seta branca
+  sumiria.
+- **`ACENTO_POR_TIPO` é a fonte única.** O menu de adicionar bloco usa
+  `acentoDoMenu(tipo)`, que clareia contra o **papel** e não contra o cartão —
+  são superfícies diferentes. Antes metade dos ícones do menu estava no laranja
+  do intervalo, fosse qual fosse o tipo.
+- **O anel de seleção** era `#0000FF` no bloco selecionado e `#13111C` nos
+  demais. Como o não-selecionado tem `padding: 0`, o anel tem largura zero e
+  aquele quase-preto nunca aparecia — valor sem efeito com cara de intenção.
+  Hoje é primária / transparente.
+- O CSS do **react-flow** é claro e fixo (controles brancos, máscara do
+  minimapa `rgba(240,240,240,.6)`, ponteado `#81818a`). As classes que pintam
+  estão redesenhadas no `mainPaper` de `FlowBuilderConfig`; `MiniMap` e
+  `Background` recebem cor por **prop**, não por CSS.
+
 ### Onde estão os estilos
 | O que | Arquivo |
 |---|---|

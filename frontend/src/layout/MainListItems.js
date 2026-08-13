@@ -46,15 +46,25 @@ import { SocketContext } from "../context/Socket/SocketContext";
 import { isArray } from "lodash";
 import api from "../services/api";
 import toastError from "../errors/toastError";
-import { makeStyles } from "@material-ui/core/styles";
+import { makeStyles, useTheme } from "@material-ui/core/styles";
 import usePlans from "../hooks/usePlans";
 import Typography from "@material-ui/core/Typography";
 
+/*
+ * O menu inteiro tinha as cores do modo claro cravadas: rótulo `#3A3A42`,
+ * ícone `#6B6B72`, subtítulo `#999`. Sobre a sidebar escura isso é tinta
+ * escura em fundo escuro — o menu ficava praticamente ilegível, e o marcador
+ * do item ativo (`#682EE3`) dava 2,5:1 contra o fundo.
+ *
+ * Agora tudo vem do tema. O item ativo continua sendo marcador esquerdo +
+ * fundo tingido, como manda o Editorial Bold; o que muda é que os dois modos
+ * têm a sua versão do roxo.
+ */
 const useStyles = makeStyles((theme) => ({
   menuWrapper: {
     "& .MuiListItemIcon-root": {
       minWidth: 40,
-      color: "#6B6B72",
+      color: theme.palette.tintaSuave,
     },
     "& .MuiListItemIcon-root svg": {
       fontSize: 21,
@@ -72,7 +82,7 @@ const useStyles = makeStyles((theme) => ({
     fontWeight: 700,
     letterSpacing: "1.2px",
     textTransform: "uppercase",
-    color: "#999",
+    color: theme.palette.tintaFraca,
   },
   listItem: {
     borderLeft: "3px solid transparent",
@@ -82,7 +92,7 @@ const useStyles = makeStyles((theme) => ({
     transition: "background 0.15s ease",
     "& .MuiListItemIcon-root": {
       minWidth: 40,
-      color: "#6B6B72",
+      color: theme.palette.tintaSuave,
     },
     "& .MuiListItemIcon-root svg": {
       fontSize: 21,
@@ -90,24 +100,26 @@ const useStyles = makeStyles((theme) => ({
     "& .MuiListItemText-primary": {
       fontSize: 14,
       fontWeight: 500,
-      color: "#3A3A42",
+      color: theme.palette.type === "light" ? "#3A3A42" : theme.palette.tinta,
     },
     "&.Mui-selected": {
-      borderLeft: "3px solid #682EE3",
-      backgroundColor: "rgba(104, 46, 227, 0.07)",
+      borderLeft: `3px solid ${theme.palette.primary.main}`,
+      backgroundColor: theme.palette.marcaSuave,
       "& .MuiListItemIcon-root": {
-        color: "#682EE3",
+        color: theme.palette.primary.main,
       },
       "& .MuiListItemText-primary": {
-        color: "#682EE3",
+        color: theme.palette.primary.main,
         fontWeight: 600,
       },
     },
     "&.Mui-selected:hover": {
-      backgroundColor: "rgba(104, 46, 227, 0.11)",
+      backgroundColor: theme.palette.marcaSuaveForte,
     },
     "&:hover": {
-      backgroundColor: "rgba(0, 0, 0, 0.04)",
+      backgroundColor: theme.palette.type === "light"
+        ? "rgba(0, 0, 0, 0.04)"
+        : "rgba(255, 255, 255, 0.06)",
     },
   },
 }));
@@ -218,6 +230,7 @@ const reducer = (state, action) => {
 
 const MainListItems = (props) => {
   const classes = useStyles();
+  const theme = useTheme();
   const { drawerClose, collapsed } = props;
   const { whatsApps } = useContext(WhatsAppsContext);
   const { user, handleLogout } = useContext(AuthContext);
@@ -459,7 +472,7 @@ const MainListItems = (props) => {
                 fontWeight: 700,
                 letterSpacing: "1.2px",
                 textTransform: "uppercase",
-                color: "#999",
+                color: theme.palette.tintaFraca,
                 textAlign: "left",
                 paddingLeft: 16,
                 marginTop: 4,

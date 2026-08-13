@@ -58,11 +58,13 @@ const useStyles = makeStyles(theme => ({
 		alignItems: "center",
 		justifyContent: "center",
 	},
+	// O tooltip com as instruções do QR Code era claro fixo — no modo escuro
+	// virava um bloco branco no meio da tela.
 	tooltip: {
-		backgroundColor: "#f5f5f9",
-		color: "rgba(0, 0, 0, 0.87)",
+		backgroundColor: theme.palette.superficie,
+		color: theme.palette.tinta,
 		fontSize: theme.typography.pxToRem(14),
-		border: "1px solid #dadde9",
+		border: `1px solid ${theme.palette.borda}`,
 		maxWidth: 450,
 	},
 	tooltipPopper: {

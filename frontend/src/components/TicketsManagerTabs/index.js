@@ -90,12 +90,12 @@ const useStyles = makeStyles(theme => ({
 		backgroundColor: theme.palette.type === "light" ? "#F5F3EF" : theme.palette.total,
 		display: "flex",
 		borderRadius: 10,
-		border: theme.palette.type === "light" ? "1px solid #E5E2DA" : "1px solid #444",
+		border: `1px solid ${theme.palette.borda}`,
 		padding: "6px 4px",
 		transition: "border-color 0.15s ease, box-shadow 0.15s ease",
 		"&:focus-within": {
-			borderColor: "#682EE3",
-			boxShadow: "0 0 0 3px rgba(104,46,227,0.12)",
+			borderColor: theme.palette.primary.main,
+			boxShadow: `0 0 0 3px ${theme.palette.marcaSuaveForte}`,
 		},
 	},
 

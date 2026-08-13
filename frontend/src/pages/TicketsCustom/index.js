@@ -54,12 +54,12 @@ const useStyles = makeStyles(theme => ({
 		display: "flex",
 		alignItems: "center",
 		justifyContent: "center",
-		backgroundColor: "rgba(104,46,227,0.08)",
-		color: "#682EE3",
+		backgroundColor: theme.palette.marcaSuave,
+		color: theme.palette.primary.main,
 	},
 	emptyTitle: {
 		fontWeight: 600,
-		color: theme.palette.type === "light" ? "#3A3A42" : "#F3F3F3",
+		color: theme.palette.type === "light" ? "#3A3A42" : theme.palette.tinta,
 	},
 	emptySubtitle: {
 		fontSize: 14,

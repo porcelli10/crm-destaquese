@@ -19,7 +19,7 @@ const useStyles = makeStyles((theme) => ({
   ajuda: {
     fontSize: "0.78rem",
     lineHeight: 1.55,
-    color: theme.palette.type === "light" ? "#6B6B6B" : "#A5A5A5",
+    color: theme.palette.type === "light" ? "#6B6B6B" : theme.palette.tintaSuave,
     marginBottom: theme.spacing(1.5),
   },
   estado: {

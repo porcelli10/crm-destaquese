@@ -55,7 +55,7 @@ const useStyles = makeStyles((theme) => ({
   ajuda: {
     fontSize: "0.75rem",
     lineHeight: 1.5,
-    color: theme.palette.type === "light" ? "#6B6B6B" : "#A5A5A5",
+    color: theme.palette.type === "light" ? "#6B6B6B" : theme.palette.tintaSuave,
   },
   acoes: {
     display: "flex",

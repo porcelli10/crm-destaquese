@@ -22,7 +22,6 @@ import {
 import tagTones from "../../helpers/tagTones";
 import { formatDuration } from "../../helpers/reports";
 
-const ACCENT = "#682EE3";
 // Cinza neutro para a série humana: é a minoria e não deve competir com o
 // acento. Nada de inventar um segundo matiz que a marca não tem.
 const HUMAN = "#8A8A8A";
@@ -35,21 +34,21 @@ const useStyles = makeStyles((theme) => ({
     height: "100%",
     borderRadius: 14,
     border:
-      theme.palette.type === "dark" ? "1px solid #333" : "1px solid #E5E2DA",
-    backgroundColor: theme.palette.type === "dark" ? "#2A2A3A" : "#FFFFFF",
+      `1px solid ${theme.palette.borda}`,
+    backgroundColor: theme.palette.superficie,
   },
   title: {
     fontSize: "0.9375rem",
     fontWeight: 700,
     letterSpacing: "-0.01em",
-    color: theme.palette.type === "light" ? "#1A1A1A" : "#F3F3F3",
+    color: theme.palette.tinta,
   },
   subtitle: {
     fontSize: "0.75rem",
     lineHeight: 1.4,
     marginTop: 2,
     marginBottom: theme.spacing(1.5),
-    color: theme.palette.type === "light" ? "#6B6B6B" : "#A5A5A5",
+    color: theme.palette.type === "light" ? "#6B6B6B" : theme.palette.tintaSuave,
   },
   empty: {
     display: "flex",
@@ -57,7 +56,7 @@ const useStyles = makeStyles((theme) => ({
     justifyContent: "center",
     height: 240,
     fontSize: "0.8125rem",
-    color: theme.palette.type === "light" ? "#8A8A8A" : "#7A7A85",
+    color: theme.palette.type === "light" ? "#8A8A8A" : theme.palette.tintaFraca,
   },
 }));
 
@@ -88,8 +87,12 @@ const Panel = ({ title, subtitle, empty, children }) => {
 const Charts = ({ charts }) => {
   const theme = useTheme();
   const dark = theme.palette.type === "dark";
-  const axis = dark ? "#A5A5A5" : "#6B6B6B";
-  const grid = dark ? "#3A3A48" : "#EDEAE3";
+  // O recharts é SVG solto, fora do makeStyles: as cores têm de vir em mão.
+  const axis = dark ? theme.palette.tintaSuave : "#6B6B6B";
+  const grid = dark ? theme.palette.bordaForte : "#EDEAE3";
+  // No escuro o roxo da marca some contra o painel (2,5:1); o acento passa a
+  // ser o mesmo roxo clareado que o tema usa como primária.
+  const acento = dark ? theme.palette.primary.main : "#682EE3";
 
   const daily = charts?.daily || [];
   const dailyResponse = (charts?.dailyResponse || []).filter(
@@ -100,10 +103,11 @@ const Charts = ({ charts }) => {
   const byAd = (charts?.byAd || []).slice(0, TAG_LIMIT);
 
   const tooltipStyle = {
-    backgroundColor: dark ? "#2A2A3A" : "#FFFFFF",
+    backgroundColor: theme.palette.superficie,
     border: `1px solid ${grid}`,
     borderRadius: 10,
     fontSize: "0.8125rem",
+    color: theme.palette.tinta,
   };
 
   return (
@@ -138,7 +142,7 @@ const Charts = ({ charts }) => {
                 dataKey="ai"
                 name="IA"
                 stackId="a"
-                fill={ACCENT}
+                fill={acento}
                 radius={[0, 0, 0, 0]}
               />
               <Bar
@@ -188,8 +192,15 @@ const Charts = ({ charts }) => {
                 cursor={{ fill: dark ? "#ffffff10" : "#682EE30D" }}
               />
               <Bar dataKey="total" name="Atendimentos" radius={[0, 4, 4, 0]}>
+                {/* `text` é a versão ESCURA do matiz, feita para escrever
+                    sobre o fundo claro da etiqueta. Como barra ela só serve no
+                    modo claro — sobre o painel escuro é tinta escura em fundo
+                    escuro. Lá vale a versão clara. */}
                 {topTags.map((tag) => (
-                  <Cell key={tag.id} fill={tagTones(tag.color).text} />
+                  <Cell
+                    key={tag.id}
+                    fill={dark ? tagTones(tag.color).background : tagTones(tag.color).text}
+                  />
                 ))}
               </Bar>
             </BarChart>
@@ -234,7 +245,7 @@ const Charts = ({ charts }) => {
               <Bar
                 dataKey="total"
                 name="Atendimentos"
-                fill={ACCENT}
+                fill={acento}
                 radius={[0, 4, 4, 0]}
               />
             </BarChart>
@@ -283,9 +294,9 @@ const Charts = ({ charts }) => {
                 type="monotone"
                 dataKey="median"
                 name="Mediana"
-                stroke={ACCENT}
+                stroke={acento}
                 strokeWidth={2}
-                dot={{ r: 3, fill: ACCENT }}
+                dot={{ r: 3, fill: acento }}
                 activeDot={{ r: 5 }}
               />
             </LineChart>

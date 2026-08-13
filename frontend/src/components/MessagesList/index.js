@@ -49,7 +49,7 @@ const useStyles = makeStyles((theme) => ({
   },
 
   messagesList: {
-    backgroundColor: theme.mode === 'light' ? "#F2F0EA" : "#1C1C2E",
+    backgroundColor: theme.mode === 'light' ? "#F2F0EA" : theme.palette.canvas,
     display: "flex",
     flexDirection: "column",
     flexGrow: 1,
@@ -83,14 +83,14 @@ const useStyles = makeStyles((theme) => ({
     },
 
     whiteSpace: "pre-wrap",
-    backgroundColor: theme.mode === "light" ? "#FFFFFF" : "#2A2A3A",
-    color: theme.mode === "light" ? "#2A2A33" : "#F3F3F3",
+    backgroundColor: theme.mode === "light" ? "#FFFFFF" : theme.palette.superficie,
+    color: theme.mode === "light" ? "#2A2A33" : theme.palette.tinta,
     alignSelf: "flex-start",
     borderTopLeftRadius: 4,
     borderTopRightRadius: 16,
     borderBottomLeftRadius: 16,
     borderBottomRightRadius: 16,
-    border: theme.mode === "light" ? "1px solid #ECE9E2" : "1px solid #3A3A4A",
+    border: theme.mode === "light" ? "1px solid #ECE9E2" : `1px solid ${theme.palette.borda}`,
     paddingLeft: 5,
     paddingRight: 5,
     paddingTop: 5,
@@ -101,7 +101,7 @@ const useStyles = makeStyles((theme) => ({
   quotedContainerLeft: {
     margin: "-3px -80px 6px -6px",
     overflow: "hidden",
-    backgroundColor: theme.mode === "light" ? "#F2F0EA" : "#23233A",
+    backgroundColor: theme.mode === "light" ? "#F2F0EA" : theme.palette.canvas,
     borderRadius: "7.5px",
     display: "flex",
     position: "relative",
@@ -119,7 +119,7 @@ const useStyles = makeStyles((theme) => ({
   quotedSideColorLeft: {
     flex: "none",
     width: "4px",
-    backgroundColor: "#682EE3",
+    backgroundColor: theme.palette.primary.main,
   },
 
   messageRight: {
@@ -138,8 +138,8 @@ const useStyles = makeStyles((theme) => ({
     },
 
     whiteSpace: "pre-wrap",
-    backgroundColor: theme.mode === "light" ? "#ECE7FB" : "#3A2F63",
-    color: theme.mode === "light" ? "#2A2A33" : "#F3F3F3",
+    backgroundColor: theme.mode === "light" ? "#ECE7FB" : "#38305C",
+    color: theme.mode === "light" ? "#2A2A33" : theme.palette.tinta,
     alignSelf: "flex-end",
     borderTopLeftRadius: 16,
     borderTopRightRadius: 16,
@@ -172,13 +172,13 @@ const useStyles = makeStyles((theme) => ({
   quotedSideColorRight: {
     flex: "none",
     width: "4px",
-    backgroundColor: "#682EE3",
+    backgroundColor: theme.palette.primary.main,
   },
 
   messageActionsButton: {
     display: "none",
     position: "relative",
-    color: theme.mode === "light" ? "#8A8A93" : "#9A9AA8",
+    color: theme.mode === "light" ? "#8A8A93" : theme.palette.tintaSuave,
     zIndex: 1,
     backgroundColor: "inherit",
     opacity: "90%",
@@ -187,7 +187,7 @@ const useStyles = makeStyles((theme) => ({
 
   messageContactName: {
     display: "flex",
-    color: "#682EE3",
+    color: theme.palette.primary.main,
     fontWeight: 600,
   },
 
@@ -203,7 +203,9 @@ const useStyles = makeStyles((theme) => ({
 
   textContentItemDeleted: {
     fontStyle: "italic",
-    color: "rgba(0, 0, 0, 0.36)",
+    // Era preto a 36%: sobre a bolha escura o aviso de mensagem apagada
+    // simplesmente não aparecia.
+    color: theme.palette.tintaFraca,
     overflowWrap: "break-word",
     padding: "3px 80px 6px 6px",
   },
@@ -223,7 +225,7 @@ const useStyles = makeStyles((theme) => ({
     position: "absolute",
     bottom: 0,
     right: 5,
-    color: theme.mode === "light" ? "#8A8A93" : "#9A9AA8",
+    color: theme.mode === "light" ? "#8A8A93" : theme.palette.tintaSuave,
   },
 
   dailyTimestamp: {
@@ -231,15 +233,15 @@ const useStyles = makeStyles((theme) => ({
     textAlign: "center",
     alignSelf: "center",
     width: "110px",
-    backgroundColor: theme.mode === "light" ? "#FFFFFF" : "#2A2A3A",
-    border: theme.mode === "light" ? "1px solid #ECE9E2" : "1px solid #3A3A4A",
+    backgroundColor: theme.mode === "light" ? "#FFFFFF" : theme.palette.superficie,
+    border: theme.mode === "light" ? "1px solid #ECE9E2" : `1px solid ${theme.palette.borda}`,
     margin: "10px",
     borderRadius: "16px",
     boxShadow: "none",
   },
 
   dailyTimestampText: {
-    color: theme.mode === "light" ? "#6B6B6B" : "#A5A5A5",
+    color: theme.mode === "light" ? "#6B6B6B" : theme.palette.tintaSuave,
     padding: 8,
     alignSelf: "center",
     marginLeft: "0px",

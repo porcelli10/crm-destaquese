@@ -153,7 +153,7 @@ const Invoices = () => {
     var diff = moment(vencimento, "DD/MM/yyyy").diff(moment(hoje, "DD/MM/yyyy"));
     var dias = moment.duration(diff).asDays();    
     if (dias < 0 && record.status !== "paid") {
-      return { backgroundColor: "#ffbcbc9c" };
+      return { backgroundColor: "#ffbcbc9c", color: "#1A1A1A" };
     }
   };
 

@@ -49,14 +49,19 @@ const useStyles = makeStyles((theme) => ({
     paddingTop: 10,
     paddingBottom: 10,
     transition: "background-color 0.15s ease",
+    // Preto a 3,5% não existe sobre fundo escuro: a lista de atendimentos
+    // ficava sem nenhuma resposta ao mouse. O mesmo valia para o tingido do
+    // item selecionado, que era o roxo do modo claro.
     "&:hover": {
-      backgroundColor: "rgba(0,0,0,0.035)",
+      backgroundColor: theme.palette.type === "light"
+        ? "rgba(0,0,0,0.035)"
+        : "rgba(255,255,255,0.05)",
     },
     "&.Mui-selected": {
-      backgroundColor: "rgba(104,46,227,0.08)",
+      backgroundColor: theme.palette.marcaSuave,
     },
     "&.Mui-selected:hover": {
-      backgroundColor: "rgba(104,46,227,0.12)",
+      backgroundColor: theme.palette.marcaSuaveForte,
     },
     // Agora que nada escapa da caixa, o navegador pode pular estilo, layout e
     // pintura do que está fora da tela. A lista traz 40 tickets por página e
@@ -146,7 +151,7 @@ const useStyles = makeStyles((theme) => ({
 
   ultimaMensagem: {
     fontSize: "0.8125rem",
-    color: theme.palette.type === "light" ? "#6B6B6B" : "#A5A5A5",
+    color: theme.palette.type === "light" ? "#6B6B6B" : theme.palette.tintaSuave,
     overflow: "hidden",
     textOverflow: "ellipsis",
     whiteSpace: "nowrap",

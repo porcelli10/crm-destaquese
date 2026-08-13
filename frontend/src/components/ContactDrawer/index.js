@@ -32,15 +32,15 @@ const useStyles = makeStyles(theme => ({
 	drawerPaper: {
 		width: drawerWidth,
 		display: "flex",
-		borderTop: "1px solid rgba(0, 0, 0, 0.12)",
-		borderRight: "1px solid rgba(0, 0, 0, 0.12)",
-		borderBottom: "1px solid rgba(0, 0, 0, 0.12)",
+		borderTop: `1px solid ${theme.palette.divider}`,
+		borderRight: `1px solid ${theme.palette.divider}`,
+		borderBottom: `1px solid ${theme.palette.divider}`,
 		borderTopRightRadius: 4,
 		borderBottomRightRadius: 4,
 	},
 	header: {
 		display: "flex",
-		borderBottom: "1px solid rgba(0, 0, 0, 0.12)",
+		borderBottom: `1px solid ${theme.palette.divider}`,
 		backgroundColor: theme.palette.contactdrawer, //DARK MODE PLW DESIGN//
 		alignItems: "center",
 		padding: theme.spacing(0, 1),

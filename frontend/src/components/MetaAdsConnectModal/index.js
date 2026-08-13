@@ -54,7 +54,7 @@ const useStyles = makeStyles((theme) => ({
   ajuda: {
     fontSize: "0.75rem",
     lineHeight: 1.55,
-    color: theme.palette.type === "light" ? "#6B6B6B" : "#A5A5A5",
+    color: theme.palette.type === "light" ? "#6B6B6B" : theme.palette.tintaSuave,
     marginTop: theme.spacing(1),
   },
   lista: {
@@ -86,7 +86,7 @@ const useStyles = makeStyles((theme) => ({
   conta: {
     fontFamily: "monospace",
     fontSize: "0.7rem",
-    color: theme.palette.type === "light" ? "#8A8A8A" : "#7A7A85",
+    color: theme.palette.type === "light" ? "#8A8A8A" : theme.palette.tintaFraca,
   },
   separador: {
     display: "flex",
@@ -96,7 +96,7 @@ const useStyles = makeStyles((theme) => ({
     fontSize: "0.6875rem",
     textTransform: "uppercase",
     letterSpacing: "0.06em",
-    color: theme.palette.type === "light" ? "#9A9A9A" : "#7A7A85",
+    color: theme.palette.type === "light" ? "#9A9A9A" : theme.palette.tintaFraca,
     "&::before, &::after": {
       content: '""',
       flex: 1,

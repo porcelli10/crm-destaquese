@@ -41,7 +41,7 @@ const useStyles = makeStyles((theme) => ({
   root: {
     display: "flex",
     flexWrap: "wrap",
-    backgroundColor: "#fff"
+    backgroundColor: theme.palette.superficie
   },
 
   tabmsg: {

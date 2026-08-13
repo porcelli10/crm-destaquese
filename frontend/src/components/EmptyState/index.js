@@ -29,13 +29,13 @@ const useStyles = makeStyles((theme) => ({
 		fontWeight: 700,
 		fontSize: "0.9375rem",
 		letterSpacing: "-0.01em",
-		color: theme.palette.type === "light" ? "#1A1A1A" : "#F3F3F3",
+		color: theme.palette.tinta,
 	},
 	description: {
 		fontSize: "0.8125rem",
 		maxWidth: 360,
 		lineHeight: 1.5,
-		color: theme.palette.type === "light" ? "#6B6B6B" : "#A5A5A5",
+		color: theme.palette.type === "light" ? "#6B6B6B" : theme.palette.tintaSuave,
 	},
 	action: {
 		marginTop: theme.spacing(2),

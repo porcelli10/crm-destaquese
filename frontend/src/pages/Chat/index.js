@@ -36,12 +36,12 @@ const useStyles = makeStyles((theme) => ({
     padding: theme.spacing(2),
     height: `calc(100% - 48px)`,
     overflowY: "hidden",
-    border: "1px solid rgba(0, 0, 0, 0.12)",
+    border: `1px solid ${theme.palette.divider}`,
   },
   gridContainer: {
     flex: 1,
     height: "100%",
-    border: "1px solid rgba(0, 0, 0, 0.12)",
+    border: `1px solid ${theme.palette.divider}`,
     backgroundColor: theme.palette.dark,
   },
   gridItem: {

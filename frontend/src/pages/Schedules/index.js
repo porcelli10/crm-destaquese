@@ -1,7 +1,7 @@
 import React, { useState, useEffect, useReducer, useCallback, useContext } from "react";
 import { toast } from "react-toastify";
 import { useHistory } from "react-router-dom";
-import { makeStyles } from "@material-ui/core/styles";
+import { makeStyles, useTheme } from "@material-ui/core/styles";
 import Paper from "@material-ui/core/Paper";
 import Button from "@material-ui/core/Button";
 import TextField from "@material-ui/core/TextField";
@@ -133,12 +133,68 @@ const useStyles = makeStyles((theme) => ({
     padding: theme.spacing(1),
     overflowY: "auto",
     ...theme.scrollbarStyles,
+
+    /*
+     * O CSS do react-big-calendar é claro e fixo: fio `#DDD`, dia fora do mês
+     * `#e6e6e6`, hoje `#eaf6ff`. No modo escuro isso virava uma grade de linhas
+     * brancas com blocos claros no meio de um painel escuro. A biblioteca não
+     * tem tema — a saída é redesenhar as poucas classes que pintam.
+     */
+    "& .rbc-month-view, & .rbc-time-view, & .rbc-agenda-view table.rbc-agenda-table": {
+      border: `1px solid ${theme.palette.borda}`,
+      borderRadius: 10,
+    },
+    "& .rbc-header, & .rbc-day-bg + .rbc-day-bg, & .rbc-month-row + .rbc-month-row, & .rbc-time-content, & .rbc-time-header-content, & .rbc-timeslot-group":
+      {
+        borderColor: theme.palette.borda,
+      },
+    "& .rbc-header": {
+      padding: "8px 4px",
+      fontWeight: 600,
+      color: theme.palette.tintaSuave,
+      borderBottomColor: theme.palette.borda,
+    },
+    "& .rbc-off-range-bg": {
+      backgroundColor: theme.palette.type === "light"
+        ? "#F1EEE8"
+        : "rgba(255,255,255,0.03)",
+    },
+    "& .rbc-off-range .rbc-button-link": {
+      color: theme.palette.tintaFraca,
+    },
+    "& .rbc-today": {
+      backgroundColor: theme.palette.marcaSuave,
+    },
+    "& .rbc-date-cell": {
+      padding: "4px 6px",
+      color: theme.palette.text.primary,
+    },
+    "& .rbc-toolbar button": {
+      color: theme.palette.text.primary,
+      borderColor: theme.palette.borda,
+      borderRadius: 8,
+    },
+    "& .rbc-toolbar button:hover, & .rbc-toolbar button:focus": {
+      backgroundColor: theme.palette.marcaSuave,
+      borderColor: theme.palette.borda,
+    },
+    "& .rbc-toolbar button.rbc-active": {
+      backgroundColor: theme.palette.marcaSuaveForte,
+      borderColor: theme.palette.primary.main,
+      color: theme.palette.primary.main,
+      boxShadow: "none",
+    },
+    "& .rbc-show-more": {
+      backgroundColor: "transparent",
+      color: theme.palette.primary.main,
+    },
   },
 }));
 
 const Schedules = () => {
   const localizer = createMomentLocalizer();
   const classes = useStyles();
+  const theme = useTheme();
   const history = useHistory();
 
   const { user } = useContext(AuthContext);
@@ -486,16 +542,17 @@ const Schedules = () => {
             event.origem === "google"
               ? {
                   style: {
-                    backgroundColor: "#EFEDE7",
-                    color: "#3A3A42",
-                    border: "1px solid #E5E2DA",
-                    borderLeft: "3px solid #6B6B72",
+                    backgroundColor: theme.palette.superficie2,
+                    color: theme.palette.text.primary,
+                    border: `1px solid ${theme.palette.borda}`,
+                    borderLeft: `3px solid ${theme.palette.tintaSuave}`,
                   },
                 }
               : {
                   style: {
-                    backgroundColor: "#682EE3",
-                    borderColor: "#682EE3",
+                    backgroundColor: theme.palette.primary.main,
+                    borderColor: theme.palette.primary.main,
+                    color: theme.palette.primary.contrastText,
                   },
                 }
           }

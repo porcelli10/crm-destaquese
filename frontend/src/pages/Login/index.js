@@ -8,7 +8,7 @@ import Link from "@material-ui/core/Link";
 import Grid from "@material-ui/core/Grid";
 import Box from "@material-ui/core/Box";
 import Typography from "@material-ui/core/Typography";
-import { makeStyles } from "@material-ui/core/styles";
+import { makeStyles, useTheme } from "@material-ui/core/styles";
 import Container from "@material-ui/core/Container";
 import { i18n } from "../../translate/i18n";
 import { nomeEmpresa } from "../../../package.json";
@@ -45,10 +45,16 @@ const useStyles = makeStyles(theme => ({
 		from: { backgroundPosition: "0px 0px" },
 		to: { backgroundPosition: "26px 26px" },
 	},
+	/*
+	 * A tela de entrada era clara e cravada: creme, card branco, campos
+	 * brancos. Quem estava no modo escuro tomava um clarão a cada logout e a
+	 * cada expiração de sessão. A estrutura é a mesma — canvas, card com a
+	 * borda superior da marca —, o que muda é de onde vêm as cores.
+	 */
 	root: {
 		width: "100vw",
 		height: "100vh",
-		backgroundColor: "#F5F3EF",
+		backgroundColor: theme.palette.canvas,
 		display: "flex",
 		flexDirection: "column",
 		alignItems: "center",
@@ -63,7 +69,7 @@ const useStyles = makeStyles(theme => ({
 			left: "-30px",
 			right: "-30px",
 			bottom: "-30px",
-			backgroundImage: "radial-gradient(rgba(104,46,227,0.10) 1.6px, transparent 1.6px)",
+			backgroundImage: `radial-gradient(${theme.palette.marcaSuaveForte} 1.6px, transparent 1.6px)`,
 			backgroundSize: "26px 26px",
 			animation: "$driftGrid 7s linear infinite",
 			pointerEvents: "none",
@@ -71,23 +77,31 @@ const useStyles = makeStyles(theme => ({
 		},
 	},
 	paper: {
-		backgroundColor: "#FFFFFF",
+		backgroundColor: theme.palette.superficie,
 		display: "flex",
 		flexDirection: "column",
 		alignItems: "center",
 		padding: "44px 40px 36px",
 		borderRadius: "12px",
-		border: "1px solid #E5E2DA",
-		borderTop: "4px solid #682EE3",
-		boxShadow: "0 2px 16px rgba(0,0,0,0.06)",
+		border: `1px solid ${theme.palette.borda}`,
+		borderTop: `4px solid ${theme.palette.primary.main}`,
+		boxShadow: theme.palette.type === "light"
+			? "0 2px 16px rgba(0,0,0,0.06)"
+			: "none",
 		animation: "$fadeIn 0.4s ease both",
 	},
-	// Painel da logo (a logo da empresa e branca) — cor de acento chapada
+	/*
+	 * O painel da logo era um retângulo de roxo chapado, escrito quando a arte
+	 * da marca ainda era branca. Hoje o `Wordmark` escolhe a variante certa
+	 * para cada modo — e no claro ele entrega a versão em TINTA, que sobre o
+	 * roxo sólido quase não se lia. Sem o bloco, a marca fica sobre o card e os
+	 * dois modos funcionam. É também o que manda o Editorial Bold: roxo é ação,
+	 * não moldura.
+	 */
 	logoWrapper: {
 		width: "100%",
-		backgroundColor: "#682EE3",
 		borderRadius: 10,
-		padding: "20px 24px",
+		padding: "12px 24px 20px",
 		marginBottom: 10,
 		display: "flex",
 		justifyContent: "center",
@@ -112,32 +126,42 @@ const useStyles = makeStyles(theme => ({
 		"& > *:nth-child(4)": { animationDelay: "0.58s" },
 		"& .MuiOutlinedInput-root": {
 			borderRadius: 10,
-			backgroundColor: "#FFFFFF",
+			backgroundColor: theme.palette.type === "light"
+				? "#FFFFFF"
+				: theme.palette.superficie2,
 			"& fieldset": {
-				borderColor: "#D8D4CC",
+				borderColor: theme.palette.type === "light"
+					? "#D8D4CC"
+					: theme.palette.borda,
 			},
 			"&:hover fieldset": {
-				borderColor: "#B9B3A6",
+				borderColor: theme.palette.bordaForte,
 			},
 			"&.Mui-focused fieldset": {
-				borderColor: "#682EE3",
+				borderColor: theme.palette.primary.main,
 			},
 		},
 		"& .MuiOutlinedInput-input": {
-			color: "#2A2A33",
+			color: theme.palette.type === "light" ? "#2A2A33" : theme.palette.tinta,
 		},
+		/*
+		 * O preenchimento automático do Chrome pinta o campo de amarelo-claro
+		 * com texto preto e ignora `background-color`. O truque é a sombra
+		 * interna de 1000px, que ele respeita — no escuro ela também precisa
+		 * ser escura, senão o campo autopreenchido volta a ser um bloco claro.
+		 */
 		"& input:-webkit-autofill, & input:-webkit-autofill:hover, & input:-webkit-autofill:focus": {
-			WebkitBoxShadow: "0 0 0 1000px #FFFFFF inset",
-			WebkitTextFillColor: "#2A2A33",
-			caretColor: "#2A2A33",
+			WebkitBoxShadow: `0 0 0 1000px ${theme.palette.type === "light" ? "#FFFFFF" : theme.palette.superficie2} inset`,
+			WebkitTextFillColor: theme.palette.type === "light" ? "#2A2A33" : theme.palette.tinta,
+			caretColor: theme.palette.type === "light" ? "#2A2A33" : theme.palette.tinta,
 			borderRadius: 10,
 			transition: "background-color 9999s ease-in-out 0s",
 		},
 		"& .MuiInputLabel-root": {
-			color: "#6B6B72",
+			color: theme.palette.tintaSuave,
 		},
 		"& .MuiInputLabel-root.Mui-focused": {
-			color: "#682EE3",
+			color: theme.palette.primary.main,
 		},
 	},
 	submit: {
@@ -146,16 +170,18 @@ const useStyles = makeStyles(theme => ({
 		fontWeight: 600,
 		padding: "11px 0",
 		fontSize: "0.95rem",
-		backgroundColor: "#682EE3",
-		color: "#FFFFFF",
+		backgroundColor: theme.palette.primary.main,
+		// No escuro a primária é clara, e branco sobre ela some. O tema já
+		// calcula a tinta certa para cada modo.
+		color: theme.palette.primary.contrastText,
 		boxShadow: "none",
 		"&:hover": {
-			backgroundColor: "#5A27C7",
+			backgroundColor: theme.palette.primary.dark,
 			boxShadow: "none",
 		},
 	},
 	powered: {
-		color: "#888"
+		color: theme.palette.tintaFraca,
 	},
 	languageControl: {
 		position: "absolute",
@@ -168,6 +194,7 @@ const useStyles = makeStyles(theme => ({
 
 const Login = () => {
 	const classes = useStyles();
+	const theme = useTheme();
 
 	const [user, setUser] = useState({ email: "", password: "" });
 
@@ -207,7 +234,7 @@ const Login = () => {
 				aria-controls="menu-appbar"
 				aria-haspopup="true"
 				onClick={handlemenuLanguage}
-				style={{ color: "#555", marginRight: 10 }}
+				style={{ color: theme.palette.tintaSuave, marginRight: 10 }}
 			>
 				<LanguageOutlined />
 			</IconButton>

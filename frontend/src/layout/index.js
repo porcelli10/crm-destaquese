@@ -28,7 +28,6 @@ import NotificationsVolume from "../components/NotificationsVolume";
 import UserModal from "../components/UserModal";
 import { AuthContext } from "../context/Auth/AuthContext";
 import BackdropLoading from "../components/BackdropLoading";
-import DarkMode from "../components/DarkMode";
 import { i18n } from "../translate/i18n";
 import toastError from "../errors/toastError";
 import AnnouncementsPopover from "../components/AnnouncementsPopover";
@@ -60,8 +59,9 @@ const useStyles = makeStyles((theme) => ({
     // A distinção agora vem do tema (App.js), como deve ser.
     '& .MuiTab-textColorPrimary.Mui-selected': {
       // Antes era a string 'Primary', que não é cor CSS válida — o navegador
-      // descartava e a aba seguia sem destaque.
-      color: theme.mode === 'light' ? theme.palette.primary.main : '#FFF',
+      // descartava e a aba seguia sem destaque. O branco do modo escuro também
+      // saiu: a primária agora tem versão própria nos dois modos.
+      color: theme.palette.primary.main,
     }
   },
   avatar: {
@@ -155,7 +155,10 @@ const useStyles = makeStyles((theme) => ({
     [theme.breakpoints.down("sm")]: {
       width: "100%"
     },
-    borderRight: "1px solid #E5E2DA",
+    // Era o creme do modo claro cravado: no escuro sobrava um fio claro
+    // separando duas superfícies escuras.
+    borderRight: `1px solid ${theme.palette.chromeBorder}`,
+    backgroundColor: theme.palette.barraSuperior,
     boxShadow: "none",
     ...theme.scrollbarStylesSoft
   },

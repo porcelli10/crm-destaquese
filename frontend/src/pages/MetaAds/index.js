@@ -104,7 +104,7 @@ const useStyles = makeStyles((theme) => ({
     padding: theme.spacing(1.5),
   },
   muted: {
-    color: theme.palette.type === "light" ? "#8A8A8A" : "#7A7A85",
+    color: theme.palette.type === "light" ? "#8A8A8A" : theme.palette.tintaFraca,
     fontSize: "0.75rem",
   },
   conta: {

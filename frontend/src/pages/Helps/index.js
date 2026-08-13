@@ -66,7 +66,7 @@ const useStyles = makeStyles(theme => ({
     maxWidth: 1024,
     aspectRatio: '16/9',
     position: 'relative',
-    backgroundColor: 'white',
+    backgroundColor: theme.palette.superficie,
     borderRadius: theme.spacing(1),
     overflow: 'hidden',
   },

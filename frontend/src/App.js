@@ -5,6 +5,10 @@ import { QueryClient, QueryClientProvider } from "react-query";
 
 import {enUS, ptBR, esES} from "@material-ui/core/locale";
 import { createTheme, ThemeProvider } from "@material-ui/core/styles";
+import {
+    createTheme as criarTemaV5,
+    ThemeProvider as ThemeProviderV5,
+} from "@mui/material/styles";
 import { useMediaQuery } from "@material-ui/core";
 import ColorModeContext from "./layout/themeContext";
 import { SocketContext, SocketManager } from './context/Socket/SocketContext';
@@ -12,6 +16,95 @@ import { SocketContext, SocketManager } from './context/Socket/SocketContext';
 import Routes from "./routes";
 
 const queryClient = new QueryClient();
+
+/*
+ * As duas paletas, lado a lado.
+ *
+ * O modo escuro tinha nascido do atendechat original: `#666`, `#333` e `#222`
+ * soltos, sem relação entre si. Na prática o painel ficava remendado — a
+ * sidebar cinza-médio (`#666`) ao lado da conversa azul-tinta (`#1C1C2E`), com
+ * o fio de separação ainda no creme do modo claro. Pior: o `background.paper`
+ * nunca foi definido, então TODO `Paper` (as 24 telas de listagem, os diálogos,
+ * a gaveta) caía no cinza `#424242` padrão do MUI, que não pertence a paleta
+ * nenhuma.
+ *
+ * Agora cada tom tem nome e existe nos dois modos. Nada fora daqui deve
+ * escolher cor: quem precisar de uma superfície pede `palette.superficie`.
+ *
+ * Os valores do modo claro são exatamente os que já estavam no ar — este
+ * arquivo só lhes deu nome.
+ */
+const PALETAS = {
+    light: {
+        // A marca só aparece em ação e estado ativo (ver CLAUDE.md).
+        marca: "#682EE3",
+        marcaForte: "#5A27C7",
+        marcaSuave: "rgba(104,46,227,0.07)",
+        marcaSuaveForte: "rgba(104,46,227,0.12)",
+        marcaBorda: "rgba(104,46,227,0.40)",
+        marcaTexto: "#FFFFFF",
+
+        canvas: "#F5F3EF",      // o fundo da página
+        superficie: "#FFFFFF",  // o que se apoia nela: papel, card, sidebar
+        superficie2: "#EAE8E3", // um degrau acima: cabeçalho de tabela, campo
+        superficie3: "#E5E2DC", // painéis laterais, abas
+
+        borda: "#E5E2DA",
+        bordaForte: "#DDD9D0",
+        bordaSuave: "#ECE9E2",  // divisória entre linhas de tabela
+
+        tinta: "#1A1A1A",
+        tintaSuave: "#6B6B6B",
+        tintaFraca: "#8A8A93",
+
+        trilho: "#C4BDDB",      // polegar da barra de rolagem
+        trilhoSuave: "#DDD9D0",
+    },
+    dark: {
+        /*
+         * O roxo da marca não sobrevive ao fundo escuro: `#682EE3` sobre o
+         * canvas dá 2,5:1 — abaixo dos 3:1 mínimos até para um elemento de
+         * interface. Era por isso que o tema antigo trocava a primária por
+         * BRANCO no escuro, e com ela ia embora qualquer traço da marca.
+         *
+         * A saída é clarear o mesmo matiz em vez de abandoná-lo: `#A78BFA`
+         * mantém o roxo e dá 6,2:1 sobre a superfície. Como ele é claro, o MUI
+         * calcula sozinho texto ESCURO para o botão `contained` — que é o
+         * padrão certo no escuro, não branco sobre roxo.
+         */
+        marca: "#A78BFA",
+        marcaForte: "#BCA5FF",
+        marcaSuave: "rgba(167,139,250,0.12)",
+        marcaSuaveForte: "rgba(167,139,250,0.20)",
+        marcaBorda: "rgba(167,139,250,0.45)",
+        marcaTexto: "#1A1235",
+
+        canvas: "#15151F",
+        superficie: "#1E1E2B",
+        superficie2: "#282836",
+        superficie3: "#32323F",
+
+        borda: "#2F2F3E",
+        bordaForte: "#3C3C4E",
+        bordaSuave: "#2A2A38",
+
+        /*
+         * Medido, não escolhido a olho (contraste WCAG contra `superficie2`,
+         * o fundo mais claro em que cada um pode cair):
+         *   tinta ......... 12,4:1
+         *   tintaSuave ....  5,8:1
+         *   tintaFraca ....  4,5:1  ← era #7E7E90, que dava 3,6:1
+         * `tintaFraca` carrega legenda e amostra ("mediana, 254 casos"), que é
+         * texto para ler, não decoração — por isso ela também tem de passar.
+         */
+        tinta: "#ECECF2",
+        tintaSuave: "#A2A2B2",
+        tintaFraca: "#8E8EA0",
+
+        trilho: "#3C3C4E",
+        trilhoSuave: "#2F2F3E",
+    },
+};
 
 const App = () => {
     const [locale, setLocale] = useState();
@@ -28,6 +121,9 @@ const App = () => {
         }),
         []
     );
+
+    const c = PALETAS[mode] || PALETAS.light;
+    const claro = mode === "light";
 
     const theme = createTheme(
         {
@@ -47,6 +143,18 @@ const App = () => {
                 MuiAppBar: { elevation: 0 },
             },
             overrides: {
+                // O `CssBaseline` das telas públicas (Login, Signup,
+                // ForgetPassword) fica DENTRO do ThemeProvider, então é por
+                // aqui que o fundo da página acompanha o modo. Sem isto o
+                // `body` continuava branco e vazava nas bordas.
+                MuiCssBaseline: {
+                    "@global": {
+                        body: {
+                            backgroundColor: c.canvas,
+                            color: c.tinta,
+                        },
+                    },
+                },
                 MuiButton: {
                     root: {
                         borderRadius: 10,
@@ -54,7 +162,7 @@ const App = () => {
                         // Foco visível no teclado — o outline padrão some com o
                         // borderRadius e deixa a navegação por Tab às cegas.
                         "&:focus-visible": {
-                            outline: `2px solid ${mode === "light" ? "#682EE3" : "#FFFFFF"}`,
+                            outline: `2px solid ${c.marca}`,
                             outlineOffset: 2,
                         },
                     },
@@ -67,20 +175,20 @@ const App = () => {
                     // Ação secundária tem que recuar. Antes toda ação era
                     // `contained primary`, então nada se destacava.
                     outlined: {
-                        borderColor: mode === "light" ? "#DDD9D0" : "#3A3A4A",
+                        borderColor: c.bordaForte,
                     },
                     outlinedPrimary: {
-                        borderColor: mode === "light" ? "rgba(104,46,227,0.4)" : "rgba(255,255,255,0.4)",
+                        borderColor: c.marcaBorda,
                         "&:hover": {
-                            borderColor: mode === "light" ? "#682EE3" : "#FFFFFF",
-                            backgroundColor: mode === "light" ? "rgba(104,46,227,0.05)" : "rgba(255,255,255,0.08)",
+                            borderColor: c.marca,
+                            backgroundColor: c.marcaSuave,
                         },
                     },
                 },
                 MuiIconButton: {
                     root: {
                         "&:focus-visible": {
-                            outline: `2px solid ${mode === "light" ? "#682EE3" : "#FFFFFF"}`,
+                            outline: `2px solid ${c.marca}`,
                             outlineOffset: 1,
                         },
                     },
@@ -90,21 +198,16 @@ const App = () => {
                         borderRadius: 14,
                     },
                     outlined: {
-                        border: mode === "light" ? "1px solid #E5E2DA" : "1px solid #333",
+                        border: `1px solid ${c.borda}`,
                     },
                 },
                 MuiCard: {
                     root: {
                         borderRadius: 14,
-                        border: mode === "light" ? "1px solid #E5E2DA" : "1px solid #333",
-                        boxShadow: mode === "light"
-                            ? "0 2px 10px rgba(0,0,0,0.05)"
-                            : "none",
-                    },
-                },
-                MuiOutlinedInput: {
-                    root: {
-                        borderRadius: 10,
+                        border: `1px solid ${c.borda}`,
+                        // Sombra é ausência de luz: no escuro ela não separa
+                        // nada do fundo, quem separa é a borda.
+                        boxShadow: claro ? "0 2px 10px rgba(0,0,0,0.05)" : "none",
                     },
                 },
                 MuiDialog: {
@@ -116,8 +219,8 @@ const App = () => {
                     root: {
                         "& .MuiTableCell-head": {
                             fontWeight: 700,
-                            color: mode === "light" ? "#3A3A42" : "#F3F3F3",
-                            backgroundColor: mode === "light" ? "#F5F3EF" : "#2A2A3A",
+                            color: claro ? "#3A3A42" : c.tinta,
+                            backgroundColor: claro ? "#F5F3EF" : c.superficie2,
                         },
                     },
                 },
@@ -135,19 +238,19 @@ const App = () => {
                 },
                 MuiListItem: {
                     root: {
+                        // Era o roxo do modo claro fixo: sobre o fundo escuro
+                        // o item selecionado ficava indistinguível dos demais.
                         "&.Mui-selected": {
-                            backgroundColor: "rgba(104,46,227,0.08)",
+                            backgroundColor: c.marcaSuave,
                         },
                         "&.Mui-selected:hover": {
-                            backgroundColor: "rgba(104,46,227,0.12)",
+                            backgroundColor: c.marcaSuaveForte,
                         },
                     },
                 },
                 MuiTableCell: {
                     root: {
-                        borderBottom: mode === "light"
-                            ? "1px solid #ECE9E2"
-                            : "1px solid #2E2E3E",
+                        borderBottom: `1px solid ${c.bordaSuave}`,
                     },
                 },
                 MuiDialogTitle: {
@@ -159,7 +262,19 @@ const App = () => {
                 },
                 MuiDivider: {
                     root: {
-                        backgroundColor: mode === "light" ? "#ECE9E2" : "#2E2E3E",
+                        backgroundColor: c.bordaSuave,
+                    },
+                },
+                // No escuro o campo desenhado só pela borda some: o contorno
+                // padrão do MUI é branco a 23%. Uma superfície própria devolve
+                // ao campo a cara de campo.
+                MuiOutlinedInput: {
+                    root: {
+                        borderRadius: 10,
+                        backgroundColor: claro ? "transparent" : c.superficie2,
+                    },
+                    notchedOutline: {
+                        borderColor: c.borda,
                     },
                 },
             },
@@ -169,7 +284,7 @@ const App = () => {
                     height: '6px',
                 },
                 "&::-webkit-scrollbar-thumb": {
-                    backgroundColor: mode === "light" ? "#C4BDDB" : "#444",
+                    backgroundColor: c.trilho,
                     borderRadius: "3px",
                 },
                 "&::-webkit-scrollbar-track": {
@@ -181,51 +296,128 @@ const App = () => {
                     width: "6px",
                 },
                 "&::-webkit-scrollbar-thumb": {
-                    backgroundColor: mode === "light" ? "#DDD9D0" : "#333333",
+                    backgroundColor: c.trilhoSuave,
                     borderRadius: "3px",
                 },
             },
             palette: {
                 type: mode,
-                primary: { main: mode === "light" ? "#682EE3" : "#FFFFFF" },
-                textPrimary: mode === "light" ? "#682EE3" : "#FFFFFF",
-                borderPrimary: mode === "light" ? "#682EE3" : "#FFFFFF",
-                dark: { main: mode === "light" ? "#1A1A1A" : "#F3F3F3" },
-                light: { main: mode === "light" ? "#F3F3F3" : "#333333" },
-                tabHeaderBackground: mode === "light" ? "#E8E5DF" : "#666",
-                optionsBackground: mode === "light" ? "#F5F3EF" : "#333",
-				options: mode === "light" ? "#F5F3EF" : "#666",
-				fontecor: mode === "light" ? "#128c7e" : "#fff",
-                fancyBackground: mode === "light" ? "#F5F3EF" : "#1C1C2E",
-				bordabox: mode === "light" ? "#E5E2DA" : "#333",
-				newmessagebox: mode === "light" ? "#EAE8E3" : "#333",
-				inputdigita: mode === "light" ? "#fff" : "#666",
-				contactdrawer: mode === "light" ? "#fff" : "#666",
-				announcements: mode === "light" ? "#EAE8E3" : "#333",
-				login: mode === "light" ? "#fff" : "#1C1C1C",
-				announcementspopover: mode === "light" ? "#fff" : "#666",
-				chatlist: mode === "light" ? "#EAE8E3" : "#666",
-				boxlist: mode === "light" ? "#E5E2DC" : "#666",
-				boxchatlist: mode === "light" ? "#E5E2DC" : "#333",
-                total: mode === "light" ? "#fff" : "#222",
-                messageIcons: mode === "light" ? "#6B6B6B" : "#F3F3F3",
-                inputBackground: mode === "light" ? "#FFFFFF" : "#333",
+                primary: { main: c.marca, dark: c.marcaForte, contrastText: c.marcaTexto },
+
+                // Sem isto o MUI escolhia sozinho no escuro: `#303030` de fundo
+                // e `#424242` de papel — um cinza que não conversa com nada.
+                // É esta linha que conserta de uma vez a gaveta, os diálogos e
+                // o `Paper` das 24 telas de listagem.
+                background: { default: c.canvas, paper: c.superficie },
+                text: { primary: c.tinta, secondary: c.tintaSuave, disabled: c.tintaFraca },
+                divider: c.bordaSuave,
+
+                // Os tokens crus, para quem precisa de uma superfície ou de um
+                // fio sem inventar o valor.
+                canvas: c.canvas,
+                superficie: c.superficie,
+                superficie2: c.superficie2,
+                superficie3: c.superficie3,
+                borda: c.borda,
+                bordaForte: c.bordaForte,
+                bordaSuave: c.bordaSuave,
+                tinta: c.tinta,
+                tintaSuave: c.tintaSuave,
+                tintaFraca: c.tintaFraca,
+                marcaSuave: c.marcaSuave,
+                marcaSuaveForte: c.marcaSuaveForte,
+
+                textPrimary: c.marca,
+                borderPrimary: c.marca,
+                dark: { main: c.tinta },
+                light: { main: claro ? "#F3F3F3" : c.superficie2 },
+
+                /*
+                 * Daqui para baixo são os nomes herdados do atendechat. Cada um
+                 * virou um apelido de um tom da paleta — antes eram `#666`,
+                 * `#333` e `#222` escolhidos avulso, e o resultado era a
+                 * sidebar cinza-médio encostada na conversa azul-tinta.
+                 */
+                tabHeaderBackground: claro ? "#E8E5DF" : c.superficie2,
+                optionsBackground: claro ? "#F5F3EF" : c.canvas,
+                options: claro ? "#F5F3EF" : c.superficie2,
+                fontecor: claro ? "#128c7e" : c.tinta,
+                fancyBackground: c.canvas,
+                bordabox: c.borda,
+                newmessagebox: claro ? "#EAE8E3" : c.superficie2,
+                inputdigita: claro ? "#fff" : c.superficie2,
+                contactdrawer: claro ? "#fff" : c.superficie,
+                announcements: claro ? "#EAE8E3" : c.superficie2,
+                login: claro ? "#fff" : c.superficie,
+                announcementspopover: claro ? "#fff" : c.superficie,
+                chatlist: claro ? "#EAE8E3" : c.superficie2,
+                boxlist: claro ? "#E5E2DC" : c.superficie,
+                boxchatlist: claro ? "#E5E2DC" : c.superficie2,
+                total: claro ? "#fff" : c.superficie,
+                messageIcons: claro ? "#6B6B6B" : c.tintaSuave,
+                inputBackground: claro ? "#FFFFFF" : c.superficie2,
                 // A barra superior era um bloco roxo sólido — o traço mais
                 // datado da interface, e ainda engolia a logo (roxo no roxo).
                 // Agora é superfície: branca como a sidebar, separada do
                 // conteúdo por um fio. O roxo fica para a ação.
-                barraSuperior: mode === "light" ? "#FFFFFF" : "#1C1C2E",
+                barraSuperior: c.superficie,
                 // Tinta e fio da moldura (topo e cabeçalho da sidebar).
-                chromeText: mode === "light" ? "#1A1A1A" : "#F3F3F3",
-                chromeTextMuted: mode === "light" ? "#6B6B6B" : "#A5A5A5",
-                chromeBorder: mode === "light" ? "#E5E2DA" : "#2E2E3E",
-				boxticket: mode === "light" ? "#E8E5DF" : "#666",
-				campaigntab: mode === "light" ? "#E5E2DC" : "#666",
-				mediainput: mode === "light" ? "#EAE8E3" : "#1c1c1c",
+                chromeText: c.tinta,
+                chromeTextMuted: c.tintaSuave,
+                chromeBorder: c.borda,
+                boxticket: claro ? "#E8E5DF" : c.superficie,
+                campaigntab: claro ? "#E5E2DC" : c.superficie2,
+                mediainput: claro ? "#EAE8E3" : c.superficie2,
             },
             mode,
         },
         locale
+    );
+
+    /*
+     * O SEGUNDO tema, e ele não é redundância.
+     *
+     * Parte do sistema é MUI v5 (`@mui/material`), e não por escolha: o
+     * FlowBuilder veio assim. São o SpeedDial que adiciona blocos, os
+     * `TextField`/`Checkbox`/`Slider`/`Autocomplete` dos modais dele e os
+     * seletores de data do `@mui/x-date-pickers` no Dashboard.
+     *
+     * O `ThemeProvider` do v4 não alcança nenhum deles — são bibliotecas
+     * diferentes, com contextos diferentes. Sem este provider o v5 cai no tema
+     * PADRÃO dele, que é claro e azul: os campos ficavam com fundo claro no
+     * modo escuro e o botão de adicionar bloco vinha no azul `#1976d2` do MUI,
+     * no meio de um sistema roxo.
+     *
+     * Não há conflito de estilo entre os dois: o v4 escreve via JSS e o v5 via
+     * emotion. O que eles precisam é concordar na PALETA — por isso os dois
+     * saem dos mesmos tokens.
+     */
+    const temaV5 = React.useMemo(
+        () =>
+            criarTemaV5({
+                palette: {
+                    mode,
+                    primary: { main: c.marca, contrastText: c.marcaTexto },
+                    background: { default: c.canvas, paper: c.superficie },
+                    text: {
+                        primary: c.tinta,
+                        secondary: c.tintaSuave,
+                        disabled: c.tintaFraca,
+                    },
+                    divider: c.bordaSuave,
+                },
+                shape: { borderRadius: 10 },
+                typography: {
+                    fontFamily: '"Inter", "Roboto", "Helvetica", "Arial", sans-serif',
+                    button: { textTransform: "none", fontWeight: 600 },
+                },
+                components: {
+                    MuiPaper: { styleOverrides: { rounded: { borderRadius: 14 } } },
+                    MuiButton: { defaultProps: { disableElevation: true } },
+                },
+            }),
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        [mode]
     );
 
     useEffect(() => {
@@ -245,17 +437,30 @@ const App = () => {
         window.localStorage.setItem("preferredTheme", mode);
     }, [mode]);
 
+    // O `CssBaseline` do `index.js` fica FORA do ThemeProvider, então pinta o
+    // `body` com o tema padrão do MUI — branco. Quem está no modo escuro via
+    // isso como um vazamento claro na borracha do scroll e num piscar branco a
+    // cada recarga. O `color-scheme` de quebra escurece as barras de rolagem
+    // nativas e os controles do navegador.
+    useEffect(() => {
+        const tom = PALETAS[mode] || PALETAS.light;
+        document.body.style.backgroundColor = tom.canvas;
+        document.documentElement.style.colorScheme = mode;
+    }, [mode]);
+
 
 
     return (
         <ColorModeContext.Provider value={{ colorMode }}>
-            <ThemeProvider theme={theme}>
-                <QueryClientProvider client={queryClient}>
-                  <SocketContext.Provider value={SocketManager}>
-                      <Routes />
-                  </SocketContext.Provider>
-                </QueryClientProvider>
-            </ThemeProvider>
+            <ThemeProviderV5 theme={temaV5}>
+                <ThemeProvider theme={theme}>
+                    <QueryClientProvider client={queryClient}>
+                      <SocketContext.Provider value={SocketManager}>
+                          <Routes />
+                      </SocketContext.Provider>
+                    </QueryClientProvider>
+                </ThemeProvider>
+            </ThemeProviderV5>
         </ColorModeContext.Provider>
     );
 };

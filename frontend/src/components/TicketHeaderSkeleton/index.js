@@ -9,7 +9,7 @@ const useStyles = makeStyles(theme => ({
 		display: "flex",
 		backgroundColor: "#eee",
 		flex: "none",
-		borderBottom: "1px solid rgba(0, 0, 0, 0.12)",
+		borderBottom: `1px solid ${theme.palette.divider}`,
 	},
 }));
 

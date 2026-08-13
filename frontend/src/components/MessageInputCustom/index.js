@@ -49,7 +49,7 @@ const useStyles = makeStyles((theme) => ({
     display: "flex",
     flexDirection: "column",
     alignItems: "center",
-    borderTop: theme.palette.type === "light" ? "1px solid #E5E2DA" : "1px solid #3A3A4A",
+    borderTop: `1px solid ${theme.palette.borda}`,
   },
 
   newMessageBox: {
@@ -66,12 +66,12 @@ const useStyles = makeStyles((theme) => ({
     backgroundColor: theme.palette.inputdigita, //DARK MODE PLW DESIGN//
     display: "flex",
     borderRadius: 12,
-    border: theme.palette.type === "light" ? "1px solid #E5E2DA" : "1px solid #444",
+    border: `1px solid ${theme.palette.borda}`,
     flex: 1,
     transition: "border-color 0.15s ease, box-shadow 0.15s ease",
     "&:focus-within": {
-      borderColor: "#682EE3",
-      boxShadow: "0 0 0 3px rgba(104,46,227,0.12)",
+      borderColor: theme.palette.primary.main,
+      boxShadow: `0 0 0 3px ${theme.palette.marcaSuaveForte}`,
     },
   },
 
@@ -98,14 +98,14 @@ const useStyles = makeStyles((theme) => ({
     justifyContent: "space-between",
     alignItems: "center",
     backgroundColor: theme.palette.type === "light" ? "#F5F3EF" : "#2A2A3A",
-    borderTop: theme.palette.type === "light" ? "1px solid #E5E2DA" : "1px solid #3A3A4A",
+    borderTop: `1px solid ${theme.palette.borda}`,
   },
 
   emojiBox: {
     position: "absolute",
     bottom: 63,
     width: 40,
-    borderTop: theme.palette.type === "light" ? "1px solid #E5E2DA" : "1px solid #3A3A4A",
+    borderTop: `1px solid ${theme.palette.borda}`,
   },
 
   circleLoading: {

@@ -11,13 +11,13 @@ const useStyles = makeStyles((theme) => ({
 		fontSize: "1.375rem",
 		letterSpacing: "-0.02em",
 		lineHeight: 1.15,
-		color: theme.palette.type === "light" ? "#1A1A1A" : "#F3F3F3",
+		color: theme.palette.tinta,
 	},
 	subtitle: {
 		marginTop: 3,
 		fontSize: "0.8125rem",
 		lineHeight: 1.3,
-		color: theme.palette.type === "light" ? "#6B6B6B" : "#A5A5A5",
+		color: theme.palette.type === "light" ? "#6B6B6B" : theme.palette.tintaSuave,
 	},
 }));
 

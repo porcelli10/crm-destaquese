@@ -48,7 +48,10 @@ const useStyles = makeStyles((theme) => ({
   },
   // Adicione um estilo para a box vermelha
   redBox: {
-    backgroundColor: "#ffcccc", // Definindo a cor de fundo vermelha
+    backgroundColor: "#ffcccc",
+    // A tinta acompanha o fundo: o aviso é sempre um bloco CLARO, então no modo
+    // escuro o texto do tema (quase branco) sumiria dentro dele.
+    color: "#1A1A1A",
     padding: theme.spacing(2), // Adicionando um espaçamento interno
     marginBottom: theme.spacing(2), // Adicionando margem inferior para separar do conteúdo abaixo
   },

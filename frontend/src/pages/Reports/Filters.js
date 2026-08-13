@@ -19,14 +19,14 @@ const useStyles = makeStyles((theme) => ({
     marginBottom: theme.spacing(2),
     borderRadius: 14,
     border:
-      theme.palette.type === "dark" ? "1px solid #333" : "1px solid #E5E2DA",
+      `1px solid ${theme.palette.borda}`,
   },
   legend: {
     fontSize: "0.6875rem",
     fontWeight: 700,
     textTransform: "uppercase",
     letterSpacing: "0.075em",
-    color: theme.palette.type === "light" ? "#6B6B6B" : "#A5A5A5",
+    color: theme.palette.type === "light" ? "#6B6B6B" : theme.palette.tintaSuave,
     marginBottom: theme.spacing(1.5),
   },
 }));

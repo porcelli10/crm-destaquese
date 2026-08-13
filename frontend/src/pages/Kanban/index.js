@@ -218,11 +218,13 @@ const useStyles = makeStyles((theme) => ({
 
     ".react-trello-card": {
       backgroundColor:
-        theme.palette.type === "light" ? "#FFFFFF !important" : "#2E2E3E !important",
+        theme.palette.type === "light"
+          ? "#FFFFFF !important"
+          : `${theme.palette.superficie2} !important`,
       border:
         theme.palette.type === "light"
           ? "1px solid #DFDBD2 !important"
-          : "1px solid #43435A !important",
+          : `1px solid ${theme.palette.bordaForte} !important`,
       borderRadius: "10px !important",
       boxShadow:
         theme.palette.type === "light"
@@ -270,7 +272,9 @@ const useStyles = makeStyles((theme) => ({
     background: theme.palette.primary.main,
     border: "none",
     padding: "8px 12px",
-    color: "white",
+    // Branco fixo: no escuro a primária é um roxo CLARO, e branco sobre ele
+    // some. Quem sabe a cor certa é o próprio tema.
+    color: theme.palette.primary.contrastText,
     fontWeight: "bold",
     borderRadius: "8px",
     cursor: "pointer",
@@ -290,17 +294,19 @@ const Kanban = () => {
   // acompanhavam o modo escuro.
   const escuro = theme.palette.type === "dark";
   const tom = {
-    fraco: escuro ? "#9A9AA8" : "#888888",
-    medio: escuro ? "#B5B5C0" : "#666666",
-    linha: escuro ? "#3A3A4A" : "#E0E0E0",
-    neutro: escuro ? "#3A3A4A" : "#EEEEEE",
+    fraco: escuro ? theme.palette.tintaFraca : "#888888",
+    medio: escuro ? theme.palette.tintaSuave : "#666666",
+    linha: escuro ? theme.palette.bordaForte : "#E0E0E0",
+    neutro: escuro ? theme.palette.superficie3 : "#EEEEEE",
     destaque: theme.palette.primary.main,
     valor: escuro ? "#4ECB8D" : "#159F5B",
     // A coluna fica entre a página e o card: mais escura que o creme da página,
     // mais clara que... nada — o card é branco puro. São três camadas, e é a
-    // diferença entre elas que faz o card ter contorno perceptível.
-    coluna: escuro ? "#20202C" : "#EDEAE2",
-    texto: escuro ? "#F3F3F3" : "#222222",
+    // diferença entre elas que faz o card ter contorno perceptível. No escuro
+    // a ordem se inverte: a coluna é o degrau ACIMA do canvas, e o card acima
+    // dela.
+    coluna: escuro ? theme.palette.superficie : "#EDEAE2",
+    texto: escuro ? theme.palette.tinta : "#222222",
   };
 
   // A altura da coluna vem MEDIDA, em pixels, e não por `height: 100%`.

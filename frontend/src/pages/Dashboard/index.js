@@ -18,7 +18,7 @@ import CheckCircleIcon from "@material-ui/icons/CheckCircle";
 import AccessAlarmIcon from '@material-ui/icons/AccessAlarm';
 import TimerIcon from '@material-ui/icons/Timer';
 
-import { makeStyles } from "@material-ui/core/styles";
+import { makeStyles, useTheme } from "@material-ui/core/styles";
 import { grey, blue } from "@material-ui/core/colors";
 import { toast } from "react-toastify";
 
@@ -61,7 +61,7 @@ const useStyles = makeStyles((theme) => ({
     overflow: "auto",
     flexDirection: "column",
     borderRadius: 14,
-    border: theme.palette.type === "dark" ? "1px solid #333" : "1px solid #E5E2DA",
+    border: `1px solid ${theme.palette.borda}`,
   },
   metricPaper: {
     padding: theme.spacing(2.5),
@@ -69,8 +69,8 @@ const useStyles = makeStyles((theme) => ({
     alignItems: "center",
     height: "100%",
     borderRadius: 14,
-    border: theme.palette.type === "dark" ? "1px solid #333" : "1px solid #E5E2DA",
-    backgroundColor: theme.palette.type === "dark" ? "#2A2A3A" : "#FFFFFF",
+    border: `1px solid ${theme.palette.borda}`,
+    backgroundColor: theme.palette.superficie,
     boxShadow: theme.palette.type === "dark" ? "none" : "0 1px 4px rgba(0,0,0,0.04)",
     transition: "border-color 0.15s ease",
     "&:hover": {
@@ -90,24 +90,25 @@ const useStyles = makeStyles((theme) => ({
   metricLabel: {
     fontSize: 13,
     fontWeight: 600,
-    color: theme.palette.type === "dark" ? "#BBB" : "#6B6B72",
+    color: theme.palette.type === "dark" ? theme.palette.tintaSuave : "#6B6B72",
     marginBottom: 4,
   },
   metricValue: {
     fontSize: 28,
     fontWeight: 700,
     lineHeight: 1.1,
-    color: theme.palette.type === "dark" ? "#FFF" : "#2A2A33",
+    color: theme.palette.type === "dark" ? theme.palette.tinta : "#2A2A33",
   },
   metricHint: {
     fontSize: 11,
     marginTop: 3,
-    color: theme.palette.type === "dark" ? "#8A8A95" : "#8A8A8A",
+    color: theme.palette.type === "dark" ? theme.palette.tintaFraca : "#8A8A8A",
   },
 }));
 
 const Dashboard = () => {
   const classes = useStyles();
+  const theme = useTheme();
   const [counters, setCounters] = useState({});
   const [attendants, setAttendants] = useState([]);
   const [period, setPeriod] = useState(0);
@@ -296,7 +297,7 @@ const Dashboard = () => {
             label={i18n.t("dashboard.counters.inTalk")}
             value={counters.supportHappening}
             icon={<CallIcon />}
-            color="#682EE3"
+            color={theme.palette.primary.main}
           />
 
           {/* AGUARDANDO */}
@@ -304,7 +305,7 @@ const Dashboard = () => {
             label={i18n.t("dashboard.counters.waiting")}
             value={counters.supportPending}
             icon={<HourglassEmptyIcon />}
-            color="#682EE3"
+            color={theme.palette.primary.main}
           />
 
           {/* ATENDENTES ATIVOS */}
@@ -354,7 +355,7 @@ const Dashboard = () => {
             label={i18n.t("dashboard.counters.finished")}
             value={counters.supportFinished}
             icon={<CheckCircleIcon />}
-            color="#682EE3"
+            color={theme.palette.primary.main}
           />
 
           {/* NOVOS CONTATOS */}
@@ -362,7 +363,7 @@ const Dashboard = () => {
             label={i18n.t("dashboard.counters.newContacts")}
             value={GetContacts(true)}
             icon={<GroupAddIcon />}
-            color="#682EE3"
+            color={theme.palette.primary.main}
           />
 
           
@@ -377,7 +378,7 @@ const Dashboard = () => {
             value={formatDuration(counters.firstResponseMedian)}
             hint={sampleHint(counters.firstResponseSample)}
             icon={<TimerIcon />}
-            color="#682EE3"
+            color={theme.palette.primary.main}
           />
 
           {/* TEMPO ATE O ENCERRAMENTO */}
@@ -386,7 +387,7 @@ const Dashboard = () => {
             value={formatDuration(counters.resolutionMedian)}
             hint={sampleHint(counters.resolutionSample)}
             icon={<AccessAlarmIcon />}
-            color="#682EE3"
+            color={theme.palette.primary.main}
           />
 		  
 		  {/* FILTROS */}

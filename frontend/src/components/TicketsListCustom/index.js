@@ -28,14 +28,16 @@ const useStyles = makeStyles((theme) => ({
     maxHeight: "100%",
     overflowY: "auto",
     ...theme.scrollbarStyles,
-    borderTop: "2px solid rgba(0, 0, 0, 0.12)",
+    borderTop: `2px solid ${theme.palette.divider}`,
   },
 
   ticketsListHeader: {
-    color: "rgb(67, 83, 105)",
+    // Era azul-ardósia sobre branco, os dois cravados: no escuro virava uma
+    // faixa branca no topo da lista de atendimentos.
+    color: theme.palette.tintaSuave,
     zIndex: 2,
-    backgroundColor: "white",
-    borderBottom: "1px solid rgba(0, 0, 0, 0.12)",
+    backgroundColor: theme.palette.superficie,
+    borderBottom: `1px solid ${theme.palette.divider}`,
     display: "flex",
     alignItems: "center",
     justifyContent: "space-between",

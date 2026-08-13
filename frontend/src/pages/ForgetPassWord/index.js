@@ -27,10 +27,13 @@ import 'react-toastify/dist/ReactToastify.css';
 import { BrowserRouter as Router, Route, Switch } from "react-router-dom";
 
 const useStyles = makeStyles((theme) => ({
+  // Era fundo PRETO com card branco — herança do atendechat, e a única tela do
+  // sistema assim nos dois modos. Agora segue o Login: canvas do tema, card
+  // com a borda superior da marca.
   root: {
     width: "100vw",
     height: "100vh",
-    background: "black", //Cor de fundo
+    background: theme.palette.canvas,
     backgroundRepeat: "no-repeat",
     backgroundSize: "100% 100%",
     backgroundPosition: "center",
@@ -41,12 +44,14 @@ const useStyles = makeStyles((theme) => ({
     textAlign: "center",
   },
   paper: {
-    backgroundColor: "white",
+    backgroundColor: theme.palette.superficie,
     display: "flex",
     flexDirection: "column",
     alignItems: "center",
     padding: "55px 30px",
     borderRadius: "12.5px",
+    border: `1px solid ${theme.palette.borda}`,
+    borderTop: `4px solid ${theme.palette.primary.main}`,
   },
   avatar: {
     margin: theme.spacing(1),
@@ -60,7 +65,7 @@ const useStyles = makeStyles((theme) => ({
     margin: theme.spacing(3, 0, 2),
   },
   powered: {
-    color: "white",
+    color: theme.palette.tintaFraca,
   },
 }));
 
