@@ -44,6 +44,7 @@ import iasolutionWebhookRoutes from "./iasolutionWebhookRoutes";
 import uazapiWebhookRoutes from "./uazapiWebhookRoutes";
 import kanbanAutomationRoutes from "./kanbanAutomationRoutes";
 import kanbanCustomFieldRoutes from "./kanbanCustomFieldRoutes";
+import kanbanTemplateRoutes from "./kanbanTemplateRoutes";
 import serviceOrderRoutes from "./serviceOrderRoutes";
 import reportRoutes from "./reportRoutes";
 import metaAdsRoutes from "./metaAdsRoutes";
@@ -108,6 +109,9 @@ routes.use("/uazapi-webhook", uazapiWebhookRoutes);
 
 // Automações do Kanban (por coluna)
 routes.use(kanbanAutomationRoutes);
+
+// Modelos de pipeline (cria as colunas do quadro de uma vez)
+routes.use(kanbanTemplateRoutes);
 
 // Campos personalizados do card (API externa)
 routes.use(kanbanCustomFieldRoutes);

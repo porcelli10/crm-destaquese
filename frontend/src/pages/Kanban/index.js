@@ -32,6 +32,8 @@ import MoreVertIcon from "@material-ui/icons/MoreVert";
 import SearchIcon from "@material-ui/icons/Search";
 import InputAdornment from "@material-ui/core/InputAdornment";
 import ColumnConfigModal from "../../components/ColumnConfigModal";
+import KanbanTemplateModal from "../../components/KanbanTemplateModal";
+import ViewWeekOutlinedIcon from "@material-ui/icons/ViewWeekOutlined";
 import CardDetailsModal from "../../components/CardDetailsModal";
 import EventOutlinedIcon from "@material-ui/icons/EventOutlined";
 import PersonOutlineOutlinedIcon from "@material-ui/icons/PersonOutlineOutlined";
@@ -392,6 +394,7 @@ const Kanban = () => {
   const jsonString = user.queues.map((queue) => queue.UserQueue.queueId);
 
   // Dialogs
+  const [templateOpen, setTemplateOpen] = useState(false);
   const [columnOpen, setColumnOpen] = useState(false);
   const [columnName, setColumnName] = useState("");
   const [columnColor, setColumnColor] = useState("#682EE3");
@@ -1040,6 +1043,16 @@ const Kanban = () => {
         >
           Novo card
         </Button>
+        {profile === "admin" && (
+          <Button
+            variant="outlined"
+            color="primary"
+            startIcon={<ViewWeekOutlinedIcon />}
+            onClick={() => setTemplateOpen(true)}
+          >
+            Usar um modelo
+          </Button>
+        )}
         <div style={{ flex: 1 }} />
         <TextField
           placeholder="Buscar lead (nome ou número)"
@@ -1128,6 +1141,14 @@ const Kanban = () => {
         <MenuItem onClick={handleDownloadCsv}>Baixar CSV</MenuItem>
         <MenuItem onClick={handleDuplicateColumn}>Duplicar coluna</MenuItem>
       </Menu>
+
+      {/* Modal: modelos de pipeline (cria as colunas de uma vez) */}
+      <KanbanTemplateModal
+        open={templateOpen}
+        onClose={() => setTemplateOpen(false)}
+        tags={tags}
+        onApplied={() => fetchTags()}
+      />
 
       {/* Modal: Configurações da Coluna (Gerais / Automações / Integrações) */}
       <ColumnConfigModal

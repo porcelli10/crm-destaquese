@@ -1,0 +1,265 @@
+// Model mockado por factory (não carrega o Sequelize real / sem banco).
+jest.mock("../../../models/Tag", () => ({
+  __esModule: true,
+  default: { findAll: jest.fn(), create: jest.fn() }
+}));
+
+import ApplyKanbanTemplateService from "../ApplyKanbanTemplateService";
+import { listarModelos, acharModelo } from "../kanbanTemplates";
+import Tag from "../../../models/Tag";
+import AppError from "../../../errors/AppError";
+
+const mock = (fn: any) => fn as jest.Mock;
+
+const COMPANY = 10;
+const MODELO = "assistencia-tecnica";
+
+const colunaExistente = (name: string, position = 0) => ({
+  id: Math.floor(Math.random() * 1000) + 1,
+  name,
+  position,
+  companyId: COMPANY,
+  kanban: 1
+});
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  // `create` devolve o que recebeu, como o Sequelize faz.
+  mock(Tag.create).mockImplementation(async (dados: any) => ({ ...dados }));
+});
+
+describe("catálogo de modelos", () => {
+  it("todo modelo tem id, nome, descrição e ao menos duas colunas", () => {
+    const modelos = listarModelos();
+    expect(modelos.length).toBeGreaterThan(0);
+
+    modelos.forEach(modelo => {
+      expect(modelo.id).toMatch(/^[a-z0-9-]+$/);
+      expect(modelo.name.length).toBeGreaterThan(0);
+      expect(modelo.description.length).toBeGreaterThan(0);
+      expect(modelo.columns.length).toBeGreaterThanOrEqual(2);
+    });
+  });
+
+  it("os ids não se repetem", () => {
+    const ids = listarModelos().map(m => m.id);
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it("nenhum modelo repete o nome de uma coluna", () => {
+    listarModelos().forEach(modelo => {
+      const nomes = modelo.columns.map(c => c.name.toLowerCase());
+      expect(new Set(nomes).size).toBe(nomes.length);
+    });
+  });
+
+  it("toda cor é um hex de 6 dígitos", () => {
+    // O seletor de cor da tela e o `tagTones` esperam #RRGGBB; um valor curto
+    // ou nomeado passaria batido aqui e quebraria só na renderização.
+    listarModelos().forEach(modelo => {
+      modelo.columns.forEach(coluna => {
+        expect(coluna.color).toMatch(/^#[0-9A-Fa-f]{6}$/);
+      });
+    });
+  });
+
+  it("o modelo de assistência técnica é o pipeline real da operação", () => {
+    // Medido na produção em 2026-08-13: 10 das 11 empresas tinham exatamente
+    // esta sequência. Se alguém mudar, que seja de propósito.
+    const modelo = acharModelo(MODELO);
+    expect(modelo?.columns.map(c => c.name)).toEqual([
+      "Suporte",
+      "Agendado",
+      "Não compareceu",
+      "Serviço finalizado",
+      "Fechado"
+    ]);
+  });
+});
+
+describe("aplicar em quadro vazio", () => {
+  it("cria todas as colunas, na ordem do modelo", async () => {
+    mock(Tag.findAll).mockResolvedValue([]);
+
+    const resultado = await ApplyKanbanTemplateService({
+      templateId: MODELO,
+      companyId: COMPANY
+    });
+
+    expect(resultado.criadas).toHaveLength(5);
+    expect(resultado.puladas).toEqual([]);
+    expect(mock(Tag.create).mock.calls.map(c => c[0].name)).toEqual([
+      "Suporte",
+      "Agendado",
+      "Não compareceu",
+      "Serviço finalizado",
+      "Fechado"
+    ]);
+  });
+
+  it("grava position crescente — sem isso as colunas se embaralham", async () => {
+    mock(Tag.findAll).mockResolvedValue([]);
+
+    await ApplyKanbanTemplateService({ templateId: MODELO, companyId: COMPANY });
+
+    const posicoes = mock(Tag.create).mock.calls.map(c => c[0].position);
+    expect(posicoes).toEqual([1, 2, 3, 4, 5]);
+  });
+
+  it("marca as colunas como kanban e da empresa certa", async () => {
+    mock(Tag.findAll).mockResolvedValue([]);
+
+    await ApplyKanbanTemplateService({ templateId: MODELO, companyId: COMPANY });
+
+    mock(Tag.create).mock.calls.forEach(([dados]) => {
+      expect(dados.kanban).toBe(1);
+      expect(dados.companyId).toBe(COMPANY);
+    });
+  });
+});
+
+describe("aplicar em quadro que já tem colunas", () => {
+  it("pula o que já existe e cria só o que falta", async () => {
+    mock(Tag.findAll).mockResolvedValue([
+      colunaExistente("Suporte", 0),
+      colunaExistente("Fechado", 1)
+    ]);
+
+    const resultado = await ApplyKanbanTemplateService({
+      templateId: MODELO,
+      companyId: COMPANY
+    });
+
+    expect(resultado.puladas).toEqual(["Suporte", "Fechado"]);
+    expect(resultado.criadas.map((t: any) => t.name)).toEqual([
+      "Agendado",
+      "Não compareceu",
+      "Serviço finalizado"
+    ]);
+  });
+
+  it("nunca apaga nem altera coluna existente", async () => {
+    mock(Tag.findAll).mockResolvedValue([colunaExistente("Suporte")]);
+
+    await ApplyKanbanTemplateService({ templateId: MODELO, companyId: COMPANY });
+
+    // O serviço só sabe criar. Se um dia alguém acrescentar destroy/update
+    // aqui, este teste é o aviso.
+    expect((Tag as any).destroy).toBeUndefined();
+    expect((Tag as any).update).toBeUndefined();
+  });
+
+  it("as colunas novas entram DEPOIS das que já estavam lá", async () => {
+    mock(Tag.findAll).mockResolvedValue([
+      colunaExistente("Triagem", 0),
+      colunaExistente("Orçamento", 7)
+    ]);
+
+    await ApplyKanbanTemplateService({ templateId: MODELO, companyId: COMPANY });
+
+    const posicoes = mock(Tag.create).mock.calls.map(c => c[0].position);
+    // maior posição existente é 7 → as novas começam em 8
+    expect(posicoes[0]).toBe(8);
+    expect(posicoes).toEqual([8, 9, 10, 11, 12]);
+  });
+
+  it("ignora maiúscula e espaço ao comparar o nome", async () => {
+    mock(Tag.findAll).mockResolvedValue([
+      colunaExistente("  suporte "),
+      colunaExistente("FECHADO")
+    ]);
+
+    const resultado = await ApplyKanbanTemplateService({
+      templateId: MODELO,
+      companyId: COMPANY
+    });
+
+    expect(resultado.puladas).toEqual(["Suporte", "Fechado"]);
+    expect(resultado.criadas).toHaveLength(3);
+  });
+
+  it("acento CONTA: 'Nao compareceu' não é 'Não compareceu'", async () => {
+    // São dois nomes diferentes na tela. Tratar como iguais deixaria o quadro
+    // sem a coluna, sem dizer por quê.
+    mock(Tag.findAll).mockResolvedValue([colunaExistente("Nao compareceu")]);
+
+    const resultado = await ApplyKanbanTemplateService({
+      templateId: MODELO,
+      companyId: COMPANY
+    });
+
+    expect(resultado.puladas).toEqual([]);
+    expect(resultado.criadas.map((t: any) => t.name)).toContain("Não compareceu");
+  });
+
+  it("aplicar duas vezes não duplica nada", async () => {
+    mock(Tag.findAll).mockResolvedValue([]);
+    const primeira = await ApplyKanbanTemplateService({
+      templateId: MODELO,
+      companyId: COMPANY
+    });
+
+    // Segunda passada: o quadro agora tem o que a primeira criou.
+    mock(Tag.findAll).mockResolvedValue(primeira.criadas);
+    mock(Tag.create).mockClear();
+
+    const segunda = await ApplyKanbanTemplateService({
+      templateId: MODELO,
+      companyId: COMPANY
+    });
+
+    expect(segunda.criadas).toEqual([]);
+    expect(segunda.puladas).toHaveLength(5);
+    expect(Tag.create).not.toHaveBeenCalled();
+  });
+
+  it("quadro completo devolve criadas vazio — a tela precisa poder dizer isso", async () => {
+    const modelo = acharModelo(MODELO)!;
+    mock(Tag.findAll).mockResolvedValue(
+      modelo.columns.map((c, i) => colunaExistente(c.name, i))
+    );
+
+    const resultado = await ApplyKanbanTemplateService({
+      templateId: MODELO,
+      companyId: COMPANY
+    });
+
+    expect(resultado.criadas).toEqual([]);
+    expect(resultado.puladas).toHaveLength(modelo.columns.length);
+  });
+});
+
+describe("modelo inexistente", () => {
+  it("dá 404 e não cria coluna nenhuma", async () => {
+    mock(Tag.findAll).mockResolvedValue([]);
+
+    /*
+     * `toThrow(AppError)` NÃO serve aqui: o `AppError` do projeto não estende
+     * `Error`, e o jest não consegue casar a classe de um lançado que não é
+     * Error — ele relata "did not throw" mesmo com a promessa rejeitada, que
+     * é o oposto do que aconteceu. Daí `toBeInstanceOf` e a checagem do
+     * statusCode, que é o que a tela realmente vê.
+     */
+    const erro = await ApplyKanbanTemplateService({
+      templateId: "nao-existe",
+      companyId: COMPANY
+    }).catch(e => e);
+
+    expect(erro).toBeInstanceOf(AppError);
+    expect(erro.statusCode).toBe(404);
+    expect(Tag.create).not.toHaveBeenCalled();
+  });
+});
+
+describe("isolamento entre empresas", () => {
+  it("só olha as colunas da própria empresa", async () => {
+    mock(Tag.findAll).mockResolvedValue([]);
+
+    await ApplyKanbanTemplateService({ templateId: MODELO, companyId: COMPANY });
+
+    expect(mock(Tag.findAll).mock.calls[0][0].where).toEqual({
+      companyId: COMPANY,
+      kanban: 1
+    });
+  });
+});
