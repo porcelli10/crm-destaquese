@@ -1,0 +1,101 @@
+import ServiceOrder from "../../models/ServiceOrder";
+import ServiceOrderItem from "../../models/ServiceOrderItem";
+import Contact from "../../models/Contact";
+import User from "../../models/User";
+import { SERVICE_ORDER_STATUSES, statusLabel } from "./serviceOrderStatus";
+import { buildServiceOrderWhere } from "./serviceOrderFilters";
+
+interface Request {
+  companyId: number;
+  searchParam?: string;
+  contactId?: string | number;
+  dateFrom?: string;
+  dateTo?: string;
+}
+
+export interface ColunaDoQuadro {
+  status: string;
+  label: string;
+  total: number;
+  orders: ServiceOrder[];
+}
+
+interface Response {
+  columns: ColunaDoQuadro[];
+  limitePorColuna: number;
+}
+
+/*
+ * Quantas O.S. cada coluna carrega.
+ *
+ * O quadro nao pagina: um Kanban com "carregar mais" dentro da coluna nao e
+ * um Kanban. Entao cada coluna traz as mais recentes e o cabecalho mostra o
+ * total REAL — "50 de 312" e honesto, listar 312 cartoes trava a tela.
+ *
+ * Em 2026-08-13 a base inteira tinha 5 O.S., mas uma assistencia movimentada
+ * faz dezenas por semana e "Concluido" so cresce.
+ */
+const LIMITE_POR_COLUNA = 50;
+
+/**
+ * O quadro de status das O.S.: uma coluna por status do fluxo.
+ *
+ * Diferente do Kanban de atendimentos, as colunas NAO sao configuraveis — sao
+ * os status de `serviceOrderStatus.ts`, que o backend valida na gravacao. Nao
+ * ha o que criar, renomear ou reordenar aqui: mexer no fluxo e mexer naquele
+ * arquivo, e o quadro acompanha sozinho.
+ *
+ * Colunas vazias continuam aparecendo. Sao um passo do fluxo que existe mesmo
+ * sem ninguem nele — sumir com "Reprovado" so porque nada foi reprovado ainda
+ * esconderia para onde arrastar.
+ */
+const ListServiceOrderBoardService = async ({
+  companyId,
+  searchParam,
+  contactId,
+  dateFrom,
+  dateTo
+}: Request): Promise<Response> => {
+  /*
+   * O `status` NAO entra no filtro de propósito: o quadro mostra todas as
+   * colunas, e filtrar por um status deixaria as outras seis vazias sem
+   * explicacao. Busca e periodo valem — e vem do mesmo construtor que a
+   * listagem usa, para os dois nunca discordarem.
+   */
+  const base = buildServiceOrderWhere({
+    companyId,
+    searchParam,
+    contactId,
+    dateFrom,
+    dateTo
+  });
+
+  const columns = await Promise.all(
+    SERVICE_ORDER_STATUSES.map(async status => {
+      const { count, rows } = await ServiceOrder.findAndCountAll({
+        where: { ...(base as any), status },
+        limit: LIMITE_POR_COLUNA,
+        distinct: true,
+        // Recem-mexida primeiro: o cartao que acabou de chegar na coluna
+        // aparece no topo dela, que e onde o usuario olha depois de arrastar.
+        order: [["updatedAt", "DESC"]],
+        include: [
+          { model: ServiceOrderItem, as: "items" },
+          { model: Contact, as: "contact", attributes: ["id", "name", "number"] },
+          { model: User, as: "user", attributes: ["id", "name"] }
+        ]
+      });
+
+      return {
+        status,
+        label: statusLabel(status),
+        total: count,
+        orders: rows
+      };
+    })
+  );
+
+  return { columns, limitePorColuna: LIMITE_POR_COLUNA };
+};
+
+export default ListServiceOrderBoardService;

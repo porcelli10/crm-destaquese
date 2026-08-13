@@ -1,4 +1,4 @@
-import { Op, WhereOptions } from "sequelize";
+import { buildServiceOrderWhere } from "./serviceOrderFilters";
 import ServiceOrder from "../../models/ServiceOrder";
 import ServiceOrderItem from "../../models/ServiceOrderItem";
 import Contact from "../../models/Contact";
@@ -31,49 +31,15 @@ const ListServiceOrdersService = async ({
   dateTo,
   pageNumber = 1
 }: Request): Promise<Response> => {
-  const where: WhereOptions = { companyId };
-
-  if (status) {
-    // Aceita "aberto,avaliacao" para filtrar por vários de uma vez.
-    const statuses = String(status)
-      .split(",")
-      .map(s => s.trim())
-      .filter(Boolean);
-
-    if (statuses.length) {
-      (where as any).status = { [Op.in]: statuses };
-    }
-  }
-
-  if (contactId) {
-    (where as any).contactId = contactId;
-  }
-
-  if (ticketId) {
-    (where as any).ticketId = ticketId;
-  }
-
-  if (dateFrom || dateTo) {
-    const range: any = {};
-    if (dateFrom) range[Op.gte] = new Date(`${dateFrom}T00:00:00`);
-    if (dateTo) range[Op.lte] = new Date(`${dateTo}T23:59:59`);
-    (where as any).createdAt = range;
-  }
-
-  if (searchParam) {
-    const term = `%${searchParam.toLowerCase().trim()}%`;
-    const numeric = parseInt(searchParam.replace(/\D/g, ""), 10);
-
-    (where as any)[Op.or] = [
-      { customerName: { [Op.iLike]: term } },
-      { customerPhone: { [Op.iLike]: term } },
-      { brand: { [Op.iLike]: term } },
-      { model: { [Op.iLike]: term } },
-      { serialNumber: { [Op.iLike]: term } },
-      { equipmentType: { [Op.iLike]: term } },
-      ...(Number.isFinite(numeric) ? [{ number: numeric }] : [])
-    ];
-  }
+  const where = buildServiceOrderWhere({
+    companyId,
+    searchParam,
+    status,
+    contactId,
+    ticketId,
+    dateFrom,
+    dateTo
+  });
 
   const limit = 20;
   const offset = limit * (Number(pageNumber) - 1);

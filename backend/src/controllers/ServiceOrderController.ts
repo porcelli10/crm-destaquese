@@ -5,6 +5,7 @@ import AppError from "../errors/AppError";
 
 import CreateServiceOrderService from "../services/ServiceOrderServices/CreateServiceOrderService";
 import ListServiceOrdersService from "../services/ServiceOrderServices/ListServiceOrdersService";
+import ListServiceOrderBoardService from "../services/ServiceOrderServices/ListServiceOrderBoardService";
 import ShowServiceOrderService from "../services/ServiceOrderServices/ShowServiceOrderService";
 import UpdateServiceOrderService from "../services/ServiceOrderServices/UpdateServiceOrderService";
 import DeleteServiceOrderService from "../services/ServiceOrderServices/DeleteServiceOrderService";
@@ -38,6 +39,28 @@ const itemSchema = Yup.object().shape({
   quantity: Yup.number(),
   unitPrice: Yup.number()
 });
+
+// GET /service-orders/board — as O.S. agrupadas por status (quadro Kanban).
+//
+// Mover um cartao NAO passa por aqui: usa o "PUT /service-orders/:id" de
+// sempre, com { status }. E o UpdateServiceOrderService que carimba o
+// historico, marca approvedAt/closedAt e dispara o aviso ao cliente — uma
+// segunda implementacao da troca de status faria o quadro e a tela de edicao
+// se comportarem diferente, e a diferenca seria silenciosa.
+export const board = async (req: Request, res: Response): Promise<Response> => {
+  const { companyId } = req.user;
+  const { searchParam, contactId, dateFrom, dateTo } = req.query as IndexQuery;
+
+  const resultado = await ListServiceOrderBoardService({
+    companyId,
+    searchParam,
+    contactId,
+    dateFrom,
+    dateTo
+  });
+
+  return res.json(resultado);
+};
 
 export const index = async (req: Request, res: Response): Promise<Response> => {
   const { companyId } = req.user;

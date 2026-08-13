@@ -834,6 +834,64 @@ Google recusa com `redirect_uri_mismatch` antes de chegar no nosso código.
 
 ---
 
+## Kanban — modelos de pipeline (2026-08-13)
+
+Botão **"Usar um modelo"** na barra do Kanban (só admin): um clique cria as
+colunas do modelo. Catálogo em
+`services/KanbanServices/kanbanTemplates.ts`; quem aplica é
+`ApplyKanbanTemplateService`. Rotas `GET /kanban/templates` e
+`POST /kanban/templates/:templateId/apply`.
+
+**Por que existe, medido na produção em 2026-08-13:** das 11 empresas com
+quadro montado, **10 tinham o mesmo pipeline** —
+`Suporte > Agendado > Não compareceu > Serviço finalizado > Fechado` —
+digitado à mão, uma coluna por vez, a cada cliente novo. Os nomes se repetiam;
+a **cor não**, porque saía do seletor toda vez: havia **11 verdes diferentes
+para "Fechado"** e 10 laranjas para "Suporte". O modelo padroniza as duas
+coisas.
+
+São dois: **Assistência técnica** (o pipeline real acima) e **Funil de vendas**
+(genérico, nenhuma empresa da base usa — entrou a pedido, para outros ramos).
+
+- **O catálogo mora no backend**, não no frontend. Quem aplica é o servidor —
+  é lá que se decide a posição de cada coluna e o que já existe. Catálogo na
+  tela obrigaria a mandar a lista de volta, e duas cópias divergem.
+- **Acrescenta, nunca apaga.** Coluna cujo nome já existe é pulada. Aplicar
+  duas vezes não duplica, e quem tem meio pipeline completa o resto num
+  clique. Excluir coluna faz os cards perderem a etapa, e isso não tem volta —
+  não é efeito aceitável para um botão de "ganhar tempo".
+- **O `position` é gravado na mão.** `Tag.position` tem default 0, e quadros
+  montados antes da reordenação existir têm todas as colunas em 0 (a ordem cai
+  no `id`). Sem gravar, as colunas do modelo nasceriam todas em 0 e se
+  embaralhariam com as antigas. As novas entram depois da maior posição
+  existente.
+- **A resposta diz `criadas` E `puladas`**, e a tela relata o que aconteceu de
+  verdade. Um "modelo aplicado!" depois de não criar nada — porque o quadro já
+  tinha tudo — leria como sucesso e deixaria o usuário procurando o que mudou.
+- **Maiúscula e espaço não contam; acento conta.** "Nao compareceu" e "Não
+  compareceu" são colunas diferentes na tela; tratá-las como iguais faria o
+  modelo pular uma coluna que o usuário não tem, deixando o quadro incompleto
+  sem dizer por quê.
+- **Não cria automações**, por decisão de 2026-08-13. Cinco empresas têm as
+  mesmas 3 (`Fechado → avaliacao_google`, `Não compareceu →
+  follow_nao_compareceu_1`, `Serviço finalizado → pronto_retirada`, todas
+  `on_enter` com 30s), byte a byte idênticas — mas elas disparam **templates da
+  Meta que precisam estar aprovados na WABA daquele cliente**. Criar
+  automação apontando para template inexistente falharia no primeiro envio,
+  longe de quem clicou.
+- A previsualização no modal mostra as colunas na cor e na ordem em que vão
+  nascer, e **apaga as que o quadro já tem** — o usuário vê o que vai acontecer
+  antes de acontecer.
+
+17 testes em `__tests__/ApplyKanbanTemplateService.spec.ts`, incluindo o
+pipeline real como valor esperado: se alguém mudar aquela sequência, que seja
+de propósito.
+
+**`toThrow(AppError)` não funciona neste projeto.** O `AppError` não estende
+`Error`, e o jest não casa a classe de um lançado que não seja Error — ele
+relata _"did not throw"_ mesmo com a promessa rejeitada, que é o oposto do que
+aconteceu. Use `.catch(e => e)` + `toBeInstanceOf`.
+
 ## Kanban — fechamento automático por valor (2026-08-05)
 
 Lançar o valor de um negócio no card move o card sozinho para a **coluna de
@@ -1563,6 +1621,70 @@ Doc completa: `docs/CHANGELOG-2026-07-27.md`.
     nada.
 - Frontend: página `/service-orders`, item na sidebar, "Gerar ordem de serviço"
   no menu do ticket e histórico no drawer do contato.
+
+### Quadro por situação (2026-08-13)
+
+A tela `/service-orders` tem duas visões, num alternador no cabeçalho: **Lista**
+e **Quadro**. O quadro é um Kanban com uma coluna por status do fluxo; arrastar
+o cartão muda o status. A escolha fica em `localStorage`
+(`serviceOrdersView`).
+
+- Backend: `GET /service-orders/board` →
+  `services/ServiceOrderServices/ListServiceOrderBoardService.ts`. Declarada
+  **antes** de `/service-orders/:id`, senão "board" vira um id — mesma
+  armadilha de "notifications" e "logo".
+- Frontend: `components/ServiceOrderBoard`.
+
+**As colunas NÃO são configuráveis.** São os status de
+`serviceOrderStatus.ts`, que o backend já valida na gravação — não há o que
+criar, renomear ou reordenar. É o oposto do Kanban de atendimentos, onde a
+coluna é uma etiqueta do usuário. Mexer no fluxo é mexer naquele arquivo, e o
+quadro acompanha sozinho.
+
+**Mover um cartão NÃO tem rota própria: usa o `PUT /service-orders/:id` de
+sempre, com `{ status }`.** É o `UpdateServiceOrderService` que carimba o
+`statusHistory`, marca `approvedAt`/`closedAt` e dispara o aviso ao cliente.
+Uma segunda implementação da troca de status faria o quadro e a tela de edição
+se comportarem diferente, e a diferença seria silenciosa — o cartão mudaria de
+coluna sem histórico e sem avisar ninguém.
+
+**Arrastar dispara WhatsApp para o cliente.** Depende do status: os avisos são
+configuráveis por empresa (botão "Avisos"). O modal já avisava antes de salvar;
+o quadro precisa avisar mais, porque arrastar é muito mais fácil de fazer sem
+querer do que abrir um modal e trocar um seletor — e a mensagem não se desfaz.
+Por isso a coluna que avisa tem um sino no cabeçalho, o item do menu "mover"
+também, e o toast pós-movimento diz **"o cliente foi avisado no WhatsApp"** em
+vez de só "movida".
+
+**O filtro tem UMA implementação:** `serviceOrderFilters.buildServiceOrderWhere`,
+usada pela listagem e pelo quadro. Duas construções do mesmo `where` divergem, e
+a divergência apareceria como "busquei 'iPhone', a lista achou 8 e o quadro
+achou 6". Mesma regra do `buildWhere` dos Relatórios.
+
+Quatro detalhes que não são preferência:
+
+1. **O quadro ignora o filtro por situação.** Escolher um status deixaria as
+   outras seis colunas vazias sem explicação, então o seletor some na visão de
+   quadro e o `status` não é repassado ao construtor do filtro.
+2. **Coluna vazia continua aparecendo.** Ela é um passo do fluxo mesmo sem
+   ninguém nela; sumir com "Reprovado" esconderia para onde arrastar.
+3. **50 por coluna, e o cabeçalho mostra o total real** ("50 de 312"). O quadro
+   não pagina — Kanban com "carregar mais" dentro da coluna não é Kanban —, mas
+   dizer "50" quando há 312 esconderia o tamanho da fila. Em 2026-08-13 a base
+   inteira tinha 5 O.S.; uma assistência movimentada faz dezenas por semana e
+   "Concluído" só cresce.
+4. **Não restrinja `attributes` no `findAndCountAll`.** Com `limit` + o include
+   de `items` (hasMany), o Sequelize pagina numa subconsulta e junta por fora: o
+   que não estiver selecionado some da subconsulta e o JOIN estoura. É a mesma
+   armadilha dos Relatórios, e aqui o seguro é não ter `attributes` nenhum.
+
+**Arrastar não alcança teclado nem leitor de tela**, por isso cada cartão tem um
+botão "mover para outra etapa" com o mesmo comando em menu. Não remova achando
+que é redundante.
+
+12 testes em `__tests__/ListServiceOrderBoardService.spec.ts`, incluindo um que
+falha se aparecer escrita no serviço do quadro — o sinal de que alguém criou uma
+segunda via da troca de status.
 
 ### Logo da empresa no PDF (2026-07-30)
 

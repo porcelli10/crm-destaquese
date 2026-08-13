@@ -4,6 +4,7 @@ import React, {
   useReducer,
   useCallback,
   useContext,
+  useRef,
 } from "react";
 import { toast } from "react-toastify";
 
@@ -30,6 +31,11 @@ import NotificationsActiveIcon from "@material-ui/icons/NotificationsActive";
 import ImageOutlinedIcon from "@material-ui/icons/ImageOutlined";
 
 import MainContainer from "../../components/MainContainer";
+import ServiceOrderBoard from "../../components/ServiceOrderBoard";
+import ToggleButton from "@material-ui/lab/ToggleButton";
+import ToggleButtonGroup from "@material-ui/lab/ToggleButtonGroup";
+import ViewListOutlinedIcon from "@material-ui/icons/ViewListOutlined";
+import ViewColumnOutlinedIcon from "@material-ui/icons/ViewColumnOutlined";
 import MainHeader from "../../components/MainHeader";
 import MainHeaderButtonsWrapper from "../../components/MainHeaderButtonsWrapper";
 import Title from "../../components/Title";
@@ -109,6 +115,17 @@ const useStyles = makeStyles((theme) => ({
   filter: {
     width: 180,
   },
+  // O quadro rola na horizontal por conta própria; a Paper só o emoldura. Sem
+  // `minHeight: 0` a coluna não consegue encolher abaixo do próprio conteúdo e
+  // a rolagem vertical dela vaza para a página — a mesma armadilha de flexbox
+  // já documentada no `boardWrap` do Kanban.
+  quadroPaper: {
+    flex: 1,
+    minHeight: 0,
+    padding: theme.spacing(1),
+    display: "flex",
+    overflow: "hidden",
+  },
 }));
 
 const ServiceOrders = () => {
@@ -128,6 +145,21 @@ const ServiceOrders = () => {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [logoOpen, setLogoOpen] = useState(false);
+
+  /*
+   * Lista ou quadro. A escolha fica no navegador: quem trabalha no quadro o dia
+   * inteiro nao quer reabrir a tela na lista a cada visita.
+   */
+  const [visao, setVisao] = useState(
+    () => window.localStorage.getItem("serviceOrdersView") || "lista"
+  );
+  useEffect(() => {
+    window.localStorage.setItem("serviceOrdersView", visao);
+  }, [visao]);
+
+  // O quadro se recarrega sozinho; a pagina so aciona quando algo muda fora
+  // dele (socket, ou uma O.S. salva no modal).
+  const recarregarQuadro = useRef(null);
 
   const fetchOrders = useCallback(async () => {
     try {
@@ -166,6 +198,9 @@ const ServiceOrders = () => {
       if (data.action === "delete") {
         dispatch({ type: "DELETE_ORDER", payload: +data.record.id });
       }
+      // O quadro agrupa por status, entao qualquer mudanca pode trocar um
+      // cartao de coluna — ele recarrega inteiro em vez de tentar adivinhar.
+      if (recarregarQuadro.current) recarregarQuadro.current();
     });
 
     return () => {
@@ -238,7 +273,10 @@ const ServiceOrders = () => {
         open={modalOpen}
         onClose={handleCloseModal}
         serviceOrderId={selectedOrderId}
-        onSaved={(order) => dispatch({ type: "UPDATE_ORDER", payload: order })}
+        onSaved={(order) => {
+          dispatch({ type: "UPDATE_ORDER", payload: order });
+          if (recarregarQuadro.current) recarregarQuadro.current();
+        }}
       />
 
       <ServiceOrderNotificationsModal
@@ -270,22 +308,45 @@ const ServiceOrders = () => {
               ),
             }}
           />
-          <TextField
-            select
-            variant="outlined"
+          {/* O filtro por situação não faz sentido no quadro: escolher um
+              status deixaria as outras seis colunas vazias sem explicação. */}
+          {visao === "lista" && (
+            <TextField
+              select
+              variant="outlined"
+              size="small"
+              label="Situação"
+              value={statusFilter}
+              onChange={(e) => setStatusFilter(e.target.value)}
+              className={classes.filter}
+            >
+              <MenuItem value="">Todas</MenuItem>
+              {SERVICE_ORDER_STATUSES.map((status) => (
+                <MenuItem key={status} value={status}>
+                  {statusLabel(status)}
+                </MenuItem>
+              ))}
+            </TextField>
+          )}
+
+          <ToggleButtonGroup
             size="small"
-            label="Situação"
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            className={classes.filter}
+            exclusive
+            value={visao}
+            onChange={(e, valor) => valor && setVisao(valor)}
+            aria-label="Como exibir as ordens de serviço"
           >
-            <MenuItem value="">Todas</MenuItem>
-            {SERVICE_ORDER_STATUSES.map((status) => (
-              <MenuItem key={status} value={status}>
-                {statusLabel(status)}
-              </MenuItem>
-            ))}
-          </TextField>
+            <ToggleButton value="lista" aria-label="Ver em lista">
+              <Tooltip title="Lista">
+                <ViewListOutlinedIcon fontSize="small" />
+              </Tooltip>
+            </ToggleButton>
+            <ToggleButton value="quadro" aria-label="Ver em quadro por situação">
+              <Tooltip title="Quadro por situação">
+                <ViewColumnOutlinedIcon fontSize="small" />
+              </Tooltip>
+            </ToggleButton>
+          </ToggleButtonGroup>
           {/* A configuração vale para a empresa toda; o PUT exige admin. */}
           {user.profile === "admin" && (
             <Tooltip title="Configurar os avisos automáticos ao cliente">
@@ -322,6 +383,17 @@ const ServiceOrders = () => {
         </MainHeaderButtonsWrapper>
       </MainHeader>
 
+      {visao === "quadro" && (
+        <Paper className={classes.quadroPaper} variant="outlined">
+          <ServiceOrderBoard
+            searchParam={searchParam}
+            onOpenOrder={(id) => handleOpenModal(id)}
+            recarregarRef={recarregarQuadro}
+          />
+        </Paper>
+      )}
+
+      {visao === "lista" && (
       <Paper
         className={classes.mainPaper}
         variant="outlined"
@@ -443,6 +515,7 @@ const ServiceOrders = () => {
           </TableBody>
         </Table>
       </Paper>
+      )}
     </MainContainer>
   );
 };

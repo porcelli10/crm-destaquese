@@ -14,6 +14,14 @@ serviceOrderRoutes.get(
   ServiceOrderController.statuses
 );
 
+// Quadro (Kanban) das O.S. agrupadas por status. Também antes de
+// "/service-orders/:id" — senão "board" entra como id.
+serviceOrderRoutes.get(
+  "/service-orders/board",
+  isAuth,
+  ServiceOrderController.board
+);
+
 // Antes de "/service-orders/:id", senão "notifications" vira um id.
 serviceOrderRoutes.get(
   "/service-orders/notifications",
