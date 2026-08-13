@@ -123,9 +123,10 @@ describe("quando NÃO lança", () => {
     expect(FinancialEntry.create).not.toHaveBeenCalled();
   });
 
-  it("O.S. que já tem lançamento não gera outro", async () => {
+  it("O.S. que já tem lançamento PAGO não gera outro", async () => {
     // Mover o card para frente e para trás cobraria o cliente duas vezes.
-    mock(FinancialEntry.findOne).mockResolvedValue({ id: 1 });
+    const existente = { id: 1, paidAt: "2026-08-10", update: jest.fn() };
+    mock(FinancialEntry.findOne).mockResolvedValue(existente);
 
     await CreateReceivableFromServiceOrderService({
       serviceOrder: os() as any,
@@ -134,6 +135,65 @@ describe("quando NÃO lança", () => {
     });
 
     expect(FinancialEntry.create).not.toHaveBeenCalled();
+    expect(existente.update).not.toHaveBeenCalled();
+  });
+});
+
+describe("lançamento que já existe EM ABERTO", () => {
+  /*
+   * O caso que apareceu em produção: os lançamentos criados pela regra antiga
+   * ficaram em aberto, e reconcluir a O.S. não fazia nada — em silêncio,
+   * porque o serviço só verificava se existia.
+   */
+  it("dá baixa em vez de criar outro", async () => {
+    const existente = {
+      id: 1,
+      amount: 1300,
+      paidAt: null,
+      paymentMethod: null,
+      update: jest.fn()
+    };
+    mock(FinancialEntry.findOne).mockResolvedValue(existente);
+
+    await CreateReceivableFromServiceOrderService({
+      serviceOrder: os() as any,
+      companyId: COMPANY,
+      status: "concluido"
+    });
+
+    expect(FinancialEntry.create).not.toHaveBeenCalled();
+    expect(existente.update).toHaveBeenCalledWith(
+      expect.objectContaining({ paidAt: hoje() })
+    );
+  });
+
+  it("NÃO mexe no valor — pode ter sido ajustado à mão no Caixa", async () => {
+    const existente = { id: 1, amount: 999, paidAt: null, paymentMethod: "Dinheiro", update: jest.fn() };
+    mock(FinancialEntry.findOne).mockResolvedValue(existente);
+
+    await CreateReceivableFromServiceOrderService({
+      serviceOrder: os({ totalValue: 350 }) as any,
+      companyId: COMPANY,
+      status: "concluido"
+    });
+
+    const payload = existente.update.mock.calls[0][0];
+    expect(payload.amount).toBeUndefined();
+    // Forma de pagamento já preenchida também não é sobrescrita.
+    expect(payload.paymentMethod).toBeUndefined();
+  });
+
+  it("preenche a forma de pagamento se ela estiver vazia", async () => {
+    const existente = { id: 1, amount: 350, paidAt: null, paymentMethod: null, update: jest.fn() };
+    mock(FinancialEntry.findOne).mockResolvedValue(existente);
+
+    await CreateReceivableFromServiceOrderService({
+      serviceOrder: os() as any,
+      companyId: COMPANY,
+      status: "concluido"
+    });
+
+    expect(existente.update.mock.calls[0][0].paymentMethod).toBe("PIX");
   });
 });
 

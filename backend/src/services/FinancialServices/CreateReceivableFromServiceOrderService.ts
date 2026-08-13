@@ -74,7 +74,42 @@ const CreateReceivableFromServiceOrderService = async ({
       where: { companyId, serviceOrderId: serviceOrder.id }
     });
 
-    if (jaExiste) return;
+    if (jaExiste) {
+      /*
+       * Já há lançamento para esta O.S. — não criamos outro, senão o cliente
+       * seria cobrado duas vezes por mover o status para frente e para trás.
+       *
+       * Mas se ele está EM ABERTO e a O.S. acabou de chegar no status que
+       * significa "recebido", a intenção é clara: dar baixa. Foi o que faltou
+       * quando a regra mudou (2026-08-13) — os lançamentos criados pela regra
+       * antiga ficaram em aberto, e reconcluir a O.S. não fazia nada, em
+       * silêncio, porque este `return` era mudo.
+       *
+       * NÃO mexemos no valor, só na baixa. O total pode ter sido ajustado à
+       * mão no Caixa depois, e sobrescrever isso apagaria uma correção
+       * deliberada de alguém.
+       */
+      if (!jaExiste.paidAt) {
+        await jaExiste.update({
+          paidAt: new Date().toISOString().slice(0, 10),
+          ...(jaExiste.paymentMethod
+            ? {}
+            : { paymentMethod: serviceOrder.paymentMethod || null })
+        });
+
+        logger.info(
+          `Financeiro: O.S. ${serviceOrder.number} ja tinha lancamento em aberto; baixa registrada (R$ ${jaExiste.amount})`
+        );
+        return;
+      }
+
+      // Já estava pago: nada a fazer, mas o log evita o "nao aconteceu nada e
+      // ninguem sabe por que" que motivou esta correção.
+      logger.info(
+        `Financeiro: O.S. ${serviceOrder.number} ja tinha lancamento pago; nada a fazer`
+      );
+      return;
+    }
 
     const hoje = new Date().toISOString().slice(0, 10);
 

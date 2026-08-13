@@ -1715,6 +1715,14 @@ balcão o cliente retira e paga no mesmo ato, e obrigar alguém a dar baixa em
 toda O.S. concluída seria trabalho repetido — e esquecido, deixando o Caixa
 mostrando "a receber" um dinheiro que já entrou.
 
+**Lançamento que JÁ EXISTE em aberto ganha baixa, em vez de virar um segundo.**
+A trava de "um por O.S." continua (mover o card para frente e para trás cobraria
+duas vezes), mas ela desistia em SILÊNCIO — e foi assim que os lançamentos
+criados pela regra antiga ficaram presos em "a receber": reconcluir a O.S. não
+fazia nada e não logava nada. Agora os dois caminhos logam, e o valor **não** é
+mexido, só a baixa: o total pode ter sido corrigido à mão no Caixa, e
+sobrescrever apagaria uma decisão de alguém.
+
 **A ressalva, para quem for mexer:** o texto padrão do aviso de "concluído" diz
 _"o serviço foi finalizado, você já pode vir fazer a retirada"_ — no fluxo
 escrito, o cliente ainda não veio. Numa loja onde o aparelho fica dias
