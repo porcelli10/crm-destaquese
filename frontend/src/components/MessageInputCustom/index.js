@@ -52,10 +52,28 @@ const useStyles = makeStyles((theme) => ({
     borderTop: `1px solid ${theme.palette.borda}`,
   },
 
+  /*
+   * A barra quebra em duas linhas quando não cabe.
+   *
+   * Ela é uma linha flex com sete ícones, o interruptor "Assinar" e o campo de
+   * digitar. Os ícones têm largura própria e não encolhem; o campo era o
+   * ÚNICO com `flex: 1` — ou seja, o único que cedia. Numa faixa estreita
+   * (a gaveta de conversa do Kanban, 440px, ou um celular) ele era espremido
+   * até virar uma tira vertical de poucos pixels, sem espaço para escrever.
+   *
+   * Com `wrap` + a largura mínima do campo, ele desce para uma segunda linha
+   * em vez de sumir. Em tela larga nada muda: não há transbordo, então não há
+   * quebra.
+   *
+   * `withWidth` não resolveria: ele mede a JANELA, e a janela é larga mesmo
+   * quando a gaveta é estreita. É por isso que o "Assinar", que já se esconde
+   * abaixo de `md`, continuava aparecendo ali.
+   */
   newMessageBox: {
     backgroundColor: theme.palette.newmessagebox, //DARK MODE PLW DESIGN//
     width: "100%",
     display: "flex",
+    flexWrap: "wrap",
     padding: "7px",
     alignItems: "center",
   },
@@ -68,6 +86,8 @@ const useStyles = makeStyles((theme) => ({
     borderRadius: 12,
     border: `1px solid ${theme.palette.borda}`,
     flex: 1,
+    // Abaixo disto não dá para escrever; é o gatilho da quebra de linha.
+    minWidth: 180,
     transition: "border-color 0.15s ease, box-shadow 0.15s ease",
     "&:focus-within": {
       borderColor: theme.palette.primary.main,
@@ -167,23 +187,15 @@ const useStyles = makeStyles((theme) => ({
   },
 
   replyginContactMsgSideColor: {
-    flex: "none",
-    width: "4px",
-    // Era #35cd96 (verde do WhatsApp). Mensagem do contato = neutra,
-    flex: "none",
-    width: "4px",
-    // como a bolha recebida.
+    // Era #35cd96 (verde do WhatsApp). Mensagem do contato = neutra, como a
+    // bolha recebida.
     flex: "none",
     width: "4px",
     backgroundColor: theme.palette.type === "light" ? "#B9B3A8" : "#5A5A6A",
   },
 
   replyginSelfMsgSideColor: {
-    flex: "none",
-    width: "4px",
     // Era #6bcbef (azul do WhatsApp). Mensagem sua = roxo, como a bolha
-    flex: "none",
-    width: "4px",
     // enviada.
     flex: "none",
     width: "4px",
