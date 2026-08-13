@@ -19,6 +19,12 @@ import { makeStyles } from "@material-ui/core/styles";
 
 import { toast } from "react-toastify";
 import ProductPicker from "../ProductPicker";
+import {
+  CHECKLIST_ITENS,
+  ESTADOS,
+  parseChecklist,
+  serializeChecklist,
+} from "../../helpers/serviceOrderChecklist";
 import api from "../../services/api";
 import toastError from "../../errors/toastError";
 import {
@@ -105,6 +111,8 @@ const ServiceOrderModal = ({
   const classes = useStyles();
 
   const [order, setOrder] = useState(emptyOrder);
+  const [checklist, setChecklist] = useState({});
+  const [tecnicos, setTecnicos] = useState([]);
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -129,6 +137,7 @@ const ServiceOrderModal = ({
           ? String(data.deliveryForecast).slice(0, 10)
           : "",
       });
+      setChecklist(parseChecklist(data.checklist));
       setItems(
         (data.items || []).map((item) => ({
           productId: item.productId || null,
@@ -156,6 +165,11 @@ const ServiceOrderModal = ({
     fetchNotifiedStatuses()
       .then(setNotifiedStatuses)
       .catch(() => setNotifiedStatuses([]));
+
+    api
+      .get("/users", { params: { pageNumber: 1 } })
+      .then(({ data }) => setTecnicos(data.users || []))
+      .catch(() => setTecnicos([]));
   }, [open]);
 
   useEffect(() => {
@@ -167,6 +181,7 @@ const ServiceOrderModal = ({
     }
 
     setOrder({ ...emptyOrder, ...(initialData || {}) });
+    setChecklist({});
     setItems([]);
     setSavedId(null);
     setSavedNumber(null);
@@ -219,6 +234,8 @@ const ServiceOrderModal = ({
 
   const buildPayload = () => ({
     ...order,
+    checklist: serializeChecklist(checklist),
+    technicianId: order.technicianId || null,
     discount: toNumber(order.discount),
     warrantyDays: parseInt(order.warrantyDays, 10) || 0,
     deliveryForecast: order.deliveryForecast || null,
@@ -408,7 +425,64 @@ const ServiceOrderModal = ({
               </Grid>
             </Grid>
 
+            {/*
+              Checklist de entrada: texto livre descreve o que o atendente
+              lembrou de escrever; passar item a item obriga a conferir. É o
+              que responde "meu celular não estava riscado" na entrega, e vai
+              impresso no PDF junto da assinatura.
+            */}
+            <Typography className={classes.sectionTitle}>
+              Estado do aparelho na entrada
+            </Typography>
+            <Grid container spacing={1}>
+              {CHECKLIST_ITENS.map((item) => (
+                <Grid item xs={6} sm={4} key={item.key}>
+                  <TextField
+                    select
+                    label={item.label}
+                    value={checklist[item.key] || ""}
+                    onChange={(e) =>
+                      setChecklist((atual) => ({
+                        ...atual,
+                        [item.key]: e.target.value,
+                      }))
+                    }
+                    variant="outlined"
+                    margin="dense"
+                    fullWidth
+                  >
+                    {ESTADOS.map((estado) => (
+                      <MenuItem key={estado.value} value={estado.value}>
+                        {estado.label}
+                      </MenuItem>
+                    ))}
+                  </TextField>
+                </Grid>
+              ))}
+            </Grid>
+
             <Typography className={classes.sectionTitle}>Serviço</Typography>
+            <Grid container spacing={1}>
+              <Grid item xs={12} sm={6}>
+                <TextField
+                  select
+                  label="Técnico responsável"
+                  value={order.technicianId || ""}
+                  onChange={handleChange("technicianId")}
+                  variant="outlined"
+                  margin="dense"
+                  fullWidth
+                  helperText="quem está com o aparelho na bancada"
+                >
+                  <MenuItem value="">—</MenuItem>
+                  {tecnicos.map((t) => (
+                    <MenuItem key={t.id} value={t.id}>
+                      {t.name}
+                    </MenuItem>
+                  ))}
+                </TextField>
+              </Grid>
+            </Grid>
             <Grid container spacing={1}>
               <Grid item xs={12}>
                 {field("Problema relatado pelo cliente", "reportedIssue", {

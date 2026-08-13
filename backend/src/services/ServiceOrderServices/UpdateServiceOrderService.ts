@@ -5,6 +5,7 @@ import User from "../../models/User";
 import { isValidStatus } from "./serviceOrderStatus";
 import NotifyServiceOrderStatusService from "./NotifyServiceOrderStatusService";
 import ConsumeServiceOrderStockService from "../StockServices/ConsumeServiceOrderStockService";
+import CreateReceivableFromServiceOrderService from "../FinancialServices/CreateReceivableFromServiceOrderService";
 import {
   ServiceOrderItemData,
   WRITABLE_FIELDS,
@@ -140,6 +141,14 @@ const UpdateServiceOrderService = async ({
     // Baixa das peças no estoque, se este for o status configurado. Também
     // best-effort: falha em baixar peça não desfaz a mudança de status.
     await ConsumeServiceOrderStockService({
+      serviceOrder: updated,
+      companyId,
+      status: payload.status,
+      userId
+    });
+
+    // Conta a receber. Idem: best-effort.
+    await CreateReceivableFromServiceOrderService({
       serviceOrder: updated,
       companyId,
       status: payload.status,

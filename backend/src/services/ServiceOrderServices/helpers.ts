@@ -45,7 +45,9 @@ export const WRITABLE_FIELDS = [
   "discount",
   "paymentMethod",
   "warrantyDays",
-  "deliveryForecast"
+  "deliveryForecast",
+  "checklist",
+  "technicianId"
 ];
 
 export const pickWritable = (data: any = {}): any => {

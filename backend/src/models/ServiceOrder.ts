@@ -138,6 +138,18 @@ class ServiceOrder extends Model<ServiceOrder> {
   @Column(DataType.TEXT)
   statusHistory: string;
 
+  /** Estado do aparelho na entrada, item a item (JSON). Vai no PDF. */
+  @Column(DataType.TEXT)
+  checklist: string;
+
+  /** Quem esta com o aparelho na bancada — diferente de quem abriu a O.S. */
+  @ForeignKey(() => User)
+  @Column
+  technicianId: number;
+
+  @BelongsTo(() => User, "technicianId")
+  technician: User;
+
   @HasMany(() => ServiceOrderItem)
   items: ServiceOrderItem[];
 

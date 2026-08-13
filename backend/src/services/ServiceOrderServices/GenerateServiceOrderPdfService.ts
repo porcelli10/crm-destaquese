@@ -8,6 +8,12 @@ import { statusLabel } from "./serviceOrderStatus";
 import { toNumber } from "./helpers";
 import ShowServiceOrderService from "./ShowServiceOrderService";
 import { resolveServiceOrderLogoPath } from "./ServiceOrderLogoService";
+import {
+  CHECKLIST_PADRAO,
+  parseChecklist,
+  rotuloDoEstado,
+  termoDeGarantia
+} from "./serviceOrderChecklist";
 import { logger } from "../../utils/logger";
 
 // PDFKit (JS puro) em vez do puppeteer que já existe no projeto: a imagem do
@@ -52,7 +58,8 @@ interface Response {
 export const renderServiceOrderPdf = async (
   serviceOrder: any,
   companyName: string,
-  logoPath?: string | null
+  logoPath?: string | null,
+  termo?: string
 ): Promise<Response> => {
   const company = { name: companyName };
 
@@ -363,6 +370,66 @@ export const renderServiceOrderPdf = async (
     }
   ]);
 
+  // ---------- Checklist de entrada ----------
+  //
+  // Só imprime o que foi preenchido. Uma tabela com dez "Não testado" numa
+  // O.S. em que ninguém abriu o checklist não protege a loja de nada e ainda
+  // ocupa meia página.
+  const checklist = parseChecklist(serviceOrder.checklist);
+  const preenchidos = CHECKLIST_PADRAO.filter(item => checklist[item.key]);
+
+  if (preenchidos.length) {
+    sectionTitle("Estado do aparelho na entrada");
+
+    const colunas = 2;
+    const largura = pageWidth / colunas;
+    let linhaY = doc.y;
+
+    preenchidos.forEach((item, indice) => {
+      const coluna = indice % colunas;
+      const x = left + coluna * largura;
+
+      if (coluna === 0 && indice > 0) linhaY += 14;
+
+      if (linhaY > doc.page.height - 140) {
+        doc.addPage();
+        linhaY = doc.y;
+      }
+
+      doc
+        .font("Helvetica")
+        .fontSize(8)
+        .fillColor(GRAY)
+        .text(item.label, x, linhaY, { width: largura - 60, continued: false });
+
+      doc
+        .font("Helvetica-Bold")
+        .fontSize(8)
+        .fillColor("#000000")
+        .text(rotuloDoEstado(checklist[item.key]), x + largura - 60, linhaY, {
+          width: 55,
+          align: "right"
+        });
+    });
+
+    doc.y = linhaY + 16;
+  }
+
+  // ---------- Termo de garantia ----------
+  if (termo) {
+    if (doc.y > doc.page.height - 200) doc.addPage();
+
+    sectionTitle("Termo de garantia");
+
+    doc
+      .font("Helvetica")
+      .fontSize(7.5)
+      .fillColor(GRAY)
+      .text(termo, left, doc.y, { width: pageWidth, align: "justify" });
+
+    doc.moveDown(0.5);
+  }
+
   // ---------- Assinaturas ----------
   if (doc.y > doc.page.height - 130) doc.addPage();
 
@@ -414,7 +481,14 @@ const GenerateServiceOrderPdfService = async (
   const company = await Company.findByPk(companyId);
   const logoPath = await resolveServiceOrderLogoPath(companyId);
 
-  return renderServiceOrderPdf(serviceOrder, company?.name || "", logoPath);
+  const termo = await termoDeGarantia(Number(companyId));
+
+  return renderServiceOrderPdf(
+    serviceOrder,
+    company?.name || "",
+    logoPath,
+    termo
+  );
 };
 
 export default GenerateServiceOrderPdfService;

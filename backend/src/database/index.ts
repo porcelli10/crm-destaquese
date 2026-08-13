@@ -51,6 +51,10 @@ import ServiceOrder from "../models/ServiceOrder";
 import ServiceOrderItem from "../models/ServiceOrderItem";
 import Product from "../models/Product";
 import StockMovement from "../models/StockMovement";
+import FinancialEntry from "../models/FinancialEntry";
+import Supplier from "../models/Supplier";
+import Purchase from "../models/Purchase";
+import PurchaseItem from "../models/PurchaseItem";
 import { FlowDefaultModel } from "../models/FlowDefault";
 import { FlowBuilderModel } from "../models/FlowBuilder";
 import { FlowAudioModel } from "../models/FlowAudio";
@@ -116,6 +120,10 @@ const models = [
   ServiceOrderItem,
   Product,
   StockMovement,
+  FinancialEntry,
+  Supplier,
+  Purchase,
+  PurchaseItem,
   FlowDefaultModel,
   FlowBuilderModel,
   FlowAudioModel,

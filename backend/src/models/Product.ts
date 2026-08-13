@@ -60,6 +60,15 @@ class Product extends Model<Product> {
   @Column(DataType.DECIMAL(10, 2))
   salePrice: number;
 
+  /**
+   * Custo MÉDIO ponderado, recalculado a cada compra recebida. Diferente de
+   * `costPrice`, que é o valor que o lojista digitou no cadastro: sem o médio,
+   * a margem sai errada toda vez que o fornecedor muda de preço.
+   */
+  @Default(0)
+  @Column(DataType.DECIMAL(10, 2))
+  avgCost: number;
+
   @Default(0)
   @Column(DataType.DECIMAL(10, 2))
   stock: number;

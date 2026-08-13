@@ -1592,6 +1592,125 @@ cliente dentro do sistema e não emite nota. A compra por PIX é a etapa 2.
 
 ---
 
+## ERP — fatia 2: caixa, compras, bancada e margem (2026-08-13)
+
+Construído junto, na mesma leva do estoque. **Fiscal (NF-e/NFC-e), PDV
+completo, folha e contabilidade ficaram de fora por decisão** — ver o fim desta
+seção.
+
+| Tela | Rota | O que é |
+|---|---|---|
+| **Caixa** | `/finance` | contas a receber e a pagar da LOJA |
+| **Compras** | `/purchases` | entrada de mercadoria + fornecedores |
+| **Margem** | `/margin` | quanto sobrou por O.S. (admin) |
+
+### "Caixa", e não "Financeiro" — o nome importa
+
+Já existe um item **Financeiro** na Administração: é a **cobrança da assinatura
+do CRM** (`Invoices`), a Destaque-se faturando o cliente. O módulo novo é o
+dinheiro da loja dele. Dois rótulos iguais no mesmo menu apontando para
+dinheiros diferentes seria a confusão mais cara que essas telas poderiam
+causar — daí **Caixa** na sidebar e no título.
+
+`FinancialEntries`, uma tabela para as duas direções (`type`:
+`receita`/`despesa`). Duas tabelas espelhadas dariam duas implementações de
+listar, filtrar, baixar e somar — e o fluxo de caixa soma as duas juntas de
+qualquer jeito.
+
+- **`amount` é sempre POSITIVO**; o sinal vem do `type`. Negativo na despesa
+  convida a somar a coluna e acertar por acidente.
+- **`dueDate` e `paidAt` são coisas diferentes.** Vencimento é promessa,
+  pagamento é fato; a diferença entre os dois é o que responde "quanto está
+  atrasado". Dar baixa **nunca** apaga o vencimento, e desfazer é possível de
+  propósito — o contrário seria apagar o lançamento e perder o histórico.
+- **"Vencido" é EM ABERTO com vencimento no passado.** O que foi pago com
+  atraso não é vencido; marcá-lo em vermelho para sempre encheria a tela de
+  problema onde não há.
+- **O período corta pelo vencimento**, não pela criação nem pelo pagamento — é
+  a data que o lojista tem em mente ao perguntar "o que vence este mês".
+- **Lista e resumo saem do mesmo `buildFinancialWhere`, na mesma requisição**
+  (`Promise.all`). Resumo que não bate com a tabela embaixo é pior do que não
+  ter resumo. Mesma regra dos Relatórios.
+- **Saldo realizado e previsto são separados.** Misturar faz o lojista achar
+  que tem dinheiro que ainda não recebeu.
+
+**O.S. concluída vira conta a receber** (`financeReceivableOnStatus`, padrão
+`concluido`, `off` desliga). Guardas: uma por O.S. (índice único parcial em
+`serviceOrderId`), valor zero não vira cobrança, e best-effort. Nasce **em
+aberto** mesmo com forma de pagamento preenchida — escolher como vai pagar não
+é ter pago.
+
+### Compras: o custo médio é o ponto
+
+`Suppliers`, `Purchases`, `PurchaseItems`, e `Products.avgCost`.
+
+```
+novoMedio = (saldoAntes * medioAtual + qtd * custoDaCompra) / (saldoAntes + qtd)
+```
+
+`costPrice` é o que o lojista **digitou**; `avgCost` é o que a peça **custou**.
+Sem o médio a margem sai errada toda vez que o fornecedor muda de preço: compra
+a tela por 90, depois por 130, e segue achando que lucra como no primeiro lote.
+
+- **O denominador é o saldo ANTES.** Usar o já somado misturaria a quantidade
+  nova dos dois lados e puxaria o médio para a última compra (o teste prova).
+- **Saldo antes negativo** → o custo da compra vira o médio; a média explodiria
+  ou inverteria de sinal.
+- **Só `status = "recebida"` mexe no estoque.** Rascunho é a lista do que se
+  pretende comprar; dar entrada nele encheria a prateleira de peça que não
+  chegou. Receber é **irreversível** e a tela avisa: desfazer teria de estornar
+  movimentos já consumidos por O.S.
+- **O frete é rateado por VALOR, não por quantidade.** Um lote com uma placa
+  cara e vinte parafusos não tem o mesmo frete por peça.
+- **Item de compra EXIGE produto do catálogo**, ao contrário do item da O.S.:
+  não existe entrada de coisa que não está cadastrada.
+
+### Bancada e checklist
+
+**Comissão de técnico foi construída e RETIRADA antes de qualquer deploy**
+(decisão de 2026-08-13). Nenhuma coluna de comissão chegou ao banco — e por
+isso não existe migration de remoção: não há o que remover. Se um dia voltar, a
+decisão de projeto que valia era base **só sobre a mão de obra** (comissionar o
+total premiaria o técnico pelo preço da peça, que ele não escolheu) e valor
+**congelado** no fechamento.
+
+- **`technicianId`** é quem está com o aparelho — diferente de `userId`, que é
+  quem abriu a O.S. no balcão.
+- **Checklist de entrada** (`ServiceOrders.checklist`, JSON) com **três
+  estados**, e o terceiro importa: *não testado* ≠ *não funciona*. Aparelho que
+  chega sem carga não tem como ter a câmera testada, e registrar isso como
+  defeito criaria a discussão que o checklist existe para evitar. Vai impresso
+  no PDF, e **só imprime o que foi preenchido**.
+- **Termo de garantia** no PDF (`serviceOrderWarrantyTerms`, editável por
+  empresa, `off` remove). O padrão cobre o que o CDC já garante e as exclusões
+  usuais — **não é assessoria jurídica**, é ponto de partida.
+
+### Margem: o número vem com a ressalva colada
+
+`GET /reports/margin` (admin). Receita − custo das peças, por O.S. concluída,
+cortando pelo `closedAt`. Mão de obra, aluguel e energia **não** entram: este
+relatório responde "esse conserto pagou a peça?", não "a loja deu lucro no
+mês" — para isso existe o Caixa.
+
+**Só item com `productId` tem custo conhecido.** Texto livre entra na receita e
+não no custo, o que **infla a margem**. Por isso o retorno traz `itensSemCusto`
+por linha e `cobertura` no total, e a tela mostra um aviso em laranja quando a
+cobertura é parcial. Omitir isso seria fácil e caro: o lojista tomaria decisão
+de preço sobre um lucro que não existe.
+
+O custo usa `avgCost` e cai para `costPrice` quando não há compra registrada.
+
+### O que ficou de fora, e por quê
+
+- **NF-e / NFC-e** — integração regulada (certificado A1, SEFAZ por estado,
+  CFOP/NCM/CST, homologação). Semanas, via intermediador. Faz sentido quando
+  houver volume de venda para notar.
+- **PDV completo** — depende de estoque em uso e do caixa rodando.
+- **Folha, contabilidade, patrimônio** — não é o que uma assistência de bairro
+  compra.
+
+8 testes novos (custo médio), somados aos 26 do estoque.
+
 ## ERP — fatia 1: estoque (2026-08-13)
 
 Primeira fatia de ERP. Tela `/products` ("Estoque" na sidebar): catálogo de

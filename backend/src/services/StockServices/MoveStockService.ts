@@ -16,6 +16,7 @@ interface Request {
   reason?: string | null;
   userId?: number | null;
   serviceOrderId?: number | null;
+  purchaseId?: number | null;
   /**
    * Deixa o saldo ficar negativo em vez de recusar.
    *
@@ -69,6 +70,7 @@ const MoveStockService = async ({
   reason,
   userId,
   serviceOrderId,
+  purchaseId,
   permitirNegativo = false
 }: Request): Promise<ResultadoDoMovimento> => {
   const qtd = numero(quantity);
@@ -143,7 +145,8 @@ const MoveStockService = async ({
     unitCost: unitCost === undefined || unitCost === null ? null : numero(unitCost),
     reason: reason || null,
     userId: userId || null,
-    serviceOrderId: serviceOrderId || null
+    serviceOrderId: serviceOrderId || null,
+    purchaseId: purchaseId || null
   } as any);
 
   return { ok: true, saldoDepois, movement };

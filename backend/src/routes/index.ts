@@ -47,6 +47,8 @@ import kanbanCustomFieldRoutes from "./kanbanCustomFieldRoutes";
 import kanbanTemplateRoutes from "./kanbanTemplateRoutes";
 import serviceOrderRoutes from "./serviceOrderRoutes";
 import productRoutes from "./productRoutes";
+import financialRoutes from "./financialRoutes";
+import purchaseRoutes from "./purchaseRoutes";
 import reportRoutes from "./reportRoutes";
 import metaAdsRoutes from "./metaAdsRoutes";
 import googleCalendarRoutes from "./googleCalendarRoutes";
@@ -122,6 +124,13 @@ routes.use(serviceOrderRoutes);
 
 // Estoque: catálogo de produtos/peças e o razão de movimentos
 routes.use(productRoutes);
+
+// Compras e fornecedores (entrada de mercadoria + custo médio)
+routes.use(purchaseRoutes);
+
+// Financeiro DA LOJA (contas a receber/pagar) — não confundir com Invoices,
+// que é a cobrança da assinatura do CRM.
+routes.use(financialRoutes);
 
 // Relatórios (atendimentos, com filtro por etiqueta/fila/atendente/canal)
 routes.use(reportRoutes);

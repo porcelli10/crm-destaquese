@@ -24,6 +24,8 @@ import LocalOfferOutlinedIcon from "@material-ui/icons/LocalOfferOutlined";
 import ForumOutlinedIcon from "@material-ui/icons/ForumOutlined";
 import BuildOutlinedIcon from "@material-ui/icons/BuildOutlined";
 import Inventory2OutlinedIcon from "@material-ui/icons/Inbox";
+import LocalShippingOutlinedIcon from "@material-ui/icons/LocalShippingOutlined";
+import AccountBalanceWalletOutlinedIcon from "@material-ui/icons/AccountBalanceWalletOutlined";
 import SendOutlinedIcon from "@material-ui/icons/SendOutlined";
 import ListAltOutlinedIcon from "@material-ui/icons/ListAltOutlined";
 import GroupOutlinedIcon from "@material-ui/icons/GroupOutlined";
@@ -399,6 +401,20 @@ const MainListItems = (props) => {
         )}
       />
 
+      {/* Custo de peca nao e numero para a equipe toda ver: mesma regua do
+          Dashboard e dos Relatorios. */}
+      <Can
+        role={user.profile}
+        perform="dashboard:view"
+        yes={() => (
+          <ListItemLink
+            to="/margin"
+            primary="Margem"
+            icon={<TrendingUpOutlinedIcon />}
+          />
+        )}
+      />
+
       <ListItemLink
         to="/tickets"
         primary={i18n.t("mainDrawer.listItems.tickets")}
@@ -435,6 +451,24 @@ const MainListItems = (props) => {
         to="/products"
         primary="Estoque"
         icon={<Inventory2OutlinedIcon />}
+      />
+
+      <ListItemLink
+        to="/purchases"
+        primary="Compras"
+        icon={<LocalShippingOutlinedIcon />}
+      />
+
+      {/*
+        "Caixa" e nao "Financeiro": ja existe um item com esse nome na
+        Administracao, que e a cobranca da ASSINATURA do CRM. Dois rotulos
+        iguais no mesmo menu apontando para dinheiros diferentes e a confusao
+        mais cara que essa tela poderia causar.
+      */}
+      <ListItemLink
+        to="/finance"
+        primary="Caixa"
+        icon={<AccountBalanceWalletOutlinedIcon />}
       />
 
       <ListItemLink

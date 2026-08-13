@@ -62,6 +62,9 @@ const CampaignsPhrase = lazy(() => import("../pages/CampaignsPhrase"));
 const FlowBuilder = lazy(() => import("../pages/FlowBuilder"));
 const ServiceOrders = lazy(() => import("../pages/ServiceOrders"));
 const Products = lazy(() => import("../pages/Products"));
+const Purchases = lazy(() => import("../pages/Purchases"));
+const Finance = lazy(() => import("../pages/Finance"));
+const MarginReport = lazy(() => import("../pages/MarginReport"));
 const Reports = lazy(() => import("../pages/Reports"));
 const MetaAds = lazy(() => import("../pages/MetaAds"));
 const Sms = lazy(() => import("../pages/Sms"));
@@ -140,6 +143,14 @@ const Routes = () => {
                     component={Products}
                     isPrivate
                   />
+                  <Route
+                    exact
+                    path="/purchases"
+                    component={Purchases}
+                    isPrivate
+                  />
+                  <Route exact path="/finance" component={Finance} isPrivate />
+                  <Route exact path="/margin" component={MarginReport} isPrivate />
                   <Route exact path="/contacts" component={Contacts} isPrivate />
                   <Route exact path="/helps" component={Helps} isPrivate />
                   <Route exact path="/users" component={Users} isPrivate />
