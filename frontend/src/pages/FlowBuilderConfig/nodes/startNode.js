@@ -1,22 +1,25 @@
-import { ArrowForwardIos, Message, RocketLaunch } from "@mui/icons-material";
+import { ArrowForwardIos, RocketLaunch } from "@mui/icons-material";
 import React, { memo } from "react";
 
 import { Handle } from "react-flow-renderer";
+import { useTonsDoNo, useTomDaAlca } from "./nodeTheme";
 
 export default memo(({ data, isConnectable }) => {
+  const tom = useTonsDoNo("#3ABA38", "#F9FDF9");
+  const alca = useTomDaAlca();
+
   return (
     <div
       style={{
-        backgroundColor: "#F9FDF9",
+        backgroundColor: tom.cartao,
         padding: "8px",
         borderRadius: "8px",
-        boxShadow: "rgba(0, 0, 0, 0.05) 0px 3px 5px",
-        border: '1px solid rgba(58, 186, 56, 0.25)'
+        boxShadow: tom.sombra,
+        border: tom.borda
       }}
     >
       <div
         style={{
-          color: "#ededed",
           fontSize: "16px",
           flexDirection: "row",
           display: "flex"
@@ -28,14 +31,14 @@ export default memo(({ data, isConnectable }) => {
             height: "16px",
             marginRight: "4px",
             marginTop: "4px",
-            color: "#3aba38"
+            color: tom.acento
           }}
         />
-        <div style={{ color: "#232323", fontSize: "16px" }}>
+        <div style={{ color: tom.titulo, fontSize: "16px" }}>
           Inicio do fluxo
         </div>
       </div>
-      <div style={{ color: "#727272", fontSize: "12px" }}>
+      <div style={{ color: tom.corpo, fontSize: "12px" }}>
         Este bloco marca o inicio do seu fluxo!
       </div>
       <Handle
@@ -43,7 +46,7 @@ export default memo(({ data, isConnectable }) => {
         position="right"
         id="a"
         style={{
-          background: "#0000FF",
+          background: alca.background,
           width: "18px",
           height: "18px",
           top: "70%",
@@ -54,7 +57,7 @@ export default memo(({ data, isConnectable }) => {
       >
         <ArrowForwardIos
           sx={{
-            color: "#ffff",
+            color: alca.icone,
             width: "10px",
             height: "10px",
             marginLeft: "2.9px",

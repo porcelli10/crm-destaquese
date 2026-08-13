@@ -8,26 +8,29 @@ import {
 import React, { memo } from "react";
 
 import { Handle } from "react-flow-renderer";
+import { useTonsDoNo, useTomDaAlca } from "./nodeTheme";
 import { useNodeStorage } from "../../../stores/useNodeStorage";
 
 export default memo(({ data, isConnectable, id }) => {
+  const tom = useTonsDoNo("#1FBADC", "#F8FCFD");
+  const alca = useTomDaAlca();
   const storageItems = useNodeStorage();
 
   return (
     <div
       style={{
-        backgroundColor: "#F8FCFD",
+        backgroundColor: tom.cartao,
         padding: "8px",
         borderRadius: "8px",
         width: "185px",
-        border: "1px solid rgba(31, 186, 220, 0.25)"
+        border: tom.borda
       }}
     >
       <Handle
         type="target"
         position="left"
         style={{
-          background: "#0000FF",
+          background: alca.background,
           width: "18px",
           height: "18px",
           top: "20px",
@@ -39,7 +42,7 @@ export default memo(({ data, isConnectable, id }) => {
       >
         <ArrowForwardIos
           sx={{
-            color: "#ffff",
+            color: alca.icone,
             width: "10px",
             height: "10px",
             marginLeft: "3.5px",
@@ -63,7 +66,7 @@ export default memo(({ data, isConnectable, id }) => {
             storageItems.setNodesStorage(id);
             storageItems.setAct("duplicate");
           }}
-          sx={{ width: "12px", height: "12px", color: "#1FBADC" }}
+          sx={{ width: "12px", height: "12px", color: tom.acento }}
         />
 
         <Delete
@@ -71,12 +74,12 @@ export default memo(({ data, isConnectable, id }) => {
             storageItems.setNodesStorage(id);
             storageItems.setAct("delete");
           }}
-          sx={{ width: "12px", height: "12px", color: "#1FBADC" }}
+          sx={{ width: "12px", height: "12px", color: tom.acento }}
         />
       </div>
       <div
         style={{
-          color: "#ededed",
+          color: tom.corpo,
           fontSize: "16px",
           flexDirection: "row",
           display: "flex"
@@ -88,10 +91,10 @@ export default memo(({ data, isConnectable, id }) => {
             height: "16px",
             marginRight: "4px",
             marginTop: "4px",
-            color: "#1FBADC"
+            color: tom.acento
           }}
         />
-        <div style={{ color: "#232323", fontSize: "16px" }}>Randomizador</div>
+        <div style={{ color: tom.titulo, fontSize: "16px" }}>Randomizador</div>
       </div>
       <div
         style={{
@@ -102,7 +105,7 @@ export default memo(({ data, isConnectable, id }) => {
           justifyContent: "end",
           position: "relative",
           display: "flex",
-          color: "#232323"
+          color: tom.titulo
         }}
       >
         {`${data.percent}%`}
@@ -112,7 +115,7 @@ export default memo(({ data, isConnectable, id }) => {
         position="right"
         id="a"
         style={{
-          background: "#0000FF",
+          background: alca.background,
           width: "18px",
           height: "18px",
           right: "-11px",
@@ -123,7 +126,7 @@ export default memo(({ data, isConnectable, id }) => {
       >
         <ArrowForwardIos
           sx={{
-            color: "#ffff",
+            color: alca.icone,
             width: "10px",
             height: "10px",
             marginLeft: "2.9px",
@@ -142,7 +145,7 @@ export default memo(({ data, isConnectable, id }) => {
           position: "relative",
           display: "flex",
           marginTop: "8px",
-          color: "#232323"
+          color: tom.titulo
         }}
       >
         {`${100 - data.percent}%`}
@@ -152,7 +155,7 @@ export default memo(({ data, isConnectable, id }) => {
         position="right"
         id="b"
         style={{
-          background: "#0000FF",
+          background: alca.background,
           width: "18px",
           height: "18px",
           right: "-11px",
@@ -163,7 +166,7 @@ export default memo(({ data, isConnectable, id }) => {
       >
         <ArrowForwardIos
           sx={{
-            color: "#ffff",
+            color: alca.icone,
             width: "10px",
             height: "10px",
             marginLeft: "2.9px",

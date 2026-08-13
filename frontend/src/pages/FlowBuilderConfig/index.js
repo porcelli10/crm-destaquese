@@ -12,7 +12,7 @@ import { HiOutlinePuzzle } from "react-icons/hi";
 import { toast } from "react-toastify";
 import { useHistory } from "react-router-dom";
 
-import { makeStyles } from "@material-ui/core/styles";
+import { makeStyles, useTheme } from "@material-ui/core/styles";
 import Paper from "@material-ui/core/Paper";
 import Button from "@material-ui/core/Button";
 
@@ -30,6 +30,7 @@ import questionNode from "./nodes/questionNode";
 import RemoveEdge from "./nodes/removeEdge";
 import singleBlockNode from "./nodes/singleBlockNode";
 import ticketNode from "./nodes/ticketNode";
+import { acentoSobre, ACENTO_POR_TIPO } from "./nodes/nodeTheme";
 
 import api from "../../services/api";
 
@@ -98,12 +99,44 @@ const useStyles = makeStyles((theme) => ({
     flex: 1,
     padding: theme.spacing(1),
     position: "relative",
-    backgroundColor: "#F8F9FA",
+    backgroundColor: theme.palette.canvas,
     overflowY: "auto",
     ...theme.scrollbarStyles,
-  },
-  speeddial: {
-    backgroundColor: "red",
+
+    /*
+     * O react-flow traz o próprio CSS, claro e fixo: o painel de controles é
+     * branco com ícones pretos, o minimapa tem máscara `rgba(240,240,240,.6)`
+     * e a moldura `#eee`. Nada disso tem tema — no modo escuro sobravam três
+     * blocos brancos por cima do quadro escuro.
+     */
+    "& .react-flow__controls-button": {
+      backgroundColor: theme.palette.superficie,
+      borderBottom: `1px solid ${theme.palette.borda}`,
+      fill: theme.palette.tinta,
+    },
+    "& .react-flow__controls-button:hover": {
+      backgroundColor: theme.palette.superficie2,
+    },
+    "& .react-flow__minimap": {
+      backgroundColor: theme.palette.superficie,
+      border: `1px solid ${theme.palette.borda}`,
+      borderRadius: 8,
+    },
+    "& .react-flow__minimap-mask": {
+      fill: theme.palette.type === "light"
+        ? "rgba(240, 240, 240, 0.6)"
+        : "rgba(0, 0, 0, 0.45)",
+    },
+    "& .react-flow__attribution": {
+      backgroundColor: "transparent",
+      color: theme.palette.tintaFraca,
+    },
+    // O botão de apagar a ligação (`buttonedge.css`) era `#eee` com fio branco.
+    "& .edgebutton": {
+      backgroundColor: theme.palette.superficie2,
+      border: `1px solid ${theme.palette.borda}`,
+      color: theme.palette.tinta,
+    },
   },
 }));
 
@@ -151,6 +184,7 @@ const initialNodes = [
 const initialEdges = [];
 
 const FlowBuilderConfig = () => {
+  const theme = useTheme();
   const classes = useStyles();
   const history = useHistory();
   const { id } = useParams();
@@ -176,7 +210,12 @@ const FlowBuilderConfig = () => {
   const [modalAddOpenAI, setModalAddOpenAI] = useState(null);
   const [modalAddQuestion, setModalAddQuestion] = useState(null);
 
-  const connectionLineStyle = { stroke: "#2b2b2b", strokeWidth: "6px" };
+  // Era `#2b2b2b`, quase preto: no quadro escuro a linha que está sendo
+  // arrastada desaparecia justamente enquanto o usuário a arrasta.
+  const connectionLineStyle = {
+    stroke: theme.palette.primary.main,
+    strokeWidth: "6px",
+  };
 
   const addNode = (type, data) => {
 
@@ -501,32 +540,36 @@ const FlowBuilderConfig = () => {
     }
   };
 
+  /*
+   * O anel de seleção do bloco.
+   *
+   * Era azul puro (`#0000FF`) quando selecionado e `#13111C` — quase preto —
+   * em todos os outros. O `padding: 0` do não-selecionado faz o anel ter
+   * largura zero, então a cor nunca aparecia: era um valor sem efeito com cara
+   * de intenção. Transparente diz a mesma coisa e não mente.
+   */
+  const anelSelecionado = {
+    backgroundColor: theme.palette.primary.main,
+    padding: 1,
+    borderRadius: 8,
+  };
+  const semAnel = {
+    backgroundColor: "transparent",
+    padding: 0,
+    borderRadius: 8,
+  };
+
   const clickNode = (event, node) => {
     setNodes((old) =>
-      old.map((item) => {
-        if (item.id === node.id) {
-          return {
-            ...item,
-            style: { backgroundColor: "#0000FF", padding: 1, borderRadius: 8 },
-          };
-        }
-        return {
-          ...item,
-          style: { backgroundColor: "#13111C", padding: 0, borderRadius: 8 },
-        };
-      })
+      old.map((item) => ({
+        ...item,
+        style: item.id === node.id ? anelSelecionado : semAnel,
+      }))
     );
   };
 
   const clickEdge = (event, node) => {
-    setNodes((old) =>
-      old.map((item) => {
-        return {
-          ...item,
-          style: { backgroundColor: "#13111C", padding: 0, borderRadius: 8 },
-        };
-      })
-    );
+    setNodes((old) => old.map((item) => ({ ...item, style: semAnel })));
   };
 
   const updateNode = (dataAlter) => {
@@ -545,12 +588,22 @@ const FlowBuilderConfig = () => {
     setModalAddTypebot(null);
   };
 
+    // Os icones do menu ficam sobre o PAPEL, nao sobre o cartao do bloco: o
+  // acento precisa ser clareado contra outra superficie. Antes metade deles
+  // estava no laranja do intervalo, independentemente do tipo.
+  const acentoDoMenu = (tipo) =>
+    acentoSobre(
+      ACENTO_POR_TIPO[tipo] || theme.palette.tintaSuave,
+      theme.palette.superficie,
+      theme.palette.type === "dark"
+    );
+
   const actions = [
     {
       icon: (
         <RocketLaunch
           sx={{
-            color: "#3ABA38",
+            color: acentoDoMenu("start"),
           }}
         />
       ),
@@ -561,7 +614,7 @@ const FlowBuilderConfig = () => {
       icon: (
         <LibraryBooks
           sx={{
-            color: "#EC5858",
+            color: acentoDoMenu("content"),
           }}
         />
       ),
@@ -572,7 +625,7 @@ const FlowBuilderConfig = () => {
       icon: (
         <DynamicFeed
           sx={{
-            color: "#683AC8",
+            color: acentoDoMenu("menu"),
           }}
         />
       ),
@@ -583,7 +636,7 @@ const FlowBuilderConfig = () => {
       icon: (
         <CallSplit
           sx={{
-            color: "#1FBADC",
+            color: acentoDoMenu("random"),
           }}
         />
       ),
@@ -594,7 +647,7 @@ const FlowBuilderConfig = () => {
       icon: (
         <AccessTime
           sx={{
-            color: "#F7953B",
+            color: acentoDoMenu("interval"),
           }}
         />
       ),
@@ -605,7 +658,7 @@ const FlowBuilderConfig = () => {
       icon: (
         <ConfirmationNumber
           sx={{
-            color: "#F7953B",
+            color: acentoDoMenu("ticket"),
           }}
         />
       ),
@@ -619,7 +672,7 @@ const FlowBuilderConfig = () => {
           sx={{
             width: 24,
             height: 24,
-            color: "#3aba38",
+            color: acentoDoMenu("typebot"),
           }}
           src={typebotIcon}
           alt="icon"
@@ -632,7 +685,7 @@ const FlowBuilderConfig = () => {
       icon: (
         <SiOpenai
           sx={{
-            color: "#F7953B",
+            color: acentoDoMenu("openai"),
           }}
         />
       ),
@@ -643,7 +696,7 @@ const FlowBuilderConfig = () => {
       icon: (
         <BallotIcon
           sx={{
-            color: "#F7953B",
+            color: acentoDoMenu("question"),
           }}
         />
       ),
@@ -883,9 +936,10 @@ const FlowBuilderConfig = () => {
               width: "100%",
             }}
           >
-            <Typography
-              style={{ color: "#010101", textShadow: "#010101 1px 0 10px" }}
-            >
+            {/* Era preto com um halo preto de `textShadow` — o mesmo truque que
+                já saiu das etiquetas. No escuro sobrava texto preto sobre fundo
+                escuro, com uma sombra preta em volta. */}
+            <Typography style={{ color: theme.palette.tintaSuave }}>
               Não se esqueça de salvar seu fluxo!
             </Typography>
           </Stack>
@@ -925,7 +979,7 @@ const FlowBuilderConfig = () => {
               style={{
                 //backgroundImage: `url(${imgBackground})`,
                 //backgroundSize: "cover"
-                backgroundColor: "#F8F9FA",
+                backgroundColor: theme.palette.canvas,
               }}
               edgeTypes={edgeTypes}
               variant={"cross"}
@@ -935,13 +989,27 @@ const FlowBuilderConfig = () => {
               }}
             >
               <Controls />
-              <MiniMap />
-              <Background variant="dots" gap={12} size={-1} />
+              <MiniMap
+                nodeColor={theme.palette.superficie3}
+                maskColor={
+                  theme.palette.type === "light"
+                    ? "rgba(240, 240, 240, 0.6)"
+                    : "rgba(0, 0, 0, 0.45)"
+                }
+              />
+              {/* O ponteado do quadro: `#81818a` fixo por padrão. */}
+              <Background
+                variant="dots"
+                gap={12}
+                size={-1}
+                color={theme.palette.bordaForte}
+              />
             </ReactFlow>
 
+            {/* Retângulo que cobre a assinatura do react-flow no canto. */}
             <Stack
               style={{
-                backgroundColor: "#FAFAFA",
+                backgroundColor: theme.palette.canvas,
                 height: "20px",
                 width: "58px",
                 position: "absolute",

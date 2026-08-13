@@ -2,9 +2,12 @@ import { ContentCopy, Delete, Message, MicNone } from "@mui/icons-material";
 import React, { memo } from "react";
 
 import { Handle } from "react-flow-renderer";
+import { useTonsNeutros, useTomDaAlca } from "./nodeTheme";
 import { useNodeStorage } from "../../../stores/useNodeStorage";
 
 export default memo(({ data, isConnectable, id }) => {
+  const tom = useTonsNeutros("#555");
+  const alca = useTomDaAlca();
   const link =
     process.env.REACT_APP_BACKEND_URL === "http://localhost:8090"
       ? "http://localhost:8090"
@@ -13,12 +16,12 @@ export default memo(({ data, isConnectable, id }) => {
   const storageItems = useNodeStorage();
   return (
     <div
-      style={{ backgroundColor: "#555", padding: "8px", borderRadius: "8px" }}
+      style={{ backgroundColor: tom.cartao, padding: "8px", borderRadius: "8px", border: tom.borda }}
     >
       <Handle
         type="target"
         position="left"
-        style={{ background: "#0000FF" }}
+        style={{ background: alca.background }}
         onConnect={params => console.log("handle onConnect", params)}
         isConnectable={isConnectable}
       />
@@ -37,7 +40,7 @@ export default memo(({ data, isConnectable, id }) => {
             storageItems.setNodesStorage(id);
             storageItems.setAct("duplicate");
           }}
-          sx={{ width: "12px", height: "12px", color: "#ffff" }}
+          sx={{ width: "12px", height: "12px", color: tom.icone }}
         />
 
         <Delete
@@ -45,12 +48,12 @@ export default memo(({ data, isConnectable, id }) => {
             storageItems.setNodesStorage(id);
             storageItems.setAct("delete");
           }}
-          sx={{ width: "12px", height: "12px", color: "#ffff" }}
+          sx={{ width: "12px", height: "12px", color: tom.icone }}
         />
       </div>
       <div
         style={{
-          color: "#ededed",
+          color: tom.titulo,
           fontSize: "16px",
           flexDirection: "row",
           display: "flex"
@@ -64,9 +67,9 @@ export default memo(({ data, isConnectable, id }) => {
             marginTop: "4px"
           }}
         />
-        <div style={{ color: "#ededed", fontSize: "16px" }}>Audio</div>
+        <div style={{ color: tom.titulo, fontSize: "16px" }}>Audio</div>
       </div>
-      <div style={{ color: "#ededed", fontSize: "12px" }}>
+      <div style={{ color: tom.titulo, fontSize: "12px" }}>
         <div style={{ position: "absolute", right: "50px", top: "12px" }}>
           {data.record && data.record ? (
             <div>Gravado na hora</div>
@@ -83,7 +86,7 @@ export default memo(({ data, isConnectable, id }) => {
         type="source"
         position="right"
         id="a"
-        style={{ background: "#0000FF" }}
+        style={{ background: alca.background }}
         isConnectable={isConnectable}
       />
     </div>

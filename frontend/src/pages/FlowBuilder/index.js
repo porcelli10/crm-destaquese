@@ -3,7 +3,7 @@ import React, { useState, useEffect, useReducer, useContext } from "react";
 import { toast } from "react-toastify";
 import { useHistory } from "react-router-dom";
 
-import { makeStyles } from "@material-ui/core/styles";
+import { makeStyles, useTheme } from "@material-ui/core/styles";
 
 import Paper from "@material-ui/core/Paper";
 import SearchIcon from "@material-ui/icons/Search";
@@ -90,6 +90,7 @@ const useStyles = makeStyles((theme) => ({
 
 const FlowBuilder = () => {
   const classes = useStyles();
+  const theme = useTheme();
   const history = useHistory();
 
   const [loading, setLoading] = useState(false);
@@ -355,7 +356,7 @@ const FlowBuilder = () => {
                   <Stack
                     justifyContent={"center"}
                     height={"100%"}
-                    style={{ color: "#252525" }}
+                    style={{ color: theme.palette.text.primary }}
                   >
                     <Stack direction={"row"}>
                       <DevicesFold />
@@ -369,7 +370,7 @@ const FlowBuilder = () => {
                   item
                   xs={4}
                   align="center"
-                  style={{ color: "#252525" }}
+                  style={{ color: theme.palette.text.primary }}
                   onClick={() => history.push(`/flowbuilder/${contact.id}`)}
                 >
                   <Stack justifyContent={"center"} height={"100%"}>
@@ -389,7 +390,7 @@ const FlowBuilder = () => {
                     sx={{ borderRadius: "36px", minWidth: "24px" }}
                   >
                     <MoreVert
-                      sx={{ color: "#252525", width: "21px", height: "21px" }}
+                      sx={{ color: theme.palette.text.secondary, width: "21px", height: "21px" }}
                     />
                   </Button>
                   {/* <IconButton aria-label="Editar fluxo"

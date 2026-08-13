@@ -2,20 +2,23 @@ import { ContentCopy, Delete, Image, Message } from "@mui/icons-material";
 import React, { memo } from "react";
 
 import { Handle } from "react-flow-renderer";
+import { useTonsNeutros, useTomDaAlca } from "./nodeTheme";
 import { useNodeStorage } from "../../../stores/useNodeStorage";
 
 export default memo(({ data, isConnectable, id }) => {
+  const tom = useTonsNeutros("#555");
+  const alca = useTomDaAlca();
 
   const link = process.env.REACT_APP_BACKEND_URL === 'http://localhost:8090' ? 'http://localhost:8090' : process.env.REACT_APP_BACKEND_URL
 
   const storageItems = useNodeStorage();
 
   return (
-    <div style={{backgroundColor: '#555', padding: '8px', borderRadius: '8px'}} >
+    <div style={{backgroundColor: tom.cartao, padding: '8px', borderRadius: '8px', border: tom.borda}} >
       <Handle
         type="target"
         position="left"
-        style={{ background: "#0000FF" }}
+        style={{ background: alca.background }}
         onConnect={(params) => console.log("handle onConnect", params)}
         isConnectable={isConnectable}
       />
@@ -34,7 +37,7 @@ export default memo(({ data, isConnectable, id }) => {
             storageItems.setNodesStorage(id);
             storageItems.setAct("duplicate");
           }}
-          sx={{ width: "12px", height: "12px", color: "#ffff" }}
+          sx={{ width: "12px", height: "12px", color: tom.icone }}
         />
 
         <Delete
@@ -42,26 +45,26 @@ export default memo(({ data, isConnectable, id }) => {
             storageItems.setNodesStorage(id);
             storageItems.setAct("delete");
           }}
-          sx={{ width: "12px", height: "12px", color: "#ffff" }}
+          sx={{ width: "12px", height: "12px", color: tom.icone }}
         />
       </div>
       {/* <div style={{position: 'absolute', right: 5, top: 5, cursor: 'pointer'}}>
-        <Delete sx={{width: '12px', height: '12px', color: '#ffff'}}/>
+        <Delete sx={{width: '12px', height: '12px', color: tom.icone}}/>
       </div> */}
-      <div style={{color: '#ededed', fontSize: '16px', flexDirection: 'row', display: 'flex'}}>
+      <div style={{color: tom.titulo, fontSize: '16px', flexDirection: 'row', display: 'flex'}}>
         <Image sx={{width: '16px', height: '16px', marginRight: '4px', marginTop: '4px'}}/>
-        <div style={{color: '#ededed', fontSize: '16px'}}>
+        <div style={{color: tom.titulo, fontSize: '16px'}}>
         Imagem
         </div>
       </div>
-      <div style={{color: '#ededed', fontSize: '12px', width: 180}}>
+      <div style={{color: tom.titulo, fontSize: '12px', width: 180}}>
         <img src={`${link}/public/${data.url}`} style={{width: '180px'}} />
       </div>
       <Handle
         type="source"
         position="right"
         id="a"
-        style={{ background: "#0000FF" }}
+        style={{ background: alca.background }}
         isConnectable={isConnectable}
       />
     </div>

@@ -12,26 +12,29 @@ import {
 import React, { memo } from "react";
 
 import { Handle } from "react-flow-renderer";
+import { useTonsDoNo, useTomDaAlca } from "./nodeTheme";
 import { useNodeStorage } from "../../../stores/useNodeStorage";
 import { Typography } from "@mui/material";
 
 export default memo(({ data, isConnectable, id }) => {
+  const tom = useTonsDoNo("#EC5858", "#FEFAFA");
+  const alca = useTomDaAlca();
   const storageItems = useNodeStorage();
   return (
     <div
       style={{
-        backgroundColor: "#FEFAFA",
+        backgroundColor: tom.cartao,
         padding: "8px",
         borderRadius: "8px",
-        border: "1px solid rgba(236, 88, 88, 0.25)",
-        boxShadow: "rgba(0, 0, 0, 0.05) 0px 3px 5px"
+        border: tom.borda,
+        boxShadow: tom.sombra
       }}
     >
       <Handle
         type="target"
         position="left"
         style={{
-          background: "#0000FF",
+          background: alca.background,
           width: "18px",
           height: "18px",
           top: "20px",
@@ -43,7 +46,7 @@ export default memo(({ data, isConnectable, id }) => {
       >
         <ArrowForwardIos
           sx={{
-            color: "#ffff",
+            color: alca.icone,
             width: "10px",
             height: "10px",
             marginLeft: "3.5px",
@@ -67,7 +70,7 @@ export default memo(({ data, isConnectable, id }) => {
             storageItems.setNodesStorage(id);
             storageItems.setAct("duplicate");
           }}
-          sx={{ width: "12px", height: "12px", color: "#EC5858" }}
+          sx={{ width: "12px", height: "12px", color: tom.acento }}
         />
 
         <Delete
@@ -75,12 +78,12 @@ export default memo(({ data, isConnectable, id }) => {
             storageItems.setNodesStorage(id);
             storageItems.setAct("delete");
           }}
-          sx={{ width: "12px", height: "12px", color: "#EC5858" }}
+          sx={{ width: "12px", height: "12px", color: tom.acento }}
         />
       </div>
       <div
         style={{
-          color: "#ededed",
+          color: tom.corpo,
           fontSize: "16px",
           flexDirection: "row",
           display: "flex"
@@ -92,16 +95,16 @@ export default memo(({ data, isConnectable, id }) => {
             height: "16px",
             marginRight: "4px",
             marginTop: "4px",
-            color: "#EC5858"
+            color: tom.acento
           }}
         />
-        <div style={{ color: "#232323", fontSize: "16px" }}>Conteúdo</div>
+        <div style={{ color: tom.titulo, fontSize: "16px" }}>Conteúdo</div>
       </div>
-      <div style={{ color: "#232323", fontSize: "12px", width: 180 }}>
+      <div style={{ color: tom.titulo, fontSize: "12px", width: 180 }}>
         {data.seq.map(item => (
           <div
             style={{
-              backgroundColor: "#F6EEEE",
+              backgroundColor: tom.chip,
               marginBottom: "3px",
               borderRadius: "5px"
             }}
@@ -116,7 +119,7 @@ export default memo(({ data, isConnectable, id }) => {
                     justifyContent: "center"
                   }}
                 >
-                  <Message sx={{ color: "#EC5858" }} />
+                  <Message sx={{ color: tom.acento }} />
                 </div>
                 <Typography
                   textAlign={"center"}
@@ -144,7 +147,7 @@ export default memo(({ data, isConnectable, id }) => {
                     justifyContent: "center"
                   }}
                 >
-                  <AccessTime sx={{ color: "#EC5858" }} />
+                  <AccessTime sx={{ color: tom.acento }} />
                 </div>
                 <Typography
                   textAlign={"center"}
@@ -173,7 +176,7 @@ export default memo(({ data, isConnectable, id }) => {
                     justifyContent: "center"
                   }}
                 >
-                  <Image sx={{ color: "#EC5858" }} />
+                  <Image sx={{ color: tom.acento }} />
                 </div>
                 <Typography
                   textAlign={"center"}
@@ -201,7 +204,7 @@ export default memo(({ data, isConnectable, id }) => {
                     justifyContent: "center"
                   }}
                 >
-                  <MicNone sx={{ color: "#EC5858" }} />
+                  <MicNone sx={{ color: tom.acento }} />
                 </div>
                 <Typography
                   textAlign={"center"}
@@ -229,7 +232,7 @@ export default memo(({ data, isConnectable, id }) => {
                     justifyContent: "center"
                   }}
                 >
-                  <Videocam sx={{ color: "#EC5858" }} />
+                  <Videocam sx={{ color: tom.acento }} />
                 </div>
                 <Typography
                   textAlign={"center"}
@@ -255,7 +258,7 @@ export default memo(({ data, isConnectable, id }) => {
         position="right"
         id="a"
         style={{
-          background: "#0000FF",
+          background: alca.background,
           width: "18px",
           height: "18px",
           top: "90%",
@@ -266,7 +269,7 @@ export default memo(({ data, isConnectable, id }) => {
       >
         <ArrowForwardIos
           sx={{
-            color: "#ffff",
+            color: alca.icone,
             width: "10px",
             height: "10px",
             marginLeft: "2.9px",

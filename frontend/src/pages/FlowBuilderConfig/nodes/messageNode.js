@@ -7,20 +7,23 @@ import {
 import React, { memo } from "react";
 
 import { Handle } from "react-flow-renderer";
+import { useTonsNeutros, useTomDaAlca } from "./nodeTheme";
 import { useNodeStorage } from "../../../stores/useNodeStorage";
 
 export default memo(({ data, isConnectable, id }) => {
+  const tom = useTonsNeutros("#555");
+  const alca = useTomDaAlca();
   const storageItems = useNodeStorage();
 
   return (
     <div
-      style={{ backgroundColor: "#555", padding: "8px", borderRadius: "8px" }}
+      style={{ backgroundColor: tom.cartao, padding: "8px", borderRadius: "8px", border: tom.borda }}
     >
       <Handle
         type="target"
         position="left"
         style={{
-          background: "#0000FF",
+          background: alca.background,
           width: "18px",
           height: "18px",
           top: "20px",
@@ -32,7 +35,7 @@ export default memo(({ data, isConnectable, id }) => {
       >
         <ArrowForwardIos
           sx={{
-            color: "#ffff",
+            color: alca.icone,
             width: "10px",
             height: "10px",
             marginLeft: "3.5px",
@@ -56,7 +59,7 @@ export default memo(({ data, isConnectable, id }) => {
             storageItems.setNodesStorage(id);
             storageItems.setAct("duplicate");
           }}
-          sx={{ width: "12px", height: "12px", color: "#ffff" }}
+          sx={{ width: "12px", height: "12px", color: tom.icone }}
         />
 
         <Delete
@@ -64,12 +67,12 @@ export default memo(({ data, isConnectable, id }) => {
             storageItems.setNodesStorage(id);
             storageItems.setAct("delete");
           }}
-          sx={{ width: "12px", height: "12px", color: "#ffff" }}
+          sx={{ width: "12px", height: "12px", color: tom.icone }}
         />
       </div>
       <div
         style={{
-          color: "#ededed",
+          color: tom.titulo,
           fontSize: "16px",
           flexDirection: "row",
           display: "flex"
@@ -83,9 +86,9 @@ export default memo(({ data, isConnectable, id }) => {
             marginTop: "4px"
           }}
         />
-        <div style={{ color: "#ededed", fontSize: "16px" }}>Mensagem</div>
+        <div style={{ color: tom.titulo, fontSize: "16px" }}>Mensagem</div>
       </div>
-      <div style={{ color: "#ededed", fontSize: "12px", width: 180 }}>
+      <div style={{ color: tom.titulo, fontSize: "12px", width: 180 }}>
         {data.label}
       </div>
       <Handle
@@ -93,7 +96,7 @@ export default memo(({ data, isConnectable, id }) => {
         position="right"
         id="a"
         style={{
-          background: "#0000FF",
+          background: alca.background,
           width: "18px",
           height: "18px",
           top: "70%",
@@ -104,7 +107,7 @@ export default memo(({ data, isConnectable, id }) => {
       >
         <ArrowForwardIos
           sx={{
-            color: "#ffff",
+            color: alca.icone,
             width: "10px",
             height: "10px",
             marginLeft: "2.9px",

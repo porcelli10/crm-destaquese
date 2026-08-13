@@ -8,27 +8,30 @@ import {
 import React, { memo } from "react";
 
 import { Handle } from "react-flow-renderer";
+import { useTonsDoNo, useTomDaAlca } from "./nodeTheme";
 import { useNodeStorage } from "../../../stores/useNodeStorage";
 
 export default memo(({ data, isConnectable, id }) => {
+  const tom = useTonsDoNo("#F7953B", "#FFFBFA");
+  const alca = useTomDaAlca();
   const storageItems = useNodeStorage();
 
   return (
     <div
       style={{
-        backgroundColor: "#FFFBFA",
+        backgroundColor: tom.cartao,
         padding: "8px",
         borderRadius: "8px",
         minWidth: "155px",
-        border: '1px solid rgba(240, 135, 90, 0.25)',
-        boxShadow: 'rgba(0, 0, 0, 0.05) 0px 3px 5px'
+        border: tom.borda,
+        boxShadow: tom.sombra
       }}
     >
       <Handle
         type="target"
         position="left"
         style={{
-          background: "#0000FF",
+          background: alca.background,
           width: "18px",
           height: "18px",
           top: "20px",
@@ -40,7 +43,7 @@ export default memo(({ data, isConnectable, id }) => {
       >
         <ArrowForwardIos
           sx={{
-            color: "#ffff",
+            color: alca.icone,
             width: "10px",
             height: "10px",
             marginLeft: "3.5px",
@@ -64,7 +67,7 @@ export default memo(({ data, isConnectable, id }) => {
             storageItems.setNodesStorage(id);
             storageItems.setAct("duplicate");
           }}
-          sx={{ width: "12px", height: "12px", color: "#F7953B" }}
+          sx={{ width: "12px", height: "12px", color: tom.acento }}
         />
 
         <Delete
@@ -72,12 +75,12 @@ export default memo(({ data, isConnectable, id }) => {
             storageItems.setNodesStorage(id);
             storageItems.setAct("delete");
           }}
-          sx={{ width: "12px", height: "12px", color: "#F7953B" }}
+          sx={{ width: "12px", height: "12px", color: tom.acento }}
         />
       </div>
       <div
         style={{
-          color: "#ededed",
+          color: tom.corpo,
           fontSize: "16px",
           flexDirection: "row",
           display: "flex"
@@ -89,12 +92,12 @@ export default memo(({ data, isConnectable, id }) => {
             height: "16px",
             marginRight: "4px",
             marginTop: "4px",
-            color: "#F7953B"
+            color: tom.acento
           }}
         />
-        <div style={{ color: "#232323", fontSize: "16px" }}>Intervalo</div>
+        <div style={{ color: tom.titulo, fontSize: "16px" }}>Intervalo</div>
       </div>
-      <div style={{ color: "#232323", fontSize: "12px" }}>
+      <div style={{ color: tom.titulo, fontSize: "12px" }}>
         {data.sec} segundos
       </div>
       <Handle
@@ -102,7 +105,7 @@ export default memo(({ data, isConnectable, id }) => {
         position="right"
         id="a"
         style={{
-          background: "#0000FF",
+          background: alca.background,
           width: "18px",
           height: "18px",
           top: "70%",
@@ -113,7 +116,7 @@ export default memo(({ data, isConnectable, id }) => {
       >
         <ArrowForwardIos
           sx={{
-            color: "#ffff",
+            color: alca.icone,
             width: "10px",
             height: "10px",
             marginLeft: "2.9px",
