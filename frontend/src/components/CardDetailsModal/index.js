@@ -51,7 +51,7 @@ const Row = ({ label, children }) => (
   </div>
 );
 
-const CardDetailsModal = ({ open, onClose, ticket, onChanged, onOpenTicket }) => {
+const CardDetailsModal = ({ open, onClose, ticket, onChanged, onOpenTicket, onChat }) => {
   const [full, setFull] = useState(null);
   const [fields, setFields] = useState([]);
   const [conversion, setConversion] = useState(null);
@@ -288,6 +288,17 @@ const CardDetailsModal = ({ open, onClose, ticket, onChanged, onOpenTicket }) =>
         </Button>
       </DialogContent>
       <DialogActions>
+        {/* Conversar sem sair do quadro. "Abrir atendimento" continua ao lado
+            para quem precisa da tela cheia — fila, tags, encerramento. */}
+        {!!onChat && (
+          <Button
+            onClick={() => onChat(t.id || ticket.id)}
+            color="primary"
+            variant="contained"
+          >
+            Conversar
+          </Button>
+        )}
         <Button
           onClick={() => onOpenTicket && onOpenTicket(t.uuid || ticket.uuid)}
           color="primary"

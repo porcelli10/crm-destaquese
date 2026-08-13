@@ -834,6 +834,45 @@ Google recusa com `redirect_uri_mismatch` antes de chegar no nosso código.
 
 ---
 
+## Kanban — conversar com o lead sem sair do quadro (2026-08-13)
+
+Botão **"Conversar"** no card (e no modal de detalhes) abre
+`components/KanbanChatDrawer`: uma gaveta à direita com a conversa daquele
+lead, onde dá para responder — sem ir para Atendimentos.
+
+**Não reimplementa nada.** A lista é o `MessagesList` de sempre e o envio é o
+`MessageInputCustom` de sempre — os mesmos da tela de Atendimentos. Uma segunda
+implementação de renderizar ou enviar divergiria em anexo, áudio, resposta
+citada, `ack` e autoria, e a divergência apareceria como "pelo Kanban a
+mensagem sai diferente". O que existe de novo é só a casca: gaveta,
+carregamento do ticket e socket.
+
+**Gaveta, e não modal:** o quadro continua visível ao lado. Quem responde um
+lead no Kanban está olhando a coluna em que ele está; cobrir tudo com um
+diálogo tiraria o contexto que motivou abrir a conversa.
+
+**`TicketMessagesDialog` continua somente leitura, e não foi tocado.** Ele é o
+"espiar" da lista de atendimentos (ícone de olho), usado para ver conversa que
+não é sua. Acrescentar o campo de digitar ali mudaria o comportamento daquela
+tela — são intenções diferentes com as mesmas peças.
+
+Três detalhes:
+
+1. **`joinChatBox` é obrigatório** no socket, senão a conversa só atualiza ao
+   reabrir a gaveta.
+2. **Fora de `open`, o campo se desabilita sozinho** — mas campo cinza sem
+   explicação é o pior dos mundos. A gaveta escreve o motivo: "aguardando"
+   ganha o botão **"Aceitar e responder"** (`PUT /tickets/:id` com
+   `status: open` + `userId`, o mesmo do botão Aceitar da lista); "encerrado"
+   manda reabrir em Atendimentos.
+3. **No canal oficial a gaveta mostra o `ConversationWindow`** (a janela de
+   24h). Sem ele o atendente digita e só descobre o bloqueio no erro.
+
+O id do ticket sai para uma variável (`ticketAberto`) antes do array de
+dependências: `ticket?.id` ali não é checável estaticamente e reassinaria o
+socket a cada atualização do objeto — inclusive as que o próprio socket
+provoca. Mesma armadilha de laço infinito do `TicketsManagerTabs` e da Agenda.
+
 ## Kanban — modelos de pipeline (2026-08-13)
 
 Botão **"Usar um modelo"** na barra do Kanban (só admin): um clique cria as

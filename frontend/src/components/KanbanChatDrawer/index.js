@@ -1,0 +1,289 @@
+import React, { useCallback, useContext, useEffect, useState } from "react";
+import { useHistory } from "react-router-dom";
+
+import { makeStyles } from "@material-ui/core/styles";
+import Drawer from "@material-ui/core/Drawer";
+import IconButton from "@material-ui/core/IconButton";
+import Button from "@material-ui/core/Button";
+import Avatar from "@material-ui/core/Avatar";
+import Tooltip from "@material-ui/core/Tooltip";
+import CircularProgress from "@material-ui/core/CircularProgress";
+import CloseIcon from "@material-ui/icons/Close";
+import OpenInNewIcon from "@material-ui/icons/OpenInNewOutlined";
+
+import { toast } from "react-toastify";
+
+import api from "../../services/api";
+import toastError from "../../errors/toastError";
+import MessagesList from "../MessagesList";
+import MessageInput from "../MessageInputCustom";
+import ConversationWindow from "../ConversationWindow";
+import { ReplyMessageProvider } from "../../context/ReplyingMessage/ReplyingMessageContext";
+import { AuthContext } from "../../context/Auth/AuthContext";
+import { SocketContext } from "../../context/Socket/SocketContext";
+
+const LARGURA = 440;
+
+const useStyles = makeStyles((theme) => ({
+  paper: {
+    width: LARGURA,
+    maxWidth: "100vw",
+    display: "flex",
+    flexDirection: "column",
+    backgroundColor: theme.palette.superficie,
+  },
+  cabecalho: {
+    display: "flex",
+    alignItems: "center",
+    gap: theme.spacing(1),
+    padding: theme.spacing(1, 1.5),
+    borderBottom: `1px solid ${theme.palette.chromeBorder}`,
+    flexShrink: 0,
+  },
+  avatar: { width: 36, height: 36 },
+  nome: {
+    flex: 1,
+    minWidth: 0,
+    fontSize: "0.875rem",
+    fontWeight: 700,
+    color: theme.palette.text.primary,
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+  },
+  numero: {
+    fontSize: "0.6875rem",
+    color: theme.palette.text.secondary,
+    fontVariantNumeric: "tabular-nums",
+  },
+  /*
+   * O miolo precisa de `minHeight: 0` e `overflow: hidden`: sem isso o
+   * MessagesList (que rola por dentro) empurra o campo de digitar para fora da
+   * gaveta. É a mesma armadilha de flexbox já documentada no Kanban e nas O.S.
+   */
+  corpo: {
+    flex: 1,
+    minHeight: 0,
+    display: "flex",
+    flexDirection: "column",
+    overflow: "hidden",
+  },
+  centro: {
+    flex: 1,
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  aviso: {
+    padding: theme.spacing(1.5),
+    borderTop: `1px solid ${theme.palette.chromeBorder}`,
+    fontSize: "0.75rem",
+    color: theme.palette.text.secondary,
+    textAlign: "center",
+  },
+}));
+
+/**
+ * Conversa com o lead sem sair do Kanban.
+ *
+ * ## Não reimplementa nada
+ *
+ * A lista de mensagens é o `MessagesList` de sempre e o envio é o
+ * `MessageInputCustom` de sempre — os mesmos que a tela de Atendimentos usa.
+ * Uma segunda implementação de renderizar ou enviar mensagem divergiria em
+ * anexo, áudio, resposta citada, `ack`, autoria... e a divergência apareceria
+ * como "pelo Kanban a mensagem sai diferente".
+ *
+ * O que existe aqui de novo é só a casca: a gaveta, o carregamento do ticket e
+ * o socket.
+ *
+ * ## Gaveta, e não modal
+ *
+ * O quadro continua visível ao lado. Quem responde um lead no Kanban está
+ * olhando a coluna em que ele está — cobrir o quadro inteiro com um diálogo
+ * tiraria justamente o contexto que levou a pessoa a abrir a conversa.
+ */
+const KanbanChatDrawer = ({ open, ticketId, onClose, onTicketChanged }) => {
+  const classes = useStyles();
+  const history = useHistory();
+
+  const { user } = useContext(AuthContext);
+  const socketManager = useContext(SocketContext);
+
+  const [ticket, setTicket] = useState(null);
+  const [carregando, setCarregando] = useState(false);
+  const [aceitando, setAceitando] = useState(false);
+
+  const buscar = useCallback(async () => {
+    if (!ticketId) return;
+    setCarregando(true);
+    try {
+      const { data } = await api.get(`/tickets/${ticketId}`);
+      setTicket(data);
+    } catch (err) {
+      toastError(err);
+      onClose();
+    } finally {
+      setCarregando(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ticketId]);
+
+  useEffect(() => {
+    if (!open) {
+      // Limpa ao fechar: sem isso, abrir o próximo card mostraria por um
+      // instante a conversa do anterior.
+      setTicket(null);
+      return;
+    }
+    buscar();
+  }, [open, buscar]);
+
+  /*
+   * O id sai para uma variável própria em vez de `ticket?.id` dentro do array
+   * de dependências. Expressão complexa ali não é checável estaticamente, e no
+   * efeito abaixo ela reassinaria o socket a cada atualização do objeto
+   * `ticket` — inclusive as que o próprio socket provoca. É a mesma armadilha
+   * de laço infinito já documentada no `TicketsManagerTabs` e na Agenda.
+   */
+  const ticketAberto = ticket?.id;
+
+  useEffect(() => {
+    if (!open || !ticketAberto) return undefined;
+
+    const companyId = localStorage.getItem("companyId");
+    const socket = socketManager.getSocket(companyId);
+
+    // `joinChatBox` é o que faz as mensagens novas deste ticket chegarem —
+    // sem ele a conversa só atualizaria ao reabrir a gaveta.
+    socket.on("ready", () => socket.emit("joinChatBox", `${ticketAberto}`));
+    socket.emit("joinChatBox", `${ticketAberto}`);
+
+    const aoAtualizar = (data) => {
+      if (data.action === "update" && data.ticket?.id === ticketAberto) {
+        setTicket((atual) => ({ ...atual, ...data.ticket }));
+      }
+    };
+
+    socket.on(`company-${companyId}-ticket`, aoAtualizar);
+
+    return () => {
+      socket.off(`company-${companyId}-ticket`, aoAtualizar);
+    };
+  }, [open, ticketAberto, socketManager]);
+
+  const aceitar = async () => {
+    setAceitando(true);
+    try {
+      await api.put(`/tickets/${ticket.id}`, {
+        status: "open",
+        userId: user?.id
+      });
+      toast.success("Atendimento aceito. Agora você pode responder.");
+      await buscar();
+      if (onTicketChanged) onTicketChanged();
+    } catch (err) {
+      toastError(err);
+    } finally {
+      setAceitando(false);
+    }
+  };
+
+  const contato = ticket?.contact || {};
+  const podeResponder = ticket?.status === "open";
+
+  return (
+    <Drawer
+      anchor="right"
+      open={open}
+      onClose={onClose}
+      classes={{ paper: classes.paper }}
+    >
+      <div className={classes.cabecalho}>
+        <Avatar src={contato.profilePicUrl} className={classes.avatar} />
+        <div className={classes.nome}>
+          {contato.name || "Contato"}
+          <div className={classes.numero}>{contato.number}</div>
+        </div>
+        {!!ticket && (
+          <Tooltip title="Abrir em Atendimentos">
+            <IconButton
+              size="small"
+              aria-label="Abrir este atendimento na tela de Atendimentos"
+              onClick={() => history.push(`/tickets/${ticket.uuid || ticket.id}`)}
+            >
+              <OpenInNewIcon fontSize="small" />
+            </IconButton>
+          </Tooltip>
+        )}
+        <IconButton size="small" aria-label="Fechar conversa" onClick={onClose}>
+          <CloseIcon fontSize="small" />
+        </IconButton>
+      </div>
+
+      <div className={classes.corpo}>
+        {carregando && (
+          <div className={classes.centro}>
+            <CircularProgress size={24} />
+          </div>
+        )}
+
+        {!carregando && ticket && (
+          <ReplyMessageProvider>
+            <MessagesList
+              ticket={ticket}
+              ticketId={ticket.id}
+              isGroup={ticket.isGroup}
+            />
+
+            {/* No canal oficial a janela de 24h decide se dá para responder;
+                sem este aviso o atendente digita e só descobre no erro. */}
+            {ticket?.whatsapp?.channel === "official" && (
+              <ConversationWindow ticket={ticket} />
+            )}
+
+            {podeResponder ? (
+              <MessageInput
+                ticketId={ticket.id}
+                ticketStatus={ticket.status}
+                contactId={contato.id}
+                contactName={contato.name}
+              />
+            ) : (
+              /*
+               * O campo do MessageInput se desabilita sozinho fora de "open",
+               * mas um campo cinza sem explicação é o pior dos dois mundos.
+               * Aqui a razão fica escrita, com a saída ao lado.
+               */
+              <div className={classes.aviso}>
+                {ticket.status === "pending" ? (
+                  <>
+                    Este atendimento está aguardando e ainda não é seu.
+                    <div style={{ marginTop: 8 }}>
+                      <Button
+                        size="small"
+                        variant="contained"
+                        color="primary"
+                        disabled={aceitando}
+                        onClick={aceitar}
+                      >
+                        Aceitar e responder
+                      </Button>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    Este atendimento está encerrado. Reabra em Atendimentos para
+                    voltar a responder.
+                  </>
+                )}
+              </div>
+            )}
+          </ReplyMessageProvider>
+        )}
+      </div>
+    </Drawer>
+  );
+};
+
+export default KanbanChatDrawer;

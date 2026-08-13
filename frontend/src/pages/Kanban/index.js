@@ -35,6 +35,7 @@ import ColumnConfigModal from "../../components/ColumnConfigModal";
 import KanbanTemplateModal from "../../components/KanbanTemplateModal";
 import ViewWeekOutlinedIcon from "@material-ui/icons/ViewWeekOutlined";
 import CardDetailsModal from "../../components/CardDetailsModal";
+import KanbanChatDrawer from "../../components/KanbanChatDrawer";
 import EventOutlinedIcon from "@material-ui/icons/EventOutlined";
 import PersonOutlineOutlinedIcon from "@material-ui/icons/PersonOutlineOutlined";
 import AccessTimeOutlinedIcon from "@material-ui/icons/AccessTimeOutlined";
@@ -281,6 +282,20 @@ const useStyles = makeStyles((theme) => ({
     borderRadius: "8px",
     cursor: "pointer",
   },
+  /*
+   * "Ver detalhes" recua para secundário porque agora divide a linha com
+   * "Conversar". Duas ações cheias lado a lado no card competiriam entre si, e
+   * a que interessa no dia a dia é falar com o lead.
+   */
+  buttonSecundario: {
+    background: "transparent",
+    border: `1px solid ${theme.palette.borda}`,
+    padding: "8px 12px",
+    color: theme.palette.text.secondary,
+    fontWeight: 600,
+    borderRadius: "8px",
+    cursor: "pointer",
+  },
   colorField: {
     width: 64,
     minWidth: 64,
@@ -423,6 +438,9 @@ const Kanban = () => {
   // Detalhes do card (modal ao clicar no card)
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [detailsTicket, setDetailsTicket] = useState(null);
+
+  // Conversa com o lead sem sair do quadro.
+  const [chatTicketId, setChatTicketId] = useState(null);
 
   // Valor do negócio (por card)
   const [valueOpen, setValueOpen] = useState(false);
@@ -823,17 +841,27 @@ const Kanban = () => {
             </div>
           )}
 
-          <button
-            className={classes.button}
-            style={{ marginTop: 8 }}
-            onClick={(e) => {
-              e.stopPropagation();
-              setDetailsTicket(ticket);
-              setDetailsOpen(true);
-            }}
-          >
-            Ver detalhes
-          </button>
+          <div style={{ display: "flex", gap: 6, marginTop: 8 }}>
+            <button
+              className={classes.button}
+              onClick={(e) => {
+                e.stopPropagation();
+                setChatTicketId(ticket.id);
+              }}
+            >
+              Conversar
+            </button>
+            <button
+              className={classes.buttonSecundario}
+              onClick={(e) => {
+                e.stopPropagation();
+                setDetailsTicket(ticket);
+                setDetailsOpen(true);
+              }}
+            >
+              Ver detalhes
+            </button>
+          </div>
         </div>
       ),
       title: ticket.contact.name,
@@ -1142,6 +1170,14 @@ const Kanban = () => {
         <MenuItem onClick={handleDuplicateColumn}>Duplicar coluna</MenuItem>
       </Menu>
 
+      {/* Conversa com o lead, sem sair do quadro */}
+      <KanbanChatDrawer
+        open={Boolean(chatTicketId)}
+        ticketId={chatTicketId}
+        onClose={() => setChatTicketId(null)}
+        onTicketChanged={() => fetchTags()}
+      />
+
       {/* Modal: modelos de pipeline (cria as colunas de uma vez) */}
       <KanbanTemplateModal
         open={templateOpen}
@@ -1166,6 +1202,10 @@ const Kanban = () => {
         ticket={detailsTicket}
         onChanged={() => fetchTickets(jsonString)}
         onOpenTicket={(uuid) => handleCardClick(uuid)}
+        onChat={(id) => {
+          setDetailsOpen(false);
+          setChatTicketId(id);
+        }}
       />
 
       {/* Dialog: Valor do negócio */}
