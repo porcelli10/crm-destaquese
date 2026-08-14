@@ -94,12 +94,23 @@ const ListTicketsServiceKanban = async ({
 
   // Inclui os atendimentos FINALIZADOS ("closed") no board: encerrar o
   // atendimento não pode fazer o card sumir da pipeline. Ele permanece na
-  // coluna onde estava — ou em "Aberto", se não estava em nenhuma. Nesta
-  // operação a IA mantém os atendimentos abertos e fechar é raro, então não há
-  // risco de inundar "Aberto" com histórico.
+  // coluna onde estava — ou em "Aberto", se não estava em nenhuma.
+  //
+  // Mas conversa IMPORTADA do celular fica de fora. O `closed` entrou aqui na
+  // premissa de que "fechar é raro nesta operação"; a importação do histórico
+  // (Coexistência) a derrubou de vez, trazendo 6.379 atendimentos fechados de
+  // uma vez — nenhum deles com etiqueta, ou seja, todos empilhados na coluna
+  // padrão. Medido em 2026-08-14: o quadro de um cliente foi de 107 para 4.113
+  // cards, e o `react-trello` monta um nó de DOM por card.
+  //
+  // O critério é o mesmo dos Relatórios e do Dashboard: histórico importado
+  // não é trabalho em andamento. E compõe com a limpeza da marca — no instante
+  // em que a conversa volta a ser real, `importedHistory` vira false e o card
+  // aparece no quadro normalmente.
   whereCondition = {
     ...whereCondition,
-    status: { [Op.in]: ["pending", "open", "closed"] }
+    status: { [Op.in]: ["pending", "open", "closed"] },
+    importedHistory: false
   };
 
   if (searchParam) {
