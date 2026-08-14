@@ -33,7 +33,12 @@ const FindOrCreateTicketService = async (
   });
 
   if (ticket) {
-    await ticket.update({ unreadMessages, whatsappId });
+    // `importedHistory: false` porque chegar aqui significa que uma mensagem
+    // REAL caiu neste atendimento — a importação do histórico não passa por
+    // este serviço, de propósito. Um ticket que nasceu da importação e voltou
+    // a conversar é atendimento de verdade, e continuar marcado o deixaria
+    // fora dos Relatórios e do Dashboard para sempre.
+    await ticket.update({ unreadMessages, whatsappId, importedHistory: false });
   }
 
   // Ticket estava fechado e o cliente enviou mensagem novamente: reabre em

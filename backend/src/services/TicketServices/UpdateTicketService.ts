@@ -279,7 +279,13 @@ const UpdateTicketService = async ({
       userId,
       whatsappId,
       chatbot,
-      queueOptionId
+      queueOptionId,
+      // Alguém mexeu no atendimento (aceitou, transferiu, respondeu): ele
+      // deixou de ser só uma conversa importada do celular. Sem isto, um
+      // atendimento real ficaria fora dos Relatórios e do Dashboard só porque
+      // começou como histórico — e o erro cresceria sozinho, um por cliente
+      // que voltasse a escrever.
+      importedHistory: false
     });
 
     await ticket.reload();
