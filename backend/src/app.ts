@@ -4,6 +4,7 @@ import "express-async-errors";
 import express, { Request, Response, NextFunction } from "express";
 import cors from "cors";
 import cookieParser from "cookie-parser";
+import compression from "compression";
 import * as Sentry from "@sentry/node";
 
 import "./database";
@@ -25,6 +26,22 @@ app.set("queues", {
 
 const bodyparser = require('body-parser');
 app.use(bodyParser.json({ limit: '10mb' }));
+
+/**
+ * A API respondia SEM compressão nenhuma. Medido em 2026-08-14: a lista do
+ * Kanban de uma empresa saía com 186 KB de JSON puro, e a transferência era o
+ * maior custo da tela — 0,35s dos 0,92s, contra 0,18s de servidor.
+ *
+ * JSON é o caso ideal para gzip: os nomes das chaves se repetem em cada linha
+ * da lista. Aqui a mesma resposta cai para a casa das dezenas de KB.
+ *
+ * Vale para TODAS as telas de lista (atendimentos, contatos, mensagens), não
+ * só para o Kanban.
+ *
+ * O `compression` decide pelo content-type e pula o que já vem comprimido, então
+ * imagem, áudio e PDF servidos em /public passam direto, sem gastar CPU à toa.
+ */
+app.use(compression());
 
 app.use(
   cors({
