@@ -256,6 +256,35 @@ const ListTicketsServiceKanban = async ({
 
   const { count, rows: tickets } = await Ticket.findAndCountAll({
     where: whereCondition,
+    // Só o que o card mostra. Sem esta lista o Sequelize traz as ~30 colunas do
+    // ticket, e as que o Kanban nunca usa (`dataWebhook`, `flowWebhook`,
+    // `lastFlowId`, `hashFlowId`, `typebotSessionId`, `promptId`,
+    // `integrationId`, `amountUsedBotQueues`, `chatbot`…) eram metade dos
+    // 960 bytes que cada card custava. O tempo daqui é de REDE: medido em
+    // 2026-08-14, o servidor respondia em 0,18 s e a transferência levava
+    // 0,47 s.
+    //
+    // **As chaves estrangeiras são obrigatórias nesta lista** — é por
+    // `contactId`, `queueId`, `userId` e `whatsappId` que o Sequelize liga os
+    // includes. Sem elas os includes voltam nulos, e o `id` é o que amarra as
+    // etiquetas (belongsToMany). Mesma armadilha já documentada nos Relatórios
+    // e no quadro de O.S.
+    attributes: [
+      "id",
+      "uuid",
+      "status",
+      "lastMessage",
+      "value",
+      "isGroup",
+      "unreadMessages",
+      "createdAt",
+      "updatedAt",
+      "contactId",
+      "queueId",
+      "userId",
+      "whatsappId",
+      "companyId"
+    ],
     include: includeCondition,
     distinct: true,
     order: [["updatedAt", "DESC"]],

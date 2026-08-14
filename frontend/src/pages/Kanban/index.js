@@ -60,6 +60,57 @@ const DEFAULT_CARD_FIELDS = {
   lastMessage: false,
 };
 
+/**
+ * Monta o conteúdo do card só quando ele chega perto da tela.
+ *
+ * O `react-trello` cria um card por ticket, e o conteúdo de cada um é uma
+ * árvore JSX com número, valor, etiquetas, atendente e dois botões. Numa coluna
+ * com centenas de cards, montar tudo de uma vez é trabalho jogado fora: o
+ * usuário vê meia dúzia.
+ *
+ * `render` é uma FUNÇÃO, não JSX pronto — se fosse JSX, os elementos já teriam
+ * sido criados antes de chegar aqui e o adiamento não existiria.
+ *
+ * Depois de aparecer uma vez, **não desmonta**: sair e voltar rolando faria o
+ * card piscar, e o trabalho de montar já foi pago.
+ *
+ * O `rootMargin` de 300px faz o card se montar antes de entrar no campo de
+ * visão, então na rolagem normal ninguém vê o espaço reservado.
+ *
+ * Isto é diferente do `content-visibility: auto` que já está no CSS: aquele
+ * poupa layout e pintura de quem está fora da tela, mas o React já montou tudo.
+ */
+const CardSobRolagem = ({ render, alturaEstimada = 150 }) => {
+  const marcador = useRef(null);
+  const [visivel, setVisivel] = useState(false);
+
+  useEffect(() => {
+    if (visivel) return undefined;
+
+    const el = marcador.current;
+    if (!el) return undefined;
+
+    // Navegador sem IntersectionObserver mostra tudo, como antes.
+    if (typeof IntersectionObserver === "undefined") {
+      setVisivel(true);
+      return undefined;
+    }
+
+    const observador = new IntersectionObserver(
+      (entradas) => {
+        if (entradas.some((e) => e.isIntersecting)) setVisivel(true);
+      },
+      { rootMargin: "300px 0px" }
+    );
+    observador.observe(el);
+    return () => observador.disconnect();
+  }, [visivel]);
+
+  if (visivel) return render();
+
+  return <div ref={marcador} style={{ minHeight: alturaEstimada }} />;
+};
+
 const CHANNEL_LABEL = {
   iasolution: "iaSolution",
   official: "Oficial",
@@ -175,6 +226,12 @@ const useStyles = makeStyles((theme) => ({
     ".react-trello-lane": {
       overflow: "hidden !important",
       paddingBottom: 8,
+      // A altura é medida depois do primeiro render e chega por variável CSS,
+      // não pelo `style` de cada coluna. Estando no `style`, ela obrigava a
+      // remontar TODAS as colunas e todos os cards só para ajustar um número —
+      // o quadro inteiro era construído duas vezes a cada abertura.
+      height: "var(--altura-coluna, auto)",
+      maxHeight: "var(--altura-coluna, none)",
     },
 
     // 3) O elemento que rola e o filho da coluna que CONTEM a lista.
@@ -718,6 +775,8 @@ const Kanban = () => {
       id: ticket.id.toString(),
       label: "Ticket nº " + ticket.id.toString(),
       description: (
+        <CardSobRolagem
+          render={() => (
         <div
           style={{ fontSize: "0.8rem", lineHeight: 1.5, cursor: "pointer" }}
           onClick={() => {
@@ -870,6 +929,8 @@ const Kanban = () => {
             </button>
           </div>
         </div>
+          )}
+        />
       ),
       title: ticket.contact.name,
       draggable: true,
@@ -895,8 +956,6 @@ const Kanban = () => {
           backgroundColor: tom.coluna,
           borderTop: `3px solid ${tom.valor}`,
           color: tom.texto,
-          // Altura em pixels, medida — ver comentário em `alturaColuna`.
-          ...(alturaColuna ? { height: alturaColuna, maxHeight: alturaColuna } : {}),
         },
       },
       ...tags.map((tag) => {
@@ -919,7 +978,6 @@ const Kanban = () => {
             backgroundColor: tom.coluna,
             borderTop: `3px solid ${tag.color || tom.fraco}`,
             color: tom.texto,
-            ...(alturaColuna ? { height: alturaColuna, maxHeight: alturaColuna } : {}),
           },
         };
       }),
@@ -943,11 +1001,12 @@ const Kanban = () => {
 
   useEffect(() => {
     popularCards();
-    // `alturaColuna` entra aqui porque ela é medida DEPOIS do primeiro render:
-    // sem essa dependência as colunas ficariam com a altura 0 do estado inicial
-    // e nunca seriam remontadas com o valor real.
+    // `alturaColuna` NÃO entra aqui: ela chega às colunas por variável CSS
+    // (ver `--altura-coluna` no makeStyles). Enquanto estava no `style` de cada
+    // coluna, ela precisava desta dependência — e o quadro inteiro, com todos
+    // os cards, era reconstruído uma segunda vez logo depois de abrir.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tags, tickets, cardFields, buscaAplicada, alturaColuna]);
+  }, [tags, tickets, cardFields, buscaAplicada]);
 
   // ATENÇÃO react-trello chama onCardMoveAcrossLanes(fromLaneId, toLaneId, cardId).
   // Portanto os nomes abaixo estão "trocados" em relação ao real:
@@ -1136,7 +1195,13 @@ const Kanban = () => {
         </Tooltip>
       </div>
 
-      <div className={classes.boardWrap} ref={boardWrapRef}>
+      <div
+        className={classes.boardWrap}
+        ref={boardWrapRef}
+        // A altura medida entra por variável CSS. Trocar uma variável repinta;
+        // trocá-la dentro do `style` das colunas remontava o quadro inteiro.
+        style={alturaColuna ? { "--altura-coluna": `${alturaColuna}px` } : undefined}
+      >
         <Board
           data={file}
           draggable
