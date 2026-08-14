@@ -31,10 +31,20 @@ const PedirDadosDoAppService = async (whatsapp: Whatsapp): Promise<void> => {
 
   // Pedir de novo não recupera o que o primeiro pedido não trouxe, e gastaria
   // a única chance daquele onboarding.
-  if (
-    whatsapp.historySyncStatus &&
-    whatsapp.historySyncStatus !== HISTORICO.NAO_PEDIDO
-  ) {
+  //
+  // **`falhou` NÃO entra nesta lista, de propósito.** Ele significa que a Meta
+  // recusou a chamada (400, rede, token sem escopo) — ou seja, o pedido nunca
+  // chegou a ser aceito e a chance única continua intacta. Tratá-lo como
+  // definitivo trancaria a porta por causa de uma falha transitória, e a
+  // janela de 24h passaria sem que ninguém pudesse tentar de novo.
+  const ESTADOS_DEFINITIVOS: string[] = [
+    HISTORICO.PEDIDO,
+    HISTORICO.RECEBIDO,
+    HISTORICO.RECUSADO,
+    HISTORICO.EXPIRADO
+  ];
+
+  if (ESTADOS_DEFINITIVOS.includes(whatsapp.historySyncStatus)) {
     logger.info(
       `Histórico: conexão ${whatsapp.id} já está em "${whatsapp.historySyncStatus}" — nada a pedir`
     );
