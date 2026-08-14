@@ -13,6 +13,7 @@ import FindOrCreateTicketService from "../TicketServices/FindOrCreateTicketServi
 import CreateMessageService from "../MessageServices/CreateMessageService";
 import DispatchOfficialIntegration from "../WABAServices/DispatchOfficialIntegration";
 import isSafePublicUrl from "../../helpers/isSafePublicUrl";
+import { comRetentativaDeRede } from "../../helpers/retentativaDeRede";
 import { fetchInstagramProfile } from "./instagramApi";
 
 const publicFolder = path.resolve(__dirname, "..", "..", "..", "public");
@@ -94,28 +95,34 @@ const downloadAndStoreMedia = async (
     return null;
   }
 
-  try {
-    const response = await axios.get(url, {
-      responseType: "arraybuffer",
-      timeout: 60000
-    });
+  // A retentativa é a mesma do canal oficial (`comRetentativaDeRede`), e pelo
+  // mesmo motivo: falha de rede aqui perde o anexo para sempre. A checagem de
+  // SSRF fica FORA dela — URL recusada é decisão nossa, não falha transitória,
+  // e repetir só repetiria o mesmo "não".
+  return comRetentativaDeRede(
+    async () => {
+      const response = await axios.get(url, {
+        responseType: "arraybuffer",
+        timeout: 60000
+      });
 
-    const contentType = String(response.headers["content-type"] || "");
-    const mimeType = contentType.split(";")[0] || "application/octet-stream";
-    const ext = mimeExtension(mimeType) || "bin";
-    const fileName = `${new Date().getTime()}_ig.${ext}`;
+      const contentType = String(response.headers["content-type"] || "");
+      const mimeType = contentType.split(";")[0] || "application/octet-stream";
+      const ext = mimeExtension(mimeType) || "bin";
+      const fileName = `${new Date().getTime()}_ig.${ext}`;
 
-    if (!fs.existsSync(publicFolder)) {
-      fs.mkdirSync(publicFolder, { recursive: true });
-    }
-    fs.writeFileSync(path.join(publicFolder, fileName), Buffer.from(response.data));
+      if (!fs.existsSync(publicFolder)) {
+        fs.mkdirSync(publicFolder, { recursive: true });
+      }
+      fs.writeFileSync(
+        path.join(publicFolder, fileName),
+        Buffer.from(response.data)
+      );
 
-    return { fileName, mimeType };
-  } catch (err) {
-    Sentry.captureException(err);
-    logger.error(`Erro ao baixar mídia do Instagram (${url}): ${err}`);
-    return null;
-  }
+      return { fileName, mimeType };
+    },
+    { descricao: `Download da mídia do Instagram (${url})` }
+  );
 };
 
 /**

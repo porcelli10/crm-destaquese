@@ -71,6 +71,81 @@ Roda um stack **separado** com o mesmo código, servindo `crm-destaquese.destaqu
 
 ---
 
+## As mídias vivem num bind mount (2026-08-14)
+
+```yaml
+  backend:
+    volumes:
+      - /opt/crm-destaquese-media:/app/public
+```
+
+**A pasta fica FORA de `/opt/atendimento_destaque_se`**, de propósito: dentro do
+repositório ela aparece como untracked, e um `git clean -fd` num troubleshooting
+apagaria todas as imagens de uma vez — a mesma perda que o mount existe para
+impedir. Mídia não é código e não tem por que morar numa árvore de trabalho do
+git.
+
+Toda mídia recebida e enviada (foto, áudio, vídeo, PDF, logo da O.S.) é gravada
+em `public/` pelo `config/upload.ts`, e o `Message.mediaUrl` guarda **só o nome
+do arquivo** — quem monta a URL é o getter do model
+(`${BACKEND_URL}/public/<arquivo>`). Se o arquivo some, a mensagem continua no
+banco apontando para o vazio.
+
+**Até 2026-08-14 o serviço backend não tinha volume nenhum**, então `public/`
+morava na camada gravável do container: **todo `service update --force`
+apagava o histórico inteiro de mídia**. Medido no dia da correção: o banco
+tinha 5.059 mensagens com mídia e restavam **270 arquivos** — 4.792 perdidos
+(94,7%), tudo o que era anterior ao último deploy. Os 4.792 não voltam; os
+containers antigos já tinham sido removidos e o banco não guarda o media id da
+Meta, só o nome local.
+
+O sintoma não parecia infraestrutura: `ModalImageCors` busca a imagem por
+axios, e no 404 a promessa rejeita, `fetching` fica `true` para sempre e o
+componente cai no `imageUrl` cru dentro do `<img>`. **O navegador desenha o
+ícone de imagem quebrada e nada aparece no log** — só mídia antiga falhava, a
+do dia funcionava, e isso lia como "às vezes não carrega".
+
+**Bind mount, não volume nomeado.** Volume nomeado semeia a partir da
+**imagem** (que tem só o `.gitkeep`), não da camada gravável do container em
+pé — criá-lo direto teria levado junto os 270 arquivos que ainda existiam. Por
+isso a ordem foi: `docker cp <container>:/app/public/. <pasta do host>/`
+**primeiro**, depois o `stack deploy`.
+
+Provado no mesmo dia: arquivo gravado pelo container sobreviveu a um
+`service update --force` completo, com o container nascendo com outro id.
+
+**A pasta do host entra no backup.** Ela não está no git nem no `pg_dump`; um
+dump do banco sem ela restaura conversas com todas as imagens quebradas.
+
+### Falha ao baixar a mídia perde a imagem para sempre
+
+`helpers/retentativaDeRede.ts` — **uma** implementação, usada pelo canal
+oficial (`HandleOfficialWebhook`) e pelo Instagram (`HandleInstagramWebhook`).
+
+Quando o download falha, o `mediaUrl` fica vazio e a mensagem é gravada como
+texto: uma imagem sem legenda vira **balão em branco** no meio da conversa. Não
+há segunda chance — a URL da Meta traz `ext=` com validade de ~5 min e o
+`mediaId` não é guardado em lugar nenhum. O único rastro é uma linha no log.
+
+Media em produção em 2026-08-14: **2 perdas por dia**, todas `AggregateError`
+alcançando o `lookaside.fbsbx.com` — falha de rede, o tipo que a tentativa
+seguinte resolve. Daí 3 tentativas, com 0,5s e 1,5s de espera.
+
+- **A espera é curta porque a URL expira.** Não adianta tentar de novo tarde.
+- **A URL é resolvida de novo a cada tentativa** (`getOfficialMediaUrl`), nunca
+  reaproveitada: se a anterior venceu, insistir nela falharia sempre.
+- **4xx não é retentado** (menos 408 e 429): mídia apagada ou token sem acesso
+  responde a mesma coisa na segunda vez, e insistir gasta a janela. Erro **sem
+  resposta HTTP** é o oposto — é justamente o caso que a retentativa cobre.
+- **A checagem de SSRF do Instagram fica FORA da retentativa.** URL recusada é
+  decisão nossa, não falha transitória.
+- Isso não trava o webhook: o `OfficialWebhookController` responde 200 à Meta
+  **antes**, e processa fora da requisição.
+
+14 testes em `helpers/__tests__/retentativaDeRede.spec.ts`.
+
+---
+
 ## Processo de deploy
 
 ### 0. Backup antes (as migrations rodam sozinhas no start do backend)
@@ -79,6 +154,10 @@ Roda um stack **separado** com o mesmo código, servindo `crm-destaquese.destaqu
 mkdir -p /root/backups
 docker exec $(docker ps -q -f name=crm-destaquese_postgres) \
   pg_dump -U postgres -d atendimento_destaque_se > /root/backups/atende-$(date +%Y%m%d-%H%M%S).sql
+
+# As mídias NÃO estão no dump — ver a seção do bind mount acima
+tar czf /root/backups/public-$(date +%Y%m%d-%H%M%S).tar.gz \
+  -C /opt crm-destaquese-media
 
 # Rollback da imagem: tagueie a atual antes de sobrescrever
 docker tag crm-destaquese-backend:latest  crm-destaquese-backend:rollback-$(date +%Y%m%d)

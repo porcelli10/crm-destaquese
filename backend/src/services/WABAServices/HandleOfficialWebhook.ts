@@ -10,6 +10,7 @@ import Message from "../../models/Message";
 import CreateOrUpdateContactService from "../ContactServices/CreateOrUpdateContactService";
 import FindOrCreateTicketService from "../TicketServices/FindOrCreateTicketService";
 import { AUTOR_CELULAR, camposDoAutor } from "../../helpers/autorDaMensagem";
+import { comRetentativaDeRede } from "../../helpers/retentativaDeRede";
 import CreateMessageService from "../MessageServices/CreateMessageService";
 import {
   downloadOfficialMedia,
@@ -75,30 +76,32 @@ const parseIncomingMessage = (
 
 /**
  * Baixa uma mídia recebida e salva na pasta public. Retorna o nome do arquivo.
+ *
+ * A retentativa é do `comRetentativaDeRede` — o porquê está lá. O que importa
+ * aqui: a URL é resolvida de novo a cada tentativa, e não reaproveitada. Se a
+ * anterior expirou (`ext=`, ~5 min), insistir nela falharia sempre.
  */
 const downloadAndStoreMedia = async (
   whatsapp: Whatsapp,
   mediaId: string
-): Promise<string | null> => {
-  try {
-    const { url, mimeType } = await getOfficialMediaUrl(whatsapp, mediaId);
-    if (!url) return null;
+): Promise<string | null> =>
+  comRetentativaDeRede(
+    async () => {
+      const { url, mimeType } = await getOfficialMediaUrl(whatsapp, mediaId);
+      if (!url) return null;
 
-    const buffer = await downloadOfficialMedia(whatsapp, url);
-    const ext = mimeExtension(mimeType) || "bin";
-    const fileName = `${new Date().getTime()}_${mediaId}.${ext}`;
+      const buffer = await downloadOfficialMedia(whatsapp, url);
+      const ext = mimeExtension(mimeType) || "bin";
+      const fileName = `${new Date().getTime()}_${mediaId}.${ext}`;
 
-    if (!fs.existsSync(publicFolder)) {
-      fs.mkdirSync(publicFolder, { recursive: true });
-    }
-    fs.writeFileSync(path.join(publicFolder, fileName), buffer);
-    return fileName;
-  } catch (err) {
-    Sentry.captureException(err);
-    logger.error(`Erro ao baixar mídia oficial ${mediaId}: ${err}`);
-    return null;
-  }
-};
+      if (!fs.existsSync(publicFolder)) {
+        fs.mkdirSync(publicFolder, { recursive: true });
+      }
+      fs.writeFileSync(path.join(publicFolder, fileName), buffer);
+      return fileName;
+    },
+    { descricao: `Download da mídia oficial ${mediaId}` }
+  );
 
 /**
  * Traduz o status da Cloud API para a escala de `ack` que a CONVERSA usa.
