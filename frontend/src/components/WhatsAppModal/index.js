@@ -450,6 +450,16 @@ const WhatsAppModal = ({ open, onClose, whatsAppId }) => {
       fetchSession();
     }, [whatsAppId]);
 
+    const carregarEstadoDoHistorico = async () => {
+      try {
+        const { data } = await api.get(`/whatsapp/${whatsAppId}/history-sync`);
+        setHistorico(data);
+      } catch (err) {
+        // Informativo: falhar aqui não pode atrapalhar a edição da conexão.
+        setHistorico(null);
+      }
+    };
+
     const handlePedirHistorico = async () => {
       setPedindoHistorico(true);
       try {
@@ -460,6 +470,10 @@ const WhatsAppModal = ({ open, onClose, whatsAppId }) => {
         );
       } catch (err) {
         toastError(err);
+        // O botão pode estar velho: o pedido automático da criação roda em
+        // paralelo, e o estado muda embaixo de um modal já aberto. Recarregar
+        // faz o botão sumir sozinho em vez de continuar convidando ao clique.
+        await carregarEstadoDoHistorico();
       }
       setPedindoHistorico(false);
     };
@@ -473,15 +487,8 @@ const WhatsAppModal = ({ open, onClose, whatsAppId }) => {
         setHistorico(null);
         return;
       }
-      (async () => {
-        try {
-          const { data } = await api.get(`/whatsapp/${whatsAppId}/history-sync`);
-          setHistorico(data);
-        } catch (err) {
-          // Informativo: falhar aqui não pode atrapalhar a edição da conexão.
-          setHistorico(null);
-        }
-      })();
+      carregarEstadoDoHistorico();
+      // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [whatsAppId]);
 
   useEffect(() => {

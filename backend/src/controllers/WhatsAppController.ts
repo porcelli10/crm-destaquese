@@ -12,7 +12,10 @@ import { deleteInstance } from "../services/UazapiServices/uazapiApi";
 import { stopUazapiPoller } from "../services/UazapiServices/StartUazapiSession";
 import { logger } from "../utils/logger";
 import AppError from "../errors/AppError";
-import EstadoDoHistoricoService from "../services/WABAServices/EstadoDoHistoricoService";
+import EstadoDoHistoricoService, {
+  EstadoDoHistorico
+} from "../services/WABAServices/EstadoDoHistoricoService";
+import { HISTORICO } from "../helpers/historySync";
 import PedirDadosDoAppService from "../services/WABAServices/PedirDadosDoAppService";
 
 interface WhatsappData {
@@ -225,6 +228,26 @@ export const remove = async (
 };
 
 /**
+ * Traduz "não dá para pedir" no motivo exato, porque as atitudes são opostas:
+ * quem já importou vai procurar as conversas na tela; quem perdeu a janela
+ * precisa saber que não adianta tentar de novo.
+ */
+const motivoDeNaoPoderPedir = (estado: EstadoDoHistorico): string => {
+  switch (estado.status) {
+    case HISTORICO.RECEBIDO:
+      return "ERR_HISTORY_ALREADY_IMPORTED";
+    case HISTORICO.PEDIDO:
+      return "ERR_HISTORY_ALREADY_REQUESTED";
+    case HISTORICO.RECUSADO:
+      return "ERR_HISTORY_DECLINED";
+    default:
+      break;
+  }
+  if (!estado.janelaAberta) return "ERR_HISTORY_WINDOW_CLOSED";
+  return "ERR_HISTORY_SYNC_NOT_AVAILABLE";
+};
+
+/**
  * Em que pé está a importação do histórico do app (Coexistência).
  *
  * A tela usa isto para decidir entre mostrar o botão ou explicar por que ele
@@ -266,7 +289,10 @@ export const requestHistorySync = async (
 
   const antes = EstadoDoHistoricoService(whatsapp);
   if (!antes.podePedir) {
-    throw new AppError("ERR_HISTORY_SYNC_NOT_AVAILABLE", 400);
+    // O motivo importa: "já importei" e "não dá mais" levam a atitudes
+    // opostas, e uma mensagem só para os dois casos fez um cliente achar que
+    // a importação tinha falhado quando ela havia acabado de dar certo.
+    throw new AppError(motivoDeNaoPoderPedir(antes), 400);
   }
 
   // Aqui é síncrono, ao contrário da criação: quem clicou está olhando a tela

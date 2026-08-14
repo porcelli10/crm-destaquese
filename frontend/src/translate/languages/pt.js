@@ -1625,7 +1625,15 @@ const messages = {
             "A criação do usuário foi desabilitada pelo administrador.",
         ERR_NO_PERMISSION: "Você não tem permissão para acessar este recurso.",
         ERR_HISTORY_SYNC_NOT_AVAILABLE:
-            "Não é mais possível importar o histórico desta conexão. A Meta só aceita o pedido nas 24 horas seguintes à conexão, e uma vez só.",
+            "Não é possível importar o histórico desta conexão agora.",
+        ERR_HISTORY_ALREADY_IMPORTED:
+            "O histórico desta conexão já foi importado. As conversas antigas estão nos atendimentos de cada contato.",
+        ERR_HISTORY_ALREADY_REQUESTED:
+            "O histórico já foi pedido e está a caminho. As conversas aparecem em alguns minutos.",
+        ERR_HISTORY_DECLINED:
+            "O cliente não autorizou o compartilhamento do histórico na tela de conexão. Não há como pedir de novo.",
+        ERR_HISTORY_WINDOW_CLOSED:
+            "A janela de 24 horas da Meta expirou. O histórico só viria reconectando o número do zero.",
         ERR_DUPLICATED_CONTACT: "Já existe um contato com este número.",
         ERR_NO_SETTING_FOUND: "Nenhuma configuração encontrada com este ID.",
         ERR_NO_CONTACT_FOUND: "Nenhum contato encontrado com este ID.",
