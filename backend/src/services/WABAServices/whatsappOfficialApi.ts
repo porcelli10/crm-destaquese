@@ -268,6 +268,30 @@ export const getOfficialMediaUrl = async (
  * Baixa o conteúdo binário de uma mídia recebida. A URL exige o header de
  * autorização da própria conexão.
  */
+/**
+ * Pede à Meta a sincronização dos dados do app WhatsApp Business
+ * (Coexistência): os contatos (`smb_app_state_sync`) ou o histórico de
+ * mensagens (`history`).
+ *
+ * O resultado NÃO vem nesta resposta — ela só confirma que o pedido foi
+ * aceito. Os dados chegam depois, por webhook, nos fields de mesmo nome, e só
+ * se o cliente tiver aprovado o compartilhamento na tela do Embedded Signup.
+ *
+ * Só pode ser pedido **uma vez** por onboarding, e só dentro das **24h**
+ * seguintes a ele. Por isso quem chama grava o estado antes de perguntar de
+ * novo: um segundo pedido não devolve o que o primeiro perdeu.
+ */
+export const requestSmbAppData = async (
+  whatsapp: Whatsapp,
+  syncType: "smb_app_state_sync" | "history"
+): Promise<void> => {
+  const client = buildClient(whatsapp);
+  await client.post(`/${whatsapp.officialPhoneNumberId}/smb_app_data`, {
+    messaging_product: "whatsapp",
+    sync_type: syncType
+  });
+};
+
 export const downloadOfficialMedia = async (
   whatsapp: Whatsapp,
   mediaUrl: string

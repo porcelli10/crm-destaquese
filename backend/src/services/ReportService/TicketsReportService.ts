@@ -82,7 +82,14 @@ const isDate = (value: any): boolean =>
  */
 const buildWhere = (params: TicketsReportRequest, alias = "Ticket"): string => {
   const t = `"${alias}"`;
-  const parts: string[] = [`${t}."companyId" = ${Number(params.companyId)}`];
+  const parts: string[] = [
+    `${t}."companyId" = ${Number(params.companyId)}`,
+    // Conversa IMPORTADA do app do celular não é atendimento desta operação.
+    // Os tickets nascem sem atendente, e "IA" na tela quer dizer
+    // `userId IS NULL` — contá-los inflaria justamente a métrica pela qual a
+    // operação se mede.
+    `${t}."importedHistory" = false`
+  ];
 
   if (params.status && STATUSES.includes(params.status)) {
     parts.push(`${t}."status" = '${params.status}'`);

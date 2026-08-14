@@ -64,7 +64,7 @@ export default async function DashboardDataService(
     filtered as (
       select t."id", t."createdAt"
       from "Tickets" t
-      where t."companyId" = ${Number(companyId)} ${periodSql("t")}
+      where t."companyId" = ${Number(companyId)} and t."importedHistory" = false ${periodSql("t")}
     ),
     ${messageTimesCtes("filtered")},
     traking as (
@@ -163,7 +163,7 @@ ${messageTimesSelect()},
 
   // Mesma condição de período da CTE `filtered`, agora sobre o ticket do join
   // (`t`) e não sobre as datas do traking.
-  const where = `where tt."companyId" = ${Number(companyId)} ${periodSql("t")}`;
+  const where = `where tt."companyId" = ${Number(companyId)} and t."importedHistory" = false ${periodSql("t")}`;
 
   const replacements: any[] = [companyId, companyId, companyId];
 

@@ -652,6 +652,94 @@ Sync de histórico (`history`) e de contatos (`smb_app_state_sync`) **não** est
 
 ---
 
+## Histórico do WhatsApp na conexão (2026-08-14)
+
+Ao conectar um número por Coexistência, o CRM importa até **180 dias** de
+conversa do app do celular. Conversa importada é **consultável**, não vira
+atendimento.
+
+`PedirDadosDoAppService` (chamado pelo `CreateWhatsAppService`) →
+`POST /{phone-number-id}/smb_app_data` → a Meta devolve por webhook nos fields
+`smb_app_state_sync` (contatos) e `history` (mensagens) →
+`HandleHistorySync` + `GravarMensagemDoHistorico`.
+
+### A janela de 24h é o que manda
+
+**A Meta dá 24h a partir do onboarding, e o pedido é de uma vez só.** Passou,
+o único caminho é offboard + Embedded Signup novo — que desvincula os
+dispositivos do cliente e, como a conexão renasce com **id novo**, deixa os
+tickets antigos órfãos (`Tickets.whatsappId` é `SET NULL`) e racha a conversa
+do mesmo cliente em duas. Em 2026-08-14, 8 das 11 conexões já estavam fora da
+janela — elas ficam sem histórico, e não há contorno.
+
+Por isso o pedido sai **no ato da criação da conexão**, e não num botão que
+alguém aperta depois.
+
+`Whatsapps.historySyncStatus` guarda o que aconteceu (`nao_pedido`, `pedido`,
+`recebido`, `recusado_pelo_cliente`, `expirado`, `falhou`). Existe porque "o
+cliente não tem histórico" tem três causas diferentes e a resposta da API não
+distingue nenhuma: ela só confirma que o pedido foi aceito, **não diz se o
+cliente aprovou** o compartilhamento na tela do Embedded Signup.
+
+### O que a Meta manda, e o que não manda
+
+| | |
+|---|---|
+| Período | 180 dias, em 3 fases (0–1, 1–90, 90–180) |
+| Grupos | **não vêm** |
+| Mídia | só das mensagens dos **últimos 14 dias**; o resto vem como `media_placeholder` |
+| Volume | um único webhook pode descrever **milhares** de mensagens |
+
+### Sete decisões que não são preferência
+
+1. **Contatos ANTES do histórico.** O `thread.id` é só um telefone, sem nome.
+   Invertendo a ordem, seis meses de conversa entram com o número no lugar do
+   nome — e não há segunda chance.
+2. **Caminho de gravação próprio, não o `CreateMessageService`.** Ele emite um
+   evento de socket **por mensagem**; com milhares, o painel de todos os
+   atendentes recebe a enxurrada. Aqui sai **um** aviso por chunk.
+3. **Nunca o `FindOrCreateTicketService`.** Ele reabre em `pending` todo ticket
+   fechado que recebe mensagem — despejaria centenas de conversas antigas na
+   aba Aguardando. Ticket existente é reaproveitado **sem tocar em status nem
+   em `unreadMessages`**; sem ticket, nasce um `closed`.
+4. **`Messages.createdAt` é o do histórico.** O `ListMessagesService` ordena
+   por `createdAt`: com a data de hoje, meio ano de conversa apareceria como
+   se tivesse acontecido agora.
+5. **Nunca `upsert`.** O histórico cobre os últimos dias, que já estão no
+   banco; sobrescrever trocaria o `ack` e o `origin` de mensagem real pelo
+   status histórico — um envio que falhou voltaria a parecer entregue. Id que
+   já existe é **pulado**.
+6. **`Tickets.importedHistory` fica FORA dos Relatórios e do Dashboard.** Os
+   tickets nascem hoje e sem atendente; como "IA" na tela quer dizer
+   `userId IS NULL`, todos seriam contados como atendidos pelo agente,
+   corrompendo justamente a métrica pela qual a operação se mede. É também o
+   que permite desfazer uma importação inteira.
+7. **Sem o fallback de "a única conexão oficial"** que o webhook de mensagens
+   tem. Lá ele existe por causa do botão "Testar" da Meta; aqui, cair na
+   conexão errada gravaria seis meses de conversa de uma empresa dentro de
+   outra, calado.
+
+`ackOficial.ts` — a tradução de status para `ack` saiu do
+`HandleOfficialWebhook` e virou compartilhada, porque o `history_context.status`
+usa MAIÚSCULAS (`READ`, `PLAYED`, `ERROR`) e o webhook de status usa
+minúsculas. Uma segunda escala repetiria o bug de 2026-08-07, que pintava de
+verde mensagem recusada pela operadora.
+
+Mídia sem arquivo aparece como **"Mídia não sincronizada do histórico"** em
+`MessagesList` — inclusive na condição que decide renderizar mídia, senão a
+mensagem apareceria completamente vazia.
+
+31 testes em `services/WABAServices/__tests__/`.
+
+### Sem isto no painel da Meta, nada chega
+
+O app precisa assinar os fields **`history`** e **`smb_app_state_sync`** em
+Webhooks → WhatsApp Business Account. **Acrescentando** — um
+`POST /{app-id}/subscriptions` substitui a lista inteira, e sobrescrever
+`messages`/`smb_message_echoes` derrubaria o recebimento de todos os clientes.
+
+---
+
 ## Relatórios (2026-07-30)
 
 Tela `/reports` — lista de **atendimentos** (tickets) com filtro por período,

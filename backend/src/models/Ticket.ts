@@ -169,6 +169,13 @@ class Ticket extends Model<Ticket> {
 
   @Column(DataType.JSON)
   dataWebhook: {} | null;
+
+  // Atendimento que veio de uma IMPORTAÇÃO de histórico do WhatsApp, não de
+  // uma conversa que aconteceu no CRM. Fica de fora dos Relatórios e do
+  // Dashboard — ver a migration para o porquê.
+  @Default(false)
+  @Column
+  importedHistory: boolean;
 }
 
 export default Ticket;

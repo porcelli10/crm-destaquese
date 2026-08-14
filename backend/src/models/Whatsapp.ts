@@ -112,6 +112,15 @@ class Whatsapp extends Model<Whatsapp> {
   @Column
   officialCoexistence: boolean;
 
+  // Sincronização do histórico do app (Coexistência). Estados possíveis em
+  // `helpers/historySync.ts`. A Meta aceita o pedido uma vez só, e a resposta
+  // não revela se o cliente aprovou — quem conta é o webhook que chega.
+  @Column
+  historySyncStatus: string;
+
+  @Column
+  historySyncRequestedAt: Date;
+
   // Credenciais do canal Hub NotificaMe — usadas quando channel === "hub"
   @Column(DataType.TEXT)
   hubToken: string;

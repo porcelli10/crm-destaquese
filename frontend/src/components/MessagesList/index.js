@@ -280,6 +280,19 @@ const useStyles = makeStyles((theme) => ({
     backgroundColor: "inherit",
     padding: 10,
   },
+
+  // Mídia que veio na importação do histórico do celular sem o arquivo: a Meta
+  // só entrega o arquivo das mensagens dos últimos 14 dias. Dizer isso é melhor
+  // do que um balão vazio, que lê como defeito.
+  midiaNaoSincronizada: {
+    display: "flex",
+    alignItems: "center",
+    gap: 6,
+    padding: "6px 8px",
+    color: theme.palette.tintaFraca,
+    fontSize: 13,
+    fontStyle: "italic",
+  },
 }));
 
 const reducer = (state, action) => {
@@ -489,7 +502,16 @@ const MessagesList = ({ ticket, ticketId, isGroup }) => {
         )
       } else return (<></>)
     }*/
-    else if (message.mediaType === "image") {
+    else if (message.mediaType === "media_placeholder") {
+      // Importação do histórico: a Meta só manda o arquivo das mensagens dos
+      // últimos 14 dias. Sem isto, a mensagem apareceria em branco.
+      return (
+        <div className={classes.midiaNaoSincronizada}>
+          <Block fontSize="small" />
+          Mídia não sincronizada do histórico
+        </div>
+      );
+    } else if (message.mediaType === "image") {
       return <ModalImageCors imageUrl={message.mediaUrl} />;
     } else if (message.mediaType === "audio") {
       return (
@@ -770,7 +792,10 @@ const MessagesList = ({ ticket, ticketId, isGroup }) => {
                 )}
 
                 {(message.mediaUrl || message.mediaType === "locationMessage" || message.mediaType === "vcard"
-                  //|| message.mediaType === "multi_vcard" 
+                  // Mídia antiga da importação do histórico não tem arquivo, e
+                  // sem esta condição a mensagem apareceria completamente vazia.
+                  || message.mediaType === "media_placeholder"
+                  //|| message.mediaType === "multi_vcard"
                 ) && checkMessageMedia(message)}
                 <div className={classes.textContentItem}>
                   {message.quotedMsg && renderQuotedMessage(message)}
@@ -801,7 +826,10 @@ const MessagesList = ({ ticket, ticketId, isGroup }) => {
                   <ExpandMore />
                 </IconButton>
                 {(message.mediaUrl || message.mediaType === "locationMessage" || message.mediaType === "vcard"
-                  //|| message.mediaType === "multi_vcard" 
+                  // Mídia antiga da importação do histórico não tem arquivo, e
+                  // sem esta condição a mensagem apareceria completamente vazia.
+                  || message.mediaType === "media_placeholder"
+                  //|| message.mediaType === "multi_vcard"
                 ) && checkMessageMedia(message)}
                 <div
                   className={clsx(classes.textContentItem, {

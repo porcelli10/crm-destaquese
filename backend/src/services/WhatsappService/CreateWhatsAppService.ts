@@ -6,6 +6,8 @@ import Company from "../../models/Company";
 import Plan from "../../models/Plan";
 import AssociateWhatsappQueue from "./AssociateWhatsappQueue";
 import { ResgatarConexaoPendente } from "../InstagramServices/InstagramConnectService";
+import PedirDadosDoAppService from "../WABAServices/PedirDadosDoAppService";
+import { logger } from "../../utils/logger";
 
 interface Request {
   name: string;
@@ -250,6 +252,13 @@ const CreateWhatsAppService = async ({
   );
 
   await AssociateWhatsappQueue(whatsapp, queueIds);
+
+  // Coexistência: pede os contatos e o histórico do app do celular. Tem de ser
+  // AGORA — a Meta dá 24h a partir do onboarding, e depois disso só com
+  // offboard e um Embedded Signup novo. Não derruba a criação se falhar.
+  PedirDadosDoAppService(whatsapp).catch(err =>
+    logger.error(`PedirDadosDoAppService error: ${err}`)
+  );
 
   return { whatsapp, oldDefaultWhatsapp };
 };

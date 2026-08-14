@@ -2,6 +2,9 @@ import { Request, Response } from "express";
 import Whatsapp from "../models/Whatsapp";
 import HandleOfficialWebhook from "../services/WABAServices/HandleOfficialWebhook";
 import HandleInstagramWebhook from "../services/InstagramServices/HandleInstagramWebhook";
+import HandleHistorySync, {
+  HandleSmbAppStateSync
+} from "../services/WABAServices/HandleHistorySync";
 import { logger } from "../utils/logger";
 
 /**
@@ -78,6 +81,17 @@ export const webHook = async (
               }
               HandleOfficialWebhook(change.value, change.field).catch(err =>
                 logger.error(`HandleOfficialWebhook error: ${err}`)
+              );
+            } else if (change.field === "history" && change.value) {
+              // Importação do histórico do app (Coexistência). Um único
+              // payload pode descrever milhares de mensagens — por isso ele
+              // roda fora da requisição, como os demais.
+              HandleHistorySync(change.value).catch(err =>
+                logger.error(`HandleHistorySync error: ${err}`)
+              );
+            } else if (change.field === "smb_app_state_sync" && change.value) {
+              HandleSmbAppStateSync(change.value).catch(err =>
+                logger.error(`HandleSmbAppStateSync error: ${err}`)
               );
             } else if (change.field) {
               // info (não debug): o logger roda em nível info em produção, e

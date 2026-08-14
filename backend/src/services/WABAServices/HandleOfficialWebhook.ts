@@ -11,6 +11,7 @@ import CreateOrUpdateContactService from "../ContactServices/CreateOrUpdateConta
 import FindOrCreateTicketService from "../TicketServices/FindOrCreateTicketService";
 import { AUTOR_CELULAR, camposDoAutor } from "../../helpers/autorDaMensagem";
 import { comRetentativaDeRede } from "../../helpers/retentativaDeRede";
+import { mapStatusToAck } from "./ackOficial";
 import CreateMessageService from "../MessageServices/CreateMessageService";
 import {
   downloadOfficialMedia,
@@ -81,7 +82,7 @@ const parseIncomingMessage = (
  * aqui: a URL é resolvida de novo a cada tentativa, e não reaproveitada. Se a
  * anterior expirou (`ext=`, ~5 min), insistir nela falharia sempre.
  */
-const downloadAndStoreMedia = async (
+export const downloadAndStoreMedia = async (
   whatsapp: Whatsapp,
   mediaId: string
 ): Promise<string | null> =>
@@ -121,20 +122,9 @@ const downloadAndStoreMedia = async (
  *
  * Escala errada não dá erro em lugar nenhum: só mente na tela.
  */
-const mapStatusToAck = (status: string): number => {
-  switch (status) {
-    case "sent":
-      return 2;
-    case "delivered":
-      return 3;
-    case "read":
-      return 4;
-    case "failed":
-      return 0;
-    default:
-      return 1;
-  }
-};
+// A tradução mora em `ackOficial.ts` desde 2026-08-14, para o histórico da
+// Coexistência usar exatamente a mesma — uma segunda escala repetiria o bug
+// que pintava de verde mensagem recusada pela operadora.
 
 /**
  * Processa um objeto `value` de uma mudança (change) do webhook oficial.
