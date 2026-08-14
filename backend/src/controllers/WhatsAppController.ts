@@ -11,6 +11,9 @@ import UpdateWhatsAppService from "../services/WhatsappService/UpdateWhatsAppSer
 import { deleteInstance } from "../services/UazapiServices/uazapiApi";
 import { stopUazapiPoller } from "../services/UazapiServices/StartUazapiSession";
 import { logger } from "../utils/logger";
+import AppError from "../errors/AppError";
+import EstadoDoHistoricoService from "../services/WABAServices/EstadoDoHistoricoService";
+import PedirDadosDoAppService from "../services/WABAServices/PedirDadosDoAppService";
 
 interface WhatsappData {
   name: string;
@@ -219,4 +222,57 @@ export const remove = async (
   });
 
   return res.status(200).json({ message: "Whatsapp deleted." });
+};
+
+/**
+ * Em que pé está a importação do histórico do app (Coexistência).
+ *
+ * A tela usa isto para decidir entre mostrar o botão ou explicar por que ele
+ * não está lá. Quem decide é o backend — ver `EstadoDoHistoricoService`.
+ */
+export const historySyncState = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  const { whatsappId } = req.params;
+  const { companyId } = req.user;
+
+  const whatsapp = await ShowWhatsAppService(whatsappId, companyId);
+
+  return res.status(200).json(EstadoDoHistoricoService(whatsapp));
+};
+
+/**
+ * Pede o histórico à Meta para uma conexão já criada.
+ *
+ * Existe para o caso em que o pedido automático da criação falhou (rede, token
+ * sem escopo) e ainda há janela — sem isto, uma falha transitória deixaria as
+ * 24h passarem sem que ninguém pudesse tentar de novo.
+ *
+ * Só admin: a importação escreve meses de conversa na base da empresa.
+ */
+export const requestHistorySync = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  const { whatsappId } = req.params;
+  const { companyId, profile } = req.user;
+
+  if (profile !== "admin") {
+    throw new AppError("ERR_NO_PERMISSION", 403);
+  }
+
+  const whatsapp = await ShowWhatsAppService(whatsappId, companyId);
+
+  const antes = EstadoDoHistoricoService(whatsapp);
+  if (!antes.podePedir) {
+    throw new AppError("ERR_HISTORY_SYNC_NOT_AVAILABLE", 400);
+  }
+
+  // Aqui é síncrono, ao contrário da criação: quem clicou está olhando a tela
+  // e precisa saber se o pedido foi aceito.
+  await PedirDadosDoAppService(whatsapp);
+  await whatsapp.reload();
+
+  return res.status(200).json(EstadoDoHistoricoService(whatsapp));
 };

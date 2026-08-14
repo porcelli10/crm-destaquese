@@ -19,4 +19,18 @@ whatsappRoutes.delete(
   WhatsAppController.remove
 );
 
+// Importação do histórico do app (Coexistência). Não colidem com
+// "/whatsapp/:whatsappId" porque têm um segmento a mais.
+whatsappRoutes.get(
+  "/whatsapp/:whatsappId/history-sync",
+  isAuth,
+  WhatsAppController.historySyncState
+);
+
+whatsappRoutes.post(
+  "/whatsapp/:whatsappId/history-sync",
+  isAuth,
+  WhatsAppController.requestHistorySync
+);
+
 export default whatsappRoutes;

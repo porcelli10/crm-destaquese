@@ -114,6 +114,36 @@ const loadFacebookSdk = () =>
     document.body.appendChild(js);
   });
 
+/**
+ * A frase que explica o estado da importação do histórico.
+ *
+ * Cada estado tem um texto próprio porque "sem histórico" tem causas
+ * diferentes, e a diferença muda o que a pessoa faz a seguir: esperar, avisar
+ * o cliente, ou aceitar que não dá mais.
+ */
+const textoDoHistorico = (h) => {
+  if (!h) return "";
+  switch (h.status) {
+    case "recebido":
+      return "Importado. As conversas do celular estão nos atendimentos deste contato.";
+    case "pedido":
+      return "Pedido à Meta. As conversas aparecem em alguns minutos, se o cliente tiver autorizado o compartilhamento na tela de conexão.";
+    case "recusado_pelo_cliente":
+      return "O cliente não autorizou o compartilhamento na tela de conexão. Não há como pedir de novo.";
+    case "expirado":
+      return "A janela de 24 horas da Meta expirou. O histórico só viria reconectando o número do zero.";
+    default:
+      break;
+  }
+  if (!h.janelaAberta) {
+    return "A janela de 24 horas da Meta expirou. O histórico só viria reconectando o número do zero.";
+  }
+  if (h.status === "falhou") {
+    return "A última tentativa falhou. Ainda dá tempo de tentar de novo.";
+  }
+  return "Dá para trazer até 6 meses de conversa do app do celular. Grupos não vêm, e mídia com mais de 14 dias vem sem o arquivo.";
+};
+
 const WhatsAppModal = ({ open, onClose, whatsAppId }) => {
 
   const classes = useStyles();
@@ -179,6 +209,8 @@ const WhatsAppModal = ({ open, onClose, whatsAppId }) => {
   // para desabilitar o botão com a explicação, em vez de deixar o usuário
   // descobrir no clique.
   const [igConfigurado, setIgConfigurado] = useState(true);
+  const [historico, setHistorico] = useState(null);
+  const [pedindoHistorico, setPedindoHistorico] = useState(false);
 
   // Inicia o Embedded Signup da Meta: abre o popup do Facebook, captura o
   // waba_id/phone_number_id e o authorization code, envia ao backend para
@@ -416,6 +448,40 @@ const WhatsAppModal = ({ open, onClose, whatsAppId }) => {
         }
       };
       fetchSession();
+    }, [whatsAppId]);
+
+    const handlePedirHistorico = async () => {
+      setPedindoHistorico(true);
+      try {
+        const { data } = await api.post(`/whatsapp/${whatsAppId}/history-sync`);
+        setHistorico(data);
+        toast.success(
+          "Histórico pedido à Meta. As conversas aparecem em alguns minutos, se o cliente tiver autorizado o compartilhamento."
+        );
+      } catch (err) {
+        toastError(err);
+      }
+      setPedindoHistorico(false);
+    };
+
+    // Estado da importação do histórico do app (Coexistência). Quem decide se
+    // ainda dá para pedir é o backend — a janela é de 24h a partir do
+    // onboarding, e duplicar essa regra aqui produziria um botão que aparece
+    // sem poder funcionar.
+    useEffect(() => {
+      if (!whatsAppId) {
+        setHistorico(null);
+        return;
+      }
+      (async () => {
+        try {
+          const { data } = await api.get(`/whatsapp/${whatsAppId}/history-sync`);
+          setHistorico(data);
+        } catch (err) {
+          // Informativo: falhar aqui não pode atrapalhar a edição da conexão.
+          setHistorico(null);
+        }
+      })();
     }, [whatsAppId]);
 
   useEffect(() => {
@@ -672,6 +738,41 @@ const WhatsAppModal = ({ open, onClose, whatsAppId }) => {
                           As credenciais são gerenciadas automaticamente. Para
                           trocá-las, use “Reconectar com o Facebook”.
                         </div>
+                      </div>
+                    )}
+                    {historico?.aplicavel && (
+                      <div
+                        style={{
+                          border: "1px solid #E5E2DA",
+                          borderRadius: 8,
+                          padding: "10px 14px",
+                          margin: "4px 0 8px",
+                          fontSize: 13,
+                          // Fundo claro fixo pede tinta fixa: herdar a cor do
+                          // tema deixaria quase branco sobre quase branco no
+                          // modo escuro.
+                          background: "#FAF9F7",
+                          color: "#1A1A1A",
+                        }}
+                      >
+                        <b>Histórico do celular</b>
+                        <div style={{ marginTop: 4, fontSize: 12, color: "#5b5b5b" }}>
+                          {textoDoHistorico(historico)}
+                        </div>
+                        {historico.podePedir && (
+                          <Button
+                            onClick={handlePedirHistorico}
+                            color="primary"
+                            variant="outlined"
+                            size="small"
+                            disabled={pedindoHistorico}
+                            style={{ marginTop: 8 }}
+                          >
+                            {pedindoHistorico
+                              ? "Pedindo…"
+                              : "Importar histórico do celular"}
+                          </Button>
+                        )}
                       </div>
                     )}
                     {!(fbConnected || (whatsAppId && values.officialPhoneNumberId)) && (
