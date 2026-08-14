@@ -402,6 +402,13 @@ const Kanban = () => {
   const [tags, setTags] = useState([]);
   const [tickets, setTickets] = useState([]);
   const [search, setSearch] = useState("");
+  // A busca digitada e a busca que de fato refaz o quadro são estados
+  // SEPARADOS de propósito. `popularCards` reconstrói todas as colunas e o JSX
+  // de todos os cards; com `search` direto nas dependências do efeito, cada
+  // tecla recriava milhares de elementos React — em um quadro de 6.264 cards
+  // isso congelava a digitação. O campo continua respondendo na hora; só o
+  // trabalho pesado espera a pessoa parar de digitar.
+  const [buscaAplicada, setBuscaAplicada] = useState("");
   const { user } = useContext(AuthContext);
   const socketManager = useContext(SocketContext);
   const refreshTimer = useRef(null);
@@ -693,7 +700,7 @@ const Kanban = () => {
 
     // Busca de lead: filtra por nome ou número do contato (aplicada a todas as
     // colunas). Vazio = mostra tudo.
-    const term = search.trim().toLowerCase();
+    const term = buscaAplicada.trim().toLowerCase();
     const visibleTickets = term
       ? tickets.filter(
           (t) =>
@@ -926,13 +933,21 @@ const Kanban = () => {
     history.push("/tickets/" + uuid);
   };
 
+  // Espera a digitação parar antes de refazer o quadro. 350ms é o intervalo
+  // entre teclas de quem digita rápido, então quem está escrevendo um nome
+  // inteiro paga UMA reconstrução em vez de uma por letra.
+  useEffect(() => {
+    const t = setTimeout(() => setBuscaAplicada(search), 350);
+    return () => clearTimeout(t);
+  }, [search]);
+
   useEffect(() => {
     popularCards();
     // `alturaColuna` entra aqui porque ela é medida DEPOIS do primeiro render:
     // sem essa dependência as colunas ficariam com a altura 0 do estado inicial
     // e nunca seriam remontadas com o valor real.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tags, tickets, cardFields, search, alturaColuna]);
+  }, [tags, tickets, cardFields, buscaAplicada, alturaColuna]);
 
   // ATENÇÃO react-trello chama onCardMoveAcrossLanes(fromLaneId, toLaneId, cardId).
   // Portanto os nomes abaixo estão "trocados" em relação ao real:
@@ -1097,7 +1112,17 @@ const Kanban = () => {
             ),
             endAdornment: search ? (
               <InputAdornment position="end">
-                <IconButton aria-label="Limpar busca" size="small" onClick={() => setSearch("")}>
+                <IconButton
+                  aria-label="Limpar busca"
+                  size="small"
+                  // Limpar aplica na hora, sem esperar o debounce: quem clica
+                  // no × quer o quadro inteiro de volta agora, e são as duas
+                  // pontas do mesmo estado.
+                  onClick={() => {
+                    setSearch("");
+                    setBuscaAplicada("");
+                  }}
+                >
                   <span style={{ fontSize: 18, color: tom.fraco }}>×</span>
                 </IconButton>
               </InputAdornment>

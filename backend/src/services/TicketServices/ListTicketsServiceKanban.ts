@@ -1,4 +1,4 @@
-import { Op, fn, where, col, Filterable, Includeable } from "sequelize";
+import { Op, fn, where, col, literal, Filterable, Includeable } from "sequelize";
 import { startOfDay, endOfDay, parseISO } from "date-fns";
 
 import Ticket from "../../models/Ticket";
@@ -110,7 +110,28 @@ const ListTicketsServiceKanban = async ({
   whereCondition = {
     ...whereCondition,
     status: { [Op.in]: ["pending", "open", "closed"] },
-    importedHistory: false
+    importedHistory: false,
+    // Atendimento FECHADO que nunca teve uma única mensagem não é conversa
+    // nem lead: não há nada a fazer com ele. Medido em 2026-08-14: uma empresa
+    // tinha 5.986 assim — lista importada em massa, fechada de uma vez, 95,6%
+    // do quadro dela e toda na coluna padrão.
+    //
+    // Só alcança o que está FECHADO, e isso não é detalhe: lead criado pela
+    // API nasce `open` (CreateKanbanCardService), então um lead novo — que
+    // legitimamente ainda não tem mensagem — continua aparecendo. Conferido na
+    // base inteira: zero tickets pending/open sem mensagem.
+    //
+    // O `companyId` entra no EXISTS para casar com o índice
+    // `idx_ms_company_id_ticket_id`, cuja primeira coluna é ele.
+    [Op.and]: [
+      literal(
+        `("Ticket"."status" <> 'closed' OR EXISTS (
+           SELECT 1 FROM "Messages" m
+           WHERE m."ticketId" = "Ticket"."id"
+             AND m."companyId" = "Ticket"."companyId"
+         ))`
+      )
+    ]
   };
 
   if (searchParam) {
