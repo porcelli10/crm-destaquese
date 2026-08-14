@@ -223,15 +223,14 @@ const useStyles = makeStyles((theme) => ({
     //    `style` de cada coluna (ver `alturaColuna`) — e `!important` em folha
     //    de estilo VENCE estilo inline, entao um `height: 100% !important`
     //    aqui anularia a medicao silenciosamente.
+    // Tentado em 2026-08-14 e REVERTIDO: passar a altura por variável CSS aqui
+    // (`height: var(--altura-coluna)`) para poupar um render. As regras deste
+    // arquivo usam `!important` porque o react-trello injeta CSS DEPOIS do JSS;
+    // sem ele, a altura simplesmente não valia — as colunas encolhiam para o
+    // tamanho do conteúdo e a rolagem sumia junto. Não repita.
     ".react-trello-lane": {
       overflow: "hidden !important",
       paddingBottom: 8,
-      // A altura é medida depois do primeiro render e chega por variável CSS,
-      // não pelo `style` de cada coluna. Estando no `style`, ela obrigava a
-      // remontar TODAS as colunas e todos os cards só para ajustar um número —
-      // o quadro inteiro era construído duas vezes a cada abertura.
-      height: "var(--altura-coluna, auto)",
-      maxHeight: "var(--altura-coluna, none)",
     },
 
     // 3) O elemento que rola e o filho da coluna que CONTEM a lista.
@@ -956,6 +955,8 @@ const Kanban = () => {
           backgroundColor: tom.coluna,
           borderTop: `3px solid ${tom.valor}`,
           color: tom.texto,
+          // Altura em pixels, medida — ver comentário em `alturaColuna`.
+          ...(alturaColuna ? { height: alturaColuna, maxHeight: alturaColuna } : {}),
         },
       },
       ...tags.map((tag) => {
@@ -978,6 +979,7 @@ const Kanban = () => {
             backgroundColor: tom.coluna,
             borderTop: `3px solid ${tag.color || tom.fraco}`,
             color: tom.texto,
+            ...(alturaColuna ? { height: alturaColuna, maxHeight: alturaColuna } : {}),
           },
         };
       }),
@@ -1001,12 +1003,11 @@ const Kanban = () => {
 
   useEffect(() => {
     popularCards();
-    // `alturaColuna` NÃO entra aqui: ela chega às colunas por variável CSS
-    // (ver `--altura-coluna` no makeStyles). Enquanto estava no `style` de cada
-    // coluna, ela precisava desta dependência — e o quadro inteiro, com todos
-    // os cards, era reconstruído uma segunda vez logo depois de abrir.
+    // `alturaColuna` entra aqui porque ela é medida DEPOIS do primeiro render:
+    // sem essa dependência as colunas ficariam com a altura 0 do estado inicial
+    // e nunca seriam remontadas com o valor real.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tags, tickets, cardFields, buscaAplicada]);
+  }, [tags, tickets, cardFields, buscaAplicada, alturaColuna]);
 
   // ATENÇÃO react-trello chama onCardMoveAcrossLanes(fromLaneId, toLaneId, cardId).
   // Portanto os nomes abaixo estão "trocados" em relação ao real:
@@ -1195,13 +1196,7 @@ const Kanban = () => {
         </Tooltip>
       </div>
 
-      <div
-        className={classes.boardWrap}
-        ref={boardWrapRef}
-        // A altura medida entra por variável CSS. Trocar uma variável repinta;
-        // trocá-la dentro do `style` das colunas remontava o quadro inteiro.
-        style={alturaColuna ? { "--altura-coluna": `${alturaColuna}px` } : undefined}
-      >
+      <div className={classes.boardWrap} ref={boardWrapRef}>
         <Board
           data={file}
           draggable
