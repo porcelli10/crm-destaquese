@@ -330,6 +330,38 @@ const UpdateTicketService = async ({
       });
     }
 
+    /*
+     * Ticket DEVOLVIDO PARA A FILA (open -> pending, botão "Retornar").
+     *
+     * Existe desde 2026-08-17 porque era um buraco: quem aceita pausa o agente
+     * de IA (`ticket.accepted`) e quem encerra o retoma (`ticket.closed`) —
+     * mas devolver para a fila não mandava evento nenhum. O atendente saía do
+     * atendimento, ninguém assumia, e o agente continuava pausado: o cliente
+     * escrevia e não recebia resposta de humano NEM de robô.
+     *
+     * A condição é a transição `open -> pending`, e não `status === "pending"`
+     * solto: é isso que o botão faz. Um `pending` que já era `pending` (troca
+     * de fila na espera, por exemplo) não é devolução e não deve mexer no
+     * agente.
+     *
+     * `userId` vai NULO de propósito — é o estado real depois da devolução,
+     * ninguém está com o ticket. Quem devolveu vai em `previousUserId`, que é
+     * a informação que o consumidor precisa para saber de quem foi a ação.
+     */
+    if (oldStatus === "open" && status === "pending") {
+      DispatchAutomationWebhook(companyId, {
+        event: "ticket.returned",
+        number: ticket.contact?.number,
+        contactName: ticket.contact?.name,
+        ticketId: ticket.id,
+        ticketUuid: ticket.uuid,
+        queueId: ticket.queueId,
+        userId: ticket.userId ?? null,
+        previousUserId: oldUserId ?? null,
+        companyId
+      });
+    }
+
     // Ticket encerrado: dispara webhook externo (best-effort), ex.: retomar o
     // agente de IA para o número do cliente.
     if (status === "closed" && oldStatus !== "closed") {

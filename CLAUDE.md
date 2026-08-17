@@ -2528,6 +2528,51 @@ Duas consequências que valem saber antes de estranhar:
 
 ---
 
+## Webhook de automação: os eventos que pausam e retomam o agente de IA
+
+Configurado em `Settings.automationWebhookUrl` (por empresa). Quem envia é
+`DispatchAutomationWebhook` — **best-effort**: erro é logado e engolido, nunca
+derruba a ação do atendente. Em 2026-08-17 havia 12 empresas com ele ligado,
+todas apontando para o agente da casa
+(`agente-atendimento-whatsapp.vercel.app/api/crm/<cliente>/evento`).
+
+| Evento | Quando | O que o agente faz |
+|---|---|---|
+| `ticket.accepted` | `pending → open` (Aceitar) | **pausa** |
+| `ticket.assigned` | trocou de atendente num ticket já aberto | **pausa** |
+| `ticket.returned` | `open → pending` (Retornar para a fila) | **retoma** |
+| `ticket.closed` | qualquer status → `closed` | **retoma** |
+| `message.received` | mensagem recebida | — |
+
+**Quem decide a ação é o agente, não o CRM** — o mapa vive em `lib/crm.ts` do
+repositório `agente-atendimento-whatsapp` (`acaoPorEvento`), que também aceita
+`ticket.resolved` e o vocabulário MAIÚSCULO do CRM legado. **Evento fora dessa
+lista é ignorado em silêncio**: acrescentar um nome novo aqui não faz nada até
+ele ser tratado lá.
+
+### `ticket.returned` (2026-08-17)
+
+Existe porque era um buraco: aceitar pausava o agente, encerrar retomava, mas
+**devolver para a fila não mandava evento nenhum**. O atendente saía do
+atendimento, ninguém assumia, e o agente continuava pausado — o cliente
+escrevia e não recebia resposta de humano NEM de robô.
+
+- A condição é a transição **`open → pending`**, não `status === "pending"`
+  solto: é o que o botão faz. Ticket que já estava em `pending` e só mudou de
+  fila não é devolução e não deve mexer no agente.
+- **`userId` vai nulo de propósito** — é o estado real depois da devolução.
+  Quem devolveu vai em **`previousUserId`**, campo que só este evento tem.
+
+**O buraco irmão continua aberto, e é decisão em aberto:** reabrir um ticket
+fechado (`closed → open`) só dispara `ticket.assigned` se quem reabre for
+DIFERENTE de quem estava no ticket. Reabrindo o próprio ticket não sai evento,
+o agente segue retomado e os dois respondem o mesmo cliente.
+
+12 testes em `TicketServices/__tests__/` cobrem qual evento sai em cada
+transição — inclusive os que **não** devem sair.
+
+---
+
 ## Credenciais de acesso (admin padrão)
 
 - Email: `admin@admin.com`
