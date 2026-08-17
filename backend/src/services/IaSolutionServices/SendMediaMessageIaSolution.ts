@@ -6,6 +6,7 @@ import { AutorDaMensagem, camposDoAutor } from "../../helpers/autorDaMensagem";
 import Whatsapp from "../../models/Whatsapp";
 import formatBody from "../../helpers/Mustache";
 import CreateMessageService from "../MessageServices/CreateMessageService";
+import { motivoDaFalhaNoEnvio } from "../../helpers/motivoDaFalhaNoEnvio";
 import { sendIaSolutionMedia } from "./iaSolutionApi";
 
 interface Request {
@@ -82,7 +83,7 @@ const SendMediaMessageIaSolution = async ({
       "SendMediaMessageIaSolution error:",
       err?.response?.data || err?.message || err
     );
-    throw new AppError("ERR_SENDING_WAPP_MSG");
+    throw new AppError(motivoDaFalhaNoEnvio(err));
   }
 };
 

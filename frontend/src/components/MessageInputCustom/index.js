@@ -15,6 +15,7 @@ import AttachFileIcon from "@material-ui/icons/AttachFile";
 import FlashOnOutlinedIcon from "@material-ui/icons/FlashOnOutlined";
 import DescriptionOutlinedIcon from "@material-ui/icons/DescriptionOutlined";
 import ScheduleOutlinedIcon from "@material-ui/icons/ScheduleOutlined";
+import ErrorOutlineIcon from "@material-ui/icons/ErrorOutline";
 import TemplateModal from "../TemplateModal";
 import ScheduleModal from "../ScheduleModal";
 import IconButton from "@material-ui/core/IconButton";
@@ -38,6 +39,7 @@ import { ReplyMessageContext } from "../../context/ReplyingMessage/ReplyingMessa
 import { AuthContext } from "../../context/Auth/AuthContext";
 import { useLocalStorage } from "../../hooks/useLocalStorage";
 import toastError from "../../errors/toastError";
+import mensagemDoErro from "../../errors/mensagemDoErro";
 
 import useQuickMessages from "../../hooks/useQuickMessages";
 
@@ -119,6 +121,37 @@ const useStyles = makeStyles((theme) => ({
     alignItems: "center",
     backgroundColor: theme.palette.type === "light" ? "#F5F3EF" : "#2A2A3A",
     borderTop: `1px solid ${theme.palette.borda}`,
+  },
+
+  /*
+   * Aviso de falha de envio. Fundo vermelho claro no modo claro e um vermelho
+   * escurecido no escuro — o `red[50]` do MUI sobre a superfície escura
+   * ficaria um bloco branco no rodapé da conversa.
+   */
+  erroDeEnvio: {
+    display: "flex",
+    alignItems: "flex-start",
+    gap: 8,
+    width: "100%",
+    padding: "8px 12px",
+    boxSizing: "border-box",
+    backgroundColor:
+      theme.palette.type === "light" ? red[50] : "rgba(244,67,54,0.15)",
+    borderTop: `1px solid ${
+      theme.palette.type === "light" ? red[200] : "rgba(244,67,54,0.35)"
+    }`,
+    color: theme.palette.type === "light" ? red[900] : red[200],
+    fontSize: 13,
+    lineHeight: 1.4,
+  },
+
+  erroDeEnvioTexto: {
+    flex: 1,
+  },
+
+  erroDeEnvioIcone: {
+    fontSize: 18,
+    marginTop: 1,
   },
 
   emojiBox: {
@@ -530,6 +563,14 @@ const MessageInputCustom = (props) => {
   const [templateModalOpen, setTemplateModalOpen] = useState(false);
   const [scheduleModalOpen, setScheduleModalOpen] = useState(false);
   const [scheduleBody, setScheduleBody] = useState("");
+  /*
+   * Motivo da última falha de envio. Fica FIXO acima do campo, e não num
+   * toast: a causa mais comum é a janela de 24h fechada, e essa é uma
+   * informação que muda o que o atendente vai fazer em seguida (mandar
+   * template) — não dá para depender de ele estar olhando a tela nos dois
+   * segundos em que o toast passa.
+   */
+  const [erroDeEnvio, setErroDeEnvio] = useState(null);
   const inputRef = useRef();
   const { setReplyingMessage, replyingMessage } =
     useContext(ReplyMessageContext);
@@ -547,6 +588,7 @@ const MessageInputCustom = (props) => {
       setInputMessage("");
       setShowEmoji(false);
       setMedias([]);
+      setErroDeEnvio(null);
       setReplyingMessage(null);
     };
   }, [ticketId, setReplyingMessage]);
@@ -579,6 +621,21 @@ const MessageInputCustom = (props) => {
     }
   };
 
+  /*
+   * Falha de envio: o motivo fica na tela até alguém fechá-lo.
+   *
+   * Sem motivo reconhecível (o backend não mandou nada, ou a rede caiu antes
+   * da resposta) dizemos exatamente isso, em vez de inventar uma causa — mas
+   * o aviso aparece do mesmo jeito, porque o que não pode acontecer é a
+   * mensagem não sair e a tela não dizer nada.
+   */
+  const avisarFalhaDeEnvio = (err) => {
+    setErroDeEnvio(
+      mensagemDoErro(err) ||
+        "A mensagem não foi enviada. Tente novamente em alguns instantes."
+    );
+  };
+
   const handleUploadQuickMessageMedia = async (blob, message) => {
     setLoading(true);
     try {
@@ -591,8 +648,9 @@ const MessageInputCustom = (props) => {
       formData.append("fromMe", true);
 
       await api.post(`/messages/${ticketId}`, formData);
+      setErroDeEnvio(null);
     } catch (err) {
-      toastError(err);
+      avisarFalhaDeEnvio(err);
       setLoading(false);
     }
     setLoading(false);
@@ -631,12 +689,15 @@ const MessageInputCustom = (props) => {
 
     try {
       await api.post(`/messages/${ticketId}`, formData);
+      setErroDeEnvio(null);
+      // Só limpa a seleção quando o arquivo REALMENTE saiu: na falha, quem
+      // quiser tentar de novo não precisa procurar o arquivo outra vez.
+      setMedias([]);
     } catch (err) {
-      toastError(err);
+      avisarFalhaDeEnvio(err);
     }
 
     setLoading(false);
-    setMedias([]);
   };
 
   const handleSendMessage = async () => {
@@ -654,14 +715,18 @@ const MessageInputCustom = (props) => {
     };
     try {
       await api.post(`/messages/${ticketId}`, message);
+      setErroDeEnvio(null);
+      // O texto só sai do campo quando a mensagem saiu de verdade. Antes ele
+      // era apagado mesmo na falha: a mensagem não chegava ao cliente E ainda
+      // tinha de ser redigitada.
+      setInputMessage("");
+      setReplyingMessage(null);
     } catch (err) {
-      toastError(err);
+      avisarFalhaDeEnvio(err);
     }
 
-    setInputMessage("");
     setShowEmoji(false);
     setLoading(false);
-    setReplyingMessage(null);
   };
 
   const handleStartRecording = async () => {
@@ -694,8 +759,9 @@ const MessageInputCustom = (props) => {
       formData.append("fromMe", true);
 
       await api.post(`/messages/${ticketId}`, formData);
+      setErroDeEnvio(null);
     } catch (err) {
-      toastError(err);
+      avisarFalhaDeEnvio(err);
     }
 
     setRecording(false);
@@ -713,6 +779,28 @@ const MessageInputCustom = (props) => {
 
   const disableOption = () => {
     return loading || recording || ticketStatus !== "open";
+  };
+
+  const renderErroDeEnvio = () => {
+    if (!erroDeEnvio) return null;
+
+    return (
+      // role="alert" para o leitor de tela anunciar: quem não vê a cor
+      // também precisa saber que a mensagem não saiu.
+      <div className={classes.erroDeEnvio} role="alert">
+        <ErrorOutlineIcon className={classes.erroDeEnvioIcone} />
+        <span className={classes.erroDeEnvioTexto}>{erroDeEnvio}</span>
+        <IconButton
+          aria-label="Fechar aviso"
+          component="span"
+          size="small"
+          onClick={() => setErroDeEnvio(null)}
+          title="Fechar aviso"
+        >
+          <ClearIcon fontSize="small" />
+        </IconButton>
+      </div>
+    );
   };
 
   const renderReplyingMessage = (message) => {
@@ -747,38 +835,42 @@ const MessageInputCustom = (props) => {
 
   if (medias.length > 0)
     return (
-      <Paper elevation={0} square className={classes.viewMediaInputWrapper}>
-        <IconButton
-          aria-label="cancel-upload"
-          component="span"
-          onClick={(e) => setMedias([])}
-        >
-          <CancelIcon className={classes.sendMessageIcons} />
-        </IconButton>
+      <>
+        {renderErroDeEnvio()}
+        <Paper elevation={0} square className={classes.viewMediaInputWrapper}>
+          <IconButton
+            aria-label="cancel-upload"
+            component="span"
+            onClick={(e) => setMedias([])}
+          >
+            <CancelIcon className={classes.sendMessageIcons} />
+          </IconButton>
 
-        {loading ? (
-          <div>
-            <CircularProgress className={classes.circleLoading} />
-          </div>
-        ) : (
-          <span>
-            {medias[0]?.name}
-            {/* <img src={media.preview} alt=""></img> */}
-          </span>
-        )}
-        <IconButton
-          aria-label="send-upload"
-          component="span"
-          onClick={handleUploadMedia}
-          disabled={loading}
-        >
-          <SendIcon className={classes.sendMessageIcons} />
-        </IconButton>
-      </Paper>
+          {loading ? (
+            <div>
+              <CircularProgress className={classes.circleLoading} />
+            </div>
+          ) : (
+            <span>
+              {medias[0]?.name}
+              {/* <img src={media.preview} alt=""></img> */}
+            </span>
+          )}
+          <IconButton
+            aria-label="send-upload"
+            component="span"
+            onClick={handleUploadMedia}
+            disabled={loading}
+          >
+            <SendIcon className={classes.sendMessageIcons} />
+          </IconButton>
+        </Paper>
+      </>
     );
   else {
     return (
       <Paper square elevation={0} className={classes.mainWrapper}>
+        {renderErroDeEnvio()}
         {replyingMessage && renderReplyingMessage(replyingMessage)}
         <div className={classes.newMessageBox}>
           <EmojiOptions

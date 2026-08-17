@@ -1,0 +1,196 @@
+/**
+ * Traduz a recusa da Meta em uma frase que o atendente entende.
+ *
+ * Até 2026-08-17 todos os senders faziam a mesma coisa no `catch`: logavam o
+ * erro real e lançavam `AppError("ERR_SENDING_WAPP_MSG")` — que a tela traduz
+ * para "Erro ao enviar mensagem do WhatsApp. Verifique a página de conexões".
+ * O motivo mais comum de falha é a **janela de 24h fechada**, e nesse caso a
+ * frase manda olhar o lugar errado: a conexão está perfeita, quem não pode
+ * receber é o contato. O atendente reenviava, reiniciava a conexão e a
+ * mensagem continuava não saindo, sem nada na tela dizendo por quê.
+ *
+ * O que a Meta devolve:
+ *
+ * ```json
+ * { "error": { "message": "(#131047) Re-engagement message", "code": 131047,
+ *   "error_subcode": 2534022,
+ *   "error_data": { "details": "Message failed to send because more than 24
+ *                               hours have passed..." } } }
+ * ```
+ *
+ * Código desconhecido NÃO vira frase inventada: cai no `error.message` da
+ * própria Meta e, sem ele, no `ERR_SENDING_WAPP_MSG` de sempre — a tradução
+ * antiga continua valendo para tudo que não sabemos explicar.
+ */
+
+/** Canal de origem: muda a leitura do código 10 e a saída sugerida. */
+export type CanalDoEnvio = "whatsapp" | "instagram";
+
+/** Fora da janela, no WhatsApp, ainda há saída: template aprovado. */
+const JANELA_WHATSAPP =
+  "A mensagem não foi enviada: a janela de 24 horas fechou. " +
+  "O cliente não responde há mais de 24h e a Meta só aceita template " +
+  "aprovado — use o botão de template para reabrir a conversa.";
+
+/** No Instagram não há HSM: passada a janela, não existe forma de enviar. */
+const JANELA_INSTAGRAM =
+  "A mensagem não foi enviada: a janela de 24 horas do Instagram fechou. " +
+  "O Instagram não tem template — só é possível responder depois que o " +
+  "cliente escrever de novo.";
+
+const LIMITE_DE_ENVIO =
+  "A mensagem não foi enviada: a Meta limitou temporariamente os envios " +
+  "deste número. Tente de novo em alguns minutos.";
+
+const TOKEN_INVALIDO =
+  "A mensagem não foi enviada: a autorização da conexão expirou ou foi " +
+  "revogada. Reconecte o número na página de Conexões.";
+
+/**
+ * Códigos da Cloud API / Graph que sabemos explicar. Só entra aqui código cujo
+ * significado é estável — o resto cai no texto da própria Meta.
+ */
+const MOTIVO_POR_CODIGO: Record<number, string> = {
+  // Janela de 24h (131047 é o atual; 470 é o código antigo, ainda visto)
+  131047: JANELA_WHATSAPP,
+  470: JANELA_WHATSAPP,
+
+  131026:
+    "A mensagem não foi enviada: o WhatsApp não conseguiu entregar ao " +
+    "contato. O número pode não ter WhatsApp, estar desatualizado ou ter " +
+    "bloqueado o recebimento.",
+  133010:
+    "A mensagem não foi enviada: este número não está registrado na API " +
+    "Oficial. Refaça a conexão na página de Conexões.",
+  131031:
+    "A mensagem não foi enviada: a conta do WhatsApp está restrita ou " +
+    "bloqueada pela Meta. Verifique o Gerenciador do WhatsApp Business.",
+
+  131051:
+    "A mensagem não foi enviada: este tipo de mensagem não é aceito pelo " +
+    "canal.",
+  131052:
+    "A mensagem não foi enviada: a Meta não conseguiu baixar o arquivo.",
+  131053:
+    "A mensagem não foi enviada: a Meta recusou o arquivo (formato ou " +
+    "tamanho fora do aceito).",
+
+  131048: LIMITE_DE_ENVIO,
+  131056: LIMITE_DE_ENVIO,
+  130429: LIMITE_DE_ENVIO,
+  80007: LIMITE_DE_ENVIO,
+  613: LIMITE_DE_ENVIO,
+
+  190: TOKEN_INVALIDO,
+  102: TOKEN_INVALIDO,
+
+  // Template: a recusa é do modelo, não do contato — dizer "janela" aqui
+  // mandaria procurar do lado errado.
+  132000:
+    "O template não foi enviado: a quantidade de variáveis não bate com a " +
+    "do modelo aprovado.",
+  132001:
+    "O template não foi enviado: este modelo não existe nesta conta ou não " +
+    "está aprovado no idioma escolhido.",
+  132012:
+    "O template não foi enviado: alguma variável está num formato que a " +
+    "Meta não aceita.",
+  132015:
+    "O template não foi enviado: a Meta pausou este modelo por baixa " +
+    "qualidade. Use outro até ele voltar.",
+  132016:
+    "O template não foi enviado: a Meta desativou este modelo por baixa " +
+    "qualidade.",
+
+  551:
+    "A mensagem não foi enviada: esta pessoa não está disponível para " +
+    "receber mensagens agora (pode ter bloqueado a conta)."
+};
+
+/**
+ * Subcódigo de "fora da janela permitida" no Messenger/Instagram. Vem junto do
+ * código 10, que sozinho também significa falta de permissão — por isso o
+ * subcódigo é conferido antes.
+ */
+const SUBCODIGO_FORA_DA_JANELA = 2534022;
+
+/** A recusa por janela também se reconhece pelo texto, quando o código muda. */
+const dizQueEstaForaDaJanela = (texto: string): boolean => {
+  const t = texto.toLowerCase();
+  return (
+    t.includes("outside of allowed window") ||
+    t.includes("outside the allowed window") ||
+    t.includes("more than 24 hours") ||
+    t.includes("re-engagement message")
+  );
+};
+
+/**
+ * Devolve a frase a ser mostrada na tela. Nunca lança: é chamada de dentro de
+ * um `catch`.
+ */
+export const motivoDaFalhaNoEnvio = (
+  err: any,
+  canal: CanalDoEnvio = "whatsapp"
+): string => {
+  const janelaDoCanal =
+    canal === "instagram" ? JANELA_INSTAGRAM : JANELA_WHATSAPP;
+
+  const erroDaMeta = err?.response?.data?.error;
+
+  if (erroDaMeta) {
+    const codigo = Number(erroDaMeta.code);
+    const subcodigo = Number(erroDaMeta.error_subcode);
+    const texto = [erroDaMeta.message, erroDaMeta.error_data?.details]
+      .filter(Boolean)
+      .join(" ");
+
+    if (subcodigo === SUBCODIGO_FORA_DA_JANELA || dizQueEstaForaDaJanela(texto)) {
+      return janelaDoCanal;
+    }
+
+    // No Instagram o #10 é o que responde tanto a janela fechada quanto a
+    // falta de permissão de mensagens, e a Meta não distingue os dois na
+    // resposta. Dizer os dois é honesto; escolher um seria chute.
+    if (canal === "instagram" && codigo === 10) {
+      return (
+        "A mensagem não foi enviada: a Meta recusou (#10). Isso acontece " +
+        "quando a janela de 24 horas fechou ou quando a conta não tem " +
+        "permissão para enviar mensagens."
+      );
+    }
+
+    if (MOTIVO_POR_CODIGO[codigo]) {
+      return MOTIVO_POR_CODIGO[codigo];
+    }
+
+    // Código que não sabemos explicar: repassamos o que a Meta disse. É em
+    // inglês, mas diz muito mais do que "verifique a página de conexões".
+    const detalhe = erroDaMeta.error_data?.details || erroDaMeta.message;
+    if (detalhe) {
+      return `A mensagem não foi enviada. A Meta recusou: ${detalhe}`;
+    }
+  }
+
+  // Sem corpo de erro: ou a resposta não é da Meta, ou nem houve resposta.
+  const status = Number(err?.response?.status);
+  if (status === 401 || status === 403) {
+    return TOKEN_INVALIDO;
+  }
+  if (status === 429) {
+    return LIMITE_DE_ENVIO;
+  }
+
+  // Falha de rede/timeout — o oposto de uma recusa: ninguém disse que não.
+  if (!err?.response && (err?.code || err?.message)) {
+    return (
+      "A mensagem não foi enviada: falha de comunicação com a Meta. " +
+      "Tente novamente."
+    );
+  }
+
+  // Nada reconhecível: a mensagem antiga, que a tela já traduz.
+  return "ERR_SENDING_WAPP_MSG";
+};
+
+export default motivoDaFalhaNoEnvio;

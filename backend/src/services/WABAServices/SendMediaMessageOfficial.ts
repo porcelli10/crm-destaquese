@@ -7,6 +7,7 @@ import { AutorDaMensagem, camposDoAutor } from "../../helpers/autorDaMensagem";
 import Whatsapp from "../../models/Whatsapp";
 import formatBody from "../../helpers/Mustache";
 import CreateMessageService from "../MessageServices/CreateMessageService";
+import { motivoDaFalhaNoEnvio } from "../../helpers/motivoDaFalhaNoEnvio";
 import { sendOfficialMedia, uploadOfficialMedia } from "./whatsappOfficialApi";
 import DispatchOfficialIntegration from "./DispatchOfficialIntegration";
 
@@ -102,7 +103,7 @@ const SendMediaMessageOfficial = async ({
       "SendMediaMessageOfficial error:",
       err?.response?.data || err?.message || err
     );
-    throw new AppError("ERR_SENDING_WAPP_MSG");
+    throw new AppError(motivoDaFalhaNoEnvio(err));
   }
 };
 

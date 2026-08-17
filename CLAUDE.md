@@ -1629,6 +1629,53 @@ correto.
 
 ---
 
+## Por que a mensagem não saiu — o motivo vai para a TELA (2026-08-17)
+
+`helpers/motivoDaFalhaNoEnvio.ts` traduz a recusa da Meta numa frase em
+português, e os senders lançam **ela** no `AppError` em vez do
+`ERR_SENDING_WAPP_MSG` de sempre.
+
+Antes, os dez senders faziam a mesma coisa: logavam o erro real e lançavam a
+chave genérica, que a tela traduz para _"Erro ao enviar mensagem do WhatsApp.
+**Verifique a página de conexões**"_. A causa mais comum de falha é a **janela
+de 24h fechada** — e nela essa frase manda olhar o lugar errado: a conexão está
+perfeita, quem não pode receber é o contato. O atendente reenviava, reiniciava
+a conexão, e a mensagem continuava não saindo sem nada na tela dizendo por quê.
+
+- **Código desconhecido não vira frase inventada.** Cai no `error.message` da
+  própria Meta (inglês, mas específico) e, sem ele, na chave antiga — a
+  tradução de sempre continua valendo para tudo que não sabemos explicar.
+- **A janela também é reconhecida pelo TEXTO**, não só pelo código: 131047 é o
+  atual, 470 é o antigo, e o Instagram responde `#10` com subcódigo 2534022.
+- **A frase do WhatsApp manda usar template; a do Instagram diz que não
+  existe.** Lá não há HSM — mandar "envie um template" seria mandar fazer o
+  impossível.
+- **Erro de template fala de template.** 132001 (modelo inexistente ou não
+  aprovado), 132015/132016 (pausado/desativado por qualidade) não mencionam
+  janela: o problema não é o contato.
+- Aplicado nos canais que falam com a Meta (`official`, `instagram`,
+  `iasolution`). `uazapi` e `hub` não foram tocados — não têm janela de 24h e
+  o formato de erro deles é outro.
+
+15 testes em `helpers/__tests__/motivoDaFalhaNoEnvio.spec.ts`.
+
+### Na tela é um aviso FIXO, não um toast
+
+`MessageInputCustom` guarda o motivo em `erroDeEnvio` e o desenha acima do
+campo, em vermelho, com botão de fechar e `role="alert"`. O toast de 2s não
+serve aqui: o motivo muda o que o atendente vai fazer em seguida (mandar
+template), e não dá para depender de ele estar olhando a tela naquele instante.
+
+**O texto digitado só é apagado quando a mensagem sai de verdade** — o mesmo
+para o arquivo selecionado. Antes o campo era limpo no `finally`: a mensagem
+não chegava ao cliente **e** ainda tinha de ser redigitada.
+
+`errors/mensagemDoErro.js` é a implementação única de "qual foi o motivo",
+usada pelo aviso e pelo `toastError`. Duas leituras divergiriam, e a
+divergência apareceria como "o toast disse uma coisa e o aviso disse outra".
+
+---
+
 ## Quem respondeu cada mensagem (2026-08-07)
 
 `Messages.origin` + `Messages.userId`. Antes disto o banco **não registrava

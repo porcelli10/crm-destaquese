@@ -5,6 +5,7 @@ import { AutorDaMensagem, camposDoAutor } from "../../helpers/autorDaMensagem";
 import Whatsapp from "../../models/Whatsapp";
 import formatBody from "../../helpers/Mustache";
 import CreateMessageService from "../MessageServices/CreateMessageService";
+import { motivoDaFalhaNoEnvio } from "../../helpers/motivoDaFalhaNoEnvio";
 import { sendOfficialText } from "./whatsappOfficialApi";
 import DispatchOfficialIntegration from "./DispatchOfficialIntegration";
 
@@ -71,7 +72,10 @@ const SendTextMessageOfficial = async ({
       "SendTextMessageOfficial error:",
       err?.response?.data || err?.message || err
     );
-    throw new AppError("ERR_SENDING_WAPP_MSG");
+    // O motivo vai para a TELA, não só para o log: a causa mais comum é a
+    // janela de 24h, e nela "verifique a página de conexões" manda o atendente
+    // procurar no lugar errado. Ver helpers/motivoDaFalhaNoEnvio.
+    throw new AppError(motivoDaFalhaNoEnvio(err));
   }
 };
 

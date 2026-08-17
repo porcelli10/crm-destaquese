@@ -1,41 +1,28 @@
 import { toast } from "react-toastify";
-import { i18n } from "../translate/i18n";
 import { isString } from 'lodash';
+import mensagemDoErro from "./mensagemDoErro";
 
 const toastError = err => {
-    const errorMsg = err.response?.data?.error;
+    // Quem lê o erro do backend é o mensagemDoErro — uma implementação só,
+    // compartilhada com o aviso fixo de falha de envio.
+    const errorMsg = mensagemDoErro(err);
     if (errorMsg) {
-        if (i18n.exists(`backendErrors.${errorMsg}`)) {
-            console.error(`Error: ${i18n.t(`backendErrors.${errorMsg}`)}`);
-            // Optionally log the error to an external service here
-            
-            toast.error(i18n.t(`backendErrors.${errorMsg}`), {
-                toastId: errorMsg,
-                autoClose: 2000,
-                hideProgressBar: false,
-                closeOnClick: true,
-                pauseOnHover: false,
-                draggable: true,
-                progress: undefined,
-                theme: "light",
-            });
-            
-            return;
-        } else {
-            
-            toast.error(errorMsg, {
-                toastId: errorMsg,
-                autoClose: 2000,
-                hideProgressBar: false,
-                closeOnClick: true,
-                pauseOnHover: false,
-                draggable: true,
-                progress: undefined,
-                theme: "light",
-            });
-            
-            return;
-        }
+        console.error(`Error: ${errorMsg}`);
+        // Optionally log the error to an external service here
+
+        toast.error(errorMsg, {
+            toastId: errorMsg,
+            // Motivo longo (a janela de 24h, por exemplo) não se lê em 2s.
+            autoClose: errorMsg.length > 60 ? 8000 : 2000,
+            hideProgressBar: false,
+            closeOnClick: true,
+            pauseOnHover: true,
+            draggable: true,
+            progress: undefined,
+            theme: "light",
+        });
+
+        return;
     } if (isString(err)) {
         console.error(`Error: ${err}`);
         // Optionally log the error to an external service here

@@ -3,6 +3,7 @@ import AppError from "../../errors/AppError";
 import Ticket from "../../models/Ticket";
 import Whatsapp from "../../models/Whatsapp";
 import CreateMessageService from "../MessageServices/CreateMessageService";
+import { motivoDaFalhaNoEnvio } from "../../helpers/motivoDaFalhaNoEnvio";
 import { sendIaSolutionTemplate } from "./iaSolutionApi";
 
 interface Request {
@@ -67,9 +68,11 @@ const SendTemplateMessageIaSolution = async ({
       err?.response?.data || err?.message || err
     );
     throw new AppError(
-      err?.response?.data?.error?.message ||
-        err?.response?.data?.message ||
-        "ERR_SENDING_WAPP_MSG"
+      // O hub às vezes devolve o erro fora do envelope da Meta; o helper cobre
+      // o formato dela, e este `message` solto é o que sobra dele.
+      !err?.response?.data?.error && err?.response?.data?.message
+        ? `O template não foi enviado. ${err.response.data.message}`
+        : motivoDaFalhaNoEnvio(err)
     );
   }
 };

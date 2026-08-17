@@ -3,6 +3,7 @@ import AppError from "../../errors/AppError";
 import Ticket from "../../models/Ticket";
 import Whatsapp from "../../models/Whatsapp";
 import CreateMessageService from "../MessageServices/CreateMessageService";
+import { motivoDaFalhaNoEnvio } from "../../helpers/motivoDaFalhaNoEnvio";
 import { sendOfficialTemplate } from "./whatsappOfficialApi";
 import DispatchOfficialIntegration from "./DispatchOfficialIntegration";
 
@@ -74,9 +75,7 @@ const SendTemplateMessageOfficial = async ({
       "SendTemplateMessageOfficial error:",
       err?.response?.data || err?.message || err
     );
-    throw new AppError(
-      err?.response?.data?.error?.message || "ERR_SENDING_WAPP_MSG"
-    );
+    throw new AppError(motivoDaFalhaNoEnvio(err));
   }
 };
 

@@ -6,6 +6,7 @@ import Whatsapp from "../../models/Whatsapp";
 import formatBody from "../../helpers/Mustache";
 import CreateMessageService from "../MessageServices/CreateMessageService";
 import DispatchOfficialIntegration from "../WABAServices/DispatchOfficialIntegration";
+import { motivoDaFalhaNoEnvio } from "../../helpers/motivoDaFalhaNoEnvio";
 import { sendInstagramText } from "./instagramApi";
 
 interface Request {
@@ -82,7 +83,7 @@ const SendTextMessageInstagram = async ({
       "SendTextMessageInstagram error:",
       err?.response?.data || err?.message || err
     );
-    throw new AppError("ERR_SENDING_WAPP_MSG");
+    throw new AppError(motivoDaFalhaNoEnvio(err, "instagram"));
   }
 };
 

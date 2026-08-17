@@ -1,0 +1,145 @@
+import { motivoDaFalhaNoEnvio } from "../motivoDaFalhaNoEnvio";
+
+/** Monta um erro do axios no formato que a Graph API devolve. */
+const erroDaMeta = (error: any, status = 400) => ({
+  response: { status, data: { error } }
+});
+
+describe("motivoDaFalhaNoEnvio", () => {
+  describe("janela de 24h", () => {
+    it("explica o 131047 sem mandar olhar a conexão", () => {
+      const motivo = motivoDaFalhaNoEnvio(
+        erroDaMeta({
+          message: "(#131047) Re-engagement message",
+          code: 131047,
+          error_data: {
+            details:
+              "Message failed to send because more than 24 hours have passed since the customer last replied to this number."
+          }
+        })
+      );
+
+      expect(motivo).toContain("janela de 24 horas");
+      expect(motivo).toContain("template");
+      expect(motivo).not.toContain("Conexões");
+    });
+
+    it("reconhece o código antigo 470", () => {
+      expect(motivoDaFalhaNoEnvio(erroDaMeta({ code: 470, message: "x" }))).toContain(
+        "janela de 24 horas"
+      );
+    });
+
+    it("reconhece pelo texto quando o código é desconhecido", () => {
+      const motivo = motivoDaFalhaNoEnvio(
+        erroDaMeta({
+          code: 999999,
+          message:
+            "This message is sent outside of allowed window. Please check your message."
+        })
+      );
+
+      expect(motivo).toContain("janela de 24 horas");
+    });
+
+    it("no Instagram diz que NÃO há template — lá não existe HSM", () => {
+      const motivo = motivoDaFalhaNoEnvio(
+        erroDaMeta({
+          message: "(#10) This message is sent outside of allowed window.",
+          code: 10,
+          error_subcode: 2534022
+        }),
+        "instagram"
+      );
+
+      expect(motivo).toContain("Instagram");
+      expect(motivo).toContain("não tem template");
+    });
+
+    it("no Instagram, #10 sem subcódigo admite as duas causas", () => {
+      const motivo = motivoDaFalhaNoEnvio(
+        erroDaMeta({ message: "(#10) Application does not have permission", code: 10 }),
+        "instagram"
+      );
+
+      expect(motivo).toContain("24 horas");
+      expect(motivo).toContain("permissão");
+    });
+  });
+
+  describe("outros motivos conhecidos", () => {
+    it("número que não recebe (131026)", () => {
+      expect(motivoDaFalhaNoEnvio(erroDaMeta({ code: 131026 }))).toContain(
+        "não conseguiu entregar"
+      );
+    });
+
+    it("token revogado (190)", () => {
+      expect(motivoDaFalhaNoEnvio(erroDaMeta({ code: 190 }))).toContain(
+        "Reconecte o número"
+      );
+    });
+
+    it("limite de envio (131048)", () => {
+      expect(motivoDaFalhaNoEnvio(erroDaMeta({ code: 131048 }))).toContain(
+        "limitou temporariamente"
+      );
+    });
+
+    it("template inexistente ou não aprovado (132001)", () => {
+      const motivo = motivoDaFalhaNoEnvio(erroDaMeta({ code: 132001 }));
+      expect(motivo).toContain("modelo");
+      // O problema é do template, não do contato: falar em janela aqui mandaria
+      // procurar do lado errado.
+      expect(motivo).not.toContain("janela");
+    });
+  });
+
+  describe("quando não sabemos explicar", () => {
+    it("repassa o que a Meta disse, em vez de engolir", () => {
+      const motivo = motivoDaFalhaNoEnvio(
+        erroDaMeta({ code: 123456, message: "Something very specific broke" })
+      );
+
+      expect(motivo).toContain("Something very specific broke");
+    });
+
+    it("prefere os detalhes ao resumo", () => {
+      const motivo = motivoDaFalhaNoEnvio(
+        erroDaMeta({
+          code: 123456,
+          message: "resumo",
+          error_data: { details: "o detalhe que importa" }
+        })
+      );
+
+      expect(motivo).toContain("o detalhe que importa");
+    });
+
+    it("401 sem corpo da Meta ainda aponta a autorização", () => {
+      expect(motivoDaFalhaNoEnvio({ response: { status: 401, data: {} } })).toContain(
+        "autorização"
+      );
+    });
+
+    it("falha de rede não é recusa — e o texto diz isso", () => {
+      const motivo = motivoDaFalhaNoEnvio({
+        code: "ECONNABORTED",
+        message: "timeout of 30000ms exceeded"
+      });
+
+      expect(motivo).toContain("falha de comunicação");
+    });
+
+    it("erro irreconhecível mantém a chave antiga, que a tela traduz", () => {
+      expect(motivoDaFalhaNoEnvio({})).toBe("ERR_SENDING_WAPP_MSG");
+      expect(motivoDaFalhaNoEnvio(undefined)).toBe("ERR_SENDING_WAPP_MSG");
+    });
+  });
+
+  it("nunca lança, seja qual for a forma do erro", () => {
+    expect(() => motivoDaFalhaNoEnvio(null)).not.toThrow();
+    expect(() => motivoDaFalhaNoEnvio("string solta")).not.toThrow();
+    expect(() => motivoDaFalhaNoEnvio({ response: { data: { error: null } } })).not.toThrow();
+  });
+});
