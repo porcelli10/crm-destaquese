@@ -2141,6 +2141,78 @@ Quatro decisões que mudam o resultado prático:
 disponibilidade. Preço desatualizado dito pelo agente prende a loja àquele
 número na frente do cliente.
 
+## Catálogo da Tupã importado de PDF (2026-08-17)
+
+4.670 produtos cadastrados na empresa **18 (Tupa - Distribuidora)** a partir de
+um PDF de 110 páginas. O script é
+`backend/src/scripts/importarCatalogoDeProdutos.ts`:
+
+```bash
+docker cp catalogo.json <container>:/tmp/catalogo.json
+docker exec <container> node dist/scripts/importarCatalogoDeProdutos.js \
+  /tmp/catalogo.json 18 --saldo=1 [--simular]
+```
+
+**Rodar de novo é seguro**: produto cujo `sku` já existe é pulado, nunca
+atualizado — reimportar não duplica nem sobrescreve preço corrigido na tela.
+Ele **não** faz `INSERT` com saldo: o produto nasce zerado e o saldo entra por
+`MoveStockService`, então os 4.670 movimentos no razão explicam os 4.670
+saldos.
+
+### O saldo 1 é FICÇÃO, e isso vai aparecer
+
+O PDF tem **Código, Descrição e Preço — nenhuma quantidade**. É uma lista de
+preços, não uma contagem. O saldo 1 foi escolha do Fabio em 2026-08-17 para
+destravar o agente de IA: `SearchProductsForAgentService` só responde
+`available: true` quando `stock > 0`, então com saldo 0 o agente diria "não
+temos" para os 4.670 itens.
+
+Consequências, para quem for mexer nisso depois:
+
+- **Relatório de margem e extrato de estoque falam de um saldo que ninguém
+  contou.** A primeira contagem física corrige, e o razão vai mostrar o
+  ajuste.
+- **A baixa por O.S. leva o saldo a 0 na primeira peça vendida** e o agente
+  passa a dizer que não tem. Não é defeito do código — é o saldo fictício
+  acabando.
+- Se um dia isso incomodar, o certo não é inflar o número: é uma marcação de
+  "não controla saldo" no produto, que faz `available` valer `true` sem
+  inventar quantidade.
+
+### O que a extração do PDF ensinou
+
+`pdftotext -table` (colunas), nunca `-raw` nem `-layout`. Três armadilhas, e
+todas escondiam erro que passaria despercebido:
+
+1. **A largura da coluna muda de página para página**, e o cabeçalho só é
+   redesenhado quando a categoria muda (29 de 110 páginas). Cortar pela posição
+   lida no cabeçalho partiu **2.148 itens no meio da palavra** ("002214 FLEX P"
+   / "OWER E40"). O corte certo é o primeiro intervalo de 2+ espaços.
+2. **Código comprido quebra para a linha de baixo**, sozinho. Ele é do item
+   ANTERIOR. Prova de que a remontagem está certa: os 1.060 códigos de 13
+   dígitos passam **todos** no dígito verificador EAN-13.
+3. **Título de categoria curto ("IC", "COLA") cabe inteiro na coluna do
+   código** e se disfarça de sobra de código — o que separa os dois é que
+   sobra de código é só dígito. Sem isso, 51 das 66 categorias sumiam e o
+   título virava sufixo do código do item anterior.
+
+O total confere com o que o próprio PDF declara no rodapé: **4670 Registros**.
+
+**Não truncar código longo.** 5 itens ficaram com 15 a 18 dígitos, e os 13
+primeiros formam EAN-13 válido — o que convidava a cortar. A simulação provou
+que cortar **perde produto**: `2076625919551` é o "ALTO FALANTE A11", e o
+"ALTO FALANTE G22" truncado viraria o mesmo número, sendo pulado como
+repetido. Quatro produtos sumiriam em silêncio. Sku esquisito se conserta na
+tela; produto que nunca chegou não deixa rastro.
+
+**Sempre `--simular` antes.** Foi a simulação que revelou os 4 pulados.
+
+Dois detalhes do dado do cliente, que não são erro nosso: **6 produtos se
+chamam "NADA"** e **12 estão com preço 0** (inclusive um chamado "FRETE").
+Foram importados como estão — corrigir na tela é de quem conhece o negócio.
+O cabeçalho do PDF diz "TIGRECELL DISTIBUIDORA", não Tupã; o Fabio confirmou
+que o destino é a empresa 18.
+
 ## ERP — fatia 1: estoque (2026-08-13)
 
 Primeira fatia de ERP. Tela `/products` ("Estoque" na sidebar): catálogo de
