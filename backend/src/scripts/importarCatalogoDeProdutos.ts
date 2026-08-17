@@ -56,18 +56,19 @@ const eanValido = (codigo: string): boolean => {
 };
 
 /*
- * Código numérico com MAIS de 13 dígitos cujos 13 primeiros formam um EAN-13
- * válido: o excesso é sujeira da extração do PDF (a coluna do código quebra
- * em duas linhas e, em 5 itens de 4.670, veio um pedaço a mais junto).
- * Truncar é o certo — mas só quando o dígito verificador confirma.
+ * O código entra COMO VEIO, mesmo quando tem mais de 13 dígitos.
+ *
+ * Houve a tentação de truncar os 5 (de 4.670) que passam de 13, já que os 13
+ * primeiros formam um EAN-13 válido. A simulação provou que isso PERDE
+ * PRODUTO: o código truncado colide com outro item que existe de verdade na
+ * lista — `2076625919551` é o "ALTO FALANTE A11", e truncar o "ALTO FALANTE
+ * G22" para o mesmo número faria o segundo ser pulado como repetido. Quatro
+ * produtos sumiriam em silêncio.
+ *
+ * Um sku esquisito é visível e se conserta na tela em dois cliques; um
+ * produto que nunca chegou não deixa rastro nenhum.
  */
-const normalizarCodigo = (codigo: string): string => {
-  const limpo = (codigo || "").trim();
-  if (/^\d{14,}$/.test(limpo) && eanValido(limpo.slice(0, 13))) {
-    return limpo.slice(0, 13);
-  }
-  return limpo;
-};
+const normalizarCodigo = (codigo: string): string => (codigo || "").trim();
 
 const executar = async (): Promise<void> => {
   if (!arquivo || !companyId) {
@@ -102,12 +103,13 @@ const executar = async (): Promise<void> => {
   let pulados = 0;
   let comSaldo = 0;
   const falhas: { item: ItemDoCatalogo; erro: string }[] = [];
-  const truncados: string[] = [];
+  /** Código fora do padrão: entra assim mesmo, mas alguém precisa olhar. */
+  const paraConferir: string[] = [];
 
   for (const item of itens) {
     const codigo = normalizarCodigo(item.codigo || "");
-    if (codigo && codigo !== (item.codigo || "").trim()) {
-      truncados.push(`${item.codigo} -> ${codigo}`);
+    if (/^\d{14,}$/.test(codigo)) {
+      paraConferir.push(`${codigo}  ${item.descricao}`);
     }
 
     const nome = (item.descricao || "").trim();
@@ -166,9 +168,9 @@ const executar = async (): Promise<void> => {
   console.log(`pulados (já tinha) ${pulados}`);
   console.log(`com saldo ........ ${comSaldo}`);
   console.log(`falhas ........... ${falhas.length}`);
-  if (truncados.length) {
-    console.log(`códigos truncados para EAN-13: ${truncados.length}`);
-    truncados.forEach(t => console.log(`   ${t}`));
+  if (paraConferir.length) {
+    console.log(`\ncódigo com mais de 13 dígitos (importado como veio, confira na tela): ${paraConferir.length}`);
+    paraConferir.forEach(t => console.log(`   ${t}`));
   }
   falhas.slice(0, 20).forEach(f =>
     console.log(`   FALHA ${f.item.codigo} ${f.item.descricao}: ${f.erro}`)
