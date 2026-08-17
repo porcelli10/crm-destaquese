@@ -1,6 +1,5 @@
 import { useState, useEffect, useContext } from "react";
 import { useHistory } from "react-router-dom";
-import { has, isArray } from "lodash";
 
 import { toast } from "react-toastify";
 
@@ -154,53 +153,38 @@ const useAuth = () => {
     try {
       const { data } = await api.post("/auth/login", userData);
       const {
-        user: { companyId, id, company },
+        user: { companyId, id },
       } = data;
 
-      if (has(company, "settings") && isArray(company.settings)) {
-        const setting = company.settings.find(
-          (s) => s.key === "campaignsEnabled"
-        );
-        if (setting && setting.value === "true") {
-          localStorage.setItem("cshow", null); //regra pra exibir campanhas
-        }
-      }
+      /*
+       * O `cshow` saiu junto (2026-08-17): ele era gravado aqui e lido só pelo
+       * menu, para mostrar Campanhas. Com o menu não escondendo mais recurso
+       * nenhum, sobrou uma chave que ninguém lê.
+       */
 
+      /*
+       * O vencimento da assinatura NÃO decide mais quem entra (2026-08-17).
+       *
+       * Até aqui, data vencida recusava o login com "Opss! Sua assinatura
+       * venceu" — uma trava de cobrança que a Destaque-se não opera mais
+       * dentro do CRM. Quem não deve mais acessar é desligado pelo `status`
+       * da empresa, que é uma decisão explícita de alguém; a data passar
+       * sozinha, sem ninguém decidir nada, deixava o cliente na rua.
+       *
+       * O `companyDueDate` também saiu do localStorage: valor guardado que
+       * ninguém mais lê é convite para alguém voltar a confiar nele.
+       */
       moment.locale("pt-br");
-      const dueDate = data.user.company.dueDate;
-      const hoje = moment(moment()).format("DD/MM/yyyy");
-      const vencimento = moment(dueDate).format("DD/MM/yyyy");
 
-      var diff = moment(dueDate).diff(moment(moment()).format());
-
-      var before = moment(moment().format()).isBefore(dueDate);
-      var dias = moment.duration(diff).asDays();
-
-      if (before === true) {
-        localStorage.setItem("token", JSON.stringify(data.token));
-        localStorage.setItem("companyId", companyId);
-        localStorage.setItem("userId", id);
-        localStorage.setItem("companyDueDate", vencimento);
-        api.defaults.headers.Authorization = `Bearer ${data.token}`;
-        setUser(data.user);
-        setIsAuth(true);
-        toast.success(i18n.t("auth.toasts.success"));
-        if (Math.round(dias) < 5) {
-          toast.warn(
-            `Sua assinatura vence em ${Math.round(dias)} ${
-              Math.round(dias) === 1 ? "dia" : "dias"
-            } `
-          );
-        }
-        history.push("/tickets");
-        setLoading(false);
-      } else {
-        toastError(`Opss! Sua assinatura venceu ${vencimento}.
-Entre em contato com o Suporte para mais informações! `);
-        setLoading(false);
-      }
-
-      //quebra linha
+      localStorage.setItem("token", JSON.stringify(data.token));
+      localStorage.setItem("companyId", companyId);
+      localStorage.setItem("userId", id);
+      api.defaults.headers.Authorization = `Bearer ${data.token}`;
+      setUser(data.user);
+      setIsAuth(true);
+      toast.success(i18n.t("auth.toasts.success"));
+      history.push("/tickets");
+      setLoading(false);
     } catch (err) {
       toastError(err);
       setLoading(false);
@@ -217,7 +201,6 @@ Entre em contato com o Suporte para mais informações! `);
       localStorage.removeItem("token");
       localStorage.removeItem("companyId");
       localStorage.removeItem("userId");
-      localStorage.removeItem("cshow");
       api.defaults.headers.Authorization = undefined;
       setLoading(false);
       history.push("/login");

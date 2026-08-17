@@ -44,8 +44,6 @@ import api from "../../services/api";
 import { i18n } from "../../translate/i18n";
 import toastError from "../../errors/toastError";
 import { AuthContext } from "../../context/Auth/AuthContext";
-import usePlans from "../../hooks/usePlans";
-import { useHistory } from "react-router-dom/cjs/react-router-dom.min";
 
 const reducer = (state, action) => {
   if (action.type === "LOAD_INTEGRATIONS") {
@@ -118,26 +116,10 @@ const QueueIntegration = () => {
   const [confirmModalOpen, setConfirmModalOpen] = useState(false);
   const [searchParam, setSearchParam] = useState("");
   const [queueIntegration, dispatch] = useReducer(reducer, []);
-  const { user } = useContext(AuthContext);
-  const { getPlanCompany } = usePlans();
-  const companyId = user.companyId;
-  const history = useHistory();
 
   const socketManager = useContext(SocketContext);
 
-  useEffect(() => {
-    async function fetchData() {
-      const planConfigs = await getPlanCompany(undefined, companyId);
-      if (!planConfigs.plan.useIntegrations) {
-        toast.error("Esta empresa não possui permissão para acessar essa página! Estamos lhe redirecionando.");
-        setTimeout(() => {
-          history.push(`/`)
-        }, 1000);
-      }
-    }
-    fetchData();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  /* Redirecionamento por plano removido em 2026-08-17 — ver Prompts. */
 
   useEffect(() => {
     dispatch({ type: "RESET" });

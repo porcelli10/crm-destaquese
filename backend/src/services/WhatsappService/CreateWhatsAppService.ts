@@ -2,8 +2,6 @@ import * as Yup from "yup";
 
 import AppError from "../../errors/AppError";
 import Whatsapp from "../../models/Whatsapp";
-import Company from "../../models/Company";
-import Plan from "../../models/Plan";
 import AssociateWhatsappQueue from "./AssociateWhatsappQueue";
 import { ResgatarConexaoPendente } from "../InstagramServices/InstagramConnectService";
 import PedirDadosDoAppService from "../WABAServices/PedirDadosDoAppService";
@@ -100,26 +98,11 @@ const CreateWhatsAppService = async ({
   importGroups = false
 }: Request): Promise<Response> => {
 
-  const company = await Company.findOne({
-    where: {
-      id: companyId
-    },
-    include: [{ model: Plan, as: "plan" }]
-  });
-
-  if (company !== null) {
-    const whatsappCount = await Whatsapp.count({
-      where: {
-        companyId
-      }
-    });
-
-    if (whatsappCount >= company.plan.connections) {
-      throw new AppError(
-        `Número máximo de conexões já alcançado: ${whatsappCount}`
-      );
-    }
-  }
+  /*
+   * O teto de conexões por plano saiu em 2026-08-17, com a aposentadoria do
+   * controle de assinatura dentro do CRM. Ele lia `company.plan.connections`,
+   * que é nulo na empresa cadastrada sem plano — o normal daqui em diante.
+   */
 
   const schema = Yup.object().shape({
     name: Yup.string()

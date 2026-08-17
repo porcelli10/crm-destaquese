@@ -15,12 +15,6 @@ import Link from "@material-ui/core/Link";
 import Grid from "@material-ui/core/Grid";
 import Box from "@material-ui/core/Box";
 import InputMask from 'react-input-mask';
-import {
-	FormControl,
-	InputLabel,
-	MenuItem,
-	Select,
-} from "@material-ui/core";
 import LockOutlinedIcon from "@material-ui/icons/LockOutlined";
 import Typography from "@material-ui/core/Typography";
 import { makeStyles } from "@material-ui/core/styles";
@@ -30,7 +24,6 @@ import { i18n } from "../../translate/i18n";
 
 import { openApi } from "../../services/api";
 import toastError from "../../errors/toastError";
-import moment from "moment";
 import { nomeEmpresa } from "../../../package.json";
 
 const Copyright = () => {
@@ -85,13 +78,15 @@ const SignUp = () => {
 		companyId = params.companyId
 	}
 
-	const initialState = { name: "", email: "", phone: "", password: "", planId: "", };
+	const initialState = { name: "", email: "", phone: "", password: "" };
 
 	const [user] = useState(initialState);
-	const dueDate = moment().add(3, "day").format();
+	/*
+	 * Sem plano, vencimento e recorrência (2026-08-17): a empresa nascia com
+	 * 3 dias de validade e um plano escolhido aqui — o teste grátis de um
+	 * controle de assinatura que a Destaque-se não opera mais dentro do CRM.
+	 */
 	const handleSignUp = async values => {
-		Object.assign(values, { recurrence: "MENSAL" });
-		Object.assign(values, { dueDate: dueDate });
 		Object.assign(values, { status: "t" });
 		Object.assign(values, { campaignsEnabled: true });
 		try {
@@ -103,17 +98,6 @@ const SignUp = () => {
 			toastError(err);
 		}
 	};
-
-	const [plans, setPlans] = useState([]);
-	const { list: listPlans } = usePlans();
-
-	useEffect(() => {
-		async function fetchData() {
-			const list = await listPlans();
-			setPlans(list);
-		}
-		fetchData();
-	}, []);
 
 
 	return (
@@ -208,24 +192,6 @@ const SignUp = () => {
 										autoComplete="current-password"
 										required
 									/>
-								</Grid>
-								<Grid item xs={12}>
-									<InputLabel htmlFor="plan-selection">Plano</InputLabel>
-									<Field
-										as={Select}
-										variant="outlined"
-										fullWidth
-										id="plan-selection"
-										label={i18n.t("signup.form.plan")}
-										name="planId"
-										required
-									>
-										{plans.map((plan, key) => (
-											<MenuItem key={key} value={plan.id}>
-												{plan.name} - {i18n.t("signup.plan.attendant")}: {plan.users} - {i18n.t("signup.plan.whatsapp")}: {plan.connections} - {i18n.t("signup.plan.queues")}: {plan.queues} - R$ {plan.value}
-											</MenuItem>
-										))}
-									</Field>
 								</Grid>
 							</Grid>
 							<Button

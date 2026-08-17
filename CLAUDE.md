@@ -2378,6 +2378,58 @@ mínimo. No canal oficial o envio depende da **janela de 24h** estar aberta.
 
 ---
 
+## A assinatura saiu do CRM: sem vencimento, plano ou recorrência (2026-08-17)
+
+Decisão do Fabio. Os três campos existiam no cadastro da empresa e **mandavam
+em comportamento** — não eram rótulo:
+
+| | O que fazia | O que vale agora |
+|---|---|---|
+| **Vencimento** | **recusava o login** ("Opss! Sua assinatura venceu"), aparecia na saudação da barra e alimentava o gerador de faturas | nada; quem não deve operar é desligado pelo `status` |
+| **Recorrência** | cadastro, Signup e o botão que empurrava o vencimento | nada |
+| **Plano** | teto de **usuários e conexões** (recusa no backend) e **escondia o menu**: Campanhas, Kanban, Integrações e API externa | nada; toda empresa vê tudo, sem teto |
+
+**As colunas continuam no banco** (`Companies.dueDate`, `recurrence`,
+`planId`), com o que já estava gravado, e as tabelas `Plans` e `Invoices`
+seguem de pé — o histórico de faturas continua na tela do Financeiro. O que
+acabou foi o **efeito**, não o dado: reverter é reativar código, não recuperar
+informação perdida. Por isso não há migration.
+
+Onde ficava o comportamento, e onde ele foi embora:
+
+- `hooks/useAuth.js` — o `if (before === true)` que decidia quem entrava. Uma
+  data passando sozinha, sem ninguém decidir nada, punha o cliente na rua.
+  Saiu junto o `companyDueDate` do `localStorage` e o `cshow`, que era gravado
+  ali e lido só pelo menu.
+- `services/UserServices/CreateUserService` e
+  `WhatsappService/CreateWhatsAppService` — liam `company.plan.users` e
+  `company.plan.connections`. **Empresa sem plano passou a ser o normal**, e
+  esse código quebraria com "cannot read property users of null" antes mesmo
+  da validação. Não bastava parar de preencher o campo.
+- `layout/MainListItems.js` — buscava `getPlanCompany` e escondia item de
+  menu. Quem limita o que cada PESSOA vê continua sendo o perfil
+  (admin × atendente).
+- `pages/Prompts`, `pages/QueueIntegration`, `pages/MessagesAPI` — cada uma
+  redirecionava para `/` se o plano não tivesse o recurso. Tinham de sair
+  junto: com o item visível no menu e o guard de pé, o clique levaria a uma
+  tela que expulsa o usuário.
+- `queues.ts` — `handleInvoiceCreate()` **desligado**. Ele varria
+  `Company.findAll()` **a cada 5 segundos** e inseria fatura para toda empresa
+  a menos de 20 dias do vencimento: 17 mil varreduras por dia para quase
+  sempre não fazer nada.
+
+Duas consequências que valem saber antes de estranhar:
+
+1. **Campanhas agora aparece para todos.** O interruptor "Campanhas" no
+   cadastro da empresa grava o setting `campaignsEnabled`, mas quem escondia o
+   menu era o plano — o setting já era decorativo antes disto (o `cshow` era
+   escrito e nunca lido de verdade).
+2. **A tela de Planos continua existindo** na Administração e ainda salva
+   planos. Ela não produz mais efeito nenhum; ficou como cadastro órfão. Se
+   incomodar, é remoção de rota e item de menu — não de dado.
+
+---
+
 ## Credenciais de acesso (admin padrão)
 
 - Email: `admin@admin.com`

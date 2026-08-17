@@ -3,8 +3,6 @@ import * as Yup from "yup";
 import AppError from "../../errors/AppError";
 import { SerializeUser } from "../../helpers/SerializeUser";
 import User from "../../models/User";
-import Plan from "../../models/Plan";
-import Company from "../../models/Company";
 
 interface Request {
   email: string;
@@ -34,28 +32,12 @@ const CreateUserService = async ({
   whatsappId,
   allTicket
 }: Request): Promise<Response> => {
-  if (companyId !== undefined) {
-    const company = await Company.findOne({
-      where: {
-        id: companyId
-      },
-      include: [{ model: Plan, as: "plan" }]
-    });
-
-    if (company !== null) {
-      const usersCount = await User.count({
-        where: {
-          companyId
-        }
-      });
-
-      if (usersCount >= company.plan.users) {
-        throw new AppError(
-          `Número máximo de usuários já alcançado: ${usersCount}`
-        );
-      }
-    }
-  }
+  /*
+   * O teto de usuários por plano saiu em 2026-08-17, com a aposentadoria do
+   * controle de assinatura dentro do CRM. Ele lia `company.plan.users` — e a
+   * empresa cadastrada sem plano, que passou a ser o normal, quebrava aqui
+   * antes mesmo da validação, com "cannot read property users of null".
+   */
 
   const schema = Yup.object().shape({
     name: Yup.string().required().min(2),

@@ -50,7 +50,6 @@ import { isArray } from "lodash";
 import api from "../services/api";
 import toastError from "../errors/toastError";
 import { makeStyles, useTheme } from "@material-ui/core/styles";
-import usePlans from "../hooks/usePlans";
 import Typography from "@material-ui/core/Typography";
 
 /*
@@ -239,20 +238,19 @@ const MainListItems = (props) => {
   const { user, handleLogout } = useContext(AuthContext);
   const [connectionWarning, setConnectionWarning] = useState(false);
   const [openCampaignSubmenu, setOpenCampaignSubmenu] = useState(false);
-  const [showCampaigns, setShowCampaigns] = useState(false);
-  const [showKanban, setShowKanban] = useState(false);
-  const [showIntegrations, setShowIntegrations] = useState(false); const history = useHistory();
-  const [showSchedules, setShowSchedules] = useState(false);
-  const [showInternalChat, setShowInternalChat] = useState(false);
-  const [showExternalApi, setShowExternalApi] = useState(false);
-
+  /*
+   * O menu não consulta mais o plano da empresa (2026-08-17). Campanhas,
+   * Kanban, Integrações e API externa apareciam conforme `plan.useX`, e o
+   * plano deixou de existir como conceito aqui — toda empresa vê tudo. Quem
+   * limita o que cada PESSOA vê continua sendo o perfil (admin x atendente).
+   */
+  const history = useHistory();
 
   const [invisible, setInvisible] = useState(true);
   const [pageNumber, setPageNumber] = useState(1);
   const [searchParam] = useState("");
   const [chats, dispatch] = useReducer(reducer, []);
-  const { getPlanCompany } = usePlans();
-  
+
   const [openFlowsSubmenu, setOpenFlowsSubmenu] = useState(false);
 
   const socketManager = useContext(SocketContext);
@@ -266,24 +264,6 @@ const MainListItems = (props) => {
     dispatch({ type: "RESET" });
     setPageNumber(1);
   }, [searchParam]);
-
-  useEffect(() => {
-    async function fetchData() {
-      const companyId = user.companyId;
-      const planConfigs = await getPlanCompany(undefined, companyId);
-
-      setShowCampaigns(planConfigs.plan.useCampaigns);
-      setShowKanban(planConfigs.plan.useKanban);
-      setShowIntegrations(planConfigs.plan.useIntegrations);
-      setShowSchedules(planConfigs.plan.useSchedules);
-      setShowInternalChat(planConfigs.plan.useInternalChat);
-      setShowExternalApi(planConfigs.plan.useExternalApi);
-    }
-    fetchData();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-
 
   useEffect(() => {
     const delayDebounceFn = setTimeout(() => {
@@ -327,12 +307,6 @@ const MainListItems = (props) => {
       setInvisible(true);
     }
   }, [chats, user.id]);
-
-  useEffect(() => {
-    if (localStorage.getItem("cshow")) {
-      setShowCampaigns(true);
-    }
-  }, []);
 
   useEffect(() => {
     const delayDebounceFn = setTimeout(() => {
@@ -433,13 +407,11 @@ const MainListItems = (props) => {
         icon={<QuestionAnswerOutlinedIcon />}
       />
 
-      {showKanban && (
-        <ListItemLink
-          to="/kanban"
-          primary="Kanban"
-          icon={<ViewColumnOutlinedIcon />}
-        />
-      )}
+      <ListItemLink
+        to="/kanban"
+        primary="Kanban"
+        icon={<ViewColumnOutlinedIcon />}
+      />
 
       <ListItemLink
         to="/quick-messages"
@@ -535,8 +507,7 @@ const MainListItems = (props) => {
               {i18n.t("mainDrawer.listItems.administration")}
             </ListSubheader>
 			
-            {showCampaigns && (
-              <>
+            <>
                 <ListItem
                   button
                   onClick={() => setOpenCampaignSubmenu((prev) => !prev)}
@@ -579,16 +550,13 @@ const MainListItems = (props) => {
                     </ListItem>
                   </List>
                 </Collapse>
-              </>
-            )}
+            </>
 
-            {showIntegrations && (
-              <ListItemLink
-                to="/queue-integration"
-                primary={i18n.t("mainDrawer.listItems.queueIntegration")}
-                icon={<DeviceHubOutlinedIcon />}
-              />
-            )}
+            <ListItemLink
+              to="/queue-integration"
+              primary={i18n.t("mainDrawer.listItems.queueIntegration")}
+              icon={<DeviceHubOutlinedIcon />}
+            />
 
             {/* Conta de anúncios da Meta. Fica na Administração, junto das
                 outras integrações: é configuração, não operação do dia. */}
@@ -629,13 +597,11 @@ const MainListItems = (props) => {
               primary={i18n.t("mainDrawer.listItems.users")}
               icon={<PersonOutlineOutlinedIcon />}
             />
-            {showExternalApi && (
-              <ListItemLink
-                to="/messages-api"
-                primary={i18n.t("mainDrawer.listItems.messagesAPI")}
-                icon={<CodeOutlinedIcon />}
-              />
-            )}
+            <ListItemLink
+              to="/messages-api"
+              primary={i18n.t("mainDrawer.listItems.messagesAPI")}
+              icon={<CodeOutlinedIcon />}
+            />
             <ListItemLink
               to="/financeiro"
               primary={i18n.t("mainDrawer.listItems.financeiro")}

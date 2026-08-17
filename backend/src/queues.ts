@@ -1081,7 +1081,18 @@ async function handleInvoiceCreate() {
 
 handleCloseTicketsAutomatic()
 
-handleInvoiceCreate()
+/*
+ * `handleInvoiceCreate()` foi DESLIGADO em 2026-08-17, junto com a
+ * aposentadoria do controle de assinatura dentro do CRM (vencimento, plano e
+ * recorrência). Ele varria `Company.findAll()` a cada 5 SEGUNDOS e inseria uma
+ * fatura para toda empresa a menos de 20 dias do vencimento — cobrança que
+ * ninguém mais faz por aqui, e uma consulta à tabela inteira 17 mil vezes por
+ * dia para quase sempre não fazer nada.
+ *
+ * A função continua no arquivo, e as faturas já geradas continuam no banco e
+ * na tela do Financeiro: o que acabou foi a geração automática, não o
+ * histórico.
+ */
 
 async function handleKanbanIdleAutomations() {
   try {

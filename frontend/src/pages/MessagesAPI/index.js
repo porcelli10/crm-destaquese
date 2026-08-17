@@ -1,5 +1,4 @@
-import React, { useState, useEffect } from "react";
-import { useHistory } from "react-router-dom";
+import React, { useState } from "react";
 import { makeStyles } from "@material-ui/core/styles";
 import Paper from "@material-ui/core/Paper";
 
@@ -10,7 +9,6 @@ import toastError from "../../errors/toastError";
 import { toast } from "react-toastify";
 // import api from "../../services/api";
 import axios from "axios";
-import usePlans from "../../hooks/usePlans";
 
 const useStyles = makeStyles((theme) => ({
   mainPaper: {
@@ -34,29 +32,13 @@ const useStyles = makeStyles((theme) => ({
 
 const MessagesAPI = () => {
   const classes = useStyles();
-  const history = useHistory();
 
   const [formMessageTextData,] = useState({ token: '', number: '', body: '' })
   const [formMessageMediaData,] = useState({ token: '', number: '', medias: '' })
   const [formAddTagData,] = useState({ token: '', number: '', tag: '' })
   const [file, setFile] = useState({})
 
-  const { getPlanCompany } = usePlans();
-
-  useEffect(() => {
-    async function fetchData() {
-      const companyId = localStorage.getItem("companyId");
-      const planConfigs = await getPlanCompany(undefined, companyId);
-      if (!planConfigs.plan.useExternalApi) {
-        toast.error("messagesAPI.toasts.unauthorized");
-        setTimeout(() => {
-          history.push(`/`)
-        }, 1000);
-      }
-    }
-    fetchData();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  /* Redirecionamento por plano removido em 2026-08-17 — ver Prompts. */
 
   const getEndpoint = () => {
     return process.env.REACT_APP_BACKEND_URL + '/api/messages/send'

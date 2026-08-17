@@ -30,8 +30,6 @@ import PromptModal from "../../components/PromptModal";
 import { toast } from "react-toastify";
 import ConfirmationModal from "../../components/ConfirmationModal";
 import { AuthContext } from "../../context/Auth/AuthContext";
-import usePlans from "../../hooks/usePlans";
-import { useHistory } from "react-router-dom/cjs/react-router-dom.min";
 import { SocketContext } from "../../context/Socket/SocketContext";
 
 const useStyles = makeStyles((theme) => ({
@@ -113,25 +111,15 @@ const Prompts = () => {
   const [selectedPrompt, setSelectedPrompt] = useState(null);
   const [confirmModalOpen, setConfirmModalOpen] = useState(false);
   const { user } = useContext(AuthContext);
-  const { getPlanCompany } = usePlans();
-  const history = useHistory();
   const companyId = user.companyId;
 
   const socketManager = useContext(SocketContext);
 
-  useEffect(() => {
-    async function fetchData() {
-      const planConfigs = await getPlanCompany(undefined, companyId);
-      if (!planConfigs.plan.useOpenAi) {
-        toast.error("Esta empresa não possui permissão para acessar essa página! Estamos lhe redirecionando.");
-        setTimeout(() => {
-          history.push(`/`)
-        }, 1000);
-      }
-    }
-    fetchData();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  /*
+   * O redirecionamento por plano saiu em 2026-08-17: o plano deixou de
+   * existir como conceito, e a página só era alcançável por quem já via o
+   * item no menu.
+   */
 
   useEffect(() => {
     (async () => {

@@ -23,13 +23,11 @@ import { Edit as EditIcon } from "@material-ui/icons";
 
 import { toast } from "react-toastify";
 import useCompanies from "../../hooks/useCompanies";
-import usePlans from "../../hooks/usePlans";
 import ModalUsers from "../ModalUsers";
 import api from "../../services/api";
 import { head, isArray, has } from "lodash";
 import { useDate } from "../../hooks/useDate";
 
-import moment from "moment";
 import { i18n } from "../../translate/i18n";
 
 const useStyles = makeStyles((theme) => ({
@@ -72,53 +70,34 @@ const useStyles = makeStyles((theme) => ({
 export function CompanyForm(props) {
   const { onSubmit, onDelete, onCancel, initialValue, loading } = props;
   const classes = useStyles();
-  const [plans, setPlans] = useState([]);
   const [modalUser, setModalUser] = useState(false);
   const [firstUser, setFirstUser] = useState({});
 
+  /*
+   * Plano, vencimento e recorrência saíram do cadastro em 2026-08-17: a
+   * Destaque-se não controla assinatura dentro do CRM. As colunas continuam no
+   * banco com o que já estava gravado, mas nada as lê — quem decide se uma
+   * empresa opera é o `status`.
+   */
   const [record, setRecord] = useState({
     name: "",
     email: "",
     phone: "",
-    planId: "",
     status: true,
     campaignsEnabled: false,
-    dueDate: "",
-    recurrence: "",
     ...initialValue,
   });
 
-  const { list: listPlans } = usePlans();
-
   useEffect(() => {
-    async function fetchData() {
-      const list = await listPlans();
-      setPlans(list);
-    }
-    fetchData();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  useEffect(() => {
-    setRecord((prev) => {
-      if (moment(initialValue).isValid()) {
-        initialValue.dueDate = moment(initialValue.dueDate).format(
-          "YYYY-MM-DD"
-        );
-      }
-      return {
-        ...prev,
-        ...initialValue,
-      };
-    });
+    setRecord((prev) => ({
+      ...prev,
+      ...initialValue,
+    }));
   }, [initialValue]);
 
   const handleSubmit = async (data) => {
-    if (data.dueDate === "" || moment(data.dueDate).isValid() === false) {
-      data.dueDate = null;
-    }
     onSubmit(data);
-    setRecord({ ...initialValue, dueDate: "" });
+    setRecord({ ...initialValue });
   };
 
   const handleOpenModalUsers = async () => {
@@ -140,42 +119,6 @@ export function CompanyForm(props) {
   const handleCloseModalUsers = () => {
     setFirstUser({});
     setModalUser(false);
-  };
-
-  const incrementDueDate = () => {
-    const data = { ...record };
-    if (data.dueDate !== "" && data.dueDate !== null) {
-      switch (data.recurrence) {
-        case "MENSAL":
-          data.dueDate = moment(data.dueDate)
-            .add(1, "month")
-            .format("YYYY-MM-DD");
-          break;
-        case "BIMESTRAL":
-          data.dueDate = moment(data.dueDate)
-            .add(2, "month")
-            .format("YYYY-MM-DD");
-          break;
-        case "TRIMESTRAL":
-          data.dueDate = moment(data.dueDate)
-            .add(3, "month")
-            .format("YYYY-MM-DD");
-          break;
-        case "SEMESTRAL":
-          data.dueDate = moment(data.dueDate)
-            .add(6, "month")
-            .format("YYYY-MM-DD");
-          break;
-        case "ANUAL":
-          data.dueDate = moment(data.dueDate)
-            .add(12, "month")
-            .format("YYYY-MM-DD");
-          break;
-        default:
-          break;
-      }
-    }
-    setRecord(data);
   };
 
   return (
@@ -233,28 +176,6 @@ export function CompanyForm(props) {
               </Grid>
               <Grid xs={12} sm={6} md={2} item>
                 <FormControl margin="dense" variant="outlined" fullWidth>
-                  <InputLabel htmlFor="plan-selection">
-                    {i18n.t("settings.company.form.plan")}
-                  </InputLabel>
-                  <Field
-                    as={Select}
-                    id="plan-selection"
-                    label={i18n.t("settings.company.form.plan")}
-                    labelId="plan-selection-label"
-                    name="planId"
-                    margin="dense"
-                    required
-                  >
-                    {plans.map((plan, key) => (
-                      <MenuItem key={key} value={plan.id}>
-                        {plan.name}
-                      </MenuItem>
-                    ))}
-                  </Field>
-                </FormControl>
-              </Grid>
-              <Grid xs={12} sm={6} md={2} item>
-                <FormControl margin="dense" variant="outlined" fullWidth>
                   <InputLabel htmlFor="status-selection">
                     {i18n.t("settings.company.form.status")}
                   </InputLabel>
@@ -287,43 +208,6 @@ export function CompanyForm(props) {
                   </Field>
                 </FormControl>
               </Grid>
-              <Grid xs={12} sm={6} md={2} item>
-                <FormControl variant="outlined" fullWidth>
-                  <Field
-                    as={TextField}
-                    label={i18n.t("settings.company.form.dueDate")}
-                    type="date"
-                    name="dueDate"
-                    InputLabelProps={{
-                      shrink: true,
-                    }}
-                    variant="outlined"
-                    fullWidth
-                    margin="dense"
-                  />
-                </FormControl>
-              </Grid>
-              <Grid xs={12} sm={6} md={2} item>
-                <FormControl margin="dense" variant="outlined" fullWidth>
-                  <InputLabel htmlFor="recorrencia-selection">
-                    {i18n.t("settings.company.form.recurrence")}
-                  </InputLabel>
-                  <Field
-                    as={Select}
-                    label={i18n.t("settings.company.form.recurrence")}
-                    labelId="recorrencia-selection-label"
-                    id="recurrence"
-                    name="recurrence"
-                    margin="dense"
-                  >
-                    <MenuItem value="MENSAL">{i18n.t("settings.company.form.monthly")}</MenuItem>
-                    {/*<MenuItem value="BIMESTRAL">Bimestral</MenuItem>*/}
-                    {/*<MenuItem value="TRIMESTRAL">Trimestral</MenuItem>*/}
-                    {/*<MenuItem value="SEMESTRAL">Semestral</MenuItem>*/}
-                    {/*<MenuItem value="ANUAL">Anual</MenuItem>*/}
-                  </Field>
-                </FormControl>
-              </Grid>
               <Grid xs={12} item>
                 <Grid justifyContent="flex-end" spacing={1} container>
                   <Grid xs={4} md={1} item>
@@ -349,18 +233,6 @@ export function CompanyForm(props) {
                           color="secondary"
                         >
                           {i18n.t("settings.company.buttons.delete")}
-                        </ButtonWithSpinner>
-                      </Grid>
-                      <Grid xs={6} md={2} item>
-                        <ButtonWithSpinner
-                          style={{ marginTop: 7 }}
-                          className={classes.fullWidth}
-                          loading={loading}
-                          onClick={() => incrementDueDate()}
-                          variant="contained"
-                          color="primary"
-                        >
-                          {i18n.t("settings.company.buttons.expire")}
                         </ButtonWithSpinner>
                       </Grid>
                       <Grid xs={6} md={1} item>
@@ -408,10 +280,6 @@ export function CompaniesManagerGrid(props) {
     return row.status === false ? "Não" : "Sim";
   };
 
-  const renderPlan = (row) => {
-    return row.planId !== null ? row.plan.name : "-";
-  };
-
   const renderCampaignsStatus = (row) => {
     if (
       has(row, "settings") &&
@@ -426,26 +294,11 @@ export function CompaniesManagerGrid(props) {
     return i18n.t("settings.company.form.disabled")
   };
 
-  // A tinta vai junto do fundo: a linha de vencimento é sempre um pastel CLARO,
-  // e sem fixar a cor do texto ele vem do tema — quase branco no modo escuro,
-  // ilegível justamente na linha que existe para chamar atenção.
-  const rowStyle = (record) => {
-    if (moment(record.dueDate).isValid()) {
-      const now = moment();
-      const dueDate = moment(record.dueDate);
-      const diff = dueDate.diff(now, "days");
-      if (diff === 5) {
-        return { backgroundColor: "#fffead", color: "#1A1A1A" };
-      }
-      if (diff >= -3 && diff <= 4) {
-        return { backgroundColor: "#f7cc8f", color: "#1A1A1A" };
-      }
-      if (diff === -4) {
-        return { backgroundColor: "#fa8c8c", color: "#1A1A1A" };
-      }
-    }
-    return {};
-  };
+  /*
+   * O realce amarelo/laranja/vermelho por proximidade do vencimento saiu em
+   * 2026-08-17, junto com o próprio vencimento: pintar a lista por uma data
+   * que não produz mais efeito nenhum seria alarme sem consequência.
+   */
 
   return (
     <Paper className={classes.tableContainer}>
@@ -462,16 +315,14 @@ export function CompaniesManagerGrid(props) {
             <TableCell align="left">{i18n.t("settings.company.form.name")}</TableCell>
             <TableCell align="left">{i18n.t("settings.company.form.email")}</TableCell>
             <TableCell align="left">{i18n.t("settings.company.form.phone")}</TableCell>
-            <TableCell align="left">{i18n.t("settings.company.form.plan")}</TableCell>
             <TableCell align="left">{i18n.t("settings.company.form.campanhas")}</TableCell>
             <TableCell align="left">{i18n.t("settings.company.form.status")}</TableCell>
             <TableCell align="left">{i18n.t("settings.company.form.createdAt")}</TableCell>
-            <TableCell align="left">{i18n.t("settings.company.form.expire")}</TableCell>
           </TableRow>
         </TableHead>
         <TableBody>
           {records.map((row, key) => (
-            <TableRow style={rowStyle(row)} key={key}>
+            <TableRow key={key}>
               <TableCell align="center" style={{ width: "1%" }}>
                 <IconButton onClick={() => onSelect(row)} aria-label="delete">
                   <EditIcon />
@@ -480,15 +331,9 @@ export function CompaniesManagerGrid(props) {
               <TableCell align="left">{row.name || "-"}</TableCell>
               <TableCell align="left">{row.email || "-"}</TableCell>
               <TableCell align="left">{row.phone || "-"}</TableCell>
-              <TableCell align="left">{renderPlan(row)}</TableCell>
               <TableCell align="left">{renderCampaignsStatus(row)}</TableCell>
               <TableCell align="left">{renderStatus(row)}</TableCell>
               <TableCell align="left">{dateToClient(row.createdAt)}</TableCell>
-              <TableCell align="left">
-                {dateToClient(row.dueDate)}
-                <br />
-                <span>{row.recurrence}</span>
-              </TableCell>
             </TableRow>
           ))}
         </TableBody>
@@ -508,11 +353,8 @@ export default function CompaniesManager() {
     name: "",
     email: "",
     phone: "",
-    planId: "",
     status: true,
     campaignsEnabled: false,
-    dueDate: "",
-    recurrence: "",
   });
 
   useEffect(() => {
@@ -575,11 +417,8 @@ export default function CompaniesManager() {
       name: "",
       email: "",
       phone: "",
-      planId: "",
       status: true,
       campaignsEnabled: false,
-      dueDate: "",
-      recurrence: "",
     }));
   };
 
@@ -600,11 +439,8 @@ export default function CompaniesManager() {
       name: data.name || "",
       phone: data.phone || "",
       email: data.email || "",
-      planId: data.planId || "",
       status: data.status === false ? false : true,
       campaignsEnabled,
-      dueDate: data.dueDate || "",
-      recurrence: data.recurrence || "",
     }));
   };
 
