@@ -1,7 +1,8 @@
-import { Op, WhereOptions, col } from "sequelize";
+import { Op, Sequelize, WhereOptions, col } from "sequelize";
 import * as Yup from "yup";
 
 import AppError from "../../errors/AppError";
+import { colunaSemAcento, semAcento } from "../../helpers/buscaSemAcento";
 import Product from "../../models/Product";
 import StockMovement from "../../models/StockMovement";
 import User from "../../models/User";
@@ -148,12 +149,24 @@ export const listProducts = async ({
   if (category) (where as any).category = category;
 
   if (searchParam) {
-    const termo = `%${String(searchParam).toLowerCase().trim()}%`;
+    /*
+     * Acento não conta, nos dois sentidos — a mesma regra da consulta do
+     * agente (`SearchProductsForAgentService`), pelo mesmo helper.
+     *
+     * Aqui quem digita é o lojista, mas o cadastro é o mesmo: no catálogo da
+     * Tupã, dos 95 produtos que falam de "botão", 81 estão escritos "BOTAO" e
+     * 14 com til. Procurando "botão" ele veria 14 e concluiria que os outros
+     * não existem — a busca esconderia o próprio estoque dele.
+     *
+     * `Op.like` e não `Op.iLike`: o `lower` já está dentro do
+     * `colunaSemAcento`, dos dois lados da comparação.
+     */
+    const termo = `%${semAcento(String(searchParam).trim())}%`;
     (where as any)[Op.or] = [
-      { name: { [Op.iLike]: termo } },
-      { sku: { [Op.iLike]: termo } },
-      { barcode: { [Op.iLike]: termo } },
-      { category: { [Op.iLike]: termo } }
+      Sequelize.where(colunaSemAcento("name"), { [Op.like]: termo }),
+      Sequelize.where(colunaSemAcento("sku"), { [Op.like]: termo }),
+      Sequelize.where(colunaSemAcento("barcode"), { [Op.like]: termo }),
+      Sequelize.where(colunaSemAcento("category"), { [Op.like]: termo })
     ];
   }
 

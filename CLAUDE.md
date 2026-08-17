@@ -2145,9 +2145,12 @@ Quatro decisões que mudam o resultado prático:
    agente passaria a dar 500 com _function unaccent does not exist_, longe da
    causa. `translate` é nativa: não tem como faltar.
 
-   A busca da tela de Estoque (`listProducts`) **continua sensível a acento** —
-   ali quem digita é o lojista, olhando o próprio cadastro. Se um dia isso
-   incomodar, o helper já está pronto.
+   A busca da **tela de Estoque** (`listProducts`) usa o mesmo helper desde
+   2026-08-17: lá quem digita é o lojista, mas o cadastro é o mesmo — buscando
+   "botão" ele veria 14 dos 95 e concluiria que o resto não existe, com a busca
+   escondendo o próprio estoque dele. Ela procura também no `barcode`, e casa a
+   **frase inteira** em vez de exigir cada palavra: quem olha o próprio cadastro
+   digita como cadastrou. Só a regra de acento é compartilhada.
 2. **Busca vazia é ERRO (400), não lista vazia.** Devolver `[]` faria o agente
    dizer "não temos" para uma pergunta que ele nunca chegou a fazer.
 3. **O saldo exato só sai com `?quantidade=true`.** "Temos 3 unidades" convida
