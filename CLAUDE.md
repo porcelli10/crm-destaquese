@@ -2123,8 +2123,31 @@ Quatro decisões que mudam o resultado prático:
    inteira acharia "Tela iPhone 11 Original" mas **não** "iPhone 11 — tela
    original". O cliente não escreve como o cadastro. A busca quebra em
    palavras e exige todas, em nome, código ou categoria.
-   **Limitação conhecida:** acento conta — "camera" não acha "Câmera".
-   Resolver exige a extensão `unaccent` do Postgres.
+   **Acento não conta, nos dois sentidos** (2026-08-17): "camera" acha
+   "CÂMERA" e "câmera" acha "CAMERA". Quem digita é o cliente pelo WhatsApp e
+   ele não acentua; quem cadastrou acentuou às vezes — dos 95 produtos da Tupã
+   que falam de "botão", **81 estão escritos "BOTAO"** e 14 com til. Com busca
+   sensível a acento, cada grafia esconde a outra e o agente responde "não
+   temos" para peça que está na prateleira.
+
+   `helpers/buscaSemAcento` normaliza os **dois lados** pelo mesmo mapa: o
+   termo digitado por `semAcento()` e a coluna por
+   `translate(lower(coluna), ...)` no banco. Por isso a comparação é `Op.like`
+   e não `Op.iLike` — o `lower` já aconteceu dos dois lados. Um mapa só, e
+   exportado: se as duas normalizações divergirem, a busca falha exatamente
+   nos caracteres em que discordarem, sem erro em lugar nenhum.
+
+   **`translate` e não a extensão `unaccent`**, embora ela seja mais completa e
+   esteja disponível no Postgres desta VPS: `unaccent` precisa de
+   `CREATE EXTENSION`, que entraria como migration — e o `docker-entrypoint.sh`
+   **engole erro de migration de propósito**. Onde o `CREATE EXTENSION`
+   falhasse por permissão, o backend subiria normal e **toda** consulta do
+   agente passaria a dar 500 com _function unaccent does not exist_, longe da
+   causa. `translate` é nativa: não tem como faltar.
+
+   A busca da tela de Estoque (`listProducts`) **continua sensível a acento** —
+   ali quem digita é o lojista, olhando o próprio cadastro. Se um dia isso
+   incomodar, o helper já está pronto.
 2. **Busca vazia é ERRO (400), não lista vazia.** Devolver `[]` faria o agente
    dizer "não temos" para uma pergunta que ele nunca chegou a fazer.
 3. **O saldo exato só sai com `?quantidade=true`.** "Temos 3 unidades" convida

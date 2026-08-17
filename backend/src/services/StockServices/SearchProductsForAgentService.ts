@@ -1,6 +1,7 @@
-import { Op } from "sequelize";
+import { Op, Sequelize } from "sequelize";
 
 import AppError from "../../errors/AppError";
+import { colunaSemAcento, semAcento } from "../../helpers/buscaSemAcento";
 import Product from "../../models/Product";
 import Whatsapp from "../../models/Whatsapp";
 
@@ -51,9 +52,13 @@ const numero = (valor: any): number => {
  * qualquer um dos campos (nome, código, categoria). É a diferença entre o
  * agente achar a peça e dizer ao cliente que a loja não tem.
  *
- * **Limitação conhecida:** acento conta. "camera" não acha "Câmera". Resolver
- * exigiria a extensão `unaccent` do Postgres, que é mudança de infraestrutura
- * — fica registrado para quando incomodar.
+ * ## Acento não conta, nos dois sentidos
+ *
+ * "camera" acha "CÂMERA" e "câmera" acha "CAMERA". Quem digita é o cliente
+ * pelo WhatsApp, e ele não acentua; quem cadastrou acentuou às vezes. No
+ * catálogo da Tupã, dos 95 produtos que falam de "botão", 81 estão escritos
+ * "BOTAO" e 14 com til — com busca sensível a acento, cada grafia esconde a
+ * outra. Ver `helpers/buscaSemAcento`.
  */
 const SearchProductsForAgentService = async ({
   whatsappId,
@@ -92,13 +97,22 @@ const SearchProductsForAgentService = async ({
       // impede um token de uma loja ler o catálogo de outra.
       companyId: whatsapp.companyId,
       active: true,
-      [Op.and]: termos.map(termo => ({
-        [Op.or]: [
-          { name: { [Op.iLike]: `%${termo}%` } },
-          { sku: { [Op.iLike]: `%${termo}%` } },
-          { category: { [Op.iLike]: `%${termo}%` } }
-        ]
-      }))
+      [Op.and]: termos.map(termo => {
+        // O termo é normalizado UMA vez e comparado contra as colunas também
+        // normalizadas — por isso `Op.like` e não `Op.iLike`: o `lower` já
+        // aconteceu dos dois lados.
+        const procurado = `%${semAcento(termo)}%`;
+
+        return {
+          [Op.or]: [
+            Sequelize.where(colunaSemAcento("name"), { [Op.like]: procurado }),
+            Sequelize.where(colunaSemAcento("sku"), { [Op.like]: procurado }),
+            Sequelize.where(colunaSemAcento("category"), {
+              [Op.like]: procurado
+            })
+          ]
+        };
+      })
     },
     // Quem tem em estoque primeiro: se há duas telas parecidas e só uma está
     // disponível, é ela que interessa ao cliente agora.

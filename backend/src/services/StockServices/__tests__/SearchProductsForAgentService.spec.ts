@@ -127,12 +127,64 @@ describe("a busca casa como o cliente escreve", () => {
     expect(grupos).toHaveLength(3);
   });
 
+  /*
+   * Cada condição é um `Sequelize.where(translate(lower(coluna), ...), LIKE)`.
+   * Estas duas funções cavam esse objeto para o teste continuar falando de
+   * "qual coluna" e "o que está sendo procurado", e não da forma interna.
+   */
+  const colunaDe = (condicao: any): string =>
+    condicao.attribute.args[0].args[0].col;
+  const procuradoEm = (condicao: any): string => condicao.logic[Op.like];
+
   it("cada termo procura em nome, código e categoria", async () => {
     await SearchProductsForAgentService({ whatsappId: CONEXAO, q: "bateria" });
 
     const [grupo] = termosDaBusca();
-    const campos = grupo[Op.or].map((c: any) => Object.keys(c)[0]);
-    expect(campos).toEqual(["name", "sku", "category"]);
+    expect(grupo[Op.or].map(colunaDe)).toEqual(["name", "sku", "category"]);
+  });
+
+  describe("acento não conta, nos dois sentidos", () => {
+    /*
+     * O cliente digita pelo WhatsApp e não acentua; o cadastro acentua às
+     * vezes. No catálogo da Tupã, dos 95 produtos que falam de "botão", 81
+     * estão escritos "BOTAO" — cada grafia escondia a outra.
+     */
+    it("termo acentuado procura a forma sem acento", async () => {
+      await SearchProductsForAgentService({
+        whatsappId: CONEXAO,
+        q: "câmera traseira"
+      });
+
+      const [camera] = termosDaBusca();
+      expect(procuradoEm(camera[Op.or][0])).toBe("%camera%");
+    });
+
+    it("termo sem acento continua igual", async () => {
+      await SearchProductsForAgentService({ whatsappId: CONEXAO, q: "botao" });
+
+      const [botao] = termosDaBusca();
+      expect(procuradoEm(botao[Op.or][0])).toBe("%botao%");
+    });
+
+    it("a coluna também é normalizada — senão só um lado funcionaria", async () => {
+      await SearchProductsForAgentService({ whatsappId: CONEXAO, q: "botao" });
+
+      const [grupo] = termosDaBusca();
+      const condicao = grupo[Op.or][0];
+      expect(condicao.attribute.fn).toBe("translate");
+      expect(condicao.attribute.args[0].fn).toBe("lower");
+    });
+
+    it("compara com LIKE, não ILIKE: o lower já aconteceu dos dois lados", async () => {
+      await SearchProductsForAgentService({ whatsappId: CONEXAO, q: "TELA" });
+
+      const [grupo] = termosDaBusca();
+      const comparadores = Object.getOwnPropertySymbols(grupo[Op.or][0].logic);
+
+      expect(comparadores).toContain(Op.like);
+      expect(comparadores).not.toContain(Op.iLike);
+      expect(procuradoEm(grupo[Op.or][0])).toBe("%tela%");
+    });
   });
 
   it("espaços a mais não viram termo vazio", async () => {
