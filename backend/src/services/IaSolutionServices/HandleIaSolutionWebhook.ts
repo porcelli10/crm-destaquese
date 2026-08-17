@@ -14,6 +14,8 @@ import AcceptTicketFromPhoneReply from "../TicketServices/AcceptTicketFromPhoneR
 import CreateMessageService from "../MessageServices/CreateMessageService";
 import { downloadIaSolutionMedia, markIaSolutionMessageRead } from "./iaSolutionApi";
 import DispatchAutomationWebhook from "../TicketServices/DispatchAutomationWebhook";
+import { deveAplicarAck } from "../../helpers/ackDaMensagem";
+import { motivoDoErroDaMeta } from "../../helpers/motivoDaFalhaNoEnvio";
 
 const publicFolder = path.resolve(__dirname, "..", "..", "..", "public");
 
@@ -135,8 +137,23 @@ const processValue = async (
         const messageToUpdate = await Message.findByPk(status.id);
         if (messageToUpdate) {
           const ack = mapStatusToAck(status.status);
-          if (ack > messageToUpdate.ack) {
-            await messageToUpdate.update({ ack });
+          // Falha vence progresso e é terminal — ver helpers/ackDaMensagem.
+          if (deveAplicarAck(messageToUpdate.ack, ack)) {
+            const motivo =
+              ack === 0 ? motivoDoErroDaMeta(status.errors?.[0]) : null;
+
+            await messageToUpdate.update({
+              ack,
+              ...(motivo ? { failureReason: motivo } : {})
+            });
+
+            if (ack === 0) {
+              logger.warn(
+                `Envio recusado (iaSolution): ${status.id} — ${
+                  motivo || "sem motivo no payload"
+                }`
+              );
+            }
             io.to(messageToUpdate.ticketId.toString()).emit(
               `company-${companyId}-appMessage`,
               { action: "update", message: messageToUpdate }

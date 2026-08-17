@@ -18,6 +18,7 @@ import {
   Block,
   Done,
   DoneAll,
+  ErrorOutline,
   ExpandMore,
   GetApp,
 } from "@material-ui/icons";
@@ -271,6 +272,35 @@ const useStyles = makeStyles((theme) => ({
     fontSize: 18,
     verticalAlign: "middle",
     marginLeft: 4,
+  },
+
+  /*
+   * O motivo da recusa, escrito dentro do balão que falhou.
+   *
+   * Não é tooltip: o `ack 0` já tinha um, e ninguém passa o mouse numa
+   * mensagem que acredita ter enviado. Quem precisa da informação não sabe
+   * que ela existe — por isso ela fica visível, colada na mensagem que não
+   * saiu.
+   */
+  falhaDeEnvio: {
+    display: "flex",
+    alignItems: "flex-start",
+    gap: 6,
+    marginTop: 6,
+    paddingTop: 6,
+    borderTop: `1px solid ${
+      theme.mode === "light" ? "rgba(209,67,67,0.25)" : "rgba(244,67,54,0.35)"
+    }`,
+    color: theme.mode === "light" ? "#A32B2B" : "#F2A6A6",
+    fontSize: 12,
+    lineHeight: 1.35,
+    fontWeight: 500,
+  },
+
+  falhaDeEnvioIcone: {
+    fontSize: 15,
+    marginTop: 1,
+    flexShrink: 0,
   },
 
   downloadMedia: {
@@ -549,6 +579,24 @@ const MessagesList = ({ ticket, ticketId, isGroup }) => {
     }
   };
 
+  /**
+   * Por que a mensagem não saiu, escrito no próprio balão.
+   *
+   * Só aparece com `ack === 0` E motivo conhecido — mensagem recusada antes de
+   * 2026-08-17 não tem o motivo guardado, e escrever um palpite ali seria pior
+   * do que o bloqueio vermelho sozinho.
+   */
+  const renderFalhaDeEnvio = (message) => {
+    if (message.ack !== 0 || !message.failureReason) return null;
+
+    return (
+      <div className={classes.falhaDeEnvio} role="alert">
+        <ErrorOutline className={classes.falhaDeEnvioIcone} />
+        <span>{message.failureReason}</span>
+      </div>
+    );
+  };
+
   const renderMessageAck = (message) => {
     // ack 0 = a operadora recusou. Antes isto não desenhava nada e a falha
     // ficava invisível: o atendente via a mensagem no histórico e acreditava
@@ -556,7 +604,12 @@ const MessagesList = ({ ticket, ticketId, isGroup }) => {
     // que pintava o tique VERDE DE LIDA numa mensagem que nunca chegou.
     if (message.ack === 0) {
       return (
-        <Tooltip title="Não entregue — a operadora recusou esta mensagem">
+        <Tooltip
+          title={
+            message.failureReason ||
+            "Não entregue — a operadora recusou esta mensagem"
+          }
+        >
           <Block fontSize="small" className={classes.ackFailedIcon} />
         </Tooltip>
       );
@@ -854,6 +907,7 @@ const MessagesList = ({ ticket, ticketId, isGroup }) => {
                     {format(parseISO(message.createdAt), "HH:mm")}
                     {renderMessageAck(message)}
                   </span>
+                  {renderFalhaDeEnvio(message)}
                 </div>
               </div>
             </React.Fragment>

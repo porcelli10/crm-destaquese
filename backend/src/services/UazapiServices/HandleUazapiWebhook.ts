@@ -17,6 +17,7 @@ import isSafePublicUrl from "../../helpers/isSafePublicUrl";
 import { stopUazapiPoller } from "./StartUazapiSession";
 import { getGroupInfo } from "./uazapiApi";
 import DispatchUazapiIntegration from "./DispatchUazapiIntegration";
+import { deveAplicarAck } from "../../helpers/ackDaMensagem";
 
 const publicFolder = path.resolve(__dirname, "..", "..", "..", "public");
 
@@ -320,7 +321,9 @@ const handleMessageUpdate = async (payload: any): Promise<void> => {
   if (!message) return;
 
   const ack = resolveAck(upd);
-  if (ack > message.ack) {
+  // Falha vence progresso e é terminal — ver helpers/ackDaMensagem. Aqui não
+  // há motivo no payload: o uazapi manda só o status.
+  if (deveAplicarAck(message.ack, ack)) {
     await message.update({ ack });
     if (message.companyId) {
       getIO()

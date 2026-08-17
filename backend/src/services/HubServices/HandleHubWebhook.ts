@@ -12,6 +12,7 @@ import CreateOrUpdateContactService from "../ContactServices/CreateOrUpdateConta
 import FindOrCreateTicketService from "../TicketServices/FindOrCreateTicketService";
 import CreateMessageService from "../MessageServices/CreateMessageService";
 import isSafePublicUrl from "../../helpers/isSafePublicUrl";
+import { deveAplicarAck } from "../../helpers/ackDaMensagem";
 
 const publicFolder = path.resolve(__dirname, "..", "..", "..", "public");
 
@@ -170,7 +171,8 @@ const HandleHubWebhook = async (payload: any): Promise<void> => {
       const ack = mapStatusToAck(
         payload?.messageStatus?.code || payload?.messageStatus
       );
-      if (ack > messageToUpdate.ack) {
+      // Falha vence progresso e é terminal — ver helpers/ackDaMensagem.
+      if (deveAplicarAck(messageToUpdate.ack, ack)) {
         await messageToUpdate.update({ ack });
         const companyId = messageToUpdate.companyId;
         if (companyId) {

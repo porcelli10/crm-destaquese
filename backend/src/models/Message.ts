@@ -121,6 +121,19 @@ class Message extends Model<Message> {
   @Column(DataType.STRING)
   origin: string | null;
 
+  /**
+   * Por que a mensagem não foi entregue, em português, quando `ack === 0`.
+   *
+   * Vem dos `statuses[].errors[]` do webhook, traduzido por
+   * `helpers/motivoDaFalhaNoEnvio`. O `ack 0` diz que falhou; só isto diz o
+   * que fazer a respeito — janela de 24h fechada, número sem WhatsApp e
+   * template pausado pedem reações diferentes.
+   *
+   * Nulo em mensagem que não falhou e em toda falha anterior a 2026-08-17.
+   */
+  @Column(DataType.TEXT)
+  failureReason: string | null;
+
   /** Preenchido só quando `origin === "user"`: qual atendente escreveu. */
   @ForeignKey(() => User)
   @Column

@@ -12,6 +12,8 @@ import FindOrCreateTicketService from "../TicketServices/FindOrCreateTicketServi
 import { AUTOR_CELULAR, camposDoAutor } from "../../helpers/autorDaMensagem";
 import { comRetentativaDeRede } from "../../helpers/retentativaDeRede";
 import { mapStatusToAck } from "./ackOficial";
+import { deveAplicarAck } from "../../helpers/ackDaMensagem";
+import { motivoDoErroDaMeta } from "../../helpers/motivoDaFalhaNoEnvio";
 import CreateMessageService from "../MessageServices/CreateMessageService";
 import {
   downloadOfficialMedia,
@@ -375,8 +377,27 @@ const HandleOfficialWebhook = async (
         const messageToUpdate = await Message.findByPk(status.id);
         if (messageToUpdate) {
           const ack = mapStatusToAck(status.status);
-          if (ack > messageToUpdate.ack) {
-            await messageToUpdate.update({ ack });
+          if (deveAplicarAck(messageToUpdate.ack, ack)) {
+            // A Meta manda o motivo AQUI, e só aqui: a mensagem fora da janela
+            // de 24h costuma ser ACEITA no POST (devolve wamid) e recusada
+            // depois, neste webhook. Sem guardar o motivo, a tela só poderia
+            // dizer "não entregue" — que não diz o que fazer a respeito.
+            const motivo =
+              ack === 0 ? motivoDoErroDaMeta(status.errors?.[0]) : null;
+
+            await messageToUpdate.update({
+              ack,
+              ...(motivo ? { failureReason: motivo } : {})
+            });
+
+            if (ack === 0) {
+              logger.warn(
+                `Envio recusado pela Meta: ${status.id} — ${
+                  motivo || "sem motivo no payload"
+                } (payload: ${JSON.stringify(status.errors || [])})`
+              );
+            }
+
             io.to(messageToUpdate.ticketId.toString()).emit(
               `company-${companyId}-appMessage`,
               { action: "update", message: messageToUpdate }

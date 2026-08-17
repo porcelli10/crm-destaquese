@@ -126,6 +126,68 @@ const dizQueEstaForaDaJanela = (texto: string): boolean => {
 };
 
 /**
+ * Traduz um objeto de erro da Meta — o `error` da resposta HTTP **ou** um item
+ * de `statuses[].errors[]` do webhook, que têm o mesmo formato.
+ *
+ * Existe separado porque a recusa chega por dois caminhos: na hora do envio
+ * (a chamada falha) ou depois, por webhook de status, quando a Meta aceitou o
+ * POST e só então descobriu que não podia entregar. Os dois precisam dizer a
+ * MESMA frase — duas traduções divergiriam, e o atendente veria explicações
+ * diferentes para a mesma recusa.
+ *
+ * Devolve `null` quando não há erro nenhum para ler.
+ */
+export const motivoDoErroDaMeta = (
+  erroDaMeta: any,
+  canal: CanalDoEnvio = "whatsapp"
+): string | null => {
+  if (!erroDaMeta) return null;
+
+  const janelaDoCanal =
+    canal === "instagram" ? JANELA_INSTAGRAM : JANELA_WHATSAPP;
+
+  const codigo = Number(erroDaMeta.code);
+  const subcodigo = Number(erroDaMeta.error_subcode);
+  // `title` só aparece no webhook de status; `message`, só na resposta HTTP.
+  const texto = [
+    erroDaMeta.message,
+    erroDaMeta.title,
+    erroDaMeta.error_data?.details
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+  if (subcodigo === SUBCODIGO_FORA_DA_JANELA || dizQueEstaForaDaJanela(texto)) {
+    return janelaDoCanal;
+  }
+
+  // No Instagram o #10 é o que responde tanto a janela fechada quanto a
+  // falta de permissão de mensagens, e a Meta não distingue os dois na
+  // resposta. Dizer os dois é honesto; escolher um seria chute.
+  if (canal === "instagram" && codigo === 10) {
+    return (
+      "A mensagem não foi enviada: a Meta recusou (#10). Isso acontece " +
+      "quando a janela de 24 horas fechou ou quando a conta não tem " +
+      "permissão para enviar mensagens."
+    );
+  }
+
+  if (MOTIVO_POR_CODIGO[codigo]) {
+    return MOTIVO_POR_CODIGO[codigo];
+  }
+
+  // Código que não sabemos explicar: repassamos o que a Meta disse. É em
+  // inglês, mas diz muito mais do que "verifique a página de conexões".
+  const detalhe =
+    erroDaMeta.error_data?.details || erroDaMeta.message || erroDaMeta.title;
+  if (detalhe) {
+    return `A mensagem não foi enviada. A Meta recusou: ${detalhe}`;
+  }
+
+  return null;
+};
+
+/**
  * Devolve a frase a ser mostrada na tela. Nunca lança: é chamada de dentro de
  * um `catch`.
  */
@@ -133,44 +195,8 @@ export const motivoDaFalhaNoEnvio = (
   err: any,
   canal: CanalDoEnvio = "whatsapp"
 ): string => {
-  const janelaDoCanal =
-    canal === "instagram" ? JANELA_INSTAGRAM : JANELA_WHATSAPP;
-
-  const erroDaMeta = err?.response?.data?.error;
-
-  if (erroDaMeta) {
-    const codigo = Number(erroDaMeta.code);
-    const subcodigo = Number(erroDaMeta.error_subcode);
-    const texto = [erroDaMeta.message, erroDaMeta.error_data?.details]
-      .filter(Boolean)
-      .join(" ");
-
-    if (subcodigo === SUBCODIGO_FORA_DA_JANELA || dizQueEstaForaDaJanela(texto)) {
-      return janelaDoCanal;
-    }
-
-    // No Instagram o #10 é o que responde tanto a janela fechada quanto a
-    // falta de permissão de mensagens, e a Meta não distingue os dois na
-    // resposta. Dizer os dois é honesto; escolher um seria chute.
-    if (canal === "instagram" && codigo === 10) {
-      return (
-        "A mensagem não foi enviada: a Meta recusou (#10). Isso acontece " +
-        "quando a janela de 24 horas fechou ou quando a conta não tem " +
-        "permissão para enviar mensagens."
-      );
-    }
-
-    if (MOTIVO_POR_CODIGO[codigo]) {
-      return MOTIVO_POR_CODIGO[codigo];
-    }
-
-    // Código que não sabemos explicar: repassamos o que a Meta disse. É em
-    // inglês, mas diz muito mais do que "verifique a página de conexões".
-    const detalhe = erroDaMeta.error_data?.details || erroDaMeta.message;
-    if (detalhe) {
-      return `A mensagem não foi enviada. A Meta recusou: ${detalhe}`;
-    }
-  }
+  const motivo = motivoDoErroDaMeta(err?.response?.data?.error, canal);
+  if (motivo) return motivo;
 
   // Sem corpo de erro: ou a resposta não é da Meta, ou nem houve resposta.
   const status = Number(err?.response?.status);

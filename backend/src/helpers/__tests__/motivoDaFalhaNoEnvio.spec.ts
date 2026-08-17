@@ -1,4 +1,7 @@
-import { motivoDaFalhaNoEnvio } from "../motivoDaFalhaNoEnvio";
+import {
+  motivoDaFalhaNoEnvio,
+  motivoDoErroDaMeta
+} from "../motivoDaFalhaNoEnvio";
 
 /** Monta um erro do axios no formato que a Graph API devolve. */
 const erroDaMeta = (error: any, status = 400) => ({
@@ -134,6 +137,43 @@ describe("motivoDaFalhaNoEnvio", () => {
     it("erro irreconhecível mantém a chave antiga, que a tela traduz", () => {
       expect(motivoDaFalhaNoEnvio({})).toBe("ERR_SENDING_WAPP_MSG");
       expect(motivoDaFalhaNoEnvio(undefined)).toBe("ERR_SENDING_WAPP_MSG");
+    });
+  });
+
+  /*
+   * A recusa por janela quase nunca chega na resposta do POST: a Meta aceita
+   * a mensagem, devolve o wamid, e manda `statuses[].errors[]` depois. O
+   * formato é o mesmo, com um `title` no lugar do `message` — e a frase tem
+   * de ser a MESMA dos dois lados.
+   */
+  describe("erro vindo do webhook de status", () => {
+    const erroDoWebhook = {
+      code: 131047,
+      title: "Re-engagement message",
+      message:
+        "Message failed to send because more than 24 hours have passed since the customer last replied to this number.",
+      error_data: {
+        details:
+          "Message failed to send because more than 24 hours have passed since the customer last replied to this number."
+      }
+    };
+
+    it("diz o mesmo que diria na recusa do POST", () => {
+      expect(motivoDoErroDaMeta(erroDoWebhook)).toBe(
+        motivoDaFalhaNoEnvio({ response: { data: { error: erroDoWebhook } } })
+      );
+      expect(motivoDoErroDaMeta(erroDoWebhook)).toContain("janela de 24 horas");
+    });
+
+    it("reconhece pelo `title`, que só existe no webhook", () => {
+      expect(
+        motivoDoErroDaMeta({ code: 999999, title: "Re-engagement message" })
+      ).toContain("janela de 24 horas");
+    });
+
+    it("sem erro nenhum, não inventa motivo", () => {
+      expect(motivoDoErroDaMeta(undefined)).toBeNull();
+      expect(motivoDoErroDaMeta({})).toBeNull();
     });
   });
 

@@ -1674,6 +1674,51 @@ não chegava ao cliente **e** ainda tinha de ser redigitada.
 usada pelo aviso e pelo `toastError`. Duas leituras divergiriam, e a
 divergência apareceria como "o toast disse uma coisa e o aviso disse outra".
 
+### A recusa quase sempre chega DEPOIS — e os quatro webhooks a descartavam
+
+Testado na produção no mesmo dia (empresa 9, "Igor - IBTECH", contato
+5511915656962, janela fechada havia 5 dias): **o envio não deu erro nenhum.**
+A Meta **aceitou o POST**, devolveu wamid, a mensagem foi gravada com `ack: 1`
+e ficou com o **reloginho para sempre**. A prova está no banco — a linha tinha
+`updatedAt` **igual** ao `createdAt`: nenhum status jamais foi aplicado nela.
+
+A causa é uma linha, repetida nos quatro webhooks (`official`, `iasolution`,
+`hub`, `uazapi`):
+
+```ts
+if (ack > messageToUpdate.ack) { ... }   // failed → 0, e 0 nunca é > 1
+```
+
+Na escala do Baileys a **falha é o zero**, não o topo. Comparar com `>` puro
+descarta toda recusa em silêncio: sem `update`, sem socket, sem log. É por isso
+que o `ack 0` com bloqueio vermelho, feito em 2026-08-07, quase nunca aparecia
+— o caminho que o produz estava fechado.
+
+`helpers/ackDaMensagem.deveAplicarAck(atual, novo)` é a regra, agora única:
+
+1. **Falha vence qualquer progresso** — é o único status que o atendente
+   precisa ver, e chega depois do `sent`.
+2. **Falha é terminal.** Um `delivered` atrasado, ou o reenvio de webhook que a
+   Meta faz, apagaria o vermelho e a mensagem voltaria a parecer entregue.
+
+**O motivo vem em `statuses[].errors[]`** e era jogado fora junto. Agora é
+traduzido pelo mesmo `motivoDoErroDaMeta` do envio — a frase é a mesma pelos
+dois caminhos —, gravado em **`Messages.failureReason`** (TEXT, migration
+`20260817180000`) e logado como WARN com o payload cru.
+
+O erro do webhook tem **`title`** onde a resposta HTTP tem `message`; o
+tradutor lê os dois. Sem isso, `Re-engagement message` no `title` não seria
+reconhecido e a janela viraria "a Meta recusou: ..." em inglês.
+
+**Na conversa, o motivo é escrito dentro do balão** que falhou
+(`MessagesList.renderFalhaDeEnvio`), não só no tooltip do bloqueio: ninguém
+passa o mouse numa mensagem que acredita ter enviado. Sem motivo guardado
+(toda falha anterior a 2026-08-17) fica só o bloqueio vermelho — não se
+inventa a causa depois do fato.
+
+**A mensagem de teste não foi corrigida retroativamente.** A Meta não reenvia
+status antigo, e o motivo dela não está em lugar nenhum.
+
 ---
 
 ## Quem respondeu cada mensagem (2026-08-07)
