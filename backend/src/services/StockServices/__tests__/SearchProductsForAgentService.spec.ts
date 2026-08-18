@@ -369,7 +369,12 @@ describe("o saldo das outras unidades", () => {
     expect(item.availableOtherUnits).toBe(true);
   });
 
-  it("o número só sai com quantidade=true; o nome da filial NUNCA sai aqui", async () => {
+  it("a quantidade da outra unidade sai SEM `quantidade=true`", async () => {
+    /*
+     * Diferente do saldo local. A flag deixava o agente sem o número na
+     * prática — ele recebia `availableOtherUnits: true` e não sabia se dava
+     * para trazer uma peça ou quarenta.
+     */
     mock(Product.findAll).mockResolvedValue([produto({ id: 2, stock: 0 })]);
     mock(ConsultarOutrasUnidadesService).mockResolvedValue(
       outras(8, [{ unidade: "Tigre Cell", quantidade: 8 }])
@@ -379,22 +384,20 @@ describe("o saldo das outras unidades", () => {
       whatsappId: CONEXAO,
       q: "tela"
     });
-    expect(padrao.availableOtherUnits).toBe(true);
-    expect(padrao.quantityOtherUnits).toBeUndefined();
 
-    const [detalhado] = await SearchProductsForAgentService({
-      whatsappId: CONEXAO,
-      q: "tela",
-      quantidade: true
-    });
-    expect(detalhado.quantityOtherUnits).toBe(8);
+    expect(padrao.availableOtherUnits).toBe(true);
+    expect(padrao.quantityOtherUnits).toBe(8);
+
+    // O saldo LOCAL continua atrás da flag: "temos 3" convida o cliente a
+    // pedir para separar uma.
+    expect(padrao).not.toHaveProperty("quantity");
 
     /*
-     * O nome da filial nao sai por aqui NEM com quantidade=true: ele nao e
-     * gravado, entao viria so nas consultas novas e sumiria nas que caem no
-     * cache de 120s. Intermitente e pior do que ausente.
+     * E o nome da filial continua fora: ele não é gravado, então viria só nas
+     * consultas novas e sumiria nas que caem no cache de 120s. Intermitente é
+     * pior do que ausente.
      */
-    expect(detalhado.otherUnits).toBeUndefined();
+    expect(padrao).not.toHaveProperty("otherUnits");
   });
 
   it("não afirma nada quando não conseguiu perguntar", async () => {

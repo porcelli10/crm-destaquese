@@ -2761,13 +2761,20 @@ job usa o padrão.
 
 #### O que o agente recebe
 
-Mesma régua do saldo local: **booleano por padrão, número só com
-`quantidade=true`**.
-
 ```json
-{ "name": "...", "available": false, "availableOtherUnits": true,
-  "quantityOtherUnits": 8 }
+{ "name": "...", "available": false,
+  "availableOtherUnits": true, "quantityOtherUnits": 8 }
 ```
+
+**`quantityOtherUnits` NÃO depende de `quantidade=true`** — diferente do saldo
+local. Decisão do Fabio em 2026-08-18, depois de a flag deixar o agente sem o
+número na prática: ele recebia `availableOtherUnits: true` e não sabia se dava
+para trazer uma peça ou quarenta.
+
+A assimetria tem razão de ser. O saldo local responde *"temos"*, e dizer "temos
+3" convida o cliente a pedir para separar uma. O da outra unidade responde outra
+pergunta — *"dá para trazer?"* —, e essa não se responde sem o número. O
+`quantity` local continua atrás da flag.
 
 **O número sai para TODOS os resultados, e não só para os três consultados ao
 vivo.** Ele vem de dois lugares, nesta ordem:

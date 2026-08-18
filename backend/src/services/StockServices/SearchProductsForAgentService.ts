@@ -22,11 +22,18 @@ export interface ProdutoParaAgente {
   unit: string;
   price: number;
   available: boolean;
+  /** Saldo local exato. Só com `quantidade=true` — ver o comentário no map. */
   quantity?: number;
-  /** Tem em OUTRA unidade da loja. Só vem quando foi possível consultar. */
+  /**
+   * Tem em OUTRA unidade da loja. Os dois campos vêm juntos, e só quando foi
+   * possível saber: produto nunca consultado não ganha nenhum dos dois, porque
+   * "não tem em outra unidade" é uma afirmação que exige ter perguntado.
+   *
+   * `quantityOtherUnits` NÃO depende de `quantidade=true`, diferente do saldo
+   * local.
+   */
   availableOtherUnits?: boolean;
   quantityOtherUnits?: number;
-  otherUnits?: { unit: string; quantity: number }[];
 }
 
 const LIMITE_PADRAO = 10;
@@ -243,8 +250,16 @@ const SearchProductsForAgentService = async ({
         ? {
             availableOtherUnits: numero(foraDaUnidade) > 0,
             /*
-             * O número segue a mesma régua do saldo local: só sai com
-             * `quantidade=true`.
+             * O número da OUTRA unidade sai sempre, sem depender de
+             * `quantidade=true` — diferente do saldo local. Decisão do Fabio
+             * em 2026-08-18, depois de a flag deixar o agente sem o número na
+             * prática.
+             *
+             * A assimetria tem razão de ser: o saldo local responde "temos", e
+             * dizer "temos 3" convida o cliente a pedir para separar uma. O da
+             * outra unidade responde outra pergunta — "dá para trazer?" —, e
+             * sem o número o agente não consegue dizer se dá para trazer uma
+             * ou quarenta. Era esse número que não chegava.
              *
              * O NOME da filial não sai por aqui, de propósito. Ele não é
              * gravado (seria o mesmo número de `stockOtherUnits` guardado
@@ -255,9 +270,7 @@ const SearchProductsForAgentService = async ({
              * campo que não existe. O nome continua saindo no painel, onde o
              * botão força consulta nova sempre.
              */
-            ...(quantidade
-              ? { quantityOtherUnits: numero(foraDaUnidade) }
-              : {})
+            quantityOtherUnits: numero(foraDaUnidade)
           }
         : {})
     };
