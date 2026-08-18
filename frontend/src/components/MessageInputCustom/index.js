@@ -700,33 +700,57 @@ const MessageInputCustom = (props) => {
     setLoading(false);
   };
 
+  /*
+   * O campo é limpo NA HORA do Enter, não depois que o servidor responde.
+   *
+   * O `POST /messages/:id` só responde depois que a Meta aceita a mensagem —
+   * o controller espera o `SendWhatsAppMessage` de propósito, para saber se
+   * ela saiu. São a viagem até a VPS mais a da VPS até a Meta, e durante todo
+   * esse tempo o texto ficava parado no campo, que ainda por cima estava
+   * DESABILITADO (`disableOption` inclui `loading`). Quem digitou e apertou
+   * Enter via a tela sem reagir e não conseguia nem começar a próxima frase.
+   *
+   * O texto continua não se perdendo numa falha — a regra de 2026-08-17 —, só
+   * que agora ele volta ao campo em vez de nunca ter saído.
+   */
   const handleSendMessage = async () => {
-    if (inputMessage.trim() === "") return;
-    setLoading(true);
+    const texto = inputMessage.trim();
+    if (texto === "") return;
+
+    const respondendo = replyingMessage;
 
     const message = {
       read: 1,
       fromMe: true,
       mediaUrl: "",
-      body: signMessage
-        ? `*${user?.name}:*\n${inputMessage.trim()}`
-        : inputMessage.trim(),
-      quotedMsg: replyingMessage,
+      body: signMessage ? `*${user?.name}:*\n${texto}` : texto,
+      quotedMsg: respondendo,
     };
+
+    // Limpa antes de enviar: é o que faz o Enter parecer instantâneo. O envio
+    // segue em segundo plano e o balão aparece pelo socket, como sempre.
+    setInputMessage("");
+    setReplyingMessage(null);
+    setShowEmoji(false);
+    setErroDeEnvio(null);
+
     try {
       await api.post(`/messages/${ticketId}`, message);
-      setErroDeEnvio(null);
-      // O texto só sai do campo quando a mensagem saiu de verdade. Antes ele
-      // era apagado mesmo na falha: a mensagem não chegava ao cliente E ainda
-      // tinha de ser redigitada.
-      setInputMessage("");
-      setReplyingMessage(null);
     } catch (err) {
       avisarFalhaDeEnvio(err);
-    }
 
-    setShowEmoji(false);
-    setLoading(false);
+      /*
+       * Devolve o texto ao campo — mas SÓ se ele continuar vazio.
+       *
+       * A falha chega centenas de milissegundos depois, e nesse intervalo a
+       * pessoa pode já ter começado a escrever outra coisa. Sobrescrever seria
+       * trocar um problema (texto perdido) por outro pior (texto apagado
+       * enquanto se digita). O updater funcional lê o valor do momento, sem
+       * depender de um `inputMessage` capturado no início do envio.
+       */
+      setInputMessage((atual) => (atual.trim() === "" ? texto : atual));
+      setReplyingMessage((atual) => atual ?? respondendo);
+    }
   };
 
   const handleStartRecording = async () => {

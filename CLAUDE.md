@@ -2069,6 +2069,37 @@ a conexão, e a mensagem continuava não saindo sem nada na tela dizendo por qu�
 
 15 testes em `helpers/__tests__/motivoDaFalhaNoEnvio.spec.ts`.
 
+### O Enter limpa o campo NA HORA (2026-08-18)
+
+O `POST /messages/:id` só responde depois que a Meta aceita a mensagem — o
+controller espera o `SendWhatsAppMessage` de propósito, que é o que permite
+mostrar o motivo da recusa. São a viagem até a VPS mais a da VPS até a Meta
+(~100 ms só de TLS+RTT, medido), e durante todo esse tempo:
+
+- o texto ficava **parado no campo**, porque ele só era limpo depois do `await`;
+- o campo ficava **desabilitado** (`disableOption()` inclui `loading`), então
+  não dava nem para começar a próxima frase.
+
+Quem apertava Enter via a tela sem reagir. Agora o campo é limpo antes da
+requisição e o envio segue em segundo plano; o balão aparece pelo socket, como
+sempre.
+
+**O texto continua não se perdendo numa falha** — a regra logo acima —, só que
+agora ele **volta** ao campo em vez de nunca ter saído. E volta **só se o campo
+continuar vazio**: a falha chega centenas de milissegundos depois, e nesse
+intervalo a pessoa pode ter começado a escrever outra coisa. Sobrescrever
+trocaria "texto perdido" por "texto apagado enquanto eu digitava", que é pior.
+O updater funcional (`setInputMessage(atual => ...)`) lê o valor do momento, e
+não um `inputMessage` capturado no início do envio.
+
+**Envio duplicado não é risco**: o botão de enviar só existe enquanto há texto
+no campo, e o `handleSendMessage` desiste com o campo vazio. Limpar antes é o
+que fecha as duas portas.
+
+O `loading` deixou de ser ligado no envio de texto — era ele que travava o
+campo e o próprio Enter (`onKeyPress` desiste se `loading`). Áudio e anexo
+continuam usando, porque ali a espera é do navegador e do upload.
+
 ### Na tela é um aviso FIXO, não um toast
 
 `MessageInputCustom` guarda o motivo em `erroDeEnvio` e o desenha acima do
