@@ -209,25 +209,19 @@ const SearchProductsForAgentService = async ({
         ? {
             availableOtherUnits: numero(fora!.outras) > 0,
             /*
-             * O número e o NOME da unidade seguem a mesma régua do saldo
-             * local: só saem com `quantidade=true`. "Temos 8 na loja do
-             * centro" expõe posição de estoque e endereço de outra filial —
-             * informação de negócio que o cliente não precisa para decidir se
-             * vale a pena esperar a transferência.
+             * O número segue a mesma régua do saldo local: só sai com
+             * `quantidade=true`.
+             *
+             * O NOME da filial não sai por aqui, de propósito. Ele não é
+             * gravado (seria o mesmo número de `stockOtherUnits` guardado
+             * duas vezes), então viria só nas consultas novas e desapareceria
+             * nas que caem no cache de 120s — o agente diria "na Tigre Cell"
+             * numa pergunta e "em outra unidade" na seguinte, sem nada ter
+             * mudado. Campo que aparece e some conforme o cache é pior do que
+             * campo que não existe. O nome continua saindo no painel, onde o
+             * botão força consulta nova sempre.
              */
-            ...(quantidade
-              ? {
-                  quantityOtherUnits: numero(fora!.outras),
-                  ...(fora!.detalhe.length
-                    ? {
-                        otherUnits: fora!.detalhe.map(u => ({
-                          unit: u.unidade,
-                          quantity: u.quantidade
-                        }))
-                      }
-                    : {})
-                }
-              : {})
+            ...(quantidade ? { quantityOtherUnits: numero(fora!.outras) } : {})
           }
         : {})
     };

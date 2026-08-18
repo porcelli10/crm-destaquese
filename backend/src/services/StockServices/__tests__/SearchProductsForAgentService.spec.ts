@@ -362,7 +362,7 @@ describe("o saldo das outras unidades", () => {
     expect(item.availableOtherUnits).toBe(true);
   });
 
-  it("o número e o nome da unidade só saem com quantidade=true", async () => {
+  it("o número só sai com quantidade=true; o nome da filial NUNCA sai aqui", async () => {
     mock(Product.findAll).mockResolvedValue([produto({ id: 2, stock: 0 })]);
     mock(ConsultarOutrasUnidadesService).mockResolvedValue(
       outras(8, [{ unidade: "Tigre Cell", quantidade: 8 }])
@@ -374,7 +374,6 @@ describe("o saldo das outras unidades", () => {
     });
     expect(padrao.availableOtherUnits).toBe(true);
     expect(padrao.quantityOtherUnits).toBeUndefined();
-    expect(padrao.otherUnits).toBeUndefined();
 
     const [detalhado] = await SearchProductsForAgentService({
       whatsappId: CONEXAO,
@@ -382,7 +381,13 @@ describe("o saldo das outras unidades", () => {
       quantidade: true
     });
     expect(detalhado.quantityOtherUnits).toBe(8);
-    expect(detalhado.otherUnits).toEqual([{ unit: "Tigre Cell", quantity: 8 }]);
+
+    /*
+     * O nome da filial nao sai por aqui NEM com quantidade=true: ele nao e
+     * gravado, entao viria so nas consultas novas e sumiria nas que caem no
+     * cache de 120s. Intermitente e pior do que ausente.
+     */
+    expect(detalhado.otherUnits).toBeUndefined();
   });
 
   it("não afirma nada quando não conseguiu perguntar", async () => {

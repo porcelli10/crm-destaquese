@@ -2668,11 +2668,16 @@ Mesma régua do saldo local: **booleano por padrão, número só com
 
 ```json
 { "name": "...", "available": false, "availableOtherUnits": true,
-  "quantityOtherUnits": 8, "otherUnits": [{"unit":"Tigre Cell","quantity":8}] }
+  "quantityOtherUnits": 8 }
 ```
 
-O nome da filial entra junto do número, e não no padrão: "temos 8 na loja do
-centro" expõe posição de estoque e endereço de outra unidade.
+**O NOME da filial não sai para o agente, e isso foi decidido testando em
+produção.** Ele não é gravado (seria o mesmo número de `stockOtherUnits`
+guardado duas vezes), então vinha só nas consultas novas e desaparecia nas que
+caíam no cache de 120s: o agente diria "na Tigre Cell" numa pergunta e "em
+outra unidade" na seguinte, sem nada ter mudado. Campo que aparece e some
+conforme o cache é pior do que campo que não existe. O nome continua saindo no
+**painel**, onde o botão força consulta nova sempre.
 
 No painel, `POST /products/:id/other-units` (qualquer usuário logado, não só
 admin — quem está no balcão precisa responder isso) força a consulta ignorando o
