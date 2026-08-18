@@ -379,12 +379,25 @@ const UpdateTicketService = async ({
 
     if (ticket.status !== oldStatus || ticket.user?.id !== oldUserId) {
 
+      /*
+       * Este "delete" quer dizer "tire o card DESTA lista", não "o ticket foi
+       * apagado": ele vai só para as salas do status ANTIGO, para a aba de
+       * onde o atendimento saiu parar de mostrá-lo. O ticket continua vivo, e
+       * o "update" logo abaixo o entrega já no painel novo.
+       *
+       * O "motivo" existe porque quem está com a CONVERSA aberta escuta o
+       * mesmo canal. Sem ele, aceitar um atendimento expulsava o próprio
+       * atendente da conversa que ele acabara de aceitar: a lista ia para
+       * Atendendo e a direita voltava para "Selecione um ticket". Quem apaga
+       * de verdade é o DELETE /tickets/:id, que emite sem motivo nenhum.
+       */
       io.to(`company-${companyId}-${oldStatus}`)
         .to(`queue-${ticket.queueId}-${oldStatus}`)
         .to(`user-${oldUserId}`)
         .emit(`company-${companyId}-ticket`, {
           action: "delete",
-          ticketId: ticket.id
+          ticketId: ticket.id,
+          motivo: "mudouDePainel"
         });
     }
 

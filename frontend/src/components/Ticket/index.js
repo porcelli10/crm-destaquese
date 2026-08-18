@@ -125,8 +125,23 @@ const Ticket = () => {
         setTicket(data.ticket);
       }
 
-      if (data.action === "delete" && data.ticketId === ticket.id) {
-        // toast.success("Ticket deleted sucessfully.");
+      /*
+       * "delete" neste canal significa duas coisas diferentes, e só uma delas
+       * é motivo para sair da conversa:
+       *
+       *   sem motivo            o ticket foi APAGADO (DELETE /tickets/:id)
+       *   motivo mudouDePainel  ele só saiu da lista do status antigo
+       *
+       * O segundo é emitido a cada troca de status — inclusive quando o
+       * próprio atendente aceita o atendimento. Tratando os dois igual, aceitar
+       * expulsava quem aceitou: a lista ia para Atendendo e a direita voltava
+       * para "Selecione um ticket". Ver UpdateTicketService.
+       */
+      if (
+        data.action === "delete" &&
+        data.ticketId === ticket.id &&
+        data.motivo !== "mudouDePainel"
+      ) {
         history.push("/tickets");
       }
     });

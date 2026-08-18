@@ -1,4 +1,7 @@
 /*
+ * O que o UpdateTicketService DISPARA em cada mudança de status: os eventos
+ * do webhook de automação e os do socket.
+ *
  * Quais eventos o webhook de automação recebe em cada mudança de status.
  *
  * É o contrato com o agente de IA (`agente-atendimento-whatsapp`, em
@@ -72,9 +75,23 @@ jest.mock("../../../helpers/SetTicketMessagesAsRead", () => ({
   __esModule: true,
   default: jest.fn()
 }));
-jest.mock("../../../libs/socket", () => ({
-  getIO: () => ({ to: () => ({ to: () => ({ to: () => ({ emit: jest.fn() }) }), emit: jest.fn() }), emit: jest.fn() })
-}));
+/*
+ * O socket precisa CAPTURAR o que foi emitido, nao so engolir: e no payload
+ * que mora a diferenca entre "o ticket sumiu" e "o ticket mudou de aba".
+ * A cadeia .to().to().emit() devolve ela mesma, entao qualquer encadeamento
+ * cai no mesmo emit.
+ */
+const mockEmits: { evento: string; payload: any }[] = [];
+jest.mock("../../../libs/socket", () => {
+  const cadeia: any = {
+    to: () => cadeia,
+    emit: (evento: string, payload: any) => {
+      mockEmits.push({ evento, payload });
+      return cadeia;
+    }
+  };
+  return { getIO: () => cadeia };
+});
 jest.mock("../../../models/Setting", () => ({
   __esModule: true,
   // O serviço lê a configuração de avaliação logo no começo; sem isto ele
@@ -126,7 +143,10 @@ const eventosEnviados = (): string[] =>
 const payloadDo = (evento: string): any =>
   mock(DispatchAutomationWebhook).mock.calls.map(c => c[1]).find(p => p.event === evento);
 
-beforeEach(() => jest.clearAllMocks());
+beforeEach(() => {
+  jest.clearAllMocks();
+  mockEmits.length = 0;
+});
 
 describe("devolver para a fila (open -> pending)", () => {
   const devolver = async () => {
@@ -199,5 +219,92 @@ describe("o que já existia continua igual", () => {
 
     expect(eventosEnviados()).toContain("ticket.closed");
     expect(eventosEnviados()).not.toContain("ticket.returned");
+  });
+});
+
+/*
+ * O "delete" do socket significa DUAS coisas neste sistema, e quem está com a
+ * conversa aberta escuta o mesmo canal da lista:
+ *
+ *   sem motivo            o ticket foi apagado (DELETE /tickets/:id)
+ *   motivo mudouDePainel  ele só saiu da lista do status antigo
+ *
+ * Sem essa distinção, aceitar um atendimento expulsava quem aceitou: a lista
+ * ia para Atendendo e a conversa da direita voltava para "Selecione um
+ * ticket". O bug não dá erro em lugar nenhum — some com a tela e pronto.
+ */
+describe("o delete do socket diz POR QUE o card saiu", () => {
+  const deletesEmitidos = () =>
+    mockEmits.filter(e => e.payload?.action === "delete").map(e => e.payload);
+
+  it("aceitar (pending -> open) manda o motivo mudouDePainel", async () => {
+    const t = ticketComo({ status: "pending", userId: null, user: null });
+    mock(ShowTicketService).mockResolvedValue(t);
+
+    await UpdateTicketService({
+      ticketId: 77,
+      ticketData: { status: "open", userId: 9 },
+      companyId: 1
+    } as any);
+
+    const deletes = deletesEmitidos();
+
+    expect(deletes.length).toBeGreaterThan(0);
+    deletes.forEach(d => {
+      expect(d.motivo).toBe("mudouDePainel");
+      expect(d.ticketId).toBe(77);
+    });
+  });
+
+  it("devolver para a fila (open -> pending) também", async () => {
+    const t = ticketComo({ status: "open", userId: 9, user: { id: 9 } });
+    mock(ShowTicketService).mockResolvedValue(t);
+
+    await UpdateTicketService({
+      ticketId: 77,
+      ticketData: { status: "pending", userId: null },
+      companyId: 1
+    } as any);
+
+    deletesEmitidos().forEach(d => expect(d.motivo).toBe("mudouDePainel"));
+  });
+
+  /*
+   * Status igual e mesmo atendente não tiram o card de lista nenhuma, então
+   * não há por que anunciar saída.
+   */
+  it("mudança que não troca de painel não emite delete", async () => {
+    const t = ticketComo({ status: "open", userId: 9, user: { id: 9 } });
+    mock(ShowTicketService).mockResolvedValue(t);
+
+    await UpdateTicketService({
+      ticketId: 77,
+      ticketData: { status: "open", userId: 9 },
+      companyId: 1
+    } as any);
+
+    expect(deletesEmitidos()).toHaveLength(0);
+  });
+
+  /*
+   * O update continua saindo com o ticket inteiro: é ele que entrega o
+   * atendimento já no painel novo, e é dele que a conversa aberta tira o
+   * status novo.
+   */
+  it("o update do ticket continua sendo emitido", async () => {
+    const t = ticketComo({ status: "pending", userId: null, user: null });
+    mock(ShowTicketService).mockResolvedValue(t);
+
+    await UpdateTicketService({
+      ticketId: 77,
+      ticketData: { status: "open", userId: 9 },
+      companyId: 1
+    } as any);
+
+    const updates = mockEmits.filter(e => e.payload?.action === "update");
+
+    expect(updates.length).toBeGreaterThan(0);
+    expect(updates[0].payload.ticket.id).toBe(77);
+    expect(updates[0].payload.motivo).toBeUndefined();
   });
 });
