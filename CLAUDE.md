@@ -1028,7 +1028,7 @@ nada reage.
 **Os dois sinais precisam continuar distintos.** É o que permite espiar um
 pendente sem a lista pular de aba: só aceitar troca.
 
-### O que estava quebrado
+### Os dois sintomas, que não eram a causa
 
 1. **O botão do card navegava com `history.push` cru.** Como clicar num
    pendente já abre a conversa em modo leitura (desde `4bfdf72`), no fluxo
@@ -1039,6 +1039,50 @@ pendente sem a lista pular de aba: só aceitar troca.
    perde deixava a tela travada num estado que o próprio usuário acabara de
    mudar. Agora o `Ticket` refaz o `fetch` ao ver o `#open` — quem clicou não
    fica esperando a volta de um evento para ver o efeito do próprio clique.
+
+### O `delete` do socket significa DUAS coisas (a causa raiz)
+
+`UpdateTicketService` emite, a cada troca de status, um `delete` para as salas
+do status **antigo**:
+
+```ts
+io.to(`company-${companyId}-${oldStatus}`)...emit(..., {
+  action: "delete", ticketId, motivo: "mudouDePainel"
+});
+```
+
+Ele quer dizer **"tire o card DESTA lista"**, não "o ticket foi apagado" — o
+ticket segue vivo, e o `update` logo abaixo o entrega já no painel novo.
+
+**Só que quem está com a CONVERSA aberta escuta o mesmo canal.** O componente
+`Ticket` lia esse `delete` como remoção e fazia `history.push("/tickets")`:
+aceitar um atendimento **expulsava quem aceitou**, a lista ia para Atendendo e
+a direita voltava para "Selecione um ticket para começar a conversar".
+
+| payload | o que houve | a conversa aberta |
+|---|---|---|
+| `delete` **sem** motivo | apagado de verdade (`DELETE /tickets/:id`) | **sai** para `/tickets` |
+| `delete` + `motivo: "mudouDePainel"` | só mudou de lista | **fica** |
+
+- **Marcamos o caso específico, não a remoção de verdade.** Os outros
+  emissores de `delete` (fechamento por inatividade em `wbotClosedTickets`, e o
+  do Baileys) seguem com o comportamento que já tinham; marcar pelo outro lado
+  mudaria os três de uma vez.
+- **Degrada com segurança:** frontend novo com backend velho não vê o campo e
+  volta ao comportamento antigo. Campo desconhecido é ignorado pela lista, que
+  só olha `action` e `ticketId`.
+- **O `update` NÃO leva motivo** — ele não é anúncio de saída, é o ticket novo.
+
+Esta é a causa raiz do "aceitar não abre a conversa". Os dois sintomas
+descritos logo acima — o `history.push` cru do card e o painel preso em modo leitura
+— eram reais e foram corrigidos antes, mas nenhum deles era isto: enquanto o
+`delete` expulsasse, qualquer correção na navegação seria desfeita meio segundo
+depois, por um evento.
+
+4 dos testes em `__tests__/UpdateTicketService.eventos.spec.ts` cobrem isto. O
+mock de socket ali **captura** o payload em vez de engoli-lo — é no payload que
+mora a diferença, e um mock que só devolve `jest.fn()` deixaria o bug passar
+inteiro.
 
 ### Detalhes que não são preferência
 
@@ -2325,6 +2369,115 @@ Quatro decisões que mudam o resultado prático:
 **Falta decidir com o cliente:** se o agente informa PREÇO ou só
 disponibilidade. Preço desatualizado dito pelo agente prende a loja àquele
 número na frente do cliente.
+
+## Alimentar o estoque de fora: planilha e Minha Loja Conectada (2026-08-18)
+
+Botão **"Alimentar estoque"** na tela `/products` (só admin). Duas abas, dois
+caminhos, **um núcleo**: `services/StockServices/SincronizarEstoqueService.ts`.
+
+| Caminho | Entrada | Serviço |
+|---|---|---|
+| Planilha | CSV, XLS ou XLSX enviado na tela | `ImportarPlanilhaDeEstoqueService` |
+| API | catálogo do **Minha Loja Conectada** | `SincronizarComMlcService` |
+
+Os dois traduzem para `ProdutoExterno` (`produtoExterno.ts`) e entregam ao
+mesmo sincronizador. Duas implementações divergiriam justamente no que é
+silencioso — uma criaria produto que a outra pula, uma escreveria preço que a
+outra preserva —, e a divergência apareceria como "importei pelo CSV e deu
+outro resultado". Mesma regra do `buildWhere` dos Relatórios.
+
+### O saldo entra como AJUSTE, nunca como entrada
+
+A quantidade que vem de fora é o saldo **que passa a valer** — é uma contagem
+física feita em outro sistema. `MoveStockService` tipo `"ajuste"` já é
+exatamente isso, e guarda a **diferença** no razão.
+
+`entrada` estaria errado: ele SOMA ao que existe, e cada rodada dobraria o
+saldo. E como ajuste sem diferença não vira linha, sincronizar de hora em hora
+não polui o extrato — a segunda rodada de uma sincronização correta mostra
+**zero saldos ajustados**, que é a resposta certa.
+
+### Quantidade ausente é `null`, e `null` não é zero
+
+É a decisão que protege contra a pior falha possível desta integração.
+
+A documentação publicada da API **não tem um único exemplo de resposta** — a
+collection do Postman traz os endpoints e zero corpos salvos. Escrever o parser
+em cima de um palpite de nome de campo produziria uma sincronização que roda,
+não dá erro em lugar nenhum e **grava saldo zero em tudo**, porque o campo que
+ela procurava não existe. Com `null`, o saldo simplesmente não é tocado e a
+tela conta quantos itens vieram sem quantidade.
+
+Por isso também cada campo aceita uma **lista de nomes** (`qtde`, `quantidade`,
+`estoque`, `saldo`...) e o botão **"Testar"** devolve o **registro cru** da API
+mais o mapa de `camposReconhecidos`: é ali que se descobre como os campos se
+chamam de verdade nesta instalação, sem abrir log de container.
+
+### Outras cinco decisões que não são preferência
+
+1. **O código é a chave, e item sem código é pulado.** Sem ele o produto
+   entraria de novo a cada rodada e em duas semanas o catálogo teria a mesma
+   peça dezenas de vezes. Casar por **nome** seria pior: "TELA A11" e "TELA A11
+   ORIGINAL" são produtos diferentes, e o encontro errado gravaria o saldo de
+   um no outro.
+2. **O nome nunca é sobrescrito.** Quem renomeou uma peça aqui fez isso para
+   achá-la, e a descrição do fornecedor costuma ser a abreviada. Preço só muda
+   com `updatePrices` ligado — saldo é fato contado lá, preço é decisão de
+   alguém.
+3. **O que existe aqui e não veio é CONTADO, nunca desativado.** Um filtro
+   errado do lado de lá, ou uma página que falhou no meio da paginação,
+   devolveriam "faltou tudo" — e desativar em massa apagaria o catálogo, com o
+   agente de IA respondendo "não temos" para a prateleira inteira.
+4. **Falha no meio da paginação não grava nada.** O erro vai para
+   `lastError` e a rodada inteira é abortada, pelo mesmo motivo do item
+   anterior.
+5. **`per_page` máximo é 200** (está na doc), e o laço tem teto de 200 páginas:
+   uma API que ignorasse o parâmetro `page` devolveria a primeira página para
+   sempre e o processo giraria até o timeout.
+
+### O token mora em `StockIntegrations`, nunca em `Settings`
+
+`GET /settings` devolve tudo para qualquer usuário logado, e este token lê o
+cadastro inteiro da loja e **emite nota** no sistema dela. A tela recebe só
+`hasToken`; salvar com o campo em branco mantém o guardado. Uma por empresa
+(índice único em `companyId`), como em `GoogleCredentials`.
+
+**Não existe endpoint de login na API deles**: o Bearer é emitido pelo
+fornecedor e colado na tela. `GET /api/versao` é o único endpoint **sem
+token** — por isso o "Testar" chama ele primeiro, para separar "endereço
+errado" de "token errado" antes de qualquer outra coisa.
+
+A base é `https://{url-do-sistema}`, **um endereço por loja** (a API é
+instalada no cliente), e não um host único da fornecedora — daí a URL ficar na
+credencial da empresa e não em variável de ambiente. `normalizarBaseUrl` tira
+a barra final e um `/api/v1` colado por engano: os dois produziriam 404, que a
+tela leria como "token errado".
+
+### É polling, e não tem como ser outra coisa
+
+A API não tem webhook: nada avisa o CRM quando uma venda baixa uma peça lá.
+Entre uma rodada e outra o saldo daqui está atrasado — é estrutural, não é
+defeito a corrigir. Hoje a sincronização é **manual** (botão "Puxar estoque
+agora"); um job periódico é acréscimo de uma chamada no `queues.ts`.
+
+### O conflito com a baixa por O.S. — decisão em aberto
+
+Sincronizando, **dois sistemas escrevem o mesmo saldo**: a baixa automática da
+O.S. (`stockConsumeOnStatus`) mexe num número que o Minha Loja Conectada não
+sabe que mudou, e a próxima sincronização desfaz. Na empresa que sincroniza, o
+certo é `stockConsumeOnStatus = off` — o CRM vira espelho de leitura e quem
+manda no saldo é a loja. Enquanto isso não for decidido, o comportamento é o
+que está descrito: a última rodada vence.
+
+### A Tupã e o saldo 1
+
+A empresa 18 tem 4.670 produtos importados de PDF com **saldo fictício de 1**
+(ver a seção do catálogo). A sincronização com o Minha Loja Conectada é o que
+troca essa ficção por número contado — os códigos batem porque o `sku` daqui
+veio do mesmo cadastro.
+
+27 testes em `services/StockServices/__tests__/produtoExterno.spec.ts` e
+`SincronizarEstoqueService.spec.ts`.
 
 ## Catálogo da Tupã importado de PDF (2026-08-17)
 
