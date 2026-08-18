@@ -11,7 +11,10 @@ import ConsultarOutrasUnidadesService, {
 interface Request {
   whatsappId: number | string;
   q?: string;
-  /** Expõe o saldo exato. Desligado por padrão — ver o comentário abaixo. */
+  /**
+   * Expõe o saldo exato. **Ligado por padrão** desde 2026-08-18 — passe
+   * `false` para esconder. Ver o comentário no `map`.
+   */
   quantidade?: boolean;
   limit?: number;
 }
@@ -22,15 +25,12 @@ export interface ProdutoParaAgente {
   unit: string;
   price: number;
   available: boolean;
-  /** Saldo local exato. Só com `quantidade=true` — ver o comentário no map. */
+  /** Saldo nesta unidade. Some com `quantidade=false`; serviço nunca tem. */
   quantity?: number;
   /**
    * Tem em OUTRA unidade da loja. Os dois campos vêm juntos, e só quando foi
    * possível saber: produto nunca consultado não ganha nenhum dos dois, porque
    * "não tem em outra unidade" é uma afirmação que exige ter perguntado.
-   *
-   * `quantityOtherUnits` NÃO depende de `quantidade=true`, diferente do saldo
-   * local.
    */
   availableOtherUnits?: boolean;
   quantityOtherUnits?: number;
@@ -92,7 +92,7 @@ const numero = (valor: any): number => {
 const SearchProductsForAgentService = async ({
   whatsappId,
   q,
-  quantidade = false,
+  quantidade = true,
   limit
 }: Request): Promise<ProdutoParaAgente[]> => {
   const termos = String(q || "")
@@ -238,11 +238,18 @@ const SearchProductsForAgentService = async ({
       price: numero(produto.salePrice),
       available: disponivel,
       /*
-       * O saldo exato só sai se for pedido.
+       * O saldo desta unidade sai por PADRÃO desde 2026-08-18.
        *
-       * "Temos 3 unidades" convida o cliente a pedir para separar uma e expõe
-       * informação de negócio que ele não precisa para decidir. O padrão
-       * responde a pergunta que ele fez — tem ou não tem.
+       * Era o contrário, com o argumento de que "temos 3 unidades" convida o
+       * cliente a pedir para separar uma. A régua estava errada: quem recebe
+       * esta resposta é o agente da PRÓPRIA loja, e o que ele conta ao cliente
+       * é decisão do prompt dele, não desta API. Esconder o número do dono do
+       * estoque não protegia ninguém — só deixava o agente sem saber se dava
+       * para vender uma peça ou quarenta.
+       *
+       * `quantidade=false` devolve o comportamento antigo, para quem quiser.
+       *
+       * Serviço continua sem saldo em qualquer caso: mão de obra não acaba.
        */
       ...(quantidade && produto.type !== "servico" ? { quantity: saldo } : {}),
 
@@ -250,16 +257,10 @@ const SearchProductsForAgentService = async ({
         ? {
             availableOtherUnits: numero(foraDaUnidade) > 0,
             /*
-             * O número da OUTRA unidade sai sempre, sem depender de
-             * `quantidade=true` — diferente do saldo local. Decisão do Fabio
-             * em 2026-08-18, depois de a flag deixar o agente sem o número na
-             * prática.
-             *
-             * A assimetria tem razão de ser: o saldo local responde "temos", e
-             * dizer "temos 3" convida o cliente a pedir para separar uma. O da
-             * outra unidade responde outra pergunta — "dá para trazer?" —, e
-             * sem o número o agente não consegue dizer se dá para trazer uma
-             * ou quarenta. Era esse número que não chegava.
+             * Os DOIS números seguem a mesma flag, e ela nasce ligada: a
+             * frase que o agente precisa dizer é inteira — "tenho 2 aqui e
+             * mais 8 na outra unidade". Uma régua para cada número deixaria a
+             * resposta pela metade, que foi o que aconteceu na prática.
              *
              * O NOME da filial não sai por aqui, de propósito. Ele não é
              * gravado (seria o mesmo número de `stockOtherUnits` guardado
@@ -270,7 +271,9 @@ const SearchProductsForAgentService = async ({
              * campo que não existe. O nome continua saindo no painel, onde o
              * botão força consulta nova sempre.
              */
-            quantityOtherUnits: numero(foraDaUnidade)
+            ...(quantidade
+              ? { quantityOtherUnits: numero(foraDaUnidade) }
+              : {})
           }
         : {})
     };

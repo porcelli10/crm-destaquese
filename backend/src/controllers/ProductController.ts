@@ -150,10 +150,21 @@ export const searchViaApi = async (
     limit?: string;
   };
 
+  /*
+   * O saldo exato agora vem POR PADRÃO, e `quantidade=false` é que o esconde.
+   *
+   * Era o contrário até 2026-08-18, para não expor posição de estoque. A régua
+   * estava errada: quem recebe esta resposta é o agente da PRÓPRIA loja, não o
+   * cliente — o que ele conta ao cliente é decisão do prompt dele. Sem o
+   * número, o agente sabia que a peça existe e não sabia se dava para vender
+   * uma ou quarenta.
+   *
+   * Quem quiser o comportamento antigo passa `quantidade=false`.
+   */
   const produtos = await SearchProductsForAgentService({
     whatsappId,
     q,
-    quantidade: quantidade === "true" || quantidade === "1",
+    quantidade: quantidade !== "false" && quantidade !== "0",
     limit: limit ? Number(limit) : undefined
   });
 

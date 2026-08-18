@@ -2528,10 +2528,11 @@ Quatro decisões que mudam o resultado prático:
    digita como cadastrou. Só a regra de acento é compartilhada.
 2. **Busca vazia é ERRO (400), não lista vazia.** Devolver `[]` faria o agente
    dizer "não temos" para uma pergunta que ele nunca chegou a fazer.
-3. **O saldo exato só sai com `?quantidade=true`.** "Temos 3 unidades" convida
-   o cliente a pedir para separar e expõe informação de negócio; o padrão
-   responde `available: true/false`. Serviço nunca expõe saldo — mão de obra
-   não acaba.
+3. **O saldo exato sai por PADRÃO** (desde 2026-08-18); `?quantidade=false`
+   esconde. Era o contrário, para não expor posição de estoque — mas quem
+   recebe a resposta é o agente da própria loja, e o que ele conta ao cliente
+   é decisão do prompt dele. Ver "O que o agente recebe" na seção do Minha
+   Loja Conectada. Serviço nunca expõe saldo — mão de obra não acaba.
 4. **A empresa vem da CONEXÃO**, nunca do que o chamador mandou — é o que
    impede o token de uma loja ler o catálogo de outra. Teto de 10 resultados
    (máximo 25): resposta grande infla o prompt sem ajudar.
@@ -2762,19 +2763,24 @@ job usa o padrão.
 #### O que o agente recebe
 
 ```json
-{ "name": "...", "available": false,
+{ "name": "...", "available": false, "quantity": 0,
   "availableOtherUnits": true, "quantityOtherUnits": 8 }
 ```
 
-**`quantityOtherUnits` NÃO depende de `quantidade=true`** — diferente do saldo
-local. Decisão do Fabio em 2026-08-18, depois de a flag deixar o agente sem o
-número na prática: ele recebia `availableOtherUnits: true` e não sabia se dava
-para trazer uma peça ou quarenta.
+**Os dois números vêm por padrão** desde 2026-08-18, e `quantidade=false`
+esconde os dois (os booleanos ficam).
 
-A assimetria tem razão de ser. O saldo local responde *"temos"*, e dizer "temos
-3" convida o cliente a pedir para separar uma. O da outra unidade responde outra
-pergunta — *"dá para trazer?"* —, e essa não se responde sem o número. O
-`quantity` local continua atrás da flag.
+Era o contrário: o saldo exato só saía com `quantidade=true`, com o argumento
+de que "temos 3 unidades" convida o cliente a pedir para separar uma. **A régua
+estava errada** — quem recebe esta resposta é o agente da PRÓPRIA loja, e o que
+ele conta ao cliente é decisão do prompt dele, não desta API. Esconder o número
+do dono do estoque não protegia ninguém; só deixava o agente sem saber se dava
+para vender uma peça ou quarenta.
+
+E os dois seguem a MESMA flag porque a frase que o agente precisa dizer é
+inteira: *"tenho 2 aqui e mais 8 na outra unidade"*. Uma régua para cada número
+deixaria a resposta pela metade — foi exatamente o que aconteceu quando só o
+saldo local estava atrás da flag.
 
 **O número sai para TODOS os resultados, e não só para os três consultados ao
 vivo.** Ele vem de dois lugares, nesta ordem:

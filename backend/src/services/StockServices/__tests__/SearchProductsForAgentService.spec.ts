@@ -59,11 +59,11 @@ beforeEach(() => {
 });
 
 describe("o que o agente recebe", () => {
-  it("nome, preço e disponibilidade — sem o saldo exato", async () => {
+  it("nome, preço, disponibilidade E o saldo desta unidade", async () => {
     /*
-     * "Temos 3 unidades" convida o cliente a pedir para separar e expõe
-     * informação de negócio. O padrão responde o que ele perguntou: tem ou
-     * não tem.
+     * O saldo vem por padrão desde 2026-08-18. Quem recebe esta resposta é o
+     * agente da PRÓPRIA loja — o que ele conta ao cliente é decisão do prompt
+     * dele, não desta API.
      */
     const r = await SearchProductsForAgentService({
       whatsappId: CONEXAO,
@@ -75,19 +75,20 @@ describe("o que o agente recebe", () => {
       sku: "TL11",
       unit: "UN",
       price: 389.9,
-      available: true
+      available: true,
+      quantity: 3
     });
-    expect(r[0]).not.toHaveProperty("quantity");
   });
 
-  it("o saldo sai quando explicitamente pedido", async () => {
+  it("`quantidade=false` devolve o comportamento antigo", async () => {
     const r = await SearchProductsForAgentService({
       whatsappId: CONEXAO,
       q: "tela",
-      quantidade: true
+      quantidade: false
     });
 
-    expect(r[0].quantity).toBe(3);
+    expect(r[0]).not.toHaveProperty("quantity");
+    expect(r[0].available).toBe(true);
   });
 
   it("saldo zero é indisponível", async () => {
@@ -369,35 +370,61 @@ describe("o saldo das outras unidades", () => {
     expect(item.availableOtherUnits).toBe(true);
   });
 
-  it("a quantidade da outra unidade sai SEM `quantidade=true`", async () => {
+  it("as DUAS quantidades saem na resposta padrão", async () => {
     /*
-     * Diferente do saldo local. A flag deixava o agente sem o número na
-     * prática — ele recebia `availableOtherUnits: true` e não sabia se dava
-     * para trazer uma peça ou quarenta.
+     * É o que o agente precisa para a frase inteira: "tenho 2 aqui e mais 8 na
+     * outra unidade". Antes ele recebia só os booleanos e não sabia se dava
+     * para vender uma peça ou quarenta.
+     */
+    // Com saldo local não há consulta ao vivo: o número da outra unidade vem
+    // da coluna, preenchida pelo job.
+    mock(Product.findAll).mockResolvedValue([
+      produto({ id: 2, stock: 2, stockOtherUnits: 8 })
+    ]);
+
+    const [item] = await SearchProductsForAgentService({
+      whatsappId: CONEXAO,
+      q: "tela"
+    });
+
+    expect(item.quantity).toBe(2);
+    expect(item.quantityOtherUnits).toBe(8);
+    expect(item.available).toBe(true);
+    expect(item.availableOtherUnits).toBe(true);
+  });
+
+  it("`quantidade=false` esconde as duas, e mantém os booleanos", async () => {
+    mock(Product.findAll).mockResolvedValue([
+      produto({ id: 2, stock: 0, stockOtherUnits: 8 })
+    ]);
+
+    const [item] = await SearchProductsForAgentService({
+      whatsappId: CONEXAO,
+      q: "tela",
+      quantidade: false
+    });
+
+    expect(item).not.toHaveProperty("quantity");
+    expect(item).not.toHaveProperty("quantityOtherUnits");
+    expect(item.availableOtherUnits).toBe(true);
+  });
+
+  it("o nome da filial continua fora da resposta do agente", async () => {
+    /*
+     * Ele não é gravado, então viria só nas consultas novas e sumiria nas que
+     * caem no cache de 120s. Intermitente é pior do que ausente.
      */
     mock(Product.findAll).mockResolvedValue([produto({ id: 2, stock: 0 })]);
     mock(ConsultarOutrasUnidadesService).mockResolvedValue(
       outras(8, [{ unidade: "Tigre Cell", quantidade: 8 }])
     );
 
-    const [padrao] = await SearchProductsForAgentService({
+    const [item] = await SearchProductsForAgentService({
       whatsappId: CONEXAO,
       q: "tela"
     });
 
-    expect(padrao.availableOtherUnits).toBe(true);
-    expect(padrao.quantityOtherUnits).toBe(8);
-
-    // O saldo LOCAL continua atrás da flag: "temos 3" convida o cliente a
-    // pedir para separar uma.
-    expect(padrao).not.toHaveProperty("quantity");
-
-    /*
-     * E o nome da filial continua fora: ele não é gravado, então viria só nas
-     * consultas novas e sumiria nas que caem no cache de 120s. Intermitente é
-     * pior do que ausente.
-     */
-    expect(padrao).not.toHaveProperty("otherUnits");
+    expect(item).not.toHaveProperty("otherUnits");
   });
 
   it("não afirma nada quando não conseguiu perguntar", async () => {
