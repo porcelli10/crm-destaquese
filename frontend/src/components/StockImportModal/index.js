@@ -94,6 +94,7 @@ const ROTULOS = {
   marca: "Marca",
   unidade: "Unidade",
   codigoBarras: "Código de barras",
+  estoqueMinimo: "Estoque mínimo",
   ativo: "Ativo",
 };
 

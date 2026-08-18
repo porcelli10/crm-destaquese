@@ -34,6 +34,8 @@ export interface ProdutoExterno {
   marca: string | null;
   unidade: string | null;
   codigoBarras: string | null;
+  /** Abaixo disto a tela avisa. Só é gravado ao CRIAR o produto. */
+  estoqueMinimo: number | null;
   ativo: boolean | null;
 }
 
@@ -66,7 +68,19 @@ export const ALIASES: Alias[] = [
   },
   {
     campo: "quantidade",
+    /*
+     * `qtde_disponivel` é o nome REAL no Minha Loja Conectada, confirmado em
+     * 2026-08-18 contra a instalação da Tupã. Ele vem primeiro por isso.
+     *
+     * A ausência dele custou uma sincronização inteira: 5.059 itens entraram
+     * como "sem quantidade" e o saldo não foi tocado em nenhum. O `null` fez
+     * o que devia (não zerou nada), mas o estoque continuou sendo o fictício
+     * do PDF. Não remova nomes desta lista — cada um é uma instalação que já
+     * funcionou.
+     */
     nomes: [
+      "qtde_disponivel",
+      "quantidade_disponivel",
       "qtde",
       "quantidade",
       "qtd",
@@ -77,7 +91,8 @@ export const ALIASES: Alias[] = [
       "quantidade_estoque",
       "estoque_atual",
       "saldo_estoque",
-      "stock"
+      "stock",
+      "disponivel"
     ]
   },
   {
@@ -106,11 +121,43 @@ export const ALIASES: Alias[] = [
   { campo: "marca", nomes: ["marca", "fabricante", "brand"] },
   {
     campo: "unidade",
-    nomes: ["unidade", "unidade_medida", "und", "un", "sigla", "unit"]
+    // "medida" é o nome no Minha Loja Conectada (vem "UN").
+    nomes: [
+      "medida",
+      "unidade",
+      "unidade_medida",
+      "unidade_de_medida",
+      "und",
+      "un",
+      "sigla",
+      "unit"
+    ]
   },
   {
     campo: "codigoBarras",
-    nomes: ["codigo_barras", "codbarras", "barras", "ean", "gtin", "barcode"]
+    // "cod_barra", no singular, é o do Minha Loja Conectada.
+    nomes: [
+      "cod_barra",
+      "cod_barras",
+      "codigo_barras",
+      "codigo_de_barras",
+      "codbarras",
+      "barras",
+      "ean",
+      "gtin",
+      "barcode"
+    ]
+  },
+  {
+    campo: "estoqueMinimo",
+    nomes: [
+      "estoque_minimo",
+      "qtde_minima",
+      "quantidade_minima",
+      "minimo",
+      "min_stock",
+      "minstock"
+    ]
   },
   { campo: "ativo", nomes: ["ativo", "status", "situacao", "active"] }
 ];
@@ -253,6 +300,7 @@ export const normalizarProdutoExterno = (bruto: any): ProdutoExterno => {
     marca: paraTexto(achado("marca")),
     unidade: paraTexto(achado("unidade")),
     codigoBarras: paraTexto(achado("codigoBarras")),
+    estoqueMinimo: paraNumero(achado("estoqueMinimo")),
     ativo: paraBooleano(achado("ativo"))
   };
 };

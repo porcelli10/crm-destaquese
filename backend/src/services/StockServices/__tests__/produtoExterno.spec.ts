@@ -52,6 +52,100 @@ describe("paraNumero", () => {
   });
 });
 
+/*
+ * O payload REAL do Minha Loja Conectada, copiado da resposta da instalação da
+ * Tupã em 2026-08-18 (`/api/v1/produtos?per_page=2`, primeiro item).
+ *
+ * Este é o teste que faltava: a primeira sincronização em produção processou
+ * 5.059 itens e contou os 5.059 como "sem quantidade", porque o campo se chama
+ * `qtde_disponivel` e não estava na lista de nomes. Nada foi zerado (o `null`
+ * fez o que devia), mas o saldo também não foi corrigido.
+ *
+ * Repare nos três nomes que não são os "óbvios": `qtde_disponivel`,
+ * `cod_barra` (singular) e `medida`. Se alguém enxugar a lista de aliases por
+ * achá-la redundante, este teste é o que quebra.
+ */
+const PRODUTO_REAL_MLC = {
+  id: 1,
+  referencia: "000001",
+  cod_barra: "",
+  descricao: "Conector de Carga Tablet Tab E Samsung J",
+  descricaoCompleta: "",
+  marca: "Diversos",
+  categoria: "Conector de Carga",
+  medida: "UN",
+  preco_venda: "5.00",
+  qtde_disponivel: 0,
+  estoque_minimo: 0,
+  garantia: 0,
+  peso: "0.00",
+  altura: "0.00",
+  largura: "0.00",
+  comprimento: "0.00",
+  imagem: "",
+  variacoes: []
+};
+
+describe("o payload real do Minha Loja Conectada", () => {
+  it("reconhece a quantidade em `qtde_disponivel`", () => {
+    const item = normalizarProdutoExterno(PRODUTO_REAL_MLC);
+
+    // ZERO, e não null: é a diferença entre "acabou" e "não sei".
+    expect(item.quantidade).toBe(0);
+    expect(camposReconhecidos(PRODUTO_REAL_MLC).quantidade).toBe(
+      "qtde_disponivel"
+    );
+  });
+
+  it("reconhece um produto COM saldo", () => {
+    const item = normalizarProdutoExterno({
+      ...PRODUTO_REAL_MLC,
+      qtde_disponivel: 12
+    });
+    expect(item.quantidade).toBe(12);
+  });
+
+  it("traduz o resto dos campos", () => {
+    const item = normalizarProdutoExterno(PRODUTO_REAL_MLC);
+
+    expect(item.codigo).toBe("000001");
+    expect(item.nome).toBe("Conector de Carga Tablet Tab E Samsung J");
+    expect(item.precoVenda).toBe(5);
+    expect(item.categoria).toBe("Conector de Carga");
+    expect(item.marca).toBe("Diversos");
+    expect(item.unidade).toBe("UN");
+    expect(item.estoqueMinimo).toBe(0);
+  });
+
+  it("`descricaoCompleta` vazia não rouba o lugar de `descricao`", () => {
+    // As duas normalizam para chaves distintas, e a vazia é ignorada — senão
+    // 5.059 produtos entrariam sem nome.
+    expect(normalizarProdutoExterno(PRODUTO_REAL_MLC).nome).not.toBe("");
+  });
+
+  it("`estoque_minimo` NÃO é confundido com a quantidade", () => {
+    /*
+     * O alias `estoque` existe na lista, e a comparação é por chave INTEIRA —
+     * não por pedaço. Se fosse por substring, o mínimo viraria o saldo e todo
+     * produto ficaria com o estoque do alerta.
+     */
+    const item = normalizarProdutoExterno({
+      referencia: "1",
+      descricao: "X",
+      estoque_minimo: 5
+    });
+    expect(item.quantidade).toBeNull();
+    expect(item.estoqueMinimo).toBe(5);
+  });
+
+  it("o preço vem como string com ponto decimal", () => {
+    // Confirmado nos 5.059: nenhum preço usa vírgula nesta API.
+    expect(normalizarProdutoExterno({ preco_venda: "1234.56" }).precoVenda).toBe(
+      1234.56
+    );
+  });
+});
+
 describe("normalizarProdutoExterno", () => {
   it("traduz o formato que a doc do Minha Loja Conectada sugere", () => {
     const item = normalizarProdutoExterno({

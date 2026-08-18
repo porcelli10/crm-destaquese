@@ -31,6 +31,7 @@ const externo = (parcial: Partial<ProdutoExterno>): ProdutoExterno => ({
   marca: null,
   unidade: null,
   codigoBarras: null,
+  estoqueMinimo: null,
   ativo: null,
   ...parcial
 });

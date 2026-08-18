@@ -2397,21 +2397,74 @@ saldo. E como ajuste sem diferença não vira linha, sincronizar de hora em hora
 não polui o extrato — a segunda rodada de uma sincronização correta mostra
 **zero saldos ajustados**, que é a resposta certa.
 
-### Quantidade ausente é `null`, e `null` não é zero
+### Os nomes REAIS dos campos (medidos em 2026-08-18)
 
-É a decisão que protege contra a pior falha possível desta integração.
+A documentação publicada **não tem um único exemplo de resposta** — a collection
+do Postman traz os endpoints e zero corpos salvos. Estes nomes vieram da
+instalação da Tupã (`tigrecellpaulinia.minhalojaconectada.net.br`), e os 18
+campos aparecem em **100% dos 5.059 produtos**:
 
-A documentação publicada da API **não tem um único exemplo de resposta** — a
-collection do Postman traz os endpoints e zero corpos salvos. Escrever o parser
-em cima de um palpite de nome de campo produziria uma sincronização que roda,
-não dá erro em lugar nenhum e **grava saldo zero em tudo**, porque o campo que
-ela procurava não existe. Com `null`, o saldo simplesmente não é tocado e a
-tela conta quantos itens vieram sem quantidade.
+```
+id  referencia  cod_barra  descricao  descricaoCompleta  marca  categoria
+medida  preco_venda  qtde_disponivel  estoque_minimo  garantia  peso
+altura  largura  comprimento  imagem  variacoes
+```
 
-Por isso também cada campo aceita uma **lista de nomes** (`qtde`, `quantidade`,
-`estoque`, `saldo`...) e o botão **"Testar"** devolve o **registro cru** da API
-mais o mapa de `camposReconhecidos`: é ali que se descobre como os campos se
-chamam de verdade nesta instalação, sem abrir log de container.
+**Três não são os óbvios, e é neles que o parser errou:**
+
+| O que é | Nome real | O que eu procurava |
+|---|---|---|
+| quantidade | **`qtde_disponivel`** | `qtde`, `quantidade`, `estoque`, `saldo`... |
+| código de barras | **`cod_barra`** (singular) | `codigo_barras`, `barras`, `ean`... |
+| unidade | **`medida`** | `unidade`, `un`, `sigla`... |
+
+Outros achados do mesmo levantamento, para não procurar no lugar errado:
+
+- **Paginação é Laravel**: `{data, links, meta.last_page}`. `per_page=200`
+  devolve 26 páginas.
+- **`variacoes` existe mas está vazio em todos os 5.059.** Se um dia houver
+  produto com variação, **confira se o saldo está no pai ou nas variações** —
+  hoje não há como saber, e ler só o pai poderia devolver zero para um produto
+  que tem estoque.
+- **Nenhum preço usa vírgula** (`"5.00"`, string com ponto decimal). O
+  `paraNumero` trata os dois formatos, mas é bom saber que aqui o caso pt-BR
+  não aparece.
+- **Nenhuma `referencia` vazia e nenhuma repetida** nos 5.059 — a chave é
+  confiável nesta base.
+- **Não vem custo.** `avgCost`/`costPrice` continuam sendo do CRM.
+
+### O `null` da quantidade se pagou no primeiro dia
+
+A primeira sincronização em produção (2026-08-18, 16:42) processou os 5.059
+itens e contou **os 5.059 como "sem quantidade"**, porque `qtde_disponivel` não
+estava na lista de nomes:
+
+```json
+{"total":5059,"criados":392,"atualizados":52,"saldoAjustado":0,
+ "semQuantidade":5059,"naoVieram":3,"falhas":[]}
+```
+
+**Nada foi zerado** — é exatamente o que a regra do `null` existe para fazer.
+Se o campo ausente tivesse virado `0`, aquela rodada teria zerado o estoque
+inteiro da loja **sem dar erro em lugar nenhum**, e o agente de IA passaria a
+responder "não temos" para 5.059 produtos. O sintoma real foi bem mais barato:
+o saldo simplesmente não mudou, e o número na tela (`semQuantidade: 5059`)
+apontou a causa exata.
+
+Cada campo aceita uma **lista de nomes**, e o botão **"Testar"** devolve o
+**registro cru** mais o mapa de `camposReconhecidos` — é ali que se descobre o
+nome de verdade numa chamada só. **Não enxugue a lista de aliases**: cada nome
+é uma instalação que já funcionou. O teste
+`produtoExterno.spec.ts > "o payload real do Minha Loja Conectada"` guarda o
+item real e quebra se alguém tirar um.
+
+`estoque_minimo` é lido para `Products.minStock`, e **só na criação** — como a
+categoria e a unidade. Ele decide o alerta de "Repor" na tela, e sobrescrevê-lo
+a cada rodada apagaria o número que o lojista ajustou aqui.
+
+**Cuidado com `estoque_minimo` vs `estoque`:** a comparação é por chave
+**inteira**, não por pedaço. Fosse por substring, o mínimo viraria o saldo e
+todo produto ficaria com o estoque do alerta. Tem teste.
 
 ### Outras cinco decisões que não são preferência
 
@@ -2446,6 +2499,23 @@ cadastro inteiro da loja e **emite nota** no sistema dela. A tela recebe só
 fornecedor e colado na tela. `GET /api/versao` é o único endpoint **sem
 token** — por isso o "Testar" chama ele primeiro, para separar "endereço
 errado" de "token errado" antes de qualquer outra coisa.
+
+### Como descobrir o endereço
+
+É o **mesmo endereço com que o cliente entra no sistema dele** — o que está na
+barra do navegador quando ele abre o Minha Loja Conectada. Não existe host
+único: cada loja tem o seu. O da Tupã é
+`https://tigrecellpaulinia.minhalojaconectada.net.br` — repare no **`.net.br`**,
+não `.com.br`, e no subdomínio que é o nome da loja, não o da empresa no CRM.
+
+Para conferir um palpite sem token nenhum, `GET /api/versao` é público:
+
+```bash
+curl -s https://<palpite>/api/versao        # responde a versão = endereço certo
+```
+
+É o que o botão "Testar" faz primeiro, e é o que separa "endereço errado" de
+"token errado".
 
 A base é `https://{url-do-sistema}`, **um endereço por loja** (a API é
 instalada no cliente), e não um host único da fornecedora — daí a URL ficar na

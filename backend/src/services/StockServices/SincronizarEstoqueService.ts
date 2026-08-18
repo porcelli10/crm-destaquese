@@ -155,7 +155,14 @@ const SincronizarEstoqueService = async ({
               category: item.categoria || null,
               unit: item.unidade || "UN",
               salePrice: item.precoVenda ?? 0,
-              costPrice: item.precoCusto ?? 0
+              costPrice: item.precoCusto ?? 0,
+              /*
+               * O mínimo entra só na CRIAÇÃO, como a categoria e a unidade.
+               * Ele decide o alerta de "Repor" na tela, e sobrescrevê-lo a
+               * cada rodada apagaria o número que o lojista ajustou aqui —
+               * mesma razão de o nome nunca ser sobrescrito.
+               */
+              minStock: item.estoqueMinimo ?? 0
             },
             companyId
           );
