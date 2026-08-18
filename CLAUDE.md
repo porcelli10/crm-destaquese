@@ -2466,6 +2466,102 @@ a cada rodada apagaria o número que o lojista ajustou aqui.
 **inteira**, não por pedaço. Fosse por substring, o mínimo viraria o saldo e
 todo produto ficaria com o estoque do alerta. Tem teste.
 
+### Duas quantidades: a desta unidade e a das outras (2026-08-18)
+
+A Tigrecell tem mais de uma unidade, e a mesma peça pode estar zerada aqui e
+cheia lá. As duas quantidades ficam **separadas**, nunca somadas:
+
+| Onde | O que é | Quem manda nele |
+|---|---|---|
+| `Products.stock` | o que está NESTA prateleira | `MoveStockService`, como sempre |
+| `Products.stockOtherUnits` | somado nas OUTRAS unidades | `ConsultarOutrasUnidadesService` |
+| `Products.stockOtherUnitsAt` | quando aquilo foi consultado | idem |
+
+**Uma linha por produto, e não uma por unidade.** O caminho óbvio seria uma
+tabela `ProductStockByUnit` — e ela duplicaria o catálogo: 5.059 produtos × N
+unidades de linhas para guardar um número que vive no sistema do cliente e muda
+a cada venda. O produto continua sendo uma linha; a quantidade de fora é uma
+coluna ao lado da de dentro.
+
+**Somar seria o erro caro.** `stock` decide o `available` do agente de IA e a
+baixa automática pela O.S. Somando, o agente diria "temos" de uma peça que está
+em outra cidade — o cliente viria buscar e não teria —, e a O.S. daria baixa
+numa peça que ninguém tem em mãos. Separadas, a resposta honesta aparece
+sozinha: *"tenho 3 aqui e 8 na Tigre Cell, posso transferir"*.
+
+**`NULL` não é zero.** `NULL` = nunca consultado; zero = consultado, e nenhuma
+outra unidade tem. Zerar por padrão faria a tela afirmar que a peça não existe
+em outro lugar sem nunca ter perguntado — que é justamente a afirmação que a
+coluna existe para poder fazer.
+
+**O detalhe por unidade não é guardado.** O nome da filial e a repartição vêm na
+resposta da consulta e são usados na hora (toast do painel, `otherUnits` para o
+agente). Guardá-los seria manter o mesmo número em dois lugares, e um
+envelheceria diferente do outro.
+
+#### Por que é sob demanda, e não uma sincronização
+
+O saldo por unidade só existe no endpoint de **detalhe**
+(`/api/v1/produto/?ref=`), que atende **um produto por chamada**. A listagem não
+traz — e nenhum parâmetro dela destrava (testados `unidades`,
+`disponibilidade`, `detalhado`, `with` em 2026-08-18).
+
+E o teto da API é **60 chamadas por minuto** (`x-ratelimit-limit: 60`, medido no
+cabeçalho). Varrer os 5.059 produtos levaria **~85 minutos** consumindo a cota
+inteira — a mesma que a sincronização do saldo local usa. Foi assim que
+descobrimos: uma amostragem com 4 chamadas em paralelo perdeu **125 de 180**
+requisições para 429.
+
+Não precisa varrer: o cliente pergunta de UMA peça. Uma chamada no momento da
+pergunta responde com dado fresco e sobra cota.
+
+- **Cache de 120s** (`VALIDADE_EM_SEGUNDOS`), com a idade em
+  `stockOtherUnitsAt`: o mesmo atendimento pergunta a mesma coisa duas vezes, e
+  sem cache uma conversa agitada gastaria a cota sozinha.
+- **Teto de 3 consultas por busca do agente** (`MAX_CONSULTAS_DE_UNIDADE`), e
+  **só para o que está zerado aqui** — é o único caso em que a resposta muda.
+  Produto com saldo local já é um "temos".
+- **Falha nunca derruba a resposta.** Um 429 viraria silêncio no WhatsApp; o
+  saldo local já responde "tem ou não tem" e a outra unidade é um extra. O
+  campo simplesmente não vem, e o agente **não** deve dizer "não tem em outra
+  unidade" quando o que houve foi não ter conseguido perguntar.
+- **O saldo local vem de carona.** A mesma resposta traz `disponivel`, mais novo
+  que a última sincronização — aplicado por `MoveStockService` tipo "ajuste",
+  nunca por escrita direta. Ajuste sem diferença não cria linha, então perguntar
+  dez vezes pela mesma peça não polui o extrato.
+
+No detalhe o saldo local se chama **`disponivel`**, e não `qtde_disponivel` como
+na listagem: dois nomes para a mesma coisa na mesma API. É por isso que todo o
+conhecimento sobre nome de campo mora em `produtoExterno.ts`
+(`saldoPorUnidade`), e não espalhado em quem chama.
+
+**`disponivel_outras_unidades` é usado como total exato, não a soma de
+`disponibilidade`.** Somar a lista daria o mesmo número hoje, mas se a API um dia
+omitir uma unidade (permissão, filial inativa), a soma mentiria para baixo em
+silêncio — e "não tem em outra unidade" é uma afirmação cara. Quando o campo não
+vem, aí sim a soma da lista é o melhor palpite.
+
+#### O que o agente recebe
+
+Mesma régua do saldo local: **booleano por padrão, número só com
+`quantidade=true`**.
+
+```json
+{ "name": "...", "available": false, "availableOtherUnits": true,
+  "quantityOtherUnits": 8, "otherUnits": [{"unit":"Tigre Cell","quantity":8}] }
+```
+
+O nome da filial entra junto do número, e não no padrão: "temos 8 na loja do
+centro" expõe posição de estoque e endereço de outra unidade.
+
+No painel, `POST /products/:id/other-units` (qualquer usuário logado, não só
+admin — quem está no balcão precisa responder isso) força a consulta ignorando o
+cache, e o botão fica na linha do produto na tela de Estoque.
+
+`GET /api/v1/unidades` **não lista as filiais** — devolve os dados da própria
+unidade conectada (razão social, cidade, URL). O nome das outras só aparece
+dentro de `disponibilidade`, no detalhe do produto.
+
 ### Outras cinco decisões que não são preferência
 
 1. **O código é a chave, e item sem código é pulado.** Sem ele o produto

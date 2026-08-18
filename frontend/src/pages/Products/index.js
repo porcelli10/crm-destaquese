@@ -27,6 +27,7 @@ import BlockIcon from "@material-ui/icons/BlockOutlined";
 import SwapVertOutlinedIcon from "@material-ui/icons/SwapVertOutlined";
 import Inventory2OutlinedIcon from "@material-ui/icons/Inbox";
 import CloudDownloadOutlinedIcon from "@material-ui/icons/CloudDownloadOutlined";
+import StorefrontOutlinedIcon from "@material-ui/icons/StorefrontOutlined";
 
 import MainContainer from "../../components/MainContainer";
 import MainHeader from "../../components/MainHeader";
@@ -98,6 +99,11 @@ const useStyles = makeStyles((theme) => ({
     fontSize: "0.6875rem",
     color: theme.palette.tintaFraca,
   },
+  outraUnidade: {
+    fontSize: "0.6875rem",
+    color: theme.palette.tintaFraca,
+    fontVariantNumeric: "tabular-nums",
+  },
 }));
 
 // A cor do saldo é semântica, não decoração: o atendente lê o estado antes do
@@ -125,6 +131,7 @@ const Products = () => {
   const [movimentando, setMovimentando] = useState(null);
   const [desativando, setDesativando] = useState(null);
   const [importando, setImportando] = useState(false);
+  const [consultando, setConsultando] = useState(null);
 
   const fetchProducts = useCallback(async () => {
     try {
@@ -183,6 +190,49 @@ const Products = () => {
   const abrir = (id = null) => {
     setSelectedId(id);
     setModalOpen(true);
+  };
+
+  /*
+   * "Tem em outra unidade?" para um produto só.
+   *
+   * A resposta é dita por extenso no toast, com o nome da unidade, em vez de só
+   * atualizar o número na linha: quem clicou está com o cliente esperando e
+   * precisa da frase, não de ir procurar o que mudou na tela.
+   */
+  const consultarOutrasUnidades = async (product) => {
+    setConsultando(product.id);
+    try {
+      const { data } = await api.post(`/products/${product.id}/other-units`);
+
+      if (data.motivo === "sem_integracao") {
+        toast.warn(
+          "Conecte o Minha Loja Conectada em 'Alimentar estoque' para consultar as outras unidades."
+        );
+      } else if (data.motivo === "nao_encontrado") {
+        toast.warn("Este código não existe no Minha Loja Conectada.");
+      } else if (data.motivo === "falhou") {
+        toast.error(
+          "Não consegui falar com o Minha Loja Conectada agora. O número ao lado é o da última consulta."
+        );
+      } else if (data.outras > 0) {
+        const onde = data.detalhe?.length
+          ? data.detalhe
+              .map((u) => `${formatQuantity(u.quantidade)} na ${u.unidade}`)
+              .join(", ")
+          : `${formatQuantity(data.outras)} em outra unidade`;
+        toast.success(`Aqui: ${formatQuantity(data.local)}. Fora: ${onde}.`);
+      } else {
+        toast.info(
+          `Aqui: ${formatQuantity(data.local)}. Nenhuma outra unidade tem esta peça.`
+        );
+      }
+
+      await recarregar();
+    } catch (err) {
+      toastError(err);
+    } finally {
+      setConsultando(null);
+    }
   };
 
   return (
@@ -338,6 +388,30 @@ const Products = () => {
                         {formatQuantity(product.stock)} {product.unit}
                       </span>
                     )}
+                    {/*
+                      A quantidade da outra unidade fica SEPARADA e embaixo, em
+                      tom menor: ela não é somada ao saldo porque não está
+                      nesta prateleira — quem vem buscar encontra o número de
+                      cima. Só aparece quando foi consultada (nulo = nunca
+                      perguntamos, que é diferente de zero).
+                    */}
+                    {product.type !== "servico" &&
+                      product.stockOtherUnits > 0 && (
+                        <Tooltip
+                          title={
+                            product.stockOtherUnitsAt
+                              ? `Consultado em ${new Date(
+                                  product.stockOtherUnitsAt
+                                ).toLocaleString("pt-BR")}`
+                              : ""
+                          }
+                        >
+                          <div className={classes.outraUnidade}>
+                            +{formatQuantity(product.stockOtherUnits)} em outra
+                            unidade
+                          </div>
+                        </Tooltip>
+                      )}
                   </TableCell>
                   <TableCell align="center">
                     {product.type !== "servico" && (
@@ -348,6 +422,24 @@ const Products = () => {
                           onClick={() => setMovimentando(product)}
                         >
                           <SwapVertOutlinedIcon fontSize="small" />
+                        </IconButton>
+                      </Tooltip>
+                    )}
+                    {/*
+                      Uma chamada ao Minha Loja Conectada, para ESTE produto.
+                      Não é varredura de propósito: a API deles aceita 60
+                      chamadas por minuto e o saldo por unidade só existe no
+                      endpoint de detalhe, um produto por vez.
+                    */}
+                    {product.type !== "servico" && product.sku && (
+                      <Tooltip title="Consultar as outras unidades agora">
+                        <IconButton
+                          size="small"
+                          aria-label={`Consultar outras unidades de ${product.name}`}
+                          disabled={consultando === product.id}
+                          onClick={() => consultarOutrasUnidades(product)}
+                        >
+                          <StorefrontOutlinedIcon fontSize="small" />
                         </IconButton>
                       </Tooltip>
                     )}

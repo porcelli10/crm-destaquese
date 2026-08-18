@@ -305,6 +305,75 @@ export const normalizarProdutoExterno = (bruto: any): ProdutoExterno => {
   };
 };
 
+/** O saldo da mesma peça em OUTRA unidade da loja. */
+export interface SaldoDeOutraUnidade {
+  unidade: string;
+  quantidade: number;
+}
+
+export interface SaldoPorUnidade {
+  /** Saldo na unidade a que o token pertence. É o que vira `Products.stock`. */
+  local: number | null;
+  /** Somado nas outras unidades. `null` = a origem não informou. */
+  outras: number | null;
+  detalhe: SaldoDeOutraUnidade[];
+}
+
+/**
+ * Lê o saldo por unidade do **endpoint de DETALHE** (`/api/v1/produto/?ref=`).
+ *
+ * A listagem não traz nada disto — só `qtde_disponivel`, que é o saldo local.
+ * Quem tem as duas quantidades é o detalhe, um produto por chamada:
+ *
+ * ```json
+ * { "disponivel": 3,
+ *   "disponivel_outras_unidades": 8,
+ *   "disponibilidade": [{ "unidade": "Tigre Cell", "qtde": 8 }] }
+ * ```
+ *
+ * Repare que no detalhe o saldo local se chama **`disponivel`**, e não
+ * `qtde_disponivel` como na listagem. São dois nomes para a mesma coisa na
+ * mesma API — motivo suficiente para o conhecimento sobre nomes de campo morar
+ * todo neste arquivo, e não espalhado em quem chama.
+ *
+ * **`disponivel_outras_unidades` é exato, não derivado do `detalhe`.** Somar a
+ * lista daria o mesmo número hoje, mas se a API um dia omitir uma unidade da
+ * lista (permissão, filial inativa) a soma mentiria para baixo em silêncio.
+ * Quando o campo não vem, aí sim a soma da lista é o melhor palpite disponível.
+ */
+export const saldoPorUnidade = (bruto: any): SaldoPorUnidade => {
+  const mapa: Record<string, any> = {};
+  Object.keys(bruto || {}).forEach(chave => {
+    const normal = chaveNormalizada(chave);
+    if (!(normal in mapa)) mapa[normal] = bruto[chave];
+  });
+
+  const lista = Array.isArray(mapa.disponibilidade) ? mapa.disponibilidade : [];
+
+  const detalhe: SaldoDeOutraUnidade[] = lista
+    .map((linha: any) => ({
+      unidade:
+        paraTexto(linha?.unidade ?? linha?.nome ?? linha?.filial) || "outra unidade",
+      quantidade: paraNumero(linha?.qtde ?? linha?.quantidade) ?? 0
+    }))
+    .filter((linha: SaldoDeOutraUnidade) => linha.quantidade !== 0);
+
+  const informado = paraNumero(
+    mapa.disponivel_outras_unidades ?? mapa.qtde_outras_unidades
+  );
+
+  return {
+    local: normalizarProdutoExterno(bruto).quantidade,
+    outras:
+      informado !== null
+        ? informado
+        : detalhe.length
+        ? detalhe.reduce((soma, l) => soma + l.quantidade, 0)
+        : null,
+    detalhe
+  };
+};
+
 /**
  * Qual nome de campo casou com cada coisa, para a tela do "Testar" mostrar.
  *

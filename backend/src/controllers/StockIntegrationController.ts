@@ -1,6 +1,8 @@
 import { Request, Response } from "express";
 
 import AppError from "../errors/AppError";
+import Product from "../models/Product";
+import ConsultarOutrasUnidadesService from "../services/StockServices/ConsultarOutrasUnidadesService";
 import ImportarPlanilhaDeEstoqueService from "../services/StockServices/ImportarPlanilhaDeEstoqueService";
 import { testarConexao } from "../services/StockServices/minhaLojaConectadaApi";
 import { camposReconhecidos } from "../services/StockServices/produtoExterno";
@@ -123,4 +125,36 @@ export const importSpreadsheet = async (
   });
 
   return res.json(resumo);
+};
+
+/**
+ * "Tem em outra unidade?" para UM produto, na hora.
+ *
+ * Não é admin-only, diferente do resto deste controller: quem atende no balcão
+ * precisa responder isso, e a consulta não muda nada estrutural — ela lê o
+ * sistema do cliente e, de carona, corrige o saldo local pelo caminho de
+ * sempre (`MoveStockService`).
+ */
+export const otherUnits = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  const { companyId } = req.user;
+
+  const product = await Product.findOne({
+    where: { id: req.params.id, companyId }
+  });
+
+  if (!product) throw new AppError("ERR_NO_PRODUCT_FOUND", 404);
+
+  const resultado = await ConsultarOutrasUnidadesService({
+    companyId,
+    product,
+    userId: req.user.id ? Number(req.user.id) : null,
+    // O clique é um pedido explícito de dado novo: quem aperta o botão está
+    // dizendo que não confia no número que está vendo.
+    forcar: true
+  });
+
+  return res.json(resultado);
 };

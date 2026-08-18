@@ -154,6 +154,46 @@ export const listarProdutos = async ({
 };
 
 /**
+ * Um produto pelo código, no endpoint de DETALHE.
+ *
+ * É o único lugar que devolve o saldo das outras unidades
+ * (`disponivel_outras_unidades` + `disponibilidade`) — a listagem não traz, e
+ * nenhum parâmetro dela destrava (testados `unidades`, `disponibilidade`,
+ * `detalhado`, `with` em 2026-08-18).
+ *
+ * **Custa uma chamada por produto, e o teto é 60 por minuto** (`x-ratelimit-
+ * limit: 60`, medido). Puxar o detalhe dos 5.059 produtos da Tupã levaria ~85
+ * minutos consumindo a cota inteira — a mesma que a listagem usa. É por isso
+ * que esta função é chamada **sob demanda**, uma peça de cada vez, e nunca em
+ * varredura. Ver `ConsultarOutrasUnidadesService`.
+ *
+ * Devolve `null` quando o produto não existe lá, para quem chama distinguir
+ * "não achei" de "falhou" — que pedem respostas diferentes ao cliente.
+ */
+export const consultarProdutoPorRef = async ({
+  baseUrl,
+  token,
+  ref
+}: {
+  baseUrl: string;
+  token: string;
+  ref: string;
+}): Promise<any | null> => {
+  const { data } = await cliente(baseUrl, token).get("/api/v1/produto/", {
+    params: { ref }
+  });
+
+  const produto = data?.data ?? data;
+
+  // Array vazio, objeto vazio e `null` significam a mesma coisa aqui.
+  if (!produto || (Array.isArray(produto) && !produto.length)) return null;
+  if (Array.isArray(produto)) return produto[0];
+  if (typeof produto === "object" && !Object.keys(produto).length) return null;
+
+  return produto;
+};
+
+/**
  * Chamada de diagnóstico do botão "Testar": versão (sem token) e uma página
  * de UM produto (com token), devolvendo o registro cru.
  *

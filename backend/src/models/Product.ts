@@ -77,6 +77,21 @@ class Product extends Model<Product> {
   @Column(DataType.DECIMAL(10, 2))
   minStock: number;
 
+  /**
+   * Saldo da mesma peça nas OUTRAS unidades da loja, consultado sob demanda.
+   *
+   * **`null` = nunca consultado**, e isso é diferente de zero (consultado, e
+   * não tem em nenhuma outra unidade). Nunca some este valor ao `stock`: o
+   * `stock` é o que está NESTA prateleira, e é ele que decide o `available`
+   * do agente e a baixa pela O.S.
+   */
+  @Column(DataType.DECIMAL(10, 2))
+  stockOtherUnits: number;
+
+  /** Quando a linha acima foi consultada. Ver a migration para o porquê. */
+  @Column
+  stockOtherUnitsAt: Date;
+
   // "peca" | "servico" — serviço não controla saldo.
   @Default("peca")
   @Column(DataType.STRING)

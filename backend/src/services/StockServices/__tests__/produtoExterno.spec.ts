@@ -2,7 +2,8 @@ import {
   camposReconhecidos,
   chaveNormalizada,
   normalizarProdutoExterno,
-  paraNumero
+  paraNumero,
+  saldoPorUnidade
 } from "../produtoExterno";
 
 describe("chaveNormalizada", () => {
@@ -230,5 +231,96 @@ describe("camposReconhecidos", () => {
     const mapa = camposReconhecidos({ ref: "1", descricao: "X" });
     expect(mapa.quantidade).toBeNull();
     expect(mapa.precoVenda).toBeNull();
+  });
+});
+
+describe("saldoPorUnidade (endpoint de DETALHE)", () => {
+  /* A resposta real de `/api/v1/produto/?ref=000070`, 2026-08-18. */
+  const DETALHE = {
+    referencia: "000070",
+    descricao: "PLACA DE CARGA NOTE 8 (183)",
+    medida: "UN",
+    preco_venda: "25.00",
+    disponivel: 3,
+    disponivel_outras_unidades: 8,
+    disponibilidade: [{ unidade: "Tigre Cell", qtde: 8 }],
+    estoque_minimo: 0
+  };
+
+  it("separa o local do das outras unidades", () => {
+    const s = saldoPorUnidade(DETALHE);
+
+    expect(s.local).toBe(3);
+    expect(s.outras).toBe(8);
+    expect(s.detalhe).toEqual([{ unidade: "Tigre Cell", quantidade: 8 }]);
+  });
+
+  it("no detalhe o saldo local se chama `disponivel`, não `qtde_disponivel`", () => {
+    /*
+     * São dois nomes para a mesma coisa na mesma API — listagem e detalhe. E
+     * `disponivel_outras_unidades` NÃO pode ser confundido com `disponivel`:
+     * a comparação é por chave inteira.
+     */
+    expect(saldoPorUnidade({ disponivel: 4 }).local).toBe(4);
+    expect(saldoPorUnidade({ disponivel_outras_unidades: 9 }).local).toBeNull();
+  });
+
+  it("usa o total informado, não a soma da lista", () => {
+    /*
+     * Somar a lista daria o mesmo número hoje. Se a API um dia omitir uma
+     * unidade (permissão, filial inativa), a soma mentiria para baixo em
+     * silêncio — e "não tem em outra unidade" é uma afirmação cara.
+     */
+    const s = saldoPorUnidade({
+      disponivel: 1,
+      disponivel_outras_unidades: 10,
+      disponibilidade: [{ unidade: "Tigre Cell", qtde: 4 }]
+    });
+
+    expect(s.outras).toBe(10);
+  });
+
+  it("sem o total informado, a soma da lista é o melhor palpite", () => {
+    const s = saldoPorUnidade({
+      disponivel: 1,
+      disponibilidade: [
+        { unidade: "A", qtde: 2 },
+        { unidade: "B", qtde: 3 }
+      ]
+    });
+
+    expect(s.outras).toBe(5);
+  });
+
+  it("sem informação nenhuma, `outras` é null e não zero", () => {
+    // Zero afirmaria que não existe peça em outra unidade sem nunca ter
+    // perguntado.
+    expect(saldoPorUnidade({ disponivel: 1 }).outras).toBeNull();
+    expect(saldoPorUnidade({}).outras).toBeNull();
+  });
+
+  it("zero informado é uma afirmação e continua zero", () => {
+    expect(saldoPorUnidade({ disponivel_outras_unidades: 0 }).outras).toBe(0);
+  });
+
+  it("unidade sem nome não vira `[object Object]` na tela", () => {
+    const s = saldoPorUnidade({
+      disponivel_outras_unidades: 2,
+      disponibilidade: [{ qtde: 2 }]
+    });
+
+    expect(s.detalhe).toEqual([{ unidade: "outra unidade", quantidade: 2 }]);
+  });
+
+  it("linha zerada não entra no detalhe", () => {
+    const s = saldoPorUnidade({
+      disponivel_outras_unidades: 3,
+      disponibilidade: [
+        { unidade: "A", qtde: 0 },
+        { unidade: "B", qtde: 3 }
+      ]
+    });
+
+    expect(s.detalhe).toEqual([{ unidade: "B", quantidade: 3 }]);
   });
 });

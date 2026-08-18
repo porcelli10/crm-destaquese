@@ -103,4 +103,11 @@ productRoutes.post(
   ProductController.move
 );
 
+// "Tem em outra unidade?" — uma chamada ao Minha Loja Conectada, na hora.
+productRoutes.post(
+  "/products/:id/other-units",
+  isAuth,
+  StockIntegrationController.otherUnits
+);
+
 export default productRoutes;

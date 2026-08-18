@@ -6,10 +6,15 @@ jest.mock("../../../models/Whatsapp", () => ({
   __esModule: true,
   default: { findByPk: jest.fn() }
 }));
+jest.mock("../ConsultarOutrasUnidadesService", () => ({
+  __esModule: true,
+  default: jest.fn()
+}));
 
 import { Op } from "sequelize";
 
 import SearchProductsForAgentService from "../SearchProductsForAgentService";
+import ConsultarOutrasUnidadesService from "../ConsultarOutrasUnidadesService";
 import Product from "../../../models/Product";
 import Whatsapp from "../../../models/Whatsapp";
 import AppError from "../../../errors/AppError";
@@ -20,6 +25,7 @@ const CONEXAO = 9;
 const EMPRESA = 5;
 
 const produto = (extra: any = {}) => ({
+  id: 1,
   name: "Tela iPhone 11 (original)",
   sku: "TL11",
   unit: "UN",
@@ -29,10 +35,27 @@ const produto = (extra: any = {}) => ({
   ...extra
 });
 
+/** O que o serviço de outras unidades devolve quando conseguiu perguntar. */
+const outras = (quantidade: number, detalhe: any[] = []) => ({
+  consultado: true,
+  local: 0,
+  outras: quantidade,
+  detalhe,
+  em: new Date()
+});
+
 beforeEach(() => {
   jest.clearAllMocks();
   mock(Whatsapp.findByPk).mockResolvedValue({ id: CONEXAO, companyId: EMPRESA });
   mock(Product.findAll).mockResolvedValue([produto()]);
+  mock(ConsultarOutrasUnidadesService).mockResolvedValue({
+    consultado: false,
+    local: null,
+    outras: null,
+    detalhe: [],
+    em: null,
+    motivo: "sem_integracao"
+  });
 });
 
 describe("o que o agente recebe", () => {
@@ -269,5 +292,134 @@ describe("tamanho da resposta", () => {
     });
 
     expect(mock(Product.findAll).mock.calls[0][0].limit).toBe(25);
+  });
+});
+
+describe("o saldo das outras unidades", () => {
+  it("consulta SÓ o que está zerado aqui", async () => {
+    /*
+     * Produto com saldo local já é um "temos": descobrir que a outra unidade
+     * também tem não muda a frase do agente, e cada consulta custa uma
+     * chamada de uma cota de 60 por minuto.
+     */
+    mock(Product.findAll).mockResolvedValue([
+      produto({ id: 1, stock: 3 }),
+      produto({ id: 2, stock: 0, sku: "TL12" })
+    ]);
+
+    await SearchProductsForAgentService({ whatsappId: CONEXAO, q: "tela" });
+
+    expect(mock(ConsultarOutrasUnidadesService)).toHaveBeenCalledTimes(1);
+    expect(mock(ConsultarOutrasUnidadesService)).toHaveBeenCalledWith(
+      expect.objectContaining({
+        companyId: EMPRESA,
+        product: expect.objectContaining({ id: 2 })
+      })
+    );
+  });
+
+  it("não consulta serviço — mão de obra não fica em outra unidade", async () => {
+    mock(Product.findAll).mockResolvedValue([
+      produto({ id: 3, stock: 0, type: "servico" })
+    ]);
+
+    await SearchProductsForAgentService({ whatsappId: CONEXAO, q: "instalacao" });
+
+    expect(mock(ConsultarOutrasUnidadesService)).not.toHaveBeenCalled();
+  });
+
+  it("no máximo 3 consultas por pergunta", async () => {
+    /*
+     * Uma busca larga ("capa") pode voltar 10 zerados. Dez chamadas por
+     * pergunta gastariam a cota de 60/min em seis perguntas — e derrubariam a
+     * sincronização do saldo local junto, que usa o mesmo token.
+     */
+    mock(Product.findAll).mockResolvedValue(
+      Array.from({ length: 10 }, (_, i) =>
+        produto({ id: 10 + i, stock: 0, sku: `X${i}` })
+      )
+    );
+
+    await SearchProductsForAgentService({ whatsappId: CONEXAO, q: "capa" });
+
+    expect(mock(ConsultarOutrasUnidadesService)).toHaveBeenCalledTimes(3);
+  });
+
+  it("NUNCA soma a outra unidade no available", async () => {
+    /*
+     * O cliente que vem buscar encontra o que está NESTA prateleira. Somar
+     * faria o agente dizer "temos" de uma peça que está em outra cidade.
+     */
+    mock(Product.findAll).mockResolvedValue([produto({ id: 2, stock: 0 })]);
+    mock(ConsultarOutrasUnidadesService).mockResolvedValue(outras(8));
+
+    const [item] = await SearchProductsForAgentService({
+      whatsappId: CONEXAO,
+      q: "tela"
+    });
+
+    expect(item.available).toBe(false);
+    expect(item.availableOtherUnits).toBe(true);
+  });
+
+  it("o número e o nome da unidade só saem com quantidade=true", async () => {
+    mock(Product.findAll).mockResolvedValue([produto({ id: 2, stock: 0 })]);
+    mock(ConsultarOutrasUnidadesService).mockResolvedValue(
+      outras(8, [{ unidade: "Tigre Cell", quantidade: 8 }])
+    );
+
+    const [padrao] = await SearchProductsForAgentService({
+      whatsappId: CONEXAO,
+      q: "tela"
+    });
+    expect(padrao.availableOtherUnits).toBe(true);
+    expect(padrao.quantityOtherUnits).toBeUndefined();
+    expect(padrao.otherUnits).toBeUndefined();
+
+    const [detalhado] = await SearchProductsForAgentService({
+      whatsappId: CONEXAO,
+      q: "tela",
+      quantidade: true
+    });
+    expect(detalhado.quantityOtherUnits).toBe(8);
+    expect(detalhado.otherUnits).toEqual([{ unit: "Tigre Cell", quantity: 8 }]);
+  });
+
+  it("não afirma nada quando não conseguiu perguntar", async () => {
+    /*
+     * Sem integração, com a cota estourada ou com produto que não existe lá, o
+     * campo não vem. O agente não deve dizer "não tem em outra unidade" quando
+     * o que houve foi não ter conseguido perguntar.
+     */
+    mock(Product.findAll).mockResolvedValue([produto({ id: 2, stock: 0 })]);
+    mock(ConsultarOutrasUnidadesService).mockResolvedValue({
+      consultado: false,
+      local: 0,
+      outras: null,
+      detalhe: [],
+      em: null,
+      motivo: "falhou"
+    });
+
+    const [item] = await SearchProductsForAgentService({
+      whatsappId: CONEXAO,
+      q: "tela",
+      quantidade: true
+    });
+
+    expect(item).not.toHaveProperty("availableOtherUnits");
+    expect(item).not.toHaveProperty("quantityOtherUnits");
+  });
+
+  it("consultado e sem saldo em outra unidade é uma AFIRMAÇÃO, não silêncio", async () => {
+    mock(Product.findAll).mockResolvedValue([produto({ id: 2, stock: 0 })]);
+    mock(ConsultarOutrasUnidadesService).mockResolvedValue(outras(0));
+
+    const [item] = await SearchProductsForAgentService({
+      whatsappId: CONEXAO,
+      q: "tela"
+    });
+
+    expect(item.availableOtherUnits).toBe(false);
   });
 });
