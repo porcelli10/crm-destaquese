@@ -300,9 +300,15 @@ const useStyles = makeStyles((theme) => ({
             setLoading(false);
         }
 
-        // handleChangeTab(null, "tickets");
-        // handleChangeTab(null, "open");
-        history.push(`/tickets/${ticket.uuid}`);
+        // Aceitar ABRE a conversa, e por aqui: o mesmo caminho do botão do
+        // cabeçalho. O "#open" é o que distingue "acabei de aceitar" de uma
+        // seleção comum (que manda um uuid) — e o TicketsManagerTabs lê isso
+        // para pular para a aba Atendendo, onde o ticket foi parar.
+        //
+        // Um history.push cru abriria a URL sem avisar ninguém: com o ticket
+        // já aberto em prévia, a URL não muda, nada remonta e o painel ficava
+        // preso no modo leitura — aceito, mas sem deixar digitar.
+        setCurrentTicket({ ...ticket, status: "open", code: "#open" });
     };
 	
 	    const handleSendMessage = async (id) => {

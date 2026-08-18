@@ -19,6 +19,7 @@ import toastError from "../../errors/toastError";
 import { AuthContext } from "../../context/Auth/AuthContext";
 import { TagsContainer } from "../TagsContainer";
 import { SocketContext } from "../../context/Socket/SocketContext";
+import { TicketsContext } from "../../context/Tickets/TicketsContext";
 import { i18n } from "../../translate/i18n";
 
 const drawerWidth = 320;
@@ -71,6 +72,10 @@ const Ticket = () => {
   const [ticket, setTicket] = useState({});
 
   const socketManager = useContext(SocketContext);
+  const { currentTicket } = useContext(TicketsContext);
+  // Fora do array de dependências: expressão ali não é checável
+  // estaticamente. Mesma armadilha do KanbanChatDrawer.
+  const marcaDeAbertura = currentTicket?.code;
 
   useEffect(() => {
     setLoading(true);
@@ -102,7 +107,12 @@ const Ticket = () => {
       fetchTicket();
     }, 500);
     return () => clearTimeout(delayDebounceFn);
-  }, [ticketId, user, history]);
+    // marcaDeAbertura entra nas dependências por causa do ACEITAR: o ticket é
+    // o mesmo, a URL não muda e sem ela nada aqui remontaria — o painel
+    // seguiria em modo leitura, de campo desabilitado, com o atendimento já
+    // aceito. Depender do socket para isso deixa a tela presa quando o evento
+    // demora ou se perde.
+  }, [ticketId, user, history, marcaDeAbertura]);
 
   useEffect(() => {
     const companyId = localStorage.getItem("companyId");

@@ -67,7 +67,9 @@ const TicketActionButtonsCustom = ({ ticket }) => {
 
 			setLoading(false);
 			if (status === "open") {
-				setCurrentTicket({ ...ticket, code: "#open" });
+				// Mesmo objeto que o botão Aceitar do card monta: os dois abrem a
+				// conversa e mandam a lista para Atendendo pelo mesmo sinal.
+				setCurrentTicket({ ...ticket, status: "open", code: "#open" });
 			} else {
 				setCurrentTicket({ id: null, code: null })
 				history.push("/tickets");

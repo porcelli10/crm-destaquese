@@ -22,6 +22,7 @@ import TabPanel from "../TabPanel";
 import api from "../../services/api";
 import { i18n } from "../../translate/i18n";
 import { AuthContext } from "../../context/Auth/AuthContext";
+import { TicketsContext } from "../../context/Tickets/TicketsContext";
 import { Can } from "../Can";
 import TicketsQueueSelect from "../TicketsQueueSelect";
 import { Button } from "@material-ui/core";
@@ -163,6 +164,7 @@ const TicketsManagerTabs = () => {
   const searchInputRef = useRef();
   const { user } = useContext(AuthContext);
   const { profile } = user;
+  const { currentTicket } = useContext(TicketsContext);
 
   const [openCount, setOpenCount] = useState(0);
   const [pendingCount, setPendingCount] = useState(0);
@@ -228,6 +230,20 @@ const TicketsManagerTabs = () => {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  /*
+   * Aceitar um atendimento tira ele de Aguardando: se a lista ficasse parada
+   * ali, o ticket recém-aceito sumiria da vista bem na hora em que a pessoa
+   * vai responder. O "#open" é posto por quem aceita (o botão do card e o do
+   * cabeçalho), e só por eles — selecionar um ticket manda um uuid, e por isso
+   * clicar num pendente para espiar NÃO troca a aba.
+   */
+  useEffect(() => {
+    if (currentTicket?.code === "#open") {
+      setTab("open");
+      setTabOpen("open");
+    }
+  }, [currentTicket]);
 
   useEffect(() => {
     if (tab === "search") {
