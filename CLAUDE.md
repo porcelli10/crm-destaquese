@@ -1765,6 +1765,64 @@ desiste e digita, como aconteceu no ticket 24897 (Vini - MacPhone): a recusa
 8 testes em `helpers/__tests__/mimetypeDaMeta.spec.ts`, comparando contra a
 lista que a própria Meta devolveu na recusa.
 
+### E saía como arquivo de áudio, não como nota de voz (2026-08-18, mesmo dia)
+
+`helpers/notaDeVoz.ts`. Resolvido o mimetype, o áudio saiu — mas chegou ao
+cliente com cara de **áudio encaminhado**. Nota de voz e arquivo de áudio são
+mensagens **diferentes** para o WhatsApp: a nota de voz baixa sozinha, mostra a
+foto de quem falou, tem ícone de microfone e é transcrita; o arquivo chega como
+anexo.
+
+A Meta exige **duas** coisas, e falhavam as duas:
+
+1. **Ogg com codec OPUS, mono.** MP3 nunca vira nota de voz, em circunstância
+   nenhuma — e o gravador do painel produz MP3.
+2. **`"voice": true`** dentro do objeto `audio` do envio.
+
+**A conversão é no servidor porque o navegador não ajuda:** o Chrome não grava
+Ogg/Opus, só WebM/Opus (o Firefox grava, e é justamente por isso que não dá
+para decidir no cliente). No servidor o formato final é escolhido de uma vez
+para todos os navegadores, sem lib nova no bundle e sem depender de o atendente
+pegar frontend novo.
+
+**O ffmpeg já estava no projeto** — `@ffmpeg-installer/ffmpeg`, que o canal
+Baileys usa há tempos. É um build estático com `libopus` compilado, e roda no
+`node:20-alpine` da imagem: conferido dentro do container de produção. **Não
+confunda com o `puppeteer` e o `sharp`**, que estão no `package.json` e não
+funcionam lá.
+
+- **"Isto é uma gravação" tem UMA implementação:** `ehGravacaoDoPainel()`. A
+  convenção do nome `audio-record-site` não é nova — o Baileys decide o `ptt`
+  por ela desde sempre, e agora os dois canais fazem a mesma pergunta do mesmo
+  jeito. Áudio **anexado pelo clipe continua chegando como arquivo**, que é o
+  certo: virar nota de voz mudaria a mensagem que o cliente recebe.
+- **Falha na conversão não impede o envio.** `converterParaNotaDeVoz` devolve
+  `null` e a mensagem sai como arquivo de áudio, o comportamento de hoje. Áudio
+  entregue com a aparência errada é melhor do que áudio não entregue.
+- **`execFile`, não `exec`.** O nome do arquivo vem do `originalname` mandado
+  pelo navegador (ver `config/upload.ts`, que só troca `/` e espaço), então
+  passar por shell abriria injeção de comando pelo nome de um anexo.
+- **24 kbps mono.** 30s de fala saem com ~96 KB, bem abaixo dos 512 KB acima
+  dos quais o cliente troca o botão de tocar por um de baixar. `-ar 48000`
+  porque o Opus opera internamente a 48 kHz de qualquer forma.
+- **O `.ogg` substitui o original em `public/`**, e é ele que fica no
+  `mediaUrl`: o painel toca no histórico exatamente o que o cliente ouviu. Ogg
+  já tocava ali — todo áudio **recebido** é `.oga`.
+- O sucesso é conferido **no arquivo**, não no código de saída: o ffmpeg sai
+  com 0 e deixa arquivo vazio em alguns erros de codec.
+
+Medido no áudio real que falhou: 497 KB de MP3 → **96 KB** de Ogg/Opus mono
+48 kHz, aceitos no upload da Meta.
+
+**Se um dia o `voice` for ignorado** (ele é recente, e a versão padrão da Graph
+aqui é a `v21.0`), o áudio ainda chega como voz — a própria doc diz que
+Ogg/OPUS é reconhecido como tal mesmo sem o campo; o que se perde são o
+download automático, o ícone e a transcrição. O formato é o que manda.
+
+6 testes em `helpers/__tests__/notaDeVoz.spec.ts`. O do formato confere o que o
+ffmpeg **produziu de verdade** (sonda o arquivo e procura `opus` e `mono`), não
+os argumentos que passamos.
+
 ---
 
 ## Quem respondeu cada mensagem (2026-08-07)
