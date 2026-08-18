@@ -1721,6 +1721,52 @@ status antigo, e o motivo dela não está em lugar nenhum.
 
 ---
 
+## O áudio do painel nunca saiu no canal oficial (2026-08-18)
+
+`helpers/mimetypeDaMeta.ts`. O gravador do painel é o `mic-recorder-to-mp3`
+(`MessageInputCustom.handleUploadAudio`) e ele rotula o blob como
+**`audio/mp3`**. O arquivo é um MP3 perfeito — mas o mimetype canônico de MP3
+é `audio/mpeg` (RFC 3003), e a Cloud API compara a **string exata** contra uma
+lista fechada. Toda tentativa voltava com:
+
+```
+(#100) Param file must be a file with one of the following types:
+audio/aac, audio/mp4, audio/mpeg, audio/amr, audio/ogg, audio/opus, ...
+Received file of type 'audio/mp3'.
+```
+
+Provado no mesmo dia contra a Meta, com o arquivo real que falhou: o mesmo
+`.mp3` foi recusado como `audio/mp3` e aceito como `audio/mpeg`, devolvendo
+media id.
+
+**Não era regressão — nunca funcionou.** Dos 2.059 áudios enviados no canal
+oficial em toda a base, **zero** têm `origin: user`. Todos são `phone` (eco da
+Coexistência, gravado no celular pelo app) ou nulos, anteriores ao campo. Só
+aparece 2 vezes em 10 dias de log porque quase ninguém tenta — e quem tenta
+desiste e digita, como aconteceu no ticket 24897 (Vini - MacPhone): a recusa
+às 12:16:18 e o orçamento em texto às 12:17.
+
+- **A normalização fica no BACKEND, não no gravador.** O mesmo ponto
+  (`uploadOfficialMedia`) cobre também o `.mp3` anexado pelo botão de clipe e o
+  `image/jpg`, que é igualmente comum — e não depende de o navegador do
+  atendente pegar bundle novo. Por isso a correção não tocou no frontend.
+- **Só o canal oficial passa mimetype à Meta.** O Instagram e o `iasolution`
+  enviam por URL (a Meta busca o arquivo), e `hub`/`uazapi` têm formato
+  próprio. Nenhum precisou de mudança.
+- **Apelido do mesmo formato, e só isso.** `audio/webm` continua `audio/webm`:
+  renomear para `ogg` faria a Meta **aceitar** o upload e entregar ao cliente um
+  áudio que não toca — falha silenciosa, pior do que a recusa.
+- **Os parâmetros são descartados** (`audio/ogg; codecs=opus` → `audio/ogg`):
+  a comparação é pela string inteira, então o parâmetro derruba um tipo que ela
+  aceitaria.
+- Mimetype desconhecido volta como veio. Adivinhar formato esconderia o erro
+  real.
+
+8 testes em `helpers/__tests__/mimetypeDaMeta.spec.ts`, comparando contra a
+lista que a própria Meta devolveu na recusa.
+
+---
+
 ## Quem respondeu cada mensagem (2026-08-07)
 
 `Messages.origin` + `Messages.userId`. Antes disto o banco **não registrava
