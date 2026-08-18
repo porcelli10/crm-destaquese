@@ -47,6 +47,7 @@ import EventOutlinedIcon from "@material-ui/icons/EventOutlined";
 import PersonOutlineOutlinedIcon from "@material-ui/icons/PersonOutlineOutlined";
 import AccessTimeOutlinedIcon from "@material-ui/icons/AccessTimeOutlined";
 import toastError from "../../errors/toastError";
+import ContentLoading from "../../components/ContentLoading";
 
 // Campos configuráveis do card do Kanban (config salva na empresa via Settings)
 const CARD_FIELDS = [
@@ -86,6 +87,30 @@ const DEFAULT_CARD_FIELDS = {
  * IBTECH voltaria a montar centenas de cards no primeiro quadro.
  */
 const CARDS_POR_PAGINA = 20;
+
+/*
+ * O último quadro carregado, guardado FORA do componente.
+ *
+ * Sair do Kanban desmonta a tela e leva o estado junto; ao voltar, ela nascia
+ * com `lanes: []` e ficava vazia até as duas requisições voltarem — na IBTECH,
+ * o tempo de baixar 6.522 cards. O usuário lia isso como travamento, porque um
+ * quadro vazio e um quadro carregando têm exatamente a mesma cara.
+ *
+ * Guardado num módulo e não em contexto porque é cache, não estado da
+ * aplicação: ninguém precisa reagir a ele, e um contexto obrigaria a
+ * redesenhar quem estivesse escutando a cada atualização do quadro.
+ *
+ * **A chave é empresa + usuário, não só empresa.** O que o quadro mostra
+ * depende de quem está olhando: o `ListTicketsServiceKanban` filtra por
+ * `userId` para quem não é admin (`showAll`). Cacheando só por empresa, um
+ * atendente veria por um instante o quadro do colega — e depois ele se
+ * corrigiria sozinho, que é o tipo de piscada que ninguém consegue reproduzir
+ * para reclamar.
+ */
+const ultimoQuadro = { chave: null, tags: [], tickets: [] };
+
+const chaveDoCache = (user) =>
+  `${user?.companyId ?? localStorage.getItem("companyId")}:${user?.id}`;
 
 /**
  * Monta o conteúdo do card só quando ele chega perto da tela.
@@ -482,8 +507,21 @@ const Kanban = () => {
 
   const history = useHistory();
 
-  const [tags, setTags] = useState([]);
-  const [tickets, setTickets] = useState([]);
+  // Precisa vir ANTES do estado: e o usuario que decide se o cache da ultima
+  // visita serve para esta.
+  const { user } = useContext(AuthContext);
+
+  /*
+   * Nasce com o que ficou da última visita, quando é do mesmo usuário. Não é
+   * "mostrar dado velho": o quadro é refeito em segundo plano logo em seguida
+   * e se corrige sozinho — o que se ganha é a tela não passar por um estado
+   * vazio que parece defeito.
+   */
+  const cacheServe = ultimoQuadro.chave === chaveDoCache(user);
+  const [tags, setTags] = useState(cacheServe ? ultimoQuadro.tags : []);
+  const [tickets, setTickets] = useState(cacheServe ? ultimoQuadro.tickets : []);
+  /** Só a PRIMEIRA carga mostra espera; a revalidação é silenciosa. */
+  const [carregando, setCarregando] = useState(!cacheServe);
   const [search, setSearch] = useState("");
   // A busca digitada e a busca que de fato refaz o quadro são estados
   // SEPARADOS de propósito. `popularCards` reconstrói todas as colunas e o JSX
@@ -492,7 +530,6 @@ const Kanban = () => {
   // isso congelava a digitação. O campo continua respondendo na hora; só o
   // trabalho pesado espera a pessoa parar de digitar.
   const [buscaAplicada, setBuscaAplicada] = useState("");
-  const { user } = useContext(AuthContext);
   const socketManager = useContext(SocketContext);
   const refreshTimer = useRef(null);
   const { profile } = user;
@@ -725,10 +762,19 @@ const Kanban = () => {
       });
       // Grupos não entram no pipeline (não são leads); filtra aqui para sumir
       // das colunas, das contagens e do CSV de uma vez.
-      setTickets((data.tickets || []).filter((t) => !t.isGroup));
+      const doQuadro = (data.tickets || []).filter((t) => !t.isGroup);
+      setTickets(doQuadro);
+      ultimoQuadro.chave = chaveDoCache(user);
+      ultimoQuadro.tickets = doQuadro;
     } catch (err) {
       console.log(err);
-      setTickets([]);
+      /*
+       * Falhar NÃO apaga o que já estava na tela. Zerar aqui trocava um quadro
+       * possivelmente desatualizado por um quadro vazio — e vazio é o que o
+       * usuário lê como "sumiu tudo". Só a primeira carga, que não tem nada
+       * para preservar, fica mesmo sem cards.
+       */
+      toastError(err);
     }
   };
 
@@ -739,15 +785,24 @@ const Kanban = () => {
   //
   // `allSettled` e não `all`: se as tags falharem, os cards ainda aparecem.
   const fetchTags = async () => {
-    const [resTags] = await Promise.allSettled([
-      api.get("/tags/kanban"),
-      fetchTickets(jsonString),
-    ]);
+    try {
+      const [resTags] = await Promise.allSettled([
+        api.get("/tags/kanban"),
+        fetchTickets(jsonString),
+      ]);
 
-    if (resTags.status === "fulfilled") {
-      setTags(resTags.value.data.lista ?? []);
-    } else {
-      console.log(resTags.reason);
+      if (resTags.status === "fulfilled") {
+        const lista = resTags.value.data.lista ?? [];
+        setTags(lista);
+        ultimoQuadro.chave = chaveDoCache(user);
+        ultimoQuadro.tags = lista;
+      } else {
+        console.log(resTags.reason);
+      }
+    } finally {
+      // A espera some quando a primeira carga termina — dando certo ou não.
+      // Deixá-la ligada num erro prenderia a tela num spinner eterno.
+      setCarregando(false);
     }
   };
 
@@ -1139,6 +1194,10 @@ const Kanban = () => {
         .map((id) => tags.find((t) => String(t.id) === String(id)))
         .filter(Boolean);
       setTags(reordered);
+      // A nova ordem entra no cache junto: sem isso, sair e voltar mostraria
+      // por um instante a ordem antiga, que se corrigiria sozinha — parecendo
+      // que a gravação não pegou.
+      ultimoQuadro.tags = reordered;
       toast.success("Ordem das colunas salva!");
     } catch (err) {
       toast.error("Não foi possível salvar a ordem das colunas.");
@@ -1272,18 +1331,30 @@ const Kanban = () => {
         </Tooltip>
       </div>
 
+      {/*
+        Espera SÓ na primeira carga (sem cache). Voltando ao Kanban, o quadro
+        anterior aparece na hora e se atualiza sozinho — trocá-lo por um
+        spinner desfaria justamente o que o cache resolve.
+
+        O `boardWrapRef` continua montado por baixo: é dele que sai a medida da
+        altura da coluna, e sem ele no DOM a medição nunca aconteceria.
+      */}
       <div className={classes.boardWrap} ref={boardWrapRef}>
-        <Board
-          data={file}
-          draggable
-          laneDraggable
-          cardDraggable
-          onCardMoveAcrossLanes={handleCardMove}
-          handleLaneDragEnd={handleLaneMove}
-          onLaneScroll={handleLaneScroll}
-          components={{ LaneHeader: CustomLaneHeader }}
-          style={{ backgroundColor: "transparent", height: "100%" }}
-        />
+        {carregando ? (
+          <ContentLoading />
+        ) : (
+          <Board
+            data={file}
+            draggable
+            laneDraggable
+            cardDraggable
+            onCardMoveAcrossLanes={handleCardMove}
+            handleLaneDragEnd={handleLaneMove}
+            onLaneScroll={handleLaneScroll}
+            components={{ LaneHeader: CustomLaneHeader }}
+            style={{ backgroundColor: "transparent", height: "100%" }}
+          />
+        )}
       </div>
 
       {/* Dialog: Nova coluna */}

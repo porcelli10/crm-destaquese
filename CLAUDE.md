@@ -1371,6 +1371,29 @@ sem coluna: **não mexer no que aparece**. Então:
 - a **busca continua varrendo a lista inteira** (ela é local, sobre os cards
   carregados) e refaz as colunas com o resultado.
 
+### Voltar ao Kanban não recarrega do zero
+
+Sair da tela desmonta o componente e leva o estado junto. Ao voltar, o quadro
+nascia com `lanes: []` e ficava vazio até as duas requisições retornarem — na
+IBTECH, o tempo de baixar 6.522 cards. **Quadro vazio e quadro carregando têm a
+mesma cara**, então isso se lia como travamento.
+
+`ultimoQuadro` guarda tags e tickets **fora do componente** (módulo, não
+contexto: é cache, ninguém precisa reagir a ele). Ao voltar, a tela nasce com o
+quadro anterior e revalida em segundo plano.
+
+- **A chave é empresa + usuário.** O `ListTicketsServiceKanban` filtra por
+  `userId` para quem não é admin, então cachear só por empresa faria um
+  atendente ver por um instante o quadro do colega — e se corrigir sozinho
+  depois, que é o tipo de piscada impossível de reproduzir para reclamar.
+- **Espera só na PRIMEIRA carga** (`ContentLoading`). Havendo cache, trocar o
+  quadro por um spinner desfaria exatamente o que o cache resolve.
+- **Falha na revalidação não apaga o que está na tela.** Antes o `catch` fazia
+  `setTickets([])`: uma instabilidade trocava um quadro possivelmente
+  desatualizado por um vazio. Agora avisa e preserva.
+- **A reordenação de colunas também escreve no cache**, senão sair e voltar
+  mostraria a ordem antiga por um instante — parecendo que a gravação não pegou.
+
 ### Detalhes que não são preferência
 
 - **20 e não 10**: a coluna precisa nascer com rolagem para o `onLaneScroll`
