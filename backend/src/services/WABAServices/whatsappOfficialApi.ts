@@ -1,5 +1,6 @@
 import axios from "axios";
 import Whatsapp from "../../models/Whatsapp";
+import { mimetypeDaMeta } from "../../helpers/mimetypeDaMeta";
 
 /**
  * Cliente HTTP para a API Oficial do WhatsApp (Meta Cloud API / Graph API).
@@ -231,10 +232,14 @@ export const uploadOfficialMedia = async ({
   // Upload usa multipart/form-data, então montamos o client manualmente
   const version = getApiVersion(whatsapp);
   const FormData = require("form-data");
+  // A Meta compara a string exata contra a lista dela: "audio/mp3" (o que o
+  // gravador do painel produz) é recusado, "audio/mpeg" é o mesmo arquivo e
+  // passa. Ver helpers/mimetypeDaMeta.
+  const tipo = mimetypeDaMeta(mimetype);
   const form = new FormData();
   form.append("messaging_product", "whatsapp");
-  form.append("file", fileBuffer, { filename, contentType: mimetype });
-  form.append("type", mimetype);
+  form.append("file", fileBuffer, { filename, contentType: tipo });
+  form.append("type", tipo);
 
   const { data } = await axios.post(
     `${GRAPH_BASE}/${version}/${whatsapp.officialPhoneNumberId}/media`,
