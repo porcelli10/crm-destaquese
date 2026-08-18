@@ -40,6 +40,10 @@ jest.mock("../DispatchTicketAcceptedWebhook", () => ({
   __esModule: true,
   default: jest.fn()
 }));
+jest.mock("../SetTicketKanbanColumnService", () => ({
+  __esModule: true,
+  default: jest.fn(async () => ({ moved: true }))
+}));
 jest.mock("../DispatchAutomationWebhook", () => ({
   __esModule: true,
   default: jest.fn()
@@ -137,6 +141,8 @@ const ticketComo = (estado: any) => {
   return t;
 };
 
+import SetTicketKanbanColumnService from "../SetTicketKanbanColumnService";
+
 const eventosEnviados = (): string[] =>
   mock(DispatchAutomationWebhook).mock.calls.map(c => c[1].event);
 
@@ -190,9 +196,58 @@ describe("devolver para a fila (open -> pending)", () => {
     expect(eventosEnviados()).not.toContain("ticket.assigned");
     expect(eventosEnviados()).not.toContain("ticket.closed");
   });
+
+  it("tira o card de QUALQUER coluna do Kanban", async () => {
+    /*
+     * A coluna é uma etiqueta no ticket, e devolver mexia só em status e
+     * atendente: o atendimento voltava para Aguardando e o card continuava
+     * parado em "Suporte", como se alguém ainda estivesse naquela etapa.
+     *
+     * `tagId: null` é "nenhuma coluna" — "Em aberto" é a AUSÊNCIA de etiqueta,
+     * não uma etiqueta de destino.
+     */
+    await devolver();
+
+    expect(mock(SetTicketKanbanColumnService)).toHaveBeenCalledWith({
+      ticketId: 77,
+      tagId: null,
+      companyId: 1
+    });
+  });
+
+  it("falhar ao tirar da coluna NÃO impede a devolução", async () => {
+    /*
+     * Card parado na coluna é um incômodo; botão que não funciona é um
+     * atendimento preso com quem já saiu.
+     */
+    mock(SetTicketKanbanColumnService).mockRejectedValueOnce(
+      new Error("banco fora")
+    );
+
+    await expect(devolver()).resolves.toBeDefined();
+    expect(eventosEnviados()).toContain("ticket.returned");
+  });
 });
 
 describe("o que já existia continua igual", () => {
+  it("aceitar NÃO tira o card da coluna — só devolver faz isso", async () => {
+    /*
+     * Aceitar é começar a tratar, e a etapa do funil continua valendo. Se
+     * aceitar limpasse a coluna, abrir a conversa para responder jogaria o
+     * lead para fora do pipeline.
+     */
+    const t = ticketComo({ status: "pending", userId: null, user: undefined });
+    mock(ShowTicketService).mockResolvedValue(t);
+
+    await UpdateTicketService({
+      ticketId: 77,
+      ticketData: { status: "open", userId: 9 },
+      companyId: 1
+    } as any);
+
+    expect(mock(SetTicketKanbanColumnService)).not.toHaveBeenCalled();
+  });
+
   it("aceitar (pending -> open) dispara ticket.accepted, e não returned", async () => {
     const t = ticketComo({ status: "pending", userId: null, user: undefined });
     mock(ShowTicketService).mockResolvedValue(t);

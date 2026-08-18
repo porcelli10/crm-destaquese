@@ -3485,6 +3485,33 @@ repositório `agente-atendimento-whatsapp` (`acaoPorEvento`), que também aceita
 lista é ignorado em silêncio**: acrescentar um nome novo aqui não faz nada até
 ele ser tratado lá.
 
+### Devolver para a fila TIRA o card da coluna do Kanban (2026-08-18)
+
+A coluna do quadro é uma **etiqueta** no ticket (`Tags.kanban = 1`); a aba de
+Atendimentos é o `Tickets.status`. São coisas independentes, e até aqui o botão
+**Retornar** mexia só em `status` e `userId`: o atendimento voltava para
+Aguardando e o card **continuava parado em "Suporte"**, como se alguém ainda
+estivesse tratando aquela etapa.
+
+Decisão do Fabio: devolver significa "não estou mais com isto", e vale para
+**qualquer** coluna — não só Suporte. O card volta para **"Em aberto"**, a
+coluna padrão, que não é uma etiqueta: ela é justamente a ausência delas.
+
+- **Passa pelo `SetTicketKanbanColumnService`**, que ganhou `tagId: null` para
+  "nenhuma coluna". Escrever o `destroy` dentro do `UpdateTicketService` criaria
+  a segunda via que aquele serviço existe para impedir — o card em duas colunas
+  ao mesmo tempo.
+- **A condição é a mesma do `ticket.returned`**: a transição `open -> pending`,
+  e não `status === "pending"` solto. Trocar de fila na espera não é devolução.
+- **Aceitar NÃO limpa a coluna.** Aceitar é começar a tratar, e a etapa do funil
+  continua valendo; limpar ali jogaria o lead para fora do pipeline só por abrir
+  a conversa para responder. Tem teste.
+- **Best-effort.** Falhar em mover o card não impede a devolução: card parado é
+  incômodo, botão que não funciona é um atendimento preso com quem já saiu.
+- **Sem `SendTicketConversionService` no caminho nulo**: sair de uma coluna
+  nunca cria venda, e ele revalidaria tudo no banco para concluir que não há
+  nada a fazer.
+
 ### `ticket.returned` (2026-08-17)
 
 Existe porque era um buraco: aceitar pausava o agente, encerrar retomava, mas

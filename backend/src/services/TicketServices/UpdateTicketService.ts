@@ -16,6 +16,7 @@ import { verifyMessage } from "../WbotServices/wbotMessageListener";
 import ListSettingsServiceOne from "../SettingServices/ListSettingsServiceOne"; //NOVO PLW DESIGN//
 import DispatchTicketAcceptedWebhook from "./DispatchTicketAcceptedWebhook";
 import DispatchAutomationWebhook from "./DispatchAutomationWebhook";
+import SetTicketKanbanColumnService from "./SetTicketKanbanColumnService";
 import ShowUserService from "../UserServices/ShowUserService"; //NOVO PLW DESIGN//
 import { isNil } from "lodash";
 import Whatsapp from "../../models/Whatsapp";
@@ -349,6 +350,35 @@ const UpdateTicketService = async ({
      * a informação que o consumidor precisa para saber de quem foi a ação.
      */
     if (oldStatus === "open" && status === "pending") {
+      /*
+       * Devolver para a fila também TIRA o card da coluna do Kanban.
+       *
+       * A coluna é uma etiqueta no ticket, e até 2026-08-18 o Retornar mexia
+       * só em `status` e `userId`: o atendimento voltava para Aguardando e o
+       * card continuava parado em "Suporte", como se alguém ainda estivesse
+       * tratando aquela etapa. Decisão do Fabio: devolver significa "não estou
+       * mais com isto", e vale para qualquer coluna — não só Suporte.
+       *
+       * Passa pelo `SetTicketKanbanColumnService` com destino nulo, que é a
+       * implementação única do "trocar de coluna". Escrever o `destroy` aqui
+       * criaria a segunda via que aquele serviço existe para impedir.
+       *
+       * Best-effort: falhar em mover o card NÃO pode impedir o atendente de
+       * devolver o atendimento. O card parado é um incômodo; um botão que não
+       * funciona é um atendimento preso com quem já saiu.
+       */
+      try {
+        await SetTicketKanbanColumnService({
+          ticketId: ticket.id,
+          tagId: null,
+          companyId
+        });
+      } catch (err: any) {
+        logger.warn(
+          `[kanban] nao tirei o ticket ${ticket.id} da coluna ao devolver: ${err?.message}`
+        );
+      }
+
       DispatchAutomationWebhook(companyId, {
         event: "ticket.returned",
         number: ticket.contact?.number,
