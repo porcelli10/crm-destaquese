@@ -130,6 +130,18 @@ const pastaPublica = path.resolve(__dirname, "..", "..", "public");
 // de qual origem os dados vieram -- e nao deve saber.
 const lerArquivo = formato === "agente" ? lerCsvDoAgente : lerCsv;
 
+/**
+ * Se a conferência por conteúdo pode exigir que os dois lados sejam do mesmo
+ * tipo (texto ou mídia).
+ *
+ * **No formato do agente, não pode.** Aquele log é só texto: ele registra
+ * "Url: https://instagram.com/..." onde a produção tem uma imagem com legenda.
+ * Exigindo o mesmo tipo, essas mensagens não casam e entram duplicadas —
+ * aconteceu, 31 vezes, e foi preciso apagar à mão. Comparar sem o tipo é
+ * seguro aqui: continuam valendo contato, direção, texto idêntico e 3 minutos.
+ */
+const compararTipo = formato !== "agente";
+
 /* ------------------------------------------------------------------ *
  * Download da mídia
  * ------------------------------------------------------------------ */
@@ -722,7 +734,7 @@ const executar = async (): Promise<void> => {
           m =>
             !m.usado &&
             m.fromMe === fromMe &&
-            m.texto === ehTexto &&
+            (!compararTipo || m.texto === ehTexto) &&
             m.corpo === corpo &&
             Math.abs(m.t - quandoMs) <= TOLERANCIA_DE_TEMPO_MS
         );
