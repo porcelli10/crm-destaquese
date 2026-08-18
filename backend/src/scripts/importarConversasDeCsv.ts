@@ -10,6 +10,8 @@
  *                   inserir, em vez de confiar no id (ver abaixo)
  *   --simular       não grava nada; conta tudo e relata
  *   --sem-midia     não baixa arquivo nenhum; toda mídia vira placeholder
+ *   --formato=agente
+ *                   le o export do agente de IA (Supabase) em vez do CSV do CRM
  *   --lote=N        tamanho do lote de INSERT (padrão 1000)
  *   --paralelo=N    downloads simultâneos (padrão 6)
  *
@@ -87,6 +89,7 @@ import Whatsapp from "../models/Whatsapp";
 import { MIDIA_NAO_SINCRONIZADA } from "../services/WABAServices/GravarMensagemDoHistorico";
 import {
   lerCsv,
+  lerCsvDoAgente,
   classificarNumero,
   agruparPorIdentidade,
   grafiasPossiveis,
@@ -112,6 +115,7 @@ const opcao = (nome: string, padrao = ""): string => {
   return achado ? achado.split("=").slice(1).join("=") : padrao;
 };
 
+const formato = opcao("formato", "crm");
 const corte = opcao("corte");
 const desde = opcao("desde");
 const conferirDesde = opcao("conferir-desde");
@@ -121,6 +125,10 @@ const tamanhoDoLote = Number(opcao("lote", "1000")) || 1000;
 const paralelo = Number(opcao("paralelo", "6")) || 6;
 
 const pastaPublica = path.resolve(__dirname, "..", "..", "public");
+
+// Um leitor so, escolhido pelo formato do arquivo. O resto do script nao sabe
+// de qual origem os dados vieram -- e nao deve saber.
+const lerArquivo = formato === "agente" ? lerCsvDoAgente : lerCsv;
 
 /* ------------------------------------------------------------------ *
  * Download da mídia
@@ -302,7 +310,7 @@ const executar = async (): Promise<void> => {
     midiaNascidaMorta: 0
   };
 
-  for (const linha of lerCsv(arquivo)) {
+  for (const linha of lerArquivo(arquivo)) {
     contagem.linhas += 1;
     if (corte && linha.createdAt >= corte) {
       contagem.depoisDoCorte += 1;
@@ -600,10 +608,14 @@ const executar = async (): Promise<void> => {
   const jaGravadas = new Map<number, JaGravada[]>();
 
   if (conferirDesde) {
+    // TUDO que já está no banco, importado ou não. Filtrar por
+    // `importedHistory: false` aqui — como esta consulta fazia — deixaria de
+    // enxergar o histórico que uma importação ANTERIOR trouxe, e o mesmo
+    // trecho entraria de novo. Passou despercebido na primeira vez porque
+    // naquele momento não havia histórico importado naquele período.
     const existentes = await Message.findAll({
       where: {
         companyId,
-        importedHistory: false,
         createdAt: { [Op.gte]: new Date(conferirDesde) }
       },
       attributes: ["contactId", "createdAt", "fromMe", "body", "mediaType"]
@@ -635,7 +647,8 @@ const executar = async (): Promise<void> => {
     puladasRepetidas: 0,
     puladasJaExistiam: 0,
     comoPlaceholder: 0,
-    comAssinatura: 0
+    comAssinatura: 0,
+    daIa: 0
   };
 
   const idsVistos = new Set<string>();
@@ -657,7 +670,7 @@ const executar = async (): Promise<void> => {
 
   console.log("\n=== passada 2: mensagens ===");
 
-  for (const linha of lerCsv(arquivo)) {
+  for (const linha of lerArquivo(arquivo)) {
     if (corte && linha.createdAt >= corte) continue;
     if (desde && linha.createdAt < desde) continue;
     if (classificarNumero(linha.number) !== "telefone") continue;
@@ -732,8 +745,14 @@ const executar = async (): Promise<void> => {
     }
     idsVistos.add(id);
 
+    // A autoria que a origem do arquivo já conhece vence: o log do agente sabe
+    // que a resposta é da IA. Sem ela, cai na assinatura escrita no corpo, que
+    // é tudo o que o CSV do CRM oferece. Recebida nunca leva autor — quem
+    // escreveu foi o cliente.
     const assinada = fromMe && temAssinaturaDeAtendente(linha.body);
-    if (assinada) resumo.comAssinatura += 1;
+    const origem = fromMe ? linha.origem || (assinada ? "user" : null) : null;
+    if (origem === "user") resumo.comAssinatura += 1;
+    if (origem === "ai") resumo.daIa += 1;
 
     const quando = new Date(linha.createdAt);
     lote.push({
@@ -749,7 +768,7 @@ const executar = async (): Promise<void> => {
       mediaType,
       mediaUrl: nomeLocal,
       ack: ackDoBackup(linha.ack, fromMe),
-      origin: assinada ? "user" : null,
+      origin: origem,
       importedHistory: true,
       createdAt: quando,
       updatedAt: quando
@@ -768,6 +787,7 @@ const executar = async (): Promise<void> => {
   );
   console.log(`  mídia como "não sincronizada":        ${resumo.comoPlaceholder}`);
   console.log(`  marcadas como respondidas por pessoa: ${resumo.comAssinatura}`);
+  console.log(`  marcadas como respondidas pela IA:    ${resumo.daIa}`);
   console.log(`  puladas por não ter corpo nem mídia:  ${resumo.puladasVazias}`);
   console.log(`  puladas por id repetido no arquivo:   ${resumo.puladasRepetidas}`);
   console.log(`  puladas por ja existirem (conteudo):  ${resumo.puladasJaExistiam}`);

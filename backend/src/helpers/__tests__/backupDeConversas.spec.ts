@@ -8,6 +8,8 @@ import os from "os";
 import path from "path";
 import {
   lerCsv,
+  lerCsvDoAgente,
+  dataDoAgente,
   classificarNumero,
   agruparPorIdentidade,
   grafiasPossiveis,
@@ -105,6 +107,88 @@ describe("lerCsv", () => {
         expect(linhas[0].body).not.toContain("�");
       }
     );
+  });
+});
+
+describe("dataDoAgente", () => {
+  /*
+   * O Postgres do Supabase exporta `+00`, que NÃO é ISO válido: `Date.parse`
+   * devolve NaN e toda comparação com NaN é falsa. Foi assim que uma
+   * conferência inteira deste arquivo contra a produção deu "zero em comum" —
+   * os dois lados estavam certos e só a data não era legível, sem erro nenhum.
+   */
+  it("entende o +00 que o Postgres exporta", () => {
+    expect(dataDoAgente("2026-08-12 00:05:23.985643+00")).toBe(
+      "2026-08-12T00:05:23.985Z"
+    );
+  });
+
+  it("entende também o fuso completo e o Z", () => {
+    expect(dataDoAgente("2026-08-12 00:05:23.985+00:00")).toBe(
+      "2026-08-12T00:05:23.985Z"
+    );
+    expect(dataDoAgente("2026-08-12T00:05:23.985Z")).toBe(
+      "2026-08-12T00:05:23.985Z"
+    );
+  });
+
+  it("data ilegível vira vazio, nunca a data de hoje", () => {
+    expect(dataDoAgente("")).toBe("");
+    expect(dataDoAgente("nao e data")).toBe("");
+  });
+});
+
+describe("lerCsvDoAgente", () => {
+  const ARQUIVO =
+    "id,telefone,role,content,datahora,cliente_id\n" +
+    "422914,559284693949,user,Boa noite,2026-08-12 00:21:10.590082+00,igor-ibtech\n" +
+    '422917,559284693949,assistant,"Boa noite! Já te explico.",2026-08-12 00:21:43.836887+00,igor-ibtech\n';
+
+  it("traduz as colunas do agente para o formato do importador", () => {
+    comArquivo(ARQUIVO, caminho => {
+      const linhas = Array.from(lerCsvDoAgente(caminho));
+      expect(linhas).toHaveLength(2);
+      expect(linhas[0].number).toBe("559284693949");
+      expect(linhas[0].fromMe).toBe("false");
+      expect(linhas[0].body).toBe("Boa noite");
+      expect(linhas[0].createdAt).toBe("2026-08-12T00:21:10.590Z");
+    });
+  });
+
+  /*
+   * É a autoria que este arquivo tem e o CSV do CRM não: `role: assistant` é a
+   * IA respondendo, e na conversa isso vira o selo do robô.
+   */
+  it("marca a resposta do assistant como sendo da IA", () => {
+    comArquivo(ARQUIVO, caminho => {
+      const linhas = Array.from(lerCsvDoAgente(caminho));
+      expect(linhas[1].fromMe).toBe("true");
+      expect(linhas[1].origem).toBe("ai");
+      // Recebida não leva autor: quem escreveu foi o cliente.
+      expect(linhas[0].origem).toBeUndefined();
+    });
+  });
+
+  /*
+   * Enviada entra como 2 ("enviada"), não 3 ("entregue"): sabe-se que o agente
+   * mandou, não que a operadora entregou. Afirmar entrega é o erro que pintava
+   * de verde mensagem recusada, documentado no CLAUDE.md.
+   */
+  it("não afirma entrega que não tem como saber", () => {
+    comArquivo(ARQUIVO, caminho => {
+      const linhas = Array.from(lerCsvDoAgente(caminho));
+      expect(linhas[1].ack).toBe("2");
+      expect(linhas[0].ack).toBe("0");
+    });
+  });
+
+  it("não inventa mídia nem id de mensagem", () => {
+    comArquivo(ARQUIVO, caminho => {
+      const linhas = Array.from(lerCsvDoAgente(caminho));
+      expect(linhas[0].mediaUrl).toBe("");
+      expect(linhas[0].messageId).toBe("");
+      expect(linhas[0].mediaType).toBe("text");
+    });
   });
 });
 

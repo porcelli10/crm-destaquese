@@ -26,6 +26,69 @@ export interface LinhaDoBackup {
   mediaUrl: string;
   messageId: string;
   originalName: string;
+  /**
+   * Autoria que a ORIGEM do arquivo já conhece. O log do agente sabe que a
+   * resposta é da IA; o CSV do CRM não sabe de nada e deixa isto vazio, e aí
+   * quem decide é a assinatura no corpo.
+   */
+  origem?: string;
+}
+
+/**
+ * A data como o Postgres do Supabase exporta: `2026-08-12 00:05:23.985643+00`.
+ *
+ * **O `+00` sozinho não é ISO válido** — `Date.parse` devolve `NaN`, e qualquer
+ * comparação com `NaN` é falsa. Foi assim que uma conferência inteira deste
+ * arquivo deu "zero em comum" com a produção, sem erro em lugar nenhum: os dois
+ * lados estavam certos e só a data não era legível. Por isso a normalização é
+ * explícita, e data ilegível vira string vazia em vez de virar hoje.
+ */
+export const dataDoAgente = (valor: string): string => {
+  const texto = String(valor || "").trim();
+  if (!texto) return "";
+  const iso = texto.replace(" ", "T").replace(/([+-]\d{2})$/, "$1:00");
+  const ms = Date.parse(iso);
+  if (!Number.isFinite(ms)) return "";
+  return new Date(ms).toISOString();
+};
+
+/**
+ * Lê o export do histórico do AGENTE DE IA (a tabela do Supabase), traduzindo
+ * para o mesmo formato do CSV do CRM — assim o importador é um só.
+ *
+ * Colunas: `id, telefone, role, content, datahora, cliente_id`.
+ *
+ * O que este arquivo NÃO tem, e por isso não se inventa:
+ *
+ * - **Id de mensagem.** Sai vazio e o importador gera o determinístico.
+ * - **Mídia.** É só texto; foto que o cliente mandou não está aqui.
+ * - **`ack`.** Enviada entra como **2 ("enviada")**, não 3: sabe-se que o
+ *   agente mandou, não que a operadora entregou. Recebida é 0, como no resto
+ *   do sistema.
+ *
+ * `role: "assistant"` é a IA respondendo — daí `origem: "ai"`, que na conversa
+ * vira o selo do robô. É informação que este arquivo tem e o CSV do CRM não.
+ */
+export function* lerCsvDoAgente(caminho: string): Generator<LinhaDoBackup> {
+  for (const linha of lerCsv(caminho)) {
+    const bruto = linha as any;
+    const fromMe = bruto.role === "assistant";
+    yield {
+      number: String(bruto.telefone || "").replace(/\D/g, ""),
+      // Só serve de semente para o id determinístico; o atendimento é
+      // resolvido pelo contato, como em todo o resto do importador.
+      ticket_id: String(bruto.id || ""),
+      createdAt: dataDoAgente(bruto.datahora),
+      ack: fromMe ? "2" : "0",
+      fromMe: fromMe ? "true" : "false",
+      body: bruto.content || "",
+      mediaType: "text",
+      mediaUrl: "",
+      messageId: "",
+      originalName: "",
+      origem: fromMe ? "ai" : undefined
+    };
+  }
 }
 
 /**

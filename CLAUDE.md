@@ -832,6 +832,38 @@ node dist/scripts/importarConversasDeCsv.js <csv> <empresa> <conexao> \
   --desde=<instante> --conferir-desde=<instante>
 ```
 
+### `--formato=agente`: o histórico do agente de IA (Supabase)
+
+O mesmo importador lê o export da tabela do agente
+(`id, telefone, role, content, datahora, cliente_id`), traduzido por
+`lerCsvDoAgente`. Serve quando as respostas da IA não foram parar no CRM —
+foi o caso do Igor - IBTECH, em que **o CRM tinha 5.068 recebidas e 2
+enviadas** porque o agente entregava por outro provedor.
+
+O que esse arquivo **não** tem, e por isso não se inventa: id de mensagem
+(entra o determinístico), mídia (é só texto) e `ack`. Enviada entra como
+**2 ("enviada")**, não 3: sabe-se que o agente mandou, não que a operadora
+entregou.
+
+O que ele tem de melhor que o CSV do CRM é a **autoria**: `role: assistant`
+vira `origin: "ai"`, e a conversa ganha o selo do robô. `LinhaDoBackup.origem`
+existe para isso — autoria que a ORIGEM conhece vence a adivinhação pelo corpo.
+
+**A data do Postgres não é ISO.** Ela sai como `2026-08-12 00:05:23.985643+00`,
+e o `+00` sozinho faz `Date.parse` devolver `NaN`. Como toda comparação com
+`NaN` é falsa, a primeira conferência deste arquivo contra a produção deu
+**zero em comum** — os dois lados certos, e só a data ilegível, sem erro em
+lugar nenhum. `dataDoAgente` normaliza, e data que não dá para ler vira vazio,
+nunca a data de hoje.
+
+### A fase D compara com TUDO que está no banco, importado ou não
+
+`--conferir-desde` filtrava por `importedHistory: false`, e isso estava errado:
+o trecho que uma importação anterior trouxe ficava invisível para a conferência,
+e entraria de novo. Passou despercebido na primeira vez porque naquele momento
+não havia histórico importado naquele período — exatamente o tipo de erro que
+só aparece na segunda importação.
+
 ### `Messages.importedHistory`, e por que `Tickets.importedHistory` não bastava
 
 A marca do ticket cobre o atendimento que a importação **cria**. Ela não alcança
