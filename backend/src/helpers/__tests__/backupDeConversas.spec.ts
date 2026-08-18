@@ -16,7 +16,9 @@ import {
   ehArquivoDeErro,
   nomeDoArquivo,
   idSintetico,
-  temAssinaturaDeAtendente
+  temAssinaturaDeAtendente,
+  corpoParaComparar,
+  ehMensagemDeTexto
 } from "../backupDeConversas";
 
 const comArquivo = (conteudo: string, usar: (caminho: string) => void): void => {
@@ -322,6 +324,53 @@ describe("idSintetico", () => {
     expect(idSintetico(linha, 9)).not.toBe(
       idSintetico({ ...linha, body: "Oi de novo" }, 9)
     );
+  });
+});
+
+describe("corpoParaComparar", () => {
+  /*
+   * A mesma mensagem tem textos diferentes nos dois sistemas: o CRM antigo
+   * escrevia a assinatura do atendente dentro do corpo e o atual não. Sem tirar
+   * a assinatura, nada casaria e a janela inteira entraria duplicada na tela.
+   */
+  it("ignora a assinatura que só um dos sistemas escrevia", () => {
+    expect(corpoParaComparar("*Gabriel Batista*:\nbom dia")).toBe(
+      corpoParaComparar("bom dia")
+    );
+  });
+
+  it("ignora caixa e variação de espaço", () => {
+    expect(corpoParaComparar("  Bom   Dia\n\n")).toBe(corpoParaComparar("bom dia"));
+  });
+
+  it("continua separando mensagens diferentes", () => {
+    expect(corpoParaComparar("bom dia")).not.toBe(corpoParaComparar("boa tarde"));
+  });
+
+  it("corpo vazio e mídia sem legenda dão a mesma chave vazia", () => {
+    expect(corpoParaComparar("")).toBe("");
+    expect(corpoParaComparar(null as any)).toBe("");
+  });
+});
+
+describe("ehMensagemDeTexto", () => {
+  /*
+   * Só duas classes, de propósito: o `mediaType` exato não sobrevive à
+   * comparação entre sistemas — a mesma foto é `image` de um lado e pode ser
+   * `media_placeholder` do outro, quando o arquivo não veio. O que precisa ser
+   * impedido é um texto casar com um áudio só porque ficaram perto no relógio.
+   */
+  it("reconhece os apelidos de texto dos dois sistemas", () => {
+    expect(ehMensagemDeTexto("conversation")).toBe(true);
+    expect(ehMensagemDeTexto("chat")).toBe(true);
+    expect(ehMensagemDeTexto("text")).toBe(true);
+    expect(ehMensagemDeTexto("")).toBe(true);
+  });
+
+  it("mídia não é texto, inclusive a que não veio", () => {
+    expect(ehMensagemDeTexto("image")).toBe(false);
+    expect(ehMensagemDeTexto("audio")).toBe(false);
+    expect(ehMensagemDeTexto("media_placeholder")).toBe(false);
   });
 });
 

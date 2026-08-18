@@ -280,6 +280,58 @@ export const idSintetico = (
 };
 
 /**
+ * A janela em que a mesma mensagem, gravada pelos dois sistemas, ainda é
+ * considerada a mesma.
+ *
+ * Os dois receberam do WhatsApp com segundos de diferença, então bastaria
+ * pouco; 3 minutos é folga deliberada. Errar para o lado largo **pula** uma
+ * mensagem que talvez fosse nova; errar para o lado estreito **duplica** na
+ * conversa, que é o defeito que o usuário vê.
+ */
+export const TOLERANCIA_DE_TEMPO_MS = 180000;
+
+/**
+ * O corpo reduzido ao que dá para comparar entre dois sistemas diferentes.
+ *
+ * A assinatura do atendente (`*Nome*:` e o texto na linha seguinte) sai: o CRM
+ * antigo a escrevia dentro do corpo e o atual não, então a MESMA mensagem tem
+ * textos diferentes nos dois lados. Sem tirar, nada casaria e tudo entraria
+ * duplicado.
+ *
+ * Espaço é colapsado e a caixa é ignorada porque quebra de linha e maiúscula
+ * variam com o caminho por onde a mensagem passou. Corta em 120 caracteres:
+ * o suficiente para distinguir, e o bastante para não gastar memória com 6 mil
+ * mensagens em índice.
+ */
+export const corpoParaComparar = (body: string): string =>
+  String(body || "")
+    .replace(/^\*[^*\n]{1,60}\*:\n/, "")
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .slice(0, 120);
+
+/**
+ * Texto ou mídia — a única distinção de tipo que sobrevive à comparação entre
+ * dois sistemas.
+ *
+ * Comparar o `mediaType` exato não serve: a mesma foto é `image` de um lado e
+ * pode ser `media_placeholder` do outro, quando o arquivo não veio. Duas
+ * classes bastam para o que importa — impedir que um texto case com um áudio
+ * só porque os dois ficaram perto no relógio.
+ */
+export const ehMensagemDeTexto = (mediaType: string): boolean => {
+  const tipo = String(mediaType || "").toLowerCase();
+  return (
+    !tipo ||
+    tipo === "conversation" ||
+    tipo === "chat" ||
+    tipo === "text" ||
+    tipo === "extendedtextmessage"
+  );
+};
+
+/**
  * O CRM de origem escrevia a assinatura do atendente no começo do corpo — o
  * nome entre asteriscos, dois pontos, e o texto na linha seguinte. É a única
  * autoria que existe neste arquivo, e nenhum daqueles nomes é usuário deste CRM.

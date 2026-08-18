@@ -777,6 +777,43 @@ SELECT min("createdAt") FROM "Messages" WHERE "companyId" = <id>;
 Sem ele o script avisa, mas roda — há caso legítimo (empresa que nunca operou
 aqui).
 
+### `--corte` supõe que os dois sistemas gravaram o mesmo. Confira antes
+
+Essa suposição saiu **cara** no Igor - IBTECH e não deve ser repetida sem
+medir. Na janela em que os dois rodaram juntos (12 a 15/08):
+
+| | |
+|---|---|
+| CRM antigo (o arquivo) | 6.434 mensagens |
+| Este CRM já tinha | 2.497 |
+| Realmente iguais | 2.314 |
+| **Descartadas por engano pelo corte** | **4.120** (355 contatos) |
+
+Eram agendamentos, endereço da loja, áudios — conversa que não existia em lugar
+nenhum. Antes de escolher o instante do corte, **compare os dois lados da
+janela**, não só o volume total.
+
+Para isso existe `--conferir-desde`: a partir daquele instante o script procura
+cada mensagem do arquivo entre as que já estão no banco — por **contato,
+direção, texto e se é texto ou mídia**, com 3 minutos de tolerância — e só
+insere o que não achou. Cada mensagem do banco casa com **no máximo uma** do
+arquivo: sem isso, dez "ok" seguidos do mesmo contato casariam todos com o
+mesmo "ok" já gravado e nove entrariam duplicados.
+
+`corpoParaComparar` tira a assinatura do atendente antes de comparar — o CRM
+antigo a escrevia dentro do corpo e este não, então a MESMA mensagem tem textos
+diferentes nos dois lados e nada casaria. O tipo é reduzido a **texto ou
+mídia** (`ehMensagemDeTexto`), porque o `mediaType` exato não sobrevive à
+comparação: a mesma foto é `image` de um lado e pode ser `media_placeholder` do
+outro.
+
+Uso combinado, para tratar só a janela:
+
+```bash
+node dist/scripts/importarConversasDeCsv.js <csv> <empresa> <conexao> \
+  --desde=<instante> --conferir-desde=<instante>
+```
+
 ### `Messages.importedHistory`, e por que `Tickets.importedHistory` não bastava
 
 A marca do ticket cobre o atendimento que a importação **cria**. Ela não alcança

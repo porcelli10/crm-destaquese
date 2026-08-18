@@ -4,6 +4,10 @@
  *   node dist/scripts/importarConversasDeCsv.js <arquivo.csv> <companyId> <whatsappId> [opções]
  *
  *   --corte=<ISO>   descarta mensagem com `createdAt` >= este instante
+ *   --desde=<ISO>   ignora mensagem ANTERIOR a este instante
+ *   --conferir-desde=<ISO>
+ *                   a partir deste instante, confere por CONTEÚDO antes de
+ *                   inserir, em vez de confiar no id (ver abaixo)
  *   --simular       não grava nada; conta tudo e relata
  *   --sem-midia     não baixa arquivo nenhum; toda mídia vira placeholder
  *   --lote=N        tamanho do lote de INSERT (padrão 1000)
@@ -40,6 +44,23 @@
  * Daí `--corte`: passe o instante da primeira mensagem que este CRM já tem
  * daquela empresa, e a sobreposição é descartada. Sem ele, o script avisa.
  *
+ * ## `--conferir-desde`: quando descartar a janela inteira é caro demais
+ *
+ * `--corte` assume que os dois sistemas gravaram A MESMA COISA no período em
+ * que rodaram juntos. **Nem sempre gravaram.** Medido no Igor - IBTECH: na
+ * janela de 12 a 15/08 o CRM antigo tinha 6.434 mensagens e este aqui só
+ * 2.497 — o corte jogou fora 4.120 conversas reais que não existiam em lugar
+ * nenhum.
+ *
+ * `--conferir-desde` troca o descarte cego por comparação: a partir daquele
+ * instante, cada mensagem do arquivo é procurada entre as que já estão no
+ * banco pelo **contato, direção, tipo e texto**, com 3 minutos de tolerância
+ * (`TOLERANCIA_DE_TEMPO_MS`). Achou, pula; não achou, entra.
+ *
+ * Cada mensagem do banco casa com **no máximo uma** do arquivo. Sem isso, dez
+ * "ok" seguidos do mesmo contato casariam todos com o mesmo "ok" já gravado, e
+ * nove conversas entrariam duplicadas.
+ *
  * ## Rodar de novo é seguro
  *
  * Mensagem é gravada com `ON CONFLICT DO NOTHING`, contato e ticket são
@@ -68,7 +89,10 @@ import {
   ehArquivoDeErro,
   nomeDoArquivo,
   idSintetico,
-  temAssinaturaDeAtendente
+  temAssinaturaDeAtendente,
+  corpoParaComparar,
+  ehMensagemDeTexto,
+  TOLERANCIA_DE_TEMPO_MS
 } from "../helpers/backupDeConversas";
 import { brazilianNumberVariants } from "../helpers/numeroBrasileiro";
 
@@ -83,6 +107,8 @@ const opcao = (nome: string, padrao = ""): string => {
 };
 
 const corte = opcao("corte");
+const desde = opcao("desde");
+const conferirDesde = opcao("conferir-desde");
 const simular = argumentos.includes("--simular");
 const semMidia = argumentos.includes("--sem-midia");
 const tamanhoDoLote = Number(opcao("lote", "1000")) || 1000;
@@ -263,6 +289,7 @@ const executar = async (): Promise<void> => {
   const contagem = {
     linhas: 0,
     depoisDoCorte: 0,
+    antesDoDesde: 0,
     grupo: 0,
     numeroInvalido: 0,
     aImportar: 0,
@@ -273,6 +300,10 @@ const executar = async (): Promise<void> => {
     contagem.linhas += 1;
     if (corte && linha.createdAt >= corte) {
       contagem.depoisDoCorte += 1;
+      continue;
+    }
+    if (desde && linha.createdAt < desde) {
+      contagem.antesDoDesde += 1;
       continue;
     }
     const classe = classificarNumero(linha.number);
@@ -303,6 +334,7 @@ const executar = async (): Promise<void> => {
   console.log("\n=== passada 1: o que o arquivo tem ===");
   console.log(`  linhas no arquivo:             ${contagem.linhas}`);
   console.log(`  descartadas pelo corte:        ${contagem.depoisDoCorte}`);
+  console.log(`  anteriores ao --desde:         ${contagem.antesDoDesde}`);
   console.log(`  descartadas (grupo):           ${contagem.grupo}`);
   console.log(`  descartadas (número inválido): ${contagem.numeroInvalido}`);
   console.log(`  a importar:                    ${contagem.aImportar}`);
@@ -550,6 +582,44 @@ const executar = async (): Promise<void> => {
     );
   }
 
+  /* --- fase D: o que já está no banco, para conferir por conteúdo -- */
+
+  interface JaGravada {
+    t: number;
+    fromMe: boolean;
+    corpo: string;
+    texto: boolean;
+    usado: boolean;
+  }
+  const jaGravadas = new Map<number, JaGravada[]>();
+
+  if (conferirDesde) {
+    const existentes = await Message.findAll({
+      where: {
+        companyId,
+        importedHistory: false,
+        createdAt: { [Op.gte]: new Date(conferirDesde) }
+      },
+      attributes: ["contactId", "createdAt", "fromMe", "body", "mediaType"]
+    });
+    existentes.forEach(m => {
+      const lista = jaGravadas.get(m.contactId) || [];
+      lista.push({
+        t: new Date(m.createdAt).getTime(),
+        fromMe: Boolean(m.fromMe),
+        corpo: corpoParaComparar(m.body),
+        texto: ehMensagemDeTexto(m.mediaType),
+        usado: false
+      });
+      jaGravadas.set(m.contactId, lista);
+    });
+    console.log(
+      `\n=== fase D: conferência por conteúdo a partir de ${conferirDesde} ===`
+    );
+    console.log(`  mensagens já no banco nesse trecho: ${existentes.length}`);
+    console.log(`  contatos envolvidos:                ${jaGravadas.size}`);
+  }
+
   /* --- passada 2: mensagens --------------------------------------- */
 
   const resumo = {
@@ -557,6 +627,7 @@ const executar = async (): Promise<void> => {
     puladasSemTicket: 0,
     puladasVazias: 0,
     puladasRepetidas: 0,
+    puladasJaExistiam: 0,
     comoPlaceholder: 0,
     comAssinatura: 0
   };
@@ -582,6 +653,7 @@ const executar = async (): Promise<void> => {
 
   for (const linha of lerCsv(arquivo)) {
     if (corte && linha.createdAt >= corte) continue;
+    if (desde && linha.createdAt < desde) continue;
     if (classificarNumero(linha.number) !== "telefone") continue;
 
     // As duas grafias do 9º dígito caem na MESMA identidade — e, por isso, no
@@ -614,6 +686,33 @@ const executar = async (): Promise<void> => {
       // da conversa, indistinguível de defeito.
       resumo.puladasVazias += 1;
       continue;
+    }
+
+    // No trecho conferido a chave primária não protege — os ids dos dois
+    // sistemas nunca colidem —, então quem protege é o conteúdo. Cada mensagem
+    // do banco casa com no máximo UMA do arquivo (`usado`): sem isso, dez "ok"
+    // seguidos do mesmo contato casariam todos com o mesmo "ok" já gravado e
+    // nove entrariam duplicados.
+    if (conferirDesde && linha.createdAt >= conferirDesde) {
+      const lista = jaGravadas.get(contactId);
+      if (lista && lista.length) {
+        const quandoMs = new Date(linha.createdAt).getTime();
+        const corpo = corpoParaComparar(linha.body);
+        const ehTexto = ehMensagemDeTexto(mediaType);
+        const par = lista.find(
+          m =>
+            !m.usado &&
+            m.fromMe === fromMe &&
+            m.texto === ehTexto &&
+            m.corpo === corpo &&
+            Math.abs(m.t - quandoMs) <= TOLERANCIA_DE_TEMPO_MS
+        );
+        if (par) {
+          par.usado = true;
+          resumo.puladasJaExistiam += 1;
+          continue;
+        }
+      }
     }
 
     const id = linha.messageId || idSintetico(linha, companyId);
@@ -665,6 +764,7 @@ const executar = async (): Promise<void> => {
   console.log(`  marcadas como respondidas por pessoa: ${resumo.comAssinatura}`);
   console.log(`  puladas por não ter corpo nem mídia:  ${resumo.puladasVazias}`);
   console.log(`  puladas por id repetido no arquivo:   ${resumo.puladasRepetidas}`);
+  console.log(`  puladas por ja existirem (conteudo):  ${resumo.puladasJaExistiam}`);
   console.log(`  puladas por falta de contato/ticket:  ${resumo.puladasSemTicket}`);
   console.log(`  contatos criados:                     ${contatosNovos.length}`);
   console.log(`  atendimentos criados:                 ${ticketsCriados}`);
