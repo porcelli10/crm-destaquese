@@ -1001,6 +1001,61 @@ Google recusa com `redirect_uri_mismatch` antes de chegar no nosso código.
 
 ---
 
+## Aceitar um atendimento abre a conversa (2026-08-18)
+
+Clicar em **Aceitar** deixa o ticket aberto **e pronto para responder**: a
+conversa no painel da direita com o campo liberado, e a lista da esquerda na
+aba **Atendendo**, onde o ticket foi parar.
+
+São **dois** botões Aceitar, e os dois passam pelo mesmo caminho: o do card na
+lista (`TicketListItemCustom`) e o do cabeçalho da conversa
+(`TicketActionButtonsCustom`).
+
+### O canal é o `TicketsContext`, e o `code` diz o que aconteceu
+
+`setCurrentTicket({ ...ticket, status: "open", code: "#open" })`. O `code` já
+era o canal, e a convenção já existia — só o desktop não a usava:
+
+| quem chama | `code` | o que significa |
+|---|---|---|
+| `handleSelectTicket` (clique no card) | `uuidv4()` | selecionei um ticket para olhar |
+| os dois botões Aceitar | `"#open"` | **acabei de abrir este atendimento** |
+
+O `uuid` é um valor novo a cada clique porque selecionar o **mesmo** ticket
+duas vezes precisa disparar o efeito de novo; sem isso, o objeto não muda e
+nada reage.
+
+**Os dois sinais precisam continuar distintos.** É o que permite espiar um
+pendente sem a lista pular de aba: só aceitar troca.
+
+### O que estava quebrado
+
+1. **O botão do card navegava com `history.push` cru.** Como clicar num
+   pendente já abre a conversa em modo leitura (desde `4bfdf72`), no fluxo
+   normal a URL **já era a mesma** — o push não remontava nada e o painel ficava
+   preso no modo leitura: o atendimento aceito, e ainda assim sem deixar
+   digitar.
+2. **O painel só sabia do novo status pelo socket.** Evento que demora ou se
+   perde deixava a tela travada num estado que o próprio usuário acabara de
+   mudar. Agora o `Ticket` refaz o `fetch` ao ver o `#open` — quem clicou não
+   fica esperando a volta de um evento para ver o efeito do próprio clique.
+
+### Detalhes que não são preferência
+
+- **A lista pula para Atendendo porque o ticket sai de Aguardando.** Ficar
+  parado ali faria o ticket recém-aceito sumir da vista bem na hora de
+  responder.
+- **`marcaDeAbertura` sai para uma variável** antes do array de dependências:
+  `currentTicket?.code` ali não é checável estaticamente e o lint avisa. Mesma
+  armadilha documentada no `KanbanChatDrawer` e na Agenda.
+- Saíram duas linhas comentadas que tentavam trocar a aba com
+  `handleChangeTab` — aquela função não existe nesse componente.
+
+O `TicketsAdvanced` (mobile) usa o mesmo `#open` para mostrar a conversa, e não
+foi tocado.
+
+---
+
 ## Kanban — conversar com o lead sem sair do quadro (2026-08-13)
 
 Botão **"Conversar"** no card (e no modal de detalhes) abre
