@@ -78,6 +78,18 @@ productRoutes.post(
   StockIntegrationController.sync
 );
 
+/*
+ * Preenche o saldo das outras unidades de todo o catálogo, ao fundo.
+ *
+ * Não dá para fazer isso na hora: é uma chamada por produto num teto de 60 por
+ * minuto. A rota começa e responde; o progresso sai no GET da integração.
+ */
+productRoutes.post(
+  "/products/integration/other-units/fill",
+  isAuth,
+  StockIntegrationController.fillOtherUnits
+);
+
 // Planilha (CSV/XLS/XLSX) — o outro caminho, mesmo núcleo de sincronização.
 productRoutes.post(
   "/products/import",

@@ -40,6 +40,9 @@ import { lookup } from "mime-types";
 const nodemailer = require('nodemailer');
 const CronJob = require('cron').CronJob;
 
+import StockIntegration from "./models/StockIntegration";
+import PreencherOutrasUnidadesService from "./services/StockServices/PreencherOutrasUnidadesService";
+
 const connection = process.env.REDIS_URI || "";
 const limiterMax = process.env.REDIS_OPT_LIMITER_MAX || 1;
 const limiterDuration = process.env.REDIS_OPT_LIMITER_DURATION || 3000;
@@ -90,6 +93,19 @@ export const kanbanAutomationMonitor = new BullQueue(
 // credencial expira sozinha: o token do Instagram Login vale 60 dias, e sem
 // este job a conexão para de funcionar dois meses depois de criada, num dia em
 // que ninguém mexeu em nada.
+/*
+ * Saldo das outras unidades: uma passada por noite no catalogo inteiro.
+ *
+ * Existe para o numero APARECER na tela de Estoque sem ninguem clicar. Ele so
+ * pode vir do endpoint de detalhe do Minha Loja Conectada, uma chamada por
+ * produto, com teto de 60 por minuto — 5 mil produtos levam ~1h40. Por isso e
+ * job de madrugada, e nunca algo disparado quando a tela carrega.
+ */
+export const outrasUnidadesMonitor = new BullQueue(
+  "OutrasUnidadesMonitor",
+  connection
+);
+
 export const instagramTokenMonitor = new BullQueue(
   "InstagramTokenMonitor",
   connection
@@ -1110,6 +1126,22 @@ async function handleInstagramTokenRefresh() {
   }
 }
 
+async function handleOutrasUnidades() {
+  try {
+    const integracoes = await StockIntegration.findAll({ where: { active: true } });
+
+    for (const integracao of integracoes) {
+      // Em serie: o teto de 60 chamadas/min e por token, mas duas empresas
+      // preenchendo ao mesmo tempo competiriam pela CPU e pela rede desta VPS
+      // sem chegar mais rapido em nenhuma das duas.
+      // eslint-disable-next-line no-await-in-loop
+      await PreencherOutrasUnidadesService({ companyId: integracao.companyId });
+    }
+  } catch (e: any) {
+    logger.error(`OutrasUnidadesMonitor error: ${e?.message || e}`);
+  }
+}
+
 export async function startQueueProcess() {
 
   logger.info("[🏁] - Iniciando processamento de filas");
@@ -1126,6 +1158,8 @@ export async function startQueueProcess() {
   kanbanAutomationMonitor.process("VerifyIdle", handleKanbanIdleAutomations);
 
   instagramTokenMonitor.process("RefreshTokens", handleInstagramTokenRefresh);
+
+  outrasUnidadesMonitor.process("Preencher", handleOutrasUnidades);
 
   campaignQueue.process("VerifyCampaigns", 1, handleVerifyCampaigns);
 
@@ -1217,6 +1251,16 @@ export async function startQueueProcess() {
     {},
     {
       repeat: { cron: "0 4 * * *", key: "refresh-instagram-tokens" },
+      removeOnComplete: true
+    }
+  );
+
+  // 3h da manha: ~1h40 de trabalho lento, terminando antes do movimento do dia.
+  outrasUnidadesMonitor.add(
+    "Preencher",
+    {},
+    {
+      repeat: { cron: "0 3 * * *", key: "preencher-outras-unidades" },
       removeOnComplete: true
     }
   );

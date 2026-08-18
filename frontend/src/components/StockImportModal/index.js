@@ -296,6 +296,41 @@ const StockImportModal = ({ open, onClose, onImported }) => {
     }
   };
 
+  const preenchidos = integracao?.outrasUnidades?.preenchidos ?? 0;
+  const totalDeProdutos = integracao?.outrasUnidades?.total ?? 0;
+  /*
+   * 1,2s por produto é a pausa que respeita o teto de 60 chamadas/minuto da
+   * API deles (ver PAUSA_ENTRE_CHAMADAS no backend). A estimativa é dita na
+   * tela porque "vai levar um tempo" não ajuda ninguém a decidir se espera.
+   */
+  const estimativaEmMinutos = Math.max(
+    1,
+    Math.round(((totalDeProdutos - preenchidos) * 1.2) / 60)
+  );
+
+  const preencherOutrasUnidades = async () => {
+    setCarregando(true);
+    try {
+      const { data } = await api.post(
+        "/products/integration/other-units/fill"
+      );
+
+      if (data.iniciado) {
+        toast.success(
+          "Comecei a preencher. Os números vão aparecendo na tela de Estoque conforme chegam."
+        );
+      } else {
+        toast.info("Já está em andamento.");
+      }
+
+      await carregarIntegracao();
+    } catch (err) {
+      toastError(err);
+    } finally {
+      setCarregando(false);
+    }
+  };
+
   const alternar = async (campo, valor) => {
     setIntegracao((atual) => ({ ...atual, [campo]: valor }));
     try {
@@ -544,6 +579,38 @@ const StockImportModal = ({ open, onClose, onImported }) => {
             </div>
 
             <Resumo resumo={resumoApi} classes={classes} />
+
+            <div className={classes.secao}>Saldo das outras unidades</div>
+
+            <Typography className={classes.dica}>
+              {preenchidos} de {totalDeProdutos} produtos já têm o saldo das
+              outras unidades na tela de Estoque.
+            </Typography>
+
+            <div className={classes.aviso}>
+              Este número vem de um endereço da API que responde{" "}
+              <strong>um produto por chamada</strong>, e o Minha Loja Conectada
+              aceita 60 chamadas por minuto. Por isso o catálogo inteiro é
+              preenchido devagar, ao fundo — leva cerca de{" "}
+              {estimativaEmMinutos} min e roda sozinho todos os dias às 3h. Você
+              pode fechar esta janela; não precisa ficar esperando.
+            </div>
+
+            <Button
+              variant="outlined"
+              color="primary"
+              style={{ marginTop: 8 }}
+              onClick={preencherOutrasUnidades}
+              disabled={
+                carregando ||
+                !integracao?.hasToken ||
+                integracao?.outrasUnidades?.emAndamento
+              }
+            >
+              {integracao?.outrasUnidades?.emAndamento
+                ? "Preenchendo..."
+                : "Preencher agora"}
+            </Button>
           </>
         )}
       </DialogContent>

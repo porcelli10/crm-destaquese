@@ -1,10 +1,15 @@
 import { Request, Response } from "express";
 
 import AppError from "../errors/AppError";
+import { logger } from "../utils/logger";
 import Product from "../models/Product";
 import ConsultarOutrasUnidadesService from "../services/StockServices/ConsultarOutrasUnidadesService";
 import ImportarPlanilhaDeEstoqueService from "../services/StockServices/ImportarPlanilhaDeEstoqueService";
 import { testarConexao } from "../services/StockServices/minhaLojaConectadaApi";
+import PreencherOutrasUnidadesService, {
+  estaEmAndamento,
+  progressoDasOutrasUnidades
+} from "../services/StockServices/PreencherOutrasUnidadesService";
 import { camposReconhecidos } from "../services/StockServices/produtoExterno";
 import SincronizarComMlcService from "../services/StockServices/SincronizarComMlcService";
 import {
@@ -30,7 +35,17 @@ const ehVerdadeiro = (valor: any): boolean =>
 
 export const show = async (req: Request, res: Response): Promise<Response> => {
   exigirAdmin(req);
-  return res.json(await mostrarIntegracao(req.user.companyId));
+
+  const { companyId } = req.user;
+
+  // O progresso do preenchimento vem junto: é o que a tela usa para dizer
+  // "1.203 de 5.062" em vez de deixar o usuário no escuro por uma hora e meia.
+  const [integracao, outrasUnidades] = await Promise.all([
+    mostrarIntegracao(companyId),
+    progressoDasOutrasUnidades(companyId)
+  ]);
+
+  return res.json({ ...integracao, outrasUnidades });
 };
 
 export const save = async (req: Request, res: Response): Promise<Response> => {
@@ -157,4 +172,42 @@ export const otherUnits = async (
   });
 
   return res.json(resultado);
+};
+
+/**
+ * Começa a preencher o saldo das outras unidades de TODO o catálogo.
+ *
+ * Responde na hora e continua rodando ao fundo: são ~1h40 para os 5 mil
+ * produtos da Tupã, no ritmo que o teto de 60 chamadas/minuto da API permite.
+ * Uma requisição HTTP esperando isso morreria no timeout do Traefik muito
+ * antes, e o trabalho já feito seria perdido junto.
+ *
+ * O progresso é lido no `GET /products/integration`, que conta quantos produtos
+ * já têm data de consulta — a mesma coluna que a tela mostra.
+ */
+export const fillOtherUnits = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  exigirAdmin(req);
+
+  const { companyId } = req.user;
+
+  if (estaEmAndamento(companyId)) {
+    return res.json({ iniciado: false, motivo: "ja_em_andamento" });
+  }
+
+  /*
+   * Sem `await`: quem chamou recebe a resposta agora. O `catch` existe porque
+   * promessa solta que rejeita derruba o processo no Node — e derrubar o
+   * backend por causa de um preenchimento de estoque seria trocar um número
+   * vazio na tela por uma queda geral.
+   */
+  PreencherOutrasUnidadesService({ companyId }).catch(err => {
+    logger.error(
+      `[MLC] preenchimento de outras unidades da empresa ${companyId} falhou: ${err?.message}`
+    );
+  });
+
+  return res.json({ iniciado: true });
 };

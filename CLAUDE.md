@@ -2688,6 +2688,48 @@ omitir uma unidade (permissão, filial inativa), a soma mentiria para baixo em
 silêncio — e "não tem em outra unidade" é uma afirmação cara. Quando o campo não
 vem, aí sim a soma da lista é o melhor palpite.
 
+#### Para aparecer sem clique: job noturno, e não consulta na hora
+
+A tela de Estoque tem duas colunas — **Nesta unidade** e **Outras unidades** — e
+o número da segunda tem de estar lá quando a página carrega. Consultar ao montar
+a tela não serve: cada linha custa uma chamada, e uma página mais um scroll
+estouraria o teto de 60/min em segundos, derrubando de quebra a sincronização do
+saldo local (mesmo token).
+
+`PreencherOutrasUnidadesService` percorre o catálogo em ritmo lento —
+`PAUSA_ENTRE_CHAMADAS = 1200ms`, ou 50/min com 10 de folga — no job
+`OutrasUnidadesMonitor`, **todos os dias às 3h**. Os 5.062 produtos da Tupã
+levam ~1h40.
+
+- **Os nunca consultados vêm primeiro** (`stockOtherUnitsAt ASC NULLS FIRST`).
+  É o que faz uma rodada interrompida por deploy continuar de onde parou, sem
+  guardar posição em lugar nenhum — e é o que a tela precisa, porque produto sem
+  data é o que aparece vazio.
+- **Desiste depois de 5 falhas seguidas.** Falha isolada é peça que não existe
+  lá; cinco em sequência é cota estourada ou token revogado, e insistir 5.000
+  vezes só enche o log. Pulado (`nao_encontrado`) **não** conta para esse limite,
+  senão um trecho do catálogo ausente no outro sistema derrubaria a rodada
+  inteira.
+- **Uma rodada por empresa**, com o `Set` liberado no `finally`: sem isso uma
+  exceção deixaria a empresa travada e o botão nunca voltaria a funcionar.
+- **`POST /products/integration/other-units/fill`** começa e responde na hora,
+  sem `await` — 1h40 de requisição HTTP morreria no timeout do Traefik e o
+  trabalho feito iria junto. A promessa solta tem `catch` porque rejeição não
+  tratada derruba o processo no Node, e derrubar o backend por causa de um
+  preenchimento de estoque seria trocar um número vazio na tela por uma queda
+  geral.
+- **O progresso sai no `GET /products/integration`**
+  (`outrasUnidades: {total, preenchidos, emAndamento}`) contando quem tem
+  **data** — é a data que separa "consultado e não tem" de "nunca perguntamos".
+  A tela mostra "1.203 de 5.062" e a estimativa em minutos, porque "vai levar um
+  tempo" não ajuda ninguém a decidir se espera.
+- **Travessão, e não "0", quando a coluna é nula.** Zero afirmaria que nenhuma
+  outra unidade tem a peça, e essa afirmação só pode ser feita depois de
+  perguntar.
+
+A pausa é injetável (`pausaMs`) só para o teste não esperar 1,2s por produto; o
+job usa o padrão.
+
 #### O que o agente recebe
 
 Mesma régua do saldo local: **booleano por padrão, número só com

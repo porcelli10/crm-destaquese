@@ -100,9 +100,12 @@ const useStyles = makeStyles((theme) => ({
     color: theme.palette.tintaFraca,
   },
   outraUnidade: {
-    fontSize: "0.6875rem",
-    color: theme.palette.tintaFraca,
     fontVariantNumeric: "tabular-nums",
+    fontWeight: 600,
+    color: theme.palette.tintaSuave,
+  },
+  semDado: {
+    color: theme.palette.tintaFraca,
   },
 }));
 
@@ -339,7 +342,13 @@ const Products = () => {
               <TableCell>Categoria</TableCell>
               <TableCell align="right">Custo</TableCell>
               <TableCell align="right">Venda</TableCell>
-              <TableCell align="right">Saldo</TableCell>
+              {/*
+                Duas colunas, e não uma soma: o cliente que vem buscar encontra
+                o que está nesta unidade. O rótulo diz isso em vez de deixar
+                "Saldo" ambíguo agora que existe mais de um número.
+              */}
+              <TableCell align="right">Nesta unidade</TableCell>
+              <TableCell align="right">Outras unidades</TableCell>
               <TableCell align="center">Ações</TableCell>
             </TableRow>
           </TableHead>
@@ -388,30 +397,38 @@ const Products = () => {
                         {formatQuantity(product.stock)} {product.unit}
                       </span>
                     )}
-                    {/*
-                      A quantidade da outra unidade fica SEPARADA e embaixo, em
-                      tom menor: ela não é somada ao saldo porque não está
-                      nesta prateleira — quem vem buscar encontra o número de
-                      cima. Só aparece quando foi consultada (nulo = nunca
-                      perguntamos, que é diferente de zero).
-                    */}
-                    {product.type !== "servico" &&
-                      product.stockOtherUnits > 0 && (
-                        <Tooltip
-                          title={
-                            product.stockOtherUnitsAt
-                              ? `Consultado em ${new Date(
-                                  product.stockOtherUnitsAt
-                                ).toLocaleString("pt-BR")}`
-                              : ""
-                          }
-                        >
-                          <div className={classes.outraUnidade}>
-                            +{formatQuantity(product.stockOtherUnits)} em outra
-                            unidade
-                          </div>
-                        </Tooltip>
-                      )}
+                  </TableCell>
+                  {/*
+                    Coluna própria, nunca somada à de cima: o que está aqui é o
+                    que o cliente encontra ao vir buscar.
+
+                    Travessão quando `stockOtherUnits` é NULO — nunca
+                    consultado — e não "0". Zero afirmaria que nenhuma outra
+                    unidade tem a peça, e essa afirmação só pode ser feita
+                    depois de perguntar. O job das 3h preenche o catálogo
+                    inteiro; até lá, o travessão é a verdade.
+                  */}
+                  <TableCell align="right">
+                    {product.type === "servico" ||
+                    product.stockOtherUnits === null ||
+                    product.stockOtherUnits === undefined ? (
+                      <span className={classes.semDado}>—</span>
+                    ) : (
+                      <Tooltip
+                        title={
+                          product.stockOtherUnitsAt
+                            ? `Consultado em ${new Date(
+                                product.stockOtherUnitsAt
+                              ).toLocaleString("pt-BR")}`
+                            : ""
+                        }
+                      >
+                        <span className={classes.outraUnidade}>
+                          {formatQuantity(product.stockOtherUnits)}{" "}
+                          {product.unit}
+                        </span>
+                      </Tooltip>
+                    )}
                   </TableCell>
                   <TableCell align="center">
                     {product.type !== "servico" && (
@@ -468,11 +485,11 @@ const Products = () => {
               );
             })}
 
-            {loading && <TableRowSkeleton columns={6} />}
+            {loading && <TableRowSkeleton columns={7} />}
 
             {!loading && !products.length && (
               <EmptyState
-                colSpan={6}
+                colSpan={7}
                 icon={<Inventory2OutlinedIcon />}
                 title={
                   searchParam || belowMin
