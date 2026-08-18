@@ -8,6 +8,10 @@ import Whatsapp from "../../models/Whatsapp";
 import formatBody from "../../helpers/Mustache";
 import CreateMessageService from "../MessageServices/CreateMessageService";
 import { motivoDaFalhaNoEnvio } from "../../helpers/motivoDaFalhaNoEnvio";
+import {
+  converterParaNotaDeVoz,
+  ehGravacaoDoPainel
+} from "../../helpers/notaDeVoz";
 import { sendOfficialMedia, uploadOfficialMedia } from "./whatsappOfficialApi";
 import DispatchOfficialIntegration from "./DispatchOfficialIntegration";
 
@@ -47,14 +51,38 @@ const SendMediaMessageOfficial = async ({
   const bodyMessage = body ? formatBody(body, ticket.contact) : "";
   const type = resolveOfficialType(media.mimetype);
 
+  // O que o atendente FALOU no painel vira nota de voz; o que ele ANEXOU
+  // continua arquivo de áudio. Ver helpers/notaDeVoz.
+  let caminho = media.path;
+  let mimetype = media.mimetype;
+  let ehNotaDeVoz = false;
+
+  if (type === "audio" && ehGravacaoDoPainel(media.originalname)) {
+    const convertido = await converterParaNotaDeVoz(media.path);
+
+    if (convertido) {
+      // O original não serve mais para nada: é o .ogg que vai à Meta e é ele
+      // que o painel toca no histórico. Deixar os dois só duplicaria o disco.
+      try {
+        fs.unlinkSync(media.path);
+      } catch {
+        // best-effort: sobrar o arquivo antigo não quebra o envio
+      }
+
+      caminho = convertido;
+      mimetype = "audio/ogg";
+      ehNotaDeVoz = true;
+    }
+  }
+
   try {
-    const fileBuffer = fs.readFileSync(media.path);
+    const fileBuffer = fs.readFileSync(caminho);
 
     const mediaId = await uploadOfficialMedia({
       whatsapp,
       fileBuffer,
-      mimetype: media.mimetype,
-      filename: media.originalname
+      mimetype,
+      filename: path.basename(caminho)
     });
 
     const wamid = await sendOfficialMedia({
@@ -63,7 +91,8 @@ const SendMediaMessageOfficial = async ({
       type,
       mediaId,
       caption: bodyMessage,
-      filename: media.originalname
+      filename: media.originalname,
+      voice: ehNotaDeVoz
     });
 
     await CreateMessageService({
@@ -76,7 +105,7 @@ const SendMediaMessageOfficial = async ({
         read: true,
         mediaType: type,
         // o arquivo já foi salvo pelo multer na pasta public
-        mediaUrl: path.basename(media.path),
+        mediaUrl: path.basename(caminho),
         ack: 1
       },
       companyId: ticket.companyId
@@ -94,7 +123,7 @@ const SendMediaMessageOfficial = async ({
         fromMe: true,
         ...camposDoAutor(autor),
         mediaType: type,
-        mediaUrl: path.basename(media.path)
+        mediaUrl: path.basename(caminho)
       }
     });
   } catch (err: any) {

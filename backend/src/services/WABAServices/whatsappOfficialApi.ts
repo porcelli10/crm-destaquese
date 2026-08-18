@@ -174,6 +174,8 @@ interface SendMediaParams {
   mediaId: string;
   caption?: string;
   filename?: string;
+  /** nota de voz (a bolinha com a onda) em vez de arquivo de áudio */
+  voice?: boolean;
 }
 
 /**
@@ -185,7 +187,8 @@ export const sendOfficialMedia = async ({
   type,
   mediaId,
   caption,
-  filename
+  filename,
+  voice
 }: SendMediaParams): Promise<string> => {
   const client = buildClient(whatsapp);
 
@@ -196,6 +199,11 @@ export const sendOfficialMedia = async ({
   }
   if (type === "document" && filename) {
     mediaObject.filename = filename;
+  }
+  // Sem isto o Ogg/Opus chega como arquivo de áudio: é o "voice" que dá a
+  // bolinha com a onda, o download automático e a transcrição.
+  if (type === "audio" && voice) {
+    mediaObject.voice = true;
   }
 
   const { data } = await client.post(

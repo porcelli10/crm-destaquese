@@ -15,6 +15,7 @@ import SendMediaMessageHub from "../HubServices/SendMediaMessageHub";
 import SendMediaMessageIaSolution from "../IaSolutionServices/SendMediaMessageIaSolution";
 import SendMediaMessageUazapi from "../UazapiServices/SendMediaMessageUazapi";
 import SendMediaMessageInstagram from "../InstagramServices/SendMediaMessageInstagram";
+import { ehGravacaoDoPainel } from "../../helpers/notaDeVoz";
 
 interface Request {
   media: Express.Multer.File;
@@ -174,7 +175,7 @@ const SendWhatsAppMedia = async ({
         // gifPlayback: true
       };
     } else if (typeMessage === "audio") {
-      const typeAudio = media.originalname.includes("audio-record-site");
+      const typeAudio = ehGravacaoDoPainel(media.originalname);
       if (typeAudio) {
         const convert = await processAudio(media.path);
         options = {
