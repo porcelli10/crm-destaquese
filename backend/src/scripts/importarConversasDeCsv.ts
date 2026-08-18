@@ -32,17 +32,23 @@
  *   gravando com a data de hoje, meio ano de conversa apareceria como se
  *   tivesse acontecido agora.
  *
- * ## O corte existe porque os ids NÃO colidem
+ * ## Duplicata: são DUAS defesas, e as duas são necessárias
  *
- * A proteção normal contra reimportar é a chave primária: id que já existe é
- * pulado. Ela não vale entre sistemas diferentes. Medido no backup do
- * Igor - IBTECH em 2026-08-18: a origem é da família Baileys e usa ids como
- * `3AE6732BDD5C9FEA970B`; o destino é Cloud API e usa `wamid.HBgN...`. São as
- * MESMAS conversas com ids diferentes, então os dias em que os dois sistemas
- * rodaram juntos entrariam em duplicata, visíveis na tela, sem nada reclamar.
+ * 1. **A chave primária.** Vale mais do que parece: 400.159 das 429.100 linhas
+ *    do backup do Igor - IBTECH usam `wamid.*`, o MESMO id da produção, porque
+ *    o cliente migrou para a Cloud API no meio do período. O
+ *    `ON CONFLICT DO NOTHING` sozinho já barra a maior parte.
+ * 2. **A conferência por conteúdo** (`--conferir-desde`), para o resto: as
+ *    25.362 linhas da época do Baileys têm id próprio, e a mesma conversa
+ *    gravada nos dois sistemas entraria duas vezes.
  *
- * Daí `--corte`: passe o instante da primeira mensagem que este CRM já tem
- * daquela empresa, e a sobreposição é descartada. Sem ele, o script avisa.
+ * Medido na janela em que os dois rodaram juntos: a chave primária barrou 183
+ * e a conferência por conteúdo barrou 2.314. Nenhuma das duas sozinha teria
+ * evitado duplicata na tela.
+ *
+ * `--corte` existe para descartar um período de propósito, NÃO como defesa
+ * contra duplicata: ele joga fora às cegas. Aqui custou 4.120 mensagens reais
+ * antes de alguém conferir os dois lados da janela.
  *
  * ## `--conferir-desde`: quando descartar a janela inteira é caro demais
  *

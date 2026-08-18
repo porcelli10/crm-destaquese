@@ -758,40 +758,58 @@ socket por mensagem, e são centenas de milhares) nem pelo
 `FindOrCreateTicketService` (reabre em `pending` todo ticket fechado) — pelos
 mesmos motivos já escritos na seção do histórico da Coexistência.
 
-### O corte existe porque os ids NÃO colidem
+### Confira o FORMATO DOS IDS antes de escolher como evitar duplicata
 
-A proteção normal contra reimportar é a chave primária. **Ela não vale entre
-sistemas diferentes.** Medido no backup do Igor - IBTECH: a origem é da família
-Baileys (`3AE6732BDD5C9FEA970B`) e o destino é Cloud API
-(`wamid.HBgN...`) — as MESMAS conversas com ids diferentes. Os dias em que os
-dois rodaram juntos entrariam **em duplicata, visíveis na tela**, sem nada
-reclamar.
+> Corrigido em 2026-08-18, depois de errar. Esta seção afirmava que "os ids não
+> colidem entre sistemas diferentes". **Colidem** — e a afirmação custou 4.120
+> mensagens.
 
-Por isso `--corte` recebe o instante da primeira mensagem que este CRM já tem
-daquela empresa:
+A conclusão errada veio de uma amostra ruim: as primeiras linhas do arquivo são
+de fevereiro, da época em que o cliente ainda usava Baileys
+(`3AE6732BDD5C9FEA970B`), e a produção usa `wamid.HBgN...`. Parecia óbvio que
+eram universos separados. Contado depois, no arquivo inteiro:
 
-```sql
-SELECT min("createdAt") FROM "Messages" WHERE "companyId" = <id>;
+| Formato do id | Quantos | Período |
+|---|---|---|
+| **`wamid.*` (Cloud API)** | **400.159** | 24/02 a 15/08 |
+| estilo Baileys | 25.362 | 21/02 a 14/08 |
+| sem id no backup (sintético) | 3.579 | 21/02 a 14/08 |
+
+**93% do backup usa o MESMO id da produção**, porque o cliente migrou para a
+Cloud API no meio do período. Ou seja, a chave primária protegia contra
+duplicata o tempo todo, e o `ON CONFLICT DO NOTHING` teria bastado para quase
+tudo.
+
+Conferir leva um comando:
+
+```bash
+grep -o '"wamid[^"]*"' arquivo.csv | wc -l   # contra o total de linhas
 ```
 
-Sem ele o script avisa, mas roda — há caso legítimo (empresa que nunca operou
-aqui).
+### `--corte` descarta às cegas. Prefira `--conferir-desde`
 
-### `--corte` supõe que os dois sistemas gravaram o mesmo. Confira antes
-
-Essa suposição saiu **cara** no Igor - IBTECH e não deve ser repetida sem
-medir. Na janela em que os dois rodaram juntos (12 a 15/08):
+`--corte` recebe o instante da primeira mensagem que este CRM já tem e **joga
+fora tudo dali para a frente**, supondo que os dois sistemas gravaram a mesma
+coisa. Foi o que se fez aqui, e não gravaram. Na janela de 12 a 15/08:
 
 | | |
 |---|---|
 | CRM antigo (o arquivo) | 6.434 mensagens |
 | Este CRM já tinha | 2.497 |
-| Realmente iguais | 2.314 |
-| **Descartadas por engano pelo corte** | **4.120** (355 contatos) |
+| **Descartadas por engano** | **4.120** (355 contatos) |
 
 Eram agendamentos, endereço da loja, áudios — conversa que não existia em lugar
-nenhum. Antes de escolher o instante do corte, **compare os dois lados da
-janela**, não só o volume total.
+nenhum. Recuperadas depois com `--conferir-desde`: **3.916 entraram**, e as
+outras 183 já estavam lá com o id idêntico, barradas pela chave primária.
+
+**As duas defesas se complementam, e é por isso que valem as duas juntas:** a
+chave primária pega o que tem o mesmo id (183 aqui), e a conferência por
+conteúdo pega o que é a mesma mensagem gravada com ids diferentes (2.314).
+Nenhuma das duas sozinha teria evitado duplicata na tela — conferido depois da
+carga: **zero pares duplicados**.
+
+`--corte` continua existindo para o caso em que se quer mesmo cortar (um
+período que não interessa), não como defesa contra duplicata.
 
 Para isso existe `--conferir-desde`: a partir daquele instante o script procura
 cada mensagem do arquivo entre as que já estão no banco — por **contato,
