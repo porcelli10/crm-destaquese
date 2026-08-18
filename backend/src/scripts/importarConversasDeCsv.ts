@@ -7,7 +7,7 @@
  *   --simular       não grava nada; conta tudo e relata
  *   --sem-midia     não baixa arquivo nenhum; toda mídia vira placeholder
  *   --lote=N        tamanho do lote de INSERT (padrão 1000)
- *   --paralelo=N    downloads simultâneos (padrão 8)
+ *   --paralelo=N    downloads simultâneos (padrão 6)
  *
  * As regras de leitura e tradução do arquivo estão em
  * `helpers/backupDeConversas` — aqui fica só o que fala com o banco e com a
@@ -86,7 +86,7 @@ const corte = opcao("corte");
 const simular = argumentos.includes("--simular");
 const semMidia = argumentos.includes("--sem-midia");
 const tamanhoDoLote = Number(opcao("lote", "1000")) || 1000;
-const paralelo = Number(opcao("paralelo", "8")) || 8;
+const paralelo = Number(opcao("paralelo", "6")) || 6;
 
 const pastaPublica = path.resolve(__dirname, "..", "..", "public");
 
@@ -94,10 +94,40 @@ const pastaPublica = path.resolve(__dirname, "..", "..", "public");
  * Download da mídia
  * ------------------------------------------------------------------ */
 
-const baixar = (url: string, destino: string): Promise<boolean> =>
+/**
+ * `ok` baixou · `morto` o arquivo não existe mais na origem · `falhou` foi a
+ * rede, e vale tentar de novo.
+ */
+type ResultadoDoDownload = "ok" | "morto" | "falhou";
+
+/**
+ * Quanto tempo sem receber UM BYTE antes de desistir da tentativa.
+ *
+ * O relógio é nosso, e é rearmado a cada pedaço que chega — não é o `timeout`
+ * do socket do Node. **Confiar naquele custou uma importação:** depois de ~18
+ * mil arquivos o Oracle Object Storage passou a aceitar a conexão e não
+ * responder nada, o evento `timeout` do request nunca disparou, e as 8 vias
+ * ficaram penduradas para sempre. O processo seguia vivo, sem baixar nada e sem
+ * dar erro — o pior formato de travamento que existe.
+ *
+ * Inatividade, e não prazo total: um vídeo de 30 MB numa hora ruim é lento sem
+ * estar travado, e um teto absoluto mataria justamente os arquivos maiores.
+ */
+const SEM_RESPOSTA_MS = 30000;
+const TENTATIVAS = 3;
+
+const esperar = (ms: number): Promise<void> =>
+  new Promise(resolve => setTimeout(resolve, ms));
+
+const baixarUmaVez = (
+  url: string,
+  destino: string
+): Promise<ResultadoDoDownload> =>
   new Promise(resolve => {
     const cliente = url.indexOf("http://") === 0 ? http : https;
     const temporario = `${destino}.parcial`;
+    let relogio: NodeJS.Timeout | null = null;
+    let acabou = false;
 
     const limpar = (): void => {
       try {
@@ -107,14 +137,23 @@ const baixar = (url: string, destino: string): Promise<boolean> =>
       }
     };
 
-    const pedido = cliente.get(url, { timeout: 60000 }, resposta => {
-      if (resposta.statusCode !== 200) {
+    const pedido = cliente.get(url, resposta => {
+      const status = resposta.statusCode || 0;
+      if (status !== 200) {
         resposta.resume();
-        resolve(false);
+        // 4xx é a origem dizendo que o arquivo não está mais lá — menos 408 e
+        // 429, que são "tente de novo". Insistir no resto só gasta a janela,
+        // mesma régua de `helpers/retentativaDeRede`.
+        const apagado = status >= 400 && status < 500 && status !== 408 && status !== 429;
+        terminar(apagado ? "morto" : "falhou");
         return;
       }
+
       const saida = fs.createWriteStream(temporario);
+      resposta.on("data", rearmar);
+      resposta.on("error", () => terminar("falhou"));
       resposta.pipe(saida);
+      saida.on("error", () => terminar("falhou"));
       saida.on("finish", () => {
         saida.close(() => {
           // Conferido pelo ARQUIVO, não pelo código de saída: uma resposta 200
@@ -127,31 +166,58 @@ const baixar = (url: string, destino: string): Promise<boolean> =>
             tamanho = 0;
           }
           if (tamanho === 0) {
-            limpar();
-            resolve(false);
+            terminar("falhou");
             return;
           }
           try {
             fs.renameSync(temporario, destino);
-            resolve(true);
+            terminar("ok");
           } catch (erro) {
-            limpar();
-            resolve(false);
+            terminar("falhou");
           }
         });
       });
-      saida.on("error", () => {
-        limpar();
-        resolve(false);
-      });
     });
 
-    pedido.on("timeout", () => {
-      pedido.destroy();
-      resolve(false);
-    });
-    pedido.on("error", () => resolve(false));
+    function terminar(resultado: ResultadoDoDownload): void {
+      if (acabou) return;
+      acabou = true;
+      if (relogio) clearTimeout(relogio);
+      if (resultado !== "ok") {
+        try {
+          pedido.destroy();
+        } catch (erro) {
+          /* já morreu */
+        }
+        limpar();
+      }
+      resolve(resultado);
+    }
+
+    function rearmar(): void {
+      if (acabou) return;
+      if (relogio) clearTimeout(relogio);
+      relogio = setTimeout(() => terminar("falhou"), SEM_RESPOSTA_MS);
+    }
+
+    pedido.on("error", () => terminar("falhou"));
+    rearmar();
   });
+
+/** Tenta de novo só o que é falha de rede; arquivo apagado desiste na hora. */
+const baixar = async (
+  url: string,
+  destino: string
+): Promise<ResultadoDoDownload> => {
+  for (let tentativa = 1; tentativa <= TENTATIVAS; tentativa += 1) {
+    // eslint-disable-next-line no-await-in-loop
+    const resultado = await baixarUmaVez(url, destino);
+    if (resultado !== "falhou") return resultado;
+    // eslint-disable-next-line no-await-in-loop
+    if (tentativa < TENTATIVAS) await esperar(500 * tentativa);
+  }
+  return "falhou";
+};
 
 /* ------------------------------------------------------------------ *
  * Execução
@@ -409,7 +475,8 @@ const executar = async (): Promise<void> => {
   const arquivoPorUrl = new Map<string, string>();
   let baixados = 0;
   let jaEstavam = 0;
-  let perdidos = 0;
+  let apagados = 0;
+  let falharam = 0;
 
   if (semMidia) {
     console.log("\n=== fase C: mídia === --sem-midia: nada será baixado");
@@ -455,17 +522,23 @@ const executar = async (): Promise<void> => {
         if (jaTem) {
           arquivoPorUrl.set(url, nome);
           jaEstavam += 1;
-        } else if (await baixar(url, destino)) {
-          arquivoPorUrl.set(url, nome);
-          baixados += 1;
         } else {
-          perdidos += 1;
+          // eslint-disable-next-line no-await-in-loop
+          const resultado = await baixar(url, destino);
+          if (resultado === "ok") {
+            arquivoPorUrl.set(url, nome);
+            baixados += 1;
+          } else if (resultado === "morto") {
+            apagados += 1;
+          } else {
+            falharam += 1;
+          }
         }
 
-        const feitos = baixados + jaEstavam + perdidos;
+        const feitos = baixados + jaEstavam + apagados + falharam;
         if (feitos % 200 === 0) {
           process.stdout.write(
-            `\r  ${feitos}/${lista.length} — baixados ${baixados}, já tinha ${jaEstavam}, perdidos ${perdidos}`
+            `\r  ${feitos}/${lista.length} — baixados ${baixados}, já tinha ${jaEstavam}, apagados na origem ${apagados}, falharam ${falharam}`
           );
         }
       }
@@ -473,7 +546,7 @@ const executar = async (): Promise<void> => {
 
     await Promise.all(Array.from({ length: paralelo }, () => via()));
     console.log(
-      `\r  ${lista.length}/${lista.length} — baixados ${baixados}, já estavam ${jaEstavam}, perdidos ${perdidos}          `
+      `\r  ${lista.length}/${lista.length} — baixados ${baixados}, já estavam ${jaEstavam}, apagados na origem ${apagados}, falharam ${falharam}   `
     );
   }
 
@@ -598,7 +671,7 @@ const executar = async (): Promise<void> => {
   console.log(`  atendimentos reaproveitados:          ${ticketsReaproveitados}`);
   if (!semMidia && !simular) {
     console.log(
-      `  arquivos baixados:                    ${baixados} (já estavam: ${jaEstavam}, perdidos: ${perdidos})`
+      `  arquivos baixados:                    ${baixados} (já estavam: ${jaEstavam}, apagados na origem: ${apagados}, falharam: ${falharam})`
     );
   }
   if (simular) console.log("\n  [SIMULAÇÃO] nada foi gravado.");

@@ -885,6 +885,31 @@ Medido em 2026-08-18 (439.259 linhas, 2026-02-21 a 2026-08-15):
 - **O backup não traz o nome do contato.** Os novos entram com o número; uma
   segunda passada preenche depois, casando por número, sem refazer nada.
 
+### O storage da origem SEGURA a conexão depois de alguns milhares
+
+Aconteceu na primeira rodada real: passados **~18 mil arquivos**, o Oracle
+Object Storage passou a **aceitar a conexão e não responder nada**. As vias
+ficaram penduradas, o processo seguia vivo, e nada mais era baixado — travamento
+sem erro, o formato mais caro de todos, porque não acusa em log nenhum.
+
+**A causa foi confiar no `timeout` do socket do Node.** `https.get(url, {
+timeout })` não disparou o evento nessa situação. Hoje o relógio é nosso e é
+**rearmado a cada pedaço que chega** (`SEM_RESPOSTA_MS`, 30s de inatividade), o
+request é destruído ao desistir, e há 3 tentativas com espera crescente.
+
+- **Inatividade, e não prazo total.** Um vídeo de 30 MB numa hora ruim é lento
+  sem estar travado; um teto absoluto mataria justo os arquivos maiores.
+- **4xx não é retentado** (menos 408 e 429): é a origem dizendo que o arquivo
+  não está mais lá. O relatório separa `apagados na origem` de `falharam` — as
+  duas coisas parecem iguais na tela e pedem reações opostas.
+- **Perder o processo não custa o download.** Arquivo já no disco é pulado, e
+  foi só por isso que a queda custou minutos em vez de 9 GB.
+- O paralelismo caiu de 8 para 6 vias.
+
+**Se travar de novo:** mate o processo e rode o mesmo comando outra vez. Ao
+matar, use `pkill -f "[i]mportarConversasDeCsv"` — sem o colchete o padrão casa
+com a própria linha do shell que você está usando e derruba a sessão junto.
+
 ---
 
 ## Relatórios (2026-07-30)
@@ -2698,8 +2723,12 @@ saldo local (mesmo token).
 
 `PreencherOutrasUnidadesService` percorre o catálogo em ritmo lento —
 `PAUSA_ENTRE_CHAMADAS = 1200ms`, ou 50/min com 10 de folga — no job
-`OutrasUnidadesMonitor`, **todos os dias às 3h**. Os 5.062 produtos da Tupã
-levam ~1h40.
+`OutrasUnidadesMonitor`, **todos os dias às 3h**.
+
+**O ritmo real medido em produção é 33 produtos por minuto, não 50** — a pausa
+soma com a latência da chamada (~0,6s) e a gravação. Os 5.062 produtos da Tupã
+levam **~2h30**. A pausa NÃO foi encurtada de propósito: sobra quase metade da
+cota para a sincronização do saldo local, que usa o mesmo token.
 
 - **Os nunca consultados vêm primeiro** (`stockOtherUnitsAt ASC NULLS FIRST`).
   É o que faz uma rodada interrompida por deploy continuar de onde parou, sem
@@ -2713,7 +2742,7 @@ levam ~1h40.
 - **Uma rodada por empresa**, com o `Set` liberado no `finally`: sem isso uma
   exceção deixaria a empresa travada e o botão nunca voltaria a funcionar.
 - **`POST /products/integration/other-units/fill`** começa e responde na hora,
-  sem `await` — 1h40 de requisição HTTP morreria no timeout do Traefik e o
+  sem `await` — 2h30 de requisição HTTP morreria no timeout do Traefik e o
   trabalho feito iria junto. A promessa solta tem `catch` porque rejeição não
   tratada derruba o processo no Node, e derrubar o backend por causa de um
   preenchimento de estoque seria trocar um número vazio na tela por uma queda
