@@ -16,7 +16,7 @@ import { verifyMessage } from "../WbotServices/wbotMessageListener";
 import ListSettingsServiceOne from "../SettingServices/ListSettingsServiceOne"; //NOVO PLW DESIGN//
 import DispatchTicketAcceptedWebhook from "./DispatchTicketAcceptedWebhook";
 import DispatchAutomationWebhook from "./DispatchAutomationWebhook";
-import SetTicketKanbanColumnService from "./SetTicketKanbanColumnService";
+import RemoverEtiquetaDeSuporteService from "./RemoverEtiquetaDeSuporteService";
 import ShowUserService from "../UserServices/ShowUserService"; //NOVO PLW DESIGN//
 import { isNil } from "lodash";
 import Whatsapp from "../../models/Whatsapp";
@@ -351,31 +351,31 @@ const UpdateTicketService = async ({
      */
     if (oldStatus === "open" && status === "pending") {
       /*
-       * Devolver para a fila também TIRA o card da coluna do Kanban.
+       * Devolver para a fila também tira o ticket da fila de **Suporte**.
        *
-       * A coluna é uma etiqueta no ticket, e até 2026-08-18 o Retornar mexia
-       * só em `status` e `userId`: o atendimento voltava para Aguardando e o
-       * card continuava parado em "Suporte", como se alguém ainda estivesse
-       * tratando aquela etapa. Decisão do Fabio: devolver significa "não estou
-       * mais com isto", e vale para qualquer coluna — não só Suporte.
+       * A aba "Suporte" da lista de atendimentos é `pending` COM a etiqueta
+       * "Suporte", e "Aguardando" é `pending` SEM ela. Até 2026-08-18 o
+       * Retornar mexia só em `status` e `userId`: o atendimento voltava para
+       * `pending`, mas com a etiqueta intacta reaparecia em Suporte — nunca em
+       * Aguardando. Quem devolveu via o ticket voltar para a mesma fila de
+       * onde tinha acabado de tirá-lo.
        *
-       * Passa pelo `SetTicketKanbanColumnService` com destino nulo, que é a
-       * implementação única do "trocar de coluna". Escrever o `destroy` aqui
-       * criaria a segunda via que aquele serviço existe para impedir.
+       * **Só a etiqueta de Suporte.** As outras colunas do Kanban são etapas
+       * do funil ("Agendado", "Serviço finalizado"), e apagá-las aqui jogaria
+       * fora onde o lead estava.
        *
-       * Best-effort: falhar em mover o card NÃO pode impedir o atendente de
-       * devolver o atendimento. O card parado é um incômodo; um botão que não
-       * funciona é um atendimento preso com quem já saiu.
+       * Best-effort: falhar nisto NÃO pode impedir a devolução. Ticket na aba
+       * errada é um incômodo; um botão que não funciona é um atendimento preso
+       * com quem já saiu.
        */
       try {
-        await SetTicketKanbanColumnService({
+        await RemoverEtiquetaDeSuporteService({
           ticketId: ticket.id,
-          tagId: null,
           companyId
         });
       } catch (err: any) {
         logger.warn(
-          `[kanban] nao tirei o ticket ${ticket.id} da coluna ao devolver: ${err?.message}`
+          `[suporte] nao tirei o ticket ${ticket.id} da fila de suporte ao devolver: ${err?.message}`
         );
       }
 

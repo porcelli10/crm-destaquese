@@ -40,9 +40,9 @@ jest.mock("../DispatchTicketAcceptedWebhook", () => ({
   __esModule: true,
   default: jest.fn()
 }));
-jest.mock("../SetTicketKanbanColumnService", () => ({
+jest.mock("../RemoverEtiquetaDeSuporteService", () => ({
   __esModule: true,
-  default: jest.fn(async () => ({ moved: true }))
+  default: jest.fn(async () => ({ removida: true }))
 }));
 jest.mock("../DispatchAutomationWebhook", () => ({
   __esModule: true,
@@ -141,7 +141,7 @@ const ticketComo = (estado: any) => {
   return t;
 };
 
-import SetTicketKanbanColumnService from "../SetTicketKanbanColumnService";
+import RemoverEtiquetaDeSuporteService from "../RemoverEtiquetaDeSuporteService";
 
 const eventosEnviados = (): string[] =>
   mock(DispatchAutomationWebhook).mock.calls.map(c => c[1].event);
@@ -197,30 +197,26 @@ describe("devolver para a fila (open -> pending)", () => {
     expect(eventosEnviados()).not.toContain("ticket.closed");
   });
 
-  it("tira o card de QUALQUER coluna do Kanban", async () => {
+  it("tira o ticket da fila de Suporte", async () => {
     /*
-     * A coluna é uma etiqueta no ticket, e devolver mexia só em status e
-     * atendente: o atendimento voltava para Aguardando e o card continuava
-     * parado em "Suporte", como se alguém ainda estivesse naquela etapa.
-     *
-     * `tagId: null` é "nenhuma coluna" — "Em aberto" é a AUSÊNCIA de etiqueta,
-     * não uma etiqueta de destino.
+     * A aba "Suporte" é `pending` COM a etiqueta; "Aguardando" é `pending`
+     * SEM ela. Devolver mexia só em status e atendente, então o atendimento
+     * reaparecia na MESMA fila de onde tinha acabado de sair.
      */
     await devolver();
 
-    expect(mock(SetTicketKanbanColumnService)).toHaveBeenCalledWith({
+    expect(mock(RemoverEtiquetaDeSuporteService)).toHaveBeenCalledWith({
       ticketId: 77,
-      tagId: null,
       companyId: 1
     });
   });
 
-  it("falhar ao tirar da coluna NÃO impede a devolução", async () => {
+  it("falhar ao tirar da fila de Suporte NÃO impede a devolução", async () => {
     /*
-     * Card parado na coluna é um incômodo; botão que não funciona é um
+     * Ticket na aba errada é um incômodo; botão que não funciona é um
      * atendimento preso com quem já saiu.
      */
-    mock(SetTicketKanbanColumnService).mockRejectedValueOnce(
+    mock(RemoverEtiquetaDeSuporteService).mockRejectedValueOnce(
       new Error("banco fora")
     );
 
@@ -230,11 +226,11 @@ describe("devolver para a fila (open -> pending)", () => {
 });
 
 describe("o que já existia continua igual", () => {
-  it("aceitar NÃO tira o card da coluna — só devolver faz isso", async () => {
+  it("aceitar NÃO tira da fila de Suporte — só devolver faz isso", async () => {
     /*
-     * Aceitar é começar a tratar, e a etapa do funil continua valendo. Se
-     * aceitar limpasse a coluna, abrir a conversa para responder jogaria o
-     * lead para fora do pipeline.
+     * Aceitar é começar a tratar: o ticket sai da fila de espera pelo STATUS
+     * (vai para Atendendo), sem precisar mexer na etiqueta. Limpar aqui
+     * apagaria a informação de que aquele atendimento veio do suporte.
      */
     const t = ticketComo({ status: "pending", userId: null, user: undefined });
     mock(ShowTicketService).mockResolvedValue(t);
@@ -245,7 +241,7 @@ describe("o que já existia continua igual", () => {
       companyId: 1
     } as any);
 
-    expect(mock(SetTicketKanbanColumnService)).not.toHaveBeenCalled();
+    expect(mock(RemoverEtiquetaDeSuporteService)).not.toHaveBeenCalled();
   });
 
   it("aceitar (pending -> open) dispara ticket.accepted, e não returned", async () => {

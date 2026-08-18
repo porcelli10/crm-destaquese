@@ -3485,47 +3485,59 @@ repositório `agente-atendimento-whatsapp` (`acaoPorEvento`), que também aceita
 lista é ignorado em silêncio**: acrescentar um nome novo aqui não faz nada até
 ele ser tratado lá.
 
-### Devolver para a fila TIRA o card da coluna do Kanban (2026-08-18)
+### Devolver tira o ticket da fila de SUPORTE (2026-08-18)
 
-**A etiqueta serve a DUAS telas ao mesmo tempo, e é isso que faz esta mudança
-valer mais do que parece:**
+**A aba "Suporte" da lista de atendimentos é `pending` COM a etiqueta
+"Suporte"; "Aguardando" é `pending` SEM ela** (`TicketsManagerTabs`). As duas
+são o mesmo status — o que as separa é a etiqueta. A mesma etiqueta também
+decide a coluna "Suporte" do Kanban.
 
-| Onde | O que a etiqueta "Suporte" decide |
-|---|---|
-| Kanban | em qual **coluna** o card aparece |
-| Atendimentos | em qual **aba** o ticket aparece — `Aguardando` é `pending` **sem** a etiqueta; `Suporte` é `pending` **com** ela (`TicketsManagerTabs`) |
+Até aqui o botão **Retornar** mexia só em `status` e `userId`: o atendimento
+voltava para `pending`, mas com a etiqueta intacta reaparecia na aba
+**Suporte** — nunca em Aguardando. Quem devolvia via o ticket voltar para a
+mesma fila de onde tinha acabado de tirá-lo.
 
-Até aqui o botão **Retornar** mexia só em `status` e `userId`. O atendimento
-voltava para `pending`, mas com a etiqueta intacta ele reaparecia na aba
-**Suporte** — nunca em Aguardando — e o card seguia parado na coluna Suporte,
-como se alguém ainda estivesse tratando aquela etapa. Foi assim que o problema
-foi relatado: "aceito, resolvo com o lead, clico em retornar e ele volta para
-Suporte".
+Agora a transição `open -> pending` chama
+`RemoverEtiquetaDeSuporteService`.
+
+#### Só a etiqueta de Suporte, e isso foi corrigido no caminho
+
+A primeira versão limpava **todas** as etiquetas de coluna do Kanban. O Fabio
+corrigiu: "Suporte" é **fila de espera** (alguém precisa pegar), mas "Agendado",
+"Serviço finalizado" e "Fechado" são **etapas do funil** — apagá-las ao devolver
+jogaria fora onde o lead estava, que é justamente o que aquelas colunas guardam.
+
+Por isso o serviço é próprio e **não** passa pelo `SetTicketKanbanColumnService`:
+aquele é o "trocar de coluna" (tira de todas, põe em uma), e aqui a operação é
+sair de UMA etiqueta preservando as outras. Forçar as duas regras no mesmo
+serviço faria a próxima pessoa ter de descobrir qual delas está em jogo.
+
+#### A regra do nome tem de ser a MESMA dos dois lados
+
+Não há coluna no banco marcando "esta é a etiqueta de suporte". A aba acha a
+etiqueta pelo **nome**, em minúsculas e sem espaços nas pontas — e o serviço usa
+exatamente a mesma regra (`NOME_DA_ETIQUETA_DE_SUPORTE`). Divergir aqui faria a
+aba mostrar o ticket e o Retornar não conseguir tirá-lo de lá. Tem teste com
+`"SUPORTE"`, `" Suporte "` e `"suporte"`.
 
 Conferido em 2026-08-18: as 14 etiquetas chamadas "Suporte" na base têm
-`kanban = 1`, e nenhuma empresa tem duas com esse nome — então tirar as
-etiquetas de coluna resolve as duas telas de uma vez. **Se alguém criar uma
-"Suporte" sem `kanban = 1`, a aba passa a existir e o Retornar não a limpa** —
-a aba procura a etiqueta pelo NOME, o Retornar procura por `kanban = 1`.
+`kanban = 1` e nenhuma empresa tem duas com esse nome.
 
-Decisão do Fabio: devolver significa "não estou mais com isto", e vale para
-**qualquer** coluna — não só Suporte. O card volta para **"Em aberto"**, a
-coluna padrão, que não é uma etiqueta: ela é justamente a ausência delas.
+#### Detalhes
 
-- **Passa pelo `SetTicketKanbanColumnService`**, que ganhou `tagId: null` para
-  "nenhuma coluna". Escrever o `destroy` dentro do `UpdateTicketService` criaria
-  a segunda via que aquele serviço existe para impedir — o card em duas colunas
-  ao mesmo tempo.
-- **A condição é a mesma do `ticket.returned`**: a transição `open -> pending`,
-  e não `status === "pending"` solto. Trocar de fila na espera não é devolução.
-- **Aceitar NÃO limpa a coluna.** Aceitar é começar a tratar, e a etapa do funil
-  continua valendo; limpar ali jogaria o lead para fora do pipeline só por abrir
-  a conversa para responder. Tem teste.
-- **Best-effort.** Falhar em mover o card não impede a devolução: card parado é
+- **Aceitar NÃO tira da fila.** Aceitar é começar a tratar: o ticket sai da
+  espera pelo STATUS (vai para Atendendo), sem precisar mexer na etiqueta —
+  limpar ali apagaria a informação de que aquele atendimento veio do suporte.
+- **A condição é `open -> pending`**, a mesma do evento `ticket.returned`, e não
+  `status === "pending"` solto: trocar de fila na espera não é devolução.
+- **Best-effort.** Falhar não impede a devolução: ticket na aba errada é
   incômodo, botão que não funciona é um atendimento preso com quem já saiu.
-- **Sem `SendTicketConversionService` no caminho nulo**: sair de uma coluna
-  nunca cria venda, e ele revalidaria tudo no banco para concluir que não há
-  nada a fazer.
+- **Só emite para a tela quando removeu de verdade.** Um emit por devolução de
+  ticket que nunca esteve em Suporte é trabalho para todo mundo com a tela
+  aberta, para nada.
+- **O que pode desfazer o efeito:** `ticket.returned` RETOMA o agente de IA. Se
+  o agente voltar a etiquetar o ticket como "Suporte", ele reaparece na aba — e
+  aí a correção é do lado do agente.
 
 ### `ticket.returned` (2026-08-17)
 
