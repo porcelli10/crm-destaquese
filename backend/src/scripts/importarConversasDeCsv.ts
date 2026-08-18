@@ -1,0 +1,557 @@
+/*
+ * Importa o histórico de conversas exportado de OUTRO CRM, a partir de um CSV.
+ *
+ *   node dist/scripts/importarConversasDeCsv.js <arquivo.csv> <companyId> <whatsappId> [opções]
+ *
+ *   --corte=<ISO>   descarta mensagem com `createdAt` >= este instante
+ *   --simular       não grava nada; conta tudo e relata
+ *   --sem-midia     não baixa arquivo nenhum; toda mídia vira placeholder
+ *   --lote=N        tamanho do lote de INSERT (padrão 1000)
+ *   --paralelo=N    downloads simultâneos (padrão 8)
+ *
+ * As regras de leitura e tradução do arquivo estão em
+ * `helpers/backupDeConversas` — aqui fica só o que fala com o banco e com a
+ * rede. Aquilo tem teste; isto é o laço.
+ *
+ * ## Por que um script, e por que ele não passa pelos serviços de sempre
+ *
+ * Vale a mesma regra do `GravarMensagemDoHistorico`, e pelos mesmos motivos
+ * medidos:
+ *
+ * - **Nada de `CreateMessageService`.** Ele emite um evento de socket POR
+ *   MENSAGEM. São centenas de milhares — o painel de todos os atendentes
+ *   receberia a enxurrada e o navegador cairia antes do fim.
+ * - **Nada de `FindOrCreateTicketService`.** Ele reabre em `pending` todo
+ *   ticket fechado que recebe mensagem, o que despejaria meses de conversa
+ *   encerrada na aba Aguardando.
+ * - **`createdAt` é o do backup.** O `ListMessagesService` ordena por ele;
+ *   gravando com a data de hoje, meio ano de conversa apareceria como se
+ *   tivesse acontecido agora.
+ *
+ * ## O corte existe porque os ids NÃO colidem
+ *
+ * A proteção normal contra reimportar é a chave primária: id que já existe é
+ * pulado. Ela não vale entre sistemas diferentes. Medido no backup do
+ * Igor - IBTECH em 2026-08-18: a origem é da família Baileys e usa ids como
+ * `3AE6732BDD5C9FEA970B`; o destino é Cloud API e usa `wamid.HBgN...`. São as
+ * MESMAS conversas com ids diferentes, então os dias em que os dois sistemas
+ * rodaram juntos entrariam em duplicata, visíveis na tela, sem nada reclamar.
+ *
+ * Daí `--corte`: passe o instante da primeira mensagem que este CRM já tem
+ * daquela empresa, e a sobreposição é descartada. Sem ele, o script avisa.
+ *
+ * ## Rodar de novo é seguro
+ *
+ * Mensagem é gravada com `ON CONFLICT DO NOTHING`, contato e ticket são
+ * procurados antes de criar, e mídia já baixada não é baixada de novo. A
+ * segunda rodada de uma importação correta grava zero mensagens.
+ */
+import "../bootstrap";
+import fs from "fs";
+import path from "path";
+import https from "https";
+import http from "http";
+import { Op } from "sequelize";
+import sequelize from "../database";
+import Contact from "../models/Contact";
+import Ticket from "../models/Ticket";
+import Message from "../models/Message";
+import Whatsapp from "../models/Whatsapp";
+import { MIDIA_NAO_SINCRONIZADA } from "../services/WABAServices/GravarMensagemDoHistorico";
+import {
+  lerCsv,
+  classificarNumero,
+  ackDoBackup,
+  tipoDeMidia,
+  ehArquivoDeErro,
+  nomeDoArquivo,
+  idSintetico,
+  temAssinaturaDeAtendente
+} from "../helpers/backupDeConversas";
+
+const argumentos = process.argv.slice(2);
+const arquivo = argumentos[0];
+const companyId = Number(argumentos[1]);
+const whatsappId = Number(argumentos[2]);
+
+const opcao = (nome: string, padrao = ""): string => {
+  const achado = argumentos.find(a => a.startsWith(`--${nome}=`));
+  return achado ? achado.split("=").slice(1).join("=") : padrao;
+};
+
+const corte = opcao("corte");
+const simular = argumentos.includes("--simular");
+const semMidia = argumentos.includes("--sem-midia");
+const tamanhoDoLote = Number(opcao("lote", "1000")) || 1000;
+const paralelo = Number(opcao("paralelo", "8")) || 8;
+
+const pastaPublica = path.resolve(__dirname, "..", "..", "public");
+
+/* ------------------------------------------------------------------ *
+ * Download da mídia
+ * ------------------------------------------------------------------ */
+
+const baixar = (url: string, destino: string): Promise<boolean> =>
+  new Promise(resolve => {
+    const cliente = url.indexOf("http://") === 0 ? http : https;
+    const temporario = `${destino}.parcial`;
+
+    const limpar = (): void => {
+      try {
+        fs.unlinkSync(temporario);
+      } catch (erro) {
+        /* já não existe */
+      }
+    };
+
+    const pedido = cliente.get(url, { timeout: 60000 }, resposta => {
+      if (resposta.statusCode !== 200) {
+        resposta.resume();
+        resolve(false);
+        return;
+      }
+      const saida = fs.createWriteStream(temporario);
+      resposta.pipe(saida);
+      saida.on("finish", () => {
+        saida.close(() => {
+          // Conferido pelo ARQUIVO, não pelo código de saída: uma resposta 200
+          // com corpo vazio deixaria um anexo de 0 byte na conversa. Mesma
+          // regra da conversão de nota de voz.
+          let tamanho = 0;
+          try {
+            tamanho = fs.statSync(temporario).size;
+          } catch (erro) {
+            tamanho = 0;
+          }
+          if (tamanho === 0) {
+            limpar();
+            resolve(false);
+            return;
+          }
+          try {
+            fs.renameSync(temporario, destino);
+            resolve(true);
+          } catch (erro) {
+            limpar();
+            resolve(false);
+          }
+        });
+      });
+      saida.on("error", () => {
+        limpar();
+        resolve(false);
+      });
+    });
+
+    pedido.on("timeout", () => {
+      pedido.destroy();
+      resolve(false);
+    });
+    pedido.on("error", () => resolve(false));
+  });
+
+/* ------------------------------------------------------------------ *
+ * Execução
+ * ------------------------------------------------------------------ */
+
+const executar = async (): Promise<void> => {
+  if (!arquivo || !companyId || !whatsappId) {
+    console.error(
+      "uso: node dist/scripts/importarConversasDeCsv.js <arquivo.csv> <companyId> <whatsappId> [--corte=ISO] [--simular] [--sem-midia] [--lote=N] [--paralelo=N]"
+    );
+    process.exit(1);
+  }
+  if (!fs.existsSync(arquivo)) {
+    console.error(`arquivo não encontrado: ${arquivo}`);
+    process.exit(1);
+  }
+
+  const conexao = await Whatsapp.findOne({
+    where: { id: whatsappId, companyId }
+  });
+  if (!conexao) {
+    console.error(
+      `a conexão ${whatsappId} não é da empresa ${companyId} — importar para a conexão errada gravaria a conversa de uma empresa dentro de outra`
+    );
+    process.exit(1);
+  }
+
+  if (!corte) {
+    console.warn(
+      "AVISO: sem --corte. Se este CRM já tem mensagens do período do backup, elas entrarão em DUPLICATA — os ids de sistemas diferentes não colidem."
+    );
+  }
+
+  console.log(
+    `${simular ? "[SIMULAÇÃO] " : ""}empresa ${companyId} · conexão ${whatsappId} (${conexao.name}) · arquivo ${arquivo}`
+  );
+  if (corte) console.log(`corte: descartando mensagem em ${corte} ou depois`);
+
+  /* --- passada 1: números, datas e mídia -------------------------- */
+
+  const porNumero = new Map<string, { primeira: string; n: number }>();
+  const midias = new Set<string>();
+  const contagem = {
+    linhas: 0,
+    depoisDoCorte: 0,
+    grupo: 0,
+    numeroInvalido: 0,
+    aImportar: 0,
+    midiaNascidaMorta: 0
+  };
+
+  for (const linha of lerCsv(arquivo)) {
+    contagem.linhas += 1;
+    if (corte && linha.createdAt >= corte) {
+      contagem.depoisDoCorte += 1;
+      continue;
+    }
+    const classe = classificarNumero(linha.number);
+    if (classe === "grupo") {
+      contagem.grupo += 1;
+      continue;
+    }
+    if (classe === "outro") {
+      contagem.numeroInvalido += 1;
+      continue;
+    }
+
+    contagem.aImportar += 1;
+    const atual = porNumero.get(linha.number);
+    if (!atual) {
+      porNumero.set(linha.number, { primeira: linha.createdAt, n: 1 });
+    } else {
+      if (linha.createdAt < atual.primeira) atual.primeira = linha.createdAt;
+      atual.n += 1;
+    }
+
+    if (linha.mediaUrl) {
+      if (ehArquivoDeErro(linha.mediaUrl)) contagem.midiaNascidaMorta += 1;
+      else midias.add(linha.mediaUrl);
+    }
+  }
+
+  console.log("\n=== passada 1: o que o arquivo tem ===");
+  console.log(`  linhas no arquivo:             ${contagem.linhas}`);
+  console.log(`  descartadas pelo corte:        ${contagem.depoisDoCorte}`);
+  console.log(`  descartadas (grupo):           ${contagem.grupo}`);
+  console.log(`  descartadas (número inválido): ${contagem.numeroInvalido}`);
+  console.log(`  a importar:                    ${contagem.aImportar}`);
+  console.log(`  contatos distintos:            ${porNumero.size}`);
+  console.log(`  arquivos de mídia a buscar:    ${midias.size}`);
+  console.log(`  mídia já nascida morta:        ${contagem.midiaNascidaMorta}`);
+
+  /* --- fase A: contatos ------------------------------------------- */
+
+  const numeros = Array.from(porNumero.keys());
+  const contatoPorNumero = new Map<string, number>();
+
+  const relerContatos = async (lista: string[]): Promise<void> => {
+    for (let i = 0; i < lista.length; i += 500) {
+      const achados = await Contact.findAll({
+        where: { companyId, number: { [Op.in]: lista.slice(i, i + 500) } },
+        attributes: ["id", "number"]
+      });
+      achados.forEach(c => contatoPorNumero.set(c.number, c.id));
+    }
+  };
+
+  await relerContatos(numeros);
+  const contatosNovos = numeros.filter(n => !contatoPorNumero.has(n));
+
+  console.log("\n=== fase A: contatos ===");
+  console.log(`  já existem: ${contatoPorNumero.size}`);
+  console.log(
+    `  a criar:    ${contatosNovos.length} (o backup não traz nome; entra o número)`
+  );
+
+  if (!simular && contatosNovos.length) {
+    for (let i = 0; i < contatosNovos.length; i += tamanhoDoLote) {
+      const fatia = contatosNovos.slice(i, i + tamanhoDoLote);
+      await Contact.bulkCreate(
+        fatia.map(numero => ({
+          // Sem nome no backup: o número é o que se sabe. Uma segunda passada
+          // preenche os nomes depois, casando por número, sem refazer nada.
+          name: numero,
+          number: numero,
+          companyId,
+          isGroup: false
+        })) as any,
+        { ignoreDuplicates: true }
+      );
+      process.stdout.write(
+        `\r  criados ${Math.min(i + fatia.length, contatosNovos.length)}/${contatosNovos.length}`
+      );
+    }
+    console.log("");
+    // `ignoreDuplicates` não devolve o id de linha que já existia, então os ids
+    // saem de uma releitura. Sem ela, as mensagens desses contatos seriam
+    // puladas em silêncio — o pior desfecho possível aqui.
+    await relerContatos(contatosNovos);
+  }
+
+  /* --- fase B: atendimentos --------------------------------------- */
+
+  const ticketPorNumero = new Map<string, number>();
+  let ticketsReaproveitados = 0;
+  let ticketsCriados = 0;
+
+  for (const [numero, faixa] of porNumero) {
+    const contactId = contatoPorNumero.get(numero);
+    if (!contactId) {
+      // Só acontece na simulação, onde o contato ainda não foi criado.
+      ticketsCriados += 1;
+      continue;
+    }
+
+    // Mesma regra do `HandleHistorySync`: ticket que já existe é REAPROVEITADO,
+    // e sem tocar em status, `unreadMessages`, `lastMessage` nem `updatedAt`.
+    // A conversa antiga passa a aparecer junto da real, e o atendimento de hoje
+    // continua exatamente onde estava — inclusive na posição da lista, que é
+    // ordenada por `updatedAt`.
+    const existente = await Ticket.findOne({
+      where: { contactId, companyId },
+      order: [["id", "DESC"]],
+      attributes: ["id"]
+    });
+
+    if (existente) {
+      ticketPorNumero.set(numero, existente.id);
+      ticketsReaproveitados += 1;
+      continue;
+    }
+
+    ticketsCriados += 1;
+    if (simular) continue;
+
+    const quando = new Date(faixa.primeira);
+    const novo = await Ticket.create(
+      {
+        contactId,
+        companyId,
+        whatsappId,
+        // Fechado: é histórico, não fila de trabalho.
+        status: "closed",
+        isGroup: false,
+        unreadMessages: 0,
+        importedHistory: true,
+        createdAt: quando,
+        updatedAt: quando
+      } as any,
+      { silent: true }
+    );
+    ticketPorNumero.set(numero, novo.id);
+  }
+
+  console.log("\n=== fase B: atendimentos ===");
+  console.log(
+    `  reaproveitados (a conversa antiga entra no atendimento atual): ${ticketsReaproveitados}`
+  );
+  console.log(
+    `  criados fechados e marcados como importados:                   ${ticketsCriados}`
+  );
+
+  /* --- fase C: mídia ---------------------------------------------- */
+
+  const arquivoPorUrl = new Map<string, string>();
+  let baixados = 0;
+  let jaEstavam = 0;
+  let perdidos = 0;
+
+  if (semMidia) {
+    console.log("\n=== fase C: mídia === --sem-midia: nada será baixado");
+  } else if (simular) {
+    console.log(
+      `\n=== fase C: mídia === [SIMULAÇÃO] ${midias.size} arquivos seriam buscados`
+    );
+  } else {
+    console.log(
+      `\n=== fase C: mídia === baixando ${midias.size} arquivos em ${paralelo} vias`
+    );
+    if (!fs.existsSync(pastaPublica)) {
+      fs.mkdirSync(pastaPublica, { recursive: true });
+    }
+
+    const lista = Array.from(midias);
+    let proximo = 0;
+
+    const via = async (): Promise<void> => {
+      for (;;) {
+        const indice = proximo;
+        proximo += 1;
+        if (indice >= lista.length) return;
+
+        const url = lista[indice];
+        const nome = nomeDoArquivo(url);
+        const destino = path.join(pastaPublica, nome);
+
+        // Já baixado numa rodada anterior: não busca de novo. É o que torna a
+        // fase retomável depois de uma queda no meio de gigabytes.
+        let jaTem = false;
+        try {
+          jaTem = fs.statSync(destino).size > 0;
+        } catch (erro) {
+          jaTem = false;
+        }
+
+        if (jaTem) {
+          arquivoPorUrl.set(url, nome);
+          jaEstavam += 1;
+        } else if (await baixar(url, destino)) {
+          arquivoPorUrl.set(url, nome);
+          baixados += 1;
+        } else {
+          perdidos += 1;
+        }
+
+        const feitos = baixados + jaEstavam + perdidos;
+        if (feitos % 200 === 0) {
+          process.stdout.write(
+            `\r  ${feitos}/${lista.length} — baixados ${baixados}, já tinha ${jaEstavam}, perdidos ${perdidos}`
+          );
+        }
+      }
+    };
+
+    await Promise.all(Array.from({ length: paralelo }, () => via()));
+    console.log(
+      `\r  ${lista.length}/${lista.length} — baixados ${baixados}, já estavam ${jaEstavam}, perdidos ${perdidos}          `
+    );
+  }
+
+  /* --- passada 2: mensagens --------------------------------------- */
+
+  const resumo = {
+    gravadas: 0,
+    puladasSemTicket: 0,
+    puladasVazias: 0,
+    puladasRepetidas: 0,
+    comoPlaceholder: 0,
+    comAssinatura: 0
+  };
+
+  const idsVistos = new Set<string>();
+  let lote: any[] = [];
+
+  const descarregar = async (): Promise<void> => {
+    if (!lote.length) return;
+    if (!simular) {
+      // Sem `silent`: o `bulkCreate` do Sequelize 5 só carimba a data quando
+      // ela NÃO foi informada, e aqui `createdAt` e `updatedAt` vão explícitos
+      // em toda linha — são as datas do backup, e é delas que depende a ordem
+      // da conversa na tela.
+      await Message.bulkCreate(lote, { ignoreDuplicates: true });
+    }
+    resumo.gravadas += lote.length;
+    lote = [];
+    process.stdout.write(`\r  ${resumo.gravadas} mensagens`);
+  };
+
+  console.log("\n=== passada 2: mensagens ===");
+
+  for (const linha of lerCsv(arquivo)) {
+    if (corte && linha.createdAt >= corte) continue;
+    if (classificarNumero(linha.number) !== "telefone") continue;
+
+    const ticketId = ticketPorNumero.get(linha.number);
+    const contactId = contatoPorNumero.get(linha.number);
+    if (!ticketId || !contactId) {
+      resumo.puladasSemTicket += 1;
+      continue;
+    }
+
+    const fromMe = linha.fromMe === "true";
+    const urlOriginal = linha.mediaUrl || "";
+    const nomeLocal = urlOriginal ? arquivoPorUrl.get(urlOriginal) : undefined;
+    const tinhaMidia = Boolean(urlOriginal);
+
+    let mediaType = tipoDeMidia(linha.mediaType, Boolean(nomeLocal));
+    if (tinhaMidia && !nomeLocal) {
+      // Existia mídia na origem e o arquivo não veio: placeholder, nunca balão
+      // vazio. A tela já sabe escrever "Mídia não sincronizada do histórico".
+      mediaType = MIDIA_NAO_SINCRONIZADA;
+      resumo.comoPlaceholder += 1;
+    }
+
+    if (!linha.body && !nomeLocal && mediaType !== MIDIA_NAO_SINCRONIZADA) {
+      // Sem corpo e sem arquivo: gravar produziria uma linha em branco no meio
+      // da conversa, indistinguível de defeito.
+      resumo.puladasVazias += 1;
+      continue;
+    }
+
+    const id = linha.messageId || idSintetico(linha, companyId);
+    // O backup traz ids repetidos. Dentro de um mesmo lote o
+    // `ON CONFLICT DO NOTHING` não os alcança — o Postgres recusa o comando
+    // inteiro quando a duplicata está na própria carga —, então a segunda
+    // ocorrência é descartada aqui.
+    if (idsVistos.has(id)) {
+      resumo.puladasRepetidas += 1;
+      continue;
+    }
+    idsVistos.add(id);
+
+    const assinada = fromMe && temAssinaturaDeAtendente(linha.body);
+    if (assinada) resumo.comAssinatura += 1;
+
+    const quando = new Date(linha.createdAt);
+    lote.push({
+      id,
+      ticketId,
+      contactId,
+      companyId,
+      body: linha.body || "",
+      fromMe,
+      // Histórico é conversa antiga: marcar como não lida acenderia o contador
+      // de pendências de conversas respondidas há meses.
+      read: true,
+      mediaType,
+      mediaUrl: nomeLocal,
+      ack: ackDoBackup(linha.ack, fromMe),
+      origin: assinada ? "user" : null,
+      importedHistory: true,
+      createdAt: quando,
+      updatedAt: quando
+    });
+
+    if (lote.length >= tamanhoDoLote) await descarregar();
+  }
+  await descarregar();
+  console.log("");
+
+  /* --- relatório --------------------------------------------------- */
+
+  console.log("\n================ RESUMO ================");
+  console.log(
+    `  mensagens ${simular ? "que entrariam" : "gravadas"}:  ${resumo.gravadas}`
+  );
+  console.log(`  mídia como "não sincronizada":        ${resumo.comoPlaceholder}`);
+  console.log(`  marcadas como respondidas por pessoa: ${resumo.comAssinatura}`);
+  console.log(`  puladas por não ter corpo nem mídia:  ${resumo.puladasVazias}`);
+  console.log(`  puladas por id repetido no arquivo:   ${resumo.puladasRepetidas}`);
+  console.log(`  puladas por falta de contato/ticket:  ${resumo.puladasSemTicket}`);
+  console.log(`  contatos criados:                     ${contatosNovos.length}`);
+  console.log(`  atendimentos criados:                 ${ticketsCriados}`);
+  console.log(`  atendimentos reaproveitados:          ${ticketsReaproveitados}`);
+  if (!semMidia && !simular) {
+    console.log(
+      `  arquivos baixados:                    ${baixados} (já estavam: ${jaEstavam}, perdidos: ${perdidos})`
+    );
+  }
+  if (simular) console.log("\n  [SIMULAÇÃO] nada foi gravado.");
+};
+
+executar()
+  .then(async () => {
+    await sequelize.close();
+    process.exit(0);
+  })
+  .catch(async erro => {
+    console.error(erro);
+    try {
+      await sequelize.close();
+    } catch (falha) {
+      /* já fechou */
+    }
+    process.exit(1);
+  });

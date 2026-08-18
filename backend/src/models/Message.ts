@@ -134,6 +134,20 @@ class Message extends Model<Message> {
   @Column(DataType.TEXT)
   failureReason: string | null;
 
+  /**
+   * A mensagem veio de uma IMPORTAÇÃO de histórico, não de uma conversa que
+   * aconteceu aqui.
+   *
+   * `Tickets.importedHistory` marca o atendimento que a importação criou; esta
+   * marca o caso em que a conversa antiga é anexada a um atendimento REAL, que
+   * aquela não alcança. Sem ela, `ReportService/messageTimes` passa a medir o
+   * tempo de resposta pela mensagem mais antiga do ticket — uma conversa de
+   * meses atrás carimbada no dia em que o atendimento nasceu.
+   */
+  @Default(false)
+  @Column
+  importedHistory: boolean;
+
   /** Preenchido só quando `origin === "user"`: qual atendente escreveu. */
   @ForeignKey(() => User)
   @Column

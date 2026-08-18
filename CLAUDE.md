@@ -738,6 +738,126 @@ Webhooks → WhatsApp Business Account. **Acrescentando** — um
 `POST /{app-id}/subscriptions` substitui a lista inteira, e sobrescrever
 `messages`/`smb_message_echoes` derrubaria o recebimento de todos os clientes.
 
+
+---
+
+## Importar conversa de OUTRO CRM, por CSV (2026-08-18)
+
+```bash
+node dist/scripts/importarConversasDeCsv.js <arquivo.csv> <companyId> <whatsappId> \
+  [--corte=<ISO>] [--simular] [--sem-midia] [--lote=N] [--paralelo=N]
+```
+
+Traz para o painel o histórico que o cliente tinha no sistema anterior. Colunas
+do CSV: `number, ticket_id, createdAt, ack, fromMe, body, mediaType, mediaUrl,
+messageId, originalName`.
+
+As **regras** moram em `helpers/backupDeConversas.ts` (29 testes); o script tem
+só o que fala com banco e rede. Ele não passa pelo `CreateMessageService` (um
+socket por mensagem, e são centenas de milhares) nem pelo
+`FindOrCreateTicketService` (reabre em `pending` todo ticket fechado) — pelos
+mesmos motivos já escritos na seção do histórico da Coexistência.
+
+### O corte existe porque os ids NÃO colidem
+
+A proteção normal contra reimportar é a chave primária. **Ela não vale entre
+sistemas diferentes.** Medido no backup do Igor - IBTECH: a origem é da família
+Baileys (`3AE6732BDD5C9FEA970B`) e o destino é Cloud API
+(`wamid.HBgN...`) — as MESMAS conversas com ids diferentes. Os dias em que os
+dois rodaram juntos entrariam **em duplicata, visíveis na tela**, sem nada
+reclamar.
+
+Por isso `--corte` recebe o instante da primeira mensagem que este CRM já tem
+daquela empresa:
+
+```sql
+SELECT min("createdAt") FROM "Messages" WHERE "companyId" = <id>;
+```
+
+Sem ele o script avisa, mas roda — há caso legítimo (empresa que nunca operou
+aqui).
+
+### `Messages.importedHistory`, e por que `Tickets.importedHistory` não bastava
+
+A marca do ticket cobre o atendimento que a importação **cria**. Ela não alcança
+o caso em que a conversa antiga é **anexada a um atendimento real** — e é aí que
+a métrica quebra: `ReportService/messageTimes` mede o tempo até a 1ª resposta
+com `min("createdAt")` sobre as mensagens do ticket. Anexando fevereiro a um
+ticket criado em agosto, o par primeira-do-cliente → primeira-resposta passa a
+ser o de fevereiro, carimbado em agosto. Não fica vazio nem dá erro: fica
+**errado**.
+
+Medido antes de importar: **6.304 dos 6.508** atendimentos da empresa 9
+receberiam conversa anterior — praticamente todo o Relatório daquela empresa. A
+CTE agora tem `WHERE NOT m."importedHistory"`, num lugar só, que Dashboard e
+Relatórios compartilham.
+
+É também o que torna a importação **desfazível**:
+
+```sql
+DELETE FROM "Messages" WHERE "companyId" = <id> AND "importedHistory";
+DELETE FROM "Tickets"  WHERE "companyId" = <id> AND "importedHistory";
+```
+
+### Atendimento existente é REAPROVEITADO, e nada nele é tocado
+
+A conversa antiga entra no atendimento atual do contato, para o painel mostrar a
+história contínua — `ListMessagesService` filtra por `ticketId`, então essa é a
+única forma. Status, `unreadMessages`, `lastMessage` e **`updatedAt`** ficam
+como estavam: a lista de atendimentos ordena por `updatedAt`, e mexer nele
+faria milhares de tickets antigos pularem para o topo. Contato sem ticket ganha
+um `closed` com `importedHistory: true`.
+
+### Sete decisões que não são preferência
+
+1. **A falha do `ack` é `-1` lá e `0` aqui.** O resto da escala é igual (as duas
+   descendem do Baileys). Errar isso pinta de entregue mensagem que a operadora
+   recusou — o bug de 2026-08-07, de novo.
+2. **Grupo é descartado.** O jid vem como `<numero>-<timestamp>`, às vezes com
+   `__deleted__<id>` colado pelo CRM de origem. Grupo não existe na Cloud API:
+   importar cria contato inalcançável a partir de identificador corrompido.
+3. **Mensagem sem `messageId` ganha id determinístico** (hash de empresa,
+   ticket, data e corpo). Com `uuid`, cada rodada gravaria todas de novo e
+   reimportar duplicaria justamente as linhas mais frágeis.
+4. **O corpo NÃO é limpado.** O CRM de origem escrevia a assinatura do atendente
+   no começo (`*Gabriel Batista*:` e o texto na linha seguinte) — é a única
+   autoria que o arquivo tem. Essas mensagens recebem `origin: "user"`, que o
+   selo lê como "respondida por uma pessoa, pelo CRM". **Sem `userId`:** nenhum
+   daqueles nomes é usuário deste CRM, e vincular apontaria para a pessoa
+   errada.
+5. **Mídia que não veio vira `media_placeholder`**, o mesmo que a Coexistência
+   já usa — nunca balão vazio, que lê como defeito.
+6. **O arquivo vai para a RAIZ de `public/`**, com o hash da URL no nome. O nome
+   de origem se repete entre pastas do storage antigo, e sem o hash um arquivo
+   sobrescreveria o outro: a imagem de uma conversa apareceria dentro de outra.
+7. **A fase de download é retomável**: arquivo que já está no disco não é
+   buscado de novo. São gigabytes, e uma queda no meio não pode custar tudo.
+
+### O que o backup do Igor - IBTECH ensinou sobre esses arquivos
+
+Medido em 2026-08-18 (439.259 linhas, 2026-02-21 a 2026-08-15):
+
+| | |
+|---|---|
+| Importadas | 426.257 |
+| Contatos | 15.904 (6.304 já existiam) |
+| Mídia baixada | 27.284 arquivos, ~11,3 GB |
+| Descartadas: corte / grupo / inválido | 6.434 / 6.553 / 15 |
+
+- **A mídia estava num bucket de TERCEIRO** (Oracle Object Storage do CRM
+  antigo), público e ainda vivo. Baixar não foi capricho: no dia em que o
+  cliente parar de pagar aquele sistema, some tudo, e não há de onde recuperar.
+- **7.744 dos 9.613 "vídeos" eram `text/html`** — páginas de erro que o CRM de
+  origem salvou batizando o arquivo pelo `content-type`, com extensão
+  `.html-charsetutf-8`. `ehArquivoDeErro` os reconhece e nem tenta baixar;
+  baixá-los encheria a conversa de balões de vídeo que não tocam.
+- **O `body` contém quebra de linha.** Ler o CSV por linha partiria 51 mil
+  mensagens no meio. E a decodificação precisa do `StringDecoder`: um acento em
+  cima da fronteira do buffer vira `?`, defeito que só aparece **depois** do
+  primeiro megabyte.
+- **O backup não traz o nome do contato.** Os novos entram com o número; uma
+  segunda passada preenche depois, casando por número, sem refazer nada.
+
 ---
 
 ## Relatórios (2026-07-30)

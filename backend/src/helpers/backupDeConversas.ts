@@ -1,0 +1,238 @@
+/**
+ * As regras de leitura e tradução de um backup de conversas exportado de OUTRO
+ * CRM (CSV com uma linha por mensagem).
+ *
+ * Elas moram aqui, e não dentro do script, por dois motivos: o script tem
+ * efeito no banco assim que é carregado — importá-lo num teste rodaria uma
+ * importação —, e são estas regras, não o laço que grava, que decidem se a
+ * conversa entra certa ou errada. É onde vale gastar teste.
+ *
+ * Quem usa: `scripts/importarConversasDeCsv.ts`.
+ */
+import fs from "fs";
+import crypto from "crypto";
+import { StringDecoder } from "string_decoder";
+
+/** Uma linha do CSV, com os nomes de coluna que o arquivo traz. */
+export interface LinhaDoBackup {
+  number: string;
+  ticket_id: string;
+  createdAt: string;
+  ack: string;
+  fromMe: string;
+  body: string;
+  mediaType: string;
+  mediaUrl: string;
+  messageId: string;
+  originalName: string;
+}
+
+/**
+ * Lê o CSV em streaming, campo a campo.
+ *
+ * **Não corta por linha.** O corpo da mensagem contém quebra de linha — a
+ * assinatura do atendente vem numa linha e o texto na seguinte —, e um `split`
+ * por "\n" partiria dezenas de milhares de mensagens no meio, transformando o
+ * resto de cada uma em colunas inventadas.
+ *
+ * **Não decodifica cada pedaço do buffer isoladamente.** Um caractere acentuado
+ * que caia em cima da fronteira de 1 MB viraria "�"; quem guarda o pedaço
+ * incompleto para o próximo é o `StringDecoder`.
+ */
+export function* lerCsv(caminho: string): Generator<LinhaDoBackup> {
+  const fd = fs.openSync(caminho, "r");
+  const buffer = Buffer.alloc(1 << 20);
+  const decodificador = new StringDecoder("utf8");
+
+  let cabecalho: string[] | null = null;
+  let campo = "";
+  let linha: string[] = [];
+  let dentroDeAspas = false;
+
+  const entregar = (): LinhaDoBackup | null => {
+    linha.push(campo);
+    campo = "";
+    const atual = linha;
+    linha = [];
+    if (!cabecalho) {
+      cabecalho = atual;
+      return null;
+    }
+    const objeto: any = {};
+    cabecalho.forEach((chave, i) => {
+      objeto[chave] = atual[i] === undefined ? "" : atual[i];
+    });
+    return objeto as LinhaDoBackup;
+  };
+
+  try {
+    for (;;) {
+      const lido = fs.readSync(fd, buffer, 0, buffer.length, null);
+      if (lido <= 0) break;
+      const texto = decodificador.write(buffer.subarray(0, lido));
+      for (let i = 0; i < texto.length; i += 1) {
+        const c = texto[i];
+        if (dentroDeAspas) {
+          if (c === '"') {
+            if (texto[i + 1] === '"') {
+              campo += '"';
+              i += 1;
+            } else {
+              dentroDeAspas = false;
+            }
+          } else {
+            campo += c;
+          }
+        } else if (c === '"') {
+          dentroDeAspas = true;
+        } else if (c === ",") {
+          linha.push(campo);
+          campo = "";
+        } else if (c === "\n") {
+          const registro = entregar();
+          if (registro) yield registro;
+        } else if (c !== "\r") {
+          campo += c;
+        }
+      }
+    }
+  } finally {
+    fs.closeSync(fd);
+  }
+
+  if (campo !== "" || linha.length) {
+    const registro = entregar();
+    if (registro) yield registro;
+  }
+}
+
+/**
+ * O que é aquele `number`.
+ *
+ * "grupo" é o resto de um grupo do WhatsApp: jid no formato
+ * `<numero>-<timestamp>`, às vezes com um sufixo `__deleted__<id>` que o CRM de
+ * origem colava ao apagar. Grupo não existe na Cloud API (doc da Meta, e a
+ * seção de Coexistência do CLAUDE.md), então importar isso criaria um contato
+ * com o qual ninguém consegue conversar, a partir de um identificador que já
+ * vinha corrompido.
+ */
+export const classificarNumero = (
+  numero: string
+): "telefone" | "grupo" | "outro" => {
+  const valor = String(numero || "").trim();
+  if (!valor) return "outro";
+  if (valor.indexOf("__deleted__") >= 0 || valor.indexOf("-") >= 0) {
+    return "grupo";
+  }
+  if (/^\d{11,20}$/.test(valor)) return "telefone";
+  return "outro";
+};
+
+/**
+ * A escala de `ack` da origem é a mesma daqui em 1..4 — as duas descendem do
+ * Baileys. A única diferença é a FALHA: lá é `-1`, aqui é `0` (ver "A escala de
+ * ack é UMA" no CLAUDE.md). Recebida é sempre 0, como o resto do sistema faz.
+ *
+ * Não se inventa `failureReason` para as falhas: o backup não traz o motivo, e
+ * a tela desenha o bloqueio vermelho sem ele — a mesma regra que já valia para
+ * toda falha anterior a 2026-08-17.
+ */
+export const ackDoBackup = (ack: string, fromMe: boolean): number => {
+  if (!fromMe) return 0;
+  const valor = Number(ack);
+  if (!Number.isFinite(valor)) return 0;
+  if (valor < 0) return 0;
+  if (valor > 5) return 5;
+  return valor;
+};
+
+const TIPOS_DE_IMAGEM = ["image", "sticker", "image/jpeg", "image/png"];
+const TIPOS_DE_VIDEO = ["video", "video/mp4"];
+const TIPOS_DE_AUDIO = ["audio", "audio/ogg", "audio/mpeg", "ptt"];
+
+/**
+ * Traduz o `mediaType` da origem para o que o `MessagesList` sabe desenhar:
+ * `image`, `audio`, `video`; qualquer outra coisa com arquivo vira anexo para
+ * baixar, e sem arquivo vira `conversation` (texto puro).
+ *
+ * Figurinha entra como imagem, igual ao webhook oficial já faz — a tela não tem
+ * caso para "sticker" e o balão sairia vazio.
+ */
+export const tipoDeMidia = (mediaType: string, temArquivo: boolean): string => {
+  const tipo = String(mediaType || "").toLowerCase();
+  if (!temArquivo) return "conversation";
+  if (TIPOS_DE_IMAGEM.indexOf(tipo) >= 0) return "image";
+  if (TIPOS_DE_VIDEO.indexOf(tipo) >= 0) return "video";
+  if (TIPOS_DE_AUDIO.indexOf(tipo) >= 0) return "audio";
+  return tipo || "application";
+};
+
+/**
+ * O CRM de origem gravava a resposta do servidor mesmo quando o download
+ * falhava, e batizava o arquivo pelo `content-type` que voltou. O resultado são
+ * milhares de "vídeos" com extensão `.html-charsetutf-8` que, sondados um a um,
+ * respondem `text/html` — são páginas de erro.
+ *
+ * Baixar isso encheria a conversa de balões de vídeo que não tocam. Tratá-los
+ * como mídia perdida é mais honesto, e evita gigabytes de download inútil.
+ */
+export const ehArquivoDeErro = (url: string): boolean =>
+  /\.html?[-.]?charset/i.test(String(url || ""));
+
+/**
+ * O nome com que o arquivo é gravado em `public/`.
+ *
+ * **Na raiz de `public/`, nunca em subpasta**: o getter de `Message.mediaUrl`
+ * monta a URL a partir do nome puro, e arquivo em subpasta some da tela sem
+ * erro nenhum (CLAUDE.md, seção da O.S.).
+ *
+ * O nome ganha um prefixo do hash da URL porque o nome de origem se repete
+ * entre pastas do storage antigo: sem isso um arquivo sobrescreveria o outro, e
+ * a imagem de uma conversa apareceria dentro de outra.
+ */
+export const nomeDoArquivo = (url: string): string => {
+  const ultimo = String(url).split("/").pop() || "arquivo";
+  let bruto: string;
+  try {
+    bruto = decodeURIComponent(ultimo);
+  } catch (erro) {
+    bruto = ultimo;
+  }
+  const limpo = bruto.replace(/[^\w.-]/g, "_").slice(-80);
+  const hash = crypto.createHash("sha1").update(url).digest("hex").slice(0, 8);
+  return `hist-${hash}-${limpo}`;
+};
+
+/**
+ * Id da mensagem que veio sem id no backup.
+ *
+ * Determinístico de propósito: um `uuid` faria cada rodada gravar as mesmas
+ * mensagens de novo, e a segunda importação duplicaria justamente as linhas que
+ * não têm como ser reconhecidas pela chave primária.
+ */
+export const idSintetico = (
+  linha: Pick<LinhaDoBackup, "ticket_id" | "createdAt" | "fromMe" | "body">,
+  companyId: number
+): string => {
+  const semente = [
+    companyId,
+    linha.ticket_id,
+    linha.createdAt,
+    linha.fromMe,
+    linha.body
+  ].join("|");
+  return `import-${crypto.createHash("sha1").update(semente).digest("hex")}`;
+};
+
+/**
+ * O CRM de origem escrevia a assinatura do atendente no começo do corpo — o
+ * nome entre asteriscos, dois pontos, e o texto na linha seguinte. É a única
+ * autoria que existe neste arquivo, e nenhum daqueles nomes é usuário deste CRM.
+ *
+ * Por isso o corpo fica COMO ESTÁ (o nome continua legível na conversa) e a
+ * mensagem é marcada só como `user`, que o selo lê como "respondida por uma
+ * pessoa, pelo CRM". É exatamente o que se sabe: vincular um `userId` sem o
+ * nome cadastrado apontaria para a pessoa errada.
+ */
+export const temAssinaturaDeAtendente = (body: string): boolean =>
+  /^\*[^*\n]{1,60}\*:\n/.test(String(body || ""));

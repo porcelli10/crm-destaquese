@@ -27,6 +27,12 @@ export const messageTimesCtes = (filteredCte = "filtered"): string => `
              min(m."createdAt") FILTER (WHERE m."fromMe")     AS first_out
       FROM "Messages" m
       JOIN ${filteredCte} f ON f."id" = m."ticketId"
+      -- Conversa importada de outro sistema é ANEXADA ao atendimento real do
+      -- contato, então ela entra aqui com data anterior à criação do ticket e
+      -- vence os dois min(). O tempo de resposta passaria a ser o de uma
+      -- conversa de meses atrás, carimbada no dia em que o ticket nasceu.
+      -- Tickets."importedHistory" não cobre este caso: o ticket é real.
+      WHERE NOT m."importedHistory"
       GROUP BY m."ticketId"
     ),
     resp AS (
