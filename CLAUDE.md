@@ -1327,6 +1327,67 @@ foi tocado.
 
 ---
 
+## Kanban: a coluna monta 20 cards por vez (2026-08-18)
+
+`GET /ticket/kanban` **não pagina, de propósito** — o quadro precisa de todos os
+cards para distribuí-los nas colunas, e uma contagem de coluna que só conta o
+que foi baixado seria pior do que lenta: seria errada. Quem pagina é a TELA.
+
+### O que foi medido, na IBTECH (empresa 9)
+
+| | |
+|---|---|
+| Cards na resposta | **6.522** |
+| Desses, em alguma coluna do pipeline | **485** |
+| Fechados **sem** coluna, empilhados na coluna padrão | **5.502** (84%) |
+| Tempo do banco | **31 ms** |
+| Payload (campos do card + contato) | ~1,8 MB, já comprimido pelo `compression()` |
+
+**O banco não é o gargalo e a rede já está comprimida.** O custo é montar 6.522
+componentes de card, cada um com a fiação de arrastar-e-soltar do `smooth-dnd`,
+antes de a tela aparecer.
+
+### Duas camadas diferentes, e as duas são necessárias
+
+1. **`CardSobRolagem`** adia o CONTEÚDO do card (IntersectionObserver, 300px de
+   margem). Já existia.
+2. **`onLaneScroll`** (novo) adia o CARD. O `react-trello` aceita
+   `onLaneScroll(page, laneId)`, anexa o que a promessa devolver e avança a
+   página da coluna sozinho (`paginateLane`).
+
+A primeira não resolve a segunda: mesmo com o conteúdo adiado, a biblioteca
+montava um componente por ticket. Com `CARDS_POR_PAGINA = 20`, o quadro nasce
+com ~20 cards por coluna em vez de 5.502 numa só.
+
+### Nada é escondido
+
+Foi a decisão do Fabio quando perguntei se dava para cortar os 5.502 fechados
+sem coluna: **não mexer no que aparece**. Então:
+
+- os tickets já estão **todos em memória** — `onLaneScroll` não faz requisição
+  nenhuma, só transforma mais um pedaço da lista em card;
+- a **contagem no cabeçalho e a soma de valores são as do total**, não as do
+  que foi montado;
+- a **busca continua varrendo a lista inteira** (ela é local, sobre os cards
+  carregados) e refaz as colunas com o resultado.
+
+### Detalhes que não são preferência
+
+- **20 e não 10**: a coluna precisa nascer com rolagem para o `onLaneScroll`
+  ter o que disparar. E não 50, senão a coluna padrão da IBTECH volta a montar
+  centenas de cards no primeiro quadro.
+- **`ticketsPorColuna` e `construirCard` são `ref`, não estado.** Mudá-los não
+  deve redesenhar o quadro — quem redesenha é o `setFile`. Em estado, cada
+  reconstrução custaria um segundo render.
+- **`currentPage: 1` explícito em cada coluna**: o `Lane` do react-trello lê a
+  página das props, e sem ela a primeira rolagem pediria a página errada.
+- **A altura da coluna vem do QUADRO** (`boardWrapRef`), não do conteúdo — por
+  isso montar menos cards não encolhe a coluna nem provoca laço de "encolheu,
+  carregou mais, cresceu".
+- `onLaneScroll` devolvendo `[]` é o fim da coluna. A biblioteca não avança a
+  página nesse caso, então ela pode repetir o pedido numa rolagem seguinte —
+  inofensivo, porque não há requisição por trás.
+
 ## Kanban — conversar com o lead sem sair do quadro (2026-08-13)
 
 Botão **"Conversar"** no card (e no modal de detalhes) abre

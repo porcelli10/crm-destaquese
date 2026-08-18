@@ -1,4 +1,11 @@
-import React, { useState, useEffect, useContext, useRef, useMemo } from "react";
+import React, {
+  useState,
+  useEffect,
+  useContext,
+  useRef,
+  useMemo,
+  useCallback,
+} from "react";
 import { makeStyles, useTheme } from "@material-ui/core/styles";
 import Tag from "../../components/Tag";
 import api from "../../services/api";
@@ -59,6 +66,26 @@ const DEFAULT_CARD_FIELDS = {
   customFields: true,
   lastMessage: false,
 };
+
+/*
+ * Quantos cards cada coluna monta de uma vez.
+ *
+ * O `CardSobRolagem` logo abaixo adia o CONTEÚDO do card, mas o react-trello
+ * ainda monta um componente de card — com toda a fiação de arrastar-e-soltar do
+ * smooth-dnd — para cada ticket que entra na coluna. Medido em 2026-08-18, a
+ * IBTECH manda 6.522 cards numa resposta só, 5.502 deles empilhados na coluna
+ * padrão: 6.522 componentes montados antes de a tela aparecer.
+ *
+ * Com a paginação, a coluna nasce com 20 e busca mais ao chegar no fim da
+ * rolagem (`onLaneScroll`). Nada é escondido — os tickets já estão todos em
+ * memória, a contagem no cabeçalho é a do total e a busca varre a lista
+ * inteira. O que muda é QUANDO o nó de DOM é criado.
+ *
+ * 20 e não 10 porque a coluna precisa nascer com rolagem para o
+ * `onLaneScroll` ter o que disparar; e não 50 porque aí a coluna padrão da
+ * IBTECH voltaria a montar centenas de cards no primeiro quadro.
+ */
+const CARDS_POR_PAGINA = 20;
 
 /**
  * Monta o conteúdo do card só quando ele chega perto da tela.
@@ -514,6 +541,16 @@ const Kanban = () => {
   // meta por coluna (total R$ e contagem) para o header
   const laneMetaRef = useRef({});
 
+  /*
+   * Os tickets de cada coluna, inteiros, e o construtor de card do último
+   * `popularCards`. É deles que sai a próxima página quando o usuário rola uma
+   * coluna — em `ref` e não em estado porque mudar isto NÃO deve redesenhar o
+   * quadro: quem redesenha é o `setFile`, e um estado aqui provocaria um
+   * segundo render a cada reconstrução.
+   */
+  const ticketsPorColuna = useRef({});
+  const construirCard = useRef(null);
+
   const handleSaveValue = async () => {
     setSavingValue(true);
     try {
@@ -945,12 +982,25 @@ const Kanban = () => {
       },
     };
 
+    /*
+     * A coluna guarda TODOS os seus tickets, mas só os primeiros viram card
+     * agora. O resto entra conforme o usuário rola aquela coluna
+     * (`onLaneScroll`).
+     *
+     * Nada é escondido: a contagem no cabeçalho e a soma de valores continuam
+     * sendo as do total, e a busca continua varrendo a lista inteira. O que
+     * muda é só QUANDO o nó de DOM é criado.
+     */
+    ticketsPorColuna.current = { lane0: filteredTickets };
+    construirCard.current = buildCard;
+
     const lanes = [
       {
         id: "lane0",
         title: i18n.t("kanban.open"),
         label: filteredTickets.length.toString(),
-        cards: filteredTickets.map(buildCard),
+        cards: filteredTickets.slice(0, CARDS_POR_PAGINA).map(buildCard),
+        currentPage: 1,
         style: {
           backgroundColor: tom.coluna,
           borderTop: `3px solid ${tom.valor}`,
@@ -970,11 +1020,14 @@ const Kanban = () => {
           count: tagsTickets.length,
         };
 
+        ticketsPorColuna.current[tag.id.toString()] = tagsTickets;
+
         return {
           id: tag.id.toString(),
           title: tag.name,
           label: tagsTickets.length.toString(),
-          cards: tagsTickets.map(buildCard),
+          cards: tagsTickets.slice(0, CARDS_POR_PAGINA).map(buildCard),
+          currentPage: 1,
           style: {
             backgroundColor: tom.coluna,
             borderTop: `3px solid ${tag.color || tom.fraco}`,
@@ -988,6 +1041,29 @@ const Kanban = () => {
     laneMetaRef.current = laneMeta;
     setFile({ lanes });
   };
+
+  /**
+   * A coluna chegou ao fim da rolagem e quer a próxima página de cards.
+   *
+   * O `react-trello` chama isto com a página SEGUINTE (a primeira já veio
+   * montada, então a chamada inicial pede a 2) e anexa o que a promessa
+   * devolver. Como os tickets já estão todos em memória, não há requisição
+   * nenhuma aqui — é só transformar mais um pedaço em card.
+   *
+   * Devolver `[]` faz a biblioteca parar de pedir naquela coluna, que é
+   * exatamente o que deve acontecer quando ela acabou.
+   */
+  const handleLaneScroll = useCallback((page, laneId) => {
+    const todos = ticketsPorColuna.current[laneId] || [];
+    const construir = construirCard.current;
+
+    if (!construir) return Promise.resolve([]);
+
+    const inicio = (page - 1) * CARDS_POR_PAGINA;
+    return Promise.resolve(
+      todos.slice(inicio, inicio + CARDS_POR_PAGINA).map(construir)
+    );
+  }, []);
 
   const handleCardClick = (uuid) => {
     history.push("/tickets/" + uuid);
@@ -1204,6 +1280,7 @@ const Kanban = () => {
           cardDraggable
           onCardMoveAcrossLanes={handleCardMove}
           handleLaneDragEnd={handleLaneMove}
+          onLaneScroll={handleLaneScroll}
           components={{ LaneHeader: CustomLaneHeader }}
           style={{ backgroundColor: "transparent", height: "100%" }}
         />
