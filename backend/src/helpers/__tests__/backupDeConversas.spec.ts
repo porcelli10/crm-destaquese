@@ -9,6 +9,8 @@ import path from "path";
 import {
   lerCsv,
   classificarNumero,
+  agruparPorIdentidade,
+  grafiasPossiveis,
   ackDoBackup,
   tipoDeMidia,
   ehArquivoDeErro,
@@ -131,6 +133,61 @@ describe("classificarNumero", () => {
     expect(classificarNumero("   ")).toBe("outro");
     expect(classificarNumero("abc")).toBe("outro");
     expect(classificarNumero("5511")).toBe("outro");
+  });
+});
+
+describe("agruparPorIdentidade", () => {
+  /*
+   * O índice único de `Contacts` é `(number, companyId)`: as duas grafias do
+   * mesmo celular passam as duas, viram duas pessoas e a conversa do cliente
+   * racha em duas. Foi esse defeito que obrigou a mesclar 43 pares à mão em
+   * 2026-07-17 — e no backup real são 20 pares dentro do próprio arquivo.
+   */
+  it("junta as duas grafias do mesmo celular numa identidade só", () => {
+    const mapa = agruparPorIdentidade(["559233008264", "5592933008264"]);
+    expect(mapa.get("559233008264")).toBe(mapa.get("5592933008264"));
+  });
+
+  it("prefere a grafia SEM o nono dígito, que é como a base está gravada", () => {
+    const mapa = agruparPorIdentidade(["5592933008264", "559233008264"]);
+    expect(mapa.get("5592933008264")).toBe("559233008264");
+  });
+
+  it("não depende da ordem em que os números aparecem no arquivo", () => {
+    const a = agruparPorIdentidade(["5592933008264", "559233008264"]);
+    const b = agruparPorIdentidade(["559233008264", "5592933008264"]);
+    expect(a.get("559233008264")).toBe(b.get("559233008264"));
+    expect(a.get("5592933008264")).toBe(b.get("5592933008264"));
+  });
+
+  it("NÃO funde pessoas diferentes", () => {
+    const mapa = agruparPorIdentidade(["559233008264", "559233008265"]);
+    expect(mapa.get("559233008264")).not.toBe(mapa.get("559233008265"));
+  });
+
+  it("deixa em paz o que não é celular brasileiro", () => {
+    const igsid = "17841449794283839";
+    const mapa = agruparPorIdentidade([igsid, "351912345678"]);
+    expect(mapa.get(igsid)).toBe(igsid);
+    expect(mapa.get("351912345678")).toBe("351912345678");
+  });
+});
+
+describe("grafiasPossiveis", () => {
+  /*
+   * A busca no banco tem de perguntar pelas duas grafias. Perguntando só pela
+   * do arquivo, o contato gravado na outra não é encontrado — e um segundo
+   * contato nasce para a mesma pessoa.
+   */
+  it("pergunta pelas duas grafias de cada número", () => {
+    const grafias = grafiasPossiveis(["559233008264"]);
+    expect(grafias).toContain("559233008264");
+    expect(grafias).toContain("5592933008264");
+  });
+
+  it("não repete grafia quando os números do arquivo são variantes um do outro", () => {
+    const grafias = grafiasPossiveis(["559233008264", "5592933008264"]);
+    expect(grafias).toHaveLength(2);
   });
 });
 

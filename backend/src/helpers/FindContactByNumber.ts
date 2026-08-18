@@ -2,23 +2,13 @@ import { Op } from "sequelize";
 import Contact from "../models/Contact";
 import Ticket from "../models/Ticket";
 import { logger } from "../utils/logger";
+import { brazilianNumberVariants } from "./numeroBrasileiro";
 
-// Celulares do Brasil (55 + DDD) chegam ora COM o 9º dígito (13 dígitos), ora
-// SEM (12) — o WhatsApp omite o 9 no jid de vários DDDs (ex.: 92, 97). Geramos
-// as duas variantes para casar o contato existente independente do formato. Só
-// afeta números 55 do tamanho certo; números com os últimos 8 dígitos diferentes
-// geram variantes diferentes, então nunca funde pessoas distintas.
-export const brazilianNumberVariants = (n: string): string[] => {
-  const ddd = n.slice(2, 4);
-  const rest = n.slice(4);
-  if (/^55\d{11}$/.test(n) && rest.startsWith("9")) {
-    return [n, `55${ddd}${rest.slice(1)}`]; // com 9 → também sem 9
-  }
-  if (/^55\d{10}$/.test(n)) {
-    return [n, `55${ddd}9${rest}`]; // sem 9 → também com 9
-  }
-  return [n];
-};
+// A regra do 9º dígito mora em `helpers/numeroBrasileiro`, para quem só precisa
+// dela não carregar os models junto. Reexportada aqui porque é daqui que o resto
+// do sistema sempre a importou — mover o import de cinco arquivos não traria
+// nada e arriscaria esquecer um.
+export { brazilianNumberVariants };
 
 /**
  * Busca um contato pelo número tolerando o 9º dígito (celular do Brasil), a

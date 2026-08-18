@@ -12,6 +12,7 @@
 import fs from "fs";
 import crypto from "crypto";
 import { StringDecoder } from "string_decoder";
+import { brazilianNumberVariants } from "./numeroBrasileiro";
 
 /** Uma linha do CSV, com os nomes de coluna que o arquivo traz. */
 export interface LinhaDoBackup {
@@ -127,6 +128,60 @@ export const classificarNumero = (
   if (/^\d{11,20}$/.test(valor)) return "telefone";
   return "outro";
 };
+
+/**
+ * Junta as duas grafias do mesmo celular numa identidade só, e devolve
+ * `número → número canônico`.
+ *
+ * **É a única defesa contra contato duplicado nesta importação.** O índice
+ * único de `Contacts` é `(number, companyId)`, então `559233008264` e
+ * `5592933008264` passam os dois: viram duas pessoas, e a conversa do mesmo
+ * cliente racha em duas — exatamente o defeito que já custou uma mesclagem de
+ * 43 pares em 2026-07-17.
+ *
+ * Medido no backup do Igor - IBTECH: **20 pares** dentro do próprio arquivo, e
+ * mais 6 números que só casam com um contato existente pela variante.
+ *
+ * A regra do 9º dígito não é reescrita aqui — vem de `numeroBrasileiro`, a
+ * mesma que o `CreateOrUpdateContactService` usa desde 2026-07-17. Duas
+ * implementações divergiriam justamente nos números em que discordassem, sem
+ * erro em lugar nenhum.
+ *
+ * A lista é ordenada antes de agrupar para o resultado não depender da ordem do
+ * arquivo: assim a grafia canônica é sempre a mesma entre uma rodada e outra —
+ * e, na prática, é a **sem o 9**, que é como 98% dos contatos desta base já
+ * estão gravados.
+ */
+export const agruparPorIdentidade = (
+  numeros: string[]
+): Map<string, string> => {
+  const canonicoPorNumero = new Map<string, string>();
+  const canonicoPorVariante = new Map<string, string>();
+
+  Array.from(new Set(numeros))
+    .sort()
+    .forEach(numero => {
+      const variantes = brazilianNumberVariants(numero);
+      const jaVisto = variantes
+        .map(v => canonicoPorVariante.get(v))
+        .find(Boolean);
+      const canonico = jaVisto || numero;
+      canonicoPorNumero.set(numero, canonico);
+      variantes.forEach(v => {
+        if (!canonicoPorVariante.has(v)) canonicoPorVariante.set(v, canonico);
+      });
+    });
+
+  return canonicoPorNumero;
+};
+
+/**
+ * Todas as grafias sob as quais um contato já pode estar gravado no banco.
+ * É por elas que a busca pergunta, senão o número sem o 9 não acha o contato
+ * que foi criado com ele.
+ */
+export const grafiasPossiveis = (numeros: string[]): string[] =>
+  Array.from(new Set(numeros.flatMap(n => brazilianNumberVariants(n))));
 
 /**
  * A escala de `ack` da origem é a mesma daqui em 1..4 — as duas descendem do

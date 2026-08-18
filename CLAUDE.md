@@ -808,7 +808,33 @@ como estavam: a lista de atendimentos ordena por `updatedAt`, e mexer nele
 faria milhares de tickets antigos pularem para o topo. Contato sem ticket ganha
 um `closed` com `importedHistory: true`.
 
-### Sete decisões que não são preferência
+### O 9º dígito é a ÚNICA via de contato duplicado aqui
+
+O índice único de `Contacts` é `(number, companyId)`, então `559233008264` e
+`5592933008264` — a mesma pessoa — passam os dois: viram dois contatos e a
+conversa racha em duas. É o defeito que obrigou a mesclar 43 pares à mão em
+2026-07-17.
+
+`agruparPorIdentidade` junta as duas grafias numa identidade só **antes** de
+procurar contato, e a busca no banco pergunta por **todas as grafias**
+(`grafiasPossiveis`) — perguntar só pela do arquivo não acha o contato gravado
+na outra, e cria um segundo. A regra do 9º dígito não é reescrita: vem de
+`helpers/numeroBrasileiro`, a mesma que o `CreateOrUpdateContactService` usa.
+
+> Ela foi **extraída** de `FindContactByNumber` para um arquivo próprio, porque
+> aquele importa os models `Contact` e `Ticket` — quem só precisa da regra
+> carregaria o Sequelize inteiro. `FindContactByNumber` a reexporta, então os
+> cinco arquivos que já a importavam de lá não mudaram.
+
+Medido no backup do Igor - IBTECH: **19 grafias fundidas** dentro do próprio
+arquivo (15.904 números → 15.885 identidades), e mais 6 números que só casam
+com um contato existente pela variante.
+
+A grafia canônica é a **sem o 9**, e a lista é ordenada antes de agrupar para o
+resultado não depender da ordem do arquivo. Não é gosto: 6.396 dos 6.509
+contatos daquela empresa já estão gravados assim.
+
+### Oito decisões que não são preferência
 
 1. **A falha do `ack` é `-1` lá e `0` aqui.** O resto da escala é igual (as duas
    descendem do Baileys). Errar isso pinta de entregue mensagem que a operadora
@@ -832,6 +858,7 @@ um `closed` com `importedHistory: true`.
    sobrescreveria o outro: a imagem de uma conversa apareceria dentro de outra.
 7. **A fase de download é retomável**: arquivo que já está no disco não é
    buscado de novo. São gigabytes, e uma queda no meio não pode custar tudo.
+8. **As duas grafias do 9º dígito viram um contato só** — ver a seção acima.
 
 ### O que o backup do Igor - IBTECH ensinou sobre esses arquivos
 

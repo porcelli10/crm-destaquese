@@ -61,6 +61,8 @@ import { MIDIA_NAO_SINCRONIZADA } from "../services/WABAServices/GravarMensagemD
 import {
   lerCsv,
   classificarNumero,
+  agruparPorIdentidade,
+  grafiasPossiveis,
   ackDoBackup,
   tipoDeMidia,
   ehArquivoDeErro,
@@ -68,6 +70,7 @@ import {
   idSintetico,
   temAssinaturaDeAtendente
 } from "../helpers/backupDeConversas";
+import { brazilianNumberVariants } from "../helpers/numeroBrasileiro";
 
 const argumentos = process.argv.slice(2);
 const arquivo = argumentos[0];
@@ -241,26 +244,57 @@ const executar = async (): Promise<void> => {
   console.log(`  arquivos de mídia a buscar:    ${midias.size}`);
   console.log(`  mídia já nascida morta:        ${contagem.midiaNascidaMorta}`);
 
+  /* --- identidades: as duas grafias do 9º dígito são a MESMA pessoa --- */
+
+  const canonico = agruparPorIdentidade(Array.from(porNumero.keys()));
+  const porIdentidade = new Map<string, { primeira: string; n: number }>();
+  let grafiasFundidas = 0;
+
+  for (const [numero, faixa] of porNumero) {
+    const chave = canonico.get(numero) as string;
+    const atual = porIdentidade.get(chave);
+    if (!atual) {
+      porIdentidade.set(chave, { primeira: faixa.primeira, n: faixa.n });
+    } else {
+      grafiasFundidas += 1;
+      if (faixa.primeira < atual.primeira) atual.primeira = faixa.primeira;
+      atual.n += faixa.n;
+    }
+  }
+
+  console.log(`  identidades (9º dígito juntado): ${porIdentidade.size}`);
+  console.log(`  grafias fundidas:                ${grafiasFundidas}`);
+
   /* --- fase A: contatos ------------------------------------------- */
 
-  const numeros = Array.from(porNumero.keys());
-  const contatoPorNumero = new Map<string, number>();
+  const identidades = Array.from(porIdentidade.keys());
+  const contatoPorIdentidade = new Map<string, number>();
 
   const relerContatos = async (lista: string[]): Promise<void> => {
-    for (let i = 0; i < lista.length; i += 500) {
+    // Pergunta por TODAS as grafias: um número sem o 9 não acha, por igualdade,
+    // o contato que já está gravado com ele — e criaria uma segunda pessoa.
+    const grafias = grafiasPossiveis(lista);
+    const idPorGrafia = new Map<string, number>();
+    for (let i = 0; i < grafias.length; i += 500) {
       const achados = await Contact.findAll({
-        where: { companyId, number: { [Op.in]: lista.slice(i, i + 500) } },
+        where: { companyId, number: { [Op.in]: grafias.slice(i, i + 500) } },
         attributes: ["id", "number"]
       });
-      achados.forEach(c => contatoPorNumero.set(c.number, c.id));
+      achados.forEach(c => idPorGrafia.set(c.number, c.id));
     }
+    lista.forEach(identidade => {
+      const achado = brazilianNumberVariants(identidade)
+        .map(v => idPorGrafia.get(v))
+        .find(Boolean);
+      if (achado) contatoPorIdentidade.set(identidade, achado);
+    });
   };
 
-  await relerContatos(numeros);
-  const contatosNovos = numeros.filter(n => !contatoPorNumero.has(n));
+  await relerContatos(identidades);
+  const contatosNovos = identidades.filter(n => !contatoPorIdentidade.has(n));
 
   console.log("\n=== fase A: contatos ===");
-  console.log(`  já existem: ${contatoPorNumero.size}`);
+  console.log(`  já existem: ${contatoPorIdentidade.size}`);
   console.log(
     `  a criar:    ${contatosNovos.length} (o backup não traz nome; entra o número)`
   );
@@ -292,12 +326,12 @@ const executar = async (): Promise<void> => {
 
   /* --- fase B: atendimentos --------------------------------------- */
 
-  const ticketPorNumero = new Map<string, number>();
+  const ticketPorIdentidade = new Map<string, number>();
   let ticketsReaproveitados = 0;
   let ticketsCriados = 0;
 
-  for (const [numero, faixa] of porNumero) {
-    const contactId = contatoPorNumero.get(numero);
+  for (const [numero, faixa] of porIdentidade) {
+    const contactId = contatoPorIdentidade.get(numero);
     if (!contactId) {
       // Só acontece na simulação, onde o contato ainda não foi criado.
       ticketsCriados += 1;
@@ -316,7 +350,7 @@ const executar = async (): Promise<void> => {
     });
 
     if (existente) {
-      ticketPorNumero.set(numero, existente.id);
+      ticketPorIdentidade.set(numero, existente.id);
       ticketsReaproveitados += 1;
       continue;
     }
@@ -340,7 +374,7 @@ const executar = async (): Promise<void> => {
       } as any,
       { silent: true }
     );
-    ticketPorNumero.set(numero, novo.id);
+    ticketPorIdentidade.set(numero, novo.id);
   }
 
   console.log("\n=== fase B: atendimentos ===");
@@ -453,8 +487,13 @@ const executar = async (): Promise<void> => {
     if (corte && linha.createdAt >= corte) continue;
     if (classificarNumero(linha.number) !== "telefone") continue;
 
-    const ticketId = ticketPorNumero.get(linha.number);
-    const contactId = contatoPorNumero.get(linha.number);
+    // As duas grafias do 9º dígito caem na MESMA identidade — e, por isso, no
+    // mesmo contato e no mesmo atendimento.
+    const identidade = canonico.get(linha.number);
+    const ticketId = identidade ? ticketPorIdentidade.get(identidade) : undefined;
+    const contactId = identidade
+      ? contatoPorIdentidade.get(identidade)
+      : undefined;
     if (!ticketId || !contactId) {
       resumo.puladasSemTicket += 1;
       continue;
