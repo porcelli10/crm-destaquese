@@ -136,10 +136,22 @@ const SearchProductsForAgentService = async ({
         };
       })
     },
-    // Quem tem em estoque primeiro: se há duas telas parecidas e só uma está
-    // disponível, é ela que interessa ao cliente agora.
+    /*
+     * Quem tem em estoque primeiro: se há duas telas parecidas e só uma está
+     * disponível, é ela que interessa ao cliente agora.
+     *
+     * Empatados no saldo local (quase sempre em zero, nesta base), desempata
+     * quem tem na OUTRA unidade — "não tenho aqui, mas trago" é uma resposta
+     * melhor do que "não tenho", e sem isto a peça transferível se perdia
+     * abaixo do teto de 10 resultados.
+     *
+     * `NULLS LAST` explícito porque no Postgres o padrão do `DESC` é NULLS
+     * FIRST: sem ele, produto NUNCA consultado (coluna nula) subiria na frente
+     * de quem comprovadamente tem 8 na outra loja.
+     */
     order: [
       ["stock", "DESC"],
+      Sequelize.literal('"stockOtherUnits" DESC NULLS LAST'),
       ["name", "ASC"]
     ],
     limit: teto
@@ -181,14 +193,36 @@ const SearchProductsForAgentService = async ({
     // Serviço não tem prateleira: mão de obra nunca está "em falta".
     const disponivel = produto.type === "servico" || saldo > 0;
 
-    const fora = porUnidade.get(produto.id);
     /*
-     * Só afirma sobre a outra unidade quando há número. Sem integração, com a
-     * cota estourada ou com produto que não existe lá, o campo simplesmente
-     * não vem — o agente não deve dizer "não tem em outra unidade" quando o
-     * que houve foi não ter conseguido perguntar.
+     * O saldo das outras unidades vem de DOIS lugares, nesta ordem:
+     *
+     * 1. a consulta ao vivo, quando este produto foi um dos (no máximo três)
+     *    zerados que valeu a pena perguntar agora;
+     * 2. a coluna `stockOtherUnits`, preenchida pelo job das 3h.
+     *
+     * A coluna é o que faz o número sair para TODOS os resultados, e não só
+     * para os três consultados: ela não custa chamada nenhuma. Antes disto, o
+     * agente recebia a informação para três produtos e ficava mudo sobre os
+     * outros sete da mesma resposta — o que lia como "esse não tem em lugar
+     * nenhum", quando na verdade ninguém tinha perguntado.
      */
-    const temFora = fora && fora.outras !== null;
+    const aoVivo = porUnidade.get(produto.id);
+
+    const foraDaUnidade =
+      aoVivo && aoVivo.outras !== null
+        ? aoVivo.outras
+        : produto.stockOtherUnits === null ||
+          produto.stockOtherUnits === undefined
+        ? null
+        : numero(produto.stockOtherUnits);
+
+    /*
+     * Só afirma sobre a outra unidade quando há número. Produto nunca
+     * consultado (coluna nula, e não sorteado para a consulta ao vivo) não
+     * ganha o campo: o agente não deve dizer "não tem em outra unidade"
+     * quando o que houve foi ninguém ter perguntado.
+     */
+    const temFora = foraDaUnidade !== null && produto.type !== "servico";
 
     return {
       name: produto.name,
@@ -207,7 +241,7 @@ const SearchProductsForAgentService = async ({
 
       ...(temFora
         ? {
-            availableOtherUnits: numero(fora!.outras) > 0,
+            availableOtherUnits: numero(foraDaUnidade) > 0,
             /*
              * O número segue a mesma régua do saldo local: só sai com
              * `quantidade=true`.
@@ -221,7 +255,9 @@ const SearchProductsForAgentService = async ({
              * campo que não existe. O nome continua saindo no painel, onde o
              * botão força consulta nova sempre.
              */
-            ...(quantidade ? { quantityOtherUnits: numero(fora!.outras) } : {})
+            ...(quantidade
+              ? { quantityOtherUnits: numero(foraDaUnidade) }
+              : {})
           }
         : {})
     };

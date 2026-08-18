@@ -220,13 +220,20 @@ describe("a busca casa como o cliente escreve", () => {
     expect(termosDaBusca()).toHaveLength(2);
   });
 
-  it("quem tem em estoque aparece primeiro", async () => {
+  it("quem tem em estoque aparece primeiro, e depois quem tem na outra unidade", async () => {
     await SearchProductsForAgentService({ whatsappId: CONEXAO, q: "tela" });
 
-    expect(mock(Product.findAll).mock.calls[0][0].order).toEqual([
-      ["stock", "DESC"],
-      ["name", "ASC"]
-    ]);
+    const [local, outra, nome] = mock(Product.findAll).mock.calls[0][0].order;
+
+    expect(local).toEqual(["stock", "DESC"]);
+    expect(nome).toEqual(["name", "ASC"]);
+
+    /*
+     * `NULLS LAST` explícito: no Postgres o padrão do DESC é NULLS FIRST, e
+     * sem ele produto NUNCA consultado subiria na frente de quem
+     * comprovadamente tem saldo na outra loja.
+     */
+    expect(String(outra.val)).toBe('"stockOtherUnits" DESC NULLS LAST');
   });
 
   it("produto inativo não aparece", async () => {
@@ -426,5 +433,135 @@ describe("o saldo das outras unidades", () => {
     });
 
     expect(item.availableOtherUnits).toBe(false);
+  });
+});
+
+describe("o saldo das outras unidades vem da COLUNA, sem gastar chamada", () => {
+  /*
+   * A correção que mais muda a resposta do agente: antes, só os (no máximo)
+   * três zerados consultados ao vivo tinham a informação, e os outros sete da
+   * mesma resposta vinham mudos — o que o agente lia como "não tem em lugar
+   * nenhum", quando ninguém tinha perguntado. A coluna é preenchida pelo job
+   * das 3h e não custa chamada.
+   */
+  it("produto COM saldo local também informa a outra unidade", async () => {
+    mock(Product.findAll).mockResolvedValue([
+      produto({ id: 1, stock: 3, stockOtherUnits: 8 })
+    ]);
+
+    const [item] = await SearchProductsForAgentService({
+      whatsappId: CONEXAO,
+      q: "tela",
+      quantidade: true
+    });
+
+    // Não foi consultado ao vivo: tem saldo aqui, a resposta não mudaria.
+    expect(mock(ConsultarOutrasUnidadesService)).not.toHaveBeenCalled();
+    expect(item.available).toBe(true);
+    expect(item.availableOtherUnits).toBe(true);
+    expect(item.quantityOtherUnits).toBe(8);
+  });
+
+  it("passa do teto de 3: o quarto zerado ainda informa, pela coluna", async () => {
+    mock(Product.findAll).mockResolvedValue([
+      produto({ id: 1, stock: 0, stockOtherUnits: 1 }),
+      produto({ id: 2, stock: 0, stockOtherUnits: 2 }),
+      produto({ id: 3, stock: 0, stockOtherUnits: 3 }),
+      produto({ id: 4, stock: 0, stockOtherUnits: 4 })
+    ]);
+
+    const itens = await SearchProductsForAgentService({
+      whatsappId: CONEXAO,
+      q: "capa",
+      quantidade: true
+    });
+
+    expect(mock(ConsultarOutrasUnidadesService)).toHaveBeenCalledTimes(3);
+    expect(itens[3].quantityOtherUnits).toBe(4);
+    expect(itens[3].availableOtherUnits).toBe(true);
+  });
+
+  it("a consulta ao vivo VENCE a coluna quando existe", async () => {
+    // A coluna pode ter horas; quem acabou de perguntar tem o número de agora.
+    mock(Product.findAll).mockResolvedValue([
+      produto({ id: 2, stock: 0, stockOtherUnits: 99 })
+    ]);
+    mock(ConsultarOutrasUnidadesService).mockResolvedValue(outras(2));
+
+    const [item] = await SearchProductsForAgentService({
+      whatsappId: CONEXAO,
+      q: "tela",
+      quantidade: true
+    });
+
+    expect(item.quantityOtherUnits).toBe(2);
+  });
+
+  it("consulta que falhou cai de volta na coluna, em vez de ficar muda", async () => {
+    /*
+     * Cota estourada não deve apagar o que já se sabia. O número da coluna é
+     * velho, mas e melhor do que silêncio — silêncio o agente lê como "não
+     * tem".
+     */
+    mock(Product.findAll).mockResolvedValue([
+      produto({ id: 2, stock: 0, stockOtherUnits: 7 })
+    ]);
+    mock(ConsultarOutrasUnidadesService).mockResolvedValue({
+      consultado: false,
+      outras: null,
+      detalhe: [],
+      motivo: "falhou"
+    });
+
+    const [item] = await SearchProductsForAgentService({
+      whatsappId: CONEXAO,
+      q: "tela",
+      quantidade: true
+    });
+
+    expect(item.quantityOtherUnits).toBe(7);
+  });
+
+  it("coluna nula continua sem afirmar nada", async () => {
+    mock(Product.findAll).mockResolvedValue([
+      produto({ id: 1, stock: 5, stockOtherUnits: null })
+    ]);
+
+    const [item] = await SearchProductsForAgentService({
+      whatsappId: CONEXAO,
+      q: "tela",
+      quantidade: true
+    });
+
+    expect(item).not.toHaveProperty("availableOtherUnits");
+    expect(item).not.toHaveProperty("quantityOtherUnits");
+  });
+
+  it("zero na coluna É uma afirmação: consultado e não tem em lugar nenhum", async () => {
+    mock(Product.findAll).mockResolvedValue([
+      produto({ id: 1, stock: 5, stockOtherUnits: 0 })
+    ]);
+
+    const [item] = await SearchProductsForAgentService({
+      whatsappId: CONEXAO,
+      q: "tela"
+    });
+
+    expect(item.availableOtherUnits).toBe(false);
+  });
+
+  it("serviço nunca fala de outra unidade", async () => {
+    // Mão de obra não fica guardada em filial.
+    mock(Product.findAll).mockResolvedValue([
+      produto({ id: 1, type: "servico", stock: 0, stockOtherUnits: 4 })
+    ]);
+
+    const [item] = await SearchProductsForAgentService({
+      whatsappId: CONEXAO,
+      q: "troca",
+      quantidade: true
+    });
+
+    expect(item).not.toHaveProperty("availableOtherUnits");
   });
 });

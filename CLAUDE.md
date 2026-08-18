@@ -2769,21 +2769,40 @@ Mesma régua do saldo local: **booleano por padrão, número só com
   "quantityOtherUnits": 8 }
 ```
 
-**O NOME da filial não sai para o agente, e isso foi decidido testando em
-produção.** Ele não é gravado (seria o mesmo número de `stockOtherUnits`
-guardado duas vezes), então vinha só nas consultas novas e desaparecia nas que
-caíam no cache de 120s: o agente diria "na Tigre Cell" numa pergunta e "em
-outra unidade" na seguinte, sem nada ter mudado. Campo que aparece e some
-conforme o cache é pior do que campo que não existe. O nome continua saindo no
-**painel**, onde o botão força consulta nova sempre.
+**O número sai para TODOS os resultados, e não só para os três consultados ao
+vivo.** Ele vem de dois lugares, nesta ordem:
 
-No painel, `POST /products/:id/other-units` (qualquer usuário logado, não só
-admin — quem está no balcão precisa responder isso) força a consulta ignorando o
-cache, e o botão fica na linha do produto na tela de Estoque.
+1. a consulta ao vivo, quando o produto foi um dos (no máximo três) zerados que
+   valeu a pena perguntar agora;
+2. a coluna `stockOtherUnits`, preenchida pelo job das 3h — **que não custa
+   chamada nenhuma**.
 
-`GET /api/v1/unidades` **não lista as filiais** — devolve os dados da própria
-unidade conectada (razão social, cidade, URL). O nome das outras só aparece
-dentro de `disponibilidade`, no detalhe do produto.
+Antes de a coluna entrar na resposta, o agente recebia a informação para três
+produtos e ficava **mudo sobre os outros sete da mesma busca** — silêncio que
+ele lê como "não tem em lugar nenhum", quando ninguém tinha perguntado.
+
+- **A consulta ao vivo vence a coluna** quando existe: a coluna pode ter horas,
+  e quem acabou de perguntar tem o número de agora.
+- **Consulta que falhou cai de volta na coluna.** Cota estourada não apaga o que
+  já se sabia; número velho é melhor do que silêncio.
+- **Coluna nula continua sem afirmar nada**, e zero continua sendo afirmação.
+- **Serviço nunca fala de outra unidade** — mão de obra não fica guardada em
+  filial.
+
+**A ordenação desempata pela outra unidade.** `stock DESC`, depois
+`stockOtherUnits DESC NULLS LAST`, depois nome. Nesta base quase tudo empata em
+zero no saldo local, e sem o desempate a peça que existe na outra loja se perdia
+abaixo do teto de 10 resultados. O `NULLS LAST` é explícito porque no Postgres o
+padrão do `DESC` é NULLS FIRST: sem ele, produto **nunca consultado** subiria na
+frente de quem comprovadamente tem 8 na outra loja.
+
+**O NOME da filial não sai para o agente**, e isso foi decidido testando em
+produção. Ele não é gravado (seria o mesmo número de `stockOtherUnits` guardado
+duas vezes), então vinha só nas consultas novas e desaparecia nas que caíam no
+cache de 120s: o agente diria "na Tigre Cell" numa pergunta e "em outra unidade"
+na seguinte, sem nada ter mudado. Campo que aparece e some conforme o cache é
+pior do que campo que não existe. O nome continua saindo no **painel**, onde o
+botão força consulta nova sempre.
 
 ### Outras cinco decisões que não são preferência
 
