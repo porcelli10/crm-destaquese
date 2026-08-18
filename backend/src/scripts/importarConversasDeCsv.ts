@@ -324,6 +324,17 @@ const executar = async (): Promise<void> => {
     await relerContatos(contatosNovos);
   }
 
+  if (simular) {
+    // O ensaio não cria contato, e sem um id de mentira aqui as mensagens
+    // deles cairiam em "puladas por falta de contato": o resumo relataria
+    // menos da metade do que a rodada real grava, que é o oposto do que uma
+    // simulação serve para fazer. Id negativo para não se confundir com id
+    // de verdade em lugar nenhum.
+    contatosNovos.forEach((numero, i) => {
+      contatoPorIdentidade.set(numero, -(i + 1));
+    });
+  }
+
   /* --- fase B: atendimentos --------------------------------------- */
 
   const ticketPorIdentidade = new Map<string, number>();
@@ -333,8 +344,16 @@ const executar = async (): Promise<void> => {
   for (const [numero, faixa] of porIdentidade) {
     const contactId = contatoPorIdentidade.get(numero);
     if (!contactId) {
-      // Só acontece na simulação, onde o contato ainda não foi criado.
       ticketsCriados += 1;
+      continue;
+    }
+
+    if (contactId < 0) {
+      // Contato de mentira da simulação: não há o que procurar no banco, e o
+      // atendimento que nasceria é contado com um id igualmente de mentira,
+      // para as mensagens dele entrarem na conta do ensaio.
+      ticketsCriados += 1;
+      ticketPorIdentidade.set(numero, contactId);
       continue;
     }
 
@@ -398,6 +417,11 @@ const executar = async (): Promise<void> => {
     console.log(
       `\n=== fase C: mídia === [SIMULAÇÃO] ${midias.size} arquivos seriam buscados`
     );
+    // O ensaio supõe que todos vêm. Sem isso, TODA mídia contaria como "não
+    // sincronizada" e o resumo pintaria um estrago que não vai acontecer. O
+    // número real de perdidas só se sabe na rodada de verdade: o arquivo que a
+    // origem apagou responde 404, e isso não dá para prever daqui.
+    midias.forEach(url => arquivoPorUrl.set(url, nomeDoArquivo(url)));
   } else {
     console.log(
       `\n=== fase C: mídia === baixando ${midias.size} arquivos em ${paralelo} vias`
