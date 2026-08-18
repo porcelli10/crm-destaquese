@@ -3487,11 +3487,26 @@ ele ser tratado lá.
 
 ### Devolver para a fila TIRA o card da coluna do Kanban (2026-08-18)
 
-A coluna do quadro é uma **etiqueta** no ticket (`Tags.kanban = 1`); a aba de
-Atendimentos é o `Tickets.status`. São coisas independentes, e até aqui o botão
-**Retornar** mexia só em `status` e `userId`: o atendimento voltava para
-Aguardando e o card **continuava parado em "Suporte"**, como se alguém ainda
-estivesse tratando aquela etapa.
+**A etiqueta serve a DUAS telas ao mesmo tempo, e é isso que faz esta mudança
+valer mais do que parece:**
+
+| Onde | O que a etiqueta "Suporte" decide |
+|---|---|
+| Kanban | em qual **coluna** o card aparece |
+| Atendimentos | em qual **aba** o ticket aparece — `Aguardando` é `pending` **sem** a etiqueta; `Suporte` é `pending` **com** ela (`TicketsManagerTabs`) |
+
+Até aqui o botão **Retornar** mexia só em `status` e `userId`. O atendimento
+voltava para `pending`, mas com a etiqueta intacta ele reaparecia na aba
+**Suporte** — nunca em Aguardando — e o card seguia parado na coluna Suporte,
+como se alguém ainda estivesse tratando aquela etapa. Foi assim que o problema
+foi relatado: "aceito, resolvo com o lead, clico em retornar e ele volta para
+Suporte".
+
+Conferido em 2026-08-18: as 14 etiquetas chamadas "Suporte" na base têm
+`kanban = 1`, e nenhuma empresa tem duas com esse nome — então tirar as
+etiquetas de coluna resolve as duas telas de uma vez. **Se alguém criar uma
+"Suporte" sem `kanban = 1`, a aba passa a existir e o Retornar não a limpa** —
+a aba procura a etiqueta pelo NOME, o Retornar procura por `kanban = 1`.
 
 Decisão do Fabio: devolver significa "não estou mais com isto", e vale para
 **qualquer** coluna — não só Suporte. O card volta para **"Em aberto"**, a
