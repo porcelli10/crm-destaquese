@@ -299,13 +299,16 @@ const StockImportModal = ({ open, onClose, onImported }) => {
   const preenchidos = integracao?.outrasUnidades?.preenchidos ?? 0;
   const totalDeProdutos = integracao?.outrasUnidades?.total ?? 0;
   /*
-   * 1,2s por produto é a pausa que respeita o teto de 60 chamadas/minuto da
-   * API deles (ver PAUSA_ENTRE_CHAMADAS no backend). A estimativa é dita na
-   * tela porque "vai levar um tempo" não ajuda ninguém a decidir se espera.
+   * 1,8s por produto, MEDIDO em produção (33 produtos por minuto).
+   *
+   * Não é a pausa de 1,2s do backend: some a latência da chamada à API deles
+   * (~0,6s) e a gravação. Usar só a pausa erra a estimativa em quase metade —
+   * e a estimativa existe para o usuário decidir se espera, então errar para
+   * menos é pior do que não estimar.
    */
   const estimativaEmMinutos = Math.max(
     1,
-    Math.round(((totalDeProdutos - preenchidos) * 1.2) / 60)
+    Math.round(((totalDeProdutos - preenchidos) * 1.8) / 60)
   );
 
   const preencherOutrasUnidades = async () => {
@@ -591,9 +594,10 @@ const StockImportModal = ({ open, onClose, onImported }) => {
               Este número vem de um endereço da API que responde{" "}
               <strong>um produto por chamada</strong>, e o Minha Loja Conectada
               aceita 60 chamadas por minuto. Por isso o catálogo inteiro é
-              preenchido devagar, ao fundo — leva cerca de{" "}
-              {estimativaEmMinutos} min e roda sozinho todos os dias às 3h. Você
-              pode fechar esta janela; não precisa ficar esperando.
+              preenchido devagar, ao fundo — cerca de 33 produtos por minuto,
+              ou {estimativaEmMinutos} min para o que falta. Roda sozinho todos
+              os dias às 3h. Você pode fechar esta janela; não precisa ficar
+              esperando.
             </div>
 
             <Button

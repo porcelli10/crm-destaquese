@@ -22,10 +22,14 @@ import { buscarIntegracao } from "./StockIntegrationService";
  * existe no detalhe: **uma chamada por produto**. Rodar sem freio devolve 429 e
  * derruba de quebra a sincronização do saldo local, que usa o mesmo token.
  *
- * Daí `PAUSA_ENTRE_CHAMADAS = 1200ms` — 50 por minuto, deixando 10 de folga
- * para o que mais estiver acontecendo. Os 5.062 produtos da Tupã levam ~1h40,
- * e é por isso que isto é **job de madrugada**, não algo que roda quando
- * alguém abre a tela.
+ * Daí `PAUSA_ENTRE_CHAMADAS = 1200ms`. O ritmo REAL medido em produção é de
+ * **33 produtos por minuto**, não 50: a pausa soma com a latência da chamada
+ * (~0,6s) e a gravação. Sobra folga de quase metade da cota para a
+ * sincronização do saldo local, que usa o mesmo token — e é por isso que a
+ * pausa não foi encurtada.
+ *
+ * Os 5.062 produtos da Tupã levam ~2h30, e é por isso que isto é **job de
+ * madrugada**, não algo que roda quando alguém abre a tela.
  *
  * ## Quem está mais velho vai primeiro
  *

@@ -39,7 +39,7 @@ export const show = async (req: Request, res: Response): Promise<Response> => {
   const { companyId } = req.user;
 
   // O progresso do preenchimento vem junto: é o que a tela usa para dizer
-  // "1.203 de 5.062" em vez de deixar o usuário no escuro por uma hora e meia.
+  // "1.203 de 5.062" em vez de deixar o usuário no escuro por duas horas e meia.
   const [integracao, outrasUnidades] = await Promise.all([
     mostrarIntegracao(companyId),
     progressoDasOutrasUnidades(companyId)
@@ -177,7 +177,7 @@ export const otherUnits = async (
 /**
  * Começa a preencher o saldo das outras unidades de TODO o catálogo.
  *
- * Responde na hora e continua rodando ao fundo: são ~1h40 para os 5 mil
+ * Responde na hora e continua rodando ao fundo: são ~2h30 para os 5 mil
  * produtos da Tupã, no ritmo que o teto de 60 chamadas/minuto da API permite.
  * Uma requisição HTTP esperando isso morreria no timeout do Traefik muito
  * antes, e o trabalho já feito seria perdido junto.

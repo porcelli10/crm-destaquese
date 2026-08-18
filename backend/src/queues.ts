@@ -89,23 +89,24 @@ export const kanbanAutomationMonitor = new BullQueue(
   connection
 );
 
-// Renovação dos tokens do Instagram Direct. Diferente de todo o resto, aqui a
-// credencial expira sozinha: o token do Instagram Login vale 60 dias, e sem
-// este job a conexão para de funcionar dois meses depois de criada, num dia em
-// que ninguém mexeu em nada.
 /*
- * Saldo das outras unidades: uma passada por noite no catalogo inteiro.
+ * Saldo das outras unidades: uma passada por noite no catálogo inteiro.
  *
- * Existe para o numero APARECER na tela de Estoque sem ninguem clicar. Ele so
- * pode vir do endpoint de detalhe do Minha Loja Conectada, uma chamada por
- * produto, com teto de 60 por minuto — 5 mil produtos levam ~1h40. Por isso e
- * job de madrugada, e nunca algo disparado quando a tela carrega.
+ * Existe para o número APARECER na tela de Estoque sem ninguém clicar. Ele só
+ * pode vir do endpoint de detalhe do Minha Loja Conectada, que atende UM
+ * produto por chamada com teto de 60 por minuto — 5 mil produtos levam ~2h30
+ * no ritmo real medido (33/min). Por isso é job de madrugada, e nunca algo
+ * disparado quando a tela carrega.
  */
 export const outrasUnidadesMonitor = new BullQueue(
   "OutrasUnidadesMonitor",
   connection
 );
 
+// Renovação dos tokens do Instagram Direct. Diferente de todo o resto, aqui a
+// credencial expira sozinha: o token do Instagram Login vale 60 dias, e sem
+// este job a conexão para de funcionar dois meses depois de criada, num dia em
+// que ninguém mexeu em nada.
 export const instagramTokenMonitor = new BullQueue(
   "InstagramTokenMonitor",
   connection
@@ -1255,7 +1256,7 @@ export async function startQueueProcess() {
     }
   );
 
-  // 3h da manha: ~1h40 de trabalho lento, terminando antes do movimento do dia.
+  // 3h da manha: ~2h30 de trabalho lento, terminando antes do movimento do dia.
   outrasUnidadesMonitor.add(
     "Preencher",
     {},
