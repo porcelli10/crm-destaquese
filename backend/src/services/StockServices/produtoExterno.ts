@@ -1,0 +1,281 @@
+/*
+ * O produto vindo de fora, num formato só.
+ *
+ * ## Por que existe um normalizador, e não um parser direto
+ *
+ * As duas origens (planilha do lojista e API do Minha Loja Conectada)
+ * descrevem a mesma coisa com nomes diferentes, e nenhuma das duas é estável:
+ * a planilha é digitada por gente ("Qtde", "QUANTIDADE", "Estoque") e a
+ * documentação publicada da API **não traz um único exemplo de resposta** — a
+ * collection do Postman tem a lista de endpoints e zero corpos salvos.
+ *
+ * Escrever o parser em cima de um palpite de nome de campo produziria a pior
+ * falha possível: a sincronização roda, não dá erro em lugar nenhum e grava
+ * saldo zero em tudo, porque o campo que ela procurava não existe. Por isso
+ * cada campo aceita uma LISTA de nomes, `quantidade` volta como `null` quando
+ * nenhum deles apareceu (≠ zero, e o sincronizador não toca no saldo nesse
+ * caso), e `camposReconhecidos` conta o que casou — é o que a tela mostra no
+ * botão "Testar", com o registro cru ao lado.
+ *
+ * Descoberto o nome real, a lista continua útil: é ela que faz a planilha do
+ * lojista entrar sem ele ter de renomear coluna.
+ */
+
+/** O produto de fora, depois de traduzido. */
+export interface ProdutoExterno {
+  /** Chave da sincronização. Sem ela o item é pulado — ver o sincronizador. */
+  codigo: string;
+  nome: string;
+  /** `null` = a origem não informou. NÃO é zero: zero é "acabou". */
+  quantidade: number | null;
+  precoVenda: number | null;
+  precoCusto: number | null;
+  categoria: string | null;
+  marca: string | null;
+  unidade: string | null;
+  codigoBarras: string | null;
+  ativo: boolean | null;
+}
+
+type Alias = { campo: keyof ProdutoExterno; nomes: string[] };
+
+/*
+ * A ordem importa: o primeiro nome encontrado vence. `ref` vem primeiro
+ * porque é o que a doc do Minha Loja Conectada usa nos dois endpoints de
+ * produto (`?ref=5556711` e o filtro `ref` da listagem); `produto_id` fica
+ * por último porque é o id interno deles, útil só se não houver mais nada.
+ */
+export const ALIASES: Alias[] = [
+  {
+    campo: "codigo",
+    nomes: [
+      "ref",
+      "referencia",
+      "codigo",
+      "cod",
+      "sku",
+      "codigo_interno",
+      "codigo_produto",
+      "codprod",
+      "produto_id"
+    ]
+  },
+  {
+    campo: "nome",
+    nomes: ["descricao", "nome", "produto", "name", "titulo", "description"]
+  },
+  {
+    campo: "quantidade",
+    nomes: [
+      "qtde",
+      "quantidade",
+      "qtd",
+      "qte",
+      "estoque",
+      "saldo",
+      "qtde_estoque",
+      "quantidade_estoque",
+      "estoque_atual",
+      "saldo_estoque",
+      "stock"
+    ]
+  },
+  {
+    campo: "precoVenda",
+    nomes: [
+      "preco_venda",
+      "valor_venda",
+      "preco_de_venda",
+      "preco",
+      "valor",
+      "price"
+    ]
+  },
+  {
+    campo: "precoCusto",
+    nomes: [
+      "preco_custo",
+      "valor_custo",
+      "custo",
+      "preco_compra",
+      "valor_compra",
+      "cost"
+    ]
+  },
+  { campo: "categoria", nomes: ["categoria", "grupo", "category", "secao"] },
+  { campo: "marca", nomes: ["marca", "fabricante", "brand"] },
+  {
+    campo: "unidade",
+    nomes: ["unidade", "unidade_medida", "und", "un", "sigla", "unit"]
+  },
+  {
+    campo: "codigoBarras",
+    nomes: ["codigo_barras", "codbarras", "barras", "ean", "gtin", "barcode"]
+  },
+  { campo: "ativo", nomes: ["ativo", "status", "situacao", "active"] }
+];
+
+const SEM_ACENTO: Record<string, string> = {
+  "á": "a", "à": "a", "ã": "a", "â": "a", "ä": "a",
+  "é": "e", "ê": "e", "è": "e", "ë": "e",
+  "í": "i", "î": "i", "ì": "i", "ï": "i",
+  "ó": "o", "õ": "o", "ô": "o", "ò": "o", "ö": "o",
+  "ú": "u", "û": "u", "ù": "u", "ü": "u",
+  "ç": "c", "ñ": "n"
+};
+
+/**
+ * A mesma chave escrita de todo jeito vira uma só: "Qtde. Estoque",
+ * "QTDE_ESTOQUE" e "qtdeEstoque" caem em `qtde_estoque`.
+ *
+ * O camelCase é quebrado ANTES de baixar a caixa — senão `precoVenda` viraria
+ * `precovenda` e não casaria com a planilha que escreve "Preço Venda".
+ */
+export const chaveNormalizada = (chave: string): string =>
+  String(chave || "")
+    .replace(/([a-z0-9])([A-Z])/g, "$1_$2")
+    .toLowerCase()
+    .replace(/[à-üñ]/g, c => SEM_ACENTO[c] || c)
+    .replace(/[^a-z0-9]+/g, "_")
+    .replace(/^_+|_+$/g, "");
+
+/**
+ * Número em pt-BR ou em inglês, sem inventar valor.
+ *
+ * `"1.234,56"` e `"1234.56"` são o mesmo número escrito por dois sistemas. O
+ * que separa os dois é a vírgula: havendo vírgula, o ponto é separador de
+ * milhar e some. Sem esse cuidado `"1.234,56"` viraria `1.234` — um preço mil
+ * vezes menor, gravado sem erro nenhum.
+ *
+ * Vazio devolve `null`, nunca `0`: `Number("")` é 0, e "não informado"
+ * viraria "acabou o estoque".
+ */
+export const paraNumero = (valor: any): number | null => {
+  if (valor === null || valor === undefined) return null;
+  if (typeof valor === "number") return Number.isFinite(valor) ? valor : null;
+
+  let texto = String(valor).trim();
+  if (!texto) return null;
+
+  texto = texto.replace(/[^\d,.-]/g, "");
+  if (!texto || texto === "-") return null;
+
+  if (texto.includes(",")) {
+    texto = texto.replace(/\./g, "").replace(",", ".");
+  }
+
+  const n = Number(texto);
+  return Number.isFinite(n) ? n : null;
+};
+
+/*
+ * Categoria e marca costumam vir como objeto (`{id, nome}`) na API e como
+ * texto na planilha. Um `String(objeto)` gravaria "[object Object]" no
+ * cadastro — visível, feio e sem conserto automático depois.
+ */
+const paraTexto = (valor: any): string | null => {
+  if (valor === null || valor === undefined) return null;
+
+  if (typeof valor === "object") {
+    const dentro =
+      valor.nome ?? valor.descricao ?? valor.name ?? valor.titulo ?? null;
+    return dentro === null || dentro === undefined
+      ? null
+      : String(dentro).trim() || null;
+  }
+
+  const texto = String(valor).trim();
+  return texto || null;
+};
+
+/*
+ * "Ativo" chega como booleano, como 1/0, como "S"/"N" e como "Inativo". Nada
+ * reconhecido devolve `null`, e o sincronizador lê `null` como "a origem não
+ * disse" — não como "está inativo". Desativar produto por causa de um campo
+ * que ninguém mandou tiraria a peça do orçamento sem motivo.
+ */
+const paraBooleano = (valor: any): boolean | null => {
+  if (valor === null || valor === undefined || valor === "") return null;
+  if (typeof valor === "boolean") return valor;
+
+  const texto = chaveNormalizada(String(valor));
+  if (["1", "true", "s", "sim", "y", "yes", "ativo", "a"].includes(texto)) {
+    return true;
+  }
+  if (["0", "false", "n", "nao", "no", "inativo", "i"].includes(texto)) {
+    return false;
+  }
+  return null;
+};
+
+/** As chaves do registro cru, já normalizadas, apontando para o valor. */
+const indexar = (bruto: any): Record<string, any> => {
+  const mapa: Record<string, any> = {};
+  Object.keys(bruto || {}).forEach(chave => {
+    const normal = chaveNormalizada(chave);
+    /*
+     * A primeira ocorrência vence: uma planilha com "Preço" e "Preço " (com
+     * espaço no fim) não deve trocar o valor pelo da segunda coluna, que em
+     * planilha exportada é quase sempre a vazia.
+     */
+    if (!(normal in mapa)) mapa[normal] = bruto[chave];
+  });
+  return mapa;
+};
+
+const achar = (mapa: Record<string, any>, nomes: string[]): any => {
+  for (const nome of nomes) {
+    if (nome in mapa && mapa[nome] !== "" && mapa[nome] !== null) {
+      return mapa[nome];
+    }
+  }
+  return undefined;
+};
+
+/**
+ * Traduz um registro cru (linha de planilha ou item da API) para o formato
+ * único. Campo não encontrado vira `null` — nunca um valor inventado.
+ */
+export const normalizarProdutoExterno = (bruto: any): ProdutoExterno => {
+  const mapa = indexar(bruto);
+  const achado = (campo: keyof ProdutoExterno) => {
+    const alias = ALIASES.find(a => a.campo === campo);
+    return alias ? achar(mapa, alias.nomes) : undefined;
+  };
+
+  return {
+    codigo: (paraTexto(achado("codigo")) || "").trim(),
+    nome: paraTexto(achado("nome")) || "",
+    quantidade: paraNumero(achado("quantidade")),
+    precoVenda: paraNumero(achado("precoVenda")),
+    precoCusto: paraNumero(achado("precoCusto")),
+    categoria: paraTexto(achado("categoria")),
+    marca: paraTexto(achado("marca")),
+    unidade: paraTexto(achado("unidade")),
+    codigoBarras: paraTexto(achado("codigoBarras")),
+    ativo: paraBooleano(achado("ativo"))
+  };
+};
+
+/**
+ * Qual nome de campo casou com cada coisa, para a tela do "Testar" mostrar.
+ *
+ * É o que transforma "não veio saldo" numa resposta acionável: ou o campo tem
+ * outro nome (e ele está no registro cru exibido ao lado), ou a origem não
+ * manda quantidade nenhuma — e as duas conclusões pedem ações diferentes.
+ */
+export const camposReconhecidos = (
+  bruto: any
+): Record<string, string | null> => {
+  const mapa = indexar(bruto);
+  const resultado: Record<string, string | null> = {};
+
+  ALIASES.forEach(({ campo, nomes }) => {
+    const encontrado = nomes.find(
+      nome => nome in mapa && mapa[nome] !== "" && mapa[nome] !== null
+    );
+    resultado[campo] = encontrado || null;
+  });
+
+  return resultado;
+};

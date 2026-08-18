@@ -1,0 +1,253 @@
+import { Op } from "sequelize";
+
+import Product from "../../models/Product";
+import { logger } from "../../utils/logger";
+import MoveStockService from "./MoveStockService";
+import { createProduct } from "./ProductServices";
+import { ProdutoExterno } from "./produtoExterno";
+
+/*
+ * Núcleo da alimentação do estoque por uma origem externa.
+ *
+ * ## UMA implementação para os dois caminhos
+ *
+ * Planilha e API do Minha Loja Conectada entram os dois AQUI, já traduzidos
+ * para `ProdutoExterno`. Duas implementações divergiriam justamente no que é
+ * silencioso — uma criaria produto que a outra pula, uma escreveria preço que
+ * a outra preserva — e a divergência apareceria como "importei pelo CSV e deu
+ * outro resultado". É a mesma regra do `buildWhere` dos Relatórios e do
+ * `buildServiceOrderWhere` das O.S.
+ *
+ * ## O saldo entra como AJUSTE, nunca como UPDATE
+ *
+ * `Products.stock` só muda por `MoveStockService` (ver o CLAUDE.md), e o tipo
+ * certo aqui é "ajuste": a quantidade que vem de fora é o saldo QUE PASSA A
+ * VALER, exatamente como uma contagem física. O razão guarda a diferença, e
+ * ajuste que não muda nada não vira linha — por isso sincronizar de hora em
+ * hora não polui o extrato.
+ *
+ * Entrada ou saída estariam errados: eles SOMAM ao que já existe, e cada
+ * rodada dobraria o saldo.
+ */
+
+export type OrigemDoEstoque = "planilha" | "minhalojaconectada";
+
+const ROTULO: Record<OrigemDoEstoque, string> = {
+  planilha: "Importado de planilha",
+  minhalojaconectada: "Sincronizado com o Minha Loja Conectada"
+};
+
+export interface ResumoDaSincronizacao {
+  total: number;
+  criados: number;
+  atualizados: number;
+  saldoAjustado: number;
+  /** Sem código: pulado, porque não há como reencontrá-lo na próxima rodada. */
+  semCodigo: number;
+  /** Código novo, sem nome: não dá para cadastrar um produto sem nome. */
+  semNome: number;
+  /** A origem não informou quantidade — o saldo daqui não foi tocado. */
+  semQuantidade: number;
+  /** Existe aqui, não veio na origem. Só contado; nada é desativado. */
+  naoVieram: number;
+  falhas: { codigo: string; erro: string }[];
+  simulado: boolean;
+}
+
+interface Request {
+  companyId: number;
+  itens: ProdutoExterno[];
+  origem: OrigemDoEstoque;
+  userId?: number | null;
+  /** Sobrescreve preço de venda e custo com o que veio de fora. */
+  atualizarPrecos?: boolean;
+  /** Cria o que existe lá e não existe aqui. */
+  criarNovos?: boolean;
+  /** Conta tudo e não grava nada. */
+  simular?: boolean;
+}
+
+const numero = (valor: any): number => {
+  const n = Number(valor);
+  return Number.isFinite(n) ? n : 0;
+};
+
+/** Duas casas, para não comparar 10 com 10.00 e achar que mudou. */
+const iguais = (a: any, b: any): boolean =>
+  Math.round(numero(a) * 100) === Math.round(numero(b) * 100);
+
+const SincronizarEstoqueService = async ({
+  companyId,
+  itens,
+  origem,
+  userId = null,
+  atualizarPrecos = true,
+  criarNovos = true,
+  simular = false
+}: Request): Promise<ResumoDaSincronizacao> => {
+  const resumo: ResumoDaSincronizacao = {
+    total: itens.length,
+    criados: 0,
+    atualizados: 0,
+    saldoAjustado: 0,
+    semCodigo: 0,
+    semNome: 0,
+    semQuantidade: 0,
+    naoVieram: 0,
+    falhas: [],
+    simulado: simular
+  };
+
+  /*
+   * O catálogo inteiro da empresa vem numa consulta só, indexado por código.
+   *
+   * São 4.670 produtos na maior base hoje: um `findOne` por item seriam 4.670
+   * idas ao banco, e a importação passaria de segundos para minutos com a
+   * requisição HTTP esperando por ela.
+   */
+  const existentes = await Product.findAll({
+    where: { companyId, sku: { [Op.ne]: null } as any },
+    attributes: ["id", "sku", "name", "stock", "salePrice", "costPrice", "type"]
+  });
+
+  const porCodigo = new Map<string, Product>();
+  existentes.forEach(p => {
+    if (p.sku) porCodigo.set(p.sku.trim(), p);
+  });
+
+  const vistos = new Set<string>();
+
+  for (const item of itens) {
+    const codigo = (item.codigo || "").trim();
+
+    /*
+     * Sem código não há sincronização possível: o produto entraria de novo a
+     * cada rodada, e em duas semanas o catálogo teria a mesma peça repetida
+     * dezenas de vezes. Casar por NOME seria pior — "TELA A11" e "TELA A11
+     * ORIGINAL" são produtos diferentes, e o encontro errado gravaria o saldo
+     * de um no outro.
+     */
+    if (!codigo) {
+      resumo.semCodigo += 1;
+      continue;
+    }
+
+    vistos.add(codigo);
+    const produto = porCodigo.get(codigo);
+
+    try {
+      let alvo = produto;
+
+      if (!alvo) {
+        if (!criarNovos) continue;
+
+        if (!item.nome) {
+          resumo.semNome += 1;
+          continue;
+        }
+
+        if (!simular) {
+          alvo = await createProduct(
+            {
+              name: item.nome,
+              sku: codigo,
+              barcode: item.codigoBarras || null,
+              category: item.categoria || null,
+              unit: item.unidade || "UN",
+              salePrice: item.precoVenda ?? 0,
+              costPrice: item.precoCusto ?? 0
+            },
+            companyId
+          );
+        }
+        resumo.criados += 1;
+      } else if (atualizarPrecos) {
+        /*
+         * O NOME nunca é sobrescrito, de propósito. Quem renomeou uma peça
+         * aqui fez isso para achá-la — e a descrição do fornecedor costuma
+         * ser a abreviada ("FLEX P OWER E40"). Perder a correção a cada
+         * sincronização seria o tipo de estrago que ninguém liga à
+         * integração.
+         */
+        const mudou: any = {};
+        if (item.precoVenda !== null && !iguais(alvo.salePrice, item.precoVenda)) {
+          mudou.salePrice = item.precoVenda;
+        }
+        if (item.precoCusto !== null && !iguais(alvo.costPrice, item.precoCusto)) {
+          mudou.costPrice = item.precoCusto;
+        }
+
+        if (Object.keys(mudou).length) {
+          if (!simular) await alvo.update(mudou);
+          resumo.atualizados += 1;
+        }
+      }
+
+      if (item.quantidade === null) {
+        resumo.semQuantidade += 1;
+        continue;
+      }
+
+      // Serviço não tem prateleira; o `MoveStockService` recusaria, e contar
+      // como falha encheria o relatório de erro que não é erro.
+      if (alvo && alvo.type === "servico") continue;
+
+      if (simular) {
+        if (!alvo || !iguais(alvo.stock, item.quantidade)) {
+          resumo.saldoAjustado += 1;
+        }
+        continue;
+      }
+
+      if (!alvo) continue;
+
+      const movimento = await MoveStockService({
+        companyId,
+        productId: alvo.id,
+        type: "ajuste",
+        quantity: item.quantidade,
+        reason: ROTULO[origem],
+        userId
+      });
+
+      /*
+       * `movement` só existe quando o saldo mudou de verdade — ajuste sem
+       * diferença devolve `ok` sem criar linha. É por isso que o número que
+       * a tela mostra é o de saldos REALMENTE ajustados, e não o de itens
+       * processados: a segunda rodada de uma sincronização correta mostra
+       * zero, que é a resposta certa.
+       */
+      if (movimento.ok && movimento.movement) resumo.saldoAjustado += 1;
+
+      if (!movimento.ok && movimento.motivo !== "servico_nao_tem_saldo") {
+        resumo.falhas.push({ codigo, erro: movimento.motivo || "falhou" });
+      }
+    } catch (err: any) {
+      resumo.falhas.push({ codigo, erro: err?.message || String(err) });
+    }
+  }
+
+  /*
+   * O que existe aqui e não veio na origem é CONTADO, nunca desativado.
+   *
+   * Um filtro errado do lado de lá, uma página que falhou no meio da
+   * paginação ou uma planilha parcial devolveriam "faltou tudo" — e desativar
+   * em massa apagaria o catálogo da loja de uma vez, com o agente de IA
+   * passando a responder "não temos" para a prateleira inteira. Ver o número
+   * na tela e decidir é de quem conhece o negócio.
+   */
+  resumo.naoVieram = existentes.filter(
+    p => p.sku && !vistos.has(p.sku.trim())
+  ).length;
+
+  logger.info(
+    `[estoque:${origem}] empresa ${companyId}: ${resumo.total} itens, ` +
+      `${resumo.criados} criados, ${resumo.atualizados} atualizados, ` +
+      `${resumo.saldoAjustado} saldos ajustados, ${resumo.falhas.length} falhas` +
+      (simular ? " [SIMULAÇÃO]" : "")
+  );
+
+  return resumo;
+};
+
+export default SincronizarEstoqueService;

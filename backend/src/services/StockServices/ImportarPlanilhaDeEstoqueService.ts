@@ -1,0 +1,123 @@
+import fs from "fs";
+import XLSX from "xlsx";
+
+import AppError from "../../errors/AppError";
+import { logger } from "../../utils/logger";
+import SincronizarEstoqueService, {
+  ResumoDaSincronizacao
+} from "./SincronizarEstoqueService";
+import { normalizarProdutoExterno, ProdutoExterno } from "./produtoExterno";
+
+/*
+ * Alimenta o estoque por planilha.
+ *
+ * ## CSV e Excel pela mesma porta
+ *
+ * O `xlsx` já estava no projeto (é o que importa lista de contatos) e lê CSV,
+ * XLS e XLSX com a mesma chamada. Um parser de CSV escrito à mão erraria
+ * exatamente onde o do lojista costuma doer: campo com vírgula dentro de
+ * aspas, BOM do Excel na primeira célula e ponto e vírgula como separador —
+ * que é o que o Excel em português gera por padrão.
+ *
+ * ## Por que a planilha não morre no primeiro erro
+ *
+ * Linha ruim (sem código, sem nome) é CONTADA e pulada, não fatal. Uma
+ * planilha de 4.000 linhas com três defeituosas é o caso normal; recusar o
+ * arquivo inteiro obrigaria o lojista a caçar a linha errada sem nenhuma
+ * pista de qual é.
+ */
+
+const LIMITE_DE_LINHAS = 20000;
+
+interface Request {
+  companyId: number;
+  file: Express.Multer.File;
+  userId?: number | null;
+  atualizarPrecos?: boolean;
+  criarNovos?: boolean;
+  simular?: boolean;
+}
+
+/** As linhas da primeira aba, como objetos com o cabeçalho por chave. */
+export const lerPlanilha = (caminho: string): any[] => {
+  let workbook: XLSX.WorkBook;
+
+  try {
+    workbook = XLSX.readFile(caminho, { cellDates: false, raw: false });
+  } catch (err: any) {
+    logger.error(`[estoque:planilha] falha ao abrir ${caminho}: ${err.message}`);
+    throw new AppError(
+      "Não consegui ler o arquivo. Envie um CSV, XLS ou XLSX exportado do seu sistema."
+    );
+  }
+
+  const primeira = workbook.SheetNames[0];
+  if (!primeira) {
+    throw new AppError("A planilha está vazia.");
+  }
+
+  const linhas: any[] = XLSX.utils.sheet_to_json(workbook.Sheets[primeira], {
+    header: 0,
+    defval: null,
+    // `""` em célula vazia e não `undefined`: assim uma coluna existente e em
+    // branco continua sendo reconhecida como coluna, e a tela consegue dizer
+    // "a coluna de saldo veio vazia" em vez de "não tem coluna de saldo".
+    blankrows: false
+  });
+
+  if (linhas.length > LIMITE_DE_LINHAS) {
+    throw new AppError(
+      `A planilha tem ${linhas.length} linhas, acima do limite de ${LIMITE_DE_LINHAS}. Divida o arquivo.`
+    );
+  }
+
+  return linhas;
+};
+
+const ImportarPlanilhaDeEstoqueService = async ({
+  companyId,
+  file,
+  userId = null,
+  atualizarPrecos = true,
+  criarNovos = true,
+  simular = false
+}: Request): Promise<ResumoDaSincronizacao & { colunas: string[] }> => {
+  if (!file?.path) {
+    throw new AppError("Nenhum arquivo enviado.");
+  }
+
+  const linhas = lerPlanilha(file.path);
+
+  if (!linhas.length) {
+    throw new AppError("A planilha não tem nenhuma linha de dados.");
+  }
+
+  const colunas = Object.keys(linhas[0] || {});
+  const itens: ProdutoExterno[] = linhas.map(normalizarProdutoExterno);
+
+  const resumo = await SincronizarEstoqueService({
+    companyId,
+    itens,
+    origem: "planilha",
+    userId,
+    atualizarPrecos,
+    criarNovos,
+    simular
+  });
+
+  /*
+   * O arquivo é apagado depois de lido: ele é insumo de uma operação, não
+   * mídia de conversa. `public/` é o bind mount das mídias e entra no backup
+   * — encher aquilo com planilhas de 4.000 linhas a cada importação faria o
+   * backup crescer por lixo. Falhar em apagar não derruba a importação.
+   */
+  try {
+    fs.unlinkSync(file.path);
+  } catch (err: any) {
+    logger.warn(`[estoque:planilha] não apaguei ${file.path}: ${err.message}`);
+  }
+
+  return { ...resumo, colunas };
+};
+
+export default ImportarPlanilhaDeEstoqueService;

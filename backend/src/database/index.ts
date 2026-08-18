@@ -51,6 +51,7 @@ import ServiceOrder from "../models/ServiceOrder";
 import ServiceOrderItem from "../models/ServiceOrderItem";
 import Product from "../models/Product";
 import StockMovement from "../models/StockMovement";
+import StockIntegration from "../models/StockIntegration";
 import FinancialEntry from "../models/FinancialEntry";
 import Supplier from "../models/Supplier";
 import Purchase from "../models/Purchase";
@@ -120,6 +121,7 @@ const models = [
   ServiceOrderItem,
   Product,
   StockMovement,
+  StockIntegration,
   FinancialEntry,
   Supplier,
   Purchase,

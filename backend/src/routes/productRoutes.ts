@@ -1,10 +1,15 @@
 import express from "express";
+import multer from "multer";
 import isAuth from "../middleware/isAuth";
 import tokenAuth from "../middleware/tokenAuth";
+import uploadConfig from "../config/upload";
 
 import * as ProductController from "../controllers/ProductController";
+import * as StockIntegrationController from "../controllers/StockIntegrationController";
 
 const productRoutes = express.Router();
+
+const upload = multer(uploadConfig);
 
 /*
  * API externa: consulta de produtos pelo agente de IA.
@@ -33,6 +38,52 @@ productRoutes.get(
   "/products/stock-settings",
   isAuth,
   ProductController.stockSettings
+);
+
+/*
+ * Alimentar o estoque de fora. Também com nome fixo, também ANTES do
+ * "/products/:id" — "integration" e "import" viram id no show, e o sintoma
+ * seria um 404 de produto no lugar de uma sincronização.
+ *
+ * Todas exigem admin, verificado no controller: mexem no saldo do catálogo
+ * inteiro da empresa de uma vez.
+ */
+productRoutes.get(
+  "/products/integration",
+  isAuth,
+  StockIntegrationController.show
+);
+
+productRoutes.put(
+  "/products/integration",
+  isAuth,
+  StockIntegrationController.save
+);
+
+productRoutes.delete(
+  "/products/integration",
+  isAuth,
+  StockIntegrationController.remove
+);
+
+productRoutes.post(
+  "/products/integration/test",
+  isAuth,
+  StockIntegrationController.test
+);
+
+productRoutes.post(
+  "/products/integration/sync",
+  isAuth,
+  StockIntegrationController.sync
+);
+
+// Planilha (CSV/XLS/XLSX) — o outro caminho, mesmo núcleo de sincronização.
+productRoutes.post(
+  "/products/import",
+  isAuth,
+  upload.array("file"),
+  StockIntegrationController.importSpreadsheet
 );
 
 productRoutes.get("/products", isAuth, ProductController.index);

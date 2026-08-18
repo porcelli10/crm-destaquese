@@ -1,0 +1,580 @@
+import React, { useCallback, useEffect, useState } from "react";
+
+import Dialog from "@material-ui/core/Dialog";
+import DialogTitle from "@material-ui/core/DialogTitle";
+import DialogContent from "@material-ui/core/DialogContent";
+import DialogActions from "@material-ui/core/DialogActions";
+import Button from "@material-ui/core/Button";
+import TextField from "@material-ui/core/TextField";
+import Tabs from "@material-ui/core/Tabs";
+import Tab from "@material-ui/core/Tab";
+import Grid from "@material-ui/core/Grid";
+import Typography from "@material-ui/core/Typography";
+import FormControlLabel from "@material-ui/core/FormControlLabel";
+import Switch from "@material-ui/core/Switch";
+import CircularProgress from "@material-ui/core/CircularProgress";
+import Table from "@material-ui/core/Table";
+import TableBody from "@material-ui/core/TableBody";
+import TableCell from "@material-ui/core/TableCell";
+import TableRow from "@material-ui/core/TableRow";
+import { makeStyles } from "@material-ui/core/styles";
+
+import { toast } from "react-toastify";
+
+import api from "../../services/api";
+import toastError from "../../errors/toastError";
+
+const useStyles = makeStyles((theme) => ({
+  secao: {
+    fontSize: 11,
+    fontWeight: 700,
+    letterSpacing: 1.2,
+    textTransform: "uppercase",
+    color: theme.palette.primary.main,
+    borderBottom: `1px solid ${theme.palette.primary.main}`,
+    paddingBottom: 4,
+    marginTop: theme.spacing(2),
+    marginBottom: theme.spacing(1),
+  },
+  dica: {
+    fontSize: "0.75rem",
+    color: theme.palette.text.secondary,
+    marginTop: theme.spacing(0.5),
+  },
+  aviso: {
+    fontSize: "0.75rem",
+    // Fundo claro fixo pede tinta fixa: herdar a cor do tema deixaria texto
+    // quase branco sobre pastel no modo escuro.
+    color: "#1A1A1A",
+    background: "#FEF3C7",
+    border: "1px solid #FCD34D",
+    borderRadius: 4,
+    padding: theme.spacing(1, 1.5),
+    marginTop: theme.spacing(1),
+  },
+  erro: {
+    fontSize: "0.75rem",
+    color: "#1A1A1A",
+    background: "#FEE2E2",
+    border: "1px solid #FCA5A5",
+    borderRadius: 4,
+    padding: theme.spacing(1, 1.5),
+    marginTop: theme.spacing(1),
+  },
+  arquivo: {
+    fontSize: "0.8125rem",
+    marginLeft: theme.spacing(1.5),
+    color: theme.palette.text.secondary,
+  },
+  numero: {
+    fontVariantNumeric: "tabular-nums",
+    fontWeight: 700,
+  },
+  bruto: {
+    fontFamily: "monospace",
+    fontSize: "0.6875rem",
+    whiteSpace: "pre-wrap",
+    wordBreak: "break-all",
+    maxHeight: 160,
+    overflowY: "auto",
+    background: theme.palette.superficie2,
+    border: `1px solid ${theme.palette.borda}`,
+    borderRadius: 4,
+    padding: theme.spacing(1),
+  },
+}));
+
+const ROTULOS = {
+  codigo: "Código (vira o SKU)",
+  nome: "Descrição",
+  quantidade: "Quantidade em estoque",
+  precoVenda: "Preço de venda",
+  precoCusto: "Custo",
+  categoria: "Categoria",
+  marca: "Marca",
+  unidade: "Unidade",
+  codigoBarras: "Código de barras",
+  ativo: "Ativo",
+};
+
+/** O que a rodada fez, em números — o mesmo painel para os dois caminhos. */
+const Resumo = ({ resumo, classes }) => {
+  if (!resumo) return null;
+
+  const linhas = [
+    ["Itens recebidos", resumo.total],
+    ["Produtos criados", resumo.criados],
+    ["Preços atualizados", resumo.atualizados],
+    ["Saldos ajustados", resumo.saldoAjustado],
+    ["Sem código (pulados)", resumo.semCodigo],
+    ["Sem quantidade (saldo não tocado)", resumo.semQuantidade],
+    ["Existem aqui e não vieram", resumo.naoVieram],
+    ["Falhas", resumo.falhas?.length || 0],
+  ];
+
+  return (
+    <>
+      <div className={classes.secao}>
+        {resumo.simulado ? "Simulação — nada foi gravado" : "Resultado"}
+      </div>
+      <Table size="small">
+        <TableBody>
+          {linhas.map(([rotulo, valor]) => (
+            <TableRow key={rotulo}>
+              <TableCell style={{ borderBottom: "none", paddingLeft: 0 }}>
+                {rotulo}
+              </TableCell>
+              <TableCell
+                align="right"
+                className={classes.numero}
+                style={{ borderBottom: "none", paddingRight: 0 }}
+              >
+                {valor ?? 0}
+              </TableCell>
+            </TableRow>
+          ))}
+        </TableBody>
+      </Table>
+
+      {resumo.naoVieram > 0 && (
+        <div className={classes.aviso}>
+          {resumo.naoVieram} produto(s) do seu catálogo não vieram nesta carga.
+          Nada foi desativado — confira se o filtro da origem está certo antes
+          de mexer neles.
+        </div>
+      )}
+
+      {resumo.falhas?.length > 0 && (
+        <div className={classes.erro}>
+          {resumo.falhas
+            .slice(0, 5)
+            .map((f) => `${f.codigo}: ${f.erro}`)
+            .join(" · ")}
+          {resumo.falhas.length > 5 &&
+            ` (e mais ${resumo.falhas.length - 5})`}
+        </div>
+      )}
+    </>
+  );
+};
+
+/**
+ * Alimenta o estoque de fora, pelos dois caminhos.
+ *
+ * Planilha e Minha Loja Conectada são abas do MESMO modal de propósito: são
+ * duas origens para a mesma operação, e o resultado que elas produzem é lido
+ * do mesmo jeito. Dois botões separados na tela dariam a impressão de que uma
+ * faz coisa diferente da outra.
+ *
+ * O saldo entra como AJUSTE (contagem física): a quantidade que vem de fora
+ * passa a valer, e o extrato do produto guarda a diferença.
+ */
+const StockImportModal = ({ open, onClose, onImported }) => {
+  const classes = useStyles();
+
+  const [aba, setAba] = useState(0);
+  const [carregando, setCarregando] = useState(false);
+
+  // Planilha
+  const [arquivo, setArquivo] = useState(null);
+  const [resumoPlanilha, setResumoPlanilha] = useState(null);
+  const [criarNovos, setCriarNovos] = useState(true);
+  const [atualizarPrecos, setAtualizarPrecos] = useState(true);
+
+  // Minha Loja Conectada
+  const [integracao, setIntegracao] = useState(null);
+  const [baseUrl, setBaseUrl] = useState("");
+  const [token, setToken] = useState("");
+  const [diagnostico, setDiagnostico] = useState(null);
+  const [resumoApi, setResumoApi] = useState(null);
+
+  const carregarIntegracao = useCallback(async () => {
+    try {
+      const { data } = await api.get("/products/integration");
+      setIntegracao(data);
+      setBaseUrl(data.baseUrl || "");
+    } catch (err) {
+      toastError(err);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!open) return;
+    setArquivo(null);
+    setResumoPlanilha(null);
+    setResumoApi(null);
+    setDiagnostico(null);
+    setToken("");
+    carregarIntegracao();
+  }, [open, carregarIntegracao]);
+
+  const enviarPlanilha = async (simular) => {
+    if (!arquivo) {
+      toast.warn("Escolha um arquivo.");
+      return;
+    }
+
+    const form = new FormData();
+    form.append("file", arquivo);
+    form.append("criarNovos", criarNovos);
+    form.append("atualizarPrecos", atualizarPrecos);
+    form.append("simular", simular);
+
+    setCarregando(true);
+    try {
+      const { data } = await api.post("/products/import", form, {
+        headers: { "Content-Type": "multipart/form-data" },
+      });
+      setResumoPlanilha(data);
+      if (!simular) {
+        toast.success("Planilha importada.");
+        if (onImported) await onImported();
+      }
+    } catch (err) {
+      toastError(err);
+    } finally {
+      setCarregando(false);
+    }
+  };
+
+  const salvarIntegracao = async () => {
+    setCarregando(true);
+    try {
+      const { data } = await api.put("/products/integration", {
+        baseUrl,
+        // Campo em branco mantém o token guardado: quem só troca a URL não
+        // deveria precisar do token de novo em mãos.
+        ...(token ? { token } : {}),
+        active: true,
+        updatePrices: integracao?.updatePrices ?? true,
+        createMissing: integracao?.createMissing ?? true,
+      });
+      setIntegracao(data);
+      setToken("");
+      toast.success("Integração salva.");
+    } catch (err) {
+      toastError(err);
+    } finally {
+      setCarregando(false);
+    }
+  };
+
+  const testar = async () => {
+    setCarregando(true);
+    setDiagnostico(null);
+    try {
+      const { data } = await api.post("/products/integration/test", {
+        baseUrl,
+        ...(token ? { token } : {}),
+      });
+      setDiagnostico(data);
+      toast.success("Conectado.");
+    } catch (err) {
+      toastError(err);
+    } finally {
+      setCarregando(false);
+    }
+  };
+
+  const sincronizar = async (simular) => {
+    setCarregando(true);
+    try {
+      const { data } = await api.post("/products/integration/sync", {
+        simular,
+      });
+      setResumoApi(data);
+      if (!simular) {
+        toast.success("Estoque sincronizado.");
+        if (onImported) await onImported();
+      }
+      await carregarIntegracao();
+    } catch (err) {
+      toastError(err);
+    } finally {
+      setCarregando(false);
+    }
+  };
+
+  const alternar = async (campo, valor) => {
+    setIntegracao((atual) => ({ ...atual, [campo]: valor }));
+    try {
+      const { data } = await api.put("/products/integration", {
+        baseUrl,
+        [campo]: valor,
+      });
+      setIntegracao(data);
+    } catch (err) {
+      toastError(err);
+    }
+  };
+
+  return (
+    <Dialog open={open} onClose={onClose} maxWidth="md" fullWidth scroll="paper">
+      <DialogTitle>Alimentar o estoque</DialogTitle>
+
+      <DialogContent dividers>
+        <Tabs
+          value={aba}
+          onChange={(e, v) => setAba(v)}
+          indicatorColor="primary"
+          textColor="primary"
+        >
+          <Tab label="Planilha (CSV/Excel)" />
+          <Tab label="Minha Loja Conectada" />
+        </Tabs>
+
+        <div className={classes.aviso}>
+          A quantidade que vier de fora passa a ser o saldo do produto, como
+          uma contagem física — o extrato guarda a diferença. O produto é
+          encontrado pelo <strong>código</strong>; item sem código é pulado, e
+          nada é desativado por não ter vindo na carga.
+        </div>
+
+        {aba === 0 && (
+          <>
+            <div className={classes.secao}>Arquivo</div>
+
+            <Button variant="outlined" color="primary" component="label">
+              Escolher arquivo
+              <input
+                type="file"
+                hidden
+                accept=".csv,.xls,.xlsx,text/csv"
+                onChange={(e) => {
+                  setArquivo(e.target.files?.[0] || null);
+                  setResumoPlanilha(null);
+                }}
+              />
+            </Button>
+            <span className={classes.arquivo}>
+              {arquivo ? arquivo.name : "Nenhum arquivo escolhido"}
+            </span>
+
+            <Typography className={classes.dica}>
+              A primeira linha precisa ser o cabeçalho. Reconheço as colunas
+              pelo nome: código/ref/sku, descrição/nome, quantidade/qtde/
+              estoque, preço, custo, categoria, unidade, código de barras.
+              Coluna de quantidade ausente significa que o saldo não é tocado.
+            </Typography>
+
+            <div className={classes.secao}>O que fazer com o que vier</div>
+            <FormControlLabel
+              control={
+                <Switch
+                  size="small"
+                  color="primary"
+                  checked={criarNovos}
+                  onChange={(e) => setCriarNovos(e.target.checked)}
+                />
+              }
+              label="Cadastrar produtos que ainda não existem aqui"
+            />
+            <FormControlLabel
+              control={
+                <Switch
+                  size="small"
+                  color="primary"
+                  checked={atualizarPrecos}
+                  onChange={(e) => setAtualizarPrecos(e.target.checked)}
+                />
+              }
+              label="Atualizar preço e custo dos que já existem"
+            />
+            <Typography className={classes.dica}>
+              O nome do produto nunca é sobrescrito: quem renomeou uma peça
+              aqui fez isso para achá-la.
+            </Typography>
+
+            <Resumo resumo={resumoPlanilha} classes={classes} />
+          </>
+        )}
+
+        {aba === 1 && (
+          <>
+            <div className={classes.secao}>Conexão</div>
+
+            <Grid container spacing={2}>
+              <Grid item xs={12} sm={7}>
+                <TextField
+                  label="Endereço do sistema"
+                  placeholder="https://suaempresa.minhalojaconectada.com.br"
+                  variant="outlined"
+                  size="small"
+                  fullWidth
+                  value={baseUrl}
+                  onChange={(e) => setBaseUrl(e.target.value)}
+                  helperText="Sem /api e sem barra no fim."
+                />
+              </Grid>
+              <Grid item xs={12} sm={5}>
+                <TextField
+                  label="Token"
+                  type="password"
+                  variant="outlined"
+                  size="small"
+                  fullWidth
+                  value={token}
+                  onChange={(e) => setToken(e.target.value)}
+                  placeholder={
+                    integracao?.hasToken ? "Guardado — deixe em branco" : ""
+                  }
+                  helperText={
+                    integracao?.hasToken
+                      ? "Preencha só para trocar."
+                      : "O token é emitido pelo Minha Loja Conectada."
+                  }
+                />
+              </Grid>
+            </Grid>
+
+            <div style={{ marginTop: 12 }}>
+              <Button
+                variant="outlined"
+                color="primary"
+                onClick={testar}
+                disabled={carregando || !baseUrl}
+              >
+                Testar conexão
+              </Button>
+              <Button
+                variant="outlined"
+                color="primary"
+                style={{ marginLeft: 8 }}
+                onClick={salvarIntegracao}
+                disabled={carregando || !baseUrl}
+              >
+                Salvar
+              </Button>
+            </div>
+
+            {integracao?.lastError && (
+              <div className={classes.erro}>{integracao.lastError}</div>
+            )}
+
+            {integracao?.lastSyncAt && (
+              <Typography className={classes.dica}>
+                Última sincronização:{" "}
+                {new Date(integracao.lastSyncAt).toLocaleString("pt-BR")}
+              </Typography>
+            )}
+
+            {diagnostico && (
+              <>
+                <div className={classes.secao}>
+                  O que eu reconheci num produto de verdade
+                </div>
+                <Table size="small">
+                  <TableBody>
+                    {Object.entries(ROTULOS).map(([campo, rotulo]) => (
+                      <TableRow key={campo}>
+                        <TableCell style={{ borderBottom: "none", paddingLeft: 0 }}>
+                          {rotulo}
+                        </TableCell>
+                        <TableCell
+                          align="right"
+                          style={{ borderBottom: "none", paddingRight: 0 }}
+                        >
+                          {diagnostico.reconhecido?.[campo] || "não veio"}
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+
+                {!diagnostico.reconhecido?.quantidade && (
+                  <div className={classes.erro}>
+                    Não achei a quantidade. O saldo NÃO será alterado enquanto
+                    isso — confira abaixo como o campo se chama de verdade e me
+                    avise para eu incluir o nome.
+                  </div>
+                )}
+
+                <Typography className={classes.dica}>
+                  Produto usado no teste (resposta crua da API):
+                </Typography>
+                <div className={classes.bruto}>
+                  {JSON.stringify(diagnostico.amostra, null, 2)}
+                </div>
+              </>
+            )}
+
+            <div className={classes.secao}>O que fazer com o que vier</div>
+            <FormControlLabel
+              control={
+                <Switch
+                  size="small"
+                  color="primary"
+                  checked={integracao?.createMissing ?? true}
+                  onChange={(e) => alternar("createMissing", e.target.checked)}
+                />
+              }
+              label="Cadastrar produtos que ainda não existem aqui"
+            />
+            <FormControlLabel
+              control={
+                <Switch
+                  size="small"
+                  color="primary"
+                  checked={integracao?.updatePrices ?? true}
+                  onChange={(e) => alternar("updatePrices", e.target.checked)}
+                />
+              }
+              label="Atualizar preço e custo dos que já existem"
+            />
+
+            <div style={{ marginTop: 12 }}>
+              <Button
+                variant="outlined"
+                color="primary"
+                onClick={() => sincronizar(true)}
+                disabled={carregando || !integracao?.hasToken}
+              >
+                Simular
+              </Button>
+              <Button
+                variant="contained"
+                color="primary"
+                style={{ marginLeft: 8 }}
+                onClick={() => sincronizar(false)}
+                disabled={carregando || !integracao?.hasToken}
+              >
+                Puxar estoque agora
+              </Button>
+            </div>
+
+            <Resumo resumo={resumoApi} classes={classes} />
+          </>
+        )}
+      </DialogContent>
+
+      <DialogActions>
+        {carregando && <CircularProgress size={20} />}
+        <Button onClick={onClose} disabled={carregando} color="secondary">
+          Fechar
+        </Button>
+        {aba === 0 && (
+          <>
+            <Button
+              variant="outlined"
+              color="primary"
+              onClick={() => enviarPlanilha(true)}
+              disabled={carregando || !arquivo}
+            >
+              Simular
+            </Button>
+            <Button
+              variant="contained"
+              color="primary"
+              onClick={() => enviarPlanilha(false)}
+              disabled={carregando || !arquivo}
+            >
+              Importar
+            </Button>
+          </>
+        )}
+      </DialogActions>
+    </Dialog>
+  );
+};
+
+export default StockImportModal;

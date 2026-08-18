@@ -26,6 +26,7 @@ import EditIcon from "@material-ui/icons/Edit";
 import BlockIcon from "@material-ui/icons/BlockOutlined";
 import SwapVertOutlinedIcon from "@material-ui/icons/SwapVertOutlined";
 import Inventory2OutlinedIcon from "@material-ui/icons/Inbox";
+import CloudDownloadOutlinedIcon from "@material-ui/icons/CloudDownloadOutlined";
 
 import MainContainer from "../../components/MainContainer";
 import MainHeader from "../../components/MainHeader";
@@ -37,6 +38,7 @@ import TableRowSkeleton from "../../components/TableRowSkeleton";
 import ConfirmationModal from "../../components/ConfirmationModal";
 import ProductModal from "../../components/ProductModal";
 import StockMovementModal from "../../components/StockMovementModal";
+import StockImportModal from "../../components/StockImportModal";
 
 import api from "../../services/api";
 import toastError from "../../errors/toastError";
@@ -122,6 +124,7 @@ const Products = () => {
   const [selectedId, setSelectedId] = useState(null);
   const [movimentando, setMovimentando] = useState(null);
   const [desativando, setDesativando] = useState(null);
+  const [importando, setImportando] = useState(false);
 
   const fetchProducts = useCallback(async () => {
     try {
@@ -201,6 +204,12 @@ const Products = () => {
         onMoved={recarregar}
       />
 
+      <StockImportModal
+        open={importando}
+        onClose={() => setImportando(false)}
+        onImported={recarregar}
+      />
+
       <ConfirmationModal
         title={
           desativando ? `Desativar "${desativando.name}"?` : ""
@@ -247,6 +256,21 @@ const Products = () => {
               label="Repor"
             />
           </Tooltip>
+          {/*
+            Secundária: outlined COM ícone, ao lado da única primária da tela.
+            Só admin — alimentar de fora muda o saldo do catálogo inteiro de
+            uma vez, mesma régua de desativar produto.
+          */}
+          {user.profile === "admin" && (
+            <Button
+              variant="outlined"
+              color="primary"
+              startIcon={<CloudDownloadOutlinedIcon />}
+              onClick={() => setImportando(true)}
+            >
+              Alimentar estoque
+            </Button>
+          )}
           <Button variant="contained" color="primary" onClick={() => abrir(null)}>
             Novo produto
           </Button>
