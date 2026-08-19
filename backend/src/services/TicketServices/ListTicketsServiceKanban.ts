@@ -14,6 +14,7 @@ import Whatsapp from "../../models/Whatsapp";
 import Schedule from "../../models/Schedule";
 import TicketCustomField from "../../models/TicketCustomField";
 import TicketReferral from "../../models/TicketReferral";
+import TicketOrigin from "../../models/TicketOrigin";
 import resumoDoAnuncio from "../../helpers/resumoDoAnuncio";
 
 interface Request {
@@ -398,6 +399,45 @@ const ListTicketsServiceKanban = async ({
 
     tickets.forEach(t =>
       t.setDataValue("referral" as any, referralPorTicket[t.id] || null)
+    );
+
+    /*
+     * A origem que NÃO vem da plataforma — o marcador de texto que a landing
+     * page do cliente planta no wa.me ("Olá, vim do Google...").
+     *
+     * ## Por que uma segunda consulta, e não um join com a de cima
+     *
+     * São tabelas com donos diferentes: `TicketReferrals` é escrita pelo
+     * webhook da Meta e alimenta a Conversions API; `TicketOrigins` é escrita
+     * pelo detector de marcador. Juntá-las numa consulta só amarraria as duas
+     * a um formato comum, que é exatamente o que a separação evita.
+     *
+     * ## A precedência é resolvida AQUI, não na tela
+     *
+     * Havendo os dois, o referral da Meta vence: ele vem da plataforma, e o
+     * marcador vem de um texto que o cliente podia ter apagado antes de
+     * enviar. Decidir isso no frontend faria o card e o modal de detalhes
+     * escolherem sozinhos, e um dia discordarem.
+     */
+    const origens = await TicketOrigin.findAll({
+      where: { ticketId: { [Op.in]: ticketIds }, companyId },
+      attributes: ["ticketId", "plataforma", "campanha"]
+    });
+
+    const origemPorTicket: Record<number, any> = {};
+    for (const o of origens) {
+      origemPorTicket[o.ticketId] = {
+        plataforma: o.plataforma,
+        campanha: o.campanha || null
+      };
+    }
+
+    tickets.forEach(t =>
+      t.setDataValue(
+        "origem" as any,
+        // Referral da Meta na frente. O card lê um campo só.
+        t.getDataValue("referral" as any) ? null : origemPorTicket[t.id] || null
+      )
     );
   }
 

@@ -67,3 +67,15 @@ export const colunaSemAcento = (coluna: string): any =>
     ACENTOS_DE,
     ACENTOS_PARA
   );
+
+/**
+ * A mesma normalização em SQL cru, para quando a consulta não passa pelo
+ * construtor do Sequelize (agrupamentos, CTEs).
+ *
+ * Recebe uma EXPRESSÃO SQL montada no código — nunca dado vindo de fora.
+ * Existe para que o mapa de acentos continue tendo um dono só: uma segunda
+ * lista escrita à mão divergiria em algum caractere, e a divergência
+ * apareceria como uma frase que não casa com ela mesma.
+ */
+export const expressaoSemAcento = (expressaoSql: string): string =>
+  `translate(lower(${expressaoSql}), '${ACENTOS_DE}', '${ACENTOS_PARA}')`;

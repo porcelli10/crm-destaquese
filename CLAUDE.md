@@ -1898,6 +1898,173 @@ exato quando falha):
 
 ---
 
+---
+
+## Origem do lead fora da Meta: a frase que vem no wa.me (2026-08-19)
+
+Tela **Origem dos leads** (`/lead-origins`, Administração, só admin). O CRM
+**sugere** as frases que parecem marcação de campanha e o admin **confirma**;
+confirmar faz a origem aparecer no card do Kanban e no modal de detalhes.
+
+### O problema: só a Meta conta de onde o lead veio
+
+A Meta entrega o `referral` **dentro do webhook da mensagem** — vem de graça e é
+confiável. Google, TikTok e o site do cliente não têm nada disso: a conversa
+chega como mensagem comum, indistinguível de quem digitou o número na mão.
+
+### O mecanismo já existia em produção — desde fevereiro
+
+Isto é o achado que mudou o desenho. A landing page do cliente **já** monta o
+link como `wa.me/55...?text=Olá, vim do Google...`; o WhatsApp abre a conversa
+com o texto pronto e a pessoa aperta enviar. Até 2026-08-19 o CRM ignorava.
+
+Medido nesse dia, agrupando a **1ª mensagem recebida de cada atendimento**:
+
+| Empresa | Contatos (30 dias, ao vivo) | Frase |
+|---|---|---|
+| 15 | 248 | `Olá! Vi o anúncio e quero mais informações, por favor.` |
+| 13 | 129 | `Preciso de reparos no meu aparelho!` |
+| 9 | 63 | `Olá, gostaria de um atendimento especializado!` |
+| 12 | 61 | `Olá, tenho interesse em realizar um orçamento gratuito!` |
+| 7 | 27 | `🔴Olá, vim da "jacellguaruja.com.br"…` |
+| 6 | 28 | `Olá! Tenho interesse na vaga de vendedor(a)…` |
+
+São **7 empresas**. Na 9 sozinha, 1.604 atendimentos desde 24/02, e **1.572
+(98%) com o marcador na primeira mensagem**.
+
+### Por que as frases são DERIVADAS, e não uma lista escrita à mão
+
+Decisão do Fabio em 2026-08-19, e a medição a confirma: as maiores frases
+**não contêm "vim do" nem "anúncio"**. Uma busca por "vim do" — a primeira que
+se faz — acharia 1.604 atendimentos na empresa 9 e **perderia os 889** de
+"Olá, gostaria de um atendimento especializado!". Lista escrita à mão nasce
+incompleta, e ninguém descobre o que ficou de fora.
+
+`SugerirMarcadoresService` agrupa a 1ª mensagem recebida de cada atendimento e
+devolve as frases repetidas. **Nada disso vira linha no banco** — só a decisão
+de uma pessoa cria linha.
+
+### Os dois limiares saíram de um vão MEDIDO
+
+`helpers/marcadorDeOrigem.ts`: **≥ 25 caracteres** e **≥ 5 contatos distintos**.
+
+Agrupando por corpo exato na empresa 9: **abaixo de 20 caracteres são dezenas
+de grupos por tamanho** ("oi", "bom dia", "ola", "boa tarde"); **a partir de 33
+é sempre um grupo só por tamanho** — a assinatura de texto de máquina. 25 cai
+dentro do vão, com folga dos dois lados.
+
+**Contatos distintos, não mensagens:** uma pessoa insistindo dez vezes na mesma
+frase é uma pessoa, não campanha.
+
+### A frase já distingue a CAMPANHA
+
+Não é um marcador só. Cada landing tem a sua, e isso vem de graça — na empresa
+9: `...especializado ibtech` (992), `...especializado!` (356),
+`...para Conserto carcaça de notebook` (45), `vim do **seu site**...` (102).
+
+Por isso a normalização **não mexe em pontuação nem em palavra final**: só
+minúsculas, acento e espaço (`semAcento`, o mesmo helper da busca de estoque —
+uma segunda régua divergiria só nos caracteres em que as duas discordassem).
+Juntar `...especializado!` com `...especializado ibtech` destruiria a única
+distinção de campanha que este caminho oferece. Quem decide que duas frases são
+a mesma campanha é a pessoa, dando às duas o mesmo nome de campanha.
+
+### Confirmar mexe no PASSADO — e isto é o oposto do referral da Meta
+
+O referral chega uma vez e some: o que não for gravado no instante do webhook
+está perdido. O marcador **está no `Messages`, já gravado**. Confirmar uma frase
+atribui origem a tudo que chegou com ela desde sempre.
+
+Medido: a varredura das 446 mil mensagens da empresa 9 leva **882 ms** e
+encontra **982 atendimentos** para uma frase. Cabe numa requisição, então a tela
+informa o número de verdade em vez de "salvo com sucesso" — um "pronto!" depois
+de reclassificar mil atendimentos esconderia o tamanho do que aconteceu.
+
+### Tabela nova, e `TicketReferrals` fica intocada
+
+`TicketOrigins` (uma por ticket) + `LeadOriginRules` (a decisão). **Não** é uma
+coluna a mais no referral da Meta, por dois motivos:
+
+1. `TicketReferrals` alimenta o `SendTicketConversionService`, e a trava contra
+   Purchase duplicado mora lá (`conversionSentAt` gravado ANTES do envio,
+   revertido na falha). A Meta não deduplica evento de Business Messaging:
+   evento falso não se apaga, já entrou na otimização. Acomodar Google ali
+   trocaria uma migration por risco de conversão duplicada em produção.
+2. `SaveTicketReferralService` desiste se o ticket já tem linha. Uma origem de
+   texto gravada primeiro **bloquearia** o referral da Meta que chegasse depois.
+
+**Precedência: o referral da Meta vence**, e ela é resolvida **no servidor** —
+no `ListTicketsServiceKanban` e na rota de conversão. Se cada tela escolhesse,
+um dia discordariam. O card recebe um campo só (`origemDoCard`, no frontend, só
+escreve).
+
+### Detalhes que não são preferência
+
+- **`AplicarOrigemAoTicketService` é o único escritor**, e recebe uma LISTA: a
+  mensagem que acabou de chegar (um ticket) e o backfill (centenas) são o mesmo
+  trabalho em escalas diferentes. Com duas implementações, uma copiaria o nome
+  da campanha e a outra faria join — a divergência apareceria como "a origem do
+  card não bate com o relatório".
+- **`ignoreDuplicates`, não ler-comparar-gravar.** A trava é o índice único em
+  `ticketId`; duas mensagens do mesmo cliente chegando juntas passariam as duas
+  pela comparação. Mesma razão do `UPDATE ... WHERE stock >= :qtd`.
+- **A origem é uma FOTOGRAFIA da regra.** `plataforma`, `campanha` e `marcador`
+  são copiados, não lidos por join. Renomear a campanha amanhã não reescreve o
+  passado, e apagar a regra não apaga a origem (a FK é `SET NULL`).
+- **A ordem dos filtros é o desenho:** comprimento em memória → casamento em
+  memória (cache de 60s por empresa) → só então uma escrita. Invertendo, cada
+  uma das centenas de milhares de mensagens recebidas custaria uma consulta.
+- **O gancho fica nos webhooks de entrada** (`official`, `uazapi`, `hub`,
+  `iasolution`, `instagram`), o mesmo padrão do `deveAplicarAck`. **Não** no
+  `CreateMessageService`: ele também grava mensagem enviada e é o caminho do
+  histórico importado da Coexistência — 180 dias de conversa antiga passariam
+  pelo detector.
+- **Status "ignorada" existe para a frase não voltar.** Sem ele, uma recusa
+  voltaria ao topo das sugestões toda vez que alguém abrisse a tela. Ela **não**
+  atribui origem: o cache só carrega as confirmadas.
+- **As ignoradas ficam à vista na tela**, e não escondidas — senão uma frase
+  recusada por engano some para sempre.
+- **Excluir a regra apaga a origem junto**, e a tela avisa quantos atendimentos
+  perdem a marcação. Quem quer parar de atribuir sem a frase reaparecer usa
+  "Ignorar".
+- **Casamento é da frase INTEIRA**, nunca prefixo ou "contém": as duas campanhas
+  do Google da empresa 9 começam iguais, e casar por prefixo atribuiria a
+  campanha errada a 992 atendimentos.
+- **Regex frouxo não serve.** Uma busca por `%vim do %` pega
+  `"Vim pelo Anísio exame de grasa"` e `"Vim pelo Facebook"` — gente escrevendo
+  naturalmente. Se aquilo virasse campanha, o relatório contaria cliente como
+  anúncio.
+- **As sugestões olham só mensagem AO VIVO.** O histórico importado do CRM
+  antigo traz o referral da Meta escrito dentro do corpo
+  (`Url: https://fb.me/... | title: ...`), um texto diferente por anúncio —
+  dezenas de grupos que já têm caminho próprio e vivo. O **backfill**, esse,
+  varre tudo: a conversa veio do CRM antigo, mas o lead veio do mesmo anúncio.
+
+### O que este caminho NÃO faz
+
+- **Não é infalível.** O cliente pode apagar o texto antes de enviar. Quanto
+  isso custa em atribuição só se sabe depois de semanas de tráfego. A
+  alternativa sem perda é um formulário antes do WhatsApp — atribui 100% e
+  **converte pior**; é decisão de marketing, não de código.
+- **Não identifica a campanha do Google Ads pelo nome dela**, nem traz o
+  `gclid`. Para isso a landing precisa registrar o clique (fatia 2 do desenho:
+  um código curto no texto e um `POST /public/clique`).
+- **Não devolve conversão ao Google Ads.** É possível — a importação de
+  conversões offline por `gclid` existe, com janela de 90 dias —, mas exige
+  Google Ads API com developer token aprovado e um **OAuth client dedicado** (o
+  `381609332181` de hoje é compartilhado com as automações da casa, e o estrago
+  disso já está documentado na seção da Agenda). O argumento para não construir
+  agora é outro: **o caminho equivalente da Meta está pronto e nunca disparou**
+  — `MetaCredentials` estava vazia em 2026-08-05. O sinal de que vale a pena é o
+  primeiro Purchase real chegando na Meta.
+- **O Baileys (`wbotMessageListener`) não foi ligado.** Não há conexão Baileys
+  nesta operação, e o arquivo tem 2.998 linhas. É um `await
+  DetectarOrigemDoLeadService(ticket.id, companyId, body)` no ponto de mensagem
+  recebida quando alguém precisar.
+
+29 testes em `helpers/__tests__/marcadorDeOrigem.spec.ts` e
+`services/LeadOriginServices/__tests__/`.
+
 ## Instagram Direct — canal nativo (2026-08-06)
 
 > **Estado em 2026-08-07:** primeira conexão real concluída e **recebimento

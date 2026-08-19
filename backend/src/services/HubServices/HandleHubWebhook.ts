@@ -13,6 +13,7 @@ import FindOrCreateTicketService from "../TicketServices/FindOrCreateTicketServi
 import CreateMessageService from "../MessageServices/CreateMessageService";
 import isSafePublicUrl from "../../helpers/isSafePublicUrl";
 import { deveAplicarAck } from "../../helpers/ackDaMensagem";
+import DetectarOrigemDoLeadService from "../LeadOriginServices/DetectarOrigemDoLeadService";
 
 const publicFolder = path.resolve(__dirname, "..", "..", "..", "public");
 
@@ -262,6 +263,13 @@ const HandleHubWebhook = async (payload: any): Promise<void> => {
     });
 
     await ticket.update({ lastMessage: body });
+
+    // De onde este lead veio. A landing page do cliente monta o wa.me com
+    // um texto pronto ("Olá, vim do Google...") e ele chega como mensagem
+    // comum — até 2026-08-19 o CRM o ignorava. A regra é a mesma nos cinco
+    // canais; quem decide quais frases valem é o admin, na tela de Origem
+    // dos leads. Nunca lança e não consulta o banco quando não casa.
+    await DetectarOrigemDoLeadService(ticket.id, companyId, body);
   } catch (err) {
     Sentry.captureException(err);
     logger.error(`Erro ao processar mensagem recebida do Hub: ${err}`);

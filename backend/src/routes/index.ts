@@ -53,6 +53,7 @@ import purchaseRoutes from "./purchaseRoutes";
 import reportRoutes from "./reportRoutes";
 import metaAdsRoutes from "./metaAdsRoutes";
 import googleCalendarRoutes from "./googleCalendarRoutes";
+import leadOriginRoutes from "./leadOriginRoutes";
 const routes = Router();
 
 routes.use(userRoutes);
@@ -144,5 +145,6 @@ routes.use(metaAdsRoutes);
 
 // Agenda do Google (leitura, exibida na tela de Agendamentos)
 routes.use(googleCalendarRoutes);
+routes.use(leadOriginRoutes);
 
 export default routes;

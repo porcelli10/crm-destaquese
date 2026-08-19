@@ -1,0 +1,78 @@
+import {
+  Table,
+  Column,
+  CreatedAt,
+  UpdatedAt,
+  Model,
+  PrimaryKey,
+  AutoIncrement,
+  ForeignKey,
+  BelongsTo,
+  DataType
+} from "sequelize-typescript";
+
+import Ticket from "./Ticket";
+import Company from "./Company";
+import LeadOriginRule from "./LeadOriginRule";
+
+/**
+ * De onde este atendimento veio, quando a origem não vem da plataforma.
+ *
+ * O referral da Meta continua em `TicketReferrals` e tem precedência: ele vem
+ * do webhook da própria Meta, enquanto isto aqui vem de um texto que o cliente
+ * podia ter apagado antes de enviar.
+ *
+ * `plataforma`, `campanha` e `marcador` são CÓPIAS do que a regra dizia no
+ * momento da atribuição, não um join. A origem de um atendimento é um fato do
+ * dia em que ele nasceu — renomear a campanha depois não pode reescrever o
+ * passado, e apagar a regra não pode apagar a origem.
+ */
+@Table({ tableName: "TicketOrigins" })
+class TicketOrigin extends Model<TicketOrigin> {
+  @PrimaryKey
+  @AutoIncrement
+  @Column
+  id: number;
+
+  @ForeignKey(() => Ticket)
+  @Column
+  ticketId: number;
+
+  @BelongsTo(() => Ticket)
+  ticket: Ticket;
+
+  @ForeignKey(() => Company)
+  @Column
+  companyId: number;
+
+  @BelongsTo(() => Company)
+  company: Company;
+
+  @ForeignKey(() => LeadOriginRule)
+  @Column
+  ruleId: number;
+
+  @BelongsTo(() => LeadOriginRule)
+  rule: LeadOriginRule;
+
+  @Column
+  plataforma: string;
+
+  @Column
+  campanha: string;
+
+  @Column(DataType.TEXT)
+  marcador: string;
+
+  // O `gclid` do Google. Nulo até a landing page registrar o clique.
+  @Column(DataType.TEXT)
+  clickId: string;
+
+  @CreatedAt
+  createdAt: Date;
+
+  @UpdatedAt
+  updatedAt: Date;
+}
+
+export default TicketOrigin;

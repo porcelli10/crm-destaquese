@@ -23,6 +23,7 @@ import DispatchOfficialIntegration from "./DispatchOfficialIntegration";
 import DispatchAutomationWebhook from "../TicketServices/DispatchAutomationWebhook";
 import AcceptTicketFromPhoneReply from "../TicketServices/AcceptTicketFromPhoneReply";
 import SaveTicketReferralService from "../TicketServices/SaveTicketReferralService";
+import DetectarOrigemDoLeadService from "../LeadOriginServices/DetectarOrigemDoLeadService";
 
 const publicFolder = path.resolve(__dirname, "..", "..", "..", "public");
 
@@ -474,6 +475,13 @@ const HandleOfficialWebhook = async (
         });
 
         await ticket.update({ lastMessage: body });
+
+        // De onde este lead veio. A landing page do cliente monta o wa.me com
+        // um texto pronto ("Olá, vim do Google...") e ele chega como mensagem
+        // comum — até 2026-08-19 o CRM o ignorava. A regra é a mesma nos cinco
+        // canais; quem decide quais frases valem é o admin, na tela de Origem
+        // dos leads. Nunca lança e não consulta o banco quando não casa.
+        await DetectarOrigemDoLeadService(ticket.id, companyId, body);
 
         // Encaminha para a integração n8n/webhook da conexão (best-effort)
         await DispatchOfficialIntegration({

@@ -1,0 +1,535 @@
+import React, { useCallback, useEffect, useState } from "react";
+import { toast } from "react-toastify";
+
+import { makeStyles } from "@material-ui/core/styles";
+import Button from "@material-ui/core/Button";
+import Chip from "@material-ui/core/Chip";
+import Dialog from "@material-ui/core/Dialog";
+import DialogActions from "@material-ui/core/DialogActions";
+import DialogContent from "@material-ui/core/DialogContent";
+import DialogTitle from "@material-ui/core/DialogTitle";
+import IconButton from "@material-ui/core/IconButton";
+import MenuItem from "@material-ui/core/MenuItem";
+import Paper from "@material-ui/core/Paper";
+import Table from "@material-ui/core/Table";
+import TableBody from "@material-ui/core/TableBody";
+import TableCell from "@material-ui/core/TableCell";
+import TableHead from "@material-ui/core/TableHead";
+import TableRow from "@material-ui/core/TableRow";
+import TextField from "@material-ui/core/TextField";
+import Tooltip from "@material-ui/core/Tooltip";
+import Typography from "@material-ui/core/Typography";
+import DeleteOutlineIcon from "@material-ui/icons/DeleteOutline";
+import RefreshOutlinedIcon from "@material-ui/icons/RefreshOutlined";
+import CampaignOutlinedIcon from "@material-ui/icons/AnnouncementOutlined";
+
+import ConfirmationModal from "../../components/ConfirmationModal";
+import EmptyState from "../../components/EmptyState";
+import MainContainer from "../../components/MainContainer";
+import MainHeader from "../../components/MainHeader";
+import MainHeaderButtonsWrapper from "../../components/MainHeaderButtonsWrapper";
+import TableRowSkeleton from "../../components/TableRowSkeleton";
+import Title from "../../components/Title";
+import toastError from "../../errors/toastError";
+import api from "../../services/api";
+import { rotuloDaPlataforma } from "../../helpers/origemDoLead";
+
+/**
+ * Origem dos leads.
+ *
+ * ## Por que esta tela SUGERE, em vez de pedir a lista
+ *
+ * A landing page do cliente monta o link do WhatsApp com um texto pronto
+ * ("Olá, vim do Google e gostaria de..."), e ele chega como mensagem comum.
+ * Medido em 2026-08-19, agrupando a 1ª mensagem recebida de cada atendimento,
+ * SETE empresas já recebem frases assim — e as maiores não contêm "vim do" nem
+ * "anúncio" ("Preciso de reparos no meu aparelho!", 129 contatos em 30 dias).
+ * Uma lista escrita à mão nasceria incompleta e ninguém descobriria o que
+ * ficou de fora, então o servidor deriva os candidatos da própria base e a
+ * pessoa decide.
+ *
+ * ## Confirmar mexe no PASSADO
+ *
+ * O texto já está gravado em `Messages`, então confirmar uma frase atribui
+ * origem a tudo que chegou com ela desde sempre — 982 atendimentos numa única
+ * confirmação, na empresa 9. Por isso o aviso diz quantos foram marcados, e
+ * não "salvo com sucesso": um "pronto!" depois de reclassificar mil
+ * atendimentos esconderia o tamanho do que acabou de acontecer.
+ */
+
+const useStyles = makeStyles((theme) => ({
+  // A página rola inteira: são tabelas empilhadas, e altura fixa em cada uma
+  // deixaria as duas com poucos pixels de rolagem. Mesma decisão dos
+  // Relatórios; o MainContainer não foi tocado.
+  scrollArea: {
+    flex: 1,
+    overflowY: "auto",
+    padding: theme.spacing(1),
+    ...theme.scrollbarStyles,
+  },
+  bloco: {
+    padding: theme.spacing(1),
+    marginBottom: theme.spacing(2),
+  },
+  cabecalhoDoBloco: {
+    padding: theme.spacing(1, 1, 0, 1),
+  },
+  tituloDoBloco: {
+    fontWeight: 700,
+    fontSize: "0.95rem",
+    color: theme.palette.tinta,
+  },
+  explicacaoDoBloco: {
+    fontSize: "0.8125rem",
+    color: theme.palette.tintaSuave,
+    marginTop: 2,
+  },
+  // A frase é o texto de propaganda inteiro. Sem o corte, uma linha de tabela
+  // viraria três e a lista deixaria de ser varrível de relance.
+  frase: {
+    maxWidth: 460,
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+  },
+  exemplo: {
+    marginBottom: theme.spacing(2),
+    fontStyle: "italic",
+  },
+  campo: {
+    marginBottom: theme.spacing(2),
+  },
+  aviso: {
+    marginTop: theme.spacing(2),
+    opacity: 0.75,
+  },
+}));
+
+const PLATAFORMA_PADRAO = "google";
+
+const LeadOrigins = () => {
+  const classes = useStyles();
+
+  const [carregando, setCarregando] = useState(true);
+  const [sugestoes, setSugestoes] = useState([]);
+  const [regras, setRegras] = useState([]);
+  const [plataformas, setPlataformas] = useState([]);
+
+  const [emEdicao, setEmEdicao] = useState(null);
+  const [salvando, setSalvando] = useState(false);
+  const [paraExcluir, setParaExcluir] = useState(null);
+
+  const carregar = useCallback(async () => {
+    setCarregando(true);
+    try {
+      // As duas listas na mesma leva: a de sugestões já exclui o que virou
+      // regra, e buscá-las em momentos diferentes faria a mesma frase aparecer
+      // nas duas por um instante.
+      const [{ data: sug }, { data: reg }] = await Promise.all([
+        api.get("/lead-origins/suggestions"),
+        api.get("/lead-origins"),
+      ]);
+      setSugestoes(sug.marcadores || []);
+      setRegras(reg.regras || []);
+      setPlataformas(sug.plataformas || reg.plataformas || []);
+    } catch (err) {
+      toastError(err);
+    } finally {
+      setCarregando(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    carregar();
+  }, [carregar]);
+
+  const abrirConfirmacao = (sugestao) => {
+    setEmEdicao({
+      marcador: sugestao.marcador,
+      exemplo: sugestao.exemplo,
+      plataforma: PLATAFORMA_PADRAO,
+      campanha: "",
+      atendimentos: sugestao.atendimentos,
+      novo: true,
+    });
+  };
+
+  const abrirEdicao = (regra) => {
+    setEmEdicao({
+      marcador: regra.marcador,
+      exemplo: regra.exemplo,
+      plataforma: regra.plataforma,
+      campanha: regra.campanha || "",
+      atendimentos: regra.atendimentos,
+      novo: false,
+    });
+  };
+
+  const confirmar = async () => {
+    if (!emEdicao) return;
+    setSalvando(true);
+    try {
+      const { data } = await api.post("/lead-origins", {
+        marcador: emEdicao.marcador,
+        exemplo: emEdicao.exemplo,
+        plataforma: emEdicao.plataforma,
+        campanha: emEdicao.campanha,
+        status: "confirmada",
+      });
+
+      // O número real, não "salvo com sucesso".
+      toast.success(
+        data.atendimentosMarcados === 1
+          ? "1 atendimento recebeu esta origem."
+          : `${data.atendimentosMarcados} atendimentos receberam esta origem.`
+      );
+
+      setEmEdicao(null);
+      await carregar();
+    } catch (err) {
+      toastError(err);
+    } finally {
+      setSalvando(false);
+    }
+  };
+
+  const ignorar = async (frase) => {
+    setSalvando(true);
+    try {
+      await api.post("/lead-origins", {
+        marcador: frase.marcador,
+        exemplo: frase.exemplo,
+        status: "ignorada",
+      });
+      toast.success("Frase ignorada. Ela não volta para as sugestões.");
+      setEmEdicao(null);
+      await carregar();
+    } catch (err) {
+      toastError(err);
+    } finally {
+      setSalvando(false);
+    }
+  };
+
+  const reaplicar = async (regra) => {
+    try {
+      const { data } = await api.post(`/lead-origins/${regra.id}/reapply`);
+      toast.success(
+        `${data.atendimentosMarcados} atendimentos com esta origem.`
+      );
+      await carregar();
+    } catch (err) {
+      toastError(err);
+    }
+  };
+
+  const excluir = async () => {
+    if (!paraExcluir) return;
+    try {
+      await api.delete(`/lead-origins/${paraExcluir.id}`);
+      toast.success("Regra removida, e a origem dos atendimentos junto.");
+      await carregar();
+    } catch (err) {
+      toastError(err);
+    }
+    setParaExcluir(null);
+  };
+
+  const confirmadas = regras.filter((r) => r.status === "confirmada");
+  const ignoradas = regras.filter((r) => r.status === "ignorada");
+
+  return (
+    <MainContainer>
+      <ConfirmationModal
+        title={
+          paraExcluir &&
+          `Excluir a regra "${
+            paraExcluir.campanha || rotuloDaPlataforma(paraExcluir.plataforma)
+          }"?`
+        }
+        open={Boolean(paraExcluir)}
+        onClose={() => setParaExcluir(null)}
+        onConfirm={excluir}
+      >
+        {`Os ${
+          paraExcluir?.atendimentos || 0
+        } atendimentos que receberam esta origem voltam a ficar sem origem, e a frase volta às sugestões. Para parar de atribuir sem ela reaparecer, use Ignorar.`}
+      </ConfirmationModal>
+
+      <Dialog
+        open={Boolean(emEdicao)}
+        onClose={() => setEmEdicao(null)}
+        maxWidth="sm"
+        fullWidth
+      >
+        <DialogTitle>
+          {emEdicao?.novo ? "Confirmar origem" : "Editar origem"}
+        </DialogTitle>
+        <DialogContent dividers>
+          <Typography variant="body2" className={classes.exemplo}>
+            {emEdicao?.exemplo}
+          </Typography>
+
+          <TextField
+            select
+            fullWidth
+            variant="outlined"
+            size="small"
+            label="Plataforma"
+            className={classes.campo}
+            value={emEdicao?.plataforma || PLATAFORMA_PADRAO}
+            onChange={(e) =>
+              setEmEdicao({ ...emEdicao, plataforma: e.target.value })
+            }
+          >
+            {plataformas.map((p) => (
+              <MenuItem key={p} value={p}>
+                {rotuloDaPlataforma(p)}
+              </MenuItem>
+            ))}
+          </TextField>
+
+          <TextField
+            fullWidth
+            variant="outlined"
+            size="small"
+            label="Campanha"
+            placeholder="Ex.: Campanha notebook"
+            value={emEdicao?.campanha || ""}
+            onChange={(e) =>
+              setEmEdicao({ ...emEdicao, campanha: e.target.value })
+            }
+            helperText="É o que aparece no card do lead. Duas frases com o mesmo nome de campanha viram um número só no relatório."
+          />
+
+          {emEdicao?.novo && (
+            <Typography variant="body2" className={classes.aviso}>
+              {`Confirmar vale para o passado: os ${emEdicao?.atendimentos} atendimentos que já chegaram com esta frase recebem a origem agora.`}
+            </Typography>
+          )}
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setEmEdicao(null)} disabled={salvando}>
+            Cancelar
+          </Button>
+          <Button onClick={() => ignorar(emEdicao)} disabled={salvando}>
+            Não é origem
+          </Button>
+          <Button
+            onClick={confirmar}
+            variant="contained"
+            color="primary"
+            disabled={salvando}
+          >
+            Confirmar
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      <MainHeader>
+        <Title subtitle="As frases que os anúncios e o site colocam na primeira mensagem do cliente. Confirme o que é campanha e a origem passa a aparecer no card do lead — inclusive nos atendimentos que já chegaram.">
+          Origem dos leads
+        </Title>
+        <MainHeaderButtonsWrapper>
+          <Button
+            variant="outlined"
+            color="primary"
+            startIcon={<RefreshOutlinedIcon />}
+            onClick={carregar}
+            disabled={carregando}
+          >
+            Atualizar
+          </Button>
+        </MainHeaderButtonsWrapper>
+      </MainHeader>
+
+      <div className={classes.scrollArea}>
+        <Paper className={classes.bloco} variant="outlined">
+          <div className={classes.cabecalhoDoBloco}>
+            <Typography className={classes.tituloDoBloco}>
+              Frases sugeridas
+            </Typography>
+            <Typography className={classes.explicacaoDoBloco}>
+              Textos que vários contatos diferentes mandaram exatamente iguais
+              — sinal de link de anúncio ou do site, não de alguém escrevendo.
+            </Typography>
+          </div>
+          <Table size="small">
+            <TableHead>
+              <TableRow>
+                <TableCell>Frase</TableCell>
+                <TableCell align="center">Contatos</TableCell>
+                <TableCell align="center">Atendimentos</TableCell>
+                <TableCell align="center">Ações</TableCell>
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {carregando ? (
+                <TableRowSkeleton columns={4} />
+              ) : sugestoes.length === 0 ? (
+                <EmptyState
+                  colSpan={4}
+                  icon={<CampaignOutlinedIcon />}
+                  title="Nenhuma frase nova para decidir"
+                  description="Quando um anúncio ou o site começar a mandar leads com um texto pronto, ele aparece aqui."
+                />
+              ) : (
+                sugestoes.map((s) => (
+                  <TableRow key={s.marcador}>
+                    <TableCell>
+                      <Tooltip title={s.exemplo}>
+                        <div className={classes.frase}>{s.exemplo}</div>
+                      </Tooltip>
+                    </TableCell>
+                    <TableCell align="center">{s.contatos}</TableCell>
+                    <TableCell align="center">{s.atendimentos}</TableCell>
+                    <TableCell align="center">
+                      <Button
+                        size="small"
+                        variant="contained"
+                        color="primary"
+                        onClick={() => abrirConfirmacao(s)}
+                      >
+                        Confirmar
+                      </Button>
+                      <Button
+                        size="small"
+                        onClick={() => ignorar(s)}
+                        disabled={salvando}
+                      >
+                        Não é origem
+                      </Button>
+                    </TableCell>
+                  </TableRow>
+                ))
+              )}
+            </TableBody>
+          </Table>
+        </Paper>
+
+        <Paper className={classes.bloco} variant="outlined">
+          <div className={classes.cabecalhoDoBloco}>
+            <Typography className={classes.tituloDoBloco}>
+              Origens confirmadas
+            </Typography>
+            <Typography className={classes.explicacaoDoBloco}>
+              O que já está valendo. Mensagem nova com uma destas frases recebe
+              a origem na hora.
+            </Typography>
+          </div>
+          <Table size="small">
+            <TableHead>
+              <TableRow>
+                <TableCell>Frase</TableCell>
+                <TableCell align="center">Plataforma</TableCell>
+                <TableCell align="center">Campanha</TableCell>
+                <TableCell align="center">Atendimentos</TableCell>
+                <TableCell align="center">Ações</TableCell>
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {carregando ? (
+                <TableRowSkeleton columns={5} />
+              ) : confirmadas.length === 0 ? (
+                <EmptyState
+                  colSpan={5}
+                  icon={<CampaignOutlinedIcon />}
+                  title="Nenhuma origem confirmada ainda"
+                  description="Confirme uma frase da lista acima para o card do lead passar a mostrar de onde ele veio."
+                />
+              ) : (
+                confirmadas.map((r) => (
+                  <TableRow key={r.id}>
+                    <TableCell>
+                      <Tooltip title={r.exemplo || r.marcador}>
+                        <div className={classes.frase}>
+                          {r.exemplo || r.marcador}
+                        </div>
+                      </Tooltip>
+                    </TableCell>
+                    <TableCell align="center">
+                      <Chip
+                        size="small"
+                        label={rotuloDaPlataforma(r.plataforma)}
+                      />
+                    </TableCell>
+                    <TableCell align="center">{r.campanha || "—"}</TableCell>
+                    <TableCell align="center">{r.atendimentos}</TableCell>
+                    <TableCell align="center">
+                      <Button size="small" onClick={() => abrirEdicao(r)}>
+                        Editar
+                      </Button>
+                      <Tooltip title="Procurar esta frase nas conversas de novo">
+                        <IconButton
+                          size="small"
+                          aria-label="Reaplicar aos atendimentos"
+                          onClick={() => reaplicar(r)}
+                        >
+                          <RefreshOutlinedIcon fontSize="small" />
+                        </IconButton>
+                      </Tooltip>
+                      <Tooltip title="Excluir a regra">
+                        <IconButton
+                          size="small"
+                          aria-label="Excluir a regra"
+                          onClick={() => setParaExcluir(r)}
+                        >
+                          <DeleteOutlineIcon fontSize="small" />
+                        </IconButton>
+                      </Tooltip>
+                    </TableCell>
+                  </TableRow>
+                ))
+              )}
+            </TableBody>
+          </Table>
+        </Paper>
+
+        {/* As ignoradas ficam à vista, e não escondidas: sem isso, uma frase
+            recusada por engano some para sempre e não há como desfazer. */}
+        {ignoradas.length > 0 && (
+          <Paper className={classes.bloco} variant="outlined">
+            <div className={classes.cabecalhoDoBloco}>
+              <Typography className={classes.tituloDoBloco}>
+                Frases ignoradas
+              </Typography>
+              <Typography className={classes.explicacaoDoBloco}>
+                Não valem como origem e não voltam às sugestões. Classificar uma
+                delas a traz de volta.
+              </Typography>
+            </div>
+            <Table size="small">
+              <TableBody>
+                {ignoradas.map((r) => (
+                  <TableRow key={r.id}>
+                    <TableCell>
+                      <div className={classes.frase}>
+                        {r.exemplo || r.marcador}
+                      </div>
+                    </TableCell>
+                    <TableCell align="right" style={{ width: 220 }}>
+                      <Button size="small" onClick={() => abrirEdicao(r)}>
+                        Classificar
+                      </Button>
+                      <Tooltip title="Excluir a regra">
+                        <IconButton
+                          size="small"
+                          aria-label="Excluir a regra"
+                          onClick={() => setParaExcluir(r)}
+                        >
+                          <DeleteOutlineIcon fontSize="small" />
+                        </IconButton>
+                      </Tooltip>
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </Paper>
+        )}
+      </div>
+    </MainContainer>
+  );
+};
+
+export default LeadOrigins;

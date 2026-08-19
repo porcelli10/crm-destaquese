@@ -18,6 +18,7 @@ import { stopUazapiPoller } from "./StartUazapiSession";
 import { getGroupInfo } from "./uazapiApi";
 import DispatchUazapiIntegration from "./DispatchUazapiIntegration";
 import { deveAplicarAck } from "../../helpers/ackDaMensagem";
+import DetectarOrigemDoLeadService from "../LeadOriginServices/DetectarOrigemDoLeadService";
 
 const publicFolder = path.resolve(__dirname, "..", "..", "..", "public");
 
@@ -280,6 +281,15 @@ const handleIncomingMessage = async (
       await ticket.update({
         lastMessage: persistBody || (mediaFileName ? "📎 mídia" : "")
       });
+
+      // De onde este lead veio. A landing page do cliente monta o wa.me com
+      // um texto pronto ("Olá, vim do Google...") e ele chega como mensagem
+      // comum — até 2026-08-19 o CRM o ignorava. A regra é a mesma nos cinco
+      // canais; quem decide quais frases valem é o admin, na tela de Origem
+      // dos leads. Nunca lança e não consulta o banco quando não casa.
+      if (!fromMe) {
+        await DetectarOrigemDoLeadService(ticket.id, companyId, persistBody);
+      }
 
       // Resposta genuína do dono pelo celular (estamos dentro do
       // `!alreadyPersisted`, então não é eco de um envio nosso pela API):

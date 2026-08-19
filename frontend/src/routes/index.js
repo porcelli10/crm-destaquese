@@ -69,6 +69,7 @@ const MarginReport = lazy(() => import("../pages/MarginReport"));
 const Dre = lazy(() => import("../pages/Dre"));
 const Reports = lazy(() => import("../pages/Reports"));
 const MetaAds = lazy(() => import("../pages/MetaAds"));
+const LeadOrigins = lazy(() => import("../pages/LeadOrigins"));
 const Sms = lazy(() => import("../pages/Sms"));
 const FlowBuilderConfig = lazy(() => import("../pages/FlowBuilderConfig"));
 
@@ -113,6 +114,12 @@ const Routes = () => {
                   <Route exact path="/" component={Dashboard} isPrivate />
                   <Route exact path="/reports" component={Reports} isPrivate />
                   <Route exact path="/meta-ads" component={MetaAds} isPrivate />
+                  <Route
+                    exact
+                    path="/lead-origins"
+                    component={LeadOrigins}
+                    isPrivate
+                  />
                   <Route exact path="/sms" component={Sms} isPrivate />
                   <Route
                     exact

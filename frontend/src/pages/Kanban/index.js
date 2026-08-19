@@ -47,7 +47,7 @@ import EventOutlinedIcon from "@material-ui/icons/EventOutlined";
 import PersonOutlineOutlinedIcon from "@material-ui/icons/PersonOutlineOutlined";
 import AccessTimeOutlinedIcon from "@material-ui/icons/AccessTimeOutlined";
 import AnnouncementOutlinedIcon from "@material-ui/icons/AnnouncementOutlined";
-import { rotuloDoAnuncio, detalheDoAnuncio } from "../../helpers/anuncioDoLead";
+import { origemDoCard } from "../../helpers/origemDoLead";
 import toastError from "../../errors/toastError";
 import ContentLoading from "../../components/ContentLoading";
 
@@ -56,7 +56,7 @@ const CARD_FIELDS = [
   { key: "schedule", label: "Agendamentos" },
   { key: "agent", label: "Responsável + fila" },
   { key: "waitTime", label: "Tempo de espera" },
-  { key: "ad", label: "Anúncio de origem" },
+  { key: "ad", label: "Origem do lead" },
   { key: "tags", label: "Tags + canal" },
   { key: "customFields", label: "Campos personalizados" },
   { key: "lastMessage", label: "Última mensagem" },
@@ -923,16 +923,21 @@ const Kanban = () => {
           )}
 
           {/*
-            * De qual anúncio o lead veio. Fica logo abaixo do responsável e
-            * ACIMA das etiquetas de propósito: a origem é um fato do lead, e
-            * as etiquetas são a etapa dele no funil — misturar as duas faria
-            * o anúncio parecer mais uma coluna do pipeline.
+            * De onde o lead veio. Fica logo abaixo do responsável e ACIMA das
+            * etiquetas de propósito: a origem é um fato do lead, e as
+            * etiquetas são a etapa dele no funil — misturar as duas faria a
+            * origem parecer mais uma coluna do pipeline.
             *
-            * Card sem referral não desenha nada. Escrever "sem anúncio" em
-            * todos os outros encheria o quadro de uma informação que só
-            * importa quando existe.
+            * São DUAS fontes atrás deste chip: o referral que a Meta manda no
+            * Click-to-WhatsApp e o marcador de texto que a landing page planta
+            * no wa.me ("Olá, vim do Google..."). Quem escolhe entre elas é o
+            * backend — aqui chega uma coisa só, e `origemDoCard` só escreve.
+            *
+            * Card sem origem não desenha nada. Escrever "sem origem" em todos
+            * os outros encheria o quadro de uma informação que só importa
+            * quando existe.
             */}
-          {cardFields.ad && ticket.referral && (
+          {cardFields.ad && origemDoCard(ticket) && (
             <div
               style={{
                 display: "flex",
@@ -942,7 +947,7 @@ const Kanban = () => {
                 color: tom.fraco,
                 minWidth: 0,
               }}
-              title={detalheDoAnuncio(ticket.referral)}
+              title={origemDoCard(ticket).detalhe}
             >
               <AnnouncementOutlinedIcon
                 style={{ fontSize: 15, flexShrink: 0 }}
@@ -957,7 +962,7 @@ const Kanban = () => {
                   whiteSpace: "nowrap",
                 }}
               >
-                {rotuloDoAnuncio(ticket.referral)}
+                {origemDoCard(ticket).rotulo}
               </span>
             </div>
           )}

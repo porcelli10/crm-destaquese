@@ -565,6 +565,15 @@ const MainListItems = (props) => {
               primary="Anúncios (Meta)"
               icon={<TrendingUpOutlinedIcon />}
             />
+            {/* De onde os leads vêm quando NÃO é a Meta que conta: a frase que
+                a landing page do cliente planta no link do WhatsApp. Fica ao
+                lado de Anúncios porque responde a mesma pergunta — a diferença
+                é só quem entrega a resposta. */}
+            <ListItemLink
+              to="/lead-origins"
+              primary="Origem dos leads"
+              icon={<AnnouncementOutlinedIcon />}
+            />
             {/* Créditos de SMS, extrato e descadastros. Fica na Administração
                 pelo mesmo motivo dos Anúncios: é contratação e controle, não
                 operação do dia — quem dispara usa a tela de Campanhas. */}

@@ -16,7 +16,12 @@ import SaveOutlinedIcon from "@material-ui/icons/SaveOutlined";
 import { toast } from "react-toastify";
 import api from "../../services/api";
 import toastError from "../../errors/toastError";
-import { rotuloDoAnuncio, tipoDoAnuncio } from "../../helpers/anuncioDoLead";
+import {
+  rotuloDoAnuncio,
+  tipoDoAnuncio,
+  rotuloDaOrigem,
+  detalheDaOrigem,
+} from "../../helpers/origemDoLead";
 import tagTones from "../../helpers/tagTones";
 
 const CHANNEL_LABEL = {
@@ -199,6 +204,18 @@ const CardDetailsModal = ({ open, onClose, ticket, onChanged, onOpenTicket, onCh
                 {conversion.body}
               </div>
             )}
+          </Row>
+        )}
+        {/* A origem que NÃO vem da plataforma: a frase que a landing page
+            planta no link do WhatsApp. Só aparece quando não há referral — a
+            precedência é do servidor, aqui não se escolhe nada. */}
+        {conversion && !conversion.fromAd && conversion.origem && (
+          <Row label="Veio de">
+            <div>{rotuloDaOrigem(conversion.origem)}</div>
+            <div style={{ color: "#888", fontSize: "0.78rem", marginTop: 2 }}>
+              {detalheDaOrigem(conversion.origem)} · reconhecido pela frase da
+              primeira mensagem
+            </div>
           </Row>
         )}
         {conversion && (

@@ -1,0 +1,127 @@
+/**
+ * Como o anúncio de origem do lead é escrito na tela.
+ *
+ * O backend já manda o `resumo` (a primeira linha do corpo do anúncio, cortada
+ * — ver `helpers/resumoDoAnuncio.ts` lá, que explica por que não é o
+ * `headline`: "Saiba Mais!" é o rótulo do botão e se repete em 229 dos 296
+ * referrals da IBTECH). Aqui fica só o que fazer quando ele não vem.
+ *
+ * Uma implementação para o card do Kanban e para o modal de detalhes: com duas,
+ * o mesmo lead apareceria com nomes diferentes nas duas telas, e quem estivesse
+ * conferindo a origem acharia que uma das duas está errada.
+ */
+
+// "ad" e "post" são os dois valores que a Meta manda em `sourceType`. Post
+// orgânico também gera referral, e chamar os dois de "anúncio" faria o
+// relatório de mídia paga não bater com o que a tela mostra.
+const ROTULO_POR_TIPO = {
+  ad: "Anúncio",
+  post: "Publicação",
+};
+
+export const tipoDoAnuncio = (referral) =>
+  ROTULO_POR_TIPO[referral?.sourceType] || "Anúncio";
+
+/**
+ * O texto curto que vai no card. Nunca devolve vazio: um chip em branco lê
+ * como defeito, e "veio de anúncio" já é informação mesmo sem saber de qual.
+ */
+export const rotuloDoAnuncio = (referral) => {
+  if (!referral) return "";
+  return referral.resumo || tipoDoAnuncio(referral);
+};
+
+/**
+ * O texto do tooltip. Diz o tipo e o id — o `sourceId` é a ÚNICA coisa que
+ * identifica o anúncio sem ambiguidade (dois anúncios podem abrir com a mesma
+ * frase), e é por ele que se cruza com o Gerenciador de Anúncios.
+ */
+export const detalheDoAnuncio = (referral) => {
+  if (!referral) return "";
+  const partes = [tipoDoAnuncio(referral)];
+  if (referral.resumo) partes.push(referral.resumo);
+  if (referral.sourceId) partes.push(`id ${referral.sourceId}`);
+  return partes.join(" · ");
+};
+
+/* ------------------------------------------------------------------ *
+ *  A origem que NÃO vem da plataforma
+ * ------------------------------------------------------------------ *
+ *
+ * O referral acima é a Meta contando de qual anúncio o lead veio. Ele só
+ * existe no Click-to-WhatsApp — e a maior parte do tráfego pago de vários
+ * clientes não é Meta.
+ *
+ * O que chega no lugar dele é um TEXTO: a landing page monta o link como
+ * `wa.me/55...?text=Olá, vim do Google...`, o WhatsApp abre a conversa com
+ * essa frase pronta e a pessoa aperta enviar. O backend reconhece a frase
+ * (`LeadOriginRules`, confirmadas pelo admin na tela de Origem dos leads) e
+ * manda `origem: { plataforma, campanha }` no card.
+ *
+ * ## Um campo só chega ao card
+ *
+ * A precedência é resolvida no BACKEND: havendo referral da Meta, `origem` vem
+ * nula. Aqui não se escolhe nada — se as duas telas escolhessem, um dia
+ * discordariam. O que estas funções fazem é só escrever.
+ */
+
+// A plataforma é um valor fechado no backend (`plataformasDeOrigem.ts`); o
+// rótulo em português é daqui, como já acontece com o tipo do anúncio.
+const ROTULO_POR_PLATAFORMA = {
+  google: "Google",
+  meta: "Meta",
+  instagram: "Instagram",
+  site: "Site",
+  tiktok: "TikTok",
+  outro: "Outra origem",
+};
+
+export const rotuloDaPlataforma = (plataforma) =>
+  ROTULO_POR_PLATAFORMA[plataforma] || "Outra origem";
+
+/**
+ * O texto curto do card. A campanha vem primeiro porque é o que distingue um
+ * lead do outro — a plataforma se repete em todos e, sozinha, não responde
+ * nada além de "veio de fora".
+ */
+export const rotuloDaOrigem = (origem) => {
+  if (!origem) return "";
+  return origem.campanha || rotuloDaPlataforma(origem.plataforma);
+};
+
+export const detalheDaOrigem = (origem) => {
+  if (!origem) return "";
+  const partes = [rotuloDaPlataforma(origem.plataforma)];
+  if (origem.campanha) partes.push(origem.campanha);
+  return partes.join(" · ");
+};
+
+/* ------------------------------------------------------------------ *
+ *  O que o card desenha, seja qual for a fonte
+ * ------------------------------------------------------------------ *
+ *
+ * Uma função só, para o card do Kanban e o modal de detalhes não divergirem —
+ * a mesma razão que juntou `rotuloDoAnuncio` e `detalheDoAnuncio` aqui.
+ * Devolve `null` quando não há origem nenhuma: card sem origem não desenha
+ * linha, e escrever "sem origem" em todos os outros encheria o quadro de uma
+ * informação que só importa quando existe.
+ */
+export const origemDoCard = (ticket) => {
+  if (ticket?.referral) {
+    return {
+      fonte: "anuncio",
+      rotulo: rotuloDoAnuncio(ticket.referral),
+      detalhe: detalheDoAnuncio(ticket.referral),
+    };
+  }
+
+  if (ticket?.origem) {
+    return {
+      fonte: "origem",
+      rotulo: rotuloDaOrigem(ticket.origem),
+      detalhe: detalheDaOrigem(ticket.origem),
+    };
+  }
+
+  return null;
+};

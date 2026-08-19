@@ -40,6 +40,8 @@ import QueueIntegrations from "../models/QueueIntegrations";
 import KanbanAutomation from "../models/KanbanAutomation";
 import TicketCustomField from "../models/TicketCustomField";
 import TicketReferral from "../models/TicketReferral";
+import TicketOrigin from "../models/TicketOrigin";
+import LeadOriginRule from "../models/LeadOriginRule";
 import MetaCredential from "../models/MetaCredential";
 import MetaAdAccount from "../models/MetaAdAccount";
 import MetaConversionConfig from "../models/MetaConversionConfig";
@@ -110,6 +112,8 @@ const models = [
   KanbanAutomation,
   TicketCustomField,
   TicketReferral,
+  TicketOrigin,
+  LeadOriginRule,
   MetaCredential,
   MetaAdAccount,
   MetaConversionConfig,

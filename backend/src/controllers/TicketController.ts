@@ -2,6 +2,7 @@ import { Request, Response } from "express";
 import { getIO } from "../libs/socket";
 import Ticket from "../models/Ticket";
 import TicketReferral from "../models/TicketReferral";
+import TicketOrigin from "../models/TicketOrigin";
 import resumoDoAnuncio from "../helpers/resumoDoAnuncio";
 
 import CreateTicketService from "../services/TicketServices/CreateTicketService";
@@ -219,7 +220,23 @@ export const conversionStatus = async (
   });
 
   if (!referral) {
-    return res.status(200).json({ fromAd: false });
+    /*
+     * Sem referral da Meta, a origem pode vir do MARCADOR de texto — a frase
+     * que a landing page do cliente planta no link do WhatsApp. É a mesma
+     * precedência do card do Kanban, e ela é resolvida no servidor nos dois
+     * lugares: se cada tela escolhesse, um dia discordariam.
+     */
+    const origem = await TicketOrigin.findOne({
+      where: { ticketId, companyId },
+      attributes: ["plataforma", "campanha"]
+    });
+
+    return res.status(200).json({
+      fromAd: false,
+      origem: origem
+        ? { plataforma: origem.plataforma, campanha: origem.campanha || null }
+        : null
+    });
   }
 
   return res.status(200).json({
