@@ -108,6 +108,22 @@ const limite = Number(opcao("limite", "0"));
  */
 const atendentePadrao = Number(opcao("atendente-padrao", "0")) || null;
 
+/**
+ * Como se escolhe o dono do atendimento.
+ *
+ * - `ultima-resposta` (padrão): olha só a ÚLTIMA mensagem enviada. Responde
+ *   "quem está com a conversa agora" — se a pessoa respondeu e depois a IA
+ *   voltou a responder, a IA reassumiu.
+ * - `ultimo-usuario`: procura no histórico inteiro a última mensagem de um
+ *   USUÁRIO deste CRM, e o ticket é dele. Responde "de quem é este lead".
+ *
+ * Os dois são legítimos e discordam de propósito. O segundo existe porque
+ * estes atendimentos vieram de outro sistema: a IA respondeu por último em
+ * quase todos, mas o lead é de quem o vinha tratando — e é essa pessoa que
+ * precisa vê-lo na aba dela. Decisão do Fabio em 2026-08-19.
+ */
+const criterio = opcao("criterio", "ultima-resposta");
+
 if (!companyId) {
   console.error(
     "uso: node dist/scripts/reclassificarAtendimentosPorAutoria.js <companyId> [--simular]"
@@ -171,25 +187,61 @@ const executar = async (): Promise<void> => {
   // isso numa consulta só; um findAll por ticket seriam centenas de idas ao
   // banco para a mesma resposta.
   const linhas = await sequelize.query<LinhaDoTicket>(
-    `
-    SELECT DISTINCT ON (t.id)
-           t.id AS "ticketId", t.status, t."userId", m.body, m.origin
-      FROM "Tickets" t
-      JOIN "Messages" m ON m."ticketId" = t.id AND m."fromMe"
-     WHERE t."companyId" = :companyId
-       AND t.status = 'pending'
-     ORDER BY t.id, m."createdAt" DESC
-    `,
+    criterio === "ultimo-usuario"
+      ? /*
+         * O dono é o último USUÁRIO deste CRM que respondeu, em qualquer ponto
+         * da conversa — não importa quantas vezes a IA falou depois dele. O
+         * `m."userId" IS NOT NULL` é o filtro: só mensagem com atendente
+         * identificado entra, e ticket que nenhum usuário tocou simplesmente
+         * não aparece no resultado.
+         */
+        `
+        SELECT DISTINCT ON (t.id)
+               t.id AS "ticketId", t.status, m."userId", m.body, m.origin
+          FROM "Tickets" t
+          JOIN "Messages" m ON m."ticketId" = t.id AND m."fromMe"
+                           AND m."userId" IS NOT NULL
+         WHERE t."companyId" = :companyId
+           AND t.status = 'pending'
+         ORDER BY t.id, m."createdAt" DESC
+        `
+      : `
+        SELECT DISTINCT ON (t.id)
+               t.id AS "ticketId", t.status, t."userId", m.body, m.origin
+          FROM "Tickets" t
+          JOIN "Messages" m ON m."ticketId" = t.id AND m."fromMe"
+         WHERE t."companyId" = :companyId
+           AND t.status = 'pending'
+         ORDER BY t.id, m."createdAt" DESC
+        `,
     { replacements: { companyId }, type: QueryTypes.SELECT }
   );
 
-  console.log(`pendentes com alguma resposta: ${linhas.length}\n`);
+  console.log(`critério: ${criterio}`);
+  console.log(
+    criterio === "ultimo-usuario"
+      ? `pendentes que algum atendente já respondeu: ${linhas.length}\n`
+      : `pendentes com alguma resposta: ${linhas.length}\n`
+  );
 
   const paraMover: Array<{ linha: LinhaDoTicket; userId: number | null; nome: string | null }> = [];
   const contagem = { pessoa: 0, ia: 0, indefinido: 0 };
   const semCadastro = new Map<string, number>();
 
   linhas.forEach(linha => {
+    /*
+     * No critério `ultimo-usuario` a consulta já devolveu SÓ mensagem de
+     * atendente identificado: não há o que classificar, e o dono é aquele
+     * `userId`. Passar isso pelo `quemRespondeu` seria pedir à assinatura no
+     * corpo uma resposta que o vínculo no banco já deu — e a assinatura erra
+     * mais, porque nem toda resposta pelo painel leva nome no texto.
+     */
+    if (criterio === "ultimo-usuario") {
+      contagem.pessoa += 1;
+      paraMover.push({ linha, userId: linha.userId, nome: null });
+      return;
+    }
+
     const quem = quemRespondeu(linha);
     contagem[quem] += 1;
     if (quem !== "pessoa") return;
@@ -228,9 +280,14 @@ const executar = async (): Promise<void> => {
   }
 
   if (simular) {
+    const nomePorId = new Map<number, string>();
+    usuarios.forEach(u => nomePorId.set(u.id, u.name));
+
     const porAtendente = new Map<string, number>();
     fila.forEach(({ userId, nome }) => {
-      const rotulo = `${nome || "?"} -> userId ${userId ?? "(nenhum)"}`;
+      const rotulo = userId
+        ? `${nomePorId.get(userId) || `userId ${userId}`}${nome && nome !== nomePorId.get(userId) ? ` (assinou "${nome}")` : ""}`
+        : `${nome || "?"} -> (nenhum atendente)`;
       porAtendente.set(rotulo, (porAtendente.get(rotulo) || 0) + 1);
     });
     console.log("\npor atendente:");
