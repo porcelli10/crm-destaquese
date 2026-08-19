@@ -3957,6 +3957,67 @@ classifica pela **última resposta** de cada pendente. Rodado na empresa 9:
   com réguas separadas, a mensagem contaria como humana e o nome não seria
   achado — exatamente o ticket órfão descrito acima.
 
+#### O selo de robô nas mensagens que eram de pessoa (2026-08-19)
+
+`scripts/corrigirAutoriaDeMensagensImportadas.ts <companyId> [--simular]`.
+
+O export do agente marca `role: "assistant"` em tudo que SAI da conta —
+inclusive no que o atendente digitou, que vai com a assinatura no corpo — e
+`lerCsvDoAgente` traduz isso para `origin: "ai"` sem olhar o corpo. Na conversa,
+isso creditava ao robô o trabalho de quatro atendentes. Rodado na empresa 9:
+
+| | |
+|---|---|
+| `origin: ai` com assinatura de pessoa → `user` | **981** |
+| `origin: user` sem `userId`, com nome de quem tem login → vinculado | **21.232** |
+| Selo passou a dizer o nome | Nathalye 16.670 · Matheus 3.934 · Jamili 1.509 |
+| Continuam "uma pessoa", sem nome | 30.193 (Gabriel Batista 23.160 e outros sem login) |
+
+- **O corpo NÃO é tocado.** A assinatura continua legível — é a única prova de
+  autoria que este histórico tem, e apagá-la destruiria a evidência que o
+  próprio script usa.
+- **`origin: ai` SEM assinatura não é tocado**: é o agente de verdade. A
+  assinatura é o que separa os dois, e por isso a regra é a mesma
+  `nomeNaAssinatura` que decide a aba do atendimento — com duas réguas, a
+  mensagem viraria `user` aqui e continuaria contando como IA lá, e o ticket
+  ficaria numa aba que contradiz o selo dentro dele.
+- **A mesma pessoa assina de oito jeitos.** "Nathalye Alves", "Nathalye",
+  "NATHALYE", "Nathalye A.", "NATHALYE ALVES", "Nathalye alves", "Nathalye A",
+  "nathalye" — 16.313 mensagens. Por isso o casamento aceita o **primeiro
+  nome**, mas só quando ele é único entre os usuários da empresa: com duas
+  Marias na equipe, creditar à errada é pior do que não creditar a ninguém.
+- `Messages.userId` **não alimenta Relatório nem Dashboard** (conferido antes de
+  escrever em massa): ele é só o nome no tooltip do selo.
+
+#### Atendimento de quem não tem login: `--atendente-padrao`
+
+46 pendentes tinham resposta de gente que nunca teve login neste CRM (Camila 32,
+Administrador 5, Inara Rafaela 4, CAYSTON SILVA 2, Gabriel 2). Eles ficavam em
+FixIA pela regra acima — ticket em Equipe sem `userId` é invisível para a equipe
+inteira. Quando aquelas pessoas já saíram, a conversa precisa de um dono vivo, e
+a escolha é de quem opera: `--atendente-padrao=<userId>` manda esses casos para
+Equipe naquele nome. Decisão do Fabio em 2026-08-19: foram para **Matheus
+Andrade** (supervisão), e não para quem já estava com a maior fila.
+
+O id é conferido contra a **empresa**, não só contra a tabela: um id de outra
+empresa gravaria como atendente alguém que nem enxerga esses tickets.
+
+#### O que sobra em FixIA é o que deve sobrar
+
+Depois das duas passadas, na empresa 9: **zero** tickets de pessoa em FixIA.
+Restam 117 em que a IA respondeu por último e 92 sem autoria nenhuma
+(importados do CRM antigo, 12 a 15/08, quase todos disparos automáticos).
+
+A prova de que a separação funciona está no tráfego, não no status: nos 90
+minutos seguintes a IA respondeu **119 mensagens, todas em `pending`, e nenhuma
+em `open`** — onde a equipe assumiu, o `ticket.accepted` pausou o agente, que é
+exatamente o desenho.
+
+**O passivo que a separação revelou:** 93 conversas em FixIA e 61 em Equipe
+estavam com o CLIENTE esperando resposta (114 delas há mais de 24h). Não foi a
+mudança que criou isso — era o que estava escondido enquanto tudo morava numa
+aba só.
+
 #### Duas armadilhas de script que custaram uma rodada falsa
 
 1. **`UpdateTicketService` ENGOLE o próprio erro**: loga e devolve `undefined`.
