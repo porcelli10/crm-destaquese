@@ -17,6 +17,7 @@ import {
 } from "../services/IaSolutionServices/iaSolutionApi";
 import CreateOrUpdateContactService from "../services/ContactServices/CreateOrUpdateContactService";
 import FindOrCreateTicketService from "../services/TicketServices/FindOrCreateTicketService";
+import AssumirTicketAoEnviarTemplateService from "../services/TicketServices/AssumirTicketAoEnviarTemplateService";
 
 // Canais que suportam envio de message templates.
 const TEMPLATE_CHANNELS = ["official", "iasolution"];
@@ -435,7 +436,7 @@ export const listExternal = async (
  * body: { whatsappId, number, templateName, languageCode, components?, previewBody? }
  */
 export const sendTo = async (req: Request, res: Response): Promise<Response> => {
-  const { companyId } = req.user;
+  const { companyId, id: actionUserId } = req.user;
   const {
     whatsappId,
     number,
@@ -489,6 +490,8 @@ export const sendTo = async (req: Request, res: Response): Promise<Response> => 
     components,
     previewBody
   });
+
+  await AssumirTicketAoEnviarTemplateService(ticket, actionUserId, companyId);
 
   // O `uuid` vai junto porque quem envia de dentro do painel precisa ABRIR a
   // conversa logo depois, e a rota do frontend é /tickets/<uuid>: só o id
