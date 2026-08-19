@@ -33,6 +33,7 @@ import Title from "../../components/Title";
 import toastError from "../../errors/toastError";
 import api from "../../services/api";
 import { rotuloDaPlataforma } from "../../helpers/origemDoLead";
+import GoogleAdsConversionCard from "../../components/GoogleAdsConversionCard";
 
 /**
  * Origem dos leads.
@@ -614,6 +615,8 @@ const LeadOrigins = () => {
             </TableBody>
           </Table>
         </Paper>
+
+        <GoogleAdsConversionCard />
 
         {/* As ignoradas ficam à vista, e não escondidas: sem isso, uma frase
             recusada por engano some para sempre e não há como desfazer. */}

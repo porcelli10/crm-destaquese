@@ -2204,24 +2204,101 @@ na consulta tem de ter valor em `replacements`.
   isso custa em atribuição só se sabe depois de semanas de tráfego. A
   alternativa sem perda é um formulário antes do WhatsApp — atribui 100% e
   **converte pior**; é decisão de marketing, não de código.
-- **Não identifica a campanha do Google Ads pelo nome dela**, nem traz o
-  `gclid`. Para isso a landing precisa registrar o clique (fatia 2 do desenho:
-  um código curto no texto e um `POST /public/clique`).
-- **Não devolve conversão ao Google Ads.** É possível — a importação de
-  conversões offline por `gclid` existe, com janela de 90 dias —, mas exige
-  Google Ads API com developer token aprovado e um **OAuth client dedicado** (o
-  `381609332181` de hoje é compartilhado com as automações da casa, e o estrago
-  disso já está documentado na seção da Agenda). O argumento para não construir
-  agora é outro: **o caminho equivalente da Meta está pronto e nunca disparou**
-  — `MetaCredentials` estava vazia em 2026-08-05. O sinal de que vale a pena é o
-  primeiro Purchase real chegando na Meta.
 - **O Baileys (`wbotMessageListener`) não foi ligado.** Não há conexão Baileys
   nesta operação, e o arquivo tem 2.998 linhas. É um `await
   DetectarOrigemDoLeadService(ticket.id, companyId, body)` no ponto de mensagem
   recebida quando alguém precisar.
 
-29 testes em `helpers/__tests__/marcadorDeOrigem.spec.ts` e
-`services/LeadOriginServices/__tests__/`.
+### Fatia 2: o `gclid` e o nome real da campanha, por código curto
+
+A frase identifica a campanha por um rótulo digitado à mão. Isto acrescenta a
+fonte melhor: a landing registra o clique no CRM e põe só um **código curto**
+no texto do `wa.me`.
+
+```
+wa.me/55...?text=Olá! Quero um orçamento [g7f3a2b]
+```
+
+- **Código curto, nunca o `gclid` cru.** Ele tem ~90 caracteres de lixo, e a
+  fragilidade deste caminho inteiro é a pessoa apagar o texto antes de enviar —
+  quanto mais feio, mais gente apaga. O `gclid` não passa pelo WhatsApp.
+- **O formato NÃO tem dois-pontos.** `[g:7f3a2b]` casaria com o padrão `:nome`
+  do Sequelize e derrubaria a consulta que remove o código do corpo. Sem
+  dois-pontos, o problema não pode acontecer.
+- **O código é REMOVIDO antes da comparação de frase**, no JS e no SQL. Sem
+  isso a fatia 2 quebraria a fatia 1 em silêncio: cada lead teria texto único,
+  regra nenhuma casaria, e as sugestões virariam grupos de 1 contato.
+- **Redis, não tabela.** O endereço que grava (`POST /public/clique/:chave`) é
+  público e sem login: abuso em Redis expira sozinho, em Postgres fica. O que
+  precisa durar é a cópia em `TicketOrigins.clickId`. O preço, e é real: **não
+  dá para medir quantos cliques viraram conversa** — isso seria uma tabela.
+- **Chave pública própria por empresa**, nunca o token da conexão: aquele lê o
+  catálogo inteiro pelo `/api/products/search` e ficaria visível no site.
+- **`sendBeacon` (text/plain) além de JSON.** A página manda o clique e navega
+  para o `wa.me` no mesmo instante; um `fetch` é cancelado por essa navegação e
+  o clique se perde.
+- **Precedência: clique > frase > código sem clique.** O último vem depois da
+  frase de propósito — com o Redis fora, dizer "outra origem" apagaria uma
+  frase que identifica a campanha perfeitamente.
+- **A tela monta o trecho da landing já com a chave dentro.** Trecho genérico
+  com `COLOQUE_SUA_CHAVE` é um erro esperando acontecer, e o sintoma (404 no
+  registro) só aparece semanas depois, num relatório vazio.
+
+### Fatia 3: devolver a venda ao Google Ads
+
+`SendTicketGoogleConversionService`, o gêmeo do da Meta, disparado dos mesmos
+dois pontos (arrastar o card e lançar o valor). Mesma trava: `conversionSentAt`
+gravado ANTES do envio e **revertido na falha**.
+
+> **Nada disto falou com a API real.** Exige um developer token com acesso
+> **Basic** aprovado pelo Google, que não existe ainda. Sem ele o serviço
+> desiste na primeira pergunta e diz o motivo. "Compila e tem teste" não é
+> "funciona" — a primeira venda fechada é o teste, e `GoogleAdsCredentials.
+> lastError` é onde procurar.
+
+Três formatos que o Google exige e que o reflexo natural erra:
+
+| | |
+|---|---|
+| **Data** | `yyyy-MM-dd HH:mm:ss+HH:mm` — espaço no lugar do "T", fuso explícito, **nunca "Z"**. `toISOString()` responde erro de validação genérico |
+| **Id da conta** | só dígitos. O painel mostra `123-456-7890`, a API recusa o hífen, e o erro parece "conta não existe" |
+| **`partialFailure: true`** | sem ele, um `gclid` não reconhecido derruba a requisição inteira com erro genérico |
+
+- **HTTP 200 não quer dizer aceito**: com `partialFailure`, a recusa vem no
+  corpo (`partialFailureError`). É o mesmo que a Comtele já ensinou no SMS.
+- **A janela de 90 dias é conferida ANTES.** Passado o prazo o Google responde
+  `CLICK_NOT_FOUND`, indistinguível de gclid inválido — o motivo na tela seria
+  o errado.
+- **`login-customer-id` é obrigatório para conta dentro de MCC.** Sem ele vem
+  `PERMISSION_DENIED` mesmo com o token certo, e a mensagem não diz que é isso.
+- **A ação de conversão precisa existir antes**, criada no Google Ads como
+  importação offline. O CRM não a cria: contar como conversão principal ou
+  secundária é decisão de quem cuida da campanha. A listagem filtra
+  `type = UPLOAD_CLICKS`, o único que aceita `gclid`.
+- **`orderId = ticket-<id>`** faz o Google deduplicar do lado dele — segunda
+  rede, nunca a principal: não se depende de terceiro para não contar a mesma
+  venda duas vezes.
+- **Só vale para lead que veio pelo CÓDIGO.** Quem foi reconhecido pela frase
+  não tem `gclid`, e o Google exige o clique. A tela diz isso, senão o lojista
+  conecta tudo certo e fica esperando conversão que nunca sai.
+
+**OAuth client SEPARADO** (`GOOGLE_ADS_CLIENT_ID/SECRET/REDIRECT_URI`), não o
+da Agenda. O escopo é `adwords`, que **escreve** na conta de anúncios; com
+client compartilhado, revogar o acesso do CRM na Conta Google derrubaria a
+Agenda e as automações junto. E **nunca `include_granted_scopes`** — foi ele
+que fez o token da Agenda herdar Gmail e Drive.
+
+```
+GOOGLE_ADS_DEVELOPER_TOKEN=...     # segredo, só no stack file
+GOOGLE_ADS_CLIENT_ID=...
+GOOGLE_ADS_CLIENT_SECRET=...       # segredo
+GOOGLE_ADS_REDIRECT_URI=https://api2.destaqueseagora.com.br/google-ads/callback
+GOOGLE_ADS_API_VERSION=v18         # opcional; o Google aposenta versão a cada ~3 meses
+```
+
+84 testes em `helpers/__tests__/marcadorDeOrigem.spec.ts`,
+`services/LeadOriginServices/__tests__/` e
+`services/GoogleAdsServices/__tests__/`.
 
 ## Instagram Direct — canal nativo (2026-08-06)
 

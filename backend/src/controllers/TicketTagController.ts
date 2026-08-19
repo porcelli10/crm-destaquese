@@ -5,6 +5,7 @@ import Tag from '../models/Tag'
 import Ticket from '../models/Ticket'
 import EmitTicketUpdate from "../services/TicketServices/EmitTicketUpdate";
 import SendTicketConversionService from "../services/MetaAdsServices/SendTicketConversionService";
+import SendTicketGoogleConversionService from "../services/GoogleAdsServices/SendTicketGoogleConversionService";
 
 /**
  * Confere que o atendimento é da empresa de quem chamou.
@@ -56,6 +57,11 @@ export const store = async (req: Request, res: Response): Promise<Response> => {
   // Se a nova for a coluna de fechamento, devolve a venda à Meta — o serviço
   // revalida as condições e deduplica. Best-effort, sem segurar a resposta.
   SendTicketConversionService({ ticketId: Number(ticketId), companyId });
+  // Meta e Google são independentes: a operação move UM card, e
+  // cada plataforma decide sozinha se aquilo virou conversão para ela. Um
+  // serviço tentando falar com as duas teria de decidir o que fazer quando uma
+  // aceita e a outra recusa — e a resposta é "nada".
+  SendTicketGoogleConversionService({ ticketId: Number(ticketId), companyId });
 
   return res.status(201).json(ticketTag);
 };

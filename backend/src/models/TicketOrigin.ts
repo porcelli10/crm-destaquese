@@ -68,6 +68,19 @@ class TicketOrigin extends Model<TicketOrigin> {
   @Column(DataType.TEXT)
   clickId: string;
 
+  // Quando a venda foi devolvida ao Google. É a trava contra conversão
+  // duplicada: gravado ANTES do envio e revertido na falha — a mesma regra do
+  // `TicketReferrals.conversionSentAt` da Meta.
+  @Column
+  conversionSentAt: Date;
+
+  @Column
+  conversionValue: number;
+
+  // O último motivo de recusa, para a tela responder sem abrir log.
+  @Column(DataType.TEXT)
+  conversionError: string;
+
   @CreatedAt
   createdAt: Date;
 

@@ -3,6 +3,7 @@ import Tag from "../../models/Tag";
 import TicketTag from "../../models/TicketTag";
 import EmitTicketUpdate from "./EmitTicketUpdate";
 import SendTicketConversionService from "../MetaAdsServices/SendTicketConversionService";
+import SendTicketGoogleConversionService from "../GoogleAdsServices/SendTicketGoogleConversionService";
 
 interface Request {
   ticketId: number;
@@ -51,6 +52,11 @@ const SetTicketKanbanColumnService = async ({
   // revalida tudo e deduplica; aqui não se decide nada). Best-effort e sem
   // await: falar com a Meta não pode segurar o arrastar do card.
   SendTicketConversionService({ ticketId, companyId });
+  // Meta e Google são independentes: a operação move UM card, e
+  // cada plataforma decide sozinha se aquilo virou conversão para ela. Um
+  // serviço tentando falar com as duas teria de decidir o que fazer quando uma
+  // aceita e a outra recusa — e a resposta é "nada".
+  SendTicketGoogleConversionService({ ticketId, companyId });
 
   return { moved: !already };
 };
