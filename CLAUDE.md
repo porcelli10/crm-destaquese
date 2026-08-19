@@ -3903,6 +3903,77 @@ agente continua `pending` e `open`:
 - `FixIA` é nome próprio e fica igual em pt/en/es; "Equipe" vira `Team`/
   `Equipo`.
 
+### Quem responde ASSUME: de FixIA para Equipe (2026-08-19)
+
+As duas abas separam quem está tocando a conversa, mas o ticket só virava
+`open` pelo botão **Aceitar** — e numa operação em que o agente de IA atende
+primeiro, ninguém aperta Aceitar: a pessoa simplesmente responde. Medido na
+IBTECH (empresa 9) em 2026-08-19: **643 pendentes e 1 aberto**, com 744
+mensagens de autoria humana nos últimos 7 dias. As duas abas mostravam a mesma
+coisa.
+
+`MessageController.store` agora chama `AssumirTicketAoResponderService`, que
+promove o pendente a `open` com o atendente que respondeu.
+
+- **Passa pelo `UpdateTicketService`, nunca por um `update` próprio.** É ele
+  que emite o `delete` da sala antiga e o `update` da nova — o que move o card
+  de aba na tela de todo mundo — e é ele que dispara `ticket.accepted`, o
+  evento que **pausa o agente de IA**. Um update cru deixaria o robô
+  respondendo por cima do atendente, que é justamente o que assumir deveria
+  impedir.
+- **Depois do envio, não antes.** Recusa da Meta (janela de 24h) lança antes, e
+  o ticket não muda de aba por uma resposta que o cliente nunca recebeu.
+- **Só `pending -> open`.** Responder num ticket que já é de alguém não pode
+  reatribuí-lo a quem digitou.
+- **Best-effort**: falhar não derruba o `POST /messages/:id`, que já entregou a
+  mensagem.
+- **É por empresa (`assumirAoResponder`), e nasce DESLIGADA.** Ligada só na 9.
+  Onde o dono responde pelo celular, o eco da Coexistência chega como autoria
+  de pessoa e isto mandaria a operação inteira para Equipe de uma vez — na Tupã
+  são 11.672 mensagens assim em 30 dias.
+
+8 testes em `__tests__/AssumirTicketAoResponderService.spec.ts`.
+
+#### O acerto do que já estava lá
+
+`scripts/reclassificarAtendimentosPorAutoria.ts <companyId> [--simular]`
+classifica pela **última resposta** de cada pendente. Rodado na empresa 9:
+**351 movidos, 0 falhas** — 378 em Equipe, todos com atendente, e 268 em FixIA.
+
+- **A assinatura no corpo vale mais que o `origin`.** O log do agente marca
+  `role: assistant` em tudo que sai da conta, inclusive no que o ATENDENTE
+  digitou, e `lerCsvDoAgente` traduz isso para `origin: "ai"`. Medido: **981
+  mensagens marcadas como IA trazem assinatura de pessoa**. Confiar só no
+  `origin` deixaria 275 tickets de atendente parados na aba da IA.
+- **Sem assinatura e sem `origin`, não move.** As importações anteriores a
+  2026-08-07 não têm autoria (102 tickets); mover às cegas encheria a Equipe de
+  conversa que ninguém está tocando.
+- **Nome que não é usuário do CRM fica em FixIA** (55: Camila 38, Inara 6,
+  Administrador 5, CAYSTON 3…). Ticket `open` sem `userId` é pior do que
+  parece: a aba Equipe mostra ao atendente só o que é dele, então ele ficaria
+  **invisível para a equipe inteira**, e os Relatórios contam `userId IS NULL`
+  como "IA". Criado o login, rodar de novo resolve.
+- `nomeNaAssinatura` é a fonte única e `temAssinaturaDeAtendente` deriva dela:
+  com réguas separadas, a mensagem contaria como humana e o nome não seria
+  achado — exatamente o ticket órfão descrito acima.
+
+#### Duas armadilhas de script que custaram uma rodada falsa
+
+1. **`UpdateTicketService` ENGOLE o próprio erro**: loga e devolve `undefined`.
+   Quem chama e não confere o retorno conta como sucesso um ticket que não saiu
+   do lugar — o script relatou *"3 movidos, 0 falhas"* com os três ainda
+   `pending` no banco. **Confira `resultado?.ticket?.status`.**
+2. **Script CLI não tem socket.io**: `getIO()` lança "Socket IO not
+   initialized" e o catch acima transforma isso em silêncio. `initIO` sobre um
+   `http.createServer()` que nunca escuta resolve. **Os emits caem no vazio** —
+   não há adapter de Redis, o socket é local ao processo —, então banco e
+   webhook ficam corretos e quem está com a tela aberta vê a mudança no F5.
+
+E o de sempre: **script termina com `process.exit`**. Sem ele o pool do
+Sequelize segura o processo, e o Node não descarrega o buffer do stdout quando
+a saída é um pipe — o script parece travado sem imprimir nada, com o trabalho
+já feito.
+
 ### Devolver tira o ticket da fila de SUPORTE (2026-08-18)
 
 **A aba "Suporte" da lista de atendimentos é `pending` COM a etiqueta
