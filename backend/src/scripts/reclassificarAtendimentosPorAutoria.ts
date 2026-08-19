@@ -125,7 +125,7 @@ const quemRespondeu = (linha: LinhaDoTicket): Quem => {
   return "indefinido";
 };
 
-(async () => {
+const executar = async (): Promise<void> => {
   console.log(
     `\n=== reclassificar atendimentos por autoria — empresa ${companyId} ===`
   );
@@ -210,7 +210,6 @@ const quemRespondeu = (linha: LinhaDoTicket): Quem => {
       .sort((a, b) => b[1] - a[1])
       .forEach(([r, q]) => console.log(`  ${r}: ${q}`));
     console.log("\n[SIMULAÇÃO] nada foi gravado.");
-    await sequelize.close();
     return;
   }
 
@@ -239,9 +238,26 @@ const quemRespondeu = (linha: LinhaDoTicket): Quem => {
   console.log(`  movidos para Equipe: ${movidos}`);
   console.log(`  falhas:              ${falhas}`);
   console.log(`  mantidos em FixIA:   ${contagem.ia + contagem.indefinido}`);
-  await sequelize.close();
-})().catch(async erro => {
-  console.error(erro);
-  await sequelize.close();
-  process.exit(1);
-});
+};
+
+/*
+ * `process.exit` explícito, como no importador: o pool do Sequelize deixa
+ * handles abertos e o processo não termina sozinho. Pendurado assim, o Node
+ * também não descarrega o buffer do stdout quando a saída é um pipe — o
+ * script parece travado sem ter imprimido nada, embora o trabalho já esteja
+ * feito. Foi exatamente o que aconteceu na primeira tentativa.
+ */
+executar()
+  .then(async () => {
+    await sequelize.close();
+    process.exit(0);
+  })
+  .catch(async erro => {
+    console.error(erro);
+    try {
+      await sequelize.close();
+    } catch (falha) {
+      /* já fechou */
+    }
+    process.exit(1);
+  });
