@@ -4052,12 +4052,24 @@ Equipe, todos com atendente.
   comparando `Messages.createdAt` com `Tickets.updatedAt`. Nenhuma resposta do
   robô depois de a equipe assumir.
 
-#### O FixIA passou a se limpar sozinho (2026-08-19)
+#### Fechamento automático: existe, funciona, e está DESLIGADO por decisão (2026-08-19)
 
-`ClosedAllOpenTickets` agora varre **`pending` além de `open`**, e o prazo da
-conexão 19 (IBTECH) foi ligado em **2880 minutos (48h)**. Nas outras 12
-conexões `expiresTicket` continua **0**, ou seja, desligado — a mudança não
-altera empresa nenhuma sem que alguém preencha o campo.
+> **Quem fecha atendimento são os atendentes.** Decisão do Fabio em
+> 2026-08-19, tomada depois de ver o job rodar: `expiresTicket` está **0 nas 13
+> conexões**, e é assim que deve ficar. O que está descrito abaixo é o
+> comportamento que aparece *se* alguém preencher aquele campo — não o que está
+> valendo hoje.
+
+Ele chegou a ficar ligado por alguns minutos na conexão 19 (2880 minutos = 48h)
+e encerrou **4 pendentes** parados havia mais de dois dias, sem mandar mensagem
+a ninguém. Depois foi desligado. Os 4 continuam fechados: cliente que voltar a
+escrever reabre o atendimento com a conversa inteira, então não há o que
+desfazer.
+
+`ClosedAllOpenTickets` passou a varrer **`pending` além de `open`** — antes a
+aba FixIA não se limpava nem com o prazo configurado. As correções abaixo ficam
+no código: elas não fazem nada com o prazo em 0, e o dia em que alguém ligar,
+liga já consertado.
 
 **O prazo é em MINUTOS.** É o que a tela sempre prometeu; o comentário no
 código dizia "tempo em horas" enquanto fazia `setMinutes`, e quem configurasse
@@ -4089,6 +4101,15 @@ atendimento de 13 conexões a cada 60 segundos para não fazer nada.
 Primeiro ciclo real, medido: previa 0 `open` e 4 `pending`, e foi exatamente
 isso — sem nenhuma mensagem enviada a cliente (as conexões não têm
 `expiresInactiveMessage`, `complationMessage` nem avaliação).
+
+**Como desligar, se um dia for ligado de novo:** `expiresTicket = 0` na
+conexão. É o interruptor, e vale no ciclo seguinte (o job roda de minuto em
+minuto) — não precisa de deploy.
+
+**E o FixIA volta a acumular sem isso.** É o custo aceito da decisão: a fila é
+limpa pelos atendentes, e de tempos em tempos vale rodar
+`fecharAtendimentosInativos --simular` só para ver o tamanho do acúmulo antes
+de decidir qualquer coisa.
 
 10 testes em `__tests__/wbotClosedTickets.spec.ts`.
 
