@@ -147,17 +147,31 @@ const TicketActionButtonsCustom = ({ ticket }) => {
 					>
 						{i18n.t("messagesList.header.buttons.resolve")}
 					</ButtonWithSpinner> */}
-					<IconButton aria-label="Mais ações do atendimento" onClick={handleOpenTicketOptionsMenu}>
-						<MoreVert />
-					</IconButton>
-					<TicketOptionsMenu
-						ticket={ticket}
-						anchorEl={anchorEl}
-						menuOpen={ticketOptionsMenuOpen}
-						handleClose={handleCloseTicketOptionsMenu}
-					/>
 				</>
 			)}
+			{/*
+			  * O ⋮ fica FORA dos ramos de status. Ele morava dentro do
+			  * `status === "open"`, e com isso o menu inteiro — exportar a
+			  * conversa em PDF, gerar O.S., excluir — não existia em
+			  * Resolvidos nem em FixIA. Medido em 2026-08-19: das 30.586
+			  * conversas das empresas ativas, **28.377 estão fechadas** e 392
+			  * pendentes; o menu alcançava 1.817, ou 6% delas — e o caso mais
+			  * provável de alguém querer o PDF é justamente o atendimento já
+			  * concluído.
+			  *
+			  * Os itens que dependem do status são escondidos DENTRO do menu,
+			  * não pelo botão que o abre: assim cada item decide por si, e
+			  * acrescentar um novo não obriga a mexer aqui.
+			  */}
+			<IconButton aria-label="Mais ações do atendimento" onClick={handleOpenTicketOptionsMenu}>
+				<MoreVert />
+			</IconButton>
+			<TicketOptionsMenu
+				ticket={ticket}
+				anchorEl={anchorEl}
+				menuOpen={ticketOptionsMenuOpen}
+				handleClose={handleCloseTicketOptionsMenu}
+			/>
 			{/* Fora dos ramos de status: o modal precisa continuar montado enquanto
 			    a requisição corre, e o ticket muda de status justamente aí. */}
 			<TicketCloseModal

@@ -95,12 +95,27 @@ const TicketOptionsMenu = ({ ticket, menuOpen, handleClose, anchorEl }) => {
 				open={menuOpen}
 				onClose={handleClose}
 			>
-				<MenuItem onClick={handleOpenScheduleModal}>
-					{i18n.t("ticketOptionsMenu.schedule")}
-				</MenuItem>
-				<MenuItem onClick={handleOpenTransferModal}>
-					{i18n.t("ticketOptionsMenu.transfer")}
-				</MenuItem>
+				{/*
+				  * Agendar e transferir falam de um atendimento que ainda está
+				  * acontecendo: agendar dispara uma mensagem no futuro e
+				  * transferir decide quem atende AGORA. Num atendimento
+				  * encerrado os dois só produziriam confusão — quem quer
+				  * retomar reabre primeiro.
+				  */}
+				{ticket.status !== "closed" && (
+					<MenuItem onClick={handleOpenScheduleModal}>
+						{i18n.t("ticketOptionsMenu.schedule")}
+					</MenuItem>
+				)}
+				{ticket.status !== "closed" && (
+					<MenuItem onClick={handleOpenTransferModal}>
+						{i18n.t("ticketOptionsMenu.transfer")}
+					</MenuItem>
+				)}
+				{/*
+				  * Exportar o PDF vale em qualquer situação, e é justamente no
+				  * atendimento encerrado que ele é mais procurado.
+				  */}
 				<MenuItem onClick={handleOpenExportarPdf}>
 					{i18n.t("ticketOptionsMenu.exportPdf")}
 				</MenuItem>
