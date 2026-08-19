@@ -17,6 +17,7 @@ import UpdateTicketService from "../services/TicketServices/UpdateTicketService"
 import DeleteWhatsAppMessage from "../services/WbotServices/DeleteWhatsAppMessage";
 import SendWhatsAppMedia from "../services/WbotServices/SendWhatsAppMedia";
 import SendWhatsAppMessage from "../services/WbotServices/SendWhatsAppMessage";
+import AssumirTicketAoResponderService from "../services/TicketServices/AssumirTicketAoResponderService";
 import { autorUsuario, AUTOR_IA } from "../helpers/autorDaMensagem";
 import CheckContactNumber from "../services/WbotServices/CheckNumber";
 import CheckIsValidContact from "../services/WbotServices/CheckIsValidContact";
@@ -90,6 +91,15 @@ export const store = async (req: Request, res: Response): Promise<Response> => {
       autor: autorUsuario(Number(req.user?.id))
     });
   }
+
+  // Quem responde ASSUME: o ticket sai da aba FixIA e vai para Equipe, com o
+  // agente de IA pausado. Depois do envio de propósito — resposta recusada
+  // pela Meta não muda o ticket de aba. Desligado por padrão, por empresa.
+  await AssumirTicketAoResponderService(
+    ticket,
+    Number(req.user?.id),
+    companyId
+  );
 
   return res.send();
 };

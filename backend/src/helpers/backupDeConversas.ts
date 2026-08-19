@@ -404,5 +404,19 @@ export const ehMensagemDeTexto = (mediaType: string): boolean => {
  * pessoa, pelo CRM". É exatamente o que se sabe: vincular um `userId` sem o
  * nome cadastrado apontaria para a pessoa errada.
  */
+/**
+ * O nome que está na assinatura, ou `null` quando não há assinatura nenhuma.
+ *
+ * Quem pergunta "isto foi escrito por uma pessoa?" e quem pergunta "por QUEM?"
+ * têm de usar a mesma régua. Com duas expressões separadas elas divergiriam
+ * justamente nos casos de borda — a mensagem seria contada como humana e o
+ * nome não seria encontrado, deixando o atendimento sem atendente sem que
+ * nada acusasse.
+ */
+export const nomeNaAssinatura = (body: string): string | null => {
+  const achado = /^\*([^*\n]{1,60})\*:\n/.exec(String(body || ""));
+  return achado ? achado[1].trim() : null;
+};
+
 export const temAssinaturaDeAtendente = (body: string): boolean =>
-  /^\*[^*\n]{1,60}\*:\n/.test(String(body || ""));
+  nomeNaAssinatura(body) !== null;

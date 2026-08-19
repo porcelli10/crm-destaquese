@@ -19,6 +19,7 @@ import {
   nomeDoArquivo,
   idSintetico,
   temAssinaturaDeAtendente,
+  nomeNaAssinatura,
   corpoParaComparar,
   ehMensagemDeTexto
 } from "../backupDeConversas";
@@ -478,5 +479,43 @@ describe("temAssinaturaDeAtendente", () => {
   it("não aceita nome com quebra de linha nem nome quilométrico", () => {
     expect(temAssinaturaDeAtendente("*a\nb*:\ntexto")).toBe(false);
     expect(temAssinaturaDeAtendente(`*${"x".repeat(80)}*:\ntexto`)).toBe(false);
+  });
+});
+
+describe("nomeNaAssinatura", () => {
+  it("devolve o nome de quem assinou", () => {
+    expect(nomeNaAssinatura("*Jamili Santos*:\nsó entrar em contato")).toBe(
+      "Jamili Santos"
+    );
+    expect(nomeNaAssinatura("*Administrador*:\nboa noite")).toBe(
+      "Administrador"
+    );
+  });
+
+  it("devolve null quando não há assinatura", () => {
+    expect(nomeNaAssinatura("*promoção* de hoje")).toBeNull();
+    expect(nomeNaAssinatura("")).toBeNull();
+  });
+
+  /*
+   * As duas perguntas — "foi uma pessoa?" e "qual pessoa?" — saem da MESMA
+   * régua. Divergindo, a mensagem contaria como humana e o nome não seria
+   * encontrado: o atendimento iria para a aba Equipe sem atendente nenhum,
+   * onde os Relatórios voltariam a contá-lo como IA.
+   */
+  it("concorda com temAssinaturaDeAtendente em todos os casos", () => {
+    const casos = [
+      "*Gabriel Batista*:\nbom dia",
+      "*promoção* de hoje",
+      "bom dia *Gabriel*:\nvamos",
+      "*a\nb*:\ntexto",
+      `*${"x".repeat(80)}*:\ntexto`,
+      ""
+    ];
+    casos.forEach(corpo => {
+      expect(nomeNaAssinatura(corpo) !== null).toBe(
+        temAssinaturaDeAtendente(corpo)
+      );
+    });
   });
 });

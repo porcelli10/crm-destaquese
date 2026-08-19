@@ -1,0 +1,247 @@
+/*
+ * Põe cada atendimento PENDENTE na aba certa, olhando quem respondeu por
+ * último: pessoa manda o ticket para **Equipe** (`open`), agente de IA o
+ * deixa em **FixIA** (`pending`).
+ *
+ *   node dist/scripts/reclassificarAtendimentosPorAutoria.js <companyId> [opções]
+ *
+ *   --simular          não grava nada; classifica tudo e relata
+ *   --pausa=N          milissegundos entre um ticket e outro (padrão 150)
+ *   --sem-usuario=manter|equipe
+ *                      o que fazer quando a pessoa que respondeu NÃO é usuária
+ *                      deste CRM (padrão: manter em FixIA — ver abaixo)
+ *   --limite=N         processa no máximo N tickets (para um teste curto)
+ *
+ * ## Por que existe
+ *
+ * As abas **FixIA** e **Equipe** separam quem está tocando a conversa, mas o
+ * ticket só virava `open` pelo botão Aceitar — e numa operação em que o agente
+ * de IA atende primeiro, ninguém aperta Aceitar: a pessoa simplesmente
+ * responde. Medido na IBTECH (empresa 9) em 2026-08-19: **643 pendentes e
+ * nenhum aberto**, com 744 mensagens de autoria humana nos últimos 7 dias. As
+ * duas abas mostravam a mesma coisa.
+ *
+ * `AssumirTicketAoResponderService` resolve daqui para frente. Este script é o
+ * acerto do que já está lá.
+ *
+ * ## Como se decide "quem respondeu"
+ *
+ * Pela ÚLTIMA mensagem enviada de cada ticket — é ela que diz quem está com a
+ * conversa agora. Se uma pessoa respondeu e depois a IA voltou a responder, a
+ * IA reassumiu, e o ticket fica em FixIA.
+ *
+ * A autoria vem de duas fontes, nesta ordem:
+ *
+ * 1. **A assinatura no corpo** (`*Jamili Santos*:`), que vale mais do que o
+ *    `origin`. O log do agente de IA marca `role: assistant` em tudo que sai da
+ *    conta — inclusive no que o ATENDENTE digitou —, e o importador traduz isso
+ *    para `origin: "ai"`. Medido na empresa 9: **981 mensagens marcadas como IA
+ *    trazem assinatura de pessoa**. Confiar só no `origin` deixaria 275 tickets
+ *    de atendente humano parados na aba da IA.
+ * 2. **O `origin`**: `user`/`phone` é pessoa, `ai` é o agente.
+ *
+ * Sem assinatura e sem `origin` (as importações anteriores a 2026-08-07 não têm
+ * autoria) o ticket é contado como **indefinido** e NÃO é movido. Não se
+ * afirma o que não se sabe — mover às cegas encheria a aba Equipe de conversa
+ * que ninguém está tocando.
+ *
+ * ## Passa pelo `UpdateTicketService`, e por isso é lento de propósito
+ *
+ * É ele que move o card de aba na tela de todo mundo e dispara
+ * `ticket.accepted`, que **pausa o agente de IA** naquele contato — o efeito
+ * que se quer, já que a equipe assumiu. São chamadas HTTP a um serviço
+ * externo, então há `--pausa` entre uma e outra: 400 tickets de uma vez
+ * viraria uma rajada contra o agente.
+ *
+ * ## O atendente é resolvido pelo NOME da assinatura
+ *
+ * Ticket em `open` sem `userId` é pior do que parece: a aba Equipe mostra ao
+ * atendente só o que é dele (`tickets-manager:showall` é do admin), então ele
+ * ficaria **invisível para a equipe inteira** — e os Relatórios contam
+ * `userId IS NULL` como "IA", justamente a métrica que se quer proteger.
+ *
+ * Por isso, quando o nome da assinatura não casa com nenhum usuário da
+ * empresa, o padrão é **deixar em FixIA** e listar os nomes no relatório: é
+ * melhor um ticket na aba antiga, visível, do que um ticket na aba nova que
+ * ninguém enxerga. Criado o login daquela pessoa, rodar de novo o resolve.
+ * `--sem-usuario=equipe` força o contrário, para quem preferir.
+ *
+ * ## Rodar de novo é seguro
+ *
+ * Só toca em ticket `pending`; o que já foi para `open` sai da consulta na
+ * rodada seguinte.
+ */
+import "../bootstrap";
+import { QueryTypes } from "sequelize";
+import sequelize from "../database";
+import User from "../models/User";
+import UpdateTicketService from "../services/TicketServices/UpdateTicketService";
+import { nomeNaAssinatura } from "../helpers/backupDeConversas";
+import { semAcento } from "../helpers/buscaSemAcento";
+
+const argumentos = process.argv.slice(2);
+const companyId = Number(argumentos[0]);
+
+const opcao = (nome: string, padrao = ""): string => {
+  const achado = argumentos.find(a => a.startsWith(`--${nome}=`));
+  return achado ? achado.split("=").slice(1).join("=") : padrao;
+};
+
+const simular = argumentos.includes("--simular");
+const pausaMs = Number(opcao("pausa", "150"));
+const semUsuario = opcao("sem-usuario", "manter");
+const limite = Number(opcao("limite", "0"));
+
+if (!companyId) {
+  console.error(
+    "uso: node dist/scripts/reclassificarAtendimentosPorAutoria.js <companyId> [--simular]"
+  );
+  process.exit(1);
+}
+
+const esperar = (ms: number) =>
+  new Promise(resolve => setTimeout(resolve, ms));
+
+/** A chave de comparação de nome: sem acento, sem caixa, sem espaço sobrando. */
+const chaveDoNome = (nome: string): string =>
+  semAcento(String(nome || "").trim()).replace(/\s+/g, " ");
+
+interface LinhaDoTicket {
+  ticketId: number;
+  status: string;
+  userId: number | null;
+  body: string | null;
+  origin: string | null;
+}
+
+type Quem = "pessoa" | "ia" | "indefinido";
+
+const quemRespondeu = (linha: LinhaDoTicket): Quem => {
+  // A assinatura vale mais que o `origin`: o log do agente chama de
+  // "assistant" tudo que sai da conta, inclusive o que a pessoa digitou.
+  if (nomeNaAssinatura(linha.body || "")) return "pessoa";
+  if (linha.origin === "user" || linha.origin === "phone") return "pessoa";
+  if (linha.origin === "ai") return "ia";
+  return "indefinido";
+};
+
+(async () => {
+  console.log(
+    `\n=== reclassificar atendimentos por autoria — empresa ${companyId} ===`
+  );
+  if (simular) console.log("    [SIMULAÇÃO] nada será gravado\n");
+
+  const usuarios = await User.findAll({
+    where: { companyId },
+    attributes: ["id", "name"]
+  });
+  const porNome = new Map<string, number>();
+  usuarios.forEach(u => porNome.set(chaveDoNome(u.name), u.id));
+  console.log(`usuários da empresa: ${usuarios.length}`);
+
+  // A última mensagem ENVIADA de cada ticket pendente. `DISTINCT ON` resolve
+  // isso numa consulta só; um findAll por ticket seriam centenas de idas ao
+  // banco para a mesma resposta.
+  const linhas = await sequelize.query<LinhaDoTicket>(
+    `
+    SELECT DISTINCT ON (t.id)
+           t.id AS "ticketId", t.status, t."userId", m.body, m.origin
+      FROM "Tickets" t
+      JOIN "Messages" m ON m."ticketId" = t.id AND m."fromMe"
+     WHERE t."companyId" = :companyId
+       AND t.status = 'pending'
+     ORDER BY t.id, m."createdAt" DESC
+    `,
+    { replacements: { companyId }, type: QueryTypes.SELECT }
+  );
+
+  console.log(`pendentes com alguma resposta: ${linhas.length}\n`);
+
+  const paraMover: Array<{ linha: LinhaDoTicket; userId: number | null; nome: string | null }> = [];
+  const contagem = { pessoa: 0, ia: 0, indefinido: 0 };
+  const semCadastro = new Map<string, number>();
+
+  linhas.forEach(linha => {
+    const quem = quemRespondeu(linha);
+    contagem[quem] += 1;
+    if (quem !== "pessoa") return;
+
+    const nome = nomeNaAssinatura(linha.body || "");
+    const userId = nome ? porNome.get(chaveDoNome(nome)) ?? null : linha.userId;
+
+    if (!userId) {
+      const rotulo = nome || "(sem nome na assinatura)";
+      semCadastro.set(rotulo, (semCadastro.get(rotulo) || 0) + 1);
+      if (semUsuario !== "equipe") return;
+    }
+
+    paraMover.push({ linha, userId: userId ?? null, nome });
+  });
+
+  console.log("classificação da última resposta:");
+  console.log(`  pessoa:     ${contagem.pessoa}`);
+  console.log(`  IA:         ${contagem.ia}   (ficam em FixIA)`);
+  console.log(`  indefinido: ${contagem.indefinido}   (ficam em FixIA)`);
+
+  if (semCadastro.size) {
+    console.log(
+      `\npessoas que responderam mas NÃO são usuárias deste CRM` +
+        `${semUsuario === "equipe" ? " (movidas mesmo assim, sem atendente)" : " (mantidas em FixIA)"}:`
+    );
+    [...semCadastro.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .forEach(([nome, qtd]) => console.log(`  ${nome}: ${qtd}`));
+  }
+
+  const fila = limite > 0 ? paraMover.slice(0, limite) : paraMover;
+  console.log(`\na mover para Equipe: ${fila.length}`);
+  if (limite > 0 && paraMover.length > fila.length) {
+    console.log(`  (--limite=${limite}: ${paraMover.length - fila.length} ficaram de fora)`);
+  }
+
+  if (simular) {
+    const porAtendente = new Map<string, number>();
+    fila.forEach(({ userId, nome }) => {
+      const rotulo = `${nome || "?"} -> userId ${userId ?? "(nenhum)"}`;
+      porAtendente.set(rotulo, (porAtendente.get(rotulo) || 0) + 1);
+    });
+    console.log("\npor atendente:");
+    [...porAtendente.entries()]
+      .sort((a, b) => b[1] - a[1])
+      .forEach(([r, q]) => console.log(`  ${r}: ${q}`));
+    console.log("\n[SIMULAÇÃO] nada foi gravado.");
+    await sequelize.close();
+    return;
+  }
+
+  let movidos = 0;
+  let falhas = 0;
+
+  for (const { linha, userId } of fila) {
+    try {
+      await UpdateTicketService({
+        ticketData: { status: "open", userId },
+        ticketId: linha.ticketId,
+        companyId
+      });
+      movidos += 1;
+    } catch (erro: any) {
+      falhas += 1;
+      console.error(`  ticket ${linha.ticketId}: ${erro?.message}`);
+    }
+    if (movidos % 25 === 0 && movidos) {
+      process.stdout.write(`  ${movidos}/${fila.length}\r`);
+    }
+    await esperar(pausaMs);
+  }
+
+  console.log(`\n================ RESUMO ================`);
+  console.log(`  movidos para Equipe: ${movidos}`);
+  console.log(`  falhas:              ${falhas}`);
+  console.log(`  mantidos em FixIA:   ${contagem.ia + contagem.indefinido}`);
+  await sequelize.close();
+})().catch(async erro => {
+  console.error(erro);
+  await sequelize.close();
+  process.exit(1);
+});
