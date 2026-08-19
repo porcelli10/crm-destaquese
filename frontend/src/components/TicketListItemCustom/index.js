@@ -26,6 +26,7 @@ import { v4 as uuidv4 } from "uuid";
 import AndroidIcon from "@material-ui/icons/Android";
 import VisibilityIcon from "@material-ui/icons/Visibility";
 import TicketMessagesDialog from "../TicketMessagesDialog";
+import TicketCloseModal from "../TicketCloseModal";
 import ContactTag from "../ContactTag";
 import Tag from "../Tag";
 import UserAvatar from "../UserAvatar";
@@ -234,6 +235,7 @@ const useStyles = makeStyles((theme) => ({
   const [whatsAppName, setWhatsAppName] = useState(null);
 
   const [openTicketMessageDialog, setOpenTicketMessageDialog] = useState(false);
+  const [closeModalOpen, setCloseModalOpen] = useState(false);
   const { ticketId } = useParams();
   const isMounted = useRef(true);
   const { setCurrentTicket } = useContext(TicketsContext);
@@ -257,7 +259,10 @@ const useStyles = makeStyles((theme) => ({
   }, []);
 
   {/*CÓDIGO NOVO SAUDAÇÃO*/}
-  const handleCloseTicket = async (id) => {
+  // O motivo vem do modal, e a navegação só acontece quando o backend aceita:
+  // saindo para `/tickets` mesmo na falha, o atendente veria a tela mudar e
+  // acreditaria que finalizou um atendimento que continua aberto.
+  const handleCloseTicket = async (id, motivo) => {
     setTag(ticket?.tags);
     setLoading(true);
     try {
@@ -267,16 +272,24 @@ const useStyles = makeStyles((theme) => ({
         queueId: ticket?.queue?.id,
         useIntegration: false,
         promptId: null,
-        integrationId: null
+        integrationId: null,
+        ...(motivo || {})
       });
     } catch (err) {
-      setLoading(false);
+      if (isMounted.current) setLoading(false);
       toastError(err);
+      return false;
     }
     if (isMounted.current) {
       setLoading(false);
     }
     history.push(`/tickets/`);
+    return true;
+  };
+
+  const handleConfirmClose = async (motivo) => {
+    const deuCerto = await handleCloseTicket(ticket.id, motivo);
+    if (deuCerto) setCloseModalOpen(false);
   };
 
   const handleReopenTicket = async (id) => {
@@ -408,6 +421,12 @@ const useStyles = makeStyles((theme) => ({
         handleClose={() => setOpenTicketMessageDialog(false)}
         ticketId={ticket.id}
       ></TicketMessagesDialog>
+      <TicketCloseModal
+        open={closeModalOpen}
+        loading={loading}
+        onClose={() => setCloseModalOpen(false)}
+        onConfirm={handleConfirmClose}
+      />
       <ListItem
         dense
         button
@@ -580,7 +599,7 @@ const useStyles = makeStyles((theme) => ({
                   loading={loading}
                   onClick={(e) => {
                     e.stopPropagation();
-                    handleCloseTicket(ticket.id);
+                    setCloseModalOpen(true);
                   }}
                 >
                   {i18n.t("ticketsList.buttons.closed")}

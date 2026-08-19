@@ -17,6 +17,7 @@ import ListSettingsServiceOne from "../SettingServices/ListSettingsServiceOne"; 
 import DispatchTicketAcceptedWebhook from "./DispatchTicketAcceptedWebhook";
 import DispatchAutomationWebhook from "./DispatchAutomationWebhook";
 import RemoverEtiquetaDeSuporteService from "./RemoverEtiquetaDeSuporteService";
+import ResolverMotivoDeFinalizacaoService from "../TicketCloseReasonServices/ResolverMotivoDeFinalizacaoService";
 import ShowUserService from "../UserServices/ShowUserService"; //NOVO PLW DESIGN//
 import { isNil } from "lodash";
 import Whatsapp from "../../models/Whatsapp";
@@ -36,6 +37,10 @@ interface TicketData {
   useIntegration?: boolean;
   integrationId?: number | null;
   promptId?: number | null;
+  // Por que o atendimento está sendo finalizado. Só olhados quando o status
+  // alvo é `closed`.
+  closeReasonId?: number | string | null;
+  closeNote?: string | null;
 }
 
 interface Request {
@@ -57,6 +62,28 @@ const UpdateTicketService = async ({
   companyId,
   actionUserId = null
 }: Request): Promise<Response> => {
+  /*
+   * O motivo de finalização é resolvido AQUI, FORA do `try` — e isso é o ponto.
+   *
+   * O `catch` lá embaixo engole tudo: loga e devolve `undefined`. Um motivo
+   * exigido e ausente cairia nele, o controller faria `const { ticket } = ...`
+   * sobre `undefined` e o atendente veria um 500 sem explicação, com o
+   * atendimento não finalizado. Aqui o `AppError` sobe inteiro e a tela mostra
+   * a frase.
+   *
+   * Quem decide se é exigido é o serviço: a régua depende do interruptor da
+   * empresa, de existir motivo cadastrado e de haver uma PESSOA por trás da
+   * ação — o fechamento automático por inatividade não tem a quem perguntar.
+   */
+  const motivoDeFinalizacao =
+    ticketData.status === "closed"
+      ? await ResolverMotivoDeFinalizacaoService({
+          companyId,
+          closeReasonId: ticketData.closeReasonId,
+          closeNote: ticketData.closeNote,
+          actionUserId
+        })
+      : null;
 
   try {
     const { status } = ticketData;
@@ -125,6 +152,19 @@ const UpdateTicketService = async ({
     }
 
     if (status !== undefined && ["closed"].indexOf(status) > -1) {
+      /*
+       * O motivo é gravado ANTES de qualquer outra coisa deste ramo, e não
+       * junto do `ticket.update` do status lá embaixo.
+       *
+       * Com a avaliação ligada (`userRating`), este bloco manda a pergunta ao
+       * cliente e RETORNA — o ticket só vira `closed` quando a nota chegar,
+       * por outro caminho (`handleRating`). Gravando o motivo só no fim, todo
+       * fechamento de empresa com avaliação perderia o motivo em silêncio.
+       */
+      if (motivoDeFinalizacao) {
+        await ticket.update(motivoDeFinalizacao as any);
+      }
+
       // Sem conexão (card de Kanban avulso) não há canal para avaliação nem
       // mensagem de encerramento — apenas finaliza o card.
       const wapp = ticket.whatsappId

@@ -8,6 +8,7 @@ import { MoreVert, Replay } from "@material-ui/icons";
 import { i18n } from "../../translate/i18n";
 import api from "../../services/api";
 import TicketOptionsMenu from "../TicketOptionsMenu";
+import TicketCloseModal from "../TicketCloseModal";
 import TicketStageSelect from "../TicketStageSelect";
 import ButtonWithSpinner from "../ButtonWithSpinner";
 import toastError from "../../errors/toastError";
@@ -36,6 +37,7 @@ const TicketActionButtonsCustom = ({ ticket }) => {
 	const history = useHistory();
 	const [anchorEl, setAnchorEl] = useState(null);
 	const [loading, setLoading] = useState(false);
+	const [closeModalOpen, setCloseModalOpen] = useState(false);
 	const ticketOptionsMenuOpen = Boolean(anchorEl);
 	const { user } = useContext(AuthContext);
 	const { setCurrentTicket } = useContext(TicketsContext);
@@ -54,7 +56,11 @@ const TicketActionButtonsCustom = ({ ticket }) => {
 		setAnchorEl(null);
 	};
 
-	const handleUpdateTicketStatus = async (e, status, userId) => {
+	// `motivo` só existe no caminho de finalizar, e vem do modal. Devolve se deu
+	// certo para quem chamou decidir o que fazer — é isso que mantém o modal
+	// aberto quando o backend recusa (motivo obrigatório, por exemplo) em vez de
+	// fechá-lo e deixar o atendente sem saber que o atendimento continua aberto.
+	const handleUpdateTicketStatus = async (e, status, userId, motivo = null) => {
 		setLoading(true);
 		try {
 			await api.put(`/tickets/${ticket.id}`, {
@@ -62,7 +68,8 @@ const TicketActionButtonsCustom = ({ ticket }) => {
 				userId: userId || null,
 				useIntegration: status === "closed" ? false : ticket.useIntegration,
 				promptId: status === "closed" ? false : ticket.promptId,
-				integrationId: status === "closed" ? false : ticket.integrationId
+				integrationId: status === "closed" ? false : ticket.integrationId,
+				...(motivo || {})
 			});
 
 			setLoading(false);
@@ -74,10 +81,22 @@ const TicketActionButtonsCustom = ({ ticket }) => {
 				setCurrentTicket({ id: null, code: null })
 				history.push("/tickets");
 			}
+			return true;
 		} catch (err) {
 			setLoading(false);
 			toastError(err);
+			return false;
 		}
+	};
+
+	const handleConfirmClose = async motivo => {
+		const deuCerto = await handleUpdateTicketStatus(
+			null,
+			"closed",
+			user?.id,
+			motivo
+		);
+		if (deuCerto) setCloseModalOpen(false);
 	};
 
 	return (
@@ -106,7 +125,7 @@ const TicketActionButtonsCustom = ({ ticket }) => {
 					</Tooltip>
 					<ThemeProvider theme={customTheme}>
 						<Tooltip title={i18n.t("messagesList.header.buttons.resolve")}>
-							<IconButton aria-label="Resolver atendimento" onClick={e => handleUpdateTicketStatus(e, "closed", user?.id)} color="primary">
+							<IconButton aria-label="Resolver atendimento" onClick={() => setCloseModalOpen(true)} color="primary">
 								<CheckCircleIcon />
 							</IconButton>
 						</Tooltip>
@@ -139,6 +158,14 @@ const TicketActionButtonsCustom = ({ ticket }) => {
 					/>
 				</>
 			)}
+			{/* Fora dos ramos de status: o modal precisa continuar montado enquanto
+			    a requisição corre, e o ticket muda de status justamente aí. */}
+			<TicketCloseModal
+				open={closeModalOpen}
+				loading={loading}
+				onClose={() => setCloseModalOpen(false)}
+				onConfirm={handleConfirmClose}
+			/>
 			{ticket.status === "pending" && !ticket.isGroup && (
 				<ButtonWithSpinner
 					loading={loading}

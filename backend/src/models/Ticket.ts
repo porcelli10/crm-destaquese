@@ -27,6 +27,7 @@ import Tag from "./Tag";
 import TicketTag from "./TicketTag";
 import QueueIntegrations from "./QueueIntegrations";
 import Prompt from "./Prompt";
+import TicketCloseReason from "./TicketCloseReason";
 
 @Table
 class Ticket extends Model<Ticket> {
@@ -176,6 +177,33 @@ class Ticket extends Model<Ticket> {
   @Default(false)
   @Column
   importedHistory: boolean;
+
+  /*
+   * Por que o atendimento foi finalizado.
+   *
+   * São três colunas porque são três perguntas diferentes:
+   *
+   * - `closeReasonId` é o vínculo com a lista da empresa. É por ele que o
+   *   relatório filtra e agrupa — agrupar pelo texto faria uma correção de
+   *   digitação no cadastro rachar a barra do gráfico em duas.
+   * - `closeReason` é o nome COPIADO no instante do fechamento, a mesma
+   *   fotografia de `TicketOrigins`: renomear ou desativar o motivo amanhã não
+   *   reescreve o que já foi fechado.
+   * - `closeNote` é a observação de quem fechou. Não entra em contagem
+   *   nenhuma — texto livre não agrupa.
+   */
+  @ForeignKey(() => TicketCloseReason)
+  @Column
+  closeReasonId: number;
+
+  @BelongsTo(() => TicketCloseReason)
+  closeReasonRule: TicketCloseReason;
+
+  @Column
+  closeReason: string;
+
+  @Column(DataType.TEXT)
+  closeNote: string;
 }
 
 export default Ticket;

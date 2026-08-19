@@ -24,6 +24,7 @@ export interface TicketsReportRequest {
   queueIds?: any;
   userIds?: any;
   whatsappIds?: any;
+  closeReasonIds?: any;
   status?: string;
   pageNumber?: string;
 }
@@ -39,6 +40,10 @@ export interface TicketsReportRow {
   queueName: string | null;
   queueColor: string | null;
   userName: string | null;
+  // O nome COPIADO no fechamento, não lido por join: renomear o motivo depois
+  // não reescreve o que já foi fechado.
+  closeReason: string | null;
+  closeNote: string | null;
   tags: { id: number; name: string; color: string }[];
   firstResponse: number | null;
   lastMessageAt: Date | null;
@@ -105,6 +110,14 @@ const buildWhere = (params: TicketsReportRequest, alias = "Ticket"): string => {
   if (whatsapps.length)
     parts.push(`${t}."whatsappId" IN (${whatsapps.join(",")})`);
 
+  // Filtra pelo VÍNCULO e não pelo texto: corrigir uma digitação no cadastro
+  // não pode partir o mesmo motivo em dois filtros diferentes. É também por
+  // isso que a exclusão de motivo só DESATIVA — apagar zeraria este id (a FK é
+  // `SET NULL`) e os atendimentos sumiriam do filtro sem sumir do gráfico.
+  const closeReasons = toIds(params.closeReasonIds);
+  if (closeReasons.length)
+    parts.push(`${t}."closeReasonId" IN (${closeReasons.join(",")})`);
+
   // O relatório é sobre o atendimento, então o período corta pela abertura do
   // ticket. O fuso é o mesmo do resto da aplicação (config/database.ts).
   if (isDate(params.dateFrom)) {
@@ -141,7 +154,8 @@ const aggregate = async (params: TicketsReportRequest) => {
   const query = `
     WITH filtered AS (
       SELECT "Ticket"."id", "Ticket"."status", "Ticket"."createdAt",
-             "Ticket"."userId", "Ticket"."contactId"
+             "Ticket"."userId", "Ticket"."contactId",
+             "Ticket"."closeReasonId", "Ticket"."closeReason"
       FROM "Tickets" AS "Ticket"
       WHERE ${where}
     ),
@@ -178,6 +192,27 @@ ${messageTimesSelect()},
       -- interessa quem veio de anúncio; o resto do relatório já conta o total.
       (SELECT count(*) FROM filtered f
         JOIN "TicketReferrals" r ON r."ticketId" = f."id") AS "fromAds",
+      -- Quantos dos finalizados têm motivo. A cobertura vai colada ao gráfico:
+      -- um gráfico de motivos que não diz quantos ficaram de fora convida a
+      -- ler a maior barra como "o que mais acontece", quando pode ser só o
+      -- pedaço que alguém preencheu.
+      (SELECT count(*) FROM filtered
+        WHERE "status" = 'closed'
+          AND ("closeReasonId" IS NOT NULL OR "closeReason" IS NOT NULL))
+        AS "closedWithReason",
+      (SELECT coalesce(json_agg(m ORDER BY m.total DESC), '[]'::json) FROM (
+        -- Agrupa pelo VÍNCULO e rotula pelo nome ATUAL do motivo; a fotografia
+        -- guardada na linha é o resgate para o caso de o vínculo ter se
+        -- perdido. Agrupar pelo texto racharia a barra a cada renomeação.
+        SELECT f."closeReasonId" AS id,
+               coalesce(cr."name", f."closeReason") AS nome,
+               count(*) AS total
+        FROM filtered f
+        LEFT JOIN "TicketCloseReasons" cr ON cr."id" = f."closeReasonId"
+        WHERE f."status" = 'closed'
+          AND (f."closeReasonId" IS NOT NULL OR f."closeReason" IS NOT NULL)
+        GROUP BY 1, 2
+      ) m) AS "byCloseReason",
       (SELECT coalesce(json_agg(a ORDER BY a.total DESC), '[]'::json) FROM (
         SELECT r."sourceId" AS id,
                coalesce(NULLIF(r."headline", ''), r."sourceId") AS titulo,
@@ -204,6 +239,7 @@ ${messageTimesSelect()},
       aiHandled: toNumber(row?.aiHandled),
       humanHandled: toNumber(row?.humanHandled),
       fromAds: toNumber(row?.fromAds),
+      closedWithReason: toNumber(row?.closedWithReason),
       ...parseMessageTimes(row)
     },
     charts: {
@@ -228,6 +264,11 @@ ${messageTimesSelect()},
         title: a.titulo,
         type: a.tipo,
         total: toNumber(a.total)
+      })),
+      byCloseReason: (row?.byCloseReason || []).map((m: any) => ({
+        id: m.id,
+        name: m.nome,
+        total: toNumber(m.total)
       }))
     }
   };
@@ -255,7 +296,9 @@ const TicketsReportService = async (
       "contactId",
       "queueId",
       "userId",
-      "whatsappId"
+      "whatsappId",
+      "closeReason",
+      "closeNote"
     ],
     include: [
       {
@@ -317,6 +360,8 @@ const TicketsReportService = async (
       queueName: ticket.queue?.name || null,
       queueColor: ticket.queue?.color || null,
       userName: ticket.user?.name || null,
+      closeReason: ticket.closeReason || null,
+      closeNote: ticket.closeNote || null,
       firstResponse: responded
         ? toMinutes((firstOut.getTime() - firstIn.getTime()) / (1000 * 60))
         : null,

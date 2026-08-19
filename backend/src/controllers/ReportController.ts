@@ -24,6 +24,7 @@ export const tickets = async (
     queueIds,
     userIds,
     whatsappIds,
+    closeReasonIds,
     status,
     pageNumber
   } = req.query as any;
@@ -37,6 +38,7 @@ export const tickets = async (
     queueIds,
     userIds,
     whatsappIds,
+    closeReasonIds,
     status,
     pageNumber
   });

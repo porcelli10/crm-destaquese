@@ -42,6 +42,7 @@ import TicketCustomField from "../models/TicketCustomField";
 import TicketReferral from "../models/TicketReferral";
 import TicketOrigin from "../models/TicketOrigin";
 import LeadOriginRule from "../models/LeadOriginRule";
+import TicketCloseReason from "../models/TicketCloseReason";
 import MetaCredential from "../models/MetaCredential";
 import MetaAdAccount from "../models/MetaAdAccount";
 import MetaConversionConfig from "../models/MetaConversionConfig";
@@ -114,6 +115,7 @@ const models = [
   TicketReferral,
   TicketOrigin,
   LeadOriginRule,
+  TicketCloseReason,
   MetaCredential,
   MetaAdAccount,
   MetaConversionConfig,

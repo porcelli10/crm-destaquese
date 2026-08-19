@@ -43,6 +43,11 @@ interface TicketData {
   useIntegration: boolean;
   promptId: number;
   integrationId: number;
+  // Por que o atendimento foi finalizado. Vêm do modal de finalizar e só são
+  // olhados quando `status` é `closed` — quem valida é o
+  // `ResolverMotivoDeFinalizacaoService`, chamado pelo `UpdateTicketService`.
+  closeReasonId?: number | null;
+  closeNote?: string | null;
 }
 
 export const index = async (req: Request, res: Response): Promise<Response> => {
