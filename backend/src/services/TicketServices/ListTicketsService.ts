@@ -218,24 +218,34 @@ const ListTicketsService = async ({
     }
   }
 
+  // Filtro por atendente. É OU, não E — um ticket tem UM dono.
+  //
+  // Era uma interseção (`intersection` do lodash) sobre os ids de cada
+  // atendente, como o filtro de etiquetas logo acima. Para etiqueta aquilo faz
+  // sentido: um ticket tem várias, e cruzar responde "tem todas estas". Para
+  // atendente não existe interseção possível — os conjuntos são disjuntos por
+  // definição, e escolher DUAS pessoas devolvia SEMPRE lista vazia. Passava
+  // despercebido porque o filtro só existia dentro da aba de Busca, onde quase
+  // ninguém marcava mais de um.
+  //
+  // A consulta que montava aquilo também era cara e larga: um `findAll` por
+  // atendente, sem `companyId` e sem `attributes`, trazia a linha inteira de
+  // TODOS os tickets daquele usuário em qualquer empresa para dentro do Node.
+  // Não vazava (o `companyId` do where principal filtrava depois), mas na base
+  // do Igor são dezenas de milhares de linhas por clique.
+  //
+  // `Op.and` e não `userId` na raiz: o where base já traz um `Op.or`
+  // (`meus OU pendentes`) e o bloco de exclusão por etiqueta acima também
+  // empilha em `Op.and`. Assim os três convivem em qualquer ordem — e, de
+  // quebra, etiqueta + atendente juntos passaram a funcionar, o que antes não
+  // acontecia porque os dois sobrescreviam a mesma chave `id`.
   if (Array.isArray(users) && users.length > 0) {
-    const ticketsUserFilter: any[] | null = [];
-    for (let user of users) {
-      const ticketUsers = await Ticket.findAll({
-        where: { userId: user }
-      });
-      if (ticketUsers) {
-        ticketsUserFilter.push(ticketUsers.map(t => t.id));
-      }
-    }
-
-    const ticketsIntersection: number[] = intersection(...ticketsUserFilter);
-
     whereCondition = {
       ...whereCondition,
-      id: {
-        [Op.in]: ticketsIntersection
-      }
+      [Op.and]: [
+        ...((whereCondition as any)[Op.and] || []),
+        { userId: { [Op.in]: users } }
+      ]
     };
   }
 

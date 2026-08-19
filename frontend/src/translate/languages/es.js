@@ -767,7 +767,7 @@ const messages = {
           unauthorized: "Acceso no permitido",
         },
         filters: {
-          user: "Filtrar por usuarios",
+          user: "Filtrar por agente",
           tags: "Filtrar por etiquetas",
         },
         notification: {

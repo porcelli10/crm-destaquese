@@ -80,6 +80,14 @@ const useStyles = makeStyles(theme => ({
 		padding: theme.spacing(1),
 	},
 
+	// Faixa própria, abaixo da barra de opções: o Autocomplete é multi e cresce
+	// em altura conforme as fichas entram. Espremido na barra junto do botão e
+	// do interruptor, ele empurraria os dois para fora ao segundo atendente.
+	filtroDeAtendente: {
+		background: theme.palette.optionsBackground,
+		padding: theme.spacing(0, 0, 1),
+	},
+
 	searchBox: {
 		padding: theme.spacing(1),
 		borderBottom: theme.palette.type === "light" ? "1px solid #ECE9E2" : "1px solid #2E2E3E",
@@ -163,7 +171,6 @@ const TicketsManagerTabs = () => {
   const [showAllTickets, setShowAllTickets] = useState(false);
   const searchInputRef = useRef();
   const { user } = useContext(AuthContext);
-  const { profile } = user;
   const { currentTicket } = useContext(TicketsContext);
 
   const [openCount, setOpenCount] = useState(0);
@@ -390,6 +397,33 @@ const TicketsManagerTabs = () => {
           onChange={(values) => setSelectedQueueIds(values)}
         />
       </Paper>
+
+      {/*
+        * Filtro por atendente — fora dos TabPanel de propósito, para valer em
+        * Equipe, FixIA, Suporte e Resolvidos ao mesmo tempo. Ele MORAVA dentro
+        * da aba de Busca, e por isso não servia para a pergunta que se faz
+        * todo dia ("o que está com o Fulano agora?"): era preciso ir para a
+        * busca e digitar alguma coisa antes.
+        *
+        * Uma instância só. Duas (uma aqui e a antiga na Busca) escreveriam no
+        * mesmo `selectedUsers`, mas cada Autocomplete guarda a própria
+        * seleção internamente e zera ao montar — trocar de aba mostraria o
+        * campo vazio filtrando mesmo assim.
+        *
+        * Só admin, a mesma régua do "Mostrar todos": para quem não é, a lista
+        * já vem restrita aos próprios atendimentos mais os pendentes, e
+        * filtrar por outra pessoa devolveria um recorte sem sentido.
+        */}
+      <Can
+        role={user.profile}
+        perform="tickets-manager:showall"
+        yes={() => (
+          <Paper square elevation={0} className={classes.filtroDeAtendente}>
+            <UsersFilter onFiltered={handleSelectedUsers} />
+          </Paper>
+        )}
+      />
+
       <TabPanel value={tab} name="open" className={classes.ticketsWrapper}>
         <Tabs
           value={tabOpen}
@@ -445,6 +479,7 @@ const TicketsManagerTabs = () => {
             showAll={showAllTickets}
             isGroup="false"
             selectedQueueIds={selectedQueueIds}
+            users={selectedUsers}
             updateCount={(val) => setOpenCount(val)}
             style={applyPanelStyle("open")}
           />
@@ -455,6 +490,7 @@ const TicketsManagerTabs = () => {
             // Tickets com a tag Suporte saem daqui e vão para a aba Suporte,
             // senão o mesmo atendimento apareceria em dois lugares esperando.
             excludeTags={supportTags}
+            users={selectedUsers}
             updateCount={(val) => setPendingCount(val)}
             style={applyPanelStyle("pending")}
           />
@@ -468,6 +504,7 @@ const TicketsManagerTabs = () => {
               showAll={showAllTickets}
               selectedQueueIds={selectedQueueIds}
               tags={supportTags}
+              users={selectedUsers}
               updateCount={(val) => setSupportCount(val)}
               style={applyPanelStyle("support")}
             />
@@ -479,6 +516,7 @@ const TicketsManagerTabs = () => {
           status="closed"
           showAll={true}
           isGroup="false"
+          users={selectedUsers}
           selectedQueueIds={selectedQueueIds}
         />
       </TabPanel>
@@ -487,14 +525,12 @@ const TicketsManagerTabs = () => {
           status="pending"
           showAll={true}
           isGroup="true"
+          users={selectedUsers}
           selectedQueueIds={selectedQueueIds}
         />
       </TabPanel>
       <TabPanel value={tab} name="search" className={classes.ticketsWrapper}>
         <TagsFilter onFiltered={handleSelectedTags} />
-        {profile === "admin" && (
-          <UsersFilter onFiltered={handleSelectedUsers} />
-        )}
         <TicketsList
           searchParam={searchParam}
           showAll={true}

@@ -1504,6 +1504,88 @@ comportamento certo para foto que não existe.
 
 ---
 
+## Filtrar a lista por atendente (2026-08-19)
+
+O seletor de atendente fica numa faixa abaixo da barra de opções da lista de
+atendimentos, e vale para **todas** as abas ao mesmo tempo — Equipe, FixIA,
+Suporte, Resolvidos e Grupos.
+
+### Ele já existia; morava no lugar errado
+
+`components/UsersFilter` e toda a canalização (`TicketsListCustom` manda
+`users`, o `TicketController` parseia o JSON, o `ListTicketsService` filtra)
+estavam prontos desde o atendechat. Só que o componente era renderizado
+**dentro da aba de Busca**, então não respondia a pergunta que se faz todo dia
+— "o que está com o Fulano agora?" —, porque exigia ir para a busca e digitar
+alguma coisa antes.
+
+Subiu para fora dos `TabPanel`, e a instância da Busca **saiu**. Uma instância
+só, de propósito: duas escreveriam no mesmo `selectedUsers`, mas cada
+`Autocomplete` guarda a seleção em estado próprio e zera ao montar — trocar de
+aba mostraria o campo vazio filtrando mesmo assim.
+
+**Faixa própria, não dentro da barra de opções.** O campo é múltiplo e cresce
+em altura conforme as fichas entram; espremido ao lado do botão "Novo ticket" e
+do interruptor "Mostrar todos", empurraria os dois para fora no segundo
+atendente.
+
+**Só admin, a mesma régua do "Mostrar todos"** (`tickets-manager:showall`).
+Para quem não é, a lista já vem restrita a `meus OU pendentes`, e filtrar por
+outra pessoa devolveria um recorte sem sentido — só os pendentes, que não são
+dela.
+
+**Grupos entrou junto.** Com o filtro fora dos painéis, uma aba que o ignorasse
+mostraria lista cheia com o campo preenchido, o que se lê como filtro quebrado.
+
+### O filtro era E, e um ticket tem UM dono
+
+Este é o defeito que a mudança obrigou a corrigir: expor o filtro sem mexer no
+backend entregaria um campo que devolve lista vazia.
+
+```ts
+const ticketsIntersection = intersection(...ticketsUserFilter);   // errado
+```
+
+Era uma **interseção** dos ids de cada atendente, copiada do filtro de
+etiquetas logo acima. Para etiqueta aquilo faz sentido: um ticket tem várias, e
+cruzar responde "tem todas estas". Para atendente não existe interseção
+possível — os conjuntos são **disjuntos por definição** —, então escolher duas
+pessoas devolvia **sempre** lista vazia. Passava despercebido porque o filtro
+só existia na aba de Busca, onde quase ninguém marcava mais de um.
+
+A consulta que montava aquilo também era cara e larga: um `findAll` **por
+atendente**, sem `companyId` e sem `attributes`, trazia a linha inteira de
+todos os tickets daquele usuário **em qualquer empresa** para dentro do Node.
+Não vazava (o `companyId` do where principal filtrava depois), mas na base do
+Igor são dezenas de milhares de linhas por clique.
+
+Hoje é uma condição só, sem consulta extra:
+
+```ts
+whereCondition = {
+  ...whereCondition,
+  [Op.and]: [ ...(whereCondition[Op.and] || []), { userId: { [Op.in]: users } } ]
+};
+```
+
+- **`Op.and` e não `userId` na raiz.** O where base já traz um `Op.or`
+  (`meus OU pendentes`) e a exclusão por etiqueta acima também empilha em
+  `Op.and`. Assim os três convivem em qualquer ordem, e o recorte base é
+  **restringido**, nunca substituído.
+- **De quebra, etiqueta + atendente juntos passaram a funcionar.** Antes os
+  dois sobrescreviam a mesma chave `id`, e o último a rodar apagava o anterior.
+- O `intersection` do lodash **continua importado** — o filtro de etiquetas
+  ainda o usa, e lá está certo.
+
+7 testes em
+`TicketServices/__tests__/ListTicketsService.filtroDeAtendente.spec.ts`,
+incluindo o caso de dois atendentes e a ausência do `findAll` extra.
+
+O rótulo virou **"Filtrar por atendente"** (era "Filtro por usuários"): fora da
+tela de Busca, "usuário" se confunde com o cliente do outro lado da conversa.
+
+---
+
 ## Kanban: a coluna monta 20 cards por vez (2026-08-18)
 
 `GET /ticket/kanban` **não pagina, de propósito** — o quadro precisa de todos os

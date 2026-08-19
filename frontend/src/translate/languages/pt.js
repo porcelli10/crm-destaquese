@@ -776,7 +776,7 @@ const messages = {
           unauthorized: "Acesso não permitido",
         },
         filters: {
-          user: "Filtro por usuários",
+          user: "Filtrar por atendente",
           tags: "Filtro por tags",
         },
         notification: {
