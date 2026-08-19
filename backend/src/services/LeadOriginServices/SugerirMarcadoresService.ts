@@ -59,11 +59,26 @@ const SugerirMarcadoresService = async ({
   const desde = new Date();
   desde.setDate(desde.getDate() - Math.max(1, Number(dias) || DIAS_PADRAO));
 
-  // `[[:space:]]` e não `\s`: a classe POSIX atravessa o driver sem depender de
-  // como a barra invertida é escapada no caminho até o Postgres.
+  /*
+   * `'\\s+'`, e as duas barras são obrigatórias — as duas.
+   *
+   * 1. NÃO use `[[:space:]]`, que seria a classe POSIX natural aqui. O
+   *    Sequelize varre a consulta procurando `:nome` para trocar por
+   *    replacement, e `[[:space:]]` casa com esse padrão: a chamada morre com
+   *    _"Named parameter :space has no value in the given object"_. Não dá
+   *    erro de compilação nem de sintaxe SQL, e testar a consulta no `psql`
+   *    não pega — o problema não é do Postgres, é do caminho até ele.
+   * 2. NÃO escreva `'\s+'` com uma barra só. Isto é um template literal, e o
+   *    JavaScript descarta a barra de um escape que não conhece: o que chega
+   *    ao banco vira `'s+'`, que colapsa sequências da LETRA s. Nada falha —
+   *    "asssim" viraria "asim" e os marcadores deixariam de casar entre si,
+   *    sem uma linha de erro em lugar nenhum.
+   *
+   * As duas armadilhas foram encontradas no deploy de 2026-08-19, nesta ordem.
+   */
   const marcadorSql = `btrim(regexp_replace(${expressaoSemAcento(
     "p.body"
-  )}, '[[:space:]]+', ' ', 'g'))`;
+  )}, '\\s+', ' ', 'g'))`;
 
   const linhas = await sequelize.query<{
     marcador: string;

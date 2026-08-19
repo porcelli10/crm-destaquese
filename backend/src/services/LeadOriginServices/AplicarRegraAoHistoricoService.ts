@@ -38,7 +38,9 @@ const AplicarRegraAoHistoricoService = async (
 
   const corpoNormalizado = `btrim(regexp_replace(${expressaoSemAcento(
     "m.body"
-  )}, '[[:space:]]+', ' ', 'g'))`;
+  // As duas barras são obrigatórias, e `[[:space:]]` não serve — o porquê das
+  // duas coisas está em `SugerirMarcadoresService`, que usa a mesma expressão.
+  )}, '\\s+', ' ', 'g'))`;
 
   const linhas = await sequelize.query<{ ticketId: number }>(
     `
