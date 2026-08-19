@@ -8,6 +8,7 @@ import Ticket from "../models/Ticket";
 import { verify } from "jsonwebtoken";
 import authConfig from "../config/auth";
 import { CounterManager } from "./counter";
+import { salaDeFila } from "./salasDeSocket";
 
 let io: SocketIO;
 
@@ -65,8 +66,21 @@ export const initIO = (httpServer: Server): SocketIO => {
       }
       Ticket.findByPk(ticketId).then(
         (ticket) => {
+          /*
+           * Ticket SEM DONO também entra, e isso faltava.
+           *
+           * Atendimento em espera tem `userId` nulo: o atendente comum via a
+           * conversa (a API deixa ler), mas o join era recusado com "Invalid
+           * attempt to join channel" — e a sala do ticket é justamente por
+           * onde a mensagem nova chega. Resultado: a conversa aberta ficava
+           * congelada até recarregar, inclusive a que ele estava respondendo
+           * assim que aceitava.
+           *
+           * Ticket de OUTRO atendente continua recusado: isso é privacidade,
+           * não tempo real.
+           */
           if (ticket && ticket.companyId === user.companyId
-            && (ticket.userId === user.id || user.profile === "admin")) {
+            && (!ticket.userId || ticket.userId === user.id || user.profile === "admin")) {
             let c: number;
             if ((c = counters.incrementCounter(`ticket-${ticketId}`)) === 1) {
               socket.join(ticketId);
@@ -104,10 +118,10 @@ export const initIO = (httpServer: Server): SocketIO => {
         } else {
           user.queues.forEach((queue) => {
             logger.debug(`User ${user.id} of company ${user.companyId} joined queue ${queue.id} channel.`);
-            socket.join(`queue-${queue.id}-notification`);
+            socket.join(salaDeFila(user.companyId, queue.id, "notification"));
           });
           if (user.allTicket === "enabled") {
-            socket.join("queue-null-notification");
+            socket.join(salaDeFila(user.companyId, null, "notification"));
           }
 
         }
@@ -123,47 +137,69 @@ export const initIO = (httpServer: Server): SocketIO => {
         } else {
           user.queues.forEach((queue) => {
             logger.debug(`User ${user.id} of company ${user.companyId} leaved queue ${queue.id} channel.`);
-            socket.leave(`queue-${queue.id}-notification`);
+            socket.leave(salaDeFila(user.companyId, queue.id, "notification"));
           });
           if (user.allTicket === "enabled") {
-            socket.leave("queue-null-notification");
+            socket.leave(salaDeFila(user.companyId, null, "notification"));
           }
         }
       }
       logger.debug(`leaveNotification[${c}]: User: ${user.id}`);
     });
  
+    /*
+     * As salas de tempo real de CADA ABA da lista de atendimentos.
+     *
+     * Quem não é admin entra pelas FILAS, não pela empresa — é assim que ele
+     * recebe só o que pode ver. Até 2026-08-19 isso valia apenas para
+     * "pending": em "open" e "closed" o servidor respondia "cannot subscribe"
+     * e a lista dele nunca mais se mexia. Aceitar um atendimento não movia o
+     * card de aba, mensagem em conversa aberta não subia o card, e só um F5
+     * mostrava a realidade.
+     *
+     * Os emissores já falavam com estas salas há tempos — `CreateMessageService`
+     * e `UpdateTicketService` emitem para a sala da fila em todos os status.
+     * Faltava alguém entrar nelas.
+     *
+     * A sala do atendimento SEM FILA vem de `salaDeFila` e carrega a empresa
+     * (ver o porquê lá); `allTicket` é quem autoriza vê-lo. Na IBTECH é 100%
+     * dos casos.
+     *
+     * Ver na lista o que não é seu não é risco: o `shouldUpdateTicket` do
+     * frontend ignora ticket de outro atendente quando não há "Todos", e o
+     * backend continua sendo quem decide o que a API entrega.
+     */
     socket.on("joinTickets", (status: string) => {
       if (counters.incrementCounter(`status-${status}`) === 1) {
         if (user.profile === "admin") {
           logger.debug(`Admin ${user.id} of company ${user.companyId} joined ${status} tickets channel.`);
           socket.join(`company-${user.companyId}-${status}`);
-        } else if (status === "pending") {
+        } else {
           user.queues.forEach((queue) => {
-            logger.debug(`User ${user.id} of company ${user.companyId} joined queue ${queue.id} pending tickets channel.`);
-            socket.join(`queue-${queue.id}-pending`);
+            logger.debug(`User ${user.id} of company ${user.companyId} joined queue ${queue.id} ${status} tickets channel.`);
+            socket.join(salaDeFila(user.companyId, queue.id, status));
           });
           if (user.allTicket === "enabled") {
-            socket.join("queue-null-pending");
+            socket.join(salaDeFila(user.companyId, null, status));
           }
-        } else {
-          logger.debug(`User ${user.id} cannot subscribe to ${status}`);
         }
       }
     });
     
+    // A saída espelha a entrada acima, status a status. Se as duas
+    // discordarem, o socket fica numa sala que ninguém mais controla.
     socket.on("leaveTickets", (status: string) => {
       if (counters.decrementCounter(`status-${status}`) === 0) {
         if (user.profile === "admin") {
           logger.debug(`Admin ${user.id} of company ${user.companyId} leaved ${status} tickets channel.`);
           socket.leave(`company-${user.companyId}-${status}`);
-        } else if (status === "pending") {
+        } else {
           user.queues.forEach((queue) => {
-            logger.debug(`User ${user.id} of company ${user.companyId} leaved queue ${queue.id} pending tickets channel.`);
-            socket.leave(`queue-${queue.id}-pending`);
+            logger.debug(`User ${user.id} of company ${user.companyId} leaved queue ${queue.id} ${status} tickets channel.`);
+            socket.leave(salaDeFila(user.companyId, queue.id, status));
           });
           if (user.allTicket === "enabled") {
-            socket.leave("queue-null-pending");
+            socket.leave(salaDeFila(user.companyId, null, status));
           }
         }
       }

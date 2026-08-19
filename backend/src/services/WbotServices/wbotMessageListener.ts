@@ -70,6 +70,7 @@ import { WebhookModel } from "../../models/Webhook";
 
 import {differenceInMilliseconds} from "date-fns";
 import Whatsapp from "../../models/Whatsapp";
+import { salaDeFila } from "../../libs/salasDeSocket";
 
 const request = require("request");
 
@@ -943,7 +944,7 @@ export const verifyMediaMessage = async (
     });
 
     io.to(`company-${ticket.companyId}-closed`)
-      .to(`queue-${ticket.queueId}-closed`)
+      .to(salaDeFila(ticket.companyId, ticket.queueId, "closed"))
       .emit(`company-${ticket.companyId}-ticket`, {
         action: "delete",
         ticket,
@@ -951,7 +952,7 @@ export const verifyMediaMessage = async (
       });
 
     io.to(`company-${ticket.companyId}-${ticket.status}`)
-      .to(`queue-${ticket.queueId}-${ticket.status}`)
+      .to(salaDeFila(ticket.companyId, ticket.queueId, ticket.status))
       .to(ticket.id.toString())
       .emit(`company-${ticket.companyId}-ticket`, {
         action: "update",
@@ -1008,7 +1009,7 @@ export const verifyMessage = async (
     });
 
     io.to(`company-${ticket.companyId}-closed`)
-      .to(`queue-${ticket.queueId}-closed`)
+      .to(salaDeFila(ticket.companyId, ticket.queueId, "closed"))
       .emit(`company-${ticket.companyId}-ticket`, {
         action: "delete",
         ticket,
@@ -1016,7 +1017,7 @@ export const verifyMessage = async (
       });
 
     io.to(`company-${ticket.companyId}-${ticket.status}`)
-      .to(`queue-${ticket.queueId}-${ticket.status}`)
+      .to(salaDeFila(ticket.companyId, ticket.queueId, ticket.status))
       .emit(`company-${ticket.companyId}-ticket`, {
         action: "update",
         ticket,
@@ -1407,7 +1408,7 @@ export const handleRating = async (
   });
 
   io.to(`company-${ticket.companyId}-open`)
-    .to(`queue-${ticket.queueId}-open`)
+    .to(salaDeFila(ticket.companyId, ticket.queueId, "open"))
     .emit(`company-${ticket.companyId}-ticket`, {
       action: "delete",
       ticket,
@@ -1415,7 +1416,7 @@ export const handleRating = async (
     });
 
   io.to(`company-${ticket.companyId}-${ticket.status}`)
-    .to(`queue-${ticket.queueId}-${ticket.status}`)
+    .to(salaDeFila(ticket.companyId, ticket.queueId, ticket.status))
     .to(ticket.id.toString())
     .emit(`company-${ticket.companyId}-ticket`, {
       action: "update",
@@ -2918,7 +2919,7 @@ const verifyCampaignMessageAndCloseTicket = async (
     await ticket.update({ status: "closed" });
 
     io.to(`company-${ticket.companyId}-open`)
-      .to(`queue-${ticket.queueId}-open`)
+      .to(salaDeFila(ticket.companyId, ticket.queueId, "open"))
       .emit(`company-${ticket.companyId}-ticket`, {
         action: "delete",
         ticket,
@@ -2926,7 +2927,7 @@ const verifyCampaignMessageAndCloseTicket = async (
       });
 
     io.to(`company-${ticket.companyId}-${ticket.status}`)
-      .to(`queue-${ticket.queueId}-${ticket.status}`)
+      .to(salaDeFila(ticket.companyId, ticket.queueId, ticket.status))
       .to(ticket.id.toString())
       .emit(`company-${ticket.companyId}-ticket`, {
         action: "update",

@@ -24,6 +24,7 @@ import { Op } from "sequelize";
 import AppError from "../../errors/AppError";
 import Company from "../../models/Company";
 import { logger } from "../../utils/logger";
+import { salaDeFila } from "../../libs/salasDeSocket";
 
 interface TicketData {
   status?: string;
@@ -146,7 +147,7 @@ const UpdateTicketService = async ({
           });
 
           io.to(`company-${ticket.companyId}-open`)
-            .to(`queue-${ticket.queueId}-open`)
+            .to(salaDeFila(ticket.companyId, ticket.queueId, "open"))
             .to(ticketId.toString())
             .emit(`company-${ticket.companyId}-ticket`, {
               action: "delete",
@@ -422,7 +423,7 @@ const UpdateTicketService = async ({
        * de verdade é o DELETE /tickets/:id, que emite sem motivo nenhum.
        */
       io.to(`company-${companyId}-${oldStatus}`)
-        .to(`queue-${ticket.queueId}-${oldStatus}`)
+        .to(salaDeFila(ticket.companyId, ticket.queueId, oldStatus))
         .to(`user-${oldUserId}`)
         .emit(`company-${companyId}-ticket`, {
           action: "delete",
@@ -433,8 +434,8 @@ const UpdateTicketService = async ({
 
     io.to(`company-${companyId}-${ticket.status}`)
       .to(`company-${companyId}-notification`)
-      .to(`queue-${ticket.queueId}-${ticket.status}`)
-      .to(`queue-${ticket.queueId}-notification`)
+      .to(salaDeFila(ticket.companyId, ticket.queueId, ticket.status))
+      .to(salaDeFila(ticket.companyId, ticket.queueId, "notification"))
       .to(ticketId.toString())
       .to(`user-${ticket?.userId}`)
       .to(`user-${oldUserId}`)

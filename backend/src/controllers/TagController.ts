@@ -15,6 +15,7 @@ import SyncTagService from "../services/TagServices/SyncTagsService";
 import KanbanListService from "../services/TagServices/KanbanListService";
 import AddTagToContactService from "../services/TagServices/AddTagToContactService";
 import RemoveTagFromContactService from "../services/TagServices/RemoveTagFromContactService";
+import { salaDeFila } from "../libs/salasDeSocket";
 
 type IndexQuery = {
   searchParam?: string;
@@ -176,8 +177,8 @@ export const syncTags = async (
     const io = getIO();
     io.to(`company-${companyId}-${ticket.status}`)
       .to(`company-${companyId}-notification`)
-      .to(`queue-${ticket.queueId}-${ticket.status}`)
-      .to(`queue-${ticket.queueId}-notification`)
+      .to(salaDeFila(ticket.companyId, ticket.queueId, ticket.status))
+      .to(salaDeFila(ticket.companyId, ticket.queueId, "notification"))
       .to(ticket.id.toString())
       .emit(`company-${companyId}-ticket`, {
         action: "update",

@@ -13,6 +13,7 @@ import ListTicketsServiceKanban from "../services/TicketServices/ListTicketsServ
 import CreateKanbanCardService from "../services/TicketServices/CreateKanbanCardService";
 import SetKanbanValueService from "../services/TicketServices/SetKanbanValueService";
 import SetTicketStageService from "../services/TicketServices/SetTicketStageService";
+import { salaDeFila } from "../libs/salasDeSocket";
 
 type IndexQuery = {
   searchParam: string;
@@ -337,8 +338,8 @@ export const remove = async (
   io.to(ticketId)
     .to(`company-${companyId}-${ticket.status}`)
     .to(`company-${companyId}-notification`)
-    .to(`queue-${ticket.queueId}-${ticket.status}`)
-    .to(`queue-${ticket.queueId}-notification`)
+    .to(salaDeFila(ticket.companyId, ticket.queueId, ticket.status))
+    .to(salaDeFila(ticket.companyId, ticket.queueId, "notification"))
     .emit(`company-${companyId}-ticket`, {
       action: "delete",
       ticketId: +ticketId

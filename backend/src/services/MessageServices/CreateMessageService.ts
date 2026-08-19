@@ -2,6 +2,7 @@ import { getIO } from "../../libs/socket";
 import Message from "../../models/Message";
 import Ticket from "../../models/Ticket";
 import Whatsapp from "../../models/Whatsapp";
+import { salaDeFila } from "../../libs/salasDeSocket";
 
 export interface MessageData {
   id: string;
@@ -62,8 +63,8 @@ const CreateMessageService = async ({
   io.to(message.ticketId.toString())
     .to(`company-${companyId}-${message.ticket.status}`)
     .to(`company-${companyId}-notification`)
-    .to(`queue-${message.ticket.queueId}-${message.ticket.status}`)
-    .to(`queue-${message.ticket.queueId}-notification`)
+    .to(salaDeFila(message.ticket.companyId, message.ticket.queueId, message.ticket.status))
+    .to(salaDeFila(message.ticket.companyId, message.ticket.queueId, "notification"))
     .emit(`company-${companyId}-appMessage`, {
       action: "create",
       message,

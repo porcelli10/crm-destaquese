@@ -1,5 +1,6 @@
 import { getIO } from "../../libs/socket";
 import ShowTicketService from "./ShowTicketService";
+import { salaDeFila } from "../../libs/salasDeSocket";
 
 /**
  * Recarrega o ticket (com tags, contato, fila, etc.) e emite o evento
@@ -17,8 +18,8 @@ const EmitTicketUpdate = async (
     io.to(`company-${companyId}-mainchannel`)
       .to(`company-${companyId}-${ticket.status}`)
       .to(`company-${companyId}-notification`)
-      .to(`queue-${ticket.queueId}-${ticket.status}`)
-      .to(`queue-${ticket.queueId}-notification`)
+      .to(salaDeFila(ticket.companyId, ticket.queueId, ticket.status))
+      .to(salaDeFila(ticket.companyId, ticket.queueId, "notification"))
       .to(String(ticketId))
       .to(`user-${ticket.userId}`)
       .emit(`company-${companyId}-ticket`, {

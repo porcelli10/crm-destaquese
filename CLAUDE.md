@@ -3760,18 +3760,36 @@ não sofria porque caía no `else`.
   defeito: o interruptor "Todos" é `tickets-manager:showall` em `rules.js`, que
   só o admin tem.
 
-#### O tempo real do não-admin continua incompleto
+#### O tempo real do não-admin (corrigido no mesmo dia)
 
-Em `libs/socket.ts`, quem não é admin **só entra em salas de `pending`** (o
-`else` do `joinTickets` registra "cannot subscribe"). E `UpdateTicketService`
-emite para `company-<id>-<status>`, sala em que ele nunca entra. Consequência:
-aceitar um atendimento não move o card de aba para o atendente, e mensagem em
-ticket `open` não sobe o card — só com F5. Nos pendentes funciona por outro
-caminho: `CreateMessageService` emite também para `queue-<queueId>-<status>`, e
-`allTicket: "enabled"` põe o usuário em `queue-null-pending`.
+Quem não é admin recebe tempo real pelas salas de FILA, não pelas da empresa.
+Havia dois buracos em `libs/socket.ts`, e os dois estavam do lado de ENTRAR na
+sala — os emissores já falavam com elas há tempos:
 
-Corrigir isso é mexer em quais salas o servidor emite — não foi feito junto
-com a correção da lista, de propósito.
+1. **`joinTickets` só aceitava `pending`.** Em `open` e `closed` o servidor
+   registrava _"cannot subscribe"_ e a lista do atendente nunca mais se mexia:
+   aceitar um atendimento não movia o card de aba e mensagem em conversa aberta
+   não subia o card. Agora entra em qualquer status, e o `leaveTickets` espelha.
+2. **`joinChatBox` recusava ticket SEM DONO.** Atendimento em espera tem
+   `userId` nulo, então o atendente via a conversa (a API deixa ler) e o join
+   era negado — a sala do ticket é justamente por onde a mensagem nova chega.
+   Ticket de OUTRO atendente continua recusado: aquilo é privacidade.
+
+**A sala do "sem fila" era GLOBAL, e isso foi corrigido junto.**
+`queue-null-pending` não tem empresa no nome — todo não-admin com
+`allTicket: "enabled"`, de qualquer cliente do CRM, estava na mesma sala e
+recebia o payload dos outros. Não aparecia na tela (o nome do EVENTO leva o
+`companyId` e o frontend só escuta o da própria empresa), mas a mensagem
+trafegava para o navegador errado. Ampliar o join para `open`/`closed` sem
+resolver isso teria multiplicado o vazamento por três.
+
+`libs/salasDeSocket.salaDeFila(companyId, queueId, sufixo)` é a fonte única:
+`queue-<id>-<sufixo>` quando há fila (o id já é único) e
+`company-<companyId>-queue-null-<sufixo>` quando não há. Usada nos 20 pontos
+de emissão e nos 8 de entrada/saída. **Os dois lados são servidor**, então não
+existe frontend antigo para acompanhar — a troca é atômica no deploy.
+
+5 testes em `libs/__tests__/salasDeSocket.spec.ts`.
 
 ### As abas se chamam FixIA e Equipe (2026-08-19)
 
