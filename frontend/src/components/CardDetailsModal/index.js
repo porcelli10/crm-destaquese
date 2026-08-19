@@ -16,6 +16,7 @@ import SaveOutlinedIcon from "@material-ui/icons/SaveOutlined";
 import { toast } from "react-toastify";
 import api from "../../services/api";
 import toastError from "../../errors/toastError";
+import { rotuloDoAnuncio, tipoDoAnuncio } from "../../helpers/anuncioDoLead";
 import tagTones from "../../helpers/tagTones";
 
 const CHANNEL_LABEL = {
@@ -165,7 +166,39 @@ const CardDetailsModal = ({ open, onClose, ticket, onChanged, onOpenTicket, onCh
             não tinha vindo de anúncio. */}
         {conversion?.fromAd && (
           <Row label="Veio do anúncio">
-            {conversion.headline || conversion.sourceId || "—"}
+            {/* O mesmo rótulo do card, pelo mesmo helper: com duas regras, o
+                lead teria um nome no quadro e outro aqui. */}
+            <div>{rotuloDoAnuncio(conversion)}</div>
+            {conversion.sourceId && (
+              <div style={{ color: "#888", fontSize: "0.78rem", marginTop: 2 }}>
+                {/* O id é a única coisa que identifica o anúncio sem
+                    ambiguidade — dois anúncios podem abrir com a mesma frase —
+                    e é por ele que se cruza com o Gerenciador de Anúncios. */}
+                {tipoDoAnuncio(conversion)} · id {conversion.sourceId}
+                {conversion.sourceUrl ? " · " : ""}
+                {conversion.sourceUrl && (
+                  <a
+                    href={conversion.sourceUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    abrir
+                  </a>
+                )}
+              </div>
+            )}
+            {conversion.body && (
+              <div
+                style={{
+                  color: "#888",
+                  fontSize: "0.78rem",
+                  marginTop: 4,
+                  whiteSpace: "pre-wrap",
+                }}
+              >
+                {conversion.body}
+              </div>
+            )}
           </Row>
         )}
         {conversion && (

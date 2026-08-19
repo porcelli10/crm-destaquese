@@ -13,6 +13,8 @@ import { intersection } from "lodash";
 import Whatsapp from "../../models/Whatsapp";
 import Schedule from "../../models/Schedule";
 import TicketCustomField from "../../models/TicketCustomField";
+import TicketReferral from "../../models/TicketReferral";
+import resumoDoAnuncio from "../../helpers/resumoDoAnuncio";
 
 interface Request {
   searchParam?: string;
@@ -336,6 +338,66 @@ const ListTicketsServiceKanban = async ({
 
     tickets.forEach(t =>
       t.setDataValue("customFields" as any, cfByTicket[t.id] || [])
+    );
+
+    /*
+     * De qual anúncio o lead veio, para aparecer no card.
+     *
+     * ## Consulta à parte, e não um `include`
+     *
+     * É o mesmo caminho do agendamento e dos campos personalizados logo
+     * acima. Um `include` traria o referral inteiro por linha, e o que o card
+     * usa é uma frase: aqui dá para escolher coluna a coluna e resumir antes
+     * de mandar. Também mantém o `findAll` principal — que já carrega o
+     * belongsToMany de etiquetas — fora do alcance da armadilha de paginação
+     * documentada nos Relatórios.
+     *
+     * ## O `ctwaClid` NÃO sai daqui
+     *
+     * É o identificador do clique de uma pessoa real num anúncio. A rota de
+     * conversão já o mantém fora da resposta de propósito, e um payload de
+     * Kanban com 6.522 cards é o último lugar onde ele deveria estar. A tela
+     * não precisa dele para nada.
+     *
+     * ## O corpo vai resumido
+     *
+     * `resumoDoAnuncio` explica por quê: o corpo cru tem 529 caracteres em
+     * média e o quadro não pagina. O corpo completo continua saindo em
+     * `GET /kanban/tickets/:id/conversion`, que é por ticket.
+     */
+    const referrals = await TicketReferral.findAll({
+      where: { ticketId: { [Op.in]: ticketIds }, companyId },
+      attributes: [
+        "id",
+        "ticketId",
+        "sourceId",
+        "sourceType",
+        // headline e body sao lidos pelo `resumoDoAnuncio` e NAO vao na
+        // resposta — o que sai e a frase ja resumida.
+        "headline",
+        "body"
+      ],
+      order: [["id", "ASC"]]
+    });
+
+    const referralPorTicket: Record<number, any> = {};
+    for (const r of referrals) {
+      // Um ticket tem um referral. Se houver mais de um (regravação), o
+      // primeiro é o do clique original — é o que descreve a origem.
+      if (referralPorTicket[r.ticketId]) continue;
+      referralPorTicket[r.ticketId] = {
+        sourceId: r.sourceId,
+        sourceType: r.sourceType,
+        // Sem `sourceUrl` e sem `body`: o card nao abre o anuncio nem mostra
+        // o texto completo. Os dois saem na rota de conversao, que e por
+        // ticket — mandar aqui seria peso num payload de milhares de cards
+        // para um campo que ninguem le.
+        resumo: resumoDoAnuncio(r)
+      };
+    }
+
+    tickets.forEach(t =>
+      t.setDataValue("referral" as any, referralPorTicket[t.id] || null)
     );
   }
 

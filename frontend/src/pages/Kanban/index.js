@@ -46,6 +46,8 @@ import KanbanChatDrawer from "../../components/KanbanChatDrawer";
 import EventOutlinedIcon from "@material-ui/icons/EventOutlined";
 import PersonOutlineOutlinedIcon from "@material-ui/icons/PersonOutlineOutlined";
 import AccessTimeOutlinedIcon from "@material-ui/icons/AccessTimeOutlined";
+import AnnouncementOutlinedIcon from "@material-ui/icons/AnnouncementOutlined";
+import { rotuloDoAnuncio, detalheDoAnuncio } from "../../helpers/anuncioDoLead";
 import toastError from "../../errors/toastError";
 import ContentLoading from "../../components/ContentLoading";
 
@@ -54,6 +56,7 @@ const CARD_FIELDS = [
   { key: "schedule", label: "Agendamentos" },
   { key: "agent", label: "Responsável + fila" },
   { key: "waitTime", label: "Tempo de espera" },
+  { key: "ad", label: "Anúncio de origem" },
   { key: "tags", label: "Tags + canal" },
   { key: "customFields", label: "Campos personalizados" },
   { key: "lastMessage", label: "Última mensagem" },
@@ -63,6 +66,11 @@ const DEFAULT_CARD_FIELDS = {
   schedule: true,
   agent: true,
   waitTime: true,
+  // Nasce LIGADO: só 735 atendimentos na base inteira vieram de anúncio, então
+  // a linha aparece em pouquíssimos cards — e é justamente neles que ela
+  // responde a pergunta que motivou o campo ("de qual anúncio veio este
+  // lead?"). Desligado por padrão, ninguém descobriria que existe.
+  ad: true,
   tags: true,
   customFields: true,
   lastMessage: false,
@@ -911,6 +919,46 @@ const Kanban = () => {
             <div style={{ display: "flex", alignItems: "center", gap: 4, marginTop: 4, color: tom.fraco }}>
               <AccessTimeOutlinedIcon style={{ fontSize: 15 }} />
               <span>Atualizado {timeAgo(ticket.updatedAt)}</span>
+            </div>
+          )}
+
+          {/*
+            * De qual anúncio o lead veio. Fica logo abaixo do responsável e
+            * ACIMA das etiquetas de propósito: a origem é um fato do lead, e
+            * as etiquetas são a etapa dele no funil — misturar as duas faria
+            * o anúncio parecer mais uma coluna do pipeline.
+            *
+            * Card sem referral não desenha nada. Escrever "sem anúncio" em
+            * todos os outros encheria o quadro de uma informação que só
+            * importa quando existe.
+            */}
+          {cardFields.ad && ticket.referral && (
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 4,
+                marginTop: 4,
+                color: tom.fraco,
+                minWidth: 0,
+              }}
+              title={detalheDoAnuncio(ticket.referral)}
+            >
+              <AnnouncementOutlinedIcon
+                style={{ fontSize: 15, flexShrink: 0 }}
+              />
+              {/* O texto do anúncio é uma frase de propaganda inteira: sem o
+                  corte por CSS ele quebraria em três linhas e empurraria o
+                  resto do card para baixo. O tooltip mostra o que sobrou. */}
+              <span
+                style={{
+                  overflow: "hidden",
+                  textOverflow: "ellipsis",
+                  whiteSpace: "nowrap",
+                }}
+              >
+                {rotuloDoAnuncio(ticket.referral)}
+              </span>
             </div>
           )}
 

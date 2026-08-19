@@ -2,6 +2,7 @@ import { Request, Response } from "express";
 import { getIO } from "../libs/socket";
 import Ticket from "../models/Ticket";
 import TicketReferral from "../models/TicketReferral";
+import resumoDoAnuncio from "../helpers/resumoDoAnuncio";
 
 import CreateTicketService from "../services/TicketServices/CreateTicketService";
 import DeleteTicketService from "../services/TicketServices/DeleteTicketService";
@@ -225,7 +226,16 @@ export const conversionStatus = async (
     fromAd: true,
     sourceId: referral.sourceId,
     sourceType: referral.sourceType,
+    sourceUrl: referral.sourceUrl,
     headline: referral.headline,
+    // O mesmo resumo que vai no card do Kanban, para os dois lugares
+    // chamarem o anúncio pelo mesmo nome. Duas regras divergiriam, e a
+    // divergência apareceria como "no card diz uma coisa e no detalhe outra".
+    resumo: resumoDoAnuncio(referral),
+    // Aqui, sim, o corpo inteiro: esta rota é por ticket e só é chamada
+    // quando alguém abre os detalhes do card.
+    body: referral.body,
+    mediaType: referral.mediaType,
     hasClid: Boolean(referral.ctwaClid),
     conversionSentAt: referral.conversionSentAt,
     conversionValue: referral.conversionValue
