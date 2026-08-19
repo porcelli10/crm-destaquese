@@ -18,6 +18,10 @@ import {
 import CreateOrUpdateContactService from "../services/ContactServices/CreateOrUpdateContactService";
 import FindOrCreateTicketService from "../services/TicketServices/FindOrCreateTicketService";
 import AssumirTicketAoEnviarTemplateService from "../services/TicketServices/AssumirTicketAoEnviarTemplateService";
+import {
+  montarComponentesDoCorpo,
+  renderizarCorpo
+} from "../helpers/variaveisDeTemplate";
 
 // Canais que suportam envio de message templates.
 const TEMPLATE_CHANNELS = ["official", "iasolution"];
@@ -245,12 +249,29 @@ export const sync = async (req: Request, res: Response): Promise<Response> => {
 /**
  * Envia um template por um ticket do canal oficial.
  * POST /official-templates/:ticketId/send
- * body: { templateName, languageCode, components?, previewBody? }
+ * body: {
+ *   templateName, languageCode,
+ *   manualVariables?  ({ "{{1}}": "iPhone 13 Pro" }),
+ *   processedText?    (o corpo do modelo, com os {{n}} — vira o histórico),
+ *   components?       (formato bruto da Meta; tem prioridade),
+ *   previewBody?      (idem, tem prioridade sobre o texto renderizado)
+ * }
+ *
+ * As variáveis passaram a existir aqui em 2026-08-19: 15 dos 47 templates
+ * aprovados têm `{{n}}`, e sem parâmetro a Meta recusa com 132000 — nenhum
+ * deles podia ser disparado por uma pessoa.
  */
 export const send = async (req: Request, res: Response): Promise<Response> => {
   const { ticketId } = req.params;
   const { companyId } = req.user;
-  const { templateName, languageCode, components, previewBody } = req.body;
+  const {
+    templateName,
+    languageCode,
+    components,
+    previewBody,
+    manualVariables,
+    processedText
+  } = req.body;
 
   if (!templateName || !languageCode) {
     throw new AppError("templateName e languageCode são obrigatórios", 400);
@@ -269,58 +290,12 @@ export const send = async (req: Request, res: Response): Promise<Response> => {
     ticket,
     templateName,
     languageCode,
-    components,
-    previewBody
+    // O formato bruto vence, para não quebrar quem já mandava `components`.
+    components: components || montarComponentesDoCorpo(manualVariables),
+    previewBody: previewBody || renderizarCorpo(processedText, manualVariables)
   });
 
   return res.json({ message: "Template enviado" });
-};
-
-/**
- * Monta o array `components` da Graph API a partir de um objeto simples de
- * variáveis ({ "{{1}}": "João", "{{2}}": "123" } ou { "1": "João" }). As
- * variáveis são ordenadas pelo número do placeholder e viram parâmetros do
- * corpo (component "body"). Retorna undefined se não houver variáveis.
- */
-const buildBodyComponents = (
-  manualVariables?: Record<string, string>
-): any[] | undefined => {
-  if (!manualVariables || typeof manualVariables !== "object") return undefined;
-
-  const parsed = Object.keys(manualVariables)
-    .map(key => ({
-      index: parseInt(key.replace(/\D/g, ""), 10),
-      value: manualVariables[key]
-    }))
-    .filter(v => !Number.isNaN(v.index))
-    .sort((a, b) => a.index - b.index);
-
-  if (!parsed.length) return undefined;
-
-  return [
-    {
-      type: "body",
-      parameters: parsed.map(v => ({ type: "text", text: String(v.value) }))
-    }
-  ];
-};
-
-/**
- * Substitui os placeholders {{n}} do texto pelos valores informados, para
- * gravar no histórico do CRM um corpo legível da mensagem enviada.
- */
-const renderPreviewBody = (
-  processedText?: string,
-  manualVariables?: Record<string, string>
-): string | undefined => {
-  if (!processedText) return undefined;
-  if (!manualVariables) return processedText;
-
-  return Object.keys(manualVariables).reduce((text, key) => {
-    const index = key.replace(/\D/g, "");
-    const placeholder = new RegExp(`\\{\\{\\s*${index}\\s*\\}\\}`, "g");
-    return text.replace(placeholder, String(manualVariables[key]));
-  }, processedText);
 };
 
 /**
@@ -390,8 +365,8 @@ export const sendExternal = async (
     templateName,
     languageCode: languageCode || "pt_BR",
     // `components` bruto vence; senão montamos a partir de manualVariables.
-    components: components || buildBodyComponents(manualVariables),
-    previewBody: renderPreviewBody(processedText, manualVariables)
+    components: components || montarComponentesDoCorpo(manualVariables),
+    previewBody: renderizarCorpo(processedText, manualVariables)
   });
 
   return res.json({ message: "Template enviado", ticketId: ticket.id });
@@ -433,7 +408,11 @@ export const listExternal = async (
  * Envia um template escolhendo a conexão (remetente) e o número de destino,
  * criando o contato/ticket se necessário. Usado para iniciar conversas.
  * POST /official-templates/send-to
- * body: { whatsappId, number, templateName, languageCode, components?, previewBody? }
+ * body: {
+ *   whatsappId, number, templateName, languageCode,
+ *   manualVariables?, processedText?, components?, previewBody?
+ * }
+ * (as variáveis seguem a mesma regra do `send` acima)
  */
 export const sendTo = async (req: Request, res: Response): Promise<Response> => {
   const { companyId, id: actionUserId } = req.user;
@@ -443,7 +422,9 @@ export const sendTo = async (req: Request, res: Response): Promise<Response> => 
     templateName,
     languageCode,
     components,
-    previewBody
+    previewBody,
+    manualVariables,
+    processedText
   } = req.body;
 
   if (!whatsappId || !number || !templateName || !languageCode) {
@@ -487,8 +468,8 @@ export const sendTo = async (req: Request, res: Response): Promise<Response> => 
     ticket,
     templateName,
     languageCode,
-    components,
-    previewBody
+    components: components || montarComponentesDoCorpo(manualVariables),
+    previewBody: previewBody || renderizarCorpo(processedText, manualVariables)
   });
 
   await AssumirTicketAoEnviarTemplateService(ticket, actionUserId, companyId);

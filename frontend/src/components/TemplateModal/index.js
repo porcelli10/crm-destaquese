@@ -15,6 +15,13 @@ import { toast } from "react-toastify";
 
 import api from "../../services/api";
 import toastError from "../../errors/toastError";
+import TemplateVariables from "../TemplateVariables";
+import {
+  corpoDoTemplate,
+  variaveisDoTemplate,
+  variaveisParaEnvio,
+  variaveisEmBranco,
+} from "../../helpers/variaveisDoTemplate";
 
 const useStyles = makeStyles((theme) => ({
   templateItem: {
@@ -59,6 +66,17 @@ const TemplateModal = ({ open, onClose, ticketId }) => {
   const [whatsappId, setWhatsappId] = useState(null);
   const [syncing, setSyncing] = useState(false);
 
+  /*
+   * Modelo com variável não é enviado do clique na lista: o diálogo troca para
+   * o preenchimento daquele modelo, com Voltar e Enviar.
+   *
+   * A alternativa era abrir os campos dentro de cada linha da lista. São até
+   * 47 modelos numa conexão, e 4 campos por linha transformariam a lista numa
+   * parede de formulários — sendo que só um vai ser enviado.
+   */
+  const [preenchendo, setPreenchendo] = useState(null);
+  const [variaveis, setVariaveis] = useState({});
+
   useEffect(() => {
     if (!open || !ticketId) return;
 
@@ -67,6 +85,8 @@ const TemplateModal = ({ open, onClose, ticketId }) => {
       setError("");
       setTemplates([]);
       setWhatsappId(null);
+      setPreenchendo(null);
+      setVariaveis({});
       try {
         // descobre a conexão do ticket
         const { data: ticket } = await api.get(`/tickets/${ticketId}`);
@@ -97,6 +117,8 @@ const TemplateModal = ({ open, onClose, ticketId }) => {
   const handleSync = async () => {
     if (!whatsappId) return;
     setSyncing(true);
+    setPreenchendo(null);
+    setVariaveis({});
     try {
       const { data } = await api.post(`/official-templates/${whatsappId}/sync`);
       setTemplates(data || []);
@@ -108,13 +130,32 @@ const TemplateModal = ({ open, onClose, ticketId }) => {
     }
   };
 
-  const handleSend = async (template) => {
+  /*
+   * Um clique em "Enviar" na lista: se o modelo tem variável, abre o
+   * preenchimento em vez de disparar. Mandar sem parâmetro é o que a Meta
+   * recusa com 132000 — era o que acontecia com 15 dos 47 modelos aprovados
+   * até 2026-08-19.
+   */
+  const handleEscolher = (template) => {
+    if (variaveisDoTemplate(template).length) {
+      setPreenchendo(template);
+      setVariaveis({});
+      return;
+    }
+    handleSend(template);
+  };
+
+  const handleSend = async (template, valores) => {
     setSendingName(template.name);
     try {
       await api.post(`/official-templates/${ticketId}/send`, {
         templateName: template.name,
         languageCode: template.language,
-        previewBody: getComponentText(template, "BODY"),
+        // `processedText` + `manualVariables` no lugar do `previewBody`
+        // pronto: quem troca os {{n}} e monta os parâmetros da Meta é o
+        // backend, num lugar só. Modelo sem variável passa igual.
+        processedText: corpoDoTemplate(template),
+        manualVariables: variaveisParaEnvio(template, valores || {}),
       });
       toast.success("Template enviado!");
       onClose();
@@ -125,11 +166,24 @@ const TemplateModal = ({ open, onClose, ticketId }) => {
     }
   };
 
+  const emBranco = preenchendo
+    ? variaveisEmBranco(preenchendo, variaveis)
+    : [];
+
   return (
     <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth scroll="paper">
       <DialogTitle>Enviar template</DialogTitle>
       <DialogContent dividers>
-        {loading ? (
+        {preenchendo ? (
+          <>
+            <Typography variant="subtitle2">{preenchendo.name}</Typography>
+            <TemplateVariables
+              template={preenchendo}
+              valores={variaveis}
+              onChange={setVariaveis}
+            />
+          </>
+        ) : loading ? (
           <div className={classes.loadingBox}>
             <CircularProgress />
           </div>
@@ -161,7 +215,7 @@ const TemplateModal = ({ open, onClose, ticketId }) => {
                   color="primary"
                   size="small"
                   disabled={sendingName !== null}
-                  onClick={() => handleSend(template)}
+                  onClick={() => handleEscolher(template)}
                 >
                   {sendingName === template.name ? (
                     <CircularProgress size={18} color="inherit" />
@@ -183,21 +237,51 @@ const TemplateModal = ({ open, onClose, ticketId }) => {
         )}
       </DialogContent>
       <DialogActions>
-        <Button
-          onClick={handleSync}
-          color="primary"
-          disabled={!whatsappId || loading || syncing}
-          style={{ marginRight: "auto" }}
-        >
-          {syncing ? (
-            <CircularProgress size={18} color="inherit" />
-          ) : (
-            "Sincronizar"
-          )}
-        </Button>
-        <Button onClick={onClose} color="secondary">
-          Fechar
-        </Button>
+        {preenchendo ? (
+          <>
+            <Button
+              onClick={() => setPreenchendo(null)}
+              color="primary"
+              style={{ marginRight: "auto" }}
+              disabled={sendingName !== null}
+            >
+              Voltar
+            </Button>
+            <Button onClick={onClose} color="secondary" disabled={sendingName !== null}>
+              Fechar
+            </Button>
+            <Button
+              onClick={() => handleSend(preenchendo, variaveis)}
+              color="primary"
+              variant="contained"
+              disabled={sendingName !== null || !!emBranco.length}
+            >
+              {sendingName ? (
+                <CircularProgress size={20} color="inherit" />
+              ) : (
+                "Enviar"
+              )}
+            </Button>
+          </>
+        ) : (
+          <>
+            <Button
+              onClick={handleSync}
+              color="primary"
+              disabled={!whatsappId || loading || syncing}
+              style={{ marginRight: "auto" }}
+            >
+              {syncing ? (
+                <CircularProgress size={18} color="inherit" />
+              ) : (
+                "Sincronizar"
+              )}
+            </Button>
+            <Button onClick={onClose} color="secondary">
+              Fechar
+            </Button>
+          </>
+        )}
       </DialogActions>
     </Dialog>
   );

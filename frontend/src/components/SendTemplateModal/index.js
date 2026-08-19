@@ -12,24 +12,22 @@ import Select from "@material-ui/core/Select";
 import MenuItem from "@material-ui/core/MenuItem";
 import Typography from "@material-ui/core/Typography";
 import CircularProgress from "@material-ui/core/CircularProgress";
-import Paper from "@material-ui/core/Paper";
 import Autocomplete from "@material-ui/lab/Autocomplete";
 import { makeStyles } from "@material-ui/core/styles";
 
 import { toast } from "react-toastify";
 import api from "../../services/api";
 import toastError from "../../errors/toastError";
+import TemplateVariables from "../TemplateVariables";
+import {
+  corpoDoTemplate,
+  variaveisParaEnvio,
+  variaveisEmBranco,
+} from "../../helpers/variaveisDoTemplate";
 
 const useStyles = makeStyles((theme) => ({
   field: {
     marginBottom: theme.spacing(2),
-  },
-  preview: {
-    padding: theme.spacing(1.5),
-    marginTop: theme.spacing(1),
-    whiteSpace: "pre-wrap",
-    fontSize: "0.85rem",
-    color: theme.palette.text.secondary,
   },
 }));
 
@@ -58,6 +56,7 @@ const SendTemplateModal = ({ open, onClose, initialNumber, onSent }) => {
   const [loadingTemplates, setLoadingTemplates] = useState(false);
   const [sending, setSending] = useState(false);
   const [syncing, setSyncing] = useState(false);
+  const [variaveis, setVariaveis] = useState({});
 
   // destinatário
   const [contatos, setContatos] = useState([]);
@@ -77,6 +76,7 @@ const SendTemplateModal = ({ open, onClose, initialNumber, onSent }) => {
     setWhatsappId("");
     setTemplates([]);
     setTemplateName("");
+    setVariaveis({});
 
     const fetchConnections = async () => {
       try {
@@ -126,6 +126,7 @@ const SendTemplateModal = ({ open, onClose, initialNumber, onSent }) => {
     const fetchTemplates = async () => {
       setLoadingTemplates(true);
       setTemplateName("");
+      setVariaveis({});
       try {
         const { data } = await api.get(`/official-templates/${whatsappId}`);
         setTemplates(data || []);
@@ -144,6 +145,7 @@ const SendTemplateModal = ({ open, onClose, initialNumber, onSent }) => {
     if (!whatsappId) return;
     setSyncing(true);
     setTemplateName("");
+    setVariaveis({});
     try {
       const { data } = await api.post(`/official-templates/${whatsappId}/sync`);
       setTemplates(data || []);
@@ -155,9 +157,15 @@ const SendTemplateModal = ({ open, onClose, initialNumber, onSent }) => {
     }
   };
 
+  const emBranco = variaveisEmBranco(selectedTemplate, variaveis);
+
   const handleSend = async () => {
     if (!whatsappId || !number || !selectedTemplate) {
       toast.warn("Selecione a conexão, o destinatário e o template.");
+      return;
+    }
+    if (emBranco.length) {
+      toast.warn("Preencha todas as variáveis do modelo.");
       return;
     }
     setSending(true);
@@ -167,7 +175,12 @@ const SendTemplateModal = ({ open, onClose, initialNumber, onSent }) => {
         number,
         templateName: selectedTemplate.name,
         languageCode: selectedTemplate.language,
-        previewBody: getComponentText(selectedTemplate, "BODY"),
+        // `processedText` + `manualVariables` no lugar do `previewBody`
+        // pronto: quem troca os {{n}} e monta os parâmetros da Meta é o
+        // backend, num lugar só. Modelo sem variável passa igual — o texto
+        // volta intacto.
+        processedText: corpoDoTemplate(selectedTemplate),
+        manualVariables: variaveisParaEnvio(selectedTemplate, variaveis),
       });
       toast.success("Template enviado!");
       if (onSent) onSent(data);
@@ -283,7 +296,13 @@ const SendTemplateModal = ({ open, onClose, initialNumber, onSent }) => {
           <InputLabel>Template</InputLabel>
           <Select
             value={templateName}
-            onChange={(e) => setTemplateName(e.target.value)}
+            onChange={(e) => {
+              setTemplateName(e.target.value);
+              // Modelo novo, variáveis novas: manter o que estava preenchido
+              // encheria os campos do modelo seguinte com o valor do anterior,
+              // e o {{2}} de um raramente quer dizer o mesmo do outro.
+              setVariaveis({});
+            }}
             label="Template"
             disabled={!whatsappId || loadingTemplates}
           >
@@ -306,14 +325,18 @@ const SendTemplateModal = ({ open, onClose, initialNumber, onSent }) => {
         </FormControl>
 
         {selectedTemplate && (
-          <Paper variant="outlined" className={classes.preview}>
+          <>
             {getComponentText(selectedTemplate, "HEADER") && (
               <Typography variant="caption">
                 <b>{getComponentText(selectedTemplate, "HEADER")}</b>
               </Typography>
             )}
-            <div>{getComponentText(selectedTemplate, "BODY")}</div>
-          </Paper>
+            <TemplateVariables
+              template={selectedTemplate}
+              valores={variaveis}
+              onChange={setVariaveis}
+            />
+          </>
         )}
       </DialogContent>
       <DialogActions>
@@ -336,7 +359,9 @@ const SendTemplateModal = ({ open, onClose, initialNumber, onSent }) => {
           onClick={handleSend}
           color="primary"
           variant="contained"
-          disabled={sending || !whatsappId || !number || !templateName}
+          disabled={
+            sending || !whatsappId || !number || !templateName || !!emBranco.length
+          }
         >
           {sending ? <CircularProgress size={20} color="inherit" /> : "Enviar"}
         </Button>
