@@ -1642,6 +1642,56 @@ motivo nenhum. Mesma régua do aviso de cobertura no relatório de Margem.
 `services/TicketCloseReasonServices/__tests__/ResolverMotivoDeFinalizacaoService.spec.ts`
 e `TicketServices/__tests__/UpdateTicketService.motivo.spec.ts`.
 
+---
+
+## O card da lista perdeu a etiqueta do atendente e a da fila (2026-08-19)
+
+Decisão do Fabio. Na lista de atendimentos, a faixa de etiquetas de cada card
+tem agora só o **nome da conexão** e as **etiquetas do contato**. Saíram três
+coisas de `TicketListItemCustom`:
+
+1. **A etiqueta com o NOME do atendente.** Era repetição: o selo sobre o avatar
+   do contato já diz de quem é o atendimento, com a foto ou as iniciais, e sem
+   gastar uma linha da faixa.
+2. **A etiqueta da FILA.**
+3. **A faixa colorida da fila**, colada na borda esquerda — ela também mostrava
+   a fila, por cor.
+
+### A fila não dizia nada, e isso foi medido
+
+| | |
+|---|---|
+| Atendimentos em `open` + `pending` | 2.209 |
+| **Sem fila** | **2.209 (100%)** |
+
+A etiqueta escrevia **"Sem fila" em todos os cards**, e a faixa era um cinza
+fixo `#7C7C7C` em todos. Não é o caso de uma operação com filas mal
+configuradas: quem atende primeiro é o agente de IA, e o ticket nasce sem fila.
+
+De quebra, o **marcador roxo do item selecionado** deixou de disputar aqueles
+5px da borda esquerda com um cinza fixo — ele agora é a única coisa ali. O
+comentário do `Mui-selected` dizia justamente que a faixa concorria pela
+atenção; o `zIndex` que existia para passar por cima dela ficou por não custar
+nada.
+
+O `paddingLeft: 16` **fica**: ele agora só garante que o marcador do
+selecionado não encoste no avatar. Como a faixa era `position: absolute`,
+tirá-la não deslocou nada.
+
+### O que ficou, e por quê
+
+- **A fila continua no cabeçalho da conversa e no filtro da lista**, que é onde
+  ela é procurada de propósito.
+- **`ticketQueueName` e `ticketQueueColor` saíram** — ficaram sem leitor.
+- **O estado `ticketUser` FICA.** Ele não é mais desenhado, mas o
+  `renderTicketInfo` o usa para decidir o ícone do chatbot. E o efeito que o
+  preenche **não foi tocado**: ele devolve o `cleanup` que zera o `isMounted`,
+  e mexer nas dependências dele faria o cleanup rodar a cada troca de ticket,
+  deixando `isMounted.current` falso para sempre e travando os botões — a
+  armadilha já anotada na seção da foto do atendente.
+
+---
+
 ## Filtrar a lista por atendente (2026-08-19)
 
 O seletor de atendente fica numa faixa abaixo da barra de opções da lista de
@@ -2035,6 +2085,93 @@ exato quando falha):
    Coexistência, como já está avisado mais acima.
 
 ---
+
+## Kanban — o anúncio de origem no card (2026-08-19)
+
+Lead que veio de anúncio mostra **de qual**, numa linha entre o responsável e
+as etiquetas. Antes a origem só existia no modal de detalhes, um card por vez —
+não dava para olhar a coluna e ver de onde veio a fila.
+
+Ligável em **"Anúncio de origem"**, no botão de configurações do pipeline
+(`kanbanCardFields`, chave `ad`). **Nasce ligado:** só 735 atendimentos na base
+inteira vieram de anúncio, então a linha aparece em pouquíssimos cards — e é
+justamente neles que ela responde a pergunta. Desligada por padrão, ninguém
+descobriria que existe.
+
+### O `headline` NÃO serve para nomear o anúncio
+
+Foi o primeiro caminho óbvio, e é errado. Ele é o rótulo do **botão** do
+anúncio. Medido na produção antes de escrever, nos 735 referrals:
+
+| | |
+|---|---|
+| Referrals | 735, em 8 empresas |
+| Anúncios distintos (`sourceId`) | 36 |
+| **`headline` "Saiba Mais!" na IBTECH** | **229 de 296** |
+
+O card diria "Saiba Mais!" em 77% dos leads vindos de anúncio — o mesmo que não
+dizer nada. Quem separa um anúncio do outro é a **primeira linha do `body`**.
+Nas 8 empresas com referral ela distingue mais anúncios que o headline em 5 e
+empata nas outras 3; nunca distingue menos. O que os cards escrevem de verdade:
+
+```
+IBTECH     ECONOMIZE  NO REPARO DO SEU APARELHO AQUI NA IBTECH!   106 cards
+           VOCÊ NÃO PRECISA ESPERAR QUE SEU NOTEBOOK QUEBRE!!      79
+           VOCÊ NÃO PRECISA FICAR COM A SUA JBL QUEBRADA!          59
+MacPhone   Substituição do LCD Macbook Air 13" M4 A3240             8
+```
+
+`helpers/resumoDoAnuncio.ts` (7 testes) é a regra: primeira linha não vazia do
+corpo → `headline` → `null`. **Null e não "Anúncio"**: quem monta a tela decide
+o que escrever quando não há texto, e uma frase cravada ali apareceria em
+português dentro de qualquer idioma.
+
+### O corpo vai RESUMIDO, e por um motivo medido
+
+O `body` cru tem **529 caracteres em média e 1.060 no pior caso**, e o Kanban
+**não pagina** — são 6.522 cards de uma vez na IBTECH. Mandar o corpo dos 296
+referrals somaria ~157 KB a um payload que já tem ~1,8 MB; a primeira linha
+custa ~16 KB, dez vezes menos, e é tudo que cabe num card.
+
+O corpo completo continua saindo em `GET /kanban/tickets/:id/conversion`, que é
+por ticket e só é chamado quando alguém abre os detalhes. Essa rota ganhou
+`resumo`, `body`, `sourceUrl` e `mediaType` na mesma leva.
+
+### Consulta separada, nunca um `include`
+
+O referral entra no payload pelo mesmo caminho do próximo agendamento e dos
+campos personalizados: um `findAll` por `ticketIds` e `setDataValue`. Um
+`include` traria a linha inteira por ticket, e o que o card usa é uma frase —
+assim dá para escolher coluna a coluna e resumir **antes** de mandar. Também
+mantém o `findAll` principal, que já carrega o `belongsToMany` de etiquetas,
+fora da armadilha de paginação documentada nos Relatórios.
+
+**O `ctwaClid` NÃO sai daqui.** É o identificador do clique de uma pessoa real;
+a rota de conversão já o mantém fora da resposta de propósito, e um payload com
+6.522 cards é o último lugar onde ele deveria estar. `sourceUrl` e `body`
+também ficam de fora da listagem — o card não abre o anúncio nem mostra o texto
+completo, e campo que ninguém lê é peso.
+
+### O limite, que é do dado e não da tela
+
+**O texto não identifica o anúncio unicamente.** Na IBTECH, "ECONOMIZE NO
+REPARO..." cobre **5 `sourceId` diferentes** — variações da mesma campanha.
+Quem identifica é o `sourceId`, que vai no tooltip e no modal, mas é um número
+que ninguém reconhece.
+
+Mostrar o **nome real** do anúncio exigiria resolvê-lo na API da Meta, e hoje
+não dá: `MetaAdAccounts` está vazia em produção, a integração de Anúncios não
+está conectada. É o mesmo bloqueio já anotado na seção das conversões.
+
+O texto traz emoji porque é a propaganda escrita pelo cliente. A regra de
+"nenhum emoji" vale para a interface — ícone, rótulo, menu —, não para conteúdo
+de terceiro, como já vale para o corpo de uma mensagem.
+
+> Em 2026-08-19, ainda no mesmo dia, este chip virou o **lugar comum da origem
+> do lead**: `origemDoCard` (em `helpers/origemDoLead.js`, que era
+> `anuncioDoLead.js`) devolve o anúncio da Meta quando existe e, na falta dele,
+> a origem derivada do `wa.me` — ver a seção logo abaixo. O `cardFields.ad` e o
+> ícone continuam os mesmos.
 
 ---
 
@@ -2697,6 +2834,171 @@ O histórico do canal oficial foi convertido em 2026-08-07 (`3→4`, `2→3`, `1
 `updatedAt < deploy`: mensagem antiga que recebeu status **depois** do deploy já
 estava na escala nova. As 4.681 do uazapi não foram tocadas — outro escritor, já
 correto.
+
+---
+
+## Disparar template pelo painel (2026-08-19)
+
+Botão **Template** ao lado do **Novo**, na barra de opções da lista de
+atendimentos. Ele abre `components/SendTemplateModal`: escolhe a conexão, o
+destinatário e o modelo, e manda — criando contato e atendimento quando não
+existem.
+
+**É o único caminho que inicia conversa com a janela de 24h fechada.** Por isso
+ele fica ali, ao lado do "Novo", e não só dentro de um atendimento que já
+existe: o "Novo" abre um ticket, mas quem está fora da janela não recebe
+mensagem comum.
+
+Nada foi reimplementado. `POST /official-templates/send-to` e o
+`SendTemplateModal` já existiam desde antes — o modal só era renderizado na
+tela de **Contatos**, onde ninguém procura por ele. O que mudou:
+
+- o modal subiu para a lista de atendimentos, com "Novo" e "Template" juntos
+  num `div` (o `space-between` da barra jogaria um para cada canto);
+- o destinatário virou um `Autocomplete` **freeSolo**: as mesmas três letras
+  procuram entre os contatos cadastrados (mesma régua e debounce do
+  `NewTicketModal`), e digitar o número completo manda para um contato novo.
+  Dois campos separados obrigariam quem envia a decidir, **antes de procurar**,
+  se o contato já existe. O texto de apoio abaixo do campo diz qual dos dois
+  está valendo;
+- o `sendTo` passou a devolver o **`uuid`** junto do `ticketId`, porque a rota
+  do frontend é `/tickets/<uuid>` — só o id numérico obrigaria uma segunda
+  requisição. Enviar o template **abre a conversa**.
+
+### Quem dispara o template ASSUME o atendimento
+
+`services/TicketServices/AssumirTicketAoEnviarTemplateService.ts` (9 testes). O
+ticket sai de `pending` (**FixIA**) e vai para `open` (**Equipe**), com o
+atendente vinculado. Sem isso, quem acabava de escrever para o cliente caía
+numa conversa em modo leitura, sem poder digitar até clicar em **Aceitar** —
+mandar a primeira mensagem já é assumir.
+
+**Passa pelo `UpdateTicketService`, nunca por um `update` próprio.** É ele que
+emite o `delete` da sala antiga e o `update` da nova — o que move o card de aba
+na tela de todo mundo — e é ele que dispara `ticket.accepted`, o evento que
+**pausa o agente de IA**. Um update cru mudaria o status no banco e deixaria o
+robô respondendo por cima de quem acabou de abrir a conversa.
+
+**Aqui é incondicional, e o `assumirAoResponder` não vale.** Aquele ajuste por
+empresa existe porque "responder" é ambíguo: onde o dono responde pelo celular,
+o eco da Coexistência chega como autoria de pessoa sem ninguém tocar no painel.
+Disparar um template não tem essa ambiguidade — é alguém escolhendo conexão,
+destinatário e modelo e clicando em Enviar. Atrás daquele ajuste, isto não
+faria nada em 15 das 16 empresas. **Tem teste que quebra** se alguém colar a
+regra do setting aqui.
+
+Três detalhes que não são preferência:
+
+1. **Só `pending -> open`.** Atendimento que já é de outra pessoa não é roubado
+   por quem mandou um template.
+2. **Depois do envio, não antes.** Recusa da Meta lança em
+   `sendTemplateByChannel` e não se chega ali: o ticket não muda de aba por uma
+   mensagem que o cliente nunca recebeu.
+3. **A API externa (`sendExternal`) não chama.** Lá quem autentica é o token da
+   conexão, não uma pessoa — o card iria para a aba Equipe sem ninguém tocando
+   nele, e a Equipe mostra ao atendente só o que é dele: ficaria invisível para
+   todos.
+
+Enviar template pela tela de **Contatos** assume o atendimento também: é a
+mesma rota e o mesmo ato.
+
+### O botão aparece para todas as empresas
+
+O modal só lista conexões `official` e `iasolution`; nas outras ele diz
+"Nenhuma conexão com suporte a templates". Esconder o botão custaria uma
+chamada a `/official-connections` a cada abertura da tela de atendimentos — e
+essa rota consulta a Graph API por conexão para descobrir o número real.
+
+---
+
+## As variáveis `{{n}}` do template são preenchidas na tela (2026-08-19)
+
+### 15 dos 47 modelos nunca puderam ser disparados por uma pessoa
+
+Nenhum caminho do painel mandava parâmetro, e a Meta **recusa** template com
+variável e sem parâmetro — erro **132000**, que o sistema já traduz para "a
+quantidade de variáveis não bate com a do modelo aprovado". Levantado nas 13
+conexões oficiais antes de escrever:
+
+| | |
+|---|---|
+| Templates aprovados | 47 |
+| **Com variável `{{n}}`** | **15** (quase todos da IBTECH) |
+| Componentes existentes | só `BODY` (47) e `BUTTONS` (6) |
+| `HEADER`, e botão com variável | **nenhum** |
+| Maior modelo | vai até `{{4}}` |
+
+Ou seja: `envio_orcamento_reparo`, `confirmacao_agendamento`, `orcamento_lead` e
+os outros 12 só funcionavam pela API externa, que já montava os parâmetros.
+Pelo painel, o atendente recebia a recusa e desistia.
+
+**Por isso só o corpo é tratado.** Cabeçalho de mídia (imagem, vídeo,
+documento) e botão de URL dinâmica pedem outros formatos de parâmetro; se um
+modelo desses aparecer, o lugar de acrescentar é o helper, não quem chama.
+
+### Quem monta os parâmetros é o BACKEND
+
+`helpers/variaveisDeTemplate.ts` (16 testes) — `montarComponentesDoCorpo` e
+`renderizarCorpo`. A tela manda os valores crus (`manualVariables`) e o corpo do
+modelo (`processedText`); o servidor monta o array e o texto que fica no
+histórico.
+
+**A Meta casa parâmetro por POSIÇÃO.** Uma segunda montagem no frontend
+divergiria justamente na ordem, e o cliente receberia o valor certo no lugar
+errado — sem erro nenhum, só a mensagem trocada. O helper ordena pelo **número**
+do marcador, não pela ordem das chaves do objeto (tem teste com `{{10}}`, que
+numa ordenação por texto viria antes de `{{2}}`).
+
+Ele nasceu **dentro** do `OfficialTemplateController`, privado, atendendo só a
+API externa; virou helper quando o painel passou a precisar do mesmo. Hoje os
+três pontos de envio — `send` (dentro do atendimento), `sendTo` (número novo) e
+`sendExternal` (API) — passam por ele. Os três aceitam `manualVariables` +
+`processedText`, e o formato bruto (`components` / `previewBody`) continua tendo
+prioridade, para não quebrar integração de cliente que já mandava assim.
+
+### O valor é NORMALIZADO, não recusado
+
+A Meta rejeita parâmetro com quebra de linha, tabulação ou **mais de quatro
+espaços seguidos** (erro 132012) — e colar um endereço de duas linhas é o caso
+mais natural do mundo. `normalizarValorDeVariavel` achata para uma linha, em vez
+de recusar: a mensagem sai dizendo o que a pessoa quis dizer, no lugar de falhar
+com um código.
+
+**O MESMO valor normalizado vai para o parâmetro e para o histórico.**
+Normalizar só de um lado faria o CRM mostrar uma mensagem diferente da que o
+cliente recebeu. Tem teste exatamente para isso.
+
+### De quebra, o histórico deixou de guardar o modelo cru
+
+Antes o CRM gravava `Olá, {{1}}! OS {{2}} pronta.` — o `previewBody` era o texto
+do modelo, com os marcadores. Agora grava a frase preenchida, que é também o
+`lastMessage` da lista de atendimentos.
+
+### Na tela
+
+`components/TemplateVariables` é a implementação única dos campos e da prévia,
+usada pelos dois lugares que disparam template. Com duas, uma delas acabaria
+mandando o valor sem normalizar ou fora de ordem.
+
+- **Dentro do atendimento** (`TemplateModal`): clicar em "Enviar" num modelo com
+  variável **troca o diálogo** para o preenchimento daquele modelo, com
+  **Voltar** e **Enviar**. A alternativa era abrir os campos dentro de cada
+  linha da lista — são até 47 modelos numa conexão, e 4 campos por linha viraria
+  uma parede de formulários para enviar um só. Modelo sem variável dispara
+  direto, como sempre.
+- **Para número novo** (`SendTemplateModal`): os campos aparecem sob o seletor.
+
+Três detalhes:
+
+1. **A dica de cada campo é o `example.body_text` que a própria Meta guarda no
+   modelo** ("iPhone 13 Pro", "Troca de display", "500,00", "3 horas"). Sem ela
+   o campo diria só "Variável 2", e caberia ao atendente deduzir o que entra ali
+   lendo o texto do template.
+2. **Variável em branco continua aparecendo como `{{n}}` na prévia.** Apagar o
+   marcador deixaria uma frase que parece pronta e não está.
+3. **Trocar de modelo zera os valores.** O `{{2}}` de um raramente quer dizer o
+   mesmo do outro, e herdar encheria os campos do modelo seguinte com o valor do
+   anterior.
 
 ---
 
