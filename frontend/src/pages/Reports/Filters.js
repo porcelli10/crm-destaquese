@@ -12,6 +12,7 @@ import api from "../../services/api";
 import toastError from "../../errors/toastError";
 import tagTones from "../../helpers/tagTones";
 import { WhatsAppsContext } from "../../context/WhatsApp/WhatsAppsContext";
+import { OPCOES_DE_PLATAFORMA } from "../../helpers/origemDoLead";
 
 const useStyles = makeStyles((theme) => ({
   paper: {
@@ -201,6 +202,20 @@ const Filters = ({ values, onChange }) => {
             options={tags}
             value={values.tags}
             onChange={set("tags")}
+          />
+        </Grid>
+
+        <Grid item xs={12} sm={6} md={2}>
+          {/* De onde o lead veio. A lista é fixa (não vem da API) porque as
+              plataformas são um vocabulário fechado do sistema, não um
+              cadastro do cliente — é a mesma razão de o filtro de Situação não
+              buscar nada. */}
+          <MultiSelect
+            label="Origem"
+            placeholder="Todas"
+            options={OPCOES_DE_PLATAFORMA}
+            value={values.platforms}
+            onChange={set("platforms")}
           />
         </Grid>
 

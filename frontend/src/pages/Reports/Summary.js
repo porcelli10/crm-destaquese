@@ -15,6 +15,7 @@ import TimerOutlinedIcon from "@material-ui/icons/TimerOutlined";
 import DoneAllOutlinedIcon from "@material-ui/icons/DoneAllOutlined";
 
 import { formatDuration } from "../../helpers/reports";
+import { rotuloDaPlataforma } from "../../helpers/origemDoLead";
 
 // O acento do modo escuro é o mesmo roxo clareado da primária do tema: o
 // `#682EE3` sobre o painel escuro dá 2,5:1 e o ícone praticamente sumia.
@@ -90,6 +91,23 @@ const sample = (n) =>
 const share = (part, total) =>
   total ? `${Math.round((part / total) * 100)}% do total` : null;
 
+/**
+ * "Meta 287 · Google 110" — o número somado esconde justamente o que se quer
+ * comparar. A repartição vem do RESUMO e não do gráfico: o gráfico corta nos
+ * maiores para caber na tela, e uma dica calculada em cima dele mentiria assim
+ * que houvesse mais campanhas do que barras.
+ */
+const repartirOrigem = (data, total) => {
+  const partes = data.originByPlatform || [];
+  if (!partes.length) return "nenhuma origem identificada no período";
+
+  const detalhe = partes
+    .map((p) => `${rotuloDaPlataforma(p.platform)} ${p.total}`)
+    .join(" · ");
+
+  return `${share(data.withOrigin || 0, total)} — ${detalhe}`;
+};
+
 const Summary = ({ summary }) => {
   const data = summary || {};
   const total = data.total || 0;
@@ -117,14 +135,20 @@ const Summary = ({ summary }) => {
         hint={share(data.humanHandled || 0, total)}
         icon={<PersonOutlineOutlinedIcon />}
       />
+      {/*
+        Conta TODA origem conhecida, não só a Meta.
+        
+        Este cartão dizia "Vieram de anúncio" e lia apenas `TicketReferrals`.
+        No dia em que o Google entrou ele passou a subcontar em silêncio — na
+        empresa 9, mostrava 287 quando eram 397. A repartição vai na dica
+        porque o número somado esconde justamente o que se quer comparar.
+      */}
       <Card
         md={3}
-        label="Vieram de anúncio"
-        value={data.fromAds ?? 0}
+        label="Vieram de campanha"
+        value={data.withOrigin ?? data.fromAds ?? 0}
         hint={
-          data.fromAds
-            ? share(data.fromAds || 0, total)
-            : "nenhum Click-to-WhatsApp no período"
+          repartirOrigem(data, total)
         }
         icon={<TrendingUpOutlinedIcon />}
       />

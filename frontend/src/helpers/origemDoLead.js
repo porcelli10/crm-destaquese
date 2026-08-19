@@ -76,6 +76,16 @@ const ROTULO_POR_PLATAFORMA = {
   outro: "Outra origem",
 };
 
+/**
+ * As plataformas, em formato de opção de filtro ({id, name}).
+ *
+ * Sai da MESMA lista dos rótulos: um segundo array aqui faria o filtro
+ * oferecer uma plataforma que a tela não sabe nomear, ou o contrário.
+ */
+export const OPCOES_DE_PLATAFORMA = Object.entries(ROTULO_POR_PLATAFORMA).map(
+  ([id, name]) => ({ id, name })
+);
+
 export const rotuloDaPlataforma = (plataforma) =>
   ROTULO_POR_PLATAFORMA[plataforma] || "Outra origem";
 

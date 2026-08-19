@@ -21,6 +21,7 @@ import {
 
 import tagTones from "../../helpers/tagTones";
 import { formatDuration } from "../../helpers/reports";
+import { rotuloDaPlataforma } from "../../helpers/origemDoLead";
 
 // Cinza neutro para a série humana: é a minoria e não deve competir com o
 // acento. Nada de inventar um segundo matiz que a marca não tem.
@@ -100,7 +101,31 @@ const Charts = ({ charts, summary }) => {
   );
   const byTag = charts?.byTag || [];
   const topTags = byTag.slice(0, TAG_LIMIT);
-  const byAd = (charts?.byAd || []).slice(0, TAG_LIMIT);
+  /*
+   * De onde vieram os leads — anúncio da Meta E marcador de texto (Google,
+   * site, TikTok) no mesmo gráfico. Quem resolve a precedência é o servidor,
+   * que já entrega uma linha por atendimento; aqui é só desenho.
+   *
+   * O RÓTULO PODE REPETIR na Meta: vários anúncios usam o mesmo texto de
+   * criativo, e o agrupamento é pelo id do anúncio (que é o certo — são
+   * anúncios diferentes, com verba diferente). Sem desempatar, o gráfico
+   * mostraria quatro barras escritas igual e ninguém saberia qual é qual.
+   * O sufixo só aparece quando há repetição.
+   */
+  const byOrigin = (() => {
+    const linhas = (charts?.byOrigin || []).slice(0, TAG_LIMIT);
+    const vezes = {};
+    linhas.forEach((l) => {
+      vezes[l.title] = (vezes[l.title] || 0) + 1;
+    });
+    return linhas.map((l) => ({
+      ...l,
+      title:
+        vezes[l.title] > 1 && l.id
+          ? `${l.title} ·${String(l.id).slice(-5)}`
+          : l.title,
+    }));
+  })();
   const byCloseReason = charts?.byCloseReason || [];
 
   // A cobertura vai colada ao gráfico. Sem ela, a maior barra se lê como "o
@@ -269,13 +294,13 @@ const Charts = ({ charts, summary }) => {
 
       <Grid item xs={12}>
         <Panel
-          title="Atendimentos por anúncio"
-          subtitle="De qual anúncio Click-to-WhatsApp veio cada conversa. A Meta manda essa informação uma única vez, junto da primeira mensagem — conversas anteriores a 30/07/2026 não têm origem registrada."
-          empty={!byAd.length}
+          title="Atendimentos por origem"
+          subtitle="De qual campanha veio cada conversa. A Meta entrega isso no próprio webhook; Google, site e as demais são reconhecidos pela frase que a landing coloca na primeira mensagem — e por isso dependem das origens confirmadas na tela Origem dos leads. Conversas anteriores a 30/07/2026 não têm origem registrada."
+          empty={!byOrigin.length}
         >
-          <ResponsiveContainer width="100%" height={Math.max(160, byAd.length * 42)}>
+          <ResponsiveContainer width="100%" height={Math.max(160, byOrigin.length * 42)}>
             <BarChart
-              data={byAd}
+              data={byOrigin}
               layout="vertical"
               margin={{ top: 4, right: 16, left: 8, bottom: 0 }}
             >
@@ -298,7 +323,7 @@ const Charts = ({ charts, summary }) => {
                 cursor={{ fill: dark ? "#ffffff10" : "#682EE30D" }}
                 formatter={(value, name, item) => [
                   `${value} atendimento${value === 1 ? "" : "s"}`,
-                  item?.payload?.type === "post" ? "Publicação" : "Anúncio"
+                  rotuloDaPlataforma(item?.payload?.platform)
                 ]}
               />
               <Bar

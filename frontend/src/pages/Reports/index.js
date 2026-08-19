@@ -50,6 +50,7 @@ const defaultFilters = () => ({
   users: [],
   whatsapps: [],
   closeReasons: [],
+  platforms: [],
 });
 
 const useStyles = makeStyles((theme) => ({
@@ -121,6 +122,7 @@ const Reports = () => {
           userIds: applied.users.map((user) => user.id),
           whatsappIds: applied.whatsapps.map((whatsApp) => whatsApp.id),
           closeReasonIds: applied.closeReasons.map((reason) => reason.id),
+          platforms: applied.platforms.map((p) => p.id),
           pageNumber,
         },
       });

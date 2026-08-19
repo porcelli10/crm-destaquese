@@ -1,6 +1,7 @@
 import { Op, literal, QueryTypes } from "sequelize";
 
 import sequelize from "../../database";
+import { PLATAFORMAS_DE_ORIGEM } from "../../helpers/plataformasDeOrigem";
 import Ticket from "../../models/Ticket";
 import Contact from "../../models/Contact";
 import Queue from "../../models/Queue";
@@ -25,6 +26,7 @@ export interface TicketsReportRequest {
   userIds?: any;
   whatsappIds?: any;
   closeReasonIds?: any;
+  platforms?: any;
   status?: string;
   pageNumber?: string;
 }
@@ -78,6 +80,63 @@ const isDate = (value: any): boolean =>
   typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value);
 
 /**
+ * Plataformas de origem, conferidas contra a lista FECHADA do helper.
+ *
+ * Elas entram em SQL cru como texto entre aspas, então a lista de permitidos é
+ * a proteção — a mesma régua dos status, que também são comparados contra uma
+ * lista em vez de escapados. Valor fora da lista simplesmente não entra.
+ */
+const toPlatforms = (value: any): string[] => {
+  if (value === undefined || value === null || value === "") return [];
+  const list = Array.isArray(value) ? value : [value];
+  return list
+    .map(p => String(p).toLowerCase())
+    .filter(p => PLATAFORMAS_DE_ORIGEM.includes(p as any));
+};
+
+/*
+ * De onde o lead veio, com a MESMA precedência do card do Kanban.
+ *
+ * São duas tabelas com donos diferentes: `TicketReferrals` é escrita pelo
+ * webhook da Meta e `TicketOrigins` pelo detector de marcador de texto (a
+ * landing do cliente pondo "Olá, vim do Google..." no `wa.me`).
+ *
+ * **A Meta vence quando há as duas** — ela vem da plataforma, o marcador vem
+ * de um texto que o cliente podia ter apagado. Sem essa regra o mesmo
+ * atendimento entraria duas vezes no gráfico e o total deixaria de bater com o
+ * número de atendimentos.
+ *
+ * A expressão mora aqui, num lugar só, porque ela é usada pelo gráfico, pelo
+ * cartão do resumo e pelo FILTRO de plataforma. Duas cópias divergiriam, e a
+ * divergência apareceria como "filtrei Google e o gráfico mostrou outro
+ * número" — a mesma razão de o `buildWhere` ter uma implementação só.
+ */
+const PLATAFORMA_SQL = (ref: string, org: string) =>
+  `CASE WHEN ${ref}."id" IS NOT NULL THEN 'meta' ELSE ${org}."plataforma" END`;
+
+/*
+ * O rótulo da barra.
+ *
+ * Para a Meta é a PRIMEIRA LINHA do corpo do anúncio, e não o `headline`.
+ * Medido em 2026-08-19: dos 296 referrals da IBTECH, **229 têm headline "Saiba
+ * Mais!"** — o rótulo do botão, não o nome do anúncio. O gráfico agrupa por
+ * `sourceId` e estava certo, mas desenhava três barras escritas "Saiba Mais!",
+ * indistinguíveis na tela. É a mesma escolha do card do Kanban
+ * (`helpers/resumoDoAnuncio`), agora nos dois lugares.
+ *
+ * `chr(10)` e não `E'\\n'`: função, sem escape nenhum para atravessar o
+ * template literal e o driver — as duas armadilhas que já custaram um deploy.
+ */
+const ROTULO_SQL = (ref: string, org: string) =>
+  `CASE WHEN ${ref}."id" IS NOT NULL
+        THEN coalesce(
+               NULLIF(btrim(split_part(btrim(${ref}."body"), chr(10), 1)), ''),
+               NULLIF(${ref}."headline", ''),
+               ${ref}."sourceId")
+        ELSE coalesce(NULLIF(${org}."campanha", ''), ${org}."plataforma")
+   END`;
+
+/**
  * O filtro tem UMA implementação, em SQL cru, e as duas consultas do relatório
  * a reaproveitam: a listagem paginada (via `literal`, dentro do Sequelize) e a
  * consulta de agregados. Duas implementações divergiriam, e um resumo que não
@@ -125,6 +184,25 @@ const buildWhere = (params: TicketsReportRequest, alias = "Ticket"): string => {
   }
   if (isDate(params.dateTo)) {
     parts.push(`${t}."createdAt" <= '${params.dateTo} 23:59:59.999-03:00'`);
+  }
+
+  // Filtro por plataforma de origem (google, meta, site, tiktok...).
+  //
+  // A subconsulta usa a MESMA expressão de precedência do gráfico: um
+  // atendimento que tem referral da Meta E marcador de texto conta como Meta
+  // nos dois lugares. Sem isso, filtrar "Google" traria conversas que o
+  // gráfico mostra como Meta — e nada acusaria a contradição.
+  const plataformas = toPlatforms(params.platforms);
+  if (plataformas.length) {
+    const lista = plataformas.map(p => `'${p}'`).join(",");
+    parts.push(
+      `${t}."id" IN (
+         SELECT t2."id" FROM "Tickets" t2
+           LEFT JOIN "TicketReferrals" r2 ON r2."ticketId" = t2."id"
+           LEFT JOIN "TicketOrigins"  o2 ON o2."ticketId" = t2."id"
+          WHERE ${PLATAFORMA_SQL("r2", "o2")} IN (${lista})
+       )`
+    );
   }
 
   const tags = toIds(params.tagIds);
@@ -213,15 +291,42 @@ ${messageTimesSelect()},
           AND (f."closeReasonId" IS NOT NULL OR f."closeReason" IS NOT NULL)
         GROUP BY 1, 2
       ) m) AS "byCloseReason",
+      -- Quantos vieram de QUALQUER origem conhecida (anúncio da Meta ou
+      -- marcador de texto). Substitui o antigo "veio de anúncio", que contava
+      -- só a Meta e passou a subcontar no dia em que o Google entrou.
+      (SELECT count(*) FROM filtered f
+        LEFT JOIN "TicketReferrals" r ON r."ticketId" = f."id"
+        LEFT JOIN "TicketOrigins"  o ON o."ticketId" = f."id"
+        WHERE r."id" IS NOT NULL OR o."id" IS NOT NULL) AS "withOrigin",
+      -- A repartição por plataforma vai no RESUMO, e não é derivada do
+      -- gráfico: o gráfico corta nos maiores para caber na tela, e uma dica
+      -- calculada em cima dele mentiria assim que houvesse mais campanhas do
+      -- que barras.
+      (SELECT coalesce(json_agg(pl ORDER BY pl.total DESC), '[]'::json) FROM (
+        SELECT ${PLATAFORMA_SQL("r", "o")} AS plataforma, count(*) AS total
+        FROM filtered f
+        LEFT JOIN "TicketReferrals" r ON r."ticketId" = f."id"
+        LEFT JOIN "TicketOrigins"  o ON o."ticketId" = f."id"
+        WHERE r."id" IS NOT NULL OR o."id" IS NOT NULL
+        GROUP BY 1
+      ) pl) AS "originByPlatform",
       (SELECT coalesce(json_agg(a ORDER BY a.total DESC), '[]'::json) FROM (
-        SELECT r."sourceId" AS id,
-               coalesce(NULLIF(r."headline", ''), r."sourceId") AS titulo,
-               r."sourceType" AS tipo,
+        -- Uma barra por CAMPANHA, de qualquer plataforma.
+        --
+        -- Agrupa pelo id quando é Meta (o "sourceId" é o que identifica o
+        -- anúncio sem ambiguidade) e pelo rótulo quando é marcador — lá o
+        -- agrupador É o nome da campanha, que é justamente o que a pessoa
+        -- escolheu na tela de Origem dos leads para juntar as variações.
+        SELECT ${PLATAFORMA_SQL("r", "o")} AS plataforma,
+               ${ROTULO_SQL("r", "o")} AS titulo,
+               r."sourceId" AS id,
                count(*) AS total
         FROM filtered f
-        JOIN "TicketReferrals" r ON r."ticketId" = f."id"
+        LEFT JOIN "TicketReferrals" r ON r."ticketId" = f."id"
+        LEFT JOIN "TicketOrigins"  o ON o."ticketId" = f."id"
+        WHERE r."id" IS NOT NULL OR o."id" IS NOT NULL
         GROUP BY 1, 2, 3
-      ) a) AS "byAd";
+      ) a) AS "byOrigin";
   `;
 
   const row: any = await sequelize.query(query, {
@@ -239,6 +344,11 @@ ${messageTimesSelect()},
       aiHandled: toNumber(row?.aiHandled),
       humanHandled: toNumber(row?.humanHandled),
       fromAds: toNumber(row?.fromAds),
+      withOrigin: toNumber(row?.withOrigin),
+      originByPlatform: (row?.originByPlatform || []).map((p: any) => ({
+        platform: p.plataforma,
+        total: toNumber(p.total)
+      })),
       closedWithReason: toNumber(row?.closedWithReason),
       ...parseMessageTimes(row)
     },
@@ -259,10 +369,10 @@ ${messageTimesSelect()},
         color: t.color,
         total: toNumber(t.total)
       })),
-      byAd: (row?.byAd || []).map((a: any) => ({
+      byOrigin: (row?.byOrigin || []).map((a: any) => ({
         id: a.id,
+        platform: a.plataforma,
         title: a.titulo,
-        type: a.tipo,
         total: toNumber(a.total)
       })),
       byCloseReason: (row?.byCloseReason || []).map((m: any) => ({
