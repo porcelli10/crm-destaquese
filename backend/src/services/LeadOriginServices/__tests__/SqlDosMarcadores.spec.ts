@@ -35,6 +35,8 @@ import AplicarRegraAoHistoricoService from "../AplicarRegraAoHistoricoService";
 import sequelize from "../../../database";
 import LeadOriginRule from "../../../models/LeadOriginRule";
 import TicketOrigin from "../../../models/TicketOrigin";
+import { expressaoDoMarcador } from "../../../helpers/marcadorDeOrigem";
+import { PADRAO_DO_CODIGO_SQL } from "../../../helpers/codigoDeOrigem";
 
 const mock = (fn: any) => fn as jest.Mock;
 
@@ -49,6 +51,7 @@ beforeEach(() => {
   mock(sequelize.query).mockResolvedValue([]);
   mock(LeadOriginRule.findAll).mockResolvedValue([]);
   mock(TicketOrigin.count).mockResolvedValue(0);
+  mock(TicketOrigin.bulkCreate).mockImplementation(async (l: any) => l);
 });
 
 const cadaConsulta: Array<[string, () => Promise<any>]> = [
@@ -102,11 +105,20 @@ describe.each(cadaConsulta)("o SQL de %s", (_nome, executar) => {
 });
 
 describe("a normalização é a MESMA nos dois caminhos", () => {
-  it("sugestão e backfill usam a mesma expressão de marcador", async () => {
-    // Se divergirem, uma frase confirmada na tela não encontraria os
-    // atendimentos que a originaram — e nada acusaria isso.
+  /*
+   * A versão anterior deste teste extraía a expressão do SQL com um regex, e
+   * ele quebrou no dia em que a expressão ganhou um `regexp_replace` a mais
+   * (a remoção do código de origem da fatia 2). O regex estava testando a
+   * FORMA da expressão, que pode mudar de propósito.
+   *
+   * O que precisa ser verdade é outra coisa: as duas consultas usam o que
+   * `expressaoDoMarcador` devolve, sem reescrever nada por conta própria.
+   * Comparar contra o helper sobrevive a qualquer mudança na expressão e
+   * continua pegando a divergência, que é o defeito real.
+   */
+  it("as duas consultas usam a expressão do helper, não uma cópia", async () => {
     await SugerirMarcadoresService({ companyId: 9 });
-    const sugestao = sqlDaChamada();
+    expect(sqlDaChamada()).toContain(expressaoDoMarcador("p.body"));
 
     jest.clearAllMocks();
     mock(sequelize.query).mockResolvedValue([]);
@@ -119,15 +131,19 @@ describe("a normalização é a MESMA nos dois caminhos", () => {
       plataforma: "google",
       status: "confirmada"
     } as any);
-    const backfill = sqlDaChamada();
+    expect(sqlDaChamada()).toContain(expressaoDoMarcador("m.body"));
+  });
 
-    const soANormalizacao = (sql: string) =>
-      (sql.match(/btrim\(regexp_replace\(translate\([^;]*?'g'\)\)/) || [""])[0]
-        .replace(/p\.body/g, "CORPO")
-        .replace(/m\.body/g, "CORPO");
+  it("a expressão remove o código ANTES de colapsar o espaço", async () => {
+    // Invertendo a ordem, sobraria o buraco que o código deixou e a frase não
+    // casaria com a mesma frase sem código.
+    const sql = expressaoDoMarcador("x");
+    const posCodigo = sql.indexOf(PADRAO_DO_CODIGO_SQL);
+    const posEspaco = sql.indexOf("'\\s+'");
 
-    expect(soANormalizacao(sugestao)).not.toBe("");
-    expect(soANormalizacao(sugestao)).toBe(soANormalizacao(backfill));
+    expect(posCodigo).toBeGreaterThan(-1);
+    expect(posEspaco).toBeGreaterThan(-1);
+    expect(posCodigo).toBeLessThan(posEspaco);
   });
 });
 

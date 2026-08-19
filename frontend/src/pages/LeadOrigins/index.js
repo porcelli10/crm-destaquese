@@ -103,6 +103,20 @@ const useStyles = makeStyles((theme) => ({
     marginTop: theme.spacing(2),
     opacity: 0.75,
   },
+  // O trecho rola dentro da própria caixa: sem isto, uma linha longa empurra o
+  // diálogo inteiro e a página passa a rolar de lado.
+  trecho: {
+    background: theme.palette.superficie2,
+    border: `1px solid ${theme.palette.borda}`,
+    borderRadius: 4,
+    padding: theme.spacing(1.5),
+    fontSize: "0.72rem",
+    lineHeight: 1.5,
+    maxHeight: 320,
+    overflow: "auto",
+    whiteSpace: "pre",
+    ...theme.scrollbarStyles,
+  },
 }));
 
 const PLATAFORMA_PADRAO = "google";
@@ -118,6 +132,8 @@ const LeadOrigins = () => {
   const [emEdicao, setEmEdicao] = useState(null);
   const [salvando, setSalvando] = useState(false);
   const [paraExcluir, setParaExcluir] = useState(null);
+  const [instalacao, setInstalacao] = useState(null);
+  const [mostrarInstalacao, setMostrarInstalacao] = useState(false);
 
   const carregar = useCallback(async () => {
     setCarregando(true);
@@ -132,6 +148,10 @@ const LeadOrigins = () => {
       setSugestoes(sug.marcadores || []);
       setRegras(reg.regras || []);
       setPlataformas(sug.plataformas || reg.plataformas || []);
+      setInstalacao({
+        chave: reg.chavePublica || "",
+        backendUrl: reg.backendUrl || "",
+      });
     } catch (err) {
       toastError(err);
     } finally {
@@ -238,6 +258,71 @@ const LeadOrigins = () => {
   const confirmadas = regras.filter((r) => r.status === "confirmada");
   const ignoradas = regras.filter((r) => r.status === "ignorada");
 
+  /*
+   * O trecho que o cliente cola na landing page.
+   *
+   * Ele é montado AQUI, já com a chave da empresa dentro, porque o passo em
+   * que essa instalação falha é sempre o mesmo: alguém copia um exemplo da
+   * documentação e esquece de trocar a chave. Um trecho genérico com
+   * "COLOQUE_SUA_CHAVE" é um erro esperando para acontecer, e o sintoma dele
+   * (404 no registro do clique) só aparece semanas depois, num relatório
+   * vazio.
+   *
+   * `navigator.sendBeacon` e não `fetch`: a página manda o clique e no mesmo
+   * instante navega para o `wa.me`. Um `fetch` é cancelado por essa navegação
+   * e o clique se perde — a `sendBeacon` existe exatamente para sobreviver a
+   * isso.
+   */
+  const trechoDaLanding = instalacao
+    ? `<!-- Rastreamento de origem — Destaque-se CRM.
+     Cole antes de </body>. Troque o NUMERO e o TEXTO.
+     Todo link do WhatsApp na página precisa ter data-whatsapp. -->
+<script>
+(function () {
+  var CHAVE  = "${instalacao.chave}";
+  var CRM    = "${instalacao.backendUrl}";
+  var NUMERO = "5592999999999";
+  var TEXTO  = "Olá! Quero um orçamento";
+
+  var p = new URLSearchParams(location.search);
+  var codigo = (Math.random().toString(36).slice(2) +
+                Math.random().toString(36).slice(2)).slice(0, 8);
+
+  function ir(e) {
+    e.preventDefault();
+    try {
+      navigator.sendBeacon(CRM + "/public/clique/" + CHAVE, JSON.stringify({
+        codigo:       codigo,
+        gclid:        p.get("gclid")        || "",
+        wbraid:       p.get("wbraid")       || "",
+        gbraid:       p.get("gbraid")       || "",
+        utm_source:   p.get("utm_source")   || "",
+        utm_medium:   p.get("utm_medium")   || "",
+        utm_campaign: p.get("utm_campaign") || "",
+        utm_content:  p.get("utm_content")  || "",
+        utm_term:     p.get("utm_term")     || "",
+        pagina:       location.href
+      }));
+    } catch (err) { /* o link tem de abrir mesmo se o registro falhar */ }
+
+    location.href = "https://wa.me/" + NUMERO + "?text=" +
+      encodeURIComponent(TEXTO + " [g" + codigo + "]");
+  }
+
+  document.querySelectorAll("[data-whatsapp]").forEach(function (a) {
+    a.addEventListener("click", ir);
+  });
+})();
+</script>`
+    : "";
+
+  const copiarTrecho = () => {
+    navigator.clipboard.writeText(trechoDaLanding).then(
+      () => toast.success("Trecho copiado. Cole antes de </body> na landing."),
+      () => toast.error("Não consegui copiar — selecione o texto e copie à mão.")
+    );
+  };
+
   return (
     <MainContainer>
       <ConfirmationModal
@@ -326,11 +411,56 @@ const LeadOrigins = () => {
         </DialogActions>
       </Dialog>
 
+      <Dialog
+        open={mostrarInstalacao}
+        onClose={() => setMostrarInstalacao(false)}
+        maxWidth="md"
+        fullWidth
+      >
+        <DialogTitle>Rastrear a campanha na landing page</DialogTitle>
+        <DialogContent dividers>
+          <Typography variant="body2" style={{ marginBottom: 12 }}>
+            Sem isto, a origem é reconhecida pela <b>frase</b> da primeira
+            mensagem e o nome da campanha é o rótulo que você digitou aqui. Com
+            isto, ela passa a vir com o <b>nome da campanha no Google Ads</b> e
+            com o <code>gclid</code> — o identificador do clique, que é o que
+            permite devolver a venda ao Google.
+          </Typography>
+          <Typography variant="body2" style={{ marginBottom: 12 }}>
+            Quem instala é quem cuida do site do cliente. Todo link de WhatsApp
+            da página precisa do atributo <code>data-whatsapp</code>.
+          </Typography>
+          <pre className={classes.trecho}>{trechoDaLanding}</pre>
+          <Typography variant="body2" className={classes.aviso}>
+            A chave acima é pública por desenho — ela só serve para registrar um
+            clique. Não a confunda com o token da conexão, que lê o catálogo de
+            produtos e nunca pode ir para uma página.
+          </Typography>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setMostrarInstalacao(false)}>Fechar</Button>
+          <Button onClick={copiarTrecho} variant="contained" color="primary">
+            Copiar
+          </Button>
+        </DialogActions>
+      </Dialog>
+
       <MainHeader>
         <Title subtitle="As frases que os anúncios e o site colocam na primeira mensagem do cliente. Confirme o que é campanha e a origem passa a aparecer no card do lead — inclusive nos atendimentos que já chegaram.">
           Origem dos leads
         </Title>
         <MainHeaderButtonsWrapper>
+          {/* Uma ação primária por tela. Esta é ela: instalar o rastreamento é
+              o que faz a origem vir com o nome da campanha do Google em vez de
+              um rótulo digitado à mão. "Atualizar" é secundária. */}
+          <Button
+            variant="contained"
+            color="primary"
+            onClick={() => setMostrarInstalacao(true)}
+            disabled={!instalacao}
+          >
+            Rastrear campanha na landing
+          </Button>
           <Button
             variant="outlined"
             color="primary"

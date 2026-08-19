@@ -9,6 +9,7 @@ import LeadOriginRule from "../models/LeadOriginRule";
 import TicketOrigin from "../models/TicketOrigin";
 import { esquecerRegrasDaEmpresa } from "../services/LeadOriginServices/cacheDeRegras";
 import { PLATAFORMAS_DE_ORIGEM } from "../helpers/plataformasDeOrigem";
+import { chavePublicaDaEmpresa } from "../services/LeadOriginServices/cliquesDeOrigem";
 
 /**
  * Só admin. A régua é a do resto da configuração da empresa: confirmar uma
@@ -47,7 +48,18 @@ export const index = async (
 
   return res.status(200).json({
     regras: await ListarRegrasDeOrigemService(companyId),
-    plataformas: PLATAFORMAS_DE_ORIGEM
+    plataformas: PLATAFORMAS_DE_ORIGEM,
+    /*
+     * A chave que vai no JavaScript da landing page, criada na primeira vez
+     * que alguém abre esta tela.
+     *
+     * Ela é PÚBLICA por desenho — fica no código-fonte de um site que qualquer
+     * um lê. O que ela permite é gravar um clique com prazo de 30 dias, e nada
+     * mais. Não a confunda com o token da conexão, que lê o catálogo inteiro
+     * pelo `/api/products/search` e jamais pode ir para uma página.
+     */
+    chavePublica: await chavePublicaDaEmpresa(companyId),
+    backendUrl: process.env.BACKEND_URL || ""
   });
 };
 

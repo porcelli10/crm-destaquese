@@ -47,6 +47,7 @@ import kanbanCustomFieldRoutes from "./kanbanCustomFieldRoutes";
 import kanbanTemplateRoutes from "./kanbanTemplateRoutes";
 import serviceOrderRoutes from "./serviceOrderRoutes";
 import publicServiceOrderRoutes from "./publicServiceOrderRoutes";
+import publicLeadOriginRoutes from "./publicLeadOriginRoutes";
 import productRoutes from "./productRoutes";
 import financialRoutes from "./financialRoutes";
 import purchaseRoutes from "./purchaseRoutes";
@@ -127,6 +128,7 @@ routes.use(serviceOrderRoutes);
 
 // Acompanhamento da O.S. pelo cliente — PÚBLICO, sem isAuth (ver o arquivo)
 routes.use(publicServiceOrderRoutes);
+routes.use(publicLeadOriginRoutes);
 
 // Estoque: catálogo de produtos/peças e o razão de movimentos
 routes.use(productRoutes);

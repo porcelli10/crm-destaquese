@@ -2,9 +2,13 @@ import { QueryTypes } from "sequelize";
 import sequelize from "../../database";
 import LeadOriginRule from "../../models/LeadOriginRule";
 import TicketOrigin from "../../models/TicketOrigin";
-import AplicarOrigemAoTicketService from "./AplicarOrigemAoTicketService";
-import { expressaoSemAcento } from "../../helpers/buscaSemAcento";
-import { MINIMO_DE_CARACTERES } from "../../helpers/marcadorDeOrigem";
+import AplicarOrigemAoTicketService, {
+  origemDaRegra
+} from "./AplicarOrigemAoTicketService";
+import {
+  MINIMO_DE_CARACTERES,
+  expressaoDoMarcador
+} from "../../helpers/marcadorDeOrigem";
 
 /**
  * Aplica uma regra recém-confirmada aos atendimentos que já existem.
@@ -36,11 +40,10 @@ const AplicarRegraAoHistoricoService = async (
 ): Promise<number> => {
   if (!regra || regra.status !== "confirmada") return 0;
 
-  const corpoNormalizado = `btrim(regexp_replace(${expressaoSemAcento(
-    "m.body"
-  // As duas barras são obrigatórias, e `[[:space:]]` não serve — o porquê das
-  // duas coisas está em `SugerirMarcadoresService`, que usa a mesma expressão.
-  )}, '\\s+', ' ', 'g'))`;
+  // A MESMA expressão que a sugestão usa, do mesmo dono. Duas cópias
+  // divergiriam em algum caractere, e o efeito seria uma frase confirmada na
+  // tela que não encontra os atendimentos que a originaram — sem erro nenhum.
+  const corpoNormalizado = expressaoDoMarcador("m.body");
 
   const linhas = await sequelize.query<{ ticketId: number }>(
     `
@@ -66,7 +69,11 @@ const AplicarRegraAoHistoricoService = async (
 
   const ticketIds = linhas.map(l => l.ticketId).filter(Boolean);
   if (ticketIds.length) {
-    await AplicarOrigemAoTicketService(ticketIds, regra.companyId, regra);
+    await AplicarOrigemAoTicketService(
+      ticketIds,
+      regra.companyId,
+      origemDaRegra(regra)
+    );
   }
 
   // A contagem vem da TABELA, não do retorno do insert: com

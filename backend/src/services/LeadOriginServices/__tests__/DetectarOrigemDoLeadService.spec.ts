@@ -4,14 +4,24 @@ jest.mock("../../../models/LeadOriginRule", () => ({
   default: { findAll: jest.fn() }
 }));
 
+jest.mock("../../../libs/cache", () => ({
+  __esModule: true,
+  get: jest.fn(),
+  set: jest.fn()
+}));
+
 jest.mock("../../../models/TicketOrigin", () => ({
   __esModule: true,
   default: { bulkCreate: jest.fn() }
 }));
 
 import DetectarOrigemDoLeadService from "../DetectarOrigemDoLeadService";
-import AplicarOrigemAoTicketService from "../AplicarOrigemAoTicketService";
+import AplicarOrigemAoTicketService, {
+  origemDaRegra,
+  origemDoClique
+} from "../AplicarOrigemAoTicketService";
 import { esquecerRegrasDaEmpresa } from "../cacheDeRegras";
+import { get as lerDoRedis } from "../../../libs/cache";
 import LeadOriginRule from "../../../models/LeadOriginRule";
 import TicketOrigin from "../../../models/TicketOrigin";
 
@@ -39,6 +49,7 @@ beforeEach(() => {
   esquecerRegrasDaEmpresa(EMPRESA);
   mock(LeadOriginRule.findAll).mockResolvedValue([regra]);
   mock(TicketOrigin.bulkCreate).mockImplementation(async (linhas: any) => linhas);
+  mock(lerDoRedis).mockResolvedValue(null);
 });
 
 describe("a ordem dos filtros", () => {
@@ -188,7 +199,7 @@ describe("nunca derruba a mensagem do cliente", () => {
 
 describe("AplicarOrigemAoTicketService é o único escritor", () => {
   it("aceita uma lista — é o mesmo caminho do backfill", async () => {
-    await AplicarOrigemAoTicketService([1, 2, 3], EMPRESA, regra as any);
+    await AplicarOrigemAoTicketService([1, 2, 3], EMPRESA, origemDaRegra(regra as any));
 
     const [linhas] = mock(TicketOrigin.bulkCreate).mock.calls[0];
     expect(linhas).toHaveLength(3);
@@ -196,14 +207,14 @@ describe("AplicarOrigemAoTicketService é o único escritor", () => {
   });
 
   it("lista vazia não vira consulta", async () => {
-    await AplicarOrigemAoTicketService([], EMPRESA, regra as any);
+    await AplicarOrigemAoTicketService([], EMPRESA, origemDaRegra(regra as any));
     expect(TicketOrigin.bulkCreate).not.toHaveBeenCalled();
   });
 
   it("copia a campanha em vez de guardar só o ruleId", async () => {
     // A origem é uma fotografia: renomear a campanha amanhã não pode reescrever
     // o que já aconteceu, e apagar a regra não pode apagar a origem.
-    await AplicarOrigemAoTicketService([TICKET], EMPRESA, regra as any);
+    await AplicarOrigemAoTicketService([TICKET], EMPRESA, origemDaRegra(regra as any));
 
     const [linhas] = mock(TicketOrigin.bulkCreate).mock.calls[0];
     expect(linhas[0].plataforma).toBe("google");

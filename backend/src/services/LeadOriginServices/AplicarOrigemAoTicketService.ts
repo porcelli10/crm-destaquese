@@ -1,13 +1,87 @@
 import TicketOrigin from "../../models/TicketOrigin";
 import LeadOriginRule from "../../models/LeadOriginRule";
+import { CliqueRegistrado } from "./cliquesDeOrigem";
 import { logger } from "../../utils/logger";
+
+/**
+ * O que será gravado como origem de um atendimento.
+ *
+ * É um objeto simples, e não a regra: as origens vêm de DUAS fontes com formas
+ * diferentes — a frase confirmada por uma pessoa (`LeadOriginRules`) e o
+ * clique registrado pela landing page (Redis). Fazer o escritor entender as
+ * duas formas o obrigaria a saber de onde veio cada uma; um objeto comum
+ * mantém a decisão em quem chama e a gravação num lugar só.
+ */
+export interface OrigemAAplicar {
+  ruleId?: number | null;
+  plataforma: string;
+  campanha?: string | null;
+  marcador?: string | null;
+  clickId?: string | null;
+}
+
+/** A origem que uma regra de frase descreve. */
+export const origemDaRegra = (regra: LeadOriginRule): OrigemAAplicar => ({
+  ruleId: regra.id,
+  plataforma: regra.plataforma,
+  campanha: regra.campanha || null,
+  marcador: regra.marcador
+});
+
+/**
+ * A plataforma que o clique descreve.
+ *
+ * O `gclid` decide sozinho: ele só existe em clique de Google Ads, e a
+ * presença dele é mais confiável que o `utm_source`, que quem monta a landing
+ * digita à mão e erra ("google", "Google", "google-ads", "adwords").
+ */
+const plataformaDoClique = (clique: CliqueRegistrado): string => {
+  if (clique.gclid || clique.wbraid || clique.gbraid) return "google";
+  if (clique.fbclid) return "meta";
+
+  const fonte = String(clique.utm_source || "").toLowerCase();
+  if (fonte.includes("google") || fonte.includes("adwords")) return "google";
+  if (fonte.includes("instagram")) return "instagram";
+  if (fonte.includes("facebook") || fonte.includes("meta")) return "meta";
+  if (fonte.includes("tiktok")) return "tiktok";
+  if (fonte.includes("site") || fonte.includes("organic")) return "site";
+
+  // Fonte que não reconhecemos NÃO vira "google" por otimismo: dizer a
+  // plataforma errada é pior do que dizer "outra origem" e deixar a pessoa
+  // olhar a campanha, que veio junto e está certa.
+  return "outro";
+};
+
+/** A origem que um clique registrado descreve. */
+export const origemDoClique = (
+  codigo: string,
+  clique: CliqueRegistrado | null
+): OrigemAAplicar => {
+  if (!clique) {
+    // O código chegou, o registro do clique não. Sabemos que veio de um link
+    // marcado e mais nada — e é isso que fica gravado, em vez de um palpite.
+    return { plataforma: "outro", campanha: null, marcador: `[g${codigo}]` };
+  }
+
+  return {
+    plataforma: plataformaDoClique(clique),
+    // A campanha vem do `utm_campaign`, que é o NOME DA CAMPANHA no Google
+    // Ads. Isso é melhor do que o rótulo digitado à mão numa regra de frase:
+    // vem da própria plataforma e acompanha quem renomear a campanha lá.
+    campanha: clique.utm_campaign || null,
+    marcador: `[g${codigo}]`,
+    // O identificador do clique. É ele que a importação de conversões offline
+    // do Google Ads exige para amarrar a venda ao anúncio.
+    clickId: clique.gclid || clique.wbraid || clique.gbraid || null
+  };
+};
 
 /**
  * O ÚNICO lugar que grava em `TicketOrigins`.
  *
- * Recebe uma lista de atendimentos porque os dois caminhos que atribuem origem
- * são o mesmo trabalho em escalas diferentes: a mensagem que acabou de chegar
- * (um ticket) e o backfill de uma regra recém-confirmada (centenas). Com duas
+ * Recebe uma lista de atendimentos porque os caminhos que atribuem origem são
+ * o mesmo trabalho em escalas diferentes: a mensagem que acabou de chegar (um
+ * ticket) e o backfill de uma regra recém-confirmada (centenas). Com duas
  * implementações, uma copiaria o nome da campanha e a outra faria join, e a
  * divergência apareceria meses depois como "a origem do card não bate com o
  * relatório".
@@ -20,11 +94,11 @@ import { logger } from "../../utils/logger";
  * comparação. É a mesma razão do `UPDATE ... WHERE stock >= :qtd` do estoque e
  * do débito de SMS.
  *
- * ## A origem é uma FOTOGRAFIA da regra
+ * ## A origem é uma FOTOGRAFIA
  *
- * `plataforma`, `campanha` e `marcador` são copiados. Renomear a campanha
- * amanhã não reescreve o que já aconteceu, e apagar a regra não apaga a origem
- * de milhares de atendimentos (a FK é `SET NULL`).
+ * `plataforma`, `campanha` e `marcador` são gravados, não lidos por join.
+ * Renomear a campanha amanhã não reescreve o que já aconteceu, e apagar a
+ * regra não apaga a origem de milhares de atendimentos (a FK é `SET NULL`).
  *
  * Nunca lança: perder a origem é ruim, derrubar a gravação da mensagem do
  * cliente é pior.
@@ -32,19 +106,20 @@ import { logger } from "../../utils/logger";
 const AplicarOrigemAoTicketService = async (
   ticketIds: number[],
   companyId: number,
-  regra: LeadOriginRule
+  origem: OrigemAAplicar
 ): Promise<number> => {
-  if (!ticketIds?.length || !regra) return 0;
+  if (!ticketIds?.length || !origem?.plataforma) return 0;
 
   try {
     const criadas = await TicketOrigin.bulkCreate(
       ticketIds.map(ticketId => ({
         ticketId,
         companyId,
-        ruleId: regra.id,
-        plataforma: regra.plataforma,
-        campanha: regra.campanha || null,
-        marcador: regra.marcador
+        ruleId: origem.ruleId || null,
+        plataforma: origem.plataforma,
+        campanha: origem.campanha || null,
+        marcador: origem.marcador || null,
+        clickId: origem.clickId || null
       })) as any,
       { ignoreDuplicates: true }
     );
@@ -52,10 +127,10 @@ const AplicarOrigemAoTicketService = async (
     // O Postgres devolve as linhas pedidas mesmo quando o conflito descartou
     // parte delas, então o retorno do `bulkCreate` não é a contagem real.
     // Quem quiser o número exato conta na tabela; aqui o valor serve de teto.
-    return criadas.length;
+    return criadas?.length || 0;
   } catch (err) {
     logger.error(
-      `Falha ao atribuir origem "${regra.plataforma}" a ${ticketIds.length} atendimento(s) da empresa ${companyId}: ${err}`
+      `Falha ao atribuir origem "${origem.plataforma}" a ${ticketIds.length} atendimento(s) da empresa ${companyId}: ${err}`
     );
     return 0;
   }

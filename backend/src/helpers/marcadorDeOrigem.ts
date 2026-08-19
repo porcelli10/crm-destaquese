@@ -1,4 +1,5 @@
-import { semAcento } from "./buscaSemAcento";
+import { semAcento, expressaoSemAcento } from "./buscaSemAcento";
+import { removerCodigo, PADRAO_DO_CODIGO_SQL } from "./codigoDeOrigem";
 
 /**
  * A regra de "esta frase identifica de onde o lead veio".
@@ -67,7 +68,7 @@ export const MINIMO_DE_CONTATOS = 5;
  * numa linha, ora em duas, conforme o cliente de WhatsApp.
  */
 export const normalizarMarcador = (corpo?: string | null): string =>
-  semAcento(String(corpo || ""))
+  semAcento(removerCodigo(corpo))
     .replace(/\s+/g, " ")
     .trim();
 
@@ -81,5 +82,26 @@ export const normalizarMarcador = (corpo?: string | null): string =>
  */
 export const podeSerMarcador = (corpo?: string | null): boolean =>
   normalizarMarcador(corpo).length >= MINIMO_DE_CARACTERES;
+
+/**
+ * A MESMA normalização, do lado do banco.
+ *
+ * Mora aqui, e não em cada consulta, porque a sugestão e o backfill precisam
+ * concordar caractere a caractere: se divergirem, uma frase confirmada na tela
+ * não encontra os atendimentos que a originaram, e nada acusa isso. É o mesmo
+ * argumento (e o mesmo desenho) de `helpers/buscaSemAcento`, que também tem um
+ * lado JS e um lado SQL saindo do mesmo lugar.
+ *
+ * A ordem importa: **tira o código, depois colapsa o espaço**. Invertendo,
+ * sobraria o buraco que o código deixou e a frase não casaria com a mesma
+ * frase sem código.
+ *
+ * `'\\s+'` com DUAS barras, e nada de `[[:space:]]` — as duas armadilhas estão
+ * explicadas em `SugerirMarcadoresService` e no `CLAUDE.md`.
+ */
+export const expressaoDoMarcador = (colunaSql: string): string =>
+  `btrim(regexp_replace(regexp_replace(${expressaoSemAcento(
+    colunaSql
+  )}, '${PADRAO_DO_CODIGO_SQL}', ' ', 'g'), '\\s+', ' ', 'g'))`;
 
 export default normalizarMarcador;
