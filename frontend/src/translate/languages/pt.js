@@ -1579,6 +1579,7 @@ const messages = {
         schedule: "Agendamento",
         delete: "Deletar",
         transfer: "Transferir",
+        exportPdf: "Exportar conversa (PDF)",
         registerAppointment: "Observações do Contato",
         appointmentsModal: {
           title: "Observações do Contato",

@@ -13,10 +13,12 @@ import { AuthContext } from "../../context/Auth/AuthContext";
 
 import ScheduleModal from "../ScheduleModal";
 import ServiceOrderModal from "../ServiceOrderModal";
+import ExportarConversaModal from "../ExportarConversaModal";
 
 const TicketOptionsMenu = ({ ticket, menuOpen, handleClose, anchorEl }) => {
 	const [confirmationOpen, setConfirmationOpen] = useState(false);
 	const [transferTicketModalOpen, setTransferTicketModalOpen] = useState(false);
+	const [exportarPdfOpen, setExportarPdfOpen] = useState(false);
 	const isMounted = useRef(true);
 	const { user } = useContext(AuthContext);
 
@@ -45,6 +47,11 @@ const TicketOptionsMenu = ({ ticket, menuOpen, handleClose, anchorEl }) => {
 
 	const handleOpenTransferModal = e => {
 		setTransferTicketModalOpen(true);
+		handleClose();
+	};
+
+	const handleOpenExportarPdf = () => {
+		setExportarPdfOpen(true);
 		handleClose();
 	};
 
@@ -94,6 +101,9 @@ const TicketOptionsMenu = ({ ticket, menuOpen, handleClose, anchorEl }) => {
 				<MenuItem onClick={handleOpenTransferModal}>
 					{i18n.t("ticketOptionsMenu.transfer")}
 				</MenuItem>
+				<MenuItem onClick={handleOpenExportarPdf}>
+					{i18n.t("ticketOptionsMenu.exportPdf")}
+				</MenuItem>
 				<MenuItem onClick={handleOpenServiceOrderModal}>
 					Gerar ordem de serviço
 				</MenuItem>
@@ -123,6 +133,11 @@ const TicketOptionsMenu = ({ ticket, menuOpen, handleClose, anchorEl }) => {
 				modalOpen={transferTicketModalOpen}
 				onClose={handleCloseTransferTicketModal}
 				ticketid={ticket.id}
+			/>
+			<ExportarConversaModal
+				open={exportarPdfOpen}
+				onClose={() => setExportarPdfOpen(false)}
+				ticketId={ticket.id}
 			/>
 			<ScheduleModal
 				open={scheduleModalOpen}

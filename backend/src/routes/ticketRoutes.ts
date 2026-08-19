@@ -7,6 +7,14 @@ const ticketRoutes = express.Router();
 
 ticketRoutes.get("/tickets", isAuth, TicketController.index);
 
+// Antes de "/tickets/:ticketId" não precisa (o sufixo /pdf já distingue),
+// mas fica junto do show por serem a mesma leitura do atendimento.
+ticketRoutes.get(
+  "/tickets/:ticketId/pdf",
+  isAuth,
+  TicketController.exportarPdf
+);
+
 ticketRoutes.get("/tickets/:ticketId", isAuth, TicketController.show);
 
 ticketRoutes.get("/ticket/kanban", isAuth, TicketController.kanban);

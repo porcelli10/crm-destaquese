@@ -1551,6 +1551,7 @@ const messages = {
 				schedule: "Schedule",
 				delete: "Delete",
 				transfer: "Transfer",
+				exportPdf: "Export chat (PDF)",
 				registerAppointment: "Contact Notes",
 				appointmentsModal: {
 					title: "Contact Notes",

@@ -4,6 +4,7 @@ import Ticket from "../models/Ticket";
 import TicketReferral from "../models/TicketReferral";
 import TicketOrigin from "../models/TicketOrigin";
 import resumoDoAnuncio from "../helpers/resumoDoAnuncio";
+import GerarPdfDaConversaService from "../services/TicketServices/GerarPdfDaConversaService";
 
 import CreateTicketService from "../services/TicketServices/CreateTicketService";
 import DeleteTicketService from "../services/TicketServices/DeleteTicketService";
@@ -262,6 +263,60 @@ export const conversionStatus = async (
     conversionSentAt: referral.conversionSentAt,
     conversionValue: referral.conversionValue
   });
+};
+
+/**
+ * Exporta a conversa do atendimento em PDF.
+ * GET /tickets/:ticketId/pdf?desde=&ate=&comImagens=
+ *
+ * O documento é transmitido direto na resposta — nada é gravado em `public/`.
+ * Por isso os cabeçalhos só são escritos DEPOIS que o serviço validou empresa,
+ * ticket e período: com o corpo já em trânsito não há como devolver um erro
+ * que o navegador entenda, e o usuário baixaria um PDF quebrado.
+ *
+ * Quem enxerga o atendimento pode exportá-lo: a régua é a mesma de ler a
+ * conversa (`ShowTicketService` já confere a empresa). Uma trava a mais aqui
+ * impediria o atendente de guardar a própria conversa.
+ */
+export const exportarPdf = async (
+  req: Request,
+  res: Response
+): Promise<void> => {
+  const { ticketId } = req.params;
+  const { companyId } = req.user;
+  const { desde, ate, comImagens } = req.query as {
+    desde?: string;
+    ate?: string;
+    comImagens?: string;
+  };
+
+  const conversa = await GerarPdfDaConversaService({
+    ticketId,
+    companyId,
+    desde,
+    ate,
+    // Só o "false" explícito desliga: parâmetro ausente mantém as imagens, que
+    // é o que faz o PDF valer a pena.
+    comImagens: comImagens !== "false"
+  });
+
+  res.setHeader("Content-Type", "application/pdf");
+  res.setHeader(
+    "Content-Disposition",
+    `attachment; filename="${conversa.nomeDoArquivo}"`
+  );
+  // O total vai num cabeçalho próprio para a tela poder avisar quantas
+  // mensagens entraram sem precisar abrir o arquivo.
+  res.setHeader("X-Total-Mensagens", String(conversa.totalDeMensagens));
+  // Sem expor, o navegador esconde os dois do axios: o CORS só entrega os
+  // cabeçalhos simples por padrão, e a tela ficaria sem o nome do arquivo e
+  // sem a contagem.
+  res.setHeader(
+    "Access-Control-Expose-Headers",
+    "X-Total-Mensagens, Content-Disposition"
+  );
+
+  await conversa.desenhar(res);
 };
 
 export const kanban = async (req: Request, res: Response): Promise<Response> => {

@@ -1516,6 +1516,7 @@ const messages = {
         schedule: "Programación",
         delete: "Eliminar",
         transfer: "Transferir",
+        exportPdf: "Exportar conversación (PDF)",
         registerAppointment: "Observaciones del Contacto",
         appointmentsModal: {
           title: "Observaciones del Contacto",
