@@ -4002,6 +4002,60 @@ Andrade** (supervisão), e não para quem já estava com a maior fila.
 O id é conferido contra a **empresa**, não só contra a tabela: um id de outra
 empresa gravaria como atendente alguém que nem enxerga esses tickets.
 
+#### Esvaziar o FixIA: o lead tem dono, o resto esfriou (2026-08-19)
+
+Depois da primeira passada ainda restavam 211 pendentes, e o Fabio apontou:
+"tem muitos contatos lá ainda". A leitura das últimas mensagens explicou o
+acúmulo — *"Ta bom vou compra outra muita obrigada"*, *"Ok, obrigado"*, *"Deus
+abençoe"*, *"Tranquilo"*. **Não era cliente esperando: eram conversas
+encerradas que ninguém fechou.** O critério "o cliente falou por último" as
+contava como pendentes.
+
+Três números que enquadram o problema:
+
+| | |
+|---|---|
+| Sem movimento há mais de 2 dias | 121 de 211 |
+| Com a **janela de 24h da Meta fechada** (ninguém consegue responder) | **164** |
+| Que algum atendente já respondeu alguma vez | 64 |
+
+**O FixIA nunca se limpa sozinho.** `ClosedAllOpenTickets` varre só
+`status: "open"` e depende de `Whatsapps.expiresTicket`, que está **0 em todas
+as conexões** — desligado. O que cai em `pending` fica lá até alguém fechar à
+mão; foi por isso que a equipe encerrou 109 na unha no mesmo dia.
+
+A limpeza foi em dois passos, e eles respondem perguntas diferentes:
+
+1. **`--criterio=ultimo-usuario`** — 64 para Equipe. Procura no histórico
+   inteiro a última mensagem de um USUÁRIO deste CRM: o lead é de quem o vinha
+   tratando, mesmo que a IA tenha respondido depois. O critério padrão
+   (`ultima-resposta`) responde outra coisa — quem está com a conversa AGORA —
+   e por isso os dois convivem. Decisão do Fabio: estes vieram de outro
+   sistema, e cada um vai para quem o atendia (Jamili 34, Nathalye 26,
+   Matheus 4).
+2. **`fecharAtendimentosInativos --horas=48 --sem-dono`** — 88 encerrados. Só
+   o que nenhum atendente tocou e esfriou. Atendimento com dono não é
+   arquivado: o lugar dele é a aba Equipe, e quem trata disso é o passo 1.
+
+Resultado: **643 → 59 em FixIA**, todos com movimento nas últimas 48h, e 249 em
+Equipe, todos com atendente.
+
+- **Fechar não fala com o cliente, e foi conferido antes**: `complationMessage`
+  e `ratingMessage` vazios, `userRating` `disabled`. O script **aborta** se
+  alguma conexão tiver esses campos preenchidos — sem essa trava, uma limpeza
+  vira disparo em massa. Confirmado depois: zero mensagens `system` no período.
+- **Fechar não perde nada.** Cliente que volta a escrever reabre o atendimento
+  em `pending` com a conversa inteira, e `ticket.closed` **retoma o agente**.
+- **A IA continua trabalhando, e não pisa no atendente.** Nos 30 minutos
+  seguintes ela respondeu 22 vezes; as 6 que caíram em tickets `open` são
+  todas **anteriores** ao instante em que o ticket virou `open` — conferido
+  comparando `Messages.createdAt` com `Tickets.updatedAt`. Nenhuma resposta do
+  robô depois de a equipe assumir.
+
+**Em aberto:** nada impede o reacúmulo. Ou o `ClosedAllOpenTickets` passa a
+varrer `pending` também (com o `expiresTicket` ligado), ou a limpeza segue
+manual, rodando o script quando incomodar.
+
 #### O que sobra em FixIA é o que deve sobrar
 
 Depois das duas passadas, na empresa 9: **zero** tickets de pessoa em FixIA.
