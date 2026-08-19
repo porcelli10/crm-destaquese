@@ -3282,6 +3282,31 @@ revertida (nada persistiu):
   travaria o balcão. O `ProductPicker` é `freeSolo`, e digitar por cima **desfaz
   o vínculo** — manter o `productId` daria baixa numa peça que ninguém escolheu.
 
+### A tela pagina; a API do agente não (2026-08-19)
+
+`/products` deixou de rolar infinito e passou a ter páginas, com o rodapé
+dizendo **"1–20 de 5.059"** e um seletor de **20 / 50 / 100** por página.
+
+- **`listProducts` ganhou `pageSize`; `SearchProductsForAgentService` não foi
+  tocado.** São serviços diferentes para leitores diferentes: a tela é do
+  lojista, a consulta do agente responde ao cliente pelo WhatsApp e continua
+  com 10 por padrão e 25 no máximo. Nenhum parâmetro da tela chega lá.
+- **Teto de 100 no servidor** (`PAGINA_MAXIMA`). O número vem da query string:
+  sem teto, `pageSize=999999` montaria o catálogo inteiro num JSON só.
+- **A resposta devolve o `pageSize` que VALEU**, não o pedido. A tela desenha
+  o seletor com ele — pedindo 999999 e recebendo 100, anunciar "999999 por
+  página" seria mentir sobre o que está na tela.
+- **A lista é substituída, não acumulada** (`SET` no reducer). Acumular era do
+  rolar infinito; mantido, a página 2 apareceria embaixo da 1 e o rodapé
+  contaria 40 linhas como "21–40".
+- **O debounce de 500ms é do TEXTO digitado, não do carregamento.** Estava no
+  fetch; assim, trocar de página também esperava meio segundo, e tabela parada
+  depois do clique é o que faz a pessoa clicar de novo.
+- **Trocar de página zera a seleção**, pela mesma razão de o filtro zerar: a
+  seleção é do que se está vendo.
+- **O rodapé fica FORA do `Paper` que rola** — dentro, desceria com a tabela e
+  seria preciso rolar 100 linhas para trocar de página.
+
 ### Excluir de verdade, um ou vários (2026-08-19)
 
 Caixa de seleção por linha na tela `/products` e ícone de lixeira ao lado do

@@ -1,4 +1,5 @@
 import React, {
+  useRef,
   useState,
   useEffect,
   useReducer,
@@ -23,6 +24,7 @@ import FormControlLabel from "@material-ui/core/FormControlLabel";
 import Switch from "@material-ui/core/Switch";
 import Checkbox from "@material-ui/core/Checkbox";
 import Typography from "@material-ui/core/Typography";
+import TablePagination from "@material-ui/core/TablePagination";
 import SearchIcon from "@material-ui/icons/Search";
 import EditIcon from "@material-ui/icons/Edit";
 import BlockIcon from "@material-ui/icons/BlockOutlined";
@@ -54,27 +56,13 @@ import {
 } from "../../helpers/products";
 
 const reducer = (state, action) => {
-  if (action.type === "LOAD") {
-    const novos = [];
-    action.payload.forEach((p) => {
-      const i = state.findIndex((s) => s.id === p.id);
-      if (i !== -1) state[i] = p;
-      else novos.push(p);
-    });
-    return [...state, ...novos];
-  }
-
-  if (action.type === "UPDATE") {
-    const p = action.payload;
-    const i = state.findIndex((s) => s.id === p.id);
-    if (i !== -1) {
-      state[i] = p;
-      return [...state];
-    }
-    return [p, ...state];
-  }
-
-  if (action.type === "RESET") return [];
+  /*
+   * A lista é SUBSTITUÍDA, não acumulada: a tela pagina de verdade desde
+   * 2026-08-19, e cada página é o conteúdo inteiro da tabela. Acumular era o
+   * que o rolar infinito precisava — mantê-lo aqui faria a página 2 aparecer
+   * embaixo da 1, com o rodapé dizendo "21–40 de 5.059" sobre 40 linhas.
+   */
+  if (action.type === "SET") return [...action.payload];
 
   return state;
 };
@@ -129,6 +117,17 @@ const useStyles = makeStyles((theme) => ({
   },
 }));
 
+/*
+ * Itens por página. O primeiro é o padrão, e é o mesmo 20 que a tela sempre
+ * carregou de uma vez.
+ *
+ * O teto de 100 é o do servidor (`PAGINA_MAXIMA` em `ProductServices`);
+ * oferecer mais aqui só produziria uma tela dizendo "200 por página" e
+ * mostrando 100. Nada disto tem relação com a API de consulta do agente de IA,
+ * que tem o próprio limite.
+ */
+const OPCOES_POR_PAGINA = [20, 50, 100];
+
 // A cor do saldo é semântica, não decoração: o atendente lê o estado antes do
 // número. Sem saldo é vermelho; no mínimo, laranja.
 const CORES = {
@@ -146,7 +145,12 @@ const Products = () => {
   const [products, dispatch] = useReducer(reducer, []);
   const [loading, setLoading] = useState(false);
   const [pageNumber, setPageNumber] = useState(1);
-  const [hasMore, setHasMore] = useState(false);
+  // Total que bate no filtro — é dele que sai o "1–20 de 5.059" do rodapé.
+  const [count, setCount] = useState(0);
+  const [porPagina, setPorPagina] = useState(OPCOES_POR_PAGINA[0]);
+  const paperRef = useRef(null);
+  // `busca` é o que está digitado; `searchParam` é o que já virou consulta.
+  const [busca, setBusca] = useState("");
   const [searchParam, setSearchParam] = useState("");
   const [belowMin, setBelowMin] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
@@ -164,52 +168,70 @@ const Products = () => {
   const colunas = podeExcluir ? 8 : 7;
 
   const fetchProducts = useCallback(async () => {
+    setLoading(true);
     try {
       const { data } = await api.get("/products", {
         params: {
           searchParam,
           belowMin: belowMin ? "true" : undefined,
           pageNumber,
+          pageSize: porPagina,
         },
       });
-      dispatch({ type: "LOAD", payload: data.products });
-      setHasMore(data.hasMore);
+      dispatch({ type: "SET", payload: data.products });
+      setCount(data.count);
+
+      /*
+       * Página que ficou além do fim — o caso de excluir os últimos itens da
+       * última página. Sem isto a tela mostra vazio com 5.000 produtos atrás,
+       * e o vazio lê como "sumiu tudo".
+       */
+      if (!data.products.length && data.count > 0 && pageNumber > 1) {
+        setPageNumber((p) => Math.max(1, p - 1));
+      }
     } catch (err) {
       toastError(err);
     } finally {
       setLoading(false);
     }
-  }, [searchParam, belowMin, pageNumber]);
+  }, [searchParam, belowMin, pageNumber, porPagina]);
+
+  /*
+   * O que se digita só vira busca depois de 500ms parado. O debounce é do
+   * TEXTO, não do carregamento: com ele no fetch, trocar de página também
+   * esperaria meio segundo — e clicar em "próxima" e ver a tabela parada é o
+   * que faz a pessoa clicar de novo.
+   */
+  useEffect(() => {
+    const t = setTimeout(() => setSearchParam(busca), 500);
+    return () => clearTimeout(t);
+  }, [busca]);
 
   useEffect(() => {
-    dispatch({ type: "RESET" });
     setPageNumber(1);
     /*
      * A seleção morre com o filtro. Ela é feita olhando a lista na tela; ficar
      * viva por trás de outra busca é o caminho para excluir o que não se está
-     * vendo — e exclusão aqui não tem volta.
+     * vendo — e exclusão aqui não tem volta. Vale igual ao trocar de página.
      */
     setSelecionados([]);
-  }, [searchParam, belowMin]);
+  }, [searchParam, belowMin, porPagina]);
 
   useEffect(() => {
-    setLoading(true);
-    const t = setTimeout(fetchProducts, 500);
-    return () => clearTimeout(t);
-  }, [searchParam, belowMin, pageNumber, fetchProducts]);
+    fetchProducts();
+  }, [fetchProducts]);
 
+  // Depois de excluir ou movimentar, recarrega a página ATUAL — voltar para a
+  // primeira faria quem está na página 12 perder o lugar a cada ação.
   const recarregar = async () => {
-    dispatch({ type: "RESET" });
-    setPageNumber(1);
     await fetchProducts();
   };
 
-  const handleScroll = (e) => {
-    if (!hasMore || loading) return;
-    const { scrollTop, scrollHeight, clientHeight } = e.currentTarget;
-    if (scrollHeight - (scrollTop + 100) < clientHeight) {
-      setPageNumber((p) => p + 1);
-    }
+  const irParaPagina = (pagina) => {
+    setPageNumber(pagina);
+    setSelecionados([]);
+    // Sem isto a página nova começa na altura em que a anterior estava.
+    if (paperRef.current) paperRef.current.scrollTop = 0;
   };
 
   const desativar = async (product) => {
@@ -408,8 +430,8 @@ const Products = () => {
             style={{ minWidth: 260 }}
             placeholder="Buscar por nome, código ou categoria..."
             type="search"
-            value={searchParam}
-            onChange={(e) => setSearchParam(e.target.value)}
+            value={busca}
+            onChange={(e) => setBusca(e.target.value)}
             InputProps={{
               startAdornment: (
                 <InputAdornment position="start">
@@ -452,11 +474,7 @@ const Products = () => {
         </MainHeaderButtonsWrapper>
       </MainHeader>
 
-      <Paper
-        className={classes.mainPaper}
-        variant="outlined"
-        onScroll={handleScroll}
-      >
+      <Paper className={classes.mainPaper} variant="outlined" ref={paperRef}>
         {/*
           A faixa só aparece com algo selecionado. Ela diz o número em vez de
           "selecionados": excluir 3 e excluir 300 são decisões diferentes, e o
@@ -704,6 +722,32 @@ const Products = () => {
           </TableBody>
         </Table>
       </Paper>
+
+      {/*
+        O rodapé fica FORA do Paper que rola: dentro, ele desceria com a
+        tabela e a pessoa teria de rolar até o fim para trocar de página.
+
+        Ele é também o contador da tela — "1–20 de 5.059" responde de uma vez
+        quantos itens estão à vista e quantos existem no filtro. Some quando
+        não há nada, para a tela vazia não ficar com um "0–0 de 0" embaixo.
+      */}
+      {count > 0 && (
+        <TablePagination
+          component="div"
+          count={count}
+          page={pageNumber - 1}
+          onChangePage={(e, novaPagina) => irParaPagina(novaPagina + 1)}
+          rowsPerPage={porPagina}
+          rowsPerPageOptions={OPCOES_POR_PAGINA}
+          onChangeRowsPerPage={(e) => setPorPagina(Number(e.target.value))}
+          labelRowsPerPage="Itens por página:"
+          labelDisplayedRows={({ from, to, count: total }) =>
+            `${from}–${to} de ${total.toLocaleString("pt-BR")}`
+          }
+          backIconButtonProps={{ "aria-label": "Página anterior" }}
+          nextIconButtonProps={{ "aria-label": "Próxima página" }}
+        />
+      )}
     </MainContainer>
   );
 };

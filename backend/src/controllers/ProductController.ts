@@ -20,6 +20,7 @@ type IndexQuery = {
   onlyActive?: string;
   belowMin?: string;
   pageNumber?: string | number;
+  pageSize?: string | number;
   productId?: string;
   serviceOrderId?: string;
 };
@@ -29,7 +30,7 @@ const ehVerdadeiro = (valor?: string): boolean =>
 
 export const index = async (req: Request, res: Response): Promise<Response> => {
   const { companyId } = req.user;
-  const { searchParam, category, onlyActive, belowMin, pageNumber } =
+  const { searchParam, category, onlyActive, belowMin, pageNumber, pageSize } =
     req.query as IndexQuery;
 
   const resultado = await listProducts({
@@ -38,7 +39,8 @@ export const index = async (req: Request, res: Response): Promise<Response> => {
     category,
     onlyActive: ehVerdadeiro(onlyActive),
     belowMin: ehVerdadeiro(belowMin),
-    pageNumber
+    pageNumber,
+    pageSize
   });
 
   return res.json(resultado);

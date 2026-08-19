@@ -133,7 +133,31 @@ interface ListaRequest {
   /** Só o que está abaixo do mínimo. É a tela de "o que preciso comprar". */
   belowMin?: boolean;
   pageNumber?: string | number;
+  /** Itens por página, escolhido na tela. Ver `tamanhoDaPagina`. */
+  pageSize?: string | number;
 }
+
+/** Padrão histórico da tela. Mexer aqui muda o que quem não escolhe recebe. */
+export const PAGINA_PADRAO = 20;
+
+/**
+ * Teto de itens por página.
+ *
+ * 100 e não "o que a tela pedir": o número vem da query string, e um
+ * `pageSize=999999` faria o servidor montar o catálogo inteiro num JSON só —
+ * são 5.059 produtos na maior base. A tela oferece 20, 50 e 100.
+ *
+ * Isto NÃO tem relação com o limite da consulta do agente de IA
+ * (`SearchProductsForAgentService`, 10 por padrão e 25 no máximo): são
+ * serviços diferentes, para leitores diferentes.
+ */
+export const PAGINA_MAXIMA = 100;
+
+const tamanhoDaPagina = (pageSize?: string | number): number => {
+  const n = Number(pageSize);
+  if (!Number.isFinite(n) || n < 1) return PAGINA_PADRAO;
+  return Math.min(Math.floor(n), PAGINA_MAXIMA);
+};
 
 export const listProducts = async ({
   companyId,
@@ -141,7 +165,8 @@ export const listProducts = async ({
   category,
   onlyActive,
   belowMin,
-  pageNumber = 1
+  pageNumber = 1,
+  pageSize
 }: ListaRequest) => {
   const where: WhereOptions = { companyId };
 
@@ -186,8 +211,9 @@ export const listProducts = async ({
     ];
   }
 
-  const limit = 20;
-  const offset = limit * (Number(pageNumber) - 1);
+  const limit = tamanhoDaPagina(pageSize);
+  const pagina = Math.max(1, Math.floor(Number(pageNumber)) || 1);
+  const offset = limit * (pagina - 1);
 
   const { count, rows: products } = await Product.findAndCountAll({
     where,
@@ -196,7 +222,20 @@ export const listProducts = async ({
     order: [["name", "ASC"]]
   });
 
-  return { products, count, hasMore: count > offset + products.length };
+  /*
+   * `pageSize` volta na resposta porque o valor que valeu pode não ser o
+   * pedido (teto de 100): a tela precisa desenhar o seletor com o que o
+   * servidor realmente usou, senão ela diz "100 por página" mostrando outra
+   * coisa.
+   *
+   * `hasMore` continua para quem já dependia dele.
+   */
+  return {
+    products,
+    count,
+    pageSize: limit,
+    hasMore: count > offset + products.length
+  };
 };
 
 /**
