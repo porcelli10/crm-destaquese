@@ -9,6 +9,15 @@ import User from "../../models/User";
 import Tag from "../../models/Tag";
 import Whatsapp from "../../models/Whatsapp";
 import {
+  CLASSE_SQL,
+  ClasseDeAtendimento,
+  GUARDA_DE_ENVIO,
+  condicaoDeCanal,
+  enviosCte,
+  resumirCanais,
+  toCanalDeResposta
+} from "./canalDeResposta";
+import {
   messageTimesCtes,
   messageTimesSelect,
   parseMessageTimes,
@@ -27,6 +36,7 @@ export interface TicketsReportRequest {
   whatsappIds?: any;
   closeReasonIds?: any;
   platforms?: any;
+  answeredVia?: any;
   status?: string;
   pageNumber?: string;
 }
@@ -46,6 +56,9 @@ export interface TicketsReportRow {
   // não reescreve o que já foi fechado.
   closeReason: string | null;
   closeNote: string | null;
+  // Por onde a resposta saiu. Vem classificado do banco, pela MESMA expressão
+  // que alimenta os cartões do resumo — ver `canalDeResposta`.
+  answeredVia: ClasseDeAtendimento;
   tags: { id: number; name: string; color: string }[];
   firstResponse: number | null;
   lastMessageAt: Date | null;
@@ -205,6 +218,14 @@ const buildWhere = (params: TicketsReportRequest, alias = "Ticket"): string => {
     );
   }
 
+  // Por onde a equipe respondeu: celular, CRM, os dois ou nenhum dos dois.
+  //
+  // A condição sai do mesmo módulo que classifica o atendimento no resumo e na
+  // coluna da tabela. Sem isso, filtrar "só pelo celular" traria uma lista que
+  // não bate com o cartão logo acima dela.
+  const canal = toCanalDeResposta(params.answeredVia);
+  if (canal) parts.push(`(${condicaoDeCanal(canal, alias)})`);
+
   const tags = toIds(params.tagIds);
   if (tags.length) {
     const ids = tags.join(",");
@@ -237,7 +258,8 @@ const aggregate = async (params: TicketsReportRequest) => {
       FROM "Tickets" AS "Ticket"
       WHERE ${where}
     ),
-    ${messageTimesCtes("filtered")}
+    ${messageTimesCtes("filtered")},
+    ${enviosCte("filtered")}
     SELECT
       (SELECT count(*) FROM filtered) AS "total",
       (SELECT count(*) FROM filtered WHERE "status" = 'open') AS "open",
@@ -259,6 +281,62 @@ ${messageTimesSelect()},
                count(*) AS amostra
         FROM resp GROUP BY dia
       ) r) AS "dailyResponse",
+      -- Onde a equipe respondeu, POR ATENDIMENTO. O LEFT JOIN é o que faz o
+      -- atendimento sem resposta nenhuma aparecer como 'none' em vez de sumir:
+      -- 2.017 dos 4.771 do último mês estão nessa situação, e um gráfico que
+      -- os escondesse faria o celular parecer maior do que é.
+      (SELECT coalesce(json_agg(ch), '[]'::json) FROM (
+        SELECT classe, count(*) AS total FROM (
+          SELECT ${CLASSE_SQL(
+            'e."celular"',
+            'e."crm"',
+            'e."ia"',
+            'e."sem_autoria"',
+            'e."fora"'
+          )} AS classe
+          FROM filtered f
+          LEFT JOIN env e ON e."ticketId" = f."id"
+        ) c GROUP BY 1
+      ) ch) AS "answerChannel",
+      -- As mesmas respostas contadas por MENSAGEM. O atendimento diz "onde
+      -- esta conversa foi tocada"; a mensagem diz "quanto do trabalho passa
+      -- por cada lado" — uma conversa de 40 respostas pelo celular e uma de 1
+      -- pelo CRM contam igual no primeiro e muito diferente no segundo.
+      (SELECT count(*) FROM envm WHERE vale AND "origin" = 'phone')  AS "msgPhone",
+      (SELECT count(*) FROM envm WHERE vale AND "origin" = 'user')   AS "msgCrm",
+      (SELECT count(*) FROM envm WHERE vale AND "origin" = 'ai')     AS "msgAi",
+      (SELECT count(*) FROM envm WHERE vale AND "origin" = 'system') AS "msgSystem",
+      -- A cobertura, colada ao número como no gráfico de motivos: resposta
+      -- anterior a 07/08/2026 não tem autoria registrada, e sem esta linha a
+      -- repartição se leria como se cobrisse tudo.
+      (SELECT count(*) FROM envm WHERE vale AND "origin" IS NULL) AS "msgUnknown",
+      -- Respostas que existem mas não são atendimento desta operação (vieram
+      -- de importação). Elas não entram em percentual nenhum — só evitam que
+      -- a tela chame de "sem resposta" uma conversa que o cliente respondeu.
+      (SELECT count(*) FROM envm WHERE NOT vale) AS "msgImported",
+      (SELECT coalesce(json_agg(dc ORDER BY dc.dia), '[]'::json) FROM (
+        -- O eixo é o dia da RESPOSTA, não o da abertura do atendimento: a
+        -- pergunta aqui é "quando a equipe usou o painel", e uma conversa
+        -- aberta na segunda respondida na sexta pertence à sexta.
+        SELECT "createdAt"::date AS dia,
+               count(*) FILTER (WHERE "origin" = 'phone') AS celular,
+               count(*) FILTER (WHERE "origin" = 'user')  AS crm,
+               count(*) FILTER (WHERE "origin" = 'ai')    AS ia
+        FROM envm
+        WHERE vale AND "origin" IN ('phone', 'user', 'ai')
+        GROUP BY 1
+      ) dc) AS "dailyChannel",
+      -- Por atendente, SÓ o lado CRM: o eco do celular não tem autor, e
+      -- inventar um apontaria o nome errado. Ver canalDeResposta.ts.
+      (SELECT coalesce(json_agg(ag ORDER BY ag.respostas DESC), '[]'::json) FROM (
+        SELECT u."id", u."name",
+               count(*) AS respostas,
+               count(DISTINCT em."ticketId") AS atendimentos
+        FROM envm em
+        JOIN "Users" u ON u."id" = em."userId"
+        WHERE em.vale AND em."origin" = 'user'
+        GROUP BY 1, 2
+      ) ag) AS "byAgent",
       (SELECT coalesce(json_agg(g ORDER BY g.total DESC), '[]'::json) FROM (
         SELECT tag."id", tag."name", tag."color", count(*) AS total
         FROM filtered f
@@ -350,6 +428,18 @@ ${messageTimesSelect()},
         total: toNumber(p.total)
       })),
       closedWithReason: toNumber(row?.closedWithReason),
+      // Atendimentos por onde a equipe respondeu.
+      answerChannel: resumirCanais(row?.answerChannel),
+      // As mesmas respostas contadas por mensagem, com a fatia sem autoria à
+      // vista: ela é o denominador honesto do percentual da tela.
+      messagesByOrigin: {
+        phone: toNumber(row?.msgPhone),
+        crm: toNumber(row?.msgCrm),
+        ai: toNumber(row?.msgAi),
+        system: toNumber(row?.msgSystem),
+        unknown: toNumber(row?.msgUnknown),
+        imported: toNumber(row?.msgImported)
+      },
       ...parseMessageTimes(row)
     },
     charts: {
@@ -362,6 +452,18 @@ ${messageTimesSelect()},
         date: d.dia,
         median: toMinutes(d.mediana),
         sample: toNumber(d.amostra)
+      })),
+      dailyChannel: (row?.dailyChannel || []).map((d: any) => ({
+        date: d.dia,
+        phone: toNumber(d.celular),
+        crm: toNumber(d.crm),
+        ai: toNumber(d.ia)
+      })),
+      byAgent: (row?.byAgent || []).map((a: any) => ({
+        id: a.id,
+        name: a.name,
+        replies: toNumber(a.respostas),
+        tickets: toNumber(a.atendimentos)
       })),
       byTag: (row?.byTag || []).map((t: any) => ({
         id: t.id,
@@ -435,17 +537,46 @@ const TicketsReportService = async (
     offset
   });
 
-  // Mesma régua da coluna "1ª resposta" do resumo, só que por linha.
+  // Mesma régua da coluna "1ª resposta" do resumo, só que por linha — e, na
+  // mesma consulta, por onde a resposta saiu.
+  //
+  // A classificação usa a MESMA expressão do resumo (`CLASSE_SQL`) sobre a
+  // MESMA guarda (`GUARDA_DE_ENVIO`, via `enviosCte`): o cartão dizer "1.651
+  // pelo celular" e a linha dizer "Misto" seria a contradição mais cara que
+  // esta tela poderia produzir.
+  //
+  // `NOT m."importedHistory"` também nos dois `min()`: sem ele a conversa que
+  // veio do CRM antigo é anexada ao atendimento real e vence os dois, e a
+  // coluna "1ª resposta" passa a medir uma conversa de meses atrás — que é
+  // exatamente o que `messageTimes` já evita no cartão. A coluna estava sem a
+  // guarda e por isso divergia do resumo nas empresas com histórico importado.
+  const envio = GUARDA_DE_ENVIO("m", "t");
   const ticketIds = tickets.map(ticket => ticket.id);
   const times: any[] = ticketIds.length
     ? await sequelize.query(
-        `SELECT m."ticketId",
-                min(m."createdAt") FILTER (WHERE NOT m."fromMe") AS first_in,
-                min(m."createdAt") FILTER (WHERE m."fromMe")     AS first_out,
-                max(m."createdAt")                               AS last_at
-         FROM "Messages" m
-         WHERE m."ticketId" IN (${ticketIds.join(",")})
-         GROUP BY m."ticketId"`,
+        `SELECT e.*,
+                ${CLASSE_SQL(
+                  "e.celular",
+                  "e.crm",
+                  "e.ia",
+                  "e.sem_autoria",
+                  "e.fora"
+                )} AS via
+         FROM (
+           SELECT m."ticketId",
+                  min(m."createdAt") FILTER (WHERE NOT m."fromMe" AND NOT m."importedHistory") AS first_in,
+                  min(m."createdAt") FILTER (WHERE m."fromMe" AND NOT m."importedHistory")     AS first_out,
+                  max(m."createdAt") AS last_at,
+                  count(*) FILTER (WHERE ${envio} AND m."origin" = 'phone') AS celular,
+                  count(*) FILTER (WHERE ${envio} AND m."origin" = 'user')  AS crm,
+                  count(*) FILTER (WHERE ${envio} AND m."origin" = 'ai')    AS ia,
+                  count(*) FILTER (WHERE ${envio} AND m."origin" IS NULL)   AS sem_autoria,
+                  count(*) FILTER (WHERE m."fromMe" AND NOT (${envio}))     AS fora
+           FROM "Messages" m
+           JOIN "Tickets" t ON t."id" = m."ticketId"
+           WHERE m."ticketId" IN (${ticketIds.join(",")})
+           GROUP BY m."ticketId"
+         ) e`,
         { type: QueryTypes.SELECT }
       )
     : [];
@@ -472,6 +603,9 @@ const TicketsReportService = async (
       userName: ticket.user?.name || null,
       closeReason: ticket.closeReason || null,
       closeNote: ticket.closeNote || null,
+      // Sem linha em `times` (atendimento sem mensagem nenhuma) é 'none', o
+      // mesmo que o resumo conta — e não um vazio que a tela teria de adivinhar.
+      answeredVia: (time?.via as ClasseDeAtendimento) || "none",
       firstResponse: responded
         ? toMinutes((firstOut.getTime() - firstIn.getTime()) / (1000 * 60))
         : null,

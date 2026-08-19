@@ -30,13 +30,14 @@ import Filters from "./Filters";
 import Summary from "./Summary";
 import Charts from "./Charts";
 import {
+  answerChannel,
   statusLabel,
   statusColor,
   formatDuration,
   formatDateTime,
 } from "../../helpers/reports";
 
-const COLUMNS = 10;
+const COLUMNS = 11;
 
 const defaultFilters = () => ({
   // Mês corrente: é o recorte que o gestor pede primeiro, e evita abrir a tela
@@ -51,6 +52,7 @@ const defaultFilters = () => ({
   whatsapps: [],
   closeReasons: [],
   platforms: [],
+  answeredVia: "",
 });
 
 const useStyles = makeStyles((theme) => ({
@@ -123,6 +125,7 @@ const Reports = () => {
           whatsappIds: applied.whatsapps.map((whatsApp) => whatsApp.id),
           closeReasonIds: applied.closeReasons.map((reason) => reason.id),
           platforms: applied.platforms.map((p) => p.id),
+          answeredVia: applied.answeredVia || undefined,
           pageNumber,
         },
       });
@@ -183,6 +186,7 @@ const Reports = () => {
     applied.users.length > 0 ||
     applied.whatsapps.length > 0 ||
     applied.closeReasons.length > 0 ||
+    !!applied.answeredVia ||
     !!applied.status;
 
   return (
@@ -226,6 +230,7 @@ const Reports = () => {
               <TableCell>Conexão</TableCell>
               <TableCell>Fila</TableCell>
               <TableCell>Atendido por</TableCell>
+              <TableCell>Respondido por</TableCell>
               <TableCell>Etiquetas</TableCell>
               <TableCell>Situação</TableCell>
               <TableCell>Motivo</TableCell>
@@ -262,6 +267,20 @@ const Reports = () => {
                       IA
                     </Tag>
                   )}
+                </TableCell>
+                {/* Onde a resposta foi digitada — celular ou painel. É a
+                    fotografia do atendimento inteiro: quem respondeu pelos
+                    dois lados aparece como "Celular e CRM", nunca como um só.
+                    A classificação vem do servidor, pela mesma expressão que
+                    alimenta os cartões, para linha e cartão não se
+                    contradizerem. */}
+                <TableCell>
+                  <Tag
+                    color={answerChannel(row.answeredVia).color}
+                    title={answerChannel(row.answeredVia).description}
+                  >
+                    {answerChannel(row.answeredVia).label}
+                  </Tag>
                 </TableCell>
                 <TableCell>
                   {row.tags.length ? (

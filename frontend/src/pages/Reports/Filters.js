@@ -220,6 +220,31 @@ const Filters = ({ values, onChange }) => {
         </Grid>
 
         <Grid item xs={12} sm={6} md={2}>
+          {/* Escolha única, e não múltipla: as quatro respostas são
+              excludentes por construção ("só pelo celular" e "pelos dois" não
+              se somam), e um campo múltiplo convidaria a marcar as duas e
+              esperar um resultado que não existe. */}
+          <TextField
+            select
+            fullWidth
+            variant="outlined"
+            size="small"
+            label="Onde respondeu"
+            value={values.answeredVia}
+            onChange={(e) => set("answeredVia")(e.target.value)}
+            InputLabelProps={{ shrink: true }}
+          >
+            <MenuItem value="">Tanto faz</MenuItem>
+            <MenuItem value="phone">Só pelo celular</MenuItem>
+            <MenuItem value="crm">Só pelo CRM</MenuItem>
+            <MenuItem value="both">Pelos dois</MenuItem>
+            {/* "Nem um nem outro", e não "ninguém respondeu": aqui caem também
+                o que a IA respondeu sozinha e o que veio por importação. */}
+            <MenuItem value="none">Nem celular nem CRM</MenuItem>
+          </TextField>
+        </Grid>
+
+        <Grid item xs={12} sm={6} md={2}>
           <MultiSelect
             label="Motivos"
             placeholder="Todos"

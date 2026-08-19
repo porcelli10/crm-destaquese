@@ -1075,6 +1075,93 @@ onde só a tabela rola: com filtros, resumo e três gráficos acima dela, uma
 tabela de altura fixa sobraria uns poucos pixels. O `MainContainer` não foi
 tocado.
 
+### Celular ou CRM: onde a equipe responde (2026-08-19)
+
+Dois cartões (**Respostas pelo celular** e **Respostas pelo CRM**), um gráfico
+diário, uma tabela por atendente, a coluna **Respondido por** e o filtro
+**Onde respondeu**. Tudo dentro de `/reports`, respeitando os filtros que já
+existiam. Regras em `services/ReportService/canalDeResposta.ts`.
+
+**O dado já existia desde 2026-08-07** — `Messages.origin`, `user` para quem
+digitou no painel e `phone` para o eco da Coexistência. O que faltava era ler.
+Medido no dia, nas respostas dos 30 dias anteriores:
+
+| Empresa | Celular | CRM |
+|---|---|---|
+| Tupa - Distribuidora | 11.681 | 15 |
+| Maycon - Loja Conectados | 5.409 | 174 |
+| Vini - MacPhone | 5.037 | 220 |
+| Raphael - RaphaTech | 4.759 | 376 |
+| Alex Cell, Heisentech, Referência Cell, Ótica Ipês | 9.020 | **0** |
+
+#### Não dá para dizer QUEM respondeu pelo celular
+
+Das 41.210 respostas de celular daquele recorte, **zero** têm `userId`: o eco
+não traz identidade — quem fala é o número. E só 566 dos 4.357 atendimentos
+tocados pelo aparelho têm dono no CRM (13%), sendo que o dono é quem assumiu no
+painel, não necessariamente quem pegou o celular.
+
+Por isso a quebra por pessoa existe **só do lado CRM**, e o painel escreve o
+porquê embaixo do gráfico. Creditar o celular ao dono do ticket cobriria 13%
+dos casos e apontaria o nome errado nos outros — relatório que aponta a pessoa
+errada é pior do que relatório que não aponta nome nenhum.
+
+#### A guarda que impede o gráfico de mentir
+
+`GravarMensagemDoHistorico` grava os 180 dias da Coexistência com
+`origin: "phone"` e **não** marca `Messages.importedHistory`. Conferido:
+**34.958** dessas mensagens estão penduradas em atendimentos REAIS com data
+anterior à abertura do ticket — 11.052 só em julho. Contadas como resposta,
+meses de conversa do aparelho entrariam num atendimento aberto ontem.
+
+`GUARDA_DE_ENVIO` tem três condições, e a terceira é a que importa:
+**`m."createdAt" >= t."createdAt"` — mensagem anterior à abertura do próprio
+ticket é história anexada, não atendimento.** Ela vale sem depender do filtro
+de datas da tela. É a mesma armadilha que `messageTimes` documenta, com a
+diferença de que lá o filtro por `importedHistory` resolve e aqui não resolve:
+a coluna está `false`.
+
+#### "Fora do CRM" existe porque sem ela a tela mentia na maior empresa
+
+Na IBTECH, dos 1.235 atendimentos abertos em agosto, **1.231 têm resposta** — e
+só **49** foram respondidos por aqui; o resto veio da importação do export do
+agente. Sem essa classe, a tela diria "1.186 sem resposta" para conversas que o
+cliente respondeu, e o gestor iria atrás de um problema que não existe. Com
+ela: 1.182 "Fora do CRM" e **4** de fato sem resposta.
+
+A resposta importada é contada à parte e **não entra em percentual nenhum** —
+senão uma importação antiga mexeria no número do mês.
+
+#### Detalhes que não são preferência
+
+- **A classificação tem UMA implementação** (`CLASSE_SQL`), usada pelo resumo,
+  pela coluna da tabela e — via `condicaoDeCanal`, sobre a mesma guarda — pelo
+  filtro. Conferido contra a produção: o filtro "só pelo celular" devolve 117
+  na Tupã, exatamente o que o cartão mostra.
+- **`both` é decidido antes de `phone` e `crm`.** Invertendo, quem começou no
+  aparelho e terminou no painel contaria como celular, e a adoção do CRM
+  ficaria pessimista justo nos casos que provam que ele está em uso.
+- **O denominador dos cartões é o total de respostas HUMANAS**, não o de todas
+  as mensagens: a IA responde em quase todo atendimento e faria os dois lados
+  parecerem um detalhe ao mesmo tempo. As respostas sem autoria ficam fora do
+  denominador e são anunciadas à parte, senão os dois percentuais somariam
+  menos de 100% sem a tela explicar por quê.
+- **O número grande é de MENSAGENS, e o de atendimentos vai na dica.** Uma
+  conversa resolvida em 40 respostas pelo celular e outra em 1 pelo painel
+  contam igual por atendimento e muito diferente por mensagem — e é o
+  trabalho, não a conversa, que se quer ver migrar para o CRM.
+- **O gráfico diário corta pelo dia da RESPOSTA**, não pelo da abertura: a
+  pergunta é "quando a equipe usou o painel".
+- **A métrica só vale a partir de 08/08/2026.** Antes disso a coluna não
+  existia; a cobertura (`msgUnknown`) vai escrita no subtítulo do gráfico, como
+  no de motivos de finalização.
+- **A coluna "1ª resposta" da tabela ganhou o `NOT importedHistory` que o
+  cartão já tinha.** Ela estava sem, e por isso divergia do resumo nas empresas
+  com histórico importado.
+- Custo medido: 615 ms na IBTECH (446 mil mensagens), 320 ms na RaphaTech.
+
+36 testes em `services/ReportService/__tests__/`.
+
 ---
 
 ## Dashboard — o que mudou em 2026-07-30

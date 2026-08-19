@@ -1,0 +1,159 @@
+/*
+ * O SQL que chega ao driver.
+ *
+ * Mesma razão do `SqlDosMarcadores.spec.ts`: as duas quebras que este projeto
+ * já levou em consulta crua não aparecem no `tsc`, nem em teste com model
+ * mockado, nem rodando a consulta no `psql` — só na chamada. Aqui o risco é
+ * outro e é o mesmo de sempre: a consulta de agregados é montada por
+ * concatenação de sete blocos, e uma vírgula a mais entre CTEs derruba o
+ * relatório inteiro para todas as empresas ao mesmo tempo.
+ */
+
+jest.mock("../../../database", () => ({
+  __esModule: true,
+  default: { query: jest.fn() }
+}));
+
+jest.mock("../../../models/Ticket", () => ({
+  __esModule: true,
+  default: { findAll: jest.fn() }
+}));
+
+import TicketsReportService from "../TicketsReportService";
+import sequelize from "../../../database";
+import Ticket from "../../../models/Ticket";
+import { GUARDA_DE_ENVIO } from "../canalDeResposta";
+
+const mock = (fn: any) => fn as jest.Mock;
+
+const sqlDaChamada = (n = 0): string =>
+  String(mock(sequelize.query).mock.calls[n][0]);
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  mock(sequelize.query).mockResolvedValue([]);
+  mock(Ticket.findAll).mockResolvedValue([]);
+});
+
+const rodar = (params: any = {}) =>
+  TicketsReportService({
+    companyId: 18,
+    dateFrom: "2026-08-01",
+    dateTo: "2026-08-19",
+    ...params
+  });
+
+describe("a consulta de agregados", () => {
+  it("declara as CTEs de envio depois das de tempo, com uma vírgula entre elas", async () => {
+    await rodar();
+    const sql = sqlDaChamada(0);
+
+    expect(sql).toContain("WITH filtered AS");
+    expect(sql).toContain("envm AS (");
+    expect(sql).toContain("env AS (");
+    // A vírgula entre o último bloco de messageTimes e o primeiro de envios.
+    // Sem ela o Postgres para em "syntax error at or near envm", e o
+    // relatório cai para todas as empresas de uma vez.
+    expect(sql).toMatch(/\)\s*,\s*\n\s*\n?\s*envm AS \(/);
+    expect(sql.indexOf("resol AS")).toBeLessThan(sql.indexOf("envm AS"));
+  });
+
+  it("não deixa dois-pontos soltos para o Sequelize ler como replacement", async () => {
+    await rodar();
+    // O lookbehind existe porque o cast do Postgres (`'[]'::json`, `::date`)
+    // tem dois-pontos e NÃO é replacement — o Sequelize também o ignora. Sem
+    // essa distinção o teste acusaria a consulta inteira e ninguém acreditaria
+    // nele na próxima vez.
+    expect(sqlDaChamada(0)).not.toMatch(/(?<!:):[a-zA-Z_]/);
+  });
+
+  it("classifica o atendimento sem resposta como 'none', e não o descarta", async () => {
+    await rodar();
+    const sql = sqlDaChamada(0);
+    // 2.017 dos 4.771 atendimentos do último mês não têm resposta nenhuma. Com
+    // JOIN em vez de LEFT JOIN eles sumiriam da repartição, e o celular
+    // apareceria maior do que é.
+    expect(sql).toContain(`FROM filtered f
+          LEFT JOIN env e ON e."ticketId" = f."id"`);
+  });
+
+  it("conta a resposta sem autoria, que é a cobertura da métrica", async () => {
+    await rodar();
+    expect(sqlDaChamada(0)).toContain(
+      `(SELECT count(*) FROM envm WHERE vale AND "origin" IS NULL) AS "msgUnknown"`
+    );
+  });
+
+  it("mantém a resposta importada FORA de todo percentual", async () => {
+    await rodar();
+    const sql = sqlDaChamada(0);
+    // Ela é contada para a tela poder dizer "respondido fora do CRM" em vez de
+    // "sem resposta" — mas não entra em nenhuma das contas de adoção, senão
+    // uma importação antiga mexeria no número do mês.
+    expect(sql).toContain(`(SELECT count(*) FROM envm WHERE NOT vale)`);
+    expect(sql).toContain(`FROM envm WHERE vale AND "origin" = 'phone'`);
+    expect(sql).toContain(`WHERE vale AND "origin" IN ('phone', 'user', 'ai')`);
+    expect(sql).toContain(`WHERE em.vale AND em."origin" = 'user'`);
+  });
+
+  it("quebra por atendente só o que saiu do CRM", async () => {
+    await rodar();
+    const sql = sqlDaChamada(0);
+    const porAtendente = sql.slice(sql.indexOf(`JOIN "Users" u`));
+    expect(porAtendente).toContain(`em."origin" = 'user'`);
+    // Se o celular entrasse aqui, ele seria creditado a quem o `Messages.userId`
+    // apontasse — e ele aponta para ninguém em 100% dos casos.
+    expect(porAtendente.slice(0, 200)).not.toContain("'phone'");
+  });
+});
+
+describe("o filtro por onde respondeu", () => {
+  it("entra na cláusula quando o valor é conhecido", async () => {
+    await rodar({ answeredVia: "phone" });
+    expect(sqlDaChamada(0)).toContain(`m_c."origin" = 'phone'`);
+  });
+
+  it("é ignorado quando o valor não está na lista", async () => {
+    await rodar({ answeredVia: "'; DROP TABLE \"Tickets\"; --" });
+    const sql = sqlDaChamada(0);
+    expect(sql).not.toContain("DROP TABLE");
+    expect(sql).not.toContain("m_c.");
+  });
+
+  it("chega à LISTAGEM também, e não só ao resumo", async () => {
+    await rodar({ answeredVia: "crm" });
+    // O `where` da listagem vai como literal no findAll. Resumo e lista saem do
+    // mesmo `buildWhere` de propósito: um resumo que não bate com a tabela
+    // embaixo dele é pior do que não ter resumo.
+    const where = String(mock(Ticket.findAll).mock.calls[0][0].where.val);
+    expect(where).toContain(`m_c."origin" = 'user'`);
+    expect(where).toContain(GUARDA_DE_ENVIO("m_c", `"Ticket"`));
+  });
+});
+
+describe("a consulta por linha da tabela", () => {
+  it("não é feita quando a página não tem nenhum atendimento", async () => {
+    await rodar();
+    // Só a de agregados. Um `IN ()` vazio é erro de sintaxe no Postgres.
+    expect(mock(sequelize.query)).toHaveBeenCalledTimes(1);
+  });
+
+  it("usa a MESMA guarda e a MESMA classificação do resumo", async () => {
+    mock(Ticket.findAll).mockResolvedValue([
+      { id: 7, status: "closed", createdAt: new Date(), tags: [] }
+    ]);
+
+    await rodar();
+    const sql = sqlDaChamada(1);
+
+    expect(sql).toContain(GUARDA_DE_ENVIO("m", "t"));
+    expect(sql).toContain("'both'");
+    expect(sql).toContain(`WHERE m."ticketId" IN (7)`);
+    // A 1ª resposta por linha tinha de ignorar o histórico anexado, como o
+    // cartão já fazia — sem isso a coluna mede uma conversa de meses atrás nas
+    // empresas que importaram histórico.
+    expect(sql).toContain(
+      `min(m."createdAt") FILTER (WHERE NOT m."fromMe" AND NOT m."importedHistory")`
+    );
+  });
+});

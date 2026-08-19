@@ -13,6 +13,8 @@ import TrendingUpOutlinedIcon from "@material-ui/icons/TrendingUpOutlined";
 import PersonOutlineOutlinedIcon from "@material-ui/icons/PersonOutlineOutlined";
 import TimerOutlinedIcon from "@material-ui/icons/TimerOutlined";
 import DoneAllOutlinedIcon from "@material-ui/icons/DoneAllOutlined";
+import PhoneAndroidOutlinedIcon from "@material-ui/icons/PhoneAndroidOutlined";
+import DesktopWindowsOutlinedIcon from "@material-ui/icons/DesktopWindowsOutlined";
 
 import { formatDuration } from "../../helpers/reports";
 import { rotuloDaPlataforma } from "../../helpers/origemDoLead";
@@ -92,6 +94,23 @@ const share = (part, total) =>
   total ? `${Math.round((part / total) * 100)}% do total` : null;
 
 /**
+ * "1.651 atendimentos · 47% das respostas de pessoas".
+ *
+ * O denominador é o total de respostas HUMANAS (celular + CRM), não o de todas
+ * as mensagens: a IA responde em quase todo atendimento, e incluí-la faria o
+ * lado humano parecer um detalhe nos dois cartões ao mesmo tempo.
+ *
+ * As respostas sem autoria ficam FORA da conta e são anunciadas à parte — se
+ * entrassem no denominador, os dois percentuais somariam menos de 100% sem a
+ * tela explicar por quê.
+ */
+const parteHumana = (parte, msgs) => {
+  const humanas = (msgs?.phone || 0) + (msgs?.crm || 0);
+  if (!humanas) return "nenhuma resposta de pessoa no período";
+  return `${Math.round((parte / humanas) * 100)}% das respostas de pessoas`;
+};
+
+/**
  * "Meta 287 · Google 110" — o número somado esconde justamente o que se quer
  * comparar. A repartição vem do RESUMO e não do gráfico: o gráfico corta nos
  * maiores para caber na tela, e uma dica calculada em cima dele mentiria assim
@@ -111,6 +130,8 @@ const repartirOrigem = (data, total) => {
 const Summary = ({ summary }) => {
   const data = summary || {};
   const total = data.total || 0;
+  const msgs = data.messagesByOrigin || {};
+  const canais = data.answerChannel || {};
 
   return (
     <Grid container spacing={2} style={{ marginBottom: 16 }}>
@@ -134,6 +155,39 @@ const Summary = ({ summary }) => {
         value={data.humanHandled ?? 0}
         hint={share(data.humanHandled || 0, total)}
         icon={<PersonOutlineOutlinedIcon />}
+      />
+
+      {/*
+        Os dois cartões da adoção do CRM.
+
+        O número grande é de RESPOSTAS (mensagens) e não de atendimentos: uma
+        conversa resolvida em 40 mensagens pelo celular e outra em 1 pelo
+        painel contam igual por atendimento e muito diferente por mensagem —
+        e é o trabalho, não a conversa, que se quer ver migrar para o CRM.
+        A contagem por atendimento vai na dica, ao lado.
+
+        Não há cartão "quem respondeu pelo celular": o eco da Coexistência não
+        traz identidade. Medido em 19/08/2026: das 41.210 respostas de celular
+        dos 30 dias anteriores, ZERO têm usuário. A quebra por pessoa existe
+        só do lado CRM, no painel logo abaixo.
+      */}
+      <Card
+        md={3}
+        label="Respostas pelo celular"
+        value={msgs.phone ?? 0}
+        hint={`${parteHumana(msgs.phone || 0, msgs)} · ${
+          (canais.phone || 0) + (canais.both || 0)
+        } atendimentos`}
+        icon={<PhoneAndroidOutlinedIcon />}
+      />
+      <Card
+        md={3}
+        label="Respostas pelo CRM"
+        value={msgs.crm ?? 0}
+        hint={`${parteHumana(msgs.crm || 0, msgs)} · ${
+          (canais.crm || 0) + (canais.both || 0)
+        } atendimentos`}
+        icon={<DesktopWindowsOutlinedIcon />}
       />
       {/*
         Conta TODA origem conhecida, não só a Meta.

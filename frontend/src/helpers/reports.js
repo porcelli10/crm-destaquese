@@ -24,6 +24,71 @@ export const statusColor = (status) =>
   status === "open" ? "#682EE3" : "#8A8A8A";
 
 /**
+ * Por onde a equipe respondeu — o vocabulário é UM só, e mora aqui.
+ *
+ * O cartão do resumo, a coluna da tabela, o filtro e a legenda do gráfico
+ * leem desta tabela. Com o rótulo escrito em cada tela, o dia em que
+ * "Celular" virasse "Pelo aparelho" num lugar só produziria exatamente o
+ * efeito que esta métrica existe para desfazer: duas telas contando a mesma
+ * coisa com nomes diferentes.
+ *
+ * As cores passam por `tagTones` quando viram etiqueta: fundo claro e escrita
+ * escura do mesmo matiz, legível nos dois modos. Cinza para o que é ausência
+ * de dado — ele não deve competir com o que é medição.
+ */
+export const ANSWER_CHANNELS = {
+  phone: {
+    label: "Celular",
+    color: "#B45309",
+    description: "Respondido pelo app WhatsApp Business do aparelho",
+  },
+  crm: {
+    label: "CRM",
+    color: "#682EE3",
+    description: "Respondido pelo painel, por um atendente",
+  },
+  both: {
+    label: "Celular e CRM",
+    color: "#0F766E",
+    description: "A mesma conversa foi tocada pelos dois lados",
+  },
+  ai: {
+    label: "Só a IA",
+    color: "#BFBFBF",
+    description: "Nenhuma pessoa respondeu — só o agente",
+  },
+  unknown: {
+    label: "Sem autoria",
+    color: "#BFBFBF",
+    description:
+      "Respondido antes de 07/08/2026, quando o sistema ainda não registrava por onde a resposta saiu",
+  },
+  /*
+   * Respondido, mas não por aqui: a conversa entrou por importação (o
+   * histórico do CRM antigo, o export do agente de IA).
+   *
+   * Esta classe existe porque sem ela a tela mentiria na maior empresa. Na
+   * IBTECH, 1.231 dos 1.235 atendimentos de agosto têm resposta e só 49 foram
+   * respondidos pelo CRM — os outros apareceriam como "sem resposta", e o
+   * gestor iria atrás de um problema de atendimento que não existe.
+   */
+  imported: {
+    label: "Fora do CRM",
+    color: "#BFBFBF",
+    description:
+      "A conversa foi respondida, mas a resposta entrou por importação — não saiu por este sistema",
+  },
+  none: {
+    label: "Sem resposta",
+    color: "#BFBFBF",
+    description: "Ninguém respondeu este atendimento",
+  },
+};
+
+export const answerChannel = (value) =>
+  ANSWER_CHANNELS[value] || ANSWER_CHANNELS.none;
+
+/**
  * Minutos → "26s", "12m", "2h 15m". Zero é um valor legítimo (respondeu na
  * hora); só ausência de dado vira travessão.
  *

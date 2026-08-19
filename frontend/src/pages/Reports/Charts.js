@@ -20,7 +20,7 @@ import {
 } from "recharts";
 
 import tagTones from "../../helpers/tagTones";
-import { formatDuration } from "../../helpers/reports";
+import { ANSWER_CHANNELS, formatDuration } from "../../helpers/reports";
 import { rotuloDaPlataforma } from "../../helpers/origemDoLead";
 
 // Cinza neutro para a série humana: é a minoria e não deve competir com o
@@ -127,6 +127,23 @@ const Charts = ({ charts, summary }) => {
     }));
   })();
   const byCloseReason = charts?.byCloseReason || [];
+  const dailyChannel = charts?.dailyChannel || [];
+  const byAgent = charts?.byAgent || [];
+  const respostasPeloCelular = summary?.messagesByOrigin?.phone ?? 0;
+  // A cobertura vai colada ao gráfico, como no de motivos: sem ela, uma barra
+  // baixa se lê como "quase ninguém respondeu" quando pode ser só o pedaço
+  // anterior a 07/08/2026, que não tem autoria gravada.
+  const semAutoria = summary?.messagesByOrigin?.unknown ?? 0;
+
+  /*
+   * A cor de cada canal, pela mesma regra do gráfico de etiquetas: `text` é a
+   * versão escura do matiz, feita para escrever sobre fundo claro, e como
+   * barra ela só funciona no modo claro. No escuro vale a versão clara.
+   */
+  const tomDoCanal = (canal) => {
+    const tones = tagTones(ANSWER_CHANNELS[canal].color);
+    return dark ? tones.background : tones.text;
+  };
 
   // A cobertura vai colada ao gráfico. Sem ela, a maior barra se lê como "o
   // que mais acontece" quando pode ser só o pedaço que alguém preencheu — foi
@@ -235,6 +252,138 @@ const Charts = ({ charts, summary }) => {
                   />
                 ))}
               </Bar>
+            </BarChart>
+          </ResponsiveContainer>
+        </Panel>
+      </Grid>
+
+      {/*
+        Onde a equipe respondeu.
+
+        Só as duas séries HUMANAS. A IA responde em quase todo atendimento
+        (11.405 mensagens contra 1.014 do CRM na base inteira em 19/08/2026);
+        empilhada aqui, ela achataria as duas séries que este painel existe
+        para comparar. Quem separa IA de humano é o gráfico lá em cima.
+      */}
+      <Grid item xs={12} md={7}>
+        <Panel
+          title="Respostas de pessoas por dia"
+          subtitle={
+            semAutoria
+              ? `Pelo app do celular contra pelo painel. O eixo é o dia da resposta, não o da abertura do atendimento. ${semAutoria} resposta${
+                  semAutoria === 1 ? "" : "s"
+                } do período ${
+                  semAutoria === 1 ? "não tem" : "não têm"
+                } autoria registrada e ${
+                  semAutoria === 1 ? "fica" : "ficam"
+                } de fora — o sistema só passou a gravar isso em 07/08/2026.`
+              : "Pelo app do celular contra pelo painel. O eixo é o dia da resposta, não o da abertura do atendimento."
+          }
+          empty={!dailyChannel.length}
+        >
+          <ResponsiveContainer width="100%" height={260}>
+            <BarChart data={dailyChannel} margin={{ top: 4, right: 8, bottom: 0 }}>
+              <CartesianGrid stroke={grid} vertical={false} />
+              <XAxis
+                dataKey="date"
+                tickFormatter={shortDate}
+                tick={{ fill: axis, fontSize: 12 }}
+                stroke={grid}
+              />
+              <YAxis
+                allowDecimals={false}
+                tick={{ fill: axis, fontSize: 12 }}
+                stroke={grid}
+              />
+              <Tooltip
+                contentStyle={tooltipStyle}
+                labelFormatter={shortDate}
+                cursor={{ fill: dark ? "#ffffff10" : "#682EE30D" }}
+              />
+              <Legend wrapperStyle={{ fontSize: 12, color: axis }} />
+              <Bar
+                dataKey="phone"
+                name={ANSWER_CHANNELS.phone.label}
+                stackId="c"
+                fill={tomDoCanal("phone")}
+              />
+              <Bar
+                dataKey="crm"
+                name={ANSWER_CHANNELS.crm.label}
+                stackId="c"
+                fill={tomDoCanal("crm")}
+                radius={[4, 4, 0, 0]}
+              />
+            </BarChart>
+          </ResponsiveContainer>
+        </Panel>
+      </Grid>
+
+      {/*
+        A quebra por pessoa existe só deste lado, e o rodapé diz por quê.
+
+        O eco da Coexistência não traz identidade: das 41.210 respostas de
+        celular medidas em 19/08/2026, zero têm usuário. Creditar o celular ao
+        dono do atendimento cobriria 13% dos casos e apontaria o nome errado
+        nos outros — um relatório que aponta a pessoa errada é pior do que um
+        que não aponta nome nenhum.
+      */}
+      <Grid item xs={12} md={5}>
+        <Panel
+          title="Respostas pelo CRM, por atendente"
+          /*
+            A ressalva do celular vai no SUBTÍTULO, e não embaixo do gráfico.
+            O painel fica vazio exatamente nas empresas onde ninguém usou o
+            painel — quatro delas mandaram 9.020 respostas pelo celular e zero
+            pelo CRM em 30 dias —, e ali um "sem dados" sozinho leria como
+            defeito da tela em vez de retrato da operação.
+          */
+          subtitle={
+            respostasPeloCelular
+              ? `Quem respondeu pelo painel no período. Outras ${respostasPeloCelular} respostas saíram pelo app do celular e não aparecem aqui: a Meta entrega o eco do aparelho sem dizer quem escreveu.`
+              : "Quem respondeu pelo painel no período. Nenhuma resposta saiu pelo app do celular."
+          }
+          empty={!byAgent.length}
+        >
+          <ResponsiveContainer
+            width="100%"
+            height={Math.max(160, byAgent.length * 42)}
+          >
+            <BarChart
+              data={byAgent}
+              layout="vertical"
+              margin={{ top: 4, right: 16, left: 8, bottom: 0 }}
+            >
+              <CartesianGrid stroke={grid} horizontal={false} />
+              <XAxis
+                type="number"
+                allowDecimals={false}
+                tick={{ fill: axis, fontSize: 12 }}
+                stroke={grid}
+              />
+              <YAxis
+                type="category"
+                dataKey="name"
+                width={130}
+                tick={{ fill: axis, fontSize: 12 }}
+                stroke={grid}
+              />
+              <Tooltip
+                contentStyle={tooltipStyle}
+                cursor={{ fill: dark ? "#ffffff10" : "#682EE30D" }}
+                formatter={(value, name, item) => [
+                  `${value} resposta${value === 1 ? "" : "s"} em ${
+                    item?.payload?.tickets
+                  } atendimento${item?.payload?.tickets === 1 ? "" : "s"}`,
+                  "Pelo CRM",
+                ]}
+              />
+              <Bar
+                dataKey="replies"
+                name="Pelo CRM"
+                fill={tomDoCanal("crm")}
+                radius={[0, 4, 4, 0]}
+              />
             </BarChart>
           </ResponsiveContainer>
         </Panel>
