@@ -1,8 +1,18 @@
 import moment from "moment";
 
+/*
+ * O vocabulário da operação, e ele é UM só no sistema inteiro (2026-08-19):
+ * `pending` é o que está com o agente de IA e `open` é o que uma pessoa
+ * assumiu. As abas de Atendimentos, o Dashboard e esta tela dizem o mesmo —
+ * dois nomes para o mesmo estado é o que faz um relatório "não bater" com a
+ * tela ao lado.
+ *
+ * Os nomes técnicos não mudaram: no banco continua `pending`/`open`, e é isso
+ * que a API, os webhooks e o agente falam.
+ */
 export const STATUS_LABELS = {
-  pending: "Aguardando",
-  open: "Em atendimento",
+  pending: "FixIA",
+  open: "Equipe",
   closed: "Finalizado",
 };
 

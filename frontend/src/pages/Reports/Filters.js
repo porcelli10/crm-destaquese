@@ -159,8 +159,8 @@ const Filters = ({ values, onChange }) => {
             InputLabelProps={{ shrink: true }}
           >
             <MenuItem value="">Todas</MenuItem>
-            <MenuItem value="pending">Aguardando</MenuItem>
-            <MenuItem value="open">Em atendimento</MenuItem>
+            <MenuItem value="pending">FixIA</MenuItem>
+            <MenuItem value="open">Equipe</MenuItem>
             <MenuItem value="closed">Finalizado</MenuItem>
           </TextField>
         </Grid>

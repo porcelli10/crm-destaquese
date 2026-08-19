@@ -3580,16 +3580,47 @@ repositório `agente-atendimento-whatsapp` (`acaoPorEvento`), que também aceita
 lista é ignorado em silêncio**: acrescentar um nome novo aqui não faz nada até
 ele ser tratado lá.
 
+### As abas se chamam FixIA e Equipe (2026-08-19)
+
+Decisão do Fabio. **Só o RÓTULO mudou** — no banco, na API, nos webhooks e no
+agente continua `pending` e `open`:
+
+| Onde aparece | Era | É |
+|---|---|---|
+| Aba da lista de atendimentos (`pending` sem a etiqueta Suporte) | Aguardando | **FixIA** |
+| Aba da lista de atendimentos (`open`) | Atendendo | **Equipe** |
+| Cartão do Dashboard | Aguardando / Em conversa | **FixIA** / **Equipe** |
+| Relatórios: filtro, coluna e cartão | Aguardando / Em atendimento | **FixIA** / **Equipe** |
+
+- **O vocabulário é um só, e por isso as três telas mudaram juntas.** Renomear
+  só as abas deixaria o Relatório chamando de "Aguardando" o que a tela ao
+  lado chama de "FixIA" — é assim que um relatório passa a "não bater".
+- **Nada decide comportamento pelo rótulo.** A lista filtra por `status`, o
+  agente recebe `ticket.accepted`/`ticket.returned`, e a aba **Suporte** é
+  decidida pelo NOME DA ETIQUETA "Suporte" — essa sim é regra por nome, e não
+  foi tocada.
+- **`ticketsList.pendingHeader`/`assignedHeader` só existem no
+  `TicketsManagerTabs`**; os cartões têm chaves próprias
+  (`dashboard.counters.waiting`/`inTalk`) e os Relatórios usam
+  `helpers/reports.STATUS_LABELS`. São três arquivos, não um.
+- **O rótulo é global, não por empresa.** Das 16 empresas ativas, 14 têm o
+  agente de IA ligado; as outras 2 veem "FixIA" mesmo sem usar agente. Se um
+  dia incomodar, o caminho é um `Settings` por empresa — não espalhar o nome
+  em mais lugares.
+- `FixIA` é nome próprio e fica igual em pt/en/es; "Equipe" vira `Team`/
+  `Equipo`.
+
 ### Devolver tira o ticket da fila de SUPORTE (2026-08-18)
 
 **A aba "Suporte" da lista de atendimentos é `pending` COM a etiqueta
-"Suporte"; "Aguardando" é `pending` SEM ela** (`TicketsManagerTabs`). As duas
+"Suporte"; a aba FixIA (ex-"Aguardando") é `pending` SEM ela**
+(`TicketsManagerTabs`). As duas
 são o mesmo status — o que as separa é a etiqueta. A mesma etiqueta também
 decide a coluna "Suporte" do Kanban.
 
 Até aqui o botão **Retornar** mexia só em `status` e `userId`: o atendimento
 voltava para `pending`, mas com a etiqueta intacta reaparecia na aba
-**Suporte** — nunca em Aguardando. Quem devolvia via o ticket voltar para a
+**Suporte** — nunca na aba FixIA. Quem devolvia via o ticket voltar para a
 mesma fila de onde tinha acabado de tirá-lo.
 
 Agora a transição `open -> pending` chama

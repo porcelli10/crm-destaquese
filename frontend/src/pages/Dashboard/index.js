@@ -292,7 +292,7 @@ const Dashboard = () => {
         <Grid container spacing={3} justifyContent="flex-end">
 		
 
-          {/* EM ATENDIMENTO */}
+          {/* EQUIPE — atendimentos que uma pessoa assumiu (status open) */}
           <MetricCard
             label={i18n.t("dashboard.counters.inTalk")}
             value={counters.supportHappening}
@@ -300,7 +300,7 @@ const Dashboard = () => {
             color={theme.palette.primary.main}
           />
 
-          {/* AGUARDANDO */}
+          {/* FIXIA — atendimentos com o agente de IA (status pending) */}
           <MetricCard
             label={i18n.t("dashboard.counters.waiting")}
             value={counters.supportPending}

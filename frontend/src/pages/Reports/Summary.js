@@ -131,9 +131,9 @@ const Summary = ({ summary }) => {
 
       <Card
         md={3}
-        label="Aguardando"
+        label="Com a FixIA"
         value={data.pending ?? 0}
-        hint={`${data.open ?? 0} em atendimento`}
+        hint={`${data.open ?? 0} com a equipe`}
         icon={<HourglassEmptyOutlined />}
       />
       <Card

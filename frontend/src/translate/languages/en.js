@@ -116,8 +116,8 @@ const messages = {
 					helper: "Select desired period",
 				},
 				counters: {
-					inTalk: "In conversation",
-					waiting: "Waiting",
+					inTalk: "Team",
+					waiting: "FixIA",
 					finished: "Finished",
 					newContacts: "New contacts",
 					averageTalkTime: "Avg. Talk Time",
@@ -783,8 +783,8 @@ const messages = {
 				},
 			},
 			ticketsList: {
-				pendingHeader: "Waiting",
-				assignedHeader: "In Progress",
+				pendingHeader: "FixIA",
+				assignedHeader: "Team",
 				noTicketsTitle: "Nothing here!",
 				noTicketsMessage: "No service found with this status or search term",
 				buttons: {

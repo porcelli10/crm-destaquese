@@ -117,8 +117,8 @@ const messages = {
           helper: "Seleccione el período deseado",
         },
         counters: {
-          inTalk: "En conversación",
-              waiting: "En espera",
+          inTalk: "Equipo",
+              waiting: "FixIA",
               finished: "Finalizados",
               newContacts: "Nuevos contactos",
               averageTalkTime: "T.M. de Conversación",
@@ -788,8 +788,8 @@ const messages = {
         },
       },
       ticketsList: {
-        pendingHeader: "En espera",
-        assignedHeader: "En atención",
+        pendingHeader: "FixIA",
+        assignedHeader: "Equipo",
         noTicketsTitle: "¡Nada aquí!",
         noTicketsMessage:
             "Ninguna atención encontrada con ese estado o término buscado",
