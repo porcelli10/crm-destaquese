@@ -98,6 +98,16 @@ productRoutes.post(
   StockIntegrationController.importSpreadsheet
 );
 
+/*
+ * Apagar de verdade — um ou vários, sempre por lista no corpo.
+ *
+ * Nome fixo, então vem ANTES de "/products/:id" (aqui o risco é outro: um
+ * POST em "/products/delete" cairia no ":id/movements" se a ordem virasse).
+ * É POST e não DELETE porque o corpo com a lista de ids precisa atravessar
+ * proxy e cliente sem depender de quem aceita corpo em DELETE.
+ */
+productRoutes.post("/products/delete", isAuth, ProductController.removeMany);
+
 productRoutes.get("/products", isAuth, ProductController.index);
 
 productRoutes.post("/products", isAuth, ProductController.store);

@@ -21,9 +21,12 @@ import InputAdornment from "@material-ui/core/InputAdornment";
 import Tooltip from "@material-ui/core/Tooltip";
 import FormControlLabel from "@material-ui/core/FormControlLabel";
 import Switch from "@material-ui/core/Switch";
+import Checkbox from "@material-ui/core/Checkbox";
+import Typography from "@material-ui/core/Typography";
 import SearchIcon from "@material-ui/icons/Search";
 import EditIcon from "@material-ui/icons/Edit";
 import BlockIcon from "@material-ui/icons/BlockOutlined";
+import DeleteOutlineIcon from "@material-ui/icons/DeleteOutline";
 import SwapVertOutlinedIcon from "@material-ui/icons/SwapVertOutlined";
 import Inventory2OutlinedIcon from "@material-ui/icons/Inbox";
 import CloudDownloadOutlinedIcon from "@material-ui/icons/CloudDownloadOutlined";
@@ -107,6 +110,23 @@ const useStyles = makeStyles((theme) => ({
   semDado: {
     color: theme.palette.tintaFraca,
   },
+  // Faixa de seleção: só existe quando há algo selecionado, e some junto.
+  selecao: {
+    display: "flex",
+    alignItems: "center",
+    gap: theme.spacing(2),
+    padding: theme.spacing(0.5, 1),
+    marginBottom: theme.spacing(0.5),
+    borderRadius: 4,
+    background: theme.palette.superficie2,
+  },
+  contagem: {
+    fontWeight: 600,
+    flex: 1,
+  },
+  perigo: {
+    color: "#DC2626",
+  },
 }));
 
 // A cor do saldo é semântica, não decoração: o atendente lê o estado antes do
@@ -135,6 +155,13 @@ const Products = () => {
   const [desativando, setDesativando] = useState(null);
   const [importando, setImportando] = useState(false);
   const [consultando, setConsultando] = useState(null);
+  // Os produtos que a confirmação de exclusão está tratando. Vazio = fechada.
+  const [excluindo, setExcluindo] = useState([]);
+  const [selecionados, setSelecionados] = useState([]);
+
+  // Excluir e desativar seguem a mesma régua: some para a equipe toda.
+  const podeExcluir = user.profile === "admin";
+  const colunas = podeExcluir ? 8 : 7;
 
   const fetchProducts = useCallback(async () => {
     try {
@@ -157,6 +184,12 @@ const Products = () => {
   useEffect(() => {
     dispatch({ type: "RESET" });
     setPageNumber(1);
+    /*
+     * A seleção morre com o filtro. Ela é feita olhando a lista na tela; ficar
+     * viva por trás de outra busca é o caminho para excluir o que não se está
+     * vendo — e exclusão aqui não tem volta.
+     */
+    setSelecionados([]);
   }, [searchParam, belowMin]);
 
   useEffect(() => {
@@ -193,6 +226,73 @@ const Products = () => {
   const abrir = (id = null) => {
     setSelectedId(id);
     setModalOpen(true);
+  };
+
+  const alternarSelecao = (id) => {
+    setSelecionados((atuais) =>
+      atuais.includes(id) ? atuais.filter((i) => i !== id) : [...atuais, id]
+    );
+  };
+
+  const todosSelecionados =
+    products.length > 0 && selecionados.length === products.length;
+
+  const alternarTodos = () => {
+    setSelecionados(todosSelecionados ? [] : products.map((p) => p.id));
+  };
+
+  const plural = (n, singular, pluralForma) =>
+    `${n} ${n === 1 ? singular : pluralForma}`;
+
+  /*
+   * Exclusão de verdade — um item ou a seleção inteira, pelo MESMO caminho.
+   *
+   * O backend é que decide o que não pode ir (produto citado numa compra
+   * recebida) e devolve a lista; a tela só conta o que aconteceu. Um "excluído
+   * com sucesso" depois de o backend ter barrado metade leria como sucesso e
+   * deixaria o lojista procurando o que mudou.
+   */
+  const excluir = async (lista) => {
+    try {
+      const { data } = await api.post("/products/delete", {
+        ids: lista.map((p) => p.id),
+      });
+
+      if (data.apagados > 0) {
+        toast.success(
+          `${plural(data.apagados, "produto excluído", "produtos excluídos")}.`
+        );
+      }
+
+      if (data.bloqueados?.length) {
+        // Só os três primeiros nomes: numa seleção grande, a lista inteira
+        // estoura o toast e ninguém lê o motivo, que é o que importa.
+        const nomes = data.bloqueados.slice(0, 3).map((p) => p.name);
+        const resto = data.bloqueados.length - nomes.length;
+
+        toast.warn(
+          `${plural(
+            data.bloqueados.length,
+            "produto não foi excluído",
+            "produtos não foram excluídos"
+          )} porque ${
+            data.bloqueados.length === 1 ? "aparece" : "aparecem"
+          } numa compra recebida: ${nomes.join(", ")}${
+            resto > 0 ? ` e mais ${resto}` : ""
+          }. Desative em vez de excluir.`
+        );
+      }
+
+      if (!data.apagados && !data.bloqueados?.length) {
+        toast.info("Estes produtos já não existiam.");
+      }
+
+      setSelecionados([]);
+      await recarregar();
+    } catch (err) {
+      toastError(err);
+    }
+    setExcluindo([]);
   };
 
   /*
@@ -275,6 +375,28 @@ const Products = () => {
         nos movimentos antigos. Nada é apagado.
       </ConfirmationModal>
 
+      {/*
+        Excluir é diferente de desativar, e o texto precisa dizer o que vai
+        junto: o extrato de movimentação do produto é apagado com ele. As O.S.
+        antigas continuam mostrando o item (a descrição é o que sai no PDF),
+        só perdem o vínculo que alimenta o relatório de margem.
+      */}
+      <ConfirmationModal
+        title={
+          excluindo.length === 1
+            ? `Excluir "${excluindo[0].name}"?`
+            : `Excluir ${excluindo.length} produtos?`
+        }
+        open={excluindo.length > 0}
+        onClose={() => setExcluindo([])}
+        onConfirm={() => excluir(excluindo)}
+      >
+        {excluindo.length === 1 ? "Ele some" : "Eles somem"} do estoque de vez,
+        junto com o histórico de movimentação. As O.S. antigas continuam
+        mostrando o item, sem o vínculo de custo. Não tem volta — para só tirar
+        de circulação, use Desativar.
+      </ConfirmationModal>
+
       <MainHeader>
         <Title subtitle="Peças e serviços da sua loja, com saldo e histórico de movimentação.">
           Estoque
@@ -335,9 +457,52 @@ const Products = () => {
         variant="outlined"
         onScroll={handleScroll}
       >
+        {/*
+          A faixa só aparece com algo selecionado. Ela diz o número em vez de
+          "selecionados": excluir 3 e excluir 300 são decisões diferentes, e o
+          número é o que separa as duas antes do clique.
+        */}
+        {podeExcluir && selecionados.length > 0 && (
+          <div className={classes.selecao}>
+            <Typography className={classes.contagem} variant="body2">
+              {plural(selecionados.length, "selecionado", "selecionados")}
+            </Typography>
+            <Button size="small" onClick={() => setSelecionados([])}>
+              Limpar seleção
+            </Button>
+            <Button
+              size="small"
+              variant="outlined"
+              className={classes.perigo}
+              startIcon={<DeleteOutlineIcon />}
+              onClick={() =>
+                setExcluindo(
+                  products.filter((p) => selecionados.includes(p.id))
+                )
+              }
+            >
+              Excluir
+            </Button>
+          </div>
+        )}
         <Table size="small">
           <TableHead>
             <TableRow>
+              {podeExcluir && (
+                <TableCell padding="checkbox">
+                  <Checkbox
+                    size="small"
+                    color="primary"
+                    inputProps={{ "aria-label": "Selecionar todos da lista" }}
+                    checked={todosSelecionados}
+                    indeterminate={
+                      selecionados.length > 0 && !todosSelecionados
+                    }
+                    onChange={alternarTodos}
+                    disabled={!products.length}
+                  />
+                </TableCell>
+              )}
               <TableCell>Produto</TableCell>
               <TableCell>Categoria</TableCell>
               <TableCell align="right">Custo</TableCell>
@@ -359,7 +524,21 @@ const Products = () => {
                 <TableRow
                   key={product.id}
                   className={product.active ? undefined : classes.inativo}
+                  selected={selecionados.includes(product.id)}
                 >
+                  {podeExcluir && (
+                    <TableCell padding="checkbox">
+                      <Checkbox
+                        size="small"
+                        color="primary"
+                        inputProps={{
+                          "aria-label": `Selecionar ${product.name}`,
+                        }}
+                        checked={selecionados.includes(product.id)}
+                        onChange={() => alternarSelecao(product.id)}
+                      />
+                    </TableCell>
+                  )}
                   <TableCell>
                     <div className={classes.nome}>
                       {product.name}
@@ -469,7 +648,7 @@ const Products = () => {
                         <EditIcon fontSize="small" />
                       </IconButton>
                     </Tooltip>
-                    {user.profile === "admin" && product.active && (
+                    {podeExcluir && product.active && (
                       <Tooltip title="Desativar">
                         <IconButton
                           size="small"
@@ -480,16 +659,33 @@ const Products = () => {
                         </IconButton>
                       </Tooltip>
                     )}
+                    {/*
+                      Excluir fica DEPOIS de desativar e é o único ícone em
+                      vermelho: são vizinhos, e o irreversível tem de se
+                      distinguir do reversível antes do clique.
+                    */}
+                    {podeExcluir && (
+                      <Tooltip title="Excluir de vez">
+                        <IconButton
+                          size="small"
+                          className={classes.perigo}
+                          aria-label={`Excluir ${product.name}`}
+                          onClick={() => setExcluindo([product])}
+                        >
+                          <DeleteOutlineIcon fontSize="small" />
+                        </IconButton>
+                      </Tooltip>
+                    )}
                   </TableCell>
                 </TableRow>
               );
             })}
 
-            {loading && <TableRowSkeleton columns={7} />}
+            {loading && <TableRowSkeleton columns={colunas} />}
 
             {!loading && !products.length && (
               <EmptyState
-                colSpan={7}
+                colSpan={colunas}
                 icon={<Inventory2OutlinedIcon />}
                 title={
                   searchParam || belowMin

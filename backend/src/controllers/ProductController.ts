@@ -10,6 +10,7 @@ import {
   listMovements
 } from "../services/StockServices/ProductServices";
 import MoveStockService from "../services/StockServices/MoveStockService";
+import RemoverProdutosService from "../services/StockServices/RemoverProdutosService";
 import { statusQueDaBaixa } from "../services/StockServices/ConsumeServiceOrderStockService";
 import SearchProductsForAgentService from "../services/StockServices/SearchProductsForAgentService";
 
@@ -74,6 +75,33 @@ export const remove = async (req: Request, res: Response): Promise<Response> => 
   const product = await deactivateProduct(req.params.id, companyId);
 
   return res.status(200).json(product);
+};
+
+/*
+ * POST /products/delete — apaga de verdade, um ou vários.
+ *
+ * A tela manda sempre uma LISTA, inclusive quando é um item só: assim existe
+ * uma implementação única do que apagar leva junto. O `DELETE /products/:id`
+ * acima continua sendo o DESATIVAR — é outra intenção, e não se perde.
+ *
+ * Só admin, mesma régua de desativar: some do catálogo para a equipe toda, e
+ * aqui não tem volta.
+ */
+export const removeMany = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  if (req.user.profile !== "admin") {
+    throw new AppError("ERR_NO_PERMISSION", 403);
+  }
+
+  const { companyId } = req.user;
+  const resultado = await RemoverProdutosService({
+    ids: req.body?.ids,
+    companyId
+  });
+
+  return res.status(200).json(resultado);
 };
 
 // POST /products/:id/movements — entrada, saída ou ajuste de contagem

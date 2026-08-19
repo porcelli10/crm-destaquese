@@ -3253,13 +3253,62 @@ revertida (nada persistiu):
 
 ### Duas coisas que não são preferência
 
-- **Produto sai de circulação DESATIVADO, não apagado.** Ele aparece em O.S. e
-  movimentos antigos, e o `ON DELETE CASCADE` do movimento levaria o extrato
-  junto. Por isso o `DELETE /products/:id` desativa, e só admin.
+- **`DELETE /products/:id` DESATIVA, não apaga** — e continua sendo o caminho
+  recomendado: o produto aparece em O.S. e movimentos antigos. Apagar de
+  verdade existe desde 2026-08-19, por outra rota (ver a seção abaixo).
 - **`productId` no item da O.S. é opcional.** A oficina orça coisa fora do
   catálogo o tempo todo ("cola", "taxa de urgência"); exigir cadastro para orçar
   travaria o balcão. O `ProductPicker` é `freeSolo`, e digitar por cima **desfaz
   o vínculo** — manter o `productId` daria baixa numa peça que ninguém escolheu.
+
+### Excluir de verdade, um ou vários (2026-08-19)
+
+Caixa de seleção por linha na tela `/products` e ícone de lixeira ao lado do
+Desativar — os dois passam por **`POST /products/delete`** com uma lista de
+ids, mesmo quando é um item só. Duas implementações divergiriam justamente no
+que é silencioso (uma conferindo a compra e a outra não), e a divergência
+apareceria como "apaguei um a um e deu certo; em massa sumiu a compra".
+`RemoverProdutosService`, só admin, mesma régua do desativar.
+
+**O que vai junto, medido em produção em 2026-08-19** (5.065 produtos, 9.612
+movimentos, **zero** itens de O.S. com produto vinculado e **zero** itens de
+compra — hoje nada está preso):
+
+| Referência | FK | O que acontece |
+|---|---|---|
+| `StockMovements.productId` | `CASCADE` | o extrato do produto é apagado com ele |
+| `ServiceOrderItems.productId` | `SET NULL` | **a O.S. antiga continua legível** — a `description` é o que sai no PDF; perde só o custo que alimenta a Margem |
+| `PurchaseItems.productId` | `CASCADE` | apagaria a LINHA da compra — por isso não apaga (abaixo) |
+
+- **Produto citado numa compra NÃO é apagado.** O `CASCADE` levaria o item
+  junto e o total daquela compra deixaria de bater com a soma dos itens, em
+  silêncio, meses depois de alguém conferir a nota do fornecedor. Ele volta em
+  `bloqueados[]` com o motivo, e a tela escreve a frase. Como não há nenhum
+  item de compra na base, na prática o botão apaga tudo — a trava existe para
+  o dia em que houver.
+- **A resposta diz `apagados`, `bloqueados` e `naoEncontrados`.** Um "excluído
+  com sucesso" depois de o backend ter barrado metade leria como sucesso e
+  deixaria o lojista procurando o que mudou. Mesma régua do modelo de Kanban,
+  que relata `criadas` e `puladas`.
+- **Lista vazia é erro (400)**, não "apaguei zero": sucesso sem efeito esconde
+  o bug de quem chamou.
+- **A seleção morre ao mudar a busca ou o filtro.** Ela é feita olhando a
+  lista; ficar viva por trás de outra busca é o caminho para excluir o que não
+  se está vendo — e aqui não tem volta.
+- **O alcance é o que está carregado na tela** (o "selecionar todos" do
+  cabeçalho marca os que vieram, não os N do filtro). Foi decisão do Fabio em
+  2026-08-19: um botão que apaga 5.000 produtos que ninguém viu é diferente
+  demais de um que apaga os 20 da tela.
+- **O `companyId` entra na busca E no `destroy`.** Sem ele no segundo passo, o
+  id solto apagaria o catálogo de outra empresa.
+- **Produto que ainda existe no Minha Loja Conectada VOLTA** no próximo "Puxar
+  estoque agora": a sincronização cria o que não encontra pelo código. Apagar
+  aqui não apaga lá. Para sumir de vez, apague no sistema de origem também —
+  ou **desative**, que é estável: o `SincronizarEstoqueService` não escreve
+  `active` em lugar nenhum, então produto desativado não volta sozinho. (O job
+  das 3h não recria nada: ele só preenche outras unidades.)
+
+9 testes em `__tests__/RemoverProdutosService.spec.ts`.
 
 ### Os campos fiscais existem sem emissão
 
