@@ -5,6 +5,9 @@ import * as Sentry from "@sentry/node";
 
 import { getIO } from "../../libs/socket";
 import { logger } from "../../utils/logger";
+import parseIncomingMessage, {
+  MediaInfo
+} from "../../helpers/conteudoDaMensagemOficial";
 import Whatsapp from "../../models/Whatsapp";
 import Message from "../../models/Message";
 import CreateOrUpdateContactService from "../ContactServices/CreateOrUpdateContactService";
@@ -27,56 +30,6 @@ import DetectarOrigemDoLeadService from "../LeadOriginServices/DetectarOrigemDoL
 
 const publicFolder = path.resolve(__dirname, "..", "..", "..", "public");
 
-interface MediaInfo {
-  mediaType: string;
-  mediaId: string;
-  caption?: string;
-}
-
-/**
- * Extrai, do payload de uma mensagem recebida, o corpo textual e (se houver)
- * a referência da mídia a ser baixada.
- */
-const parseIncomingMessage = (
-  msg: any
-): { body: string; media?: MediaInfo } => {
-  switch (msg.type) {
-    case "text":
-      return { body: msg.text?.body || "" };
-    case "button":
-      return { body: msg.button?.text || "" };
-    case "interactive":
-      return {
-        body:
-          msg.interactive?.button_reply?.title ||
-          msg.interactive?.list_reply?.title ||
-          ""
-      };
-    case "image":
-    case "video":
-    case "audio":
-    case "document":
-    case "sticker": {
-      const payload = msg[msg.type];
-      return {
-        body: payload?.caption || "",
-        media: {
-          mediaType: msg.type === "sticker" ? "image" : msg.type,
-          mediaId: payload?.id,
-          caption: payload?.caption
-        }
-      };
-    }
-    case "location":
-      return {
-        body: `https://maps.google.com/maps?q=${msg.location?.latitude},${msg.location?.longitude}`
-      };
-    case "contacts":
-      return { body: JSON.stringify(msg.contacts) };
-    default:
-      return { body: "" };
-  }
-};
 
 /**
  * Baixa uma mídia recebida e salva na pasta public. Retorna o nome do arquivo.

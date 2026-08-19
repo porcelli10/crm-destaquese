@@ -1,0 +1,152 @@
+jest.mock("../../utils/logger", () => ({
+  __esModule: true,
+  logger: { warn: jest.fn(), info: jest.fn(), error: jest.fn() }
+}));
+
+import parseIncomingMessage from "../conteudoDaMensagemOficial";
+import { logger } from "../../utils/logger";
+
+const mock = (fn: any) => fn as jest.Mock;
+
+/*
+ * Nenhum tipo pode sair do parser com corpo vazio e em silêncio.
+ *
+ * Medido na produção em 2026-08-19: 200 mensagens recebidas em 24h (~4,7% de
+ * tudo que entra) eram gravadas sem corpo e sem mídia, em todas as 12 empresas
+ * do canal oficial. Viravam balão em branco, e o `default` não logava nada —
+ * por isso ninguém sabia sequer QUAL tipo era.
+ */
+
+beforeEach(() => jest.clearAllMocks());
+
+describe("os tipos que já funcionavam", () => {
+  it("texto", () => {
+    expect(parseIncomingMessage({ type: "text", text: { body: "oi" } }).body).toBe(
+      "oi"
+    );
+  });
+
+  it("mídia devolve a legenda E a referência do arquivo", () => {
+    const r = parseIncomingMessage({
+      type: "image",
+      image: { id: "abc", caption: "olha isto" }
+    });
+    expect(r.body).toBe("olha isto");
+    expect(r.media).toEqual(
+      expect.objectContaining({ mediaType: "image", mediaId: "abc" })
+    );
+  });
+
+  it("resposta de botão interativo", () => {
+    expect(
+      parseIncomingMessage({
+        type: "interactive",
+        interactive: { button_reply: { title: "Sim" } }
+      }).body
+    ).toBe("Sim");
+  });
+});
+
+describe("reação — o caso mais comum dos balões em branco", () => {
+  it("o emoji É o conteúdo", () => {
+    expect(
+      parseIncomingMessage({ type: "reaction", reaction: { emoji: "👍" } }).body
+    ).toBe("Reagiu com 👍");
+  });
+
+  it("emoji vazio quer dizer que a pessoa TIROU a reação", () => {
+    // A Meta manda o mesmo tipo para pôr e para tirar. Escrever "reagiu com"
+    // sem emoji deixaria a frase pela metade.
+    expect(
+      parseIncomingMessage({ type: "reaction", reaction: { emoji: "" } }).body
+    ).toBe("Removeu a reação");
+  });
+});
+
+describe("os outros tipos que a Cloud API manda", () => {
+  it("pedido pelo catálogo vira resumo, não o payload cru", () => {
+    expect(
+      parseIncomingMessage({
+        type: "order",
+        order: { product_items: [{}, {}, {}] }
+      }).body
+    ).toBe("Pedido pelo catálogo com 3 itens");
+  });
+
+  it("pedido de um item só concorda em número", () => {
+    expect(
+      parseIncomingMessage({ type: "order", order: { product_items: [{}] } }).body
+    ).toBe("Pedido pelo catálogo com 1 item");
+  });
+
+  it("aviso do sistema usa o texto da própria Meta", () => {
+    expect(
+      parseIncomingMessage({
+        type: "system",
+        system: { body: "O cliente mudou de número" }
+      }).body
+    ).toBe("O cliente mudou de número");
+  });
+
+  it("não suportado explica O PORQUÊ, quando a Meta manda", () => {
+    // Sem o motivo, o atendente vê "não suportada" e não sabe se perdeu algo
+    // importante.
+    const r = parseIncomingMessage({
+      type: "unsupported",
+      errors: [
+        {
+          title: "Message type unknown",
+          error_data: { details: "Message type is currently not supported." }
+        }
+      ]
+    });
+    expect(r.body).toContain("Message type is currently not supported.");
+  });
+});
+
+describe("o tipo desconhecido NUNCA passa calado", () => {
+  it("devolve texto em vez de corpo vazio", () => {
+    const r = parseIncomingMessage({ type: "coisa_nova", id: "wamid.X" });
+
+    expect(r.body).not.toBe("");
+    expect(r.body).toContain("coisa_nova");
+  });
+
+  it("loga o tipo, o id e o payload — é o que torna o próximo descobrível", () => {
+    parseIncomingMessage({ type: "coisa_nova", id: "wamid.X", algo: 1 });
+
+    expect(logger.warn).toHaveBeenCalledTimes(1);
+    const aviso = String(mock(logger.warn).mock.calls[0][0]);
+    expect(aviso).toContain("coisa_nova");
+    expect(aviso).toContain("wamid.X");
+  });
+
+  it("corta o payload — um log não pode virar despejo", () => {
+    parseIncomingMessage({ type: "x", id: "1", lixo: "y".repeat(5000) });
+    expect(String(mock(logger.warn).mock.calls[0][0]).length).toBeLessThan(900);
+  });
+
+  it("NENHUM tipo conhecido devolve corpo vazio", () => {
+    // A regra que resume o defeito inteiro. Se alguém acrescentar um `case`
+    // que devolve "", este teste avisa antes de virar balão em branco.
+    const casos = [
+      { type: "text", text: { body: "a" } },
+      { type: "button", button: { text: "b" } },
+      { type: "interactive", interactive: { list_reply: { title: "c" } } },
+      { type: "location", location: { latitude: 1, longitude: 2 } },
+      { type: "contacts", contacts: [{ name: {} }] },
+      { type: "reaction", reaction: { emoji: "❤️" } },
+      { type: "order", order: { product_items: [] } },
+      { type: "system", system: {} },
+      { type: "unsupported", errors: [] }
+    ];
+
+    casos.forEach(msg => {
+      const r = parseIncomingMessage(msg);
+      expect({ tipo: msg.type, vazio: r.body === "" }).toEqual({
+        tipo: msg.type,
+        vazio: false
+      });
+    });
+  });
+});

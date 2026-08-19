@@ -1,0 +1,147 @@
+import { logger } from "../utils/logger";
+
+/**
+ * O que uma mensagem recebida pelo canal oficial mostra na conversa.
+ *
+ * ## Nenhum tipo pode sair daqui com corpo vazio e em silêncio
+ *
+ * O `default` devolvia `{ body: "" }` sem logar nada, e a mensagem era gravada
+ * assim mesmo: **balão em branco no meio da conversa**, sem rastro em lugar
+ * nenhum. Medido na produção em 2026-08-19: **200 mensagens recebidas em 24h**
+ * (~4,7% de tudo que entra), em TODAS as 12 empresas do canal oficial, e o
+ * mesmo percentual todos os dias da semana anterior.
+ *
+ * O padrão delas denuncia o que são: **60% chegam logo depois de uma mensagem
+ * NOSSA, com mediana de 11,7 segundos**. É o cliente vendo a mensagem e tocando
+ * no 👍 — a Cloud API manda isso como `type: "reaction"`, que não estava aqui.
+ *
+ * Havia uma assimetria que ajudou a esconder: o caminho do ECO da Coexistência
+ * avisa no log quando o tipo não tem conteúdo aproveitável; o caminho de
+ * ENTRADA gravava calado.
+ *
+ * Por isso o `default` agora **loga o tipo e o payload**. Mesmo que a lista
+ * abaixo esteja incompleta, o próximo tipo desconhecido aparece no log em
+ * minutos, em vez de virar mais um balão em branco por meses.
+ *
+ * ## Por que mora em `helpers/` e não no webhook
+ *
+ * É regra pura, sem banco e sem rede. Dentro do `HandleOfficialWebhook` ela
+ * arrastava o módulo inteiro (socket, config de auth, models) para dentro do
+ * teste — tanto que o spec do `GravarMensagemDoHistorico` já mocka aquele
+ * arquivo inteiro para não carregá-lo.
+ *
+ * **`GravarMensagemDoHistorico` continua com o parser DELE**, de propósito: o
+ * histórico da Coexistência traz `media_placeholder` e outras formas que só
+ * existem lá. Juntar os dois faria uma mudança para o histórico mudar a
+ * conversa ao vivo.
+ */
+
+export interface MediaInfo {
+  mediaType: string;
+  mediaId: string;
+  caption?: string;
+}
+
+export interface ConteudoRecebido {
+  body: string;
+  media?: MediaInfo;
+}
+
+const parseIncomingMessage = (msg: any): ConteudoRecebido => {
+  switch (msg.type) {
+    case "text":
+      return { body: msg.text?.body || "" };
+    case "button":
+      return { body: msg.button?.text || "" };
+    case "interactive":
+      return {
+        body:
+          msg.interactive?.button_reply?.title ||
+          msg.interactive?.list_reply?.title ||
+          ""
+      };
+    case "image":
+    case "video":
+    case "audio":
+    case "document":
+    case "sticker": {
+      const payload = msg[msg.type];
+      return {
+        body: payload?.caption || "",
+        media: {
+          mediaType: msg.type === "sticker" ? "image" : msg.type,
+          mediaId: payload?.id,
+          caption: payload?.caption
+        }
+      };
+    }
+    case "location":
+      return {
+        body: `https://maps.google.com/maps?q=${msg.location?.latitude},${msg.location?.longitude}`
+      };
+    case "contacts":
+      return { body: JSON.stringify(msg.contacts) };
+
+    /*
+     * Reação. O emoji É o conteúdo — sem isto vira balão em branco, e é o
+     * caso mais comum de todos.
+     *
+     * Emoji vazio quer dizer que a pessoa TIROU a reação; a Meta manda o mesmo
+     * tipo para pôr e para tirar. Escrever "reagiu com" sem emoji deixaria a
+     * frase pela metade.
+     */
+    case "reaction":
+      return {
+        body: msg.reaction?.emoji
+          ? `Reagiu com ${msg.reaction.emoji}`
+          : "Removeu a reação"
+      };
+
+    /*
+     * Pedido pelo catálogo do WhatsApp. Só o resumo: o payload traz a lista de
+     * produtos, e despejá-la crua encheria o balão.
+     */
+    case "order": {
+      const itens = msg.order?.product_items?.length || 0;
+      return {
+        body: `Pedido pelo catálogo com ${itens} ${
+          itens === 1 ? "item" : "itens"
+        }`
+      };
+    }
+
+    // Aviso da própria plataforma (o cliente trocou de número, por exemplo).
+    case "system":
+      return { body: msg.system?.body || "Aviso do WhatsApp" };
+
+    /*
+     * A própria Meta dizendo que não sabe entregar aquele tipo. O motivo vem
+     * em `errors[]` e é o que explica ao atendente por que a conversa tem um
+     * buraco — sem ele, a pessoa vê "não suportada" e não sabe se perdeu algo
+     * importante.
+     */
+    case "unsupported": {
+      const motivo =
+        msg.errors?.[0]?.error_data?.details || msg.errors?.[0]?.title;
+      return {
+        body: motivo
+          ? `Mensagem não suportada pelo WhatsApp Business: ${motivo}`
+          : "Mensagem não suportada pelo WhatsApp Business"
+      };
+    }
+
+    default:
+      // NUNCA em silêncio. Foi o silêncio daqui que deixou 200 balões em
+      // branco por dia passarem despercebidos por meses.
+      logger.warn(
+        `[oficial] tipo de mensagem recebida não tratado: "${
+          msg.type
+        }" (id ${msg.id}). Payload: ${JSON.stringify(msg).slice(0, 600)}`
+      );
+      return {
+        body: `Mensagem de tipo "${msg.type}" ainda não exibida pelo CRM`
+      };
+  }
+};
+
+export default parseIncomingMessage;
