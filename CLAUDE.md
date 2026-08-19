@@ -2040,6 +2040,26 @@ escreve).
   dezenas de grupos que já têm caminho próprio e vivo. O **backfill**, esse,
   varre tudo: a conversa veio do CRM antigo, mas o lead veio do mesmo anúncio.
 
+### A consulta quebrou DUAS vezes no deploy, e nenhuma das duas dá erro antes
+
+Vale para qualquer SQL cru deste projeto, não só para esta tela.
+
+1. **`[[:space:]]` casa com o `:nome` que o Sequelize troca por replacement.**
+   A classe POSIX é a escolha natural para não depender de escape de barra — e
+   a chamada morre com _"Named parameter :space has no value in the given
+   object"_. Não aparece em `tsc`, não aparece em teste com model mockado, e
+   **não aparece rodando a consulta no `psql`**: o problema não é do Postgres,
+   é do caminho até ele.
+2. **`'\s+'` com uma barra só, dentro de template literal, vira `'s+'`.** O
+   JavaScript descarta a barra de um escape que não conhece. Esse é pior,
+   porque **não falha**: passaria a colapsar sequências da LETRA s ("asssim" →
+   "asim") e marcador nenhum casaria com ele mesmo, sem uma linha de log. O
+   correto é `'\\s+'`.
+
+Os testes de `__tests__/SqlDosMarcadores.spec.ts` olham a **string passada ao
+driver**, não o resultado — inclusive uma regra geral: todo `:nome` que sobrar
+na consulta tem de ter valor em `replacements`.
+
 ### O que este caminho NÃO faz
 
 - **Não é infalível.** O cliente pode apagar o texto antes de enviar. Quanto
