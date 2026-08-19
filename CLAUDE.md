@@ -4052,9 +4052,46 @@ Equipe, todos com atendente.
   comparando `Messages.createdAt` com `Tickets.updatedAt`. Nenhuma resposta do
   robô depois de a equipe assumir.
 
-**Em aberto:** nada impede o reacúmulo. Ou o `ClosedAllOpenTickets` passa a
-varrer `pending` também (com o `expiresTicket` ligado), ou a limpeza segue
-manual, rodando o script quando incomodar.
+#### O FixIA passou a se limpar sozinho (2026-08-19)
+
+`ClosedAllOpenTickets` agora varre **`pending` além de `open`**, e o prazo da
+conexão 19 (IBTECH) foi ligado em **2880 minutos (48h)**. Nas outras 12
+conexões `expiresTicket` continua **0**, ou seja, desligado — a mudança não
+altera empresa nenhuma sem que alguém preencha o campo.
+
+**O prazo é em MINUTOS.** É o que a tela sempre prometeu; o comentário no
+código dizia "tempo em horas" enquanto fazia `setMinutes`, e quem configurasse
+pela doc erraria por 60x — para o lado de fechar conversa viva. O rótulo também
+mudou de "Encerrar chats abertos" para "Encerrar atendimentos parados", porque
+agora não é só `open`.
+
+**A régua é inatividade, não quem falou por último.** A versão anterior exigia
+`ticket.fromMe` e, em `pending`, isso não fecharia quase nada: o que entope a
+fila são despedidas do cliente ("Ok, obrigado", "Deus abençoe") que ninguém
+encerrou, e nelas quem falou por último foi ele.
+
+Três defeitos que apareceram ao ler o job para mexer nele — todos silenciosos:
+
+1. **Fechava com `ticket.update` cru, então `ticket.closed` nunca saía.** O
+   agente de IA ficava **pausado para sempre** nos atendimentos que o job
+   encerrava: o cliente voltava a escrever e não recebia resposta de ninguém.
+   Hoje passa pelo `UpdateTicketService`. Provado no primeiro ciclo real: 4
+   fechamentos, 4 eventos `ticket.closed`.
+2. **O socket ia para `io.to("open")`**, que não é sala de ninguém (o padrão é
+   `company-<id>-<status>`) — o card só sumia da tela no F5.
+3. **`forEach(async …)` não espera nada**: todos os fechamentos disparavam de
+   uma vez, cada um com consulta, envio e webhook. Virou laço sequencial.
+
+**Sem conexão com prazo, o job sai antes de tocar em `Tickets`.** Ele roda de
+minuto em minuto para TODAS as empresas; sem esse atalho, passaria a varrer
+atendimento de 13 conexões a cada 60 segundos para não fazer nada.
+
+Primeiro ciclo real, medido: previa 0 `open` e 4 `pending`, e foi exatamente
+isso — sem nenhuma mensagem enviada a cliente (as conexões não têm
+`expiresInactiveMessage`, `complationMessage` nem avaliação).
+
+10 testes em `__tests__/wbotClosedTickets.spec.ts`.
+
 
 #### O que sobra em FixIA é o que deve sobrar
 
