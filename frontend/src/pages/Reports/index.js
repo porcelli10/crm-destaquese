@@ -36,7 +36,7 @@ import {
   formatDateTime,
 } from "../../helpers/reports";
 
-const COLUMNS = 9;
+const COLUMNS = 10;
 
 const defaultFilters = () => ({
   // Mês corrente: é o recorte que o gestor pede primeiro, e evita abrir a tela
@@ -49,6 +49,7 @@ const defaultFilters = () => ({
   queues: [],
   users: [],
   whatsapps: [],
+  closeReasons: [],
 });
 
 const useStyles = makeStyles((theme) => ({
@@ -119,6 +120,7 @@ const Reports = () => {
           queueIds: applied.queues.map((queue) => queue.id),
           userIds: applied.users.map((user) => user.id),
           whatsappIds: applied.whatsapps.map((whatsApp) => whatsApp.id),
+          closeReasonIds: applied.closeReasons.map((reason) => reason.id),
           pageNumber,
         },
       });
@@ -178,6 +180,7 @@ const Reports = () => {
     applied.queues.length > 0 ||
     applied.users.length > 0 ||
     applied.whatsapps.length > 0 ||
+    applied.closeReasons.length > 0 ||
     !!applied.status;
 
   return (
@@ -211,7 +214,7 @@ const Reports = () => {
 
         <Summary summary={summary} />
 
-        <Charts charts={charts} />
+        <Charts charts={charts} summary={summary} />
 
         <Paper className={classes.mainPaper} variant="outlined">
         <Table size="small">
@@ -223,6 +226,7 @@ const Reports = () => {
               <TableCell>Atendido por</TableCell>
               <TableCell>Etiquetas</TableCell>
               <TableCell>Situação</TableCell>
+              <TableCell>Motivo</TableCell>
               <TableCell align="center">Aberto em</TableCell>
               <TableCell align="center">1ª resposta</TableCell>
               <TableCell align="center">Última msg.</TableCell>
@@ -276,6 +280,28 @@ const Reports = () => {
                     style={{ backgroundColor: statusColor(row.status) }}
                   />
                   {statusLabel(row.status)}
+                </TableCell>
+                {/* O motivo vem da FOTOGRAFIA guardada no atendimento, não de
+                    um join: renomear o motivo depois não reescreve o que já foi
+                    fechado. A observação é do atendente e não entra em conta
+                    nenhuma — por isso aparece como texto secundário, não como
+                    coluna própria. */}
+                <TableCell className={classes.contactCell}>
+                  {row.closeReason ? (
+                    <>
+                      <div>{row.closeReason}</div>
+                      {row.closeNote && (
+                        <div
+                          className={classes.contactNumber}
+                          title={row.closeNote}
+                        >
+                          {row.closeNote}
+                        </div>
+                      )}
+                    </>
+                  ) : (
+                    <span className={classes.muted}>—</span>
+                  )}
                 </TableCell>
                 <TableCell align="center">
                   {formatDateTime(row.createdAt)}

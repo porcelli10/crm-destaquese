@@ -1504,6 +1504,144 @@ comportamento certo para foto que não existe.
 
 ---
 
+## Por que o atendimento foi finalizado (2026-08-19)
+
+Clicar em **Finalizar** abre um modal que pergunta o motivo. O atendente
+escolhe um item da lista da empresa e pode escrever uma observação; o motivo
+vira coluna, filtro e gráfico nos Relatórios.
+
+São **dois** botões de finalizar, e os dois passam pelo mesmo modal
+(`components/TicketCloseModal`): o vermelho no card da lista
+(`TicketListItemCustom`) e o ícone verde de check no cabeçalho da conversa
+(`TicketActionButtonsCustom`). O modal **só coleta** — quem manda o
+`PUT /tickets/:id` continua sendo cada um deles, porque os corpos são
+diferentes de verdade (o do card leva a fila; o do cabeçalho zera a
+integração). Um modal que fizesse a requisição sozinho obrigaria a unificar
+aqueles dois corpos.
+
+### Lista cadastrada, não texto livre
+
+Decisão do Fabio em 2026-08-19. Texto livre puro não agrupa: vinte jeitos de
+escrever "resolvido" não viram número nenhum, e aí o dado é coletado e o
+relatório continua sem responder nada. A lista fechada é o que faz somar; a
+observação livre fica ao lado, para o que a lista não cobre — e **não entra em
+contagem nenhuma**, de propósito.
+
+A lista é **por empresa** (`TicketCloseReasons`) e não fixa no código porque o
+vocabulário muda com o ramo: uma assistência fecha por "Orçamento recusado" e
+"Aparelho retirado", uma operação de vendas por "Comprou" e "Sem interesse".
+
+Cadastro em **Configurações › Motivos de finalização**
+(`components/Settings/CloseReasonsManager`), aba própria e não item novo na
+sidebar: é configuração que se toca uma vez, e a aba de Opções já é uma parede
+de interruptores. Com a lista vazia há um botão **"Usar motivos sugeridos"** que
+cria seis de uma vez — mesma ideia dos modelos de pipeline do Kanban, e pelo
+mesmo motivo: cada cliente novo digitaria as mesmas frases à mão.
+
+### A exigência é VAZIA enquanto não houver motivo cadastrado
+
+Exigir nasce **ligado** (`Settings.closeReasonRequired`, ausente = ligado) e o
+interruptor por empresa desliga — motivo opcional na prática vira motivo vazio.
+
+Mas a exigência só passa a valer quando existe **ao menos um motivo ativo**.
+Sem essa condição, o sistema subiria com o interruptor ligado, nenhuma empresa
+com lista montada, e **ninguém conseguiria finalizar atendimento nenhum** — a
+fila inteira travada por uma configuração que ainda não existia. Assim que o
+admin cadastra o primeiro motivo, a exigência liga sozinha.
+
+Quem decide isso é o servidor, e a rota devolve a lista e o `required` **na
+mesma resposta** (`GET /ticket-close-reasons`): a régua tem três partes
+(interruptor, lista não vazia, haver uma pessoa por trás da ação) e calcular
+isso na tela faria ela existir em dois lugares. No dia em que discordassem, o
+atendente veria um botão travado sem saber por quê.
+
+### A exigência só alcança quem apertou o botão
+
+`actionUserId` só existe no `PUT /tickets/:id` vindo do painel. O fechamento
+automático por inatividade, o typebot, o webhook de automação e os scripts de
+manutenção chamam o `UpdateTicketService` sem ele — exigir motivo deles
+derrubaria a limpeza da fila **ticket a ticket**, com o erro no log e a fila
+crescendo. Motivo é uma pergunta que só faz sentido para uma pessoa.
+
+### A validação fica FORA do `try` — e esse é o ponto
+
+`ResolverMotivoDeFinalizacaoService` é chamado antes do `try` do
+`UpdateTicketService`. Aquele `catch` loga e devolve `undefined`: um `AppError`
+que caísse nele viraria um **500 sem explicação** no painel, com o atendimento
+não finalizado e ninguém sabendo que faltou o motivo. Fora do `try`, o erro
+sobe inteiro e a tela mostra a frase.
+
+Pelo mesmo motivo o modal **não fecha na falha**: os dois botões devolvem se
+deu certo, e só o sucesso fecha. Fechando sempre, o atendente veria a tela
+mudar e acreditaria ter finalizado um atendimento que continua aberto.
+
+### O motivo é gravado ANTES do resto do ramo de fechamento
+
+Com a avaliação ligada (`userRating`), o `UpdateTicketService` manda a pergunta
+ao cliente e **retorna** — o ticket só vira `closed` quando a nota chegar, por
+outro caminho (`handleRating`, que usa `ticket.update` cru). Gravando o motivo
+junto do status lá embaixo, toda empresa com avaliação perderia o motivo em
+silêncio.
+
+### Três colunas, e cada uma responde uma pergunta
+
+| Coluna | O que é |
+|---|---|
+| `Tickets.closeReasonId` | o vínculo — é por ele que o relatório filtra e agrupa |
+| `Tickets.closeReason` | o nome **copiado** no instante do fechamento |
+| `Tickets.closeNote` | a observação de quem fechou |
+
+- **Agrupar pelo texto racharia o gráfico.** Corrigir uma digitação no cadastro
+  faria a mesma coisa virar duas barras. Agrupando pelo vínculo e rotulando com
+  o nome atual, a correção junta o histórico numa linha só.
+- **A fotografia existe pela razão oposta**, a mesma de `TicketOrigins`:
+  renomear ou desativar o motivo amanhã não pode reescrever o que já foi
+  fechado. O atendimento continua legível por si só.
+- **A observação não entra em conta nenhuma.** Ela aparece como texto
+  secundário na coluna do relatório, nunca como agrupamento.
+
+### Não existe apagar motivo — só desativar
+
+Mesma régua de `Products`. Apagar zeraria o `closeReasonId` dos atendimentos já
+fechados por ele (a FK é `SET NULL`), e aí o gráfico continuaria mostrando a
+barra — o nome está copiado na linha — mas **o filtro devolveria vazio**.
+Desativado some do modal de finalizar e continua explicando o passado; o filtro
+do relatório carrega os desativados junto (`?all=true`) justamente para a barra
+poder ser aberta.
+
+### O gráfico vem com a cobertura colada
+
+"N de M atendimentos finalizados no período têm motivo registrado". Sem isso, a
+maior barra se lê como "o que mais acontece" quando pode ser só o pedaço que
+alguém preencheu — e tudo que foi fechado antes desta tela existir não tem
+motivo nenhum. Mesma régua do aviso de cobertura no relatório de Margem.
+
+### Detalhes que não são preferência
+
+- **O modal zera a cada abertura.** Reaproveitar a escolha anterior carimbaria
+  no próximo atendimento o motivo do ticket passado.
+- **A opção "Sem motivo" só aparece quando o motivo é opcional.** Numa lista
+  obrigatória ela seria uma forma de escolher nada com o campo parecendo
+  preenchido.
+- **O `companyId` entra na BUSCA do motivo**, não numa checagem depois: sem
+  ele, um id solto carimbaria no atendimento o motivo cadastrado por outro
+  cliente do CRM.
+- **Motivo desativado é recusado na finalização**, senão o admin tira um da
+  lista e ele volta a aparecer pela via do id.
+- **A observação é cortada em 1000 caracteres, não recusada.** Texto comprido é
+  incômodo; atendimento preso por causa de um comentário é pior.
+- **Nome repetido é recusado com mensagem, e o índice único é a trava final**:
+  dois cliques simultâneos passariam os dois pela consulta. A comparação ignora
+  maiúscula e espaço, e é feita em memória — `iLike` trataria `%` e `_` como
+  curinga, e um motivo chamado "50% à vista" casaria com meia lista.
+- **`components/TicketActionButtons` (sem "Custom") continua morto.** Ele também
+  finaliza, mas nenhum arquivo o importa — o `Ticket` importa o Custom com esse
+  apelido. Não foi tocado; se um dia voltar a ser usado, precisa do modal.
+
+15 testes em
+`services/TicketCloseReasonServices/__tests__/ResolverMotivoDeFinalizacaoService.spec.ts`
+e `TicketServices/__tests__/UpdateTicketService.motivo.spec.ts`.
+
 ## Filtrar a lista por atendente (2026-08-19)
 
 O seletor de atendente fica numa faixa abaixo da barra de opções da lista de

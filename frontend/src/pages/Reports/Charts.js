@@ -84,7 +84,7 @@ const Panel = ({ title, subtitle, empty, children }) => {
   );
 };
 
-const Charts = ({ charts }) => {
+const Charts = ({ charts, summary }) => {
   const theme = useTheme();
   const dark = theme.palette.type === "dark";
   // O recharts é SVG solto, fora do makeStyles: as cores têm de vir em mão.
@@ -101,6 +101,13 @@ const Charts = ({ charts }) => {
   const byTag = charts?.byTag || [];
   const topTags = byTag.slice(0, TAG_LIMIT);
   const byAd = (charts?.byAd || []).slice(0, TAG_LIMIT);
+  const byCloseReason = charts?.byCloseReason || [];
+
+  // A cobertura vai colada ao gráfico. Sem ela, a maior barra se lê como "o
+  // que mais acontece" quando pode ser só o pedaço que alguém preencheu — foi
+  // por isso que o relatório de margem também mostra a dele.
+  const finalizados = summary?.closed ?? 0;
+  const comMotivo = summary?.closedWithReason ?? 0;
 
   const tooltipStyle = {
     backgroundColor: theme.palette.superficie,
@@ -203,6 +210,58 @@ const Charts = ({ charts }) => {
                   />
                 ))}
               </Bar>
+            </BarChart>
+          </ResponsiveContainer>
+        </Panel>
+      </Grid>
+
+      <Grid item xs={12}>
+        <Panel
+          title="Motivos de finalização"
+          subtitle={
+            finalizados
+              ? `${comMotivo} de ${finalizados} atendimentos finalizados no período têm motivo registrado. O que foi fechado sem motivo (ou antes desta tela existir) fica de fora do gráfico.`
+              : "Por que os atendimentos terminaram. O motivo é escolhido por quem finaliza, na lista cadastrada em Configurações."
+          }
+          empty={!byCloseReason.length}
+        >
+          <ResponsiveContainer
+            width="100%"
+            height={Math.max(160, byCloseReason.length * 42)}
+          >
+            <BarChart
+              data={byCloseReason}
+              layout="vertical"
+              margin={{ top: 4, right: 16, left: 8, bottom: 0 }}
+            >
+              <CartesianGrid stroke={grid} horizontal={false} />
+              <XAxis
+                type="number"
+                allowDecimals={false}
+                tick={{ fill: axis, fontSize: 12 }}
+                stroke={grid}
+              />
+              <YAxis
+                type="category"
+                dataKey="name"
+                width={220}
+                tick={{ fill: axis, fontSize: 12 }}
+                stroke={grid}
+              />
+              <Tooltip
+                contentStyle={tooltipStyle}
+                cursor={{ fill: dark ? "#ffffff10" : "#682EE30D" }}
+                formatter={(value) => [
+                  `${value} atendimento${value === 1 ? "" : "s"}`,
+                  "Finalizados"
+                ]}
+              />
+              <Bar
+                dataKey="total"
+                name="Finalizados"
+                fill={acento}
+                radius={[0, 4, 4, 0]}
+              />
             </BarChart>
           </ResponsiveContainer>
         </Panel>

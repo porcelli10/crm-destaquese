@@ -189,3 +189,188 @@ const CloseReasonsManager = () => {
   };
 
   const ativos = reasons.filter((reason) => reason.active);
+
+  return (
+    <div className={classes.raiz}>
+      <Typography className={classes.legenda}>
+        Ao finalizar um atendimento o atendente escolhe um destes motivos e pode
+        escrever uma observação. É por essa lista que o relatório soma: texto
+        livre não agrupa, e vinte jeitos de escrever "resolvido" não viram
+        número nenhum.
+      </Typography>
+
+      <FormControlLabel
+        control={
+          <Switch
+            color="primary"
+            checked={exigir}
+            disabled={carregando}
+            onChange={(e) => handleExigir(e.target.checked)}
+          />
+        }
+        label="Exigir motivo ao finalizar"
+      />
+
+      <Typography className={classes.aviso}>
+        {exigir
+          ? ativos.length
+            ? "Sem escolher um motivo, o botão de finalizar fica bloqueado."
+            : "A exigência só passa a valer quando houver ao menos um motivo ativo — até lá o atendimento é finalizado sem motivo, para ninguém ficar com a fila travada."
+          : "O motivo aparece no modal, mas o atendente pode finalizar sem escolher."}
+      </Typography>
+
+      <Divider className={classes.divisor} />
+
+      <div className={classes.linhaDeCadastro}>
+        <TextField
+          fullWidth
+          size="small"
+          variant="outlined"
+          label="Novo motivo"
+          placeholder="Ex.: Aparelho retirado"
+          value={novo}
+          onChange={(e) => setNovo(e.target.value)}
+          onKeyPress={(e) => {
+            if (e.key === "Enter") handleAdicionar();
+          }}
+          InputLabelProps={{ shrink: true }}
+        />
+        <ButtonWithSpinner
+          loading={salvando}
+          variant="contained"
+          color="primary"
+          onClick={handleAdicionar}
+          disabled={!novo.trim()}
+        >
+          Adicionar
+        </ButtonWithSpinner>
+      </div>
+
+      <Table size="small">
+        <TableHead>
+          <TableRow>
+            <TableCell>Motivo</TableCell>
+            <TableCell align="center">Aparece no modal</TableCell>
+            <TableCell align="center">Renomear</TableCell>
+          </TableRow>
+        </TableHead>
+        <TableBody>
+          {reasons.map((reason) => (
+            <TableRow
+              key={reason.id}
+              className={reason.active ? undefined : classes.inativa}
+            >
+              <TableCell>
+                {emEdicao === reason.id ? (
+                  <TextField
+                    autoFocus
+                    fullWidth
+                    size="small"
+                    variant="outlined"
+                    value={nomeEditado}
+                    onChange={(e) => setNomeEditado(e.target.value)}
+                    onKeyPress={(e) => {
+                      if (e.key === "Enter") handleRenomear(reason);
+                    }}
+                  />
+                ) : (
+                  reason.name
+                )}
+              </TableCell>
+              <TableCell align="center">
+                {/* Desativar é o mais perto de apagar que existe aqui, e é de
+                    propósito: o motivo continua explicando os atendimentos que
+                    já foram fechados por ele, inclusive no filtro do
+                    relatório. */}
+                <Tooltip
+                  title={
+                    reason.active
+                      ? "Tirar da lista de finalização (o histórico não muda)"
+                      : "Voltar a oferecer este motivo"
+                  }
+                >
+                  <span>
+                    <Switch
+                      color="primary"
+                      size="small"
+                      checked={reason.active}
+                      onChange={(e) => handleAtivo(reason, e.target.checked)}
+                      inputProps={{ "aria-label": `Ativar ${reason.name}` }}
+                    />
+                  </span>
+                </Tooltip>
+              </TableCell>
+              <TableCell align="center">
+                {emEdicao === reason.id ? (
+                  <>
+                    <Tooltip title="Salvar">
+                      <IconButton
+                        size="small"
+                        aria-label="Salvar nome"
+                        onClick={() => handleRenomear(reason)}
+                      >
+                        <CheckOutlinedIcon fontSize="small" />
+                      </IconButton>
+                    </Tooltip>
+                    <Tooltip title="Cancelar">
+                      <IconButton
+                        size="small"
+                        aria-label="Cancelar edição"
+                        onClick={() => setEmEdicao(null)}
+                      >
+                        <CloseOutlinedIcon fontSize="small" />
+                      </IconButton>
+                    </Tooltip>
+                  </>
+                ) : (
+                  <Tooltip title="Renomear">
+                    <IconButton
+                      size="small"
+                      aria-label={`Renomear ${reason.name}`}
+                      onClick={() => {
+                        setEmEdicao(reason.id);
+                        setNomeEditado(reason.name);
+                      }}
+                    >
+                      <EditOutlinedIcon fontSize="small" />
+                    </IconButton>
+                  </Tooltip>
+                )}
+              </TableCell>
+            </TableRow>
+          ))}
+
+          {!carregando && reasons.length === 0 && (
+            <TableRow>
+              <TableCell colSpan={3} className={classes.vazio}>
+                <div style={{ marginBottom: 12 }}>
+                  Nenhum motivo cadastrado. Comece pelos mais comuns e ajuste
+                  depois ao vocabulário da operação.
+                </div>
+                <Button
+                  variant="outlined"
+                  color="primary"
+                  onClick={handleSugestoes}
+                  disabled={salvando}
+                >
+                  Usar motivos sugeridos
+                </Button>
+              </TableCell>
+            </TableRow>
+          )}
+        </TableBody>
+      </Table>
+
+      {/* Renomear NÃO reescreve o passado: o atendimento guarda o nome copiado
+          no instante do fechamento. O relatório, esse, agrupa pelo vínculo,
+          então corrigir uma digitação junta as duas grafias numa barra só. */}
+      <Typography className={classes.aviso} style={{ marginTop: 16 }}>
+        Renomear um motivo corrige o nome no relatório e junta o histórico dele
+        na mesma linha. Os atendimentos já finalizados continuam mostrando o
+        nome que tinham na hora do fechamento.
+      </Typography>
+    </div>
+  );
+};
+
+export default CloseReasonsManager;

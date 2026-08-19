@@ -11,6 +11,7 @@ import CompaniesManager from "../../components/CompaniesManager";
 import PlansManager from "../../components/PlansManager";
 import HelpsManager from "../../components/HelpsManager";
 import Options from "../../components/Settings/Options";
+import CloseReasonsManager from "../../components/Settings/CloseReasonsManager";
 
 import { i18n } from "../../translate/i18n.js";
 import { toast } from "react-toastify";
@@ -165,6 +166,10 @@ const SettingsCustom = () => {
           className={classes.tab}
         >
           <Tab label={i18n.t("settings.tabs.options")} value={"options"} />
+          {/* A lista de motivos e o interruptor que a torna obrigatória. Ficam
+              juntos numa aba própria porque a exigência não faz sentido sem a
+              lista — e a aba de Opções já é uma parede de interruptores. */}
+          <Tab label="Motivos de finalização" value={"closeReasons"} />
           {schedulesEnabled && <Tab label={i18n.t("settings.tabs.schedules")} value={"schedules"} />}
           {isSuper() ? <Tab label={i18n.t("settings.tabs.companies")} value={"companies"} /> : null}
           {isSuper() ? <Tab label={i18n.t("settings.tabs.plans")} value={"plans"} /> : null}
@@ -218,6 +223,13 @@ const SettingsCustom = () => {
               </TabPanel>
             )}
           />
+          <TabPanel
+            className={classes.container}
+            value={tab}
+            name={"closeReasons"}
+          >
+            <CloseReasonsManager />
+          </TabPanel>
           <TabPanel className={classes.container} value={tab} name={"options"}>
             <Options
               settings={settings}

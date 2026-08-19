@@ -1635,6 +1635,13 @@ const messages = {
         ERR_USER_CREATION_DISABLED:
             "A criação do usuário foi desabilitada pelo administrador.",
         ERR_NO_PERMISSION: "Você não tem permissão para acessar este recurso.",
+        ERR_CLOSE_REASON_REQUIRED:
+            "Escolha o motivo para finalizar o atendimento.",
+        ERR_CLOSE_REASON_NOT_FOUND: "Motivo de finalização não encontrado.",
+        ERR_CLOSE_REASON_INACTIVE:
+            "Esse motivo foi desativado. Escolha outro da lista.",
+        ERR_CLOSE_REASON_NAME_REQUIRED: "Dê um nome ao motivo.",
+        ERR_CLOSE_REASON_DUPLICATED: "Já existe um motivo com esse nome.",
         ERR_HISTORY_SYNC_NOT_AVAILABLE:
             "Não é possível importar o histórico desta conexão agora.",
         ERR_HISTORY_ALREADY_IMPORTED:

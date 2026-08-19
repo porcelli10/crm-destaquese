@@ -85,17 +85,23 @@ const Filters = ({ values, onChange }) => {
   const [tags, setTags] = useState([]);
   const [queues, setQueues] = useState([]);
   const [users, setUsers] = useState([]);
+  const [closeReasons, setCloseReasons] = useState([]);
 
   useEffect(() => {
     const loadOptions = async () => {
       try {
-        const [tagList, queueList, userList] = await Promise.all([
+        const [tagList, queueList, userList, reasonList] = await Promise.all([
           api.get("/tags/list"),
           api.get("/queue"),
           api.get("/users/list"),
+          // Inclui os DESATIVADOS: eles saíram do modal de finalizar, mas
+          // continuam explicando meses de atendimento — sem eles no filtro, a
+          // barra do gráfico não teria como ser aberta.
+          api.get("/ticket-close-reasons", { params: { all: true } }),
         ]);
         setTags(tagList.data || []);
         setQueues(queueList.data || []);
+        setCloseReasons(reasonList.data?.reasons || []);
         setUsers(
           (userList.data || []).map((user) => ({
             id: user.id,
@@ -188,13 +194,23 @@ const Filters = ({ values, onChange }) => {
           </TextField>
         </Grid>
 
-        <Grid item xs={12} md={6}>
+        <Grid item xs={12} md={4}>
           <MultiSelect
             label="Etiquetas"
             placeholder="Todas as etiquetas"
             options={tags}
             value={values.tags}
             onChange={set("tags")}
+          />
+        </Grid>
+
+        <Grid item xs={12} sm={6} md={2}>
+          <MultiSelect
+            label="Motivos"
+            placeholder="Todos"
+            options={closeReasons}
+            value={values.closeReasons}
+            onChange={set("closeReasons")}
           />
         </Grid>
 
