@@ -641,6 +641,15 @@ const messages = {
 					add: "Add User",
 					edit: "Edit User",
 				},
+				avatar: {
+					title: "Agent photo",
+					help: "Shows on the tickets they accept. Without a photo, initials are used.",
+					add: "Add photo",
+					change: "Change photo",
+					remove: "Remove",
+					saved: "Photo updated",
+					invalid: "This image could not be read. Use a PNG, JPG or WEBP file.",
+				},
 				form: {
 					name: "Name",
 					email: "Email",
@@ -1258,6 +1267,7 @@ const messages = {
 			users: {
 				title: "Users",
 				table: {
+					photo: "Photo",
 					id: "ID",
 					name: "Name",
 					email: "Email",

@@ -69,7 +69,7 @@ const ListTicketsServiceKanban = async ({
     {
       model: User,
       as: "user",
-      attributes: ["id", "name"]
+      attributes: ["id", "name", "profilePicUrl"]
     },
     {
       model: Tag,

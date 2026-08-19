@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useContext } from "react";
+import React, { useState, useEffect, useContext, useRef } from "react";
 
 import * as Yup from "yup";
 import { Formik, Form, Field } from "formik";
@@ -17,6 +17,8 @@ import Select from "@material-ui/core/Select";
 import InputLabel from "@material-ui/core/InputLabel";
 import MenuItem from "@material-ui/core/MenuItem";
 import FormControl from "@material-ui/core/FormControl";
+import Typography from "@material-ui/core/Typography";
+import PhotoCameraOutlinedIcon from "@material-ui/icons/PhotoCameraOutlined";
 
 import { i18n } from "../../translate/i18n";
 
@@ -26,6 +28,8 @@ import QueueSelect from "../QueueSelect";
 import { AuthContext } from "../../context/Auth/AuthContext";
 import { Can } from "../Can";
 import useWhatsApps from "../../hooks/useWhatsApps";
+import UserAvatar from "../UserAvatar";
+import redimensionarImagem from "../../helpers/redimensionarImagem";
 
 const useStyles = makeStyles(theme => ({
 	root: {
@@ -55,6 +59,36 @@ const useStyles = makeStyles(theme => ({
 		margin: theme.spacing(1),
 		minWidth: 120,
 	},
+	avatarLinha: {
+		display: "flex",
+		alignItems: "center",
+		gap: theme.spacing(2),
+		paddingBottom: theme.spacing(2),
+		marginBottom: theme.spacing(1),
+		borderBottom: `1px solid ${theme.palette.borda}`,
+	},
+	avatarAcoes: {
+		display: "flex",
+		flexDirection: "column",
+		gap: 2,
+		minWidth: 0,
+	},
+	avatarTitulo: {
+		fontWeight: 600,
+		color: theme.palette.tinta,
+	},
+	avatarAjuda: {
+		color: theme.palette.tintaSuave,
+	},
+	avatarBotoes: {
+		display: "flex",
+		alignItems: "center",
+		gap: theme.spacing(1),
+		marginTop: theme.spacing(1),
+	},
+	avatarProgresso: {
+		color: theme.palette.primary.main,
+	},
 }));
 
 const UserSchema = Yup.object().shape({
@@ -83,6 +117,8 @@ const UserModal = ({ open, onClose, userId }) => {
 	const [selectedQueueIds, setSelectedQueueIds] = useState([]);
 	const [whatsappId, setWhatsappId] = useState(false);
 	const { loading, whatsApps } = useWhatsApps();
+	const [savingAvatar, setSavingAvatar] = useState(false);
+	const fileInputRef = useRef(null);
 
 	useEffect(() => {
 		const fetchUser = async () => {
@@ -102,6 +138,60 @@ const UserModal = ({ open, onClose, userId }) => {
 
 		fetchUser();
 	}, [userId, open]);
+
+	/**
+	 * A foto sobe SEPARADA do resto do formulário, num POST próprio, e não junto
+	 * do "Salvar". São duas coisas com tempos diferentes: o formulário é texto e
+	 * salva num piscar, a foto é upload. Amarrando as duas, quem só quis
+	 * corrigir o e-mail esperaria o upload, e quem só quis trocar a foto teria de
+	 * passar pela validação do formulário inteiro.
+	 *
+	 * O efeito prático: a foto já vale assim que aparece na prévia. Não há
+	 * "salvar" pendente para ela.
+	 */
+	const handleAvatarChange = async e => {
+		const file = e.target.files?.[0];
+		// Limpa o input ANTES de qualquer await: sem isso, escolher o mesmo
+		// arquivo duas vezes seguidas não dispara o onChange e a tela parece
+		// travada depois de um erro.
+		e.target.value = "";
+		if (!file) return;
+
+		setSavingAvatar(true);
+		try {
+			// O navegador é quem reduz — a imagem do backend não tem `sharp`.
+			// Ver helpers/redimensionarImagem.
+			const reduzida = await redimensionarImagem(file);
+
+			const formData = new FormData();
+			formData.append("file", reduzida, "avatar.jpg");
+
+			const { data } = await api.post(`/users/${userId}/avatar`, formData);
+			setUser(prevState => ({ ...prevState, profilePicUrl: data.profilePicUrl }));
+			toast.success(i18n.t("userModal.avatar.saved"));
+		} catch (err) {
+			if (err?.message === "ERR_IMAGE_INVALID") {
+				// HEIC do iPhone é o caso comum: extensão de imagem que o
+				// navegador não decodifica. O toastError genérico diria
+				// "erro desconhecido" e a pessoa tentaria o mesmo arquivo de novo.
+				toast.error(i18n.t("userModal.avatar.invalid"));
+			} else {
+				toastError(err);
+			}
+		}
+		setSavingAvatar(false);
+	};
+
+	const handleRemoveAvatar = async () => {
+		setSavingAvatar(true);
+		try {
+			await api.delete(`/users/${userId}/avatar`);
+			setUser(prevState => ({ ...prevState, profilePicUrl: null }));
+		} catch (err) {
+			toastError(err);
+		}
+		setSavingAvatar(false);
+	};
 
 	const handleClose = () => {
 		onClose();
@@ -151,6 +241,59 @@ const UserModal = ({ open, onClose, userId }) => {
 					{({ touched, errors, isSubmitting }) => (
 						<Form>
 							<DialogContent dividers>
+								{/*
+								  * Só na EDIÇÃO: um usuário que ainda não existe não tem id,
+								  * e a rota de upload é `/users/:userId/avatar`. Guardar o
+								  * arquivo em memória para enviar depois do "Salvar" seria um
+								  * segundo caminho de upload só para o cadastro — e a foto é
+								  * um clique a mais logo em seguida.
+								  */}
+								{userId && (
+									<div className={classes.avatarLinha}>
+										<UserAvatar user={user} size={72} />
+										<div className={classes.avatarAcoes}>
+											<Typography variant="body2" className={classes.avatarTitulo}>
+												{i18n.t("userModal.avatar.title")}
+											</Typography>
+											<Typography variant="caption" className={classes.avatarAjuda}>
+												{i18n.t("userModal.avatar.help")}
+											</Typography>
+											<div className={classes.avatarBotoes}>
+												<Button
+													size="small"
+													variant="outlined"
+													color="primary"
+													startIcon={<PhotoCameraOutlinedIcon />}
+													disabled={savingAvatar}
+													onClick={() => fileInputRef.current?.click()}
+												>
+													{user.profilePicUrl
+														? i18n.t("userModal.avatar.change")
+														: i18n.t("userModal.avatar.add")}
+												</Button>
+												{user.profilePicUrl && (
+													<Button
+														size="small"
+														disabled={savingAvatar}
+														onClick={handleRemoveAvatar}
+													>
+														{i18n.t("userModal.avatar.remove")}
+													</Button>
+												)}
+												{savingAvatar && (
+													<CircularProgress size={20} className={classes.avatarProgresso} />
+												)}
+											</div>
+										</div>
+										<input
+											ref={fileInputRef}
+											type="file"
+											accept="image/png,image/jpeg,image/webp"
+											hidden
+											onChange={handleAvatarChange}
+										/>
+									</div>
+								)}
 								<div className={classes.multFieldLine}>
 									<Field
 										as={TextField}

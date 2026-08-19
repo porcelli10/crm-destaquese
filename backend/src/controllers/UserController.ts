@@ -12,6 +12,10 @@ import DeleteUserService from "../services/UserServices/DeleteUserService";
 import SimpleListService from "../services/UserServices/SimpleListService";
 import User from "../models/User";
 import SetLanguageCompanyService from "../services/UserServices/SetLanguageCompanyService";
+import {
+  SalvarFotoDoUsuarioService,
+  RemoverFotoDoUsuarioService
+} from "../services/UserServices/UserAvatarService";
 
 type IndexQuery = {
   searchParam: string;
@@ -190,3 +194,61 @@ export const setLanguage = async (req: Request, res: Response): Promise<Response
 
   return res.status(200).json({message: "Language updated successfully"});
 }
+
+/**
+ * Foto do atendente. Quem decide se pode é o serviço — a regra ("o próprio ou
+ * um admin da mesma empresa") mora num lugar só, junto do carregamento do
+ * usuário-alvo, porque conferir permissão longe do dado é como se confere a
+ * empresa errada.
+ *
+ * O socket manda o usuário INTEIRO, e não só a foto: o reducer da tela de
+ * Usuários faz `state[i] = user`, ou seja, **substitui a linha**. Um payload
+ * parcial apagaria nome, e-mail e perfil da tabela de quem estivesse com ela
+ * aberta — e voltaria sozinho no F5, que é o tipo de defeito impossível de
+ * reproduzir para reclamar.
+ */
+const avisarDaFoto = async (userId: string | number, companyId: number) => {
+  const user = await ShowUserService(userId);
+
+  const io = getIO();
+  io.to(`company-${companyId}-mainchannel`).emit(`company-${companyId}-user`, {
+    action: "update",
+    user
+  });
+};
+
+export const uploadAvatar = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  const { userId } = req.params;
+  const { id, companyId, profile } = req.user;
+
+  const result = await SalvarFotoDoUsuarioService(
+    userId,
+    req.file as Express.Multer.File,
+    { id: +id, companyId: +companyId, profile }
+  );
+
+  await avisarDaFoto(userId, +companyId);
+
+  return res.status(200).json(result);
+};
+
+export const removeAvatar = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  const { userId } = req.params;
+  const { id, companyId, profile } = req.user;
+
+  await RemoverFotoDoUsuarioService(userId, {
+    id: +id,
+    companyId: +companyId,
+    profile
+  });
+
+  await avisarDaFoto(userId, +companyId);
+
+  return res.status(200).json({ profilePicUrl: null });
+};

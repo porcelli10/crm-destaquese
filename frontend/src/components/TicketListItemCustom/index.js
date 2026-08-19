@@ -28,6 +28,7 @@ import VisibilityIcon from "@material-ui/icons/Visibility";
 import TicketMessagesDialog from "../TicketMessagesDialog";
 import ContactTag from "../ContactTag";
 import Tag from "../Tag";
+import UserAvatar from "../UserAvatar";
 
 const useStyles = makeStyles((theme) => ({
   // A linha era montada com ListItemText + DOIS ListItemSecondaryAction (um
@@ -93,6 +94,28 @@ const useStyles = makeStyles((theme) => ({
     height: 48,
     borderRadius: 10,
     flexShrink: 0,
+  },
+
+  // O `badge` do MUI nasce como uma pílula de notificação (altura fixa,
+  // fundo colorido, padding). Sem zerar isso, o avatar entra espremido dentro
+  // de um pastilha vermelha — é preciso desmontar o estilo padrão para que o
+  // conteúdo seja só o avatar.
+  seloWrapper: {
+    "& .MuiBadge-badge": {
+      height: "auto",
+      minWidth: 0,
+      padding: 0,
+      backgroundColor: "transparent",
+      borderRadius: "50%",
+    },
+  },
+
+  // O anel na cor da superfície separa o selo da foto do contato: sem ele, uma
+  // foto escura atrás de iniciais escuras vira uma mancha só. Ele acompanha o
+  // tema — cravar branco deixaria um pingo claro no modo escuro.
+  seloDoAtendente: {
+    border: `2px solid ${theme.palette.superficie}`,
+    boxSizing: "content-box",
   },
 
   // Coluna do conteúdo. `minWidth: 0` é obrigatório: sem ele o filho flex se
@@ -402,11 +425,38 @@ const useStyles = makeStyles((theme) => ({
           />
         </Tooltip>
 
-        <Avatar
-          className={classes.avatar}
-          src={ticket?.contact?.profilePicUrl}
-          alt=""
-        />
+        {/*
+          * O selo do atendente vai SOBRE o avatar do contato, e não numa
+          * coluna própria: a fila é uma lista densa e uma coluna a mais
+          * roubaria largura do nome e da última mensagem, que é o que se lê.
+          * Sobreposto, dá para varrer a coluna e ver de quem é cada
+          * atendimento sem ler nome nenhum.
+          *
+          * Lê `ticket.user` direto, e não o estado `ticketUser`: aquele é
+          * preenchido num efeito com dependências `[]` e não acompanha o
+          * ticket que muda por socket.
+          */}
+        <Badge
+          className={classes.seloWrapper}
+          overlap="circle"
+          anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
+          badgeContent={
+            ticket.user ? (
+              <UserAvatar
+                user={ticket.user}
+                size={20}
+                tooltip={`${i18n.t("messagesList.header.assignedTo")} ${ticket.user.name}`}
+                className={classes.seloDoAtendente}
+              />
+            ) : null
+          }
+        >
+          <Avatar
+            className={classes.avatar}
+            src={ticket?.contact?.profilePicUrl}
+            alt=""
+          />
+        </Badge>
 
         <div className={classes.corpo}>
           <div className={classes.linhaTopo}>

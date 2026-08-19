@@ -59,6 +59,24 @@ class User extends Model<User> {
   @Column
   online: boolean;
 
+  /**
+   * Foto do atendente. Guarda **só o nome do arquivo** em `public/`; quem monta
+   * a URL é este getter, exatamente como `Messages.mediaUrl`. Gravar a URL
+   * pronta amarraria a linha ao host, e a foto de todo mundo quebraria junto no
+   * dia em que o domínio do backend mudasse.
+   *
+   * Nulo é o estado normal (ninguém é obrigado a ter foto): a tela desenha as
+   * iniciais nesse caso, pelo `components/UserAvatar`.
+   */
+  @Column(DataType.TEXT)
+  get profilePicUrl(): string | null {
+    const arquivo = this.getDataValue("profilePicUrl");
+    if (arquivo) {
+      return `${process.env.BACKEND_URL}/public/${arquivo}`;
+    }
+    return null;
+  }
+
   @CreatedAt
   createdAt: Date;
 

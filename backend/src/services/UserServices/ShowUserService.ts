@@ -17,7 +17,8 @@ const ShowUserService = async (
       "super",
       "tokenVersion",
       "whatsappId",
-	    "allTicket"
+      "allTicket",
+      "profilePicUrl"
     ],
     include: [
       { model: Queue, as: "queues", attributes: ["id", "name", "color"] },

@@ -646,6 +646,15 @@ const messages = {
           add: "Agregar usuario",
           edit: "Editar usuario",
         },
+        avatar: {
+          title: "Foto del agente",
+          help: "Aparece en la atención que acepte. Sin foto, quedan las iniciales.",
+          add: "Agregar foto",
+          change: "Cambiar foto",
+          remove: "Quitar",
+          saved: "Foto actualizada",
+          invalid: "No se pudo leer esta imagen. Use un archivo PNG, JPG o WEBP.",
+        },
         form: {
           name: "Nombre",
           email: "Email",
@@ -1223,6 +1232,7 @@ const messages = {
       users: {
         title: "Usuarios",
         table: {
+          photo: "Foto",
           id: "ID",
           name: "Nombre",
           email: "Email",

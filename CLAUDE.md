@@ -1359,6 +1359,151 @@ foi tocado.
 
 ---
 
+## A foto do atendente no atendimento (2026-08-19)
+
+Quem aceitou o atendimento aparece **com a cara** — no cabeçalho da conversa e
+num selo sobre o avatar do contato, no card da lista.
+
+### O vínculo já existia; o que faltava era mostrar
+
+`Tickets.userId` está no banco desde sempre, e os **três** botões Aceitar
+mandam `userId: user.id`: o card da lista (`TicketListItemCustom`), o cabeçalho
+da conversa (`TicketActionButtonsCustom`) e a gaveta do Kanban
+(`KanbanChatDrawer`). O `UpdateTicketService` persiste. Não foi preciso mexer
+em nada disso.
+
+**O que fazia parecer que não vinculava** era o `TicketInfo`: ele montava o
+"Atribuído a X" num `useEffect` com dependências `[]`, ou seja, **uma vez, na
+montagem**. Aceitar não remonta o componente (o `Ticket` refaz o fetch e passa
+o ticket novo por prop), então o nome ficava vazio depois de aceitar — o
+vínculo no banco e a tela em branco. Hoje é derivado no render, e não tem como
+envelhecer.
+
+O mesmo padrão continua no `TicketListItemCustom` (o estado `ticketUser`), e
+**não foi tocado de propósito**: aquele efeito devolve o `cleanup` que zera o
+`isMounted`, e mudar as dependências faria o cleanup rodar a cada troca de
+ticket, deixando `isMounted.current` falso para sempre e travando os botões. O
+selo lê `ticket.user` direto e não depende daquele estado.
+
+### `components/UserAvatar` é a implementação única
+
+Recebe `{ id, name, profilePicUrl }` e devolve a foto — ou as **iniciais**,
+quando não há foto.
+
+- **Nunca uma foto genérica de pessoa.** Ela faria todo mundo parecer o mesmo,
+  que é o oposto do que um avatar existe para fazer. Sem nome nenhum (dado
+  quebrado), aí sim um ícone neutro.
+- **A cor sai de `helpers/tagTones`**, a mesma regra das etiquetas: fundo claro
+  e escrita escura **do mesmo matiz**, com o texto escurecido em laço até
+  4,5:1. Reusar resolve o contraste de graça nos dois modos e mantém o avatar
+  falando o vocabulário visual que a interface já usa — uma segunda paleta
+  envelheceria separado.
+- **12 matizes a 30° um do outro**, não um hash direto para 0–360: num círculo
+  de 20px, dois laranjas vizinhos são a mesma cor.
+- **A semente é o `id`, não o nome.** Corrigir um erro de digitação no cadastro
+  trocaria a cor da pessoa — e a cor é justamente o que se aprende a
+  reconhecer sem ler.
+- Duas letras (primeiro e último nome) e não três: em 24px a terceira já não é
+  legível.
+
+No card, o selo vai **sobre** o avatar do contato, não numa coluna própria: a
+fila é uma lista densa e uma coluna a mais roubaria largura do nome e da última
+mensagem. O anel do selo usa `palette.superficie` — cravar branco deixaria um
+pingo claro no modo escuro. E o `badge` do MUI nasce como pílula de notificação
+(altura fixa, fundo colorido, padding): sem zerar isso, o avatar entra
+espremido dentro de uma pastilha vermelha.
+
+### Quem redimensiona é o NAVEGADOR
+
+`frontend/src/helpers/redimensionarImagem.js` — canvas, recorte quadrado no
+centro, 256×256, JPEG q0.85.
+
+**A imagem `node:20-alpine` não tem `sharp`** (a mesma armadilha do puppeteer,
+já documentada acima), então o que for gravado é servido exatamente como
+chegou. E a foto do atendente é baixada por **todo mundo que abre a lista de
+atendimentos**, não uma vez num PDF: uma foto de celular de 4 MB viraria 4 MB
+no carregamento de cada painel, o dia inteiro. O `<canvas>` já está em todo
+navegador e não custa dependência nenhuma.
+
+O recorte quadrado é feito no envio e não por CSS: o `<Avatar>` mostra um
+círculo, então a borda seria cortada na exibição de qualquer forma — enviar a
+foto inteira só gastaria bytes com pedaço que ninguém vê.
+
+O teto no servidor (**512 KB**) é rede de segurança para quem chamar a rota
+direto; 256×256 sai com algumas dezenas de KB. Imagem que o navegador não
+decodifica (**HEIC do iPhone** é o caso comum) é recusada com o motivo na tela
+— o `toastError` genérico diria "erro desconhecido" e a pessoa tentaria o mesmo
+arquivo de novo.
+
+### Cada um troca a sua; o admin troca a de qualquer um
+
+Decisão do Fabio em 2026-08-19. A regra mora **num lugar só**
+(`UserAvatarService.carregarAlvo`), junto do carregamento do usuário-alvo —
+conferir permissão longe do dado é como se confere a empresa errada. O
+`companyId` é lido do alvo **no banco**, nunca do que o chamador mandou, mesma
+regra do `UpdateUserService`.
+
+Não há guarda de perfil na rota: um `profile !== "admin"` ali impediria o
+atendente de trocar a própria foto, que é o caso principal.
+
+**O `UserModal` cobre os dois caminhos sem duplicação**: ele já era usado pelo
+menu "Perfil" da barra superior (o próprio) e pela tela de Usuários (o admin
+editando qualquer um).
+
+A tela de Usuários ganhou a coluna **Foto**, na frente do ID — é assim que se
+lê uma lista de pessoas, e sem ela o admin não veria quem já tem foto sem abrir
+o modal de um em um. O rótulo do cabeçalho **não** fica em branco: cabeçalho
+vazio não diz nada para o leitor de tela. E as quatro contagens de coluna
+subiram juntas — `TableHead`, a linha, o `TableRowSkeleton` e o `colSpan` do
+`EmptyState` —, que é a armadilha já documentada no padrão das telas de
+listagem.
+
+### Detalhes que não são preferência
+
+- **A coluna guarda só o NOME DO ARQUIVO**; quem monta a URL é o getter do
+  model, como `Messages.mediaUrl`. Gravar a URL pronta amarraria a linha ao
+  host, e a foto de todo mundo quebraria junto no dia em que o domínio do
+  backend mudasse — inclusive na segunda VPS, que serve o mesmo banco.
+- **O arquivo vai para a RAIZ de `public/`**, com o id do usuário no nome
+  (`avatar-<id>-<ts>.jpg`). O multer usa o nome **original**: dois atendentes
+  subindo "foto.jpg" sobrescreveriam um ao outro, e a foto de um apareceria no
+  ticket do outro. O timestamp existe para o navegador não servir a imagem
+  antiga do cache depois da troca.
+- **A foto anterior só é apagada DEPOIS de gravar a nova.** Apagando antes, uma
+  falha na atualização deixaria o usuário sem foto nenhuma, com a coluna
+  apontando para o vazio.
+- **A permissão é conferida antes de mexer em arquivo**, senão cada recusa
+  deixaria o upload do multer largado em `public/`.
+- **O socket manda o usuário INTEIRO, não só a foto.** O reducer da tela de
+  Usuários faz `state[i] = user` — **substitui a linha**. Um payload parcial
+  apagaria nome, e-mail e perfil da tabela de quem estivesse com ela aberta, e
+  voltaria sozinho no F5: o tipo de defeito impossível de reproduzir para
+  reclamar. Pelo mesmo motivo o retorno do `UpdateUserService` ganhou o campo —
+  sem ele, salvar qualquer edição faria a foto sumir da tabela.
+- **`SerializeUser` também expõe o campo**, senão o atendente abriria o painel
+  sem a **própria** foto: a barra superior e o modal de Perfil leem o usuário
+  da sessão, não uma consulta à API.
+- **A foto sobe num POST próprio, fora do "Salvar" do formulário.** São coisas
+  com tempos diferentes: amarradas, quem só quis corrigir o e-mail esperaria o
+  upload, e quem só quis trocar a foto passaria pela validação do formulário
+  inteiro. Na prática, a foto já vale assim que aparece na prévia.
+- **Só na edição**: um usuário que ainda não existe não tem id, e a rota é
+  `/users/:userId/avatar`. Guardar o arquivo em memória para enviar depois do
+  "Salvar" seria um segundo caminho de upload só para o cadastro.
+- **`profilePicUrl` entrou nos quatro includes de ticket** (`ShowTicket`,
+  `ShowTicketFromUUID`, `ListTickets`, `ListTicketsKanban`), que pediam
+  `["id", "name"]`. Relatórios, Agendamentos e O.S. **não** foram tocados — não
+  mostram avatar, e campo a mais em consulta paginada é peso sem uso.
+
+**A pasta das fotos já está no backup**: é a mesma `public/` do bind mount
+descrito lá em cima. Um `pg_dump` sem ela restaura o painel com todos os
+avatares quebrados — e aí as iniciais aparecem no lugar, que é o
+comportamento certo para foto que não existe.
+
+19 testes em `services/UserServices/__tests__/UserAvatarService.spec.ts`.
+
+---
+
 ## Kanban: a coluna monta 20 cards por vez (2026-08-18)
 
 `GET /ticket/kanban` **não pagina, de propósito** — o quadro precisa de todos os

@@ -29,6 +29,7 @@ import Title from "../../components/Title";
 import api from "../../services/api";
 import { i18n } from "../../translate/i18n";
 import TableRowSkeleton from "../../components/TableRowSkeleton";
+import UserAvatar from "../../components/UserAvatar";
 import UserModal from "../../components/UserModal";
 import ConfirmationModal from "../../components/ConfirmationModal";
 import toastError from "../../errors/toastError";
@@ -246,6 +247,12 @@ const Users = () => {
         <Table size="small">
           <TableHead>
             <TableRow>
+              {/* A foto abre a linha: é assim que se lê uma lista de pessoas.
+                  O rótulo não fica em branco de propósito — cabeçalho vazio
+                  não diz nada para o leitor de tela. */}
+              <TableCell align="center" padding="checkbox">
+                {i18n.t("users.table.photo")}
+              </TableCell>
 			<TableCell align="center">
                 {i18n.t("users.table.id")}
               </TableCell>
@@ -265,6 +272,14 @@ const Users = () => {
             <>
               {users.map((user) => (
                 <TableRow key={user.id} hover>
+                  <TableCell align="center" padding="checkbox">
+                    {/* Sem tooltip: o nome está na célula ao lado. */}
+                    <UserAvatar
+                      user={user}
+                      size={32}
+                      style={{ margin: "0 auto" }}
+                    />
+                  </TableCell>
 				  <TableCell align="center">{user.id}</TableCell>
                   <TableCell align="center">{user.name}</TableCell>
                   <TableCell align="center">{user.email}</TableCell>
@@ -295,11 +310,12 @@ const Users = () => {
                   </TableCell>
                 </TableRow>
               ))}
-              {/* 5 colunas na tabela — o skeleton pedia 4 e deixava um vão. */}
-              {loading && <TableRowSkeleton columns={5} />}
+              {/* 6 colunas na tabela (a foto entrou em 2026-08-19). Skeleton
+                  com número errado transborda ou deixa vão — está no CLAUDE.md. */}
+              {loading && <TableRowSkeleton columns={6} />}
               {!loading && users.length === 0 && (
                 <EmptyState
-                  colSpan={5}
+                  colSpan={6}
                   icon={searchParam ? <SearchOutlinedIcon /> : <PersonOutlineOutlinedIcon />}
                   title={
                     searchParam

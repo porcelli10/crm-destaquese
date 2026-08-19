@@ -28,6 +28,7 @@ interface Response {
   name: string;
   email: string;
   profile: string;
+  profilePicUrl?: string | null;
 }
 
 const UpdateUserService = async ({
@@ -88,7 +89,11 @@ const UpdateUserService = async ({
     profile: user.profile,
     companyId: user.companyId,
     company,
-    queues: user.queues
+    queues: user.queues,
+    // Este objeto vira o payload do socket, e o reducer da tela de Usuários
+    // SUBSTITUI a linha inteira: sem o campo, salvar qualquer edição faria a
+    // foto sumir da tabela de quem estivesse com ela aberta.
+    profilePicUrl: user.profilePicUrl
   };
 
   return serializedUser;

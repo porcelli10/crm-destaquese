@@ -1,44 +1,74 @@
-import React, { useState, useEffect } from "react";
+import React from "react";
 
 import { Avatar, CardHeader } from "@material-ui/core";
+import { makeStyles } from "@material-ui/core/styles";
 
 import { i18n } from "../../translate/i18n";
+import UserAvatar from "../UserAvatar";
+
+const useStyles = makeStyles(theme => ({
+	// O atendente vem junto do nome dele, na linha de baixo: quem olha o topo
+	// da conversa quer saber "de quem é este atendimento?", e a resposta é a
+	// pessoa — não um enfeite solto num canto.
+	atendente: {
+		display: "flex",
+		alignItems: "center",
+		gap: 6,
+		minWidth: 0,
+	},
+}));
+
+// Em tela estreita o nome do contato divide espaço com os botões de ação do
+// cabeçalho, e um nome longo empurrava tudo para fora.
+const ESTREITO = 600;
+const MAX_NOME = 10;
+
+const encurtar = nome =>
+	nome && nome.length > MAX_NOME ? `${nome.substring(0, MAX_NOME)}...` : nome;
 
 const TicketInfo = ({ contact, ticket, onClick }) => {
-	const { user } = ticket
-	const [userName, setUserName] = useState('')
-	const [contactName, setContactName] = useState('')
+	const classes = useStyles();
+	const { user } = ticket;
 
-	useEffect(() => {
-		if (contact) {
-			setContactName(contact.name);
-			if(document.body.offsetWidth < 600) {
-				if (contact.name.length > 10) {
-					const truncadName = contact.name.substring(0, 10) + '...';
-					setContactName(truncadName);
-				}
-			}
-		}
+	/*
+	 * Derivado no render, e não guardado em estado.
+	 *
+	 * Era um `useEffect` com dependências `[]`: o nome do atendente era
+	 * calculado UMA vez, na montagem. Como aceitar um atendimento não remonta
+	 * este componente (o `Ticket` refaz o fetch e passa o ticket novo por
+	 * prop), o "Atribuído a X" ficava vazio depois de aceitar — o vínculo
+	 * existia no banco e a tela não mostrava, que é exatamente o sintoma de
+	 * "aceitei e não vinculou".
+	 */
+	const estreito =
+		typeof document !== "undefined" && document.body.offsetWidth < ESTREITO;
 
-		if (user && contact) {
-			setUserName(`${i18n.t("messagesList.header.assignedTo")} ${user.name}`);
+	const contactName = estreito ? encurtar(contact?.name) : contact?.name;
 
-			if(document.body.offsetWidth < 600) {
-				setUserName(`${user.name}`);
-			}
-		}
-		// eslint-disable-next-line react-hooks/exhaustive-deps
-	}, [])
+	const userName = user
+		? estreito
+			? user.name
+			: `${i18n.t("messagesList.header.assignedTo")} ${user.name}`
+		: null;
 
 	return (
 		<CardHeader
 			onClick={onClick}
 			style={{ cursor: "pointer" }}
 			titleTypographyProps={{ noWrap: true }}
-			subheaderTypographyProps={{ noWrap: true }}
+			subheaderTypographyProps={{ noWrap: true, component: "div" }}
 			avatar={<Avatar src={contact.profilePicUrl} alt="contact_image" />}
 			title={`${contactName} #${ticket.id}`}
-			subheader={ticket.user && `${userName}`}
+			subheader={
+				user && (
+					<span className={classes.atendente}>
+						{/* Sem tooltip: o nome está escrito ao lado. Repetir só
+						    atrapalharia quem usa leitor de tela. */}
+						<UserAvatar user={user} size={20} />
+						<span>{userName}</span>
+					</span>
+				)
+			}
 		/>
 	);
 };
