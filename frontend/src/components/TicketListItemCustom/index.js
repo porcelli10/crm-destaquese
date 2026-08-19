@@ -58,8 +58,30 @@ const useStyles = makeStyles((theme) => ({
         ? "rgba(0,0,0,0.035)"
         : "rgba(255,255,255,0.05)",
     },
+    /*
+     * O atendimento ABERTO na direita precisa se distinguir de relance, e o
+     * tingido sozinho não dava conta: 7% de roxo sobre o creme quase não
+     * aparece, ainda mais numa lista longa e com a faixa colorida da fila
+     * concorrendo pela atenção.
+     *
+     * O marcador esquerdo é o mesmo vocabulário do item ativo da sidebar
+     * (3px na cor da marca + fundo tingido) — quem já sabe ler o menu lê a
+     * lista sem aprender nada novo. Ele fica ACIMA da faixa da fila
+     * (`zIndex`), porque a pergunta "qual conversa estou lendo" vem antes de
+     * "de que fila ela é", e a fila continua escrita no cabeçalho da conversa.
+     */
     "&.Mui-selected": {
-      backgroundColor: theme.palette.marcaSuave,
+      backgroundColor: theme.palette.marcaSuaveForte,
+      "&::before": {
+        content: '""',
+        position: "absolute",
+        left: 0,
+        top: 0,
+        bottom: 0,
+        width: 4,
+        backgroundColor: theme.palette.primary.main,
+        zIndex: 2,
+      },
     },
     "&.Mui-selected:hover": {
       backgroundColor: theme.palette.marcaSuaveForte,
@@ -409,7 +431,20 @@ const useStyles = makeStyles((theme) => ({
           // digitação desabilitado) com o botão "Aceitar" no cabeçalho.
           handleSelectTicket(ticket);
         }}
-        selected={ticketId && +ticketId === ticket.id}
+        /*
+         * O que vem na URL é o **uuid** (`history.push(/tickets/${uuid})`), e
+         * a comparação era `+ticketId === ticket.id`. `+"d3536031-138e-..."`
+         * é NaN, e NaN nunca é igual a coisa nenhuma: o destaque do ticket
+         * aberto simplesmente NUNCA aparecia — a lista ficava sem dizer qual
+         * conversa está na direita.
+         *
+         * O id numérico continua aceito porque links antigos (e o mobile)
+         * ainda podem chegar por ele.
+         */
+        selected={
+          !!ticketId &&
+          (ticketId === ticket.uuid || Number(ticketId) === ticket.id)
+        }
         className={clsx(classes.ticket, {
           [classes.pendingTicket]: ticket.status === "pending",
         })}
