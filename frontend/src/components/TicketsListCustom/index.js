@@ -1,4 +1,10 @@
-import React, { useState, useEffect, useReducer, useContext } from "react";
+import React, {
+  useState,
+  useEffect,
+  useReducer,
+  useContext,
+  useCallback,
+} from "react";
 
 import { makeStyles } from "@material-ui/core/styles";
 import List from "@material-ui/core/List";
@@ -172,7 +178,6 @@ const TicketsListCustom = (props) => {
   const [pageNumber, setPageNumber] = useState(1);
   const [ticketsList, dispatch] = useReducer(reducer, []);
   const { user } = useContext(AuthContext);
-  const { profile, queues } = user;
 
   const socketManager = useContext(SocketContext);
 
@@ -193,18 +198,38 @@ const TicketsListCustom = (props) => {
     isGroup,
   });
 
-  useEffect(() => {
-    const queueIds = queues.map((q) => q.id);
-    const filteredTickets = tickets.filter(
-      (t) => queueIds.indexOf(t.queueId) > -1
-    );
+  /*
+   * A fila do ticket bate com o filtro desta tela?
+   *
+   * **Ticket SEM fila é visível para todo mundo**, e é isso que faltava. Havia
+   * três regras diferentes sobre isso no mesmo arquivo: esta (que descartava),
+   * o `shouldUpdateTicket` (que aceitava) e a de mensagem nova (que também
+   * descartava). Agora é uma só.
+   *
+   * O que a versão antiga fazia: para `profile === "user"` ela mantinha apenas
+   * o ticket cujo `queueId` estivesse nas filas do usuário. `queueId` nulo
+   * nunca está numa lista de ids, então **a lista inteira era jogada fora**
+   * depois de chegar do servidor. Na IBTECH, onde nenhum atendimento tem fila
+   * e os atendentes não têm fila nenhuma, o backend mandava 586 conversas e a
+   * tela mostrava zero — e só para quem não é admin, porque o admin caía no
+   * `else`.
+   *
+   * Quem decide o que o atendente pode ver é o BACKEND, que já filtra por
+   * `queueId IN (as filas enviadas) OR queueId IS NULL` e por `userId`. Isto
+   * aqui é só o filtro visível da tela (o seletor de filas).
+   */
+  const pertenceAoFiltroDeFila = useCallback(
+    (ticket) =>
+      !ticket?.queueId || selectedQueueIds.indexOf(ticket.queueId) > -1,
+    [selectedQueueIds]
+  );
 
-    if (profile === "user") {
-      dispatch({ type: "LOAD_TICKETS", payload: filteredTickets });
-    } else {
-      dispatch({ type: "LOAD_TICKETS", payload: tickets });
-    }
-  }, [tickets, status, searchParam, queues, profile]);
+  useEffect(() => {
+    dispatch({
+      type: "LOAD_TICKETS",
+      payload: tickets.filter(pertenceAoFiltroDeFila),
+    });
+  }, [tickets, status, searchParam, pertenceAoFiltroDeFila]);
 
   useEffect(() => {
     const companyId = localStorage.getItem("companyId");
@@ -242,7 +267,7 @@ const TicketsListCustom = (props) => {
 
     const shouldUpdateTicket = (ticket) =>
       (!ticket.userId || ticket.userId === user?.id || showAll) &&
-      (!ticket.queueId || selectedQueueIds.indexOf(ticket.queueId) > -1) &&
+      pertenceAoFiltroDeFila(ticket) &&
       matchesGroupFilter(ticket) &&
       matchesTagFilter(ticket);
 
@@ -294,14 +319,13 @@ const TicketsListCustom = (props) => {
     });
 
     socket.on(`company-${companyId}-appMessage`, (data) => {
-      const queueIds = queues.map((q) => q.id);
-      if (
-        profile === "user" &&
-        (queueIds.indexOf(data.ticket?.queue?.id) === -1 ||
-          data.ticket.queue === null)
-      ) {
-        return;
-      }
+      /*
+       * Era aqui a terceira regra: para `profile === "user"`, descartava
+       * explicitamente o ticket cuja `queue` fosse nula — ou seja, mensagem
+       * nova em atendimento sem fila nunca atualizava o card do atendente,
+       * mesmo com a lista carregada. Agora vale a mesma regra do resto.
+       */
+      if (!pertenceAoFiltroDeFila(data.ticket)) return;
 
       if (data.action === "create" && shouldUpdateTicket(data.ticket) && ( status === undefined || data.ticket.status === status)) {
         dispatch({
@@ -323,7 +347,18 @@ const TicketsListCustom = (props) => {
     return () => {
       socket.disconnect();
     };
-  }, [status, showAll, user, selectedQueueIds, tags, excludeTags, users, profile, queues, socketManager, isGroup]);
+  }, [
+    status,
+    showAll,
+    user,
+    selectedQueueIds,
+    tags,
+    excludeTags,
+    users,
+    socketManager,
+    isGroup,
+    pertenceAoFiltroDeFila,
+  ]);
 
   useEffect(() => {
     if (typeof updateCount === "function") {

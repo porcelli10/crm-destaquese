@@ -3725,6 +3725,54 @@ repositório `agente-atendimento-whatsapp` (`acaoPorEvento`), que também aceita
 lista é ignorado em silêncio**: acrescentar um nome novo aqui não faz nada até
 ele ser tratado lá.
 
+### Atendente não-admin via a lista VAZIA (2026-08-19)
+
+Sintoma: usuários criados como `user` na IBTECH (empresa 9) não viam conversa
+nenhuma — em aba nenhuma. Admin via tudo.
+
+**Não era permissão.** Com um token real da atendente, `GET /tickets` devolveu
+os mesmos tickets do admin, `GET /tickets/u/<uuid>` deu 200 e as mensagens
+vieram. O backend nunca negou nada.
+
+**A lista chegava e era jogada fora no cliente.** `TicketsListCustom` fazia:
+
+```js
+const filteredTickets = tickets.filter(t => queueIds.indexOf(t.queueId) > -1);
+if (profile === "user") dispatch({ payload: filteredTickets });
+else                    dispatch({ payload: tickets });
+```
+
+`queueId` **nulo nunca está numa lista de ids**, então todo ticket sem fila era
+descartado — e na IBTECH os 641 pendentes são todos sem fila, com os
+atendentes sem fila nenhuma. 586 conversas chegavam, zero apareciam. O admin
+não sofria porque caía no `else`.
+
+- **Havia TRÊS regras sobre isso no mesmo arquivo**, e elas discordavam: esta
+  (descartava), `shouldUpdateTicket` (aceitava `!ticket.queueId`) e a de
+  `appMessage` (descartava explicitamente `data.ticket.queue === null`, o que
+  também impedia a mensagem nova de atualizar o card). Agora é uma só:
+  `pertenceAoFiltroDeFila`, usada nos três pontos e para todos os perfis.
+- **Quem decide o que o atendente pode ver é o BACKEND**, que já filtra por
+  `queueId IN (as filas enviadas) OR queueId IS NULL` e por `userId`. O filtro
+  do cliente é só o seletor de filas da tela — uma segunda implementação da
+  regra de acesso, com critério diferente, foi exatamente o que produziu o bug.
+- **A aba Equipe mostra só os atendimentos da própria pessoa**, e isso não é
+  defeito: o interruptor "Todos" é `tickets-manager:showall` em `rules.js`, que
+  só o admin tem.
+
+#### O tempo real do não-admin continua incompleto
+
+Em `libs/socket.ts`, quem não é admin **só entra em salas de `pending`** (o
+`else` do `joinTickets` registra "cannot subscribe"). E `UpdateTicketService`
+emite para `company-<id>-<status>`, sala em que ele nunca entra. Consequência:
+aceitar um atendimento não move o card de aba para o atendente, e mensagem em
+ticket `open` não sobe o card — só com F5. Nos pendentes funciona por outro
+caminho: `CreateMessageService` emite também para `queue-<queueId>-<status>`, e
+`allTicket: "enabled"` põe o usuário em `queue-null-pending`.
+
+Corrigir isso é mexer em quais salas o servidor emite — não foi feito junto
+com a correção da lista, de propósito.
+
 ### As abas se chamam FixIA e Equipe (2026-08-19)
 
 Decisão do Fabio. **Só o RÓTULO mudou** — no banco, na API, nos webhooks e no
