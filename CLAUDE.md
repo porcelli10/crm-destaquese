@@ -1644,6 +1644,197 @@ e `TicketServices/__tests__/UpdateTicketService.motivo.spec.ts`.
 
 ---
 
+## Exportar a conversa em PDF (2026-08-19)
+
+Menu ⋮ do atendimento → **Exportar conversa (PDF)**. Um diálogo com período
+opcional (em branco = conversa inteira) e um interruptor para incluir as
+imagens; o arquivo baixa direto. `GET /tickets/:ticketId/pdf` →
+`services/TicketServices/GerarPdfDaConversaService.ts`.
+
+Quem enxerga o atendimento pode exportá-lo: a régua é a mesma de ler a
+conversa, e o `ShowTicketService` já confere a empresa. Uma trava a mais
+impediria o atendente de guardar a própria conversa.
+
+### PDFKit, nunca puppeteer
+
+A imagem é `node:20-alpine` e **não tem Chromium**. Mesma decisão já tomada no
+PDF da O.S., pelo mesmo motivo — e vale lembrar que `sharp` também não existe
+lá.
+
+### O arquivo NÃO é gravado em `public/`
+
+Diferente do PDF da O.S., que vai ao cliente por WhatsApp e por isso precisa de
+arquivo com URL, aqui o destino é o download de quem clicou: o documento é
+transmitido direto na resposta. Nada fica em disco, então não sobra arquivo
+órfão engordando a pasta do bind mount — que é a que entra no backup.
+
+Como o corpo já está em trânsito quando o PDFKit começa a escrever, **os
+cabeçalhos só são montados depois** que o serviço validou empresa, ticket e
+período: com a resposta iniciada não há como devolver um erro que o navegador
+entenda, e a pessoa baixaria um arquivo quebrado. `Content-Disposition` e
+`X-Total-Mensagens` vão no `Access-Control-Expose-Headers`, senão o CORS os
+esconde do axios e a tela fica sem o nome do arquivo e sem a contagem.
+
+### Emoji: as fontes padrão do PDF não desenham nenhum
+
+`helpers/textoParaPdf.ts` (10 testes). As 14 fontes padrão usam **WinAnsi**:
+acento e cedilha saem certos, e nada fora disso. Medido em 2026-08-19:
+**64.128 das 703.345 mensagens com texto (9,1%) têm emoji** — uma a cada onze.
+
+Não adianta trocar a fonte: emoji colorido é imagem, e o PDFKit não desenha
+nenhuma nem embutindo uma TTF. Então o que não dá para desenhar sai, os sinais
+tipográficos do WhatsApp e do Word viram ASCII (`…` → `...`, `“”` → `"`), e
+**mensagem que era só emoji vira `[emoji]`** — balão em branco no meio da
+conversa lê como defeito do PDF, não como "a pessoa mandou um joinha". É o
+mesmo raciocínio do `media_placeholder` da importação de histórico.
+
+A quebra de linha é preservada de propósito: é por ela que o PDFKit quebra
+parágrafo, e sem ela uma mensagem de várias linhas viraria um bloco só.
+
+### O que vira imagem e o que vira linha de texto
+
+O PDFKit embute **só JPEG e PNG**. Medido no disco no mesmo dia: 9.843 `.jpeg`
++ 945 `.jpg` + 186 `.png` são embutíveis; os **767 `.webp`** — as figurinhas do
+WhatsApp — não, e sem `sharp` não há como converter. Áudio, vídeo e documento
+não têm o que desenhar.
+
+Nada disso vira silêncio: cada um sai como uma linha dizendo o que era, e
+arquivo que sumiu do servidor **diz que sumiu**. Isso não é caso raro — 94,7%
+da mídia anterior ao bind mount de 2026-08-14 se perdeu.
+
+### O cursor do PDFKit NÃO anda depois de uma imagem
+
+Medido nesta versão, e é a armadilha que teria quebrado o layout inteiro:
+`doc.image(...)` deixa `doc.y` exatamente onde estava, **com ou sem `x`/`y`
+explícitos**. O `if (this.y === y)` que deveria avançar compara contra um `y`
+que o próprio método já alterou algumas linhas antes. Sem tratar, cada mensagem
+é escrita **por cima da foto anterior**.
+
+A altura real vem de `openImage()` — que não está no `@types/pdfkit`, daí o
+cast — e é somada em `doc.y` na mão, com quebra de página quando não cabe.
+`doc.text` avança normal; só a imagem não.
+
+### Sem corte silencioso
+
+Não há teto de mensagens nem de imagens. Medido: o maior atendimento tem
+**4.633 mensagens**, o recordista de imagens tem **124**, e a imagem média pesa
+123 KB — pior caso realista ~15 MB, um download comum. O custo de embutir é de
+~16 ms num JPEG e até 0,9 s no PNG mais pesado da base, então não há risco de
+timeout. Teto arbitrário produziria um PDF que parece completo e não está, que
+é pior do que um arquivo grande. Quem quiser limitar usa o **período**.
+
+### Detalhes que não são preferência
+
+- **A autoria usa o mesmo vocabulário do selo da tela**
+  (`components/MessageAuthorBadge`): "Ana (pelo CRM)", "Atendente (pelo
+  celular)", "Agente de IA", "Envio automático do sistema". Duas escalas para a
+  mesma coluna divergiriam, e o PDF diria uma coisa e a conversa outra.
+- **`origin` nulo não é chutado.** Tudo anterior a 2026-08-07 sai como
+  "Atendimento" — é tudo que se sabe.
+- **Mensagem apagada continua aparecendo**, dizendo que foi apagada: sumir com
+  ela deixaria um buraco que ninguém consegue explicar depois.
+- **O motivo da falha de envio vai junto**, em vermelho, quando existe.
+- **O `basename` do `mediaUrl`** impede que um valor estranho no banco escape da
+  pasta de mídia.
+
+21 testes: 10 em `helpers/__tests__/textoParaPdf.spec.ts` e 11 em
+`TicketServices/__tests__/GerarPdfDaConversaService.spec.ts`. Os do PDF
+conferem o **arquivo produzido** (tamanho, número de páginas), não os argumentos
+passados: o PDFKit não lança quando escreve por cima nem quando o texto é
+impossível de desenhar — o defeito só aparece abrindo o arquivo.
+
+O PDF **não sai por WhatsApp**, só baixa. Mandar ao cliente exigiria gravar na
+raiz de `public/`, e conversa exportada acumulando ali é peso no backup.
+
+---
+
+## O menu ⋮ existia em 6% das conversas (2026-08-19)
+
+O botão de três pontinhos do cabeçalho era desenhado **dentro** do ramo
+`ticket.status === "open"` em `TicketActionButtonsCustom`. Com isso o menu
+inteiro — exportar a conversa em PDF, gerar O.S., excluir — **não existia** em
+Resolvidos nem em FixIA.
+
+Medido na produção no dia, nas empresas ativas:
+
+| Situação | Atendimentos | Tinha o ⋮ |
+|---|---|---|
+| **Resolvidos** (`closed`) | **28.377** | não |
+| Equipe (`open`) | 1.817 | sim |
+| FixIA (`pending`) | 392 | não |
+
+O menu alcançava **1.817 de 30.586 conversas (6%)** — e o caso mais provável de
+alguém querer o PDF, o atendimento já concluído, era justamente o que não tinha
+por onde. Não era limite do backend: a rota exporta qualquer atendimento e só
+valida empresa e existência.
+
+**Quem decide o que aparece são os ITENS, não o botão que os abre.** O ⋮ saiu
+para fora dos ramos de status e cada item se esconde sozinho quando não faz
+sentido. Assim acrescentar um item novo não obriga a mexer no cabeçalho — e foi
+exatamente esse acoplamento que escondeu três funcionalidades de uma vez.
+
+**Agendar e transferir somem no atendimento encerrado**: agendar dispara uma
+mensagem no futuro e transferir decide quem atende **agora**; num ticket fechado
+os dois só produziriam confusão, e quem quer retomar reabre primeiro. Exportar
+PDF, gerar O.S. e excluir valem em qualquer situação.
+
+`components/TicketActionButtons` (sem o `Custom`) importa o mesmo menu e **é
+código morto**: o `Ticket/index.js` importa o `Custom` sob o nome
+`TicketActionButtons`, o que faz o arquivo antigo parecer em uso numa busca por
+nome. Só o `Custom` foi corrigido.
+
+---
+
+## Transferir atendimento não funcionava para ninguém (2026-08-19)
+
+O `handleSaveTicket` do `TransferTicketModalCustom` começava assim:
+
+```js
+if (!selectedQueue || selectedQueue === "") return;   // fila obrigatória
+```
+
+**Fila obrigatória, e um `return` mudo**: sem toast, sem log, sem requisição.
+Clicar em Transferir não fazia absolutamente nada, e não havia como o usuário
+descobrir por quê.
+
+E não havia fila para escolher. Medido no banco em 2026-08-19: a tabela
+**`Queues` tem zero linhas no banco inteiro**, `UserQueues` também, e as 12
+empresas ativas somam 2.209 atendimentos em aberto — **todos sem fila**. Nesta
+operação quem atende primeiro é o agente de IA e o ticket nasce sem fila. O
+seletor nascia vazio, `selectedQueue` nunca saía de `""`, e a transferência era
+impossível **para todo mundo, em todas as empresas**.
+
+Não era permissão nem backend: `PUT /tickets/:id` só pede `isAuth`, e o
+`UpdateTicketService` transfere normalmente **só com `userId`** — o Sequelize
+descarta os campos `undefined` antes do update (`_.omitBy` em `model.js:4159`),
+então status e fila ficam como estavam.
+
+### O segundo buraco no mesmo botão
+
+O campo do atendente era **`freeSolo`**. Digitar um nome sem clicar na lista
+deixava `selectedUser` como **string**; `selectedUser.id` saía `undefined`, o
+Sequelize descartava o campo e o `PUT` respondia **200 sem transferir nada**.
+Mesmo "clico e não acontece nada", por outro caminho. O `freeSolo` saiu e só
+objeto vale como atendente.
+
+### O que passou a valer
+
+- **Obrigatório é o ATENDENTE** — é o que "transferir" quer dizer. A fila virou
+  opcional (decisão do Fabio: não se usa fila para transferência).
+- **Onde não há fila cadastrada, o campo nem aparece.** Seletor vazio na tela é
+  o que fazia parecer que faltava preencher alguma coisa.
+- **Fim dos `return` mudos**: sem escolha, o motivo aparece na tela, e o botão
+  fica desabilitado até haver alguém.
+- **A conexão parou de vir pré-preenchida com a do usuário logado.** Ela não é
+  a conexão do ticket: para os **4 usuários (de 38)** que têm conexão padrão,
+  transferir **movia a conversa para outro número**, calado. Em branco quer
+  dizer "não alterar", e o `whatsappId` só vai no `PUT` se alguém escolher.
+
+A transferência dispara `ticket.assigned`, que **pausa o agente de IA** — era
+assim antes e continua sendo.
+
+---
+
 ## O card da lista perdeu a etiqueta do atendente e a da fila (2026-08-19)
 
 Decisão do Fabio. Na lista de atendimentos, a faixa de etiquetas de cada card
