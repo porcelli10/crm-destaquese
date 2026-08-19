@@ -18,6 +18,8 @@ import Autocomplete, {
 } from "@material-ui/lab/Autocomplete";
 import CircularProgress from "@material-ui/core/CircularProgress";
 
+import { toast } from "react-toastify";
+
 import { i18n } from "../../translate/i18n";
 import api from "../../services/api";
 import ButtonWithSpinner from "../ButtonWithSpinner";
@@ -29,12 +31,41 @@ const useStyles = makeStyles((theme) => ({
   maxWidth: {
     width: "100%",
   },
+  online: {
+    fontSize: 11,
+    color: "#25d366",
+  },
+  offline: {
+    fontSize: 11,
+    color: "#e1306c",
+  },
 }));
 
 const filterOptions = createFilterOptions({
   trim: true,
 });
 
+/**
+ * Transferir o atendimento para outro atendente.
+ *
+ * ## Por que isto não funcionava (2026-08-19)
+ *
+ * O envio começava com `if (!selectedQueue || selectedQueue === "") return;`
+ * — **fila obrigatória, e um `return` mudo**: sem toast, sem log, sem
+ * requisição. Clicar em Transferir não fazia absolutamente nada.
+ *
+ * E não havia como escolher fila: medido na produção em 2026-08-19, a tabela
+ * `Queues` tem **zero linhas no banco inteiro** e `UserQueues` também. Nesta
+ * operação quem atende primeiro é o agente de IA e o ticket nasce sem fila —
+ * as 12 empresas ativas somam 2.209 atendimentos em aberto, **todos sem
+ * fila**. O seletor nascia vazio, `selectedQueue` nunca saía de `""`, e a
+ * transferência era impossível para todo mundo, em todas as empresas.
+ *
+ * Agora **o atendente é o obrigatório** (é o que "transferir" quer dizer) e a
+ * fila é opcional. Onde não houver fila cadastrada, o campo nem aparece:
+ * seletor vazio na tela é o que fazia parecer que faltava preencher alguma
+ * coisa.
+ */
 const TransferTicketModalCustom = ({ modalOpen, onClose, ticketid }) => {
   const history = useHistory();
   const [options, setOptions] = useState([]);
@@ -50,7 +81,7 @@ const TransferTicketModalCustom = ({ modalOpen, onClose, ticketid }) => {
   const [whatsapps, setWhatsapps] = useState([]);
   const [selectedWhatsapp, setSelectedWhatsapp] = useState("");
   const { user } = useContext(AuthContext);
-  const { companyId, whatsappId } = user;
+  const { companyId } = user;
 
   useEffect(() => {
     return () => {
@@ -59,26 +90,31 @@ const TransferTicketModalCustom = ({ modalOpen, onClose, ticketid }) => {
   }, []);
 
   useEffect(() => {
-    setLoading(true);
     const delayDebounceFn = setTimeout(() => {
-      const fetchContacts = async () => {
+      const fetchConexoes = async () => {
         api
           .get(`/whatsapp`, { params: { companyId, session: 0 } })
-          .then(({ data }) => setWhatsapps(data));
+          .then(({ data }) => setWhatsapps(data))
+          .catch(() => {
+            // Conexão é opcional aqui; falhar em listar não pode travar a
+            // transferência, que é sobre o ATENDENTE.
+          });
       };
 
-      if (whatsappId !== null && whatsappId !== undefined) {
-        setSelectedWhatsapp(whatsappId)
+      /*
+       * A conexão NÃO nasce preenchida com a do usuário logado, como nascia
+       * antes (`user.whatsappId`). Ela não é a conexão do ticket: para os 4
+       * usuários que têm conexão padrão, transferir movia a conversa para
+       * OUTRO número, calado. Em branco quer dizer "não mexer na conexão".
+       */
+      if (user.queues?.length === 1) {
+        setSelectedQueue(user.queues[0].id);
       }
-
-      if (user.queues.length === 1) {
-        setSelectedQueue(user.queues[0].id)
-      }
-      fetchContacts();
-      setLoading(false);
+      fetchConexoes();
     }, 500);
     return () => clearTimeout(delayDebounceFn);
-  }, [])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     if (isMounted.current) {
@@ -126,28 +162,48 @@ const TransferTicketModalCustom = ({ modalOpen, onClose, ticketid }) => {
   const handleSaveTicket = async (e) => {
     e.preventDefault();
     if (!ticketid) return;
-    if (!selectedQueue || selectedQueue === "") return;
+
+    /*
+     * Nada de `return` mudo: era ele que fazia o botão não responder. Quem não
+     * escolheu ninguém precisa ler o motivo, senão clica de novo.
+     */
+    if (!selectedUser && !selectedQueue) {
+      toast.warn("Escolha o atendente que vai receber o atendimento.");
+      return;
+    }
+
     setLoading(true);
     try {
-      let data = {};
+      const data = {};
 
       if (selectedUser) {
         data.userId = selectedUser.id;
       }
 
-      if (selectedQueue && selectedQueue !== null) {
+      if (selectedQueue) {
         data.queueId = selectedQueue;
 
+        // Fila sem atendente é devolver para a espera daquela fila, não
+        // transferir para alguém.
         if (!selectedUser) {
           data.status = "pending";
           data.userId = null;
         }
       }
 
+      // Só vai quando alguém escolheu de propósito — mandar sempre moveria a
+      // conversa de número sem ninguém ter pedido.
       if (selectedWhatsapp) {
-        data.whatsappId = selectedWhatsapp
+        data.whatsappId = selectedWhatsapp;
       }
+
       await api.put(`/tickets/${ticketid}`, data);
+
+      toast.success(
+        selectedUser
+          ? `Atendimento transferido para ${selectedUser.name}.`
+          : "Atendimento devolvido para a fila."
+      );
 
       history.push(`/tickets`);
     } catch (err) {
@@ -165,11 +221,22 @@ const TransferTicketModalCustom = ({ modalOpen, onClose, ticketid }) => {
         <DialogContent dividers>
           <Autocomplete
             style={{ width: 300, marginBottom: 20 }}
-            getOptionLabel={(option) => `${option.name}`}
+            getOptionLabel={(option) =>
+              typeof option === "string" ? option : `${option.name}`
+            }
             onChange={(e, newValue) => {
-              setSelectedUser(newValue);
-              if (newValue != null && Array.isArray(newValue.queues)) {
-                setQueues(newValue.queues);
+              /*
+               * O campo era `freeSolo`, e com ele o `newValue` podia ser a
+               * STRING digitada em vez de um usuário. Aí `selectedUser.id`
+               * saía `undefined`, o Sequelize descartava o campo no update e
+               * o PUT respondia 200 sem transferir nada — o segundo jeito de
+               * "clicar e não acontecer nada". Só objeto vale.
+               */
+              const escolhido =
+                newValue && typeof newValue === "object" ? newValue : null;
+              setSelectedUser(escolhido);
+              if (escolhido != null && Array.isArray(escolhido.queues)) {
+                setQueues(escolhido.queues);
               } else {
                 setQueues(allQueues);
                 setSelectedQueue("");
@@ -177,7 +244,6 @@ const TransferTicketModalCustom = ({ modalOpen, onClose, ticketid }) => {
             }}
             options={options}
             filterOptions={filterOptions}
-            freeSolo
             autoHighlight
             noOptionsText={i18n.t("transferTicketModal.noOptions")}
             loading={loading}
@@ -187,6 +253,7 @@ const TransferTicketModalCustom = ({ modalOpen, onClose, ticketid }) => {
                 label={i18n.t("transferTicketModal.fieldLabel")}
                 variant="outlined"
                 autoFocus
+                helperText="Digite 3 letras para procurar o atendente."
                 onChange={(e) => setSearchParam(e.target.value)}
                 InputProps={{
                   ...params.InputProps,
@@ -202,71 +269,95 @@ const TransferTicketModalCustom = ({ modalOpen, onClose, ticketid }) => {
               />
             )}
           />
-          <FormControl variant="outlined" className={classes.maxWidth}>
-            <InputLabel>
-              {i18n.t("transferTicketModal.fieldQueueLabel")}
-            </InputLabel>
-            <Select
-              value={selectedQueue}
-              onChange={(e) => setSelectedQueue(e.target.value)}
-              label={i18n.t("transferTicketModal.fieldQueuePlaceholder")}
-            >
-              {queues.map((queue) => (
-                <MenuItem key={queue.id} value={queue.id}>
-                  {queue.name}
-                </MenuItem>
-              ))}
-            </Select>
-          </FormControl>
-          {/* CONEXAO */}
-          <Grid container spacing={2} style={{marginTop: '15px'}}>
-            <Grid xs={12} item>
+
+          {/*
+            * Fila e conexão só aparecem quando existe o que escolher. Um
+            * seletor vazio na tela lê como campo faltando — e foi exatamente
+            * isso que a fila obrigatória fez durante todo o tempo em que não
+            * havia nenhuma fila cadastrada.
+            */}
+          {queues.length > 0 && (
+            <FormControl variant="outlined" className={classes.maxWidth}>
+              <InputLabel>
+                {i18n.t("transferTicketModal.fieldQueueLabel")}
+              </InputLabel>
               <Select
-                required
-                fullWidth
-                displayEmpty
-                variant="outlined"
-                value={selectedWhatsapp}
-                onChange={(e) => {
-                  setSelectedWhatsapp(e.target.value)
-                }}
-                MenuProps={{
-                  anchorOrigin: {
-                    vertical: "bottom",
-                    horizontal: "left",
-                  },
-                  transformOrigin: {
-                    vertical: "top",
-                    horizontal: "left",
-                  },
-                  getContentAnchorEl: null,
-                }}
-                renderValue={() => {
-                  if (selectedWhatsapp === "") {
-                    return "Selecione uma Conexão"
-                  }
-                  const whatsapp = whatsapps.find(w => w.id === selectedWhatsapp)
-                  return whatsapp.name
-                }}
+                value={selectedQueue}
+                onChange={(e) => setSelectedQueue(e.target.value)}
+                label={i18n.t("transferTicketModal.fieldQueuePlaceholder")}
               >
-                {whatsapps?.length > 0 &&
-                  whatsapps.map((whatsapp, key) => (
+                <MenuItem value="">
+                  <em>Não alterar a fila</em>
+                </MenuItem>
+                {queues.map((queue) => (
+                  <MenuItem key={queue.id} value={queue.id}>
+                    {queue.name}
+                  </MenuItem>
+                ))}
+              </Select>
+            </FormControl>
+          )}
+
+          {whatsapps.length > 0 && (
+            <Grid container spacing={2} style={{ marginTop: "15px" }}>
+              <Grid xs={12} item>
+                <Select
+                  fullWidth
+                  displayEmpty
+                  variant="outlined"
+                  value={selectedWhatsapp}
+                  onChange={(e) => setSelectedWhatsapp(e.target.value)}
+                  MenuProps={{
+                    anchorOrigin: { vertical: "bottom", horizontal: "left" },
+                    transformOrigin: { vertical: "top", horizontal: "left" },
+                    getContentAnchorEl: null,
+                  }}
+                  renderValue={() => {
+                    if (selectedWhatsapp === "") {
+                      return "Não alterar a conexão";
+                    }
+                    const whatsapp = whatsapps.find(
+                      (w) => w.id === selectedWhatsapp
+                    );
+                    return whatsapp ? whatsapp.name : "Não alterar a conexão";
+                  }}
+                >
+                  <MenuItem value="">
+                    <em>Não alterar a conexão</em>
+                  </MenuItem>
+                  {whatsapps.map((whatsapp, key) => (
                     <MenuItem dense key={key} value={whatsapp.id}>
                       <ListItemText
                         primary={
-                          <>
-                            {/* {IconChannel(whatsapp.channel)} */}
-                            <Typography component="span" style={{ fontSize: 14, marginLeft: "10px", display: "inline-flex", alignItems: "center", lineHeight: "2" }}>
-                              {whatsapp.name} &nbsp; <p className={(whatsapp.status) === 'CONNECTED' ? classes.online : classes.offline} >({whatsapp.status})</p>
-                            </Typography>
-                          </>
+                          <Typography
+                            component="span"
+                            style={{
+                              fontSize: 14,
+                              marginLeft: "10px",
+                              display: "inline-flex",
+                              alignItems: "center",
+                              lineHeight: "2",
+                            }}
+                          >
+                            {whatsapp.name} &nbsp;
+                            <p
+                              className={
+                                whatsapp.status === "CONNECTED"
+                                  ? classes.online
+                                  : classes.offline
+                              }
+                            >
+                              ({whatsapp.status})
+                            </p>
+                          </Typography>
                         }
                       />
                     </MenuItem>
                   ))}
-              </Select>
+                </Select>
+              </Grid>
             </Grid>
-          </Grid>
+          )}
         </DialogContent>
         <DialogActions>
           <Button
@@ -282,6 +373,7 @@ const TransferTicketModalCustom = ({ modalOpen, onClose, ticketid }) => {
             type="submit"
             color="primary"
             loading={loading}
+            disabled={!selectedUser && !selectedQueue}
           >
             {i18n.t("transferTicketModal.buttons.ok")}
           </ButtonWithSpinner>
