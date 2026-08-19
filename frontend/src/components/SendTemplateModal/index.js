@@ -13,6 +13,7 @@ import MenuItem from "@material-ui/core/MenuItem";
 import Typography from "@material-ui/core/Typography";
 import CircularProgress from "@material-ui/core/CircularProgress";
 import Paper from "@material-ui/core/Paper";
+import Autocomplete from "@material-ui/lab/Autocomplete";
 import { makeStyles } from "@material-ui/core/styles";
 
 import { toast } from "react-toastify";
@@ -35,7 +36,18 @@ const useStyles = makeStyles((theme) => ({
 const getComponentText = (template, type) =>
   template?.components?.find((c) => c.type === type)?.text || "";
 
-const SendTemplateModal = ({ open, onClose, initialNumber }) => {
+const somenteDigitos = (valor) => String(valor || "").replace(/\D/g, "");
+
+/**
+ * Envia um message template escolhendo a conexão e o destinatário — contato já
+ * cadastrado ou número novo digitado na hora. O backend
+ * (POST /official-templates/send-to) cria contato e atendimento quando não
+ * existem, e é o único caminho que inicia conversa com a janela de 24h
+ * fechada.
+ *
+ * `onSent` recebe { ticketId, uuid } para quem chama poder abrir a conversa.
+ */
+const SendTemplateModal = ({ open, onClose, initialNumber, onSent }) => {
   const classes = useStyles();
 
   const [connections, setConnections] = useState([]);
@@ -47,10 +59,21 @@ const SendTemplateModal = ({ open, onClose, initialNumber }) => {
   const [sending, setSending] = useState(false);
   const [syncing, setSyncing] = useState(false);
 
-  // carrega conexões oficiais ao abrir
+  // destinatário
+  const [contatos, setContatos] = useState([]);
+  const [buscaDeContato, setBuscaDeContato] = useState("");
+  const [textoDoDestino, setTextoDoDestino] = useState("");
+  const [contatoEscolhido, setContatoEscolhido] = useState(null);
+  const [buscandoContatos, setBuscandoContatos] = useState(false);
+
+  // carrega as conexões com suporte a template ao abrir
   useEffect(() => {
     if (!open) return;
-    setNumber(initialNumber || "");
+    setNumber(somenteDigitos(initialNumber));
+    setTextoDoDestino(initialNumber || "");
+    setContatoEscolhido(null);
+    setContatos([]);
+    setBuscaDeContato("");
     setWhatsappId("");
     setTemplates([]);
     setTemplateName("");
@@ -66,6 +89,33 @@ const SendTemplateModal = ({ open, onClose, initialNumber }) => {
     };
     fetchConnections();
   }, [open, initialNumber]);
+
+  // Busca de contatos já cadastrados — mesma régua do NewTicketModal (3 letras
+  // e meio segundo), para não disparar uma requisição por tecla digitada.
+  useEffect(() => {
+    if (!open || buscaDeContato.length < 3) {
+      setContatos([]);
+      setBuscandoContatos(false);
+      return;
+    }
+    setBuscandoContatos(true);
+    const timer = setTimeout(() => {
+      const buscar = async () => {
+        try {
+          const { data } = await api.get("contacts", {
+            params: { searchParam: buscaDeContato },
+          });
+          setContatos(data.contacts || []);
+        } catch (err) {
+          toastError(err);
+        } finally {
+          setBuscandoContatos(false);
+        }
+      };
+      buscar();
+    }, 500);
+    return () => clearTimeout(timer);
+  }, [buscaDeContato, open]);
 
   // carrega templates quando escolhe a conexão
   useEffect(() => {
@@ -107,12 +157,12 @@ const SendTemplateModal = ({ open, onClose, initialNumber }) => {
 
   const handleSend = async () => {
     if (!whatsappId || !number || !selectedTemplate) {
-      toast.warn("Selecione a conexão, o número e o template.");
+      toast.warn("Selecione a conexão, o destinatário e o template.");
       return;
     }
     setSending(true);
     try {
-      await api.post("/official-templates/send-to", {
+      const { data } = await api.post("/official-templates/send-to", {
         whatsappId,
         number,
         templateName: selectedTemplate.name,
@@ -120,12 +170,28 @@ const SendTemplateModal = ({ open, onClose, initialNumber }) => {
         previewBody: getComponentText(selectedTemplate, "BODY"),
       });
       toast.success("Template enviado!");
+      if (onSent) onSent(data);
       onClose();
     } catch (err) {
       toastError(err);
     } finally {
       setSending(false);
     }
+  };
+
+  const rotuloDoContato = (opcao) => {
+    if (typeof opcao === "string") return opcao;
+    return `${opcao.name} - ${opcao.number}`;
+  };
+
+  const textoDeApoio = () => {
+    if (contatoEscolhido) {
+      return `Contato cadastrado: ${contatoEscolhido.name} (${number})`;
+    }
+    if (number) {
+      return `Número novo: ${number}. O contato é criado no envio.`;
+    }
+    return "Digite 3 letras para procurar um contato, ou o número completo.";
   };
 
   return (
@@ -153,13 +219,64 @@ const SendTemplateModal = ({ open, onClose, initialNumber }) => {
           </Select>
         </FormControl>
 
-        <TextField
-          label="Para (número com DDI, ex: 5511999998888)"
-          variant="outlined"
+        {/*
+         * freeSolo: o mesmo campo atende contato já cadastrado (escolhido na
+         * lista) e número novo (digitado). Dois campos separados obrigariam
+         * quem envia a decidir, antes de procurar, se o contato já existe.
+         */}
+        <Autocomplete
+          freeSolo
           fullWidth
           className={classes.field}
-          value={number}
-          onChange={(e) => setNumber(e.target.value)}
+          options={contatos}
+          loading={buscandoContatos}
+          filterOptions={(x) => x}
+          getOptionLabel={rotuloDoContato}
+          renderOption={(opcao) => (
+            <Typography component="span" style={{ fontSize: 14 }}>
+              {opcao.name} — {opcao.number}
+            </Typography>
+          )}
+          inputValue={textoDoDestino}
+          onInputChange={(e, valor, motivo) => {
+            setTextoDoDestino(valor);
+            // "reset" é o preenchimento do rótulo depois de escolher na lista.
+            // Ali o número já veio do onChange, e reler o rótulo
+            // ("Nome - 5511...") como se fosse digitação apagaria a escolha.
+            if (motivo === "input") {
+              setContatoEscolhido(null);
+              setBuscaDeContato(valor);
+              setNumber(somenteDigitos(valor));
+            }
+          }}
+          onChange={(e, valor) => {
+            if (valor && typeof valor === "object") {
+              setContatoEscolhido(valor);
+              setNumber(somenteDigitos(valor.number));
+            } else {
+              setContatoEscolhido(null);
+              setNumber(somenteDigitos(valor));
+            }
+          }}
+          renderInput={(params) => (
+            <TextField
+              {...params}
+              label="Para (contato ou número com DDI, ex: 5511999998888)"
+              variant="outlined"
+              helperText={textoDeApoio()}
+              InputProps={{
+                ...params.InputProps,
+                endAdornment: (
+                  <React.Fragment>
+                    {buscandoContatos ? (
+                      <CircularProgress color="inherit" size={20} />
+                    ) : null}
+                    {params.InputProps.endAdornment}
+                  </React.Fragment>
+                ),
+              }}
+            />
+          )}
         />
 
         <FormControl variant="outlined" fullWidth className={classes.field}>

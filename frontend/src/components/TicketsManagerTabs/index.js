@@ -16,6 +16,7 @@ import FormControlLabel from "@material-ui/core/FormControlLabel";
 import Switch from "@material-ui/core/Switch";
 
 import NewTicketModal from "../NewTicketModal";
+import SendTemplateModal from "../SendTemplateModal";
 import TicketsList from "../TicketsListCustom";
 import TabPanel from "../TabPanel";
 
@@ -70,10 +71,19 @@ const useStyles = makeStyles(theme => ({
 
 	ticketOptionsBox: {
 		display: "flex",
+		flexWrap: "wrap",
+		gap: theme.spacing(1),
 		justifyContent: "space-between",
 		alignItems: "center",
 		background: theme.palette.optionsBackground,
 		padding: theme.spacing(1),
+	},
+
+	// "Novo" e "Template" andam juntos: sao as duas formas de comecar uma
+	// conversa. Soltos na barra, o space-between empurraria um para cada canto.
+	botoesDeInicio: {
+		display: "flex",
+		gap: theme.spacing(1),
 	},
 
 	ticketSearchLine: {
@@ -168,6 +178,7 @@ const TicketsManagerTabs = () => {
   const [tab, setTab] = useState("open");
   const [tabOpen, setTabOpen] = useState("open");
   const [newTicketModalOpen, setNewTicketModalOpen] = useState(false);
+  const [sendTemplateOpen, setSendTemplateOpen] = useState(false);
   const [showAllTickets, setShowAllTickets] = useState(false);
   const searchInputRef = useRef();
   const { user } = useContext(AuthContext);
@@ -320,6 +331,21 @@ const TicketsManagerTabs = () => {
           handleCloseOrOpenTicket(ticket);
         }}
       />
+      {/*
+        * O template é o único caminho que inicia conversa com a janela de 24h
+        * fechada — por isso ele fica aqui, ao lado do "Novo", e não apenas
+        * dentro de um atendimento que já existe.
+        */}
+      <SendTemplateModal
+        open={sendTemplateOpen}
+        onClose={() => setSendTemplateOpen(false)}
+        onSent={(resultado) => {
+          // O backend cria (ou reaproveita) o atendimento e devolve o uuid.
+          // Abrir a conversa é o passo seguinte de quem acabou de escrever
+          // para alguém — sem isso o template sai e a tela não reage.
+          if (resultado?.uuid) history.push(`/tickets/${resultado.uuid}`);
+        }}
+      />
       <Paper elevation={0} square className={classes.searchBox}>
         <div className={classes.serachInputWrapper}>
           <SearchIcon className={classes.searchIcon} />
@@ -362,13 +388,22 @@ const TicketsManagerTabs = () => {
         </Tabs>
       </Paper>
       <Paper square elevation={0} className={classes.ticketOptionsBox}>
-        <Button
-          variant="outlined"
-          color="primary"
-          onClick={() => setNewTicketModalOpen(true)}
-        >
-          {i18n.t("ticketsManager.buttons.newTicket")}
-        </Button>
+        <div className={classes.botoesDeInicio}>
+          <Button
+            variant="outlined"
+            color="primary"
+            onClick={() => setNewTicketModalOpen(true)}
+          >
+            {i18n.t("ticketsManager.buttons.newTicket")}
+          </Button>
+          <Button
+            variant="outlined"
+            color="primary"
+            onClick={() => setSendTemplateOpen(true)}
+          >
+            {i18n.t("ticketsManager.buttons.template")}
+          </Button>
+        </div>
         <Can
           role={user.profile}
           perform="tickets-manager:showall"

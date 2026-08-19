@@ -63,6 +63,45 @@ if (!companyId) {
 const chaveDoNome = (nome: string): string =>
   semAcento(String(nome || "").trim()).replace(/\s+/g, " ");
 
+/** O primeiro nome, para casar "Nathalye" com a usuária "Nathalye Alves". */
+const primeiroNome = (nome: string): string => chaveDoNome(nome).split(" ")[0];
+
+/**
+ * De um nome de assinatura para o id do usuário, quando dá para ter certeza.
+ *
+ * Casa pelo nome inteiro e, não achando, pelo PRIMEIRO NOME — mas só quando
+ * aquele primeiro nome é único entre os usuários da empresa. A mesma atendente
+ * assina de três jeitos no histórico da IBTECH ("Nathalye Alves", "Nathalye" e
+ * "NATHALYE", 15.072 mensagens somadas), e exigir o nome inteiro deixaria um
+ * terço delas sem nome nenhum.
+ *
+ * **Primeiro nome repetido não casa.** Havendo duas Marias na equipe, uma
+ * assinatura "Maria" não diz qual das duas — e creditar a resposta à pessoa
+ * errada é pior do que não creditar a ninguém.
+ */
+const montarIndiceDeNomes = (
+  usuarios: Array<{ id: number; name: string }>
+): ((nome: string) => number | null) => {
+  const inteiros = new Map<string, number>();
+  const contagemDePrimeiros = new Map<string, number>();
+  const primeiros = new Map<string, number>();
+
+  usuarios.forEach(u => {
+    inteiros.set(chaveDoNome(u.name), u.id);
+    const p = primeiroNome(u.name);
+    contagemDePrimeiros.set(p, (contagemDePrimeiros.get(p) || 0) + 1);
+    primeiros.set(p, u.id);
+  });
+
+  return (nome: string): number | null => {
+    const chave = chaveDoNome(nome);
+    if (inteiros.has(chave)) return inteiros.get(chave)!;
+    const p = primeiroNome(nome);
+    if (contagemDePrimeiros.get(p) === 1) return primeiros.get(p)!;
+    return null;
+  };
+};
+
 const executar = async (): Promise<void> => {
   console.log(`\n=== corrigir autoria — empresa ${companyId} ===`);
   if (simular) console.log("    [SIMULAÇÃO] nada será gravado\n");
@@ -71,18 +110,36 @@ const executar = async (): Promise<void> => {
     where: { companyId },
     attributes: ["id", "name"]
   });
-  const porNome = new Map<string, number>();
-  usuarios.forEach(u => porNome.set(chaveDoNome(u.name), u.id));
+  const acharUsuario = montarIndiceDeNomes(
+    usuarios.map(u => ({ id: u.id, name: u.name }))
+  );
 
-  // Peneira grossa no banco; quem decide o que é assinatura é o helper.
+  /*
+   * Duas correções, na mesma peneira:
+   *
+   * 1. `origin: "ai"` com assinatura de pessoa — o selo de robô no lugar
+   *    errado, que é o defeito principal.
+   * 2. `origin: "user"` SEM `userId` — o selo já diz "uma pessoa", mas não diz
+   *    quem. São as importações do CRM antigo, feitas quando nenhum daqueles
+   *    nomes era usuário deste CRM; hoje três deles são, e o nome estava ali
+   *    no corpo o tempo todo.
+   */
   const candidatas = await Message.findAll({
-    where: { companyId, origin: "ai", body: { [Op.like]: "*%" } },
-    attributes: ["id", "body", "userId"]
+    where: {
+      companyId,
+      body: { [Op.like]: "*%" },
+      [Op.or]: [{ origin: "ai" }, { origin: "user", userId: null as any }]
+    },
+    attributes: ["id", "body", "userId", "origin"]
   });
-  console.log(`candidatas (origin=ai, corpo começando com "*"): ${candidatas.length}`);
+  console.log(`candidatas (corpo começando com "*"): ${candidatas.length}`);
 
-  const porAtendente = new Map<string, { userId: number | null; ids: string[] }>();
+  const porAtendente = new Map<
+    string,
+    { userId: number | null; ids: string[]; eraIA: number }
+  >();
   let semAssinatura = 0;
+  let semProveito = 0;
 
   candidatas.forEach(m => {
     const nome = nomeNaAssinatura(m.body || "");
@@ -90,24 +147,36 @@ const executar = async (): Promise<void> => {
       semAssinatura += 1;
       return;
     }
-    const userId = porNome.get(chaveDoNome(nome)) ?? null;
-    const atual = porAtendente.get(nome) || { userId, ids: [] };
+    const userId = acharUsuario(nome);
+
+    // `origin` já correto e nome que não é usuário daqui: não há o que gravar.
+    // Sem esta guarda, um UPDATE inútil tocaria dezenas de milhares de linhas.
+    if (m.origin === "user" && !userId) {
+      semProveito += 1;
+      return;
+    }
+
+    const atual = porAtendente.get(nome) || { userId, ids: [], eraIA: 0 };
     atual.ids.push(m.id);
+    if (m.origin === "ai") atual.eraIA += 1;
     porAtendente.set(nome, atual);
   });
 
   const total = [...porAtendente.values()].reduce((s, v) => s + v.ids.length, 0);
 
   console.log(`descartadas por não serem assinatura (negrito comum): ${semAssinatura}`);
+  console.log(`já corretas e sem usuário para vincular: ${semProveito}`);
   console.log(`a corrigir: ${total}\n`);
 
   [...porAtendente.entries()]
     .sort((a, b) => b[1].ids.length - a[1].ids.length)
     .forEach(([nome, v]) =>
       console.log(
-        `  ${nome}: ${v.ids.length} ${
-          v.userId ? `-> userId ${v.userId}` : "(não é usuário desta empresa; fica sem vínculo)"
-        }`
+        `  ${nome}: ${v.ids.length}` +
+          (v.eraIA ? ` (${v.eraIA} com selo de robô)` : "") +
+          (v.userId
+            ? ` -> userId ${v.userId}`
+            : " (não é usuário desta empresa; fica sem vínculo)")
       )
     );
 
@@ -117,14 +186,21 @@ const executar = async (): Promise<void> => {
   }
 
   let corrigidas = 0;
+  const TAMANHO_DO_LOTE = 1000;
+
   for (const [, v] of porAtendente) {
-    // Um UPDATE por atendente, não um por mensagem: são centenas de linhas e
-    // o `userId` é o mesmo dentro de cada grupo.
-    const [quantas] = await Message.update(
-      { origin: "user", ...(v.userId ? { userId: v.userId } : {}) },
-      { where: { id: { [Op.in]: v.ids }, companyId } }
-    );
-    corrigidas += quantas;
+    // Um UPDATE por grupo de atendente (o `userId` é o mesmo dentro de cada
+    // um), fatiado: são dezenas de milhares de linhas e um `IN` com tudo de
+    // uma vez estoura o limite de parâmetros da consulta.
+    for (let i = 0; i < v.ids.length; i += TAMANHO_DO_LOTE) {
+      const lote = v.ids.slice(i, i + TAMANHO_DO_LOTE);
+      const [quantas] = await Message.update(
+        { origin: "user", ...(v.userId ? { userId: v.userId } : {}) },
+        { where: { id: { [Op.in]: lote }, companyId } }
+      );
+      corrigidas += quantas;
+      process.stdout.write(`  ${corrigidas}/${total}\r`);
+    }
   }
 
   console.log(`\n================ RESUMO ================`);

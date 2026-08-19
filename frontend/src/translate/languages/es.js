@@ -756,6 +756,7 @@ const messages = {
       ticketsManager: {
         buttons: {
           newTicket: "Nuevo",
+          template: "Plantilla",
         },
       },
       ticketsQueueSelect: {

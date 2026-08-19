@@ -490,5 +490,12 @@ export const sendTo = async (req: Request, res: Response): Promise<Response> => 
     previewBody
   });
 
-  return res.json({ message: "Template enviado", ticketId: ticket.id });
+  // O `uuid` vai junto porque quem envia de dentro do painel precisa ABRIR a
+  // conversa logo depois, e a rota do frontend é /tickets/<uuid>: só o id
+  // numérico obrigaria uma segunda requisição só para descobrir o uuid.
+  return res.json({
+    message: "Template enviado",
+    ticketId: ticket.id,
+    uuid: ticket.uuid
+  });
 };
