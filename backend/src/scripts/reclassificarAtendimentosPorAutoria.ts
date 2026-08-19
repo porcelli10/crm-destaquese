@@ -10,6 +10,9 @@
  *   --sem-usuario=manter|equipe
  *                      o que fazer quando a pessoa que respondeu NÃO é usuária
  *                      deste CRM (padrão: manter em FixIA — ver abaixo)
+ *   --atendente-padrao=<userId>
+ *                      manda esses casos para Equipe no nome deste atendente,
+ *                      em vez de deixá-los em FixIA
  *   --limite=N         processa no máximo N tickets (para um teste curto)
  *
  * ## Por que existe
@@ -94,6 +97,17 @@ const pausaMs = Number(opcao("pausa", "150"));
 const semUsuario = opcao("sem-usuario", "manter");
 const limite = Number(opcao("limite", "0"));
 
+/**
+ * Para quem vão os atendimentos cuja pessoa não é usuária deste CRM.
+ *
+ * Sem isto eles ficam em FixIA (o padrão), porque ticket em Equipe sem
+ * `userId` é invisível para a equipe. Mas quando aquelas pessoas já saíram —
+ * o histórico da IBTECH tem Camila, Inara e CAYSTON, que nunca tiveram login —
+ * a conversa precisa de um dono vivo, e a escolha é de quem opera, não do
+ * script. Recebe um id de usuário, conferido contra a empresa antes de usar.
+ */
+const atendentePadrao = Number(opcao("atendente-padrao", "0")) || null;
+
 if (!companyId) {
   console.error(
     "uso: node dist/scripts/reclassificarAtendimentosPorAutoria.js <companyId> [--simular]"
@@ -141,6 +155,18 @@ const executar = async (): Promise<void> => {
   usuarios.forEach(u => porNome.set(chaveDoNome(u.name), u.id));
   console.log(`usuários da empresa: ${usuarios.length}`);
 
+  // Id conferido contra a EMPRESA, não só contra a tabela: um id de outra
+  // empresa gravaria como atendente alguém que nem enxerga esses tickets.
+  if (atendentePadrao) {
+    const dono = usuarios.find(u => u.id === atendentePadrao);
+    if (!dono) {
+      throw new Error(
+        `--atendente-padrao=${atendentePadrao} não é usuário da empresa ${companyId}`
+      );
+    }
+    console.log(`sem usuário na assinatura -> ${dono.name} (id ${dono.id})`);
+  }
+
   // A última mensagem ENVIADA de cada ticket pendente. `DISTINCT ON` resolve
   // isso numa consulta só; um findAll por ticket seriam centenas de idas ao
   // banco para a mesma resposta.
@@ -174,10 +200,10 @@ const executar = async (): Promise<void> => {
     if (!userId) {
       const rotulo = nome || "(sem nome na assinatura)";
       semCadastro.set(rotulo, (semCadastro.get(rotulo) || 0) + 1);
-      if (semUsuario !== "equipe") return;
+      if (!atendentePadrao && semUsuario !== "equipe") return;
     }
 
-    paraMover.push({ linha, userId: userId ?? null, nome });
+    paraMover.push({ linha, userId: userId ?? atendentePadrao, nome });
   });
 
   console.log("classificação da última resposta:");
