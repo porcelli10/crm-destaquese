@@ -394,7 +394,7 @@ const messages = {
           timeToTransfer: "Transferir após x (minutos)",
           //maxUseBotQueues: "Enviar bot x vezes",
           //timeUseBotQueues: "Intervalo em minutos entre envio de bot",
-          expiresTicket: "Encerrar chats abertos após x minutos",
+          expiresTicket: "Encerrar atendimentos parados após x minutos (0 = desligado)",
           expiresInactiveMessage: "Mensagem de encerramento por inatividade",
           greetingMessage: "Mensagem de saudação",
           complationMessage: "Mensagem de conclusão",

@@ -386,7 +386,7 @@ const messages = {
           prompt: "Prompt",
           queue: "Cola de Transferencia",
           timeToTransfer: "Transferir después de x (minutos)",
-          expiresTicket: "Cerrar chats abiertos después de x minutos",
+          expiresTicket: "Cerrar atenciones inactivas después de x minutos (0 = apagado)",
           expiresInactiveMessage: "Mensaje de cierre por inactividad",
           greetingMessage: "Mensaje de bienvenida",
           complationMessage: "Mensaje de conclusión",

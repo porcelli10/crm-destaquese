@@ -384,7 +384,7 @@ const messages = {
 					prompt: "Prompt",
 					queue: "Transfer Queue",
 					timeToTransfer: "Transfer after x (minutes)",
-					expiresTicket: "Close open chats after x minutes",
+					expiresTicket: "Close idle tickets after x minutes (0 = off)",
 					expiresInactiveMessage: "Inactivity closure message",
 					greetingMessage: "Greeting message",
 					complationMessage: "Completion message",
