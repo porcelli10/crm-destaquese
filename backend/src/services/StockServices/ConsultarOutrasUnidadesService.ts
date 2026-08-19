@@ -162,7 +162,12 @@ const ConsultarOutrasUnidadesService = async ({
         type: "ajuste",
         quantity: saldo.local,
         reason: "Conferido no Minha Loja Conectada",
-        userId
+        userId,
+        // A origem controla saldo negativo (peça vendida sem entrada), e aqui
+        // o CRM é espelho de leitura dela — mesma razão da sincronização. Sem
+        // isto, consultar uma peça negativa lá só produziria um WARN no log e
+        // o saldo daqui ficaria parado no valor antigo.
+        permitirNegativo: true
       });
     } catch (err: any) {
       logger.warn(

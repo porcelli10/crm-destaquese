@@ -95,6 +95,33 @@ describe("SincronizarEstoqueService", () => {
     );
   });
 
+  /*
+   * A origem controla estoque negativo: 155 dos 5.059 itens da Tupã vieram
+   * com `qtde_disponivel` abaixo de zero em 2026-08-19 — peça vendida sem
+   * entrada registrada no sistema da loja.
+   *
+   * Sem `permitirNegativo`, cada um virava ERR_STOCK_QUANTITY_MUST_BE_POSITIVE
+   * no relatório e ficava com saldo ZERO aqui: um número que a loja não tem.
+   */
+  it("saldo negativo da origem é espelhado, não recusado", async () => {
+    mock(Product.findAll).mockResolvedValue([existente({ stock: 0 })]);
+
+    const resumo = await SincronizarEstoqueService({
+      companyId: COMPANY,
+      origem: "minhalojaconectada",
+      itens: [externo({ codigo: "A1", nome: "TELA A11", quantidade: -2 })]
+    });
+
+    expect(mock(MoveStockService)).toHaveBeenCalledWith(
+      expect.objectContaining({
+        type: "ajuste",
+        quantity: -2,
+        permitirNegativo: true
+      })
+    );
+    expect(resumo.falhas).toHaveLength(0);
+  });
+
   it("não conta como ajustado quando o saldo já batia", async () => {
     // Ajuste sem diferença não vira linha no razão: o serviço devolve `ok`
     // sem `movement`. A segunda rodada de uma sincronização correta mostra

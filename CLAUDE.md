@@ -2841,6 +2841,27 @@ a cada rodada apagaria o número que o lojista ajustou aqui.
 **inteira**, não por pedaço. Fosse por substring, o mínimo viraria o saldo e
 todo produto ficaria com o estoque do alerta. Tem teste.
 
+### O saldo NEGATIVO da origem é dado, não erro (2026-08-19)
+
+155 dos 5.059 itens da Tupã vêm com `qtde_disponivel` abaixo de zero (medido:
+`000016` = -2, `000719` = -3, `000877` = -1). É peça vendida sem entrada
+registrada no sistema da loja — o mesmo significado que o saldo negativo tem
+aqui, e o motivo de ele aparecer em vermelho na tela.
+
+`MoveStockService` recusava qualquer quantidade negativa, então cada um desses
+virava **`ERR_STOCK_QUANTITY_MUST_BE_POSITIVE`** no relatório da sincronização
+e o produto ficava com saldo **zero** — um número que a loja não tem e que não
+bate com o sistema dela.
+
+- **A recusa continua valendo para entrada e saída**, onde a direção está no
+  TIPO e negativo seria erro de quem chamou. Em **ajuste** o número é o saldo
+  QUE PASSA A VALER, e -2 é uma afirmação legítima.
+- **Só quem declara `permitirNegativo` recebe isso**: a sincronização e a
+  consulta de outras unidades, que espelham a origem. O movimento feito à mão
+  continua recusando — quem digita na tela está afirmando que contou.
+- Zero e negativo dão o mesmo `available: false` para o agente de IA; a
+  diferença é para o dono do estoque, que compara com o sistema dele.
+
 ### Duas quantidades: a desta unidade e a das outras (2026-08-18)
 
 A Tigrecell tem mais de uma unidade, e a mesma peça pode estar zerada aqui e

@@ -241,6 +241,57 @@ describe("recusas", () => {
 
     expect(erro).toBeInstanceOf(AppError);
   });
+
+  /*
+   * O ajuste informa o saldo QUE PASSA A VALER, e uma origem que controla
+   * estoque diz -2 com toda a razão (peça vendida sem entrada). Recusar
+   * transformava isso em zero e ainda relatava falha — 155 itens da Tupã em
+   * 2026-08-19.
+   */
+  it("ajuste para saldo negativo passa quando quem chama permite", async () => {
+    mock(Product.findOne).mockResolvedValue(produto(0));
+    updateOk(-2);
+
+    const r = await MoveStockService({
+      companyId: COMPANY,
+      productId: PRODUTO,
+      type: "ajuste",
+      quantity: -2,
+      permitirNegativo: true
+    });
+
+    expect(r.ok).toBe(true);
+    expect(r.saldoDepois).toBe(-2);
+    // O razão guarda o módulo da diferença aplicada; a direção está no tipo.
+    expect(mock(StockMovement.create).mock.calls[0][0].quantity).toBe(2);
+    expect(mock(StockMovement.create).mock.calls[0][0].balanceAfter).toBe(-2);
+  });
+
+  it("ajuste negativo continua recusado para quem NÃO permite", async () => {
+    // É o movimento feito à mão: quem digita o número afirma que contou.
+    const erro = await MoveStockService({
+      companyId: COMPANY,
+      productId: PRODUTO,
+      type: "ajuste",
+      quantity: -2
+    }).catch(e => e);
+
+    expect(erro).toBeInstanceOf(AppError);
+    expect(erro.message).toBe("ERR_STOCK_QUANTITY_MUST_BE_POSITIVE");
+    expect(Product.update).not.toHaveBeenCalled();
+  });
+
+  it("permitirNegativo não libera entrada nem saída negativa", async () => {
+    const erro = await MoveStockService({
+      companyId: COMPANY,
+      productId: PRODUTO,
+      type: "saida",
+      quantity: -1,
+      permitirNegativo: true
+    }).catch(e => e);
+
+    expect(erro).toBeInstanceOf(AppError);
+  });
 });
 
 describe("o UPDATE é sempre condicional e escopado", () => {

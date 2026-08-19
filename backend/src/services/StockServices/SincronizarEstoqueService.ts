@@ -214,7 +214,19 @@ const SincronizarEstoqueService = async ({
         type: "ajuste",
         quantity: item.quantidade,
         reason: ROTULO[origem],
-        userId
+        userId,
+        /*
+         * A origem manda saldo NEGATIVO, e ele é dado, não erro: 155 dos
+         * 5.059 itens da Tupã estavam assim em 2026-08-19 (peça vendida sem
+         * entrada registrada no sistema da loja).
+         *
+         * Sem isto, cada um vira `ERR_STOCK_QUANTITY_MUST_BE_POSITIVE` no
+         * relatório e o produto fica com saldo **zero** — um número que a
+         * loja não tem e que não bate com o sistema dela. Aqui o CRM é
+         * espelho de leitura: se lá está -2, aqui é -2, em vermelho, que é
+         * justamente o sinal de "faltou dar entrada em alguma coisa".
+         */
+        permitirNegativo: true
       });
 
       /*

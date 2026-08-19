@@ -79,7 +79,21 @@ const MoveStockService = async ({
     throw new AppError("ERR_INVALID_STOCK_MOVEMENT_TYPE");
   }
 
-  if (qtd < 0) {
+  /*
+   * Em entrada e saída a direção está no TIPO, então o número é sempre
+   * positivo — negativo ali seria erro de quem chamou.
+   *
+   * "ajuste" é outra coisa: ele informa o saldo QUE PASSA A VALER, e uma
+   * origem que controla estoque pode dizer **-2** com toda a razão (peça
+   * vendida sem entrada registrada). Recusar transforma um saldo negativo
+   * legítimo em zero e ainda relata falha: foi o que aconteceu com 155 itens
+   * da Tupã na sincronização de 2026-08-19.
+   *
+   * Só quem declara `permitirNegativo` recebe isso — a sincronização, que
+   * espelha a origem. O movimento feito à mão continua recusando: quem digita
+   * o número na tela está afirmando que contou.
+   */
+  if (qtd < 0 && !(type === "ajuste" && permitirNegativo)) {
     throw new AppError("ERR_STOCK_QUANTITY_MUST_BE_POSITIVE");
   }
 
