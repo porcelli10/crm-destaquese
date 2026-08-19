@@ -72,10 +72,12 @@
  * rodada seguinte.
  */
 import "../bootstrap";
+import http from "http";
 import { QueryTypes } from "sequelize";
 import sequelize from "../database";
 import User from "../models/User";
 import UpdateTicketService from "../services/TicketServices/UpdateTicketService";
+import { initIO } from "../libs/socket";
 import { nomeNaAssinatura } from "../helpers/backupDeConversas";
 import { semAcento } from "../helpers/buscaSemAcento";
 
@@ -213,17 +215,45 @@ const executar = async (): Promise<void> => {
     return;
   }
 
+  /*
+   * O `UpdateTicketService` chama `getIO()` logo no começo, e num script não
+   * há socket.io: ele lançava "Socket IO not initialized" a cada ticket. Um
+   * servidor HTTP que nunca escuta em porta nenhuma satisfaz o `initIO` sem
+   * abrir nada.
+   *
+   * **Os emits caem no vazio, e isso é esperado**: não há adapter de Redis,
+   * então o socket é local ao processo e os clientes estão conectados ao
+   * servidor de verdade. O banco e o webhook do agente ficam corretos; quem
+   * estiver com a tela aberta vê os cards mudarem de aba só no F5. É o preço
+   * aceitável de uma migração feita uma vez.
+   */
+  initIO(http.createServer());
+
   let movidos = 0;
   let falhas = 0;
 
   for (const { linha, userId } of fila) {
     try {
-      await UpdateTicketService({
+      /*
+       * O `UpdateTicketService` ENGOLE o próprio erro: loga e devolve
+       * `undefined`. Sem conferir o retorno, este laço contava como movido
+       * um ticket que não saiu do lugar — e foi exatamente o que relatou
+       * "3 movidos, 0 falhas" enquanto os três seguiam pendentes no banco.
+       */
+      const resultado = await UpdateTicketService({
         ticketData: { status: "open", userId },
         ticketId: linha.ticketId,
         companyId
       });
-      movidos += 1;
+
+      if (resultado?.ticket?.status === "open") {
+        movidos += 1;
+      } else {
+        falhas += 1;
+        console.error(
+          `  ticket ${linha.ticketId}: não mudou de status (veja o ERROR do UpdateTicketService acima)`
+        );
+      }
     } catch (erro: any) {
       falhas += 1;
       console.error(`  ticket ${linha.ticketId}: ${erro?.message}`);
