@@ -44,7 +44,9 @@ const useStyles = makeStyles((theme) => ({
     display: "flex",
     alignItems: "flex-start",
     gap: 10,
-    // Espaço para a faixa da fila, que continua absoluta por ser decoração.
+    // O recuo continua 16 para o marcador do item selecionado não encostar
+    // no avatar. Antes ele também abria espaço para a faixa colorida da fila,
+    // que saiu em 2026-08-19.
     paddingLeft: 16,
     paddingRight: 12,
     paddingTop: 10,
@@ -61,14 +63,13 @@ const useStyles = makeStyles((theme) => ({
     /*
      * O atendimento ABERTO na direita precisa se distinguir de relance, e o
      * tingido sozinho não dava conta: 7% de roxo sobre o creme quase não
-     * aparece, ainda mais numa lista longa e com a faixa colorida da fila
-     * concorrendo pela atenção.
+     * aparece numa lista longa.
      *
      * O marcador esquerdo é o mesmo vocabulário do item ativo da sidebar
      * (3px na cor da marca + fundo tingido) — quem já sabe ler o menu lê a
-     * lista sem aprender nada novo. Ele fica ACIMA da faixa da fila
-     * (`zIndex`), porque a pergunta "qual conversa estou lendo" vem antes de
-     * "de que fila ela é", e a fila continua escrita no cabeçalho da conversa.
+     * lista sem aprender nada novo. Desde que a faixa da fila saiu, ele é a
+     * única coisa na borda esquerda: o `zIndex` existia para passar por cima
+     * dela e ficou por não custar nada.
      */
     "&.Mui-selected": {
       backgroundColor: theme.palette.marcaSuaveForte,
@@ -99,16 +100,6 @@ const useStyles = makeStyles((theme) => ({
 
   pendingTicket: {
     cursor: "unset",
-  },
-
-  // Faixa colorida da fila, coladinha na borda esquerda.
-  ticketQueueColor: {
-    flex: "none",
-    width: "5px",
-    height: "100%",
-    position: "absolute",
-    top: 0,
-    left: 0,
   },
 
   avatar: {
@@ -239,8 +230,6 @@ const useStyles = makeStyles((theme) => ({
   const history = useHistory();
   const [loading, setLoading] = useState(false);
   const [ticketUser, setTicketUser] = useState(null);
-  const [ticketQueueName, setTicketQueueName] = useState(null);
-  const [ticketQueueColor, setTicketQueueColor] = useState(null);
   const [tag, setTag] = useState([]);
   const [whatsAppName, setWhatsAppName] = useState(null);
 
@@ -255,9 +244,6 @@ const useStyles = makeStyles((theme) => ({
     if (ticket.userId && ticket.user) {
       setTicketUser(ticket.user?.name?.toUpperCase());
     }
-    setTicketQueueName(ticket.queue?.name?.toUpperCase());
-    setTicketQueueColor(ticket.queue?.color);
-
     if (ticket.whatsappId && ticket.whatsapp) {
       setWhatsAppName(ticket.whatsapp.name?.toUpperCase());
     }
@@ -449,17 +435,6 @@ const useStyles = makeStyles((theme) => ({
           [classes.pendingTicket]: ticket.status === "pending",
         })}
       >
-        <Tooltip
-          arrow
-          placement="right"
-          title={ticket.queue?.name || i18n.t("ticketsListItem.noQueue")}
-        >
-          <span
-            style={{ backgroundColor: ticket.queue?.color || "#7C7C7C" }}
-            className={classes.ticketQueueColor}
-          />
-        </Tooltip>
-
         {/*
           * O selo do atendente vai SOBRE o avatar do contato, e não numa
           * coluna própria: a fila é uma lista densa e uma coluna a mais
@@ -556,10 +531,24 @@ const useStyles = makeStyles((theme) => ({
               // contraste escolhe texto preto, que fica sujo no verde.
               <Tag color={green[800]}>{ticket.whatsapp.name}</Tag>
             )}
-            {ticketUser && <Tag color={grey[800]}>{ticketUser}</Tag>}
-            <Tag color={ticket.queue?.color}>
-              {ticket.queue?.name || i18n.t("ticketsListItem.noQueue")}
-            </Tag>
+            {/*
+              * Saíram daqui a etiqueta com o NOME do atendente e a da FILA
+              * (2026-08-19, decisão do Fabio).
+              *
+              * O nome era repetição: o selo sobre o avatar do contato já diz
+              * de quem é o atendimento, com a foto ou as iniciais, e sem
+              * gastar uma linha da faixa.
+              *
+              * A da fila não dizia nada. Medido na produção no mesmo dia:
+              * dos 2.209 atendimentos em aberto ou aguardando, **2.209 estão
+              * sem fila** — a etiqueta escrevia "Sem fila" em 100% dos cards.
+              * A faixa colorida da borda esquerda saiu pelo mesmo motivo, e
+              * de quebra o marcador roxo do item selecionado deixou de
+              * disputar aqueles 5px com um cinza fixo.
+              *
+              * A fila continua no cabeçalho da conversa e no filtro da lista,
+              * que é onde ela é procurada de propósito.
+              */}
             {tag?.map((t) => (
               <ContactTag tag={t} key={`ticket-contact-tag-${ticket.id}-${t.id}`} />
             ))}
