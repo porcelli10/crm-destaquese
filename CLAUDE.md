@@ -5675,6 +5675,102 @@ Custo medido em produção: **0,48 s** na IBTECH em agosto.
 
 ---
 
+---
+
+## Desempenho do relatório: 4,3 s → 1,4 s (2026-08-20)
+
+Medido na IBTECH (empresa 9: 1.295 atendimentos em agosto, 441 mil mensagens),
+chamando o serviço três vezes dentro do próprio container, com aquecimento.
+
+| | |
+|---|---|
+| Antes | 4.331 ms |
+| Depois | **1.399 ms** |
+
+Nenhum número da tela mudou — as três correções são de forma da consulta.
+
+### A armadilha, e ela apareceu TRÊS vezes
+
+```sql
+count(*) FILTER (WHERE <EXISTS correlacionado>)
+```
+
+No `WHERE` de um `count(*)` simples o Postgres transforma o `EXISTS` em
+semi-join e o custo some. Dentro de `count(*) FILTER (...)` — com ou sem
+`GROUP BY` — ele **não consegue**, e executa a subconsulta POR LINHA. Com 1.290
+tickets e dois `EXISTS`, são 2.580 execuções por item do SELECT.
+
+Onde estava, e quanto custava:
+
+| Item | Custo |
+|---|---|
+| `monthlyScheduled` (gráfico mensal de agendamento) | **1.231 ms** |
+| Consulta do período anterior | **969 ms** |
+| `supw` da espera no Suporte (`(SELECT min(...))` por ticket) | **289 ms** |
+
+Os três viraram `LEFT JOIN` + agregado, sobre listas já reduzidas a
+`DISTINCT "ticketId"`. `agendamentoCte` resolve "agendou" uma vez por ticket e
+serve o cartão, o gráfico e a comparação — o que de quebra garante que os três
+contem do mesmo jeito.
+
+`AGENDOU_SQL` **continua existindo** para o filtro e para a consulta por linha
+da tabela: ali é uma expressão sobre 30 ids, e o custo não aparece.
+
+### Como o culpado foi encontrado
+
+Não por leitura do código — as três formas parecem inocentes. O caminho foi:
+
+1. `ALTER SYSTEM SET log_min_duration_statement` por alguns minutos, para
+   capturar a consulta REAL que o serviço monta (e `RESET` depois).
+2. `EXPLAIN (ANALYZE, FORMAT JSON)` + um parser que ordena os nós pelo tempo
+   PRÓPRIO (total menos o dos filhos). Foi ele que mostrou 1.220 ms fora de
+   qualquer CTE.
+3. Busca binária nos 36 itens do SELECT: montar a mesma consulta cortada no
+   item 4, 8, 12, 16… O salto de 265 ms para 1.496 ms entre o 12 e o 16
+   entregou o `monthlyScheduled`.
+
+Duas hipóteses foram **descartadas por medição**, e vale registrar para não
+serem investigadas de novo:
+
+- **Não é o spill para disco.** Havia 27 MB indo para temp (`work_mem` = 4 MB),
+  mas com `work_mem = 64MB` o spill zera e o tempo não muda (2.829 → 2.826 ms).
+- **Não são as CTEs.** Trocando os 36 itens do SELECT por contagens triviais e
+  mantendo todas as CTEs, a consulta cai para 714 ms — o custo estava nos itens.
+
+### O que ainda dá para ganhar
+
+`Messages` é varrida DUAS vezes para o mesmo recorte: uma no `msg`
+(`messageTimes`) e outra no `envm` (`canalDeResposta`) — 384.875 e 429.408
+linhas. Uma CTE base compartilhada economizaria ~180 ms, mas `messageTimesCtes`
+é usado também pelo Dashboard, então mexer ali muda duas telas.
+
+E o dado que enquadra tudo: **só 9,7% das mensagens da empresa 9 são de agosto**
+(42.853 de 441.189). Empurrar o período para dentro das CTEs de `Messages` seria
+o maior ganho possível — **mas muda números**: o `msg` não tem a guarda
+`m."createdAt" >= t."createdAt"` que o `GUARDA_DE_ENVIO` tem, então hoje ele
+enxerga as 34.958 mensagens do histórico da Coexistência penduradas em tickets
+reais. Cortar por data corrigiria o "Tempo até a 1ª resposta" de carona — é uma
+correção, não uma otimização, e precisa ser decidida como tal.
+
+### Como medir de novo
+
+O jeito honesto de comparar antes/depois sem derrubar nada: copiar o `dist` novo
+para dentro do container que está no ar, num diretório à parte, e chamar o
+serviço de lá.
+
+```bash
+TMPC=$(docker create crm-destaquese-backend:teste)
+docker cp $TMPC:/app/dist /tmp/distnovo/dist && docker rm $TMPC
+CT=$(docker ps -q -f name=crm-destaquese_backend)
+docker cp /tmp/distnovo/dist $CT:/app/dist_teste
+docker exec $CT node -e '...require("/app/dist_teste/services/ReportService/...")...'
+```
+
+Rodar container avulso não serve: a rede overlay do Swarm não é
+`attachable`, e o container não enxerga o Postgres.
+
+---
+
 ## Credenciais de acesso (admin padrão)
 
 - Email: `admin@admin.com`
