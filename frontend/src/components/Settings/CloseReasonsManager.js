@@ -93,8 +93,10 @@ const CloseReasonsManager = () => {
       ]);
       setReasons(lista.data.reasons || []);
 
-      // Ausente = ligado. Exigir nasce ligado, e o interruptor desliga — motivo
-      // opcional na prática vira motivo vazio.
+      // Ausente = ligado. Perguntar nasce ligado, e o interruptor desliga o
+      // modal inteiro — perguntar e exigir são a mesma decisão de propósito:
+      // motivo opcional na prática vira motivo vazio, e vazio não responde
+      // nada no relatório, que é a única razão de a pergunta existir.
       const setting = (settings.data || []).find(
         (s) => s.key === CHAVE_DA_EXIGENCIA
       );
@@ -208,15 +210,15 @@ const CloseReasonsManager = () => {
             onChange={(e) => handleExigir(e.target.checked)}
           />
         }
-        label="Exigir motivo ao finalizar"
+        label="Perguntar o motivo ao finalizar"
       />
 
       <Typography className={classes.aviso}>
         {exigir
           ? ativos.length
-            ? "Sem escolher um motivo, o botão de finalizar fica bloqueado."
-            : "A exigência só passa a valer quando houver ao menos um motivo ativo — até lá o atendimento é finalizado sem motivo, para ninguém ficar com a fila travada."
-          : "O motivo aparece no modal, mas o atendente pode finalizar sem escolher."}
+            ? "Ao finalizar, o atendente escolhe um motivo desta lista — sem escolher, o botão fica bloqueado."
+            : "Enquanto não houver um motivo ativo, nada é perguntado e o atendimento é finalizado direto — ninguém fica com a fila travada por uma lista que ainda não existe."
+          : "Desligado, o atendimento é finalizado direto: nenhuma pergunta, nenhum clique a mais."}
       </Typography>
 
       <Divider className={classes.divisor} />
