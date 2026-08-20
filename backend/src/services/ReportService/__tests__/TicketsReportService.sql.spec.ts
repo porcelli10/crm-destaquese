@@ -294,3 +294,31 @@ describe("a espera na coluna Suporte", () => {
     expect(sql).toContain("AS parado");
   });
 });
+
+describe("o tempo até a 1ª resposta ignora conversa anterior ao atendimento", () => {
+  it("a CTE `msg` tem as DUAS proteções, não só a do importedHistory", async () => {
+    await rodar();
+    const sql = sqlDaChamada(0);
+    const msg = sql.slice(sql.indexOf("msg AS ("), sql.indexOf("resp AS ("));
+
+    // 1) importação de CSV de outro CRM — marca a coluna.
+    expect(msg).toContain('NOT m."importedHistory"');
+    // 2) histórico de 180 dias da Coexistência — NÃO marca. Só a data separa.
+    //
+    // Sem esta segunda linha, medido na Tupã em 2026-08-20: 104 dos 117 pares
+    // contados vinham de conversas anteriores à abertura do ticket, e a
+    // mediana aparecia como 1,0 min quando a real é 2,5. O ticket 25094 abriu
+    // em 12/08 e o relatório media duas mensagens de 19/05 como "1 minuto".
+    expect(msg).toContain('m."createdAt" >= f."createdAt"');
+  });
+
+  it("o Dashboard usa a MESMA CTE, então muda junto", () => {
+    // Duas implementações da mesma métrica divergem, e o sistema mostrando
+    // tempos diferentes em duas telas é pior do que uma tela só.
+    const fonte = require("fs").readFileSync(
+      require.resolve("../DashbardDataService").replace(/\.js$/, ".ts"),
+      "utf8"
+    );
+    expect(fonte).toContain("messageTimesCtes");
+  });
+});

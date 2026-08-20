@@ -27,12 +27,30 @@ export const messageTimesCtes = (filteredCte = "filtered"): string => `
              min(m."createdAt") FILTER (WHERE m."fromMe")     AS first_out
       FROM "Messages" m
       JOIN ${filteredCte} f ON f."id" = m."ticketId"
-      -- Conversa importada de outro sistema é ANEXADA ao atendimento real do
-      -- contato, então ela entra aqui com data anterior à criação do ticket e
-      -- vence os dois min(). O tempo de resposta passaria a ser o de uma
-      -- conversa de meses atrás, carimbada no dia em que o ticket nasceu.
-      -- Tickets."importedHistory" não cobre este caso: o ticket é real.
+      -- Conversa antiga é ANEXADA ao atendimento real do contato, então entra
+      -- aqui com data anterior à criação do ticket e vence os dois min(). O
+      -- tempo de resposta passa a ser o de uma conversa de meses atrás,
+      -- carimbada no dia em que o ticket nasceu.
+      --
+      -- São DUAS origens e cada uma pede uma proteção:
+      --
+      -- 1. A importação de CSV de outro CRM marca Messages.importedHistory.
+      -- 2. O histórico de 180 dias da Coexistência **não marca** — o
+      --    GravarMensagemDoHistorico grava com origin: 'phone' e a coluna
+      --    fica false. Só a data separa uma da outra.
+      --
+      -- Ficou anos com a primeira só, e o estrago foi medido em 2026-08-20:
+      -- na Tupã, **104 dos 117** pares contados eram de conversas anteriores à
+      -- abertura do ticket — o 25094 abriu em 12/08 e o relatório media duas
+      -- mensagens de **19/05**, 85 dias antes, como "1 minuto de resposta".
+      -- Conversa velha e já resolvida tem respostas coladas, então a mediana
+      -- caía: a Tupã aparecia com 1,0 min (o real é 2,5) e a Loja Conectados
+      -- com 2,4 (o real é 7,9). Nove das quinze empresas não tinham nada disso.
+      --
+      -- m."createdAt" >= f."createdAt" é a mesma guarda que o
+      -- GUARDA_DE_ENVIO do canal de resposta já usava — aqui faltava.
       WHERE NOT m."importedHistory"
+        AND m."createdAt" >= f."createdAt"
       GROUP BY m."ticketId"
     ),
     resp AS (
