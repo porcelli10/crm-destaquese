@@ -618,11 +618,20 @@ const compararComPeriodoAnterior = async (
   );
   const where = buildWhere({ ...params, dateFrom: de, dateTo: ate });
 
+  // Mesma CTE do cartão, e não a expressão correlacionada.
+  //
+  // `count(*) FILTER (WHERE <EXISTS>)` não vira semi-join: o Postgres executa
+  // as duas subconsultas POR LINHA. Medido na IBTECH, esta consulta sozinha
+  // custava **969 ms** — a mesma armadilha do gráfico mensal, aqui de novo.
   const row: any = await sequelize.query(
-    `SELECT count(*) AS total,
-            count(*) FILTER (WHERE ${AGENDOU_SQL("Ticket")}) AS agendaram
-       FROM "Tickets" AS "Ticket"
-      WHERE ${where}`,
+    `WITH filtered AS (
+       SELECT "Ticket"."id", "Ticket"."createdAt"
+         FROM "Tickets" AS "Ticket"
+        WHERE ${where}
+     ),
+     ${agendamentoCte("filtered")}
+     SELECT (SELECT count(*) FROM filtered) AS total,
+            (SELECT count(*) FROM agend WHERE "agendou") AS agendaram`,
     { type: QueryTypes.SELECT, plain: true }
   );
 
