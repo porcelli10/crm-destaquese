@@ -1,0 +1,134 @@
+/**
+ * "Este atendimento virou um agendamento?" — a régua, num lugar só.
+ *
+ * Usada pelo cartão do resumo, pelo gráfico mensal, pela coluna da tabela e
+ * pelo filtro. Mesma razão de `buildWhere` e `CLASSE_SQL` serem únicos: um
+ * resumo que não bate com a lista embaixo dele é pior do que não ter resumo.
+ */
+
+/**
+ * São DOIS sinais, e a união dos dois é o que responde a pergunta.
+ *
+ * Medido na produção em 2026-08-20, na base inteira:
+ *
+ * | têm o campo "Data de agendamento" | 91 |
+ * | estão na coluna "Agendado"        | 69 |
+ * | têm os dois                       | 60 |
+ *
+ * A diferença é o desenho todo. O **campo** é escrito pelo agente de IA no
+ * instante em que ele agenda, e fica — é um EVENTO. A **etiqueta** é a coluna
+ * em que o card está agora, e o `SetTicketKanbanColumnService` a remove quando
+ * o card avança: é ESTADO.
+ *
+ * Contar só pela etiqueta perderia os **31** que agendaram e já foram para
+ * "Serviço finalizado"/"Fechado" — justamente os que deram certo — e faria a
+ * taxa CAIR conforme a equipe conclui os serviços, que é o oposto do que ela
+ * deve mostrar. Contar só pelo campo perderia os **9** que uma pessoa moveu à
+ * mão, sem o agente no meio.
+ */
+
+/**
+ * Os nomes, em minúsculas e sem espaço nas pontas.
+ *
+ * Regra por NOME, e não por um id configurável — a mesma decisão da aba
+ * "Suporte" da lista de atendimentos, que também acha a etiqueta pelo nome.
+ * As 14 empresas com quadro montado usam exatamente estes dois nomes (o do
+ * campo é o padrão do agente, `CAMPOS_CRM_PADRAO.dataAgendamento`).
+ *
+ * O preço, e é real: se alguém renomear a coluna para "Consulta marcada", a
+ * métrica zera em silêncio. É por isso que a tela mostra a COBERTURA ao lado
+ * do número — um zero repentino aparece como zero, não como ausência.
+ */
+export const NOME_DA_ETIQUETA_DE_AGENDAMENTO = "agendado";
+export const NOME_DO_CAMPO_DE_AGENDAMENTO = "data de agendamento";
+
+/**
+ * Quando os dois sinais passaram a existir na base.
+ *
+ * Medido: a primeira linha do campo é de 2026-07-21 e a primeira etiqueta de
+ * 2026-07-23; junho inteiro tem ZERO. Sem esta data escrita ao lado do
+ * gráfico, julho→agosto se leria como uma explosão de agendamentos que é só o
+ * começo da coleta — a mesma armadilha que a cobertura do gráfico de motivos
+ * de finalização evita.
+ */
+export const INICIO_DA_METRICA = "2026-07-21";
+
+/**
+ * A condição SQL. `alias` é como a tabela de tickets se chama em quem chama.
+ *
+ * `EXISTS` e não `JOIN`: com JOIN, um atendimento que tem o campo E a etiqueta
+ * apareceria duas vezes e o `count(*)` contaria 2 — o total do cartão passaria
+ * do total de atendimentos, que é o defeito mais visível que esta métrica
+ * poderia ter.
+ *
+ * `lower(btrim(...))` dos dois lados porque a comparação é a mesma que a aba
+ * Suporte faz: maiúscula e espaço não contam. Acento conta, e nenhum dos dois
+ * nomes tem acento.
+ */
+export const AGENDOU_SQL = (alias = "Ticket"): string => {
+  const t = `"${alias}"`;
+  return `(
+    EXISTS (
+      SELECT 1 FROM "TicketCustomFields" cfag
+       WHERE cfag."ticketId" = ${t}."id"
+         AND lower(btrim(cfag."name")) = '${NOME_DO_CAMPO_DE_AGENDAMENTO}'
+    )
+    OR EXISTS (
+      SELECT 1 FROM "TicketTags" ttag
+        JOIN "Tags" tgag ON tgag."id" = ttag."tagId"
+       WHERE ttag."ticketId" = ${t}."id"
+         AND lower(btrim(tgag."name")) = '${NOME_DA_ETIQUETA_DE_AGENDAMENTO}'
+    )
+  )`;
+};
+
+/** Os valores que o filtro da tela aceita. */
+export type FiltroDeAgendamento = "yes" | "no";
+
+export const toFiltroDeAgendamento = (
+  value: any
+): FiltroDeAgendamento | null => {
+  const v = String(value ?? "").toLowerCase();
+  return v === "yes" || v === "no" ? (v as FiltroDeAgendamento) : null;
+};
+
+/** A condição do filtro, sobre a MESMA expressão do cartão. */
+export const condicaoDeAgendamento = (
+  filtro: FiltroDeAgendamento,
+  alias = "Ticket"
+): string =>
+  filtro === "yes" ? AGENDOU_SQL(alias) : `NOT ${AGENDOU_SQL(alias)}`;
+
+/**
+ * A taxa, em porcentagem com uma casa.
+ *
+ * Sem atendimento no período devolve `null`, nunca `0`: "nenhum agendamento
+ * em zero conversas" e "nenhum agendamento em 500 conversas" são coisas
+ * diferentes, e um `0%` no lugar do primeiro afirmaria um fracasso que não
+ * aconteceu. Mesma régua do `Number(null)` dos tempos de resposta.
+ */
+export const taxaDeAgendamento = (
+  agendaram: number,
+  total: number
+): number | null => {
+  if (!total || total <= 0) return null;
+  return Math.round((agendaram / total) * 1000) / 10;
+};
+
+/**
+ * A variação entre duas taxas, em PONTOS PERCENTUAIS.
+ *
+ * Pontos, e não variação relativa: de 4% para 8% a relativa diria "+100%", o
+ * que num número que já é percentual se lê como se a taxa tivesse virado 100%.
+ * "+4,0 p.p." não tem essa leitura.
+ *
+ * `null` quando falta um dos lados — período anterior sem atendimento nenhum
+ * não é "caiu", é "não dá para comparar".
+ */
+export const variacaoEmPontos = (
+  atual: number | null,
+  anterior: number | null
+): number | null => {
+  if (atual === null || anterior === null) return null;
+  return Math.round((atual - anterior) * 10) / 10;
+};

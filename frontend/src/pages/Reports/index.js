@@ -37,7 +37,7 @@ import {
   formatDateTime,
 } from "../../helpers/reports";
 
-const COLUMNS = 11;
+const COLUMNS = 12;
 
 const defaultFilters = () => ({
   // Mês corrente: é o recorte que o gestor pede primeiro, e evita abrir a tela
@@ -53,6 +53,7 @@ const defaultFilters = () => ({
   closeReasons: [],
   platforms: [],
   answeredVia: "",
+  scheduled: "",
 });
 
 const useStyles = makeStyles((theme) => ({
@@ -126,6 +127,7 @@ const Reports = () => {
           closeReasonIds: applied.closeReasons.map((reason) => reason.id),
           platforms: applied.platforms.map((p) => p.id),
           answeredVia: applied.answeredVia || undefined,
+          scheduled: applied.scheduled || undefined,
           pageNumber,
         },
       });
@@ -187,6 +189,7 @@ const Reports = () => {
     applied.whatsapps.length > 0 ||
     applied.closeReasons.length > 0 ||
     !!applied.answeredVia ||
+    !!applied.scheduled ||
     !!applied.status;
 
   return (
@@ -231,6 +234,7 @@ const Reports = () => {
               <TableCell>Fila</TableCell>
               <TableCell>Atendido por</TableCell>
               <TableCell>Respondido por</TableCell>
+              <TableCell align="center">Agendou</TableCell>
               <TableCell>Etiquetas</TableCell>
               <TableCell>Situação</TableCell>
               <TableCell>Motivo</TableCell>
@@ -281,6 +285,19 @@ const Reports = () => {
                   >
                     {answerChannel(row.answeredVia).label}
                   </Tag>
+                </TableCell>
+                {/* Virou agendamento. Vem marcado do servidor, pela MESMA
+                    expressão que conta o cartão do resumo — a linha dizer
+                    "não" com o cartão contando "sim" seria a contradição mais
+                    cara desta tela. */}
+                <TableCell align="center">
+                  {row.scheduled ? (
+                    <Tag color="#2E7D32" title="Virou agendamento">
+                      Agendou
+                    </Tag>
+                  ) : (
+                    <span className={classes.muted}>—</span>
+                  )}
                 </TableCell>
                 <TableCell>
                   {row.tags.length ? (

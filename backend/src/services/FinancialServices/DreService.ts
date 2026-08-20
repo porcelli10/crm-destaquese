@@ -1,3 +1,4 @@
+import periodoAnterior from "../../helpers/periodoAnterior";
 import { Op, fn, col, literal } from "sequelize";
 
 import FinancialEntry from "../../models/FinancialEntry";
@@ -16,29 +17,6 @@ const numero = (valor: any): number => {
 };
 
 const arredondar = (v: number) => Math.round(v * 100) / 100;
-
-/**
- * Desloca um período para trás com a MESMA duração, para comparar.
- *
- * Não é "o mês anterior": um filtro de 10 dias compara com os 10 dias
- * anteriores, e não com um mês inteiro. Comparar durações diferentes produz
- * uma variação que não significa nada.
- */
-const periodoAnterior = (dateFrom: string, dateTo: string) => {
-  const de = new Date(`${dateFrom}T00:00:00`);
-  const ate = new Date(`${dateTo}T00:00:00`);
-  const dias = Math.max(1, Math.round((ate.getTime() - de.getTime()) / 86400000) + 1);
-
-  const anteriorAte = new Date(de);
-  anteriorAte.setDate(anteriorAte.getDate() - 1);
-
-  const anteriorDe = new Date(anteriorAte);
-  anteriorDe.setDate(anteriorDe.getDate() - (dias - 1));
-
-  const iso = (d: Date) => d.toISOString().slice(0, 10);
-
-  return { de: iso(anteriorDe), ate: iso(anteriorAte) };
-};
 
 const agrupar = async (
   companyId: number,

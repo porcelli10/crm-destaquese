@@ -15,6 +15,7 @@ import TimerOutlinedIcon from "@material-ui/icons/TimerOutlined";
 import DoneAllOutlinedIcon from "@material-ui/icons/DoneAllOutlined";
 import PhoneAndroidOutlinedIcon from "@material-ui/icons/PhoneAndroidOutlined";
 import DesktopWindowsOutlinedIcon from "@material-ui/icons/DesktopWindowsOutlined";
+import EventAvailableOutlinedIcon from "@material-ui/icons/EventAvailableOutlined";
 
 import { formatDuration } from "../../helpers/reports";
 import { rotuloDaPlataforma } from "../../helpers/origemDoLead";
@@ -127,6 +128,34 @@ const repartirOrigem = (data, total) => {
   return `${share(data.withOrigin || 0, total)} — ${detalhe}`;
 };
 
+/**
+ * "8,0% · 18 de 225 · +1,2 p.p. vs. período anterior".
+ *
+ * A taxa vem PRONTA do servidor (`summary.scheduledRate`): ela aparece no
+ * cartão, na barra do gráfico e na dica, e três contas separadas divergiriam
+ * no arredondamento — "8,0%" aqui e "7,9%" ali, sem nada explicando.
+ *
+ * A variação é em PONTOS percentuais. De 4% para 8% a variação relativa diria
+ * "+100%", que num número que já é percentual se lê como se a taxa tivesse
+ * virado 100%.
+ */
+const dicaDeAgendamento = (data, total) => {
+  const partes = [`${data.scheduled ?? 0} de ${total}`];
+
+  const variacao = data.scheduledRateChange;
+  if (variacao !== null && variacao !== undefined) {
+    const sinal = variacao > 0 ? "+" : "";
+    partes.push(
+      `${sinal}${variacao.toString().replace(".", ",")} p.p. vs. período anterior`
+    );
+  } else if (data.previous) {
+    // Houve período anterior, mas sem atendimento nenhum nele. Dizer "0%"
+    // afirmaria uma queda que não aconteceu.
+    partes.push("sem base de comparação no período anterior");
+  }
+
+  return partes.join(" · ");
+};
 const Summary = ({ summary }) => {
   const data = summary || {};
   const total = data.total || 0;
@@ -148,6 +177,17 @@ const Summary = ({ summary }) => {
         value={data.aiHandled ?? 0}
         hint={share(data.aiHandled || 0, total)}
         icon={<MemoryOutlinedIcon />}
+      />
+      <Card
+        md={3}
+        label="Taxa de agendamento"
+        value={
+          data.scheduledRate === null || data.scheduledRate === undefined
+            ? "—"
+            : `${String(data.scheduledRate).replace(".", ",")}%`
+        }
+        hint={dicaDeAgendamento(data, total)}
+        icon={<EventAvailableOutlinedIcon />}
       />
       <Card
         md={3}

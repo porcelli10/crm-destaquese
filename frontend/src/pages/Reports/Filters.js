@@ -245,6 +245,26 @@ const Filters = ({ values, onChange }) => {
         </Grid>
 
         <Grid item xs={12} sm={6} md={2}>
+          <TextField
+            select
+            fullWidth
+            variant="outlined"
+            size="small"
+            label="Agendamento"
+            value={values.scheduled}
+            onChange={(e) => set("scheduled")(e.target.value)}
+            InputLabelProps={{ shrink: true }}
+          >
+            <MenuItem value="">Tanto faz</MenuItem>
+            {/* A régua é a do cartão: tem a data gravada pelo agente OU está na
+                coluna "Agendado". Quem decide é o servidor, para o filtro e o
+                número acima dele não discordarem. */}
+            <MenuItem value="yes">Só quem agendou</MenuItem>
+            <MenuItem value="no">Só quem não agendou</MenuItem>
+          </TextField>
+        </Grid>
+
+        <Grid item xs={12} sm={6} md={2}>
           <MultiSelect
             label="Motivos"
             placeholder="Todos"

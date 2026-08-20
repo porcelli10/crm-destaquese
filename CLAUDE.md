@@ -5365,6 +5365,112 @@ agente (`tests/ficha.test.ts`).
 
 ---
 
+---
+
+## Taxa de agendamento nos Relatórios (2026-08-20)
+
+Cartão **Taxa de agendamento** no resumo, gráfico **Agendamentos por mês**,
+coluna **Agendou** na tabela e filtro **Agendamento**. Regra em
+`services/ReportService/agendamento.ts`.
+
+### São dois sinais, e eles não medem a mesma coisa
+
+Medido na base inteira em 2026-08-20, antes de escrever:
+
+| | |
+|---|---|
+| Têm o campo "Data de agendamento" | **91** |
+| Estão na coluna "Agendado" | 69 |
+| Têm os dois | 60 |
+
+O **campo** é escrito pelo agente de IA no instante em que ele agenda
+(`enviarCamposCustomizadosCrm`) e fica: é um **evento**. A **etiqueta** é a
+coluna em que o card está agora, e o `SetTicketKanbanColumnService` a remove
+quando o card avança: é **estado**.
+
+Contar só pela etiqueta perderia os **31** que agendaram e já foram para
+"Serviço finalizado"/"Fechado" — justamente os que deram certo — e faria a taxa
+**cair conforme a equipe conclui os serviços**, o oposto do que ela deve
+mostrar. Contar só pelo campo perderia os **9** que uma pessoa moveu à mão.
+
+Daí a **união**, e `EXISTS` em vez de `JOIN`: com JOIN, quem tem os dois sinais
+contaria 2 e o total do cartão passaria do total de atendimentos.
+
+### Regra por NOME, como a aba Suporte
+
+`"agendado"` e `"data de agendamento"`, comparados em minúsculas e sem espaço
+nas pontas. É a mesma decisão da aba "Suporte" da lista de atendimentos, que
+também acha a etiqueta pelo nome — e as 14 empresas com quadro montado usam
+exatamente estes dois nomes (o do campo é o padrão do agente,
+`CAMPOS_CRM_PADRAO.dataAgendamento`).
+
+O preço é real: renomear a coluna para "Consulta marcada" zera a métrica em
+silêncio. É por isso que a **cobertura vai colada** ao gráfico.
+
+### A cobertura, que impede o gráfico de mentir
+
+Os dois sinais só existem desde **2026-07-21** (campo) e **2026-07-23**
+(etiqueta); junho inteiro tem zero. Sem a data escrita no subtítulo,
+julho→agosto se leria como uma explosão de agendamentos que é só o começo da
+coleta — a mesma armadilha que a cobertura do gráfico de motivos de finalização
+evita. `INICIO_DA_METRICA` vai do servidor para a tela: duas versões da mesma
+data divergiriam no dia em que alguém corrigisse uma.
+
+### O corte é pelo mês de ABERTURA, e isso foi medido
+
+**90 dos 92 agendamentos acontecem no mês em que a conversa começou.** Por isso
+o gráfico mensal agrupa por `Ticket.createdAt`, o mesmo corte do resto da tela
+— o cartão continua batendo com a tabela embaixo dele, e o deslocamento é de
+dois casos.
+
+### A comparação é com o PERÍODO ANTERIOR de mesma duração
+
+`helpers/periodoAnterior` — **extraído do `DreService`**, onde era privado. Duas
+implementações da mesma janela divergiriam justamente na borda (um mês de 31
+dias comparado com um de 30).
+
+- **Reusa o `buildWhere` com as datas trocadas**, e não uma consulta própria: os
+  outros filtros da tela precisam valer nos dois lados, senão a comparação seria
+  entre recortes diferentes e a variação não significaria nada.
+- **Sem período escolhido não há comparação** (`null`). Inventar "o mês passado"
+  para quem não filtrou faria a tela comparar um recorte que ninguém pediu.
+- **A variação é em PONTOS percentuais.** De 4% para 8% a variação relativa
+  diria "+100%", que num número que já é percentual se lê como se a taxa tivesse
+  virado 100%.
+- Consulta própria porque precisa do mesmo `where` com outras datas; enfiá-la na
+  consulta de agregados exigiria montar o filtro duas vezes no mesmo SQL.
+
+### Detalhes que não são preferência
+
+- **A taxa é calculada no SERVIDOR.** Ela aparece no cartão, na barra e na dica;
+  três contas separadas divergiriam no arredondamento — "8,0%" no cartão e
+  "7,9%" na barra, sem nada explicando.
+- **Sem atendimento no período a taxa é `null`, nunca `0%`.** "Nenhum
+  agendamento em zero conversas" e "nenhum em 500" são coisas diferentes, e o
+  zero afirmaria um fracasso que não aconteceu. Mesma régua do `Number(null)`
+  dos tempos de resposta.
+- **A coluna da tabela sai de uma consulta à parte**, e não de um `literal` nos
+  `attributes`: com `limit` mais o include de etiquetas o Sequelize pagina numa
+  subconsulta, e foi exatamente isso que já quebrou esta consulta antes
+  (_column Ticket.contactId does not exist_). São 30 ids por página.
+- **O filtro usa a MESMA expressão do cartão** (`condicaoDeAgendamento` sobre
+  `AGENDOU_SQL`). Valor fora de `yes`/`no` é ignorado, não escapado — a mesma
+  régua dos status e das plataformas, porque tudo aqui é SQL cru.
+- **As quatro contagens de coluna subiram juntas** (`TableHead`, a linha, o
+  `TableRowSkeleton` e o `colSpan` do `EmptyState`): 11 → 12.
+
+Custo medido em produção: **130 ms** na empresa 4 no mês de agosto.
+
+Taxas reais de agosto, para calibrar expectativa: MacPhone 8,3% · Ótica Ipês
+8,0% · Smart Case 4,9% · RaphaTech 4,7% · Jacell 3,2% · IBTECH 0,7%.
+
+29 testes em `services/ReportService/__tests__/agendamento.spec.ts` e no
+`TicketsReportService.sql.spec.ts`, incluindo os que olham a **string passada
+ao driver** — as duas quebras de SQL cru que este projeto já levou não aparecem
+no `tsc` nem em teste com model mockado.
+
+---
+
 ## Credenciais de acesso (admin padrão)
 
 - Email: `admin@admin.com`

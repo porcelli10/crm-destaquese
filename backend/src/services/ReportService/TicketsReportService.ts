@@ -18,6 +18,15 @@ import {
   toCanalDeResposta
 } from "./canalDeResposta";
 import {
+  AGENDOU_SQL,
+  INICIO_DA_METRICA,
+  condicaoDeAgendamento,
+  taxaDeAgendamento,
+  toFiltroDeAgendamento,
+  variacaoEmPontos
+} from "./agendamento";
+import periodoAnterior from "../../helpers/periodoAnterior";
+import {
   messageTimesCtes,
   messageTimesSelect,
   parseMessageTimes,
@@ -26,6 +35,8 @@ import {
 } from "./messageTimes";
 
 export interface TicketsReportRequest {
+  /** "yes" | "no" — virou agendamento (ver ReportService/agendamento.ts). */
+  scheduled?: string;
   companyId: number;
   dateFrom?: string;
   dateTo?: string;
@@ -59,6 +70,8 @@ export interface TicketsReportRow {
   // Por onde a resposta saiu. Vem classificado do banco, pela MESMA expressão
   // que alimenta os cartões do resumo — ver `canalDeResposta`.
   answeredVia: ClasseDeAtendimento;
+  /** Virou agendamento — pela MESMA expressão do cartão do resumo. */
+  scheduled: boolean;
   tags: { id: number; name: string; color: string }[];
   firstResponse: number | null;
   lastMessageAt: Date | null;
@@ -226,6 +239,13 @@ const buildWhere = (params: TicketsReportRequest, alias = "Ticket"): string => {
   const canal = toCanalDeResposta(params.answeredVia);
   if (canal) parts.push(`(${condicaoDeCanal(canal, alias)})`);
 
+  // Virou agendamento? A condição sai do mesmo módulo que alimenta o cartão e
+  // a coluna da tabela — filtrar "só quem agendou" e receber uma lista que não
+  // bate com o número logo acima dela é a contradição que esta tela não pode
+  // produzir.
+  const agendou = toFiltroDeAgendamento(params.scheduled);
+  if (agendou) parts.push(condicaoDeAgendamento(agendou, alias));
+
   const tags = toIds(params.tagIds);
   if (tags.length) {
     const ids = tags.join(",");
@@ -268,6 +288,20 @@ const aggregate = async (params: TicketsReportRequest) => {
       (SELECT count(DISTINCT "contactId") FROM filtered) AS "contacts",
       (SELECT count(*) FROM filtered WHERE "userId" IS NULL) AS "aiHandled",
       (SELECT count(*) FROM filtered WHERE "userId" IS NOT NULL) AS "humanHandled",
+      -- Virou agendamento (campo do agente OU coluna do Kanban). EXISTS e não
+      -- JOIN: quem tem os dois sinais contaria 2 e o total passaria do total
+      -- de atendimentos.
+      (SELECT count(*) FROM filtered f WHERE ${AGENDOU_SQL("f")}) AS "scheduled",
+      -- Por MÊS, para a comparação de um mês com o outro. O eixo é o mês de
+      -- ABERTURA do atendimento, o mesmo corte do resto da tela: medido em
+      -- 2026-08-20, 90 dos 92 agendamentos acontecem no mês em que a conversa
+      -- começou, então cortar aqui não desloca nada.
+      (SELECT coalesce(json_agg(ms ORDER BY ms.mes), '[]'::json) FROM (
+        SELECT to_char(date_trunc('month', f."createdAt"), 'YYYY-MM') AS mes,
+               count(*) AS atendimentos,
+               count(*) FILTER (WHERE ${AGENDOU_SQL("f")}) AS agendaram
+        FROM filtered f GROUP BY 1
+      ) ms) AS "monthlyScheduled",
 ${messageTimesSelect()},
       (SELECT coalesce(json_agg(d ORDER BY d.dia), '[]'::json) FROM (
         SELECT f."createdAt"::date AS dia,
@@ -428,6 +462,31 @@ ${messageTimesSelect()},
         total: toNumber(p.total)
       })),
       closedWithReason: toNumber(row?.closedWithReason),
+      scheduled: toNumber(row?.scheduled),
+      // A taxa é calculada aqui e não na tela: ela aparece no cartão, no
+      // gráfico e na dica, e três contas separadas divergiriam no
+      // arredondamento — "8,0%" no cartão e "7,9%" na barra, sem nada
+      // explicando a diferença.
+      scheduledRate: taxaDeAgendamento(
+        toNumber(row?.scheduled),
+        toNumber(row?.total)
+      ),
+      // A partir de quando o dado existe. Vai colada ao número na tela, como a
+      // cobertura do gráfico de motivos: antes disto o valor é zero por
+      // ausência de coleta, não por ausência de agendamento.
+      scheduledSince: INICIO_DA_METRICA,
+      // Preenchidos logo depois, pelo `compararComPeriodoAnterior`. Declarados
+      // aqui para o formato do resumo ser um só e visível num lugar — quem lê
+      // esta função não deveria precisar caçar o resto da forma noutro trecho.
+      previous: null as {
+        from: string;
+        to: string;
+        tickets: number;
+        scheduled: number;
+        rate: number | null;
+      } | null,
+      /** Variação da taxa em PONTOS percentuais contra o período anterior. */
+      scheduledRateChange: null as number | null,
       // Atendimentos por onde a equipe respondeu.
       answerChannel: resumirCanais(row?.answerChannel),
       // As mesmas respostas contadas por mensagem, com a fatia sem autoria à
@@ -477,12 +536,68 @@ ${messageTimesSelect()},
         title: a.titulo,
         total: toNumber(a.total)
       })),
+      monthlyScheduled: (row?.monthlyScheduled || []).map((m: any) => ({
+        month: m.mes,
+        tickets: toNumber(m.atendimentos),
+        scheduled: toNumber(m.agendaram),
+        rate: taxaDeAgendamento(toNumber(m.agendaram), toNumber(m.atendimentos))
+      })),
       byCloseReason: (row?.byCloseReason || []).map((m: any) => ({
         id: m.id,
         name: m.nome,
         total: toNumber(m.total)
       }))
     }
+  };
+};
+
+/**
+ * Quantos atendimentos e quantos agendamentos no período ANTERIOR, de mesma
+ * duração. É a comparação "de um mês para o outro" que a tela mostra no cartão.
+ *
+ * Reusa o `buildWhere` com as datas trocadas, e não uma consulta própria: os
+ * outros filtros da tela (fila, atendente, conexão, etiqueta, origem) precisam
+ * valer nos dois lados, senão a comparação seria entre recortes diferentes e a
+ * variação não significaria nada.
+ *
+ * Sem período escolhido não há o que comparar — devolve `null`, e o cartão
+ * simplesmente não mostra variação. Inventar "o mês passado" quando a pessoa
+ * não filtrou nada faria a tela comparar um recorte que ela não pediu.
+ */
+const compararComPeriodoAnterior = async (
+  params: TicketsReportRequest
+): Promise<{
+  from: string;
+  to: string;
+  tickets: number;
+  scheduled: number;
+  rate: number | null;
+} | null> => {
+  if (!isDate(params.dateFrom) || !isDate(params.dateTo)) return null;
+
+  const { de, ate } = periodoAnterior(
+    params.dateFrom as string,
+    params.dateTo as string
+  );
+  const where = buildWhere({ ...params, dateFrom: de, dateTo: ate });
+
+  const row: any = await sequelize.query(
+    `SELECT count(*) AS total,
+            count(*) FILTER (WHERE ${AGENDOU_SQL("Ticket")}) AS agendaram
+       FROM "Tickets" AS "Ticket"
+      WHERE ${where}`,
+    { type: QueryTypes.SELECT, plain: true }
+  );
+
+  const tickets = toNumber(row?.total);
+  const scheduled = toNumber(row?.agendaram);
+
+  return {
+    from: de,
+    to: ate,
+    tickets,
+    scheduled,
+    rate: taxaDeAgendamento(scheduled, tickets)
   };
 };
 
@@ -494,6 +609,17 @@ const TicketsReportService = async (
   const offset = PAGE_SIZE * (pageNumber - 1);
 
   const { summary, charts } = await aggregate(params);
+
+  // A comparação com o período anterior sai numa consulta própria, e não como
+  // mais uma coluna dos agregados: ela precisa do MESMO `where` com outras
+  // datas, e enfiá-la na consulta principal exigiria montar o filtro duas
+  // vezes dentro do mesmo SQL.
+  const previous = await compararComPeriodoAnterior(params);
+  summary.previous = previous;
+  summary.scheduledRateChange = variacaoEmPontos(
+    summary.scheduledRate,
+    previous ? previous.rate : null
+  );
 
   const tickets = await Ticket.findAll({
     where: literal(where) as any,
@@ -581,6 +707,22 @@ const TicketsReportService = async (
       )
     : [];
 
+  // Virou agendamento, por linha. Consulta à parte e não um `literal` nos
+  // `attributes`: com `limit` mais o include de etiquetas o Sequelize pagina
+  // numa subconsulta, e uma expressão extra ali é justamente o que já quebrou
+  // esta consulta antes ("column Ticket.contactId does not exist"). São 30
+  // ids por página, então custa nada.
+  const agendados = new Set<number>();
+  if (ticketIds.length) {
+    const linhas: any[] = await sequelize.query(
+      `SELECT "Ticket"."id" FROM "Tickets" AS "Ticket"
+        WHERE "Ticket"."id" IN (${ticketIds.join(",")})
+          AND ${AGENDOU_SQL("Ticket")}`,
+      { type: QueryTypes.SELECT }
+    );
+    linhas.forEach(l => agendados.add(Number(l.id)));
+  }
+
   const timeByTicket = new Map<number, any>();
   times.forEach(time => timeByTicket.set(Number(time.ticketId), time));
 
@@ -606,6 +748,7 @@ const TicketsReportService = async (
       // Sem linha em `times` (atendimento sem mensagem nenhuma) é 'none', o
       // mesmo que o resumo conta — e não um vazio que a tela teria de adivinhar.
       answeredVia: (time?.via as ClasseDeAtendimento) || "none",
+      scheduled: agendados.has(ticket.id),
       firstResponse: responded
         ? toMinutes((firstOut.getTime() - firstIn.getTime()) / (1000 * 60))
         : null,

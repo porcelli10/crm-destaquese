@@ -67,6 +67,25 @@ const shortDate = (value) => {
   return `${day}/${month}`;
 };
 
+const MESES = [
+  "jan", "fev", "mar", "abr", "mai", "jun",
+  "jul", "ago", "set", "out", "nov", "dez"
+];
+
+/** "2026-08" -> "ago/26". Sem `moment`, como o `shortDate` logo acima. */
+const mesCurto = (value) => {
+  const [ano, mes] = String(value || "").split("-");
+  const i = Number(mes) - 1;
+  if (!ano || !MESES[i]) return value || "";
+  return `${MESES[i]}/${ano.slice(2)}`;
+};
+
+/** "2026-07-21" -> "21/07/2026". */
+const dataLonga = (value) => {
+  const [ano, mes, dia] = String(value || "").split("-");
+  return ano && mes && dia ? `${dia}/${mes}/${ano}` : "";
+};
+
 const Panel = ({ title, subtitle, empty, children }) => {
   const classes = useStyles();
 
@@ -94,6 +113,12 @@ const Charts = ({ charts, summary }) => {
   // No escuro o roxo da marca some contra o painel (2,5:1); o acento passa a
   // ser o mesmo roxo clareado que o tema usa como primária.
   const acento = dark ? theme.palette.primary.main : "#682EE3";
+
+  const monthlyScheduled = charts?.monthlyScheduled || [];
+  // A data em que os dois sinais passaram a existir na base. Vem do SERVIDOR
+  // para não haver duas versões da mesma verdade — a régua está em
+  // `ReportService/agendamento.ts`.
+  const dataDeInicio = dataLonga(summary?.scheduledSince) || "o início da coleta";
 
   const daily = charts?.daily || [];
   const dailyResponse = (charts?.dailyResponse || []).filter(
@@ -161,6 +186,61 @@ const Charts = ({ charts, summary }) => {
 
   return (
     <Grid container spacing={2} style={{ marginBottom: 16 }}>
+      <Grid item xs={12} md={7}>
+        <Panel
+          title="Agendamentos por mês"
+          subtitle={
+            `Quantos atendimentos viraram agendamento em cada mês, e a taxa sobre o total do mês. ` +
+            `Conta quem tem a data de agendamento gravada pelo agente OU está na coluna "Agendado" do Kanban. ` +
+            `A métrica só existe a partir de ${dataDeInicio}: antes disso o zero é ausência de coleta, não ausência de agendamento.`
+          }
+          empty={!monthlyScheduled.length}
+        >
+          <ResponsiveContainer width="100%" height={260}>
+            <BarChart
+              data={monthlyScheduled}
+              margin={{ top: 4, right: 8, bottom: 0 }}
+            >
+              <CartesianGrid stroke={grid} vertical={false} />
+              <XAxis
+                dataKey="month"
+                tickFormatter={mesCurto}
+                tick={{ fill: axis, fontSize: 12 }}
+                stroke={grid}
+              />
+              <YAxis
+                allowDecimals={false}
+                tick={{ fill: axis, fontSize: 12 }}
+                stroke={grid}
+              />
+              <Tooltip
+                contentStyle={tooltipStyle}
+                cursor={{ fill: dark ? "#ffffff10" : "#682EE30D" }}
+                labelFormatter={mesCurto}
+                formatter={(valor, nome, item) =>
+                  nome === "Agendamentos"
+                    ? [
+                        `${valor} de ${item?.payload?.tickets ?? 0} (${
+                          item?.payload?.rate === null ||
+                          item?.payload?.rate === undefined
+                            ? "—"
+                            : `${String(item.payload.rate).replace(".", ",")}%`
+                        })`,
+                        nome
+                      ]
+                    : [valor, nome]
+                }
+              />
+              <Bar
+                dataKey="scheduled"
+                name="Agendamentos"
+                fill={acento}
+                radius={[4, 4, 0, 0]}
+              />
+            </BarChart>
+          </ResponsiveContainer>
+        </Panel>
+      </Grid>
       <Grid item xs={12} md={7}>
         <Panel
           title="Atendimentos por dia"

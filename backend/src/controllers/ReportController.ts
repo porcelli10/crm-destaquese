@@ -27,6 +27,7 @@ export const tickets = async (
     closeReasonIds,
     platforms,
     answeredVia,
+    scheduled,
     status,
     pageNumber
   } = req.query as any;
@@ -43,6 +44,7 @@ export const tickets = async (
     closeReasonIds,
     platforms,
     answeredVia,
+    scheduled,
     status,
     pageNumber
   });

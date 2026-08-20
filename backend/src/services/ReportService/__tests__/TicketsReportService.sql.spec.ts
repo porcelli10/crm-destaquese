@@ -23,11 +23,25 @@ import TicketsReportService from "../TicketsReportService";
 import sequelize from "../../../database";
 import Ticket from "../../../models/Ticket";
 import { GUARDA_DE_ENVIO } from "../canalDeResposta";
+import { AGENDOU_SQL } from "../agendamento";
 
 const mock = (fn: any) => fn as jest.Mock;
 
 const sqlDaChamada = (n = 0): string =>
   String(mock(sequelize.query).mock.calls[n][0]);
+
+/**
+ * Acha a consulta pelo CONTEÚDO, e não pela posição.
+ *
+ * As consultas deste serviço já são três (agregados, período anterior, linhas)
+ * e a ordem muda quando alguém acrescenta uma quarta. Procurar por um trecho
+ * conhecido faz o teste continuar protegendo o que ele quer proteger em vez de
+ * quebrar por causa de um índice.
+ */
+const sqlQueContem = (trecho: string): string | undefined =>
+  mock(sequelize.query).mock.calls
+    .map((c: any[]) => String(c[0]))
+    .find((sql: string) => sql.includes(trecho));
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -134,8 +148,10 @@ describe("o filtro por onde respondeu", () => {
 describe("a consulta por linha da tabela", () => {
   it("não é feita quando a página não tem nenhum atendimento", async () => {
     await rodar();
-    // Só a de agregados. Um `IN ()` vazio é erro de sintaxe no Postgres.
-    expect(mock(sequelize.query)).toHaveBeenCalledTimes(1);
+    // Um `IN ()` vazio é erro de sintaxe no Postgres — a consulta por linha não
+    // pode nem ser montada sem ids.
+    expect(sqlQueContem('m."ticketId" IN (')).toBeUndefined();
+    expect(sqlQueContem('"Ticket"."id" IN (')).toBeUndefined();
   });
 
   it("usa a MESMA guarda e a MESMA classificação do resumo", async () => {
@@ -144,7 +160,7 @@ describe("a consulta por linha da tabela", () => {
     ]);
 
     await rodar();
-    const sql = sqlDaChamada(1);
+    const sql = String(sqlQueContem('m."ticketId" IN ('));
 
     expect(sql).toContain(GUARDA_DE_ENVIO("m", "t"));
     expect(sql).toContain("'both'");
@@ -155,5 +171,62 @@ describe("a consulta por linha da tabela", () => {
     expect(sql).toContain(
       `min(m."createdAt") FILTER (WHERE NOT m."fromMe" AND NOT m."importedHistory")`
     );
+  });
+
+  it("marca quem agendou pela MESMA expressão do cartão", async () => {
+    mock(Ticket.findAll).mockResolvedValue([
+      { id: 7, status: "closed", createdAt: new Date(), tags: [] }
+    ]);
+
+    await rodar();
+    const sql = String(sqlQueContem('"Ticket"."id" IN (7)'));
+    expect(sql).toContain(AGENDOU_SQL("Ticket"));
+  });
+});
+
+describe("a taxa de agendamento", () => {
+  it("conta com EXISTS no resumo e agrupa por mês", async () => {
+    await rodar();
+    const sql = sqlDaChamada(0);
+    expect(sql).toContain(`${AGENDOU_SQL("f")}) AS "scheduled"`);
+    expect(sql).toContain(`AS "monthlyScheduled"`);
+    expect(sql).toContain(`to_char(date_trunc('month', f."createdAt"), 'YYYY-MM')`);
+  });
+
+  it("compara com o período anterior de MESMA duração, com os mesmos filtros", async () => {
+    await rodar({ answeredVia: "crm" });
+    // 01 a 19/08 são 19 dias; os 19 anteriores terminam em 31/07.
+    const anterior = String(sqlQueContem("2026-07-31 23:59:59"));
+    expect(anterior).toContain("2026-07-13 00:00:00");
+    // O filtro da tela vale nos DOIS lados, senão a comparação seria entre
+    // recortes diferentes e a variação não significaria nada.
+    expect(anterior).toContain(`m_c."origin" = 'user'`);
+    expect(anterior).toContain(`AS agendaram`);
+  });
+
+  it("sem período escolhido, não há o que comparar", async () => {
+    await rodar({ dateFrom: undefined, dateTo: undefined });
+    // Duas consultas viram uma: nada de inventar "o mês passado" para quem não
+    // filtrou período nenhum.
+    expect(mock(sequelize.query)).toHaveBeenCalledTimes(1);
+  });
+
+  it("o filtro 'só quem agendou' chega à LISTAGEM também", async () => {
+    await rodar({ scheduled: "yes" });
+    const where = String(mock(Ticket.findAll).mock.calls[0][0].where.val);
+    expect(where).toContain(AGENDOU_SQL("Ticket"));
+  });
+
+  it("valor de filtro fora da lista é ignorado, não entra em SQL cru", async () => {
+    await rodar({ scheduled: "'; DROP TABLE \"Tickets\"; --" });
+    const sql = sqlDaChamada(0);
+    expect(sql).not.toContain("DROP TABLE");
+    // O cartão conta agendamentos SEMPRE, então a expressão aparece no SQL de
+    // qualquer forma. O que não pode acontecer é ela virar FILTRO: o recorte
+    // do relatório tem de continuar o mesmo.
+    const onde = sql.slice(sql.indexOf("FROM \"Tickets\" AS \"Ticket\""), sql.indexOf("),"));
+    expect(onde).not.toContain("cfag");
+    const where = String(mock(Ticket.findAll).mock.calls[0][0].where.val);
+    expect(where).not.toContain("cfag");
   });
 });
