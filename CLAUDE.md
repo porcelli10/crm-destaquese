@@ -5207,6 +5207,164 @@ transição — inclusive os que **não** devem sair.
 
 ---
 
+---
+
+## A ficha do cliente: a segunda memória, dividida com o agente (2026-08-20)
+
+Na gaveta do atendimento, um bloco **Ficha do cliente** com os campos que a
+empresa cadastrou (Nome, Endereço, Aparelho/modelo, Interesse, Forma de
+pagamento, Observação da equipe). O agente de IA lê e preenche; o que uma
+pessoa salva ali fica **fixado** e ele nunca mais reescreve.
+
+### Não dá para ser um campo só — e é isto que decide o desenho
+
+O agente já guardava memória sobre cada lead, em `leads.observacoes` no
+Supabase. Só que ela é **texto livre reescrito inteiro** a cada classificação
+(`lib/classificar.ts`, cujo prompt manda INCORPORAR o que for novo à memória
+atual e descartar ruído; `lib/atendimento.ts` grava por cima). Roda nos 4
+primeiros turnos e depois a cada 3.
+
+Editar aquele texto pelo CRM não protegeria nada: a próxima mensagem do cliente
+apagaria ou parafrasearia o que a pessoa digitou, **sem erro em lugar nenhum**.
+Não existe como proteger um pedaço de um texto que um modelo reescreve.
+
+Daí campos com DONO, e a memória livre **intocada** — ela continua sendo o que
+o agente anota sozinho sobre a conversa.
+
+| | Quem escreve | Quem lê |
+|---|---|---|
+| `leads.observacoes` (a de sempre) | só o agente | agente |
+| `ContactAgentFields` / `lead_ficha` | agente **e** equipe, campo a campo | os dois |
+
+### A trava é uma condição no WHERE, não um `if`
+
+```ts
+ContactAgentField.update({ value }, { where: { id, pinned: false } })
+```
+
+Zero linhas afetadas = alguém fixou, e o agente desiste. Não é
+ler-comparar-gravar: entre a leitura e a escrita cabe um atendente clicando em
+Salvar. Mesma técnica do `SmsBalanceService.debitar` e do `MoveStockService`.
+No Supabase é `.eq("travado", false)` seguido de um insert que não faz nada em
+caso de conflito.
+
+**A instrução no prompt existe também**, mas como cortesia: ela evita o modelo
+gastar um turno tentando gravar um campo que vai ser recusado. Ela nunca é a
+garantia — modelo desobedece, coluna não.
+
+### O agente ENXERGA a ficha: é um segundo bloco no prompt
+
+Abaixo do `# Memória sobre este cliente` de sempre entra
+`# Ficha do cliente (confirmada pela equipe)`, com precedência escrita com
+todas as letras (`lib/ficha.ts`). As duas memórias **vão** se contradizer — a
+livre é a impressão do modelo sobre a conversa, a ficha é o que alguém conferiu
+— e sem dizer qual vale, o modelo escolhe a que estiver mais perto no texto.
+
+O ganho prático está numa frase do bloco: **não perguntar ao cliente o que já
+está escrito ali**. Alguém digita o endereço no CRM e o agente para de pedir.
+
+**A ficha entra também no `classificarLead`.** Sem isso a memória livre carrega
+a informação velha para frente e a contradição volta sozinha três turnos
+depois: a ficha corrigindo o prompt e a memória dizendo o contrário.
+
+### Os dois trajetos reusam o que já existia
+
+| Direção | Rota | Autenticação |
+|---|---|---|
+| Agente → CRM | `POST /api/leads/ficha` | `tokenAuth` (token da CONEXÃO), como `/api/kanban/lead` |
+| CRM → Agente | `POST {agente}/api/crm/<clienteId>/ficha` | `CRM_SECRET`, como o `pausar`/`retomar` |
+
+**O CRM já sabia o endereço, o cliente e o segredo do agente**: os três estão
+dentro do `automationWebhookUrl` que cada empresa tem em `Settings`
+(`.../api/crm/<cliente>/evento?secret=...`). `derivarUrlDaFicha` troca o último
+segmento por `ficha` — zero configuração nova nas empresas já ligadas.
+`agentFichaUrl` sobrepõe, para o dia em que alguma apontar para outro lugar.
+
+O segredo **não foi movido nem duplicado** para uma chave nova: ele já mora
+naquela URL, e `GET /settings` devolve tudo para qualquer usuário logado — uma
+segunda cópia só aumentaria a superfície do mesmo problema.
+
+### A resposta do agente para o CRM devolve a ficha INTEIRA, e isso é o auto-conserto
+
+O `POST /api/leads/ficha` responde com todos os campos e o `pinned` de cada um.
+É por aí que o agente descobre o que a equipe fixou **sem depender do push de
+ida ter chegado**: se ele falhou (deploy, rede, empresa sem webhook), a
+primeira gravação do agente traz de volta a versão que vale, e o campo travado
+passa a ser respeitado sem ninguém fazer nada.
+
+### O vão circular da lista de campos
+
+O agente só oferece a ferramenta `salvar_ficha` quando conhece os nomes dos
+campos — e os nomes chegariam junto de uma ficha preenchida, que só existe
+depois de ele gravar. Por isso o `PUT /agent-fields/list` **empurra a lista ao
+agente na hora**, sem telefone nenhum (`EnviarListaAoAgenteService`), e a rota
+do agente aceita corpo só com `lista`.
+
+Enquanto o admin não abrir **Configurações › Ficha do cliente**, a lista chega
+vazia ao agente e ele não grava nada — a ficha aparece na tela (o CRM cai nos
+campos sugeridos) mas fica só para pessoas. É opt-in por empresa, de propósito.
+
+### Detalhes que não são preferência
+
+- **No CONTATO, não no ticket.** A memória do agente é por telefone. Presa ao
+  atendimento, a ficha sumiria no atendimento seguinte do mesmo cliente.
+- **Rota própria, não um campo no `ShowTicketService`.** O contato lá vem com
+  `attributes` restrito a cinco colunas de propósito, e a lista de atendimentos
+  é paginada — texto de ficha não viaja em toda listagem. Mesma régua que
+  manteve o corpo do anúncio fora do payload do Kanban.
+- **Não reusa `ContactCustomFields` (o `extraInfo`).** O `UpdateContactService`
+  faz reconciliação destrutiva: o que não vier no array enviado pela tela é
+  `destroy`. Qualquer pessoa salvando o cadastro do contato apagaria a ficha
+  inteira, calada. Aquela tabela também não tem `companyId`, não tem dono por
+  linha e o `value` é `varchar`.
+- **Salvar fixa SÓ o que a pessoa mexeu.** Mandar a ficha inteira congelaria de
+  uma vez tudo que o agente havia preenchido: quem corrigiu o endereço travaria
+  o interesse e o aparelho sem saber, e o agente pararia de atualizar para
+  sempre.
+- **Esvaziar um campo DEVOLVE ele ao agente** (a linha é apagada), em vez de
+  fixar um vazio. Fixar nada seria proibir o preenchimento para sempre, e
+  ninguém lê um campo em branco como uma proibição.
+- **O agente só grava campo que a empresa cadastrou**, e o `campo` da ferramenta
+  é um **enum** da lista. Com texto livre o modelo inventa meia dúzia de nomes
+  para a mesma coisa (endereço, endereco de entrega, onde mora) e a ficha vira
+  lixo. O que não couber na lista ele guarda na memória livre.
+- **O nome gravado é o da LISTA**, não o que o agente mandou: "endereco" vira
+  "Endereço", senão o `pinned` que a equipe fixou não casaria com a linha nova.
+  Maiúscula e espaço não contam, **acento conta** — a mesma régua do modelo de
+  Kanban, e as duas pontas usam a mesma (`chaveDeCampo`, nos dois repositórios).
+- **Campo travado nunca volta do agente ao CRM**, nem se o valor divergir: ele
+  veio de lá, e devolvê-lo sobrescreveria o que a equipe acabou de fixar.
+- **Tirar um campo da lista não apaga o que já foi preenchido** — ele aparece no
+  fim da ficha. Apagar destruiria o que uma pessoa digitou por causa de uma
+  edição na configuração, sem aviso nenhum.
+- **O envio ao agente vai SEM `await` no fim do turno.** Naquele ponto a
+  resposta ainda não saiu para o cliente, e uma ida ao CRM atrasaria o WhatsApp
+  dele. Com `catch` próprio: rejeição não tratada derruba o processo no Node.
+- **Falha no push aparece na TELA**, não só no log. Ficha que travou no CRM e
+  não chegou ao agente faz a pessoa acreditar que ele já sabe o endereço, e ele
+  continua perguntando.
+- **Qualquer atendente edita.** Quem está na conversa é quem descobre o
+  endereço; exigir admin faria a informação se perder. Fica gravado quem fixou e
+  quando. Só a LISTA de campos é de admin.
+- **O socket atualiza a gaveta aberta**, mas nunca por cima do que a pessoa está
+  digitando — só o campo que ela não tocou.
+
+41 testes: 29 no CRM (`services/ContactAgentFieldServices/__tests__/`) e 12 no
+agente (`tests/ficha.test.ts`).
+
+### Para subir
+
+1. **CRM**: a migration `20260820120000-create-contact-agent-fields` roda
+   sozinha no start do backend.
+2. **Agente**: rodar `supabase/alter-ficha.sql` no Supabase **à mão** — aquele
+   projeto não tem migration automática. Sem isso a leitura da ficha devolve
+   lista vazia e avisa no log; nada quebra, a feature só não funciona.
+3. Conferir se o `automationWebhookUrl` das empresas carrega o `?secret=`. Se
+   não carregar, o push do CRM para o agente responde 401 e o motivo aparece na
+   tela.
+
+---
+
 ## Credenciais de acesso (admin padrão)
 
 - Email: `admin@admin.com`

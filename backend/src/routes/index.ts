@@ -57,6 +57,7 @@ import googleCalendarRoutes from "./googleCalendarRoutes";
 import leadOriginRoutes from "./leadOriginRoutes";
 import googleAdsRoutes from "./googleAdsRoutes";
 import ticketCloseReasonRoutes from "./ticketCloseReasonRoutes";
+import contactAgentFieldRoutes from "./contactAgentFieldRoutes";
 const routes = Router();
 
 routes.use(userRoutes);
@@ -152,5 +153,8 @@ routes.use(googleCalendarRoutes);
 routes.use(leadOriginRoutes);
 routes.use(googleAdsRoutes);
 routes.use(ticketCloseReasonRoutes);
+
+// Ficha do cliente — a segunda memória, dividida com o agente de IA
+routes.use(contactAgentFieldRoutes);
 
 export default routes;
