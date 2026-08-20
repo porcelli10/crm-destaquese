@@ -230,7 +230,14 @@ const GoogleCalendarConnect = ({ onChange }) => {
             disableClearable
             options={agendas}
             getOptionLabel={(agenda) =>
-              `${agenda.nome}${agenda.principal ? " (principal)" : ""}`
+              /* "(somente leitura)" no rótulo porque a lista vem com
+                 `minAccessRole=reader`: escolher uma agenda que a conta só
+                 consegue ler é legítimo para VER os compromissos, mas marcar
+                 nela devolveria 403 no clique. Medido na conta desta operação:
+                 2 das 87 agendas estão nesse caso. */
+              `${agenda.nome}${agenda.principal ? " (principal)" : ""}${
+                agenda.podeEscrever === false ? " — somente leitura" : ""
+              }`
             }
             getOptionSelected={(agenda, valor) => agenda.id === valor?.id}
             value={
@@ -253,6 +260,29 @@ const GoogleCalendarConnect = ({ onChange }) => {
           <Typography className={classes.conta} title={status.email || ""}>
             Agenda: {status.email || "conectada"}
           </Typography>
+        )}
+
+        {/*
+          O aviso está NA TELA, não num log.
+
+          Token já emitido não ganha escopo novo: quem conectou a agenda antes
+          de 2026-08-20 autorizou só a leitura, e o botão "Novo compromisso" nem
+          aparece para essa empresa. Sem esta frase, o admin não teria como
+          descobrir que existe um recurso a um clique de distância — e a única
+          pista seria a ausência de um botão que ele nunca viu.
+        */}
+        {isAdmin && !status.podeMarcarCompromisso && (
+          <Tooltip title="A autorização atual é somente de leitura. Clique em Conectar para autorizar de novo, agora também com permissão de marcar.">
+            <Button
+              variant="outlined"
+              color="primary"
+              size="small"
+              onClick={handleConectar}
+              disabled={conectando}
+            >
+              Reconectar para marcar compromissos
+            </Button>
+          </Tooltip>
         )}
         {isAdmin && (
           <Button

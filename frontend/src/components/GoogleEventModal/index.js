@@ -10,6 +10,8 @@ import Divider from "@material-ui/core/Divider";
 import Typography from "@material-ui/core/Typography";
 import { makeStyles } from "@material-ui/core/styles";
 import OpenInNewOutlinedIcon from "@material-ui/icons/OpenInNewOutlined";
+import EditOutlinedIcon from "@material-ui/icons/EditOutlined";
+import DeleteOutlineOutlinedIcon from "@material-ui/icons/DeleteOutlineOutlined";
 
 const useStyles = makeStyles((theme) => ({
   rotulo: {
@@ -17,17 +19,19 @@ const useStyles = makeStyles((theme) => ({
     fontWeight: 700,
     letterSpacing: "1.2px",
     textTransform: "uppercase",
-    color: "#999",
+    // Tokens do tema, não hex cravado: estes três eram cores do modo claro
+    // fixas, e no escuro viravam tinta escura sobre superfície escura.
+    color: theme.palette.tintaFraca,
     marginTop: theme.spacing(2),
     marginBottom: 2,
   },
   valor: {
     fontSize: 14,
-    color: "#3A3A42",
+    color: theme.palette.text.primary,
   },
   descricao: {
     fontSize: 14,
-    color: "#3A3A42",
+    color: theme.palette.text.primary,
     // O texto vem do Google com quebras de linha próprias; sem isto vira um
     // parágrafo só.
     whiteSpace: "pre-wrap",
@@ -35,7 +39,7 @@ const useStyles = makeStyles((theme) => ({
   },
   participante: {
     fontSize: 14,
-    color: "#3A3A42",
+    color: theme.palette.text.primary,
     display: "flex",
     justifyContent: "space-between",
     gap: 12,
@@ -43,13 +47,16 @@ const useStyles = makeStyles((theme) => ({
   },
   resposta: {
     fontSize: 12,
-    color: "#6B6B72",
+    color: theme.palette.tintaSuave,
     whiteSpace: "nowrap",
   },
   vazio: {
     fontSize: 14,
-    color: "#6B6B72",
+    color: theme.palette.tintaSuave,
     fontStyle: "italic",
+  },
+  espacador: {
+    flex: 1,
   },
 }));
 
@@ -101,15 +108,36 @@ const Campo = ({ rotulo, children, classes }) => (
 );
 
 /**
- * Detalhe de um compromisso da agenda do Google. Somente leitura — editar é na
- * agenda, e o botão leva direto ao evento lá.
+ * Detalhe de um compromisso da agenda do Google.
+ *
+ * Editar e excluir só aparecem quando a agenda foi conectada COM permissão de
+ * escrita (`podeEditar`). Sem isso o botão existiria para dar 403 no clique —
+ * as conexões anteriores a 2026-08-20 são todas somente-leitura, e token já
+ * emitido não ganha escopo novo.
  */
-const GoogleEventModal = ({ open, evento, onClose }) => {
+const GoogleEventModal = ({
+  open,
+  evento,
+  onClose,
+  podeEditar,
+  onEditar,
+  onExcluir,
+}) => {
   const classes = useStyles();
 
   if (!evento) return null;
 
   const participantes = evento.participantes || [];
+
+  /*
+   * Compromisso de DIA INTEIRO não é editável por aqui, de propósito.
+   *
+   * O formulário tem data e hora; salvar um evento de dia inteiro por ele o
+   * converteria num evento com horário, mudando calado um compromisso que
+   * alguém criou de outro jeito. Excluir continua valendo — ali não há
+   * ambiguidade nenhuma.
+   */
+  const editavel = podeEditar && !evento.allDay;
 
   return (
     <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth scroll="paper">
@@ -168,6 +196,30 @@ const GoogleEventModal = ({ open, evento, onClose }) => {
         )}
       </DialogContent>
       <DialogActions>
+        {podeEditar && (
+          <Button
+            color="secondary"
+            startIcon={<DeleteOutlineOutlinedIcon />}
+            onClick={() => onExcluir && onExcluir(evento)}
+          >
+            Excluir
+          </Button>
+        )}
+        {editavel && (
+          <Button
+            color="primary"
+            startIcon={<EditOutlinedIcon />}
+            onClick={() => onEditar && onEditar(evento)}
+          >
+            Editar
+          </Button>
+        )}
+        {podeEditar && !editavel && (
+          <Typography className={classes.vazio}>
+            Compromisso de dia inteiro: edite na agenda do Google.
+          </Typography>
+        )}
+        <div className={classes.espacador} />
         {evento.htmlLink && (
           <Button
             color="primary"

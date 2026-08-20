@@ -52,6 +52,36 @@ googleCalendarRoutes.get(
   GoogleCalendarController.events
 );
 
+/*
+ * Marcar, corrigir e desmarcar compromisso na agenda conectada.
+ *
+ * Sem `exigirAdmin`: quem combina o horário com o cliente é quem está na
+ * conversa. A régua de admin continua valendo para conectar a agenda e para
+ * trocar qual agenda é usada — isso é configuração, e está nas rotas acima.
+ *
+ * Não há guarda de empresa no `:eventId` porque não existe id de empresa nele:
+ * a agenda em que se escreve vem SEMPRE da credencial da empresa do token,
+ * nunca do que o chamador mandou. Um id de evento de outro cliente
+ * simplesmente não existe na agenda desta empresa e volta 404.
+ */
+googleCalendarRoutes.post(
+  "/google-calendar/events",
+  isAuth,
+  GoogleCalendarController.createEvent
+);
+
+googleCalendarRoutes.put(
+  "/google-calendar/events/:eventId",
+  isAuth,
+  GoogleCalendarController.updateEvent
+);
+
+googleCalendarRoutes.delete(
+  "/google-calendar/events/:eventId",
+  isAuth,
+  GoogleCalendarController.deleteEvent
+);
+
 googleCalendarRoutes.delete(
   "/google-calendar",
   isAuth,

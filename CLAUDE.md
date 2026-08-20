@@ -1332,18 +1332,199 @@ com o id de outra empresa e plantaria a própria agenda nela.
    o efeito de busca entra em laço infinito de requisições. É a mesma armadilha
    documentada no `TicketsManagerTabs`.
 
-### Enquanto a tela de consentimento estiver em "Teste"
+### O app NÃO está mais em "Teste" (medido em 2026-08-20)
 
-Só e-mails cadastrados como **usuários de teste** conseguem conectar, e o Google
-**invalida o refresh token a cada 7 dias** — a agenda "para de funcionar
-sozinha" toda semana. Para produção é preciso publicar o app e passar pela
-verificação do Google (escopo de Calendar é sensível). O código traduz esse erro
-para "A autorização do Google expirou ou foi revogada. Conecte a agenda
-novamente", mas a causa é essa.
+Esta seção dizia que o Google **invalida o refresh token a cada 7 dias** e que a
+agenda "para de funcionar sozinha" toda semana. **Não é mais o caso.** Medido:
+o refresh token da Smart Case é de **03/08** e renovou normalmente em **20/08**
+— 17 dias, muito além da janela de teste. A tela de consentimento foi publicada
+em algum momento entre as duas datas.
+
+O aviso continua valendo como diagnóstico: se a agenda voltar a morrer
+semanalmente, o primeiro palpite é o app ter caído para "Teste" de novo — o que
+acontece quando se **acrescenta um escopo** que ainda não passou pela
+verificação.
 
 Também é preciso **ativar a Google Calendar API** no projeto do Google Cloud e
 cadastrar o URI de redirecionamento **exato** acima (sem barra no fim), senão o
 Google recusa com `redirect_uri_mismatch` antes de chegar no nosso código.
+
+---
+
+## Marcar compromisso na agenda pelo painel (2026-08-20)
+
+Botão **"Novo compromisso"** na tela `/schedules`, ao lado do "Novo". Abre
+`components/AppointmentModal` (título, início, término, local, descrição) e o
+compromisso vai **direto para a agenda do Google** da empresa. Clicar num
+compromisso da agenda abre o detalhe, que agora tem **Editar** e **Excluir**.
+
+### O agente já escrevia; faltava o caminho do PAINEL
+
+Medido antes de escrever, nas 6 empresas com agenda conectada: **todos** os
+compromissos de julho e agosto foram criados pelo agente de IA, com a descrição
+começando em `"Agendado pelo agente. Cliente: X. Serviço: Y"` e a conta
+`destaqueseapi@gmail.com` como criadora.
+
+| Empresa | Eventos jul–ago |
+|---|---|
+| Igor - IBTECH | 250+ (teto da consulta) |
+| Raphael - RaphaTech | 24 |
+| Luiz - Jacell Smart | 7 |
+| Maycon - Loja Conectados | 6 |
+| Lucas - Smart Case | 5 |
+| Bruno - Referência Cell | 0 |
+
+Ou seja: **escrever na agenda já acontecia** — só o robô conseguia. Quem atende
+no CRM combinava o horário no WhatsApp e não tinha como registrá-lo.
+
+**"Agendamento" no CRM é outra coisa**, e continua sendo: é o **disparo de
+mensagem** agendado (`Schedules`, com corpo, contato e `sendAt`). Ele não tem
+título, duração nem local, e existiam **5 no banco inteiro**. Compromisso e
+disparo dividem o mesmo calendário na tela e nada mais.
+
+### NÃO há cópia do compromisso no banco do CRM
+
+Nenhuma tabela nova, nenhum `googleEventId`. A agenda é a fonte da verdade e o
+agente de IA também escreve nela: uma cópia aqui envelheceria em silêncio no dia
+em que alguém remarcasse pelo celular, e o CRM passaria a afirmar um horário que
+não existe mais. É o mesmo raciocínio do corpo do template buscado na fonte —
+**cópia velha mente**.
+
+De quebra não há evento fantasma para reconciliar, nem migration de dados.
+
+### O fuso é DA AGENDA, e não é o mesmo para todo mundo
+
+A armadilha mais cara desta funcionalidade, e ela é invisível. Medido na conta
+`destaqueseapi@gmail.com` em 2026-08-20, nas **87 agendas**:
+
+| Fuso | Agendas |
+|---|---|
+| `America/Sao_Paulo` | 83 |
+| `America/Cuiaba` | 2 |
+| `America/Campo_Grande` | 1 |
+| `America/Boa_Vista` | 1 |
+
+As três últimas são **UTC-4**. Cravar `-03:00`, ou converter pelo fuso do
+navegador de quem digitou, marcaria o compromisso **uma hora fora** nesses
+clientes — sem erro em log nenhum, e só descoberto pelo cliente que aparece na
+loja na hora errada.
+
+Por isso o instante viaja **sem fuso** (`2026-08-21T14:30`, que é exatamente o
+que o `datetime-local` produz) e o `timeZone` da agenda vai no campo próprio que
+o Google tem para isso. Valor com `Z` ou com offset é **recusado**: ele
+significaria um instante absoluto, e aceitá-lo calado produziria justamente o
+erro que o formato evita.
+
+`GoogleCredentials.calendarTimeZone` guarda o fuso, gravado **no mesmo ato** em
+que a agenda é escolhida — em dois passos haveria uma janela com a agenda nova e
+o fuso antigo.
+
+**Ao ler para editar, os 16 primeiros caracteres do `dateTime`.** O Google
+devolve a hora no fuso do próprio evento; passar por `moment()` a converteria
+para o fuso do navegador, e quem abrisse de São Paulo um compromisso de Cuiabá
+veria 15:30 no lugar de 14:30 — e ao salvar **moveria** o compromisso.
+
+### Escopo: os três, e não o `calendar` cheio
+
+```
+calendar.events                  ver e editar evento (substitui o calendar.readonly)
+calendar.calendarlist.readonly   só a LISTA de agendas, para o seletor
+userinfo.email                   qual conta conectou
+```
+
+`calendar.events` sozinho **não enxerga `calendarList`**, e sem ela o admin não
+escolheria entre as 87 agendas. O `calendar` completo resolveria os dois de uma
+vez e daria de brinde ACL, configurações e criação de agendas — permissão que o
+CRM nunca precisou e que aparece na tela de consentimento do cliente.
+
+### Token já emitido não ganha escopo novo — e a tela diz isso
+
+`GoogleCredentials.scopes` guarda **o que a conta concedeu**, como
+`MetaCredentials.scopes` já fazia para a Meta. Sem isso, a única forma de
+descobrir que uma conexão é somente-leitura seria tentar marcar e levar 403 —
+longe de quem clicou e sem dizer que a saída é reconectar.
+
+- **Nulo conta como leitura**, nunca como escrita: as 6 conexões anteriores a
+  2026-08-20 estão exatamente nesse caso. Não há backfill com palpite — a
+  **renovação do token também devolve o `scope`**, então elas se declaram
+  sozinhas na primeira renovação.
+- O botão "Novo compromisso" **não existe** sem escrita, e no lugar dele o admin
+  vê **"Reconectar para marcar compromissos"**. Sem essa frase, o recurso seria
+  a ausência de um botão que ninguém nunca viu.
+- Os escopos **não saem por API**: a tela recebe só o booleano
+  `podeMarcarCompromisso`.
+
+### Detalhes que não são preferência
+
+- **PATCH, nunca PUT.** O `PUT` do Google substitui o evento inteiro:
+  participantes, lembretes, anexos e a recorrência que não mandássemos seriam
+  **apagados**. Numa agenda em que o agente também escreve, corrigir um horário
+  destruiria o resto do compromisso sem dizer nada.
+- **`sendUpdates=none`.** O compromisso é do cliente da loja, não um convite:
+  sem isto o Google mandaria e-mail em nome da conta conectada para qualquer
+  participante herdado.
+- **Qualquer atendente marca; admin continua sendo para CONECTAR.** Quem combina
+  o horário é quem está na conversa — a mesma régua da ficha do cliente. Exigir
+  admin faria o compromisso ser combinado no WhatsApp e nunca chegar à agenda,
+  que é o buraco que isto veio fechar.
+- **Quem marcou fica na descrição** (`— Marcado por Ana, pelo CRM`), espelhando
+  o `"Agendado pelo agente"` que já está lá. Editar **não empilha** uma segunda
+  assinatura: a última linha marcada é removida antes de reescrever.
+- **Compromisso de DIA INTEIRO não é editável pelo painel.** O formulário tem
+  data e hora; salvar por ele converteria um evento de dia inteiro em evento com
+  horário, calado. Excluir continua valendo — ali não há ambiguidade.
+- **Ocorrência de série avisa que a alteração vale só para aquele dia**
+  (`recorrente`, derivado de `recurringEventId`): `singleEvents=true` expande as
+  recorrências, e quem acha que está mexendo na série inteira mexeria sem ver
+  efeito nas outras.
+- **Agenda somente-leitura aparece rotulada no seletor** ("— somente leitura").
+  A lista vem com `minAccessRole=reader` e escolher uma delas é legítimo para
+  VER; marcar nela daria 403. São 2 das 87.
+- **Apagar o que já não existe é sucesso**, não erro: o Google responde 410 (e
+  às vezes 404), e tratar isso como falha acusaria erro numa remoção que
+  aconteceu.
+- **Só a resposta do ÚLTIMO pedido pinta a tela.** Navegar rápido entre meses
+  dispara buscas que voltam fora de ordem; o contador substituiu a bandeira de
+  "efeito montado" porque agora a busca também é chamada à mão, depois de
+  marcar, editar ou excluir.
+- **O motivo do erro fica NA TELA do modal**, não só num toast de 2s: ele muda o
+  que a pessoa faz em seguida (reconectar a agenda, trocar o horário).
+- De passagem, `GoogleEventModal` deixou de ter as cinco cores do modo claro
+  cravadas (`#999`, `#3A3A42`, `#6B6B72`) e passou a usar os tokens do tema.
+
+42 testes em `helpers/__tests__/compromissoDoGoogle.spec.ts` (29) e
+`services/GoogleCalendarServices/__tests__/CompromissoDoGoogleService.spec.ts`
+(13).
+
+### Para subir: um OAuth client DEDICADO, e uma reconexão só
+
+Decisão do Fabio em 2026-08-20. O client `381609332181` é compartilhado com as
+automações da casa (n8n), e o CLAUDE.md já recomendava separar — dar **escrita**
+na agenda a um client compartilhado seria andar na direção errada.
+
+A boa notícia: **trocar de client e trocar de escopo custam a MESMA reconexão.**
+O refresh token é amarrado ao client, então mudar o client já invalidaria os 6
+tokens de qualquer jeito — e a mudança de escopo também exige reconectar. Feitas
+juntas, cada empresa reconecta **uma vez**.
+
+1. Criar um **OAuth client novo** no Google Cloud, só para o CRM.
+2. Cadastrar o redirect **exato**, sem barra no fim:
+   `https://api2.destaqueseagora.com.br/google-calendar/callback`
+3. Trocar `GOOGLE_CLIENT_ID` e `GOOGLE_CLIENT_SECRET` no stack file da VPS. **O
+   código não muda** — os nomes das variáveis são os mesmos.
+4. `docker stack deploy` (pega as variáveis) **e** `service update --force`
+   (pega a imagem) — os dois, como sempre.
+5. As 6 empresas reconectam a agenda: 5, 6, 7, 9, 10 e 15.
+
+**O risco a vigiar:** `calendar.events` é escopo **sensível**, e a lista de
+escopos da tela de consentimento é do **projeto**, não do client. Acrescentá-lo
+pode mandar o app de volta para verificação — e, enquanto isso, a janela de 7
+dias do modo "Teste" volta a valer. É o mesmo gargalo do App Review do Instagram
+e do `whatsapp_business_manage_events`. Se as agendas começarem a cair
+semanalmente depois deste deploy, é isso, e não o código.
+
+**`include_granted_scopes` continua proibido** — foi ele que fez o token da
+Agenda herdar Gmail e Drive em 2026-08-03.
 
 ---
 

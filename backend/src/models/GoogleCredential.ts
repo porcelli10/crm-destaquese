@@ -53,6 +53,22 @@ class GoogleCredential extends Model<GoogleCredential> {
   @Column
   calendarId: string;
 
+  /**
+   * O que a conta concedeu de verdade, como o Google devolveu. Nulo = conexão
+   * anterior a 2026-08-20, quando só se pedia leitura — e nulo conta como
+   * leitura, nunca como escrita.
+   */
+  @Column(DataType.TEXT)
+  scopes: string;
+
+  /**
+   * Fuso da agenda escolhida. É o que decide a que horas o compromisso cai, e
+   * nesta conta ele varia entre os clientes (São Paulo, Cuiabá, Campo Grande,
+   * Boa Vista).
+   */
+  @Column
+  calendarTimeZone: string;
+
   @CreatedAt
   createdAt: Date;
 

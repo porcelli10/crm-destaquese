@@ -4,7 +4,10 @@ import moment from "moment";
 import AppError from "../errors/AppError";
 import { logger } from "../utils/logger";
 import {
+  ApagarCompromissoService,
+  AtualizarCompromissoService,
   ConectarGoogleCalendarService,
+  CriarCompromissoService,
   DesconectarGoogleCalendarService,
   EscolherAgendaService,
   ListarAgendasService,
@@ -13,6 +16,7 @@ import {
   UrlDeAutorizacaoService,
   lerState
 } from "../services/GoogleCalendarServices/GoogleCalendarService";
+import User from "../models/User";
 
 const exigirAdmin = (req: Request) => {
   if (req.user.profile !== "admin") {
@@ -170,4 +174,91 @@ export const events = async (
   );
 
   return res.status(200).json({ events: eventos });
+};
+
+/* -------------------------------------------------------------------------
+ * Compromissos marcados pelo painel
+ * ---------------------------------------------------------------------- */
+
+/**
+ * QUALQUER atendente marca compromisso, e isso não é descuido.
+ *
+ * Quem está na conversa é quem combina o horário com o cliente — a mesma razão
+ * pela qual a ficha do cliente não exige admin. Exigir admin faria o
+ * compromisso ser combinado no WhatsApp e nunca chegar à agenda, que é
+ * exatamente o buraco que isto veio fechar. Admin continua sendo necessário
+ * para CONECTAR e para trocar de agenda, que são configuração.
+ *
+ * Quem marcou fica escrito na descrição do evento.
+ */
+const autorDaAcao = async (req: Request): Promise<string | null> => {
+  const usuario = await User.findByPk(req.user.id, {
+    attributes: ["name"]
+  });
+
+  return usuario?.name || null;
+};
+
+const dadosDoCorpo = (req: Request) => {
+  const { titulo, inicio, fim, local, descricao } = req.body || {};
+
+  return {
+    titulo: String(titulo || ""),
+    inicio: String(inicio || ""),
+    fim: String(fim || ""),
+    local: local == null ? null : String(local),
+    descricao: descricao == null ? null : String(descricao)
+  };
+};
+
+export const createEvent = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  const { companyId } = req.user;
+
+  const evento = await CriarCompromissoService(
+    companyId,
+    dadosDoCorpo(req),
+    await autorDaAcao(req)
+  );
+
+  return res.status(200).json({ event: evento });
+};
+
+export const updateEvent = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  const { companyId } = req.user;
+  const { eventId } = req.params;
+
+  if (!eventId) {
+    throw new AppError("Informe qual compromisso alterar.", 400);
+  }
+
+  const evento = await AtualizarCompromissoService(
+    companyId,
+    eventId,
+    dadosDoCorpo(req),
+    await autorDaAcao(req)
+  );
+
+  return res.status(200).json({ event: evento });
+};
+
+export const deleteEvent = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  const { companyId } = req.user;
+  const { eventId } = req.params;
+
+  if (!eventId) {
+    throw new AppError("Informe qual compromisso excluir.", 400);
+  }
+
+  await ApagarCompromissoService(companyId, eventId);
+
+  return res.status(200).json({ message: "Compromisso excluído" });
 };

@@ -1,4 +1,11 @@
-import React, { useState, useEffect, useReducer, useCallback, useContext } from "react";
+import React, {
+  useState,
+  useEffect,
+  useReducer,
+  useCallback,
+  useContext,
+  useRef,
+} from "react";
 import { toast } from "react-toastify";
 import { useHistory } from "react-router-dom";
 import { makeStyles, useTheme } from "@material-ui/core/styles";
@@ -18,6 +25,8 @@ import GoogleCalendarConnect from "../../components/GoogleCalendarConnect";
 import GoogleEventModal, {
   fimRealDeDiaInteiro,
 } from "../../components/GoogleEventModal";
+import AppointmentModal from "../../components/AppointmentModal";
+import EventAvailableOutlinedIcon from "@material-ui/icons/EventAvailableOutlined";
 import toastError from "../../errors/toastError";
 import moment from "moment";
 import { SocketContext } from "../../context/Socket/SocketContext";
@@ -213,9 +222,17 @@ const Schedules = () => {
   // Agenda do Google (leitura). Fica separada dos disparos: vem de outra fonte,
   // não é paginada e é refeita a cada faixa de datas que o usuário abre.
   const [googleEvents, setGoogleEvents] = useState([]);
-  const [google, setGoogle] = useState({ conectado: false, calendarId: null });
+  const [google, setGoogle] = useState({
+    conectado: false,
+    calendarId: null,
+    podeMarcarCompromisso: false,
+  });
   const [intervalo, setIntervalo] = useState(intervaloInicial);
   const [eventoAberto, setEventoAberto] = useState(null);
+
+  // `null` = fechado; objeto vazio = novo compromisso; evento = edição.
+  const [compromisso, setCompromisso] = useState(null);
+  const [excluindoCompromisso, setExcluindoCompromisso] = useState(null);
 
   const fetchSchedules = useCallback(async () => {
     try {
@@ -246,33 +263,46 @@ const Schedules = () => {
    * dispararia o efeito sem parar (a mesma armadilha que já derrubou a aba
    * Aguardando em TicketsManagerTabs).
    */
-  useEffect(() => {
+  /*
+   * Só a resposta do ÚLTIMO pedido vale.
+   *
+   * Navegar rápido entre meses dispara buscas que podem voltar fora de ordem, e
+   * a que chega atrasada pintaria o mês errado. O contador substitui a antiga
+   * bandeira de "efeito ainda montado" porque agora a busca também é chamada à
+   * mão — depois de marcar, editar ou excluir um compromisso —, e ali não há
+   * limpeza de efeito para desligar nada.
+   */
+  const pedidoDaAgendaRef = useRef(0);
+
+  const buscarEventosDaAgenda = useCallback(async () => {
     if (!google.conectado) {
       setGoogleEvents([]);
-      return undefined;
+      return;
     }
 
-    let ativo = true;
-    (async () => {
-      try {
-        const { data } = await api.get("/google-calendar/events", {
-          params: { start: intervalo.start, end: intervalo.end },
-        });
-        if (ativo) setGoogleEvents(data.events || []);
-      } catch (err) {
-        // A agenda é acessório da tela: os agendamentos do CRM continuam ali.
-        if (ativo) setGoogleEvents([]);
-        toastError(err);
-      }
-    })();
+    const meuPedido = pedidoDaAgendaRef.current + 1;
+    pedidoDaAgendaRef.current = meuPedido;
 
-    return () => {
-      ativo = false;
-    };
+    try {
+      const { data } = await api.get("/google-calendar/events", {
+        params: { start: intervalo.start, end: intervalo.end },
+      });
+      if (pedidoDaAgendaRef.current === meuPedido) {
+        setGoogleEvents(data.events || []);
+      }
+    } catch (err) {
+      // A agenda é acessório da tela: os agendamentos do CRM continuam ali.
+      if (pedidoDaAgendaRef.current === meuPedido) setGoogleEvents([]);
+      toastError(err);
+    }
     // `calendarId` entra nas dependências para que trocar de agenda refaça a
     // busca na hora — sem ele, a tela continuaria mostrando a agenda anterior
     // até alguém navegar de mês.
   }, [google.conectado, google.calendarId, intervalo.start, intervalo.end]);
+
+  useEffect(() => {
+    buscarEventosDaAgenda();
+  }, [buscarEventosDaAgenda]);
 
   const handleRangeChange = useCallback((range) => {
     const novo = normalizarIntervalo(range);
@@ -306,8 +336,36 @@ const Schedules = () => {
     setGoogle({
       conectado: Boolean(status?.conectado),
       calendarId: status?.calendarId || null,
+      // Quem decide se dá para marcar é o SERVIDOR, olhando os escopos que a
+      // conta concedeu. A tela recebe só o booleano — os escopos não saem por
+      // API, mesma regra do refresh token.
+      podeMarcarCompromisso: Boolean(status?.podeMarcarCompromisso),
     });
   }, []);
+
+  const handleNovoCompromisso = () => setCompromisso({});
+
+  const handleEditarCompromisso = (evento) => {
+    setEventoAberto(null);
+    setCompromisso(evento);
+  };
+
+  const handleExcluirCompromisso = async () => {
+    const alvo = excluindoCompromisso;
+    setExcluindoCompromisso(null);
+    if (!alvo) return;
+
+    try {
+      await api.delete(
+        `/google-calendar/events/${encodeURIComponent(alvo.id)}`
+      );
+      toast.success("Compromisso excluído da agenda.");
+      setEventoAberto(null);
+      await buscarEventosDaAgenda();
+    } catch (err) {
+      toastError(err);
+    }
+  };
 
   const socketManager = useContext(SocketContext);
 
@@ -433,7 +491,26 @@ const Schedules = () => {
         open={Boolean(eventoAberto)}
         evento={eventoAberto}
         onClose={() => setEventoAberto(null)}
+        podeEditar={google.podeMarcarCompromisso}
+        onEditar={handleEditarCompromisso}
+        onExcluir={(evento) => setExcluindoCompromisso(evento)}
       />
+      <AppointmentModal
+        open={Boolean(compromisso)}
+        evento={compromisso}
+        onClose={() => setCompromisso(null)}
+        aoSalvar={buscarEventosDaAgenda}
+      />
+      <ConfirmationModal
+        title="Excluir compromisso da agenda?"
+        open={Boolean(excluindoCompromisso)}
+        onClose={() => setExcluindoCompromisso(null)}
+        onConfirm={handleExcluirCompromisso}
+      >
+        {`"${
+          excluindoCompromisso?.title || ""
+        }" será removido da agenda do Google. Isso não tem volta por aqui.`}
+      </ConfirmationModal>
       <MainHeader>
         {/* O número saiu do título e virou legenda com as DUAS contagens.
             Com a agenda ligada, "Agendamentos (0)" ao lado de dezenas de
@@ -471,6 +548,24 @@ const Schedules = () => {
               ),
             }}
           />
+          {/* Ação SECUNDÁRIA: uma ação primária por tela, e nesta ela é o
+              disparo agendado, que é do que a tela trata. O ícone compensa o
+              recuo visual do `outlined` — a mesma régua das 24 telas de
+              listagem.
+
+              O botão só existe com a agenda conectada COM escrita: mostrá-lo
+              para quem conectou antes de 2026-08-20 seria oferecer um clique
+              que volta 403. */}
+          {google.conectado && google.podeMarcarCompromisso && (
+            <Button
+              variant="outlined"
+              color="primary"
+              startIcon={<EventAvailableOutlinedIcon />}
+              onClick={handleNovoCompromisso}
+            >
+              Novo compromisso
+            </Button>
+          )}
           <Button
             variant="contained"
             color="primary"

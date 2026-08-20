@@ -7,14 +7,22 @@ import { logger } from "../../utils/logger";
 import {
   GoogleCalendarInfo,
   GoogleEvent,
+  apagarEvento,
+  atualizarEvento,
   buscarEmailDaConta,
   credenciaisConfiguradas,
+  criarEvento,
   listarAgendas,
   listarEventos,
   montarUrlDeConsentimento,
   renovarAccessToken,
   trocarCodigoPorTokens
 } from "./googleCalendarApi";
+import {
+  DadosDoCompromisso,
+  montarEventoDoGoogle,
+  temEscopoDeEscrita
+} from "../../helpers/compromissoDoGoogle";
 
 /**
  * O refresh token não sai daqui — mesma regra do MetaCredential. O que a tela
@@ -24,7 +32,20 @@ const semSegredo = (credential: GoogleCredential | null) => ({
   conectado: Boolean(credential),
   email: credential?.googleEmail || null,
   calendarId: credential?.calendarId || null,
-  conectadoEm: credential?.createdAt || null
+  conectadoEm: credential?.createdAt || null,
+  /*
+   * O que a tela usa para mostrar "Novo compromisso" ou, no lugar dele, o aviso
+   * de que é preciso reconectar.
+   *
+   * Sem isto o botão apareceria para as 6 empresas que conectaram antes de
+   * 2026-08-20 e falharia com 403 no clique — a mesma armadilha que a coluna
+   * "Conversões" da tela de Anúncios já resolve para a Meta. Os escopos não
+   * saem por API: a tela recebe só o booleano.
+   */
+  podeMarcarCompromisso: Boolean(
+    credential && temEscopoDeEscrita(credential.scopes)
+  ),
+  fusoDaAgenda: credential?.calendarTimeZone || null
 });
 
 export interface GoogleCalendarStatus {
@@ -33,6 +54,8 @@ export interface GoogleCalendarStatus {
   calendarId: string | null;
   conectadoEm: Date | null;
   configurado: boolean;
+  podeMarcarCompromisso: boolean;
+  fusoDaAgenda: string | null;
 }
 
 const PURPOSE = "google-calendar-oauth";
@@ -99,7 +122,11 @@ export const ConectarGoogleCalendarService = async (
       refreshToken,
       accessToken: tokens.accessToken,
       expiresAt: tokens.expiresAt,
-      googleEmail: email || existente.googleEmail
+      googleEmail: email || existente.googleEmail,
+      // Sempre o valor NOVO, mesmo que venha nulo: reconectar é justamente o
+      // caminho por onde os escopos mudam, e manter o antigo faria uma conexão
+      // que perdeu a permissão continuar se declarando capaz de escrever.
+      scopes: tokens.scopes
     });
   } else {
     await GoogleCredential.create({
@@ -108,7 +135,8 @@ export const ConectarGoogleCalendarService = async (
       accessToken: tokens.accessToken,
       expiresAt: tokens.expiresAt,
       googleEmail: email,
-      calendarId: "primary"
+      calendarId: "primary",
+      scopes: tokens.scopes
     } as any);
   }
 
@@ -149,11 +177,18 @@ const tokenValido = async (credential: GoogleCredential): Promise<string> => {
 
   if (!vencido) return credential.accessToken;
 
-  const { accessToken, expiresAt } = await renovarAccessToken(
+  const { accessToken, expiresAt, scopes } = await renovarAccessToken(
     credential.refreshToken
   );
 
-  await credential.update({ accessToken, expiresAt });
+  // A renovação também traz o `scope`. É por aqui que as conexões gravadas
+  // antes desta coluna existir se declaram sozinhas — sem backfill, sem
+  // palpite: na primeira renovação elas passam a dizer que são de leitura.
+  await credential.update({
+    accessToken,
+    expiresAt,
+    ...(scopes ? { scopes } : {})
+  });
 
   return accessToken;
 };
@@ -199,15 +234,28 @@ export const EscolherAgendaService = async (
   const credential = await exigirCredencial(companyId);
   const accessToken = await tokenValido(credential);
   const agendas = await listarAgendas(accessToken);
+  const escolhida = agendas.find(a => a.id === calendarId);
 
-  if (!agendas.some(a => a.id === calendarId)) {
+  if (!escolhida) {
     throw new AppError(
       "Essa agenda não está disponível na conta conectada.",
       400
     );
   }
 
-  await credential.update({ calendarId });
+  /*
+   * O fuso é gravado JUNTO da agenda, no mesmo ato.
+   *
+   * Ele é propriedade da agenda, não da conta: trocar de agenda pode trocar o
+   * fuso (nesta conta há clientes em São Paulo, Cuiabá, Campo Grande e Boa
+   * Vista). Guardar num segundo momento deixaria uma janela em que a agenda já
+   * é a nova e o fuso ainda é o antigo — e o compromisso cairia uma hora fora
+   * sem nada acusar.
+   */
+  await credential.update({
+    calendarId,
+    calendarTimeZone: escolhida.fusoHorario
+  });
 
   return StatusGoogleCalendarService(companyId);
 };
@@ -236,4 +284,164 @@ export const ListarEventosService = async (
     );
     throw err;
   }
+};
+
+/* -------------------------------------------------------------------------
+ * Marcar compromisso pelo painel
+ *
+ * O agente de IA já escreve nessas agendas desde julho ("Agendado pelo
+ * agente..."). O que não existia era o caminho do PAINEL para a agenda: quem
+ * atende no CRM não tinha como marcar nada, só o robô tinha.
+ * ---------------------------------------------------------------------- */
+
+/**
+ * A permissão é conferida ANTES de qualquer chamada ao Google.
+ *
+ * Deixar o 403 acontecer também funcionaria, mas gastaria uma ida à rede para
+ * descobrir o que já está gravado no banco — e, pior, a frase que volta de lá
+ * depende de a Meta... do Google manter o mesmo `reason`. Aqui a explicação é
+ * nossa e é sempre a mesma.
+ */
+const exigirPermissaoDeEscrita = (credential: GoogleCredential): void => {
+  if (!temEscopoDeEscrita(credential.scopes)) {
+    throw new AppError(
+      "A agenda foi conectada apenas para leitura. Reconecte a agenda do Google para poder marcar compromissos.",
+      400
+    );
+  }
+};
+
+/**
+ * O fuso da agenda, com uma volta ao Google só quando ele ainda não está
+ * guardado.
+ *
+ * Guardado é o caso normal: `EscolherAgendaService` grava no ato. O caminho de
+ * baixo cobre as conexões anteriores a 2026-08-20, cuja coluna nasce nula e que
+ * ninguém obrigou a reescolher a agenda. Sem ele, essas empresas veriam um erro
+ * pedindo para "escolher a agenda de novo" sem nenhum motivo aparente.
+ *
+ * O valor descoberto é gravado — a segunda marcação já não paga essa chamada.
+ */
+const fusoDaAgenda = async (
+  credential: GoogleCredential,
+  accessToken: string
+): Promise<string> => {
+  if (credential.calendarTimeZone) return credential.calendarTimeZone;
+
+  const calendarId = credential.calendarId || "primary";
+  const agendas = await listarAgendas(accessToken);
+  const atual = agendas.find(a => a.id === calendarId);
+
+  if (!atual?.fusoHorario) {
+    throw new AppError(
+      "Não foi possível descobrir o fuso horário da agenda. Escolha a agenda novamente em Agendamentos.",
+      400
+    );
+  }
+
+  if (!atual.podeEscrever) {
+    throw new AppError(
+      "A conta do Google só consegue LER esta agenda. Escolha uma agenda em que ela possa escrever.",
+      400
+    );
+  }
+
+  await credential.update({ calendarTimeZone: atual.fusoHorario });
+
+  return atual.fusoHorario;
+};
+
+export interface DadosDeCompromissoRecebidos {
+  titulo: string;
+  inicio: string;
+  fim: string;
+  local?: string | null;
+  descricao?: string | null;
+}
+
+const prepararEscrita = async (
+  companyId: number,
+  dados: DadosDeCompromissoRecebidos,
+  autor: string | null
+): Promise<{
+  credential: GoogleCredential;
+  accessToken: string;
+  calendarId: string;
+  evento: ReturnType<typeof montarEventoDoGoogle>;
+}> => {
+  const credential = await exigirCredencial(companyId);
+  exigirPermissaoDeEscrita(credential);
+
+  const accessToken = await tokenValido(credential);
+  const fusoHorario = await fusoDaAgenda(credential, accessToken);
+
+  const evento = montarEventoDoGoogle({
+    ...dados,
+    autor,
+    fusoHorario
+  } as DadosDoCompromisso);
+
+  return {
+    credential,
+    accessToken,
+    calendarId: credential.calendarId || "primary",
+    evento
+  };
+};
+
+export const CriarCompromissoService = async (
+  companyId: number,
+  dados: DadosDeCompromissoRecebidos,
+  autor: string | null
+): Promise<GoogleEvent> => {
+  const { accessToken, calendarId, evento } = await prepararEscrita(
+    companyId,
+    dados,
+    autor
+  );
+
+  const criado = await criarEvento(accessToken, calendarId, evento);
+
+  logger.info(
+    `Google Calendar: compromisso ${criado.id} criado na empresa ${companyId} por ${
+      autor || "usuário sem nome"
+    }`
+  );
+
+  return criado;
+};
+
+export const AtualizarCompromissoService = async (
+  companyId: number,
+  eventId: string,
+  dados: DadosDeCompromissoRecebidos,
+  autor: string | null
+): Promise<GoogleEvent> => {
+  const { accessToken, calendarId, evento } = await prepararEscrita(
+    companyId,
+    dados,
+    autor
+  );
+
+  return atualizarEvento(accessToken, calendarId, eventId, evento);
+};
+
+export const ApagarCompromissoService = async (
+  companyId: number,
+  eventId: string
+): Promise<void> => {
+  const credential = await exigirCredencial(companyId);
+  exigirPermissaoDeEscrita(credential);
+
+  const accessToken = await tokenValido(credential);
+
+  await apagarEvento(
+    accessToken,
+    credential.calendarId || "primary",
+    eventId
+  );
+
+  logger.info(
+    `Google Calendar: compromisso ${eventId} apagado na empresa ${companyId}`
+  );
 };
