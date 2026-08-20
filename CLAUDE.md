@@ -1516,6 +1516,15 @@ juntas, cada empresa reconecta **uma vez**.
    (pega a imagem) — os dois, como sempre.
 5. As 6 empresas reconectam a agenda: 5, 6, 7, 9, 10 e 15.
 
+**NÃO reconecte nenhuma empresa antes do passo 3.** O código subiu em
+2026-08-20 pedindo os escopos novos, mas enquanto o `GOOGLE_CLIENT_ID` for o
+`381609332181`, reconectar concede **escrita na agenda ao client compartilhado
+com as automações** — exatamente o que a decisão de usar client dedicado quis
+evitar. Até a troca, o certo é a tela ficar como está: as 6 conexões continuam
+lendo normalmente (conferido em produção logo após o deploy:
+`conectado=true, podeMarcarCompromisso=false` nas seis) e o botão "Novo
+compromisso" simplesmente não aparece.
+
 **O risco a vigiar:** `calendar.events` é escopo **sensível**, e a lista de
 escopos da tela de consentimento é do **projeto**, não do client. Acrescentá-lo
 pode mandar o app de volta para verificação — e, enquanto isso, a janela de 7
