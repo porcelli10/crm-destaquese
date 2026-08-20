@@ -4862,6 +4862,53 @@ repositório `agente-atendimento-whatsapp` (`acaoPorEvento`), que também aceita
 lista é ignorado em silêncio**: acrescentar um nome novo aqui não faz nada até
 ele ser tratado lá.
 
+### O campo aceita MAIS DE UM endereço (2026-08-20)
+
+Um por linha (o separador é espaço em branco, ver abaixo). Regra em
+`helpers/webhooksDeAutomacao.ts` — **implementação única**, usada pelo
+`DispatchAutomationWebhook` e pelo `EnviarFichaAoAgenteService`. Com dois
+parsers, um aceitaria um endereço que o outro descarta, e o sintoma seria "o
+agente recebe o evento mas não recebe a ficha", longe da causa.
+
+- **Uma URL só continua valendo.** Era assim nas 16 empresas ligadas, e o
+  formato antigo é um caso do novo — nada foi migrado.
+- **O separador é espaço em branco, nunca vírgula.** Vírgula é caractere legal
+  dentro de query string, e um separador que também pode fazer parte do valor
+  parte a URL de alguém no meio, calado. URL válida não tem espaço sem
+  codificar, então quebra de linha, espaço e tabulação separam sem ambiguidade.
+- **Teto de 5, porque `message.received` é caminho quente.** Toda mensagem
+  recebida vira um POST por endereço, e são **4.333 mensagens recebidas em 24h**
+  (medido em 2026-08-20). Sem teto, um `Ctrl+V` distraído multiplicaria o
+  tráfego de saída do CRM inteiro por causa de uma caixa de texto.
+- **O corte não é silencioso.** O que passa do teto e o que não é `http(s)://`
+  voltam em `cortados` e `invalidos` — vão para o log e para a tela. Teto que
+  descarta calado se lê como "configurei e não funciona".
+- **Endereço repetido é removido**: o mesmo destino duas vezes faz o agente
+  responder duas vezes a mesma mensagem do cliente.
+- **Os envios saem em PARALELO, e cada um falha sozinho.** Em fila, um destino
+  lento seguraria os demais e o agente receberia o evento atrasado por causa de
+  um n8n fora do ar. Cada POST tem o próprio `catch` e o próprio log **com a
+  URL** — log que diz só "falhou" é inútil justamente quando há mais de um.
+
+**A ficha procura o agente na lista.** `derivarUrlDaFicha` devolve o primeiro
+endereço terminado em `/evento` — a assinatura do agente — e ignora os outros,
+que não têm rota de ficha. Isso conserta de quebra o caso que antes não
+funcionava: empresa cujo único webhook apontava para outro lugar não tinha ficha
+nenhuma; agora ela põe os dois endereços e a ficha acha o do agente sozinha.
+
+**O espelho no frontend é de LEITURA.**
+`frontend/src/helpers/webhooksDeAutomacao.js` existe só para a tela dizer, na
+hora da digitação, o que vai ser ignorado — sem isso, uma URL com erro de
+digitação seria descartada em silêncio. Duplicar regra é ruim e aqui passa por
+causa da assimetria: divergindo, o pior que acontece é a tela CONTAR errado;
+**nenhum endereço passa a ser chamado por causa daquele arquivo**. Ao mexer numa
+ponta, mexa na outra.
+
+18 testes em `helpers/__tests__/webhooksDeAutomacao.spec.ts` e
+`TicketServices/__tests__/DispatchAutomationWebhook.spec.ts`, mais 3 da
+derivação da ficha. O do paralelismo segura o primeiro POST pendurado e confere
+que o segundo já saiu — em fila, ele não teria saído.
+
 ### Atendente não-admin via a lista VAZIA (2026-08-19)
 
 Sintoma: usuários criados como `user` na IBTECH (empresa 9) não viam conversa

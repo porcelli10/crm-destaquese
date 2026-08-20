@@ -37,4 +37,28 @@ describe("derivarUrlDaFicha", () => {
     expect(derivarUrlDaFicha("   ")).toBeNull();
     expect(derivarUrlDaFicha("evento")).toBeNull();
   });
+
+  // O campo passou a aceitar vários endereços em 2026-08-20. A ficha procura
+  // entre eles o do AGENTE, que é o que termina em /evento.
+  it("acha o agente no meio da lista, mesmo não sendo o primeiro", () => {
+    expect(
+      derivarUrlDaFicha(
+        "https://n8n.exemplo.com/webhook/abc\nhttps://a.app/api/crm/x/evento?secret=s"
+      )
+    ).toBe("https://a.app/api/crm/x/ficha?secret=s");
+  });
+
+  it("com dois agentes, vence o primeiro escrito", () => {
+    expect(
+      derivarUrlDaFicha(
+        "https://a.app/api/crm/um/evento\nhttps://a.app/api/crm/dois/evento"
+      )
+    ).toBe("https://a.app/api/crm/um/ficha");
+  });
+
+  it("lista sem nenhum /evento continua devolvendo null", () => {
+    expect(
+      derivarUrlDaFicha("https://n8n.exemplo.com/a\nhttps://bi.exemplo.com/b")
+    ).toBeNull();
+  });
 });

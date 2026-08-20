@@ -1,6 +1,7 @@
 import axios from "axios";
 import { logger } from "../../utils/logger";
 import ListSettingsServiceOne from "../SettingServices/ListSettingsServiceOne";
+import { webhooksDeAutomacao } from "../../helpers/webhooksDeAutomacao";
 import { LinhaDaFicha, fichaParaOAgente } from "./fichaDoAgente";
 
 export interface ResultadoDoEnvio {
@@ -26,12 +27,25 @@ export interface ResultadoDoEnvio {
  *
  * `agentFichaUrl` sobrepõe, para o dia em que o webhook de eventos de alguma
  * empresa apontar para outro lugar (n8n, por exemplo) e a derivação não valer.
+ *
+ * ## O campo tem MAIS DE UM endereço desde 2026-08-20
+ *
+ * `derivarUrlDaFicha` recebe o valor cru e procura, entre os webhooks
+ * configurados, **o primeiro que termina em `/evento`** — que é a assinatura do
+ * agente. Os outros (um n8n, um BI) não têm rota de ficha e são ignorados.
+ *
+ * Isso melhora o caso que antes não funcionava: uma empresa cujo único webhook
+ * apontava para outro lugar não tinha ficha nenhuma. Agora ela põe os dois
+ * endereços e a ficha acha o do agente sozinha.
+ *
+ * A leitura do campo vem de `helpers/webhooksDeAutomacao`, a mesma que o
+ * disparo usa: com dois parsers, um aceitaria um endereço que o outro
+ * descarta, e o sintoma seria "o agente recebe o evento mas não recebe a
+ * ficha".
  */
-export const derivarUrlDaFicha = (webhookDeEventos?: string | null): string | null => {
-  const bruto = (webhookDeEventos || "").trim();
-  if (!/^https?:\/\//i.test(bruto)) return null;
+const derivarDeUm = (webhookDeEventos: string): string | null => {
   try {
-    const url = new URL(bruto);
+    const url = new URL(webhookDeEventos);
     const partes = url.pathname.replace(/\/+$/, "").split("/");
     if (partes[partes.length - 1] !== "evento") return null;
     partes[partes.length - 1] = "ficha";
@@ -40,6 +54,14 @@ export const derivarUrlDaFicha = (webhookDeEventos?: string | null): string | nu
   } catch {
     return null;
   }
+};
+
+export const derivarUrlDaFicha = (webhookDeEventos?: string | null): string | null => {
+  for (const candidato of webhooksDeAutomacao(webhookDeEventos)) {
+    const ficha = derivarDeUm(candidato);
+    if (ficha) return ficha;
+  }
+  return null;
 };
 
 /**

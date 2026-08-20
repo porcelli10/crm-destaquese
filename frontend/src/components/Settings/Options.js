@@ -16,6 +16,10 @@ import { makeStyles } from "@material-ui/core/styles";
 import { grey, blue } from "@material-ui/core/colors";
 import { Tabs, Tab } from "@material-ui/core";
 import { i18n } from "../../translate/i18n";
+import {
+  lerWebhooksDeAutomacao,
+  MAXIMO_DE_WEBHOOKS,
+} from "../../helpers/webhooksDeAutomacao";
 
 //import 'react-toastify/dist/ReactToastify.css';
  
@@ -112,6 +116,15 @@ export default function Options(props) {
   // Webhook de automação (IA): recebe mensagens recebidas + eventos do CRM
   const [automationWebhookUrl, setAutomationWebhookUrl] = useState("");
   const [loadingAutomationWebhookUrl, setLoadingAutomationWebhookUrl] = useState(false);
+
+  // Derivado no render, nunca em estado: um `useEffect` que recalculasse isso
+  // ficaria uma tecla atrasado em relacao ao que esta no campo.
+  const {
+    urls: webhooksValidos,
+    invalidos: webhooksIgnorados,
+    cortados: webhooksCortados,
+  } = lerWebhooksDeAutomacao(automationWebhookUrl);
+  const contagemDeWebhooks = webhooksValidos.length;
 
   // recursos a mais da plw design
 
@@ -756,13 +769,18 @@ export default function Options(props) {
         </Tabs>
         <Grid xs={12} sm={12} md={12} item>
           <FormControl className={classes.selectContainer}>
+            {/* Multilinha porque o campo aceita mais de um endereço, um por
+                linha. Um `input` de uma linha só esconderia o segundo atrás da
+                rolagem horizontal, e ninguém adivinha que dá para pôr dois. */}
             <TextField
               id="automationWebhookUrl"
               name="automationWebhookUrl"
               margin="dense"
-              label="URL do webhook de automação (IA)"
+              label="URL(s) do webhook de automação (IA)"
               variant="outlined"
-              placeholder="https://..."
+              placeholder={"https://...\nhttps://... (opcional, um por linha)"}
+              multiline
+              rows={3}
               value={automationWebhookUrl}
               onChange={(e) => setAutomationWebhookUrl(e.target.value)}
               onBlur={(e) => handleChangeAutomationWebhookUrl(e.target.value)}
@@ -771,8 +789,26 @@ export default function Options(props) {
             <FormHelperText>
               {loadingAutomationWebhookUrl
                 ? i18n.t("settings.options.updating")
-                : "POST (best-effort) com as mensagens recebidas (message.received) e eventos do CRM como ticket aceito (ticket.accepted). Ex.: agente de IA / n8n."}
+                : contagemDeWebhooks
+                ? `POST (best-effort) para ${contagemDeWebhooks} endereço${
+                    contagemDeWebhooks > 1 ? "s" : ""
+                  }, um por linha, com as mensagens recebidas (message.received) e eventos do CRM como ticket aceito (ticket.accepted). Cada um falha por conta própria. Máximo de ${MAXIMO_DE_WEBHOOKS}: toda mensagem recebida vira um POST por endereço.`
+                : "Um endereço por linha. POST (best-effort) com as mensagens recebidas (message.received) e eventos do CRM como ticket aceito (ticket.accepted). Ex.: agente de IA / n8n."}
             </FormHelperText>
+            {webhooksIgnorados.length > 0 && (
+              <FormHelperText error>
+                {`Não parece endereço e será ignorado: ${webhooksIgnorados.join(
+                  ", "
+                )}`}
+              </FormHelperText>
+            )}
+            {webhooksCortados.length > 0 && (
+              <FormHelperText error>
+                {`Acima do limite de ${MAXIMO_DE_WEBHOOKS} e NÃO será chamado: ${webhooksCortados.join(
+                  ", "
+                )}`}
+              </FormHelperText>
+            )}
           </FormControl>
         </Grid>
       </Grid>
