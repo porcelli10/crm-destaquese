@@ -3,6 +3,7 @@ import AppError from "../../errors/AppError";
 import Ticket from "../../models/Ticket";
 import Whatsapp from "../../models/Whatsapp";
 import CreateMessageService from "../MessageServices/CreateMessageService";
+import BuscarCorpoDoTemplateService from "../TemplateServices/BuscarCorpoDoTemplateService";
 import { motivoDaFalhaNoEnvio } from "../../helpers/motivoDaFalhaNoEnvio";
 import { sendOfficialTemplate } from "./whatsappOfficialApi";
 import DispatchOfficialIntegration from "./DispatchOfficialIntegration";
@@ -37,8 +38,6 @@ const SendTemplateMessageOfficial = async ({
     throw new AppError("ERR_SENDING_WAPP_MSG");
   }
 
-  const displayBody = previewBody || `[Template enviado: ${templateName}]`;
-
   try {
     const wamid = await sendOfficialTemplate({
       whatsapp,
@@ -47,6 +46,21 @@ const SendTemplateMessageOfficial = async ({
       languageCode,
       components
     });
+
+    // Quem chama pelo painel manda o `previewBody` pronto. A automação do
+    // Kanban não tem esse campo — e é por isso que o corpo é buscado na Meta,
+    // DEPOIS do envio: buscar antes atrasaria a mensagem do cliente por causa
+    // do registro no CRM. O serviço não lança; falhando, sobra o rótulo, que é
+    // o comportamento antigo. Ver `helpers/corpoDoTemplate`.
+    const displayBody =
+      previewBody ||
+      (await BuscarCorpoDoTemplateService({
+        whatsapp,
+        templateName,
+        languageCode,
+        components
+      })) ||
+      `[Template enviado: ${templateName}]`;
 
     await CreateMessageService({
       messageData: {

@@ -5477,6 +5477,131 @@ no `tsc` nem em teste com model mockado.
 
 ---
 
+---
+
+## Espera na coluna Suporte (2026-08-20)
+
+Dois cartões — **Espera no Suporte** e **Parados no Suporte** —, a coluna
+**Espera no Suporte** na tabela e o filtro **Fila de Suporte**. Regra em
+`services/ReportService/esperaNoSuporte.ts`.
+
+A coluna "Suporte" é a fila de handoff: é para lá que o agente de IA move o card
+quando desiste e precisa de gente, e é a mesma etiqueta que decide a aba
+Suporte da lista de atendimentos.
+
+### Estar na coluna NÃO é estar esperando
+
+Medido nos 970 cards que estavam na coluna em 2026-08-20:
+
+| situação do atendimento | cards | com resposta humana |
+|---|---|---|
+| `closed` | **567** | 100 |
+| `open` | 328 | 266 |
+| `pending` | 75 | **2** |
+
+A operação **não esvazia o Suporte depois de atender** — na Jacell, 46 dos 47
+cards já tinham resposta; na Loja Conectados, 24 de 25. Um cartão de "tempo na
+coluna" diria que a IBTECH tem 511 leads parados há 183 h, quando a maioria já
+foi atendida e só ninguém moveu o card.
+
+Daí **dois números, porque são duas perguntas**:
+
+- **Espera no Suporte** — de quem entrou na coluna e FOI respondido: quanto
+  demorou até uma pessoa responder.
+- **Parados no Suporte** — quem ainda não teve resposta humana e não está
+  fechado, com há quanto tempo espera e o pior caso.
+
+O `status <> 'closed'` carrega sozinho a maior correção da métrica: são 567
+cards fechados na coluna, e sem ele eles dominariam o número.
+
+### O que conta como "resposta de atendente"
+
+`Messages.origin IN ('user','phone')` — o painel e o eco da Coexistência —
+**depois** do instante em que o card entrou na coluna, e sob a mesma
+`GUARDA_DE_ENVIO` do resto do relatório.
+
+- **A IA não tira ninguém da fila.** `origin = 'ai'` e `'system'` ficam de fora:
+  a pergunta é quanto tempo o cliente esperou por uma PESSOA. O lead foi mandado
+  ao Suporte justamente porque o robô desistiu.
+- **Resposta anterior à entrada não conta.** O que veio antes é a conversa que
+  levou ao handoff, não o atendimento dele.
+- **`origin` nulo fica fora**: é resposta anterior a 07/08/2026 e não dá para
+  afirmar que foi gente.
+
+### Mediana, e a amostra colada
+
+Na IBTECH a mediana é **127 min** e a média **3.749 min (62 h)** — um punhado de
+casos de dias leva a média para o espaço. Mesma régua já documentada nos tempos
+de resposta.
+
+Medianas reais de agosto: Heisentech 2min · Tupã 3min · Jacell 9min · AlexCell
+11min · Loja Conectados 18min · Ótica 47min · MacPhone 49min · Referência 83min
+· RaphaTech 121min · IBTECH 127min.
+
+E o que a métrica revelou: **135 leads sem resposta humana nenhuma**, o pior há
+**702 h (29 dias)**. Ótica Ipês com 18 parados (mediana 425 h) e Referência Cell
+com 30 (mediana 403 h).
+
+### O carimbo de entrada some quando o card sai da coluna
+
+`TicketTags.createdAt` é o instante em que o card entrou, e a linha é apagada
+pelo `SetTicketKanbanColumnService` ao mover para outra coluna. **Não há
+histórico de coluna neste banco**: quem já saiu do Suporte não entra em conta
+nenhuma.
+
+Na prática a perda é pequena, e isso foi medido: dos **1.160** cards em colunas
+do Kanban, **970 estão em Suporte** — a operação quase não move cards para fora.
+Mas a métrica só começa em **2026-07-22**, a primeira linha carimbada.
+
+### Uma CTE, uma varredura — 5,0 s → 0,48 s
+
+As expressões são correlacionadas. Usadas direto nos seis agregados do resumo, o
+Postgres as avaliava seis vezes por ticket: **5,0 s** na IBTECH (1.287
+atendimentos, 446 mil mensagens). Duas correções, na ordem em que importam:
+
+1. **`esperaCte` calcula uma vez**, como o `enviosCte` ao lado já faz. → 1,65 s.
+2. **A entrada sai de um JOIN**, não de subconsulta por ticket — e o INNER JOIN
+   já descarta quem nunca passou pela coluna, levando o passo que toca em
+   `Messages` de 1.287 tickets para **34**. → **0,48 s**.
+
+O teste confere que `FROM "Messages" msup` **não** aparece fora da CTE: é a
+diferença entre 0,5 s e 5 s, e nada no `tsc` acusaria a volta ao caminho lento.
+
+### `helpers/etiquetaDeSuporte`, extraído
+
+O nome da etiqueta morava em `RemoverEtiquetaDeSuporteService`, que importa os
+models `Tag` e `TicketTag`. Quem só precisa do NOME carregava o Sequelize
+inteiro — a mesma extração que o `numeroBrasileiro` sofreu ao sair de
+`FindContactByNumber`, e aquele serviço reexporta a constante, então nada de
+quem já a importava mudou.
+
+Isso não é organização: sem a extração, o módulo de regras não compila fora do
+contexto do app, e foi tentando gerar o SQL para validá-lo contra a produção que
+o problema apareceu.
+
+### Detalhes que não são preferência
+
+- **Espera atendida em MINUTOS, fila parada em HORAS.** A primeira tem mediana
+  de 2 a 127 min; a segunda chega a 702 h. A mesma grandeza nos dois deixaria um
+  ilegível.
+- **Acima de 48 h o cartão fala em DIAS** (`esperaLonga`, local em `Summary`).
+  O `formatDuration` compartilhado não foi tocado — mexer nele trocaria de
+  carona o que o Dashboard e os outros cartões mostram há meses.
+- **Traço, e não zero, quando o card nunca passou pela coluna.** Zero de espera
+  afirmaria uma fila que não existiu.
+- **A linha em vermelho é quem ainda espera**, com o tempo contado até agora.
+- **O filtro usa a MESMA expressão do cartão**; valor fora de `waiting` é
+  ignorado, não escapado — tudo aqui é SQL cru.
+- **As quatro contagens de coluna subiram juntas** (`TableHead`, a linha, o
+  `TableRowSkeleton` e o `colSpan` do `EmptyState`): 12 → 13.
+
+Custo medido em produção: **0,48 s** na IBTECH em agosto.
+
+14 testes em `services/ReportService/__tests__/esperaNoSuporte.spec.ts` e 5 no
+`TicketsReportService.sql.spec.ts`.
+
+---
+
 ## Credenciais de acesso (admin padrão)
 
 - Email: `admin@admin.com`

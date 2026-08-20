@@ -37,7 +37,7 @@ import {
   formatDateTime,
 } from "../../helpers/reports";
 
-const COLUMNS = 12;
+const COLUMNS = 13;
 
 const defaultFilters = () => ({
   // Mês corrente: é o recorte que o gestor pede primeiro, e evita abrir a tela
@@ -54,6 +54,7 @@ const defaultFilters = () => ({
   platforms: [],
   answeredVia: "",
   scheduled: "",
+  supportWait: "",
 });
 
 const useStyles = makeStyles((theme) => ({
@@ -128,6 +129,7 @@ const Reports = () => {
           platforms: applied.platforms.map((p) => p.id),
           answeredVia: applied.answeredVia || undefined,
           scheduled: applied.scheduled || undefined,
+          supportWait: applied.supportWait || undefined,
           pageNumber,
         },
       });
@@ -190,6 +192,7 @@ const Reports = () => {
     applied.closeReasons.length > 0 ||
     !!applied.answeredVia ||
     !!applied.scheduled ||
+    !!applied.supportWait ||
     !!applied.status;
 
   return (
@@ -235,6 +238,7 @@ const Reports = () => {
               <TableCell>Atendido por</TableCell>
               <TableCell>Respondido por</TableCell>
               <TableCell align="center">Agendou</TableCell>
+              <TableCell align="center">Espera no Suporte</TableCell>
               <TableCell>Etiquetas</TableCell>
               <TableCell>Situação</TableCell>
               <TableCell>Motivo</TableCell>
@@ -297,6 +301,26 @@ const Reports = () => {
                     </Tag>
                   ) : (
                     <span className={classes.muted}>—</span>
+                  )}
+                </TableCell>
+                {/* Quanto tempo o lead ficou (ou está) na coluna Suporte sem
+                    resposta de gente. Vermelho = ainda esperando. Traço = o
+                    card nunca passou pela coluna, que NÃO é o mesmo que zero
+                    de espera. */}
+                <TableCell align="center">
+                  {row.supportWait === null || row.supportWait === undefined ? (
+                    <span className={classes.muted}>—</span>
+                  ) : (
+                    <span
+                      style={row.supportWaiting ? { color: "#C62828", fontWeight: 600 } : undefined}
+                      title={
+                        row.supportWaiting
+                          ? "Ainda sem resposta de atendente"
+                          : "Tempo até a primeira resposta de um atendente"
+                      }
+                    >
+                      {formatDuration(row.supportWait)}
+                    </span>
                   )}
                 </TableCell>
                 <TableCell>

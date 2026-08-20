@@ -26,6 +26,16 @@ import {
   toFiltroDeAgendamento,
   variacaoEmPontos
 } from "./agendamento";
+import {
+  ENTRADA_NO_SUPORTE,
+  esperaCte,
+  esperaSelect,
+  INICIO_DA_ESPERA,
+  PARADO_NO_SUPORTE,
+  PRIMEIRA_RESPOSTA_HUMANA,
+  condicaoDeEspera,
+  toFiltroDeEspera
+} from "./esperaNoSuporte";
 import periodoAnterior from "../../helpers/periodoAnterior";
 import {
   messageTimesCtes,
@@ -38,6 +48,8 @@ import {
 export interface TicketsReportRequest {
   /** "yes" | "no" — virou agendamento (ver ReportService/agendamento.ts). */
   scheduled?: string;
+  /** "waiting" — parado na coluna Suporte sem resposta de atendente. */
+  supportWait?: string;
   companyId: number;
   dateFrom?: string;
   dateTo?: string;
@@ -73,6 +85,10 @@ export interface TicketsReportRow {
   answeredVia: ClasseDeAtendimento;
   /** Virou agendamento — pela MESMA expressão do cartão do resumo. */
   scheduled: boolean;
+  /** Minutos na coluna Suporte até a 1ª resposta humana (ou até agora). */
+  supportWait: number | null;
+  /** Está parado no Suporte agora, sem resposta de atendente. */
+  supportWaiting: boolean;
   tags: { id: number; name: string; color: string }[];
   firstResponse: number | null;
   lastMessageAt: Date | null;
@@ -247,6 +263,12 @@ const buildWhere = (params: TicketsReportRequest, alias = "Ticket"): string => {
   const agendou = toFiltroDeAgendamento(params.scheduled);
   if (agendou) parts.push(condicaoDeAgendamento(agendou, alias));
 
+  // Parados na coluna Suporte, sem resposta de gente. Mesma expressão do
+  // cartão: quem clica no filtro tem de receber exatamente os que o número
+  // acima dele conta.
+  const espera = toFiltroDeEspera(params.supportWait);
+  if (espera) parts.push(condicaoDeEspera(espera, alias));
+
   const tags = toIds(params.tagIds);
   if (tags.length) {
     const ids = tags.join(",");
@@ -280,7 +302,8 @@ const aggregate = async (params: TicketsReportRequest) => {
       WHERE ${where}
     ),
     ${messageTimesCtes("filtered")},
-    ${enviosCte("filtered")}
+    ${enviosCte("filtered")},
+    ${esperaCte("filtered")}
     SELECT
       (SELECT count(*) FROM filtered) AS "total",
       (SELECT count(*) FROM filtered WHERE "status" = 'open') AS "open",
@@ -293,6 +316,12 @@ const aggregate = async (params: TicketsReportRequest) => {
       -- JOIN: quem tem os dois sinais contaria 2 e o total passaria do total
       -- de atendimentos.
       (SELECT count(*) FROM filtered f WHERE ${AGENDOU_SQL("f")}) AS "scheduled",
+      -- Espera na coluna Suporte: dois numeros, porque sao duas perguntas
+      -- diferentes (ver o modulo esperaNoSuporte.ts). Saem da CTE supw e
+      -- nao de subconsultas correlacionadas: direto nos agregados, o Postgres
+      -- avaliava a mesma expressao seis vezes por ticket e a consulta levava
+      -- 5,0 s na IBTECH.
+      ${esperaSelect()}
       -- Por MÊS, para a comparação de um mês com o outro. O eixo é o mês de
       -- ABERTURA do atendimento, o mesmo corte do resto da tela: medido em
       -- 2026-08-20, 90 dos 92 agendamentos acontecem no mês em que a conversa
@@ -476,6 +505,17 @@ ${messageTimesSelect()},
       // cobertura do gráfico de motivos: antes disto o valor é zero por
       // ausência de coleta, não por ausência de agendamento.
       scheduledSince: INICIO_DA_METRICA,
+      // Espera na coluna Suporte. `toMinutes` guarda duas casas: a mediana da
+      // Heisentech é 2,3 min, e arredondar para inteiro transformaria o melhor
+      // resultado da operação em "2m".
+      supportWaitMedian: toMinutes(row?.supportWaitMedian),
+      supportWaitSample: toNumber(row?.supportWaitSample),
+      supportWaiting: toNumber(row?.supportWaiting),
+      // Em HORAS: o pior caso medido é 702h (29 dias), e em minutos isso seria
+      // um número que ninguém lê.
+      supportWaitingMedianHours: toMinutes(row?.supportWaitingMedian),
+      supportWaitingWorstHours: toMinutes(row?.supportWaitingWorst),
+      supportSince: INICIO_DA_ESPERA,
       // Preenchidos logo depois, pelo `compararComPeriodoAnterior`. Declarados
       // aqui para o formato do resumo ser um só e visível num lugar — quem lê
       // esta função não deveria precisar caçar o resto da forma noutro trecho.
@@ -606,6 +646,22 @@ const compararComPeriodoAnterior = async (
   };
 };
 
+/**
+ * Minutos de espera no Suporte, para a coluna da tabela.
+ *
+ * Sem carimbo de entrada devolve `null` — o card nunca passou pela coluna, e
+ * "0 min de espera" afirmaria uma fila que não existiu. Sem resposta ainda,
+ * conta até agora: é justamente o número que interessa em quem está parado.
+ */
+const esperaEmMinutos = (extra: any): number | null => {
+  if (!extra?.entrada_suporte) return null;
+  const entrada = new Date(extra.entrada_suporte).getTime();
+  const fim = extra.resposta_suporte
+    ? new Date(extra.resposta_suporte).getTime()
+    : Date.now();
+  return toMinutes((fim - entrada) / (1000 * 60));
+};
+
 const TicketsReportService = async (
   params: TicketsReportRequest
 ): Promise<TicketsReportResponse> => {
@@ -715,20 +771,28 @@ const TicketsReportService = async (
       )
     : [];
 
-  // Virou agendamento, por linha. Consulta à parte e não um `literal` nos
-  // `attributes`: com `limit` mais o include de etiquetas o Sequelize pagina
-  // numa subconsulta, e uma expressão extra ali é justamente o que já quebrou
-  // esta consulta antes ("column Ticket.contactId does not exist"). São 30
-  // ids por página, então custa nada.
-  const agendados = new Set<number>();
+  // Por linha: virou agendamento, e há quanto tempo espera no Suporte.
+  //
+  // Consulta à parte e não um `literal` nos `attributes`: com `limit` mais o
+  // include de etiquetas o Sequelize pagina numa subconsulta, e uma expressão
+  // extra ali é justamente o que já quebrou esta consulta antes ("column
+  // Ticket.contactId does not exist"). São 30 ids por página, então custa nada.
+  //
+  // As expressões são as MESMAS dos cartões: a linha dizer "esperando há 3h" e
+  // o cartão contar outra coisa seria a contradição mais cara desta tela.
+  const extras = new Map();
   if (ticketIds.length) {
-    const linhas: any[] = await sequelize.query(
-      `SELECT "Ticket"."id" FROM "Tickets" AS "Ticket"
-        WHERE "Ticket"."id" IN (${ticketIds.join(",")})
-          AND ${AGENDOU_SQL("Ticket")}`,
+    const linhas = await sequelize.query(
+      `SELECT "Ticket"."id",
+              ${AGENDOU_SQL("Ticket")} AS agendou,
+              ${ENTRADA_NO_SUPORTE("Ticket")} AS entrada_suporte,
+              ${PRIMEIRA_RESPOSTA_HUMANA("Ticket")} AS resposta_suporte,
+              ${PARADO_NO_SUPORTE("Ticket")} AS parado
+         FROM "Tickets" AS "Ticket"
+        WHERE "Ticket"."id" IN (${ticketIds.join(",")})`,
       { type: QueryTypes.SELECT }
     );
-    linhas.forEach(l => agendados.add(Number(l.id)));
+    linhas.forEach((l: any) => extras.set(Number(l.id), l));
   }
 
   const timeByTicket = new Map<number, any>();
@@ -756,7 +820,13 @@ const TicketsReportService = async (
       // Sem linha em `times` (atendimento sem mensagem nenhuma) é 'none', o
       // mesmo que o resumo conta — e não um vazio que a tela teria de adivinhar.
       answeredVia: (time?.via as ClasseDeAtendimento) || "none",
-      scheduled: agendados.has(ticket.id),
+      scheduled: Boolean(extras.get(ticket.id)?.agendou),
+      // Minutos entre entrar no Suporte e a 1ª resposta de gente. Ainda sem
+      // resposta, conta até AGORA — é o tempo que o lead está esperando.
+      // `null` quando o card nunca passou pela coluna: não é zero de espera,
+      // é ausência de fila.
+      supportWait: esperaEmMinutos(extras.get(ticket.id)),
+      supportWaiting: Boolean(extras.get(ticket.id)?.parado),
       firstResponse: responded
         ? toMinutes((firstOut.getTime() - firstIn.getTime()) / (1000 * 60))
         : null,

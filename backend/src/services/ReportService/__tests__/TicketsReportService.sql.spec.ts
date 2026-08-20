@@ -230,3 +230,51 @@ describe("a taxa de agendamento", () => {
     expect(where).not.toContain("cfag");
   });
 });
+
+describe("a espera na coluna Suporte", () => {
+  it("declara a CTE depois das de envio, com a vírgula entre elas", async () => {
+    await rodar();
+    const sql = sqlDaChamada(0);
+    // Sem a vírgula o Postgres para em "syntax error at or near sup", e o
+    // relatório cai para todas as empresas de uma vez.
+    expect(sql).toMatch(/\)\s*,\s*\n\s*\n?\s*sup AS \(/);
+    expect(sql.indexOf("env AS")).toBeLessThan(sql.indexOf("sup AS"));
+    expect(sql.indexOf("sup AS")).toBeLessThan(sql.indexOf("supw AS"));
+  });
+
+  it("os agregados leem da CTE, não de subconsulta correlacionada", async () => {
+    await rodar();
+    const sql = sqlDaChamada(0);
+    expect(sql).toContain('FROM supw w WHERE w."resposta" IS NOT NULL');
+    expect(sql).toContain('AS "supportWaiting"');
+    // A varredura de Messages tem de acontecer UMA vez, dentro da CTE. Fora
+    // dela, a consulta levava 5,0 s na IBTECH.
+    const foraDaCte = sql.slice(sql.indexOf("SELECT\n"));
+    expect(foraDaCte).not.toContain('FROM "Messages" msup');
+  });
+
+  it("o filtro dos parados chega à LISTAGEM também", async () => {
+    await rodar({ supportWait: "waiting" });
+    const where = String(mock(Ticket.findAll).mock.calls[0][0].where.val);
+    expect(where).toContain(`"Ticket"."status" <> 'closed'`);
+    expect(where).toContain("'suporte'");
+  });
+
+  it("valor fora da lista é ignorado, não vira filtro", async () => {
+    await rodar({ supportWait: "'; DROP TABLE \"Tickets\"; --" });
+    const where = String(mock(Ticket.findAll).mock.calls[0][0].where.val);
+    expect(where).not.toContain("DROP TABLE");
+    expect(where).not.toContain("'suporte'");
+  });
+
+  it("a consulta por linha traz a espera com as MESMAS expressões", async () => {
+    mock(Ticket.findAll).mockResolvedValue([
+      { id: 7, status: "closed", createdAt: new Date(), tags: [] }
+    ]);
+    await rodar();
+    const sql = String(sqlQueContem('"Ticket"."id" IN (7)'));
+    expect(sql).toContain("AS entrada_suporte");
+    expect(sql).toContain("AS resposta_suporte");
+    expect(sql).toContain("AS parado");
+  });
+});

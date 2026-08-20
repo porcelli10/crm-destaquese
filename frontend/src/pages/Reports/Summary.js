@@ -16,6 +16,7 @@ import DoneAllOutlinedIcon from "@material-ui/icons/DoneAllOutlined";
 import PhoneAndroidOutlinedIcon from "@material-ui/icons/PhoneAndroidOutlined";
 import DesktopWindowsOutlinedIcon from "@material-ui/icons/DesktopWindowsOutlined";
 import EventAvailableOutlinedIcon from "@material-ui/icons/EventAvailableOutlined";
+import ContactSupportOutlinedIcon from "@material-ui/icons/ContactSupportOutlined";
 
 import { formatDuration } from "../../helpers/reports";
 import { rotuloDaPlataforma } from "../../helpers/origemDoLead";
@@ -139,6 +140,27 @@ const repartirOrigem = (data, total) => {
  * "+100%", que num número que já é percentual se lê como se a taxa tivesse
  * virado 100%.
  */
+/**
+ * Espera longa, em dias.
+ *
+ * `formatDuration` é o formatador compartilhado (Dashboard e Relatórios) e
+ * fala em minutos e horas — perfeito para os tempos de resposta, que vivem
+ * entre segundos e horas. Aqui os números são de outra grandeza: o pior caso
+ * medido é **702 h**, e "702h" é um número que ninguém converte de cabeça.
+ *
+ * Não mexi no `formatDuration` para não trocar, de carona, o que os outros
+ * cartões e o Dashboard já mostram há meses.
+ */
+const esperaLonga = (horas) => {
+  if (horas === null || horas === undefined) return "—";
+  const h = Number(horas);
+  if (!Number.isFinite(h)) return "—";
+  if (h >= 48) {
+    const dias = Math.round(h / 24);
+    return `${dias} dias`;
+  }
+  return formatDuration(h * 60);
+};
 const dicaDeAgendamento = (data, total) => {
   const partes = [`${data.scheduled ?? 0} de ${total}`];
 
@@ -193,6 +215,34 @@ const Summary = ({ summary }) => {
         }
         hint={dicaDeAgendamento(data, total)}
         icon={<EventAvailableOutlinedIcon />}
+      />
+      <Card
+        md={3}
+        label="Espera no Suporte"
+        value={formatDuration(data.supportWaitMedian)}
+        hint={
+          data.supportWaitSample
+            ? `mediana de ${data.supportWaitSample} atendimento${
+                data.supportWaitSample === 1 ? "" : "s"
+              } atendidos`
+            : "ninguém foi atendido na fila neste período"
+        }
+        icon={<ContactSupportOutlinedIcon />}
+      />
+      <Card
+        md={3}
+        label="Parados no Suporte"
+        value={data.supportWaiting ?? 0}
+        hint={
+          data.supportWaiting
+            ? `esperando há ${esperaLonga(
+                data.supportWaitingMedianHours
+              )} (mediana) · pior caso ${esperaLonga(
+                data.supportWaitingWorstHours
+              )}`
+            : "ninguém esperando sem resposta"
+        }
+        icon={<HourglassEmptyOutlined />}
       />
       <Card
         md={3}

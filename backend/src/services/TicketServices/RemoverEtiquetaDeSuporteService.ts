@@ -1,17 +1,13 @@
 import Tag from "../../models/Tag";
 import TicketTag from "../../models/TicketTag";
 import EmitTicketUpdate from "./EmitTicketUpdate";
+import { NOME_DA_ETIQUETA_DE_SUPORTE } from "../../helpers/etiquetaDeSuporte";
 
-/**
- * O nome da etiqueta que decide a aba "Suporte" da lista de atendimentos.
- *
- * **Não há coluna no banco marcando "esta é a etiqueta de suporte".** A aba
- * (`TicketsManagerTabs`, no frontend) acha a etiqueta pelo NOME, comparando em
- * minúsculas e sem espaços nas pontas — e este serviço tem de usar exatamente
- * a mesma regra, senão a aba mostra o ticket e o Retornar não consegue tirá-lo
- * de lá. Se um dia isso virar configuração, os dois lados mudam juntos.
- */
-export const NOME_DA_ETIQUETA_DE_SUPORTE = "suporte";
+// O nome da etiqueta mora em `helpers/etiquetaDeSuporte`, para quem só precisa
+// dele não carregar os models junto. Reexportado aqui porque é daqui que o
+// resto do sistema sempre o importou — a mesma solução do
+// `brazilianNumberVariants` em `FindContactByNumber`.
+export { NOME_DA_ETIQUETA_DE_SUPORTE } from "../../helpers/etiquetaDeSuporte";
 
 /**
  * Tira o ticket da fila de **Suporte**, e só dela.

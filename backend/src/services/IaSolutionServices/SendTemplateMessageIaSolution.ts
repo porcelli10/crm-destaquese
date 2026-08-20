@@ -3,6 +3,7 @@ import AppError from "../../errors/AppError";
 import Ticket from "../../models/Ticket";
 import Whatsapp from "../../models/Whatsapp";
 import CreateMessageService from "../MessageServices/CreateMessageService";
+import BuscarCorpoDoTemplateService from "../TemplateServices/BuscarCorpoDoTemplateService";
 import { motivoDaFalhaNoEnvio } from "../../helpers/motivoDaFalhaNoEnvio";
 import { sendIaSolutionTemplate } from "./iaSolutionApi";
 
@@ -36,8 +37,6 @@ const SendTemplateMessageIaSolution = async ({
     throw new AppError("ERR_SENDING_WAPP_MSG");
   }
 
-  const displayBody = previewBody || `[Template enviado: ${templateName}]`;
-
   try {
     const wamid = await sendIaSolutionTemplate({
       whatsapp,
@@ -46,6 +45,18 @@ const SendTemplateMessageIaSolution = async ({
       languageCode,
       components
     });
+
+    // Mesma régua do canal oficial: o corpo vem do Hub depois do envio, e a
+    // falha cai no rótulo em vez de derrubar a mensagem já entregue.
+    const displayBody =
+      previewBody ||
+      (await BuscarCorpoDoTemplateService({
+        whatsapp,
+        templateName,
+        languageCode,
+        components
+      })) ||
+      `[Template enviado: ${templateName}]`;
 
     await CreateMessageService({
       messageData: {

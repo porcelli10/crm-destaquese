@@ -265,6 +265,25 @@ const Filters = ({ values, onChange }) => {
         </Grid>
 
         <Grid item xs={12} sm={6} md={2}>
+          <TextField
+            select
+            fullWidth
+            variant="outlined"
+            size="small"
+            label="Fila de Suporte"
+            value={values.supportWait}
+            onChange={(e) => set("supportWait")(e.target.value)}
+            InputLabelProps={{ shrink: true }}
+          >
+            <MenuItem value="">Tanto faz</MenuItem>
+            {/* A régua é a do cartão: entrou na coluna Suporte, ninguém de
+                carne e osso respondeu depois disso, e o atendimento não está
+                fechado. É por aqui que se acha quem está esperando há dias. */}
+            <MenuItem value="waiting">Só os parados sem resposta</MenuItem>
+          </TextField>
+        </Grid>
+
+        <Grid item xs={12} sm={6} md={2}>
           <MultiSelect
             label="Motivos"
             placeholder="Todos"
