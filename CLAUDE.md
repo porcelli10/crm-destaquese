@@ -1687,6 +1687,27 @@ silêncio.
 - **A observação não entra em conta nenhuma.** Ela aparece como texto
   secundário na coluna do relatório, nunca como agrupamento.
 
+### Reabrir apaga o motivo (2026-08-20)
+
+Cliente que escreve de novo num atendimento fechado o reabre em `pending`
+(`FindOrCreateTicketService`), e ali saem também `closeReasonId`, `closeReason`
+e `closeNote`.
+
+O motivo descreve um encerramento **que deixou de valer**. Ficando na linha, um
+atendimento EM ABERTO passa a exibir "Cliente não respondeu" no card e no
+relatório — e quando ele for fechado de novo, por outro motivo, o primeiro se
+perde sem deixar rastro. Medido no mesmo dia em que a lista de motivos entrou
+no ar: três atendimentos já estavam nesse estado.
+
+**Os três campos saem juntos** porque são uma fotografia só — o vínculo, o nome
+copiado no instante do fechamento e a observação de quem fechou. Limpar um e
+deixar os outros produz uma linha meio preenchida, que nenhuma tela sabe ler.
+
+2 testes em `__tests__/FindOrCreateTicketService.reabertura.spec.ts`. **Mocke
+`Whatsapp.findOne`, não `findByPk`**: o serviço busca a conexão por
+`where: { id }` DEPOIS do ramo da reabertura, e sem esse mock o teste estoura
+lá, num ponto que não tem nada a ver com o que ele mede.
+
 ### Não existe apagar motivo — só desativar
 
 Mesma régua de `Products`. Apagar zeraria o `closeReasonId` dos atendimentos já
@@ -4967,6 +4988,39 @@ não sofria porque caía no `else`.
 - **A aba Equipe mostra só os atendimentos da própria pessoa**, e isso não é
   defeito: o interruptor "Todos" é `tickets-manager:showall` em `rules.js`, que
   só o admin tem.
+
+#### O socket reapresentava um token vencido para sempre (2026-08-20)
+
+Sintoma: a tela **para de receber qualquer evento** — o card não sai da lista ao
+finalizar, mensagem nova não aparece, nada se move — e só o F5 resolve. No
+backend, `[libs/socket.ts] Error decoding token: jwt expired`, várias vezes no
+mesmo minuto.
+
+**O `query` do socket.io é montado UMA vez, na criação, e reusado em toda
+tentativa de reconexão** — inclusive as automáticas, que são a maioria (queda de
+rede, notebook que dormiu, backend reiniciado num deploy). O token novo já
+estava no `localStorage` (o interceptor do axios o renova), só não estava sendo
+lido: o navegador reapresentava o vencido indefinidamente e o servidor derrubava
+a conexão. O F5 "resolvia" porque recarrega o app com o token já renovado.
+
+`SocketContext.js`:
+
+- **`reconnect_attempt` relê o `localStorage` e reescreve o `query`.** É o ponto
+  que conserta o caso comum.
+- **`io server disconnect` é tratado à parte**: aí o servidor nos derrubou e o
+  socket.io **não** reconecta sozinho — a reconexão tem de partir do nosso
+  código. Nas outras razões (`transport close`, `ping timeout`) ele reconecta
+  por conta própria e o `reconnect_attempt` já cuida do token.
+- **`Date.now() - 180` descontava 180 MILISSEGUNDOS** de um valor em ms. A
+  margem pretendida era de 3 minutos e valia dois décimos de segundo. Agora é
+  `MARGEM_DO_TOKEN`, explicitamente em ms.
+- **O reload acontece UMA vez** (`recarregarUmaVez`). Sem a trava, um token que
+  não renova produz reload em laço: a tela pisca para sempre, que é pior do que
+  congelada.
+- **O token nunca é guardado numa variável de closure** — é sempre relido. Foi
+  exatamente a closure que prendeu o token vencido.
+
+Sem teste: o frontend não tem infraestrutura de teste neste projeto.
 
 #### O tempo real do não-admin (corrigido no mesmo dia)
 

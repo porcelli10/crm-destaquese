@@ -43,8 +43,27 @@ const FindOrCreateTicketService = async (
 
   // Ticket estava fechado e o cliente enviou mensagem novamente: reabre em
   // "pending" (aguardando), sem fila/atendente, e reinicia o tracking.
+  //
+  // O MOTIVO DE FINALIZAÇÃO sai junto, e não é detalhe: ele descreve um
+  // encerramento que deixou de valer. Ficando na linha, um atendimento em
+  // aberto passa a exibir "Cliente não respondeu" no card e no relatório, e
+  // quando ele for fechado de novo — por outro motivo — o primeiro se perde
+  // sem deixar rastro. Medido em 2026-08-20: três atendimentos estavam assim
+  // no mesmo dia em que a lista de motivos entrou no ar.
+  //
+  // Os três campos juntos porque é uma fotografia só: o vínculo (`closeReasonId`),
+  // o nome copiado no instante do fechamento (`closeReason`) e a observação de
+  // quem fechou (`closeNote`). Limpar um e deixar os outros produziria uma
+  // linha meio preenchida, que é pior do que qualquer um dos dois estados.
   if (ticket?.status === "closed") {
-    await ticket.update({ status: "pending", queueId: null, userId: null });
+    await ticket.update({
+      status: "pending",
+      queueId: null,
+      userId: null,
+      closeReasonId: null,
+      closeReason: null,
+      closeNote: null
+    });
     await FindOrCreateATicketTrakingService({
       ticketId: ticket.id,
       companyId,
