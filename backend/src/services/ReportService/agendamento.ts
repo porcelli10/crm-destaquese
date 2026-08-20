@@ -132,3 +132,20 @@ export const variacaoEmPontos = (
   if (atual === null || anterior === null) return null;
   return Math.round((atual - anterior) * 10) / 10;
 };
+
+/**
+ * Dá para confiar na comparação com o período anterior?
+ *
+ * Só quando o período anterior INTEIRO já tinha coleta. Medido no dia em que
+ * isto subiu: a Ótica Ipês em agosto compara com julho, e julho tem **10 dias**
+ * de coleta (a métrica começa em 21/07) contra 31 de agosto. O cartão mostrava
+ * "-4,1 p.p." — um número que só existe porque o mês anterior está pela metade,
+ * e que se lê como "os agendamentos caíram".
+ *
+ * Número que não dá para confiar é pior do que número nenhum: o gráfico já
+ * mostra a série e a cobertura, e o cartão passa a dizer por que não compara.
+ *
+ * Comparação de string funciona porque as duas datas são ISO (YYYY-MM-DD).
+ */
+export const comparacaoEhConfiavel = (inicioDoPeriodoAnterior: string): boolean =>
+  String(inicioDoPeriodoAnterior || "") >= INICIO_DA_METRICA;

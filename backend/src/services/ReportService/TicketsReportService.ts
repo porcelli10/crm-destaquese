@@ -20,6 +20,7 @@ import {
 import {
   AGENDOU_SQL,
   INICIO_DA_METRICA,
+  comparacaoEhConfiavel,
   condicaoDeAgendamento,
   taxaDeAgendamento,
   toFiltroDeAgendamento,
@@ -484,6 +485,7 @@ ${messageTimesSelect()},
         tickets: number;
         scheduled: number;
         rate: number | null;
+        reliable: boolean;
       } | null,
       /** Variação da taxa em PONTOS percentuais contra o período anterior. */
       scheduledRateChange: null as number | null,
@@ -572,6 +574,8 @@ const compararComPeriodoAnterior = async (
   tickets: number;
   scheduled: number;
   rate: number | null;
+  /** false = o período anterior é anterior ao início da coleta. */
+  reliable: boolean;
 } | null> => {
   if (!isDate(params.dateFrom) || !isDate(params.dateTo)) return null;
 
@@ -597,7 +601,8 @@ const compararComPeriodoAnterior = async (
     to: ate,
     tickets,
     scheduled,
-    rate: taxaDeAgendamento(scheduled, tickets)
+    rate: taxaDeAgendamento(scheduled, tickets),
+    reliable: comparacaoEhConfiavel(de)
   };
 };
 
@@ -616,10 +621,13 @@ const TicketsReportService = async (
   // vezes dentro do mesmo SQL.
   const previous = await compararComPeriodoAnterior(params);
   summary.previous = previous;
-  summary.scheduledRateChange = variacaoEmPontos(
-    summary.scheduledRate,
-    previous ? previous.rate : null
-  );
+  // A variação só sai quando o período anterior INTEIRO teve coleta. Com o
+  // mês anterior pela metade, o número existe mas mente — ver
+  // `comparacaoEhConfiavel`.
+  summary.scheduledRateChange =
+    previous && previous.reliable
+      ? variacaoEmPontos(summary.scheduledRate, previous.rate)
+      : null;
 
   const tickets = await Ticket.findAll({
     where: literal(where) as any,

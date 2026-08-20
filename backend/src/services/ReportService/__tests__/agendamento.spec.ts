@@ -12,6 +12,7 @@ import {
   INICIO_DA_METRICA,
   NOME_DA_ETIQUETA_DE_AGENDAMENTO,
   NOME_DO_CAMPO_DE_AGENDAMENTO,
+  comparacaoEhConfiavel,
   condicaoDeAgendamento,
   taxaDeAgendamento,
   toFiltroDeAgendamento,
@@ -137,5 +138,24 @@ describe("INICIO_DA_METRICA", () => {
     // Campo: 2026-07-21. Etiqueta: 2026-07-23. Junho tem zero. Sem esta data
     // colada ao gráfico, julho→agosto se lê como explosão de agendamentos.
     expect(INICIO_DA_METRICA).toBe("2026-07-21");
+  });
+});
+
+describe("comparacaoEhConfiavel", () => {
+  it("período anterior anterior à coleta = não compara", () => {
+    // O caso real do dia do deploy: agosto compara com julho, e julho tem 10
+    // dias de coleta contra 31 de agosto. O cartão mostrava "-4,1 p.p.", que se
+    // lê como queda e é só o mês anterior pela metade.
+    expect(comparacaoEhConfiavel("2026-07-01")).toBe(false);
+    expect(comparacaoEhConfiavel("2026-07-20")).toBe(false);
+  });
+
+  it("a partir do dia em que a coleta começou, compara", () => {
+    expect(comparacaoEhConfiavel(INICIO_DA_METRICA)).toBe(true);
+    expect(comparacaoEhConfiavel("2026-08-01")).toBe(true);
+  });
+
+  it("data vazia não é confiável", () => {
+    expect(comparacaoEhConfiavel("")).toBe(false);
   });
 });

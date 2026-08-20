@@ -5439,6 +5439,12 @@ dias comparado com um de 30).
   virado 100%.
 - Consulta própria porque precisa do mesmo `where` com outras datas; enfiá-la na
   consulta de agregados exigiria montar o filtro duas vezes no mesmo SQL.
+- **A variação só sai quando o período anterior INTEIRO teve coleta.** Pego na
+  verificação do próprio deploy: a Ótica Ipês em agosto compara com julho, e
+  julho tem **10 dias** de coleta contra 31 de agosto — o cartão mostrava
+  "-4,1 p.p.", que se lê como queda e é só o mês anterior pela metade. Sem
+  cobertura completa a tela diz "período anterior sem coleta completa" em vez
+  de um número que não dá para confiar.
 
 ### Detalhes que não são preferência
 

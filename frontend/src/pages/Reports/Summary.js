@@ -148,6 +148,11 @@ const dicaDeAgendamento = (data, total) => {
     partes.push(
       `${sinal}${variacao.toString().replace(".", ",")} p.p. vs. período anterior`
     );
+  } else if (data.previous && data.previous.reliable === false) {
+    // O período anterior começa antes da coleta existir. Mostrar a variação
+    // daria um número que só existe porque o mês anterior está pela metade — e
+    // que se lê como "os agendamentos caíram".
+    partes.push("período anterior sem coleta completa — sem comparação");
   } else if (data.previous) {
     // Houve período anterior, mas sem atendimento nenhum nele. Dizer "0%"
     // afirmaria uma queda que não aconteceu.
