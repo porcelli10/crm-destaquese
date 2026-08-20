@@ -359,3 +359,61 @@ describe("o delete do socket diz POR QUE o card saiu", () => {
     expect(updates[0].payload.motivo).toBeUndefined();
   });
 });
+
+describe("finalizar não pode parecer uma transferência", () => {
+  /*
+   * Os dois botões de finalizar mandam `userId: <quem clicou>` junto do
+   * `status: closed`. Quem fecha um atendimento que era de outra pessoa — ou
+   * que não tinha dono — fazia o CRM anunciar `ticket.assigned` E
+   * `ticket.closed` no mesmo instante.
+   *
+   * Um manda o agente de IA PAUSAR e o outro manda RETOMAR; os dois saem sem
+   * `await` e chegam na ordem que a rede decidir (medido em produção,
+   * 2026-08-20: três segundos de diferença). Chegando o "pausar" por último, o
+   * agente fica mudo num atendimento fechado.
+   */
+  const finalizar = async (dono?: number) => {
+    const t = ticketComo(
+      dono
+        ? { status: "open", userId: dono, user: { id: dono } }
+        : { status: "pending", userId: null, user: null }
+    );
+    mock(ShowTicketService).mockResolvedValue(t);
+
+    return UpdateTicketService({
+      ticketId: 77,
+      ticketData: { status: "closed", userId: 42 },
+      companyId: 1
+    } as any);
+  };
+
+  it("fechar um atendimento de OUTRO atendente não dispara assigned", async () => {
+    await finalizar(9);
+
+    expect(eventosEnviados()).toContain("ticket.closed");
+    expect(eventosEnviados()).not.toContain("ticket.assigned");
+  });
+
+  it("fechar um atendimento SEM dono também não dispara assigned", async () => {
+    await finalizar();
+
+    expect(eventosEnviados()).toContain("ticket.closed");
+    expect(eventosEnviados()).not.toContain("ticket.assigned");
+  });
+
+  it("transferir (sem fechar) continua disparando assigned", async () => {
+    // A guarda é sobre o ENCERRAMENTO, não sobre a troca de dono: quem
+    // realmente transfere precisa continuar pausando o agente.
+    const t = ticketComo({ status: "open", userId: 9, user: { id: 9 } });
+    mock(ShowTicketService).mockResolvedValue(t);
+
+    await UpdateTicketService({
+      ticketId: 77,
+      ticketData: { status: "open", userId: 42 },
+      companyId: 1
+    } as any);
+
+    expect(eventosEnviados()).toContain("ticket.assigned");
+    expect(eventosEnviados()).not.toContain("ticket.closed");
+  });
+});

@@ -2,6 +2,7 @@ import axios from "axios";
 import { logger } from "../../utils/logger";
 import ListSettingsServiceOne from "../SettingServices/ListSettingsServiceOne";
 import { webhooksDeAutomacao } from "../../helpers/webhooksDeAutomacao";
+import ListAutomationWebhooksService from "../AutomationWebhookServices/ListAutomationWebhooksService";
 import { LinhaDaFicha, fichaParaOAgente } from "./fichaDoAgente";
 
 export interface ResultadoDoEnvio {
@@ -20,25 +21,25 @@ export interface ResultadoDoEnvio {
  * o último segmento por `ficha` reaproveita tudo isso e não exige configurar
  * nada nas empresas que já estão ligadas.
  *
- * O segredo continua onde sempre esteve (dentro dessa URL, em `Settings`). Ele
- * NÃO foi movido para cá nem duplicado: `GET /settings` devolve tudo para
- * qualquer usuário logado, e acrescentar uma segunda cópia só aumentaria a
- * superfície do mesmo problema.
+ * O segredo continua dentro dessa URL, e desde 2026-08-20 ela mora na tabela
+ * `AutomationWebhooks` — não mais em `Settings`. A mudança **fechou uma
+ * exposição real**: `GET /settings` devolve tudo para qualquer usuário logado,
+ * então enquanto o valor morou lá, qualquer atendente conseguia o segredo que
+ * fala com o agente em nome da empresa. A rota nova é só de admin.
  *
  * `agentFichaUrl` sobrepõe, para o dia em que o webhook de eventos de alguma
  * empresa apontar para outro lugar (n8n, por exemplo) e a derivação não valer.
  *
- * ## O campo tem MAIS DE UM endereço desde 2026-08-20
+ * ## São vários endereços, e a ficha procura o do AGENTE
  *
- * `derivarUrlDaFicha` recebe o valor cru e procura, entre os webhooks
- * configurados, **o primeiro que termina em `/evento`** — que é a assinatura do
- * agente. Os outros (um n8n, um BI) não têm rota de ficha e são ignorados.
+ * `derivarUrlDaFicha` varre os webhooks cadastrados e fica com **o primeiro que
+ * termina em `/evento`** — a assinatura do agente. Os outros (um n8n, um BI)
+ * não têm rota de ficha e são ignorados.
  *
- * Isso melhora o caso que antes não funcionava: uma empresa cujo único webhook
- * apontava para outro lugar não tinha ficha nenhuma. Agora ela põe os dois
- * endereços e a ficha acha o do agente sozinha.
+ * Isso conserta de quebra o caso que antes não funcionava: uma empresa cujo
+ * único webhook apontava para outro lugar não tinha ficha nenhuma.
  *
- * A leitura do campo vem de `helpers/webhooksDeAutomacao`, a mesma que o
+ * A leitura do texto vem de `helpers/webhooksDeAutomacao`, a mesma que o
  * disparo usa: com dois parsers, um aceitaria um endereço que o outro
  * descarta, e o sintoma seria "o agente recebe o evento mas não recebe a
  * ficha".
@@ -56,9 +57,21 @@ const derivarDeUm = (webhookDeEventos: string): string | null => {
   }
 };
 
-export const derivarUrlDaFicha = (webhookDeEventos?: string | null): string | null => {
-  for (const candidato of webhooksDeAutomacao(webhookDeEventos)) {
-    const ficha = derivarDeUm(candidato);
+/**
+ * Aceita a lista pronta (é assim que `urlDoAgente` chama, com as URLs vindas da
+ * tabela) ou o texto cru com vários endereços — que é o formato do campo antigo
+ * e o que os testes usam. Sem os dois, quem tem a lista teria de juntá-la num
+ * texto só para o helper tornar a separá-la.
+ */
+export const derivarUrlDaFicha = (
+  webhookDeEventos?: string | string[] | null
+): string | null => {
+  const candidatos = Array.isArray(webhookDeEventos)
+    ? webhookDeEventos
+    : webhooksDeAutomacao(webhookDeEventos);
+
+  for (const candidato of candidatos) {
+    const ficha = derivarDeUm(String(candidato ?? "").trim());
     if (ficha) return ficha;
   }
   return null;
@@ -76,8 +89,18 @@ export const derivarUrlDaFicha = (webhookDeEventos?: string | null): string | nu
  */
 const urlDoAgente = async (companyId: number): Promise<string | null> => {
   const override = await ListSettingsServiceOne({ companyId, key: "agentFichaUrl" });
-  const eventos = await ListSettingsServiceOne({ companyId, key: "automationWebhookUrl" });
-  return (override?.value || "").trim() || derivarUrlDaFicha(eventos?.value);
+  if ((override?.value || "").trim()) return override.value.trim();
+
+  // Os webhooks cadastrados, na ordem em que a tela os mostra. O primeiro que
+  // termina em `/evento` é o do agente — os outros (n8n, BI) não têm rota de
+  // ficha.
+  //
+  // A ficha é do CONTATO, não da conexão: a memória do agente é por telefone.
+  // Por isso a busca varre a lista inteira em vez de escolher por conexão — e
+  // numa empresa com dois agentes o primeiro cadastrado é quem recebe. Se um
+  // dia isso incomodar, o caminho é `agentFichaUrl`, que sobrepõe tudo.
+  const cadastrados = await ListAutomationWebhooksService(companyId);
+  return derivarUrlDaFicha(cadastrados.map(w => w.url));
 };
 
 /**

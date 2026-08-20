@@ -16,10 +16,7 @@ import { makeStyles } from "@material-ui/core/styles";
 import { grey, blue } from "@material-ui/core/colors";
 import { Tabs, Tab } from "@material-ui/core";
 import { i18n } from "../../translate/i18n";
-import {
-  lerWebhooksDeAutomacao,
-  MAXIMO_DE_WEBHOOKS,
-} from "../../helpers/webhooksDeAutomacao";
+import AutomationWebhooks from "./AutomationWebhooks";
 
 //import 'react-toastify/dist/ReactToastify.css';
  
@@ -113,19 +110,6 @@ export default function Options(props) {
   const [asaasType, setAsaasType] = useState("");
   const [loadingAsaasType, setLoadingAsaasType] = useState(false);
 
-  // Webhook de automação (IA): recebe mensagens recebidas + eventos do CRM
-  const [automationWebhookUrl, setAutomationWebhookUrl] = useState("");
-  const [loadingAutomationWebhookUrl, setLoadingAutomationWebhookUrl] = useState(false);
-
-  // Derivado no render, nunca em estado: um `useEffect` que recalculasse isso
-  // ficaria uma tecla atrasado em relacao ao que esta no campo.
-  const {
-    urls: webhooksValidos,
-    invalidos: webhooksIgnorados,
-    cortados: webhooksCortados,
-  } = lerWebhooksDeAutomacao(automationWebhookUrl);
-  const contagemDeWebhooks = webhooksValidos.length;
-
   // recursos a mais da plw design
 
   const [SendGreetingAccepted, setSendGreetingAccepted] = useState("disabled");
@@ -210,11 +194,6 @@ export default function Options(props) {
       const asaasType = settings.find((s) => s.key === "asaas");
       if (asaasType) {
         setAsaasType(asaasType.value);
-      }
-
-      const webhookSetting = settings.find((s) => s.key === "automationWebhookUrl");
-      if (webhookSetting) {
-        setAutomationWebhookUrl(webhookSetting.value);
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -392,16 +371,6 @@ export default function Options(props) {
     });
     toast.success(i18n.t("settings.options.toasts.success"));
     setLoadingAsaasType(false);
-  }
-
-  async function handleChangeAutomationWebhookUrl(value) {
-    setLoadingAutomationWebhookUrl(true);
-    await update({
-      key: "automationWebhookUrl",
-      value,
-    });
-    toast.success(i18n.t("settings.options.toasts.success"));
-    setLoadingAutomationWebhookUrl(false);
   }
 
   return (
@@ -768,48 +737,9 @@ export default function Options(props) {
           <Tab label="AUTOMAÇÃO (IA)" />
         </Tabs>
         <Grid xs={12} sm={12} md={12} item>
-          <FormControl className={classes.selectContainer}>
-            {/* Multilinha porque o campo aceita mais de um endereço, um por
-                linha. Um `input` de uma linha só esconderia o segundo atrás da
-                rolagem horizontal, e ninguém adivinha que dá para pôr dois. */}
-            <TextField
-              id="automationWebhookUrl"
-              name="automationWebhookUrl"
-              margin="dense"
-              label="URL(s) do webhook de automação (IA)"
-              variant="outlined"
-              placeholder={"https://...\nhttps://... (opcional, um por linha)"}
-              multiline
-              rows={3}
-              value={automationWebhookUrl}
-              onChange={(e) => setAutomationWebhookUrl(e.target.value)}
-              onBlur={(e) => handleChangeAutomationWebhookUrl(e.target.value)}
-            >
-            </TextField>
-            <FormHelperText>
-              {loadingAutomationWebhookUrl
-                ? i18n.t("settings.options.updating")
-                : contagemDeWebhooks
-                ? `POST (best-effort) para ${contagemDeWebhooks} endereço${
-                    contagemDeWebhooks > 1 ? "s" : ""
-                  }, um por linha, com as mensagens recebidas (message.received) e eventos do CRM como ticket aceito (ticket.accepted). Cada um falha por conta própria. Máximo de ${MAXIMO_DE_WEBHOOKS}: toda mensagem recebida vira um POST por endereço.`
-                : "Um endereço por linha. POST (best-effort) com as mensagens recebidas (message.received) e eventos do CRM como ticket aceito (ticket.accepted). Ex.: agente de IA / n8n."}
-            </FormHelperText>
-            {webhooksIgnorados.length > 0 && (
-              <FormHelperText error>
-                {`Não parece endereço e será ignorado: ${webhooksIgnorados.join(
-                  ", "
-                )}`}
-              </FormHelperText>
-            )}
-            {webhooksCortados.length > 0 && (
-              <FormHelperText error>
-                {`Acima do limite de ${MAXIMO_DE_WEBHOOKS} e NÃO será chamado: ${webhooksCortados.join(
-                  ", "
-                )}`}
-              </FormHelperText>
-            )}
-          </FormControl>
+          {/* Era um campo de texto único. Virou lista com "Adicionar" porque
+              cada conexão pode ter o webhook dela — ver o componente. */}
+          <AutomationWebhooks />
         </Grid>
       </Grid>
     </>

@@ -4862,52 +4862,76 @@ repositório `agente-atendimento-whatsapp` (`acaoPorEvento`), que também aceita
 lista é ignorado em silêncio**: acrescentar um nome novo aqui não faz nada até
 ele ser tratado lá.
 
-### O campo aceita MAIS DE UM endereço (2026-08-20)
+### Um webhook POR CONEXÃO (2026-08-20)
 
-Um por linha (o separador é espaço em branco, ver abaixo). Regra em
-`helpers/webhooksDeAutomacao.ts` — **implementação única**, usada pelo
-`DispatchAutomationWebhook` e pelo `EnviarFichaAoAgenteService`. Com dois
-parsers, um aceitaria um endereço que o outro descarta, e o sintoma seria "o
-agente recebe o evento mas não recebe a ficha", longe da causa.
+Tabela `AutomationWebhooks`: uma linha por destino, com `whatsappId` **nulo =
+todas as conexões** ou preenchido = só aquela. Tela em Configurações › Opções ›
+AUTOMAÇÃO (IA), com botão **Adicionar** e um seletor de conexão por linha.
+Rotas `GET|PUT /automation-webhooks`, **só admin**.
 
-- **Uma URL só continua valendo.** Era assim nas 16 empresas ligadas, e o
-  formato antigo é um caso do novo — nada foi migrado.
-- **O separador é espaço em branco, nunca vírgula.** Vírgula é caractere legal
-  dentro de query string, e um separador que também pode fazer parte do valor
-  parte a URL de alguém no meio, calado. URL válida não tem espaço sem
-  codificar, então quebra de linha, espaço e tabulação separam sem ambiguidade.
-- **Teto de 5, porque `message.received` é caminho quente.** Toda mensagem
-  recebida vira um POST por endereço, e são **4.333 mensagens recebidas em 24h**
-  (medido em 2026-08-20). Sem teto, um `Ctrl+V` distraído multiplicaria o
-  tráfego de saída do CRM inteiro por causa de uma caixa de texto.
-- **O corte não é silencioso.** O que passa do teto e o que não é `http(s)://`
-  voltam em `cortados` e `invalidos` — vão para o log e para a tela. Teto que
-  descarta calado se lê como "configurei e não funciona".
-- **Endereço repetido é removido**: o mesmo destino duas vezes faz o agente
-  responder duas vezes a mesma mensagem do cliente.
-- **Os envios saem em PARALELO, e cada um falha sozinho.** Em fila, um destino
-  lento seguraria os demais e o agente receberia o evento atrasado por causa de
-  um n8n fora do ar. Cada POST tem o próprio `catch` e o próprio log **com a
-  URL** — log que diz só "falhou" é inútil justamente quando há mais de um.
+**Por que deixou de ser um campo de texto por empresa.** Um cliente (Ritech)
+vai ter DUAS conexões e dois agentes — as duas integrações já estão criadas,
+"Sistema Destaque-se Varejo" e "Sistema Destaque-se Atacado". Os eventos que
+pausam e retomam a IA saíam de um endereço único: ou um dos agentes nunca era
+pausado, ou os dois recebiam tudo e o agente errado pausava um contato que não
+é dele — o que acontece de verdade quando o mesmo cliente fala com os dois
+números da loja.
 
-**A ficha procura o agente na lista.** `derivarUrlDaFicha` devolve o primeiro
-endereço terminado em `/evento` — a assinatura do agente — e ignora os outros,
-que não têm rota de ficha. Isso conserta de quebra o caso que antes não
-funcionava: empresa cujo único webhook apontava para outro lugar não tinha ficha
-nenhuma; agora ela põe os dois endereços e a ficha acha o do agente sozinha.
+**A regra é a UNIÃO** (`webhooksParaAConexao`): os webhooks daquela conexão
+**mais** os globais. Sem a união, ligar um agente numa conexão específica
+desligaria o n8n global daquela conexão sem ninguém pedir.
 
-**O espelho no frontend é de LEITURA.**
-`frontend/src/helpers/webhooksDeAutomacao.js` existe só para a tela dizer, na
-hora da digitação, o que vai ser ignorado — sem isso, uma URL com erro de
-digitação seria descartada em silêncio. Duplicar regra é ruim e aqui passa por
-causa da assimetria: divergindo, o pior que acontece é a tela CONTAR errado;
-**nenhum endereço passa a ser chamado por causa daquele arquivo**. Ao mexer numa
-ponta, mexa na outra.
+**Evento sem conexão só alcança os globais.** Mandar para todas as conexões um
+evento que não se sabe de quem é acordaria o agente errado — exatamente o
+defeito que a tabela existe para corrigir. Por isso os cinco pontos de disparo
+passam o `whatsappId` (`ticket.whatsappId` nos eventos de ticket, `whatsapp.id`
+no `message.received` do iaSolution), e ele também entra no payload: o agente
+passa a saber de qual conexão veio.
 
-18 testes em `helpers/__tests__/webhooksDeAutomacao.spec.ts` e
-`TicketServices/__tests__/DispatchAutomationWebhook.spec.ts`, mais 3 da
-derivação da ficha. O do paralelismo segura o primeiro POST pendurado e confere
-que o segundo já saiu — em fila, ele não teria saído.
+- **`whatsappId` é `CASCADE`, nunca `SET NULL`.** Apagar uma conexão tem de
+  apagar os webhooks dela; com `SET NULL` a linha específica viraria GLOBAL, e
+  o agente daquele número passaria a receber, calado, os eventos de todas as
+  outras conexões da empresa. O default confortável é o errado aqui.
+- **A lista é gravada INTEIRA, numa transação.** A tela sabe dizer o estado
+  final e só isso; reconciliar linha a linha obrigaria a tratar "sumiu da lista"
+  como remoção, o mesmo trabalho com mais formas de errar. Sem a transação, uma
+  falha depois do `destroy` deixaria a empresa **sem webhook nenhum** — o agente
+  pararia de ser pausado e ninguém ligaria uma coisa à outra.
+- **Valida tudo ANTES de apagar.** Um erro de digitação na segunda linha não
+  pode zerar a configuração da empresa. Tem teste.
+- **O `companyId` entra na BUSCA das conexões**, não numa checagem depois: sem
+  isso um id solto amarraria o webhook de um cliente à conexão de outro, e os
+  eventos daquele número vazariam para o agente errado.
+- **Teto de 5.** Toda mensagem recebida vira um POST por endereço, e são
+  **4.333 mensagens recebidas em 24h** (medido em 2026-08-20).
+- **O mesmo endereço em conexões diferentes é legítimo**; repetido na mesma
+  conexão é recusado — faria o agente responder duas vezes ao cliente.
+- **Os envios saem em PARALELO e cada um falha sozinho**, com o próprio log
+  **contendo a URL**. Em fila, um n8n fora do ar seguraria os 15s de timeout e o
+  agente receberia o evento atrasado por causa de outro destino.
+
+**Isto fechou uma exposição real.** O valor morava em `Settings`, e
+`GET /settings` devolve tudo para qualquer usuário logado — a URL do agente
+carrega o `?secret=` dentro dela, então qualquer atendente conseguia o segredo
+que fala com o agente em nome da empresa. A rota nova é de admin, inclusive
+para ler.
+
+**A migração traz o que já estava configurado** e apaga a chave antiga: 16
+empresas viram 16 linhas globais, o comportamento idêntico ao de antes. Provado
+contra a produção em transação revertida antes do deploy. A Ritech ficou de
+fora porque o valor dela está vazio — é o correto. O `down` devolve as linhas
+globais ao formato antigo; as específicas de conexão viram globais, porque o
+campo antigo não sabia falar de conexão.
+
+**A ficha do cliente lê da mesma tabela** e fica com o primeiro endereço
+terminado em `/evento` — a assinatura do agente. Ela é do CONTATO, não da
+conexão (a memória do agente é por telefone), então varre a lista inteira em vez
+de escolher por conexão; numa empresa com dois agentes, o primeiro cadastrado
+recebe. `Settings.agentFichaUrl` sobrepõe tudo, se um dia isso incomodar.
+
+24 testes em `AutomationWebhookServices/__tests__/`,
+`TicketServices/__tests__/DispatchAutomationWebhook.spec.ts` e
+`helpers/__tests__/webhooksDeAutomacao.spec.ts`, mais 3 da derivação da ficha.
 
 ### Atendente não-admin via a lista VAZIA (2026-08-19)
 

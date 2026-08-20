@@ -19,8 +19,12 @@ const DispatchTicketAcceptedWebhook = async (
     ticketUuid: ticket.uuid,
     queueId: ticket.queueId,
     userId: ticket.userId,
+    whatsappId: ticket.whatsappId,
     companyId
-  });
+  },
+  // A conexao decide QUAIS webhooks recebem: sem ela o evento so alcanca os
+  // globais, e o agente daquele numero nunca seria pausado.
+  ticket.whatsappId);
 };
 
 export default DispatchTicketAcceptedWebhook;

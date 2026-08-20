@@ -357,9 +357,29 @@ const UpdateTicketService = async ({
     // ex.: pausar um agente de IA para o número do cliente.
     if (oldStatus === "pending" && status === "open") {
       DispatchTicketAcceptedWebhook(ticket, companyId);
-    } else if (ticket.userId && ticket.userId !== oldUserId) {
-      // Ticket transferido para outro atendente: mantem o agente de IA pausado
-      // e informa quem passou a ser o responsavel.
+    } else if (
+      status !== "closed" &&
+      ticket.userId &&
+      ticket.userId !== oldUserId
+    ) {
+      /*
+       * Ticket transferido para outro atendente: mantém o agente de IA pausado
+       * e informa quem passou a ser o responsável.
+       *
+       * `status !== "closed"` é o que impede o evento de sair num
+       * ENCERRAMENTO. Os dois botões de finalizar mandam `userId: <quem
+       * clicou>` junto do `status: closed`, então quem fecha um atendimento
+       * que era de outra pessoa — ou que não tinha dono — casava nesta condição,
+       * e o CRM anunciava uma TRANSFERÊNCIA num atendimento que estava acabando.
+       *
+       * O estrago não é o evento a mais: `ticket.assigned` manda o agente de IA
+       * **pausar** e o `ticket.closed` logo abaixo manda **retomar**. Os dois
+       * saem sem `await`, em paralelo, e chegam na ordem que a rede decidir —
+       * medido na produção em 2026-08-20, três segundos de diferença. Chegando
+       * o "pausar" por último, o agente fica mudo num atendimento fechado, e a
+       * próxima mensagem do cliente reabre a conversa sem ninguém para
+       * responder.
+       */
       DispatchAutomationWebhook(companyId, {
         event: "ticket.assigned",
         number: ticket.contact?.number,
@@ -368,8 +388,9 @@ const UpdateTicketService = async ({
         ticketUuid: ticket.uuid,
         queueId: ticket.queueId,
         userId: ticket.userId,
+        whatsappId: ticket.whatsappId,
         companyId
-      });
+      }, ticket.whatsappId);
     }
 
     /*
@@ -429,8 +450,9 @@ const UpdateTicketService = async ({
         queueId: ticket.queueId,
         userId: ticket.userId ?? null,
         previousUserId: oldUserId ?? null,
+        whatsappId: ticket.whatsappId,
         companyId
-      });
+      }, ticket.whatsappId);
     }
 
     // Ticket encerrado: dispara webhook externo (best-effort), ex.: retomar o
@@ -444,8 +466,9 @@ const UpdateTicketService = async ({
         ticketUuid: ticket.uuid,
         queueId: ticket.queueId,
         userId: ticket.userId,
+        whatsappId: ticket.whatsappId,
         companyId
-      });
+      }, ticket.whatsappId);
     }
 
     if (ticket.status !== oldStatus || ticket.user?.id !== oldUserId) {

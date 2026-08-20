@@ -298,8 +298,9 @@ const processValue = async (
             ticketUuid: ticket.uuid,
             queueId: ticket.queueId,
             fromMe: false,
+            whatsappId: whatsapp.id,
             companyId
-          });
+          }, whatsapp.id);
 
           markIaSolutionMessageRead(whatsapp, msg.id);
         }

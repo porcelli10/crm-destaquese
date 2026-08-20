@@ -45,6 +45,7 @@ import LeadOriginRule from "../models/LeadOriginRule";
 import GoogleAdsCredential from "../models/GoogleAdsCredential";
 import TicketCloseReason from "../models/TicketCloseReason";
 import ContactAgentField from "../models/ContactAgentField";
+import AutomationWebhook from "../models/AutomationWebhook";
 import MetaCredential from "../models/MetaCredential";
 import MetaAdAccount from "../models/MetaAdAccount";
 import MetaConversionConfig from "../models/MetaConversionConfig";
@@ -120,6 +121,7 @@ const models = [
   GoogleAdsCredential,
   TicketCloseReason,
   ContactAgentField,
+  AutomationWebhook,
   MetaCredential,
   MetaAdAccount,
   MetaConversionConfig,
