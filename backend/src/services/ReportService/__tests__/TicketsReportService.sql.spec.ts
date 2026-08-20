@@ -185,12 +185,28 @@ describe("a consulta por linha da tabela", () => {
 });
 
 describe("a taxa de agendamento", () => {
-  it("conta com EXISTS no resumo e agrupa por mês", async () => {
+  it("resolve 'agendou' UMA vez, numa CTE, e o cartão e o gráfico leem dela", async () => {
     await rodar();
     const sql = sqlDaChamada(0);
-    expect(sql).toContain(`${AGENDOU_SQL("f")}) AS "scheduled"`);
+    expect(sql).toContain("agend AS (");
+    expect(sql).toContain(`(SELECT count(*) FROM agend WHERE "agendou") AS "scheduled"`);
     expect(sql).toContain(`AS "monthlyScheduled"`);
-    expect(sql).toContain(`to_char(date_trunc('month', f."createdAt"), 'YYYY-MM')`);
+    expect(sql).toContain(`to_char(date_trunc('month', a."createdAt"), 'YYYY-MM')`);
+  });
+
+  it("o gráfico mensal NÃO usa a expressão correlacionada", async () => {
+    // Dentro de `count(*) FILTER (...)` com GROUP BY o Postgres não consegue
+    // transformar os EXISTS em semi-join: executa as duas subconsultas por
+    // linha. Medido na IBTECH, custava 1.231 ms — o item mais caro do
+    // relatório inteiro. Nada no tsc acusaria a volta ao caminho lento.
+    await rodar();
+    const sql = sqlDaChamada(0);
+    const grafico = sql.slice(
+      sql.indexOf("json_agg(ms ORDER BY ms.mes)"),
+      sql.indexOf('AS "monthlyScheduled"')
+    );
+    expect(grafico).not.toContain("EXISTS");
+    expect(grafico).toContain('a."agendou"');
   });
 
   it("compara com o período anterior de MESMA duração, com os mesmos filtros", async () => {

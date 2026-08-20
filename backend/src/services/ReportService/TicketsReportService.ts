@@ -19,6 +19,8 @@ import {
 } from "./canalDeResposta";
 import {
   AGENDOU_SQL,
+  agendamentoCte,
+  agendamentoSelect,
   INICIO_DA_METRICA,
   comparacaoEhConfiavel,
   condicaoDeAgendamento,
@@ -303,7 +305,8 @@ const aggregate = async (params: TicketsReportRequest) => {
     ),
     ${messageTimesCtes("filtered")},
     ${enviosCte("filtered")},
-    ${esperaCte("filtered")}
+    ${esperaCte("filtered")},
+    ${agendamentoCte("filtered")}
     SELECT
       (SELECT count(*) FROM filtered) AS "total",
       (SELECT count(*) FROM filtered WHERE "status" = 'open') AS "open",
@@ -315,23 +318,13 @@ const aggregate = async (params: TicketsReportRequest) => {
       -- Virou agendamento (campo do agente OU coluna do Kanban). EXISTS e não
       -- JOIN: quem tem os dois sinais contaria 2 e o total passaria do total
       -- de atendimentos.
-      (SELECT count(*) FROM filtered f WHERE ${AGENDOU_SQL("f")}) AS "scheduled",
+      ${agendamentoSelect()}
       -- Espera na coluna Suporte: dois numeros, porque sao duas perguntas
       -- diferentes (ver o modulo esperaNoSuporte.ts). Saem da CTE supw e
       -- nao de subconsultas correlacionadas: direto nos agregados, o Postgres
       -- avaliava a mesma expressao seis vezes por ticket e a consulta levava
       -- 5,0 s na IBTECH.
       ${esperaSelect()}
-      -- Por MÊS, para a comparação de um mês com o outro. O eixo é o mês de
-      -- ABERTURA do atendimento, o mesmo corte do resto da tela: medido em
-      -- 2026-08-20, 90 dos 92 agendamentos acontecem no mês em que a conversa
-      -- começou, então cortar aqui não desloca nada.
-      (SELECT coalesce(json_agg(ms ORDER BY ms.mes), '[]'::json) FROM (
-        SELECT to_char(date_trunc('month', f."createdAt"), 'YYYY-MM') AS mes,
-               count(*) AS atendimentos,
-               count(*) FILTER (WHERE ${AGENDOU_SQL("f")}) AS agendaram
-        FROM filtered f GROUP BY 1
-      ) ms) AS "monthlyScheduled",
 ${messageTimesSelect()},
       (SELECT coalesce(json_agg(d ORDER BY d.dia), '[]'::json) FROM (
         SELECT f."createdAt"::date AS dia,

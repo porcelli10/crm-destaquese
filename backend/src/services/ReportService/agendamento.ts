@@ -149,3 +149,43 @@ export const variacaoEmPontos = (
  */
 export const comparacaoEhConfiavel = (inicioDoPeriodoAnterior: string): boolean =>
   String(inicioDoPeriodoAnterior || "") >= INICIO_DA_METRICA;
+
+/**
+ * "Agendou?" resolvido UMA vez por ticket, para o cartão e o gráfico.
+ *
+ * `AGENDOU_SQL` é correlacionado. No `WHERE` de um `count(*)` simples o
+ * Postgres transforma os EXISTS em semi-join e fica barato — mas dentro de
+ * `count(*) FILTER (...)` com `GROUP BY`, não consegue: executa as duas
+ * subconsultas POR LINHA. Medido na IBTECH (1.290 atendimentos): o gráfico
+ * mensal sozinho custava **1.231 ms**, o item mais caro do relatório inteiro.
+ *
+ * Aqui os dois sinais viram um LEFT JOIN cada, sobre listas já reduzidas a
+ * `DISTINCT ticketId` — uma passada em cada tabela, e o resultado serve os dois
+ * lugares. `AGENDOU_SQL` continua existindo para o FILTRO e para a consulta por
+ * linha da tabela, onde é uma expressão sobre 30 ids e o custo não aparece.
+ */
+export const agendamentoCte = (filteredCte = "filtered"): string => `
+    agend AS (
+      SELECT f."id" AS "ticketId", f."createdAt",
+             (cfag."ticketId" IS NOT NULL OR ttag."ticketId" IS NOT NULL) AS "agendou"
+      FROM ${filteredCte} f
+      LEFT JOIN (
+        SELECT DISTINCT "ticketId" FROM "TicketCustomFields"
+         WHERE lower(btrim("name")) = '${NOME_DO_CAMPO_DE_AGENDAMENTO}'
+      ) cfag ON cfag."ticketId" = f."id"
+      LEFT JOIN (
+        SELECT DISTINCT tt."ticketId" FROM "TicketTags" tt
+          JOIN "Tags" tg ON tg."id" = tt."tagId"
+         WHERE lower(btrim(tg."name")) = '${NOME_DA_ETIQUETA_DE_AGENDAMENTO}'
+      ) ttag ON ttag."ticketId" = f."id"
+    )`;
+
+/** O cartão e o gráfico mensal, lidos da CTE. Ver `agendamentoCte`. */
+export const agendamentoSelect = (): string => `
+      (SELECT count(*) FROM agend WHERE "agendou") AS "scheduled",
+      (SELECT coalesce(json_agg(ms ORDER BY ms.mes), '[]'::json) FROM (
+        SELECT to_char(date_trunc('month', a."createdAt"), 'YYYY-MM') AS mes,
+               count(*) AS atendimentos,
+               count(*) FILTER (WHERE a."agendou") AS agendaram
+        FROM agend a GROUP BY 1
+      ) ms) AS "monthlyScheduled",`;

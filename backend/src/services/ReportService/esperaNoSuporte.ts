@@ -126,7 +126,7 @@ export const esperaCte = (filteredCte = "filtered"): string => `
       -- JOIN e não subconsulta correlacionada: assim a entrada na coluna sai de
       -- UMA passada sobre TicketTags, e o INNER JOIN já descarta quem nunca
       -- passou por lá — na IBTECH isso leva o passo seguinte de 1.287 tickets
-      -- para 34, e é o passo seguinte que toca em Messages, a tabela cara.
+      -- para 236, e é o passo seguinte que toca em Messages, a tabela cara.
       SELECT f."id" AS "ticketId", f."status", f."createdAt",
              max(tts."createdAt") AS "entrada"
       FROM ${filteredCte} f
@@ -136,14 +136,21 @@ export const esperaCte = (filteredCte = "filtered"): string => `
       GROUP BY 1, 2, 3
     ),
     supw AS (
+      -- LEFT JOIN + min() agregado, e não um \`(SELECT min(...))\` correlacionado.
+      --
+      -- Correlacionado, o Postgres faz UMA busca por ticket: medido na IBTECH,
+      -- 236 laços a 1,2 ms = 289 ms, o segundo item mais caro do relatório
+      -- inteiro. Em agregado é uma passada só, e o LEFT JOIN preserva quem não
+      -- tem resposta — que é justamente quem a métrica de "parados" conta.
       SELECT s."ticketId", s."status", s."entrada",
-             (SELECT min(msup."createdAt") FROM "Messages" msup
-               WHERE msup."ticketId" = s."ticketId"
-                 AND ${GUARDA_DE_ENVIO("msup", "s")}
-                 AND msup."origin" IN ('user', 'phone')
-                 AND msup."createdAt" >= s."entrada"
-             ) AS "resposta"
+             min(msup."createdAt") AS "resposta"
       FROM sup s
+      LEFT JOIN "Messages" msup
+             ON msup."ticketId" = s."ticketId"
+            AND ${GUARDA_DE_ENVIO("msup", "s")}
+            AND msup."origin" IN ('user', 'phone')
+            AND msup."createdAt" >= s."entrada"
+      GROUP BY 1, 2, 3
     )`;
 
 /**
