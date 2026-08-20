@@ -3280,6 +3280,79 @@ Três detalhes:
 
 ---
 
+## O template da automação virava só o nome dele (2026-08-20)
+
+A conversa mostrava `[Template enviado: avaliacao_google]` no lugar do texto. O
+template **saiu certo** — a cliente do ticket 25762 (Jacell) recebeu e leu
+(`ack 4`); o que estava errado era só o registro no CRM.
+
+Os dois senders gravavam o `previewBody` que quem chamou mandasse junto, e sem
+ele o rótulo. A **automação do Kanban** nunca mandou: o
+`KanbanAutomationsModal` guarda só `{ templateName, languageCode }` e **nunca
+existiu campo de corpo ali**. Ou seja, todo template de automação nascia assim,
+desde sempre. Medido em 2026-08-20: **48 mensagens em 5 empresas** desde 12/08 —
+25 na Jacell, 12 na Smart Case, 8 na RaphaTech, 2 na MacPhone, 1 na AlexCell.
+
+O rótulo também virava o `Tickets.lastMessage`, então a **lista de
+atendimentos** dizia a mesma coisa: o atendente abria a conversa sem ter como
+saber o que foi dito ao cliente — nem para dar sequência, nem para conferir se
+o link certo saiu.
+
+### Guardar o corpo na automação seria pior
+
+É o caminho óbvio: pedir o texto ao cadastrar a automação. Mas quem aprova e
+edita o template é a **Meta**, e uma cópia gravada no CRM envelhece em
+silêncio — o histórico passaria a afirmar um texto que o cliente não recebeu.
+Rótulo confessa que não sabe; cópia velha mente.
+
+Por isso o corpo é buscado **na fonte, no instante do envio**
+(`services/TemplateServices/BuscarCorpoDoTemplateService`), e é aí que ele vira
+fotografia legítima do que saiu.
+
+- **Depois do envio, nunca antes.** Buscar primeiro atrasaria a mensagem do
+  cliente por causa do registro no CRM.
+- **O serviço NUNCA lança.** Ele roda dentro do `try` dos senders, cujo `catch`
+  vira "o template não foi enviado" na tela — um erro aqui acusaria falha de
+  quem acabou de entregar a mensagem. Falhando, sobra o rótulo: registro pior,
+  nunca envio perdido.
+- **Cache de 10 min por conexão**, senão cada disparo custaria uma volta à
+  Graph. Template que não está na lista guardada é rebuscado **uma vez** — é
+  justamente o recém-aprovado que alguém está estreando, e ele viraria rótulo
+  pelos 10 minutos seguintes.
+- **Só o `BODY`.** `HEADER` e `BUTTONS` não viram balão na conversa.
+- **Os `{{n}}` são preenchidos pela ORDEM do `components` enviado**, que é como
+  a Meta casa por posição — é o texto que o cliente leu. Marcador sem valor
+  fica como está: frase pela metade não pode parecer pronta.
+- **Nome sem o idioma ainda vale.** Recusar por causa de um `pt-BR` digitado
+  com hífen devolveria o rótulo com o corpo ali, à mão.
+
+`scripts/corrigirCorpoDeTemplatesGravados.ts` é o acerto do que já estava
+gravado. Rodado em 2026-08-20: **48 de 48 corrigidas, 25 `lastMessage`**, zero
+não resolvidas. Ticket órfão (`whatsappId` nulo, de conexão recriada) cai na
+conexão oficial atual da **mesma empresa** — o corpo de `pronto_retirada`
+carrega o endereço da loja, e atravessar empresa gravaria o endereço de outra.
+O `lastMessage` só é reescrito quando ainda é aquele rótulo.
+
+### Mais uma quebra de regex em SQL cru, e esta não deu erro nenhum
+
+A primeira versão do script extraía o nome com
+`substring(m.body from '\[Template enviado: (.*)\]')`. Dentro de um template
+literal, `\[` é escape desconhecido e o **JavaScript descarta a barra**: o
+Postgres recebeu `[Template enviado: (.*)]`, que é uma **classe de caracteres**
+e casa uma letra. As 48 linhas voltaram com `templateName = "T"` e o script
+relatou "template não mais aprovado" em todas — resultado plausível, nenhum
+erro, e no `psql` a mesma consulta funciona.
+
+É a mesma armadilha já anotada em `__tests__/SqlDosMarcadores.spec.ts`. A
+defesa que de fato vale: **não escrever regex em SQL cru quando dá para ler o
+campo e resolver em JavaScript.**
+
+24 testes em `helpers/__tests__/corpoDoTemplate.spec.ts` e
+`services/TemplateServices/__tests__/`, com os três templates reais da Jacell
+como valor esperado.
+
+---
+
 ## Por que a mensagem não saiu — o motivo vai para a TELA (2026-08-17)
 
 `helpers/motivoDaFalhaNoEnvio.ts` traduz a recusa da Meta numa frase em
