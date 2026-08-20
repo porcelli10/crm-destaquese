@@ -5771,6 +5771,74 @@ Rodar container avulso não serve: a rede overlay do Swarm não é
 
 ---
 
+---
+
+## O tempo de resposta media conversas de MESES antes do atendimento (2026-08-20)
+
+Vale para os Relatórios **e para o Dashboard** — os dois usam a mesma
+`messageTimesCtes`.
+
+### O que estava acontecendo
+
+O ticket **25094** da Tupã abriu em **12/08/2026**. O relatório media, como
+tempo de resposta dele, duas mensagens de **19/05/2026** — 85 dias antes de o
+atendimento existir — e contava **1 minuto**.
+
+Não era caso isolado: **104 dos 117** pares contados na Tupã e **98 dos 268** na
+Loja Conectados tinham as DUAS pontas anteriores à abertura do ticket.
+
+Conversa velha e já resolvida tem pergunta e resposta coladas, então a mediana
+era puxada para **baixo**. O número parecia ótimo justamente porque estava errado.
+
+| Empresa | Antes (falso) | Depois (real) | Amostra |
+|---|---|---|---|
+| Tupa - Distribuidora | 1,0 min | **2,5 min** | 117 → **42** |
+| Maycon - Loja Conectados | 2,4 min | **7,9 min** | 268 → 227 |
+| Raphael - RaphaTech | 0,4 | 0,5 | 332 → 309 |
+| Vini - MacPhone | 0,5 | 0,5 | 112 → 101 |
+| Nasio - FortMaxx | 0,2 | 0,4 | 6 → 7 |
+
+As outras **9 de 15 empresas não mudaram nada**.
+
+A amostra cair diz a mesma verdade por outro ângulo: aqueles atendimentos nunca
+tiveram uma resposta DENTRO deles para ser medida — o relatório fingia que
+tiveram.
+
+### A causa: são DUAS origens, e havia proteção para uma só
+
+Conversa antiga é **anexada** ao atendimento real do contato (é o que faz o
+painel mostrar a história contínua). Ela entra na CTE com data anterior à
+criação do ticket e vence os dois `min()`.
+
+| Origem | Marca `Messages.importedHistory`? |
+|---|---|
+| Importação de CSV de outro CRM | **sim** |
+| Histórico de 180 dias da Coexistência | **não** — `GravarMensagemDoHistorico` grava com `origin: 'phone'` e a coluna fica `false` |
+
+A CTE tinha `WHERE NOT m."importedHistory"`, que só cobre a primeira. **Só a
+data separa a segunda.** Faltava `m."createdAt" >= f."createdAt"` — a mesma
+guarda que o `GUARDA_DE_ENVIO` do canal de resposta já usava desde 2026-08-19,
+e que o próprio comentário daquela CTE já descrevia como necessária.
+
+É por isso que a IBTECH não mudou: o histórico dela veio por CSV e está marcado.
+Quem mudou foi quem tem Coexistência.
+
+### De carona, ~116 ms
+
+A guarda reduz a varredura de `Messages` na CTE `msg`: 385 mil linhas → 35 mil
+na IBTECH. As duas CTEs de mensagens caíram de 408 ms para 292 ms.
+
+**O corte por data NÃO pode ser estendido ao `envm`.** Ele conta as respostas
+que *não* passam na guarda (`msgImported`), e é isso que produz a classe **"Fora
+do CRM"** — são 1.208 mensagens `fromMe` anteriores ao período só na IBTECH.
+Cortá-las reclassificaria atendimentos de "Fora do CRM" para "sem resposta", que
+é exatamente a mentira que aquela classe existe para evitar.
+
+2 testes em `TicketsReportService.sql.spec.ts` conferem as DUAS proteções na CTE
+e que o Dashboard continua compartilhando a conta.
+
+---
+
 ## Credenciais de acesso (admin padrão)
 
 - Email: `admin@admin.com`
