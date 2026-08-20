@@ -27,7 +27,6 @@ import {
   toFiltroDeEspera
 } from "../esperaNoSuporte";
 import { NOME_DA_ETIQUETA_DE_SUPORTE } from "../../../helpers/etiquetaDeSuporte";
-import { GUARDA_DE_ENVIO } from "../canalDeResposta";
 
 describe("a etiqueta é a MESMA do resto do sistema", () => {
   it("usa a constante compartilhada, não uma cópia", () => {
@@ -63,8 +62,20 @@ describe("PRIMEIRA_RESPOSTA_HUMANA", () => {
     expect(sql).toContain('"TicketTags"');
   });
 
-  it("usa a MESMA guarda de envio do resto do relatório", () => {
-    expect(sql).toContain(GUARDA_DE_ENVIO("msup", `"Ticket"`));
+  /*
+   * O oposto do resto do relatório, e de propósito.
+   *
+   * O `GUARDA_DE_ENVIO` descarta `importedHistory` porque LÁ a âncora é a
+   * abertura do ticket. Aqui a âncora é a entrada na coluna Suporte, e
+   * mensagem datada depois do handoff é resposta depois do handoff — tenha ela
+   * chegado por webhook ou por importação.
+   *
+   * Medido em 2026-08-20: com o filtro, a IBTECH mostrava 18 parados e a
+   * operação via 6. Os 12 excedentes tinham resposta assinada por atendente,
+   * invisível só porque veio da importação do CRM antigo.
+   */
+  it("CONTA a mensagem importada — o >= entrada já faz o trabalho", () => {
+    expect(sql).not.toContain("importedHistory");
   });
 });
 

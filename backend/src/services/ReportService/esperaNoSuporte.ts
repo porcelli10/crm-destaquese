@@ -1,4 +1,3 @@
-import { GUARDA_DE_ENVIO } from "./canalDeResposta";
 import { NOME_DA_ETIQUETA_DE_SUPORTE } from "../../helpers/etiquetaDeSuporte";
 
 /**
@@ -38,6 +37,34 @@ import { NOME_DA_ETIQUETA_DE_SUPORTE } from "../../helpers/etiquetaDeSuporte";
 export const INICIO_DA_ESPERA = "2026-07-22";
 
 /**
+ * A guarda desta métrica NÃO descarta `importedHistory` — e aqui isso é o
+ * certo, ao contrário do resto do relatório.
+ *
+ * O `GUARDA_DE_ENVIO` de `canalDeResposta` descarta mensagem importada porque
+ * lá a âncora é a **abertura do ticket**: conversa antiga anexada a um
+ * atendimento real entraria como se fosse dele. Aqui a âncora é muito mais
+ * apertada — a **entrada na coluna Suporte** —, e uma mensagem datada DEPOIS
+ * do handoff é uma resposta que aconteceu depois do handoff, tenha ela chegado
+ * ao banco por webhook ou por importação. O `>= entrada` já faz o trabalho que
+ * o `importedHistory` fazia.
+ *
+ * O sintoma, medido em 2026-08-20 na IBTECH: o cartão dizia **18 parados** e a
+ * operação via 6. Os 12 excedentes tinham resposta de gente — *"Jonazio, seu
+ * equipamento ainda está..."* assinado pela Jamili, orçamento da Nathalye — e
+ * todas invisíveis por estarem marcadas `importedHistory`, porque a conversa
+ * do Igor veio do CRM antigo em 18/08. Não era histórico velho colado num
+ * ticket: eram as respostas reais daqueles dias, que só existem aqui porque
+ * foram importadas.
+ *
+ * **Só a IBTECH muda.** Conferido nas 10 empresas com carimbo na coluna: nas
+ * outras nove o número é idêntico com e sem o filtro, porque não têm
+ * importação grande. É o tipo de defeito que aparece numa empresa só e por isso
+ * passa por "o relatório está esquisito".
+ */
+const RESPONDEU_DEPOIS_DO_HANDOFF = (m: string): string =>
+  `${m}."fromMe" AND ${m}."origin" IN ('user', 'phone')`;
+
+/**
  * O instante em que o card entrou na coluna Suporte, por ticket.
  *
  * **O carimbo é o `TicketTags.createdAt`, e ele só existe enquanto o card está
@@ -69,15 +96,13 @@ export const ENTRADA_NO_SUPORTE = (alias = "Ticket"): string => `(
  * também fica fora: é resposta anterior a 07/08/2026, e não dá para afirmar que
  * foi gente.
  *
- * A guarda de envio é a MESMA do resto do relatório (`GUARDA_DE_ENVIO`), que
- * entre outras coisas descarta a mensagem anterior à abertura do ticket —
- * história anexada não é atendimento.
+ * A guarda é `RESPONDEU_DEPOIS_DO_HANDOFF`, e não o `GUARDA_DE_ENVIO` do resto
+ * do relatório: ver lá em cima por que a mensagem importada CONTA aqui.
  */
 export const PRIMEIRA_RESPOSTA_HUMANA = (alias = "Ticket"): string => `(
   SELECT min(msup."createdAt") FROM "Messages" msup
    WHERE msup."ticketId" = "${alias}"."id"
-     AND ${GUARDA_DE_ENVIO("msup", `"${alias}"`)}
-     AND msup."origin" IN ('user', 'phone')
+     AND ${RESPONDEU_DEPOIS_DO_HANDOFF("msup")}
      AND msup."createdAt" >= ${ENTRADA_NO_SUPORTE(alias)}
 )`;
 
@@ -147,8 +172,7 @@ export const esperaCte = (filteredCte = "filtered"): string => `
       FROM sup s
       LEFT JOIN "Messages" msup
              ON msup."ticketId" = s."ticketId"
-            AND ${GUARDA_DE_ENVIO("msup", "s")}
-            AND msup."origin" IN ('user', 'phone')
+            AND ${RESPONDEU_DEPOIS_DO_HANDOFF("msup")}
             AND msup."createdAt" >= s."entrada"
       GROUP BY 1, 2, 3
     )`;

@@ -5715,8 +5715,35 @@ cards fechados na coluna, e sem ele eles dominariam o número.
 ### O que conta como "resposta de atendente"
 
 `Messages.origin IN ('user','phone')` — o painel e o eco da Coexistência —
-**depois** do instante em que o card entrou na coluna, e sob a mesma
-`GUARDA_DE_ENVIO` do resto do relatório.
+**depois** do instante em que o card entrou na coluna.
+
+#### A mensagem IMPORTADA conta aqui, ao contrário do resto do relatório
+
+Corrigido em 2026-08-20, depois de o cartão da IBTECH dizer **18 parados** com
+a operação vendo 6 (e 4 contra 1 no período do mês).
+
+A métrica usava o `GUARDA_DE_ENVIO` de `canalDeResposta`, que descarta
+`importedHistory`. Lá isso está certo: a âncora é a **abertura do ticket**, e
+conversa antiga anexada a um atendimento real entraria como se fosse dele. Aqui
+a âncora é muito mais apertada — a **entrada na coluna Suporte** —, e uma
+mensagem datada DEPOIS do handoff é uma resposta depois do handoff, tenha ela
+chegado por webhook ou por importação. O `>= entrada` já faz o trabalho que o
+`importedHistory` fazia.
+
+Os 12 excedentes tinham resposta de gente, com nome e tudo — *"Jonazio, seu
+equipamento ainda está..."* assinado pela Jamili, o orçamento da Nathalye —,
+invisíveis só porque a conversa do Igor veio do CRM antigo em 18/08. **Não era
+histórico velho colado num ticket: eram as respostas reais daqueles dias**, que
+só existem no CRM porque foram importadas.
+
+**Só a IBTECH muda.** Conferido nas 10 empresas com carimbo na coluna: nas
+outras nove o número é idêntico com e sem o filtro, porque não têm importação
+grande. É o tipo de defeito que aparece numa empresa só e por isso passa por
+"o relatório está esquisito" em vez de virar chamado.
+
+`RESPONDEU_DEPOIS_DO_HANDOFF` é a guarda própria desta métrica, e o teste
+afirma que a palavra `importedHistory` **não** aparece no SQL — para ninguém
+"consertar" isso de volta achando que faltava.
 
 - **A IA não tira ninguém da fila.** `origin = 'ai'` e `'system'` ficam de fora:
   a pergunta é quanto tempo o cliente esperou por uma PESSOA. O lead foi mandado
