@@ -394,6 +394,43 @@ const UpdateTicketService = async ({
       DispatchTicketAcceptedWebhook(ticket, companyId);
 
       /*
+       * Aceitar TIRA o card da coluna "Suporte" do Kanban.
+       *
+       * A aba Suporte e a coluna Suporte são a mesma etiqueta, e o aceite já
+       * tirava o atendimento da aba (pelo status). No quadro, porém, o card
+       * continuava parado ali — a fila de handoff mostrava como pendente o
+       * que alguém já tinha pegado. Sem coluna, o card cai na raia padrão do
+       * quadro, que se chama **"Em aberto"** (`lane0` em `pages/Kanban`), e é
+       * exatamente onde um atendimento em curso sem etapa de funil deve estar.
+       *
+       * > Isto INVERTE a decisão de 2026-08-18, que dizia que aceitar não
+       * > mexia na etiqueta para não perder a informação de que o
+       * > atendimento veio do suporte. Decisão do Fabio em 2026-08-21: o
+       * > quadro precisa refletir a fila de verdade. Quem quiser saber que
+       * > passou pelo suporte tem a linha do tempo do atendimento.
+       *
+       * **Só a etiqueta de Suporte**, pelo mesmo motivo da devolução: as
+       * outras colunas são etapas do funil ("Agendado", "Fechado"), e apagá-las
+       * aqui jogaria fora onde o lead estava.
+       *
+       * **Não dispara automação de coluna.** Sair do Suporte é
+       * reclassificação interna, não acontecimento de negócio; um `on_enter`
+       * pendurado ali mandaria template ao cliente a cada aceite.
+       *
+       * Best-effort: falhar nisto não pode impedir o aceite.
+       */
+      try {
+        await RemoverEtiquetaDeSuporteService({
+          ticketId: ticket.id,
+          companyId
+        });
+      } catch (err: any) {
+        logger.warn(
+          `[suporte] nao tirei o ticket ${ticket.id} da coluna de suporte ao aceitar: ${err?.message}`
+        );
+      }
+
+      /*
        * A linha do tempo pendura nos MESMOS `if` que decidem o webhook, de
        * propósito. Com uma régua própria, um dia o agente de IA seria pausado
        * sem que a conversa mostrasse por quê — ou o contrário. A pergunta

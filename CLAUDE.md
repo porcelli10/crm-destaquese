@@ -6369,9 +6369,28 @@ Conferido em 2026-08-18: as 14 etiquetas chamadas "Suporte" na base têm
 
 #### Detalhes
 
-- **Aceitar NÃO tira da fila.** Aceitar é começar a tratar: o ticket sai da
-  espera pelo STATUS (vai para Atendendo), sem precisar mexer na etiqueta —
-  limpar ali apagaria a informação de que aquele atendimento veio do suporte.
+- **Aceitar TAMBÉM tira da fila — desde 2026-08-21.** Até aqui não tirava, com
+  o argumento de preservar a informação de que o atendimento veio do suporte.
+  Só que a aba e a COLUNA são a mesma etiqueta: o aceite tirava da aba (pelo
+  status) e deixava o card parado na coluna Suporte do Kanban, então a fila de
+  handoff mostrava como pendente o que alguém já tinha pegado. Medido no dia da
+  correção: **362 cards `open` na coluna Suporte, em 12 empresas**, contra 55
+  `pending` — só 13% da coluna era fila de verdade. Quem quiser saber que o
+  atendimento passou pelo suporte tem a linha do tempo.
+
+  Sem coluna, o card cai na raia padrão do quadro, que se chama **"Em aberto"**
+  (`lane0` em `pages/Kanban`) — ela **não é uma etiqueta cadastrada**, e
+  nenhuma das 18 empresas tem coluna com esse nome. Não há o que criar.
+
+  Vale para os três caminhos de aceite: o botão, o aceite pelo celular
+  (`AcceptTicketFromPhoneReply`) e o `AssumirTicketAoResponder`.
+
+  **Não dispara automação de coluna:** sair do Suporte é reclassificação
+  interna, não acontecimento de negócio; um `on_enter` pendurado ali mandaria
+  template ao cliente a cada aceite.
+
+  **Finalizar continua não mexendo na etiqueta** (tem teste): o atendimento
+  encerrado guarda onde estava, e ninguém mais vai mover aquele card.
 - **A condição é `open -> pending`**, a mesma do evento `ticket.returned`, e não
   `status === "pending"` solto: trocar de fila na espera não é devolução.
 - **Best-effort.** Falhar não impede a devolução: ticket na aba errada é
