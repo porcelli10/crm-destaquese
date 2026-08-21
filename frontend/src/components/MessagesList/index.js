@@ -1,4 +1,12 @@
-import React, { useState, useEffect, useReducer, useRef, useContext } from "react";
+import React, {
+  useState,
+  useEffect,
+  useLayoutEffect,
+  useCallback,
+  useReducer,
+  useRef,
+  useContext,
+} from "react";
 
 import { isSameDay, parseISO, format } from "date-fns";
 import clsx from "clsx";
@@ -379,6 +387,10 @@ const MessagesList = ({ ticket, ticketId, isGroup }) => {
   const [hasMore, setHasMore] = useState(false);
   const [loading, setLoading] = useState(false);
   const lastMessageRef = useRef();
+  const listaRef = useRef(null);
+  // Altura do conteúdo antes de receber as mensagens antigas, para devolver a
+  // rolagem ao ponto em que a pessoa estava lendo.
+  const alturaAntesDoPrepend = useRef(null);
 
   const [selectedMessage, setSelectedMessage] = useState({});
   const [anchorEl, setAnchorEl] = useState(null);
@@ -390,6 +402,9 @@ const MessagesList = ({ ticket, ticketId, isGroup }) => {
   useEffect(() => {
     dispatch({ type: "RESET" });
     setPageNumber(1);
+    // Sem zerar aqui, um ticket curto herda o hasMore do anterior e a tela
+    // pede uma página que não existe.
+    setHasMore(false);
 
     currentTicketId.current = ticketId;
   }, [ticketId]);
@@ -398,7 +413,13 @@ const MessagesList = ({ ticket, ticketId, isGroup }) => {
     setLoading(true);
     const delayDebounceFn = setTimeout(() => {
       const fetchMessages = async () => {
-        if (ticketId === undefined) return;
+        // O componente é montado antes de o ticket chegar (ticket = {}), e
+        // sair daqui sem desligar o loading o deixava preso em true — com ele
+        // ligado, nem a rolagem nem o preenchimento automático carregam nada.
+        if (ticketId === undefined) {
+          setLoading(false);
+          return;
+        }
         try {
           const { data } = await api.get("/messages/" + ticketId, {
             params: { pageNumber },
@@ -447,9 +468,13 @@ const MessagesList = ({ ticket, ticketId, isGroup }) => {
     };
   }, [ticketId, ticket, socketManager]);
 
-  const loadMore = () => {
+  const loadMore = useCallback(() => {
+    const lista = listaRef.current;
+    // Guarda a altura de agora: quando as antigas entrarem no topo, a rolagem
+    // volta para o ponto em que a pessoa estava, em vez de saltar.
+    alturaAntesDoPrepend.current = lista ? lista.scrollHeight : null;
     setPageNumber((prevPageNumber) => prevPageNumber + 1);
-  };
+  }, []);
 
   const scrollToBottom = () => {
     if (lastMessageRef.current) {
@@ -457,12 +482,37 @@ const MessagesList = ({ ticket, ticketId, isGroup }) => {
     }
   };
 
+  // O evento de rolagem era o ÚNICO gatilho para buscar as mensagens
+  // anteriores, e a lista carrega 20 por vez. Numa conversa cuja última página
+  // cabe inteira na tela não há barra de rolagem — sem evento, a página 2 nunca
+  // era pedida: a conversa começava no meio e não havia nada que a pessoa
+  // pudesse fazer para ver o resto. Conferido em producao num ticket de 29
+  // mensagens: apareciam as 20 últimas e as 9 primeiras eram inalcançáveis.
+  useLayoutEffect(() => {
+    const lista = listaRef.current;
+    if (!lista) return;
+
+    if (alturaAntesDoPrepend.current !== null) {
+      lista.scrollTop = lista.scrollHeight - alturaAntesDoPrepend.current;
+      alturaAntesDoPrepend.current = null;
+    }
+
+    // clientHeight zerado e container ainda sem layout; medir ali daria
+    // "não rola" para qualquer conversa e baixaria o histórico inteiro de uma
+    // vez, que é justamente o que a paginação existe para evitar.
+    if (loading || !hasMore || lista.clientHeight === 0) return;
+
+    if (lista.scrollHeight <= lista.clientHeight) {
+      loadMore();
+    }
+  }, [messagesList, loading, hasMore, loadMore]);
+
   const handleScroll = (e) => {
     if (!hasMore) return;
     const { scrollTop } = e.currentTarget;
 
-    if (scrollTop === 0) {
-      document.getElementById("messagesList").scrollTop = 1;
+    if (scrollTop === 0 && listaRef.current) {
+      listaRef.current.scrollTop = 1;
     }
 
     if (loading) {
@@ -930,6 +980,7 @@ const MessagesList = ({ ticket, ticketId, isGroup }) => {
       />
       <div
         id="messagesList"
+        ref={listaRef}
         className={classes.messagesList}
         onScroll={handleScroll}
       >
