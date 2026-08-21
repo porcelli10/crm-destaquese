@@ -10,6 +10,7 @@ import CreateMessageService from "../MessageServices/CreateMessageService";
 import { motivoDaFalhaNoEnvio } from "../../helpers/motivoDaFalhaNoEnvio";
 import {
   converterParaNotaDeVoz,
+  corpoDaMidia,
   ehGravacaoDoPainel
 } from "../../helpers/notaDeVoz";
 import { sendOfficialMedia, uploadOfficialMedia } from "./whatsappOfficialApi";
@@ -99,7 +100,7 @@ const SendMediaMessageOfficial = async ({
       messageData: {
         id: wamid,
         ticketId: ticket.id,
-        body: bodyMessage || media.originalname,
+        body: corpoDaMidia(bodyMessage, media.originalname),
         fromMe: true,
         ...camposDoAutor(autor),
         read: true,
@@ -111,7 +112,7 @@ const SendMediaMessageOfficial = async ({
       companyId: ticket.companyId
     });
 
-    await ticket.update({ lastMessage: bodyMessage || media.originalname });
+    await ticket.update({ lastMessage: corpoDaMidia(bodyMessage, media.originalname) });
 
     // Encaminha a mídia enviada para a integração n8n/webhook (best-effort)
     await DispatchOfficialIntegration({
@@ -119,7 +120,7 @@ const SendMediaMessageOfficial = async ({
       ticket,
       message: {
         id: wamid,
-        body: bodyMessage || media.originalname,
+        body: corpoDaMidia(bodyMessage, media.originalname),
         fromMe: true,
         ...camposDoAutor(autor),
         mediaType: type,

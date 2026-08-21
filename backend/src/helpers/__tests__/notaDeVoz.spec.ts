@@ -3,7 +3,9 @@ import os from "os";
 import path from "path";
 import { execFileSync, spawnSync } from "child_process";
 import ffmpegPath from "@ffmpeg-installer/ffmpeg";
-import { converterParaNotaDeVoz, ehGravacaoDoPainel } from "../notaDeVoz";
+import { converterParaNotaDeVoz, ehGravacaoDoPainel,
+  corpoDaMidia
+} from "../notaDeVoz";
 
 describe("ehGravacaoDoPainel", () => {
   /*
@@ -103,4 +105,41 @@ describe("converterParaNotaDeVoz", () => {
   it("devolve null quando o arquivo não existe", async () => {
     expect(await converterParaNotaDeVoz(path.join(pasta, "nao-existe.mp3"))).toBeNull();
   }, 60000);
+});
+
+describe("o texto da mensagem de mídia", () => {
+  /*
+   * O defeito relatado: o gravador do painel batiza o arquivo de
+   * `audio-record-site-<timestamp>.mp3`, e sem legenda esse nome virava o
+   * corpo da mensagem — aparecia embaixo do player E como prévia da conversa
+   * na lista de atendimentos. Medido em 2026-08-21: 205 mensagens e 34 cards.
+   */
+  it("gravação do painel sem legenda não vira texto nenhum", () => {
+    expect(corpoDaMidia("", "audio-record-site-1787322308454.mp3")).toBe("");
+    expect(corpoDaMidia(undefined, "audio-record-site-1787322308454.mp3")).toBe(
+      ""
+    );
+  });
+
+  /*
+   * Arquivo que a pessoa ESCOLHEU enviar é outra história: "orcamento.pdf" diz
+   * alguma coisa no balão e no card. O defeito era o nome técnico, não a ideia
+   * de mostrar o nome.
+   */
+  it("arquivo anexado continua mostrando o nome", () => {
+    expect(corpoDaMidia("", "orcamento.pdf")).toBe("orcamento.pdf");
+  });
+
+  it("havendo legenda, é ela que vale — inclusive na gravação", () => {
+    expect(corpoDaMidia("segue o áudio", "audio-record-site-1.mp3")).toBe(
+      "segue o áudio"
+    );
+    expect(corpoDaMidia("segue o orçamento", "orcamento.pdf")).toBe(
+      "segue o orçamento"
+    );
+  });
+
+  it("sem nome nenhum devolve vazio, nunca undefined", () => {
+    expect(corpoDaMidia(undefined, undefined)).toBe("");
+  });
 });

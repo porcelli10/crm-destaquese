@@ -8,6 +8,7 @@ import formatBody from "../../helpers/Mustache";
 import CreateMessageService from "../MessageServices/CreateMessageService";
 import DispatchOfficialIntegration from "../WABAServices/DispatchOfficialIntegration";
 import { motivoDaFalhaNoEnvio } from "../../helpers/motivoDaFalhaNoEnvio";
+import { corpoDaMidia } from "../../helpers/notaDeVoz";
 import {
   sendInstagramAttachment,
   sendInstagramText,
@@ -73,7 +74,7 @@ const SendMediaMessageInstagram = async ({
       messageData: {
         id: messageId || `${new Date().getTime()}_ig`,
         ticketId: ticket.id,
-        body: media.originalname,
+        body: corpoDaMidia(undefined, media.originalname),
         fromMe: true,
         ...camposDoAutor(autor),
         read: true,
@@ -84,14 +85,14 @@ const SendMediaMessageInstagram = async ({
       companyId: ticket.companyId
     });
 
-    await ticket.update({ lastMessage: bodyMessage || media.originalname });
+    await ticket.update({ lastMessage: corpoDaMidia(bodyMessage, media.originalname) });
 
     await DispatchOfficialIntegration({
       whatsapp,
       ticket,
       message: {
         id: messageId,
-        body: media.originalname,
+        body: corpoDaMidia(undefined, media.originalname),
         fromMe: true,
         ...camposDoAutor(autor),
         mediaType,

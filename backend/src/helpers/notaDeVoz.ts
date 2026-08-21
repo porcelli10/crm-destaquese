@@ -45,6 +45,28 @@ export const ehGravacaoDoPainel = (nomeOriginal?: string): boolean =>
   (nomeOriginal || "").includes("audio-record-site");
 
 /**
+ * O texto que fica na mensagem de mídia: a legenda, se houver.
+ *
+ * Sem legenda, o nome do arquivo é um bom texto para o que a pessoa ESCOLHEU
+ * enviar — "orcamento.pdf" diz alguma coisa no balão e no card da lista. Para
+ * a gravação do painel ele não diz nada: o gravador batiza o arquivo de
+ * `audio-record-site-1787322308454.mp3`, e era isso que aparecia embaixo do
+ * player e como prévia da conversa na fila de atendimentos.
+ *
+ * Vazio é o mesmo que o áudio RECEBIDO já produz hoje — conferido em produção:
+ * 153 atendimentos cujo último evento é um áudio do cliente estão com o card
+ * em branco. Inventar aqui um rótulo que o recebido não tem faria a mesma
+ * coisa aparecer de dois jeitos na mesma lista.
+ */
+export const corpoDaMidia = (
+  legenda?: string,
+  nomeOriginal?: string
+): string => {
+  if (legenda) return legenda;
+  return ehGravacaoDoPainel(nomeOriginal) ? "" : nomeOriginal || "";
+};
+
+/**
  * Converte um áudio para Ogg/Opus mono, o formato de nota de voz do WhatsApp.
  * Devolve o caminho do arquivo novo, ou **null** se a conversão falhar.
  *
