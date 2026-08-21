@@ -168,6 +168,7 @@ const TicketsListCustom = (props) => {
     tags,
     excludeTags,
     users,
+    whatsapps,
     showAll,
     selectedQueueIds,
     updateCount,
@@ -184,7 +185,18 @@ const TicketsListCustom = (props) => {
   useEffect(() => {
     dispatch({ type: "RESET" });
     setPageNumber(1);
-  }, [status, searchParam, dispatch, showAll, tags, excludeTags, users, selectedQueueIds, isGroup]);
+  }, [
+    status,
+    searchParam,
+    dispatch,
+    showAll,
+    tags,
+    excludeTags,
+    users,
+    whatsapps,
+    selectedQueueIds,
+    isGroup,
+  ]);
 
   const { tickets, hasMore, loading } = useTickets({
     pageNumber,
@@ -194,6 +206,7 @@ const TicketsListCustom = (props) => {
     tags: JSON.stringify(tags),
     excludeTags: JSON.stringify(excludeTags),
     users: JSON.stringify(users),
+    whatsapps: JSON.stringify(whatsapps),
     queueIds: JSON.stringify(selectedQueueIds),
     isGroup,
   });
@@ -222,6 +235,27 @@ const TicketsListCustom = (props) => {
     (ticket) =>
       !ticket?.queueId || selectedQueueIds.indexOf(ticket.queueId) > -1,
     [selectedQueueIds]
+  );
+
+  /*
+   * A conexão do ticket bate com o filtro desta tela?
+   *
+   * O servidor já filtra na consulta; isto vale para o que chega por SOCKET.
+   * Sem ele, um atendimento da outra conexão entraria na lista em tempo real e
+   * ficaria lá até o F5 — e na Ritech, que atende Varejo e Atacado no mesmo
+   * painel, é exatamente o que o filtro existe para evitar.
+   *
+   * Sem nada escolhido, não filtra. Escolhida ao menos uma, é ESTRITO:
+   * atendimento sem conexão não é da conexão marcada. É de propósito que não
+   * copie a regra do filtro de fila logo acima, onde "sem fila" aparece
+   * sempre — lá o nulo é o caso normal e o estrito esvaziaria a tela.
+   */
+  const pertenceAoFiltroDeConexao = useCallback(
+    (ticket) =>
+      !Array.isArray(whatsapps) ||
+      whatsapps.length === 0 ||
+      whatsapps.includes(ticket?.whatsappId),
+    [whatsapps]
   );
 
   useEffect(() => {
@@ -268,6 +302,7 @@ const TicketsListCustom = (props) => {
     const shouldUpdateTicket = (ticket) =>
       (!ticket.userId || ticket.userId === user?.id || showAll) &&
       pertenceAoFiltroDeFila(ticket) &&
+      pertenceAoFiltroDeConexao(ticket) &&
       matchesGroupFilter(ticket) &&
       matchesTagFilter(ticket);
 
@@ -326,6 +361,7 @@ const TicketsListCustom = (props) => {
        * mesmo com a lista carregada. Agora vale a mesma regra do resto.
        */
       if (!pertenceAoFiltroDeFila(data.ticket)) return;
+      if (!pertenceAoFiltroDeConexao(data.ticket)) return;
 
       if (data.action === "create" && shouldUpdateTicket(data.ticket) && ( status === undefined || data.ticket.status === status)) {
         dispatch({
@@ -358,6 +394,7 @@ const TicketsListCustom = (props) => {
     socketManager,
     isGroup,
     pertenceAoFiltroDeFila,
+    pertenceAoFiltroDeConexao,
   ]);
 
   useEffect(() => {

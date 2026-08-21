@@ -25,6 +25,7 @@ interface Request {
   tags: number[];
   excludeTags?: number[];
   users: number[];
+  whatsapps?: number[];
   companyId: number;
   isGroup?: string;
 }
@@ -42,6 +43,7 @@ const ListTicketsService = async ({
   tags,
   excludeTags,
   users,
+  whatsapps,
   status,
   date,
   updatedAt,
@@ -245,6 +247,32 @@ const ListTicketsService = async ({
       [Op.and]: [
         ...((whereCondition as any)[Op.and] || []),
         { userId: { [Op.in]: users } }
+      ]
+    };
+  }
+
+  // Filtro por conexão. Mesma forma do filtro de atendente logo acima, e pelo
+  // mesmo motivo: um ticket pertence a UMA conexão, então é OU — cruzar duas
+  // devolveria sempre lista vazia.
+  //
+  // `Op.and` e não `whatsappId` na raiz: o where base traz um `Op.or`
+  // (`meus OU pendentes`), e a exclusão por etiqueta e o filtro de atendente
+  // também empilham ali. Assim os quatro convivem em qualquer ordem, e o
+  // recorte base é RESTRINGIDO, nunca substituído.
+  //
+  // Atendimento sem conexão (`whatsappId` nulo, de conexão recriada) fica de
+  // fora quando há filtro — ele não é daquela conexão. É de propósito que a
+  // regra não copie a do filtro de fila, onde "sem fila" aparece sempre: lá o
+  // nulo é o caso normal (2.209 de 2.209 atendimentos em aberto não têm fila) e
+  // tratá-lo como estrito esvaziaria a tela. Aqui é o contrário — são 298
+  // órfãos no banco inteiro, todos em empresas de uma conexão só, onde este
+  // filtro nem aparece.
+  if (Array.isArray(whatsapps) && whatsapps.length > 0) {
+    whereCondition = {
+      ...whereCondition,
+      [Op.and]: [
+        ...((whereCondition as any)[Op.and] || []),
+        { whatsappId: { [Op.in]: whatsapps } }
       ]
     };
   }

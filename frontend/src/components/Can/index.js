@@ -36,4 +36,8 @@ Can.defaultProps = {
 	no: () => null,
 };
 
-export { Can };
+// `check` sai junto para quem precisa DECIDIR fora do JSX — por exemplo,
+// saber se a faixa de filtros terá algum campo antes de desenhá-la. Repetir a
+// regra num `profile === "admin"` solto seria uma segunda implementação da
+// permissão, que diverge no dia em que a primeira mudar.
+export { Can, check };

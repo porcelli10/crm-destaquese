@@ -32,6 +32,9 @@ type IndexQuery = {
   // repetir os tickets já listados na aba Suporte.
   excludeTags?: string;
   users: string;
+  // Conexões a filtrar. Mesmo nome de parâmetro dos Relatórios, que já
+  // filtram por conexão — vocabulário único entre as duas telas.
+  whatsapps?: string;
   isGroup?: string;
 };
 
@@ -63,6 +66,7 @@ export const index = async (req: Request, res: Response): Promise<Response> => {
     excludeTags: excludeTagsStringified,
     tags: tagIdsStringified,
     users: userIdsStringified,
+    whatsapps: whatsappIdsStringified,
     withUnreadMessages,
     isGroup
   } = req.query as IndexQuery;
@@ -73,6 +77,7 @@ export const index = async (req: Request, res: Response): Promise<Response> => {
   let queueIds: number[] = [];
   let tagsIds: number[] = [];
   let usersIds: number[] = [];
+  let whatsappsIds: number[] = [];
 
   if (queueIdsStringified) {
     queueIds = JSON.parse(queueIdsStringified);
@@ -91,11 +96,16 @@ export const index = async (req: Request, res: Response): Promise<Response> => {
     usersIds = JSON.parse(userIdsStringified);
   }
 
+  if (whatsappIdsStringified) {
+    whatsappsIds = JSON.parse(whatsappIdsStringified);
+  }
+
   const { tickets, count, hasMore } = await ListTicketsService({
     searchParam,
     tags: tagsIds,
     excludeTags: excludeTagsIds,
     users: usersIds,
+    whatsapps: whatsappsIds,
     pageNumber,
     status,
     date,

@@ -769,6 +769,7 @@ const messages = {
         },
         filters: {
           user: "Filtrar por agente",
+          connection: "Filtrar por conexión",
           tags: "Filtrar por etiquetas",
         },
         notification: {

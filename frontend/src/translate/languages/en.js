@@ -764,6 +764,7 @@ const messages = {
 				},
 				filters: {
 					user: "Filter by agent",
+					connection: "Filter by connection",
 					tags: "Filter by tags",
 				},
 				notification: {

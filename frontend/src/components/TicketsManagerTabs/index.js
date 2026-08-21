@@ -24,11 +24,13 @@ import api from "../../services/api";
 import { i18n } from "../../translate/i18n";
 import { AuthContext } from "../../context/Auth/AuthContext";
 import { TicketsContext } from "../../context/Tickets/TicketsContext";
-import { Can } from "../Can";
+import { Can, check } from "../Can";
 import TicketsQueueSelect from "../TicketsQueueSelect";
 import { Button } from "@material-ui/core";
 import { TagsFilter } from "../TagsFilter";
 import { UsersFilter } from "../UsersFilter";
+import { ConnectionsFilter } from "../ConnectionsFilter";
+import { WhatsAppsContext } from "../../context/WhatsApp/WhatsAppsContext";
 
 const useStyles = makeStyles(theme => ({
 	ticketsWrapper: {
@@ -90,12 +92,22 @@ const useStyles = makeStyles(theme => ({
 		padding: theme.spacing(1),
 	},
 
-	// Faixa própria, abaixo da barra de opções: o Autocomplete é multi e cresce
-	// em altura conforme as fichas entram. Espremido na barra junto do botão e
-	// do interruptor, ele empurraria os dois para fora ao segundo atendente.
-	filtroDeAtendente: {
+	// Faixa própria, abaixo da barra de opções: os Autocomplete são multi e
+	// crescem em altura conforme as fichas entram. Espremidos na barra junto do
+	// botão e do interruptor, empurrariam os dois para fora ao segundo item.
+	//
+	// Lado a lado, e não empilhados: a lista de atendimentos é uma coluna alta e
+	// estreita, e cada faixa a mais rouba altura de quem se quer ver.
+	faixaDeFiltros: {
 		background: theme.palette.optionsBackground,
 		padding: theme.spacing(0, 0, 1),
+		display: "flex",
+		flexWrap: "wrap",
+	},
+
+	filtro: {
+		flex: "1 1 180px",
+		minWidth: 0,
 	},
 
 	searchBox: {
@@ -183,6 +195,7 @@ const TicketsManagerTabs = () => {
   const searchInputRef = useRef();
   const { user } = useContext(AuthContext);
   const { currentTicket } = useContext(TicketsContext);
+  const { whatsApps } = useContext(WhatsAppsContext);
 
   const [openCount, setOpenCount] = useState(0);
   const [pendingCount, setPendingCount] = useState(0);
@@ -241,6 +254,7 @@ const TicketsManagerTabs = () => {
   const [selectedQueueIds, setSelectedQueueIds] = useState(userQueueIds || []);
   const [selectedTags, setSelectedTags] = useState([]);
   const [selectedUsers, setSelectedUsers] = useState([]);
+  const [selectedWhatsapps, setSelectedWhatsapps] = useState([]);
 
   useEffect(() => {
     if (user.profile.toUpperCase() === "ADMIN") {
@@ -315,6 +329,30 @@ const TicketsManagerTabs = () => {
   const handleSelectedTags = (selecteds) => {
     const tags = selecteds.map((t) => t.id);
     setSelectedTags(tags);
+  };
+
+  /*
+   * O filtro de conexão só existe onde há mais de uma.
+   *
+   * Medido em 2026-08-21: das 16 empresas com conexão, **15 têm uma só** — a
+   * Ritech é a única com duas (Varejo e Atacado, 1.323 e 1.772 atendimentos).
+   * Num painel de conexão única o seletor teria uma opção que não separa nada,
+   * e ainda roubaria altura da lista.
+   */
+  const temMaisDeUmaConexao = (whatsApps || []).length > 1;
+
+  // Mesma régua do "Mostrar todos", e é por isso que sai do `check` e não de
+  // um `profile === "admin"` escrito aqui.
+  const podeFiltrarPorAtendente = check(
+    user.profile,
+    "tickets-manager:showall"
+  );
+
+  // Guarda os IDS, como `handleSelectedTags` e `handleSelectedUsers`. O que
+  // viaja para a API é este array, e um objeto aqui chegaria ao `Op.in` do
+  // backend como `[{id, name}]` — filtro que nunca casa com ticket nenhum.
+  const handleSelectedWhatsapps = (selecteds) => {
+    setSelectedWhatsapps(selecteds.map((w) => w.id));
   };
 
   const handleSelectedUsers = (selecteds) => {
@@ -434,30 +472,44 @@ const TicketsManagerTabs = () => {
       </Paper>
 
       {/*
-        * Filtro por atendente — fora dos TabPanel de propósito, para valer em
-        * Equipe, FixIA, Suporte e Resolvidos ao mesmo tempo. Ele MORAVA dentro
-        * da aba de Busca, e por isso não servia para a pergunta que se faz
-        * todo dia ("o que está com o Fulano agora?"): era preciso ir para a
-        * busca e digitar alguma coisa antes.
+        * Filtros de atendente e de conexão — fora dos TabPanel de propósito,
+        * para valerem em Equipe, FixIA, Suporte, Resolvidos e Grupos ao mesmo
+        * tempo. O de atendente MORAVA dentro da aba de Busca, e por isso não
+        * servia para a pergunta que se faz todo dia ("o que está com o Fulano
+        * agora?"): era preciso ir para a busca e digitar alguma coisa antes.
         *
-        * Uma instância só. Duas (uma aqui e a antiga na Busca) escreveriam no
-        * mesmo `selectedUsers`, mas cada Autocomplete guarda a própria
-        * seleção internamente e zera ao montar — trocar de aba mostraria o
-        * campo vazio filtrando mesmo assim.
+        * Uma instância de cada. Duas escreveriam no mesmo estado, mas cada
+        * Autocomplete guarda a própria seleção internamente e zera ao montar —
+        * trocar de aba mostraria o campo vazio filtrando mesmo assim.
         *
-        * Só admin, a mesma régua do "Mostrar todos": para quem não é, a lista
-        * já vem restrita aos próprios atendimentos mais os pendentes, e
-        * filtrar por outra pessoa devolveria um recorte sem sentido.
+        * Atendente é só admin, a mesma régua do "Mostrar todos": para quem não
+        * é, a lista já vem restrita aos próprios atendimentos mais os
+        * pendentes, e filtrar por outra pessoa devolveria um recorte sem
+        * sentido.
+        *
+        * Conexão vale para TODOS os perfis, e a diferença não é descuido: ela
+        * apenas RESTRINGE o que a pessoa já podia ver, sem revelar atendimento
+        * de mais ninguém. Quem responde Varejo e Atacado no mesmo painel
+        * precisa separar os dois, seja admin ou não.
         */}
-      <Can
-        role={user.profile}
-        perform="tickets-manager:showall"
-        yes={() => (
-          <Paper square elevation={0} className={classes.filtroDeAtendente}>
-            <UsersFilter onFiltered={handleSelectedUsers} />
-          </Paper>
-        )}
-      />
+      {(podeFiltrarPorAtendente || temMaisDeUmaConexao) && (
+        <Paper square elevation={0} className={classes.faixaDeFiltros}>
+          <Can
+            role={user.profile}
+            perform="tickets-manager:showall"
+            yes={() => (
+              <div className={classes.filtro}>
+                <UsersFilter onFiltered={handleSelectedUsers} />
+              </div>
+            )}
+          />
+          {temMaisDeUmaConexao && (
+            <div className={classes.filtro}>
+              <ConnectionsFilter onFiltered={handleSelectedWhatsapps} />
+            </div>
+          )}
+        </Paper>
+      )}
 
       <TabPanel value={tab} name="open" className={classes.ticketsWrapper}>
         <Tabs
@@ -515,6 +567,7 @@ const TicketsManagerTabs = () => {
             isGroup="false"
             selectedQueueIds={selectedQueueIds}
             users={selectedUsers}
+            whatsapps={selectedWhatsapps}
             updateCount={(val) => setOpenCount(val)}
             style={applyPanelStyle("open")}
           />
@@ -526,6 +579,7 @@ const TicketsManagerTabs = () => {
             // senão o mesmo atendimento apareceria em dois lugares esperando.
             excludeTags={supportTags}
             users={selectedUsers}
+            whatsapps={selectedWhatsapps}
             updateCount={(val) => setPendingCount(val)}
             style={applyPanelStyle("pending")}
           />
@@ -540,6 +594,7 @@ const TicketsManagerTabs = () => {
               selectedQueueIds={selectedQueueIds}
               tags={supportTags}
               users={selectedUsers}
+              whatsapps={selectedWhatsapps}
               updateCount={(val) => setSupportCount(val)}
               style={applyPanelStyle("support")}
             />
@@ -552,6 +607,7 @@ const TicketsManagerTabs = () => {
           showAll={true}
           isGroup="false"
           users={selectedUsers}
+          whatsapps={selectedWhatsapps}
           selectedQueueIds={selectedQueueIds}
         />
       </TabPanel>
@@ -561,6 +617,7 @@ const TicketsManagerTabs = () => {
           showAll={true}
           isGroup="true"
           users={selectedUsers}
+          whatsapps={selectedWhatsapps}
           selectedQueueIds={selectedQueueIds}
         />
       </TabPanel>
@@ -572,6 +629,7 @@ const TicketsManagerTabs = () => {
           isGroup="false"
           tags={selectedTags}
           users={selectedUsers}
+          whatsapps={selectedWhatsapps}
           selectedQueueIds={selectedQueueIds}
         />
       </TabPanel>

@@ -778,6 +778,7 @@ const messages = {
         },
         filters: {
           user: "Filtrar por atendente",
+          connection: "Filtrar por conexão",
           tags: "Filtro por tags",
         },
         notification: {
