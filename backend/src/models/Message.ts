@@ -135,6 +135,32 @@ class Message extends Model<Message> {
   failureReason: string | null;
 
   /**
+   * O que foi dito no áudio, transcrito NA PRÓPRIA VPS pelo serviço
+   * `crm-destaquese_transcricao` (faster-whisper, modelo `medium`).
+   *
+   * É cache: transcrever custa CPU da mesma máquina que roda o CRM, e o texto
+   * não muda. Preenchido só quando alguém aperta "Transcrever" — não há
+   * transcrição automática, por decisão de 2026-08-21.
+   *
+   * **Não é registro literal.** Medido com áudios reais dos clientes, o modelo
+   * erra nome próprio com alguma frequência (fala rápida, sotaque regional e o
+   * áudio já comprimido pelo WhatsApp). A tela marca isso como transcrição
+   * automática; nenhuma regra do sistema lê este campo para decidir nada.
+   */
+  @Column(DataType.TEXT)
+  transcription: string | null;
+
+  /**
+   * `pronta` | `vazia` | `falhou` | `sem_arquivo`. Nulo = ninguém pediu.
+   *
+   * Existe porque `transcription` nula não distingue "ninguém pediu" de
+   * "pedimos e não havia fala": sem ele, a tela ofereceria o botão de novo num
+   * áudio que já se sabe ser silêncio.
+   */
+  @Column
+  transcriptionStatus: string | null;
+
+  /**
    * A mensagem veio de uma IMPORTAÇÃO de histórico, não de uma conversa que
    * aconteceu aqui.
    *

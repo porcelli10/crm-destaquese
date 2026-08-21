@@ -3,6 +3,9 @@ import AppError from "../errors/AppError";
 
 import SetTicketMessagesAsRead from "../helpers/SetTicketMessagesAsRead";
 import { getIO } from "../libs/socket";
+import TranscreverAudioService, {
+  transcricaoDisponivel
+} from "../services/TranscricaoServices/TranscreverAudioService";
 import Message from "../models/Message";
 import Queue from "../models/Queue";
 import User from "../models/User";
@@ -61,6 +64,39 @@ export const index = async (req: Request, res: Response): Promise<Response> => {
   SetTicketMessagesAsRead(ticket);
 
   return res.json({ count, messages, ticket, hasMore });
+};
+
+/**
+ * Transcreve o áudio de uma mensagem, a pedido de quem está lendo a conversa.
+ *
+ * Quem enxerga o atendimento pode transcrevê-lo: a régua é a mesma de ouvir o
+ * áudio, e o serviço confere a empresa na busca da mensagem. Uma trava a mais
+ * impediria o atendente de ler a própria conversa.
+ */
+export const transcrever = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  const { messageId } = req.params;
+  const { companyId } = req.user;
+
+  const mensagem = await TranscreverAudioService({ messageId, companyId });
+
+  return res.status(200).json({
+    transcription: mensagem.transcription,
+    transcriptionStatus: mensagem.transcriptionStatus
+  });
+};
+
+/**
+ * O recurso está ligado nesta instalação? A tela só desenha o botão se sim —
+ * sem o serviço configurado, ele seria um clique que sempre falha.
+ */
+export const transcricaoConfig = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  return res.status(200).json({ disponivel: transcricaoDisponivel() });
 };
 
 export const store = async (req: Request, res: Response): Promise<Response> => {

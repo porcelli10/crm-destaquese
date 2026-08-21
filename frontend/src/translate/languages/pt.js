@@ -1519,6 +1519,14 @@ const messages = {
         },
       },
       messagesList: {
+        transcription: {
+          botao: "Transcrever áudio",
+          transcrevendo: "Transcrevendo...",
+          aviso: "Transcrição automática — pode conter erros",
+          semFala: "Não foi reconhecida fala neste áudio.",
+          semArquivo: "O áudio não está mais no servidor.",
+          erro: "Não consegui transcrever agora. Tente de novo em instantes.",
+        },
         header: {
           assignedTo: "Atribuído à:",
           buttons: {

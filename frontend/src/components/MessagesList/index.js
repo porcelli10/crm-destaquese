@@ -45,6 +45,7 @@ import toastError from "../../errors/toastError";
 import { SocketContext } from "../../context/Socket/SocketContext";
 import { i18n } from "../../translate/i18n";
 import TicketEventMarker from "../TicketEventMarker";
+import AudioTranscription from "../AudioTranscription";
 
 const useStyles = makeStyles((theme) => ({
   messagesListWrapper: {
@@ -390,6 +391,7 @@ const MessagesList = ({ ticket, ticketId, isGroup }) => {
   const lastMessageRef = useRef();
   const listaRef = useRef(null);
   const [eventos, setEventos] = useState([]);
+  const [transcricaoDisponivel, setTranscricaoDisponivel] = useState(false);
   // Altura do conteúdo antes de receber as mensagens antigas, para devolver a
   // rolagem ao ponto em que a pessoa estava lendo.
   const alturaAntesDoPrepend = useRef(null);
@@ -455,6 +457,27 @@ const MessagesList = ({ ticket, ticketId, isGroup }) => {
    * milhares — casar duas paginações na mesma tela para intercalar por data
    * seria muito trabalho para um problema que não existe.
    */
+  /*
+   * O serviço de transcrição está configurado nesta instalação? Sem ele o
+   * botão não é desenhado — seria um clique que sempre falha. Uma vez por
+   * montagem: a resposta não muda enquanto o backend não reinicia.
+   */
+  useEffect(() => {
+    let vivo = true;
+    api
+      .get("/messages-transcription/config")
+      .then(({ data }) => {
+        if (vivo) setTranscricaoDisponivel(!!data?.disponivel);
+      })
+      .catch(() => {
+        // Backend antigo não conhece a rota: o botão simplesmente não aparece.
+        if (vivo) setTranscricaoDisponivel(false);
+      });
+    return () => {
+      vivo = false;
+    };
+  }, []);
+
   useEffect(() => {
     if (!ticketId) return;
     let vivo = true;
@@ -640,9 +663,15 @@ const MessagesList = ({ ticket, ticketId, isGroup }) => {
       return <ModalImageCors imageUrl={message.mediaUrl} />;
     } else if (message.mediaType === "audio") {
       return (
-        <audio controls>
-          <source src={message.mediaUrl} type="audio/ogg"></source>
-        </audio>
+        <>
+          <audio controls>
+            <source src={message.mediaUrl} type="audio/ogg"></source>
+          </audio>
+          <AudioTranscription
+            message={message}
+            disponivel={transcricaoDisponivel}
+          />
+        </>
       );
     } else if (message.mediaType === "video") {
       return (

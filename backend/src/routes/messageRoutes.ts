@@ -15,4 +15,18 @@ messageRoutes.post("/messages/:ticketId", isAuth, upload.array("medias"), Messag
 messageRoutes.delete("/messages/:messageId", isAuth, MessageController.remove);
 messageRoutes.post("/api/messages/send", tokenAuth, upload.array("medias"), MessageController.send);
 
+// Transcrição do áudio, sob demanda. Vem DEPOIS de "/messages/:ticketId"
+// porque tem um segmento a mais e não colide com ele.
+messageRoutes.get(
+  "/messages-transcription/config",
+  isAuth,
+  MessageController.transcricaoConfig
+);
+
+messageRoutes.post(
+  "/messages/:messageId/transcription",
+  isAuth,
+  MessageController.transcrever
+);
+
 export default messageRoutes;
