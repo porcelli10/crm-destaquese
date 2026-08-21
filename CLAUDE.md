@@ -2046,6 +2046,57 @@ raiz de `public/`, e conversa exportada acumulando ali é peso no backup.
 
 ---
 
+## A conversa começava no meio quando cabia na tela (2026-08-21)
+
+`MessagesList` carrega **20 mensagens por vez**, e até aqui o **único** gatilho
+para buscar as anteriores era o evento de rolagem (`onScroll`, `scrollTop < 50`).
+Numa conversa cuja última página cabe inteira na tela **não há barra de
+rolagem** — sem evento, a página 2 nunca era pedida, e não havia nada que a
+pessoa pudesse fazer para ver o resto.
+
+Levantado a partir de uma queixa de "não estão aparecendo todas as mensagens
+deste contato", no ticket 38257 (empresa 9, 29 mensagens):
+
+| | |
+|---|---|
+| No banco | 29 |
+| A API devolvia na página 1 | 20, com `hasMore: true` |
+| **Inalcançáveis** | **as 9 primeiras** |
+
+A conta fecha e é o jeito de reconhecer o defeito: a primeira mensagem visível
+era a **10ª**, exatamente o começo da página 1. **Nada tinha se perdido** — a
+conversa estava inteira no banco e a página 2 respondia normalmente quando
+pedida à mão. O sintoma parecia perda de mensagem e era paginação.
+
+Atingia qualquer atendimento entre 21 e ~40 mensagens, em todas as empresas, e
+quanto maior o monitor mais casos — o que fazia parecer intermitente.
+
+### O conserto é medir o container, não melhorar a rolagem
+
+Um `useLayoutEffect` confere, depois de cada carga, se o conteúdo ainda não
+enche o container (`scrollHeight <= clientHeight`) e busca a próxima página
+enquanto houver. Rolagem não é o gatilho: é uma consequência de haver conteúdo
+demais, e era justamente a ausência dela que produzia o defeito.
+
+- **Exige `clientHeight > 0`.** Com o container ainda sem layout, "não rola"
+  seria verdade para qualquer conversa e o histórico inteiro viria de uma vez —
+  que é o que a paginação existe para evitar.
+- **A rolagem volta ao ponto em que a pessoa estava** quando as antigas entram
+  no topo (a altura é guardada antes do pedido). Sem isso, quem estava lendo
+  salta de lugar a cada página.
+- **`setLoading(false)` quando ainda não há ticket.** O `Ticket` renderiza o
+  `MessagesList` de cara com `ticket = {}`, ou seja `ticketId` indefinido; o
+  fetch saía dali sem desligar o `loading`, e **com ele ligado nem a rolagem nem
+  o preenchimento automático carregam nada**.
+- **`hasMore` volta a `false` ao trocar de ticket**, senão um atendimento curto
+  herda o do anterior e a tela pede uma página que não existe.
+
+Sem teste: o frontend não tem infraestrutura de teste neste projeto. O que
+prova o defeito é a API — `GET /messages/38257?pageNumber=2` devolvendo as 9 que
+a tela não mostrava.
+
+---
+
 ## O menu ⋮ existia em 6% das conversas (2026-08-19)
 
 O botão de três pontinhos do cabeçalho era desenhado **dentro** do ramo
@@ -2260,6 +2311,79 @@ incluindo o caso de dois atendentes e a ausência do `findAll` extra.
 
 O rótulo virou **"Filtrar por atendente"** (era "Filtro por usuários"): fora da
 tela de Busca, "usuário" se confunde com o cliente do outro lado da conversa.
+
+---
+
+## Filtrar a lista por conexão (2026-08-21)
+
+Seletor **"Filtrar por conexões"** na mesma faixa do filtro de atendente, logo
+abaixo da barra de opções. Vale para **todas as abas ao mesmo tempo** — Equipe,
+FixIA, Suporte, Resolvidos e Grupos —, pela mesma razão descrita na seção
+acima: dentro de um `TabPanel` ele responderia só à aba aberta.
+
+### Ele só aparece onde há mais de uma conexão
+
+Medido em 2026-08-21, antes de escrever: das **16 empresas com conexão, 15 têm
+uma só**. A **Ritech (empresa 21)** é a única com duas — `Varejo` (33) e
+`Atacado` (34), as mesmas duas que já obrigaram o webhook de automação a virar
+uma tabela por conexão.
+
+| Conexão | Atendimentos |
+|---|---|
+| Varejo | 1.323 |
+| Atacado | 1.772 |
+
+Num painel de conexão única o seletor teria **uma opção que não separa nada**, e
+ainda roubaria altura de uma lista que é uma coluna alta e estreita. Por isso a
+condição é `whatsApps.length > 1` — a mesma régua que já esconde o campo de fila
+onde não há fila cadastrada.
+
+### A lista de conexões NÃO custa requisição
+
+Ela sai do `WhatsAppsContext`, que o `WhatsAppsProvider` já carrega uma vez para
+a sessão inteira (ele envolve todas as rotas logadas). Buscar aqui custaria uma
+chamada a `/whatsapp` a cada abertura da tela de atendimentos — e aquela rota
+devolve a **linha inteira** da conexão, `session` e tokens inclusive, para
+qualquer usuário logado. O componente copia só `{ id, name }`.
+
+### Detalhes que não são preferência
+
+- **É OU, com `Op.in`, empilhado em `Op.and`.** Um ticket pertence a UMA
+  conexão: cruzar duas devolveria sempre lista vazia — o defeito exato que o
+  filtro de atendente teve até 2026-08-19. E `Op.and` porque o where base traz
+  um `Op.or` (`meus OU pendentes`) que precisa ser **restringido**, nunca
+  substituído; escrito na raiz, brigaria com a exclusão por etiqueta e com o
+  filtro de atendente, que também empilham ali.
+- **Sem consulta extra.** É uma condição a mais no mesmo `where` — não um
+  `findAll` por item, como o filtro de atendente fazia.
+- **Vale para TODOS os perfis**, e a diferença para o de atendente (só admin)
+  não é descuido: este apenas **restringe** o que a pessoa já podia ver, sem
+  revelar atendimento de mais ninguém. Quem responde Varejo e Atacado no mesmo
+  painel precisa separar, seja admin ou não.
+- **O tempo real respeita o filtro** (`pertenceAoFiltroDeConexao`, aplicada no
+  `shouldUpdateTicket` e na mensagem nova). Sem isso, um atendimento da outra
+  conexão entraria na lista pelo socket e ficaria lá até o F5.
+- **Com filtro ativo a regra é ESTRITA**: atendimento sem conexão não aparece.
+  De propósito **não** copia a do filtro de fila logo ao lado, onde "sem fila"
+  aparece sempre — lá o nulo é o caso normal (2.209 de 2.209 em aberto) e o
+  estrito esvaziaria a tela. Aqui são **298 órfãos no banco inteiro** (297 na
+  empresa 10 e 1 na empresa 1), todos em empresas de uma conexão só, onde o
+  filtro nem aparece.
+- **O estado guarda IDS**, como o de etiquetas e o de atendente. Objeto chegaria
+  ao `Op.in` como `[{id, name}]` e não casaria com ticket nenhum.
+- **Mesmo nome de parâmetro dos Relatórios** (`whatsapps`), que já filtram por
+  conexão: um vocabulário só entre as duas telas.
+- **`check` passou a ser exportado do `Can`.** A faixa precisa saber se terá
+  algum campo **antes** de se desenhar, senão sobra uma faixa em branco para
+  quem não tem nenhum dos dois filtros. Um `profile === "admin"` escrito ali
+  seria uma segunda implementação da permissão.
+
+Conferido em produção logo após o deploy, na Ritech: sem filtro 3.086; só
+Varejo 1.316; só Atacado 1.770; os dois **3.086** — a soma exata, que é o
+sinal de que devolve a união e não a interseção.
+
+6 testes em
+`TicketServices/__tests__/ListTicketsService.filtroDeConexao.spec.ts`.
 
 ---
 
