@@ -98,6 +98,22 @@ const frase = (evento) => {
   switch (evento.type) {
     case "accepted": {
       const nome = autor(evento, "userName");
+
+      /*
+       * A ORIGEM vem antes do nome quando não houve pessoa nenhuma.
+       *
+       * A automação do Kanban ("Vincular Responsável") abre o atendimento
+       * em nome de quem recebeu — e aí `ticket.user` é essa pessoa. Sem
+       * esta condição, a conversa escreveria "Karine aceitou o
+       * atendimento" num aceite em que a Karine não fez nada: ela foi
+       * escalada. Quem clicou tem `via` nulo e continua sendo creditado.
+       */
+      if (p.via === "system") {
+        return nome
+          ? [t("Atendimento atribuído automaticamente a "), n(nome)]
+          : [t("Atendimento aceito automaticamente")];
+      }
+
       if (nome) return [n(nome), t(" aceitou o atendimento")];
 
       /*

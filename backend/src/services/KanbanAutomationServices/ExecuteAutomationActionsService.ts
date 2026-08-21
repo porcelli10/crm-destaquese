@@ -10,6 +10,7 @@ import Tag from "../../models/Tag";
 import TicketTag from "../../models/TicketTag";
 import Schedule from "../../models/Schedule";
 import ShowTicketService from "../TicketServices/ShowTicketService";
+import UpdateTicketService from "../TicketServices/UpdateTicketService";
 import SendWhatsAppMessage from "../WbotServices/SendWhatsAppMessage";
 import SendTemplateMessageIaSolution from "../IaSolutionServices/SendTemplateMessageIaSolution";
 import SendTemplateMessageOfficial from "../WABAServices/SendTemplateMessageOfficial";
@@ -18,6 +19,11 @@ import formatBody from "../../helpers/Mustache";
 const MAX_DELAY_MS = 5 * 60 * 1000; // teto de segurança para o "Aguardar"
 const sleep = (ms: number) =>
   new Promise(resolve => setTimeout(resolve, Math.min(Math.max(ms, 0), MAX_DELAY_MS)));
+
+interface Origem {
+  /** Nome da automação, para o popup dizer de onde veio a atribuição. */
+  automacao?: string | null;
+}
 
 /**
  * Executa, em ordem, uma lista de ações de automação sobre um ticket.
@@ -29,7 +35,8 @@ const sleep = (ms: number) =>
 const ExecuteAutomationActionsService = async (
   actions: any[],
   ticketId: number,
-  companyId: number
+  companyId: number,
+  origem: Origem = {}
 ): Promise<void> => {
   if (!Array.isArray(actions) || !actions.length) return;
 
@@ -129,7 +136,38 @@ const ExecuteAutomationActionsService = async (
 
         case "assign_user":
           if (a.userId) {
-            await ticket.update({ userId: a.userId });
+            /*
+             * Passa pelo `UpdateTicketService`, nunca por `ticket.update`.
+             *
+             * O update cru fazia três coisas erradas de uma vez, todas
+             * silenciosas: (1) não mexia no status, então o ticket ficava
+             * em `pending` com o nome do atendente pendurado e NÃO
+             * aparecia na aba Equipe dele — na prática ele era marcado, e
+             * não chamado; (2) não disparava `ticket.assigned`, o evento
+             * que PAUSA o agente de IA, então o robô seguia respondendo
+             * por cima da pessoa que acabara de receber a conversa; (3)
+             * não deixava marcador na linha do tempo, e depois ninguém
+             * explicava por que aquele atendimento era de quem era.
+             *
+             * Só promove `pending -> open`. Atendimento já aberto troca de
+             * dono e mais nada, e `closed` NÃO é reaberto: automação de
+             * coluna ressuscitando atendimento encerrado é surpresa cara,
+             * e quem quer retomar reabre na tela.
+             */
+            const status = ticket.status === "pending" ? "open" : undefined;
+            await UpdateTicketService({
+              ticketData: { userId: Number(a.userId), status },
+              ticketId: ticket.id,
+              companyId,
+              actionOrigin: "system",
+              avisoDeAtribuicao: {
+                ativo: a.notify !== false,
+                automacao: origem.automacao ?? null
+              }
+            });
+            // As ações seguintes leem o ticket; sem recarregar, uma
+            // mensagem logo abaixo sairia com o estado anterior.
+            ticket = await ShowTicketService(ticketId, companyId);
           }
           break;
 

@@ -25,6 +25,7 @@ import MainListItems from "./MainListItems";
 import Wordmark from "../components/Wordmark";
 import NotificationsPopOver from "../components/NotificationsPopOver";
 import NotificationsVolume from "../components/NotificationsVolume";
+import TicketAssignedAlert from "../components/TicketAssignedAlert";
 import UserModal from "../components/UserModal";
 import { AuthContext } from "../context/Auth/AuthContext";
 import BackdropLoading from "../components/BackdropLoading";
@@ -542,6 +543,11 @@ const LoggedInLayout = ({ children, themeToggle }) => {
           </div>
         </Toolbar>
       </AppBar>
+      {/* Fora do <main>: é um Snackbar (Portal), e o lugar na árvore não
+          muda onde ele aparece — mas dentro do conteúdo ele seria
+          desmontado a cada troca de tela, junto do Suspense. */}
+      {user.id && <TicketAssignedAlert volume={volume} />}
+
       <main className={classes.content}>
         <div className={classes.appBarSpacer} />
 

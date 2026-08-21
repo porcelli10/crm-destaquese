@@ -244,20 +244,45 @@ const AutomationBuilderModal = ({
         );
       case "assign_user":
         return (
-          <FormControl variant="outlined" margin="dense" fullWidth>
-            <InputLabel>Responsável</InputLabel>
-            <Select
-              value={a.userId || ""}
-              onChange={(e) => updateAction(i, { userId: e.target.value })}
-              label="Responsável"
+          <>
+            <FormControl variant="outlined" margin="dense" fullWidth>
+              <InputLabel>Responsável</InputLabel>
+              <Select
+                value={a.userId || ""}
+                onChange={(e) => updateAction(i, { userId: e.target.value })}
+                label="Responsável"
+              >
+                {users.map((u) => (
+                  <MenuItem key={u.id} value={u.id}>
+                    {u.name}
+                  </MenuItem>
+                ))}
+              </Select>
+            </FormControl>
+            {/* Ausente = ligado: as automações salvas antes desta caixa
+                existir não têm o campo, e silenciá-las seria mudar o
+                comportamento delas sem ninguém pedir. */}
+            <FormControlLabel
+              control={
+                <Switch
+                  checked={a.notify !== false}
+                  onChange={(e) =>
+                    updateAction(i, { notify: e.target.checked })
+                  }
+                  color="primary"
+                />
+              }
+              label="Avisar o responsável com um popup no painel"
+            />
+            <Typography
+              variant="caption"
+              display="block"
+              color="textSecondary"
             >
-              {users.map((u) => (
-                <MenuItem key={u.id} value={u.id}>
-                  {u.name}
-                </MenuItem>
-              ))}
-            </Select>
-          </FormControl>
+              O atendimento sai de FixIA e vai para a aba Equipe dele, e o
+              agente de IA é pausado nessa conversa.
+            </Typography>
+          </>
         );
       case "delay":
         return (

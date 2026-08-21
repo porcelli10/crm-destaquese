@@ -107,6 +107,14 @@ export default function Options(props) {
   //const [clientsecretmkauthType, setClientSecrectMkauthType] = useState("");
   //const [loadingClientSecrectMkauthType, setLoadingClientSecrectMkauthType] = useState(false);
 
+  /*
+   * Aviso de atribuição. **Ausente = ligado**: o popup só existe para quem
+   * RECEBEU o atendimento, então o padrão útil é avisar. O `useEffect`
+   * abaixo só sobrescreve quando a empresa gravou um valor.
+   */
+  const [assignmentAlert, setAssignmentAlert] = useState("enabled");
+  const [loadingAssignmentAlert, setLoadingAssignmentAlert] = useState(false);
+
   const [asaasType, setAsaasType] = useState("");
   const [loadingAsaasType, setLoadingAsaasType] = useState(false);
 
@@ -195,9 +203,25 @@ export default function Options(props) {
       if (asaasType) {
         setAsaasType(asaasType.value);
       }
+
+      const assignmentAlert = settings.find((s) => s.key === "assignmentAlert");
+      if (assignmentAlert) {
+        setAssignmentAlert(assignmentAlert.value);
+      }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [settings]);
+
+  async function handleChangeAssignmentAlert(value) {
+    setAssignmentAlert(value);
+    setLoadingAssignmentAlert(true);
+    await update({
+      key: "assignmentAlert",
+      value,
+    });
+    toast.success(i18n.t("settings.options.toasts.success"));
+    setLoadingAssignmentAlert(false);
+  }
 
   async function handleChangeUserRating(value) {
     setUserRating(value);
@@ -724,6 +748,41 @@ export default function Options(props) {
           </FormControl>
         </Grid>
       </Grid>
+      {/*-----------------ATRIBUIÇÃO DE ATENDIMENTO-----------------*/}
+      <Grid spacing={3} container style={{ marginBottom: 10 }}>
+        <Tabs
+          indicatorColor="primary"
+          textColor="primary"
+          scrollButtons="on"
+          variant="scrollable"
+          className={classes.tab}
+        >
+          <Tab label="ATRIBUIÇÃO DE ATENDIMENTO" />
+        </Tabs>
+        <Grid xs={12} sm={6} md={4} item>
+          <FormControl className={classes.selectContainer}>
+            <InputLabel id="assignment-alert-label">
+              Avisar quem recebe o atendimento
+            </InputLabel>
+            <Select
+              labelId="assignment-alert-label"
+              value={assignmentAlert}
+              onChange={async (e) => {
+                handleChangeAssignmentAlert(e.target.value);
+              }}
+            >
+              <MenuItem value={"enabled"}>Ativado</MenuItem>
+              <MenuItem value={"disabled"}>Desativado</MenuItem>
+            </Select>
+            <FormHelperText>
+              {loadingAssignmentAlert
+                ? i18n.t("settings.options.updating")
+                : "Popup no painel do atendente quando um atendimento passa a ser dele — por transferência ou por automação do Kanban. Nunca avisa quem fez a ação."}
+            </FormHelperText>
+          </FormControl>
+        </Grid>
+      </Grid>
+
       {/*-----------------WEBHOOK DE AUTOMAÇÃO (IA)-----------------*/}
       <Grid spacing={3} container
         style={{ marginBottom: 10 }}>

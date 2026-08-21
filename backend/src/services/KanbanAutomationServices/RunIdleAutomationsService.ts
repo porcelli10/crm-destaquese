@@ -89,7 +89,8 @@ const RunIdleAutomationsService = async (): Promise<void> => {
           await ExecuteAutomationActionsService(
             actions,
             ticket.id,
-            auto.companyId
+            auto.companyId,
+            { automacao: auto.name }
           );
         }
         continue;

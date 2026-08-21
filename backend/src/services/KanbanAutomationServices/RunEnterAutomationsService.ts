@@ -79,7 +79,9 @@ const RunEnterAutomationsService = async ({
     const actions = resolveActionsForEvent(auto, event);
     if (!actions) continue;
     try {
-      await ExecuteAutomationActionsService(actions, ticketId, companyId);
+      await ExecuteAutomationActionsService(actions, ticketId, companyId, {
+        automacao: auto.name
+      });
     } catch (err: any) {
       logger.error(
         `RunEnterAutomations (${event}, auto ${auto.id}) falhou: ${

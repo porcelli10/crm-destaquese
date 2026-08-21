@@ -19,6 +19,7 @@ import DispatchAutomationWebhook from "./DispatchAutomationWebhook";
 import RemoverEtiquetaDeSuporteService from "./RemoverEtiquetaDeSuporteService";
 import ResolverMotivoDeFinalizacaoService from "../TicketCloseReasonServices/ResolverMotivoDeFinalizacaoService";
 import RegistrarEventoDoTicketService from "../TicketEventServices/RegistrarEventoDoTicketService";
+import NotificarAtribuicaoService from "./NotificarAtribuicaoService";
 import ShowUserService from "../UserServices/ShowUserService"; //NOVO PLW DESIGN//
 import { isNil } from "lodash";
 import Whatsapp from "../../models/Whatsapp";
@@ -63,6 +64,19 @@ interface Request {
    * Não é palpite sobre quem foi: é o que se SABE, que é o meio.
    */
   actionOrigin?: "phone" | "ai" | "system" | null;
+  /*
+   * O popup de "atendimento atribuído a você", para quem RECEBEU.
+   *
+   * Mora aqui, e não em quem chama, porque atribuir tem DOIS caminhos — a
+   * transferência manual e a ação "Vincular Responsável" da automação do
+   * Kanban — e duas implementações do mesmo aviso divergiriam justamente no
+   * silêncio: um caminho avisaria e o outro não, sem nada na tela dizendo
+   * por quê.
+   *
+   * `ativo: false` é a caixa desmarcada na ação da automação. O interruptor
+   * da EMPRESA é conferido dentro do serviço, junto do dado.
+   */
+  avisoDeAtribuicao?: { ativo?: boolean; automacao?: string | null };
 }
 
 interface Response {
@@ -76,7 +90,8 @@ const UpdateTicketService = async ({
   ticketId,
   companyId,
   actionUserId = null,
-  actionOrigin = null
+  actionOrigin = null,
+  avisoDeAtribuicao
 }: Request): Promise<Response> => {
   /*
    * O motivo de finalização é resolvido AQUI, FORA do `try` — e isso é o ponto.
@@ -568,6 +583,27 @@ const UpdateTicketService = async ({
           ticketId: ticket.id,
           motivo: "mudouDePainel"
         });
+    }
+
+    /*
+     * O popup para quem RECEBEU o atendimento.
+     *
+     * Fica DEPOIS do `reload`, e não junto do `ticket.update`: o aviso
+     * carrega o nome do contato e o da conexão, e antes do reload eles
+     * ainda são os do estado anterior.
+     *
+     * A condição é a mesma que o `delete`/`update` acima já usam para saber
+     * que o dono mudou. Quem faz a ação nunca é avisado — isso é decidido
+     * dentro do serviço, junto do interruptor da empresa.
+     */
+    if (ticket.userId && ticket.userId !== oldUserId) {
+      NotificarAtribuicaoService({
+        ticket,
+        companyId,
+        actionUserId: Number(actionUserId) || null,
+        automacao: avisoDeAtribuicao?.automacao ?? null,
+        ativo: avisoDeAtribuicao?.ativo !== false
+      });
     }
 
     io.to(`company-${companyId}-${ticket.status}`)

@@ -5396,6 +5396,123 @@ Duas consequências que valem saber antes de estranhar:
 
 ---
 
+## Atribuir atendimento avisa quem recebeu (2026-08-21)
+
+A ação **"Vincular Responsável"** da automação do Kanban passou a abrir o
+atendimento de verdade, e quem recebe um atendimento — por automação **ou** por
+transferência manual — vê uma faixa no canto do painel: *"Atendimento
+atribuído a você"*, com o nome do contato e o botão **Abrir conversa**.
+
+- Aviso: `services/TicketServices/NotificarAtribuicaoService.ts`, chamado pelo
+  `UpdateTicketService`.
+- Tela: `components/TicketAssignedAlert`, montado no `layout/index.js`.
+- A ação: `services/KanbanAutomationServices/ExecuteAutomationActionsService.ts`.
+
+### O `assign_user` fazia três coisas erradas de uma vez, e nenhuma dava erro
+
+Ele era um `ticket.update({ userId })` cru:
+
+1. **Não mexia no status.** O ticket continuava `pending` com o nome da pessoa
+   pendurado, ou seja, ficava na aba **FixIA** e **não aparecia na Equipe**
+   dela. Na prática ela era marcada, não chamada.
+2. **Não disparava `ticket.assigned`**, o evento que **pausa o agente de IA** —
+   então o robô seguia respondendo por cima de quem acabara de receber a
+   conversa, que é exatamente o que atribuir deveria impedir.
+3. **Não deixava marcador na linha do tempo**, e depois ninguém explicava por
+   que aquele atendimento era de quem era.
+
+É a mesma regra já escrita em cinco lugares deste arquivo: **passa pelo
+`UpdateTicketService`, nunca por um `update` próprio.**
+
+**Trocar isso não quebrou ninguém, e isso foi medido:** das **21 automações
+ativas em produção, as 21 são `template`** — nenhuma empresa usava
+`assign_user`. É por isso que a correção pôde mudar o comportamento em vez de
+nascer atrás de mais um interruptor.
+
+**Só promove `pending -> open`.** Atendimento já aberto troca de dono e mais
+nada, e **`closed` NÃO é reaberto**: automação de coluna ressuscitando
+atendimento encerrado é surpresa cara, e quem quer retomar reabre na tela.
+
+### O `update` do socket não era aviso
+
+O `UpdateTicketService` já emitia `action: "update"` para a sala `user-<id>` do
+novo dono, e é isso que faz o card aparecer na aba Equipe. Só que aparecer numa
+lista não é ser avisada: quem está com outra conversa aberta não olha a coluna
+da esquerda, e a notificação do CRM (`NotificationsPopOver`) escuta
+`appMessage` — ela só dispara na **próxima mensagem do cliente**. O
+atendimento chegava calado e ficava parado até alguém topar com ele.
+
+### Detalhes que não são preferência
+
+- **O aviso mora no `UpdateTicketService`, não em quem chama.** Atribuir tem
+  dois caminhos (transferência manual e automação); duas implementações
+  divergiriam justamente no silêncio — um caminho avisaria e o outro não, sem
+  nada na tela dizendo por quê.
+- **Nunca avisa quem fez a ação.** Aceitar o próprio atendimento também atribui
+  o ticket a alguém; um popup ali seria o sistema anunciando o clique que a
+  pessoa acabou de dar. A comparação é `actionUserId === ticket.userId`.
+- **Evento próprio (`company-<id>-ticketAssigned`), não um campo a mais no
+  `ticket`.** Quatro telas escutam `company-<id>-ticket` e reagem a `action`;
+  este sai só para a sala `user-<id>` do destinatário.
+- **Faixa, não diálogo.** Quem recebe um atendimento quase sempre está no meio
+  de outra conversa; um modal no centro obrigaria a fechar antes de terminar a
+  frase que estava digitando, e dois seguidos empilhariam. A faixa tem **fila**
+  (dois atendimentos em segundos não se sobrescrevem) e **não fecha no clique
+  fora** — voltar a digitar apagaria o aviso.
+- **A notificação do sistema só sai com a aba em SEGUNDO PLANO.** Com a aba
+  visível a faixa já está na frente da pessoa, e as duas juntas seriam dois
+  avisos para a mesma coisa.
+- **Som é cortesia**: navegador que bloqueia autoplay não pode derrubar o
+  aviso, então o `play()` vai dentro de `try`.
+- **NUNCA lança.** Roda no fim de transferir, aceitar e arrastar card: um erro
+  ao AVISAR não pode desfazer a atribuição que já aconteceu.
+- **A linha do tempo não credita quem não fez nada.** A automação abre o
+  atendimento em nome de quem recebeu, e aí `ticket.user` é essa pessoa — sem
+  tratar, a conversa escreveria *"Karine aceitou o atendimento"* num aceite em
+  que a Karine não fez nada. Com `actionOrigin: "system"`, o marcador escreve
+  **"Atendimento atribuído automaticamente a Karine"**. Quem clicou tem `via`
+  nulo e continua sendo creditado.
+
+### Dois níveis de ajuste, e os dois nascem LIGADOS
+
+| Onde | Chave | Alcance |
+|---|---|---|
+| Configurações › Opções › **ATRIBUIÇÃO DE ATENDIMENTO** | `Settings.assignmentAlert` | a empresa inteira |
+| Caixa na própria ação da automação | `notify` na ação | aquela automação |
+
+**Ausente = ligado nos dois.** O popup só existe para quem RECEBEU o
+atendimento, então o padrão útil é avisar; e as automações salvas antes desta
+caixa existir não têm o campo — silenciá-las seria mudar o comportamento delas
+sem ninguém pedir. Só o `"disabled"` explícito desliga.
+
+O **responsável já era selecionável** no `AutomationBuilderModal` desde sempre
+("Vincular Responsável" → lista de usuários da empresa). Não há nome cravado em
+lugar nenhum do código.
+
+### O caso que motivou (Richardson - Ritech, empresa 21)
+
+Duas conexões e dois agentes: **Varejo (33)** → `richardson-ritech-varejo` e
+**Atacado (34)** → `richardson-ritech`. Quando o cliente procura o produto da
+outra ponta, os dois agentes mandavam o **número da outra loja**:
+
+> *"…temos um número exclusivo pra quem quer comprar aparelhos: 55 62 4108-1100"*
+
+O caminho para trocar isso por uma pessoa é: coluna nova no Kanban →
+automação `on_enter` com **Vincular Responsável = Karine** (usuária 54) → o
+agente chama `mover_funil` para aquela coluna em vez de mandar o número.
+
+**A ressalva que vale antes de prometer isso ao cliente:** nesta empresa a
+equipe quase não usa o painel. Medido em 2026-08-21, nas mensagens enviadas da
+empresa 21 — **56.120 pelo celular** (eco da Coexistência), 90 pelo agente de
+IA e **67 digitadas no CRM**. Chamar alguém *dentro do CRM* só resolve se essa
+pessoa olhar o painel; é a mesma armadilha já anotada na Tupã.
+
+21 testes em `TicketServices/__tests__/NotificarAtribuicaoService.spec.ts` (8),
+`KanbanAutomationServices/__tests__/ExecuteAutomationActionsService.assignUser.spec.ts`
+(8) e `TicketServices/__tests__/UpdateTicketService.aviso.spec.ts` (5).
+
+---
+
 ## Webhook de automação: os eventos que pausam e retomam o agente de IA
 
 Configurado em `Settings.automationWebhookUrl` (por empresa). Quem envia é
