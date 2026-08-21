@@ -2046,6 +2046,150 @@ raiz de `public/`, e conversa exportada acumulando ali é peso no backup.
 
 ---
 
+## A linha do tempo do atendimento, entre as mensagens (2026-08-21)
+
+Aceitar, transferir, devolver para a fila, finalizar e mudar de etapa do
+Kanban aparecem como **marcadores centralizados** no meio da conversa, na
+ordem em que aconteceram. Ideia trazida pelo Fabio, de outro CRM.
+
+- Tabela `TicketEvents`; model `models/TicketEvent.ts`.
+- Escrita: `services/TicketEventServices/RegistrarEventoDoTicketService.ts`.
+- Leitura: `ListTicketEventsService` → `GET /tickets/:ticketId/events`.
+- Tela: `components/TicketEventMarker`, costurado por `intercalarEventos` no
+  `MessagesList`.
+
+### Não existia registro de movimentação nenhum
+
+`Tickets` guarda só o estado ATUAL (status, `userId`, as etiquetas de agora) e
+`TicketTraking` guarda quatro carimbos agregados — dos quais `queuedAt` e
+`finishedAt` estão vazios em quase toda linha desta operação (2 e 14 de 408,
+medidos em 2026-07-30). Quem transferiu, quem devolveu, de qual coluna o card
+veio: nada deixava rastro, e "por que este atendimento está assim?" não tinha
+resposta em lugar nenhum.
+
+**Uma linha por acontecimento, nunca um estado que se reescreve.** Se fosse um
+campo atualizado, a segunda transferência apagaria a primeira — que é
+exatamente a informação que se procura quando algo deu errado.
+
+### Escopo: atendimento e etapa, não etiqueta nem automação
+
+Decisão do Fabio em 2026-08-21. Etiquetas e automações do Kanban ficaram de
+fora, e são as que mais encheriam a conversa: são **21 automações ativas**, e
+cada uma renderia três ou quatro marcadores — o print de origem mostra
+"Gatilho: entrada de card", "Ação: adicionar tag" e "Ação: atribuir
+responsável" empilhados entre duas frases do cliente.
+
+### Os marcadores penduram nos MESMOS `if` que decidem o webhook
+
+`UpdateTicketService` já distinguia as quatro transições para o agente de IA
+(`ticket.accepted`, `ticket.assigned`, `ticket.returned`, `ticket.closed`). A
+linha do tempo entra ali, e não numa régua própria: com duas, um dia o agente
+seria pausado sem a conversa mostrar por quê — ou o contrário.
+
+É também o que faz a guarda do encerramento valer para os dois: finalizar manda
+`userId: <quem clicou>` junto do `status: closed`, e sem o `status !== "closed"`
+do ramo de transferência isso viraria uma **transferência que nunca houve**.
+
+### A troca de coluna: um lugar só, e a origem lida ANTES do destroy
+
+Registrada dentro do `SetTicketKanbanColumnService`, a implementação única —
+cobre de uma vez o arrastar do card, a API externa e o fechamento automático
+por valor. **Sair do funil** (`tagId` nulo) é o único caminho que não passa por
+ele (aquele serviço sempre grava uma coluna), e por isso registra no
+`SetTicketStageService`.
+
+A coluna de ORIGEM é lida antes do `TicketTag.destroy`: depois dele ela não
+existe mais em lugar nenhum, e a linha diria só para onde o card foi — a metade
+menos útil de "movido de X para Y".
+
+Só registra quando o card **mudou de fato**; sem isso, soltar o card na mesma
+coluna encheria a conversa de "movido de Suporte para Suporte".
+
+### O `payload` é FOTOGRAFIA, nunca join
+
+Nomes copiados no instante do fato — de quem era o atendimento, para quem foi,
+o nome da etapa, o motivo da finalização. Renomear uma coluna do Kanban ou
+desativar um motivo amanhã não pode reescrever o que a conversa já contou. É a
+mesma razão de `Tickets.closeReason` e de `TicketOrigins`.
+
+O nome de AGORA (pelo join com `Users`) tem precedência na tela, e a fotografia
+é o fallback: ela sobrevive ao usuário apagado, quando a FK vira nula.
+
+### O que a verificação em produção ensinou, na primeira meia hora
+
+Os **três primeiros eventos gravados**, em três empresas diferentes e em 30
+segundos, eram aceites **sem dono nenhum**. Não era defeito: é o atendente
+respondendo pelo **celular** (`AcceptTicketFromPhoneReply`), e o eco da
+Coexistência não traz identidade — das 41.210 respostas de celular em 30 dias,
+**zero** têm `userId`.
+
+O marcador não mentia, mas escondia a única coisa que se sabe: **o meio**. E
+faria isso justamente onde mais aparece — na Tupã são 11.681 respostas pelo
+aparelho contra 15 pelo CRM.
+
+`actionOrigin` carrega isso até o evento. **Não é palpite sobre quem foi, é o
+que se sabe:**
+
+| Origem | O que a conversa escreve |
+|---|---|
+| `phone` | "Atendimento aceito pelo celular", com ícone de aparelho |
+| `ai` | "O agente de IA finalizou o atendimento" |
+| `system` | "Atendimento encerrado automaticamente" |
+
+O vocabulário é o do `MessageAuthorBadge`, de propósito: duas escalas para a
+mesma coisa se contradiriam, e o atendente veria "pelo celular" num balão e
+outra coisa no marcador logo acima.
+
+**O ícone da origem só vence quando não há pessoa a creditar.** Havendo nome, o
+que importa é o que aconteceu, não por onde.
+
+### Detalhes que não são preferência
+
+- **O registrador NUNCA lança.** Ele roda no meio de transferir, finalizar e
+  arrastar card: um erro ao ANOTAR o que aconteceu não pode desfazer o que
+  aconteceu. Falhando, sobra uma linha no log — o inverso trocaria um registro
+  perdido por um botão que não funciona.
+- **Sem socket, o evento continua gravado.** Script de linha de comando não tem
+  `getIO()` inicializado, e quem estiver com a tela aberta vê no F5. Mesma
+  armadilha já documentada nos scripts de reclassificação.
+- **Autor NULO é caso normal e frequente** — fechamento por inatividade,
+  automação do Kanban e API externa não têm pessoa por trás.
+- **Quem MOVEU não é nenhum dos dois lados numa transferência**: o supervisor
+  passa o atendimento de uma pessoa para outra. Creditar ao destinatário faria
+  a conversa dizer que ele pegou o ticket sozinho. Tem teste.
+- **A rota de eventos NÃO pagina.** Os acontecimentos de um atendimento se
+  contam nos dedos, enquanto as mensagens chegam aos milhares; casar duas
+  paginações para intercalar por data seria trabalho para um problema que não
+  existe.
+- **Marcador anterior à primeira mensagem carregada só aparece quando não há
+  mais páginas.** Com conversa faltando acima, ele se empilharia no topo da
+  tela longe do trecho a que pertence — o aceite apareceria antes da mensagem
+  que o motivou. É a mesma paginação de 20 da seção logo abaixo.
+- **Tipo desconhecido não vira chip vazio**: um CRM mais novo que o painel pode
+  gravar um evento que a tela ainda não sabe escrever.
+- **A FK do ticket é CASCADE**: evento de atendimento apagado não descreve mais
+  nada, e o `DELETE /tickets/:id` existe no menu do próprio ticket.
+
+### A linha do tempo COMEÇA no deploy
+
+Não há como reconstruir o que não foi gravado, e inventar evento a partir do
+estado atual afirmaria uma hora que ninguém conhece. Atendimento anterior a
+2026-08-21 aparece sem movimentação — mesma régua do `Messages.origin` nulo.
+
+Schema provado contra a produção em transação revertida antes do deploy.
+Medido nos 10 primeiros minutos no ar: **19 eventos** — aceites com nome
+(Jamili, Nathalye), finalizações com o motivo copiado ("1 - Venda concluída /
+Serviço futuro") e cartões entrando na coluna Suporte.
+
+15 testes em `TicketEventServices/__tests__/` (5) e
+`TicketServices/__tests__/UpdateTicketService.linhaDoTempo.spec.ts` (10).
+
+**Os dois testes de Kanban passaram a mockar o registrador** pelo mesmo motivo
+que já mockavam o `EmitTicketUpdate`: ele fala com o socket, e o socket puxa a
+configuração de JWT, que não existe no ambiente de teste.
+
+---
+
 ## A conversa começava no meio quando cabia na tela (2026-08-21)
 
 `MessagesList` carrega **20 mensagens por vez**, e até aqui o **único** gatilho
