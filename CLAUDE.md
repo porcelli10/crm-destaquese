@@ -5826,6 +5826,36 @@ empresa 21 — **56.120 pelo celular** (eco da Coexistência), 90 pelo agente de
 IA e **67 digitadas no CRM**. Chamar alguém *dentro do CRM* só resolve se essa
 pessoa olhar o painel; é a mesma armadilha já anotada na Tupã.
 
+### Provado em produção, e como testar de novo
+
+Verificado em 2026-08-21 na Ritech: o Carlos viu a faixa na tela. O disparo
+foi pela **API externa**, sem se passar por nenhum usuário —
+`POST /api/kanban/move` com o token da CONEXÃO e `{ticketId, tagId}` move o
+card, a automação `on_enter` roda, e o popup sai para a sala do responsável.
+
+Use o contato **"⚪️ Cliente Teste"** (empresa 21, ticket 41343, encerrado
+desde fevereiro e sem dono): nenhum cliente real é tocado.
+
+**O agente de IA se pausa e marca o contato com a etiqueta "IA Pausada"** — ela
+aparece um segundo depois, porque o `ticket.assigned` manda o robô sair de
+cena. Em produção é o comportamento certo; num TESTE ele fica pausado até
+alguém encerrar ou devolver o atendimento. O desfazer é mandar o mesmo evento
+que o CRM mandaria:
+
+```bash
+curl -X POST "<url do AutomationWebhooks da empresa>" -H 'Content-Type: application/json' \
+  -d '{"event":"ticket.closed","number":"<telefone>","ticketId":<id>,"companyId":<id>}'
+# responde: {"acao":"retomar","pausado":false} — e o agente tira a etiqueta sozinho
+```
+
+Se um contato REAL "parar de receber resposta do agente" logo depois de uma
+transferência, é isto — e a saída é finalizar ou devolver o atendimento.
+
+**Duas coisas que não são código e derrubam o teste:** o responsável escolhido
+na automação precisa estar com o painel ABERTO (o aviso é ao vivo, não fica
+guardado — `Users.online` responde isso), e a aba dele precisa ter o código do
+deploy em que o popup entrou.
+
 21 testes em `TicketServices/__tests__/NotificarAtribuicaoService.spec.ts` (8),
 `KanbanAutomationServices/__tests__/ExecuteAutomationActionsService.assignUser.spec.ts`
 (8) e `TicketServices/__tests__/UpdateTicketService.aviso.spec.ts` (5).
