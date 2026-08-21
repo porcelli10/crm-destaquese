@@ -55,7 +55,7 @@ Cuidado: a pasta é `atendimento_destaque_se`, mas os serviços e imagens Docker
 
 | Coisa | Nome real |
 |---|---|
-| Serviços Swarm | `crm-destaquese_backend`, `crm-destaquese_frontend`, `crm-destaquese_postgres`, `crm-destaquese_redis` |
+| Serviços Swarm | `crm-destaquese_backend`, `crm-destaquese_frontend`, `crm-destaquese_postgres`, `crm-destaquese_redis`, `crm-destaquese_transcricao` |
 | Imagens | `crm-destaquese-backend:latest`, `crm-destaquese-frontend:latest` |
 | Stack file | `/opt/atendimento_destaque_se/stack-crm-destaquese.yml` |
 | Traefik | `/etc/easypanel/traefik/config/crm-destaquese.yaml` |
@@ -1803,6 +1803,52 @@ inteiro.
 
 O `TicketsAdvanced` (mobile) usa o mesmo `#open` para mostrar a conversa, e não
 foi tocado.
+
+---
+
+## Marcar o atendimento como não lido (2026-08-21)
+
+Item **"Marcar como não lida"** no menu ⋮ da conversa. O atendimento volta para
+a lista com o contador, para quem leu e não pode tratar agora.
+`services/TicketServices/MarcarComoNaoLidoService.ts`,
+`POST /tickets/:ticketId/unread`.
+
+### Marcar SAI da conversa, e isso não é enfeite
+
+**Abrir a conversa zera o contador**: o `GET /messages/:ticketId` chama o
+`SetTicketMessagesAsRead`. Ficando na tela, a próxima carga da conversa
+desfaria a marcação e o botão pareceria não funcionar. Por isso o item marca e
+volta para `/tickets` — que é também o que o WhatsApp faz.
+
+Pelo mesmo motivo, reabrir o atendimento zera de novo. É o comportamento
+esperado, não defeito.
+
+### O contador é RECONTADO, não cravado em 1
+
+Conta as mensagens do cliente que chegaram **depois da última resposta nossa** —
+o número que estava lá antes de alguém abrir a conversa. Numa conversa em que o
+cliente mandou seis mensagens seguidas, marcar "1" faria o atendente achar que
+perdeu só a última.
+
+Com piso de 1: zero devolveria a lista exatamente como estava, e o clique
+pareceria não ter feito nada.
+
+### `Messages.read` NÃO é tocado
+
+Aquela coluna alimenta o `chatModify({ markRead })` do Baileys — ela diz ao
+WhatsApp **do cliente** que a mensagem foi vista. Desmarcá-la aqui tentaria
+"des-ler" no aparelho dele, que não é o que se quer: **o não lido é um lembrete
+nosso, interno**.
+
+### Detalhes
+
+- **Só em atendimento aberto.** Num encerrado o contador não devolve nada para
+  ninguém tratar.
+- **Reusa o `EmitTicketUpdate`**, então a lista de todo mundo reflete na hora —
+  o reducer da tela substitui o ticket inteiro e o badge acompanha.
+- **Fica no menu ⋮ e não no card**, por decisão de 2026-08-21: o card já tem
+  Aceitar e Finalizar disputando espaço, e o hábito coberto é o de quem abriu,
+  leu e quer voltar depois.
 
 ---
 
@@ -4303,6 +4349,109 @@ painel da IBTECH, todos com o corpo vazio, todos com `-voz.ogg` no arquivo (a
 conversão para nota de voz seguiu intacta).
 
 12 testes no total naquele arquivo.
+
+---
+
+## Transcrever áudio, rodando na PRÓPRIA VPS (2026-08-21)
+
+Botão **"Transcrever áudio"** embaixo do player, na conversa. O texto fica
+guardado na mensagem e aparece para quem mais estiver com aquele atendimento
+aberto.
+
+- Serviço próprio: **`crm-destaquese_transcricao`** (pasta `transcricao/` no
+  repositório) — Python + `faster-whisper`, modelo **`medium`**.
+- Backend: `services/TranscricaoServices/TranscreverAudioService.ts`,
+  `POST /messages/:messageId/transcription` e
+  `GET /messages-transcription/config`.
+- Tela: `components/AudioTranscription`.
+- Colunas `Messages.transcription` (TEXT) e `Messages.transcriptionStatus`.
+
+### Por que LOCAL, e não a API paga
+
+Medido em 2026-08-21 com áudios reais dos clientes, **antes** de escolher: o
+`large-v3` rodado na VPS — que é o **mesmo modelo** que OpenAI e Groq vendem —
+não transcreveu melhor que o `medium`. Pagar (~R$ 32/mês na OpenAI, ~R$ 4 no
+Groq) não compraria qualidade, e mandaria o áudio do cliente para um terceiro.
+
+A VPS aguenta com folga: 8 vCPUs, carga **0,27** e 23 GB livres no dia da
+medição. Custo real por áudio, com o modelo já carregado: **~4 s**.
+
+| | |
+|---|---|
+| Áudios recebidos | 147/dia (4.423 em 30 dias) |
+| Duração média | 13,3 s |
+| Onde mais chega | IBTECH 1.488 · Heisentech 835 · Ótica Ipês 586 |
+
+### Sob demanda, não automático
+
+Decisão do Fabio. São 147 áudios por dia e a maioria nunca precisa ser lida;
+transcrever custa CPU da mesma máquina que roda o CRM. Quem precisa do texto
+pede.
+
+### O que os testes obrigaram a codificar
+
+- **SEM `initial_prompt`.** Dar o vocabulário do negócio ao modelo parecia a
+  melhoria óbvia — e o resultado foi ele devolver o **próprio prompt** como se
+  fosse fala do cliente ("Fala-se de conserto, tecnica de celulares em
+  Manaus"). Inventar uma frase que ninguém disse é pior do que errar um nome.
+- **COM `vad_filter`.** Corta o silêncio antes de transcrever; sem ele o
+  Whisper inventa texto em trecho mudo — o modo mais caro de errar, porque a
+  frase inventada parece legítima.
+
+### O limite, que é do material e não da configuração
+
+Em áudio curto, com gíria regional e ruído, ele erra: nos testes "Camila" virou
+**"câmera"** duas vezes, e o `large-v3` chegou a inventar "Fahel Acaminas".
+
+Em áudio de cliente explicando um problema, sai limpo — e acerta até código de
+modelo ("já chegou a outra, a do **A03**"). **Serve para saber do que o cliente
+falou, não como registro literal**; número de série e endereço ainda precisam
+ser ouvidos.
+
+Por isso a tela escreve **"transcrição automática — pode conter erros"** junto
+do texto, e não num tooltip: quem lê precisa saber disso no mesmo instante em
+que lê. **Nenhuma regra do sistema olha esse campo** para decidir coisa alguma.
+
+### Detalhes que não são preferência
+
+- **O áudio NÃO trafega.** O container enxerga a mesma pasta de mídia do
+  backend, montada **somente leitura**, e recebe só o NOME do arquivo — passado
+  por `basename`, senão um valor estranho no banco escaparia da pasta. Somente
+  leitura porque ali mora toda a mídia do CRM, e ela já custou 4.792 arquivos
+  uma vez.
+- **Não entra na rede do Traefik.** É serviço interno: só o backend fala com
+  ele, e ele não fica exposto na internet.
+- **O modelo entra NA IMAGEM** (por isso ela tem 4,4 GB). Baixado no primeiro
+  pedido, quem clicasse primeiro esperaria 1,5 GB sem entender por quê — e o
+  serviço passaria a depender do Hugging Face estar no ar para funcionar.
+- **Uma transcrição por vez** (trava no serviço). O modelo já usa várias
+  threads; N pedidos em paralelo deixariam todos lentos — inclusive o backend e
+  o banco, que moram na mesma máquina.
+- **4 das 8 vCPUs** (`THREADS`), pelo mesmo motivo.
+- **Dois campos, não um.** `transcription` nula não distingue "ninguém pediu"
+  de "não há fala": sem o status, a tela ofereceria o botão de novo num áudio
+  que já se sabe ser silêncio.
+- **É cache:** áudio já transcrito devolve o texto guardado, sem gastar CPU
+  para produzir o mesmo resultado.
+- **Sem o `TRANSCRICAO_URL` configurado o botão não existe**, em vez de falhar
+  no clique — mesma régua da Agenda do Google e do Instagram.
+- **Áudio sem fala reconhecida é `vazia`, não falha.** A diferença importa:
+  falha convida a tentar de novo, silêncio não.
+- **Arquivo que sumiu do servidor diz que sumiu** (`sem_arquivo`). Não é caso
+  raro — 94,7% da mídia anterior ao bind mount de 2026-08-14 se perdeu.
+
+### Para subir de novo (ou numa VPS nova)
+
+```bash
+cd /opt/atendimento_destaque_se
+docker build -t crm-destaquese-transcricao:latest -f transcricao/Dockerfile transcricao/
+docker stack deploy -c stack-crm-destaquese.yml crm-destaquese   # cria o serviço
+docker service update --force crm-destaquese_backend             # pega a IMAGEM
+```
+
+O build baixa o modelo e demora; **o `pip install` precisa de `requests`
+explícito** — o `faster-whisper` 1.0.3 o importa em `utils.py` e não o declara
+como dependência, e sem ele o build morre no fim, na hora de baixar o modelo.
 
 ---
 
@@ -6831,6 +6980,8 @@ Arquivo em `/opt/atendimento_destaque_se/**stack-crm-destaquese.yml**` (não `st
 - `crm-destaquese_redis` — Redis 7
 - `crm-destaquese_backend` — API (porta 3000)
 - `crm-destaquese_frontend` — React (porta 3001)
+- `crm-destaquese_transcricao` — transcrição de áudio (porta 8000, **interna**:
+  não passa pelo Traefik e não é acessível de fora)
 
 Roteamento via Traefik: `/etc/easypanel/traefik/config/crm-destaquese.yaml`
 - `atende.destaqueseagora.com.br` → `crm-destaquese_frontend:3001`
