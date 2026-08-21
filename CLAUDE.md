@@ -4057,6 +4057,83 @@ download automático, o ícone e a transcrição. O formato é o que manda.
 ffmpeg **produziu de verdade** (sonda o arquivo e procura `opus` e `mono`), não
 os argumentos que passamos.
 
+### E o nome do arquivo aparecia embaixo do player (2026-08-21)
+
+`audio-record-site-1787325912531.mp3` escrito sob o áudio, no balão — e, pior,
+como **prévia da conversa na lista de atendimentos**. Levantado por um print do
+Fabio.
+
+Medido antes de mexer: **212 mensagens** em 4 empresas e **39 cards**, todas a
+partir de **18/08** — a data não é coincidência, é o dia em que o áudio do
+painel passou a funcionar (as duas subseções acima). O defeito nasceu junto com
+a funcionalidade.
+
+#### A causa era a LEGENDA, não o fallback
+
+A primeira correção mexeu em `bodyMessage || media.originalname` nos senders —
+certa como regra, errada no alvo. O nome nunca chegava ao fallback: o painel o
+mandava **como legenda**, e legenda vence, corretamente.
+
+```js
+const filename = `audio-record-site-${new Date().getTime()}.mp3`;
+formData.append("medias", blob, filename);
+formData.append("body", filename);   // <- a causa
+```
+
+**Isso só apareceu porque foi conferido depois do deploy.** Com o backend já
+corrigido no ar, **17 mensagens novas** continuaram com o nome, a última uma
+hora depois — foi esse número que obrigou a procurar em outro lugar. Sem a
+conferência, a correção teria sido dada como feita.
+
+O nome do arquivo é a **convenção** que diz ao servidor que o áudio foi falado
+no painel (`ehGravacaoDoPainel`), e é por ela que ele vira nota de voz. Ele
+precisa ir no arquivo, e só nele.
+
+#### As três peças, e nenhuma substitui a outra
+
+| Onde | O que faz |
+|---|---|
+| `MessageInputCustom.handleUploadAudio` | para de mandar o nome como legenda |
+| `corpoDaMidia`, nos senders | sem legenda, gravação do painel não usa o nome |
+| `corpoDaMidia`, a guarda | legenda **igual** ao nome do arquivo não vira texto |
+
+Sem a do backend, tirar o `body` faria o fallback gravar o nome do mesmo jeito.
+Sem a do frontend, a legenda vence e nada muda. **E a guarda existe porque aba
+aberta não recarrega sozinha**: o navegador do atendente fica dias com o bundle
+antigo, e sem ela a correção só valeria para quem desse F5 — o nome
+continuaria aparecendo em algumas conversas, sem ninguém entender por quê.
+
+A guarda só dispara quando a legenda é EXATAMENTE o nome do arquivo; quem
+digitou uma legenda de verdade continua sendo respeitado.
+
+#### Vazio, e não um rótulo inventado
+
+É o que o áudio **recebido** já produz: conferido, **153 atendimentos** cujo
+último evento é um áudio do cliente estão com o card em branco. Um "Áudio" só
+do lado enviado faria a mesma coisa aparecer de dois jeitos na mesma lista.
+
+**Arquivo anexado pelo clipe continua mostrando o nome**, e de propósito:
+"orcamento.pdf" diz alguma coisa no balão e no card. O `handleUploadMedia` não
+foi tocado — o defeito era o nome técnico que o gravador inventa, não a ideia
+de mostrar o nome de um arquivo que a pessoa escolheu.
+
+De passagem, o mesmo padrão foi corrigido no **Instagram**. Lá o corpo do anexo
+**não** leva a legenda: ela vai como mensagem separada, e passá-la aos dois a
+faria aparecer duas vezes na conversa.
+
+#### O histórico foi limpo
+
+235 mensagens e 50 cards, em duas passadas (a segunda pegou o que entrou
+durante a investigação). Conferido antes: **todas** tinham o corpo exatamente
+no padrão `^audio-record-site-[0-9]+\.(mp3|ogg)$`, sem legenda misturada — não
+havia informação a perder, e o arquivo continua no `mediaUrl`.
+
+Provado com tráfego real depois do deploy: **7 áudios seguidos** gravados no
+painel da IBTECH, todos com o corpo vazio, todos com `-voz.ogg` no arquivo (a
+conversão para nota de voz seguiu intacta).
+
+12 testes no total naquele arquivo.
+
 ---
 
 ## Quem respondeu cada mensagem (2026-08-07)
