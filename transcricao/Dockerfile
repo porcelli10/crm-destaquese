@@ -16,8 +16,12 @@ RUN apt-get update \
   && apt-get install -y --no-install-recommends ffmpeg \
   && rm -rf /var/lib/apt/lists/*
 
+# `requests` explicito: o faster-whisper 1.0.3 o IMPORTA em utils.py mas nao o
+# declara como dependencia, e o build morre com ModuleNotFoundError na hora de
+# baixar o modelo.
 RUN pip install --no-cache-dir \
       faster-whisper==1.0.3 \
+      requests==2.32.3 \
       fastapi==0.115.0 \
       "uvicorn[standard]==0.30.6"
 
