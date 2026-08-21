@@ -139,6 +139,23 @@ describe("o texto da mensagem de mídia", () => {
     );
   });
 
+  /*
+   * O painel ANTIGO mandava o nome do arquivo como legenda, e era essa a causa
+   * real do defeito. O bundle foi corrigido, mas a aba aberta do atendente
+   * pode ficar dias sem recarregar — sem esta guarda a correção só valeria
+   * para quem desse F5.
+   */
+  it("legenda que é o próprio nome do arquivo não vira texto", () => {
+    const nome = "audio-record-site-1787325912531.mp3";
+    expect(corpoDaMidia(nome, nome)).toBe("");
+  });
+
+  it("mas uma legenda de verdade continua valendo", () => {
+    expect(
+      corpoDaMidia("ouve isso", "audio-record-site-1787325912531.mp3")
+    ).toBe("ouve isso");
+  });
+
   it("sem nome nenhum devolve vazio, nunca undefined", () => {
     expect(corpoDaMidia(undefined, undefined)).toBe("");
   });

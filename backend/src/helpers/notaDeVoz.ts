@@ -62,8 +62,25 @@ export const corpoDaMidia = (
   legenda?: string,
   nomeOriginal?: string
 ): string => {
+  const ehGravacao = ehGravacaoDoPainel(nomeOriginal);
+
+  /*
+   * O painel MANDAVA o nome do arquivo como legenda (`formData.append("body",
+   * filename)`), e era essa a causa real: legenda vence o nome, então tratar
+   * só o fallback não mudava nada. Corrigido no frontend em 2026-08-21.
+   *
+   * A guarda fica porque o navegador do atendente pode estar com o bundle
+   * antigo por dias — aba aberta não recarrega sozinha. Sem ela, a correção só
+   * valeria para quem desse F5, e o defeito continuaria aparecendo sem
+   * ninguém entender por quê.
+   *
+   * Só quando a legenda é EXATAMENTE o nome do arquivo: quem digitou uma
+   * legenda de verdade continua sendo respeitado.
+   */
+  if (ehGravacao && legenda === nomeOriginal) return "";
+
   if (legenda) return legenda;
-  return ehGravacaoDoPainel(nomeOriginal) ? "" : nomeOriginal || "";
+  return ehGravacao ? "" : nomeOriginal || "";
 };
 
 /**
