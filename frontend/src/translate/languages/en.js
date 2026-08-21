@@ -1556,6 +1556,7 @@ const messages = {
 				success: "File list saved successfully!",
 			},
 			ticketOptionsMenu: {
+					markAsUnread: "Mark as unread",
 				schedule: "Schedule",
 				delete: "Delete",
 				transfer: "Transfer",

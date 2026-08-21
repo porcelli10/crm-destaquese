@@ -62,6 +62,33 @@ const MaskedTextField = ({ field, form, ...props }) => {
 	);
 };
 
+const DDI_BRASIL = "55";
+
+/**
+ * Deixa o número pronto para o WhatsApp: só dígitos, começando em 55.
+ *
+ * O campo nasce com o "55" preenchido, mas isso sozinho não basta — quem COLA
+ * um número por cima apaga o prefixo sem perceber, e é justamente o caso mais
+ * comum (o número vem de outro lugar pela área de transferência). Contato
+ * gravado sem o DDI não recebe mensagem, e o defeito só aparece no primeiro
+ * envio, longe de quem cadastrou.
+ *
+ * **Só acrescenta o 55 em número com CARA de brasileiro** — 10 dígitos (fixo
+ * ou celular antigo) ou 11 (celular com o 9). Número mais curto é digitação
+ * pela metade e mais longo já tem DDI de algum país; carimbar 55 nos dois
+ * inventaria um telefone que não existe.
+ *
+ * O 9º dígito NÃO é mexido aqui: quem trata as duas grafias é o
+ * `helpers/numeroBrasileiro` do backend, e uma segunda régua divergiria dele.
+ */
+export const comDdiDoBrasil = (valor) => {
+  const digitos = String(valor || "").replace(/\D/g, "");
+  if (!digitos) return "";
+  if (digitos.startsWith(DDI_BRASIL)) return digitos;
+  if (digitos.length === 10 || digitos.length === 11) return DDI_BRASIL + digitos;
+  return digitos;
+};
+
 const ContactSchema = Yup.object().shape({
 	name: Yup.string()
 		.min(2, i18n.t("contactModal.formErrors.name.short"))
@@ -77,9 +104,11 @@ const ContactModal = ({ open, onClose, contactId, initialValues, onSave }) => {
 	const classes = useStyles();
 	const isMounted = useRef(true);
 
+	// No CADASTRO o campo já vem com o DDI; na EDIÇÃO fica vazio até o contato
+	// chegar do servidor, senão o "55" pisca no lugar do número real.
 	const initialState = {
 		name: "",
-		number: "",
+		number: contactId ? "" : DDI_BRASIL,
 		email: "",
 	};
 
@@ -124,12 +153,13 @@ const ContactModal = ({ open, onClose, contactId, initialValues, onSave }) => {
 	};
 
 	const handleSaveContact = async values => {
+		const dados = { ...values, number: comDdiDoBrasil(values.number) };
 		try {
 			if (contactId) {
-				await api.put(`/contacts/${contactId}`, values);
+				await api.put(`/contacts/${contactId}`, dados);
 				handleClose();
 			} else {
-				const { data } = await api.post("/contacts", values);
+				const { data } = await api.post("/contacts", dados);
 				if (onSave) {
 					onSave(data);
 				}

@@ -6,6 +6,7 @@ import TicketOrigin from "../models/TicketOrigin";
 import resumoDoAnuncio from "../helpers/resumoDoAnuncio";
 import GerarPdfDaConversaService from "../services/TicketServices/GerarPdfDaConversaService";
 import ListTicketEventsService from "../services/TicketEventServices/ListTicketEventsService";
+import MarcarComoNaoLidoService from "../services/TicketServices/MarcarComoNaoLidoService";
 
 import CreateTicketService from "../services/TicketServices/CreateTicketService";
 import DeleteTicketService from "../services/TicketServices/DeleteTicketService";
@@ -202,6 +203,24 @@ export const setKanbanValue = async (
  * `tagId: null` tira o card do funil — é o equivalente a arrastar para
  * "Aberto" no Kanban, onde a primeira coluna não é uma tag de verdade.
  */
+/**
+ * Devolve o atendimento à lista como não lido.
+ *
+ * Quem enxerga o atendimento pode marcá-lo: é um lembrete de quem está lendo,
+ * e a régua é a mesma de abrir a conversa.
+ */
+export const marcarComoNaoLido = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  const { ticketId } = req.params;
+  const { companyId } = req.user;
+
+  const ticket = await MarcarComoNaoLidoService({ ticketId, companyId });
+
+  return res.status(200).json({ unreadMessages: ticket.unreadMessages });
+};
+
 /** A linha do tempo do atendimento: o que aconteceu com ele, além das mensagens. */
 export const events = async (
   req: Request,

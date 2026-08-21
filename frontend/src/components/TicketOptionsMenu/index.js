@@ -1,4 +1,5 @@
 import React, { useContext, useEffect, useRef, useState } from "react";
+import { useHistory } from "react-router-dom";
 
 import MenuItem from "@material-ui/core/MenuItem";
 import Menu from "@material-ui/core/Menu";
@@ -21,6 +22,7 @@ const TicketOptionsMenu = ({ ticket, menuOpen, handleClose, anchorEl }) => {
 	const [exportarPdfOpen, setExportarPdfOpen] = useState(false);
 	const isMounted = useRef(true);
 	const { user } = useContext(AuthContext);
+	const history = useHistory();
 
 	const [scheduleModalOpen, setScheduleModalOpen] = useState(false);
 	const [contactId, setContactId] = useState(null);
@@ -48,6 +50,24 @@ const TicketOptionsMenu = ({ ticket, menuOpen, handleClose, anchorEl }) => {
 	const handleOpenTransferModal = e => {
 		setTransferTicketModalOpen(true);
 		handleClose();
+	};
+
+	/*
+	 * Devolve o atendimento à lista como não lido e SAI da conversa.
+	 *
+	 * Sair não é enfeite: abrir a conversa zera o contador (o `GET /messages`
+	 * chama o `SetTicketMessagesAsRead`). Ficando aqui, a próxima carga da
+	 * conversa desfaria a marcação e o botão pareceria não ter funcionado.
+	 * É também o que o WhatsApp faz.
+	 */
+	const handleMarcarComoNaoLido = async () => {
+		try {
+			await api.post(`/tickets/${ticket.id}/unread`);
+			handleClose();
+			history.push("/tickets");
+		} catch (err) {
+			toastError(err);
+		}
 	};
 
 	const handleOpenExportarPdf = () => {
@@ -110,6 +130,16 @@ const TicketOptionsMenu = ({ ticket, menuOpen, handleClose, anchorEl }) => {
 				{ticket.status !== "closed" && (
 					<MenuItem onClick={handleOpenTransferModal}>
 						{i18n.t("ticketOptionsMenu.transfer")}
+					</MenuItem>
+				)}
+				{/*
+				  * Marcar como não lida é um lembrete de "volto nisso": só faz
+				  * sentido em atendimento que ainda está aberto. Num encerrado,
+				  * o contador não devolve nada para ninguém tratar.
+				  */}
+				{ticket.status !== "closed" && (
+					<MenuItem onClick={handleMarcarComoNaoLido}>
+						{i18n.t("ticketOptionsMenu.markAsUnread")}
 					</MenuItem>
 				)}
 				{/*

@@ -1537,6 +1537,79 @@ Agenda herdar Gmail e Drive em 2026-08-03.
 
 ---
 
+## A tela branca depois do deploy (2026-08-21)
+
+`components/ChunkErrorBoundary`, montado em `routes/index.js` logo dentro do
+`BrowserRouter`. O projeto **não tinha error boundary nenhum** — conferido:
+zero `componentDidCatch` em todo o frontend.
+
+### O que produzia a tela branca
+
+As 42 telas internas entram por `lazy`, e o nome de cada arquivo leva um hash
+que **muda a cada deploy**. A aba que já estava aberta continua pedindo os
+nomes velhos — e o `serve -s`, que é quem serve o build, **não responde 404
+para arquivo inexistente: responde 200 com o `index.html`**. Medido em
+2026-08-21, minutos depois de um deploy:
+
+```
+main.606b9ff9.chunk.js (build anterior) → 200  text/html                 7.799 bytes
+main.82940c48.chunk.js (build atual)    → 200  application/javascript  222.830 bytes
+```
+
+O webpack busca o chunk por `<script>`; o navegador recebe HTML, o script não
+registra o chunk, e a promessa do `lazy` rejeita com `ChunkLoadError`. Sem
+limite de erro, o React desmontava a árvore inteira e sobrava a tela branca —
+sem nada que a pessoa pudesse fazer além de descobrir sozinha o Ctrl+Shift+R.
+
+**Não é cache mal configurado.** O `index.html` já vai com `Cache-Control:
+no-cache` e os assets com `immutable`, que é o certo — por isso um F5 comum
+resolve. O que quebra é a aba que ficou aberta atravessando o deploy.
+
+### Duas reações, porque são dois problemas
+
+| | |
+|---|---|
+| Arquivo que sumiu (deploy novo) | **recarrega sozinho** — é recuperável, e o reload traz o `index.html` novo |
+| Qualquer outro erro | **não recarrega**: mostra o que houve e deixa o botão com a pessoa |
+
+Recarregar em erro genérico seria um laço com cara de piscada, e a pessoa nunca
+veria a mensagem que explica o problema. Por isso `ehFalhaDeChunk` é uma régua
+**apertada**: o `name === "ChunkLoadError"` e as mensagens de "Loading chunk".
+
+### A trava do reload é UMA, compartilhada com o socket
+
+`helpers/recarregarUmaVez` foi **extraído** do `SocketContext`, que já
+recarregava a página por outro motivo (token vencido na reconexão). Duas travas
+separadas se ignorariam, e dois motivos de recarga na mesma janela produziriam
+justamente o laço que cada uma sozinha evita.
+
+São duas travas dentro dele, e a segunda é a que importa: a variável de módulo
+morre no reload, e o `sessionStorage` (30s) é o que corta o ciclo entre um
+carregamento e o seguinte — a forma que o laço tomou em 2026-08-20. **A chave
+continua se chamando `socketRecarregouEm`**, nome histórico mantido de
+propósito: trocá-lo abriria uma janela em que a aba velha e a nova não se
+enxergam.
+
+`recarregarUmaVez` agora devolve `true` só quando a recarga foi mesmo
+agendada. Sem isso, uma recarga suprimida pela trava deixaria a tela dizendo
+"Atualizando o painel…" para sempre, e sem o botão.
+
+### Onde ele fica, e por quê
+
+Dentro do `BrowserRouter` e por FORA do `AuthProvider`: ele precisa cobrir os
+**dois** `Suspense` — o de fora (telas públicas) e o de dentro (a navegação do
+app) —, que é de onde o erro sobe. Um limite abaixo deles não veria nada. E
+fica dentro dos `ThemeProvider` (o `App` os monta em volta de `<Routes />`),
+então a tela de recuperação nasce no modo certo, claro ou escuro.
+
+A mensagem técnica do erro vai **à vista** na tela, em fonte monoespaçada: é
+ela que a pessoa copia para contar o que houve, e sem ela o relato vira "deu
+erro". A pilha inteira continua indo para o console.
+
+Sem teste: o frontend não tem infraestrutura de teste neste projeto.
+
+---
+
 ## O botão Novo: sem fila, e abre o que já existe (2026-08-21)
 
 `components/NewTicketModal`, o modal do botão **Novo** da lista de
@@ -1604,6 +1677,31 @@ Hoje o `catch` mostra o motivo e **mantém o modal aberto**.
 - Saíram junto o `<ShowTicketOpen>` comentado (o componente **não existe** no
   projeto) e as chaves `newTicketModal.selectQueue` e `searchQueueError`, que
   ficaram sem leitor nos três idiomas.
+
+### O contato novo nasce com o 55
+
+`components/ContactModal` — o modal que o "Adicionar «nome»" do Novo abre, e
+o mesmo do cadastro pela tela de Contatos. No CADASTRO o campo de telefone já
+vem com **55**; na EDIÇÃO ele fica vazio até o contato chegar do servidor,
+senão o "55" pisca no lugar do número real.
+
+**Preencher o campo não basta, e é por isso que existe `comDdiDoBrasil`.** Quem
+COLA um número por cima apaga o prefixo sem perceber — e colar é o caso mais
+comum, porque o número vem de outro lugar. Contato gravado sem DDI não recebe
+mensagem, e o defeito só aparece no primeiro envio, longe de quem cadastrou.
+
+A regra só acrescenta o 55 em número com **cara de brasileiro**: 10 dígitos
+(fixo ou celular antigo) ou 11 (celular com o 9). Mais curto é digitação pela
+metade; mais longo já tem DDI de algum país. Carimbar 55 nos dois inventaria um
+telefone que não existe.
+
+**O 9º dígito não é tocado aqui.** Quem trata as duas grafias é o
+`helpers/numeroBrasileiro` do backend, e uma segunda régua divergiria dele —
+foi esse defeito que obrigou a mesclar 43 contatos à mão em 2026-07-17.
+
+O `SendTemplateModal` também aceita número digitado e **não** passa por isto
+ainda; se um contato criado por lá aparecer sem DDI, é o mesmo conserto, com o
+helper já exportado.
 
 7 testes em `TicketServices/__tests__/CreateTicketService.spec.ts`.
 

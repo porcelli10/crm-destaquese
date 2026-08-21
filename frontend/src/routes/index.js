@@ -4,6 +4,7 @@ import { ToastContainer } from "react-toastify";
 
 import LoggedInLayout from "../layout";
 import BackdropLoading from "../components/BackdropLoading";
+import ChunkErrorBoundary from "../components/ChunkErrorBoundary";
 import ContentLoading from "../components/ContentLoading";
 import { AuthProvider } from "../context/Auth/AuthContext";
 import { TicketsContextProvider } from "../context/Tickets/TicketsContext";
@@ -85,6 +86,13 @@ const Routes = () => {
 
   return (
     <BrowserRouter>
+      {/* O limite fica aqui, e não dentro do layout, porque ele precisa cobrir
+          os DOIS Suspense — o de fora (telas públicas) e o de dentro (a
+          navegação do app). É de um deles que o erro de chunk sobe, e um
+          limite abaixo deles não veria nada. Fica dentro dos ThemeProviders
+          (o App os monta em volta de <Routes />), então a tela de recuperação
+          nasce no modo certo, claro ou escuro. */}
+      <ChunkErrorBoundary>
       <AuthProvider>
         <TicketsContextProvider>
           {/* Suspense de fora: vale só para as telas públicas (cadastro e
@@ -274,6 +282,7 @@ const Routes = () => {
           <ToastContainer autoClose={3000} />
         </TicketsContextProvider>
       </AuthProvider>
+      </ChunkErrorBoundary>
     </BrowserRouter>
   );
 };

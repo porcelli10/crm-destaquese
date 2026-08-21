@@ -1583,6 +1583,7 @@ const messages = {
         success: "Lista de arquivos salva com sucesso!",
       },
       ticketOptionsMenu: {
+          markAsUnread: "Marcar como não lida",
         schedule: "Agendamento",
         delete: "Deletar",
         transfer: "Transferir",

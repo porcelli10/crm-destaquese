@@ -1520,6 +1520,7 @@ const messages = {
         success: "¡Lista de archivos guardada con éxito!",
       },
       ticketOptionsMenu: {
+          markAsUnread: "Marcar como no leída",
         schedule: "Programación",
         delete: "Eliminar",
         transfer: "Transferir",

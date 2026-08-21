@@ -1,6 +1,7 @@
 import { createContext } from "react";
 import openSocket from "socket.io-client";
 import jwt from "jsonwebtoken";
+import recarregarUmaVez from "../../helpers/recarregarUmaVez";
 
 class ManagedSocket {
   constructor(socketManager) {
@@ -135,45 +136,15 @@ const SocketManager = {
   currentUserId: -1,
   currentSocket: null,
   socketReady: false,
-  jaRecarregou: false,
 
   /**
-   * Recarrega a página UMA vez.
-   *
-   * O caminho de recuperação é o próprio reload (ele refaz o login pelo refresh
-   * token). Sem trava, um token que não renova produz reload em laço — a tela
-   * pisca para sempre e fica pior do que congelada.
-   *
-   * **São duas travas, e a segunda é a que importa.** `jaRecarregou` é um campo
-   * do objeto: ele morre justamente no reload, então sozinho não impede nada
-   * entre um carregamento e o seguinte — que é a forma que o laço tomou em
-   * 2026-08-20. O `sessionStorage` sobrevive ao reload e é o que corta o ciclo:
-   * recarregou agora, não recarrega de novo nos próximos 30 segundos.
-   *
-   * Trinta segundos é folgado para o app subir e o axios renovar o token, e
-   * curto o bastante para não atrapalhar uma recuperação legítima mais tarde.
-   * `sessionStorage` e não `localStorage`: é estado desta aba, e duas abas
-   * abertas não devem travar uma à outra.
+   * Recarrega a página UMA vez. A regra e as duas travas moram em
+   * `helpers/recarregarUmaVez` — o error boundary precisa da MESMA janela por
+   * outro motivo (arquivo de tela que sumiu num deploy), e duas travas
+   * separadas se ignorariam, produzindo o laço que cada uma sozinha evita.
    */
   recarregarUmaVez: function(motivo) {
-    if (this.jaRecarregou) return;
-
-    try {
-      const ultimo = Number(sessionStorage.getItem("socketRecarregouEm")) || 0;
-      if (Date.now() - ultimo < 30 * 1000) {
-        console.warn("recarga suprimida (acabou de recarregar): " + motivo);
-        this.jaRecarregou = true;
-        return;
-      }
-      sessionStorage.setItem("socketRecarregouEm", String(Date.now()));
-    } catch (e) {
-      // sessionStorage bloqueado (aba anônima com restrição): sobra a trava de
-      // memória, que já era o comportamento anterior.
-    }
-
-    this.jaRecarregou = true;
-    console.warn("recarregando: " + motivo);
-    setTimeout(() => window.location.reload(), 1000);
+    recarregarUmaVez(motivo);
   },
 
   getSocket: function(companyId) {
