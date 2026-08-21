@@ -1537,6 +1537,78 @@ Agenda herdar Gmail e Drive em 2026-08-03.
 
 ---
 
+## O botão Novo: sem fila, e abre o que já existe (2026-08-21)
+
+`components/NewTicketModal`, o modal do botão **Novo** da lista de
+atendimentos (e o mesmo de Contatos e do FlowBuilder).
+
+### O campo de fila saiu
+
+Decisão do Fabio. Ele era um `Select` obrigatório e **sempre vazio**: a tabela
+`Queues` não tem uma linha no banco inteiro, porque nesta operação quem atende
+primeiro é o agente de IA e o ticket nasce sem fila. Pior, havia isto no
+começo do `handleSaveTicket`:
+
+```js
+if (selectedQueue === "" && user.profile !== 'admin') {   // saiu
+```
+
+Ou seja: **nenhum atendente conseguia criar atendimento pelo Novo** — só
+admin. É o mesmo defeito que o modal de transferência tinha até 2026-08-19, no
+mesmo formato (campo de fila obrigatório, sem fila cadastrada em lugar nenhum).
+
+O `queueId` continua no contrato do `CreateTicketService` — a API externa e
+outras telas podem mandar; o que parou de mandar foi o modal.
+
+### Contato que já tem atendimento aberto: abre, não recusa
+
+`CreateTicketService` chamava `CheckContactOpenTickets`, que lança
+`ERR_OTHER_OPEN_TICKET`. Agora ele **procura e devolve** o atendimento em
+aberto, e a tela navega para ele — o que o botão Novo quer dizer é "quero
+falar com esta pessoa", e a resposta certa, quando a conversa já existe, é
+abrir a conversa.
+
+**Nada é tocado no atendimento encontrado** — nem status, nem dono. Ele pode
+ser de outro atendente, e reatribuí-lo aqui roubaria a conversa de alguém por
+causa de um clique em Novo. Quem quer assumir usa o **Aceitar**.
+
+A régua da busca é a mesma que a guarda usava: **sem conexão escolhida procura
+em qualquer uma; com conexão, só naquela.** É o que permite, numa empresa de
+dois números (Ritech: Varejo e Atacado), a mesma pessoa ter conversa nos dois.
+
+**`CheckContactOpenTickets` NÃO foi alterado** — ele continua valendo no
+`UpdateTicketService`, que é outra pergunta (mover um atendimento para uma
+conexão onde o contato já tem outro em aberto). Mudar o helper mexeria nos dois
+de uma vez.
+
+### O `catch` fingia que o erro era um ticket
+
+```js
+const ticket = err.response.data.error;   // isto é uma STRING
+...
+onClose(ticket);                          // passada adiante como atendimento
+```
+
+O pai (`handleCloseOrOpenTicket`, idêntico nas três telas) só navega quando o
+objeto tem `uuid`. Com uma string, o efeito visível era **o modal fechar e nada
+acontecer** — e o ramo seguinte ainda leria `ticket.user.name` de uma string.
+Hoje o `catch` mostra o motivo e **mantém o modal aberto**.
+
+### Detalhes
+
+- **`jaExistia` é bandeira de RESPOSTA, não coluna** (`setDataValue`, o mesmo
+  recurso já usado para o referral e o próximo agendamento). Sem ela a tela
+  não teria como dizer que abriu em vez de criar, e quem clicou estranharia
+  encontrar mensagens antigas numa conversa que acabou de "criar".
+- **A busca ganhou `companyId`**, que a guarda não tinha.
+- Saíram junto o `<ShowTicketOpen>` comentado (o componente **não existe** no
+  projeto) e as chaves `newTicketModal.selectQueue` e `searchQueueError`, que
+  ficaram sem leitor nos três idiomas.
+
+7 testes em `TicketServices/__tests__/CreateTicketService.spec.ts`.
+
+---
+
 ## Aceitar um atendimento abre a conversa (2026-08-18)
 
 Clicar em **Aceitar** deixa o ticket aberto **e pronto para responder**: a

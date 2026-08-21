@@ -835,10 +835,8 @@ const messages = {
         title: "Criar Ticket",
         fieldLabel: "Digite para pesquisar o contato",
         add: "Adicionar",
-        searchQueueError:
-            "Ocorreu um erro inesperado ao tentar buscar as filas",
-        selectQueue: "Selecione uma fila",
         selectConection: "Selecione uma conexão",
+        alreadyOpen: "Este contato já tinha um atendimento aberto — abrindo ele.",
         buttons: {
           ok: "Salvar",
           cancel: "Cancelar",

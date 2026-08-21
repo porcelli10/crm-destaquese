@@ -1,5 +1,5 @@
 import AppError from "../../errors/AppError";
-import CheckContactOpenTickets from "../../helpers/CheckContactOpenTickets";
+import { Op } from "sequelize";
 import GetDefaultWhatsApp from "../../helpers/GetDefaultWhatsApp";
 import Ticket from "../../models/Ticket";
 import ShowContactService from "../ContactServices/ShowContactService";
@@ -38,7 +38,42 @@ const CreateTicketService = async ({
   if (!defaultWhatsapp)
     defaultWhatsapp = await GetDefaultWhatsApp(companyId);
 
-  await CheckContactOpenTickets(contactId, whatsappId);
+  /*
+   * Contato que JÁ TEM atendimento em aberto: devolve o que existe, em vez
+   * de recusar com `ERR_OTHER_OPEN_TICKET`.
+   *
+   * O que o botão Novo quer dizer é "quero falar com esta pessoa" — e a
+   * resposta certa para isso, quando a conversa já está aberta, é abrir a
+   * conversa. A recusa mandava o atendente procurar o contato na lista à mão
+   * para descobrir onde ele estava, e o caminho de erro do modal ainda
+   * passava a STRING do código de erro adiante como se fosse um ticket.
+   *
+   * **Nada é tocado no atendimento encontrado** — nem status, nem dono. Ele
+   * pode ser de outro atendente, e reatribuí-lo aqui seria roubar a conversa
+   * de alguém por causa de um clique em Novo. Quem quiser assumir usa o
+   * Aceitar, que é o botão que existe para isso.
+   *
+   * A régua da busca é a mesma que a guarda usava: **sem conexão escolhida,
+   * procura em qualquer uma; com conexão, só naquela.** É o que faz uma
+   * empresa de duas conexões (Varejo e Atacado) poder ter a mesma pessoa
+   * conversando nos dois números.
+   */
+  const emAberto = await Ticket.findOne({
+    where: {
+      contactId,
+      companyId,
+      status: { [Op.or]: ["open", "pending"] },
+      ...(whatsappId ? { whatsappId } : {})
+    },
+    include: ["contact", "queue"]
+  });
+
+  if (emAberto) {
+    // Bandeira só de resposta, para a tela poder dizer que ABRIU em vez de
+    // ter criado. Não é coluna: nada disso é gravado.
+    emAberto.setDataValue("jaExistia" as any, true);
+    return emAberto;
+  }
 
   const { isGroup } = await ShowContactService(contactId, companyId);
 

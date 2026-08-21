@@ -23,7 +23,6 @@ import {  WhatsApp } from "@material-ui/icons";
 import { Grid, ListItemText, MenuItem, Select } from "@material-ui/core";
 import Typography from "@material-ui/core/Typography";
 import { toast } from "react-toastify";
-//import ShowTicketOpen from "../ShowTicketOpenModal";
 
 const useStyles = makeStyles((theme) => ({
   online: {
@@ -47,18 +46,12 @@ const NewTicketModal = ({ modalOpen, onClose, initialContact }) => {
   const [loading, setLoading] = useState(false);
   const [searchParam, setSearchParam] = useState("");
   const [selectedContact, setSelectedContact] = useState(null);
-  const [selectedQueue, setSelectedQueue] = useState("");
   const [selectedWhatsapp, setSelectedWhatsapp] = useState("");
   const [newContact, setNewContact] = useState({});
   const [whatsapps, setWhatsapps] = useState([]);
-  const [queues, setQueues] = useState([]);
   const [contactModalOpen, setContactModalOpen] = useState(false);
   const { user } = useContext(AuthContext);
   const { companyId, whatsappId } = user;
-
-  const [ openAlert, setOpenAlert ] = useState(false);
-	const [ userTicketOpen, setUserTicketOpen] = useState("");
-	const [ queueTicketOpen, setQueueTicketOpen] = useState("");
 
   useEffect(() => {
     if (initialContact?.id !== undefined) {
@@ -80,34 +73,6 @@ const NewTicketModal = ({ modalOpen, onClose, initialContact }) => {
         setSelectedWhatsapp(whatsappId)
       }
 
-      const fetchQueues = async (  ) => {
-
-        if( user.profile !== "admin" ){
-
-          setQueues( user.queues );
-          
-          if (user.queues.length === 1) {
-            setSelectedQueue(user.queues[0].id)
-          }
-
-          return;
-        }
-
-        try{
-
-          const {data: queues} = await api.get('/queue');
-          setQueues( queues )
-
-          if( queues.length === 1) {
-            setSelectedQueue(queues[0].id)
-          }
-
-        }catch(err){
-          toastError(i18n.t("newTicketModal.searchQueueError"));       
-        }        
-      }
-
-      fetchQueues(  );
       fetchContacts(  );
       setLoading(false);
     }, 500);
@@ -154,61 +119,43 @@ const NewTicketModal = ({ modalOpen, onClose, initialContact }) => {
   const handleClose = () => {
     onClose();
     setSearchParam("");
-    setOpenAlert(false);
-    setUserTicketOpen("");
-    setQueueTicketOpen("");
     setSelectedContact(null);
-  };
-
-  const handleCloseAlert = () => {
-    setOpenAlert(false);
-    setLoading(false);
-    setOpenAlert(false);
-    setUserTicketOpen("");
-    setQueueTicketOpen("");
   };
 
   const handleSaveTicket = async contactId => {
     if (!contactId) return;
-    if (selectedQueue === "" && user.profile !== 'admin') {
-      toast.error(i18n.t("newTicketModal.selectQueue"));
-      return;
-    }
-    
+
     setLoading(true);
     try {
-      const queueId = selectedQueue !== "" ? selectedQueue : null;
       const whatsappId = selectedWhatsapp !== "" ? selectedWhatsapp : null;
       const { data: ticket } = await api.post("/tickets", {
         contactId: contactId,
-        queueId,
         whatsappId,
         userId: user.id,
         status: "open",
-      });      
+      });
+
+      /*
+       * O servidor devolve o atendimento que JÁ ESTAVA aberto, em vez de
+       * recusar. Dizer isso importa: sem a frase, quem clicou acha que abriu
+       * uma conversa nova e estranha encontrar mensagens antigas dentro dela.
+       */
+      if (ticket?.jaExistia) {
+        toast.info(i18n.t("newTicketModal.alreadyOpen"));
+      }
 
       onClose(ticket);
     } catch (err) {
-      
-      console.log(err);
-      const ticket  = err.response.data.error;
-      console.log(ticket);
-
-      if( ticket === "ERR_OTHER_OPEN_TICKET" )
-        toastError(err);
-      
-      if ( ticket !== "ERR_OTHER_OPEN_TICKET" && ticket.userId !== user?.id) {
-        setOpenAlert(true);
-        setUserTicketOpen(ticket.user.name);
-        setQueueTicketOpen(ticket.queue.name);
-      } else {
-        setOpenAlert(false);
-        setUserTicketOpen("");
-        setQueueTicketOpen("");
-        setLoading(false);
-        onClose(ticket);
-      }
-    }  
+      /*
+       * Falha é falha: mostra o motivo e MANTÉM o modal aberto.
+       *
+       * Antes, o catch lia `err.response.data.error` (uma string, o código do
+       * erro) e a passava para `onClose(ticket)` como se fosse um atendimento.
+       * O pai só navega quando o objeto tem `uuid`, então o efeito visível era
+       * o modal fechar e nada acontecer — o pior dos dois mundos.
+       */
+      toastError(err);
+    }
     setLoading(false);
   };
 
@@ -325,46 +272,6 @@ const NewTicketModal = ({ modalOpen, onClose, initialContact }) => {
           <Grid style={{ width: 300 }} container spacing={2}>
             {/* CONTATO */}
             {renderContactAutocomplete()}
-            {/* FILA */}
-            <Grid xs={12} item>
-              <Select
-                required
-                fullWidth
-                displayEmpty
-                variant="outlined"
-                value={selectedQueue}
-                onChange={(e) => {
-                  setSelectedQueue(e.target.value)
-                }}
-                MenuProps={{
-                  anchorOrigin: {
-                    vertical: "bottom",
-                    horizontal: "left",
-                  },
-                  transformOrigin: {
-                    vertical: "top",
-                    horizontal: "left",
-                  },
-                  getContentAnchorEl: null,
-                }}
-                renderValue={() => {
-                  if (selectedQueue === "") {
-                    return i18n.t("newTicketModal.selectQueue")
-                  }
-
-                  const queue = queues.find(q => q.id === selectedQueue)
-                  return queue.name
-                }}
-              >
-                {queues?.length > 0 &&
-                  queues.map((queue, key) => (
-                    <MenuItem dense key={key} value={queue.id}>
-                      <ListItemText primary={queue.name} />
-                    </MenuItem>
-                  ))
-                }
-              </Select>
-            </Grid>
             {/* CONEXAO */}
             <Grid xs={12} item>
               <Select
@@ -434,12 +341,6 @@ const NewTicketModal = ({ modalOpen, onClose, initialContact }) => {
             {i18n.t("newTicketModal.buttons.ok")}
           </ButtonWithSpinner>
         </DialogActions>
-        {/* <ShowTicketOpen
-          isOpen={openAlert}
-          handleClose={handleCloseAlert}
-          user={userTicketOpen}
-          queue={queueTicketOpen}
-			  /> */}
       </Dialog >
     </>
   );

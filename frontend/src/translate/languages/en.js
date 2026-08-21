@@ -820,9 +820,8 @@ const messages = {
 				title: "Create Ticket",
 				fieldLabel: "Type to search contact",
 				add: "Add",
-				searchQueueError: "An unexpected error occurred while trying to fetch queues",
-				selectQueue: "Select a queue",
 				selectConection: "Select a connection",
+				alreadyOpen: "This contact already had an open ticket — opening it.",
 				buttons: {
 					ok: "Save",
 					cancel: "Cancel",
