@@ -7,12 +7,15 @@ import TicketTag from "../../models/TicketTag";
 import EmitTicketUpdate from "./EmitTicketUpdate";
 import SetTicketKanbanColumnService from "./SetTicketKanbanColumnService";
 import RunEnterAutomationsService from "../KanbanAutomationServices/RunEnterAutomationsService";
+import RegistrarEventoDoTicketService from "../TicketEventServices/RegistrarEventoDoTicketService";
 
 interface Request {
   ticketId: number | string;
   /** coluna de destino; `null` tira o card do funil (volta para "Aberto") */
   tagId: number | null;
   companyId: number;
+  /** quem arrastou; vai para a linha do tempo do atendimento */
+  actionUserId?: number | null;
 }
 
 interface Response {
@@ -51,7 +54,8 @@ interface Response {
 const SetTicketStageService = async ({
   ticketId,
   tagId,
-  companyId
+  companyId,
+  actionUserId = null
 }: Request): Promise<Response> => {
   const ticket = await Ticket.findOne({
     where: { id: ticketId, companyId }
@@ -89,6 +93,26 @@ const SetTicketStageService = async ({
     await TicketTag.destroy({
       where: { ticketId: ticket.id, tagId: { [Op.in]: columnIds } }
     });
+
+    /*
+     * Sair do funil é o único caminho que NÃO passa pelo
+     * `SetTicketKanbanColumnService` — ele sempre grava uma coluna. Por isso o
+     * registro é feito aqui, e não porque exista uma segunda régua: o destino
+     * nulo é o que a tela escreve como "tirado do funil".
+     */
+    RegistrarEventoDoTicketService({
+      ticketId: ticket.id,
+      companyId,
+      type: "column_changed",
+      userId: actionUserId,
+      payload: {
+        fromTagId: sourceTagId,
+        fromTagName: columns.find(c => c.id === sourceTagId)?.name ?? null,
+        toTagId: null,
+        toTagName: null
+      }
+    });
+
     await EmitTicketUpdate(ticket.id, companyId);
 
     dispararAutomacoes({ ticketId: ticket.id, companyId, sourceTagId });
@@ -105,7 +129,8 @@ const SetTicketStageService = async ({
   const { moved } = await SetTicketKanbanColumnService({
     ticketId: ticket.id,
     tagId: destino.id,
-    companyId
+    companyId,
+    actionUserId
   });
 
   if (moved) {

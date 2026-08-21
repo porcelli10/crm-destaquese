@@ -4,12 +4,19 @@ import TicketTag from "../../models/TicketTag";
 import EmitTicketUpdate from "./EmitTicketUpdate";
 import SendTicketConversionService from "../MetaAdsServices/SendTicketConversionService";
 import SendTicketGoogleConversionService from "../GoogleAdsServices/SendTicketGoogleConversionService";
+import RegistrarEventoDoTicketService from "../TicketEventServices/RegistrarEventoDoTicketService";
 
 interface Request {
   ticketId: number;
   /** tag/coluna de destino (já validada como pertencente à empresa) */
   tagId: number;
   companyId: number;
+  /**
+   * Quem arrastou o card. Ausente é o caso normal e legítimo: a API externa e
+   * o fechamento automático por valor movem sem pessoa por trás, e a linha do
+   * tempo escreve "o sistema" em vez de chutar um nome.
+   */
+  actionUserId?: number | null;
 }
 
 /**
@@ -29,10 +36,20 @@ interface Request {
 const SetTicketKanbanColumnService = async ({
   ticketId,
   tagId,
-  companyId
+  companyId,
+  actionUserId = null
 }: Request): Promise<{ moved: boolean }> => {
   const columns = await Tag.findAll({ where: { companyId, kanban: 1 } });
   const otherColumnIds = columns.map(c => c.id).filter(id => id !== tagId);
+
+  // De ONDE o card veio, lido ANTES do destroy abaixo. Depois dele a origem
+  // não existe mais em lugar nenhum, e a linha do tempo diria só para onde
+  // foi — que é a metade menos útil de "movido de X para Y".
+  const anterior = otherColumnIds.length
+    ? await TicketTag.findOne({
+        where: { ticketId, tagId: { [Op.in]: otherColumnIds } }
+      })
+    : null;
 
   if (otherColumnIds.length) {
     await TicketTag.destroy({
@@ -43,6 +60,29 @@ const SetTicketKanbanColumnService = async ({
   const already = await TicketTag.findOne({ where: { ticketId, tagId } });
   if (!already) {
     await TicketTag.create({ ticketId, tagId } as any);
+  }
+
+  /*
+   * Só registra quando o card MUDOU de coluna — `already` é regravar a mesma.
+   * Sem isso, arrastar e soltar no mesmo lugar encheria a conversa de "movido
+   * de Suporte para Suporte".
+   */
+  if (!already) {
+    const nomeDaColuna = (id: number | null | undefined) =>
+      columns.find(c => c.id === id)?.name ?? null;
+
+    RegistrarEventoDoTicketService({
+      ticketId,
+      companyId,
+      type: "column_changed",
+      userId: actionUserId,
+      payload: {
+        fromTagId: anterior?.tagId ?? null,
+        fromTagName: nomeDaColuna(anterior?.tagId),
+        toTagId: tagId,
+        toTagName: nomeDaColuna(tagId)
+      }
+    });
   }
 
   // Atualiza Kanban e lista de atendimentos em tempo real.

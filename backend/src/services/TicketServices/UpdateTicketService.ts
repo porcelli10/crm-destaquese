@@ -18,6 +18,7 @@ import DispatchTicketAcceptedWebhook from "./DispatchTicketAcceptedWebhook";
 import DispatchAutomationWebhook from "./DispatchAutomationWebhook";
 import RemoverEtiquetaDeSuporteService from "./RemoverEtiquetaDeSuporteService";
 import ResolverMotivoDeFinalizacaoService from "../TicketCloseReasonServices/ResolverMotivoDeFinalizacaoService";
+import RegistrarEventoDoTicketService from "../TicketEventServices/RegistrarEventoDoTicketService";
 import ShowUserService from "../UserServices/ShowUserService"; //NOVO PLW DESIGN//
 import { isNil } from "lodash";
 import Whatsapp from "../../models/Whatsapp";
@@ -121,6 +122,10 @@ const UpdateTicketService = async ({
 
     const oldStatus = ticket.status;
     const oldUserId = ticket.user?.id;
+    // O NOME de quem estava com o atendimento, copiado antes do update. A
+    // linha do tempo guarda fotografia, não join: quem sai da equipe amanhã
+    // não pode virar um espaço em branco no meio da conversa.
+    const oldUserName = ticket.user?.name ?? null;
     const oldQueueId = ticket.queueId;
 
     if (
@@ -357,6 +362,20 @@ const UpdateTicketService = async ({
     // ex.: pausar um agente de IA para o número do cliente.
     if (oldStatus === "pending" && status === "open") {
       DispatchTicketAcceptedWebhook(ticket, companyId);
+
+      /*
+       * A linha do tempo pendura nos MESMOS `if` que decidem o webhook, de
+       * propósito. Com uma régua própria, um dia o agente de IA seria pausado
+       * sem que a conversa mostrasse por quê — ou o contrário. A pergunta
+       * "isto é um aceite?" precisa ter uma resposta só.
+       */
+      RegistrarEventoDoTicketService({
+        ticketId: ticket.id,
+        companyId,
+        type: "accepted",
+        userId: Number(actionUserId) || ticket.userId || null,
+        payload: { userName: ticket.user?.name ?? null }
+      });
     } else if (
       status !== "closed" &&
       ticket.userId &&
@@ -391,6 +410,21 @@ const UpdateTicketService = async ({
         whatsappId: ticket.whatsappId,
         companyId
       }, ticket.whatsappId);
+
+      RegistrarEventoDoTicketService({
+        ticketId: ticket.id,
+        companyId,
+        type: "transferred",
+        // Quem MOVEU, que não é necessariamente nenhum dos dois lados: o
+        // supervisor passa o atendimento de uma pessoa para outra.
+        userId: Number(actionUserId) || null,
+        payload: {
+          fromUserId: oldUserId ?? null,
+          fromUserName: oldUserName,
+          toUserId: ticket.userId ?? null,
+          toUserName: ticket.user?.name ?? null
+        }
+      });
     }
 
     /*
@@ -441,6 +475,16 @@ const UpdateTicketService = async ({
         );
       }
 
+      RegistrarEventoDoTicketService({
+        ticketId: ticket.id,
+        companyId,
+        type: "returned",
+        // Quem devolveu. `ticket.userId` já é nulo aqui — é o estado depois da
+        // devolução, e usá-lo deixaria o evento sem autor nenhum.
+        userId: Number(actionUserId) || oldUserId || null,
+        payload: { previousUserId: oldUserId ?? null, previousUserName: oldUserName }
+      });
+
       DispatchAutomationWebhook(companyId, {
         event: "ticket.returned",
         number: ticket.contact?.number,
@@ -458,6 +502,21 @@ const UpdateTicketService = async ({
     // Ticket encerrado: dispara webhook externo (best-effort), ex.: retomar o
     // agente de IA para o número do cliente.
     if (status === "closed" && oldStatus !== "closed") {
+      RegistrarEventoDoTicketService({
+        ticketId: ticket.id,
+        companyId,
+        type: "closed",
+        userId: Number(actionUserId) || null,
+        payload: {
+          // O nome do motivo COPIADO, e não o id: desativar um motivo amanhã
+          // não pode apagar a explicação de um atendimento já encerrado. É o
+          // mesmo raciocínio de `Tickets.closeReason`, de onde ele sai.
+          closeReason: ticket.closeReason ?? null,
+          closeNote: ticket.closeNote ?? null,
+          userName: ticket.user?.name ?? null
+        }
+      });
+
       DispatchAutomationWebhook(companyId, {
         event: "ticket.closed",
         number: ticket.contact?.number,

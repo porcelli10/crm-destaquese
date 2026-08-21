@@ -22,6 +22,13 @@ jest.mock("../../../models/TicketTag", () => ({
   default: { findOne: jest.fn(), create: jest.fn(), destroy: jest.fn() }
 }));
 jest.mock("../EmitTicketUpdate", () => ({ __esModule: true, default: jest.fn() }));
+// Pelo mesmo motivo do EmitTicketUpdate acima: o registrador da linha do tempo
+// fala com o socket, e o socket puxa a configuração de JWT — que não existe no
+// ambiente de teste.
+jest.mock("../../TicketEventServices/RegistrarEventoDoTicketService", () => ({
+  __esModule: true,
+  default: jest.fn()
+}));
 jest.mock("../../MetaAdsServices/SendTicketConversionService", () => ({
   __esModule: true,
   default: jest.fn()

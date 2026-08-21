@@ -15,6 +15,14 @@ ticketRoutes.get(
   TicketController.exportarPdf
 );
 
+// Antes de "/tickets/:ticketId" não precisa (o sufixo /events já distingue),
+// mas fica junto do show e do pdf por serem a mesma leitura do atendimento.
+ticketRoutes.get(
+  "/tickets/:ticketId/events",
+  isAuth,
+  TicketController.events
+);
+
 ticketRoutes.get("/tickets/:ticketId", isAuth, TicketController.show);
 
 ticketRoutes.get("/ticket/kanban", isAuth, TicketController.kanban);

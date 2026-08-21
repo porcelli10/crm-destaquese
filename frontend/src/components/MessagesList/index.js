@@ -44,6 +44,7 @@ import api from "../../services/api";
 import toastError from "../../errors/toastError";
 import { SocketContext } from "../../context/Socket/SocketContext";
 import { i18n } from "../../translate/i18n";
+import TicketEventMarker from "../TicketEventMarker";
 
 const useStyles = makeStyles((theme) => ({
   messagesListWrapper: {
@@ -388,6 +389,7 @@ const MessagesList = ({ ticket, ticketId, isGroup }) => {
   const [loading, setLoading] = useState(false);
   const lastMessageRef = useRef();
   const listaRef = useRef(null);
+  const [eventos, setEventos] = useState([]);
   // Altura do conteúdo antes de receber as mensagens antigas, para devolver a
   // rolagem ao ponto em que a pessoa estava lendo.
   const alturaAntesDoPrepend = useRef(null);
@@ -446,11 +448,54 @@ const MessagesList = ({ ticket, ticketId, isGroup }) => {
     };
   }, [pageNumber, ticketId]);
 
+  /*
+   * A linha do tempo do atendimento (aceitar, transferir, mudar de etapa,
+   * finalizar). Rota própria e SEM paginação: os acontecimentos de um
+   * atendimento se contam nos dedos, enquanto as mensagens chegam aos
+   * milhares — casar duas paginações na mesma tela para intercalar por data
+   * seria muito trabalho para um problema que não existe.
+   */
+  useEffect(() => {
+    if (!ticketId) return;
+    let vivo = true;
+
+    (async () => {
+      try {
+        const { data } = await api.get(`/tickets/${ticketId}/events`);
+        if (vivo) setEventos(Array.isArray(data) ? data : []);
+      } catch (err) {
+        // A conversa é o conteúdo; a movimentação é contexto. Falhar aqui não
+        // pode encher a tela de erro nem impedir a leitura das mensagens.
+        setEventos([]);
+      }
+    })();
+
+    return () => {
+      vivo = false;
+    };
+  }, [ticketId]);
+
   useEffect(() => {
     const companyId = localStorage.getItem("companyId");
     const socket = socketManager.getSocket(companyId);
 
     socket.on("ready", () => socket.emit("joinChatBox", `${ticket.id}`));
+
+    socket.on(`company-${companyId}-ticketEvent`, (data) => {
+      if (
+        data.action !== "create" ||
+        data.event?.ticketId !== currentTicketId.current
+      ) {
+        return;
+      }
+      // Substitui quando o id já está na lista: o socket pode repetir, e um
+      // marcador duplicado no meio da conversa se lê como duas transferências.
+      setEventos((atuais) =>
+        atuais.some((e) => e.id === data.event.id)
+          ? atuais
+          : [...atuais, data.event]
+      );
+    });
 
     socket.on(`company-${companyId}-appMessage`, (data) => {
       if (data.action === "create" && data.message.ticketId === currentTicketId.current) {
@@ -821,6 +866,60 @@ const MessagesList = ({ ticket, ticketId, isGroup }) => {
     );
   };
 
+  /*
+   * Costura os marcadores de movimentação entre os balões, pela data.
+   *
+   * Os eventos vêm de uma rota própria, então é aqui que as duas listas viram
+   * uma linha do tempo só. Percorre as mensagens em ordem e, antes de cada
+   * uma, solta os acontecimentos que caem até ali; o que sobrar (uma
+   * finalização depois da última mensagem, por exemplo) vai no fim.
+   */
+  const intercalarEventos = (elementos) => {
+    if (!eventos.length) return elementos;
+
+    const ordenados = [...eventos].sort(
+      (a, b) => new Date(a.createdAt) - new Date(b.createdAt)
+    );
+
+    const marcador = (evento) => (
+      <TicketEventMarker key={`evento-${evento.id}`} event={evento} />
+    );
+
+    const saida = [];
+    let i = 0;
+
+    messagesList.forEach((message, index) => {
+      const quando = new Date(message.createdAt);
+
+      while (
+        i < ordenados.length &&
+        new Date(ordenados[i].createdAt) <= quando
+      ) {
+        /*
+         * Antes da PRIMEIRA mensagem carregada, o marcador só entra quando não
+         * há mais páginas. Com conversa faltando acima ele apareceria
+         * empilhado no topo da tela, longe do trecho a que pertence — e o
+         * aceite de um atendimento apareceria antes da mensagem que o
+         * motivou. Rolando até o começo, `hasMore` vira falso e eles assumem
+         * o lugar certo.
+         */
+        if (index > 0 || !hasMore) {
+          saida.push(marcador(ordenados[i]));
+        }
+        i += 1;
+      }
+
+      saida.push(elementos[index]);
+    });
+
+    while (i < ordenados.length) {
+      saida.push(marcador(ordenados[i]));
+      i += 1;
+    }
+
+    return saida;
+  };
+
   const renderMessages = () => {
     if (messagesList.length > 0) {
       const viewMessagesList = messagesList.map((message, index) => {
@@ -964,7 +1063,7 @@ const MessagesList = ({ ticket, ticketId, isGroup }) => {
           );
         }
       });
-      return viewMessagesList;
+      return intercalarEventos(viewMessagesList);
     } else {
       return <div>{i18n.t("messagesList.saudation")}</div>;
     }

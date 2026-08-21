@@ -5,6 +5,7 @@ import TicketReferral from "../models/TicketReferral";
 import TicketOrigin from "../models/TicketOrigin";
 import resumoDoAnuncio from "../helpers/resumoDoAnuncio";
 import GerarPdfDaConversaService from "../services/TicketServices/GerarPdfDaConversaService";
+import ListTicketEventsService from "../services/TicketEventServices/ListTicketEventsService";
 
 import CreateTicketService from "../services/TicketServices/CreateTicketService";
 import DeleteTicketService from "../services/TicketServices/DeleteTicketService";
@@ -201,6 +202,19 @@ export const setKanbanValue = async (
  * `tagId: null` tira o card do funil — é o equivalente a arrastar para
  * "Aberto" no Kanban, onde a primeira coluna não é uma tag de verdade.
  */
+/** A linha do tempo do atendimento: o que aconteceu com ele, além das mensagens. */
+export const events = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  const { ticketId } = req.params;
+  const { companyId } = req.user;
+
+  const eventos = await ListTicketEventsService({ ticketId, companyId });
+
+  return res.status(200).json(eventos);
+};
+
 export const setKanbanColumn = async (
   req: Request,
   res: Response
@@ -212,7 +226,10 @@ export const setKanbanColumn = async (
   const resultado = await SetTicketStageService({
     ticketId,
     tagId: tagId === undefined || tagId === null ? null : Number(tagId),
-    companyId
+    companyId,
+    // Quem arrastou o card. Só existe neste caminho: a API externa move com o
+    // token da conexão, sem pessoa por trás.
+    actionUserId: Number(req.user.id) || null
   });
 
   return res.status(200).json(resultado);

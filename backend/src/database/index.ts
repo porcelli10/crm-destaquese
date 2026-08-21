@@ -41,6 +41,7 @@ import KanbanAutomation from "../models/KanbanAutomation";
 import TicketCustomField from "../models/TicketCustomField";
 import TicketReferral from "../models/TicketReferral";
 import TicketOrigin from "../models/TicketOrigin";
+import TicketEvent from "../models/TicketEvent";
 import LeadOriginRule from "../models/LeadOriginRule";
 import GoogleAdsCredential from "../models/GoogleAdsCredential";
 import TicketCloseReason from "../models/TicketCloseReason";
@@ -117,6 +118,7 @@ const models = [
   TicketCustomField,
   TicketReferral,
   TicketOrigin,
+  TicketEvent,
   LeadOriginRule,
   GoogleAdsCredential,
   TicketCloseReason,

@@ -1,0 +1,189 @@
+import React from "react";
+import { makeStyles } from "@material-ui/core/styles";
+import { Tooltip } from "@material-ui/core";
+import { format, parseISO } from "date-fns";
+
+import CheckCircleOutlineOutlined from "@material-ui/icons/CheckCircleOutlineOutlined";
+import ReplayOutlined from "@material-ui/icons/ReplayOutlined";
+import SwapHorizOutlined from "@material-ui/icons/SwapHorizOutlined";
+import DoneAllOutlined from "@material-ui/icons/DoneAllOutlined";
+import ViewColumnOutlined from "@material-ui/icons/ViewColumnOutlined";
+
+const useStyles = makeStyles((theme) => ({
+  // Centralizado e discreto: é o que separa "o que aconteceu com o
+  // atendimento" de "o que alguém disse". Um marcador com peso de balão
+  // competiria com a conversa, que é o conteúdo.
+  marcador: {
+    alignSelf: "center",
+    display: "flex",
+    alignItems: "center",
+    gap: 6,
+    maxWidth: "80%",
+    margin: "6px 10px",
+    padding: "4px 12px",
+    borderRadius: 16,
+    backgroundColor: theme.palette.superficie2,
+    border: `1px solid ${theme.palette.bordaSuave}`,
+    color: theme.palette.tintaSuave,
+    fontSize: 12,
+    lineHeight: 1.4,
+    textAlign: "center",
+  },
+
+  icone: {
+    fontSize: 15,
+    flexShrink: 0,
+  },
+
+  hora: {
+    color: theme.palette.tintaFraca,
+    fontSize: 11,
+    flexShrink: 0,
+  },
+
+  nome: {
+    fontWeight: 600,
+    color: theme.palette.tinta,
+  },
+}));
+
+const ICONES = {
+  accepted: CheckCircleOutlineOutlined,
+  returned: ReplayOutlined,
+  transferred: SwapHorizOutlined,
+  closed: DoneAllOutlined,
+  column_changed: ViewColumnOutlined,
+};
+
+/**
+ * Quem fez. O autor está em duas fontes de propósito: `user.name` é o nome de
+ * AGORA (corrige quem trocou o sobrenome no cadastro) e o payload guarda a
+ * fotografia do dia. A fotografia é o fallback — ela sobrevive ao usuário
+ * apagado, quando a FK vira nulo.
+ */
+const autor = (evento, campoNoPayload) =>
+  evento.user?.name || evento.payload?.[campoNoPayload] || null;
+
+/** Um pedaço da frase: `t` é texto comum, `n` é nome próprio (vai em destaque). */
+const t = (texto) => ({ t: texto });
+const n = (nome) => ({ n: nome });
+
+/**
+ * A frase de cada acontecimento, como pedaços.
+ *
+ * Pedaço com TIPO, e não destaque por posição: o nome tanto abre a frase
+ * ("Ana aceitou") quanto aparece no meio ("Transferido de Ana para Bruno"), e
+ * uma regra posicional destacaria a palavra errada em metade dos casos.
+ *
+ * Devolve `null` para tipo desconhecido — um CRM mais novo que o painel pode
+ * gravar um evento que esta tela ainda não sabe escrever, e um chip vazio no
+ * meio da conversa se lê como defeito.
+ */
+const frase = (evento) => {
+  const p = evento.payload || {};
+
+  switch (evento.type) {
+    case "accepted": {
+      const nome = autor(evento, "userName");
+      return nome
+        ? [n(nome), t(" aceitou o atendimento")]
+        : [t("Atendimento aceito")];
+    }
+
+    case "returned": {
+      const nome = autor(evento, "previousUserName");
+      return nome
+        ? [n(nome), t(" devolveu o atendimento para a fila")]
+        : [t("Atendimento devolvido para a fila")];
+    }
+
+    case "transferred": {
+      // Sem origem não houve transferência e sim atribuição: o atendimento não
+      // era de ninguém. Escrever "transferido de  para Ana" deixaria um buraco
+      // no meio da frase.
+      if (!p.fromUserName) {
+        return p.toUserName
+          ? [t("Atendimento atribuído a "), n(p.toUserName)]
+          : [t("Atendimento atribuído")];
+      }
+      return [
+        t("Transferido de "),
+        n(p.fromUserName),
+        t(" para "),
+        p.toUserName ? n(p.toUserName) : t("outro atendente"),
+      ];
+    }
+
+    case "closed": {
+      const nome = autor(evento, "userName");
+      const base = nome
+        ? [n(nome), t(" finalizou o atendimento")]
+        : [t("Atendimento finalizado")];
+      return p.closeReason ? [...base, t(" — "), n(p.closeReason)] : base;
+    }
+
+    case "column_changed": {
+      if (!p.toTagName) {
+        return p.fromTagName
+          ? [t("Retirado da etapa "), n(p.fromTagName)]
+          : [t("Retirado do funil")];
+      }
+      if (!p.fromTagName) {
+        return [t("Movido para a etapa "), n(p.toTagName)];
+      }
+      return [
+        t("Movido de "),
+        n(p.fromTagName),
+        t(" para "),
+        n(p.toTagName),
+      ];
+    }
+
+    default:
+      return null;
+  }
+};
+
+/**
+ * Um acontecimento do atendimento, entre os balões da conversa.
+ *
+ * O que ele mostra vem do `payload` gravado no instante do fato, não de um
+ * join: renomear uma coluna do Kanban ou desativar um motivo de finalização
+ * não pode reescrever o que a conversa já contou.
+ */
+const TicketEventMarker = ({ event }) => {
+  const classes = useStyles();
+
+  const partes = frase(event);
+  if (!partes) return null;
+
+  const Icone = ICONES[event.type] || ViewColumnOutlined;
+
+  const quando = event.createdAt ? parseISO(event.createdAt) : null;
+
+  return (
+    <div className={classes.marcador}>
+      <Icone className={classes.icone} />
+      <span>
+        {partes.map((parte, i) =>
+          // Nome próprio (pessoa, etapa, motivo) vai em destaque — é por ele
+          // que se lê a linha correndo os olhos.
+          parte.n !== undefined ? (
+            <span key={i} className={classes.nome}>
+              {parte.n}
+            </span>
+          ) : (
+            <React.Fragment key={i}>{parte.t}</React.Fragment>
+          )
+        )}
+      </span>
+      {quando && (
+        <Tooltip title={format(quando, "dd/MM/yyyy HH:mm")}>
+          <span className={classes.hora}>{format(quando, "HH:mm")}</span>
+        </Tooltip>
+      )}
+    </div>
+  );
+};
+
+export default TicketEventMarker;
