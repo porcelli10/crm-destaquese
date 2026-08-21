@@ -215,7 +215,10 @@ export const send = async (req: Request, res: Response): Promise<Response> => {
         await UpdateTicketService({
           ticketId: ticket.id,
           ticketData: { status: "closed" },
-          companyId
+          companyId,
+          // Quem entra por esta rota é o agente de IA — é a mesma origem que o
+          // selo de autoria da mensagem já chama de "ai".
+          actionOrigin: "ai"
         });
       }, 1000);
     }

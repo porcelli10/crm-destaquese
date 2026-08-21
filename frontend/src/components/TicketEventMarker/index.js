@@ -8,6 +8,8 @@ import ReplayOutlined from "@material-ui/icons/ReplayOutlined";
 import SwapHorizOutlined from "@material-ui/icons/SwapHorizOutlined";
 import DoneAllOutlined from "@material-ui/icons/DoneAllOutlined";
 import ViewColumnOutlined from "@material-ui/icons/ViewColumnOutlined";
+import SmartphoneOutlined from "@material-ui/icons/SmartphoneOutlined";
+import AndroidOutlined from "@material-ui/icons/AndroidOutlined";
 
 const useStyles = makeStyles((theme) => ({
   // Centralizado e discreto: é o que separa "o que aconteceu com o
@@ -47,6 +49,17 @@ const useStyles = makeStyles((theme) => ({
   },
 }));
 
+/*
+ * De onde veio a ação, quando não foi uma pessoa no painel. O vocabulário é o
+ * mesmo do selo de autoria da mensagem (`MessageAuthorBadge`) — duas escalas
+ * para a mesma coisa se contradiriam, e o atendente veria a conversa dizer
+ * "pelo celular" num balão e outra coisa no marcador logo acima.
+ */
+const ICONE_DA_ORIGEM = {
+  phone: SmartphoneOutlined,
+  ai: AndroidOutlined,
+};
+
 const ICONES = {
   accepted: CheckCircleOutlineOutlined,
   returned: ReplayOutlined,
@@ -85,9 +98,16 @@ const frase = (evento) => {
   switch (evento.type) {
     case "accepted": {
       const nome = autor(evento, "userName");
-      return nome
-        ? [n(nome), t(" aceitou o atendimento")]
-        : [t("Atendimento aceito")];
+      if (nome) return [n(nome), t(" aceitou o atendimento")];
+
+      /*
+       * Sem nome e SEM origem seria um aceite anônimo que ninguém explica
+       * depois. Quem responde pelo celular abre o atendimento sem passar pelo
+       * painel, e o eco da Coexistência não traz identidade — o que se sabe é
+       * o meio, e é o que a linha escreve.
+       */
+      if (p.via === "phone") return [t("Atendimento aceito pelo celular")];
+      return [t("Atendimento aceito")];
     }
 
     case "returned": {
@@ -116,9 +136,16 @@ const frase = (evento) => {
 
     case "closed": {
       const nome = autor(evento, "userName");
-      const base = nome
-        ? [n(nome), t(" finalizou o atendimento")]
-        : [t("Atendimento finalizado")];
+      let base;
+      if (nome) {
+        base = [n(nome), t(" finalizou o atendimento")];
+      } else if (p.via === "ai") {
+        base = [t("O agente de IA finalizou o atendimento")];
+      } else if (p.via === "system") {
+        base = [t("Atendimento encerrado automaticamente")];
+      } else {
+        base = [t("Atendimento finalizado")];
+      }
       return p.closeReason ? [...base, t(" — "), n(p.closeReason)] : base;
     }
 
@@ -157,7 +184,12 @@ const TicketEventMarker = ({ event }) => {
   const partes = frase(event);
   if (!partes) return null;
 
-  const Icone = ICONES[event.type] || ViewColumnOutlined;
+  // Sem pessoa por trás, o ícone conta o meio — é a informação que sobrou.
+  const via = event.payload?.via;
+  const Icone =
+    (!event.user && via && ICONE_DA_ORIGEM[via]) ||
+    ICONES[event.type] ||
+    ViewColumnOutlined;
 
   const quando = event.createdAt ? parseISO(event.createdAt) : null;
 

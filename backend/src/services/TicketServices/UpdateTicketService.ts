@@ -49,6 +49,20 @@ interface Request {
   ticketId: string | number;
   companyId: number;
   actionUserId?: string | null;
+  /*
+   * De ONDE veio a ação, quando não é uma pessoa clicando no painel.
+   *
+   * Existe por causa de um caso medido: o atendente que responde pelo CELULAR
+   * faz o ticket ser aceito (`AcceptTicketFromPhoneReply`), e o eco da
+   * Coexistência não traz identidade nenhuma — das 41.210 respostas de celular
+   * em 30 dias, ZERO têm `userId`. Sem isto, a linha do tempo escreveria
+   * "Atendimento aceito" sem nome e sem explicação, justamente nas empresas em
+   * que quase tudo é respondido pelo aparelho (na Tupã, 11.681 respostas pelo
+   * celular contra 15 pelo CRM).
+   *
+   * Não é palpite sobre quem foi: é o que se SABE, que é o meio.
+   */
+  actionOrigin?: "phone" | "ai" | "system" | null;
 }
 
 interface Response {
@@ -61,7 +75,8 @@ const UpdateTicketService = async ({
   ticketData,
   ticketId,
   companyId,
-  actionUserId = null
+  actionUserId = null,
+  actionOrigin = null
 }: Request): Promise<Response> => {
   /*
    * O motivo de finalização é resolvido AQUI, FORA do `try` — e isso é o ponto.
@@ -374,7 +389,7 @@ const UpdateTicketService = async ({
         companyId,
         type: "accepted",
         userId: Number(actionUserId) || ticket.userId || null,
-        payload: { userName: ticket.user?.name ?? null }
+        payload: { userName: ticket.user?.name ?? null, via: actionOrigin }
       });
     } else if (
       status !== "closed" &&
@@ -513,7 +528,8 @@ const UpdateTicketService = async ({
           // mesmo raciocínio de `Tickets.closeReason`, de onde ele sai.
           closeReason: ticket.closeReason ?? null,
           closeNote: ticket.closeNote ?? null,
-          userName: ticket.user?.name ?? null
+          userName: ticket.user?.name ?? null,
+          via: actionOrigin
         }
       });
 

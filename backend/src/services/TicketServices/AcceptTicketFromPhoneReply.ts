@@ -36,7 +36,11 @@ const AcceptTicketFromPhoneReply = async (
   await UpdateTicketService({
     ticketData: { status: "open" },
     ticketId: ticket.id,
-    companyId
+    companyId,
+    // O eco não diz QUEM respondeu — só que foi pelo aparelho. É o que a linha
+    // do tempo escreve: "Atendimento aceito pelo celular", em vez de um aceite
+    // anônimo que ninguém consegue explicar depois.
+    actionOrigin: "phone"
   });
 
   await ticket.reload();

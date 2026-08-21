@@ -207,6 +207,34 @@ describe("aceitar (pending -> open)", () => {
   });
 });
 
+describe("aceite vindo do celular", () => {
+  /*
+   * O caso real que apareceu na PRIMEIRA meia hora em produção: três aceites
+   * em três empresas, todos sem dono. Não era defeito — é o atendente
+   * respondendo pelo aparelho (`AcceptTicketFromPhoneReply`), e o eco da
+   * Coexistência não traz identidade: das 41.210 respostas de celular em 30
+   * dias, zero têm userId.
+   *
+   * Sem a origem, a conversa mostraria "Atendimento aceito" sem nome e sem
+   * explicação — justamente nas empresas em que quase tudo é respondido pelo
+   * celular.
+   */
+  it("guarda o MEIO quando não há quem creditar", async () => {
+    const t = ticketComo({ status: "pending", userId: null, user: undefined });
+    mock(ShowTicketService).mockResolvedValue(t);
+
+    await UpdateTicketService({
+      ticketId: 77,
+      ticketData: { status: "open" },
+      companyId: 1,
+      actionOrigin: "phone"
+    } as any);
+
+    expect(registroDe("accepted").payload.via).toBe("phone");
+    expect(registroDe("accepted").userId).toBeNull();
+  });
+});
+
 describe("transferir para outro atendente", () => {
   const transferir = async () => {
     const t = ticketComo({
