@@ -777,9 +777,20 @@ const MessageInputCustom = (props) => {
       }
 
       const formData = new FormData();
+      /*
+       * O nome do arquivo é a CONVENÇÃO que diz ao servidor que este áudio foi
+       * falado aqui e não anexado pelo clipe — é por ele que o backend decide
+       * converter para nota de voz (`ehGravacaoDoPainel`). Ele precisa ir no
+       * arquivo, e só nele.
+       *
+       * Ele NÃO vai mais como legenda. Ia, e o servidor grava a legenda como
+       * corpo da mensagem: o `audio-record-site-1787325912531.mp3` aparecia
+       * embaixo do player e como prévia da conversa na lista de atendimentos.
+       * Medido em 2026-08-21: 212 mensagens e 39 cards.
+       */
       const filename = `audio-record-site-${new Date().getTime()}.mp3`;
       formData.append("medias", blob, filename);
-      formData.append("body", filename);
+      formData.append("body", "");
       formData.append("fromMe", true);
 
       await api.post(`/messages/${ticketId}`, formData);
