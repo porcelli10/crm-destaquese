@@ -34,6 +34,17 @@ import { SocketContext } from "../../context/Socket/SocketContext";
 const TEMPO_NA_TELA = 12000;
 
 const useStyles = makeStyles((theme) => ({
+  /*
+   * Canto superior direito, logo ABAIXO da barra.
+   *
+   * O `z-index` do Snackbar (1400) é maior que o da AppBar, então no topo puro
+   * ele cobriria os ícones do canto — notificações, chat e o menu do perfil —
+   * por 12 segundos. A barra usa `Toolbar variant="dense"` (48px), e os 8px de
+   * folga são a margem que o próprio MUI já usa nas bordas.
+   */
+  posicao: {
+    top: 56,
+  },
   conteudo: {
     backgroundColor: theme.palette.superficie,
     color: theme.palette.tinta,
@@ -87,6 +98,11 @@ const TicketAssignedAlert = ({ volume }) => {
   const [play] = useSound(alertSound, { volume: Number(volume) || 1 });
   const somRef = useRef();
   somRef.current = play;
+
+  // O id sai para uma variável ANTES do array de dependências: `user?.id` ali
+  // não é checável estaticamente e o lint avisa. Mesma armadilha já anotada no
+  // KanbanChatDrawer, na Agenda e no botão Aceitar.
+  const usuarioAtual = user?.id;
 
   useEffect(() => {
     if ("Notification" in window && Notification.permission === "default") {
@@ -142,7 +158,7 @@ const TicketAssignedAlert = ({ volume }) => {
       socket.off(`company-${companyId}-ticketAssigned`, aoAtribuir);
     };
     // `history` é estável no react-router v5; entra na lista só para o lint.
-  }, [socketManager, user?.id, history]);
+  }, [socketManager, usuarioAtual, history]);
 
   const fechar = () => setFila((anterior) => anterior.slice(1));
 
@@ -160,7 +176,8 @@ const TicketAssignedAlert = ({ volume }) => {
   return (
     <Snackbar
       open
-      anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
+      anchorOrigin={{ vertical: "top", horizontal: "right" }}
+      className={classes.posicao}
       autoHideDuration={TEMPO_NA_TELA}
       onClose={(evento, motivo) => {
         // Clique fora não fecha: a pessoa perderia o aviso ao voltar a digitar.
