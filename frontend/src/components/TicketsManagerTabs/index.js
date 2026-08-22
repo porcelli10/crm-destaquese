@@ -179,6 +179,16 @@ const useStyles = makeStyles(theme => ({
 		'& .MuiInputLabel-outlined': {
 			marginTop: "-6px"
 		}
+	},
+
+	// Faixa do "Só não lidos", entre as sub-abas e a lista da Equipe. Alinha o
+	// interruptor à direita, no mesmo lado do "Mostrar todos" da barra de cima.
+	faixaNaoLidos: {
+		display: "flex",
+		justifyContent: "flex-end",
+		alignItems: "center",
+		padding: theme.spacing(0.5, 1),
+		background: theme.palette.optionsBackground,
 	}
 }));
 
@@ -192,6 +202,11 @@ const TicketsManagerTabs = () => {
   const [newTicketModalOpen, setNewTicketModalOpen] = useState(false);
   const [sendTemplateOpen, setSendTemplateOpen] = useState(false);
   const [showAllTickets, setShowAllTickets] = useState(false);
+  // Vale só para a aba Equipe: esconde da lista os atendimentos já lidos,
+  // deixando à vista o que ainda não foi olhado. É um recorte do que já está
+  // carregado, não um filtro do servidor — os não lidos sobem para o topo, e
+  // por isso caem nas primeiras páginas.
+  const [onlyUnread, setOnlyUnread] = useState(false);
   const searchInputRef = useRef();
   const { user } = useContext(AuthContext);
   const { currentTicket } = useContext(TicketsContext);
@@ -560,11 +575,33 @@ const TicketsManagerTabs = () => {
             />
           )}
         </Tabs>
+        {/* "Só não lidos" é da Equipe: é ali que a conversa em andamento
+            recebe resposta do cliente e precisa ser vista. Em FixIA e Suporte
+            (pendentes) nada foi respondido ainda, então o recorte não diria
+            nada. */}
+        {tabOpen === "open" && (
+          <Paper square elevation={0} className={classes.faixaNaoLidos}>
+            <FormControlLabel
+              label={i18n.t("ticketsList.onlyUnread")}
+              labelPlacement="start"
+              control={
+                <Switch
+                  size="small"
+                  checked={onlyUnread}
+                  onChange={() => setOnlyUnread((prev) => !prev)}
+                  name="onlyUnread"
+                  color="primary"
+                />
+              }
+            />
+          </Paper>
+        )}
         <Paper className={classes.ticketsWrapper}>
           <TicketsList
             status="open"
             showAll={showAllTickets}
             isGroup="false"
+            onlyUnread={onlyUnread}
             selectedQueueIds={selectedQueueIds}
             users={selectedUsers}
             whatsapps={selectedWhatsapps}

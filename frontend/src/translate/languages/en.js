@@ -796,8 +796,11 @@ const messages = {
 			ticketsList: {
 				pendingHeader: "FixIA",
 				assignedHeader: "Team",
+				onlyUnread: "Unread only",
 				noTicketsTitle: "Nothing here!",
 				noTicketsMessage: "No service found with this status or search term",
+				noUnreadTitle: "All caught up!",
+				noUnreadMessage: "No service with unread messages here",
 				buttons: {
 					accept: "Accept",
 					closed: "Finish",

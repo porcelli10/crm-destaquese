@@ -810,9 +810,13 @@ const messages = {
       ticketsList: {
         pendingHeader: "FixIA",
         assignedHeader: "Equipe",
+        onlyUnread: "Só não lidos",
         noTicketsTitle: "Nada aqui!",
         noTicketsMessage:
             "Nenhum atendimento encontrado com esse status ou termo pesquisado",
+        noUnreadTitle: "Tudo em dia!",
+        noUnreadMessage:
+            "Nenhum atendimento com mensagem não lida por aqui",
         buttons: {
           accept: "Aceitar",
           closed: "Finalizar",

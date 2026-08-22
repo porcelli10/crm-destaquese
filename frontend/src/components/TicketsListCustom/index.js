@@ -4,6 +4,7 @@ import React, {
   useReducer,
   useContext,
   useCallback,
+  useMemo,
 } from "react";
 
 import { makeStyles } from "@material-ui/core/styles";
@@ -174,6 +175,7 @@ const TicketsListCustom = (props) => {
     updateCount,
     style,
     isGroup,
+    onlyUnread,
   } = props;
   const classes = useStyles();
   const [pageNumber, setPageNumber] = useState(1);
@@ -397,12 +399,26 @@ const TicketsListCustom = (props) => {
     pertenceAoFiltroDeConexao,
   ]);
 
+  /*
+   * "Só não lidos": recorte do que já está carregado, sem tocar no reducer nem
+   * na consulta do servidor. Os não lidos sobem para o topo (o reducer dá
+   * `unshift` neles) e o servidor ordena por atividade, então eles caem nas
+   * primeiras páginas — não há paginação automática por trás do filtro.
+   */
+  const displayedTickets = useMemo(
+    () =>
+      onlyUnread
+        ? ticketsList.filter((t) => t.unreadMessages > 0)
+        : ticketsList,
+    [ticketsList, onlyUnread]
+  );
+
   useEffect(() => {
     if (typeof updateCount === "function") {
-      updateCount(ticketsList.length);
+      updateCount(displayedTickets.length);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [ticketsList]);
+  }, [displayedTickets]);
 
   const loadMore = () => {
     setPageNumber((prevState) => prevState + 1);
@@ -428,18 +444,22 @@ const TicketsListCustom = (props) => {
         onScroll={handleScroll}
       >
         <List style={{ paddingTop: 0 }}>
-          {ticketsList.length === 0 && !loading ? (
+          {displayedTickets.length === 0 && !loading ? (
             <div className={classes.noTicketsDiv}>
               <span className={classes.noTicketsTitle}>
-                {i18n.t("ticketsList.noTicketsTitle")}
+                {onlyUnread
+                  ? i18n.t("ticketsList.noUnreadTitle")
+                  : i18n.t("ticketsList.noTicketsTitle")}
               </span>
               <p className={classes.noTicketsText}>
-                {i18n.t("ticketsList.noTicketsMessage")}
+                {onlyUnread
+                  ? i18n.t("ticketsList.noUnreadMessage")
+                  : i18n.t("ticketsList.noTicketsMessage")}
               </p>
             </div>
           ) : (
             <>
-              {ticketsList.map((ticket) => (
+              {displayedTickets.map((ticket) => (
                 <TicketListItem ticket={ticket} key={ticket.id} />
               ))}
             </>
