@@ -1,5 +1,6 @@
 import express from "express";
 import isAuth from "../middleware/isAuth";
+import tokenAuth from "../middleware/tokenAuth";
 
 import * as ReportController from "../controllers/ReportController";
 
@@ -8,5 +9,19 @@ const reportRoutes = express.Router();
 reportRoutes.get("/reports/tickets", isAuth, ReportController.tickets);
 
 reportRoutes.get("/reports/margin", isAuth, ReportController.margin);
+
+/*
+ * API externa: o resumo dos relatorios, para o agente de IA / n8n / BI.
+ *
+ * Prefixo `/api` e `tokenAuth`, como as outras rotas externas. Ela fica
+ * DEPOIS das de nome fixo acima e nao tem parametro na URL — nao ha a
+ * armadilha de "notifications"/"board" virarem id aqui, mas se um dia entrar
+ * um `/api/reports/:algo`, ele vai depois deste.
+ */
+reportRoutes.get(
+  "/api/reports/summary",
+  tokenAuth,
+  ReportController.summaryViaApi
+);
 
 export default reportRoutes;

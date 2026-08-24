@@ -664,13 +664,21 @@ const esperaEmMinutos = (extra: any): number | null => {
   return toMinutes((fim - entrada) / (1000 * 60));
 };
 
-const TicketsReportService = async (
-  params: TicketsReportRequest
-): Promise<TicketsReportResponse> => {
-  const where = buildWhere(params);
-  const pageNumber = Math.max(1, Number(params.pageNumber) || 1);
-  const offset = PAGE_SIZE * (pageNumber - 1);
-
+/**
+ * O RESUMO do relatório, sem a lista de atendimentos.
+ *
+ * Extraído do serviço logo abaixo porque a API externa
+ * (`GET /api/reports/summary`) precisa exatamente destes números e de mais
+ * nada: a lista custa três consultas a mais (as linhas, os tempos por linha e
+ * os extras por linha) para produzir um payload que quem só quer o total não
+ * vai ler.
+ *
+ * **Não é uma segunda conta.** A tela e a API chamam esta função, então o
+ * cartão do painel e o número que o agente de IA repete ao cliente saem do
+ * mesmo SQL — dois caminhos divergiriam, e a divergência apareceria como "o
+ * painel diz 1.295 e o robô diz 1.301", sem nada explicando qual está certo.
+ */
+export const resumoDoRelatorio = async (params: TicketsReportRequest) => {
   const { summary, charts } = await aggregate(params);
 
   // A comparação com o período anterior sai numa consulta própria, e não como
@@ -686,6 +694,18 @@ const TicketsReportService = async (
     previous && previous.reliable
       ? variacaoEmPontos(summary.scheduledRate, previous.rate)
       : null;
+
+  return { summary, charts };
+};
+
+const TicketsReportService = async (
+  params: TicketsReportRequest
+): Promise<TicketsReportResponse> => {
+  const where = buildWhere(params);
+  const pageNumber = Math.max(1, Number(params.pageNumber) || 1);
+  const offset = PAGE_SIZE * (pageNumber - 1);
+
+  const { summary, charts } = await resumoDoRelatorio(params);
 
   const tickets = await Ticket.findAll({
     where: literal(where) as any,

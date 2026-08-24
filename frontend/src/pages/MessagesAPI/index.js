@@ -532,17 +532,77 @@ const MessagesAPI = () => {
                 <b>Somente leitura:</b> esta rota não movimenta estoque. A baixa
                 das peças acontece pela Ordem de Serviço.
                 <br />
-                <b>available</b> responde "tem ou não tem". O saldo exato só sai
-                com <code>quantidade=true</code> — use com cuidado, porque
-                "temos 3 unidades" costuma virar pedido de reserva. Serviço
-                aparece sempre disponível: mão de obra não acaba.
+                <b>available</b> responde "tem ou não tem", e o <b>saldo exato
+                vem por padrão</b> — passe <code>quantidade=false</code> para
+                esconder. Quem recebe a resposta é o agente da sua loja; o que
+                ele conta ao cliente é decisão do prompt dele. Serviço aparece
+                sempre disponível: mão de obra não acaba.
                 <br />
                 <b>Busca vazia devolve erro 400</b>, e não uma lista vazia —
                 assim o agente não responde "não temos" a uma consulta que nunca
                 chegou a ser feita.
                 <br />
-                <b>Acento conta:</b> <code>camera</code> não encontra{" "}
-                <i>"Câmera"</i>.
+                <b>Acento não conta</b>, nos dois sentidos:{" "}
+                <code>camera</code> encontra <i>"CÂMERA"</i> e{" "}
+                <code>câmera</code> encontra <i>"CAMERA"</i>. O cliente não
+                acentua no WhatsApp, e o cadastro acentua às vezes.
+              </small>
+            </p>
+            <small><b>Token:</b> use o token da <b>conexão do WhatsApp</b> (menu Conexões). Não é o login do usuário.</small>
+          </Typography>
+        </Grid>
+      </Grid>
+      <Typography variant="h6" color="primary" className={classes.elementMargin}>
+        Consultar os números dos relatórios
+      </Typography>
+      <Grid container>
+        <Grid item xs={12}>
+          <Typography className={classes.elementMargin} component="div">
+            <p>
+              Devolve o <b>resumo</b> da tela de Relatórios — os mesmos números
+              dos cartões — para uso em automação, planilha ou pelo agente de
+              IA. São valores agregados: quantos atendimentos, situação, tempo
+              até a 1ª resposta, respostas pelo celular e pelo CRM, taxa de
+              agendamento, quem está parado na fila de Suporte e os motivos de
+              finalização. A <b>lista</b> de atendimentos não sai por aqui.
+            </p>
+            <b>Endpoint: </b> {process.env.REACT_APP_BACKEND_URL + "/api/reports/summary?periodo=hoje"} <br />
+            <b>{i18n.t("messagesAPI.labels.method2")}: </b> GET <br />
+            <b>Headers: </b> Authorization (Bearer + token da conexão) <br />
+            <b>Query: </b> <code>periodo</code> (padrão <code>30d</code>) · <code>dateFrom</code> / <code>dateTo</code> · <code>conexao=atual</code> · filtros opcionais <br />
+            <b>Períodos: </b> <code>hoje</code> · <code>ontem</code> · <code>7d</code> · <code>14d</code> · <code>30d</code> · <code>90d</code> · <code>mes</code> · <code>mes-anterior</code> · <code>tudo</code> <br />
+            <b>Retorno: </b> {'{ "escopo": { "companyId": 21, "apenasEstaConexao": false }, "periodo": { "atalho": "hoje", "de": "2026-08-24", "ate": "2026-08-24" }, "resumo": { "total": 42, "open": 12, "pending": 3, "closed": 27, "firstResponseMedian": 0.5, "scheduledRate": 8.3 } }'} <br />
+            <p style={{ marginBottom: 0 }}>
+              <small>
+                <b>São os mesmos números da tela de Relatórios.</b> A conta é
+                uma só, compartilhada com o painel — não há como esta resposta
+                divergir do que você vê lá.
+                <br />
+                <b>O período padrão é os últimos 30 dias</b>, contando hoje. Sem
+                isso, quem perguntasse "como foi hoje?" receberia o total desde
+                sempre — um número real, mas de outro recorte. Para a base
+                inteira, peça <code>periodo=tudo</code>. A resposta sempre
+                repete o período que valeu, no campo <code>periodo</code>.
+                <br />
+                <b>Período escrito errado devolve erro 400</b> com a lista de
+                opções, e não o período padrão calado: o número do mês
+                apresentado como sendo o da semana é pior do que um erro.
+                <br />
+                <b>Os números são da empresa inteira.</b> Para recortar só neste
+                número de WhatsApp, use <code>conexao=atual</code> — útil para
+                quem tem duas conexões com agentes diferentes.
+                <br />
+                <b>Filtros opcionais</b>, os mesmos da tela:{" "}
+                <code>status</code> (open, pending, closed) ·{" "}
+                <code>tagIds</code> e <code>tagMode</code> (any, all) ·{" "}
+                <code>userIds</code> · <code>whatsappIds</code> ·{" "}
+                <code>closeReasonIds</code> · <code>platforms</code> ·{" "}
+                <code>answeredVia</code> · <code>scheduled</code> ·{" "}
+                <code>supportWait</code>.
+                <br />
+                <b>A mesma pergunta é respondida do cache por 60 segundos.</b> É
+                de propósito: a consulta é pesada e esta rota nasceu para ser
+                chamada em laço. Para número ao vivo, use a tela.
               </small>
             </p>
             <small><b>Token:</b> use o token da <b>conexão do WhatsApp</b> (menu Conexões). Não é o login do usuário.</small>

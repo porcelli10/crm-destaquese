@@ -3,6 +3,7 @@ import { Request, Response } from "express";
 import AppError from "../errors/AppError";
 import TicketsReportService from "../services/ReportService/TicketsReportService";
 import MarginReportService from "../services/ReportService/MarginReportService";
+import ResumoParaApiService from "../services/ReportService/ResumoParaApiService";
 
 export const tickets = async (
   req: Request,
@@ -74,5 +75,69 @@ export const margin = async (
 
   return res.json(
     await MarginReportService({ companyId, dateFrom, dateTo, technicianId })
+  );
+};
+
+/*
+ * GET /api/reports/summary — o resumo dos Relatorios para quem chama de fora.
+ *
+ * Autenticada por `tokenAuth` (Bearer = token da CONEXAO), a mesma regua de
+ * `/api/products/search` e `/api/kanban/lead`. Nao ha `companyId` na query
+ * string de proposito: a empresa vem da conexao, e aceita-lo aqui
+ * transformaria um token qualquer numa chave para o movimento de todos os
+ * clientes do CRM.
+ *
+ * Repare que `tokenAuth` SUBSTITUI o `req.params` inteiro por
+ * `{ whatsappId }` — por isso todo parametro desta rota vem de `req.query`,
+ * como nas outras rotas externas.
+ *
+ * O profile de admin que as rotas do painel exigem nao tem correspondente
+ * aqui: quem autentica e uma conexao, nao uma pessoa. O que faz o papel da
+ * permissao e o token estar no stack file / no agente, e nao no navegador de
+ * um atendente.
+ */
+export const summaryViaApi = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  const { whatsappId } = req.params as unknown as { whatsappId: number };
+
+  const {
+    periodo,
+    dateFrom,
+    dateTo,
+    conexao,
+    status,
+    tagIds,
+    tagMode,
+    queueIds,
+    userIds,
+    whatsappIds,
+    closeReasonIds,
+    platforms,
+    answeredVia,
+    scheduled,
+    supportWait
+  } = req.query as any;
+
+  return res.json(
+    await ResumoParaApiService({
+      whatsappId,
+      periodo,
+      dateFrom,
+      dateTo,
+      conexao,
+      status,
+      tagIds,
+      tagMode,
+      queueIds,
+      userIds,
+      whatsappIds,
+      closeReasonIds,
+      platforms,
+      answeredVia,
+      scheduled,
+      supportWait
+    })
   );
 };

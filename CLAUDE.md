@@ -7011,6 +7011,147 @@ e que o Dashboard continua compartilhando a conta.
 
 ---
 
+## API dos relatórios, para fora do painel (2026-08-24)
+
+```
+GET /api/reports/summary
+Authorization: Bearer <token da CONEXÃO>
+```
+
+Devolve o **resumo** dos Relatórios — os mesmos números dos cartões — para o
+agente de IA, o n8n e qualquer BI. `routes/reportRoutes.ts` →
+`ReportController.summaryViaApi` → `services/ReportService/ResumoParaApiService.ts`.
+
+### Os números são os do painel POR CONSTRUÇÃO
+
+`resumoDoRelatorio` foi **extraído** do `TicketsReportService`, e a tela e a API
+chamam a mesma função. Uma consulta própria aqui divergiria, e a divergência
+apareceria como *"o painel diz 1.295 e o robô diz 1.301"* — com o dono do
+negócio sem saber em qual acreditar. É a mesma razão de o `buildWhere` ter uma
+implementação só.
+
+A extração é refactor puro: os 106 testes de `ReportService` passam sem
+alteração, incluindo o `TicketsReportService.sql.spec.ts`, que confere a
+**string que chega ao driver**.
+
+### `tokenAuth`, e não há parâmetro de empresa
+
+A empresa vem da **conexão**, como em `/api/products/search` e
+`/api/kanban/lead`. Não existe `companyId` na query string de propósito:
+aceitá-lo transformaria um token qualquer numa chave para o movimento de todos
+os clientes do CRM. **Tem teste** que manda `companyId=9` e afirma que vale o da
+conexão.
+
+Lembre que `tokenAuth` **substitui o `req.params` inteiro** por
+`{ whatsappId }` — por isso todo parâmetro vem de `req.query`, como nas outras
+rotas externas.
+
+Id de conexão de **outra** empresa em `whatsappIds` não vaza nada: ele entra num
+`whatsappId IN (...)` que convive com o `companyId` da conexão, então a resposta
+vem zerada.
+
+### O período tem atalho, porque quem chama não sabe calcular data
+
+`helpers/periodoDoRelatorio.ts`. `periodo=hoje | ontem | 7d | 14d | 30d | 90d |
+mes | mes-anterior | tudo`, ou `dateFrom`/`dateTo` à mão (que **vencem** o
+atalho). Uma ponta só é aceita — "de 01/08 até hoje" é pergunta legítima.
+
+- **O dia civil é o do BRASIL, não o do servidor.** O `buildWhere` crava
+  `-03:00` nas duas pontas e o `config/database.ts` também; o container roda em
+  **UTC**. Calculando "hoje" pelo relógio dele, às 21h no Brasil o atalho viraria
+  a data de amanhã e o relatório voltaria **zerado** — sem erro em lugar nenhum,
+  e justamente nas horas mais movimentadas do dia. O teste usa
+  `2026-08-24T02:30:00Z` de propósito: é a única hora em que o defeito aparece.
+- **`7d` inclui HOJE** (hoje menos 6). É o que um painel quer dizer com "últimos
+  7 dias"; 7 dias cheios antes de hoje deixaria de fora justamente o dia que
+  quem pergunta está olhando.
+- **`mes` é o mês corrente, do dia 1** — e não os últimos 30 dias. No dia 3 a
+  diferença é de um mês inteiro.
+- **O padrão é `30d`, NUNCA "tudo".** Sem período o `buildWhere` não filtra data
+  e o resumo passa a descrever a base inteira — na IBTECH, 6.522 atendimentos
+  desde fevereiro. O agente perguntado "como foi hoje?" responderia aquele
+  número, e ninguém teria como notar: o valor é real, só não é do dia. Um
+  recorte errado que parece certo é o pior resultado que esta API pode dar.
+  `periodo=tudo` continua existindo, dito com todas as letras.
+- **Atalho desconhecido e data mal formatada são ERRO (400), com a lista de
+  opções dentro.** `periodo=semana` caindo num padrão calado faria o agente
+  afirmar o número de um mês achando que é o da semana. E `2026/08/01` é o erro
+  de digitação mais comum: o `buildWhere` o descarta em silêncio, então o
+  chamador receberia 30 dias acreditando ter filtrado.
+- A resposta **ecoa o período que valeu** (`periodo: {atalho, de, ate}`), e
+  `de`/`ate` são `null` em `periodo=tudo` — preencher a data de hoje ali
+  afirmaria um recorte que a consulta não fez.
+
+### `conexao=atual`, por causa da Ritech
+
+Quem chama não conhece `whatsappId` nenhum: o agente recebe um prompt e o n8n
+guarda um token. `conexao=atual` é como ele pede "só o meu número".
+
+Existe porque a **Ritech (empresa 21)** tem duas conexões — Varejo (33) e
+Atacado (34) — com **dois agentes diferentes**. Sem isto o agente do Varejo
+relataria os 3.086 atendimentos das duas pontas como se fossem dele.
+
+**O padrão continua sendo a empresa inteira**, para o número casar com o painel:
+a tela de Relatórios não recorta por conexão, e uma API que recortasse sozinha
+faria o dono comparar dois números diferentes sem nada explicando a diferença. O
+`escopo.apenasEstaConexao` da resposta diz qual dos dois valeu.
+
+`conexao=atual` **junto com** `whatsappIds` é recusado: é contradição, não algo a
+resolver por precedência calada.
+
+### Cache de 60s, porque a rota nasce para ser chamada em laço
+
+Esta é a consulta mais cara do sistema — **1,4 s** na IBTECH (medido em
+2026-08-20) — e o n8n roda de minuto em minuto enquanto o agente repete a mesma
+pergunta dentro de uma conversa. Sem cache, dezesseis empresas pesquisando de
+perto acordam o Postgres que atende o painel inteiro.
+
+- **60s porque a resposta descreve o dia.** Não é o lugar de métrica ao vivo —
+  para isso existe o painel, que consulta sem cache.
+- **A chave inclui o `companyId`**, e tem teste: sem ele o cache viraria
+  vazamento entre clientes do CRM, o pior defeito que aquele arquivo poderia ter.
+- Em memória do processo, com **teto de 200 entradas** — a chave inclui os
+  filtros, e sem teto um chamador variando parâmetros faria o `Map` crescer sem
+  parar dentro do backend que também atende o painel.
+
+### Só o resumo — e os gráficos são calculados e descartados
+
+Saem os agregados: total, situação, contatos, IA × humano, tempos (mediana +
+amostra), celular × CRM por atendimento e por mensagem, taxa de agendamento com
+comparação, espera no Suporte, motivos de finalização, origem por plataforma.
+
+A **lista** de atendimentos fica fora: ela é paginada, custa três consultas a
+mais por página, e ninguém que pergunta "quantos hoje?" vai ler 30 linhas.
+
+As **séries** (`charts`) saem da mesma consulta e são jogadas fora aqui. Isso não
+é desperdício a corrigir com um segundo SQL enxuto — seria uma segunda conta,
+exatamente o que esta rota existe para não ter. No dia em que precisarem sair, já
+estão calculadas: é acrescentar o campo.
+
+### Os filtros não são validados duas vezes
+
+`status`, `tagIds`, `tagMode`, `queueIds`, `userIds`, `whatsappIds`,
+`closeReasonIds`, `platforms`, `answeredVia`, `scheduled`, `supportWait` vão
+**crus** para o `TicketsReportService`, e é lá que `toIds` derruba o que não é
+inteiro positivo e status/plataforma/canal são comparados contra listas fechadas.
+Uma segunda validação aqui é o caminho para as duas discordarem — e aquela
+cláusula WHERE é **SQL cru**. Tem teste que manda `userIds=["abc","-1"]` e
+afirma que passam intactos.
+
+### O agente ainda não chama sozinho
+
+O endereço existe e responde; **falta a ferramenta no lado do agente**
+(`agente-atendimento-whatsapp`), como `salvar_ficha` e a busca de estoque já
+têm. Enquanto ela não existir, quem consome é o n8n e o BI.
+
+Não há equivalente externo de `/reports/margin` — custo de peça não é número
+para sair por token de conexão sem alguém decidir isso.
+
+36 testes em `helpers/__tests__/periodoDoRelatorio.spec.ts` (20) e
+`services/ReportService/__tests__/ResumoParaApiService.spec.ts` (16).
+
+---
+
 ## Credenciais de acesso (admin padrão)
 
 - Email: `admin@admin.com`
