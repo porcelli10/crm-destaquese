@@ -133,15 +133,27 @@ const parseIncomingMessage = (msg: any): ConteudoRecebido => {
        * tipo. Foi justamente o log do `default` que permitiu diagnosticar o
        * `edit` e o `revoke` no mesmo dia — este ramo era o único ponto cego.
        *
+       * **`unsupported.type` e o `code` vão NA FRENTE, e não é estilo.** Eles
+       * ficam no FIM do payload, exatamente onde o corte de 600 caracteres
+       * bate: a primeira ocorrência real em produção saiu truncada em
+       * `"unsupported":{"type":"unk` — o log existia e escondia justamente a
+       * resposta que ele foi criado para dar.
+       *
+       * O que a primeira leitura ensinou: no código **131060** ("This message
+       * is unavailable") a Meta manda `type: "unknown"` — ela própria não sabe
+       * dizer o tipo. Nesse caso não há o que tratar do nosso lado.
+       *
        * WARN e não INFO: é volume baixo e é a única pista que existe. Se um dia
        * virar enxurrada, o certo é tratar o tipo, não baixar o nível do log.
        */
+      const tipoReal =
+        msg.unsupported?.raw_type || msg.unsupported?.type || "não informado";
+      const codigo = msg.errors?.[0]?.code ?? "sem código";
+
       logger.warn(
-        `[oficial] mensagem "unsupported" recebida (id ${
-          msg.id
-        }) — motivo: ${motivo || "não informado"}. Payload: ${JSON.stringify(
-          msg
-        ).slice(0, 600)}`
+        `[oficial] mensagem "unsupported" recebida (id ${msg.id}) — tipo: ${tipoReal}, código: ${codigo}, motivo: ${
+          motivo || "não informado"
+        }. Payload: ${JSON.stringify(msg).slice(0, 600)}`
       );
 
       return {

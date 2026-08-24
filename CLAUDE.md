@@ -3921,12 +3921,29 @@ frase que a Meta devolve não diz o tipo, e aquele `case` não logava o payload 
 só o `default` logava. Foi exatamente o log do `default` que permitiu
 diagnosticar o `edit` e o `revoke` no mesmo dia.
 
-Desde 2026-08-24 ele loga, cortado em 600 caracteres como o outro. **Em um dia
-de tráfego dá para saber o que são** — e só então decidir se há o que fazer.
+Desde 2026-08-24 ele loga, cortado em 600 caracteres como o outro.
 
-Suspeita registrada como suspeita, não como diagnóstico: a Word Tech é
-Coexistência, e a Coexistência desabilita mensagem temporária, "ver uma vez" e
-localização ao vivo. Confira no log antes de afirmar.
+**O tipo e o código vão NA FRENTE da linha, e isso foi aprendido errando.** A
+primeira ocorrência real em produção, minutos depois do deploy, saiu assim:
+
+```
+"unsupported":{"type":"unk        ← cortado exatamente aqui
+```
+
+Os campos que respondem a pergunta ficam no **fim** do objeto que a Meta manda,
+que é onde o corte bate: o log existia e escondia justamente a resposta que ele
+foi criado para dar. Tem teste com o payload inflado, para o corte cair antes do
+fim como em produção.
+
+**O que a primeira leitura já ensinou:** no código **131060** ("This message is
+unavailable") a Meta manda `unsupported: {type: "unknown", raw_type: "unknown"}`
+— **ela própria não sabe dizer o tipo**. Nesse caso não há o que tratar do nosso
+lado, e a frase na conversa é o melhor que dá para fazer.
+
+O outro caso (`Message type is currently not supported`, 166 ocorrências) ainda
+não apareceu com log. Suspeita registrada como suspeita, não como diagnóstico: a
+Word Tech é Coexistência, e a Coexistência desabilita mensagem temporária, "ver
+uma vez" e localização ao vivo. Confira o `raw_type` no log antes de afirmar.
 
 ### O que NÃO tem correção
 

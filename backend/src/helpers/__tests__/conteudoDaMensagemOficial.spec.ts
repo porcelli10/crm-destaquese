@@ -150,6 +150,44 @@ describe("o tipo desconhecido NUNCA passa calado", () => {
     expect(aviso).toContain("unsupported");
   });
 
+  /*
+   * O tipo e o código vêm ANTES do payload, e é para isso que este teste existe.
+   *
+   * Eles ficam no FIM do objeto que a Meta manda — exatamente onde o corte de
+   * 600 caracteres bate. A primeira ocorrência real em produção saiu truncada
+   * em `"unsupported":{"type":"unk`: o log existia e escondia justamente a
+   * resposta que ele foi criado para dar.
+   */
+  it('"unsupported" diz o tipo e o código ANTES do payload, não dentro dele', () => {
+    parseIncomingMessage({
+      type: "unsupported",
+      id: "wamid.Z",
+      errors: [
+        {
+          code: 131060,
+          error_data: { details: "This message is currently unavailable." }
+        }
+      ],
+      // Enche o payload para o corte cair antes do fim, como em produção.
+      lixo: "y".repeat(5000),
+      unsupported: { type: "unknown", raw_type: "poll" }
+    });
+
+    const aviso = String(mock(logger.warn).mock.calls[0][0]);
+    const antesDoPayload = aviso.split("Payload:")[0];
+    expect(antesDoPayload).toContain("poll");
+    expect(antesDoPayload).toContain("131060");
+  });
+
+  it('"unsupported" sem o bloco de tipo não inventa um', () => {
+    parseIncomingMessage({ type: "unsupported", id: "wamid.Z" });
+    const antesDoPayload = String(mock(logger.warn).mock.calls[0][0]).split(
+      "Payload:"
+    )[0];
+    expect(antesDoPayload).toContain("não informado");
+    expect(antesDoPayload).toContain("sem código");
+  });
+
   it('o payload de "unsupported" também é cortado', () => {
     parseIncomingMessage({
       type: "unsupported",
