@@ -571,7 +571,7 @@ const MessagesAPI = () => {
             <b>Headers: </b> Authorization (Bearer + token da conexão) <br />
             <b>Query: </b> <code>periodo</code> (padrão <code>30d</code>) · <code>dateFrom</code> / <code>dateTo</code> · <code>conexao=atual</code> · filtros opcionais <br />
             <b>Períodos: </b> <code>hoje</code> · <code>ontem</code> · <code>7d</code> · <code>14d</code> · <code>30d</code> · <code>90d</code> · <code>mes</code> · <code>mes-anterior</code> · <code>tudo</code> <br />
-            <b>Retorno: </b> {'{ "escopo": { "companyId": 21, "apenasEstaConexao": false }, "periodo": { "atalho": "hoje", "de": "2026-08-24", "ate": "2026-08-24" }, "resumo": { "total": 42, "open": 12, "pending": 3, "closed": 27, "firstResponseMedian": 0.5, "scheduledRate": 8.3 } }'} <br />
+            <b>Retorno: </b> {'{ "escopo": { "companyId": 21, "apenasEstaConexao": false }, "periodo": { "atalho": "hoje", "de": "2026-08-24", "ate": "2026-08-24" }, "resumo": { "total": 42, "open": 12, "pending": 3, "closed": 27, "firstResponseMedian": 0.5, "scheduledRate": 8.3, "answerChannel": { "phone": 30, "crm": 4 }, "byCloseReason": [ { "id": 3, "name": "Venda concluída", "total": 18 } ] } }'} <br />
             <p style={{ marginBottom: 0 }}>
               <small>
                 <b>São os mesmos números da tela de Relatórios.</b> A conta é

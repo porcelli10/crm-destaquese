@@ -100,8 +100,8 @@ export const limparCacheDoResumo = (): void => cache.clear();
  * prompt e o n8n guarda um token. `conexao=atual` é como ele pede "só o meu
  * número", e existe por causa da Ritech — duas conexões (Varejo e Atacado) com
  * **dois agentes diferentes**, cada um respondendo por um número. Sem isto, o
- * agente do Varejo relataria os 3.086 atendimentos das duas pontas como se
- * fossem dele.
+ * agente do Varejo relataria os atendimentos das duas pontas como se fossem
+ * dele — medido em 2026-08-24: 68 no Varejo, 54 no Atacado, 122 na empresa.
  *
  * O padrão continua sendo a EMPRESA INTEIRA, para o número casar com o painel:
  * a tela de Relatórios não recorta por conexão, e uma API que recortasse
@@ -217,12 +217,12 @@ const ResumoParaApiService = async (params: Request): Promise<ResumoParaApi> => 
   const jaTemos = guardado(chave);
   if (jaTemos) return jaTemos;
 
-  // Os gráficos saem da MESMA consulta e são descartados aqui. Não é
-  // desperdício a corrigir com um segundo SQL: as séries são colunas do mesmo
-  // SELECT, e um caminho enxuto separado voltaria a ser uma segunda conta —
-  // exatamente o que esta rota existe para não ter. Se um dia as séries
-  // precisarem sair por aqui, elas já estão calculadas.
-  const { summary } = await resumoDoRelatorio(filtros);
+  // As SÉRIES temporais (por dia, por mês, por atendente, por etiqueta) saem da
+  // MESMA consulta e são descartadas aqui. Não é desperdício a corrigir com um
+  // segundo SQL: elas são colunas do mesmo SELECT, e um caminho enxuto separado
+  // voltaria a ser uma segunda conta — exatamente o que esta rota existe para
+  // não ter. Se um dia precisarem sair por aqui, já estão calculadas.
+  const { summary, charts } = await resumoDoRelatorio(filtros);
 
   return guardar(chave, {
     escopo: {
@@ -237,7 +237,15 @@ const ResumoParaApiService = async (params: Request): Promise<ResumoParaApi> => 
       de: periodo.dateFrom ?? null,
       ate: periodo.dateTo ?? null
     },
-    resumo: summary
+    resumo: {
+      ...summary,
+      // A repartição por motivo de finalização vem de `charts` na organização
+      // interna, mas é agregado e não série: uma linha por motivo, e o cadastro
+      // tem meia dúzia deles. O `closedWithReason` que já está no resumo é só a
+      // COBERTURA — quantos finalizados têm motivo —, e sozinho ele não responde
+      // "por que os atendimentos foram fechados", que é a pergunta.
+      byCloseReason: charts.byCloseReason
+    }
   });
 };
 

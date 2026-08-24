@@ -7089,7 +7089,7 @@ guarda um token. `conexao=atual` é como ele pede "só o meu número".
 
 Existe porque a **Ritech (empresa 21)** tem duas conexões — Varejo (33) e
 Atacado (34) — com **dois agentes diferentes**. Sem isto o agente do Varejo
-relataria os 3.086 atendimentos das duas pontas como se fossem dele.
+relataria os atendimentos das duas pontas como se fossem dele.
 
 **O padrão continua sendo a empresa inteira**, para o número casar com o painel:
 a tela de Relatórios não recorta por conexão, e uma API que recortasse sozinha
@@ -7114,19 +7114,28 @@ perto acordam o Postgres que atende o painel inteiro.
   filtros, e sem teto um chamador variando parâmetros faria o `Map` crescer sem
   parar dentro do backend que também atende o painel.
 
-### Só o resumo — e os gráficos são calculados e descartados
+### Só o resumo — e as séries são calculadas e descartadas
 
 Saem os agregados: total, situação, contatos, IA × humano, tempos (mediana +
 amostra), celular × CRM por atendimento e por mensagem, taxa de agendamento com
-comparação, espera no Suporte, motivos de finalização, origem por plataforma.
+comparação, espera no Suporte, origem por plataforma, e a repartição por
+**motivo de finalização**.
 
 A **lista** de atendimentos fica fora: ela é paginada, custa três consultas a
 mais por página, e ninguém que pergunta "quantos hoje?" vai ler 30 linhas.
 
-As **séries** (`charts`) saem da mesma consulta e são jogadas fora aqui. Isso não
-é desperdício a corrigir com um segundo SQL enxuto — seria uma segunda conta,
-exatamente o que esta rota existe para não ter. No dia em que precisarem sair, já
-estão calculadas: é acrescentar o campo.
+**`byCloseReason` é a exceção que prova a régua.** Na organização interna ele
+mora em `charts`, mas não é série: é uma linha por motivo, e o cadastro tem meia
+dúzia deles. O `closedWithReason`, que já estava no resumo, é só a **cobertura**
+— quantos finalizados têm motivo — e sozinho não responde "por que os
+atendimentos foram fechados", que é a pergunta. O critério do que sai daqui é
+**agregado sim, série temporal não**, e não a gaveta em que o código o guardou.
+
+As **séries** de verdade (por dia, por mês, por atendente, por etiqueta) saem da
+mesma consulta e são jogadas fora aqui. Isso não é desperdício a corrigir com um
+segundo SQL enxuto — seria uma segunda conta, exatamente o que esta rota existe
+para não ter. No dia em que precisarem sair, já estão calculadas: é acrescentar
+o campo.
 
 ### Os filtros não são validados duas vezes
 

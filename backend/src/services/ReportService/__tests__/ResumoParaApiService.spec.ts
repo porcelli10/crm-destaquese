@@ -31,8 +31,11 @@ beforeEach(() => {
   limparCacheDoResumo();
   mock(Whatsapp.findByPk).mockResolvedValue(CONEXAO_VAREJO);
   mock(resumoDoRelatorio).mockResolvedValue({
-    summary: { total: 3086 },
-    charts: { daily: [{ date: "2026-08-23", ai: 1, human: 2 }] }
+    summary: { total: 122, closedWithReason: 40 },
+    charts: {
+      daily: [{ date: "2026-08-23", ai: 1, human: 2 }],
+      byCloseReason: [{ id: 3, name: "Venda concluída", total: 40 }]
+    }
   });
 });
 
@@ -169,11 +172,25 @@ describe("os filtros vão crus para o serviço de sempre", () => {
 });
 
 describe("a resposta", () => {
-  it("é o resumo do painel, sem a lista e sem os gráficos", async () => {
+  it("é o resumo do painel, sem a lista e sem as séries temporais", async () => {
     const r = await ResumoParaApiService({ whatsappId: 33 });
-    expect(r.resumo).toEqual({ total: 3086 });
+    expect(r.resumo.total).toBe(122);
     expect(r).not.toHaveProperty("charts");
     expect(r).not.toHaveProperty("tickets");
+    // As séries (por dia, por mês, por atendente, por etiqueta) ficam fora.
+    expect(r.resumo).not.toHaveProperty("daily");
+  });
+
+  it("traz a repartição por motivo de finalização", async () => {
+    // Ela vive em `charts` na organização interna, mas é agregado e não série:
+    // uma linha por motivo, e o cadastro tem meia dúzia deles. O
+    // `closedWithReason` sozinho é só a COBERTURA, e não responde "por que os
+    // atendimentos foram fechados", que é a pergunta.
+    const r = await ResumoParaApiService({ whatsappId: 33 });
+    expect(r.resumo.byCloseReason).toEqual([
+      { id: 3, name: "Venda concluída", total: 40 }
+    ]);
+    expect(r.resumo.closedWithReason).toBe(40);
   });
 
   it("diz o escopo — a conexão que autenticou não é o recorte", async () => {
