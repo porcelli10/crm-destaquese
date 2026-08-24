@@ -3952,16 +3952,41 @@ não entrega aquele conteúdo. Não há segunda chance nem endpoint para buscar
 depois. O que o CRM pode fazer é o que já faz: dizer que houve algo ali, em vez
 de deixar o buraco calado.
 
-### O histórico já gravado não é recuperável pelo banco
+### O histórico foi limpo, mas o texto das edições antigas não voltou
 
-Os 117 balões de lixo guardam o `type`, mas **não o `original_message_id`** — o
-payload não é persistido. Então não há como, olhando só o banco, saber qual
-mensagem foi editada ou apagada. O único lugar onde aquilo existe é o log do
-container, que não alcança os 5 dias.
+Os balões de lixo guardavam o `type` e **não o `original_message_id`** — o
+payload não é persistido. Então não havia como, olhando só o banco, saber qual
+mensagem tinha sido editada ou apagada; o único lugar onde aquilo existe é o log
+do container, que não alcança os 5 dias. **Apagar o lixo era possível,
+recuperar o texto das correções não.**
 
-Ou seja: apagar os balões de lixo é possível, recuperar o texto das edições
-antigas não é. É decisão de quem opera, e é destrutivo em conversa real — não
-faça por conta.
+Feito em 2026-08-24, por decisão do Fabio: **119 mensagens em 90 atendimentos**,
+e o `lastMessage` de **8 cards** que estavam exibindo aquele texto como prévia
+da conversa.
+
+- **Exportado antes** (`/root/backups/lixo-edit-revoke-*.csv`), então é
+  reversível.
+- **O padrão é ancorado nas duas pontas.** Conferido antes de apagar: os 119
+  tinham o corpo exatamente igual, nenhum com mídia, nenhum com mensagem
+  citada — não havia informação a perder. Sem a âncora, um `LIKE 'Mensagem de
+  tipo%'` pegaria qualquer coisa que o parser venha a escrever no futuro.
+- **As `Mensagem não suportada` NÃO foram tocadas** (202 delas). Elas são
+  legítimas: avisam o atendente de que algo chegou e o CRM não sabe mostrar.
+  Apagá-las devolveria o buraco calado que o parser de 19/08 veio fechar.
+- **O card não pode ficar com o texto no lugar do balão.** Corrigir só as
+  mensagens tiraria a linha da conversa e a deixaria na lista de atendimentos —
+  some do lugar onde dava para entender e fica no lugar onde não dá.
+- **`Tickets.updatedAt` não foi tocado**, e isso foi conferido: a lista ordena
+  por ele, e mexer faria os 90 pularem para o topo da fila de todo mundo.
+  `UPDATE` cru no Postgres não escreve nessa coluna (quem escreve é o Sequelize,
+  em JavaScript) — e a tabela **não tem trigger nenhuma**, medido.
+- **12 cards ficaram com a prévia VAZIA, e isso é o certo.** Em todos eles a
+  última mensagem do atendimento é mídia sem legenda (7 áudios, 3 imagens, 1
+  documento, 1 vídeo) e o corpo é legitimamente vazio — a mesma convenção
+  documentada em 2026-08-21, os 153 cards em branco por áudio recebido. Inventar
+  um rótulo ali faria a mesma coisa aparecer de dois jeitos na mesma lista.
+- Zero citação órfã depois da remoção (nenhuma mensagem citava uma das
+  apagadas).
 
 16 testes: 14 em `services/WABAServices/__tests__/AplicarEdicaoOuRemocao.spec.ts`
 e 2 em `helpers/__tests__/conteudoDaMensagemOficial.spec.ts`.
