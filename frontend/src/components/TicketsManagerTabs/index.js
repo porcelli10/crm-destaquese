@@ -534,18 +534,10 @@ const TicketsManagerTabs = () => {
           textColor="primary"
           variant="fullWidth"
         >
-          <Tab
-            label={
-              <Badge
-                className={classes.badge}
-                badgeContent={openCount}
-                color="primary"
-              >
-                {i18n.t("ticketsList.assignedHeader")}
-              </Badge>
-            }
-            value={"open"}
-          />
+          {/* Ordem = o funil do lead: FixIA (IA atendendo) → Suporte (esperando
+              humano assumir) → Equipe (humano atendendo). A seleção INICIAL
+              continua na Equipe (o posto de trabalho do atendente) — as abas
+              casam por VALUE, não por posição, então a ordem aqui é livre. */}
           <Tab
             label={
               <Badge
@@ -574,6 +566,18 @@ const TicketsManagerTabs = () => {
               value={"support"}
             />
           )}
+          <Tab
+            label={
+              <Badge
+                className={classes.badge}
+                badgeContent={openCount}
+                color="primary"
+              >
+                {i18n.t("ticketsList.assignedHeader")}
+              </Badge>
+            }
+            value={"open"}
+          />
         </Tabs>
         {/* "Só não lidos" é da Equipe: é ali que a conversa em andamento
             recebe resposta do cliente e precisa ser vista. Em FixIA e Suporte
