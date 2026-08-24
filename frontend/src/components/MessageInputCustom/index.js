@@ -467,6 +467,11 @@ const CustomInput = (props) => {
   const onKeyPress = (e) => {
     if (loading || e.shiftKey) return;
     else if (e.key === "Enter") {
+      // Sem isto, o Enter ENVIA e ainda insere a quebra de linha no textarea
+      // (o campo é multiline): a mensagem saía e o campo ficava com uma linha
+      // em branco, crescendo para baixo a cada envio. Shift+Enter continua
+      // quebrando linha — o return acima sai antes.
+      e.preventDefault();
       handleSendMessage();
     }
   };

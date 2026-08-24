@@ -153,10 +153,17 @@ export default function ChatMessages({
           <Input
             multiline
             value={contentMessage}
-            onKeyUp={(e) => {
-              if (e.key === "Enter" && contentMessage.trim() !== "") {
-                handleSendMessage(contentMessage);
-                setContentMessage("");
+            onKeyDown={(e) => {
+              // keyDown + preventDefault, não keyUp: no keyUp a quebra de
+              // linha já entrou no textarea (o campo é multiline) — a mensagem
+              // saía com "\n" no fim e o campo crescia uma linha em branco a
+              // cada envio. Shift+Enter continua quebrando linha.
+              if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();
+                if (contentMessage.trim() !== "") {
+                  handleSendMessage(contentMessage);
+                  setContentMessage("");
+                }
               }
             }}
             onChange={(e) => setContentMessage(e.target.value)}
