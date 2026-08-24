@@ -719,7 +719,9 @@ cliente aprovou** o compartilhamento na tela do Embedded Signup.
 3. **Nunca o `FindOrCreateTicketService`.** Ele reabre em `pending` todo ticket
    fechado que recebe mensagem — despejaria centenas de conversas antigas na
    aba Aguardando. Ticket existente é reaproveitado **sem tocar em status nem
-   em `unreadMessages`**; sem ticket, nasce um `closed`.
+   em `unreadMessages`**; sem ticket, nasce um `closed`. **Achar esse ticket
+   existente tem três degraus, e não um** — ver a seção logo abaixo; até
+   2026-08-24 tinha um só, e a promessa desta frase não se cumpria.
 4. **`Messages.createdAt` é o do histórico.** O `ListMessagesService` ordena
    por `createdAt`: com a data de hoje, meio ano de conversa apareceria como
    se tivesse acontecido agora.
@@ -747,7 +749,99 @@ Mídia sem arquivo aparece como **"Mídia não sincronizada do histórico"** em
 `MessagesList` — inclusive na condição que decide renderizar mídia, senão a
 mensagem apareceria completamente vazia.
 
-31 testes em `services/WABAServices/__tests__/`.
+### Achar o atendimento existente tem TRÊS degraus (2026-08-24)
+
+`acharOuCriarTicket` procurava assim:
+
+```ts
+where: { contactId, companyId, whatsappId: whatsapp.id }   // um degrau só
+```
+
+O escopo por `whatsappId` **espelha o índice único** da tabela (abaixo), então
+parecia certo. Só que **toda reconexão da Coexistência nasce com id novo**: os
+atendimentos do contato apontam para o id que morreu, a busca não achava nada,
+e a importação criava um **SEGUNDO** atendimento — quebrando a promessa do
+item 3 acima. Como o `ListMessagesService` filtra por `ticketId`, quem abria a
+conversa do cliente **não via** o histórico: ele estava num card `closed` ao
+lado.
+
+Medido na produção antes da correção: **168 contatos** com a conversa partida
+na empresa 10 e 13 na 21 — estes últimos **legítimos**, porque lá o importado
+está no Varejo e o real no Atacado (números diferentes).
+
+A ordem dos degraus é do mais específico para o menos:
+
+1. atendimento na **mesma conexão**;
+2. senão, em outra conexão com o **mesmo `officialPhoneNumberId`** (id antigo);
+3. senão, atendimento **órfão** (`whatsappId` nulo), e só onde a empresa tem
+   **uma conexão só** — órfão não guarda por qual número passou, e o palpite
+   errado juntaria Varejo e Atacado num ticket só.
+
+Nos degraus 2 e 3 o atendimento é **adotado** (`whatsappId` = o de hoje), o que
+também devolve a ele a capacidade de responder: ticket sem conexão não tem por
+onde. A adoção é **`silent`** — a lista ordena por `updatedAt`, e mexer nele
+faria milhares de conversas antigas pularem para o topo.
+
+#### `Tickets` tem `UNIQUE (contactId, companyId, whatsappId)`
+
+Um contato só pode ter **um** atendimento por conexão. É a razão de a busca
+original ser escopada assim, e é o que torna a adoção segura: ela só é
+alcançada depois de o degrau 1 não achar nada, ou seja, com a vaga
+comprovadamente livre.
+
+**Quem apaga e adota na mesma transação tem de apagar PRIMEIRO.** A ordem
+inversa derrubou a primeira execução real do script de acerto, com violação de
+índice — o destino e o ticket a ser removido disputavam a mesma vaga.
+
+#### `importedHistory` NÃO serve para medir isto
+
+`FindOrCreateTicketService` faz `importedHistory: false` quando chega mensagem
+nova, então **o ticket criado pela importação deixa de parecer importado assim
+que o cliente escreve**. Medir pares "importado × real" cega justamente os
+casos ativos: depois de essa leva zerar na empresa 10, sobravam **126 contatos**
+partidos que aquele filtro não enxergava. Meça por **`whatsappId`** (na conexão
+× nulo), que não muda sozinho.
+
+#### Mensagem importada não tem carimbo de inserção
+
+`GravarMensagemDoHistorico` grava `createdAt` **e `updatedAt`** com a data
+histórica, e o ticket nasce com `Ticket.create({ createdAt: primeiraMensagemEm
+}, { silent: true })`. Linha inserida hoje parece de fevereiro, e **não há
+carimbo de inserção em lugar nenhum**: `WHERE updatedAt::date = CURRENT_DATE
+AND createdAt < CURRENT_DATE` devolve **0 por construção**. Essa consulta fez
+concluir duas vezes que "o import não gravou nada" quando ele acabara de gravar
+1.623 tickets e ~39 mil mensagens. Para medir, use `Tickets.importedHistory` e
+a **faixa de ids** — eles são sequenciais e altos.
+
+#### O acerto do passado
+
+`scripts/fundirHistoricoDuplicado.ts`, com dois modos sobre a mesma mecânica:
+
+```bash
+node dist/scripts/fundirHistoricoDuplicado.js <companyId> \
+  [--modo=importado|orfao] [--simular] [--marcar-importado] [--limite=N]
+```
+
+`--modo=importado` junta o ticket da importação ao real; `--modo=orfao` junta o
+órfão ao atendimento que está na conexão viva. Rodado na empresa 10 em
+2026-08-24: **289 conversas juntadas, 5.597 mensagens reposicionadas**, e os
+**53 atendimentos abertos sem conexão** — que o atendente abria e não conseguia
+responder — foram a zero. A empresa 21 foi pulada, com o motivo impresso par a
+par.
+
+- **A linha do tempo é repontada** (`UPDATE TicketEvents SET ticketId`). A FK é
+  CASCADE: sem repontar, apagar a origem destruiria o registro de quem aceitou,
+  transferiu e finalizou.
+- **A coluna do Kanban é transferida** só quando o destino não tem nenhuma.
+  Conferido: nos 126 pares não havia **um** caso de colunas diferentes dos dois
+  lados, então não há "qual vence" a decidir.
+- **`TicketTraking` fica em SET NULL de propósito.** Repontá-lo daria dois
+  trakings no mesmo ticket, e o Dashboard junta as duas tabelas — o atendimento
+  contaria em dobro.
+- As demais etiquetas (IA Pausada, Lead Morno/Quente/Frio) ficam para trás: são
+  estado que envelheceu num ticket parado, e o destino já carrega as dele.
+
+36 testes em `services/WABAServices/__tests__/`.
 
 ### Sem isto no painel da Meta, nada chega
 
