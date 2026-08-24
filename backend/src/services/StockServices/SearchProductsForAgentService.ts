@@ -1,16 +1,29 @@
 import { Op, Sequelize } from "sequelize";
 
 import AppError from "../../errors/AppError";
-import { colunaSemAcento, semAcento } from "../../helpers/buscaSemAcento";
+import {
+  ACENTOS_DE,
+  ACENTOS_PARA,
+  colunaSemAcento,
+  semAcento
+} from "../../helpers/buscaSemAcento";
 import Product from "../../models/Product";
 import Whatsapp from "../../models/Whatsapp";
 import ConsultarOutrasUnidadesService, {
   ResultadoDasOutrasUnidades
 } from "./ConsultarOutrasUnidadesService";
+import { pecaServeModelo } from "./extrairModelos";
 
 interface Request {
   whatsappId: number | string;
   q?: string;
+  /**
+   * O modelo EXATO que o cliente pediu ("note 12", "iphone 12 mini"). Com ele,
+   * cada item volta com `exactModel` dizendo se a peça serve AQUELE aparelho —
+   * comparado contra `compatibleModels`, não contra o texto do nome. É o que
+   * tira do LLM a decisão "12S serve num 12?" (não serve).
+   */
+  modelo?: string;
   /**
    * Expõe o saldo exato. **Ligado por padrão** desde 2026-08-18 — passe
    * `false` para esconder. Ver o comentário no `map`.
@@ -34,6 +47,12 @@ export interface ProdutoParaAgente {
    */
   availableOtherUnits?: boolean;
   quantityOtherUnits?: number;
+  /**
+   * `true`/`false` = a lista de modelos da peça responde; ausente = a peça
+   * ainda não tem lista extraída (ou não veio `modelo`) — "não sei" não pode
+   * virar `false`, senão peça certa sem backfill sumiria da cotação.
+   */
+  exactModel?: boolean;
 }
 
 const LIMITE_PADRAO = 10;
@@ -92,6 +111,7 @@ const numero = (valor: any): number => {
 const SearchProductsForAgentService = async ({
   whatsappId,
   q,
+  modelo,
   quantidade = true,
   limit
 }: Request): Promise<ProdutoParaAgente[]> => {
@@ -138,7 +158,26 @@ const SearchProductsForAgentService = async ({
             Sequelize.where(colunaSemAcento("sku"), { [Op.like]: procurado }),
             Sequelize.where(colunaSemAcento("category"), {
               [Op.like]: procurado
-            })
+            }),
+            /*
+             * A lista de modelos também conta como campo de busca: quando
+             * alguém corrige `compatibleModels` no painel sem mexer no nome,
+             * a peça tem de aparecer para o termo corrigido. JSONB não entra
+             * no `translate` direto — daí o cast para texto, com o mesmo mapa
+             * de acentos dos outros campos.
+             */
+            Sequelize.where(
+              Sequelize.fn(
+                "translate",
+                Sequelize.fn(
+                  "lower",
+                  Sequelize.cast(Sequelize.col("compatibleModels"), "text")
+                ),
+                ACENTOS_DE,
+                ACENTOS_PARA
+              ),
+              { [Op.like]: procurado }
+            )
           ]
         };
       })
@@ -163,6 +202,8 @@ const SearchProductsForAgentService = async ({
     ],
     limit: teto
   });
+
+  const modeloPedido = String(modelo || "").trim();
 
   /*
    * Quem está zerado AQUI pode estar cheio na outra unidade.
@@ -231,7 +272,17 @@ const SearchProductsForAgentService = async ({
      */
     const temFora = foraDaUnidade !== null && produto.type !== "servico";
 
+    /*
+     * `null` = sem lista extraída, e aí o campo NEM SAI na resposta: "não
+     * sei" não pode virar `false`, senão peça certa ainda sem backfill
+     * sumiria da cotação do agente.
+     */
+    const serve = modeloPedido
+      ? pecaServeModelo(modeloPedido, produto.compatibleModels)
+      : null;
+
     return {
+      ...(serve !== null ? { exactModel: serve } : {}),
       name: produto.name,
       sku: produto.sku || null,
       unit: produto.unit,

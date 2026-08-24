@@ -108,6 +108,14 @@ class Product extends Model<Product> {
   @Column(DataType.TEXT)
   notes: string;
 
+  /**
+   * Modelos de aparelho que a peça serve, extraídos do nome (ver
+   * `StockServices/extrairModelos`). Nulo = ainda não extraído; `[]` =
+   * extraído e a peça não é de modelo específico (ferramenta, cabo avulso).
+   */
+  @Column(DataType.JSONB)
+  compatibleModels: string[] | null;
+
   @Default(true)
   @Column
   active: boolean;

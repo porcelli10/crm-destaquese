@@ -6,6 +6,7 @@ import { colunaSemAcento, semAcento } from "../../helpers/buscaSemAcento";
 import Product from "../../models/Product";
 import StockMovement from "../../models/StockMovement";
 import User from "../../models/User";
+import { extrairModelos } from "./extrairModelos";
 
 /*
  * Campos que o cliente pode gravar. `stock` NÃO está aqui de propósito: saldo
@@ -26,8 +27,28 @@ const CAMPOS_GRAVAVEIS = [
   "ncm",
   "origin",
   "notes",
-  "active"
+  "active",
+  "compatibleModels"
 ];
+
+/**
+ * Preenche `compatibleModels` a partir do nome quando o chamador não mandou o
+ * campo explicitamente. Extração com confiança BAIXA grava nulo — que
+ * significa "para revisão", nunca "não serve nada" — porque uma lista errada
+ * aqui faria o agente de IA negar peça que está na prateleira.
+ */
+const aplicarModelosDoNome = (payload: any): any => {
+  if (payload.compatibleModels !== undefined || payload.name === undefined) {
+    return payload;
+  }
+
+  const extracao = extrairModelos(payload.name);
+
+  return {
+    ...payload,
+    compatibleModels: extracao.confianca === "alta" ? extracao.modelos : null
+  };
+};
 
 const schema = Yup.object().shape({
   name: Yup.string().required("ERR_PRODUCT_NAME_REQUIRED").min(2)
@@ -76,7 +97,7 @@ export const createProduct = async (
     throw new AppError(err.message);
   }
 
-  const payload = limpar(data);
+  const payload = aplicarModelosDoNome(limpar(data));
 
   /*
    * A checagem aqui é conveniência: quem garante é o índice único parcial no
@@ -101,7 +122,13 @@ export const updateProduct = async (
     throw new AppError("ERR_NO_PRODUCT_FOUND", 404);
   }
 
-  const payload = limpar(data);
+  let payload = limpar(data);
+
+  // Renomeou a peça? A lista de modelos era do nome antigo — re-extrai (ou
+  // volta a nulo/revisão), senão a busca do agente responderia pelo passado.
+  if (payload.name !== undefined && payload.name !== product.name) {
+    payload = aplicarModelosDoNome(payload);
+  }
 
   if (payload.sku && (await skuJaUsado(companyId, payload.sku, product.id))) {
     throw new AppError("ERR_PRODUCT_SKU_ALREADY_EXISTS");

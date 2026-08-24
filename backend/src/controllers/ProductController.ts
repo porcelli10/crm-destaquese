@@ -174,8 +174,9 @@ export const searchViaApi = async (
   res: Response
 ): Promise<Response> => {
   const { whatsappId } = req.params as unknown as { whatsappId: number };
-  const { q, quantidade, limit } = req.query as {
+  const { q, modelo, quantidade, limit } = req.query as {
     q?: string;
+    modelo?: string;
     quantidade?: string;
     limit?: string;
   };
@@ -194,6 +195,7 @@ export const searchViaApi = async (
   const produtos = await SearchProductsForAgentService({
     whatsappId,
     q,
+    modelo,
     quantidade: quantidade !== "false" && quantidade !== "0",
     limit: limit ? Number(limit) : undefined
   });

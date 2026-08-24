@@ -131,6 +131,62 @@ describe("o que o agente recebe", () => {
   });
 });
 
+describe("modelo exato (compatibleModels)", () => {
+  /*
+   * O caso real que motivou o campo (Tupã, 2026-08-24): o cliente pediu
+   * "note 12" e o agente cotou a frontal do NOTE 11/11S/12S por ser a mais
+   * barata. A decisão "serve ou não" sai do LLM e vira comparação aqui.
+   */
+  it("marca exactModel comparando contra a lista, não contra o nome", async () => {
+    mock(Product.findAll).mockResolvedValue([
+      produto({
+        name: "FRONTAL NOTE 12 4G - POCO X5 S/ ARO INCELL",
+        compatibleModels: ["NOTE 12 4G", "POCO X5"]
+      }),
+      produto({
+        name: "FRONTAL NOTE 11 4G - NOTE 11S - NOTE 12S S/ ARO INCELL",
+        compatibleModels: ["NOTE 11 4G", "NOTE 11S", "NOTE 12S"]
+      })
+    ]);
+
+    const r = await SearchProductsForAgentService({
+      whatsappId: CONEXAO,
+      q: "frontal note 12",
+      modelo: "note 12"
+    });
+
+    expect(r[0].exactModel).toBe(true);
+    expect(r[1].exactModel).toBe(false);
+  });
+
+  it("peça sem lista extraída NÃO ganha exactModel — não sei ≠ não serve", async () => {
+    mock(Product.findAll).mockResolvedValue([
+      produto({ compatibleModels: null })
+    ]);
+
+    const r = await SearchProductsForAgentService({
+      whatsappId: CONEXAO,
+      q: "tela iphone 11",
+      modelo: "iphone 11"
+    });
+
+    expect(r[0]).not.toHaveProperty("exactModel");
+  });
+
+  it("sem o parâmetro modelo, nada de exactModel — resposta igual à de antes", async () => {
+    mock(Product.findAll).mockResolvedValue([
+      produto({ compatibleModels: ["IPHONE 11"] })
+    ]);
+
+    const r = await SearchProductsForAgentService({
+      whatsappId: CONEXAO,
+      q: "tela iphone 11"
+    });
+
+    expect(r[0]).not.toHaveProperty("exactModel");
+  });
+});
+
 describe("a busca casa como o cliente escreve", () => {
   const termosDaBusca = () => {
     const where: any = mock(Product.findAll).mock.calls[0][0].where;
@@ -156,15 +212,24 @@ describe("a busca casa como o cliente escreve", () => {
    * Estas duas funções cavam esse objeto para o teste continuar falando de
    * "qual coluna" e "o que está sendo procurado", e não da forma interna.
    */
-  const colunaDe = (condicao: any): string =>
-    condicao.attribute.args[0].args[0].col;
+  const colunaDe = (condicao: any): string => {
+    // O argumento do lower() é a coluna crua ou, no caso do JSONB de
+    // modelos, um cast(coluna, text) — uma camada a mais até o `.col`.
+    const argumento = condicao.attribute.args[0].args[0];
+    return argumento.col ?? argumento.val?.col;
+  };
   const procuradoEm = (condicao: any): string => condicao.logic[Op.like];
 
-  it("cada termo procura em nome, código e categoria", async () => {
+  it("cada termo procura em nome, código, categoria e modelos", async () => {
     await SearchProductsForAgentService({ whatsappId: CONEXAO, q: "bateria" });
 
     const [grupo] = termosDaBusca();
-    expect(grupo[Op.or].map(colunaDe)).toEqual(["name", "sku", "category"]);
+    expect(grupo[Op.or].map(colunaDe)).toEqual([
+      "name",
+      "sku",
+      "category",
+      "compatibleModels"
+    ]);
   });
 
   describe("acento não conta, nos dois sentidos", () => {
