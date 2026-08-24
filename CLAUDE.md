@@ -285,9 +285,27 @@ docker service ls | grep crm-destaquese                       # todos 1/1
 curl -s -o /dev/null -w '%{http_code}\n' https://api2.destaqueseagora.com.br/api/kanban/lead
 curl -s -o /dev/null -w '%{http_code}\n' https://atende.destaqueseagora.com.br/   # 200
 
-# O bundle NO AR tem os IDs do Facebook? (pega o chunk que o index.html referencia)
+# O chunk que o index.html referencia existe de verdade? (o content-type é a prova)
 MAIN=$(curl -s https://atende.destaqueseagora.com.br/ | grep -o 'main\.[a-f0-9]*\.chunk\.js' | head -1)
-curl -s https://atende.destaqueseagora.com.br/static/js/$MAIN | grep -c 2070997357158625   # >= 1
+curl -s -o /dev/null -w 'content-type: %{content_type}\n' \
+  https://atende.destaqueseagora.com.br/static/js/$MAIN   # application/javascript
+
+# O bundle NO AR tem os IDs do Facebook?
+#
+# ATENÇÃO (corrigido em 2026-08-24): NÃO procure no `main`. Este comando dizia
+# `grep -c ... $MAIN  # >= 1`, e hoje ele devolve **0 num build perfeitamente
+# correto** — o `WhatsAppModal` entra por `lazy`, então o CRA inlina os IDs no
+# chunk DELE, não no main. Quem seguisse a receita antiga concluiria que o build
+# quebrou e rolaria de volta um deploy bom.
+#
+# Pergunte à IMAGEM em quais chunks o valor caiu, e confira ESSES no ar:
+for c in $(docker run --rm --entrypoint sh crm-destaquese-frontend:latest \
+             -c 'grep -rlo 2070997357158625 build/static/js/ | xargs -n1 basename'); do
+  echo -n "$c -> "
+  curl -s -o /tmp/c.js -w 'ct=%{content_type} ' \
+    https://atende.destaqueseagora.com.br/static/js/$c
+  grep -c 2070997357158625 /tmp/c.js   # 1, e o ct tem de ser application/javascript
+done
 
 # Migrations aplicadas?
 docker exec $(docker ps -q -f name=crm-destaquese_postgres) \
@@ -7156,8 +7174,36 @@ têm. Enquanto ela não existir, quem consome é o n8n e o BI.
 Não há equivalente externo de `/reports/margin` — custo de peça não é número
 para sair por token de conexão sem alguém decidir isso.
 
-36 testes em `helpers/__tests__/periodoDoRelatorio.spec.ts` (20) e
-`services/ReportService/__tests__/ResumoParaApiService.spec.ts` (16).
+### Provado em produção (2026-08-24), e o que a conferência pegou
+
+| | |
+|---|---|
+| Rota sem token / token inválido | **401** |
+| `/api/reports/naoexiste` | **404** — é o que faz o 401 acima significar algo |
+| Ritech, `conexao=atual` na 33 / na 34 | **68** / **54**, iguais ao banco |
+| Ritech, empresa inteira | **122** — a soma exata, o sinal de união e não interseção |
+| **Token da Ritech pedindo `whatsappIds=19` (IBTECH)** | **`total: 0`, `companyId: 21`** |
+| IBTECH, `periodo=mes` (446 mil mensagens) | 1.493 atendimentos em **1,05 s** |
+| A mesma chamada de novo | **0,036 s**, byte-idêntica — 32× |
+| Filtro diferente | 0,57 s, não usa o cache |
+
+**A Ritech tem 122 atendimentos no relatório, não 3.086.** O 3.086 anotado na
+seção do filtro de conexão é a contagem da **lista** de atendimentos, que inclui
+histórico importado; o relatório exclui `importedHistory`, e dos 3.157 tickets da
+Ritech **3.035 são importados**. Os dois números estão certos e respondem
+perguntas diferentes — vale saber antes de achar que um deles está quebrado.
+
+**O que só apareceu porque foi conferido depois do deploy:** `byCloseReason` não
+estava saindo (ver acima). O `tsc` não acusaria, e nenhum teste sentiria falta de
+um campo que ninguém tinha pedido — a única forma de notar era chamar a rota e
+olhar a resposta. Mesma lição do nome do arquivo no áudio, em 2026-08-21.
+
+**O fuso NÃO foi provado em produção**, e não dá para provar de dia: a
+verificação rodou 11:54 no Brasil / 14:54 na VPS, e nesse horário as duas datas
+coincidem. Quem cobre isso é o teste unitário, que usa `02:30Z` de propósito.
+
+37 testes em `helpers/__tests__/periodoDoRelatorio.spec.ts` (18) e
+`services/ReportService/__tests__/ResumoParaApiService.spec.ts` (19).
 
 ---
 
