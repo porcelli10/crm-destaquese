@@ -1,4 +1,5 @@
 import * as Sentry from "@sentry/node";
+import { Op } from "sequelize";
 
 import { getIO } from "../../libs/socket";
 import { logger } from "../../utils/logger";
@@ -49,6 +50,68 @@ const resolverConexao = async (value: any): Promise<Whatsapp | null> => {
 };
 
 /**
+ * Conexões da MESMA empresa que atendem o MESMO número.
+ *
+ * Reconectar a Coexistência (offboard + Embedded Signup novo) grava uma linha
+ * NOVA em `Whatsapps`: o número é o mesmo, o id não. É por isso que o
+ * atendimento do contato não está no id de hoje.
+ */
+const conexoesDoMesmoNumero = async (whatsapp: Whatsapp): Promise<number[]> => {
+  if (!whatsapp.officialPhoneNumberId) return [];
+
+  const irmas = await Whatsapp.findAll({
+    where: {
+      companyId: whatsapp.companyId,
+      officialPhoneNumberId: whatsapp.officialPhoneNumberId
+    },
+    attributes: ["id"]
+  });
+
+  return irmas.map(w => w.id).filter(id => id !== whatsapp.id);
+};
+
+/**
+ * A empresa tem uma conexão só? É o que decide se dá para adotar atendimento
+ * órfão: órfão não guarda por qual número ele passou, então onde há mais de um
+ * a adoção seria um palpite — e o palpite errado junta a conversa do Varejo
+ * com a do Atacado, num ticket só.
+ */
+const temUmaConexaoSo = async (whatsapp: Whatsapp): Promise<boolean> => {
+  const quantas = await Whatsapp.count({
+    where: { companyId: whatsapp.companyId }
+  });
+  return quantas <= 1;
+};
+
+/**
+ * Aponta para a conexão de hoje um atendimento que ficou para trás.
+ *
+ * **`silent`**: a lista de atendimentos ordena por `updatedAt`, e mexer nele
+ * faria milhares de conversas antigas pularem para o topo. Status,
+ * `unreadMessages` e `lastMessage` também ficam como estavam — a conversa
+ * importada entra junto da real, nunca a reabre.
+ *
+ * **Por que isto não esbarra no índice único.** `Tickets` tem
+ * `UNIQUE (contactId, companyId, whatsappId)`: o contato só pode ter UM
+ * atendimento por conexão — é essa a razão de a busca original ser escopada
+ * pelo `whatsappId`. A adoção só é alcançada depois de o degrau 1 não achar
+ * nada na conexão de hoje, ou seja, com a vaga comprovadamente livre. Quem
+ * inverter essa ordem leva violação de índice: aconteceu no script de acerto
+ * do passado, que adotava antes de apagar o ticket importado.
+ */
+const adotarTicket = async (
+  ticket: Ticket,
+  whatsapp: Whatsapp
+): Promise<Ticket> => {
+  const antes = ticket.whatsappId;
+  await ticket.update({ whatsappId: whatsapp.id }, { silent: true });
+  logger.info(
+    `Histórico: atendimento ${ticket.id} adotado pela conexão ${whatsapp.id} (estava em ${antes ?? "nenhuma"})`
+  );
+  return ticket;
+};
+
+/**
  * Acha o atendimento em que a conversa importada deve entrar.
  *
  * **Nunca passa pelo `FindOrCreateTicketService`**: ele reabre em "pending"
@@ -58,22 +121,55 @@ const resolverConexao = async (value: any): Promise<Whatsapp | null> => {
  * Ticket que já existe é reaproveitado **sem tocar em status nem em
  * `unreadMessages`** — a conversa importada tem de aparecer junto da real, não
  * criar uma segunda linha para o mesmo contato.
+ *
+ * **A busca tem três degraus, e não um.** Procurar só pelo `whatsappId` de
+ * hoje era o bastante enquanto a conexão fosse a mesma de sempre; como toda
+ * reconexão nasce com id novo, o ticket real do contato ficava invisível e o
+ * import criava um SEGUNDO atendimento para a mesma pessoa — quebrando
+ * justamente a promessa do parágrafo acima. Medido em 2026-08-24, antes da
+ * correção: **168 contatos** com a conversa partida na empresa 10.
+ *
+ * A ordem importa: número é mais específico que ausência de número.
+ *
+ * 1. atendimento na **mesma conexão**;
+ * 2. senão, em outra conexão com o **mesmo `officialPhoneNumberId`** — mesmo
+ *    número, id antigo;
+ * 3. senão, atendimento **órfão** (`whatsappId` nulo, da conexão apagada),
+ *    e só onde não há dois números para confundir.
  */
 const acharOuCriarTicket = async (
   contact: Contact,
   whatsapp: Whatsapp,
   primeiraMensagemEm: Date
 ): Promise<Ticket> => {
-  const existente = await Ticket.findOne({
-    where: {
-      contactId: contact.id,
-      companyId: whatsapp.companyId,
-      whatsappId: whatsapp.id
-    },
-    order: [["id", "DESC"]]
-  });
+  const doContato = {
+    contactId: contact.id,
+    companyId: whatsapp.companyId
+  };
+  const maisRecente: any = { order: [["id", "DESC"]] };
 
-  if (existente) return existente;
+  const mesmaConexao = await Ticket.findOne({
+    where: { ...doContato, whatsappId: whatsapp.id },
+    ...maisRecente
+  });
+  if (mesmaConexao) return mesmaConexao;
+
+  const irmas = await conexoesDoMesmoNumero(whatsapp);
+  if (irmas.length) {
+    const mesmoNumero = await Ticket.findOne({
+      where: { ...doContato, whatsappId: { [Op.in]: irmas } },
+      ...maisRecente
+    });
+    if (mesmoNumero) return adotarTicket(mesmoNumero, whatsapp);
+  }
+
+  if (await temUmaConexaoSo(whatsapp)) {
+    const orfao = await Ticket.findOne({
+      where: { ...doContato, whatsappId: null },
+      ...maisRecente
+    });
+    if (orfao) return adotarTicket(orfao, whatsapp);
+  }
 
   return Ticket.create(
     {
