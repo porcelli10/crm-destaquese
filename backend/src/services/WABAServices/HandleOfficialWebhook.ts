@@ -15,6 +15,7 @@ import FindOrCreateTicketService from "../TicketServices/FindOrCreateTicketServi
 import { AUTOR_CELULAR, camposDoAutor } from "../../helpers/autorDaMensagem";
 import { comRetentativaDeRede } from "../../helpers/retentativaDeRede";
 import { mapStatusToAck } from "./ackOficial";
+import AplicarEdicaoOuRemocao from "./AplicarEdicaoOuRemocao";
 import { deveAplicarAck } from "../../helpers/ackDaMensagem";
 import { motivoDoErroDaMeta } from "../../helpers/motivoDaFalhaNoEnvio";
 import CreateMessageService from "../MessageServices/CreateMessageService";
@@ -141,42 +142,17 @@ const HandleOfficialWebhook = async (
         // celular também chega aqui, como um tipo próprio que referencia a
         // original. Tem que vir ANTES do guard de "já gravada" — nesses casos o
         // esperado é justamente que ela já exista.
-        if (echo.type === "revoke" || echo.type === "edit") {
-          const payload = echo[echo.type] || {};
-          const originalId =
-            payload.original_message_id || echo.original_message_id;
-
-          const original = originalId
-            ? await Message.findByPk(originalId)
-            : null;
-
-          if (!original) {
-            logger.warn(
-              `Coexistência: ${echo.type} para mensagem desconhecida (${originalId}) — ignorado`
-            );
-            continue;
-          }
-
-          if (echo.type === "revoke") {
-            await original.update({ isDeleted: true });
-          } else {
-            const { body: newBody } = parseIncomingMessage(
-              payload.message || payload
-            );
-            await original.update({ body: newBody, isEdited: true });
-          }
-
-          io.to(original.ticketId.toString()).emit(
-            `company-${companyId}-appMessage`,
-            { action: "update", message: original }
-          );
-
-          logger.info(
-            `Coexistência: ${echo.type} aplicado na mensagem ${originalId}`
-          );
-
-          // Sem disparo para o agente de IA: quem sinalizou que um humano
-          // assumiu foi a mensagem original, já encaminhada na hora.
+        //
+        // A implementação é COMPARTILHADA com o caminho da mensagem recebida,
+        // que traz o payload idêntico — ver `AplicarEdicaoOuRemocao`. Duas
+        // divergiriam no silêncio: um lado marcaria a mensagem como apagada e o
+        // outro não, conforme quem apagou.
+        //
+        // Sem disparo para o agente de IA: quem sinalizou que um humano assumiu
+        // foi a mensagem original, já encaminhada na hora.
+        if (
+          await AplicarEdicaoOuRemocao({ msg: echo, companyId, origem: "eco" })
+        ) {
           continue;
         }
 
@@ -369,6 +345,24 @@ const HandleOfficialWebhook = async (
   if (Array.isArray(value.messages)) {
     for (const msg of value.messages) {
       try {
+        /*
+         * O cliente editou ou apagou uma mensagem.
+         *
+         * Vem ANTES de contato e ticket de propósito. O
+         * `FindOrCreateTicketService` logo abaixo **reabre atendimento fechado
+         * em `pending`**: apagar uma mensagem de uma conversa antiga
+         * ressuscitava o atendimento e ainda deixava dentro dele um balão
+         * dizendo `Mensagem de tipo "revoke" ainda não exibida pelo CRM`.
+         *
+         * Medido em 2026-08-24: 61 `edit` e 56 `revoke` em 14 empresas desde
+         * 20/08, todos por este caminho.
+         */
+        if (
+          await AplicarEdicaoOuRemocao({ msg, companyId, origem: "recebida" })
+        ) {
+          continue;
+        }
+
         const contactInfo = value.contacts?.find(
           (c: any) => c.wa_id === msg.from
         );

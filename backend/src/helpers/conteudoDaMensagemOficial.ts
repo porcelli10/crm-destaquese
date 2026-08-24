@@ -123,6 +123,27 @@ const parseIncomingMessage = (msg: any): ConteudoRecebido => {
     case "unsupported": {
       const motivo =
         msg.errors?.[0]?.error_data?.details || msg.errors?.[0]?.title;
+
+      /*
+       * O payload vai para o log, como no `default`.
+       *
+       * Sem isto não há como saber O QUE o cliente mandou. Medido em
+       * 2026-08-24: **166 destas em 15 empresas** desde 20/08, e a frase que a
+       * Meta devolve ("Message type is currently not supported") não diz o
+       * tipo. Foi justamente o log do `default` que permitiu diagnosticar o
+       * `edit` e o `revoke` no mesmo dia — este ramo era o único ponto cego.
+       *
+       * WARN e não INFO: é volume baixo e é a única pista que existe. Se um dia
+       * virar enxurrada, o certo é tratar o tipo, não baixar o nível do log.
+       */
+      logger.warn(
+        `[oficial] mensagem "unsupported" recebida (id ${
+          msg.id
+        }) — motivo: ${motivo || "não informado"}. Payload: ${JSON.stringify(
+          msg
+        ).slice(0, 600)}`
+      );
+
       return {
         body: motivo
           ? `Mensagem não suportada pelo WhatsApp Business: ${motivo}`

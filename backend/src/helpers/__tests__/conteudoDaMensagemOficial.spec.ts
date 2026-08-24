@@ -126,6 +126,39 @@ describe("o tipo desconhecido NUNCA passa calado", () => {
     expect(String(mock(logger.warn).mock.calls[0][0]).length).toBeLessThan(900);
   });
 
+  /*
+   * "unsupported" TAMBÉM tem de logar o payload.
+   *
+   * Era o único ponto cego que sobrava: medido em 2026-08-24, 166 destas em 15
+   * empresas desde 20/08, e a frase que a Meta devolve ("Message type is
+   * currently not supported") não diz o tipo. Sem o log não há como descobrir o
+   * que o cliente mandou — foi exatamente o log do `default` que permitiu
+   * diagnosticar o `edit` e o `revoke`.
+   */
+  it('"unsupported" loga o payload, e não só devolve a frase', () => {
+    const r = parseIncomingMessage({
+      type: "unsupported",
+      id: "wamid.Z",
+      errors: [
+        { error_data: { details: "Message type is currently not supported." } }
+      ]
+    });
+
+    expect(r.body).toContain("Message type is currently not supported.");
+    const aviso = String(mock(logger.warn).mock.calls[0][0]);
+    expect(aviso).toContain("wamid.Z");
+    expect(aviso).toContain("unsupported");
+  });
+
+  it('o payload de "unsupported" também é cortado', () => {
+    parseIncomingMessage({
+      type: "unsupported",
+      id: "1",
+      lixo: "y".repeat(5000)
+    });
+    expect(String(mock(logger.warn).mock.calls[0][0]).length).toBeLessThan(900);
+  });
+
   it("NENHUM tipo conhecido devolve corpo vazio", () => {
     // A regra que resume o defeito inteiro. Se alguém acrescentar um `case`
     // que devolve "", este teste avisa antes de virar balão em branco.
