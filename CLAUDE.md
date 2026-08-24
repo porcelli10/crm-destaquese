@@ -3828,6 +3828,129 @@ correto.
 
 ---
 
+## O que a Meta manda e o CRM não sabia mostrar (2026-08-19 e 2026-08-24)
+
+`helpers/conteudoDaMensagemOficial.ts` é o parser do que chega pelo canal
+oficial. Ele traduz cada `type` da Cloud API num corpo de mensagem.
+
+### Ele nasceu porque 200 mensagens por dia viravam balão em branco
+
+Commit `f4a98b6`, 2026-08-19. Antes dele o webhook só sabia ler texto e mídia;
+qualquer outro tipo era gravado **sem corpo e sem mídia** — balão vazio no meio
+da conversa —, e o caminho não logava nada, então ninguém sabia sequer QUAL
+tipo era. Medido no banco em 2026-08-24:
+
+| Balão vazio recebido | Quantidade | Empresas |
+|---|---|---|
+| Antes de 19/08 | **17.304** | 18 |
+| De 19/08 em diante | 589 | 17 |
+
+**A consequência disso atravessa o suporte:** a partir de 19/08 o painel passou
+a NOMEAR o que antes escondia, e as frases novas ("Mensagem não suportada pelo
+WhatsApp Business…") leem como defeito recém-introduzido. Não são. Quando um
+cliente reclamar delas, o primeiro passo é dizer isso — e o segundo é olhar
+qual dos quatro casos abaixo é o dele, porque dois são nossos e dois não.
+
+### Os quatro casos, medidos em 2026-08-24
+
+| O que chega | Msgs | Empresas | De quem é |
+|---|---|---|---|
+| `Message type is currently not supported` | 166 | 15 | da Meta |
+| `edit` — o cliente **editou** a mensagem | **61** | 14 | **nosso** |
+| `revoke` — o cliente **apagou** a mensagem | **56** | 13 | **nosso** |
+| `This message is currently unavailable` | 30 | 10 | da Meta |
+
+**Não é de uma empresa só.** A queixa chegou pela Erick - Word Tech (empresa 23),
+que tinha 12 dos casos — o 8º lugar entre 15 empresas, contra 36 da Heisentech.
+Na Word Tech aquilo era **2% das 603 mensagens recebidas** desde 20/08: chama
+atenção porque a linha é conspícua no meio da conversa, não porque seja
+frequente. Antes de investigar "o que essa empresa tem de diferente", conte nas
+outras.
+
+### `edit`/`revoke`: o código existia e só um caminho o chamava
+
+`services/WABAServices/AplicarEdicaoOuRemocao.ts`.
+
+O `HandleOfficialWebhook` tratava os dois desde a Coexistência — mas **só no
+eco** (`message_echoes`), que é quando a LOJA apaga ou edita pelo celular.
+Quando é o CLIENTE, a mesma coisa chega em `messages[]` e caía no `default` do
+parser, gravando `Mensagem de tipo "edit" ainda não exibida pelo CRM`.
+
+E o payload dos dois lados é **idêntico** — conferido no log de produção, não
+deduzido:
+
+```json
+{"type":"edit",   "edit":{"original_message_id":"wamid…","message":{"type":"text","text":{"body":"ok"}}}}
+{"type":"revoke", "revoke":{"original_message_id":"wamid…"}}
+```
+
+Por isso é **uma implementação com dois chamadores**. Duas divergiriam
+justamente no silêncio: um lado marcaria a mensagem como apagada e o outro não,
+e a conversa contaria histórias diferentes conforme quem apagou.
+
+#### O estrago era maior que a linha de lixo
+
+- **No `edit`, a mensagem ORIGINAL ficava com o texto errado.** As correções
+  reais medidas em produção são exatamente as que mais importam: `"ok"`,
+  `"TV TCL"`, `"12 anos"`, `"Ai desculpa eu não vi"`.
+- **No `revoke`, a mensagem apagada continuava aparecendo**, como se o cliente
+  não tivesse apagado nada.
+- **E ressuscitava atendimento fechado.** No caminho do cliente isso rodava
+  depois do `FindOrCreateTicketService`, que reabre em `pending` — apagar uma
+  mensagem de uma conversa antiga reabria o atendimento e ainda deixava lixo
+  dentro dele. É por isso que a chamada entra **antes** de tocar em contato e
+  ticket, e não é arrumação de código.
+
+#### Original não encontrada devolve `true`, não `false`
+
+É o detalhe que impede o balão de lixo, e o mais fácil de "consertar" errado.
+`false` significa "não era alteração, siga e grave" — e o webhook gravaria a
+linha de novo. Original ausente é caso NORMAL (mensagem anterior à conexão, ou
+que falhou no download): não há o que atualizar, e não há o que criar. Tem
+teste com esse nome.
+
+O socket é `action: "update"` na sala do ticket, nunca `create`: a mensagem não
+é nova, e `create` duplicaria o balão na tela de quem estivesse com a conversa
+aberta. Falha de socket não desfaz a gravação — script de linha de comando não
+tem `getIO()`, e um erro ao AVISAR não pode desfazer o que já aconteceu.
+
+### O ramo `unsupported` era o único sem log, e por isso o único sem diagnóstico
+
+Os 166 `Message type is currently not supported` **continuam sem explicação**: a
+frase que a Meta devolve não diz o tipo, e aquele `case` não logava o payload —
+só o `default` logava. Foi exatamente o log do `default` que permitiu
+diagnosticar o `edit` e o `revoke` no mesmo dia.
+
+Desde 2026-08-24 ele loga, cortado em 600 caracteres como o outro. **Em um dia
+de tráfego dá para saber o que são** — e só então decidir se há o que fazer.
+
+Suspeita registrada como suspeita, não como diagnóstico: a Word Tech é
+Coexistência, e a Coexistência desabilita mensagem temporária, "ver uma vez" e
+localização ao vivo. Confira no log antes de afirmar.
+
+### O que NÃO tem correção
+
+`This message is currently unavailable` e o `unsupported` são a Meta dizendo que
+não entrega aquele conteúdo. Não há segunda chance nem endpoint para buscar
+depois. O que o CRM pode fazer é o que já faz: dizer que houve algo ali, em vez
+de deixar o buraco calado.
+
+### O histórico já gravado não é recuperável pelo banco
+
+Os 117 balões de lixo guardam o `type`, mas **não o `original_message_id`** — o
+payload não é persistido. Então não há como, olhando só o banco, saber qual
+mensagem foi editada ou apagada. O único lugar onde aquilo existe é o log do
+container, que não alcança os 5 dias.
+
+Ou seja: apagar os balões de lixo é possível, recuperar o texto das edições
+antigas não é. É decisão de quem opera, e é destrutivo em conversa real — não
+faça por conta.
+
+16 testes: 14 em `services/WABAServices/__tests__/AplicarEdicaoOuRemocao.spec.ts`
+e 2 em `helpers/__tests__/conteudoDaMensagemOficial.spec.ts`.
+
+---
+
 ## Disparar template pelo painel (2026-08-19)
 
 Botão **Template** ao lado do **Novo**, na barra de opções da lista de
