@@ -11,6 +11,7 @@ import { makeStyles } from "@material-ui/core/styles";
 
 import CloseOutlinedIcon from "@material-ui/icons/CloseOutlined";
 import PersonAddOutlinedIcon from "@material-ui/icons/PersonAddOutlined";
+import HeadsetMicOutlinedIcon from "@material-ui/icons/HeadsetMicOutlined";
 
 import alertSound from "../../assets/sound.mp3";
 import { AuthContext } from "../../context/Auth/AuthContext";
@@ -115,12 +116,32 @@ const TicketAssignedAlert = ({ volume }) => {
     const socket = socketManager.getSocket(companyId);
     if (!socket) return undefined;
 
-    const aoAtribuir = (data) => {
+    /*
+     * Um enfileirador para os DOIS avisos.
+     *
+     * Dois componentes, cada um com a propria faixa, empilhariam duas caixas
+     * na mesma tela — e a segunda taparia a primeira. Com uma fila so, o
+     * segundo aviso espera o primeiro ser fechado, que e o comportamento que
+     * a fila ja existia para dar.
+     */
+    const enfileirar = (tipo) => (data) => {
       if (!data?.ticketId) return;
+
+      /*
+       * O aviso de SUPORTE vai para a empresa inteira, entao ele volta
+       * tambem para quem moveu o card. Ninguem precisa ser avisado do
+       * clique que acabou de dar — mesma regra do aviso de atribuicao, que
+       * nao avisa quem fez a acao.
+       */
+      if (tipo === "suporte" && data.movedBy && Number(data.movedBy) === Number(usuarioAtual)) {
+        return;
+      }
+
+      const aviso = { ...data, tipo };
       setFila((anterior) =>
-        anterior.some((a) => a.ticketId === data.ticketId)
+        anterior.some((a) => a.ticketId === data.ticketId && a.tipo === tipo)
           ? anterior
-          : [...anterior, data]
+          : [...anterior, aviso]
       );
 
       try {
@@ -139,9 +160,13 @@ const TicketAssignedAlert = ({ volume }) => {
         "Notification" in window &&
         Notification.permission === "granted"
       ) {
-        const aviso = new Notification("Atendimento atribuído a você", {
+        const aviso = new Notification(
+          tipo === "suporte"
+            ? "Atendimento aguardando no Suporte"
+            : "Atendimento atribuído a você",
+          {
           body: data.contactName || "Novo atendimento",
-          tag: `ticket-assigned-${data.ticketId}`,
+          tag: `ticket-${tipo}-${data.ticketId}`,
           renotify: true,
         });
         aviso.onclick = () => {
@@ -152,10 +177,15 @@ const TicketAssignedAlert = ({ volume }) => {
       }
     };
 
+    const aoAtribuir = enfileirar("atribuicao");
+    const aoSuporte = enfileirar("suporte");
+
     socket.on(`company-${companyId}-ticketAssigned`, aoAtribuir);
+    socket.on(`company-${companyId}-ticketSupport`, aoSuporte);
 
     return () => {
       socket.off(`company-${companyId}-ticketAssigned`, aoAtribuir);
+      socket.off(`company-${companyId}-ticketSupport`, aoSuporte);
     };
     // `history` é estável no react-router v5; entra na lista só para o lint.
   }, [socketManager, usuarioAtual, history]);
@@ -168,6 +198,8 @@ const TicketAssignedAlert = ({ volume }) => {
   };
 
   if (!atual) return null;
+
+  const ehSuporte = atual.tipo === "suporte";
 
   const linhaDoContato = [atual.contactName, atual.connectionName]
     .filter(Boolean)
@@ -184,16 +216,22 @@ const TicketAssignedAlert = ({ volume }) => {
         if (motivo === "clickaway") return;
         fechar();
       }}
-      key={atual.ticketId}
+      key={`${atual.tipo}-${atual.ticketId}`}
     >
       <SnackbarContent
         className={classes.conteudo}
         message={
           <div className={classes.mensagem}>
-            <PersonAddOutlinedIcon className={classes.icone} fontSize="small" />
+            {ehSuporte ? (
+              <HeadsetMicOutlinedIcon className={classes.icone} fontSize="small" />
+            ) : (
+              <PersonAddOutlinedIcon className={classes.icone} fontSize="small" />
+            )}
             <div>
               <Typography className={classes.titulo}>
-                Atendimento atribuído a você
+                {ehSuporte
+                  ? "Atendimento aguardando no Suporte"
+                  : "Atendimento atribuído a você"}
               </Typography>
               {linhaDoContato && (
                 <Typography className={classes.contato}>

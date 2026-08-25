@@ -5,6 +5,8 @@ import EmitTicketUpdate from "./EmitTicketUpdate";
 import SendTicketConversionService from "../MetaAdsServices/SendTicketConversionService";
 import SendTicketGoogleConversionService from "../GoogleAdsServices/SendTicketGoogleConversionService";
 import RegistrarEventoDoTicketService from "../TicketEventServices/RegistrarEventoDoTicketService";
+import NotificarSuporteService from "./NotificarSuporteService";
+import { NOME_DA_ETIQUETA_DE_SUPORTE } from "../../helpers/etiquetaDeSuporte";
 
 interface Request {
   ticketId: number;
@@ -83,6 +85,32 @@ const SetTicketKanbanColumnService = async ({
         toTagName: nomeDaColuna(tagId)
       }
     });
+
+    /*
+     * Entrou no SUPORTE: avisa a empresa inteira.
+     *
+     * Pendura no MESMO `if` da linha do tempo, e isso não é economia de
+     * código: a pergunta "o card mudou de coluna de fato?" precisa ter uma
+     * resposta só. Com uma régua própria, um dia a conversa registraria a
+     * entrada e ninguém seria avisado — ou o contrário. É a mesma decisão que
+     * pendurou os eventos do agente de IA nos `if` do `UpdateTicketService`.
+     *
+     * Aqui está o único lugar que precisa disso: `SetTicketKanbanColumnService`
+     * é a implementação ÚNICA de trocar de coluna, e por ela passam o arrastar
+     * do card, a API externa (que é como o agente de IA manda para o suporte) e
+     * o fechamento por valor.
+     *
+     * A comparação é pelo NOME, minúsculo e sem espaços nas pontas — a mesma
+     * régua do `RemoverEtiquetaDeSuporteService` e da aba Suporte. Divergir
+     * aqui faria o card entrar na coluna sem ninguém ser avisado.
+     */
+    if (
+      String(nomeDaColuna(tagId) || "")
+        .trim()
+        .toLowerCase() === NOME_DA_ETIQUETA_DE_SUPORTE
+    ) {
+      NotificarSuporteService({ ticketId, companyId, actionUserId });
+    }
   }
 
   // Atualiza Kanban e lista de atendimentos em tempo real.

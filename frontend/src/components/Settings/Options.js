@@ -113,6 +113,8 @@ export default function Options(props) {
    * abaixo só sobrescreve quando a empresa gravou um valor.
    */
   const [assignmentAlert, setAssignmentAlert] = useState("enabled");
+  const [supportAlert, setSupportAlert] = useState("enabled");
+  const [loadingSupportAlert, setLoadingSupportAlert] = useState(false);
   const [loadingAssignmentAlert, setLoadingAssignmentAlert] = useState(false);
 
   const [asaasType, setAsaasType] = useState("");
@@ -208,6 +210,11 @@ export default function Options(props) {
       if (assignmentAlert) {
         setAssignmentAlert(assignmentAlert.value);
       }
+
+      const supportAlert = settings.find((s) => s.key === "supportAlert");
+      if (supportAlert) {
+        setSupportAlert(supportAlert.value);
+      }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [settings]);
@@ -221,6 +228,17 @@ export default function Options(props) {
     });
     toast.success(i18n.t("settings.options.toasts.success"));
     setLoadingAssignmentAlert(false);
+  }
+
+  async function handleChangeSupportAlert(value) {
+    setSupportAlert(value);
+    setLoadingSupportAlert(true);
+    await update({
+      key: "supportAlert",
+      value,
+    });
+    toast.success(i18n.t("settings.options.toasts.success"));
+    setLoadingSupportAlert(false);
   }
 
   async function handleChangeUserRating(value) {
@@ -778,6 +796,29 @@ export default function Options(props) {
               {loadingAssignmentAlert
                 ? i18n.t("settings.options.updating")
                 : "Popup no painel do atendente quando um atendimento passa a ser dele — por transferência ou por automação do Kanban. Nunca avisa quem fez a ação."}
+            </FormHelperText>
+          </FormControl>
+        </Grid>
+
+        <Grid xs={12} sm={6} md={4} item>
+          <FormControl className={classes.selectContainer}>
+            <InputLabel id="support-alert-label">
+              Avisar a equipe quando um atendimento vai para o Suporte
+            </InputLabel>
+            <Select
+              labelId="support-alert-label"
+              value={supportAlert}
+              onChange={async (e) => {
+                handleChangeSupportAlert(e.target.value);
+              }}
+            >
+              <MenuItem value={"enabled"}>Ativado</MenuItem>
+              <MenuItem value={"disabled"}>Desativado</MenuItem>
+            </Select>
+            <FormHelperText>
+              {loadingSupportAlert
+                ? i18n.t("settings.options.updating")
+                : "Popup para TODOS os usuários da empresa quando um card entra na coluna Suporte — a fila de handoff do agente de IA. Ninguém é dono ainda, por isso o aviso é para todos; quem pegar clica em Aceitar. Não avisa quem moveu o card."}
             </FormHelperText>
           </FormControl>
         </Grid>
