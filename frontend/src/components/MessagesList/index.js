@@ -381,7 +381,7 @@ const reducer = (state, action) => {
   }
 };
 
-const MessagesList = ({ ticket, ticketId, isGroup }) => {
+const MessagesList = ({ ticket, ticketId, isGroup, espiando = false }) => {
   const classes = useStyles();
 
   const [messagesList, dispatch] = useReducer(reducer, []);
@@ -426,7 +426,9 @@ const MessagesList = ({ ticket, ticketId, isGroup }) => {
         }
         try {
           const { data } = await api.get("/messages/" + ticketId, {
-            params: { pageNumber },
+            // `espiar` impede o backend de marcar a conversa como lida — ver
+            // o MessageController. So o dialogo de espiar manda isto.
+            params: { pageNumber, ...(espiando ? { espiar: true } : {}) },
           });
 
           if (currentTicketId.current === ticketId) {

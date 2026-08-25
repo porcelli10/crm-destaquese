@@ -163,6 +163,7 @@ export default function TicketMessagesDialog({ open, handleClose, ticketId }) {
     return (
       <Box className={classes.root}>
         <MessagesList
+          espiando
           ticket={ticket}
           ticketId={ticket.id}
           isGroup={ticket.isGroup}

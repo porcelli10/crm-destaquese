@@ -61,7 +61,30 @@ export const index = async (req: Request, res: Response): Promise<Response> => {
     queues
   });
 
-  SetTicketMessagesAsRead(ticket);
+  /*
+   * ESPIAR nao marca como lida.
+   *
+   * O icone de olho da lista de atendimentos existe para ver uma conversa que
+   * NAO e sua, sem tocar nela — e ate aqui abrir o espiar chamava o mesmo
+   * `SetTicketMessagesAsRead` da conversa de verdade. Isso fazia tres coisas,
+   * e nenhuma delas e o que espiar quer:
+   *
+   * 1. zerava o contador de nao lidas, sumindo com o badge do card;
+   * 2. marcava `Messages.read`, que e o que alimenta o `chatModify`;
+   * 3. mandava `markRead` ao WhatsApp DO CLIENTE pelo Baileys — ou seja,
+   *    o cliente via "visualizado" porque alguem espiou.
+   *
+   * O terceiro e o pior: espiar mexia no aparelho de outra pessoa.
+   *
+   * A bandeira so REDUZ efeito colateral, entao nao ha o que validar: no pior
+   * caso alguem manda `espiar=true` numa conversa que esta abrindo de verdade,
+   * e o contador zera na proxima carga. Nunca o contrario.
+   */
+  const espiando = String(req.query.espiar) === "true";
+
+  if (!espiando) {
+    SetTicketMessagesAsRead(ticket);
+  }
 
   return res.json({ count, messages, ticket, hasMore });
 };
