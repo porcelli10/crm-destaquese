@@ -2859,6 +2859,178 @@ sinal de que devolve a união e não a interseção.
 
 ---
 
+## Painel "Ao vivo": quem está com o quê, agora (2026-08-25)
+
+Tela `/painel`, item **Ao vivo** na sidebar logo abaixo do Dashboard. Uma
+coluna por atendente, mais **Pendentes** e **Sem atendente**, com os
+atendimentos em andamento repartidos entre elas.
+
+- Backend: `services/TicketServices/PainelAoVivoService.ts` →
+  `GET /tickets/painel` (`TicketController.painel`). **Admin apenas**, mesma
+  régua do Dashboard e dos Relatórios: ele mostra o atendimento da empresa
+  inteira, que é exatamente o que a aba Equipe esconde de quem não é admin (o
+  interruptor "Mostrar todos" já é `tickets-manager:showall`).
+- Tela: `pages/Painel`, `components/PainelTicketCard`,
+  `context/Painel/TiqueDoPainel`.
+- A rota é declarada **antes** de `/tickets/:ticketId`, senão "painel" vira um
+  id — a mesma armadilha de "notifications", "logo" e "board".
+
+Ele responde a pergunta que nenhuma outra tela responde: a lista de
+atendimentos mostra a fila, o Kanban mostra a etapa do funil, os Relatórios
+mostram o passado. Nenhum deles mostra **a repartição atual do trabalho entre
+as pessoas**.
+
+### É de LEITURA, e isso não é falta de tempo
+
+Clicar num card abre a conversa (`/tickets/<uuid>`, nunca o id numérico — a
+rota é por uuid e o id levaria a uma tela que não acha o atendimento). Quem
+**move** atendimento continua sendo o Aceitar e o Transferir, que passam pelo
+`UpdateTicketService`: é ele que pausa o agente de IA (`ticket.accepted` /
+`ticket.assigned`), emite o `delete` da sala antiga e o `update` da nova, e
+carimba a linha do tempo. Arrastar card aqui seria um **segundo caminho para a
+mesma coisa**, e os dois divergiriam justamente no silêncio — é a mesma razão
+que fez a troca de coluna do Kanban ter uma implementação só.
+
+### A coluna "Sem atendente" é a maior do sistema
+
+Medido em 2026-08-25, nos **3.070** atendimentos em `pending`/`open`:
+
+| Empresa | Pendentes | `open` sem dono | `open` com dono | Total |
+|---|---|---|---|---|
+| Elvis - Heisentech | 95 | **385** | 1 | 481 |
+| Bruno - Referência Cell | 97 | **366** | 1 | 464 |
+| Eder - Ótica Ipês | 56 | 309 | 6 | 371 |
+| Luiz - Jacell Smart | 44 | 249 | 20 | 313 |
+| Raphael - RaphaTech | 58 | 176 | 75 | 309 |
+| Igor - IBTECH | 105 | **0** | 145 | 250 |
+| Alex - AlexCell | 7 | 229 | 9 | 245 |
+| Richardson - Ritech | 1 | 48 | 68 | 117 |
+
+**2.054 dos 3.070 (67%) são `open` sem `userId`**, porque quem aceita é o eco
+da Coexistência (`AcceptTicketFromPhoneReply`) e o eco **não traz identidade** —
+das 41.210 respostas de celular em 30 dias, zero têm `userId`. Sem esta coluna
+o painel mostraria uma fileira de colunas vazias e esconderia dois terços do
+trabalho.
+
+**A IBTECH é a exceção que explica a regra:** ela tem **0** nessa coluna porque
+é a única empresa com `Settings.assumirAoResponder = enabled` (conferido no
+banco). Onde aquele ajuste está ligado, responder já vincula o atendente — e a
+coluna "Sem atendente" esvazia sozinha. Se um dia ela encolher em outra
+empresa, olhe aquele setting antes de procurar defeito aqui.
+
+**Cuidado ao ler o número de colunas:** a Heisentech aparece com **3** e a
+Referência Cell com **4**, porque elas têm um e dois usuários cadastrados. Nessas
+empresas o painel é quase inteiro "Sem atendente", e isso é o retrato correto da
+operação, não uma tela pela metade.
+
+### Não existe modo "Departamentos"
+
+O CRM que serviu de referência tem um seletor **Usuários / Departamentos**.
+Aqui ele mostraria **uma coluna só, com tudo dentro**: `Queues` tem **zero
+linhas no banco inteiro** (conferido em 2026-08-25), porque quem atende
+primeiro é o agente de IA e o ticket nasce sem fila. É a mesma medição que já
+tirou o campo de fila do modal de transferência e do botão Novo.
+
+### Uma consulta só, sem paginação no servidor
+
+O painel é um retrato do **todo**: uma contagem de coluna que só contasse o que
+foi baixado não seria lenta, seria **errada**. Quem pagina é a tela.
+
+`pending` e `open` apenas — resolvido não é trabalho em andamento. Não há
+filtro de `importedHistory` nem de `isGroup` porque o status já os descarta
+(conferido: zero em `pending`/`open`).
+
+**O instante da última mensagem do cliente vem em LOTE**, num `findAll` com
+`MAX(createdAt)` agrupado por ticket. O `ShowTicketFromUUIDService` faz um
+`findOne` por ticket, o que é certo para UM atendimento e seriam centenas de
+consultas aqui. O `companyId` entra no `where` de propósito: ele é a primeira
+coluna do índice `idx_ms_company_id_ticket_id`.
+
+Custo medido em produção, com o modelo já aquecido:
+
+| Empresa | Atendimentos | Maior coluna | Tempo |
+|---|---|---|---|
+| Heisentech | 481 | 385 | **68 ms** |
+| Referência Cell | 464 | 366 | 46 ms |
+| IBTECH | 250 | 115 | 50 ms |
+
+A **primeira** chamada depois do deploy custou 221 ms — vale saber antes de
+achar que uma medição está errada.
+
+### A tela monta 20 cards por coluna, e a grade quebra em linhas
+
+`CARDS_POR_PAGINA = 20`, crescendo conforme se rola dentro da coluna (o mesmo
+número do Kanban, e pelo mesmo motivo: a coluna precisa nascer com barra de
+rolagem para haver o que rolar). Os tickets já estão todos em memória — rolar
+não faz requisição nenhuma, só transforma mais um pedaço da lista em card.
+
+O quadro é uma **grade que quebra**
+(`repeat(auto-fill, minmax(270px, 1fr))`), com a página rolando na vertical.
+Numa faixa horizontal, quem está na ponta direita só existe depois de arrastar,
+e "quem está livre agora" — metade da pergunta que traz alguém aqui — fica fora
+da tela.
+
+**Cada coluna tem altura FIXA (340px), e isso é obrigatório na grade:** a linha
+inteira assume a altura da célula mais alta, então a coluna de 385 cards
+empurraria as quatro vizinhas vazias para fora da tela e desfaria justamente o
+ganho da grade.
+
+### Detalhes que não são preferência
+
+- **`pending` é decidido ANTES do dono.** Um atendimento em espera é da fila,
+  não de quem por acaso está gravado em `userId`; invertendo, o pendente que
+  carrega o nome de alguém sumiria da fila e apareceria na coluna daquela
+  pessoa, como se já estivesse sendo tratado.
+- **Dono que não é usuário da empresa cai em "Sem atendente"** — inventar uma
+  coluna para um id sem nome não ajudaria ninguém.
+- **Todos os usuários viram coluna, inclusive quem não tem atendimento.** Coluna
+  vazia não é sobra: ela responde "quem está livre agora".
+- **A prévia é cortada no SERVIDOR, em 120 caracteres.** Medido nos
+  atendimentos ativos: média **57**, maior **1.525** — e o card mostra uma
+  linha. Mandar o corpo inteiro seria pagar por texto que ninguém lê.
+- **O contador do cabeçalho é o TOTAL da coluna**, não o que foi montado nem o
+  que a busca deixou passar: um número que encolhe ao rolar ou ao digitar
+  deixaria de responder "quanto trabalho está aqui".
+- **A contagem regressiva da janela de 24h sai de UM relógio só**
+  (`TiqueDoPainelProvider`, 1s). Um `setInterval` por card seriam centenas de
+  temporizadores, e um `now` lido pelo card inteiro re-renderizaria nome,
+  mensagem e etiquetas a cada segundo. A **cor** do fio, essa, vem de um
+  relógio grosso de 1 min — ela muda no máximo duas vezes na vida de um card.
+- **A janela só aparece no canal `official`.** Nos outros não existe janela, e
+  uma contagem ali afirmaria um bloqueio que não há. Mesma régua do
+  `components/ConversationWindow`.
+- **O glifo do canal do `hub` é NEUTRO.** Ele é o intermediário NotificaMe e
+  pode ser Telegram ou Facebook; o canal real está em `hubChannel`, que o
+  painel não carrega. Desenhar o WhatsApp ali inventaria a origem.
+- **O socket RECARREGA, não remenda o estado local.** O painel agrupa por dono e
+  por status — as duas coisas que `company-<id>-ticket` e
+  `company-<id>-appMessage` mudam —, então aplicar o payload à mão significaria
+  reimplementar aqui a repartição que o servidor já faz, e a divergência
+  apareceria como "o card está na coluna errada". Com piso de **5 s** entre
+  leituras (numa empresa movimentada o socket avisa várias vezes por minuto) e
+  uma recarga de **60 s** como rede de segurança.
+- **Falha de leitura não apaga o que está na tela.** Uma instabilidade trocaria
+  um painel possivelmente desatualizado por um vazio, que se lê como
+  travamento. Mesma decisão do cache do Kanban.
+- **O card é um `<button>`**, não uma `<div>` com `onClick`: o painel é
+  navegável por teclado e um `<div>` clicável não é alcançável por Tab nem
+  anunciado pelo leitor de tela.
+- **Campos sensíveis da conexão ficam fora.** O include de `Whatsapp` pede só
+  `id`, `name` e `channel` — `session` e token não passam perto.
+
+### O que o print de referência tinha e aqui não tem
+
+Alfinete de "fixar atendimento" (não existe esse conceito no CRM), ícone de
+"foi transferido" (existe em `TicketEvents`, mas custaria uma consulta a mais
+por card num payload que já carrega os atendimentos ativos inteiros) e o emoji
+de etiqueta ao lado do nome (a regra do projeto é nenhum emoji na interface; as
+etiquetas já aparecem na faixa do card).
+
+13 testes em
+`services/TicketServices/__tests__/PainelAoVivoService.spec.ts`.
+
+---
+
 ## Kanban: a coluna monta 20 cards por vez (2026-08-18)
 
 `GET /ticket/kanban` **não pagina, de propósito** — o quadro precisa de todos os
