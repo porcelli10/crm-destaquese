@@ -117,6 +117,46 @@ Provado no mesmo dia: arquivo gravado pelo container sobreviveu a um
 **A pasta do host entra no backup.** Ela não está no git nem no `pg_dump`; um
 dump do banco sem ela restaura conversas com todas as imagens quebradas.
 
+### O backup da mídia é SEMANAL, por cron — não a cada deploy (2026-08-25)
+
+`/root/backup-midia.sh`, chamado por `0 6 * * 0` no crontab do root. **Domingo
+06:00 no horário da VPS (03:00 no Brasil)**: depois do `OutrasUnidadesMonitor`
+(3h, ~2h30) e do `InstagramTokenMonitor` (4h), para não disputar E/S. Log em
+`/var/log/backup-midia.log`.
+
+**Por que saiu do deploy.** Cada rodada re-empacota os 28 GB inteiros e leva
+~15 min. Rodando a cada subida, em 2026-08-25 havia **14 tarballs somando
+160 GB** — 171 GB dos 267 GB usados eram backup, com a partição em **69%**. E
+eles crescem: 15 GB → 18 → 21 → 25 → 27. Mais quatro ou cinco enchiam o disco,
+e disco cheio derruba o Postgres, não só o backup. Nenhum dos cinco deploys
+daquele dia tinha tocado em mídia.
+
+A limpeza de 2026-08-25 liberou **~96 GB** (10 tarballs de rotação + 15,3 GB de
+build cache do Docker): 69% → **44%**.
+
+O que o script protege, e cada item é uma armadilha que já custou algo:
+
+- **Guarda de espaço antes de começar**: exige o tamanho da origem + 10 GB.
+- **`set -u`, NUNCA `set -e`.** O `tar` sai com **1** legitimamente — o sistema
+  está vivo e recebe foto durante o backup ("file changed as we read it"). Só
+  código **> 1** é falha, e aí o arquivo parcial é removido. Foi esse detalhe
+  que já matou o `docker tag` de rollback num deploy anterior.
+- **Conferência contra truncamento**: tarball com menos de metade da origem é
+  descartado. Ela **não prova que o arquivo abre** — isso exigiria `tar tzf`
+  nos 27 GB, dobrando a E/S na mesma máquina que roda o banco. Escolha
+  deliberada; se um dia a garantia forte for necessária, é uma linha.
+- **Rotação só DEPOIS do sucesso.** Apagando antes, uma falha do novo deixaria
+  a janela sem backup nenhum.
+- **Marcos `antes-*` nunca entram na rotação.** `public-antes-import-igor-*` é
+  o retrato tirado de propósito antes de uma importação; apagar um checkpoint
+  que alguém nomeou é diferente de girar um backup automático.
+
+**O dump do banco continua sendo por deploy** (298 MB, ~1 min), e não está
+neste cron. Se os deploys ficarem raros, o banco fica sem backup novo — vale
+acrescentar um dump semanal na mesma rodada quando isso acontecer.
+
+**O script vive só na VPS**, não no git.
+
 ### Falha ao baixar a mídia perde a imagem para sempre
 
 `helpers/retentativaDeRede.ts` — **uma** implementação, usada pelo canal
@@ -150,19 +190,37 @@ seguinte resolve. Daí 3 tentativas, com 0,5s e 1,5s de espera.
 
 ### 0. Backup antes (as migrations rodam sozinhas no start do backend)
 
+**Os `docker tag` vêm PRIMEIRO.** Não é ordem indiferente: o tar da mídia leva
+~15 min, e um `docker build` no meio disso reaponta o `:latest` — a tag de
+rollback marcaria então a imagem **NOVA**, que é pior do que não ter rollback,
+porque quem voltasse subiria a mesma coisa acreditando ter voltado. Aconteceu
+em 2026-08-25 e a imagem antiga já tinha sido coletada pelo containerd; a saída
+foi reconstruí-la a partir do commit anterior.
+
 ```bash
 mkdir -p /root/backups
+TS=$(date +%Y%m%d-%H%M%S)
+
+# 1º: rollback. É metadado, custa zero, e é a rede de segurança de verdade.
+docker tag crm-destaquese-backend:latest  crm-destaquese-backend:rollback-$TS
+docker tag crm-destaquese-frontend:latest crm-destaquese-frontend:rollback-$TS
+
+# Confira que a tag ficou DIFERENTE do :latest depois do build. Id igual quer
+# dizer que ela não serve.
+docker images crm-destaquese-backend --format '{{.Tag}} {{.ID}}'
+
+# 2º: o banco. Só é obrigatório quando o deploy tem MIGRATION — deploy de
+# código puro não muda schema nem dado.
 docker exec $(docker ps -q -f name=crm-destaquese_postgres) \
-  pg_dump -U postgres -d atendimento_destaque_se > /root/backups/atende-$(date +%Y%m%d-%H%M%S).sql
-
-# As mídias NÃO estão no dump — ver a seção do bind mount acima
-tar czf /root/backups/public-$(date +%Y%m%d-%H%M%S).tar.gz \
-  -C /opt crm-destaquese-media
-
-# Rollback da imagem: tagueie a atual antes de sobrescrever
-docker tag crm-destaquese-backend:latest  crm-destaquese-backend:rollback-$(date +%Y%m%d)
-docker tag crm-destaquese-frontend:latest crm-destaquese-frontend:rollback-$(date +%Y%m%d)
+  pg_dump -U postgres -d atendimento_destaque_se > /root/backups/atende-$TS.sql
 ```
+
+**Não empacote a mídia aqui.** Ela tem um cron semanal desde 2026-08-25 — ver
+a seção do bind mount. Fazê-lo a cada deploy foi o que encheu o disco: 14
+tarballs somando **160 GB**, com a partição em 69%.
+
+**Retenção combinada:** 3 tarballs de mídia (mais os marcos `antes-*`) e
+**90 dias** de dumps.
 
 ### 1. Pull do código
 
