@@ -397,3 +397,19 @@ export const rotasDoProvedor = async (
     await SmsIntegrationService.rotasDisponiveis(req.user.companyId)
   );
 };
+
+/** As entregas informadas pelo provedor — ver o serviço. */
+export const entregasDoProvedor = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  const { dias, limite } = req.query;
+
+  return res.json(
+    await SmsIntegrationService.enviadasRecentes({
+      companyId: req.user.companyId,
+      dias: Number(dias) || 7,
+      limite: Number(limite) || 50
+    })
+  );
+};

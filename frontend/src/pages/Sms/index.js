@@ -35,6 +35,8 @@ import { AuthContext } from "../../context/Auth/AuthContext";
 import SmsSegmentCounter from "../../components/SmsSegmentCounter";
 
 const useStyles = makeStyles(theme => ({
+  entregue: { color: theme.palette.success.main, fontWeight: 600 },
+  recusado: { color: theme.palette.error.main, fontWeight: 600 },
   area: {
     flex: 1,
     padding: theme.spacing(1),
@@ -94,6 +96,7 @@ const Sms = () => {
   const [descadastros, setDescadastros] = useState([]);
   const [empresas, setEmpresas] = useState([]);
   const [carregando, setCarregando] = useState(true);
+  const [entregas, setEntregas] = useState(null);
 
   const [novoNumero, setNovoNumero] = useState("");
   const [envioNumero, setEnvioNumero] = useState("");
@@ -197,6 +200,27 @@ const Sms = () => {
       toastError(err);
     }
   };
+
+  /*
+   * As entregas vem do PROVEDOR, nao do CRM: no BYOA nao ha debito local e
+   * portanto nao ha linha de envio aqui. A confirmacao de entrega vem da
+   * operadora e so o provedor a tem — foi o que encerrou o diagnostico de
+   * 25/08, quando tres mensagens "que nao chegaram" estavam Delivered.
+   */
+  const carregarEntregas = useCallback(async () => {
+    try {
+      const { data } = await api.get("/sms/integration/sent", {
+        params: { dias: 7, limite: 50 },
+      });
+      setEntregas(data);
+    } catch (err) {
+      setEntregas({ ok: false, suportado: true, erro: "falha ao consultar" });
+    }
+  }, []);
+
+  useEffect(() => {
+    carregarEntregas();
+  }, [carregarEntregas]);
 
   const handleAlternarEmpresa = async (empresa, campo, valor) => {
     try {
@@ -443,6 +467,81 @@ const Sms = () => {
                           >
                             <DeleteOutlineIcon fontSize="small" />
                           </IconButton>
+                        </Tooltip>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </Paper>
+          </div>
+        )}
+
+        {/* Entregas informadas pelo provedor ------------------------------ */}
+        {entregas?.suportado && (
+          <div className={classes.bloco}>
+            <Typography variant="subtitle1" gutterBottom>
+              <strong>Entregas</strong>
+            </Typography>
+            <Typography variant="body2" color="textSecondary" gutterBottom>
+              O que a sua conta no provedor registrou nos últimos 7 dias. O
+              status vem da operadora — o CRM não tem como saber se a mensagem
+              chegou ao aparelho.
+            </Typography>
+
+            <Paper variant="outlined">
+              <Table size="small">
+                <TableHead>
+                  <TableRow>
+                    <TableCell>Quando</TableCell>
+                    <TableCell>Para</TableCell>
+                    <TableCell>Mensagem</TableCell>
+                    <TableCell>Rota</TableCell>
+                    <TableCell>Status</TableCell>
+                  </TableRow>
+                </TableHead>
+                <TableBody>
+                  {!entregas.ok && (
+                    <EmptyState
+                      colSpan={5}
+                      title="Não foi possível consultar"
+                      description={entregas.erro || "O provedor não respondeu."}
+                    />
+                  )}
+                  {entregas.ok && (entregas.mensagens || []).length === 0 && (
+                    <EmptyState
+                      colSpan={5}
+                      title="Nenhum envio nos últimos 7 dias"
+                      description="Mensagens enviadas pela sua conta aparecem aqui."
+                    />
+                  )}
+                  {(entregas.mensagens || []).map((m) => (
+                    <TableRow key={m.id}>
+                      <TableCell>
+                        {m.enviadaEm || m.criadaEm
+                          ? formatarData(m.enviadaEm || m.criadaEm)
+                          : "—"}
+                      </TableCell>
+                      <TableCell>{m.para}</TableCell>
+                      <TableCell>{String(m.texto || "").slice(0, 40)}</TableCell>
+                      <TableCell>{m.rota || "—"}</TableCell>
+                      <TableCell>
+                        {/* O status cru do provedor, com o detalhe na dica:
+                            traduzir "Delivered" para uma palavra nossa criaria
+                            um segundo vocabulário para a mesma coisa, e o
+                            painel deles diria outra. */}
+                        <Tooltip title={m.statusDetalhe || ""}>
+                          <span
+                            className={
+                              /deliver/i.test(m.status)
+                                ? classes.entregue
+                                : /reject|fail|error/i.test(m.status)
+                                ? classes.recusado
+                                : undefined
+                            }
+                          >
+                            {m.status || "—"}
+                          </span>
                         </Tooltip>
                       </TableCell>
                     </TableRow>

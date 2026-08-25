@@ -63,6 +63,19 @@ export interface ProvedorSms {
    * CONTA, com precos diferentes — cravar um escolheria pelo cliente.
    */
   listarRotas?(): Promise<{ ok: boolean; rotas?: RotaDeEnvio[]; erro?: string }>;
+  /**
+   * O que o PROVEDOR diz ter enviado, com status de entrega.
+   *
+   * Existe porque no BYOA o CRM nao debita nada e portanto nao guarda linha de
+   * envio — e foi exatamente isso que travou o diagnostico de 2026-08-25, com
+   * o cliente jurando que a mensagem nao chegou. O relatorio do provedor
+   * respondeu em um comando o que nenhum log nosso responderia: `Delivered`,
+   * com confirmacao no aparelho.
+   */
+  listarEnviadas?(params: {
+    desde: string;
+    limite: number;
+  }): Promise<{ ok: boolean; mensagens?: MensagemEnviada[]; erro?: string }>;
 }
 
 const TIMEOUT = 30000;
@@ -93,6 +106,19 @@ const BASE_NOVA = "https://api.comtele.com.br";
 
 /** A API antiga, que ainda atende as contas do painel legado. */
 const BASE_LEGADA = "https://sms.comtele.com.br/api/v2";
+
+export interface MensagemEnviada {
+  id: string;
+  para: string;
+  texto: string;
+  /** `Delivered`, `Sent`, `Rejected`… — a palavra crua do provedor. */
+  status: string;
+  statusDetalhe: string;
+  criadaEm: string | null;
+  enviadaEm: string | null;
+  rota: string | null;
+  produto: string | null;
+}
 
 export interface RotaDeEnvio {
   id: number;
@@ -179,8 +205,15 @@ class ComteleProvider implements ProvedorSms {
           contactGroups: [],
           message: texto,
           route: this.rota,
+          /*
+           * `tag` e `custom` são **obrigatórios** no contrato, e mandar string
+           * VAZIA num campo obrigatório é o tipo de coisa que um provedor
+           * aceita, cobra e não entrega — sem devolver erro. Não é diagnóstico
+           * confirmado, é eliminação de suspeita: preencher os dois custa
+           * nada e tira uma variável da mesa.
+           */
           tag: "crm",
-          custom: "",
+          custom: "crm",
           // `null` = enviar agora. O campo é obrigatório no contrato, mas
           // aceita nulo; uma data no passado faria a Comtele recusar.
           scheduleDate: null
@@ -190,6 +223,21 @@ class ComteleProvider implements ProvedorSms {
 
       const erro = envelopeComErro(data);
       if (erro) return { ok: false, erro };
+
+      /*
+       * A resposta INTEIRA vai para o log quando a Comtele aceita.
+       *
+       * "Aceitou" não é "entregou": em 2026-08-25 uma mensagem foi aceita,
+       * COBRADA (o saldo caiu de 1,0 para 0,8) e não chegou ao aparelho — nas
+       * duas rotas, Marketing e Premium. A API não tem endpoint de relatório
+       * (16 caminhos sondados, todos 404), então o corpo desta resposta é a
+       * única coisa que sobra para conciliar com o painel deles.
+       */
+      logger.info(
+        `[sms:comtele] aceito para ${numero} na rota ${this.rota}: ${JSON.stringify(
+          data
+        ).slice(0, 400)}`
+      );
 
       // O envio não devolve id de mensagem (`object` vem nulo), então não há
       // o que conciliar depois — diferente da API antiga.
@@ -251,6 +299,52 @@ class ComteleProvider implements ProvedorSms {
       }));
 
       return { ok: true, rotas };
+    } catch (err: any) {
+      return { ok: false, erro: detalheDoErro(err) };
+    }
+  }
+
+  /**
+   * `GET /reports/messages/sent` — o que o provedor diz ter enviado, com o
+   * status de entrega.
+   *
+   * Provado contra a conta real em 2026-08-25, e foi ele que encerrou o
+   * diagnostico: as tres mensagens que "nao chegaram" estavam `Delivered`,
+   * com confirmacao no aparelho. Nenhum log nosso responderia isso — a
+   * confirmacao vem da operadora, e so o provedor a tem.
+   *
+   * `startDate` e `limit` sao **obrigatorios** no contrato.
+   */
+  async listarEnviadas({
+    desde,
+    limite
+  }: {
+    desde: string;
+    limite: number;
+  }): Promise<{ ok: boolean; mensagens?: MensagemEnviada[]; erro?: string }> {
+    try {
+      const { data } = await axios.get(`${BASE_NOVA}/reports/messages/sent`, {
+        params: { startDate: desde, limit: String(limite) },
+        headers: this.cabecalhos,
+        timeout: TIMEOUT
+      });
+
+      const erro = envelopeComErro(data);
+      if (erro) return { ok: false, erro };
+
+      const mensagens: MensagemEnviada[] = (data?.object || []).map((m: any) => ({
+        id: String(m.id ?? ""),
+        para: String(m.receiver ?? ""),
+        texto: String(m.content ?? ""),
+        status: String(m.status ?? ""),
+        statusDetalhe: String(m.statusDetails ?? ""),
+        criadaEm: m.createdAt ?? null,
+        enviadaEm: m.sentAt ?? null,
+        rota: m.route ?? null,
+        produto: m.product ?? null
+      }));
+
+      return { ok: true, mensagens };
     } catch (err: any) {
       return { ok: false, erro: detalheDoErro(err) };
     }
@@ -421,6 +515,11 @@ class ComteleAuto implements ProvedorSms {
   async listarRotas() {
     // Rota só existe na API nova; na antiga o conceito não está no envio.
     return this.novo.listarRotas();
+  }
+
+  async listarEnviadas(params: { desde: string; limite: number }) {
+    // O relatorio so existe na API nova.
+    return this.novo.listarEnviadas(params);
   }
 }
 

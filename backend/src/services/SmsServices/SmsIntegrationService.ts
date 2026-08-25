@@ -239,3 +239,55 @@ export const rotasDisponiveis = async (
   const r = await provedor.listarRotas();
   return { ...r, suportado: true };
 };
+
+/**
+ * As mensagens que o PROVEDOR diz ter enviado, com status de entrega.
+ *
+ * No BYOA o CRM não debita nada e portanto não guarda linha de envio — e foi
+ * isso que travou o diagnóstico de 2026-08-25. O relatório do provedor
+ * responde melhor do que qualquer log nosso: a confirmação de entrega vem da
+ * operadora, e só ele a tem.
+ */
+export const enviadasRecentes = async ({
+  companyId,
+  dias = 7,
+  limite = 50
+}: {
+  companyId: number;
+  dias?: number;
+  limite?: number;
+}): Promise<{
+  ok: boolean;
+  mensagens?: any[];
+  erro?: string;
+  suportado: boolean;
+}> => {
+  const existente = await SmsIntegration.findOne({ where: { companyId } });
+
+  if (!existente?.apiKey) {
+    return { ok: false, suportado: false, erro: "Nenhuma conta conectada." };
+  }
+
+  const provedor = montarProvedor(
+    existente.provider,
+    existente.apiKey,
+    existente.routeId
+  );
+
+  if (!provedor.listarEnviadas) {
+    return { ok: true, suportado: false, mensagens: [] };
+  }
+
+  // `startDate` é obrigatório no contrato da Comtele, e o formato é a data
+  // simples (yyyy-MM-dd) — não um instante ISO.
+  const desde = new Date();
+  desde.setDate(desde.getDate() - Math.max(1, Math.min(Number(dias) || 7, 90)));
+
+  const r = await provedor.listarEnviadas({
+    desde: desde.toISOString().split("T")[0],
+    // Teto no servidor: o número vem da query string.
+    limite: Math.max(1, Math.min(Number(limite) || 50, 200))
+  });
+
+  return { ...r, suportado: true };
+};

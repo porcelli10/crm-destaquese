@@ -155,6 +155,22 @@ const SendSmsService = async ({
     };
   }
 
+  /*
+   * O envio BEM-SUCEDIDO também vai para o log, e isso não é ruído.
+   *
+   * Na conta do cliente (BYOA) o CRM não debita nada, então **não há linha em
+   * `SmsTransactions`** — e até 2026-08-25 o código só registrava falha. O
+   * resultado apareceu no primeiro problema real: uma mensagem cobrada pela
+   * Comtele e não entregue, sem como saber daqui quantas tinham saído nem a
+   * que horas. O único rastro possível é este.
+   */
+  logger.info(
+    `[sms] enviado para ${limpo} por ${provedor.nome}` +
+      `${contaDoCliente ? " (conta do cliente)" : " (conta da plataforma)"}` +
+      ` — ${contagem.segmentos} segmento(s), empresa ${companyId}` +
+      `${resposta.idExterno ? `, id ${resposta.idExterno}` : ""}`
+  );
+
   return {
     ok: true,
     segmentos: contagem.segmentos,

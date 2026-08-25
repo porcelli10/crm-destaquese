@@ -27,6 +27,7 @@ smsRoutes.delete("/sms/integration", isAuth, SmsController.removerIntegracao);
 smsRoutes.post("/sms/integration/test", isAuth, SmsController.testarIntegracao);
 smsRoutes.get("/sms/integration/balance", isAuth, SmsController.saldoDoProvedor);
 smsRoutes.get("/sms/integration/routes", isAuth, SmsController.rotasDoProvedor);
+smsRoutes.get("/sms/integration/sent", isAuth, SmsController.entregasDoProvedor);
 
 // --- Painel da Destaque-se (super admin, conferido no controller) ---
 //
