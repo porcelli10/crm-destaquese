@@ -16,6 +16,7 @@ import TrendingUpOutlinedIcon from "@material-ui/icons/TrendingUpOutlined";
 import SmsOutlinedIcon from "@material-ui/icons/SmsOutlined";
 import QuestionAnswerOutlinedIcon from "@material-ui/icons/QuestionAnswerOutlined";
 import ViewColumnOutlinedIcon from "@material-ui/icons/ViewColumnOutlined";
+import SupervisorAccountOutlinedIcon from "@material-ui/icons/SupervisorAccountOutlined";
 import FlashOnOutlinedIcon from "@material-ui/icons/FlashOnOutlined";
 import AssignmentTurnedInOutlinedIcon from "@material-ui/icons/AssignmentTurnedInOutlined";
 import ContactsOutlinedIcon from "@material-ui/icons/ContactsOutlined";
@@ -357,6 +358,23 @@ const MainListItems = (props) => {
             to="/"
             primary="Dashboard"
             icon={<DashboardOutlinedIcon />}
+          />
+        )}
+      />
+
+      {/* Mesma permissão do Dashboard, e pela mesma razão: o painel mostra o
+          atendimento de TODO MUNDO. Para quem não é admin isso é exatamente o
+          que a aba Equipe esconde — o interruptor "Mostrar todos" já é
+          `tickets-manager:showall`, que só o admin tem. O backend recusa
+          igual, com 403. */}
+      <Can
+        role={user.profile}
+        perform="dashboard:view"
+        yes={() => (
+          <ListItemLink
+            to="/painel"
+            primary="Ao vivo"
+            icon={<SupervisorAccountOutlinedIcon />}
           />
         )}
       />

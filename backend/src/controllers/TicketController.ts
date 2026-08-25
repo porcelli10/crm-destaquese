@@ -1,5 +1,6 @@
 import { Request, Response } from "express";
 import { getIO } from "../libs/socket";
+import AppError from "../errors/AppError";
 import Ticket from "../models/Ticket";
 import TicketReferral from "../models/TicketReferral";
 import TicketOrigin from "../models/TicketOrigin";
@@ -18,6 +19,7 @@ import ListTicketsServiceKanban from "../services/TicketServices/ListTicketsServ
 import CreateKanbanCardService from "../services/TicketServices/CreateKanbanCardService";
 import SetKanbanValueService from "../services/TicketServices/SetKanbanValueService";
 import SetTicketStageService from "../services/TicketServices/SetTicketStageService";
+import PainelAoVivoService from "../services/TicketServices/PainelAoVivoService";
 import { salaDeFila } from "../libs/salasDeSocket";
 
 type IndexQuery = {
@@ -363,6 +365,30 @@ export const exportarPdf = async (
   );
 
   await conversa.desenhar(res);
+};
+
+/*
+ * GET /tickets/painel — o painel "Ao vivo": os atendimentos em andamento
+ * repartidos por atendente.
+ *
+ * **Admin apenas**, mesma régua do Dashboard e dos Relatórios: ele mostra o
+ * atendimento da empresa inteira, e para quem não é admin isso é exatamente o
+ * que a aba Equipe esconde (o interruptor "Mostrar todos" já é
+ * `tickets-manager:showall`, que só o admin tem).
+ */
+export const painel = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  const { companyId, profile } = req.user;
+
+  if (profile !== "admin") {
+    throw new AppError("ERR_NO_PERMISSION", 403);
+  }
+
+  const dados = await PainelAoVivoService({ companyId });
+
+  return res.json(dados);
 };
 
 export const kanban = async (req: Request, res: Response): Promise<Response> => {

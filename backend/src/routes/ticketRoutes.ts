@@ -29,6 +29,11 @@ ticketRoutes.get(
   TicketController.events
 );
 
+// "painel" precisa vir ANTES de "/tickets/:ticketId", senão a palavra vira
+// um id — a mesma armadilha já documentada em "notifications", "logo" e
+// "board".
+ticketRoutes.get("/tickets/painel", isAuth, TicketController.painel);
+
 ticketRoutes.get("/tickets/:ticketId", isAuth, TicketController.show);
 
 ticketRoutes.get("/ticket/kanban", isAuth, TicketController.kanban);
