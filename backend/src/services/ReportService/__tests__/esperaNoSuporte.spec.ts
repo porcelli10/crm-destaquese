@@ -109,8 +109,29 @@ describe("esperaCte", () => {
     expect(cte).not.toContain("LEFT JOIN \"TicketTags\"");
   });
 
-  it("respeita o nome da CTE de quem chama", () => {
-    expect(esperaCte("recorte")).toContain("FROM recorte f");
+  it("respeita os nomes das DUAS CTEs de quem chama", () => {
+    const sql = esperaCte("recorte", "fila");
+
+    // A base é a fila do AGORA (sem corte de datas)...
+    expect(sql).toContain("FROM fila f");
+    // ...e o recorte do período entra só para marcar `no_periodo`.
+    expect(sql).toContain("LEFT JOIN recorte p");
+  });
+
+  /*
+   * A separação que o cartão inteiro depende: "quem está parado" ignora o
+   * período, "quem foi respondido" não. Antes de 2026-08-25 os dois nasciam
+   * do recorte com datas, e um card parado desde julho sumia ao olhar agosto
+   * — a RaphaTech tinha 18 parados e o relatório mostrava 16.
+   */
+  it("os PARADOS não filtram por período; os respondidos sim", () => {
+    const sql = esperaSelect();
+
+    const parados = sql.slice(sql.indexOf('AS "supportWaiting"'));
+    expect(parados).not.toContain("no_periodo");
+
+    const respondidos = sql.slice(0, sql.indexOf('AS "supportWaiting"'));
+    expect(respondidos).toContain('w."no_periodo"');
   });
 
   it("não deixa nenhum :nome para o Sequelize interpretar", () => {

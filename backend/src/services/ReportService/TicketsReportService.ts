@@ -295,6 +295,20 @@ const buildWhere = (params: TicketsReportRequest, alias = "Ticket"): string => {
 const aggregate = async (params: TicketsReportRequest) => {
   const where = buildWhere(params);
 
+  /*
+   * O MESMO recorte, sem o corte de datas.
+   *
+   * Serve a "Parados no Suporte", que é uma pergunta do AGORA e não da janela:
+   * um card parado desde julho continua parado quando se olha agosto. Os
+   * demais filtros ficam — quem escolheu uma conexão quer a fila daquela
+   * conexão —, só as datas saem.
+   */
+  const whereSemData = buildWhere({
+    ...params,
+    dateFrom: undefined,
+    dateTo: undefined
+  });
+
   const query = `
     WITH filtered AS (
       SELECT "Ticket"."id", "Ticket"."status", "Ticket"."createdAt",
@@ -302,6 +316,11 @@ const aggregate = async (params: TicketsReportRequest) => {
              "Ticket"."closeReasonId", "Ticket"."closeReason"
       FROM "Tickets" AS "Ticket"
       WHERE ${where}
+    ),
+    filaAgora AS (
+      SELECT "Ticket"."id", "Ticket"."status", "Ticket"."createdAt"
+      FROM "Tickets" AS "Ticket"
+      WHERE ${whereSemData}
     ),
     ${messageTimesCtes("filtered")},
     ${enviosCte("filtered")},

@@ -569,6 +569,40 @@ const UpdateTicketService = async ({
     // Ticket encerrado: dispara webhook externo (best-effort), ex.: retomar o
     // agente de IA para o número do cliente.
     if (status === "closed" && oldStatus !== "closed") {
+      /*
+       * Finalizar TAMBÉM tira o atendimento da coluna Suporte.
+       *
+       * > Isto INVERTE a decisão de 2026-08-21, que dizia que finalizar não
+       * > mexia na etiqueta porque "o atendimento encerrado guarda onde estava
+       * > e ninguém mais vai mover aquele card". Decisão do Fabio em
+       * > 2026-08-25, depois de a coluna virar depósito.
+       *
+       * Medido no dia: **244 cards na coluna Suporte e 169 deles (69%) já
+       * fechados**. Na Loja Conectados eram 46 cards e **os 46 fechados** —
+       * uma coluna chamada Suporte anunciando 46 pessoas na fila quando não
+       * havia nenhuma. O Relatório dizia 0 parados, e 0 era a verdade; quem
+       * mentia era o quadro.
+       *
+       * A informação de que o atendimento passou pelo suporte não se perde:
+       * ela está na linha do tempo (`TicketEvents`) desde 2026-08-21.
+       *
+       * **Só a etiqueta de Suporte**, como no aceite e na devolução: as outras
+       * colunas são etapas do funil ("Agendado", "Fechado"), e apagá-las aqui
+       * jogaria fora onde o lead estava.
+       *
+       * Best-effort: falhar nisto não pode impedir o encerramento.
+       */
+      try {
+        await RemoverEtiquetaDeSuporteService({
+          ticketId: ticket.id,
+          companyId
+        });
+      } catch (err: any) {
+        logger.warn(
+          `[suporte] nao tirei o ticket ${ticket.id} da coluna de suporte ao finalizar: ${err?.message}`
+        );
+      }
+
       RegistrarEventoDoTicketService({
         ticketId: ticket.id,
         companyId,

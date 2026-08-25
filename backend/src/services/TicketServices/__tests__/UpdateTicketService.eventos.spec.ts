@@ -243,12 +243,40 @@ describe("devolver para a fila (open -> pending)", () => {
   });
 
   /*
-   * Só o ACEITE e a DEVOLUÇÃO mexem na etiqueta. Finalizar não: o
-   * atendimento encerrado guarda onde estava no funil, e limpar ali apagaria
-   * a coluna de um card que ninguém mais vai mover.
+   * Aceitar, devolver e FINALIZAR tiram o atendimento da coluna Suporte.
+   *
+   * Até 2026-08-25 finalizar não mexia na etiqueta, com o argumento de que o
+   * atendimento encerrado guarda onde estava. O efeito colateral foi a coluna
+   * virar depósito: medido no dia da mudança, **244 cards em Suporte e 169
+   * (69%) já fechados** — na Loja Conectados, 46 de 46. Uma coluna anunciando
+   * fila que não existe.
+   *
+   * O rastro de que passou pelo suporte fica na linha do tempo.
    */
-  it("finalizar NÃO mexe na etiqueta de Suporte", async () => {
+  it("finalizar TIRA o ticket da coluna de Suporte", async () => {
     const t = ticketComo({ status: "open", userId: 9, user: { id: 9 } });
+    mock(ShowTicketService).mockResolvedValue(t);
+
+    await UpdateTicketService({
+      ticketId: 77,
+      ticketData: { status: "closed", userId: 9 },
+      companyId: 1,
+      actionUserId: "9"
+    } as any);
+
+    expect(mock(RemoverEtiquetaDeSuporteService)).toHaveBeenCalledWith({
+      ticketId: 77,
+      companyId: 1
+    });
+  });
+
+  /*
+   * Mas só quando ele ESTAVA aberto. Reencerrar um ticket que já era `closed`
+   * não é um encerramento, e mexer na etiqueta ali reclassificaria um card
+   * parado — o mesmo cuidado do `oldStatus !== "closed"` do webhook.
+   */
+  it("ticket que JÁ era closed não tem a etiqueta mexida de novo", async () => {
+    const t = ticketComo({ status: "closed", userId: 9, user: { id: 9 } });
     mock(ShowTicketService).mockResolvedValue(t);
 
     await UpdateTicketService({

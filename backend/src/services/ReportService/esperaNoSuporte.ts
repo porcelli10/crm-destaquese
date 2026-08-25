@@ -146,18 +146,37 @@ export const condicaoDeEspera = (
  *
  * `filteredCte` precisa ter `id`, `status` e `createdAt`.
  */
-export const esperaCte = (filteredCte = "filtered"): string => `
+export const esperaCte = (
+  filteredCte = "filtered",
+  filaCte = "filaAgora"
+): string => `
     sup AS (
       -- JOIN e não subconsulta correlacionada: assim a entrada na coluna sai de
       -- UMA passada sobre TicketTags, e o INNER JOIN já descarta quem nunca
       -- passou por lá — na IBTECH isso leva o passo seguinte de 1.287 tickets
       -- para 236, e é o passo seguinte que toca em Messages, a tabela cara.
+      --
+      -- ## A base é o recorte SEM DATA, e isso é o conserto de 2026-08-25
+      --
+      -- "Quem está esperando AGORA" não tem período: um card parado desde
+      -- julho continua parado quando se olha agosto. Nascendo de \`filtered\`,
+      -- ele sumia — e o cartão envelhecia justamente no caso que ele existe
+      -- para denunciar. Medido no dia: a RaphaTech tinha **18** parados de
+      -- verdade e o relatório de agosto mostrava **16**; a Word Tech, 1 contra
+      -- 0.
+      --
+      -- \`no_periodo\` preserva o recorte para os dois números que SÃO do
+      -- período (a espera de quem já foi respondido e a amostra dela). Assim
+      -- as duas perguntas convivem numa passada só, em vez de duas varreduras
+      -- de \`Messages\`.
       SELECT f."id" AS "ticketId", f."status", f."createdAt",
-             max(tts."createdAt") AS "entrada"
-      FROM ${filteredCte} f
+             max(tts."createdAt") AS "entrada",
+             bool_or(p."id" IS NOT NULL) AS "no_periodo"
+      FROM ${filaCte} f
       JOIN "TicketTags" tts ON tts."ticketId" = f."id"
       JOIN "Tags" tgs ON tgs."id" = tts."tagId"
                      AND lower(btrim(tgs."name")) = '${NOME_DA_ETIQUETA_DE_SUPORTE}'
+      LEFT JOIN ${filteredCte} p ON p."id" = f."id"
       GROUP BY 1, 2, 3
     ),
     supw AS (
@@ -167,14 +186,14 @@ export const esperaCte = (filteredCte = "filtered"): string => `
       -- 236 laços a 1,2 ms = 289 ms, o segundo item mais caro do relatório
       -- inteiro. Em agregado é uma passada só, e o LEFT JOIN preserva quem não
       -- tem resposta — que é justamente quem a métrica de "parados" conta.
-      SELECT s."ticketId", s."status", s."entrada",
+      SELECT s."ticketId", s."status", s."entrada", s."no_periodo",
              min(msup."createdAt") AS "resposta"
       FROM sup s
       LEFT JOIN "Messages" msup
              ON msup."ticketId" = s."ticketId"
             AND ${RESPONDEU_DEPOIS_DO_HANDOFF("msup")}
             AND msup."createdAt" >= s."entrada"
-      GROUP BY 1, 2, 3
+      GROUP BY 1, 2, 3, 4
     )`;
 
 /**
@@ -185,10 +204,15 @@ export const esperaCte = (filteredCte = "filtered"): string => `
  * (29 dias) — a mesma grandeza nos dois lugares deixaria um dos dois ilegível.
  */
 export const esperaSelect = (): string => `
+      -- Estes DOIS são do período: descrevem o que aconteceu na janela.
       (SELECT percentile_cont(0.5) WITHIN GROUP (
          ORDER BY EXTRACT(EPOCH FROM (w."resposta" - w."entrada")) / 60)
-         FROM supw w WHERE w."resposta" IS NOT NULL) AS "supportWaitMedian",
-      (SELECT count(*) FROM supw w WHERE w."resposta" IS NOT NULL) AS "supportWaitSample",
+         FROM supw w WHERE w."resposta" IS NOT NULL
+                       AND w."no_periodo") AS "supportWaitMedian",
+      (SELECT count(*) FROM supw w WHERE w."resposta" IS NOT NULL
+                                     AND w."no_periodo") AS "supportWaitSample",
+      -- Estes TRÊS são do AGORA, e por isso ignoram o período: quem está
+      -- parado desde julho continua parado quando se olha agosto.
       (SELECT count(*) FROM supw w
         WHERE w."resposta" IS NULL AND w."status" <> 'closed') AS "supportWaiting",
       (SELECT percentile_cont(0.5) WITHIN GROUP (
