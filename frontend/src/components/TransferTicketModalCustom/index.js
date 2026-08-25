@@ -1,4 +1,10 @@
-import React, { useState, useEffect, useRef, useContext } from "react";
+import React, {
+  useState,
+  useEffect,
+  useMemo,
+  useRef,
+  useContext,
+} from "react";
 import { useHistory } from "react-router-dom";
 
 import Button from "@material-ui/core/Button";
@@ -25,6 +31,7 @@ import api from "../../services/api";
 import ButtonWithSpinner from "../ButtonWithSpinner";
 import toastError from "../../errors/toastError";
 import useQueues from "../../hooks/useQueues";
+import UserAvatar from "../UserAvatar";
 import { AuthContext } from "../../context/Auth/AuthContext";
 
 const useStyles = makeStyles((theme) => ({
@@ -38,6 +45,39 @@ const useStyles = makeStyles((theme) => ({
   offline: {
     fontSize: 11,
     color: "#e1306c",
+  },
+  opcao: {
+    display: "flex",
+    alignItems: "center",
+    gap: 8,
+    width: "100%",
+    minWidth: 0,
+  },
+  nomeDaOpcao: {
+    flex: 1,
+    minWidth: 0,
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+  },
+  situacao: {
+    flexShrink: 0,
+    fontSize: 11,
+    fontWeight: 600,
+  },
+  pontoOnline: {
+    width: 8,
+    height: 8,
+    borderRadius: "50%",
+    flexShrink: 0,
+    background: "#25d366",
+  },
+  pontoOffline: {
+    width: 8,
+    height: 8,
+    borderRadius: "50%",
+    flexShrink: 0,
+    background: theme.palette.tintaFraca,
   },
 }));
 
@@ -72,7 +112,10 @@ const TransferTicketModalCustom = ({ modalOpen, onClose, ticketid }) => {
   const [queues, setQueues] = useState([]);
   const [allQueues, setAllQueues] = useState([]);
   const [loading, setLoading] = useState(false);
-  const [searchParam, setSearchParam] = useState("");
+  // Separado do `loading` do envio de propósito: com um estado só, buscar a
+  // lista deixava o botão Transferir girando antes de alguém ter escolhido
+  // qualquer coisa.
+  const [carregandoUsuarios, setCarregandoUsuarios] = useState(false);
   const [selectedUser, setSelectedUser] = useState(null);
   const [selectedQueue, setSelectedQueue] = useState("");
   const classes = useStyles();
@@ -128,34 +171,65 @@ const TransferTicketModalCustom = ({ modalOpen, onClose, ticketid }) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  /*
+   * A lista chega INTEIRA quando o modal abre, e não a cada 3 letras digitadas.
+   *
+   * Antes era `GET /users?searchParam=` com mínimo de 3 caracteres e debounce
+   * de 500 ms: quem não soubesse o nome de cor não tinha como descobrir para
+   * quem transferir — o campo abria vazio e continuava vazio. Uma lista de
+   * pessoas curta é para ser LIDA, não adivinhada.
+   *
+   * `/users/list` e não `/users`: aquele **pagina de 20 em 20** ordenado por
+   * `createdAt DESC`, então numa empresa com mais gente a tela mostraria os 20
+   * mais recentes e esconderia o resto sem dizer nada. Este devolve todos,
+   * ordenados por nome. O custo é trivial e foi medido: a maior empresa tem
+   * **10 usuários** e o CRM inteiro tem 65.
+   *
+   * Com todas as opções em memória, quem filtra ao digitar é o próprio
+   * `Autocomplete` (`filterOptions`), sem ida ao servidor.
+   */
   useEffect(() => {
-    if (!modalOpen || searchParam.length < 3) {
-      setLoading(false);
-      return;
-    }
-    const delayDebounceFn = setTimeout(() => {
-      setLoading(true);
-      const fetchUsers = async () => {
-        try {
-          const { data } = await api.get("/users/", {
-            params: { searchParam },
-          });
-          setOptions(data.users);
-          setLoading(false);
-        } catch (err) {
-          setLoading(false);
-          toastError(err);
-        }
-      };
+    if (!modalOpen) return;
 
-      fetchUsers();
-    }, 500);
-    return () => clearTimeout(delayDebounceFn);
-  }, [searchParam, modalOpen]);
+    setCarregandoUsuarios(true);
+    api
+      .get("/users/list")
+      .then(({ data }) => {
+        if (!isMounted.current) return;
+        setOptions(Array.isArray(data) ? data : []);
+      })
+      .catch((err) => {
+        if (!isMounted.current) return;
+        toastError(err);
+      })
+      .finally(() => {
+        if (isMounted.current) setCarregandoUsuarios(false);
+      });
+  }, [modalOpen]);
+
+  /**
+   * Quem está no painel agora vem primeiro; o resto em ordem de nome.
+   *
+   * Transferir para quem está online é o caso que resolve o atendimento
+   * agora, e é a pergunta que traz alguém a este campo. Offline continua
+   * **selecionável** de propósito: a pessoa vê o atendimento quando entrar, e
+   * o aviso de atribuição a espera lá.
+   *
+   * A ordem é calculada uma vez por abertura (a lista não é recarregada
+   * enquanto o modal está aberto), então nenhum nome pula de lugar embaixo do
+   * cursor de quem está escolhendo.
+   */
+  const atendentes = useMemo(() => {
+    return [...options].sort((a, b) => {
+      if (!!a.online !== !!b.online) return a.online ? -1 : 1;
+      return String(a.name || "").localeCompare(String(b.name || ""), "pt-BR");
+    });
+  }, [options]);
+
+  const quantosOnline = atendentes.filter((u) => u.online).length;
 
   const handleClose = () => {
     onClose();
-    setSearchParam("");
     setSelectedUser(null);
   };
 
@@ -242,24 +316,52 @@ const TransferTicketModalCustom = ({ modalOpen, onClose, ticketid }) => {
                 setSelectedQueue("");
               }
             }}
-            options={options}
+            options={atendentes}
+            value={selectedUser}
+            getOptionSelected={(option, value) => option.id === value?.id}
             filterOptions={filterOptions}
             autoHighlight
+            // Sem isto a lista só aparece depois de digitar ou de clicar na
+            // setinha — que é justamente o que fazia o campo parecer vazio.
+            openOnFocus
             noOptionsText={i18n.t("transferTicketModal.noOptions")}
-            loading={loading}
+            loading={carregandoUsuarios}
+            renderOption={(option) => (
+              <div className={classes.opcao}>
+                <UserAvatar user={option} size={28} />
+                <span className={classes.nomeDaOpcao}>{option.name}</span>
+                <span
+                  className={
+                    option.online ? classes.pontoOnline : classes.pontoOffline
+                  }
+                />
+                <span
+                  className={`${classes.situacao} ${
+                    option.online ? classes.online : classes.offline
+                  }`}
+                >
+                  {option.online ? "no painel" : "fora"}
+                </span>
+              </div>
+            )}
             renderInput={(params) => (
               <TextField
                 {...params}
                 label={i18n.t("transferTicketModal.fieldLabel")}
                 variant="outlined"
                 autoFocus
-                helperText="Digite 3 letras para procurar o atendente."
-                onChange={(e) => setSearchParam(e.target.value)}
+                helperText={
+                  carregandoUsuarios
+                    ? "Carregando os atendentes…"
+                    : `${atendentes.length} atendente${
+                        atendentes.length === 1 ? "" : "s"
+                      } · ${quantosOnline} no painel agora`
+                }
                 InputProps={{
                   ...params.InputProps,
                   endAdornment: (
                     <React.Fragment>
-                      {loading ? (
+                      {carregandoUsuarios ? (
                         <CircularProgress color="inherit" size={20} />
                       ) : null}
                       {params.InputProps.endAdornment}

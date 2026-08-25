@@ -10,6 +10,7 @@ import UpdateUserService from "../services/UserServices/UpdateUserService";
 import ShowUserService from "../services/UserServices/ShowUserService";
 import DeleteUserService from "../services/UserServices/DeleteUserService";
 import SimpleListService from "../services/UserServices/SimpleListService";
+import empresaDaListaDeUsuarios from "../helpers/empresaDaListaDeUsuarios";
 import User from "../models/User";
 import SetLanguageCompanyService from "../services/UserServices/SetLanguageCompanyService";
 import {
@@ -172,12 +173,33 @@ export const remove = async (
   return res.status(200).json({ message: "User deleted" });
 };
 
+/*
+ * GET /users/list — todos os usuários da empresa, sem paginação.
+ *
+ * O `?companyId` da query só vale para o SUPER-ADMIN, e isso não é detalhe de
+ * organização: sem a checagem, qualquer usuário logado de qualquer cliente
+ * chamava `/users/list?companyId=<outra>` e recebia nome, e-mail e foto da
+ * equipe inteira dela. Quem passa o parâmetro de propósito é o
+ * `CompaniesManager`, que é tela de super-admin — os outros dois leitores
+ * (filtro por atendente e Relatórios) chamam sem parâmetro nenhum.
+ *
+ * `super` não vem no JWT, então é lido do banco — o mesmo idioma do `show` e
+ * do `update` logo acima. A regra em si mora em
+ * `helpers/empresaDaListaDeUsuarios`, com teste: é decisão de isolamento entre
+ * clientes, e o caso legítimo continua funcionando igual quando ela quebra.
+ */
 export const list = async (req: Request, res: Response): Promise<Response> => {
   const { companyId } = req.query;
-  const { companyId: userCompanyId } = req.user;
+  const { companyId: userCompanyId, id: requestUserId } = req.user;
+
+  const requestUser = await User.findByPk(requestUserId);
 
   const users = await SimpleListService({
-    companyId: companyId ? +companyId : userCompanyId
+    companyId: empresaDaListaDeUsuarios(
+      companyId,
+      userCompanyId,
+      Boolean(requestUser?.super)
+    )
   });
 
   return res.status(200).json(users);
