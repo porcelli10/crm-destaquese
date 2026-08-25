@@ -5344,6 +5344,46 @@ Comtele.
 **Não existe endpoint de bloqueio nem de opt-out na API** — sondados 16
 caminhos, todos 404. O descadastro continua sendo o `SmsOptOuts` do CRM.
 
+### Alerta de saldo baixo — proposto, NÃO construído
+
+> **Não existe no código.** Está aqui porque a ideia foi levantada em
+> 2026-08-25 e as armadilhas já foram mapeadas; escrever depois custaria
+> redescobri-las.
+
+A dor: no BYOA quem paga é o cliente, e ele descobre que o crédito acabou
+**quando a campanha falha**. O `GET /balance` já está ligado — falta só avisar
+antes.
+
+O desenho seria: um limite por empresa (coluna em `SmsIntegrations`), um job
+em `queues.ts` no mesmo formato do `InstagramTokenMonitor` e do
+`OutrasUnidadesMonitor`, e um aviso no painel de quem tem a integração.
+
+**Cinco coisas que o reflexo natural erra:**
+
+1. **Crédito NÃO é mensagem.** O saldo vem em créditos e a Comtele cobra
+   **mais de um a cada 153 caracteres** acima de 160 — está na doc do envio.
+   Um limite de "10" não quer dizer 10 SMS, e a tela não pode sugerir que
+   quer. O rótulo tem de falar em crédito, como o cartão de saldo já fala.
+2. **O saldo custa uma chamada HTTP ao provedor.** Não pode ser conferido a
+   cada abertura de tela — é job, com o valor guardado e a **data** do que foi
+   guardado, como `Products.stockOtherUnitsAt` faz. E valor nulo é "nunca
+   consultado", nunca zero: zero é uma afirmação.
+3. **Duas empresas podem ter a MESMA chave** — aconteceu no primeiro dia (ver
+   acima). O alerta dispararia nas duas, sobre o mesmo saldo. Não há trava
+   possível; o texto do aviso é que precisa dizer "sua conta no provedor", e
+   não "sua empresa".
+4. **Não avise por SMS.** É irônico e gasta o crédito que está acabando. O
+   lugar é o painel; e-mail, se um dia houver, é o segundo.
+5. **Não realerte a cada rodada.** Sem marcar que já avisou, um saldo parado
+   abaixo do limite vira aviso de hora em hora até virar ruído que ninguém lê
+   — e aí ele não serve nem quando importa.
+
+**O que ele NÃO resolve:** saldo suficiente não garante entrega. As três
+mensagens de 2026-08-25 saíram com saldo sobrando e o cliente jurou que não
+chegaram — quem responde isso é a aba Entregas, não o saldo.
+
+---
+
 Schema provado contra a produção em transação revertida antes de cada deploy.
 20 testes em `services/SmsServices/__tests__/`.
 
