@@ -4972,14 +4972,21 @@ mensagens nasce nulo — o que é honesto.
 
 ---
 
-## Campanhas por SMS (2026-08-07) — etapa 1
+## Campanhas por SMS (2026-08-07)
 
-Revenda: a conta no provedor é **da plataforma** (credenciais no servidor,
-nenhum cliente contrata nada por fora), e cada empresa tem um saldo em
-**segmentos** que a Destaque-se libera. Tela `/sms`, item na Administração.
+> **A revenda deixou de ser o caminho principal em 2026-08-25.** Hoje cada
+> empresa conecta a **própria conta** no provedor e paga direto a ele — ver
+> "A conta de SMS é do cliente (BYOA)" logo abaixo. Esta seção descreve o
+> motor de revenda, que **continua existindo** para quem não conectar conta
+> própria; onde os dois divergem, está dito.
+>
+> Duas frases daqui **não valem mais**: "nenhum cliente contrata nada por
+> fora" e "a compra por PIX é a etapa 2 e entra em `creditar()`". Não haverá
+> compra por PIX: o dinheiro deixou de passar pela Destaque-se.
 
-Etapa 1 = o motor. Crédito é liberado pelo super admin no painel; a compra por
-PIX é a etapa 2 e entra em `creditar()` sem mudar mais nada.
+Revenda: a conta no provedor é **da plataforma** (credenciais no servidor) e
+cada empresa tem um saldo em **segmentos** que a Destaque-se libera. Tela
+`/sms`, item na Administração. Crédito é liberado pelo super admin no painel.
 
 ### Segmento, não mensagem — e acento dobra a conta
 
@@ -5066,10 +5073,122 @@ SMS_API_KEY=...           # segredo, só no stack file da VPS
 Sem elas o canal SMS aparece desabilitado na campanha, com o motivo na tela,
 em vez de deixar montar e falhar no disparo.
 
-### O que a etapa 1 NÃO faz
+### O que o motor NÃO faz
 
-Não recebe SMS (exigiria número dedicado), não manda mídia, não cobra do
-cliente dentro do sistema e não emite nota. A compra por PIX é a etapa 2.
+Não recebe SMS (exigiria número dedicado) e não manda mídia.
+
+---
+
+## A conta de SMS é do cliente (BYOA) — 2026-08-25
+
+Cada empresa conecta a **própria conta** no provedor, no cartão "Sua conta de
+SMS" no topo da tela `/sms`. Ela contrata, ela paga direto ao provedor, e o
+CRM só **envia** com a credencial dela.
+
+- Tabela `SmsIntegrations` (uma por empresa); model `models/SmsIntegration.ts`.
+- Regras: `services/SmsServices/SmsIntegrationService.ts`.
+- Rotas `GET|PUT|DELETE /sms/integration`, `POST /sms/integration/test`,
+  `GET /sms/integration/balance`.
+- Tela: `components/SmsIntegrationCard`, montado em `pages/Sms`.
+
+### Por que a revenda saiu do caminho principal
+
+Ela obrigava a Destaque-se a **receber dinheiro de terceiros**: custodiar
+saldo, conciliar pagamento, e emitir nota sobre um passivo (crédito pré-pago é
+obrigação com o cliente, não receita — vira receita no consumo). Isso é
+trabalho contábil e risco regulatório para ganhar margem em cima de um recurso
+que, medido em 2026-08-25, **ninguém nunca usou**:
+
+| | |
+|---|---|
+| Empresas com saldo | 7, e só **1** habilitada |
+| Segmentos no sistema inteiro | **8** |
+| Transações desde sempre | **1** — o crédito de teste de 07/08 |
+| Débitos | **0** |
+| Campanhas de SMS | **0** |
+
+Com a conta sendo do cliente, nada disso existe. **A relação financeira e a
+nota ficam entre ele e o provedor.**
+
+O preço da decisão, e ele é real: **você perde a margem do SMS.** Com zero
+envios, a margem perdida hoje é zero — mas a conta muda se um dia houver
+volume.
+
+### `contaDoCliente` é o que decide tudo
+
+`obterProvedorDaEmpresa(companyId)` resolve quem envia. **A conta do cliente
+vence**; sem integração ativa, cai nas credenciais da plataforma.
+
+| | |
+|---|---|
+| Conta do **cliente** | envia com a chave dele, e o CRM **não mede nada** |
+| Conta da **plataforma** | debita segmentos antes, estorna se o provedor recusar |
+
+**Não medir é o ponto, não uma economia de código.** Debitar `SmsBalances` no
+caminho BYOA bloquearia envio que o cliente **já pagou** ao provedor. O
+`dailyLimit` cai junto: ele existe, textualmente, para proteger a conta MASTER
+da Destaque-se — que neste caminho não está em jogo. A reputação do remetente
+passa a ser dele.
+
+**O descadastro NÃO entra nessa ressalva** e vale nos dois caminhos: é
+exigência da Anatel e da LGPD, não controle financeiro. Tem teste com esse
+nome.
+
+O remetente da integração vence o de `SmsBalances`: com conta própria, o
+alfanumérico é o que o **cliente** homologou no provedor dele.
+
+### A chave nunca sai por API
+
+`SmsIntegrations` fica em tabela própria e **nunca em `Settings`** —
+`GET /settings` devolve tudo para qualquer usuário logado, e esta chave
+dispara SMS que o cliente paga. Mesma razão que já pôs o token do Minha Loja
+Conectada em `StockIntegrations`.
+
+A tela recebe só `hasKey`. **Salvar com o campo em branco mantém a guardada**:
+sem isso, quem só quisesse mudar o remetente ou pausar o envio teria de pedir a
+credencial ao cliente de novo — e o sintoma seria "parou de funcionar depois
+que mexi no nome", o mesmo defeito que a edição do Instagram já teve.
+
+Chave nova **limpa `lastError`/`lastCheckedAt`**: manter o diagnóstico velho
+faria a tela acusar um problema que talvez já não exista.
+
+### "Testar" consulta o SALDO — não manda mensagem
+
+`consultarSaldo()` entrou na interface `ProvedorSms`. Consulta de saldo não
+gasta SMS nem manda nada para ninguém: é o teste mais barato que prova que a
+chave funciona, a mesma ideia do botão "Testar" das conversões da Meta.
+
+**O saldo é do PROVEDOR, e a unidade é dele.** A Comtele responde em
+**créditos**, não em reais — daí o campo `unidade` na resposta. Escrever "R$"
+na tela afirmaria um valor que o provedor nunca disse. E o número não é
+guardado aqui: dois números para a mesma coisa divergiriam, e o nosso
+envelheceria a cada envio feito fora do CRM.
+
+### O seletor de provedor existe desde já
+
+Em BYOA o provedor é **relação comercial do cliente**, não nossa — não cabe ao
+CRM eleger um vencedor. `PROVEDORES` em `SmsIntegrationService` é o catálogo, e
+a tela desenha o seletor a partir dele. A Comtele é a primeira implementação
+por já estar integrada e testada; Infobip e Zenvia entram como **mais uma
+classe cada**, sem tocar em quem chama.
+
+Para calibrar essa escolha: a Infobip publica cerca de **US$ 0,035 por SMS para
+o Brasil** (~R$ 0,19 no câmbio de 2026-08), grosso modo o dobro do que
+provedores domésticos costumam cobrar. Ela tem self-service pré-pago — a
+suspeita de que seria só enterprise **não se confirmou** —, mas o preço é o que
+decide para uma loja mandando SMS a números brasileiros.
+
+### O que NÃO foi provado
+
+**Nada falou com a Comtele de verdade.** O endpoint de saldo
+(`/api/v2/credit`) e o formato da resposta vieram da documentação, não de uma
+chamada real — o parser tenta três formatos (`Object` cru, `Object.Credits`,
+`Object.Balance`) justamente porque ninguém viu o corpo. "Compila e tem teste"
+não é "funciona": o primeiro teste real é conectar uma conta e clicar em
+Testar, e o motivo da falha aparece na tela e em `lastError`.
+
+Schema provado contra a produção em transação revertida antes do deploy.
+20 testes em `services/SmsServices/__tests__/`.
 
 ---
 
@@ -6161,6 +6280,43 @@ Duas consequências que valem saber antes de estranhar:
 2. **A tela de Planos continua existindo** na Administração e ainda salva
    planos. Ela não produz mais efeito nenhum; ficou como cadastro órfão. Se
    incomodar, é remoção de rota e item de menu — não de dado.
+
+### O checkout Efí que sobrou foi removido em 2026-08-25
+
+O que morreu em 17/08 foi o **efeito** do vencimento. O caminho de **cobrança**
+ficou de pé, herdado do atendechat, e era pior do que órfão: `POST
+/subscription/webhook` respondia **200 a uma requisição anônima em produção**
+(conferido antes de remover).
+
+Ele não funcionava — `certs/` só tem o arquivo
+`coloque_seus_certificado_aqui` e não há variável `GERENCIANET_*` no stack
+file —, mas guardava dois defeitos que entrariam no ar **juntos** no dia em que
+alguém largasse um certificado ali para "ativar pagamento":
+
+1. **O preço vinha do cliente.** `createSubscription` lia `price` do
+   `req.body` e criava a cobrança PIX com aquele valor: quem abrisse o DevTools
+   pagava um centavo por um mês.
+2. **O webhook não era idempotente.** Fazia `dueDate + 30 dias` a cada
+   chamada, sem registrar o `txid` consumido — e gateway reenvia webhook por
+   design, sempre que não recebe 200 a tempo.
+
+Saíram `SubscriptionController`, `subScriptionRoutes`, `config/Gn.ts` e o
+caminho de frontend que dependia deles: o botão PAGAR do Financeiro,
+`SubscriptionModal`, `CheckoutPage` e a página `/subscription`. Remover a rota
+e deixar o botão daria 404. O Financeiro ficou como **histórico de faturas**,
+que é o que ele já era na prática.
+
+Provado depois do deploy: `POST /subscription/webhook` agora responde **404**.
+
+O SDK `gn-api-sdk-typescript` segue no `package.json`, sem uso — tirá-lo mexe
+no `yarn.lock`, que tem modificação local antiga na VPS.
+
+**Não traga cobrança de volta sem ler antes** o branch `carteira-asaas`: ele
+tem uma carteira pré-paga completa (preço decidido no servidor, idempotência
+por índice único, reconsulta na API do provedor antes de creditar, débito
+condicional), com o schema já provado contra a produção. Ela não subiu porque
+a decisão foi o cliente pagar o provedor de SMS direto — ver "A conta de SMS é
+do cliente (BYOA)".
 
 ---
 
