@@ -42,7 +42,11 @@ const TicketAdvanced = (props) => {
 
     useEffect(() => {
         if(currentTicket.id !== null) {
-            setCurrentTicket({ id: currentTicket.id, code: '#open' })
+            // O spread PRESERVA o uuid. Antes ia só `{ id, code }`, e como o
+            // `TicketsContext` monta a URL com o uuid, a tela de celular
+            // navegava para `/tickets/undefined` toda vez que era montada com
+            // um atendimento já escolhido.
+            setCurrentTicket({ ...currentTicket, code: '#open' })
         }
         if (!ticketId) {
             setOption(1)

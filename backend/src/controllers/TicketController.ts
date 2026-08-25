@@ -457,8 +457,11 @@ export const showFromUUID = async (
   res: Response
 ): Promise<Response> => {
   const { uuid } = req.params;
+  const { companyId } = req.user;
 
-  const ticket: Ticket = await ShowTicketUUIDService(uuid);
+  // A empresa vem do TOKEN, nunca da URL: sem ela a busca por uuid alcançava
+  // o atendimento de qualquer cliente do CRM.
+  const ticket: Ticket = await ShowTicketUUIDService(uuid, companyId);
 
   return res.status(200).json(ticket);
 };
