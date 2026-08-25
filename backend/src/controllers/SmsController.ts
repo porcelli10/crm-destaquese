@@ -19,6 +19,7 @@ import {
 } from "../services/SmsServices/SmsOptOutService";
 import { smsConfigurado, obterProvedor } from "../services/SmsServices/smsProvider";
 import SendSmsService from "../services/SmsServices/SendSmsService";
+import * as SmsIntegrationService from "../services/SmsServices/SmsIntegrationService";
 
 /**
  * Saldo, extrato e descadastro de SMS.
@@ -329,4 +330,90 @@ export const bloquearGlobalmente = async (
   });
 
   return res.status(201).json(registro);
+};
+
+/* ------------------------------------------------------------------ *
+ * A conta de SMS do PRÓPRIO cliente (BYOA)
+ *
+ * O dinheiro não passa pela Destaque-se: a empresa contrata o provedor, paga
+ * direto a ele, e o CRM só envia com a credencial dela. Por isso não há aqui
+ * saldo, recarga nem conciliação — só conectar, testar e ver o saldo que o
+ * provedor informa.
+ * ------------------------------------------------------------------ */
+
+export const mostrarIntegracao = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  const { companyId } = req.user;
+
+  const integracao = await SmsIntegrationService.mostrar(companyId);
+
+  return res.json({
+    integracao,
+    provedores: SmsIntegrationService.PROVEDORES
+  });
+};
+
+export const salvarIntegracao = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  await exigirAdmin(req);
+
+  const { companyId } = req.user;
+  const { provider, apiKey, senderName, active } = req.body;
+
+  const integracao = await SmsIntegrationService.salvar({
+    companyId,
+    provider,
+    apiKey,
+    senderName,
+    active
+  });
+
+  return res.json(integracao);
+};
+
+export const removerIntegracao = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  await exigirAdmin(req);
+
+  await SmsIntegrationService.remover(req.user.companyId);
+
+  return res.json({ ok: true });
+};
+
+/**
+ * Valida a credencial consultando o saldo — não gasta SMS nem manda nada.
+ *
+ * Aceita uma chave ainda NÃO salva no corpo, para a pessoa conferir antes de
+ * gravar. Nesse caso o resultado não carimba erro na integração que está no
+ * ar.
+ */
+export const testarIntegracao = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  await exigirAdmin(req);
+
+  const resultado = await SmsIntegrationService.testar(
+    req.user.companyId,
+    req.body?.apiKey
+  );
+
+  return res.json(resultado);
+};
+
+export const saldoDoProvedor = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  const resultado = await SmsIntegrationService.saldoDoCliente(
+    req.user.companyId
+  );
+
+  return res.json(resultado);
 };

@@ -26,6 +26,7 @@ import MainContainer from "../../components/MainContainer";
 import MainHeader from "../../components/MainHeader";
 import MainHeaderButtonsWrapper from "../../components/MainHeaderButtonsWrapper";
 import Title from "../../components/Title";
+import SmsIntegrationCard from "../../components/SmsIntegrationCard";
 import EmptyState from "../../components/EmptyState";
 import TableRowSkeleton from "../../components/TableRowSkeleton";
 import api from "../../services/api";
@@ -237,6 +238,11 @@ const Sms = () => {
       </MainHeader>
 
       <div className={classes.area}>
+        {/* A conta do proprio cliente vem primeiro: sem ela conectada,
+            o resto da tela descreve o caminho de revenda, que a maioria
+            das empresas nao usa. */}
+        <SmsIntegrationCard />
+
         {/* Estado do serviço --------------------------------------------- */}
         <Grid container spacing={2}>
           <Grid item xs={12} sm={4}>

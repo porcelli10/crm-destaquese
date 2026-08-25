@@ -16,6 +16,17 @@ smsRoutes.get("/sms/opt-outs", isAuth, SmsController.listarDescadastros);
 smsRoutes.post("/sms/opt-outs", isAuth, SmsController.criarDescadastro);
 smsRoutes.delete("/sms/opt-outs/:number", isAuth, SmsController.removerDescadastro);
 
+// --- A conta de SMS do PROPRIO cliente (BYOA) ---
+//
+// Prefixo proprio ("/sms/integration"), entao nao ha risco de a palavra virar
+// um :id — a armadilha ja documentada em "logo", "notifications" e "board".
+// A permissao de admin e conferida no controller, junto do dado.
+smsRoutes.get("/sms/integration", isAuth, SmsController.mostrarIntegracao);
+smsRoutes.put("/sms/integration", isAuth, SmsController.salvarIntegracao);
+smsRoutes.delete("/sms/integration", isAuth, SmsController.removerIntegracao);
+smsRoutes.post("/sms/integration/test", isAuth, SmsController.testarIntegracao);
+smsRoutes.get("/sms/integration/balance", isAuth, SmsController.saldoDoProvedor);
+
 // --- Painel da Destaque-se (super admin, conferido no controller) ---
 //
 // Declaradas DEPOIS das da empresa, mas isso não é acidente de ordem: nenhuma

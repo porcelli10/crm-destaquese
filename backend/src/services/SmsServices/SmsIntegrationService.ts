@@ -1,0 +1,191 @@
+import AppError from "../../errors/AppError";
+import SmsIntegration from "../../models/SmsIntegration";
+import { montarProvedor, SaldoDoProvedor } from "./smsProvider";
+import { logger } from "../../utils/logger";
+
+/**
+ * A conta de SMS do próprio cliente, conectada ao CRM.
+ *
+ * A **`apiKey` nunca sai daqui**: quem monta a resposta usa `paraTela`, que
+ * expõe só `hasKey`. É a mesma regra do token do Minha Loja Conectada e do
+ * refresh token do Google — segredo que dispara custo em nome do cliente não
+ * volta por API, nem para admin.
+ */
+
+/** Provedores que o CRM sabe falar. A tela desenha o seletor a partir daqui. */
+export const PROVEDORES = [
+  {
+    key: "comtele",
+    label: "Comtele",
+    site: "https://comtele.com.br/",
+    /** Onde o cliente acha a chave. Sem isto, ele abre um chamado. */
+    ondeAchar:
+      "No painel da Comtele, em Configurações da conta, copie a API Key.",
+    /** Para onde o botão "Adicionar créditos" leva. */
+    recarga: "https://comtele.com.br/"
+  }
+];
+
+export const acharProvedor = (key: string) =>
+  PROVEDORES.find(p => p.key === key);
+
+export interface IntegracaoParaTela {
+  provider: string;
+  hasKey: boolean;
+  senderName: string | null;
+  active: boolean;
+  lastError: string | null;
+  lastCheckedAt: Date | null;
+}
+
+export const paraTela = (
+  integracao: SmsIntegration | null
+): IntegracaoParaTela | null => {
+  if (!integracao) return null;
+
+  return {
+    provider: integracao.provider,
+    hasKey: Boolean(integracao.apiKey),
+    senderName: integracao.senderName,
+    active: integracao.active,
+    lastError: integracao.lastError,
+    lastCheckedAt: integracao.lastCheckedAt
+  };
+};
+
+export const mostrar = async (
+  companyId: number
+): Promise<IntegracaoParaTela | null> =>
+  paraTela(await SmsIntegration.findOne({ where: { companyId } }));
+
+/**
+ * Grava a integração.
+ *
+ * **Chave em branco mantém a guardada.** Sem isso, quem só quisesse mudar o
+ * remetente ou pausar o envio teria de pedir a credencial ao cliente de novo —
+ * e o sintoma seria "parou de funcionar depois que mexi no nome", o mesmo
+ * defeito que a edição do Instagram já teve.
+ */
+export const salvar = async ({
+  companyId,
+  provider,
+  apiKey,
+  senderName,
+  active
+}: {
+  companyId: number;
+  provider?: string;
+  apiKey?: string;
+  senderName?: string | null;
+  active?: boolean;
+}): Promise<IntegracaoParaTela> => {
+  const existente = await SmsIntegration.findOne({ where: { companyId } });
+
+  const alvo = provider || existente?.provider || "comtele";
+
+  if (!acharProvedor(alvo)) {
+    throw new AppError("Provedor de SMS não suportado.", 400);
+  }
+
+  const chave = (apiKey || "").trim();
+
+  if (!existente && !chave) {
+    throw new AppError("Informe a chave de API do provedor.", 400);
+  }
+
+  if (existente) {
+    await existente.update({
+      provider: alvo,
+      // `undefined` não é gravado pelo Sequelize — é assim que a chave em
+      // branco preserva a que está lá.
+      apiKey: chave || undefined,
+      senderName: senderName === undefined ? existente.senderName : senderName,
+      active: active === undefined ? existente.active : active,
+      // Trocar a chave invalida o diagnóstico anterior: manter o erro velho
+      // faria a tela acusar um problema que talvez já não exista.
+      lastError: chave ? null : existente.lastError,
+      lastCheckedAt: chave ? null : existente.lastCheckedAt
+    } as any);
+
+    return paraTela(existente) as IntegracaoParaTela;
+  }
+
+  const criada = await SmsIntegration.create({
+    companyId,
+    provider: alvo,
+    apiKey: chave,
+    senderName: senderName || null,
+    active: active === undefined ? true : active
+  } as any);
+
+  logger.info(
+    `[sms] empresa ${companyId} conectou a própria conta no provedor ${alvo}`
+  );
+
+  return paraTela(criada) as IntegracaoParaTela;
+};
+
+export const remover = async (companyId: number): Promise<void> => {
+  const existente = await SmsIntegration.findOne({ where: { companyId } });
+  if (existente) await existente.destroy();
+};
+
+/**
+ * Valida a credencial **consultando o saldo**.
+ *
+ * Consulta de saldo não gasta SMS nem manda nada para ninguém — é o teste mais
+ * barato que prova que a chave funciona. É a mesma ideia do botão "Testar" das
+ * conversões da Meta, que valida a credencial sem gravar evento.
+ *
+ * O resultado é gravado em `lastError`/`lastCheckedAt` para a tela responder
+ * "está funcionando?" sem ninguém abrir log de container.
+ */
+export const testar = async (
+  companyId: number,
+  chaveNova?: string
+): Promise<SaldoDoProvedor> => {
+  const existente = await SmsIntegration.findOne({ where: { companyId } });
+
+  const chave = (chaveNova || "").trim() || existente?.apiKey;
+
+  if (!chave) {
+    return { ok: false, erro: "Nenhuma chave de API configurada." };
+  }
+
+  const provedor = montarProvedor(
+    existente?.provider || "comtele",
+    chave as string
+  );
+
+  const resultado = await provedor.consultarSaldo();
+
+  /*
+   * Só grava o diagnóstico quando o teste foi sobre a chave JÁ SALVA. Testar
+   * uma chave digitada e ainda não gravada não pode carimbar erro na
+   * integração que está funcionando — a pessoa está justamente conferindo
+   * antes de trocar.
+   */
+  if (existente && !chaveNova) {
+    await existente.update({
+      lastError: resultado.ok ? null : resultado.erro || "falha desconhecida",
+      lastCheckedAt: new Date()
+    } as any);
+  }
+
+  return resultado;
+};
+
+/** O saldo do cliente, direto do provedor. */
+export const saldoDoCliente = async (
+  companyId: number
+): Promise<SaldoDoProvedor> => {
+  const existente = await SmsIntegration.findOne({
+    where: { companyId, active: true }
+  });
+
+  if (!existente?.apiKey) {
+    return { ok: false, erro: "Nenhuma conta de SMS conectada." };
+  }
+
+  return montarProvedor(existente.provider, existente.apiKey).consultarSaldo();
+};

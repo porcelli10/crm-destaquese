@@ -1,6 +1,6 @@
 import { contarSms } from "../../helpers/smsSegments";
 import { logger } from "../../utils/logger";
-import { obterProvedor } from "./smsProvider";
+import { obterProvedorDaEmpresa } from "./smsProvider";
 import { debitar, estornar, obterOuCriarSaldo } from "./SmsBalanceService";
 import { estaBloqueado, normalizar } from "./SmsOptOutService";
 
@@ -21,12 +21,20 @@ export interface ResultadoEnvioSms {
 }
 
 /**
- * Manda UM SMS, cobrando do saldo da empresa.
+ * Manda UM SMS.
  *
- * ## A ordem importa, e é esta
+ * ## São dois caminhos, e o do cliente não passa pelo nosso saldo
+ *
+ * | | |
+ * |---|---|
+ * | **Conta do cliente** (BYOA) | envia com a credencial dele; o CRM não mede nada |
+ * | **Conta da plataforma** (revenda) | debita segmentos antes, estorna se recusar |
+ *
+ * ## Na revenda, a ordem importa, e é esta
  *
  * 1. **Descadastro primeiro.** Antes de qualquer coisa, inclusive de contar
- *    segmento — número bloqueado não pode nem ser cobrado.
+ *    segmento — número bloqueado não pode nem ser cobrado. Vale nos DOIS
+ *    caminhos: é exigência da Anatel e da LGPD, não controle financeiro.
  * 2. **Débito antes do envio.** Debitar depois perderia dinheiro em toda
  *    falha de rede: o provedor entrega, a resposta se perde, e ninguém cobra.
  * 3. **Estorno se o provedor recusar.** Sem isso o cliente pagaria por
@@ -73,37 +81,67 @@ const SendSmsService = async ({
     campaignId ? ` (campanha ${campaignId})` : origem ? ` (${origem})` : ""
   }`;
 
-  const debito = await debitar({
-    companyId,
-    segments: contagem.segmentos,
-    description: descricao,
-    campaignId
-  });
+  const { provedor, contaDoCliente, senderName } =
+    await obterProvedorDaEmpresa(companyId);
 
-  if (!debito.ok) {
-    return {
-      ok: false,
-      motivo: debito.motivo as MotivoFalhaSms,
-      segmentos: contagem.segmentos
-    };
+  /*
+   * ## Conta do CLIENTE não é medida por nós
+   *
+   * No modelo BYOA a empresa contratou o provedor e paga direto a ele: quem
+   * controla saldo é o provedor. Debitar segmentos aqui bloquearia envio que
+   * o cliente **já pagou**, e o teto diário perde o sentido junto — ele
+   * existe, textualmente, para proteger a conta MASTER da Destaque-se, que
+   * neste caminho não está em jogo. A reputação do remetente é dele.
+   *
+   * O descadastro NÃO entra nesta ressalva e já foi conferido lá em cima: é
+   * exigência da Anatel e da LGPD, não controle financeiro.
+   */
+  if (!contaDoCliente) {
+    const debito = await debitar({
+      companyId,
+      segments: contagem.segmentos,
+      description: descricao,
+      campaignId
+    });
+
+    if (!debito.ok) {
+      return {
+        ok: false,
+        motivo: debito.motivo as MotivoFalhaSms,
+        segmentos: contagem.segmentos
+      };
+    }
   }
 
-  const saldo = await obterOuCriarSaldo(companyId);
-  const provedor = obterProvedor();
+  /*
+   * O remetente da integração vence o de `SmsBalances`: com conta própria, o
+   * alfanumérico é o que o CLIENTE homologou no provedor dele. Sem integração,
+   * segue o da revenda.
+   */
+  let remetente = senderName;
+
+  if (!contaDoCliente) {
+    const saldo = await obterOuCriarSaldo(companyId);
+    remetente = saldo.senderName;
+  }
 
   const resposta = await provedor.enviar({
     numero: limpo,
     texto,
-    remetente: saldo.senderName
+    remetente
   });
 
   if (!resposta.ok) {
-    await estornar({
-      companyId,
-      segments: contagem.segmentos,
-      description: `estorno — ${descricao}: ${resposta.erro}`,
-      campaignId
-    });
+    // Só há o que estornar quando houve débito — na conta do cliente o CRM
+    // não movimentou saldo nenhum.
+    if (!contaDoCliente) {
+      await estornar({
+        companyId,
+        segments: contagem.segmentos,
+        description: `estorno — ${descricao}: ${resposta.erro}`,
+        campaignId
+      });
+    }
 
     logger.warn(
       `[sms] envio para ${limpo} recusado por ${provedor.nome}: ${resposta.erro}`
