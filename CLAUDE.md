@@ -5044,7 +5044,18 @@ mensagens nasce nulo — o que é honesto.
 
 Revenda: a conta no provedor é **da plataforma** (credenciais no servidor) e
 cada empresa tem um saldo em **segmentos** que a Destaque-se libera. Tela
-`/sms`, item na Administração. Crédito é liberado pelo super admin no painel.
+`/sms`, item na Administração.
+
+> **O "Liberar crédito" do painel foi REMOVIDO em 2026-08-25** — botão, rota
+> `POST /sms/admin/credit`, controller e `SmsBalanceService.creditar`, que
+> ficou sem chamador. Com cada empresa pagando o provedor direto, não há
+> crédito nosso a liberar.
+>
+> `debitar` e `estornar` ficaram, porque este caminho ainda debita quando a
+> empresa não tem conta própria. **Só que ele não tem mais como ser
+> abastecido**, então o débito sempre falha por saldo — o que na prática
+> aposenta a revenda. Uma empresa sem conta conectada não envia SMS, e a
+> mensagem que ela vê é "sem saldo" quando a causa real é "não conectou".
 
 ### Segmento, não mensagem — e acento dobra a conta
 
@@ -5236,16 +5247,104 @@ provedores domésticos costumam cobrar. Ela tem self-service pré-pago — a
 suspeita de que seria só enterprise **não se confirmou** —, mas o preço é o que
 decide para uma loja mandando SMS a números brasileiros.
 
-### O que NÃO foi provado
+### A Comtele tem DUAS APIs, e a chave de uma não vale na outra
 
-**Nada falou com a Comtele de verdade.** O endpoint de saldo
-(`/api/v2/credit`) e o formato da resposta vieram da documentação, não de uma
-chamada real — o parser tenta três formatos (`Object` cru, `Object.Credits`,
-`Object.Balance`) justamente porque ninguém viu o corpo. "Compila e tem teste"
-não é "funciona": o primeiro teste real é conectar uma conta e clicar em
-Testar, e o motivo da falha aparece na tela e em `lastError`.
+Descoberto em 2026-08-25, na primeira conta real. A versão anterior deste
+módulo falava só com a antiga, e uma chave do painel novo levava **401 em
+tudo** — envio inclusive.
 
-Schema provado contra a produção em transação revertida antes do deploy.
+| | Antiga | **Nova** |
+|---|---|---|
+| Painel | `sms.comtele.com.br` | `portal.comtele.com.br` |
+| Base | `sms.comtele.com.br/api/v2` | **`api.comtele.com.br`** |
+| Header | `auth-key` | **`x-api-key`** |
+| Envio | `POST /send` | **`POST /messages/sms/send`** |
+| Saldo | não existe | **`GET /balance`** → `object.balance` |
+| Rotas | — | **`GET /routes`** |
+| Entregas | — | **`GET /reports/messages/sent`** |
+
+**As duas chaves são GUID de 36 caracteres — não dá para distinguir olhando.**
+Por isso `ComteleAuto` tenta a nova e cai na antiga **só quando a CREDENCIAL é
+recusada**; erro de saldo, número ou rota é resposta legítima da API nova e não
+deve ser reinterpretado por outra. Perguntar ao cliente em qual painel a conta
+dele foi criada é perguntar algo que ele não sabe.
+
+O palpite anterior (`/api/v2/credit` com `auth-key`) estava errado em **três
+coisas ao mesmo tempo**: host, header e caminho. É o custo de escrever contra
+documentação sem nunca ter visto o corpo da resposta.
+
+### A rota tem PREÇO, e é escolha do cliente
+
+`route` é obrigatório no envio e os valores são **da conta**. Na conta de teste:
+`16 Marketing (R$ 0,10)` e `17 Premium (R$ 0,12)`, ambas produto
+`SMS (shortcode)`.
+
+O exemplo da documentação usa `17` — **cravá-lo escolheria o mais caro pelo
+cliente**, e nem existiria numa conta com outro cadastro. Sem rota válida a
+API responde 400 *"A rota informada não está cadastrada para o usuário"*. Por
+isso ela é listada por `GET /routes` e guardada em `SmsIntegrations.routeId`,
+com o preço à vista no seletor.
+
+### Três armadilhas do contrato
+
+1. **O erro vem em `hasError`, não no código HTTP.** 200 pode ser recusa — o
+   mesmo formato de mentira que o `Success: false` da API antiga já obrigava a
+   tratar, e que a Meta ensinou no canal oficial.
+2. **Não existe campo de remetente no envio novo.** A API antiga tinha
+   `Sender`. O `senderName` da integração só vale no caminho legado.
+3. **`tag` e `custom` são obrigatórios.** Mandar string vazia num campo
+   obrigatório é o tipo de coisa que um provedor aceita, cobra e não entrega
+   sem dizer nada — os dois vão preenchidos.
+
+### A Comtele exige IP AUTORIZADO, além da chave
+
+Está na documentação do `/balance`: *"Disponível para clientes com chave de API
+válida e IP autorizado"*. O `2.24.81.12` está liberado, e é por isso que
+funciona.
+
+**É uma dependência invisível:** se o IP da VPS mudar, o SMS para sem nada no
+nosso código ter mudado, e o sintoma será 401 em tudo — idêntico ao de chave
+errada. Se um dia isso acontecer, confira o IP no painel deles ANTES de
+suspeitar da credencial.
+
+### A aba Entregas existe porque o CRM não tem como saber
+
+No BYOA o CRM **não debita nada**, então não há linha em `SmsTransactions` — e
+até 2026-08-25 o código só registrava FALHA. Envio bem-sucedido não deixava
+rastro nenhum.
+
+Isso apareceu no primeiro problema real: um "enviei e não chegou" que custou
+uma tarde. `GET /reports/messages/sent` respondeu em um comando o que nenhum
+log nosso responderia — as três mensagens estavam **`Delivered`, com
+confirmação no aparelho**. A confirmação vem da **operadora**, e só o provedor
+a tem.
+
+- O status vai **cru** na tela (`Delivered`), sem tradução: traduzir criaria um
+  segundo vocabulário para a mesma coisa, e o painel deles diria outra palavra.
+  O detalhe do provedor fica na dica do mouse.
+- **Envio bem-sucedido passou a ir para o log** com número, rota, conta (do
+  cliente ou da plataforma) e a resposta inteira da Comtele.
+- `startDate` e `limit` são obrigatórios, e a data é simples (`yyyy-MM-dd`),
+  não um instante ISO.
+
+**"Entregue" pode não aparecer na caixa principal.** O produto é
+`SMS (shortcode)` — número curto —, e muitos aparelhos jogam essas mensagens
+em aba separada (Promoções, Transações, Spam). Antes de investigar o caminho,
+procure lá.
+
+### A mesma chave em duas empresas é o erro fácil de cometer
+
+Em 2026-08-25 a Empresa 1 e a RaphaTech (10) ficaram com a **mesma** chave
+colada, e o saldo das duas era idêntico porque era a mesma conta. Nesse estado
+o cliente gasta o crédito da Destaque-se e o BYOA deixa de valer para ele — o
+oposto do que o modelo existe para fazer. Não há trava no código: a chave é
+opaca, e duas empresas podem legitimamente ter contas diferentes na mesma
+Comtele.
+
+**Não existe endpoint de bloqueio nem de opt-out na API** — sondados 16
+caminhos, todos 404. O descadastro continua sendo o `SmsOptOuts` do CRM.
+
+Schema provado contra a produção em transação revertida antes de cada deploy.
 20 testes em `services/SmsServices/__tests__/`.
 
 ---
