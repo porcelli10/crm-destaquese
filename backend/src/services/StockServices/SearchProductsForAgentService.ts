@@ -12,7 +12,7 @@ import Whatsapp from "../../models/Whatsapp";
 import ConsultarOutrasUnidadesService, {
   ResultadoDasOutrasUnidades
 } from "./ConsultarOutrasUnidadesService";
-import { pecaServeModelo } from "./extrairModelos";
+import { pecaServeModelo, pecaServeTipo } from "./extrairModelos";
 
 interface Request {
   whatsappId: number | string;
@@ -24,6 +24,12 @@ interface Request {
    * tira do LLM a decisão "12S serve num 12?" (não serve).
    */
   modelo?: string;
+  /**
+   * A PEÇA que o cliente pediu ("tela", "dock de carga", "bateria"). Com ela,
+   * cada item volta com `exactPart` dizendo se é a mesma peça — o `modelo`
+   * responde pelo APARELHO e não distingue tela de câmera frontal.
+   */
+  peca?: string;
   /**
    * Expõe o saldo exato. **Ligado por padrão** desde 2026-08-18 — passe
    * `false` para esconder. Ver o comentário no `map`.
@@ -53,6 +59,12 @@ export interface ProdutoParaAgente {
    * virar `false`, senão peça certa sem backfill sumiria da cotação.
    */
   exactModel?: boolean;
+  /**
+   * `true`/`false` = é (ou não) a mesma PEÇA que o cliente pediu; ausente =
+   * um dos dois lados não nomeia peça reconhecida (ou não veio `peca`). Mesma
+   * regra do `exactModel`: "não sei" não vira `false`.
+   */
+  exactPart?: boolean;
 }
 
 const LIMITE_PADRAO = 10;
@@ -112,6 +124,7 @@ const SearchProductsForAgentService = async ({
   whatsappId,
   q,
   modelo,
+  peca,
   quantidade = true,
   limit
 }: Request): Promise<ProdutoParaAgente[]> => {
@@ -204,6 +217,7 @@ const SearchProductsForAgentService = async ({
   });
 
   const modeloPedido = String(modelo || "").trim();
+  const pecaPedida = String(peca || "").trim();
 
   /*
    * Quem está zerado AQUI pode estar cheio na outra unidade.
@@ -281,8 +295,17 @@ const SearchProductsForAgentService = async ({
       ? pecaServeModelo(modeloPedido, produto.compatibleModels)
       : null;
 
+    /*
+     * Mesmo desenho do `exactModel`, mas para a PEÇA — e sem depender de
+     * backfill: sai do NOME do item, que sempre existe. Ver `pecaServeTipo`.
+     */
+    const mesmaPeca = pecaPedida
+      ? pecaServeTipo(pecaPedida, produto.name)
+      : null;
+
     return {
       ...(serve !== null ? { exactModel: serve } : {}),
+      ...(mesmaPeca !== null ? { exactPart: mesmaPeca } : {}),
       name: produto.name,
       sku: produto.sku || null,
       unit: produto.unit,

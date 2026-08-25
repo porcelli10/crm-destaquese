@@ -187,6 +187,71 @@ describe("modelo exato (compatibleModels)", () => {
   });
 });
 
+describe("peça exata (exactPart)", () => {
+  /*
+   * O caso real (Tupã, 2026-08-24): o cliente pediu a TELA do J8, a busca
+   * casou "CAMERA FRONTAL SAMSUNG J8" — porque "FRONTAL" está dentro de
+   * "CAMERA FRONTAL" — e o exactModel ainda confirmava, já que o aparelho era
+   * mesmo o J8. Sem falar da peça, não havia como descartar.
+   */
+  it("marca exactPart false na peça errada do aparelho certo", async () => {
+    mock(Product.findAll).mockResolvedValue([
+      produto({ name: "FRONTAL J8 OLED" }),
+      produto({ name: "Camera Frontal Samsung J8 (478)" })
+    ]);
+
+    const r = await SearchProductsForAgentService({
+      whatsappId: CONEXAO,
+      q: "frontal samsung j8",
+      peca: "tela"
+    });
+
+    expect(r[0].exactPart).toBe(true);
+    expect(r[1].exactPart).toBe(false);
+  });
+
+  it("sinônimo do balcão é a mesma peça (dock → placa de carga)", async () => {
+    mock(Product.findAll).mockResolvedValue([
+      produto({ name: "PLACA DE CARGA EDGE 30 NEO (151)" })
+    ]);
+
+    const r = await SearchProductsForAgentService({
+      whatsappId: CONEXAO,
+      q: "placa de carga edge 30 neo",
+      peca: "dock de carga"
+    });
+
+    expect(r[0].exactPart).toBe(true);
+  });
+
+  it("nome fora do padrão NÃO ganha exactPart — não sei ≠ não serve", async () => {
+    mock(Product.findAll).mockResolvedValue([
+      produto({ name: "PRODUTO SEM PADRAO 123" })
+    ]);
+
+    const r = await SearchProductsForAgentService({
+      whatsappId: CONEXAO,
+      q: "produto",
+      peca: "tela"
+    });
+
+    expect(r[0]).not.toHaveProperty("exactPart");
+  });
+
+  it("sem o parâmetro peca, resposta igual à de antes", async () => {
+    mock(Product.findAll).mockResolvedValue([
+      produto({ name: "Camera Frontal Samsung J8 (478)" })
+    ]);
+
+    const r = await SearchProductsForAgentService({
+      whatsappId: CONEXAO,
+      q: "frontal samsung j8"
+    });
+
+    expect(r[0]).not.toHaveProperty("exactPart");
+  });
+});
+
 describe("a busca casa como o cliente escreve", () => {
   const termosDaBusca = () => {
     const where: any = mock(Product.findAll).mock.calls[0][0].where;

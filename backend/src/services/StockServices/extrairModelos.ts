@@ -202,6 +202,49 @@ const CODIGO_DE_BATERIA = /^(BN|BM|BL|EB|HB)[-A-Z0-9]{2,}$/;
 /** Sufixos de conectividade: sub-variante do MESMO modelo, não outro modelo. */
 const SUFIXOS_DE_VARIANTE = new Set(["4G", "5G", "3G"]);
 
+/**
+ * MARCAS que o cliente fala e o catálogo quase nunca escreve ("Moto Edge 30
+ * Neo" contra "EDGE 30 NEO"; "Samsung A16" contra "A16 4G"). Só valem como
+ * prefixo descartável, e só depois de a comparação estrita já ter falhado.
+ *
+ * Ficam de fora as FAMÍLIAS que identificam o aparelho — EDGE, ONE, IPHONE,
+ * REDMI, POCO, NOTE: descartá-las trocaria de aparelho, que é o defeito que o
+ * `modeloServe` existe para impedir. GALAXY entra porque no catálogo destas
+ * lojas ela é ornamento ("FRONTAL A16 4G", nunca "GALAXY A16") — e o descarte
+ * é SIMÉTRICO, então "GALAXY WIN" continua não servindo um pedido "GALAXY A16".
+ */
+const MARCAS = new Set([
+  "MOTO",
+  "MOTOROLA",
+  "SAMSUNG",
+  "GALAXY",
+  "APPLE",
+  "XIAOMI",
+  "ASUS",
+  "LG",
+  "LENOVO",
+  "NOKIA",
+  "INFINIX",
+  "REALME",
+  "HUAWEI",
+  "SONY",
+  "TCL",
+  "ZTE",
+  "POSITIVO",
+  "MULTILASER"
+]);
+
+/**
+ * Tira os tokens de MARCA do começo. Nunca esvazia: pedido que é só marca
+ * ("samsung") volta inteiro, e aí a comparação falha como deve — "samsung"
+ * não é aparelho nenhum.
+ */
+const semMarca = (tokens: string[]): string[] => {
+  let i = 0;
+  while (i < tokens.length - 1 && MARCAS.has(tokens[i])) i += 1;
+  return i > 0 ? tokens.slice(i) : tokens;
+};
+
 const normalizar = (texto: string): string =>
   semAcento(String(texto || ""))
     .toUpperCase()
@@ -352,18 +395,44 @@ export const extrairModelos = (nome: string): ExtracaoDeModelos => {
  * pedido "NOTE 12" (a variante 4G/5G o agente pergunta em separado), mas
  * "NOTE 12S" e "NOTE 12 PRO" NÃO servem — token diferente é aparelho
  * diferente, que é exatamente a confusão que derrubou o gpt-4.1-mini.
+ *
+ * ## A MARCA na frente não pode reprovar a peça certa (2026-08-25)
+ *
+ * O agente manda o modelo como o cliente falou, e o cliente fala com marca.
+ * "MOTO EDGE 30 NEO" contra a lista ["EDGE 30 NEO"] reprovava por excesso de
+ * token, e o CRM negava a própria placa de carga do aparelho — caso real do
+ * lead 5519981181861, com a peça na prateleira a R$ 25. Por isso, SÓ quando a
+ * comparação estrita falha, tenta-se de novo sem os prefixos de marca dos dois
+ * lados. O descarte é simétrico e não alcança família ("EDGE", "ONE",
+ * "IPHONE"), então Note 12 × Note 12S e iPhone 12 × 12 mini seguem barrados.
  */
 export const modeloServe = (pedido: string, doItem: string): boolean => {
   const a = normalizar(pedido).split(" ").filter(Boolean);
   const b = normalizar(doItem).split(" ").filter(Boolean);
 
-  if (!a.length || a.length > b.length) return false;
+  const comeca = (pedidoTokens: string[], itemTokens: string[]): boolean => {
+    if (!pedidoTokens.length || pedidoTokens.length > itemTokens.length) {
+      return false;
+    }
 
-  for (let i = 0; i < a.length; i += 1) {
-    if (a[i] !== b[i]) return false;
-  }
+    for (let i = 0; i < pedidoTokens.length; i += 1) {
+      if (pedidoTokens[i] !== itemTokens[i]) return false;
+    }
 
-  return b.slice(a.length).every(token => SUFIXOS_DE_VARIANTE.has(token));
+    return itemTokens
+      .slice(pedidoTokens.length)
+      .every(token => SUFIXOS_DE_VARIANTE.has(token));
+  };
+
+  if (comeca(a, b)) return true;
+
+  const semA = semMarca(a);
+  const semB = semMarca(b);
+
+  // Nada foi descartado: repetir seria a mesma comparação.
+  if (semA.length === a.length && semB.length === b.length) return false;
+
+  return comeca(semA, semB);
 };
 
 /** A peça serve o modelo pedido? (qualquer um da lista) */
@@ -376,4 +445,93 @@ export const pecaServeModelo = (
   if (!Array.isArray(modelosDaPeca) || !modelosDaPeca.length) return null;
 
   return modelosDaPeca.some(m => modeloServe(pedido, m));
+};
+
+/*
+ * ─── TIPO DE PEÇA ────────────────────────────────────────────────────────────
+ *
+ * O `exactModel` responde pelo APARELHO; isto responde pela PEÇA. Sem os dois,
+ * peça errada do aparelho certo passa como se servisse: em 24/08/2026 o
+ * cliente pediu "tela do J8", a busca casou "CAMERA FRONTAL SAMSUNG J8"
+ * (porque "FRONTAL" está dentro de "CAMERA FRONTAL") e o `exactModel` ainda
+ * confirmou — o aparelho era o J8 mesmo. A atendente teve de entrar na
+ * conversa e refazer a cotação.
+ *
+ * O grupo é o que a LOJA trata como a mesma peça, não o que é fisicamente
+ * igual: quem pede "dock", "sub" ou "conector de carga" quer a plaquinha de
+ * carga, e o catálogo escreve "PLACA DE CARGA". Agrupar erra para o lado
+ * permissivo (segue como hoje); separar é que muda resposta, e só onde a loja
+ * separa de verdade — tela × câmera, câmera × lente.
+ */
+const GRUPOS: Record<string, string[]> = {
+  TELA: ["TELA", "FRONTAL", "DISPLAY", "TOUCH"],
+  CAMERA: ["CAMERA FRONTAL", "CAMERA TRASEIRA", "CAMERA"],
+  LENTE: ["LENTE DA CAMERA", "LENTE CAMERA", "LENTE"],
+  CARGA: [
+    "PLACA DE CARGA",
+    "CONECTOR DE CARGA",
+    "FLEX DE CARGA",
+    "FLEX SUB DE CARGA",
+    "FLEX SUB CARGA",
+    "SUBPLACA",
+    "DOCK",
+    "SUB",
+    "CONECTOR"
+  ],
+  BATERIA: ["BATERIA", "PILHA"],
+  TAMPA: ["TAMPA TRASEIRA", "TAMPA", "VIDRO TRASEIRO", "VIDRO"],
+  PELICULA: ["PELICULA 3D", "PELICULA"],
+  BIOMETRIA: ["LEITOR BIOMETRICO", "BIOMETRIA"],
+  "FLEX POWER": ["FLEX BOTAO POWER", "FLEX POWER"],
+  "ALTO FALANTE": ["ALTO FALANTE"],
+  AURICULAR: ["AURICULAR"],
+  CARCACA: ["CARCACA", "CHASSI"],
+  ARO: ["ARO"]
+};
+
+/*
+ * Frases do mais longo para o mais curto: "CAMERA FRONTAL" tem de ganhar de
+ * "CAMERA", senão a câmera cairia no grupo errado — que é o bug inteiro.
+ * Ordenado em tempo de carga para não depender da ordem em que alguém escreveu
+ * a lista acima.
+ *
+ * "FLEX" e "PLACA" sozinhos ficam de FORA de propósito: são ambíguos (flex de
+ * carga? de power? do flash?) e viram "não sei", que não bloqueia nada.
+ */
+const FRASES_DE_PECA: [string, string][] = Object.entries(GRUPOS)
+  .flatMap(([grupo, frases]) =>
+    frases.map(frase => [frase, grupo] as [string, string])
+  )
+  .sort((x, y) => y[0].length - x[0].length);
+
+/** O grupo de peça que este texto (nome de item ou pedido do cliente) nomeia. */
+const tipoDePeca = (texto: string): string | null => {
+  const limpo = normalizar(texto);
+
+  if (!limpo) return null;
+
+  const achado = FRASES_DE_PECA.find(
+    ([frase]) => limpo === frase || limpo.startsWith(`${frase} `)
+  );
+
+  return achado ? achado[1] : null;
+};
+
+/**
+ * O item é da MESMA peça que o cliente pediu?
+ *
+ * `null` quando um dos dois lados não nomeia peça reconhecida — mesma regra do
+ * `exactModel`: "não sei" nunca pode virar "não serve", senão item de nome
+ * fora do padrão sumiria da cotação.
+ */
+export const pecaServeTipo = (
+  pedida: string,
+  nomeDoItem: string
+): boolean | null => {
+  const doPedido = tipoDePeca(pedida);
+  const doItem = tipoDePeca(nomeDoItem);
+
+  if (!doPedido || !doItem) return null;
+
+  return doPedido === doItem;
 };
