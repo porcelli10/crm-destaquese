@@ -17,12 +17,30 @@ export const PROVEDORES = [
   {
     key: "comtele",
     label: "Comtele",
+    /** Onde o cliente CRIA a conta. Página comercial, de propósito. */
     site: "https://comtele.com.br/",
-    /** Onde o cliente acha a chave. Sem isto, ele abre um chamado. */
+    /**
+     * Onde o cliente acha a chave. Sem isto, ele abre um chamado.
+     *
+     * O caminho é o do painel NOVO (`portal.comtele.com.br`), que é o que
+     * emite a chave `x-api-key` — a única que a API nova aceita.
+     */
     ondeAchar:
-      "No painel da Comtele, em Configurações da conta, copie a API Key.",
-    /** Para onde o botão "Adicionar créditos" leva. */
-    recarga: "https://comtele.com.br/"
+      "No painel da Comtele, em Configurações › Chaves de API, copie a chave.",
+    /**
+     * Para onde o botão "Adicionar créditos" leva.
+     *
+     * **É o PAINEL, não o site comercial.** Apontava para
+     * `comtele.com.br` até 2026-08-25: quem clicasse em "Adicionar créditos"
+     * caía numa página de vendas em vez da própria conta, e teria de achar o
+     * login sozinho.
+     *
+     * Não há como recarregar por API: sondados 18 caminhos de pagamento em
+     * `api.comtele.com.br`, todos 404, e a documentação não tem módulo
+     * financeiro. A recarga acontece no ambiente deles — e é por isso que o
+     * botão LEVA em vez de cobrar.
+     */
+    recarga: "https://portal.comtele.com.br/"
   }
 ];
 
