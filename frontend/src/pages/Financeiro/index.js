@@ -21,7 +21,6 @@ import MainContainer from "../../components/MainContainer";
 import MainHeader from "../../components/MainHeader";
 import MainHeaderButtonsWrapper from "../../components/MainHeaderButtonsWrapper";
 import Title from "../../components/Title";
-import SubscriptionModal from "../../components/SubscriptionModal";
 import api from "../../services/api";
 import { i18n } from "../../translate/i18n";
 import EmptyState from "../../components/EmptyState";
@@ -176,14 +175,6 @@ const Invoices = () => {
 
   return (
     <MainContainer>
-      <SubscriptionModal
-        open={contactModalOpen}
-        onClose={handleCloseContactModal}
-        aria-labelledby="form-dialog-title"
-        Invoice={storagePlans}
-        contactId={selectedContactId}
-
-      ></SubscriptionModal>
       <MainHeader>
         <Title>{i18n.t("invoices.title")}</Title>
       </MainHeader>
@@ -213,23 +204,7 @@ const Invoices = () => {
                   <TableCell align="center">{moment(invoices.dueDate).format("DD/MM/YYYY")}</TableCell>
                   <TableCell style={{ fontWeight: 'bold' }} align="center">{rowStatus(invoices)}</TableCell>
                   <TableCell align="center">
-                    {rowStatus(invoices) !== i18n.t("invoices.paid") ?
-                      <Button
-                        size="small"
-                        variant="outlined"
-                        color="secondary"
-                        onClick={() => handleOpenContactModal(invoices)}
-                      >
-                        {i18n.t("invoices.PAY")}
-                      </Button> :
-                      <Button
-                        size="small"
-                        variant="outlined" 
-                        /* color="secondary"
-                        disabled */
-                      >
-                        {i18n.t("invoices.PAID")}
-                      </Button>}
+                    {rowStatus(invoices)}
 
                   </TableCell>
                 </TableRow>
