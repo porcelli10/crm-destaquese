@@ -46,7 +46,38 @@ const useStyles = makeStyles(theme => ({
     alignItems: "center",
     marginTop: theme.spacing(1)
   },
-  campo: { minWidth: 260 },
+  /*
+   * Grade que QUEBRA, e nao uma linha unica.
+   *
+   * Os quatro campos (provedor, chave, remetente, rota) espremidos lado a lado
+   * ficavam ilegiveis abaixo de ~1400px, e como cada `helperText` tem altura
+   * diferente o alinhamento saia torto. Com `auto-fit` eles viram 2x2 ou 4x1
+   * conforme a largura, sempre alinhados pelo TOPO.
+   */
+  campos: {
+    display: "grid",
+    gridTemplateColumns: "repeat(auto-fit, minmax(230px, 1fr))",
+    gap: theme.spacing(2),
+    alignItems: "start",
+    marginTop: theme.spacing(2)
+  },
+  /* O saldo e os botoes: alinhados pela BASE, nao pelo centro — senao os
+     botoes flutuam no meio do numero grande. */
+  linhaDoSaldo: {
+    display: "flex",
+    flexWrap: "wrap",
+    alignItems: "flex-end",
+    gap: theme.spacing(1.5),
+    marginTop: theme.spacing(2)
+  },
+  blocoDoSaldo: { minWidth: 200 },
+  acoes: {
+    display: "flex",
+    flexWrap: "wrap",
+    alignItems: "center",
+    gap: theme.spacing(1),
+    marginTop: theme.spacing(2)
+  },
   saldo: {
     fontSize: "1.75rem",
     fontWeight: 700,
@@ -237,13 +268,17 @@ const SmsIntegrationCard = () => {
 
         {conectado && (
           <>
-            <div className={classes.linha}>
-              <div>
+            <div className={classes.linhaDoSaldo}>
+              <div className={classes.blocoDoSaldo}>
                 <div className={classes.rotulo}>Saldo no provedor</div>
                 <div className={classes.saldo}>
                   {/* O provedor responde em CRÉDITOS, não em reais. Escrever
                       "R$" aqui afirmaria um valor que ele nunca disse. */}
-                  {saldo?.ok ? `${saldo.saldo} créditos` : "—"}
+                  {saldo?.ok
+                    ? `${Number(saldo.saldo).toLocaleString("pt-BR", {
+                        maximumFractionDigits: 2
+                      })} créditos`
+                    : "—"}
                 </div>
               </div>
 
@@ -284,9 +319,9 @@ const SmsIntegrationCard = () => {
           perform="dashboard:view"
           yes={() => (
             <>
-              <div className={classes.linha}>
+              <div className={classes.campos}>
                 <TextField
-                  className={classes.campo}
+                  fullWidth
                   select
                   size="small"
                   variant="outlined"
@@ -302,7 +337,7 @@ const SmsIntegrationCard = () => {
                 </TextField>
 
                 <TextField
-                  className={classes.campo}
+                  fullWidth
                   size="small"
                   variant="outlined"
                   type="password"
@@ -318,7 +353,7 @@ const SmsIntegrationCard = () => {
                 />
 
                 <TextField
-                  className={classes.campo}
+                  fullWidth
                   size="small"
                   variant="outlined"
                   label="Remetente (opcional)"
@@ -329,7 +364,7 @@ const SmsIntegrationCard = () => {
 
                 {rotaSuportada && (
                   <TextField
-                    className={classes.campo}
+                    fullWidth
                     select
                     size="small"
                     variant="outlined"
@@ -365,7 +400,7 @@ const SmsIntegrationCard = () => {
                 </div>
               )}
 
-              <div className={classes.linha}>
+              <div className={classes.acoes}>
                 <Button
                   variant="contained"
                   color="primary"

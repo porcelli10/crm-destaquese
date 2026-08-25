@@ -98,6 +98,18 @@ const Sms = () => {
   const [carregando, setCarregando] = useState(true);
   const [entregas, setEntregas] = useState(null);
 
+  /*
+   * Ha conta PROPRIA conectada?
+   *
+   * `suportado` so vem verdadeiro quando existe integracao com chave — e e
+   * ele que decide se os blocos do caminho de REVENDA aparecem. Com conta
+   * propria eles se contradizem com o cartao de cima: o saldo interno diz "8
+   * SMS disponiveis" e a situacao diz "Provedor: simulado", enquanto a conta
+   * real da Comtele esta logo acima com outro numero. Duas verdades para a
+   * mesma coisa na mesma tela.
+   */
+  const contaPropria = entregas?.suportado === true;
+
   const [novoNumero, setNovoNumero] = useState("");
   const [envioNumero, setEnvioNumero] = useState("");
   const [envioTexto, setEnvioTexto] = useState("");
@@ -249,6 +261,7 @@ const Sms = () => {
         <SmsIntegrationCard />
 
         {/* Estado do serviço --------------------------------------------- */}
+        {!contaPropria && (
         <Grid container spacing={2}>
           <Grid item xs={12} sm={4}>
             <Paper className={classes.cartao} variant="outlined">
@@ -296,6 +309,7 @@ const Sms = () => {
             </Paper>
           </Grid>
         </Grid>
+        )}
 
         {/* Envio avulso ---------------------------------------------------- */}
         {user?.profile === "admin" && (
@@ -304,8 +318,10 @@ const Sms = () => {
               <strong>Enviar um SMS</strong>
             </Typography>
             <Typography variant="body2" color="textSecondary" gutterBottom>
-              Para mandar um SMS único, sem montar campanha. Desconta do mesmo
-              saldo e aparece no extrato abaixo.
+              Para mandar um SMS único, sem montar campanha.{" "}
+              {contaPropria
+                ? "Sai pela sua conta no provedor e aparece em Entregas."
+                : "Desconta do saldo e aparece no extrato abaixo."}
             </Typography>
 
             <Grid container spacing={2} alignItems="flex-start">
@@ -366,6 +382,7 @@ const Sms = () => {
         )}
 
         {/* Extrato -------------------------------------------------------- */}
+        {!contaPropria && (
         <div className={classes.bloco}>
           <Typography variant="subtitle1" gutterBottom>
             <strong>Extrato</strong>
@@ -406,6 +423,7 @@ const Sms = () => {
             </Table>
           </Paper>
         </div>
+        )}
 
         {/* Descadastros --------------------------------------------------- */}
         {user?.profile === "admin" && (
