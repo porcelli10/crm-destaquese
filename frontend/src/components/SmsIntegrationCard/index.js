@@ -91,6 +91,9 @@ const SmsIntegrationCard = () => {
   const [provider, setProvider] = useState("comtele");
   const [apiKey, setApiKey] = useState("");
   const [senderName, setSenderName] = useState("");
+  const [rotas, setRotas] = useState([]);
+  const [rotaSuportada, setRotaSuportada] = useState(false);
+  const [routeId, setRouteId] = useState("");
 
   const carregar = useCallback(async () => {
     try {
@@ -100,6 +103,7 @@ const SmsIntegrationCard = () => {
       if (data.integracao) {
         setProvider(data.integracao.provider);
         setSenderName(data.integracao.senderName || "");
+        setRouteId(data.integracao.routeId || "");
       }
     } catch (err) {
       toastError(err);
@@ -130,6 +134,23 @@ const SmsIntegrationCard = () => {
     if (integracao?.hasKey && integracao?.active) buscarSaldo();
   }, [integracao, buscarSaldo]);
 
+  /*
+   * As rotas sao da CONTA do cliente e tem precos diferentes — na conta de
+   * teste, Marketing R$ 0,10 e Premium R$ 0,12. Escolher por ele seria
+   * escolher quanto ele paga, entao a lista vem do provedor e a decisao e
+   * dele. Provedor sem rota nao desenha o seletor.
+   */
+  useEffect(() => {
+    if (!integracao?.hasKey) return;
+    api
+      .get("/sms/integration/routes")
+      .then(({ data }) => {
+        setRotaSuportada(Boolean(data.suportado));
+        setRotas(data.rotas || []);
+      })
+      .catch(() => setRotaSuportada(false));
+  }, [integracao]);
+
   const salvar = async () => {
     setSalvando(true);
     try {
@@ -137,7 +158,10 @@ const SmsIntegrationCard = () => {
         provider,
         // Vazio significa "mantenha a que está guardada" — o servidor trata.
         apiKey: apiKey || undefined,
-        senderName: senderName || null
+        senderName: senderName || null,
+        routeId: routeId === "" ? null : Number(routeId),
+        routeName:
+          rotas.find((r) => String(r.id) === String(routeId))?.nome || null
       });
       setIntegracao(data);
       setApiKey("");
@@ -302,7 +326,44 @@ const SmsIntegrationCard = () => {
                   onChange={e => setSenderName(e.target.value)}
                   helperText="Se o provedor aceitar remetente alfanumérico"
                 />
+
+                {rotaSuportada && (
+                  <TextField
+                    className={classes.campo}
+                    select
+                    size="small"
+                    variant="outlined"
+                    label="Rota de envio"
+                    value={routeId}
+                    onChange={(e) => setRouteId(e.target.value)}
+                    helperText={
+                      rotas.length
+                        ? "A rota decide o preço por SMS na sua conta"
+                        : "Nenhuma rota cadastrada na sua conta da Comtele"
+                    }
+                  >
+                    <MenuItem value="">
+                      <em>Escolha uma rota</em>
+                    </MenuItem>
+                    {rotas.map((r) => (
+                      <MenuItem key={r.id} value={r.id}>
+                        {r.nome}
+                        {r.precoPorCredito != null &&
+                          ` — R$ ${Number(r.precoPorCredito)
+                            .toFixed(2)
+                            .replace(".", ",")} por crédito`}
+                      </MenuItem>
+                    ))}
+                  </TextField>
+                )}
               </div>
+
+              {conectado && rotaSuportada && !routeId && (
+                <div className={classes.erro}>
+                  Escolha a rota de envio e salve — sem ela a Comtele recusa o
+                  envio.
+                </div>
+              )}
 
               <div className={classes.linha}>
                 <Button

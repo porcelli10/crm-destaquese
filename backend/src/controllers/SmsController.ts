@@ -362,14 +362,17 @@ export const salvarIntegracao = async (
   await exigirAdmin(req);
 
   const { companyId } = req.user;
-  const { provider, apiKey, senderName, active } = req.body;
+  const { provider, apiKey, senderName, active, routeId, routeName } =
+    req.body;
 
   const integracao = await SmsIntegrationService.salvar({
     companyId,
     provider,
     apiKey,
     senderName,
-    active
+    active,
+    routeId,
+    routeName
   });
 
   return res.json(integracao);
@@ -416,4 +419,16 @@ export const saldoDoProvedor = async (
   );
 
   return res.json(resultado);
+};
+
+/** As rotas de envio da conta do cliente, com preço — ver o serviço. */
+export const rotasDoProvedor = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  await exigirAdmin(req);
+
+  return res.json(
+    await SmsIntegrationService.rotasDisponiveis(req.user.companyId)
+  );
 };

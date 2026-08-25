@@ -57,21 +57,214 @@ export interface ProvedorSms {
    * consulta de saldo não gasta SMS nem manda nada para ninguém.
    */
   consultarSaldo(): Promise<SaldoDoProvedor>;
+  /**
+   * So os provedores que EXIGEM escolher uma rota de envio implementam. A
+   * Comtele nova e um: `route` e obrigatorio no corpo e os valores sao da
+   * CONTA, com precos diferentes — cravar um escolheria pelo cliente.
+   */
+  listarRotas?(): Promise<{ ok: boolean; rotas?: RotaDeEnvio[]; erro?: string }>;
 }
 
 const TIMEOUT = 30000;
 
-/**
- * Comtele — provedor brasileiro, API REST simples, autenticação por
- * `auth-key` no header.
+/*
+ * A Comtele tem DUAS APIs, e a chave de uma não vale na outra.
  *
- * Escolhido para começar porque o caso é disparo em massa, só saída: a
- * integração cabe num arquivo e o preço por volume é competitivo no Brasil.
- * Precisando receber SMS um dia, um provedor com número de entrada
- * (Zenvia/Infobip) entra aqui como outra implementação desta mesma interface,
- * sem tocar em mais nada.
+ * Descoberto em 2026-08-25, provando contra a conta real — a versão anterior
+ * deste arquivo falava só com a antiga, e uma chave do painel novo levava
+ * 401 em tudo:
+ *
+ * | | Antiga | Nova |
+ * |---|---|---|
+ * | painel | `sms.comtele.com.br` | `portal.comtele.com.br` |
+ * | base | `sms.comtele.com.br/api/v2` | `api.comtele.com.br` |
+ * | header | `auth-key` | `x-api-key` |
+ * | envio | `POST /send` | `POST /messages/sms/send` |
+ * | saldo | não achado | `GET /balance` |
+ *
+ * As duas chaves são GUID de 36 caracteres, então **não dá para distinguir
+ * olhando**. Por isso `montarProvedor` tenta a NOVA e cai na antiga quando a
+ * credencial é recusada — em vez de pedir ao cliente que saiba em qual painel
+ * a conta dele foi criada.
+ */
+
+/** A API nova (painel `portal.comtele.com.br`). */
+const BASE_NOVA = "https://api.comtele.com.br";
+
+/** A API antiga, que ainda atende as contas do painel legado. */
+const BASE_LEGADA = "https://sms.comtele.com.br/api/v2";
+
+export interface RotaDeEnvio {
+  id: number;
+  nome: string;
+  precoPorCredito: number | null;
+  produto: string | null;
+}
+
+/**
+ * A Comtele responde **200 com `hasError: true`**.
+ *
+ * Tratar o código HTTP como sucesso daria campanha "enviada" que nunca saiu —
+ * o mesmo defeito que o `Success: false` da API antiga já obrigava a tratar, e
+ * o mesmo que a Comtele ensinou no SMS e a Meta no canal oficial.
+ */
+const envelopeComErro = (data: any): string | null => {
+  if (!data) return "resposta vazia do provedor";
+  if (data.hasError) {
+    const detalhe = Array.isArray(data.errors) ? data.errors.join("; ") : "";
+    return data.message || detalhe || "recusado pelo provedor";
+  }
+  return null;
+};
+
+const detalheDoErro = (err: any): string =>
+  err?.response?.data?.message ||
+  (Array.isArray(err?.response?.data?.errors)
+    ? err.response.data.errors.join("; ")
+    : "") ||
+  (typeof err?.response?.data === "string" ? err.response.data : "") ||
+  err?.message ||
+  String(err);
+
+/**
+ * Comtele — a API NOVA.
+ *
+ * ## A rota é escolha do cliente, e tem preço
+ *
+ * `route` é obrigatório no envio e os valores são **da conta**: na conta de
+ * teste de 2026-08-25 eram `16 Marketing (R$ 0,10)` e `17 Premium (R$ 0,12)`.
+ * O exemplo da documentação usa `17` — cravá-lo escolheria o **mais caro** pelo
+ * cliente, e nem existiria numa conta com outro cadastro. Por isso ela é
+ * listada por `GET /routes` e guardada em `SmsIntegrations.routeId`.
+ *
+ * ## Não há remetente alfanumérico
+ *
+ * O corpo do envio não tem campo de `Sender` — a API antiga tinha. O
+ * `senderName` da integração continua existindo para o caminho legado e é
+ * **ignorado** aqui; a tela avisa.
  */
 class ComteleProvider implements ProvedorSms {
+  nome = "comtele";
+
+  private chave: string;
+
+  private rota: number | null;
+
+  constructor(chave: string, rota?: number | null) {
+    this.chave = chave;
+    this.rota = rota ?? null;
+  }
+
+  private get cabecalhos() {
+    return {
+      "x-api-key": this.chave,
+      "Content-Type": "application/json"
+    };
+  }
+
+  async enviar({ numero, texto }: EnvioSms): Promise<RespostaSms> {
+    if (!this.rota) {
+      return {
+        ok: false,
+        erro:
+          "Escolha a rota de envio na configuração do SMS — a Comtele exige uma."
+      };
+    }
+
+    try {
+      const { data } = await axios.post(
+        `${BASE_NOVA}/messages/sms/send`,
+        {
+          receivers: [String(numero)],
+          contactGroups: [],
+          message: texto,
+          route: this.rota,
+          tag: "crm",
+          custom: "",
+          // `null` = enviar agora. O campo é obrigatório no contrato, mas
+          // aceita nulo; uma data no passado faria a Comtele recusar.
+          scheduleDate: null
+        },
+        { headers: this.cabecalhos, timeout: TIMEOUT }
+      );
+
+      const erro = envelopeComErro(data);
+      if (erro) return { ok: false, erro };
+
+      // O envio não devolve id de mensagem (`object` vem nulo), então não há
+      // o que conciliar depois — diferente da API antiga.
+      return { ok: true, idExterno: "" };
+    } catch (err: any) {
+      return { ok: false, erro: detalheDoErro(err) };
+    }
+  }
+
+  /**
+   * `GET /balance` → `{ hasError, object: { balance } }`.
+   *
+   * Provado contra a conta real em 2026-08-25. A unidade é **crédito**, não
+   * real: a tela não escreve "R$" sobre um número que o provedor não deu.
+   */
+  async consultarSaldo(): Promise<SaldoDoProvedor> {
+    try {
+      const { data } = await axios.get(`${BASE_NOVA}/balance`, {
+        headers: this.cabecalhos,
+        timeout: TIMEOUT
+      });
+
+      const erro = envelopeComErro(data);
+      if (erro) return { ok: false, erro };
+
+      const saldo = Number(data?.object?.balance);
+
+      if (!Number.isFinite(saldo)) {
+        return { ok: false, erro: "a resposta do provedor não trouxe o saldo" };
+      }
+
+      return { ok: true, saldo, unidade: "creditos" };
+    } catch (err: any) {
+      return { ok: false, erro: detalheDoErro(err) };
+    }
+  }
+
+  async listarRotas(): Promise<{
+    ok: boolean;
+    rotas?: RotaDeEnvio[];
+    erro?: string;
+  }> {
+    try {
+      const { data } = await axios.get(`${BASE_NOVA}/routes`, {
+        headers: this.cabecalhos,
+        timeout: TIMEOUT
+      });
+
+      const erro = envelopeComErro(data);
+      if (erro) return { ok: false, erro };
+
+      const rotas: RotaDeEnvio[] = (data?.object || []).map((r: any) => ({
+        id: Number(r.id),
+        nome: String(r.displayName ?? r.id),
+        precoPorCredito: Number.isFinite(Number(r.farePrice))
+          ? Number(r.farePrice)
+          : null,
+        produto: r.productName ?? null
+      }));
+
+      return { ok: true, rotas };
+    } catch (err: any) {
+      return { ok: false, erro: detalheDoErro(err) };
+    }
+  }
+}
+
+/**
+ * Comtele — a API ANTIGA (painel `sms.comtele.com.br`).
+ *
+ * Continua aqui porque conta criada no painel legado só funciona nela. Não é
+ * escolhida na tela: `montarProvedor` cai nela quando a API nova recusa a
+ * credencial.
+ */
+class ComteleLegadoProvider implements ProvedorSms {
   nome = "comtele";
 
   private chave: string;
@@ -81,11 +274,9 @@ class ComteleProvider implements ProvedorSms {
   }
 
   async enviar({ numero, texto, remetente }: EnvioSms): Promise<RespostaSms> {
-    const url = "https://sms.comtele.com.br/api/v2/send";
-
     try {
       const { data } = await axios.post(
-        url,
+        `${BASE_LEGADA}/send`,
         {
           Sender: remetente || undefined,
           Receivers: [numero],
@@ -100,73 +291,31 @@ class ComteleProvider implements ProvedorSms {
         }
       );
 
-      // A Comtele responde 200 mesmo recusando o envio, com `Success: false`.
-      // Tratar HTTP 200 como sucesso daria campanha "enviada" que nunca saiu,
-      // e o cliente pagaria pelo segmento debitado.
+      // A API antiga responde 200 mesmo recusando, com `Success: false`.
       if (data?.Success === false) {
         return { ok: false, erro: data?.Message || "recusado pelo provedor" };
       }
 
       return { ok: true, idExterno: String(data?.Object || data?.Id || "") };
     } catch (err: any) {
-      const detalhe =
-        err?.response?.data?.Message ||
-        err?.response?.data?.message ||
-        err?.message ||
-        String(err);
-
-      return { ok: false, erro: detalhe };
+      return { ok: false, erro: detalheDoErro(err) };
     }
   }
 
   /**
-   * A Comtele responde em CRÉDITOS, não em reais — daí `unidade`.
+   * A API antiga não tem endpoint de saldo conhecido: `/api/v2/credit` não
+   * existe (404) e `/api/v2/credits` responde 401 mesmo com credencial válida
+   * do painel novo. Sondado em 2026-08-25.
    *
-   * O corpo varia entre versões da API (`Object` cru, ou um objeto com
-   * `Credits`/`Balance`), então os três formatos são tentados. Devolver
-   * `ok: true` com saldo indefinido seria pior do que uma falha explícita: a
-   * tela mostraria "—" como se fosse zero.
+   * Devolver uma falha explícita é melhor do que um zero inventado, que a tela
+   * mostraria como "sem créditos".
    */
   async consultarSaldo(): Promise<SaldoDoProvedor> {
-    const url = "https://sms.comtele.com.br/api/v2/credit";
-
-    try {
-      const { data } = await axios.get(url, {
-        headers: { "auth-key": this.chave },
-        timeout: TIMEOUT
-      });
-
-      if (data?.Success === false) {
-        return { ok: false, erro: data?.Message || "credencial recusada" };
-      }
-
-      const bruto =
-        typeof data?.Object === "number"
-          ? data.Object
-          : data?.Object?.Credits ??
-            data?.Object?.Balance ??
-            data?.Credits ??
-            data?.Balance;
-
-      const saldo = Number(bruto);
-
-      if (!Number.isFinite(saldo)) {
-        return {
-          ok: false,
-          erro: "a resposta do provedor não trouxe o saldo"
-        };
-      }
-
-      return { ok: true, saldo, unidade: "creditos" };
-    } catch (err: any) {
-      const detalhe =
-        err?.response?.data?.Message ||
-        err?.response?.data?.message ||
-        err?.message ||
-        String(err);
-
-      return { ok: false, erro: detalhe };
-    }
+    return {
+      ok: false,
+      erro:
+        "A conta é do painel antigo da Comtele, que não expõe consulta de saldo."
+    };
   }
 }
 
@@ -205,10 +354,84 @@ export const smsConfigurado = (): boolean =>
  * módulos.
  */
 /** Monta o provedor a partir de um nome e de uma chave, venha de onde vier. */
-export const montarProvedor = (nome: string, chave: string): ProvedorSms => {
+/**
+ * A Comtele com queda automática para a API antiga.
+ *
+ * As chaves das duas APIs são GUID de 36 caracteres — **não dá para
+ * distinguir olhando**, e perguntar ao cliente em qual painel a conta dele foi
+ * criada é perguntar algo que ele não sabe. Então tenta-se a NOVA e, só se a
+ * credencial for recusada, a antiga; a decisão fica guardada na instância para
+ * não pagar duas viagens em toda mensagem de uma campanha.
+ *
+ * Só a recusa de CREDENCIAL cai para trás. Erro de saldo, de número ou de
+ * rota é resposta legítima da API nova e não deve ser reinterpretada por
+ * outra.
+ */
+class ComteleAuto implements ProvedorSms {
+  nome = "comtele";
+
+  private novo: ComteleProvider;
+
+  private legado: ComteleLegadoProvider;
+
+  private usarLegado: boolean | null = null;
+
+  constructor(chave: string, rota?: number | null) {
+    this.novo = new ComteleProvider(chave, rota);
+    this.legado = new ComteleLegadoProvider(chave);
+  }
+
+  private static credencialRecusada(erro?: string): boolean {
+    return /chave de acesso informada|não pode efetuar uma requisição|unauthorized/i.test(
+      erro || ""
+    );
+  }
+
+  async enviar(envio: EnvioSms): Promise<RespostaSms> {
+    if (this.usarLegado === true) return this.legado.enviar(envio);
+
+    const r = await this.novo.enviar(envio);
+
+    if (r.ok || !ComteleAuto.credencialRecusada(r.erro)) {
+      if (r.ok) this.usarLegado = false;
+      return r;
+    }
+
+    const alternativa = await this.legado.enviar(envio);
+    if (alternativa.ok) this.usarLegado = true;
+    return alternativa;
+  }
+
+  async consultarSaldo(): Promise<SaldoDoProvedor> {
+    if (this.usarLegado === true) return this.legado.consultarSaldo();
+
+    const r = await this.novo.consultarSaldo();
+
+    if (r.ok) {
+      this.usarLegado = false;
+      return r;
+    }
+
+    if (!ComteleAuto.credencialRecusada(r.erro)) return r;
+
+    this.usarLegado = true;
+    return this.legado.consultarSaldo();
+  }
+
+  async listarRotas() {
+    // Rota só existe na API nova; na antiga o conceito não está no envio.
+    return this.novo.listarRotas();
+  }
+}
+
+export const montarProvedor = (
+  nome: string,
+  chave: string,
+  rota?: number | null
+): ProvedorSms => {
   const alvo = (nome || "").toLowerCase();
 
-  if (alvo === "comtele") return new ComteleProvider(chave);
+  if (alvo === "comtele") return new ComteleAuto(chave, rota);
 
   if (alvo && alvo !== "simulado") {
     logger.warn(
@@ -254,7 +477,11 @@ export const obterProvedorDaEmpresa = async (
 
   if (integracao?.apiKey) {
     return {
-      provedor: montarProvedor(integracao.provider, integracao.apiKey),
+      provedor: montarProvedor(
+        integracao.provider,
+        integracao.apiKey,
+        integracao.routeId
+      ),
       contaDoCliente: true,
       senderName: integracao.senderName
     };

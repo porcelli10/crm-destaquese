@@ -30,6 +30,8 @@ export const acharProvedor = (key: string) =>
   PROVEDORES.find(p => p.key === key);
 
 export interface IntegracaoParaTela {
+  routeId: number | null;
+  routeName: string | null;
   provider: string;
   hasKey: boolean;
   senderName: string | null;
@@ -47,6 +49,8 @@ export const paraTela = (
     provider: integracao.provider,
     hasKey: Boolean(integracao.apiKey),
     senderName: integracao.senderName,
+    routeId: integracao.routeId,
+    routeName: integracao.routeName,
     active: integracao.active,
     lastError: integracao.lastError,
     lastCheckedAt: integracao.lastCheckedAt
@@ -71,13 +75,17 @@ export const salvar = async ({
   provider,
   apiKey,
   senderName,
-  active
+  active,
+  routeId,
+  routeName
 }: {
   companyId: number;
   provider?: string;
   apiKey?: string;
   senderName?: string | null;
   active?: boolean;
+  routeId?: number | null;
+  routeName?: string | null;
 }): Promise<IntegracaoParaTela> => {
   const existente = await SmsIntegration.findOne({ where: { companyId } });
 
@@ -101,6 +109,8 @@ export const salvar = async ({
       apiKey: chave || undefined,
       senderName: senderName === undefined ? existente.senderName : senderName,
       active: active === undefined ? existente.active : active,
+      routeId: routeId === undefined ? existente.routeId : routeId,
+      routeName: routeName === undefined ? existente.routeName : routeName,
       // Trocar a chave invalida o diagnóstico anterior: manter o erro velho
       // faria a tela acusar um problema que talvez já não exista.
       lastError: chave ? null : existente.lastError,
@@ -115,7 +125,9 @@ export const salvar = async ({
     provider: alvo,
     apiKey: chave,
     senderName: senderName || null,
-    active: active === undefined ? true : active
+    active: active === undefined ? true : active,
+    routeId: routeId ?? null,
+    routeName: routeName ?? null
   } as any);
 
   logger.info(
@@ -154,7 +166,8 @@ export const testar = async (
 
   const provedor = montarProvedor(
     existente?.provider || "comtele",
-    chave as string
+    chave as string,
+    existente?.routeId
   );
 
   const resultado = await provedor.consultarSaldo();
@@ -187,5 +200,42 @@ export const saldoDoCliente = async (
     return { ok: false, erro: "Nenhuma conta de SMS conectada." };
   }
 
-  return montarProvedor(existente.provider, existente.apiKey).consultarSaldo();
+  return montarProvedor(
+    existente.provider,
+    existente.apiKey,
+    existente.routeId
+  ).consultarSaldo();
+};
+
+/**
+ * As rotas de envio disponíveis NA CONTA do cliente.
+ *
+ * A Comtele exige `route` no envio e os valores são da conta — com preços
+ * diferentes (na conta de teste de 2026-08-25: Marketing R$ 0,10 e Premium
+ * R$ 0,12). Escolher por ele seria escolher quanto ele paga.
+ *
+ * Provedor que não trabalha com rota simplesmente não implementa
+ * `listarRotas`, e a tela não desenha o seletor.
+ */
+export const rotasDisponiveis = async (
+  companyId: number
+): Promise<{ ok: boolean; rotas?: any[]; erro?: string; suportado: boolean }> => {
+  const existente = await SmsIntegration.findOne({ where: { companyId } });
+
+  if (!existente?.apiKey) {
+    return { ok: false, suportado: false, erro: "Nenhuma conta conectada." };
+  }
+
+  const provedor = montarProvedor(
+    existente.provider,
+    existente.apiKey,
+    existente.routeId
+  );
+
+  if (!provedor.listarRotas) {
+    return { ok: true, suportado: false, rotas: [] };
+  }
+
+  const r = await provedor.listarRotas();
+  return { ...r, suportado: true };
 };

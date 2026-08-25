@@ -51,6 +51,18 @@ class SmsIntegration extends Model<SmsIntegration> {
   @Column(DataType.STRING)
   senderName: string | null;
 
+  /**
+   * A rota de envio da Comtele. Obrigatoria no envio da API nova, e os
+   * valores sao da CONTA — ver a migration 20260825190000. Nula = ainda nao
+   * escolhida, e o envio recusa com o motivo na tela.
+   */
+  @Column(DataType.INTEGER)
+  routeId: number | null;
+
+  /** O nome copiado no instante da escolha, para a tela nao consultar o provedor. */
+  @Column(DataType.STRING)
+  routeName: string | null;
+
   @Default(true)
   @AllowNull(false)
   @Column
