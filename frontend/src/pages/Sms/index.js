@@ -99,9 +99,6 @@ const Sms = () => {
   const [envioNumero, setEnvioNumero] = useState("");
   const [envioTexto, setEnvioTexto] = useState("");
   const [enviando, setEnviando] = useState(false);
-  const [creditoAberto, setCreditoAberto] = useState(false);
-  const [creditoAlvo, setCreditoAlvo] = useState(null);
-  const [creditoQtd, setCreditoQtd] = useState("");
 
   const carregar = useCallback(async () => {
     setCarregando(true);
@@ -195,22 +192,6 @@ const Sms = () => {
     try {
       await api.delete(`/sms/opt-outs/${numero}`);
       toast.success("Número reativado.");
-      carregar();
-    } catch (err) {
-      toastError(err);
-    }
-  };
-
-  const handleCreditar = async () => {
-    try {
-      await api.post("/sms/admin/credit", {
-        companyId: creditoAlvo.companyId,
-        segments: Number(creditoQtd),
-        description: "Crédito liberado pelo painel",
-      });
-      toast.success("Crédito liberado.");
-      setCreditoAberto(false);
-      setCreditoQtd("");
       carregar();
     } catch (err) {
       toastError(err);
@@ -438,7 +419,6 @@ const Sms = () => {
                     <TableCell>Número</TableCell>
                     <TableCell>Origem</TableCell>
                     <TableCell>Desde</TableCell>
-                    <TableCell align="right">Ações</TableCell>
                   </TableRow>
                 </TableHead>
                 <TableBody>
@@ -480,9 +460,10 @@ const Sms = () => {
               <strong>Empresas</strong>
             </Typography>
             <Typography variant="body2" color="textSecondary" gutterBottom>
-              A conta no provedor é uma só. O teto diário existe para que um
-              cliente disparando demais não derrube a reputação da conta e o SMS
-              de todos os outros junto.
+              Cada empresa conecta a própria conta no provedor e paga direto a
+              ele — a Destaque-se não libera crédito nem intermedia pagamento.
+              Os números abaixo são do caminho antigo de revenda, que não tem
+              mais como ser abastecido.
             </Typography>
 
             <Paper variant="outlined">
@@ -494,15 +475,14 @@ const Sms = () => {
                     <TableCell align="right">Hoje</TableCell>
                     <TableCell align="right">Teto/dia</TableCell>
                     <TableCell align="center">Ativo</TableCell>
-                    <TableCell align="right">Ações</TableCell>
                   </TableRow>
                 </TableHead>
                 <TableBody>
                   {!carregando && empresas.length === 0 && (
                     <EmptyState
-                      colSpan={6}
+                      colSpan={5}
                       title="Nenhuma empresa com SMS"
-                      description="Libere crédito para uma empresa e ela aparece aqui."
+                      description="A empresa aparece aqui quando conecta a própria conta no provedor."
                     />
                   )}
                   {empresas.map(e => (
@@ -538,19 +518,6 @@ const Sms = () => {
                           inputProps={{ "aria-label": "Ativar SMS da empresa" }}
                         />
                       </TableCell>
-                      <TableCell align="right">
-                        <Button
-                          size="small"
-                          variant="outlined"
-                          color="primary"
-                          onClick={() => {
-                            setCreditoAlvo(e);
-                            setCreditoAberto(true);
-                          }}
-                        >
-                          Liberar crédito
-                        </Button>
-                      </TableCell>
                     </TableRow>
                   ))}
                 </TableBody>
@@ -560,44 +527,6 @@ const Sms = () => {
         )}
       </div>
 
-      <Dialog
-        open={creditoAberto}
-        onClose={() => setCreditoAberto(false)}
-        maxWidth="xs"
-        fullWidth
-      >
-        <DialogTitle>
-          Liberar crédito
-          {creditoAlvo ? ` — ${creditoAlvo.companyName || creditoAlvo.companyId}` : ""}
-        </DialogTitle>
-        <DialogContent>
-          <Typography variant="body2" color="textSecondary" gutterBottom>
-            A quantidade é em SMS (segmentos de 160 caracteres, ou 70 se a
-            mensagem tiver acento).
-          </Typography>
-          <TextField
-            autoFocus
-            fullWidth
-            type="number"
-            variant="outlined"
-            size="small"
-            label="Quantidade"
-            value={creditoQtd}
-            onChange={e => setCreditoQtd(e.target.value)}
-          />
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setCreditoAberto(false)}>Cancelar</Button>
-          <Button
-            color="primary"
-            variant="contained"
-            disabled={!Number(creditoQtd)}
-            onClick={handleCreditar}
-          >
-            Liberar
-          </Button>
-        </DialogActions>
-      </Dialog>
     </MainContainer>
   );
 };

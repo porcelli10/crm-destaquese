@@ -35,7 +35,6 @@ smsRoutes.get("/sms/integration/routes", isAuth, SmsController.rotasDoProvedor);
 // para não haver a armadilha de "logo" e "notifications" virarem um :id, como
 // já aconteceu nas rotas de Ordem de Serviço.
 smsRoutes.get("/sms/admin/companies", isAuth, SmsController.painel);
-smsRoutes.post("/sms/admin/credit", isAuth, SmsController.creditarEmpresa);
 smsRoutes.put(
   "/sms/admin/companies/:companyId",
   isAuth,

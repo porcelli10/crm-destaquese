@@ -171,47 +171,17 @@ export const estornar = async ({
   );
 };
 
-/**
- * Entrada de crédito. Na etapa 1 quem chama é o super admin pelo painel;
- * na etapa 2 será o webhook do pagamento, sem mudar nada aqui.
+/*
+ * `creditar` foi REMOVIDO em 2026-08-25, junto do botao "Liberar credito".
+ *
+ * Ele existia para a Destaque-se soltar segmentos na revenda. Com cada empresa
+ * conectando a PROPRIA conta no provedor e pagando direto a ele, nao ha
+ * credito nosso para liberar — e uma funcao que soma dinheiro sem nenhum
+ * chamador e o tipo de codigo morto que alguem religa sem entender por que
+ * existia.
+ *
+ * `debitar` e `estornar` FICAM: o caminho de revenda ainda debita quando uma
+ * empresa nao tem conta propria. So que ele nao tem mais como ser abastecido,
+ * entao esse debito sempre falha por saldo — o que na pratica aposenta a
+ * revenda.
  */
-export const creditar = async ({
-  companyId,
-  segments,
-  description,
-  userId
-}: {
-  companyId: number;
-  segments: number;
-  description: string;
-  userId?: number | null;
-}): Promise<SmsBalance> => {
-  if (segments <= 0) {
-    throw new AppError("A quantidade de créditos precisa ser maior que zero.", 400);
-  }
-
-  await obterOuCriarSaldo(companyId);
-
-  await SmsBalance.update(
-    { balance: literal(`balance + ${Number(segments)}`) as any },
-    { where: { companyId } }
-  );
-
-  const saldo = await obterOuCriarSaldo(companyId);
-  await saldo.reload();
-
-  await SmsTransaction.create({
-    companyId,
-    type: "credit",
-    segments,
-    balanceAfter: saldo.balance,
-    description,
-    userId: userId || null
-  } as any);
-
-  logger.info(
-    `[sms] ${segments} segmento(s) creditados para a empresa ${companyId} (saldo ${saldo.balance})`
-  );
-
-  return saldo;
-};

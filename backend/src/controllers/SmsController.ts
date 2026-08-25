@@ -9,8 +9,7 @@ import Company from "../models/Company";
 import { contarSms } from "../helpers/smsSegments";
 import {
   obterOuCriarSaldo,
-  consumoDeHoje,
-  creditar
+  consumoDeHoje
 } from "../services/SmsServices/SmsBalanceService";
 import {
   descadastrar,
@@ -245,40 +244,6 @@ export const painel = async (
   return res.json({ companies: linhas });
 };
 
-export const creditarEmpresa = async (
-  req: Request,
-  res: Response
-): Promise<Response> => {
-  const { userId } = await exigirSuper(req);
-  const { companyId, segments, description } = req.body as {
-    companyId: number;
-    segments: number;
-    description?: string;
-  };
-
-  if (!companyId) {
-    throw new AppError("Informe a empresa.", 400);
-  }
-
-  const empresa = await Company.findByPk(companyId);
-  if (!empresa) {
-    throw new AppError("Empresa não encontrada.", 404);
-  }
-
-  const saldoAtualizado = await creditar({
-    companyId: Number(companyId),
-    segments: Number(segments),
-    description: description || "Crédito liberado pelo painel",
-    userId
-  });
-
-  return res.status(200).json({
-    companyId: saldoAtualizado.companyId,
-    balance: saldoAtualizado.balance
-  });
-};
-
-/** Liga o SMS para a empresa, define teto diário e remetente. */
 export const configurarEmpresa = async (
   req: Request,
   res: Response
