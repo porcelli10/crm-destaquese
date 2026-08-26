@@ -685,6 +685,31 @@ compartilhados muda todas elas de uma vez.
 
 ---
 
+## O nome do cliente: contato × ficha (2026-08-26)
+
+O nome tem UMA casa oficial: o **campo Nome do CONTATO**. A ficha do agente
+não tem mais o campo "Nome" (`CAMPOS_SUGERIDOS`, commit `1fb066d`) — mantê-lo
+nos dois lugares criava fontes que divergiam ("Dados do contato: 5551…" ao
+lado de "Ficha: Nome = Carlos").
+
+- **`POST /api/contacts/nome`** (tokenAuth, `SetContactNameFromAgentService`):
+  o agente de IA espelha o nome que o cliente disse na conversa. A trava que
+  importa: só grava quando o nome atual é vazio ou o próprio número (com/sem o
+  9º dígito) — **nome posto por atendente nunca é sobrescrito**, a mesma
+  filosofia do `CreateOrUpdateContactService`. Testes em
+  `ContactServices/__tests__/SetContactNameFromAgentService.spec.ts`.
+- **Fluxo é mão única (agente→CRM), por decisão do Fábio (26/08):** o campo
+  Nome do contato é espaço do atendente (na Tupã ele guarda anotações livres
+  ali). O agente NÃO lê esse campo — na conversa usa só o nome do banco dele.
+  Não propor sync reverso nem afrouxar a trava.
+- Se uma empresa readicionar "Nome" à lista da ficha nas configurações, o
+  caminho antigo volta sozinho (painel → webhook `/ficha` → prompt do agente,
+  com precedência máxima). Não é errado — só deixa de ser o padrão.
+- Ao remover: os 17 registros de ficha "Nome" existentes (company 21) foram
+  apagados em 26/08 com backup em
+  `/var/lib/postgresql/data/backup-ficha-nome-20260826.csv` no container
+  postgres.
+
 ## Correções já aplicadas no código (não reverter)
 
 | Problema | Solução |
