@@ -422,7 +422,30 @@ const reducer = (state, action) => {
     const messageIndex = state.findIndex((m) => m.id === messageToUpdate.id);
 
     if (messageIndex !== -1) {
-      state[messageIndex] = messageToUpdate;
+      /*
+       * MESCLA, nunca substitui.
+       *
+       * Oito lugares emitem `appMessage` além da criação — o ack do canal
+       * oficial, o do iaSolution, a transcrição de áudio, a edição e a remoção
+       * do cliente, o uazapi, o hub — e a maioria manda a mensagem CRUA, sem
+       * os `include` que o `CreateMessageService` usa. Substituindo, o
+       * primeiro desses eventos apaga da tela tudo que não veio no payload.
+       *
+       * Foi assim que a citação sumia: o balão nascia com `quotedMsg` e, um
+       * ou dois segundos depois, o `sent` da Meta chegava sem ela e a
+       * apagava. A pessoa via a mensagem citada aparecer e desaparecer, e só o
+       * F5 — que relê do banco, com include — a trazia de volta.
+       *
+       * A alternativa seria pôr o include nos oito emissores. Além de oito
+       * lugares para divergir, sairia caro onde mais dói: cada mensagem
+       * enviada gera três webhooks de status (sent, delivered, read), e são
+       * milhares por dia.
+       *
+       * É o mesmo defeito que a foto do atendente já documentou, do outro
+       * lado: lá a decisão foi mandar o objeto inteiro porque o emissor era
+       * UM. Aqui são oito, e quem tem de ceder é o reducer.
+       */
+      state[messageIndex] = { ...state[messageIndex], ...messageToUpdate };
     }
 
     return [...state];
