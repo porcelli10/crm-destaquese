@@ -13,8 +13,11 @@
  * mão. Não é fixa no código porque o vocabulário muda com o ramo — uma
  * assistência guarda "Aparelho/modelo", uma distribuidora guarda "CNPJ".
  */
+// "Nome" saiu da lista em 2026-08-26 (decisão do Fábio): o nome do cliente
+// vive no CAMPO NOME DO CONTATO — o agente de IA o espelha por
+// POST /api/contacts/nome — e mantê-lo também na ficha criava duas fontes que
+// divergiam ("Dados do contato: 5551..." vs "Ficha: Nome = Carlos").
 export const CAMPOS_SUGERIDOS = [
-  "Nome",
   "Endereço",
   "Aparelho/modelo",
   "Interesse",
