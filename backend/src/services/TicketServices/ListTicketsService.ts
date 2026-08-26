@@ -100,11 +100,6 @@ const ListTicketsService = async ({
       attributes: ["id", "name", "profilePicUrl"]
     },
     {
-      model: Tag,
-      as: "tags",
-      attributes: ["id", "name", "color"]
-    },
-    {
       model: Whatsapp,
       as: "whatsapp",
       attributes: ["name"]
@@ -327,6 +322,64 @@ const ListTicketsService = async ({
     order: [["updatedAt", "DESC"]],
     subQuery: false
   });
+
+  /*
+   * As etiquetas vêm numa consulta À PARTE, e isso não é organização de
+   * código: é o que faz a paginação devolver 40 atendimentos.
+   *
+   * `tags` é um `belongsToMany`, e com `subQuery: false` o `limit` cai sobre
+   * as LINHAS DO JOIN — não sobre os atendimentos. Na IBTECH são 2,35
+   * etiquetas por atendimento, então as 40 linhas viravam **13 cards**. Pior:
+   * o `hasMore` compara o offset (que anda de 40 em 40) com o que chegou (13),
+   * então na quarta página `127 > 120 + 12` dá falso e **a lista se declara
+   * completa**. Medido na produção em 2026-08-26: um atendente com 127
+   * atendimentos abertos conseguia rolar até **46**, e os outros 81 não
+   * existiam para a tela — sem erro em lugar nenhum, e com o rodapé dizendo
+   * que acabou.
+   *
+   * Os outros includes são `belongsTo` (contato, fila, atendente, conexão):
+   * uma linha por atendimento, não multiplicam nada. Só as etiquetas
+   * multiplicavam.
+   *
+   * É o mesmo caminho que o Kanban já usa para o anúncio de origem e para o
+   * próximo agendamento: um `findAll` por `ticketIds` e `setDataValue`. São
+   * duas consultas por página, sobre no máximo 40 ids.
+   *
+   * O FILTRO por etiqueta não passava por aqui — ele já era um `TicketTag`
+   * separado que empilha ids no `where` — e o `count` também não muda: o
+   * `distinct: true` já contava atendimentos, e não linhas. Era só a PÁGINA
+   * que vinha curta.
+   */
+  const ids = tickets.map(t => t.id);
+
+  if (ids.length > 0) {
+    const vinculos = await TicketTag.findAll({
+      where: { ticketId: { [Op.in]: ids } },
+      attributes: ["ticketId", "tagId"]
+    });
+
+    const tagIds = [...new Set(vinculos.map(v => v.tagId))];
+
+    const etiquetas = tagIds.length
+      ? await Tag.findAll({
+          where: { id: { [Op.in]: tagIds } },
+          attributes: ["id", "name", "color"]
+        })
+      : [];
+
+    const porId = new Map(etiquetas.map(t => [t.id, t]));
+    const porTicket = new Map<number, any[]>();
+
+    vinculos.forEach(v => {
+      const etiqueta = porId.get(v.tagId);
+      if (!etiqueta) return;
+      const lista = porTicket.get(v.ticketId) || [];
+      lista.push(etiqueta);
+      porTicket.set(v.ticketId, lista);
+    });
+
+    tickets.forEach(t => t.setDataValue("tags", porTicket.get(t.id) || []));
+  }
 
   const hasMore = count > offset + tickets.length;
 
