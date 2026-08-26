@@ -21,6 +21,13 @@ const useTickets = ({
   const [loading, setLoading] = useState(true);
   const [hasMore, setHasMore] = useState(false);
   const [tickets, setTickets] = useState([]);
+  /*
+   * O TOTAL que o servidor encontrou, não o tamanho da página. Ele já vinha na
+   * resposta (o `count` do `findAndCountAll`) e era descartado aqui — era por
+   * isso que o badge da aba mostrava o que a tela tinha montado em vez de
+   * quantos atendimentos existem. Ver o comentário em `TicketsListCustom`.
+   */
+  const [count, setCount] = useState(0);
 
   useEffect(() => {
     setLoading(true);
@@ -45,6 +52,7 @@ const useTickets = ({
             },
           });
           setTickets(data.tickets);
+          setCount(data.count || 0);
           setHasMore(data.hasMore);
           setLoading(false);
         } catch (err) {
@@ -71,7 +79,7 @@ const useTickets = ({
     isGroup,
   ]);
 
-  return { tickets, loading, hasMore };
+  return { tickets, count, loading, hasMore };
 };
 
 export default useTickets;

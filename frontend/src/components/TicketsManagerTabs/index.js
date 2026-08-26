@@ -543,6 +543,10 @@ const TicketsManagerTabs = () => {
               <Badge
                 className={classes.badge}
                 badgeContent={pendingCount}
+                /* O padrão do MUI é 99: sem isto a IBTECH, com centenas de
+                   pendentes, mostraria "99+" nas três abas — e o número existe
+                   justamente para dizer o tamanho da fila. */
+                max={99999}
                 color="secondary"
               >
                 {i18n.t("ticketsList.pendingHeader")}
@@ -558,6 +562,7 @@ const TicketsManagerTabs = () => {
                 <Badge
                   className={classes.badge}
                   badgeContent={supportCount}
+                  max={99999}
                   color="secondary"
                 >
                   Suporte
@@ -571,6 +576,7 @@ const TicketsManagerTabs = () => {
               <Badge
                 className={classes.badge}
                 badgeContent={openCount}
+                max={99999}
                 color="primary"
               >
                 {i18n.t("ticketsList.assignedHeader")}

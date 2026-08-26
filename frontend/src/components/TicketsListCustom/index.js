@@ -200,7 +200,7 @@ const TicketsListCustom = (props) => {
     isGroup,
   ]);
 
-  const { tickets, hasMore, loading } = useTickets({
+  const { tickets, count, hasMore, loading } = useTickets({
     pageNumber,
     searchParam,
     status,
@@ -413,12 +413,36 @@ const TicketsListCustom = (props) => {
     [ticketsList, onlyUnread]
   );
 
+  /*
+   * O número da aba é o TOTAL do servidor, não o que a tela montou.
+   *
+   * Ele era `displayedTickets.length` — o tamanho da lista carregada. Como o
+   * servidor manda 40 por página, a aba Equipe da IBTECH mostrava **46** (a
+   * primeira página mais o que chegou por socket) para um atendente com
+   * **127** atendimentos abertos, enquanto o painel Ao vivo — que conta o
+   * todo — dizia 127. Dois números para a mesma pergunta, e o menor parecia o
+   * certo por estar ao lado da lista. Medido na produção em 2026-08-26.
+   *
+   * O total já vinha na resposta (`count`) e era descartado pelo `useTickets`.
+   *
+   * **Enquanto há mais páginas vale o `count`; quando não há, vale o tamanho
+   * da lista.** Sem página seguinte os dois são o mesmo número, com a
+   * diferença de que a lista reage na hora ao socket: aceitar um atendimento
+   * tira o card de FixIA e o badge acompanha, sem esperar outra requisição.
+   * Com página pendente essa reação não existe — perder um de 127 não muda a
+   * leitura, e contar uma página só mudava.
+   *
+   * "Só não lidos" é recorte local, feito na tela sobre o que já está
+   * carregado (ver o `displayedTickets` acima): ali o total do servidor não
+   * descreve o que se vê, e vale o tamanho do recorte.
+   */
   useEffect(() => {
-    if (typeof updateCount === "function") {
-      updateCount(displayedTickets.length);
-    }
+    if (typeof updateCount !== "function") return;
+    const total =
+      onlyUnread || !hasMore ? displayedTickets.length : count;
+    updateCount(total);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [displayedTickets]);
+  }, [displayedTickets, count, hasMore, onlyUnread]);
 
   const loadMore = () => {
     setPageNumber((prevState) => prevState + 1);

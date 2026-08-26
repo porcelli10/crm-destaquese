@@ -117,11 +117,25 @@ describe("convivência com os outros filtros", () => {
   });
 
   /*
-   * O where base é "meus atendimentos OU os pendentes". O filtro de atendente
-   * entra por AND, restringindo aquele conjunto — nunca substituindo.
+   * Este teste já afirmou o CONTRÁRIO ("não apaga o recorte base"), e o que
+   * ele guardava era o defeito: o recorte é "meus atendimentos OU os
+   * pendentes", e `(userId = eu OU status = pending) AND userId = 7` não casa
+   * com nenhum atendimento ABERTO de outra pessoa — o ticket não é meu e não
+   * está pendente. Escolher alguém na aba Equipe devolvia lista vazia sempre,
+   * e só parecia funcionar com o "Mostrar todos" ligado, que era quem tirava
+   * o recorte do caminho.
+   *
+   * Pedir "os do fulano" é o mesmo tipo de pedido que "todos": substitui.
    */
-  it("não apaga o recorte base de quem não vê tudo", async () => {
-    await listar({ users: [7] });
+  it("filtrar por atendente substitui o recorte base", async () => {
+    await listar({ users: [7], status: "open" });
+
+    expect(where()[Op.or]).toBeUndefined();
+    expect(condicaoDeAtendente()).toEqual({ userId: { [Op.in]: [7] } });
+  });
+
+  it("sem atendente escolhido, o recorte base continua valendo", async () => {
+    await listar({ status: "open" });
 
     expect(where()[Op.or]).toBeDefined();
   });

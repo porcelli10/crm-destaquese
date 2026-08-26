@@ -53,8 +53,32 @@ const ListTicketsService = async ({
   companyId,
   isGroup
 }: Request): Promise<Response> => {
+  /*
+   * O recorte BASE da tela: "os meus OU os pendentes". Ele é o que um
+   * atendente vê sem pedir mais nada.
+   *
+   * **Filtrar por atendente o substitui**, do mesmo jeito que o "Mostrar
+   * todos" já substituía. Ele era empilhado em `Op.and` por cima do recorte,
+   * e o resultado era `(userId = eu OU status = pending) AND userId = fulano`
+   * — que numa aba de `open` não pode casar com nada: o ticket é de outra
+   * pessoa (falha a primeira ponta) e não está pendente (falha a segunda).
+   * Escolher um atendente na aba Equipe devolvia **lista vazia**, sempre, e
+   * ninguém tinha como saber por quê. Só funcionava com o "Mostrar todos"
+   * ligado, por acidente: era ele que tirava o recorte do caminho.
+   *
+   * Pedir "os do fulano" é o mesmo tipo de pedido que "todos", e o filtro só
+   * é oferecido a quem pode ver a empresa inteira (`tickets-manager:showall`
+   * nas regras do frontend) — as abas Resolvidos, Grupos e Busca já mandam
+   * `showAll` para qualquer perfil.
+   */
+  const filtrandoPorAtendente = Array.isArray(users) && users.length > 0;
+  const recorteBase =
+    showAll === "true" || filtrandoPorAtendente
+      ? {}
+      : { [Op.or]: [{ userId }, { status: "pending" }] };
+
   let whereCondition: Filterable["where"] = {
-    [Op.or]: [{ userId }, { status: "pending" }],
+    ...recorteBase,
     queueId: { [Op.or]: [queueIds, null] }
   };
   let includeCondition: Includeable[];
@@ -86,10 +110,6 @@ const ListTicketsService = async ({
       attributes: ["name"]
     },
   ];
-
-  if (showAll === "true") {
-    whereCondition = { queueId: { [Op.or]: [queueIds, null] } };
-  }
 
   if (status) {
     whereCondition = {
@@ -165,7 +185,7 @@ const ListTicketsService = async ({
     const userQueueIds = user.queues.map(queue => queue.id);
 
     whereCondition = {
-      [Op.or]: [{ userId }, { status: "pending" }],
+      ...recorteBase,
       queueId: { [Op.or]: [userQueueIds, null] },
       unreadMessages: { [Op.gt]: 0 }
     };
@@ -236,11 +256,14 @@ const ListTicketsService = async ({
   // Não vazava (o `companyId` do where principal filtrava depois), mas na base
   // do Igor são dezenas de milhares de linhas por clique.
   //
-  // `Op.and` e não `userId` na raiz: o where base já traz um `Op.or`
-  // (`meus OU pendentes`) e o bloco de exclusão por etiqueta acima também
-  // empilha em `Op.and`. Assim os três convivem em qualquer ordem — e, de
+  // `Op.and` e não `userId` na raiz: o bloco de exclusão por etiqueta acima
+  // também empilha ali, e assim os dois convivem em qualquer ordem — de
   // quebra, etiqueta + atendente juntos passaram a funcionar, o que antes não
   // acontecia porque os dois sobrescreviam a mesma chave `id`.
+  //
+  // Quem tira o recorte "meus OU pendentes" do caminho é o `recorteBase` lá
+  // em cima: sem isso, este `AND` devolvia lista vazia — ver o comentário
+  // dele.
   if (Array.isArray(users) && users.length > 0) {
     whereCondition = {
       ...whereCondition,
