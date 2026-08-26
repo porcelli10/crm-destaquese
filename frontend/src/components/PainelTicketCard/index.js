@@ -12,14 +12,21 @@ import WhatsAppIcon from "@material-ui/icons/WhatsApp";
 import MarkdownWrapper from "../MarkdownWrapper";
 import Tag from "../Tag";
 import { TiqueDoPainelContext } from "../../context/Painel/TiqueDoPainel";
+// `formatarSobra` NÃO vem do helper: o daqui mostra segundos ("3h 12m 40s"),
+// porque é a contagem que anda de segundo em segundo no painel. O do helper é
+// o de tooltip, sem segundos.
+import {
+  ALERTA_MS,
+  JANELA_MS,
+  estadoDaJanela
+} from "../../helpers/janelaDeConversa";
 
-// A janela de conversação do WhatsApp: 24h a partir da última mensagem do
-// cliente. Mesma constante do `components/ConversationWindow` — o valor é da
-// Meta, não uma escolha nossa.
-const JANELA_MS = 24 * 60 * 60 * 1000;
-
-// Abaixo disto o card fica âmbar: ainda dá para responder, mas está acabando.
-const ALERTA_MS = 6 * 60 * 60 * 1000;
+/*
+ * Os limiares saíram daqui para `helpers/janelaDeConversa`, que agora é a
+ * régua única — o selo da conversa e a bolinha do cabeçalho leem dela também.
+ * Enquanto cada tela tinha a sua, este card ficava âmbar e o selo da conversa
+ * aberta ao lado continuava verde.
+ */
 
 const useStyles = makeStyles(theme => ({
   card: {
@@ -271,13 +278,13 @@ const PainelTicketCard = ({ ticket, agora, onAbrir }) => {
    * inteiro a re-renderizar junto, que é exatamente o que a contagem separada
    * existe para evitar.
    */
-  let classeDaJanela = classes.semJanela;
-  if (ticket.lastInboundAt) {
-    const sobra = new Date(ticket.lastInboundAt).getTime() + JANELA_MS - agora;
-    if (sobra <= 0) classeDaJanela = classes.janelaFechada;
-    else if (sobra <= ALERTA_MS) classeDaJanela = classes.janelaAcabando;
-    else classeDaJanela = classes.janelaAberta;
-  }
+  const estadoJanela = estadoDaJanela(ticket.lastInboundAt, agora);
+  const classeDaJanela = {
+    aberta: classes.janelaAberta,
+    acabando: classes.janelaAcabando,
+    fechada: classes.janelaFechada,
+    sem: classes.semJanela
+  }[estadoJanela];
 
   const quando = ticket.updatedAt ? parseISO(ticket.updatedAt) : null;
   const naoLidas = ticket.unreadMessages || 0;

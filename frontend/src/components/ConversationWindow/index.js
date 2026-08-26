@@ -1,13 +1,24 @@
-import React, { useState, useEffect, useContext, useRef } from "react";
+import React, { useState, useEffect } from "react";
 import { makeStyles } from "@material-ui/core";
 import { green, red } from "@material-ui/core/colors";
 import AccessTimeIcon from "@material-ui/icons/AccessTime";
 import WhatsAppIcon from "@material-ui/icons/WhatsApp";
 
-import { SocketContext } from "../../context/Socket/SocketContext";
+import useBaseDaJanela from "../../hooks/useBaseDaJanela";
+import {
+  JANELA_MS,
+  estadoDaJanela
+} from "../../helpers/janelaDeConversa";
 
-// Janela de conversação do WhatsApp: 24h a partir da última mensagem do cliente.
-const WINDOW_MS = 24 * 60 * 60 * 1000;
+/*
+ * A régua é UMA, e mora em `helpers/janelaDeConversa`.
+ *
+ * O limiar de 24h estava escrito aqui e no `PainelTicketCard`, e o de 6h só
+ * lá — então o painel dizia "está acabando" em âmbar enquanto este selo, na
+ * conversa aberta ao lado, ainda mostrava verde. A mesma janela, contada por
+ * duas réguas, com respostas diferentes na mesma tela.
+ */
+const WINDOW_MS = JANELA_MS;
 
 const useStyles = makeStyles((theme) => ({
   wrapper: {
@@ -30,6 +41,22 @@ const useStyles = makeStyles((theme) => ({
     backgroundColor:
       theme.mode === "light" ? green[50] : "rgba(76,175,80,0.15)",
     border: `1px solid ${green[200]}`,
+  },
+  /*
+   * O terceiro estado, que faltava: a janela está acabando.
+   *
+   * Este selo só conhecia aberta e fechada — verde até o último segundo e
+   * vermelho depois. Quem olhava não tinha aviso nenhum: às 23h59 a conversa
+   * parecia tão tranquila quanto às 2h. O âmbar é o que dá tempo de fazer
+   * alguma coisa a respeito.
+   */
+  acabando: {
+    color: theme.palette.warning.dark,
+    backgroundColor:
+      theme.mode === "light"
+        ? "rgba(255,152,0,0.10)"
+        : "rgba(255,152,0,0.18)",
+    border: `1px solid ${theme.palette.warning.main}`,
   },
   closed: {
     color: red[700],
@@ -58,19 +85,15 @@ const formatRemaining = (ms) => {
  */
 const ConversationWindow = ({ ticket }) => {
   const classes = useStyles();
-  const socketManager = useContext(SocketContext);
 
-  // Base = createdAt da última mensagem do cliente. Semente vem do backend;
-  // o socket a reinicia quando o cliente responde.
-  const [baseAt, setBaseAt] = useState(ticket?.lastInboundAt || null);
+  /*
+   * A base da janela saiu daqui para `hooks/useBaseDaJanela`: a bolinha do
+   * cabeçalho precisa exatamente do mesmo valor, acompanhado do mesmo jeito.
+   * Com duas cópias, uma se atualizaria quando o cliente escrevesse e a outra
+   * não — e as duas ficam na mesma tela, uma acima da outra.
+   */
+  const baseAt = useBaseDaJanela(ticket);
   const [now, setNow] = useState(Date.now());
-  const ticketIdRef = useRef(ticket?.id);
-
-  // Ao trocar de ticket, reinicia a base com o valor do novo ticket.
-  useEffect(() => {
-    ticketIdRef.current = ticket?.id;
-    setBaseAt(ticket?.lastInboundAt || null);
-  }, [ticket?.id, ticket?.lastInboundAt]);
 
   // Tique de 1s para o contador andar.
   useEffect(() => {
@@ -78,38 +101,25 @@ const ConversationWindow = ({ ticket }) => {
     return () => clearInterval(timer);
   }, []);
 
-  // Reinicia a janela quando chega mensagem NOVA do cliente (fromMe === false).
-  useEffect(() => {
-    const companyId = localStorage.getItem("companyId");
-    const socket = socketManager.getSocket(companyId);
-
-    const handler = (data) => {
-      if (
-        data.action === "create" &&
-        data.message?.ticketId === ticketIdRef.current &&
-        data.message?.fromMe === false
-      ) {
-        setBaseAt(data.message.createdAt);
-      }
-    };
-
-    const eventName = `company-${companyId}-appMessage`;
-    socket.on(eventName, handler);
-    // Removemos só o nosso handler (não desconectamos o socket compartilhado).
-    return () => socket.off(eventName, handler);
-  }, [socketManager]);
-
   // Sem nenhuma mensagem do cliente ainda: não há janela para exibir.
   if (!baseAt) return null;
 
   const remaining = new Date(baseAt).getTime() + WINDOW_MS - now;
+  const estado = estadoDaJanela(baseAt, now);
   const isOpen = remaining > 0;
+
+  // O mesmo estado que pinta a bolinha do cabeçalho — daí os dois nunca se
+  // contradizerem.
+  const classeDoEstado =
+    estado === "fechada"
+      ? classes.closed
+      : estado === "acabando"
+      ? classes.acabando
+      : classes.open;
 
   return (
     <div className={classes.wrapper}>
-      <span
-        className={`${classes.pill} ${isOpen ? classes.open : classes.closed}`}
-      >
+      <span className={`${classes.pill} ${classeDoEstado}`}>
         {isOpen ? (
           <>
             <WhatsAppIcon className={classes.icon} />
