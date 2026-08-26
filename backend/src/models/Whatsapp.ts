@@ -24,6 +24,7 @@ import Company from "./Company";
 import Prompt from "./Prompt";
 import QueueIntegrations from "./QueueIntegrations";
 import {FlowBuilderModel} from "./FlowBuilder";
+import Pipeline from "./Pipeline";
 
 @Table
 class Whatsapp extends Model<Whatsapp> {
@@ -205,6 +206,20 @@ class Whatsapp extends Model<Whatsapp> {
 
   @BelongsTo(() => Company)
   company: Company;
+
+  /**
+   * Em qual funil nasce o lead que chegar por esta conexão.
+   *
+   * É o que resolve a Ritech, que tem Varejo e Atacado no mesmo painel e
+   * transformou uma delas em COLUNA do quadro por não ter onde pôr. Nulo usa o
+   * funil padrão da empresa.
+   */
+  @ForeignKey(() => Pipeline)
+  @Column
+  pipelineId: number | null;
+
+  @BelongsTo(() => Pipeline)
+  pipeline: Pipeline;
 
   // Token da conexão para a API externa (Authorization: Bearer). Gerado
   // automaticamente como UUID quando não informado, para não depender de o

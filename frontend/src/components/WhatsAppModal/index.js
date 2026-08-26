@@ -160,6 +160,9 @@ const WhatsAppModal = ({ open, onClose, whatsAppId }) => {
     //sendIdQueue: 0,
     expiresInactiveMessage: "",
     expiresTicket: 0,
+    // Em qual funil do Kanban nasce o lead que chegar por esta conexão.
+    // Vazio = o funil padrão da empresa.
+    pipelineId: "",
     timeUseBotQueues: 0,
     maxUseBotQueues: 3,
     integration: null,
@@ -192,6 +195,8 @@ const WhatsAppModal = ({ open, onClose, whatsAppId }) => {
   };
 
   const [whatsApp, setWhatsApp] = useState(initialState);
+  /** Os funis do Kanban, para escolher onde nasce o lead desta conexão. */
+  const [pipelines, setPipelines] = useState([]);
   const [selectedQueueIds, setSelectedQueueIds] = useState([]);
   const [queues, setQueues] = useState([]);
   const [selectedQueueId, setSelectedQueueId] = useState(null)
@@ -436,7 +441,16 @@ const WhatsAppModal = ({ open, onClose, whatsAppId }) => {
           delete data.instagramAccessToken;
           delete data.instagramTokenExpiresAt;
 
-          setWhatsApp({ ...data, instagramConnectHandle: "" });
+          /*
+           * `pipelineId` nulo vira "" para o Select: com null o MUI trata o
+           * campo como não-controlado e passa a avisar no console a cada
+           * abertura — e o valor escolhido some ao salvar.
+           */
+          setWhatsApp({
+            ...data,
+            pipelineId: data.pipelineId || "",
+            instagramConnectHandle: "",
+          });
           setSelectedPrompt( data.promptId );
           setSelectedIntegration(data.integrationId)
 
@@ -490,6 +504,24 @@ const WhatsAppModal = ({ open, onClose, whatsAppId }) => {
       carregarEstadoDoHistorico();
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [whatsAppId]);
+
+  /*
+   * Os funis, para o campo "Funil dos leads desta conexão".
+   *
+   * Falhar aqui não derruba o modal: sem a lista o campo simplesmente não
+   * aparece, e a conexão continua usando o funil padrão — que é o
+   * comportamento de antes de existirem funis.
+   */
+  useEffect(() => {
+    (async () => {
+      try {
+        const { data } = await api.get("/pipelines");
+        setPipelines(data || []);
+      } catch (err) {
+        console.log(err);
+      }
+    })();
+  }, []);
 
   useEffect(() => {
     (async () => {
@@ -1299,6 +1331,43 @@ const WhatsAppModal = ({ open, onClose, whatsAppId }) => {
                   </Grid>
 
                   </Grid>
+                  {/*
+                    FUNIL DOS LEADS DESTA CONEXÃO.
+
+                    Só aparece com mais de um funil: com um só ele teria uma
+                    opção que não separa nada. É o campo que resolve quem
+                    atende dois públicos no mesmo painel (Varejo e Atacado) e
+                    até aqui virava uma das conexões em COLUNA do quadro, por
+                    não ter onde pôr.
+                  */}
+                  {pipelines.length > 1 && (
+                    <Grid spacing={2} container>
+                      <Grid xs={12} md={12} item>
+                        <FormControl
+                          variant="outlined"
+                          margin="dense"
+                          fullWidth
+                        >
+                          <InputLabel id="pipeline-selection-label">
+                            Funil dos leads desta conexão
+                          </InputLabel>
+                          <Field
+                            as={Select}
+                            label="Funil dos leads desta conexão"
+                            labelId="pipeline-selection-label"
+                            name="pipelineId"
+                          >
+                            <MenuItem value="">Funil padrão da empresa</MenuItem>
+                            {pipelines.map((p) => (
+                              <MenuItem key={p.id} value={p.id}>
+                                {p.name}
+                              </MenuItem>
+                            ))}
+                          </Field>
+                        </FormControl>
+                      </Grid>
+                    </Grid>
+                  )}
                   <Grid spacing={2} container>
                     {/* ENCERRAR CHATS ABERTOS APÓS X HORAS */}
                     <Grid xs={12} md={12} item>

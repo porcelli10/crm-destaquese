@@ -437,7 +437,10 @@ export const kanban = async (req: Request, res: Response): Promise<Response> => 
     userId,
     queueIds,
     withUnreadMessages,
-    companyId
+    companyId,
+    // Qual funil o quadro está mostrando. Ausente cai no padrão da empresa,
+    // que é o que mantém a chamada antiga devolvendo o mesmo de sempre.
+    pipelineId: Number((req.query as any).pipelineId) || null
 
   });
 

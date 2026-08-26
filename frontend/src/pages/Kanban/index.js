@@ -40,6 +40,8 @@ import SearchIcon from "@material-ui/icons/Search";
 import InputAdornment from "@material-ui/core/InputAdornment";
 import ColumnConfigModal from "../../components/ColumnConfigModal";
 import KanbanTemplateModal from "../../components/KanbanTemplateModal";
+import PipelinesModal from "../../components/PipelinesModal";
+import AccountTreeOutlinedIcon from "@material-ui/icons/AccountTreeOutlined";
 import ViewWeekOutlinedIcon from "@material-ui/icons/ViewWeekOutlined";
 import CardDetailsModal from "../../components/CardDetailsModal";
 import KanbanChatDrawer from "../../components/KanbanChatDrawer";
@@ -117,8 +119,22 @@ const CARDS_POR_PAGINA = 20;
  */
 const ultimoQuadro = { chave: null, tags: [], tickets: [] };
 
-const chaveDoCache = (user) =>
-  `${user?.companyId ?? localStorage.getItem("companyId")}:${user?.id}`;
+/*
+ * O FUNIL entra na chave. Sem ele, trocar de funil mostraria por um instante o
+ * quadro do funil anterior — colunas de um, cards de outro — e o quadro se
+ * corrigiria sozinho meio segundo depois. É a mesma piscada impossível de
+ * reproduzir que a chave por usuário já evitava.
+ */
+const chaveDoCache = (user, pipelineId) =>
+  `${user?.companyId ?? localStorage.getItem("companyId")}:${user?.id}:${
+    pipelineId || "padrao"
+  }`;
+
+/** O funil que a pessoa estava olhando, por empresa e usuário. */
+const chaveDoFunilSalvo = (user) =>
+  `kanbanPipeline:${user?.companyId ?? localStorage.getItem("companyId")}:${
+    user?.id
+  }`;
 
 /**
  * Monta o conteúdo do card só quando ele chega perto da tela.
@@ -525,7 +541,21 @@ const Kanban = () => {
    * e se corrige sozinho — o que se ganha é a tela não passar por um estado
    * vazio que parece defeito.
    */
-  const cacheServe = ultimoQuadro.chave === chaveDoCache(user);
+  /*
+   * Qual funil o quadro está mostrando.
+   *
+   * Lido do `localStorage` já no estado inicial, e não num efeito: o cache do
+   * quadro é indexado por funil, e descobrir o funil um render depois faria a
+   * tela abrir no quadro errado e trocar sozinha na frente de quem olha.
+   */
+  const [pipelines, setPipelines] = useState([]);
+  const [pipelineId, setPipelineId] = useState(() => {
+    const salvo = Number(localStorage.getItem(chaveDoFunilSalvo(user)));
+    return salvo > 0 ? salvo : null;
+  });
+  const [pipelinesOpen, setPipelinesOpen] = useState(false);
+
+  const cacheServe = ultimoQuadro.chave === chaveDoCache(user, pipelineId);
   const [tags, setTags] = useState(cacheServe ? ultimoQuadro.tags : []);
   const [tickets, setTickets] = useState(cacheServe ? ultimoQuadro.tickets : []);
   /** Só a PRIMEIRA carga mostra espera; a revalidação é silenciosa. */
@@ -766,13 +796,16 @@ const Kanban = () => {
         params: {
           queueIds: JSON.stringify(queueIds),
           showAll: profile === "admin",
+          // Sem funil escolhido o servidor cai no padrão da empresa — é o que
+          // faz a tela continuar funcionando em quem nunca criou um segundo.
+          ...(pipelineId ? { pipelineId } : {}),
         },
       });
       // Grupos não entram no pipeline (não são leads); filtra aqui para sumir
       // das colunas, das contagens e do CSV de uma vez.
       const doQuadro = (data.tickets || []).filter((t) => !t.isGroup);
       setTickets(doQuadro);
-      ultimoQuadro.chave = chaveDoCache(user);
+      ultimoQuadro.chave = chaveDoCache(user, pipelineId);
       ultimoQuadro.tickets = doQuadro;
     } catch (err) {
       console.log(err);
@@ -795,14 +828,16 @@ const Kanban = () => {
   const fetchTags = async () => {
     try {
       const [resTags] = await Promise.allSettled([
-        api.get("/tags/kanban"),
+        api.get("/tags/kanban", {
+          params: pipelineId ? { pipelineId } : {},
+        }),
         fetchTickets(jsonString),
       ]);
 
       if (resTags.status === "fulfilled") {
         const lista = resTags.value.data.lista ?? [];
         setTags(lista);
-        ultimoQuadro.chave = chaveDoCache(user);
+        ultimoQuadro.chave = chaveDoCache(user, pipelineId);
         ultimoQuadro.tags = lista;
       } else {
         console.log(resTags.reason);
@@ -814,10 +849,41 @@ const Kanban = () => {
     }
   };
 
+  /*
+   * A lista de funis, para o seletor. Vem uma vez: ela muda só quando alguém
+   * mexe no cadastro, e aí o próprio modal manda recarregar.
+   */
+  const fetchPipelines = async () => {
+    try {
+      const { data } = await api.get("/pipelines");
+      setPipelines(data || []);
+
+      /*
+       * O funil salvo pode ter sido APAGADO por outra pessoa. Continuar
+       * pedindo por ele deixaria o quadro vazio para sempre, e a pessoa não
+       * teria como saber que o problema é a escolha guardada.
+       */
+      if (pipelineId && !(data || []).some((p) => p.id === pipelineId)) {
+        localStorage.removeItem(chaveDoFunilSalvo(user));
+        setPipelineId(null);
+      }
+    } catch (err) {
+      // O seletor é acessório: sem ele o quadro cai no funil padrão, que é o
+      // comportamento de antes de existirem funis.
+      console.log(err);
+    }
+  };
+
+  useEffect(() => {
+    fetchPipelines();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  // Trocar de funil refaz colunas E cards: os dois são do funil.
   useEffect(() => {
     fetchTags();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [pipelineId]);
 
   // Atualização em tempo real via socket (o Kanban não tinha listener).
   useEffect(() => {
@@ -1318,6 +1384,46 @@ const Kanban = () => {
   return (
     <div className={classes.container}>
       <div className={classes.toolbar}>
+        {/*
+          O seletor só aparece com MAIS DE UM funil — mesma régua do filtro de
+          conexão da lista de atendimentos. Num quadro único ele teria uma
+          opção que não separa nada e roubaria largura da barra.
+        */}
+        {pipelines.length > 1 && (
+          <TextField
+            select
+            size="small"
+            variant="outlined"
+            label="Funil"
+            value={pipelineId || pipelines[0]?.id || ""}
+            onChange={(e) => {
+              const escolhido = Number(e.target.value) || null;
+              setPipelineId(escolhido);
+              if (escolhido) {
+                localStorage.setItem(chaveDoFunilSalvo(user), escolhido);
+              } else {
+                localStorage.removeItem(chaveDoFunilSalvo(user));
+              }
+            }}
+            style={{ minWidth: 190 }}
+          >
+            {pipelines.map((p) => (
+              <MenuItem key={p.id} value={p.id}>
+                {p.name}
+              </MenuItem>
+            ))}
+          </TextField>
+        )}
+        {profile === "admin" && (
+          <Button
+            variant="outlined"
+            color="primary"
+            startIcon={<AccountTreeOutlinedIcon />}
+            onClick={() => setPipelinesOpen(true)}
+          >
+            Funis
+          </Button>
+        )}
         <Button
           variant="contained"
           color="primary"
@@ -1469,7 +1575,30 @@ const Kanban = () => {
         open={templateOpen}
         onClose={() => setTemplateOpen(false)}
         tags={tags}
+        pipelineId={pipelineId}
         onApplied={() => fetchTags()}
+      />
+
+      {/* Modal: os funis da empresa */}
+      <PipelinesModal
+        open={pipelinesOpen}
+        onClose={() => setPipelinesOpen(false)}
+        pipelines={pipelines}
+        columns={tags}
+        pipelineAtivo={pipelineId}
+        onChanged={(novoId) => {
+          fetchPipelines();
+          if (novoId !== undefined) {
+            setPipelineId(novoId);
+            if (novoId) {
+              localStorage.setItem(chaveDoFunilSalvo(user), novoId);
+            } else {
+              localStorage.removeItem(chaveDoFunilSalvo(user));
+            }
+          } else {
+            fetchTags();
+          }
+        }}
       />
 
       {/* Modal: Configurações da Coluna (Gerais / Automações / Integrações) */}

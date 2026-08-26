@@ -35,6 +35,8 @@ interface WhatsappData {
   officialVerifyToken?: string;
   officialApiVersion?: string;
   officialCoexistence?: boolean;
+  /** Em qual funil nasce o lead que chegar por esta conexão. */
+  pipelineId?: number | null;
   hubToken?: string;
   hubChannel?: string;
   hubFrom?: string;
@@ -98,6 +100,7 @@ const UpdateWhatsAppService = async ({
     officialVerifyToken,
     officialApiVersion,
     officialCoexistence,
+    pipelineId,
     hubToken,
     hubChannel,
     hubFrom,
@@ -175,6 +178,10 @@ const UpdateWhatsAppService = async ({
     officialVerifyToken,
     officialApiVersion,
     officialCoexistence,
+    // `undefined` não mexe no funil da conexão — é o que faz a tela que ainda
+    // não conhece funil continuar salvando sem apagar a escolha de quem já
+    // configurou.
+    ...(pipelineId === undefined ? {} : { pipelineId }),
     hubToken,
     hubChannel,
     hubFrom,

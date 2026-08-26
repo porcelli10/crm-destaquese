@@ -1,5 +1,6 @@
 import AppError from "../../errors/AppError";
 import Tag from "../../models/Tag";
+import { pipelinePadrao } from "../PipelineServices/ResolverPipelineService";
 import {
   acharModelo,
   nomeComparavel,
@@ -9,6 +10,8 @@ import {
 interface Request {
   templateId: string;
   companyId: number;
+  /** Em qual funil o modelo é aplicado. Ausente = o padrão da empresa. */
+  pipelineId?: number | null;
 }
 
 export interface ResultadoDaAplicacao {
@@ -35,7 +38,8 @@ export interface ResultadoDaAplicacao {
  */
 const ApplyKanbanTemplateService = async ({
   templateId,
-  companyId
+  companyId,
+  pipelineId
 }: Request): Promise<ResultadoDaAplicacao> => {
   const modelo: ModeloDeKanban | undefined = acharModelo(templateId);
 
@@ -43,8 +47,19 @@ const ApplyKanbanTemplateService = async ({
     throw new AppError("ERR_KANBAN_TEMPLATE_NOT_FOUND", 404);
   }
 
+  /*
+   * O modelo é aplicado a UM funil.
+   *
+   * As colunas já existentes conferidas são as DAQUELE funil, não as da
+   * empresa: com dois funis, comparar contra a empresa inteira faria o modelo
+   * pular "Fechado" no funil novo porque o funil de vendas já tem uma — e o
+   * quadro nasceria incompleto, sem dizer por quê.
+   */
+  const funil = pipelineId || (await pipelinePadrao(companyId))?.id || null;
+  if (!funil) throw new AppError("ERR_PIPELINE_NOT_FOUND", 404);
+
   const existentes = await Tag.findAll({
-    where: { companyId, kanban: 1 },
+    where: { companyId, kanban: 1, pipelineId: funil },
     order: [
       ["position", "ASC"],
       ["id", "ASC"]
@@ -81,6 +96,7 @@ const ApplyKanbanTemplateService = async ({
       color: coluna.color,
       kanban: 1,
       companyId,
+      pipelineId: funil,
       position: maiorPosicao + criadas.length + 1
     } as any);
 

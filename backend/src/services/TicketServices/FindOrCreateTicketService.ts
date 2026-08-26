@@ -6,6 +6,7 @@ import ShowTicketService from "./ShowTicketService";
 import FindOrCreateATicketTrakingService from "./FindOrCreateATicketTrakingService";
 import Setting from "../../models/Setting";
 import Whatsapp from "../../models/Whatsapp";
+import { pipelineDaConexao } from "../PipelineServices/ResolverPipelineService";
 
 interface TicketData {
   status?: string;
@@ -137,6 +138,19 @@ const FindOrCreateTicketService = async (
   });
 
   if (!ticket) {
+    /*
+     * Em qual funil o lead nasce.
+     *
+     * É a decisão que a Ritech precisava: ela tem Varejo e Atacado no mesmo
+     * painel e havia transformado uma das conexões em COLUNA do quadro, por
+     * não ter onde pôr. Agora a conexão diz o funil, e o card do cliente do
+     * Atacado nasce no quadro do Atacado.
+     *
+     * Conexão sem escolha cai no funil padrão da empresa — que é como as 20
+     * empresas de hoje continuam funcionando sem ninguém configurar nada.
+     */
+    const pipelineId = await pipelineDaConexao(companyId, whatsappId);
+
     ticket = await Ticket.create({
       contactId: groupContact ? groupContact.id : contact.id,
       status: "pending",
@@ -144,6 +158,7 @@ const FindOrCreateTicketService = async (
       unreadMessages,
       whatsappId,
       whatsapp,
+      pipelineId,
       companyId
     });
     await FindOrCreateATicketTrakingService({

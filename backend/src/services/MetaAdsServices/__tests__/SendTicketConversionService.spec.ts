@@ -15,6 +15,10 @@ jest.mock("../../../models/Whatsapp", () => ({
   __esModule: true,
   default: { findByPk: jest.fn() }
 }));
+jest.mock("../../../models/Pipeline", () => ({
+  __esModule: true,
+  default: { findOne: jest.fn() }
+}));
 jest.mock("../../../models/Setting", () => ({
   __esModule: true,
   default: { findOne: jest.fn() }
@@ -51,6 +55,7 @@ import TicketTag from "../../../models/TicketTag";
 import TicketReferral from "../../../models/TicketReferral";
 import Whatsapp from "../../../models/Whatsapp";
 import Setting from "../../../models/Setting";
+import Pipeline from "../../../models/Pipeline";
 import MetaAdAccount from "../../../models/MetaAdAccount";
 import MetaCredential from "../../../models/MetaCredential";
 import MetaConversionConfig from "../../../models/MetaConversionConfig";
@@ -82,7 +87,8 @@ describe("SendTicketConversionService — devolver a venda à Meta", () => {
       value: 899.9,
       whatsappId: 10
     });
-    mock(Setting.findOne).mockResolvedValue({ value: "7" }); // coluna fechamento
+    // O funil do card, com a coluna de fechamento dele.
+    mock(Pipeline.findOne).mockResolvedValue({ id: 5, closedTagId: 7 });
     mock(TicketTag.findOne).mockResolvedValue({ ticketId: TICKET, tagId: 7 });
     mock(TicketReferral.findOne).mockResolvedValue(referralFake());
     mock(TicketReferral.update).mockResolvedValue([1]);
@@ -164,7 +170,7 @@ describe("SendTicketConversionService — devolver a venda à Meta", () => {
         value: 899.9,
         whatsappId: 10
       });
-      mock(Setting.findOne).mockResolvedValue({ value: "7" });
+      mock(Pipeline.findOne).mockResolvedValue({ id: 5, closedTagId: 7 });
       mock(TicketTag.findOne).mockResolvedValue({ ticketId: TICKET, tagId: 7 });
       mock(Whatsapp.findByPk).mockResolvedValue({
         id: 10,

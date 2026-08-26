@@ -57,7 +57,7 @@ const SendTicketConversionService = async ({
     // fora da coluna de fechamento afogaria o log. Daqui para baixo, todo
     // não-envio é registrado — o card fechou e a venda não foi devolvida, e
     // quem configurou merece saber por quê sem abrir o banco.
-    const closedTagId = await getClosedTagId(companyId);
+    const closedTagId = await getClosedTagId(companyId, ticket);
     if (!closedTagId) {
       return { enviado: false, motivo: "coluna de fechamento não configurada" };
     }

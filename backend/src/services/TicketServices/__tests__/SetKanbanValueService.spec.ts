@@ -7,6 +7,10 @@ jest.mock("../../../models/Tag", () => ({
   __esModule: true,
   default: { findOne: jest.fn(), findAll: jest.fn() }
 }));
+jest.mock("../../../models/Pipeline", () => ({
+  __esModule: true,
+  default: { findOne: jest.fn() }
+}));
 jest.mock("../../../models/Setting", () => ({
   __esModule: true,
   default: { findOne: jest.fn() }
@@ -46,6 +50,7 @@ import SetKanbanValueService from "../SetKanbanValueService";
 import Ticket from "../../../models/Ticket";
 import Tag from "../../../models/Tag";
 import Setting from "../../../models/Setting";
+import Pipeline from "../../../models/Pipeline";
 import TicketTag from "../../../models/TicketTag";
 import RunEnterAutomationsService from "../../KanbanAutomationServices/RunEnterAutomationsService";
 
@@ -66,7 +71,7 @@ const fakeTicket = (value: number) => {
 describe("SetKanbanValueService — fechamento automático por valor", () => {
   beforeEach(() => {
     jest.resetAllMocks();
-    mock(Setting.findOne).mockResolvedValue({ value: String(CLOSED_TAG.id) });
+    mock(Pipeline.findOne).mockResolvedValue({ id: 5, closedTagId: CLOSED_TAG.id });
     mock(Tag.findOne).mockResolvedValue(CLOSED_TAG);
     mock(Tag.findAll).mockResolvedValue([{ id: 5 }, { id: CLOSED_TAG.id }]);
     mock(TicketTag.findOne).mockResolvedValue(null);
@@ -124,7 +129,8 @@ describe("SetKanbanValueService — fechamento automático por valor", () => {
   });
 
   it("sem coluna configurada, só grava o valor", async () => {
-    mock(Setting.findOne).mockResolvedValue(null);
+    // Funil sem coluna de fechamento escolhida.
+    mock(Pipeline.findOne).mockResolvedValue({ id: 5, closedTagId: null });
     const ticket = fakeTicket(0);
     mock(Ticket.findOne).mockResolvedValue(ticket);
 

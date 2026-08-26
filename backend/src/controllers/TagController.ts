@@ -37,14 +37,15 @@ export const index = async (req: Request, res: Response): Promise<Response> => {
 };
 
 export const store = async (req: Request, res: Response): Promise<Response> => {
-  const { name, color, kanban } = req.body;
+  const { name, color, kanban, pipelineId } = req.body;
   const { companyId } = req.user;
 
   const tag = await CreateService({
     name,
     color,
     companyId,
-    kanban
+    kanban,
+    pipelineId
   });
 
   const io = getIO();
@@ -58,8 +59,11 @@ export const store = async (req: Request, res: Response): Promise<Response> => {
 
 export const kanban = async (req: Request, res: Response): Promise<Response> => {
   const { companyId } = req.user;
+  // Qual funil. Ausente cai no padrão da empresa — é o que faz a chamada
+  // antiga, sem parâmetro, continuar devolvendo o mesmo quadro de sempre.
+  const pipelineId = Number(req.query.pipelineId) || null;
 
-  const tags = await KanbanListService({ companyId });
+  const tags = await KanbanListService({ companyId, pipelineId });
 
   return res.json({lista:tags});
 };

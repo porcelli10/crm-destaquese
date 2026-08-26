@@ -9,6 +9,8 @@ interface TagData {
   name?: string;
   color?: string;
   kanban?: number;
+  /** Mover a coluna para outro funil. */
+  pipelineId?: number | null;
 }
 
 interface Request {
@@ -28,7 +30,7 @@ const UpdateUserService = async ({
     name: Yup.string().min(3)
   });
 
-  const { name, color, kanban } = tagData;
+  const { name, color, kanban, pipelineId } = tagData;
 
   try {
     await schema.validate({ name });
@@ -39,8 +41,12 @@ const UpdateUserService = async ({
   await tag.update({
     name,
     color,
-    kanban
-  });
+    kanban,
+    // `undefined` não mexe no funil da coluna — é o que faz a tela antiga de
+    // etiquetas, que não conhece funil, continuar salvando sem desmontar o
+    // quadro de quem já tinha um.
+    ...(pipelineId === undefined ? {} : { pipelineId })
+  } as any);
 
   await tag.reload();
   return tag;

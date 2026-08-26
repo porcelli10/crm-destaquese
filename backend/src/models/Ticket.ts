@@ -28,6 +28,7 @@ import TicketTag from "./TicketTag";
 import QueueIntegrations from "./QueueIntegrations";
 import Prompt from "./Prompt";
 import TicketCloseReason from "./TicketCloseReason";
+import Pipeline from "./Pipeline";
 
 @Table
 class Ticket extends Model<Ticket> {
@@ -49,6 +50,20 @@ class Ticket extends Model<Ticket> {
   @Default(0)
   @Column(DataType.DECIMAL(12, 2))
   value: number;
+
+  /**
+   * Em qual funil do Kanban este card está.
+   *
+   * NULO quer dizer "o funil PADRÃO da empresa", nunca "nenhum" — é o que faz
+   * os 39 mil atendimentos anteriores aos pipelines continuarem aparecendo no
+   * quadro principal sem terem sido carimbados um a um.
+   */
+  @ForeignKey(() => Pipeline)
+  @Column
+  pipelineId: number | null;
+
+  @BelongsTo(() => Pipeline)
+  pipeline: Pipeline;
 
   @Default(false)
   @Column

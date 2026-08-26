@@ -4,6 +4,14 @@ jest.mock("../../../models/Tag", () => ({
   default: { findAll: jest.fn(), create: jest.fn() }
 }));
 
+// O modelo é aplicado a UM funil, e sem escolha explícita o serviço pergunta
+// qual é o padrão da empresa. Sem este mock os testes morreriam no Sequelize
+// real, num ponto que não tem nada a ver com o que eles medem.
+jest.mock("../../PipelineServices/ResolverPipelineService", () => ({
+  __esModule: true,
+  pipelinePadrao: jest.fn(async () => ({ id: 77 }))
+}));
+
 import ApplyKanbanTemplateService from "../ApplyKanbanTemplateService";
 import { listarModelos, acharModelo } from "../kanbanTemplates";
 import Tag from "../../../models/Tag";
@@ -259,7 +267,44 @@ describe("isolamento entre empresas", () => {
 
     expect(mock(Tag.findAll).mock.calls[0][0].where).toEqual({
       companyId: COMPANY,
-      kanban: 1
+      kanban: 1,
+      // Sem funil escolhido, o padrão da empresa (mockado como 77).
+      pipelineId: 77
     });
+  });
+});
+
+describe("isolamento entre funis", () => {
+  it("compara com as colunas DAQUELE funil, não com as da empresa", async () => {
+    // Com dois funis, conferir contra a empresa inteira faria o modelo pular
+    // "Fechado" no funil novo porque o funil de vendas já tem uma — e o quadro
+    // nasceria incompleto sem dizer por quê.
+    mock(Tag.findAll).mockResolvedValue([]);
+
+    await ApplyKanbanTemplateService({
+      templateId: MODELO,
+      companyId: COMPANY,
+      pipelineId: 42
+    });
+
+    expect(mock(Tag.findAll).mock.calls[0][0].where).toEqual({
+      companyId: COMPANY,
+      kanban: 1,
+      pipelineId: 42
+    });
+  });
+
+  it("a coluna criada nasce NO funil pedido", async () => {
+    mock(Tag.findAll).mockResolvedValue([]);
+
+    await ApplyKanbanTemplateService({
+      templateId: MODELO,
+      companyId: COMPANY,
+      pipelineId: 42
+    });
+
+    const criadas = mock(Tag.create).mock.calls.map(c => c[0]);
+    expect(criadas.length).toBeGreaterThan(0);
+    criadas.forEach(coluna => expect(coluna.pipelineId).toBe(42));
   });
 });

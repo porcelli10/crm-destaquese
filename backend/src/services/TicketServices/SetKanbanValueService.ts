@@ -51,7 +51,7 @@ const SetKanbanValueService = async ({
   }
 
   try {
-    const closedTagId = await getClosedTagId(companyId);
+    const closedTagId = await getClosedTagId(companyId, ticket);
     if (!closedTagId) {
       return { ticket, movedToColumn: null };
     }

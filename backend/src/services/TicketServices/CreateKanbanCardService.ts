@@ -1,6 +1,7 @@
 import { Op } from "sequelize";
 import AppError from "../../errors/AppError";
 import Tag from "../../models/Tag";
+import { pipelineDaConexao } from "../PipelineServices/ResolverPipelineService";
 import TicketTag from "../../models/TicketTag";
 import Ticket from "../../models/Ticket";
 import Whatsapp from "../../models/Whatsapp";
@@ -62,12 +63,26 @@ const CreateKanbanCardService = async ({
   });
 
   if (!ticket) {
+    /*
+     * O card nasce no funil da COLUNA escolhida, e não no da conexão: quem
+     * criou o card estava olhando um quadro específico e apontou a coluna. Sem
+     * coluna, cai no funil da conexão — a mesma régua do lead que chega
+     * sozinho.
+     */
+    const colunaEscolhida = tagId
+      ? await Tag.findOne({ where: { id: tagId, companyId } })
+      : null;
+    const pipelineId =
+      colunaEscolhida?.pipelineId ||
+      (await pipelineDaConexao(companyId, whatsapp ? whatsapp.id : null));
+
     ticket = await Ticket.create({
       contactId: contact.id,
       companyId,
       status: "open",
       isGroup: false,
       unreadMessages: 0,
+      pipelineId,
       whatsappId: whatsapp ? whatsapp.id : null
     } as any);
     await ticket.reload();

@@ -64,7 +64,7 @@ const SendTicketGoogleConversionService = async ({
     // A coluna vem primeiro, e não o valor: este serviço roda a CADA movimento
     // de card, e logar fora da coluna de fechamento afogaria o log. Daqui para
     // baixo, todo não-envio é registrado.
-    const closedTagId = await getClosedTagId(companyId);
+    const closedTagId = await getClosedTagId(companyId, ticket);
     if (!closedTagId) {
       return { enviado: false, motivo: "coluna de fechamento não configurada" };
     }

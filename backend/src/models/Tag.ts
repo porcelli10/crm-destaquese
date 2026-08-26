@@ -13,6 +13,7 @@ import {
   Default
 } from "sequelize-typescript";
 import Company from "./Company";
+import Pipeline from "./Pipeline";
 import Ticket from "./Ticket";
 import TicketTag from "./TicketTag";
 
@@ -55,6 +56,17 @@ class Tag extends Model<Tag> {
   @Default(0)
   @Column
   position: number;
+
+  /**
+   * De qual funil é esta coluna. Só faz sentido em coluna de Kanban: etiqueta
+   * comum de contato não pertence a quadro nenhum, e fica com nulo.
+   */
+  @ForeignKey(() => Pipeline)
+  @Column
+  pipelineId: number | null;
+
+  @BelongsTo(() => Pipeline, "pipelineId")
+  pipeline: Pipeline;
 }
 
 export default Tag;

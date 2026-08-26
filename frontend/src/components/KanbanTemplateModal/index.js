@@ -108,7 +108,13 @@ const useStyles = makeStyles((theme) => ({
  * por isso a previa marca de antemao o que ja esta no quadro. Aplicar duas
  * vezes nao duplica nada.
  */
-const KanbanTemplateModal = ({ open, onClose, tags = [], onApplied }) => {
+const KanbanTemplateModal = ({
+  open,
+  onClose,
+  tags = [],
+  pipelineId,
+  onApplied,
+}) => {
   const classes = useStyles();
 
   const [modelos, setModelos] = useState([]);
@@ -153,7 +159,8 @@ const KanbanTemplateModal = ({ open, onClose, tags = [], onApplied }) => {
     setAplicando(modelo.id);
     try {
       const { data } = await api.post(
-        `/kanban/templates/${modelo.id}/apply`
+        `/kanban/templates/${modelo.id}/apply`,
+        pipelineId ? { pipelineId } : {}
       );
 
       const criadas = data?.criadas?.length || 0;

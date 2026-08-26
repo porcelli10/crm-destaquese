@@ -32,7 +32,9 @@ export const apply = async (
 
   const resultado = await ApplyKanbanTemplateService({
     templateId,
-    companyId
+    companyId,
+    // Em qual funil. Ausente cai no padrão da empresa.
+    pipelineId: Number(req.body?.pipelineId) || null
   });
 
   /*

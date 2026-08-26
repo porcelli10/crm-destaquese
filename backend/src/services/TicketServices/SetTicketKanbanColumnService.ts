@@ -1,5 +1,6 @@
 import { Op } from "sequelize";
 import Tag from "../../models/Tag";
+import Ticket from "../../models/Ticket";
 import TicketTag from "../../models/TicketTag";
 import EmitTicketUpdate from "./EmitTicketUpdate";
 import SendTicketConversionService from "../MetaAdsServices/SendTicketConversionService";
@@ -62,6 +63,27 @@ const SetTicketKanbanColumnService = async ({
   const already = await TicketTag.findOne({ where: { ticketId, tagId } });
   if (!already) {
     await TicketTag.create({ ticketId, tagId } as any);
+  }
+
+  /*
+   * O card assume o FUNIL da coluna de destino.
+   *
+   * Mover para uma coluna de outro funil é mover o lead de funil — legítimo, e
+   * é como o card sai de Vendas e entra em Assistência. Sem isto ele ficaria
+   * carregando uma coluna que o quadro dele não desenha: sumiria do quadro
+   * antigo (a coluna não é de lá) e do novo (o `pipelineId` não é de lá), sem
+   * ninguém ter apagado nada.
+   *
+   * `silent` porque a lista de atendimentos ordena por `updatedAt`: arrastar
+   * um card não pode fazer a conversa pular para o topo da fila de todo mundo.
+   * É a mesma razão já anotada na adoção de ticket órfão do histórico.
+   */
+  const colunaDestino = columns.find(c => c.id === tagId);
+  if (colunaDestino?.pipelineId) {
+    await Ticket.update(
+      { pipelineId: colunaDestino.pipelineId },
+      { where: { id: ticketId }, silent: true }
+    );
   }
 
   /*

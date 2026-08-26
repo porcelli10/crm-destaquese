@@ -16,6 +16,7 @@ import TicketCustomField from "../../models/TicketCustomField";
 import TicketReferral from "../../models/TicketReferral";
 import TicketOrigin from "../../models/TicketOrigin";
 import resumoDoAnuncio from "../../helpers/resumoDoAnuncio";
+import { pipelinePadrao } from "../PipelineServices/ResolverPipelineService";
 
 interface Request {
   searchParam?: string;
@@ -30,6 +31,8 @@ interface Request {
   tags: number[];
   users: number[];
   companyId: number;
+  /** Qual funil o quadro está mostrando. Ausente = o padrão da empresa. */
+  pipelineId?: number | null;
 }
 
 interface Response {
@@ -50,7 +53,8 @@ const ListTicketsServiceKanban = async ({
   showAll,
   userId,
   withUnreadMessages,
-  companyId
+  companyId,
+  pipelineId
 }: Request): Promise<Response> => {
   let whereCondition: Filterable["where"] = {
     [Op.or]: [{ userId }, { status: "pending" }],
@@ -256,6 +260,31 @@ const ListTicketsServiceKanban = async ({
     ...whereCondition,
     companyId
   };
+
+  /*
+   * O funil do quadro.
+   *
+   * `Tickets.pipelineId` NULO quer dizer "o padrão da empresa", nunca
+   * "nenhum" — é o que faz os 39 mil atendimentos anteriores aos funis
+   * continuarem aparecendo no quadro principal sem terem sido carimbados um a
+   * um. Por isso o padrão aceita os dois valores e os demais funis aceitam só
+   * o próprio: sem essa distinção, ou o card sem carimbo sumiria de todo lugar,
+   * ou apareceria em TODOS os quadros ao mesmo tempo.
+   */
+  const padrao = await pipelinePadrao(companyId);
+  const funil = pipelineId || padrao?.id || null;
+
+  if (funil) {
+    whereCondition = {
+      ...whereCondition,
+      [Op.and]: [
+        ...((whereCondition as any)[Op.and] || []),
+        funil === padrao?.id
+          ? { [Op.or]: [{ pipelineId: funil }, { pipelineId: null }] }
+          : { pipelineId: funil }
+      ]
+    };
+  }
 
   const { count, rows: tickets } = await Ticket.findAndCountAll({
     where: whereCondition,
