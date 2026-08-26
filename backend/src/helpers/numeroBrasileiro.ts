@@ -26,4 +26,24 @@ export const brazilianNumberVariants = (n: string): string[] => {
   return [n];
 };
 
+/**
+ * Tem cara de telefone brasileiro?
+ *
+ * Existe por causa do SMS disparado por automação. `Contact.number` nem sempre
+ * é telefone: no Instagram Direct ele guarda o IGSID, um identificador de 17
+ * dígitos — e a validação do `SendSmsService` só exige 10 dígitos, então um
+ * IGSID PASSARIA e o provedor cobraria a tentativa de mandar SMS para um
+ * número que não existe.
+ *
+ * Aceita com DDI (55 + DDD + 8 ou 9 dígitos) e sem. Não decide sobre o 9º
+ * dígito — quem trata as duas grafias é `brazilianNumberVariants`, logo acima,
+ * e uma segunda régua divergiria dela.
+ */
+export const ehTelefoneBrasileiro = (numero: string): boolean => {
+  const limpo = String(numero || "").replace(/[^0-9]/g, "");
+  // Com DDI: 55 + DDD + 8 ou 9 dígitos. Sem DDI: DDD + 8 ou 9.
+  if (/^55[0-9]{10,11}$/.test(limpo)) return true;
+  return /^[0-9]{10,11}$/.test(limpo);
+};
+
 export default brazilianNumberVariants;

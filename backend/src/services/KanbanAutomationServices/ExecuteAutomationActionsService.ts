@@ -15,6 +15,8 @@ import SendWhatsAppMessage from "../WbotServices/SendWhatsAppMessage";
 import SendTemplateMessageIaSolution from "../IaSolutionServices/SendTemplateMessageIaSolution";
 import SendTemplateMessageOfficial from "../WABAServices/SendTemplateMessageOfficial";
 import formatBody from "../../helpers/Mustache";
+import SendSmsService from "../SmsServices/SendSmsService";
+import { ehTelefoneBrasileiro } from "../../helpers/numeroBrasileiro";
 
 const MAX_DELAY_MS = 5 * 60 * 1000; // teto de segurança para o "Aguardar"
 const sleep = (ms: number) =>
@@ -27,7 +29,7 @@ interface Origem {
 
 /**
  * Executa, em ordem, uma lista de ações de automação sobre um ticket.
- * Ações suportadas: message, template, webhook, add_tag, remove_tag,
+ * Ações suportadas: message, sms, template, webhook, add_tag, remove_tag,
  * move_column, assign_user, delay, create_activity. As demais (funnel,
  * creative, conversion, ai_agent, duplicate) ficam registradas como "em breve".
  * Best-effort: uma ação que falha não interrompe as demais.
@@ -68,6 +70,73 @@ const ExecuteAutomationActionsService = async (
               await SendTemplateMessageIaSolution(params);
             } else {
               await SendTemplateMessageOfficial(params);
+            }
+          }
+          break;
+
+        /*
+         * SMS.
+         *
+         * Diferente de toda outra ação daqui, esta CUSTA DINHEIRO por
+         * execução — e quem paga é o cliente, na conta dele no provedor
+         * (BYOA). Medido em 26/08/2026: 284 cards entram em alguma coluna por
+         * dia. Uma automação numa coluna movimentada é R$ 28 a R$ 34 por dia
+         * na rota da Comtele, e o DOBRO se o texto tiver acento: um único
+         * caractere fora do GSM-03.38 joga a mensagem para UCS-2, onde o
+         * segmento cai de 160 para 70 caracteres.
+         *
+         * Nada disso é decidido aqui. `SendSmsService` é a implementação
+         * única do envio: ele confere o descadastro ANTES de qualquer coisa
+         * (Anatel e LGPD, e vale nos dois caminhos), debita e estorna na
+         * revenda, e nunca lança.
+         */
+        case "sms":
+          if (a.body) {
+            const numero = ticket.contact?.number || "";
+
+            /*
+             * `Contact.number` nem sempre é telefone: no Instagram Direct ele
+             * guarda o IGSID, 17 dígitos. A validação do `SendSmsService` só
+             * exige 10, então o IGSID passaria — e o provedor cobraria a
+             * tentativa de mandar SMS para um número que não existe.
+             */
+            if (!ehTelefoneBrasileiro(numero)) {
+              logger.warn(
+                `[automacao] SMS não enviado: ${numero} não tem cara de ` +
+                  `telefone brasileiro (ticket ${ticket.id})`
+              );
+              break;
+            }
+
+            const resultado = await SendSmsService({
+              companyId,
+              numero,
+              texto: formatBody(a.body, ticket.contact),
+              // Aparece no extrato, para o SMS da automação não se confundir
+              // com o de campanha na hora de explicar uma fatura.
+              origem: `automacao-kanban${
+                origem.automacao ? `:${origem.automacao}` : ""
+              }`
+            });
+
+            /*
+             * O resultado vai para o log SEMPRE, e não só na falha: sem envio
+             * bem-sucedido registrado, "mandei e não chegou" não tem por onde
+             * começar — foi o que custou uma tarde em 25/08. Quem responde de
+             * verdade é a aba Entregas, que consulta o provedor.
+             */
+            if (resultado.ok) {
+              logger.info(
+                `[automacao] SMS enviado para ${numero} (ticket ${ticket.id}, ` +
+                  `${resultado.segmentos} segmento(s), id ${resultado.idExterno})`
+              );
+            } else {
+              logger.warn(
+                `[automacao] SMS recusado para ${numero} (ticket ${ticket.id}): ` +
+                  `${resultado.motivo}${
+                    resultado.detalhe ? ` — ${resultado.detalhe}` : ""
+                  }`
+              );
             }
           }
           break;

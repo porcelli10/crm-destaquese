@@ -17,6 +17,7 @@ import IconButton from "@material-ui/core/IconButton";
 import Paper from "@material-ui/core/Paper";
 import Divider from "@material-ui/core/Divider";
 import DeleteOutlineIcon from "@material-ui/icons/DeleteOutline";
+import CampoDeSms from "./CampoDeSms";
 
 import { toast } from "react-toastify";
 import api from "../../services/api";
@@ -34,6 +35,7 @@ const TRIGGER_TYPES = [
 
 const ACTION_TYPES = [
   { value: "message", label: "Enviar Mensagem" },
+  { value: "sms", label: "Enviar SMS" },
   { value: "template", label: "Enviar Template de Mensagem" },
   { value: "move_column", label: "Mudar de Coluna" },
   { value: "add_tag", label: "Adicionar Tag" },
@@ -184,6 +186,13 @@ const AutomationBuilderModal = ({
             multiline
             minRows={2}
             helperText="Use {{name}} para o nome do contato."
+          />
+        );
+      case "sms":
+        return (
+          <CampoDeSms
+            value={a.body}
+            onChange={(texto) => updateAction(i, { body: texto })}
           />
         );
       case "template":
