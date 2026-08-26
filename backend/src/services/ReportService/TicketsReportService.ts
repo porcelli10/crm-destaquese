@@ -289,6 +289,58 @@ const buildWhere = (params: TicketsReportRequest, alias = "Ticket"): string => {
 };
 
 /**
+ * Atendimentos que tiveram CONVERSA no período — não os que começaram nele.
+ *
+ * O resto da tela corta por `Ticket."createdAt"`, que responde "quantas
+ * conversas nasceram aqui". Numa operação em que o ticket quase nunca é
+ * fechado, o cliente que escreve hoje cai no atendimento que já existia, e a
+ * pergunta que o gestor faz — "quanto trabalho houve hoje?" — não é a que o
+ * corte por abertura responde. Medido em 26/08/2026, nos 7 dias anteriores:
+ *
+ *   Jacell     148 abertos de 178 com conversa (83%)
+ *   IBTECH     435 de 629 (69%)
+ *   RaphaTech   83 de 278 (30%)
+ *   Tupã        19 de 180 (11%)  <- e, no dia, 375 mensagens com ZERO abertos
+ *
+ * Os DEMAIS filtros continuam valendo (é o `whereSemData`): quem escolheu uma
+ * conexão quer o movimento daquela conexão. Só o corte de data sai do ticket e
+ * vai para a MENSAGEM.
+ *
+ * Mensagem importada não é movimento — e a data já a excluiria de qualquer
+ * forma, porque o histórico entra com `createdAt` retrodatado.
+ */
+const movimentoSelect = (
+  params: TicketsReportRequest,
+  whereSemData: string
+): string => {
+  const janela: string[] = [];
+  if (isDate(params.dateFrom)) {
+    janela.push(`mov."createdAt" >= '${params.dateFrom} 00:00:00-03:00'`);
+  }
+  if (isDate(params.dateTo)) {
+    janela.push(`mov."createdAt" <= '${params.dateTo} 23:59:59.999-03:00'`);
+  }
+
+  // Sem período não existe "no período": o número seria "todo atendimento que
+  // já trocou alguma mensagem", que é quase o total e não responde nada — e
+  // custaria varrer a tabela inteira de mensagens para dizer isso.
+  if (!janela.length) return `NULL::bigint AS "withActivity"`;
+
+  // `mov` e não `m`: as condições do `whereSemData` trazem subconsultas com
+  // aliases próprios (`m_c`, `msup`), e um alias repetido aqui as prenderia à
+  // mensagem de fora em vez de ao ticket.
+  return `(
+      SELECT count(DISTINCT mov."ticketId")
+        FROM "Messages" mov
+        JOIN "Tickets" AS "Ticket" ON "Ticket"."id" = mov."ticketId"
+       WHERE ${whereSemData}
+         AND mov."companyId" = ${Number(params.companyId)}
+         AND NOT mov."importedHistory"
+         AND ${janela.join(" AND ")}
+    ) AS "withActivity"`;
+};
+
+/**
  * Resumo e gráficos numa consulta só. Os tempos vêm de `messageTimes`, o mesmo
  * módulo que o Dashboard usa — ver lá o porquê de medir pela mensagem.
  */
@@ -328,6 +380,8 @@ const aggregate = async (params: TicketsReportRequest) => {
     ${agendamentoCte("filtered")}
     SELECT
       (SELECT count(*) FROM filtered) AS "total",
+      -- Atendimentos com conversa no período, contra os que começaram nele.
+      ${movimentoSelect(params, whereSemData)},
       (SELECT count(*) FROM filtered WHERE "status" = 'open') AS "open",
       (SELECT count(*) FROM filtered WHERE "status" = 'pending') AS "pending",
       (SELECT count(*) FROM filtered WHERE "status" = 'closed') AS "closed",
@@ -491,6 +545,13 @@ ${messageTimesSelect()},
   return {
     summary: {
       total: toNumber(row?.total),
+      // `null` quando não há período escolhido, e a tela mostra travessão: um
+      // zero ali afirmaria que ninguém conversou, quando a pergunta "no
+      // período" nem chegou a ser feita.
+      withActivity:
+        row?.withActivity === null || row?.withActivity === undefined
+          ? null
+          : toNumber(row?.withActivity),
       open: toNumber(row?.open),
       pending: toNumber(row?.pending),
       closed: toNumber(row?.closed),

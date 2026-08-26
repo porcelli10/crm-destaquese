@@ -322,3 +322,67 @@ describe("o tempo até a 1ª resposta ignora conversa anterior ao atendimento", 
     expect(fonte).toContain("messageTimesCtes");
   });
 });
+
+/*
+ * O corte de "com conversa no período" é o único da tela que NÃO sai do
+ * `Ticket.createdAt`. É essa diferença que faz o cartão responder "quanto
+ * trabalho houve" em vez de "quantas conversas nasceram" — e é ela que um
+ * refactor distraído desfaz sem quebrar teste nenhum.
+ */
+describe("os atendimentos com conversa no período", () => {
+  const bloco = (sql: string): string =>
+    sql.slice(sql.indexOf('AS "total"'), sql.indexOf('AS "withActivity"'));
+
+  it("corta pela data da MENSAGEM, não pela abertura do atendimento", async () => {
+    await rodar();
+    const sql = sqlDaChamada(0);
+
+    expect(sql).toContain('AS "withActivity"');
+    const trecho = bloco(sql);
+    expect(trecho).toContain('mov."createdAt" >= \'2026-08-01 00:00:00-03:00\'');
+    expect(trecho).toContain(
+      'mov."createdAt" <= \'2026-08-19 23:59:59.999-03:00\''
+    );
+    // Se aparecesse aqui, o cartão voltaria a contar quem ABRIU no período —
+    // que é exatamente o número do cartão ao lado.
+    expect(trecho).not.toContain('"Ticket"."createdAt" >=');
+  });
+
+  it("mantém os demais filtros da tela", async () => {
+    await rodar({ whatsappIds: ["33"] });
+    const trecho = bloco(sqlDaChamada(0));
+
+    // Quem escolheu uma conexão quer o movimento DAQUELA conexão. Sem isto, o
+    // cartão contaria a empresa inteira ao lado de um total filtrado.
+    expect(trecho).toContain('"Ticket"."whatsappId" IN (33)');
+    expect(trecho).toContain('"Ticket"."companyId" = 18');
+    expect(trecho).toContain('"Ticket"."importedHistory" = false');
+  });
+
+  it("não varre a tabela de mensagens quando não há período escolhido", async () => {
+    await rodar({ dateFrom: undefined, dateTo: undefined });
+    const sql = sqlDaChamada(0);
+
+    // Sem data, "no período" não quer dizer nada — e perguntar custaria uma
+    // varredura da tabela inteira para devolver quase o total.
+    expect(sql).toContain('NULL::bigint AS "withActivity"');
+    expect(sql).not.toContain('FROM "Messages" mov');
+  });
+
+  it("não conta conversa importada como movimento", async () => {
+    await rodar();
+    expect(bloco(sqlDaChamada(0))).toContain('NOT mov."importedHistory"');
+  });
+
+  it("usa um alias próprio, para não prender as subconsultas do filtro", async () => {
+    // `condicaoDeCanal` e a espera no Suporte trazem subconsultas em
+    // `Messages` com aliases próprios. Um alias repetido aqui as amarraria à
+    // mensagem de fora, e o filtro passaria a responder outra coisa — sem erro
+    // de sintaxe para acusar.
+    await rodar({ answeredVia: "crm" });
+    const trecho = bloco(sqlDaChamada(0));
+
+    expect(trecho).toContain('FROM "Messages" mov');
+    expect(trecho).toContain('FROM "Messages" m_c');
+  });
+});

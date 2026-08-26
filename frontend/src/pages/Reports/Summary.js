@@ -17,6 +17,7 @@ import PhoneAndroidOutlinedIcon from "@material-ui/icons/PhoneAndroidOutlined";
 import DesktopWindowsOutlinedIcon from "@material-ui/icons/DesktopWindowsOutlined";
 import EventAvailableOutlinedIcon from "@material-ui/icons/EventAvailableOutlined";
 import ContactSupportOutlinedIcon from "@material-ui/icons/ContactSupportOutlined";
+import QuestionAnswerOutlinedIcon from "@material-ui/icons/QuestionAnswerOutlined";
 
 import { formatDuration } from "../../helpers/reports";
 import { rotuloDaPlataforma } from "../../helpers/origemDoLead";
@@ -183,6 +184,38 @@ const dicaDeAgendamento = (data, total) => {
 
   return partes.join(" · ");
 };
+/**
+ * "8 começaram no período · 46 vinham de antes".
+ *
+ * O cartão "Atendimentos" conta quem ABRIU no período, e essa é a pergunta
+ * errada nesta operação: o ticket quase nunca é fechado, então o cliente que
+ * escreve hoje cai no atendimento que já existia. Medido em 26/08/2026: a
+ * IBTECH tinha 8 atendimentos abertos no dia e 54 com conversa; a Tupã, 375
+ * mensagens e ZERO abertos — o relatório dela marcava 0 num dia de trabalho
+ * normal.
+ *
+ * A diferença entre os dois números É a informação: sem ela, "8" se lê como
+ * "o dia foi fraco" em vez de "8 conversas novas, o resto é continuação".
+ */
+const dicaDeMovimento = (data, total) => {
+  const movimento = data.withActivity;
+  if (movimento === null || movimento === undefined) {
+    return "escolha um período para ver";
+  }
+
+  const partes = [`${total} começaram no período`];
+  // Pode dar zero (ou, em teoria, negativo: atendimento criado pelo botão Novo
+  // e sem mensagem nenhuma). Um "-2 vinham de antes" é pior do que a ausência
+  // da frase.
+  const antigos = movimento - total;
+  if (antigos > 0) {
+    partes.push(
+      `${antigos} ${antigos === 1 ? "vinha" : "vinham"} de antes`
+    );
+  }
+  return partes.join(" · ");
+};
+
 const Summary = ({ summary }) => {
   const data = summary || {};
   const total = data.total || 0;
@@ -191,12 +224,33 @@ const Summary = ({ summary }) => {
 
   return (
     <Grid container spacing={2} style={{ marginBottom: 16 }}>
+      {/*
+        Os dois primeiros cartões respondem perguntas diferentes, e é de
+        propósito que estejam lado a lado: "Atendimentos" conta quem COMEÇOU no
+        período (o corte de toda a tela é `Ticket.createdAt`) e o de baixo
+        conta quem teve conversa. Ver `dicaDeMovimento`.
+      */}
       <Card
         md={3}
         label="Atendimentos"
         value={total}
-        hint={`${data.contacts ?? 0} contatos`}
+        hint={`${data.contacts ?? 0} contatos${
+          data.withActivity === null || data.withActivity === undefined
+            ? ""
+            : " · abertos no período"
+        }`}
         icon={<ForumOutlinedIcon />}
+      />
+      <Card
+        md={3}
+        label="Com conversa no período"
+        value={
+          data.withActivity === null || data.withActivity === undefined
+            ? "—"
+            : data.withActivity
+        }
+        hint={dicaDeMovimento(data, total)}
+        icon={<QuestionAnswerOutlinedIcon />}
       />
       <Card
         md={3}
