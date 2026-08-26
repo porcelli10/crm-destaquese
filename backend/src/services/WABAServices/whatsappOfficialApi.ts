@@ -29,6 +29,8 @@ interface SendTextParams {
   whatsapp: Whatsapp;
   to: string;
   body: string;
+  /** wamid da mensagem citada, quando a resposta cita alguma. */
+  quotedWamid?: string | null;
 }
 
 /**
@@ -37,7 +39,8 @@ interface SendTextParams {
 export const sendOfficialText = async ({
   whatsapp,
   to,
-  body
+  body,
+  quotedWamid
 }: SendTextParams): Promise<string> => {
   const client = buildClient(whatsapp);
   const { data } = await client.post(
@@ -47,7 +50,20 @@ export const sendOfficialText = async ({
       recipient_type: "individual",
       to,
       type: "text",
-      text: { preview_url: true, body }
+      text: { preview_url: true, body },
+      /*
+       * A CITAÇÃO, para o cliente ver o balão respondido no WhatsApp dele.
+       *
+       * A Cloud API chama isso de `context`, e ele leva o wamid da mensagem
+       * original. Sem ele a resposta chega solta: o atendente clicou em
+       * "responder", escolheu a mensagem, e do outro lado ninguém vê a qual
+       * delas ele respondeu.
+       *
+       * Só entra quando existe — mandar `context: undefined` é inofensivo,
+       * mas `context: { message_id: undefined }` faz a Meta recusar a
+       * mensagem inteira.
+       */
+      ...(quotedWamid ? { context: { message_id: quotedWamid } } : {})
     }
   );
 

@@ -4,6 +4,7 @@ import Ticket from "../../models/Ticket";
 import { AutorDaMensagem, camposDoAutor } from "../../helpers/autorDaMensagem";
 import Whatsapp from "../../models/Whatsapp";
 import formatBody from "../../helpers/Mustache";
+import Message from "../../models/Message";
 import CreateMessageService from "../MessageServices/CreateMessageService";
 import { motivoDaFalhaNoEnvio } from "../../helpers/motivoDaFalhaNoEnvio";
 import { sendOfficialText } from "./whatsappOfficialApi";
@@ -14,6 +15,15 @@ interface Request {
   ticket: Ticket;
   /** quem está mandando — ver SendWhatsAppMessage */
   autor?: AutorDaMensagem;
+  /**
+   * A mensagem que esta resposta cita.
+   *
+   * Até 2026-08-26 ela era descartada no dispatcher: os cinco canais que não
+   * são Baileys retornavam ANTES da linha que tratava a citação. Medido no
+   * dia: ZERO das mensagens da base inteira tinham `quotedMsgId` — o recurso
+   * de responder nunca funcionou nesta operação, que é 100% canal oficial.
+   */
+  quotedMsg?: Message;
 }
 
 /**
@@ -24,7 +34,8 @@ interface Request {
 const SendTextMessageOfficial = async ({
   body,
   ticket,
-  autor
+  autor,
+  quotedMsg
 }: Request): Promise<void> => {
   // Garante que temos as credenciais da conexão carregadas
   // Busca a conexão completa (o ticket.whatsapp do ShowTicketService não traz
@@ -38,10 +49,22 @@ const SendTextMessageOfficial = async ({
   const formattedBody = formatBody(body, ticket.contact);
 
   try {
+    /*
+     * O id da citação é o WAMID, que aqui é a própria chave da mensagem
+     * (`Messages.id` guarda o wamid no canal oficial). Não se inventa: se a
+     * mensagem citada veio de outro canal ou de importação, o id não é um
+     * wamid e a Meta recusaria — daí a conferência do prefixo.
+     */
+    const quotedWamid =
+      quotedMsg?.id && String(quotedMsg.id).startsWith("wamid.")
+        ? String(quotedMsg.id)
+        : null;
+
     const wamid = await sendOfficialText({
       whatsapp,
       to: ticket.contact.number,
-      body: formattedBody
+      body: formattedBody,
+      quotedWamid
     });
 
     await CreateMessageService({
@@ -53,6 +76,11 @@ const SendTextMessageOfficial = async ({
         ...camposDoAutor(autor),
         read: true,
         mediaType: "conversation",
+        // O vínculo local, para o PAINEL desenhar a citação. Ele é gravado
+        // mesmo quando o id não serve para a Meta (mensagem importada, por
+        // exemplo): o cliente não vê o balão citado, mas quem está no CRM vê a
+        // qual mensagem o atendente respondeu — que é melhor do que nada.
+        ...(quotedMsg?.id ? { quotedMsgId: String(quotedMsg.id) } : {}),
         ack: 1
       },
       companyId: ticket.companyId

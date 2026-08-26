@@ -109,22 +109,72 @@ const useStyles = makeStyles((theme) => ({
     boxShadow: "0 1px 2px rgba(0,0,0,0.05)",
   },
 
+  /*
+   * O bloco da mensagem citada, no formato do WhatsApp: fio colorido na
+   * lateral, autor em destaque e o texto embaixo.
+   *
+   * A margem era `-3px -80px 6px -6px` — 80px NEGATIVOS à direita, que faziam
+   * o bloco estourar para fora do balão e ficar por baixo do horário. No
+   * WhatsApp a citação vive DENTRO do balão e nunca é mais larga que ele.
+   */
   quotedContainerLeft: {
-    margin: "-3px -80px 6px -6px",
+    margin: "0 0 4px 0",
     overflow: "hidden",
     backgroundColor: theme.mode === "light" ? "#F2F0EA" : theme.palette.canvas,
-    borderRadius: "7.5px",
+    borderRadius: 6,
     display: "flex",
     position: "relative",
+    cursor: "pointer",
+    maxWidth: "100%",
   },
 
   quotedMsg: {
-    padding: 10,
-    maxWidth: 300,
+    padding: "6px 10px",
+    minWidth: 0,
+    flex: 1,
     height: "auto",
     display: "block",
     whiteSpace: "pre-wrap",
     overflow: "hidden",
+  },
+
+  /*
+   * De quem é a mensagem citada. O WhatsApp escreve "Você" quando a citada é
+   * nossa — antes daqui o CRM simplesmente não mostrava nome nenhum nesse
+   * caso, e as duas pontas da conversa ficavam iguais.
+   */
+  quotedAuthor: {
+    display: "block",
+    fontWeight: 600,
+    fontSize: 13,
+    marginBottom: 2,
+    color: theme.palette.primary.main,
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+  },
+
+  /*
+   * O TEXTO da mensagem citada — que era o que faltava.
+   *
+   * `renderQuotedMessage` tratava áudio, vídeo, documento, imagem e contato,
+   * e não renderizava o `body` em lugar nenhum: citar uma mensagem de texto
+   * (o caso mais comum de todos) mostrava um bloco com o nome e mais nada.
+   *
+   * Duas linhas no máximo, como o WhatsApp: a citação é referência, não
+   * releitura — um parágrafo inteiro citado empurraria a resposta para fora
+   * da tela.
+   */
+  quotedBody: {
+    display: "-webkit-box",
+    WebkitLineClamp: 2,
+    WebkitBoxOrient: "vertical",
+    overflow: "hidden",
+    fontSize: 13,
+    lineHeight: 1.35,
+    color: theme.mode === "light" ? "#5A5A63" : theme.palette.tintaSuave,
+    whiteSpace: "pre-wrap",
+    wordBreak: "break-word",
   },
 
   quotedSideColorLeft: {
@@ -165,12 +215,14 @@ const useStyles = makeStyles((theme) => ({
   },
 
   quotedContainerRight: {
-    margin: "-3px -80px 6px -6px",
+    margin: "0 0 4px 0",
     overflowY: "hidden",
     backgroundColor: theme.mode === "light" ? "#DED5F7" : "#2E2550",
-    borderRadius: "7.5px",
+    borderRadius: 6,
     display: "flex",
     position: "relative",
+    cursor: "pointer",
+    maxWidth: "100%",
   },
 
   quotedMsgRight: {
@@ -831,6 +883,28 @@ const MessagesList = ({ ticket, ticketId, isGroup, espiando = false }) => {
     }
   };
 
+  /**
+   * "Foto", "Áudio", "Vídeo", "Documento" — o que o WhatsApp escreve na
+   * citação de uma mídia SEM legenda. Texto vence sempre; isto é só o
+   * fallback, para o bloco nunca ficar vazio.
+   */
+  const rotuloDaMidiaCitada = (quotedMsg) => {
+    switch (quotedMsg?.mediaType) {
+      case "image":
+        return "Foto";
+      case "audio":
+        return "Áudio";
+      case "video":
+        return "Vídeo";
+      case "application":
+        return "Documento";
+      case "contactMessage":
+        return "Contato";
+      default:
+        return null;
+    }
+  };
+
   const renderQuotedMessage = (message) => {
     return (
       <div
@@ -844,10 +918,33 @@ const MessagesList = ({ ticket, ticketId, isGroup, espiando = false }) => {
           })}
         ></span>
         <div className={classes.quotedMsg}>
-          {!message.quotedMsg?.fromMe && (
-            <span className={classes.messageContactName}>
-              {message.quotedMsg?.contact?.name}
-            </span>
+          {/*
+            O WhatsApp escreve "Você" quando a citada é nossa. Antes daqui o
+            nome só aparecia nas mensagens do contato, e citar a própria
+            mensagem produzia um bloco sem autoria nenhuma.
+          */}
+          <span className={classes.quotedAuthor}>
+            {message.quotedMsg?.fromMe
+              ? "Você"
+              : message.quotedMsg?.contact?.name || "Contato"}
+          </span>
+
+          {/*
+            O TEXTO da mensagem citada. Faltava — e é o caso mais comum de
+            todos: citar uma mensagem de texto mostrava só o nome.
+
+            Sem texto, vale o rótulo do que foi citado ("Foto", "Áudio"), como
+            o WhatsApp faz numa foto sem legenda. Balão de citação vazio lê
+            como defeito.
+          */}
+          {message.quotedMsg?.body ? (
+            <span className={classes.quotedBody}>{message.quotedMsg.body}</span>
+          ) : (
+            rotuloDaMidiaCitada(message.quotedMsg) && (
+              <span className={classes.quotedBody}>
+                {rotuloDaMidiaCitada(message.quotedMsg)}
+              </span>
+            )
           )}
 
           {message.quotedMsg.mediaType === "audio"
@@ -887,11 +984,12 @@ const MessagesList = ({ ticket, ticketId, isGroup, espiando = false }) => {
           {message.quotedMsg.mediaType === "image"
             && (<ModalImageCors imageUrl={message.quotedMsg.mediaUrl} />)}
 
-          {message.quotedMsg.mediaType === "contactMessage"
-            && (
-                <span>{message.quotedMsg.body}</span>
-              )
-          }
+          {/*
+            O `contactMessage` tinha um `<span>{body}</span>` próprio aqui.
+            Saiu: o corpo agora é escrito uma vez só, acima, para TODOS os
+            tipos — mantê-lo produziria o mesmo texto duas vezes no mesmo
+            bloco.
+          */}
         </div>
       </div>
     );

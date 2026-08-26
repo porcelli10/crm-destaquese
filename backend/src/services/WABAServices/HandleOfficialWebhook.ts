@@ -407,6 +407,32 @@ const HandleOfficialWebhook = async (
           }
         }
 
+        /*
+         * O cliente respondeu uma mensagem específica.
+         *
+         * A Meta manda o wamid da citada em `context.id`, e até 2026-08-26
+         * nada aqui olhava esse campo — a citação sumia, e o atendente lia
+         * "não, esse não" sem ter como saber a que o cliente se referia.
+         *
+         * O vínculo só é gravado quando a mensagem citada EXISTE no banco: a
+         * FK exige, e o cliente pode citar algo anterior à conexão (ou uma
+         * mensagem cuja mídia falhou no download e nunca foi gravada). Nesse
+         * caso a resposta entra sem citação, que é o que se sabe.
+         */
+        let quotedMsgId: string | undefined;
+        const citadaId = msg?.context?.id;
+        if (citadaId) {
+          const citada = await Message.findByPk(String(citadaId));
+          if (citada) {
+            quotedMsgId = String(citadaId);
+          } else {
+            logger.info(
+              `[oficial] resposta a mensagem que o CRM não tem (${citadaId}) — ` +
+                "gravada sem citação"
+            );
+          }
+        }
+
         await CreateMessageService({
           messageData: {
             id: msg.id,
@@ -416,7 +442,8 @@ const HandleOfficialWebhook = async (
             fromMe: false,
             read: false,
             mediaType,
-            mediaUrl
+            mediaUrl,
+            ...(quotedMsgId ? { quotedMsgId } : {})
           },
           companyId
         });

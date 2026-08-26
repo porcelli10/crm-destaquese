@@ -33,9 +33,17 @@ const SendWhatsAppMessage = async ({
   quotedMsg,
   autor
 }: Request): Promise<WAMessage> => {
-  // Canal oficial (Meta Cloud API): envia via Graph API e persiste localmente
+  /*
+   * Canal oficial (Meta Cloud API): envia via Graph API e persiste localmente.
+   *
+   * O `quotedMsg` PRECISA passar daqui para baixo. Até 2026-08-26 ele parava
+   * neste ponto — os cinco canais que não são Baileys retornavam antes da
+   * linha que tratava a citação, lá embaixo. O efeito era invisível e total:
+   * ZERO das mensagens da base tinham `quotedMsgId`, e o cliente nunca via a
+   * qual mensagem o atendente tinha respondido.
+   */
   if (ticket.whatsapp?.channel === "official") {
-    await SendTextMessageOfficial({ body, ticket, autor });
+    await SendTextMessageOfficial({ body, ticket, autor, quotedMsg });
     return {} as WAMessage;
   }
 
