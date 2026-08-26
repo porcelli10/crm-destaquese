@@ -1,10 +1,20 @@
 import express from "express";
 import isAuth from "../middleware/isAuth";
+import tokenAuth from "../middleware/tokenAuth";
 
 import * as ContactController from "../controllers/ContactController";
 import * as ImportPhoneContactsController from "../controllers/ImportPhoneContactsController";
 
 const contactRoutes = express.Router();
+
+// API externa (token da CONEXÃO): o agente de IA espelha o nome do cliente.
+// Declarada ANTES das rotas /contacts/:contactId — mesmo cuidado das outras
+// rotas de nome fixo (o Express casa na ordem).
+contactRoutes.post(
+  "/api/contacts/nome",
+  tokenAuth,
+  ContactController.setNomeViaApi
+);
 
 contactRoutes.post(
   "/contacts/import",

@@ -19,6 +19,7 @@ import SimpleListService, {
 import ContactCustomField from "../models/ContactCustomField";
 import { logger } from "../utils/logger";
 import ToggleDisableBotContactService from "../services/ContactServices/ToggleDisableBotContactService";
+import SetContactNameFromAgentService from "../services/ContactServices/SetContactNameFromAgentService";
 
 type IndexQuery = {
   searchParam: string;
@@ -287,4 +288,33 @@ export const toggleDisableBot = async (req: Request, res: Response): Promise<Res
     });
 
   return res.status(200).json(contact);
+};
+
+/**
+ * API externa (token da CONEXÃO): o agente de IA espelha o nome que o cliente
+ * disse na conversa. Só grava quando o contato ainda não tem nome de gente —
+ * ver a trava no serviço.
+ *
+ * POST /api/contacts/nome
+ * headers: Authorization: Bearer <TOKEN DA CONEXÃO>
+ * body: { number: "5519999999999", name: "Marcos" }
+ */
+export const setNomeViaApi = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  const { whatsappId } = req.params as unknown as { whatsappId: number };
+  const { number, name } = req.body as { number?: string; name?: string };
+
+  if (!number || !name) {
+    throw new AppError("Informe 'number' e 'name'", 400);
+  }
+
+  const resultado = await SetContactNameFromAgentService({
+    whatsappId,
+    number,
+    name
+  });
+
+  return res.status(200).json(resultado);
 };
