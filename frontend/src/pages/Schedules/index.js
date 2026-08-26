@@ -9,6 +9,7 @@ import React, {
 import { toast } from "react-toastify";
 import { useHistory } from "react-router-dom";
 import { makeStyles, useTheme } from "@material-ui/core/styles";
+import useMediaQuery from "@material-ui/core/useMediaQuery";
 import Paper from "@material-ui/core/Paper";
 import Button from "@material-ui/core/Button";
 import TextField from "@material-ui/core/TextField";
@@ -79,12 +80,39 @@ const intervaloInicial = () => ({
   end: moment().endOf("month").endOf("week").toISOString(),
 });
 
+/*
+ * O chip do mês é uma faixa de ~18px, e é ELE a unidade de leitura desta tela:
+ * com dezenas de compromissos no período, cada pixel de altura decide quantos
+ * cabem antes do "+N mais". Daí 12px em vez de 14, uma linha só e reticências.
+ */
 const eventTitleStyle = {
-  fontSize: "14px", // Defina um tamanho de fonte menor
-  overflow: "hidden", // Oculte qualquer conteúdo excedente
-  whiteSpace: "nowrap", // Evite a quebra de linha do texto
-  textOverflow: "ellipsis", // Exiba "..." se o texto for muito longo
+  fontSize: 12,
+  lineHeight: 1.35,
+  overflow: "hidden",
+  whiteSpace: "nowrap",
+  textOverflow: "ellipsis",
+  minWidth: 0,
+  flex: 1,
 };
+
+/*
+ * A HORA vai na frente do nome no mês. Num dia com cinco compromissos o nome
+ * sozinho não diz qual é qual — e a visão de mês, que é justamente onde eles se
+ * acumulam, não mostra horário nenhum por conta própria.
+ */
+const horaDoEvento = (quando) => moment(quando).format("HH:mm");
+
+/*
+ * Na AGENDA a hora já tem coluna própria e o "chip" vira a LINHA inteira:
+ * repetir o horário e desenhar ali dentro os ícones de editar/excluir era o que
+ * transformava a lista numa parede. Aqui sai só o texto — quem quer editar
+ * clica na linha, que é o alvo grande.
+ */
+const EventoNaAgenda = ({ event }) => (
+  <span className="agenda-event-title">{event.titleText}</span>
+);
+
+const componentesDoCalendario = { agenda: { event: EventoNaAgenda } };
 
 var defaultMessages = {
   date: i18n.t("schedules.messages.date"),
@@ -140,6 +168,11 @@ const useStyles = makeStyles((theme) => ({
   mainPaper: {
     flex: 1,
     padding: theme.spacing(1),
+    // O calendário PREENCHE o papel (ver `calendario` abaixo), então quem rola
+    // é ele. O papel só rola no celular, onde a altura mínima do calendário é
+    // maior do que o espaço disponível.
+    display: "flex",
+    flexDirection: "column",
     overflowY: "auto",
     ...theme.scrollbarStyles,
 
@@ -162,6 +195,12 @@ const useStyles = makeStyles((theme) => ({
       fontWeight: 600,
       color: theme.palette.tintaSuave,
       borderBottomColor: theme.palette.borda,
+      // No celular o nome do dia por extenso ("segunda-feira") não cabe em 1/7
+      // da largura: ele quebra em três linhas e come a altura das células.
+      [theme.breakpoints.down("xs")]: {
+        padding: "6px 2px",
+        fontSize: 11,
+      },
     },
     "& .rbc-off-range-bg": {
       backgroundColor: theme.palette.type === "light"
@@ -177,6 +216,45 @@ const useStyles = makeStyles((theme) => ({
     "& .rbc-date-cell": {
       padding: "4px 6px",
       color: theme.palette.text.primary,
+      fontSize: 12,
+    },
+
+    /*
+     * A densidade do mês. O padrão da biblioteca gasta 2px de padding no chip e
+     * 1px em cada segmento; em uma célula de ~90px isso é a diferença entre
+     * caber três compromissos e caber cinco antes do "+N mais".
+     */
+    "& .rbc-event": {
+      padding: "1px 6px",
+      borderRadius: 6,
+      fontSize: 12,
+      minHeight: 18,
+    },
+    "& .rbc-row-segment": {
+      padding: "0 2px 1px 2px",
+    },
+
+    "& .rbc-toolbar": {
+      gap: theme.spacing(1),
+      marginBottom: theme.spacing(1.5),
+      // Empilhado, a barra ocupa três linhas e os botões viram alvos de dedo.
+      // Lado a lado em 360px, "Anterior/Hoje/Próximo" e as quatro visões saem
+      // da tela.
+      [theme.breakpoints.down("xs")]: {
+        flexDirection: "column",
+        alignItems: "stretch",
+      },
+    },
+    "& .rbc-toolbar .rbc-toolbar-label": {
+      fontWeight: 600,
+      textTransform: "capitalize",
+      color: theme.palette.tinta,
+    },
+    "& .rbc-btn-group": {
+      [theme.breakpoints.down("xs")]: {
+        display: "flex",
+        "& > button": { flex: 1 },
+      },
     },
     "& .rbc-toolbar button": {
       color: theme.palette.text.primary,
@@ -196,7 +274,97 @@ const useStyles = makeStyles((theme) => ({
     "& .rbc-show-more": {
       backgroundColor: "transparent",
       color: theme.palette.primary.main,
+      fontSize: 11,
     },
+
+    /*
+     * O balão do "+N mais" (`popup`). Sem tema ele nasce branco com sombra
+     * preta — ilegível no modo escuro, que é justamente onde ele mais aparece
+     * (o dia cheio). O teto de altura existe porque um dia com 20 compromissos
+     * produziria um balão maior que a tela, sem rolagem própria.
+     */
+    "& .rbc-overlay": {
+      backgroundColor: theme.palette.superficie,
+      border: `1px solid ${theme.palette.borda}`,
+      borderRadius: 10,
+      boxShadow: theme.shadows[6],
+      padding: 8,
+      maxHeight: 320,
+      maxWidth: 320,
+      overflowY: "auto",
+      ...theme.scrollbarStyles,
+    },
+    "& .rbc-overlay-header": {
+      margin: "-8px -8px 6px -8px",
+      padding: "6px 10px",
+      borderBottomColor: theme.palette.borda,
+      color: theme.palette.tintaSuave,
+      fontWeight: 600,
+      textTransform: "capitalize",
+    },
+
+    /*
+     * A visão AGENDA é a que salva o mês lotado — e era a pior de ler. O
+     * `eventPropGetter` do react-big-calendar aplica cor e fundo no `<tr>`
+     * INTEIRO (não num chip), então uma lista de disparos virava uma parede
+     * roxa com texto branco. Aqui o fundo é neutralizado e a origem vira um fio
+     * de 3px na lateral — mesma informação, sem o bloco de cor.
+     */
+    "& .rbc-agenda-view": {
+      ...theme.scrollbarStyles,
+    },
+    "& .rbc-agenda-view table.rbc-agenda-table thead > tr > th": {
+      borderBottomColor: theme.palette.borda,
+      color: theme.palette.tintaSuave,
+      fontWeight: 600,
+    },
+    "& .rbc-agenda-view table.rbc-agenda-table tbody > tr > td": {
+      borderTopColor: theme.palette.borda,
+      color: theme.palette.text.primary,
+      padding: "8px 10px",
+      verticalAlign: "middle",
+    },
+    "& .rbc-agenda-view table.rbc-agenda-table tbody > tr.evento-crm, & .rbc-agenda-view table.rbc-agenda-table tbody > tr.evento-google":
+      {
+        background: "transparent !important",
+        color: `${theme.palette.text.primary} !important`,
+      },
+    "& .rbc-agenda-view tbody > tr.evento-crm .rbc-agenda-event-cell": {
+      borderLeft: `3px solid ${theme.palette.primary.main}`,
+    },
+    "& .rbc-agenda-view tbody > tr.evento-google .rbc-agenda-event-cell": {
+      borderLeft: `3px solid ${theme.palette.tintaSuave}`,
+    },
+    "& .rbc-agenda-view tbody > tr:hover > td": {
+      backgroundColor: theme.palette.marcaSuave,
+      cursor: "pointer",
+    },
+    "& .rbc-agenda-date-cell, & .rbc-agenda-time-cell": {
+      whiteSpace: "nowrap",
+      color: theme.palette.tintaSuave,
+      fontSize: 12,
+    },
+    "& .rbc-agenda-empty": {
+      padding: theme.spacing(4),
+      color: theme.palette.tintaFraca,
+      textAlign: "center",
+    },
+  },
+
+  /*
+   * A altura era `500` cravada no componente: num monitor de 1080p sobrava
+   * metade do papel em branco enquanto as células do mês, espremidas em 500px,
+   * mostravam dois compromissos e "+6 mais". Agora ele preenche o que houver.
+   *
+   * O `minHeight` é o piso — abaixo dele (celular deitado, janela baixa) o
+   * papel rola em vez de esmagar a grade a 40px por dia.
+   */
+  calendario: {
+    flex: 1,
+    minHeight: 520,
+    display: "flex",
+    flexDirection: "column",
+    "& > .rbc-calendar": { flex: 1, minHeight: 0 },
   },
 }));
 
@@ -204,6 +372,11 @@ const Schedules = () => {
   const localizer = createMomentLocalizer();
   const classes = useStyles();
   const theme = useTheme();
+  // `noSsr` para o valor já valer no PRIMEIRO render: sem ele a tela abriria no
+  // mês mesmo no celular e só corrigiria depois, com o calendário piscando.
+  const telaPequena = useMediaQuery(theme.breakpoints.down("xs"), {
+    noSsr: true,
+  });
   const history = useHistory();
 
   const { user } = useContext(AuthContext);
@@ -407,6 +580,22 @@ const Schedules = () => {
     };
   }, [handleOpenScheduleModalFromContactId, socketManager, user]);
 
+  /*
+   * O calendário precisa de TODOS os disparos para pintar o mês, e a API pagina
+   * de 20 em 20. Até aqui o gatilho da página seguinte era a ROLAGEM do papel —
+   * e com o calendário preenchendo a área, papel nenhum rola: a partir do 21º
+   * disparo os demais simplesmente não apareceriam, sem erro em lugar nenhum.
+   * É a mesma armadilha já documentada na paginação do `MessagesList`.
+   *
+   * Falha na busca não deixa o laço girando: `fetchSchedules` só desliga o
+   * `loading` no sucesso, então o erro para a sequência em vez de repeti-la.
+   */
+  useEffect(() => {
+    if (hasMore && !loading) {
+      setPageNumber((anterior) => anterior + 1);
+    }
+  }, [hasMore, loading]);
+
   const cleanContact = () => {
     setContactId("");
   };
@@ -444,25 +633,6 @@ const Schedules = () => {
     dispatch({ type: "RESET" });
     setPageNumber(1);
     await fetchSchedules();
-  };
-
-  const loadMore = () => {
-    setPageNumber((prevState) => prevState + 1);
-  };
-
-  const handleScroll = (e) => {
-    if (!hasMore || loading) return;
-    const { scrollTop, scrollHeight, clientHeight } = e.currentTarget;
-    if (scrollHeight - (scrollTop + 100) < clientHeight) {
-      loadMore();
-    }
-  };
-
-  const truncate = (str, len) => {
-    if (str.length > len) {
-      return str.substring(0, len) + "...";
-    }
-    return str;
   };
 
   return (
@@ -575,86 +745,130 @@ const Schedules = () => {
           </Button>
         </MainHeaderButtonsWrapper>
       </MainHeader>
-      <Paper className={classes.mainPaper} variant="outlined" onScroll={handleScroll}>
-        <Calendar
-          messages={defaultMessages}
-          formats={{
-          agendaDateFormat: "DD/MM ddd",
-          weekdayFormat: "dddd"
-      }}
-          localizer={localizer}
-          /* Duas fontes no mesmo calendário: os disparos do CRM e, se a agenda
-             estiver conectada, os compromissos do Google (somente leitura). */
-          events={[
-            ...schedules.map((schedule) => ({
-              origem: "crm",
-              schedule,
-              tooltip: `Disparo para ${schedule.contact?.name || ""}`.trim(),
-              title: (
-                <div className="event-container">
-                  <div style={eventTitleStyle}>{schedule.contact.name}</div>
-                  <DeleteOutlineIcon
-                    onClick={() => handleDeleteSchedule(schedule.id)}
-                    className="delete-icon"
-                  />
-                  <EditIcon
-                    onClick={() => {
-                      handleEditSchedule(schedule);
-                      setScheduleModalOpen(true);
-                    }}
-                    className="edit-icon"
-                  />
-                </div>
-              ),
-              start: new Date(schedule.sendAt),
-              end: new Date(schedule.sendAt),
-            })),
-            ...googleEvents.map((evento) => ({
-              origem: "google",
-              google: evento,
-              tooltip: [evento.title, evento.location]
-                .filter(Boolean)
-                .join(" — "),
-              title: <div style={eventTitleStyle}>{evento.title}</div>,
-              start: new Date(evento.start),
-              // Dia inteiro no Google termina no dia SEGUINTE (fim exclusivo).
-              // Sem descontar, um compromisso de um dia pintaria dois.
-              end: evento.allDay
-                ? fimRealDeDiaInteiro(evento.end).endOf("day").toDate()
-                : new Date(evento.end),
-              allDay: evento.allDay,
-            })),
-          ]}
-          onSelectEvent={handleSelectEvent}
-          onRangeChange={handleRangeChange}
-          /* Sem isto o título vira "[object Object]" no atributo `title` do
-             chip, porque o título é JSX e não texto. */
-          tooltipAccessor={(event) => event.tooltip || null}
-          /* Um disparo prestes a sair e um compromisso da agenda não podem ser
-             desenhados iguais: o primeiro é ação do CRM (roxo), o segundo é
-             informação de fora (tinta sobre creme). */
-          eventPropGetter={(event) =>
-            event.origem === "google"
-              ? {
-                  style: {
-                    backgroundColor: theme.palette.superficie2,
-                    color: theme.palette.text.primary,
-                    border: `1px solid ${theme.palette.borda}`,
-                    borderLeft: `3px solid ${theme.palette.tintaSuave}`,
-                  },
-                }
-              : {
-                  style: {
-                    backgroundColor: theme.palette.primary.main,
-                    borderColor: theme.palette.primary.main,
-                    color: theme.palette.primary.contrastText,
-                  },
-                }
-          }
-          startAccessor="start"
-          endAccessor="end"
-          style={{ height: 500 }}
-        />
+      <Paper className={classes.mainPaper} variant="outlined">
+        <div className={classes.calendario}>
+          <Calendar
+            messages={defaultMessages}
+            formats={{
+              agendaDateFormat: "DD/MM ddd",
+              // "segunda-feira" em 1/7 da largura do celular quebra em três
+              // linhas e come a altura das células.
+              weekdayFormat: telaPequena ? "ddd" : "dddd",
+            }}
+            localizer={localizer}
+            /* Duas fontes no mesmo calendário: os disparos do CRM e, se a agenda
+               estiver conectada, os compromissos do Google (somente leitura). */
+            events={[
+              ...schedules.map((schedule) => ({
+                origem: "crm",
+                schedule,
+                tooltip: `Disparo para ${schedule.contact?.name || ""}`.trim(),
+                // Texto puro, para a AGENDA (que renderiza sem o chip) e para
+                // qualquer lugar que precise do título sem JSX.
+                titleText: `${horaDoEvento(schedule.sendAt)} · ${
+                  schedule.contact?.name || ""
+                }`.trim(),
+                title: (
+                  <div className="event-container">
+                    <div style={eventTitleStyle}>
+                      <span className="event-hour">
+                        {horaDoEvento(schedule.sendAt)}
+                      </span>
+                      {schedule.contact?.name}
+                    </div>
+                    {/* `stopPropagation` porque o clique no ícone borbulha para
+                        o chip: sem ele, excluir também abria o modal de edição
+                        do disparo que acabou de ser removido. */}
+                    <DeleteOutlineIcon
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        setDeletingSchedule(schedule);
+                        setConfirmModalOpen(true);
+                      }}
+                      className="delete-icon"
+                    />
+                    <EditIcon
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleEditSchedule(schedule);
+                      }}
+                      className="edit-icon"
+                    />
+                  </div>
+                ),
+                start: new Date(schedule.sendAt),
+                end: new Date(schedule.sendAt),
+              })),
+              ...googleEvents.map((evento) => ({
+                origem: "google",
+                google: evento,
+                tooltip: [evento.title, evento.location]
+                  .filter(Boolean)
+                  .join(" — "),
+                titleText: evento.title,
+                title: (
+                  <div style={eventTitleStyle}>
+                    {!evento.allDay && (
+                      <span className="event-hour">
+                        {horaDoEvento(evento.start)}
+                      </span>
+                    )}
+                    {evento.title}
+                  </div>
+                ),
+                start: new Date(evento.start),
+                // Dia inteiro no Google termina no dia SEGUINTE (fim exclusivo).
+                // Sem descontar, um compromisso de um dia pintaria dois.
+                end: evento.allDay
+                  ? fimRealDeDiaInteiro(evento.end).endOf("day").toDate()
+                  : new Date(evento.end),
+                allDay: evento.allDay,
+              })),
+            ]}
+            onSelectEvent={handleSelectEvent}
+            onRangeChange={handleRangeChange}
+            components={componentesDoCalendario}
+            /* No celular a grade do mês tem sete colunas de ~45px: nela um dia
+               com três compromissos mostra "+3 mais" e mais nada. A lista abre
+               como visão inicial ali, e continua sendo escolha do usuário
+               depois — trocar de visão não é revertido a cada render. */
+            defaultView={telaPequena ? "agenda" : "month"}
+            /* "+N mais" abre um balão com o dia inteiro, em vez de trocar a
+               tela pela visão de dia: o mês continua à vista, que é o contexto
+               de quem estava procurando o compromisso. */
+            popup
+            /* Sem isto o título vira "[object Object]" no atributo `title` do
+               chip, porque o título é JSX e não texto. */
+            tooltipAccessor={(event) => event.tooltip || null}
+            /* Um disparo prestes a sair e um compromisso da agenda não podem ser
+               desenhados iguais: o primeiro é ação do CRM (roxo), o segundo é
+               informação de fora (tinta sobre creme).
+               A `className` viaja junto porque na visão AGENDA a biblioteca
+               aplica isto no `<tr>` inteiro — lá a cor vira um fio lateral. */
+            eventPropGetter={(event) =>
+              event.origem === "google"
+                ? {
+                    className: "evento-google",
+                    style: {
+                      backgroundColor: theme.palette.superficie2,
+                      color: theme.palette.text.primary,
+                      border: `1px solid ${theme.palette.borda}`,
+                      borderLeft: `3px solid ${theme.palette.tintaSuave}`,
+                    },
+                  }
+                : {
+                    className: "evento-crm",
+                    style: {
+                      backgroundColor: theme.palette.primary.main,
+                      borderColor: theme.palette.primary.main,
+                      color: theme.palette.primary.contrastText,
+                    },
+                  }
+            }
+            startAccessor="start"
+            endAccessor="end"
+          />
+        </div>
       </Paper>
     </MainContainer>
   );

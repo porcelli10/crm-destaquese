@@ -1,22 +1,50 @@
-/* Adicione as regras CSS para ocultar os ícones */
+/*
+ * O chip de um disparo: nome do contato + os dois ícones que só aparecem no
+ * hover.
+ */
 .event-container {
-    position: relative;
-    cursor: pointer;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-  }
-  
-  .delete-icon,
-  .edit-icon {
-    opacity: 0;
-    transition: opacity 0.3s;
-    margin-left: 5px; /* Adicione margem à esquerda */
-    z-index: 1; /* Garante que os ícones apareçam sobre o evento */
-  }
-  
-  .event-container:hover .delete-icon,
-  .event-container:hover .edit-icon {
-    opacity: 1;
-  }
-  
+  position: relative;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+
+.event-hour {
+  font-weight: 700;
+  margin-right: 4px;
+  opacity: 0.85;
+  font-variant-numeric: tabular-nums;
+}
+
+/*
+ * Os ícones estavam apenas com `opacity: 0` — invisíveis, mas OCUPANDO 48px do
+ * chip o tempo todo. Numa faixa de ~150px isso é um terço da largura roubada do
+ * nome do contato, que aparecia cortado sem nada à vista explicando por quê.
+ * Largura zero enquanto escondidos; o hover devolve os dois.
+ */
+.delete-icon,
+.edit-icon {
+  width: 0;
+  opacity: 0;
+  overflow: hidden;
+  font-size: 14px !important;
+  flex: none;
+  transition: opacity 0.2s, width 0.2s;
+  z-index: 1;
+}
+
+.event-container:hover .delete-icon,
+.event-container:hover .edit-icon {
+  width: 14px;
+  opacity: 1;
+}
+
+/*
+ * Na visão de agenda o alvo de clique é a linha inteira, e os ícones do chip
+ * não são renderizados — o título ali é só texto.
+ */
+.agenda-event-title {
+  font-size: 13px;
+}
