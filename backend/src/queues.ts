@@ -41,6 +41,7 @@ const nodemailer = require('nodemailer');
 const CronJob = require('cron').CronJob;
 
 import StockIntegration from "./models/StockIntegration";
+import SincronizarComMlcService from "./services/StockServices/SincronizarComMlcService";
 import PreencherOutrasUnidadesService from "./services/StockServices/PreencherOutrasUnidadesService";
 
 const connection = process.env.REDIS_URI || "";
@@ -1127,6 +1128,29 @@ async function handleInstagramTokenRefresh() {
   }
 }
 
+async function handleSincronizarCatalogos() {
+  const integracoes = await StockIntegration.findAll({ where: { active: true } });
+
+  for (const integracao of integracoes) {
+    // Falha numa empresa não pode pular as outras: cada uma tem a sua origem,
+    // e o `lastError` da que falhou já fica gravado pelo próprio serviço.
+    try {
+      // Em série, pela mesma razão do handleOutrasUnidades abaixo.
+      // eslint-disable-next-line no-await-in-loop
+      const resumo = await SincronizarComMlcService({
+        companyId: integracao.companyId
+      });
+      logger.info(
+        `[CatalogoSync] empresa ${integracao.companyId}: ${resumo.criados} criados, ${resumo.atualizados} atualizados, ${resumo.saldoAjustado} saldos`
+      );
+    } catch (e: any) {
+      logger.error(
+        `[CatalogoSync] empresa ${integracao.companyId}: ${e?.message || e}`
+      );
+    }
+  }
+}
+
 async function handleOutrasUnidades() {
   try {
     const integracoes = await StockIntegration.findAll({ where: { active: true } });
@@ -1161,6 +1185,8 @@ export async function startQueueProcess() {
   instagramTokenMonitor.process("RefreshTokens", handleInstagramTokenRefresh);
 
   outrasUnidadesMonitor.process("Preencher", handleOutrasUnidades);
+
+  outrasUnidadesMonitor.process("SincronizarCatalogos", handleSincronizarCatalogos);
 
   campaignQueue.process("VerifyCampaigns", 1, handleVerifyCampaigns);
 
@@ -1252,6 +1278,20 @@ export async function startQueueProcess() {
     {},
     {
       repeat: { cron: "0 4 * * *", key: "refresh-instagram-tokens" },
+      removeOnComplete: true
+    }
+  );
+
+  // 2h da manhã: catálogo inteiro (criados + preços + nomes se a flag deixar +
+  // saldos) de toda empresa integrada, ANTES do preenchimento das 3h — assim o
+  // job das outras unidades já roda em cima do catálogo do dia. Antes disto a
+  // sincronização era só o botão do painel, e ficou 8 dias sem ninguém apertar
+  // (caso Tigre 27/08: peça com 3 em estoque respondida como "sem estoque").
+  outrasUnidadesMonitor.add(
+    "SincronizarCatalogos",
+    {},
+    {
+      repeat: { cron: "0 2 * * *", key: "sincronizar-catalogos" },
       removeOnComplete: true
     }
   );

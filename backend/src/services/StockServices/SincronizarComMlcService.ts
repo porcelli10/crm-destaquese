@@ -115,6 +115,7 @@ const SincronizarComMlcService = async ({
     origem: "minhalojaconectada",
     userId,
     atualizarPrecos: integracao.updatePrices,
+    atualizarNomes: integracao.updateNames,
     criarNovos: integracao.createMissing,
     simular
   });

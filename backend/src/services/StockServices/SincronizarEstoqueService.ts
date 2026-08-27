@@ -2,6 +2,7 @@ import { Op } from "sequelize";
 
 import Product from "../../models/Product";
 import { logger } from "../../utils/logger";
+import { extrairModelos } from "./extrairModelos";
 import MoveStockService from "./MoveStockService";
 import { createProduct } from "./ProductServices";
 import { ProdutoExterno } from "./produtoExterno";
@@ -68,6 +69,13 @@ interface Request {
   userId?: number | null;
   /** Sobrescreve preço de venda e custo com o que veio de fora. */
   atualizarPrecos?: boolean;
+  /**
+   * Sobrescreve o NOME (e re-extrai `compatibleModels` dele). Desligado por
+   * padrão — ver o comentário "O NOME nunca é sobrescrito" abaixo; a exceção
+   * é a loja onde a origem é a única verdade (flag `updateNames` da
+   * integração, caso Tigre 27/08).
+   */
+  atualizarNomes?: boolean;
   /** Cria o que existe lá e não existe aqui. */
   criarNovos?: boolean;
   /** Conta tudo e não grava nada. */
@@ -89,6 +97,7 @@ const SincronizarEstoqueService = async ({
   origem,
   userId = null,
   atualizarPrecos = true,
+  atualizarNomes = false,
   criarNovos = true,
   simular = false
 }: Request): Promise<ResumoDaSincronizacao> => {
@@ -175,20 +184,35 @@ const SincronizarEstoqueService = async ({
           );
         }
         resumo.criados += 1;
-      } else if (atualizarPrecos) {
+      } else {
         /*
          * O NOME nunca é sobrescrito, de propósito. Quem renomeou uma peça
          * aqui fez isso para achá-la — e a descrição do fornecedor costuma
          * ser a abreviada ("FLEX P OWER E40"). Perder a correção a cada
          * sincronização seria o tipo de estrago que ninguém liga à
          * integração.
+         *
+         * A EXCEÇÃO é `atualizarNomes` (flag `updateNames` da integração):
+         * na loja onde ninguém cura nome no CRM, o nome velho é o estrago —
+         * a origem renomeia a peça ("...C75X...") e a busca do agente
+         * continua cega para o nome novo (caso Tigre 27/08, com direito a
+         * produto chamado "nada"). Nome novo re-extrai `compatibleModels`,
+         * senão a lista estruturada seguiria descrevendo o nome antigo.
          */
         const mudou: any = {};
-        if (item.precoVenda !== null && !iguais(alvo.salePrice, item.precoVenda)) {
-          mudou.salePrice = item.precoVenda;
+        if (atualizarPrecos) {
+          if (item.precoVenda !== null && !iguais(alvo.salePrice, item.precoVenda)) {
+            mudou.salePrice = item.precoVenda;
+          }
+          if (item.precoCusto !== null && !iguais(alvo.costPrice, item.precoCusto)) {
+            mudou.costPrice = item.precoCusto;
+          }
         }
-        if (item.precoCusto !== null && !iguais(alvo.costPrice, item.precoCusto)) {
-          mudou.costPrice = item.precoCusto;
+        if (atualizarNomes && item.nome && item.nome !== alvo.name) {
+          mudou.name = item.nome;
+          const extracao = extrairModelos(item.nome);
+          mudou.compatibleModels =
+            extracao.confianca === "alta" ? extracao.modelos : null;
         }
 
         if (Object.keys(mudou).length) {

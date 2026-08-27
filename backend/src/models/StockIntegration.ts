@@ -69,6 +69,15 @@ class StockIntegration extends Model<StockIntegration> {
   @Column
   createMissing: boolean;
 
+  /**
+   * Sobrescreve o NOME (e a lista de modelos extraída dele) com o da origem.
+   * Desligado por padrão: só para loja onde ninguém cura nome no CRM e a
+   * origem é a única verdade (ver a migration de 2026-08-27).
+   */
+  @Default(false)
+  @Column
+  updateNames: boolean;
+
   @Column
   lastSyncAt: Date;
 
