@@ -360,8 +360,19 @@ const GirarRoletaService = async ({
      * `RouletteSpins`, que já foi gravada. O que falta é a projeção no CRM, e
      * ela é refazível — o contrário não seria.
      */
+    /*
+     * `err.message`, e não `${err}`.
+     *
+     * O `AppError` deste projeto NÃO estende `Error`, então interpolá-lo
+     * escreve `[object Object]` no log — foi exatamente o que apareceu na
+     * primeira execução real, e a linha existia justamente para dizer o
+     * motivo. Log que engole a causa é pior do que não ter log: ele dá a
+     * impressão de que se sabe o que houve.
+     */
     logger.error(
-      `[roleta] giro ${giro.id} gravado, mas falhou ao virar lead: ${err}`
+      `[roleta] giro ${giro.id} gravado, mas falhou ao virar lead: ${
+        (err as any)?.message || err
+      }`
     );
   }
 
