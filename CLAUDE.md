@@ -933,7 +933,6 @@ Webhooks → WhatsApp Business Account. **Acrescentando** — um
 `POST /{app-id}/subscriptions` substitui a lista inteira, e sobrescrever
 `messages`/`smb_message_echoes` derrubaria o recebimento de todos os clientes.
 
-
 ---
 
 ## Importar conversa de OUTRO CRM, por CSV (2026-08-18)
@@ -2942,6 +2941,70 @@ sinal de que devolve a união e não a interseção.
 
 ---
 
+## A resposta rápida é da EQUIPE, não de quem digitou (2026-08-27)
+
+Todos da empresa veem, usam, **editam e excluem** qualquer resposta rápida —
+no atalho `/` do campo de mensagem e na tela de gerenciamento. A régua de
+permissão foi escolha do Fabio, contra a alternativa "dono + admin editam": a
+resposta rápida é patrimônio da equipe.
+
+### O preço da lista separada estava medido
+
+`FindService` e `ListService` filtravam por `userId`, e cada atendente só
+enxergava o que ele mesmo tinha escrito. Na **Loja Conectados (empresa 15)**,
+10 dos 11 atalhos da segunda atendente eram cópias dos da primeira — `tela`,
+`ssd`, `catalogo`, `endereço`, `conector`, `impressoes`, `musicas`,
+`peliculas`, `pedrive`, `curriculo` —, redigitados um a um porque não havia
+como ver os da colega.
+
+**Sete desses dez pares têm texto DIFERENTE.** Ou seja: a cópia não era nem
+fiel, e o que o cliente recebia dependia de quem estava no plantão.
+
+Os pares **não foram apagados**. Escolher qual fica é decisão de quem conhece
+o negócio, e por isso a tela ganhou a coluna **Criado por** — é ela que diz a
+quem perguntar antes de mexer na frase de um colega.
+
+### O `userId` sobrevive como AUTORIA, e editar não o troca
+
+O `UpdateService` gravava `userId: req.user.id` por cima do criador.
+Inofensivo enquanto cada um só via as próprias; com a lista compartilhada,
+faria a coluna "Criado por" mudar de nome a cada correção — e ela existe
+justamente para o contrário.
+
+### O `companyId` vinha da QUERY STRING
+
+`GET /quick-messages/list` lia a empresa do que o chamador mandasse. Como a
+rota só pede `isAuth`, **qualquer usuário logado de qualquer cliente do CRM
+lia as respostas rápidas de outra empresa trocando um número na URL** — com o
+preço, o endereço e a condição comercial que elas carregam. Não há como saber
+se alguém usou: a rota não logava. Hoje sai do token, como o resto do sistema.
+
+### O tempo real dessa tela NUNCA funcionou
+
+O backend emite `company-<id>-quickmessage` e a tela escutava
+`company<id>-quickemessage` — um hífen a menos e um "e" a mais. Não incomodava
+enquanto cada um via só as suas; agora é por esse evento que a resposta criada
+por um colega aparece sem F5.
+
+### A lista recarrega a cada troca de conversa
+
+`MessageInputCustom` **não é remontado** ao trocar de ticket — fica na mesma
+posição da árvore recebendo `ticketId` novo por prop. Com `[]` nas
+dependências, a lista era buscada uma vez por sessão.
+
+O gatilho é a conversa e **não um socket**: o padrão desta base faz
+`socket.disconnect()` no cleanup, e a mesma conexão serve a lista de
+atendimentos — derrubá-la a cada troca de ticket custaria muito mais do que os
+segundos de atraso que evitaria. A lista é minúscula: 23 respostas na maior
+empresa do sistema, 50 no banco inteiro.
+
+`QuickMessageController_OLD.ts` saiu: código morto que nenhum arquivo importa
+e que esta mudança deixou sem compilar.
+
+7 testes em `QuickMessageService/__tests__/RespostasDaEquipe.spec.ts`.
+
+---
+
 ## Roleta premiada: o QR do balcão vira lead no funil (2026-08-27)
 
 O cliente da loja escaneia um QR code no balcão, cai numa página pública,
@@ -3186,6 +3249,90 @@ repetido recusado pelo índice, dois giros sem cupom convivendo (o índice é
 parcial), a baixa condicional parando no limite, e os giros sobrevivendo à
 campanha apagada ainda sabendo o nome do prêmio.
 
+### A avaliação do Google antes do cadastro (2026-08-27)
+
+Interruptor por CAMPANHA, ao lado de "Pedir e-mail". Ligado, o cliente vê
+primeiro um convite para avaliar a loja no Google; o toque no botão abre o
+perfil numa aba nova e **libera o formulário no mesmo gesto**. Desligado, cai
+direto no cadastro.
+
+**Não há como verificar que a pessoa avaliou.** O Google não devolve nada a
+quem a mandou até lá — sem callback, sem webhook, sem endpoint para perguntar
+depois. Por isso o passo é de EXPERIÊNCIA e não de permissão, e o
+`GirarRoletaService` não sabe que ele existe: uma trava no servidor não
+travaria nada (bastaria chamar a rota direto) e ainda quebraria a página de
+quem estivesse com bundle antigo.
+
+Pelo mesmo motivo o "já avaliei" ficou de fora: um segundo toque encenaria uma
+conferência inexistente e custaria cadastro no balcão.
+
+**O prêmio NÃO fica condicionado à avaliação** — quem sai para o Google e não
+avalia gira do mesmo jeito, porque o formulário já está liberado quando volta.
+É de propósito: a política do Business Profile **proíbe recompensa em troca de
+avaliação**, e avaliação obtida assim pode ser removida junto com penalidade no
+perfil da loja.
+
+- **Ligado sem link não liga.** `helpers/avaliacaoDoGoogle.deveMostrarAvaliacao`
+  exige as duas coisas, e a gravação recusa com o motivo na tela. O interruptor
+  sozinho poria um botão sem destino na frente do cadastro — e, como o
+  formulário fica atrás dele, a campanha pararia de receber lead sem nada
+  dizendo por quê, com o cartaz já colado na parede. A conferência é sobre o
+  valor FINAL: na edição, ligar sem mandar link é o caso comum.
+- **O host não é restrito ao Google.** Medido nas mensagens em produção, as
+  lojas usam pelo menos três formatos — `g.page/r/<id>/review`,
+  `search.google.com/local/writereview?placeid=…` e links de mapa. Uma lista
+  fechada recusaria o quarto em silêncio. O que é barrado é `javascript:`,
+  `data:` e afins; link colado sem esquema ganha `https://`, que é como ele sai
+  do painel do Google.
+- **A rota pública devolve `googleReviewUrl` já resolvido**, e o
+  `googleReviewEnabled` cru **não sai**: a página precisa saber se HÁ passo, não
+  o estado do interruptor — assim ela não tem como ligar um passo sem destino.
+- `googleReviewEnabled` nasce FALSE: roleta no ar não ganha um passo a mais
+  entre o QR e o cadastro por causa de um deploy.
+
+16 testes em `helpers/__tests__/avaliacaoDoGoogle.spec.ts` (10) e
+`RouletteServices/__tests__/ShowPublicRouletteService.spec.ts` (6) — este
+último falha se algum campo sensível voltar a sair pela rota pública.
+
+### Escolher o FUNIL, e não só a coluna (2026-08-27)
+
+Dois seletores no modal: **Funil** e, abaixo, **Coluna do funil** filtrada por
+ele. O seletor marca qual funil é o padrão e avisa quando um está sem colunas.
+
+A campanha escolhia só a COLUNA, e o funil vinha de carona — o
+`SetTicketKanbanColumnService` carimba no ticket o funil da coluna de destino.
+Isso não cobre o caso real: a **Empresa 1** tem os funis "Principal" e
+"Roleta", e o "Roleta" — criado justamente para receber estes leads — está
+**VAZIO**. Sem coluna para escolher, não havia como apontar para lá. E o
+seletor de coluna vinha com a lista inteira, de todos os funis, sem dizer de
+qual é cada uma.
+
+- **Havendo coluna, quem manda é a coluna.** O campo novo decide sozinho só
+  quando não há coluna, e aí o ticket recebe o `pipelineId` direto — `silent`,
+  porque a lista ordena por `updatedAt` e um cliente antigo girando de novo não
+  pode pular para o topo da fila de todo mundo.
+- **A coluna tem de ser DO funil escolhido**, conferido sobre o valor FINAL.
+  Sem isso os dois campos discordam em silêncio: o lead apareceria num quadro e
+  o painel diria outro.
+- **SET NULL, nunca CASCADE.** Apagar um funil não pode levar a campanha junto:
+  o QR já está impresso. Sem funil, o lead volta ao quadro padrão. Provado no
+  banco em transação revertida.
+
+5 testes em `RouletteServices/__tests__/FunilDaRoleta.spec.ts`.
+
+### O consentimento nomeia o uso publicitário (2026-08-27)
+
+O texto padrão dizia *"seus dados não são vendidos a terceiros"* e falava só em
+WhatsApp. Enviar o telefone para um público personalizado da Meta **não é
+venda, mas É compartilhamento com terceiro para publicidade** — o texto não
+cobria isso e chegava a sugerir o contrário. Coletar dizendo uma coisa e usar
+para outra é o defeito, não a palavra escolhida.
+
+O "não vendemos" ficou, porque continua verdade e é o que a pessoa quer saber;
+o que entrou foi o uso real, com nome: anúncios na Meta e no Google, de forma
+criptografada. A roleta que já existia foi atualizada no banco no mesmo deploy
+— o texto padrão sozinho só alcança campanha nova.
+
 ---
 
 ## Painel "Ao vivo": quem está com o quê, agora (2026-08-25)
@@ -3357,6 +3504,77 @@ etiquetas já aparecem na faixa do card).
 
 13 testes em
 `services/TicketServices/__tests__/PainelAoVivoService.spec.ts`.
+
+---
+
+## Kanban — o funil da coluna, e o card que sumia (2026-08-27)
+
+Dois defeitos levantados no mesmo dia, com sintomas que enganam.
+
+### "Criei uma coluna no funil Roleta e ela apareceu no Principal"
+
+Eram DUAS causas, e nenhuma dava erro.
+
+1. **A tela nunca mandava o funil.** As duas criações de coluna do Kanban — o
+   botão "Nova coluna" e o "duplicar coluna" do menu — postavam só nome, cor e
+   `kanban: 1`. O servidor caía no funil padrão da empresa: criar dentro do
+   quadro "Roleta" punha a coluna no "Principal", e ela sumia de onde foi
+   criada. A cópia sofria o mesmo, e por isso agora ela **herda o funil da
+   ORIGINAL** — que é o que "duplicar" quer dizer.
+2. **O `findOrCreate` buscava por nome+cor em toda a empresa, sem o funil.**
+   Este é o que produziu o caso relatado: ele **DEVOLVIA a coluna homônima do
+   outro quadro**, sem criar nada. Conferido no banco no mesmo dia — não havia
+   nenhuma coluna criada, e o que voltou para a tela foi a "Suporte" que já
+   existia no Principal desde o modelo de 24/08.
+
+Isso negava um requisito óbvio: dois funis precisam poder ter "Fechado",
+"Suporte" e "Perdido", que são etapas de qualquer pipeline. O modelo de
+pipeline (`ApplyKanbanTemplateService`) já escopava por funil desde sempre; era
+só esta criação avulsa que discordava. `Tags` **não tem índice único por
+nome** — a trava era só do serviço, e isso foi provado inserindo "Suporte" nos
+dois funis dentro de uma transação revertida.
+
+A busca da etiqueta comum passou a procurar por funil **NULO** pelo mesmo
+motivo: sem isso ela casaria com uma coluna de Kanban de mesmo nome e cor.
+
+5 testes em `TagServices/__tests__/CreateService.funil.spec.ts`.
+
+### O lead que nasce fechado e sem mensagem sumia do quadro
+
+O Kanban esconde atendimento `closed` que **nunca teve uma única mensagem** —
+guarda de 2026-08-14, contra lista importada em massa (uma empresa tinha 5.986
+assim, 95,6% do quadro dela).
+
+A roleta premiada criou o caso que ela não previa: o lead nasce `closed` de
+propósito — quem preencheu um formulário não está esperando resposta — e,
+tendo só preenchido o formulário, **não tem mensagem nenhuma**. O card sumia, e
+o lojista lia isso como "a campanha não cadastrou no funil que eu selecionei".
+O ticket estava correto no banco o tempo todo, com `pipelineId` e coluna.
+
+O que separa um do outro é a INTENÇÃO, e o `pipelineId` a registra: alguém, ou
+uma campanha, pôs aquele card naquele quadro. Medido na base inteira no dia: 6
+atendimentos fechados sem mensagem, e só 1 com funil — o lead da roleta. Os
+outros 5 seguem escondidos.
+
+**A coluna ficou de fora da conta, e isso foi medido antes de subir.** Um
+`EXISTS` sobre `TicketTags` cobriria o ticket que tem coluna e não tem funil —
+existem **494** assim, legado de antes dos funis —, mas entre os fechados SEM
+mensagem, que é o único caso que a guarda decide, são **zero**. E custava dez
+vezes mais: na empresa 9 a consulta foi de **25 ms para 251 ms**, no caminho
+mais pesado do quadro. Sem ele, 23 ms. Daqui para a frente o buraco não se
+abre: quem atribui coluna é o `SetTicketKanbanColumnService`, que carimba o
+funil dela, e as 107 colunas da base têm funil.
+
+> **Ao medir isto, lembre do `showAll`.** O quadro filtra por
+> `meus OU pendentes` para quem não é admin, então um lead `closed` e sem dono
+> não aparece para atendente comum — comportamento antigo do Kanban, não
+> relacionado a esta guarda. Chamar o serviço sem `showAll: "true"` faz o card
+> sumir por outro motivo e manda a investigação para o lugar errado.
+
+5 testes em
+`TicketServices/__tests__/ListTicketsServiceKanban.leadSemMensagem.spec.ts`,
+que olham a **string que chega ao driver** — as duas quebras de SQL cru deste
+projeto não apareceram no `tsc` nem em teste com model mockado.
 
 ---
 
@@ -3758,6 +3976,98 @@ de terceiro, como já vale para o corpo de uma mensagem.
 > `anuncioDoLead.js`) devolve o anúncio da Meta quando existe e, na falta dele,
 > a origem derivada do `wa.me` — ver a seção logo abaixo. O `cardFields.ad` e o
 > ícone continuam os mesmos.
+
+---
+
+## Kanban — enviar o lead para um público da Meta (2026-08-27)
+
+Ação **"Enviar para público da Meta"** nas automações do Kanban: o card entra
+na coluna, e o contato daquele atendimento vai para um público personalizado da
+conta de anúncios, para remarketing. Por ser ação de COLUNA e não da roleta,
+serve para o lead do QR do balcão e para qualquer outro.
+
+- Regra pura: `helpers/publicoDaMeta.ts`.
+- Cliente HTTP: `services/MetaAdsServices/metaAudiencesApi.ts`.
+- Serviço: `EnviarContatoParaPublicoService.ts`, chamado pelo `case
+  "meta_audience"` do `ExecuteAutomationActionsService`.
+- Seletor: `GET /meta-ads/custom-audiences`.
+
+### O dado NUNCA sai em claro
+
+Telefone, e-mail e nome vão em **SHA-256 hexadecimal minúsculo**, como os
+Termos de Públicos Personalizados exigem. Isso não é detalhe de implementação:
+mandar cru **FUNCIONA** — a API aceita — e a violação só apareceria numa
+auditoria. Há teste que falha se qualquer valor original aparecer no payload.
+
+### A normalização precisa ser IDÊNTICA à da Meta
+
+Ela normaliza a base dela com estas mesmas regras. Divergir não dá erro: dá um
+público **VAZIO**, sem nada para explicar.
+
+| Campo | Regra |
+|---|---|
+| telefone | só dígitos, com DDI, sem `+` e sem zero à esquerda; menos de 10 dígitos é descartado |
+| e-mail | aparado e minúsculo |
+| nome | minúsculo, sem pontuação, **com o acento preservado** |
+| país | ISO de 2 letras, minúsculo (`br`) |
+
+**O acento FICA.** A doc pede minúsculas sem pontuação com os especiais em
+UTF-8 — ela não manda remover acento, e tirar de um lado só é justamente o que
+quebra o casamento. "José" continua "josé".
+
+**Campo ausente vai como string VAZIA, nunca hasheado.** O hash de `""` é a
+constante `e3b0c442…`, igual para todo mundo: mandá-lo faria milhares de leads
+dividirem o mesmo "e-mail", e a Meta trataria isso como dado de verdade.
+
+O lead só entra com telefone **ou** e-mail. Nome sozinho não identifica
+ninguém e casaria com a pessoa errada.
+
+### Três decisões mais
+
+- **O CRM não cria público.** Escolhe-se um dos que já existem na conta; criar
+  por aqui espalharia públicos órfãos numa conta que é do marketing.
+- **Nunca lança.** Roda junto de mandar template e mover card: um erro ao
+  alimentar um público de remarketing não pode derrubar o resto da automação
+  nem o movimento do card.
+- **A rota de listagem nunca dá 500** — devolve `{publicos, motivo}`. "Conecte
+  a integração", "falta `ads_management`" e "a conta não aceitou os Termos de
+  Públicos Personalizados" pedem ações diferentes, e um seletor vazio não
+  distingue nenhuma. A conta VINCULADA vem antes da credencial da empresa, a
+  mesma ordem do `SendTicketConversionService` — a credencial pode ser de outra
+  empresa (a Destaque-se rodando anúncios para o cliente).
+
+### Provado contra a Graph API de verdade (2026-08-27)
+
+Público de teste criado na conta **CA 01 - Destaque-se**
+(`act_341805481172653`), um contato enviado pelo caminho real do CRM, e o
+público apagado em seguida. A Meta respondeu:
+
+```json
+{"num_received":1,"num_invalid_entries":0}
+```
+
+**O zero é a prova.** Hash mal normalizado não dá erro: entra em
+`num_invalid_entries` e o público fica vazio sem ninguém saber por quê.
+
+Estado da conta no dia, para não procurar no lugar errado depois:
+`ads_management` concedido, `custom_audience_tos: 1` (os Termos aceitos — é a
+trava que normalmente barra), 40 públicos visíveis.
+
+### O que vigiar
+
+- **Público abaixo de ~100 pessoas a Meta praticamente não entrega.** Foi por
+  isso que a decisão (do Fabio, 2026-08-27) foi **um público por empresa**, e
+  não um por campanha: uma roleta de balcão gera dezenas de leads, e fragmentar
+  deixaria todos pequenos demais para usar.
+- **O consentimento da origem tem de cobrir isto.** O texto da roleta foi
+  reescrito no mesmo dia — ver a seção dela. Origem nova que passe a alimentar
+  público precisa da mesma revisão.
+- Contato do **Instagram** cai aqui com um IGSID de 17 dígitos no lugar do
+  telefone: passa no comprimento mínimo e vira um hash que não casa com
+  ninguém. Não faz mal, mas também não conta como lead alcançado.
+
+20 testes em `helpers/__tests__/publicoDaMeta.spec.ts` (12) e
+`MetaAdsServices/__tests__/EnviarContatoParaPublicoService.spec.ts` (8).
 
 ---
 
