@@ -21,7 +21,8 @@ jest.mock("../../../models/Tag", () => ({
 }));
 jest.mock("../../PipelineServices/ResolverPipelineService", () => ({
   __esModule: true,
-  pipelinePadrao: jest.fn(async () => ({ id: 6 }))
+  pipelinePadrao: jest.fn(async () => ({ id: 6 })),
+  garantirPipelinePadrao: jest.fn(async () => ({ id: 6 }))
 }));
 
 import CreateService from "../CreateService";

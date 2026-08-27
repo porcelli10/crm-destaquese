@@ -1,6 +1,7 @@
 import AppError from "../../errors/AppError";
 import Tag from "../../models/Tag";
-import { pipelinePadrao } from "../PipelineServices/ResolverPipelineService";
+import Pipeline from "../../models/Pipeline";
+import { garantirPipelinePadrao } from "../PipelineServices/ResolverPipelineService";
 import {
   acharModelo,
   nomeComparavel,
@@ -55,8 +56,24 @@ const ApplyKanbanTemplateService = async ({
    * pular "Fechado" no funil novo porque o funil de vendas já tem uma — e o
    * quadro nasceria incompleto, sem dizer por quê.
    */
-  const funil = pipelineId || (await pipelinePadrao(companyId))?.id || null;
-  if (!funil) throw new AppError("ERR_PIPELINE_NOT_FOUND", 404);
+  /*
+   * Funil escolhido é CONFERIDO contra a empresa; sem escolha, o padrão é
+   * criado se ainda não existir — ver `garantirPipelinePadrao`. Sem a
+   * conferência, um id de outra empresa criaria as colunas apontando para o
+   * funil dela: elas não apareceriam em quadro nenhum, e o modelo diria que
+   * aplicou.
+   */
+  let funil: number;
+
+  if (pipelineId) {
+    const escolhido = await Pipeline.findOne({
+      where: { id: pipelineId, companyId }
+    });
+    if (!escolhido) throw new AppError("ERR_PIPELINE_NOT_FOUND", 404);
+    funil = escolhido.id;
+  } else {
+    funil = (await garantirPipelinePadrao(companyId)).id;
+  }
 
   const existentes = await Tag.findAll({
     where: { companyId, kanban: 1, pipelineId: funil },

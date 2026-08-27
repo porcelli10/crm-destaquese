@@ -34,6 +34,49 @@ export const pipelinePadrao = async (
   });
 
 /**
+ * O funil padrão, CRIANDO-O se a empresa ainda não tem nenhum.
+ *
+ * A distinção com `pipelinePadrao` é de intenção, não de conveniência:
+ * LER qual é o funil continua não criando nada — abrir o Kanban numa empresa
+ * que não usa o recurso não pode fazer nascer um 'Principal'. Mas CRIAR uma
+ * coluna, à mão ou por modelo, é um ato explícito de uma pessoa, e a coluna
+ * não existe fora de um funil: materializá-lo ali é parte do ato, não efeito
+ * colateral.
+ *
+ * Sem isto, as 7 empresas que nunca montaram quadro (medido em 2026-08-27:
+ * 11, 14, 22, 26, 27, 28 e 29 — todas com ZERO coluna) ficavam sem saída, e
+ * das duas maneiras: 'Usar um modelo' respondia `ERR_PIPELINE_NOT_FOUND`, e
+ * criar coluna à mão gravava `pipelineId` nulo — que, por definição do
+ * `KanbanListService`, não aparece em quadro nenhum. O segundo é o pior:
+ * falha calada, com a pessoa achando que a coluna se perdeu.
+ *
+ * A migração de 2026-08-26 semeou o 'Principal' só onde já havia coluna de
+ * Kanban — o que deixou de fora exatamente o público do botão de modelos: a
+ * empresa nova, de quadro vazio.
+ *
+ * O nome é o MESMO da migração ('Principal'), senão a empresa nova teria um
+ * funil chamado diferente do de todas as outras, sem motivo que alguém
+ * consiga explicar depois.
+ *
+ * Quem GARANTE que não nascem dois é o índice único `(companyId, name)` —
+ * `findOrCreate` sozinho tem janela entre a leitura e a escrita, e dois
+ * cliques no mesmo segundo passariam os dois.
+ */
+export const garantirPipelinePadrao = async (
+  companyId: number
+): Promise<Pipeline> => {
+  const existente = await pipelinePadrao(companyId);
+  if (existente) return existente;
+
+  const [funil] = await Pipeline.findOrCreate({
+    where: { companyId, name: "Principal" },
+    defaults: { companyId, name: "Principal", position: 0 } as any
+  });
+
+  return funil;
+};
+
+/**
  * O id do funil de um card.
  *
  * **Nulo em `Tickets.pipelineId` quer dizer "o padrão da empresa", nunca

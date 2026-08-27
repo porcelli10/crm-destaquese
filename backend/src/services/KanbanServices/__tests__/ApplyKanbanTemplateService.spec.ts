@@ -4,18 +4,32 @@ jest.mock("../../../models/Tag", () => ({
   default: { findAll: jest.fn(), create: jest.fn() }
 }));
 
+// Funil escolhido explicitamente é conferido contra a empresa antes de valer.
+// O mock devolve o próprio id pedido: o que os testes daqui medem é o
+// isolamento entre funis, não a conferência de dono — essa tem teste próprio.
+jest.mock("../../../models/Pipeline", () => ({
+  __esModule: true,
+  default: {
+    findOne: jest.fn(async ({ where }: any) => ({ id: where.id })),
+    findOrCreate: jest.fn()
+  }
+}));
+
 // O modelo é aplicado a UM funil, e sem escolha explícita o serviço pergunta
 // qual é o padrão da empresa. Sem este mock os testes morreriam no Sequelize
 // real, num ponto que não tem nada a ver com o que eles medem.
 jest.mock("../../PipelineServices/ResolverPipelineService", () => ({
   __esModule: true,
-  pipelinePadrao: jest.fn(async () => ({ id: 77 }))
+  pipelinePadrao: jest.fn(async () => ({ id: 77 })),
+  garantirPipelinePadrao: jest.fn(async () => ({ id: 77 }))
 }));
 
 import ApplyKanbanTemplateService from "../ApplyKanbanTemplateService";
 import { listarModelos, acharModelo } from "../kanbanTemplates";
 import Tag from "../../../models/Tag";
 import AppError from "../../../errors/AppError";
+import Pipeline from "../../../models/Pipeline";
+import { garantirPipelinePadrao } from "../../PipelineServices/ResolverPipelineService";
 
 const mock = (fn: any) => fn as jest.Mock;
 
@@ -306,5 +320,51 @@ describe("isolamento entre funis", () => {
     const criadas = mock(Tag.create).mock.calls.map(c => c[0]);
     expect(criadas.length).toBeGreaterThan(0);
     criadas.forEach(coluna => expect(coluna.pipelineId).toBe(42));
+  });
+});
+
+/*
+ * O botão "Usar um modelo" existe para o quadro VAZIO — e era exatamente aí
+ * que ele falhava: a migração de 2026-08-26 semeou o funil "Principal" só nas
+ * empresas que já tinham coluna de Kanban, então as 7 de quadro vazio (medido
+ * em 2026-08-27: 11, 14, 22, 26, 27, 28 e 29) recebiam ERR_PIPELINE_NOT_FOUND.
+ * O recurso não funcionava para 100% do público dele.
+ */
+describe("empresa que ainda não tem funil", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+  });
+
+  it("cria o funil padrão em vez de recusar com 404", async () => {
+    mock(Tag.findAll).mockResolvedValue([]);
+
+    const resultado = await ApplyKanbanTemplateService({
+      templateId: MODELO,
+      companyId: COMPANY
+    });
+
+    expect(garantirPipelinePadrao).toHaveBeenCalledWith(COMPANY);
+    expect(resultado.criadas.length).toBeGreaterThan(0);
+    // Sem `pipelineId` escolhido, nada é conferido contra a empresa: não há id
+    // vindo de fora para desconfiar.
+    expect(mock(Pipeline.findOne)).not.toHaveBeenCalled();
+  });
+
+  it("recusa funil que não é da empresa", async () => {
+    mock(Tag.findAll).mockResolvedValue([]);
+    mock(Pipeline.findOne).mockResolvedValueOnce(null);
+
+    const erro = await ApplyKanbanTemplateService({
+      templateId: MODELO,
+      companyId: COMPANY,
+      pipelineId: 999
+    }).catch(e => e);
+
+    // `toThrow(AppError)` não funciona neste projeto: o AppError não estende
+    // Error e o jest relata "did not throw". Ver o CLAUDE.md.
+    expect(erro).toBeInstanceOf(AppError);
+    expect(erro.message).toBe("ERR_PIPELINE_NOT_FOUND");
+    // E nada é criado no funil de outra empresa.
+    expect(mock(Tag.create)).not.toHaveBeenCalled();
   });
 });

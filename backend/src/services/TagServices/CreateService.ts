@@ -2,7 +2,7 @@ import * as Yup from "yup";
 
 import AppError from "../../errors/AppError";
 import Tag from "../../models/Tag";
-import { pipelinePadrao } from "../PipelineServices/ResolverPipelineService";
+import { garantirPipelinePadrao } from "../PipelineServices/ResolverPipelineService";
 
 interface Request {
   name: string;
@@ -40,7 +40,7 @@ const CreateService = async ({
    */
   const funil =
     Number(kanban) === 1
-      ? pipelineId || (await pipelinePadrao(companyId))?.id || null
+      ? pipelineId || (await garantirPipelinePadrao(companyId)).id
       : null;
 
   /*
