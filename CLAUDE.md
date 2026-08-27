@@ -4681,6 +4681,35 @@ branco colada na mensagem, pior do que nada.
   passar por `AplicarReacao` — e o comentário lá diz isso, para ninguém achar
   que o balão ainda é o comportamento.
 
+### O histórico foi limpo, e o texto das reações antigas não voltou
+
+As 504 mensagens antigas guardavam o EMOJI e não o `message_id` — o payload
+nunca é persistido. Dava para apagar, não para recolar na mensagem certa.
+
+Feito em 2026-08-27, por decisão do Fabio: **504 mensagens e 70 cards**.
+
+- **Exportado antes** (`/root/backups/lixo-reacoes-*.csv`), então é reversível.
+- **O padrão é ancorado nas duas pontas** (`^Reagiu com .{1,12}$`). Conferido
+  antes de apagar: as 504 não tinham mídia, não citavam ninguém e não eram
+  citadas por ninguém — não havia informação a perder. Sem a âncora, um
+  `LIKE` aberto pegaria qualquer coisa que o parser venha a escrever no futuro.
+- **O card não pode ficar com o texto no lugar do balão.** Corrigir só as
+  mensagens tiraria a linha da conversa e a deixaria na lista de atendimentos —
+  some do lugar onde dava para entender e fica no lugar onde não dá.
+- **`Tickets.updatedAt` não foi tocado**, e isso foi conferido linha a linha
+  (70 intactos, 0 mexidos): a lista ordena por ele, e mexer faria 70 conversas
+  pularem para o topo da fila de todo mundo. `UPDATE` cru no Postgres não
+  escreve nessa coluna, e a tabela não tem trigger nenhuma — medido de novo
+  antes de executar.
+- **10 cards ficaram com a prévia VAZIA, e isso é o certo**: neles a última
+  mensagem é mídia sem legenda, a mesma convenção dos 153 cards em branco por
+  áudio recebido.
+- Tudo numa transação, com um ensaio idêntico terminado em `ROLLBACK` antes.
+
+Provado com tráfego real logo depois: **6 reações** entraram pelo caminho novo
+nos primeiros minutos (4 do cliente, 2 do celular da loja), e **nenhuma**
+mensagem "Reagiu com" voltou a ser criada.
+
 10 testes em `services/WABAServices/__tests__/AplicarReacao.spec.ts`.
 
 Schema provado contra a produção em transação revertida: os dois lados
