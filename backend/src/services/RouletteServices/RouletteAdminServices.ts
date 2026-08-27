@@ -8,6 +8,7 @@ import Roulette from "../../models/Roulette";
 import RoulettePrize from "../../models/RoulettePrize";
 import RouletteSpin from "../../models/RouletteSpin";
 import Tag from "../../models/Tag";
+import Pipeline from "../../models/Pipeline";
 import Whatsapp from "../../models/Whatsapp";
 import { normalizarCodigoDeCupom } from "../../helpers/codigoDeCupom";
 
@@ -34,6 +35,7 @@ interface DadosDaRoleta {
   googleReviewUrl?: string | null;
   cooldownHours?: number | null;
   couponValidityDays?: number | null;
+  pipelineId?: number | null;
   tagId?: number | null;
   whatsappId?: number | null;
   active?: boolean;
@@ -81,11 +83,30 @@ const conferirVinculos = async (
   dados: DadosDaRoleta,
   companyId: number
 ): Promise<void> => {
+  if (dados.pipelineId) {
+    const funil = await Pipeline.findOne({
+      where: { id: dados.pipelineId, companyId }
+    });
+    if (!funil) throw new AppError("ERR_ROULETTE_PIPELINE_INVALID", 400);
+  }
+
   if (dados.tagId) {
     const tag = await Tag.findOne({
       where: { id: dados.tagId, companyId, kanban: 1 }
     });
     if (!tag) throw new AppError("ERR_ROULETTE_TAG_INVALID", 400);
+
+    /*
+     * A coluna tem de ser DO funil escolhido.
+     *
+     * Sem esta conferência os dois campos podem discordar, e a discordância é
+     * silenciosa: quem manda no card é a coluna (`SetTicketKanbanColumnService`
+     * carimba o funil dela), então o lead apareceria num quadro e o painel
+     * diria outro. O admin só descobriria procurando o card no lugar errado.
+     */
+    if (dados.pipelineId && tag.pipelineId !== dados.pipelineId) {
+      throw new AppError("ERR_ROULETTE_TAG_OTHER_PIPELINE", 400);
+    }
   }
 
   if (dados.whatsappId) {
@@ -162,6 +183,7 @@ export const CreateRouletteService = async (
     googleReviewUrl: normalizarUrlDeAvaliacao(dados.googleReviewUrl),
     cooldownHours: dados.cooldownHours ?? null,
     couponValidityDays: dados.couponValidityDays ?? null,
+    pipelineId: dados.pipelineId ?? null,
     tagId: dados.tagId ?? null,
     whatsappId: dados.whatsappId ?? null,
     active: dados.active ?? true,
@@ -256,6 +278,20 @@ export const UpdateRouletteService = async (
 ): Promise<Roulette> => {
   const roleta = await ShowRouletteService(id, companyId);
 
+  /*
+   * Os vínculos são conferidos sobre o valor FINAL, não sobre o que veio na
+   * requisição: a tela manda só o que mudou, e trocar a coluna sem mandar o
+   * funil é o caso comum — exatamente aquele em que os dois passariam a
+   * discordar sem ninguém ver.
+   */
+  const vinculosFinais = {
+    pipelineId:
+      dados.pipelineId === undefined ? roleta.pipelineId : dados.pipelineId,
+    tagId: dados.tagId === undefined ? roleta.tagId : dados.tagId,
+    whatsappId:
+      dados.whatsappId === undefined ? roleta.whatsappId : dados.whatsappId
+  };
+
   if (dados.prizes) conferirFatias(dados.prizes);
   conferirAvaliacao(
     dados.googleReviewEnabled ?? roleta.googleReviewEnabled,
@@ -263,7 +299,7 @@ export const UpdateRouletteService = async (
       ? roleta.googleReviewUrl
       : dados.googleReviewUrl
   );
-  await conferirVinculos(dados, companyId);
+  await conferirVinculos(vinculosFinais, companyId);
 
   /*
    * O `token` NÃO é regravável por aqui, e isso não é esquecimento: ele está
@@ -293,6 +329,8 @@ export const UpdateRouletteService = async (
       dados.couponValidityDays === undefined
         ? roleta.couponValidityDays
         : dados.couponValidityDays,
+    pipelineId:
+      dados.pipelineId === undefined ? roleta.pipelineId : dados.pipelineId,
     tagId: dados.tagId === undefined ? roleta.tagId : dados.tagId,
     whatsappId:
       dados.whatsappId === undefined ? roleta.whatsappId : dados.whatsappId,

@@ -325,12 +325,33 @@ const GirarRoletaService = async ({
 
       if (ticketId && roleta.tagId) {
         // A implementação ÚNICA de trocar de coluna. Uma escrita direta em
-        // `TicketTag` deixaria o card em duas colunas e sem funil.
+        // `TicketTag` deixaria o card em duas colunas e sem funil — e é ela
+        // que carimba o `pipelineId` da coluna de destino, por isso o funil da
+        // roleta não precisa ser aplicado quando há coluna.
         await SetTicketKanbanColumnService({
           ticketId,
           tagId: roleta.tagId,
           companyId: roleta.companyId
         });
+      } else if (ticketId && roleta.pipelineId) {
+        /*
+         * Funil escolhido SEM coluna: o card nasce na raia padrão daquele
+         * quadro.
+         *
+         * É o caso que motivou o campo — a Empresa 1 tem um funil "Roleta" sem
+         * nenhuma coluna, criado justamente para receber estes leads. Sem isto
+         * o ticket ficaria com `pipelineId` nulo, que o Kanban lê como "o
+         * quadro padrão da empresa": o lead apareceria no funil errado.
+         *
+         * `silent` porque a lista de atendimentos ordena por `updatedAt`, e um
+         * cliente antigo girando a roleta não pode fazer a conversa dele pular
+         * para o topo da fila de todo mundo — a mesma razão que faz o ticket
+         * existente ser reaproveitado sem nada ser tocado.
+         */
+        await Ticket.update(
+          { pipelineId: roleta.pipelineId },
+          { where: { id: ticketId }, silent: true }
+        );
       }
     }
 

@@ -15,6 +15,7 @@ import {
 } from "sequelize-typescript";
 import Company from "./Company";
 import Tag from "./Tag";
+import Pipeline from "./Pipeline";
 import Whatsapp from "./Whatsapp";
 import RoulettePrize from "./RoulettePrize";
 
@@ -64,6 +65,29 @@ class Roulette extends Model<Roulette> {
 
   @BelongsTo(() => Tag, "tagId")
   tag: Tag;
+
+  /**
+   * Para qual FUNIL o lead vai.
+   *
+   * A `tagId` acima escolhe a COLUNA, e a coluna já carrega o funil dela — mas
+   * isso não cobre o funil VAZIO, que é o caso real: a Empresa 1 criou um
+   * funil "Roleta" sem nenhuma coluna, exatamente para receber estes leads.
+   * Sem coluna para escolher, não havia como apontar para ele.
+   *
+   * Havendo coluna, quem manda é a coluna — `SetTicketKanbanColumnService` é a
+   * implementação única de trocar de coluna e carimba o funil dela. Este campo
+   * decide sozinho só quando não há coluna, e aí o card nasce na raia padrão
+   * do quadro escolhido.
+   *
+   * Nulo = o quadro padrão da empresa, que é como sempre foi.
+   */
+  @ForeignKey(() => Pipeline)
+  @AllowNull(true)
+  @Column
+  pipelineId: number | null;
+
+  @BelongsTo(() => Pipeline, "pipelineId")
+  pipeline: Pipeline;
 
   /**
    * Por qual número o cliente resgata — o `wa.me` do botão e a conexão em que

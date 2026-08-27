@@ -1625,6 +1625,9 @@ const messages = {
         },
       },
       backendErrors: {
+        ERR_ROULETTE_PIPELINE_INVALID: "Escolha um funil desta empresa.",
+        ERR_ROULETTE_TAG_OTHER_PIPELINE:
+            "A coluna escolhida é de outro funil. Escolha uma coluna do funil selecionado.",
         ERR_ROULETTE_REVIEW_URL_INVALID:
             "Confira o link de avaliação do Google: ele precisa ser um endereço válido.",
         ERR_INTERNAL_SERVER_ERROR:

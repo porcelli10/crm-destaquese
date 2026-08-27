@@ -97,6 +97,7 @@ const VAZIO = {
   googleReviewUrl: "",
   cooldownHours: "",
   couponValidityDays: 30,
+  pipelineId: "",
   tagId: "",
   whatsappId: "",
   active: true,
@@ -108,6 +109,7 @@ const RouletteModal = ({ open, onClose, rouletteId, onSaved }) => {
   const [dados, setDados] = useState(VAZIO);
   const [fatias, setFatias] = useState(FATIAS_SUGERIDAS);
   const [colunas, setColunas] = useState([]);
+  const [funis, setFunis] = useState([]);
 
   /*
    * As conexões saem do CONTEXTO, que o `WhatsAppsProvider` já carregou uma
@@ -120,6 +122,28 @@ const RouletteModal = ({ open, onClose, rouletteId, onSaved }) => {
 
   const campo = (chave) => (e) =>
     setDados((atual) => ({ ...atual, [chave]: e.target.value }));
+
+  /*
+   * As colunas do funil escolhido — e só elas.
+   *
+   * Antes a lista vinha inteira, de todos os funis, sem dizer de qual é cada
+   * uma: numa empresa com dois quadros usando "Fechado" ou "Suporte", o admin
+   * escolhia às cegas e só descobria o erro procurando o card no lugar errado.
+   *
+   * Sem funil escolhido valem as colunas do PADRÃO, que é para onde o lead vai
+   * de fato quando ninguém escolhe nada — a mesma régua do `ListTicketsService
+   * Kanban`. O `isDefault` vem calculado do servidor, e não guardado, para os
+   * dois lados não discordarem sobre quem é o padrão.
+   */
+  const funilEfetivo =
+    dados.pipelineId || funis.find((f) => f.isDefault)?.id || null;
+
+  const colunasDoFunil = funilEfetivo
+    ? colunas.filter((c) => String(c.pipelineId || "") === String(funilEfetivo))
+    : // Empresa sem nenhum funil cadastrado: cai no comportamento de antes de
+      // os funis existirem, com a lista inteira.
+      colunas;
+
 
   useEffect(() => {
     if (!open) return;
@@ -135,6 +159,15 @@ const RouletteModal = ({ open, onClose, rouletteId, onSaved }) => {
         toastError(err);
       }
 
+      try {
+        const { data: pipelines } = await api.get("/pipelines");
+        setFunis(pipelines || []);
+      } catch (err) {
+        // O seletor de funil é acessório: sem ele a campanha cai no quadro
+        // padrão da empresa, que é o comportamento de antes de existirem
+        // funis. Derrubar o modal inteiro por causa dele seria pior.
+        setFunis([]);
+      }
     })();
   }, [open]);
 
@@ -169,6 +202,7 @@ const RouletteModal = ({ open, onClose, rouletteId, onSaved }) => {
             data.couponValidityDays === null
               ? ""
               : String(data.couponValidityDays),
+          pipelineId: data.pipelineId || "",
           tagId: data.tagId || "",
           whatsappId: data.whatsappId || "",
           active: !!data.active,
@@ -212,6 +246,7 @@ const RouletteModal = ({ open, onClose, rouletteId, onSaved }) => {
         cooldownHours: dados.cooldownHours === "" ? null : Number(dados.cooldownHours),
         couponValidityDays:
           dados.couponValidityDays === "" ? null : Number(dados.couponValidityDays),
+        pipelineId: dados.pipelineId || null,
         tagId: dados.tagId || null,
         whatsappId: dados.whatsappId || null,
         prizes: fatias.map((f) => ({
@@ -481,6 +516,53 @@ const RouletteModal = ({ open, onClose, rouletteId, onSaved }) => {
         <div className={classes.linha}>
           <TextField
             select
+            label="Funil"
+            variant="outlined"
+            size="small"
+            fullWidth
+            value={dados.pipelineId}
+            onChange={(e) => {
+              const funil = e.target.value;
+              setDados((a) => ({
+                ...a,
+                pipelineId: funil,
+                /*
+                 * Trocar de funil solta a coluna que não é dele.
+                 *
+                 * Mantê-la deixaria os dois campos discordando, e a
+                 * discordância é silenciosa: quem manda no card é a coluna, e
+                 * o lead apareceria num quadro com o painel dizendo outro. O
+                 * servidor recusa esse par, mas descobrir isso só no Salvar
+                 * seria trabalho jogado fora.
+                 */
+                tagId:
+                  a.tagId &&
+                  colunas.some(
+                    (c) => String(c.id) === String(a.tagId) &&
+                      String(c.pipelineId || "") === String(funil || "")
+                  )
+                    ? a.tagId
+                    : "",
+              }));
+            }}
+          >
+            <MenuItem value="">Funil padrão da empresa</MenuItem>
+            {funis.map((f) => (
+              <MenuItem key={f.id} value={f.id}>
+                {f.name}
+                {f.isDefault ? " (padrão)" : ""}
+                {/*
+                  Dizer que o funil não tem coluna evita a pergunta seguinte:
+                  foi assim que a Empresa 1 criou um funil "Roleta" vazio e
+                  ficou sem entender por que não aparecia coluna para escolher.
+                */}
+                {f.columns === 0 ? " — sem colunas" : ""}
+              </MenuItem>
+            ))}
+          </TextField>
+
+          <TextField
+            select
             label="Coluna do funil"
             variant="outlined"
             size="small"
@@ -488,8 +570,12 @@ const RouletteModal = ({ open, onClose, rouletteId, onSaved }) => {
             value={dados.tagId}
             onChange={campo("tagId")}
           >
-            <MenuItem value="">Nenhuma (raia padrão do quadro)</MenuItem>
-            {colunas.map((c) => (
+            <MenuItem value="">
+              {dados.pipelineId
+                ? "Nenhuma (primeira raia deste funil)"
+                : "Nenhuma (raia padrão do quadro)"}
+            </MenuItem>
+            {colunasDoFunil.map((c) => (
               <MenuItem key={c.id} value={c.id}>
                 {c.name}
               </MenuItem>

@@ -1596,6 +1596,8 @@ const messages = {
 				},
 			},
 			backendErrors: {
+				ERR_ROULETTE_PIPELINE_INVALID: "Choose a pipeline from this company.",
+				ERR_ROULETTE_TAG_OTHER_PIPELINE: "That column belongs to another pipeline. Pick a column from the selected one.",
 				ERR_ROULETTE_REVIEW_URL_INVALID: "Check the Google review link: it must be a valid address.",
 				ERR_INTERNAL_SERVER_ERROR: "An unexpected error occurred. Please try again later",
 				ERR_NO_OTHER_WHATSAPP: "There must be at least one default WhatsApp.",

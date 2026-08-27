@@ -1561,6 +1561,8 @@ const messages = {
         },
       },
       backendErrors: {
+        ERR_ROULETTE_PIPELINE_INVALID: "Elija un embudo de esta empresa.",
+        ERR_ROULETTE_TAG_OTHER_PIPELINE: "La columna elegida es de otro embudo. Elija una columna del embudo seleccionado.",
         ERR_ROULETTE_REVIEW_URL_INVALID: "Revise el enlace de evaluación de Google: debe ser una dirección válida.",
         ERR_INTERNAL_SERVER_ERROR: "Ocurrió un error inesperado. Por favor, intente nuevamente más tarde",
         ERR_NO_OTHER_WHATSAPP: "Debe haber al menos un WhatsApp predeterminado.",
