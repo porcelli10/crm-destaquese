@@ -13,9 +13,9 @@ import { SocketContext } from "../../context/Socket/SocketContext";
  * até alguém recarregar — afirmando um bloqueio que já não existe.
  *
  * Mora num hook porque DOIS lugares precisam do mesmo valor: o selo de contagem
- * (`ConversationWindow`) e a bolinha do cabeçalho (`JanelaDaConversaDot`). Com
- * duas implementações, uma se atualizaria e a outra não — e as duas ficam na
- * mesma tela, uma acima da outra.
+ * dentro da conversa (`ConversationWindow`) e a bolinha do card da lista
+ * (`JanelaDaConversaDot`). Com duas implementações, uma se atualizaria e a
+ * outra não — e as duas ficam na mesma tela, lado a lado.
  */
 const useBaseDaJanela = (ticket, { acompanharSocket = true } = {}) => {
   const socketManager = useContext(SocketContext);

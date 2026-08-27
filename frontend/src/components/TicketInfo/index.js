@@ -5,7 +5,6 @@ import { makeStyles } from "@material-ui/core/styles";
 
 import { i18n } from "../../translate/i18n";
 import UserAvatar from "../UserAvatar";
-import JanelaDaConversaDot from "../JanelaDaConversaDot";
 
 const useStyles = makeStyles(theme => ({
 	// O atendente vem junto do nome dele, na linha de baixo: quem olha o topo
@@ -16,20 +15,6 @@ const useStyles = makeStyles(theme => ({
 		alignItems: "center",
 		gap: 6,
 		minWidth: 0,
-	},
-	// O nome do contato e a bolinha da janela na MESMA linha: o estado da
-	// janela é a primeira coisa que decide se dá para responder, e no cabeçalho
-	// ele fica à vista com a conversa rolando.
-	titulo: {
-		display: "flex",
-		alignItems: "center",
-		gap: 8,
-		minWidth: 0,
-	},
-	nome: {
-		overflow: "hidden",
-		textOverflow: "ellipsis",
-		whiteSpace: "nowrap",
 	},
 }));
 
@@ -73,12 +58,7 @@ const TicketInfo = ({ contact, ticket, onClick }) => {
 			titleTypographyProps={{ noWrap: true }}
 			subheaderTypographyProps={{ noWrap: true, component: "div" }}
 			avatar={<Avatar src={contact.profilePicUrl} alt="contact_image" />}
-			title={
-				<span className={classes.titulo}>
-					<span className={classes.nome}>{`${contactName} #${ticket.id}`}</span>
-					<JanelaDaConversaDot ticket={ticket} />
-				</span>
-			}
+			title={`${contactName} #${ticket.id}`}
 			subheader={
 				user && (
 					<span className={classes.atendente}>

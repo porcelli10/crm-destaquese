@@ -20,8 +20,8 @@ const useStyles = makeStyles((theme) => ({
     height: 10,
     borderRadius: "50%",
     flexShrink: 0,
-    // O anel usa a superfície do tema, não branco fixo: sobre o cabeçalho
-    // escuro um pingo claro apareceria em volta da bolinha.
+    // O anel usa a superfície do tema, não branco fixo: no modo escuro um
+    // pingo claro apareceria em volta da bolinha.
     boxShadow: `0 0 0 2px ${theme.palette.superficie}`,
   },
   aberta: { backgroundColor: green[600] },
@@ -31,8 +31,13 @@ const useStyles = makeStyles((theme) => ({
 
 /**
  * O estado da janela de 24h, em uma bolinha — a mesma leitura do fio lateral
- * dos cards do Painel Ao Vivo, trazida para o cabeçalho da conversa e para o
- * card da lista de atendimentos.
+ * dos cards do Painel Ao Vivo, trazida para o card da lista de atendimentos.
+ *
+ * Ela esteve também no cabeçalho da conversa, ao lado do nome do contato, e
+ * SAIU por decisão do Fabio em 2026-08-27: dentro do atendimento já existe o
+ * selo de contagem regressiva (`ConversationWindow`), que diz a mesma coisa com
+ * o número à vista. Na lista ela não tem substituto — é o que faz alguém abrir
+ * uma conversa em vez de outra sem entrar em nenhuma.
  *
  * As cores e os limiares saem de `helpers/janelaDeConversa`, que é a régua
  * única: o painel e o selo de contagem leem dela também. Duas réguas fariam a
@@ -64,9 +69,10 @@ const JanelaDaConversaDot = ({ ticket, semSocket = false }) => {
    * vermelha — afirmando um bloqueio que já não existe.
    *
    * Na LISTA quem escuta é o reducer de `TicketsListCustom`, uma vez para os
-   * 40 cards, e o valor chega pronto na prop. Daí o `semSocket`: 40 bolinhas
-   * assinando o mesmo evento fariam cada mensagem acordar as 40 para que uma
-   * respondesse.
+   * 40 cards, e o valor chega pronto na prop. Daí o `semSocket`, que hoje é o
+   * único caminho usado: 40 bolinhas assinando o mesmo evento fariam cada
+   * mensagem acordar as 40 para que uma respondesse. A assinatura própria fica
+   * para quem montar UMA bolinha numa conversa aberta, como o cabeçalho fazia.
    */
   const baseAt = useBaseDaJanela(ticket, { acompanharSocket: !semSocket });
 
