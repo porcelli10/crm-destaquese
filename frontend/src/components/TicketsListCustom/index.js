@@ -111,12 +111,24 @@ const reducer = (state, action) => {
     return [...state];
   }
 
+  /*
+   * MESCLA, nunca substitui — nos dois reducers abaixo.
+   *
+   * O ticket que chega pelo socket vem do model cru, e o card mostra coisas que
+   * NÃO são colunas: as etiquetas e o `lastInboundAt` da janela de 24h saem de
+   * consultas à parte no `ListTicketsService`, por `setDataValue`.
+   * Substituindo, a primeira mensagem que chegasse apagava as duas do card —
+   * e elas só voltavam no recarregamento da lista.
+   *
+   * É o mesmo defeito que a lista de MENSAGENS tinha, e pela mesma razão: um
+   * reducer que confia no payload ser completo quando ele nunca é.
+   */
   if (action.type === "UPDATE_TICKET") {
     const ticket = action.payload;
 
     const ticketIndex = state.findIndex((t) => t.id === ticket.id);
     if (ticketIndex !== -1) {
-      state[ticketIndex] = ticket;
+      state[ticketIndex] = { ...state[ticketIndex], ...ticket };
     } else {
       state.unshift(ticket);
     }
@@ -129,7 +141,7 @@ const reducer = (state, action) => {
 
     const ticketIndex = state.findIndex((t) => t.id === ticket.id);
     if (ticketIndex !== -1) {
-      state[ticketIndex] = ticket;
+      state[ticketIndex] = { ...state[ticketIndex], ...ticket };
       state.unshift(state.splice(ticketIndex, 1)[0]);
     } else {
       state.unshift(ticket);
@@ -366,9 +378,20 @@ const TicketsListCustom = (props) => {
       if (!pertenceAoFiltroDeConexao(data.ticket)) return;
 
       if (data.action === "create" && shouldUpdateTicket(data.ticket) && ( status === undefined || data.ticket.status === status)) {
+        /*
+         * Mensagem do CLIENTE reinicia a janela de 24h, e é esta a única
+         * chance de saber disso sem consultar o servidor: o `lastInboundAt`
+         * não é coluna do ticket, e o payload do socket não o traz.
+         *
+         * Derivar aqui evita que cada um dos 40 cards da lista assine o socket
+         * por conta própria para descobrir a mesma coisa.
+         */
         dispatch({
           type: "UPDATE_TICKET_UNREAD_MESSAGES",
-          payload: data.ticket,
+          payload:
+            data.message?.fromMe === false && data.message?.createdAt
+              ? { ...data.ticket, lastInboundAt: data.message.createdAt }
+              : data.ticket,
         });
       }
     });

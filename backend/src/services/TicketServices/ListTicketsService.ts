@@ -11,6 +11,7 @@ import Tag from "../../models/Tag";
 import TicketTag from "../../models/TicketTag";
 import { intersection } from "lodash";
 import Whatsapp from "../../models/Whatsapp";
+import { canalTemJanela } from "../../helpers/janelaDeConversa";
 
 interface Request {
   searchParam?: string;
@@ -102,7 +103,11 @@ const ListTicketsService = async ({
     {
       model: Whatsapp,
       as: "whatsapp",
-      attributes: ["name"]
+      // `channel` porque a bolinha da janela de 24h só faz sentido no canal
+      // oficial: nos outros não há janela, e um indicador ali afirmaria um
+      // bloqueio que não existe. Campo curto, num `belongsTo` — não passa
+      // perto da armadilha de paginação do `belongsToMany` das etiquetas.
+      attributes: ["id", "name", "channel"]
     },
   ];
 
@@ -379,6 +384,45 @@ const ListTicketsService = async ({
     });
 
     tickets.forEach(t => t.setDataValue("tags", porTicket.get(t.id) || []));
+  }
+
+  /*
+   * A base da janela de 24h — a última mensagem do CLIENTE — para o card poder
+   * mostrar em que pé ela está sem ninguém precisar abrir a conversa.
+   *
+   * Em LOTE, e só para quem tem janela. O `ShowTicketFromUUIDService` faz um
+   * `findOne` por ticket, o que é certo para UM atendimento e aqui seriam 40
+   * consultas por página. É o mesmo agrupamento que o Painel Ao Vivo já usa, e
+   * o `companyId` entra no `where` de propósito: ele é a primeira coluna do
+   * índice `idx_ms_company_id_ticket_id`.
+   */
+  const idsComJanela = tickets
+    .filter(t => canalTemJanela((t as any).whatsapp?.channel))
+    .map(t => t.id);
+
+  if (idsComJanela.length > 0) {
+    const linhas: any[] = await Message.findAll({
+      where: {
+        companyId,
+        ticketId: { [Op.in]: idsComJanela },
+        fromMe: false
+      },
+      attributes: ["ticketId", [fn("MAX", col("createdAt")), "ultima"]],
+      group: ["ticketId"],
+      raw: true
+    });
+
+    const ultimaPorTicket = new Map<number, Date>();
+    linhas.forEach(linha =>
+      ultimaPorTicket.set(Number(linha.ticketId), linha.ultima)
+    );
+
+    // O cast é o mesmo do `ShowTicketFromUUIDService`: `lastInboundAt` não é
+    // coluna do model, é um campo de RESPOSTA calculado — como o `jaExistia`
+    // do botão Novo e o resumo do anúncio no card do Kanban.
+    tickets.forEach(t =>
+      (t as any).setDataValue("lastInboundAt", ultimaPorTicket.get(t.id) || null)
+    );
   }
 
   const hasMore = count > offset + tickets.length;

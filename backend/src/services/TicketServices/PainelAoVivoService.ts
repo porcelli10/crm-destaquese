@@ -6,6 +6,7 @@ import Message from "../../models/Message";
 import Tag from "../../models/Tag";
 import User from "../../models/User";
 import Whatsapp from "../../models/Whatsapp";
+import { canalTemJanela } from "../../helpers/janelaDeConversa";
 
 /*
  * Painel "Ao vivo": os atendimentos em andamento repartidos por atendente.
@@ -101,13 +102,6 @@ const previaDaMensagem = (corpo: string | null): string | null => {
   return `${corpo.slice(0, LIMITE_DA_PREVIA)}…`;
 };
 
-/**
- * A janela de 24h é regra da Cloud API da Meta. Nos outros canais não existe
- * janela, e uma contagem regressiva ali afirmaria um bloqueio que não há.
- * Mesma régua do `components/ConversationWindow`.
- */
-const TEM_JANELA_DE_24H = "official";
-
 const PainelAoVivoService = async ({
   companyId
 }: Request): Promise<RespostaDoPainel> => {
@@ -171,7 +165,7 @@ const PainelAoVivoService = async ({
    * `companyId` — por isso ele entra no `where`.
    */
   const idsComJanela = tickets
-    .filter(t => (t as any).whatsapp?.channel === TEM_JANELA_DE_24H)
+    .filter(t => canalTemJanela((t as any).whatsapp?.channel))
     .map(t => t.id);
 
   const ultimaEntradaPorTicket = new Map<number, Date>();

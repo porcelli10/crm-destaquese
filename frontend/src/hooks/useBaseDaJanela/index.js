@@ -17,7 +17,7 @@ import { SocketContext } from "../../context/Socket/SocketContext";
  * duas implementações, uma se atualizaria e a outra não — e as duas ficam na
  * mesma tela, uma acima da outra.
  */
-const useBaseDaJanela = (ticket) => {
+const useBaseDaJanela = (ticket, { acompanharSocket = true } = {}) => {
   const socketManager = useContext(SocketContext);
   const [baseAt, setBaseAt] = useState(ticket?.lastInboundAt || null);
   const ticketIdRef = useRef(ticket?.id);
@@ -30,6 +30,20 @@ const useBaseDaJanela = (ticket) => {
   }, [ticket?.id, ticket?.lastInboundAt]);
 
   useEffect(() => {
+    /*
+     * Quem monta MUITAS instâncias de uma vez passa `acompanharSocket: false`.
+     *
+     * É o caso da lista de atendimentos: são até 40 cards, e 40 assinaturas do
+     * mesmo evento fariam cada mensagem recebida acordar os 40 para que um
+     * respondesse. Lá o `lastInboundAt` já chega derivado pelo reducer da
+     * lista, que escuta o socket UMA vez e reparte — o card só precisa ler a
+     * prop. Numa conversa aberta, que é uma só, o hook assina normalmente.
+     *
+     * O hook continua sendo chamado nos dois casos: quem decide é a opção,
+     * nunca um `if` em volta da chamada — isso quebraria a ordem dos hooks.
+     */
+    if (!acompanharSocket) return undefined;
+
     const companyId = localStorage.getItem("companyId");
     const socket = socketManager.getSocket(companyId);
 
@@ -48,7 +62,7 @@ const useBaseDaJanela = (ticket) => {
     // Remove só o NOSSO handler — o socket é compartilhado, e desconectá-lo
     // aqui derrubaria o tempo real do resto da tela.
     return () => socket.off(eventName, handler);
-  }, [socketManager]);
+  }, [socketManager, acompanharSocket]);
 
   return baseAt;
 };

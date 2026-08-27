@@ -39,7 +39,13 @@ const CreateMessageService = async ({
           {
             model: Whatsapp,
             as: "whatsapp",
-            attributes: ["name"]
+            // `channel` porque este payload é o que ATUALIZA o card na lista de
+            // atendimentos, e o reducer de lá mescla o ticket que chega por cima
+            // do que já estava. Sem o campo, a conexão que vem aqui substitui a
+            // da listagem e leva o canal junto — a bolinha da janela de 24h
+            // desaparecia do card na PRIMEIRA mensagem e só voltava no F5.
+            // Campos sensíveis (token, session) continuam fora.
+            attributes: ["id", "name", "channel"]
           }
         ]
       },

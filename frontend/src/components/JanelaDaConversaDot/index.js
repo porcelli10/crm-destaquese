@@ -1,10 +1,11 @@
-import React, { useEffect, useState } from "react";
+import React from "react";
 
 import Tooltip from "@material-ui/core/Tooltip";
 import { makeStyles } from "@material-ui/core/styles";
 import { green } from "@material-ui/core/colors";
 
 import useBaseDaJanela from "../../hooks/useBaseDaJanela";
+import useTiqueDeMinuto from "../../hooks/useTiqueDeMinuto";
 import {
   canalTemJanela,
   estadoDaJanela,
@@ -30,7 +31,8 @@ const useStyles = makeStyles((theme) => ({
 
 /**
  * O estado da janela de 24h, em uma bolinha — a mesma leitura do fio lateral
- * dos cards do Painel Ao Vivo, trazida para dentro da conversa.
+ * dos cards do Painel Ao Vivo, trazida para o cabeçalho da conversa e para o
+ * card da lista de atendimentos.
  *
  * As cores e os limiares saem de `helpers/janelaDeConversa`, que é a régua
  * única: o painel e o selo de contagem leem dela também. Duas réguas fariam a
@@ -40,31 +42,33 @@ const useStyles = makeStyles((theme) => ({
  * ali não há janela para medir, e uma bolinha verde afirmaria uma janela aberta
  * que ninguém contou.
  */
-const JanelaDaConversaDot = ({ ticket }) => {
+const JanelaDaConversaDot = ({ ticket, semSocket = false }) => {
   const classes = useStyles();
 
   /*
-   * Relógio próprio, de MINUTO em minuto.
+   * Relógio de MINUTO, e compartilhado por toda a tela.
    *
    * A cor muda no máximo duas vezes na vida de uma conversa (ao cruzar as 6h
-   * restantes e ao fechar), então um tique de 1 segundo re-renderizaria o
-   * cabeçalho 3.600 vezes por hora para nada. Quem precisa de segundos é o selo
-   * de contagem regressiva, que tem o relógio dele.
+   * restantes e ao fechar), então um tique de 1 segundo repintaria isto 3.600
+   * vezes por hora para nada. E na lista de atendimentos são até 40 bolinhas
+   * de uma vez: um temporizador por card seriam 40 relógios em 40 instantes
+   * diferentes. Quem precisa de segundos é o selo de contagem regressiva, que
+   * tem o relógio dele.
    */
-  const [agora, setAgora] = useState(() => Date.now());
+  const agora = useTiqueDeMinuto();
 
   /*
-   * A base acompanha o socket. Sem isso a bolinha congelaria: a prop do ticket
-   * só muda quando o componente refaz o fetch, então o cliente escreveria, a
-   * janela reabriria por 24h, e o cabeçalho continuaria vermelho — afirmando
-   * um bloqueio que já não existe.
+   * A base é a última mensagem do CLIENTE, e ela precisa acompanhar o socket:
+   * a prop do ticket só muda quando o componente refaz o fetch, então o
+   * cliente escreveria, a janela reabriria por 24h, e a tela continuaria
+   * vermelha — afirmando um bloqueio que já não existe.
+   *
+   * Na LISTA quem escuta é o reducer de `TicketsListCustom`, uma vez para os
+   * 40 cards, e o valor chega pronto na prop. Daí o `semSocket`: 40 bolinhas
+   * assinando o mesmo evento fariam cada mensagem acordar as 40 para que uma
+   * respondesse.
    */
-  const baseAt = useBaseDaJanela(ticket);
-
-  useEffect(() => {
-    const timer = setInterval(() => setAgora(Date.now()), 60 * 1000);
-    return () => clearInterval(timer);
-  }, []);
+  const baseAt = useBaseDaJanela(ticket, { acompanharSocket: !semSocket });
 
   if (!canalTemJanela(ticket?.whatsapp?.channel)) return null;
 

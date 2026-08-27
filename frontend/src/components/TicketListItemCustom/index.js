@@ -30,6 +30,7 @@ import TicketCloseModal from "../TicketCloseModal";
 import ContactTag from "../ContactTag";
 import Tag from "../Tag";
 import UserAvatar from "../UserAvatar";
+import JanelaDaConversaDot from "../JanelaDaConversaDot";
 
 const useStyles = makeStyles((theme) => ({
   // A linha era montada com ListItemText + DOIS ListItemSecondaryAction (um
@@ -490,6 +491,15 @@ const useStyles = makeStyles((theme) => ({
         <div className={classes.corpo}>
           <div className={classes.linhaTopo}>
             <Typography noWrap component="span" variant="body2" className={classes.nome}>
+              {/*
+                O estado da janela de 24h, ANTES do nome.
+
+                Ele vem primeiro porque é o que decide se dá para responder:
+                varrendo a lista de cima a baixo, é a informação que faz alguém
+                abrir uma conversa em vez de outra. Sem ele era preciso entrar
+                no atendimento para descobrir.
+              */}
+              <JanelaDaConversaDot ticket={ticket} semSocket />
               <span
                 style={{
                   overflow: "hidden",
