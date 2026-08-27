@@ -43,8 +43,23 @@ const CreateService = async ({
       ? pipelineId || (await pipelinePadrao(companyId))?.id || null
       : null;
 
+  /*
+   * O funil entra na BUSCA, não só nos valores padrão.
+   *
+   * Sem ele, `findOrCreate` procurava por nome+cor em toda a empresa e
+   * devolvia a coluna de OUTRO funil — sem criar nada, e sem erro. Era isso
+   * que fazia "criei uma coluna no funil Roleta e ela apareceu no Principal":
+   * ela não tinha aparecido em lugar nenhum, o que voltou foi a coluna
+   * homônima que já existia no quadro padrão.
+   *
+   * Dois funis PRECISAM poder ter colunas com o mesmo nome: "Fechado",
+   * "Suporte" e "Perdido" são etapas de qualquer pipeline, e obrigar nomes
+   * distintos entre quadros é uma regra que ninguém adivinharia — o modelo de
+   * pipeline (`ApplyKanbanTemplateService`) já escopa por funil desde sempre,
+   * e era só esta criação avulsa que discordava.
+   */
   const [tag] = await Tag.findOrCreate({
-    where: { name, color, companyId, kanban },
+    where: { name, color, companyId, kanban, pipelineId: funil },
     defaults: { name, color, companyId, kanban, pipelineId: funil } as any
   });
 

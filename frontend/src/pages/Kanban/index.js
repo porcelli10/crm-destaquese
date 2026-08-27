@@ -675,6 +675,10 @@ const Kanban = () => {
         name: `${tag.name} (cópia)`,
         color: tag.color || "#682EE3",
         kanban: 1,
+        // A cópia fica no funil da ORIGINAL, não no que o seletor mostra:
+        // duplicar é criar a irmã ao lado, e sem isto ela nascia no funil
+        // padrão da empresa — ou seja, sumia do quadro em que foi duplicada.
+        pipelineId: tag.pipelineId ?? pipelineId ?? null,
       });
       toast.success("Coluna duplicada!");
       await fetchTags();
@@ -1335,6 +1339,15 @@ const Kanban = () => {
         name: columnName.trim(),
         color: columnColor,
         kanban: 1,
+        /*
+         * A coluna nasce no funil que está NA TELA.
+         *
+         * Sem este campo o servidor caía no funil padrão da empresa, e criar
+         * uma coluna dentro do quadro "Roleta" a punha no "Principal" — ela
+         * simplesmente não aparecia onde foi criada. Nulo continua querendo
+         * dizer "o padrão", que é o certo quando o seletor está no padrão.
+         */
+        pipelineId: pipelineId ?? null,
       });
       toast.success("Coluna criada com sucesso!");
       setColumnOpen(false);
