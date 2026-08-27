@@ -61,6 +61,48 @@ interface Response {
   oldDefaultWhatsapp: Whatsapp | null;
 }
 
+/*
+ * Campos que são INTEIRO no banco e que a tela pode mandar como string vazia.
+ *
+ * O Select do funil usa "" para dizer "funil padrão da empresa" — é o valor
+ * que o MUI precisa para o campo continuar controlado —, e os campos
+ * numéricos ficam "" quando alguém apaga o conteúdo. Os dois chegam inteiros
+ * no corpo do PUT, e o Postgres recusa com `invalid input syntax for type
+ * integer: ""` (22P02), derrubando o salvamento da conexão INTEIRA.
+ *
+ * Não é caso de borda: em 2026-08-27, 20 das 21 conexões estavam com o funil
+ * nulo, então `pipelineId` saía "" em TODA edição e qualquer gravação
+ * naquelas conexões falhava. O sintoma que chegou foi "não consigo salvar a
+ * integração na conexão" — a integração era só a única coisa que a pessoa
+ * tinha mexido, e por isso a única, junto do funil, a entrar no SET.
+ *
+ * A conversão fica no SERVIDOR de propósito. A aba que já está aberta segue
+ * com o bundle antigo mandando "", e regra que mora só no navegador não é
+ * regra.
+ *
+ * `undefined` continua `undefined`: o Sequelize descarta campo indefinido
+ * antes do update, e é isso que faz uma tela que não conhece o campo
+ * continuar salvando sem apagar o que já está gravado.
+ */
+const CAMPOS_INTEIROS = [
+  "promptId",
+  "integrationId",
+  "pipelineId",
+  "transferQueueId",
+  "timeToTransfer",
+  "maxUseBotQueues",
+  "timeUseBotQueues",
+  "expiresTicket"
+];
+
+const semStringVazia = (dados: any): any => {
+  const saida = { ...dados };
+  CAMPOS_INTEIROS.forEach(campo => {
+    if (saida[campo] === "") saida[campo] = null;
+  });
+  return saida;
+};
+
 const UpdateWhatsAppService = async ({
   whatsappData,
   whatsappId,
@@ -150,45 +192,48 @@ const UpdateWhatsAppService = async ({
     );
   }
 
-  await whatsapp.update({
-    name,
-    status,
-    session,
-    greetingMessage,
-    complationMessage,
-    outOfHoursMessage,
-    ratingMessage,
-    isDefault,
-    companyId,
-    token,
-    //timeSendQueue,
-    //sendIdQueue,
-    transferQueueId,	
-	  timeToTransfer,	
-    promptId,
-    maxUseBotQueues,
-    timeUseBotQueues,
-    expiresTicket,
-    expiresInactiveMessage,
-    integrationId,
-    channel,
-    officialWabaId,
-    officialPhoneNumberId,
-    officialAccessToken,
-    officialVerifyToken,
-    officialApiVersion,
-    officialCoexistence,
-    // `undefined` não mexe no funil da conexão — é o que faz a tela que ainda
-    // não conhece funil continuar salvando sem apagar a escolha de quem já
-    // configurou.
-    ...(pipelineId === undefined ? {} : { pipelineId }),
-    hubToken,
-    hubChannel,
-    hubFrom,
-    ...(instagramCredenciais || {}),
-    iasolutionToken,
-    importGroups
-  });
+  await whatsapp.update(
+    semStringVazia({
+      name,
+      status,
+      session,
+      greetingMessage,
+      complationMessage,
+      outOfHoursMessage,
+      ratingMessage,
+      isDefault,
+      companyId,
+      token,
+      //timeSendQueue,
+      //sendIdQueue,
+      transferQueueId,	
+  	  timeToTransfer,	
+      promptId,
+      maxUseBotQueues,
+      timeUseBotQueues,
+      expiresTicket,
+      expiresInactiveMessage,
+      integrationId,
+      channel,
+      officialWabaId,
+      officialPhoneNumberId,
+      officialAccessToken,
+      officialVerifyToken,
+      officialApiVersion,
+      officialCoexistence,
+      // `undefined` não mexe no funil da conexão — é o que faz a tela que
+      // ainda não conhece funil continuar salvando sem apagar a escolha de
+      // quem já configurou. O "" do Select vira NULL no `semStringVazia`
+      // acima, e não chega cru ao Postgres.
+      ...(pipelineId === undefined ? {} : { pipelineId }),
+      hubToken,
+      hubChannel,
+      hubFrom,
+      ...(instagramCredenciais || {}),
+      iasolutionToken,
+      importGroups
+    })
+  );
 
   await AssociateWhatsappQueue(whatsapp, queueIds);
 

@@ -566,7 +566,13 @@ const WhatsAppModal = ({ open, onClose, whatsAppId }) => {
     const whatsappData = {
       ...values, queueIds: selectedQueueIds, transferQueueId: selectedQueueId,
       promptId: selectedPrompt ? selectedPrompt : null,
-      integrationId: selectedIntegration
+      integrationId: selectedIntegration,
+      // "" é o rótulo "funil padrão da empresa" no Select, e a coluna é
+      // INTEGER: mandado cru, o Postgres recusa a gravação inteira. O
+      // servidor também converte (`semStringVazia`, no
+      // UpdateWhatsAppService), porque a aba aberta continua com o bundle
+      // antigo por dias.
+      pipelineId: values.pipelineId || null,
     };
     delete whatsappData["queues"];
     delete whatsappData["session"];
