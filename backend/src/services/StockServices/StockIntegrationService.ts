@@ -1,6 +1,7 @@
 import crypto from "crypto";
 
 import AppError from "../../errors/AppError";
+import { cifrar } from "../../helpers/segredoDeIntegracao";
 import StockIntegration from "../../models/StockIntegration";
 import { normalizarBaseUrl } from "./minhaLojaConectadaApi";
 
@@ -37,6 +38,7 @@ import { normalizarBaseUrl } from "./minhaLojaConectadaApi";
 
 export const PROVIDER_MLC = "minhalojaconectada";
 export const PROVIDER_PEDRINHO = "pedrinho";
+export const PROVIDER_NEX = "nex";
 
 export interface IntegracaoParaTela {
   provider: string;
@@ -305,4 +307,125 @@ export const buscarPorTokenDeEntrada = async (
   });
 };
 
-export { paraTela, paraTelaDeEnvio };
+/* -------------------------------------------------------------------------
+ * NEX — o CRM PUXA logando pela loja
+ * ---------------------------------------------------------------------- */
+
+/** O que a tela do Nex mostra. A senha nunca sai — só se ela existe. */
+export interface IntegracaoNexParaTela {
+  provider: string;
+  nexEmail: string;
+  hasNexPassword: boolean;
+  active: boolean;
+  updatePrices: boolean;
+  createMissing: boolean;
+  lastSyncAt: Date | null;
+  lastError: string | null;
+  lastResult: any | null;
+}
+
+const paraTelaNex = (
+  registro: StockIntegration | null
+): IntegracaoNexParaTela => {
+  if (!registro) {
+    return {
+      provider: PROVIDER_NEX,
+      nexEmail: "",
+      hasNexPassword: false,
+      active: false,
+      /*
+       * Preço DESLIGADO por padrão, como no PEDRINHO: o Nex também carrega
+       * produto sem preço, e ligar isso sem querer zeraria o que foi
+       * precificado no CRM. Quem quer o Nex mandando no preço liga a chave.
+       */
+      updatePrices: false,
+      createMissing: true,
+      lastSyncAt: null,
+      lastError: null,
+      lastResult: null
+    };
+  }
+
+  return {
+    provider: registro.provider,
+    nexEmail: registro.nexEmail || "",
+    hasNexPassword: Boolean(registro.nexPassword),
+    active: registro.active,
+    updatePrices: registro.updatePrices,
+    createMissing: registro.createMissing,
+    lastSyncAt: registro.lastSyncAt || null,
+    lastError: registro.lastError || null,
+    lastResult: ultimoResumo(registro)
+  };
+};
+
+export const mostrarNex = async (
+  companyId: number
+): Promise<IntegracaoNexParaTela> =>
+  paraTelaNex(await buscarIntegracao(companyId, PROVIDER_NEX));
+
+interface SalvarNexRequest {
+  companyId: number;
+  email?: string;
+  senha?: string;
+  active?: boolean;
+  updatePrices?: boolean;
+  createMissing?: boolean;
+}
+
+export const salvarNex = async ({
+  companyId,
+  email,
+  senha,
+  active,
+  updatePrices,
+  createMissing
+}: SalvarNexRequest): Promise<IntegracaoNexParaTela> => {
+  const atual = await buscarIntegracao(companyId, PROVIDER_NEX);
+
+  const emailFinal = email === undefined ? atual?.nexEmail : email.trim();
+  if (!emailFinal) {
+    throw new AppError("Informe o e-mail de login do Nex.");
+  }
+
+  const payload: any = {
+    companyId,
+    provider: PROVIDER_NEX,
+    baseUrl: null,
+    nexEmail: emailFinal
+  };
+
+  /*
+   * Senha em branco = mantém a guardada. Mesma regra do token do Minha Loja
+   * Conectada: quem só troca o e-mail ou uma chave não deveria ter de colar a
+   * senha de novo — e, tendo de colá-la, acabaria guardando-a num bloco de
+   * notas. A senha entra CIFRADA; ver `segredoDeIntegracao`.
+   */
+  if (senha) payload.nexPassword = cifrar(senha);
+  if (active !== undefined) payload.active = Boolean(active);
+  if (updatePrices !== undefined) payload.updatePrices = Boolean(updatePrices);
+  if (createMissing !== undefined) payload.createMissing = Boolean(createMissing);
+
+  if (atual) {
+    await atual.update(payload);
+    return paraTelaNex(await atual.reload());
+  }
+
+  // Ao criar, exige a senha: uma integração ligada sem senha recusaria toda
+  // sincronização, e o sintoma não apontaria para lugar nenhum.
+  if (!payload.nexPassword) {
+    throw new AppError("Informe a senha do Nex.");
+  }
+  if (payload.active === undefined) payload.active = true;
+  if (payload.updatePrices === undefined) payload.updatePrices = false;
+
+  const criado = await StockIntegration.create(payload);
+  return paraTelaNex(criado);
+};
+
+export const removerNex = async (companyId: number): Promise<void> => {
+  const atual = await buscarIntegracao(companyId, PROVIDER_NEX);
+  if (atual) await atual.destroy();
+};
+
+export { paraTela, paraTelaDeEnvio, paraTelaNex };

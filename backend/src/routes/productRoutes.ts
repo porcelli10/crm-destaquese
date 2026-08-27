@@ -136,6 +136,35 @@ productRoutes.delete(
   StockIntegrationController.removePedrinho
 );
 
+/*
+ * A quarta origem: o CRM PUXA do Nex logando com a credencial da loja. Nomes
+ * fixos e mais específicos que "/products/:id" — vêm antes dele naturalmente.
+ * Todas admin, verificado no controller (mexem no saldo do catálogo inteiro).
+ */
+productRoutes.get(
+  "/products/integration/nex",
+  isAuth,
+  StockIntegrationController.showNex
+);
+
+productRoutes.put(
+  "/products/integration/nex",
+  isAuth,
+  StockIntegrationController.saveNex
+);
+
+productRoutes.delete(
+  "/products/integration/nex",
+  isAuth,
+  StockIntegrationController.removeNex
+);
+
+productRoutes.post(
+  "/products/integration/nex/sync",
+  isAuth,
+  StockIntegrationController.syncNex
+);
+
 // Planilha (CSV/XLS/XLSX) — o outro caminho, mesmo núcleo de sincronização.
 productRoutes.post(
   "/products/import",

@@ -192,6 +192,12 @@ const StockImportModal = ({ open, onClose, onImported }) => {
   // PEDRINHO (envio automático)
   const [pedrinho, setPedrinho] = useState(null);
 
+  // Nex (o CRM puxa logando pela loja)
+  const [nex, setNex] = useState(null);
+  const [nexEmail, setNexEmail] = useState("");
+  const [nexSenha, setNexSenha] = useState("");
+  const [resumoNex, setResumoNex] = useState(null);
+
   const carregarIntegracao = useCallback(async () => {
     try {
       const { data } = await api.get("/products/integration");
@@ -211,6 +217,63 @@ const StockImportModal = ({ open, onClose, onImported }) => {
     }
   }, []);
 
+  const carregarNex = useCallback(async () => {
+    try {
+      const { data } = await api.get("/products/integration/nex");
+      setNex(data);
+      setNexEmail(data.nexEmail || "");
+    } catch (err) {
+      toastError(err);
+    }
+  }, []);
+
+  const salvarNex = async () => {
+    setCarregando(true);
+    try {
+      const { data } = await api.put("/products/integration/nex", {
+        email: nexEmail,
+        ...(nexSenha ? { senha: nexSenha } : {}),
+        active: true,
+        updatePrices: nex?.updatePrices ?? false,
+        createMissing: nex?.createMissing ?? true,
+      });
+      setNex(data);
+      setNexSenha("");
+      toast.success("Nex conectado.");
+    } catch (err) {
+      toastError(err);
+    } finally {
+      setCarregando(false);
+    }
+  };
+
+  const alternarNex = async (campo, valor) => {
+    setNex((atual) => ({ ...atual, [campo]: valor }));
+    try {
+      const { data } = await api.put("/products/integration/nex", { email: nexEmail, [campo]: valor });
+      setNex(data);
+    } catch (err) {
+      toastError(err);
+    }
+  };
+
+  const sincronizarNex = async (simular) => {
+    setCarregando(true);
+    try {
+      const { data } = await api.post("/products/integration/nex/sync", { simular });
+      setResumoNex(data);
+      if (!simular) {
+        toast.success("Estoque sincronizado com o Nex.");
+        if (onImported) await onImported();
+      }
+      await carregarNex();
+    } catch (err) {
+      toastError(err);
+    } finally {
+      setCarregando(false);
+    }
+  };
+
   useEffect(() => {
     if (!open) return;
     setArquivo(null);
@@ -220,7 +283,8 @@ const StockImportModal = ({ open, onClose, onImported }) => {
     setToken("");
     carregarIntegracao();
     carregarPedrinho();
-  }, [open, carregarIntegracao, carregarPedrinho]);
+    carregarNex();
+  }, [open, carregarIntegracao, carregarPedrinho, carregarNex]);
 
   const enviarPlanilha = async (simular) => {
     if (!arquivo) {
@@ -445,6 +509,7 @@ const StockImportModal = ({ open, onClose, onImported }) => {
           <Tab label="Planilha (CSV/Excel)" />
           <Tab label="Minha Loja Conectada" />
           <Tab label="PEDRINHO (envio automático)" />
+          <Tab label="Nex (puxar automático)" />
         </Tabs>
 
         <div className={classes.aviso}>
@@ -855,6 +920,119 @@ const StockImportModal = ({ open, onClose, onImported }) => {
             )}
 
             <Resumo resumo={pedrinho?.lastResult} classes={classes} />
+          </>
+        )}
+
+        {aba === 3 && (
+          <>
+            <div className={classes.aviso}>
+              Aqui o CRM entra no Nex com o login da loja e{" "}
+              <strong>puxa o estoque sozinho</strong> — nada é instalado no
+              computador da loja. A busca roda no nosso servidor.
+            </div>
+
+            <div className={classes.secao}>Login do Nex</div>
+
+            <Grid container spacing={2}>
+              <Grid item xs={12} sm={6}>
+                <TextField
+                  label="E-mail do Nex"
+                  variant="outlined"
+                  size="small"
+                  fullWidth
+                  value={nexEmail}
+                  onChange={(e) => setNexEmail(e.target.value)}
+                />
+              </Grid>
+              <Grid item xs={12} sm={6}>
+                <TextField
+                  label="Senha do Nex"
+                  type="password"
+                  variant="outlined"
+                  size="small"
+                  fullWidth
+                  value={nexSenha}
+                  onChange={(e) => setNexSenha(e.target.value)}
+                  placeholder={nex?.hasNexPassword ? "Guardada — deixe em branco" : ""}
+                  helperText={
+                    nex?.hasNexPassword
+                      ? "Preencha só para trocar. A senha fica cifrada e nunca volta pela tela."
+                      : "A senha fica cifrada no servidor e nunca volta pela tela."
+                  }
+                />
+              </Grid>
+            </Grid>
+
+            <div style={{ marginTop: 12 }}>
+              <Button
+                variant="outlined"
+                color="primary"
+                onClick={salvarNex}
+                disabled={carregando || !nexEmail}
+              >
+                Salvar login
+              </Button>
+            </div>
+
+            {nex?.lastError && <div className={classes.erro}>{nex.lastError}</div>}
+
+            {nex?.lastSyncAt && (
+              <Typography className={classes.dica}>
+                Última sincronização:{" "}
+                {new Date(nex.lastSyncAt).toLocaleString("pt-BR")}
+              </Typography>
+            )}
+
+            <div className={classes.secao}>O que fazer com o que vier</div>
+            <FormControlLabel
+              control={
+                <Switch
+                  size="small"
+                  color="primary"
+                  checked={nex?.createMissing ?? true}
+                  onChange={(e) => alternarNex("createMissing", e.target.checked)}
+                />
+              }
+              label="Cadastrar produtos que ainda não existem aqui"
+            />
+            <FormControlLabel
+              control={
+                <Switch
+                  size="small"
+                  color="primary"
+                  checked={nex?.updatePrices ?? false}
+                  onChange={(e) => alternarNex("updatePrices", e.target.checked)}
+                />
+              }
+              label="Atualizar preço e custo dos que já existem"
+            />
+
+            <div className={classes.aviso}>
+              O preço vem <strong>desligado</strong> por padrão: produto sem
+              preço no Nex passaria a valer zero aqui se a chave estivesse ligada.
+            </div>
+
+            <div style={{ marginTop: 12 }}>
+              <Button
+                variant="outlined"
+                color="primary"
+                onClick={() => sincronizarNex(true)}
+                disabled={carregando || !nex?.hasNexPassword}
+              >
+                Simular
+              </Button>
+              <Button
+                variant="contained"
+                color="primary"
+                style={{ marginLeft: 8 }}
+                onClick={() => sincronizarNex(false)}
+                disabled={carregando || !nex?.hasNexPassword}
+              >
+                Puxar estoque agora
+              </Button>
+            </div>
+
+            <Resumo resumo={resumoNex} classes={classes} />
           </>
         )}
       </DialogContent>

@@ -56,6 +56,18 @@ class StockIntegration extends Model<StockIntegration> {
   @Column(DataType.STRING)
   inboundToken: string;
 
+  /** Login do Nex da loja. O CRM usa para puxar o estoque direto do sistema. */
+  @Column(DataType.STRING)
+  nexEmail: string;
+
+  /**
+   * Senha do Nex, CIFRADA (ver `segredoDeIntegracao`). Nunca sai por API — a
+   * tela recebe só `hasNexPassword`. É o login inteiro do lojista, não uma
+   * chave escopada como o `token`.
+   */
+  @Column(DataType.TEXT)
+  nexPassword: string;
+
   @Default(true)
   @Column
   active: boolean;

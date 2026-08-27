@@ -13,13 +13,17 @@ import PreencherOutrasUnidadesService, {
 import { camposReconhecidos } from "../services/StockServices/produtoExterno";
 import ReceberEstoqueDoPedrinhoService from "../services/StockServices/ReceberEstoqueDoPedrinhoService";
 import SincronizarComMlcService from "../services/StockServices/SincronizarComMlcService";
+import SincronizarComNexService from "../services/StockServices/SincronizarComNexService";
 import {
   buscarIntegracao,
   mostrarIntegracao,
+  mostrarNex,
   mostrarPedrinho,
   removerIntegracao,
+  removerNex,
   removerPedrinho,
   salvarIntegracao,
+  salvarNex,
   salvarPedrinho
 } from "../services/StockServices/StockIntegrationService";
 
@@ -289,6 +293,55 @@ export const removePedrinho = async (
  * `normalizarProdutoExterno` traduz, e o que ele não reconhecer aparece no
  * resumo em vez de virar palpite.
  */
+/* -------------------------------------------------------------------------
+ * NEX — o CRM PUXA logando pela loja (só admin, todas)
+ * ---------------------------------------------------------------------- */
+
+export const showNex = async (req: Request, res: Response): Promise<Response> => {
+  exigirAdmin(req);
+  return res.json(await mostrarNex(req.user.companyId));
+};
+
+export const saveNex = async (req: Request, res: Response): Promise<Response> => {
+  exigirAdmin(req);
+
+  const { email, senha, active, updatePrices, createMissing } = req.body;
+
+  const integracao = await salvarNex({
+    companyId: req.user.companyId,
+    email,
+    senha,
+    active: active === undefined ? undefined : ehVerdadeiro(active),
+    updatePrices:
+      updatePrices === undefined ? undefined : ehVerdadeiro(updatePrices),
+    createMissing:
+      createMissing === undefined ? undefined : ehVerdadeiro(createMissing)
+  });
+
+  return res.json(integracao);
+};
+
+export const removeNex = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  exigirAdmin(req);
+  await removerNex(req.user.companyId);
+  return res.json({ ok: true });
+};
+
+export const syncNex = async (req: Request, res: Response): Promise<Response> => {
+  exigirAdmin(req);
+
+  const resumo = await SincronizarComNexService({
+    companyId: req.user.companyId,
+    userId: req.user.id ? Number(req.user.id) : null,
+    simular: ehVerdadeiro(req.body?.simular)
+  });
+
+  return res.json(resumo);
+};
+
 export const receberDoPedrinho = async (
   req: Request,
   res: Response

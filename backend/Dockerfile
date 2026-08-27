@@ -5,6 +5,14 @@ WORKDIR /app
 # Install git, ssh and other dependencies
 RUN apk add --no-cache git openssh-client netcat-openbsd tzdata
 
+# Chromium do SISTEMA para a integração do Nex (o CRM loga e puxa o estoque).
+# O Chromium que o Playwright baixa não roda em Alpine/musl — por isso o do apk,
+# com as fontes mínimas para a página renderizar. `playwright-core` o aciona por
+# NEX_CHROMIUM_PATH. Só a integração do Nex carrega o Playwright (require tardio),
+# então quem não a usa não paga nada em runtime — mas a imagem cresce ~150 MB.
+RUN apk add --no-cache chromium nss freetype harfbuzz ttf-freefont
+ENV NEX_CHROMIUM_PATH=/usr/bin/chromium-browser
+
 # Set timezone
 ENV TZ=America/Sao_Paulo
 RUN ln -snf /usr/share/zoneinfo/$TZ /etc/localtime && echo $TZ > /etc/timezone
