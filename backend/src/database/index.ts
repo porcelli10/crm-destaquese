@@ -46,6 +46,9 @@ import LeadOriginRule from "../models/LeadOriginRule";
 import GoogleAdsCredential from "../models/GoogleAdsCredential";
 import TicketCloseReason from "../models/TicketCloseReason";
 import Pipeline from "../models/Pipeline";
+import Roulette from "../models/Roulette";
+import RoulettePrize from "../models/RoulettePrize";
+import RouletteSpin from "../models/RouletteSpin";
 import ContactAgentField from "../models/ContactAgentField";
 import AutomationWebhook from "../models/AutomationWebhook";
 import MetaCredential from "../models/MetaCredential";
@@ -125,6 +128,9 @@ const models = [
   GoogleAdsCredential,
   TicketCloseReason,
   Pipeline,
+  Roulette,
+  RoulettePrize,
+  RouletteSpin,
   ContactAgentField,
   AutomationWebhook,
   MetaCredential,

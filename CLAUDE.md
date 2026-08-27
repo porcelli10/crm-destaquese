@@ -2942,6 +2942,252 @@ sinal de que devolve a união e não a interseção.
 
 ---
 
+## Roleta premiada: o QR do balcão vira lead no funil (2026-08-27)
+
+O cliente da loja escaneia um QR code no balcão, cai numa página pública,
+preenche nome, telefone e e-mail, gira uma roleta e ganha brinde, desconto ou
+cupom. O dado vira contato, atendimento e **card no funil** do Kanban.
+
+Pedido pelo Fabio a partir da [Cannoli](https://www.cannoli.food/) — os dois
+links que o cliente mandou (`share.google/10iyWzhVvMVyWvqi9` e o
+`#plataforma`) apontam para o **mesmo lugar**, e a página é SPA sem conteúdo no
+HTML. Não há nada de específico a copiar de lá: a descrição do cliente é a
+especificação.
+
+- Tela pública: `pages/PublicRoulette` (`/roleta/:token`) + `Roda.js`.
+- Painel: `pages/Roulettes` (Administração), `components/RouletteModal`,
+  `components/RouletteQrModal`.
+- Backend: `services/RouletteServices/` — `GirarRoletaService` (o núcleo),
+  `ShowPublicRouletteService`, `CupomServices`, `RouletteAdminServices`.
+- Regras puras: `helpers/sorteioDaRoleta.ts`, `helpers/codigoDeCupom.ts`.
+- Tabelas `Roulettes`, `RoulettePrizes`, `RouletteSpins`.
+
+### O WhatsApp não pode mandar o cupom — e é isso que desenha o fluxo
+
+Quem acabou de girar **nunca escreveu para a loja**: a janela de 24h da Meta
+está fechada e só sai template aprovado. Não é limitação nossa e não tem
+contorno.
+
+Por isso a tela do prêmio abre um botão **"Resgatar no WhatsApp"** com o
+`wa.me` da loja e a frase já escrita (`Ganhei o cupom AB7K-M3PQ`). O cliente
+aperta enviar, e com um toque: abre a janela de 24h, o ticket reabre em
+`pending` com a conversa real, o agente de IA entra normalmente — **e** o
+detector de origem que já existe (`LeadOriginRules`) reconhece a frase repetida
+e atribui a campanha sozinho, sem código novo.
+
+**O código aparece na tela ANTES do botão, e vale sozinho no balcão.** A
+internet da loja cai; um prêmio que só existisse dentro de uma mensagem enviada
+seria um prêmio perdido.
+
+### Uma roleta é uma CAMPANHA, não uma configuração da empresa
+
+A mesma loja tem mais de uma ao mesmo tempo — o balcão, a sacola do delivery, o
+Instagram —, cada uma com prêmio, coluna de funil e número próprios. Em
+`Settings` haveria uma por empresa, e desligar a do balcão desligaria as três.
+
+O `token` (128 bits, não enumerável) identifica a **campanha**: revogar a da
+sacola não derruba a do balcão, e um cartaz antigo circulando não alimenta a
+campanha nova.
+
+**Não reaproveita a `leadOriginPublicKey`**, que seria o caminho óbvio por já
+existir. Aquela chave é por EMPRESA, e o comentário dela é explícito sobre o
+tamanho do estrago que permite: gravar um clique que expira em 30 dias. Esta
+página **cria contato e card no funil** — privilégio maior, e que precisa poder
+ser cortado campanha a campanha.
+
+### O sorteio é do SERVIDOR, e é ponderado
+
+A tentação é a página sortear e só avisar o resultado — a animação fica mais
+simples. Mas o código de uma página pública está à vista de qualquer visitante,
+e quem abrisse o DevTools escolheria o próprio prêmio. O servidor sorteia,
+grava, e devolve à página apenas o **índice da fatia** para a roda parar no
+lugar certo.
+
+**O peso é o que separa uma roleta de uma promessa de prejuízo.** Fatias iguais
+fazem o prêmio caro sair 1 em 6. `weight` é inteiro relativo, não porcentagem:
+porcentagem obriga a somar 100 na tela, e a soma que não fecha vira um estado
+inválido que alguém salva sem perceber. **O modal mostra a chance calculada ao
+lado de cada peso** — "peso 5" não responde "de quantos em quantos clientes eu
+entrego este brinde?", e a porcentagem responde.
+
+`fatiasVisiveis` é a **lista única**: a mesma que a página desenha e sobre a
+qual o índice é calculado. Com duas ordenações a animação apontaria para um
+prêmio e o cupom diria outro — sem erro em lugar nenhum e sem ninguém
+conseguir reproduzir.
+
+### A transação tranca a LINHA DA ROLETA, e isso resolve duas corridas
+
+Dois clientes girando pelo último brinde, e a mesma pessoa mandando o
+formulário duas vezes (o duplo toque no celular é o caso comum, não o
+exótico). Sem a trava, as duas leituras passam pela conferência antes de
+qualquer escrita — e o preço é brinde a mais entregue, que é dinheiro do
+lojista.
+
+Trancar a roleta serializa os giros daquela campanha e só dela. Num balcão os
+giros são separados por segundos: o custo é zero e a garantia é total. Uma
+trava mais fina (por fatia) deixaria a trava de repetição de fora, que é
+justamente a que protege contra o duplo toque.
+
+A baixa do estoque é **condicional** (`WHERE stockUsed < stock`), no mesmo
+formato do `MoveStockService` e do `SmsBalanceService.debitar`.
+
+### A trava de repetição pergunta por TODAS as grafias do número
+
+**1 giro por telefone, para sempre** é o padrão (decisão do Fabio em
+2026-08-27): é o mais simples de explicar no balcão e o que menos sangra
+brinde. `cooldownHours` existe para a padaria que quer o cliente voltando —
+24 ali resolve, sem mexer em código. **Nulo = uma vez só**, e é diferente de
+zero, que seria "sem espera nenhuma".
+
+A busca usa `brazilianNumberVariants`. Sem isso, quem digitasse
+`5511987654321` numa vez e `551187654321` na outra seria duas pessoas para o
+banco e giraria duas vezes — o defeito que já obrigou a mesclar 43 contatos à
+mão em 2026-07-17.
+
+### O lead nasce como card, com o atendimento FECHADO
+
+Decisão do Fabio. O card aparece no funil, mas **não entra na aba FixIA**: quem
+preencheu um formulário não está esperando resposta, e misturá-lo com quem
+escreveu inflaria justamente a fila que a equipe usa para se organizar. Quando
+a pessoa mandar o WhatsApp pelo botão de resgate, o `FindOrCreateTicketService`
+reabre em `pending` sozinho, com a conversa. É o mesmo caminho da importação de
+histórico.
+
+Atendimento que já existe é **reaproveitado sem nada ser tocado** — nem status,
+nem dono, nem `updatedAt`. Um cliente antigo girando a roleta não pode fazer a
+conversa dele pular para o topo da fila de todo mundo.
+
+Quem move o card é o `SetTicketKanbanColumnService`, a implementação única de
+trocar de coluna — uma escrita direta em `TicketTag` deixaria o card em duas
+colunas e sem funil.
+
+### `RouletteSpins` é o registro do lead; o contato é a projeção
+
+O sorteio e o cupom são gravados **antes** de o CRM ser tocado, e a criação do
+contato roda fora da transação, dentro de um `try` que **nunca derruba o giro**.
+
+Se o CRM engasgar, a pessoa recebe o prêmio que ganhou, o cupom continua
+válido, e nome/telefone/e-mail continuam gravados — dá para reprojetar depois.
+O contrário seria negar o prêmio na frente do cliente por um problema que não é
+dele.
+
+### O e-mail: o CRM não manda e-mail nenhum
+
+Medido em 2026-08-27: **0 dos 93.697 contatos** têm e-mail preenchido. A coluna
+existe desde sempre e nunca foi usada. Este campo é a primeira coisa a
+alimentá-la, e serve para **exportar/remarketing fora daqui** — não é promessa
+de envio. Fica ligado por padrão porque foi pedido, e desligável porque cada
+campo a mais no balcão custa cadastro.
+
+### O código do cupom é DITADO em voz alta
+
+Alfabeto sem `O`, `0`, `I`, `1`, `L`, `S`, `5`, `U`, `V` — os pares que somem
+numa fonte qualquer ou ao telefone. Um alfabeto "completo" faria o atendente
+digitar `0` onde estava `O` e o cupom válido dar recusado, com o cliente na
+frente. Formato `AB7K-M3PQ`: blocos de quatro, pela mesma razão de cartão e
+boleto.
+
+A normalização aceita minúscula, espaço e hífen esquecido, mas **não conserta
+caractere ambíguo**: o alfabeto não tem `0` nem `1`, então um deles digitado é
+erro de leitura de outra coisa, e adivinhar qual poderia validar um cupom que
+não existe.
+
+`crypto.randomInt`, não `Math.random`: o código vale um brinde. Quem GARANTE
+unicidade é o índice único parcial da tabela — gerador é probabilidade, índice
+é garantia.
+
+### Consultar e resgatar são DUAS operações
+
+No balcão o atendente digita o código para ver **o que é** antes de entregar o
+brinde. Se olhar já marcasse como resgatado, um cliente que desistisse — ou um
+código digitado errado que casasse com outro — queimaria um cupom que ninguém
+usou, sem volta.
+
+O resgate é `UPDATE ... WHERE status = 'pendente'`: zero linhas afetadas quer
+dizer que alguém já resgatou entre a consulta e o clique, que é o cenário de
+uma loja com dois caixas.
+
+**O vencimento é conferido no instante do uso, não por um job.** `status`
+continua `pendente` num cupom vencido de propósito: um job noturno seria mais
+um processo para manter vivo, e no minuto seguinte à virada do dia ainda não
+teria rodado.
+
+### Detalhes que não são preferência
+
+- **Só admin monta campanha; qualquer atendente RESGATA.** Quem está no balcão
+  com o cliente na frente é o atendente — exigir admin faria o cupom ser
+  validado no olho. Mesma régua que deixa qualquer atendente marcar compromisso
+  na agenda enquanto só o admin conecta a conta.
+- **`redeemPhone` fica na campanha e não é lido da conexão**, porque **a conexão
+  não guarda número nenhum**: no canal oficial existe só o
+  `officialPhoneNumberId`, e o número real sai de uma consulta à Graph API — que
+  uma rota pública, no caminho do cliente esperando a roda girar, não pode
+  pagar. E é decisão de negócio: a loja pode querer o resgate num número
+  diferente.
+- **A resposta pública é montada por INCLUSÃO.** Ficam de fora `weight` (a
+  chance de cada prêmio, que fora de contexto vira reclamação no balcão),
+  `stock`/`stockUsed` (quantos brindes a loja tem é de dentro; sai só o booleano
+  `esgotado`), o token, a coluna e o `cooldownHours`.
+- **Fatia DESATIVADA some do desenho; fatia ESGOTADA continua**, apagada.
+  Desativar é o lojista tirando do cartaz; esgotar é o brinde acabando no meio
+  do dia — e a roda mudando de forma entre um cliente e o outro, na frente da
+  fila, lê como defeito.
+- **"Não foi dessa vez" não é prêmio de rótulo triste**: não gera cupom, não
+  desconta estoque e não vira promessa. Tratá-la como prêmio faria a loja
+  receber gente no balcão pedindo para resgatar o nada. Ela também **não
+  concorre com peso** — só sai quando nenhum prêmio está disponível.
+- **Apagar a campanha não apaga os giros** (`rouletteId` é SET NULL e o
+  `prizeLabel` está copiado na linha). Um cupom no bolso de alguém não pode
+  deixar de valer porque a loja arrumou a lista de campanhas. O que se perde são
+  os QR impressos, e é isso que o aviso de exclusão diz — para pausar sem
+  quebrar cartaz, **desative**.
+- **O consentimento é o ATO DE GIRAR**, não uma caixa a mais. Girar é ação
+  afirmativa e inequívoca, que é o que a LGPD pede, e cada toque a mais no
+  balcão custa cadastro. O texto é editável pela loja, porque quem responde pelo
+  dado é ela.
+- **O QR usa `window.location.origin`**, não uma `REACT_APP_*`. É o mesmo painel
+  de onde o admin está lendo, então o endereço está certo por construção —
+  inclusive na segunda VPS. Uma variável esquecida no build sairia como
+  `undefined` dentro do QR, e o cartaz iria para a parede sem ninguém notar.
+  Nível de correção **M** e não L: o papel amassa e desbota no balcão.
+- **A impressão abre uma janela nova.** `window.print()` na página levaria
+  sidebar, barra superior e o diálogo junto, com o QR pequeno num canto.
+- **`comDdiDoBrasil` foi extraída** de `ContactModal` para
+  `helpers/numeroBrasileiro.js`, e agora existe também no BACKEND
+  (`helpers/numeroBrasileiro.ts`). A do navegador conserta o campo à vista; a
+  que MANDA é a do servidor — regra que mora só no navegador não é regra, basta
+  a aba estar com bundle antigo ou a rota ser chamada direto. O `ContactModal`
+  reexporta, então as telas que já a importavam não mudaram.
+- **A rota pública NÃO tem CORS próprio**, ao contrário de `/public/clique`. Lá
+  a origem é o site do cliente, que muda a cada empresa; aqui quem chama é a
+  nossa própria página, servida pelo mesmo domínio. Abrir para qualquer origem
+  daria a qualquer site a capacidade de criar contatos e cards no funil.
+- **`/roulettes/spins` e `/roulettes/coupons/:code` vêm ANTES de
+  `/roulettes/:rouletteId`**, senão "spins" vira um id — a armadilha de
+  "notifications", "logo", "board" e "painel".
+
+### O que este caminho NÃO faz
+
+- **Não manda o cupom sozinho.** Depende de o cliente apertar o botão, pela
+  janela de 24h descrita acima. Fazer o CRM enviar exigiria template aprovado na
+  WABA de cada loja e custo por conversa iniciada pela empresa — e template não
+  aprovado significa cupom que não sai, com o cliente sem nada.
+- **Não sorteia entre quem girou** ("sorteio de fim de mês"). É roleta
+  instantânea: o prêmio sai no ato.
+- **Não valida CPF nem impede telefone inventado.** Quem digitar um número falso
+  gira e recebe um código — e não recebe o WhatsApp, que é o que a loja quer. A
+  trava real é o balcão: o brinde é entregue presencialmente.
+
+19 testes em `helpers/__tests__/sorteioDaRoleta.spec.ts` (10) e
+`helpers/__tests__/codigoDeCupom.spec.ts` (9).
+
+Schema provado contra a produção em transação revertida antes do deploy: cupom
+repetido recusado pelo índice, dois giros sem cupom convivendo (o índice é
+parcial), a baixa condicional parando no limite, e os giros sobrevivendo à
+campanha apagada ainda sabendo o nome do prêmio.
+
+---
+
 ## Painel "Ao vivo": quem está com o quê, agora (2026-08-25)
 
 Tela `/painel`, item **Ao vivo** na sidebar logo abaixo do Dashboard. Uma

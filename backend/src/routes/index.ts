@@ -47,6 +47,7 @@ import kanbanTemplateRoutes from "./kanbanTemplateRoutes";
 import serviceOrderRoutes from "./serviceOrderRoutes";
 import publicServiceOrderRoutes from "./publicServiceOrderRoutes";
 import publicLeadOriginRoutes from "./publicLeadOriginRoutes";
+import publicRouletteRoutes from "./publicRouletteRoutes";
 import productRoutes from "./productRoutes";
 import financialRoutes from "./financialRoutes";
 import purchaseRoutes from "./purchaseRoutes";
@@ -57,6 +58,7 @@ import leadOriginRoutes from "./leadOriginRoutes";
 import googleAdsRoutes from "./googleAdsRoutes";
 import ticketCloseReasonRoutes from "./ticketCloseReasonRoutes";
 import pipelineRoutes from "./pipelineRoutes";
+import rouletteRoutes from "./rouletteRoutes";
 import automationWebhookRoutes from "./automationWebhookRoutes";
 import contactAgentFieldRoutes from "./contactAgentFieldRoutes";
 const routes = Router();
@@ -131,6 +133,7 @@ routes.use(serviceOrderRoutes);
 // Acompanhamento da O.S. pelo cliente — PÚBLICO, sem isAuth (ver o arquivo)
 routes.use(publicServiceOrderRoutes);
 routes.use(publicLeadOriginRoutes);
+routes.use(publicRouletteRoutes);
 
 // Estoque: catálogo de produtos/peças e o razão de movimentos
 routes.use(productRoutes);
@@ -154,6 +157,7 @@ routes.use(leadOriginRoutes);
 routes.use(googleAdsRoutes);
 routes.use(ticketCloseReasonRoutes);
 routes.use(pipelineRoutes);
+routes.use(rouletteRoutes);
 routes.use(automationWebhookRoutes);
 
 // Ficha do cliente — a segunda memória, dividida com o agente de IA

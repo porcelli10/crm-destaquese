@@ -31,6 +31,7 @@ import Login from "../pages/Login/";
 const Signup = lazy(() => import("../pages/Signup/"));
 const ForgetPassword = lazy(() => import("../pages/ForgetPassWord/"));
 const PublicServiceOrder = lazy(() => import("../pages/PublicServiceOrder"));
+const PublicRoulette = lazy(() => import("../pages/PublicRoulette"));
 
 const Dashboard = lazy(() => import("../pages/Dashboard/"));
 const TicketResponsiveContainer = lazy(() =>
@@ -71,6 +72,7 @@ const Reports = lazy(() => import("../pages/Reports"));
 const Painel = lazy(() => import("../pages/Painel"));
 const MetaAds = lazy(() => import("../pages/MetaAds"));
 const LeadOrigins = lazy(() => import("../pages/LeadOrigins"));
+const Roulettes = lazy(() => import("../pages/Roulettes"));
 const Sms = lazy(() => import("../pages/Sms"));
 const FlowBuilderConfig = lazy(() => import("../pages/FlowBuilderConfig"));
 
@@ -110,6 +112,12 @@ const Routes = () => {
                 jogaria para o login.
               */}
               <Route exact path="/os/:token" component={PublicServiceOrder} />
+              {/*
+                A roleta premiada, aberta pelo cliente da loja depois de escanear o
+                QR code do balcão. Mesma regra da O.S. acima: fora do layout e sem
+                isPrivate — quem abre não é usuário do CRM e nunca vai ser.
+              */}
+              <Route exact path="/roleta/:token" component={PublicRoulette} />
               <WhatsAppsProvider>
                 <LoggedInLayout>
                   {/* Suspense de dentro, e é ele que atende a navegação do
@@ -127,6 +135,12 @@ const Routes = () => {
                     exact
                     path="/lead-origins"
                     component={LeadOrigins}
+                    isPrivate
+                  />
+                  <Route
+                    exact
+                    path="/roulettes"
+                    component={Roulettes}
                     isPrivate
                   />
                   <Route exact path="/sms" component={Sms} isPrivate />

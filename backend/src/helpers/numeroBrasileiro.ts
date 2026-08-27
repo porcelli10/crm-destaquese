@@ -46,4 +46,30 @@ export const ehTelefoneBrasileiro = (numero: string): boolean => {
   return /^[0-9]{10,11}$/.test(limpo);
 };
 
+/**
+ * Carimba o DDI 55 num número com cara de brasileiro.
+ *
+ * Existe no BACKEND porque o número passou a chegar de uma página PÚBLICA (a
+ * roleta premiada), e regra que mora só no navegador não é regra: basta a aba
+ * estar com bundle antigo, ou alguém chamar a rota direto. O gêmeo em
+ * `ContactModal.comDdiDoBrasil` continua valendo para quem digita no painel —
+ * ali ele conserta o campo ANTES de enviar, que é o que faz o "55" aparecer
+ * para quem cola um número por cima.
+ *
+ * Só acrescenta em número com CARA de brasileiro: 10 dígitos (fixo ou celular
+ * antigo) ou 11 (celular com o 9). Mais curto é digitação pela metade; mais
+ * longo já tem DDI de algum país. Carimbar 55 nos dois inventaria um telefone
+ * que não existe.
+ *
+ * O 9º dígito NÃO é tocado aqui — quem trata as duas grafias é o
+ * `brazilianNumberVariants` logo acima, e uma segunda régua divergiria dele.
+ */
+export const comDdiDoBrasil = (valor: string): string => {
+  const digitos = String(valor || "").replace(/[^0-9]/g, "");
+  if (!digitos) return "";
+  if (digitos.startsWith("55")) return digitos;
+  if (digitos.length === 10 || digitos.length === 11) return `55${digitos}`;
+  return digitos;
+};
+
 export default brazilianNumberVariants;

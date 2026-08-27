@@ -20,6 +20,7 @@ import CircularProgress from "@material-ui/core/CircularProgress";
 import { i18n } from "../../translate/i18n";
 
 import api from "../../services/api";
+import { comDdiDoBrasil, DDI_BRASIL } from "../../helpers/numeroBrasileiro";
 import toastError from "../../errors/toastError";
 
 import InputMask from 'react-input-mask';
@@ -62,32 +63,14 @@ const MaskedTextField = ({ field, form, ...props }) => {
 	);
 };
 
-const DDI_BRASIL = "55";
-
-/**
- * Deixa o número pronto para o WhatsApp: só dígitos, começando em 55.
- *
- * O campo nasce com o "55" preenchido, mas isso sozinho não basta — quem COLA
- * um número por cima apaga o prefixo sem perceber, e é justamente o caso mais
- * comum (o número vem de outro lugar pela área de transferência). Contato
- * gravado sem o DDI não recebe mensagem, e o defeito só aparece no primeiro
- * envio, longe de quem cadastrou.
- *
- * **Só acrescenta o 55 em número com CARA de brasileiro** — 10 dígitos (fixo
- * ou celular antigo) ou 11 (celular com o 9). Número mais curto é digitação
- * pela metade e mais longo já tem DDI de algum país; carimbar 55 nos dois
- * inventaria um telefone que não existe.
- *
- * O 9º dígito NÃO é mexido aqui: quem trata as duas grafias é o
- * `helpers/numeroBrasileiro` do backend, e uma segunda régua divergiria dele.
+/*
+ * A regra saiu para `helpers/numeroBrasileiro` e é REEXPORTADA daqui: as telas
+ * que já a importavam deste arquivo não mudaram. Ela precisou sair porque a
+ * página pública da roleta também a usa, e importá-la daqui carregaria Formik,
+ * Yup e meia dúzia de componentes do MUI para dentro de uma página que o
+ * cliente da loja abre no celular.
  */
-export const comDdiDoBrasil = (valor) => {
-  const digitos = String(valor || "").replace(/\D/g, "");
-  if (!digitos) return "";
-  if (digitos.startsWith(DDI_BRASIL)) return digitos;
-  if (digitos.length === 10 || digitos.length === 11) return DDI_BRASIL + digitos;
-  return digitos;
-};
+export { comDdiDoBrasil };
 
 const ContactSchema = Yup.object().shape({
 	name: Yup.string()

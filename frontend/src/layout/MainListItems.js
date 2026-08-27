@@ -33,6 +33,7 @@ import GroupOutlinedIcon from "@material-ui/icons/GroupOutlined";
 import SettingsOutlinedIcon from "@material-ui/icons/SettingsOutlined";
 import AccountTreeOutlinedIcon from "@material-ui/icons/AccountTreeOutlined";
 import AnnouncementOutlinedIcon from "@material-ui/icons/AnnouncementOutlined";
+import CasinoOutlinedIcon from "@material-ui/icons/CasinoOutlined";
 import ChatBubbleOutlineOutlinedIcon from "@material-ui/icons/ChatBubbleOutlineOutlined";
 import DeviceHubOutlinedIcon from "@material-ui/icons/DeviceHubOutlined";
 import SyncAltOutlinedIcon from "@material-ui/icons/SyncAltOutlined";
@@ -591,6 +592,15 @@ const MainListItems = (props) => {
               to="/lead-origins"
               primary="Origem dos leads"
               icon={<AnnouncementOutlinedIcon />}
+            />
+            {/* A roleta premiada do balcão: o QR code, os prêmios e os cupons a
+                validar. Fica na Administração e não no dia a dia porque montar
+                campanha é coisa de configurar uma vez — quem valida cupom no
+                balcão chega pela aba Cupons, e é o único uso frequente. */}
+            <ListItemLink
+              to="/roulettes"
+              primary="Roleta premiada"
+              icon={<CasinoOutlinedIcon />}
             />
             {/* Créditos de SMS, extrato e descadastros. Fica na Administração
                 pelo mesmo motivo dos Anúncios: é contratação e controle, não

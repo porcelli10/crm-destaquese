@@ -1,0 +1,405 @@
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import { useParams } from "react-router-dom";
+
+import { makeStyles } from "@material-ui/core/styles";
+import Button from "@material-ui/core/Button";
+import TextField from "@material-ui/core/TextField";
+import CircularProgress from "@material-ui/core/CircularProgress";
+import Typography from "@material-ui/core/Typography";
+import WhatsAppIcon from "@material-ui/icons/WhatsApp";
+
+import api from "../../services/api";
+import Roda from "./Roda";
+import { comDdiDoBrasil } from "../../helpers/numeroBrasileiro";
+
+/**
+ * A roleta premiada, aberta pelo cliente da loja depois de escanear o QR code
+ * do balcão.
+ *
+ * Fica FORA do `LoggedInLayout` e sem `isPrivate`: quem abre não é usuário do
+ * CRM e nunca vai ser — mostrar sidebar e barra de atendimento a ele seria
+ * confuso, e o `isPrivate` o mandaria para a tela de login.
+ */
+
+const MENSAGENS = {
+  ERR_ROULETTE_NOT_FOUND: "Esta promoção não está mais disponível.",
+  ERR_ROULETTE_NAME_REQUIRED: "Escreva seu nome.",
+  ERR_ROULETTE_PHONE_INVALID: "Confira o telefone: faltou algum número.",
+  ERR_ROULETTE_EMAIL_REQUIRED: "Escreva seu e-mail.",
+  ERR_ROULETTE_ALREADY_SPUN: "Você já girou nesta promoção. Vale uma vez por pessoa.",
+  ERR_ROULETTE_COOLDOWN: "Você já girou hoje. Volte mais tarde para tentar de novo.",
+  ERR_ROULETTE_NO_PRIZES: "Os prêmios desta promoção acabaram.",
+  ERR_ROULETTE_PRIZE_OUT_OF_STOCK: "Esse prêmio acabou agora. Tente girar de novo.",
+};
+
+/**
+ * O erro do servidor vira uma frase que a pessoa entende.
+ *
+ * "Você já girou nesta promoção" e "faltou um número no telefone" mudam o que
+ * ela faz em seguida — um "erro ao processar" deixaria as duas iguais, e ela
+ * tentaria o mesmo de novo até desistir.
+ */
+const mensagemDoErro = (err) => {
+  const codigo = err?.response?.data?.error;
+  return (
+    MENSAGENS[codigo] ||
+    "Não deu para girar agora. Tente de novo em instantes."
+  );
+};
+
+const useStyles = makeStyles((theme) => ({
+  fundo: {
+    minHeight: "100vh",
+    backgroundColor: theme.palette.canvas,
+    padding: theme.spacing(3, 2),
+    display: "flex",
+    flexDirection: "column",
+    alignItems: "center",
+  },
+  cartao: {
+    width: "100%",
+    maxWidth: 460,
+    backgroundColor: theme.palette.superficie,
+    border: `1px solid ${theme.palette.borda}`,
+    borderRadius: 16,
+    padding: theme.spacing(3),
+    display: "flex",
+    flexDirection: "column",
+    alignItems: "center",
+    gap: theme.spacing(2),
+  },
+  loja: {
+    fontSize: "0.75rem",
+    fontWeight: 700,
+    letterSpacing: 1.2,
+    textTransform: "uppercase",
+    color: theme.palette.tintaSuave,
+  },
+  titulo: {
+    fontSize: "1.5rem",
+    fontWeight: 800,
+    textAlign: "center",
+    lineHeight: 1.2,
+    color: theme.palette.text.primary,
+  },
+  subtitulo: {
+    fontSize: "0.9375rem",
+    textAlign: "center",
+    color: theme.palette.tintaSuave,
+  },
+  formulario: {
+    width: "100%",
+    display: "flex",
+    flexDirection: "column",
+    gap: theme.spacing(1.5),
+  },
+  consentimento: {
+    fontSize: "0.6875rem",
+    lineHeight: 1.5,
+    textAlign: "center",
+    color: theme.palette.tintaFraca,
+  },
+  aviso: {
+    width: "100%",
+    padding: theme.spacing(1.5),
+    borderRadius: 8,
+    // Bloco pastel de cor FIXA, então a tinta também é fixa: sem isso o texto
+    // herdaria o branco do modo escuro e sumiria no fundo claro.
+    backgroundColor: "#FDECEA",
+    color: "#1A1A1A",
+    fontSize: "0.875rem",
+    textAlign: "center",
+  },
+  resultado: {
+    width: "100%",
+    textAlign: "center",
+    display: "flex",
+    flexDirection: "column",
+    alignItems: "center",
+    gap: theme.spacing(1.5),
+  },
+  premio: {
+    fontSize: "1.375rem",
+    fontWeight: 800,
+    color: theme.palette.text.primary,
+  },
+  cupom: {
+    fontFamily: "monospace",
+    fontSize: "1.75rem",
+    fontWeight: 700,
+    letterSpacing: 2,
+    padding: theme.spacing(1.5, 2),
+    borderRadius: 10,
+    border: `2px dashed ${theme.palette.bordaForte}`,
+    color: theme.palette.text.primary,
+  },
+  rodape: {
+    marginTop: theme.spacing(3),
+    fontSize: "0.6875rem",
+    color: theme.palette.tintaFraca,
+  },
+}));
+
+/** Quantas voltas inteiras antes de parar. Menos que isso não parece sorteio. */
+const VOLTAS = 6;
+/** Precisa bater com a transição do SVG, senão o resultado aparece antes. */
+const DURACAO_MS = 5000;
+
+const PublicRoulette = () => {
+  const classes = useStyles();
+  const { token } = useParams();
+
+  const [roleta, setRoleta] = useState(null);
+  const [carregando, setCarregando] = useState(true);
+  const [naoExiste, setNaoExiste] = useState(false);
+
+  const [nome, setNome] = useState("");
+  const [telefone, setTelefone] = useState("");
+  const [email, setEmail] = useState("");
+
+  const [girando, setGirando] = useState(false);
+  const [rotacao, setRotacao] = useState(0);
+  const [resultado, setResultado] = useState(null);
+  const [erro, setErro] = useState(null);
+
+  /*
+   * A rotação só CRESCE. Guardada em ref porque ela não desenha nada sozinha —
+   * quem desenha é o estado — e porque zerar entre um giro e outro faria a
+   * roda voltar girando para trás, que é o oposto de uma roleta.
+   */
+  const voltasAcumuladas = useRef(0);
+  const montado = useRef(true);
+
+  useEffect(() => () => {
+    montado.current = false;
+  }, []);
+
+  useEffect(() => {
+    let vivo = true;
+
+    (async () => {
+      try {
+        const { data } = await api.get(`/public/roulette/${token}`);
+        if (vivo) setRoleta(data);
+      } catch (err) {
+        if (vivo) setNaoExiste(true);
+      } finally {
+        if (vivo) setCarregando(false);
+      }
+    })();
+
+    return () => {
+      vivo = false;
+    };
+  }, [token]);
+
+  const girar = useCallback(async () => {
+    setErro(null);
+    setGirando(true);
+
+    try {
+      const { data } = await api.post(`/public/roulette/${token}/spin`, {
+        name: nome,
+        // Carimba o 55 aqui só para o número sair certo do campo. Quem MANDA
+        // na normalização é o servidor — regra que mora no navegador não é
+        // regra, e esta página é pública.
+        phone: comDdiDoBrasil(telefone),
+        email,
+      });
+
+      /*
+       * A roda para com a fatia sorteada debaixo do ponteiro.
+       *
+       * O ponteiro está às 12 horas e a fatia `i` ocupa de `i*passo` a
+       * `(i+1)*passo`, então trazer o CENTRO dela para o topo é girar
+       * `-(i*passo + passo/2)`. As voltas inteiras entram por cima só para dar
+       * o movimento.
+       */
+      const passo = 360 / roleta.prizes.length;
+      const alvo = -(data.premioIndex * passo + passo / 2);
+
+      voltasAcumuladas.current += VOLTAS;
+      setRotacao(voltasAcumuladas.current * 360 + alvo);
+
+      /*
+       * O resultado só aparece quando a roda PARA. Mostrá-lo antes entregaria
+       * o final e transformaria a animação em enfeite.
+       */
+      setTimeout(() => {
+        if (!montado.current) return;
+        setResultado(data);
+        setGirando(false);
+      }, DURACAO_MS);
+    } catch (err) {
+      setErro(mensagemDoErro(err));
+      setGirando(false);
+    }
+  }, [token, nome, telefone, email, roleta]);
+
+  if (carregando) {
+    return (
+      <div className={classes.fundo}>
+        <CircularProgress style={{ marginTop: 80 }} />
+      </div>
+    );
+  }
+
+  if (naoExiste || !roleta) {
+    return (
+      <div className={classes.fundo}>
+        <div className={classes.cartao}>
+          <Typography className={classes.titulo}>
+            Promoção não encontrada
+          </Typography>
+          <Typography className={classes.subtitulo}>
+            Este link não está mais valendo. Fale com a loja.
+          </Typography>
+        </div>
+      </div>
+    );
+  }
+
+  const cor = roleta.primaryColor || "#682EE3";
+
+  const podeGirar =
+    nome.trim().length >= 2 &&
+    telefone.replace(/[^0-9]/g, "").length >= 10 &&
+    (!roleta.requireEmail || email.trim().length > 3);
+
+  return (
+    <div className={classes.fundo}>
+      <div className={classes.cartao}>
+        <span className={classes.loja}>{roleta.empresa}</span>
+        <Typography className={classes.titulo}>{roleta.title}</Typography>
+        {roleta.subtitle && (
+          <Typography className={classes.subtitulo}>
+            {roleta.subtitle}
+          </Typography>
+        )}
+
+        <Roda
+          prizes={roleta.prizes}
+          rotacao={rotacao}
+          girando={girando}
+          cor={cor}
+        />
+
+        {resultado ? (
+          <div className={classes.resultado}>
+            <Typography className={classes.subtitulo}>
+              {resultado.ganhou ? "Você ganhou" : "Não foi dessa vez"}
+            </Typography>
+            <Typography className={classes.premio}>
+              {resultado.premioLabel}
+            </Typography>
+
+            {resultado.couponCode && (
+              <>
+                <div className={classes.cupom}>{resultado.couponCode}</div>
+                <Typography className={classes.consentimento}>
+                  {/*
+                    O código aparece na hora, e é ele que vale no balcão. O
+                    botão do WhatsApp é o caminho recomendado, não o único: a
+                    internet da loja cai, e um prêmio que só existe dentro de
+                    uma mensagem enviada seria um prêmio perdido.
+                  */}
+                  Apresente este código na loja
+                  {resultado.expiresAt
+                    ? ` até ${new Date(resultado.expiresAt).toLocaleDateString(
+                        "pt-BR"
+                      )}`
+                    : ""}
+                  .
+                </Typography>
+
+                {resultado.whatsappUrl && (
+                  <Button
+                    variant="contained"
+                    fullWidth
+                    startIcon={<WhatsAppIcon />}
+                    href={resultado.whatsappUrl}
+                    style={{ backgroundColor: cor, color: "#FFFFFF" }}
+                  >
+                    Resgatar no WhatsApp
+                  </Button>
+                )}
+              </>
+            )}
+          </div>
+        ) : (
+          <div className={classes.formulario}>
+            {erro && <div className={classes.aviso}>{erro}</div>}
+
+            <TextField
+              label="Seu nome"
+              variant="outlined"
+              size="small"
+              fullWidth
+              value={nome}
+              onChange={(e) => setNome(e.target.value)}
+              disabled={girando}
+            />
+            <TextField
+              label="WhatsApp com DDD"
+              variant="outlined"
+              size="small"
+              fullWidth
+              // `tel` abre o teclado numérico no celular, que é onde esta
+              // página é aberta em praticamente todos os casos.
+              type="tel"
+              value={telefone}
+              onChange={(e) => setTelefone(e.target.value)}
+              disabled={girando}
+            />
+            {roleta.requireEmail && (
+              <TextField
+                label="Seu e-mail"
+                variant="outlined"
+                size="small"
+                fullWidth
+                type="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                disabled={girando}
+              />
+            )}
+
+            <Button
+              variant="contained"
+              fullWidth
+              size="large"
+              disabled={!podeGirar || girando}
+              onClick={girar}
+              style={{
+                backgroundColor: podeGirar && !girando ? cor : undefined,
+                color: podeGirar && !girando ? "#FFFFFF" : undefined,
+                fontWeight: 800,
+              }}
+            >
+              {girando ? "Girando…" : "Girar a roleta"}
+            </Button>
+
+            {roleta.consentText && (
+              /*
+               * O consentimento fica embaixo do botão, e é o ATO DE GIRAR que
+               * o manifesta — não uma caixa a mais para marcar.
+               *
+               * Girar é uma ação afirmativa e inequívoca, que é o que a LGPD
+               * pede; e cada toque a mais no balcão custa cadastro. Quem
+               * responde pelo dado é a loja, e por isso o texto é editável por
+               * ela.
+               */
+              <Typography className={classes.consentimento}>
+                {roleta.consentText}
+              </Typography>
+            )}
+          </div>
+        )}
+      </div>
+
+      <span className={classes.rodape}>Promoção por conta da loja</span>
+    </div>
+  );
+};
+
+export default PublicRoulette;
