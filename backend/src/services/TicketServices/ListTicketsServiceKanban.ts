@@ -130,13 +130,38 @@ const ListTicketsServiceKanban = async ({
     //
     // O `companyId` entra no EXISTS para casar com o índice
     // `idx_ms_company_id_ticket_id`, cuja primeira coluna é ele.
+    //
+    // **Lead POSTO num funil não é lixo, mesmo sem mensagem** (2026-08-27).
+    // A roleta premiada criou o caso que esta guarda não previa: o lead nasce
+    // `closed` de propósito — quem preencheu um formulário não está esperando
+    // resposta, e pô-lo em `pending` inflaria a fila que a equipe usa para se
+    // organizar — e, tendo só preenchido o formulário, ele não tem mensagem
+    // nenhuma. O card sumia do quadro, e o lojista lia isso como "a campanha
+    // não cadastrou no funil que eu selecionei".
+    //
+    // O que separa um do outro é a INTENÇÃO, e o `pipelineId` a registra:
+    // alguém, ou uma campanha, pôs aquele card naquele quadro. Medido na base
+    // inteira no dia: 6 atendimentos fechados sem mensagem, e só 1 com funil —
+    // justamente o lead da roleta. Os outros 5 seguem escondidos.
+    //
+    // **A coluna NÃO entra nesta conta, e isso foi medido.** Um
+    // `EXISTS` sobre `TicketTags` cobriria o ticket que tem coluna e não tem
+    // funil — existem 494 assim, legado de antes dos funis —, mas entre os
+    // fechados SEM mensagem, que é o único caso que esta guarda decide, são
+    // **zero**. E ele custa caro: na empresa 9 a consulta foi de 25 ms para
+    // 251 ms, dez vezes, no caminho mais pesado do quadro. Daqui para a
+    // frente o buraco não se abre: quem atribui coluna é o
+    // `SetTicketKanbanColumnService`, que carimba o funil dela, e as 107
+    // colunas da base têm funil.
     [Op.and]: [
       literal(
-        `("Ticket"."status" <> 'closed' OR EXISTS (
-           SELECT 1 FROM "Messages" m
-           WHERE m."ticketId" = "Ticket"."id"
-             AND m."companyId" = "Ticket"."companyId"
-         ))`
+        `("Ticket"."status" <> 'closed'
+           OR "Ticket"."pipelineId" IS NOT NULL
+           OR EXISTS (
+             SELECT 1 FROM "Messages" m
+             WHERE m."ticketId" = "Ticket"."id"
+               AND m."companyId" = "Ticket"."companyId"
+           ))`
       )
     ]
   };
