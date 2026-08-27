@@ -239,11 +239,28 @@ const GirarRoletaService = async ({
   let whatsappUrl: string | null = null;
 
   try {
-    const conexao = roleta.whatsappId
-      ? await Whatsapp.findOne({
-          where: { id: roleta.whatsappId, companyId: roleta.companyId }
-        })
-      : await GetDefaultWhatsApp(roleta.companyId);
+    /*
+     * A conexão é resolvida DEFENSIVAMENTE, e isso não é excesso de zelo:
+     * `GetDefaultWhatsApp` LANÇA quando a empresa não tem número conectado —
+     * e ele estava sendo a primeira linha deste bloco.
+     *
+     * O efeito seria perder o lead inteiro justamente quando a conexão está
+     * fora do ar, que não é caso raro: basta o número cair por alguns minutos
+     * enquanto alguém gira no balcão. O CONTATO NÃO DEPENDE DE CONEXÃO
+     * NENHUMA; só o atendimento e o `wa.me` dependem.
+     */
+    let conexao: Whatsapp | null = null;
+    try {
+      conexao = roleta.whatsappId
+        ? await Whatsapp.findOne({
+            where: { id: roleta.whatsappId, companyId: roleta.companyId }
+          })
+        : await GetDefaultWhatsApp(roleta.companyId);
+    } catch (err) {
+      logger.warn(
+        `[roleta] giro ${giro.id}: sem conexão disponível na empresa ${roleta.companyId} — o contato entra assim mesmo`
+      );
+    }
 
     /*
      * O contato passa pelo `CreateOrUpdateContactService` de sempre — é ele
