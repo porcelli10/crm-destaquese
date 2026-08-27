@@ -70,6 +70,51 @@ export const sendOfficialText = async ({
   return data?.messages?.[0]?.id;
 };
 
+interface SendReactionParams {
+  whatsapp: Whatsapp;
+  to: string;
+  /** O wamid da mensagem que está sendo reagida. */
+  messageWamid: string;
+  /** Vazio REMOVE a reação — é assim que a Meta modela o "tirar". */
+  emoji: string;
+}
+
+/**
+ * Reage a uma mensagem.
+ *
+ * A Cloud API trata a reação como uma MENSAGEM de tipo próprio, e não como uma
+ * alteração da original — por isso ela sai pelo mesmo `/messages` e devolve um
+ * wamid próprio, que não guardamos: o que fica é a linha em `MessageReactions`,
+ * colada na mensagem reagida.
+ *
+ * **Emoji vazio remove a reação.** É a mesma modelagem que chega no webhook, e
+ * mantê-la aqui evita um segundo verbo ("desreagir") que a Meta não tem.
+ *
+ * Como qualquer mensagem enviada pela empresa, ela obedece à JANELA DE 24H:
+ * fora dela a Meta recusa, e quem chama traduz o motivo com
+ * `motivoDaFalhaNoEnvio`.
+ */
+export const sendOfficialReaction = async ({
+  whatsapp,
+  to,
+  messageWamid,
+  emoji
+}: SendReactionParams): Promise<string> => {
+  const client = buildClient(whatsapp);
+  const { data } = await client.post(
+    `/${whatsapp.officialPhoneNumberId}/messages`,
+    {
+      messaging_product: "whatsapp",
+      recipient_type: "individual",
+      to,
+      type: "reaction",
+      reaction: { message_id: messageWamid, emoji }
+    }
+  );
+
+  return data?.messages?.[0]?.id;
+};
+
 interface CreateTemplateParams {
   whatsapp: Whatsapp;
   /** minúsculas, números e _ — a Meta recusa qualquer outra coisa */

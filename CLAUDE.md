@@ -4681,6 +4681,54 @@ branco colada na mensagem, pior do que nada.
   passar por `AplicarReacao` — e o comentário lá diz isso, para ninguém achar
   que o balão ainda é o comportamento.
 
+### Reagir PELO CRM (2026-08-27, no mesmo dia)
+
+Fileira de seis emojis no menu ⋮ da mensagem. O atendente reage pelo painel e o
+cliente vê no WhatsApp dele.
+`services/MessageServices/EnviarReacaoService.ts`,
+`POST /messages/:messageId/reaction`.
+
+**Manda para a Meta PRIMEIRO, grava depois.** O contrário mostraria o selo na
+tela do atendente com o cliente sem ver nada — e uma reação que só existe do
+nosso lado é pior do que reação nenhuma, porque quem clicou acredita ter
+sinalizado alguma coisa. Se a Meta recusar, nada é gravado.
+
+É a ordem OPOSTA à do `GirarRoletaService`, e a diferença é o dono do
+resultado: lá o prêmio é de quem girou e o CRM é consequência; aqui o ato só
+existe se o outro lado receber.
+
+**Reagir obedece à janela de 24h** — é uma mensagem enviada pela empresa como
+outra qualquer. Fora dela a Meta recusa, e o motivo vai para a tela por
+`motivoDaFalhaNoEnvio`: a frase genérica mandaria o atendente olhar a página de
+conexões, o lugar errado.
+
+**Só o canal oficial**, e isso não é preguiça: reagir é endpoint próprio da
+Cloud API. O `uazapi`, o `hub` e o `iasolution` têm formatos que não foram
+verificados, e o Instagram não tem reação de mensagem na API dele. Fingir que
+funciona faria o atendente clicar, ver o selo, e o cliente não receber nada.
+
+**Só mensagem com WAMID de verdade.** Histórico importado tem id sintético e a
+Meta recusaria — são 426 mil mensagens só na empresa 9. A conferência de
+prefixo existe nos DOIS lados: no servidor porque é a garantia, e na tela para
+não oferecer um botão que sempre falha.
+
+**A tela não se pinta no clique.** Quem atualiza é o socket, com o estado final
+vindo do servidor — o mesmo aviso que o caminho de entrada emite. Pintar no
+clique mostraria a reação antes de a Meta aceitar.
+
+**O eco volta e não briga.** Em Coexistência, a reação que acabamos de enviar
+chega de volta em `message_echoes` e cai no `AplicarReacao`, que encontra a
+linha e a atualiza com o mesmo emoji. Idempotente por construção — é o índice
+único `(messageId, fromMe)` que garante.
+
+Os seis emojis são os que o **próprio WhatsApp** oferece no toque longo, e não
+uma escolha nossa: quem usa o app reconhece a fileira. Um seletor completo seria
+uma biblioteca a mais no bundle para um gesto que, no atendimento, quase sempre
+é "ok" ou "obrigado". Clicar no que já está escolhido **tira** a reação — emoji
+vazio é como a Meta modela o "tirar", então não há um segundo verbo a inventar.
+
+10 testes em `services/MessageServices/__tests__/EnviarReacaoService.spec.ts`.
+
 ### O histórico foi limpo, e o texto das reações antigas não voltou
 
 As 504 mensagens antigas guardavam o EMOJI e não o `message_id` — o payload

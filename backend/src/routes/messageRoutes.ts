@@ -29,4 +29,12 @@ messageRoutes.post(
   MessageController.transcrever
 );
 
+// Reagir a uma mensagem pelo painel. Mesmo formato da transcrição: um
+// segmento a mais, então não colide com "/messages/:ticketId".
+messageRoutes.post(
+  "/messages/:messageId/reaction",
+  isAuth,
+  MessageController.reagir
+);
+
 export default messageRoutes;

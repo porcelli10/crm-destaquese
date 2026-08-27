@@ -25,6 +25,7 @@ import { autorUsuario, AUTOR_IA } from "../helpers/autorDaMensagem";
 import CheckContactNumber from "../services/WbotServices/CheckNumber";
 import CheckIsValidContact from "../services/WbotServices/CheckIsValidContact";
 import GetProfilePicUrl from "../services/WbotServices/GetProfilePicUrl";
+import EnviarReacaoService from "../services/MessageServices/EnviarReacaoService";
 import CreateOrUpdateContactService from "../services/ContactServices/CreateOrUpdateContactService";
 type IndexQuery = {
   pageNumber: string;
@@ -372,4 +373,27 @@ export const sendMessageFlow = async (
       throw new AppError(err.message);
     }
   }
+};
+
+/**
+ * Reagir a uma mensagem pelo painel.
+ *
+ * Qualquer atendente da empresa: quem está na conversa é quem reage, e reagir
+ * é uma resposta como outra qualquer. A empresa vem da SESSÃO, nunca do corpo.
+ *
+ * Emoji vazio REMOVE a reação — a mesma modelagem que a Meta usa, e a mesma
+ * que chega pelo webhook. Um segundo verbo aqui ("desreagir") inventaria uma
+ * distinção que o WhatsApp não faz.
+ */
+export const reagir = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  const { messageId } = req.params;
+  const { companyId } = req.user;
+  const { emoji } = req.body || {};
+
+  await EnviarReacaoService({ messageId, companyId, emoji });
+
+  return res.status(200).json({ ok: true });
 };
