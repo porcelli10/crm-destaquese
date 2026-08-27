@@ -11,12 +11,16 @@ import PreencherOutrasUnidadesService, {
   progressoDasOutrasUnidades
 } from "../services/StockServices/PreencherOutrasUnidadesService";
 import { camposReconhecidos } from "../services/StockServices/produtoExterno";
+import ReceberEstoqueDoPedrinhoService from "../services/StockServices/ReceberEstoqueDoPedrinhoService";
 import SincronizarComMlcService from "../services/StockServices/SincronizarComMlcService";
 import {
   buscarIntegracao,
   mostrarIntegracao,
+  mostrarPedrinho,
   removerIntegracao,
-  salvarIntegracao
+  removerPedrinho,
+  salvarIntegracao,
+  salvarPedrinho
 } from "../services/StockServices/StockIntegrationService";
 
 /*
@@ -210,4 +214,127 @@ export const fillOtherUnits = async (
   });
 
   return res.json({ iniciado: true });
+};
+
+/* -------------------------------------------------------------------------
+ * PEDRINHO — a origem que EMPURRA
+ *
+ * As três primeiras são da TELA (sessão do painel, só admin): elas emitem e
+ * revogam o token. A quarta é a porta de fora, e a única deste arquivo que não
+ * passa por `isAuth` — quem chama lá é uma automação, não uma pessoa logada.
+ * ---------------------------------------------------------------------- */
+
+/**
+ * `undefined` continua `undefined`, e é isso que importa aqui.
+ *
+ * O `ehVerdadeiro` acima existe para `multipart/form-data`, onde tudo chega
+ * como string e o campo ausente e o `"false"` precisam virar `false`. Neste
+ * corpo JSON o campo ausente significa "não mexe no que está salvo" — usar o
+ * outro helper apagaria a configuração da tela a cada envio que não repetisse
+ * todas as chaves.
+ */
+const booleanoOuIndefinido = (valor: any): boolean | undefined =>
+  valor === undefined || valor === null ? undefined : Boolean(valor);
+
+export const showPedrinho = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  exigirAdmin(req);
+  return res.json(await mostrarPedrinho(req.user.companyId));
+};
+
+/**
+ * Cria a integração (emitindo o token) ou atualiza as chaves dela.
+ *
+ * `rotacionarToken` é o botão "gerar outro token": o anterior para de valer na
+ * mesma gravação, e todo envio que ainda o use passa a receber 401. É a única
+ * forma de revogar uma credencial que vazou sem desligar a integração inteira.
+ */
+export const savePedrinho = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  exigirAdmin(req);
+
+  const integracao = await salvarPedrinho({
+    companyId: req.user.companyId,
+    active: booleanoOuIndefinido(req.body?.active),
+    updatePrices: booleanoOuIndefinido(req.body?.updatePrices),
+    createMissing: booleanoOuIndefinido(req.body?.createMissing),
+    rotacionarToken: ehVerdadeiro(req.body?.rotacionarToken)
+  });
+
+  return res.json(integracao);
+};
+
+export const removePedrinho = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  exigirAdmin(req);
+  await removerPedrinho(req.user.companyId);
+  return res.json({ ok: true });
+};
+
+/**
+ * Recebe o catálogo empurrado de fora. **Sem `isAuth`** — ver o cabeçalho do
+ * bloco e o `stockPushAuth`, que resolve a empresa pelo token.
+ *
+ * Aceita a lista em `produtos`, `products` ou `itens`, e também o corpo sendo
+ * o array puro. Não é indulgência à toa: o outro lado é um script que alguém
+ * vai escrever uma vez e não vai mais abrir, e recusar por causa do nome da
+ * chave transformaria uma integração pronta em uma tarde de tentativa e erro.
+ * O que NÃO se adivinha é o conteúdo das linhas — isso o
+ * `normalizarProdutoExterno` traduz, e o que ele não reconhecer aparece no
+ * resumo em vez de virar palpite.
+ */
+export const receberDoPedrinho = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  const integracao = req.stockIntegration;
+
+  // Só acontece se alguém montar a rota sem o `stockPushAuth`. Explodir aqui é
+  // melhor do que seguir com `companyId` indefinido e gravar em lugar nenhum.
+  if (!integracao) {
+    throw new AppError("Acesso não permitido", 401);
+  }
+
+  const corpo = req.body ?? {};
+  const brutos = Array.isArray(corpo)
+    ? corpo
+    : corpo.produtos ?? corpo.products ?? corpo.itens;
+
+  const simular = ehVerdadeiro(corpo.simular);
+
+  try {
+    const resumo = await ReceberEstoqueDoPedrinhoService({
+      integracao,
+      brutos,
+      atualizarPrecos: booleanoOuIndefinido(corpo.atualizarPrecos),
+      criarNovos: booleanoOuIndefinido(corpo.criarNovos),
+      simular
+    });
+
+    return res.json(resumo);
+  } catch (err: any) {
+    /*
+     * A falha é gravada ANTES de subir, como na sincronização com o Minha Loja
+     * Conectada. Sem isto, um envio que falha todo dia às 3h não deixaria
+     * rastro nenhum na tela: o erro voltaria para um script que ninguém lê, e
+     * a integração continuaria parecendo saudável com o saldo parado.
+     *
+     * A simulação não escreve — ela existe justamente para não deixar marca.
+     */
+    if (!simular) {
+      await integracao
+        .update({ lastError: err?.message || String(err) })
+        .catch(() => {
+          // Não trocar o erro real do envio por um erro de gravação de log.
+        });
+    }
+
+    throw err;
+  }
 };

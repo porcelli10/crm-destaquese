@@ -30,11 +30,21 @@ import { ProdutoExterno } from "./produtoExterno";
  * rodada dobraria o saldo.
  */
 
-export type OrigemDoEstoque = "planilha" | "minhalojaconectada";
+export type OrigemDoEstoque =
+  | "planilha"
+  | "minhalojaconectada"
+  | "pedrinho";
 
+/*
+ * O rótulo vira o `reason` do movimento no razão do produto. Ele é o que o
+ * lojista lê meses depois para entender por que o saldo mudou — por isso cada
+ * origem tem o seu, e não um "Sincronização" genérico que não diria QUAL
+ * sistema afirmou aquele número.
+ */
 const ROTULO: Record<OrigemDoEstoque, string> = {
   planilha: "Importado de planilha",
-  minhalojaconectada: "Sincronizado com o Minha Loja Conectada"
+  minhalojaconectada: "Sincronizado com o Minha Loja Conectada",
+  pedrinho: "Enviado pelo PEDRINHO"
 };
 
 export interface ResumoDaSincronizacao {

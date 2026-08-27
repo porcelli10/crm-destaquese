@@ -2,6 +2,7 @@ import express from "express";
 import multer from "multer";
 import isAuth from "../middleware/isAuth";
 import tokenAuth from "../middleware/tokenAuth";
+import stockPushAuth from "../middleware/stockPushAuth";
 import uploadConfig from "../config/upload";
 
 import * as ProductController from "../controllers/ProductController";
@@ -22,6 +23,24 @@ const upload = multer(uploadConfig);
  * corromperia o saldo em silencio, e a baixa ja acontece pela O.S.
  */
 productRoutes.get("/api/products/search", tokenAuth, ProductController.searchViaApi);
+
+/*
+ * API externa: o sistema da loja EMPURRA o catálogo para cá (PEDRINHO/Nextar).
+ *
+ * Autenticacao pelo token de ENTRADA da integração de estoque (Bearer), que é
+ * emitido pelo CRM na tela "Alimentar estoque" — não é o token da conexão do
+ * WhatsApp usado logo acima, e não é a sessão do painel. Quem chama aqui é uma
+ * automação rodando na loja, sem ninguém logado.
+ *
+ * ESCREVE, ao contrário da rota do agente de IA. Por isso a credencial é
+ * própria, revogável sozinha e ligada a uma empresa só: o token diz de quem é
+ * o envio, e o corpo não informa empresa nenhuma.
+ */
+productRoutes.post(
+  "/api/stock/push",
+  stockPushAuth,
+  StockIntegrationController.receberDoPedrinho
+);
 
 /*
  * As rotas com nome fixo vêm ANTES de "/products/:id" — senão "movements" e
@@ -88,6 +107,33 @@ productRoutes.post(
   "/products/integration/other-units/fill",
   isAuth,
   StockIntegrationController.fillOtherUnits
+);
+
+/*
+ * A terceira origem, do lado da TELA: emitir, girar e revogar o token que o
+ * PEDRINHO usa em "/api/stock/push".
+ *
+ * Nome fixo e mais específico que "/products/integration", então a ordem entre
+ * as duas não importa para o Express (ele casa o caminho inteiro) — mas elas
+ * ficam juntas de propósito: são a mesma tela, e separá-las faria a próxima
+ * pessoa procurar a segunda no arquivo errado.
+ */
+productRoutes.get(
+  "/products/integration/pedrinho",
+  isAuth,
+  StockIntegrationController.showPedrinho
+);
+
+productRoutes.put(
+  "/products/integration/pedrinho",
+  isAuth,
+  StockIntegrationController.savePedrinho
+);
+
+productRoutes.delete(
+  "/products/integration/pedrinho",
+  isAuth,
+  StockIntegrationController.removePedrinho
 );
 
 // Planilha (CSV/XLS/XLSX) — o outro caminho, mesmo núcleo de sincronização.

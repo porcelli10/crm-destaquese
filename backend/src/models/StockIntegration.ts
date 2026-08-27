@@ -45,6 +45,17 @@ class StockIntegration extends Model<StockIntegration> {
   @Column(DataType.TEXT)
   token: string;
 
+  /**
+   * O token de ENTRADA: quem chama o CRM para empurrar estoque manda este.
+   *
+   * Direção oposta à do `token` acima, e por isso a regra de exposição é a
+   * oposta também — este é emitido AQUI e precisa ser copiado para dentro do
+   * sistema que envia, então a tela mostra o valor. Ver a migration para o
+   * porquê de serem duas colunas e não uma.
+   */
+  @Column(DataType.STRING)
+  inboundToken: string;
+
   @Default(true)
   @Column
   active: boolean;

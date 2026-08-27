@@ -108,8 +108,16 @@ export const ALIASES: Alias[] = [
   },
   {
     campo: "precoCusto",
+    /*
+     * `preco_de_custo` é como o Nextar escreve a coluna ("Preço de custo"), e
+     * a ausência dele fazia TODO produto vindo dali entrar com custo zero —
+     * sem erro nenhum, porque custo ausente vira `null`, e `null` é legítimo.
+     * O estrago apareceria só no relatório de margem, onde a loja veria lucro
+     * de 100% em cima do catálogo inteiro.
+     */
     nomes: [
       "preco_custo",
+      "preco_de_custo",
       "valor_custo",
       "custo",
       "preco_compra",
