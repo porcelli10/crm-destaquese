@@ -991,6 +991,7 @@ const messages = {
 					message: "Message",
 					actions: "Actions",
 					mediaName: "File Name",
+					createdBy: "Created by",
 					status: "Status",
 				},
 			},

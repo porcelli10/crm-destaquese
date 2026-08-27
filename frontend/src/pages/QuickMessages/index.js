@@ -134,7 +134,12 @@ const Quickemessages = () => {
     const companyId = user.companyId;
     const socket = socketManager.getSocket(companyId);
 
-    socket.on(`company${companyId}-quickemessage`, (data) => {
+    // O backend emite `company-<id>-quickmessage`; esta tela escutava
+    // `company<id>-quickemessage` — hífen a menos e um "e" a mais —, então o
+    // tempo real nunca chegou aqui. Não incomodava enquanto cada um só via as
+    // próprias; agora que a lista é da equipe, é por este evento que a
+    // resposta criada por um colega aparece sem F5.
+    socket.on(`company-${companyId}-quickmessage`, (data) => {
       if (data.action === "update" || data.action === "create") {
         dispatch({ type: "UPDATE_QUICKMESSAGES", payload: data.record });
       }
@@ -149,10 +154,10 @@ const Quickemessages = () => {
 
   const fetchQuickemessages = async () => {
     try {
-      const companyId = user.companyId;
-      //const searchParam = ({ companyId, userId: user.id });
+      // Sem `userId`: a lista é a da EMPRESA. A empresa sai do token no
+      // servidor, então não há o que mandar daqui.
       const { data } = await api.get("/quick-messages", {
-        params: { searchParam, pageNumber, userId: user.id },
+        params: { searchParam, pageNumber },
       });
 
       dispatch({ type: "LOAD_QUICKMESSAGES", payload: data.records });
@@ -285,7 +290,10 @@ const Quickemessages = () => {
 
               <TableCell align="center">
                 {i18n.t("quickMessages.table.mediaName")}
-              </TableCell>        
+              </TableCell>
+              <TableCell align="center">
+                {i18n.t("quickMessages.table.createdBy")}
+              </TableCell>
               <TableCell align="center">
                 {i18n.t("quickMessages.table.actions")}
               </TableCell>
@@ -299,6 +307,17 @@ const Quickemessages = () => {
 
                   <TableCell align="center">
                     {quickemessage.mediaName ?? i18n.t("quickMessages.noAttachment")}
+                  </TableCell>
+                  {/*
+                    Autoria, não dono: qualquer um da equipe edita. Ela existe
+                    para saber a quem perguntar antes de mexer na frase de um
+                    colega — e para resolver os atalhos repetidos que a lista
+                    separada por usuário produziu. Travessão quando o autor não
+                    veio: inventar um nome seria pior do que admitir que não se
+                    sabe.
+                  */}
+                  <TableCell align="center">
+                    {quickemessage.user?.name ?? "—"}
                   </TableCell>
                   <TableCell align="center">
                     <Tooltip title="Editar mensagem rápida">
@@ -326,11 +345,11 @@ const Quickemessages = () => {
                   </TableCell>
                 </TableRow>
               ))}
-              {/* A tabela tem 3 colunas; o skeleton pedia 5 e transbordava. */}
-              {loading && <TableRowSkeleton columns={3} />}
+              {/* A tabela tem 4 colunas desde que ganhou "Criado por". */}
+              {loading && <TableRowSkeleton columns={4} />}
               {!loading && quickemessages.length === 0 && (
                 <EmptyState
-                  colSpan={3}
+                  colSpan={4}
                   icon={searchParam ? <SearchOutlinedIcon /> : <FlashOnOutlinedIcon />}
                   title={
                     searchParam

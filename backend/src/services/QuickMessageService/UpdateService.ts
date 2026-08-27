@@ -4,13 +4,25 @@ import QuickMessage from "../../models/QuickMessage";
 interface Data {
   shortcode: string;
   message: string;
-  userId: number | string;
   id?: number | string;
   companyId?: number;
 }
 
+/**
+ * Editar NÃO troca o autor.
+ *
+ * Antes o controller mandava `userId: req.user.id` e o update gravava por
+ * cima, o que era inofensivo enquanto cada um só enxergava as próprias. Agora
+ * que a lista é da empresa e qualquer atendente pode corrigir a frase de um
+ * colega, gravar o editor no lugar do criador faria a coluna "Criado por"
+ * mudar de nome a cada correção — e ela existe justamente para saber a quem
+ * perguntar antes de mexer.
+ *
+ * A trava que importa continua sendo o `companyId`: sem ela, um id solto
+ * editaria a resposta rápida de outro cliente do CRM.
+ */
 const UpdateService = async (data: Data): Promise<QuickMessage> => {
-  const { id, shortcode, message, userId, companyId } = data;
+  const { id, shortcode, message, companyId } = data;
 
   const record = await QuickMessage.findByPk(id);
 
@@ -24,8 +36,7 @@ const UpdateService = async (data: Data): Promise<QuickMessage> => {
 
   await record.update({
     shortcode,
-    message,
-    userId
+    message
   });
 
   return record;

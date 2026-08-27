@@ -20,7 +20,6 @@ import AppError from "../errors/AppError";
 type IndexQuery = {
   searchParam: string;
   pageNumber: string;
-  userId: string | number;
 };
 
 type StoreData = {
@@ -29,20 +28,14 @@ type StoreData = {
   userId: number | number;
 };
 
-type FindParams = {
-  companyId: string;
-  userId: string;
-};
-
 export const index = async (req: Request, res: Response): Promise<Response> => {
-  const { searchParam, pageNumber, userId } = req.query as IndexQuery;
+  const { searchParam, pageNumber } = req.query as IndexQuery;
   const { companyId } = req.user;
 
   const { records, count, hasMore } = await ListService({
     searchParam,
     pageNumber,
-    companyId,
-    userId
+    companyId
   });
 
   return res.json({ records, count, hasMore });
@@ -109,9 +102,8 @@ export const update = async (
 
   const record = await UpdateService({
     ...data,
-    userId: req.user.id,
     id,
-    companyId,
+    companyId
   });
 
   const io = getIO();
@@ -141,12 +133,23 @@ export const remove = async (
   return res.status(200).json({ message: "Contact deleted" });
 };
 
+/**
+ * A lista que alimenta o atalho "/" do campo de mensagem.
+ *
+ * O `companyId` sai do TOKEN, nunca da query string. Antes ele vinha do que o
+ * chamador mandasse (`req.query`), e como a rota só pede `isAuth`, qualquer
+ * usuário logado de qualquer cliente do CRM lia as respostas rápidas de outra
+ * empresa trocando um número na URL — com o preço, o endereço e a condição
+ * comercial que elas carregam. Mesma régua do resto do sistema: quem diz de
+ * qual empresa é a requisição é a sessão, não quem a fez.
+ */
 export const findList = async (
   req: Request,
   res: Response
 ): Promise<Response> => {
-  const params = req.query as FindParams;
-  const records: QuickMessage[] = await FindService(params);
+  const { companyId } = req.user;
+
+  const records: QuickMessage[] = await FindService({ companyId });
 
   return res.status(200).json(records);
 };

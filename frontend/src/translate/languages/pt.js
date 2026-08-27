@@ -1013,6 +1013,7 @@ const messages = {
           message: "Mensagem",
           actions: "Ações",
           mediaName: "Nome do Arquivo",
+          createdBy: "Criado por",
           status: "Status",
         },
       },

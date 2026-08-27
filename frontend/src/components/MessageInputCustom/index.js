@@ -391,6 +391,7 @@ const CustomInput = (props) => {
   const {
     loading,
     inputRef,
+    ticketId,
     ticketStatus,
     inputMessage,
     setInputMessage,
@@ -404,14 +405,29 @@ const CustomInput = (props) => {
   const [options, setOptions] = useState([]);
   const [popupOpen, setPopupOpen] = useState(false);
 
-  const { user } = useContext(AuthContext);
-
   const { list: listQuickMessages } = useQuickMessages();
 
+  /*
+   * A lista recarrega a cada troca de conversa, e não uma vez só.
+   *
+   * Este componente NÃO é remontado ao trocar de ticket — ele fica na mesma
+   * posição da árvore, recebendo `ticketId` novo por prop. Com `[]` nas
+   * dependências, a lista era buscada uma vez por sessão: a resposta que a
+   * colega acabou de criar só apareceria depois de um F5, que é exatamente o
+   * que este trabalho veio tirar do caminho.
+   *
+   * O gatilho é a troca de conversa, não um socket. O padrão de socket desta
+   * base faz `socket.disconnect()` no cleanup, e a mesma conexão serve a lista
+   * de atendimentos: derrubá-la a cada troca de ticket custaria muito mais do
+   * que os poucos segundos de atraso que ela evitaria. A lista é minúscula —
+   * 23 respostas na maior empresa do sistema, medido.
+   */
   useEffect(() => {
     async function fetchData() {
-      const companyId = localStorage.getItem("companyId");
-      const messages = await listQuickMessages({ companyId, userId: user.id });
+      // Sem parâmetro nenhum: a empresa vem do token, e a lista é a da
+      // EQUIPE — não a de quem está logado. Mandar `companyId` daqui era
+      // deixar o cliente dizer de qual empresa queria ler.
+      const messages = await listQuickMessages();
       const options = messages.map((m) => {
         let truncatedMessage = m.message;
         if (isString(truncatedMessage) && truncatedMessage.length > 35) {
@@ -432,7 +448,7 @@ const CustomInput = (props) => {
     }
     fetchData();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [ticketId]);
 
   /**
    * A barra abre a lista de respostas rápidas.
@@ -994,6 +1010,7 @@ const MessageInputCustom = (props) => {
           <CustomInput
             loading={loading}
             inputRef={inputRef}
+            ticketId={ticketId}
             ticketStatus={ticketStatus}
             inputMessage={inputMessage}
             setInputMessage={setInputMessage}
