@@ -147,6 +147,34 @@ class Roulette extends Model<Roulette> {
   @Column
   couponValidityDays: number | null;
 
+  /**
+   * Convidar para avaliar a loja no Google ANTES do cadastro.
+   *
+   * Ligado, o cliente vê primeiro o convite; o clique abre o perfil numa aba
+   * nova e libera o formulário no mesmo gesto. Desligado, cai direto no
+   * cadastro.
+   *
+   * **Não há como verificar que a pessoa avaliou** — o Google não devolve nada
+   * a quem a mandou até lá. Por isso o passo é de experiência e não de
+   * permissão, e o `GirarRoletaService` não sabe que ele existe. Ver
+   * `helpers/avaliacaoDoGoogle`.
+   */
+  @Default(false)
+  @Column
+  googleReviewEnabled: boolean;
+
+  /**
+   * Para onde o botão leva. Fica na CAMPANHA e não na empresa porque é aqui
+   * que o interruptor mora, e porque uma loja com duas unidades tem um perfil
+   * do Google para cada.
+   *
+   * Vazio com o interruptor ligado **não mostra o passo**: o botão sem destino
+   * bloquearia o cadastro atrás de si.
+   */
+  @AllowNull(true)
+  @Column
+  googleReviewUrl: string | null;
+
   @ForeignKey(() => Company)
   @Column
   companyId: number;

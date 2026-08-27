@@ -1561,6 +1561,7 @@ const messages = {
         },
       },
       backendErrors: {
+        ERR_ROULETTE_REVIEW_URL_INVALID: "Revise el enlace de evaluación de Google: debe ser una dirección válida.",
         ERR_INTERNAL_SERVER_ERROR: "Ocurrió un error inesperado. Por favor, intente nuevamente más tarde",
         ERR_NO_OTHER_WHATSAPP: "Debe haber al menos un WhatsApp predeterminado.",
         ERR_NO_DEF_WAPP_FOUND: "No se encontró WhatsApp predeterminado. Verifique la página de conexiones.",

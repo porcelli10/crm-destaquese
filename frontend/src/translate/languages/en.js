@@ -1596,6 +1596,7 @@ const messages = {
 				},
 			},
 			backendErrors: {
+				ERR_ROULETTE_REVIEW_URL_INVALID: "Check the Google review link: it must be a valid address.",
 				ERR_INTERNAL_SERVER_ERROR: "An unexpected error occurred. Please try again later",
 				ERR_NO_OTHER_WHATSAPP: "There must be at least one default WhatsApp.",
 				ERR_NO_DEF_WAPP_FOUND: "No default WhatsApp found. Check the connections page.",

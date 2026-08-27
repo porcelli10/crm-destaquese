@@ -1625,6 +1625,8 @@ const messages = {
         },
       },
       backendErrors: {
+        ERR_ROULETTE_REVIEW_URL_INVALID:
+            "Confira o link de avaliação do Google: ele precisa ser um endereço válido.",
         ERR_INTERNAL_SERVER_ERROR:
             "Ocorreu um erro inesperado. Por favor, tente novamente mais tarde",
         ERR_NO_OTHER_WHATSAPP: "Deve haver pelo menos um WhatsApp padrão.",

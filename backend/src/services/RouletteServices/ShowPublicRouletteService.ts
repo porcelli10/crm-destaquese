@@ -3,6 +3,10 @@ import Roulette from "../../models/Roulette";
 import RoulettePrize from "../../models/RoulettePrize";
 import Company from "../../models/Company";
 import { fatiaDisponivel, fatiasVisiveis } from "../../helpers/sorteioDaRoleta";
+import {
+  deveMostrarAvaliacao,
+  normalizarUrlDeAvaliacao
+} from "../../helpers/avaliacaoDoGoogle";
 
 interface FatiaPublica {
   id: number;
@@ -18,6 +22,16 @@ export interface RoletaPublica {
   consentText: string | null;
   primaryColor: string;
   requireEmail: boolean;
+  /**
+   * Para onde o botão "Avaliar no Google" leva, ou `null` quando o passo não
+   * vale para esta campanha.
+   *
+   * Sai já NORMALIZADO e só quando o interruptor está ligado E há link: quem
+   * decide se o passo existe é o servidor, não a página. Assim o link colado
+   * sem `https://` funciona, e um interruptor ligado sem destino simplesmente
+   * não produz o passo — em vez de pôr um botão morto na frente do cadastro.
+   */
+  googleReviewUrl: string | null;
   empresa: string;
   prizes: FatiaPublica[];
 }
@@ -42,6 +56,9 @@ export interface RoletaPublica {
  * - **`token`, `tagId`, `whatsappId`, `cooldownHours`** — configuração. O
  *   `whatsappMessage` também não sai: quem monta o `wa.me` é o servidor,
  *   depois do giro, com o cupom real dentro.
+ * - **`googleReviewEnabled`** — o interruptor em si não diz nada à página. Ela
+ *   precisa saber se HÁ passo, e isso é o interruptor mais o link: sai um
+ *   campo só, já resolvido.
  *
  * O nome da EMPRESA sai, e é o único dado dela: sem ele a página não diz de
  * qual loja é a promoção, e um QR code colado numa parede precisa se
@@ -84,6 +101,9 @@ const ShowPublicRouletteService = async (
     consentText: roleta.consentText,
     primaryColor: roleta.primaryColor,
     requireEmail: roleta.requireEmail,
+    googleReviewUrl: deveMostrarAvaliacao(roleta)
+      ? normalizarUrlDeAvaliacao(roleta.googleReviewUrl)
+      : null,
     empresa: (roleta as any).company?.name || "",
     prizes
   };

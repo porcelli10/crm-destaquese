@@ -2,6 +2,7 @@ import crypto from "crypto";
 import { Op } from "sequelize";
 
 import AppError from "../../errors/AppError";
+import { normalizarUrlDeAvaliacao } from "../../helpers/avaliacaoDoGoogle";
 import sequelize from "../../database";
 import Roulette from "../../models/Roulette";
 import RoulettePrize from "../../models/RoulettePrize";
@@ -29,6 +30,8 @@ interface DadosDaRoleta {
   redeemPhone?: string | null;
   primaryColor?: string;
   requireEmail?: boolean;
+  googleReviewEnabled?: boolean;
+  googleReviewUrl?: string | null;
   cooldownHours?: number | null;
   couponValidityDays?: number | null;
   tagId?: number | null;
@@ -110,12 +113,37 @@ const conferirFatias = (fatias: FatiaRecebida[]): void => {
   if (!podeSair) throw new AppError("ERR_ROULETTE_NO_WINNING_PRIZE", 400);
 };
 
+/**
+ * O passo do Google só pode ficar ligado com um destino válido.
+ *
+ * A guarda é aqui e não só na tela: o `ShowPublicRouletteService` já se
+ * protege ignorando o interruptor sem link, mas ali o admin não fica sabendo —
+ * ele salva, vê o interruptor ligado no painel, e a página segue sem o passo
+ * sem nada explicando. Recusar na gravação diz o que falta no momento em que
+ * dá para corrigir.
+ *
+ * Recebe os valores **finais**, não o que veio na requisição. Na edição, ligar
+ * o interruptor sem mandar link nenhum é o caso comum (a tela manda só o que
+ * mudou) — e é exatamente o caso em que a roleta ficaria ligada apontando para
+ * o vazio.
+ */
+const conferirAvaliacao = (ligado: boolean, url: string | null): void => {
+  if (!ligado) return;
+  if (!normalizarUrlDeAvaliacao(url)) {
+    throw new AppError("ERR_ROULETTE_REVIEW_URL_INVALID", 400);
+  }
+};
+
 export const CreateRouletteService = async (
   dados: DadosDaRoleta,
   companyId: number
 ): Promise<Roulette> => {
   const prizes = dados.prizes || [];
   conferirFatias(prizes);
+  conferirAvaliacao(
+    dados.googleReviewEnabled ?? false,
+    dados.googleReviewUrl ?? null
+  );
   await conferirVinculos(dados, companyId);
 
   const roleta = await Roulette.create({
@@ -128,6 +156,10 @@ export const CreateRouletteService = async (
     redeemPhone: dados.redeemPhone ?? null,
     primaryColor: dados.primaryColor || "#682EE3",
     requireEmail: dados.requireEmail ?? true,
+    googleReviewEnabled: dados.googleReviewEnabled ?? false,
+    // Guardamos a forma NORMALIZADA: o admin cola "g.page/r/…/review" sem
+    // esquema, e é o `href` pronto que a página pública precisa.
+    googleReviewUrl: normalizarUrlDeAvaliacao(dados.googleReviewUrl),
     cooldownHours: dados.cooldownHours ?? null,
     couponValidityDays: dados.couponValidityDays ?? null,
     tagId: dados.tagId ?? null,
@@ -225,6 +257,12 @@ export const UpdateRouletteService = async (
   const roleta = await ShowRouletteService(id, companyId);
 
   if (dados.prizes) conferirFatias(dados.prizes);
+  conferirAvaliacao(
+    dados.googleReviewEnabled ?? roleta.googleReviewEnabled,
+    dados.googleReviewUrl === undefined
+      ? roleta.googleReviewUrl
+      : dados.googleReviewUrl
+  );
   await conferirVinculos(dados, companyId);
 
   /*
@@ -241,6 +279,12 @@ export const UpdateRouletteService = async (
     redeemPhone: dados.redeemPhone ?? roleta.redeemPhone,
     primaryColor: dados.primaryColor ?? roleta.primaryColor,
     requireEmail: dados.requireEmail ?? roleta.requireEmail,
+    googleReviewEnabled:
+      dados.googleReviewEnabled ?? roleta.googleReviewEnabled,
+    googleReviewUrl:
+      dados.googleReviewUrl === undefined
+        ? roleta.googleReviewUrl
+        : normalizarUrlDeAvaliacao(dados.googleReviewUrl),
     cooldownHours:
       dados.cooldownHours === undefined
         ? roleta.cooldownHours

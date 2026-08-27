@@ -93,6 +93,8 @@ const VAZIO = {
   redeemPhone: "",
   primaryColor: "#682EE3",
   requireEmail: true,
+  googleReviewEnabled: false,
+  googleReviewUrl: "",
   cooldownHours: "",
   couponValidityDays: 30,
   tagId: "",
@@ -157,6 +159,8 @@ const RouletteModal = ({ open, onClose, rouletteId, onSaved }) => {
           redeemPhone: data.redeemPhone || "",
           primaryColor: data.primaryColor || "#682EE3",
           requireEmail: !!data.requireEmail,
+          googleReviewEnabled: !!data.googleReviewEnabled,
+          googleReviewUrl: data.googleReviewUrl || "",
           // Nulo é "uma vez só, para sempre" e o campo vazio diz isso. Um zero
           // aqui significaria "sem espera nenhuma", que é o oposto.
           cooldownHours:
@@ -349,6 +353,46 @@ const RouletteModal = ({ open, onClose, rouletteId, onSaved }) => {
           O CRM ainda não envia e-mail: o campo serve para exportar a lista.
           Cada campo a mais no balcão custa cadastro.
         </Typography>
+
+        <FormControlLabel
+          control={
+            <Switch
+              checked={dados.googleReviewEnabled}
+              onChange={(e) =>
+                setDados((a) => ({
+                  ...a,
+                  googleReviewEnabled: e.target.checked,
+                }))
+              }
+              color="primary"
+            />
+          }
+          label="Pedir avaliação no Google antes do cadastro"
+        />
+        {dados.googleReviewEnabled ? (
+          <>
+            <TextField
+              label="Link de avaliação do Google"
+              variant="outlined"
+              size="small"
+              fullWidth
+              placeholder="g.page/r/SEU_CODIGO/review"
+              value={dados.googleReviewUrl}
+              onChange={campo("googleReviewUrl")}
+            />
+            <Typography className={classes.ajuda}>
+              O cliente vê o convite antes do cadastro; o toque no botão abre o
+              Google numa aba nova e libera o formulário no mesmo gesto — não
+              há como conferir se ele avaliou, e o prêmio não fica preso a
+              isso. Pegue o link em Perfil da Empresa no Google › Peça
+              avaliações. Pode colar sem o "https://".
+            </Typography>
+          </>
+        ) : (
+          <Typography className={classes.ajuda}>
+            Desligado, o cliente cai direto no cadastro para girar.
+          </Typography>
+        )}
 
         <div className={classes.secao}>As fatias</div>
 

@@ -7,6 +7,7 @@ import TextField from "@material-ui/core/TextField";
 import CircularProgress from "@material-ui/core/CircularProgress";
 import Typography from "@material-ui/core/Typography";
 import WhatsAppIcon from "@material-ui/icons/WhatsApp";
+import StarOutlineIcon from "@material-ui/icons/StarOutline";
 
 import api from "../../services/api";
 import Roda from "./Roda";
@@ -133,6 +134,14 @@ const useStyles = makeStyles((theme) => ({
     border: `2px dashed ${theme.palette.bordaForte}`,
     color: theme.palette.text.primary,
   },
+  convite: {
+    width: "100%",
+    display: "flex",
+    flexDirection: "column",
+    alignItems: "center",
+    gap: theme.spacing(1.5),
+    textAlign: "center",
+  },
   rodape: {
     marginTop: theme.spacing(3),
     fontSize: "0.6875rem",
@@ -156,6 +165,17 @@ const PublicRoulette = () => {
   const [nome, setNome] = useState("");
   const [telefone, setTelefone] = useState("");
   const [email, setEmail] = useState("");
+
+  /*
+   * O convite para avaliar foi cumprido — o clique aconteceu.
+   *
+   * Mora só aqui, na memória da aba, e não vai ao servidor: **não existe como
+   * verificar que a pessoa avaliou**. O Google não devolve nada a quem a
+   * mandou até lá. Guardar isto no banco daria a um número a aparência de uma
+   * confirmação que ele não é, e alguém acabaria contando "avaliações" por
+   * cliques.
+   */
+  const [convidou, setConvidou] = useState(false);
 
   const [girando, setGirando] = useState(false);
   const [rotacao, setRotacao] = useState(0);
@@ -261,6 +281,13 @@ const PublicRoulette = () => {
 
   const cor = roleta.primaryColor || "#682EE3";
 
+  /*
+   * O convite existe quando o servidor mandou para onde ir — e só ele decide
+   * isso, juntando o interruptor da campanha ao link. A página não recebe o
+   * booleano cru justamente para não poder ligar um passo sem destino.
+   */
+  const pedirAvaliacao = Boolean(roleta.googleReviewUrl) && !convidou;
+
   const podeGirar =
     nome.trim().length >= 2 &&
     telefone.replace(/[^0-9]/g, "").length >= 10 &&
@@ -325,6 +352,49 @@ const PublicRoulette = () => {
                 )}
               </>
             )}
+          </div>
+        ) : pedirAvaliacao ? (
+          /*
+           * O passo da avaliação, antes do cadastro.
+           *
+           * **Um toque só, e o mesmo toque libera o formulário.** Ninguém
+           * consegue verificar se a pessoa avaliou de verdade — o Google não
+           * devolve nada —, então cobrar um segundo toque ("já avaliei")
+           * fingiria uma conferência que não existe e custaria cadastro no
+           * balcão, que é onde esta página é aberta.
+           *
+           * O prêmio NÃO fica condicionado à avaliação: quem sair para o
+           * Google e não avaliar gira do mesmo jeito, porque o formulário já
+           * está liberado quando ele volta. Isso é de propósito — a política
+           * do Google proíbe recompensa em troca de avaliação.
+           */
+          <div className={classes.convite}>
+            <Typography className={classes.subtitulo}>
+              Antes de girar, que tal avaliar a {roleta.empresa} no Google?
+              Leva 10 segundos e ajuda muito a gente.
+            </Typography>
+
+            <Button
+              variant="contained"
+              fullWidth
+              size="large"
+              startIcon={<StarOutlineIcon />}
+              href={roleta.googleReviewUrl}
+              // Abre em aba nova para a roleta não se perder: voltando, o
+              // formulário está aqui, do jeito que ficou. O `noopener` é
+              // obrigatório com `_blank` — sem ele a página de destino recebe
+              // uma referência a esta.
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={() => setConvidou(true)}
+              style={{ backgroundColor: cor, color: "#FFFFFF", fontWeight: 800 }}
+            >
+              Avaliar no Google
+            </Button>
+
+            <Typography className={classes.consentimento}>
+              O cadastro para girar aparece aqui assim que você tocar no botão.
+            </Typography>
           </div>
         ) : (
           <div className={classes.formulario}>
