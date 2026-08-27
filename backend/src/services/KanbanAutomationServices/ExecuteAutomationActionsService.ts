@@ -16,6 +16,7 @@ import SendTemplateMessageIaSolution from "../IaSolutionServices/SendTemplateMes
 import SendTemplateMessageOfficial from "../WABAServices/SendTemplateMessageOfficial";
 import formatBody from "../../helpers/Mustache";
 import SendSmsService from "../SmsServices/SendSmsService";
+import EnviarContatoParaPublicoService from "../MetaAdsServices/EnviarContatoParaPublicoService";
 import { ehTelefoneBrasileiro } from "../../helpers/numeroBrasileiro";
 
 const MAX_DELAY_MS = 5 * 60 * 1000; // teto de segurança para o "Aguardar"
@@ -30,8 +31,9 @@ interface Origem {
 /**
  * Executa, em ordem, uma lista de ações de automação sobre um ticket.
  * Ações suportadas: message, sms, template, webhook, add_tag, remove_tag,
- * move_column, assign_user, delay, create_activity. As demais (funnel,
- * creative, conversion, ai_agent, duplicate) ficam registradas como "em breve".
+ * move_column, assign_user, delay, create_activity, meta_audience. As demais
+ * (funnel, creative, conversion, ai_agent, duplicate) ficam registradas como
+ * "em breve".
  * Best-effort: uma ação que falha não interrompe as demais.
  */
 const ExecuteAutomationActionsService = async (
@@ -256,6 +258,33 @@ const ExecuteAutomationActionsService = async (
             status: "PENDENTE"
           } as any);
           break;
+
+        case "meta_audience": {
+          /*
+           * O lead entra num público personalizado da Meta, para remarketing.
+           *
+           * O público é escolhido NA AÇÃO, de uma lista que vem da conta de
+           * anúncios — o CRM não cria público: quem organiza a conta é o
+           * marketing, no Gerenciador de Públicos, e criar por aqui espalharia
+           * públicos órfãos numa conta que não é nossa.
+           *
+           * O serviço nunca lança: alimentar um público não pode derrubar o
+           * template que vem depois nem o movimento do card. O motivo da
+           * recusa vai para o log com a frase pronta.
+           */
+          const r = await EnviarContatoParaPublicoService({
+            ticketId: ticket.id,
+            companyId,
+            audienceId: String(a.audienceId || "")
+          });
+
+          if (!r.enviado) {
+            logger.warn(
+              `KanbanAutomation: lead do ticket ${ticket.id} não entrou no público da Meta — ${r.motivo}`
+            );
+          }
+          break;
+        }
 
         default:
           logger.info(

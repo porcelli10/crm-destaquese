@@ -43,6 +43,7 @@ const ACTION_TYPES = [
   { value: "assign_user", label: "Vincular Responsável" },
   { value: "create_activity", label: "Criar Atividade" },
   { value: "delay", label: "Aguardar (Delay)" },
+  { value: "meta_audience", label: "Enviar para público da Meta" },
 ];
 
 const isTimeTrigger = (t) =>
@@ -67,6 +68,8 @@ const AutomationBuilderModal = ({
   const [triggers, setTriggers] = useState([{ type: "on_enter" }]);
   const [actions, setActions] = useState([{ type: "message", body: "" }]);
   const [users, setUsers] = useState([]);
+  const [publicosMeta, setPublicosMeta] = useState([]);
+  const [motivoPublicos, setMotivoPublicos] = useState("");
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -76,6 +79,22 @@ const AutomationBuilderModal = ({
       .get("/users/", { params: { pageNumber: 1 } })
       .then(({ data }) => setUsers(data?.users || data || []))
       .catch(() => setUsers([]));
+
+    // Públicos da Meta para "Enviar para público da Meta". A rota nunca dá
+    // 500: quando não dá para listar, ela devolve o MOTIVO, e é ele que a
+    // tela escreve embaixo do seletor.
+    api
+      .get("/meta-ads/custom-audiences")
+      .then(({ data }) => {
+        setPublicosMeta(data?.publicos || []);
+        setMotivoPublicos(data?.motivo || "");
+      })
+      .catch(() => {
+        setPublicosMeta([]);
+        setMotivoPublicos(
+          "Não foi possível consultar os públicos da Meta agora."
+        );
+      });
 
     if (automation) {
       setActive(automation.active !== false);
@@ -250,6 +269,44 @@ const AutomationBuilderModal = ({
               ))}
             </Select>
           </FormControl>
+        );
+      case "meta_audience":
+        return (
+          <>
+            <FormControl variant="outlined" margin="dense" fullWidth>
+              <InputLabel>Público personalizado</InputLabel>
+              <Select
+                value={a.audienceId || ""}
+                onChange={(e) =>
+                  updateAction(i, { audienceId: e.target.value })
+                }
+                label="Público personalizado"
+                disabled={!publicosMeta.length}
+              >
+                {publicosMeta.map((p) => (
+                  <MenuItem key={p.id} value={p.id}>
+                    {p.name}
+                    {typeof p.approximate_count_lower_bound === "number"
+                      ? ` — ~${p.approximate_count_lower_bound} pessoas`
+                      : ""}
+                  </MenuItem>
+                ))}
+              </Select>
+            </FormControl>
+            <Typography variant="caption" display="block" color="textSecondary">
+              {/*
+                O motivo vem do servidor porque as causas pedem ações
+                diferentes: conectar a integração, aprovar `ads_management` ou
+                aceitar os Termos de Públicos Personalizados. Um seletor vazio
+                não distingue nenhuma delas.
+              */}
+              {motivoPublicos ||
+                "O contato entra neste público quando o card cair nesta coluna. " +
+                  "Telefone, e-mail e nome vão criptografados (SHA-256) — a Meta " +
+                  "nunca recebe o dado em claro. O público é criado e organizado " +
+                  "no Gerenciador de Públicos da Meta; aqui você só escolhe."}
+            </Typography>
+          </>
         );
       case "assign_user":
         return (

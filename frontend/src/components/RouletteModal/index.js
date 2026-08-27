@@ -79,9 +79,24 @@ const FATIAS_SUGERIDAS = [
   },
 ];
 
+/*
+ * O texto que a pessoa lê antes de girar — e a base legal do que se faz com o
+ * dado depois.
+ *
+ * A frase original dizia "seus dados não são vendidos a terceiros" e falava só
+ * em WhatsApp. Enviar o telefone para um público personalizado da Meta não é
+ * venda, mas É compartilhamento com terceiro para publicidade: o texto antigo
+ * não cobria isso e chegava a sugerir o contrário. Coletar dizendo uma coisa e
+ * usar para outra é o defeito, não a palavra escolhida.
+ *
+ * "não vendemos" ficou, porque continua verdade e é o que a pessoa quer saber.
+ * O que entrou foi o uso real, com nome: anúncios nas plataformas.
+ */
 const CONSENTIMENTO_PADRAO =
-  "Ao girar, você concorda em receber contato e ofertas desta loja pelo WhatsApp. " +
-  "Seus dados não são vendidos a terceiros e você pode pedir a exclusão a qualquer momento.";
+  "Ao girar, você concorda em receber contato e ofertas desta loja pelo WhatsApp " +
+  "e que seus dados sejam usados para mostrar anúncios da loja em plataformas " +
+  "como Meta (Facebook e Instagram) e Google, sempre de forma criptografada. " +
+  "Não vendemos seus dados, e você pode pedir a exclusão a qualquer momento.";
 
 const VAZIO = {
   name: "",

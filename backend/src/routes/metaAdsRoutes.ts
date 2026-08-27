@@ -8,6 +8,15 @@ const metaAdsRoutes = express.Router();
 // Contas de anúncios já vinculadas a empresas.
 metaAdsRoutes.get("/meta-ads/accounts", isAuth, MetaAdsController.index);
 
+// Os públicos personalizados da conta, para o seletor da automação do Kanban.
+// Declarada ANTES de qualquer rota com parâmetro para "custom-audiences" não
+// virar um id — a armadilha de "notifications", "logo", "board" e "painel".
+metaAdsRoutes.get(
+  "/meta-ads/custom-audiences",
+  isAuth,
+  MetaAdsController.customAudiences
+);
+
 // Cola o token, valida na Meta e devolve as contas que ele enxerga.
 metaAdsRoutes.post("/meta-ads/connect", isAuth, MetaAdsController.conectar);
 

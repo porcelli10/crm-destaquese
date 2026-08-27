@@ -3,6 +3,12 @@ import { Request, Response } from "express";
 import AppError from "../errors/AppError";
 import User from "../models/User";
 import MetaConversionConfig from "../models/MetaConversionConfig";
+import MetaAdAccount from "../models/MetaAdAccount";
+import MetaCredential from "../models/MetaCredential";
+import {
+  listarPublicos,
+  motivoDoErroDePublico
+} from "../services/MetaAdsServices/metaAudiencesApi";
 import {
   ConectarMetaCredentialService,
   ConectarMetaPorCodigoService,
@@ -215,4 +221,80 @@ export const removeConversionConfig = async (
   await RemoverConversionConfigService(companyId);
 
   return res.status(200).json({ message: "Destino de conversões removido" });
+};
+
+/**
+ * Os públicos personalizados que a conta de anúncios da empresa enxerga.
+ *
+ * Alimenta o seletor da ação "Enviar para público da Meta" nas automações do
+ * Kanban.
+ *
+ * Devolve `{ publicos, motivo }` e **nunca 500**: quando não dá para listar, a
+ * tela escreve o PORQUÊ em vez de mostrar um seletor vazio. "Conecte a
+ * integração de Anúncios", "o token não tem `ads_management`" e "a conta não
+ * aceitou os Termos de Públicos Personalizados" pedem ações diferentes, e um
+ * campo em branco não distingue nenhuma delas.
+ */
+export const customAudiences = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  const { companyId } = req.user;
+
+  /*
+   * A conta vinculada vem primeiro porque a credencial pode ser de OUTRA
+   * empresa — a Destaque-se rodando anúncios para o cliente. Mesma ordem do
+   * `SendTicketConversionService` e do serviço de envio.
+   */
+  const conta = await MetaAdAccount.findOne({
+    where: { companyId, active: true },
+    include: [{ model: MetaCredential }],
+    order: [["id", "ASC"]]
+  });
+
+  const credential =
+    (conta as any)?.credential ||
+    (await MetaCredential.findOne({ where: { companyId } }));
+
+  if (!credential?.accessToken) {
+    return res.json({
+      publicos: [],
+      motivo:
+        "Conecte a integração de Anúncios da Meta para escolher um público."
+    });
+  }
+
+  let adAccountId: string | undefined = (conta as any)?.adAccountId;
+
+  /*
+   * Sem conta VINCULADA no CRM, pergunta à Meta qual o token enxerga. É o
+   * estado real de hoje na empresa 1: o token está conectado e nenhuma conta
+   * foi vinculada — exigir o vínculo aqui deixaria o seletor vazio sem que
+   * nada estivesse errado.
+   */
+  if (!adAccountId) {
+    try {
+      const contas = await ListarContasDaCredencialService(
+        credential.id,
+        credential.companyId
+      );
+      adAccountId = contas[0]?.adAccountId;
+    } catch (err) {
+      return res.json({ publicos: [], motivo: motivoDoErroDePublico(err) });
+    }
+  }
+
+  if (!adAccountId) {
+    return res.json({
+      publicos: [],
+      motivo: "Nenhuma conta de anúncios visível para este token."
+    });
+  }
+
+  try {
+    const publicos = await listarPublicos(credential.accessToken, adAccountId);
+    return res.json({ publicos, adAccountId });
+  } catch (err) {
+    return res.json({ publicos: [], motivo: motivoDoErroDePublico(err) });
+  }
 };
