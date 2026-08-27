@@ -6,6 +6,7 @@ import Ticket from "../../models/Ticket";
 import ShowTicketService from "../TicketServices/ShowTicketService";
 import Queue from "../../models/Queue";
 import User from "../../models/User";
+import MessageReaction from "../../models/MessageReaction";
 
 interface Request {
   ticketId: string;
@@ -78,6 +79,40 @@ const ListMessagesService = async ({
     offset,
     order: [["createdAt", "DESC"]]
   });
+
+  /*
+   * As reações vêm numa consulta À PARTE, e isso não é organização de código.
+   *
+   * `MessageReaction` é um `hasMany`: num `include` junto do `limit` acima, o
+   * limite cairia sobre as LINHAS DO JOIN e não sobre as mensagens — a página
+   * de 20 viraria menos de 20 assim que alguém reagisse, e o `hasMore` passaria
+   * a mentir. É exatamente o defeito que a lista de atendimentos teve com as
+   * etiquetas em 2026-08-26, quando 127 atendimentos paravam em 46.
+   *
+   * São no máximo 20 ids por página, e a maioria das conversas não tem reação
+   * nenhuma — por isso a consulta só acontece quando há mensagem para casar.
+   */
+  const ids = messages.map(m => m.id);
+
+  if (ids.length > 0) {
+    const reacoes = await MessageReaction.findAll({
+      where: { messageId: { [Op.in]: ids } },
+      attributes: ["id", "messageId", "emoji", "fromMe"]
+    });
+
+    const porMensagem = new Map<string, any[]>();
+    reacoes.forEach(r => {
+      const lista = porMensagem.get(r.messageId) || [];
+      lista.push(r);
+      porMensagem.set(r.messageId, lista);
+    });
+
+    // Campo de RESPOSTA calculado, como o `lastInboundAt` do card e o
+    // `jaExistia` do botão Novo — não é coluna de `Messages`.
+    messages.forEach(m =>
+      (m as any).setDataValue("reactions", porMensagem.get(m.id) || [])
+    );
+  }
 
   const hasMore = count > offset + messages.length;
 

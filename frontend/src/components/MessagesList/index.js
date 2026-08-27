@@ -33,6 +33,7 @@ import {
 
 import MarkdownWrapper from "../MarkdownWrapper";
 import MessageAuthorBadge from "../MessageAuthorBadge";
+import MessageReactions from "../MessageReactions";
 import ModalImageCors from "../ModalImageCors";
 import MessageOptionsMenu from "../MessageOptionsMenu";
 import whatsBackground from "../../assets/wa-background.png";
@@ -76,6 +77,18 @@ const useStyles = makeStyles((theme) => ({
     top: 0,
     left: "50%",
     marginTop: 12,
+  },
+
+  /*
+   * Espaço embaixo para o selo de reação, que fica pendurado na quina do
+   * balão. Sem isto ele cobriria a mensagem seguinte — e só nas conversas com
+   * reação, que é o tipo de defeito que aparece em uma tela e não na outra.
+   *
+   * A margem entra SÓ quando há reação: aplicá-la sempre afastaria todas as
+   * mensagens da conversa para acomodar algo que quase nenhuma tem.
+   */
+  temReacao: {
+    marginBottom: 14,
   },
 
   messageLeft: {
@@ -1114,7 +1127,11 @@ const MessagesList = ({ ticket, ticketId, isGroup, espiando = false }) => {
               {renderDailyTimestamps(message, index)}
               {renderNumberTicket(message, index)}
               {renderMessageDivider(message, index)}
-              <div className={classes.messageLeft}>
+              <div
+                className={clsx(classes.messageLeft, {
+                  [classes.temReacao]: message.reactions?.length > 0,
+                })}
+              >
                 <IconButton aria-label="Opções da mensagem"
                   variant="contained"
                   size="small"
@@ -1159,6 +1176,10 @@ const MessagesList = ({ ticket, ticketId, isGroup, espiando = false }) => {
                     {format(parseISO(message.createdAt), "HH:mm")}
                   </span>
                 </div>
+                {/* O selo pendura na quina de baixo do balão, como no
+                    WhatsApp — é o que amarra a reação à frase certa. Antes
+                    ela virava uma mensagem solta no meio da conversa. */}
+                <MessageReactions reactions={message.reactions} />
               </div>
             </React.Fragment>
           );
@@ -1168,7 +1189,11 @@ const MessagesList = ({ ticket, ticketId, isGroup, espiando = false }) => {
               {renderDailyTimestamps(message, index)}
               {renderNumberTicket(message, index)}
               {renderMessageDivider(message, index)}
-              <div className={classes.messageRight}>
+              <div
+                className={clsx(classes.messageRight, {
+                  [classes.temReacao]: message.reactions?.length > 0,
+                })}
+              >
                 <IconButton aria-label="Opções da mensagem"
                   variant="contained"
                   size="small"
@@ -1210,6 +1235,10 @@ const MessagesList = ({ ticket, ticketId, isGroup, espiando = false }) => {
                   </span>
                   {renderFalhaDeEnvio(message)}
                 </div>
+                {/* O selo pendura na quina de baixo do balão, como no
+                    WhatsApp — é o que amarra a reação à frase certa. Antes
+                    ela virava uma mensagem solta no meio da conversa. */}
+                <MessageReactions reactions={message.reactions} />
               </div>
             </React.Fragment>
           );

@@ -4588,6 +4588,108 @@ e 2 em `helpers/__tests__/conteudoDaMensagemOficial.spec.ts`.
 
 ---
 
+## A reação fica COLADA na mensagem (2026-08-27)
+
+Como no WhatsApp: um selo pendurado na quina de baixo do balão, e não uma
+mensagem nova. `services/WABAServices/AplicarReacao.ts`, tabela
+`MessageReactions`, `components/MessageReactions`.
+
+### Ela virava um balão solto no meio da conversa
+
+O payload de reação caía no parser comum e virava mensagem com o corpo
+`Reagiu com 👍`, desconectada da frase a que se referia. O atendente via um
+polegar sozinho e tinha de adivinhar a qual mensagem pertencia — e em conversa
+longa não dava para adivinhar.
+
+Medido em 2026-08-27, antes de escrever:
+
+| | |
+|---|---|
+| Mensagens de reação | **504**, em 17 empresas, desde 20/08 (~63/dia) |
+| Direção | 106 nossas (eco do celular) e 398 do cliente |
+| **Cards com "Reagiu com" como prévia** | **71** |
+| `dataJson` guardado nelas | **0 de 500** |
+
+O segundo número é o defeito irmão: reação virava `Tickets.lastMessage` como
+qualquer mensagem, e a lista de atendimentos passava a anunciar um polegar no
+lugar da última frase da conversa.
+
+O terceiro é o que fecha a porta do passado: **não há como saber a que mensagem
+cada uma daquelas 504 se referia**. O `message_id` do payload nunca foi
+persistido. Mesma situação do lixo de `edit`/`revoke` em 2026-08-24 — dá para
+apagar, não para reconstruir.
+
+### Uma implementação, dois chamadores
+
+Reação do CLIENTE chega em `messages[]`; reação da LOJA feita no celular chega
+em `message_echoes[]`, com o payload idêntico:
+
+```json
+{"type":"reaction","reaction":{"message_id":"wamid…","emoji":"👍"}}
+```
+
+`AplicarReacao` é chamado dos dois pontos, exatamente como o
+`AplicarEdicaoOuRemocao` ao lado. Duas implementações divergiriam no silêncio:
+um lado colaria a reação e o outro continuaria criando o balão, conforme quem
+reagiu.
+
+**Vem ANTES de contato e ticket.** O `FindOrCreateTicketService` reabre
+atendimento fechado em `pending`: sem isso, um polegar numa conversa de três
+meses atrás ressuscitaria o atendimento e o jogaria na fila de quem está
+trabalhando. É a mesma razão já anotada no `revoke`.
+
+**Original não encontrada devolve `true`, não `false`.** `false` faria o webhook
+seguir e gravar a mensagem — o balão solto de volta. Mensagem desconhecida é
+caso NORMAL: anterior à conexão, ou perdida numa falha de download.
+
+### Uma reação por LADO, por mensagem
+
+O índice único `(messageId, fromMe)` é a regra do WhatsApp escrita no banco:
+cada um reage uma vez, e reagir de novo **troca** o emoji em vez de empilhar.
+
+Grupo teria vários reagentes e não caberia nesse índice — mas grupo **não
+existe na Cloud API**, e não há conexão Baileys nesta operação. Quando houver, a
+chave passa a ser o participante; hoje ela seria uma coluna sempre nula.
+
+**Emoji vazio quer dizer que a reação foi TIRADA** — a Meta manda o mesmo tipo
+para pôr e para tirar. A linha SAI; guardar emoji vazio deixaria uma bolha em
+branco colada na mensagem, pior do que nada.
+
+### Detalhes que não são preferência
+
+- **As reações entram na listagem por consulta À PARTE**, nunca por `include`.
+  É um `hasMany`, e junto do `limit` de 20 o limite cairia sobre as linhas do
+  JOIN: a página encolheria assim que alguém reagisse e o `hasMore` passaria a
+  mentir. É o defeito que a lista de atendimentos teve com as etiquetas em
+  2026-08-26, quando 127 atendimentos paravam em 46.
+- **O socket manda a mensagem com o estado FINAL das reações**, relido do
+  banco — não o que acabou de acontecer. Assim o payload já traz a reação do
+  outro lado junto e a tela não reconcilia nada. `action: "update"`, nunca
+  `create`: a mensagem não é nova.
+- **O reducer da conversa já MESCLA** (correção de 2026-08-26, a mesma que
+  impedia a citação de sumir), então a reação chega e some sozinha sem F5.
+- **O selo é `position: absolute`**, pendurado na quina. Em fluxo ele mudaria a
+  altura do balão conforme alguém reage. Quem abre espaço embaixo é a classe
+  `temReacao`, aplicada **só** quando há reação — sempre, ela afastaria todas as
+  mensagens da conversa por causa de algo que quase nenhuma tem.
+- **O emoji não é normalizado nem validado.** Quem decide o que é emoji válido é
+  o WhatsApp; uma segunda régua aqui recusaria reação legítima — bandeira e tom
+  de pele são vários pontos de código juntos (provado contra a produção:
+  `👍🏽` são 2 caracteres e 8 bytes).
+- **O ramo `reaction` de `conteudoDaMensagemOficial` não é mais alcançado** pelo
+  webhook. Ficou como rede para qualquer caminho futuro que chame o parser sem
+  passar por `AplicarReacao` — e o comentário lá diz isso, para ninguém achar
+  que o balão ainda é o comportamento.
+
+10 testes em `services/WABAServices/__tests__/AplicarReacao.spec.ts`.
+
+Schema provado contra a produção em transação revertida: os dois lados
+convivendo na mesma mensagem, a segunda reação do mesmo lado recusada pelo
+índice, a troca de emoji aceita, o tom de pele cabendo na coluna, e as reações
+sumindo junto com a mensagem apagada (CASCADE).
+
+---
+
 ## Disparar template pelo painel (2026-08-19)
 
 Botão **Template** ao lado do **Novo**, na barra de opções da lista de

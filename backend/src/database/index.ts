@@ -49,6 +49,7 @@ import Pipeline from "../models/Pipeline";
 import Roulette from "../models/Roulette";
 import RoulettePrize from "../models/RoulettePrize";
 import RouletteSpin from "../models/RouletteSpin";
+import MessageReaction from "../models/MessageReaction";
 import ContactAgentField from "../models/ContactAgentField";
 import AutomationWebhook from "../models/AutomationWebhook";
 import MetaCredential from "../models/MetaCredential";
@@ -131,6 +132,7 @@ const models = [
   Roulette,
   RoulettePrize,
   RouletteSpin,
+  MessageReaction,
   ContactAgentField,
   AutomationWebhook,
   MetaCredential,

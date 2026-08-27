@@ -16,6 +16,7 @@ import { AUTOR_CELULAR, camposDoAutor } from "../../helpers/autorDaMensagem";
 import { comRetentativaDeRede } from "../../helpers/retentativaDeRede";
 import { mapStatusToAck } from "./ackOficial";
 import AplicarEdicaoOuRemocao from "./AplicarEdicaoOuRemocao";
+import AplicarReacao from "./AplicarReacao";
 import { deveAplicarAck } from "../../helpers/ackDaMensagem";
 import { motivoDoErroDaMeta } from "../../helpers/motivoDaFalhaNoEnvio";
 import CreateMessageService from "../MessageServices/CreateMessageService";
@@ -153,6 +154,13 @@ const HandleOfficialWebhook = async (
         if (
           await AplicarEdicaoOuRemocao({ msg: echo, companyId, origem: "eco" })
         ) {
+          continue;
+        }
+
+        // A reação da LOJA, feita no celular. Mesma posição e mesma razão da
+        // chamada acima: ela referencia uma mensagem que já existe, e não
+        // pode virar mensagem nova.
+        if (await AplicarReacao({ msg: echo, companyId, origem: "eco" })) {
           continue;
         }
 
@@ -360,6 +368,15 @@ const HandleOfficialWebhook = async (
         if (
           await AplicarEdicaoOuRemocao({ msg, companyId, origem: "recebida" })
         ) {
+          continue;
+        }
+
+        /*
+         * A reação do CLIENTE. Também ANTES de contato e ticket: um polegar
+         * numa conversa de três meses atrás não pode ressuscitar o
+         * atendimento e jogá-lo na fila de quem está trabalhando.
+         */
+        if (await AplicarReacao({ msg, companyId, origem: "recebida" })) {
           continue;
         }
 

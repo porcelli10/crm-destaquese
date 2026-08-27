@@ -83,12 +83,17 @@ const parseIncomingMessage = (msg: any): ConteudoRecebido => {
       return { body: JSON.stringify(msg.contacts) };
 
     /*
-     * Reação. O emoji É o conteúdo — sem isto vira balão em branco, e é o
-     * caso mais comum de todos.
+     * Reação — e este ramo NÃO é mais alcançado pelo webhook oficial.
      *
-     * Emoji vazio quer dizer que a pessoa TIROU a reação; a Meta manda o mesmo
-     * tipo para pôr e para tirar. Escrever "reagiu com" sem emoji deixaria a
-     * frase pela metade.
+     * Desde 2026-08-27 a reação é colada na mensagem original por
+     * `AplicarReacao`, que roda antes do parser e devolve `true` para todo
+     * `type === "reaction"`. O balão solto "Reagiu com 👍" foi justamente o
+     * defeito que aquele serviço veio remover.
+     *
+     * Fica aqui como rede: qualquer caminho futuro que chame este parser sem
+     * passar por lá continua produzindo uma frase legível em vez de um balão
+     * em branco. Emoji vazio quer dizer que a pessoa TIROU a reação — a Meta
+     * manda o mesmo tipo para pôr e para tirar.
      */
     case "reaction":
       return {
