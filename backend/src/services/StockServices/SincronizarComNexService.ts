@@ -9,7 +9,7 @@ import { buscarIntegracao, PROVIDER_NEX } from "./StockIntegrationService";
 
 /*
  * Puxa o catálogo do Nex e joga no núcleo de sincronização — o mesmo que a
- * planilha, o Minha Loja Conectada e o PEDRINHO usam.
+ * planilha e o Minha Loja Conectada usam.
  *
  * ## Onde o navegador roda
  *

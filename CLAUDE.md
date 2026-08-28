@@ -6427,7 +6427,7 @@ Quatro decisões que mudam o resultado prático:
 disponibilidade. Preço desatualizado dito pelo agente prende a loja àquele
 número na frente do cliente.
 
-## Alimentar o estoque de fora: planilha, Minha Loja Conectada e PEDRINHO (2026-08-18)
+## Alimentar o estoque de fora: planilha, Minha Loja Conectada e Nex (2026-08-18)
 
 Botão **"Alimentar estoque"** na tela `/products` (só admin). Três abas, três
 caminhos, **um núcleo**: `services/StockServices/SincronizarEstoqueService.ts`.
@@ -6436,7 +6436,7 @@ caminhos, **um núcleo**: `services/StockServices/SincronizarEstoqueService.ts`.
 |---|---|---|---|
 | Planilha | a tela envia | CSV, XLS ou XLSX | `ImportarPlanilhaDeEstoqueService` |
 | Minha Loja Conectada | o CRM **puxa** | catálogo da API deles | `SincronizarComMlcService` |
-| PEDRINHO | o outro lado **empurra** | JSON em `POST /api/stock/push` | `ReceberEstoqueDoPedrinhoService` |
+| Nex | o CRM **puxa** logando pela loja | catálogo lido do sistema deles | `SincronizarComNexService` |
 
 Os três traduzem para `ProdutoExterno` (`produtoExterno.ts`) e entregam ao
 mesmo sincronizador. Implementações separadas divergiriam justamente no que é
@@ -6806,148 +6806,72 @@ veio do mesmo cadastro.
 27 testes em `services/StockServices/__tests__/produtoExterno.spec.ts` e
 `SincronizarEstoqueService.spec.ts`.
 
-## PEDRINHO: o estoque que chega EMPURRADO (2026-08-27)
+## O PEDRINHO saiu (2026-08-28)
 
-Terceira origem do estoque, e a primeira em que **o CRM não chama ninguém**. O
-PEDRINHO é uma automação que roda na loja, lê a exportação do **Nextar**
-(`produtos_nextar.xls`, 3.057 produtos na Tigrecell) e manda para cá.
+Existiu por um dia. Era a terceira origem do estoque e a única em que **o
+CRM não chamava ninguém**: o PEDRINHO, uma automação rodando na máquina da
+loja, lia a exportação do **Nextar** e empurrava o catálogo para
+`POST /api/stock/push`, autenticado por um token de entrada (`pdr_...`) que
+o CRM emitia e mostrava na tela.
 
-Antes ele escrevia numa **planilha do Google** (gspread + conta de serviço do
-projeto `lista-devzapp`). A planilha era um depósito onde ninguém sabia dizer se
-o número já tinha entrado no sistema — agora o destino é o estoque, direto.
+**O Nex resolve a mesma coisa sem instalar nada na loja** — o CRM entra com
+o login do lojista e puxa. Manter as duas deixaria dois sistemas escrevendo
+o mesmo saldo, e a última rodada mandaria: exatamente o conflito que a seção
+do Minha Loja Conectada já descreve com a baixa por O.S.
 
-### Por que empurrar, e não puxar como o Minha Loja Conectada
+Medido no banco antes de remover — **ninguém dependia dele**:
 
-O Nextar é um PDV que roda na máquina da loja, atrás do roteador dela. Não há
-endereço para o CRM chamar, e não haveria mesmo que houvesse: puxar exigiria
-abrir aquela máquina para a internet — trocar um problema de integração por um
-de segurança.
+| Empresa | Origem | Último envio |
+|---|---|---|
+| 1 (a nossa) | `pedrinho` | 27/08 19:51 — o teste |
+| 28 | `pedrinho` | **nunca** |
+| 28 | `nex` | 27/08 21:07 |
 
-Invertida a direção, **o polling desaparece junto**. No Minha Loja Conectada há
-uma janela estrutural em que o saldo daqui está atrasado (ver a seção dele);
-aqui o atraso é o intervalo com que o PEDRINHO roda, que é escolha de quem
-opera.
+Ou seja: o único cliente que chegou a ter o PEDRINHO configurado nunca
+enviou por ele e já estava puxando pelo Nex.
 
-### `POST /api/stock/push`
+### O que saiu, e o que ficou
 
-```bash
-curl -X POST https://api.seucrm.com.br/api/stock/push \
-  -H "Authorization: Bearer pdr_..." \
-  -H "Content-Type: application/json" \
-  -d '{"produtos": [{"Código":"BTAL001","Nome":"BATERIA ALCATEL 19D7","Estoque":"4","Preço":"R$ 32,00"}], "simular": true}'
+Saíram a aba do modal, `ReceberEstoqueDoPedrinhoService`, o middleware
+`stockPushAuth`, a rota `POST /api/stock/push`, as três de
+`/products/integration/pedrinho`, o `stockIntegration` do `Request` do
+Express e a origem `"pedrinho"` de `OrigemDoEstoque`.
+
+**O banco NÃO foi tocado, e isso é decisão.** A coluna `inboundToken` e as
+duas linhas com `provider = 'pedrinho'` continuam lá, sem leitor nenhum —
+o token não autentica mais nada porque o middleware que o consultava não
+existe. Desfazer a migration `20260827200000` seria pior do que deixá-las: o
+`down` dela devolve o índice único **só em `companyId`**, e com ele a mesma
+empresa deixaria de poder ter Minha Loja Conectada e Nex ao mesmo tempo.
+
+Para limpar à mão, quando não fizer mais falta:
+
+```sql
+DELETE FROM "StockIntegrations" WHERE provider = 'pedrinho';
 ```
 
-- **O corpo vem CRU**, com os nomes de coluna do Nextar. Quem traduz é o
-  `normalizarProdutoExterno`, o MESMO da planilha e do ERP. Exigir um formato
-  nosso obrigaria o outro lado a mapear coluna por coluna, e cada mapeamento
-  seria um lugar novo para o saldo entrar na chave errada **em silêncio**.
-- A lista é aceita em `produtos`, `products`, `itens` ou como array puro. O
-  outro lado é um script que alguém escreve uma vez e não abre mais; recusar
-  pelo nome da chave transformaria uma integração pronta numa tarde de
-  tentativa e erro. O que **não** se adivinha é o conteúdo das linhas.
-- `simular: true` conta tudo e não grava nada — nem `lastSyncAt`.
-- `atualizarPrecos` e `criarNovos` são opcionais: **ausentes**, valem as chaves
-  da tela. `ehVerdadeiro` NÃO serve aqui (ele transforma ausente em `false` e
-  apagaria a configuração a cada envio) — daí o `booleanoOuIndefinido`.
+**Os movimentos antigos continuam legíveis.** `StockMovements.reason` guarda
+o rótulo copiado (`"Enviado pelo PEDRINHO"`) como texto, então o extrato do
+produto segue dizendo de onde aquele saldo veio — mesma razão de
+`Tickets.closeReason` ser uma fotografia e não um join.
 
-### O token é NOSSO, e por isso mora noutra coluna
+### O que o Nextar ensinou, e continua valendo
 
-| Coluna | Direção | Quem emite | A tela mostra? |
-|---|---|---|---|
-| `token` | o CRM chama o ERP | o fornecedor | **nunca**, só `hasToken` |
-| `inboundToken` | o PEDRINHO chama o CRM | **o CRM** | **sim**, tem de mostrar |
+O aprendizado que sobrevive à remoção está nos **aliases de coluna** de
+`produtoExterno.ts`, que a planilha e o Nex usam igual. Dois casos medidos:
 
-Reaproveitar a mesma coluna obrigaria a decidir "mostra ou não mostra" por
-`provider` em cada leitura, e a primeira leitura que esquecesse do `if`
-publicaria a credencial do ERP — que lê o cadastro inteiro da loja e emite nota
-no sistema dela.
+- **`Preço de custo` não casava.** O alias era `preco_custo`, e a coluna do
+  Nextar normaliza para `preco_de_custo`. Todo produto entrava com custo
+  `null`, sem erro em lugar nenhum, e o estrago só apareceria no relatório de
+  Margem — com a loja vendo lucro de 100% no catálogo inteiro. É a irmã do
+  caso `qtde_disponivel` de 2026-08-18: **não enxugue a lista de aliases**.
+- **`Estoque reservado` não pode casar com `Estoque`.** A comparação é por
+  chave INTEIRA, não por pedaço — fosse por substring, o reservado viraria o
+  saldo.
 
-- Prefixo **`pdr_`** + 32 bytes de `crypto.randomBytes` em hex. O prefixo não é
-  enfeite: token solto num log ou num print fica identificável, e quem o achar
-  sabe onde revogá-lo.
-- **Índice único** em `inboundToken`: a autenticação é uma consulta só, que
-  devolve empresa E configuração — como o `tokenAuth` resolve a conexão pelo
-  token do WhatsApp. O corpo **não** informa `companyId`, e não deve: um número
-  trocado gravaria o catálogo de uma loja em cima do de outra.
-- **Token vazio nem vai ao banco.** Um `WHERE inboundToken = ''` casaria com
-  qualquer linha em branco. Mesma armadilha já documentada no `tokenAuth`, com
-  teste.
-- "Gerar outro" invalida o anterior na hora, e a tela confirma antes — girar o
-  token **derruba** o envio que está rodando, e sem o aviso o sintoma só
-  apareceria na madrugada seguinte.
-
-### 401 e 403 dizem coisas diferentes
-
-401 é "esse token não existe, gere outro". 403 é "o token está certo, ligue a
-integração na tela". Um código só para os dois mandaria alguém rotacionar
-credencial para resolver uma chave desligada.
-
-### O índice único virou (empresa, origem)
-
-Era único em `companyId` — a época em que o estoque tinha uma origem só. Agora
-a mesma empresa pode receber do PEDRINHO **e** consultar o Minha Loja Conectada
-para o saldo das outras unidades. O que continua proibido é duas linhas do
-MESMO sistema: aí a última rodada mandaria, e a divergência apareceria como "o
-saldo muda sozinho".
-
-`baseUrl` deixou de ser obrigatório junto: quem empurra não tem endereço para o
-CRM chamar.
-
-### Preço vem DESLIGADO nesta aba — e só nesta
-
-O Nextar exporta **`R$ 0,00`** no produto que ninguém precificou: **210 dos
-3.057** do arquivo real. Zero não é ausência — ele atravessa o `paraNumero`
-como número legítimo e sobrescreveria o preço digitado aqui. Nas outras duas
-origens o padrão continua ligado.
-
-### O que o arquivo real do Nextar produz (medido em 2026-08-27)
-
-3.057 linhas, aba única, 16 colunas. Passadas pelo `normalizarProdutoExterno`:
-
-```
-sem código (pulados) ..... 0        com saldo > 0 ............ 931
-códigos repetidos ........ 0        saldo negativo ........... 1
-sem quantidade (null) .... 0        preço de venda = 0 ....... 210
-```
-
-Casam: `Nome`, `Código`, `Preço`, `Estoque`, `Preço de custo`, `Categoria`,
-`Unidade`, `Marca`, `Código de barras`, `status`. Ignoradas de propósito:
-`Observação`, `Subcategoria`, `Localização`, `Código extra`, `Preço
-promocional` e **`Estoque reservado`** — esta última é a perigosa, e só não
-casa porque a comparação é por chave **inteira**.
-
-**`Preço de custo` não casava.** O alias era `preco_custo`, e a coluna do Nextar
-normaliza para `preco_de_custo` — todo produto entrava com custo `null`, sem
-erro em lugar nenhum, e o estrago apareceria só no relatório de margem, com a
-loja vendo lucro de 100% no catálogo inteiro. Corrigido na mesma leva, com
-teste. É a irmã do caso `qtde_disponivel` de 2026-08-18: **não enxugue a lista
-de aliases**.
-
-### O `.exe` do PEDRINHO não tem fonte
-
-Ele é um bundle PyInstaller (Python 3.12, 616 MB) com `playwright`, `gspread`,
-`pandas` e `xlrd` dentro. **Não existe `.py` em lugar nenhum** — procurado na
-máquina inteira em 2026-08-27. Enquanto o fonte não aparecer, quem faz o envio
-é o script ao lado do executável:
-
-| Arquivo | Para quê |
-|---|---|
-| `enviar_estoque_para_o_crm.py` | o que vai DENTRO do PEDRINHO quando ele for alterado |
-| `enviar-estoque.js` | o mesmo envio em Node, para testar sem instalar Python |
-
-Os dois mandam o mesmo corpo. Se um funciona e o outro não, o problema é do
-script, não do CRM.
-
-### O que ainda não existe
-
-- **Nada agenda o envio.** Quem decide a hora é o PEDRINHO (ou o Agendador de
-  Tarefas do Windows chamando o script). O CRM só recebe.
-- **O conflito com a baixa por O.S. continua o mesmo** da seção do Minha Loja
-  Conectada: dois sistemas escrevendo o mesmo saldo, e a última rodada vence.
-  Na empresa que recebe envio, o certo é `stockConsumeOnStatus = off`.
-
-14 testes novos em `ReceberEstoqueDoPedrinhoService.spec.ts` e
-`tokenDeEntrada.spec.ts`.
+O `.exe` do PEDRINHO (bundle PyInstaller, sem fonte em lugar nenhum) e a
+pasta `PEDRINHO 2-1/` na raiz do repositório não são mais usados por nada
+aqui; ela nunca esteve versionada.
 
 ## Catálogo da Tupã importado de PDF (2026-08-17)
 

@@ -98,7 +98,7 @@ const ROTULOS = {
   ativo: "Ativo",
 };
 
-/** O que a rodada fez, em números — o mesmo painel para os dois caminhos. */
+/** O que a rodada fez, em números — o mesmo painel para todas as origens. */
 const Resumo = ({ resumo, classes }) => {
   if (!resumo) return null;
 
@@ -160,12 +160,17 @@ const Resumo = ({ resumo, classes }) => {
 };
 
 /**
- * Alimenta o estoque de fora, pelos dois caminhos.
+ * Alimenta o estoque de fora, pelas três origens.
  *
- * Planilha e Minha Loja Conectada são abas do MESMO modal de propósito: são
- * duas origens para a mesma operação, e o resultado que elas produzem é lido
- * do mesmo jeito. Dois botões separados na tela dariam a impressão de que uma
- * faz coisa diferente da outra.
+ * Planilha, Minha Loja Conectada e Nex são abas do MESMO modal de propósito:
+ * são origens para a mesma operação, e o resultado que elas produzem é lido do
+ * mesmo jeito. Botões separados na tela dariam a impressão de que uma faz
+ * coisa diferente da outra.
+ *
+ * Houve uma quarta aba, o PEDRINHO, em que o Nextar EMPURRAVA o catálogo para
+ * cá por um token de entrada. Ela saiu em 2026-08-28: o Nex puxa o mesmo
+ * estoque sem instalar nada na máquina da loja, e manter as duas deixaria dois
+ * sistemas escrevendo o mesmo saldo — com a última rodada mandando.
  *
  * O saldo entra como AJUSTE (contagem física): a quantidade que vem de fora
  * passa a valer, e o extrato do produto guarda a diferença.
@@ -189,9 +194,6 @@ const StockImportModal = ({ open, onClose, onImported }) => {
   const [diagnostico, setDiagnostico] = useState(null);
   const [resumoApi, setResumoApi] = useState(null);
 
-  // PEDRINHO (envio automático)
-  const [pedrinho, setPedrinho] = useState(null);
-
   // Nex (o CRM puxa logando pela loja)
   const [nex, setNex] = useState(null);
   const [nexEmail, setNexEmail] = useState("");
@@ -203,15 +205,6 @@ const StockImportModal = ({ open, onClose, onImported }) => {
       const { data } = await api.get("/products/integration");
       setIntegracao(data);
       setBaseUrl(data.baseUrl || "");
-    } catch (err) {
-      toastError(err);
-    }
-  }, []);
-
-  const carregarPedrinho = useCallback(async () => {
-    try {
-      const { data } = await api.get("/products/integration/pedrinho");
-      setPedrinho(data);
     } catch (err) {
       toastError(err);
     }
@@ -282,9 +275,8 @@ const StockImportModal = ({ open, onClose, onImported }) => {
     setDiagnostico(null);
     setToken("");
     carregarIntegracao();
-    carregarPedrinho();
     carregarNex();
-  }, [open, carregarIntegracao, carregarPedrinho, carregarNex]);
+  }, [open, carregarIntegracao, carregarNex]);
 
   const enviarPlanilha = async (simular) => {
     if (!arquivo) {
@@ -424,77 +416,6 @@ const StockImportModal = ({ open, onClose, onImported }) => {
     }
   };
 
-  /*
-   * O endereço que o PEDRINHO precisa conhecer.
-   *
-   * Sai do MESMO `REACT_APP_BACKEND_URL` que o painel já usa para falar com a
-   * API — escrever a URL à mão numa constante daria certo em produção e
-   * mandaria o cliente para o servidor errado em homologação, com o estoque
-   * indo junto.
-   */
-  const enderecoDoEnvio = `${process.env.REACT_APP_BACKEND_URL || ""}/api/stock/push`;
-
-  const salvarPedrinho = async (campos) => {
-    setCarregando(true);
-    try {
-      const { data } = await api.put("/products/integration/pedrinho", campos);
-      setPedrinho(data);
-      return data;
-    } catch (err) {
-      toastError(err);
-      return null;
-    } finally {
-      setCarregando(false);
-    }
-  };
-
-  const alternarPedrinho = (campo, valor) => {
-    setPedrinho((atual) => ({ ...atual, [campo]: valor }));
-    salvarPedrinho({ [campo]: valor });
-  };
-
-  const gerarToken = async () => {
-    /*
-     * A confirmação existe porque girar o token DERRUBA o envio que já está
-     * rodando: o PEDRINHO passa a receber 401 até alguém colar o novo lá. Sem
-     * o aviso, o clique curioso pararia a alimentação do estoque e o sintoma
-     * só apareceria na madrugada seguinte.
-     */
-    if (
-      pedrinho?.inboundToken &&
-      !window.confirm(
-        "Gerar um token novo invalida o atual. O PEDRINHO vai parar de enviar até você colar o novo token lá. Continuar?"
-      )
-    ) {
-      return;
-    }
-
-    const data = await salvarPedrinho({
-      rotacionarToken: Boolean(pedrinho?.inboundToken),
-      active: true,
-    });
-
-    if (data) toast.success("Token gerado. Copie e cole no PEDRINHO.");
-  };
-
-  const copiar = (texto, oque) => {
-    /*
-     * A área de transferência não existe em contexto inseguro (http) nem em
-     * alguns navegadores embutidos. Sem a guarda, o `.then` cairia sobre
-     * `undefined` e o clique viraria erro de JavaScript — pior do que o botão
-     * não fazer nada. Mesma guarda do `RouletteQrModal`.
-     */
-    if (!navigator.clipboard) {
-      toast.info("Selecione o texto e copie à mão.");
-      return;
-    }
-
-    navigator.clipboard.writeText(texto).then(
-      () => toast.success(`${oque} copiado.`),
-      () => toast.error("Não deu para copiar. Selecione o texto à mão.")
-    );
-  };
-
   return (
     <Dialog open={open} onClose={onClose} maxWidth="md" fullWidth scroll="paper">
       <DialogTitle>Alimentar o estoque</DialogTitle>
@@ -508,7 +429,6 @@ const StockImportModal = ({ open, onClose, onImported }) => {
         >
           <Tab label="Planilha (CSV/Excel)" />
           <Tab label="Minha Loja Conectada" />
-          <Tab label="PEDRINHO (envio automático)" />
           <Tab label="Nex (puxar automático)" />
         </Tabs>
 
@@ -769,161 +689,6 @@ const StockImportModal = ({ open, onClose, onImported }) => {
         )}
 
         {aba === 2 && (
-          <>
-            <div className={classes.secao}>Como funciona</div>
-
-            <Typography className={classes.dica}>
-              Aqui o CRM não vai buscar nada: é o PEDRINHO que{" "}
-              <strong>envia</strong> a lista do Nextar para cá, na hora que ele
-              rodar. O Nextar fica na máquina da loja, sem endereço para o CRM
-              chamar — e é por isso que a direção é essa, e não a das outras
-              duas abas.
-            </Typography>
-
-            <Typography className={classes.dica}>
-              Ele manda as colunas do jeito que o Nextar exporta (Código, Nome,
-              Estoque, Preço, Preço de custo…). Não é preciso renomear nada.
-            </Typography>
-
-            <div className={classes.secao}>Endereço para onde enviar</div>
-
-            <Grid container spacing={1} alignItems="center">
-              <Grid item xs={12} sm={9}>
-                <TextField
-                  variant="outlined"
-                  size="small"
-                  fullWidth
-                  value={enderecoDoEnvio}
-                  InputProps={{ readOnly: true }}
-                />
-              </Grid>
-              <Grid item xs={12} sm={3}>
-                <Button
-                  variant="outlined"
-                  color="primary"
-                  fullWidth
-                  onClick={() => copiar(enderecoDoEnvio, "Endereço")}
-                >
-                  Copiar
-                </Button>
-              </Grid>
-            </Grid>
-
-            <div className={classes.secao}>Token</div>
-
-            {pedrinho?.inboundToken ? (
-              <>
-                <div className={classes.bruto}>{pedrinho.inboundToken}</div>
-                <div style={{ marginTop: 8 }}>
-                  <Button
-                    variant="outlined"
-                    color="primary"
-                    onClick={() => copiar(pedrinho.inboundToken, "Token")}
-                  >
-                    Copiar token
-                  </Button>
-                  <Button
-                    variant="outlined"
-                    color="secondary"
-                    style={{ marginLeft: 8 }}
-                    onClick={gerarToken}
-                    disabled={carregando}
-                  >
-                    Gerar outro
-                  </Button>
-                </div>
-                <Typography className={classes.dica}>
-                  Cole no PEDRINHO como{" "}
-                  <strong>Authorization: Bearer &lt;token&gt;</strong>. Ele vale
-                  só para esta empresa e só serve para enviar estoque.
-                </Typography>
-              </>
-            ) : (
-              <>
-                <Typography className={classes.dica}>
-                  Ainda não existe token para esta empresa. Gere um e cole no
-                  PEDRINHO.
-                </Typography>
-                <Button
-                  variant="contained"
-                  color="primary"
-                  style={{ marginTop: 8 }}
-                  onClick={gerarToken}
-                  disabled={carregando}
-                >
-                  Gerar token
-                </Button>
-              </>
-            )}
-
-            {pedrinho?.inboundToken && (
-              <>
-                <div className={classes.secao}>O que fazer com o que chegar</div>
-
-                <FormControlLabel
-                  control={
-                    <Switch
-                      size="small"
-                      color="primary"
-                      checked={pedrinho?.active ?? false}
-                      onChange={(e) => alternarPedrinho("active", e.target.checked)}
-                    />
-                  }
-                  label="Aceitar envios (desligado, todo envio é recusado)"
-                />
-                <FormControlLabel
-                  control={
-                    <Switch
-                      size="small"
-                      color="primary"
-                      checked={pedrinho?.createMissing ?? true}
-                      onChange={(e) =>
-                        alternarPedrinho("createMissing", e.target.checked)
-                      }
-                    />
-                  }
-                  label="Cadastrar produtos que ainda não existem aqui"
-                />
-                <FormControlLabel
-                  control={
-                    <Switch
-                      size="small"
-                      color="primary"
-                      checked={pedrinho?.updatePrices ?? false}
-                      onChange={(e) =>
-                        alternarPedrinho("updatePrices", e.target.checked)
-                      }
-                    />
-                  }
-                  label="Atualizar preço e custo dos que já existem"
-                />
-
-                <div className={classes.aviso}>
-                  O preço vem <strong>desligado</strong> nesta aba, ao
-                  contrário das outras duas. O Nextar exporta{" "}
-                  <strong>R$ 0,00</strong> no produto que ninguém precificou, e
-                  zero não é "não informado" — ligando a chave, esses produtos
-                  passam a valer zero aqui também.
-                </div>
-              </>
-            )}
-
-            {pedrinho?.lastError && (
-              <div className={classes.erro}>{pedrinho.lastError}</div>
-            )}
-
-            {pedrinho?.lastSyncAt && (
-              <Typography className={classes.dica}>
-                Último envio recebido:{" "}
-                {new Date(pedrinho.lastSyncAt).toLocaleString("pt-BR")}
-              </Typography>
-            )}
-
-            <Resumo resumo={pedrinho?.lastResult} classes={classes} />
-          </>
-        )}
-
-        {aba === 3 && (
           <>
             <div className={classes.aviso}>
               Aqui o CRM entra no Nex com o login da loja e{" "}
