@@ -81,34 +81,61 @@ const useStyles = makeStyles((theme) => ({
   },
 }));
 
+/*
+ * O estado tem DUAS partes, e a segunda existe por causa do badge da aba.
+ *
+ * `lista` é o que está montado na tela — uma página de 40, não o total. O
+ * número da aba é o `count` do servidor (ver o comentário do `updateCount`
+ * lá embaixo), e ele só muda quando há uma nova consulta. Numa empresa com
+ * mais de uma página — 14 das 19 têm mais de 40 atendimentos em aberto,
+ * medido em 2026-08-28 — finalizar um atendimento tirava o card da lista e
+ * **deixava o número parado**, que é o "as colunas não atualizam sozinhas".
+ *
+ * `ajuste` é o que o SOCKET somou ou subtraiu desde a última consulta: +1
+ * quando um atendimento entra nesta aba, −1 quando sai. O badge passa a ser
+ * `count + ajuste`, e a próxima consulta zera o ajuste porque o `count` que
+ * vem com ela já conta tudo.
+ */
+/*
+ * FUNÇÃO, e não uma constante compartilhada: os ramos abaixo alteram `lista`
+ * no lugar (`push`, `splice`, `unshift`), como sempre fizeram. Um objeto
+ * único seria mutado pela primeira carga — e as TRÊS listas montadas ao mesmo
+ * tempo (FixIA, Suporte e Equipe) dividiriam o mesmo array.
+ */
+const estadoInicial = () => ({ lista: [], ajuste: 0 });
+
 const reducer = (state, action) => {
+  const { lista, ajuste } = state;
+
   if (action.type === "LOAD_TICKETS") {
     const newTickets = action.payload;
 
     newTickets.forEach((ticket) => {
-      const ticketIndex = state.findIndex((t) => t.id === ticket.id);
+      const ticketIndex = lista.findIndex((t) => t.id === ticket.id);
       if (ticketIndex !== -1) {
-        state[ticketIndex] = ticket;
+        lista[ticketIndex] = ticket;
         if (ticket.unreadMessages > 0) {
-          state.unshift(state.splice(ticketIndex, 1)[0]);
+          lista.unshift(lista.splice(ticketIndex, 1)[0]);
         }
       } else {
-        state.push(ticket);
+        lista.push(ticket);
       }
     });
 
-    return [...state];
+    // A consulta é a verdade do servidor, e o `count` que a acompanha também:
+    // o que o socket tinha somado até aqui já está contado nele.
+    return { lista: [...lista], ajuste: 0 };
   }
 
   if (action.type === "RESET_UNREAD") {
     const ticketId = action.payload;
 
-    const ticketIndex = state.findIndex((t) => t.id === ticketId);
+    const ticketIndex = lista.findIndex((t) => t.id === ticketId);
     if (ticketIndex !== -1) {
-      state[ticketIndex].unreadMessages = 0;
+      lista[ticketIndex].unreadMessages = 0;
     }
 
-    return [...state];
+    return { lista: [...lista], ajuste };
   }
 
   /*
@@ -126,52 +153,56 @@ const reducer = (state, action) => {
   if (action.type === "UPDATE_TICKET") {
     const ticket = action.payload;
 
-    const ticketIndex = state.findIndex((t) => t.id === ticket.id);
+    const ticketIndex = lista.findIndex((t) => t.id === ticket.id);
     if (ticketIndex !== -1) {
-      state[ticketIndex] = { ...state[ticketIndex], ...ticket };
-    } else {
-      state.unshift(ticket);
+      lista[ticketIndex] = { ...lista[ticketIndex], ...ticket };
+      return { lista: [...lista], ajuste };
     }
 
-    return [...state];
+    lista.unshift(ticket);
+    return { lista: [...lista], ajuste: ajuste + 1 };
   }
 
   if (action.type === "UPDATE_TICKET_UNREAD_MESSAGES") {
     const ticket = action.payload;
 
-    const ticketIndex = state.findIndex((t) => t.id === ticket.id);
+    const ticketIndex = lista.findIndex((t) => t.id === ticket.id);
     if (ticketIndex !== -1) {
-      state[ticketIndex] = { ...state[ticketIndex], ...ticket };
-      state.unshift(state.splice(ticketIndex, 1)[0]);
-    } else {
-      state.unshift(ticket);
+      lista[ticketIndex] = { ...lista[ticketIndex], ...ticket };
+      lista.unshift(lista.splice(ticketIndex, 1)[0]);
+      return { lista: [...lista], ajuste };
     }
 
-    return [...state];
+    lista.unshift(ticket);
+    return { lista: [...lista], ajuste: ajuste + 1 };
   }
 
   if (action.type === "UPDATE_TICKET_CONTACT") {
     const contact = action.payload;
-    const ticketIndex = state.findIndex((t) => t.contactId === contact.id);
+    const ticketIndex = lista.findIndex((t) => t.contactId === contact.id);
     if (ticketIndex !== -1) {
-      state[ticketIndex].contact = contact;
+      lista[ticketIndex].contact = contact;
     }
-    return [...state];
+    return { lista: [...lista], ajuste };
   }
 
   if (action.type === "DELETE_TICKET") {
     const ticketId = action.payload;
-    const ticketIndex = state.findIndex((t) => t.id === ticketId);
-    if (ticketIndex !== -1) {
-      state.splice(ticketIndex, 1);
-    }
+    const ticketIndex = lista.findIndex((t) => t.id === ticketId);
 
-    return [...state];
+    // Não estava montado: nada a remover e nada a descontar. O contador é do
+    // servidor, e descontar aqui inventaria uma saída que a lista não viu.
+    if (ticketIndex === -1) return state;
+
+    lista.splice(ticketIndex, 1);
+    return { lista: [...lista], ajuste: ajuste - 1 };
   }
 
   if (action.type === "RESET") {
-    return [];
+    return estadoInicial();
   }
+
+  return state;
 };
 
 const TicketsListCustom = (props) => {
@@ -191,7 +222,11 @@ const TicketsListCustom = (props) => {
   } = props;
   const classes = useStyles();
   const [pageNumber, setPageNumber] = useState(1);
-  const [ticketsList, dispatch] = useReducer(reducer, []);
+  const [{ lista: ticketsList, ajuste }, dispatch] = useReducer(
+    reducer,
+    null,
+    estadoInicial
+  );
   const { user } = useContext(AuthContext);
 
   const socketManager = useContext(SocketContext);
@@ -347,6 +382,32 @@ const TicketsListCustom = (props) => {
         });
       }
 
+      /*
+       * Mudou de status: SAI desta aba, sem depender do "delete".
+       *
+       * O caminho normal é o `delete` logo abaixo, que o backend manda para as
+       * salas do status ANTIGO. Só que quem não é admin entra nessas salas
+       * pelas FILAS — e nesta operação praticamente nenhum atendimento tem
+       * fila (2.209 de 2.209 em aberto, medido em 2026-08-19). Para ele, o
+       * `delete` de um atendimento sem dono não chega a lugar nenhum, e o card
+       * ficava parado na Equipe depois de finalizado. O `update` chega: ele
+       * sai também para a sala do próprio usuário e para a do ticket.
+       *
+       * Remover aqui é seguro por construção — o payload está DIZENDO que o
+       * atendimento agora é de outro status — e é barato: ticket que não está
+       * montado sai de graça, o reducer não acha e devolve o mesmo estado.
+       *
+       * `status` indefinido é a aba de Busca, que mistura os status de
+       * propósito e não tem de onde sair.
+       */
+      if (
+        data.action === "update" &&
+        status &&
+        data.ticket?.status !== status
+      ) {
+        dispatch({ type: "DELETE_TICKET", payload: data.ticket.id });
+      }
+
       if (data.action === "update" && notBelongsToUserQueues(data.ticket)) {
         dispatch({ type: "DELETE_TICKET", payload: data.ticket.id });
       }
@@ -458,14 +519,24 @@ const TicketsListCustom = (props) => {
    * "Só não lidos" é recorte local, feito na tela sobre o que já está
    * carregado (ver o `displayedTickets` acima): ali o total do servidor não
    * descreve o que se vê, e vale o tamanho do recorte.
+   *
+   * **E o `count` sozinho ficava parado.** Ele é a fotografia da última
+   * consulta: finalizar um atendimento tirava o card da lista e o número ao
+   * lado de "Equipe" não se mexia — em 14 das 19 empresas, que são as que têm
+   * mais de uma página em aberto. O `ajuste` do reducer é o que o socket
+   * somou ou subtraiu desde aquela consulta, e é ele que faz o badge
+   * acompanhar. Piso em zero: o ajuste descreve o que a TELA viu sair, e a
+   * consulta seguinte é quem reconcilia.
    */
   useEffect(() => {
     if (typeof updateCount !== "function") return;
     const total =
-      onlyUnread || !hasMore ? displayedTickets.length : count;
+      onlyUnread || !hasMore
+        ? displayedTickets.length
+        : Math.max(0, count + ajuste);
     updateCount(total);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [displayedTickets, count, hasMore, onlyUnread]);
+  }, [displayedTickets, count, hasMore, onlyUnread, ajuste]);
 
   const loadMore = () => {
     setPageNumber((prevState) => prevState + 1);

@@ -176,10 +176,29 @@ const SocketManager = {
       }
 
       if (!tokenUtilizavel(token)) {
-        // `recarregarUmaVez`, e NUNCA `window.location.reload()` solto: era
-        // este caminho que ficava fora da trava e produzia o laço de reload.
-        // Todo reload deste arquivo passa por lá, sem exceção.
-        this.recarregarUmaVez("token vencido ao abrir o socket");
+        /*
+         * Aqui NÃO se recarrega a página, e isso é o oposto do que parece.
+         *
+         * Este caminho é o da ABERTURA, e ele roda enquanto o app está
+         * subindo: o `useAuth` acabou de disparar `/auth/refresh_token` e a
+         * resposta ainda não chegou. Recarregar aí atropela a própria
+         * renovação — e, pior, **queima a trava de 30s** do
+         * `recarregarUmaVez`: no carregamento seguinte a recarga é suprimida,
+         * o `getSocket` devolve um `DummySocket` e a aba fica sem tempo real
+         * até alguém apertar F5 de novo. Era assim que a lista parava de se
+         * mexer sozinha e o card não saía da Equipe ao finalizar.
+         *
+         * Devolver `DummySocket` sem tocar em `currentCompanyId` deixa a
+         * próxima chamada tentar de novo — e ela acontece: os efeitos que
+         * abrem socket dependem de `user`, que chega junto com o token novo.
+         *
+         * A recarga continua existindo, mas só no caminho da RECONEXÃO
+         * (`reconnect_attempt`), onde o app já está de pé há tempo e um token
+         * vencido significa que a renovação realmente falhou.
+         */
+        console.warn(
+          "socket nao aberto: o token guardado venceu; tentando de novo quando a sessao renovar"
+        );
         return new DummySocket();
       }
 
