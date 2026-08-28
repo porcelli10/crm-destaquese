@@ -8250,6 +8250,96 @@ a conexão. O F5 "resolvia" porque recarrega o app com o token já renovado.
 
 Sem teste: o frontend não tem infraestrutura de teste neste projeto.
 
+#### O buraco que sobrou: o token renovado não era GUARDADO (2026-08-28)
+
+A correção acima cuidava da reconexão. Faltava a **abertura**, e por isso o
+sintoma continuou aparecendo: a lista parava de se mexer sozinha e o card não
+saía da Equipe ao finalizar.
+
+```js
+const { data } = await api.post("/auth/refresh_token");
+api.defaults.headers.Authorization = `Bearer ${data.token}`;   // não vale nada
+```
+
+**Não vale nada porque o interceptor de REQUISIÇÃO sobrescreve esse cabeçalho**
+com o que estiver no `localStorage`, a cada chamada. E é o `localStorage` que o
+`SocketManager` lê para abrir a conexão. O token novo não chegava a lugar
+nenhum — só o login e o interceptor de RESPOSTA gravavam ali.
+
+**O HTTP se conserta sozinho e por isso a tela parecia boa:** 403 "Invalid
+token" → renova → grava no `localStorage` → repete a chamada. **O socket não
+tem esse caminho de volta**: ele lê o token UMA vez, ao abrir. A aba subia, a
+lista carregava pela API, e não chegava evento nenhum.
+
+Com o token já vencido era pior: o `getSocket` mandava recarregar a página, o
+que **queima a trava de 30s do `recarregarUmaVez`** — no carregamento seguinte
+a recarga é suprimida, ele devolve um `DummySocket`, e a aba fica sem tempo real
+até alguém apertar F5 **de novo**. Daí o "só o segundo F5 resolve".
+
+Medido na produção em 45 minutos, antes de corrigir:
+
+| | |
+|---|---|
+| Conexões de socket | 88 |
+| **Recusadas com `jwt expired`** | **7 (8%)** |
+| Requisições HTTP recusadas por token vencido | 66 |
+
+- **`guardarToken` é o caminho único.** Login, renovação de abertura e
+  interceptor de resposta passam por ele, e ele grava no `localStorage` —
+  que é quem os dois leitores consultam.
+- **Ele é chamado ANTES do `setUser`.** Os efeitos que abrem socket dependem de
+  `user` e disparam de novo quando ele chega; gravando depois, reabririam a
+  conexão com o token velho.
+- **O token é renovado a cada 10 min com a aba aberta**, mais no
+  `visibilitychange`. Sem isso ele só era renovado quando alguma requisição
+  levava 403 — e **aba parada não faz requisição nenhuma**: passados os 15
+  minutos de vida do JWT, a primeira reconexão apresenta um token vencido.
+  **10 e não 14** porque o navegador atrasa temporizador de aba em segundo
+  plano. A carência de 2 min impede que alternar de aba vire enxurrada.
+- **O `getSocket` não recarrega mais na ABERTURA.** Ali o app está subindo e o
+  `useAuth` já disparou a renovação; recarregar atropela a própria renovação e
+  queima a trava. Devolve `DummySocket` sem tocar em `currentCompanyId`, e a
+  próxima tentativa abre. A recarga continua no caminho da **reconexão**, onde
+  token vencido significa que a renovação falhou de verdade.
+- **`RefreshTokenService` NÃO incrementa `tokenVersion`** (conferido antes de
+  pôr o relógio): renovar de tempos em tempos não derruba as outras abas.
+
+#### O card só saía da Equipe pelo `delete`, que não chegava a todo mundo
+
+`UpdateTicketService` manda o `delete` para as salas do status **ANTIGO** — e
+quem não é admin entra nelas **pelas FILAS**. Como praticamente nenhum
+atendimento tem fila (2.209 de 2.209 em aberto, medido em 2026-08-19), para o
+atendente comum aquele evento não chegava a lugar nenhum, e o atendimento
+finalizado ficava parado na aba.
+
+O `update`, esse, chega: ele sai também para a sala do próprio usuário e para a
+do ticket. Então a lista passou a tirar o card quando o `update` traz um status
+que **não é o da aba**. É seguro por construção — o payload está dizendo que o
+atendimento agora é de outro status — e barato: ticket que não está montado sai
+de graça, o reducer não acha e devolve o mesmo estado. `status` indefinido é a
+aba de Busca, que mistura os status de propósito e não tem de onde sair.
+
+**O backend não foi tocado.** Alargar as salas do `delete` mexeria no que os
+três outros emissores fazem; corrigir do lado que já recebe o evento não mexe.
+
+#### E o número da aba ficava parado, mesmo com o socket saudável
+
+Desde 2026-08-26 o badge é o `count` do servidor enquanto houver mais páginas —
+uma **fotografia da última consulta**. Finalizar tirava o card e o número não se
+mexia. Não é caso raro: **14 das 19 empresas** têm mais de 40 atendimentos em
+aberto (Heisentech 426, Referência Cell 411, Ótica Ipês 374).
+
+O estado do reducer virou `{ lista, ajuste }`: `ajuste` é o que o **socket**
+somou ou subtraiu desde a consulta (+1 quando um atendimento entra na aba, −1
+quando sai), e o badge é `count + ajuste`. A consulta seguinte zera o ajuste,
+porque o `count` que vem com ela já conta tudo. Piso em zero — o ajuste
+descreve o que a TELA viu sair, e quem reconcilia é a consulta.
+
+**O estado inicial é uma FUNÇÃO, não uma constante.** Os ramos alteram `lista`
+no lugar (`push`, `splice`, `unshift`), como sempre fizeram; um objeto único
+seria mutado pela primeira carga, e as **três listas montadas ao mesmo tempo**
+(FixIA, Suporte e Equipe) dividiriam o mesmo array.
+
 #### O tempo real do não-admin (corrigido no mesmo dia)
 
 Quem não é admin recebe tempo real pelas salas de FILA, não pelas da empresa.
