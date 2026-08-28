@@ -3,6 +3,11 @@ import React from "react";
 import Grid from "@material-ui/core/Grid";
 import Paper from "@material-ui/core/Paper";
 import Typography from "@material-ui/core/Typography";
+import Table from "@material-ui/core/Table";
+import TableBody from "@material-ui/core/TableBody";
+import TableCell from "@material-ui/core/TableCell";
+import TableHead from "@material-ui/core/TableHead";
+import TableRow from "@material-ui/core/TableRow";
 import { makeStyles, useTheme } from "@material-ui/core/styles";
 
 import {
@@ -22,6 +27,11 @@ import {
 import tagTones from "../../helpers/tagTones";
 import { ANSWER_CHANNELS, formatDuration } from "../../helpers/reports";
 import { rotuloDaPlataforma } from "../../helpers/origemDoLead";
+import {
+  corDoResultado,
+  formatarTaxa,
+  rotuloDoResultado,
+} from "../../helpers/resultadoDoMotivo";
 
 // Cinza neutro para a série humana: é a minoria e não deve competir com o
 // acento. Nada de inventar um segundo matiz que a marca não tem.
@@ -105,6 +115,10 @@ const Panel = ({ title, subtitle, empty, children }) => {
 };
 
 const Charts = ({ charts, summary }) => {
+  // O mesmo `useStyles` do Panel: a tabela de campanhas reusa o tom do
+  // subtítulo para o id do anúncio, e uma segunda paleta em mão envelheceria
+  // separado do resto da tela.
+  const classes = useStyles();
   const theme = useTheme();
   const dark = theme.palette.type === "dark";
   // O recharts é SVG solto, fora do makeStyles: as cores têm de vir em mão.
@@ -152,6 +166,62 @@ const Charts = ({ charts, summary }) => {
     }));
   })();
   const byCloseReason = charts?.byCloseReason || [];
+
+  /*
+   * Motivo x plataforma, pivotado para o gráfico: uma linha por motivo, uma
+   * série por plataforma.
+   *
+   * O servidor entrega uma linha por (plataforma, motivo) — que é o formato
+   * certo para somar e o errado para desenhar. O pivô é feito aqui, e não lá,
+   * porque a lista de plataformas é dinâmica: pivotar no SQL exigiria colunas
+   * fixas, e o dia em que o TikTok aparecesse ele sumiria do gráfico calado.
+   *
+   * A ORDEM é pelo total do motivo, decrescente. Ordenar por nome deixaria
+   * "Cliente não respondeu" — que é 54% dos casos da Meta — no meio da lista.
+   */
+  const plataformasComOrigem = (summary?.originOutcome || []).map(
+    (o) => o.platform
+  );
+
+  const motivoPorOrigem = (() => {
+    const linhas = charts?.originCloseReason || [];
+    if (!linhas.length) return [];
+
+    const porMotivo = new Map();
+    linhas.forEach((l) => {
+      // A chave é o VÍNCULO quando existe: dois motivos podem ter o mesmo nome
+      // copiado no histórico depois de uma renomeação, e agrupar pelo texto os
+      // fundiria numa linha só.
+      const chave = l.id ?? `texto:${l.name}`;
+      const atual = porMotivo.get(chave) || {
+        name: l.name,
+        outcome: l.outcome,
+        total: 0,
+      };
+      atual[l.platform] = (atual[l.platform] || 0) + l.total;
+      atual.total += l.total;
+      porMotivo.set(chave, atual);
+    });
+
+    return [...porMotivo.values()]
+      .sort((a, b) => b.total - a.total)
+      .slice(0, TAG_LIMIT);
+  })();
+
+  /*
+   * A mesma conta descendo ao anúncio. É TABELA e não gráfico de propósito: são
+   * quatro números por linha (leads, classificados, fecharam, taxa) e o que se
+   * compara é a TAXA, não o tamanho da barra — num gráfico, a campanha com
+   * muito volume e pouca conversão desenharia a maior barra, que é exatamente a
+   * leitura errada.
+   *
+   * Só entra campanha com algum atendimento classificado: uma linha com taxa
+   * "—" ocupa espaço sem responder nada, e são elas a maioria enquanto a
+   * cobertura de motivo estiver baixa.
+   */
+  const campanhas = (charts?.campaignOutcome || [])
+    .filter((c) => c.classified > 0)
+    .slice(0, TAG_LIMIT);
   const dailyChannel = charts?.dailyChannel || [];
   const byAgent = charts?.byAgent || [];
   const respostasPeloCelular = summary?.messagesByOrigin?.phone ?? 0;
@@ -563,6 +633,154 @@ const Charts = ({ charts, summary }) => {
               />
             </BarChart>
           </ResponsiveContainer>
+        </Panel>
+      </Grid>
+
+      {/* O CRUZAMENTO, em duas peças: por que o lead de cada canal terminou
+          como terminou, e qual anúncio fecha mais. Os dois gráficos acima
+          contam volume; nenhum deles diz se o lead virou cliente. */}
+      <Grid item xs={12}>
+        <Panel
+          title="Motivo do fechamento, por origem"
+          subtitle={
+            motivoPorOrigem.length
+              ? "Por que terminaram os atendimentos que vieram de campanha, separados por plataforma. Cada barra é um motivo; as cores dizem se ele conta como ganho, perda ou nenhum dos dois. Só entram os atendimentos finalizados COM motivo registrado — os demais ficam de fora, e o cartão do resumo diz quantos são."
+              : "Nenhum atendimento vindo de campanha foi finalizado com motivo no período. O motivo é escolhido por quem finaliza, na lista cadastrada em Configurações."
+          }
+          empty={!motivoPorOrigem.length}
+        >
+          <ResponsiveContainer
+            width="100%"
+            height={Math.max(180, motivoPorOrigem.length * 48)}
+          >
+            <BarChart
+              data={motivoPorOrigem}
+              layout="vertical"
+              margin={{ top: 4, right: 16, left: 8, bottom: 0 }}
+            >
+              <CartesianGrid stroke={grid} horizontal={false} />
+              <XAxis
+                type="number"
+                allowDecimals={false}
+                tick={{ fill: axis, fontSize: 12 }}
+                stroke={grid}
+              />
+              <YAxis
+                type="category"
+                dataKey="name"
+                width={220}
+                tick={{ fill: axis, fontSize: 12 }}
+                stroke={grid}
+              />
+              <Tooltip
+                contentStyle={tooltipStyle}
+                cursor={{ fill: dark ? "#ffffff10" : "#682EE30D" }}
+                formatter={(value, name) => [
+                  `${value} atendimento${value === 1 ? "" : "s"}`,
+                  rotuloDaPlataforma(name),
+                ]}
+                labelFormatter={(rotulo) => {
+                  const linha = motivoPorOrigem.find((m) => m.name === rotulo);
+                  // O desfecho vai no rótulo do tooltip e não numa legenda à
+                  // parte: é ele que diz se aquela barra alta é boa ou ruim, e
+                  // essa é a única pergunta que importa aqui.
+                  return linha
+                    ? `${rotulo} — ${rotuloDoResultado(linha.outcome)}`
+                    : rotulo;
+                }}
+              />
+              <Legend
+                wrapperStyle={{ fontSize: 12, color: axis }}
+                formatter={(value) => rotuloDaPlataforma(value)}
+              />
+              {plataformasComOrigem.map((plataforma, i) => (
+                <Bar
+                  key={plataforma}
+                  dataKey={plataforma}
+                  name={plataforma}
+                  stackId="motivo"
+                  radius={
+                    i === plataformasComOrigem.length - 1
+                      ? [0, 4, 4, 0]
+                      : [0, 0, 0, 0]
+                  }
+                >
+                  {/* A cor é do DESFECHO, não da plataforma: verde para ganho,
+                      vermelho para perda. As plataformas se separam pela pilha
+                      e pelo tooltip. Colorir por plataforma faria as duas
+                      perguntas competirem, e a que interessa aqui é "isso é bom
+                      ou ruim?". A opacidade separa a segunda pilha da primeira. */}
+                  {motivoPorOrigem.map((linha, idx) => (
+                    <Cell
+                      key={`${plataforma}-${idx}`}
+                      fill={corDoResultado(linha.outcome, dark)}
+                      fillOpacity={1 - i * 0.35}
+                    />
+                  ))}
+                </Bar>
+              ))}
+            </BarChart>
+          </ResponsiveContainer>
+        </Panel>
+      </Grid>
+
+      <Grid item xs={12}>
+        <Panel
+          title="Fechamento por campanha"
+          subtitle={
+            campanhas.length
+              ? "Qual anúncio traz o lead que vira cliente. A taxa é sobre os atendimentos CLASSIFICADOS (ganho ou perda) — o que ainda não tem motivo registrado não entra em nenhuma das duas colunas. Campanha sem nenhum atendimento classificado fica de fora: uma linha com taxa vazia ocupa espaço sem responder nada."
+              : "Nenhuma campanha teve atendimento finalizado com motivo de ganho ou perda no período."
+          }
+          empty={!campanhas.length}
+        >
+          <Table size="small">
+            <TableHead>
+              <TableRow>
+                <TableCell>Campanha</TableCell>
+                <TableCell>Origem</TableCell>
+                <TableCell align="right">Leads</TableCell>
+                <TableCell align="right">Classificados</TableCell>
+                <TableCell align="right">Fecharam</TableCell>
+                <TableCell align="right">Taxa</TableCell>
+              </TableRow>
+            </TableHead>
+            <TableBody>
+              {campanhas.map((c) => (
+                <TableRow key={`${c.platform}-${c.id || c.title}`}>
+                  <TableCell>
+                    {c.title}
+                    {/* O texto do anúncio NÃO identifica a campanha 1-para-1:
+                        na IBTECH, cinco anúncios com verba própria compartilham
+                        a mesma primeira linha de criativo. O id resolve, e é
+                        por ele que se cruza com o Gerenciador de Anúncios. */}
+                    {c.id && (
+                      <Typography className={classes.subtitle} component="span"
+                        style={{ display: "block", margin: 0 }}>
+                        id {c.id}
+                      </Typography>
+                    )}
+                  </TableCell>
+                  <TableCell>{rotuloDaPlataforma(c.platform)}</TableCell>
+                  <TableCell align="right">{c.leads}</TableCell>
+                  <TableCell align="right">{c.classified}</TableCell>
+                  <TableCell align="right">{c.won}</TableCell>
+                  <TableCell
+                    align="right"
+                    style={{
+                      fontWeight: 700,
+                      color: corDoResultado(
+                        c.rate === null ? "neutro" : "ganho",
+                        dark
+                      ),
+                    }}
+                  >
+                    {formatarTaxa(c.rate)}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
         </Panel>
       </Grid>
 

@@ -12,6 +12,7 @@ import {
 } from "sequelize-typescript";
 
 import Company from "./Company";
+import { ResultadoDoMotivo } from "../helpers/resultadoDoMotivo";
 
 /**
  * Um motivo de finalização cadastrado pela empresa.
@@ -43,6 +44,21 @@ class TicketCloseReason extends Model<TicketCloseReason> {
   @Default(true)
   @Column
   active: boolean;
+
+  /**
+   * O que este motivo significa para o negócio: `ganho`, `perda` ou `neutro`.
+   *
+   * É o que permite cruzar o motivo do fechamento com a origem do lead numa
+   * TAXA — sem ele o relatório mostra a repartição e para por aí, porque a
+   * lista é livre por empresa e o CRM não tem como saber qual desfecho é o bom.
+   *
+   * `neutro` é o padrão e não é indecisão: ele tira do denominador o que nunca
+   * foi oportunidade de venda ("Pós-venda / Garantia", "Contato duplicado").
+   * Ver `helpers/resultadoDoMotivo.ts`.
+   */
+  @Default("neutro")
+  @Column
+  outcome: ResultadoDoMotivo;
 
   @Default(0)
   @Column

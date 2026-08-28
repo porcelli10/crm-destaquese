@@ -38,6 +38,16 @@ import {
   condicaoDeEspera,
   toFiltroDeEspera
 } from "./esperaNoSuporte";
+import {
+  PLATAFORMA_SQL,
+  ROTULO_SQL,
+  fechamentoSelect,
+  origemCte,
+  resumirCampanhas,
+  resumirFechamento,
+  resumirFechamentoTotal,
+  resumirMotivosPorOrigem
+} from "./fechamentoPorOrigem";
 import periodoAnterior from "../../helpers/periodoAnterior";
 import {
   messageTimesCtes,
@@ -138,48 +148,6 @@ const toPlatforms = (value: any): string[] => {
     .map(p => String(p).toLowerCase())
     .filter(p => PLATAFORMAS_DE_ORIGEM.includes(p as any));
 };
-
-/*
- * De onde o lead veio, com a MESMA precedência do card do Kanban.
- *
- * São duas tabelas com donos diferentes: `TicketReferrals` é escrita pelo
- * webhook da Meta e `TicketOrigins` pelo detector de marcador de texto (a
- * landing do cliente pondo "Olá, vim do Google..." no `wa.me`).
- *
- * **A Meta vence quando há as duas** — ela vem da plataforma, o marcador vem
- * de um texto que o cliente podia ter apagado. Sem essa regra o mesmo
- * atendimento entraria duas vezes no gráfico e o total deixaria de bater com o
- * número de atendimentos.
- *
- * A expressão mora aqui, num lugar só, porque ela é usada pelo gráfico, pelo
- * cartão do resumo e pelo FILTRO de plataforma. Duas cópias divergiriam, e a
- * divergência apareceria como "filtrei Google e o gráfico mostrou outro
- * número" — a mesma razão de o `buildWhere` ter uma implementação só.
- */
-const PLATAFORMA_SQL = (ref: string, org: string) =>
-  `CASE WHEN ${ref}."id" IS NOT NULL THEN 'meta' ELSE ${org}."plataforma" END`;
-
-/*
- * O rótulo da barra.
- *
- * Para a Meta é a PRIMEIRA LINHA do corpo do anúncio, e não o `headline`.
- * Medido em 2026-08-19: dos 296 referrals da IBTECH, **229 têm headline "Saiba
- * Mais!"** — o rótulo do botão, não o nome do anúncio. O gráfico agrupa por
- * `sourceId` e estava certo, mas desenhava três barras escritas "Saiba Mais!",
- * indistinguíveis na tela. É a mesma escolha do card do Kanban
- * (`helpers/resumoDoAnuncio`), agora nos dois lugares.
- *
- * `chr(10)` e não `E'\\n'`: função, sem escape nenhum para atravessar o
- * template literal e o driver — as duas armadilhas que já custaram um deploy.
- */
-const ROTULO_SQL = (ref: string, org: string) =>
-  `CASE WHEN ${ref}."id" IS NOT NULL
-        THEN coalesce(
-               NULLIF(btrim(split_part(btrim(${ref}."body"), chr(10), 1)), ''),
-               NULLIF(${ref}."headline", ''),
-               ${ref}."sourceId")
-        ELSE coalesce(NULLIF(${org}."campanha", ''), ${org}."plataforma")
-   END`;
 
 /**
  * O filtro tem UMA implementação, em SQL cru, e as duas consultas do relatório
@@ -377,7 +345,8 @@ const aggregate = async (params: TicketsReportRequest) => {
     ${messageTimesCtes("filtered")},
     ${enviosCte("filtered")},
     ${esperaCte("filtered")},
-    ${agendamentoCte("filtered")}
+    ${agendamentoCte("filtered")},
+    ${origemCte("filtered")}
     SELECT
       (SELECT count(*) FROM filtered) AS "total",
       -- Atendimentos com conversa no período, contra os que começaram nele.
@@ -534,7 +503,11 @@ ${messageTimesSelect()},
         LEFT JOIN "TicketOrigins"  o ON o."ticketId" = f."id"
         WHERE r."id" IS NOT NULL OR o."id" IS NOT NULL
         GROUP BY 1, 2, 3
-      ) a) AS "byOrigin";
+      ) a) AS "byOrigin",
+      -- O CRUZAMENTO: origem do lead x desfecho do atendimento. É ele que
+      -- responde "em qual anúncio vale a pena pôr mais dinheiro" — volume
+      -- sozinho não responde, e o motivo sozinho não sabe de onde veio.
+${fechamentoSelect(Number(params.companyId))};
   `;
 
   const row: any = await sequelize.query(query, {
@@ -565,6 +538,13 @@ ${messageTimesSelect()},
         total: toNumber(p.total)
       })),
       closedWithReason: toNumber(row?.closedWithReason),
+      // O cruzamento origem x desfecho, por plataforma, com a taxa já pronta.
+      originOutcome: resumirFechamento(row?.originOutcome),
+      originOutcomeTotal: resumirFechamentoTotal(row?.originOutcomeTotal),
+      // Quantos motivos a empresa marcou como ganho ou perda. Zero aqui não é
+      // "ninguém fecha venda": é "ninguém disse qual motivo é venda", e sem
+      // esse número a tela mostraria 0% para quem só não classificou ainda.
+      classifiedReasons: toNumber(row?.motivosClassificados),
       scheduled: toNumber(row?.scheduled),
       // A taxa é calculada aqui e não na tela: ela aparece no cartão, no
       // gráfico e na dica, e três contas separadas divergiriam no
@@ -661,7 +641,11 @@ ${messageTimesSelect()},
         id: m.id,
         name: m.nome,
         total: toNumber(m.total)
-      }))
+      })),
+      // Por que o lead de cada canal não fechou.
+      originCloseReason: resumirMotivosPorOrigem(row?.originCloseReason),
+      // A mesma conta descendo ao anúncio.
+      campaignOutcome: resumirCampanhas(row?.campaignOutcome)
     }
   };
 };

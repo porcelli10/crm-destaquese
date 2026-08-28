@@ -1659,6 +1659,153 @@ senão uma importação antiga mexeria no número do mês.
 
 ---
 
+### Origem do lead × motivo do fechamento (2026-08-28)
+
+Cartão **Fecharam, vindos de campanha**, gráfico **Motivo do fechamento, por
+origem** e tabela **Fechamento por campanha**. Regras em
+`services/ReportService/fechamentoPorOrigem.ts`.
+
+As duas metades já existiam separadas desde 19/08 — a plataforma de origem no
+resumo, o motivo de finalização num gráfico próprio — e **nenhuma das duas
+responde a pergunta que traz alguém aqui: em qual anúncio pôr mais dinheiro.**
+Volume de lead não responde (o canal que traz mais gente pode ser o que menos
+fecha) e motivo sozinho não sabe de onde o lead veio.
+
+### O CRM não sabia o que é "fechou", e essa era a peça que faltava
+
+A lista de motivos é livre por empresa — "Aparelho retirado" numa assistência,
+"Comprou" numa operação de vendas —, então não há como adivinhar qual deles quer
+dizer que o lead virou cliente. Sem isso dá para mostrar a repartição e mais
+nada: não existe taxa, porque ninguém sabe o que dividir por quê.
+
+`TicketCloseReasons.outcome` (`ganho` | `perda` | `neutro`), com um seletor na
+coluna **Resultado** de Configurações › Motivos de finalização.
+
+**Nasce `neutro` em todas as linhas, e o padrão é o ponto.** Os 29 motivos já
+cadastrados vieram de antes da coluna; marcá-los `perda` faria toda empresa abrir
+o relatório com **0% de fechamento** — um número errado com cara de medição — e
+`ganho` faria 100%. Neutro é o que diz "ninguém classificou ainda", e é ele que
+faz a tela PEDIR a classificação em vez de exibir um percentual inventado.
+
+#### `neutro` existe para SAIR do denominador, e não é indecisão
+
+Esta é a decisão que separa uma taxa útil de uma taxa que engana. O denominador
+é `ganho + perda`; o neutro fica de fora.
+
+"7 - Pós-venda / Garantia", "10 - Garantia JBL" e "Contato duplicado" **não são
+oportunidades de venda que se perderam** — são atendimentos que nunca foram
+lead. Contá-los como perda afundaria a taxa de uma campanha que está indo bem, e
+o lojista cortaria verba do anúncio errado: exatamente a decisão que este número
+existe para informar. Medido na produção com a classificação real da IBTECH: 25
+atendimentos saem do denominador por essa regra, e sem ela a Meta cairia de
+17,4% para 15,6%.
+
+### Os números que motivaram, medidos ANTES de escrever (2026-08-28)
+
+| plataforma | leads | fechados | com motivo |
+|---|---|---|---|
+| meta | 1.373 | 863 | 201 |
+| google | 621 | 606 | 54 |
+
+E o cruzamento, classificando os motivos da IBTECH como o admin faria:
+
+| | leads | classificados | ganhos | **taxa** |
+|---|---|---|---|---|
+| Meta | 508 | 167 | 29 | **17,4%** |
+| Google | 134 | 40 | 7 | **17,5%** |
+
+No histórico completo a diferença é maior — Google 20,8% contra Meta 16,9%. **O
+Google traz um terço do volume e converte igual ou melhor**, que é o tipo de
+conclusão que nenhum dos dois gráficos antigos mostrava.
+
+**Só a empresa 9 (IBTECH) tem as duas pontas hoje.** Outras nove têm origem
+detectada e **zero** motivo registrado, porque não usam a lista de finalização —
+para elas a tela pede a classificação e não mostra taxa nenhuma. Vale saber
+antes de estranhar que o cartão nasce vazio em quase toda parte.
+
+### A cobertura vai colada, porque sem ela a taxa mente
+
+Só **201 dos 863** atendimentos fechados vindos da Meta têm motivo registrado
+(23%); no Google são 54 de 606 (8,9%). A taxa descreve esse pedaço, não o todo,
+e o cartão escreve isso com todas as letras ("sobre 207 de 542 finalizados com
+motivo"). Mesma régua do gráfico de motivos e do relatório de Margem.
+
+Por isso `resultado` fica **NULO na CTE quando não há motivo**, em vez de cair em
+`neutro`: "ninguém preencheu" e "não é oportunidade de venda" são coisas
+diferentes, e colapsá-las esconderia que a taxa fala de um quinto dos casos.
+
+### Uma CTE, e não `FILTER` sobre subconsulta correlacionada
+
+`origemCte` resolve plataforma, campanha e resultado **uma vez por atendimento**.
+Não é estilo: este relatório já levou 4,3 s por causa de
+`count(*) FILTER (WHERE <EXISTS correlacionado>)`, que o Postgres executa por
+linha — três ocorrências custavam 2,5 s sozinhas (ver a seção de desempenho).
+
+Custo medido em produção com a consulta REAL do serviço, empresa 9 em agosto:
+**1.347 ms**, contra os 1.399 ms documentados antes do cruzamento existir. O
+acréscimo não aparece: a CTE varre algumas centenas de linhas, não as 446 mil
+mensagens.
+
+### O pivô é na TELA, e a precedência é do servidor
+
+O servidor entrega uma linha por `(plataforma, motivo)` — formato certo para
+somar, errado para desenhar. Quem pivota é o `Charts.js`, porque **a lista de
+plataformas é dinâmica**: pivotar no SQL exigiria colunas fixas, e no dia em que
+o TikTok aparecesse ele sumiria do gráfico calado.
+
+A precedência **Meta vence o marcador de texto** continua sendo do servidor, e
+agora numa implementação só: `PLATAFORMA_SQL` e `ROTULO_SQL` saíram do
+`TicketsReportService` para `fechamentoPorOrigem.ts`, e o serviço as importa de
+lá. Duas cópias divergiriam, e a divergência apareceria como "filtrei Google e o
+gráfico mostrou outro número".
+
+### Detalhes que não são preferência
+
+- **A cor da barra é do DESFECHO, não da plataforma** — verde para ganho,
+  vermelho para perda. As plataformas se separam pela pilha e pelo tooltip.
+  Colorir por plataforma faria as duas perguntas competirem, e a que importa
+  olhando um motivo é "isso é bom ou ruim?".
+- **A campanha é TABELA e não gráfico.** São quatro números por linha e o que se
+  compara é a TAXA: num gráfico de barras, a campanha com muito volume e pouca
+  conversão desenharia a maior barra — exatamente a leitura errada.
+- **O `id` do anúncio vai na tabela.** Medido de novo neste deploy: cinco
+  `sourceId` diferentes da IBTECH compartilham a primeira linha de criativo
+  ("ECONOMIZE NO REPARO..."), com verba própria cada um. O texto não identifica
+  a campanha 1-para-1, e é pelo id que se cruza com o Gerenciador de Anúncios.
+- **Campanha sem nenhum classificado fica fora da tabela**: uma linha com taxa
+  "—" ocupa espaço sem responder nada, e são elas a maioria enquanto a cobertura
+  de motivo estiver baixa.
+- **A taxa é calculada no SERVIDOR**, inclusive o total — que vem do banco em vez
+  de somado na tela. Ela aparece no cartão, na dica, na linha da plataforma e na
+  tabela: quatro contas separadas divergiriam no arredondamento, e a tela diria
+  "18%" com "16,9% e 20,8%" logo abaixo.
+- **Taxa nula, nunca 0%**, quando não há classificado. Zero afirmaria um fracasso
+  que não aconteceu — e é sobre este número que alguém corta verba.
+- **Reclassificar um motivo vale para trás**, de propósito: corrigir uma
+  classificação errada conserta a taxa histórica em vez de deixar dois períodos
+  medidos com réguas diferentes. É o oposto de `Tickets.closeReason`, que é
+  fotografia — aqui o que se guarda é o VÍNCULO.
+- **Valor desconhecido não regrava o `outcome` no update** (`ehResultadoValido`
+  antes de gravar). Cair no padrão ali reclassificaria o motivo em silêncio, e o
+  admin veria a taxa mudar sozinha depois de salvar outra coisa.
+- **`originCloseReason` e `campaignOutcome` saem na API externa**
+  (`/api/reports/summary`), pela mesma régua já escrita ali: agregado sim, série
+  temporal não. É o que permite ao agente responder "qual anúncio fecha mais".
+- **STRING e não ENUM do Postgres.** Acrescentar valor a um tipo enum exige
+  `ALTER TYPE`, e o `docker-entrypoint.sh` engole erro de migration — a lista de
+  permitidos mora em `helpers/resultadoDoMotivo.ts`, como `TicketOrigins.plataforma`.
+
+Schema e consulta provados contra a produção em transação revertida antes do
+deploy: a coluna criada, a classificação aplicada e **a consulta real que o
+serviço monta** (435 linhas, capturada do próprio serviço) rodada até o fim.
+
+29 testes em `helpers/__tests__/resultadoDoMotivo.spec.ts` (12) e
+`services/ReportService/__tests__/fechamentoPorOrigem.spec.ts` (17), incluindo os
+que olham a **string que chega ao driver** — as duas quebras de SQL cru deste
+projeto não apareceram no `tsc` nem em teste com model mockado.
+
+---
+
 ## Dashboard — o que mudou em 2026-07-30
 
 Os dois cartões de tempo (**T.M. de Conversa** e **T.M. de Espera**) foram

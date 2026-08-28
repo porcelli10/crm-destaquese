@@ -17,10 +17,12 @@ import PhoneAndroidOutlinedIcon from "@material-ui/icons/PhoneAndroidOutlined";
 import DesktopWindowsOutlinedIcon from "@material-ui/icons/DesktopWindowsOutlined";
 import EventAvailableOutlinedIcon from "@material-ui/icons/EventAvailableOutlined";
 import ContactSupportOutlinedIcon from "@material-ui/icons/ContactSupportOutlined";
+import MonetizationOnOutlinedIcon from "@material-ui/icons/MonetizationOnOutlined";
 import QuestionAnswerOutlinedIcon from "@material-ui/icons/QuestionAnswerOutlined";
 
 import { formatDuration } from "../../helpers/reports";
 import { rotuloDaPlataforma } from "../../helpers/origemDoLead";
+import { formatarTaxa } from "../../helpers/resultadoDoMotivo";
 
 // O acento do modo escuro é o mesmo roxo clareado da primária do tema: o
 // `#682EE3` sobre o painel escuro dá 2,5:1 e o ícone praticamente sumia.
@@ -128,6 +130,53 @@ const repartirOrigem = (data, total) => {
     .join(" · ");
 
   return `${share(data.withOrigin || 0, total)} — ${detalhe}`;
+};
+
+/**
+ * "Meta 16,9% · Google 20,8%" — a comparação É o cartão.
+ *
+ * Um número somado responderia "os anúncios convertem bem?", que ninguém
+ * pergunta; a pergunta que traz alguém aqui é "em QUAL anúncio pôr mais
+ * dinheiro", e ela só tem resposta com as plataformas lado a lado.
+ *
+ * As taxas vêm PRONTAS do servidor, uma por plataforma. Calculá-las aqui seria
+ * a quarta conta da mesma coisa — o cartão, a linha da plataforma, a tabela de
+ * campanhas — e as quatro divergiriam no arredondamento.
+ */
+const repartirFechamento = (data) => {
+  const linhas = (data.originOutcome || []).filter((p) => p.rate !== null);
+  if (!linhas.length) return null;
+
+  return linhas
+    .map((p) => `${rotuloDaPlataforma(p.platform)} ${formatarTaxa(p.rate)}`)
+    .join(" · ");
+};
+
+/**
+ * A dica do cartão de fechamento, e ela tem TRÊS estados que não se confundem.
+ *
+ * Sem motivo classificado o percentual não existe — e um 0% ali se leria como
+ * "os anúncios não fecham nada", mandando o lojista cortar verba por causa de
+ * uma configuração pendente. Por isso o cartão pede a classificação em vez de
+ * mostrar número.
+ *
+ * Havendo taxa, a COBERTURA vai colada: medido em 2026-08-28, só 201 dos 863
+ * atendimentos fechados vindos da Meta têm motivo registrado. Sem dizer isso, a
+ * taxa se lê como se descrevesse todos eles.
+ */
+const dicaDeFechamento = (data) => {
+  const total = data.originOutcomeTotal || {};
+
+  if (!data.classifiedReasons) {
+    return "marque quais motivos são Ganho em Configurações › Motivos de finalização";
+  }
+
+  const reparticao = repartirFechamento(data);
+  if (!reparticao) return "nenhum lead de campanha finalizado com motivo no período";
+
+  return `${reparticao} — sobre ${total.classified || 0} de ${
+    total.closed || 0
+  } finalizados com motivo`;
 };
 
 /**
@@ -354,6 +403,22 @@ const Summary = ({ summary }) => {
           repartirOrigem(data, total)
         }
         icon={<TrendingUpOutlinedIcon />}
+      />
+
+      {/* O CRUZAMENTO. O cartão ao lado diz quantos leads o anúncio trouxe;
+          este diz quantos viraram cliente — e é a diferença entre os dois que
+          decide onde pôr mais dinheiro. Volume alto com fechamento baixo é
+          exatamente o caso que o relatório antigo premiava por engano. */}
+      <Card
+        md={3}
+        label="Fecharam, vindos de campanha"
+        value={
+          data.classifiedReasons
+            ? formatarTaxa(data.originOutcomeTotal?.rate)
+            : "—"
+        }
+        hint={dicaDeFechamento(data)}
+        icon={<MonetizationOnOutlinedIcon />}
       />
 
       <Card

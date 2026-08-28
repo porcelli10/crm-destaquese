@@ -38,9 +38,13 @@ export const store = async (req: Request, res: Response): Promise<Response> => {
   somenteAdmin(req);
 
   const { companyId } = req.user;
-  const { name } = req.body;
+  const { name, outcome } = req.body;
 
-  const reason = await CreateTicketCloseReasonService({ companyId, name });
+  const reason = await CreateTicketCloseReasonService({
+    companyId,
+    name,
+    outcome
+  });
 
   return res.status(201).json(reason);
 };
@@ -53,14 +57,15 @@ export const update = async (
 
   const { companyId } = req.user;
   const { reasonId } = req.params;
-  const { name, active, position } = req.body;
+  const { name, active, position, outcome } = req.body;
 
   const reason = await UpdateTicketCloseReasonService({
     companyId,
     reasonId,
     name,
     active,
-    position
+    position,
+    outcome
   });
 
   return res.status(200).json(reason);

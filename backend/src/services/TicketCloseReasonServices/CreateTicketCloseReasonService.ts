@@ -1,10 +1,16 @@
 import AppError from "../../errors/AppError";
 import TicketCloseReason from "../../models/TicketCloseReason";
+import {
+  ResultadoDoMotivo,
+  normalizarResultado
+} from "../../helpers/resultadoDoMotivo";
 
 interface Request {
   companyId: number;
   name: string;
   position?: number;
+  /** ganho | perda | neutro — ver helpers/resultadoDoMotivo. */
+  outcome?: ResultadoDoMotivo | string;
 }
 
 // "Resolvido", "resolvido " e "RESOLVIDO" são a mesma decisão para quem lê a
@@ -30,7 +36,8 @@ export const mesmoNome = (a: string, b: string): boolean =>
 const CreateTicketCloseReasonService = async ({
   companyId,
   name,
-  position
+  position,
+  outcome
 }: Request): Promise<TicketCloseReason> => {
   const nome = (name || "").trim();
   if (!nome) throw new AppError("ERR_CLOSE_REASON_NAME_REQUIRED");
@@ -51,6 +58,10 @@ const CreateTicketCloseReasonService = async ({
     companyId,
     name: nome,
     active: true,
+    // Fora da lista vira `neutro`, nunca lixo: a coluna alimenta o
+    // denominador de uma taxa, e um valor desconhecido ali faria o
+    // atendimento sumir da conta sem aparecer como excluído em lugar nenhum.
+    outcome: normalizarResultado(outcome),
     position: position !== undefined ? position : ultima + 1
   } as any);
 };

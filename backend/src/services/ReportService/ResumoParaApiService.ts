@@ -244,7 +244,16 @@ const ResumoParaApiService = async (params: Request): Promise<ResumoParaApi> => 
       // tem meia dúzia deles. O `closedWithReason` que já está no resumo é só a
       // COBERTURA — quantos finalizados têm motivo —, e sozinho ele não responde
       // "por que os atendimentos foram fechados", que é a pergunta.
-      byCloseReason: charts.byCloseReason
+      byCloseReason: charts.byCloseReason,
+      // Pela MESMA régua: os dois são agregados, não série temporal. Uma linha
+      // por (plataforma, motivo) e uma por campanha — o cadastro tem meia dúzia
+      // de motivos e a base inteira tinha 36 anúncios distintos em 2026-08-19.
+      //
+      // É o que permite ao agente responder "qual anúncio está fechando mais?".
+      // O `originOutcome` já sai pelo espalhamento do resumo acima, e sozinho
+      // ele diz a taxa por plataforma sem dizer por que ela é o que é.
+      originCloseReason: charts.originCloseReason,
+      campaignOutcome: charts.campaignOutcome
     }
   });
 };

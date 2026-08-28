@@ -11,6 +11,8 @@ import TableBody from "@material-ui/core/TableBody";
 import TableCell from "@material-ui/core/TableCell";
 import TableHead from "@material-ui/core/TableHead";
 import TableRow from "@material-ui/core/TableRow";
+import Select from "@material-ui/core/Select";
+import MenuItem from "@material-ui/core/MenuItem";
 import TextField from "@material-ui/core/TextField";
 import Tooltip from "@material-ui/core/Tooltip";
 import Typography from "@material-ui/core/Typography";
@@ -23,6 +25,11 @@ import EditOutlinedIcon from "@material-ui/icons/EditOutlined";
 import api from "../../services/api";
 import toastError from "../../errors/toastError";
 import ButtonWithSpinner from "../ButtonWithSpinner";
+import {
+  RESULTADOS,
+  RESULTADO_PADRAO,
+  ajudaDoResultado,
+} from "../../helpers/resultadoDoMotivo";
 
 const CHAVE_DA_EXIGENCIA = "closeReasonRequired";
 
@@ -174,6 +181,22 @@ const CloseReasonsManager = () => {
     }
   };
 
+  /**
+   * Marcar o desfecho NÃO reescreve o passado: os atendimentos já fechados
+   * continuam vinculados a este motivo, e é justamente por isso que a mudança
+   * vale para trás no relatório — corrigir uma classificação errada conserta a
+   * taxa histórica em vez de deixar dois períodos medidos com réguas
+   * diferentes.
+   */
+  const handleResultado = async (reason, outcome) => {
+    try {
+      await api.put(`/ticket-close-reasons/${reason.id}`, { outcome });
+      await carregar();
+    } catch (err) {
+      toastError(err);
+    }
+  };
+
   const handleRenomear = async (reason) => {
     const nome = nomeEditado.trim();
     if (!nome || nome === reason.name) {
@@ -191,6 +214,9 @@ const CloseReasonsManager = () => {
   };
 
   const ativos = reasons.filter((reason) => reason.active);
+  const classificados = reasons.filter(
+    (reason) => reason.outcome && reason.outcome !== RESULTADO_PADRAO
+  );
 
   return (
     <div className={classes.raiz}>
@@ -252,6 +278,7 @@ const CloseReasonsManager = () => {
         <TableHead>
           <TableRow>
             <TableCell>Motivo</TableCell>
+            <TableCell align="center">Resultado</TableCell>
             <TableCell align="center">Aparece no modal</TableCell>
             <TableCell align="center">Renomear</TableCell>
           </TableRow>
@@ -278,6 +305,29 @@ const CloseReasonsManager = () => {
                 ) : (
                   reason.name
                 )}
+              </TableCell>
+              <TableCell align="center">
+                {/* É esta marcação que transforma a lista de motivos numa TAXA
+                    de fechamento por origem do lead. Sem ela o relatório mostra
+                    a repartição e para por aí: a lista é livre por empresa, e o
+                    CRM não tem como adivinhar qual desfecho é o bom. */}
+                <Tooltip title={ajudaDoResultado(reason.outcome)}>
+                  <Select
+                    value={reason.outcome || RESULTADO_PADRAO}
+                    onChange={(e) => handleResultado(reason, e.target.value)}
+                    variant="outlined"
+                    margin="dense"
+                    inputProps={{
+                      "aria-label": `Resultado de ${reason.name}`,
+                    }}
+                  >
+                    {RESULTADOS.map((r) => (
+                      <MenuItem key={r.valor} value={r.valor}>
+                        {r.rotulo}
+                      </MenuItem>
+                    ))}
+                  </Select>
+                </Tooltip>
               </TableCell>
               <TableCell align="center">
                 {/* Desativar é o mais perto de apagar que existe aqui, e é de
@@ -344,7 +394,7 @@ const CloseReasonsManager = () => {
 
           {!carregando && reasons.length === 0 && (
             <TableRow>
-              <TableCell colSpan={3} className={classes.vazio}>
+              <TableCell colSpan={4} className={classes.vazio}>
                 <div style={{ marginBottom: 12 }}>
                   Nenhum motivo cadastrado. Comece pelos mais comuns e ajuste
                   depois ao vocabulário da operação.
@@ -363,6 +413,19 @@ const CloseReasonsManager = () => {
         </TableBody>
       </Table>
 
+      {/* Sem nenhum motivo classificado o relatório não consegue calcular taxa
+          nenhuma — e um 0% ali se leria como fracasso, não como configuração
+          pendente. O aviso some sozinho assim que o primeiro for marcado. */}
+      {!carregando && reasons.length > 0 && classificados.length === 0 && (
+        <Typography className={classes.aviso} style={{ marginTop: 16 }}>
+          Nenhum motivo está marcado como <b>Ganho</b> ou <b>Perda</b>. Enquanto
+          isso, os Relatórios mostram quantos leads vieram de cada anúncio, mas
+          não conseguem dizer quantos <b>fecharam</b> — que é o número que
+          compara Meta com Google. Marque ao menos o motivo que representa a
+          venda concluída.
+        </Typography>
+      )}
+
       {/* Renomear NÃO reescreve o passado: o atendimento guarda o nome copiado
           no instante do fechamento. O relatório, esse, agrupa pelo vínculo,
           então corrigir uma digitação junta as duas grafias numa barra só. */}
@@ -370,6 +433,15 @@ const CloseReasonsManager = () => {
         Renomear um motivo corrige o nome no relatório e junta o histórico dele
         na mesma linha. Os atendimentos já finalizados continuam mostrando o
         nome que tinham na hora do fechamento.
+      </Typography>
+
+      <Typography className={classes.aviso}>
+        O <b>Resultado</b> é o que permite cruzar o motivo com a origem do lead:
+        é dele que sai a taxa de fechamento por anúncio, nos Relatórios. Use{" "}
+        <b>Não conta</b> para o que nunca foi oportunidade de venda — garantia,
+        pós-venda, contato duplicado. Esses ficam fora da conta em vez de
+        entrarem como perda, senão a taxa de uma campanha boa afundaria por
+        causa de atendimentos que nunca foram lead.
       </Typography>
     </div>
   );

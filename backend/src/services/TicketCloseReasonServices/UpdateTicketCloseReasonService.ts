@@ -1,6 +1,11 @@
 import AppError from "../../errors/AppError";
 import TicketCloseReason from "../../models/TicketCloseReason";
 import { mesmoNome } from "./CreateTicketCloseReasonService";
+import {
+  ResultadoDoMotivo,
+  ehResultadoValido,
+  normalizarResultado
+} from "../../helpers/resultadoDoMotivo";
 
 interface Request {
   companyId: number;
@@ -8,6 +13,7 @@ interface Request {
   name?: string;
   active?: boolean;
   position?: number;
+  outcome?: ResultadoDoMotivo | string;
 }
 
 /**
@@ -24,7 +30,8 @@ const UpdateTicketCloseReasonService = async ({
   reasonId,
   name,
   active,
-  position
+  position,
+  outcome
 }: Request): Promise<TicketCloseReason> => {
   const reason = await TicketCloseReason.findOne({
     where: { id: reasonId, companyId }
@@ -49,6 +56,15 @@ const UpdateTicketCloseReasonService = async ({
   }
 
   if (active !== undefined) dados.active = !!active;
+
+  // Só grava valor CONHECIDO. Um "ganho " com espaço, ou uma string que a tela
+  // nunca deveria ter mandado, cairia no padrão e RECLASSIFICARIA o motivo em
+  // silêncio — o admin veria a taxa mudar sozinha depois de salvar outra coisa.
+  // Ver `normalizarResultado`, que vale na criação, onde não há valor anterior
+  // a preservar.
+  if (outcome !== undefined && ehResultadoValido(outcome)) {
+    dados.outcome = normalizarResultado(outcome);
+  }
   if (position !== undefined) dados.position = Number(position) || 0;
 
   await reason.update(dados);
