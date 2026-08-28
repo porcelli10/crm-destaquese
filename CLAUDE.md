@@ -557,7 +557,7 @@ docker build -t crm-destaquese-frontend:latest \
   --build-arg REACT_APP_COLOR='#682EE3' \
   --build-arg REACT_APP_TAB_NAME='Destaque-se Atendimento' \
   --build-arg REACT_APP_FACEBOOK_APP_ID=1353333190047603 \
-  --build-arg REACT_APP_FACEBOOK_CONFIG_ID=2070997357158625 \
+  --build-arg REACT_APP_FACEBOOK_CONFIG_ID=4139155179710774 \
   --build-arg REACT_APP_FACEBOOK_ADS_CONFIG_ID=1753201792525000 \
   --build-arg REACT_APP_FACEBOOK_GRAPH_VERSION=v21.0 \
   .
@@ -593,7 +593,7 @@ Atenção: isso mostra só os `ENV` da imagem — **não** prova que o CRA inlin
 
 ```bash
 docker run --rm --entrypoint sh crm-destaquese-frontend:latest \
-  -c 'grep -rlo 2070997357158625 build/static/js/'   # deve listar arquivos
+  -c 'grep -rlo 4139155179710774 build/static/js/'   # deve listar arquivos
 ```
 
 **Não use `--no-cache`.** Os Dockerfiles foram reordenados (commit `7a4cb35`) para cachear o `yarn install`; `--no-cache` joga isso fora e o build vai de ~2 min para muitos minutos. O cache do Docker invalida por conteúdo — é seguro.
@@ -659,11 +659,11 @@ curl -s -o /dev/null -w 'content-type: %{content_type}\n' \
 #
 # Pergunte à IMAGEM em quais chunks o valor caiu, e confira ESSES no ar:
 for c in $(docker run --rm --entrypoint sh crm-destaquese-frontend:latest \
-             -c 'grep -rlo 2070997357158625 build/static/js/ | xargs -n1 basename'); do
+             -c 'grep -rlo 4139155179710774 build/static/js/ | xargs -n1 basename'); do
   echo -n "$c -> "
   curl -s -o /tmp/c.js -w 'ct=%{content_type} ' \
     https://atende.destaqueseagora.com.br/static/js/$c
-  grep -c 2070997357158625 /tmp/c.js   # 1, e o ct tem de ser application/javascript
+  grep -c 4139155179710774 /tmp/c.js   # 1, e o ct tem de ser application/javascript
 done
 
 # Migrations aplicadas?
@@ -1051,26 +1051,87 @@ conectado fora da Coexistência**. Quem não usa o app WhatsApp Business naquele
 número, ou o instalou há menos de 7 dias, não tinha como conectar — e o
 sintoma lia como "só funciona com a conta do Fabio".
 
-### Coexistência é liberada À PARTE de Tech Provider
+### Uma permissão SEM Advanced Access travava todo mundo (2026-08-28)
 
-O diagnóstico de 28/08, e ele engana: o app estava **aprovado**, a conta era
-**Tech Provider**, e ainda assim só o perfil que CRIOU o app conectava em
-Coexistência.
+> Esta seção dizia que a Coexistência era **liberada à parte** do Tech Provider
+> e que faltava pedi-la à Meta. **Não existe esse pedido.** A causa era outra,
+> e estava na configuração de login.
 
-Acesso Avançado em `whatsapp_business_management` e
-`whatsapp_business_messaging` libera o Embedded Signup **comum**. O
-`whatsapp_business_app_onboarding` é recurso próprio, com liberação própria —
-e enquanto ela não sai, **só contas com papel no app** (Administrador,
-Desenvolvedor, Testador) concluem o fluxo. É o mesmo formato do `#100` do
-Instagram em 07/08: duas contas, mesmo app, mesmo código, minutos de
+O sintoma: o app **aprovado**, a conta **Tech Provider**, e ainda assim só o
+perfil que criou o app concluía o fluxo. Passou despercebido por um mês porque
+**as 21 conexões foram todas feitas pela conta que tem papel no app**.
+
+A causa é uma linha na tela da configuração de Embedded Signup:
+
+> *"As permissões no acesso padrão só serão solicitadas a pessoas com funções
+> neste app."*
+
+A configuração antiga (`2070997357158625`) pedia **quatro** permissões, e uma
+delas nunca teve Advanced Access:
+
+| Permissão pedida | Estado real |
+|---|---|
+| `business_management` | advanced, live |
+| `whatsapp_business_management` | advanced, live |
+| `whatsapp_business_messaging` | advanced, live |
+| **`whatsapp_business_manage_events`** | **`REJECTED`, `access_level: none`** |
+
+Quem a arrastava era o produto **"Conversions API for Business Messaging
+(WhatsApp)"**, marcado naquela configuração — acrescentado junto com o trabalho
+de conversões de 05/08. É exatamente o que a seção do build já mandava não
+fazer: **mexa na configuração de Anúncios, nunca na do WhatsApp.**
+
+**A Coexistência não tem App Review nem permissão própria.** A documentação
+lista os requisitos e nenhum é submissão: cliente com WhatsApp Business app
+2.24.17+, país suportado, ser Solution Partner ou Tech Provider, webhook
+digerindo payloads, e Embedded Signup com session logging. Todos atendidos aqui.
+`whatsapp_business_app_onboarding` **não aparece na lista de privilégios do
+app** — nem aprovado, nem rejeitado, nem solicitável: é um `featureType` do
+`extras`, não uma permissão.
+
+#### A configuração nova, e por que ela é a antiga menos duas coisas
+
+`4139155179710774` ("Embedded Signup Coex"). A antiga ficou intacta como
+rollback — ela tem 21 conexões atrás dela, e editá-la arrisca o fluxo que
+desconecta o app do celular do cliente.
+
+A nova difere em **exatamente dois pontos**: o produto *Conversions API for
+Business Messaging* saiu, e a permissão `whatsapp_business_manage_events` saiu.
+Todo o resto é espelho — as 7 tarefas avançadas (`manage`, `develop`,
+`manage_templates`, `view_phone_assets`, `manage_phone_assets`,
+`view_templates`, `messaging`), o token de usuário do sistema sem expiração e
+o ativo Contas do WhatsApp.
+
+**A paridade não é zelo — é o que torna o teste conclusivo.** Mudando mais que
+isso, uma falha não distinguiria "a permissão sem Advanced Access era a causa"
+de "faltou uma tarefa". A primeira tentativa de configuração nova tinha só
+`view_phone_assets` e `messaging`, e teria quebrado calada:
+
+| Tarefa que faltava | O que o CRM perde sem ela |
+|---|---|
+| `manage` | `POST /{waba}/subscribed_apps` — **é o que faz o webhook chegar** |
+| `view_templates` | listar template: o modal, `BuscarCorpoDoTemplateService`, a cobrança |
+| `manage_templates` | criar template pelo painel |
+| `manage_phone_assets` | `/register` e `/smb_app_data` (o histórico da Coexistência) |
+
+A de `manage` é a pior: a conexão salva, envia, e **nada chega** — a mesma
+armadilha já anotada no Instagram, onde a inscrição no webhook é fatal de
+propósito.
+
+#### O valor mora em UM lugar, e não é o código
+
+`REACT_APP_FACEBOOK_CONFIG_ID`, build arg do frontend, lido em
+`WhatsAppModal/index.js:242`. **O backend não lê `FACEBOOK_CONFIG_ID` em lugar
+nenhum** — a variável no stack file é espelho, não uso. Trocar de configuração
+é um rebuild do frontend, sem uma linha de código alterada.
+
+#### O paliativo, se algum dia isto reaparecer
+
+Cada pessoa como **Testador** do app, e ela precisa **aceitar** o convite. Mas
+o primeiro palpite passa a ser outro: **abra a configuração de login e procure
+permissão sem Advanced Access na lista.** É o mesmo formato do `#100` do
+Instagram em 07/08 — duas contas, mesmo app, mesmo código, minutos de
 diferença, e a única variável era o papel da conta.
-
-Passou despercebido por um mês porque **as 21 conexões foram todas feitas pela
-conta que tem papel no app**.
-
-Para destravar hoje: cada pessoa como **Testador**, e ela precisa **aceitar** o
-convite. Definitivo: pedir a liberação da Coexistência à Meta — o passo que a
-lista logo abaixo já registrava como pendente.
 
 ### Quem decide registrar o número é a META, não a tela
 
@@ -1104,9 +1165,24 @@ substituto da Coexistência.
 
 ### Sem isto no painel da Meta, não funciona
 
-1. **Webhooks → WhatsApp Business Account**: assinar o field **`smb_message_echoes`**.
-2. Habilitar o fluxo de **Coexistência** na configuração do Embedded Signup.
-3. Pré-requisito do cliente: número ativo no app WhatsApp Business há **7+ dias**, app atualizado, celular com câmera (o fluxo pede leitura de QR Code).
+1. ~~**Webhooks → WhatsApp Business Account**: assinar o field
+   **`smb_message_echoes`**~~ — **feito**. Conferido pela MCP da Meta em
+   2026-08-28: o tópico `whatsapp_business_account` está assinado em
+   `messages`, `smb_message_echoes`, `history` e `smb_app_state_sync`,
+   habilitado, apontando para `api2.destaqueseagora.com.br`.
+2. ~~Habilitar o fluxo de **Coexistência** na configuração do Embedded
+   Signup~~ — **não existe esse interruptor.** O que existe é o oposto: uma
+   permissão sem Advanced Access na configuração restringe o fluxo a quem tem
+   papel no app. Ver a seção da configuração acima.
+3. Pré-requisito do cliente: número ativo no app WhatsApp Business há
+   **7+ dias** e app **2.24.17 ou maior**.
+
+   > **Câmera deixou de ser pré-requisito.** Este item dizia "celular com
+   > câmera (o fluxo pede leitura de QR Code)". A documentação de 21/05/2026
+   > descreve o fluxo com **código de verificação**: o cliente recebe uma
+   > mensagem, toca em "Conectar à Plataforma Business", confirma, e **cola o
+   > código**. A versão do QR Code (31/10/2025) ainda está publicada em outra
+   > página — se as duas divergirem de novo, vale a mais recente.
 
 ### Limites da Coexistência (da Meta, não contornáveis)
 
