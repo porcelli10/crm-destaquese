@@ -10,6 +10,14 @@ import {
   summary
 } from "../services/FinancialServices/FinancialEntryServices";
 import DreService from "../services/FinancialServices/DreService";
+import EnviarCobrancaService from "../services/FinancialServices/EnviarCobrancaService";
+import PreviaDaCobrancaService from "../services/FinancialServices/PreviaDaCobrancaService";
+import {
+  obterMensagemDeCobranca,
+  salvarMensagemDeCobranca,
+  MENSAGEM_PADRAO
+} from "../services/FinancialServices/CobrancaSettingsService";
+import { VARIAVEIS_DE_COBRANCA } from "../helpers/mensagemDeCobranca";
 import AppErrorDre from "../errors/AppError";
 
 type Query = {
@@ -105,4 +113,85 @@ export const dre = async (req: Request, res: Response): Promise<Response> => {
   return res.json(
     await DreService({ companyId: req.user.companyId, dateFrom, dateTo, regime })
   );
+};
+
+/**
+ * Previa da cobranca: o que a tela precisa saber antes de alguem clicar.
+ * GET /finance/:id/charge
+ */
+export const chargePreview = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  const { companyId } = req.user;
+  const { id } = req.params;
+  const { whatsappId, mensagem } = req.query as any;
+
+  const previa = await PreviaDaCobrancaService({
+    entryId: id,
+    companyId,
+    whatsappId: whatsappId ? Number(whatsappId) : null,
+    mensagem: mensagem || null
+  });
+
+  return res.json(previa);
+};
+
+/**
+ * Cobra o lancamento pelos canais escolhidos.
+ * POST /finance/:id/charge
+ */
+export const charge = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  const { companyId, id: userId } = req.user;
+  const { id } = req.params;
+  const { canais, mensagem, whatsappId, template } = req.body;
+
+  const resultado = await EnviarCobrancaService({
+    entryId: id,
+    companyId,
+    userId: Number(userId),
+    canais: canais || {},
+    mensagem,
+    whatsappId: whatsappId ? Number(whatsappId) : null,
+    template: template || null
+  });
+
+  return res.json(resultado);
+};
+
+/**
+ * O modelo de mensagem da empresa.
+ * GET|PUT /finance/charge-settings
+ */
+export const chargeSettings = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  const { companyId } = req.user;
+
+  return res.json({
+    mensagem: await obterMensagemDeCobranca(companyId),
+    padrao: MENSAGEM_PADRAO,
+    variaveis: VARIAVEIS_DE_COBRANCA
+  });
+};
+
+export const updateChargeSettings = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  const { companyId, profile } = req.user;
+
+  // Mesma regua dos avisos de O.S.: o texto vale para a loja inteira.
+  if (profile !== "admin") throw new AppError("ERR_NO_PERMISSION", 403);
+
+  const mensagem = await salvarMensagemDeCobranca(
+    companyId,
+    req.body?.mensagem || ""
+  );
+
+  return res.json({ mensagem, padrao: MENSAGEM_PADRAO, variaveis: VARIAVEIS_DE_COBRANCA });
 };

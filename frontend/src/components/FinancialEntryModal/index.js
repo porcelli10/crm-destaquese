@@ -11,6 +11,8 @@ import Grid from "@material-ui/core/Grid";
 import InputAdornment from "@material-ui/core/InputAdornment";
 import FormControlLabel from "@material-ui/core/FormControlLabel";
 import Switch from "@material-ui/core/Switch";
+import Autocomplete from "@material-ui/lab/Autocomplete";
+import CircularProgress from "@material-ui/core/CircularProgress";
 
 import { toast } from "react-toastify";
 
@@ -32,19 +34,36 @@ const VAZIO = {
   paidAt: "",
   paymentMethod: "",
   notes: "",
+  contactId: "",
 };
 
 const FinancialEntryModal = ({ open, onClose, entry, onSaved }) => {
   const [dados, setDados] = useState(VAZIO);
   const [salvando, setSalvando] = useState(false);
 
+  /*
+   * O cliente do lançamento.
+   *
+   * Ele já existia na coluna `contactId` desde que o Caixa nasceu, e nenhuma
+   * tela o preenchia: medido em 28/08/2026, ZERO dos 127 lançamentos da base
+   * tinham contato. É por isso que cobrar não era possível — não havia para
+   * quem mandar.
+   */
+  const [contato, setContato] = useState(null);
+  const [buscaContato, setBuscaContato] = useState("");
+  const [contatos, setContatos] = useState([]);
+  const [buscando, setBuscando] = useState(false);
+
   useEffect(() => {
     if (!open) return;
 
     if (!entry) {
       setDados(VAZIO);
+      setContato(null);
       return;
     }
+
+    setContato(entry.contact || null);
 
     setDados({
       ...VAZIO,
@@ -55,6 +74,31 @@ const FinancialEntryModal = ({ open, onClose, entry, onSaved }) => {
       ),
     });
   }, [open, entry]);
+
+  /*
+   * Mesma régua do NewTicketModal: três letras e meio segundo. Menos que isso
+   * devolve a base inteira a cada tecla, e a Word Tech tem milhares de
+   * contatos.
+   */
+  useEffect(() => {
+    if (!open || buscaContato.length < 3) return undefined;
+
+    setBuscando(true);
+    const t = setTimeout(async () => {
+      try {
+        const { data } = await api.get("contacts", {
+          params: { searchParam: buscaContato },
+        });
+        setContatos(data.contacts || []);
+      } catch (err) {
+        toastError(err);
+      } finally {
+        setBuscando(false);
+      }
+    }, 500);
+
+    return () => clearTimeout(t);
+  }, [buscaContato, open]);
 
   const campo = (chave) => (evento) =>
     setDados((atual) => ({ ...atual, [chave]: evento.target.value }));
@@ -156,6 +200,57 @@ const FinancialEntryModal = ({ open, onClose, entry, onSaved }) => {
                 </MenuItem>
               ))}
             </TextField>
+          </Grid>
+
+          <Grid item xs={12} sm={8}>
+            <Autocomplete
+              options={contatos}
+              value={contato}
+              loading={buscando}
+              getOptionLabel={(o) => {
+                /*
+                 * O número nem sempre vem: na edição o lançamento traz o
+                 * contato com {id, name} apenas, e concatenar às cegas
+                 * escreveria "Erick — undefined" no campo.
+                 */
+                if (!o) return "";
+                if (o.name && o.number) return `${o.name} — ${o.number}`;
+                return o.name || o.number || "";
+              }}
+              getOptionSelected={(o, v) => o?.id === v?.id}
+              onChange={(_, valor) => {
+                setContato(valor);
+                setDados((atual) => ({ ...atual, contactId: valor?.id || "" }));
+              }}
+              onInputChange={(_, texto) => setBuscaContato(texto)}
+              noOptionsText={
+                buscaContato.length < 3
+                  ? "Digite ao menos 3 letras"
+                  : "Nenhum contato encontrado"
+              }
+              renderInput={(params) => (
+                <TextField
+                  {...params}
+                  label="Cliente (para poder cobrar)"
+                  variant="outlined"
+                  margin="dense"
+                  helperText={
+                    dados.type === "receita" && !contato
+                      ? "Sem cliente vinculado não dá para cobrar por WhatsApp nem por SMS."
+                      : " "
+                  }
+                  InputProps={{
+                    ...params.InputProps,
+                    endAdornment: (
+                      <>
+                        {buscando ? <CircularProgress size={18} /> : null}
+                        {params.InputProps.endAdornment}
+                      </>
+                    ),
+                  }}
+                />
+              )}
+            />
           </Grid>
 
           <Grid item xs={12} sm={4}>

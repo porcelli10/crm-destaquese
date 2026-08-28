@@ -6357,6 +6357,171 @@ O custo usa `avgCost` e cai para `costPrice` quando não há compra registrada.
 
 8 testes novos (custo médio), somados aos 26 do estoque.
 
+## Cobrar pelo WhatsApp e por SMS (2026-08-28)
+
+Botão **Cobrar** na linha da conta a receber, na tela `/finance` (Caixa). Abre
+`components/ChargeModal`: escolhe os canais, mostra a mensagem já preenchida e
+manda. O disparo é **manual, uma cobrança de cada vez** — decisão do Fabio;
+régua automática fica para depois, e as colunas novas existem para ela.
+
+- Núcleo: `services/FinancialServices/EnviarCobrancaService.ts`.
+- Prévia: `PreviaDaCobrancaService.ts` → `GET /finance/:id/charge`.
+- Envio: `POST /finance/:id/charge`.
+- Texto por empresa: `CobrancaSettingsService` (`Settings.financeChargeMessage`),
+  `GET|PUT /finance/charge-settings` (gravar é só admin).
+- Regras puras: `helpers/mensagemDeCobranca.ts`.
+- Colunas `FinancialEntries.lastChargedAt` e `chargeCount`.
+
+### NÃO existe link de pagamento, e isso é escolha
+
+Decisão do Fabio em 2026-08-28: **só a mensagem**. A cobrança AVISA da dívida;
+o pagamento acontece fora do CRM. Sem gateway não há webhook, então **a baixa
+no Caixa continua manual** — e o modal escreve isso, porque prometer uma
+conciliação que não existe é pior do que não ter conciliação.
+
+O branch `carteira-asaas` tem um `provedorDePagamento.ts` pronto (PIX, QR e
+consulta de situação) se um dia isso mudar. Ele está amarrado à conta da
+Destaque-se; no modelo de hoje a conta teria de ser **do cliente**, como já é a
+do SMS desde 25/08.
+
+### O recurso nasceu com ZERO lançamentos cobráveis, e isso foi medido antes
+
+Medido na produção em 2026-08-28, antes de escrever uma linha:
+
+| | |
+|---|---|
+| Lançamentos no banco inteiro | 127 (118 receitas) |
+| **A receber em aberto** | **14**, todas na empresa 23 (Word Tech), todas vencidas |
+| **Com cliente vinculado** | **0 de 127** |
+| Vindas de O.S. | 2 |
+| O.S. na base inteira | 11, uma concluída |
+
+**O `contactId` existia em `FinancialEntries` desde que o Caixa nasceu, e
+nenhuma tela o preenchia.** Um botão "Cobrar" sozinho não teria para quem
+mandar em lançamento nenhum. Por isso a mudança começa no `FinancialEntryModal`,
+que ganhou o campo **Cliente**, e na tabela, que ganhou a coluna — sem isso o
+resto é enfeite.
+
+O recebível gerado pela O.S. **nasce já pago** (`paidAt: hoje`, regra de
+2026-08-13), então ele não entra na fila de cobrança: o que se cobra é o
+lançamento em aberto, lançado à mão. Vale saber antes de estranhar que a O.S.
+"não gera cobrança".
+
+### A janela de 24h é a regra que desenha tudo
+
+**As 21 conexões da base são `official`.** Cobrança é, por definição, a loja
+falando primeiro com quem não escreveu — ou seja, com a janela fechada. Fora
+dela a Meta só aceita **template aprovado na WABA daquela loja**, e não há
+contorno.
+
+Por isso o servidor decide, no instante do envio:
+
+| | |
+|---|---|
+| Janela **aberta** | texto livre, com `origin: "system"` |
+| Janela **fechada** | só template; sem template escolhido, **não manda** e diz por quê |
+
+- **`janelaAberta()` entrou em `helpers/janelaDeConversa.ts`** (backend). Ele só
+  sabia responder "este canal TEM janela?"; quem decide entre texto e template
+  precisa saber se ela está aberta AGORA — e só o servidor pode responder isso,
+  porque uma aba parada há horas desenha um indicador velho.
+- **Sem entrada nenhuma a janela está FECHADA.** Cliente que nunca escreveu
+  nunca abriu janela. Tratar "não sei" como aberta faria o CRM tentar texto
+  livre e levar a recusa, com o lojista achando que a mensagem saiu.
+- A prévia avisa **antes** de o modal abrir, e o modal carrega os templates
+  aprovados daquela conexão. O ramo do servidor cobre a aba que atravessou a
+  virada das 24h — o caso mais provável, porque a janela fecha sozinha.
+
+### Um canal que falha não derruba o outro
+
+O retorno diz o que aconteceu em **cada** canal, e a tela conta os dois. Lançar
+na primeira recusa esconderia o sucesso do outro — e o lojista reenviaria,
+mandando a segunda cobrança pelo canal que já tinha funcionado.
+
+**O que LANÇA é pré-condição**: lançamento sem cliente, despesa, canal nenhum
+escolhido, empresa com duas conexões e nenhuma escolhida. São coisas que a
+pessoa corrige antes; devolvê-las como "falha de envio" mandaria procurar
+defeito na conexão.
+
+### O carimbo só sobe se ALGUMA mensagem saiu
+
+`lastChargedAt` e `chargeCount` só são gravados quando um canal deu certo.
+Marcando sempre, a lista diria "cobrado hoje" para uma cobrança que a Meta
+recusou — e o lojista, confiando na coluna, não reenviaria. É o mesmo cuidado
+do `conversionSentAt`, que volta a nulo quando o envio falha.
+
+`chargeCount` é informação diferente do carimbo: uma vez é lembrete, três é
+insistência. É também o que a régua automática vai ler para não repetir sozinha
+o que uma pessoa já mandou à mão.
+
+### Detalhes que não são preferência
+
+- **Quem cobra ASSUME o atendimento**, pelo `AssumirTicketAoEnviarTemplateService`
+  — o mesmo do disparo de template pelo painel, não uma segunda regra. Mandar a
+  primeira mensagem já é assumir, e ele só promove `pending -> open`, nunca
+  rouba ticket de outra pessoa. O cliente vai responder ("já paguei", "sexta eu
+  passo") e essa resposta precisa ter dono.
+- **O ticket é reaberto de propósito.** `FindOrCreateTicketService` devolve para
+  `pending` um atendimento fechado, e aqui isso é o certo: uma conversa que não
+  aparece para ninguém perderia a resposta.
+- **A mesma frase vai pelos DOIS canais.** Textos separados por canal seriam
+  duas configurações que ninguém mantém em sincronia, e o cliente receberia duas
+  versões da mesma cobrança. Tem teste.
+- **O texto é renderizado no SERVIDOR, mesmo já vindo pronto da prévia.**
+  Renderizar de novo é inofensivo (não sobra `{{n}}` num texto já substituído) e
+  cobre quem editou a mensagem no modal e digitou uma variável à mão, que sairia
+  literal para o cliente.
+- **Sem texto, vale o modelo gravado da empresa.** A régua vai chamar o serviço
+  sem passar mensagem, e o padrão precisa sair de UM lugar: duas fontes fariam o
+  cliente receber uma frase pelo botão e outra pelo job, com a loja tendo
+  editado só uma.
+- **O modelo padrão não tem acento, e isso é dinheiro.** Um único caractere fora
+  do GSM-03.38 derruba o segmento de SMS de 160 para 70 caracteres. O padrão vai
+  para todas as lojas; se ele custar o dobro, custa para todas. Tem teste que
+  quebra se alguém acentuar.
+- **Quem conta os segmentos é o SERVIDOR**, no mesmo código que cobra — o modal
+  repergunta a cada meio segundo enquanto se digita. Um contador próprio na tela
+  divergiria, e a divergência apareceria como "a tela disse 1 SMS e vieram 2 na
+  fatura". O modal também mostra QUAIS caracteres dobraram a conta; só o preço
+  dobrado, sem dizer o motivo, não permite corrigir.
+- **O descadastro do SMS é conferido na prévia**, não só no envio: o
+  `SendSmsService` já barra (Anatel e LGPD, e vale nos dois caminhos), mas
+  descobrir no erro custa um clique que nunca ia funcionar.
+- **SMS sem integração ativa aparece desabilitado com o motivo certo.** Sem
+  isso, a revenda responderia "sem saldo" — e o lojista procuraria dinheiro
+  quando o que falta é conectar a conta. São **2 empresas** com conta de SMS
+  ativa; a revenda não tem mais como ser abastecida desde 25/08.
+- **O vencimento é `DATEONLY` e NÃO passa por `Date`.** `new Date("2026-08-06")`
+  é meia-noite UTC, o container roda em UTC e a loja vive em UTC-3: formatado
+  pelo fuso local, o dia 6 vira 5. O cliente receberia a data errada e ninguém
+  acharia o defeito, porque ela está certa no banco e na tela. Mesma classe de
+  armadilha do `periodoDoRelatorio`.
+- **Atraso nunca é negativo.** O que ainda não venceu tem atraso ZERO; "-3 dias
+  em atraso" diria o oposto, e a frase sai para o cliente exatamente assim.
+- **Só conta a RECEBER em aberto tem o botão.** Cobrar o que já foi pago manda
+  o cliente pagar duas vezes, e despesa é dívida da loja com o fornecedor.
+- **Mais de uma conexão pede escolha.** A Ritech (empresa 21) é a única com duas
+  — Varejo e Atacado —, e cobrar pelo número errado manda o cliente responder
+  para a loja errada. Nas outras 15 a única conexão é escolhida sozinha.
+- **`contactId` vazio vira NULO no `limpar`.** A coluna é INTEGER: sem isso,
+  desvincular o cliente de um lançamento estouraria com _invalid input syntax
+  for type integer_, e só na hora de salvar.
+
+### De passagem: o envio de template tinha TRÊS cópias
+
+`services/TemplateServices/EnviarTemplatePeloCanal.ts` é agora a implementação
+única, usada pelo `OfficialTemplateController`, pela automação do Kanban e pela
+cobrança.
+
+Elas já divergiam: **só o controller conhecia a lista de canais com template**,
+então uma automação apontada para uma conexão `uazapi` caía no sender oficial e
+falhava com erro de token, longe da causa. A cobrança seria a terceira cópia.
+
+37 testes em `helpers/__tests__/mensagemDeCobranca.spec.ts` (17) e
+`services/FinancialServices/__tests__/EnviarCobrancaService.spec.ts` (20).
+
+---
+
 ## Estoque — consulta pelo agente de IA (2026-08-13)
 
 `GET /api/products/search?q=tela+iphone+11`, autenticada por **`tokenAuth`**

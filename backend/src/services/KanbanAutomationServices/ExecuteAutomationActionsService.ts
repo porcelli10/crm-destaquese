@@ -12,8 +12,7 @@ import Schedule from "../../models/Schedule";
 import ShowTicketService from "../TicketServices/ShowTicketService";
 import UpdateTicketService from "../TicketServices/UpdateTicketService";
 import SendWhatsAppMessage from "../WbotServices/SendWhatsAppMessage";
-import SendTemplateMessageIaSolution from "../IaSolutionServices/SendTemplateMessageIaSolution";
-import SendTemplateMessageOfficial from "../WABAServices/SendTemplateMessageOfficial";
+import EnviarTemplatePeloCanal from "../TemplateServices/EnviarTemplatePeloCanal";
 import formatBody from "../../helpers/Mustache";
 import SendSmsService from "../SmsServices/SendSmsService";
 import EnviarContatoParaPublicoService from "../MetaAdsServices/EnviarContatoParaPublicoService";
@@ -68,11 +67,7 @@ const ExecuteAutomationActionsService = async (
               components: a.components,
               previewBody: a.previewBody
             };
-            if (ticket.whatsapp?.channel === "iasolution") {
-              await SendTemplateMessageIaSolution(params);
-            } else {
-              await SendTemplateMessageOfficial(params);
-            }
+            await EnviarTemplatePeloCanal(params);
           }
           break;
 

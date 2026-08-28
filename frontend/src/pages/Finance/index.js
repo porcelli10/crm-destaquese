@@ -17,6 +17,7 @@ import Grid from "@material-ui/core/Grid";
 import Typography from "@material-ui/core/Typography";
 import EditIcon from "@material-ui/icons/Edit";
 import DeleteOutlineIcon from "@material-ui/icons/DeleteOutline";
+import NotificationsActiveOutlinedIcon from "@material-ui/icons/NotificationsActiveOutlined";
 import CheckCircleOutlineIcon from "@material-ui/icons/CheckCircleOutline";
 import UndoIcon from "@material-ui/icons/UndoOutlined";
 import AttachMoneyOutlinedIcon from "@material-ui/icons/AttachMoneyOutlined";
@@ -28,6 +29,8 @@ import Title from "../../components/Title";
 import Tag from "../../components/Tag";
 import EmptyState from "../../components/EmptyState";
 import TableRowSkeleton from "../../components/TableRowSkeleton";
+import ChargeModal from "../../components/ChargeModal";
+import ChargeMessageModal from "../../components/ChargeMessageModal";
 import ConfirmationModal from "../../components/ConfirmationModal";
 import FinancialEntryModal from "../../components/FinancialEntryModal";
 
@@ -112,6 +115,8 @@ const Finance = () => {
   const [modalOpen, setModalOpen] = useState(false);
   const [editando, setEditando] = useState(null);
   const [excluindo, setExcluindo] = useState(null);
+  const [cobrando, setCobrando] = useState(null);
+  const [modeloAberto, setModeloAberto] = useState(false);
 
   const params = useCallback(
     () => ({
@@ -196,6 +201,18 @@ const Finance = () => {
         onSaved={carregar}
       />
 
+      <ChargeModal
+        open={Boolean(cobrando)}
+        entry={cobrando}
+        onClose={() => setCobrando(null)}
+        onCharged={carregar}
+      />
+
+      <ChargeMessageModal
+        open={modeloAberto}
+        onClose={() => setModeloAberto(false)}
+      />
+
       <ConfirmationModal
         title={excluindo ? `Excluir "${excluindo.description}"?` : ""}
         open={Boolean(excluindo)}
@@ -211,6 +228,16 @@ const Finance = () => {
           Caixa
         </Title>
         <MainHeaderButtonsWrapper>
+          {user.profile === "admin" && (
+            <Button
+              variant="outlined"
+              color="primary"
+              startIcon={<NotificationsActiveOutlinedIcon />}
+              onClick={() => setModeloAberto(true)}
+            >
+              Modelo de cobrança
+            </Button>
+          )}
           <Button
             variant="contained"
             color="primary"
@@ -302,6 +329,7 @@ const Finance = () => {
           <TableHead>
             <TableRow>
               <TableCell>Descrição</TableCell>
+              <TableCell>Cliente</TableCell>
               <TableCell>Categoria</TableCell>
               <TableCell>Vencimento</TableCell>
               <TableCell>Situação</TableCell>
@@ -320,6 +348,20 @@ const Finance = () => {
                     {entry.serviceOrder && (
                       <div className={classes.dica}>
                         O.S. nº {entry.serviceOrder.number}
+                      </div>
+                    )}
+                  </TableCell>
+                  <TableCell>
+                    {entry.contact?.name || (
+                      /* Travessão, não vazio: coluna em branco lê como dado
+                         faltando por defeito, e aqui é escolha de quem lançou. */
+                      <span className={classes.dica}>—</span>
+                    )}
+                    {entry.chargeCount > 0 && (
+                      <div className={classes.dica}>
+                        cobrado {entry.chargeCount}x
+                        {entry.lastChargedAt &&
+                          ` · ${formatDate(entry.lastChargedAt)}`}
                       </div>
                     )}
                   </TableCell>
@@ -357,6 +399,35 @@ const Finance = () => {
                         )}
                       </IconButton>
                     </Tooltip>
+                    {/*
+                      * Só conta a RECEBER em aberto. Cobrar o que já foi pago
+                      * manda o cliente pagar duas vezes, e despesa é dívida da
+                      * loja com o fornecedor — não há a quem cobrar por aqui.
+                      */}
+                    {receita && !entry.paidAt && (
+                      <Tooltip
+                        title={
+                          entry.contactId
+                            ? "Cobrar por WhatsApp ou SMS"
+                            : "Vincule um cliente ao lançamento para poder cobrar"
+                        }
+                      >
+                        {/* O span carrega o tooltip do botão desabilitado: o
+                            MUI não dispara evento em elemento desabilitado, e
+                            sem ele o motivo não apareceria justamente no caso
+                            em que a pessoa precisa dele. */}
+                        <span>
+                          <IconButton
+                            size="small"
+                            disabled={!entry.contactId}
+                            aria-label={`Cobrar ${entry.description}`}
+                            onClick={() => setCobrando(entry)}
+                          >
+                            <NotificationsActiveOutlinedIcon fontSize="small" />
+                          </IconButton>
+                        </span>
+                      </Tooltip>
+                    )}
                     <Tooltip title="Editar">
                       <IconButton
                         size="small"
@@ -385,11 +456,11 @@ const Finance = () => {
               );
             })}
 
-            {loading && <TableRowSkeleton columns={6} />}
+            {loading && <TableRowSkeleton columns={7} />}
 
             {!loading && !entries.length && (
               <EmptyState
-                colSpan={6}
+                colSpan={7}
                 icon={<AttachMoneyOutlinedIcon />}
                 title="Nenhum lançamento no período"
                 description="Lance o que entra e o que sai para acompanhar o caixa. As O.S. concluídas viram conta a receber sozinhas."

@@ -10,6 +10,31 @@ financialRoutes.get("/finance/summary", isAuth, FinancialController.overview);
 
 financialRoutes.get("/finance/dre", isAuth, FinancialController.dre);
 
+/*
+ * Cobranca.
+ *
+ * "charge-settings" vem ANTES de "/finance/:id" — senao a palavra vira um id,
+ * a armadilha ja documentada em "notifications", "logo", "board", "painel" e
+ * "spins". As de ":id/charge" nao correm esse risco (o :id ja esta na frente),
+ * mas ficam juntas por serem o mesmo assunto.
+ */
+financialRoutes.get(
+  "/finance/charge-settings",
+  isAuth,
+  FinancialController.chargeSettings
+);
+financialRoutes.put(
+  "/finance/charge-settings",
+  isAuth,
+  FinancialController.updateChargeSettings
+);
+financialRoutes.get(
+  "/finance/:id/charge",
+  isAuth,
+  FinancialController.chargePreview
+);
+financialRoutes.post("/finance/:id/charge", isAuth, FinancialController.charge);
+
 financialRoutes.get("/finance", isAuth, FinancialController.index);
 financialRoutes.post("/finance", isAuth, FinancialController.store);
 financialRoutes.put("/finance/:id", isAuth, FinancialController.update);

@@ -22,3 +22,39 @@ export const CANAL_COM_JANELA = "official";
  */
 export const canalTemJanela = (channel?: string | null): boolean =>
   channel === CANAL_COM_JANELA;
+
+/**
+ * 24 horas, em milissegundos. É o número da META, não escolha nossa.
+ *
+ * Ele também existe em `frontend/src/helpers/janelaDeConversa.js`, e os dois
+ * arquivos não podem se importar (builds separados). A duplicação é aceitável
+ * porque o valor é de terceiro e fixo há anos; o que NÃO pode voltar a existir
+ * é o mesmo limiar escrito em dois componentes do MESMO lado, que foi o defeito
+ * de 2026-08-26 — o painel dizendo "está acabando" enquanto a conversa ao lado
+ * mostrava o selo verde.
+ */
+export const JANELA_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Dá para mandar texto livre agora?
+ *
+ * Só o SERVIDOR pode responder isso para valer: a tela desenha um indicador, e
+ * uma aba aberta há horas desenha um indicador velho. Quem decide entre texto
+ * e template no instante do envio é esta função.
+ *
+ * **Sem entrada nenhuma a janela está FECHADA.** Cliente que nunca escreveu
+ * nunca abriu janela — e é exatamente o caso da cobrança, em que a loja fala
+ * primeiro. Tratar "não sei" como aberta faria o CRM tentar texto livre e levar
+ * a recusa da Meta, com o lojista achando que a mensagem saiu.
+ */
+export const janelaAberta = (
+  ultimaEntrada?: Date | string | null,
+  agora: number = Date.now()
+): boolean => {
+  if (!ultimaEntrada) return false;
+
+  const base = new Date(ultimaEntrada).getTime();
+  if (!Number.isFinite(base)) return false;
+
+  return base + JANELA_MS > agora;
+};

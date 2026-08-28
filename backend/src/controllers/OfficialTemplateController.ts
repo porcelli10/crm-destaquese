@@ -15,6 +15,9 @@ import {
   syncIaSolutionTemplates,
   createIaSolutionTemplate
 } from "../services/IaSolutionServices/iaSolutionApi";
+import EnviarTemplatePeloCanal, {
+  CANAIS_COM_TEMPLATE
+} from "../services/TemplateServices/EnviarTemplatePeloCanal";
 import CreateOrUpdateContactService from "../services/ContactServices/CreateOrUpdateContactService";
 import FindOrCreateTicketService from "../services/TicketServices/FindOrCreateTicketService";
 import AssumirTicketAoEnviarTemplateService from "../services/TicketServices/AssumirTicketAoEnviarTemplateService";
@@ -23,8 +26,16 @@ import {
   renderizarCorpo
 } from "../helpers/variaveisDeTemplate";
 
-// Canais que suportam envio de message templates.
-const TEMPLATE_CHANNELS = ["official", "iasolution"];
+/*
+ * Canais que suportam message template.
+ *
+ * A lista e o envio saem de TemplateServices/EnviarTemplatePeloCanal, a
+ * implementacao unica. Aqui ficava a copia original das duas coisas; a
+ * segunda nasceu no ExecuteAutomationActionsService e ja divergia — so esta
+ * conhecia a lista, entao automacao apontada para uma conexao sem template
+ * caia no sender oficial e falhava com erro de token, longe da causa.
+ */
+const TEMPLATE_CHANNELS = CANAIS_COM_TEMPLATE;
 
 /**
  * Lista os templates de uma conexão de acordo com o canal (official via Graph
@@ -35,23 +46,6 @@ const listTemplatesByChannel = async (whatsapp: Whatsapp): Promise<any[]> => {
     return listIaSolutionTemplates(whatsapp);
   }
   return listOfficialTemplates(whatsapp);
-};
-
-/**
- * Envia um template pelo serviço correto conforme o canal do ticket.
- */
-const sendTemplateByChannel = async (params: {
-  ticket: any;
-  templateName: string;
-  languageCode: string;
-  components?: any[];
-  previewBody?: string;
-}): Promise<void> => {
-  if (params.ticket.whatsapp?.channel === "iasolution") {
-    await SendTemplateMessageIaSolution(params);
-    return;
-  }
-  await SendTemplateMessageOfficial(params);
 };
 
 /**
@@ -286,7 +280,7 @@ export const send = async (req: Request, res: Response): Promise<Response> => {
     );
   }
 
-  await sendTemplateByChannel({
+  await EnviarTemplatePeloCanal({
     ticket,
     templateName,
     languageCode,
@@ -360,7 +354,7 @@ export const sendExternal = async (
 
   const ticket = await ShowTicketService(ticketBase.id, companyId);
 
-  await sendTemplateByChannel({
+  await EnviarTemplatePeloCanal({
     ticket,
     templateName,
     languageCode: languageCode || "pt_BR",
@@ -464,7 +458,7 @@ export const sendTo = async (req: Request, res: Response): Promise<Response> => 
   // recarrega com as associações (contact, channel) para o envio
   const ticket = await ShowTicketService(ticketBase.id, companyId);
 
-  await sendTemplateByChannel({
+  await EnviarTemplatePeloCanal({
     ticket,
     templateName,
     languageCode,

@@ -74,6 +74,25 @@ class FinancialEntry extends Model<FinancialEntry> {
   @BelongsTo(() => User)
   user: User;
 
+  /**
+   * Quando este lançamento foi cobrado pela última vez (WhatsApp ou SMS).
+   *
+   * Responde "já cobrei este?" olhando a lista — a pergunta que hoje não tem
+   * resposta em lugar nenhum. Sem ele, a única forma de saber seria abrir a
+   * conversa do cliente e procurar.
+   */
+  @Column(DataType.DATE)
+  lastChargedAt: Date;
+
+  /**
+   * Quantas vezes já foi cobrado. É informação diferente do carimbo: uma vez é
+   * lembrete, três é insistência — e é o que a régua automática vai ler para
+   * não repetir sozinha o que uma pessoa já mandou à mão.
+   */
+  @Default(0)
+  @Column(DataType.INTEGER)
+  chargeCount: number;
+
   @CreatedAt
   createdAt: Date;
 

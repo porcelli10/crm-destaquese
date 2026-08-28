@@ -46,7 +46,7 @@ const limpar = (data: any): any => {
     payload.amount = Math.abs(numero(payload.amount));
   }
 
-  ["dueDate", "paidAt", "category", "paymentMethod"].forEach(campo => {
+  ["dueDate", "paidAt", "category", "paymentMethod", "contactId"].forEach(campo => {
     if (payload[campo] === "") payload[campo] = null;
   });
 
