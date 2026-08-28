@@ -1,5 +1,7 @@
 import { Request, Response } from "express";
 import AppError from "../errors/AppError";
+import { limparMidiaDoEnvioFalho } from "../helpers/apagarUploadNaoEnviado";
+import { prepararMidiaParaEnvio } from "../helpers/prepararMidiaParaEnvio";
 
 import SetTicketMessagesAsRead from "../helpers/SetTicketMessagesAsRead";
 import { getIO } from "../libs/socket";
@@ -140,7 +142,31 @@ export const store = async (req: Request, res: Response): Promise<Response> => {
 
     await Promise.all(
       medias.map(async (media: Express.Multer.File, index) => {
-        await SendWhatsAppMedia({ media, ticket, body: Array.isArray(body) ? body[index] : body, autor });
+        /*
+         * Comprime o vídeo que não caberia no envio e descarta a cópia quando
+         * o mesmo arquivo já está no disco. Vem ANTES do sender: é o `path`
+         * preparado aqui que vira o `mediaUrl` da mensagem.
+         */
+        await prepararMidiaParaEnvio(media);
+
+        try {
+          await SendWhatsAppMedia({
+            media,
+            ticket,
+            body: Array.isArray(body) ? body[index] : body,
+            autor
+          });
+        } catch (err: any) {
+          /*
+           * O multer já gravou o arquivo em `public/` antes de chegar aqui, e
+           * a mensagem só nasce DEPOIS que a Meta aceita. Sem esta limpeza o
+           * arquivo fica órfão para sempre — foram 24 GB assim até 2026-08-28,
+           * quase tudo vídeo acima do limite de 16 MB, reenviado várias vezes.
+           * Ver `helpers/apagarUploadNaoEnviado`.
+           */
+          await limparMidiaDoEnvioFalho(media, err?.message || String(err));
+          throw err;
+        }
       })
     );
   } else {
@@ -224,13 +250,31 @@ export const send = async (req: Request, res: Response): Promise<Response> => {
     if (medias) {
       await Promise.all(
         medias.map(async (media: Express.Multer.File) => {
+          // Mesma preparação do painel — inclusive no ramo Baileys abaixo, que
+          // entrega o caminho para a fila: o arquivo já vai preparado.
+          await prepararMidiaParaEnvio(media);
+
           // Canais sem sessão Baileys (official/hub/iasolution): a fila usa um
           // helper Baileys-only (helpers/SendMessage), então enviamos direto
           // pelo sender que trata o canal correto.
           if (whatsapp.channel !== "baileys") {
-            await SendWhatsAppMedia({ media, ticket, body, autor: AUTOR_IA });
+            try {
+              await SendWhatsAppMedia({ media, ticket, body, autor: AUTOR_IA });
+            } catch (err: any) {
+              // Mesma limpeza do painel. Aqui ela pesa ainda mais: quem chama
+              // é uma automação, que reenvia sozinha — e cada tentativa
+              // deixava mais um arquivo para trás.
+              await limparMidiaDoEnvioFalho(media, err?.message || String(err));
+              throw err;
+            }
             return;
           }
+
+          /*
+           * O ramo Baileys entrega o CAMINHO para a fila e sai. O arquivo
+           * ainda vai ser lido depois, por outro processo: apagá-lo aqui
+           * mataria o envio que acabou de ser agendado.
+           */
           await req.app.get("queues").messageQueue.add(
             "SendMessage",
             {

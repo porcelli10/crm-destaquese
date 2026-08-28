@@ -195,6 +195,120 @@ sobram 3 tarballs, e o dump de deploy posterior à rodada sobrevive.
 
 A limpeza do dia liberou **15 GB** (48% → 44%).
 
+### 61% da pasta de mídia era LIXO de envio recusado (2026-08-28)
+
+> A seção logo abaixo projetava o disco cheio em meados de setembro, a partir
+> de 2,7 GB/dia de mídia. **A projeção estava certa e a premissa não**: 87%
+> daquele crescimento era um vazamento, não mídia. Fica registrada porque o
+> método vale; os números dela leem-se com esta correção.
+
+| | |
+|---|---|
+| Pasta de mídia | 39,0 GB |
+| **Órfãos** — nenhuma das 15 colunas do banco os referencia | **23,9 GB (61%)** |
+| Mídia de verdade | 15,1 GB |
+| Crescimento medido | 2,69 GB/dia |
+| **Crescimento real** | **0,36 GB/dia** |
+
+Eram 901 arquivos sem dono, 534 deles vídeo somando 23,6 GB. **Um único vídeo
+de 46 MB tinha 522 cópias — 23,5 GB, sozinho 60% da pasta.**
+
+#### A causa, e ela tem número
+
+O limite de vídeo da Cloud API é **16 MB**:
+
+| | Acima de 16 MB |
+|---|---|
+| mp4 **órfãos** | **522 de 534 (98%)** |
+| mp4 **entregues** | 36 de 2.437 (1%) |
+
+O multer grava em `public/` no middleware, ANTES de tudo, e a mensagem só
+nasce DEPOIS que a Meta aceita (em `SendMediaMessageOfficial`: `upload`,
+`send`, e só então o `CreateMessageService`). Recusado o envio, a exceção
+sobe, a mensagem nunca é criada e **o arquivo fica para sempre**. O atendente
+tenta de novo, e cada tentativa deixa mais 46 MB. Não era acidente único:
+eram 60 a 115 arquivos novos por dia.
+
+É a mesma armadilha que o `UserAvatarService` já evitava do outro lado — *"a
+permissão é conferida antes de mexer em arquivo, senão cada recusa deixaria o
+upload do multer largado em public/"*.
+
+#### As três medidas, e por que nesta ordem
+
+1. **Limpeza**: 895 órfãos apagados (os 6 da última hora foram pulados — podem
+   ser envios em curso). Pasta **40 GB → 16 GB**, disco **45% → 39%**. A lista
+   com tamanho e data ficou em `/root/backups/orfaos-de-midia-*.csv`, e os
+   mais antigos ainda existem dentro dos tarballs. Conferido: 40.746 arquivos
+   com dono antes e depois.
+2. **`helpers/apagarUploadNaoEnviado`**: o arquivo é removido quando o envio
+   falha, nos dois controllers que sobem mídia (`store`, do painel, e `send`,
+   da API externa). **Não** no ramo Baileys do `send`: ali o caminho é
+   entregue a uma fila e o arquivo ainda vai ser lido por outro processo.
+3. **`helpers/prepararMidiaParaEnvio`**: comprime e deduplica, nesta ordem.
+
+#### Comprimir resolve o problema na origem
+
+720p, CRF 30, áudio 64k, pelo **mesmo ffmpeg que já converte nota de voz**.
+Medido no vídeo real das 522 cópias (1080x1920, 10 Mbps, 38s):
+
+| Perfil | Resultado |
+|---|---|
+| 720p CRF 28 | 47 MB → 16 MB — em cima do teto |
+| **720p CRF 30** | 47 MB → **12 MB**, 6 s de CPU |
+| 540p CRF 30 | 47 MB → 7,3 MB — feio demais para catálogo |
+
+Ou seja: aquele vídeo **teria sido entregue**. A compressão não é só economia
+de disco — ela conserta o envio que falhava.
+
+`veryfast` porque o gargalo é o relógio de quem apertou enviar; `slow`
+economizaria ~10% de bytes e quadruplicaria a espera. O sucesso é conferido no
+ARQUIVO e não no código de saída — o ffmpeg sai com 0 e deixa arquivo vazio em
+alguns erros de codec, a mesma verificação que o `notaDeVoz` já faz.
+
+#### Dedup por hash é o que dá ESCALA
+
+O nome do arquivo passa a ser o SHA-256 do conteúdo. Uma transmissão para 500
+contatos guarda **um** arquivo em vez de 500 — o custo do disco deixa de ser
+por destinatário e passa a ser por conteúdo. O `mediaUrl` já guardava só o
+nome (quem monta a URL é o getter do model), então vários registros apontando
+para o mesmo arquivo funciona sem mudar nada mais.
+
+- **Áudio fica de fora, e não é esquecimento.** A gravação do painel vira
+  `.ogg` dentro do sender, que APAGA o original. Dois registros dividindo esse
+  arquivo fariam a conversão de um apagar a mídia do outro. E não haveria
+  ganho: ninguém grava duas vezes o mesmo áudio.
+- **Comprimir vem ANTES de deduplicar**, senão o hash seria o do arquivo
+  original e o nome apontaria para um conteúdo que deixou de existir no
+  instante seguinte.
+
+#### A guarda que o dedup obrigou a criar
+
+Com arquivos compartilhados, a limpeza do item 2 vira uma arma: o 501º envio
+falhando apagaria a mídia dos 500 que deram certo, e o sintoma seria imagem
+quebrada em conversa antiga, longe de quem clicou.
+
+Por isso `limparMidiaDoEnvioFalho` **conta as mensagens que usam aquele nome**
+antes de apagar, e **na dúvida não apaga**: falha ao consultar o banco
+preserva o arquivo. Um órfão a mais custa disco; apagar o que ainda é
+referenciado custa a mídia de uma conversa — a mesma perda dos 4.792 arquivos
+de antes do bind mount.
+
+**Nada no sistema apaga mídia de mensagem hoje**, e é isso que torna o
+compartilhamento seguro. Uma rotina futura que apague terá de fazer a mesma
+conferência.
+
+#### O que continua fora deste caminho
+
+Campanhas, respostas rápidas, agendamentos, avisos e o PDF da O.S. gravam por
+outras rotas, com nome e ciclo de vida próprios (e são eles que apagam o
+próprio arquivo ao apagar o registro). Não passam por aqui — o vazamento
+medido era todo dos dois controllers de mensagem.
+
+26 testes em `helpers/__tests__/apagarUploadNaoEnviado.spec.ts` (9) e
+`prepararMidiaParaEnvio.spec.ts` (10), mais os 7 do primeiro. O da compressão
+**gera um vídeo real acima de 16 MB com o próprio ffmpeg** e confere o arquivo
+produzido, não os argumentos passados.
+
 ### O disco é o teto desta VPS, e o relógio é curto (2026-08-28)
 
 Medido com a máquina em produção. **Não é CPU nem RAM**: load 0,17 em 8
