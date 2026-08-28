@@ -9060,6 +9060,150 @@ transição — inclusive os que **não** devem sair.
 
 ---
 
+## O agente ficava pausado PARA SEMPRE naquele contato (2026-08-28)
+
+Atendimento em **Equipe** sem nenhuma mensagem pelo prazo configurado volta
+sozinho para **FixIA**, e com isso o agente de IA é retomado naquele contato.
+Interruptor por empresa em Configurações › Opções › AUTOMAÇÃO (IA), ao lado da
+lista de webhooks.
+
+- Núcleo: `services/TicketServices/DespausarAgenteInativoService.ts`.
+- Job: `agenteInativoMonitor` no `queues.ts`, cron `*/10 * * * *`.
+- Chaves: `Settings.despausarAgenteInativo` (`enabled`/`disabled`) e
+  `Settings.despausarAgenteHoras` (inteiro, 1 a 168, padrão **3**).
+
+### Aceitar pausa, devolver retoma — e devolver era só um botão
+
+O agente pausa em `ticket.accepted` e retoma em `ticket.returned` / 
+`ticket.closed`. Só que devolver dependia de alguém apertar **Retornar**, e
+ninguém aperta. O atendente fala com o cliente, a conversa morre, e o contato
+fica com o robô mudo: o lead volta a escrever dias depois e não encontra
+atendente (o card está em Equipe, no nome de alguém) **nem** agente.
+
+Medido antes de escrever, em 2026-08-28:
+
+| | |
+|---|---|
+| Atendimentos em `open` | **2.956** |
+| Parados há mais de 3h | **2.708** |
+| Parados há mais de 24h | ~2.300 |
+| Maior fila numa empresa | 409 (Referência Cell), 408 (Heisentech), 363 (Ótica) |
+
+**Não é caso raro: é o estado normal da operação.** Como o fechamento
+automático por inatividade está desligado por decisão (`expiresTicket = 0` nas
+conexões), nada esvaziava a aba Equipe.
+
+### Alcance: todos os `open`, com dono ou sem
+
+Decisão do Fabio em 2026-08-28. Só **~250 dos 2.956** têm `userId` — o resto
+foi aceito pelo eco da Coexistência (`AcceptTicketFromPhoneReply`), que não
+traz identidade. **Nos dois casos o agente foi pausado**, então recortar por
+"tem atendente" deixaria de fora justamente as lojas que atendem pelo
+aparelho, que é onde o passivo está.
+
+### A régua é a última INTERAÇÃO, e ela exige as DUAS medidas
+
+O candidato sai por `Tickets.updatedAt` (barato, indexado) e é **conferido
+contra a última mensagem** do atendimento. Os dois passos são necessários, e
+isso foi medido:
+
+- **`updatedAt` sozinho mente para o lado perigoso**: **118 dos 2.956** abertos
+  têm mensagem gravada DEPOIS dele. Por ele, essas conversas parecem paradas —
+  e devolver conversa viva põe o robô respondendo por cima do atendente, o pior
+  defeito que esta função pode ter.
+- **A última mensagem sozinha mentiria para o outro lado**: quem acabasse de
+  aceitar um atendimento parado há dias seria despachado no minuto seguinte,
+  sem chance de trabalhar.
+
+Exigindo os dois, o instante que vale é o mais RECENTE — sempre o lado
+conservador. A conferência é **uma consulta agregada por lote**
+(`MAX(createdAt) GROUP BY ticketId`), a mesma forma do `PainelAoVivoService`,
+que mede 68 ms sobre as 446 mil mensagens da IBTECH; um `findOne` por ticket
+seriam 200 consultas a cada dez minutos, para sempre.
+
+### Teto de 50 por rodada, e por que ele existe
+
+Ligar o interruptor numa empresa com 409 vencidos dispararia 409 webhooks
+contra o agente dela de uma vez — e 2.708 se todas ligassem juntas. Com 50 a
+cada 10 minutos a maior fila drena em ~1h20, e o passivo é evento único: no dia
+seguinte a rodada devolve um punhado.
+
+**O job lê 4× o teto em candidatos**, e isso não é folga por gosto: lendo
+exatamente 50, uma empresa cujos 50 mais antigos tivessem todos conversa
+recente não devolveria nada — nem nessa rodada nem em nenhuma das seguintes,
+porque os mesmos 50 viriam sempre na frente. O job travaria em silêncio.
+
+### Detalhes que não são preferência
+
+- **Passa pelo `UpdateTicketService`, nunca por um `update` próprio.** É ele
+  que dispara o `ticket.returned` — o evento que RETOMA o agente, que é a razão
+  de tudo isto existir —, tira o card da coluna **Suporte**, faz o atendimento
+  cair na aba FixIA e emite os sockets que movem o card na tela de quem estiver
+  com ela aberta. Um `ticket.update({status:"pending"})` cru mudaria o status no
+  banco e deixaria o agente pausado, ou seja, não faria nada do que foi pedido.
+- **Nasce DESLIGADO, ao contrário do `assignmentAlert`.** Ligar devolve
+  centenas de atendimentos e reativa o robô em centenas de conversas: é decisão
+  de quem opera, não efeito de um deploy.
+- **A linha do tempo não credita quem não fez nada.** A devolução vai com
+  `actionOrigin: "system"`, e o `returned` passou a gravar `via` no payload e a
+  deixar o autor NULO nesse caso — sem isso o fallback para `oldUserId`
+  escreveria *"Fulano devolveu o atendimento para a fila"* num momento em que o
+  Fulano estava dormindo. O marcador escreve **"Devolvido para a fila por
+  inatividade — estava com Fulano"**. É a mesma armadilha que a automação
+  "Vincular Responsável" já obrigou a tratar no aceite.
+- **Nada é dito ao cliente.** Devolver é reclassificação interna; um aviso
+  seria o CRM anunciando ao cliente que o atendimento dele esfriou. Conferido
+  linha a linha: o bloco de "mensagem automática de transferência" do
+  `UpdateTicketService` exige `!isNil(userId)` ou `!isNil(queueId)`, e aqui os
+  dois são nulos.
+- **O contador de não lidas é RESTAURADO depois da devolução.** O
+  `UpdateTicketService` começa por `SetTicketMessagesAsRead`, que zera
+  `unreadMessages` — honesto no botão Retornar, apertado por quem acabou de ler
+  a conversa, e desonesto aqui: o job não leu nada. Medido: **1.843 dos 2.717**
+  vencidos têm o contador em 1, e sem isso a primeira rodada apagaria o badge
+  de "cliente escreveu e ninguém respondeu" em quase dois mil cards, justamente
+  na aba onde a equipe procura o que atender.
+
+  Restaura o **valor exato**, nunca um recontado. Reusar o
+  `MarcarComoNaoLidoService` era o caminho óbvio e está errado: ele tem
+  **piso 1**, porque a intenção de quem clica no botão é ver o card marcado —
+  e aqui isso inventaria badge nas 874 conversas cuja última mensagem foi
+  NOSSA, ou seja, em que quem deve resposta é o cliente.
+- **O retorno do `UpdateTicketService` é CONFERIDO.** Ele engole o próprio erro
+  e devolve `undefined`: sem conferir, o resumo diria "devolvido" para um
+  atendimento que continua em Equipe com o agente pausado. É o defeito que fez
+  um script de reclassificação relatar "3 movidos, 0 falhas" com os três
+  parados.
+- **Prazo inválido NÃO cai no padrão**: a empresa fica de fora e sai um WARN.
+  Um "0,5" digitado por engano caindo calado em 3h faria a empresa operar com
+  um prazo que ninguém configurou, sem como descobrir por quê. A tela recusa o
+  valor antes, com o motivo à vista.
+- **Mensagem `importedHistory` não conta como interação.** Ela é gravada com a
+  data ORIGINAL — nunca seria "recente" e, quando fosse (uma importação rodando
+  hoje), afirmaria conversa onde ninguém falou.
+- **Só `open`, e não-grupo.** `pending` e `closed` já estão com o agente
+  retomado: devolvê-los seria mais um evento para o agente sem nada ter mudado.
+- **Fila de job própria**, não uma carona no `userMonitor` (que roda de minuto
+  em minuto): misturar transformaria o teto por rodada numa rajada dez vezes
+  maior.
+- **Empresas em série e ordenadas por id**, pela mesma razão do
+  `handleSincronizarCatalogos`: em paralelo, N empresas ligadas disparariam
+  N × 50 webhooks ao mesmo tempo, e ordem estável é o que torna o log de uma
+  rodada comparável com o da anterior.
+
+### O que ele NÃO resolve
+
+O atendimento devolvido vai para **FixIA, que também não se limpa sozinha** —
+o fechamento automático está desligado. Ou seja, isto transfere o acúmulo de
+uma aba para a outra; o que muda, e é o pedido, é que o **agente volta a
+atender** aquele contato. Quem quiser esvaziar a fila de verdade liga o
+`expiresTicket` da conexão ou roda o `fecharAtendimentosInativos`.
+
+23 testes em
+`TicketServices/__tests__/DespausarAgenteInativoService.spec.ts`.
+
+---
+
 ---
 
 ## A ficha do cliente: a segunda memória, dividida com o agente (2026-08-20)

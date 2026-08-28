@@ -1,0 +1,340 @@
+import { Op, fn, col } from "sequelize";
+import Ticket from "../../models/Ticket";
+import Message from "../../models/Message";
+import ListSettingsServiceOne from "../SettingServices/ListSettingsServiceOne";
+import UpdateTicketService from "./UpdateTicketService";
+import EmitTicketUpdate from "./EmitTicketUpdate";
+import { logger } from "../../utils/logger";
+
+/** Interruptor por empresa. Diferente de "enabled" = desligado. */
+export const CHAVE_DESPAUSAR = "despausarAgenteInativo";
+
+/** Quantas horas sem interação até devolver. Vazio = `HORAS_PADRAO`. */
+export const CHAVE_HORAS = "despausarAgenteHoras";
+
+export const HORAS_PADRAO = 3;
+
+/*
+ * Piso e teto do prazo. Menos de 1h devolveria conversa em curso — o atendente
+ * que sai para almoçar perderia o atendimento e o robô responderia por cima
+ * dele. Mais de uma semana não é "esfriou", é abandono, e para isso existe o
+ * fechamento automático por inatividade.
+ */
+export const HORAS_MINIMO = 1;
+export const HORAS_MAXIMO = 168;
+
+/*
+ * Quantos atendimentos uma rodada devolve, por empresa.
+ *
+ * Não é zelo: medido em 2026-08-28, **2.708 dos 2.956 atendimentos em `open`
+ * já estavam parados há mais de 3h** — 409 só na Referência Cell. Sem teto, a
+ * primeira rodada depois de ligar o interruptor dispararia 409 webhooks contra
+ * o agente daquela empresa de uma vez, e 2.708 se todas ligassem juntas. Com
+ * 50 a cada 10 minutos a maior fila drena em ~1h20, e o passivo é um evento
+ * único: no dia seguinte a rodada devolve um punhado.
+ */
+export const MAX_POR_RODADA = 50;
+
+/*
+ * Quantos candidatos ler do banco antes de aplicar o teto.
+ *
+ * Precisa ser MAIOR que `MAX_POR_RODADA`, e é isso que impede o job de travar:
+ * os candidatos vêm ordenados pelo mais parado, e o passo seguinte descarta
+ * quem teve mensagem recente. Lendo exatamente 50, uma fila cujos 50 mais
+ * antigos fossem todos descartados não devolveria nada — nem nessa rodada nem
+ * em nenhuma das seguintes, porque os mesmos 50 viriam sempre na frente.
+ * Lendo 4x, sobra de onde tirar.
+ */
+const CANDIDATOS_POR_RODADA = MAX_POR_RODADA * 4;
+
+export interface ResumoDaDespausa {
+  /** Empresa não ligou o interruptor, ou o prazo gravado é inválido. */
+  desligado?: boolean;
+  candidatos: number;
+  /** Descartados por terem mensagem depois do corte. */
+  comInteracaoRecente: number;
+  devolvidos: number;
+  falhas: number;
+  /** Ficaram para a rodada seguinte por causa do teto. */
+  adiados: number;
+}
+
+/**
+ * Devolve para a fila o atendimento que esfriou, e com isso **despausa o
+ * agente de IA** naquele contato.
+ *
+ * ## O buraco que ele fecha
+ *
+ * Aceitar um atendimento pausa o agente (`ticket.accepted`) e devolvê-lo o
+ * retoma (`ticket.returned`) — mas devolver era só o botão **Retornar**, que
+ * ninguém aperta. Consequência: o atendente fala com o cliente, a conversa
+ * morre, e o contato fica com o robô **pausado para sempre**. Quando o lead
+ * volta a escrever dias depois, não há atendente olhando (o card está em
+ * Equipe, no nome de alguém) nem agente respondendo.
+ *
+ * Medido na produção em 2026-08-28: **2.956 atendimentos em `open`, e 2.708
+ * parados há mais de 3h** — 2.300 deles há mais de 24h. Não é caso raro: é o
+ * estado normal da operação.
+ *
+ * ## Passa pelo `UpdateTicketService`, nunca por um `update` próprio
+ *
+ * É ele que dispara o `ticket.returned` — o evento que RETOMA o agente, que é
+ * a razão de tudo isto existir — e que tira o card da coluna **Suporte**, faz
+ * o atendimento cair na aba **FixIA** e emite os sockets que movem o card na
+ * tela de quem estiver com ela aberta. Um `ticket.update({status:"pending"})`
+ * cru mudaria o status no banco e deixaria o agente pausado, ou seja, não
+ * faria nada do que foi pedido.
+ *
+ * ## A régua é a última INTERAÇÃO, e não só o `updatedAt`
+ *
+ * O candidato é escolhido por `Tickets.updatedAt` (barato, indexado) e depois
+ * **conferido contra a última mensagem** do atendimento. Os dois são
+ * necessários, e isso foi medido:
+ *
+ * - `updatedAt` sozinho **mente para o lado perigoso**: 118 dos 2.956 abertos
+ *   têm mensagem gravada DEPOIS dele. São conversas vivas que o job devolveria
+ *   — e devolver conversa viva põe o robô respondendo por cima do atendente,
+ *   o pior defeito que esta função pode ter.
+ * - A última mensagem sozinha mentiria para o outro lado: quem acabasse de
+ *   aceitar um atendimento parado há dias seria despachado no minuto seguinte,
+ *   sem chance de trabalhar.
+ *
+ * Exigindo os dois, o instante que vale é o mais RECENTE dos dois — sempre o
+ * lado conservador.
+ *
+ * ## Nada é dito ao cliente
+ *
+ * Nenhuma mensagem sai daqui. Devolver é reclassificação interna; um aviso
+ * seria o CRM anunciando ao cliente que o atendimento dele esfriou.
+ */
+const DespausarAgenteInativoService = async (
+  companyId: number
+): Promise<ResumoDaDespausa> => {
+  const vazio: ResumoDaDespausa = {
+    candidatos: 0,
+    comInteracaoRecente: 0,
+    devolvidos: 0,
+    falhas: 0,
+    adiados: 0
+  };
+
+  /*
+   * A leitura do interruptor vem PRIMEIRO, e é a única consulta que uma
+   * empresa desligada paga. O job roda para todas de dez em dez minutos, e
+   * hoje nenhuma tem isto ligado — o atalho é o que o mantém barato.
+   */
+  const ligado = await ListSettingsServiceOne({
+    companyId,
+    key: CHAVE_DESPAUSAR
+  });
+
+  if (ligado?.value !== "enabled") return { ...vazio, desligado: true };
+
+  const horas = await horasConfiguradas(companyId);
+  if (!horas) return { ...vazio, desligado: true };
+
+  const corte = new Date(Date.now() - horas * 60 * 60 * 1000);
+
+  /*
+   * `open` apenas. `pending` já está com o agente retomado (foi um
+   * `ticket.returned` ou um `ticket.closed` que o pôs lá) e `closed` também —
+   * devolver qualquer um dos dois seria disparar mais um evento para o agente
+   * sem nada ter mudado.
+   */
+  const candidatos = await Ticket.findAll({
+    where: {
+      companyId,
+      status: "open",
+      isGroup: false,
+      updatedAt: { [Op.lt]: corte }
+    },
+    // `unreadMessages` entra na leitura porque o `UpdateTicketService` o zera
+    // — ver `restaurarNaoLidas` no fim do laço.
+    attributes: ["id", "updatedAt", "unreadMessages"],
+    order: [["updatedAt", "ASC"]],
+    limit: CANDIDATOS_POR_RODADA
+  });
+
+  if (!candidatos.length) return vazio;
+
+  const ids = candidatos.map(t => t.id);
+
+  /*
+   * Uma consulta agregada para o lote inteiro, não uma por ticket: o
+   * `PainelAoVivoService` já usa esta forma e mede 68 ms sobre as 446 mil
+   * mensagens da IBTECH. Um `findOne` por atendimento seriam 200 consultas por
+   * rodada, de dez em dez minutos, para sempre.
+   *
+   * `importedHistory` fica de fora porque a mensagem importada é gravada com a
+   * data ORIGINAL dela — ela nunca seria "recente" e, quando fosse (uma
+   * importação rodando hoje), afirmaria interação numa conversa em que ninguém
+   * falou.
+   */
+  const recentes: any[] = await Message.findAll({
+    where: {
+      companyId,
+      ticketId: { [Op.in]: ids },
+      importedHistory: false,
+      createdAt: { [Op.gte]: corte }
+    },
+    attributes: ["ticketId", [fn("MAX", col("createdAt")), "ultima"]],
+    group: ["ticketId"],
+    raw: true
+  });
+
+  const comMensagemRecente = new Set<number>(
+    recentes.map(linha => Number(linha.ticketId))
+  );
+
+  const esfriados = candidatos.filter(t => !comMensagemRecente.has(t.id));
+  const aDevolver = esfriados.slice(0, MAX_POR_RODADA);
+
+  let devolvidos = 0;
+  let falhas = 0;
+
+  /*
+   * Laço sequencial, não `forEach(async …)` — aquele não espera nada e
+   * dispararia as 50 devoluções de uma vez, cada uma com consultas, socket e
+   * webhook. É a mesma correção que o fechamento automático já sofreu.
+   */
+  for (const candidato of aDevolver) {
+    try {
+      const resultado = await UpdateTicketService({
+        // `userId: null` é o estado real depois da devolução: ninguém está com
+        // o atendimento. É também o que tira o card da aba Equipe.
+        ticketData: { status: "pending", userId: null },
+        ticketId: candidato.id,
+        companyId,
+        /*
+         * "system" é o que impede a linha do tempo de CREDITAR quem não fez
+         * nada. Sem isto ela escreveria "Fulano devolveu o atendimento para a
+         * fila" — e o Fulano estava dormindo; quem devolveu foi este job.
+         */
+        actionOrigin: "system"
+      });
+
+      /*
+       * O `UpdateTicketService` ENGOLE o próprio erro: loga e devolve
+       * `undefined`. Sem conferir o retorno, um atendimento que não saiu do
+       * lugar seria contado como devolvido — foi assim que um script de
+       * reclassificação relatou "3 movidos, 0 falhas" com os três ainda no
+       * status antigo.
+       */
+      if (resultado?.ticket?.status === "pending") {
+        devolvidos += 1;
+        await restaurarNaoLidas(candidato, companyId);
+      } else {
+        falhas += 1;
+        logger.warn(
+          `[despausarAgente] ticket ${candidato.id} não mudou de status (empresa ${companyId})`
+        );
+      }
+    } catch (erro: any) {
+      falhas += 1;
+      logger.error(
+        `[despausarAgente] falhou no ticket ${candidato.id} (empresa ${companyId}): ${erro?.message}`
+      );
+    }
+  }
+
+  const resumo: ResumoDaDespausa = {
+    candidatos: candidatos.length,
+    comInteracaoRecente: candidatos.length - esfriados.length,
+    devolvidos,
+    falhas,
+    adiados: Math.max(esfriados.length - aDevolver.length, 0)
+  };
+
+  if (devolvidos || falhas) {
+    logger.info(
+      `[despausarAgente] empresa ${companyId}: ${devolvidos} devolvidos para a fila ` +
+        `(${horas}h sem interação), ${resumo.comInteracaoRecente} com conversa recente, ` +
+        `${resumo.adiados} adiados para a próxima rodada, ${falhas} falhas`
+    );
+  }
+
+  return resumo;
+};
+
+/**
+ * Devolve ao atendimento o contador de não lidas que ele tinha antes.
+ *
+ * `UpdateTicketService` começa chamando `SetTicketMessagesAsRead`, que **zera
+ * `unreadMessages`**. Isso é honesto no botão **Retornar**, apertado por uma
+ * pessoa que acabou de ler a conversa; aqui não é: este job não leu nada.
+ *
+ * Medido em 2026-08-28: **1.843 dos 2.717** atendimentos vencidos têm o
+ * contador em 1. Sem isto, a primeira rodada apagaria o badge de "cliente
+ * escreveu e ninguém respondeu" em quase dois mil cards — e justamente na aba
+ * FixIA, que é onde a equipe procura o que atender.
+ *
+ * **Restaura o valor exato, nunca um recontado.** O `MarcarComoNaoLidoService`
+ * seria o caminho óbvio para reusar, e está errado aqui: ele tem **piso 1**,
+ * porque a intenção de quem clica no botão é ver o card marcado. Um
+ * atendimento cuja última mensagem foi NOSSA tem zero não lidas, e o piso
+ * inventaria um badge em 874 conversas em que quem deve resposta é o cliente.
+ *
+ * **`silent`** para não carimbar o `updatedAt` de novo: quem devolveu foi o
+ * `UpdateTicketService`, e o instante que vale é o dele.
+ *
+ * Best-effort: falhar aqui não desfaz a devolução, que é o que importa.
+ */
+const restaurarNaoLidas = async (
+  candidato: Ticket,
+  companyId: number
+): Promise<void> => {
+  const naoLidas = Number(candidato.unreadMessages || 0);
+  if (naoLidas <= 0) return;
+
+  try {
+    await Ticket.update(
+      { unreadMessages: naoLidas },
+      { where: { id: candidato.id, companyId }, silent: true }
+    );
+
+    // O `UpdateTicketService` já emitiu, e emitiu com o contador zerado: sem
+    // este segundo aviso a lista mostraria 0 até o F5.
+    await EmitTicketUpdate(candidato.id, companyId);
+  } catch (erro: any) {
+    logger.warn(
+      `[despausarAgente] não restaurei o contador do ticket ${candidato.id}: ${erro?.message}`
+    );
+  }
+};
+
+/**
+ * O prazo da empresa, em horas.
+ *
+ * Devolve `null` quando o valor gravado não é um inteiro dentro da faixa — e
+ * nesse caso a empresa **não é processada**, em vez de cair no padrão. Um
+ * "0,5" digitado por engano cairia calado em 3h, e ninguém teria como
+ * descobrir por que o prazo configurado não valia. A tela recusa o valor, mas
+ * a linha pode ter vindo de outro caminho.
+ */
+const horasConfiguradas = async (companyId: number): Promise<number | null> => {
+  const guardado = await ListSettingsServiceOne({
+    companyId,
+    key: CHAVE_HORAS
+  });
+
+  const bruto = (guardado?.value ?? "").trim();
+  if (!bruto) return HORAS_PADRAO;
+
+  const horas = Number(bruto);
+
+  if (
+    !Number.isInteger(horas) ||
+    horas < HORAS_MINIMO ||
+    horas > HORAS_MAXIMO
+  ) {
+    logger.warn(
+      `[despausarAgente] empresa ${companyId} com prazo inválido ("${bruto}"): ` +
+        `nada foi devolvido. O valor precisa ser um inteiro entre ${HORAS_MINIMO} e ${HORAS_MAXIMO}.`
+    );
+    return null;
+  }
+
+  return horas;
+};
+
+export default DespausarAgenteInativoService;

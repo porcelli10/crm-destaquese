@@ -128,6 +128,24 @@ const frase = (evento) => {
 
     case "returned": {
       const nome = autor(evento, "previousUserName");
+
+      /*
+       * A ORIGEM vem antes do nome, pelo mesmo motivo do aceite acima.
+       *
+       * O job que despausa o agente devolve o atendimento sem ninguém clicar
+       * em nada, e o payload guarda quem ESTAVA com ele. Sem esta condição a
+       * conversa diria "Fulano devolveu o atendimento para a fila" num momento
+       * em que o Fulano não fez nada — creditaria a ação a quem a sofreu.
+       */
+      if (p.via === "system") {
+        return nome
+          ? [
+              t("Devolvido para a fila por inatividade — estava com "),
+              n(nome),
+            ]
+          : [t("Devolvido para a fila por inatividade")];
+      }
+
       return nome
         ? [n(nome), t(" devolveu o atendimento para a fila")]
         : [t("Atendimento devolvido para a fila")];

@@ -30,6 +30,7 @@ import { addSeconds, differenceInSeconds } from "date-fns";
 import formatBody from "./helpers/Mustache";
 import { ClosedAllOpenTickets } from "./services/WbotServices/wbotClosedTickets";
 import RunIdleAutomationsService from "./services/KanbanAutomationServices/RunIdleAutomationsService";
+import DespausarAgenteInativoService from "./services/TicketServices/DespausarAgenteInativoService";
 import { RenovarTokensInstagramService } from "./services/InstagramServices/InstagramConnectService";
 import ShowTicketService from "./services/TicketServices/ShowTicketService";
 import SendWhatsAppMessage from "./services/WbotServices/SendWhatsAppMessage";
@@ -117,6 +118,19 @@ export const outrasUnidadesMonitor = new BullQueue(
 // que ninguém mexeu em nada.
 export const instagramTokenMonitor = new BullQueue(
   "InstagramTokenMonitor",
+  connection
+);
+
+/*
+ * Despausa o agente de IA no contato cujo atendimento esfriou.
+ *
+ * Fila própria, e não uma carona no `userMonitor` (que roda de minuto em
+ * minuto): aqui cada rodada pode devolver dezenas de atendimentos, e cada
+ * devolução dispara um webhook para o agente. Misturar com um job de um minuto
+ * transformaria o teto por rodada em uma rajada dez vezes maior.
+ */
+export const agenteInativoMonitor = new BullQueue(
+  "AgenteInativoMonitor",
   connection
 );
 
@@ -1127,6 +1141,38 @@ async function handleKanbanIdleAutomations() {
   }
 }
 
+/*
+ * Devolve para a fila (FixIA) o atendimento parado, despausando o agente de IA
+ * naquele contato. A régua e o teto por rodada moram no serviço; aqui só a
+ * varredura de empresas.
+ *
+ * **Em série, e ordenado por id.** Em paralelo, N empresas ligadas
+ * disparariam N × 50 webhooks ao mesmo tempo contra os agentes — e a ordem
+ * estável é o que torna o log de uma rodada comparável com o da anterior,
+ * mesma razão do `handleSincronizarCatalogos`.
+ */
+async function handleDespausarAgenteInativo() {
+  try {
+    const empresas = await Company.findAll({
+      attributes: ["id"],
+      order: [["id", "ASC"]]
+    });
+
+    for (const empresa of empresas) {
+      try {
+        await DespausarAgenteInativoService(empresa.id);
+      } catch (e: any) {
+        // Uma empresa que falha não pode impedir as outras: o erro é dela.
+        logger.error(
+          `AgenteInativoMonitor: empresa ${empresa.id} falhou: ${e?.message || e}`
+        );
+      }
+    }
+  } catch (e: any) {
+    logger.error(`AgenteInativoMonitor error: ${e?.message || e}`);
+  }
+}
+
 async function handleInstagramTokenRefresh() {
   try {
     await RenovarTokensInstagramService();
@@ -1226,6 +1272,8 @@ export async function startQueueProcess() {
 
   instagramTokenMonitor.process("RefreshTokens", handleInstagramTokenRefresh);
 
+  agenteInativoMonitor.process("Despausar", handleDespausarAgenteInativo);
+
   outrasUnidadesMonitor.process("Preencher", handleOutrasUnidades);
 
   outrasUnidadesMonitor.process("SincronizarCatalogos", handleSincronizarCatalogos);
@@ -1320,6 +1368,24 @@ export async function startQueueProcess() {
     {},
     {
       repeat: { cron: "0 4 * * *", key: "refresh-instagram-tokens" },
+      removeOnComplete: true
+    }
+  );
+
+  /*
+   * Despausar o agente: de 10 em 10 minutos.
+   *
+   * O prazo que interessa é de HORAS, então o intervalo não precisa ser curto
+   * — ele só decide o atraso máximo entre o atendimento esfriar e voltar para
+   * a fila. E é o que faz o teto de 50 por rodada drenar o passivo (409 na
+   * maior empresa, medido em 2026-08-28) em pouco mais de uma hora, sem
+   * rajada contra o agente de IA.
+   */
+  agenteInativoMonitor.add(
+    "Despausar",
+    {},
+    {
+      repeat: { cron: "*/10 * * * *", key: "despausar-agente-inativo" },
       removeOnComplete: true
     }
   );

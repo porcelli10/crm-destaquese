@@ -114,6 +114,19 @@ export default function Options(props) {
    */
   const [assignmentAlert, setAssignmentAlert] = useState("enabled");
   const [supportAlert, setSupportAlert] = useState("enabled");
+
+  /*
+   * Despausar o agente de IA no atendimento que esfriou. **Ausente =
+   * DESLIGADO**, ao contrário dos avisos acima: ligar isto devolve para a fila
+   * todos os atendimentos parados da empresa de uma vez — medido em
+   * 2026-08-28, 2.708 dos 2.956 abertos já estavam parados há mais de 3h.
+   * Mudança desse tamanho é decisão de quem opera, não efeito de um deploy.
+   */
+  const [despausarAgente, setDespausarAgente] = useState("disabled");
+  const [loadingDespausarAgente, setLoadingDespausarAgente] = useState(false);
+  const [despausarHoras, setDespausarHoras] = useState("3");
+  const [loadingDespausarHoras, setLoadingDespausarHoras] = useState(false);
+  const [erroDespausarHoras, setErroDespausarHoras] = useState("");
   const [loadingSupportAlert, setLoadingSupportAlert] = useState(false);
   const [loadingAssignmentAlert, setLoadingAssignmentAlert] = useState(false);
 
@@ -215,6 +228,20 @@ export default function Options(props) {
       if (supportAlert) {
         setSupportAlert(supportAlert.value);
       }
+
+      const despausarAgente = settings.find(
+        (s) => s.key === "despausarAgenteInativo"
+      );
+      if (despausarAgente) {
+        setDespausarAgente(despausarAgente.value);
+      }
+
+      const despausarHoras = settings.find(
+        (s) => s.key === "despausarAgenteHoras"
+      );
+      if (despausarHoras && despausarHoras.value) {
+        setDespausarHoras(despausarHoras.value);
+      }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [settings]);
@@ -239,6 +266,46 @@ export default function Options(props) {
     });
     toast.success(i18n.t("settings.options.toasts.success"));
     setLoadingSupportAlert(false);
+  }
+
+  async function handleChangeDespausarAgente(value) {
+    setDespausarAgente(value);
+    setLoadingDespausarAgente(true);
+    await update({
+      key: "despausarAgenteInativo",
+      value,
+    });
+    toast.success(i18n.t("settings.options.toasts.success"));
+    setLoadingDespausarAgente(false);
+  }
+
+  /*
+   * O prazo é gravado ao SAIR do campo, não a cada tecla: digitar "12" passa
+   * por "1", e salvar no caminho faria a empresa operar por um instante com um
+   * prazo de uma hora.
+   *
+   * Valor fora da faixa é recusado com o motivo na tela e NÃO é gravado. O
+   * servidor também recusa (e aí simplesmente não processa a empresa), mas
+   * descobrir isso só pelo log do container seria caro — a pessoa acharia que
+   * o interruptor está ligado e nada acontece.
+   */
+  async function handleChangeDespausarHoras() {
+    const bruto = String(despausarHoras).trim();
+    const horas = Number(bruto);
+
+    if (!Number.isInteger(horas) || horas < 1 || horas > 168) {
+      setErroDespausarHoras("Informe um número inteiro de horas, entre 1 e 168.");
+      return;
+    }
+
+    setErroDespausarHoras("");
+    setLoadingDespausarHoras(true);
+    await update({
+      key: "despausarAgenteHoras",
+      value: String(horas),
+    });
+    toast.success(i18n.t("settings.options.toasts.success"));
+    setLoadingDespausarHoras(false);
   }
 
   async function handleChangeUserRating(value) {
@@ -836,6 +903,55 @@ export default function Options(props) {
         >
           <Tab label="AUTOMAÇÃO (IA)" />
         </Tabs>
+
+        <Grid xs={12} sm={6} md={4} item>
+          <FormControl className={classes.selectContainer}>
+            <InputLabel id="despausar-agente-label">
+              Devolver para a fila e despausar a IA
+            </InputLabel>
+            <Select
+              labelId="despausar-agente-label"
+              value={despausarAgente}
+              onChange={async (e) => {
+                handleChangeDespausarAgente(e.target.value);
+              }}
+            >
+              <MenuItem value={"enabled"}>Ativado</MenuItem>
+              <MenuItem value={"disabled"}>Desativado</MenuItem>
+            </Select>
+            <FormHelperText>
+              {loadingDespausarAgente
+                ? i18n.t("settings.options.updating")
+                : "Atendimento em Equipe sem nenhuma mensagem pelo prazo abaixo volta para FixIA, e o agente de IA é retomado naquele contato — assim ele responde se o cliente escrever de novo. Nada é enviado ao cliente. Ao ligar, os atendimentos já parados voltam aos poucos, 50 a cada 10 minutos."}
+            </FormHelperText>
+          </FormControl>
+        </Grid>
+
+        <Grid xs={12} sm={6} md={4} item>
+          <FormControl className={classes.selectContainer}>
+            <TextField
+              id="despausar-agente-horas"
+              label="Horas sem interação"
+              type="number"
+              value={despausarHoras}
+              disabled={despausarAgente !== "enabled"}
+              error={!!erroDespausarHoras}
+              inputProps={{ min: 1, max: 168 }}
+              onChange={(e) => {
+                setDespausarHoras(e.target.value);
+                setErroDespausarHoras("");
+              }}
+              onBlur={handleChangeDespausarHoras}
+            />
+            <FormHelperText error={!!erroDespausarHoras}>
+              {erroDespausarHoras ||
+                (loadingDespausarHoras
+                  ? i18n.t("settings.options.updating")
+                  : "Conta a partir da última mensagem da conversa, de qualquer lado. Padrão 3 horas; a faixa vai de 1 a 168 (uma semana).")}
+            </FormHelperText>
+          </FormControl>
+        </Grid>
+
         <Grid xs={12} sm={12} md={12} item>
           {/* Era um campo de texto único. Virou lista com "Adicionar" porque
               cada conexão pode ter o webhook dela — ver o componente. */}

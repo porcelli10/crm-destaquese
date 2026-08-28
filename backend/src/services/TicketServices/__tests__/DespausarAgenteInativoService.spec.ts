@@ -1,0 +1,359 @@
+/*
+ * Devolver para a fila o atendimento que esfriou — e com isso despausar o
+ * agente de IA naquele contato.
+ *
+ * O que importa aqui é QUANDO devolver e, principalmente, quando NÃO devolver:
+ * errar para o lado de devolver demais põe o robô respondendo por cima de um
+ * atendente que está no meio da conversa; errar para o lado de não devolver
+ * devolve o defeito original — o agente pausado para sempre naquele contato.
+ */
+jest.mock("../UpdateTicketService", () => ({
+  __esModule: true,
+  default: jest.fn(async () => ({ ticket: { status: "pending" } }))
+}));
+jest.mock("../../SettingServices/ListSettingsServiceOne", () => ({
+  __esModule: true,
+  default: jest.fn()
+}));
+jest.mock("../../../models/Ticket", () => ({
+  __esModule: true,
+  default: { findAll: jest.fn(), update: jest.fn() }
+}));
+jest.mock("../EmitTicketUpdate", () => ({
+  __esModule: true,
+  default: jest.fn()
+}));
+jest.mock("../../../models/Message", () => ({
+  __esModule: true,
+  default: { findAll: jest.fn() }
+}));
+jest.mock("../../../utils/logger", () => ({
+  logger: { info: jest.fn(), warn: jest.fn(), error: jest.fn() }
+}));
+
+import { Op } from "sequelize";
+import DespausarAgenteInativoService, {
+  CHAVE_DESPAUSAR,
+  CHAVE_HORAS,
+  HORAS_PADRAO,
+  MAX_POR_RODADA
+} from "../DespausarAgenteInativoService";
+import UpdateTicketService from "../UpdateTicketService";
+import ListSettingsServiceOne from "../../SettingServices/ListSettingsServiceOne";
+import Ticket from "../../../models/Ticket";
+import Message from "../../../models/Message";
+
+const atualizar = UpdateTicketService as unknown as jest.Mock;
+const lerSetting = ListSettingsServiceOne as unknown as jest.Mock;
+const buscarTickets = Ticket.findAll as unknown as jest.Mock;
+const gravarTicket = Ticket.update as unknown as jest.Mock;
+const buscarMensagens = Message.findAll as unknown as jest.Mock;
+
+/** As duas chaves respondidas de uma vez, na ordem em que o serviço as lê. */
+const configurar = ({
+  ligado = "enabled",
+  horas
+}: { ligado?: string | null; horas?: string } = {}) => {
+  lerSetting.mockImplementation(async ({ key }: any) => {
+    if (key === CHAVE_DESPAUSAR) {
+      return ligado === null ? undefined : { value: ligado };
+    }
+    if (key === CHAVE_HORAS) {
+      return horas === undefined ? undefined : { value: horas };
+    }
+    return undefined;
+  });
+};
+
+const tickets = (...ids: number[]) =>
+  ids.map(id => ({
+    id,
+    updatedAt: new Date("2026-08-01T10:00:00Z"),
+    unreadMessages: 0
+  }));
+
+describe("DespausarAgenteInativoService", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    buscarTickets.mockResolvedValue([]);
+    buscarMensagens.mockResolvedValue([]);
+    gravarTicket.mockResolvedValue([1]);
+    atualizar.mockResolvedValue({ ticket: { status: "pending" } });
+  });
+
+  describe("o contador de não lidas", () => {
+    /*
+     * `UpdateTicketService` começa por `SetTicketMessagesAsRead`, que ZERA o
+     * `unreadMessages`. Isso é honesto no botão Retornar — apertado por quem
+     * acabou de ler a conversa — e não aqui: o job não leu nada. Medido em
+     * 2026-08-28, 1.843 dos 2.717 vencidos têm o contador em 1, e perdê-lo
+     * apagaria o badge de "cliente escreveu e ninguém respondeu" na aba FixIA.
+     */
+    it("é restaurado com o valor EXATO que estava lá", async () => {
+      configurar();
+      buscarTickets.mockResolvedValue([
+        { id: 101, updatedAt: new Date(), unreadMessages: 3 }
+      ]);
+
+      await DespausarAgenteInativoService(9);
+
+      expect(gravarTicket).toHaveBeenCalledWith(
+        { unreadMessages: 3 },
+        expect.objectContaining({
+          where: { id: 101, companyId: 9 },
+          silent: true
+        })
+      );
+    });
+
+    it("NÃO inventa badge onde o contador já era zero", async () => {
+      // O `MarcarComoNaoLidoService` tem piso 1 — reusá-lo aqui criaria badge
+      // em 874 conversas cuja última mensagem foi NOSSA, ou seja, em que quem
+      // deve resposta é o cliente.
+      configurar();
+      buscarTickets.mockResolvedValue(tickets(101));
+
+      await DespausarAgenteInativoService(9);
+
+      expect(gravarTicket).not.toHaveBeenCalled();
+    });
+
+    it("não é restaurado quando a devolução não aconteceu", async () => {
+      configurar();
+      buscarTickets.mockResolvedValue([
+        { id: 101, updatedAt: new Date(), unreadMessages: 2 }
+      ]);
+      atualizar.mockResolvedValue({ ticket: { status: "open" } });
+
+      await DespausarAgenteInativoService(9);
+
+      expect(gravarTicket).not.toHaveBeenCalled();
+    });
+
+    it("falhar ao restaurar não invalida a devolução", async () => {
+      configurar();
+      buscarTickets.mockResolvedValue([
+        { id: 101, updatedAt: new Date(), unreadMessages: 1 }
+      ]);
+      gravarTicket.mockRejectedValue(new Error("banco fora"));
+
+      const resumo = await DespausarAgenteInativoService(9);
+
+      expect(resumo.devolvidos).toBe(1);
+      expect(resumo.falhas).toBe(0);
+    });
+  });
+
+  it("devolve para a fila com userId nulo — é o que despausa o agente", async () => {
+    configurar();
+    buscarTickets.mockResolvedValue(tickets(101));
+
+    const resumo = await DespausarAgenteInativoService(9);
+
+    expect(atualizar).toHaveBeenCalledTimes(1);
+    expect(atualizar).toHaveBeenCalledWith(
+      expect.objectContaining({
+        ticketId: 101,
+        companyId: 9,
+        ticketData: { status: "pending", userId: null }
+      })
+    );
+    expect(resumo.devolvidos).toBe(1);
+  });
+
+  it("marca a devolução como do SISTEMA, para a linha do tempo não creditar quem não fez nada", async () => {
+    // Sem isto o marcador escreveria "Fulano devolveu o atendimento para a
+    // fila" — e o Fulano estava dormindo.
+    configurar();
+    buscarTickets.mockResolvedValue(tickets(101));
+
+    await DespausarAgenteInativoService(9);
+
+    expect(atualizar).toHaveBeenCalledWith(
+      expect.objectContaining({ actionOrigin: "system" })
+    );
+  });
+
+  it("não faz NADA quando o interruptor da empresa está desligado", async () => {
+    configurar({ ligado: "disabled" });
+
+    const resumo = await DespausarAgenteInativoService(9);
+
+    expect(resumo.desligado).toBe(true);
+    expect(buscarTickets).not.toHaveBeenCalled();
+    expect(atualizar).not.toHaveBeenCalled();
+  });
+
+  it("empresa sem a chave gravada nasce DESLIGADA", async () => {
+    // Ausente = desligado, ao contrário dos avisos de atribuição: ligar isto
+    // devolve centenas de atendimentos de uma vez, e essa é decisão de quem
+    // opera — não efeito de um deploy.
+    configurar({ ligado: null });
+
+    const resumo = await DespausarAgenteInativoService(9);
+
+    expect(resumo.desligado).toBe(true);
+    expect(buscarTickets).not.toHaveBeenCalled();
+  });
+
+  it("descarta o candidato que teve MENSAGEM depois do corte", async () => {
+    /*
+     * O caso perigoso, e ele é real: medido em 2026-08-28, 118 dos 2.956
+     * atendimentos abertos têm mensagem gravada DEPOIS do `updatedAt`. Pelo
+     * `updatedAt` sozinho eles pareceriam parados, e devolver conversa viva
+     * põe o robô respondendo por cima do atendente.
+     */
+    configurar();
+    buscarTickets.mockResolvedValue(tickets(101, 102));
+    buscarMensagens.mockResolvedValue([
+      { ticketId: 102, ultima: new Date("2026-08-28T12:00:00Z") }
+    ]);
+
+    const resumo = await DespausarAgenteInativoService(9);
+
+    expect(atualizar).toHaveBeenCalledTimes(1);
+    expect(atualizar).toHaveBeenCalledWith(
+      expect.objectContaining({ ticketId: 101 })
+    );
+    expect(resumo.comInteracaoRecente).toBe(1);
+  });
+
+  it("procura só mensagem VIVA — histórico importado não conta como interação", async () => {
+    configurar();
+    buscarTickets.mockResolvedValue(tickets(101));
+
+    await DespausarAgenteInativoService(9);
+
+    const where = buscarMensagens.mock.calls[0][0].where;
+    expect(where.importedHistory).toBe(false);
+    expect(where.companyId).toBe(9);
+  });
+
+  it("olha só atendimentos ABERTOS e não-grupo, do mais parado para o menos", async () => {
+    // `pending` e `closed` já estão com o agente retomado: devolvê-los seria
+    // mais um evento para o agente sem nada ter mudado.
+    configurar();
+    buscarTickets.mockResolvedValue(tickets(101));
+
+    await DespausarAgenteInativoService(9);
+
+    const args = buscarTickets.mock.calls[0][0];
+    expect(args.where.status).toBe("open");
+    expect(args.where.isGroup).toBe(false);
+    expect(args.where.companyId).toBe(9);
+    expect(args.order).toEqual([["updatedAt", "ASC"]]);
+  });
+
+  it("o corte usa o prazo da empresa, e não o padrão, quando ele está gravado", async () => {
+    configurar({ horas: "8" });
+    buscarTickets.mockResolvedValue([]);
+    const antes = Date.now();
+
+    await DespausarAgenteInativoService(9);
+
+    const corte: Date = buscarTickets.mock.calls[0][0].where.updatedAt[Op.lt];
+    const horasAtras = (antes - corte.getTime()) / 3600000;
+    expect(horasAtras).toBeGreaterThanOrEqual(7.99);
+    expect(horasAtras).toBeLessThan(8.05);
+  });
+
+  it("sem prazo gravado, usa o padrão de 3 horas", async () => {
+    configurar();
+    buscarTickets.mockResolvedValue([]);
+    const antes = Date.now();
+
+    await DespausarAgenteInativoService(9);
+
+    const corte: Date = buscarTickets.mock.calls[0][0].where.updatedAt[Op.lt];
+    const horasAtras = (antes - corte.getTime()) / 3600000;
+    expect(HORAS_PADRAO).toBe(3);
+    expect(horasAtras).toBeGreaterThanOrEqual(2.99);
+    expect(horasAtras).toBeLessThan(3.05);
+  });
+
+  it.each(["0", "0.5", "-3", "abc", "1000"])(
+    "prazo inválido (%s) NÃO cai no padrão: a empresa fica de fora",
+    async valor => {
+      // Cair em 3h caladamente faria a empresa operar com um prazo que ninguém
+      // configurou, e não haveria como descobrir por quê.
+      configurar({ horas: valor });
+
+      const resumo = await DespausarAgenteInativoService(9);
+
+      expect(resumo.desligado).toBe(true);
+      expect(buscarTickets).not.toHaveBeenCalled();
+    }
+  );
+
+  it("devolve no máximo MAX_POR_RODADA e conta o resto como adiado", async () => {
+    /*
+     * O teto é o que impede a primeira rodada de virar rajada: 2.708
+     * atendimentos estavam vencidos em 2026-08-28, 409 numa empresa só, e cada
+     * devolução dispara um webhook contra o agente.
+     */
+    configurar();
+    const muitos = tickets(...Array.from({ length: 130 }, (_, i) => i + 1));
+    buscarTickets.mockResolvedValue(muitos);
+
+    const resumo = await DespausarAgenteInativoService(9);
+
+    expect(atualizar).toHaveBeenCalledTimes(MAX_POR_RODADA);
+    expect(resumo.devolvidos).toBe(MAX_POR_RODADA);
+    expect(resumo.adiados).toBe(130 - MAX_POR_RODADA);
+  });
+
+  it("lê MAIS candidatos que o teto, senão uma fila de descartados travaria o job", async () => {
+    // Lendo exatamente 50, uma empresa cujos 50 mais antigos tivessem todos
+    // conversa recente não devolveria nada — nem nessa rodada nem em nenhuma
+    // das seguintes, porque os mesmos 50 viriam sempre na frente.
+    configurar();
+
+    await DespausarAgenteInativoService(9);
+
+    expect(buscarTickets.mock.calls[0][0].limit).toBeGreaterThan(MAX_POR_RODADA);
+  });
+
+  it("um ticket que falha não derruba os outros", async () => {
+    configurar();
+    buscarTickets.mockResolvedValue(tickets(101, 102, 103));
+    atualizar
+      .mockResolvedValueOnce({ ticket: { status: "pending" } })
+      .mockRejectedValueOnce(new Error("banco fora"))
+      .mockResolvedValueOnce({ ticket: { status: "pending" } });
+
+    const resumo = await DespausarAgenteInativoService(9);
+
+    expect(atualizar).toHaveBeenCalledTimes(3);
+    expect(resumo.devolvidos).toBe(2);
+    expect(resumo.falhas).toBe(1);
+  });
+
+  it("não conta como devolvido o ticket que não mudou de status", async () => {
+    /*
+     * O `UpdateTicketService` engole o próprio erro e devolve `undefined`. Sem
+     * conferir o retorno, o resumo diria "devolvido" para um atendimento que
+     * continua em Equipe com o agente pausado — foi assim que um script de
+     * reclassificação relatou "3 movidos, 0 falhas" com os três parados.
+     */
+    configurar();
+    buscarTickets.mockResolvedValue(tickets(101, 102));
+    atualizar
+      .mockResolvedValueOnce(undefined)
+      .mockResolvedValueOnce({ ticket: { status: "open" } });
+
+    const resumo = await DespausarAgenteInativoService(9);
+
+    expect(resumo.devolvidos).toBe(0);
+    expect(resumo.falhas).toBe(2);
+  });
+
+  it("sem candidato, não consulta mensagem nenhuma", async () => {
+    configurar();
+    buscarTickets.mockResolvedValue([]);
+
+    const resumo = await DespausarAgenteInativoService(9);
+
+    expect(buscarMensagens).not.toHaveBeenCalled();
+    expect(resumo.devolvidos).toBe(0);
+  });
+});

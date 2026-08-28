@@ -542,14 +542,37 @@ const UpdateTicketService = async ({
         );
       }
 
+      /*
+       * Origem "system" quer dizer que NENHUMA pessoa devolveu — hoje é o job
+       * que despausa o agente depois de horas sem interação
+       * (`DespausarAgenteInativoService`).
+       *
+       * Nesse caso o autor tem de ficar NULO. O fallback para `oldUserId`
+       * creditaria a devolução a quem estava com o atendimento, e a conversa
+       * escreveria "Fulano devolveu o atendimento para a fila" num momento em
+       * que o Fulano não fez nada — é a mesma armadilha que a automação
+       * "Vincular Responsável" já obrigou a tratar no aceite.
+       *
+       * `previousUserName` continua no payload: quem ESTAVA com o atendimento
+       * é informação legítima, e é a fotografia que sobrevive ao usuário
+       * apagado.
+       */
+      const devolvidoPeloSistema = actionOrigin === "system";
+
       RegistrarEventoDoTicketService({
         ticketId: ticket.id,
         companyId,
         type: "returned",
         // Quem devolveu. `ticket.userId` já é nulo aqui — é o estado depois da
         // devolução, e usá-lo deixaria o evento sem autor nenhum.
-        userId: Number(actionUserId) || oldUserId || null,
-        payload: { previousUserId: oldUserId ?? null, previousUserName: oldUserName }
+        userId: devolvidoPeloSistema
+          ? null
+          : Number(actionUserId) || oldUserId || null,
+        payload: {
+          previousUserId: oldUserId ?? null,
+          previousUserName: oldUserName,
+          via: actionOrigin
+        }
       });
 
       DispatchAutomationWebhook(companyId, {
