@@ -147,9 +147,16 @@ O que o script protege, e cada item é uma armadilha que já custou algo:
   deliberada; se um dia a garantia forte for necessária, é uma linha.
 - **Rotação só DEPOIS do sucesso.** Apagando antes, uma falha do novo deixaria
   a janela sem backup nenhum.
-- **Marcos `antes-*` nunca entram na rotação.** `public-antes-import-igor-*` é
-  o retrato tirado de propósito antes de uma importação; apagar um checkpoint
-  que alguém nomeou é diferente de girar um backup automático.
+- **Marcos `antes-*` nunca entram na rotação.** É o retrato tirado de
+  propósito antes de uma importação; apagar um checkpoint que alguém nomeou é
+  diferente de girar um backup automático. A regra vale igual no script novo.
+
+  > O exemplo que estava aqui, `public-antes-import-igor-*`, **foi apagado a
+  > pedido em 2026-08-28**, dez dias depois da importação que ele protegia e
+  > com ela conferida. Antes de apagar: dos 3.503 arquivos dele, só **14** não
+  > existiam em nenhum outro lugar — e os 14 eram órfãos removidos naquele
+  > mesmo dia. A janela de rollback de um marco tem prazo; a regra de não
+  > girá-lo automaticamente, não.
 
 **O dump do banco tem cron PRÓPRIO**, `30 2 * * * /root/offsite-banco.sh`. Ele
 gera um dump completo gzipado (~74 MB), confere com `gzip -t`, manda por rsync
