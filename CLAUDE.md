@@ -162,6 +162,87 @@ consegue apagar nada de lá, e é essa a proteção que se quer.
 > `offsite-banco.sh` entrou: hoje há um dump verificado por dia, e o do deploy
 > é só uma rede a mais para a migration daquela subida.
 
+#### O tarball semanal virou SNAPSHOT INCREMENTAL diário (2026-08-28)
+
+`/root/backup-midia-incremental.sh`, cron `0 6 * * *`. O script antigo
+continua em `/root/backup-midia.sh`, **aposentado e recusando rodar** — ver
+abaixo o porquê da guarda.
+
+O tarball re-empacotava a pasta INTEIRA a cada rodada e a rotação guardava 3:
+cada GB de mídia virava ~4 GB de disco, e o custo crescia junto com a pasta.
+O `rsync --link-dest` copia só o que mudou e o que não mudou entra como
+**hardlink** para o snapshot anterior — zero bytes a mais.
+
+| | Tarball | Snapshot |
+|---|---|---|
+| Primeira rodada | ~15 min | **1 min 3 s** |
+| Rodada seguinte | ~15 min | **2 s** |
+| Custo em disco | uma cópia inteira por rodada | só o que entrou no dia |
+| Frequência | semanal (era refém do custo) | **diária** |
+
+**A frequência é o ganho que não aparece no disco.** Antes, uma perda podia
+custar até 7 dias de mídia; agora custa até 1. Não é generosidade: passou a
+ser possível porque a rodada deixou de custar 15 minutos e 27 GB.
+
+Medido na troca: 40.808 arquivos e 16 GB no primeiro snapshot, e o segundo
+sem custo real de disco. Cinco arquivos sorteados conferidos por MD5 contra a
+origem.
+
+##### O que hardlink NÃO protege
+
+Ele protege contra **apagar** e contra o arquivo sumir da origem — que é o
+modo real de perder mídia aqui (94,7% dela se perdeu assim antes do bind
+mount). Ele **não** protege contra corrupção no lugar: arquivo reescrito com
+lixo aparece corrompido em todos os snapshots, porque é o mesmo inode. Nada
+nesta operação reescreve mídia — ela é só-acréscimo —, mas quem for confiar
+nisto precisa saber.
+
+E continua **sem sair da máquina**: o `offsite-banco.sh` manda só o dump do
+banco para a segunda VPS.
+
+##### Detalhes que não são preferência
+
+- **`set -u`, NUNCA `set -e`** — pelo mesmo motivo do script antigo, com
+  outro código: o rsync sai com **24** ("file vanished") legitimamente,
+  porque a pasta recebe mídia durante a cópia. Com `set -e` isso descartaria
+  um snapshot bom.
+- **O snapshot é montado em `.parcial`** e só ganha o nome definitivo no fim.
+  Uma queda no meio deixa um `.parcial` que a rotação ignora e a rodada
+  seguinte refaz — nunca um snapshot pela metade se passando por bom.
+  `.parcial` com mais de 12 h é varrido.
+- **Conferência contra truncamento**: snapshot com menos de 95% dos arquivos
+  da origem é descartado. Como no tarball, ela não prova que cada arquivo
+  abre — provar exigiria reler 16 GB na mesma máquina que roda o banco.
+- **Rotação só DEPOIS do sucesso**, 7 snapshots, e `antes-*` nunca entra.
+  Apagar um snapshot **não** leva os arquivos que os outros compartilham: o
+  hardlink só some quando a última referência sai. Provado em sandbox.
+- **A guarda de espaço ficou barata**: exige o *delta* mais 5 GB, e só no
+  primeiro snapshot exige a pasta inteira mais 10 GB. Era a pasta inteira
+  **toda semana**.
+
+##### A guarda de aposentadoria, e por que ela existe
+
+`backup-midia.sh` agora recusa rodar e explica; `FORCAR=1` ainda o executa,
+porque um tarball avulso continua útil para levar mídia para FORA da máquina.
+
+Ela não é zelo: **no próprio dia da troca o script aposentado foi executado
+por engano** — para "testar a recusa" antes de a recusa existir — e começou
+a empacotar 16 GB. Foi morto no meio e o tarball parcial de 9,9 GB removido.
+Script aposentado que ainda funciona é um alçapão.
+
+##### E dois tropeços de operação que valem para qualquer script daqui
+
+1. **`sed` com `#` como delimitador e `#` no texto** quebrou o pipeline
+   `crontab -l | sed | crontab -`, e o crontab foi gravado **vazio** — os dois
+   backups sumiriam de uma vez. O `crontab -l > backup` tirado uma linha antes
+   é o que permitiu restaurar. Edite crontab por Python/arquivo, nunca por
+   `sed` em pipeline direto para `crontab -`.
+2. **O `bash -s` remoto SOBREVIVE ao timeout do cliente ssh.** A primeira
+   tentativa "falhou" por timeout, mas o servidor seguiu executando as linhas
+   seguintes e aplicou a troca do cron — o que só apareceu depois, com o
+   crontab já mostrando o valor novo antes de eu o alterar. Timeout de ssh não
+   é rollback: confira o estado antes de repetir o comando.
+
 #### Dois furos de rotação, achados em 2026-08-28
 
 Os dois deixavam arquivo crescer para sempre, e nenhum dos dois dava erro.
