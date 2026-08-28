@@ -90,6 +90,14 @@ interface Request {
   mensagem?: string;
   whatsappId?: number | null;
   template?: TemplateDaCobranca | null;
+  /**
+   * Vincula (ou troca) o cliente do lancamento ANTES de cobrar.
+   *
+   * E o que permite resolver do proprio modal o lancamento que nasceu sem
+   * cliente — e sao todos: medido em 28/08, ZERO dos 127 tinham contato. Sem
+   * isso a pessoa teria de fechar, abrir o Editar, salvar e voltar.
+   */
+  contactId?: number | null;
 }
 
 /**
@@ -199,20 +207,37 @@ export const ultimaEntradaDoTicket = async (
   return ultima?.createdAt || null;
 };
 
+/**
+ * Para QUEM se cobra, sem depender de haver lancamento.
+ *
+ * As funcoes de canal falavam com o `FinancialEntry` direto. A cobranca
+ * avulsa nao tem lancamento nenhum quando o interruptor "lancar no Caixa" esta
+ * desligado, e passar o model adiante obrigaria a inventar um objeto falso so
+ * para atravessar o tipo — com o risco de alguem depois ler um campo que nao
+ * existe naquele falso.
+ */
+export interface AlvoDaCobranca {
+  companyId: number;
+  contactId: number | null;
+  contact: Contact | null;
+  /** so para o log: "lancamento 113" ou "avulsa" */
+  referencia: string;
+}
+
 const cobrarPorWhatsapp = async (
-  entry: FinancialEntry,
+  alvo: AlvoDaCobranca,
   texto: string,
   whatsappId: number | null | undefined,
   userId: number | null | undefined,
   template?: TemplateDaCobranca | null
 ): Promise<ResultadoDeCanal & { ticketId?: number; uuid?: string }> => {
-  const { companyId } = entry;
+  const { companyId } = alvo;
 
-  if (!entry.contactId || !entry.contact) {
+  if (!alvo.contactId || !alvo.contact) {
     return { ok: false, motivo: "sem_contato" };
   }
 
-  const whatsapp = await resolverConexao(companyId, entry.contactId, whatsappId);
+  const whatsapp = await resolverConexao(companyId, alvo.contactId, whatsappId);
 
   /*
    * O ticket e encontrado ou criado pelo caminho de sempre. Ele REABRE em
@@ -221,7 +246,7 @@ const cobrarPorWhatsapp = async (
    * passo"). Uma conversa que nao aparece para ninguem perderia essa resposta.
    */
   const base = await FindOrCreateTicketService(
-    entry.contact as Contact,
+    alvo.contact as Contact,
     whatsapp.id,
     0,
     companyId
@@ -268,7 +293,7 @@ const cobrarPorWhatsapp = async (
      * pagina de conexoes", que manda olhar o lugar errado.
      */
     logger.warn(
-      `[cobranca] WhatsApp do lancamento ${entry.id} falhou: ${err.message}`
+      `[cobranca] WhatsApp da ${alvo.referencia} falhou: ${err.message}`
     );
     return { ok: false, motivo: "recusado", detalhe: err.message };
   }
@@ -284,22 +309,22 @@ const cobrarPorWhatsapp = async (
 };
 
 const cobrarPorSms = async (
-  entry: FinancialEntry,
+  alvo: AlvoDaCobranca,
   texto: string
 ): Promise<ResultadoDeCanal> => {
-  if (!entry.contactId || !entry.contact) {
+  if (!alvo.contactId || !alvo.contact) {
     return { ok: false, motivo: "sem_contato" };
   }
 
-  const numero = entry.contact.number;
+  const numero = alvo.contact.number;
 
   if (!numero) return { ok: false, motivo: "sem_numero" };
 
   const r = await SendSmsService({
-    companyId: entry.companyId,
+    companyId: alvo.companyId,
     numero,
     texto,
-    origem: `cobranca do lancamento ${entry.id}`
+    origem: `cobranca — ${alvo.referencia}`
   });
 
   if (r.ok) return { ok: true };
@@ -312,6 +337,56 @@ const cobrarPorSms = async (
   return { ok: false, motivo, detalhe: r.detalhe };
 };
 
+/**
+ * Manda a cobranca pelos canais escolhidos. **A implementacao unica.**
+ *
+ * Ela existe separada do `EnviarCobrancaService` porque a cobranca AVULSA com
+ * o interruptor "lancar no Caixa" desligado nao tem lancamento nenhum para
+ * carregar nem para carimbar — e uma segunda copia do despacho divergiria
+ * justamente no silencio: um caminho respeitaria a janela de 24h e o outro
+ * nao, conforme de onde a pessoa clicou.
+ */
+export const enviarPelosCanais = async ({
+  alvo,
+  texto,
+  canais,
+  whatsappId,
+  userId,
+  template
+}: {
+  alvo: AlvoDaCobranca;
+  texto: string;
+  canais: { whatsapp?: boolean; sms?: boolean };
+  whatsappId?: number | null;
+  userId?: number | null;
+  template?: TemplateDaCobranca | null;
+}): Promise<{
+  whatsapp?: ResultadoDeCanal;
+  sms?: ResultadoDeCanal;
+  ticketId?: number;
+  uuid?: string;
+}> => {
+  const saida: {
+    whatsapp?: ResultadoDeCanal;
+    sms?: ResultadoDeCanal;
+    ticketId?: number;
+    uuid?: string;
+  } = {};
+
+  if (canais.whatsapp) {
+    const r = await cobrarPorWhatsapp(alvo, texto, whatsappId, userId, template);
+    saida.whatsapp = { ok: r.ok, motivo: r.motivo, detalhe: r.detalhe };
+    if (r.ticketId) saida.ticketId = r.ticketId;
+    if (r.uuid) saida.uuid = r.uuid;
+  }
+
+  if (canais.sms) {
+    saida.sms = await cobrarPorSms(alvo, texto);
+  }
+
+  return saida;
+};
+
 const EnviarCobrancaService = async ({
   entryId,
   companyId,
@@ -319,7 +394,8 @@ const EnviarCobrancaService = async ({
   canais,
   mensagem,
   whatsappId,
-  template
+  template,
+  contactId
 }: Request): Promise<ResultadoDaCobranca> => {
   if (!canais?.whatsapp && !canais?.sms) {
     throw new AppError("Escolha ao menos um canal para cobrar.", 400);
@@ -331,9 +407,31 @@ const EnviarCobrancaService = async ({
     throw new AppError("So conta a RECEBER pode ser cobrada.", 400);
   }
 
+  /*
+   * O cliente escolhido no modal e GRAVADO no lancamento, nao usado de
+   * passagem.
+   *
+   * Cobrar sem gravar deixaria o lancamento sem cliente para a proxima vez, e
+   * a pessoa reescolheria o mesmo contato a cada cobranca. O `companyId` entra
+   * na BUSCA do contato: um id solto vincularia ao lancamento o cliente de
+   * outra empresa do CRM.
+   */
+  if (contactId && Number(contactId) !== entry.contactId) {
+    const escolhido = await Contact.findOne({
+      where: { id: contactId, companyId },
+      attributes: ["id", "name", "number"]
+    });
+
+    if (!escolhido) throw new AppError("ERR_NO_CONTACT_FOUND", 404);
+
+    await entry.update({ contactId: escolhido.id });
+    entry.contact = escolhido;
+    entry.contactId = escolhido.id;
+  }
+
   if (!entry.contactId) {
     throw new AppError(
-      "Este lancamento nao tem cliente vinculado. Edite-o e escolha o contato.",
+      "Este lancamento nao tem cliente vinculado. Escolha o contato para poder cobrar.",
       400
     );
   }
@@ -369,20 +467,22 @@ const EnviarCobrancaService = async ({
   if (!texto) throw new AppError("A mensagem da cobranca esta vazia.", 400);
 
   const resultado: ResultadoDaCobranca = {
+    ...(await enviarPelosCanais({
+      alvo: {
+        companyId,
+        contactId: entry.contactId,
+        contact: entry.contact,
+        referencia: `lancamento ${entry.id}`
+      },
+      texto,
+      canais,
+      whatsappId,
+      userId,
+      template
+    })),
     chargeCount: entry.chargeCount || 0,
     lastChargedAt: entry.lastChargedAt || null
   };
-
-  if (canais.whatsapp) {
-    const r = await cobrarPorWhatsapp(entry, texto, whatsappId, userId, template);
-    resultado.whatsapp = { ok: r.ok, motivo: r.motivo, detalhe: r.detalhe };
-    if (r.ticketId) resultado.ticketId = r.ticketId;
-    if (r.uuid) resultado.uuid = r.uuid;
-  }
-
-  if (canais.sms) {
-    resultado.sms = await cobrarPorSms(entry, texto);
-  }
 
   const algumSaiu = Boolean(resultado.whatsapp?.ok || resultado.sms?.ok);
 

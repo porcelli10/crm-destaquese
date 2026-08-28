@@ -1,5 +1,8 @@
 import { Op } from "sequelize";
 
+import AppError from "../../errors/AppError";
+import Company from "../../models/Company";
+import Contact from "../../models/Contact";
 import SmsIntegration from "../../models/SmsIntegration";
 import Whatsapp from "../../models/Whatsapp";
 import { contarSms } from "../../helpers/smsSegments";
@@ -178,54 +181,52 @@ const previaDoWhatsapp = async (
 };
 
 const PreviaDaCobrancaService = async ({
-  entryId,
   companyId,
+  contactId,
   whatsappId,
-  mensagem
+  mensagem,
+  valor,
+  vencimento,
+  descricao
 }: {
-  entryId: number | string;
   companyId: number;
+  contactId: number;
   whatsappId?: number | null;
-  /** texto em edicao; sem ele vale o modelo gravado da empresa */
   mensagem?: string | null;
+  valor?: number | string | null;
+  vencimento?: string | null;
+  descricao?: string | null;
 }) => {
-  const entry = await carregarLancamento(entryId, companyId);
+  const contato = await Contact.findOne({
+    where: { id: contactId, companyId },
+    attributes: ["id", "name", "number"]
+  });
+
+  if (!contato) throw new AppError("ERR_NO_CONTACT_FOUND", 404);
+
+  const empresa = await Company.findByPk(companyId, {
+    attributes: ["id", "name"]
+  });
 
   const modelo = mensagem?.trim()
     ? mensagem
     : await obterMensagemDeCobranca(companyId);
 
   const texto = renderizarCobranca(modelo, {
-    clienteNome: entry.contact?.name,
-    valor: entry.amount,
-    vencimento: entry.dueDate,
-    descricao: entry.description,
-    empresaNome: entry.company?.name
+    clienteNome: contato.name,
+    valor,
+    vencimento,
+    descricao,
+    empresaNome: empresa?.name
   });
 
   const [sms, whatsapp] = await Promise.all([
-    previaDoSms(companyId, entry.contact?.number, texto),
-    previaDoWhatsapp(companyId, entry.contactId || null, whatsappId)
+    previaDoSms(companyId, contato.number, texto),
+    previaDoWhatsapp(companyId, contato.id, whatsappId)
   ]);
 
   return {
-    entry: {
-      id: entry.id,
-      type: entry.type,
-      description: entry.description,
-      amount: entry.amount,
-      dueDate: entry.dueDate,
-      paidAt: entry.paidAt,
-      chargeCount: entry.chargeCount || 0,
-      lastChargedAt: entry.lastChargedAt || null
-    },
-    contato: entry.contact
-      ? {
-          id: entry.contact.id,
-          name: entry.contact.name,
-          number: entry.contact.number
-        }
-      : null,
+    contato: { id: contato.id, name: contato.name, number: contato.number },
     modelo,
     mensagem: texto,
     variaveis: VARIAVEIS_DE_COBRANCA,

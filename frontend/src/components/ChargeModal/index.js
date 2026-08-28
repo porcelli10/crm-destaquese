@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 
+import Autocomplete from "@material-ui/lab/Autocomplete";
 import Box from "@material-ui/core/Box";
 import Button from "@material-ui/core/Button";
 import Checkbox from "@material-ui/core/Checkbox";
@@ -12,9 +13,12 @@ import DialogTitle from "@material-ui/core/DialogTitle";
 import Divider from "@material-ui/core/Divider";
 import FormControl from "@material-ui/core/FormControl";
 import FormControlLabel from "@material-ui/core/FormControlLabel";
+import Grid from "@material-ui/core/Grid";
+import InputAdornment from "@material-ui/core/InputAdornment";
 import InputLabel from "@material-ui/core/InputLabel";
 import MenuItem from "@material-ui/core/MenuItem";
 import Select from "@material-ui/core/Select";
+import Switch from "@material-ui/core/Switch";
 import TextField from "@material-ui/core/TextField";
 import Typography from "@material-ui/core/Typography";
 import { makeStyles } from "@material-ui/core/styles";
@@ -29,16 +33,15 @@ import {
   variaveisEmBranco,
   variaveisParaEnvio,
 } from "../../helpers/variaveisDoTemplate";
+import { hojeISO } from "../../helpers/finance";
 
 const useStyles = makeStyles((theme) => ({
   aviso: {
     borderRadius: 6,
     padding: theme.spacing(1, 1.5),
-    marginBottom: theme.spacing(1),
+    marginTop: theme.spacing(1.5),
     fontSize: 13,
     lineHeight: 1.5,
-  },
-  atencao: {
     background: "rgba(237, 108, 2, 0.12)",
     border: "1px solid rgba(237, 108, 2, 0.4)",
     /*
@@ -47,11 +50,6 @@ const useStyles = makeStyles((theme) => ({
      * CompaniesManager e no Prompts.
      */
     color: "#7A3E00",
-  },
-  erro: {
-    background: "rgba(211, 47, 47, 0.12)",
-    border: "1px solid rgba(211, 47, 47, 0.4)",
-    color: "#7A1414",
   },
   variaveis: { display: "flex", flexWrap: "wrap", gap: 4, marginTop: 6 },
   contagem: {
@@ -88,42 +86,73 @@ const MOTIVO_FALHA = {
 };
 
 /**
- * Cobra uma conta a receber pelo WhatsApp e/ou por SMS.
+ * Cobra um cliente pelo WhatsApp e/ou por SMS.
  *
- * A prévia vem do SERVIDOR e é ela que decide o que a tela oferece: se a
- * janela de 24h está aberta, se o SMS está disponível e quanto ele custa em
- * segmentos. Calcular qualquer uma dessas coisas aqui seria uma segunda régua
- * — e a de SMS erraria caro, porque um único acento derruba o segmento de 160
- * para 70 caracteres e a conta chega dobrada sem nada na tela avisando.
+ * **Um componente, dois modos**, e não dois componentes:
+ *
+ * | | |
+ * |---|---|
+ * | `entry` | cobra uma conta a receber que já existe (linha do Caixa) |
+ * | sem `entry` | cobrança avulsa — do menu da conversa ou do cabeçalho do Caixa |
+ *
+ * A parte que decide o envio é a mesma nos dois: canais, janela de 24h,
+ * template, contagem de SMS. Duas telas divergiriam justamente aí — uma
+ * respeitaria a janela e a outra não, conforme de onde a pessoa clicou.
+ *
+ * A prévia vem do SERVIDOR e é **dirigida pelo contato**: janela e descadastro
+ * são dele, não do lançamento. Por isso trocar o cliente refaz a prévia.
  */
-const ChargeModal = ({ open, onClose, entry, onCharged }) => {
+const ChargeModal = ({ open, onClose, entry, contact, onCharged }) => {
   const classes = useStyles();
+
+  const avulso = !entry?.id;
 
   const [previa, setPrevia] = useState(null);
   const [carregando, setCarregando] = useState(false);
   const [enviando, setEnviando] = useState(false);
+
+  const [contato, setContato] = useState(null);
+  const [buscaContato, setBuscaContato] = useState("");
+  const [contatos, setContatos] = useState([]);
+  const [buscandoContato, setBuscandoContato] = useState(false);
 
   const [texto, setTexto] = useState("");
   const [porWhatsapp, setPorWhatsapp] = useState(true);
   const [porSms, setPorSms] = useState(false);
   const [whatsappId, setWhatsappId] = useState("");
 
+  // Só no modo avulso; no modo lançamento estes vêm da linha.
+  const [valor, setValor] = useState("");
+  const [vencimento, setVencimento] = useState(hojeISO());
+  const [descricao, setDescricao] = useState("");
+  const [lancarNoCaixa, setLancarNoCaixa] = useState(true);
+
   const [templates, setTemplates] = useState([]);
   const [templateNome, setTemplateNome] = useState("");
   const [variaveis, setVariaveis] = useState({});
 
-  const entryId = entry?.id;
+  const contatoId = contato?.id || null;
+
+  /*
+   * O que descreve a dívida. No modo lançamento sai da linha do Caixa, que a
+   * tela já tem — não custa requisição; no avulso, do formulário.
+   */
+  const dados = avulso
+    ? { valor, vencimento, descricao }
+    : {
+        valor: entry?.amount,
+        vencimento: entry?.dueDate,
+        descricao: entry?.description,
+      };
 
   const carregarPrevia = useCallback(
-    async (mensagem, conexao) => {
-      if (!entryId) return;
+    async (params) => {
+      if (!params.contactId) {
+        setPrevia(null);
+        return null;
+      }
       try {
-        const { data } = await api.get(`/finance/${entryId}/charge`, {
-          params: {
-            ...(mensagem ? { mensagem } : {}),
-            ...(conexao ? { whatsappId: conexao } : {}),
-          },
-        });
+        const { data } = await api.get("/finance/charge-preview", { params });
         setPrevia(data);
         return data;
       } catch (err) {
@@ -131,21 +160,41 @@ const ChargeModal = ({ open, onClose, entry, onCharged }) => {
         return null;
       }
     },
-    [entryId]
+    []
   );
 
-  // Abertura: busca a prévia e semeia o texto com o modelo da empresa.
+  // Abertura: zera tudo e semeia com o que já se sabe.
   useEffect(() => {
-    if (!open || !entryId) return;
+    if (!open) return;
 
     setEnviando(false);
     setTemplateNome("");
     setVariaveis({});
     setTemplates([]);
-    setCarregando(true);
+    setPrevia(null);
+    setTexto("");
+    setWhatsappId("");
+    setBuscaContato("");
+    setContatos([]);
 
+    const inicial = entry?.contact || contact || null;
+    setContato(inicial);
+
+    if (avulso) {
+      setValor("");
+      setVencimento(hojeISO());
+      setDescricao("");
+      setLancarNoCaixa(true);
+    }
+
+    if (!inicial) return;
+
+    setCarregando(true);
     (async () => {
-      const data = await carregarPrevia();
+      const data = await carregarPrevia({
+        contactId: inicial.id,
+        ...(avulso ? {} : { valor: entry?.amount, vencimento: entry?.dueDate, descricao: entry?.description }),
+      });
       if (data) {
         setTexto(data.mensagem || "");
         setPorWhatsapp(data.whatsapp?.disponivel !== false);
@@ -154,37 +203,65 @@ const ChargeModal = ({ open, onClose, entry, onCharged }) => {
       }
       setCarregando(false);
     })();
-  }, [open, entryId, carregarPrevia]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, entry?.id, contact?.id]);
 
   /*
-   * O texto muda: repergunta ao servidor.
+   * Busca de contatos: três letras e meio segundo, a mesma régua do
+   * NewTicketModal. Menos que isso devolve a base inteira a cada tecla.
+   */
+  useEffect(() => {
+    if (!open || buscaContato.length < 3) return undefined;
+
+    setBuscandoContato(true);
+    const t = setTimeout(async () => {
+      try {
+        const { data } = await api.get("contacts", {
+          params: { searchParam: buscaContato },
+        });
+        setContatos(data.contacts || []);
+      } catch (err) {
+        toastError(err);
+      } finally {
+        setBuscandoContato(false);
+      }
+    }, 500);
+
+    return () => clearTimeout(t);
+  }, [buscaContato, open]);
+
+  /*
+   * Repergunta ao servidor quando o texto, o contato ou a conexão mudam.
    *
    * É o servidor quem conta os segmentos do SMS — o mesmo código que cobra. Um
    * contador próprio aqui divergiria, e a divergência apareceria como "a tela
-   * disse 1 SMS e vieram 2 na fatura". Meio segundo de espera, para não pedir
-   * a cada tecla.
+   * disse 1 SMS e vieram 2 na fatura". E a janela de 24h é do CONTATO: trocar
+   * o cliente muda se dá para mandar texto livre.
    */
   useEffect(() => {
-    if (!open || !entryId || carregando) return undefined;
+    if (!open || carregando || !contatoId) return undefined;
 
-    const t = setTimeout(() => carregarPrevia(texto, whatsappId), 500);
+    const t = setTimeout(() => {
+      carregarPrevia({
+        contactId: contatoId,
+        mensagem: texto || undefined,
+        whatsappId: whatsappId || undefined,
+        valor: dados.valor ?? undefined,
+        vencimento: dados.vencimento || undefined,
+        descricao: dados.descricao || undefined,
+      });
+    }, 500);
+
     return () => clearTimeout(t);
-  }, [texto, whatsappId, open, entryId, carregando, carregarPrevia]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [texto, whatsappId, contatoId, open, carregando, dados.valor, dados.vencimento, dados.descricao]);
 
-  /*
-   * Os dois valores saem para variáveis ANTES do array de dependências:
-   * `previa?.whatsapp?.conexaoId` ali não é checável estaticamente e o lint
-   * avisa — a mesma armadilha já anotada no KanbanChatDrawer, na Agenda e no
-   * TicketsManagerTabs, onde ela virou laço infinito de requisições.
-   */
   const conexaoDaPrevia = previa?.whatsapp?.conexaoId || null;
   const janelaExigeTemplate = Boolean(previa?.whatsapp?.precisaTemplate);
 
   // Janela fechada: só sai template, então a lista aprovada é carregada.
   useEffect(() => {
-    if (!open || !porWhatsapp || !janelaExigeTemplate || !conexaoDaPrevia) {
-      return;
-    }
+    if (!open || !porWhatsapp || !janelaExigeTemplate || !conexaoDaPrevia) return;
 
     (async () => {
       try {
@@ -207,44 +284,69 @@ const ChargeModal = ({ open, onClose, entry, onCharged }) => {
     ? variaveisEmBranco(template, variaveis).length > 0
     : false;
 
+  /*
+   * Lançar no Caixa exige valor: uma conta a receber de R$ 0 não diz nada a
+   * ninguém e ainda entra no total como se fosse dívida. Só mandar a mensagem
+   * não exige — "você tem um valor em aberto" é cobrança legítima quando o
+   * número já foi combinado na conversa.
+   */
+  const faltaValor = avulso && lancarNoCaixa && !Number(String(valor).replace(",", "."));
+
   const podeEnviar =
     !enviando &&
     !carregando &&
+    Boolean(contato) &&
     (porWhatsapp || porSms) &&
     Boolean(texto.trim()) &&
+    !faltaValor &&
     (!precisaTemplate || (Boolean(template) && !faltamVariaveis));
 
   const enviar = async () => {
     setEnviando(true);
-    try {
-      const { data } = await api.post(`/finance/${entryId}/charge`, {
-        canais: { whatsapp: porWhatsapp, sms: porSms },
-        mensagem: texto,
-        whatsappId: whatsappId || undefined,
-        template:
-          precisaTemplate && template
-            ? {
-                name: template.name,
-                languageCode: template.language,
-                /*
-                 * `processedText` + `manualVariables`, nunca um previewBody
-                 * pronto: quem troca os {{n}} e monta os parâmetros da Meta é
-                 * o backend, num lugar só. A Meta casa parâmetro por POSIÇÃO,
-                 * e uma segunda montagem aqui divergiria justamente na ordem —
-                 * o cliente receberia o valor certo no lugar errado, sem erro
-                 * nenhum.
-                 */
-                processedText: corpoDoTemplate(template),
-                manualVariables: variaveisParaEnvio(template, variaveis),
-              }
-            : undefined,
-      });
 
-      /*
-       * O resultado é POR CANAL, e a tela conta os dois. Um "cobrança enviada"
-       * genérico depois de o WhatsApp ter sido recusado faria o lojista
-       * acreditar que o cliente recebeu.
-       */
+    const comum = {
+      canais: { whatsapp: porWhatsapp, sms: porSms },
+      mensagem: texto,
+      whatsappId: whatsappId || undefined,
+      template:
+        precisaTemplate && template
+          ? {
+              name: template.name,
+              languageCode: template.language,
+              /*
+               * `processedText` + `manualVariables`, nunca um previewBody
+               * pronto: quem troca os {{n}} e monta os parâmetros da Meta é o
+               * backend, num lugar só. A Meta casa parâmetro por POSIÇÃO, e uma
+               * segunda montagem aqui divergiria justamente na ordem — o
+               * cliente receberia o valor certo no lugar errado.
+               */
+              processedText: corpoDoTemplate(template),
+              manualVariables: variaveisParaEnvio(template, variaveis),
+            }
+          : undefined,
+    };
+
+    try {
+      const { data } = avulso
+        ? await api.post("/finance/charge", {
+            ...comum,
+            contactId: contato.id,
+            lancarNoCaixa,
+            valor,
+            vencimento,
+            descricao,
+          })
+        : await api.post(`/finance/${entry.id}/charge`, {
+            ...comum,
+            /*
+             * Grava o cliente no lançamento, não usa de passagem: sem isso a
+             * pessoa reescolheria o mesmo contato a cada cobrança. Medido em
+             * 28/08, ZERO dos 127 lançamentos tinham contato — então este é o
+             * caminho normal, não a exceção.
+             */
+            contactId: contato.id,
+          });
+
       const ok = [];
       const falhou = [];
 
@@ -253,9 +355,7 @@ const ChargeModal = ({ open, onClose, entry, onCharged }) => {
         else
           falhou.push(
             `WhatsApp: ${
-              data.whatsapp.detalhe ||
-              MOTIVO_FALHA[data.whatsapp.motivo] ||
-              "falhou"
+              data.whatsapp.detalhe || MOTIVO_FALHA[data.whatsapp.motivo] || "falhou"
             }`
           );
       }
@@ -268,6 +368,11 @@ const ChargeModal = ({ open, onClose, entry, onCharged }) => {
           );
       }
 
+      /*
+       * O resultado é POR CANAL, e a tela conta os dois. Um "cobrança enviada"
+       * genérico depois de o WhatsApp ter sido recusado faria o lojista
+       * acreditar que o cliente recebeu.
+       */
       if (ok.length) toast.success(`Cobrança enviada por ${ok.join(" e ")}.`);
       falhou.forEach((f) => toast.error(f));
 
@@ -288,32 +393,136 @@ const ChargeModal = ({ open, onClose, entry, onCharged }) => {
 
   return (
     <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth>
-      <DialogTitle>Cobrar {previa?.contato?.name || "cliente"}</DialogTitle>
+      <DialogTitle>
+        {contato?.name ? `Cobrar ${contato.name}` : "Cobrar cliente"}
+      </DialogTitle>
 
       <DialogContent dividers>
-        {carregando && (
+        {/*
+          * O seletor de cliente aparece SEMPRE, inclusive no modo lançamento:
+          * é ele que destrava a conta a receber que nasceu sem contato — e são
+          * todas — sem obrigar a fechar, abrir o Editar, salvar e voltar.
+          */}
+        <Autocomplete
+          options={contatos}
+          value={contato}
+          loading={buscandoContato}
+          getOptionLabel={(o) => {
+            if (!o) return "";
+            if (o.name && o.number) return `${o.name} — ${o.number}`;
+            return o.name || o.number || "";
+          }}
+          getOptionSelected={(o, v) => o?.id === v?.id}
+          onChange={(_, valorNovo) => setContato(valorNovo)}
+          onInputChange={(_, t) => setBuscaContato(t)}
+          noOptionsText={
+            buscaContato.length < 3
+              ? "Digite ao menos 3 letras"
+              : "Nenhum contato encontrado"
+          }
+          renderInput={(params) => (
+            <TextField
+              {...params}
+              label="Cliente"
+              variant="outlined"
+              margin="dense"
+              InputProps={{
+                ...params.InputProps,
+                endAdornment: (
+                  <>
+                    {buscandoContato ? <CircularProgress size={18} /> : null}
+                    {params.InputProps.endAdornment}
+                  </>
+                ),
+              }}
+            />
+          )}
+        />
+
+        {avulso && (
+          <Grid container spacing={1}>
+            <Grid item xs={12} sm={4}>
+              <TextField
+                label="Valor"
+                value={valor}
+                onChange={(e) => setValor(e.target.value)}
+                variant="outlined"
+                margin="dense"
+                fullWidth
+                InputProps={{
+                  startAdornment: (
+                    <InputAdornment position="start">R$</InputAdornment>
+                  ),
+                }}
+              />
+            </Grid>
+            <Grid item xs={12} sm={4}>
+              <TextField
+                label="Vencimento"
+                type="date"
+                value={vencimento}
+                onChange={(e) => setVencimento(e.target.value)}
+                variant="outlined"
+                margin="dense"
+                fullWidth
+                InputLabelProps={{ shrink: true }}
+              />
+            </Grid>
+            <Grid item xs={12} sm={4}>
+              <TextField
+                label="Referente a"
+                value={descricao}
+                onChange={(e) => setDescricao(e.target.value)}
+                variant="outlined"
+                margin="dense"
+                fullWidth
+              />
+            </Grid>
+            <Grid item xs={12}>
+              <FormControlLabel
+                control={
+                  <Switch
+                    checked={lancarNoCaixa}
+                    color="primary"
+                    onChange={(e) => setLancarNoCaixa(e.target.checked)}
+                  />
+                }
+                label="Lançar no Caixa como conta a receber"
+              />
+              <Typography variant="caption" color="textSecondary" component="p">
+                {lancarNoCaixa
+                  ? "A dívida entra no total “A receber” e aparece como vencida no prazo."
+                  : "Só a mensagem: nada é gravado no Caixa e não dá para saber depois quem foi cobrado."}
+              </Typography>
+            </Grid>
+          </Grid>
+        )}
+
+        {!avulso && entry && (
+          <Typography variant="body2" color="textSecondary">
+            {entry.description}
+            {entry.chargeCount > 0 && ` · já cobrado ${entry.chargeCount}x`}
+          </Typography>
+        )}
+
+        {!contato && (
+          <Typography
+            variant="body2"
+            color="textSecondary"
+            style={{ marginTop: 12 }}
+          >
+            Escolha o cliente para ver por onde dá para cobrar.
+          </Typography>
+        )}
+
+        {contato && carregando && (
           <Box display="flex" justifyContent="center" p={3}>
             <CircularProgress size={24} />
           </Box>
         )}
 
-        {!carregando && previa && (
+        {contato && !carregando && previa && (
           <>
-            <Typography variant="body2" color="textSecondary" gutterBottom>
-              {previa.entry.description} — vence em{" "}
-              {previa.entry.dueDate
-                ? previa.entry.dueDate.split("-").reverse().join("/")
-                : "a combinar"}
-              {previa.entry.chargeCount > 0 &&
-                ` · já cobrado ${previa.entry.chargeCount}x`}
-            </Typography>
-
-            {previa.contato?.number && (
-              <Typography variant="caption" color="textSecondary">
-                {previa.contato.number}
-              </Typography>
-            )}
-
             <Box mt={1.5} mb={1}>
               <FormControlLabel
                 control={
@@ -409,7 +618,7 @@ const ChargeModal = ({ open, onClose, entry, onCharged }) => {
             {precisaTemplate && (
               <Box mt={2}>
                 <Divider />
-                <div className={`${classes.aviso} ${classes.atencao}`} style={{ marginTop: 12 }}>
+                <div className={classes.aviso}>
                   <b>A janela de 24h está fechada.</b> Este cliente não escreve
                   para a loja há mais de um dia, então a Meta só aceita
                   <b> template aprovado</b> — o texto acima não sairia pelo

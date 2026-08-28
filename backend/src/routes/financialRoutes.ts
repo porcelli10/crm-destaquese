@@ -28,11 +28,21 @@ financialRoutes.put(
   isAuth,
   FinancialController.updateChargeSettings
 );
+/*
+ * Cobranca AVULSA — sem lancamento previo. Nome fixo, entao vem antes das de
+ * ":id" pela mesma razao de "charge-settings".
+ */
 financialRoutes.get(
-  "/finance/:id/charge",
+  "/finance/charge-preview",
   isAuth,
   FinancialController.chargePreview
 );
+financialRoutes.post(
+  "/finance/charge",
+  isAuth,
+  FinancialController.standaloneCharge
+);
+
 financialRoutes.post("/finance/:id/charge", isAuth, FinancialController.charge);
 
 financialRoutes.get("/finance", isAuth, FinancialController.index);

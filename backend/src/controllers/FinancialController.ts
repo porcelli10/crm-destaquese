@@ -12,6 +12,7 @@ import {
 import DreService from "../services/FinancialServices/DreService";
 import EnviarCobrancaService from "../services/FinancialServices/EnviarCobrancaService";
 import PreviaDaCobrancaService from "../services/FinancialServices/PreviaDaCobrancaService";
+import EnviarCobrancaAvulsaService from "../services/FinancialServices/EnviarCobrancaAvulsaService";
 import {
   obterMensagemDeCobranca,
   salvarMensagemDeCobranca,
@@ -116,28 +117,6 @@ export const dre = async (req: Request, res: Response): Promise<Response> => {
 };
 
 /**
- * Previa da cobranca: o que a tela precisa saber antes de alguem clicar.
- * GET /finance/:id/charge
- */
-export const chargePreview = async (
-  req: Request,
-  res: Response
-): Promise<Response> => {
-  const { companyId } = req.user;
-  const { id } = req.params;
-  const { whatsappId, mensagem } = req.query as any;
-
-  const previa = await PreviaDaCobrancaService({
-    entryId: id,
-    companyId,
-    whatsappId: whatsappId ? Number(whatsappId) : null,
-    mensagem: mensagem || null
-  });
-
-  return res.json(previa);
-};
-
-/**
  * Cobra o lancamento pelos canais escolhidos.
  * POST /finance/:id/charge
  */
@@ -194,4 +173,75 @@ export const updateChargeSettings = async (
   );
 
   return res.json({ mensagem, padrao: MENSAGEM_PADRAO, variaveis: VARIAVEIS_DE_COBRANCA });
+};
+
+/**
+ * A previa da cobranca, dirigida pelo contato. Serve os dois caminhos: a linha
+ * do Caixa e a cobranca avulsa.
+ * GET /finance/charge-preview
+ */
+export const chargePreview = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  const { companyId } = req.user;
+  const { contactId, whatsappId, mensagem, valor, vencimento, descricao } =
+    req.query as any;
+
+  if (!contactId) throw new AppError("Escolha o cliente a cobrar.", 400);
+
+  const previa = await PreviaDaCobrancaService({
+    companyId,
+    contactId: Number(contactId),
+    whatsappId: whatsappId ? Number(whatsappId) : null,
+    mensagem: mensagem || null,
+    valor: valor ?? null,
+    vencimento: vencimento || null,
+    descricao: descricao || null
+  });
+
+  return res.json(previa);
+};
+
+/**
+ * Cobra um cliente sem lancamento previo.
+ * POST /finance/charge
+ */
+export const standaloneCharge = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  const { companyId, id: userId } = req.user;
+  const {
+    contactId,
+    canais,
+    mensagem,
+    whatsappId,
+    template,
+    lancarNoCaixa,
+    valor,
+    vencimento,
+    descricao
+  } = req.body;
+
+  const resultado = await EnviarCobrancaAvulsaService({
+    companyId,
+    userId: Number(userId),
+    contactId: Number(contactId),
+    canais: canais || {},
+    mensagem,
+    whatsappId: whatsappId ? Number(whatsappId) : null,
+    template: template || null,
+    /*
+     * Ausente vale LIGADO: um cliente antigo que nao conheca o campo nao pode
+     * deixar de registrar a divida no Caixa em silencio. So o `false` explicito
+     * desliga — mesma regua do `assignmentAlert` e do `closeReasonRequired`.
+     */
+    lancarNoCaixa: lancarNoCaixa !== false,
+    valor,
+    vencimento,
+    descricao
+  });
+
+  return res.json(resultado);
 };

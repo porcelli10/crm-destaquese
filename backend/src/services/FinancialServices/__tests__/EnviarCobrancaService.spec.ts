@@ -14,7 +14,10 @@ jest.mock("../../../models/Message", () => ({
   __esModule: true,
   default: { findOne: jest.fn() }
 }));
-jest.mock("../../../models/Contact", () => ({ __esModule: true, default: {} }));
+jest.mock("../../../models/Contact", () => ({
+  __esModule: true,
+  default: { findOne: jest.fn() }
+}));
 jest.mock("../../../models/Company", () => ({ __esModule: true, default: {} }));
 jest.mock("../../../utils/logger", () => ({
   logger: { info: jest.fn(), warn: jest.fn(), error: jest.fn() }
@@ -52,6 +55,7 @@ jest.mock("../CobrancaSettingsService", () => ({
 import EnviarCobrancaService from "../EnviarCobrancaService";
 import AppError from "../../../errors/AppError";
 import FinancialEntry from "../../../models/FinancialEntry";
+import Contact from "../../../models/Contact";
 import Message from "../../../models/Message";
 import Ticket from "../../../models/Ticket";
 import Whatsapp from "../../../models/Whatsapp";
@@ -124,6 +128,11 @@ beforeEach(() => {
     createdAt: new Date(Date.now() - 60 * 60 * 1000)
   });
   mock(SendSmsService).mockResolvedValue({ ok: true, segmentos: 1 });
+  mock(Contact.findOne).mockResolvedValue({
+    id: 42,
+    name: "Maria Souza",
+    number: "5511911112222"
+  });
   /*
    * `clearMocks` do jest.config zera as CHAMADAS, nao a implementacao: sem
    * repor aqui, o mockRejectedValue de um teste vaza para o proximo e o
@@ -465,5 +474,88 @@ describe("o texto e renderizado no servidor", () => {
       })
     );
     expect(e).toBeInstanceOf(AppError);
+  });
+});
+
+describe("escolher o cliente pelo proprio modal", () => {
+  it("GRAVA o contato no lancamento, nao usa de passagem", async () => {
+    /*
+     * Cobrar sem gravar deixaria o lancamento sem cliente para a proxima vez, e
+     * a pessoa reescolheria o mesmo contato a cada cobranca. Medido em 28/08:
+     * ZERO dos 127 lancamentos tinham contato, entao este e o caminho normal.
+     */
+    const entry = lancamento({ contactId: null, contact: null });
+    mock(FinancialEntry.findOne).mockResolvedValue(entry);
+
+    await EnviarCobrancaService({
+      entryId: 113,
+      companyId: EMPRESA,
+      canais: CANAIS,
+      mensagem: "oi",
+      contactId: 42
+    });
+
+    expect(entry.update).toHaveBeenCalledWith({ contactId: 42 });
+    expect(SendWhatsAppMessage).toHaveBeenCalled();
+  });
+
+  it("o companyId entra na BUSCA do contato escolhido", async () => {
+    // Um id solto vincularia ao lancamento o cliente de outra empresa do CRM.
+    mock(FinancialEntry.findOne).mockResolvedValue(
+      lancamento({ contactId: null, contact: null })
+    );
+
+    await EnviarCobrancaService({
+      entryId: 113,
+      companyId: EMPRESA,
+      canais: CANAIS,
+      mensagem: "oi",
+      contactId: 42
+    });
+
+    expect(mock(Contact.findOne).mock.calls[0][0].where).toEqual({
+      id: 42,
+      companyId: EMPRESA
+    });
+  });
+
+  it("contato de outra empresa e recusado", async () => {
+    mock(Contact.findOne).mockResolvedValue(null);
+    mock(FinancialEntry.findOne).mockResolvedValue(
+      lancamento({ contactId: null, contact: null })
+    );
+
+    const e = await capturar(
+      EnviarCobrancaService({
+        entryId: 113,
+        companyId: EMPRESA,
+        canais: CANAIS,
+        mensagem: "oi",
+        contactId: 42
+      })
+    );
+
+    expect(e).toBeInstanceOf(AppError);
+    expect(SendWhatsAppMessage).not.toHaveBeenCalled();
+  });
+
+  it("mandar o MESMO contato nao regrava o lancamento", async () => {
+    // Escrita a toa a cada cobranca, e um UPDATE que mexeria no updatedAt do
+    // lancamento sem nada ter mudado.
+    const entry = lancamento();
+    mock(FinancialEntry.findOne).mockResolvedValue(entry);
+
+    await EnviarCobrancaService({
+      entryId: 113,
+      companyId: EMPRESA,
+      canais: CANAIS,
+      mensagem: "oi",
+      contactId: 9
+    });
+
+    expect(Contact.findOne).not.toHaveBeenCalled();
+    // o unico update e o do carimbo
+    expect(entry.update).toHaveBeenCalledTimes(1);
+    expect(entry.update.mock.calls[0][0]).toHaveProperty("chargeCount");
   });
 });

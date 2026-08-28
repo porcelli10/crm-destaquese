@@ -6572,18 +6572,88 @@ O custo usa `avgCost` e cai para `costPrice` quando não há compra registrada.
 
 ## Cobrar pelo WhatsApp e por SMS (2026-08-28)
 
-Botão **Cobrar** na linha da conta a receber, na tela `/finance` (Caixa). Abre
-`components/ChargeModal`: escolhe os canais, mostra a mensagem já preenchida e
-manda. O disparo é **manual, uma cobrança de cada vez** — decisão do Fabio;
-régua automática fica para depois, e as colunas novas existem para ela.
+`components/ChargeModal`: escolhe o cliente e os canais, mostra a mensagem já
+preenchida e manda. O disparo é **manual, uma cobrança de cada vez** — decisão
+do Fabio; régua automática fica para depois, e as colunas novas existem para
+ela.
 
-- Núcleo: `services/FinancialServices/EnviarCobrancaService.ts`.
-- Prévia: `PreviaDaCobrancaService.ts` → `GET /finance/:id/charge`.
-- Envio: `POST /finance/:id/charge`.
+**São TRÊS portas de entrada, e o mesmo modal atende as três:**
+
+| Onde | O que muda |
+|---|---|
+| Linha da conta a receber, no Caixa | valor, vencimento e descrição vêm do lançamento |
+| Botão **Cobrar** no cabeçalho do Caixa | avulsa: escolhe cliente e valor na hora |
+| Item **Cobrar cliente** no menu ⋮ da conversa | avulsa, com o contato já preenchido |
+
+- Núcleo: `services/FinancialServices/EnviarCobrancaService.ts` (com lançamento)
+  e `EnviarCobrancaAvulsaService.ts` (sem).
+- Despacho pelos canais: `enviarPelosCanais`, a implementação única que os dois
+  usam.
+- Prévia: `PreviaDaCobrancaService.ts` → `GET /finance/charge-preview`.
+- Envio: `POST /finance/:id/charge` e `POST /finance/charge`.
 - Texto por empresa: `CobrancaSettingsService` (`Settings.financeChargeMessage`),
   `GET|PUT /finance/charge-settings` (gravar é só admin).
 - Regras puras: `helpers/mensagemDeCobranca.ts`.
 - Colunas `FinancialEntries.lastChargedAt` e `chargeCount`.
+
+### A cobrança nasce na CONVERSA, não no Caixa
+
+Foi a correção de rumo do Fabio no mesmo dia: exigir que o lançamento existisse
+antes tornava o recurso inútil no momento em que ele é usado. O valor é
+combinado no atendimento ("fica 120, pode ser sexta?"), e quem está ali não vai
+trocar de tela, criar a conta a receber e voltar — vai mandar pelo WhatsApp
+pessoal, e o Caixa nunca fica sabendo. É o mesmo buraco que o "Novo
+compromisso" da Agenda veio fechar: o agente de IA escrevia na agenda e a
+equipe não tinha por onde.
+
+De quebra, cobrar de dentro da conversa é o único caminho em que **a janela de
+24h costuma estar ABERTA** — sai texto livre, sem depender de template
+aprovado.
+
+### O interruptor "lançar no Caixa" nasce LIGADO
+
+A cobrança avulsa **cria a conta a receber** por padrão e delega ao
+`EnviarCobrancaService` — carimbo, trava de cliente e janela vêm de graça, sem
+uma segunda cópia do envio. Desligado, é só a mensagem: nada entra no total "A
+receber", nada aparece como vencido, e não há onde guardar quantas vezes se
+cobrou (o retorno diz `chargeCount: 0`, em vez de afirmar um histórico que não
+existe em lugar nenhum).
+
+- **Lançar exige valor**; só mandar a mensagem, não. "Você tem um valor em
+  aberto" é cobrança legítima quando o número já foi combinado na conversa, mas
+  uma conta a receber de R$ 0 não diz nada a ninguém e ainda entra no total.
+- **O lançamento FICA mesmo quando nada saiu.** Apagá-lo na falha perderia a
+  dívida que a pessoa acabou de registrar por causa de uma janela de 24h
+  fechada, e ela digitaria tudo de novo. O que não sobe é o carimbo.
+- **Nasce em aberto** (`paidAt: null`) — o oposto do recebível da O.S., que
+  nasce pago porque no balcão a retirada e o pagamento são o mesmo ato.
+- **Ausente vale LIGADO** no controller: um cliente antigo que não conheça o
+  campo não pode deixar de registrar a dívida em silêncio. Mesma régua do
+  `assignmentAlert` e do `closeReasonRequired`.
+
+### O cliente é escolhido DENTRO do modal, e é gravado
+
+O seletor de contato aparece nas três portas, inclusive na linha do Caixa — é
+ele que destrava o lançamento que nasceu sem cliente, e **são todos**. Sem isso
+a pessoa teria de fechar o modal, abrir o Editar, salvar e voltar.
+
+O contato escolhido é **gravado no lançamento**, não usado de passagem: cobrar
+sem gravar faria reescolher o mesmo cliente a cada cobrança. O `companyId` entra
+na BUSCA do contato — um id solto vincularia ao lançamento o cliente de outra
+empresa do CRM. Mandar o mesmo contato que já está lá não regrava nada.
+
+### A prévia é UMA, e é dirigida pelo CONTATO
+
+Ela nasceu escopada num `FinancialEntry` e isso deixou de servir quando o
+cliente virou escolhível dentro do modal: **janela de 24h e descadastro de SMS
+são do contato**, não do lançamento, então a prévia tem de ser refeita a cada
+troca. Manter as duas — uma por lançamento, outra por contato — daria duas
+respostas para a mesma pergunta, e elas divergiriam no dia em que uma ganhasse
+uma condição nova. `GET /finance/:id/charge` foi removida por isso.
+
+Valor, vencimento e descrição vêm de quem chama: da linha do Caixa quando há
+lançamento (a tela já os tem, sem custar requisição), do formulário quando é
+avulsa.
 
 ### NÃO existe link de pagamento, e isso é escolha
 
@@ -6711,8 +6781,12 @@ o que uma pessoa já mandou à mão.
   armadilha do `periodoDoRelatorio`.
 - **Atraso nunca é negativo.** O que ainda não venceu tem atraso ZERO; "-3 dias
   em atraso" diria o oposto, e a frase sai para o cliente exatamente assim.
-- **Só conta a RECEBER em aberto tem o botão.** Cobrar o que já foi pago manda
-  o cliente pagar duas vezes, e despesa é dívida da loja com o fornecedor.
+- **Só conta a RECEBER em aberto tem o botão na linha.** Cobrar o que já foi
+  pago manda o cliente pagar duas vezes, e despesa é dívida da loja com o
+  fornecedor. No menu ⋮ da conversa, ao contrário, **Cobrar vale em qualquer
+  situação, inclusive no atendimento encerrado**: a dívida não some quando o
+  atendimento fecha, e é justamente na conversa antiga que alguém vai atrás do
+  valor em aberto. Mesma régua do exportar PDF.
 - **Mais de uma conexão pede escolha.** A Ritech (empresa 21) é a única com duas
   — Varejo e Atacado —, e cobrar pelo número errado manda o cliente responder
   para a loja errada. Nas outras 15 a única conexão é escolhida sozinha.
@@ -6730,8 +6804,9 @@ Elas já divergiam: **só o controller conhecia a lista de canais com template**
 então uma automação apontada para uma conexão `uazapi` caía no sender oficial e
 falhava com erro de token, longe da causa. A cobrança seria a terceira cópia.
 
-37 testes em `helpers/__tests__/mensagemDeCobranca.spec.ts` (17) e
-`services/FinancialServices/__tests__/EnviarCobrancaService.spec.ts` (20).
+54 testes em `helpers/__tests__/mensagemDeCobranca.spec.ts` (17),
+`services/FinancialServices/__tests__/EnviarCobrancaService.spec.ts` (24) e
+`__tests__/EnviarCobrancaAvulsaService.spec.ts` (13).
 
 ---
 

@@ -15,6 +15,7 @@ import { AuthContext } from "../../context/Auth/AuthContext";
 import ScheduleModal from "../ScheduleModal";
 import ServiceOrderModal from "../ServiceOrderModal";
 import ExportarConversaModal from "../ExportarConversaModal";
+import ChargeModal from "../ChargeModal";
 
 const TicketOptionsMenu = ({ ticket, menuOpen, handleClose, anchorEl }) => {
 	const [confirmationOpen, setConfirmationOpen] = useState(false);
@@ -27,6 +28,7 @@ const TicketOptionsMenu = ({ ticket, menuOpen, handleClose, anchorEl }) => {
 	const [scheduleModalOpen, setScheduleModalOpen] = useState(false);
 	const [contactId, setContactId] = useState(null);
 	const [serviceOrderModalOpen, setServiceOrderModalOpen] = useState(false);
+	const [cobrarOpen, setCobrarOpen] = useState(false);
 
 	useEffect(() => {
 		return () => {
@@ -97,6 +99,11 @@ const TicketOptionsMenu = ({ ticket, menuOpen, handleClose, anchorEl }) => {
 		setServiceOrderModalOpen(true);
 	}
 
+	const handleOpenCobrar = () => {
+		handleClose();
+		setCobrarOpen(true);
+	};
+
 	return (
 		<>
 			<Menu
@@ -152,6 +159,18 @@ const TicketOptionsMenu = ({ ticket, menuOpen, handleClose, anchorEl }) => {
 				<MenuItem onClick={handleOpenServiceOrderModal}>
 					Gerar ordem de serviço
 				</MenuItem>
+				{/*
+				  * Cobrar vale em QUALQUER situação, inclusive no encerrado: a
+				  * dívida não some quando o atendimento fecha, e é justamente
+				  * na conversa antiga que alguém vai atrás do valor em aberto.
+				  * Mesma régua do exportar PDF.
+				  *
+				  * E é aqui que a cobrança costuma nascer — no meio da conversa
+				  * em que o valor foi combinado. Obrigar a ir ao Caixa criar o
+				  * lançamento antes faria a mensagem sair pelo WhatsApp pessoal
+				  * e nunca chegar ao Caixa.
+				  */}
+				<MenuItem onClick={handleOpenCobrar}>Cobrar cliente</MenuItem>
 				<Can
 					role={user.profile}
 					perform="ticket-options:deleteTicket"
@@ -191,6 +210,16 @@ const TicketOptionsMenu = ({ ticket, menuOpen, handleClose, anchorEl }) => {
 				contactId={contactId}
 				contactName={ticket.contact?.name}
 				ticketId={ticket.id}
+			/>
+			{/*
+			  * O contato do ticket vai pré-selecionado: quem abriu o menu já
+			  * está falando com ele, e obrigar a procurá-lo de novo num campo
+			  * de busca seria trabalho para nada.
+			  */}
+			<ChargeModal
+				open={cobrarOpen}
+				onClose={() => setCobrarOpen(false)}
+				contact={ticket.contact}
 			/>
 			<ServiceOrderModal
 				open={serviceOrderModalOpen}

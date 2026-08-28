@@ -116,6 +116,7 @@ const Finance = () => {
   const [editando, setEditando] = useState(null);
   const [excluindo, setExcluindo] = useState(null);
   const [cobrando, setCobrando] = useState(null);
+  const [cobrancaAvulsa, setCobrancaAvulsa] = useState(false);
   const [modeloAberto, setModeloAberto] = useState(false);
 
   const params = useCallback(
@@ -208,6 +209,14 @@ const Finance = () => {
         onCharged={carregar}
       />
 
+      {/* Avulsa: escolhe o cliente e o valor na hora, sem precisar criar o
+          lançamento antes pelo "Novo lançamento". */}
+      <ChargeModal
+        open={cobrancaAvulsa}
+        onClose={() => setCobrancaAvulsa(false)}
+        onCharged={carregar}
+      />
+
       <ChargeMessageModal
         open={modeloAberto}
         onClose={() => setModeloAberto(false)}
@@ -238,6 +247,14 @@ const Finance = () => {
               Modelo de cobrança
             </Button>
           )}
+          <Button
+            variant="outlined"
+            color="primary"
+            startIcon={<NotificationsActiveOutlinedIcon />}
+            onClick={() => setCobrancaAvulsa(true)}
+          >
+            Cobrar
+          </Button>
           <Button
             variant="contained"
             color="primary"
