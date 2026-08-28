@@ -151,9 +151,108 @@ O que o script protege, e cada item é uma armadilha que já custou algo:
   o retrato tirado de propósito antes de uma importação; apagar um checkpoint
   que alguém nomeou é diferente de girar um backup automático.
 
-**O dump do banco continua sendo por deploy** (298 MB, ~1 min), e não está
-neste cron. Se os deploys ficarem raros, o banco fica sem backup novo — vale
-acrescentar um dump semanal na mesma rodada quando isso acontecer.
+**O dump do banco tem cron PRÓPRIO**, `30 2 * * * /root/offsite-banco.sh`. Ele
+gera um dump completo gzipado (~74 MB), confere com `gzip -t`, manda por rsync
+para a segunda VPS e poda o que passou de 90 dias localmente. A chave do outro
+lado é write-only (`restrict,command="rrsync -wo"`), de propósito: esta VPS não
+consegue apagar nada de lá, e é essa a proteção que se quer.
+
+> Este parágrafo dizia que o dump era **por deploy** e que "se os deploys
+> ficarem raros, o banco fica sem backup novo". Deixou de valer quando o
+> `offsite-banco.sh` entrou: hoje há um dump verificado por dia, e o do deploy
+> é só uma rede a mais para a migration daquela subida.
+
+#### Dois furos de rotação, achados em 2026-08-28
+
+Os dois deixavam arquivo crescer para sempre, e nenhum dos dois dava erro.
+
+1. **O glob da rotação era `public-*.tar.gz`.** Havia um
+   `public-20260818-184411.tar` de **12 GB**, sem o `.gz`, que ela nunca
+   enxergou — teria ficado no disco para sempre. Hoje é `public-*.tar*`.
+   Backup que a rotação não vê é pior do que backup nenhum: ocupa e ninguém
+   o conta.
+2. **Os dumps avulsos do deploy nunca eram apagados.** O passo 0 grava
+   `atende-<ts>.sql` **sem gzip**, e a poda do `offsite-banco.sh` procura
+   `atende-*.sql.gz`, com o `.gz`. Eram **11 arquivos, 3,5 GB** — nove num
+   único dia de deploys —, a 320 MB cada, permanentes.
+
+A poda nova mora no `offsite-banco.sh` e a régua é **"coberto pelo dump de
+hoje"**, não uma idade em dias: o `.sql.gz` que ele acabou de criar é um dump
+COMPLETO, já verificado com `gzip -t` e já enviado à segunda VPS, então tudo
+que é anterior a ele está contido nele.
+
+```bash
+find "$DESTINO" -maxdepth 1 -name 'atende-*.sql' ! -newer "$ALVO" -delete
+```
+
+**O `! -newer` é o ponto.** O dump de deploy tirado DEPOIS das 02:30 é o único
+retrato do estado de hoje, e sobrevive até a rodada seguinte — custa 320 MB
+guardá-lo mais um dia. Uma poda por idade o mataria junto com os outros.
+
+As duas regras foram exercitadas num diretório de mentira antes de valer, com
+os mesmos nomes que enganaram a rotação: o `.tar` sai, o marco `antes-` fica,
+sobram 3 tarballs, e o dump de deploy posterior à rodada sobrevive.
+
+A limpeza do dia liberou **15 GB** (48% → 44%).
+
+### O disco é o teto desta VPS, e o relógio é curto (2026-08-28)
+
+Medido com a máquina em produção. **Não é CPU nem RAM**: load 0,17 em 8
+vCPUs, e 21 GB dos 31 GB de RAM disponíveis. O CRM inteiro são **2,2 GB**
+(backend 216 MB, postgres 466 MB, transcrição 1,46 GB, redis 6 MB, frontend
+22 MB) e o banco tem **496 MB** com 26 das 100 conexões.
+
+É o **disco**, e o motor é vídeo:
+
+| | |
+|---|---|
+| Disco | 388 GB, 44% usados |
+| Mídia | 40 GB, crescendo **2,0 a 2,7 GB/dia** |
+| Nos últimos 7 dias | 18,9 GB, dos quais **17,7 GB (94%) são 676 vídeos** |
+| Vídeo médio | **26,8 MB** — o resto (2.624 fotos, 4.423 áudios, 557 PDFs) soma 1,2 GB |
+
+**Cada GB de mídia vira ~4 GB no disco**: a pasta mais os 3 tarballs que a
+rotação guarda. É essa multiplicação, e não a mídia em si, que encosta o
+disco na parede — projetando com a taxa medida, o backup deixa de caber por
+volta de **06/09** e o disco enche por volta de **13/09**.
+
+**O primeiro sintoma é silencioso.** A guarda do script exige `mídia + 10 GB`
+livres antes de começar; quando ela recusa, o backup simplesmente deixa de
+existir e a única pista vai para `/var/log/backup-midia.log` — que em
+2026-08-28 **ainda não existia**, porque o cron semanal nunca tinha rodado (os
+três tarballs eram de terça, sexta e segunda, da época do backup por deploy).
+A primeira rodada automática é 30/08.
+
+O indicador que muda primeiro não é o `df`: é **livre ÷ mídia**. Quando o
+livre cair abaixo de **duas vezes** a mídia, falta uma semana para o backup
+parar.
+
+O vídeo está espalhado por dez clientes (Heisentech 79, IBTECH 43, Ritech 29,
+Tupã 25…), metade recebido e metade enviado — **não há um cliente a quem
+pedir que pare**. As saídas de verdade são reduzir o fator 4 (rsync
+incremental para a segunda VPS no lugar do tarball semanal), parar de guardar
+vídeo acima de um tamanho, ou crescer o disco.
+
+**A mídia NÃO vai para fora da VPS.** O `offsite-banco.sh` manda só o dump do
+banco para a segunda VPS; os tarballs protegem contra apagão acidental, não
+contra perder a máquina.
+
+#### A VPS tem outros inquilinos, e são eles que crescem em RAM
+
+São **33 containers em 4 stacks**. Cada cliente de automação é um n8n
+completo — `wesley-consertcelll` e `caio-itvmanaus` têm 9 containers cada:
+
+| Stack | Containers | RAM |
+|---|---|---|
+| `crm-destaquese` | 5 | 2.217 MiB |
+| `automacoes-destaquese` | 8 | 1.938 MiB |
+| `wesley-consertcelll` | 9 | 1.825 MiB |
+| `caio-itvmanaus` | 9 | 1.637 MiB |
+
+**Nenhum container tem limite de memória, e a máquina não tem swap.** Um
+processo que dispare não deixa a VPS lenta: o kernel mata alguém, e escolhe a
+vítima sozinho — pode ser o Postgres do CRM. É a combinação a vigiar quando a
+RAM disponível cair de ~4 GB.
 
 **O script vive só na VPS**, não no git.
 
