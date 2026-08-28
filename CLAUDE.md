@@ -1799,6 +1799,36 @@ Schema e consulta provados contra a produção em transação revertida antes do
 deploy: a coluna criada, a classificação aplicada e **a consulta real que o
 serviço monta** (435 linhas, capturada do próprio serviço) rodada até o fim.
 
+#### A classificação aplicada no deploy (2026-08-28)
+
+Decisão do Fabio, no dia. Os 29 motivos nasceram `neutro` pela migration e
+foram classificados por **id** — não por nome: "1 - Venda concluída / Serviço
+futuro" tem acento e barra, e um `LIKE` que erre por um caractere
+classificaria o motivo errado sem dizer nada.
+
+| | IBTECH (9) | as outras três |
+|---|---|---|
+| **ganho** | 1 - Venda concluída | Resolvido |
+| **perda** | 2, 3, 4, 5, 6 | Cliente desistiu · Sem resposta · Orçamento recusado · sem soluçao |
+| **neutro** | 7 Pós-venda · 8 Fornecedor · 9 Spam · 10 Garantia JBL | Contato duplicado · Outro |
+
+**"Somente consulta / preço" (28 usos) e "Serviço que não realizamos" (71) são
+PERDA, e a escolha é deliberada.** Fora da conta, a taxa mediria "dos leads
+viáveis, quantos fecharam" — e um anúncio que só traz gente pedindo serviço que
+a loja não faz teria taxa BOA, com o problema invisível justamente no número
+que existe para achá-lo. Como perda, anúncio mal segmentado aparece.
+
+**O ensaio pegou um erro antes do `COMMIT`:** "Orçamento recusado" da
+ShoppingCell (id 20) tinha ficado de fora da lista de perda e cairia em
+`neutro` calado. É a razão de o ensaio com `ROLLBACK` não ser formalidade —
+o `UPDATE ... WHERE id IN (...)` não reclama de um id que ninguém digitou.
+
+Medido logo depois, na consulta real do serviço: no histórico completo **Google
+19,2% e Meta 17,2%**; no recorte de agosto a ordem **inverte** (Meta 17,1%,
+Google 15,6%), com o Google em 45 classificados. Amostra pequena vira ruído, e é
+por isso que o cartão mostra o tamanho dela ao lado do número — a conclusão
+depende do período, e ela agora pode ser olhada em vez de suposta.
+
 29 testes em `helpers/__tests__/resultadoDoMotivo.spec.ts` (12) e
 `services/ReportService/__tests__/fechamentoPorOrigem.spec.ts` (17), incluindo os
 que olham a **string que chega ao driver** — as duas quebras de SQL cru deste
