@@ -6803,6 +6803,56 @@ A empresa 18 tem 4.670 produtos importados de PDF com **saldo fictício de 1**
 troca essa ficção por número contado — os códigos batem porque o `sku` daqui
 veio do mesmo cadastro.
 
+### A rodada noturna sincroniza UMA origem por empresa (2026-08-28)
+
+`handleSincronizarCatalogos` no `queues.ts`, cron `0 2 * * *`. Ele existe
+porque a sincronização só acontecia pelo botão do painel e ficou 8 dias sem
+ninguém apertar (Tigre, 27/08): 41 produtos nunca entraram e a IA respondeu
+"sem estoque" para peça com 3 na prateleira.
+
+**Ele nasceu chamando o serviço do Minha Loja Conectada para TODA integração
+ativa**, fosse ela qual fosse. Medido no log das 02:00 de 2026-08-28, a
+primeira madrugada em que rodou:
+
+```
+[CatalogoSync] empresa 1:  Conecte o Minha Loja Conectada antes de sincronizar...
+[CatalogoSync] empresa 28: Conecte o Minha Loja Conectada antes de sincronizar...
+[CatalogoSync] empresa 18: 0 criados, 0 atualizados, 0 saldos   ← a única MLC
+[CatalogoSync] empresa 28: Conecte o Minha Loja Conectada antes de sincronizar...
+```
+
+Ou seja: **a empresa que usa Nex nunca era sincronizada** — exatamente a dor
+que o job veio resolver —, e cada linha de outra origem virava erro no log. A
+28 aparecia duas vezes porque o laço era por LINHA e ela tinha duas ativas.
+
+A decisão saiu para um arquivo próprio,
+`StockServices/origemDaSincronizacao.planejarSincronizacao` (8 testes), e não
+ficou dentro do `queues.ts`: aquele arquivo importa o sistema inteiro, e a
+regra deixaria de ser testável. Mesma extração que o `numeroBrasileiro` sofreu ao
+sair do `FindContactByNumber`.
+
+- **A origem escolhe o serviço** (`SINCRONIZAR_POR_ORIGEM`, a fonte única).
+  Origem que não sincroniza catálogo fica de fora **sem virar erro** — ela
+  existe para outra coisa.
+- **Uma rodada por EMPRESA, nunca por linha.** O índice único é
+  `(companyId, provider)`, então a mesma empresa pode ter duas origens ativas.
+  Rodar as duas é dois sistemas escrevendo o mesmo saldo, com a última
+  vencendo — o conflito que a seção do Minha Loja Conectada já descreve com a
+  baixa por O.S., e que aparece como "o saldo muda sozinho".
+- **Ambiguidade é recusada EM VOZ ALTA**, nunca resolvida por precedência.
+  Empresa com duas origens ativas não sincroniza nenhuma e sai um WARN com o
+  nome delas. Escolher uma calada trocaria a fonte de estoque da empresa sem
+  ninguém pedir, e o sintoma seria o catálogo mudando de madrugada. Hoje
+  nenhuma empresa está nesse estado.
+- **A ordem é estável** (por `companyId`), e não a que o banco devolveu: um
+  log de madrugada só é comparável com o da véspera assim.
+
+**O `handleOutrasUnidades` (3h) NÃO foi mexido.** Ele também percorre toda
+integração ativa, mas o `PreencherOutrasUnidadesService` desiste calado quando
+não há Minha Loja Conectada naquela empresa — custa uma consulta à toa por
+empresa de Nex, e nada mais. É outro assunto, e mexer nele mudaria o job que
+leva 2h30 na Tupã.
+
 27 testes em `services/StockServices/__tests__/produtoExterno.spec.ts` e
 `SincronizarEstoqueService.spec.ts`.
 
@@ -6844,9 +6894,15 @@ existe. Desfazer a migration `20260827200000` seria pior do que deixá-las: o
 `down` dela devolve o índice único **só em `companyId`**, e com ele a mesma
 empresa deixaria de poder ter Minha Loja Conectada e Nex ao mesmo tempo.
 
-Para limpar à mão, quando não fizer mais falta:
+**As duas linhas foram apagadas em 2026-08-28** (empresas 1 e 28), com a
+tabela inteira exportada antes para
+`/root/backups/stock-integrations-20260828-131800.csv`. Elas eram também o
+motivo de a empresa 28 aparecer duas vezes na rodada noturna do catálogo —
+ver a seção dela acima. Sobraram três integrações: 1 e 28 no Nex, 18 no Minha
+Loja Conectada.
 
 ```sql
+-- o que foi executado, em transação, depois de um ensaio com ROLLBACK
 DELETE FROM "StockIntegrations" WHERE provider = 'pedrinho';
 ```
 

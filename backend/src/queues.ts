@@ -42,6 +42,13 @@ const CronJob = require('cron').CronJob;
 
 import StockIntegration from "./models/StockIntegration";
 import SincronizarComMlcService from "./services/StockServices/SincronizarComMlcService";
+import SincronizarComNexService from "./services/StockServices/SincronizarComNexService";
+import { ResumoDaSincronizacao } from "./services/StockServices/SincronizarEstoqueService";
+import { planejarSincronizacao } from "./services/StockServices/origemDaSincronizacao";
+import {
+  PROVIDER_MLC,
+  PROVIDER_NEX
+} from "./services/StockServices/StockIntegrationService";
 import PreencherOutrasUnidadesService from "./services/StockServices/PreencherOutrasUnidadesService";
 
 const connection = process.env.REDIS_URI || "";
@@ -1128,24 +1135,59 @@ async function handleInstagramTokenRefresh() {
   }
 }
 
-async function handleSincronizarCatalogos() {
-  const integracoes = await StockIntegration.findAll({ where: { active: true } });
+/*
+ * Quem sincroniza cada origem. A tabela é a fonte única: acrescentar uma
+ * origem nova é uma linha aqui, e origem SEM sincronizador simplesmente não
+ * entra no laço.
+ *
+ * Até 2026-08-28 o job chamava o `SincronizarComMlcService` para TODA
+ * integração ativa, fosse ela qual fosse. Duas consequências, as duas medidas
+ * no log das 02:00 daquele dia: a empresa 28 (Nex) **nunca era sincronizada**
+ * — exatamente a dor que o job veio resolver — e cada linha que não fosse
+ * Minha Loja Conectada virava uma de erro ("Conecte o Minha Loja Conectada
+ * antes de sincronizar"), com a empresa 28 aparecendo duas vezes porque tinha
+ * duas linhas ativas.
+ */
+const SINCRONIZAR_POR_ORIGEM: Record<
+  string,
+  (req: { companyId: number }) => Promise<ResumoDaSincronizacao>
+> = {
+  [PROVIDER_MLC]: SincronizarComMlcService,
+  [PROVIDER_NEX]: SincronizarComNexService
+};
 
-  for (const integracao of integracoes) {
+async function handleSincronizarCatalogos() {
+  const integracoes = await StockIntegration.findAll({
+    where: { active: true }
+  });
+
+  // Quem decide é o `planejarSincronizacao`, testado à parte: uma rodada por
+  // EMPRESA, com o serviço da origem dela. Ver o helper para o porquê.
+  const { sincronizar, ambiguas } = planejarSincronizacao(integracoes);
+
+  for (const { companyId, providers } of ambiguas) {
+    logger.warn(
+      `[CatalogoSync] empresa ${companyId} tem mais de uma origem ativa ` +
+        `(${providers.join(", ")}) — nenhuma foi sincronizada. ` +
+        "Desative a que não manda no saldo."
+    );
+  }
+
+  for (const integracao of sincronizar) {
+    const { companyId, provider } = integracao;
+
     // Falha numa empresa não pode pular as outras: cada uma tem a sua origem,
     // e o `lastError` da que falhou já fica gravado pelo próprio serviço.
     try {
       // Em série, pela mesma razão do handleOutrasUnidades abaixo.
       // eslint-disable-next-line no-await-in-loop
-      const resumo = await SincronizarComMlcService({
-        companyId: integracao.companyId
-      });
+      const resumo = await SINCRONIZAR_POR_ORIGEM[provider]({ companyId });
       logger.info(
-        `[CatalogoSync] empresa ${integracao.companyId}: ${resumo.criados} criados, ${resumo.atualizados} atualizados, ${resumo.saldoAjustado} saldos`
+        `[CatalogoSync] empresa ${companyId} (${provider}): ${resumo.criados} criados, ${resumo.atualizados} atualizados, ${resumo.saldoAjustado} saldos`
       );
     } catch (e: any) {
       logger.error(
-        `[CatalogoSync] empresa ${integracao.companyId}: ${e?.message || e}`
+        `[CatalogoSync] empresa ${companyId} (${provider}): ${e?.message || e}`
       );
     }
   }
