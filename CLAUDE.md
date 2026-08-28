@@ -1037,6 +1037,71 @@ O que a flag muda:
 - Backend **pula** o `POST /{phone-number-id}/register`. Registrar um número em coexistência **desconecta o app do celular** — por isso o passo é condicional, nunca "best-effort".
 - Webhook aceita o field `smb_message_echoes`: mensagens que o atendente envia pelo celular entram no CRM como `fromMe: true`.
 
+### O switch tinha SUMIDO, e isso travou todo mundo (2026-08-28)
+
+Esta seção descrevia o switch acima enquanto ele **não existia no código**. Em
+algum momento tudo passou a ser Coexistência à força: o `featureType` ia
+sempre no `FB.login`, `handleEmbeddedSignup` era chamado sem o terceiro
+argumento, e o `EmbeddedSignupController` **ignorava o `coexistence` do body de
+propósito** — o comentário dizia que um bundle antigo em cache mandaria
+`false` e o `/register` resultante desconectaria o app do cliente.
+
+O medo era legítimo; o preço, invisível e alto: **nenhum número podia ser
+conectado fora da Coexistência**. Quem não usa o app WhatsApp Business naquele
+número, ou o instalou há menos de 7 dias, não tinha como conectar — e o
+sintoma lia como "só funciona com a conta do Fabio".
+
+### Coexistência é liberada À PARTE de Tech Provider
+
+O diagnóstico de 28/08, e ele engana: o app estava **aprovado**, a conta era
+**Tech Provider**, e ainda assim só o perfil que CRIOU o app conectava em
+Coexistência.
+
+Acesso Avançado em `whatsapp_business_management` e
+`whatsapp_business_messaging` libera o Embedded Signup **comum**. O
+`whatsapp_business_app_onboarding` é recurso próprio, com liberação própria —
+e enquanto ela não sai, **só contas com papel no app** (Administrador,
+Desenvolvedor, Testador) concluem o fluxo. É o mesmo formato do `#100` do
+Instagram em 07/08: duas contas, mesmo app, mesmo código, minutos de
+diferença, e a única variável era o papel da conta.
+
+Passou despercebido por um mês porque **as 21 conexões foram todas feitas pela
+conta que tem papel no app**.
+
+Para destravar hoje: cada pessoa como **Testador**, e ela precisa **aceitar** o
+convite. Definitivo: pedir a liberação da Coexistência à Meta — o passo que a
+lista logo abaixo já registrava como pendente.
+
+### Quem decide registrar o número é a META, não a tela
+
+Com o switch de volta, a trava contra o `/register` acidental **não voltou a
+ser um booleano**. O backend lê o `event` do `sessionInfoVersion: "3"`, que diz
+qual fluxo a Meta REALMENTE rodou:
+
+| evento | o que houve | registra? |
+|---|---|---|
+| `FINISH` | onboarding comum, número novo na nuvem | **sim** |
+| `FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING` | Coexistência | não |
+| ausente, ou qualquer outro | não sabemos | **não** |
+
+**Só o `FINISH` explícito registra**, e a assimetria é deliberada: pular o
+registro de um número que precisava dele falha alto e se conserta com um
+clique; registrar um número em Coexistência derruba o WhatsApp do cliente e
+não tem desfazer. Bundle antigo não manda `event` e cai no lado seguro —
+exatamente o comportamento que valia antes.
+
+A comparação é **exata**, nunca por prefixo: `FINISH` é prefixo de
+`FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING`, e casar por prefixo registraria
+justamente o caso que nunca pode ser registrado. Tem teste com esse nome.
+
+**O caminho sem Coexistência tem aviso vermelho na tela**, e não é exagero: o
+número migra para a nuvem e o app do celular para de funcionar nele. Numa loja
+que responde pelo aparelho — na Tupã são 11.681 respostas pelo celular contra
+15 pelo CRM — isso para o atendimento. É saída para número novo, não
+substituto da Coexistência.
+
+5 testes em `controllers/__tests__/EmbeddedSignupController.spec.ts`.
+
 ### Sem isto no painel da Meta, não funciona
 
 1. **Webhooks → WhatsApp Business Account**: assinar o field **`smb_message_echoes`**.

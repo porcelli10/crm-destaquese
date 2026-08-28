@@ -209,6 +209,17 @@ const WhatsAppModal = ({ open, onClose, whatsAppId }) => {
   // whatsAppId (edição de conexão já existente), define se escondemos os campos
   // de credencial — que só interessam a quem preenche manualmente.
   const [fbConnected, setFbConnected] = useState(false);
+
+  /*
+   * Coexistência ou onboarding comum.
+   *
+   * Nasce LIGADO porque é o que a operação faz: nas lojas quase toda resposta
+   * sai do celular (na Tupã são 11.681 pelo aparelho contra 15 pelo CRM), e
+   * migrar o número para a nuvem mataria isso. O desligado existe para o
+   * número que NÃO está no app WhatsApp Business — o caso que, até
+   * 2026-08-28, simplesmente não tinha como conectar.
+   */
+  const [usarCoexistencia, setUsarCoexistencia] = useState(true);
   const [igLoading, setIgLoading] = useState(false);
   // O backend tem INSTAGRAM_APP_ID/SECRET/REDIRECT_URI? Perguntamos ao abrir
   // para desabilitar o botão com a explicação, em vez de deixar o usuário
@@ -290,15 +301,17 @@ const WhatsAppModal = ({ open, onClose, whatsAppId }) => {
         }
         (async () => {
           try {
-            const isCoexistence =
-              coexistence ||
-              sessionInfo.event === "FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING";
-
+            /*
+             * Vai o EVENTO da Meta, não um booleano da tela: é ela que sabe
+             * qual fluxo rodou de verdade. O backend só registra o número no
+             * "FINISH" puro — registrar um número em Coexistência desconecta o
+             * app do celular do cliente, e isso não tem desfazer.
+             */
             const { data } = await api.post("/whatsapp/embedded-signup", {
               code,
               wabaId: sessionInfo.wabaId,
               phoneNumberId: sessionInfo.phoneNumberId,
-              coexistence: isCoexistence,
+              event: sessionInfo.event,
             });
             setFieldValue("channel", "official");
             setFieldValue(
@@ -335,14 +348,24 @@ const WhatsAppModal = ({ open, onClose, whatsAppId }) => {
         })();
       };
 
+      /*
+       * O `featureType` é o que PEDE o fluxo de Coexistência à Meta, e ele era
+       * enviado sempre — o que tornava impossível conectar um número que não
+       * está no app WhatsApp Business há 7+ dias. O sintoma lia como "só
+       * funciona com a conta do Carlos", quando na verdade era o número dele o
+       * único que atendia o pré-requisito.
+       *
+       * Sem o campo, a Meta roda o onboarding comum (número novo na nuvem).
+       */
       FB.login(onLogin, {
         config_id: configId,
         response_type: "code",
         override_default_response_type: true,
         extras: {
           setup: {},
-          // Coexistência exige este featureType.
-          featureType: "whatsapp_business_app_onboarding",
+          ...(coexistence
+            ? { featureType: "whatsapp_business_app_onboarding" }
+            : {}),
           sessionInfoVersion: "3",
         },
       });
@@ -714,21 +737,66 @@ const WhatsAppModal = ({ open, onClose, whatsAppId }) => {
                         Conecte o WhatsApp automaticamente pelo Facebook — sem
                         precisar copiar tokens manualmente.
                       </p>
-                      <p
-                        style={{
-                          margin: "0 0 8px",
-                          fontSize: 11,
-                          color: "#888",
-                        }}
-                      >
-                        A conexão é feita em <b>Coexistência</b>: o app WhatsApp
-                        Business do celular continua funcionando normalmente. O
-                        número precisa estar ativo no app há pelo menos 7 dias,
-                        e o celular vai pedir a leitura de um QR Code.
-                      </p>
+                      <FormControlLabel
+                        control={
+                          <Switch
+                            checked={usarCoexistencia}
+                            color="primary"
+                            onChange={(e) =>
+                              setUsarCoexistencia(e.target.checked)
+                            }
+                          />
+                        }
+                        label="Já uso o app WhatsApp Business neste número"
+                      />
+                      {usarCoexistencia ? (
+                        <p
+                          style={{
+                            margin: "0 0 8px",
+                            fontSize: 11,
+                            color: "#888",
+                          }}
+                        >
+                          <b>Coexistência</b>: o app WhatsApp Business do celular
+                          continua funcionando normalmente. O número precisa
+                          estar ativo no app há pelo menos <b>7 dias</b>, com o
+                          app atualizado, e o celular vai pedir a leitura de um
+                          QR Code. Se a Coexistência ainda não estiver liberada
+                          para este app, só contas com papel no app conseguem
+                          concluir.
+                        </p>
+                      ) : (
+                        /*
+                         * O aviso é duro de propósito: este caminho roda o
+                         * POST /register, e ele DESCONECTA o app do celular.
+                         * Não tem desfazer, e numa loja que responde pelo
+                         * aparelho isso para o atendimento.
+                         */
+                        <p
+                          style={{
+                            margin: "0 0 8px",
+                            fontSize: 11,
+                            padding: "6px 8px",
+                            borderRadius: 4,
+                            background: "rgba(211, 47, 47, 0.12)",
+                            border: "1px solid rgba(211, 47, 47, 0.4)",
+                            color: "#7A1414",
+                          }}
+                        >
+                          <b>Atenção:</b> sem Coexistência o número migra para a
+                          nuvem e o <b>app WhatsApp Business do celular para de
+                          funcionar neste número</b>. Não há como desfazer. Use
+                          só para número novo, ou quando o cliente não atende
+                          pelo aparelho.
+                        </p>
+                      )}
                       <Button
                         onClick={() =>
-                          handleEmbeddedSignup(setFieldValue, values.name)
+                          handleEmbeddedSignup(
+                            setFieldValue,
+                            values.name,
+                            usarCoexistencia
+                          )
                         }
                         disabled={fbLoading}
                         variant="contained"
