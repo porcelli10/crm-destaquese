@@ -4,9 +4,30 @@
  *
  *   node dist/scripts/fundirContatoDuplicado.js <companyId> [opções]
  *
+ *   --modo=incompleto    (padrão) contato com número sem DDD -> contato real
+ *   --modo=nono-digito   grafia COM o 9º dígito -> a que tem a conversa
  *   --simular      não grava nada; decide tudo e relata
  *   --limite=N     processa no máximo N pares (teste curto)
  *   --levar-nome   leva o nome do fantasma para o contato real (ver abaixo)
+ *
+ * ## Dois modos, uma fusão
+ *
+ * Os dois estragos vêm do MESMO defeito — o disparo de template criando
+ * contato a partir do número digitado —, em graus diferentes de digitação:
+ *
+ * - **`incompleto`**: faltou o DDD ("994013297"), e nasceu um contato que a
+ *   Meta nem devolve no webhook.
+ * - **`nono-digito`**: o número veio completo mas COM o 9 ("5592994914773"),
+ *   enquanto o WhatsApp entrega sem ele nos DDDs que o omitem (92, 97). São
+ *   duas grafias da mesma pessoa, e `brazilianNumberVariants` casa as duas —
+ *   por isso aqui não há camada de sufixo nem ambiguidade possível.
+ *
+ * Medido na IBTECH em 2026-08-31: o mesmo cliente chegou a ter QUATRO
+ * contatos — `559294914773`, `5592994914773`, `92994914773` e `994914773`.
+ *
+ * A mecânica de fusão é uma só. Duas implementações divergiriam justamente no
+ * silêncio (uma repontando a linha do tempo e a outra não), e o sintoma
+ * apareceria meses depois como "o histórico daquele cliente sumiu".
  *
  * ## O que produziu esses contatos
  *
@@ -95,9 +116,18 @@ const simular = argumentos.includes("--simular");
 const levarNome = argumentos.includes("--levar-nome");
 const limite = Number(opcao("limite", "0"));
 
+const MODOS = ["incompleto", "nono-digito"] as const;
+type Modo = (typeof MODOS)[number];
+const modo = opcao("modo", "incompleto") as Modo;
+
+if (!MODOS.includes(modo)) {
+  console.error(`--modo aceita: ${MODOS.join(" | ")}`);
+  process.exit(1);
+}
+
 if (!companyId) {
   console.error(
-    "uso: node dist/scripts/fundirContatoDuplicado.js <companyId> [--simular] [--limite=N] [--levar-nome]"
+    "uso: node dist/scripts/fundirContatoDuplicado.js <companyId> [--modo=incompleto|nono-digito] [--simular] [--limite=N] [--levar-nome]"
   );
   process.exit(1);
 }
@@ -116,20 +146,36 @@ interface TicketLinha {
 const soDigitos = (valor: string): boolean => /^[0-9]+$/.test(valor);
 
 const executar = async (): Promise<void> => {
-  console.log(`\n=== fundir contato-fantasma — empresa ${companyId} ===`);
+  console.log(
+    `\n=== fundir contato duplicado — empresa ${companyId} | modo ${modo} ===`
+  );
   if (simular) console.log("  [SIMULAÇÃO] nada será gravado");
+
+  /*
+   * A ORIGEM muda com o modo; a fusão logo abaixo é a mesma. Duas
+   * implementações da mecânica divergiriam justamente no silêncio — uma
+   * repontando a linha do tempo e a outra não —, e o sintoma apareceria meses
+   * depois como "o histórico daquele cliente sumiu".
+   */
+  const origem =
+    modo === "incompleto"
+      ? `AND number ~ '^[0-9]+$' AND length(number) < 12`
+      : `AND number ~ '^55[0-9]{11}$' AND substr(number, 5, 1) = '9'`;
 
   const fantasmas = await sequelize.query<Contato>(
     `SELECT id, name, number FROM "Contacts"
       WHERE "companyId" = :companyId
         AND NOT "isGroup"
-        AND number ~ '^[0-9]+$'
-        AND length(number) < 12
+        ${origem}
       ORDER BY id`,
     { replacements: { companyId }, type: QueryTypes.SELECT }
   );
 
-  console.log(`  contatos com número incompleto: ${fantasmas.length}\n`);
+  console.log(
+    `  candidatos a origem: ${fantasmas.length}` +
+      (modo === "nono-digito" ? " (grafia COM o 9º dígito)" : "") +
+      "\n"
+  );
 
   if (!simular) {
     // Ver `fundirHistoricoDuplicado` para por que o socket precisa ser
@@ -179,7 +225,7 @@ const executar = async (): Promise<void> => {
      * repetem entre DDDs; dois candidatos querem dizer que não dá para saber
      * qual é a pessoa, e o preço de errar é misturar duas conversas.
      */
-    if (!candidatos.length) {
+    if (!candidatos.length && modo === "incompleto") {
       camada = "sufixo";
       candidatos = await sequelize.query<Contato>(
         `SELECT id, name, number FROM "Contacts"
@@ -212,6 +258,44 @@ const executar = async (): Promise<void> => {
     }
 
     const destino = candidatos[0];
+
+    /*
+     * A DIREÇÃO é conferida pelo volume, não presumida pela grafia.
+     *
+     * A conversa vai da origem para o destino, e mover a maior para dentro da
+     * menor é o mesmo estrago com o sinal trocado. Medido nos 13 pares do 9º
+     * dígito da IBTECH: o lado sem o 9 tem de 17 a 176 mensagens e o lado com
+     * o 9 tem de 0 a 3 — quase sempre só o template que criou o duplicado. A
+     * regra vale para os dois modos, e é ela que torna desnecessário cravar
+     * "a grafia sem o 9 é a canônica": onde o volume disser o contrário, o par
+     * é PULADO em vez de fundido ao contrário.
+     */
+    const [volume] = await sequelize.query<{
+      origem: string;
+      destino: string;
+    }>(
+      `SELECT
+         (SELECT count(*) FROM "Messages" m JOIN "Tickets" t ON t.id = m."ticketId"
+           WHERE t."contactId" = :fid) AS origem,
+         (SELECT count(*) FROM "Messages" m JOIN "Tickets" t ON t.id = m."ticketId"
+           WHERE t."contactId" = :dest) AS destino`,
+      {
+        replacements: { fid: f.id, dest: destino.id },
+        type: QueryTypes.SELECT
+      }
+    );
+
+    const msgsOrigem = Number(volume.origem);
+    const msgsDestino = Number(volume.destino);
+
+    if (msgsOrigem > msgsDestino) {
+      ambiguos += 1;
+      console.log(
+        `  ! ${f.id} "${f.name}" (${f.number}): a ORIGEM tem mais conversa ` +
+          `(${msgsOrigem} contra ${msgsDestino} de ${destino.id} "${destino.name}") — pulado`
+      );
+      continue;
+    }
 
     if (simular) {
       fundidos += 1;
