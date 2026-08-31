@@ -38,6 +38,7 @@ import FilesOptions from "../models/FilesOptions";
 import Prompt from "../models/Prompt";
 import QueueIntegrations from "../models/QueueIntegrations";
 import KanbanAutomation from "../models/KanbanAutomation";
+import KanbanAutomationRun from "../models/KanbanAutomationRun";
 import TicketCustomField from "../models/TicketCustomField";
 import TicketReferral from "../models/TicketReferral";
 import TicketOrigin from "../models/TicketOrigin";
@@ -125,6 +126,7 @@ const models = [
   Prompt,
   QueueIntegrations,
   KanbanAutomation,
+  KanbanAutomationRun,
   TicketCustomField,
   TicketReferral,
   TicketOrigin,

@@ -4378,6 +4378,140 @@ de propósito.
 relata _"did not throw"_ mesmo com a promessa rejeitada, que é o oposto do que
 aconteceu. Use `.catch(e => e)` + `toBeInstanceOf`.
 
+## Execuções de automação: o raio na coluna (2026-08-31)
+
+Um raio no cabeçalho de cada coluna do Kanban que tem automação, com a dica
+**"N automação(ões) neste passo"**. Clicando, abre a gaveta **"Execuções de
+Automação"** daquela coluna: busca por nome ou número, filtros de automação,
+status e período, e uma lista em que o chevron abre o que cada ação fez.
+
+- Tabela `KanbanAutomationRuns`; model `models/KanbanAutomationRun.ts`.
+- Escrita: `KanbanAutomationServices/RegistrarExecucaoService.ts`.
+- Leitura: `ListAutomationRunsService` → `GET /kanban-automations/runs`.
+- Tela: `components/AutomationRunsDrawer` e o raio no `CustomLaneHeader` do
+  `pages/Kanban`.
+
+### Não havia rastro NENHUM
+
+O `ExecuteAutomationActionsService` só escrevia no log do container, e o log
+some. Ficavam sem resposta justamente as perguntas caras — *"este lead já
+recebeu o template de avaliação?"*, *"por que o cliente foi cutucado duas
+vezes?"*, *"a automação da coluna Fechado ainda funciona?"* — e a única forma de
+responder era um `docker service logs` com grep, por alguém com acesso à VPS.
+
+Ideia trazida pelo Fabio a partir de outro CRM, com dois prints: o ícone no
+cabeçalho da coluna e a gaveta.
+
+### O status tem TRÊS valores, e o terceiro é o motivo do resto existir
+
+| status | quando |
+|---|---|
+| `sucesso` | todas as ações deram certo |
+| `falha` | nenhuma deu |
+| **`parcial`** | **algumas sim, outras não** |
+
+A fila de ações é best-effort: **uma que falha não interrompe as seguintes**.
+Sem o `parcial`, uma automação de três passos em que o template não saiu mas o
+card se moveu apareceria como sucesso — escondendo o defeito — ou como falha,
+afirmando que nada aconteceu. As duas leituras mandam quem investiga para o
+lugar errado, com confiança.
+
+O chevron abre a lista de ações, que é onde o motivo está escrito: *"janela de
+24h fechada"*, *"nenhum agente configurado nesta conexão"*.
+
+### O que conta como falha, e não é só exceção
+
+- **Ação que lança** → falha, com a mensagem cortada em 500 caracteres (um erro
+  de rede pode trazer um HTML inteiro junto).
+- **Ação que devolve "não fiz nada"** → falha, com o motivo. É o caso do
+  `agent_pause` respondendo `despachado: false`; contar como sucesso faria a
+  gaveta dizer que a pausa rodou.
+- **Ação não implementada** (`creative`, `funnel`, `ai_agent`…) → falha, com
+  *"ação ainda não implementada"*. Ela foi MONTADA por alguém e não fez nada;
+  contar como OK diria "rodou" para um passo que nunca existiu.
+
+### Uma linha por AUTOMAÇÃO, não por ação
+
+O que se lê é "a automação X rodou neste card e eis o que cada passo dela fez".
+As ações vão no `actions` (JSON), que é o que o chevron abre. Uma linha por ação
+encheria a tabela e perderia o agrupamento que a tela mostra.
+
+**Automação sem ação nenhuma não vira linha.** Uma automação salva pela metade
+executaria "com sucesso" e encheria a gaveta de linhas que não dizem nada — o
+que existe ali é configuração incompleta, e isso se vê no builder.
+
+### Fotografia, e as FKs que a protegem
+
+`automationName` e `columnName` são copiados no instante da execução — mesma
+razão de `Tickets.closeReason` e de `TicketEvents`. Renomear a automação ou a
+coluna amanhã não pode reescrever o que a tela já contou.
+
+Por isso `automationId` e `tagId` são **SET NULL**, e `ticketId` é **CASCADE**:
+
+| apagou | o que acontece |
+|---|---|
+| a automação | a linha FICA, com o nome copiado — é justamente quando alguém vai olhar |
+| a coluna | idem |
+| o ticket | a execução vai junto: sem card, ela não descreve mais nada |
+
+Provado contra a produção em transação revertida antes do deploy: apagar a
+automação 32 deixou `automationId` nulo e `automationName` = "Varejo", com a
+linha intacta; apagar o ticket levou a execução junto.
+
+### Detalhes que não são preferência
+
+- **O `to` do período cai no FIM do dia.** Data sem hora é meia-noite, e "até
+  hoje" descartaria tudo o que rodou hoje — o defeito clássico deste tipo de
+  tela, e o mais fácil de não notar, porque ela fica só um pouco vazia.
+- **O `status` é lista fechada** (`sucesso`/`falha`/`parcial`); valor de fora é
+  ignorado, nunca repassado. Mesma régua dos status e das plataformas dos
+  Relatórios.
+- **A empresa vem do TOKEN, nunca da query.** Aceitar um `companyId` daí
+  deixaria qualquer usuário logado ler o que as automações de outro cliente do
+  CRM fizeram, com o nome dos contatos dele junto.
+- **O include do contato só vira obrigatório quando há busca.** Sempre
+  obrigatório, uma execução cujo ticket perdeu o contato sumiria da lista sem
+  explicação.
+- **JSON de ações corrompido vira lista vazia**, não derruba a listagem: o
+  status já diz o essencial.
+- **O raio só aparece onde HÁ automação.** Numa coluna sem nenhuma ele seria um
+  botão que abre uma lista sempre vazia.
+- **A contagem por coluna vem de UMA requisição** (`GET /kanban-automations`,
+  27 linhas na base inteira), não de um campo a mais na resposta do quadro —
+  que já carrega milhares de cards.
+- **`automacoesPorColunaRef` é REF, não estado.** O `CustomLaneHeader` é criado
+  uma vez (`useMemo` com `[]`) para o react-trello não remontar as colunas a
+  cada render; lendo de um estado, ele fecharia sobre o valor da primeira
+  renderização e o contador nunca mudaria. Mesma razão do `laneMetaRef`.
+- **A página 1 SUBSTITUI a lista; as seguintes acrescentam.** Acumulando na 1,
+  trocar de filtro empilharia o resultado antigo embaixo do novo.
+- **O registro é gravado ANTES do `EmitTicketUpdate`**, e nunca lança: uma
+  falha de socket não pode custar o registro do que acabou de acontecer.
+
+### O registro começa no deploy
+
+Não há como reconstruir execução que não foi gravada, e inventar linha a partir
+do estado atual afirmaria uma hora que ninguém conhece — mesma régua da linha do
+tempo do atendimento e do `Messages.origin` nulo. A gaveta diz isso quando está
+vazia, em vez de deixar a tela parecer quebrada.
+
+Volume medido antes de escrever: **1.383 trocas de coluna em 7 dias**, 932 delas
+em empresas com automação ativa — ~130/dia entram numa coluna, e só parte tem
+automação. A tabela cresce devagar; quando precisar de poda, a régua é
+`createdAt`.
+
+### O que ficou de fora
+
+O print de referência tem um botão **"Só agendadas"**. Ele não foi
+implementado, e não é esquecimento: **este CRM não tem execução agendada**. As
+automações rodam na hora da entrada na coluna (ou pelo job de tempo); não existe
+fila de execuções pendentes para filtrar. O `delay` de uma ação acontece dentro
+da própria execução, com teto de 5 minutos.
+
+21 testes em `KanbanAutomationServices/__tests__/RegistrarExecucaoService.spec.ts`
+(6), `ListAutomationRunsService.spec.ts` (9) e
+`ExecuteAutomationActionsService.registro.spec.ts` (6).
+
 ## Kanban — fechamento automático por valor (2026-08-05)
 
 Lançar o valor de um negócio no card move o card sozinho para a **coluna de

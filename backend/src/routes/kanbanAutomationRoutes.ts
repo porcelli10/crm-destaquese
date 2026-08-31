@@ -10,6 +10,14 @@ kanbanAutomationRoutes.get(
   KanbanAutomationController.index
 );
 
+// ANTES de qualquer "/kanban-automations/:id", senao "runs" vira um id — a
+// armadilha ja documentada em "notifications", "logo", "board" e "painel".
+kanbanAutomationRoutes.get(
+  "/kanban-automations/runs",
+  isAuth,
+  KanbanAutomationController.runs
+);
+
 kanbanAutomationRoutes.post(
   "/kanban-automations/trigger",
   isAuth,

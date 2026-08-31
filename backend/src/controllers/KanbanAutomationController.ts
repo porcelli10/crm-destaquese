@@ -2,6 +2,7 @@ import { Request, Response } from "express";
 import AppError from "../errors/AppError";
 import KanbanAutomation from "../models/KanbanAutomation";
 import RunEnterAutomationsService from "../services/KanbanAutomationServices/RunEnterAutomationsService";
+import ListAutomationRunsService from "../services/KanbanAutomationServices/ListAutomationRunsService";
 
 // GET /kanban-automations?tagId=
 export const index = async (req: Request, res: Response): Promise<Response> => {
@@ -156,4 +157,28 @@ export const trigger = async (
   }
 
   return res.json({ message: "Automações disparadas" });
+};
+
+// GET /kanban-automations/runs — as execuções, para a gaveta do Kanban.
+//
+// A empresa vem SEMPRE do token, nunca da query: um `companyId` aceito daí
+// deixaria qualquer usuário logado ler o que as automações de outro cliente do
+// CRM fizeram, com o nome dos contatos dele junto.
+export const runs = async (req: Request, res: Response): Promise<Response> => {
+  const { companyId } = req.user;
+  const { tagId, automationId, status, from, to, searchParam, pageNumber } =
+    req.query as { [k: string]: string };
+
+  const dados = await ListAutomationRunsService({
+    companyId,
+    tagId,
+    automationId,
+    status,
+    from,
+    to,
+    searchParam,
+    pageNumber
+  });
+
+  return res.json(dados);
 };

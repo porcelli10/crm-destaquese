@@ -12,6 +12,8 @@ import api from "../../services/api";
 import { AuthContext } from "../../context/Auth/AuthContext";
 import { SocketContext } from "../../context/Socket/SocketContext";
 import Board from "react-trello";
+import OfflineBoltOutlinedIcon from "@material-ui/icons/OfflineBoltOutlined";
+import AutomationRunsDrawer from "../../components/AutomationRunsDrawer";
 import { toast } from "react-toastify";
 import { i18n } from "../../translate/i18n";
 import { useHistory } from "react-router-dom";
@@ -50,6 +52,10 @@ import PersonOutlineOutlinedIcon from "@material-ui/icons/PersonOutlineOutlined"
 import AccessTimeOutlinedIcon from "@material-ui/icons/AccessTimeOutlined";
 import AnnouncementOutlinedIcon from "@material-ui/icons/AnnouncementOutlined";
 import { origemDoCard } from "../../helpers/origemDoLead";
+import {
+  lerContatosCompartilhados,
+  resumoDeContatos,
+} from "../../helpers/contatoCompartilhado";
 import toastError from "../../errors/toastError";
 import ContentLoading from "../../components/ContentLoading";
 
@@ -617,6 +623,18 @@ const Kanban = () => {
   const laneMetaRef = useRef({});
 
   /*
+   * As automacoes por coluna, para o raio no cabecalho.
+   *
+   * Vive num REF pelo mesmo motivo do laneMetaRef: o CustomLaneHeader e
+   * criado UMA vez (useMemo com []) para o react-trello nao remontar as
+   * colunas a cada render. Lendo de um estado, ele fecharia sobre o valor
+   * da primeira renderizacao e o contador nunca mudaria.
+   */
+  const automacoesPorColunaRef = useRef({});
+  const abrirExecucoesRef = useRef(() => {});
+  const [execucoesDaColuna, setExecucoesDaColuna] = useState(null);
+
+  /*
    * Os tickets de cada coluna, inteiros, e o construtor de card do último
    * `popularCards`. É deles que sai a próxima página quando o usuário rola uma
    * coluna — em `ref` e não em estado porque mudar isto NÃO deve redesenhar o
@@ -649,6 +667,8 @@ const Kanban = () => {
 
   // header customizado da coluna precisa sempre do handler mais recente
   const openColumnMenuRef = useRef(() => {});
+  abrirExecucoesRef.current = (lane) =>
+    setExecucoesDaColuna({ id: String(lane.id), name: lane.title });
   openColumnMenuRef.current = (event, lane) => {
     if (!lane || lane.id === "lane0") return;
     setColMenuAnchor(event.currentTarget);
@@ -732,6 +752,24 @@ const Kanban = () => {
             }}
           >
             <span style={{ fontWeight: 700 }}>{props.title}</span>
+            {/* O raio so aparece onde HA automacao: numa coluna sem
+                nenhuma ele seria um botao que abre uma lista sempre vazia. */}
+            {(automacoesPorColunaRef.current[props.id] || []).length > 0 && (
+              <Tooltip
+                title={`${
+                  automacoesPorColunaRef.current[props.id].length
+                } automação(ões) neste passo`}
+              >
+                <IconButton
+                  size="small"
+                  style={{ color: "inherit", padding: 2, marginLeft: "auto" }}
+                  onClick={() => abrirExecucoesRef.current(props)}
+                  aria-label="Ver execuções de automação desta coluna"
+                >
+                  <OfflineBoltOutlinedIcon fontSize="small" />
+                </IconButton>
+              </Tooltip>
+            )}
             {props.id !== "lane0" && (
               <IconButton
                 size="small"
@@ -774,6 +812,35 @@ const Kanban = () => {
   useEffect(() => {
     fetchCardConfig();
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  /*
+   * Quantas automacoes cada coluna tem — e quais, para o seletor da gaveta.
+   *
+   * Uma requisicao so, na abertura do quadro: sao 27 automacoes na base
+   * inteira. Contar isso no backend por coluna seria um campo a mais numa
+   * resposta que ja carrega milhares de cards.
+   */
+  const [automacoesPorColuna, setAutomacoesPorColuna] = useState({});
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const { data } = await api.get("/kanban-automations");
+        const porColuna = {};
+        (data || [])
+          .filter((a) => a.active)
+          .forEach((a) => {
+            const k = String(a.tagId);
+            if (!porColuna[k]) porColuna[k] = [];
+            porColuna[k].push({ id: a.id, name: a.name });
+          });
+        setAutomacoesPorColuna(porColuna);
+        automacoesPorColunaRef.current = porColuna;
+      } catch (err) {
+        // Sem a lista o raio simplesmente nao aparece; o quadro continua.
+      }
+    })();
   }, []);
 
   const handleSaveConfig = async () => {
@@ -1115,9 +1182,18 @@ const Kanban = () => {
 
           {cardFields.lastMessage && ticket.lastMessage && (
             <div style={{ marginTop: 6, color: tom.fraco, fontStyle: "italic" }}>
-              {ticket.lastMessage.length > 60
-                ? ticket.lastMessage.slice(0, 60) + "…"
-                : ticket.lastMessage}
+              {/*
+                O contato compartilhado vira frase ANTES do corte de 60: o
+                payload da Cloud API tem quilobytes de JSON e base64, e cortado
+                ele viraria um punhado de chaves com reticências.
+              */}
+              {(() => {
+                const previa =
+                  resumoDeContatos(
+                    lerContatosCompartilhados(ticket.lastMessage)
+                  ) || ticket.lastMessage;
+                return previa.length > 60 ? `${previa.slice(0, 60)}…` : previa;
+              })()}
             </div>
           )}
 
@@ -1581,6 +1657,18 @@ const Kanban = () => {
         ticketId={chatTicketId}
         onClose={() => setChatTicketId(null)}
         onTicketChanged={() => fetchTags()}
+      />
+
+      {/* Gaveta: o que as automacoes desta coluna ja fizeram */}
+      <AutomationRunsDrawer
+        open={Boolean(execucoesDaColuna)}
+        coluna={execucoesDaColuna}
+        automacoes={
+          execucoesDaColuna
+            ? automacoesPorColuna[execucoesDaColuna.id] || []
+            : []
+        }
+        onClose={() => setExecucoesDaColuna(null)}
       />
 
       {/* Modal: modelos de pipeline (cria as colunas de uma vez) */}

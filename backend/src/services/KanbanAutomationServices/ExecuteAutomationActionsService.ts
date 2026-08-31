@@ -18,6 +18,8 @@ import SendSmsService from "../SmsServices/SendSmsService";
 import EnviarContatoParaPublicoService from "../MetaAdsServices/EnviarContatoParaPublicoService";
 import AvisarNoPainelService from "../TicketServices/AvisarNoPainelService";
 import ControlarAgenteDeIaService from "../TicketServices/ControlarAgenteDeIaService";
+import RegistrarExecucaoService from "./RegistrarExecucaoService";
+import { AcaoExecutada } from "../../models/KanbanAutomationRun";
 import { ehTelefoneBrasileiro } from "../../helpers/numeroBrasileiro";
 
 const MAX_DELAY_MS = 5 * 60 * 1000; // teto de segurança para o "Aguardar"
@@ -27,6 +29,11 @@ const sleep = (ms: number) =>
 interface Origem {
   /** Nome da automação, para o popup dizer de onde veio a atribuição. */
   automacao?: string | null;
+  /** Id da automação e da coluna, para o REGISTRO de execução. */
+  automationId?: number | null;
+  tagId?: number | null;
+  /** "on_enter" | "on_leave" | "idle" — o que disparou. */
+  event?: string | null;
   /** Nome da coluna, para o aviso de painel dizer para onde o card foi. */
   coluna?: string | null;
   /** Quem moveu o card, quando foi uma pessoa. Não é avisada do próprio clique. */
@@ -52,7 +59,20 @@ const ExecuteAutomationActionsService = async (
 
   let ticket = await ShowTicketService(ticketId, companyId);
 
+  /*
+   * O que cada ação fez, na ordem em que rodaram.
+   *
+   * A fila é best-effort — uma ação que falha NÃO interrompe as seguintes —,
+   * e até aqui isso só existia no log do container, que some. É esta lista
+   * que a gaveta "Execuções de Automação" abre no chevron, e é ela que
+   * distingue "rodou tudo" de "rodou metade".
+   */
+  const resultados: AcaoExecutada[] = [];
+
   for (const a of actions) {
+    let acaoOk = true;
+    let acaoMotivo: string | undefined;
+
     try {
       switch (a.type) {
         case "message":
@@ -343,6 +363,8 @@ const ExecuteAutomationActionsService = async (
           });
 
           if (!r.despachado) {
+            acaoOk = false;
+            acaoMotivo = r.motivo;
             // O card se move e o robo continua respondendo — o pior desfecho
             // para quem montou uma coluna chamada "Pausar IA". O servico ja
             // logou o detalhe; aqui fica o rastro no vocabulario da automacao.
@@ -354,19 +376,46 @@ const ExecuteAutomationActionsService = async (
         }
 
         default:
+          // Não é sucesso: a ação foi montada e não fez nada. Contar como OK
+          // faria a gaveta dizer "rodou" para um passo que nunca existiu.
+          acaoOk = false;
+          acaoMotivo = "ação ainda não implementada";
           logger.info(
             `KanbanAutomation: ação "${a.type}" ainda não implementada (ticket ${ticket.id})`
           );
       }
     } catch (err: any) {
+      acaoOk = false;
+      acaoMotivo =
+        err?.response?.data?.message || err?.message || String(err);
       Sentry.captureException(err);
       logger.error(
-        `KanbanAutomation ação "${a.type}" falhou: ${
-          err?.response?.data?.message || err?.message || err
-        }`
+        `KanbanAutomation ação "${a.type}" falhou: ${acaoMotivo}`
       );
     }
+
+    resultados.push({
+      type: String(a?.type ?? "?"),
+      ok: acaoOk,
+      ...(acaoMotivo ? { motivo: String(acaoMotivo).slice(0, 500) } : {})
+    });
   }
+
+  /*
+   * O registro vem ANTES do emit, e nunca lança (o serviço engole o próprio
+   * erro). Depois do emit também funcionaria; antes, uma falha de rede no
+   * socket não custa o registro do que acabou de acontecer.
+   */
+  await RegistrarExecucaoService({
+    ticketId,
+    companyId,
+    automationId: origem.automationId ?? null,
+    tagId: origem.tagId ?? null,
+    automationName: origem.automacao ?? null,
+    columnName: origem.coluna ?? null,
+    event: origem.event ?? null,
+    acoes: resultados
+  });
 
   // Atualiza Kanban e lista de atendimentos em tempo real após as ações.
   await EmitTicketUpdate(ticketId, companyId);

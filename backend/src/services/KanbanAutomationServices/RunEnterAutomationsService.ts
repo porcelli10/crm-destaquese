@@ -100,7 +100,12 @@ const RunEnterAutomationsService = async ({
       await ExecuteAutomationActionsService(actions, ticketId, companyId, {
         automacao: auto.name,
         coluna: (auto as any).tag?.name ?? null,
-        actionUserId
+        actionUserId,
+        // Para o REGISTRO de execução: os ids permitem filtrar a gaveta por
+        // coluna e por automação, e os nomes acima são a fotografia.
+        automationId: auto.id,
+        tagId,
+        event
       });
     } catch (err: any) {
       logger.error(
