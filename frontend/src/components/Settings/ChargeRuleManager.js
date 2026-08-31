@@ -7,6 +7,7 @@ import Checkbox from "@material-ui/core/Checkbox";
 import Divider from "@material-ui/core/Divider";
 import FormControlLabel from "@material-ui/core/FormControlLabel";
 import IconButton from "@material-ui/core/IconButton";
+import MenuItem from "@material-ui/core/MenuItem";
 import Switch from "@material-ui/core/Switch";
 import Table from "@material-ui/core/Table";
 import TableBody from "@material-ui/core/TableBody";
@@ -58,7 +59,8 @@ const useStyles = makeStyles((theme) => ({
     marginTop: theme.spacing(2),
     flexWrap: "wrap",
   },
-  estreito: { width: 110 },
+  dias: { width: 80 },
+  direcao: { minWidth: 180 },
   divisor: { margin: theme.spacing(3, 0, 2) },
   ajustes: {
     display: "flex",
@@ -69,11 +71,45 @@ const useStyles = makeStyles((theme) => ({
 }));
 
 /**
- * Como o prazo se lê em português.
+ * O prazo é UM inteiro com sinal no banco e DOIS controles na tela.
  *
- * O campo guarda um inteiro com sinal (negativo = antes do vencimento), que é
- * o desenho certo para o banco e ilegível na tela: ninguém pensa "menos três".
+ * ## Por que deixou de ser um campo de número só
+ *
+ * O campo com sinal é o desenho certo para o banco — `antes` + `3` permitiria
+ * gravar "antes, -3", uma contradição que alguém teria de interpretar. Mas na
+ * TELA ele não sobreviveu ao primeiro uso real: em 2026-08-31, horas depois do
+ * deploy, a primeira etapa criada em produção chamava-se **"Lembrete 3dias
+ * antes"** e tinha `offsetDays = 1` — ou seja, um dia DEPOIS do vencimento. O
+ * nome e o valor diziam coisas opostas.
+ *
+ * A dica embaixo do campo já traduzia o número ("1 dia(s) DEPOIS de vencer") e
+ * mesmo assim passou: ninguém lê a legenda enquanto digita um número.
+ *
+ * Agora a direção é uma escolha explícita e o número é sempre positivo, então a
+ * contradição não tem como ser digitada. O banco continua recebendo o inteiro
+ * com sinal — quem compõe é a tela.
  */
+const DIRECOES = [
+  { valor: "antes", rotulo: "antes de vencer" },
+  { valor: "dia", rotulo: "no dia do vencimento" },
+  { valor: "depois", rotulo: "depois de vencer" },
+];
+
+/** `-3` → `{ direcao: "antes", dias: 3 }` */
+const partesDoPrazo = (offsetDays) => {
+  const n = Number(offsetDays) || 0;
+  if (n === 0) return { direcao: "dia", dias: 0 };
+  return { direcao: n < 0 ? "antes" : "depois", dias: Math.abs(n) };
+};
+
+/** `{ direcao: "antes", dias: 3 }` → `-3` */
+const prazoComSinal = (direcao, dias) => {
+  const n = Math.abs(Number(dias) || 0);
+  if (direcao === "dia") return 0;
+  return direcao === "antes" ? -n : n;
+};
+
+/** A frase de conferência, que continua ao lado — agora concordando sempre. */
 const comoSeLe = (dias) => {
   const n = Number(dias);
   if (!Number.isFinite(n)) return "";
@@ -288,7 +324,7 @@ const ChargeRuleManager = () => {
           <TableHead>
             <TableRow>
               <TableCell>Etapa</TableCell>
-              <TableCell className={classes.estreito}>Prazo (dias)</TableCell>
+              <TableCell>Quando dispara</TableCell>
               <TableCell>Canais</TableCell>
               <TableCell>Template (WhatsApp)</TableCell>
               <TableCell align="center">Ativa</TableCell>
@@ -311,18 +347,64 @@ const ChargeRuleManager = () => {
                 </TableCell>
 
                 <TableCell>
-                  <Tooltip title="Negativo = antes do vencimento. Zero = no dia.">
-                    <TextField
-                      variant="outlined"
-                      size="small"
-                      type="number"
-                      value={etapa.offsetDays}
-                      onChange={(e) =>
-                        mudarEtapa(i, "offsetDays", e.target.value)
-                      }
-                      helperText={comoSeLe(etapa.offsetDays)}
-                    />
-                  </Tooltip>
+                  {/*
+                    Dois controles, e o número é sempre positivo: a direção é
+                    escolhida, não digitada com sinal. Ver o comentário em
+                    DIRECOES — o campo com sinal não sobreviveu ao primeiro
+                    uso real.
+                  */}
+                  {(() => {
+                    const { direcao, dias } = partesDoPrazo(etapa.offsetDays);
+
+                    return (
+                      <Box display="flex" gap={8} alignItems="flex-start">
+                        {direcao !== "dia" && (
+                          <TextField
+                            variant="outlined"
+                            size="small"
+                            type="number"
+                            className={classes.dias}
+                            inputProps={{ min: 1 }}
+                            value={dias}
+                            onChange={(e) =>
+                              mudarEtapa(
+                                i,
+                                "offsetDays",
+                                prazoComSinal(direcao, e.target.value)
+                              )
+                            }
+                          />
+                        )}
+
+                        <TextField
+                          select
+                          variant="outlined"
+                          size="small"
+                          className={classes.direcao}
+                          value={direcao}
+                          onChange={(e) =>
+                            mudarEtapa(
+                              i,
+                              "offsetDays",
+                              prazoComSinal(
+                                e.target.value,
+                                // Trocar "no dia" para antes/depois sem número
+                                // gravaria 0 e a etapa continuaria no dia.
+                                dias || 3
+                              )
+                            )
+                          }
+                          helperText={comoSeLe(etapa.offsetDays)}
+                        >
+                          {DIRECOES.map((d) => (
+                            <MenuItem key={d.valor} value={d.valor}>
+                              {d.rotulo}
+                            </MenuItem>
+                          ))}
+                        </TextField>
+                      </Box>
+                    );
+                  })()}
                 </TableCell>
 
                 <TableCell>
