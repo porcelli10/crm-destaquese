@@ -7398,6 +7398,37 @@ Três consequências que não são detalhe:
    "este contato não tem e-mail" justamente porque o segundo vai ser a resposta
    quase sempre.
 
+### É uma área do MENU, não uma aba de Configurações (2026-08-31)
+
+`/cobrancas`, item **Cobranças** na sidebar logo abaixo do Caixa. Quatro abas
+internas: **Histórico**, Régua de cobrança, Conta de e-mail e Aniversário.
+
+Ela nasceu como três abas em Configurações e foi movida no mesmo dia, a pedido
+do Fabio, em dois passos (três abas → uma aba → área própria). A razão é o que
+ela contém: o **histórico é operacional** — alguém abre para ver se o cliente
+foi avisado, do mesmo jeito que abre o Caixa ou os Relatórios. Configuração é o
+que se toca uma vez; isto se consulta.
+
+- **Admin**, mesma régua do Dashboard, dos Relatórios e do Ao vivo: mostra o que
+  foi cobrado de TODOS os clientes e decide quanto a loja gasta. Quem não é
+  admin vê a explicação e o caminho certo (o botão **Cobrar** no Caixa ou na
+  conversa), em vez de uma tela vazia.
+- **`GET /finance/charge-dispatches`** existe além de `/api/charges/history`
+  porque são perguntas diferentes: aquela é por LANÇAMENTO e por `tokenAuth`
+  (serve o ERP); esta é a lista da EMPRESA por `isAuth`. Servir as duas com uma
+  rota obrigaria o painel a ter um token de conexão, que ele não tem.
+- **O chip é por CANAL**, verde ou vermelho, com o motivo na dica. Um "falhou"
+  único esconderia que o e-mail saiu e só o WhatsApp foi recusado — e o motivo é
+  o que faz alguém agir: `janela_fechada` pede template, `sem_email` pede
+  cadastro, `sem_integracao` pede conectar a conta.
+- **`ReceiptOutlined`, e não `RequestQuoteOutlined`**: o segundo só existe no
+  MUI v5 e este menu é v4. Mesma armadilha já anotada com o `SmartToy`.
+- As três telas de configuração **não foram reescritas** — a página monta os
+  mesmos componentes que estavam em Configurações.
+
+13 testes em `FinancialServices/__tests__/ListarDisparosService.spec.ts`,
+incluindo o `companyId` na consulta e nos dois contadores.
+
 ### O e-mail é conta do CLIENTE (BYOA), como o SMS
 
 Decisão do Fabio em 2026-08-31. O argumento da revenda de SMS vale aqui

@@ -9,6 +9,7 @@ import {
 } from "../services/FinancialServices/ChargeRuleService";
 import { executarReguaDaEmpresa } from "../services/FinancialServices/ExecutarReguaDeCobrancaService";
 import { ETAPAS_SUGERIDAS } from "../helpers/reguaDeCobranca";
+import ListarDisparosService from "../services/FinancialServices/ListarDisparosService";
 
 /**
  * A régua de cobrança automática.
@@ -109,5 +110,30 @@ export const run = async (req: Request, res: Response): Promise<Response> => {
 
   return res.json(
     await executarReguaDaEmpresa({ companyId: req.user.companyId })
+  );
+};
+
+/**
+ * GET /finance/charge-dispatches
+ *
+ * O histórico de cobranças enviadas. Admin, como o resto da régua: a lista
+ * mostra o que foi mandado ao cliente de toda a empresa.
+ */
+export const dispatches = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  exigirAdmin(req);
+
+  const { origem, entregue, pagina, porPagina } = req.query as any;
+
+  return res.json(
+    await ListarDisparosService({
+      companyId: req.user.companyId,
+      origem,
+      entregue,
+      pagina: Number(pagina) || 1,
+      porPagina: Number(porPagina) || undefined
+    })
   );
 };

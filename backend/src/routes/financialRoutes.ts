@@ -57,6 +57,12 @@ financialRoutes.get(
   isAuth,
   ChargeRuleController.index
 );
+/* O histórico de cobranças enviadas — nome fixo, então antes de "/finance/:id". */
+financialRoutes.get(
+  "/finance/charge-dispatches",
+  isAuth,
+  ChargeRuleController.dispatches
+);
 financialRoutes.put(
   "/finance/charge-rule",
   isAuth,

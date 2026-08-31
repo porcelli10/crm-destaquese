@@ -27,6 +27,9 @@ import BuildOutlinedIcon from "@material-ui/icons/BuildOutlined";
 import Inventory2OutlinedIcon from "@material-ui/icons/Inbox";
 import LocalShippingOutlinedIcon from "@material-ui/icons/LocalShippingOutlined";
 import AccountBalanceWalletOutlinedIcon from "@material-ui/icons/AccountBalanceWalletOutlined";
+// ReceiptOutlined e nao RequestQuoteOutlined: aquele so existe no MUI v5, e
+// este projeto e v4 — a mesma armadilha ja anotada com o SmartToy.
+import ReceiptOutlinedIcon from "@material-ui/icons/ReceiptOutlined";
 import SendOutlinedIcon from "@material-ui/icons/SendOutlined";
 import ListAltOutlinedIcon from "@material-ui/icons/ListAltOutlined";
 import GroupOutlinedIcon from "@material-ui/icons/GroupOutlined";
@@ -472,6 +475,27 @@ const MainListItems = (props) => {
         to="/finance"
         primary="Caixa"
         icon={<AccountBalanceWalletOutlinedIcon />}
+      />
+
+      {/*
+        Logo abaixo do Caixa, porque é a mesma conversa: o Caixa diz o que a
+        loja tem a receber, e Cobranças é o que o CRM faz sozinho a respeito.
+
+        Admin, pela mesma régua do Dashboard, dos Relatórios e do Ao vivo: a
+        tela mostra o que foi cobrado de TODOS os clientes e decide quanto a
+        loja gasta com isso. O backend recusa quem não é admin em todas as
+        rotas dela — isto aqui só evita desenhar um item que sempre erraria.
+      */}
+      <Can
+        role={user.profile}
+        perform="dashboard:view"
+        yes={() => (
+          <ListItemLink
+            to="/cobrancas"
+            primary="Cobranças"
+            icon={<ReceiptOutlinedIcon />}
+          />
+        )}
       />
 
       <ListItemLink

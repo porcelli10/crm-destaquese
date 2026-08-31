@@ -13,7 +13,6 @@ import HelpsManager from "../../components/HelpsManager";
 import Options from "../../components/Settings/Options";
 import CloseReasonsManager from "../../components/Settings/CloseReasonsManager";
 import AgentFieldsManager from "../../components/Settings/AgentFieldsManager";
-import CobrancasTab from "../../components/Settings/CobrancasTab";
 
 import { i18n } from "../../translate/i18n.js";
 import { toast } from "react-toastify";
@@ -173,11 +172,6 @@ const SettingsCustom = () => {
               lista — e a aba de Opções já é uma parede de interruptores. */}
           <Tab label="Motivos de finalização" value={"closeReasons"} />
           <Tab label="Ficha do cliente" value={"agentFields"} />
-          {/* Régua, conta de e-mail e aniversário numa aba SÓ: as três se
-              configuram na mesma sessão de trabalho (ligar a cobrança sem
-              conectar o e-mail liga um canal que não existe), e a barra de
-              abas já é longa. A navegação fica DENTRO — ver CobrancasTab. */}
-          <Tab label="Cobranças" value={"cobrancas"} />
           {schedulesEnabled && <Tab label={i18n.t("settings.tabs.schedules")} value={"schedules"} />}
           {isSuper() ? <Tab label={i18n.t("settings.tabs.companies")} value={"companies"} /> : null}
           {isSuper() ? <Tab label={i18n.t("settings.tabs.plans")} value={"plans"} /> : null}
@@ -244,13 +238,6 @@ const SettingsCustom = () => {
             name={"agentFields"}
           >
             <AgentFieldsManager />
-          </TabPanel>
-          <TabPanel
-            className={classes.container}
-            value={tab}
-            name={"cobrancas"}
-          >
-            <CobrancasTab />
           </TabPanel>
           <TabPanel className={classes.container} value={tab} name={"options"}>
             <Options
