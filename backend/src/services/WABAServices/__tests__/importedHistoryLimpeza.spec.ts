@@ -50,7 +50,15 @@ const ticketFalso = (extra: any = {}) => ({
 
 beforeEach(() => {
   jest.clearAllMocks();
-  mock(ShowTicketService).mockImplementation(async (id: number) => ({ id }));
+  /*
+   * `setDataValue` porque o serviço pendura nele a bandeira `nasceuAgora` — em
+   * produção o `ShowTicketService` devolve um model do Sequelize, que a tem.
+   * Mesma correção já aplicada no `FindOrCreateTicketService.reabertura.spec`.
+   */
+  mock(ShowTicketService).mockImplementation(async (id: number) => ({
+    id,
+    setDataValue: jest.fn()
+  }));
 });
 
 describe("mensagem real chegando num atendimento importado", () => {
