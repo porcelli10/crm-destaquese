@@ -1,7 +1,11 @@
 import { createContext } from "react";
 import openSocket from "socket.io-client";
-import jwt from "jsonwebtoken";
 import recarregarUmaVez from "../../helpers/recarregarUmaVez";
+import {
+  lerTokenGuardado,
+  renovarToken,
+  tokenUtilizavel
+} from "../../helpers/tokenDaSessao";
 
 class ManagedSocket {
   constructor(socketManager) {
@@ -70,67 +74,6 @@ class DummySocket {
   disconnect() {}
 }
 
-/**
- * O token do socket, lido do `localStorage` AGORA.
- *
- * Sempre relido, nunca guardado numa variável: o axios renova o token em
- * `localStorage` quando ele vence (ver o interceptor em `services/api`), e o
- * socket precisa reapresentar o novo. Guardado numa closure, ele reapresenta o
- * vencido a cada reconexão, para sempre — foi exatamente o que aconteceu em
- * 2026-08-20, com 13 rejeições de "jwt expired" no mesmo minuto e a lista de
- * atendimentos congelada até o F5.
- */
-const lerTokenGuardado = () => {
-  try {
-    return JSON.parse(localStorage.getItem("token"));
-  } catch (e) {
-    return null;
-  }
-};
-
-/** Quando o token expira, em milissegundos. 0 = não dá para saber. */
-const venceEm = (token) => {
-  if (!token) return 0;
-  const { exp } = jwt.decode(token) ?? {};
-  return exp ? exp * 1000 : 0;
-};
-
-/**
- * O token serve para abrir socket? A pergunta é **só se ele já venceu**, e a
- * margem é de segundos, não de minutos.
- *
- * ## Uma margem de 3 minutos aqui recarregava o painel a cada 15 (2026-08-20)
- *
- * A primeira versão exigia `Date.now() < exp - 3min` para considerar o token
- * utilizável, e mandava recarregar a página quando não fosse. **O JWT deste
- * projeto vive 15 minutos** (`config/auth.expiresIn`): nos últimos 3 de cada
- * 15 — 20% do tempo — o painel se recarregava sozinho. E ao voltar, se o
- * `localStorage` ainda tivesse o mesmo token, recarregava de novo, em laço.
- *
- * A margem fazia sentido para uma decisão que este arquivo não toma ("vale a
- * pena renovar antes de usar?"). Para a decisão que ele toma — abrir a conexão
- * ou desistir e recarregar o app inteiro — o único critério honesto é o token
- * ter **de fato vencido**. Um token com dois minutos de vida abre socket
- * normalmente, e quem renova é o interceptor do axios, no seu tempo.
- *
- * Os 5 segundos cobrem relógio de máquina levemente adiantado; não são margem
- * de renovação.
- *
- * **`exp` ausente NÃO é motivo para recarregar.** Token que não diz quando
- * vence é decisão do servidor: mandamos e ele que recuse. Tratar como vencido
- * põe o app em laço de reload por causa de um formato que não conhecemos.
- */
-const TOLERANCIA_DE_RELOGIO = 5 * 1000;
-
-const tokenVencido = (token) => {
-  const fim = venceEm(token);
-  if (!token) return true;
-  if (!fim) return false; // sem `exp`: quem decide é o servidor
-  return Date.now() >= fim - TOLERANCIA_DE_RELOGIO;
-};
-
-const tokenUtilizavel = (token) => Boolean(token) && !tokenVencido(token);
-
 const SocketManager = {
   currentCompanyId: -1,
   currentUserId: -1,
@@ -192,13 +135,16 @@ const SocketManager = {
          * próxima chamada tentar de novo — e ela acontece: os efeitos que
          * abrem socket dependem de `user`, que chega junto com o token novo.
          *
-         * A recarga continua existindo, mas só no caminho da RECONEXÃO
-         * (`reconnect_attempt`), onde o app já está de pé há tempo e um token
-         * vencido significa que a renovação realmente falhou.
+         * O que se faz é PEDIR a renovação. `renovarToken` é deduplicado, então
+         * chamar junto com a renovação de abertura do `useAuth` não vira duas
+         * requisições. Sem esta linha, uma abertura FORA do boot — trocar de
+         * tela horas depois — encontrava o token vencido e ficava esperando um
+         * gatilho que já tinha passado.
          */
         console.warn(
-          "socket nao aberto: o token guardado venceu; tentando de novo quando a sessao renovar"
+          "socket nao aberto: o token guardado venceu; renovando a sessao antes de tentar de novo"
         );
+        renovarToken();
         return new DummySocket();
       }
 
@@ -233,9 +179,31 @@ const SocketManager = {
           this.currentSocket.io.opts.query = { token: atual };
           return;
         }
-        // O token guardado também venceu: não adianta insistir. Recarregar é o
-        // que dispara o fluxo de renovação do app.
-        this.recarregarUmaVez("token vencido na reconexão do socket");
+        /*
+         * O token guardado também venceu — e aqui a resposta NÃO é recarregar.
+         *
+         * Recarregar era o primeiro movimento, e ele custa caro: leva junto o
+         * que a pessoa estava digitando e pisca a tela inteira por causa de um
+         * cabeçalho. Pior, é justamente o caso COMUM da aba parada — o
+         * navegador CONGELA aba em segundo plano, e aba congelada não roda
+         * temporizador nenhum: o relógio de renovação do `useAuth` não dispara,
+         * o token vence sem ninguém ter mexido em nada, e a volta para a aba
+         * era uma recarga.
+         *
+         * Renovar por HTTP resolve sem recarregar: esta tentativa falha, o
+         * socket.io tenta de novo em alguns segundos, e aí o token novo já está
+         * no `opts.query`. A recarga vira ÚLTIMO recurso, para quando nem a
+         * renovação funcionar — e aí a sessão acabou de verdade.
+         */
+        renovarToken().then((novo) => {
+          if (novo) {
+            this.currentSocket.io.opts.query = { token: novo };
+            return;
+          }
+          this.recarregarUmaVez(
+            "token vencido e a renovacao falhou na reconexao do socket"
+          );
+        });
       });
 
       this.currentSocket.on("disconnect", (reason) => {
@@ -250,12 +218,25 @@ const SocketManager = {
          */
         if (reason === "io server disconnect") {
           const atual = lerTokenGuardado();
-          if (!tokenUtilizavel(atual)) {
-            this.recarregarUmaVez("servidor recusou o socket e o token venceu");
+          if (tokenUtilizavel(atual)) {
+            this.currentSocket.io.opts.query = { token: atual };
+            this.currentSocket.connect();
             return;
           }
-          this.currentSocket.io.opts.query = { token: atual };
-          this.currentSocket.connect();
+
+          // Mesma ordem do `reconnect_attempt`: renovar primeiro, recarregar só
+          // se não der. A diferença é que aqui a reconexão tem de partir daqui —
+          // neste motivo o socket.io não tenta sozinho.
+          renovarToken().then((novo) => {
+            if (!novo) {
+              this.recarregarUmaVez(
+                "servidor recusou o socket e a renovacao do token falhou"
+              );
+              return;
+            }
+            this.currentSocket.io.opts.query = { token: novo };
+            this.currentSocket.connect();
+          });
         }
       });
 

@@ -7,40 +7,36 @@ import { i18n } from "../../translate/i18n";
 import api from "../../services/api";
 import toastError from "../../errors/toastError";
 import { SocketContext } from "../../context/Socket/SocketContext";
+import {
+  guardarToken,
+  lerTokenGuardado,
+  precisaRenovar,
+  renovarToken
+} from "../../helpers/tokenDaSessao";
 import moment from "moment";
 
-/** De quanto em quanto tempo o token é renovado com a aba aberta. */
-const INTERVALO_DE_RENOVACAO_MS = 10 * 60 * 1000;
+/**
+ * De quanto em quanto tempo se PERGUNTA se o token precisa ser renovado.
+ *
+ * A pergunta é barata: decodifica o token guardado e compara duas datas, sem
+ * tocar na rede. Quem decide renovar de fato é `precisaRenovar`, que olha a
+ * validade que o PRÓPRIO token declara — assim, mudar `JWT_EXPIRES_IN` no
+ * servidor não pede mudança nenhuma aqui, e um número cravado neste arquivo
+ * não passa a mentir no dia em que o prazo do backend mudar.
+ *
+ * Um minuto porque é o piso que o navegador impõe a temporizador de aba em
+ * segundo plano; pedir menos não adiantaria.
+ */
+const INTERVALO_DA_CONFERENCIA_MS = 60 * 1000;
 
-/** Piso entre duas renovações, para o `visibilitychange` não virar enxurrada. */
-const CARENCIA_DE_RENOVACAO_MS = 2 * 60 * 1000;
+/** Piso entre duas TENTATIVAS, para renovação que falha não virar enxurrada. */
+const CARENCIA_DE_RENOVACAO_MS = 30 * 1000;
 
 const useAuth = () => {
   const history = useHistory();
   const [isAuth, setIsAuth] = useState(false);
   const [loading, setLoading] = useState(true);
   const [user, setUser] = useState({});
-
-  /*
-   * Guardar o token tem UM lugar, e ele é o `localStorage`.
-   *
-   * Quem lê o token não é o axios: é o interceptor de REQUISIÇÃO logo abaixo,
-   * que monta o `Authorization` a partir do `localStorage` a cada chamada, e
-   * o `SocketManager`, que lê de lá ao abrir a conexão. Gravar só em
-   * `api.defaults.headers` — como a renovação de abertura fazia — não tem
-   * efeito nenhum: o interceptor sobrescreve o cabeçalho com o valor guardado.
-   *
-   * O estrago não aparecia no HTTP, que se conserta sozinho (403 "Invalid
-   * token" → renova → grava → repete a chamada). Aparecia no SOCKET, que lê o
-   * token UMA vez, ao abrir, e não tem por onde repetir: a aba subia, a lista
-   * carregava pela API e não chegava evento nenhum — o card não saía da Equipe
-   * ao finalizar, mensagem nova não mexia a lista, e só um SEGUNDO F5 resolvia
-   * (aí o `localStorage` já tinha sido renovado pelo 403 da carga anterior).
-   */
-  const guardarToken = (token) => {
-    localStorage.setItem("token", JSON.stringify(token));
-    api.defaults.headers.Authorization = `Bearer ${token}`;
-  };
 
   api.interceptors.request.use(
     (config) => {
@@ -164,21 +160,33 @@ const useAuth = () => {
   /*
    * Renova o token ANTES de ele vencer, enquanto a aba estiver aberta.
    *
-   * O token vive 15 minutos (`config/auth.expiresIn`) e, sem isto, ele só é
-   * renovado quando alguma requisição leva 403 — e uma aba parada não faz
-   * requisição nenhuma. Passados os 15 minutos de silêncio, a primeira
-   * reconexão do socket (o transporte é polling, ele reconecta sozinho)
-   * apresenta um token vencido, o servidor recusa com "jwt expired" e a aba
-   * fica sem tempo real. Medido na produção em 2026-08-28: **7 das 88 conexões
-   * de socket em 45 minutos** morriam assim, além de 66 requisições HTTP
-   * recusadas pelo mesmo motivo.
+   * Sem isto o token só é renovado quando alguma requisição leva 403 — e **aba
+   * parada não faz requisição nenhuma**. Passado o prazo de silêncio, a
+   * primeira reconexão do socket (o transporte é polling, ele reconecta
+   * sozinho) apresenta um token vencido, o servidor recusa com "jwt expired" e
+   * a aba fica sem tempo real. Medido na produção em 2026-08-28: **7 das 88
+   * conexões de socket em 45 minutos** morriam assim, além de 66 requisições
+   * HTTP recusadas pelo mesmo motivo.
    *
-   * **10 minutos, e não 14.** O navegador atrasa temporizador de aba em
-   * segundo plano, e a margem é o que sobra para esse atraso.
+   * **São quatro gatilhos, e nenhum sozinho cobre uma aba esquecida:**
    *
-   * O `visibilitychange` cobre o resto, que é o caso comum: voltar para a aba
-   * depois de um tempo renova na hora, antes de qualquer clique. Com a
-   * carência de 2 minutos ele não vira uma chamada por alternância de aba.
+   * | gatilho | o que só ele pega |
+   * |---|---|
+   * | relógio | a aba visível que ninguém toca |
+   * | `visibilitychange` | voltar para a aba depois de um tempo em outra |
+   * | `focus` | voltar para a JANELA sem trocar de aba |
+   * | `online` | a rede voltando, ou o notebook acordando |
+   *
+   * **O `focus` não é redundante com o `visibilitychange`.** Uma aba que
+   * continua visível enquanto a pessoa usa outro programa NÃO dispara
+   * `visibilitychange` — e é exatamente essa a aba deixada aberta o dia
+   * inteiro, que é o caso da queixa.
+   *
+   * O relógio pergunta de minuto em minuto e quase sempre não faz nada: quem
+   * decide é `precisaRenovar`, lendo o `exp` do próprio token. E o navegador
+   * CONGELA aba em segundo plano — nesse estado temporizador nenhum roda, e
+   * quem salva é o par `visibilitychange`/`focus` na volta, mais a renovação
+   * que o socket pede ao reconectar.
    */
   const ultimaRenovacao = useRef(0);
 
@@ -186,37 +194,41 @@ const useAuth = () => {
     if (!isAuth) return undefined;
 
     let vivo = true;
-    // A sessão acabou de ser aberta (login ou a renovação de abertura), então
-    // o token é novo: a carência começa a contar daqui, e não do zero — senão
-    // a primeira troca de aba pediria outro token sem necessidade.
-    ultimaRenovacao.current = Date.now();
+    // Zero, e não `Date.now()`: quem evita renovar um token recém-emitido é o
+    // `precisaRenovar`. A carência aqui existe só para tentativa que FALHA não
+    // virar uma requisição por minuto.
+    ultimaRenovacao.current = 0;
 
     const renovar = async () => {
-      if (!vivo || !localStorage.getItem("token")) return;
+      if (!vivo) return;
+
+      const token = lerTokenGuardado();
+      if (!token || !precisaRenovar(token)) return;
       if (Date.now() - ultimaRenovacao.current < CARENCIA_DE_RENOVACAO_MS) return;
+
       ultimaRenovacao.current = Date.now();
-      try {
-        const { data } = await api.post("/auth/refresh_token");
-        if (vivo && data?.token) guardarToken(data.token);
-      } catch (err) {
-        // Falhar aqui não tira ninguém do sistema: o interceptor de resposta
-        // continua tentando renovar na próxima requisição, e é ele quem
-        // decide o logout quando a renovação não é mais possível.
-        ultimaRenovacao.current = 0;
-      }
+      // `renovarToken` não lança e é deduplicado — os quatro gatilhos disparam
+      // juntos quando o notebook acorda, e isso vira UMA requisição. Falhar
+      // aqui não tira ninguém do sistema: quem decide o logout é o interceptor
+      // de resposta, quando a renovação deixa de ser possível.
+      await renovarToken();
     };
 
-    const aoVoltarParaAAba = () => {
-      if (document.visibilityState === "visible") renovar();
+    const aoVoltar = () => {
+      if (document.visibilityState !== "hidden") renovar();
     };
 
-    const relogio = setInterval(renovar, INTERVALO_DE_RENOVACAO_MS);
-    document.addEventListener("visibilitychange", aoVoltarParaAAba);
+    const relogio = setInterval(renovar, INTERVALO_DA_CONFERENCIA_MS);
+    document.addEventListener("visibilitychange", aoVoltar);
+    window.addEventListener("focus", aoVoltar);
+    window.addEventListener("online", aoVoltar);
 
     return () => {
       vivo = false;
       clearInterval(relogio);
-      document.removeEventListener("visibilitychange", aoVoltarParaAAba);
+      document.removeEventListener("visibilitychange", aoVoltar);
+      window.removeEventListener("focus", aoVoltar);
+      window.removeEventListener("online", aoVoltar);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isAuth]);

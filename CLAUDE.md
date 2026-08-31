@@ -8622,6 +8622,116 @@ Medido na produção em 45 minutos, antes de corrigir:
 - **`RefreshTokenService` NÃO incrementa `tokenVersion`** (conferido antes de
   pôr o relógio): renovar de tempos em tempos não derruba as outras abas.
 
+#### O que ainda faltava: o token vivia 15 MINUTOS (2026-08-31)
+
+As duas correções acima consertaram a **renovação**. Nenhuma delas mexeu no que
+tornava a renovação necessária a cada quarto de hora — e essa era a raiz da
+queixa "deixei a aba aberta e ela para de atualizar, ou desloga".
+
+| | antes | agora |
+|---|---|---|
+| Token de acesso (`JWT_EXPIRES_IN`) | **15m** | **8h** — uma jornada |
+| Refresh (`JWT_REFRESH_EXPIRES_IN`) | 7d | **30d** |
+| Cookie `jrt` | **sem prazo** (morria ao fechar o navegador) | `maxAge` = o do refresh |
+
+Os dois prazos saem de variável de ambiente, com esses valores como padrão.
+
+##### O navegador CONGELA aba em segundo plano, e aí não há relógio que salve
+
+É o furo que o relógio de renovação não podia cobrir. Pelo Page Lifecycle, aba
+em segundo plano é congelada: **nenhum `setInterval` roda**. Com token de 15
+minutos, meia hora em outra aba bastava para o token guardado vencer sem
+ninguém ter tocado em nada — e a primeira reconexão do socket era recusada com
+"jwt expired".
+
+Com 8 horas, a aba de quem passou o dia no painel simplesmente não atravessa o
+vencimento. A renovação continua existindo e é ela que torna a sessão
+indefinida; o prazo maior é o que lhe dá margem em vez de corrida.
+
+##### O cookie do refresh não tinha prazo, e essa era a metade "desloga"
+
+Sem `maxAge`, o `jrt` é cookie de **sessão**: some quando a janela fecha,
+inclusive quando o Chrome se reinicia sozinho para atualizar. O token dentro
+dele valia dias e o portador durava até o fim do expediente — na manhã seguinte
+não havia o que renovar, o primeiro 403 não tinha como virar token novo, e a
+pessoa caía no login sem nada ter expirado de verdade.
+
+`helpers/duracaoParaMs` existe para o prazo não ficar escrito em dois lugares:
+o JWT vence por `authConfig.refreshExpiresIn` e o cookie some por
+`refreshExpiresInMs`, derivado do mesmo valor. **Cookie e token têm de vencer
+juntos** — cookie sobrevivendo ao JWT devolve `ERR_SESSION_EXPIRED` na
+renovação, JWT sobrevivendo ao cookie não tem por onde ser apresentado, e os
+dois terminam deslogado sem dizer por quê.
+
+**String precisa de unidade** (`8h`, `30d`), e isso não é rigor à toa: o
+`jsonwebtoken` lê a string `"900"` como 900 **milissegundos** e o número `900`
+como 900 **segundos**. Recusando a grafia ambígua, não há como as duas leituras
+discordarem por três ordens de grandeza. Duração ilegível **derruba o boot**, em
+vez de virar 500 na cara de quem está tentando entrar — `sign()` só reclamaria
+na hora de emitir o token.
+
+##### A reconexão do socket RENOVA antes de recarregar
+
+Era o contrário: token vencido na reconexão mandava recarregar a página.
+Recarregar leva junto o que a pessoa estava digitando e pisca a tela inteira por
+causa de um cabeçalho — e era o caminho **comum** da aba parada, não a exceção.
+
+Agora `renovarToken()` roda primeiro: a tentativa em curso falha, o socket.io
+tenta de novo em segundos, e aí o token novo já está no `opts.query`. A recarga
+virou último recurso, para quando nem a renovação funciona — aí a sessão acabou
+de verdade. Mesma ordem no `io server disconnect`.
+
+##### `helpers/tokenDaSessao` é a implementação única
+
+Guardar, ler, decidir se venceu e renovar moravam em dois arquivos com as regras
+escritas duas vezes — o `useAuth` de um lado, o `SocketContext` do outro. Duas
+cópias divergem, e a divergência aparece do jeito mais caro: uma acha que o
+token vale e a outra acha que não, e a tela fica sem tempo real sem nada dizendo
+por quê.
+
+- **A margem de renovação é uma FRAÇÃO da vida do token** (25%, piso de 5 min),
+  lida do `exp` que o próprio token declara. Com número cravado, mudar
+  `JWT_EXPIRES_IN` no servidor não daria folga nenhuma a mais aqui, e baixá-lo
+  faria a conta renovar tarde demais.
+- **`renovarToken` é deduplicado.** São quatro gatilhos e eles disparam juntos
+  no pior momento — quando o notebook acorda, os quatro acontecem no mesmo
+  segundo. Sem a trava, cada um abriria um `POST /auth/refresh_token` e cada
+  resposta reescreveria o `localStorage` enquanto o socket lê de lá.
+- **Ele nunca lança e nunca desloga.** Quem chama está no meio de reconectar um
+  socket; quem decide o logout continua sendo o interceptor de resposta do
+  `useAuth`, quando a renovação deixa de ser possível.
+
+##### Quatro gatilhos, e o `focus` não é redundante
+
+| gatilho | o que só ele pega |
+|---|---|
+| relógio (1 min, e quase sempre não faz nada) | a aba visível que ninguém toca |
+| `visibilitychange` | voltar para a aba depois de um tempo em outra |
+| **`focus`** | voltar para a **janela** sem trocar de aba |
+| `online` | a rede voltando, ou o notebook acordando |
+
+Uma aba que continua **visível** enquanto a pessoa usa outro programa não
+dispara `visibilitychange` — e é exatamente essa a aba deixada aberta o dia
+inteiro, que é o caso da queixa. O relógio pergunta de minuto em minuto mas só
+chama o servidor quando `precisaRenovar` diz que sim: a pergunta é uma
+decodificação de JWT, sem rede.
+
+##### O preço, e ele é real
+
+`isAuth` **não confere `tokenVersion`** — só o refresh confere. Um token já
+emitido continua valendo até vencer, mesmo depois de a pessoa sair ou de ser
+desligada. Essa janela era de até 15 minutos e passa a ser de até 8 horas.
+Cortar acesso na hora exigiria derrubar a sessão, e **esse botão não existe**
+hoje (o `logout` só limpa o cookie e marca `online: false`; não incrementa
+`tokenVersion`). Vale saber antes de precisar.
+
+Quem quiser o comportamento antigo põe `JWT_EXPIRES_IN=15m` no stack file — sem
+tocar em código.
+
+27 testes: 10 em `helpers/__tests__/duracaoParaMs.spec.ts` e
+`SendRefreshToken.spec.ts` (que prova o acoplamento cookie↔token, não só o
+número), e 17 em `frontend/src/helpers/__tests__/tokenDaSessao.test.js`.
+
 #### O card só saía da Equipe pelo `delete`, que não chegava a todo mundo
 
 `UpdateTicketService` manda o `delete` para as salas do status **ANTIGO** — e
