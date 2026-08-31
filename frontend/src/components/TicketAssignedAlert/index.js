@@ -12,17 +12,25 @@ import { makeStyles } from "@material-ui/core/styles";
 import CloseOutlinedIcon from "@material-ui/icons/CloseOutlined";
 import PersonAddOutlinedIcon from "@material-ui/icons/PersonAddOutlined";
 import HeadsetMicOutlinedIcon from "@material-ui/icons/HeadsetMicOutlined";
+import ViewColumnOutlinedIcon from "@material-ui/icons/ViewColumnOutlined";
 
 import alertSound from "../../assets/sound.mp3";
 import { AuthContext } from "../../context/Auth/AuthContext";
 import { SocketContext } from "../../context/Socket/SocketContext";
 
 /**
- * O popup de "atendimento atribuído a você".
+ * A faixa de aviso de atendimento — hoje são TRÊS, numa fila só.
  *
- * Escuta `company-<id>-ticketAssigned`, que o backend emite SÓ para a sala
- * `user-<id>` de quem recebeu o atendimento — nem a lista nem as outras telas
- * veem este evento.
+ * | evento | tipo | quem recebe |
+ * |---|---|---|
+ * | `ticketAssigned` | `atribuicao` | quem RECEBEU o atendimento |
+ * | `ticketSupport` | `suporte` | a empresa inteira |
+ * | `ticketNotice` | `coluna` | quem a automação do Kanban escolheu |
+ *
+ * Os dois primeiros o backend emite para salas restritas (`user-<id>` e o
+ * canal da empresa); o terceiro vai só para a sala de cada destinatário
+ * escolhido — filtrar na tela entregaria o nome do contato ao navegador de
+ * quem não é destinatário.
  *
  * ## Por que uma faixa, e não um diálogo
  *
@@ -33,6 +41,39 @@ import { SocketContext } from "../../context/Socket/SocketContext";
  * recebe a notificação do sistema, que é onde a pessoa de fato está olhando.
  */
 const TEMPO_NA_TELA = 12000;
+
+/**
+ * O título do aviso, numa implementação só.
+ *
+ * Ele é escrito em DOIS lugares — a faixa e a notificação do sistema — e com
+ * três tipos os dois ternários encadeados divergiriam no primeiro tipo novo:
+ * a faixa diria uma coisa e a notificação do sistema outra, para o mesmo
+ * acontecimento.
+ */
+const tituloDoAviso = (aviso) => {
+  if (aviso?.tipo === "suporte") return "Atendimento aguardando no Suporte";
+
+  if (aviso?.tipo === "coluna") {
+    // O texto da automação vence o padrão: quem o escreveu quis instruir
+    // ("Cliente de varejo, responder em 5 min"), não repetir o nome da coluna.
+    if (aviso.mensagem) return aviso.mensagem;
+    return aviso.coluna
+      ? `Card entrou em ${aviso.coluna}`
+      : "Aviso de atendimento";
+  }
+
+  return "Atendimento atribuído a você";
+};
+
+const IconeDoAviso = ({ tipo, className }) => {
+  if (tipo === "suporte") {
+    return <HeadsetMicOutlinedIcon className={className} fontSize="small" />;
+  }
+  if (tipo === "coluna") {
+    return <ViewColumnOutlinedIcon className={className} fontSize="small" />;
+  }
+  return <PersonAddOutlinedIcon className={className} fontSize="small" />;
+};
 
 const useStyles = makeStyles((theme) => ({
   /*
@@ -128,12 +169,15 @@ const TicketAssignedAlert = ({ volume }) => {
       if (!data?.ticketId) return;
 
       /*
-       * O aviso de SUPORTE vai para a empresa inteira, entao ele volta
-       * tambem para quem moveu o card. Ninguem precisa ser avisado do
-       * clique que acabou de dar — mesma regra do aviso de atribuicao, que
-       * nao avisa quem fez a acao.
+       * Ninguem e avisado do clique que acabou de dar.
+       *
+       * A regra vale para QUALQUER aviso que diga quem moveu o card, e nao
+       * so para o de Suporte: o de coluna vai para uma lista escolhida, e
+       * quem arrastou pode estar nessa lista. Onde o backend nao sabe quem
+       * moveu — a API externa que o agente de IA chama, as automacoes por
+       * tempo — `movedBy` chega nulo e nao ha o que filtrar.
        */
-      if (tipo === "suporte" && data.movedBy && Number(data.movedBy) === Number(usuarioAtual)) {
+      if (data.movedBy && Number(data.movedBy) === Number(usuarioAtual)) {
         return;
       }
 
@@ -160,32 +204,33 @@ const TicketAssignedAlert = ({ volume }) => {
         "Notification" in window &&
         Notification.permission === "granted"
       ) {
-        const aviso = new Notification(
-          tipo === "suporte"
-            ? "Atendimento aguardando no Suporte"
-            : "Atendimento atribuído a você",
-          {
+        // `notificacao`, e nao `aviso`: o nome de fora e o objeto do aviso,
+        // e sombrea-lo aqui escondia justamente o que o titulo precisa ler.
+        const notificacao = new Notification(tituloDoAviso(aviso), {
           body: data.contactName || "Novo atendimento",
           tag: `ticket-${tipo}-${data.ticketId}`,
           renotify: true,
         });
-        aviso.onclick = () => {
+        notificacao.onclick = () => {
           window.focus();
           if (data.uuid) history.push(`/tickets/${data.uuid}`);
-          aviso.close();
+          notificacao.close();
         };
       }
     };
 
     const aoAtribuir = enfileirar("atribuicao");
     const aoSuporte = enfileirar("suporte");
+    const aoAvisar = enfileirar("coluna");
 
     socket.on(`company-${companyId}-ticketAssigned`, aoAtribuir);
     socket.on(`company-${companyId}-ticketSupport`, aoSuporte);
+    socket.on(`company-${companyId}-ticketNotice`, aoAvisar);
 
     return () => {
       socket.off(`company-${companyId}-ticketAssigned`, aoAtribuir);
       socket.off(`company-${companyId}-ticketSupport`, aoSuporte);
+      socket.off(`company-${companyId}-ticketNotice`, aoAvisar);
     };
     // `history` é estável no react-router v5; entra na lista só para o lint.
   }, [socketManager, usuarioAtual, history]);
@@ -198,8 +243,6 @@ const TicketAssignedAlert = ({ volume }) => {
   };
 
   if (!atual) return null;
-
-  const ehSuporte = atual.tipo === "suporte";
 
   const linhaDoContato = [atual.contactName, atual.connectionName]
     .filter(Boolean)
@@ -222,16 +265,10 @@ const TicketAssignedAlert = ({ volume }) => {
         className={classes.conteudo}
         message={
           <div className={classes.mensagem}>
-            {ehSuporte ? (
-              <HeadsetMicOutlinedIcon className={classes.icone} fontSize="small" />
-            ) : (
-              <PersonAddOutlinedIcon className={classes.icone} fontSize="small" />
-            )}
+            <IconeDoAviso tipo={atual.tipo} className={classes.icone} />
             <div>
               <Typography className={classes.titulo}>
-                {ehSuporte
-                  ? "Atendimento aguardando no Suporte"
-                  : "Atendimento atribuído a você"}
+                {tituloDoAviso(atual)}
               </Typography>
               {linhaDoContato && (
                 <Typography className={classes.contato}>

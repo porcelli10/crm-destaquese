@@ -126,7 +126,7 @@ export const trigger = async (
   req: Request,
   res: Response
 ): Promise<Response> => {
-  const { companyId } = req.user;
+  const { companyId, id: actionUserId } = req.user;
   const { ticketId, tagId, sourceTagId } = req.body;
 
   if (!ticketId || !tagId) {
@@ -134,11 +134,14 @@ export const trigger = async (
   }
 
   // Entrada na coluna de destino (best-effort, não bloqueia a resposta)
+  // Quem arrastou vai junto: é o que impede o aviso de painel de anunciar a
+  // essa pessoa o clique que ela acabou de dar.
   RunEnterAutomationsService({
     ticketId: Number(ticketId),
     tagId: Number(tagId),
     companyId,
-    event: "on_enter"
+    event: "on_enter",
+    actionUserId: Number(actionUserId) || null
   });
 
   // Saída da coluna de origem (se informada)
@@ -147,7 +150,8 @@ export const trigger = async (
       ticketId: Number(ticketId),
       tagId: Number(sourceTagId),
       companyId,
-      event: "on_leave"
+      event: "on_leave",
+      actionUserId: Number(actionUserId) || null
     });
   }
 

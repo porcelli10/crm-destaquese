@@ -10,6 +10,8 @@ import FormControl from "@material-ui/core/FormControl";
 import InputLabel from "@material-ui/core/InputLabel";
 import Select from "@material-ui/core/Select";
 import MenuItem from "@material-ui/core/MenuItem";
+import Checkbox from "@material-ui/core/Checkbox";
+import ListItemText from "@material-ui/core/ListItemText";
 import Typography from "@material-ui/core/Typography";
 import Switch from "@material-ui/core/Switch";
 import FormControlLabel from "@material-ui/core/FormControlLabel";
@@ -41,6 +43,7 @@ const ACTION_TYPES = [
   { value: "add_tag", label: "Adicionar Tag" },
   { value: "remove_tag", label: "Remover Tag" },
   { value: "assign_user", label: "Vincular Responsável" },
+  { value: "notify", label: "Avisar no painel (popup)" },
   { value: "create_activity", label: "Criar Atividade" },
   { value: "delay", label: "Aguardar (Delay)" },
   { value: "meta_audience", label: "Enviar para público da Meta" },
@@ -308,6 +311,76 @@ const AutomationBuilderModal = ({
             </Typography>
           </>
         );
+      case "notify": {
+        /*
+         * `userIds` e a lista; `userId` sozinho e aceito na leitura porque e
+         * o formato que se escreve a mao ao copiar a acao de atribuir.
+         * Gravando, sempre a lista.
+         */
+        const escolhidos = Array.isArray(a.userIds)
+          ? a.userIds
+          : a.userId
+          ? [a.userId]
+          : [];
+        const ehEscolhido = (u) =>
+          escolhidos.map(Number).includes(Number(u.id));
+
+        return (
+          <>
+            <FormControl variant="outlined" margin="dense" fullWidth>
+              <InputLabel>Avisar</InputLabel>
+              <Select
+                multiple
+                value={escolhidos}
+                onChange={(e) => updateAction(i, { userIds: e.target.value })}
+                label="Avisar"
+                renderValue={(sel) =>
+                  users
+                    .filter((u) => sel.map(Number).includes(Number(u.id)))
+                    .map((u) => u.name)
+                    .join(", ")
+                }
+              >
+                {users.map((u) => (
+                  <MenuItem key={u.id} value={u.id}>
+                    <Checkbox color="primary" checked={ehEscolhido(u)} />
+                    <ListItemText primary={u.name} />
+                  </MenuItem>
+                ))}
+              </Select>
+            </FormControl>
+            <TextField
+              label="Texto do aviso (opcional)"
+              value={a.body || ""}
+              onChange={(e) => updateAction(i, { body: e.target.value })}
+              variant="outlined"
+              margin="dense"
+              fullWidth
+              multiline
+              minRows={2}
+              helperText={
+                a.body
+                  ? "Este texto substitui o padrão."
+                  : "Em branco, o aviso diz: Card entrou em <nome da coluna>."
+              }
+            />
+            <Typography
+              variant="caption"
+              display="block"
+              color="textSecondary"
+            >
+              {/* A diferença para a ação vizinha é a razão de esta existir:
+                  atribuir muda o dono, joga o card na aba Equipe daquela
+                  pessoa e PAUSA o agente de IA. Quem só quer ser avisado
+                  pagava por três efeitos que não pediu. */}
+              Só avisa. Não muda o responsável, não move o card de aba e não
+              pausa o agente de IA — para isso existe &quot;Vincular
+              Responsável&quot;. Quem estiver com o painel fechado na hora não
+              vê o popup.
+            </Typography>
+          </>
+        );
+      }
       case "assign_user":
         return (
           <>

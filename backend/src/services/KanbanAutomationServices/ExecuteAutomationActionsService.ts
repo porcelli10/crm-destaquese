@@ -16,6 +16,7 @@ import EnviarTemplatePeloCanal from "../TemplateServices/EnviarTemplatePeloCanal
 import formatBody from "../../helpers/Mustache";
 import SendSmsService from "../SmsServices/SendSmsService";
 import EnviarContatoParaPublicoService from "../MetaAdsServices/EnviarContatoParaPublicoService";
+import AvisarNoPainelService from "../TicketServices/AvisarNoPainelService";
 import { ehTelefoneBrasileiro } from "../../helpers/numeroBrasileiro";
 
 const MAX_DELAY_MS = 5 * 60 * 1000; // teto de segurança para o "Aguardar"
@@ -25,12 +26,16 @@ const sleep = (ms: number) =>
 interface Origem {
   /** Nome da automação, para o popup dizer de onde veio a atribuição. */
   automacao?: string | null;
+  /** Nome da coluna, para o aviso de painel dizer para onde o card foi. */
+  coluna?: string | null;
+  /** Quem moveu o card, quando foi uma pessoa. Não é avisada do próprio clique. */
+  actionUserId?: number | null;
 }
 
 /**
  * Executa, em ordem, uma lista de ações de automação sobre um ticket.
  * Ações suportadas: message, sms, template, webhook, add_tag, remove_tag,
- * move_column, assign_user, delay, create_activity, meta_audience. As demais
+ * move_column, assign_user, notify, delay, create_activity, meta_audience. As demais
  * (funnel, creative, conversion, ai_agent, duplicate) ficam registradas como
  * "em breve".
  * Best-effort: uma ação que falha não interrompe as demais.
@@ -278,6 +283,37 @@ const ExecuteAutomationActionsService = async (
               `KanbanAutomation: lead do ticket ${ticket.id} não entrou no público da Meta — ${r.motivo}`
             );
           }
+          break;
+        }
+
+        case "notify": {
+          /*
+           * Só avisa. Não atribui, não muda status, não pausa o agente.
+           *
+           * Era isso que faltava: até aqui o popup só existia de carona no
+           * `assign_user`, e quem queria apenas ser avisado tinha de aceitar
+           * junto a troca de dono, a ida para a aba Equipe e o
+           * `ticket.assigned` que PAUSA o agente de IA. São coisas diferentes,
+           * e agora são ações diferentes.
+           *
+           * `userIds` é lista; `userId` sozinho é aceito porque é o formato
+           * que a mão escreve ao copiar a ação de atribuir ao lado.
+           */
+          const escolhidos = Array.isArray(a.userIds)
+            ? a.userIds
+            : a.userId
+            ? [a.userId]
+            : [];
+
+          await AvisarNoPainelService({
+            ticketId: ticket.id,
+            companyId,
+            userIds: escolhidos,
+            mensagem: a.body ?? null,
+            coluna: origem.coluna ?? null,
+            automacao: origem.automacao ?? null,
+            actionUserId: origem.actionUserId ?? null
+          });
           break;
         }
 

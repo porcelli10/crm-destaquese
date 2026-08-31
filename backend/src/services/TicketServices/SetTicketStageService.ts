@@ -115,7 +115,7 @@ const SetTicketStageService = async ({
 
     await EmitTicketUpdate(ticket.id, companyId);
 
-    dispararAutomacoes({ ticketId: ticket.id, companyId, sourceTagId });
+    dispararAutomacoes({ ticketId: ticket.id, companyId, sourceTagId, actionUserId });
 
     return { tagId: null, tagName: null, moved: true };
   }
@@ -138,7 +138,8 @@ const SetTicketStageService = async ({
       ticketId: ticket.id,
       companyId,
       tagId: destino.id,
-      sourceTagId
+      sourceTagId,
+      actionUserId
     });
   }
 
@@ -153,19 +154,23 @@ const dispararAutomacoes = ({
   ticketId,
   companyId,
   tagId,
-  sourceTagId
+  sourceTagId,
+  actionUserId = null
 }: {
   ticketId: number;
   companyId: number;
   tagId?: number;
   sourceTagId: number | null;
+  /** Quem arrastou. Só o aviso de painel usa, para não avisar quem clicou. */
+  actionUserId?: number | null;
 }): void => {
   if (tagId) {
     RunEnterAutomationsService({
       ticketId,
       tagId,
       companyId,
-      event: "on_enter"
+      event: "on_enter",
+      actionUserId
     });
   }
 
@@ -174,7 +179,8 @@ const dispararAutomacoes = ({
       ticketId,
       tagId: sourceTagId,
       companyId,
-      event: "on_leave"
+      event: "on_leave",
+      actionUserId
     });
   }
 };

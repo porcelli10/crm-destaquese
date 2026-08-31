@@ -21,6 +21,15 @@ jest.mock("../../TicketServices/EmitTicketUpdate", () => ({
   __esModule: true,
   default: jest.fn()
 }));
+/*
+ * Mockado pelo mesmo motivo dos outros: ele fala com o socket, e o socket puxa
+ * a configuracao de JWT, que nao existe no ambiente de teste. Sem isto a suite
+ * inteira nao CARREGA — nao e um teste que falha, e o arquivo que nao abre.
+ */
+jest.mock("../../TicketServices/AvisarNoPainelService", () => ({
+  __esModule: true,
+  default: jest.fn(async () => undefined)
+}));
 jest.mock("../../WbotServices/SendWhatsAppMessage", () => ({
   __esModule: true,
   default: jest.fn()

@@ -1,5 +1,6 @@
 import { logger } from "../../utils/logger";
 import KanbanAutomation from "../../models/KanbanAutomation";
+import Tag from "../../models/Tag";
 import ExecuteAutomationActionsService from "./ExecuteAutomationActionsService";
 
 export const parseJson = (raw: string): any => {
@@ -58,6 +59,15 @@ interface Request {
   companyId: number;
   /** "on_enter" (padrão) | "on_leave" */
   event?: string;
+  /**
+   * Quem moveu o card, quando foi uma pessoa no painel.
+   *
+   * Só serve ao aviso de painel, para ele não anunciar a quem moveu o card o
+   * clique que essa pessoa acabou de dar. Chega NULO pelos caminhos que não
+   * têm gente por trás — a API externa (MoveKanbanCardService, que o agente
+   * de IA chama) e as automações por tempo —, e ali não há o que filtrar.
+   */
+  actionUserId?: number | null;
 }
 
 /**
@@ -68,10 +78,18 @@ const RunEnterAutomationsService = async ({
   ticketId,
   tagId,
   companyId,
-  event = "on_enter"
+  event = "on_enter",
+  actionUserId = null
 }: Request): Promise<void> => {
+  /*
+   * O include da coluna existe para o aviso de painel, que escreve "Card
+   * entrou em Varejo" quando a automação não traz texto próprio. O nome
+   * poderia sair de auto.name, e sairia errado: nas empresas desta base a
+   * automação se chama como a coluna por coincidência, não por regra.
+   */
   const automations = await KanbanAutomation.findAll({
-    where: { companyId, tagId, active: true }
+    where: { companyId, tagId, active: true },
+    include: [{ model: Tag, attributes: ["id", "name"] }]
   });
   if (!automations.length) return;
 
@@ -80,7 +98,9 @@ const RunEnterAutomationsService = async ({
     if (!actions) continue;
     try {
       await ExecuteAutomationActionsService(actions, ticketId, companyId, {
-        automacao: auto.name
+        automacao: auto.name,
+        coluna: (auto as any).tag?.name ?? null,
+        actionUserId
       });
     } catch (err: any) {
       logger.error(

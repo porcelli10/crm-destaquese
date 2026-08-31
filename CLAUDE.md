@@ -8407,6 +8407,127 @@ deploy em que o popup entrou.
 
 ---
 
+## Avisar no painel sem atribuir o card (2026-08-31)
+
+Ação **"Avisar no painel (popup)"** nas automações do Kanban: o card entra na
+coluna e as pessoas **escolhidas na automação** veem a faixa de aviso, com o
+nome do contato e o botão "Abrir conversa". Ligável e desligável coluna a
+coluna, no mesmo modal onde as automações já são montadas.
+
+- Serviço: `services/TicketServices/AvisarNoPainelService.ts`.
+- Ação: `case "notify"` do `ExecuteAutomationActionsService`.
+- Evento: `company-<id>-ticketNotice`, na sala `user-<id>` de cada escolhido.
+- Tela: `components/TicketAssignedAlert` (o terceiro tipo de aviso) e
+  `components/AutomationBuilderModal` (o formulário).
+
+### O popup só existia de CARONA na atribuição
+
+Era essa a dor. Para ter o aviso era preciso usar **"Vincular Responsável"**, e
+atribuir faz três coisas além de avisar: troca o dono, joga o card na aba
+**Equipe** daquela pessoa e dispara `ticket.assigned`, que **PAUSA o agente de
+IA**. Quem só queria ser avisado pagava por três efeitos que não pediu.
+
+O caso que motivou, medido na Ritech (empresa 21) em 2026-08-31:
+
+| coluna | ação salva | o que acontecia |
+|---|---|---|
+| Aparelhos (250) | `assign_user` com `userId: 55` | atribuía à Evillyn **e** avisava |
+| **Varejo (216)** | `assign_user` **sem `userId`** | **nada** — nem atribuía, nem avisava |
+
+A automação da Varejo estava montada pela metade e o card entrava calado. O
+`case "assign_user"` é `if (a.userId)` — sem id, ele não faz nada e não loga,
+que é exatamente o silêncio que esta ação veio quebrar.
+
+### São TRÊS avisos agora, e a fila é uma só
+
+| evento | tipo | quem recebe |
+|---|---|---|
+| `ticketAssigned` | `atribuicao` | quem RECEBEU o atendimento |
+| `ticketSupport` | `suporte` | a empresa inteira |
+| **`ticketNotice`** | **`coluna`** | **quem a automação escolheu** |
+
+O terceiro entra no mesmo `TicketAssignedAlert` em vez de ganhar componente
+próprio: dois componentes, cada um com a própria faixa, empilhariam duas caixas
+na mesma tela e a segunda taparia a primeira. A fila já existia para isso.
+
+**O título saiu para `tituloDoAviso`, uma implementação só.** Ele é escrito em
+dois lugares — a faixa e a notificação do sistema — e com três tipos os dois
+ternários encadeados divergiriam no primeiro tipo novo: a faixa diria uma coisa
+e a notificação do Windows outra, para o mesmo acontecimento.
+
+### Por que os destinatários são ESCOLHIDOS, e não "todo mundo"
+
+Decisão do Fabio em 2026-08-31. O aviso de Suporte é para a empresa inteira
+porque ali ninguém é dono ainda — é a definição da fila de handoff. Aqui a
+coluna tem um responsável de fato (na Ritech, quem cuida de varejo), e a
+empresa tem **10 usuários**: avisar todos viraria ruído para quem não trata
+aquela coluna, e ruído que aparece toda vez é ruído que se aprende a ignorar.
+
+### O `companyId` entra na BUSCA dos usuários
+
+**O payload leva o NOME DO CONTATO.** Um id de outra empresa colado na
+automação mandaria o nome do cliente de um assinante para a tela de outro — sem
+erro, sem tela que mostre, sem ninguém para notar. A conferência é a mesma
+régua do `closeReasonId` e do `contactId` da cobrança: o `companyId` vai no
+`where` da consulta, nunca num `if` depois dela. Tem teste com esse nome.
+
+Pelo mesmo motivo o `emit` é **um por destinatário**, na sala `user-<id>`.
+Mandar para `company-<id>-mainchannel` e filtrar na tela entregaria o nome do
+contato ao navegador de quem não é destinatário: **a tela esconde, a rede não.**
+
+### Detalhes que não são preferência
+
+- **Não tem interruptor por empresa**, ao contrário dos outros dois avisos.
+  Aqueles nascem LIGADOS e o interruptor existe para desligar o que veio de
+  graça; este só existe se alguém montou a ação — já é opt-in. Um
+  `assignmentAlert` desligado silenciando isto apagaria uma configuração
+  explícita, e "ATRIBUIÇÃO DE ATENDIMENTO" não descreve um aviso de coluna.
+- **Ninguém é avisado do clique que acabou de dar.** `actionUserId` passou a
+  atravessar `RunEnterAutomationsService` → `ExecuteAutomationActionsService`,
+  vindo do `KanbanAutomationController.trigger` (arrastar o card) e do
+  `SetTicketStageService` (mover pela tela do ticket). Onde não há pessoa — a
+  API externa que o agente de IA chama (`MoveKanbanCardService`) e as
+  automações por tempo — ele chega **nulo** e não há o que filtrar. O filtro
+  final é na tela, e deixou de ser exclusivo do aviso de Suporte.
+- **O nome da coluna vem de um `include`, não de `auto.name`.** O texto padrão
+  é "Card entrou em Varejo"; usar o nome da automação daria certo nesta base
+  por **coincidência** — em todas as empresas a automação se chama como a
+  coluna —, e erraria no primeiro cliente que as nomeasse diferente.
+- **O texto da automação vence o padrão**, e é isso que o torna útil: quem
+  escreve ali quis instruir ("Cliente de varejo, responder em 5 min"), não
+  repetir o nome da coluna. Texto em branco vira `null` no payload, nunca
+  string vazia — `""` passaria pelo `||` da tela e deixaria o título vazio.
+- **Lista vazia é WARN, não silêncio.** É o defeito que a Varejo já teve: ação
+  montada pela metade, nada acontecendo, nenhum rastro de por quê.
+- **NUNCA lança.** Roda no meio da fila de ações, entre mandar template e mover
+  card: um erro ao AVISAR não pode desfazer o que já aconteceu nem derrubar a
+  ação seguinte. Tem teste que põe a ação seguinte depois de uma falha.
+- **`userIds` é a lista; `userId` sozinho é aceito na leitura**, porque é o
+  formato que a mão escreve ao copiar a ação de atribuir ao lado. A tela sempre
+  grava a lista.
+- **Não há whitelist de tipos de ação no backend** — o campo `actions` é JSON
+  puro. Por isso a ação nova não precisou de migration nem de mudança na
+  gravação.
+
+### O que ele NÃO faz
+
+Não atribui, não muda status, não move o card de aba e **não pausa o agente de
+IA** — para isso continua existindo "Vincular Responsável". E quem estiver com
+o painel fechado na hora não vê nada: o aviso é ao vivo, não fica guardado
+(`Users.online` responde quem estava lá). É a mesma ressalva do popup de
+atribuição, e ela pesa mais na Ritech, onde a equipe quase não usa o painel —
+56.120 respostas pelo celular contra 67 digitadas no CRM.
+
+17 testes em `TicketServices/__tests__/AvisarNoPainelService.spec.ts` (11) e
+`KanbanAutomationServices/__tests__/ExecuteAutomationActionsService.notify.spec.ts`
+(6), incluindo o que falha se a ação voltar a atribuir o card.
+
+**Os dois specs antigos de `ExecuteAutomationActionsService` passaram a mockar
+o `AvisarNoPainelService`** pelo mesmo motivo que já mockavam os outros: ele
+fala com o socket, e o socket puxa a configuração de JWT, que não existe no
+ambiente de teste. Sem o mock a suíte não **carrega** — não é um teste que
+falha, é o arquivo que não abre.
+
 ## Webhook de automação: os eventos que pausam e retomam o agente de IA
 
 Configurado em `Settings.automationWebhookUrl` (por empresa). Quem envia é
