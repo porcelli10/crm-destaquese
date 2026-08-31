@@ -7,6 +7,7 @@ import Tag from "../../models/Tag";
 import User from "../../models/User";
 import Whatsapp from "../../models/Whatsapp";
 import { canalTemJanela } from "../../helpers/janelaDeConversa";
+import { resumoDeContatoNoCorpo } from "../../helpers/previaDeContatoCompartilhado";
 
 /*
  * Painel "Ao vivo": os atendimentos em andamento repartidos por atendente.
@@ -98,6 +99,16 @@ const LIMITE_DA_PREVIA = 120;
 
 const previaDaMensagem = (corpo: string | null): string | null => {
   if (!corpo) return corpo;
+
+  /*
+   * Contato compartilhado vira frase ANTES do corte, e a ordem é o ponto: o
+   * payload da Cloud API chega com quilobytes de JSON e base64 de vCard, e
+   * cortado em 120 caracteres deixa de ser JSON válido — o parser da tela
+   * recusaria e o card mostraria meio JSON com reticências.
+   */
+  const contato = resumoDeContatoNoCorpo(corpo);
+  if (contato) return contato;
+
   if (corpo.length <= LIMITE_DA_PREVIA) return corpo;
   return `${corpo.slice(0, LIMITE_DA_PREVIA)}…`;
 };

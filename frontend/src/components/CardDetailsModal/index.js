@@ -23,6 +23,11 @@ import {
   detalheDaOrigem,
 } from "../../helpers/origemDoLead";
 import tagTones from "../../helpers/tagTones";
+import {
+  lerContatosCompartilhados,
+  resumoDeContatos,
+} from "../../helpers/contatoCompartilhado";
+import { previaDaLocalizacao } from "../../helpers/localizacaoDaMensagem";
 
 const CHANNEL_LABEL = {
   iasolution: "iaSolution",
@@ -241,7 +246,13 @@ const CardDetailsModal = ({ open, onClose, ticket, onChanged, onOpenTicket, onCh
         <Row label="Criado em">{formatDate(t.createdAt)}</Row>
         <Row label="Atualizado em">{formatDate(t.updatedAt)}</Row>
         {t.lastMessage ? (
-          <Row label="Última mensagem">{t.lastMessage}</Row>
+          <Row label="Última mensagem">
+            {/* Contato compartilhado vira frase: aqui chega o payload inteiro
+                da Cloud API, base64 do vCard incluído. */}
+            {resumoDeContatos(lerContatosCompartilhados(t.lastMessage)) ||
+              previaDaLocalizacao(t.lastMessage) ||
+              t.lastMessage}
+          </Row>
         ) : null}
         {(t.tags || []).length > 0 && (
           <Row label="Tags">

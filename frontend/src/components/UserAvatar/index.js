@@ -7,10 +7,14 @@ import PersonOutlineIcon from "@material-ui/icons/PersonOutline";
 import tagTones from "../../helpers/tagTones";
 
 /**
- * A foto do atendente — ou as iniciais dele, quando não há foto.
+ * A foto de uma pessoa — ou as iniciais dela, quando não há foto.
  *
- * Implementação ÚNICA: cabeçalho da conversa e card da lista pedem a mesma
- * coisa a este componente. Duas versões divergiriam justamente no que é
+ * Nasceu para o ATENDENTE (cabeçalho da conversa e card da lista) e serve
+ * também ao contato compartilhado pelo WhatsApp (`SharedContactCard`), que não
+ * tem foto nenhuma e depende exatamente do mesmo cálculo de iniciais, cor e
+ * contraste.
+ *
+ * Implementação ÚNICA: todos pedem a mesma coisa a este componente. Duas versões divergiriam justamente no que é
  * silencioso (uma com iniciais, outra com um boneco genérico; uma respeitando
  * o modo escuro, outra não), e a divergência apareceria como "no card está de
  * um jeito e no topo de outro".
@@ -108,7 +112,11 @@ const UserAvatar = ({ user, size, tooltip, className, style }) => {
 
 UserAvatar.propTypes = {
 	user: PropTypes.shape({
-		id: PropTypes.number,
+		// String também, e não por descuido: o `SharedContactCard` semeia a cor
+		// com o `wa_id` do contato compartilhado, que é texto. O `matizDe` já
+		// converte para string antes de somar, então o id nunca precisou ser
+		// número — a restrição só faria o console gritar sem nada estar errado.
+		id: PropTypes.oneOfType([PropTypes.number, PropTypes.string]),
 		name: PropTypes.string,
 		profilePicUrl: PropTypes.string,
 	}),

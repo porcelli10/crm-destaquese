@@ -38,6 +38,15 @@ import ModalImageCors from "../ModalImageCors";
 import MessageOptionsMenu from "../MessageOptionsMenu";
 import whatsBackground from "../../assets/wa-background.png";
 import LocationPreview from "../LocationPreview";
+import SharedContactCard from "../SharedContactCard";
+import LocationCard from "../LocationCard";
+import {
+  lerContatosCompartilhados,
+  resumoDeContatos,
+} from "../../helpers/contatoCompartilhado";
+import lerLocalizacao, {
+  previaDaLocalizacao,
+} from "../../helpers/localizacaoDaMensagem";
 
 import whatsBackgroundDark from "../../assets/wa-background-dark.png"; //DARK MODE PLW DESIGN//
 
@@ -794,6 +803,42 @@ const MessagesList = ({ ticket, ticketId, isGroup, espiando = false }) => {
   };
 
   /**
+   * O miolo do balão: o texto da mensagem — ou o card, quando o que chegou foi
+   * um CONTATO compartilhado.
+   *
+   * Existe para os dois lados da conversa chamarem a mesma coisa. Eram duas
+   * cópias da mesma linha (`<MarkdownWrapper>` no balão da esquerda e no da
+   * direita), e das 633 mensagens de contato medidas em produção **339 são
+   * nossas** — tratar só um lado deixaria metade delas mostrando o JSON cru.
+   *
+   * `lerContatosCompartilhados` devolve `null` para qualquer outra coisa, e é
+   * ele que decide: aqui não há palpite sobre `mediaType`, porque as 633 estão
+   * gravadas como `conversation`, indistinguíveis de texto para o banco.
+   */
+  const renderCorpoDaMensagem = (message) => {
+    if (message.mediaType === "locationMessage") return null;
+
+    const contatos = lerContatosCompartilhados(message.body);
+    if (contatos) return <SharedContactCard contatos={contatos} />;
+
+    /*
+     * A LOCALIZAÇÃO segue o mesmo caminho do contato, e pelo mesmo motivo: o
+     * CRM grava a URL do Google Maps no corpo e o balão mostrava o link cru.
+     * São 1.281 mensagens em 13 empresas, **523 delas nossas** — tratar só o
+     * lado recebido deixaria 40% mostrando a URL.
+     *
+     * `mediaType` não serve para decidir: as 1.281 estão gravadas como
+     * `conversation`, indistinguíveis de texto para o banco. O
+     * `locationMessage` do ramo acima é herança do Baileys e não tem UMA linha
+     * no banco — quem decide aqui é o formato do corpo.
+     */
+    const localizacao = lerLocalizacao(message);
+    if (localizacao) return <LocationCard localizacao={localizacao} />;
+
+    return <MarkdownWrapper>{message.body}</MarkdownWrapper>;
+  };
+
+  /**
    * Por que a mensagem não saiu, escrito no próprio balão.
    *
    * Só aparece com `ack === 0` E motivo conhecido — mensagem recusada antes de
@@ -974,7 +1019,18 @@ const MessagesList = ({ ticket, ticketId, isGroup, espiando = false }) => {
             como defeito.
           */}
           {message.quotedMsg?.body ? (
-            <span className={classes.quotedBody}>{message.quotedMsg.body}</span>
+            <span className={classes.quotedBody}>
+              {/*
+                Na citação cabe uma linha, então o contato compartilhado vira
+                RESUMO e não card — sem isto o JSON cru voltaria por aqui,
+                dentro do bloco de citação.
+              */}
+              {resumoDeContatos(
+                lerContatosCompartilhados(message.quotedMsg.body)
+              ) ||
+                previaDaLocalizacao(message.quotedMsg) ||
+                message.quotedMsg.body}
+            </span>
           ) : (
             rotuloDaMidiaCitada(message.quotedMsg) && (
               <span className={classes.quotedBody}>
@@ -1170,7 +1226,7 @@ const MessagesList = ({ ticket, ticketId, isGroup, espiando = false }) => {
                 ) && checkMessageMedia(message)}
                 <div className={classes.textContentItem}>
                   {message.quotedMsg && renderQuotedMessage(message)}
-                  <MarkdownWrapper>{message.mediaType === "locationMessage" ? null : message.body}</MarkdownWrapper>
+                  {renderCorpoDaMensagem(message)}
                   <span className={classes.timestamp}>
 				    {message.isEdited && <span>Editada </span>}
                     {format(parseISO(message.createdAt), "HH:mm")}
@@ -1224,7 +1280,7 @@ const MessagesList = ({ ticket, ticketId, isGroup, espiando = false }) => {
                     />
                   )}
                   {message.quotedMsg && renderQuotedMessage(message)}
-                  <MarkdownWrapper>{message.mediaType === "locationMessage" ? null : message.body}</MarkdownWrapper>
+                  {renderCorpoDaMensagem(message)}
                   <span className={classes.timestamp}>
 				    {message.isEdited && <span>{i18n.t("messagesList.edited")}</span>}
                     {/* Antes da hora: o selo qualifica a mensagem, e depois do

@@ -17,6 +17,11 @@ import { i18n } from "../../translate/i18n";
 import api from "../../services/api";
 import ButtonWithSpinner from "../ButtonWithSpinner";
 import MarkdownWrapper from "../MarkdownWrapper";
+import {
+  lerContatosCompartilhados,
+  resumoDeContatos,
+} from "../../helpers/contatoCompartilhado";
+import { previaDaLocalizacao } from "../../helpers/localizacaoDaMensagem";
 import { Tooltip } from "@material-ui/core";
 import { AuthContext } from "../../context/Auth/AuthContext";
 import { TicketsContext } from "../../context/Tickets/TicketsContext";
@@ -547,10 +552,22 @@ const useStyles = makeStyles((theme) => ({
           </div>
 
           <div className={classes.ultimaMensagem}>
+            {/*
+              Contato compartilhado vira uma frase ("Contato: Fulano"). O
+              `lastMessage` guarda o payload da Cloud API inteiro, e sem isto o
+              card mostrava o JSON cru como prévia da conversa — medido em
+              2026-08-28: 17 cards em 5 empresas.
+            */}
             {ticket.lastMessage?.includes("data:image/png;base64") ? (
               <MarkdownWrapper>Localização</MarkdownWrapper>
             ) : (
-              <MarkdownWrapper>{ticket.lastMessage}</MarkdownWrapper>
+              <MarkdownWrapper>
+                {resumoDeContatos(
+                  lerContatosCompartilhados(ticket.lastMessage)
+                ) ||
+                  previaDaLocalizacao(ticket.lastMessage) ||
+                  ticket.lastMessage}
+              </MarkdownWrapper>
             )}
           </div>
 

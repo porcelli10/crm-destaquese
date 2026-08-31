@@ -52,6 +52,11 @@ import PersonOutlineOutlinedIcon from "@material-ui/icons/PersonOutlineOutlined"
 import AccessTimeOutlinedIcon from "@material-ui/icons/AccessTimeOutlined";
 import AnnouncementOutlinedIcon from "@material-ui/icons/AnnouncementOutlined";
 import { origemDoCard } from "../../helpers/origemDoLead";
+import {
+  lerContatosCompartilhados,
+  resumoDeContatos,
+} from "../../helpers/contatoCompartilhado";
+import { previaDaLocalizacao } from "../../helpers/localizacaoDaMensagem";
 import toastError from "../../errors/toastError";
 import ContentLoading from "../../components/ContentLoading";
 
@@ -1178,9 +1183,20 @@ const Kanban = () => {
 
           {cardFields.lastMessage && ticket.lastMessage && (
             <div style={{ marginTop: 6, color: tom.fraco, fontStyle: "italic" }}>
-              {ticket.lastMessage.length > 60
-                ? ticket.lastMessage.slice(0, 60) + "…"
-                : ticket.lastMessage}
+              {/*
+                O contato compartilhado vira frase ANTES do corte de 60: o
+                payload da Cloud API tem quilobytes de JSON e base64, e cortado
+                ele viraria um punhado de chaves com reticências.
+              */}
+              {(() => {
+                const previa =
+                  resumoDeContatos(
+                    lerContatosCompartilhados(ticket.lastMessage)
+                  ) ||
+                  previaDaLocalizacao(ticket.lastMessage) ||
+                  ticket.lastMessage;
+                return previa.length > 60 ? `${previa.slice(0, 60)}…` : previa;
+              })()}
             </div>
           )}
 

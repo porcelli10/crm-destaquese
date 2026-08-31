@@ -9,6 +9,7 @@ import User from "../../models/User";
 import Company from "../../models/Company";
 import ShowTicketService from "./ShowTicketService";
 import textoParaPdf from "../../helpers/textoParaPdf";
+import { resumoDeContatoNoCorpo } from "../../helpers/previaDeContatoCompartilhado";
 import { logger } from "../../utils/logger";
 
 /**
@@ -276,7 +277,18 @@ export const desenharConversa = ({
         continue;
       }
 
-      const corpo = textoParaPdf(mensagem.body);
+      /*
+       * Contato compartilhado vira frase antes de virar texto do PDF. Sem
+       * isto, o documento que o atendente manda ao cliente traria o payload da
+       * Cloud API cru — chaves, base64 do vCard e tudo. São 633 mensagens
+       * assim na base (medido em 2026-08-28).
+       *
+       * A frase é a mesma que o Painel "Ao vivo" usa; a tela da conversa
+       * desenha um card, que num PDF não teria como ser clicado.
+       */
+      const corpo = textoParaPdf(
+        resumoDeContatoNoCorpo(mensagem.body) || mensagem.body
+      );
       const ehMidia =
         mensagem.mediaType && mensagem.mediaType !== "conversation";
 
