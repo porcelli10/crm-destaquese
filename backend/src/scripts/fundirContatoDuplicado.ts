@@ -263,11 +263,22 @@ const executar = async (): Promise<void> => {
 
           const dest = destTicket[0].id;
 
-          const [, movidas] = await sequelize.query(
-            `UPDATE "Messages" SET "ticketId" = :dest WHERE "ticketId" = :orig`,
+          /*
+           * `RETURNING 1` e não o metadata do `sequelize.query`: no Postgres
+           * aquele segundo elemento é o objeto de resultado, e `Number(obj)` é
+           * NaN — que o `|| 0` transforma num ZERO plausível. A primeira
+           * execução real relatou "mensagens movidas: 0" com 117 tickets
+           * apagados, o que se lê como "as mensagens foram junto no CASCADE".
+           * Elas não foram (conferido: o total da tabela só cresceu), mas o
+           * relatório sozinho não distinguia as duas coisas — e é para isso
+           * que ele existe.
+           */
+          const [movidas] = await sequelize.query(
+            `UPDATE "Messages" SET "ticketId" = :dest WHERE "ticketId" = :orig
+             RETURNING 1`,
             { replacements: { dest, orig: t.id }, transaction }
           );
-          msgsMovidas += Number(movidas) || 0;
+          msgsMovidas += (movidas as unknown[]).length;
 
           /*
            * A linha do tempo vai JUNTO: a FK de `TicketEvents` é CASCADE, e
