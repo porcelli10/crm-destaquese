@@ -2,6 +2,7 @@ import axios from "axios";
 import * as Sentry from "@sentry/node";
 import { logger } from "../../utils/logger";
 import { webhooksParaAConexao } from "../AutomationWebhookServices/ListAutomationWebhooksService";
+import { ocultarSegredo } from "../../helpers/urlDoAgente";
 
 /**
  * Envia (best-effort) um evento para os "Webhooks de automação (IA)" da
@@ -58,7 +59,7 @@ const DispatchAutomationWebhook = async (
           await axios.post(url, payload, { timeout: 15000 });
           logger.info(
             `Automation webhook enviado (${payload?.event}, company ${companyId}, ` +
-              `conexão ${destino.whatsappId ?? "todas"}) -> ${url}`
+              `conexão ${destino.whatsappId ?? "todas"}) -> ${ocultarSegredo(url)}`
           );
         } catch (err: any) {
           Sentry.captureException(err);
@@ -69,7 +70,7 @@ const DispatchAutomationWebhook = async (
             : err?.message || String(err);
           logger.error(
             `Erro no automation webhook (${payload?.event}, company ${companyId}, ` +
-              `HTTP ${err?.response?.status || "?"}) -> ${url}: ${detalhe}`
+              `HTTP ${err?.response?.status || "?"}) -> ${ocultarSegredo(url)}: ${detalhe}`
           );
         }
       })

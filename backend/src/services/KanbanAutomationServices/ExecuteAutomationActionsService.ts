@@ -342,7 +342,7 @@ const ExecuteAutomationActionsService = async (
             coluna: origem.coluna ?? null
           });
 
-          if (!r.enviados) {
+          if (!r.despachado) {
             // O card se move e o robo continua respondendo — o pior desfecho
             // para quem montou uma coluna chamada "Pausar IA". O servico ja
             // logou o detalhe; aqui fica o rastro no vocabulario da automacao.

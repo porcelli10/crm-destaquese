@@ -1,79 +1,103 @@
-import axios from "axios";
 import Ticket from "../../models/Ticket";
 import Contact from "../../models/Contact";
+import DispatchAutomationWebhook from "./DispatchAutomationWebhook";
 import { webhooksParaAConexao } from "../AutomationWebhookServices/ListAutomationWebhooksService";
-import { derivarUrlsDoAgente, ocultarSegredo } from "../../helpers/urlDoAgente";
 import { logger } from "../../utils/logger";
 
 /**
- * Pausa ou retoma o agente de IA **num contato**, a pedido de uma automação do
- * Kanban.
+ * Pausa ou retoma o agente de IA **num contato**, a pedido da ação
+ * "Pausar/Retomar o agente de IA" de uma automação do Kanban.
  *
- * ## O endpoint já existia; o que faltava era quem chamasse
+ * ## Pelo canal de EVENTO, o mesmo do botão Aceitar
  *
- * O agente expõe `POST …/api/crm/<cliente>/pausar` e `/retomar` desde antes
- * disto, e o comentário dele diz com todas as letras que foi feito para "o
- * botão do CRM" — botão que nunca existiu. Ele grava `trava: true,
- * motivoPausa: "crm"` no lead e, ao retomar, zera o contador de anti-loop.
+ * A primeira versão (2026-08-31, de manhã) chamava o agente direto em
+ * `POST …/api/crm/<cliente>/pausar`. Funcionava e era mais curto — e perdia
+ * quatro coisas que só o `/evento` faz:
  *
- * Até aqui a única forma de calar o robô era ACEITAR o atendimento (que dispara
- * `ticket.accepted`), ou seja, pagar junto a troca de dono e a ida do card para
- * a aba Equipe. Alguns clientes já improvisavam: a Tupã tem uma coluna de
- * Kanban chamada **"Pausar IA"** que, até 2026-08-31, não fazia absolutamente
- * nada — 0 cards, porque ninguém demorou a descobrir que não funcionava.
+ * | | `/pausar` (direto) | `/evento` (este) |
+ * |---|---|---|
+ * | etiqueta **"IA Pausada"** no contato | não | **sim** |
+ * | fila de retentativa se o agente estiver fora | não | **sim** |
+ * | auditoria "por que o lead X não pausou?" | não | **sim**, 40 eventos |
+ * | ao RETOMAR, leva ao bot o que o atendente escreveu | não | **sim** |
  *
- * ## O endereço e o segredo NÃO são configuração nova
+ * A última é a que mais pesa, e o caso está escrito no repositório do agente:
+ * **Wellington/carlos, 13/08** — o atendente mandou o orçamento (12x 82,83 /
+ * R$ 899 à vista) às 13:27, o card foi para "Orçamento Enviado" às 13:28:31 e o
+ * bot **reassumiu a negociação sem saber que preço tinha sido dado**. A fala do
+ * atendente só existe no CRM; é o caminho de evento que a importa para o
+ * histórico do agente antes de soltá-lo.
  *
- * Os dois estão dentro do webhook de automação que a empresa já cadastrou
- * (`…/api/crm/<cliente>/evento?secret=…`). `derivarUrlsDoAgente` troca o último
- * segmento; a query string — onde mora o segredo — não é tocada.
+ * ## `agent.pause` tem nome PRÓPRIO, e isso não é preciosismo
  *
- * ## Por CONEXÃO, e isso não é detalhe
+ * Daria para pausar mandando `ticket.assigned`, que o agente já mapeia — sem
+ * tocar no repositório dele. Seria uma mentira cara: o `/evento` grava CADA
+ * evento num registro de auditoria, e é nele que se olha para responder "por
+ * que o lead X não pausou?". Um `ticket.assigned` que nunca foi uma atribuição
+ * envenena justamente a ferramenta de diagnóstico.
  *
- * A lista sai de `webhooksParaAConexao`, a mesma que os eventos usam: os
- * webhooks daquela conexão MAIS os globais. A Ritech tem duas conexões e DOIS
- * agentes; mandar a pausa para o endereço errado calaria um contato que não é
- * daquele agente e deixaria o certo respondendo. É o defeito que fez a tabela
- * `AutomationWebhooks` deixar de ser um campo por empresa, em 2026-08-20.
+ * Os outros eventos do CRM são **fatos** ("alguém assumiu", "encerrou") de que
+ * a pausa é consequência. Estes dois são a **intenção**, dita com todas as
+ * letras por quem montou a automação. `acaoPorEvento` no agente ganhou as duas
+ * linhas que os reconhecem.
+ *
+ * ## A coluna vai junto, e não é decoração
+ *
+ * `toStep` é o campo que o agente já lê. Com ele, `motivoPausa` vira
+ * `"crm-coluna"` e — na RETOMADA — dispara a importação da fala do atendente.
+ * Sem ele o bot volta cego, que é o caso Wellington acima.
+ *
+ * A **lista** de colunas do painel do agente (`crm-pausa-colunas`) continua
+ * valendo só para o CRM legado: aqui quem decide é a ação da automação, e
+ * consultar a lista também daria **duas configurações para a mesma coisa**
+ * (decisão do Fabio, 2026-08-31).
  *
  * ## Detalhes que não são preferência
  *
- * - **Todos os endereços deriváveis, não só o primeiro.** É o oposto da ficha,
- *   que fica com um: a ficha é do CONTATO e a memória do agente é por telefone,
- *   então basta um. Aqui, restringida à conexão, a lista pode ter mais de um
- *   agente — e pausar em um só deixa o outro respondendo por cima.
- * - **O segredo sai do log.** O `DispatchAutomationWebhook` loga a URL inteira,
- *   e o `?secret=` aparece em texto puro nos logs de produção. Não repeti isso:
- *   o host e o caminho já dizem qual destino falhou, que é para o que o log
- *   serve.
- * - **Cada destino falha sozinho, em paralelo.** Em série, um agente fora do ar
- *   seguraria os 15s e a pausa chegaria atrasada ao outro.
- * - **NUNCA lança.** Roda no meio da fila de ações, entre mandar um template e
- *   mover o card: um erro ao pausar não pode desfazer o que já aconteceu nem
- *   derrubar a ação seguinte.
- * - **Sem contato com número, não há o que pausar.** O agente identifica o lead
- *   pelo telefone; sem ele, a chamada seria recusada com 400 do outro lado.
+ * - **`numero` no payload, como STRING.** O `/evento` resolve o telefone em três
+ *   degraus — payload, cache, e por fim `GET /ticket?uuid` na API do CRM. O
+ *   terceiro é o único que depende da rede, e é o do incidente de **31/07**
+ *   (Claudio/iC Store): a chamada bateu num 502, o evento morreu, o lead nunca
+ *   travou e o follow-up cutucou três vezes por cima do atendente. O agente
+ *   procura uma chave que case com
+ *   `/(phone|telefone|numero|celular|whats|msisdn|number|mobile)/i` cujo valor
+ *   seja **string** com 8+ dígitos; `ticketId` é número e não entra. Um segundo
+ *   campo casando entregaria o valor errado — a busca fica com o primeiro.
+ * - **Por CONEXÃO.** O `whatsappId` vai ao `DispatchAutomationWebhook`, que
+ *   entrega aos webhooks daquela conexão mais os globais. A Ritech tem duas
+ *   conexões e dois agentes: mandar para o errado cala um contato que não é dele.
+ * - **Sem webhook naquela conexão, a ação avisa alto.** O
+ *   `DispatchAutomationWebhook` sai calado quando não há destino; aqui isso
+ *   viraria "o card se moveu e o robô continua respondendo" sem rastro — o pior
+ *   desfecho para quem montou uma coluna chamada "Pausar IA".
+ * - **Contato sem número não vira evento**: o agente cairia no degrau frágil.
+ * - **NUNCA lança.** Roda no meio da fila de ações da automação.
  */
 
 export type AcaoDoAgente = "pausar" | "retomar";
+
+/** Os nomes que o `acaoPorEvento` do agente reconhece. */
+export const EVENTO_POR_ACAO: Record<AcaoDoAgente, string> = {
+  pausar: "agent.pause",
+  retomar: "agent.resume"
+};
 
 interface Request {
   ticketId: number;
   companyId: number;
   acao: AcaoDoAgente;
-  /** Nome da automação e da coluna, só para o log dizer de onde veio. */
+  /** Nome da automação, só para o log dizer de onde veio. */
   automacao?: string | null;
+  /** Coluna de destino: vai como `toStep` e habilita a importação da fala. */
   coluna?: string | null;
 }
 
 interface Resultado {
-  /** Quantos agentes aceitaram a ordem. */
-  enviados: number;
-  /** Por que não deu, quando `enviados` é zero. */
+  /** O evento saiu para os webhooks da conexão? */
+  despachado: boolean;
+  /** Por que não saiu. */
   motivo?: string;
 }
-
-const TEMPO_LIMITE_MS = 15000;
 
 const ControlarAgenteDeIaService = async ({
   ticketId,
@@ -93,68 +117,53 @@ const ControlarAgenteDeIaService = async ({
       include: [{ model: Contact, as: "contact", attributes: ["id", "number"] }]
     });
 
-    if (!ticket) return { enviados: 0, motivo: "atendimento não encontrado" };
+    if (!ticket) {
+      return { despachado: false, motivo: "atendimento não encontrado" };
+    }
 
     const numero = (ticket as any).contact?.number;
     if (!numero) {
       logger.warn(
         `[agenteIA] ${acao}: ticket ${ticketId} (empresa ${companyId}) sem número de contato — ${origem}`
       );
-      return { enviados: 0, motivo: "contato sem número" };
+      return { despachado: false, motivo: "contato sem número" };
     }
 
     const destinos = await webhooksParaAConexao(companyId, ticket.whatsappId);
-    const urls = derivarUrlsDoAgente(
-      destinos.map(d => d.url),
-      acao
-    );
-
-    if (!urls.length) {
-      /*
-       * Sem endereço do agente, a ação não faz nada — e isso precisa aparecer.
-       * A empresa pode ter só um n8n cadastrado (que não tem rota de pausa), ou
-       * nenhum webhook na conexão daquele atendimento. Nos dois casos o card se
-       * move e o robô continua respondendo, que é o pior desfecho possível para
-       * quem montou uma coluna chamada "Pausar IA".
-       */
+    if (!destinos.length) {
       logger.warn(
-        `[agenteIA] ${acao}: nenhum agente configurado para a conexão ${ticket.whatsappId} ` +
+        `[agenteIA] ${acao}: nenhum webhook de agente na conexão ${ticket.whatsappId} ` +
           `(empresa ${companyId}, ticket ${ticketId}) — ${origem}`
       );
-      return { enviados: 0, motivo: "nenhum agente configurado nesta conexão" };
+      return { despachado: false, motivo: "nenhum agente configurado nesta conexão" };
     }
 
-    const respostas = await Promise.all(
-      urls.map(async url => {
-        try {
-          const { data } = await axios.post(
-            url,
-            { numero, ticketId, companyId },
-            { timeout: TEMPO_LIMITE_MS }
-          );
-          logger.info(
-            `[agenteIA] ${acao} OK para ${ocultarSegredo(url)} ` +
-              `(ticket ${ticketId}, empresa ${companyId}) — pausado=${data?.pausado} — ${origem}`
-          );
-          return true;
-        } catch (erro: any) {
-          logger.warn(
-            `[agenteIA] ${acao} FALHOU em ${ocultarSegredo(url)} ` +
-              `(ticket ${ticketId}, empresa ${companyId}): ${erro?.response?.data
-                ?.erro || erro?.message || erro}`
-          );
-          return false;
-        }
-      })
+    await DispatchAutomationWebhook(
+      companyId,
+      {
+        event: EVENTO_POR_ACAO[acao],
+        // Primeiro campo de propósito: é ele que o agente procura.
+        numero: String(numero),
+        toStep: coluna || null,
+        ticketId: ticket.id,
+        uuid: ticket.uuid,
+        companyId
+      },
+      ticket.whatsappId
     );
 
-    return { enviados: respostas.filter(Boolean).length };
+    logger.info(
+      `[agenteIA] ${acao} despachado (${EVENTO_POR_ACAO[acao]}) para ${destinos.length} destino(s) ` +
+        `— ticket ${ticketId}, empresa ${companyId} — ${origem}`
+    );
+
+    return { despachado: true };
   } catch (erro: any) {
     logger.warn(
       `[agenteIA] ${acao} falhou no ticket ${ticketId} (empresa ${companyId}): ${erro?.message ||
         erro}`
     );
-    return { enviados: 0, motivo: "erro inesperado" };
+    return { despachado: false, motivo: "erro inesperado" };
   }
 };
 

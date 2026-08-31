@@ -1,14 +1,17 @@
 /*
- * Pausar/retomar o agente de IA num contato, a pedido de uma automação.
+ * Pausar/retomar o agente de IA num contato, a pedido da ação do Kanban.
  *
- * O teste que mais importa aqui é o da CONEXÃO: a Ritech tem duas conexões e
- * dois agentes, e mandar a pausa para o endereço errado cala um contato que não
- * é daquele agente e deixa o certo respondendo. Foi esse defeito que fez a
- * tabela `AutomationWebhooks` deixar de ser um campo por empresa.
+ * Tudo aqui é sobre o FORMATO do que sai, porque o agente ignora em silêncio o
+ * que não reconhece: errar o nome do evento, o nome do campo do telefone ou o
+ * tipo dele não dá erro em lugar nenhum — dá uma coluna que não pausa, sem uma
+ * linha de log dizendo por quê.
+ *
+ * E o teste da CONEXÃO: a Ritech tem duas conexões e dois agentes; mandar para
+ * o errado cala um contato que não é daquele agente e deixa o certo respondendo.
  */
-jest.mock("axios", () => ({
+jest.mock("../DispatchAutomationWebhook", () => ({
   __esModule: true,
-  default: { post: jest.fn() }
+  default: jest.fn(async () => undefined)
 }));
 jest.mock("../../../models/Ticket", () => ({
   __esModule: true,
@@ -20,18 +23,16 @@ jest.mock("../../AutomationWebhookServices/ListAutomationWebhooksService", () =>
   webhooksParaAConexao: jest.fn()
 }));
 
-import axios from "axios";
-import ControlarAgenteDeIaService from "../ControlarAgenteDeIaService";
+import ControlarAgenteDeIaService, {
+  EVENTO_POR_ACAO
+} from "../ControlarAgenteDeIaService";
+import DispatchAutomationWebhook from "../DispatchAutomationWebhook";
 import Ticket from "../../../models/Ticket";
 import { webhooksParaAConexao } from "../../AutomationWebhookServices/ListAutomationWebhooksService";
 
 const mock = (fn: any) => fn as jest.Mock;
 
 const EMPRESA = 21;
-const EVENTO_VAREJO =
-  "https://agente.vercel.app/api/crm/ritech-varejo/evento?secret=s1";
-const EVENTO_ATACADO =
-  "https://agente.vercel.app/api/crm/ritech-atacado/evento?secret=s2";
 
 const ticketPadrao = {
   id: 42,
@@ -40,14 +41,35 @@ const ticketPadrao = {
   contact: { id: 7, number: "5511987654321" }
 };
 
+/** A régua que o agente usa para achar o telefone dentro do payload. */
+const RX_TEL_KEY = /(phone|telefone|numero|celular|whats|msisdn|number|mobile)/i;
+const acharTelefone = (obj: any): string | null => {
+  for (const [k, v] of Object.entries(obj || {})) {
+    if (
+      typeof v === "string" &&
+      RX_TEL_KEY.test(k) &&
+      (v.match(/\d/g) || []).length >= 8
+    ) {
+      return v;
+    }
+  }
+  return null;
+};
+
 beforeEach(() => {
   mock(Ticket.findOne).mockResolvedValue(ticketPadrao);
-  mock(webhooksParaAConexao).mockResolvedValue([{ url: EVENTO_VAREJO }]);
-  mock(axios.post).mockResolvedValue({ data: { ok: true, pausado: true } });
+  mock(webhooksParaAConexao).mockResolvedValue([
+    { url: "https://agente.vercel.app/api/crm/ritech-varejo/evento?secret=s1" }
+  ]);
 });
 
 describe("ControlarAgenteDeIaService", () => {
-  it("chama /pausar do agente com o telefone do contato", async () => {
+  /*
+   * Pelo canal de EVENTO, o mesmo do botão Aceitar — é ele que aplica a
+   * etiqueta "IA Pausada", enfileira a retentativa, registra a auditoria e, na
+   * retomada, leva ao bot o que o atendente escreveu.
+   */
+  it("despacha agent.pause pelo canal de evento, com coluna e telefone", async () => {
     const r = await ControlarAgenteDeIaService({
       ticketId: 42,
       companyId: EMPRESA,
@@ -56,43 +78,106 @@ describe("ControlarAgenteDeIaService", () => {
       coluna: "Pausar IA"
     });
 
-    expect(r.enviados).toBe(1);
-    const [url, corpo] = mock(axios.post).mock.calls[0];
-    expect(url).toBe("https://agente.vercel.app/api/crm/ritech-varejo/pausar?secret=s1");
-    expect(corpo).toMatchObject({ numero: "5511987654321", ticketId: 42 });
+    expect(r.despachado).toBe(true);
+
+    const [companyId, payload, whatsappId] = mock(
+      DispatchAutomationWebhook
+    ).mock.calls[0];
+
+    expect(companyId).toBe(EMPRESA);
+    expect(payload.event).toBe("agent.pause");
+    expect(payload.toStep).toBe("Pausar IA");
+    expect(payload).toMatchObject({ ticketId: 42, uuid: "uuid-42" });
+    expect(whatsappId).toBe(33);
   });
 
-  it("chama /retomar quando a ação é retomar", async () => {
+  it("retomar despacha agent.resume", async () => {
     await ControlarAgenteDeIaService({
       ticketId: 42,
       companyId: EMPRESA,
-      acao: "retomar"
+      acao: "retomar",
+      coluna: "Negociação"
     });
-    expect(mock(axios.post).mock.calls[0][0]).toContain("/retomar?");
+
+    expect(mock(DispatchAutomationWebhook).mock.calls[0][1].event).toBe(
+      "agent.resume"
+    );
+    expect(EVENTO_POR_ACAO).toEqual({
+      pausar: "agent.pause",
+      retomar: "agent.resume"
+    });
   });
 
   /*
-   * A lista sai de `webhooksParaAConexao`, a mesma que os eventos usam. Buscar
-   * por empresa mandaria a ordem para os dois agentes da Ritech.
+   * O telefone no payload é o que evita o `GET /ticket?uuid` — o degrau que
+   * depende da rede e que já perdeu pausas (incidente de 31/07). Este teste
+   * roda a MESMA busca do agente, em vez de só conferir que a chave existe.
    */
-  it("pede os webhooks da CONEXÃO do atendimento, não da empresa", async () => {
+  it("o telefone é encontrável pela busca do agente", async () => {
     await ControlarAgenteDeIaService({
       ticketId: 42,
       companyId: EMPRESA,
       acao: "pausar"
     });
+
+    const payload = mock(DispatchAutomationWebhook).mock.calls[0][1];
+    expect(acharTelefone(payload)).toBe("5511987654321");
+  });
+
+  /* A busca do agente exige `typeof v === "string"`. */
+  it("manda o telefone como STRING", async () => {
+    mock(Ticket.findOne).mockResolvedValue({
+      ...ticketPadrao,
+      contact: { id: 7, number: 5511987654321 as any }
+    });
+
+    await ControlarAgenteDeIaService({
+      ticketId: 42,
+      companyId: EMPRESA,
+      acao: "pausar"
+    });
+
+    const payload = mock(DispatchAutomationWebhook).mock.calls[0][1];
+    expect(typeof payload.numero).toBe("string");
+    expect(acharTelefone(payload)).toBe("5511987654321");
+  });
+
+  /* Um SEGUNDO campo casando entregaria o valor errado: a busca fica com o primeiro. */
+  it("nenhum outro campo do payload se parece com telefone", async () => {
+    await ControlarAgenteDeIaService({
+      ticketId: 42,
+      companyId: EMPRESA,
+      acao: "pausar",
+      coluna: "Pausar IA"
+    });
+
+    const payload = mock(DispatchAutomationWebhook).mock.calls[0][1];
+    const casam = Object.entries(payload).filter(
+      ([k, v]) =>
+        typeof v === "string" &&
+        RX_TEL_KEY.test(k) &&
+        ((v as string).match(/\d/g) || []).length >= 8
+    );
+    expect(casam.map(([k]) => k)).toEqual(["numero"]);
+  });
+
+  it("entrega pela CONEXÃO do atendimento, não pela empresa", async () => {
+    await ControlarAgenteDeIaService({
+      ticketId: 42,
+      companyId: EMPRESA,
+      acao: "pausar"
+    });
+
     expect(webhooksParaAConexao).toHaveBeenCalledWith(EMPRESA, 33);
+    expect(mock(DispatchAutomationWebhook).mock.calls[0][2]).toBe(33);
   });
 
   /*
-   * Restringida à conexão, a lista ainda pode ter mais de um agente (um da
-   * conexão e um global). Pausar em um só deixa o outro respondendo por cima.
+   * Sem webhook o `DispatchAutomationWebhook` sai calado — e aqui isso viraria
+   * "o card se moveu e o robô continua respondendo" sem rastro nenhum.
    */
-  it("alcança TODOS os agentes da lista", async () => {
-    mock(webhooksParaAConexao).mockResolvedValue([
-      { url: EVENTO_VAREJO },
-      { url: EVENTO_ATACADO }
-    ]);
+  it("avisa alto quando não há webhook naquela conexão", async () => {
+    mock(webhooksParaAConexao).mockResolvedValue([]);
 
     const r = await ControlarAgenteDeIaService({
       ticketId: 42,
@@ -100,47 +185,12 @@ describe("ControlarAgenteDeIaService", () => {
       acao: "pausar"
     });
 
-    expect(r.enviados).toBe(2);
-  });
-
-  it("ignora endereço que não é do agente (n8n, BI)", async () => {
-    mock(webhooksParaAConexao).mockResolvedValue([
-      { url: "https://n8n.exemplo.com/webhook/abc" },
-      { url: EVENTO_VAREJO }
-    ]);
-
-    await ControlarAgenteDeIaService({
-      ticketId: 42,
-      companyId: EMPRESA,
-      acao: "pausar"
-    });
-
-    expect(axios.post).toHaveBeenCalledTimes(1);
-    expect(mock(axios.post).mock.calls[0][0]).toContain("ritech-varejo");
-  });
-
-  /*
-   * Sem agente configurado, o card se move e o robô continua respondendo — o
-   * pior desfecho para quem montou uma coluna chamada "Pausar IA". O motivo
-   * volta para quem chamou, e é ele que vira o WARN no log.
-   */
-  it("diz o motivo quando não há agente naquela conexão", async () => {
-    mock(webhooksParaAConexao).mockResolvedValue([
-      { url: "https://n8n.exemplo.com/webhook/abc" }
-    ]);
-
-    const r = await ControlarAgenteDeIaService({
-      ticketId: 42,
-      companyId: EMPRESA,
-      acao: "pausar"
-    });
-
-    expect(r.enviados).toBe(0);
+    expect(r.despachado).toBe(false);
     expect(r.motivo).toMatch(/nenhum agente/i);
-    expect(axios.post).not.toHaveBeenCalled();
+    expect(DispatchAutomationWebhook).not.toHaveBeenCalled();
   });
 
-  it("contato sem número não vira chamada — o agente recusaria com 400", async () => {
+  it("contato sem número não vira evento — o agente cairia no degrau frágil", async () => {
     mock(Ticket.findOne).mockResolvedValue({
       ...ticketPadrao,
       contact: { id: 7, number: null }
@@ -152,12 +202,12 @@ describe("ControlarAgenteDeIaService", () => {
       acao: "pausar"
     });
 
-    expect(r.enviados).toBe(0);
+    expect(r.despachado).toBe(false);
     expect(r.motivo).toMatch(/número/i);
-    expect(axios.post).not.toHaveBeenCalled();
+    expect(DispatchAutomationWebhook).not.toHaveBeenCalled();
   });
 
-  it("ticket de outra empresa não existe para este serviço", async () => {
+  it("o companyId entra na BUSCA do ticket", async () => {
     mock(Ticket.findOne).mockResolvedValue(null);
 
     const r = await ControlarAgenteDeIaService({
@@ -166,54 +216,43 @@ describe("ControlarAgenteDeIaService", () => {
       acao: "pausar"
     });
 
-    expect(r.enviados).toBe(0);
-    expect(axios.post).not.toHaveBeenCalled();
-    // O companyId entra na BUSCA, nunca numa conferência depois.
+    expect(r.despachado).toBe(false);
     expect(mock(Ticket.findOne).mock.calls[0][0].where.companyId).toBe(EMPRESA);
+    expect(DispatchAutomationWebhook).not.toHaveBeenCalled();
   });
 
-  /* Cada destino falha sozinho: um agente fora do ar não cala o outro. */
-  it("um destino que falha não impede o outro", async () => {
-    mock(webhooksParaAConexao).mockResolvedValue([
-      { url: EVENTO_VAREJO },
-      { url: EVENTO_ATACADO }
-    ]);
-    mock(axios.post)
-      .mockRejectedValueOnce(new Error("502"))
-      .mockResolvedValueOnce({ data: { ok: true } });
-
-    const r = await ControlarAgenteDeIaService({
+  it("sem coluna, toStep vai nulo (o card pode ter saído do funil)", async () => {
+    await ControlarAgenteDeIaService({
       ticketId: 42,
       companyId: EMPRESA,
       acao: "pausar"
     });
 
-    expect(r.enviados).toBe(1);
+    expect(mock(DispatchAutomationWebhook).mock.calls[0][1].toStep).toBeNull();
   });
 
-  /*
-   * NUNCA lança. Roda no meio da fila de ações, entre mandar um template e
-   * mover o card.
-   */
-  it("não lança quando tudo falha", async () => {
-    mock(axios.post).mockRejectedValue(new Error("rede fora"));
-    await expect(
-      ControlarAgenteDeIaService({
-        ticketId: 42,
-        companyId: EMPRESA,
-        acao: "pausar"
-      })
-    ).resolves.toEqual({ enviados: 0 });
-  });
-
+  /* NUNCA lança: roda no meio da fila de ações da automação. */
   it("não lança quando o banco falha", async () => {
     mock(Ticket.findOne).mockRejectedValue(new Error("banco fora"));
+
     await expect(
       ControlarAgenteDeIaService({
         ticketId: 42,
         companyId: EMPRESA,
         acao: "pausar"
       })
-    ).resolves.toMatchObject({ enviados: 0 });
+    ).resolves.toMatchObject({ despachado: false });
+  });
+
+  it("não lança quando o disparo falha", async () => {
+    mock(DispatchAutomationWebhook).mockRejectedValue(new Error("rede fora"));
+
+    await expect(
+      ControlarAgenteDeIaService({
+        ticketId: 42,
+        companyId: EMPRESA,
+        acao: "pausar"
+      })
+    ).resolves.toMatchObject({ despachado: false });
   });
 });

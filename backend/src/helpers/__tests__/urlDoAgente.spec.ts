@@ -1,8 +1,4 @@
-import {
-  derivarUrlDoAgente,
-  derivarUrlsDoAgente,
-  ocultarSegredo
-} from "../urlDoAgente";
+import { derivarUrlDoAgente, ocultarSegredo } from "../urlDoAgente";
 
 /*
  * A derivação é o que faz a pausa e a ficha custarem ZERO configuração: o
@@ -53,38 +49,6 @@ describe("derivarUrlDoAgente", () => {
     expect(derivarUrlDoAgente([EVENTO, outro], "pausar")).toContain(
       "igor-ibtech"
     );
-  });
-});
-
-describe("derivarUrlsDoAgente", () => {
-  /*
-   * A pausa precisa de TODOS, e é o oposto da ficha (que fica com um).
-   *
-   * A ficha é do CONTATO e a memória do agente é por telefone, então basta um.
-   * A pausa chega restringida à conexão do atendimento, e nessa lista pode
-   * haver mais de um agente — pausar em um só deixa o outro respondendo por
-   * cima do atendente.
-   */
-  it("devolve todos os deriváveis, descartando o resto", () => {
-    const lista = [
-      "https://n8n.exemplo.com/webhook/abc",
-      EVENTO,
-      "https://outro.app/api/crm/segundo/evento"
-    ];
-    expect(derivarUrlsDoAgente(lista, "pausar")).toEqual([
-      "https://agente-atendimento-whatsapp.vercel.app/api/crm/igor-ibtech/pausar?secret=abc123",
-      "https://outro.app/api/crm/segundo/pausar"
-    ]);
-  });
-
-  it("não repete o mesmo destino — seria a ordem entregue duas vezes", () => {
-    expect(derivarUrlsDoAgente([EVENTO, EVENTO], "pausar")).toHaveLength(1);
-  });
-
-  it("lista sem agente nenhum devolve vazio", () => {
-    expect(
-      derivarUrlsDoAgente(["https://n8n.exemplo.com/webhook/abc"], "pausar")
-    ).toEqual([]);
   });
 });
 

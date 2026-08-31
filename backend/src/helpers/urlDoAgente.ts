@@ -12,7 +12,9 @@ import { webhooksDeAutomacao } from "./webhooksDeAutomacao";
  * |---|---|
  * | `evento` | o que já existe: pausa/retoma pelos eventos do ticket |
  * | `ficha` | a ficha do cliente (2026-08-20) |
- * | `pausar` / `retomar` | pausar o agente num lead (2026-08-31) |
+ *
+ * (`pausar`/`retomar` já foram derivados aqui; a pausa passou a ir pelo canal
+ * de EVENTO — ver a nota no fim do arquivo.)
  *
  * **O segredo vem junto de graça**, porque ele mora na query string e trocar o
  * `pathname` não a toca. É o que faz este caminho custar zero configuração nas
@@ -66,16 +68,6 @@ export const derivarUrlDoAgente = (
 };
 
 /**
- * TODOS os endereços deriváveis, e não só o primeiro.
- *
- * A ficha fica com um só de propósito — ela é do CONTATO, e a memória do agente
- * é por telefone. A **pausa** é outra coisa: ela precisa alcançar o agente
- * daquela CONEXÃO, e quem chama já restringiu a lista a ela
- * (`webhooksParaAConexao`). Restringida assim, a lista pode legitimamente ter
- * mais de um agente, e pausar em um e não no outro deixaria o robô respondendo
- * por cima — que é exatamente o defeito que a tabela por conexão veio corrigir.
- */
-/**
  * A URL sem o segredo, para poder ir ao log.
  *
  * O `DispatchAutomationWebhook` loga a URL inteira, e o `?secret=` aparece em
@@ -96,24 +88,10 @@ export const ocultarSegredo = (endereco: string): string => {
   }
 };
 
-export const derivarUrlsDoAgente = (
-  webhookDeEventos: string | string[] | null | undefined,
-  rota: string
-): string[] => {
-  const candidatos = Array.isArray(webhookDeEventos)
-    ? webhookDeEventos
-    : webhooksDeAutomacao(webhookDeEventos);
-
-  const vistos = new Set<string>();
-  const derivadas: string[] = [];
-
-  candidatos.forEach(candidato => {
-    const derivada = derivarDeUm(String(candidato ?? "").trim(), rota);
-    // Repetido é a mesma ordem entregue duas vezes ao mesmo agente.
-    if (!derivada || vistos.has(derivada)) return;
-    vistos.add(derivada);
-    derivadas.push(derivada);
-  });
-
-  return derivadas;
-};
+/*
+ * Houve aqui um `derivarUrlsDoAgente`, que devolvia TODOS os endereços
+ * deriváveis. Ele servia à primeira versão da pausa, que chamava o agente
+ * direto em `/pausar`. A pausa passou a ir pelo canal de EVENTO — o mesmo do
+ * botão Aceitar —, e quem entrega passou a ser o `DispatchAutomationWebhook`:
+ * não há mais URL a derivar. Removido em vez de deixado sem leitor.
+ */

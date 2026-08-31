@@ -8865,102 +8865,131 @@ aba.
 - Derivação do endereço: `helpers/urlDoAgente.ts`.
 - Tela: as duas entradas no `AutomationBuilderModal`.
 
-### O endpoint já existia; faltava quem chamasse
+> **Corrigido duas vezes no mesmo dia.** A primeira versão chamava o agente
+> DIRETO em `/pausar`; a segunda tentou o evento legado de coluna. O que vale é
+> a seção **"O caminho é o EVENTO, com nome próprio"**, logo abaixo — o resto
+> desta seção descreve a mecânica que continua igual (a ação no Kanban, por
+> conexão, best-effort), mas **a entrega mudou**.
 
-Este é o achado que encurtou o trabalho. O agente
-(`agente-atendimento-whatsapp`) expõe desde antes:
+### O caminho é o EVENTO, com nome próprio (2026-08-31)
 
+Decisão do Fabio, em duas correções seguidas: *"para pausar deve ser enviado um
+webhook para o agente de IA, igual é feito com o botão aceitar"* e, depois,
+*"deixar as ações e usar o pausar por elas, ao invés de usar no painel do
+agente"*.
+
+Ou seja: **a configuração fica na ação do Kanban; a entrega vai pelo canal de
+evento.**
+
+#### O que o canal de evento traz que a chamada direta não trazia
+
+| | `/pausar` (direto) | `/evento` (este) |
+|---|---|---|
+| etiqueta **"IA Pausada"** no contato | não | **sim** |
+| fila de retentativa se o agente estiver fora | não | **sim** |
+| auditoria "por que o lead X não pausou?" | não | **sim**, 40 eventos |
+| ao RETOMAR, leva ao bot o que o atendente escreveu | não | **sim** |
+
+A última é a que mais pesa, e o caso está escrito no repositório do agente:
+**Wellington/carlos, 13/08** — o atendente mandou o orçamento (12x 82,83 /
+R$ 899 à vista) às 13:27, o card foi para "Orçamento Enviado" às 13:28:31 e o
+bot **reassumiu a negociação sem saber que preço tinha sido dado**. A fala do
+atendente só existe no CRM; é o caminho de evento que a importa para o histórico
+do agente antes de soltá-lo.
+
+#### `agent.pause` tem nome próprio, e isso não é preciosismo
+
+Daria para pausar mandando `ticket.assigned`, que o agente **já** mapeia — sem
+tocar no repositório dele. Seria uma mentira cara: o `/evento` grava CADA evento
+num registro de auditoria, e é nele que se olha para responder "por que o lead X
+não pausou?". Um `ticket.assigned` que nunca foi uma atribuição envenena
+justamente a ferramenta de diagnóstico.
+
+Os outros eventos são **fatos** ("alguém assumiu", "encerrou") de que a pausa é
+consequência. Estes dois são a **intenção**, dita por quem montou a automação.
+
+#### As duas mudanças no repositório do agente
+
+`agente-atendimento-whatsapp`, e as duas são pequenas:
+
+1. **`lib/crm.ts`, `acaoPorEvento`**: `agent.pause` → pausar, `agent.resume` →
+   retomar. Sem isto o evento é **ignorado em silêncio** — evento fora da lista
+   dele não faz nada, e o sintoma seria uma coluna que não pausa sem erro em
+   lugar nenhum.
+2. **`app/api/crm/[clienteId]/evento/route.ts`**: a coluna passa a ser lida do
+   payload SEMPRE, e não só no evento legado. Ela não serve só para *decidir*:
+   quando a ação já vem decidida, é o nome da coluna que faz `motivoPausa` virar
+   `"crm-coluna"` e que dispara a importação da fala do atendente na retomada.
+
+**A LISTA de colunas do painel do agente (`crm-pausa-colunas`) continua valendo
+só para o CRM legado.** Consultá-la aqui daria duas configurações para a mesma
+coisa — foi por isso que o caminho "configura no painel do agente" foi
+descartado.
+
+> **Deploy é em DOIS lugares.** O CRM na VPS e o agente na Vercel (push no
+> `main` do repo dele). Subir só o CRM faz a ação virar um evento que ninguém
+> escuta — e, de novo, **sem erro nenhum**.
+
+#### O payload, e por que cada campo está ali
+
+```json
+{ "event": "agent.pause", "numero": "5511987654321",
+  "toStep": "Pausar IA", "ticketId": 42, "uuid": "…", "companyId": 21 }
 ```
-POST …/api/crm/<cliente>/pausar   { numero }
-POST …/api/crm/<cliente>/retomar  { numero }
-```
 
-E o comentário no topo daquele arquivo diz, com todas as letras, **"O botão do
-CRM dispara um webhook pra …"** — botão que nunca existiu. Ele grava
-`trava: true, motivoPausa: "crm"` no lead e, ao retomar, zera o contador de
-anti-loop e limpa a idempotência de follow-up.
+- **`numero`, como STRING.** O `/evento` resolve o telefone em três degraus —
+  payload, cache, e por fim `GET /ticket?uuid` na API do CRM. O terceiro é o
+  único que depende da rede, e é o do incidente de **31/07** (Claudio/iC Store):
+  a chamada bateu num 502, o evento morreu, o lead nunca travou e o follow-up
+  cutucou três vezes por cima do atendente. O comentário no agente dizia *"caso
+  o CRM passe a mandar — hoje não manda"*. Agora manda.
 
-**Antes disto a única forma de calar o robô era ACEITAR o atendimento** (que
-dispara `ticket.accepted`), ou seja, pagar junto a troca de dono e a ida do card
-para a aba Equipe.
+  O agente procura recursivamente uma chave que case com
+  `/(phone|telefone|numero|celular|whats|msisdn|number|mobile)/i` cujo valor seja
+  **string** com 8+ dígitos. `ticketId` é número e não entra. Há teste que roda a
+  MESMA busca sobre o payload, e outro que afirma que **nenhum outro campo** casa
+  com a régua — um segundo campo casando entregaria o valor errado, porque a
+  busca fica com o primeiro.
+- **`toStep`** é o nome que o agente já lê para a coluna.
+- **`uuid`** alimenta o cache de tickets do agente e a auditoria.
 
-E os clientes já improvisavam: a **Tupã tem uma coluna de Kanban chamada
-"Pausar IA"** (tag 207) que, até 2026-08-31, **não fazia absolutamente nada** —
-0 cards, porque ninguém demora a descobrir que não funciona.
+#### Detalhes que não são preferência
 
-### O endereço e o segredo NÃO são configuração nova
+- **Por CONEXÃO**, via `DispatchAutomationWebhook`: os webhooks daquela conexão
+  mais os globais. A Ritech tem duas conexões e dois agentes.
+- **Sem webhook naquela conexão, a ação avisa alto.** O
+  `DispatchAutomationWebhook` sai calado quando não há destino; aqui isso viraria
+  "o card se moveu e o robô continua respondendo" sem rastro. Por isso a lista é
+  conferida antes.
+- **De passagem, o segredo saiu do log do disparo.** O
+  `DispatchAutomationWebhook` logava a URL inteira, e o `?secret=` aparecia em
+  texto puro em produção — dava para lê-lo num `docker service logs`. Agora
+  passa por `ocultarSegredo`; host e caminho continuam lá, que é o que responde
+  "qual destino falhou?".
+- **`derivarUrlsDoAgente` foi removido**: ele servia à chamada direta e ficou sem
+  leitor. `derivarUrlDoAgente` fica, porque a ficha o usa.
 
-Os dois já estão dentro do webhook de automação que cada empresa cadastrou:
+25 testes no CRM — 12 em `TicketServices/__tests__/ControlarAgenteDeIaService.spec.ts`,
+8 em `helpers/__tests__/urlDoAgente.spec.ts` e 5 em
+`KanbanAutomationServices/__tests__/ExecuteAutomationActionsService.agente.spec.ts`
+— e 2 no agente, em `tests/unit.test.ts`.
 
-```
-https://…/api/crm/<cliente>/evento?secret=…
-                              ^^^^^^ troca-se só isto
-```
+### O que a primeira versão fazia, e por que fica registrado
 
-`helpers/urlDoAgente` troca o último segmento e **não toca na query string** —
-que é onde o segredo mora. É o mesmo truque que o `/ficha` já usava desde
-2026-08-20; a derivação virou helper compartilhado, e `derivarUrlDaFicha` passou
-a ser uma linha sobre ele. Duas cópias divergiriam, e o sintoma seria "o agente
-recebe a ficha mas não recebe a pausa".
+Ela chamava `POST …/api/crm/<cliente>/pausar` direto, derivando o endereço do
+webhook de eventos (`helpers/urlDoAgente`, que continua servindo à ficha). O
+achado que a destravou vale de qualquer jeito: **o endpoint já existia**, e o
+comentário no topo dele dizia com todas as letras *"O botão do CRM dispara um
+webhook pra …"* — botão que nunca tinha sido construído.
 
-**Só o que termina em `/evento`.** A lista pode ter n8n, BI, webhook de log —
-nenhum tem rota de pausa. Casar por "contém `/api/crm/`" pegaria endereço
-parecido de outro sistema; exigir o último segmento exato é a assinatura do
-agente.
+As subseções que a descreviam saíram daqui em vez de ficarem como "leia com
+ressalva". Uma delas afirmava que **a etiqueta "IA Pausada" não é aplicada** —
+verdade para o caminho direto, e o oposto do que vale hoje. Documentação que
+contradiz o código custa mais do que documentação que falta.
 
-### Por CONEXÃO, e todos os agentes dela
-
-A lista sai de `webhooksParaAConexao`, a mesma que os eventos usam: os webhooks
-daquela conexão **mais** os globais. A Ritech tem duas conexões e **dois
-agentes** — mandar a pausa para o endereço errado cala um contato que não é
-daquele agente e deixa o certo respondendo. É exatamente o defeito que fez a
-tabela `AutomationWebhooks` deixar de ser um campo por empresa.
-
-**Alcança TODOS os deriváveis, e não só o primeiro** — o oposto da ficha. A
-ficha é do CONTATO e a memória do agente é por telefone, então basta um. Aqui,
-já restringida à conexão, a lista pode legitimamente ter mais de um agente, e
-pausar em um só deixa o outro respondendo por cima.
-
-### A etiqueta "IA Pausada" NÃO é aplicada por este caminho
-
-Medido no repositório do agente: quem aplica a etiqueta é `lib/crm-pausa.ts`
-(linhas 205-206), usado pelo caminho dos **eventos**. A rota `[acao]`
-(`/pausar`, `/retomar`) mexe só no lead — não chama `adicionarTagsContato`.
-
-Consequência prática: **a pausa feita por esta ação não aparece como etiqueta no
-CRM.** Quem mostra o estado é a própria coluna do Kanban, e o formulário da ação
-diz isso. Vale saber antes de concluir que "não funcionou" — a etiqueta existe em
-18 empresas e é fácil esperá-la aqui.
-
-> Para calibrar: a "IA Pausada" está em uso pesado — Heisentech 440 cards,
-> Referência Cell 439, Jacell 348, AlexCell 282, IBTECH 282, Ritech 215. Tudo
-> isso veio do caminho dos eventos.
-
-### O segredo saiu do log
-
-`ocultarSegredo` troca o `?secret=` por `***` antes de a URL ir para o log. O
-`DispatchAutomationWebhook` loga a URL **inteira**, e o segredo aparece em texto
-puro nos logs de produção — dá para lê-lo num `docker service logs`. Não repeti
-isso: host e caminho já respondem "qual destino falhou?", que é para o que o log
-serve.
-
-### Detalhes que não são preferência
-
-- **Dois tipos de ação, uma implementação.** No catálogo eles precisam ser duas
-  linhas — "Pausar" e "Retomar" são o que se procura, e um seletor dentro da
-  ação esconderia metade dela atrás de um clique. No código é a mesma chamada
-  com a rota trocada.
-- **Cada destino falha sozinho, em paralelo.** Em série, um agente fora do ar
-  seguraria os 15 s e a pausa chegaria atrasada ao outro.
-- **Sem agente naquela conexão, a ação avisa alto.** O card se move e o robô
-  continua respondendo — o pior desfecho para quem montou uma coluna chamada
-  "Pausar IA". O serviço devolve o motivo e a automação registra um WARN; o
-  formulário avisa antes, na tela.
-- **Contato sem número não vira chamada.** O agente identifica o lead pelo
-  telefone e recusaria com 400.
-- **O `companyId` entra na BUSCA do ticket**, nunca numa conferência depois.
-- **NUNCA lança.** Roda no meio da fila de ações, entre mandar um template e
-  mover o card.
+Para calibrar o tamanho do que essa etiqueta representa: ela está em 18
+empresas — Heisentech 440 cards, Referência Cell 439, Jacell 348, AlexCell 282,
+IBTECH 282, Ritech 215.
 
 ### O que este caminho NÃO faz
 
@@ -8976,9 +9005,7 @@ serve.
   aquele evento quer dizer. Uma pausa por coluna que precise durar depende de o
   card ficar onde está.
 
-22 testes em `helpers/__tests__/urlDoAgente.spec.ts` (11) e
-`TicketServices/__tests__/ControlarAgenteDeIaService.spec.ts` (11), mais 5 em
-`KanbanAutomationServices/__tests__/ExecuteAutomationActionsService.agente.spec.ts`.
+
 
 ## Webhook de automação: os eventos que pausam e retomam o agente de IA
 
