@@ -106,7 +106,8 @@ export const PROVEDORES_DE_EMAIL = [
       "permissão de envio. Ela começa com re_.",
     dicas: [
       "Para enviar do SEU domínio (financeiro@sualoja.com.br), verifique o domínio em Domains — o Resend mostra os registros de DNS para cadastrar.",
-      "Sem domínio verificado o envio só sai de onboarding@resend.dev, que o seu cliente não reconhece.",
+      "SEM domínio verificado o Resend só entrega para o e-mail DA SUA CONTA — não sai para cliente nenhum. Serve para testar, não para operar.",
+      "Se você não tem domínio para verificar, use SMTP: qualquer caixa de e-mail que já exista serve.",
       "O plano gratuito cobre 3.000 e-mails por mês (100 por dia)."
     ]
   },
@@ -256,8 +257,22 @@ export const traduzirErroSmtp = (err: any): string => {
  *
  * É o caminho para quem não tem e-mail configurado em lugar nenhum. O preço,
  * e a tela diz isso: enviar do domínio da loja exige **verificar o domínio por
- * DNS**. Sem isso o Resend recusa o remetente, e o único endereço que sai é
- * `onboarding@resend.dev`.
+ * DNS**.
+ *
+ * ## Sem domínio verificado ele não serve para operar, e não é só estética
+ *
+ * A frase daqui dizia que "o único endereço que sai é `onboarding@resend.dev`",
+ * o que dá a entender que o e-mail SAI e o cliente apenas estranha o
+ * remetente. Está errado, e o erro é caro: numa conta sem domínio verificado o
+ * Resend **só entrega para o e-mail da própria conta** — o endereço com que a
+ * pessoa se cadastrou. Para qualquer outro destinatário ele recusa.
+ *
+ * Quem lesse a frase antiga concluiria "tudo bem, aceito o remetente esquisito"
+ * e ligaria a régua de cobrança achando que ela está escrevendo aos clientes.
+ * Ela não estaria, e o silêncio não acusa em lugar nenhum.
+ *
+ * Por isso o `verificar()` abaixo lista os domínios: é o que transforma essa
+ * descoberta num aviso ANTES do primeiro disparo, em vez de depois.
  *
  * A credencial mora na mesma coluna `password` do SMTP — ver o comentário lá
  * embaixo em `credencialDe`.
