@@ -10,6 +10,7 @@ import MainContainer from "../../components/MainContainer";
 import MainHeader from "../../components/MainHeader";
 import Title from "../../components/Title";
 
+import AReceber from "../../components/Settings/AReceber";
 import ChargeRuleManager from "../../components/Settings/ChargeRuleManager";
 import EmailIntegrationCard from "../../components/Settings/EmailIntegrationCard";
 import BirthdayGreetingCard from "../../components/Settings/BirthdayGreetingCard";
@@ -68,7 +69,7 @@ const useStyles = makeStyles((theme) => ({
 const Cobrancas = () => {
   const classes = useStyles();
   const { user } = useContext(AuthContext);
-  const [aba, setAba] = useState("historico");
+  const [aba, setAba] = useState("receber");
 
   if (user.profile !== "admin") {
     return (
@@ -109,12 +110,19 @@ const Cobrancas = () => {
             scrollButtons="auto"
             className={classes.abas}
           >
+            {/*
+              "A receber" primeiro, e é a aba que abre: é o que alguém vem
+              fazer aqui — ver quem deve e cobrar. O histórico responde depois
+              ("o cliente foi avisado?"), e o resto é configuração.
+            */}
+            <Tab label="A receber" value="receber" />
             <Tab label="Histórico" value="historico" />
             <Tab label="Régua de cobrança" value="regua" />
             <Tab label="Conta de e-mail" value="email" />
             <Tab label="Aniversário" value="aniversario" />
           </Tabs>
 
+          {aba === "receber" && <AReceber />}
           {aba === "historico" && <HistoricoDeCobrancas />}
           {aba === "regua" && <ChargeRuleManager />}
           {aba === "email" && <EmailIntegrationCard />}

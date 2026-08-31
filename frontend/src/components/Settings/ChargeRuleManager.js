@@ -206,18 +206,51 @@ const ChargeRuleManager = () => {
     setSimulacao(null);
   };
 
-  const salvar = async () => {
+  const gravar = async (lista, aviso) => {
     setSalvando(true);
 
     try {
-      const { data } = await api.put("/finance/charge-rule", { etapas });
+      const { data } = await api.put("/finance/charge-rule", { etapas: lista });
       aplicar(data);
-      toast.success("Régua salva.");
+      toast.success(aviso);
+      return true;
     } catch (err) {
       toastError(err);
+      return false;
     } finally {
       setSalvando(false);
     }
+  };
+
+  const salvar = () => gravar(etapas, "Régua salva.");
+
+  /**
+   * Excluir GRAVA na hora.
+   *
+   * Até 2026-08-31 a lixeira só tirava a linha do estado local, e a exclusão só
+   * valia depois de clicar em "Salvar régua". O Fabio relatou exatamente o
+   * sintoma disso — "apago e ela volta" —, e ele estava certo: recarregar a
+   * tela trazia a etapa de volta, porque nada tinha sido gravado.
+   *
+   * Um ícone de lixeira que precisa de um segundo clique em outro lugar não é
+   * uma lixeira. As demais edições continuam saindo no "Salvar", porque ali a
+   * pessoa está escrevendo e ainda pode desistir; excluir é um ato acabado.
+   */
+  const excluir = async (i) => {
+    const etapa = etapas[i];
+
+    if (
+      !window.confirm(
+        `Excluir a etapa "${etapa?.name || "sem nome"}"? A régua deixa de ` +
+          `disparar nesse prazo.`
+      )
+    ) {
+      return;
+    }
+
+    const restante = etapas.filter((_, x) => x !== i);
+
+    await gravar(restante, "Etapa excluída.");
   };
 
   const usarSugerida = async () => {
@@ -480,9 +513,8 @@ const ChargeRuleManager = () => {
                     <IconButton
                       size="small"
                       aria-label="Excluir etapa"
-                      onClick={() =>
-                        setEtapas((atual) => atual.filter((_, x) => x !== i))
-                      }
+                      disabled={salvando}
+                      onClick={() => excluir(i)}
                     >
                       <DeleteOutlineOutlinedIcon fontSize="small" />
                     </IconButton>

@@ -57,6 +57,16 @@ financialRoutes.get(
   isAuth,
   ChargeRuleController.index
 );
+/*
+ * Criar a cobrança JÁ COM o cliente (nome, telefone, e-mail). Nome fixo, então
+ * vem antes de "/finance/:id" pela mesma razão de "charge-settings".
+ */
+financialRoutes.post(
+  "/finance/charges",
+  isAuth,
+  FinancialController.createCharge
+);
+
 /* O histórico de cobranças enviadas — nome fixo, então antes de "/finance/:id". */
 financialRoutes.get(
   "/finance/charge-dispatches",

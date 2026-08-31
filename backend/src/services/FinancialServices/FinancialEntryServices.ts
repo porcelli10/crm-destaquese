@@ -208,7 +208,16 @@ export const listEntries = async (
     ],
     include: [
       { model: ServiceOrder, attributes: ["id", "number"] },
-      { model: Contact, attributes: ["id", "name"] },
+      /*
+       * `number` e `email` entram aqui porque a lista de Cobranças mostra por
+       * onde dá para alcançar cada cliente — sem e-mail cadastrado o canal de
+       * e-mail responde "contato sem e-mail", e é melhor a pessoa ver isso na
+       * lista do que descobrir no erro depois de clicar em Cobrar.
+       *
+       * São 30 linhas por página, então não é o caso do "campo a mais em
+       * consulta paginada é peso sem uso" — aqui os dois são lidos na tela.
+       */
+      { model: Contact, attributes: ["id", "name", "number", "email"] },
       { model: User, attributes: ["id", "name"] }
     ]
   });

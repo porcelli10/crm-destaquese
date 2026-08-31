@@ -7429,6 +7429,48 @@ que se toca uma vez; isto se consulta.
 13 testes em `FinancialServices/__tests__/ListarDisparosService.spec.ts`,
 incluindo o `companyId` na consulta e nos dois contadores.
 
+#### "Apago a etapa e ela volta" — a lixeira não gravava
+
+Relatado pelo Fabio no mesmo dia, e o sintoma era exato: a lixeira da régua só
+tirava a linha do estado local, e a exclusão só valia depois de clicar em
+**Salvar régua**. Recarregar a tela trazia a etapa de volta, porque nada tinha
+sido gravado.
+
+Excluir agora **grava na hora** (confirma e faz o `PUT` com a lista já sem a
+etapa). As demais edições continuam saindo no Salvar: ali a pessoa está
+escrevendo e pode desistir — excluir é um ato acabado, e um ícone de lixeira
+que precisa de um segundo clique em outro lugar não é uma lixeira.
+
+#### A aba "A receber", e o cliente cadastrado no mesmo formulário
+
+`GET /finance` (o MESMO do Caixa, não uma segunda consulta com outra régua) mais
+`POST /finance/charges`, que cria o lançamento **junto com o cliente**.
+
+O Caixa é o dinheiro da loja inteiro — receitas, despesas, DRE. Esta lista é o
+recorte da cobrança: o que está em aberto, quem é o cliente, **por onde dá para
+alcançá-lo** e quantas vezes já foi cobrado.
+
+- **A coluna "Alcance" existe por causa dos números**: 9 dos 95.987 contatos têm
+  e-mail. Ver "sem e-mail" na linha, antes de clicar em Cobrar, é diferente de
+  descobrir no erro depois.
+- **`CreateOrUpdateContactService` só grava `email` ao CRIAR** — no ramo de
+  update ele mexe apenas em `profilePicUrl` e `whatsappId`. Como quase todo
+  cliente já existe, sem gravar o e-mail à parte o valor digitado seria
+  descartado em silêncio, e o canal continuaria dizendo "contato sem e-mail"
+  para quem acabou de informá-lo. **Não** se resolve escrevendo naquele ramo:
+  ele é o caminho de toda mensagem recebida e recebe `email: ""` por padrão —
+  passaria a apagar o e-mail de todo mundo a cada mensagem.
+- **O formulário PREENCHE os campos do cliente escolhido**, e é isso que torna a
+  sobrescrita honesta: o e-mail atual fica à vista, então mudá-lo é uma edição
+  deliberada. A tela avisa em laranja quando vai atualizar o cadastro.
+- **O nome só é preenchido quando está vazio ou é o próprio número** — mesma
+  trava do `SetContactNameFromAgentService`: nome posto por atendente não é
+  sobrescrito por um formulário de cobrança.
+- **O DDI é acrescentado no SERVIDOR** (`comDdiDoBrasil`), não só no campo:
+  regra que mora só no navegador não é regra. Mesma decisão da roleta.
+- **A aba "A receber" é a que abre**, e não o histórico: é o que alguém vem
+  fazer aqui — ver quem deve e cobrar.
+
 ### O e-mail é conta do CLIENTE (BYOA), como o SMS
 
 Decisão do Fabio em 2026-08-31. O argumento da revenda de SMS vale aqui

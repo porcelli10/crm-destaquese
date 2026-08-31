@@ -20,6 +20,7 @@ import {
 } from "../services/FinancialServices/CobrancaSettingsService";
 import { VARIAVEIS_DE_COBRANCA } from "../helpers/mensagemDeCobranca";
 import AppErrorDre from "../errors/AppError";
+import CriarCobrancaService from "../services/FinancialServices/CriarCobrancaService";
 
 type Query = {
   type?: string;
@@ -244,4 +245,36 @@ export const standaloneCharge = async (
   });
 
   return res.json(resultado);
+};
+
+/**
+ * POST /finance/charges
+ *
+ * Cria a conta a receber JUNTO com o cliente (nome, telefone, e-mail). É o que
+ * permite registrar uma cobrança de quem ainda não está no CRM — ou completar o
+ * e-mail de quem está — sem sair da tela de Cobranças.
+ */
+export const createCharge = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  const { companyId, id: userId } = req.user;
+
+  const { contactId, nome, telefone, email, valor, vencimento, descricao, categoria } =
+    req.body || {};
+
+  const entry = await CriarCobrancaService({
+    companyId,
+    userId: Number(userId),
+    contactId: contactId ? Number(contactId) : null,
+    nome,
+    telefone,
+    email,
+    valor,
+    vencimento,
+    descricao,
+    categoria
+  });
+
+  return res.status(201).json(entry);
 };
