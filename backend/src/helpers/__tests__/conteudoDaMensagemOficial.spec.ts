@@ -220,4 +220,60 @@ describe("o tipo desconhecido NUNCA passa calado", () => {
       });
     });
   });
+
+  /*
+   * O corpo continua sendo a URL — 1.281 mensagens em 13 empresas dependem
+   * dele, e é ele que a prévia da lista, o card do Kanban, o Painel "Ao vivo"
+   * e o PDF leem. O que era jogado fora (nome e endereço) vai ao lado.
+   */
+  describe("localização", () => {
+    it("mantém a URL do Google Maps no corpo", () => {
+      const r = parseIncomingMessage({
+        type: "location",
+        location: { latitude: -3.06335, longitude: -59.93302 }
+      });
+
+      expect(r.body).toBe("https://maps.google.com/maps?q=-3.06335,-59.93302");
+    });
+
+    it("guarda o nome e o endereço que a Meta manda", () => {
+      const r = parseIncomingMessage({
+        type: "location",
+        location: {
+          latitude: -3.06335,
+          longitude: -59.93302,
+          name: "IBTECH Assistência",
+          address: "Av. Constantino Nery, 100 - Manaus/AM"
+        }
+      });
+
+      expect(JSON.parse(r.dados as string)).toEqual({
+        nome: "IBTECH Assistência",
+        endereco: "Av. Constantino Nery, 100 - Manaus/AM"
+      });
+    });
+
+    /*
+     * Localização sem nome nem endereço é o caso normal — quem manda o "meu
+     * local atual" não manda descrição. Gravar `{}` ali seria ruído numa
+     * coluna que quase ninguém usa.
+     */
+    it("NÃO grava dados quando não há nome nem endereço", () => {
+      const r = parseIncomingMessage({
+        type: "location",
+        location: { latitude: -3.06, longitude: -59.93 }
+      });
+
+      expect(r.dados).toBeUndefined();
+    });
+
+    it("ignora nome e endereço que vêm só com espaço", () => {
+      const r = parseIncomingMessage({
+        type: "location",
+        location: { latitude: -3.06, longitude: -59.93, name: "  ", address: "" }
+      });
+
+      expect(r.dados).toBeUndefined();
+    });
+  });
 });

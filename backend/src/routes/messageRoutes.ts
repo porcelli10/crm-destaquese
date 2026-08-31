@@ -37,4 +37,12 @@ messageRoutes.post(
   MessageController.reagir
 );
 
+// Envia uma localização. Ver EnviarLocalizacaoService: só canal oficial, e a
+// Meta recebe ANTES de o CRM gravar.
+messageRoutes.post(
+  "/messages/:ticketId/location",
+  isAuth,
+  MessageController.enviarLocalizacao
+);
+
 export default messageRoutes;

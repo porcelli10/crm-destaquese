@@ -12,6 +12,7 @@ import InputBase from "@material-ui/core/InputBase";
 import CircularProgress from "@material-ui/core/CircularProgress";
 import { green, red } from "@material-ui/core/colors";
 import AttachFileIcon from "@material-ui/icons/AttachFile";
+import RoomOutlinedIcon from "@material-ui/icons/RoomOutlined";
 import FlashOnOutlinedIcon from "@material-ui/icons/FlashOnOutlined";
 import DescriptionOutlinedIcon from "@material-ui/icons/DescriptionOutlined";
 import ScheduleOutlinedIcon from "@material-ui/icons/ScheduleOutlined";
@@ -26,7 +27,7 @@ import ClearIcon from "@material-ui/icons/Clear";
 import MicIcon from "@material-ui/icons/Mic";
 import CheckCircleOutlineIcon from "@material-ui/icons/CheckCircleOutline";
 import HighlightOffIcon from "@material-ui/icons/HighlightOff";
-import { FormControlLabel, Switch } from "@material-ui/core";
+import { FormControlLabel, Switch, Tooltip } from "@material-ui/core";
 import Autocomplete from "@material-ui/lab/Autocomplete";
 import { isString, isEmpty, isObject, has } from "lodash";
 
@@ -42,6 +43,7 @@ import toastError from "../../errors/toastError";
 import mensagemDoErro from "../../errors/mensagemDoErro";
 
 import useQuickMessages from "../../hooks/useQuickMessages";
+import LocationModal from "../LocationModal";
 
 const Mp3Recorder = new MicRecorder({ bitRate: 128 });
 
@@ -579,6 +581,7 @@ const MessageInputCustom = (props) => {
   const [medias, setMedias] = useState([]);
   const [inputMessage, setInputMessage] = useState("");
   const [showEmoji, setShowEmoji] = useState(false);
+  const [modalDeLocalizacao, setModalDeLocalizacao] = useState(false);
   const [loading, setLoading] = useState(false);
   const [recording, setRecording] = useState(false);
   const [templateModalOpen, setTemplateModalOpen] = useState(false);
@@ -939,6 +942,30 @@ const MessageInputCustom = (props) => {
           <FileInput
             disableOption={disableOption}
             handleChangeMedias={handleChangeMedias}
+          />
+
+          {/*
+            Enviar LOCALIZAÇÃO — ao lado do clipe porque é a mesma intenção:
+            mandar algo que não é texto. Até 2026-08-31 o CRM não enviava o
+            tipo `location`, e o atendente colava um link do Maps no campo:
+            o cliente recebia um link, não o card navegável do WhatsApp.
+          */}
+          <Tooltip title="Enviar localização">
+            <span>
+              <IconButton
+                aria-label="Enviar localização"
+                disabled={disableOption()}
+                onClick={() => setModalDeLocalizacao(true)}
+              >
+                <RoomOutlinedIcon className={classes.sendMessageIcons} />
+              </IconButton>
+            </span>
+          </Tooltip>
+
+          <LocationModal
+            open={modalDeLocalizacao}
+            onClose={() => setModalDeLocalizacao(false)}
+            ticketId={ticketId}
           />
 
           {/*

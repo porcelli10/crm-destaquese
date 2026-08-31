@@ -172,7 +172,7 @@ const HandleOfficialWebhook = async (
         const alreadyStored = await Message.findByPk(echo.id);
         if (alreadyStored) continue;
 
-        const { body, media } = parseIncomingMessage(echo);
+        const { body, media, dados } = parseIncomingMessage(echo);
 
         let mediaUrl: string | undefined;
         let mediaType = "conversation";
@@ -255,7 +255,14 @@ const HandleOfficialWebhook = async (
             // celular. É o único lugar do sistema onde isso é identificável —
             // e é justamente a resposta que não aparece em lugar nenhum como
             // trabalho humano, porque não passou pelo CRM.
-            ...camposDoAutor(AUTOR_CELULAR)
+            ...camposDoAutor(AUTOR_CELULAR),
+            /*
+             * O eco também traz localização, e é o maior grupo delas: das 523
+             * enviadas medidas em produção, 436 vieram por aqui — o atendente
+             * mandando a localização da loja pelo celular. Sem isto o nome e o
+             * endereço se perderiam justamente no caso mais comum.
+             */
+            ...(dados ? { dataJson: dados } : {})
           },
           companyId
         });
@@ -409,7 +416,7 @@ const HandleOfficialWebhook = async (
         // ainda fica registrada.
         await SaveTicketReferralService(ticket.id, companyId, msg.referral);
 
-        const { body, media } = parseIncomingMessage(msg);
+        const { body, media, dados } = parseIncomingMessage(msg);
 
         let mediaUrl: string | undefined;
         let mediaType = "conversation";
@@ -461,7 +468,9 @@ const HandleOfficialWebhook = async (
             read: false,
             mediaType,
             mediaUrl,
-            ...(quotedMsgId ? { quotedMsgId } : {})
+            ...(quotedMsgId ? { quotedMsgId } : {}),
+            // A localização traz nome e endereço; o resto não usa `dados`.
+            ...(dados ? { dataJson: dados } : {})
           },
           companyId
         });

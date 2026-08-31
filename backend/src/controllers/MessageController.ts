@@ -29,6 +29,7 @@ import CheckIsValidContact from "../services/WbotServices/CheckIsValidContact";
 import GetProfilePicUrl from "../services/WbotServices/GetProfilePicUrl";
 import EnviarReacaoService from "../services/MessageServices/EnviarReacaoService";
 import CreateOrUpdateContactService from "../services/ContactServices/CreateOrUpdateContactService";
+import EnviarLocalizacaoService from "../services/MessageServices/EnviarLocalizacaoService";
 type IndexQuery = {
   pageNumber: string;
 };
@@ -440,4 +441,31 @@ export const reagir = async (
   await EnviarReacaoService({ messageId, companyId, emoji });
 
   return res.status(200).json({ ok: true });
+};
+
+
+/**
+ * Envia uma localização pelo painel.
+ *
+ * O `userId` sai do TOKEN, nunca do corpo: ele vira a autoria da mensagem, e
+ * aceitá-lo de fora deixaria qualquer atendente assinar em nome de outro.
+ */
+export const enviarLocalizacao = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  const { ticketId } = req.params;
+  const { companyId, id: userId } = req.user;
+  const { localizacao, nome, endereco } = req.body || {};
+
+  const mensagem = await EnviarLocalizacaoService({
+    ticketId: Number(ticketId),
+    companyId,
+    userId: Number(userId),
+    localizacao,
+    nome,
+    endereco
+  });
+
+  return res.status(200).json({ ok: true, id: mensagem?.id });
 };

@@ -45,6 +45,11 @@ export interface MediaInfo {
 export interface ConteudoRecebido {
   body: string;
   media?: MediaInfo;
+  /**
+   * O que não cabe no corpo, para `Messages.dataJson`. Hoje só a localização
+   * usa: nome do local e endereço, que a Meta manda e o CRM descartava.
+   */
+  dados?: string;
 }
 
 const parseIncomingMessage = (msg: any): ConteudoRecebido => {
@@ -75,10 +80,33 @@ const parseIncomingMessage = (msg: any): ConteudoRecebido => {
         }
       };
     }
-    case "location":
+    /*
+     * O CORPO continua sendo a URL do Google Maps, e isso não é inércia.
+     *
+     * São 1.281 mensagens de localização em 13 empresas gravadas assim desde
+     * 21/02, e o corpo é lido pela prévia da lista de atendimentos, pelo card
+     * do Kanban, pelo Painel "Ao vivo" e pelo PDF da conversa. Trocá-lo por
+     * JSON consertaria o desenho e quebraria o passado de uma vez.
+     *
+     * O que era JOGADO FORA — o `name` e o `address` que a Meta manda — passa a
+     * ir em `dataJson`, ao lado. Mensagem antiga vira card com as coordenadas;
+     * mensagem nova, card com nome e endereço. Quem lê é
+     * `helpers/localizacaoDaMensagem` no frontend.
+     */
+    case "location": {
+      const loc = msg.location || {};
+      const nome = (loc.name || "").trim();
+      const endereco = (loc.address || "").trim();
+
       return {
-        body: `https://maps.google.com/maps?q=${msg.location?.latitude},${msg.location?.longitude}`
+        body: `https://maps.google.com/maps?q=${loc.latitude},${loc.longitude}`,
+        // Só grava quando há o que guardar: `{}` em toda localização seria
+        // ruído numa coluna que quase ninguém usa.
+        ...(nome || endereco
+          ? { dados: JSON.stringify({ nome, endereco }) }
+          : {})
       };
+    }
     case "contacts":
       return { body: JSON.stringify(msg.contacts) };
 

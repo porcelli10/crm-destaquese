@@ -382,3 +382,58 @@ export const downloadOfficialMedia = async (
 // Em Coexistência o read receipt sincronizava com o app do celular e zerava o
 // contador de não-lidas da conversa antes de alguém atender. Ver comentário em
 // HandleOfficialWebhook.ts, no processamento de `value.messages`.
+
+interface SendLocationParams {
+  whatsapp: Whatsapp;
+  to: string;
+  latitude: number;
+  longitude: number;
+  /** Nome do lugar; opcional para a Meta. */
+  name?: string;
+  /** Endereço por extenso; opcional para a Meta. */
+  address?: string;
+}
+
+/**
+ * Envia uma LOCALIZAÇÃO. Retorna o wamid.
+ *
+ * Até 2026-08-31 o CRM nunca enviou este tipo: as 523 localizações "enviadas"
+ * medidas em produção são eco do celular do atendente (436) ou um link do
+ * Google Maps colado no campo de texto. A diferença para o cliente é grande —
+ * o link chega como um link, e a localização chega como o card navegável do
+ * WhatsApp, que abre no mapa do aparelho dele.
+ *
+ * `latitude` e `longitude` vão como NÚMERO, não string: a Meta recusa a string
+ * com `(#100) Param location[latitude] must be a number`.
+ *
+ * `name` e `address` só entram quando existem. Mandar `name: undefined` é
+ * inofensivo, mas string vazia faz a Meta gravar um nome vazio no card do
+ * cliente — e aí ele vê um card sem título em vez de um card com o endereço.
+ */
+export const sendOfficialLocation = async ({
+  whatsapp,
+  to,
+  latitude,
+  longitude,
+  name,
+  address
+}: SendLocationParams): Promise<string> => {
+  const client = buildClient(whatsapp);
+  const { data } = await client.post(
+    `/${whatsapp.officialPhoneNumberId}/messages`,
+    {
+      messaging_product: "whatsapp",
+      recipient_type: "individual",
+      to,
+      type: "location",
+      location: {
+        latitude,
+        longitude,
+        ...(name ? { name } : {}),
+        ...(address ? { address } : {})
+      }
+    }
+  );
+
+  return data?.messages?.[0]?.id;
+};
