@@ -13,6 +13,9 @@ import HelpsManager from "../../components/HelpsManager";
 import Options from "../../components/Settings/Options";
 import CloseReasonsManager from "../../components/Settings/CloseReasonsManager";
 import AgentFieldsManager from "../../components/Settings/AgentFieldsManager";
+import ChargeRuleManager from "../../components/Settings/ChargeRuleManager";
+import EmailIntegrationCard from "../../components/Settings/EmailIntegrationCard";
+import BirthdayGreetingCard from "../../components/Settings/BirthdayGreetingCard";
 
 import { i18n } from "../../translate/i18n.js";
 import { toast } from "react-toastify";
@@ -172,6 +175,12 @@ const SettingsCustom = () => {
               lista — e a aba de Opções já é uma parede de interruptores. */}
           <Tab label="Motivos de finalização" value={"closeReasons"} />
           <Tab label="Ficha do cliente" value={"agentFields"} />
+          {/* Cobrança automática, conta de e-mail e aniversário: três abas e
+              não uma, porque são três decisões que se tomam em momentos
+              diferentes — e a de Opções já é uma parede de interruptores. */}
+          <Tab label="Cobrança automática" value={"chargeRule"} />
+          <Tab label="E-mail" value={"email"} />
+          <Tab label="Aniversário" value={"birthday"} />
           {schedulesEnabled && <Tab label={i18n.t("settings.tabs.schedules")} value={"schedules"} />}
           {isSuper() ? <Tab label={i18n.t("settings.tabs.companies")} value={"companies"} /> : null}
           {isSuper() ? <Tab label={i18n.t("settings.tabs.plans")} value={"plans"} /> : null}
@@ -238,6 +247,19 @@ const SettingsCustom = () => {
             name={"agentFields"}
           >
             <AgentFieldsManager />
+          </TabPanel>
+          <TabPanel
+            className={classes.container}
+            value={tab}
+            name={"chargeRule"}
+          >
+            <ChargeRuleManager />
+          </TabPanel>
+          <TabPanel className={classes.container} value={tab} name={"email"}>
+            <EmailIntegrationCard />
+          </TabPanel>
+          <TabPanel className={classes.container} value={tab} name={"birthday"}>
+            <BirthdayGreetingCard />
           </TabPanel>
           <TabPanel className={classes.container} value={tab} name={"options"}>
             <Options

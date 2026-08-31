@@ -49,6 +49,21 @@ class Contact extends Model<Contact> {
   @Column(DataType.TEXT)
   profilePicUrl: string;
 
+  /**
+   * Data de nascimento. `DATEONLY` de propósito — ver a migration
+   * 20260831140000: com hora, o container em UTC e a loja em UTC-3 fariam a
+   * felicitação sair um dia cedo, todo ano.
+   *
+   * O que a felicitação usa é dia e mês; o ano vai junto porque a coluna é uma
+   * data, e nada depende dele.
+   */
+  @Column(DataType.DATEONLY)
+  birthDate: string;
+
+  /** Quando saiu a última felicitação. É o que impede a mensagem repetida. */
+  @Column(DataType.DATE)
+  lastBirthdayGreetingAt: Date;
+
   @Default(false)
   @Column
   isGroup: boolean;

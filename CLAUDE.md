@@ -7216,6 +7216,331 @@ falhava com erro de token, longe da causa. A cobrança seria a terceira cópia.
 
 ---
 
+## Cobrança automática, e-mail e aniversário (2026-08-31)
+
+A cobrança manual de 28/08 ganhou três coisas: um **terceiro canal** (e-mail,
+conta do cliente), uma **régua** que cobra sozinha, e uma **API** para o sistema
+de gestão do cliente consultar, registrar e dar baixa. Junto entrou a mensagem
+de **feliz aniversário**, que reusa o mesmo despacho.
+
+- Canal: `services/EmailServices/` (`emailProvider`, `SendEmailService`,
+  `EmailIntegrationService`, `EmailOptOutService`), `helpers/emailDeCobranca.ts`.
+- Régua: `helpers/reguaDeCobranca.ts` (as regras),
+  `FinancialServices/ChargeRuleService.ts` (o cadastro) e
+  `ExecutarReguaDeCobrancaService.ts` (o motor).
+- API do ERP: `FinancialServices/CobrancasParaApiService.ts`,
+  `controllers/ChargeApiController.ts`, `routes/chargeApiRoutes.ts`.
+- Aniversário: `helpers/aniversario.ts`,
+  `ContactServices/EnviarAniversarioService.ts`.
+- Tabelas `EmailIntegrations`, `EmailOptOuts`, `ChargeRuleSteps`,
+  `ChargeDispatches`; colunas `Contacts.birthDate` e `lastBirthdayGreetingAt`.
+- Telas: Configurações › **Cobrança automática**, **E-mail** e **Aniversário**.
+
+### O que foi medido ANTES de escrever, e cada número mudou o desenho
+
+| | |
+|---|---|
+| Lançamentos financeiros | 136 (126 receitas) |
+| A receber **em aberto** | **15** — 14 na empresa 23, 1 na 32 |
+| **Com cliente vinculado** | **0 de 136** |
+| **Já cobrados** (`chargeCount > 0`) | **0** — a cobrança manual nunca foi usada |
+| Contatos | 95.987 · **com e-mail: 9** (0,009%) · com número: 100% |
+| Conexões | **21, todas `official`** |
+| Integrações de SMS ativas | 2 (empresas 1 e 10) |
+| Campo de aniversário | **não existia em lugar nenhum** |
+
+Três consequências que não são detalhe:
+
+1. **A régua não teria em que agir.** Nenhum lançamento tem contato, e cobrar
+   exige contato. É por isso que a API do ERP **registra** além de consultar, e
+   por isso `sem_contato` é um motivo NOMEADO na simulação em vez de um
+   silêncio — hoje é o número que a loja precisa ver.
+2. **Template deixou de ser opcional.** Cobrança é a loja falando primeiro com
+   quem não escreveu; com as 21 conexões em `official`, isso é janela de 24h
+   fechada por construção. Uma etapa de WhatsApp sem template alcança só quem
+   escreveu nas últimas 24h, e a tela diz isso na hora de salvar.
+3. **O e-mail alcança 9 pessoas hoje.** O canal está pronto; o gargalo é
+   captura de endereço, não envio. O modal distingue "sem conta conectada" de
+   "este contato não tem e-mail" justamente porque o segundo vai ser a resposta
+   quase sempre.
+
+### O e-mail é conta do CLIENTE (BYOA), como o SMS
+
+Decisão do Fabio em 2026-08-31. O argumento da revenda de SMS vale aqui
+(custodiar dinheiro de terceiro), e há um maior: **reputação de envio é por
+domínio**. Num SMTP único da Destaque-se, uma loja marcada como spam derrubaria
+a entrega de cobrança das outras trinta — e o sintoma é silencioso, porque a
+mensagem é aceita pelo servidor e some na caixa de spam de quem deveria pagar.
+
+O segundo ganho é o remetente: uma cobrança de `financeiro@lojadocliente.com.br`
+é aberta; a mesma vinda de `naoresponda@destaqueseagora.com.br` parece golpe.
+
+**Não existe conta da plataforma neste canal.** Sem integração ativa a empresa
+não manda e-mail, e a resposta separa os três casos (`sem_integracao`,
+`desligada`, `incompleta`) porque pedem ações diferentes.
+
+- **A senha nunca sai por API** — a tela recebe só `hasPassword`, e salvar com o
+  campo em branco mantém a guardada. Mesma regra da chave do SMS.
+- **"Testar" não manda e-mail para ninguém**: é handshake + AUTH (`verify` do
+  nodemailer). O teste mais barato que prova a credencial é o que não produz
+  efeito no mundo — a mesma ideia do "Testar" das conversões da Meta.
+- **O erro do SMTP é traduzido.** `535 Username and Password not accepted` do
+  Gmail lê como "a senha está errada" quando a senha está certa e o que falta é
+  uma **senha de app**. Sem traduzir, isso vira chamado.
+- **`secure` é coluna, não deduzido da porta.** 465 fala TLS desde o primeiro
+  byte, 587 sobe com STARTTLS; adivinhar produz um erro de handshake que não diz
+  o que fazer.
+
+#### O descadastro protege o CANAL, não só o direito de quem recebe
+
+`EmailOptOuts`, com `companyId` nulo = bloqueio global. Os dois índices únicos
+são **parciais**, porque em SQL `NULL` nunca é igual a `NULL` e um índice só
+deixaria o bloqueio global ser duplicado para sempre.
+
+O link vai no rodapé **e** no cabeçalho `List-Unsubscribe` (+`-Post`, RFC 8058,
+que é o que faz o Gmail desenhar o botão nativo). Sem ele o único botão que o
+destinatário tem é o de **spam**, e essa marcação derruba a entrega de todo o
+domínio da loja — inclusive dos e-mails que não são cobrança.
+
+- **A rota de descadastro é pública e ASSINADA** (HMAC do par e-mail+empresa com
+  o `JWT_SECRET`). Sem assinatura, um `curl` descadastraria qualquer cliente de
+  qualquer loja e ela pararia de conseguir cobrar sem nada dizendo por quê. A
+  conferência é em tempo constante (`timingSafeEqual`).
+- **Sem prazo de validade**, ao contrário do `state` do OAuth: um e-mail de
+  cobrança fica meses na caixa, e um link que vence devolve erro justamente a
+  quem está exercendo um direito que a LGPD não deixa expirar.
+- **Responde 200 mesmo com assinatura inválida.** Um 4xx deixaria uma tela de
+  erro do navegador na frente de quem só quis sair da lista — e a próxima coisa
+  que essa pessoa aperta é o botão de spam.
+- **Ponto e `+tag` NÃO são normalizados.** O Gmail os ignora no roteamento e a
+  maioria dos outros provedores não: tratar `joao.silva@` e `joaosilva@` como a
+  mesma caixa bloquearia a caixa errada, calando uma cobrança legítima.
+
+#### O segredo é lido SOB DEMANDA, e isso não é estilo
+
+`config/auth` lança quando falta `JWT_SECRET` — certo no boot, errado como
+efeito de import. Um `import authConfig` no topo do `EmailOptOutService` fazia
+**toda a cadeia da cobrança exigir JWT_SECRET só para carregar**, e derrubou a
+suíte inteira de `EnviarCobrancaService` com uma mensagem que não tem nada a ver
+com cobrança. A alternativa era mockar `config/auth` em cada spec futuro que
+tocasse cobrança. Ele **não** cai num padrão quando falta: chave previsível
+tornaria a assinatura adivinhável.
+
+### A régua: etapas por empresa, canais por etapa
+
+`ChargeRuleSteps`, uma linha por etapa. `offsetDays` é relativo ao
+**vencimento**, com sinal: `-3` é lembrete, `0` é o dia, `7` é atraso. Um campo
+com sinal e não `quando` + `dias`, porque dois campos permitem gravar
+"antes, -3" — uma contradição que alguém teria de interpretar, e interpretar
+errado manda a cobrança no dia errado, calada.
+
+**Os canais são por ETAPA** (decisão de 31/08): o lembrete de D-3 sai só por
+e-mail, que não custa nada; a cobrança de D+15 sai pelos três. Canais fixos para
+a régua inteira obrigariam a escolher entre gastar demais no lembrete e alcançar
+de menos na cobrança velha.
+
+#### A regra é "a mais avançada ainda não disparada"
+
+Não é o dia exato, e não são todas as elegíveis. As duas alternativas óbvias
+falham, cada uma para um lado:
+
+| | |
+|---|---|
+| `diff === offsetDays` | o job não rodar num dia (deploy, Redis fora) **perde aquela etapa para sempre** |
+| todas com `diff >= offsetDays` | um título cadastrado já vencido há 20 dias recebe as **quatro etapas no mesmo minuto** |
+
+Pegando a mais avançada elegível que ainda não saiu, o dia perdido é recuperado
+no dia seguinte e o título atrasado recebe **uma** cobrança — a que corresponde
+ao estado dele.
+
+Quem sabe o que já saiu é `ChargeDispatches`: `chargeCount` diz quantas vezes,
+não QUAL etapa. Sem isso, D+7 dispararia todo dia enquanto a conta seguisse
+vencida, porque "venceu há 7 dias ou mais" continua verdadeiro para sempre.
+
+#### Ela nasce DESLIGADA, e é o oposto do `assignmentAlert`
+
+Ausente = desligada, por empresa. Aqueles interruptores nascem ligados porque no
+máximo mostram um aviso a mais; este **manda mensagem para o cliente da loja e
+gasta dinheiro dela**. Ligar cobrança automática em 31 empresas por efeito de um
+deploy é a surpresa cara que este projeto evita em toda parte.
+
+Três guardas mais, e cada uma cobre um caso real:
+
+- **Teto por rodada (50).** Uma loja que ligue a régua com 400 títulos vencidos
+  dispararia 400 conversas iniciadas — cada uma cobrada pela Meta — antes de
+  alguém desligar. Com teto, o primeiro engano cabe em 50 e a rodada seguinte é
+  meia hora depois.
+- **Não cobra vencido há mais de 90 dias.** É a guarda do dia em que a régua é
+  LIGADA: quem importa o contas a receber histórico mandaria cobrança para gente
+  que já pagou por fora ou nem é mais cliente.
+- **Não cobra o que saiu nas últimas 24h.** O atendente combina o pagamento na
+  conversa e cobra à mão; horas depois a etapa vence e o job manda outra,
+  contradizendo o que acabou de ser combinado.
+
+**Ligar com a régua vazia é recusado** — não faria nada e pareceria defeito.
+Mesma régua da exigência de motivo de finalização.
+
+#### A simulação existe porque mensagem enviada não se desfaz
+
+`POST /finance/charge-rule/simulate` percorre e decide sem mandar nada e sem
+gravar disparo, e a tela mostra quantas sairiam e **por que as outras ficaram de
+fora**. É o `--simular` dos scripts de importação deste projeto.
+
+#### Detalhes que não são preferência
+
+- **A cascata para no primeiro canal que entregar**, e a ordem é fixa
+  (`email → whatsapp → sms`), do mais barato para o mais caro. A ordem NÃO vem
+  das chaves do objeto: ordem de propriedade é detalhe de quem montou o corpo da
+  requisição, e ali ela decidiria quanto a loja paga.
+- **O disparo MANUAL não usa cascata.** Quem escolheu os canais foi uma pessoa
+  olhando a conversa; ignorar a escolha dela seria decidir por ela.
+- **Na régua, o template só entra FORA da janela** (`templateSoForaDaJanela`), e
+  a diferença é dinheiro: dentro das 24h a mensagem de atendimento não abre
+  conversa cobrada e o template abre. O template da etapa é configurado uma vez
+  e valeria para TODA cobrança — inclusive a dos clientes que escreveram hoje,
+  que sairia de graça. No disparo manual continua valendo o template escolhido
+  na tela, porque ali houve uma pessoa decidindo. Vale igual no aniversário.
+- **O disparo é gravado mesmo quando falha**, e o carimbo do lançamento não.
+  São coisas diferentes: o carimbo diz "já cobrado" na lista (e marcá-lo numa
+  recusa faria o lojista não reenviar); o disparo registra a TENTATIVA, e sem a
+  linha da falha a régua tentaria de novo todo dia contra um e-mail que não
+  existe.
+- **O disparo manual grava `stepOffsetDays` NULO.** A dedup casa por
+  (lançamento, prazo), e carimbar um prazo ali faria uma cobrança manual
+  bloquear uma etapa automática que ainda precisa sair.
+- **Apagar a etapa não apaga o disparo** (`SET NULL` + `stepOffsetDays` e
+  `stepName` copiados). Renumerar a régua não pode fazer D+7 sair de novo em
+  quem já recebeu. É a mesma fotografia de `Tickets.closeReason`.
+- **A régua grava a lista INTEIRA numa transação, validando ANTES de apagar.**
+  Um erro de digitação na terceira etapa não pode zerar a régua da empresa.
+  Mesma decisão do `AutomationWebhooks`.
+- **Duas etapas no mesmo prazo são recusadas** — seriam duas cobranças no mesmo
+  dia para o mesmo cliente. O índice único é a trava final; o serviço devolve
+  TODOS os erros de uma vez, senão a pessoa salva quatro vezes para achar os
+  quatro.
+- **Teto de 10 etapas**: a partir de umas quatro a régua deixa de ser cobrança e
+  vira perseguição, com custo em cada uma.
+- **O job é de 30 em 30 minutos**, não de minuto em minuto: o prazo que
+  interessa é de DIAS, e cada rodada custa dinheiro da loja.
+- **Empresas em série e ordenadas por id**, como o `handleSincronizarCatalogos`:
+  em paralelo, N empresas ligadas disparariam N × 50 mensagens ao mesmo tempo.
+- **O motor NUNCA lança** — uma empresa com SMTP fora do ar não pode derrubar a
+  cobrança das outras trinta.
+
+### A API do ERP: consultar, registrar e DAR BAIXA
+
+```
+GET  /api/charges?situacao=abertas|vencidas|pagas|todas&desde=&ate=&telefone=
+GET  /api/charges/history?id=123
+POST /api/charges          { telefone, valor, vencimento, descricao, ... }
+POST /api/charges/settle   { id, pagoEm, formaDePagamento }
+```
+
+`tokenAuth` (Bearer = token da CONEXÃO), como `/api/products/search` e
+`/api/reports/summary`. **Não existe `companyId` na query string de propósito**:
+aceitá-lo transformaria um token qualquer numa chave para o contas a receber de
+todos os clientes do CRM.
+
+Lembre que `tokenAuth` **substitui o `req.params` inteiro** por `{ whatsappId }`
+— por isso o id da cobrança vem em `?id=` e no corpo, nunca da URL.
+
+- **A baixa é o que impede a régua de cobrar quem já pagou.** Sem ela a
+  integração seria de mão única: o ERP registra, o CRM cobra, o cliente paga no
+  caixa da loja, e o CRM continua cobrando. É a falha mais cara possível aqui, e
+  a única que o cliente percebe na hora.
+- **Dar baixa no que já está pago é SUCESSO**, não erro: o ERP reenvia
+  confirmação quando não recebe resposta a tempo. Mesma decisão do 410 do Google
+  ao apagar compromisso.
+- **A resposta é montada por INCLUSÃO**, campo a campo. `notes` (recado interno)
+  e o `userId` de quem lançou ficam de fora. Devolver o registro e apagar o que
+  não deve sair é como o vazamento acontece meses depois.
+- **O telefone é procurado por TODAS as grafias do 9º dígito**
+  (`brazilianNumberVariants`): o ERP guarda como cadastraram lá e o CRM como
+  chegou pelo WhatsApp.
+- **Data mal formatada é ERRO (400), não descarte.** `2026/08/06` é o engano
+  mais comum de quem integra, e o `where` simplesmente não casaria nada — o ERP
+  receberia lista vazia acreditando ter filtrado.
+- **O contato é criado pelo `CreateOrUpdateContactService`**, que tem a regra do
+  9º dígito e a trava contra sobrescrever nome posto por atendente.
+- **`referenciaExterna` entra na descrição, não numa coluna.** Uma coluna
+  exigiria índice único para servir de idempotência, e idempotência é decisão de
+  contrato: sem combinar com o ERP o que é "a mesma fatura", o índice recusaria
+  relançamentos legítimos.
+- **O resumo é agregado no BANCO**, não somado sobre a página — somar a página
+  daria o total da PÁGINA com cara de total geral.
+
+### Aniversário: o campo não existia
+
+`Contacts.birthDate` (`DATEONLY`) e `lastBirthdayGreetingAt`. Conferido em
+31/08: nenhuma coluna, nenhum campo de ficha e nenhum campo personalizado em
+toda a base falava de aniversário. **O recurso começa pelo dado** — sem ele o
+job roda e não faz nada, e a tela diz isso em vez de deixar o admin concluir que
+está quebrado.
+
+- **Reusa o `enviarPelosCanais` da cobrança.** Ele já resolve a janela de 24h, o
+  descadastro dos dois canais e o relato por canal; uma segunda implementação
+  divergiria no silêncio — a felicitação ignorando um descadastro que a cobrança
+  respeita, por exemplo.
+- **Cascata SEMPRE, e não configurável.** Cobrança pelos três canais é
+  insistência legítima; parabéns pelos três é constrangimento.
+- **29 de fevereiro cai em 28 nos anos comuns.** Sem isso, quem nasceu nessa
+  data receberia felicitação uma vez a cada quatro anos — a piada que essas
+  pessoas ouvem a vida toda. Está no helper **e** no SQL, porque é o SQL que
+  escolhe os candidatos.
+- **O carimbo compara o ANO**, não 24 horas: o job pode ser rodado à mão no meio
+  do dia, e no ano seguinte a pessoa precisa receber de novo.
+- **O carimbo só sobe se ALGO entregou.** Marcando sempre, um SMTP fora do ar
+  hoje faria a pessoa perder a felicitação do ano — e não há amanhã, o
+  aniversário já passou.
+- **O job é de HORA em hora**, no minuto 5: cada empresa escolhe a própria hora
+  e o serviço compara com a hora local da loja. A hora cheia é onde todo cron se
+  acumula, e este dispara mensagem para cliente.
+- **A idade sai vazia quando o ano é palpite** (antes de 1900, ou no futuro).
+  "Fazendo 126 anos" porque alguém digitou 1900 é pior do que uma frase sem
+  idade — e o texto colapsa o espaço duplo que sobra.
+- **O padrão não tem acento** (um caractere fora do GSM-03.38 derruba o segmento
+  de SMS de 160 para 70) **e não promete desconto** que a loja não escolheu dar.
+  Há teste que quebra nos dois casos.
+
+### O fuso derrubou a primeira versão, e o teste é que pegou
+
+`hoje.getDate()` lê o fuso do **processo** — em produção, UTC, porque o
+container roda assim. Entre 21:00 e a meia-noite do Brasil o UTC já está no dia
+seguinte: a régua dispararia a cobrança **um dia cedo, todo dia**, e a
+felicitação sairia na véspera, todo ano. Sem erro em lugar nenhum.
+
+Quem resolve é o **`diaCivil` do `periodoDoRelatorio`**, que já existia pelo
+mesmo motivo — e agora a régua e o aniversário o reusam. Três implementações de
+fuso divergiriam exatamente nas três horas em que o defeito aparece.
+
+Os testes de fuso usam **02:30 UTC** de propósito: a 12:00 eles passam com a
+implementação errada.
+
+### O que este caminho NÃO faz
+
+- **Não tem link de pagamento**, e a baixa continua manual no painel (o ERP dá
+  baixa por API). Ver a seção de 28/08: sem gateway não há webhook, e prometer
+  conciliação que não existe é pior do que não prometer.
+- **Não manda e-mail sem a loja conectar conta própria.** Não há SMTP de
+  plataforma neste canal, por decisão.
+- **Não captura e-mail sozinho.** São 9 endereços em 95.987 contatos: o canal
+  funciona e alcança pouco até alguém cadastrar.
+
+87 testes novos: `helpers/__tests__/reguaDeCobranca.spec.ts` (33),
+`aniversario.spec.ts` (28), `emailDeCobranca.spec.ts` (17) — mais 12 em
+`EmailServices/__tests__/EmailOptOutService.spec.ts` e 9 em
+`FinancialServices/__tests__/CascataDeCanais.spec.ts`.
+
+Schema provado contra a produção em transação revertida antes do deploy: a conta
+de e-mail única por empresa, os dois índices parciais do descadastro (inclusive
+o segundo bloqueio global recusado), duas etapas no mesmo prazo recusadas, o
+disparo sobrevivendo à etapa apagada com a fotografia do prazo, o disparo indo
+junto com o lançamento (CASCADE), 29/02 aceito e 30/02 recusado pelo próprio
+tipo, e a consulta dos aniversariantes usando o índice de dia+mês
+(`Index Scan using contacts_birthday_day_month`).
+
+---
+
 ## Estoque — consulta pelo agente de IA (2026-08-13)
 
 `GET /api/products/search?q=tela+iphone+11`, autenticada por **`tokenAuth`**

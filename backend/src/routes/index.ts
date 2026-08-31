@@ -61,6 +61,9 @@ import pipelineRoutes from "./pipelineRoutes";
 import rouletteRoutes from "./rouletteRoutes";
 import automationWebhookRoutes from "./automationWebhookRoutes";
 import contactAgentFieldRoutes from "./contactAgentFieldRoutes";
+import emailIntegrationRoutes from "./emailIntegrationRoutes";
+import chargeApiRoutes from "./chargeApiRoutes";
+import birthdayRoutes from "./birthdayRoutes";
 const routes = Router();
 
 routes.use(userRoutes);
@@ -162,5 +165,8 @@ routes.use(automationWebhookRoutes);
 
 // Ficha do cliente — a segunda memória, dividida com o agente de IA
 routes.use(contactAgentFieldRoutes);
+routes.use(emailIntegrationRoutes);
+routes.use(chargeApiRoutes);
+routes.use(birthdayRoutes);
 
 export default routes;

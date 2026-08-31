@@ -2,7 +2,10 @@ import AppError from "../../errors/AppError";
 import Company from "../../models/Company";
 import Contact from "../../models/Contact";
 import FinancialEntry from "../../models/FinancialEntry";
-import { renderizarCobranca } from "../../helpers/mensagemDeCobranca";
+import {
+  diasEmAtraso,
+  renderizarCobranca
+} from "../../helpers/mensagemDeCobranca";
 import { logger } from "../../utils/logger";
 import { obterMensagemDeCobranca } from "./CobrancaSettingsService";
 import EnviarCobrancaService, {
@@ -33,7 +36,7 @@ interface Request {
   companyId: number;
   userId?: number | null;
   contactId: number;
-  canais: { whatsapp?: boolean; sms?: boolean };
+  canais: { whatsapp?: boolean; sms?: boolean; email?: boolean };
   mensagem?: string;
   whatsappId?: number | null;
   template?: TemplateDaCobranca | null;
@@ -82,7 +85,7 @@ const EnviarCobrancaAvulsaService = async ({
   vencimento,
   descricao
 }: Request): Promise<ResultadoDaCobranca & { entryId?: number }> => {
-  if (!canais?.whatsapp && !canais?.sms) {
+  if (!canais?.whatsapp && !canais?.sms && !canais?.email) {
     throw new AppError("Escolha ao menos um canal para cobrar.", 400);
   }
 
@@ -94,7 +97,9 @@ const EnviarCobrancaAvulsaService = async ({
    */
   const contato = await Contact.findOne({
     where: { id: contactId, companyId },
-    attributes: ["id", "name", "number"]
+    // `email` entra aqui porque o despacho cobra por e-mail também; sem ele o
+    // canal responderia "sem_email" para todo mundo.
+    attributes: ["id", "name", "number", "email"]
   });
 
   if (!contato) throw new AppError("ERR_NO_CONTACT_FOUND", 404);
@@ -177,6 +182,11 @@ const EnviarCobrancaAvulsaService = async ({
     },
     texto: corpo,
     canais,
+    contextoDoEmail: {
+      empresaNome: empresa?.name,
+      descricao,
+      atraso: diasEmAtraso(vencimento)
+    },
     whatsappId,
     userId,
     template
@@ -188,7 +198,7 @@ const EnviarCobrancaAvulsaService = async ({
   logger.info(
     `[cobranca] avulsa sem lancamento — contato ${contato.id} ` +
       `(empresa ${companyId}) — whatsapp: ${diz(canaisResultado.whatsapp)}, ` +
-      `sms: ${diz(canaisResultado.sms)}`
+      `sms: ${diz(canaisResultado.sms)}, email: ${diz(canaisResultado.email)}`
   );
 
   return {

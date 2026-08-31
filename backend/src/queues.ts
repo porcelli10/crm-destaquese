@@ -31,6 +31,8 @@ import formatBody from "./helpers/Mustache";
 import { ClosedAllOpenTickets } from "./services/WbotServices/wbotClosedTickets";
 import RunIdleAutomationsService from "./services/KanbanAutomationServices/RunIdleAutomationsService";
 import DespausarAgenteInativoService from "./services/TicketServices/DespausarAgenteInativoService";
+import { executarReguaDeTodasAsEmpresas as ExecutarReguaDeTodasAsEmpresas } from "./services/FinancialServices/ExecutarReguaDeCobrancaService";
+import { enviarAniversariosDeTodasAsEmpresas as EnviarAniversariosDeTodasAsEmpresas } from "./services/ContactServices/EnviarAniversarioService";
 import { RenovarTokensInstagramService } from "./services/InstagramServices/InstagramConnectService";
 import ShowTicketService from "./services/TicketServices/ShowTicketService";
 import SendWhatsAppMessage from "./services/WbotServices/SendWhatsAppMessage";
@@ -133,6 +135,17 @@ export const agenteInativoMonitor = new BullQueue(
   "AgenteInativoMonitor",
   connection
 );
+
+/**
+ * Cobrança automática e felicitação de aniversário.
+ *
+ * Fila própria pelo mesmo motivo da de cima, e com um agravante: cada rodada
+ * daqui **manda mensagem para o cliente da loja e gasta dinheiro dela**
+ * (conversa iniciada pela empresa na Meta, segmento no SMS). Uma carona num
+ * job de minuto em minuto transformaria o teto por rodada numa rajada dez
+ * vezes maior — e aqui a rajada é cobrada.
+ */
+export const cobrancaMonitor = new BullQueue("CobrancaMonitor", connection);
 
 async function handleSendMessage(job) {
   try {
@@ -1181,6 +1194,39 @@ async function handleInstagramTokenRefresh() {
   }
 }
 
+/**
+ * A régua de cobrança.
+ *
+ * O serviço já percorre as empresas em série, pula as que estão com a régua
+ * desligada e respeita o teto por rodada — este `handle` é só a casca, e é por
+ * isso que ele não repete o laço aqui. Ele nunca deixa a exceção subir: a
+ * fila do Bull re-tentaria o job, e re-tentar cobrança é mandar a mesma
+ * mensagem duas vezes.
+ */
+async function handleReguaDeCobranca() {
+  try {
+    await ExecutarReguaDeTodasAsEmpresas();
+  } catch (e: any) {
+    logger.error(`CobrancaMonitor error: ${e?.message || e}`);
+  }
+}
+
+/**
+ * A felicitação de aniversário.
+ *
+ * Roda de HORA em hora, e não uma vez por dia, porque cada empresa escolhe a
+ * própria hora de envio — o serviço compara a hora local da loja (UTC-3) com a
+ * configurada e não faz nada nas outras 23 rodadas. É o que permite cada loja
+ * ter um horário sem um job por empresa.
+ */
+async function handleAniversarios() {
+  try {
+    await EnviarAniversariosDeTodasAsEmpresas();
+  } catch (e: any) {
+    logger.error(`AniversarioMonitor error: ${e?.message || e}`);
+  }
+}
+
 /*
  * Quem sincroniza cada origem. A tabela é a fonte única: acrescentar uma
  * origem nova é uma linha aqui, e origem SEM sincronizador simplesmente não
@@ -1273,6 +1319,10 @@ export async function startQueueProcess() {
   instagramTokenMonitor.process("RefreshTokens", handleInstagramTokenRefresh);
 
   agenteInativoMonitor.process("Despausar", handleDespausarAgenteInativo);
+
+  cobrancaMonitor.process("ReguaDeCobranca", handleReguaDeCobranca);
+
+  cobrancaMonitor.process("Aniversarios", handleAniversarios);
 
   outrasUnidadesMonitor.process("Preencher", handleOutrasUnidades);
 
@@ -1386,6 +1436,46 @@ export async function startQueueProcess() {
     {},
     {
       repeat: { cron: "*/10 * * * *", key: "despausar-agente-inativo" },
+      removeOnComplete: true
+    }
+  );
+
+  /*
+   * A régua de cobrança: de 30 em 30 minutos.
+   *
+   * O prazo que interessa é de DIAS, então o intervalo não precisa ser curto —
+   * ele só decide o atraso máximo entre a etapa vencer e a cobrança sair. E é
+   * o que faz o teto por rodada drenar um passivo grande ao longo do dia sem
+   * rajada contra a Meta.
+   *
+   * **Não é de minuto em minuto de propósito**: cada rodada custa dinheiro da
+   * loja, e um intervalo curto multiplicaria o estrago de uma régua mal
+   * configurada antes de alguém conseguir desligá-la.
+   */
+  cobrancaMonitor.add(
+    "ReguaDeCobranca",
+    {},
+    {
+      repeat: { cron: "*/30 * * * *", key: "regua-de-cobranca" },
+      removeOnComplete: true
+    }
+  );
+
+  /*
+   * Aniversários: de hora em hora, no minuto 5.
+   *
+   * De hora em hora porque cada empresa escolhe a própria hora de envio; o
+   * serviço compara com a hora local da loja (UTC-3) e não faz nada nas outras
+   * 23 rodadas.
+   *
+   * No minuto 5, e não no zero: a hora cheia é onde todo cron se acumula, e
+   * este dispara mensagem para cliente — não vale disputar E/S com o resto.
+   */
+  cobrancaMonitor.add(
+    "Aniversarios",
+    {},
+    {
+      repeat: { cron: "5 * * * *", key: "aniversarios" },
       removeOnComplete: true
     }
   );

@@ -9,9 +9,16 @@ import { contarSms } from "../../helpers/smsSegments";
 import { canalTemJanela, janelaAberta } from "../../helpers/janelaDeConversa";
 import {
   VARIAVEIS_DE_COBRANCA,
+  diasEmAtraso,
   renderizarCobranca
 } from "../../helpers/mensagemDeCobranca";
+import { assuntoDaCobranca } from "../../helpers/emailDeCobranca";
 import { estaBloqueado } from "../SmsServices/SmsOptOutService";
+import { obterProvedorDeEmailDaEmpresa } from "../EmailServices/emailProvider";
+import {
+  estaBloqueado as emailBloqueado,
+  pareceEmail
+} from "../EmailServices/EmailOptOutService";
 import { CANAIS_COM_TEMPLATE } from "../TemplateServices/EnviarTemplatePeloCanal";
 import { obterMensagemDeCobranca } from "./CobrancaSettingsService";
 import {
@@ -100,6 +107,61 @@ const previaDoSms = async (
   if (!numero) return { ...base, disponivel: false, motivo: "sem_numero" };
 
   if (await estaBloqueado(numero, companyId)) {
+    return { ...base, disponivel: false, motivo: "descadastrado" };
+  }
+
+  return { ...base, disponivel: true };
+};
+
+export interface PreviaDeCanalEmail {
+  disponivel: boolean;
+  motivo?:
+    | "sem_integracao"
+    | "desligada"
+    | "incompleta"
+    | "sem_email"
+    | "descadastrado";
+  /** O endereço para onde vai, para a tela poder mostrá-lo antes do clique. */
+  endereco: string | null;
+  /** O que o cliente vai ler na lista da caixa de entrada. */
+  assunto: string;
+}
+
+/**
+ * O e-mail está disponível para ESTE contato?
+ *
+ * As três recusas são separadas porque pedem ações diferentes: conectar a
+ * conta, cadastrar o endereço do cliente, ou nada (o cliente pediu para sair).
+ * Um "indisponível" genérico mandaria a loja procurar no lugar errado — e o
+ * caso mais comum vai ser o do meio: medido em 2026-08-31, **9 dos 95.987
+ * contatos têm e-mail**.
+ */
+const previaDoEmail = async (
+  companyId: number,
+  email: string | null | undefined,
+  empresaNome: string | null | undefined,
+  descricao: string | null | undefined,
+  vencimento: string | null | undefined
+): Promise<PreviaDeCanalEmail> => {
+  const endereco = (email || "").trim() || null;
+
+  const assunto = assuntoDaCobranca({
+    empresaNome,
+    descricao,
+    atraso: diasEmAtraso(vencimento)
+  });
+
+  const base = { endereco, assunto };
+
+  const { motivo } = await obterProvedorDeEmailDaEmpresa(companyId);
+
+  if (motivo) return { ...base, disponivel: false, motivo };
+
+  if (!endereco || !pareceEmail(endereco)) {
+    return { ...base, disponivel: false, motivo: "sem_email" };
+  }
+
+  if (await emailBloqueado(endereco, companyId)) {
     return { ...base, disponivel: false, motivo: "descadastrado" };
   }
 
@@ -199,7 +261,7 @@ const PreviaDaCobrancaService = async ({
 }) => {
   const contato = await Contact.findOne({
     where: { id: contactId, companyId },
-    attributes: ["id", "name", "number"]
+    attributes: ["id", "name", "number", "email"]
   });
 
   if (!contato) throw new AppError("ERR_NO_CONTACT_FOUND", 404);
@@ -220,18 +282,25 @@ const PreviaDaCobrancaService = async ({
     empresaNome: empresa?.name
   });
 
-  const [sms, whatsapp] = await Promise.all([
+  const [sms, whatsapp, email] = await Promise.all([
     previaDoSms(companyId, contato.number, texto),
-    previaDoWhatsapp(companyId, contato.id, whatsappId)
+    previaDoWhatsapp(companyId, contato.id, whatsappId),
+    previaDoEmail(companyId, contato.email, empresa?.name, descricao, vencimento)
   ]);
 
   return {
-    contato: { id: contato.id, name: contato.name, number: contato.number },
+    contato: {
+      id: contato.id,
+      name: contato.name,
+      number: contato.number,
+      email: contato.email || null
+    },
     modelo,
     mensagem: texto,
     variaveis: VARIAVEIS_DE_COBRANCA,
     sms,
-    whatsapp
+    whatsapp,
+    email
   };
 };
 

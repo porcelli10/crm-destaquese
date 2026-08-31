@@ -1,6 +1,7 @@
 import { Op } from "sequelize";
 
 import AppError from "../../errors/AppError";
+import ChargeDispatch from "../../models/ChargeDispatch";
 import Company from "../../models/Company";
 import Contact from "../../models/Contact";
 import FinancialEntry from "../../models/FinancialEntry";
@@ -9,7 +10,11 @@ import Ticket from "../../models/Ticket";
 import Whatsapp from "../../models/Whatsapp";
 import { AUTOR_SISTEMA } from "../../helpers/autorDaMensagem";
 import { canalTemJanela, janelaAberta } from "../../helpers/janelaDeConversa";
-import { renderizarCobranca } from "../../helpers/mensagemDeCobranca";
+import { montarEmailDeCobranca } from "../../helpers/emailDeCobranca";
+import {
+  diasEmAtraso,
+  renderizarCobranca
+} from "../../helpers/mensagemDeCobranca";
 import {
   montarComponentesDoCorpo,
   renderizarCorpo
@@ -17,6 +22,8 @@ import {
 import { logger } from "../../utils/logger";
 import { obterMensagemDeCobranca } from "./CobrancaSettingsService";
 import SendSmsService from "../SmsServices/SendSmsService";
+import SendEmailService from "../EmailServices/SendEmailService";
+import { urlDeDescadastro } from "../EmailServices/EmailOptOutService";
 import SendWhatsAppMessage from "../WbotServices/SendWhatsAppMessage";
 import EnviarTemplatePeloCanal, {
   CANAIS_COM_TEMPLATE
@@ -50,7 +57,9 @@ import AssumirTicketAoEnviarTemplateService from "../TicketServices/AssumirTicke
 export type MotivoFalhaCobranca =
   | "sem_contato"
   | "sem_numero"
+  | "sem_email"
   | "sem_conexao"
+  | "sem_integracao"
   | "janela_fechada"
   | "recusado"
   | "descadastrado"
@@ -66,10 +75,39 @@ export interface ResultadoDeCanal {
 export interface ResultadoDaCobranca {
   whatsapp?: ResultadoDeCanal;
   sms?: ResultadoDeCanal;
+  email?: ResultadoDeCanal;
   chargeCount: number;
   lastChargedAt: Date | null;
   ticketId?: number;
   uuid?: string;
+}
+
+/**
+ * Quais canais a cobrança tenta, e em que ordem.
+ *
+ * A ordem do array É a ordem de tentativa quando a etapa da régua pede
+ * cascata — ver `enviarPelosCanais`.
+ */
+export type CanalDeCobranca = "email" | "whatsapp" | "sms";
+
+export const CANAIS_DE_COBRANCA: CanalDeCobranca[] = [
+  "email",
+  "whatsapp",
+  "sms"
+];
+
+/** O que o assunto do e-mail precisa saber e o texto da mensagem não carrega. */
+export interface ContextoDoEmail {
+  empresaNome?: string | null;
+  descricao?: string | null;
+  atraso?: number;
+  /**
+   * Assunto pronto, para quem reusa este despacho sem estar cobrando.
+   *
+   * A felicitação de aniversário passa por aqui: sem isto, o e-mail dela
+   * chegaria com o assunto "Lembrete de pagamento".
+   */
+  assunto?: string | null;
 }
 
 export interface TemplateDaCobranca {
@@ -85,7 +123,9 @@ interface Request {
   entryId: number | string;
   companyId: number;
   userId?: number | null;
-  canais: { whatsapp?: boolean; sms?: boolean };
+  canais: { whatsapp?: boolean; sms?: boolean; email?: boolean };
+  /** Cascata: para no primeiro canal que entregar. Ver `enviarPelosCanais`. */
+  cascata?: boolean;
   /** o texto final; passa pelo renderizador de qualquer forma (ver abaixo) */
   mensagem?: string;
   whatsappId?: number | null;
@@ -114,7 +154,12 @@ export const carregarLancamento = async (
   const entry = await FinancialEntry.findOne({
     where: { id: entryId, companyId },
     include: [
-      { model: Contact, attributes: ["id", "name", "number"] },
+      /*
+       * `email` faz parte da lista desde que o e-mail virou canal de cobrança.
+       * Sem ele, `cobrarPorEmail` leria `undefined` e devolveria "sem_email"
+       * para TODOS os contatos — inclusive os que têm endereço cadastrado.
+       */
+      { model: Contact, attributes: ["id", "name", "number", "email"] },
       { model: Company, attributes: ["id", "name"] }
     ]
   });
@@ -229,7 +274,21 @@ const cobrarPorWhatsapp = async (
   texto: string,
   whatsappId: number | null | undefined,
   userId: number | null | undefined,
-  template?: TemplateDaCobranca | null
+  template?: TemplateDaCobranca | null,
+  /**
+   * Usa o template SÓ quando a janela estiver fechada.
+   *
+   * É o modo da régua, e a diferença é dinheiro: dentro da janela de 24h a
+   * mensagem de atendimento não abre conversa cobrada, enquanto o template abre
+   * — então mandar template para quem escreveu hoje é pagar por algo que sairia
+   * de graça. Numa régua isso não é o caso raro: o template é configurado uma
+   * vez e valeria para todas as cobranças, inclusive as dos clientes ativos.
+   *
+   * No disparo MANUAL continua falso, e isso é deliberado: ali a pessoa
+   * escolheu aquele template na tela, olhando para a conversa, e trocá-lo por
+   * texto livre seria ignorar a escolha dela.
+   */
+  templateSoForaDaJanela = false
 ): Promise<ResultadoDeCanal & { ticketId?: number; uuid?: string }> => {
   const { companyId } = alvo;
 
@@ -259,8 +318,15 @@ const cobrarPorWhatsapp = async (
     !temJanela ||
     janelaAberta(await ultimaEntradaDoTicket(ticket.id, companyId));
 
+  /*
+   * Com a janela ABERTA e o modo da régua, o texto livre vence o template
+   * ainda que haja um configurado — ver `templateSoForaDaJanela`.
+   */
+  const usarTextoLivre =
+    aberta && (!template?.name || templateSoForaDaJanela);
+
   try {
-    if (aberta && !template?.name) {
+    if (usarTextoLivre) {
       await SendWhatsAppMessage({ body: texto, ticket, autor: AUTOR_SISTEMA });
     } else if (template?.name) {
       await EnviarTemplatePeloCanal({
@@ -308,6 +374,69 @@ const cobrarPorWhatsapp = async (
   return { ok: true, ticketId: ticket.id, uuid: ticket.uuid };
 };
 
+/**
+ * Cobra por e-mail.
+ *
+ * O corpo é o MESMO texto dos outros canais (ver `emailDeCobranca`); o que o
+ * e-mail acrescenta é assunto e rodapé de descadastro. O
+ * `SendEmailService` já cuida do bloqueio, do `List-Unsubscribe` e da
+ * tradução do erro do SMTP.
+ */
+const cobrarPorEmail = async (
+  alvo: AlvoDaCobranca,
+  texto: string,
+  contexto?: ContextoDoEmail
+): Promise<ResultadoDeCanal> => {
+  if (!alvo.contactId || !alvo.contact) {
+    return { ok: false, motivo: "sem_contato" };
+  }
+
+  const endereco = (alvo.contact.email || "").trim();
+
+  /*
+   * Sem endereço não é falha de envio: é falta de dado.
+   *
+   * A distinção decide o que a loja faz em seguida — e ela vai aparecer muito.
+   * Medido em 2026-08-31: **9 dos 95.987 contatos têm e-mail**. Devolver
+   * "recusado" mandaria procurar problema no servidor de e-mail quando o que
+   * falta é o cadastro do cliente.
+   */
+  if (!endereco) return { ok: false, motivo: "sem_email" };
+
+  const { assunto, texto: corpo, html } = montarEmailDeCobranca({
+    texto,
+    empresaNome: contexto?.empresaNome,
+    descricao: contexto?.descricao,
+    atraso: contexto?.atraso,
+    assunto: contexto?.assunto,
+    urlDeDescadastro: urlDeDescadastro(endereco, alvo.companyId)
+  });
+
+  const r = await SendEmailService({
+    companyId: alvo.companyId,
+    para: endereco,
+    assunto,
+    texto: corpo,
+    html,
+    origem: `cobranca — ${alvo.referencia}`
+  });
+
+  if (r.ok) return { ok: true };
+
+  let motivo: MotivoFalhaCobranca = "recusado";
+  if (r.motivo === "descadastrado") motivo = "descadastrado";
+  else if (r.motivo === "endereco_invalido") motivo = "sem_email";
+  else if (
+    r.motivo === "sem_integracao" ||
+    r.motivo === "desligada" ||
+    r.motivo === "incompleta"
+  ) {
+    motivo = "sem_integracao";
+  }
+
+  return { ok: false, motivo, detalhe: r.detalhe };
+};
+
 const cobrarPorSms = async (
   alvo: AlvoDaCobranca,
   texto: string
@@ -352,36 +481,85 @@ export const enviarPelosCanais = async ({
   canais,
   whatsappId,
   userId,
-  template
+  template,
+  contextoDoEmail,
+  templateSoForaDaJanela = false,
+  /**
+   * **Cascata**: para no primeiro canal que entregar.
+   *
+   * É o modo da régua automática, escolhido em 2026-08-31 como configurável
+   * por etapa. A economia é real e assimétrica: e-mail não custa nada, um
+   * template de WhatsApp custa conversa iniciada pela empresa, e o SMS custa
+   * segmento — cobrar pelos três quando o primeiro já entregou é pagar duas
+   * vezes para incomodar três.
+   *
+   * Fora isso, receber a mesma cobrança em três lugares no mesmo minuto é o
+   * que produz reclamação, e reclamação de e-mail derruba a reputação do
+   * domínio da loja.
+   *
+   * O disparo MANUAL continua sem cascata (`false`): ali quem escolheu os
+   * canais foi uma pessoa, olhando para a conversa, e ignorar a escolha dela
+   * seria decidir por ela.
+   */
+  cascata = false
 }: {
   alvo: AlvoDaCobranca;
   texto: string;
-  canais: { whatsapp?: boolean; sms?: boolean };
+  canais: { whatsapp?: boolean; sms?: boolean; email?: boolean };
   whatsappId?: number | null;
   userId?: number | null;
   template?: TemplateDaCobranca | null;
+  contextoDoEmail?: ContextoDoEmail;
+  cascata?: boolean;
+  /** Ver `cobrarPorWhatsapp`: é o modo da régua, e a diferença é dinheiro. */
+  templateSoForaDaJanela?: boolean;
 }): Promise<{
   whatsapp?: ResultadoDeCanal;
   sms?: ResultadoDeCanal;
+  email?: ResultadoDeCanal;
   ticketId?: number;
   uuid?: string;
 }> => {
   const saida: {
     whatsapp?: ResultadoDeCanal;
     sms?: ResultadoDeCanal;
+    email?: ResultadoDeCanal;
     ticketId?: number;
     uuid?: string;
   } = {};
 
-  if (canais.whatsapp) {
-    const r = await cobrarPorWhatsapp(alvo, texto, whatsappId, userId, template);
-    saida.whatsapp = { ok: r.ok, motivo: r.motivo, detalhe: r.detalhe };
-    if (r.ticketId) saida.ticketId = r.ticketId;
-    if (r.uuid) saida.uuid = r.uuid;
-  }
+  /*
+   * A ordem é a do `CANAIS_DE_COBRANCA` e não a das chaves do objeto: ordem de
+   * propriedade de objeto é detalhe de quem montou o corpo da requisição, e na
+   * cascata ela decidiria quanto a loja paga. Um lugar só decide, e é este.
+   */
+  for (const canal of CANAIS_DE_COBRANCA) {
+    if (!canais[canal]) continue;
 
-  if (canais.sms) {
+    if (canal === "email") {
+      saida.email = await cobrarPorEmail(alvo, texto, contextoDoEmail);
+      if (cascata && saida.email.ok) break;
+      continue;
+    }
+
+    if (canal === "whatsapp") {
+      const r = await cobrarPorWhatsapp(
+        alvo,
+        texto,
+        whatsappId,
+        userId,
+        template,
+        templateSoForaDaJanela
+      );
+      saida.whatsapp = { ok: r.ok, motivo: r.motivo, detalhe: r.detalhe };
+      if (r.ticketId) saida.ticketId = r.ticketId;
+      if (r.uuid) saida.uuid = r.uuid;
+      if (cascata && r.ok) break;
+      continue;
+    }
+
     saida.sms = await cobrarPorSms(alvo, texto);
+    if (cascata && saida.sms.ok) break;
   }
 
   return saida;
@@ -395,9 +573,10 @@ const EnviarCobrancaService = async ({
   mensagem,
   whatsappId,
   template,
-  contactId
+  contactId,
+  cascata
 }: Request): Promise<ResultadoDaCobranca> => {
-  if (!canais?.whatsapp && !canais?.sms) {
+  if (!canais?.whatsapp && !canais?.sms && !canais?.email) {
     throw new AppError("Escolha ao menos um canal para cobrar.", 400);
   }
 
@@ -419,7 +598,9 @@ const EnviarCobrancaService = async ({
   if (contactId && Number(contactId) !== entry.contactId) {
     const escolhido = await Contact.findOne({
       where: { id: contactId, companyId },
-      attributes: ["id", "name", "number"]
+      // `email` junto, senão trocar o cliente no modal derrubaria o canal de
+      // e-mail para "sem_email" mesmo com endereço cadastrado.
+      attributes: ["id", "name", "number", "email"]
     });
 
     if (!escolhido) throw new AppError("ERR_NO_CONTACT_FOUND", 404);
@@ -476,6 +657,12 @@ const EnviarCobrancaService = async ({
       },
       texto,
       canais,
+      cascata,
+      contextoDoEmail: {
+        empresaNome: entry.company?.name,
+        descricao: entry.description,
+        atraso: diasEmAtraso(entry.dueDate)
+      },
       whatsappId,
       userId,
       template
@@ -484,7 +671,9 @@ const EnviarCobrancaService = async ({
     lastChargedAt: entry.lastChargedAt || null
   };
 
-  const algumSaiu = Boolean(resultado.whatsapp?.ok || resultado.sms?.ok);
+  const algumSaiu = Boolean(
+    resultado.whatsapp?.ok || resultado.sms?.ok || resultado.email?.ok
+  );
 
   /*
    * O carimbo so sobe se ALGUMA mensagem saiu.
@@ -503,11 +692,51 @@ const EnviarCobrancaService = async ({
     resultado.chargeCount = total;
   }
 
+  /*
+   * A cobrança MANUAL também vira um disparo.
+   *
+   * Sem isto, o histórico da tela e o `GET /api/charges/history` mostrariam só
+   * o que a régua mandou — e a pergunta que eles existem para responder ("o
+   * cliente foi avisado?") ficaria pela metade justamente no caso em que uma
+   * pessoa se lembra de ter mandado.
+   *
+   * `stepOffsetDays` fica NULO de propósito: a dedup da régua casa por
+   * (lançamento, prazo da etapa), e carimbar um prazo aqui faria um disparo
+   * manual bloquear uma etapa automática que ainda precisa sair.
+   *
+   * Nunca lança: um erro ao ANOTAR não pode desfazer uma cobrança que o
+   * cliente já recebeu. Mesma regra do `RegistrarEventoDoTicketService`.
+   */
+  try {
+    await ChargeDispatch.create({
+      companyId,
+      financialEntryId: entry.id,
+      chargeRuleStepId: null,
+      stepOffsetDays: null,
+      stepName: null,
+      origin: "manual",
+      userId: userId || null,
+      results: {
+        ...(resultado.email ? { email: resultado.email } : {}),
+        ...(resultado.whatsapp ? { whatsapp: resultado.whatsapp } : {}),
+        ...(resultado.sms ? { sms: resultado.sms } : {})
+      },
+      delivered: algumSaiu,
+      message: texto,
+      daysOverdue: diasEmAtraso(entry.dueDate)
+    } as any);
+  } catch (err: any) {
+    logger.warn(
+      `[cobranca] falha ao registrar o disparo do lancamento ${entry.id}: ${err.message}`
+    );
+  }
+
   const diz = (r?: ResultadoDeCanal) => (r ? (r.ok ? "ok" : r.motivo) : "-");
 
   logger.info(
     `[cobranca] lancamento ${entry.id} (empresa ${companyId}) — ` +
-      `whatsapp: ${diz(resultado.whatsapp)}, sms: ${diz(resultado.sms)}`
+      `whatsapp: ${diz(resultado.whatsapp)}, sms: ${diz(resultado.sms)}, ` +
+      `email: ${diz(resultado.email)}`
   );
 
   return resultado;

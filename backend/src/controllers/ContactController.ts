@@ -40,6 +40,8 @@ interface ContactData {
   number: string;
   email?: string;
   extraInfo?: ExtraInfo[];
+  /** `AAAA-MM-DD`. Alimenta a mensagem de aniversário. */
+  birthDate?: string | null;
 }
 
 export const index = async (req: Request, res: Response): Promise<Response> => {

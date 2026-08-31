@@ -73,9 +73,25 @@ const MOTIVO_WHATSAPP = {
   muitas_conexoes: "Escolha por qual número cobrar.",
 };
 
+/*
+ * As quatro recusas do e-mail pedem ações diferentes, e por isso são frases
+ * diferentes. A do meio vai ser a mais comum por muito tempo: medido em
+ * 2026-08-31, 9 dos 95.987 contatos têm endereço cadastrado.
+ */
+const MOTIVO_EMAIL = {
+  sem_integracao:
+    "Esta empresa ainda não conectou uma conta de e-mail. Configure em Configurações › E-mail.",
+  desligada: "O envio de e-mail está desligado nas configurações.",
+  incompleta: "A conta de e-mail está incompleta (falta servidor ou remetente).",
+  sem_email: "Este contato não tem e-mail cadastrado.",
+  descadastrado: "Este e-mail pediu para não receber mais mensagens.",
+};
+
 const MOTIVO_FALHA = {
   sem_contato: "o lançamento não tem cliente vinculado",
   sem_numero: "o contato não tem número válido",
+  sem_email: "o contato não tem e-mail cadastrado",
+  sem_integracao: "esta empresa não tem conta de e-mail conectada",
   sem_conexao: "não há conexão de WhatsApp disponível",
   janela_fechada:
     "a janela de 24h está fechada — escolha um template aprovado para poder enviar",
@@ -119,6 +135,7 @@ const ChargeModal = ({ open, onClose, entry, contact, onCharged }) => {
   const [texto, setTexto] = useState("");
   const [porWhatsapp, setPorWhatsapp] = useState(true);
   const [porSms, setPorSms] = useState(false);
+  const [porEmail, setPorEmail] = useState(false);
   const [whatsappId, setWhatsappId] = useState("");
 
   // Só no modo avulso; no modo lançamento estes vêm da linha.
@@ -199,6 +216,9 @@ const ChargeModal = ({ open, onClose, entry, contact, onCharged }) => {
         setTexto(data.mensagem || "");
         setPorWhatsapp(data.whatsapp?.disponivel !== false);
         setPorSms(Boolean(data.sms?.disponivel));
+        // O e-mail vem marcado quando dá para usar: ele é o canal que não
+        // custa nada, então não há por que a pessoa ter de lembrar de ligá-lo.
+        setPorEmail(Boolean(data.email?.disponivel));
         setWhatsappId(data.whatsapp?.conexaoId || "");
       }
       setCarregando(false);
@@ -296,7 +316,7 @@ const ChargeModal = ({ open, onClose, entry, contact, onCharged }) => {
     !enviando &&
     !carregando &&
     Boolean(contato) &&
-    (porWhatsapp || porSms) &&
+    (porWhatsapp || porSms || porEmail) &&
     Boolean(texto.trim()) &&
     !faltaValor &&
     (!precisaTemplate || (Boolean(template) && !faltamVariaveis));
@@ -305,7 +325,7 @@ const ChargeModal = ({ open, onClose, entry, contact, onCharged }) => {
     setEnviando(true);
 
     const comum = {
-      canais: { whatsapp: porWhatsapp, sms: porSms },
+      canais: { whatsapp: porWhatsapp, sms: porSms, email: porEmail },
       mensagem: texto,
       whatsappId: whatsappId || undefined,
       template:
@@ -368,6 +388,16 @@ const ChargeModal = ({ open, onClose, entry, contact, onCharged }) => {
           );
       }
 
+      if (data.email) {
+        if (data.email.ok) ok.push("e-mail");
+        else
+          falhou.push(
+            `E-mail: ${
+              data.email.detalhe || MOTIVO_FALHA[data.email.motivo] || "falhou"
+            }`
+          );
+      }
+
       /*
        * O resultado é POR CANAL, e a tela conta os dois. Um "cobrança enviada"
        * genérico depois de o WhatsApp ter sido recusado faria o lojista
@@ -390,6 +420,7 @@ const ChargeModal = ({ open, onClose, entry, contact, onCharged }) => {
 
   const sms = previa?.sms;
   const whats = previa?.whatsapp;
+  const email = previa?.email;
 
   return (
     <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth>
@@ -552,6 +583,21 @@ const ChargeModal = ({ open, onClose, entry, contact, onCharged }) => {
                   sms?.disponivel
                     ? "SMS"
                     : `SMS — ${MOTIVO_SMS[sms?.motivo] || "indisponível"}`
+                }
+              />
+              <FormControlLabel
+                control={
+                  <Checkbox
+                    checked={porEmail}
+                    color="primary"
+                    disabled={!email?.disponivel}
+                    onChange={(e) => setPorEmail(e.target.checked)}
+                  />
+                }
+                label={
+                  email?.disponivel
+                    ? `E-mail${email.endereco ? ` (${email.endereco})` : ""}`
+                    : `E-mail — ${MOTIVO_EMAIL[email?.motivo] || "indisponível"}`
                 }
               />
             </Box>

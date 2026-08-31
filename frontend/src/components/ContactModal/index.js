@@ -93,6 +93,7 @@ const ContactModal = ({ open, onClose, contactId, initialValues, onSave }) => {
 		name: "",
 		number: contactId ? "" : DDI_BRASIL,
 		email: "",
+		birthDate: "",
 	};
 
 	const [contact, setContact] = useState(initialState);
@@ -120,6 +121,9 @@ const ContactModal = ({ open, onClose, contactId, initialValues, onSave }) => {
 					setContact({
 						...data,
 						number: data.number,
+						// Nulo vira "" porque o Formik trata `null` como campo
+						// não controlado, e o `input type="date"` reclama.
+						birthDate: data.birthDate || "",
 					});
 				}
 			} catch (err) {
@@ -214,6 +218,30 @@ const ContactModal = ({ open, onClose, contactId, initialValues, onSave }) => {
 										variant="outlined"
 									/>
 								</div>
+
+								{/*
+									A data de nascimento alimenta a mensagem de aniversário.
+
+									`type="date"` guarda e devolve `AAAA-MM-DD`, que é exatamente o
+									formato da coluna (DATEONLY) — sem passar por `Date` em lugar
+									nenhum. Um campo de texto com máscara dd/mm/aaaa obrigaria a
+									converter, e a conversão pelo fuso do navegador é o que faria a
+									felicitação sair um dia cedo.
+								*/}
+								<div>
+									<Field
+										as={TextField}
+										label="Data de nascimento"
+										name="birthDate"
+										type="date"
+										fullWidth
+										margin="dense"
+										variant="outlined"
+										InputLabelProps={{ shrink: true }}
+										helperText="Opcional. Usada para a mensagem de aniversário."
+									/>
+								</div>
+
 								<Typography
 									style={{ marginBottom: 8, marginTop: 12 }}
 									variant="subtitle1"

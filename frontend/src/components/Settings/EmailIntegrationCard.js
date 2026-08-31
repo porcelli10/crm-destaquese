@@ -1,0 +1,430 @@
+import React, { useEffect, useState } from "react";
+import { toast } from "react-toastify";
+
+import Box from "@material-ui/core/Box";
+import Divider from "@material-ui/core/Divider";
+import FormControlLabel from "@material-ui/core/FormControlLabel";
+import Grid from "@material-ui/core/Grid";
+import MenuItem from "@material-ui/core/MenuItem";
+import Switch from "@material-ui/core/Switch";
+import TextField from "@material-ui/core/TextField";
+import Typography from "@material-ui/core/Typography";
+import Button from "@material-ui/core/Button";
+import { makeStyles } from "@material-ui/core/styles";
+
+import api from "../../services/api";
+import toastError from "../../errors/toastError";
+import ButtonWithSpinner from "../ButtonWithSpinner";
+
+const useStyles = makeStyles((theme) => ({
+  legenda: {
+    fontSize: "0.8125rem",
+    lineHeight: 1.5,
+    color: theme.palette.tintaSuave,
+    marginBottom: theme.spacing(2),
+  },
+  dica: {
+    fontSize: "0.75rem",
+    lineHeight: 1.6,
+    color: theme.palette.tintaSuave,
+    margin: 0,
+    paddingLeft: theme.spacing(2),
+  },
+  divisor: {
+    margin: theme.spacing(3, 0, 2),
+  },
+  /*
+   * Bloco de status com fundo claro FIXO: por isso a tinta também é fixa.
+   * Herdando a cor do tema, o texto ficaria quase branco sobre pastel no modo
+   * escuro — o defeito já documentado em CompaniesManager e Prompts.
+   */
+  erro: {
+    background: "#FDECEA",
+    color: "#1A1A1A",
+    border: "1px solid #F5C6C0",
+    borderRadius: 6,
+    padding: theme.spacing(1.5),
+    fontSize: "0.8125rem",
+    lineHeight: 1.5,
+    marginBottom: theme.spacing(2),
+  },
+  ok: {
+    background: "#E7F5EC",
+    color: "#1A1A1A",
+    border: "1px solid #BFE3CC",
+    borderRadius: 6,
+    padding: theme.spacing(1.5),
+    fontSize: "0.8125rem",
+    marginBottom: theme.spacing(2),
+  },
+  acoes: {
+    display: "flex",
+    gap: theme.spacing(1),
+    marginTop: theme.spacing(2),
+    flexWrap: "wrap",
+  },
+}));
+
+const VAZIO = {
+  provider: "smtp",
+  host: "",
+  port: "",
+  secure: false,
+  username: "",
+  fromEmail: "",
+  fromName: "",
+  replyTo: "",
+  active: true,
+};
+
+/**
+ * A conta de e-mail da empresa (BYOA).
+ *
+ * A senha **nunca volta do servidor** — o que chega é `hasPassword`. Por isso o
+ * campo nasce vazio mesmo com integração salva, e deixá-lo em branco preserva
+ * a que está guardada. É a mesma mecânica do token do SMS e do Minha Loja
+ * Conectada.
+ */
+const EmailIntegrationCard = () => {
+  const classes = useStyles();
+
+  const [dados, setDados] = useState(VAZIO);
+  const [temSenha, setTemSenha] = useState(false);
+  const [senha, setSenha] = useState("");
+  const [provedores, setProvedores] = useState([]);
+  const [diagnostico, setDiagnostico] = useState(null);
+  const [carregando, setCarregando] = useState(true);
+  const [salvando, setSalvando] = useState(false);
+  const [testando, setTestando] = useState(false);
+  const [resultadoDoTeste, setResultadoDoTeste] = useState(null);
+
+  useEffect(() => {
+    const buscar = async () => {
+      try {
+        const { data } = await api.get("/email-integration");
+
+        setProvedores(data.provedores || []);
+
+        if (data.integracao) {
+          setDados({
+            provider: data.integracao.provider || "smtp",
+            host: data.integracao.host || "",
+            port: data.integracao.port || "",
+            secure: Boolean(data.integracao.secure),
+            username: data.integracao.username || "",
+            fromEmail: data.integracao.fromEmail || "",
+            fromName: data.integracao.fromName || "",
+            replyTo: data.integracao.replyTo || "",
+            active: data.integracao.active !== false,
+          });
+          setTemSenha(Boolean(data.integracao.hasPassword));
+          setDiagnostico({
+            erro: data.integracao.lastError,
+            em: data.integracao.lastCheckedAt,
+          });
+        }
+      } catch (err) {
+        toastError(err);
+      } finally {
+        setCarregando(false);
+      }
+    };
+
+    buscar();
+  }, []);
+
+  const mudar = (campo) => (e) => {
+    const valor =
+      e.target.type === "checkbox" ? e.target.checked : e.target.value;
+
+    setDados((atual) => ({ ...atual, [campo]: valor }));
+    // Mexeu na configuração: o resultado do teste anterior deixou de valer.
+    setResultadoDoTeste(null);
+  };
+
+  const salvar = async () => {
+    setSalvando(true);
+
+    try {
+      const { data } = await api.put("/email-integration", {
+        ...dados,
+        // Em branco = mantém a guardada. Mandar string vazia apagaria a senha.
+        password: senha || undefined,
+      });
+
+      setTemSenha(Boolean(data.hasPassword));
+      setSenha("");
+      setDiagnostico({ erro: data.lastError, em: data.lastCheckedAt });
+      toast.success("Conta de e-mail salva.");
+    } catch (err) {
+      toastError(err);
+    } finally {
+      setSalvando(false);
+    }
+  };
+
+  /*
+   * O teste é sobre o que está NA TELA, não sobre o que está salvo: quem está
+   * conferindo antes de trocar precisa saber se a credencial NOVA funciona.
+   * O servidor não carimba o diagnóstico nesse caso, justamente para não
+   * marcar erro numa integração que está funcionando.
+   */
+  const testar = async () => {
+    setTestando(true);
+    setResultadoDoTeste(null);
+
+    try {
+      const { data } = await api.post("/email-integration/test", {
+        ...dados,
+        password: senha || undefined,
+      });
+
+      setResultadoDoTeste(data);
+    } catch (err) {
+      toastError(err);
+    } finally {
+      setTestando(false);
+    }
+  };
+
+  const remover = async () => {
+    if (
+      !window.confirm(
+        "Desconectar a conta de e-mail? As cobranças e felicitações deixam de sair por e-mail."
+      )
+    ) {
+      return;
+    }
+
+    try {
+      await api.delete("/email-integration");
+      setDados(VAZIO);
+      setTemSenha(false);
+      setSenha("");
+      setDiagnostico(null);
+      setResultadoDoTeste(null);
+      toast.success("Conta de e-mail desconectada.");
+    } catch (err) {
+      toastError(err);
+    }
+  };
+
+  if (carregando) return null;
+
+  const escolhido = provedores.find((p) => p.key === dados.provider);
+
+  return (
+    <Box>
+      <Typography className={classes.legenda}>
+        A conta de e-mail é <strong>sua</strong>: você contrata o provedor e paga
+        direto a ele, e o CRM só envia usando essa credencial. É o mesmo modelo
+        do SMS — e aqui ele importa mais, porque reputação de envio é por
+        domínio: o e-mail sai do seu endereço, não de um endereço genérico que o
+        seu cliente não reconhece.
+      </Typography>
+
+      {diagnostico?.erro && (
+        <div className={classes.erro}>
+          <strong>A última tentativa falhou:</strong> {diagnostico.erro}
+        </div>
+      )}
+
+      <Grid container spacing={2}>
+        <Grid item xs={12} sm={4}>
+          <TextField
+            select
+            fullWidth
+            variant="outlined"
+            size="small"
+            label="Provedor"
+            value={dados.provider}
+            onChange={mudar("provider")}
+          >
+            {provedores.map((p) => (
+              <MenuItem key={p.key} value={p.key}>
+                {p.label}
+              </MenuItem>
+            ))}
+          </TextField>
+        </Grid>
+
+        <Grid item xs={12} sm={5}>
+          <TextField
+            fullWidth
+            variant="outlined"
+            size="small"
+            label="Servidor (SMTP)"
+            placeholder="smtp.gmail.com"
+            value={dados.host}
+            onChange={mudar("host")}
+          />
+        </Grid>
+
+        <Grid item xs={6} sm={3}>
+          <TextField
+            fullWidth
+            variant="outlined"
+            size="small"
+            label="Porta"
+            placeholder={dados.secure ? "465" : "587"}
+            value={dados.port}
+            onChange={mudar("port")}
+          />
+        </Grid>
+
+        <Grid item xs={12}>
+          <FormControlLabel
+            control={
+              <Switch
+                color="primary"
+                checked={dados.secure}
+                onChange={mudar("secure")}
+              />
+            }
+            label="Conexão SSL direta (porta 465). Desligado usa STARTTLS (porta 587)."
+          />
+        </Grid>
+
+        <Grid item xs={12} sm={6}>
+          <TextField
+            fullWidth
+            variant="outlined"
+            size="small"
+            label="Usuário"
+            placeholder="financeiro@sualoja.com.br"
+            value={dados.username}
+            onChange={mudar("username")}
+          />
+        </Grid>
+
+        <Grid item xs={12} sm={6}>
+          <TextField
+            fullWidth
+            type="password"
+            variant="outlined"
+            size="small"
+            label={temSenha ? "Senha (deixe em branco para manter)" : "Senha"}
+            placeholder={temSenha ? "••••••••" : ""}
+            value={senha}
+            onChange={(e) => {
+              setSenha(e.target.value);
+              setResultadoDoTeste(null);
+            }}
+          />
+        </Grid>
+
+        <Grid item xs={12} sm={6}>
+          <TextField
+            fullWidth
+            variant="outlined"
+            size="small"
+            label="Enviar como (endereço)"
+            placeholder="financeiro@sualoja.com.br"
+            helperText="Em branco, usa o usuário acima."
+            value={dados.fromEmail}
+            onChange={mudar("fromEmail")}
+          />
+        </Grid>
+
+        <Grid item xs={12} sm={6}>
+          <TextField
+            fullWidth
+            variant="outlined"
+            size="small"
+            label="Nome que aparece"
+            placeholder="Sua Loja — Financeiro"
+            value={dados.fromName}
+            onChange={mudar("fromName")}
+          />
+        </Grid>
+
+        <Grid item xs={12} sm={6}>
+          <TextField
+            fullWidth
+            variant="outlined"
+            size="small"
+            label="Responder para"
+            placeholder="atendimento@sualoja.com.br"
+            helperText="Para onde vai a resposta do cliente."
+            value={dados.replyTo}
+            onChange={mudar("replyTo")}
+          />
+        </Grid>
+
+        <Grid item xs={12} sm={6}>
+          <FormControlLabel
+            control={
+              <Switch
+                color="primary"
+                checked={dados.active}
+                onChange={mudar("active")}
+              />
+            }
+            label="Enviar e-mails por esta conta"
+          />
+        </Grid>
+      </Grid>
+
+      {escolhido?.dicas?.length > 0 && (
+        <Box mt={2}>
+          <Typography className={classes.legenda} component="div">
+            <strong>Onde achar esses dados</strong>
+            <ul className={classes.dica}>
+              {escolhido.dicas.map((d) => (
+                <li key={d}>{d}</li>
+              ))}
+            </ul>
+          </Typography>
+        </Box>
+      )}
+
+      {resultadoDoTeste && (
+        <Box mt={2}>
+          <div className={resultadoDoTeste.ok ? classes.ok : classes.erro}>
+            {resultadoDoTeste.ok
+              ? "Conexão e senha conferidas. Nenhum e-mail foi enviado."
+              : resultadoDoTeste.erro}
+          </div>
+        </Box>
+      )}
+
+      <div className={classes.acoes}>
+        <ButtonWithSpinner
+          variant="contained"
+          color="primary"
+          loading={salvando}
+          onClick={salvar}
+        >
+          Salvar
+        </ButtonWithSpinner>
+
+        {/* Testar não manda e-mail para ninguém: é handshake + autenticação. */}
+        <ButtonWithSpinner
+          variant="outlined"
+          color="primary"
+          loading={testando}
+          onClick={testar}
+        >
+          Testar conexão
+        </ButtonWithSpinner>
+
+        {temSenha && (
+          <Button color="secondary" onClick={remover}>
+            Desconectar
+          </Button>
+        )}
+      </div>
+
+      <Divider className={classes.divisor} />
+
+      <Typography className={classes.legenda}>
+        Todo e-mail sai com link de descadastro, e quem clicar nele para de
+        receber desta loja. Isso não é enfeite: sem esse link, o único botão que
+        o destinatário tem é o de spam — e essa marcação derruba a entrega de
+        todos os seus e-mails, inclusive os que não são cobrança.
+      </Typography>
+    </Box>
+  );
+};
+
+export default EmailIntegrationCard;

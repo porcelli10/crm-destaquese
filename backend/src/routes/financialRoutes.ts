@@ -2,6 +2,7 @@ import express from "express";
 import isAuth from "../middleware/isAuth";
 
 import * as FinancialController from "../controllers/FinancialController";
+import * as ChargeRuleController from "../controllers/ChargeRuleController";
 
 const financialRoutes = express.Router();
 
@@ -41,6 +42,45 @@ financialRoutes.post(
   "/finance/charge",
   isAuth,
   FinancialController.standaloneCharge
+);
+
+/*
+ * A régua de cobrança automática. Todas de nome fixo, então TODAS vêm antes de
+ * "/finance/:id" — senão "charge-rule" vira um id, a mesma armadilha de
+ * "notifications", "logo", "board" e "painel".
+ *
+ * Só admin, inclusive para ler: a régua decide quem recebe cobrança e quanto a
+ * loja gasta com isso.
+ */
+financialRoutes.get(
+  "/finance/charge-rule",
+  isAuth,
+  ChargeRuleController.index
+);
+financialRoutes.put(
+  "/finance/charge-rule",
+  isAuth,
+  ChargeRuleController.update
+);
+financialRoutes.put(
+  "/finance/charge-rule/settings",
+  isAuth,
+  ChargeRuleController.settings
+);
+financialRoutes.post(
+  "/finance/charge-rule/apply-suggested",
+  isAuth,
+  ChargeRuleController.applySuggested
+);
+financialRoutes.post(
+  "/finance/charge-rule/simulate",
+  isAuth,
+  ChargeRuleController.simulate
+);
+financialRoutes.post(
+  "/finance/charge-rule/run",
+  isAuth,
+  ChargeRuleController.run
 );
 
 financialRoutes.post("/finance/:id/charge", isAuth, FinancialController.charge);

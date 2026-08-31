@@ -59,6 +59,10 @@ import SmsBalance from "../models/SmsBalance";
 import SmsTransaction from "../models/SmsTransaction";
 import SmsOptOut from "../models/SmsOptOut";
 import SmsIntegration from "../models/SmsIntegration";
+import EmailIntegration from "../models/EmailIntegration";
+import EmailOptOut from "../models/EmailOptOut";
+import ChargeRuleStep from "../models/ChargeRuleStep";
+import ChargeDispatch from "../models/ChargeDispatch";
 import GoogleCredential from "../models/GoogleCredential";
 import ServiceOrder from "../models/ServiceOrder";
 import ServiceOrderItem from "../models/ServiceOrderItem";
@@ -143,6 +147,10 @@ const models = [
   SmsOptOut,
 
   SmsIntegration,
+  EmailIntegration,
+  EmailOptOut,
+  ChargeRuleStep,
+  ChargeDispatch,
   GoogleCredential,
   ServiceOrder,
   ServiceOrderItem,
