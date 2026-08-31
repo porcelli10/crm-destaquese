@@ -1,7 +1,7 @@
 import axios from "axios";
 import { logger } from "../../utils/logger";
 import ListSettingsServiceOne from "../SettingServices/ListSettingsServiceOne";
-import { webhooksDeAutomacao } from "../../helpers/webhooksDeAutomacao";
+import { derivarUrlDoAgente } from "../../helpers/urlDoAgente";
 import ListAutomationWebhooksService from "../AutomationWebhookServices/ListAutomationWebhooksService";
 import { LinhaDaFicha, fichaParaOAgente } from "./fichaDoAgente";
 
@@ -44,19 +44,6 @@ export interface ResultadoDoEnvio {
  * descarta, e o sintoma seria "o agente recebe o evento mas não recebe a
  * ficha".
  */
-const derivarDeUm = (webhookDeEventos: string): string | null => {
-  try {
-    const url = new URL(webhookDeEventos);
-    const partes = url.pathname.replace(/\/+$/, "").split("/");
-    if (partes[partes.length - 1] !== "evento") return null;
-    partes[partes.length - 1] = "ficha";
-    url.pathname = partes.join("/");
-    return url.toString();
-  } catch {
-    return null;
-  }
-};
-
 /**
  * Aceita a lista pronta (é assim que `urlDoAgente` chama, com as URLs vindas da
  * tabela) ou o texto cru com vários endereços — que é o formato do campo antigo
@@ -65,17 +52,7 @@ const derivarDeUm = (webhookDeEventos: string): string | null => {
  */
 export const derivarUrlDaFicha = (
   webhookDeEventos?: string | string[] | null
-): string | null => {
-  const candidatos = Array.isArray(webhookDeEventos)
-    ? webhookDeEventos
-    : webhooksDeAutomacao(webhookDeEventos);
-
-  for (const candidato of candidatos) {
-    const ficha = derivarDeUm(String(candidato ?? "").trim());
-    if (ficha) return ficha;
-  }
-  return null;
-};
+): string | null => derivarUrlDoAgente(webhookDeEventos, "ficha");
 
 /**
  * Empurra a ficha para a memória do agente. Best-effort no sentido de nunca

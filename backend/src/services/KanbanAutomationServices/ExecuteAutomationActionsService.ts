@@ -17,6 +17,7 @@ import formatBody from "../../helpers/Mustache";
 import SendSmsService from "../SmsServices/SendSmsService";
 import EnviarContatoParaPublicoService from "../MetaAdsServices/EnviarContatoParaPublicoService";
 import AvisarNoPainelService from "../TicketServices/AvisarNoPainelService";
+import ControlarAgenteDeIaService from "../TicketServices/ControlarAgenteDeIaService";
 import { ehTelefoneBrasileiro } from "../../helpers/numeroBrasileiro";
 
 const MAX_DELAY_MS = 5 * 60 * 1000; // teto de segurança para o "Aguardar"
@@ -35,7 +36,8 @@ interface Origem {
 /**
  * Executa, em ordem, uma lista de ações de automação sobre um ticket.
  * Ações suportadas: message, sms, template, webhook, add_tag, remove_tag,
- * move_column, assign_user, notify, delay, create_activity, meta_audience. As demais
+ * move_column, assign_user, notify, agent_pause, agent_resume, delay,
+ * create_activity, meta_audience. As demais
  * (funnel, creative, conversion, ai_agent, duplicate) ficam registradas como
  * "em breve".
  * Best-effort: uma ação que falha não interrompe as demais.
@@ -314,6 +316,40 @@ const ExecuteAutomationActionsService = async (
             automacao: origem.automacao ?? null,
             actionUserId: origem.actionUserId ?? null
           });
+          break;
+        }
+
+        case "agent_pause":
+        case "agent_resume": {
+          /*
+           * Cala (ou solta) o agente de IA NAQUELE contato.
+           *
+           * Dois tipos e uma implementacao so: no catalogo eles precisam ser
+           * duas linhas — "Pausar" e "Retomar" sao a acao que se procura, e
+           * um seletor dentro da acao esconderia metade dela atras de um
+           * clique. No codigo sao a mesma chamada com a rota trocada.
+           *
+           * A ordem vai para o agente da CONEXAO daquele atendimento, nunca
+           * para a empresa inteira: a Ritech tem dois agentes, e pausar o
+           * errado cala um contato que nao e dele e deixa o certo
+           * respondendo.
+           */
+          const r = await ControlarAgenteDeIaService({
+            ticketId: ticket.id,
+            companyId,
+            acao: a.type === "agent_pause" ? "pausar" : "retomar",
+            automacao: origem.automacao ?? null,
+            coluna: origem.coluna ?? null
+          });
+
+          if (!r.enviados) {
+            // O card se move e o robo continua respondendo — o pior desfecho
+            // para quem montou uma coluna chamada "Pausar IA". O servico ja
+            // logou o detalhe; aqui fica o rastro no vocabulario da automacao.
+            logger.warn(
+              `KanbanAutomation: "${a.type}" nao alcancou agente nenhum no ticket ${ticket.id} — ${r.motivo}`
+            );
+          }
           break;
         }
 

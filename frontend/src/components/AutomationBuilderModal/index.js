@@ -44,6 +44,8 @@ const ACTION_TYPES = [
   { value: "remove_tag", label: "Remover Tag" },
   { value: "assign_user", label: "Vincular Responsável" },
   { value: "notify", label: "Avisar no painel (popup)" },
+  { value: "agent_pause", label: "Pausar o agente de IA" },
+  { value: "agent_resume", label: "Retomar o agente de IA" },
   { value: "create_activity", label: "Criar Atividade" },
   { value: "delay", label: "Aguardar (Delay)" },
   { value: "meta_audience", label: "Enviar para público da Meta" },
@@ -311,6 +313,35 @@ const AutomationBuilderModal = ({
             </Typography>
           </>
         );
+      case "agent_pause":
+      case "agent_resume": {
+        const pausando = a.type === "agent_pause";
+        return (
+          <Typography
+            variant="caption"
+            display="block"
+            color="textSecondary"
+          >
+            {pausando
+              ? "O agente de IA para de responder ESTE contato quando o card cair nesta coluna. O atendimento não muda de dono nem de aba — só o robô se cala."
+              : "O agente de IA volta a responder ESTE contato quando o card cair nesta coluna."}
+            {" "}
+            {/* A ordem vai para o agente da CONEXÃO deste atendimento: numa
+                empresa com dois agentes, pausar o errado calaria um contato
+                que não é dele e deixaria o certo respondendo. */}
+            Vale para o agente da conexão deste atendimento. Se essa conexão
+            não tiver um agente configurado em Configurações &rsaquo; Opções
+            &rsaquo; Automação (IA), a ação não faz nada e o motivo fica no
+            log.
+            {" "}
+            {/* Dito aqui porque a ausência da etiqueta lê como "não
+                funcionou": por este caminho o agente não a aplica — só o
+                caminho dos eventos de ticket faz isso. */}
+            A etiqueta &quot;IA Pausada&quot; não é aplicada por aqui — quem
+            mostra o estado é a própria coluna.
+          </Typography>
+        );
+      }
       case "notify": {
         /*
          * `userIds` e a lista; `userId` sozinho e aceito na leitura porque e
