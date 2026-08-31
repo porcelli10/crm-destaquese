@@ -421,6 +421,177 @@ class ComteleLegadoProvider implements ProvedorSms {
  * testado de ponta a ponta antes de a conta no provedor existir — e sem
  * gastar SMS de verdade a cada teste.
  */
+const BASE_DIZPAROS = "https://api.dizparos.com/v1";
+
+/**
+ * Dizparos — API unificada (SMS, WhatsApp, e-mail, voz).
+ *
+ * ## A documentação PÚBLICA está errada; esta classe segue a do painel
+ *
+ * O site anuncia `https://api.dizparos.dev/v1` e `POST /v1/sms/send`. Medido
+ * da VPS em 2026-08-31: **`api.dizparos.dev` não tem DNS**, e em
+ * `api.dizparos.com` todo caminho `/v1/sms/*` responde 404. O que existe é
+ * `POST /v1/messaging/send`, com o canal DENTRO do corpo (`channel: "sms"`) —
+ * é a mesma API para SMS, WhatsApp e e-mail.
+ *
+ * É a armadilha que a Comtele já cobrou aqui uma vez: escrever contra
+ * documentação em vez da API real errou host, cabeçalho e caminho ao mesmo
+ * tempo. Os caminhos abaixo vieram da documentação do PAINEL, e o formato foi
+ * conferido contra o bundle do app.
+ *
+ * ## O preço da doc não é o do site
+ *
+ * O site anuncia R$ 0,058/SMS; o exemplo de resposta da doc devolve
+ * `total_cost: "0,07"` para uma mensagem (e "0,21" para três). Os dois números
+ * são deles. Contra a Comtele (R$ 0,10 na rota 16, R$ 0,12 na 17) ganha nos
+ * dois casos — mas quem for citar economia use 0,07, que é o que a API diz que
+ * cobrou.
+ *
+ * ## 200 NÃO quer dizer enviado
+ *
+ * A resposta traz um array `errors`. É a mesma mentira de formato que a
+ * Comtele (`hasError`), a Meta (`error` no corpo) e o Google Ads
+ * (`partialFailureError`) já obrigaram a tratar: HTTP 200 com recusa dentro.
+ * Tratar o código HTTP como sucesso daria mensagem "enviada" que nunca saiu.
+ */
+class DizparosProvider implements ProvedorSms {
+  nome = "dizparos";
+
+  private chave: string;
+
+  constructor(chave: string) {
+    this.chave = chave;
+  }
+
+  private get cabecalhos() {
+    return {
+      Authorization: `Bearer ${this.chave}`,
+      "Content-Type": "application/json"
+    };
+  }
+
+  /**
+   * `POST /v1/messaging/send` com **exatamente um** item em `details`.
+   *
+   * A doc é explícita: o envio unitário aceita 1, e o massivo
+   * (`/messaging/bulk-send`) exige no MÍNIMO 10. Entre 2 e 9 destinatários não
+   * há endpoint — quem precisar disso chama este aqui em laço. Não é limitação
+   * nossa, e é bom saber antes de desenhar campanha em cima disso.
+   */
+  async enviar({ numero, texto }: EnvioSms): Promise<RespostaSms> {
+    try {
+      const { data } = await axios.post(
+        `${BASE_DIZPAROS}/messaging/send`,
+        {
+          channel: "sms",
+          details: [{ to: String(numero), message: texto }]
+        },
+        { headers: this.cabecalhos, timeout: TIMEOUT }
+      );
+
+      /*
+       * O `errors` vem no corpo de um 200. Recusa por lista negra, ANATEL,
+       * "não perturbe" ou telefone duplicado chega por aqui — e são
+       * exatamente os casos em que a mensagem NÃO sai.
+       */
+      const erros = Array.isArray(data?.errors) ? data.errors : [];
+      if (erros.length) {
+        return {
+          ok: false,
+          erro: erros
+            .map((e: any) =>
+              typeof e === "string" ? e : e?.message || JSON.stringify(e)
+            )
+            .join("; ")
+        };
+      }
+
+      /*
+       * O `reference` da mensagem é o que amarra o envio ao webhook de status
+       * (`data.reference` no callback). Sem guardá-lo não há como saber depois
+       * se aquela mensagem foi entregue — e foi exatamente esse buraco que
+       * travou o diagnóstico de 2026-08-25 na Comtele.
+       */
+      const referencia = data?.messages?.[0]?.reference;
+
+      logger.info(
+        `[sms:dizparos] aceito para ${numero} — custo ${data?.total_cost ??
+          "?"}, ref ${referencia ?? "?"}`
+      );
+
+      return { ok: true, idExterno: referencia ? String(referencia) : "" };
+    } catch (err: any) {
+      return { ok: false, erro: detalheDoErro(err) };
+    }
+  }
+
+  /**
+   * `GET /v1/access/me` → `{ company: { balance: "0,00" } }`.
+   *
+   * A doc da API não tem endpoint de saldo; este veio do painel, e foi
+   * conferido contra a conta real em 2026-08-31 (devolveu a empresa
+   * "Destaque-se" e `balance: "0,00"`).
+   *
+   * **A unidade é REAL, não crédito** — ao contrário da Comtele. O campo
+   * `unidade` existe justamente para a tela não escrever "R$" sobre um número
+   * que o provedor não deu, e aqui ela pode.
+   *
+   * O valor vem como STRING com vírgula ("0,00"). `Number("0,00")` é `NaN`, e
+   * um NaN aqui viraria "sem saldo" numa conta cheia.
+   */
+  async consultarSaldo(): Promise<SaldoDoProvedor> {
+    try {
+      const { data } = await axios.get(`${BASE_DIZPAROS}/access/me`, {
+        headers: this.cabecalhos,
+        timeout: TIMEOUT
+      });
+
+      const bruto = data?.company?.balance;
+
+      /*
+       * A ausência é conferida ANTES de converter, e não pelo `Number.isFinite`
+       * depois: **`Number("")` é 0, não NaN**. Sem esta guarda, uma resposta
+       * sem o campo viraria "R$ 0,00" — uma AFIRMAÇÃO de que a conta está
+       * vazia, quando o que houve foi não termos lido o saldo. E saldo zero
+       * bloqueia envio. Um teste pegou isto antes de subir.
+       */
+      if (bruto === undefined || bruto === null || String(bruto).trim() === "") {
+        return { ok: false, erro: "a resposta do provedor não trouxe o saldo" };
+      }
+
+      const saldo = Number(
+        String(bruto)
+          .replace(/\./g, "")
+          .replace(",", ".")
+      );
+
+      if (!Number.isFinite(saldo)) {
+        return { ok: false, erro: "a resposta do provedor não trouxe o saldo" };
+      }
+
+      return { ok: true, saldo, unidade: "brl" };
+    } catch (err: any) {
+      return { ok: false, erro: detalheDoErro(err) };
+    }
+  }
+
+  /*
+   * `listarEnviadas` NÃO é implementado, e não é esquecimento.
+   *
+   * O Dizparos entrega status por WEBHOOK (`type` 2000 tentando, 2001 enviado,
+   * 2002 entregue, 2003 não entregue, 2004 rejeitado no broker), não por
+   * consulta. Não há endpoint para perguntar "o que saiu ontem?".
+   *
+   * Confirmado por outro caminho em 2026-08-31: `GET /v1/messaging/logs`
+   * responde "No token provided" mesmo com uma chave BOA — ela e rota interna
+   * do painel, nao da API publica. Nao ha consulta de entrega para nos.
+   *
+   * Implementá-lo exigiria receber e GUARDAR os eventos — tabela nova e uma
+   * rota pública. Enquanto isso não existir, a aba "Entregas" fica vazia neste
+   * provedor, e o método ausente é o que faz a tela saber disso (ele é
+   * opcional na interface de propósito).
+   */
+}
 class ProvedorDeTeste implements ProvedorSms {
   nome = "simulado";
 
@@ -531,6 +702,8 @@ export const montarProvedor = (
   const alvo = (nome || "").toLowerCase();
 
   if (alvo === "comtele") return new ComteleAuto(chave, rota);
+
+  if (alvo === "dizparos") return new DizparosProvider(chave);
 
   if (alvo && alvo !== "simulado") {
     logger.warn(

@@ -41,6 +41,28 @@ export const PROVEDORES = [
      * botão LEVA em vez de cobrar.
      */
     recarga: "https://portal.comtele.com.br/"
+  },
+  {
+    key: "dizparos",
+    label: "Dizparos",
+    site: "https://dizparos.com/",
+    /**
+     * A chave sai da pagina CHAVES do painel.
+     *
+     * Uma ressalva para quem for depurar credencial aqui, porque ela ja me
+     * enganou: `GET /v1/messaging/channels` e `/v1/messaging/logs` respondem
+     * "No token provided" MESMO com uma chave boa. Elas nao sao da API
+     * publica — sao rotas internas do painel (o bundle dele as chama com
+     * `useInternalApi: true`) e usam outra autenticacao.
+     *
+     * Nao conclua dai que a chave e invalida. O teste honesto e o proprio
+     * envio: `POST /v1/messaging/send` com `details` vazio devolve **422
+     * "The details field is required."** quando a chave presta, porque o 422
+     * e validacao e a autenticacao ja passou — e nao envia nada.
+     */
+    ondeAchar:
+      "No painel do Dizparos, em Chaves (app.dizparos.com/app/keys), gere uma chave e copie.",
+    recarga: "https://app.dizparos.com/app/finance"
   }
 ];
 
