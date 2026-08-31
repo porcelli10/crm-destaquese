@@ -14,6 +14,7 @@ import CreateMessageService from "../MessageServices/CreateMessageService";
 import isSafePublicUrl from "../../helpers/isSafePublicUrl";
 import { deveAplicarAck } from "../../helpers/ackDaMensagem";
 import DetectarOrigemDoLeadService from "../LeadOriginServices/DetectarOrigemDoLeadService";
+import MarcarLeadOrganicoService from "../LeadOriginServices/MarcarLeadOrganicoService";
 
 const publicFolder = path.resolve(__dirname, "..", "..", "..", "public");
 
@@ -270,6 +271,15 @@ const HandleHubWebhook = async (payload: any): Promise<void> => {
     // canais; quem decide quais frases valem é o admin, na tela de Origem
     // dos leads. Nunca lança e não consulta o banco quando não casa.
     await DetectarOrigemDoLeadService(ticket.id, companyId, body);
+
+    // Sem origem nenhuma, o atendimento que ACABOU de nascer é orgânico. A
+    // bandeira vem do FindOrCreateTicketService: rodar em toda mensagem
+    // custaria duas consultas por mensagem para o mesmo resultado.
+    await MarcarLeadOrganicoService(
+      ticket.id,
+      companyId,
+      !!ticket.getDataValue("nasceuAgora" as any)
+    );
   } catch (err) {
     Sentry.captureException(err);
     logger.error(`Erro ao processar mensagem recebida do Hub: ${err}`);

@@ -2,6 +2,7 @@ import TicketOrigin from "../../models/TicketOrigin";
 import LeadOriginRule from "../../models/LeadOriginRule";
 import { CliqueRegistrado } from "./cliquesDeOrigem";
 import { logger } from "../../utils/logger";
+import { TirarEtiquetaOrganico } from "./MarcarLeadOrganicoService";
 
 /**
  * O que será gravado como origem de um atendimento.
@@ -127,6 +128,19 @@ const AplicarOrigemAoTicketService = async (
     // O Postgres devolve as linhas pedidas mesmo quando o conflito descartou
     // parte delas, então o retorno do `bulkCreate` não é a contagem real.
     // Quem quiser o número exato conta na tabela; aqui o valor serve de teto.
+    /*
+     * A origem chegou: se este atendimento tinha sido etiquetado como
+     * "Orgânico", a etiqueta sai. Medido em produção, 98% dos marcadores vêm
+     * na 1ª mensagem — mas os outros 2% são o mesmo cliente mandando o link
+     * marcado depois, e sem isto o card ficaria com "Orgânico" E
+     * "Google - <campanha>" ao mesmo tempo.
+     *
+     * Depois da escrita da origem, e nunca antes: tirar a etiqueta de um
+     * atendimento cuja origem falhou ao gravar o deixaria sem nenhuma das
+     * duas. Não lança.
+     */
+    await TirarEtiquetaOrganico(ticketIds, companyId);
+
     return criadas?.length || 0;
   } catch (err) {
     logger.error(

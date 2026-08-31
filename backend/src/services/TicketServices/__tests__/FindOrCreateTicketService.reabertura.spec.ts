@@ -54,7 +54,12 @@ beforeEach(() => {
   jest.clearAllMocks();
   mock(Setting.findOne).mockResolvedValue(null);
   mock(Whatsapp.findOne).mockResolvedValue(null);
-  mock(ShowTicketService).mockImplementation(async (id: any) => ({ id }));
+    // `setDataValue` porque o serviço pendura nele a bandeira `nasceuAgora` — em
+  // produção o ShowTicketService devolve um model do Sequelize, que a tem.
+  mock(ShowTicketService).mockImplementation(async (id: any) => ({
+    id,
+    setDataValue: jest.fn()
+  }));
 });
 
 describe("reabertura de um atendimento fechado", () => {

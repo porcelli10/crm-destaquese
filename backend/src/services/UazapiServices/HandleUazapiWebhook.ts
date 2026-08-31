@@ -19,6 +19,7 @@ import { getGroupInfo } from "./uazapiApi";
 import DispatchUazapiIntegration from "./DispatchUazapiIntegration";
 import { deveAplicarAck } from "../../helpers/ackDaMensagem";
 import DetectarOrigemDoLeadService from "../LeadOriginServices/DetectarOrigemDoLeadService";
+import MarcarLeadOrganicoService from "../LeadOriginServices/MarcarLeadOrganicoService";
 
 const publicFolder = path.resolve(__dirname, "..", "..", "..", "public");
 
@@ -289,6 +290,15 @@ const handleIncomingMessage = async (
       // dos leads. Nunca lança e não consulta o banco quando não casa.
       if (!fromMe) {
         await DetectarOrigemDoLeadService(ticket.id, companyId, persistBody);
+
+        // Sem origem nenhuma, o atendimento que ACABOU de nascer é orgânico. A
+        // bandeira vem do FindOrCreateTicketService: rodar em toda mensagem
+        // custaria duas consultas por mensagem para o mesmo resultado.
+        await MarcarLeadOrganicoService(
+          ticket.id,
+          companyId,
+          !!ticket.getDataValue("nasceuAgora" as any)
+        );
       }
 
       // Resposta genuína do dono pelo celular (estamos dentro do

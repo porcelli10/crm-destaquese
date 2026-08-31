@@ -1,0 +1,148 @@
+import { Op } from "sequelize";
+import Tag from "../../models/Tag";
+import TicketTag from "../../models/TicketTag";
+import TicketReferral from "../../models/TicketReferral";
+import TicketOrigin from "../../models/TicketOrigin";
+import { logger } from "../../utils/logger";
+
+/**
+ * Marca com a etiqueta **Orgânico** o atendimento que nasceu SEM origem — nem
+ * anúncio da Meta, nem marcador de campanha.
+ *
+ * ## A etiqueta já existia, e parou sozinha
+ *
+ * Na IBTECH a tag "Orgânico" está em 1.973 atendimentos, ao lado de "Meta" e
+ * "Google - <campanha>". Quem as aplicava é o **agente de IA**, por
+ * `POST /api/tags/add`, e a decisão de qual mandar mora no PROMPT dele — não em
+ * código. Foi por isso que ela sumiu em 2026-08-21 às 17:39 sem nada quebrar:
+ * bastou alguém editar o prompt. As irmãs continuaram vivas ("Meta" até 30/08,
+ * "Google" até 31/08), o que torna o buraco ainda mais difícil de notar.
+ *
+ * Aqui a decisão é do CRM, que **sabe** a origem: `TicketReferrals` e
+ * `TicketOrigins` já estão resolvidos quando isto roda. Não depende de o agente
+ * estar no ar nem de um modelo lembrar da instrução.
+ *
+ * ## A empresa LIGA criando a etiqueta
+ *
+ * Sem tag chamada "Orgânico" na empresa, o serviço não faz nada — e **não a
+ * cria**. Sem isso, um deploy espalharia uma etiqueta nova por 20 empresas que
+ * não pediram nada, e a primeira notícia seria a etiqueta aparecendo nos cards.
+ * É a mesma régua da exigência de motivo de finalização, que só passa a valer
+ * quando existe um motivo cadastrado.
+ *
+ * A comparação ignora maiúscula e espaço nas pontas, mas **não acento**: é a
+ * mesma régua do modelo de pipeline do Kanban, e "Organico" e "Orgânico" são
+ * etiquetas diferentes na tela.
+ *
+ * ## Só no atendimento que NASCE
+ *
+ * Quem chama passa a bandeira `nasceuAgora` do `FindOrCreateTicketService`.
+ * Rodando em toda mensagem recebida, isto custaria duas consultas por mensagem
+ * — o oposto da ordem de filtros que o `DetectarOrigemDoLeadService` documenta
+ * ao lado, e por um resultado idêntico: a origem chega junto da primeira
+ * mensagem.
+ *
+ * A conversa REABERTA não é remarcada, e é decisão: a etiqueta descreve de onde
+ * o atendimento veio, e um cliente que volta a escrever meses depois não virou
+ * um lead orgânico novo.
+ *
+ * ## Nunca lança
+ *
+ * Roda no fim do webhook, depois de a mensagem já estar gravada. Um erro ao
+ * ETIQUETAR não pode derrubar o recebimento — é a mesma regra do registrador da
+ * linha do tempo e do detector de origem.
+ */
+export const NOME_DA_ETIQUETA_ORGANICO = "orgânico";
+
+export const acharEtiquetaOrganico = async (
+  companyId: number
+): Promise<Tag | null> => {
+  const tags = await Tag.findAll({
+    where: { companyId },
+    attributes: ["id", "name"]
+  });
+
+  return (
+    tags.find(
+      t =>
+        (t.name || "").trim().toLowerCase() === NOME_DA_ETIQUETA_ORGANICO
+    ) || null
+  );
+};
+
+const MarcarLeadOrganicoService = async (
+  ticketId: number,
+  companyId: number,
+  nasceuAgora: boolean
+): Promise<boolean> => {
+  try {
+    if (!ticketId || !companyId || !nasceuAgora) return false;
+
+    const etiqueta = await acharEtiquetaOrganico(companyId);
+    if (!etiqueta) return false;
+
+    /*
+     * As duas origens são conferidas AQUI e não presumidas pelo chamador. No
+     * webhook o referral é gravado antes da mensagem e o marcador depois, então
+     * quando isto roda as duas já valem — mas amarrar a ordem ao chamador faria
+     * a régua depender de cinco webhooks continuarem concordando entre si.
+     */
+    const [temReferral, temOrigem] = await Promise.all([
+      TicketReferral.count({ where: { ticketId } }),
+      TicketOrigin.count({ where: { ticketId } })
+    ]);
+
+    if (temReferral || temOrigem) return false;
+
+    /*
+     * `ignoreDuplicates` e não ler-comparar-gravar: duas mensagens do mesmo
+     * cliente chegando juntas passariam as duas pela comparação. A trava é o
+     * índice da tabela. Mesma razão do `AplicarOrigemAoTicketService`.
+     */
+    await TicketTag.bulkCreate([{ ticketId, tagId: etiqueta.id }], {
+      ignoreDuplicates: true
+    });
+
+    logger.info(`Lead orgânico: ticket ${ticketId} etiquetado (empresa ${companyId})`);
+    return true;
+  } catch (err) {
+    logger.error(`Falha ao marcar lead orgânico do ticket ${ticketId}: ${err}`);
+    return false;
+  }
+};
+
+/**
+ * Tira a etiqueta quando a origem aparece DEPOIS.
+ *
+ * Medido em produção: 98% dos marcadores chegam na 1ª mensagem, mas 2% são o
+ * mesmo cliente mandando o link marcado na segunda. Sem isto aquele atendimento
+ * ficaria com "Orgânico" **e** "Google - <campanha>" ao mesmo tempo, e a
+ * etiqueta deixaria de significar o que promete.
+ *
+ * Nunca lança, pelo mesmo motivo do serviço acima.
+ */
+export const TirarEtiquetaOrganico = async (
+  ticketIds: number[],
+  companyId: number
+): Promise<void> => {
+  try {
+    if (!ticketIds.length || !companyId) return;
+
+    const etiqueta = await acharEtiquetaOrganico(companyId);
+    if (!etiqueta) return;
+
+    const removidos = await TicketTag.destroy({
+      where: { ticketId: { [Op.in]: ticketIds }, tagId: etiqueta.id }
+    });
+
+    if (removidos) {
+      logger.info(
+        `Lead orgânico: etiqueta removida de ${removidos} atendimento(s) que ganharam origem`
+      );
+    }
+  } catch (err) {
+    logger.error(`Falha ao remover a etiqueta de orgânico: ${err}`);
+  }
+};
+
+export default MarcarLeadOrganicoService;

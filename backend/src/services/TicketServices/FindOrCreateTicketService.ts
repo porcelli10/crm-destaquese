@@ -21,6 +21,19 @@ const FindOrCreateTicketService = async (
   companyId: number,
   groupContact?: Contact
 ): Promise<Ticket> => {
+  /*
+   * Se este atendimento NASCEU nesta chamada. Vai de volta como bandeira de
+   * resposta (`setDataValue`), o mesmo recurso já usado para o `jaExistia` do
+   * CreateTicketService, para o referral e para o próximo agendamento.
+   *
+   * Quem lê é a marcação de lead orgânico, nos webhooks: ela precisa agir uma
+   * vez, na primeira mensagem, e não a cada mensagem recebida. Sem isto a
+   * alternativa seria consultar o banco em TODA mensagem só para descobrir se
+   * a etiqueta já está lá — o oposto da ordem de filtros que o detector de
+   * origem documenta logo ao lado.
+   */
+  let nasceuAgora = false;
+
   let ticket = await Ticket.findOne({
     where: {
       status: {
@@ -161,6 +174,7 @@ const FindOrCreateTicketService = async (
       pipelineId,
       companyId
     });
+    nasceuAgora = true;
     await FindOrCreateATicketTrakingService({
       ticketId: ticket.id,
       companyId,
@@ -170,6 +184,10 @@ const FindOrCreateTicketService = async (
   }
 
   ticket = await ShowTicketService(ticket.id, companyId);
+
+  // Depois do ShowTicketService de propósito: ele devolve outro objeto, e a
+  // bandeira posta antes se perderia no caminho.
+  ticket.setDataValue("nasceuAgora" as any, nasceuAgora);
 
   return ticket;
 };
