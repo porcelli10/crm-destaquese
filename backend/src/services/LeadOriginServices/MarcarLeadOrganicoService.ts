@@ -95,13 +95,29 @@ const MarcarLeadOrganicoService = async (
     if (temReferral || temOrigem) return false;
 
     /*
-     * `ignoreDuplicates` e não ler-comparar-gravar: duas mensagens do mesmo
-     * cliente chegando juntas passariam as duas pela comparação. A trava é o
-     * índice da tabela. Mesma razão do `AplicarOrigemAoTicketService`.
+     * A conferência é EXPLÍCITA, e não `ignoreDuplicates`.
+     *
+     * O reflexo aqui é confiar no índice, como o `AplicarOrigemAoTicketService`
+     * faz — mas **`TicketTags` não tem chave primária nem índice único**: só
+     * duas FKs. `ignoreDuplicates` e `ON CONFLICT DO NOTHING` não fazem nada
+     * nela, e o INSERT entra de novo, calado.
+     *
+     * Isso não foi deduzido do schema: a primeira versão usava
+     * `ignoreDuplicates` e a chamada de verificação em produção duplicou a
+     * linha do ticket 49889 (1 -> 2). Foi só por isso que apareceu.
+     *
+     * A janela de corrida que sobra é teórica: a bandeira `nasceuAgora` faz
+     * isto rodar UMA vez por atendimento. Um índice único em
+     * (ticketId, tagId) seria a trava de verdade — e provavelmente vale, já
+     * que o banco inteiro não tem uma única duplicata hoje —, mas aquela
+     * tabela é a do Kanban e mexer no schema dela é outro assunto.
      */
-    await TicketTag.bulkCreate([{ ticketId, tagId: etiqueta.id }], {
-      ignoreDuplicates: true
+    const jaTem = await TicketTag.count({
+      where: { ticketId, tagId: etiqueta.id }
     });
+    if (jaTem) return false;
+
+    await TicketTag.create({ ticketId, tagId: etiqueta.id });
 
     logger.info(`Lead orgânico: ticket ${ticketId} etiquetado (empresa ${companyId})`);
     return true;

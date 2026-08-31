@@ -117,8 +117,12 @@ const executar = async (): Promise<void> => {
   if (!linhas.length) return;
 
   /*
-   * Em lotes, e com `ON CONFLICT DO NOTHING`: a etiquetagem pode rodar junto do
-   * caminho ao vivo, e o índice é quem garante que ninguém entra duas vezes.
+   * Em lotes. Quem impede a linha repetida é o `NOT EXISTS` da consulta acima,
+   * e NÃO o `ON CONFLICT`: **`TicketTags` não tem chave primária nem índice
+   * único** — só duas FKs —, então `ON CONFLICT DO NOTHING` ali não faz nada.
+   * Descoberto duplicando uma linha de verdade em produção, não lendo o schema.
+   * Ele fica como rede para o dia em que o índice existir; a garantia de hoje
+   * é a consulta.
    */
   const LOTE = 200;
   let gravados = 0;

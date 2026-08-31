@@ -5,7 +5,7 @@ jest.mock("../../../models/Tag", () => ({
 
 jest.mock("../../../models/TicketTag", () => ({
   __esModule: true,
-  default: { bulkCreate: jest.fn(), destroy: jest.fn() }
+  default: { create: jest.fn(), count: jest.fn(), destroy: jest.fn() }
 }));
 
 jest.mock("../../../models/TicketReferral", () => ({
@@ -40,7 +40,8 @@ const semOrigem = () => {
 describe("MarcarLeadOrganicoService", () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    (TicketTag.bulkCreate as jest.Mock).mockResolvedValue([]);
+    (TicketTag.create as jest.Mock).mockResolvedValue({});
+    (TicketTag.count as jest.Mock).mockResolvedValue(0);
     (TicketTag.destroy as jest.Mock).mockResolvedValue(0);
   });
 
@@ -50,10 +51,7 @@ describe("MarcarLeadOrganicoService", () => {
 
     await expect(MarcarLeadOrganicoService(50, 9, true)).resolves.toBe(true);
 
-    expect(TicketTag.bulkCreate).toHaveBeenCalledWith(
-      [{ ticketId: 50, tagId: 139 }],
-      { ignoreDuplicates: true }
-    );
+    expect(TicketTag.create).toHaveBeenCalledWith({ ticketId: 50, tagId: 139 });
   });
 
   /*
@@ -67,7 +65,7 @@ describe("MarcarLeadOrganicoService", () => {
     (TicketOrigin.count as jest.Mock).mockResolvedValue(0);
 
     await expect(MarcarLeadOrganicoService(50, 9, true)).resolves.toBe(false);
-    expect(TicketTag.bulkCreate).not.toHaveBeenCalled();
+    expect(TicketTag.create).not.toHaveBeenCalled();
   });
 
   it("NÃO etiqueta quem veio de marcador de campanha (Google)", async () => {
@@ -76,7 +74,7 @@ describe("MarcarLeadOrganicoService", () => {
     (TicketOrigin.count as jest.Mock).mockResolvedValue(1);
 
     await expect(MarcarLeadOrganicoService(50, 9, true)).resolves.toBe(false);
-    expect(TicketTag.bulkCreate).not.toHaveBeenCalled();
+    expect(TicketTag.create).not.toHaveBeenCalled();
   });
 
   /*
@@ -88,7 +86,7 @@ describe("MarcarLeadOrganicoService", () => {
     semOrigem();
 
     await expect(MarcarLeadOrganicoService(50, 9, true)).resolves.toBe(false);
-    expect(TicketTag.bulkCreate).not.toHaveBeenCalled();
+    expect(TicketTag.create).not.toHaveBeenCalled();
     // e não consulta origem à toa
     expect(TicketReferral.count).not.toHaveBeenCalled();
   });
@@ -122,6 +120,20 @@ describe("MarcarLeadOrganicoService", () => {
 
     await expect(MarcarLeadOrganicoService(50, 9, false)).resolves.toBe(false);
     expect(Tag.findAll).not.toHaveBeenCalled();
+  });
+
+  /*
+   * A regressão que a verificação em produção pegou: com `ignoreDuplicates` a
+   * linha entrava DE NOVO, porque `TicketTags` não tem índice único — só duas
+   * FKs. A conferência tem de ser explícita.
+   */
+  it("não etiqueta de novo quando a etiqueta já está no atendimento", async () => {
+    comEtiqueta();
+    semOrigem();
+    (TicketTag.count as jest.Mock).mockResolvedValue(1);
+
+    await expect(MarcarLeadOrganicoService(50, 9, true)).resolves.toBe(false);
+    expect(TicketTag.create).not.toHaveBeenCalled();
   });
 
   it("nunca lança quando o banco falha", async () => {
