@@ -10,6 +10,7 @@ import {
   coordenadasParaEnvio,
   urlDaLocalizacao
 } from "../../helpers/localizacaoParaEnvio";
+import { coordenadasDoQueFoiColado } from "../../helpers/resolverLinkDoMaps";
 import { autorUsuario } from "../../helpers/autorDaMensagem";
 import { camposDoAutor } from "../../helpers/autorDaMensagem";
 import { logger } from "../../utils/logger";
@@ -64,9 +65,34 @@ const EnviarLocalizacaoService = async ({
   nome,
   endereco
 }: Request): Promise<Message | null> => {
-  // Lança com o motivo na tela quando não dá para ler — antes de qualquer
-  // chamada de rede.
-  const coord = coordenadasParaEnvio(localizacao);
+  /*
+   * Coordenada, URL completa ou LINK ENCURTADO.
+   *
+   * O encurtado é resolvido abrindo o redirecionamento — ver
+   * `resolverLinkDoMaps`. Antes ele era recusado com um "abra no navegador
+   * primeiro", e isso mandava o atendente contornar justamente o caminho que o
+   * app do Google Maps oferece no botão Compartilhar.
+   *
+   * A rede só é tocada quando é link encurtado; coordenada colada continua
+   * instantânea.
+   */
+  const coord = await coordenadasDoQueFoiColado(localizacao);
+
+  if (!coord) {
+    /*
+     * A recusa passa a REGISTRAR o que foi colado, cortado em 200 caracteres.
+     *
+     * Sem isto não havia como saber por que uma tentativa falhou: o valor
+     * morria no `AppError` e o log ficava mudo — foi exatamente o que impediu
+     * de diagnosticar a primeira reclamação sem perguntar ao usuário.
+     */
+    logger.warn(
+      `[localizacao] nao reconhecida (empresa ${companyId}, ticket ${ticketId}): ` +
+        `${String(localizacao ?? "").slice(0, 200)}`
+    );
+
+    coordenadasParaEnvio(localizacao);
+  }
 
   const ticket = await ShowTicketService(ticketId, companyId);
 
