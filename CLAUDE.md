@@ -7279,6 +7279,46 @@ O segundo ganho é o remetente: uma cobrança de `financeiro@lojadocliente.com.b
 não manda e-mail, e a resposta separa os três casos (`sem_integracao`,
 `desligada`, `incompleta`) porque pedem ações diferentes.
 
+#### Dois provedores, e o SMTP não é legado (2026-08-31)
+
+`PROVEDORES_DE_EMAIL` é o catálogo, e cada entrada traz os `campos` que aquele
+provedor precisa — é o catálogo que dirige a tela e a validação, não um `if`
+espalhado. Acrescentar provedor é uma entrada ali, uma classe e um `case`.
+
+| | **Resend** | **SMTP** |
+|---|---|---|
+| Credencial | uma chave (`re_…`) | servidor, porta, SSL, usuário, senha |
+| Para enviar do domínio da loja | **verificar o domínio por DNS** | nada, já funciona |
+| Some a armadilha da senha de app do Gmail | sim | não |
+
+**O Resend vem primeiro na lista, e o SMTP fica.** Quem não tem e-mail
+configurado em lugar nenhum resolve com uma chave; mas a maioria das lojas
+brasileiras já tem e-mail na hospedagem (cPanel, Hostinger), e ali o SMTP é
+MENOS trabalho do que mexer em DNS. Eleger um vencedor obrigaria metade delas
+ao caminho mais longo.
+
+- **A credencial divide a coluna `password`.** É sempre UMA por integração;
+  duas colunas nulas onde só uma é usada convidariam a gravar numa e ler da
+  outra. O catálogo chama o campo de `credencial` justamente para a tela não
+  dizer "senha" num provedor que usa chave de API.
+- **`reply_to`, com underline.** A API do Resend não é camelCase nesse campo, e
+  um `replyTo` seria **aceito e ignorado** — a resposta do cliente ("já paguei,
+  segue o comprovante") voltaria para a caixa de disparo, que muitas lojas não
+  leem. Tem teste com esse nome.
+- **`to` é ARRAY**, não string.
+- **O "Testar" do Resend lista os DOMÍNIOS**, e é aí que mora o ganho: ele
+  descobre, antes do primeiro disparo, que o domínio do remetente não está
+  verificado. Nesse caso responde `ok: true` **com `aviso`**, e a tela pinta em
+  laranja — verde ali deixaria o envio falhar depois, longe de quem clicou. É a
+  falha mais provável deste provedor.
+- **A conferência de "incompleta" é por provedor** (`camposFaltando`). Cravar
+  `!host` recusaria toda conta do Resend, pedindo um campo que a tela dele nem
+  desenha.
+
+23 testes em `EmailServices/__tests__/emailProvider.spec.ts`, incluindo o
+formato do corpo que chega à API e o domínio pendente não contando como
+verificado.
+
 - **A senha nunca sai por API** — a tela recebe só `hasPassword`, e salvar com o
   campo em branco mantém a guardada. Mesma regra da chave do SMS.
 - **"Testar" não manda e-mail para ninguém**: é handshake + AUTH (`verify` do

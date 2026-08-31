@@ -1,0 +1,285 @@
+const post = jest.fn();
+const get = jest.fn();
+
+jest.mock("axios", () => ({
+  __esModule: true,
+  default: {
+    post: (...a: any[]) => post(...a),
+    get: (...a: any[]) => get(...a)
+  }
+}));
+
+jest.mock("nodemailer", () => ({
+  __esModule: true,
+  default: { createTransport: () => ({}) }
+}));
+
+jest.mock("../../../models/EmailIntegration", () => ({}));
+
+import {
+  acharProvedorDeEmail,
+  camposDoProvedor,
+  camposFaltando,
+  montarProvedorDeEmail,
+  precisaDeServidor,
+  PROVEDORES_DE_EMAIL,
+  traduzirErroResend,
+  traduzirErroSmtp
+} from "../emailProvider";
+
+const resend = (over: any = {}) =>
+  ({
+    provider: "resend",
+    password: "re_chave",
+    fromEmail: "financeiro@loja.com.br",
+    fromName: "Loja",
+    replyTo: null,
+    ...over
+  } as any);
+
+beforeEach(() => {
+  jest.clearAllMocks();
+  post.mockResolvedValue({ data: { id: "abc" } });
+  get.mockResolvedValue({ data: { data: [] } });
+});
+
+describe("o catálogo dirige a tela e a validação", () => {
+  it("tem os dois provedores, e o Resend vem primeiro", () => {
+    // Primeiro de propósito: é o caminho mais curto para quem não tem e-mail
+    // configurado em lugar nenhum.
+    expect(PROVEDORES_DE_EMAIL.map(p => p.key)).toEqual(["resend", "smtp"]);
+  });
+
+  it("só o SMTP precisa de servidor", () => {
+    expect(precisaDeServidor("smtp")).toBe(true);
+    expect(precisaDeServidor("resend")).toBe(false);
+  });
+
+  it("o Resend não pede porta, segurança nem usuário", () => {
+    const campos = camposDoProvedor("resend");
+
+    expect(campos).not.toContain("servidor");
+    expect(campos).not.toContain("porta");
+    expect(campos).not.toContain("usuario");
+    expect(campos).toContain("credencial");
+  });
+
+  it("provedor desconhecido não tem campos (e não quebra)", () => {
+    expect(camposDoProvedor("carteiro")).toEqual([]);
+    expect(acharProvedorDeEmail("carteiro")).toBeUndefined();
+  });
+});
+
+describe("o que falta é por PROVEDOR", () => {
+  /*
+   * Cravar "falta o servidor" recusaria toda conta do Resend, pedindo um campo
+   * que a tela daquele provedor nem desenha.
+   */
+  it("Resend sem servidor está COMPLETO", () => {
+    expect(camposFaltando(resend({ host: null }))).toEqual([]);
+  });
+
+  it("SMTP sem servidor está incompleto", () => {
+    expect(
+      camposFaltando({
+        provider: "smtp",
+        host: null,
+        password: "x",
+        fromEmail: "a@b.com"
+      } as any)
+    ).toContain("o servidor");
+  });
+
+  it("a frase da credencial muda com o provedor", () => {
+    expect(camposFaltando(resend({ password: "" }))).toContain("a chave de API");
+    expect(
+      camposFaltando({
+        provider: "smtp",
+        host: "smtp.x",
+        password: "",
+        fromEmail: "a@b.com"
+      } as any)
+    ).toContain("a senha");
+  });
+
+  it("sem remetente, falta o endereço de envio", () => {
+    expect(camposFaltando(resend({ fromEmail: null, username: null }))).toContain(
+      "o endereço de envio"
+    );
+  });
+});
+
+describe("o envio pelo Resend", () => {
+  it("manda o corpo no formato da API", async () => {
+    await montarProvedorDeEmail(resend()).enviar({
+      para: "cliente@x.com",
+      assunto: "Cobranca",
+      texto: "puro",
+      html: "<b>rico</b>"
+    });
+
+    const [url, corpo, opcoes] = post.mock.calls[0];
+
+    expect(url).toBe("https://api.resend.com/emails");
+    expect(corpo.from).toBe("Loja <financeiro@loja.com.br>");
+    // `to` é ARRAY na API do Resend; string é recusada.
+    expect(corpo.to).toEqual(["cliente@x.com"]);
+    expect(corpo.subject).toBe("Cobranca");
+    expect(corpo.text).toBe("puro");
+    expect(corpo.html).toBe("<b>rico</b>");
+    expect(opcoes.headers.Authorization).toBe("Bearer re_chave");
+  });
+
+  /*
+   * A API do Resend usa `reply_to` com underline. Um `replyTo` seria ACEITO e
+   * ignorado — e a resposta do cliente ("já paguei, segue o comprovante")
+   * voltaria para a caixa de disparo, que muitas lojas não leem.
+   */
+  it("usa reply_to com underline, não replyTo", async () => {
+    await montarProvedorDeEmail(
+      resend({ replyTo: "atendimento@loja.com.br" })
+    ).enviar({ para: "c@x.com", assunto: "a", texto: "b" });
+
+    const corpo = post.mock.calls[0][1];
+
+    expect(corpo.reply_to).toBe("atendimento@loja.com.br");
+    expect(corpo.replyTo).toBeUndefined();
+  });
+
+  it("leva o List-Unsubscribe adiante", async () => {
+    await montarProvedorDeEmail(resend()).enviar({
+      para: "c@x.com",
+      assunto: "a",
+      texto: "b",
+      cabecalhos: { "List-Unsubscribe": "<https://x/u>" }
+    });
+
+    expect(post.mock.calls[0][1].headers["List-Unsubscribe"]).toBe(
+      "<https://x/u>"
+    );
+  });
+
+  it("sem nome, o remetente é só o endereço", async () => {
+    await montarProvedorDeEmail(resend({ fromName: null })).enviar({
+      para: "c@x.com",
+      assunto: "a",
+      texto: "b"
+    });
+
+    expect(post.mock.calls[0][1].from).toBe("financeiro@loja.com.br");
+  });
+
+  it("falha vira erro traduzido, nunca exceção", async () => {
+    post.mockRejectedValue({
+      response: { status: 403, data: { message: "domain is not verified" } }
+    });
+
+    const r = await montarProvedorDeEmail(resend()).enviar({
+      para: "c@x.com",
+      assunto: "a",
+      texto: "b"
+    });
+
+    expect(r.ok).toBe(false);
+    expect(r.erro).toContain("domínio não está verificado");
+  });
+});
+
+describe("o teste da credencial não manda e-mail", () => {
+  it("lista domínios em vez de disparar", async () => {
+    get.mockResolvedValue({
+      data: { data: [{ name: "loja.com.br", status: "verified" }] }
+    });
+
+    const r = await montarProvedorDeEmail(resend()).verificar();
+
+    expect(get).toHaveBeenCalledWith(
+      "https://api.resend.com/domains",
+      expect.anything()
+    );
+    expect(post).not.toHaveBeenCalled();
+    expect(r.ok).toBe(true);
+    expect(r.aviso).toBeUndefined();
+  });
+
+  /*
+   * A falha mais provável deste provedor: chave perfeita, domínio não
+   * verificado. Um "ok" verde aqui deixaria o envio falhar depois, longe de
+   * quem clicou em Testar.
+   */
+  it("chave boa com domínio NÃO verificado devolve ok COM aviso", async () => {
+    get.mockResolvedValue({
+      data: { data: [{ name: "outra.com.br", status: "verified" }] }
+    });
+
+    const r = await montarProvedorDeEmail(resend()).verificar();
+
+    expect(r.ok).toBe(true);
+    expect(r.aviso).toContain("loja.com.br");
+    expect(r.aviso).toContain("não está verificado");
+    // Diz quais existem, para a pessoa perceber que digitou o domínio errado.
+    expect(r.aviso).toContain("outra.com.br");
+  });
+
+  it("sem domínio nenhum, o aviso manda cadastrar", async () => {
+    get.mockResolvedValue({ data: { data: [] } });
+
+    const r = await montarProvedorDeEmail(resend()).verificar();
+
+    expect(r.aviso).toContain("Nenhum domínio verificado");
+  });
+
+  it("domínio pendente NÃO conta como verificado", async () => {
+    get.mockResolvedValue({
+      data: { data: [{ name: "loja.com.br", status: "pending" }] }
+    });
+
+    expect((await montarProvedorDeEmail(resend()).verificar()).aviso).toBeDefined();
+  });
+
+  it("chave inválida é erro, não aviso", async () => {
+    get.mockRejectedValue({ response: { status: 401, data: {} } });
+
+    const r = await montarProvedorDeEmail(resend()).verificar();
+
+    expect(r.ok).toBe(false);
+    expect(r.erro).toContain("re_");
+  });
+});
+
+describe("os erros traduzidos apontam para a correção", () => {
+  it("Resend: 403 de domínio manda cadastrar DNS", () => {
+    const t = traduzirErroResend({
+      response: { status: 403, data: { message: "The domain is not verified" } }
+    });
+
+    expect(t).toContain("Domains");
+    expect(t).toContain("DNS");
+  });
+
+  it("Resend: 429 fala de limite, não de credencial", () => {
+    expect(traduzirErroResend({ response: { status: 429, data: {} } })).toContain(
+      "Limite"
+    );
+  });
+
+  it("Resend: erro desconhecido devolve a mensagem do servidor", () => {
+    expect(
+      traduzirErroResend({ response: { status: 500, data: { message: "boom" } } })
+    ).toBe("boom");
+  });
+
+  /*
+   * O 535 do Gmail lê como "a senha está errada" quando a senha está certa e o
+   * que falta é uma senha de APP. É o chamado nº 1 deste canal.
+   */
+  it("SMTP: 535 do Gmail explica a senha de app", () => {
+    const t = traduzirErroSmtp({ code: "EAUTH", response: "535 ..." });
+
+    expect(t).toContain("SENHA DE APP");
+  });
+
+  it("SMTP: porta errada fala de porta", () => {
+    expect(traduzirErroSmtp({ code: "ECONNECTION" })).toContain("465");
+  });
+});

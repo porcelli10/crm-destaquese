@@ -1,3 +1,4 @@
+import axios from "axios";
 import nodemailer from "nodemailer";
 
 import EmailIntegration from "../../models/EmailIntegration";
@@ -51,6 +52,21 @@ export interface RespostaDeEnvio {
   idExterno?: string;
 }
 
+export interface ResultadoDaVerificacao {
+  ok: boolean;
+  erro?: string;
+  /**
+   * Credencial boa, mas com algo que ainda vai impedir a entrega.
+   *
+   * Existe por causa do Resend: a chave pode estar perfeita e **nenhum domínio
+   * verificado**, e aí o envio como `financeiro@sualoja.com.br` é recusado na
+   * hora do disparo — longe de quem clicou em Testar e viu um "ok" verde. Um
+   * teste que responde ok e deixa o envio falhar depois é pior do que não ter
+   * teste.
+   */
+  aviso?: string;
+}
+
 export interface ProvedorEmail {
   nome: string;
   enviar(msg: MensagemDeEmail): Promise<RespostaDeEnvio>;
@@ -58,18 +74,51 @@ export interface ProvedorEmail {
    * Prova a credencial **sem mandar mensagem para ninguém**.
    *
    * No SMTP é o handshake + AUTH do próprio nodemailer (`verify`): abre a
-   * conexão, autentica e desliga. Mesmo raciocínio do "Testar" do SMS, que
-   * consulta saldo em vez de disparar — o teste mais barato que prova a
-   * credencial é o que não produz efeito no mundo.
+   * conexão, autentica e desliga. No Resend é listar os domínios. Mesmo
+   * raciocínio do "Testar" do SMS, que consulta saldo em vez de disparar — o
+   * teste mais barato que prova a credencial é o que não produz efeito no
+   * mundo.
    */
-  verificar(): Promise<{ ok: boolean; erro?: string }>;
+  verificar(): Promise<ResultadoDaVerificacao>;
 }
 
-/** Catálogo para o seletor da tela. */
+/**
+ * Catálogo para o seletor da tela.
+ *
+ * `campos` diz à tela o que desenhar, e é o que evita um formulário com cinco
+ * caixas de SMTP em cima de um provedor que só quer uma chave. Acrescentar
+ * provedor é uma entrada aqui + uma classe abaixo; a tela e a validação leem
+ * daqui e não precisam saber quantos provedores existem.
+ */
 export const PROVEDORES_DE_EMAIL = [
   {
+    key: "resend",
+    label: "Resend (só uma chave de API)",
+    /**
+     * Primeiro na lista de propósito: é o caminho mais curto para quem não
+     * tem e-mail configurado em lugar nenhum — uma chave, sem servidor, sem
+     * porta, sem a armadilha da senha de app do Gmail.
+     */
+    campos: ["credencial", "remetente"],
+    site: "https://resend.com/",
+    ondeAchar:
+      "Crie a conta em resend.com, vá em API Keys e crie uma chave com " +
+      "permissão de envio. Ela começa com re_.",
+    dicas: [
+      "Para enviar do SEU domínio (financeiro@sualoja.com.br), verifique o domínio em Domains — o Resend mostra os registros de DNS para cadastrar.",
+      "Sem domínio verificado o envio só sai de onboarding@resend.dev, que o seu cliente não reconhece.",
+      "O plano gratuito cobre 3.000 e-mails por mês (100 por dia)."
+    ]
+  },
+  {
     key: "smtp",
-    label: "SMTP (qualquer provedor)",
+    label: "SMTP (a conta de e-mail que você já tem)",
+    /**
+     * Continua existindo, e não é legado: a maioria das lojas brasileiras já
+     * tem e-mail na hospedagem (cPanel, Hostinger), e ali o SMTP é MENOS
+     * trabalho que verificar domínio por DNS no Resend.
+     */
+    campos: ["servidor", "porta", "seguranca", "usuario", "credencial", "remetente"],
     ondeAchar:
       "No painel do seu provedor de e-mail, procure por SMTP ou " +
       "Configuração para clientes de e-mail. Você vai precisar do servidor, " +
@@ -202,16 +251,207 @@ export const traduzirErroSmtp = (err: any): string => {
   return resposta || "Falha desconhecida ao enviar o e-mail.";
 };
 
+/**
+ * Resend: uma chave de API, e nada de servidor, porta ou STARTTLS.
+ *
+ * É o caminho para quem não tem e-mail configurado em lugar nenhum. O preço,
+ * e a tela diz isso: enviar do domínio da loja exige **verificar o domínio por
+ * DNS**. Sem isso o Resend recusa o remetente, e o único endereço que sai é
+ * `onboarding@resend.dev`.
+ *
+ * A credencial mora na mesma coluna `password` do SMTP — ver o comentário lá
+ * embaixo em `credencialDe`.
+ */
+class ProvedorResend implements ProvedorEmail {
+  nome = "resend";
+
+  private integracao: EmailIntegration;
+
+  constructor(integracao: EmailIntegration) {
+    this.integracao = integracao;
+  }
+
+  private remetente(): string {
+    const { fromName, fromEmail } = this.integracao;
+    return fromName ? `${fromName} <${fromEmail}>` : fromEmail;
+  }
+
+  async enviar(msg: MensagemDeEmail): Promise<RespostaDeEnvio> {
+    try {
+      const { data } = await axios.post(
+        "https://api.resend.com/emails",
+        {
+          from: this.remetente(),
+          to: [msg.para],
+          subject: msg.assunto,
+          text: msg.texto,
+          html: msg.html,
+          /*
+           * `reply_to`, com underline: a API do Resend não é camelCase aqui, e
+           * um `replyTo` seria ACEITO e ignorado — a resposta do cliente
+           * voltaria para a caixa de disparo, que muitas lojas não leem.
+           */
+          reply_to: msg.responderPara || this.integracao.replyTo || undefined,
+          headers: msg.cabecalhos
+        },
+        {
+          headers: {
+            Authorization: `Bearer ${this.integracao.password}`,
+            "Content-Type": "application/json"
+          },
+          timeout: 20000
+        }
+      );
+
+      return { ok: true, idExterno: data?.id };
+    } catch (err: any) {
+      return { ok: false, erro: traduzirErroResend(err) };
+    }
+  }
+
+  /**
+   * Lista os domínios. Não manda e-mail para ninguém e não gasta cota.
+   *
+   * Além de provar a chave, é o único jeito de descobrir ANTES do disparo que
+   * o domínio do remetente não está verificado — a falha mais provável deste
+   * provedor, e a que sem isto só apareceria no primeiro envio real.
+   */
+  async verificar(): Promise<ResultadoDaVerificacao> {
+    try {
+      const { data } = await axios.get("https://api.resend.com/domains", {
+        headers: { Authorization: `Bearer ${this.integracao.password}` },
+        timeout: 15000
+      });
+
+      const dominios: any[] = data?.data || [];
+      const remetente = String(this.integracao.fromEmail || "");
+      const dominioDoRemetente = remetente.split("@")[1]?.toLowerCase() || "";
+
+      const verificado = dominios.find(
+        d =>
+          String(d?.name || "").toLowerCase() === dominioDoRemetente &&
+          d?.status === "verified"
+      );
+
+      if (dominioDoRemetente && !verificado) {
+        const conhecidos = dominios
+          .filter(d => d?.status === "verified")
+          .map(d => d?.name)
+          .filter(Boolean);
+
+        return {
+          ok: true,
+          aviso:
+            `A chave funciona, mas o domínio "${dominioDoRemetente}" não está ` +
+            `verificado no Resend, então o envio vai ser recusado. ` +
+            (conhecidos.length
+              ? `Verificados nesta conta: ${conhecidos.join(", ")}.`
+              : "Nenhum domínio verificado ainda — cadastre em Domains, no painel do Resend.")
+        };
+      }
+
+      return { ok: true };
+    } catch (err: any) {
+      return { ok: false, erro: traduzirErroResend(err) };
+    }
+  }
+}
+
+/**
+ * O erro do Resend em português.
+ *
+ * Mesma ideia da tradução do SMTP: o 403 de domínio não verificado é a recusa
+ * mais provável aqui, e a mensagem crua não diz que a saída é cadastrar DNS.
+ */
+export const traduzirErroResend = (err: any): string => {
+  const status = err?.response?.status;
+  const corpo = err?.response?.data;
+  const msg = String(corpo?.message || corpo?.error || err?.message || "");
+
+  if (status === 401 || status === 403) {
+    if (/domain|verif/i.test(msg)) {
+      return (
+        "O Resend recusou o remetente: o domínio não está verificado. " +
+        "Cadastre-o em Domains, no painel do Resend, e adicione os registros " +
+        "de DNS que ele indicar."
+      );
+    }
+
+    return "O Resend recusou a chave de API. Confira se ela começa com re_ e se não foi revogada.";
+  }
+
+  if (status === 422) {
+    return `O Resend recusou a mensagem: ${msg || "dados inválidos"}.`;
+  }
+
+  if (status === 429) {
+    return "Limite de envio do Resend atingido. Tente mais tarde ou revise o plano da conta.";
+  }
+
+  if (err?.code === "ECONNABORTED" || err?.code === "ETIMEDOUT") {
+    return "O Resend não respondeu a tempo.";
+  }
+
+  return msg || "Falha desconhecida ao enviar pelo Resend.";
+};
+
 export const montarProvedorDeEmail = (
   integracao: EmailIntegration
 ): ProvedorEmail => {
-  // Só há SMTP hoje. O `switch` existe para o dia em que houver outro, e é por
-  // ele que a classe nova entra sem tocar em quem chama.
+  /*
+   * Acrescentar provedor é uma entrada no catálogo + uma classe + um `case`.
+   * Quem chama (`SendEmailService`, o "Testar" da tela) não muda.
+   */
   switch (integracao.provider) {
+    case "resend":
+      return new ProvedorResend(integracao);
     case "smtp":
     default:
       return new ProvedorSmtp(integracao);
   }
+};
+
+/**
+ * Que campos este provedor precisa. A tela e a validação leem daqui.
+ */
+export const camposDoProvedor = (provider: string): string[] =>
+  acharProvedorDeEmail(provider)?.campos || [];
+
+export const precisaDeServidor = (provider: string): boolean =>
+  camposDoProvedor(provider).includes("servidor");
+
+/**
+ * A credencial secreta desta integração.
+ *
+ * SMTP e Resend dividem a coluna `password`, e isso é decisão: é sempre UMA
+ * credencial por integração, e duas colunas nulas onde só uma é usada
+ * convidariam a gravar numa e ler da outra. O que muda é o rótulo na tela — o
+ * catálogo chama o campo de `credencial` justamente para não dizer "senha"
+ * num provedor que usa chave de API.
+ */
+export const credencialDe = (integracao: EmailIntegration): string =>
+  integracao.password;
+
+/** O que ainda falta para esta integração poder enviar. */
+export const camposFaltando = (integracao: EmailIntegration): string[] => {
+  const precisa = camposDoProvedor(integracao.provider);
+  const faltando: string[] = [];
+
+  if (precisa.includes("servidor") && !integracao.host) {
+    faltando.push("o servidor");
+  }
+
+  if (!credencialDe(integracao)) {
+    faltando.push(
+      integracao.provider === "resend" ? "a chave de API" : "a senha"
+    );
+  }
+
+  if (!integracao.fromEmail && !integracao.username) {
+    faltando.push("o endereço de envio");
+  }
+
+  return faltando;
 };
 
 export type MotivoSemEmail = "sem_integracao" | "desligada" | "incompleta";
@@ -253,11 +493,19 @@ export const obterProvedorDeEmailDaEmpresa = async (
     };
   }
 
-  if (!integracao.host || !(integracao.fromEmail || integracao.username)) {
+  /*
+   * O que falta depende do PROVEDOR, e é lido do catálogo.
+   *
+   * Cravar `!integracao.host` aqui recusaria toda conta do Resend, que não tem
+   * servidor nenhum — e o motivo seria "incompleta", mandando a loja procurar
+   * um campo que a tela dela nem desenha.
+   */
+  const faltando = camposFaltando(integracao);
+
+  if (faltando.length) {
     return {
       motivo: "incompleta",
-      detalhe:
-        "A conta de e-mail está incompleta: falta o servidor ou o endereço de envio."
+      detalhe: `A conta de e-mail está incompleta: falta ${faltando.join(" e ")}.`
     };
   }
 

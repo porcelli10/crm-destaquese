@@ -4,6 +4,8 @@ import { logger } from "../../utils/logger";
 import {
   acharProvedorDeEmail,
   montarProvedorDeEmail,
+  precisaDeServidor,
+  ResultadoDaVerificacao,
   PROVEDORES_DE_EMAIL
 } from "./emailProvider";
 import { pareceEmail } from "./EmailOptOutService";
@@ -136,7 +138,12 @@ export const salvar = async ({
     fromEmail === undefined ? existente?.fromEmail : fromEmail
   ) || usuario;
 
-  if (!servidor) {
+  /*
+   * O servidor só é exigido de quem usa servidor. O Resend não tem nenhum —
+   * cobrar `host` dele recusaria uma configuração correta, pedindo um campo
+   * que a tela daquele provedor nem desenha.
+   */
+  if (precisaDeServidor(alvo) && !servidor) {
     throw new AppError("Informe o servidor SMTP (ex.: smtp.gmail.com).", 400);
   }
 
@@ -154,7 +161,14 @@ export const salvar = async ({
   }
 
   if (!existente && !senha) {
-    throw new AppError("Informe a senha da conta de e-mail.", 400);
+    // A frase muda com o provedor: "senha" num provedor de chave de API manda
+    // a pessoa procurar um campo que nao existe.
+    throw new AppError(
+      alvo === "resend"
+        ? "Informe a chave de API do Resend (ela comeca com re_)."
+        : "Informe a senha da conta de e-mail.",
+      400
+    );
   }
 
   const campos = {
@@ -212,14 +226,26 @@ export const remover = async (companyId: number): Promise<void> => {
 export const testar = async (
   companyId: number,
   dados?: Partial<DadosDaIntegracao>
-): Promise<{ ok: boolean; erro?: string }> => {
+): Promise<ResultadoDaVerificacao> => {
   const existente = await EmailIntegration.findOne({ where: { companyId } });
 
   const senha = (dados?.password || "").trim() || existente?.password;
   const servidor = (dados?.host || existente?.host || "").trim();
 
-  if (!servidor) return { ok: false, erro: "Informe o servidor SMTP." };
-  if (!senha) return { ok: false, erro: "Nenhuma senha configurada." };
+  const alvoProvider = dados?.provider || existente?.provider || "smtp";
+
+  if (precisaDeServidor(alvoProvider) && !servidor) {
+    return { ok: false, erro: "Informe o servidor SMTP." };
+  }
+  if (!senha) {
+    return {
+      ok: false,
+      erro:
+        alvoProvider === "resend"
+          ? "Nenhuma chave de API configurada."
+          : "Nenhuma senha configurada."
+    };
+  }
 
   const seguro =
     dados?.secure === undefined ? Boolean(existente?.secure) : Boolean(dados.secure);
@@ -229,7 +255,7 @@ export const testar = async (
    * nenhuma. `build` monta a instância em memória e o provedor lê dela.
    */
   const alvo = EmailIntegration.build({
-    provider: dados?.provider || existente?.provider || "smtp",
+    provider: alvoProvider,
     host: servidor,
     port: portaValida(
       dados?.port === undefined ? existente?.port : dados.port,

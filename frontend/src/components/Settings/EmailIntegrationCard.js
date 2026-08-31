@@ -57,6 +57,17 @@ const useStyles = makeStyles((theme) => ({
     fontSize: "0.8125rem",
     marginBottom: theme.spacing(2),
   },
+  /* Credencial boa, mas com algo que ainda vai impedir a entrega. */
+  aviso: {
+    background: "#FFF4E5",
+    color: "#1A1A1A",
+    border: "1px solid #FFD9A0",
+    borderRadius: 6,
+    padding: theme.spacing(1.5),
+    fontSize: "0.8125rem",
+    lineHeight: 1.6,
+    marginBottom: theme.spacing(2),
+  },
   acoes: {
     display: "flex",
     gap: theme.spacing(1),
@@ -65,8 +76,18 @@ const useStyles = makeStyles((theme) => ({
   },
 }));
 
+/**
+ * O provedor decide o formulário.
+ *
+ * A lista de campos vem do CATÁLOGO do servidor (`provedores[].campos`), não de
+ * um `if` aqui: acrescentar provedor é uma entrada lá, e uma tela que decidisse
+ * sozinha ficaria para trás no dia em que isso acontecesse.
+ */
+const temCampo = (provedor, campo) =>
+  Array.isArray(provedor?.campos) ? provedor.campos.includes(campo) : true;
+
 const VAZIO = {
-  provider: "smtp",
+  provider: "resend",
   host: "",
   port: "",
   secure: false,
@@ -212,6 +233,7 @@ const EmailIntegrationCard = () => {
   if (carregando) return null;
 
   const escolhido = provedores.find((p) => p.key === dados.provider);
+  const ehChave = dados.provider === "resend";
 
   return (
     <Box>
@@ -248,63 +270,83 @@ const EmailIntegrationCard = () => {
           </TextField>
         </Grid>
 
-        <Grid item xs={12} sm={5}>
-          <TextField
-            fullWidth
-            variant="outlined"
-            size="small"
-            label="Servidor (SMTP)"
-            placeholder="smtp.gmail.com"
-            value={dados.host}
-            onChange={mudar("host")}
-          />
-        </Grid>
-
-        <Grid item xs={6} sm={3}>
-          <TextField
-            fullWidth
-            variant="outlined"
-            size="small"
-            label="Porta"
-            placeholder={dados.secure ? "465" : "587"}
-            value={dados.port}
-            onChange={mudar("port")}
-          />
-        </Grid>
-
-        <Grid item xs={12}>
-          <FormControlLabel
-            control={
-              <Switch
-                color="primary"
-                checked={dados.secure}
-                onChange={mudar("secure")}
+        {temCampo(escolhido, "servidor") && (
+          <>
+            <Grid item xs={12} sm={5}>
+              <TextField
+                fullWidth
+                variant="outlined"
+                size="small"
+                label="Servidor (SMTP)"
+                placeholder="smtp.gmail.com"
+                value={dados.host}
+                onChange={mudar("host")}
               />
+            </Grid>
+
+            <Grid item xs={6} sm={3}>
+              <TextField
+                fullWidth
+                variant="outlined"
+                size="small"
+                label="Porta"
+                placeholder={dados.secure ? "465" : "587"}
+                value={dados.port}
+                onChange={mudar("port")}
+              />
+            </Grid>
+
+            <Grid item xs={12}>
+              <FormControlLabel
+                control={
+                  <Switch
+                    color="primary"
+                    checked={dados.secure}
+                    onChange={mudar("secure")}
+                  />
+                }
+                label="Conexão SSL direta (porta 465). Desligado usa STARTTLS (porta 587)."
+              />
+            </Grid>
+          </>
+        )}
+
+        {temCampo(escolhido, "usuario") && (
+          <Grid item xs={12} sm={6}>
+            <TextField
+              fullWidth
+              variant="outlined"
+              size="small"
+              label="Usuário"
+              placeholder="financeiro@sualoja.com.br"
+              value={dados.username}
+              onChange={mudar("username")}
+            />
+          </Grid>
+        )}
+
+        <Grid item xs={12} sm={6}>
+          <TextField
+            fullWidth
+            /*
+              Chave de API não é `type="password"`: ela é longa, colada do
+              painel do provedor, e esconder o texto impede a pessoa de ver que
+              colou a chave errada — sem nenhum ganho, já que não é uma senha
+              que alguém reusa em outro lugar.
+            */
+            type={ehChave ? "text" : "password"}
+            variant="outlined"
+            size="small"
+            label={
+              ehChave
+                ? temSenha
+                  ? "Chave de API (deixe em branco para manter)"
+                  : "Chave de API"
+                : temSenha
+                ? "Senha (deixe em branco para manter)"
+                : "Senha"
             }
-            label="Conexão SSL direta (porta 465). Desligado usa STARTTLS (porta 587)."
-          />
-        </Grid>
-
-        <Grid item xs={12} sm={6}>
-          <TextField
-            fullWidth
-            variant="outlined"
-            size="small"
-            label="Usuário"
-            placeholder="financeiro@sualoja.com.br"
-            value={dados.username}
-            onChange={mudar("username")}
-          />
-        </Grid>
-
-        <Grid item xs={12} sm={6}>
-          <TextField
-            fullWidth
-            type="password"
-            variant="outlined"
-            size="small"
-            label={temSenha ? "Senha (deixe em branco para manter)" : "Senha"}
-            placeholder={temSenha ? "••••••••" : ""}
+            placeholder={temSenha ? "••••••••" : ehChave ? "re_..." : ""}
             value={senha}
             onChange={(e) => {
               setSenha(e.target.value);
@@ -380,10 +422,24 @@ const EmailIntegrationCard = () => {
 
       {resultadoDoTeste && (
         <Box mt={2}>
-          <div className={resultadoDoTeste.ok ? classes.ok : classes.erro}>
-            {resultadoDoTeste.ok
-              ? "Conexão e senha conferidas. Nenhum e-mail foi enviado."
-              : resultadoDoTeste.erro}
+          {/*
+            Credencial boa COM aviso não pode aparecer em verde: no Resend a
+            chave pode estar perfeita e o domínio não verificado, e aí o envio
+            é recusado depois — longe de quem viu o "ok" aqui.
+          */}
+          <div
+            className={
+              !resultadoDoTeste.ok
+                ? classes.erro
+                : resultadoDoTeste.aviso
+                ? classes.aviso
+                : classes.ok
+            }
+          >
+            {!resultadoDoTeste.ok
+              ? resultadoDoTeste.erro
+              : resultadoDoTeste.aviso ||
+                "Credencial conferida. Nenhum e-mail foi enviado."}
           </div>
         </Box>
       )}
