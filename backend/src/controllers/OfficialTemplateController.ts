@@ -25,6 +25,7 @@ import {
   montarComponentesDoCorpo,
   renderizarCorpo
 } from "../helpers/variaveisDeTemplate";
+import numeroDeDestino from "../helpers/numeroDeDestinoDoTemplate";
 
 /*
  * Canais que suportam message template.
@@ -335,7 +336,7 @@ export const sendExternal = async (
   }
 
   const companyId = whatsapp.companyId;
-  const cleanNumber = String(number).replace(/\D/g, "");
+  const cleanNumber = numeroDeDestino(number);
 
   const contact = await CreateOrUpdateContactService({
     name: cleanNumber,
@@ -438,7 +439,7 @@ export const sendTo = async (req: Request, res: Response): Promise<Response> => 
     throw new AppError("Conexão não suporta envio de templates", 400);
   }
 
-  const cleanNumber = String(number).replace(/\D/g, "");
+  const cleanNumber = numeroDeDestino(number);
 
   const contact = await CreateOrUpdateContactService({
     name: cleanNumber,

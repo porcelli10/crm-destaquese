@@ -6,6 +6,7 @@
  *   --horas=N        parado há mais de N horas (padrão 48)
  *   --status=pending status a varrer (padrão `pending`; aceita `open`)
  *   --sem-dono       só os que NENHUM atendente respondeu (recomendado)
+ *   --usuario=N      só os atendimentos de um atendente
  *   --simular        não grava nada; conta tudo e relata
  *   --pausa=N        milissegundos entre um e outro (padrão 120)
  *
@@ -46,12 +47,30 @@
  * é a aba Equipe, com dono — não o arquivo. Quem trata disso é o
  * `reclassificarAtendimentosPorAutoria --criterio=ultimo-usuario`. Este script
  * cuida do resto: o que só a IA tocou e esfriou.
+ *
+ * ## `--usuario=N` é o recorte OPOSTO, e por isso não se soma a `--sem-dono`
+ *
+ * `--sem-dono` pega o que ninguém tratou; `--usuario` pega o que UMA pessoa
+ * tratou. Juntos devolvem sempre vazio — e vazio se lê como "não havia nada a
+ * fechar", que é a resposta errada com cara de resposta certa. Por isso os dois
+ * juntos são recusados em voz alta, em vez de resolvidos por precedência.
+ *
+ * Ele existe porque a aba **Equipe** também não se limpa sozinha, pelo mesmo
+ * motivo do FixIA: o `ClosedAllOpenTickets` depende do `expiresTicket`, que
+ * está 0 nas conexões. Uma atribuição em massa — como a que o
+ * `--atendente-padrao` do `reclassificarAtendimentosPorAutoria` faz — deixa
+ * centenas de leads no nome de uma pessoa, e eles ficam lá para sempre.
+ *
+ * O id é conferido contra a EMPRESA, não só contra a tabela: um id de outra
+ * empresa fecharia zero atendimentos e o relatório diria "nada a fazer", quando
+ * o que houve foi um id errado.
  */
 import "../bootstrap";
 import http from "http";
 import { QueryTypes } from "sequelize";
 import sequelize from "../database";
 import Whatsapp from "../models/Whatsapp";
+import User from "../models/User";
 import UpdateTicketService from "../services/TicketServices/UpdateTicketService";
 import { initIO } from "../libs/socket";
 
@@ -66,13 +85,26 @@ const opcao = (nome: string, padrao = ""): string => {
 const horas = Number(opcao("horas", "48"));
 const status = opcao("status", "pending");
 const semDono = argumentos.includes("--sem-dono");
+const usuario = opcao("usuario") ? Number(opcao("usuario")) : null;
 const simular = argumentos.includes("--simular");
 const pausaMs = Number(opcao("pausa", "120"));
 
 if (!companyId) {
   console.error(
-    "uso: node dist/scripts/fecharAtendimentosInativos.js <companyId> [--horas=48] [--sem-dono] [--simular]"
+    "uso: node dist/scripts/fecharAtendimentosInativos.js <companyId> [--horas=48] [--sem-dono] [--usuario=N] [--simular]"
   );
+  process.exit(1);
+}
+
+if (semDono && usuario) {
+  console.error(
+    "--sem-dono e --usuario são recortes opostos: juntos não devolvem nada. Escolha um."
+  );
+  process.exit(1);
+}
+
+if (opcao("usuario") && !Number.isInteger(usuario as number)) {
+  console.error("--usuario precisa ser o id inteiro do atendente");
   process.exit(1);
 }
 
@@ -80,7 +112,10 @@ const esperar = (ms: number) => new Promise(r => setTimeout(r, ms));
 
 const executar = async (): Promise<void> => {
   console.log(`\n=== fechar atendimentos inativos — empresa ${companyId} ===`);
-  console.log(`  status: ${status} | parados há mais de ${horas}h${semDono ? " | só os que nenhum atendente respondeu" : ""}`);
+  console.log(
+    `  status: ${status} | parados há mais de ${horas}h` +
+      `${semDono ? " | só os que nenhum atendente respondeu" : ""}`
+  );
   if (simular) console.log("  [SIMULAÇÃO] nada será gravado");
 
   /*
@@ -103,7 +138,27 @@ const executar = async (): Promise<void> => {
         `Esvazie o campo ou feche esses atendimentos pela tela.`
     );
   }
-  console.log("  conexões sem mensagem de encerramento: fechar não fala com o cliente\n");
+  console.log("  conexões sem mensagem de encerramento: fechar não fala com o cliente");
+
+  /*
+   * O id vem da linha de comando e é conferido contra a EMPRESA, não só contra
+   * a tabela: um id de outro cliente do CRM devolveria zero, e o relatório
+   * diria "nada a fechar" — a resposta errada com cara de resposta certa,
+   * escondendo o erro de digitação.
+   */
+  if (usuario) {
+    const atendente = await User.findOne({
+      where: { id: usuario, companyId },
+      attributes: ["id", "name"]
+    });
+    if (!atendente) {
+      throw new Error(
+        `atendente ${usuario} não pertence à empresa ${companyId}`
+      );
+    }
+    console.log(`  só os atendimentos de: ${atendente.name} (${usuario})`);
+  }
+  console.log("");
 
   const linhas = await sequelize.query<{ ticketId: number }>(
     `
@@ -121,10 +176,16 @@ const executar = async (): Promise<void> => {
                                  AND m."userId" IS NOT NULL)`
            : ""
        }
+       ${usuario ? `AND t."userId" = :usuario` : ""}
      ORDER BY t.id
     `,
     {
-      replacements: { companyId, status, horas: String(horas) },
+      replacements: {
+        companyId,
+        status,
+        horas: String(horas),
+        ...(usuario ? { usuario } : {})
+      },
       type: QueryTypes.SELECT
     }
   );

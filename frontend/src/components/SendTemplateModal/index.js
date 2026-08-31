@@ -13,6 +13,7 @@ import MenuItem from "@material-ui/core/MenuItem";
 import Typography from "@material-ui/core/Typography";
 import CircularProgress from "@material-ui/core/CircularProgress";
 import Autocomplete from "@material-ui/lab/Autocomplete";
+import { comDdiDoBrasil } from "../../helpers/numeroBrasileiro";
 import { makeStyles } from "@material-ui/core/styles";
 
 import { toast } from "react-toastify";
@@ -34,7 +35,21 @@ const useStyles = makeStyles((theme) => ({
 const getComponentText = (template, type) =>
   template?.components?.find((c) => c.type === type)?.text || "";
 
-const somenteDigitos = (valor) => String(valor || "").replace(/\D/g, "");
+/*
+ * Carimba o DDI 55 além de tirar a pontuação — o mesmo `comDdiDoBrasil` do
+ * ContactModal e da roleta, nunca uma segunda régua.
+ *
+ * Quem COLA um número por cima apaga o prefixo sem perceber, e colar é o caso
+ * comum aqui: o número vem da O.S., de outra tela, de um bilhete. Até
+ * 2026-08-31 o campo mandava o que estivesse escrito, e um número local sem
+ * DDD criava um contato-fantasma no CRM — com a Meta ENTREGANDO o template
+ * assim mesmo e a resposta do cliente caindo em outro atendimento.
+ *
+ * Isto conserta o campo à vista. Quem MANDA continua sendo o servidor
+ * (`helpers/numeroDeDestinoDoTemplate`): régua que mora só no navegador não é
+ * régua — basta a aba estar com bundle antigo.
+ */
+const somenteDigitos = (valor) => comDdiDoBrasil(valor);
 
 /**
  * Envia um message template escolhendo a conexão e o destinatário — contato já
@@ -197,7 +212,17 @@ const SendTemplateModal = ({ open, onClose, initialNumber, onSent }) => {
     return `${opcao.name} - ${opcao.number}`;
   };
 
+  /*
+   * Menos de 12 dígitos é o número sem DDD. A mesma régua do servidor, aqui só
+   * para dizer o motivo ANTES do clique — o `comDdiDoBrasil` acima já carimba
+   * o 55 em 10 e 11 dígitos, então o que sobra abaixo de 12 é DDD faltando.
+   */
+  const numeroIncompleto = number.length > 0 && number.length < 12;
+
   const textoDeApoio = () => {
+    if (numeroIncompleto) {
+      return "Falta o DDD: informe o número completo (ex.: 92 99401-3297).";
+    }
     if (contatoEscolhido) {
       return `Contato cadastrado: ${contatoEscolhido.name} (${number})`;
     }
@@ -360,7 +385,12 @@ const SendTemplateModal = ({ open, onClose, initialNumber, onSent }) => {
           color="primary"
           variant="contained"
           disabled={
-            sending || !whatsappId || !number || !templateName || !!emBranco.length
+            sending ||
+            !whatsappId ||
+            !number ||
+            numeroIncompleto ||
+            !templateName ||
+            !!emBranco.length
           }
         >
           {sending ? <CircularProgress size={20} color="inherit" /> : "Enviar"}
