@@ -5452,6 +5452,87 @@ de qual empresa é a conexão, que é justamente a proteção descrita abaixo.
 
 ---
 
+## Em provedor de mensageria, HTTP 200 não é entrega (2026-08-31)
+
+Três provedores diferentes já custaram tempo aqui pelo mesmo motivo, e um
+quarto foi levantado com a mesma forma. Deixou de ser coincidência e virou o
+primeiro palpite: **ao integrar um provedor de mensagem, o código HTTP não diz
+se a mensagem saiu.**
+
+Este bloco vive fora da seção de qualquer provedor de propósito. Enterrado na
+seção da Comtele, ele só seria encontrado por quem já estivesse mexendo na
+Comtele — e quem vai tropeçar nisto é justamente quem está integrando o
+próximo.
+
+### Forma 1 — a recusa vem DENTRO do 200
+
+| provedor | onde | seção |
+|---|---|---|
+| Comtele, API antiga | `Success: false` | Campanhas por SMS |
+| Comtele, API nova | `hasError` | A conta de SMS é do cliente |
+| Google Ads | `partialFailureError` | Origem do lead, fatia 3 |
+
+No Google Ads é pior do que parecer 200: **sem `partialFailure: true`, um
+`gclid` não reconhecido derruba a requisição inteira** com erro genérico — o
+campo existe para transformar "tudo falhou" em "esta linha falhou", e o preço é
+que a recusa passa a chegar no corpo de uma resposta bem-sucedida.
+
+Aqui a defesa é uma linha: ler o corpo antes de declarar sucesso.
+
+### Forma 2 — a recusa chega DEPOIS, por outro caminho
+
+É a cara: a Meta **aceita** o `POST`, devolve `wamid`, e a recusa aparece
+minutos depois no webhook, em `statuses[].errors[]`.
+
+Medido na produção em 2026-08-17 (empresa 9, contato com a janela de 24h
+fechada havia 5 dias): o envio **não deu erro nenhum**. A mensagem foi gravada
+com `ack: 1` e ficou com o **reloginho para sempre**. A prova está no banco — a
+linha tinha `updatedAt` **igual** ao `createdAt`: nenhum status jamais foi
+aplicado a ela.
+
+E a causa não era a Meta, era nossa, repetida nos quatro webhooks:
+
+```ts
+if (ack > messageToUpdate.ack) { ... }   // failed → 0, e 0 nunca é > 1
+```
+
+Na escala do Baileys **a falha é o ZERO**, não o topo. Comparar com `>` puro
+descartava toda recusa em silêncio: sem `update`, sem socket, sem log. Era por
+isso que o `ack 0` com bloqueio vermelho, feito em 2026-08-07, quase nunca
+aparecia — o caminho que o produz estava fechado.
+
+Quem decide hoje é `helpers/ackDaMensagem.deveAplicarAck`, com duas regras:
+falha **vence** qualquer progresso, e falha é **terminal**.
+
+### O que perguntar ao integrar o PRÓXIMO provedor
+
+1. **O corpo do 200 tem campo de erro?** Comtele, Google Ads e Dizparos têm, com
+   três nomes diferentes. Procure antes de tratar 200 como sucesso.
+2. **Existe um segundo canal por onde a recusa chegue depois?** Webhook,
+   relatório, consulta de status. Se existir, ele precisa de um lugar para
+   gravar o motivo — é o que `Messages.failureReason` faz desde 2026-08-17.
+3. **O provedor devolve um id da mensagem?** Sem ele não há como casar o aviso
+   posterior com a mensagem que saiu. A Comtele nova **não devolve** (`object`
+   vem nulo), e por isso ali não há o que conciliar; o Dizparos devolve
+   `reference`, que é o mesmo campo que volta no webhook de status.
+4. **"Aceito" não é "entregue", e nem sequer é "não cobrado".** Em 2026-08-25
+   uma mensagem foi aceita pela Comtele, **cobrada** (o saldo caiu de 1,0 para
+   0,8) e não chegou ao aparelho — nas duas rotas. Aceitação é recibo de
+   protocolo, não de entrega.
+
+### O quarto, ainda NÃO integrado
+
+O **Dizparos** foi levantado em 2026-08-31 e tem as duas formas ao mesmo tempo,
+o que faz dele um bom exemplo de fechamento:
+
+- no corpo do 200, um array `errors` (lista negra, ANATEL inválida, "não
+  perturbe", telefone duplicado);
+- e por webhook depois, com tipos próprios — `2003` não entregue, `2004`
+  rejeitado no broker, `1004` lista negra.
+
+Ele **não está no ar**: falta uma chave de API com escopo de mensageria para
+provar o envio contra a API real. Quando entrar, entra nas duas tabelas acima.
+
 ## A escala de `ack` é UMA, e é a do Baileys (2026-08-07)
 
 ```
