@@ -7,44 +7,59 @@ import ListItemText from "@material-ui/core/ListItemText";
 import ListSubheader from "@material-ui/core/ListSubheader";
 import Divider from "@material-ui/core/Divider";
 import { Badge, Collapse, List, Tooltip } from "@material-ui/core";
-import ExpandLessIcon from "@material-ui/icons/ExpandLess";
-import ExpandMoreIcon from "@material-ui/icons/ExpandMore";
-
-import DashboardOutlinedIcon from "@material-ui/icons/DashboardOutlined";
-import AssessmentOutlinedIcon from "@material-ui/icons/AssessmentOutlined";
-import TrendingUpOutlinedIcon from "@material-ui/icons/TrendingUpOutlined";
-import SmsOutlinedIcon from "@material-ui/icons/SmsOutlined";
-import QuestionAnswerOutlinedIcon from "@material-ui/icons/QuestionAnswerOutlined";
-import ViewColumnOutlinedIcon from "@material-ui/icons/ViewColumnOutlined";
-import SupervisorAccountOutlinedIcon from "@material-ui/icons/SupervisorAccountOutlined";
-import FlashOnOutlinedIcon from "@material-ui/icons/FlashOnOutlined";
-import AssignmentTurnedInOutlinedIcon from "@material-ui/icons/AssignmentTurnedInOutlined";
-import ContactsOutlinedIcon from "@material-ui/icons/ContactsOutlined";
-import ScheduleOutlinedIcon from "@material-ui/icons/ScheduleOutlined";
-import LocalOfferOutlinedIcon from "@material-ui/icons/LocalOfferOutlined";
-import ForumOutlinedIcon from "@material-ui/icons/ForumOutlined";
-import BuildOutlinedIcon from "@material-ui/icons/BuildOutlined";
-import Inventory2OutlinedIcon from "@material-ui/icons/Inbox";
-import LocalShippingOutlinedIcon from "@material-ui/icons/LocalShippingOutlined";
-import AccountBalanceWalletOutlinedIcon from "@material-ui/icons/AccountBalanceWalletOutlined";
-// ReceiptOutlined e nao RequestQuoteOutlined: aquele so existe no MUI v5, e
-// este projeto e v4 — a mesma armadilha ja anotada com o SmartToy.
-import ReceiptOutlinedIcon from "@material-ui/icons/ReceiptOutlined";
-import SendOutlinedIcon from "@material-ui/icons/SendOutlined";
-import ListAltOutlinedIcon from "@material-ui/icons/ListAltOutlined";
-import GroupOutlinedIcon from "@material-ui/icons/GroupOutlined";
-import SettingsOutlinedIcon from "@material-ui/icons/SettingsOutlined";
-import AccountTreeOutlinedIcon from "@material-ui/icons/AccountTreeOutlined";
-import AnnouncementOutlinedIcon from "@material-ui/icons/AnnouncementOutlined";
-import CasinoOutlinedIcon from "@material-ui/icons/CasinoOutlined";
-import ChatBubbleOutlineOutlinedIcon from "@material-ui/icons/ChatBubbleOutlineOutlined";
-import DeviceHubOutlinedIcon from "@material-ui/icons/DeviceHubOutlined";
-import SyncAltOutlinedIcon from "@material-ui/icons/SyncAltOutlined";
-import FolderOutlinedIcon from "@material-ui/icons/FolderOutlined";
-import LayersOutlinedIcon from "@material-ui/icons/LayersOutlined";
-import PersonOutlineOutlinedIcon from "@material-ui/icons/PersonOutlineOutlined";
-import CodeOutlinedIcon from "@material-ui/icons/CodeOutlined";
-import AttachMoneyOutlinedIcon from "@material-ui/icons/AttachMoneyOutlined";
+/*
+ * Os icones do menu sao do LUCIDE, e nao do Material-UI, por um motivo
+ * tecnico: os do MUI sao PREENCHIDOS. O `DashboardOutlined` e um `<path>`
+ * unico com `fill: currentColor` — o visual de contorno vem do formato do
+ * preenchimento, nao de um traco. Nenhum icone da biblioteca usa `stroke`.
+ *
+ * Sem traco nao existe traco se desenhando: a animacao de `stroke-dasharray`
+ * precisa de uma linha para percorrer. Forcando `stroke` num icone preenchido,
+ * o desenho sai DOBRADO — ele tracaria o contorno de dentro e o de fora da
+ * mesma forma.
+ *
+ * O Lucide e tracado (`fill: none, stroke: currentColor`) e ja estava
+ * instalado, dentro do `react-icons` — nenhuma dependencia nova. A regra do
+ * CLAUDE.md continua valendo em espirito (icone de contorno, nunca emoji); o
+ * que muda e de qual biblioteca ele vem.
+ */
+import {
+  LuActivity,
+  LuArrowLeftRight,
+  LuBarChart3,
+  LuChevronDown,
+  LuChevronUp,
+  LuClipboardCheck,
+  LuClock,
+  LuCode,
+  LuContact,
+  LuDices,
+  LuDollarSign,
+  LuFolder,
+  LuKanbanSquare,
+  LuLayers,
+  LuLayoutDashboard,
+  LuList,
+  LuMegaphone,
+  LuMessageCircle,
+  LuMessageSquare,
+  LuMessagesSquare,
+  LuPackage,
+  LuReceipt,
+  LuSend,
+  LuSettings,
+  LuShare2,
+  LuSmartphone,
+  LuTag,
+  LuTrendingUp,
+  LuTruck,
+  LuUser,
+  LuUsers,
+  LuWallet,
+  LuWorkflow,
+  LuWrench,
+  LuZap
+} from "react-icons/lu";
 
 import { i18n } from "../translate/i18n";
 import { WhatsAppsContext } from "../context/WhatsApp/WhatsAppsContext";
@@ -106,7 +121,29 @@ const useStyles = makeStyles((theme) => ({
     },
     "& .MuiListItemIcon-root svg": {
       fontSize: 21,
+      /*
+       * O Lucide desenha com traço 2. Em 21px isso fica mais pesado que o
+       * contorno preenchido do MUI que estava aqui antes — 1,75 devolve o peso
+       * de linha anterior e mantém o menu sóbrio, como manda o Editorial Bold.
+       */
+      strokeWidth: 1.75,
       transition: "transform 0.15s ease",
+    },
+    /*
+     * `--traco` é o comprimento do traço, medido em JS por
+     * `useComprimentoDosTracos` e guardado em cada forma.
+     *
+     * Ele precisa ser POR FORMA, e não um número fixo: cada ícone tem
+     * comprimento diferente, e um ícone tem várias formas (o `LuLayoutDashboard`
+     * são quatro retângulos). Com um valor único, cada forma desenharia numa
+     * velocidade diferente e algumas apareceriam pelo fim.
+     *
+     * Enquanto a medida não chega, `var(--traco)` é inválido e o navegador
+     * ignora a propriedade — o ícone aparece inteiro, que é o estado certo.
+     */
+    "& .MuiListItemIcon-root svg > *": {
+      strokeDasharray: "var(--traco)",
+      strokeDashoffset: 0,
     },
     /*
      * `@media (hover: hover)` porque no celular não existe passar o mouse: sem
@@ -114,11 +151,26 @@ const useStyles = makeStyles((theme) => ({
      * seguinte — o ícone ficaria maior e torto no meio do menu.
      *
      * `prefers-reduced-motion` não precisa de guarda aqui: o `index.css` já
-     * derruba a duração de toda transição, com `!important`.
+     * derruba a duração de toda transição E de toda animação, com `!important`.
      */
     "@media (hover: hover)": {
       "& .MuiListItem-root:hover .MuiListItemIcon-root svg": {
         transform: "translateX(2px) scale(1.1)",
+      },
+      /*
+       * ANIMAÇÃO, e não transição, e isso não é escolha de estilo.
+       *
+       * O estado de repouso é o ícone inteiro (offset 0). "Redesenhar" quer
+       * dizer voltar ao começo (offset = comprimento) e correr até o fim — um
+       * salto seguido de um percurso. Transição não sabe saltar: ela
+       * interpolaria de 0 a 0 e nada aconteceria.
+       *
+       * Ao tirar o mouse a animação simplesmente sai, e a forma volta ao
+       * offset 0 do repouso — o ícone NÃO se desenha ao contrário. Fosse por
+       * transição, os itens por onde o mouse passou ficariam meio apagados.
+       */
+      "& .MuiListItem-root:hover .MuiListItemIcon-root svg > *": {
+        animation: "$desenhar 0.55s ease-in-out",
       },
     },
     "& .MuiListItemText-primary": {
@@ -174,7 +226,74 @@ const useStyles = makeStyles((theme) => ({
         : "rgba(255, 255, 255, 0.06)",
     },
   },
+  "@keyframes desenhar": {
+    from: { strokeDashoffset: "var(--traco)" },
+    to: { strokeDashoffset: 0 },
+  },
 }));
+
+/**
+ * Mede o comprimento do traço de cada forma dos ícones e guarda em `--traco`.
+ *
+ * ## Por que medir, em vez de cravar um número
+ *
+ * `stroke-dasharray` precisa do comprimento REAL para o traço sumir por
+ * inteiro e reaparecer do começo. Cada ícone tem o seu, e um ícone tem várias
+ * formas com comprimentos diferentes. Com um número fixo, o ícone curto
+ * terminaria de desenhar antes do longo e alguns apareceriam pelo fim.
+ *
+ * O caminho "certo" seria `pathLength="1"`, que normaliza tudo para 1 — mas
+ * ele é atributo de SVG, não propriedade de CSS, e teria de ser posto em cada
+ * `<path>` de dentro do ícone, que quem monta é o `react-icons`.
+ *
+ * ## Uma medida por forma, uma vez só
+ *
+ * `data-traco` marca o que já foi medido: `getTotalLength()` força o navegador
+ * a calcular geometria, e refazer isso a cada render de um menu com ~35 ícones
+ * seria trabalho para nada.
+ *
+ * O `MutationObserver` existe porque o menu MUDA depois de montado: os
+ * submenus de Campanhas e de FlowBuilder abrem e fecham, e itens aparecem
+ * conforme a permissão do usuário. Sem ele, o que nasce depois ficaria sem
+ * medida — e sem animação, que é o defeito difícil de notar (o ícone
+ * simplesmente não reage, e parece que a animação "às vezes não funciona").
+ *
+ * Observa só `childList`: mexer no `style` das formas não dispara o observador,
+ * então não há laço.
+ */
+const useComprimentoDosTracos = (ref) => {
+  React.useLayoutEffect(() => {
+    const no = ref.current;
+    if (!no) return undefined;
+
+    const medir = () => {
+      no.querySelectorAll(".MuiListItemIcon-root svg > *").forEach((forma) => {
+        if (forma.dataset.traco) return;
+        // `getTotalLength` é do SVGGeometryElement. Em navegador antigo ele só
+        // existe no <path>; sem ele a forma fica sem `--traco` e aparece
+        // inteira, que é o estado certo.
+        if (typeof forma.getTotalLength !== "function") return;
+
+        let comprimento = 0;
+        try {
+          comprimento = forma.getTotalLength();
+        } catch (e) {
+          return;
+        }
+        if (!comprimento) return;
+
+        forma.dataset.traco = "1";
+        forma.style.setProperty("--traco", comprimento.toFixed(1));
+      });
+    };
+
+    medir();
+
+    const observador = new MutationObserver(medir);
+    observador.observe(no, { childList: true, subtree: true });
+    return () => observador.disconnect();
+  }, [ref]);
+};
 
 
 // Com o menu recolhido o rótulo some (regra em layout/index.js), então o ícone
@@ -283,6 +402,8 @@ const reducer = (state, action) => {
 const MainListItems = (props) => {
   const classes = useStyles();
   const theme = useTheme();
+  const menuRef = React.useRef(null);
+  useComprimentoDosTracos(menuRef);
   const { drawerClose, collapsed } = props;
   const { whatsApps } = useContext(WhatsAppsContext);
   const { user, handleLogout } = useContext(AuthContext);
@@ -398,7 +519,7 @@ const MainListItems = (props) => {
 
   return (
     <MenuRecolhidoContext.Provider value={!!collapsed}>
-    <div className={classes.menuWrapper} onClick={drawerClose}>
+    <div ref={menuRef} className={classes.menuWrapper} onClick={drawerClose}>
       <Can
         role={user.profile}
         perform="dashboard:view"
@@ -406,7 +527,7 @@ const MainListItems = (props) => {
           <ListItemLink
             to="/"
             primary="Dashboard"
-            icon={<DashboardOutlinedIcon />}
+            icon={<LuLayoutDashboard />}
           />
         )}
       />
@@ -423,7 +544,7 @@ const MainListItems = (props) => {
           <ListItemLink
             to="/painel"
             primary="Ao vivo"
-            icon={<SupervisorAccountOutlinedIcon />}
+            icon={<LuActivity />}
           />
         )}
       />
@@ -437,7 +558,7 @@ const MainListItems = (props) => {
           <ListItemLink
             to="/reports"
             primary="Relatórios"
-            icon={<AssessmentOutlinedIcon />}
+            icon={<LuBarChart3 />}
           />
         )}
       />
@@ -451,7 +572,7 @@ const MainListItems = (props) => {
           <ListItemLink
             to="/margin"
             primary="Margem"
-            icon={<TrendingUpOutlinedIcon />}
+            icon={<LuTrendingUp />}
           />
         )}
       />
@@ -463,7 +584,7 @@ const MainListItems = (props) => {
           <ListItemLink
             to="/dre"
             primary="DRE"
-            icon={<AssessmentOutlinedIcon />}
+            icon={<LuBarChart3 />}
           />
         )}
       />
@@ -471,43 +592,43 @@ const MainListItems = (props) => {
       <ListItemLink
         to="/tickets"
         primary={i18n.t("mainDrawer.listItems.tickets")}
-        icon={<QuestionAnswerOutlinedIcon />}
+        icon={<LuMessagesSquare />}
       />
 
       <ListItemLink
         to="/kanban"
         primary="Kanban"
-        icon={<ViewColumnOutlinedIcon />}
+        icon={<LuKanbanSquare />}
       />
 
       <ListItemLink
         to="/quick-messages"
         primary={i18n.t("mainDrawer.listItems.quickMessages")}
-        icon={<FlashOnOutlinedIcon />}
+        icon={<LuZap />}
       />
 
       <ListItemLink
         to="/todolist"
         primary={i18n.t("mainDrawer.listItems.tasks")}
-        icon={<AssignmentTurnedInOutlinedIcon />}
+        icon={<LuClipboardCheck />}
       />
 
       <ListItemLink
         to="/service-orders"
         primary="Ordens de Serviço"
-        icon={<BuildOutlinedIcon />}
+        icon={<LuWrench />}
       />
 
       <ListItemLink
         to="/products"
         primary="Estoque"
-        icon={<Inventory2OutlinedIcon />}
+        icon={<LuPackage />}
       />
 
       <ListItemLink
         to="/purchases"
         primary="Compras"
-        icon={<LocalShippingOutlinedIcon />}
+        icon={<LuTruck />}
       />
 
       {/*
@@ -519,7 +640,7 @@ const MainListItems = (props) => {
       <ListItemLink
         to="/finance"
         primary="Caixa"
-        icon={<AccountBalanceWalletOutlinedIcon />}
+        icon={<LuWallet />}
       />
 
       {/*
@@ -538,7 +659,7 @@ const MainListItems = (props) => {
           <ListItemLink
             to="/cobrancas"
             primary="Cobranças"
-            icon={<ReceiptOutlinedIcon />}
+            icon={<LuReceipt />}
           />
         )}
       />
@@ -546,19 +667,19 @@ const MainListItems = (props) => {
       <ListItemLink
         to="/contacts"
         primary={i18n.t("mainDrawer.listItems.contacts")}
-        icon={<ContactsOutlinedIcon />}
+        icon={<LuContact />}
       />
 
       <ListItemLink
         to="/schedules"
         primary={i18n.t("mainDrawer.listItems.schedules")}
-        icon={<ScheduleOutlinedIcon />}
+        icon={<LuClock />}
       />
 
       <ListItemLink
         to="/tags"
         primary={i18n.t("mainDrawer.listItems.tags")}
-        icon={<LocalOfferOutlinedIcon />}
+        icon={<LuTag />}
       />
 
       <ListItemLink
@@ -566,7 +687,7 @@ const MainListItems = (props) => {
         primary={i18n.t("mainDrawer.listItems.chats")}
         icon={
           <Badge color="secondary" variant="dot" invisible={invisible}>
-            <ForumOutlinedIcon />
+            <LuMessageCircle />
           </Badge>
         }
       />
@@ -600,40 +721,40 @@ const MainListItems = (props) => {
                   button
                   onClick={() => setOpenCampaignSubmenu((prev) => !prev)}
                 >
-                  <ListItemIcon><SendOutlinedIcon /></ListItemIcon>
+                  <ListItemIcon><LuSend /></ListItemIcon>
                   <ListItemText primary={i18n.t("mainDrawer.listItems.campaigns")} />
-                  {openCampaignSubmenu ? <ExpandLessIcon /> : <ExpandMoreIcon />}
+                  {openCampaignSubmenu ? <LuChevronUp /> : <LuChevronDown />}
                 </ListItem>
                 <Collapse style={{ paddingLeft: 15 }} in={openCampaignSubmenu} timeout="auto" unmountOnExit>
                   <List component="div" disablePadding>
                     <ListItem onClick={() => history.push("/campaigns")} button>
-                      <ListItemIcon><ListAltOutlinedIcon /></ListItemIcon>
+                      <ListItemIcon><LuList /></ListItemIcon>
                       <ListItemText primary="Listagem" />
                     </ListItem>
                     <ListItem onClick={() => history.push("/contact-lists")} button>
-                      <ListItemIcon><GroupOutlinedIcon /></ListItemIcon>
+                      <ListItemIcon><LuUsers /></ListItemIcon>
                       <ListItemText primary="Listas de Contatos" />
                     </ListItem>
                     <ListItem onClick={() => history.push("/campaigns-config")} button>
-                      <ListItemIcon><SettingsOutlinedIcon /></ListItemIcon>
+                      <ListItemIcon><LuSettings /></ListItemIcon>
                       <ListItemText primary="Configurações" />
                     </ListItem>
                   </List>
                 </Collapse>
 
                 <ListItem button onClick={() => setOpenFlowsSubmenu((prev) => !prev)}>
-                  <ListItemIcon><AccountTreeOutlinedIcon /></ListItemIcon>
+                  <ListItemIcon><LuWorkflow /></ListItemIcon>
                   <ListItemText primary={i18n.t("mainDrawer.listItems.flows")} />
-                  {openFlowsSubmenu ? <ExpandLessIcon /> : <ExpandMoreIcon />}
+                  {openFlowsSubmenu ? <LuChevronUp /> : <LuChevronDown />}
                 </ListItem>
                 <Collapse style={{ paddingLeft: 15 }} in={openFlowsSubmenu} timeout="auto" unmountOnExit>
                   <List component="div" disablePadding>
                     <ListItem onClick={() => history.push("/phrase-lists")} button>
-                      <ListItemIcon><AnnouncementOutlinedIcon /></ListItemIcon>
+                      <ListItemIcon><LuMegaphone /></ListItemIcon>
                       <ListItemText primary="Campanha" />
                     </ListItem>
                     <ListItem onClick={() => history.push("/flowbuilders")} button>
-                      <ListItemIcon><ChatBubbleOutlineOutlinedIcon /></ListItemIcon>
+                      <ListItemIcon><LuMessageSquare /></ListItemIcon>
                       <ListItemText primary="Conversa" />
                     </ListItem>
                   </List>
@@ -643,7 +764,7 @@ const MainListItems = (props) => {
             <ListItemLink
               to="/queue-integration"
               primary={i18n.t("mainDrawer.listItems.queueIntegration")}
-              icon={<DeviceHubOutlinedIcon />}
+              icon={<LuShare2 />}
             />
 
             {/* Conta de anúncios da Meta. Fica na Administração, junto das
@@ -651,7 +772,7 @@ const MainListItems = (props) => {
             <ListItemLink
               to="/meta-ads"
               primary="Anúncios (Meta)"
-              icon={<TrendingUpOutlinedIcon />}
+              icon={<LuTrendingUp />}
             />
             {/* De onde os leads vêm quando NÃO é a Meta que conta: a frase que
                 a landing page do cliente planta no link do WhatsApp. Fica ao
@@ -660,7 +781,7 @@ const MainListItems = (props) => {
             <ListItemLink
               to="/lead-origins"
               primary="Origem dos leads"
-              icon={<AnnouncementOutlinedIcon />}
+              icon={<LuMegaphone />}
             />
             {/* A roleta premiada do balcão: o QR code, os prêmios e os cupons a
                 validar. Fica na Administração e não no dia a dia porque montar
@@ -669,7 +790,7 @@ const MainListItems = (props) => {
             <ListItemLink
               to="/roulettes"
               primary="Roleta premiada"
-              icon={<CasinoOutlinedIcon />}
+              icon={<LuDices />}
             />
             {/* Créditos de SMS, extrato e descadastros. Fica na Administração
                 pelo mesmo motivo dos Anúncios: é contratação e controle, não
@@ -677,46 +798,46 @@ const MainListItems = (props) => {
             <ListItemLink
               to="/sms"
               primary="SMS"
-              icon={<SmsOutlinedIcon />}
+              icon={<LuSmartphone />}
             />
             <ListItemLink
               to="/connections"
               primary={i18n.t("mainDrawer.listItems.connections")}
               icon={
                 <Badge badgeContent={connectionWarning ? "!" : 0} color="error">
-                  <SyncAltOutlinedIcon />
+                  <LuArrowLeftRight />
                 </Badge>
               }
             />
             <ListItemLink
               to="/files"
               primary={i18n.t("mainDrawer.listItems.files")}
-              icon={<FolderOutlinedIcon />}
+              icon={<LuFolder />}
             />
             <ListItemLink
               to="/queues"
               primary={i18n.t("mainDrawer.listItems.queues")}
-              icon={<LayersOutlinedIcon />}
+              icon={<LuLayers />}
             />
             <ListItemLink
               to="/users"
               primary={i18n.t("mainDrawer.listItems.users")}
-              icon={<PersonOutlineOutlinedIcon />}
+              icon={<LuUser />}
             />
             <ListItemLink
               to="/messages-api"
               primary={i18n.t("mainDrawer.listItems.messagesAPI")}
-              icon={<CodeOutlinedIcon />}
+              icon={<LuCode />}
             />
             <ListItemLink
               to="/financeiro"
               primary={i18n.t("mainDrawer.listItems.financeiro")}
-              icon={<AttachMoneyOutlinedIcon />}
+              icon={<LuDollarSign />}
             />
             <ListItemLink
               to="/settings"
               primary={i18n.t("mainDrawer.listItems.settings")}
-              icon={<SettingsOutlinedIcon />}
+              icon={<LuSettings />}
             />
 			
 			
