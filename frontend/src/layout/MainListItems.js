@@ -68,6 +68,37 @@ import Typography from "@material-ui/core/Typography";
  * têm a sua versão do roxo.
  */
 const useStyles = makeStyles((theme) => ({
+  /*
+   * O ícone do menu reage ao mouse: cresce 10% e anda 2px para a direita, na
+   * mesma direção do marcador do item ativo.
+   *
+   * ## Por que a regra mora AQUI, e não no `listItem`
+   *
+   * Sete itens do menu não passam pelo `ListItemLink` compartilhado — os
+   * submenus de Campanhas (Campanhas, Listas, Configurações) e de FlowBuilder
+   * (Fluxos, Listas de frases), mais os dois cabeçalhos que abrem e fecham.
+   * Eles montam o `ListItem` na mão e não recebem `classes.listItem`.
+   *
+   * Pendurada lá, a animação valeria em ~18 itens e faltaria em 7 — e menu
+   * onde metade dos ícones reage lê como defeito, não como estilo. O
+   * `menuWrapper` embrulha o menu inteiro, então a regra alcança os dois
+   * caminhos de uma vez e continua alcançando o próximo item que alguém
+   * acrescentar sem usar o componente.
+   *
+   * ## Só o MOVIMENTO, sem trocar a cor
+   *
+   * O roxo é reservado para ação e estado ATIVO — é ele que diz em qual tela
+   * você está. Tingir o item que está só sob o cursor embaralharia esse sinal;
+   * foi o roxo espalhado em tudo que deixou a interface com cara antiga.
+   *
+   * `0.15s ease` é a mesma duração do fundo do item e a do card da lista de
+   * atendimentos. Uma terceira duração faria o fundo e o ícone chegarem em
+   * tempos diferentes no mesmo gesto.
+   *
+   * Vale mais com o menu RECOLHIDO, onde o rótulo some e o ícone fica sozinho:
+   * ali ele é o único alvo, e passa a confirmar o que está sob o cursor antes
+   * de o tooltip aparecer.
+   */
   menuWrapper: {
     "& .MuiListItemIcon-root": {
       minWidth: 40,
@@ -75,6 +106,20 @@ const useStyles = makeStyles((theme) => ({
     },
     "& .MuiListItemIcon-root svg": {
       fontSize: 21,
+      transition: "transform 0.15s ease",
+    },
+    /*
+     * `@media (hover: hover)` porque no celular não existe passar o mouse: sem
+     * a guarda, o toque aplica o estado e ele fica GRUDADO até o toque
+     * seguinte — o ícone ficaria maior e torto no meio do menu.
+     *
+     * `prefers-reduced-motion` não precisa de guarda aqui: o `index.css` já
+     * derruba a duração de toda transição, com `!important`.
+     */
+    "@media (hover: hover)": {
+      "& .MuiListItem-root:hover .MuiListItemIcon-root svg": {
+        transform: "translateX(2px) scale(1.1)",
+      },
     },
     "& .MuiListItemText-primary": {
       fontSize: 14,
