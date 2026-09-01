@@ -196,23 +196,40 @@ export const salvar = async ({
   }
 
   /*
-   * Trocar de provedor EXIGE credencial nova, e isto não é rigor.
+   * Trocar de provedor OU DE CONTA exige credencial nova, e isto não é rigor.
    *
-   * A guardada pertence ao provedor anterior: a chave `re_` do Resend não é
-   * senha de SMTP, e vice-versa. Sem esta condição, trocar de Resend para
-   * Gmail com o campo em branco preservaria a chave (o `undefined` do
-   * Sequelize é o que faz a senha vazia manter a guardada, logo abaixo),
-   * gravaria uma integração com cara de completa, e a autenticação falharia
-   * depois com um 535 que manda olhar a senha da conta Google — que está
-   * certa.
+   * A credencial guardada não pertence à integração: pertence ao par
+   * **(provedor, conta)**. A chave `re_` do Resend não é senha de SMTP, e a
+   * senha de app do Gmail é emitida POR CONTA — ela não autentica em nenhuma
+   * outra, nem em outra conta da mesma pessoa.
    *
-   * É o caminho que as duas empresas da base vão percorrer: as duas estão em
-   * Resend com remetente @gmail.com, que é justamente o beco que o preset
-   * veio resolver.
+   * Sem esta condição o campo em branco preserva a guardada (o `undefined` do
+   * Sequelize é o que faz isso, logo abaixo), a integração fica com cara de
+   * completa, e a autenticação falha depois com um **535 que manda olhar a
+   * senha** — que está certa, só é de outra conta.
+   *
+   * A metade da conta foi escrita depois de o defeito acontecer: em
+   * 2026-09-01, com a empresa 1 já ligada em `destaqueseapi@gmail.com`,
+   * trocar para outra conta com o campo em branco não reclamava de nada. A
+   * regra do provedor já existia e não alcançava esse caso, que é o mais
+   * comum dos dois — provedor se troca uma vez, conta se troca sempre que a
+   * loja muda de e-mail.
    */
+  const contaAnterior = (existente?.username || "").trim();
   const trocouDeProvedor = Boolean(existente) && existente.provider !== alvo;
 
-  if ((!existente || trocouDeProvedor) && !senha) {
+  /*
+   * Conta anterior vazia não conta como troca: aí não se sabe de quem é a
+   * credencial guardada, e recusar mandaria a pessoa digitar de novo uma
+   * senha que talvez esteja certa. É o caso do Resend, que não tem usuário.
+   */
+  const trocouDeConta =
+    Boolean(existente) &&
+    Boolean(contaAnterior) &&
+    Boolean(usuario) &&
+    usuario.toLowerCase() !== contaAnterior.toLowerCase();
+
+  if ((!existente || trocouDeProvedor || trocouDeConta) && !senha) {
     // A frase muda com o provedor: "senha" num provedor de chave de API manda
     // a pessoa procurar um campo que não existe.
     const oQuePedir =
@@ -222,12 +239,18 @@ export const salvar = async ({
         ? "Informe a senha de app do Gmail — 16 caracteres, geradas em myaccount.google.com/apppasswords."
         : "Informe a senha da conta de e-mail.";
 
-    throw new AppError(
-      trocouDeProvedor
-        ? `Ao trocar de provedor é preciso informar a credencial nova: a guardada é do provedor anterior. ${oQuePedir}`
-        : oQuePedir,
-      400
-    );
+    /*
+     * O motivo vai NA FRENTE do pedido, e nomeia a conta antiga: sem ele a
+     * tela repete "informe a senha de app" para quem acabou de informar uma,
+     * e a pessoa conclui que a senha que ela tem é inválida.
+     */
+    const porque = trocouDeProvedor
+      ? "Ao trocar de provedor é preciso informar a credencial nova: a guardada é do provedor anterior."
+      : trocouDeConta
+      ? `Ao trocar de conta é preciso informar a credencial nova: a guardada é de ${contaAnterior}, e a senha de app vale só para a conta que a emitiu.`
+      : "";
+
+    throw new AppError(porque ? `${porque} ${oQuePedir}` : oQuePedir, 400);
   }
 
   const campos = {
@@ -312,6 +335,36 @@ export const testar = async (
   if (precisaDeServidor(alvoProvider) && !servidor) {
     return { ok: false, erro: "Informe o servidor SMTP." };
   }
+
+  /*
+   * A credencial guardada é do par (provedor, conta) — mesma regra da
+   * gravação. Testar uma CONTA NOVA com o campo de senha em branco usaria a
+   * senha da conta antiga e levaria um 535, que a tradução lê como "a senha
+   * está errada": o pior resultado possível aqui, porque é justamente o passo
+   * em que a pessoa está conferindo se a senha de app que ela tem presta.
+   *
+   * Dizer isso é mais barato do que a viagem até o Google.
+   */
+  const contaGravada = (existente?.username || "").trim();
+  const contaDoTeste = (dados?.username || existente?.username || "").trim();
+
+  const trocouDeConta =
+    Boolean(contaGravada) &&
+    Boolean(contaDoTeste) &&
+    contaDoTeste.toLowerCase() !== contaGravada.toLowerCase();
+
+  const trocouDeProvedor =
+    Boolean(existente) && existente.provider !== alvoProvider;
+
+  if (!(dados?.password || "").trim() && (trocouDeConta || trocouDeProvedor)) {
+    return {
+      ok: false,
+      erro: trocouDeProvedor
+        ? "A credencial guardada é do provedor anterior. Informe a nova para testar."
+        : `A senha guardada é da conta ${contaGravada}, e a senha de app vale só para a conta que a emitiu. Informe a senha de app de ${contaDoTeste} para testar.`
+    };
+  }
+
   if (!senha) {
     return {
       ok: false,
@@ -362,6 +415,10 @@ export const testar = async (
    * Testar uma senha digitada e ainda não gravada não pode marcar erro na
    * integração que está funcionando — a pessoa está justamente conferindo
    * antes de trocar. Mesma regra do "Testar" do SMS.
+   *
+   * A conta e o provedor não entram nesta conta porque não podem chegar aqui
+   * trocados: a guarda lá em cima já devolveu erro nesse caso, antes de tocar
+   * na rede. Repeti-los seria condição sem efeito com cara de intenção.
    */
   const testouAGravada = !dados?.password && !dados?.host;
 

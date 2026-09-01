@@ -118,6 +118,15 @@ const EmailIntegrationCard = () => {
 
   const [dados, setDados] = useState(VAZIO);
   const [temSenha, setTemSenha] = useState(false);
+  /*
+   * De QUEM é a credencial guardada.
+   *
+   * A senha de app do Gmail é emitida por conta, então "em branco mantém a
+   * atual" deixa de ser verdade no instante em que a pessoa digita outro
+   * endereço — e é justamente aí que ela precisa saber. Sem isto o rótulo
+   * promete o que o servidor vai recusar.
+   */
+  const [contaGravada, setContaGravada] = useState("");
   const [senha, setSenha] = useState("");
   const [provedores, setProvedores] = useState([]);
   const [diagnostico, setDiagnostico] = useState(null);
@@ -146,6 +155,7 @@ const EmailIntegrationCard = () => {
             active: data.integracao.active !== false,
           });
           setTemSenha(Boolean(data.integracao.hasPassword));
+          setContaGravada(data.integracao.username || "");
           setDiagnostico({
             erro: data.integracao.lastError,
             em: data.integracao.lastCheckedAt,
@@ -181,6 +191,7 @@ const EmailIntegrationCard = () => {
       });
 
       setTemSenha(Boolean(data.hasPassword));
+      setContaGravada(data.username || "");
       setSenha("");
       setDiagnostico({ erro: data.lastError, em: data.lastCheckedAt });
       toast.success("Conta de e-mail salva.");
@@ -228,6 +239,7 @@ const EmailIntegrationCard = () => {
       await api.delete("/email-integration");
       setDados(VAZIO);
       setTemSenha(false);
+      setContaGravada("");
       setSenha("");
       setDiagnostico(null);
       setResultadoDoTeste(null);
@@ -238,6 +250,17 @@ const EmailIntegrationCard = () => {
   };
 
   if (carregando) return null;
+
+  /*
+   * A credencial guardada pertence ao par (provedor, conta) — a mesma régua do
+   * servidor. Mudou um dos dois, ela não serve mais, e o campo deixa de ser
+   * opcional.
+   */
+  const credencialEDeOutraConta =
+    temSenha &&
+    Boolean(contaGravada) &&
+    Boolean(dados.username) &&
+    dados.username.trim().toLowerCase() !== contaGravada.trim().toLowerCase();
 
   const escolhido = provedores.find((p) => p.key === dados.provider);
   const ehChave = dados.provider === "resend";
@@ -359,11 +382,32 @@ const EmailIntegrationCard = () => {
                   : ehGmail
                   ? "Senha de app (16 caracteres)"
                   : "Senha";
+                if (credencialEDeOutraConta) return `${nome} (da conta nova)`;
                 return temSenha ? `${nome} — em branco mantém a atual` : nome;
               })()
             }
             placeholder={
-              temSenha ? "••••••••" : ehChave ? "re_..." : ehGmail ? "abcd efgh ijkl mnop" : ""
+              credencialEDeOutraConta
+                ? ehGmail
+                  ? "abcd efgh ijkl mnop"
+                  : ""
+                : temSenha
+                ? "••••••••"
+                : ehChave
+                ? "re_..."
+                : ehGmail
+                ? "abcd efgh ijkl mnop"
+                : ""
+            }
+            error={credencialEDeOutraConta && !senha}
+            helperText={
+              credencialEDeOutraConta
+                ? `A guardada é de ${contaGravada}${
+                    ehGmail
+                      ? " — a senha de app vale só para a conta que a emitiu."
+                      : "."
+                  }`
+                : undefined
             }
             value={senha}
             onChange={(e) => {

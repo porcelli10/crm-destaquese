@@ -17,9 +17,20 @@ jest.mock("axios", () => ({
   default: { post: jest.fn(), get: jest.fn() }
 }));
 
+/*
+ * O transporte recusa a autenticação de propósito: o que estes testes medem é
+ * a guarda ANTES da rede. Um `verify` que passasse esconderia a diferença
+ * entre "a guarda deixou seguir" e "não havia guarda nenhuma".
+ */
 jest.mock("nodemailer", () => ({
   __esModule: true,
-  default: { createTransport: () => ({}) }
+  default: {
+    createTransport: () => ({
+      verify: async () => {
+        throw Object.assign(new Error("Invalid login: 535"), { code: "EAUTH" });
+      }
+    })
+  }
 }));
 
 jest.mock("../../../utils/logger", () => ({
@@ -33,11 +44,13 @@ jest.mock("../../../models/EmailIntegration", () => ({
   __esModule: true,
   default: {
     findOne: (...a: any[]) => findOne(...a),
-    create: (...a: any[]) => create(...a)
+    create: (...a: any[]) => create(...a),
+    // O "Testar" monta a integração em memória, sem gravar nada.
+    build: (v: any) => v
   }
 }));
 
-import { salvar } from "../EmailIntegrationService";
+import { salvar, testar } from "../EmailIntegrationService";
 
 /** Uma linha já gravada, com o `update` mesclando em si mesma. */
 const gravada = (over: any = {}) => {
@@ -258,5 +271,134 @@ describe("salvar — trocar de provedor exige credencial nova", () => {
 
     expect(linha.password).toBe("senha-de-app");
     expect(linha.fromName).toBe("Sua Loja");
+  });
+});
+
+/*
+ * A senha de app do Gmail é emitida POR CONTA. Trocar a conta e deixar o campo
+ * em branco preserva a senha da conta anterior, e o 535 que volta lê como "sua
+ * senha está errada" — quando ela está certa e é de outra conta.
+ *
+ * Aconteceu em 2026-09-01, com a empresa 1 já ligada em destaqueseapi@gmail.com.
+ */
+describe("trocar de CONTA exige credencial nova", () => {
+  const gmailGravado = (over: any = {}) =>
+    gravada({
+      provider: "gmail",
+      host: "smtp.gmail.com",
+      username: "destaqueseapi@gmail.com",
+      fromEmail: "destaqueseapi@gmail.com",
+      password: "senha-de-app-da-primeira",
+      ...over
+    });
+
+  it("recusa a conta nova com a senha em branco, e NOMEIA a conta antiga", async () => {
+    findOne.mockResolvedValue(gmailGravado());
+
+    const erro = await salvar({
+      companyId: 7,
+      provider: "gmail",
+      username: "outra@gmail.com"
+    } as any).catch(e => e);
+
+    expect(erro.message).toMatch(/trocar de conta/i);
+    expect(erro.message).toContain("destaqueseapi@gmail.com");
+    expect(erro.message).toMatch(/senha de app/i);
+  });
+
+  it("a senha da conta antiga NÃO sobrevive à troca", async () => {
+    const linha = gmailGravado();
+    findOne.mockResolvedValue(linha);
+
+    await salvar({
+      companyId: 7,
+      provider: "gmail",
+      username: "outra@gmail.com",
+      password: "senha-de-app-da-outra"
+    } as any);
+
+    expect(linha.password).toBe("senha-de-app-da-outra");
+    expect(linha.username).toBe("outra@gmail.com");
+    // No preset o remetente acompanha a conta, senão sobraria o endereço antigo.
+    expect(linha.fromEmail).toBe("outra@gmail.com");
+  });
+
+  it("maiúscula e espaço não fazem troca de conta", async () => {
+    const linha = gmailGravado();
+    findOne.mockResolvedValue(linha);
+
+    await salvar({
+      companyId: 7,
+      provider: "gmail",
+      username: "  DestaqueseAPI@Gmail.com  ",
+      fromName: "Destaque-se"
+    } as any);
+
+    expect(linha.password).toBe("senha-de-app-da-primeira");
+    expect(linha.fromName).toBe("Destaque-se");
+  });
+
+  /*
+   * O Resend não tem usuário. Sem esta ressalva, preencher o campo pela
+   * primeira vez seria lido como troca e pediria a chave de novo a quem só
+   * quis pausar o envio.
+   */
+  it("conta anterior VAZIA não conta como troca", async () => {
+    const linha = gravada({ provider: "smtp", username: null, password: "guardada" });
+    findOne.mockResolvedValue(linha);
+
+    await salvar({
+      companyId: 7,
+      provider: "smtp",
+      host: "smtp.hostinger.com",
+      username: "financeiro@sualoja.com.br"
+    } as any);
+
+    expect(linha.password).toBe("guardada");
+  });
+});
+
+/*
+ * O mesmo no "Testar", e aqui importa mais: é o passo em que a pessoa está
+ * conferindo se a senha de app que ela tem presta. Deixar ir até o Google
+ * devolveria um 535 traduzido como "a senha da conta não funciona" — a frase
+ * que faz alguém gerar uma segunda senha de app para o mesmo problema.
+ */
+describe("testar — a credencial guardada é do par (provedor, conta)", () => {
+  it("recusa antes da rede quando a conta mudou e a senha veio em branco", async () => {
+    findOne.mockResolvedValue(
+      gravada({
+        provider: "gmail",
+        host: "smtp.gmail.com",
+        username: "destaqueseapi@gmail.com",
+        password: "senha-de-app-da-primeira"
+      })
+    );
+
+    const r = await testar(7, { provider: "gmail", username: "outra@gmail.com" } as any);
+
+    expect(r.ok).toBe(false);
+    expect(r.erro).toContain("destaqueseapi@gmail.com");
+    expect(r.erro).toContain("outra@gmail.com");
+  });
+
+  it("não recusa quando a senha da conta nova veio junto", async () => {
+    findOne.mockResolvedValue(
+      gravada({
+        provider: "gmail",
+        host: "smtp.gmail.com",
+        username: "destaqueseapi@gmail.com",
+        password: "senha-de-app-da-primeira"
+      })
+    );
+
+    const r = await testar(7, {
+      provider: "gmail",
+      username: "outra@gmail.com",
+      password: "senha-de-app-da-outra"
+    } as any);
+
+    // Passou da guarda: o que responde daqui em diante é o Google, não nós.
+    expect(r.erro || "").not.toContain("vale só para a conta");
   });
 });
