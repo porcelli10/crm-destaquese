@@ -95,7 +95,10 @@ export const normalizarCanais = (entrada: any): CanalEscolhido[] => {
  * precisa — não sobre a conta, que é outra pergunta e vive em
  * `podeEnviarSms` / `camposFaltando` do e-mail.
  */
-export const oQueFaltaNoCanal = (canal: CanalEscolhido): string | null => {
+export const oQueFaltaNoCanal = (
+  canal: CanalEscolhido,
+  opcoes: { permitirTextoNoWhatsapp?: boolean } = {}
+): string | null => {
   if (canal.channel === "email") {
     if (!(canal.subject || "").trim()) return "O e-mail precisa de um assunto.";
     if (!(canal.message || "").trim()) return "O e-mail precisa de um texto.";
@@ -110,10 +113,28 @@ export const oQueFaltaNoCanal = (canal: CanalEscolhido): string | null => {
   /*
    * WhatsApp: fora da janela de 24h só sai template aprovado, e uma campanha
    * de marketing é por definição a loja falando primeiro. Aceitar texto livre
-   * aqui deixaria montar uma campanha que a Meta recusa contato a contato,
-   * com o erro aparecendo só no disparo.
+   * ali deixaria montar uma campanha que a Meta recusa contato a contato, com
+   * o erro aparecendo só no disparo.
+   *
+   * Na CADÊNCIA da coluna do Kanban é diferente, e por isso existe a opção: o
+   * card costuma estar no meio de uma conversa, e a primeira etapa quase
+   * sempre pega a janela aberta — onde texto livre sai de graça e o template
+   * abre uma conversa cobrada. Quem escolhe é quem monta a automação; o que o
+   * codigo garante é que exista UM dos dois.
+   *
+   * A ressalva que vale dizer na tela: quanto maior o atraso da etapa, maior a
+   * chance de a janela ter fechado quando ela finalmente disparar.
    */
-  if (!(canal.templateName || "").trim()) {
+  const temTemplate = Boolean((canal.templateName || "").trim());
+  const temTexto = Boolean((canal.message || "").trim());
+
+  if (opcoes.permitirTextoNoWhatsapp) {
+    return temTemplate || temTexto
+      ? null
+      : "O WhatsApp precisa de um template aprovado ou de um texto.";
+  }
+
+  if (!temTemplate) {
     return "O WhatsApp precisa de um template aprovado na Meta.";
   }
 

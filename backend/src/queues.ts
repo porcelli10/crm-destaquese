@@ -16,6 +16,8 @@ import CampaignSetting from "./models/CampaignSetting";
 import CampaignShipping from "./models/CampaignShipping";
 import SendSmsService from "./services/SmsServices/SendSmsService";
 import CampaignChannel from "./models/CampaignChannel";
+import cadenciaQueue from "./libs/cadenciaQueue";
+import { dispararEtapaDaCadencia } from "./services/KanbanAutomationServices/CadenciaDaColunaService";
 import {
   alcancaContato,
   atrasoEmMs,
@@ -1551,6 +1553,22 @@ async function handleOutrasUnidades() {
   }
 }
 
+/**
+ * Uma etapa da cadencia da coluna.
+ *
+ * O servico nao lanca — as guardas (card saiu da coluna, cliente respondeu)
+ * e os erros de envio ja viram log la dentro. Este `try` e para o
+ * inesperado, e para o job nao ficar preso em retentativa.
+ */
+async function handleEtapaDeCadencia(job) {
+  try {
+    await dispararEtapaDaCadencia(job.data);
+  } catch (err: any) {
+    Sentry.captureException(err);
+    logger.error(`[cadencia] erro inesperado na fila: ${err.message}`);
+  }
+}
+
 export async function startQueueProcess() {
 
   logger.info("[🏁] - Iniciando processamento de filas");
@@ -1569,6 +1587,15 @@ export async function startQueueProcess() {
   instagramTokenMonitor.process("RefreshTokens", handleInstagramTokenRefresh);
 
   agenteInativoMonitor.process("Despausar", handleDespausarAgenteInativo);
+
+  /*
+   * A cadencia da coluna do Kanban.
+   *
+   * A fila e declarada em `libs/cadenciaQueue` para nao fechar ciclo de
+   * import: este arquivo importa o servico que agenda, e o servico precisa
+   * da fila. Aqui so se registra o consumidor.
+   */
+  cadenciaQueue.process("Etapa", handleEtapaDeCadencia);
 
   cobrancaMonitor.process("ReguaDeCobranca", handleReguaDeCobranca);
 

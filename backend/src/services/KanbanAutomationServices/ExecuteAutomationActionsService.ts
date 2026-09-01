@@ -17,6 +17,7 @@ import formatBody from "../../helpers/Mustache";
 import SendSmsService from "../SmsServices/SendSmsService";
 import EnviarContatoParaPublicoService from "../MetaAdsServices/EnviarContatoParaPublicoService";
 import AvisarNoPainelService from "../TicketServices/AvisarNoPainelService";
+import { agendarCadencia } from "./CadenciaDaColunaService";
 import ControlarAgenteDeIaService from "../TicketServices/ControlarAgenteDeIaService";
 import RegistrarExecucaoService from "./RegistrarExecucaoService";
 import { AcaoExecutada } from "../../models/KanbanAutomationRun";
@@ -305,6 +306,44 @@ const ExecuteAutomationActionsService = async (
               `KanbanAutomation: lead do ticket ${ticket.id} não entrou no público da Meta — ${r.motivo}`
             );
           }
+          break;
+        }
+
+        case "cadence": {
+          /*
+           * A cadencia da coluna: o card entrou, e AQUELE lead entra numa
+           * sequencia de canais com atraso de verdade.
+           *
+           * Nao confundir com o `delay` logo abaixo, que e um `sleep`
+           * DENTRO da execucao — ele segura o processo e so serve para
+           * separar duas mensagens por alguns segundos. Aqui cada etapa
+           * vira um job com `delay` proprio, entao "o SMS daqui a duas
+           * horas" passa a existir.
+           *
+           * O `tagId` vai junto porque e ele que a guarda usa depois: card
+           * que saiu da coluna cancela o que ainda nao disparou.
+           */
+          const agendadas = await agendarCadencia({
+            companyId,
+            ticket,
+            tagId: origem.tagId ?? null,
+            acao: a,
+            automacao: origem.automacao ?? null
+          });
+
+          /*
+           * Zero etapas conta como FALHA no registro de execucao, e nao
+           * como sucesso silencioso: uma cadencia montada pela metade (sem
+           * canal, ou com o contato sem telefone nem e-mail) nao fez nada,
+           * e a gaveta de execucoes tem de dizer isso. E a mesma regua do
+           * `agent_pause` respondendo `despachado: false`.
+           */
+          if (!agendadas) {
+            throw new Error(
+              "nenhuma etapa agendada: canal nao configurado ou contato sem telefone/e-mail"
+            );
+          }
+
           break;
         }
 
