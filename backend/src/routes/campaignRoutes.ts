@@ -13,6 +13,10 @@ routes.get("/campaigns/list", isAuth, CampaignController.findList);
 
 routes.get("/campaigns", isAuth, CampaignController.index);
 
+// ANTES de /campaigns/:id, senao "channels" vira um id -- a mesma armadilha
+// de "notifications", "logo", "board" e "painel".
+routes.get("/campaigns/channels", isAuth, CampaignController.channels);
+
 routes.get("/campaigns/:id", isAuth, CampaignController.show);
 
 routes.post("/campaigns", isAuth, CampaignController.store);

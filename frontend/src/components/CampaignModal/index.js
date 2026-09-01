@@ -25,19 +25,48 @@ import api from "../../services/api";
 import toastError from "../../errors/toastError";
 import {
   Box,
+  Checkbox,
   FormControl,
+  FormControlLabel,
+  FormGroup,
   Grid,
   InputLabel,
   MenuItem,
   Select,
   Tab,
   Tabs,
+  Typography,
 } from "@material-ui/core";
 import { AuthContext } from "../../context/Auth/AuthContext";
 import ConfirmationModal from "../ConfirmationModal";
 import SmsSegmentCounter from "../SmsSegmentCounter";
 
+/** O nome que a pessoa le. A chave e a do servidor. */
+const NOME_DO_CANAL = {
+  whatsapp: "WhatsApp",
+  sms: "SMS",
+  email: "E-mail",
+};
+
 const useStyles = makeStyles((theme) => ({
+  blocoDeCanais: {
+    border: `1px solid ${theme.palette.borda}`,
+    borderRadius: 6,
+    padding: theme.spacing(1.5),
+    marginTop: theme.spacing(1),
+  },
+  tituloDeCanais: {
+    marginBottom: theme.spacing(0.5),
+  },
+  avisoDeCanal: {
+    color: theme.palette.tintaSuave,
+  },
+  painelDoCanal: {
+    border: `1px solid ${theme.palette.borda}`,
+    borderRadius: 6,
+    padding: theme.spacing(1.5),
+    marginTop: theme.spacing(1),
+  },
   root: {
     display: "flex",
     flexWrap: "wrap",
@@ -80,6 +109,163 @@ const CampaignSchema = Yup.object().shape({
     .required(i18n.t("campaigns.dialog.form.nameRequired")),
 });
 
+/**
+ * O painel de UM canal: quando sai e o que sai.
+ *
+ * Componente proprio porque o do WhatsApp precisa buscar os templates da
+ * conexao escolhida, e a conexao so existe dentro do render do Formik. Um
+ * efeito ali dentro nao e possivel; num filho, e trivial.
+ */
+const PainelDoCanal = ({
+  canal,
+  whatsappId,
+  editavel,
+  onChange,
+  classes,
+  contactListId,
+}) => {
+  const [templates, setTemplates] = useState([]);
+  const [erroDeTemplate, setErroDeTemplate] = useState(null);
+
+  useEffect(() => {
+    if (canal.channel !== "whatsapp" || !whatsappId) return undefined;
+
+    let vivo = true;
+
+    (async () => {
+      try {
+        const { data } = await api.get(`/official-templates/${whatsappId}`);
+        if (!vivo) return;
+
+        /*
+         * Só os APROVADOS. Oferecer um template em análise deixaria montar uma
+         * campanha que a Meta recusa contato a contato, com o erro aparecendo
+         * só no disparo.
+         */
+        const aprovados = (data?.data || data || []).filter(
+          (t) => String(t.status).toUpperCase() === "APPROVED"
+        );
+
+        setTemplates(aprovados);
+        setErroDeTemplate(null);
+      } catch (err) {
+        if (!vivo) return;
+        setTemplates([]);
+        setErroDeTemplate("Não foi possível carregar os templates desta conexão.");
+      }
+    })();
+
+    return () => {
+      vivo = false;
+    };
+  }, [canal.channel, whatsappId]);
+
+  return (
+    <div className={classes.painelDoCanal}>
+      <Typography variant="subtitle2">{NOME_DO_CANAL[canal.channel]}</Typography>
+
+      <Grid container spacing={2}>
+        <Grid item xs={12} sm={4}>
+          <TextField
+            fullWidth
+            variant="outlined"
+            size="small"
+            type="number"
+            label="Sai depois de (minutos)"
+            helperText={
+              canal.delayMinutes > 0
+                ? "contado a partir do início da campanha"
+                : "sai junto com o início"
+            }
+            value={canal.delayMinutes}
+            onChange={onChange(canal.channel, "delayMinutes")}
+            disabled={!editavel}
+          />
+        </Grid>
+
+        {canal.channel === "whatsapp" && (
+          <Grid item xs={12} sm={8}>
+            <TextField
+              select
+              fullWidth
+              variant="outlined"
+              size="small"
+              label="Template aprovado"
+              value={canal.templateName || ""}
+              onChange={(e) => {
+                const t = templates.find((x) => x.name === e.target.value);
+                onChange(canal.channel, "templateName")(e);
+                if (t) {
+                  onChange(canal.channel, "templateLanguage")({
+                    target: { value: t.language },
+                  });
+                }
+              }}
+              disabled={!editavel || !whatsappId}
+              helperText={
+                erroDeTemplate ||
+                (!whatsappId
+                  ? "Escolha a conexão primeiro."
+                  : templates.length
+                  ? "Fora da janela de 24h a Meta só aceita template aprovado."
+                  : "Nenhum template aprovado nesta conexão.")
+              }
+            >
+              {templates.map((t) => (
+                <MenuItem key={t.id || t.name} value={t.name}>
+                  {t.name} ({t.language})
+                </MenuItem>
+              ))}
+            </TextField>
+          </Grid>
+        )}
+
+        {canal.channel === "email" && (
+          <Grid item xs={12} sm={8}>
+            <TextField
+              fullWidth
+              variant="outlined"
+              size="small"
+              label="Assunto"
+              placeholder="Oferta da semana"
+              value={canal.subject || ""}
+              onChange={onChange(canal.channel, "subject")}
+              disabled={!editavel}
+            />
+          </Grid>
+        )}
+
+        {canal.channel !== "whatsapp" && (
+          <Grid item xs={12}>
+            <TextField
+              fullWidth
+              multiline
+              rows={4}
+              variant="outlined"
+              size="small"
+              label={
+                canal.channel === "sms" ? "Texto do SMS" : "Texto do e-mail"
+              }
+              value={canal.message || ""}
+              onChange={onChange(canal.channel, "message")}
+              disabled={!editavel}
+            />
+
+            {/* Só no SMS: é o único canal em que cada caractere a mais custa
+                dinheiro, e o custo precisa aparecer ANTES do disparo. */}
+            {canal.channel === "sms" && (
+              <SmsSegmentCounter
+                text={canal.message || ""}
+                contactListId={contactListId}
+              />
+            )}
+          </Grid>
+        )}
+      </Grid>
+    </div>
+  );
+};
+
 const CampaignModal = ({
   open,
   onClose,
@@ -119,38 +305,35 @@ const CampaignModal = ({
   const [campaignEditable, setCampaignEditable] = useState(true);
   const attachmentFile = useRef(null);
   const [tagLists, setTagLists] = useState([]);
-  const [saldoSms, setSaldoSms] = useState(null);
 
   /*
-   * Quem responde "esta empresa consegue mandar SMS?" é o SERVIDOR.
+   * Quais canais esta empresa consegue usar, e por que nao.
    *
-   * Esta linha já combinou `enabled && providerReady` — os dois campos da
-   * REVENDA, que foi aposentada em 2026-08-25. Uma empresa com conta
-   * própria (BYOA) e funcionando via o canal como "não contratado",
-   * desabilitado: era o caso da empresa 10, com a Comtele ativa, medido em
-   * 2026-09-01. E `providerReady` responde `true` para o provedor SIMULADO,
-   * que é o valor no ar em produção e não manda nada.
+   * Vem prontos do servidor (`GET /campaigns/channels`). A tela ja tentou
+   * decidir isso sozinha e o resultado foi uma empresa com conta propria de
+   * SMS vendo o canal como "nao contratado".
    */
-  const smsAtivo = Boolean(saldoSms?.podeEnviar);
+  const [canaisDisponiveis, setCanaisDisponiveis] = useState([]);
 
-  /*
-   * O motivo muda o que a pessoa faz em seguida, então ele vai no rótulo do
-   * item desabilitado — "não contratado" mandava procurar um contrato que
-   * não existe mais.
-   */
-  const motivoDoSms = {
-    sem_conta: "conecte uma conta em Administração › SMS",
-    provedor_de_teste: "provedor de teste: nada seria enviado"
-  }[saldoSms?.motivoSms] || "indisponível";
+  /** os canais DESTA campanha, com texto, assunto, template e atraso */
+  const [canais, setCanais] = useState([]);
+
+
 
   useEffect(() => {
     if (!open) return;
     (async () => {
+      /*
+       * UMA chamada, uma resposta. Antes eram duas — o saldo da revenda de SMS
+       * e mais nada —, e era a tela que combinava os campos para decidir se o
+       * canal aparecia. Foi assim que uma empresa com conta propria de SMS
+       * ficou vendo "nao contratado".
+       */
       try {
-        const { data } = await api.get("/sms/balance");
-        setSaldoSms(data);
+        const { data } = await api.get("/campaigns/channels");
+        setCanaisDisponiveis(data.canais || []);
       } catch (err) {
-        setSaldoSms(null);
+        setCanaisDisponiveis([]);
       }
     })();
   }, [open]);
@@ -205,7 +388,13 @@ const CampaignModal = ({
           console.error("Error retrieving tags:", error);
         });
         
-      if (!campaignId) return;
+      if (!campaignId) {
+        // Campanha nova nasce sem canal: a pessoa escolhe. Herdar os do
+        // ultimo que ela abriu mandaria a campanha por um canal que ninguem
+        // marcou.
+        setCanais([]);
+        return;
+      }
 
       api.get(`/campaigns/${campaignId}`).then(({ data }) => {
         setCampaign((prev) => {
@@ -221,6 +410,21 @@ const CampaignModal = ({
 
           return {...prevCampaignData, tagListId: data.tagId || "Nenhuma"};
         });
+
+        /*
+         * Sem isto a tela abriria a campanha sem saber quais canais ela tem, e
+         * um "salvar" gravaria a lista VAZIA por cima dos canais gravados.
+         */
+        setCanais(
+          (data.channels || []).map((c) => ({
+            channel: c.channel,
+            delayMinutes: c.delayMinutes || 0,
+            message: c.message || "",
+            subject: c.subject || "",
+            templateName: c.templateName || "",
+            templateLanguage: c.templateLanguage || "",
+          }))
+        );
       });
     }
   }, [campaignId, open, initialValues, companyId]);
@@ -249,6 +453,42 @@ const CampaignModal = ({
     }
   };
 
+  /** Marca ou desmarca um canal, preservando o que ja foi digitado nele. */
+  const alternarCanal = (channel) => {
+    setCanais((atual) => {
+      if (atual.some((c) => c.channel === channel)) {
+        return atual.filter((c) => c.channel !== channel);
+      }
+
+      /*
+       * O primeiro canal marcado sai na hora; os seguintes ganham uma
+       * sugestao de intervalo. Zero em todos faria os tres sairem no mesmo
+       * minuto, que e exatamente o que nao se quer.
+       */
+      const sugestao = atual.length === 0 ? 0 : atual.length * 60;
+
+      return [
+        ...atual,
+        {
+          channel,
+          delayMinutes: sugestao,
+          message: "",
+          subject: "",
+          templateName: "",
+          templateLanguage: "",
+        },
+      ];
+    });
+  };
+
+  const mudarCanal = (channel, campo) => (e) => {
+    const valor = e.target.value;
+
+    setCanais((atual) =>
+      atual.map((c) => (c.channel === channel ? { ...c, [campo]: valor } : c))
+    );
+  };
+
   const handleSaveCampaign = async (values) => {
     try {
       const dataValues = {};
@@ -259,6 +499,13 @@ const CampaignModal = ({
           dataValues[key] = value === "" ? null : value;
         }
       });
+
+      /*
+       * Os canais vao FORA do Formik: eles sao uma lista de objetos, e o laco
+       * acima transforma "" em null — o que apagaria o texto de um canal que a
+       * pessoa deixou em branco de proposito.
+       */
+      dataValues.channels = canais;
 
       if (campaignId) {
         await api.put(`/campaigns/${campaignId}`, dataValues);
@@ -487,39 +734,67 @@ const CampaignModal = ({
                     {/* Canal antes da conexão de propósito: escolher SMS
                         torna a conexão irrelevante, e perguntar primeiro o que
                         depois some é o que confunde. */}
-                    <FormControl
-                      variant="outlined"
-                      margin="dense"
-                      fullWidth
-                      className={classes.formControl}
-                    >
-                      <InputLabel id="channel-selection-label">Canal</InputLabel>
-                      <Field
-                        as={Select}
-                        label="Canal"
-                        labelId="channel-selection-label"
-                        id="channel"
-                        name="channel"
-                        disabled={!campaignEditable}
-                      >
-                        <MenuItem value="whatsapp">WhatsApp</MenuItem>
-                        <MenuItem value="sms" disabled={!smsAtivo}>
-                          {/*
-                            O saldo NÃO vem para cá.
+                    {/*
+                      CANAIS, no plural.
 
-                            Ele custa uma chamada HTTP ao provedor, e este
-                            modal abre o tempo todo. Pior: o número que
-                            estava aqui era o da revenda (`balance`), que na
-                            conta do cliente não quer dizer nada — a empresa
-                            1 mostrava "saldo: 8" com R$ 0,00 na Dizparos.
-                            Saldo se vê na tela de SMS, que é de onde ele sai.
-                          */}
-                          {smsAtivo
-                            ? `SMS (${saldoSms?.providerName || "conta própria"})`
-                            : `SMS — ${motivoDoSms}`}
-                        </MenuItem>
-                      </Field>
-                    </FormControl>
+                      Era um `Select` de um canal so. A campanha passou a ter
+                      varios, cada um com o proprio texto e a propria hora —
+                      e um texto compartilhado significaria escrever para o
+                      pior deles (o SMS, com 160 caracteres) e mandar isso
+                      nos outros dois.
+
+                      O canal indisponivel aparece com o MOTIVO, nao apenas
+                      cinza: "conecte uma conta" e "provedor de teste" pedem
+                      acoes diferentes.
+                    */}
+                    <div className={classes.blocoDeCanais}>
+                      <Typography variant="subtitle2" className={classes.tituloDeCanais}>
+                        Canais da campanha
+                      </Typography>
+
+                      <FormGroup row>
+                        {canaisDisponiveis.map((c) => {
+                          const marcado = canais.some((x) => x.channel === c.channel);
+
+                          return (
+                            <FormControlLabel
+                              key={c.channel}
+                              control={
+                                <Checkbox
+                                  color="primary"
+                                  checked={marcado}
+                                  disabled={!c.disponivel || !campaignEditable}
+                                  onChange={() => alternarCanal(c.channel)}
+                                />
+                              }
+                              label={
+                                c.disponivel
+                                  ? NOME_DO_CANAL[c.channel]
+                                  : `${NOME_DO_CANAL[c.channel]} — ${c.motivo}`
+                              }
+                            />
+                          );
+                        })}
+                      </FormGroup>
+
+                      {canais.length === 0 && (
+                        <Typography variant="body2" className={classes.avisoDeCanal}>
+                          Escolha ao menos um canal.
+                        </Typography>
+                      )}
+
+                      {canais.map((c) => (
+                        <PainelDoCanal
+                          key={c.channel}
+                          canal={c}
+                          whatsappId={values.whatsappId}
+                          editavel={campaignEditable}
+                          onChange={mudarCanal}
+                          classes={classes}
+                          contactListId={values.contactListId}
+                        />
+                      ))}
+                    </div>
                   </Grid>
                   <Grid xs={12} md={4} item>
                     <FormControl

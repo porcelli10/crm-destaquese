@@ -1,0 +1,71 @@
+import {
+  Table,
+  Column,
+  CreatedAt,
+  UpdatedAt,
+  Model,
+  PrimaryKey,
+  AutoIncrement,
+  ForeignKey,
+  BelongsTo,
+  Default
+} from "sequelize-typescript";
+import Campaign from "./Campaign";
+
+/**
+ * Um canal de uma campanha, com o texto e a hora dele.
+ *
+ * Ver a migration `20260901140000-create-campaign-channels` para o porquê de
+ * ser uma tabela e não colunas em `Campaigns`.
+ */
+@Table({ tableName: "CampaignChannels" })
+class CampaignChannel extends Model<CampaignChannel> {
+  @PrimaryKey
+  @AutoIncrement
+  @Column
+  id: number;
+
+  @ForeignKey(() => Campaign)
+  @Column
+  campaignId: number;
+
+  @BelongsTo(() => Campaign)
+  campaign: Campaign;
+
+  /** `whatsapp` | `sms` | `email` — a lista fechada vive em `canaisDaCampanha` */
+  @Column
+  channel: string;
+
+  /** a ordem na tela; quem manda no horário é o `delayMinutes` */
+  @Default(0)
+  @Column
+  position: number;
+
+  /** minutos depois do INÍCIO da campanha; o primeiro canal é 0 */
+  @Default(0)
+  @Column
+  delayMinutes: number;
+
+  /** texto do SMS, corpo do e-mail; vazio no template do WhatsApp */
+  @Column
+  message: string;
+
+  /** só o e-mail tem */
+  @Column
+  subject: string;
+
+  /** só o WhatsApp oficial tem */
+  @Column
+  templateName: string;
+
+  @Column
+  templateLanguage: string;
+
+  @CreatedAt
+  createdAt: Date;
+
+  @UpdatedAt
+  updatedAt: Date;
+}
+
+export default CampaignChannel;

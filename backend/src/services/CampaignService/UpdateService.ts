@@ -3,6 +3,8 @@ import AppError from "../../errors/AppError";
 import Campaign from "../../models/Campaign";
 import ContactList from "../../models/ContactList";
 import Whatsapp from "../../models/Whatsapp";
+import GravarCanaisService from "./GravarCanaisService";
+import { normalizarCanais } from "../../helpers/canaisDaCampanha";
 
 interface Data {
   id: number | string;
@@ -18,11 +20,17 @@ interface Data {
   message4?: string;
   message5?: string;
   fileListId: number;
-  /** "whatsapp" (padrão) ou "sms" */
+  /** "whatsapp" (padrão), "sms" ou "email" */
   channel?: string;
+  /**
+   * Os canais desta campanha, com o texto e o atraso de cada um.
+   *
+   * Ausente = nao mexe nos canais gravados. Lista vazia = tire todos.
+   */
+  channels?: any[];
 }
 
-const CANAIS = ["whatsapp", "sms"];
+const CANAIS = ["whatsapp", "sms", "email"];
 
 const UpdateService = async (data: Data, companyId: number): Promise<Campaign> => {
   const { id } = data;
@@ -87,6 +95,24 @@ const UpdateService = async (data: Data, companyId: number): Promise<Campaign> =
       }
     }
   }
+
+  const canais = normalizarCanais(data.channels);
+
+  // Ver o CreateService: `channel` vira o primeiro canal, para a lista e os
+  // filtros nao contradizerem o que a campanha faz.
+  if (canais.length) {
+    data.channel = canais[0].channel;
+  }
+
+  /*
+   * Os canais sao gravados ANTES do resto.
+   *
+   * Eles sao a parte que pode ser recusada (falta assunto, falta template),
+   * e a recusa tem de acontecer antes de a campanha mudar de nome ou de
+   * horario — senao metade da edicao entra e a outra metade nao, e a tela
+   * mostra um erro depois de ja ter alterado alguma coisa.
+   */
+  await GravarCanaisService(Number(record.id), data.channels);
 
   await record.update(data);
 

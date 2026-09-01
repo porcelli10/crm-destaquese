@@ -4,6 +4,7 @@ import CampaignShipping from "../../models/CampaignShipping";
 import ContactList from "../../models/ContactList";
 import ContactListItem from "../../models/ContactListItem";
 import Whatsapp from "../../models/Whatsapp";
+import CampaignChannel from "../../models/CampaignChannel";
 
 const ShowService = async (
   id: string | number,
@@ -13,7 +14,10 @@ const ShowService = async (
     include: [
       { model: CampaignShipping },
       { model: ContactList, include: [{ model: ContactListItem }] },
-      { model: Whatsapp, attributes: ["id", "name"] }
+      { model: Whatsapp, attributes: ["id", "name"] },
+      // Sem isto a tela abre a campanha e nao sabe quais canais ela tem: os
+      // campos viriam vazios e um "salvar" apagaria os canais gravados.
+      { model: CampaignChannel }
     ]
   });
 

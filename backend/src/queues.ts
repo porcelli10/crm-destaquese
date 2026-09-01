@@ -15,6 +15,16 @@ import { isEmpty, isNil, isArray } from "lodash";
 import CampaignSetting from "./models/CampaignSetting";
 import CampaignShipping from "./models/CampaignShipping";
 import SendSmsService from "./services/SmsServices/SendSmsService";
+import CampaignChannel from "./models/CampaignChannel";
+import {
+  alcancaContato,
+  atrasoEmMs,
+  CanalDaCampanha
+} from "./helpers/canaisDaCampanha";
+import {
+  enviarEmailDaCampanha,
+  enviarWhatsappDaCampanha
+} from "./services/CampaignService/EnviarPorCanalService";
 import GetWhatsappWbot from "./helpers/GetWhatsappWbot";
 import sequelize from "./database";
 import { getMessageOptions } from "./services/WbotServices/SendWhatsAppMedia";
@@ -446,8 +456,22 @@ async function getCampaign(id) {
           {
             model: ContactListItem,
             as: "contacts",
-            attributes: ["id", "name", "number", "email", "isWhatsappValid"],
-            where: { isWhatsappValid: true }
+            attributes: ["id", "name", "number", "email", "isWhatsappValid"]
+            /*
+             * O `where: { isWhatsappValid: true }` saiu daqui.
+             *
+             * Ele excluia do PUBLICO INTEIRO quem nao tivesse WhatsApp
+             * validado — numa campanha de SMS ou de e-mail isso e um filtro
+             * de outro canal decidindo quem recebe. Pior: o unico contato da
+             * base estava com a coluna `false`, entao qualquer campanha
+             * sairia com zero destinatarios sem nada dizendo por que.
+             *
+             * E a coluna deixou de significar alguma coisa: em canal oficial
+             * o `CheckContactNumber` devolve `exists: true` sem perguntar a
+             * ninguem (nao ha `onWhatsApp` fora do Baileys, e nao ha uma
+             * conexao Baileys nesta operacao). Quem decide se o contato e
+             * alcancavel agora e `alcancaContato`, canal a canal.
+             */
           }
         ]
       },
@@ -460,9 +484,50 @@ async function getCampaign(id) {
         model: CampaignShipping,
         as: "shipping",
         include: [{ model: ContactListItem, as: "contact" }]
+      },
+      {
+        model: CampaignChannel,
+        as: "channels"
       }
     ]
   });
+}
+
+/**
+ * Os canais desta campanha.
+ *
+ * Campanha gravada antes dos canais (ou por uma integracao que so manda
+ * `channel`) cai no formato antigo: um canal so, sem atraso. Assim o caminho
+ * de sempre continua funcionando sem uma linha de migracao de dados.
+ */
+function canaisDaCampanha(campaign): any[] {
+  const gravados = campaign?.channels || [];
+
+  if (gravados.length) {
+    return [...gravados].sort(
+      (a, b) => (a.delayMinutes || 0) - (b.delayMinutes || 0)
+    );
+  }
+
+  return [
+    {
+      channel: campaign?.channel || "whatsapp",
+      delayMinutes: 0,
+      message: null,
+      subject: null,
+      templateName: null,
+      templateLanguage: null
+    }
+  ];
+}
+
+/** A configuracao do canal por onde ESTE envio sai. */
+function canalDoEnvio(campaign, canal: string) {
+  return (
+    canaisDaCampanha(campaign).find(c => c.channel === canal) || {
+      channel: canal
+    }
+  );
 }
 
 async function getContact(id) {
@@ -585,17 +650,38 @@ async function verifyAndFinalizeCampaign(campaign) {
   logger.info("[🚨] - Verificando se o envio de campanhas finalizou");
   const { contacts } = campaign.contactList;
 
-  const count1 = contacts.length;
-  const count2 = await CampaignShipping.count({
+  /*
+   * O ESPERADO e por canal, nao o tamanho da lista.
+   *
+   * Com tres canais, um contato pode render tres envios — ou um so, se ele
+   * tiver telefone e nao tiver e-mail. Comparar com `contacts.length`
+   * finalizaria a campanha no meio, assim que o primeiro canal terminasse.
+   */
+  const esperados = canaisDaCampanha(campaign).reduce(
+    (total, canal) =>
+      total +
+      contacts.filter(c => alcancaContato(canal.channel, c)).length,
+    0
+  );
+
+  /*
+   * Fechou quando nao ha mais o que tentar: entregue OU falhado.
+   *
+   * So o entregue nunca fecharia — bastaria um e-mail invalido numa lista de
+   * mil para a campanha ficar EM_ANDAMENTO para sempre, e com tres canais a
+   * chance disso triplica.
+   */
+  const resolvidos = await CampaignShipping.count({
     where: {
       campaignId: campaign.id,
-      deliveredAt: {
-        [Op.not]: null
-      }
+      [Op.or]: [
+        { deliveredAt: { [Op.not]: null } },
+        { failedAt: { [Op.not]: null } }
+      ]
     }
   });
 
-  if (count1 === count2) {
+  if (esperados > 0 && resolvidos >= esperados) {
     await campaign.update({ status: "FINALIZADA", completedAt: moment() });
   }
 
@@ -628,11 +714,11 @@ async function getCampaignContacts(campaignId: number, batchSize: number = 100, 
   }
 
   // Busca contatos da lista de contatos com paginação
+  // Sem o filtro de `isWhatsappValid` — ver o comentario no `getCampaign`.
   return await ContactListItem.findAll({
     attributes: ['id', 'name', 'number', 'email'],
     where: {
-      contactListId: campaign.contactListId,
-      isWhatsappValid: true
+      contactListId: campaign.contactListId
     },
     limit: batchSize,
     offset: offset
@@ -788,69 +874,86 @@ async function handlePrepareContact(job) {
       return;
     }
 
-    // Verifica se já existe um registro de envio para este contato nesta campanha
-    const existingShipping = await CampaignShipping.findOne({
-      where: {
-        campaignId: campaignId,
-        contactId: contactId
+    /*
+     * UM ENVIO POR CANAL.
+     *
+     * Antes havia uma linha por (campanha, contato) e um `deliveredAt` so.
+     * Numa campanha de tres canais o segundo a rodar encontraria a linha do
+     * primeiro ja entregue e desistiria em silencio — era essa a guarda que
+     * ficava exatamente aqui.
+     *
+     * Contato que o canal NAO alcanca e pulado, nao registrado: gravar um
+     * envio para quem nao tem e-mail encheria o relatorio de falhas que nao
+     * sao falhas, e a campanha nunca chegaria a finalizada.
+     */
+    for (const canal of canaisDaCampanha(campaign)) {
+      if (!alcancaContato(canal.channel, contact)) {
+        logger.info(
+          `[campanha ${campaignId}] contato ${contactId} fora do canal ${canal.channel}: falta o dado de contato`
+        );
+        continue;
       }
-    });
 
-    if (existingShipping && existingShipping.deliveredAt) {
-      logger.info(`[📊] - Contato ${contactId} já foi enviado na campanha ${campaignId}`);
-      return;
-    }
+      const campaignShipping: any = {
+        number: contact.number,
+        contactId,
+        campaignId,
+        channel: canal.channel
+      };
 
-    const campaignShipping: any = {};
-    campaignShipping.number = contact.number;
-    campaignShipping.contactId = contactId;
-    campaignShipping.campaignId = campaignId;
+      /*
+       * O texto e do CANAL. So quando ele nao tem um (campanha de um canal
+       * so, no formato antigo) vale o sorteio entre as mensagens da
+       * campanha, que e o comportamento de sempre.
+       */
+      const doCanal = (canal.message || "").trim();
 
-    const messages = getCampaignValidMessages(campaign);
-    if (messages.length) {
-      const radomIndex = randomValue(0, messages.length);
-      const message = getProcessedMessage(
-        messages[radomIndex],
-        variables,
-        contact
-      );
-      campaignShipping.message = `\u200c ${message}`;
-    }
-
-    const [record, created] = await CampaignShipping.findOrCreate({
-      where: {
-        campaignId: campaignShipping.campaignId,
-        contactId: campaignShipping.contactId
-      },
-      defaults: campaignShipping
-    });
-
-    logger.info(`[🚩] - Registro de envio de campanha para contato criado | contatoId: ${contactId} CampanhaID: ${campaignId}`);
-
-    if (
-      !created &&
-      record.deliveredAt === null
-    ) {
-      record.set(campaignShipping);
-      await record.save();
-    }
-
-    if (
-      record.deliveredAt === null
-    ) {
-      const nextJob = await campaignQueue.add(
-        "DispatchCampaign",
-        {
-          campaignId: campaign.id,
-          campaignShippingId: record.id,
-          contactListItemId: contactId
-        },
-        {
-          delay
+      if (doCanal) {
+        campaignShipping.message = `‌ ${getProcessedMessage(
+          doCanal,
+          variables,
+          contact
+        )}`;
+      } else {
+        const messages = getCampaignValidMessages(campaign);
+        if (messages.length) {
+          const radomIndex = randomValue(0, messages.length);
+          campaignShipping.message = `‌ ${getProcessedMessage(
+            messages[radomIndex],
+            variables,
+            contact
+          )}`;
         }
-      );
+      }
 
-      await record.update({ jobId: nextJob.id });
+      const [record, created] = await CampaignShipping.findOrCreate({
+        where: { campaignId, contactId, channel: canal.channel },
+        defaults: campaignShipping
+      });
+
+      if (!created && record.deliveredAt === null) {
+        record.set(campaignShipping);
+        await record.save();
+      }
+
+      if (record.deliveredAt === null) {
+        /*
+         * O atraso do canal SOMA ao da campanha. E por isso que os tres nao
+         * saem no mesmo minuto: o `delayMinutes` vira o `delay` do job, e
+         * quem segura a mensagem ate a hora e a fila — nao um laco esperando.
+         */
+        const nextJob = await campaignQueue.add(
+          "DispatchCampaign",
+          {
+            campaignId: campaign.id,
+            campaignShippingId: record.id,
+            contactListItemId: contactId
+          },
+          { delay: delay + atrasoEmMs(canal) }
+        );
+
+        await record.update({ jobId: nextJob.id });
+      }
     }
 
     await verifyAndFinalizeCampaign(campaign);
@@ -877,6 +980,113 @@ async function handlePrepareContact(job) {
  * número inválido no meio de uma lista de mil não pode parar os outros. O
  * `SendSmsService` já não lança; o try/catch é para o inesperado.
  */
+/**
+ * Registra que este envio tentou e nao saiu.
+ *
+ * NUNCA lanca: e uma anotacao sobre o que ja aconteceu, e um erro ao anotar
+ * nao pode derrubar o disparo dos outros contatos da fila.
+ */
+async function marcarFalha(campaignShipping: any, motivo?: string) {
+  try {
+    await campaignShipping.update({
+      failedAt: moment(),
+      failureReason: (motivo || "falha desconhecida").slice(0, 500)
+    });
+  } catch (err: any) {
+    logger.warn(`[campanha] falha ao registrar o motivo: ${err.message}`);
+  }
+}
+
+/**
+ * O e-mail de UM contato de campanha.
+ *
+ * O assunto e o texto sao do CANAL, e o texto ja veio processado do preparo
+ * (as variaveis do contato entram la, uma vez, junto com o do SMS). O
+ * assunto e processado aqui porque nao tem onde ser guardado por contato.
+ */
+async function dispararCampanhaEmail(
+  campaignShipping: any,
+  campaign: any,
+  canal: any
+) {
+  const email = campaignShipping.contact?.email;
+
+  if (!email) {
+    logger.warn(
+      `[campanha ${campaign.id}] contato ${campaignShipping.contactId} sem e-mail`
+    );
+    return;
+  }
+
+  try {
+    const resultado = await enviarEmailDaCampanha({
+      companyId: campaign.companyId,
+      email,
+      assunto: getProcessedMessage(canal.subject || campaign.name || "", [], campaignShipping.contact),
+      texto: (campaignShipping.message || "").trim(),
+      campaignId: campaign.id
+    });
+
+    if (resultado.ok) {
+      await campaignShipping.update({ deliveredAt: moment() });
+      logger.info(`[campanha ${campaign.id}] e-mail enviado para ${email}`);
+      return;
+    }
+
+    // Sem `deliveredAt`: nao entregue e nao entregue. Marcar assim mesmo
+    // deixaria a campanha 100% concluida com metade nao enviada.
+    await marcarFalha(campaignShipping, resultado.motivo);
+    logger.warn(
+      `[campanha ${campaign.id}] e-mail NAO enviado para ${email} — ${resultado.motivo}`
+    );
+  } catch (err: any) {
+    Sentry.captureException(err);
+    logger.error(
+      `[campanha ${campaign.id}] erro inesperado no e-mail de ${email} — ${err.message}`
+    );
+  }
+}
+
+/**
+ * O WhatsApp de UM contato de campanha, por TEMPLATE.
+ *
+ * Ver `EnviarPorCanalService` para o porque de cada disparo criar contato e
+ * atendimento — e para o porque de NAO assumir o ticket.
+ */
+async function dispararCampanhaWhatsappOficial(
+  campaignShipping: any,
+  campaign: any,
+  canal: any
+) {
+  try {
+    const resultado = await enviarWhatsappDaCampanha({
+      companyId: campaign.companyId,
+      whatsappId: campaign.whatsappId,
+      numero: campaignShipping.number,
+      templateName: canal.templateName,
+      templateLanguage: canal.templateLanguage
+    });
+
+    if (resultado.ok) {
+      await campaignShipping.update({ deliveredAt: moment() });
+      logger.info(
+        `[campanha ${campaign.id}] template ${canal.templateName} enviado para ${campaignShipping.number}`
+      );
+      return;
+    }
+
+    await marcarFalha(campaignShipping, resultado.motivo);
+    logger.warn(
+      `[campanha ${campaign.id}] template NAO enviado para ${campaignShipping.number} — ${resultado.motivo}`
+    );
+  } catch (err: any) {
+    Sentry.captureException(err);
+    logger.error(
+      `[campanha ${campaign.id}] erro inesperado no WhatsApp de ${campaignShipping.number} — ${err.message}`
+    );
+  }
+}
+
 async function dispararCampanhaSms(campaignShippingId: number, campaign: any) {
   const campaignShipping = await CampaignShipping.findByPk(campaignShippingId, {
     include: [{ model: ContactListItem, as: "contact" }]
@@ -903,7 +1113,12 @@ async function dispararCampanhaSms(campaignShippingId: number, campaign: any) {
       );
     } else {
       // Sem `deliveredAt`: não entregue é não entregue. Marcar assim mesmo
-      // deixaria a campanha "100% concluída" com metade não enviada.
+      // deixaria a campanha "100% concluída" com metade não enviada. O que
+      // fica registrado é a FALHA, para o contador poder fechar.
+      await marcarFalha(
+        campaignShipping,
+        `${resultado.motivo}${resultado.detalhe ? ` (${resultado.detalhe})` : ""}`
+      );
       logger.warn(
         `[sms] campanha ${campaign.id}: ${campaignShipping.number} NÃO enviado — ${resultado.motivo}${
           resultado.detalhe ? ` (${resultado.detalhe})` : ""
@@ -935,8 +1150,54 @@ async function handleDispatchCampaign(job) {
     // aplica. Não há wbot, não há mídia, não há lista de arquivos — e o
     // `GetWhatsappWbot` logo abaixo derrubaria o disparo com "Wbot não
     // encontrado" antes mesmo de chegar no envio.
-    if (campaign.channel === "sms") {
+    const campaignShipping = await CampaignShipping.findByPk(
+      campaignShippingId,
+      {
+        include: [{ model: ContactListItem, as: "contact" }]
+      }
+    );
+
+    if (!campaignShipping) {
+      logger.error(
+        `[campanha ${campaignId}] envio ${campaignShippingId} nao encontrado`
+      );
+      return;
+    }
+
+    /*
+     * QUEM DECIDE O CAMINHO E O CANAL DO ENVIO, nao o da campanha.
+     *
+     * Com varios canais a campanha nao tem mais um canal so — e era
+     * `campaign.channel` que esta linha lia. O envio carrega o dele desde o
+     * preparo, e e ele que manda.
+     */
+    const canalDoEnvioAtual = campaignShipping.channel || campaign.channel || "whatsapp";
+    const configDoCanal = canalDoEnvio(campaign, canalDoEnvioAtual);
+
+    if (canalDoEnvioAtual === "sms") {
       await dispararCampanhaSms(campaignShippingId, campaign);
+      return;
+    }
+
+    if (canalDoEnvioAtual === "email") {
+      await dispararCampanhaEmail(campaignShipping, campaign, configDoCanal);
+      return;
+    }
+
+    /*
+     * WhatsApp em conexao OFICIAL sai por template, e nao pelo wbot.
+     *
+     * O caminho abaixo e Baileys puro (`GetWhatsappWbot` + `sendMessage`) e
+     * nao existe uma conexao Baileys nesta operacao: as 21 sao `official`.
+     * Ate aqui a campanha de WhatsApp logava `Wbot nao encontrado` e o
+     * `deliveredAt` ficava nulo para sempre — parecia que nada acontecia.
+     */
+    if (configDoCanal.templateName) {
+      await dispararCampanhaWhatsappOficial(
+        campaignShipping,
+        campaign,
+        configDoCanal
+      );
       return;
     }
 
@@ -959,17 +1220,6 @@ async function handleDispatchCampaign(job) {
 
     logger.info(`[🚩] - Disparando campanha | CampaignShippingId: ${campaignShippingId} CampanhaID: ${campaignId}`);
 
-    const campaignShipping = await CampaignShipping.findByPk(
-      campaignShippingId,
-      {
-        include: [{ model: ContactListItem, as: "contact" }]
-      }
-    );
-
-    if (!campaignShipping) {
-      logger.error(`[🚨] - CampaignShipping ${campaignShippingId} não encontrado`);
-      return;
-    }
 
     const chatId = `${campaignShipping.number}@s.whatsapp.net`;
 

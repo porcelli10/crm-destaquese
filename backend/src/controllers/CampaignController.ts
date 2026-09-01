@@ -29,6 +29,8 @@ type IndexQuery = {
   companyId: string | number;
 };
 
+import CanaisDisponiveisService from "../services/CampaignService/CanaisDisponiveisService";
+
 type StoreData = {
   name: string;
   status: string;
@@ -37,6 +39,8 @@ type StoreData = {
   contactListId: number;
   tagListId: number | string;
   fileListId: number;
+  /** os canais da campanha; quem valida e grava e o GravarCanaisService */
+  channels?: any[];
 };
 
 type FindParams = {
@@ -371,3 +375,19 @@ export async function createContactListFromTagAndContactList(tagId: number, cont
     throw error;
   }
 }
+
+/**
+ * GET /campaigns/channels
+ *
+ * Quais canais esta empresa consegue usar. Nao e admin de proposito: quem
+ * monta campanha nao e necessariamente quem conecta as contas, e sem isto o
+ * atendente veria os tres canais cinzas sem saber por que.
+ */
+export const channels = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  const { companyId } = req.user;
+
+  return res.json({ canais: await CanaisDisponiveisService(companyId) });
+};

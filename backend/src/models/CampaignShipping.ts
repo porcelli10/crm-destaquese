@@ -25,6 +25,15 @@ class CampaignShipping extends Model<CampaignShipping> {
   @Column
   number: string;
 
+  /**
+   * Por qual canal este envio sai.
+   *
+   * Uma linha por (campanha, contato, CANAL): sem ela o segundo canal a rodar
+   * encontraria o envio do primeiro ja entregue e desistiria calado.
+   */
+  @Column
+  channel: string;
+
   @Column
   message: string;
 
@@ -38,6 +47,19 @@ class CampaignShipping extends Model<CampaignShipping> {
 
   @Column
   deliveredAt: Date;
+
+  /**
+   * Tentou e nao saiu.
+   *
+   * Sem isto, `deliveredAt` nulo quer dizer duas coisas — ainda vai sair, e
+   * ja falhou — e a campanha nunca fecha o contador.
+   */
+  @Column
+  failedAt: Date;
+
+  /** o motivo, em portugues, do jeito que o canal explicou */
+  @Column
+  failureReason: string;
 
   @CreatedAt
   createdAt: Date;

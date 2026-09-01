@@ -3,6 +3,8 @@ import AppError from "../../errors/AppError";
 import Campaign from "../../models/Campaign";
 import ContactList from "../../models/ContactList";
 import Whatsapp from "../../models/Whatsapp";
+import GravarCanaisService from "./GravarCanaisService";
+import { normalizarCanais } from "../../helpers/canaisDaCampanha";
 
 interface Data {
   name: string;
@@ -17,11 +19,17 @@ interface Data {
   message4?: string;
   message5?: string;
   fileListId: number;
-  /** "whatsapp" (padrão) ou "sms" */
+  /** "whatsapp" (padrão), "sms" ou "email" */
   channel?: string;
+  /**
+   * Os canais desta campanha, com o texto e o atraso de cada um.
+   *
+   * Ausente = nao mexe nos canais gravados. Lista vazia = tire todos.
+   */
+  channels?: any[];
 }
 
-const CANAIS = ["whatsapp", "sms"];
+const CANAIS = ["whatsapp", "sms", "email"];
 
 const CreateService = async (data: Data): Promise<Campaign> => {
   const { name } = data;
@@ -49,7 +57,23 @@ const CreateService = async (data: Data): Promise<Campaign> => {
     data.status = "PROGRAMADA";
   }
 
+  /*
+   * `channel` continua existindo e passa a ser o PRIMEIRO canal.
+   *
+   * Ele nao manda mais em nada no disparo — quem manda e o canal do envio
+   * —, mas a lista de campanhas, os filtros e qualquer integracao antiga
+   * ainda leem essa coluna. Deixa-la com o valor de outro canal faria a
+   * tela dizer uma coisa e a campanha fazer outra.
+   */
+  const canais = normalizarCanais(data.channels);
+
+  if (canais.length) {
+    data.channel = canais[0].channel;
+  }
+
   const record = await Campaign.create(data);
+
+  await GravarCanaisService(record.id, data.channels);
 
   await record.reload({
     include: [

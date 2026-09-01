@@ -11,6 +11,7 @@ import {
   HasMany
 } from "sequelize-typescript";
 import CampaignShipping from "./CampaignShipping";
+import CampaignChannel from "./CampaignChannel";
 import Company from "./Company";
 import ContactList from "./ContactList";
 import Whatsapp from "./Whatsapp";
@@ -110,6 +111,10 @@ class Campaign extends Model<Campaign> {
 
   @HasMany(() => CampaignShipping)
   shipping: CampaignShipping[];
+
+  /** os canais desta campanha, com o texto e a hora de cada um */
+  @HasMany(() => CampaignChannel)
+  channels: CampaignChannel[];
 }
 
 export default Campaign;

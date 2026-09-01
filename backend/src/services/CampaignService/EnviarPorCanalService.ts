@@ -1,0 +1,155 @@
+import Whatsapp from "../../models/Whatsapp";
+import CreateOrUpdateContactService from "../ContactServices/CreateOrUpdateContactService";
+import FindOrCreateTicketService from "../TicketServices/FindOrCreateTicketService";
+import ShowTicketService from "../TicketServices/ShowTicketService";
+import EnviarTemplatePeloCanal, {
+  CANAIS_COM_TEMPLATE
+} from "../TemplateServices/EnviarTemplatePeloCanal";
+import SendEmailService from "../EmailServices/SendEmailService";
+import numeroDeDestino from "../../helpers/numeroDeDestinoDoTemplate";
+import { logger } from "../../utils/logger";
+
+export interface ResultadoDoCanal {
+  ok: boolean;
+  /** aparece no log e, quando dá, na tela — nunca um código cru */
+  motivo?: string;
+}
+
+/**
+ * O disparo de UM contato, por UM canal de campanha.
+ *
+ * Mora num serviço e não dentro de `queues.ts` porque aquele arquivo importa
+ * o sistema inteiro: uma regra escrita lá não tem como ser exercitada sem
+ * subir Redis, Sequelize e socket. O SMS continua no `dispararCampanhaSms` da
+ * fila, que já existia e é uma chamada só.
+ *
+ * **Nenhuma das duas lança.** Quem chama percorre uma lista de milhares: um
+ * e-mail inválido no meio não pode derrubar os outros novecentos e noventa e
+ * nove. O erro vira `{ ok: false, motivo }`, que o disparador registra.
+ */
+
+/**
+ * WhatsApp de campanha só sai por TEMPLATE, e isso não é escolha nossa.
+ *
+ * Campanha de marketing é a loja falando primeiro com quem não escreveu — a
+ * janela de 24h está fechada por definição, e fora dela a Meta aceita apenas
+ * template aprovado na WABA daquele cliente.
+ *
+ * ## Cada disparo cria contato e atendimento, e isso é o certo
+ *
+ * Mandar WhatsApp para mil pessoas cria mil conversas: a resposta delas
+ * precisa cair em algum lugar. É o mesmo caminho do botão "Template" do
+ * painel (`sendTo`), de propósito — duas formas de mandar template
+ * divergiriam justamente no que é silencioso.
+ *
+ * O que NÃO se copia de lá é o `AssumirTicketAoEnviarTemplateService`: não há
+ * pessoa por trás de uma campanha, e assumir jogaria mil cards na aba Equipe
+ * de alguém que não fez nada.
+ */
+export const enviarWhatsappDaCampanha = async ({
+  companyId,
+  whatsappId,
+  numero,
+  templateName,
+  templateLanguage
+}: {
+  companyId: number;
+  whatsappId: number;
+  numero: string;
+  templateName: string;
+  templateLanguage?: string | null;
+}): Promise<ResultadoDoCanal> => {
+  try {
+    if (!templateName) {
+      return { ok: false, motivo: "canal sem template configurado" };
+    }
+
+    const whatsapp = await Whatsapp.findByPk(whatsappId);
+
+    if (!whatsapp || whatsapp.companyId !== companyId) {
+      return { ok: false, motivo: "conexão não encontrada nesta empresa" };
+    }
+
+    if (!CANAIS_COM_TEMPLATE.includes(whatsapp.channel)) {
+      return {
+        ok: false,
+        motivo: `a conexão ${whatsapp.name} não envia template`
+      };
+    }
+
+    /*
+     * A mesma régua do disparo avulso: número incompleto é RECUSADO em vez de
+     * adivinhado. A Meta entrega mesmo sem o DDD e o webhook devolve o número
+     * completo, então o contato nasceria duplicado e a conversa racharia em
+     * duas — o defeito que custou 137 fusões à mão em 31/08.
+     */
+    const limpo = numeroDeDestino(numero);
+
+    const contact = await CreateOrUpdateContactService({
+      name: limpo,
+      number: limpo,
+      isGroup: false,
+      companyId,
+      whatsappId: whatsapp.id
+    });
+
+    const ticketBase = await FindOrCreateTicketService(
+      contact,
+      whatsapp.id,
+      0,
+      companyId
+    );
+
+    const ticket = await ShowTicketService(ticketBase.id, companyId);
+
+    await EnviarTemplatePeloCanal({
+      ticket,
+      templateName,
+      languageCode: templateLanguage || "pt_BR"
+    });
+
+    return { ok: true };
+  } catch (err: any) {
+    return { ok: false, motivo: err.message };
+  }
+};
+
+/**
+ * E-mail de campanha.
+ *
+ * Passa pelo `SendEmailService` de sempre, que já resolve a conta da empresa
+ * (BYOA), o descadastro e o cabeçalho `List-Unsubscribe`. **O rodapé de
+ * descadastro fica LIGADO** — o padrão do serviço —, e aqui isso importa mais
+ * do que na cobrança: sem ele o único botão que o destinatário tem é o de
+ * spam, e essa marcação derruba a entrega do domínio inteiro da loja.
+ */
+export const enviarEmailDaCampanha = async ({
+  companyId,
+  email,
+  assunto,
+  texto,
+  campaignId
+}: {
+  companyId: number;
+  email: string;
+  assunto: string;
+  texto: string;
+  campaignId: number;
+}): Promise<ResultadoDoCanal> => {
+  try {
+    const r = await SendEmailService({
+      companyId,
+      para: email,
+      assunto,
+      texto,
+      origem: `campanha-${campaignId}`
+    });
+
+    if (r.ok) return { ok: true };
+
+    return { ok: false, motivo: r.detalhe || r.motivo || "recusado" };
+  } catch (err: any) {
+    logger.error(`[campanha] erro inesperado no e-mail: ${err.message}`);
+    return { ok: false, motivo: err.message };
+  }
+};
