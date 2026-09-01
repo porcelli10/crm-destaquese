@@ -27,6 +27,7 @@ import CampaignSetting from "../models/CampaignSetting";
 import Baileys from "../models/Baileys";
 import CampaignShipping from "../models/CampaignShipping";
 import CampaignChannel from "../models/CampaignChannel";
+import MaposIntegration from "../models/MaposIntegration";
 import Announcement from "../models/Announcement";
 import Chat from "../models/Chat";
 import ChatUser from "../models/ChatUser";
@@ -116,6 +117,7 @@ const models = [
   Baileys,
   CampaignShipping,
   CampaignChannel,
+  MaposIntegration,
   Announcement,
   Chat,
   ChatUser,

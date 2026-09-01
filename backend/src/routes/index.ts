@@ -49,6 +49,7 @@ import publicServiceOrderRoutes from "./publicServiceOrderRoutes";
 import publicLeadOriginRoutes from "./publicLeadOriginRoutes";
 import publicRouletteRoutes from "./publicRouletteRoutes";
 import productRoutes from "./productRoutes";
+import maposRoutes from "./maposRoutes";
 import financialRoutes from "./financialRoutes";
 import purchaseRoutes from "./purchaseRoutes";
 import reportRoutes from "./reportRoutes";
@@ -140,6 +141,7 @@ routes.use(publicRouletteRoutes);
 
 // Estoque: catálogo de produtos/peças e o razão de movimentos
 routes.use(productRoutes);
+routes.use(maposRoutes);
 
 // Compras e fornecedores (entrada de mercadoria + custo médio)
 routes.use(purchaseRoutes);

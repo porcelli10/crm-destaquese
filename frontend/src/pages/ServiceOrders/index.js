@@ -29,6 +29,7 @@ import PictureAsPdfIcon from "@material-ui/icons/PictureAsPdf";
 import SendIcon from "@material-ui/icons/Send";
 import NotificationsActiveIcon from "@material-ui/icons/NotificationsActive";
 import ImageOutlinedIcon from "@material-ui/icons/ImageOutlined";
+import LinkOutlinedIcon from "@material-ui/icons/LinkOutlined";
 
 import MainContainer from "../../components/MainContainer";
 import ServiceOrderBoard from "../../components/ServiceOrderBoard";
@@ -47,6 +48,7 @@ import ConfirmationModal from "../../components/ConfirmationModal";
 import ServiceOrderModal from "../../components/ServiceOrderModal";
 import ServiceOrderNotificationsModal from "../../components/ServiceOrderNotificationsModal";
 import ServiceOrderLogoModal from "../../components/ServiceOrderLogoModal";
+import MaposIntegrationModal from "../../components/MaposIntegrationModal";
 
 import api from "../../services/api";
 import toastError from "../../errors/toastError";
@@ -145,6 +147,7 @@ const ServiceOrders = () => {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [logoOpen, setLogoOpen] = useState(false);
+  const [inforosOpen, setInforosOpen] = useState(false);
 
   /*
    * Lista ou quadro. A escolha fica no navegador: quem trabalha no quadro o dia
@@ -284,6 +287,11 @@ const ServiceOrders = () => {
         onClose={() => setNotificationsOpen(false)}
       />
 
+      <MaposIntegrationModal
+        open={inforosOpen}
+        onClose={() => setInforosOpen(false)}
+      />
+
       <ServiceOrderLogoModal
         open={logoOpen}
         onClose={() => setLogoOpen(false)}
@@ -370,6 +378,20 @@ const ServiceOrders = () => {
                 onClick={() => setLogoOpen(true)}
               >
                 Logo
+              </Button>
+            </Tooltip>
+          )}
+          {/* A conexao vale para a empresa toda e guarda a senha do sistema
+              da loja: so admin. Mesma regua de Avisos e Logo. */}
+          {user.profile === "admin" && (
+            <Tooltip title="Deixa o agente de IA responder o status da O.S. quando o cliente informar o número">
+              <Button
+                variant="outlined"
+                color="primary"
+                startIcon={<LinkOutlinedIcon />}
+                onClick={() => setInforosOpen(true)}
+              >
+                InforOS
               </Button>
             </Tooltip>
           )}
