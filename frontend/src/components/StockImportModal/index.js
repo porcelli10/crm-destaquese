@@ -110,8 +110,20 @@ const Resumo = ({ resumo, classes }) => {
     ["Sem código (pulados)", resumo.semCodigo],
     ["Sem quantidade (saldo não tocado)", resumo.semQuantidade],
     ["Existem aqui e não vieram", resumo.naoVieram],
+    ["Removidos do catálogo", resumo.removidos],
     ["Falhas", resumo.falhas?.length || 0],
   ];
+
+  /*
+   * A lista dos que saíram, com CÓDIGO e nome.
+   *
+   * O número sozinho não é acionável — "7 produtos" não diz se são peças
+   * descontinuadas ou meio catálogo sumindo por um filtro errado. E como a
+   * remoção não tem desfazer (o razão do produto vai junto), esta é a única
+   * chance de o lojista ver o que saiu.
+   */
+  const ausentes = resumo.ausentes || [];
+  const emCompra = resumo.emCompra || [];
 
   return (
     <>
@@ -137,11 +149,35 @@ const Resumo = ({ resumo, classes }) => {
         </TableBody>
       </Table>
 
-      {resumo.naoVieram > 0 && (
+      {resumo.removidos > 0 && (
         <div className={classes.aviso}>
-          {resumo.naoVieram} produto(s) do seu catálogo não vieram nesta carga.
-          Nada foi desativado — confira se o filtro da origem está certo antes
-          de mexer neles.
+          {resumo.removidos} produto(s) saíram do catálogo por não virem nesta
+          carga. O histórico de estoque deles foi junto e isso não tem desfazer
+          — se algum foi só desativado na origem, cadastre de novo.
+        </div>
+      )}
+
+      {resumo.remocaoBloqueada && resumo.naoVieram > 0 && (
+        <div className={classes.erro}>
+          Nada foi removido: {resumo.remocaoBloqueada}
+        </div>
+      )}
+
+      {emCompra.length > 0 && (
+        <div className={classes.aviso}>
+          {emCompra.length} produto(s) não vieram na carga e <b>não</b> foram
+          removidos por estarem em uma compra — apagá-los tiraria a linha da
+          nota e o total dela deixaria de bater:{" "}
+          {emCompra.map((p) => p.sku || p.name).join(", ")}
+        </div>
+      )}
+
+      {ausentes.length > 0 && (
+        <div className={classes.aviso}>
+          <b>Fora da carga:</b>{" "}
+          {ausentes.map((p) => `${p.sku} — ${p.name}`).join(" · ")}
+          {resumo.naoVieram > ausentes.length &&
+            ` (e mais ${resumo.naoVieram - ausentes.length})`}
         </div>
       )}
 

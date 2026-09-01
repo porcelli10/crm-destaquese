@@ -7,6 +7,10 @@ jest.mock("../ProductServices", () => ({
   __esModule: true,
   createProduct: jest.fn()
 }));
+jest.mock("../RemoverProdutosService", () => ({
+  __esModule: true,
+  default: jest.fn()
+}));
 jest.mock("../../../utils/logger", () => ({
   logger: { warn: jest.fn(), info: jest.fn(), error: jest.fn(), debug: jest.fn() }
 }));
@@ -14,6 +18,7 @@ jest.mock("../../../utils/logger", () => ({
 import Product from "../../../models/Product";
 import MoveStockService from "../MoveStockService";
 import { createProduct } from "../ProductServices";
+import RemoverProdutosService from "../RemoverProdutosService";
 import SincronizarEstoqueService from "../SincronizarEstoqueService";
 import { ProdutoExterno } from "../produtoExterno";
 
@@ -49,9 +54,26 @@ const existente = (parcial: any) => ({
   ...parcial
 });
 
+/**
+ * Um catálogo de `n` produtos, códigos A1..An.
+ *
+ * A remoção só age quando os ausentes são no máximo 20% do catálogo, então
+ * testá-la exige um catálogo com tamanho — com 2 produtos e 1 sumido a trava
+ * de proporção dispara, e é isso que o teste de segurança abaixo prova.
+ */
+const catalogoDe = (n: number) =>
+  Array.from({ length: n }, (_, i) =>
+    existente({ id: i + 1, sku: `A${i + 1}`, name: `PECA ${i + 1}` })
+  );
+
 beforeEach(() => {
   jest.clearAllMocks();
   mock(Product.findAll).mockResolvedValue([]);
+  mock(RemoverProdutosService).mockResolvedValue({
+    apagados: 1,
+    bloqueados: [],
+    naoEncontrados: 0
+  });
   mock(MoveStockService).mockResolvedValue({ ok: true, movement: { id: 1 } });
   mock(createProduct).mockImplementation(async (dados: any) => ({
     id: 99,
@@ -212,22 +234,176 @@ describe("SincronizarEstoqueService", () => {
     expect(resumo.atualizados).toBe(0);
   });
 
-  it("conta o que existe aqui e não veio, sem desativar nada", async () => {
-    /*
-     * Desativar em massa é o estrago que uma paginação incompleta causaria:
-     * o agente de IA passaria a responder "não temos" para a loja inteira.
-     */
-    const sumido = existente({ id: 2, sku: "B2" });
-    mock(Product.findAll).mockResolvedValue([existente({}), sumido]);
+  /*
+   * Decisão do Fabio em 2026-09-01: a origem é a verdade, e produto fora da
+   * carga sai do catálogo. O caso real eram 7 peças descontinuadas na empresa
+   * 33 (2.379 no catálogo, 2.372 na carga).
+   */
+  it("REMOVE do catálogo o que existe aqui e não veio na carga", async () => {
+    const catalogo = catalogoDe(10);
+    mock(Product.findAll).mockResolvedValue(catalogo);
 
+    // Chegam 9 dos 10: o A10 saiu da origem.
     const resumo = await SincronizarEstoqueService({
       companyId: COMPANY,
-      origem: "minhalojaconectada",
-      itens: [externo({ codigo: "A1", nome: "X", quantidade: 1 })]
+      origem: "nex",
+      itens: catalogo
+        .slice(0, 9)
+        .map(p => externo({ codigo: p.sku, nome: p.name, quantidade: 1 }))
     });
 
     expect(resumo.naoVieram).toBe(1);
-    expect(sumido.update).not.toHaveBeenCalled();
+    expect(resumo.removidos).toBe(1);
+    expect(resumo.remocaoBloqueada).toBeNull();
+    expect(mock(RemoverProdutosService)).toHaveBeenCalledWith({
+      ids: [10],
+      companyId: COMPANY
+    });
+  });
+
+  /*
+   * O número sozinho não é acionável, e a remoção não tem desfazer: o razão do
+   * produto vai junto (`StockMovements` é CASCADE). A lista é a única chance de
+   * o lojista ver o que saiu.
+   */
+  it("diz QUAIS não vieram, com código e nome", async () => {
+    const catalogo = catalogoDe(10);
+    mock(Product.findAll).mockResolvedValue(catalogo);
+
+    const resumo = await SincronizarEstoqueService({
+      companyId: COMPANY,
+      origem: "nex",
+      itens: catalogo
+        .slice(0, 9)
+        .map(p => externo({ codigo: p.sku, nome: p.name, quantidade: 1 }))
+    });
+
+    expect(resumo.ausentes).toEqual([{ sku: "A10", name: "PECA 10" }]);
+  });
+
+  /*
+   * A trava que a decisão NÃO removeu: um filtro errado ou uma página perdida
+   * devolvem "faltou tudo", e a mesma regra apagaria o catálogo da loja. Uma
+   * página do Nex são 500 itens — 21% de um catálogo de 2.379.
+   */
+  it("NÃO remove quando falta mais de 20% do catálogo", async () => {
+    const catalogo = catalogoDe(10);
+    mock(Product.findAll).mockResolvedValue(catalogo);
+
+    const resumo = await SincronizarEstoqueService({
+      companyId: COMPANY,
+      origem: "nex",
+      itens: catalogo
+        .slice(0, 5)
+        .map(p => externo({ codigo: p.sku, nome: p.name, quantidade: 1 }))
+    });
+
+    expect(resumo.naoVieram).toBe(5);
+    expect(resumo.removidos).toBe(0);
+    expect(resumo.remocaoBloqueada).toMatch(/50%/);
+    expect(mock(RemoverProdutosService)).not.toHaveBeenCalled();
+  });
+
+  /* Carga vazia é o "filtro errado" na forma mais pura: tudo fica ausente. */
+  it("NÃO remove quando a carga veio vazia", async () => {
+    mock(Product.findAll).mockResolvedValue(catalogoDe(10));
+
+    const resumo = await SincronizarEstoqueService({
+      companyId: COMPANY,
+      origem: "nex",
+      itens: []
+    });
+
+    expect(resumo.naoVieram).toBe(10);
+    expect(resumo.removidos).toBe(0);
+    expect(resumo.remocaoBloqueada).toMatch(/vazia/);
+    expect(mock(RemoverProdutosService)).not.toHaveBeenCalled();
+  });
+
+  it("simulação não remove nada", async () => {
+    const catalogo = catalogoDe(10);
+    mock(Product.findAll).mockResolvedValue(catalogo);
+
+    const resumo = await SincronizarEstoqueService({
+      companyId: COMPANY,
+      origem: "nex",
+      simular: true,
+      itens: catalogo
+        .slice(0, 9)
+        .map(p => externo({ codigo: p.sku, nome: p.name, quantidade: 1 }))
+    });
+
+    expect(resumo.naoVieram).toBe(1);
+    expect(resumo.removidos).toBe(0);
+    expect(mock(RemoverProdutosService)).not.toHaveBeenCalled();
+  });
+
+  /*
+   * `PurchaseItems.productId` é CASCADE: apagar o produto tiraria a linha da
+   * nota e o total da compra deixaria de bater com a soma dos itens. Quem
+   * barra é o `RemoverProdutosService`, e o resumo precisa DIZER — senão o
+   * lojista vê "não veio" e "não removido" sem saber por quê.
+   */
+  it("mostra o que ficou por estar em uma compra", async () => {
+    const catalogo = catalogoDe(10);
+    mock(Product.findAll).mockResolvedValue(catalogo);
+    mock(RemoverProdutosService).mockResolvedValue({
+      apagados: 0,
+      bloqueados: [{ id: 10, name: "PECA 10", motivo: "em_compra" }],
+      naoEncontrados: 0
+    });
+
+    const resumo = await SincronizarEstoqueService({
+      companyId: COMPANY,
+      origem: "nex",
+      itens: catalogo
+        .slice(0, 9)
+        .map(p => externo({ codigo: p.sku, nome: p.name, quantidade: 1 }))
+    });
+
+    expect(resumo.removidos).toBe(0);
+    expect(resumo.emCompra).toEqual([{ sku: "A10", name: "PECA 10" }]);
+  });
+
+  /*
+   * A planilha é um envio PARCIAL por natureza — vinte linhas para corrigir
+   * preço. "Não veio" ali quer dizer "não estava no arquivo", não "não existe".
+   * A trava de proporção barraria a maioria por acidente, mas uma planilha com
+   * 90% do catálogo passaria e apagaria os outros 10%.
+   */
+  it("planilha NUNCA remove, mesmo cobrindo quase todo o catálogo", async () => {
+    const catalogo = catalogoDe(10);
+    mock(Product.findAll).mockResolvedValue(catalogo);
+
+    const resumo = await SincronizarEstoqueService({
+      companyId: COMPANY,
+      origem: "planilha",
+      itens: catalogo
+        .slice(0, 9)
+        .map(p => externo({ codigo: p.sku, nome: p.name, quantidade: 1 }))
+    });
+
+    expect(resumo.naoVieram).toBe(1);
+    expect(resumo.removidos).toBe(0);
+    expect(resumo.remocaoBloqueada).toMatch(/planilha/);
+    expect(mock(RemoverProdutosService)).not.toHaveBeenCalled();
+  });
+
+  /* Nada ausente não chama a remoção — nem para apagar zero produtos. */
+  it("não chama a remoção quando a carga cobre o catálogo inteiro", async () => {
+    const catalogo = catalogoDe(3);
+    mock(Product.findAll).mockResolvedValue(catalogo);
+
+    const resumo = await SincronizarEstoqueService({
+      companyId: COMPANY,
+      origem: "nex",
+      itens: catalogo.map(p =>
+        externo({ codigo: p.sku, nome: p.name, quantidade: 1 })
+      )
+    });
+
+    expect(resumo.naoVieram).toBe(0);
+    expect(mock(RemoverProdutosService)).not.toHaveBeenCalled();
   });
 
   it("serviço não recebe movimento de saldo", async () => {
