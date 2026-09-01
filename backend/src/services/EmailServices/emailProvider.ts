@@ -90,7 +90,86 @@ export interface ProvedorEmail {
  * provedor é uma entrada aqui + uma classe abaixo; a tela e a validação leem
  * daqui e não precisam saber quantos provedores existem.
  */
+/**
+ * O que o preset do Gmail preenche por baixo.
+ *
+ * Mora no SERVIDOR, e não no formulário: regra que vive só no navegador não é
+ * regra — bastaria uma aba com bundle antigo para gravar uma integração
+ * "gmail" sem servidor, e ela falharia na conexão sem dizer por quê.
+ *
+ * **587 com STARTTLS, e não 465** — provado contra o Google em 2026-09-01, de
+ * dentro do container de produção: as três portas (587, 465 e 25) abrem a
+ * partir da VPS e a autenticação passa na 587, que é o caminho exato que este
+ * preset toma.
+ *
+ * A medição pegou de passagem uma armadilha que não é do CRM e vai confundir
+ * quem for diagnosticar: **na máquina do escritório a 587 levou ECONNRESET
+ * reprodutível, com a 465 abrindo normalmente** — provedor ou antivírus
+ * fechando a porta de submissão, o que é comum em rede doméstica. Não afeta o
+ * envio, que sai sempre do servidor; afeta quem testar a mesma credencial do
+ * próprio computador e concluir que a senha está errada.
+ *
+ * **A senha de app com os espaços que o Google mostra é ACEITA** — testadas as
+ * duas grafias, com e sem espaço, e as duas autenticam. Não há por que tirar
+ * os espaços do meio: o `.trim()` da gravação já cobre a sobra de um colar
+ * desastrado, e um `replace` a mais inventaria uma regra que o Google não tem.
+ */
+export const PRESET_GMAIL = {
+  host: "smtp.gmail.com",
+  port: 587,
+  secure: false
+};
+
 export const PROVEDORES_DE_EMAIL = [
+  {
+    key: "gmail",
+    label: "Gmail / Google Workspace (o mais simples)",
+    /**
+     * Primeiro na lista, e é um PRESET do SMTP — não um provedor novo. A
+     * classe é a mesma (`ProvedorSmtp`); o que muda é que servidor, porta e
+     * segurança saem do `PRESET_GMAIL` em vez de serem digitados. São três
+     * campos que ninguém sabe de cabeça e que, errados, produzem um erro de
+     * handshake que não diz o que fazer.
+     *
+     * Ele existe porque a maioria das lojas daqui usa Gmail, e porque um
+     * endereço `@gmail.com` **só pode ser enviado pelos servidores do
+     * Google**: é o SPF do gmail.com que decide isso, e ele não autoriza nem
+     * o Resend nem o SMTP da hospedagem. As duas integrações que existiam em
+     * 2026-08-31 estavam exatamente nesse beco — Resend com remetente
+     * `@gmail.com`, recusado por domínio não verificado.
+     *
+     * ## Por que ele NÃO pede o remetente
+     *
+     * O Gmail reescreve o `From` que não bate com a conta autenticada. Um
+     * campo "enviar como" aqui aceitaria `financeiro@sualoja.com.br`,
+     * gravaria sem reclamar, e o cliente receberia do `@gmail.com` mesmo
+     * assim — a loja acreditando ter mandado de outro endereço. Sem o campo,
+     * o remetente é o próprio usuário, que é o único que o Google honra.
+     *
+     * Quem tem alias configurado no "Enviar e-mail como" do Gmail continua
+     * atendido pelo SMTP genérico, que oferece o campo.
+     */
+    campos: ["usuario", "credencial"],
+    site: "https://myaccount.google.com/apppasswords",
+    ondeAchar:
+      "Na conta Google: ligue a verificação em duas etapas, depois vá em " +
+      "myaccount.google.com/apppasswords, crie uma senha de app e copie os " +
+      "16 caracteres.",
+    /**
+     * As quatro que viram chamado, e a ordem é a do estrago.
+     *
+     * A segunda é a que trava todo mundo: sem a verificação em duas etapas o
+     * menu de senhas de app **não existe** na conta, e a pessoa procura por
+     * uma tela que não está lá.
+     */
+    dicas: [
+      "A senha da conta NÃO funciona aqui — tem de ser uma senha de app.",
+      "Pode colar com os espaços, do jeito que o Google mostra.",
+      "Sem a verificação em duas etapas ligada, o menu de senhas de app nem aparece na conta Google.",
+      "Trocar a senha da conta Google revoga a senha de app, e o envio para sem ninguém ter mexido no CRM. É o primeiro palpite quando parar sozinho.",
+      "Gmail comum entrega cerca de 500 destinatários por dia; Google Workspace, cerca de 2.000. Passando disso a conta é bloqueada por 24h."
+    ]
+  },
   {
     key: "resend",
     label: "Resend (só uma chave de API)",
@@ -420,6 +499,13 @@ export const montarProvedorDeEmail = (
   switch (integracao.provider) {
     case "resend":
       return new ProvedorResend(integracao);
+    /*
+     * O Gmail não ganha classe própria: ele É o SMTP, com servidor e porta
+     * decididos pelo PRESET_GMAIL na gravação. Uma classe só para ele
+     * duplicaria `transporte()`, `remetente()` e a tradução de erro — e as
+     * duas divergiriam justamente no 535, que é o erro que mais aparece aqui.
+     */
+    case "gmail":
     case "smtp":
     default:
       return new ProvedorSmtp(integracao);
@@ -458,7 +544,11 @@ export const camposFaltando = (integracao: EmailIntegration): string[] => {
 
   if (!credencialDe(integracao)) {
     faltando.push(
-      integracao.provider === "resend" ? "a chave de API" : "a senha"
+      integracao.provider === "resend"
+        ? "a chave de API"
+        : integracao.provider === "gmail"
+        ? "a senha de app"
+        : "a senha"
     );
   }
 

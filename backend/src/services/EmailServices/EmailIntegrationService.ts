@@ -6,7 +6,8 @@ import {
   montarProvedorDeEmail,
   precisaDeServidor,
   ResultadoDaVerificacao,
-  PROVEDORES_DE_EMAIL
+  PROVEDORES_DE_EMAIL,
+  PRESET_GMAIL
 } from "./emailProvider";
 import { pareceEmail } from "./EmailOptOutService";
 
@@ -123,9 +124,23 @@ export const salvar = async ({
   }
 
   const senha = (password || "").trim();
-  const servidor = (host ?? existente?.host ?? "").trim();
-  const seguro = secure === undefined ? Boolean(existente?.secure) : Boolean(secure);
   const usuario = (username ?? existente?.username ?? "").trim();
+
+  /*
+   * O preset do Gmail decide servidor, porta e segurança — ver PRESET_GMAIL.
+   *
+   * Ele decide no SERVIDOR e não na tela, e por isso ignora o que veio no
+   * corpo: a tela do preset não desenha esses campos, então o que chegasse
+   * neles seria sobra de outro provedor escolhido antes.
+   */
+  const preset = alvo === "gmail" ? PRESET_GMAIL : null;
+
+  const servidor = preset ? preset.host : (host ?? existente?.host ?? "").trim();
+  const seguro = preset
+    ? preset.secure
+    : secure === undefined
+    ? Boolean(existente?.secure)
+    : Boolean(secure);
 
   /*
    * A conferência é sobre o valor FINAL, não sobre o que veio no corpo.
@@ -134,9 +149,22 @@ export const salvar = async ({
    * recusaria uma pausa legítima por "falta o servidor", que está gravado. É a
    * mesma régua do interruptor de avaliação do Google na roleta.
    */
-  const remetente = (
-    fromEmail === undefined ? existente?.fromEmail : fromEmail
-  ) || usuario;
+  /*
+   * No preset do Gmail o remetente É o usuário, sempre.
+   *
+   * O Google reescreve o `From` que não bate com a conta autenticada, então
+   * guardar outro endereço aqui gravaria uma promessa que o Gmail não cumpre —
+   * e o pior é que ela seria SILENCIOSA: a loja veria "financeiro@sualoja" na
+   * configuração e o cliente receberia do `@gmail.com`. Herdar o
+   * `fromEmail` de um provedor anterior produziria exatamente isso ao trocar
+   * de Resend ou SMTP para o preset.
+   *
+   * Quem precisa de um remetente diferente tem alias no "Enviar e-mail como"
+   * do Gmail e usa o SMTP genérico, que oferece o campo.
+   */
+  const remetente = preset
+    ? usuario
+    : (fromEmail === undefined ? existente?.fromEmail : fromEmail) || usuario;
 
   /*
    * O servidor só é exigido de quem usa servidor. O Resend não tem nenhum —
@@ -148,8 +176,15 @@ export const salvar = async ({
   }
 
   if (!remetente || !pareceEmail(remetente)) {
+    /*
+     * A frase muda com o provedor: no preset do Gmail o remetente É o usuário,
+     * e "informe um endereço de envio" mandaria a pessoa procurar um campo que
+     * aquela tela não desenha.
+     */
     throw new AppError(
-      "Informe um endereço de envio válido (ex.: financeiro@sualoja.com.br).",
+      preset
+        ? "Informe o endereço Gmail da loja (ex.: sualoja@gmail.com)."
+        : "Informe um endereço de envio válido (ex.: financeiro@sualoja.com.br).",
       400
     );
   }
@@ -160,13 +195,37 @@ export const salvar = async ({
     throw new AppError("O e-mail de resposta não é válido.", 400);
   }
 
-  if (!existente && !senha) {
+  /*
+   * Trocar de provedor EXIGE credencial nova, e isto não é rigor.
+   *
+   * A guardada pertence ao provedor anterior: a chave `re_` do Resend não é
+   * senha de SMTP, e vice-versa. Sem esta condição, trocar de Resend para
+   * Gmail com o campo em branco preservaria a chave (o `undefined` do
+   * Sequelize é o que faz a senha vazia manter a guardada, logo abaixo),
+   * gravaria uma integração com cara de completa, e a autenticação falharia
+   * depois com um 535 que manda olhar a senha da conta Google — que está
+   * certa.
+   *
+   * É o caminho que as duas empresas da base vão percorrer: as duas estão em
+   * Resend com remetente @gmail.com, que é justamente o beco que o preset
+   * veio resolver.
+   */
+  const trocouDeProvedor = Boolean(existente) && existente.provider !== alvo;
+
+  if ((!existente || trocouDeProvedor) && !senha) {
     // A frase muda com o provedor: "senha" num provedor de chave de API manda
-    // a pessoa procurar um campo que nao existe.
-    throw new AppError(
+    // a pessoa procurar um campo que não existe.
+    const oQuePedir =
       alvo === "resend"
-        ? "Informe a chave de API do Resend (ela comeca com re_)."
-        : "Informe a senha da conta de e-mail.",
+        ? "Informe a chave de API do Resend (ela começa com re_)."
+        : alvo === "gmail"
+        ? "Informe a senha de app do Gmail — 16 caracteres, geradas em myaccount.google.com/apppasswords."
+        : "Informe a senha da conta de e-mail.";
+
+    throw new AppError(
+      trocouDeProvedor
+        ? `Ao trocar de provedor é preciso informar a credencial nova: a guardada é do provedor anterior. ${oQuePedir}`
+        : oQuePedir,
       400
     );
   }
@@ -174,7 +233,9 @@ export const salvar = async ({
   const campos = {
     provider: alvo,
     host: servidor,
-    port: portaValida(port === undefined ? existente?.port : port, seguro),
+    port: preset
+      ? preset.port
+      : portaValida(port === undefined ? existente?.port : port, seguro),
     secure: seguro,
     username: usuario || null,
     fromEmail: remetente,
@@ -230,9 +291,23 @@ export const testar = async (
   const existente = await EmailIntegration.findOne({ where: { companyId } });
 
   const senha = (dados?.password || "").trim() || existente?.password;
-  const servidor = (dados?.host || existente?.host || "").trim();
 
   const alvoProvider = dados?.provider || existente?.provider || "smtp";
+
+  /*
+   * O preset vale no teste TAMBÉM, e isto não é simetria de código.
+   *
+   * A tela do Gmail não desenha servidor nem porta, então aqui eles chegariam
+   * vazios: sem o preset, "Testar" montaria um SMTP apontando para host ""
+   * e falharia com um erro de conexão que manda conferir um endereço que a
+   * pessoa nunca digitou. E o teste é justamente o passo em que ela está
+   * conferindo a senha de app antes de salvar.
+   */
+  const presetDoTeste = alvoProvider === "gmail" ? PRESET_GMAIL : null;
+
+  const servidor = presetDoTeste
+    ? presetDoTeste.host
+    : (dados?.host || existente?.host || "").trim();
 
   if (precisaDeServidor(alvoProvider) && !servidor) {
     return { ok: false, erro: "Informe o servidor SMTP." };
@@ -243,12 +318,17 @@ export const testar = async (
       erro:
         alvoProvider === "resend"
           ? "Nenhuma chave de API configurada."
+          : alvoProvider === "gmail"
+          ? "Nenhuma senha de app configurada."
           : "Nenhuma senha configurada."
     };
   }
 
-  const seguro =
-    dados?.secure === undefined ? Boolean(existente?.secure) : Boolean(dados.secure);
+  const seguro = presetDoTeste
+    ? presetDoTeste.secure
+    : dados?.secure === undefined
+    ? Boolean(existente?.secure)
+    : Boolean(dados.secure);
 
   /*
    * Um objeto de trabalho, não um `create`: testar não pode gravar integração
@@ -257,14 +337,21 @@ export const testar = async (
   const alvo = EmailIntegration.build({
     provider: alvoProvider,
     host: servidor,
-    port: portaValida(
-      dados?.port === undefined ? existente?.port : dados.port,
-      seguro
-    ),
+    port: presetDoTeste
+      ? presetDoTeste.port
+      : portaValida(
+          dados?.port === undefined ? existente?.port : dados.port,
+          seguro
+        ),
     secure: seguro,
     username: (dados?.username || existente?.username || "").trim(),
     password: senha,
-    fromEmail: dados?.fromEmail || existente?.fromEmail,
+    // No Gmail o remetente é o usuário, como na gravação: herdar o
+    // `fromEmail` do provedor anterior testaria um remetente que o Google
+    // reescreveria de qualquer jeito.
+    fromEmail: presetDoTeste
+      ? (dados?.username || existente?.username || "").trim()
+      : dados?.fromEmail || existente?.fromEmail,
     fromName: dados?.fromName || existente?.fromName
   } as any);
 

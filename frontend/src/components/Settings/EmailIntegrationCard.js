@@ -87,7 +87,14 @@ const temCampo = (provedor, campo) =>
   Array.isArray(provedor?.campos) ? provedor.campos.includes(campo) : true;
 
 const VAZIO = {
-  provider: "resend",
+  /*
+   * Abre no Gmail porque é o que a maioria das lojas daqui usa — e porque um
+   * endereço @gmail.com só pode ser enviado pelos servidores do Google. Abrir
+   * no Resend convidava justamente à configuração que não funciona: foi assim
+   * que as duas integrações que existiam em 2026-08-31 acabaram em Resend com
+   * remetente @gmail.com, recusadas por domínio não verificado.
+   */
+  provider: "gmail",
   host: "",
   port: "",
   secure: false,
@@ -234,6 +241,7 @@ const EmailIntegrationCard = () => {
 
   const escolhido = provedores.find((p) => p.key === dados.provider);
   const ehChave = dados.provider === "resend";
+  const ehGmail = dados.provider === "gmail";
 
   return (
     <Box>
@@ -317,8 +325,10 @@ const EmailIntegrationCard = () => {
               fullWidth
               variant="outlined"
               size="small"
-              label="Usuário"
-              placeholder="financeiro@sualoja.com.br"
+              label={ehGmail ? "Seu endereço Gmail" : "Usuário"}
+              placeholder={
+                ehGmail ? "sualoja@gmail.com" : "financeiro@sualoja.com.br"
+              }
               value={dados.username}
               onChange={mudar("username")}
             />
@@ -338,15 +348,23 @@ const EmailIntegrationCard = () => {
             variant="outlined"
             size="small"
             label={
-              ehChave
-                ? temSenha
-                  ? "Chave de API (deixe em branco para manter)"
-                  : "Chave de API"
-                : temSenha
-                ? "Senha (deixe em branco para manter)"
-                : "Senha"
+              (() => {
+                /*
+                 * "Senha" no Gmail manda a pessoa digitar a senha da conta,
+                 * que o Google recusa por SMTP desde que desligou o acesso de
+                 * app menos seguro — e o 535 que volta não diz isso.
+                 */
+                const nome = ehChave
+                  ? "Chave de API"
+                  : ehGmail
+                  ? "Senha de app (16 caracteres)"
+                  : "Senha";
+                return temSenha ? `${nome} — em branco mantém a atual` : nome;
+              })()
             }
-            placeholder={temSenha ? "••••••••" : ehChave ? "re_..." : ""}
+            placeholder={
+              temSenha ? "••••••••" : ehChave ? "re_..." : ehGmail ? "abcd efgh ijkl mnop" : ""
+            }
             value={senha}
             onChange={(e) => {
               setSenha(e.target.value);
@@ -355,18 +373,26 @@ const EmailIntegrationCard = () => {
           />
         </Grid>
 
-        <Grid item xs={12} sm={6}>
-          <TextField
-            fullWidth
-            variant="outlined"
-            size="small"
-            label="Enviar como (endereço)"
-            placeholder="financeiro@sualoja.com.br"
-            helperText="Em branco, usa o usuário acima."
-            value={dados.fromEmail}
-            onChange={mudar("fromEmail")}
-          />
-        </Grid>
+        {/*
+          O remetente é campo de CATÁLOGO como os outros. O preset do Gmail não
+          o pede: o Google reescreve o `From` que não bate com a conta
+          autenticada, então oferecer o campo ali aceitaria um endereço que a
+          loja veria na configuração e o cliente nunca receberia.
+        */}
+        {temCampo(escolhido, "remetente") && (
+          <Grid item xs={12} sm={6}>
+            <TextField
+              fullWidth
+              variant="outlined"
+              size="small"
+              label="Enviar como (endereço)"
+              placeholder="financeiro@sualoja.com.br"
+              helperText="Em branco, usa o usuário acima."
+              value={dados.fromEmail}
+              onChange={mudar("fromEmail")}
+            />
+          </Grid>
+        )}
 
         <Grid item xs={12} sm={6}>
           <TextField

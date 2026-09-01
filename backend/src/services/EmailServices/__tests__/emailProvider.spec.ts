@@ -22,6 +22,7 @@ import {
   camposFaltando,
   montarProvedorDeEmail,
   precisaDeServidor,
+  PRESET_GMAIL,
   PROVEDORES_DE_EMAIL,
   traduzirErroResend,
   traduzirErroSmtp
@@ -44,15 +45,50 @@ beforeEach(() => {
 });
 
 describe("o catálogo dirige a tela e a validação", () => {
-  it("tem os dois provedores, e o Resend vem primeiro", () => {
-    // Primeiro de propósito: é o caminho mais curto para quem não tem e-mail
-    // configurado em lugar nenhum.
-    expect(PROVEDORES_DE_EMAIL.map(p => p.key)).toEqual(["resend", "smtp"]);
+  it("tem os três provedores, e o Gmail vem primeiro", () => {
+    /*
+     * A ORDEM é a recomendação, e o Gmail assumiu a frente por medição: as
+     * lojas daqui usam Gmail, e um endereço @gmail.com só pode ser enviado
+     * pelos servidores do Google. Com o Resend na frente, as duas primeiras
+     * integrações da base foram parar em Resend com remetente @gmail.com —
+     * recusadas por domínio não verificado.
+     */
+    expect(PROVEDORES_DE_EMAIL.map(p => p.key)).toEqual([
+      "gmail",
+      "resend",
+      "smtp"
+    ]);
   });
 
-  it("só o SMTP precisa de servidor", () => {
+  it("só o SMTP genérico precisa de servidor", () => {
     expect(precisaDeServidor("smtp")).toBe(true);
     expect(precisaDeServidor("resend")).toBe(false);
+    // O do Gmail sai do preset — cobrá-lo da tela seria pedir o impossível.
+    expect(precisaDeServidor("gmail")).toBe(false);
+  });
+
+  it("o Gmail pede só endereço e senha de app", () => {
+    expect(camposDoProvedor("gmail")).toEqual(["usuario", "credencial"]);
+  });
+
+  /*
+   * O campo do remetente é o que impede o estrago silencioso: o Google
+   * reescreve o `From` que não bate com a conta autenticada, então um
+   * "enviar como" ali aceitaria um endereço que a loja veria na configuração
+   * e o cliente nunca receberia.
+   */
+  it("o Gmail NÃO oferece o campo de remetente", () => {
+    expect(camposDoProvedor("gmail")).not.toContain("remetente");
+    expect(camposDoProvedor("smtp")).toContain("remetente");
+  });
+
+  it("o preset aponta para o Google, em 587 com STARTTLS", () => {
+    expect(PRESET_GMAIL).toEqual({
+      host: "smtp.gmail.com",
+      port: 587,
+      // 465 também funciona; a 587 atravessa mais rede corporativa.
+      secure: false
+    });
   });
 
   it("o Resend não pede porta, segurança nem usuário", () => {
@@ -62,6 +98,36 @@ describe("o catálogo dirige a tela e a validação", () => {
     expect(campos).not.toContain("porta");
     expect(campos).not.toContain("usuario");
     expect(campos).toContain("credencial");
+  });
+
+  /*
+   * O Gmail não é provedor novo: é o SMTP com servidor e porta decididos. Uma
+   * classe própria duplicaria o transporte e a tradução de erro, e as duas
+   * divergiriam justamente no 535 — o erro que mais aparece aqui.
+   */
+  it("o Gmail é atendido pela classe do SMTP", () => {
+    const p = montarProvedorDeEmail({
+      provider: "gmail",
+      host: "smtp.gmail.com",
+      port: 587,
+      secure: false,
+      username: "loja@gmail.com",
+      password: "senha-de-app",
+      fromEmail: "loja@gmail.com"
+    } as any);
+
+    expect(p.nome).toBe("smtp");
+  });
+
+  it("no Gmail, a credencial que falta se chama senha de app", () => {
+    const faltando = camposFaltando({
+      provider: "gmail",
+      username: "loja@gmail.com",
+      fromEmail: "loja@gmail.com",
+      password: ""
+    } as any);
+
+    expect(faltando).toContain("a senha de app");
   });
 
   it("provedor desconhecido não tem campos (e não quebra)", () => {
