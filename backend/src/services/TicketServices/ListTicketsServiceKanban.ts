@@ -17,6 +17,7 @@ import TicketReferral from "../../models/TicketReferral";
 import TicketOrigin from "../../models/TicketOrigin";
 import resumoDoAnuncio from "../../helpers/resumoDoAnuncio";
 import { pipelinePadrao } from "../PipelineServices/ResolverPipelineService";
+import { recorteDoAtendente } from "../../helpers/recorteDoAtendente";
 
 interface Request {
   searchParam?: string;
@@ -57,7 +58,7 @@ const ListTicketsServiceKanban = async ({
   pipelineId
 }: Request): Promise<Response> => {
   let whereCondition: Filterable["where"] = {
-    [Op.or]: [{ userId }, { status: "pending" }],
+    ...recorteDoAtendente(userId),
     queueId: { [Op.or]: [queueIds, null] }
   };
   let includeCondition: Includeable[];
@@ -233,7 +234,7 @@ const ListTicketsServiceKanban = async ({
     const userQueueIds = user.queues.map(queue => queue.id);
 
     whereCondition = {
-      [Op.or]: [{ userId }, { status: "pending" }],
+      ...recorteDoAtendente(userId),
       queueId: { [Op.or]: [userQueueIds, null] },
       unreadMessages: { [Op.gt]: 0 }
     };

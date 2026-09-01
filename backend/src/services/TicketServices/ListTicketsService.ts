@@ -12,6 +12,7 @@ import TicketTag from "../../models/TicketTag";
 import { intersection } from "lodash";
 import Whatsapp from "../../models/Whatsapp";
 import { canalTemJanela } from "../../helpers/janelaDeConversa";
+import { recorteDoAtendente } from "../../helpers/recorteDoAtendente";
 
 interface Request {
   searchParam?: string;
@@ -76,7 +77,7 @@ const ListTicketsService = async ({
   const recorteBase =
     showAll === "true" || filtrandoPorAtendente
       ? {}
-      : { [Op.or]: [{ userId }, { status: "pending" }] };
+      : recorteDoAtendente(userId);
 
   let whereCondition: Filterable["where"] = {
     ...recorteBase,
