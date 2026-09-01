@@ -18,9 +18,21 @@ jest.mock("../../../models/TicketOrigin", () => ({
   default: { count: jest.fn() }
 }));
 
+/*
+ * O cache de sugestões é mockado, e não só por isolamento: ele puxa o
+ * `SugerirMarcadoresService`, que importa o `sequelize` do projeto. Sem o mock
+ * o arquivo não CARREGA no ambiente de teste — não é um teste que falha, é a
+ * suíte que não abre.
+ */
+jest.mock("../cacheDeSugestoes", () => ({
+  __esModule: true,
+  marcadoresPendentes: jest.fn()
+}));
+
 import MarcarLeadOrganicoService, {
   TirarEtiquetaOrganico
 } from "../MarcarLeadOrganicoService";
+import { marcadoresPendentes } from "../cacheDeSugestoes";
 import Tag from "../../../models/Tag";
 import TicketTag from "../../../models/TicketTag";
 import TicketReferral from "../../../models/TicketReferral";
@@ -43,6 +55,7 @@ describe("MarcarLeadOrganicoService", () => {
     (TicketTag.create as jest.Mock).mockResolvedValue({});
     (TicketTag.count as jest.Mock).mockResolvedValue(0);
     (TicketTag.destroy as jest.Mock).mockResolvedValue(0);
+    (marcadoresPendentes as jest.Mock).mockResolvedValue(new Set());
   });
 
   it("etiqueta o atendimento que nasceu sem origem nenhuma", async () => {
@@ -146,6 +159,139 @@ describe("MarcarLeadOrganicoService", () => {
     await expect(MarcarLeadOrganicoService(0, 9, true)).resolves.toBe(false);
     await expect(MarcarLeadOrganicoService(50, 0, true)).resolves.toBe(false);
     expect(Tag.findAll).not.toHaveBeenCalled();
+  });
+
+  /*
+   * O defeito de 2026-09-01, e o motivo desta guarda existir.
+   *
+   * O lead chega com a frase da landing ("Olá, gostaria de um atendimento
+   * especializado!", 52 contatos na empresa 9), ninguém confirmou a frase
+   * ainda, então não há `TicketOrigins` — e isto lia como orgânico. Foram 64
+   * etiquetas erradas entre 14/08 e 01/09.
+   *
+   * "Sem origem" e "sem regra cadastrada" não são a mesma coisa: a frase
+   * pendente é INDECIDIDA, não orgânica.
+   */
+  const FRASE_PENDENTE = "ola, gostaria de um atendimento especializado!";
+
+  it("NÃO etiqueta quando a frase ainda espera decisão em /lead-origins", async () => {
+    comEtiqueta();
+    semOrigem();
+    (marcadoresPendentes as jest.Mock).mockResolvedValue(
+      new Set([FRASE_PENDENTE])
+    );
+
+    await expect(
+      MarcarLeadOrganicoService(
+        50,
+        9,
+        true,
+        "Olá, gostaria de um atendimento especializado!"
+      )
+    ).resolves.toBe(false);
+
+    expect(TicketTag.create).not.toHaveBeenCalled();
+  });
+
+  /*
+   * A frase chega com acento inconsistente, maiúscula e espaço sobrando — o
+   * caso real do ticket 51172 tinha DOIS espaços no meio ("orçamento  para").
+   * A comparação é a normalizada, a mesma que a sugestão guarda; comparar cru
+   * deixaria a guarda passar batido justamente nos casos que a motivaram.
+   */
+  it("casa a frase pendente ignorando acento, maiúscula e espaço repetido", async () => {
+    comEtiqueta();
+    semOrigem();
+    (marcadoresPendentes as jest.Mock).mockResolvedValue(
+      new Set([FRASE_PENDENTE])
+    );
+
+    await expect(
+      MarcarLeadOrganicoService(
+        50,
+        9,
+        true,
+        "  OLÁ,  gostaria de um   ATENDIMENTO especializado!  "
+      )
+    ).resolves.toBe(false);
+  });
+
+  /*
+   * O outro lado: quem escreveu uma frase longa e própria É orgânico. A guarda
+   * não pode virar "todo lead com mensagem comprida deixa de ser etiquetado" —
+   * isso esvaziaria a etiqueta em vez de corrigi-la.
+   */
+  it("etiqueta normalmente a frase longa que NÃO está pendente", async () => {
+    comEtiqueta();
+    semOrigem();
+    (marcadoresPendentes as jest.Mock).mockResolvedValue(
+      new Set([FRASE_PENDENTE])
+    );
+
+    await expect(
+      MarcarLeadOrganicoService(
+        50,
+        9,
+        true,
+        "bom dia, quanto custa a troca da tela do meu iphone 11?"
+      )
+    ).resolves.toBe(true);
+
+    expect(TicketTag.create).toHaveBeenCalledWith({ ticketId: 50, tagId: 139 });
+  });
+
+  /*
+   * A ordem dos filtros é o desenho: comprimento em memória primeiro. Sem isso,
+   * cada "oi" de cliente aqueceria o cache de sugestões à toa.
+   */
+  it("nem consulta a lista de pendentes quando a frase é curta", async () => {
+    comEtiqueta();
+    semOrigem();
+
+    await expect(
+      MarcarLeadOrganicoService(50, 9, true, "oi")
+    ).resolves.toBe(true);
+
+    expect(marcadoresPendentes).not.toHaveBeenCalled();
+  });
+
+  /*
+   * Falhar ao CONFERIR não pode virar uma afirmação. A etiqueta que falta se
+   * recupera com `scripts/marcarLeadsOrganicos.ts`; a que sobra vira número no
+   * relatório de fechamento por origem, onde alguém corta verba de anúncio.
+   */
+  it("NÃO etiqueta quando não consegue conferir a lista de pendentes", async () => {
+    comEtiqueta();
+    semOrigem();
+    (marcadoresPendentes as jest.Mock).mockRejectedValue(
+      new Error("banco fora")
+    );
+
+    await expect(
+      MarcarLeadOrganicoService(
+        50,
+        9,
+        true,
+        "Olá, gostaria de um atendimento especializado!"
+      )
+    ).resolves.toBe(false);
+
+    expect(TicketTag.create).not.toHaveBeenCalled();
+  });
+
+  /*
+   * Os cinco webhooks passam o corpo, mas o parâmetro é opcional: quem chamar
+   * sem ele mantém o comportamento antigo em vez de deixar de etiquetar.
+   */
+  it("mantém o comportamento de antes quando o corpo não é passado", async () => {
+    comEtiqueta();
+    semOrigem();
+    (marcadoresPendentes as jest.Mock).mockResolvedValue(
+      new Set([FRASE_PENDENTE])
+    );
+
+    await expect(MarcarLeadOrganicoService(50, 9, true)).resolves.toBe(true);
+    expect(marcadoresPendentes).not.toHaveBeenCalled();
   });
 });
 

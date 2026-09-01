@@ -286,7 +286,8 @@ const HandleInstagramWebhook = async (entry: any): Promise<void> => {
       await MarcarLeadOrganicoService(
         ticket.id,
         companyId,
-        !!ticket.getDataValue("nasceuAgora" as any)
+        !!ticket.getDataValue("nasceuAgora" as any),
+        body
       );
 
       await DispatchOfficialIntegration({

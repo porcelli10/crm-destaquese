@@ -48,6 +48,8 @@ import "../bootstrap";
 import { QueryTypes } from "sequelize";
 import sequelize from "../database";
 import { acharEtiquetaOrganico } from "../services/LeadOriginServices/MarcarLeadOrganicoService";
+import { marcadoresPendentes } from "../services/LeadOriginServices/cacheDeSugestoes";
+import { expressaoDoMarcador } from "../helpers/marcadorDeOrigem";
 
 const argumentos = process.argv.slice(2);
 const companyId = Number(argumentos[0]);
@@ -87,9 +89,22 @@ const executar = async (): Promise<void> => {
    * dia seguinte. Mesma armadilha que a régua de cobrança e o aniversário já
    * documentam.
    */
-  const linhas = await sequelize.query<{ ticketId: number }>(
+  const candidatos = await sequelize.query<{
+    ticketId: number;
+    marcador: string | null;
+  }>(
     `
-    SELECT t.id AS "ticketId"
+    SELECT t.id AS "ticketId",
+           -- A 1ª mensagem RECEBIDA, já normalizada. É por ela que se sabe se
+           -- o lead chegou com frase de marcação esperando decisão.
+           (SELECT ${expressaoDoMarcador("m.body")}
+              FROM "Messages" m
+             WHERE m."ticketId" = t.id
+               AND m."fromMe" = false
+               AND m."importedHistory" = false
+               AND m.body IS NOT NULL
+             ORDER BY m."createdAt"
+             LIMIT 1) AS marcador
       FROM "Tickets" t
      WHERE t."companyId" = :companyId
        AND NOT t."importedHistory"
@@ -108,7 +123,30 @@ const executar = async (): Promise<void> => {
     }
   );
 
+  /*
+   * A MESMA guarda do caminho ao vivo: frase que ainda espera decisão em
+   * `/lead-origins` não é orgânica, é indecidida. Sem isto, rodar o script
+   * reintroduziria exatamente as etiquetas que a guarda passou a evitar — foram
+   * 64 na empresa 9 entre 14/08 e 01/09.
+   *
+   * A lista vem do `SugerirMarcadoresService`, o mesmo que a tela usa. Uma
+   * segunda definição aqui divergiria da do webhook, e o script desfaria em
+   * silêncio o que o webhook protege.
+   */
+  const pendentes = await marcadoresPendentes(companyId);
+  const linhas = candidatos.filter(
+    l => !(l.marcador && pendentes.has(l.marcador))
+  );
+  const adiados = candidatos.length - linhas.length;
+
+  console.log(`  frases pendentes de decisão: ${pendentes.size}`);
   console.log(`a etiquetar: ${linhas.length}`);
+  if (adiados) {
+    console.log(
+      `  adiados: ${adiados} (vieram com frase de marcação ainda não decidida — ` +
+        `confirme ou ignore em /lead-origins)`
+    );
+  }
 
   if (simular) {
     console.log("\n[SIMULAÇÃO] nada foi gravado.");

@@ -22,6 +22,7 @@ import Typography from "@material-ui/core/Typography";
 import DeleteOutlineIcon from "@material-ui/icons/DeleteOutline";
 import RefreshOutlinedIcon from "@material-ui/icons/RefreshOutlined";
 import CampaignOutlinedIcon from "@material-ui/icons/AnnouncementOutlined";
+import AddOutlinedIcon from "@material-ui/icons/AddOutlined";
 
 import ConfirmationModal from "../../components/ConfirmationModal";
 import EmptyState from "../../components/EmptyState";
@@ -122,6 +123,18 @@ const useStyles = makeStyles((theme) => ({
 
 const PLATAFORMA_PADRAO = "google";
 
+/**
+ * O mesmo mínimo do `helpers/marcadorDeOrigem` do backend, que é quem MANDA
+ * (`SalvarRegraDeOrigemService` recusa abaixo disto).
+ *
+ * Aqui ele só evita a ida ao servidor para receber um erro — frase curta
+ * casaria com "bom dia" e atribuiria campanha a quem só cumprimentou. Os dois
+ * arquivos não podem se importar (builds separados), e a duplicação é
+ * aceitável pelo mesmo motivo do `JANELA_MS`: o valor é fixo e a régua de
+ * verdade é a do servidor.
+ */
+const MINIMO_DE_CARACTERES = 25;
+
 const LeadOrigins = () => {
   const classes = useStyles();
 
@@ -172,6 +185,35 @@ const LeadOrigins = () => {
       campanha: "",
       atendimentos: sugestao.atendimentos,
       novo: true,
+    });
+  };
+
+  /*
+   * Cadastrar uma frase À MÃO.
+   *
+   * A sugestão só nasce a partir de 5 contatos distintos, e há uma cauda
+   * permanente abaixo disso: cada criativo novo do Google gera uma frase nova,
+   * e ela chega uma ou duas vezes antes de alguém notar. Medido na empresa 9 em
+   * 2026-09-01: das 9 frases de marcação em uso, 4 estavam abaixo do limiar —
+   * entre elas "…gostaria de solicitar um orçamento para o meu notebook.", com
+   * 1 contato, que virou lead marcado como orgânico.
+   *
+   * Baixar o limiar não resolve: ele existe para separar campanha de gente
+   * cumprimentando, e a 1 contato não há como distinguir os dois. Quem
+   * distingue é a pessoa que conhece o anúncio — e até aqui ela não tinha por
+   * onde dizer isso.
+   *
+   * O backend já aceitava marcador digitado (`POST /lead-origins` só exige o
+   * mínimo de caracteres); o que faltava era a tela expor.
+   */
+  const abrirCadastroManual = () => {
+    setEmEdicao({
+      marcador: "",
+      exemplo: "",
+      plataforma: PLATAFORMA_PADRAO,
+      campanha: "",
+      novo: true,
+      manual: true,
     });
   };
 
@@ -258,6 +300,15 @@ const LeadOrigins = () => {
 
   const confirmadas = regras.filter((r) => r.status === "confirmada");
   const ignoradas = regras.filter((r) => r.status === "ignorada");
+
+  /*
+   * Só vale para a frase DIGITADA: a sugerida já passou pelo mesmo mínimo no
+   * servidor para ter virado sugestão, e travar o botão por ela seria travar
+   * um caminho que não tem como estar curto.
+   */
+  const fraseCurta =
+    Boolean(emEdicao?.manual) &&
+    (emEdicao?.exemplo || "").trim().length < MINIMO_DE_CARACTERES;
 
   /*
    * O trecho que o cliente cola na landing page.
@@ -349,12 +400,56 @@ const LeadOrigins = () => {
         fullWidth
       >
         <DialogTitle>
-          {emEdicao?.novo ? "Confirmar origem" : "Editar origem"}
+          {emEdicao?.manual
+            ? "Cadastrar frase de origem"
+            : emEdicao?.novo
+            ? "Confirmar origem"
+            : "Editar origem"}
         </DialogTitle>
         <DialogContent dividers>
-          <Typography variant="body2" className={classes.exemplo}>
-            {emEdicao?.exemplo}
-          </Typography>
+          {emEdicao?.manual ? (
+            /*
+             * Multilinha porque a frase da landing às vezes chega em duas —
+             * o `normalizarMarcador` do servidor transforma quebra de linha em
+             * espaço, então colar como veio funciona.
+             *
+             * O texto é escrito em `marcador` E em `exemplo`: o primeiro é o
+             * que casa (normalizado no servidor) e o segundo é o que a tabela
+             * mostra, porque a forma normalizada perde acento e maiúscula e
+             * ninguém reconhece a própria campanha nela.
+             */
+            <TextField
+              autoFocus
+              fullWidth
+              multiline
+              minRows={2}
+              variant="outlined"
+              size="small"
+              label="Frase, exatamente como o cliente manda"
+              placeholder="Olá, vim do Google e gostaria de solicitar um orçamento para o meu notebook."
+              className={classes.campo}
+              value={emEdicao?.exemplo || ""}
+              onChange={(e) =>
+                setEmEdicao({
+                  ...emEdicao,
+                  exemplo: e.target.value,
+                  marcador: e.target.value,
+                })
+              }
+              error={fraseCurta}
+              helperText={
+                fraseCurta
+                  ? `Faltam ${
+                      MINIMO_DE_CARACTERES - (emEdicao?.exemplo || "").trim().length
+                    } caractere(s). Frase curta casaria com "bom dia" e daria campanha a quem só cumprimentou.`
+                  : "Cole o texto que a landing coloca na mensagem. Acento, maiúscula e espaço sobrando não importam; pontuação e a última palavra sim — é o que separa uma campanha da outra."
+              }
+            />
+          ) : (
+            <Typography variant="body2" className={classes.exemplo}>
+              {emEdicao?.exemplo}
+            </Typography>
+          )}
 
           <TextField
             select
@@ -390,7 +485,12 @@ const LeadOrigins = () => {
 
           {emEdicao?.novo && (
             <Typography variant="body2" className={classes.aviso}>
-              {`Confirmar vale para o passado: os ${emEdicao?.atendimentos} atendimentos que já chegaram com esta frase recebem a origem agora.`}
+              {emEdicao?.manual
+                ? // Aqui não há contagem: a frase não veio de uma sugestão, então
+                  // ninguém mediu quantos atendimentos ela explica. O número real
+                  // vem na resposta do servidor e aparece no aviso de sucesso.
+                  "Confirmar vale para o passado: os atendimentos que já chegaram com esta frase recebem a origem agora, e a etiqueta Orgânico sai deles."
+                : `Confirmar vale para o passado: os ${emEdicao?.atendimentos} atendimentos que já chegaram com esta frase recebem a origem agora.`}
             </Typography>
           )}
         </DialogContent>
@@ -398,14 +498,19 @@ const LeadOrigins = () => {
           <Button onClick={() => setEmEdicao(null)} disabled={salvando}>
             Cancelar
           </Button>
-          <Button onClick={() => ignorar(emEdicao)} disabled={salvando}>
-            Não é origem
-          </Button>
+          {/* "Não é origem" só faz sentido para frase SUGERIDA pelo sistema:
+              ignorar é recusar uma sugestão. Numa frase que a pessoa acabou de
+              digitar, o botão seria uma forma de cadastrar uma recusa do nada. */}
+          {!emEdicao?.manual && (
+            <Button onClick={() => ignorar(emEdicao)} disabled={salvando}>
+              Não é origem
+            </Button>
+          )}
           <Button
             onClick={confirmar}
             variant="contained"
             color="primary"
-            disabled={salvando}
+            disabled={salvando || fraseCurta}
           >
             Confirmar
           </Button>
@@ -461,6 +566,16 @@ const LeadOrigins = () => {
             disabled={!instalacao}
           >
             Rastrear campanha na landing
+          </Button>
+          {/* A saída para a cauda que a sugestão não alcança — ver
+              `abrirCadastroManual`. */}
+          <Button
+            variant="outlined"
+            color="primary"
+            startIcon={<AddOutlinedIcon />}
+            onClick={abrirCadastroManual}
+          >
+            Cadastrar frase
           </Button>
           <Button
             variant="outlined"

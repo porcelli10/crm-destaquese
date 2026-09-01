@@ -292,7 +292,8 @@ const processValue = async (
           await MarcarLeadOrganicoService(
             ticket.id,
             companyId,
-            !!ticket.getDataValue("nasceuAgora" as any)
+            !!ticket.getDataValue("nasceuAgora" as any),
+            body
           );
 
           // Mensagem recebida: encaminha para a IA e marca como lida.

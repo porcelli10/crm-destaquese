@@ -7,6 +7,7 @@ import {
   ehStatusValido
 } from "../../helpers/plataformasDeOrigem";
 import { esquecerRegrasDaEmpresa } from "./cacheDeRegras";
+import { esquecerSugestoesDaEmpresa } from "./cacheDeSugestoes";
 import AplicarRegraAoHistoricoService from "./AplicarRegraAoHistoricoService";
 
 /**
@@ -92,6 +93,15 @@ const SalvarRegraDeOrigemService = async ({
   });
 
   esquecerRegrasDaEmpresa(companyId);
+
+  /*
+   * Decidir uma frase — confirmar OU ignorar — tira ela das sugestões, e é a
+   * lista de sugestões que o `MarcarLeadOrganicoService` consulta para não
+   * afirmar "orgânico" no que está pendente. Sem isto, uma frase ignorada
+   * continuaria suprimindo a etiqueta pelos 10 minutos do cache, e uma
+   * confirmada continuaria contando como pendente.
+   */
+  esquecerSugestoesDaEmpresa(companyId);
 
   if (status === "confirmada") {
     const atendimentosMarcados = await AplicarRegraAoHistoricoService(rule);

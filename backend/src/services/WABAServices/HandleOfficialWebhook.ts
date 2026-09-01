@@ -490,7 +490,8 @@ const HandleOfficialWebhook = async (
         await MarcarLeadOrganicoService(
           ticket.id,
           companyId,
-          !!ticket.getDataValue("nasceuAgora" as any)
+          !!ticket.getDataValue("nasceuAgora" as any),
+          body
         );
 
         // Encaminha para a integração n8n/webhook da conexão (best-effort)

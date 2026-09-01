@@ -297,7 +297,8 @@ const handleIncomingMessage = async (
         await MarcarLeadOrganicoService(
           ticket.id,
           companyId,
-          !!ticket.getDataValue("nasceuAgora" as any)
+          !!ticket.getDataValue("nasceuAgora" as any),
+          persistBody
         );
       }
 

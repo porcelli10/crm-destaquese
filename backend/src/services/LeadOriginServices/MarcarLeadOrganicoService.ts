@@ -3,6 +3,11 @@ import Tag from "../../models/Tag";
 import TicketTag from "../../models/TicketTag";
 import TicketReferral from "../../models/TicketReferral";
 import TicketOrigin from "../../models/TicketOrigin";
+import {
+  normalizarMarcador,
+  podeSerMarcador
+} from "../../helpers/marcadorDeOrigem";
+import { marcadoresPendentes } from "./cacheDeSugestoes";
 import { logger } from "../../utils/logger";
 
 /**
@@ -46,6 +51,22 @@ import { logger } from "../../utils/logger";
  * o atendimento veio, e um cliente que volta a escrever meses depois não virou
  * um lead orgânico novo.
  *
+ * ## "Sem origem" não é o mesmo que "sem regra cadastrada"
+ *
+ * Esta era a premissa errada, e ela custou 64 etiquetas na empresa 9 entre
+ * 14/08 e 01/09 (medido em 2026-09-01). O lead chega com a frase da landing
+ * page — "Olá, gostaria de um atendimento especializado!", 52 contatos, sem
+ * regra —, o detector não acha regra que case, e aqui isso lia como orgânico.
+ *
+ * Quando a frase já é uma **sugestão pendente**, o CRM deixa de afirmar: ela
+ * não é orgânica, é INDECIDIDA, e quem decide é a pessoa na tela
+ * `/lead-origins`. Confirmar lá conserta o passado sozinho (o
+ * `AplicarRegraAoHistoricoService` reprocessa e o `TirarEtiquetaOrganico` roda).
+ *
+ * Isto **não** cobre a frase vista uma vez só — ela fica abaixo do limiar de 5
+ * contatos e é indistinguível de alguém digitando. Para essa cauda existe o
+ * campo de marcador à mão na tela; nenhuma automação a resolve.
+ *
  * ## Nunca lança
  *
  * Roda no fim do webhook, depois de a mensagem já estar gravada. Um erro ao
@@ -73,7 +94,8 @@ export const acharEtiquetaOrganico = async (
 const MarcarLeadOrganicoService = async (
   ticketId: number,
   companyId: number,
-  nasceuAgora: boolean
+  nasceuAgora: boolean,
+  corpo?: string | null
 ): Promise<boolean> => {
   try {
     if (!ticketId || !companyId || !nasceuAgora) return false;
@@ -93,6 +115,30 @@ const MarcarLeadOrganicoService = async (
     ]);
 
     if (temReferral || temOrigem) return false;
+
+    /*
+     * A frase que ainda ESPERA decisão não é orgânica — é indecidida.
+     *
+     * O guard de comprimento vem antes de propósito: ele é uma conta em
+     * memória e dispensa o cache para a esmagadora maioria das mensagens, que
+     * são curtas. É a mesma ordem de filtros que o `DetectarOrigemDoLeadService`
+     * documenta ao lado.
+     *
+     * **Falhar aqui NÃO etiqueta.** A exceção sobe para o catch de baixo, que
+     * devolve `false`. É deliberado: não dá para afirmar uma origem que não se
+     * conseguiu conferir, e a etiqueta que falta é recuperável pelo
+     * `scripts/marcarLeadsOrganicos.ts` — a que sobra, não: ela vira número no
+     * relatório de fechamento por origem.
+     */
+    if (podeSerMarcador(corpo)) {
+      const pendentes = await marcadoresPendentes(companyId);
+      if (pendentes.has(normalizarMarcador(corpo))) {
+        logger.info(
+          `Lead orgânico: ticket ${ticketId} NÃO etiquetado — a frase é uma sugestão de marcador pendente de decisão em /lead-origins (empresa ${companyId})`
+        );
+        return false;
+      }
+    }
 
     /*
      * A conferência é EXPLÍCITA, e não `ignoreDuplicates`.
