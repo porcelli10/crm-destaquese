@@ -735,6 +735,83 @@ export interface ProvedorDaEmpresa {
  * nenhum. Sem integração, cai nas credenciais da plataforma, preservando o
  * caminho de revenda que já existia.
  */
+/**
+ * Esta empresa consegue mandar SMS de verdade?
+ *
+ * A pergunta parece boba e não é: a resposta tem TRÊS partes e elas moravam
+ * espalhadas — a conta própria (BYOA), o interruptor da revenda e o provedor
+ * configurado no servidor. A tela de campanha combinava as duas últimas e
+ * ignorava a primeira, então **uma empresa com conta própria e funcionando
+ * via o canal SMS como "não contratado"**, desabilitado, sem explicação.
+ * Medido em 2026-09-01: era o caso da empresa 10, com Comtele ativa.
+ *
+ * ## O simulado NÃO conta como poder enviar
+ *
+ * `smsConfigurado()` responde `true` para `SMS_PROVIDER=simulado` de
+ * propósito — é assim que o resto do motor (saldo, débito, extrato) pode ser
+ * exercitado sem provedor. Só que ele **não manda nada**: registra no log e
+ * devolve sucesso. Uma campanha montada em cima dele marcaria os contatos
+ * como entregues e nenhum telefone tocaria — a falha mais cara possível aqui,
+ * porque parece que deu certo.
+ *
+ * E `simulado` é o valor que está no ar em produção hoje.
+ *
+ * O nome do provedor é a régua, e não a variável de ambiente: uma conta de
+ * cliente com `provider` desconhecido também cai no simulado (ver
+ * `montarProvedor`), e essa empresa tem de aparecer como incapaz de enviar
+ * pelo mesmo motivo.
+ */
+export type PodeEnviarSms = {
+  podeEnviar: boolean;
+  contaDoCliente: boolean;
+  /** o provedor que de fato atenderia esta empresa */
+  provedor: string;
+  /** por que não dá, para a tela dizer o que fazer em vez de "não contratado" */
+  motivo?: "sem_conta" | "provedor_de_teste";
+};
+
+export const podeEnviarSms = async (
+  companyId: number
+): Promise<PodeEnviarSms> => {
+  // eslint-disable-next-line global-require, @typescript-eslint/no-var-requires
+  const SmsBalance = require("../../models/SmsBalance").default;
+
+  const { provedor, contaDoCliente } = await obterProvedorDaEmpresa(companyId);
+  const enviaDeVerdade = provedor.nome !== "simulado";
+
+  if (contaDoCliente) {
+    return {
+      podeEnviar: enviaDeVerdade,
+      contaDoCliente: true,
+      provedor: provedor.nome,
+      motivo: enviaDeVerdade ? undefined : "provedor_de_teste"
+    };
+  }
+
+  /*
+   * Sem conta própria sobra a revenda — que continua existindo no código e
+   * **não tem mais como ser abastecida** desde 2026-08-25. O interruptor
+   * ainda manda: com ele desligado, esta empresa não envia por caminho nenhum.
+   */
+  const saldo = await SmsBalance.findOne({ where: { companyId } });
+
+  if (!saldo?.enabled) {
+    return {
+      podeEnviar: false,
+      contaDoCliente: false,
+      provedor: provedor.nome,
+      motivo: "sem_conta"
+    };
+  }
+
+  return {
+    podeEnviar: enviaDeVerdade,
+    contaDoCliente: false,
+    provedor: provedor.nome,
+    motivo: enviaDeVerdade ? undefined : "provedor_de_teste"
+  };
+};
+
 export const obterProvedorDaEmpresa = async (
   companyId: number
 ): Promise<ProvedorDaEmpresa> => {

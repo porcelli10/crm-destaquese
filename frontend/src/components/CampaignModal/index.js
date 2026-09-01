@@ -121,10 +121,27 @@ const CampaignModal = ({
   const [tagLists, setTagLists] = useState([]);
   const [saldoSms, setSaldoSms] = useState(null);
 
-  // SMS só aparece como opção para quem contratou E com o provedor
-  // configurado no servidor. Oferecer o canal e falhar no disparo seria pior
-  // do que não oferecer.
-  const smsAtivo = Boolean(saldoSms?.enabled && saldoSms?.providerReady);
+  /*
+   * Quem responde "esta empresa consegue mandar SMS?" é o SERVIDOR.
+   *
+   * Esta linha já combinou `enabled && providerReady` — os dois campos da
+   * REVENDA, que foi aposentada em 2026-08-25. Uma empresa com conta
+   * própria (BYOA) e funcionando via o canal como "não contratado",
+   * desabilitado: era o caso da empresa 10, com a Comtele ativa, medido em
+   * 2026-09-01. E `providerReady` responde `true` para o provedor SIMULADO,
+   * que é o valor no ar em produção e não manda nada.
+   */
+  const smsAtivo = Boolean(saldoSms?.podeEnviar);
+
+  /*
+   * O motivo muda o que a pessoa faz em seguida, então ele vai no rótulo do
+   * item desabilitado — "não contratado" mandava procurar um contrato que
+   * não existe mais.
+   */
+  const motivoDoSms = {
+    sem_conta: "conecte uma conta em Administração › SMS",
+    provedor_de_teste: "provedor de teste: nada seria enviado"
+  }[saldoSms?.motivoSms] || "indisponível";
 
   useEffect(() => {
     if (!open) return;
@@ -487,7 +504,19 @@ const CampaignModal = ({
                       >
                         <MenuItem value="whatsapp">WhatsApp</MenuItem>
                         <MenuItem value="sms" disabled={!smsAtivo}>
-                          SMS{smsAtivo ? ` (saldo: ${saldoSms?.balance ?? 0})` : " — não contratado"}
+                          {/*
+                            O saldo NÃO vem para cá.
+
+                            Ele custa uma chamada HTTP ao provedor, e este
+                            modal abre o tempo todo. Pior: o número que
+                            estava aqui era o da revenda (`balance`), que na
+                            conta do cliente não quer dizer nada — a empresa
+                            1 mostrava "saldo: 8" com R$ 0,00 na Dizparos.
+                            Saldo se vê na tela de SMS, que é de onde ele sai.
+                          */}
+                          {smsAtivo
+                            ? `SMS (${saldoSms?.providerName || "conta própria"})`
+                            : `SMS — ${motivoDoSms}`}
                         </MenuItem>
                       </Field>
                     </FormControl>

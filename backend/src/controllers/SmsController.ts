@@ -16,7 +16,11 @@ import {
   recadastrar,
   normalizar
 } from "../services/SmsServices/SmsOptOutService";
-import { smsConfigurado, obterProvedor } from "../services/SmsServices/smsProvider";
+import {
+  smsConfigurado,
+  obterProvedor,
+  podeEnviarSms
+} from "../services/SmsServices/smsProvider";
 import SendSmsService from "../services/SmsServices/SendSmsService";
 import * as SmsIntegrationService from "../services/SmsServices/SmsIntegrationService";
 
@@ -63,6 +67,17 @@ export const saldo = async (req: Request, res: Response): Promise<Response> => {
   const registro = await obterOuCriarSaldo(companyId);
   const usadoHoje = await consumoDeHoje(companyId);
 
+  /*
+   * Quem decide se da para montar campanha por SMS e o SERVIDOR.
+   *
+   * A regua tem tres partes (conta propria, interruptor da revenda,
+   * provedor que envia de verdade) e calcula-la na tela faria a regra
+   * existir em dois lugares. No dia em que discordassem, o usuario veria o
+   * canal travado sem saber por que. E a mesma decisao do `required` dos
+   * motivos de finalizacao, que sai junto da lista.
+   */
+  const envio = await podeEnviarSms(companyId);
+
   return res.json({
     balance: registro.balance,
     dailyLimit: registro.dailyLimit,
@@ -72,7 +87,17 @@ export const saldo = async (req: Request, res: Response): Promise<Response> => {
     // Se o provedor não está configurado no servidor, nada sai — e a tela
     // precisa dizer isso em vez de deixar montar a campanha e falhar depois.
     providerReady: smsConfigurado(),
-    providerName: obterProvedor().nome
+    /*
+     * `providerName` passou a ser o provedor DESTA empresa, e nao o da
+     * plataforma: com a conta do cliente, o da plataforma nao atende
+     * ninguem, e dizer o nome dele na tela seria informacao errada.
+     */
+    providerName: envio.provedor,
+    /** o da plataforma, que so atende quem nao tem conta propria */
+    platformProviderName: obterProvedor().nome,
+    podeEnviar: envio.podeEnviar,
+    contaDoCliente: envio.contaDoCliente,
+    motivoSms: envio.motivo || null
   });
 };
 
