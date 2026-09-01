@@ -151,6 +151,23 @@ export const PROVEDORES_DE_EMAIL = [
      */
     campos: ["usuario", "credencial"],
     site: "https://myaccount.google.com/apppasswords",
+    siteRotulo: "Criar senha de app no Google",
+    /**
+     * A mesma página, mas passando pelo seletor de conta do Google.
+     *
+     * O `{conta}` é trocado pela tela quando o campo do endereço está
+     * preenchido. Existe porque abrir `myaccount.google.com` direto cai na
+     * conta **padrão do navegador**, que é a que já está logada — e quem tem
+     * duas contas Google gera a senha de app na conta errada, cola no CRM, e
+     * leva um 535 que diz que a senha está errada. Foi exatamente a confusão
+     * de 2026-09-01.
+     *
+     * Sem conta preenchida, vale o `site` puro: mandar para o seletor sem
+     * dizer quem escolher não ajuda ninguém.
+     */
+    siteComConta:
+      "https://accounts.google.com/AccountChooser?Email={conta}" +
+      "&continue=https://myaccount.google.com/apppasswords",
     ondeAchar:
       "Na conta Google: ligue a verificação em duas etapas, depois vá em " +
       "myaccount.google.com/apppasswords, crie uma senha de app e copie os " +
@@ -180,6 +197,7 @@ export const PROVEDORES_DE_EMAIL = [
      */
     campos: ["credencial", "remetente"],
     site: "https://resend.com/",
+    siteRotulo: "Abrir o Resend",
     ondeAchar:
       "Crie a conta em resend.com, vá em API Keys e crie uma chave com " +
       "permissão de envio. Ela começa com re_.",

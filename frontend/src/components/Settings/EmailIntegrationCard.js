@@ -10,6 +10,7 @@ import Switch from "@material-ui/core/Switch";
 import TextField from "@material-ui/core/TextField";
 import Typography from "@material-ui/core/Typography";
 import Button from "@material-ui/core/Button";
+import OpenInNewOutlinedIcon from "@material-ui/icons/OpenInNewOutlined";
 import { makeStyles } from "@material-ui/core/styles";
 
 import api from "../../services/api";
@@ -22,6 +23,10 @@ const useStyles = makeStyles((theme) => ({
     lineHeight: 1.5,
     color: theme.palette.tintaSuave,
     marginBottom: theme.spacing(2),
+  },
+  passoAPasso: {
+    marginTop: theme.spacing(0.5),
+    marginBottom: theme.spacing(1),
   },
   dica: {
     fontSize: "0.75rem",
@@ -263,6 +268,24 @@ const EmailIntegrationCard = () => {
     dados.username.trim().toLowerCase() !== contaGravada.trim().toLowerCase();
 
   const escolhido = provedores.find((p) => p.key === dados.provider);
+
+  /*
+   * Para onde o botão leva.
+   *
+   * Quem sabe é o CATÁLOGO, no servidor — nem o endereço nem o rótulo estão
+   * escritos aqui. Provedor sem `site` (o SMTP genérico) simplesmente não
+   * ganha botão: não existe uma página única para "o provedor de e-mail da
+   * sua hospedagem", e um botão que abre a página errada é pior que nenhum.
+   *
+   * Com o endereço já digitado, vale a variante que passa pelo seletor de
+   * conta — ver `siteComConta` no catálogo. Sem ele, o link puro.
+   */
+  const conta = (dados.username || "").trim();
+
+  const linkDoProvedor =
+    escolhido?.siteComConta && conta
+      ? escolhido.siteComConta.replace("{conta}", encodeURIComponent(conta))
+      : escolhido?.site || "";
   const ehChave = dados.provider === "resend";
   const ehGmail = dados.provider === "gmail";
 
@@ -477,16 +500,42 @@ const EmailIntegrationCard = () => {
         </Grid>
       </Grid>
 
-      {escolhido?.dicas?.length > 0 && (
+      {(escolhido?.dicas?.length > 0 ||
+        escolhido?.ondeAchar ||
+        linkDoProvedor) && (
         <Box mt={2}>
           <Typography className={classes.legenda} component="div">
             <strong>Onde achar esses dados</strong>
-            <ul className={classes.dica}>
-              {escolhido.dicas.map((d) => (
-                <li key={d}>{d}</li>
-              ))}
-            </ul>
+            {escolhido?.ondeAchar && (
+              <div className={classes.passoAPasso}>{escolhido.ondeAchar}</div>
+            )}
+            {escolhido?.dicas?.length > 0 && (
+              <ul className={classes.dica}>
+                {escolhido.dicas.map((d) => (
+                  <li key={d}>{d}</li>
+                ))}
+              </ul>
+            )}
           </Typography>
+
+          {linkDoProvedor && (
+            <Button
+              size="small"
+              variant="outlined"
+              color="primary"
+              startIcon={<OpenInNewOutlinedIcon />}
+              href={linkDoProvedor}
+              target="_blank"
+              /*
+                `noopener` não é zelo: sem ele a página aberta recebe uma
+                referência ao painel por `window.opener` e pode navegá-lo
+                para outro lugar. É uma aba de sessão logada.
+              */
+              rel="noopener noreferrer"
+            >
+              {escolhido.siteRotulo || "Abrir a página do provedor"}
+            </Button>
+          )}
         </Box>
       )}
 

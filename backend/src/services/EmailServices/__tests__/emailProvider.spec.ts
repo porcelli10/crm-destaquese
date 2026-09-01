@@ -349,3 +349,43 @@ describe("os erros traduzidos apontam para a correção", () => {
     expect(traduzirErroSmtp({ code: "ECONNECTION" })).toContain("465");
   });
 });
+
+/*
+ * O botão "Criar senha de app" é desenhado a partir DESTES campos — a tela não
+ * tem endereço nem rótulo escrito nela. Um `site` removido por engano some com
+ * o botão sem quebrar nada, e ninguém nota até alguém precisar dele.
+ */
+describe("o catálogo carrega o link que a tela desenha", () => {
+  const acharProvedor = (k: string) =>
+    PROVEDORES_DE_EMAIL.find(p => p.key === k) as any;
+
+  it("o Gmail leva à página de senhas de app", () => {
+    const gmail = acharProvedor("gmail");
+
+    expect(gmail.site).toBe("https://myaccount.google.com/apppasswords");
+    expect(gmail.siteRotulo).toBeTruthy();
+  });
+
+  it("e a variante com conta tem o lugar da conta, e volta para a mesma página", () => {
+    const gmail = acharProvedor("gmail");
+
+    // Sem o marcador, a tela mandaria a URL crua e o seletor de conta abriria
+    // vazio — que é o mesmo que não passar por ele.
+    expect(gmail.siteComConta).toContain("{conta}");
+    expect(gmail.siteComConta).toContain("myaccount.google.com/apppasswords");
+  });
+
+  it("o SMTP genérico NÃO tem link", () => {
+    // Não existe uma página única para "o e-mail da sua hospedagem". Um botão
+    // ali abriria a página errada, que é pior do que não ter botão.
+    expect(acharProvedor("smtp").site).toBeUndefined();
+  });
+
+  it("todo provedor com link tem rótulo", () => {
+    const semRotulo = PROVEDORES_DE_EMAIL.filter(
+      (p: any) => p.site && !p.siteRotulo
+    ).map((p: any) => p.key);
+
+    expect(semRotulo).toEqual([]);
+  });
+});
