@@ -557,7 +557,7 @@ docker build -t crm-destaquese-frontend:latest \
   --build-arg REACT_APP_COLOR='#682EE3' \
   --build-arg REACT_APP_TAB_NAME='Destaque-se Atendimento' \
   --build-arg REACT_APP_FACEBOOK_APP_ID=1353333190047603 \
-  --build-arg REACT_APP_FACEBOOK_CONFIG_ID=28682610961323476 \
+  --build-arg REACT_APP_FACEBOOK_CONFIG_ID=4139155179710774 \
   --build-arg REACT_APP_FACEBOOK_ADS_CONFIG_ID=1753201792525000 \
   --build-arg REACT_APP_FACEBOOK_GRAPH_VERSION=v21.0 \
   .
@@ -593,7 +593,7 @@ Atenção: isso mostra só os `ENV` da imagem — **não** prova que o CRA inlin
 
 ```bash
 docker run --rm --entrypoint sh crm-destaquese-frontend:latest \
-  -c 'grep -rlo 28682610961323476 build/static/js/'   # deve listar arquivos
+  -c 'grep -rlo 4139155179710774 build/static/js/'   # deve listar arquivos
 ```
 
 **Não use `--no-cache`.** Os Dockerfiles foram reordenados (commit `7a4cb35`) para cachear o `yarn install`; `--no-cache` joga isso fora e o build vai de ~2 min para muitos minutos. O cache do Docker invalida por conteúdo — é seguro.
@@ -659,11 +659,11 @@ curl -s -o /dev/null -w 'content-type: %{content_type}\n' \
 #
 # Pergunte à IMAGEM em quais chunks o valor caiu, e confira ESSES no ar:
 for c in $(docker run --rm --entrypoint sh crm-destaquese-frontend:latest \
-             -c 'grep -rlo 28682610961323476 build/static/js/ | xargs -n1 basename'); do
+             -c 'grep -rlo 4139155179710774 build/static/js/ | xargs -n1 basename'); do
   echo -n "$c -> "
   curl -s -o /tmp/c.js -w 'ct=%{content_type} ' \
     https://atende.destaqueseagora.com.br/static/js/$c
-  grep -c 28682610961323476 /tmp/c.js   # 1, e o ct tem de ser application/javascript
+  grep -c 4139155179710774 /tmp/c.js   # 1, e o ct tem de ser application/javascript
 done
 
 # Migrations aplicadas?
@@ -1280,7 +1280,23 @@ diagnóstico: é o que faz a recuperação automática acontecer.
    embutido (o do WhatsApp, do Instagram, no celular) cai no redirect e falha
    — o que se lê como "no computador funciona e no celular não".
 
-1-c. ~~**Criar uma configuração de login v4.**~~ — **feito em 2026-09-02**, id `28682610961323476`, já no build do frontend e no stack file. O `extras: { setup: {} }` que o
+1-c. **Criar uma configuração de login v4** — **TENTADO E REVERTIDO em
+   2026-09-02.** A config `28682610961323476` foi criada e deployada, e o popup
+   passou a dar *"Sorry, something went wrong"* **antes de concluir**: zero
+   linhas `[embedded-signup]` no backend, ou seja, nenhum `code` chegou a voltar
+   — a falha é dentro do diálogo da Meta, não nossa. Rollback do frontend
+   restaurou a `4139155179710774` e o erro sumiu, o que fecha o diagnóstico.
+
+   **A imagem com a config v4 está guardada na VPS como
+   `crm-destaquese-frontend:v4-28682610961323476`. NÃO a suba** enquanto a
+   configuração não passar no **Embedded Signup Builder** do painel — foi
+   exatamente esse teste que ficou de fora e custou um deploy revertido.
+
+   Suspeitos, do mais barato ao mais caro: a config foi criada em **outro app**
+   (a conta tem 15), ou sem a login variation **WhatsApp Embedded Signup**, ou
+   sem nenhuma Business Messaging API selecionada — sem API selecionada ela não
+   é v4, e `extras: { setup: {} }` não tem o que rodar.
+ O `extras: { setup: {} }` que o
    frontend manda é o formato do v4, e no v4 é a CONFIGURAÇÃO que define o
    fluxo. Configuração antiga recebendo `extras` vazio roda o **fluxo padrão**
    — que migra o número para a nuvem. Depois de criar, trocar o
