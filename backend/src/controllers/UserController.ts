@@ -82,7 +82,8 @@ export const store = async (req: Request, res: Response): Promise<Response> => {
     companyId: newUserCompanyId,
     queueIds,
     whatsappId,
-	allTicket
+	allTicket,
+    criadoPorSuper: Boolean(requestUser?.super)
   });
 
   const io = getIO();

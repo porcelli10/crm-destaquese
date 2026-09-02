@@ -1,6 +1,7 @@
 import * as Yup from "yup";
 
 import AppError from "../../errors/AppError";
+import { nasceSuperAdmin } from "../../helpers/empresaDaPlataforma";
 import { SerializeUser } from "../../helpers/SerializeUser";
 import User from "../../models/User";
 
@@ -13,6 +14,12 @@ interface Request {
   profile?: string;
   whatsappId?: number;
   allTicket?:string;
+  /**
+   * Quem está criando já é super-admin? Decide, junto da empresa, se o novo
+   * usuário nasce super — ver `helpers/empresaDaPlataforma`. Ausente vale
+   * `false`: é o caso do `POST /auth/signup`, que não tem usuário por trás.
+   */
+  criadoPorSuper?: boolean;
 }
 
 interface Response {
@@ -30,7 +37,8 @@ const CreateUserService = async ({
   companyId,
   profile = "admin",
   whatsappId,
-  allTicket
+  allTicket,
+  criadoPorSuper = false
 }: Request): Promise<Response> => {
   /*
    * O teto de usuários por plano saiu em 2026-08-17, com a aposentadoria do
@@ -71,6 +79,12 @@ const CreateUserService = async ({
       name,
       companyId,
       profile,
+      /*
+       * Explícito, e não deixado no default `false` da coluna: é este campo
+       * que dá acesso entre empresas, e ler a linha do `create` tem de
+       * responder de onde ele veio.
+       */
+      super: nasceSuperAdmin(companyId, criadoPorSuper),
       whatsappId: whatsappId || null,
 	  allTicket
     },
