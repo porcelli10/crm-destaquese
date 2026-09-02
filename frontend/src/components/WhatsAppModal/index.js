@@ -351,34 +351,37 @@ const WhatsAppModal = ({ open, onClose, whatsAppId }) => {
       };
 
       /*
-       * `extras` vazio é o formato do Embedded Signup **v4**, e isso não é
-       * enxugamento: no v4 toda a configuração do fluxo (quais APIs, quais
-       * permissões, Coexistência) mora na CONFIGURAÇÃO DE LOGIN do app, não
-       * mais no código.
+       * `featureType` é o que PEDE o fluxo de Coexistência à Meta — o que faz
+       * o app WhatsApp Business do celular do cliente CONTINUAR funcionando
+       * depois de conectar. Ele vai SEMPRE, para todo mundo: não há switch,
+       * porque quem decide de verdade é a Meta, pelo número que o cliente
+       * digita. Número que já está no app cai na Coexistência; os demais
+       * seguem o fluxo padrão.
        *
-       * O que saiu daqui era v2: `featureType` mais `sessionInfoVersion`. A
-       * Meta deprecia o v2 e o v3 em **15/10/2026**, e avisa que integrações
-       * com o featureType de coexistência não são migradas sozinhas — depois
-       * da data ele "will default to the standard embedded signup flow". Ou
-       * seja: o fluxo padrão passaria a rodar para todo mundo, calado, e é ele
-       * que migra o número para a nuvem e mata o app do celular do cliente.
+       * ## Por que isto NÃO é `extras: {}` (o formato do v4)
        *
-       * O `config_id` precisa ser o de uma configuração v4. Config antiga com
-       * `extras` vazio roda o fluxo padrão — o mesmo estrago, sem esperar
-       * outubro.
+       * O v4 foi tentado em 2026-09-02 com DUAS configurações de login
+       * (`28682610961323476` e `2312262806255789`) e as duas derrubaram o
+       * diálogo com "Sorry, something went wrong" **antes de qualquer `code`
+       * voltar** — zero linhas `[embedded-signup]` no backend, ou seja a falha
+       * é dentro da Meta, não nossa. Três deploys revertidos.
        *
-       * **`extras` é `{}`, VAZIO — nem `setup`.** As duas páginas da Meta
-       * divergem: a de *Implementation* mostra `extras: { setup: {} }`, e a de
-       * *Versions*, que é a específica do v4, diz `extras: {}` — "purposely
-       * empty for v4". Vale a específica. Mandar `{ setup: {} }` derrubou o
-       * diálogo com "Sorry, something went wrong" em 2026-09-02, antes de
-       * qualquer `code` voltar — dois deploys revertidos até achar isto.
+       * Isto é v2, e a Meta o **deprecia em 15/10/2026**. Não é solução
+       * definitiva, é o que funciona: as 23 conexões da base foram feitas
+       * assim. Migrar para o v4 continua sendo obrigatório antes daquela data,
+       * e o pré-requisito é uma configuração de login que passe no **Embedded
+       * Signup Builder** do painel — foi esse teste que faltou nas três
+       * tentativas.
        */
       FB.login(onLogin, {
         config_id: configId,
         response_type: "code",
         override_default_response_type: true,
-        extras: {},
+        extras: {
+          setup: {},
+          featureType: "whatsapp_business_app_onboarding",
+          sessionInfoVersion: "3",
+        },
       });
     } catch (err) {
       window.removeEventListener("message", messageHandler);
@@ -815,6 +818,38 @@ const WhatsAppModal = ({ open, onClose, whatsAppId }) => {
                         funcionando (Coexistência) — para isso o número precisa
                         estar ativo no app há pelo menos <b>7 dias</b>, com o app
                         atualizado. Número novo segue o cadastro comum.
+                      </p>
+                      {/*
+                        * Este aviso é a ÚNICA defesa contra o cliente cujo
+                        * número não atende aos pré-requisitos: a Meta cai no
+                        * fluxo padrão e migra o número, e de fora não há como
+                        * impedir. O que dá para fazer é ensinar a reconhecer e
+                        * abortar — o pedido de código por SMS ou ligação é o
+                        * sinal, e ele aparece ANTES de o estrago acontecer.
+                        */}
+                      <p
+                        style={{
+                          margin: "0 0 8px",
+                          fontSize: 11,
+                          textAlign: "left",
+                          padding: "6px 8px",
+                          borderRadius: 4,
+                          background: "rgba(211, 47, 47, 0.10)",
+                          border: "1px solid rgba(211, 47, 47, 0.35)",
+                          // Fundo claro fixo pede tinta fixa: herdar a cor do
+                          // tema deixaria quase branco sobre quase branco no
+                          // modo escuro.
+                          color: "#7A1414",
+                        }}
+                      >
+                        <b>Durante o cadastro, na tela do número:</b> se a Meta
+                        pedir um <b>código por SMS ou ligação</b>, ela não
+                        reconheceu o WhatsApp Business do aparelho — seguir dali
+                        <b> migra o número e o app do celular para de funcionar
+                        nele</b>, sem desfazer. Feche a janela e confira se o
+                        número está no app há 7+ dias. O caminho certo avisa pelo
+                        próprio WhatsApp, com um botão de <b>conectar</b> ou um
+                        código para colar.
                       </p>
                       <Button
                         onClick={() =>
