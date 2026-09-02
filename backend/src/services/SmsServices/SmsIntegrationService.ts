@@ -1,6 +1,16 @@
 import AppError from "../../errors/AppError";
 import SmsIntegration from "../../models/SmsIntegration";
+import crypto from "crypto";
+
+import { Op } from "sequelize";
+
+import SmsMessage from "../../models/SmsMessage";
 import { montarProvedor, SaldoDoProvedor } from "./smsProvider";
+import {
+  resultadoDoStatus,
+  resultadoDoStatusCru,
+  rotuloDoStatus
+} from "../../helpers/statusDeSms";
 import { logger } from "../../utils/logger";
 
 /**
@@ -40,7 +50,14 @@ export const PROVEDORES = [
      * financeiro. A recarga acontece no ambiente deles — e é por isso que o
      * botão LEVA em vez de cobrar.
      */
-    recarga: "https://portal.comtele.com.br/"
+    recarga: "https://portal.comtele.com.br/",
+    /*
+     * A Comtele não devolve status por webhook: ela tem RELATÓRIO
+     * (`GET /reports/messages/sent`), e é de lá que a aba Entregas dela sai.
+     * A bandeira existe para a tela não oferecer um endereço de callback que
+     * o provedor nunca vai chamar.
+     */
+    statusPorWebhook: false
   },
   {
     key: "dizparos",
@@ -62,12 +79,62 @@ export const PROVEDORES = [
      */
     ondeAchar:
       "No painel do Dizparos, em Chaves (app.dizparos.com/app/keys), gere uma chave e copie.",
-    recarga: "https://app.dizparos.com/app/finance"
+    recarga: "https://app.dizparos.com/app/finance",
+    /*
+     * O Dizparos **só** entrega status por webhook — não há endpoint para
+     * perguntar o que saiu (a `/v1/messaging/logs` é rota interna do painel
+     * e recusa a chave pública). Enquanto o cliente não colar o endereço no
+     * painel dele, a aba Entregas mostra os envios sem status nenhum.
+     */
+    statusPorWebhook: true,
+    ondeConfigurarWebhook:
+      "No painel do Dizparos, em Webhooks, cole este endereço nos callbacks de status."
   }
 ];
 
 export const acharProvedor = (key: string) =>
   PROVEDORES.find(p => p.key === key);
+
+/**
+ * O endereço que o cliente cola no painel do provedor.
+ *
+ * O nome do provedor entra no CAMINHO (`/public/sms/dizparos/<token>`), e não
+ * só no token: o formato do corpo é dele, e um endereço genérico obrigaria a
+ * adivinhar de quem é o payload pelo formato. Provedor novo com
+ * `statusPorWebhook` precisa, junto, de uma rota com o nome dele.
+ *
+ * Sem `BACKEND_URL` devolve NULO, nunca `"undefined/public/..."`. É a mesma
+ * régua do `{{link}}` da O.S.: endereço quebrado colado no painel do provedor
+ * falha em silêncio, e o sintoma seria "o status nunca atualiza".
+ */
+export const urlDoWebhook = (integracao: SmsIntegration): string | null => {
+  if (!acharProvedor(integracao.provider)?.statusPorWebhook) return null;
+  if (!integracao.webhookToken) return null;
+
+  const base = (process.env.BACKEND_URL || "").replace(/\/+$/, "");
+  if (!base) return null;
+
+  return `${base}/public/sms/${integracao.provider}/${integracao.webhookToken}`;
+};
+
+/**
+ * O token nasce com a integração e é preenchido nas antigas na primeira
+ * leitura da tela — a migration já fez o backfill, isto cobre a linha criada
+ * por um caminho que não passe por aqui.
+ *
+ * 128 bits, o mesmo formato do token da O.S. pública e do da roleta.
+ */
+const garantirTokenDeWebhook = async (
+  integracao: SmsIntegration
+): Promise<SmsIntegration> => {
+  if (integracao.webhookToken) return integracao;
+
+  await integracao.update({
+    webhookToken: crypto.randomBytes(16).toString("hex")
+  } as any);
+
+  return integracao;
+};
 
 export interface IntegracaoParaTela {
   routeId: number | null;
@@ -78,10 +145,25 @@ export interface IntegracaoParaTela {
   active: boolean;
   lastError: string | null;
   lastCheckedAt: Date | null;
+  /** Nulo quando o provedor não usa webhook, ou falta `BACKEND_URL`. */
+  webhookUrl: string | null;
 }
 
+/**
+ * `comWebhook` é a permissão, e ela não é zelo.
+ *
+ * O token está DENTRO do endereço, e quem o tem consegue forjar status de
+ * entrega nas mensagens daquela empresa — corrompendo justamente a tela que
+ * alguém abre para descobrir por que um SMS não chegou. `GET /sms/integration`
+ * só pede `isAuth`, então sem esta trava o token sairia para qualquer
+ * atendente logado.
+ *
+ * É o mesmo defeito que os webhooks de automação já tiveram: a URL morava em
+ * `Settings`, e `GET /settings` devolve tudo para qualquer usuário logado.
+ */
 export const paraTela = (
-  integracao: SmsIntegration | null
+  integracao: SmsIntegration | null,
+  comWebhook = false
 ): IntegracaoParaTela | null => {
   if (!integracao) return null;
 
@@ -93,14 +175,24 @@ export const paraTela = (
     routeName: integracao.routeName,
     active: integracao.active,
     lastError: integracao.lastError,
-    lastCheckedAt: integracao.lastCheckedAt
+    lastCheckedAt: integracao.lastCheckedAt,
+    webhookUrl: comWebhook ? urlDoWebhook(integracao) : null
   };
 };
 
 export const mostrar = async (
-  companyId: number
-): Promise<IntegracaoParaTela | null> =>
-  paraTela(await SmsIntegration.findOne({ where: { companyId } }));
+  companyId: number,
+  comWebhook = false
+): Promise<IntegracaoParaTela | null> => {
+  const existente = await SmsIntegration.findOne({ where: { companyId } });
+  if (!existente) return null;
+
+  // O token só é gerado para quem vai vê-lo: escrever no banco por causa da
+  // visita de um atendente seria trabalho sem leitor.
+  if (!comWebhook) return paraTela(existente);
+
+  return paraTela(await garantirTokenDeWebhook(existente), true);
+};
 
 /**
  * Grava a integração.
@@ -157,7 +249,16 @@ export const salvar = async ({
       lastCheckedAt: chave ? null : existente.lastCheckedAt
     } as any);
 
-    return paraTela(existente) as IntegracaoParaTela;
+    /*
+     * Trocar de provedor pode ser a hora em que o endereço de webhook passa
+     * a existir (a Comtele não usa, o Dizparos usa). Garantir o token aqui é
+     * o que faz o endereço aparecer no mesmo Salvar, em vez de só depois de
+     * recarregar a tela.
+     */
+    return paraTela(
+      await garantirTokenDeWebhook(existente),
+      true
+    ) as IntegracaoParaTela;
   }
 
   const criada = await SmsIntegration.create({
@@ -167,14 +268,17 @@ export const salvar = async ({
     senderName: senderName || null,
     active: active === undefined ? true : active,
     routeId: routeId ?? null,
-    routeName: routeName ?? null
+    routeName: routeName ?? null,
+    webhookToken: crypto.randomBytes(16).toString("hex")
   } as any);
 
   logger.info(
     `[sms] empresa ${companyId} conectou a própria conta no provedor ${alvo}`
   );
 
-  return paraTela(criada) as IntegracaoParaTela;
+  // `salvar` só é alcançado por admin (o controller confere), então o
+  // endereço volta junto e aparece no mesmo Salvar.
+  return paraTela(criada, true) as IntegracaoParaTela;
 };
 
 export const remover = async (companyId: number): Promise<void> => {
@@ -281,12 +385,26 @@ export const rotasDisponiveis = async (
 };
 
 /**
- * As mensagens que o PROVEDOR diz ter enviado, com status de entrega.
+ * O que saiu, com o status de entrega. **São DUAS fontes, e a diferença
+ * importa.**
  *
- * No BYOA o CRM não debita nada e portanto não guarda linha de envio — e foi
- * isso que travou o diagnóstico de 2026-08-25. O relatório do provedor
- * responde melhor do que qualquer log nosso: a confirmação de entrega vem da
- * operadora, e só ele a tem.
+ * | fonte | quem tem | de onde vem o status |
+ * |---|---|---|
+ * | `provedor` | Comtele | relatório dele — a confirmação é da OPERADORA |
+ * | `crm` | Dizparos, e qualquer um sem relatório | os webhooks que recebemos |
+ *
+ * O relatório do provedor é estritamente melhor quando existe: ele enxerga
+ * também o que foi enviado FORA do CRM (pelo painel dele, por outra
+ * ferramenta), e foi ele que encerrou o diagnóstico de 2026-08-25 dizendo
+ * `Delivered` sobre três mensagens que o cliente jurava não terem chegado.
+ * Por isso ele vence quando o provedor o tem.
+ *
+ * O Dizparos não tem nenhum — ele só devolve evento. A tabela `SmsMessages`
+ * é o relatório que o CRM constrói recebendo esses eventos, e por isso ela
+ * só enxerga o que saiu DAQUI.
+ *
+ * A tela recebe `fonte` para poder dizer isso em vez de deixar o usuário
+ * concluir que "o provedor não registrou" um envio que ele fez pelo painel.
  */
 export const enviadasRecentes = async ({
   companyId,
@@ -301,6 +419,7 @@ export const enviadasRecentes = async ({
   mensagens?: any[];
   erro?: string;
   suportado: boolean;
+  fonte?: "provedor" | "crm";
 }> => {
   const existente = await SmsIntegration.findOne({ where: { companyId } });
 
@@ -308,26 +427,84 @@ export const enviadasRecentes = async ({
     return { ok: false, suportado: false, erro: "Nenhuma conta conectada." };
   }
 
+  // Teto no servidor: os dois números vêm da query string.
+  const diasValidos = Math.max(1, Math.min(Number(dias) || 7, 90));
+  const limiteValido = Math.max(1, Math.min(Number(limite) || 50, 200));
+
+  const desde = new Date();
+  desde.setDate(desde.getDate() - diasValidos);
+
   const provedor = montarProvedor(
     existente.provider,
     existente.apiKey,
     existente.routeId
   );
 
-  if (!provedor.listarEnviadas) {
-    return { ok: true, suportado: false, mensagens: [] };
+  if (provedor.listarEnviadas) {
+    // `startDate` é obrigatório no contrato da Comtele, e o formato é a data
+    // simples (yyyy-MM-dd) — não um instante ISO.
+    const r = await provedor.listarEnviadas({
+      desde: desde.toISOString().split("T")[0],
+      limite: limiteValido
+    });
+
+    return {
+      ...r,
+      suportado: true,
+      fonte: "provedor",
+      /*
+       * O veredito sai do SERVIDOR, também aqui.
+       *
+       * A tela pintava a cor com `/deliver/i` sobre a palavra crua — e
+       * "entregue", da escala do CRM, não casa com aquilo. Com duas fontes,
+       * duas réguas divergiriam exatamente na fonte nova.
+       */
+      mensagens: (r.mensagens || []).map(m => ({
+        ...m,
+        resultado: resultadoDoStatusCru(m.status)
+      }))
+    };
   }
 
-  // `startDate` é obrigatório no contrato da Comtele, e o formato é a data
-  // simples (yyyy-MM-dd) — não um instante ISO.
-  const desde = new Date();
-  desde.setDate(desde.getDate() - Math.max(1, Math.min(Number(dias) || 7, 90)));
-
-  const r = await provedor.listarEnviadas({
-    desde: desde.toISOString().split("T")[0],
-    // Teto no servidor: o número vem da query string.
-    limite: Math.max(1, Math.min(Number(limite) || 50, 200))
+  const linhas = await SmsMessage.findAll({
+    where: { companyId, createdAt: { [Op.gte]: desde } },
+    order: [["createdAt", "DESC"]],
+    limit: limiteValido
   });
 
-  return { ...r, suportado: true };
+  return {
+    ok: true,
+    suportado: true,
+    fonte: "crm",
+    mensagens: linhas.map(m => ({
+      id: String(m.id),
+      para: m.number,
+      texto: m.body || "",
+      /*
+       * A palavra curta da nossa escala na coluna, e o detalhe do provedor
+       * na dica. `statusDetail` guarda tanto o rótulo do evento ("Lista
+       * negra") quanto o motivo da recusa no envio, que pode ser um erro
+       * comprido — ele não cabe numa célula de tabela.
+       */
+      status: rotuloDoStatus(m.status),
+      statusDetalhe: m.statusDetail || "",
+      resultado: resultadoDoStatus(m.status),
+      criadaEm: m.createdAt,
+      /*
+       * NULO de propósito: `statusAt` é quando o EVENTO chegou, não quando a
+       * mensagem saiu. A tela usa `enviadaEm || criadaEm` na coluna "Quando",
+       * e pôr o evento ali diria que a mensagem foi mandada na hora em que a
+       * operadora respondeu.
+       */
+      enviadaEm: null,
+      rota: null,
+      /** O que no CRM causou o envio — a coluna que substitui "Rota". */
+      origem: m.campaignId ? `Campanha ${m.campaignId}` : m.origin || "",
+      segmentos: m.segments,
+      /** A resposta do destinatário, quando houve (webhook tipo 3000). */
+      resposta: m.reply || "",
+      /** Sem ela, uma mensagem sem status é indistinguível de uma sem envio. */
+      temStatus: Boolean(m.statusAt)
+    }))
+  };
 };

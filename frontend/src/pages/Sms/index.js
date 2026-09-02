@@ -37,6 +37,14 @@ import SmsSegmentCounter from "../../components/SmsSegmentCounter";
 const useStyles = makeStyles(theme => ({
   entregue: { color: theme.palette.success.main, fontWeight: 600 },
   recusado: { color: theme.palette.error.main, fontWeight: 600 },
+  /* Secundários: eles explicam a linha, não competem com ela. */
+  resposta: {
+    marginTop: 2,
+    fontSize: "0.75rem",
+    color: theme.palette.tintaSuave,
+    fontStyle: "italic"
+  },
+  semStatus: { fontSize: "0.75rem", color: theme.palette.tintaFraca },
   area: {
     flex: 1,
     padding: theme.spacing(1),
@@ -495,16 +503,24 @@ const Sms = () => {
           </div>
         )}
 
-        {/* Entregas informadas pelo provedor ------------------------------ */}
+        {/* O que saiu, com o status de entrega ---------------------------- */}
         {entregas?.suportado && (
           <div className={classes.bloco}>
             <Typography variant="subtitle1" gutterBottom>
               <strong>Entregas</strong>
             </Typography>
+
+            {/*
+              São DUAS fontes, e dizer qual é muda o que a ausência de uma
+              linha significa. No relatório do provedor aparece TAMBÉM o que
+              foi mandado fora do CRM; na nossa tabela, só o que saiu daqui —
+              e concluir "o provedor não registrou" de um envio feito pelo
+              painel dele mandaria a investigação para o lugar errado.
+            */}
             <Typography variant="body2" color="textSecondary" gutterBottom>
-              O que a sua conta no provedor registrou nos últimos 7 dias. O
-              status vem da operadora — o CRM não tem como saber se a mensagem
-              chegou ao aparelho.
+              {entregas.fonte === "crm"
+                ? `O que o CRM enviou nos últimos 7 dias. O status chega por webhook do provedor, e vem da operadora — enquanto o endereço não estiver configurado no painel dele, as linhas ficam sem status.`
+                : `O que a sua conta no provedor registrou nos últimos 7 dias. O status vem da operadora — o CRM não tem como saber se a mensagem chegou ao aparelho.`}
             </Typography>
 
             <Paper variant="outlined">
@@ -514,7 +530,12 @@ const Sms = () => {
                     <TableCell>Quando</TableCell>
                     <TableCell>Para</TableCell>
                     <TableCell>Mensagem</TableCell>
-                    <TableCell>Rota</TableCell>
+                    {/* A coluna muda de pergunta com a fonte: o relatório do
+                        provedor sabe a rota, a nossa tabela sabe o que no CRM
+                        causou o envio. */}
+                    <TableCell>
+                      {entregas.fonte === "crm" ? "Origem" : "Rota"}
+                    </TableCell>
                     <TableCell>Status</TableCell>
                   </TableRow>
                 </TableHead>
@@ -541,19 +562,35 @@ const Sms = () => {
                           : "—"}
                       </TableCell>
                       <TableCell>{m.para}</TableCell>
-                      <TableCell>{String(m.texto || "").slice(0, 40)}</TableCell>
-                      <TableCell>{m.rota || "—"}</TableCell>
+                      <TableCell>
+                        {String(m.texto || "").slice(0, 40)}
+                        {/* A resposta do destinatário (webhook tipo 3000).
+                            Ela não vira mensagem de ticket: SMS não é canal
+                            do CRM, e responder exigiria outro SMS, sem
+                            histórico. Guardá-la é o que a impede de sumir. */}
+                        {m.resposta && (
+                          <div className={classes.resposta}>
+                            respondeu: {String(m.resposta).slice(0, 60)}
+                          </div>
+                        )}
+                      </TableCell>
+                      <TableCell>{m.rota || m.origem || "—"}</TableCell>
                       <TableCell>
                         {/* O status cru do provedor, com o detalhe na dica:
                             traduzir "Delivered" para uma palavra nossa criaria
                             um segundo vocabulário para a mesma coisa, e o
-                            painel deles diria outra. */}
+                            painel deles diria outra.
+
+                            Quem decide a COR é o servidor (`resultado`), e não
+                            uma regex aqui: "Não entregue" contém "entregue" e
+                            "Undelivered" contém "deliver" — a régua que morava
+                            nesta tela pintava as duas de verde. */}
                         <Tooltip title={m.statusDetalhe || ""}>
                           <span
                             className={
-                              /deliver/i.test(m.status)
+                              m.resultado === "entregue"
                                 ? classes.entregue
-                                : /reject|fail|error/i.test(m.status)
+                                : m.resultado === "falhou"
                                 ? classes.recusado
                                 : undefined
                             }
@@ -561,6 +598,15 @@ const Sms = () => {
                             {m.status || "—"}
                           </span>
                         </Tooltip>
+
+                        {/* Sem isto, "Aceito pelo provedor" se lê como um
+                            status que parou de avançar — quando o que houve
+                            foi o webhook nunca ter sido configurado. */}
+                        {entregas.fonte === "crm" && m.temStatus === false && (
+                          <div className={classes.semStatus}>
+                            aguardando o provedor
+                          </div>
+                        )}
                       </TableCell>
                     </TableRow>
                   ))}

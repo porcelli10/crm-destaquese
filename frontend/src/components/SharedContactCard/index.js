@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { makeStyles } from "@material-ui/core/styles";
+import copiarTexto from "../../helpers/copiarTexto";
 import { Button, Divider, IconButton, Tooltip } from "@material-ui/core";
 import FileCopyOutlinedIcon from "@material-ui/icons/FileCopyOutlined";
 import { toast } from "react-toastify";
@@ -100,37 +101,6 @@ const useStyles = makeStyles((theme) => ({
     margin: "6px 0",
   },
 }));
-
-/**
- * Copiar sem depender do `navigator.clipboard`, que **não existe em contexto
- * inseguro** — e a segunda VPS já serviu o painel por http. Falhar calado faria
- * o atendente colar o número anterior sem perceber.
- */
-const copiarTexto = async (texto) => {
-  try {
-    if (navigator.clipboard?.writeText) {
-      await navigator.clipboard.writeText(texto);
-      return true;
-    }
-  } catch (e) {
-    // cai no caminho antigo abaixo
-  }
-
-  try {
-    const campo = document.createElement("textarea");
-    campo.value = texto;
-    campo.setAttribute("readonly", "");
-    campo.style.position = "absolute";
-    campo.style.left = "-9999px";
-    document.body.appendChild(campo);
-    campo.select();
-    const deuCerto = document.execCommand("copy");
-    document.body.removeChild(campo);
-    return deuCerto;
-  } catch (e) {
-    return false;
-  }
-};
 
 const Telefone = ({ telefone }) => {
   const classes = useStyles();

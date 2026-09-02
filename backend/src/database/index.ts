@@ -62,6 +62,7 @@ import SmsBalance from "../models/SmsBalance";
 import SmsTransaction from "../models/SmsTransaction";
 import SmsOptOut from "../models/SmsOptOut";
 import SmsIntegration from "../models/SmsIntegration";
+import SmsMessage from "../models/SmsMessage";
 import EmailIntegration from "../models/EmailIntegration";
 import EmailOptOut from "../models/EmailOptOut";
 import ChargeRuleStep from "../models/ChargeRuleStep";
@@ -153,6 +154,7 @@ const models = [
   SmsOptOut,
 
   SmsIntegration,
+  SmsMessage,
   EmailIntegration,
   EmailOptOut,
   ChargeRuleStep,

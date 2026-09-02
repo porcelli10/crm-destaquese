@@ -3,6 +3,7 @@ import { logger } from "../../utils/logger";
 import { obterProvedorDaEmpresa } from "./smsProvider";
 import { debitar, estornar, obterOuCriarSaldo } from "./SmsBalanceService";
 import { estaBloqueado, normalizar } from "./SmsOptOutService";
+import RegistrarEnvioDeSmsService from "./RegistrarEnvioDeSmsService";
 
 export type MotivoFalhaSms =
   | "numero_invalido"
@@ -147,6 +148,27 @@ const SendSmsService = async ({
       `[sms] envio para ${limpo} recusado por ${provedor.nome}: ${resposta.erro}`
     );
 
+    /*
+     * A recusa DO PROVEDOR também vira linha, e as barradas antes dele não.
+     *
+     * A régua é "chegou ao provedor": número curto, descadastro e falta de
+     * saldo nunca saíram daqui e já têm caminho próprio. Uma recusa como
+     * lista negra ou ANATEL inválida, não — ela é a resposta do provedor à
+     * pergunta "por que o cliente não recebeu?", e é exatamente ela que
+     * alguém vem procurar depois.
+     */
+    await RegistrarEnvioDeSmsService({
+      companyId,
+      provider: provedor.nome,
+      numero: limpo,
+      texto,
+      segmentos: contagem.segmentos,
+      status: "rejeitado",
+      statusDetail: resposta.erro,
+      campaignId,
+      origem
+    });
+
     return {
       ok: false,
       motivo: "recusado_pelo_provedor",
@@ -170,6 +192,27 @@ const SendSmsService = async ({
       ` — ${contagem.segmentos} segmento(s), empresa ${companyId}` +
       `${resposta.idExterno ? `, id ${resposta.idExterno}` : ""}`
   );
+
+  /*
+   * E vira LINHA, que é o que o log não é: ele some.
+   *
+   * É esta linha que o webhook de status do provedor vai encontrar depois —
+   * o Dizparos não tem endpoint para perguntar "o que saiu ontem?", só
+   * devolve evento. Sem gravar aqui, o evento chega e não tem onde pousar.
+   *
+   * Nunca lança: a mensagem já saiu, e um erro ao ANOTAR não pode virar
+   * falha de envio — a campanha estornaria saldo e o atendente reenviaria.
+   */
+  await RegistrarEnvioDeSmsService({
+    companyId,
+    provider: provedor.nome,
+    numero: limpo,
+    texto,
+    segmentos: contagem.segmentos,
+    reference: resposta.idExterno,
+    campaignId,
+    origem
+  });
 
   return {
     ok: true,

@@ -10,8 +10,10 @@ import Paper from "@material-ui/core/Paper";
 import TextField from "@material-ui/core/TextField";
 import Typography from "@material-ui/core/Typography";
 import OpenInNewIcon from "@material-ui/icons/OpenInNew";
+import FileCopyOutlinedIcon from "@material-ui/icons/FileCopyOutlined";
 
 import ConfirmationModal from "../ConfirmationModal";
+import copiarTexto from "../../helpers/copiarTexto";
 import { Can } from "../Can";
 import { AuthContext } from "../../context/Auth/AuthContext";
 import toastError from "../../errors/toastError";
@@ -104,7 +106,20 @@ const useStyles = makeStyles(theme => ({
     marginTop: theme.spacing(1),
     fontSize: "0.8125rem",
     color: theme.palette.success.main
-  }
+  },
+  /* O endereço é longo e vai ser COPIADO — monoespaçado e quebrando. */
+  endereco: {
+    marginTop: theme.spacing(0.5),
+    padding: theme.spacing(1),
+    borderRadius: 4,
+    background: theme.palette.superficie2,
+    border: `1px solid ${theme.palette.borda}`,
+    fontFamily: "monospace",
+    fontSize: "0.8125rem",
+    color: theme.palette.tinta,
+    wordBreak: "break-all"
+  },
+  blocoDoWebhook: { marginTop: theme.spacing(2) }
 }));
 
 const SmsIntegrationCard = () => {
@@ -229,6 +244,14 @@ const SmsIntegrationCard = () => {
     }
   };
 
+  const copiarEndereco = async () => {
+    if (await copiarTexto(integracao.webhookUrl)) {
+      toast.success("Endereço copiado.");
+    } else {
+      toast.error("Não consegui copiar — selecione e copie à mão.");
+    }
+  };
+
   const remover = async () => {
     try {
       await api.delete("/sms/integration");
@@ -245,6 +268,16 @@ const SmsIntegrationCard = () => {
 
   const escolhido = provedores.find(p => p.key === provider);
   const conectado = integracao?.hasKey;
+
+  /*
+   * O provedor SALVO, e não o que está no seletor.
+   *
+   * `escolhido` acompanha o combo, então trocar para o Dizparos sem salvar
+   * faria o endereço de webhook aparecer para uma integração que ainda é da
+   * Comtele — e, como o servidor calcula a URL a partir do que está gravado,
+   * ela viria nula e a tela acusaria falta de BACKEND_URL, que não é o caso.
+   */
+  const provedorSalvo = provedores.find(p => p.key === integracao?.provider);
 
   return (
     <>
@@ -311,6 +344,67 @@ const SmsIntegrationCard = () => {
                 Última falha: {integracao.lastError}
               </div>
             )}
+
+            {/*
+              O endereço para onde o provedor devolve o status de entrega.
+
+              Só aparece em quem entrega status por webhook. O Dizparos não
+              tem endpoint para perguntar o que saiu — sem colar isto no
+              painel dele, a aba Entregas mostra os envios e nenhum status,
+              para sempre.
+            */}
+            {/*
+              Só admin, e não é só arrumação de tela: o TOKEN está dentro do
+              endereço, e quem o tem forja status de entrega nas mensagens
+              da empresa. O servidor já não manda a URL para quem não é
+              admin — sem esta guarda, o atendente veria o aviso de
+              BACKEND_URL ausente, que não é o caso dele.
+            */}
+            <Can
+              role={user.profile}
+              perform="dashboard:view"
+              yes={() =>
+                provedorSalvo?.statusPorWebhook && (
+                  <div className={classes.blocoDoWebhook}>
+                    <div className={classes.rotulo}>
+                      Endereço para o status de entrega
+                    </div>
+
+                    {integracao?.webhookUrl ? (
+                      <>
+                        <div className={classes.endereco}>
+                          {integracao.webhookUrl}
+                        </div>
+                        <div className={classes.linha}>
+                          <Button
+                            size="small"
+                            variant="outlined"
+                            startIcon={<FileCopyOutlinedIcon />}
+                            onClick={copiarEndereco}
+                          >
+                            Copiar endereço
+                          </Button>
+                        </div>
+                        <Typography className={classes.ajuda}>
+                          {provedorSalvo.ondeConfigurarWebhook} Enquanto ele não
+                          estiver lá, os envios aparecem em Entregas sem status.
+                        </Typography>
+                      </>
+                    ) : (
+                      /*
+                        Sem `BACKEND_URL` o servidor devolve nulo em vez de um
+                        endereço com "undefined" no meio — que seria colado no
+                        painel do provedor e falharia em silêncio.
+                      */
+                      <div className={classes.erro}>
+                        O endereço não pôde ser montado. Falta configurar a
+                        variável BACKEND_URL no servidor.
+                      </div>
+                    )}
+                  </div>
+                )
+              }
+            />
           </>
         )}
 

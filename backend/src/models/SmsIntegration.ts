@@ -71,6 +71,16 @@ class SmsIntegration extends Model<SmsIntegration> {
   @Column(DataType.TEXT)
   lastError: string | null;
 
+  /**
+   * O token do endereço de webhook — 128 bits, não enumerável.
+   *
+   * É o que o provedor apresenta ao devolver o status; ver a migration
+   * `20260902120100`. Nulo só existe entre a criação da linha e a primeira
+   * leitura da tela, que o preenche.
+   */
+  @Column(DataType.STRING)
+  webhookToken: string | null;
+
   @Column(DataType.DATE)
   lastCheckedAt: Date | null;
 

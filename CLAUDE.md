@@ -4995,6 +4995,119 @@ na consulta tem de ter valor em `replacements`.
   DetectarOrigemDoLeadService(ticket.id, companyId, body)` no ponto de mensagem
   recebida quando alguém precisar.
 
+### A etiqueta "Orgânico" — quem não veio de campanha nenhuma (2026-08-31)
+
+Atendimento que **nasce** sem `TicketReferrals` e sem `TicketOrigins` recebe a
+etiqueta **Orgânico**. `services/LeadOriginServices/MarcarLeadOrganicoService.ts`,
+chamado nos cinco webhooks logo depois do `DetectarOrigemDoLeadService`.
+
+#### Ela já existia, e parou sozinha — o defeito mais difícil de notar
+
+Na IBTECH a tag "Orgânico" (id 139) estava em **1.973 atendimentos**, ao lado de
+"Meta" (151) e "Google - <campanha>" (171 e 75). Quem as aplicava é o **agente
+de IA**, por `POST /api/tags/add`, e a decisão de qual mandar mora no **prompt**
+dele — não em código.
+
+A última aplicação de "Orgânico" foi em **21/08 às 17:39**. Bastou alguém editar
+o prompt. E as irmãs continuaram vivas ("Meta" até 30/08, "Google" até 31/08),
+então nada na tela indicava buraco: só comparando a **data da última aplicação
+de cada uma** o problema aparece.
+
+É por isso que a decisão passou para o CRM, que **sabe** a origem — as duas
+tabelas já estão resolvidas quando isto roda. Não depende de o agente estar no
+ar nem de um modelo lembrar da instrução.
+
+> Cuidado ao ler `TicketTags.createdAt` desta empresa: **todas** as tags de
+> origem têm a primeira aplicação em `2026-08-12 13:33:09.89691`, o mesmo
+> instante — foi uma importação em massa, não a data real.
+
+#### Orgânico é quem não passou por mídia paga NENHUMA
+
+Decisão do Fabio. O lead do Google chega por **marcador de texto**, não por
+referral: contá-lo como orgânico faria a etiqueta deixar de separar o que ela
+existe para separar. A régua é `NOT EXISTS` nas duas tabelas.
+
+#### A empresa LIGA criando a etiqueta
+
+Sem uma tag chamada "Orgânico" na empresa, o serviço não faz nada — e **não a
+cria**. Sem isso um deploy espalharia uma etiqueta nova por 20 empresas que não
+pediram, e a primeira notícia seria ela aparecendo nos cards. Mesma régua da
+exigência de motivo de finalização, que só passa a valer quando há motivo
+cadastrado.
+
+Maiúscula e espaço não contam; **acento conta** — a mesma régua do modelo de
+pipeline do Kanban, porque "Organico" e "Orgânico" são etiquetas diferentes na
+tela.
+
+#### Só no atendimento que NASCE, e a bandeira é o que torna isso barato
+
+`FindOrCreateTicketService` passou a pendurar `nasceuAgora` por `setDataValue`
+— o mesmo recurso do `jaExistia` e do referral. Sem ela, isto rodaria em **toda
+mensagem recebida**: duas consultas por mensagem para o mesmo resultado, já que
+a origem chega junto da primeira. É o oposto da ordem de filtros que o
+`DetectarOrigemDoLeadService` documenta ao lado.
+
+A bandeira é posta **depois** do `ShowTicketService`, que devolve outro objeto —
+posta antes, ela se perderia no caminho.
+
+**Conversa REABERTA não é remarcada**: quem volta a escrever meses depois não
+virou um lead orgânico novo.
+
+#### `TicketTags` NÃO tem índice único, e `ignoreDuplicates` ali não faz nada
+
+A tabela tem só duas FKs — sem chave primária, sem índice único em
+`(ticketId, tagId)`. Então `ignoreDuplicates` do `bulkCreate` e
+`ON CONFLICT DO NOTHING` **são inócuos nela**: a linha entra de novo, calada.
+
+Isso não foi deduzido do schema. A primeira versão deste serviço usava
+`ignoreDuplicates` — o reflexo certo em qualquer outra tabela deste projeto — e
+a chamada de verificação em produção **duplicou a linha do ticket 49889** (1 →
+2). Só apareceu porque a conferência pós-deploy contou as linhas antes e
+depois; a duplicata foi removida no mesmo minuto, e o banco não tem nenhuma
+outra.
+
+Por isso a conferência aqui é **explícita** (`count` antes de `create`). A
+janela de corrida que sobra é teórica: a bandeira `nasceuAgora` faz isto rodar
+uma vez por atendimento.
+
+Um índice único em `(ticketId, tagId)` seria a trava de verdade, e o banco não
+tem uma única duplicata hoje — mas aquela tabela é a do Kanban, e mexer no
+schema dela é outro assunto.
+
+#### Quando a origem chega depois, a etiqueta sai
+
+`TirarEtiquetaOrganico`, no fim do `AplicarOrigemAoTicketService`. Medido em
+produção, 98% dos marcadores vêm na 1ª mensagem — mas os outros 2% são o mesmo
+cliente mandando o link marcado na segunda, e sem isso o card ficaria com
+"Orgânico" **e** "Google - <campanha>" ao mesmo tempo.
+
+Vem **depois** da escrita da origem: tirar a etiqueta de um atendimento cuja
+origem falhou ao gravar o deixaria sem nenhuma das duas.
+
+#### O acerto do passado, e o que ele custa
+
+```bash
+node dist/scripts/marcarLeadsOrganicos.js 9 --dias=10 [--simular]
+```
+
+Rodado em 2026-08-31: **268 atendimentos** entre 22/08 e 31/08, cobrindo a
+janela em que ninguém marcou. Nenhuma incoerência criada — conferido depois:
+os 143 atendimentos que têm "Orgânico" **e** origem ao mesmo tempo são todos de
+12/08, da importação em massa, e já estavam assim.
+
+**O `TicketTags.createdAt` fica com a data de HOJE, e isso não tem conserto.**
+Um atendimento de 22/08 recebe a etiqueta carimbada hoje. É o preço de preencher
+o passado e a razão de o padrão ser uma janela curta: quanto mais para trás,
+maior a distorção entre "quando o lead entrou" e "quando alguém disse que ele
+era orgânico". **Quem medir origem por período deve usar `TicketOrigins` e
+`TicketReferrals`**, que guardam a data certa — a etiqueta é para a tela.
+
+`importedHistory` fica de fora: aquele atendimento não nasceu de um lead, e
+chamá-lo de orgânico inventaria uma aquisição que nunca houve.
+
+12 testes em
+`services/LeadOriginServices/__tests__/MarcarLeadOrganicoService.spec.ts`.
+
 ### Fatia 2: o `gclid` e o nome real da campanha, por código curto
 
 A frase identifica a campanha por um rótulo digitado à mão. Isto acrescenta a
@@ -5520,18 +5633,19 @@ falha **vence** qualquer progresso, e falha é **terminal**.
    0,8) e não chegou ao aparelho — nas duas rotas. Aceitação é recibo de
    protocolo, não de entrega.
 
-### O quarto, ainda NÃO integrado
+### O quarto: o Dizparos, com as DUAS formas ao mesmo tempo
 
-O **Dizparos** foi levantado em 2026-08-31 e tem as duas formas ao mesmo tempo,
-o que faz dele um bom exemplo de fechamento:
+Levantado em 2026-08-31, e é o exemplo que fecha a lista:
 
 - no corpo do 200, um array `errors` (lista negra, ANATEL inválida, "não
-  perturbe", telefone duplicado);
-- e por webhook depois, com tipos próprios — `2003` não entregue, `2004`
-  rejeitado no broker, `1004` lista negra.
+  perturbe", telefone duplicado) — a **forma 1**;
+- e por webhook depois, com tipos próprios (`2003` não entregue, `2004`
+  rejeitado no broker, `1004` lista negra) — a **forma 2**.
 
-Ele **não está no ar**: falta uma chave de API com escopo de mensageria para
-provar o envio contra a API real. Quando entrar, entra nas duas tabelas acima.
+> Este parágrafo dizia que ele **não estava no ar** e que faltava uma chave
+> para provar o envio. Deixou de valer: o provedor está implementado e
+> conferido contra a API real, e desde 2026-09-02 a forma 2 é recebida e
+> guardada — ver *"O status de entrega do SMS volta por webhook"*.
 
 ## A escala de `ack` é UMA, e é a do Baileys (2026-08-07)
 
@@ -5904,10 +6018,241 @@ mensagem "Reagiu com" voltou a ser criada.
 
 10 testes em `services/WABAServices/__tests__/AplicarReacao.spec.ts`.
 
+---
+
+## O contato compartilhado aparecia como JSON cru (2026-08-28)
+
+Quando alguém compartilha um contato pelo WhatsApp, a conversa mostrava isto:
+
+```
+[{"name":{"first_name":"Fortmaxx","last_name":"Elu","formatted_name":"Fortmaxx
+Elu"},"phones":[{"phone":"+55 98 9944-1111","wa_id":"559899441111",…],"vcard":
+"QkVHSU46VkNBUkQKVkVSU0lPTjozLjAKTjpFbHU7Rm9ydG1heHg7OzsK…"}]
+```
+
+Agora é um card com avatar, nome, organização e telefone, com botão de copiar o
+número.
+
+- Leitura (tela): `frontend/src/helpers/contatoCompartilhado.js` — devolve os
+  contatos **estruturados**.
+- Desenho: `frontend/src/components/SharedContactCard`.
+- Prévia de uma linha (servidor): `helpers/previaDeContatoCompartilhado.ts`.
+
+### Os quatro caminhos do backend gravam o payload cru, e isso NÃO mudou
+
+`conteudoDaMensagemOficial`, o Hub, o iaSolution e o histórico da Coexistência
+fazem `JSON.stringify(msg.contacts)` no corpo. Continuam fazendo: **o JSON é o
+dado**, e é dele que o card se monta.
+
+Medido em 2026-08-28:
+
+| | |
+|---|---|
+| Mensagens de contato | **633**, em 17 empresas |
+| Nos últimos 30 dias | 202 |
+| **Enviadas por nós** | **339** — o atendente compartilhou pelo celular e o eco voltou |
+| Cards da lista com o JSON como prévia | 17, em 5 empresas |
+| Com `org.company` | 94 |
+| Sem o campo `phones` | 2 |
+| **Numa mensagem só** | **257 contatos** — em 3 mensagens |
+
+### A tradução é na TELA, e é isso que conserta o passado
+
+O corpo já está gravado nas 633. Traduzir na gravação consertaria só as
+próximas e exigiria uma migration que reparsearia o mesmo JSON de qualquer
+jeito. Lendo na hora de desenhar, o histórico inteiro se conserta no deploy —
+e o payload continua no banco para quem precisar do dado estruturado depois.
+
+### O reconhecimento é por PISTA, e não por `mediaType`
+
+As 633 estão gravadas como **`mediaType: "conversation"`**: para o banco elas
+são texto comum. Quem as identifica é a forma do corpo, e o teste é apertado de
+propósito — começar com `[{`, conter `"vcard"` ou `"formatted_name"`, e
+sobreviver ao `JSON.parse`. Qualquer falha devolve `null` e a mensagem é
+desenhada como texto: **balão com o JSON é ruim, balão vazio é pior.**
+
+### Existem DUAS leituras, e elas não são a mesma função duplicada
+
+| Onde | O que recebe | O que devolve |
+|---|---|---|
+| `frontend/helpers/contatoCompartilhado.js` | o corpo **inteiro** | contatos estruturados, para o card |
+| `backend/helpers/previaDeContatoCompartilhado.ts` | o corpo inteiro | **uma frase**, para o card do painel |
+
+O backend existe porque o Painel "Ao vivo" corta a prévia em **120 caracteres
+no servidor**, e um payload de contatos cortado no meio **deixa de ser JSON
+válido**: o parser da tela recusaria e o card mostraria meio JSON com
+reticências. Por isso a tradução vem ANTES do corte — a ordem é o ponto, e tem
+teste com o payload truncado.
+
+Eram 15 atendimentos em `open`/`pending` nesse estado.
+
+### Onde mais o payload aparecia
+
+Todos passaram a mostrar a frase ou o card:
+
+| Tela | O que faz |
+|---|---|
+| Conversa | o **card** (`renderCorpoDaMensagem`, os dois lados do balão) |
+| Mensagem citada | a frase — na citação cabe uma linha |
+| Lista de atendimentos | a frase |
+| Card do Kanban e detalhes do card | a frase, **antes** do corte de 60 |
+| Painel "Ao vivo" | a frase, vinda pronta do servidor |
+| **PDF da conversa** | a frase — sem isso o documento que vai ao cliente levaria o base64 do vCard |
+
+**Os dois lados do balão precisavam do mesmo tratamento**, e era o defeito mais
+fácil de deixar passar: das 633, **339 são nossas**. Por isso o corpo passou a
+ser desenhado por uma função só, chamada pelos dois ramos — antes eram duas
+cópias da mesma linha.
+
+### Detalhes que não são preferência
+
+- **Nunca todos os 257 de uma vez.** O card mostra 3 e põe o resto atrás de um
+  botão que diz quantos faltam. Desenhar 257 dentro de um balão empurra a
+  conversa inteira para fora da tela. **Nada fica escondido**: a contagem está
+  à vista.
+- **O avatar é o `UserAvatar` do atendente**, e a semente é o `wa_id` e não o
+  nome — o nome de um contato compartilhado muda conforme quem o salvou, e a
+  cor não deve mudar junto. Reusar traz iniciais, matiz e contraste nos dois
+  modos de graça; uma segunda paleta envelheceria separado. O `propTypes` dele
+  passou a aceitar id **string**, que é o que o `wa_id` é (o `matizDe` já
+  convertia).
+- **O telefone do vCard é o último recurso**, para as 2 mensagens sem `phones`.
+  Um card com nome e nenhum número é pior que o JSON, porque parece completo.
+  Do `atob` sai **só o número**: ele devolve bytes latin1 e estragaria o
+  acento de um nome.
+- **Copiar manda o `wa_id`** (só dígitos), não o formatado — é ele que se cola
+  numa busca ou num discador. E não depende do `navigator.clipboard`, que **não
+  existe em contexto inseguro**: a segunda VPS já serviu o painel por http, e
+  falhar calado faria o atendente colar o número anterior sem perceber.
+- **A organização só entra quando acrescenta algo.** Em 94 das 633 o
+  `org.company` é idêntico ao nome.
+- **O card usa fio, não fundo sólido**: ele mora DENTRO do balão, que tem cor
+  própria e diferente nos dois lados da conversa.
+
+### O que ele NÃO faz
+
+**Não há botão "Conversar".** Abrir um atendimento com o número compartilhado
+exigiria criar o contato, e o caminho do painel (`POST /contacts`) passa por
+`CheckContactNumber`, que depende de uma sessão **Baileys** — não existe
+nenhuma nesta operação. Fazer pela busca do frontend criaria contato duplicado
+na primeira grafia sem o 9º dígito (`+55 98 9944-1111` → `wa_id` de 12 dígitos),
+que é o defeito que já obrigou a mesclar 43 pares à mão em 2026-07-17. Quem
+precisar disso ganha uma rota que passe pelo `CreateOrUpdateContactService`,
+que tem a regra.
+
+22 testes em `frontend/src/helpers/__tests__/contatoCompartilhado.test.js` e 12
+em `helpers/__tests__/previaDeContatoCompartilhado.spec.ts`.
+
+> **O frontend PASSOU a ter testes.** Este arquivo repetia que "o frontend não
+> tem infraestrutura de teste neste projeto" — o que era verdade sobre os
+> testes escritos, não sobre a infraestrutura: o `react-scripts test` do CRA
+> 3.4.3 já estava lá. Roda com
+> `cd frontend && CI=true npx react-scripts test --watchAll=false`. Vale para
+> helper puro; componente ainda não tem nenhum.
+
 Schema provado contra a produção em transação revertida: os dois lados
 convivendo na mesma mensagem, a segunda reação do mesmo lado recusada pelo
 índice, a troca de emoji aceita, o tom de pele cabendo na coluna, e as reações
 sumindo junto com a mensagem apagada (CASCADE).
+
+---
+
+## A localização virou card, e o painel passou a enviar (2026-08-31)
+
+Localização — enviada ou recebida — aparece como card com pino, nome, endereço
+e "Abrir no mapa", e há um botão ao lado do clipe para enviar uma.
+
+- Leitura: `frontend/helpers/localizacaoDaMensagem.js` (15 testes).
+- Desenho: `components/LocationCard`; envio: `components/LocationModal`.
+- Envio: `MessageServices/EnviarLocalizacaoService` →
+  `POST /messages/:ticketId/location`; regras em
+  `helpers/localizacaoParaEnvio.ts` (13 testes).
+
+### O corpo continua sendo a URL, e isso não é inércia
+
+Os quatro webhooks gravam `https://maps.google.com/maps?q=<lat>,<lng>` no corpo
+desde sempre. Medido em 2026-08-31:
+
+| | |
+|---|---|
+| Mensagens de localização | **1.281**, em 13 empresas |
+| **Enviadas** | **523** — 436 eco do celular, 66 pelo CRM antigo, 21 sem autoria |
+| Recebidas | 758 |
+| Período | 21/02 a hoje |
+
+O corpo é lido pela prévia da lista, pelo card do Kanban, pelo Painel "Ao vivo"
+e pelo PDF. Trocá-lo por JSON consertaria o desenho e quebraria o passado de uma
+vez — a mesma escolha do card de contato compartilhado.
+
+**O que era jogado fora** — o `name` e o `address` que a Meta manda — passa a ir
+em **`Messages.dataJson`**, ao lado. Mensagem antiga vira card com as
+coordenadas; mensagem nova, card com nome e endereço. O histórico inteiro se
+conserta no deploy.
+
+**O ECO também grava**, e é o maior grupo: 436 das 523 enviadas são o atendente
+mandando a localização da loja pelo celular.
+
+### Sem imagem de mapa, por decisão
+
+O card do WhatsApp mostra um recorte do mapa. Aqui não: uma imagem estática
+exige Google Static Maps (chave, cobrado por carregamento) ou um serviço aberto
+com limite de uso — e, nos dois casos, **as coordenadas do cliente viajariam
+para um terceiro a cada abertura da conversa**, em toda mensagem de localização
+já existente. Decisão do Fabio. O botão devolve o mapa de verdade: no aparelho
+do atendente ele cai no app nativo, que é onde a rota serve.
+
+### O reconhecimento é APERTADO
+
+Só `maps.google.com/maps?q=lat,lng`, que é o que o próprio CRM grava. Um
+`maps.app.goo.gl/...` ou um link de rota colado pelo atendente **não** vira
+card: aquilo é uma mensagem de texto com um link, e transformá-la em card
+afirmaria uma coordenada que ninguém mandou.
+
+`mediaType` não serve para decidir — as 1.281 estão gravadas como
+`conversation`, indistinguíveis de texto para o banco.
+
+> **`components/LocationPreview` é código morto.** Ele espera
+> `mediaType === "locationMessage"` e o banco inteiro tem **zero** linhas assim
+> — é herança do Baileys, que não existe nesta operação. Não foi tocado.
+
+### O envio: o CRM NUNCA tinha enviado o tipo `location`
+
+As 523 "enviadas" são eco do celular ou link colado no campo de texto. A
+diferença para o cliente é grande: o link chega como link, a localização chega
+como o card navegável do WhatsApp, que abre no mapa do aparelho dele.
+
+- **Manda para a Meta PRIMEIRO, grava depois.** Uma localização que só existe do
+  nosso lado é pior do que nenhuma, porque quem clicou acredita ter mandado o
+  endereço. Mesma ordem do `EnviarReacaoService`.
+- **Só o canal oficial**, como a reação: os outros têm formatos não verificados
+  e o Instagram não tem localização de mensagem na API dele.
+- **Aceita o LINK do Maps** — ninguém sabe a latitude da própria loja de cor.
+  Entende `lat,lng`, o `?q=`, o `@lat,lng,zoom` da barra de endereço e o
+  `/maps/place/Nome/@...`. O par depois do `@` é procurado ANTES do `?q=`,
+  porque numa URL de lugar o `q=` costuma ser o NOME e não a coordenada.
+- **NÃO resolve link encurtado nem endereço por extenso.** Exigiria a API de
+  Geocoding do Google — chave, cobrança, e o endereço do cliente saindo do
+  painel. Recusa dizendo o que fazer, porque a mensagem SAI e não tem desfazer:
+  a mesma régua do número de destino do template.
+- **`latitude`/`longitude` vão como NÚMERO**; a Meta recusa a string com
+  `(#100) Param location[latitude] must be a number`.
+- **`name` e `address` só entram quando existem.** String vazia faz a Meta
+  gravar um nome vazio, e o cliente vê um card sem título em vez de um card com
+  o endereço.
+- **O `userId` sai do TOKEN**, nunca do corpo: ele vira a autoria da mensagem.
+
+Provado em produção logo após o deploy: as quatro grafias aceitas devolvem a
+coordenada certa, o link encurtado e o endereço por extenso são recusados, e a
+URL montada é byte-idêntica à que os webhooks gravam. Os quatro corpos mais
+recentes do banco viram card, com a assinatura do CRM antigo removida.
+
+### O que ficou de fora
+
+A prévia do **Painel "Ao vivo"** e do **PDF da conversa** continua mostrando a
+URL. Ali o corte é no servidor e a URL cabe inteira (56 a 64 caracteres), então
+ela não quebra como o JSON do contato quebrava — e no PDF ela é clicável, o que
+"Localização" sozinho não seria. Se incomodar, o helper equivalente do backend é
+uma função pequena, no molde de `previaDeContatoCompartilhado`.
 
 ---
 
@@ -5982,6 +6327,155 @@ O modal só lista conexões `official` e `iasolution`; nas outras ele diz
 "Nenhuma conexão com suporte a templates". Esconder o botão custaria uma
 chamada a `/official-connections` a cada abertura da tela de atendimentos — e
 essa rota consulta a Graph API por conexão para descobrir o número real.
+
+---
+
+## O número incompleto criava um contato-fantasma (2026-08-31)
+
+Disparar template com o número local sem DDD (`994013297`) criava um **contato
+novo** com esse número e um atendimento junto. `helpers/numeroDeDestinoDoTemplate`
+normaliza e recusa; `scripts/fundirContatoDuplicado` junta o que já aconteceu.
+
+```ts
+const cleanNumber = String(number).replace(/\D/g, "");   // era isto
+```
+
+Só tirava os não-dígitos — sem `comDdiDoBrasil`, sem `ehTelefoneBrasileiro`,
+sem `brazilianNumberVariants`. Os três helpers já existiam, e nenhum era
+chamado. Este arquivo já avisava: *"o `SendTemplateModal` também aceita número
+digitado e **não** passa por isto ainda"*.
+
+### O que o tornava invisível: a Meta ENTREGA assim mesmo
+
+Medido no caso real (Ray/RAIMUNDO 14524, empresa 9): o template saiu para
+`994013297` e o wamid voltou `wamid.HBgMNTU5Mjk0MDEzMjk3…`, que decodifica para
+**559294013297** — o número certo —, com `ack 3`. **O cliente recebeu.**
+
+A resposta dele, essa, chega pelo webhook com o número COMPLETO. E
+`994013297` **não é variante do 9º dígito** de `559294013297`, então o
+`CreateOrUpdateContactService` não o encontra e cai no contato de verdade —
+em OUTRO atendimento.
+
+| | |
+|---|---|
+| Contatos com número incompleto | **144** (41 com 8 dígitos, 43 com 9, 3 com 10, 57 sem DDI) |
+| Duplicando um contato real | **127** |
+| **Com a conversa partida** | **120** |
+| Período | 18/08 a 31/08 — desde que o botão Template subiu para a lista |
+| Ritmo | ~13 por dia; **16 no dia da correção**, dois nos 10 min antes de medir |
+
+**Só a empresa 9.** Nenhuma outra tem números de 8 ou 9 dígitos — é ela que
+dispara template pelo painel.
+
+O sintoma no caso que motivou: a loja mandou o mesmo template **três vezes**
+(28/08, 29/08 e 31/08) achando que a cliente não respondia, enquanto ela
+escrevia 27 mensagens no outro atendimento, a última pedindo o número do Pix.
+
+### A recusa abaixo de 12 dígitos, e por que não se adivinha o DDD
+
+`comDdiDoBrasil` carimba o 55 em 10 ou 11 dígitos; o que sobra abaixo de 12 é
+**DDD faltando**, e não há como inferi-lo. Recusar com o motivo na tela custa
+cinco segundos ao atendente; o template disparado para o número incompleto
+**chega ao cliente** e não tem desfazer.
+
+Assumir o DDD da loja (92, em Manaus) seria pior: acerta na maioria e manda o
+orçamento de um cliente para um estranho no dia em que erra.
+
+- **Uma implementação para os DOIS caminhos** — `sendTo` (painel) e
+  `sendExternal` (API externa). Com uma régua em cada, o sintoma seria "pelo
+  painel funciona e pela API duplica".
+- **A régua saiu do controller para `helpers/`** no mesmo dia, pelo motivo que
+  já derrubou a suíte da cobrança: aquele arquivo puxa `config/auth`, que
+  **lança** sem `JWT_SECRET`, e testar exigiria mockar meio sistema.
+- **O `SendTemplateModal` conserta o campo à vista** e trava o botão com o
+  motivo, mas quem MANDA é o servidor: régua que mora só no navegador não é
+  régua — basta a aba estar com bundle antigo.
+- **A recusa é por TAMANHO, não por país**: número estrangeiro já vem com DDI e
+  não pode ser barrado por não parecer brasileiro.
+
+### A fusão do passado: duas camadas, e a segunda pode ser ambígua
+
+1. **Exata** — 10 ou 11 dígitos ganham o 55 e são procurados por todas as
+   grafias do 9º dígito. É o mesmo casamento do `CreateOrUpdateContactService`,
+   sem palpite nenhum.
+2. **Por sufixo** — 8 ou 9 dígitos não têm DDD, e a única pista são os 8
+   últimos. Eles **não são únicos entre DDDs**: `5592 94013297` e
+   `5511 94013297` são pessoas diferentes com o mesmo sufixo.
+
+Por isso a camada 2 exige **exatamente um** candidato; mais de um e o par é
+PULADO com os dois nomes impressos. Rodado em 2026-08-31 na empresa 9:
+**119 fundidos, 117 tickets apagados, 18 sem contato real, 7 ambíguos, 0
+falhas**.
+
+- **O nome NÃO é tocado**, por decisão do Fabio depois de a simulação mostrar
+  o preço: vários pares têm nomes de PESSOAS diferentes no mesmo telefone
+  (`"Luis AGEN 31.08"` → `"🌻Arlete Carvalho🌻"`, `"CDA 14520"` →
+  `"Grupo 14433"`). Levar o nome mais recente apagaria em massa o que alguém
+  escreveu. `--levar-nome` faz o contrário para quem estiver olhando.
+- **`Messages.contactId` é CASCADE**, e é isso que obriga a ordem: apagar o
+  contato antes de repontar as mensagens as levaria junto. O DELETE do contato
+  é sempre o último passo da transação.
+- **A adoção vem DEPOIS dos DELETEs**, pela mesma disputa de vaga do índice
+  único que derrubou a primeira execução do `fundirHistoricoDuplicado`.
+
+#### O relatório dizia "mensagens movidas: 0", e não era verdade
+
+A primeira execução relatou zero mensagens movidas com 117 tickets apagados —
+que se lê como "elas foram junto no CASCADE". **Não foram**: conferido contra o
+dump tirado minutos antes, a tabela tinha 1.177.776 mensagens e passou a ter
+1.177.819 (as 43 a mais são o tráfego do intervalo).
+
+A causa era o contador: `sequelize.query` de UPDATE devolve no segundo elemento
+o **objeto** de resultado, e `Number(obj)` é `NaN` — que o `|| 0` transforma num
+zero plausível. Hoje é `RETURNING 1` e o tamanho do array. Um relatório que não
+distingue "não havia o que mover" de "apaguei tudo" é pior do que não ter
+relatório.
+
+### `--modo=nono-digito`: o mesmo defeito, outro grau de digitação
+
+Os 7 ambíguos da primeira passada revelaram um segundo estrago, com a mesma
+raiz: o número digitado vinha COMPLETO mas **com o 9º dígito**
+(`5592994914773`), enquanto o WhatsApp entrega sem ele nos DDDs que o omitem
+(92, 97). Duas grafias da mesma pessoa, dois contatos.
+
+O mesmo cliente chegou a ter **QUATRO contatos** — `559294914773`,
+`5592994914773`, `92994914773` e `994914773`.
+
+Por que o `CreateOrUpdateContactService` não impediu: ele casa as duas grafias
+por `brazilianNumberVariants`, mas o `POST /contacts` do painel usa o
+`CreateContactService`, que só confere o número exato.
+
+Aqui **não há camada de sufixo nem ambiguidade possível** — o casamento é
+exato, pelas variantes. Rodado em 2026-08-31 na empresa 9: **13 fundidos, 13
+mensagens movidas, 0 falhas**, e com eles 5 dos 7 ambíguos da primeira passada
+se resolveram sozinhos.
+
+**A direção é conferida pelo VOLUME, não presumida pela grafia.** Mover a
+conversa maior para dentro da menor é o mesmo estrago com o sinal trocado.
+Medido nos 13 pares: o lado sem o 9 tem de 17 a 176 mensagens, o lado com o 9
+tem de 0 a 3 — quase sempre só o template que criou o duplicado. Onde o volume
+disser o contrário, o par é PULADO em vez de fundido ao contrário.
+
+Vale para outras empresas, e o tamanho não é o mesmo: a **empresa 1 tem 1.052
+pares** (contra 13 da IBTECH e 2 da Ritech). Não foram tocados.
+
+### O que ficou de fora
+
+Os **20 contatos restantes** na empresa 9 (18 sem par e 2 ambíguos) continuam
+com número incompleto. Os sem par não têm conversa partida — são contatos
+quebrados sozinhos.
+
+Os 2 ambíguos são ambíguos de verdade, e vale entender por quê:
+`55991468475` pode ser DDD 55 (Rio Grande do Sul) sem DDI **ou** DDD 92 com o
+9º dígito, e existem contatos reais nos dois DDDs. Só quem conhece a pessoa
+decide. Ambos estão no CSV.
+
+10 testes em `helpers/__tests__/numeroDeDestinoDoTemplate.spec.ts`.
+
+Provado em produção logo após o deploy, pela API externa (a recusa acontece
+ANTES do envio, então o teste não fala com cliente nenhum): número curto →
+`400 "Informe o número completo, com DDD"`; número completo → passa da régua e
+só falha no template inexistente.
 
 ---
 
@@ -6980,6 +7474,250 @@ chegaram — quem responde isso é a aba Entregas, não o saldo.
 
 Schema provado contra a produção em transação revertida antes de cada deploy.
 20 testes em `services/SmsServices/__tests__/`.
+
+---
+
+## O status de entrega do SMS volta por webhook (2026-09-02)
+
+Cada SMS que sai vira linha em **`SmsMessages`**, e o Dizparos devolve o
+status dela num endereço público por empresa. A aba **Entregas** passou a ter
+duas fontes: o relatório do provedor, quando ele tem um, e a nossa tabela
+quando não tem.
+
+- Régua: `helpers/statusDeSms.ts` (a escala, a tradução e a ordem).
+- Escrita do envio: `SmsServices/RegistrarEnvioDeSmsService.ts`, chamado pelo
+  `SendSmsService`.
+- Recepção: `SmsServices/ReceberStatusDoDizparosService.ts` →
+  `POST /public/sms/dizparos/:token` (`PublicSmsWebhookController`).
+- Tabela `SmsMessages`; coluna `SmsIntegrations.webhookToken`.
+- Tela: o endereço no `SmsIntegrationCard`, a lista em `pages/Sms`.
+
+### O `reference` já era guardado no envio, e jogado fora no passo seguinte
+
+`DizparosProvider.enviar` devolve `messages[0].reference` como `idExterno`
+desde 31/08, com o comentário certo — *"é o que amarra o envio ao webhook de
+status"*. Só que **ninguém gravava**: o `SendSmsService` devolvia aquele valor
+para quem chamou, e quem chamou não tinha onde pôr.
+
+No BYOA o CRM não debita nada, então não há linha em `SmsTransactions`: um SMS
+enviado pela conta do cliente deixava rastro **só no log do container**, que
+some. É o mesmo buraco que travou o diagnóstico de 2026-08-25 na Comtele, com o
+cliente jurando que a mensagem não chegou.
+
+### A régua do que vira linha: "chegou ao provedor"
+
+Aceito ou recusado por ele. O que é barrado antes — número curto, descadastro,
+sem saldo, teto diário — **não** vira linha: não houve mensagem, e esses
+caminhos já têm registro próprio.
+
+A recusa DO provedor vira, e é de propósito: "lista negra", "ANATEL inválida" e
+"não perturbe" são a resposta à pergunta *por que o cliente não recebeu?*, que
+é exatamente o que alguém vem procurar depois.
+
+**A régua é do CRM, não do provedor.** A Comtele nova não devolve id de
+mensagem (`object` vem nulo), então as linhas dela nascem sem `reference` e
+nunca saem de `aceito`. Elas continuam ganhando o lugar por carregarem o que o
+relatório do provedor não sabe: a campanha, a origem e a contagem de segmentos
+— isto é, **quem no CRM causou aquele SMS**.
+
+### A escala é UMA, e é do CRM
+
+`aceito · enviando · enviado · entregue · nao_entregue · rejeitado`.
+
+O Dizparos numera (2000 a 2004) e ainda tem uma **família separada** para
+recusa de validação (1000 a 1006, lista negra e afins); a Comtele responde
+palavras em inglês. Guardar o número cru dele na coluna faria o próximo
+provedor pedir uma segunda coluna, e a tela um `if` por fornecedor. É a mesma
+decisão já tomada no `ack` das mensagens.
+
+**O código cru NÃO é jogado fora** (`statusCode`): a nossa escala colapsa de
+propósito coisas que ele separa — "Lista negra" (1004) e "Rejeitado no broker"
+(2004) são as duas `rejeitado`, e são problemas diferentes. Quem depura precisa
+do número; quem olha a tela precisa da palavra.
+
+### Falha vence progresso, e é terminal
+
+`deveAplicarStatusDeSms` é a irmã de `deveAplicarAck`, e existe pelos mesmos
+dois motivos:
+
+1. **A falha chega DEPOIS do "enviado"** — o provedor aceita, avisa que enviou,
+   e só então a operadora recusa. Um `novo > atual` puro descartaria toda
+   recusa em silêncio, que foi o defeito de 2026-08-17 nos quatro webhooks de
+   WhatsApp.
+2. **Nada desfaz a falha.** A documentação deles diz que webhook com falha é
+   **reprocessado até 3 vezes, com 5 minutos de intervalo** — o mesmo evento
+   volta, e eventos antigos chegam depois dos novos. Sem esta regra, um
+   "entregue" atrasado apagaria o vermelho.
+
+De quebra é isso que torna o webhook **idempotente por construção**: reaplicar
+o mesmo evento não muda nada, e a ordem de chegada deixa de importar. A guarda
+por `webhook_event_id` (`lastEventId`) é economia, não a garantia.
+
+### Quem é a empresa é o TOKEN, nunca o corpo
+
+`SmsIntegrations.webhookToken`, 128 bits, um por empresa — o mesmo formato do
+token da O.S. pública e do da roleta. O cliente cola
+`https://api2.destaqueseagora.com.br/public/sms/dizparos/<token>` no painel do
+provedor dele.
+
+O caminho óbvio seria um endereço único achando a empresa pela `reference`.
+Três coisas quebram isso:
+
+1. O webhook de **homologação** (5000) não traz referência nenhuma.
+2. O de **resposta** (3000) chama o mesmo campo de `sms_msg_id`.
+3. Um endereço público que aceita "mude o status desta mensagem" sem provar
+   nada é um alvo. Com o token, o alcance de quem não o tem é **zero** — e não
+   "as mensagens cuja referência ele adivinhar".
+
+O `companyId` entra na **busca** da mensagem, nunca numa conferência depois:
+sem ele, um token vazado escreveria status na conta de outro cliente do CRM.
+
+### O código HTTP da resposta é decisão de produto
+
+Webhook que não responde 2xx é reprocessado 3 vezes. Isso transforma o código
+numa escolha:
+
+| situação | resposta | por quê |
+|---|---|---|
+| tratado, ou nada a fazer | **200** | repetir não muda nada |
+| token que não existe | **404** | é o único jeito de uma URL colada errada aparecer **no painel deles**, que é onde quem configurou está olhando |
+| erro nosso (banco fora) | **500** | é para isso que a retentativa deles existe |
+
+Um 200 no token errado deixaria a configuração quebrada em silêncio, e o
+sintoma seria "o status nunca atualiza".
+
+### Os quatro webhooks, e o que fazemos com cada um
+
+| tipo | o que é | o que fazemos |
+|---|---|---|
+| 2000–2004 | status de entrega | aplica na linha |
+| 1000–1006 | recusa de validação | vira `rejeitado`, com o motivo |
+| 3000 | o destinatário respondeu | guarda a resposta na linha |
+| 5000 | campanha recusada na homologação | só log |
+
+- **A resposta NÃO vira mensagem de ticket.** SMS não é canal do CRM — receber
+  de verdade exigiria número dedicado. Criar ticket daqui inventaria uma
+  conversa que ninguém pode continuar: responder exigiria outro SMS, sem
+  histórico e sem janela. Ela aparece em Entregas, abaixo do texto enviado.
+- **E não mexe no status de entrega.** Quem respondeu obviamente recebeu, mas
+  afirmar `entregue` a partir disso escreveria uma confirmação de operadora que
+  a operadora não deu.
+- **O 5000 não tem dono possível**: não traz referência, e fala de campanha
+  cadastrada no painel DELES, não dos envios que o CRM faz por API.
+- **Tipo desconhecido não vira status inventado**, e vai para o log: o provedor
+  pode acrescentar códigos, e chutar um deles carimbaria "entregue" numa
+  mensagem que não foi.
+
+### Mensagem desconhecida é caso NORMAL
+
+A conta é do cliente: ele manda SMS pelo painel do provedor e por outras
+ferramentas, e esses eventos chegam aqui igual. Também cai aí a janela de
+milissegundos entre o provedor aceitar o envio e o CRM gravar a linha — o
+registro é feito depois da resposta HTTP, e não há como ser antes: sem
+`reference` não haveria o que casar.
+
+### Não mirramos a lista negra do provedor para o nosso descadastro
+
+Tentador, e deliberadamente não feito. `SmsOptOuts` é o registro **legal** do
+CRM, que o admin vê e pode desfazer; a lista negra do broker é dele e pode
+incluir número bloqueado por motivo que não é consentimento. Misturar os dois
+faria a tela de descadastro afirmar uma decisão que ninguém tomou. O motivo
+aparece em Entregas, e a decisão continua sendo de quem opera.
+
+### A aba Entregas tem DUAS fontes, e a tela diz qual é
+
+| fonte | quem tem | de onde vem o status |
+|---|---|---|
+| `provedor` | Comtele | relatório dele — a confirmação é da **operadora** |
+| `crm` | Dizparos, e qualquer um sem relatório | os webhooks que recebemos |
+
+O relatório do provedor vence quando existe: ele enxerga também o que foi
+enviado **fora** do CRM, e foi ele que encerrou o diagnóstico de 2026-08-25.
+A nossa tabela só enxerga o que saiu daqui — e dizer isso na tela é o que
+impede alguém de concluir "o provedor não registrou" um envio que o cliente
+fez pelo painel.
+
+- **O método `listarEnviadas` ausente é a DECISÃO, não a lacuna.** É a ausência
+  dele que faz o `enviadasRecentes` ler da nossa tabela. Implementá-lo no
+  Dizparos faria a aba voltar a consultar um endpoint que não existe.
+- **A coluna muda de pergunta com a fonte**: "Rota" no relatório do provedor,
+  "Origem" na nossa tabela (a campanha, ou o que no CRM causou o envio).
+- **Linha sem status diz "aguardando o provedor"**, senão "Aceito pelo
+  provedor" se lê como um status que parou de avançar — quando o que houve foi
+  o webhook nunca ter sido configurado.
+
+### A cor saiu da tela para o servidor, e havia um defeito nela
+
+`resultadoDoStatus` / `resultadoDoStatusCru`. A tela pintava com
+`/deliver/i` e depois `/reject|fail|error/i`, **nessa ordem** — e isso está
+errado nas duas línguas: **"Não entregue" contém "entregue"** e
+**"Undelivered" contém "deliver"**. Os dois seriam pintados de VERDE, com a
+tela afirmando entrega justamente onde não houve.
+
+A recusa passou a ser conferida PRIMEIRO. Um teste pegou isto antes de subir.
+
+### Detalhes que não são preferência
+
+- **O registrador NUNCA lança.** Ele roda DEPOIS de a mensagem já ter sido
+  entregue ao provedor e possivelmente cobrada: um erro ao ANOTAR não pode
+  virar falha de envio, senão a campanha estorna saldo e o atendente reenvia,
+  mandando duas.
+- **`statusAt` nasce NULO**, e isso é uma afirmação: nenhum evento chegou
+  ainda. Carimbar a hora do envio ali faria a tela dizer "status atualizado
+  agora" sobre um status que é só o nosso palpite.
+- **Referência vazia vira NULO**, nunca string vazia: o índice único é parcial
+  e ignora nulos, mas trataria dois `""` como repetidos — e o segundo envio de
+  uma empresa na Comtele falharia ao gravar.
+- **O índice `(companyId, reference)` é ÚNICO e parcial.** Duas linhas com a
+  mesma referência fariam o status cair numa delas ao acaso, e a outra
+  mentiria para sempre.
+- **O endereço só sai para ADMIN.** O token está DENTRO dele, e quem o tem
+  forja status de entrega nas mensagens da empresa — corrompendo justamente a
+  tela que alguém abre para descobrir por que um SMS não chegou. Como
+  `GET /sms/integration` pede só `isAuth`, é o servidor que omite o campo, e a
+  tela tem a guarda por cima. É o mesmo defeito que a URL do webhook de
+  automação já teve morando em `Settings`, onde `GET /settings` a entregava a
+  qualquer atendente logado.
+- **O token é procurado SEM `active: true`.** Uma empresa que pausa a
+  integração continua recebendo o status das mensagens que já saíram; recusar
+  aqui congelaria essas linhas no último status conhecido.
+- **`campaignId` é SET NULL e `companyId` é CASCADE**: apagar uma campanha não
+  pode apagar o registro de que a mensagem saiu — é justamente quando alguém
+  vai olhar.
+- **O nome do provedor entra no CAMINHO** (`/public/sms/dizparos/<token>`), não
+  só no token: o formato do corpo é dele, e um endereço genérico obrigaria a
+  adivinhar de quem é o payload pelo formato. Provedor novo com webhook precisa
+  de uma rota com o nome dele.
+- **Sem `BACKEND_URL` o endereço é NULO**, nunca `undefined/public/...` — a
+  mesma régua do `{{link}}` da O.S. Ele seria colado no painel do provedor e
+  falharia em silêncio.
+- **A tela usa o provedor SALVO, não o do seletor**: trocar o combo para
+  Dizparos sem salvar mostraria o endereço de uma integração que ainda é
+  Comtele, com a URL nula, e a tela acusaria falta de `BACKEND_URL` que não
+  existe.
+- **`helpers/copiarTexto` foi EXTRAÍDO** de `components/SharedContactCard`: o
+  endereço é longo e vai ser copiado, e `navigator.clipboard` **não existe em
+  contexto inseguro** — a segunda VPS já serviu o painel por http. Duas cópias
+  divergiriam justamente no caminho antigo, que é o que quase ninguém testa.
+
+### O que falta para valer em produção
+
+1. **Rodar a migration** — ela sobe sozinha no start do backend.
+2. **Cada empresa com Dizparos cola o endereço** no painel dela, em Webhooks.
+   Enquanto isso não acontecer, os envios aparecem em Entregas **sem status
+   nenhum** — e é isso que a tela escreve, em vez de deixar parecer defeito.
+Schema provado contra a produção em transação revertida antes do deploy: o
+backfill deu um token de 32 hexadecimais **por linha** (2 distintos em 2
+integrações), duas mensagens sem referência conviveram, a referência repetida
+na mesma empresa foi recusada pelo índice, a mesma referência em OUTRA empresa
+passou (ele é escopado), `campaignId` saiu como `SET NULL` e `companyId` como
+`CASCADE` — e apagar a empresa levou as mensagens dela junto.
+
+32 testes em `helpers/__tests__/statusDeSms.spec.ts` (16),
+`SmsServices/__tests__/ReceberStatusDoDizparosService.spec.ts` (12) e
+`RegistrarEnvioDeSmsService.spec.ts` (4) — mais 3 do registro do envio em
+`SendSmsService.byoa.spec.ts` e 4 do endereço em
+`SmsIntegrationService.spec.ts`.
 
 ---
 
@@ -9959,6 +10697,32 @@ isso — sem nenhuma mensagem enviada a cliente (as conexões não têm
 **Como desligar, se um dia for ligado de novo:** `expiresTicket = 0` na
 conexão. É o interruptor, e vale no ciclo seguinte (o job roda de minuto em
 minuto) — não precisa de deploy.
+
+#### `--usuario=N`: a aba Equipe também não se limpa sozinha (2026-08-31)
+
+Pelo mesmo motivo do FixIA — `expiresTicket` em 0 —, uma atribuição em massa
+deixa centenas de leads no nome de uma pessoa **para sempre**. Foi o que o
+`--atendente-padrao=41` do `reclassificarAtendimentosPorAutoria` fez em 19/08:
+o Matheus Andrade ficou com **161 atendimentos abertos** na empresa 9, nenhum
+com movimento nos 12 dias seguintes.
+
+```bash
+node dist/scripts/fecharAtendimentosInativos.js 9 --status=open --horas=72 --usuario=41
+```
+
+Rodado em 2026-08-31: **141 fechados, 0 falhas**, sobrando 20 (todos com
+movimento nas últimas 72h). **Zero mensagens saíram** — conferido no minuto
+seguinte, e é o que a trava do script já garantia (`complationMessage` e
+`ratingMessage` vazios, `userRating` `disabled`).
+
+- **`--usuario` e `--sem-dono` são recusados JUNTOS.** São recortes opostos —
+  um pega o que ninguém tratou, o outro o que uma pessoa tratou — e juntos
+  devolvem sempre vazio, que se lê como "não havia nada a fechar".
+- **O id é conferido contra a EMPRESA**, não só contra a tabela: um id de outro
+  cliente do CRM fecharia zero e o relatório diria "nada a fazer", escondendo o
+  erro de digitação.
+- A lista dos ids fechados vai para `/root/backups/` antes, então dá para
+  desfazer.
 
 **E o FixIA volta a acumular sem isso.** É o custo aceito da decisão: a fila é
 limpa pelos atendentes, e de tempos em tempos vale rodar

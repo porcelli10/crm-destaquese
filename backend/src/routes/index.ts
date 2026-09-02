@@ -48,6 +48,7 @@ import serviceOrderRoutes from "./serviceOrderRoutes";
 import publicServiceOrderRoutes from "./publicServiceOrderRoutes";
 import publicLeadOriginRoutes from "./publicLeadOriginRoutes";
 import publicRouletteRoutes from "./publicRouletteRoutes";
+import publicSmsWebhookRoutes from "./publicSmsWebhookRoutes";
 import productRoutes from "./productRoutes";
 import maposRoutes from "./maposRoutes";
 import financialRoutes from "./financialRoutes";
@@ -138,6 +139,10 @@ routes.use(serviceOrderRoutes);
 routes.use(publicServiceOrderRoutes);
 routes.use(publicLeadOriginRoutes);
 routes.use(publicRouletteRoutes);
+
+// Status de entrega do SMS, devolvido pelo provedor — PÚBLICO, protegido
+// pelo token da empresa (ver o arquivo).
+routes.use(publicSmsWebhookRoutes);
 
 // Estoque: catálogo de produtos/peças e o razão de movimentos
 routes.use(productRoutes);

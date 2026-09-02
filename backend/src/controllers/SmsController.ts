@@ -335,9 +335,18 @@ export const mostrarIntegracao = async (
   req: Request,
   res: Response
 ): Promise<Response> => {
-  const { companyId } = req.user;
+  const { companyId, profile } = req.user;
 
-  const integracao = await SmsIntegrationService.mostrar(companyId);
+  /*
+   * O endereço do webhook só sai para admin: o token está dentro dele, e
+   * quem o tem forja status de entrega. Esta rota pede só `isAuth` — a
+   * mesma exposição que a URL do webhook de automação já teve por
+   * `GET /settings`.
+   */
+  const integracao = await SmsIntegrationService.mostrar(
+    companyId,
+    profile === "admin"
+  );
 
   return res.json({
     integracao,

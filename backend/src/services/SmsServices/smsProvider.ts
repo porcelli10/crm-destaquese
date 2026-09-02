@@ -578,18 +578,19 @@ class DizparosProvider implements ProvedorSms {
   /*
    * `listarEnviadas` NÃO é implementado, e não é esquecimento.
    *
-   * O Dizparos entrega status por WEBHOOK (`type` 2000 tentando, 2001 enviado,
-   * 2002 entregue, 2003 não entregue, 2004 rejeitado no broker), não por
-   * consulta. Não há endpoint para perguntar "o que saiu ontem?".
+   * O Dizparos entrega status por WEBHOOK (`type` 2000 tentando, 2001
+   * enviado, 2002 entregue, 2003 não entregue, 2004 rejeitado no broker),
+   * não por consulta. Não há endpoint para perguntar "o que saiu ontem?".
    *
    * Confirmado por outro caminho em 2026-08-31: `GET /v1/messaging/logs`
-   * responde "No token provided" mesmo com uma chave BOA — ela e rota interna
-   * do painel, nao da API publica. Nao ha consulta de entrega para nos.
+   * responde "No token provided" mesmo com uma chave BOA — ela é rota
+   * interna do painel, não da API pública.
    *
-   * Implementá-lo exigiria receber e GUARDAR os eventos — tabela nova e uma
-   * rota pública. Enquanto isso não existir, a aba "Entregas" fica vazia neste
-   * provedor, e o método ausente é o que faz a tela saber disso (ele é
-   * opcional na interface de propósito).
+   * **O método ausente é a decisão, não a lacuna.** Desde 2026-09-02 os
+   * eventos são recebidos e guardados (`SmsMessages`), e é a AUSÊNCIA deste
+   * método que faz o `enviadasRecentes` ler da nossa tabela em vez de
+   * perguntar ao provedor. Implementá-lo aqui faria a aba Entregas voltar a
+   * consultar um endpoint que não existe.
    */
 }
 class ProvedorDeTeste implements ProvedorSms {
