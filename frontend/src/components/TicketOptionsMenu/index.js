@@ -8,6 +8,7 @@ import { i18n } from "../../translate/i18n";
 import api from "../../services/api";
 import ConfirmationModal from "../ConfirmationModal";
 import TransferTicketModalCustom from "../TransferTicketModalCustom";
+import { toast } from "react-toastify";
 import toastError from "../../errors/toastError";
 import { Can } from "../Can";
 import { AuthContext } from "../../context/Auth/AuthContext";
@@ -29,6 +30,27 @@ const TicketOptionsMenu = ({ ticket, menuOpen, handleClose, anchorEl }) => {
 	const [contactId, setContactId] = useState(null);
 	const [serviceOrderModalOpen, setServiceOrderModalOpen] = useState(false);
 	const [cobrarOpen, setCobrarOpen] = useState(false);
+	const [avisandoLigacao, setAvisandoLigacao] = useState(false);
+
+	/*
+	 * Manda o número deste atendimento para o celular, pelo ntfy.
+	 *
+	 * O erro vai para a TELA, e não para o log: quem clicou vai ficar
+	 * olhando o aparelho esperando a notificação. Um erro engolido faria a
+	 * pessoa concluir que o celular é que está com problema.
+	 */
+	const handleAvisarLigacao = async () => {
+		setAvisandoLigacao(true);
+		try {
+			const { data } = await api.post(`/tickets/${ticket.id}/ntfy`);
+			toast.success(`Número enviado para o celular: ${data.numero}`);
+			handleClose();
+		} catch (err) {
+			toastError(err);
+		} finally {
+			setAvisandoLigacao(false);
+		}
+	};
 
 	useEffect(() => {
 		return () => {
@@ -171,6 +193,14 @@ const TicketOptionsMenu = ({ ticket, menuOpen, handleClose, anchorEl }) => {
 				  * e nunca chegar ao Caixa.
 				  */}
 				<MenuItem onClick={handleOpenCobrar}>Cobrar cliente</MenuItem>
+				{/*
+				  * Vale em qualquer situação, como exportar e cobrar: o número do
+				  * cliente continua sendo o número dele depois de encerrado, e ligar
+				  * para um atendimento fechado é caso comum (retorno, pós-venda).
+				  */}
+				<MenuItem onClick={handleAvisarLigacao} disabled={avisandoLigacao}>
+					Enviar número para o celular
+				</MenuItem>
 				<Can
 					role={user.profile}
 					perform="ticket-options:deleteTicket"

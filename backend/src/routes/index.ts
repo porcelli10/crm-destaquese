@@ -66,6 +66,7 @@ import contactAgentFieldRoutes from "./contactAgentFieldRoutes";
 import emailIntegrationRoutes from "./emailIntegrationRoutes";
 import chargeApiRoutes from "./chargeApiRoutes";
 import birthdayRoutes from "./birthdayRoutes";
+import ntfyRoutes from "./ntfyRoutes";
 const routes = Router();
 
 routes.use(userRoutes);
@@ -175,5 +176,8 @@ routes.use(contactAgentFieldRoutes);
 routes.use(emailIntegrationRoutes);
 routes.use(chargeApiRoutes);
 routes.use(birthdayRoutes);
+
+// Aviso de ligacao: manda o numero do lead para o celular, pelo ntfy
+routes.use(ntfyRoutes);
 
 export default routes;

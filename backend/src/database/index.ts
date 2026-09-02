@@ -61,6 +61,7 @@ import MetaConversionConfig from "../models/MetaConversionConfig";
 import SmsOptOut from "../models/SmsOptOut";
 import SmsIntegration from "../models/SmsIntegration";
 import SmsMessage from "../models/SmsMessage";
+import NtfyIntegration from "../models/NtfyIntegration";
 import EmailIntegration from "../models/EmailIntegration";
 import EmailOptOut from "../models/EmailOptOut";
 import ChargeRuleStep from "../models/ChargeRuleStep";
@@ -151,6 +152,7 @@ const models = [
 
   SmsIntegration,
   SmsMessage,
+  NtfyIntegration,
   EmailIntegration,
   EmailOptOut,
   ChargeRuleStep,

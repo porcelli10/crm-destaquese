@@ -10101,6 +10101,158 @@ IBTECH 282, Ritech 215.
 
 
 
+## Ligar para o lead: o número vai para o celular pelo ntfy (2026-09-02)
+
+Um ícone de telefone no card do Kanban e o item **"Enviar número para o
+celular"** no menu ⋮ do atendimento. O número do lead chega como notificação no
+celular de quem está inscrito no tópico da empresa, e um toque abre o discador.
+
+- Regras puras: `helpers/avisoDeLigacao.ts` (o que é telefone, e o payload).
+- Fala com o ntfy: `NtfyServices/NtfyIntegrationService.publicar`.
+- A ação: `NtfyServices/EnviarNumeroParaNtfyService` →
+  `POST /tickets/:ticketId/ntfy`.
+- Configuração: `GET|PUT|DELETE /ntfy/integration`, `.../test`, `.../topic`.
+- Tabela `NtfyIntegrations`; tela em Configurações › Opções › **LIGAR PELO
+  CELULAR (ntfy)**.
+
+### Um tópico por EMPRESA, e a empresa inteira recebe
+
+Decisão do Fabio. A alternativa era um tópico por usuário — o número cairia só
+no celular de quem clicou —, e foi descartada porque exige que cada atendente
+configure o dele antes de o botão servir para alguma coisa.
+
+**O preço é real e vale saber antes de reclamar dele:** todo mundo inscrito
+recebe todo clique. Numa equipe grande isso vira ruído, e ruído que aparece
+sempre se aprende a ignorar. Se um dia incomodar, o caminho é uma coluna
+`userId` nullable na mesma tabela (nula = o tópico da empresa), não uma segunda
+tabela.
+
+### No ntfy.sh público, o nome do tópico É a senha
+
+Quem souber o tópico assina e passa a ler **todo número que a loja despachar** —
+e número de cliente é dado pessoal. É a razão de três decisões:
+
+1. A tela **gera um tópico aleatório** (128 bits, prefixo `crm-`) em vez de
+   deixar alguém digitar "destaquese", que se adivinha na primeira tentativa.
+2. O tópico **não sai por API para quem não é admin**, junto com o token —
+   `paraTela(integracao, comSegredos)`. É a mesma régua que tirou a URL do
+   webhook de automação de `GET /settings`, onde qualquer atendente a via.
+3. A tela **avisa em laranja** quando o servidor é o público, em vez de deixar
+   o risco implícito.
+
+O `serverUrl` é coluna justamente para isso: trocar por um ntfy próprio é
+mudar um campo, sem uma linha de código alterada.
+
+### O corpo da notificação é SÓ o número, e é isso que faz o recurso servir
+
+O pedido foi "copiar o número e fazer uma ligação". Um toque longo na
+notificação copia o **corpo inteiro**: com "Carlos Silva — +55 11 …" ali, o que
+vai para a área de transferência é uma frase, e a pessoa tem de editar o texto
+dentro do discador — exatamente o trabalho que o botão veio tirar.
+
+Então o nome vai no **título** e o corpo é o número e mais nada. Conferido
+contra o ntfy real: `GET /<topico>/raw` devolve exatamente o corpo, e devolveu
+`+55 11 91565-6962`.
+
+**Três caminhos para a mesma ligação, de propósito:** o `Click` (tocar na
+notificação) e o botão **Ligar** abrem o discador por `tel:`; o corpo cobre o
+aparelho em que nenhum dos dois funciona. Prometer só o `tel:` seria apostar
+num comportamento de app que não controlamos.
+
+### O `tel:` quase ficou de fora, e o teste é que pegou
+
+A primeira versão montava `click` e a ação com o número em E.164 **sem o
+esquema** (`+5511…` em vez de `tel:+5511…`). Sem ele aquilo não é URL, e tocar
+na notificação não faz nada — sem erro em lugar nenhum, porque o ntfy aceita a
+string do mesmo jeito.
+
+Foi com `tel:` que o formato foi validado contra o servidor real, e é isso que
+o teste afirma. O ntfy aceita esquema não-http tanto no `Click` quanto na
+`Actions` — conferido, não deduzido.
+
+### 15 dígitos é o que separa telefone de identificador
+
+`Contact.number` nem sempre é telefone: no canal Instagram ele guarda o
+**IGSID, de 17 dígitos**. O mesmo dado já enganou o envio de SMS e o público da
+Meta ("um hash que não casa com ninguém"), mas ali o estrago é silencioso.
+Aqui seria visível: a notificação chega, a pessoa aperta ligar, e o discador
+abre com algo que não existe.
+
+E.164 cabe em 15 dígitos, então a régua não é um palpite. O piso é 8 (fixo
+brasileiro sem DDD). Grupo também é recusado — o "número" é um jid.
+
+### Este aviso LANÇA, ao contrário de todos os outros do sistema
+
+O registrador da linha do tempo, o webhook de automação, o popup de atribuição:
+todos são best-effort e engolem o próprio erro, porque rodam no meio de outra
+coisa e um erro ao AVISAR não pode desfazer o que aconteceu.
+
+Aqui é o contrário — **o aviso é a ação**. Alguém apertou um botão para receber
+um número no celular e vai ficar olhando o aparelho. Engolir a falha faria a
+pessoa esperar uma notificação que nunca vem e concluir que o telefone está com
+problema. O motivo volta e a tela o escreve: sem configuração, desligada, sem
+contato, número não discável, grupo, ou a recusa do servidor **com o detalhe**
+(token, URL e limite de uso pedem ações diferentes).
+
+As frases moram no controller, não no serviço — mesmo arranjo do
+`motivoDaFalhaNoEnvio`: a régua não sabe português, e assim continua testável
+sem depender de texto.
+
+### Detalhes que não são preferência
+
+- **O `companyId` entra na BUSCA do ticket**, nunca numa conferência depois:
+  sem ele, um id solto mandaria o telefone do cliente de outra empresa do CRM
+  para o celular desta.
+- **O número NÃO vai para o log.** É dado pessoal, e o log do container é lido
+  por quem tem acesso à VPS, fica em disco e não expira. O log diz qual ticket;
+  quem precisa do número tem o CRM.
+- **"Testar" manda uma notificação de VERDADE.** Diferente do SMS, onde o teste
+  consulta saldo e não gasta nada, aqui não há nada barato para consultar — e o
+  que a pessoa precisa saber não é se a credencial vale, é **se o celular dela
+  apita**.
+- **No Kanban é ÍCONE, não um terceiro botão com rótulo.** O código já
+  registrava que duas ações cheias lado a lado competem entre si; uma terceira
+  com texto faria a mais usada ("Conversar") encolher. Com `Tooltip` e
+  `aria-label`, como o resto do sistema.
+- **O clique do ícone para no botão** (`stopPropagation`): o card inteiro é
+  clicável, e sem isso abrir o discador viria junto com abrir os detalhes.
+- **Sem estado de "carregando" no card.** Ele é montado às centenas; um estado
+  por card redesenharia o quadro a cada clique, e a chamada é de milissegundos.
+- **No menu ⋮ vale em QUALQUER situação**, inclusive no atendimento encerrado —
+  mesma régua do exportar PDF e do cobrar: o número do cliente continua sendo o
+  dele depois de fechado, e ligar para retorno ou pós-venda é caso comum.
+- **A permissão decide o FETCH, não só o que se desenha.** O `Can` gateia a
+  renderização mas os hooks rodam de qualquer jeito, e a rota é de admin — sem
+  a guarda, todo atendente que abrisse Configurações levaria um 403 vindo de um
+  cartão que ele nem vê. A régua sai do `check` exportado pelo `Can`, nunca de
+  um `profile === "admin"` escrito ali.
+- **Token em branco mantém o guardado**, mesma regra da chave do SMS: sem isso,
+  trocar só o tópico exigiria pedir o token de novo.
+- **Barra no fim da URL é removida.** `https://ntfy.sh//topico` é outro tópico
+  para o ntfy, e o sintoma seria "configurei e não chega nada", com tudo
+  parecendo certo na tela.
+- **`Content-Type: text/plain; charset=utf-8`**: o nome vai no título e tem
+  acento. Sem o charset, servidor e app podem ler como latin1.
+
+### O que ele NÃO faz
+
+- **Não liga.** Ele leva o número até o celular; discar é o toque de quem
+  recebeu. Ligar de dentro do CRM seria telefonia (SIP/WebRTC), outro assunto.
+- **Não sabe se alguém recebeu.** O ntfy publica no tópico; quem não estiver
+  inscrito não recebe, e o servidor não distingue os dois casos para nós.
+- **Não registra o clique.** Não há tabela de "quem pediu para ligar em quem" —
+  se um dia isso for pedido, o lugar é `TicketEvents`, que já é a linha do
+  tempo do atendimento.
+
+23 testes em `helpers/__tests__/avisoDeLigacao.spec.ts` (14) e
+`NtfyServices/__tests__/EnviarNumeroParaNtfyService.spec.ts` (9).
+
+O formato foi provado contra o ntfy.sh real antes de escrever o código: um
+`POST` com `Title`, `Click: tel:` e duas `Actions` foi aceito, e o `/json` do
+tópico devolveu tudo já quebrado em `{action, label, url}`.
+
+---
+
 ## Webhook de automação: os eventos que pausam e retomam o agente de IA
 
 Configurado em `Settings.automationWebhookUrl` (por empresa). Quem envia é

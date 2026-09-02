@@ -15,6 +15,7 @@ import Board from "react-trello";
 import OfflineBoltOutlinedIcon from "@material-ui/icons/OfflineBoltOutlined";
 import AutomationRunsDrawer from "../../components/AutomationRunsDrawer";
 import { toast } from "react-toastify";
+import PhoneOutlinedIcon from "@material-ui/icons/PhoneOutlined";
 import { i18n } from "../../translate/i18n";
 import { useHistory } from "react-router-dom";
 
@@ -435,6 +436,24 @@ const useStyles = makeStyles((theme) => ({
     borderRadius: "8px",
     cursor: "pointer",
   },
+  /*
+   * "Ligar" entra como ÍCONE, não como um terceiro botão com rótulo.
+   *
+   * O comentário acima já registra que duas ações cheias lado a lado
+   * competem entre si; uma terceira com texto espremeria as três e faria a
+   * mais usada ("Conversar") encolher. Ícone com Tooltip e aria-label é a
+   * régua que o resto do sistema já segue para ação secundária.
+   */
+  buttonIcone: {
+    background: "transparent",
+    border: `1px solid ${theme.palette.borda}`,
+    padding: "8px 10px",
+    color: theme.palette.text.secondary,
+    borderRadius: "8px",
+    cursor: "pointer",
+    display: "inline-flex",
+    alignItems: "center",
+  },
   colorField: {
     width: 64,
     minWidth: 64,
@@ -613,6 +632,26 @@ const Kanban = () => {
 
   // Conversa com o lead sem sair do quadro.
   const [chatTicketId, setChatTicketId] = useState(null);
+
+  /*
+   * Manda o número do lead para o celular, pelo ntfy.
+   *
+   * O erro vai para a TELA, e não para o log: quem clicou vai ficar olhando
+   * o aparelho esperando a notificação, e um erro engolido faria a pessoa
+   * concluir que o celular é que está com problema.
+   *
+   * NÃO usa estado de carregando: o card é montado às centenas, e um estado
+   * por card redesenharia o quadro a cada clique. A chamada é de milissegundos
+   * e o toast já diz o que aconteceu.
+   */
+  const avisarLigacao = async (ticketId) => {
+    try {
+      const { data } = await api.post(`/tickets/${ticketId}/ntfy`);
+      toast.success(`Número enviado para o celular: ${data.numero}`);
+    } catch (err) {
+      toastError(err);
+    }
+  };
 
   // Valor do negócio (por card)
   const [valueOpen, setValueOpen] = useState(false);
@@ -1220,6 +1259,26 @@ const Kanban = () => {
             >
               Ver detalhes
             </button>
+            {/*
+              Manda o número deste lead para o celular, pelo ntfy — quem for
+              ligar recebe a notificação e toca para discar.
+
+              O clique PARA aqui (stopPropagation): o card inteiro é
+              clicável, e sem isso abrir o discador viria junto com abrir os
+              detalhes.
+            */}
+            <Tooltip title="Enviar número para o celular">
+              <button
+                className={classes.buttonIcone}
+                aria-label="Enviar número para o celular"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  avisarLigacao(ticket.id);
+                }}
+              >
+                <PhoneOutlinedIcon fontSize="small" />
+              </button>
+            </Tooltip>
           </div>
         </div>
           )}

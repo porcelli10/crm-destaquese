@@ -17,6 +17,7 @@ import { grey, blue } from "@material-ui/core/colors";
 import { Tabs, Tab } from "@material-ui/core";
 import { i18n } from "../../translate/i18n";
 import AutomationWebhooks from "./AutomationWebhooks";
+import NtfyIntegrationCard from "./NtfyIntegrationCard";
 
 //import 'react-toastify/dist/ReactToastify.css';
  
@@ -956,6 +957,23 @@ export default function Options(props) {
           {/* Era um campo de texto único. Virou lista com "Adicionar" porque
               cada conexão pode ter o webhook dela — ver o componente. */}
           <AutomationWebhooks />
+        </Grid>
+      </Grid>
+
+      {/*-----------------LIGAR PELO CELULAR (ntfy)-----------------*/}
+      <Grid spacing={3} container style={{ marginBottom: 10 }}>
+        <Tabs
+          indicatorColor="primary"
+          textColor="primary"
+          scrollButtons="on"
+          variant="scrollable"
+          className={classes.tab}
+        >
+          <Tab label="LIGAR PELO CELULAR (ntfy)" />
+        </Tabs>
+
+        <Grid xs={12} sm={12} md={12} item>
+          <NtfyIntegrationCard />
         </Grid>
       </Grid>
     </>
