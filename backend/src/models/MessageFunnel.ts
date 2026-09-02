@@ -20,7 +20,7 @@ import MessageFunnelStep from "./MessageFunnelStep";
  * Um funil de mensagens: sequência nomeada, cadastrada uma vez e usada em
  * quantas colunas do Kanban a empresa quiser.
  *
- * Ver a migration `20260902160100-create-message-funnels` para o porquê de ele
+ * Ver a migration `20260902170100-create-message-funnels` para o porquê de ele
  * ser entidade própria em vez de passos dentro do JSON da automação.
  */
 @Table({ tableName: "MessageFunnels" })

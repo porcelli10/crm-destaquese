@@ -21,7 +21,7 @@ import Ticket from "./Ticket";
  *
  * É esta linha que permite PARAR a sequência no meio: cada passo a lê antes de
  * disparar e desiste se ela não estiver mais `andando`. Ver a migration
- * `20260902160200-create-message-funnel-runs`.
+ * `20260902170200-create-message-funnel-runs`.
  */
 @Table({ tableName: "MessageFunnelRuns" })
 class MessageFunnelRun extends Model<MessageFunnelRun> {
