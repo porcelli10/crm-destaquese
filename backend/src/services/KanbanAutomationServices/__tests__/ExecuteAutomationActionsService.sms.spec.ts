@@ -13,6 +13,13 @@ jest.mock("../../TicketServices/ShowTicketService", () => ({
   __esModule: true,
   default: jest.fn()
 }));
+// A acao move_column passou a usar a implementacao unica de trocar de coluna, e
+// ela puxa `config/auth`, que LANCA sem JWT_SECRET. Sem este mock a suite nem
+// CARREGA — nao e um teste que falha, e o arquivo que nao abre.
+jest.mock("../../TicketServices/SetTicketKanbanColumnService", () => ({
+  __esModule: true,
+  default: jest.fn()
+}));
 jest.mock("../../TicketServices/UpdateTicketService", () => ({
   __esModule: true,
   default: jest.fn(async () => ({}))

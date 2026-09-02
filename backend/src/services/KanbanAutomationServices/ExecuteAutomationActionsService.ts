@@ -11,6 +11,7 @@ import TicketTag from "../../models/TicketTag";
 import Schedule from "../../models/Schedule";
 import ShowTicketService from "../TicketServices/ShowTicketService";
 import UpdateTicketService from "../TicketServices/UpdateTicketService";
+import SetTicketKanbanColumnService from "../TicketServices/SetTicketKanbanColumnService";
 import SendWhatsAppMessage from "../WbotServices/SendWhatsAppMessage";
 import EnviarTemplatePeloCanal from "../TemplateServices/EnviarTemplatePeloCanal";
 import formatBody from "../../helpers/Mustache";
@@ -206,25 +207,37 @@ const ExecuteAutomationActionsService = async (
           break;
 
         case "move_column":
+          /*
+           * Passa pelo `SetTicketKanbanColumnService`, nunca por `TicketTag`
+           * cru — e isto foi uma correção, não um estilo.
+           *
+           * Este `case` era uma CÓPIA da troca de coluna: lia as colunas do
+           * quadro, apagava as outras e criava a de destino. Fazia o card
+           * mudar de lugar e mais nada — sem linha do tempo, sem carimbar o
+           * `pipelineId`, sem o aviso de entrada no Suporte e sem a devolução
+           * para a fila que a coluna Suporte passou a fazer em 2026-09-02.
+           *
+           * O sintoma medido no dia: das 7 entradas na coluna Suporte depois
+           * daquele deploy, **6 viraram `pending` e uma ficou `open`** — a
+           * única movida por automação. O card aparecia na coluna e não na aba
+           * Suporte de Atendimentos, e não havia erro em lugar nenhum.
+           *
+           * É exatamente a divergência que o comentário do
+           * `SetTicketKanbanColumnService` já prometia evitar: duas
+           * implementações discordam no que é silencioso.
+           *
+           * Ele NÃO dispara automações (quem chama decide), então chamá-lo
+           * daqui não cria laço.
+           */
           if (a.targetTagId) {
-            const columns = await Tag.findAll({ where: { companyId, kanban: 1 } });
-            const colIds = columns
-              .map(c => c.id)
-              .filter(id => id !== Number(a.targetTagId));
-            if (colIds.length) {
-              await TicketTag.destroy({
-                where: { ticketId: ticket.id, tagId: { [Op.in]: colIds } }
-              });
-            }
-            const exists = await TicketTag.findOne({
-              where: { ticketId: ticket.id, tagId: a.targetTagId }
+            await SetTicketKanbanColumnService({
+              ticketId: ticket.id,
+              tagId: Number(a.targetTagId),
+              companyId,
+              // A automação não tem pessoa por trás: quem move é o sistema, e
+              // a linha do tempo escreve isso em vez de chutar um nome.
+              actionUserId: null
             });
-            if (!exists) {
-              await TicketTag.create({
-                ticketId: ticket.id,
-                tagId: a.targetTagId
-              } as any);
-            }
           }
           break;
 
