@@ -2,26 +2,23 @@
  * "Esta empresa consegue mandar SMS?" — a pergunta que decide se o canal SMS
  * aparece na tela de campanha.
  *
- * Ela tem TRÊS partes e elas moravam espalhadas: a conta própria (BYOA), o
- * interruptor da revenda e o provedor configurado no servidor. A tela
- * combinava as duas últimas e ignorava a primeira, então uma empresa com
- * conta própria e funcionando via o canal como "não contratado".
+ * Ela já teve TRÊS partes espalhadas: a conta própria (BYOA), o interruptor da
+ * revenda e o provedor configurado no servidor. A tela combinava as duas
+ * últimas e ignorava a primeira, então uma empresa com conta própria e
+ * funcionando via o canal como "não contratado".
  *
- * Nada aqui é mockado além dos dois MODELS: a montagem do provedor a partir
- * do nome gravado é parte do que se quer provar — é ela que manda um
- * `provider` desconhecido para o simulado.
+ * Com a revenda removida (2026-09-02) sobraram DUAS: há conta conectada, e ela
+ * aponta para um provedor que envia de verdade.
+ *
+ * Nada aqui é mockado além do MODEL: a montagem do provedor a partir do nome
+ * gravado é parte do que se quer provar — é ela que manda um `provider`
+ * desconhecido para o simulado.
  */
 const integracaoFindOne = jest.fn();
-const saldoFindOne = jest.fn();
 
 jest.mock("../../../models/SmsIntegration", () => ({
   __esModule: true,
   default: { findOne: (...a: any[]) => integracaoFindOne(...a) }
-}));
-
-jest.mock("../../../models/SmsBalance", () => ({
-  __esModule: true,
-  default: { findOne: (...a: any[]) => saldoFindOne(...a) }
 }));
 
 jest.mock("../../../utils/logger", () => ({
@@ -30,22 +27,14 @@ jest.mock("../../../utils/logger", () => ({
 
 import { podeEnviarSms } from "../smsProvider";
 
-const PROVEDOR_DA_PLATAFORMA = process.env.SMS_PROVIDER;
-
 describe("podeEnviarSms", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     integracaoFindOne.mockResolvedValue(null);
-    saldoFindOne.mockResolvedValue(null);
-    process.env.SMS_PROVIDER = "simulado";
-  });
-
-  afterAll(() => {
-    process.env.SMS_PROVIDER = PROVEDOR_DA_PLATAFORMA;
   });
 
   describe("com conta própria (BYOA)", () => {
-    it("pode enviar, e a revenda não é nem consultada", async () => {
+    it("pode enviar", async () => {
       integracaoFindOne.mockResolvedValue({
         provider: "dizparos",
         apiKey: "chave",
@@ -55,11 +44,8 @@ describe("podeEnviarSms", () => {
       const r = await podeEnviarSms(1);
 
       expect(r.podeEnviar).toBe(true);
-      expect(r.contaDoCliente).toBe(true);
       expect(r.provedor).toBe("dizparos");
-      // O interruptor da revenda não manda em quem tem conta própria: era
-      // exatamente ele que travava a empresa 10.
-      expect(saldoFindOne).not.toHaveBeenCalled();
+      expect(r.motivo).toBeUndefined();
     });
 
     it("a Comtele também", async () => {
@@ -93,56 +79,50 @@ describe("podeEnviarSms", () => {
       expect(r.podeEnviar).toBe(false);
       expect(r.motivo).toBe("provedor_de_teste");
     });
-
-    it("integração sem chave não é conta própria", async () => {
-      integracaoFindOne.mockResolvedValue({ provider: "comtele", apiKey: null });
-      saldoFindOne.mockResolvedValue({ enabled: false });
-
-      const r = await podeEnviarSms(1);
-
-      expect(r.contaDoCliente).toBe(false);
-      expect(r.motivo).toBe("sem_conta");
-    });
   });
 
   describe("sem conta própria", () => {
-    it("revenda desligada não envia, e o motivo é a conta que falta", async () => {
-      saldoFindOne.mockResolvedValue({ enabled: false });
+    it("integração sem chave não conta como conta conectada", async () => {
+      integracaoFindOne.mockResolvedValue({ provider: "comtele", apiKey: null });
 
-      const r = await podeEnviarSms(10);
+      const r = await podeEnviarSms(1);
 
       expect(r.podeEnviar).toBe(false);
-      expect(r.contaDoCliente).toBe(false);
+      expect(r.motivo).toBe("sem_conta");
+      expect(r.provedor).toBe("nenhum");
+    });
+
+    it("sem integração nenhuma, não envia", async () => {
+      const r = await podeEnviarSms(99);
+
+      expect(r.podeEnviar).toBe(false);
       expect(r.motivo).toBe("sem_conta");
     });
 
-    it("sem linha nenhuma de saldo também não envia", async () => {
-      expect((await podeEnviarSms(99)).motivo).toBe("sem_conta");
-    });
-
     /*
-     * O caso que produzia campanha muda: o provedor da plataforma em produção
-     * é o `simulado`, que registra no log e devolve sucesso. Contado como
-     * "pronto", a campanha inteira sairia no vazio.
+     * A revenda saiu, e com ela o caminho que produzia a campanha muda: sem
+     * conta própria a empresa caía nas credenciais da plataforma, que em
+     * produção eram `SMS_PROVIDER=simulado` — registra no log, devolve sucesso,
+     * e nenhum telefone toca.
+     *
+     * Este teste é a trava contra o retorno daquele fallback: com a variável
+     * definida, a resposta continua sendo "não há conta".
      */
-    it("revenda ligada com o provedor SIMULADO não conta como pronta", async () => {
-      saldoFindOne.mockResolvedValue({ enabled: true });
-
-      const r = await podeEnviarSms(1);
-
-      expect(r.podeEnviar).toBe(false);
-      expect(r.motivo).toBe("provedor_de_teste");
-    });
-
-    it("revenda ligada com provedor de verdade envia", async () => {
+    it("NÃO cai em provedor nenhum da plataforma, mesmo com SMS_PROVIDER definido", async () => {
+      const antes = process.env.SMS_PROVIDER;
       process.env.SMS_PROVIDER = "comtele";
-      saldoFindOne.mockResolvedValue({ enabled: true });
+      process.env.SMS_API_KEY = "chave-da-plataforma";
 
-      const r = await podeEnviarSms(1);
+      try {
+        const r = await podeEnviarSms(1);
 
-      expect(r.podeEnviar).toBe(true);
-      expect(r.provedor).toBe("comtele");
-      expect(r.motivo).toBeUndefined();
+        expect(r.podeEnviar).toBe(false);
+        expect(r.motivo).toBe("sem_conta");
+        expect(r.provedor).toBe("nenhum");
+      } finally {
+        process.env.SMS_PROVIDER = antes;
+        delete process.env.SMS_API_KEY;
+      }
     });
   });
 });

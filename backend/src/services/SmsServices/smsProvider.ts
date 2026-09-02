@@ -8,10 +8,12 @@ import { logger } from "../../utils/logger";
  * acaba. Amarrar o CRM a um seria repetir o que a NotificaMe já representa no
  * canal Hub, onde o intermediário virou parte da arquitetura.
  *
- * As credenciais são da DESTAQUE-SE, não do cliente: no modelo de revenda a
- * conta do provedor é uma só, e as empresas compram crédito dentro do painel.
- * Por isso vêm de variável de ambiente, como as do Google e do Instagram, e
- * não de tabela por empresa.
+ * As credenciais são do CLIENTE, e vêm de `SmsIntegrations` — uma linha por
+ * empresa. Ele contrata, ele paga direto ao provedor, e o CRM só envia.
+ *
+ * Elas já foram da Destaque-se, por variável de ambiente, no modelo de
+ * revenda: a conta era uma só e as empresas compravam crédito dentro do
+ * painel. Isso saiu em 2026-09-02 — ver `SendSmsService`.
  */
 
 export interface EnvioSms {
@@ -610,15 +612,6 @@ class ProvedorDeTeste implements ProvedorSms {
   }
 }
 
-export const smsConfigurado = (): boolean =>
-  Boolean(process.env.SMS_PROVIDER && process.env.SMS_API_KEY) ||
-  process.env.SMS_PROVIDER === "simulado";
-
-/**
- * Resolve o provedor a cada chamada, e não numa constante de módulo: assim
- * trocar a variável e reiniciar basta, sem depender da ordem de carga dos
- * módulos.
- */
 /** Monta o provedor a partir de um nome e de uma chave, venha de onde vier. */
 /**
  * A Comtele com queda automática para a API antiga.
@@ -717,55 +710,37 @@ export const montarProvedor = (
 
 export interface ProvedorDaEmpresa {
   provedor: ProvedorSms;
-  /**
-   * `true` quando a conta é do CLIENTE (BYOA).
-   *
-   * É esta bandeira que decide se o CRM mede consumo: com conta própria, quem
-   * controla saldo é o provedor, e debitar segmentos aqui bloquearia envio que
-   * o cliente já pagou.
-   */
-  contaDoCliente: boolean;
   senderName?: string | null;
 }
 
 /**
- * O provedor de uma empresa.
- *
- * **A conta do cliente vence.** Havendo integração ativa, é a credencial dele
- * que envia — e a partir daí o dinheiro não passa pela Destaque-se em momento
- * nenhum. Sem integração, cai nas credenciais da plataforma, preservando o
- * caminho de revenda que já existia.
- */
-/**
  * Esta empresa consegue mandar SMS de verdade?
  *
- * A pergunta parece boba e não é: a resposta tem TRÊS partes e elas moravam
- * espalhadas — a conta própria (BYOA), o interruptor da revenda e o provedor
- * configurado no servidor. A tela de campanha combinava as duas últimas e
- * ignorava a primeira, então **uma empresa com conta própria e funcionando
- * via o canal SMS como "não contratado"**, desabilitado, sem explicação.
- * Medido em 2026-09-01: era o caso da empresa 10, com Comtele ativa.
+ * A pergunta parece boba e não é: a resposta morava espalhada — a conta
+ * própria (BYOA), o interruptor da revenda e o provedor configurado no
+ * servidor. A tela de campanha combinava as duas últimas e ignorava a
+ * primeira, então **uma empresa com conta própria e funcionando via o canal
+ * SMS como "não contratado"**, desabilitado, sem explicação. Medido em
+ * 2026-09-01: era o caso da empresa 10, com Comtele ativa.
+ *
+ * Com a revenda fora (2026-09-02) sobram DUAS partes: há conta conectada, e
+ * ela aponta para um provedor que envia de verdade.
  *
  * ## O simulado NÃO conta como poder enviar
  *
- * `smsConfigurado()` responde `true` para `SMS_PROVIDER=simulado` de
- * propósito — é assim que o resto do motor (saldo, débito, extrato) pode ser
- * exercitado sem provedor. Só que ele **não manda nada**: registra no log e
- * devolve sucesso. Uma campanha montada em cima dele marcaria os contatos
- * como entregues e nenhum telefone tocaria — a falha mais cara possível aqui,
- * porque parece que deu certo.
+ * Ele **não manda nada**: registra no log e devolve sucesso. Uma campanha
+ * montada em cima dele marcaria os contatos como entregues e nenhum telefone
+ * tocaria — a falha mais cara possível aqui, porque parece que deu certo. Era
+ * exatamente o que a revenda fazia em produção, com `SMS_PROVIDER=simulado`.
  *
- * E `simulado` é o valor que está no ar em produção hoje.
- *
- * O nome do provedor é a régua, e não a variável de ambiente: uma conta de
- * cliente com `provider` desconhecido também cai no simulado (ver
- * `montarProvedor`), e essa empresa tem de aparecer como incapaz de enviar
- * pelo mesmo motivo.
+ * Ele continua existindo porque `montarProvedor` precisa de um destino seguro
+ * para `provider` desconhecido: uma conta de cliente cadastrada com um nome
+ * que o CRM não conhece cai nele, e essa empresa tem de aparecer como incapaz
+ * de enviar em vez de mandar para o vazio.
  */
 export type PodeEnviarSms = {
   podeEnviar: boolean;
-  contaDoCliente: boolean;
-  /** o provedor que de fato atenderia esta empresa */
+  /** o provedor que de fato atenderia esta empresa, ou "nenhum" */
   provedor: string;
   /** por que não dá, para a tela dizer o que fazer em vez de "não contratado" */
   motivo?: "sem_conta" | "provedor_de_teste";
@@ -774,48 +749,33 @@ export type PodeEnviarSms = {
 export const podeEnviarSms = async (
   companyId: number
 ): Promise<PodeEnviarSms> => {
-  // eslint-disable-next-line global-require, @typescript-eslint/no-var-requires
-  const SmsBalance = require("../../models/SmsBalance").default;
+  const conta = await obterProvedorDaEmpresa(companyId);
 
-  const { provedor, contaDoCliente } = await obterProvedorDaEmpresa(companyId);
-  const enviaDeVerdade = provedor.nome !== "simulado";
-
-  if (contaDoCliente) {
-    return {
-      podeEnviar: enviaDeVerdade,
-      contaDoCliente: true,
-      provedor: provedor.nome,
-      motivo: enviaDeVerdade ? undefined : "provedor_de_teste"
-    };
+  if (!conta) {
+    return { podeEnviar: false, provedor: "nenhum", motivo: "sem_conta" };
   }
 
-  /*
-   * Sem conta própria sobra a revenda — que continua existindo no código e
-   * **não tem mais como ser abastecida** desde 2026-08-25. O interruptor
-   * ainda manda: com ele desligado, esta empresa não envia por caminho nenhum.
-   */
-  const saldo = await SmsBalance.findOne({ where: { companyId } });
-
-  if (!saldo?.enabled) {
-    return {
-      podeEnviar: false,
-      contaDoCliente: false,
-      provedor: provedor.nome,
-      motivo: "sem_conta"
-    };
-  }
+  const enviaDeVerdade = conta.provedor.nome !== "simulado";
 
   return {
     podeEnviar: enviaDeVerdade,
-    contaDoCliente: false,
-    provedor: provedor.nome,
+    provedor: conta.provedor.nome,
     motivo: enviaDeVerdade ? undefined : "provedor_de_teste"
   };
 };
 
+/**
+ * O provedor de uma empresa — sempre a conta do PRÓPRIO cliente.
+ *
+ * **`null` quer dizer "não conectou conta", e não tem substituto.** Até
+ * 2026-09-02 este ramo caía nas credenciais da plataforma (a revenda), que em
+ * produção eram `SMS_PROVIDER=simulado`: a empresa sem conta "enviava" com
+ * sucesso e nenhum telefone tocava. Devolver `null` obriga quem chama a
+ * decidir o que dizer, e todos os chamadores dizem `sem_conta`.
+ */
 export const obterProvedorDaEmpresa = async (
   companyId: number
-): Promise<ProvedorDaEmpresa> => {
+): Promise<ProvedorDaEmpresa | null> => {
   // Import tardio: `smsProvider` é carregado por helpers que não devem puxar
   // o Sequelize inteiro junto.
   // eslint-disable-next-line global-require, @typescript-eslint/no-var-requires
@@ -825,33 +785,14 @@ export const obterProvedorDaEmpresa = async (
     where: { companyId, active: true }
   });
 
-  if (integracao?.apiKey) {
-    return {
-      provedor: montarProvedor(
-        integracao.provider,
-        integracao.apiKey,
-        integracao.routeId
-      ),
-      contaDoCliente: true,
-      senderName: integracao.senderName
-    };
-  }
+  if (!integracao?.apiKey) return null;
 
-  return { provedor: obterProvedor(), contaDoCliente: false };
-};
-
-export const obterProvedor = (): ProvedorSms => {
-  const nome = (process.env.SMS_PROVIDER || "simulado").toLowerCase();
-
-  if (nome === "comtele") {
-    return new ComteleProvider(process.env.SMS_API_KEY || "");
-  }
-
-  if (nome !== "simulado") {
-    logger.warn(
-      `[sms] SMS_PROVIDER="${nome}" não é um provedor conhecido — usando o simulado, nada será enviado de verdade.`
-    );
-  }
-
-  return new ProvedorDeTeste();
+  return {
+    provedor: montarProvedor(
+      integracao.provider,
+      integracao.apiKey,
+      integracao.routeId
+    ),
+    senderName: integracao.senderName
+  };
 };

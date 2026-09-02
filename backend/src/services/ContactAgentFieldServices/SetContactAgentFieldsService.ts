@@ -88,7 +88,7 @@ const SetContactAgentFieldsService = async ({
     // AQUI está a trava, e é uma condição no `WHERE` — não um `if` sobre um
     // valor lido antes. Se alguém fixou o campo entre a leitura e a escrita, o
     // update afeta zero linhas e o que a pessoa digitou fica de pé. Mesma
-    // técnica do `SmsBalanceService.debitar` e do `MoveStockService`.
+    // técnica do `MoveStockService`.
     const [afetadas] = await ContactAgentField.update(
       { value: campo.value },
       { where: { id: linha.id, pinned: false } }

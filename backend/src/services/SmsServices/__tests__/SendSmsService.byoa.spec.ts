@@ -1,21 +1,16 @@
 import SendSmsService from "../SendSmsService";
 import RegistrarEnvioDeSmsService from "../RegistrarEnvioDeSmsService";
 import { obterProvedorDaEmpresa } from "../smsProvider";
-import { debitar, estornar, obterOuCriarSaldo } from "../SmsBalanceService";
 import { estaBloqueado } from "../SmsOptOutService";
 
 jest.mock("../smsProvider");
 jest.mock("../RegistrarEnvioDeSmsService");
-jest.mock("../SmsBalanceService");
 jest.mock("../SmsOptOutService", () => ({
   estaBloqueado: jest.fn(),
   normalizar: (n: string) => String(n).replace(/\D/g, "")
 }));
 
 const mockProvedor = obterProvedorDaEmpresa as jest.Mock;
-const mockDebitar = debitar as jest.Mock;
-const mockEstornar = estornar as jest.Mock;
-const mockSaldo = obterOuCriarSaldo as jest.Mock;
 const mockBloqueado = estaBloqueado as jest.Mock;
 const mockRegistrar = RegistrarEnvioDeSmsService as jest.Mock;
 
@@ -27,28 +22,21 @@ const provedorFalso = (respostaDoEnvio: any = { ok: true, idExterno: "x1" }) => 
   consultarSaldo: jest.fn()
 });
 
-describe("SendSmsService — conta do cliente (BYOA) × conta da plataforma", () => {
+describe("SendSmsService — a conta é sempre do cliente", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockBloqueado.mockResolvedValue(false);
-    mockDebitar.mockResolvedValue({ ok: true, balanceAfter: 10 });
-    mockSaldo.mockResolvedValue({ senderName: "REVENDA" });
   });
 
   /*
-   * O ponto central do modelo BYOA: a empresa contratou o provedor e paga
-   * direto a ele. Debitar segmentos aqui bloquearia envio que o cliente JÁ
-   * pagou — e o teto diário existe, textualmente, para proteger a conta
-   * master da Destaque-se, que neste caminho não está em jogo.
+   * O ponto do modelo BYOA: a empresa contratou o provedor e paga direto a
+   * ele. O CRM não mede consumo — medir bloquearia envio que o cliente JÁ
+   * pagou.
    */
   describe("com a conta do cliente", () => {
-    it("NÃO debita o saldo do CRM", async () => {
+    it("envia com a credencial dela", async () => {
       const p = provedorFalso();
-      mockProvedor.mockResolvedValue({
-        provedor: p,
-        contaDoCliente: true,
-        senderName: "LOJA"
-      });
+      mockProvedor.mockResolvedValue({ provedor: p, senderName: "LOJA" });
 
       const r = await SendSmsService({
         companyId: 21,
@@ -57,33 +45,23 @@ describe("SendSmsService — conta do cliente (BYOA) × conta da plataforma", ()
       });
 
       expect(r.ok).toBe(true);
-      expect(mockDebitar).not.toHaveBeenCalled();
+      expect(p.enviar).toHaveBeenCalled();
     });
 
-    it("usa o remetente da INTEGRAÇÃO, não o da revenda", async () => {
+    it("usa o remetente da INTEGRAÇÃO", async () => {
       const p = provedorFalso();
-      mockProvedor.mockResolvedValue({
-        provedor: p,
-        contaDoCliente: true,
-        senderName: "LOJA"
-      });
+      mockProvedor.mockResolvedValue({ provedor: p, senderName: "LOJA" });
 
       await SendSmsService({ companyId: 21, numero: NUMERO, texto: "ola" });
 
       expect(p.enviar).toHaveBeenCalledWith(
         expect.objectContaining({ remetente: "LOJA" })
       );
-      // Nem chega a ler o saldo da revenda.
-      expect(mockSaldo).not.toHaveBeenCalled();
     });
 
-    it("recusa do provedor NÃO gera estorno — não houve débito", async () => {
+    it("a recusa do provedor devolve o motivo, com o detalhe", async () => {
       const p = provedorFalso({ ok: false, erro: "sem credito" });
-      mockProvedor.mockResolvedValue({
-        provedor: p,
-        contaDoCliente: true,
-        senderName: null
-      });
+      mockProvedor.mockResolvedValue({ provedor: p, senderName: null });
 
       const r = await SendSmsService({
         companyId: 21,
@@ -93,16 +71,16 @@ describe("SendSmsService — conta do cliente (BYOA) × conta da plataforma", ()
 
       expect(r.ok).toBe(false);
       expect(r.motivo).toBe("recusado_pelo_provedor");
-      expect(mockEstornar).not.toHaveBeenCalled();
+      expect(r.detalhe).toBe("sem credito");
     });
 
     /*
      * O descadastro é exigência da Anatel e da LGPD, não controle financeiro:
-     * ele NÃO entra na ressalva do BYOA.
+     * ele sobreviveu inteiro à remoção da revenda.
      */
     it("continua respeitando o descadastro", async () => {
       const p = provedorFalso();
-      mockProvedor.mockResolvedValue({ provedor: p, contaDoCliente: true });
+      mockProvedor.mockResolvedValue({ provedor: p });
       mockBloqueado.mockResolvedValue(true);
 
       const r = await SendSmsService({
@@ -116,25 +94,19 @@ describe("SendSmsService — conta do cliente (BYOA) × conta da plataforma", ()
     });
   });
 
-  describe("com a conta da plataforma (revenda), nada muda", () => {
-    it("debita antes de enviar", async () => {
-      const p = provedorFalso();
-      mockProvedor.mockResolvedValue({ provedor: p, contaDoCliente: false });
-
-      const r = await SendSmsService({
-        companyId: 21,
-        numero: NUMERO,
-        texto: "ola"
-      });
-
-      expect(r.ok).toBe(true);
-      expect(mockDebitar).toHaveBeenCalled();
-    });
-
-    it("sem saldo, não envia", async () => {
-      const p = provedorFalso();
-      mockProvedor.mockResolvedValue({ provedor: p, contaDoCliente: false });
-      mockDebitar.mockResolvedValue({ ok: false, motivo: "sem_saldo" });
+  /*
+   * ## O ramo que a revenda ocupava
+   *
+   * Até 2026-09-02, empresa sem conta própria caía nas credenciais da
+   * plataforma — que em produção eram `SMS_PROVIDER=simulado`. O débito
+   * passava, o provedor de teste devolvia SUCESSO, e nenhum telefone tocava:
+   * a campanha marcaria os contatos como entregues.
+   *
+   * Estes dois testes são a trava contra o retorno desse fallback.
+   */
+  describe("sem conta conectada", () => {
+    it("não envia, e o motivo é a conta que falta", async () => {
+      mockProvedor.mockResolvedValue(null);
 
       const r = await SendSmsService({
         companyId: 21,
@@ -143,32 +115,21 @@ describe("SendSmsService — conta do cliente (BYOA) × conta da plataforma", ()
       });
 
       expect(r.ok).toBe(false);
-      expect(r.motivo).toBe("sem_saldo");
-      expect(p.enviar).not.toHaveBeenCalled();
+      expect(r.motivo).toBe("sem_conta");
+      // Contou os segmentos — a tela mostra quanto TERIA custado.
+      expect(r.segmentos).toBe(1);
     });
 
-    it("recusa do provedor estorna", async () => {
-      const p = provedorFalso({ ok: false, erro: "recusado" });
-      mockProvedor.mockResolvedValue({ provedor: p, contaDoCliente: false });
+    it("não vira linha de envio: não houve mensagem", async () => {
+      mockProvedor.mockResolvedValue(null);
 
       await SendSmsService({ companyId: 21, numero: NUMERO, texto: "ola" });
 
-      expect(mockEstornar).toHaveBeenCalled();
-    });
-
-    it("usa o remetente do saldo da revenda", async () => {
-      const p = provedorFalso();
-      mockProvedor.mockResolvedValue({ provedor: p, contaDoCliente: false });
-
-      await SendSmsService({ companyId: 21, numero: NUMERO, texto: "ola" });
-
-      expect(p.enviar).toHaveBeenCalledWith(
-        expect.objectContaining({ remetente: "REVENDA" })
-      );
+      expect(mockRegistrar).not.toHaveBeenCalled();
     });
   });
 
-  it("número curto é recusado antes de tocar em provedor ou saldo", async () => {
+  it("número curto é recusado antes de tocar no provedor", async () => {
     const r = await SendSmsService({
       companyId: 21,
       numero: "1199",
@@ -177,7 +138,6 @@ describe("SendSmsService — conta do cliente (BYOA) × conta da plataforma", ()
 
     expect(r.motivo).toBe("numero_invalido");
     expect(mockProvedor).not.toHaveBeenCalled();
-    expect(mockDebitar).not.toHaveBeenCalled();
   });
 });
 
@@ -191,15 +151,12 @@ describe("o registro do envio", () => {
   beforeEach(() => {
     jest.clearAllMocks();
     mockBloqueado.mockResolvedValue(false);
-    mockDebitar.mockResolvedValue({ ok: true, balanceAfter: 10 });
-    mockSaldo.mockResolvedValue({ senderName: "REVENDA" });
     mockRegistrar.mockResolvedValue(null);
   });
 
   it("guarda a referência do provedor, que é o que amarra o status depois", async () => {
     mockProvedor.mockResolvedValue({
       provedor: provedorFalso({ ok: true, idExterno: "sms_msg_abc" }),
-      contaDoCliente: true,
       senderName: "LOJA"
     });
 
@@ -228,7 +185,6 @@ describe("o registro do envio", () => {
   it("a recusa do provedor também vira linha, com o motivo", async () => {
     mockProvedor.mockResolvedValue({
       provedor: provedorFalso({ ok: false, erro: "lista negra" }),
-      contaDoCliente: true,
       senderName: "LOJA"
     });
 
@@ -248,10 +204,7 @@ describe("o registro do envio", () => {
    */
   it("número descadastrado não vira linha", async () => {
     mockBloqueado.mockResolvedValue(true);
-    mockProvedor.mockResolvedValue({
-      provedor: provedorFalso(),
-      contaDoCliente: true
-    });
+    mockProvedor.mockResolvedValue({ provedor: provedorFalso() });
 
     const r = await SendSmsService({
       companyId: 21,
@@ -262,5 +215,4 @@ describe("o registro do envio", () => {
     expect(r.motivo).toBe("descadastrado");
     expect(mockRegistrar).not.toHaveBeenCalled();
   });
-
 });

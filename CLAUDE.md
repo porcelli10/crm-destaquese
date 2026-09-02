@@ -3711,7 +3711,7 @@ trava mais fina (por fatia) deixaria a trava de repetição de fora, que é
 justamente a que protege contra o duplo toque.
 
 A baixa do estoque é **condicional** (`WHERE stockUsed < stock`), no mesmo
-formato do `MoveStockService` e do `SmsBalanceService.debitar`.
+formato do `MoveStockService`.
 
 ### A trava de repetição pergunta por TODAS as grafias do número
 
@@ -7120,30 +7120,54 @@ mensagens nasce nulo — o que é honesto.
 
 ## Campanhas por SMS (2026-08-07)
 
-> **A revenda deixou de ser o caminho principal em 2026-08-25.** Hoje cada
-> empresa conecta a **própria conta** no provedor e paga direto a ele — ver
-> "A conta de SMS é do cliente (BYOA)" logo abaixo. Esta seção descreve o
-> motor de revenda, que **continua existindo** para quem não conectar conta
-> própria; onde os dois divergem, está dito.
->
-> Duas frases daqui **não valem mais**: "nenhum cliente contrata nada por
-> fora" e "a compra por PIX é a etapa 2 e entra em `creditar()`". Não haverá
-> compra por PIX: o dinheiro deixou de passar pela Destaque-se.
+> **A REVENDA SAIU em 2026-09-02.** Não existe mais conta da plataforma, saldo
+> em segmentos, teto diário, extrato nem painel de empresas. Cada empresa
+> conecta a **própria conta** no provedor e paga direto a ele — ver "A conta de
+> SMS é do cliente (BYOA)" logo abaixo. O que sobrou desta seção é o que vale
+> para os dois modelos: a contagem de segmentos, o descadastro, o provedor
+> trocável e o desvio do disparador.
 
-Revenda: a conta no provedor é **da plataforma** (credenciais no servidor) e
-cada empresa tem um saldo em **segmentos** que a Destaque-se libera. Tela
-`/sms`, item na Administração.
+Tela `/sms`, item na Administração.
 
-> **O "Liberar crédito" do painel foi REMOVIDO em 2026-08-25** — botão, rota
-> `POST /sms/admin/credit`, controller e `SmsBalanceService.creditar`, que
-> ficou sem chamador. Com cada empresa pagando o provedor direto, não há
-> crédito nosso a liberar.
->
-> `debitar` e `estornar` ficaram, porque este caminho ainda debita quando a
-> empresa não tem conta própria. **Só que ele não tem mais como ser
-> abastecido**, então o débito sempre falha por saldo — o que na prática
-> aposenta a revenda. Uma empresa sem conta conectada não envia SMS, e a
-> mensagem que ela vê é "sem saldo" quando a causa real é "não conectou".
+### O que era a revenda, e por que ela saiu
+
+A conta no provedor era **da plataforma** (credenciais em `SMS_PROVIDER` /
+`SMS_API_KEY`) e cada empresa tinha um saldo em segmentos que a Destaque-se
+liberava. `SmsBalances`, `SmsTransactions`, `SmsBalanceService`.
+
+Ela morreu em três passos, e o último é o que importa:
+
+1. **2026-08-25** — o "Liberar crédito" saiu (botão, rota `POST
+   /sms/admin/credit` e `SmsBalanceService.creditar`), porque com o cliente
+   pagando o provedor direto não há crédito nosso a liberar. `debitar` e
+   `estornar` ficaram.
+2. **A partir dali ela não tinha como ser abastecida.** O débito sempre falhava
+   por saldo, e a empresa sem conta própria via **"sem saldo"** — uma frase que
+   manda o lojista procurar dinheiro quando o que falta é conectar a conta.
+3. **2026-09-02 — a remoção.** O que decidiu não foi a limpeza, foi um defeito
+   silencioso: **`SMS_PROVIDER=simulado` era o valor no ar em produção**. Uma
+   empresa sem conta própria caía no provedor de teste, que registra no log e
+   **devolve sucesso sem mandar nada**. Se alguém tivesse creditado saldo ali, a
+   campanha marcaria os contatos como entregues e nenhum telefone tocaria. É a
+   falha mais cara possível neste módulo, porque parece que deu certo.
+
+Hoje, sem conta conectada, `SendSmsService` devolve **`sem_conta`** e não chama
+provedor nenhum. Dois testes existem só para travar o retorno daquele fallback
+— um em `SendSmsService.byoa.spec.ts` e um em `podeEnviarSms.spec.ts`, este
+último definindo `SMS_PROVIDER` de propósito para provar que ela é ignorada.
+
+**Nada disso estava em uso.** Medido na produção antes de remover: 13 linhas em
+`SmsBalances`, **12 delas com saldo 0 e desligadas**; a única ligada era a
+empresa 1, com os **8 segmentos** do crédito de teste de 07/08; **1** transação
+em toda a história; **zero** campanhas de SMS. As duas empresas que mandam SMS
+(1 e 10) têm conta própria.
+
+**O banco NÃO foi tocado.** `SmsBalances` e `SmsTransactions` continuam lá, sem
+leitor nenhum, e as duas migrations que as criam ficaram — apagar migration que
+já rodou não desfaz nada e a prosa delas descreve corretamente o passado. As 14
+linhas foram exportadas para `/root/backups/sms-revenda-20260902-132653.sql`
+antes de qualquer alteração. É o mesmo caminho do PEDRINHO em 28/08: remover o
+código primeiro, apagar as linhas depois, com backup.
 
 ### Segmento, não mensagem — e acento dobra a conta
 
@@ -7165,37 +7189,29 @@ mesmo código que cobra, e o contador da tela pergunta a ele em vez de contar
 sozinho. Um contador próprio no frontend divergiria, e a divergência apareceria
 como "a tela disse 1 SMS e vieram 2 na fatura".
 
-### O débito é condicional, atômico e ANTES do envio
+### O débito condicional saiu — mas a técnica dele está viva
 
-`SmsBalanceService.debitar` faz `UPDATE ... WHERE balance >= N`. Zero linhas
-afetadas = sem saldo. **Não** troque por ler-comparar-gravar: o disparo de
-campanha roda N workers em paralelo sobre a mesma empresa, e a janela entre a
-leitura e a escrita produz saldo negativo — SMS que a Destaque-se pagou ao
-provedor e não recebeu do cliente.
+`SmsBalanceService.debitar` fazia `UPDATE ... WHERE balance >= N`, e zero linhas
+afetadas queria dizer "não tinha saldo". Aquele arquivo não existe mais, e as
+referências a ele foram repontadas — o exemplo canônico da mesma trava passou a
+ser `MoveStockService`, com o cupom da roleta e o campo fixado da ficha ao lado.
+A regra continua valendo em todos eles: **nunca ler-comparar-gravar**.
 
-Debitar **antes** e estornar se o provedor recusar. Debitar depois perde
-dinheiro em toda falha de rede: o provedor entrega, a resposta se perde,
-ninguém cobra.
-
-A Comtele responde **200 mesmo recusando**, com `Success: false` no corpo.
-Tratar HTTP 200 como sucesso daria campanha "enviada" que nunca saiu, com o
-segmento debitado.
-
-### Teto diário protege a conta MASTER, não o cliente
-
-A conta no provedor é uma só. Um cliente disparando para lista comprada derruba
-a reputação dela e o SMS para para **todos os outros clientes junto**. Por isso
-`dailyLimit` por empresa (0 = sem teto) e o bloqueio global em `SmsOptOuts` com
-`companyId` nulo. Cliente novo começa com teto baixo.
-
-O consumo do dia conta débitos **menos estornos** — senão uma instabilidade do
-provedor derrubaria a campanha por "limite atingido".
+A Comtele responde **200 mesmo recusando**, com `Success: false` no corpo — ver
+"Em provedor de mensageria, HTTP 200 não é entrega".
 
 ### Descadastro é obrigatório, e são duas camadas
 
 Anatel exige saída em envio publicitário; a LGPD dá o direito de revogar. Com
 `companyId` = descadastro daquele remetente. Com `companyId` **nulo** =
-bloqueio global da Destaque-se.
+bloqueio global da Destaque-se (`POST /sms/admin/block`, super admin).
+
+**Ele sobreviveu inteiro à remoção da revenda, e não por acaso.** O teto diário
+e o interruptor por empresa existiam, textualmente, para proteger a reputação
+da conta MASTER — com a conta sendo do cliente, ela não está mais em jogo e os
+dois saíram. O descadastro não é controle de custo: vale igual, e é conferido
+**antes de qualquer coisa** no `SendSmsService`, inclusive antes de contar
+segmento.
 
 O índice único é **parcial nos dois casos**: `(companyId, number)` não impede
 dois bloqueios globais do mesmo número, porque NULL nunca é igual a NULL.
@@ -7212,23 +7228,29 @@ campanha "100% concluída" com metade não enviada.
 
 ### Provedor trocável, e um simulado
 
-`smsProvider.ts` tem uma interface e duas implementações: **Comtele** e
-**simulado**, que só registra no log. O simulado é o padrão quando
-`SMS_PROVIDER` não está definido — é ele que permite testar saldo, débito,
-estorno e extrato de ponta a ponta sem conta no provedor e sem gastar SMS.
+`smsProvider.ts` tem uma interface e três implementações: **Comtele**,
+**Dizparos** e **simulado**, que só registra no log.
 
 Trocar de fornecedor de SMS é rotina. Amarrar o CRM a um seria repetir o que a
 NotificaMe já representa no canal Hub.
 
-### Variáveis (backend apenas)
+**O simulado deixou de ser alcançável por variável de ambiente.** Ele existia
+para exercitar saldo, débito, estorno e extrato sem conta no provedor — e foi
+justamente ele, com `SMS_PROVIDER=simulado` em produção, que tornou a revenda
+perigosa. Hoje só se chega nele por um caminho: uma conta de cliente cadastrada
+com um `provider` que o CRM não conhece. Nesse caso `podeEnviarSms` responde
+`provedor_de_teste` e a empresa aparece como **incapaz de enviar** — que é o
+oposto de mandar para o vazio dizendo que deu certo.
 
-```
-SMS_PROVIDER=comtele      # ou "simulado" (padrão) — nada é enviado de verdade
-SMS_API_KEY=...           # segredo, só no stack file da VPS
-```
+### Variáveis: não há mais nenhuma
 
-Sem elas o canal SMS aparece desabilitado na campanha, com o motivo na tela,
-em vez de deixar montar e falhar no disparo.
+`SMS_PROVIDER` e `SMS_API_KEY` **não são lidas por lugar nenhum** desde
+2026-09-02. A credencial é do cliente e mora em `SmsIntegrations`.
+
+`SMS_PROVIDER=simulado` continua escrito no stack file da VPS, sem efeito. Não
+foi removido de lá porque tirá-la exige um `stack deploy`, e uma variável que
+ninguém lê não faz mal — mas **não a reintroduza no código**: ela era metade do
+defeito descrito acima.
 
 ### O que o motor NÃO faz
 
@@ -7271,28 +7293,34 @@ O preço da decisão, e ele é real: **você perde a margem do SMS.** Com zero
 envios, a margem perdida hoje é zero — mas a conta muda se um dia houver
 volume.
 
-### `contaDoCliente` é o que decide tudo
+### Só existe a conta do cliente, e `null` é a resposta honesta
 
-`obterProvedorDaEmpresa(companyId)` resolve quem envia. **A conta do cliente
-vence**; sem integração ativa, cai nas credenciais da plataforma.
+`obterProvedorDaEmpresa(companyId)` resolve quem envia. Ele devolve **`null`**
+quando não há integração ativa com chave — e `null` não tem substituto.
+
+Até 2026-09-02 esse ramo caía nas credenciais da plataforma, com `contaDoCliente`
+dizendo por qual caminho o envio tinha ido:
 
 | | |
 |---|---|
 | Conta do **cliente** | envia com a chave dele, e o CRM **não mede nada** |
-| Conta da **plataforma** | debita segmentos antes, estorna se o provedor recusar |
+| ~~Conta da **plataforma**~~ | ~~debita segmentos antes, estorna se recusar~~ — SAIU |
 
-**Não medir é o ponto, não uma economia de código.** Debitar `SmsBalances` no
-caminho BYOA bloquearia envio que o cliente **já pagou** ao provedor. O
-`dailyLimit` cai junto: ele existe, textualmente, para proteger a conta MASTER
-da Destaque-se — que neste caminho não está em jogo. A reputação do remetente
-passa a ser dele.
+**Devolver `null` em vez de um provedor padrão é a decisão.** Um padrão ali era
+o `simulado`, que responde `ok: true` sem mandar nada; obrigando quem chama a
+tratar a ausência, os três chamadores dizem a mesma coisa — `sem_conta`, com a
+frase "conecte a conta" na tela em vez de "sem saldo".
 
-**O descadastro NÃO entra nessa ressalva** e vale nos dois caminhos: é
-exigência da Anatel e da LGPD, não controle financeiro. Tem teste com esse
-nome.
+**Não medir continua sendo o ponto.** Debitar no caminho do cliente bloquearia
+envio que ele **já pagou** ao provedor. O `dailyLimit` foi junto: ele existia,
+textualmente, para proteger a conta MASTER da Destaque-se — que não está mais em
+jogo. A reputação do remetente é dele.
 
-O remetente da integração vence o de `SmsBalances`: com conta própria, o
-alfanumérico é o que o **cliente** homologou no provedor dele.
+**O descadastro NÃO entra nessa ressalva** e continua conferido antes de tudo: é
+exigência da Anatel e da LGPD, não controle financeiro. Tem teste com esse nome.
+
+O remetente é o da integração: com conta própria, o alfanumérico é o que o
+**cliente** homologou no provedor dele.
 
 ### A chave nunca sai por API
 
@@ -9273,8 +9301,8 @@ Compras, financeiro da loja e PDV ficaram para depois.
 ### O saldo só muda por `MoveStockService`
 
 É o **único** caminho que escreve em `Products.stock`, e ele usa
-`UPDATE ... WHERE stock >= :qtd` — a mesma trava de `SmsBalanceService.debitar`,
-pelo mesmo motivo. Ler o saldo, comparar em JavaScript e gravar deixa uma
+`UPDATE ... WHERE stock >= :qtd` — a mesma trava do cupom da roleta e do campo
+fixado da ficha, pelo mesmo motivo. Ler o saldo, comparar em JavaScript e gravar deixa uma
 janela entre a leitura e a escrita: dois atendentes dando baixa na última peça
 ao mesmo tempo passariam os dois pela comparação. Quem chega depois afeta zero
 linhas e desiste.
@@ -11043,7 +11071,7 @@ ContactAgentField.update({ value }, { where: { id, pinned: false } })
 
 Zero linhas afetadas = alguém fixou, e o agente desiste. Não é
 ler-comparar-gravar: entre a leitura e a escrita cabe um atendente clicando em
-Salvar. Mesma técnica do `SmsBalanceService.debitar` e do `MoveStockService`.
+Salvar. Mesma técnica do `MoveStockService`.
 No Supabase é `.eq("travado", false)` seguido de um insert que não faz nada em
 caso de conflito.
 

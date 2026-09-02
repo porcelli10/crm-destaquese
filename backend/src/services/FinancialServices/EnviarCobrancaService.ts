@@ -63,7 +63,6 @@ export type MotivoFalhaCobranca =
   | "janela_fechada"
   | "recusado"
   | "descadastrado"
-  | "sem_saldo"
   | "erro";
 
 export interface ResultadoDeCanal {
@@ -458,9 +457,15 @@ const cobrarPorSms = async (
 
   if (r.ok) return { ok: true };
 
+  /*
+   * `sem_conta` vira `sem_integracao`, o mesmo motivo que o e-mail já usava
+   * para "esta empresa não conectou a conta". Ele substituiu o `sem_saldo` da
+   * revenda, removida em 2026-09-02: "sem saldo" mandava o lojista procurar
+   * dinheiro quando o que faltava era conectar a conta no provedor.
+   */
   let motivo: MotivoFalhaCobranca = "recusado";
   if (r.motivo === "descadastrado") motivo = "descadastrado";
-  else if (r.motivo === "sem_saldo" || r.motivo === "limite_diario") motivo = "sem_saldo";
+  else if (r.motivo === "sem_conta") motivo = "sem_integracao";
   else if (r.motivo === "numero_invalido") motivo = "sem_numero";
 
   return { ok: false, motivo, detalhe: r.detalhe };

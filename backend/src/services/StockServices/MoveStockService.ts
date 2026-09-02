@@ -45,7 +45,7 @@ const numero = (valor: any): number => {
  *
  * ## Por que o UPDATE é condicional
  *
- * É a mesma trava do saldo de SMS (`SmsBalanceService.debitar`), e pelo mesmo
+ * É a mesma trava do cupom da roleta e do campo fixado da ficha, e pelo mesmo
  * motivo: ler o saldo, comparar em JavaScript e gravar deixa uma janela entre
  * a leitura e a escrita. Dois atendentes dando baixa na última peça ao mesmo
  * tempo — ou a baixa automática de duas O.S. aprovadas no mesmo segundo —

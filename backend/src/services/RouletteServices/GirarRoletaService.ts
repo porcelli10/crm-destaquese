@@ -163,8 +163,8 @@ const GirarRoletaService = async ({
     if (!fatia) throw new AppError("ERR_ROULETTE_NO_PRIZES", 409);
 
     /*
-     * A baixa do estoque é CONDICIONAL, no mesmo formato do `MoveStockService`
-     * e do `SmsBalanceService.debitar`: zero linhas afetadas quer dizer que o
+     * A baixa do estoque é CONDICIONAL, no mesmo formato do `MoveStockService`:
+     * zero linhas afetadas quer dizer que o
      * último acabou entre o sorteio e agora.
      *
      * Dentro da transação trancada isso não deveria acontecer — mas a trava

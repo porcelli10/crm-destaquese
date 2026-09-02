@@ -2,40 +2,31 @@ import { Request, Response } from "express";
 
 import AppError from "../errors/AppError";
 import User from "../models/User";
-import SmsBalance from "../models/SmsBalance";
-import SmsTransaction from "../models/SmsTransaction";
 import SmsOptOut from "../models/SmsOptOut";
 import Company from "../models/Company";
 import { contarSms } from "../helpers/smsSegments";
-import {
-  obterOuCriarSaldo,
-  consumoDeHoje
-} from "../services/SmsServices/SmsBalanceService";
 import {
   descadastrar,
   recadastrar,
   normalizar
 } from "../services/SmsServices/SmsOptOutService";
-import {
-  smsConfigurado,
-  obterProvedor,
-  podeEnviarSms
-} from "../services/SmsServices/smsProvider";
+import { podeEnviarSms } from "../services/SmsServices/smsProvider";
 import SendSmsService from "../services/SmsServices/SendSmsService";
 import * as SmsIntegrationService from "../services/SmsServices/SmsIntegrationService";
 
 /**
- * Saldo, extrato e descadastro de SMS.
+ * A conta de SMS da empresa, o envio avulso e o descadastro.
  *
- * Duas plateias em um controller só, e a divisão é rígida:
+ * A conta é sempre do PRÓPRIO cliente (`SmsIntegrations`): ele contrata, ele
+ * paga direto ao provedor, e o CRM só envia.
  *
- * - **A empresa** vê o próprio saldo, o próprio extrato e administra os
- *   próprios descadastros. Nunca credita.
- * - **A Destaque-se (super admin)** credita, liga o SMS para a empresa e
- *   define o teto diário. É o interruptor comercial da revenda.
+ * Havia aqui uma segunda plateia — a Destaque-se, que creditava segmentos,
+ * ligava o SMS por empresa e definia teto diário. Era o interruptor comercial
+ * da revenda, e ela saiu em 2026-09-02 junto do saldo, do extrato e do painel
+ * de empresas. Ver `SendSmsService` para o porquê.
  *
- * Quem credita não pode ser a empresa: crédito é dinheiro, e na etapa 1 quem
- * recebe o pagamento é a Destaque-se, por fora do sistema.
+ * O que sobrou de super admin é o **bloqueio global** de um número, e ele não
+ * é comercial: é descadastro, exigência da Anatel e da LGPD.
  */
 
 const exigirAdmin = async (req: Request) => {
@@ -60,68 +51,29 @@ const exigirSuper = async (req: Request) => {
   return perm;
 };
 
-/** Saldo da empresa + o que ela precisa saber para montar uma campanha. */
-export const saldo = async (req: Request, res: Response): Promise<Response> => {
-  const { companyId } = req.user;
-
-  const registro = await obterOuCriarSaldo(companyId);
-  const usadoHoje = await consumoDeHoje(companyId);
-
-  /*
-   * Quem decide se da para montar campanha por SMS e o SERVIDOR.
-   *
-   * A regua tem tres partes (conta propria, interruptor da revenda,
-   * provedor que envia de verdade) e calcula-la na tela faria a regra
-   * existir em dois lugares. No dia em que discordassem, o usuario veria o
-   * canal travado sem saber por que. E a mesma decisao do `required` dos
-   * motivos de finalizacao, que sai junto da lista.
-   */
-  const envio = await podeEnviarSms(companyId);
-
-  return res.json({
-    balance: registro.balance,
-    dailyLimit: registro.dailyLimit,
-    usedToday: usadoHoje,
-    senderName: registro.senderName,
-    enabled: registro.enabled,
-    // Se o provedor não está configurado no servidor, nada sai — e a tela
-    // precisa dizer isso em vez de deixar montar a campanha e falhar depois.
-    providerReady: smsConfigurado(),
-    /*
-     * `providerName` passou a ser o provedor DESTA empresa, e nao o da
-     * plataforma: com a conta do cliente, o da plataforma nao atende
-     * ninguem, e dizer o nome dele na tela seria informacao errada.
-     */
-    providerName: envio.provedor,
-    /** o da plataforma, que so atende quem nao tem conta propria */
-    platformProviderName: obterProvedor().nome,
-    podeEnviar: envio.podeEnviar,
-    contaDoCliente: envio.contaDoCliente,
-    motivoSms: envio.motivo || null
-  });
-};
-
-export const extrato = async (
+/**
+ * Esta empresa consegue mandar SMS, e se não, por quê.
+ *
+ * Quem decide é o SERVIDOR. Calcular isso na tela faria a regra existir em
+ * dois lugares, e no dia em que discordassem o usuário veria o envio travado
+ * sem saber por quê — a mesma decisão do `required` dos motivos de
+ * finalização, que sai junto da lista.
+ *
+ * Substituiu o antigo `GET /sms/balance`, que devolvia saldo, teto diário e
+ * consumo do dia — os três da revenda, removida em 2026-09-02.
+ */
+export const situacao = async (
   req: Request,
   res: Response
 ): Promise<Response> => {
   const { companyId } = req.user;
-  const { pageNumber = "1" } = req.query as { pageNumber?: string };
 
-  const limit = 30;
-  const offset = limit * (Number(pageNumber) - 1);
-
-  const { count, rows } = await SmsTransaction.findAndCountAll({
-    where: { companyId },
-    limit,
-    offset,
-    order: [["createdAt", "DESC"]]
-  });
+  const envio = await podeEnviarSms(companyId);
 
   return res.json({
-    transactions: rows,
-    count,
-    hasMore: count > offset + rows.length
+    podeEnviar: envio.podeEnviar,
+    providerName: envio.provedor,
+    motivoSms: envio.motivo || null
   });
 };
 
@@ -150,12 +102,11 @@ export const previa = async (req: Request, res: Response): Promise<Response> => 
  * Envio avulso: um número, uma mensagem.
  *
  * Passa pelo MESMO `SendSmsService` da campanha, e é isso que importa aqui:
- * descadastro conferido, débito antes do envio, estorno se o provedor recusar
- * e a linha no extrato. Um caminho de envio "simples" que pulasse essas etapas
- * seria a porta pela qual o saldo fica negativo e um número descadastrado
- * volta a receber.
+ * descadastro conferido antes de tudo, e o registro do que saiu. Um caminho de
+ * envio "simples" que pulasse essas etapas seria a porta pela qual um número
+ * descadastrado volta a receber, sem deixar rastro.
  *
- * Admin apenas: cada clique gasta crédito que a empresa comprou.
+ * Admin apenas: cada clique gasta crédito que a empresa comprou do provedor.
  */
 export const enviar = async (req: Request, res: Response): Promise<Response> => {
   await exigirAdmin(req);
@@ -178,8 +129,8 @@ export const enviar = async (req: Request, res: Response): Promise<Response> => 
   });
 
   // 200 mesmo na recusa, com o motivo no corpo: a tela precisa distinguir
-  // "sem saldo" de "descadastrado" de "o provedor recusou", e um 4xx genérico
-  // transformaria os três na mesma mensagem inútil.
+  // "sem conta conectada" de "descadastrado" de "o provedor recusou", e um 4xx
+  // genérico transformaria os três na mesma mensagem inútil.
   return res.status(200).json(resultado);
 };
 
@@ -242,65 +193,22 @@ export const removerDescadastro = async (
 /* Painel da Destaque-se (super admin)                                  */
 /* ------------------------------------------------------------------ */
 
-/** Consumo por empresa — para ver quem está disparando o quê. */
-export const painel = async (
-  req: Request,
-  res: Response
-): Promise<Response> => {
-  await exigirSuper(req);
+/*
+ * O painel de empresas (saldo, teto diário, interruptor por empresa) saiu em
+ * 2026-09-02 com a revenda. O que sobra aqui é o bloqueio global, que não é
+ * comercial.
+ */
 
-  const saldos = await SmsBalance.findAll({
-    include: [{ model: Company, attributes: ["id", "name"] }],
-    order: [["companyId", "ASC"]]
-  });
-
-  const linhas = await Promise.all(
-    saldos.map(async s => ({
-      companyId: s.companyId,
-      companyName: (s as any).company?.name || null,
-      balance: s.balance,
-      dailyLimit: s.dailyLimit,
-      usedToday: await consumoDeHoje(s.companyId),
-      senderName: s.senderName,
-      enabled: s.enabled
-    }))
-  );
-
-  return res.json({ companies: linhas });
-};
-
-export const configurarEmpresa = async (
-  req: Request,
-  res: Response
-): Promise<Response> => {
-  await exigirSuper(req);
-  const { companyId } = req.params;
-  const { enabled, dailyLimit, senderName } = req.body as {
-    enabled?: boolean;
-    dailyLimit?: number;
-    senderName?: string | null;
-  };
-
-  const saldoEmpresa = await obterOuCriarSaldo(Number(companyId));
-
-  await saldoEmpresa.update({
-    ...(enabled === undefined ? {} : { enabled: Boolean(enabled) }),
-    ...(dailyLimit === undefined
-      ? {}
-      : { dailyLimit: Math.max(0, Number(dailyLimit) || 0) }),
-    ...(senderName === undefined ? {} : { senderName: senderName || null })
-  });
-
-  return res.json({
-    companyId: saldoEmpresa.companyId,
-    balance: saldoEmpresa.balance,
-    dailyLimit: saldoEmpresa.dailyLimit,
-    senderName: saldoEmpresa.senderName,
-    enabled: saldoEmpresa.enabled
-  });
-};
-
-/** Bloqueio global de um número, para proteger a conta master. */
+/**
+ * Bloqueio global de um número: ele para de receber SMS de QUALQUER empresa
+ * do CRM.
+ *
+ * Sobreviveu à remoção da revenda porque não é controle de custo. Ele nasceu
+ * para proteger a reputação da conta master, mas o que ele faz é descadastro —
+ * e a Anatel e a LGPD valem igual com a conta sendo do cliente. É a Destaque-se
+ * dizendo "este número não recebe mais nada saído daqui", normalmente porque
+ * alguém reclamou com ela e não com a loja.
+ */
 export const bloquearGlobalmente = async (
   req: Request,
   res: Response

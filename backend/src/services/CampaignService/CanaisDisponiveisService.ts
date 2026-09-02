@@ -16,7 +16,8 @@ export interface CanalDisponivel {
  * Quais canais esta empresa consegue usar numa campanha.
  *
  * **Uma pergunta, uma resposta, um lugar.** A tela de campanha ja calculou
- * isso sozinha uma vez, combinando dois campos da revenda de SMS, e o
+ * isso sozinha uma vez, combinando dois campos da revenda de SMS (que saiu em
+ * 2026-09-02), e o
  * resultado foi uma empresa com conta propria vendo "nao contratado". Aqui a
  * regra de cada canal vem de quem ja a tinha:
  *

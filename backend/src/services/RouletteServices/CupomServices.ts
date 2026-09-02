@@ -80,8 +80,7 @@ export const ConsultarCupomService = async (
  * Zero linhas afetadas quer dizer que alguém já resgatou entre a consulta e o
  * clique. Ler-comparar-gravar deixaria uma janela em que dois atendentes, nos
  * dois caixas, entregam o mesmo brinde — e é justamente o cenário de uma loja
- * movimentada. Mesma técnica do `MoveStockService` e do
- * `SmsBalanceService.debitar`.
+ * movimentada. Mesma técnica do `MoveStockService`.
  *
  * ## O vencimento é conferido AQUI, e não por um job
  *

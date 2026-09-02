@@ -12,7 +12,6 @@ import TextField from "@material-ui/core/TextField";
 import Typography from "@material-ui/core/Typography";
 import Grid from "@material-ui/core/Grid";
 import Chip from "@material-ui/core/Chip";
-import Switch from "@material-ui/core/Switch";
 import Tooltip from "@material-ui/core/Tooltip";
 import IconButton from "@material-ui/core/IconButton";
 import Dialog from "@material-ui/core/Dialog";
@@ -28,7 +27,6 @@ import MainHeaderButtonsWrapper from "../../components/MainHeaderButtonsWrapper"
 import Title from "../../components/Title";
 import SmsIntegrationCard from "../../components/SmsIntegrationCard";
 import EmptyState from "../../components/EmptyState";
-import TableRowSkeleton from "../../components/TableRowSkeleton";
 import api from "../../services/api";
 import toastError from "../../errors/toastError";
 import { AuthContext } from "../../context/Auth/AuthContext";
@@ -80,43 +78,25 @@ const useStyles = makeStyles(theme => ({
 const formatarData = valor =>
   valor ? new Date(valor).toLocaleString("pt-BR") : "—";
 
-const ROTULO_TIPO = {
-  credit: "Crédito",
-  debit: "Envio",
-  refund: "Estorno",
-};
-
 /**
- * Saldo de SMS, extrato e descadastros.
+ * A conta de SMS da empresa, o envio avulso, os descadastros e as entregas.
  *
- * Duas plateias na mesma tela, e a divisão é a mesma do backend: a empresa vê
- * o próprio saldo e administra a própria lista de descadastro; o super admin
- * ganha, embaixo, a tabela de todas as empresas — é ali que a Destaque-se
- * libera crédito e liga o SMS de quem contratou.
+ * A conta é sempre do PRÓPRIO cliente: ele contrata, ele paga direto ao
+ * provedor, e o CRM só envia.
+ *
+ * Esta tela já teve duas plateias — a empresa via o próprio saldo em segmentos
+ * e o super admin tinha, embaixo, a tabela de todas as empresas para liberar
+ * crédito e ligar o SMS de quem contratou. Era a revenda, e ela saiu em
+ * 2026-09-02 junto do saldo, do extrato e do painel.
  */
 const Sms = () => {
   const classes = useStyles();
   const { user } = useContext(AuthContext);
-  const isSuper = Boolean(user?.super);
 
-  const [saldo, setSaldo] = useState(null);
-  const [extrato, setExtrato] = useState([]);
+  const [situacao, setSituacao] = useState(null);
   const [descadastros, setDescadastros] = useState([]);
-  const [empresas, setEmpresas] = useState([]);
   const [carregando, setCarregando] = useState(true);
   const [entregas, setEntregas] = useState(null);
-
-  /*
-   * Ha conta PROPRIA conectada?
-   *
-   * `suportado` so vem verdadeiro quando existe integracao com chave — e e
-   * ele que decide se os blocos do caminho de REVENDA aparecem. Com conta
-   * propria eles se contradizem com o cartao de cima: o saldo interno diz "8
-   * SMS disponiveis" e a situacao diz "Provedor: simulado", enquanto a conta
-   * real da Comtele esta logo acima com outro numero. Duas verdades para a
-   * mesma coisa na mesma tela.
-   */
-  const contaPropria = entregas?.suportado === true;
 
   const [novoNumero, setNovoNumero] = useState("");
   const [envioNumero, setEnvioNumero] = useState("");
@@ -126,41 +106,39 @@ const Sms = () => {
   const carregar = useCallback(async () => {
     setCarregando(true);
     try {
-      const [s, e] = await Promise.all([
-        api.get("/sms/balance"),
-        api.get("/sms/transactions"),
-      ]);
-      setSaldo(s.data);
-      setExtrato(e.data.transactions || []);
+      const s = await api.get("/sms/status");
+      setSituacao(s.data);
 
-      // Descadastro e painel são de admin: pedir para um usuário comum daria
-      // 403 e um toast de erro numa tela que, para ele, funcionou.
+      // Descadastro é de admin: pedir para um usuário comum daria 403 e um
+      // toast de erro numa tela que, para ele, funcionou.
       if (user?.profile === "admin") {
         const o = await api.get("/sms/opt-outs");
         setDescadastros(o.data.optOuts || []);
-      }
-      if (isSuper) {
-        const c = await api.get("/sms/admin/companies");
-        setEmpresas(c.data.companies || []);
       }
     } catch (err) {
       toastError(err);
     } finally {
       setCarregando(false);
     }
-  }, [isSuper, user]);
+  }, [user]);
 
   useEffect(() => {
     carregar();
   }, [carregar]);
 
-  const podeEnviar = Boolean(saldo?.enabled && saldo?.providerReady);
+  /*
+   * Quem responde "esta empresa consegue enviar?" é o SERVIDOR.
+   *
+   * Calcular na tela faria a regra existir em dois lugares, e no dia em que
+   * discordassem o usuário veria o botão travado sem saber por quê.
+   */
+  const podeEnviar = Boolean(situacao?.podeEnviar);
 
   /**
-   * O backend responde 200 mesmo recusando, com o motivo no corpo — "sem
-   * saldo", "descadastrado" e "o provedor recusou" precisam virar mensagens
-   * diferentes. Um erro genérico faria o usuário tentar de novo sem saber o
-   * que corrigir.
+   * O backend responde 200 mesmo recusando, com o motivo no corpo — "sem conta
+   * conectada", "descadastrado" e "o provedor recusou" precisam virar
+   * mensagens diferentes. Um erro genérico faria o usuário tentar de novo sem
+   * saber o que corrigir.
    */
   const handleEnviar = async () => {
     setEnviando(true);
@@ -174,7 +152,7 @@ const Sms = () => {
         toast.success(
           `SMS enviado (${data.segmentos} ${
             data.segmentos === 1 ? "segmento" : "segmentos"
-          } debitados).`
+          }).`
         );
         setEnvioNumero("");
         setEnvioTexto("");
@@ -184,10 +162,9 @@ const Sms = () => {
           numero_invalido: "Número inválido.",
           descadastrado:
             "Este número pediu para não receber SMS. Reative-o na lista abaixo se foi engano.",
-          sem_saldo: "Saldo insuficiente.",
-          limite_diario: "Limite diário atingido.",
-          desligado: "SMS não está ativo para esta empresa.",
-          recusado_pelo_provedor: `O provedor recusou: ${data.detalhe || "sem detalhe"}. O crédito foi estornado.`,
+          sem_conta:
+            "Esta empresa ainda não conectou uma conta de SMS. Configure no cartão acima.",
+          recusado_pelo_provedor: `O provedor recusou: ${data.detalhe || "sem detalhe"}.`,
         };
         toast.error(motivos[data.motivo] || "Não foi possível enviar.");
         carregar();
@@ -242,82 +219,49 @@ const Sms = () => {
     carregarEntregas();
   }, [carregarEntregas]);
 
-  const handleAlternarEmpresa = async (empresa, campo, valor) => {
-    try {
-      await api.put(`/sms/admin/companies/${empresa.companyId}`, {
-        [campo]: valor,
-      });
-      carregar();
-    } catch (err) {
-      toastError(err);
-    }
-  };
-
   return (
     <MainContainer>
       <MainHeader>
-        <Title subtitle="Créditos de SMS, histórico de consumo e números que pediram para não receber.">
+        <Title subtitle="A conta da empresa no provedor, envio avulso, entregas e números que pediram para não receber.">
           SMS
         </Title>
         <MainHeaderButtonsWrapper />
       </MainHeader>
 
       <div className={classes.area}>
-        {/* A conta do proprio cliente vem primeiro: sem ela conectada,
-            o resto da tela descreve o caminho de revenda, que a maioria
-            das empresas nao usa. */}
+        {/* A conta do proprio cliente e o comeco de tudo: sem ela, nada
+            sai — o envio avulso e a campanha ficam travados com o motivo
+            na tela. */}
         <SmsIntegrationCard />
 
-        {/* Estado do serviço --------------------------------------------- */}
-        {!contaPropria && (
+        {/* Estado do envio ------------------------------------------------ */}
         <Grid container spacing={2}>
-          <Grid item xs={12} sm={4}>
-            <Paper className={classes.cartao} variant="outlined">
-              <div className={classes.rotulo}>Saldo</div>
-              <div className={classes.numero}>{saldo?.balance ?? "—"}</div>
-              <Typography variant="caption" color="textSecondary">
-                SMS disponíveis
-              </Typography>
-            </Paper>
-          </Grid>
-          <Grid item xs={12} sm={4}>
-            <Paper className={classes.cartao} variant="outlined">
-              <div className={classes.rotulo}>Enviados hoje</div>
-              <div className={classes.numero}>{saldo?.usedToday ?? "—"}</div>
-              <Typography variant="caption" color="textSecondary">
-                {saldo?.dailyLimit > 0
-                  ? `de ${saldo.dailyLimit} por dia`
-                  : "sem limite diário"}
-              </Typography>
-            </Paper>
-          </Grid>
-          <Grid item xs={12} sm={4}>
+          <Grid item xs={12}>
             <Paper className={classes.cartao} variant="outlined">
               <div className={classes.rotulo}>Situação</div>
               <div style={{ marginTop: 8 }}>
-                {!saldo?.enabled && (
-                  <Chip size="small" label="SMS não contratado" />
+                {podeEnviar && (
+                  <Chip size="small" label="Pronto para enviar" color="primary" />
                 )}
-                {saldo?.enabled && !saldo?.providerReady && (
+                {!podeEnviar && situacao?.motivoSms === "provedor_de_teste" && (
                   <Chip
                     size="small"
-                    label="Provedor não configurado"
+                    label="Provedor de teste — nada é enviado"
                     color="secondary"
                   />
                 )}
-                {saldo?.enabled && saldo?.providerReady && (
-                  <Chip size="small" label="Ativo" color="primary" />
+                {!podeEnviar && situacao?.motivoSms !== "provedor_de_teste" && (
+                  <Chip size="small" label="Sem conta conectada" />
                 )}
               </div>
               <Typography variant="caption" color="textSecondary">
-                {saldo?.enabled
-                  ? `Provedor: ${saldo?.providerName}`
-                  : "Fale com o suporte para contratar"}
+                {podeEnviar
+                  ? `Provedor: ${situacao?.providerName}`
+                  : "Conecte a conta da empresa no cartão acima."}
               </Typography>
             </Paper>
           </Grid>
         </Grid>
-        )}
 
         {/* Envio avulso ---------------------------------------------------- */}
         {user?.profile === "admin" && (
@@ -326,10 +270,8 @@ const Sms = () => {
               <strong>Enviar um SMS</strong>
             </Typography>
             <Typography variant="body2" color="textSecondary" gutterBottom>
-              Para mandar um SMS único, sem montar campanha.{" "}
-              {contaPropria
-                ? "Sai pela sua conta no provedor e aparece em Entregas."
-                : "Desconta do saldo e aparece no extrato abaixo."}
+              Para mandar um SMS único, sem montar campanha. Sai pela conta da
+              empresa no provedor e aparece em Entregas.
             </Typography>
 
             <Grid container spacing={2} alignItems="flex-start">
@@ -378,9 +320,9 @@ const Sms = () => {
                       color="textSecondary"
                       style={{ marginLeft: 12 }}
                     >
-                      {saldo?.enabled
-                        ? "Provedor não configurado no servidor."
-                        : "SMS não contratado para esta empresa."}
+                      {situacao?.motivoSms === "provedor_de_teste"
+                        ? "A conta aponta para um provedor que não envia."
+                        : "Conecte a conta de SMS da empresa para enviar."}
                     </Typography>
                   )}
                 </div>
@@ -389,49 +331,6 @@ const Sms = () => {
           </div>
         )}
 
-        {/* Extrato -------------------------------------------------------- */}
-        {!contaPropria && (
-        <div className={classes.bloco}>
-          <Typography variant="subtitle1" gutterBottom>
-            <strong>Extrato</strong>
-          </Typography>
-          <Paper variant="outlined">
-            <Table size="small">
-              <TableHead>
-                <TableRow>
-                  <TableCell>Quando</TableCell>
-                  <TableCell>Tipo</TableCell>
-                  <TableCell align="right">SMS</TableCell>
-                  <TableCell align="right">Saldo depois</TableCell>
-                  <TableCell>Descrição</TableCell>
-                </TableRow>
-              </TableHead>
-              <TableBody>
-                {carregando && <TableRowSkeleton columns={5} />}
-                {!carregando && extrato.length === 0 && (
-                  <EmptyState
-                    colSpan={5}
-                    title="Nenhum movimento ainda"
-                    description="Assim que houver crédito ou envio, o histórico aparece aqui."
-                  />
-                )}
-                {extrato.map(linha => (
-                  <TableRow key={linha.id}>
-                    <TableCell>{formatarData(linha.createdAt)}</TableCell>
-                    <TableCell>{ROTULO_TIPO[linha.type] || linha.type}</TableCell>
-                    <TableCell align="right">
-                      {linha.type === "debit" ? "-" : "+"}
-                      {linha.segments}
-                    </TableCell>
-                    <TableCell align="right">{linha.balanceAfter}</TableCell>
-                    <TableCell>{linha.description}</TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </Paper>
-        </div>
-        )}
 
         {/* Descadastros --------------------------------------------------- */}
         {user?.profile === "admin" && (
@@ -616,78 +515,6 @@ const Sms = () => {
           </div>
         )}
 
-        {/* Painel da Destaque-se ------------------------------------------ */}
-        {isSuper && (
-          <div className={classes.bloco}>
-            <Typography variant="subtitle1" gutterBottom>
-              <strong>Empresas</strong>
-            </Typography>
-            <Typography variant="body2" color="textSecondary" gutterBottom>
-              Cada empresa conecta a própria conta no provedor e paga direto a
-              ele — a Destaque-se não libera crédito nem intermedia pagamento.
-              Os números abaixo são do caminho antigo de revenda, que não tem
-              mais como ser abastecido.
-            </Typography>
-
-            <Paper variant="outlined">
-              <Table size="small">
-                <TableHead>
-                  <TableRow>
-                    <TableCell>Empresa</TableCell>
-                    <TableCell align="right">Saldo</TableCell>
-                    <TableCell align="right">Hoje</TableCell>
-                    <TableCell align="right">Teto/dia</TableCell>
-                    <TableCell align="center">Ativo</TableCell>
-                  </TableRow>
-                </TableHead>
-                <TableBody>
-                  {!carregando && empresas.length === 0 && (
-                    <EmptyState
-                      colSpan={5}
-                      title="Nenhuma empresa com SMS"
-                      description="A empresa aparece aqui quando conecta a própria conta no provedor."
-                    />
-                  )}
-                  {empresas.map(e => (
-                    <TableRow key={e.companyId}>
-                      <TableCell>
-                        {e.companyName || `Empresa ${e.companyId}`}
-                      </TableCell>
-                      <TableCell align="right">{e.balance}</TableCell>
-                      <TableCell align="right">{e.usedToday}</TableCell>
-                      <TableCell align="right">
-                        <TextField
-                          size="small"
-                          type="number"
-                          defaultValue={e.dailyLimit}
-                          style={{ width: 90 }}
-                          onBlur={ev =>
-                            Number(ev.target.value) !== e.dailyLimit &&
-                            handleAlternarEmpresa(
-                              e,
-                              "dailyLimit",
-                              Number(ev.target.value)
-                            )
-                          }
-                        />
-                      </TableCell>
-                      <TableCell align="center">
-                        <Switch
-                          size="small"
-                          checked={Boolean(e.enabled)}
-                          onChange={ev =>
-                            handleAlternarEmpresa(e, "enabled", ev.target.checked)
-                          }
-                          inputProps={{ "aria-label": "Ativar SMS da empresa" }}
-                        />
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </Paper>
-          </div>
-        )}
       </div>
 
     </MainContainer>

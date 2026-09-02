@@ -14,10 +14,11 @@ import { logger } from "../../utils/logger";
  *
  * ## Não existe conta da plataforma neste canal
  *
- * O SMS tem os dois caminhos (conta do cliente e revenda) por herança: aquele
- * módulo nasceu como revenda. O e-mail nasce direto no modelo certo — **sem
- * integração ativa a empresa simplesmente não manda e-mail**, e a resposta diz
- * isso com todas as letras.
+ * O e-mail nasce direto no modelo certo — **sem integração ativa a empresa
+ * simplesmente não manda e-mail**, e a resposta diz isso com todas as letras.
+ *
+ * O SMS levou mais tempo para chegar aqui: aquele módulo nasceu como revenda e
+ * carregou os dois caminhos até 2026-09-02, quando o da plataforma saiu.
  *
  * A alternativa (cair num SMTP global da Destaque-se) foi recusada em
  * 2026-08-31: reputação de envio é por DOMÍNIO, então uma loja marcada como

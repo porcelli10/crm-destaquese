@@ -112,8 +112,8 @@ const ExecuteAutomationActionsService = async (
          *
          * Nada disso é decidido aqui. `SendSmsService` é a implementação
          * única do envio: ele confere o descadastro ANTES de qualquer coisa
-         * (Anatel e LGPD, e vale nos dois caminhos), debita e estorna na
-         * revenda, e nunca lança.
+         * (Anatel e LGPD), recusa quando a empresa não conectou conta no
+         * provedor, e nunca lança.
          */
         case "sms":
           if (a.body) {

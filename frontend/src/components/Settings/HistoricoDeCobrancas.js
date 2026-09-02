@@ -67,10 +67,9 @@ const MOTIVO = {
   sem_numero: "sem número válido",
   sem_email: "contato sem e-mail",
   sem_conexao: "sem conexão de WhatsApp",
-  sem_integracao: "conta de e-mail não conectada",
+  sem_integracao: "conta do canal não conectada",
   janela_fechada: "janela de 24h fechada (precisa de template)",
   descadastrado: "descadastrado",
-  sem_saldo: "sem saldo de SMS",
   recusado: "recusado",
   erro: "erro",
 };

@@ -89,11 +89,10 @@ const previaDoSms = async (
   /*
    * Sem conta propria conectada o SMS nao sai.
    *
-   * A revenda (creditos da Destaque-se) continua no codigo, mas o botao de
-   * liberar credito saiu em 25/08 e nao ha mais como abastecer aquele saldo —
-   * na pratica ela sempre falha por "sem saldo", uma frase que manda o lojista
-   * procurar dinheiro quando o que falta e conectar a conta. Aqui a tela diz o
-   * que realmente falta.
+   * A revenda (creditos da Destaque-se) SAIU em 2026-09-02. Ela ja vinha
+   * falhando por "sem saldo" desde que o botao de liberar credito saiu em
+   * 25/08 — uma frase que manda o lojista procurar dinheiro quando o que falta
+   * e conectar a conta. Aqui a tela diz o que realmente falta.
    */
   const integracao = await SmsIntegration.findOne({
     where: { companyId, active: true },

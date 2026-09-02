@@ -24,7 +24,7 @@ const disparo = (over: any = {}) => ({
   stepOffsetDays: 7,
   daysOverdue: 7,
   message: "Oi Maria",
-  results: { email: { ok: true }, sms: { ok: false, motivo: "sem_saldo" } },
+  results: { email: { ok: true }, sms: { ok: false, motivo: "sem_integracao" } },
   financialEntry: {
     id: 10,
     description: "Troca de tela",
@@ -129,7 +129,7 @@ describe("o que a tela recebe", () => {
     const r = await ListarDisparosService({ companyId: 1 });
 
     expect(r.disparos[0].canais.email.ok).toBe(true);
-    expect(r.disparos[0].canais.sms.motivo).toBe("sem_saldo");
+    expect(r.disparos[0].canais.sms.motivo).toBe("sem_integracao");
   });
 
   it("usuário nulo é o caso normal da régua, não um erro", async () => {

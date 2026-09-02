@@ -91,12 +91,11 @@ const MOTIVO_FALHA = {
   sem_contato: "o lançamento não tem cliente vinculado",
   sem_numero: "o contato não tem número válido",
   sem_email: "o contato não tem e-mail cadastrado",
-  sem_integracao: "esta empresa não tem conta de e-mail conectada",
+  sem_integracao: "esta empresa não conectou a conta deste canal",
   sem_conexao: "não há conexão de WhatsApp disponível",
   janela_fechada:
     "a janela de 24h está fechada — escolha um template aprovado para poder enviar",
   descadastrado: "o número está descadastrado do SMS",
-  sem_saldo: "a conta de SMS está sem saldo",
   recusado: "recusado",
   erro: "erro inesperado",
 };

@@ -58,8 +58,6 @@ import AutomationWebhook from "../models/AutomationWebhook";
 import MetaCredential from "../models/MetaCredential";
 import MetaAdAccount from "../models/MetaAdAccount";
 import MetaConversionConfig from "../models/MetaConversionConfig";
-import SmsBalance from "../models/SmsBalance";
-import SmsTransaction from "../models/SmsTransaction";
 import SmsOptOut from "../models/SmsOptOut";
 import SmsIntegration from "../models/SmsIntegration";
 import SmsMessage from "../models/SmsMessage";
@@ -149,8 +147,6 @@ const models = [
   MetaCredential,
   MetaAdAccount,
   MetaConversionConfig,
-  SmsBalance,
-  SmsTransaction,
   SmsOptOut,
 
   SmsIntegration,
