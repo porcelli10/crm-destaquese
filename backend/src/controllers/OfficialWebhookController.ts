@@ -2,6 +2,7 @@ import { Request, Response } from "express";
 import Whatsapp from "../models/Whatsapp";
 import HandleOfficialWebhook from "../services/WABAServices/HandleOfficialWebhook";
 import HandleInstagramWebhook from "../services/InstagramServices/HandleInstagramWebhook";
+import HandleAccountUpdate from "../services/WABAServices/HandleAccountUpdate";
 import HandleHistorySync, {
   HandleSmbAppStateSync
 } from "../services/WABAServices/HandleHistorySync";
@@ -92,6 +93,17 @@ export const webHook = async (
             } else if (change.field === "smb_app_state_sync" && change.value) {
               HandleSmbAppStateSync(change.value).catch(err =>
                 logger.error(`HandleSmbAppStateSync error: ${err}`)
+              );
+            } else if (change.field === "account_update") {
+              /*
+               * Cliente em Coexistência que troca de celular ou reinstala o
+               * WhatsApp Business é offboarded pela Meta — a conexão para de
+               * funcionar e nada avisava. O `entry.id` é a WABA, não o número:
+               * por isso este é o único handler que recebe a entry além do
+               * value. Ver `HandleAccountUpdate`.
+               */
+              HandleAccountUpdate(entry.id, change.value || {}).catch(err =>
+                logger.error(`HandleAccountUpdate error: ${err}`)
               );
             } else if (change.field) {
               // info (não debug): o logger roda em nível info em produção, e

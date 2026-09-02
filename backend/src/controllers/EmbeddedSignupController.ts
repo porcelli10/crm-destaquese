@@ -5,65 +5,94 @@ import EmbeddedSignupService from "../services/WABAServices/EmbeddedSignupServic
 
 /**
  * Recebe os dados do Embedded Signup da Meta (vindos do popup do Facebook),
- * troca o code por um token, inscreve o app na WABA e — quando for o caso —
- * registra o número na Cloud API.
+ * troca o code por um token e inscreve o app na WABA do cliente.
  *
- * ## Quem decide se registra é a META, não a tela
+ * ## Um fluxo só, para todo mundo
  *
- * O `POST /{phone-number-id}/register` num número em Coexistência **desconecta
- * o app WhatsApp Business do celular do cliente**. Por isso, até 2026-08-28, o
- * controller ignorava o pedido do frontend e pulava o registro SEMPRE: um
- * bundle antigo em cache mandando `coexistence: false` teria esse estrago.
+ * Não há mais escolha na tela entre "Coexistência" e "onboarding comum": quem
+ * decide é a Meta, dentro do próprio Embedded Signup, a partir do número que o
+ * cliente digita. Número que já está no app WhatsApp Business cai na
+ * Coexistência; os demais seguem o fluxo padrão. O switch que existia aqui
+ * pedia ao lojista uma decisão técnica que ele não tem como tomar — e errar
+ * significava ou não conseguir concluir, ou migrar o número para a nuvem e
+ * matar o app do celular.
  *
- * O preço foi alto e invisível: **nenhum número podia ser conectado fora da
- * Coexistência**. Quem não usa o app WhatsApp Business naquele número, ou o
- * instalou há menos de 7 dias, simplesmente não conseguia conectar — e o
- * sintoma lia como "só funciona com a conta do Carlos".
+ * ## O número NÃO é registrado aqui
  *
- * A saída não é voltar a confiar num booleano da tela. É perguntar à Meta qual
- * fluxo REALMENTE rodou, pelo `event` do `sessionInfoVersion: "3"`:
+ * `POST /{phone-number-id}/register` desconecta o app WhatsApp Business do
+ * celular do cliente, e não tem desfazer. Até 2026-09-02 ele rodava sozinho
+ * quando a Meta devolvia o evento `FINISH`. A régua estava correta e mesmo
+ * assim foi aposentada, por causa de uma data: **a Meta deprecia o Embedded
+ * Signup v2 e v3 em 15/10/2026**, e o anúncio diz que o featureType de
+ * coexistência não é migrado sozinho — depois da data ele "will default to the
+ * standard embedded signup flow". O evento passaria a voltar `FINISH` para
+ * todo mundo, e cada conexão nova derrubaria o WhatsApp do celular do cliente,
+ * sem uma linha de erro.
  *
- * | evento | o que aconteceu | registra? |
- * |---|---|---|
- * | `FINISH` | onboarding comum, número novo na nuvem | **sim** |
- * | `FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING` | Coexistência | não |
- * | qualquer outro, ou ausente | não sabemos | **não** |
- *
- * **Só o `FINISH` explícito registra**, e essa assimetria é deliberada: pular o
- * registro de um número que precisava dele falha alto e se conserta com um
- * clique; registrar um número em Coexistência derruba o WhatsApp do cliente e
- * não tem desfazer. Na dúvida, o lado seguro é não registrar.
- *
- * Bundle antigo não manda `event` nenhum e cai no "não registra" — exatamente
- * o comportamento que valia antes desta mudança.
+ * Quem precisa registrar usa `POST /whatsapp/:id/register-cloud`, um ato
+ * deliberado com o aviso na frente. Ver `RegistrarNumeroNaNuvemService`.
  *
  * POST /whatsapp/embedded-signup
- * body: { code, wabaId, phoneNumberId, event? }
+ * body: { code, wabaId, phoneNumberId, event?, businessId? }
  */
 
-/** O único evento da Meta que significa "onboarding comum concluído". */
+/** O evento que a Meta devolve quando o fluxo rodado foi o de Coexistência. */
+export const EVENTO_COEXISTENCIA = "FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING";
+
+/** O evento do onboarding comum — número novo, direto na nuvem. */
 export const EVENTO_ONBOARDING_COMUM = "FINISH";
 
-export const deveRegistrarNumero = (evento?: string | null): boolean =>
-  evento === EVENTO_ONBOARDING_COMUM;
+/**
+ * A conexão está em Coexistência?
+ *
+ * A resposta alimenta `Whatsapps.officialCoexistence`, que decide **só** se
+ * vale a pena pedir o histórico do app à Meta (`smb_app_data`) e o que o selo
+ * da tela escreve. Ela não manda mais em nada destrutivo.
+ *
+ * Por isso a assimetria aqui é a OPOSTA da que valia quando este campo decidia
+ * o `/register`: na dúvida, assume Coexistência. Pedir o histórico de um número
+ * que não está no app custa um `#131000` no log; **não** pedir o de um número
+ * que está custa os 180 dias de conversa — e a janela da Meta é de 24 horas,
+ * sem segunda chance.
+ *
+ * Só o `FINISH` explícito diz "este número não está no app do celular". Evento
+ * novo que a Meta invente (`FINISH_ONLY_WABA`, `FINISH_OBO_MIGRATION` e
+ * `FINISH_GRANT_ONLY_API_ACCESS` apareceram assim no v4) cai no lado que só
+ * custa uma linha de log.
+ */
+export const ehCoexistencia = (evento?: string | null): boolean =>
+  evento !== EVENTO_ONBOARDING_COMUM;
 
 export const store = async (req: Request, res: Response): Promise<Response> => {
   const { code, wabaId, phoneNumberId, event } = req.body;
 
-  if (!code || !wabaId || !phoneNumberId) {
+  if (!code || !wabaId) {
     throw new AppError(
-      "Dados incompletos do Embedded Signup (code, wabaId e phoneNumberId são obrigatórios).",
+      "Dados incompletos do Embedded Signup (code e wabaId são obrigatórios).",
       400
     );
   }
 
-  const registrar = deveRegistrarNumero(event);
+  /*
+   * Desde o v3 dá para concluir o fluxo SEM número (o evento é
+   * `FINISH_ONLY_WABA`). O CRM não tem o que fazer com uma conexão sem número —
+   * ela não envia nem recebe —, então a recusa diz exatamente isso, em vez do
+   * "dados incompletos" genérico que mandava procurar defeito no navegador.
+   */
+  if (!phoneNumberId) {
+    throw new AppError(
+      "A conexão foi concluída sem número de telefone. Refaça o Embedded Signup escolhendo (ou cadastrando) o número da loja.",
+      400
+    );
+  }
+
+  const coexistencia = ehCoexistencia(event);
 
   logger.info(
     `[embedded-signup] waba ${wabaId}, número ${phoneNumberId}, ` +
       `evento "${event || "(ausente)"}" — ${
-        registrar ? "onboarding comum: REGISTRA" : "Coexistência: pula o registro"
-      }`
+        coexistencia ? "Coexistência" : "onboarding comum"
+      }; o número NÃO é registrado aqui`
   );
 
   try {
@@ -71,7 +100,7 @@ export const store = async (req: Request, res: Response): Promise<Response> => {
       code,
       wabaId,
       phoneNumberId,
-      !registrar
+      coexistencia
     );
     return res.status(200).json(result);
   } catch (err: any) {

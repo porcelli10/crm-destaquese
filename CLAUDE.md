@@ -1030,14 +1030,28 @@ lado de "Ficha: Nome = Carlos").
 
 ## Coexistência (WhatsApp Business app + Cloud API no mesmo número)
 
-Ligado pelo switch **"Já uso o app WhatsApp Business neste número"** no modal de conexão (canal `official`). Grava `Whatsapps.officialCoexistence`.
+**Não há switch, e é isso que faz o fluxo servir a todo mundo** (2026-09-02).
+Quem decide entre Coexistência e onboarding comum é a **Meta**, dentro do
+próprio Embedded Signup, a partir do número que o cliente digita: número que já
+está no app WhatsApp Business cai na Coexistência, os demais seguem o fluxo
+padrão. `Whatsapps.officialCoexistence` guarda qual dos dois rodou.
 
-O que a flag muda:
-- Frontend manda `featureType: "whatsapp_business_app_onboarding"` no `FB.login`.
-- Backend **pula** o `POST /{phone-number-id}/register`. Registrar um número em coexistência **desconecta o app do celular** — por isso o passo é condicional, nunca "best-effort".
+- Frontend manda `extras: { setup: {} }` no `FB.login` — o formato do Embedded
+  Signup **v4**, onde toda a configuração do fluxo mora na configuração de
+  login do app, não no código.
+- **O backend NUNCA registra o número.** `POST /{phone-number-id}/register`
+  desconecta o app do celular; virou ação manual — ver a seção abaixo.
 - Webhook aceita o field `smb_message_echoes`: mensagens que o atendente envia pelo celular entram no CRM como `fromMe: true`.
 
 ### O switch tinha SUMIDO, e isso travou todo mundo (2026-08-28)
+
+> **O switch saiu de novo em 2026-09-02, e desta vez de propósito.** Ele pedia
+> ao lojista uma decisão técnica que ele não tem como tomar, e errar custava ou
+> não conseguir concluir, ou migrar o número e matar o app do celular. Quem
+> escolhe é a Meta, pelo número digitado — ver o topo desta seção. O que fica
+> desta história é o diagnóstico: quando "só funciona com a conta do Fabio", o
+> primeiro palpite é **permissão sem Advanced Access na configuração de
+> login**, e o segundo são os **domínios** do app.
 
 Esta seção descrevia o switch acima enquanto ele **não existia no código**. Em
 algum momento tudo passou a ser Coexistência à força: o `featureType` ia
@@ -1133,35 +1147,110 @@ permissão sem Advanced Access na lista.** É o mesmo formato do `#100` do
 Instagram em 07/08 — duas contas, mesmo app, mesmo código, minutos de
 diferença, e a única variável era o papel da conta.
 
-### Quem decide registrar o número é a META, não a tela
+### O `/register` deixou de ser automático — por causa de uma DATA (2026-09-02)
 
-Com o switch de volta, a trava contra o `/register` acidental **não voltou a
-ser um booleano**. O backend lê o `event` do `sessionInfoVersion: "3"`, que diz
-qual fluxo a Meta REALMENTE rodou:
+> A seção anterior dizia que quem decide registrar é a Meta, pelo `event` do
+> `sessionInfoVersion: "3"`: `FINISH` registra, coexistência não, na dúvida
+> não. **A régua estava certa e foi aposentada mesmo assim.**
 
-| evento | o que houve | registra? |
-|---|---|---|
-| `FINISH` | onboarding comum, número novo na nuvem | **sim** |
-| `FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING` | Coexistência | não |
-| ausente, ou qualquer outro | não sabemos | **não** |
+A Meta deprecia o **Embedded Signup v2 e v3 em 15/10/2026**, e o anúncio é
+explícito: integrações que usam o featureType de coexistência **não são
+migradas sozinhas**, e depois da data ele "will default to the standard
+embedded signup flow".
 
-**Só o `FINISH` explícito registra**, e a assimetria é deliberada: pular o
-registro de um número que precisava dele falha alto e se conserta com um
-clique; registrar um número em Coexistência derruba o WhatsApp do cliente e
-não tem desfazer. Bundle antigo não manda `event` e cai no lado seguro —
-exatamente o comportamento que valia antes.
+Junte as duas coisas: o fluxo padrão passa a rodar para todo mundo, o evento
+volta `FINISH` para todo mundo, e **cada conexão nova registraria o número —
+derrubando o WhatsApp Business do celular do cliente, sem uma linha de erro.**
+Numa loja que responde pelo aparelho (na Tupã são 11.681 respostas pelo celular
+contra 15 pelo CRM) isso para o atendimento, e não tem desfazer.
 
-A comparação é **exata**, nunca por prefixo: `FINISH` é prefixo de
-`FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING`, e casar por prefixo registraria
-justamente o caso que nunca pode ser registrado. Tem teste com esse nome.
+Um automatismo que só é seguro enquanto o contrato de um terceiro não muda não
+é seguro. Hoje:
 
-**O caminho sem Coexistência tem aviso vermelho na tela**, e não é exagero: o
-número migra para a nuvem e o app do celular para de funcionar nele. Numa loja
-que responde pelo aparelho — na Tupã são 11.681 respostas pelo celular contra
-15 pelo CRM — isso para o atendimento. É saída para número novo, não
-substituto da Coexistência.
+| | |
+|---|---|
+| Embedded Signup | **nunca** registra |
+| `POST /whatsapp/:id/register-cloud` | registra, só admin, com `confirmo: true` no corpo |
 
-5 testes em `controllers/__tests__/EmbeddedSignupController.spec.ts`.
+**O custo de tirar isso do automático foi ZERO**, e isso foi medido antes: as
+23 conexões da base são todas coexistência, e nenhuma precisou de `/register`.
+
+- **O corpo exige `confirmo: true`.** A tela já pergunta num diálogo, mas um
+  `POST` sem corpo não pode bastar para um efeito irreversível — botão mal
+  ligado, ou chamada repetida por engano, custa o atendimento de uma loja.
+- **A falha SOBE, com a mensagem da Meta.** É o oposto do best-effort de antes:
+  o registro era um passo escondido no meio do onboarding e agora é o único
+  efeito do botão que a pessoa apertou. "Already registered", PIN errado e
+  "número em outra WABA" pedem coisas diferentes de quem clicou.
+- **Registrar desliga `officialCoexistence`.** Sem isso a tela seguiria
+  oferecendo a importação do histórico do app — que a Meta recusa com #131000 —
+  e o selo continuaria dizendo "Coexistência ativa" sobre um número que migrou.
+
+#### O `event` continua sendo lido, mas a assimetria INVERTEU
+
+Ele agora responde só "a conexão está em Coexistência?", e alimenta um campo
+que não manda mais em nada destrutivo: se vale pedir o histórico do app e o que
+o selo escreve. Por isso `ehCoexistencia` assume **sim** na dúvida — o oposto
+da régua antiga.
+
+Pedir o histórico de um número que não está no aparelho custa um `#131000` no
+log; **não** pedir o de um número que está custa 180 dias de conversa, e a
+janela da Meta é de 24 horas, sem segunda chance. Só o `FINISH` explícito diz
+"este número não está no app do celular".
+
+O v4 trouxe **cinco** eventos de conclusão, três deles novos — `FINISH`,
+`FINISH_ONLY_WABA`, `FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING`,
+`FINISH_OBO_MIGRATION`, `FINISH_GRANT_ONLY_API_ACCESS`. Uma régua do tipo
+"tudo que não é coexistência é onboarding comum" perderia o histórico de um
+cliente a cada nome novo que a Meta inventar.
+
+**`FINISH_ONLY_WABA` conclui SEM número de telefone** (v3 em diante). O CRM não
+tem o que fazer com uma conexão assim — ela não envia nem recebe —, então a
+recusa diz exatamente isso, em vez do "dados incompletos" genérico que mandava
+procurar defeito no navegador.
+
+6 testes em `controllers/__tests__/EmbeddedSignupController.spec.ts` e 7 em
+`WABAServices/__tests__/RegistrarNumeroNaNuvemService.spec.ts`.
+
+### O cliente que troca de celular é DESCONECTADO, e nada avisava (2026-09-02)
+
+`services/WABAServices/HandleAccountUpdate.ts`, field **`account_update`**.
+
+Cliente em Coexistência que troca de aparelho ou reinstala o WhatsApp Business
+tem o companion da Cloud API **offboarded pela Meta**, sozinho. A partir daí a
+conexão não envia nem recebe nada — e no CRM ela continua `CONNECTED`, porque
+o app não estava inscrito nesse field e **não havia uma linha de código lendo
+`account_update` em lugar nenhum** (conferido: `grep` = 0). O sintoma chegava
+como "conectou e não funciona", dias depois, longe da causa.
+
+A Meta reconecta sozinha quando o cliente termina o cadastro no aparelho novo —
+**mas só se o app estiver inscrito neste field**. Ou seja, a assinatura não é
+diagnóstico: é o que faz a recuperação automática acontecer.
+
+| evento | conexão |
+|---|---|
+| `ACCOUNT_OFFBOARDED` | `DISCONNECTED` |
+| `ACCOUNT_RECONNECTED` | `CONNECTED` |
+| qualquer outro | só log, **status intocado** |
+
+- **Marcar `DISCONNECTED` é o que PARA os envios**, como a doc manda ("pause
+  any pending Cloud API message sends... as they fail while reonboarding is in
+  progress"). O `ActionsWebhookService` e o disparo de campanha do `queues.ts`
+  já recusam agir fora de `CONNECTED` — os dois passam a respeitar isto de
+  graça.
+- **Evento desconhecido não mexe no status.** A Meta acrescenta evento novo sem
+  avisar, e derrubar uma conexão viva por causa de um nome que ainda não
+  conhecemos é o inverso do que este handler existe para fazer.
+- **É o único handler que recebe o `entry.id` além do `value`**: o payload de
+  offboard traz só a **WABA**, não o número.
+- **Não achou pelo número, vale a WABA inteira.** Perder o evento é pior do que
+  alcançar as duas conexões da mesma WABA: conexão marcada como desconectada se
+  conserta com um clique, e um offboard não notado só aparece quando o lojista
+  reclama.
+- Falha de socket não desfaz a gravação — script de linha de comando não tem
+  `getIO()`.
+
+10 testes em `WABAServices/__tests__/HandleAccountUpdate.spec.ts`.
 
 ### Sem isto no painel da Meta, não funciona
 
@@ -1170,6 +1259,26 @@ substituto da Coexistência.
    2026-08-28: o tópico `whatsapp_business_account` está assinado em
    `messages`, `smb_message_echoes`, `history` e `smb_app_state_sync`,
    habilitado, apontando para `api2.destaqueseagora.com.br`.
+
+   **Falta o `account_update`** (conferido em 2026-09-02). Ele é o que avisa
+   quando o cliente é offboarded, e o que **habilita a reconexão automática**.
+   Acrescente pelo painel: um `POST /{app-id}/subscriptions` substitui a lista
+   inteira, e sobrescrever `messages`/`smb_message_echoes` derrubaria o
+   recebimento de todos os clientes.
+
+1-b. **Facebook Login for Business → Settings → Client OAuth settings.**
+   Medido em 2026-09-02: `js_sdk_host_domains` tem só
+   `atende.destaqueseagora.com.br` e `localhost:3001`, e **"Valid OAuth
+   redirect URIs" está VAZIO**. A doc é explícita: os IDs só voltam para a
+   janela que abriu o fluxo se o domínio estiver **nos dois campos**. Navegador
+   embutido (o do WhatsApp, do Instagram, no celular) cai no redirect e falha
+   — o que se lê como "no computador funciona e no celular não".
+
+1-c. **Criar uma configuração de login v4.** O `extras: { setup: {} }` que o
+   frontend manda é o formato do v4, e no v4 é a CONFIGURAÇÃO que define o
+   fluxo. Configuração antiga recebendo `extras` vazio roda o **fluxo padrão**
+   — que migra o número para a nuvem. Depois de criar, trocar o
+   `REACT_APP_FACEBOOK_CONFIG_ID` do build do frontend (passo 3 do deploy).
 2. ~~Habilitar o fluxo de **Coexistência** na configuração do Embedded
    Signup~~ — **não existe esse interruptor.** O que existe é o oposto: uma
    permissão sem Advanced Access na configuração restringe o fluxo a quem tem

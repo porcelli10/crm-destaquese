@@ -33,4 +33,13 @@ whatsappRoutes.post(
   WhatsAppController.requestHistorySync
 );
 
+// Registra o número na Cloud API. Fica FORA do Embedded Signup de propósito:
+// ele desconecta o app WhatsApp Business do celular do cliente e não tem
+// desfazer — ver RegistrarNumeroNaNuvemService.
+whatsappRoutes.post(
+  "/whatsapp/:whatsappId/register-cloud",
+  isAuth,
+  WhatsAppController.registerCloud
+);
+
 export default whatsappRoutes;

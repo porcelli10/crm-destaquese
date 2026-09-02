@@ -7,8 +7,10 @@ import { logger } from "../../utils/logger";
  * Fluxo: o frontend abre o popup do Facebook (FB.login com o config_id) e
  * recebe um `code` (authorization code) + as infos da sessão (waba_id e
  * phone_number_id). Esses dados chegam aqui; trocamos o code por um token de
- * acesso do negócio, inscrevemos nosso app na WABA do cliente (para receber os
- * webhooks) e registramos o número na Cloud API.
+ * acesso do negócio e inscrevemos nosso app na WABA do cliente (para receber
+ * os webhooks).
+ *
+ * O número NÃO é registrado aqui — ver `RegistrarNumeroNaNuvemService`.
  *
  * Pré-requisitos no `.env` (raiz):
  *   FACEBOOK_APP_ID        — App ID do app na Meta
@@ -83,37 +85,6 @@ const subscribeAppToWaba = async (
 };
 
 /**
- * Registra o número na Cloud API (necessário para conseguir enviar/receber).
- * Best-effort: se o número já estiver registrado, a Meta retorna erro e nós
- * apenas logamos — não deve interromper o cadastro da conexão.
- */
-const registerPhoneNumber = async (
-  phoneNumberId: string,
-  token: string
-): Promise<void> => {
-  const version = getVersion();
-  // PIN de 6 dígitos exigido pelo endpoint /register. Se o número não tiver
-  // verificação em duas etapas ativa, qualquer PIN é aceito.
-  const pin = process.env.FACEBOOK_REGISTER_PIN || "000000";
-  try {
-    await axios.post(
-      `${GRAPH_BASE}/${version}/${phoneNumberId}/register`,
-      { messaging_product: "whatsapp", pin },
-      {
-        headers: { Authorization: `Bearer ${token}` },
-        timeout: 30000
-      }
-    );
-  } catch (err: any) {
-    logger.warn(
-      `EmbeddedSignup: registro do número ${phoneNumberId} não concluído (pode já estar registrado): ${
-        err?.response?.data?.error?.message || err.message
-      }`
-    );
-  }
-};
-
-/**
  * Busca o número de telefone legível e o nome verificado para sugerir um nome
  * de conexão amigável.
  */
@@ -160,16 +131,22 @@ const EmbeddedSignupService = async (
   // Inscreve o app na WABA (sem isso, não recebemos webhooks dessa conta).
   await subscribeAppToWaba(wabaId, token);
 
-  // Registra o número (best-effort). Em Coexistência esse passo NÃO pode
-  // acontecer: o número já está registrado pelo app WhatsApp Business e chamar
-  // /register aqui desconectaria o app do celular.
-  if (coexistence) {
-    logger.info(
-      `EmbeddedSignup: Coexistência ativa — registro do número ${phoneNumberId} pulado (já registrado pelo app WhatsApp Business).`
-    );
-  } else {
-    await registerPhoneNumber(phoneNumberId, token);
-  }
+  /*
+   * O Embedded Signup NUNCA registra o número.
+   *
+   * `POST /{phone-number-id}/register` num número em Coexistência desconecta o
+   * app WhatsApp Business do celular do cliente, e não tem desfazer. Até
+   * 2026-09-02 o registro era automático quando a Meta devolvia o evento
+   * `FINISH` — régua correta, e mesmo assim aposentada: a Meta deprecia o
+   * Embedded Signup v2/v3 em 15/10/2026 e diz que o featureType de coexistência
+   * passa a "default to the standard embedded signup flow". Ou seja, o evento
+   * voltaria `FINISH` para todo mundo e cada conexão nova mataria o WhatsApp do
+   * celular do cliente, calada.
+   *
+   * Quem precisa registrar (número novo, fora do app WhatsApp Business) usa
+   * `POST /whatsapp/:id/register-cloud`, com o aviso vermelho na frente. Ver
+   * `RegistrarNumeroNaNuvemService`.
+   */
 
   const { displayPhoneNumber, verifiedName } = await fetchPhoneInfo(
     phoneNumberId,

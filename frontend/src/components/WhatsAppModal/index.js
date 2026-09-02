@@ -28,6 +28,7 @@ import api from "../../services/api";
 import { i18n } from "../../translate/i18n";
 import toastError from "../../errors/toastError";
 import QueueSelect from "../QueueSelect";
+import ConfirmationModal from "../ConfirmationModal";
 
 const useStyles = makeStyles((theme) => ({
   root: {
@@ -211,15 +212,12 @@ const WhatsAppModal = ({ open, onClose, whatsAppId }) => {
   const [fbConnected, setFbConnected] = useState(false);
 
   /*
-   * Coexistência ou onboarding comum.
-   *
-   * Nasce LIGADO porque é o que a operação faz: nas lojas quase toda resposta
-   * sai do celular (na Tupã são 11.681 pelo aparelho contra 15 pelo CRM), e
-   * migrar o número para a nuvem mataria isso. O desligado existe para o
-   * número que NÃO está no app WhatsApp Business — o caso que, até
-   * 2026-08-28, simplesmente não tinha como conectar.
+   * Registrar o número na nuvem é o passo que TIRA o número do app do celular.
+   * Ele já foi automático dentro do Embedded Signup; virou botão em
+   * 2026-09-02 — ver RegistrarNumeroNaNuvemService no backend.
    */
-  const [usarCoexistencia, setUsarCoexistencia] = useState(true);
+  const [registrando, setRegistrando] = useState(false);
+  const [confirmarRegistro, setConfirmarRegistro] = useState(false);
   const [igLoading, setIgLoading] = useState(false);
   // O backend tem INSTAGRAM_APP_ID/SECRET/REDIRECT_URI? Perguntamos ao abrir
   // para desabilitar o botão com a explicação, em vez de deixar o usuário
@@ -231,13 +229,14 @@ const WhatsAppModal = ({ open, onClose, whatsAppId }) => {
   // Inicia o Embedded Signup da Meta: abre o popup do Facebook, captura o
   // waba_id/phone_number_id e o authorization code, envia ao backend para
   // trocar pelas credenciais e preenche o formulário automaticamente.
-  // Toda conexão oficial roda em Coexistência (o app do celular continua
-  // funcionando). O backend também força isso — ver EmbeddedSignupController.
-  const handleEmbeddedSignup = async (
-    setFieldValue,
-    currentName,
-    coexistence = true
-  ) => {
+  //
+  // É UM FLUXO SÓ, para todo mundo. Quem decide entre Coexistência e
+  // onboarding comum é a META, a partir do número que o cliente digita: número
+  // que já está no app WhatsApp Business cai na Coexistência, os demais seguem
+  // o fluxo padrão. Havia um switch aqui pedindo essa escolha ao lojista —
+  // decisão técnica que ele não tem como tomar, e errar significava ou não
+  // conseguir concluir, ou migrar o número e matar o app do celular.
+  const handleEmbeddedSignup = async (setFieldValue, currentName) => {
     const appId = process.env.REACT_APP_FACEBOOK_APP_ID;
     const configId = process.env.REACT_APP_FACEBOOK_CONFIG_ID;
     if (!appId || !configId) {
@@ -265,9 +264,12 @@ const WhatsAppModal = ({ open, onClose, whatsAppId }) => {
             ? JSON.parse(event.data)
             : event.data;
         if (data.type === "WA_EMBEDDED_SIGNUP") {
-          // sessionInfoVersion "3" entrega também o desfecho do fluxo:
-          // FINISH, FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING (Coexistência)
-          // ou CANCEL — este último com o passo em que o usuário parou.
+          // O session logging é automático a partir do v3 — não se pede mais
+          // com `sessionInfoVersion`. O `event` continua vindo, e no v4 são
+          // cinco: FINISH, FINISH_ONLY_WABA (conclui SEM número),
+          // FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING (Coexistência),
+          // FINISH_OBO_MIGRATION, FINISH_GRANT_ONLY_API_ACCESS — e CANCEL,
+          // que traz o passo em que o usuário parou ou o erro que ele viu.
           sessionInfo.event = data.event || sessionInfo.event;
           sessionInfo.currentStep =
             data.data?.current_step || sessionInfo.currentStep;
@@ -349,25 +351,27 @@ const WhatsAppModal = ({ open, onClose, whatsAppId }) => {
       };
 
       /*
-       * O `featureType` é o que PEDE o fluxo de Coexistência à Meta, e ele era
-       * enviado sempre — o que tornava impossível conectar um número que não
-       * está no app WhatsApp Business há 7+ dias. O sintoma lia como "só
-       * funciona com a conta do Carlos", quando na verdade era o número dele o
-       * único que atendia o pré-requisito.
+       * `extras` vazio é o formato do Embedded Signup **v4**, e isso não é
+       * enxugamento: no v4 toda a configuração do fluxo (quais APIs, quais
+       * permissões, Coexistência) mora na CONFIGURAÇÃO DE LOGIN do app, não
+       * mais no código.
        *
-       * Sem o campo, a Meta roda o onboarding comum (número novo na nuvem).
+       * O que saiu daqui era v2: `featureType` mais `sessionInfoVersion`. A
+       * Meta deprecia o v2 e o v3 em **15/10/2026**, e avisa que integrações
+       * com o featureType de coexistência não são migradas sozinhas — depois
+       * da data ele "will default to the standard embedded signup flow". Ou
+       * seja: o fluxo padrão passaria a rodar para todo mundo, calado, e é ele
+       * que migra o número para a nuvem e mata o app do celular do cliente.
+       *
+       * O `config_id` precisa ser o de uma configuração v4. Config antiga com
+       * `extras` vazio roda o fluxo padrão — o mesmo estrago, sem esperar
+       * outubro.
        */
       FB.login(onLogin, {
         config_id: configId,
         response_type: "code",
         override_default_response_type: true,
-        extras: {
-          setup: {},
-          ...(coexistence
-            ? { featureType: "whatsapp_business_app_onboarding" }
-            : {}),
-          sessionInfoVersion: "3",
-        },
+        extras: { setup: {} },
       });
     } catch (err) {
       window.removeEventListener("message", messageHandler);
@@ -515,6 +519,41 @@ const WhatsAppModal = ({ open, onClose, whatsAppId }) => {
       setPedindoHistorico(false);
     };
 
+    /*
+     * Registrar o número na Cloud API.
+     *
+     * Não roda mais dentro do Embedded Signup: até 2026-09-02 o backend
+     * chamava o `/register` sozinho quando a Meta devolvia o evento `FINISH`, e
+     * essa régua deixa de ser confiável em 15/10/2026, quando a Meta deprecia o
+     * Embedded Signup v2/v3 e o fluxo de Coexistência passa a cair no padrão.
+     *
+     * O `confirmo: true` no corpo é exigido pelo servidor. A tela já pergunta,
+     * mas isto não tem desfazer: um botão mal ligado custaria o atendimento de
+     * uma loja que responde pelo aparelho.
+     */
+    const handleRegistrarNaNuvem = async () => {
+      setRegistrando(true);
+      try {
+        const { data } = await api.post(
+          `/whatsapp/${whatsAppId}/register-cloud`,
+          { confirmo: true }
+        );
+        toast.success(
+          "Número registrado na Cloud API. O app WhatsApp Business do celular não responde mais por ele."
+        );
+        if (data?.officialCoexistence === false) {
+          setWhatsApp((antes) => ({ ...antes, officialCoexistence: false }));
+        }
+        await carregarEstadoDoHistorico();
+      } catch (err) {
+        // O motivo da Meta vem no erro ("already registered", PIN errado,
+        // número em outra WABA) e é ele que muda o que a pessoa faz em
+        // seguida — por isso o toastError, e não uma frase nossa.
+        toastError(err);
+      }
+      setRegistrando(false);
+    };
+
     // Estado da importação do histórico do app (Coexistência). Quem decide se
     // ainda dá para pedir é o backend — a janela é de 24h a partir do
     // onboarding, e duplicar essa regra aqui produziria um botão que aparece
@@ -641,6 +680,20 @@ const WhatsAppModal = ({ open, onClose, whatsAppId }) => {
 
   return (
     <div className={classes.root}>
+      {/*
+        * A confirmação é um diálogo e não um toast: o efeito é irreversível e
+        * a pessoa precisa ler a frase antes, não depois.
+        */}
+      <ConfirmationModal
+        title="Registrar o número na nuvem?"
+        open={confirmarRegistro}
+        onClose={setConfirmarRegistro}
+        onConfirm={handleRegistrarNaNuvem}
+      >
+        O app WhatsApp Business do celular vai parar de funcionar neste número,
+        e não há como desfazer. Faça isto só se o número não é atendido pelo
+        aparelho.
+      </ConfirmationModal>
       <Dialog
         open={open}
         onClose={handleClose}
@@ -737,66 +790,28 @@ const WhatsAppModal = ({ open, onClose, whatsAppId }) => {
                         Conecte o WhatsApp automaticamente pelo Facebook — sem
                         precisar copiar tokens manualmente.
                       </p>
-                      <FormControlLabel
-                        control={
-                          <Switch
-                            checked={usarCoexistencia}
-                            color="primary"
-                            onChange={(e) =>
-                              setUsarCoexistencia(e.target.checked)
-                            }
-                          />
-                        }
-                        label="Já uso o app WhatsApp Business neste número"
-                      />
-                      {usarCoexistencia ? (
-                        <p
-                          style={{
-                            margin: "0 0 8px",
-                            fontSize: 11,
-                            color: "#888",
-                          }}
-                        >
-                          <b>Coexistência</b>: o app WhatsApp Business do celular
-                          continua funcionando normalmente. O número precisa
-                          estar ativo no app há pelo menos <b>7 dias</b>, com o
-                          app atualizado, e o celular vai pedir a leitura de um
-                          QR Code. Se a Coexistência ainda não estiver liberada
-                          para este app, só contas com papel no app conseguem
-                          concluir.
-                        </p>
-                      ) : (
-                        /*
-                         * O aviso é duro de propósito: este caminho roda o
-                         * POST /register, e ele DESCONECTA o app do celular.
-                         * Não tem desfazer, e numa loja que responde pelo
-                         * aparelho isso para o atendimento.
-                         */
-                        <p
-                          style={{
-                            margin: "0 0 8px",
-                            fontSize: 11,
-                            padding: "6px 8px",
-                            borderRadius: 4,
-                            background: "rgba(211, 47, 47, 0.12)",
-                            border: "1px solid rgba(211, 47, 47, 0.4)",
-                            color: "#7A1414",
-                          }}
-                        >
-                          <b>Atenção:</b> sem Coexistência o número migra para a
-                          nuvem e o <b>app WhatsApp Business do celular para de
-                          funcionar neste número</b>. Não há como desfazer. Use
-                          só para número novo, ou quando o cliente não atende
-                          pelo aparelho.
-                        </p>
-                      )}
+                      {/*
+                        * Não há escolha a fazer aqui, e é isso que faz o fluxo
+                        * servir a todo mundo: quem decide entre Coexistência e
+                        * onboarding comum é a Meta, pelo número que o cliente
+                        * digita na tela dela.
+                        */}
+                      <p
+                        style={{
+                          margin: "0 0 8px",
+                          fontSize: 11,
+                          color: "#888",
+                        }}
+                      >
+                        Se o número já é usado no app <b>WhatsApp Business</b>, a
+                        Meta reconhece sozinha e mantém o app do celular
+                        funcionando (Coexistência) — para isso o número precisa
+                        estar ativo no app há pelo menos <b>7 dias</b>, com o app
+                        atualizado. Número novo segue o cadastro comum.
+                      </p>
                       <Button
                         onClick={() =>
-                          handleEmbeddedSignup(
-                            setFieldValue,
-                            values.name,
-                            usarCoexistencia
-                          )
+                          handleEmbeddedSignup(setFieldValue, values.name)
                         }
                         disabled={fbLoading}
                         variant="contained"
@@ -851,6 +866,58 @@ const WhatsAppModal = ({ open, onClose, whatsAppId }) => {
                           As credenciais são gerenciadas automaticamente. Para
                           trocá-las, use “Reconectar com o Facebook”.
                         </div>
+                      </div>
+                    )}
+                    {/*
+                      * Registrar o número na nuvem — o passo que TIRA o número
+                      * do app do celular.
+                      *
+                      * Ele já foi automático dentro do Embedded Signup. Virou
+                      * botão porque a Meta deprecia o Embedded Signup v2/v3 em
+                      * 15/10/2026, e a partir daí o evento que decidia isso
+                      * deixa de distinguir Coexistência de onboarding comum:
+                      * cada conexão nova registraria o número, calada,
+                      * derrubando o WhatsApp do celular do cliente.
+                      *
+                      * Fica escondido enquanto a conexão não está salva: a rota
+                      * é /whatsapp/:id/register-cloud e não existe id antes.
+                      */}
+                    {whatsAppId && values.officialPhoneNumberId && (
+                      <div
+                        style={{
+                          border: "1px solid rgba(211, 47, 47, 0.4)",
+                          background: "rgba(211, 47, 47, 0.08)",
+                          borderRadius: 8,
+                          padding: "10px 14px",
+                          margin: "4px 0 8px",
+                          fontSize: 13,
+                          // Fundo claro fixo pede tinta fixa: herdar a cor do
+                          // tema deixaria quase branco sobre quase branco no
+                          // modo escuro.
+                          color: "#7A1414",
+                        }}
+                      >
+                        <b>Registrar o número na nuvem</b>
+                        <div style={{ marginTop: 4, fontSize: 12 }}>
+                          Só para número que <b>não</b> é usado no app WhatsApp
+                          Business. Depois disto o <b>app do celular para de
+                          funcionar neste número</b>, e não há como desfazer.
+                          {values.officialCoexistence &&
+                            " Esta conexão está marcada como Coexistência — o app do celular está em uso."}
+                        </div>
+                        <Button
+                          onClick={() => setConfirmarRegistro(true)}
+                          variant="outlined"
+                          size="small"
+                          disabled={registrando}
+                          style={{
+                            marginTop: 8,
+                            color: "#B71C1C",
+                            borderColor: "rgba(211, 47, 47, 0.6)",
+                          }}
+                        >
+                          {registrando ? "Registrando…" : "Registrar na nuvem"}
+                        </Button>
                       </div>
                     )}
                     {historico?.aplicavel && (

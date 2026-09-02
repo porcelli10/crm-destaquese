@@ -17,6 +17,7 @@ import EstadoDoHistoricoService, {
 } from "../services/WABAServices/EstadoDoHistoricoService";
 import { HISTORICO } from "../helpers/historySync";
 import PedirDadosDoAppService from "../services/WABAServices/PedirDadosDoAppService";
+import RegistrarNumeroNaNuvemService from "../services/WABAServices/RegistrarNumeroNaNuvemService";
 
 interface WhatsappData {
   name: string;
@@ -301,4 +302,50 @@ export const requestHistorySync = async (
   await whatsapp.reload();
 
   return res.status(200).json(EstadoDoHistoricoService(whatsapp));
+};
+
+/**
+ * Registra o número na Cloud API — o passo que TIRA o número do app do celular.
+ *
+ * Ele já foi automático, dentro do Embedded Signup, decidido pelo evento que a
+ * Meta devolve. Virou um botão em 2026-09-02 porque a Meta deprecia o Embedded
+ * Signup v2/v3 em 15/10/2026 e o featureType de coexistência passa a cair no
+ * fluxo padrão: o evento voltaria `FINISH` para todo mundo e cada conexão nova
+ * derrubaria o WhatsApp do celular do cliente, calada.
+ *
+ * Só admin, e **exige confirmação explícita no corpo**. Não é zelo: a tela já
+ * pergunta, mas um botão mal ligado, ou uma chamada repetida por engano, custa o
+ * atendimento de uma loja que responde pelo aparelho — e não tem desfazer. Um
+ * `POST` sem corpo não pode ser suficiente para isso.
+ */
+export const registerCloud = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  const { whatsappId } = req.params;
+  const { companyId, profile } = req.user;
+
+  if (profile !== "admin") {
+    throw new AppError("ERR_NO_PERMISSION", 403);
+  }
+
+  if (req.body?.confirmo !== true) {
+    throw new AppError(
+      "Confirmação obrigatória: registrar o número na nuvem desconecta o app WhatsApp Business do celular, e não há como desfazer.",
+      400
+    );
+  }
+
+  const whatsapp = await ShowWhatsAppService(whatsappId, companyId);
+
+  await RegistrarNumeroNaNuvemService(whatsapp);
+  await whatsapp.reload();
+
+  const io = getIO();
+  io.to(`company-${companyId}-mainchannel`).emit(`company-${companyId}-whatsapp`, {
+    action: "update",
+    whatsapp
+  });
+
+  return res.status(200).json(whatsapp);
 };
