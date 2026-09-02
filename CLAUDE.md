@@ -4874,11 +4874,20 @@ fechamento**, escolhida por empresa no botão de configurações do pipeline
   (pós-venda, garantia) voltaria para "Fechado" a cada correção de digitação.
 - **Trocar de coluna tem UMA implementação:**
   `services/TicketServices/SetTicketKanbanColumnService.ts`. A API externa
-  (`MoveKanbanCardService`) e o fechamento por valor passam por ela. Duas
-  implementações divergiriam no que é silencioso — o card em duas colunas ao
-  mesmo tempo. Ela **não** dispara automações: quem chama decide, porque a
+  (`MoveKanbanCardService`), o arrastar do card (via `SetTicketStageService`),
+  a ação `move_column` das automações e o fechamento por valor passam por ela.
+  Duas implementações divergiriam no que é silencioso — o card em duas colunas
+  ao mesmo tempo. Ela **não** dispara automações: quem chama decide, porque a
   regra difere (a API externa dispara sempre; o fechamento por valor só quando
   o card muda de coluna de fato, senão repete a mensagem ao cliente).
+
+  > **Isto foi mentira até 2026-09-02.** A ação `move_column` das automações
+  > era uma cópia — apagava as outras tags e criava a de destino na mão. O
+  > custo apareceu meses depois, quando o serviço ganhou um comportamento que a
+  > cópia não tinha, e um card movido por automação parou de entrar na aba
+  > Suporte sem erro nenhum. Ver a seção *Entrar na coluna Suporte devolve o
+  > atendimento para a fila*. Ao ler "tem UMA implementação" aqui, vale
+  > conferir com `grep -rn "TicketTag.create"` antes de confiar.
 - Mover é **best-effort**: coluna apagada, ou falha ao mover, não desfaz a
   gravação do valor — só loga.
 
@@ -11362,6 +11371,87 @@ Conferido em 2026-08-18: as 14 etiquetas chamadas "Suporte" na base têm
 - **O que pode desfazer o efeito:** `ticket.returned` RETOMA o agente de IA. Se
   o agente voltar a etiquetar o ticket como "Suporte", ele reaparece na aba — e
   aí a correção é do lado do agente.
+
+### Entrar na coluna Suporte DEVOLVE o atendimento para a fila (2026-09-02)
+
+O contrário da seção acima, e o buraco que ela deixava. A queixa foi *"movi um
+card no Kanban para Suporte e ele não entrou na aba Suporte em Atendimentos"*.
+
+Não era tempo real nem socket: o atendimento **não estava em condição de
+aparecer ali**. As duas metades erravam o alvo em direções opostas:
+
+| ação | status | etiqueta | onde caía |
+|---|---|---|---|
+| arrastar o card para Suporte | continua `open` | posta | **Equipe** |
+| botão Retornar | vira `pending` | **removida** (seção acima) | **FixIA** |
+
+Nenhuma das duas chega em `pending` **+** etiqueta, que é a régua da aba. Ou
+seja: **não havia caminho nenhum para pôr de volta na fila de Suporte um
+atendimento já aceito.**
+
+Agora `SetTicketKanbanColumnService` devolve para `pending` com `userId: null`
+ao entrar na coluna Suporte. Passa pelo `UpdateTicketService`, nunca por um
+`ticket.update` cru — é ele que emite o `delete` da sala antiga e o `update` da
+nova (o que move o card de aba na tela de todo mundo) e carimba a linha do
+tempo.
+
+#### A bandeira `paraFilaDeSuporte` desliga as DUAS coisas que o Retornar faz
+
+1. **A etiqueta FICA.** Removê-la desfaria exatamente o que se pediu.
+2. **`ticket.returned` NÃO é despachado**, ou seja **o agente de IA continua
+   pausado**. Mandar para o suporte é pedir uma PESSOA; acordar o robô para
+   responder por cima de uma fila humana é o oposto. O
+   `DespausarAgenteInativoService` continua sendo a rede se ninguém pegar.
+
+**Só de `open`.** Quem já está `pending` é o caso normal (a IA mandando para o
+suporte, não há o que devolver), e `closed` não é ressuscitado por um arrastar
+de card. Best-effort: falhar não desfaz a troca de coluna, que já aconteceu.
+
+#### A automação `move_column` era uma SEGUNDA implementação
+
+A correção acima subiu e **continuou não funcionando** para um caso. O que
+fechou o diagnóstico foi contar, e não ler código — das 7 entradas na coluna
+Suporte depois daquele deploy:
+
+| | |
+|---|---|
+| passaram pelo `SetTicketKanbanColumnService` | **6 → viraram `pending`** |
+| **não** passaram | **1 → ficou `open`** |
+
+A que falhou (ticket 60986, Ritech) era a única **sem evento `column_changed`**
+na linha do tempo — o carimbo mora no mesmo `if`, então ele é o teste de "esta
+troca passou pelo serviço?". E `KanbanAutomationRuns` mostrou quem a moveu: a
+automação "Varejo", com a ação `move_column`.
+
+O `case "move_column"` do `ExecuteAutomationActionsService` era uma **cópia**
+da troca de coluna — lia as colunas do quadro, apagava as outras tags e criava
+a de destino na mão. Movia o card e mais nada: sem linha do tempo, sem carimbar
+o `pipelineId`, sem o aviso de entrada no Suporte, sem as conversões de
+Meta/Google e sem a devolução para a fila.
+
+É literalmente a divergência que o comentário do `SetTicketKanbanColumnService`
+já prometia evitar. A cópia é antiga; ela só apareceu quando o serviço ganhou
+um comportamento que ela não tinha — **uma segunda implementação não dói no dia
+em que nasce, dói no dia em que a primeira muda.**
+
+Hoje `move_column` chama o serviço, com `actionUserId: null` (automação não tem
+pessoa por trás). Ele **não dispara automações** — quem chama decide —, então
+não há laço.
+
+> **O que está provado, e o que não está.** O caminho do ARRASTAR foi medido em
+> produção (as 6 acima, mais uma depois da correção). A metade da AUTOMAÇÃO tem
+> teste e ainda **não foi observada em produção**: nenhuma automação com
+> `move_column` rodou desde o deploy.
+
+11 testes: 7 em `TicketServices/__tests__/SetTicketKanbanColumnService.suporte.spec.ts`
+e 4 em `KanbanAutomationServices/__tests__/ExecuteAutomationActionsService.moveColumn.spec.ts`
+— um deles afirma que `TicketTag` **não** é escrito na mão, para a cópia não
+voltar.
+
+**Sete specs passaram a mockar serviços novos** (`UpdateTicketService`,
+`SetTicketKanbanColumnService`): os imports arrastam `config/auth`, que LANÇA
+sem `JWT_SECRET`. Sem o mock a suíte nem **carrega** — não é um teste que
+falha, é o arquivo que não abre.
 
 ### `ticket.returned` (2026-08-17)
 
