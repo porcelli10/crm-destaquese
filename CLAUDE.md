@@ -1036,9 +1036,15 @@ próprio Embedded Signup, a partir do número que o cliente digita: número que 
 está no app WhatsApp Business cai na Coexistência, os demais seguem o fluxo
 padrão. `Whatsapps.officialCoexistence` guarda qual dos dois rodou.
 
-- Frontend manda `extras: { setup: {} }` no `FB.login` — o formato do Embedded
-  Signup **v4**, onde toda a configuração do fluxo mora na configuração de
-  login do app, não no código.
+- Frontend manda `featureType: "whatsapp_business_app_onboarding"` +
+  `sessionInfoVersion: "3"` no `FB.login` — **Embedded Signup v2**. Ele vai
+  SEMPRE, para todo mundo: é o que pede a Coexistência, e é a ausência dele que
+  faz a Meta rodar o fluxo padrão, que migra o número.
+
+  > **O v4 foi tentado três vezes em 2026-09-02 e não funcionou** — ver a seção
+  > do `/register` abaixo. A Meta deprecia o v2 em **15/10/2026**, então isto
+  > tem prazo; o pré-requisito para tentar de novo é uma configuração de login
+  > que passe no **Embedded Signup Builder** do painel.
 - **O backend NUNCA registra o número.** `POST /{phone-number-id}/register`
   desconecta o app do celular; virou ação manual — ver a seção abaixo.
 - Webhook aceita o field `smb_message_echoes`: mensagens que o atendente envia pelo celular entram no CRM como `fromMe: true`.
@@ -1280,7 +1286,7 @@ diagnóstico: é o que faz a recuperação automática acontecer.
    embutido (o do WhatsApp, do Instagram, no celular) cai no redirect e falha
    — o que se lê como "no computador funciona e no celular não".
 
-1-c. **Criar uma configuração de login v4** — **TENTADO E REVERTIDO em
+1-c. **Criar uma configuração de login v4** — **TENTADO 3x E REVERTIDO em
    2026-09-02.** A config `28682610961323476` foi criada e deployada, e o popup
    passou a dar *"Sorry, something went wrong"* **antes de concluir**: zero
    linhas `[embedded-signup]` no backend, ou seja, nenhum `code` chegou a voltar
@@ -1314,6 +1320,43 @@ diagnóstico: é o que faz a recuperação automática acontecer.
    > mensagem, toca em "Conectar à Plataforma Business", confirma, e **cola o
    > código**. A versão do QR Code (31/10/2025) ainda está publicada em outra
    > página — se as duas divergirem de novo, vale a mais recente.
+
+### Conectar DESVINCULA o WhatsApp Web — e isso é esperado (2026-09-02)
+
+A pergunta chega como *"conectei a Coexistência e o WhatsApp saiu do
+WhatsApp Web"*, e soa como o pior defeito possível. Não é: está na
+documentação, seção *Linked devices*.
+
+> *"Once a business customer onboards to Cloud API with an existing WhatsApp
+> Business app account and number, **all companion apps will be unlinked** from
+> the account, and the business can then **re-link** any supported companion
+> apps."*
+
+| | |
+|---|---|
+| App do **celular** | **não desloga** — é o ponto da Coexistência |
+| **Dispositivos vinculados** (WhatsApp Web, tablet) | desvinculados **uma vez**, na conexão |
+| Conserto | o cliente vincula de novo: Aparelhos conectados → Conectar aparelho |
+
+São **quatro** companions no máximo, e a conexão do CRM ocupa um deles.
+
+**Duas exceções que não são contornáveis, e a segunda é silenciosa:**
+
+1. **WhatsApp para Windows e para WearOS não são suportados** em Coexistência.
+   Quem usa o app de desktop do Windows tem de passar para o **WhatsApp Web no
+   navegador**.
+2. **Mensagem enviada de um companion não suportado NÃO dispara webhook** — ou
+   seja, **não aparece no CRM**. E mensagem enviada pelo CRM, vista num
+   companion desses, mostra texto de espaço reservado mandando abrir no
+   aparelho principal.
+
+A segunda é a que vira chamado: *"respondo no computador e não aparece no
+CRM"* quase sempre é o app do **Windows** no lugar do WhatsApp Web. Vale
+perguntar isso antes de investigar webhook.
+
+O mesmo vale depois de uma reconexão automática (troca de aparelho): *"Other
+companion devices (such as WhatsApp Web) aren't automatically re-linked"* — o
+cliente vincula na mão de novo.
 
 ### Limites da Coexistência (da Meta, não contornáveis)
 
