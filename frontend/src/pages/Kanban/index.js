@@ -411,16 +411,25 @@ const useStyles = makeStyles((theme) => ({
     overflow: "hidden",
     padding: theme.spacing(1),
   },
+  /*
+   * O padding e o `nowrap` são o que faz as TRÊS ações caberem na linha.
+   *
+   * Com `8px 12px` e o rótulo livre para quebrar, "Ver detalhes" virava duas
+   * linhas assim que o botão de ligar entrou — e a linha inteira dobrava de
+   * altura, empurrando o card. O card do Kanban tem ~270px e sobram ~238
+   * depois do respiro interno; três botões nesse padding pedem ~258.
+   */
   button: {
     background: theme.palette.primary.main,
     border: "none",
-    padding: "8px 12px",
+    padding: "6px 10px",
     // Branco fixo: no escuro a primária é um roxo CLARO, e branco sobre ele
     // some. Quem sabe a cor certa é o próprio tema.
     color: theme.palette.primary.contrastText,
     fontWeight: "bold",
     borderRadius: "8px",
     cursor: "pointer",
+    whiteSpace: "nowrap",
   },
   /*
    * "Ver detalhes" recua para secundário porque agora divide a linha com
@@ -430,11 +439,12 @@ const useStyles = makeStyles((theme) => ({
   buttonSecundario: {
     background: "transparent",
     border: `1px solid ${theme.palette.borda}`,
-    padding: "8px 12px",
+    padding: "6px 10px",
     color: theme.palette.text.secondary,
     fontWeight: 600,
     borderRadius: "8px",
     cursor: "pointer",
+    whiteSpace: "nowrap",
   },
   /*
    * "Ligar" entra como ÍCONE, não como um terceiro botão com rótulo.
@@ -447,12 +457,24 @@ const useStyles = makeStyles((theme) => ({
   buttonIcone: {
     background: "transparent",
     border: `1px solid ${theme.palette.borda}`,
-    padding: "8px 10px",
+    padding: 0,
     color: theme.palette.text.secondary,
     borderRadius: "8px",
     cursor: "pointer",
     display: "inline-flex",
     alignItems: "center",
+    justifyContent: "center",
+    /*
+     * Quadrado FIXO, e `flexShrink: 0`.
+     *
+     * Sem tamanho próprio ele herdava a altura da linha (o flex estica por
+     * padrão) e virava um retângulo alto e estreito quando "Ver detalhes"
+     * quebrava — foi o que apareceu no print. Com 32px ele é do tamanho do
+     * alvo de toque e não participa da disputa por largura.
+     */
+    width: 32,
+    height: 32,
+    flexShrink: 0,
   },
   colorField: {
     width: 64,
@@ -1239,7 +1261,21 @@ const Kanban = () => {
             </div>
           )}
 
-          <div style={{ display: "flex", gap: 6, marginTop: 8 }}>
+          {/*
+            `alignItems: center` impede que os botões estiquem para a altura
+            da linha, e `flexWrap` é a rede: numa raia mais estreita o ícone
+            desce para a segunda linha em vez de vazar do card — com
+            `nowrap` nos rótulos, o excedente não tem para onde ir.
+          */}
+          <div
+            style={{
+              display: "flex",
+              flexWrap: "wrap",
+              alignItems: "center",
+              gap: 6,
+              marginTop: 8,
+            }}
+          >
             <button
               className={classes.button}
               onClick={(e) => {
@@ -1257,7 +1293,10 @@ const Kanban = () => {
                 setDetailsOpen(true);
               }}
             >
-              Ver detalhes
+              {/* "Ver detalhes" virou "Detalhes": com três ações na linha, o
+                  "Ver" custava ~30px e não acrescentava sentido nenhum ao
+                  lado de "Conversar". */}
+              Detalhes
             </button>
             {/*
               Manda o número deste lead para o celular, pelo ntfy — quem for
