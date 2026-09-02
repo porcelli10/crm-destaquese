@@ -366,12 +366,19 @@ const WhatsAppModal = ({ open, onClose, whatsAppId }) => {
        * O `config_id` precisa ser o de uma configuração v4. Config antiga com
        * `extras` vazio roda o fluxo padrão — o mesmo estrago, sem esperar
        * outubro.
+       *
+       * **`extras` é `{}`, VAZIO — nem `setup`.** As duas páginas da Meta
+       * divergem: a de *Implementation* mostra `extras: { setup: {} }`, e a de
+       * *Versions*, que é a específica do v4, diz `extras: {}` — "purposely
+       * empty for v4". Vale a específica. Mandar `{ setup: {} }` derrubou o
+       * diálogo com "Sorry, something went wrong" em 2026-09-02, antes de
+       * qualquer `code` voltar — dois deploys revertidos até achar isto.
        */
       FB.login(onLogin, {
         config_id: configId,
         response_type: "code",
         override_default_response_type: true,
-        extras: { setup: {} },
+        extras: {},
       });
     } catch (err) {
       window.removeEventListener("message", messageHandler);
