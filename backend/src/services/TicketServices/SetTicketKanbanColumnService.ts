@@ -7,7 +7,9 @@ import SendTicketConversionService from "../MetaAdsServices/SendTicketConversion
 import SendTicketGoogleConversionService from "../GoogleAdsServices/SendTicketGoogleConversionService";
 import RegistrarEventoDoTicketService from "../TicketEventServices/RegistrarEventoDoTicketService";
 import NotificarSuporteService from "./NotificarSuporteService";
+import UpdateTicketService from "./UpdateTicketService";
 import { NOME_DA_ETIQUETA_DE_SUPORTE } from "../../helpers/etiquetaDeSuporte";
+import { logger } from "../../utils/logger";
 
 interface Request {
   ticketId: number;
@@ -132,6 +134,62 @@ const SetTicketKanbanColumnService = async ({
         .toLowerCase() === NOME_DA_ETIQUETA_DE_SUPORTE
     ) {
       NotificarSuporteService({ ticketId, companyId, actionUserId });
+
+      /*
+       * Entrar na coluna Suporte DEVOLVE o atendimento para a fila.
+       *
+       * Sem isto, arrastar um atendimento já aceito para Suporte só pintava a
+       * coluna: o ticket continuava `open` e portanto na aba **Equipe**, nunca
+       * na aba **Suporte** — que é `pending` COM a etiqueta. E não havia volta
+       * possível, porque o botão Retornar faz `pending` e **tira** a etiqueta
+       * (cai em FixIA). Os dois caminhos erravam o alvo por metades opostas.
+       *
+       * Passa pelo `UpdateTicketService`, nunca por um `ticket.update` cru: é
+       * ele que emite o `delete` da sala do status antigo e o `update` da nova
+       * — o que move o card de aba na tela de todo mundo — e que carimba a
+       * linha do tempo.
+       *
+       * `paraFilaDeSuporte` desliga lá as duas coisas que o Retornar faz e que
+       * aqui seriam o contrário do pedido: remover a etiqueta e acordar o
+       * agente de IA.
+       *
+       * **Só de `open`.** Um ticket que já está `pending` é o caso normal (a
+       * IA mandando para o suporte) e não há o que devolver; um `closed` não
+       * pode ser ressuscitado por um arrastar de card — quem quer retomar
+       * reabre na tela.
+       *
+       * `userId: null` porque a fila de Suporte é, por definição, o que
+       * ninguém pegou — é o que o `NotificarSuporteService` já assume ao
+       * avisar a empresa inteira em vez de uma pessoa.
+       *
+       * Best-effort: falhar aqui não pode desfazer a troca de coluna, que já
+       * aconteceu. O card fica na coluna certa e o status se conserta com um
+       * Retornar.
+       */
+      const paraFila = await Ticket.findOne({
+        where: { id: ticketId, companyId },
+        attributes: ["id", "status"]
+      });
+
+      if (paraFila?.status === "open") {
+        try {
+          await UpdateTicketService({
+            ticketData: { status: "pending", userId: null },
+            ticketId,
+            companyId,
+            // Aqui é `number | null`; lá é `string | null`. Sem converter, o
+            // `tsc` reclama — e o build do backend engole erro de tipo
+            // (`yarn build || true`), então isto passaria batido até o card
+            // não voltar para a fila em produção.
+            actionUserId: actionUserId != null ? String(actionUserId) : null,
+            paraFilaDeSuporte: true
+          });
+        } catch (err: any) {
+          logger.warn(
+            `[suporte] card ${ticketId} entrou na coluna mas nao voltou para a fila: ${err?.message}`
+          );
+        }
+      }
     }
   }
 

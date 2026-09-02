@@ -22,6 +22,14 @@ jest.mock("../../../models/TicketTag", () => ({
 jest.mock("../EmitTicketUpdate", () => ({ __esModule: true, default: jest.fn() }));
 // Mesmo motivo do EmitTicketUpdate acima: ele fala com o socket, e o socket
 // puxa a configuracao de JWT, que nao existe no ambiente de teste.
+// O SetTicketKanbanColumnService passou a importar o UpdateTicketService (é ele
+// que devolve o atendimento para a fila ao entrar na coluna Suporte), e o
+// UpdateTicketService puxa `config/auth`, que LANÇA sem JWT_SECRET. Sem este
+// mock a suíte nem CARREGA — não é um teste que falha, é o arquivo que não abre.
+jest.mock("../UpdateTicketService", () => ({
+  __esModule: true,
+  default: jest.fn()
+}));
 jest.mock("../NotificarSuporteService", () => ({
   __esModule: true,
   default: jest.fn()

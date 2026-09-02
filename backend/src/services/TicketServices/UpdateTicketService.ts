@@ -65,6 +65,23 @@ interface Request {
    */
   actionOrigin?: "phone" | "ai" | "system" | null;
   /*
+   * Esta devolução para `pending` é um card ENTRANDO NA COLUNA SUPORTE.
+   *
+   * Muda duas coisas no ramo `open -> pending`, e as duas são o oposto do que
+   * o botão Retornar quer:
+   *
+   * 1. **A etiqueta de Suporte FICA.** O Retornar a remove de propósito (ver
+   *    abaixo), e aqui removê-la desfaria exatamente o que se pediu: a aba
+   *    Suporte é `pending` COM a etiqueta.
+   * 2. **O `ticket.returned` NÃO é despachado**, ou seja o agente de IA
+   *    continua pausado. Mandar para o suporte é pedir uma PESSOA; acordar o
+   *    robô para responder por cima da fila humana é o contrário do pedido.
+   *
+   * Quem põe isto é o `SetTicketKanbanColumnService`, a implementação única de
+   * trocar de coluna.
+   */
+  paraFilaDeSuporte?: boolean;
+  /*
    * O popup de "atendimento atribuído a você", para quem RECEBEU.
    *
    * Mora aqui, e não em quem chama, porque atribuir tem DOIS caminhos — a
@@ -91,6 +108,7 @@ const UpdateTicketService = async ({
   companyId,
   actionUserId = null,
   actionOrigin = null,
+  paraFilaDeSuporte = false,
   avisoDeAtribuicao
 }: Request): Promise<Response> => {
   /*
@@ -531,15 +549,26 @@ const UpdateTicketService = async ({
        * errada é um incômodo; um botão que não funciona é um atendimento preso
        * com quem já saiu.
        */
-      try {
-        await RemoverEtiquetaDeSuporteService({
-          ticketId: ticket.id,
-          companyId
-        });
-      } catch (err: any) {
-        logger.warn(
-          `[suporte] nao tirei o ticket ${ticket.id} da fila de suporte ao devolver: ${err?.message}`
-        );
+      /*
+       * ...MENOS quando a devolução É a entrada na coluna Suporte.
+       *
+       * Aí a etiqueta é o ponto: sem ela o atendimento cai em FixIA, e o card
+       * que alguém acabou de arrastar para Suporte não aparece na aba Suporte.
+       * Era esse o buraco — arrastar punha a etiqueta e deixava o status em
+       * `open` (Equipe), e devolver punha `pending` e tirava a etiqueta
+       * (FixIA). Nenhum dos dois chegava na aba.
+       */
+      if (!paraFilaDeSuporte) {
+        try {
+          await RemoverEtiquetaDeSuporteService({
+            ticketId: ticket.id,
+            companyId
+          });
+        } catch (err: any) {
+          logger.warn(
+            `[suporte] nao tirei o ticket ${ticket.id} da fila de suporte ao devolver: ${err?.message}`
+          );
+        }
       }
 
       /*
@@ -575,18 +604,32 @@ const UpdateTicketService = async ({
         }
       });
 
-      DispatchAutomationWebhook(companyId, {
-        event: "ticket.returned",
-        number: ticket.contact?.number,
-        contactName: ticket.contact?.name,
-        ticketId: ticket.id,
-        ticketUuid: ticket.uuid,
-        queueId: ticket.queueId,
-        userId: ticket.userId ?? null,
-        previousUserId: oldUserId ?? null,
-        whatsappId: ticket.whatsappId,
-        companyId
-      }, ticket.whatsappId);
+      /*
+       * O `ticket.returned` RETOMA o agente de IA — e é por isso que ele NÃO
+       * sai quando a devolução é a entrada na coluna Suporte.
+       *
+       * Mandar para o suporte é pedir uma PESSOA. Acordar o robô para
+       * responder por cima de uma fila humana é o oposto do pedido, e o card
+       * ficaria na coluna Suporte com a IA conversando ao mesmo tempo.
+       *
+       * O atendimento não fica órfão para sempre: o
+       * `DespausarAgenteInativoService` devolve e retoma a IA depois de horas
+       * sem interação, que é a rede de segurança para ninguém pegar a fila.
+       */
+      if (!paraFilaDeSuporte) {
+        DispatchAutomationWebhook(companyId, {
+          event: "ticket.returned",
+          number: ticket.contact?.number,
+          contactName: ticket.contact?.name,
+          ticketId: ticket.id,
+          ticketUuid: ticket.uuid,
+          queueId: ticket.queueId,
+          userId: ticket.userId ?? null,
+          previousUserId: oldUserId ?? null,
+          whatsappId: ticket.whatsappId,
+          companyId
+        }, ticket.whatsappId);
+      }
     }
 
     // Ticket encerrado: dispara webhook externo (best-effort), ex.: retomar o
