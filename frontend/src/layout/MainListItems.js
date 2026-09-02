@@ -50,6 +50,7 @@ import {
   LuSettings,
   LuShare2,
   LuSmartphone,
+  LuListOrdered,
   LuTag,
   LuTrendingUp,
   LuTruck,
@@ -799,6 +800,14 @@ const MainListItems = (props) => {
               to="/sms"
               primary="SMS"
               icon={<LuSmartphone />}
+            />
+            {/* Funis de mensagem. Fica na Administração, ao lado das outras
+                configurações que MANDAM mensagem: quem monta funil é quem
+                monta automação, e não quem atende. */}
+            <ListItemLink
+              to="/funnels"
+              primary="Funis de mensagem"
+              icon={<LuListOrdered />}
             />
             <ListItemLink
               to="/connections"

@@ -17,7 +17,7 @@ import formatBody from "../../helpers/Mustache";
 import SendSmsService from "../SmsServices/SendSmsService";
 import EnviarContatoParaPublicoService from "../MetaAdsServices/EnviarContatoParaPublicoService";
 import AvisarNoPainelService from "../TicketServices/AvisarNoPainelService";
-import { agendarCadencia } from "./CadenciaDaColunaService";
+import AgendarFunilService from "../MessageFunnelServices/AgendarFunilService";
 import ControlarAgenteDeIaService from "../TicketServices/ControlarAgenteDeIaService";
 import RegistrarExecucaoService from "./RegistrarExecucaoService";
 import { AcaoExecutada } from "../../models/KanbanAutomationRun";
@@ -43,10 +43,10 @@ interface Origem {
 
 /**
  * Executa, em ordem, uma lista de ações de automação sobre um ticket.
- * Ações suportadas: message, sms, template, webhook, add_tag, remove_tag,
- * move_column, assign_user, notify, agent_pause, agent_resume, delay,
- * create_activity, meta_audience. As demais
- * (funnel, creative, conversion, ai_agent, duplicate) ficam registradas como
+ * Ações suportadas: message, sms, template, funnel, webhook, add_tag,
+ * remove_tag, move_column, assign_user, notify, agent_pause, agent_resume,
+ * delay, create_activity, meta_audience. As demais
+ * (creative, conversion, ai_agent, duplicate) ficam registradas como
  * "em breve".
  * Best-effort: uma ação que falha não interrompe as demais.
  */
@@ -309,38 +309,44 @@ const ExecuteAutomationActionsService = async (
           break;
         }
 
-        case "cadence": {
+        case "funnel": {
           /*
-           * A cadencia da coluna: o card entrou, e AQUELE lead entra numa
-           * sequencia de canais com atraso de verdade.
+           * O funil de mensagens: o card entrou, e AQUELE lead entra numa
+           * sequencia cadastrada em Administracao › Funis de mensagem.
            *
            * Nao confundir com o `delay` logo abaixo, que e um `sleep`
            * DENTRO da execucao — ele segura o processo e so serve para
-           * separar duas mensagens por alguns segundos. Aqui cada etapa
-           * vira um job com `delay` proprio, entao "o SMS daqui a duas
-           * horas" passa a existir.
+           * separar duas mensagens por alguns segundos. Aqui cada passo vira
+           * um job com `delay` proprio, entao "o SMS daqui a duas horas"
+           * passa a existir.
            *
            * O `tagId` vai junto porque e ele que a guarda usa depois: card
-           * que saiu da coluna cancela o que ainda nao disparou.
+           * que saiu da coluna encerra o que ainda nao disparou.
+           *
+           * > Substituiu a acao `cadence`, que guardava os passos no JSON
+           * > desta mesma automacao. Ela nao dava para reusar (8 empresas
+           * > repetiam as mesmas 3 automacoes a mao), so aceitava UM passo
+           * > por canal, e vivia so nos jobs do Redis. Zero automacoes a
+           * > usavam em producao quando foi trocada.
            */
-          const agendadas = await agendarCadencia({
+          const agendados = await AgendarFunilService({
             companyId,
             ticket,
             tagId: origem.tagId ?? null,
-            acao: a,
+            funnelId: Number(a.funnelId),
             automacao: origem.automacao ?? null
           });
 
           /*
-           * Zero etapas conta como FALHA no registro de execucao, e nao
-           * como sucesso silencioso: uma cadencia montada pela metade (sem
-           * canal, ou com o contato sem telefone nem e-mail) nao fez nada,
-           * e a gaveta de execucoes tem de dizer isso. E a mesma regua do
+           * Zero passos conta como FALHA no registro de execucao, e nao como
+           * sucesso silencioso: um funil desligado, apagado, sem passo ativo
+           * ou cujo contato nao tem telefone nem e-mail nao fez nada, e a
+           * gaveta de execucoes tem de dizer isso. E a mesma regua do
            * `agent_pause` respondendo `despachado: false`.
            */
-          if (!agendadas) {
+          if (!agendados) {
             throw new Error(
-              "nenhuma etapa agendada: canal nao configurado ou contato sem telefone/e-mail"
+              "nenhum passo agendado: funil desligado, sem passo ativo, ja andando neste card, ou contato sem telefone/e-mail"
             );
           }
 

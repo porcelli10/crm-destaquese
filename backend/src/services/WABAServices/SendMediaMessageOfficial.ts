@@ -13,6 +13,7 @@ import {
   corpoDaMidia,
   ehGravacaoDoPainel
 } from "../../helpers/notaDeVoz";
+import { ehNotaDeVozPronta } from "../../helpers/midiaDaBiblioteca";
 import { sendOfficialMedia, uploadOfficialMedia } from "./whatsappOfficialApi";
 import DispatchOfficialIntegration from "./DispatchOfficialIntegration";
 
@@ -22,6 +23,19 @@ interface Request {
   body?: string;
   /** quem está mandando — ver SendWhatsAppMessage */
   autor?: AutorDaMensagem;
+  /**
+   * Manda este áudio como NOTA DE VOZ, dito com todas as letras.
+   *
+   * Sem ele, quem decide é a convenção do nome do arquivo
+   * (`audio-record-site`), que serve para o gravador do painel e não para
+   * quem manda um áudio guardado — a biblioteca de mídia do funil é o caso.
+   *
+   * **Não force esta bandeira num arquivo que precisa sobreviver ao envio sem
+   * já ser Ogg/Opus**: o caminho de conversão APAGA o original, e foi para
+   * isso que ele foi escrito (o `.mp3` do gravador não serve para mais nada
+   * depois). Um arquivo já Ogg/Opus não passa por lá — ver abaixo.
+   */
+  comoNotaDeVoz?: boolean;
 }
 
 /**
@@ -39,7 +53,8 @@ const SendMediaMessageOfficial = async ({
   media,
   ticket,
   body,
-  autor
+  autor,
+  comoNotaDeVoz
 }: Request): Promise<void> => {
   // Busca a conexão completa (o ticket.whatsapp do ShowTicketService não traz
   // o token por segurança).
@@ -58,7 +73,23 @@ const SendMediaMessageOfficial = async ({
   let mimetype = media.mimetype;
   let ehNotaDeVoz = false;
 
-  if (type === "audio" && ehGravacaoDoPainel(media.originalname)) {
+  const querNotaDeVoz =
+    comoNotaDeVoz === undefined
+      ? ehGravacaoDoPainel(media.originalname)
+      : comoNotaDeVoz;
+
+  /*
+   * Áudio JÁ em Ogg/Opus não passa pela conversão — e a diferença não é
+   * economia de ffmpeg: o ramo de baixo **apaga o arquivo de origem**, o que
+   * destruiria um item da biblioteca de mídia no primeiro envio. Por isso o
+   * áudio da biblioteca é convertido UMA vez, no cadastro.
+   *
+   * De quebra conserta um desperdício antigo: o Firefox grava Ogg/Opus, e a
+   * nota de voz gravada nele estava sendo re-codificada à toa.
+   */
+  if (type === "audio" && querNotaDeVoz && ehNotaDeVozPronta(media.mimetype)) {
+    ehNotaDeVoz = true;
+  } else if (type === "audio" && querNotaDeVoz) {
     const convertido = await converterParaNotaDeVoz(media.path);
 
     if (convertido) {
@@ -100,7 +131,7 @@ const SendMediaMessageOfficial = async ({
       messageData: {
         id: wamid,
         ticketId: ticket.id,
-        body: corpoDaMidia(bodyMessage, media.originalname),
+        body: corpoDaMidia(bodyMessage, media.originalname, ehNotaDeVoz),
         fromMe: true,
         ...camposDoAutor(autor),
         read: true,
@@ -120,7 +151,7 @@ const SendMediaMessageOfficial = async ({
       ticket,
       message: {
         id: wamid,
-        body: corpoDaMidia(bodyMessage, media.originalname),
+        body: corpoDaMidia(bodyMessage, media.originalname, ehNotaDeVoz),
         fromMe: true,
         ...camposDoAutor(autor),
         mediaType: type,

@@ -16,8 +16,8 @@ import CampaignSetting from "./models/CampaignSetting";
 import CampaignShipping from "./models/CampaignShipping";
 import SendSmsService from "./services/SmsServices/SendSmsService";
 import CampaignChannel from "./models/CampaignChannel";
-import cadenciaQueue from "./libs/cadenciaQueue";
-import { dispararEtapaDaCadencia } from "./services/KanbanAutomationServices/CadenciaDaColunaService";
+import funilQueue from "./libs/funilQueue";
+import DispararPassoDoFunilService from "./services/MessageFunnelServices/DispararPassoDoFunilService";
 import {
   alcancaContato,
   atrasoEmMs,
@@ -1554,18 +1554,19 @@ async function handleOutrasUnidades() {
 }
 
 /**
- * Uma etapa da cadencia da coluna.
+ * Um passo do funil de mensagens.
  *
- * O servico nao lanca — as guardas (card saiu da coluna, cliente respondeu)
- * e os erros de envio ja viram log la dentro. Este `try` e para o
- * inesperado, e para o job nao ficar preso em retentativa.
+ * O servico nao lanca — as guardas (card saiu da coluna, cliente respondeu,
+ * janela de 24h fechada) e os erros de envio ja viram log e linha de execucao
+ * la dentro. Este `try` e para o inesperado, e para o job nao ficar preso em
+ * retentativa.
  */
-async function handleEtapaDeCadencia(job) {
+async function handlePassoDoFunil(job) {
   try {
-    await dispararEtapaDaCadencia(job.data);
+    await DispararPassoDoFunilService(job.data);
   } catch (err: any) {
     Sentry.captureException(err);
-    logger.error(`[cadencia] erro inesperado na fila: ${err.message}`);
+    logger.error(`[funil] erro inesperado na fila: ${err.message}`);
   }
 }
 
@@ -1589,13 +1590,13 @@ export async function startQueueProcess() {
   agenteInativoMonitor.process("Despausar", handleDespausarAgenteInativo);
 
   /*
-   * A cadencia da coluna do Kanban.
+   * Os passos do funil de mensagens disparado por coluna do Kanban.
    *
-   * A fila e declarada em `libs/cadenciaQueue` para nao fechar ciclo de
-   * import: este arquivo importa o servico que agenda, e o servico precisa
-   * da fila. Aqui so se registra o consumidor.
+   * A fila e declarada em `libs/funilQueue` para nao fechar ciclo de import:
+   * este arquivo importa o servico que agenda, e o servico precisa da fila.
+   * Aqui so se registra o consumidor.
    */
-  cadenciaQueue.process("Etapa", handleEtapaDeCadencia);
+  funilQueue.process("PassoDoFunil", handlePassoDoFunil);
 
   cobrancaMonitor.process("ReguaDeCobranca", handleReguaDeCobranca);
 

@@ -1,7 +1,7 @@
 import BullQueue from "bull";
 
 /**
- * A fila da cadencia da coluna do Kanban.
+ * A fila dos passos do funil de mensagens disparado por coluna do Kanban.
  *
  * Mora aqui, e nao em `queues.ts`, para nao fechar um CICLO de import: o
  * `queues.ts` importa o servico que agenda as etapas, e o servico precisa da
@@ -11,9 +11,9 @@ import BullQueue from "bull";
  * O `queues.ts` continua sendo quem registra o processador — e por isso quem
  * agenda nao precisa saber quem consome.
  */
-const cadenciaQueue = new BullQueue(
-  "CadenciaQueue",
+const funilQueue = new BullQueue(
+  "FunilQueue",
   process.env.REDIS_URI || ""
 );
 
-export default cadenciaQueue;
+export default funilQueue;

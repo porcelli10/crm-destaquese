@@ -36,7 +36,23 @@ import { logger } from "../utils/logger";
  * por uma falha de sistema de arquivos, que não ajuda ninguém.
  */
 
-const PASTA_PUBLICA = path.resolve(__dirname, "..", "..", "public");
+export const PASTA_PUBLICA = path.resolve(__dirname, "..", "..", "public");
+
+/**
+ * O caminho de um arquivo que mora na RAIZ de `public/`.
+ *
+ * Existe porque quem guarda o NOME do arquivo (`Messages.mediaUrl`,
+ * `MediaAssets.fileName`, `Users.profilePicUrl`) precisa reconstruir o
+ * caminho para mexer no disco — e `path.resolve` sobre um nome solto resolve
+ * contra o `cwd` do processo, que em produção é `/app` e não a pasta pública.
+ * O efeito seria silencioso: a guarda logo abaixo recusa e o arquivo nunca é
+ * apagado.
+ *
+ * O `basename` não é zelo: o nome vem de dado gravado, e sem ele um valor
+ * estranho no banco escaparia da pasta de mídia.
+ */
+export const caminhoNaPastaPublica = (nomeDoArquivo?: string | null): string | null =>
+  nomeDoArquivo ? path.join(PASTA_PUBLICA, path.basename(nomeDoArquivo)) : null;
 
 /**
  * Devolve `true` só quando apagou de verdade — é o que o log usa para não

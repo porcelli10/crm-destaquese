@@ -20,7 +20,6 @@ import Paper from "@material-ui/core/Paper";
 import Divider from "@material-ui/core/Divider";
 import DeleteOutlineIcon from "@material-ui/icons/DeleteOutline";
 import FormGroup from "@material-ui/core/FormGroup";
-import Box from "@material-ui/core/Box";
 import CampoDeSms from "./CampoDeSms";
 
 import { toast } from "react-toastify";
@@ -51,167 +50,8 @@ const ACTION_TYPES = [
   { value: "create_activity", label: "Criar Atividade" },
   { value: "delay", label: "Aguardar (Delay)" },
   { value: "meta_audience", label: "Enviar para público da Meta" },
-  { value: "cadence", label: "Cadência multicanal (WhatsApp, SMS e e-mail)" },
+  { value: "funnel", label: "Enviar funil de mensagens" },
 ];
-
-/** Os canais que a cadência aceita, com o nome que a pessoa lê. */
-const CANAIS_DA_CADENCIA = [
-  { key: "whatsapp", label: "WhatsApp" },
-  { key: "sms", label: "SMS" },
-  { key: "email", label: "E-mail" },
-];
-
-/**
- * O editor da cadência: quais canais, com que texto e com quanto de atraso.
- *
- * O template é um campo de TEXTO e não uma lista, ao contrário da campanha: a
- * automação é da COLUNA, não de uma conexão, então na hora de configurar não
- * se sabe por qual número o card vai sair — e listar os templates de uma
- * conexão que talvez não seja a dele apontaria para o nome errado. É a mesma
- * escolha que a ação "Enviar Template" ao lado já fazia.
- */
-const EditorDeCadencia = ({ canais, onChange }) => {
-  const marcado = (key) => canais.find((c) => c.channel === key);
-
-  const alternar = (key) => {
-    if (marcado(key)) {
-      onChange(canais.filter((c) => c.channel !== key));
-      return;
-    }
-
-    /*
-     * O primeiro canal sai na hora; os seguintes ganham uma sugestão de
-     * intervalo. Zero em todos faria os três saírem no mesmo minuto, que é
-     * exatamente o que a cadência existe para evitar.
-     */
-    onChange([
-      ...canais,
-      {
-        channel: key,
-        delayMinutes: canais.length === 0 ? 0 : canais.length * 60,
-        message: "",
-        subject: "",
-        templateName: "",
-        templateLanguage: "",
-      },
-    ]);
-  };
-
-  const mudar = (key, campo, valor) =>
-    onChange(
-      canais.map((c) => (c.channel === key ? { ...c, [campo]: valor } : c))
-    );
-
-  return (
-    <div>
-      <FormGroup row>
-        {CANAIS_DA_CADENCIA.map((c) => (
-          <FormControlLabel
-            key={c.key}
-            control={
-              <Checkbox
-                color="primary"
-                checked={Boolean(marcado(c.key))}
-                onChange={() => alternar(c.key)}
-              />
-            }
-            label={c.label}
-          />
-        ))}
-      </FormGroup>
-
-      {canais.length === 0 && (
-        <Typography variant="body2" color="textSecondary">
-          Escolha ao menos um canal.
-        </Typography>
-      )}
-
-      {canais
-        .slice()
-        .sort((a, b) => (a.delayMinutes || 0) - (b.delayMinutes || 0))
-        .map((c) => (
-          <Box key={c.channel} mt={1} p={1.5} border={1} borderColor="divider" borderRadius={6}>
-            <Typography variant="subtitle2">
-              {CANAIS_DA_CADENCIA.find((x) => x.key === c.channel)?.label}
-            </Typography>
-
-            <TextField
-              label="Sai depois de (minutos)"
-              type="number"
-              value={c.delayMinutes}
-              onChange={(e) => mudar(c.channel, "delayMinutes", e.target.value)}
-              variant="outlined"
-              margin="dense"
-              fullWidth
-              helperText={
-                Number(c.delayMinutes) > 0
-                  ? "contado a partir da entrada do card na coluna"
-                  : "sai assim que o card entra"
-              }
-            />
-
-            {c.channel === "whatsapp" && (
-              <>
-                <TextField
-                  label="Nome do template (opcional)"
-                  value={c.templateName || ""}
-                  onChange={(e) => mudar(c.channel, "templateName", e.target.value)}
-                  variant="outlined"
-                  margin="dense"
-                  fullWidth
-                  helperText="Com template, sai mesmo com a janela de 24h fechada — e abre uma conversa cobrada. Sem ele, vale o texto abaixo, que só sai dentro da janela."
-                />
-
-                <TextField
-                  label="Texto (quando não houver template)"
-                  value={c.message || ""}
-                  onChange={(e) => mudar(c.channel, "message", e.target.value)}
-                  variant="outlined"
-                  margin="dense"
-                  fullWidth
-                  multiline
-                  minRows={2}
-                  helperText="Use {{name}} para o nome do contato."
-                />
-              </>
-            )}
-
-            {c.channel === "sms" && (
-              <CampoDeSms
-                value={c.message}
-                onChange={(texto) => mudar(c.channel, "message", texto)}
-              />
-            )}
-
-            {c.channel === "email" && (
-              <>
-                <TextField
-                  label="Assunto"
-                  value={c.subject || ""}
-                  onChange={(e) => mudar(c.channel, "subject", e.target.value)}
-                  variant="outlined"
-                  margin="dense"
-                  fullWidth
-                />
-
-                <TextField
-                  label="Texto do e-mail"
-                  value={c.message || ""}
-                  onChange={(e) => mudar(c.channel, "message", e.target.value)}
-                  variant="outlined"
-                  margin="dense"
-                  fullWidth
-                  multiline
-                  minRows={3}
-                />
-              </>
-            )}
-          </Box>
-        ))}
-    </div>
-  );
-};
-
 
 const isTimeTrigger = (t) =>
   ["idle_column", "no_interaction", "recurring_column"].includes(t);
@@ -236,6 +76,7 @@ const AutomationBuilderModal = ({
   const [actions, setActions] = useState([{ type: "message", body: "" }]);
   const [users, setUsers] = useState([]);
   const [publicosMeta, setPublicosMeta] = useState([]);
+  const [funis, setFunis] = useState([]);
   const [motivoPublicos, setMotivoPublicos] = useState("");
   const [saving, setSaving] = useState(false);
 
@@ -262,6 +103,18 @@ const AutomationBuilderModal = ({
           "Não foi possível consultar os públicos da Meta agora."
         );
       });
+
+    /*
+     * Os funis de mensagem, para a ação "Enviar funil".
+     *
+     * `all=true` traz também os DESLIGADOS: sem isso, a coluna que aponta
+     * para um funil pausado mostraria o campo vazio, e alguém "consertaria"
+     * escolhendo outro — trocando a configuração sem querer.
+     */
+    api
+      .get("/funnels", { params: { all: true } })
+      .then(({ data }) => setFunis(data?.funnels || []))
+      .catch(() => setFunis([]));
 
     if (automation) {
       setActive(automation.active !== false);
@@ -374,35 +227,48 @@ const AutomationBuilderModal = ({
             helperText="Use {{name}} para o nome do contato."
           />
         );
-      case "cadence":
+      case "funnel":
         return (
           <>
             {/*
-              A cadência é a única ação com atraso DE VERDADE. O "delay" que
+              O funil é a única ação com atraso DE VERDADE. O "delay" que
               existe logo abaixo é um sleep dentro da execução: ele segura o
               processo, e só serve para separar duas mensagens por segundos.
-            */}
-            <EditorDeCadencia
-              canais={Array.isArray(a.channels) ? a.channels : []}
-              onChange={(canais) => updateAction(i, { channels: canais })}
-            />
 
-            <FormControlLabel
-              control={
-                <Switch
-                  color="primary"
-                  checked={a.pararSeResponder !== false}
-                  onChange={(e) =>
-                    updateAction(i, { pararSeResponder: e.target.checked })
-                  }
-                />
-              }
-              label="Parar se o cliente responder"
-            />
+              Os passos NÃO são editados aqui: eles moram no funil, que é
+              cadastrado uma vez em Administração › Funis de mensagem e usado
+              em quantas colunas quiser. Editar a sequência dentro da coluna
+              foi o que obrigou 8 empresas a remontar as mesmas automações à
+              mão, uma por uma.
+            */}
+            <FormControl variant="outlined" size="small" fullWidth>
+              <InputLabel>Funil</InputLabel>
+              <Select
+                label="Funil"
+                value={a.funnelId || ""}
+                onChange={(e) => updateAction(i, { funnelId: e.target.value })}
+              >
+                {funis.map((f) => (
+                  <MenuItem key={f.id} value={f.id}>
+                    {f.name}
+                    {f.active ? "" : " (desligado)"} — {(f.steps || []).length}{" "}
+                    passo(s)
+                  </MenuItem>
+                ))}
+              </Select>
+            </FormControl>
+
+            {!funis.length && (
+              <Typography variant="body2" color="textSecondary">
+                Nenhum funil cadastrado ainda. Crie um em Administração › Funis
+                de mensagem.
+              </Typography>
+            )}
 
             <Typography variant="body2" color="textSecondary">
-              O que ainda não disparou também para quando o card sai desta
-              coluna — arrastar o card é o botão de cancelar.
+              O funil para quando o cliente responde, quando o card sai desta
+              coluna — arrastar o card é o botão de cancelar — e quando a janela
+              de 24h da Meta fecha num passo sem template.
             </Typography>
           </>
         );

@@ -1,0 +1,401 @@
+/*
+ * As guardas do funil, que são o que impede uma sequência agendada de
+ * atropelar a conversa.
+ *
+ * Elas rodam NA HORA DO DISPARO, e não no agendamento: uma sequência não sabe
+ * o que aconteceu depois que foi agendada, e o que costuma acontecer é alguém
+ * responder. Há um caso real no repositório do agente (Claudio/iC Store,
+ * 31/07) em que o follow-up cutucou o cliente três vezes por cima do atendente.
+ */
+const runFindByPk = jest.fn();
+const stepFindByPk = jest.fn();
+const stepCount = jest.fn();
+const funnelFindByPk = jest.fn();
+const messageFindOne = jest.fn();
+const ticketTagFindOne = jest.fn();
+
+jest.mock("../../../models/MessageFunnelRun", () => ({
+  __esModule: true,
+  default: { findByPk: (...a: any[]) => runFindByPk(...a) }
+}));
+
+jest.mock("../../../models/MessageFunnelStep", () => ({
+  __esModule: true,
+  default: {
+    findByPk: (...a: any[]) => stepFindByPk(...a),
+    count: (...a: any[]) => stepCount(...a)
+  }
+}));
+
+jest.mock("../../../models/MessageFunnel", () => ({
+  __esModule: true,
+  default: { findByPk: (...a: any[]) => funnelFindByPk(...a) }
+}));
+
+jest.mock("../../../models/Message", () => ({
+  __esModule: true,
+  default: { findOne: (...a: any[]) => messageFindOne(...a) }
+}));
+
+jest.mock("../../../models/TicketTag", () => ({
+  __esModule: true,
+  default: { findOne: (...a: any[]) => ticketTagFindOne(...a) }
+}));
+
+jest.mock("../../../models/MediaAsset", () => ({ __esModule: true, default: {} }));
+
+jest.mock("../../TicketServices/ShowTicketService", () => ({
+  __esModule: true,
+  default: jest.fn()
+}));
+jest.mock("../../WbotServices/SendWhatsAppMessage", () => ({
+  __esModule: true,
+  default: jest.fn()
+}));
+jest.mock("../../WbotServices/SendWhatsAppMedia", () => ({
+  __esModule: true,
+  default: jest.fn()
+}));
+jest.mock("../../SmsServices/SendSmsService", () => ({
+  __esModule: true,
+  default: jest.fn().mockResolvedValue({ ok: true, segmentos: 1 })
+}));
+jest.mock("../../EmailServices/SendEmailService", () => ({
+  __esModule: true,
+  default: jest.fn().mockResolvedValue({ ok: true })
+}));
+jest.mock("../../TemplateServices/EnviarTemplatePeloCanal", () => ({
+  __esModule: true,
+  default: jest.fn()
+}));
+
+jest.mock("../../../utils/logger", () => ({
+  logger: { info: jest.fn(), warn: jest.fn(), error: jest.fn() }
+}));
+
+import DispararPassoDoFunilService from "../DispararPassoDoFunilService";
+import ShowTicketService from "../../TicketServices/ShowTicketService";
+import SendWhatsAppMessage from "../../WbotServices/SendWhatsAppMessage";
+import SendWhatsAppMedia from "../../WbotServices/SendWhatsAppMedia";
+import EnviarTemplatePeloCanal from "../../TemplateServices/EnviarTemplatePeloCanal";
+
+const mostrarTicket = ShowTicketService as jest.Mock;
+const mandarTexto = SendWhatsAppMessage as jest.Mock;
+const mandarMidia = SendWhatsAppMedia as jest.Mock;
+const mandarTemplate = EnviarTemplatePeloCanal as jest.Mock;
+
+const JOB = { runId: 7, stepId: 3, companyId: 21, ticketId: 99 };
+
+const execucaoFalsa = (over: any = {}) => ({
+  id: 7,
+  companyId: 21,
+  funnelId: 4,
+  funnelName: "Boas-vindas",
+  ticketId: 99,
+  tagId: 250,
+  status: "andando",
+  startedAt: new Date("2026-09-02T10:00:00Z"),
+  update: jest.fn().mockResolvedValue(undefined),
+  ...over
+});
+
+const passoFalso = (over: any = {}) => ({
+  id: 3,
+  position: 0,
+  channel: "whatsapp",
+  delayMinutes: 0,
+  body: "olá {{name}}",
+  active: true,
+  media: null,
+  templateName: null,
+  ...over
+});
+
+describe("DispararPassoDoFunilService", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+
+    /*
+     * `mockReset`, e não só o `clearAllMocks` acima: ele NÃO esvazia a fila de
+     * `mockResolvedValueOnce`. O teste do template não chega a consultar a
+     * última mensagem do cliente (o template atravessa a janela), então o
+     * `once` que sobrava vazava para o teste seguinte e ele lia "o cliente
+     * respondeu" — falha que não tem nada a ver com o que ele mede.
+     */
+    messageFindOne.mockReset();
+
+    ticketTagFindOne.mockResolvedValue({ id: 1 }); // ainda na coluna
+    messageFindOne.mockResolvedValue(null); // ninguém respondeu, janela conferida abaixo
+    funnelFindByPk.mockResolvedValue({ id: 4, stopOnReply: true });
+    stepCount.mockResolvedValue(0); // era o último passo
+    stepFindByPk.mockResolvedValue(passoFalso());
+    mostrarTicket.mockResolvedValue({
+      id: 99,
+      contact: { name: "Ana", number: "5511999998888", email: "a@b.c" },
+      whatsapp: { channel: "uazapi" } // canal SEM janela, salvo onde o teste diz
+    });
+  });
+
+  describe("a execução manda em tudo", () => {
+    /*
+     * É este ramo que cumpre "janela fechada encerra a sequência" sem mexer na
+     * fila: os passos seguintes continuam agendados, leem a linha e desistem.
+     */
+    it("execução parada não envia nada", async () => {
+      runFindByPk.mockResolvedValue(execucaoFalsa({ status: "parado" }));
+
+      await DispararPassoDoFunilService(JOB);
+
+      expect(mandarTexto).not.toHaveBeenCalled();
+      expect(stepFindByPk).not.toHaveBeenCalled();
+    });
+
+    it("execução que não existe mais não estoura", async () => {
+      runFindByPk.mockResolvedValue(null);
+
+      await expect(DispararPassoDoFunilService(JOB)).resolves.toBeUndefined();
+      expect(mandarTexto).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("guarda: o card saiu da coluna", () => {
+    it("para a execução com o motivo", async () => {
+      const execucao = execucaoFalsa();
+      runFindByPk.mockResolvedValue(execucao);
+      ticketTagFindOne.mockResolvedValue(null);
+
+      await DispararPassoDoFunilService(JOB);
+
+      expect(mandarTexto).not.toHaveBeenCalled();
+      expect(execucao.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          status: "parado",
+          stoppedReason: "o card saiu da coluna"
+        })
+      );
+    });
+  });
+
+  describe("guarda: o cliente respondeu", () => {
+    it("para a execução com o motivo", async () => {
+      const execucao = execucaoFalsa();
+      runFindByPk.mockResolvedValue(execucao);
+      messageFindOne.mockResolvedValue({ id: 1 });
+
+      await DispararPassoDoFunilService(JOB);
+
+      expect(mandarTexto).not.toHaveBeenCalled();
+      expect(execucao.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          status: "parado",
+          stoppedReason: "o cliente respondeu"
+        })
+      );
+    });
+
+    it("com `stopOnReply` desligado, a resposta não para", async () => {
+      runFindByPk.mockResolvedValue(execucaoFalsa());
+      funnelFindByPk.mockResolvedValue({ id: 4, stopOnReply: false });
+      messageFindOne.mockResolvedValue({ id: 1 });
+
+      await DispararPassoDoFunilService(JOB);
+
+      expect(mandarTexto).toHaveBeenCalled();
+    });
+  });
+
+  describe("guarda: a janela de 24h", () => {
+    const comCanalOficial = (ultimaEntrada: Date | null) => {
+      mostrarTicket.mockResolvedValue({
+        id: 99,
+        contact: { name: "Ana", number: "5511999998888" },
+        whatsapp: { channel: "official" }
+      });
+      // 1ª chamada: a guarda de resposta. 2ª: a última mensagem do cliente.
+      messageFindOne
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce(
+          ultimaEntrada ? { createdAt: ultimaEntrada } : null
+        );
+    };
+
+    it("fechada, PARA a sequência inteira", async () => {
+      const execucao = execucaoFalsa();
+      runFindByPk.mockResolvedValue(execucao);
+      comCanalOficial(new Date(Date.now() - 30 * 60 * 60 * 1000));
+
+      await DispararPassoDoFunilService(JOB);
+
+      expect(mandarTexto).not.toHaveBeenCalled();
+      expect(execucao.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          status: "parado",
+          stoppedReason: "a janela de 24h fechou"
+        })
+      );
+    });
+
+    it("aberta, envia normalmente", async () => {
+      runFindByPk.mockResolvedValue(execucaoFalsa());
+      comCanalOficial(new Date(Date.now() - 60 * 1000));
+
+      await DispararPassoDoFunilService(JOB);
+
+      expect(mandarTexto).toHaveBeenCalled();
+    });
+
+    /*
+     * Quem configurou um template escolheu a garantia de sair mesmo fora da
+     * janela — e aí ela não decide nada.
+     */
+    it("fechada, o passo COM TEMPLATE sai assim mesmo", async () => {
+      const execucao = execucaoFalsa();
+      runFindByPk.mockResolvedValue(execucao);
+      stepFindByPk.mockResolvedValue(
+        passoFalso({ templateName: "pronto_retirada" })
+      );
+      comCanalOficial(new Date(Date.now() - 30 * 60 * 60 * 1000));
+
+      await DispararPassoDoFunilService(JOB);
+
+      expect(mandarTemplate).toHaveBeenCalled();
+      expect(execucao.update).not.toHaveBeenCalledWith(
+        expect.objectContaining({ stoppedReason: "a janela de 24h fechou" })
+      );
+    });
+
+    /* Só o canal oficial tem janela: nos outros ela não pode barrar nada. */
+    it("canal sem janela não é conferido", async () => {
+      runFindByPk.mockResolvedValue(execucaoFalsa());
+
+      await DispararPassoDoFunilService(JOB);
+
+      expect(mandarTexto).toHaveBeenCalled();
+    });
+  });
+
+  describe("mídia", () => {
+    it("o áudio da biblioteca vai como NOTA DE VOZ", async () => {
+      runFindByPk.mockResolvedValue(execucaoFalsa());
+      stepFindByPk.mockResolvedValue(
+        passoFalso({
+          body: "",
+          media: {
+            id: 5,
+            name: "Recado do dono",
+            mediaType: "audio",
+            mimetype: "audio/ogg",
+            size: 90000,
+            getDataValue: () => "abc123.ogg"
+          }
+        })
+      );
+
+      await DispararPassoDoFunilService(JOB);
+
+      expect(mandarMidia).toHaveBeenCalledWith(
+        expect.objectContaining({ comoNotaDeVoz: true })
+      );
+    });
+
+    it("a imagem NÃO vai como nota de voz, e leva o nome de exibição", async () => {
+      runFindByPk.mockResolvedValue(execucaoFalsa());
+      stepFindByPk.mockResolvedValue(
+        passoFalso({
+          media: {
+            id: 6,
+            name: "Tabela de preços",
+            mediaType: "image",
+            mimetype: "image/jpeg",
+            size: 120000,
+            getDataValue: () => "def456.jpg"
+          }
+        })
+      );
+
+      await DispararPassoDoFunilService(JOB);
+
+      const args = mandarMidia.mock.calls[0][0];
+      expect(args.comoNotaDeVoz).toBe(false);
+      /*
+       * O nome de exibição, e não o hash: ele vira o rótulo do arquivo no
+       * WhatsApp, e "def456.jpg" chegaria como um arquivo sem nome.
+       */
+      expect(args.media.originalname).toBe("Tabela de preços.jpg");
+    });
+
+    /*
+     * A Meta só carrega imagem em template com header de mídia aprovado, e não
+     * aceita áudio em template de forma nenhuma. O template vence, e o anexo
+     * não vai — mas isso é dito no log, em vez de a mídia sumir calada.
+     */
+    it("template vence o anexo", async () => {
+      runFindByPk.mockResolvedValue(execucaoFalsa());
+      stepFindByPk.mockResolvedValue(
+        passoFalso({
+          templateName: "avaliacao_google",
+          media: {
+            id: 6,
+            name: "Arte",
+            mediaType: "image",
+            mimetype: "image/jpeg",
+            getDataValue: () => "x.jpg"
+          }
+        })
+      );
+
+      await DispararPassoDoFunilService(JOB);
+
+      expect(mandarTemplate).toHaveBeenCalled();
+      expect(mandarMidia).not.toHaveBeenCalled();
+    });
+  });
+
+  describe("o fim da sequência", () => {
+    it("sem passo depois deste, a execução é concluída", async () => {
+      const execucao = execucaoFalsa();
+      runFindByPk.mockResolvedValue(execucao);
+      stepCount.mockResolvedValue(0);
+
+      await DispararPassoDoFunilService(JOB);
+
+      expect(execucao.update).toHaveBeenCalledWith(
+        expect.objectContaining({ status: "concluido" })
+      );
+    });
+
+    it("havendo passo depois, ela continua andando", async () => {
+      const execucao = execucaoFalsa();
+      runFindByPk.mockResolvedValue(execucao);
+      stepCount.mockResolvedValue(2);
+
+      await DispararPassoDoFunilService(JOB);
+
+      expect(execucao.update).not.toHaveBeenCalled();
+    });
+
+    /*
+     * Passo apagado ou desligado DEPOIS de agendado não para a sequência: quem
+     * editou o funil no meio do caminho quis mudar o futuro, não cancelar o
+     * que já rodava.
+     */
+    it("passo que sumiu é pulado, e os seguintes continuam", async () => {
+      const execucao = execucaoFalsa();
+      runFindByPk.mockResolvedValue(execucao);
+      stepFindByPk.mockResolvedValue(null);
+
+      await DispararPassoDoFunilService(JOB);
+
+      expect(mandarTexto).not.toHaveBeenCalled();
+      expect(execucao.update).not.toHaveBeenCalledWith(
+        expect.objectContaining({ status: "parado" })
+      );
+    });
+  });
+
+  it("nunca lança: um passo que estoura não derruba os das outras pessoas", async () => {
+    runFindByPk.mockRejectedValue(new Error("banco fora"));
+
+    await expect(DispararPassoDoFunilService(JOB)).resolves.toBeUndefined();
+  });
+});

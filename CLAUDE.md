@@ -4378,6 +4378,176 @@ de propósito.
 relata _"did not throw"_ mesmo com a promessa rejeitada, que é o oposto do que
 aconteceu. Use `.catch(e => e)` + `toBeInstanceOf`.
 
+## Funis de mensagem: a sequência que uma coluna dispara (2026-09-02)
+
+Tela `/funnels` ("Funis de mensagem", na Administração, **só admin**). Cadastra
+uma sequência NOMEADA — passo, canal, tempo, texto, **imagem ou áudio** — e a
+automação da coluna do Kanban aponta para ela: o card entra, e aquele lead
+recebe o funil.
+
+- Regras puras: `helpers/statusDoFunil.ts`, `helpers/midiaDaBiblioteca.ts`.
+- Motor: `MessageFunnelServices/AgendarFunilService` (enfileira) e
+  `DispararPassoDoFunilService` (dispara um passo).
+- Cadastro: `SalvarFunilService`, `ListarFunisService`, `ApagarFunilService`.
+- Biblioteca de mídia: `MediaAssetServices/`, `models/MediaAsset`.
+- Fila: `libs/funilQueue` (era `cadenciaQueue`), consumida em `queues.ts`.
+- Tela: `pages/MessageFunnels`, `components/MessageFunnelModal`,
+  `components/MediaAssetPicker`.
+- Tabelas `MediaAssets`, `MessageFunnels`, `MessageFunnelSteps`,
+  `MessageFunnelRuns`.
+
+### Substituiu a ação `cadence`, e não havia o que migrar
+
+Já existia uma "Cadência multicanal" com os passos dentro do JSON de
+`KanbanAutomations.actions`. Ela resolvia o mais difícil — atraso de verdade por
+fila Bull, parada quando o cliente responde — e tinha três defeitos que só
+aparecem com uso:
+
+1. **Não dava para reusar.** Medido em 2026-09-02: 8 empresas repetem as mesmas
+   3 automações digitadas à mão, uma coluna por vez.
+2. **Um passo por canal.** `normalizarCanais` deduplica por canal, então "quatro
+   mensagens no WhatsApp" era impossível de escrever.
+3. **Os passos viviam só nos jobs do Redis.** Redis reiniciado = etapas perdidas,
+   sem uma linha em lugar nenhum dizendo que sumiram.
+
+**Zero automações usavam `cadence`** quando ela saiu (as 30 em produção são 27
+`template`, 1 `sms`, 1 `notify`+`agent_pause` e 1 `assign_user`). Duas formas de
+escrever "sequência de mensagens" no mesmo builder seria a divergência que este
+projeto evita em toda parte.
+
+### A janela de 24h ENCERRA o funil, e o número diz por que isso cabe
+
+Decisão do Fabio: passo de WhatsApp sem template com a janela fechada **para a
+sequência inteira**, em vez de pular o passo. Mandar o passo 4 para quem nunca
+recebeu o 2 é pior do que não mandar nada.
+
+Isso só é aceitável por causa da medição, feita antes de escrever, nas **2.304
+movimentações de coluna dos 30 dias anteriores**:
+
+| | |
+|---|---|
+| Com a janela **aberta** no instante em que o card entrou | **2.175 (94,4%)** |
+| **Mediana de janela restante** | **24,0 h** |
+| Com 23h+ de sobra | 2.009 (92%) |
+
+O card é movido praticamente no instante em que o cliente escreveu. Ou seja: o
+passo 1 pode ser mídia livre, e passos até ~23h continuam dentro da janela.
+Passo em D+1 ou D+2 cai fora — e aí ou tem template, ou o funil encerra dizendo
+isso.
+
+**Quem configurou template escapa da guarda de propósito**: escolher um é dizer
+"este passo sai de qualquer jeito".
+
+### `MessageFunnelRuns` é o que permite parar no meio
+
+Os passos já estão na fila do Redis, cada um com o próprio `delay`. Cancelar job
+agendado é frágil (id, retentativa, fila reiniciada). Uma linha de estado
+resolve sem depender disso: **cada passo lê a execução antes de disparar** e
+desiste se ela não estiver mais `andando`. Quem para escreve o motivo, e todos
+os passos seguintes morrem sozinhos.
+
+De quebra é ela que responde "este lead já entrou no funil?" e "por que ele
+parou no passo 2?" — as duas perguntas que antes só o log do container
+respondia, e o log some.
+
+### As três guardas, e elas rodam NA HORA DO DISPARO
+
+Uma sequência agendada não sabe o que aconteceu depois que foi agendada, e o que
+costuma acontecer é alguém responder. Há um caso real no repositório do agente
+(Claudio/iC Store, 31/07) em que o follow-up cutucou o cliente três vezes por
+cima do atendente.
+
+| guarda | o que faz |
+|---|---|
+| o card saiu da coluna | para — arrastar o card é o botão de cancelar que já existe |
+| o cliente respondeu | para, se `stopOnReply` (nasce ligado) |
+| a janela de 24h fechou | para, salvo passo com template |
+
+### Mídia: a biblioteca é nova, e as cinco que já existiam não serviam
+
+`QuickMessages.mediaPath` e `Campaigns.mediaPath` são um arquivo preso a uma
+linha; `Files`/`FilesOptions` é "lista com N arquivos para mandar de uma vez" (e
+está vazia desde que nasceu); `FlowImgs`/`FlowAudios` é partida em duas tabelas
+por TIPO e guarda só um `name`. Faltava um cadastro **por empresa**, com nome de
+exibição, que qualquer coisa referencie por FK.
+
+- **O arquivo mora na RAIZ de `public/`** e a coluna guarda **só o nome** — quem
+  monta a URL é o getter, como `Messages.mediaUrl`.
+- **O nome do arquivo é o hash do conteúdo** (`deduplicarUpload`), então dois
+  cadastros da mesma arte dividem o mesmo inode. Por isso apagar um da biblioteca
+  **conta quem mais usa aquele arquivo antes de tocar no disco**, e **na dúvida
+  não apaga**: falha ao contar preserva. Mesma decisão de
+  `limparMidiaDoEnvioFalho`.
+- **`mediaId` é SET NULL**: apagar a arte não apaga o passo. O passo mudo é
+  visível na tela; o passo que some não é.
+
+#### O áudio é convertido no CADASTRO, e isso evita destruir a biblioteca
+
+Áudio de funil tem de chegar como **nota de voz**, senão soa como documento
+anexado. Quem converte no sender é o ramo do gravador do painel — e ele **apaga
+o arquivo de origem** logo depois (`fs.unlinkSync`), porque o `.mp3` do gravador
+não serve para mais nada. Deixar a biblioteca cair nesse ramo destruiria o
+arquivo no primeiro envio, e o passo seguinte sairia mudo.
+
+Convertendo uma vez no cadastro, o arquivo já nasce Ogg/Opus e o sender
+reconhece (`ehNotaDeVozPronta`), marca `voice: true` e **não converte nem apaga
+nada**. `SendWhatsAppMedia` e `SendMediaMessageOfficial` ganharam
+`comoNotaDeVoz`, dito com todas as letras em vez de deduzido do nome do arquivo.
+
+> De quebra conserta um desperdício antigo: o Firefox grava Ogg/Opus, e a nota
+> de voz gravada nele estava sendo re-codificada à toa.
+
+`corpoDaMidia` ganhou o mesmo terceiro argumento. Sem ele, um passo de áudio sem
+legenda voltaria a escrever o nome do arquivo embaixo do player — o defeito
+corrigido em 2026-08-21, entrando por uma porta nova.
+
+### Detalhes que não são preferência
+
+- **`delayMinutes` é contado do INÍCIO do funil**, não do passo anterior. É o que
+  permite enfileirar tudo de uma vez; relativo ao anterior faria um passo que
+  falha travar o resto da sequência para sempre.
+- **O mesmo funil não recomeça enquanto o anterior anda.** Um card arrastado para
+  fora e de volta dispararia tudo em dobro, com os dois conjuntos de jobs na fila
+  e nenhuma forma de saber qual cancelar.
+- **Nenhum passo alcança o contato ⇒ a execução termina DIZENDO isso**, em vez de
+  ficar "andando" para sempre.
+- **Passo apagado ou desligado no meio da execução é pulado, não para o funil**:
+  quem editou quis mudar o futuro, não cancelar o que já rodava.
+- **A lista de passos é gravada INTEIRA, numa transação, validada ANTES de
+  apagar.** Sem isso uma falha depois do `destroy` deixaria o funil sem passo
+  nenhum — ele continuaria sendo disparado e não mandaria nada. Mesma decisão do
+  `AutomationWebhooks` e da régua de cobrança.
+- **A `position` é gravada pelo índice do array**, nunca vinda do corpo: duas
+  iguais fariam a ordem da sequência depender do plano de execução do Postgres.
+- **Todos os erros de validação voltam de uma vez**, senão a pessoa salva quatro
+  vezes para achar os quatro.
+- **As mídias são conferidas contra a EMPRESA numa consulta só**: um id solto
+  penduraria no passo o arquivo de outro cliente do CRM, e ele sairia para o
+  cliente deste.
+- **Template vence o anexo, e o log diz que venceu.** A Meta só carrega imagem em
+  template com header de mídia aprovado, e não aceita áudio em template de forma
+  nenhuma — a mídia sumir calada seria pior.
+- **Anexo e template só existem no WhatsApp**; trocar o canal na tela limpa os
+  dois, senão fica um vínculo invisível que o servidor recusa ao salvar.
+- **Teto de 12 passos.** Acima disso deixa de ser sequência e vira perseguição, e
+  cada passo custa uma mensagem.
+- **Apagar um funil ENCERRA as execuções em andamento.** Sem isso, os passos já
+  agendados leriam uma execução ainda "andando" cujo funil não existe — e funil
+  nulo é tratado como "para se responder", o que faria o passo tentar sair.
+
+45 testes em `helpers/__tests__/statusDoFunil.spec.ts` (8),
+`midiaDaBiblioteca.spec.ts` (13) e
+`MessageFunnelServices/__tests__/DispararPassoDoFunilService.spec.ts` (16), mais
+os que já existiam e continuaram passando.
+
+Schema provado contra a produção em transação revertida antes do deploy: nome de
+mídia repetido na mesma empresa recusado, o mesmo nome em outra empresa aceito,
+duas etapas na mesma posição recusadas, mídia apagada deixando o passo vivo sem
+anexo, e o funil apagado levando os passos junto (CASCADE) mas deixando a
+execução com o `funnelName` guardado (SET NULL).
+
+---
+
 ## Execuções de automação: o raio na coluna (2026-08-31)
 
 Um raio no cabeçalho de cada coluna do Kanban que tem automação, com a dica

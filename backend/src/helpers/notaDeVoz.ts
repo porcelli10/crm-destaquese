@@ -60,9 +60,19 @@ export const ehGravacaoDoPainel = (nomeOriginal?: string): boolean =>
  */
 export const corpoDaMidia = (
   legenda?: string,
-  nomeOriginal?: string
+  nomeOriginal?: string,
+  /**
+   * Quem já sabe que isto é nota de voz diz aqui, em vez de deixar a convenção
+   * do nome do arquivo decidir.
+   *
+   * Existe para o áudio GUARDADO — a biblioteca de mídia do funil, cujo nome
+   * não é `audio-record-site`. Sem isto, um passo de áudio sem legenda
+   * voltaria a escrever o nome do arquivo embaixo do player, que é exatamente
+   * o defeito corrigido em 2026-08-21, entrando por uma porta nova.
+   */
+  ehVoz?: boolean
 ): string => {
-  const ehGravacao = ehGravacaoDoPainel(nomeOriginal);
+  const ehGravacao = ehVoz || ehGravacaoDoPainel(nomeOriginal);
 
   /*
    * O painel MANDAVA o nome do arquivo como legenda (`formData.append("body",

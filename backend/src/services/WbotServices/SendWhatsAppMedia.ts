@@ -23,6 +23,16 @@ interface Request {
   body?: string;
   /** quem está mandando — ver SendWhatsAppMessage */
   autor?: AutorDaMensagem;
+  /**
+   * Manda o áudio como NOTA DE VOZ, dito com todas as letras em vez de
+   * deduzido do nome do arquivo.
+   *
+   * Existe para quem envia áudio GUARDADO — a biblioteca de mídia do funil —,
+   * onde a convenção `audio-record-site` do gravador do painel não vale. Hoje
+   * só o canal oficial a respeita; nos outros o áudio segue como anexo, que é
+   * o comportamento que eles já tinham.
+   */
+  comoNotaDeVoz?: boolean;
 }
 
 const publicFolder = path.resolve(__dirname, "..", "..", "..", "public");
@@ -127,11 +137,18 @@ const SendWhatsAppMedia = async ({
   media,
   ticket,
   body,
-  autor
+  autor,
+  comoNotaDeVoz
 }: Request): Promise<WAMessage> => {
   // Canal oficial (Meta Cloud API): envia via Graph API e persiste localmente
   if (ticket.whatsapp?.channel === "official") {
-    await SendMediaMessageOfficial({ media, ticket, body, autor });
+    await SendMediaMessageOfficial({
+      media,
+      ticket,
+      body,
+      autor,
+      comoNotaDeVoz
+    });
     return {} as WAMessage;
   }
 
