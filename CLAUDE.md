@@ -557,7 +557,7 @@ docker build -t crm-destaquese-frontend:latest \
   --build-arg REACT_APP_COLOR='#682EE3' \
   --build-arg REACT_APP_TAB_NAME='Destaque-se Atendimento' \
   --build-arg REACT_APP_FACEBOOK_APP_ID=1353333190047603 \
-  --build-arg REACT_APP_FACEBOOK_CONFIG_ID=4139155179710774 \
+  --build-arg REACT_APP_FACEBOOK_CONFIG_ID=28682610961323476 \
   --build-arg REACT_APP_FACEBOOK_ADS_CONFIG_ID=1753201792525000 \
   --build-arg REACT_APP_FACEBOOK_GRAPH_VERSION=v21.0 \
   .
@@ -593,7 +593,7 @@ Atenção: isso mostra só os `ENV` da imagem — **não** prova que o CRA inlin
 
 ```bash
 docker run --rm --entrypoint sh crm-destaquese-frontend:latest \
-  -c 'grep -rlo 4139155179710774 build/static/js/'   # deve listar arquivos
+  -c 'grep -rlo 28682610961323476 build/static/js/'   # deve listar arquivos
 ```
 
 **Não use `--no-cache`.** Os Dockerfiles foram reordenados (commit `7a4cb35`) para cachear o `yarn install`; `--no-cache` joga isso fora e o build vai de ~2 min para muitos minutos. O cache do Docker invalida por conteúdo — é seguro.
@@ -659,11 +659,11 @@ curl -s -o /dev/null -w 'content-type: %{content_type}\n' \
 #
 # Pergunte à IMAGEM em quais chunks o valor caiu, e confira ESSES no ar:
 for c in $(docker run --rm --entrypoint sh crm-destaquese-frontend:latest \
-             -c 'grep -rlo 4139155179710774 build/static/js/ | xargs -n1 basename'); do
+             -c 'grep -rlo 28682610961323476 build/static/js/ | xargs -n1 basename'); do
   echo -n "$c -> "
   curl -s -o /tmp/c.js -w 'ct=%{content_type} ' \
     https://atende.destaqueseagora.com.br/static/js/$c
-  grep -c 4139155179710774 /tmp/c.js   # 1, e o ct tem de ser application/javascript
+  grep -c 28682610961323476 /tmp/c.js   # 1, e o ct tem de ser application/javascript
 done
 
 # Migrations aplicadas?
@@ -1105,6 +1105,12 @@ app** — nem aprovado, nem rejeitado, nem solicitável: é um `featureType` do
 
 #### A configuração nova, e por que ela é a antiga menos duas coisas
 
+> **Superada em 2026-09-02 pela configuração v4 `28682610961323476`.** O texto
+> abaixo descrevia a `4139155179710774` ("Embedded Signup Coex"), que ficou
+> como rollback. O raciocínio da paridade continua valendo e é por isso que ele
+> fica: ao criar configuração nova, mude **uma coisa de cada vez**, senão uma
+> falha não distingue a causa.
+
 `4139155179710774` ("Embedded Signup Coex"). A antiga ficou intacta como
 rollback — ela tem 21 conexões atrás dela, e editá-la arrisca o fluxo que
 desconecta o app do celular do cliente.
@@ -1260,7 +1266,7 @@ diagnóstico: é o que faz a recuperação automática acontecer.
    `messages`, `smb_message_echoes`, `history` e `smb_app_state_sync`,
    habilitado, apontando para `api2.destaqueseagora.com.br`.
 
-   **Falta o `account_update`** (conferido em 2026-09-02). Ele é o que avisa
+   ~~**Falta o `account_update`**~~ — **feito em 2026-09-02**, conferido pela Graph: o field está na lista (v26.0), callback `https://api2.destaqueseagora.com.br/webhooks` ativa. Vale saber que o *test send* do painel **não** produziu linha no log; quem exercita o handler de verdade é o primeiro cliente que trocar de celular. Ele é o que avisa
    quando o cliente é offboarded, e o que **habilita a reconexão automática**.
    Acrescente pelo painel: um `POST /{app-id}/subscriptions` substitui a lista
    inteira, e sobrescrever `messages`/`smb_message_echoes` derrubaria o
@@ -1274,7 +1280,7 @@ diagnóstico: é o que faz a recuperação automática acontecer.
    embutido (o do WhatsApp, do Instagram, no celular) cai no redirect e falha
    — o que se lê como "no computador funciona e no celular não".
 
-1-c. **Criar uma configuração de login v4.** O `extras: { setup: {} }` que o
+1-c. ~~**Criar uma configuração de login v4.**~~ — **feito em 2026-09-02**, id `28682610961323476`, já no build do frontend e no stack file. O `extras: { setup: {} }` que o
    frontend manda é o formato do v4, e no v4 é a CONFIGURAÇÃO que define o
    fluxo. Configuração antiga recebendo `extras` vazio roda o **fluxo padrão**
    — que migra o número para a nuvem. Depois de criar, trocar o
