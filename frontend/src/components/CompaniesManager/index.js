@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 import {
   makeStyles,
   Paper,
@@ -13,13 +13,17 @@ import {
   TableCell,
   TableRow,
   IconButton,
+  InputAdornment,
   Select,
+  Typography,
 } from "@material-ui/core";
 import { Formik, Form, Field } from "formik";
 import ButtonWithSpinner from "../ButtonWithSpinner";
 import ConfirmationModal from "../ConfirmationModal";
 
 import { Edit as EditIcon } from "@material-ui/icons";
+import SearchIcon from "@material-ui/icons/Search";
+import BusinessOutlinedIcon from "@material-ui/icons/BusinessOutlined";
 
 import { toast } from "react-toastify";
 import useCompanies from "../../hooks/useCompanies";
@@ -27,6 +31,8 @@ import ModalUsers from "../ModalUsers";
 import api from "../../services/api";
 import { head, isArray, has } from "lodash";
 import { useDate } from "../../hooks/useDate";
+import EmptyState from "../EmptyState";
+import { casaComBusca } from "../../helpers/buscaDeEmpresas";
 
 import { i18n } from "../../translate/i18n";
 
@@ -65,7 +71,31 @@ const useStyles = makeStyles((theme) => ({
     textAlign: "right",
     padding: theme.spacing(1),
   },
+  barraDaLista: {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: theme.spacing(2),
+    flexWrap: "wrap",
+    marginBottom: theme.spacing(1),
+  },
+  busca: {
+    minWidth: 260,
+  },
+  contagem: {
+    fontSize: "0.8125rem",
+    color: theme.palette.tintaSuave,
+  },
 }));
+
+/**
+ * Colunas da tabela, para o `colSpan` do estado vazio.
+ *
+ * Ele tem de subir junto com o `TableHead` e com a linha — a armadilha ja
+ * documentada no padrao das telas de listagem, onde varias pediam um numero
+ * que nao batia com a tabela e transbordavam.
+ */
+const COLUNAS_DA_TABELA = 8;
 
 export function CompanyForm(props) {
   const { onSubmit, onDelete, onCancel, initialValue, loading } = props;
@@ -272,7 +302,7 @@ export function CompanyForm(props) {
 }
 
 export function CompaniesManagerGrid(props) {
-  const { records, onSelect } = props;
+  const { records, onSelect, buscando } = props;
   const classes = useStyles();
   const { dateToClient } = useDate();
 
@@ -312,6 +342,15 @@ export function CompaniesManagerGrid(props) {
             <TableCell align="center" style={{ width: "1%" }}>
               #
             </TableCell>
+            {/*
+              O ID e a forma como esta operacao NOMEIA a empresa — relatorio,
+              script e documentacao dizem "empresa 9", "empresa 21". Sem a
+              coluna, poder buscar por id seria meia funcionalidade: o
+              resultado chegaria sem como conferir de qual empresa e.
+            */}
+            <TableCell align="center" style={{ width: "1%" }}>
+              ID
+            </TableCell>
             <TableCell align="left">{i18n.t("settings.company.form.name")}</TableCell>
             <TableCell align="left">{i18n.t("settings.company.form.email")}</TableCell>
             <TableCell align="left">{i18n.t("settings.company.form.phone")}</TableCell>
@@ -321,13 +360,36 @@ export function CompaniesManagerGrid(props) {
           </TableRow>
         </TableHead>
         <TableBody>
-          {records.map((row, key) => (
-            <TableRow key={key}>
+          {/*
+            Lista vazia e busca sem resultado dizem coisas DIFERENTES: uma pede
+            para cadastrar, a outra para corrigir o termo. Um texto so mandaria
+            cadastrar uma empresa que ja existe e so nao casou com a busca.
+          */}
+          {records.length === 0 && (
+            <EmptyState
+              colSpan={COLUNAS_DA_TABELA}
+              icon={<BusinessOutlinedIcon />}
+              title={
+                buscando ? "Nenhuma empresa encontrada" : "Nenhuma empresa ainda"
+              }
+              description={
+                buscando
+                  ? "Procure pelo nome, pelo e-mail, pelo telefone ou pelo numero da empresa."
+                  : "Cadastre a primeira empresa no formulario acima."
+              }
+            />
+          )}
+          {records.map(row => (
+            <TableRow key={row.id}>
               <TableCell align="center" style={{ width: "1%" }}>
-                <IconButton onClick={() => onSelect(row)} aria-label="delete">
+                <IconButton
+                  onClick={() => onSelect(row)}
+                  aria-label={`Editar ${row.name || "empresa"}`}
+                >
                   <EditIcon />
                 </IconButton>
               </TableCell>
+              <TableCell align="center">{row.id}</TableCell>
               <TableCell align="left">{row.name || "-"}</TableCell>
               <TableCell align="left">{row.email || "-"}</TableCell>
               <TableCell align="left">{row.phone || "-"}</TableCell>
@@ -349,6 +411,7 @@ export default function CompaniesManager() {
   const [showConfirmDialog, setShowConfirmDialog] = useState(false);
   const [loading, setLoading] = useState(false);
   const [records, setRecords] = useState([]);
+  const [busca, setBusca] = useState("");
   const [record, setRecord] = useState({
     name: "",
     email: "",
@@ -422,6 +485,24 @@ export default function CompaniesManager() {
     }));
   };
 
+  /*
+   * O filtro e NA TELA, e nao uma consulta ao servidor.
+   *
+   * `GET /companies/list` ja devolve TODAS as empresas numa requisicao so —
+   * eram 38 em 2026-09-03 —, entao elas estao na memoria antes de alguem
+   * digitar a primeira letra. Buscar no servidor custaria uma requisicao por
+   * tecla (com o debounce que isso obriga a acertar) para filtrar uma lista
+   * que ja chegou inteira.
+   *
+   * A conta muda no dia em que `/companies/list` passar a paginar: ai o filtro
+   * tem de ir junto, senao ele descreveria so a pagina baixada — o mesmo erro
+   * que uma contagem de coluna que so conta o que foi montado.
+   */
+  const filtradas = useMemo(
+    () => records.filter(empresa => casaComBusca(empresa, busca)),
+    [records, busca]
+  );
+
   const handleSelect = (data) => {
     let campaignsEnabled = false;
 
@@ -457,7 +538,39 @@ export default function CompaniesManager() {
           />
         </Grid>
         <Grid xs={12} item>
-          <CompaniesManagerGrid records={records} onSelect={handleSelect} />
+          <div className={classes.barraDaLista}>
+            <TextField
+              className={classes.busca}
+              placeholder="Buscar empresa"
+              variant="outlined"
+              size="small"
+              value={busca}
+              onChange={e => setBusca(e.target.value)}
+              inputProps={{ "aria-label": "Buscar empresa" }}
+              InputProps={{
+                startAdornment: (
+                  <InputAdornment position="start">
+                    <SearchIcon fontSize="small" color="disabled" />
+                  </InputAdornment>
+                ),
+              }}
+            />
+            {/*
+              A contagem diz o TOTAL ao lado do que sobrou. So "12 empresas"
+              esconderia que ha um filtro ligado — e alguem concluiria que a
+              base encolheu.
+            */}
+            <Typography className={classes.contagem}>
+              {busca
+                ? `${filtradas.length} de ${records.length} empresas`
+                : `${records.length} empresas`}
+            </Typography>
+          </div>
+          <CompaniesManagerGrid
+            records={filtradas}
+            onSelect={handleSelect}
+            buscando={busca.trim().length > 0}
+          />
         </Grid>
       </Grid>
       <ConfirmationModal

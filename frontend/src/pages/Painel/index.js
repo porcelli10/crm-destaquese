@@ -27,6 +27,7 @@ import UserAvatar from "../../components/UserAvatar";
 import { TiqueDoPainelProvider } from "../../context/Painel/TiqueDoPainel";
 import { SocketContext } from "../../context/Socket/SocketContext";
 import toastError from "../../errors/toastError";
+import { semAcento } from "../../helpers/buscaSemAcento";
 import api from "../../services/api";
 
 /*
@@ -219,26 +220,6 @@ const useStyles = makeStyles(theme => ({
   amostraAcabando: { background: theme.palette.warning.main },
   amostraFechada: { background: theme.palette.error.main }
 }));
-
-/**
- * Normaliza para comparar busca: minusculas e sem acento.
- *
- * A faixa dos diacriticos e comparada por CODIGO, e nao escrita dentro de uma
- * classe de caracteres: os combinantes U+0300..U+036F sao invisiveis no
- * editor e nao sobrevivem a um copiar-e-colar nem a uma normalizacao do
- * arquivo — e um deles faltando faria a busca falhar so nas letras acentuadas,
- * calada.
- */
-const PRIMEIRO_DIACRITICO = 0x0300;
-const ULTIMO_DIACRITICO = 0x036f;
-
-const semAcento = texto =>
-  Array.from(String(texto || "").toLowerCase().normalize("NFD"))
-    .filter(caractere => {
-      const codigo = caractere.codePointAt(0);
-      return codigo < PRIMEIRO_DIACRITICO || codigo > ULTIMO_DIACRITICO;
-    })
-    .join("");
 
 const ColunaDoPainel = ({ coluna, termo, agora, onAbrir }) => {
   const classes = useStyles();
