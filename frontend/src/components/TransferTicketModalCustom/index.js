@@ -137,7 +137,7 @@ const TransferTicketModalCustom = ({ modalOpen, onClose, ticketid }) => {
       const fetchConexoes = async () => {
         api
           .get(`/whatsapp`, { params: { companyId, session: 0 } })
-          .then(({ data }) => setWhatsapps(data))
+          .then(({ data }) => setWhatsapps(Array.isArray(data) ? data : []))
           .catch(() => {
             // Conexão é opcional aqui; falhar em listar não pode travar a
             // transferência, que é sobre o ATENDENTE.
@@ -162,7 +162,23 @@ const TransferTicketModalCustom = ({ modalOpen, onClose, ticketid }) => {
   useEffect(() => {
     if (isMounted.current) {
       const loadQueues = async () => {
-        const list = await findAllQueues();
+        /*
+         * Só lista entra no estado. Em 2026-09-03 uma atendente (perfil
+         * comum, FortMax) abriu o modal pelo Kanban e a resposta de `/queue`
+         * chegou como TEXTO — a rede dela devolvia `ERR_CONTENT_DECODING_FAILED`
+         * nas chamadas à API. Texto tem `.length > 0`, passou pelo `queues.length`
+         * do render e estourou em `queues.map` — derrubando a tela inteira
+         * ("Algo deu errado nesta tela"). Resposta ruim vira lista vazia: o
+         * modal abre sem o seletor de fila, e a transferência por atendente
+         * continua funcionando.
+         */
+        let list = [];
+        try {
+          const data = await findAllQueues();
+          if (Array.isArray(data)) list = data;
+        } catch (err) {
+          // Fila é acessória aqui — a transferência é sobre o ATENDENTE.
+        }
         setAllQueues(list);
         setQueues(list);
       };
