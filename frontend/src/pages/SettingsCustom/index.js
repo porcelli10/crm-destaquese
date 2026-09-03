@@ -8,7 +8,6 @@ import TabPanel from "../../components/TabPanel";
 
 import SchedulesForm from "../../components/SchedulesForm";
 import CompaniesManager from "../../components/CompaniesManager";
-import PlansManager from "../../components/PlansManager";
 import HelpsManager from "../../components/HelpsManager";
 import Options from "../../components/Settings/Options";
 import CloseReasonsManager from "../../components/Settings/CloseReasonsManager";
@@ -174,7 +173,6 @@ const SettingsCustom = () => {
           <Tab label="Ficha do cliente" value={"agentFields"} />
           {schedulesEnabled && <Tab label={i18n.t("settings.tabs.schedules")} value={"schedules"} />}
           {isSuper() ? <Tab label={i18n.t("settings.tabs.companies")} value={"companies"} /> : null}
-          {isSuper() ? <Tab label={i18n.t("settings.tabs.plans")} value={"plans"} /> : null}
           {isSuper() ? <Tab label={i18n.t("settings.tabs.helps")} value={"helps"} /> : null}
         </Tabs>
         <Paper className={classes.paper} elevation={0}>
@@ -198,18 +196,6 @@ const SettingsCustom = () => {
                 name={"companies"}
               >
                 <CompaniesManager />
-              </TabPanel>
-            )}
-          />
-          <OnlyForSuperUser
-            user={currentUser}
-            yes={() => (
-              <TabPanel
-                className={classes.container}
-                value={tab}
-                name={"plans"}
-              >
-                <PlansManager />
               </TabPanel>
             )}
           />

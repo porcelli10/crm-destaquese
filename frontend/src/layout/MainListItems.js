@@ -34,7 +34,6 @@ import {
   LuCode,
   LuContact,
   LuDices,
-  LuDollarSign,
   LuFolder,
   LuKanbanSquare,
   LuLayers,
@@ -633,10 +632,14 @@ const MainListItems = (props) => {
       />
 
       {/*
-        "Caixa" e nao "Financeiro": ja existe um item com esse nome na
-        Administracao, que e a cobranca da ASSINATURA do CRM. Dois rotulos
-        iguais no mesmo menu apontando para dinheiros diferentes e a confusao
-        mais cara que essa tela poderia causar.
+        "Caixa" e nao "Financeiro", e o nome FICA mesmo depois de o item
+        Financeiro sair do menu (2026-09-03).
+
+        Ele nasceu assim porque havia dois rotulos iguais apontando para
+        dinheiros diferentes: este e o caixa da LOJA, e o outro era a cobranca
+        da ASSINATURA do CRM. A colisao acabou, a razao nao: "Caixa" descreve o
+        que a tela e, e a rota /financeiro continua existindo — quem a
+        reabrisse no menu com o nome antigo traria a confusao de volta.
       */}
       <ListItemLink
         to="/finance"
@@ -837,11 +840,6 @@ const MainListItems = (props) => {
               to="/messages-api"
               primary={i18n.t("mainDrawer.listItems.messagesAPI")}
               icon={<LuCode />}
-            />
-            <ListItemLink
-              to="/financeiro"
-              primary={i18n.t("mainDrawer.listItems.financeiro")}
-              icon={<LuDollarSign />}
             />
             <ListItemLink
               to="/settings"
