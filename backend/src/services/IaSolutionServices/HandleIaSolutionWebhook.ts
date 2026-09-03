@@ -18,6 +18,7 @@ import { deveAplicarAck } from "../../helpers/ackDaMensagem";
 import { motivoDoErroDaMeta } from "../../helpers/motivoDaFalhaNoEnvio";
 import DetectarOrigemDoLeadService from "../LeadOriginServices/DetectarOrigemDoLeadService";
 import MarcarLeadOrganicoService from "../LeadOriginServices/MarcarLeadOrganicoService";
+import DistribuirAtendimentoService from "../TicketDistributionServices/DistribuirAtendimentoService";
 
 const publicFolder = path.resolve(__dirname, "..", "..", "..", "public");
 
@@ -294,6 +295,18 @@ const processValue = async (
             companyId,
             !!ticket.getDataValue("nasceuAgora" as any),
             body
+          );
+
+          // Quem fica com este lead. Roda DEPOIS da origem e da etiqueta
+          // orgânica de propósito: ele atribui o atendimento e emite socket,
+          // então o card só aparece com dono quando já está classificado.
+          //
+          // A mesma bandeira `nasceuAgora` do orgânico: rateio é da PRIMEIRA
+          // mensagem, e conversa reaberta não é redistribuída. Nunca lança.
+          await DistribuirAtendimentoService(
+            ticket.id,
+            companyId,
+            !!ticket.getDataValue("nasceuAgora" as any)
           );
 
           // Mensagem recebida: encaminha para a IA e marca como lida.

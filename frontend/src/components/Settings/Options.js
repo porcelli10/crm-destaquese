@@ -14,6 +14,7 @@ import { grey, blue } from "@material-ui/core/colors";
 import { Tabs, Tab } from "@material-ui/core";
 import { i18n } from "../../translate/i18n";
 import AutomationWebhooks from "./AutomationWebhooks";
+import DistribuicaoAutomatica from "./DistribuicaoAutomatica";
 import NtfyIntegrationCard from "./NtfyIntegrationCard";
 
 //import 'react-toastify/dist/ReactToastify.css';
@@ -109,6 +110,22 @@ export default function Options(props) {
   const [loadingSupportAlert, setLoadingSupportAlert] = useState(false);
   const [loadingAssignmentAlert, setLoadingAssignmentAlert] = useState(false);
 
+  /*
+   * Rateio dos atendimentos novos. Os três nascem no lado conservador, e o do
+   * meio é o caro: atribuir despacha `ticket.accepted`/`ticket.assigned`, que
+   * mandam o agente de IA PAUSAR naquele contato. Em 14 das 16 empresas com
+   * agente é o robô que atende primeiro — ligado por padrão, isto silenciaria
+   * a IA em todo lead novo no dia do deploy.
+   */
+  const [distribuicao, setDistribuicao] = useState("disabled");
+  const [loadingDistribuicao, setLoadingDistribuicao] = useState(false);
+  const [distribuicaoPausa, setDistribuicaoPausa] = useState("disabled");
+  const [loadingDistribuicaoPausa, setLoadingDistribuicaoPausa] =
+    useState(false);
+  const [distribuicaoStatus, setDistribuicaoStatus] = useState("pending");
+  const [loadingDistribuicaoStatus, setLoadingDistribuicaoStatus] =
+    useState(false);
+
   const { update } = useSettings();
 
   useEffect(() => {
@@ -135,6 +152,27 @@ export default function Options(props) {
       );
       if (despausarHoras && despausarHoras.value) {
         setDespausarHoras(despausarHoras.value);
+      }
+
+      const distribuicao = settings.find(
+        (s) => s.key === "distribuicaoAutomatica"
+      );
+      if (distribuicao) {
+        setDistribuicao(distribuicao.value);
+      }
+
+      const distribuicaoPausa = settings.find(
+        (s) => s.key === "distribuicaoPausaAgente"
+      );
+      if (distribuicaoPausa) {
+        setDistribuicaoPausa(distribuicaoPausa.value);
+      }
+
+      const distribuicaoStatus = settings.find(
+        (s) => s.key === "distribuicaoStatus"
+      );
+      if (distribuicaoStatus && distribuicaoStatus.value) {
+        setDistribuicaoStatus(distribuicaoStatus.value);
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -171,6 +209,30 @@ export default function Options(props) {
     });
     toast.success(i18n.t("settings.options.toasts.success"));
     setLoadingDespausarAgente(false);
+  }
+
+  async function handleChangeDistribuicao(value) {
+    setDistribuicao(value);
+    setLoadingDistribuicao(true);
+    await update({ key: "distribuicaoAutomatica", value });
+    toast.success(i18n.t("settings.options.toasts.success"));
+    setLoadingDistribuicao(false);
+  }
+
+  async function handleChangeDistribuicaoPausa(value) {
+    setDistribuicaoPausa(value);
+    setLoadingDistribuicaoPausa(true);
+    await update({ key: "distribuicaoPausaAgente", value });
+    toast.success(i18n.t("settings.options.toasts.success"));
+    setLoadingDistribuicaoPausa(false);
+  }
+
+  async function handleChangeDistribuicaoStatus(value) {
+    setDistribuicaoStatus(value);
+    setLoadingDistribuicaoStatus(true);
+    await update({ key: "distribuicaoStatus", value });
+    toast.success(i18n.t("settings.options.toasts.success"));
+    setLoadingDistribuicaoStatus(false);
   }
 
   /*
@@ -259,6 +321,94 @@ export default function Options(props) {
                 : "Popup para TODOS os usuários da empresa quando um card entra na coluna Suporte — a fila de handoff do agente de IA. Ninguém é dono ainda, por isso o aviso é para todos; quem pegar clica em Aceitar. Não avisa quem moveu o card."}
             </FormHelperText>
           </FormControl>
+        </Grid>
+      </Grid>
+
+      {/*-----------------DISTRIBUIÇÃO AUTOMÁTICA-----------------*/}
+      <Grid spacing={3} container style={{ marginBottom: 10 }}>
+        <Tabs
+          indicatorColor="primary"
+          textColor="primary"
+          scrollButtons="on"
+          variant="scrollable"
+          className={classes.tab}
+        >
+          <Tab label="DISTRIBUIÇÃO AUTOMÁTICA" />
+        </Tabs>
+
+        <Grid xs={12} sm={6} md={4} item>
+          <FormControl className={classes.selectContainer}>
+            <InputLabel id="distribuicao-label">
+              Distribuir os atendimentos novos
+            </InputLabel>
+            <Select
+              labelId="distribuicao-label"
+              value={distribuicao}
+              onChange={async (e) => {
+                handleChangeDistribuicao(e.target.value);
+              }}
+            >
+              <MenuItem value={"enabled"}>Ativado</MenuItem>
+              <MenuItem value={"disabled"}>Desativado</MenuItem>
+            </Select>
+            <FormHelperText>
+              {loadingDistribuicao
+                ? i18n.t("settings.options.updating")
+                : "Na PRIMEIRA mensagem de um contato novo, o atendimento já nasce com dono, na proporção configurada abaixo. Conversa reaberta não é redistribuída — quem volta a escrever continua com quem já o atendia."}
+            </FormHelperText>
+          </FormControl>
+        </Grid>
+
+        <Grid xs={12} sm={6} md={4} item>
+          <FormControl className={classes.selectContainer}>
+            <InputLabel id="distribuicao-pausa-label">
+              Ao distribuir, pausar o agente de IA
+            </InputLabel>
+            <Select
+              labelId="distribuicao-pausa-label"
+              value={distribuicaoPausa}
+              disabled={distribuicao !== "enabled"}
+              onChange={async (e) => {
+                handleChangeDistribuicaoPausa(e.target.value);
+              }}
+            >
+              <MenuItem value={"disabled"}>Não pausar (recomendado)</MenuItem>
+              <MenuItem value={"enabled"}>Pausar</MenuItem>
+            </Select>
+            <FormHelperText>
+              {loadingDistribuicaoPausa
+                ? i18n.t("settings.options.updating")
+                : "Pausando, a IA não responde nenhum lead novo — a pessoa atende desde a primeira mensagem. Só ligue se a equipe atende de verdade; onde o agente atende primeiro, isso o cala em todas as conversas."}
+            </FormHelperText>
+          </FormControl>
+        </Grid>
+
+        <Grid xs={12} sm={6} md={4} item>
+          <FormControl className={classes.selectContainer}>
+            <InputLabel id="distribuicao-status-label">
+              Em que aba o atendimento nasce
+            </InputLabel>
+            <Select
+              labelId="distribuicao-status-label"
+              value={distribuicaoStatus}
+              disabled={distribuicao !== "enabled"}
+              onChange={async (e) => {
+                handleChangeDistribuicaoStatus(e.target.value);
+              }}
+            >
+              <MenuItem value={"pending"}>FixIA, já com dono</MenuItem>
+              <MenuItem value={"open"}>Equipe, do atendente</MenuItem>
+            </Select>
+            <FormHelperText>
+              {loadingDistribuicaoStatus
+                ? i18n.t("settings.options.updating")
+                : "Em FixIA o card fica na fila de todos, com o nome de quem vai pegar. Em Equipe ele vai direto para o atendente — e a aba Equipe mostra a cada um só o que é dele, então um lead que a pessoa não olhar fica invisível para o resto."}
+            </FormHelperText>
+          </FormControl>
+        </Grid>
+
+        <Grid xs={12} sm={12} md={12} item>
+          <DistribuicaoAutomatica />
         </Grid>
       </Grid>
 

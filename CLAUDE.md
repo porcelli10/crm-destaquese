@@ -10300,6 +10300,204 @@ fala com o socket, e o socket puxa a configuração de JWT, que não existe no
 ambiente de teste. Sem o mock a suíte não **carrega** — não é um teste que
 falha, é o arquivo que não abre.
 
+## Distribuir os leads novos por percentual (2026-09-03)
+
+O atendimento **nasce com dono**, na proporção que o admin configurou. Régua em
+Configurações › Opções › **DISTRIBUIÇÃO AUTOMÁTICA**: uma linha por atendente,
+com o peso e o percentual que ele representa ao lado.
+
+- Regra pura: `helpers/distribuicaoPorPeso.ts`.
+- Núcleo: `services/TicketDistributionServices/DistribuirAtendimentoService.ts`.
+- Cadastro: `ListarDistribuicaoService`, `SalvarDistribuicaoService`.
+- Rotas `GET|PUT /ticket-distribution` e `POST /ticket-distribution/reset`, **só admin**.
+- Tela: `components/Settings/DistribuicaoAutomatica.js`.
+- Tabela `TicketDistributionRules`; a bandeira `naoPausarAgente` no `UpdateTicketService`.
+
+### O gancho é o `nasceuAgora`, e ele já existia
+
+Os cinco webhooks de entrada (`official`, `hub`, `iasolution`, `instagram`,
+`uazapi`) já recebiam a bandeira do `FindOrCreateTicketService` para marcar o
+lead orgânico. É o mesmo ponto e a mesma razão: isto acontece **uma vez**, na
+primeira mensagem. Rodando em toda mensagem, cada uma das centenas de milhares
+que chegam pagaria a leitura dos interruptores para descobrir que o ticket já
+tem dono.
+
+**Roda DEPOIS da origem e da etiqueta orgânica**, de propósito: ele atribui e
+emite socket, então o card só aparece com dono quando já está classificado.
+
+**Conversa REABERTA não é redistribuída.** O `FindOrCreateTicketService` limpa
+o `userId` de quem volta de `closed`, mas ele não nasceu: quem escreve de novo
+depois de meses não é um lead novo para efeito de rateio, e redistribuir
+tiraria a conversa de quem já a conhecia. Mesma régua do lead orgânico.
+
+### Determinístico, e não sorteado — a proporção vale a CADA passo
+
+O reflexo é sortear com pesos, e ele erra onde dói. Medido em 2026-09-03, as
+empresas abrem de **12 a 66 atendimentos novos por dia**:
+
+| | |
+|---|---|
+| Igor - IBTECH | 65,7/dia |
+| Richardson - Ritech | 29,3/dia |
+| Maycon - Loja Conectados | 25,9/dia |
+| Bruno - Referência Cell | 12,1/dia |
+
+Num 50/30/20 aleatório, um dia de 10 leads sai 7/2/1 com frequência alta — e é
+o dia que a equipe vê. Quem está de fora não tem como saber que a régua está
+correta: parece defeito, e a reclamação é diária.
+
+`escolherProximo` usa o **menor custo marginal**: ganha quem minimiza
+`(recebidos + 1) / peso`. É o método D'Hondt, o mesmo da distribuição
+proporcional de cadeiras. Com 50/30/20 os dez primeiros saem **exatamente
+5/3/2**, e o mesmo vale para qualquer prefixo — há teste que percorre de 1 a 60
+e exige que ninguém fique um lead inteiro à frente da própria cota.
+
+Os empates são resolvidos (menos recebidos, depois menor `userId`), e por isso
+o resultado é reproduzível: sem uma ordem total, duas chamadas com o mesmo
+estado devolveriam pessoas diferentes conforme a ordem em que o banco entregou
+as linhas, e o teste que prova a sequência não seria escrevível.
+
+### Pausar o agente de IA é ESCOLHA da empresa, e o padrão é não pausar
+
+Esta é a decisão cara. Todo caminho que dá dono a um atendimento despacha
+`ticket.accepted` (se ele virou `open`) ou `ticket.assigned` (se já era
+aberto), e os dois mandam o agente **pausar naquele contato**. Isso é certo
+quando uma PESSOA aceitou — é o handoff. Aqui não há pessoa: o rateio atribui
+na primeira mensagem, antes de qualquer humano entrar.
+
+Em 14 das 16 empresas com agente é o robô que atende primeiro. Ligado por
+padrão, isto silenciaria a IA em **todo lead novo** já no dia do deploy, e o
+sintoma seria a operação inteira parando de responder.
+
+`naoPausarAgente` no `UpdateTicketService` suprime **só o webhook** — a linha
+do tempo, o socket, o popup de atribuição e a saída da coluna Suporte
+continuam, porque o atendimento MUDOU e esconder isso da tela seria um segundo
+defeito. Mesma forma do `paraFilaDeSuporte`, que já suprime o `ticket.returned`
+pelo motivo espelhado.
+
+### Os três ajustes, todos no lado conservador
+
+| chave (`Settings`) | ausente | o que muda |
+|---|---|---|
+| `distribuicaoAutomatica` | **desligado** | liga o rateio |
+| `distribuicaoPausaAgente` | **desligado** | se atribuir pausa o agente de IA |
+| `distribuicaoStatus` | **`pending`** | em que aba o atendimento nasce |
+
+`pending` deixa o card na **FixIA** com o nome de quem vai pegar — ele continua
+na fila de todos, e ninguém precisa olhar a aba de outra pessoa para saber que
+existe. `open` manda direto para a **Equipe** do atendente, e o preço é a aba
+Equipe mostrar a cada um só o que é dele: um lead que a pessoa não olhar fica
+invisível para o resto.
+
+> **No Painel Ao vivo, `pending` é decidido ANTES do dono.** O card distribuído
+> em `pending` aparece na coluna **Pendentes**, não na do atendente. Não é
+> defeito: um atendimento em espera é da fila, e inverter faria o pendente com
+> nome sumir dela.
+
+### Não há `profile` na régua, e isso foi medido
+
+O reflexo é rular por `profile = 'user'`. Em 2026-09-03, de 31 empresas ativas
+**só 4 têm alguém com esse perfil** — o padrão do model é `admin`, e quase todo
+atendente da base está gravado assim. Filtrar por perfil deixaria o rateio
+vazio em 27 empresas, sem nada dizendo por quê. Quem escolhe é o admin.
+
+### Os contadores são zerados quando a COMPOSIÇÃO muda
+
+`assignedCount` é o que mantém a proporção entre uma gravação e outra. Zerar
+sempre que alguém aperta Salvar puniria quem abriu a tela e saiu sem mudar
+nada; não zerar nunca abre o buraco oposto e pior: **quem entra numa régua
+velha tem contador zero contra as centenas dos veteranos, e recebe TODOS os
+leads até alcançá-los** — dias de fila desviada para uma pessoa só, que é
+exatamente como um rateio quebrado se parece.
+
+`composicaoMudou` compara o conjunto de pessoas, os pesos e o estado ativo;
+ordem não conta. O botão **Zerar contagem** existe para o caso legítimo em que
+a composição não mudou e o admin quer recomeçar (alguém voltou de férias) — sem
+ele a única forma seria mexer num peso e desfazer, que funciona por acidente e
+ninguém descobre sozinho.
+
+### Detalhes que não são preferência
+
+- **O contador de não lidas é RESTAURADO.** O `UpdateTicketService` começa por
+  `SetTicketMessagesAsRead`, que zera `unreadMessages` — honesto no botão
+  Aceitar, apertado por quem acabou de ler a conversa, e desonesto aqui: a
+  mensagem do cliente chegou há milissegundos. Sem restaurar, o rateio apagaria
+  o badge de "escreveu e ninguém respondeu" em **todo lead novo**, justamente o
+  sinal pelo qual a fila é trabalhada. Restaura o valor EXATO, com `silent` para
+  não recarimbar o `updatedAt`. É a mesma correção que o
+  `DespausarAgenteInativoService` já documenta.
+- **A trava é do BANCO, e serializa por empresa.** `FOR UPDATE` sobre as linhas
+  da empresa: duas mensagens no mesmo instante leriam os mesmos contadores e
+  escolheriam a mesma pessoa, e leads chegam em rajada. `ORDER BY id` no lock
+  não é enfeite — sem ordem fixa, duas transações travam uma na outra.
+- **O contador sobe ANTES de o atendimento ser atribuído.** A ordem inversa é
+  tentadora (só contar o que deu certo) e é o lado errado do erro: contar a mais
+  faz uma pessoa pular a vez, um lead que a régua corrige sozinha na rodada
+  seguinte; contar depois e falhar no meio faria a MESMA pessoa ser escolhida de
+  novo, e de novo, concentrando a fila em quem justamente não conseguiu receber.
+- **Credita ao SISTEMA na linha do tempo** (`actionOrigin: "system"`). Sem isso
+  a conversa escreveria "Fulano aceitou o atendimento" — e o Fulano não clicou
+  em nada, foi escalado. A tela já sabe escrever os dois casos: "Atendimento
+  atribuído automaticamente a Fulano" e "Atendimento atribuído a Fulano".
+- **NUNCA lança.** Roda no webhook depois de a mensagem já estar gravada: um
+  erro ao ESCOLHER um dono não pode custar o recebimento. O preço de falhar é um
+  atendimento sem dono, que é o comportamento de antes disto existir.
+- **CONFERE o retorno do `UpdateTicketService`.** Ele engole o próprio erro e
+  devolve `undefined`; sem conferir, um atendimento que não mudou seria contado
+  como distribuído — foi assim que um script relatou "3 movidos, 0 falhas" com
+  os três parados.
+- **Régua vazia com o interruptor ligado deixa RASTRO** (WARN). Sair calado
+  reproduziria o defeito da automação "Vincular Responsável" da Ritech, montada
+  sem usuário: o card entrava na coluna, nada acontecia, e não havia como
+  descobrir por quê.
+- **Lista com gente e ninguém ativo é RECUSADA na gravação.** Ela é
+  indistinguível de régua vazia para o sorteio, mas na tela PARECE configurada —
+  as linhas estão lá, com os pesos. Lista vazia continua valendo: é assim que se
+  desliga o rateio sem mexer no interruptor.
+- **`weight` é relativo, não porcentagem.** Porcentagem obriga a somar 100 na
+  tela, e a soma que não fecha vira um estado inválido que alguém salva sem
+  perceber — a mesma armadilha da roleta premiada. O percentual é calculado no
+  SERVIDOR e mostrado ao lado de cada linha, porque "peso 5" não responde a
+  pergunta que o admin está fazendo.
+- **`userId` é CASCADE, nunca SET NULL.** Uma linha de rateio sem dono não
+  descreve mais nada, e um `userId` nulo sorteado atribuiria o atendimento a
+  ninguém — calado, porque o `UpdateTicketService` aceita nulo como "sem dono".
+- **A lista é gravada INTEIRA, numa transação, validada ANTES de apagar.** Um
+  peso digitado errado na terceira linha não pode deixar a empresa sem régua
+  nenhuma — e régua vazia com o interruptor ligado não distribui nada e não diz
+  por quê. Mesma decisão do `AutomationWebhooks` e da régua de cobrança.
+- **Todos os erros de validação voltam de uma vez**, senão a pessoa salva quatro
+  vezes para achar os quatro.
+- **O `companyId` entra na BUSCA dos usuários**, não numa checagem depois: sem
+  isso um id solto poria no rateio alguém de outro cliente do CRM, e essa pessoa
+  passaria a receber os atendimentos desta empresa com o nome do contato junto.
+- **Só admin, inclusive para LER.** A régua diz quanto do movimento cai em cada
+  pessoa — informação de gestão, da mesma classe do Dashboard, dos Relatórios e
+  do Painel Ao vivo. E quem pudesse gravar mudaria a própria fatia.
+
+### O que ele NÃO faz
+
+- **Não olha se a pessoa está online.** `Users.online` existe, mas fora do
+  expediente ninguém está — e o filtro faria a fila da noite inteira nascer sem
+  dono, que é o oposto do pedido. Se um dia for preciso, o lugar é
+  `escolherProximo`, filtrando antes de calcular.
+- **Não redistribui o que já existe.** A régua vale para o que nasce daqui em
+  diante; a fila acumulada continua onde está.
+- **Não equilibra por CARGA.** Ele conta quantos cada um recebeu, não quantos
+  cada um tem em aberto. Quem acumula atendimento sem fechar continua recebendo
+  a fatia dele.
+
+53 testes em `helpers/__tests__/distribuicaoPorPeso.spec.ts` (23),
+`TicketDistributionServices/__tests__/DistribuirAtendimentoService.spec.ts` (16)
+e `SalvarDistribuicaoService.spec.ts` (14).
+
+Schema provado contra a produção em transação revertida antes do deploy: as
+linhas gravadas com usuários reais da Ritech, a mesma pessoa duas vezes recusada
+pelo índice, o índice escopado por empresa (o mesmo `userId` em outra empresa
+passa), o usuário apagado levando as linhas de rateio junto (CASCADE), e a
+consulta do sorteio usando o índice `ticket_distribution_company_active`.
+
+
 ## Pausar o agente de IA arrastando o card (2026-08-31)
 
 Ações **"Pausar o agente de IA"** e **"Retomar o agente de IA"** nas automações

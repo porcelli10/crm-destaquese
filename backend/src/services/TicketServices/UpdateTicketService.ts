@@ -82,6 +82,29 @@ interface Request {
    */
   paraFilaDeSuporte?: boolean;
   /*
+   * Atribuir SEM mandar o agente de IA se calar.
+   *
+   * Todo caminho que dá dono a um atendimento despacha `ticket.accepted` (se
+   * ele virou `open`) ou `ticket.assigned` (se já era aberto), e os dois
+   * significam a mesma coisa para o agente: **pausar naquele contato**. Isso é
+   * certo quando uma PESSOA aceitou ou recebeu a conversa — é o handoff.
+   *
+   * O rateio automático (`DistribuirAtendimentoService`) dá dono ao lead na
+   * primeira mensagem, antes de qualquer humano entrar. Em 14 das 16 empresas
+   * com agente é o robô que atende primeiro: sem esta bandeira, ligar o rateio
+   * silenciaria a IA em **todo lead novo**, e o sintoma seria a operação
+   * inteira parando de responder no dia do deploy. Cada empresa escolhe, no
+   * interruptor `distribuicaoPausaAgente`.
+   *
+   * Suprime **só o webhook**. A linha do tempo, o socket, o popup de
+   * atribuição e a saída da coluna Suporte continuam — o atendimento MUDOU, e
+   * esconder isso da tela seria um segundo defeito.
+   *
+   * Mesma forma do `paraFilaDeSuporte` logo acima, que já suprime o
+   * `ticket.returned` pelo motivo espelhado.
+   */
+  naoPausarAgente?: boolean;
+  /*
    * O popup de "atendimento atribuído a você", para quem RECEBEU.
    *
    * Mora aqui, e não em quem chama, porque atribuir tem DOIS caminhos — a
@@ -109,6 +132,7 @@ const UpdateTicketService = async ({
   actionUserId = null,
   actionOrigin = null,
   paraFilaDeSuporte = false,
+  naoPausarAgente = false,
   avisoDeAtribuicao
 }: Request): Promise<Response> => {
   /*
@@ -409,7 +433,11 @@ const UpdateTicketService = async ({
     // Ticket aceito (pending -> open): dispara webhook externo (best-effort),
     // ex.: pausar um agente de IA para o número do cliente.
     if (oldStatus === "pending" && status === "open") {
-      DispatchTicketAcceptedWebhook(ticket, companyId);
+      // `naoPausarAgente` é o rateio automático dando dono ao lead antes de
+      // qualquer humano entrar na conversa — ver a bandeira lá em cima.
+      if (!naoPausarAgente) {
+        DispatchTicketAcceptedWebhook(ticket, companyId);
+      }
 
       /*
        * Aceitar TIRA o card da coluna "Suporte" do Kanban.
@@ -484,17 +512,25 @@ const UpdateTicketService = async ({
        * próxima mensagem do cliente reabre a conversa sem ninguém para
        * responder.
        */
-      DispatchAutomationWebhook(companyId, {
-        event: "ticket.assigned",
-        number: ticket.contact?.number,
-        contactName: ticket.contact?.name,
-        ticketId: ticket.id,
-        ticketUuid: ticket.uuid,
-        queueId: ticket.queueId,
-        userId: ticket.userId,
-        whatsappId: ticket.whatsappId,
-        companyId
-      }, ticket.whatsappId);
+      // Idem do aceite acima: o rateio automático atribui sem pedir ao agente
+      // que se cale, quando a empresa escolheu assim.
+      if (!naoPausarAgente) {
+        DispatchAutomationWebhook(
+          companyId,
+          {
+            event: "ticket.assigned",
+            number: ticket.contact?.number,
+            contactName: ticket.contact?.name,
+            ticketId: ticket.id,
+            ticketUuid: ticket.uuid,
+            queueId: ticket.queueId,
+            userId: ticket.userId,
+            whatsappId: ticket.whatsappId,
+            companyId
+          },
+          ticket.whatsappId
+        );
+      }
 
       RegistrarEventoDoTicketService({
         ticketId: ticket.id,
