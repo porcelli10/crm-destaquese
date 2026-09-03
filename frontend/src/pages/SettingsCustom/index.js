@@ -240,12 +240,7 @@ const SettingsCustom = () => {
             <AgentFieldsManager />
           </TabPanel>
           <TabPanel className={classes.container} value={tab} name={"options"}>
-            <Options
-              settings={settings}
-              scheduleTypeChanged={(value) =>
-                setSchedulesEnabled(value === "company")
-              }
-            />
+            <Options settings={settings} />
           </TabPanel>
         </Paper>
       </Paper>
