@@ -14,6 +14,7 @@ import {
   sendInstagramText,
   resolveInstagramAttachmentType
 } from "./instagramApi";
+import { logDeFalhaNoEnvio } from "../../helpers/logDeFalhaNoEnvio";
 
 interface Request {
   media: Express.Multer.File;
@@ -126,18 +127,16 @@ const SendMediaMessageInstagram = async ({
         });
       } catch (captionErr: any) {
         Sentry.captureException(captionErr);
-        console.log(
-          "SendMediaMessageInstagram (legenda) error:",
-          captionErr?.response?.data || captionErr?.message || captionErr
+        logDeFalhaNoEnvio(
+          "SendMediaMessageInstagram (legenda)",
+          ticket,
+          captionErr
         );
       }
     }
   } catch (err: any) {
     Sentry.captureException(err);
-    console.log(
-      "SendMediaMessageInstagram error:",
-      err?.response?.data || err?.message || err
-    );
+    logDeFalhaNoEnvio("SendMediaMessageInstagram", ticket, err);
     throw new AppError(motivoDaFalhaNoEnvio(err, "instagram"));
   }
 };

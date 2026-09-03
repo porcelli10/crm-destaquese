@@ -7,6 +7,7 @@ import Whatsapp from "../../models/Whatsapp";
 import formatBody from "../../helpers/Mustache";
 import CreateMessageService from "../MessageServices/CreateMessageService";
 import { getHubChannel, FileContent } from "./notificameHubClient";
+import { logDeFalhaNoEnvio } from "../../helpers/logDeFalhaNoEnvio";
 
 interface Request {
   media: Express.Multer.File;
@@ -83,10 +84,7 @@ const SendMediaMessageHub = async ({
     await ticket.update({ lastMessage: bodyMessage || media.originalname });
   } catch (err: any) {
     Sentry.captureException(err);
-    console.log(
-      "SendMediaMessageHub error:",
-      err?.response?.data || err?.message || err
-    );
+    logDeFalhaNoEnvio("SendMediaMessageHub", ticket, err);
     throw new AppError("ERR_SENDING_WAPP_MSG");
   }
 };

@@ -16,6 +16,7 @@ import {
 import { ehNotaDeVozPronta } from "../../helpers/midiaDaBiblioteca";
 import { sendOfficialMedia, uploadOfficialMedia } from "./whatsappOfficialApi";
 import DispatchOfficialIntegration from "./DispatchOfficialIntegration";
+import { logDeFalhaNoEnvio } from "../../helpers/logDeFalhaNoEnvio";
 
 interface Request {
   media: Express.Multer.File;
@@ -160,10 +161,7 @@ const SendMediaMessageOfficial = async ({
     });
   } catch (err: any) {
     Sentry.captureException(err);
-    console.log(
-      "SendMediaMessageOfficial error:",
-      err?.response?.data || err?.message || err
-    );
+    logDeFalhaNoEnvio("SendMediaMessageOfficial", ticket, err);
     throw new AppError(motivoDaFalhaNoEnvio(err));
   }
 };

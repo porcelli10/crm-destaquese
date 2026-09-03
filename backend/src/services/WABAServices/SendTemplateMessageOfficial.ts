@@ -7,6 +7,7 @@ import BuscarCorpoDoTemplateService from "../TemplateServices/BuscarCorpoDoTempl
 import { motivoDaFalhaNoEnvio } from "../../helpers/motivoDaFalhaNoEnvio";
 import { sendOfficialTemplate } from "./whatsappOfficialApi";
 import DispatchOfficialIntegration from "./DispatchOfficialIntegration";
+import { logDeFalhaNoEnvio } from "../../helpers/logDeFalhaNoEnvio";
 
 interface Request {
   ticket: Ticket;
@@ -85,10 +86,7 @@ const SendTemplateMessageOfficial = async ({
     });
   } catch (err: any) {
     Sentry.captureException(err);
-    console.log(
-      "SendTemplateMessageOfficial error:",
-      err?.response?.data || err?.message || err
-    );
+    logDeFalhaNoEnvio("SendTemplateMessageOfficial", ticket, err);
     throw new AppError(motivoDaFalhaNoEnvio(err));
   }
 };

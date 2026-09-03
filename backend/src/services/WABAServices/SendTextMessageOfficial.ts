@@ -9,6 +9,7 @@ import CreateMessageService from "../MessageServices/CreateMessageService";
 import { motivoDaFalhaNoEnvio } from "../../helpers/motivoDaFalhaNoEnvio";
 import { sendOfficialText } from "./whatsappOfficialApi";
 import DispatchOfficialIntegration from "./DispatchOfficialIntegration";
+import { logDeFalhaNoEnvio } from "../../helpers/logDeFalhaNoEnvio";
 
 interface Request {
   body: string;
@@ -96,10 +97,7 @@ const SendTextMessageOfficial = async ({
     });
   } catch (err: any) {
     Sentry.captureException(err);
-    console.log(
-      "SendTextMessageOfficial error:",
-      err?.response?.data || err?.message || err
-    );
+    logDeFalhaNoEnvio("SendTextMessageOfficial", ticket, err);
     // O motivo vai para a TELA, não só para o log: a causa mais comum é a
     // janela de 24h, e nela "verifique a página de conexões" manda o atendente
     // procurar no lugar errado. Ver helpers/motivoDaFalhaNoEnvio.

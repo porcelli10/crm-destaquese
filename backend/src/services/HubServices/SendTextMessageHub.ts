@@ -6,6 +6,7 @@ import Whatsapp from "../../models/Whatsapp";
 import formatBody from "../../helpers/Mustache";
 import CreateMessageService from "../MessageServices/CreateMessageService";
 import { getHubChannel, TextContent } from "./notificameHubClient";
+import { logDeFalhaNoEnvio } from "../../helpers/logDeFalhaNoEnvio";
 
 interface Request {
   body: string;
@@ -63,10 +64,7 @@ const SendTextMessageHub = async ({
     await ticket.update({ lastMessage: formattedBody });
   } catch (err: any) {
     Sentry.captureException(err);
-    console.log(
-      "SendTextMessageHub error:",
-      err?.response?.data || err?.message || err
-    );
+    logDeFalhaNoEnvio("SendTextMessageHub", ticket, err);
     throw new AppError("ERR_SENDING_WAPP_MSG");
   }
 };

@@ -7,6 +7,7 @@ import formatBody from "../../helpers/Mustache";
 import CreateMessageService from "../MessageServices/CreateMessageService";
 import { motivoDaFalhaNoEnvio } from "../../helpers/motivoDaFalhaNoEnvio";
 import { sendIaSolutionText } from "./iaSolutionApi";
+import { logDeFalhaNoEnvio } from "../../helpers/logDeFalhaNoEnvio";
 
 interface Request {
   body: string;
@@ -59,10 +60,7 @@ const SendTextMessageIaSolution = async ({
     await ticket.update({ lastMessage: formattedBody });
   } catch (err: any) {
     Sentry.captureException(err);
-    console.log(
-      "SendTextMessageIaSolution error:",
-      err?.response?.data || err?.message || err
-    );
+    logDeFalhaNoEnvio("SendTextMessageIaSolution", ticket, err);
     throw new AppError(motivoDaFalhaNoEnvio(err));
   }
 };

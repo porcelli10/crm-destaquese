@@ -8,6 +8,7 @@ import formatBody from "../../helpers/Mustache";
 import CreateMessageService from "../MessageServices/CreateMessageService";
 import { motivoDaFalhaNoEnvio } from "../../helpers/motivoDaFalhaNoEnvio";
 import { sendIaSolutionMedia } from "./iaSolutionApi";
+import { logDeFalhaNoEnvio } from "../../helpers/logDeFalhaNoEnvio";
 
 interface Request {
   media: Express.Multer.File;
@@ -79,10 +80,7 @@ const SendMediaMessageIaSolution = async ({
     await ticket.update({ lastMessage: bodyMessage || media.originalname });
   } catch (err: any) {
     Sentry.captureException(err);
-    console.log(
-      "SendMediaMessageIaSolution error:",
-      err?.response?.data || err?.message || err
-    );
+    logDeFalhaNoEnvio("SendMediaMessageIaSolution", ticket, err);
     throw new AppError(motivoDaFalhaNoEnvio(err));
   }
 };

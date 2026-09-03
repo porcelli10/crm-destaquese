@@ -6,6 +6,7 @@ import CreateMessageService from "../MessageServices/CreateMessageService";
 import BuscarCorpoDoTemplateService from "../TemplateServices/BuscarCorpoDoTemplateService";
 import { motivoDaFalhaNoEnvio } from "../../helpers/motivoDaFalhaNoEnvio";
 import { sendIaSolutionTemplate } from "./iaSolutionApi";
+import { logDeFalhaNoEnvio } from "../../helpers/logDeFalhaNoEnvio";
 
 interface Request {
   ticket: Ticket;
@@ -74,10 +75,7 @@ const SendTemplateMessageIaSolution = async ({
     await ticket.update({ lastMessage: displayBody });
   } catch (err: any) {
     Sentry.captureException(err);
-    console.log(
-      "SendTemplateMessageIaSolution error:",
-      err?.response?.data || err?.message || err
-    );
+    logDeFalhaNoEnvio("SendTemplateMessageIaSolution", ticket, err);
     throw new AppError(
       // O hub às vezes devolve o erro fora do envelope da Meta; o helper cobre
       // o formato dela, e este `message` solto é o que sobra dele.

@@ -7,6 +7,7 @@ import Whatsapp from "../../models/Whatsapp";
 import formatBody from "../../helpers/Mustache";
 import CreateMessageService from "../MessageServices/CreateMessageService";
 import { sendMedia } from "./uazapiApi";
+import { logDeFalhaNoEnvio } from "../../helpers/logDeFalhaNoEnvio";
 
 interface Request {
   media: Express.Multer.File;
@@ -92,10 +93,7 @@ const SendMediaMessageUazapi = async ({
     await ticket.update({ lastMessage: bodyMessage || media.originalname });
   } catch (err: any) {
     Sentry.captureException(err);
-    console.log(
-      "SendMediaMessageUazapi error:",
-      err?.response?.data || err?.message || err
-    );
+    logDeFalhaNoEnvio("SendMediaMessageUazapi", ticket, err);
     throw new AppError("ERR_SENDING_WAPP_MSG");
   }
 };

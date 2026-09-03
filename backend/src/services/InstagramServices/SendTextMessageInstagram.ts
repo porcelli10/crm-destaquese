@@ -8,6 +8,7 @@ import CreateMessageService from "../MessageServices/CreateMessageService";
 import DispatchOfficialIntegration from "../WABAServices/DispatchOfficialIntegration";
 import { motivoDaFalhaNoEnvio } from "../../helpers/motivoDaFalhaNoEnvio";
 import { sendInstagramText } from "./instagramApi";
+import { logDeFalhaNoEnvio } from "../../helpers/logDeFalhaNoEnvio";
 
 interface Request {
   body: string;
@@ -79,10 +80,7 @@ const SendTextMessageInstagram = async ({
     });
   } catch (err: any) {
     Sentry.captureException(err);
-    console.log(
-      "SendTextMessageInstagram error:",
-      err?.response?.data || err?.message || err
-    );
+    logDeFalhaNoEnvio("SendTextMessageInstagram", ticket, err);
     throw new AppError(motivoDaFalhaNoEnvio(err, "instagram"));
   }
 };
