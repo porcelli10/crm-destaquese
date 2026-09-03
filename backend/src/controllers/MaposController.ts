@@ -10,9 +10,20 @@ const exigirAdmin = (req: Request) => {
 };
 
 /**
- * GET /api/service-orders?numero=386&telefone=5531...
+ * GET /api/service-orders?telefone=5531...[&numero=386]
  *
- * A consulta que o agente de IA faz quando o cliente informa o número da O.S.
+ * A consulta que o agente de IA faz sobre a Ordem de Serviço.
+ *
+ * São DUAS perguntas na mesma rota, e o que as separa é o `numero`:
+ *
+ * | | |
+ * |---|---|
+ * | com `numero` | aquela O.S., conferindo que ela é do telefone que perguntou |
+ * | **sem `numero`** | **as O.S. daquele telefone** — o cliente que não sabe o número |
+ *
+ * Rota só, e não uma segunda: o `telefone`, a integração da empresa, o mapa de
+ * frases e a régua de dono são os mesmos nas duas. Duas rotas divergiriam
+ * justamente na régua de dono, que é a que não pode divergir.
  *
  * `tokenAuth` (Bearer = token da CONEXÃO), como `/api/products/search`. **Não
  * existe `companyId` na query string de propósito**: aceitá-lo transformaria
@@ -36,10 +47,12 @@ export const consultarViaApi = async (
   if (!conexao) throw new AppError("ERR_NO_WAPP_FOUND", 404);
 
   /*
-   * O telefone é OBRIGATÓRIO, e não um filtro opcional.
+   * O telefone é OBRIGATÓRIO, e o `numero` é que é opcional.
    *
-   * Sem ele a rota devolveria qualquer O.S. pelo número, e os números são
-   * sequenciais — viraria um consultor de O.S. alheia. Ver `ehDoTelefone`.
+   * Na busca por número ele é a TRAVA: sem ele a rota devolveria qualquer O.S.
+   * pelo número, e os números são sequenciais — viraria um consultor de O.S.
+   * alheia. Na busca sem número ele é o CRITÉRIO, ou seja, a rota não tem o
+   * que fazer sem ele. Ver `ehDoTelefone` e `porTelefone`.
    */
   if (!telefone) {
     return res.status(400).json({
@@ -56,18 +69,34 @@ export const consultarViaApi = async (
     telefone
   });
 
-  if (r.ok) return res.json({ ok: true, os: r.os });
+  /*
+   * A busca por número devolve `os`; a por telefone devolve `lista` + `total`.
+   *
+   * O `os` continua saindo com o MESMO nome e formato de antes, e é isso que
+   * faz a rota degradar com segurança: um agente com bundle antigo sempre
+   * manda o `numero` (ele é obrigatório no schema da ferramenta dele), então
+   * cai no caminho de sempre e não vê diferença.
+   */
+  if (r.ok) {
+    return res.json(
+      r.os ? { ok: true, os: r.os } : { ok: true, lista: r.lista, total: r.total }
+    );
+  }
 
   /*
    * A frase vai pronta para o agente repetir. "nao_encontrada" cobre a O.S.
    * que não existe E a que é de outra pessoa, de propósito — ver o serviço.
+   *
+   * "sem_os_no_telefone" é o oposto e pode ser dito sem receio: quem pergunta
+   * só alcança o PRÓPRIO número, então não há o que confirmar sobre ninguém.
    */
   const mensagens: Record<string, string> = {
     sem_integracao: "Esta loja ainda não conectou o InforOS.",
     desligada: "A consulta de O.S. está desligada para esta loja.",
-    numero_invalido: "Não entendi o número da O.S.",
     nao_encontrada:
       "Não encontrei essa O.S. no cadastro deste telefone. Confira o número.",
+    sem_os_no_telefone:
+      "Não encontrei nenhuma ordem de serviço registrada neste telefone.",
     erro_no_inforos:
       "Não consegui consultar o sistema da loja agora. Tente de novo em alguns minutos."
   };

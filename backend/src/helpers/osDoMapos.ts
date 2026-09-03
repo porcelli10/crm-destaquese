@@ -8,6 +8,22 @@ import { brazilianNumberVariants, comDdiDoBrasil } from "./numeroBrasileiro";
  * banco e sem rede.
  */
 
+/**
+ * So os digitos de um telefone, venha ele como vier.
+ *
+ * Exportado porque a busca POR TELEFONE precisa saber, ANTES de gastar uma
+ * chamada de ~3 s no servidor da loja, se ha telefone legivel para procurar.
+ * Reusar a mesma limpeza que o `ehDoTelefone` usa e o que impede as duas de
+ * discordarem justamente no numero mal formatado.
+ *
+ * Ele nasceu de um deslize: aqui estava `replace(/D/g, "")`, sem a barra, que
+ * apaga a LETRA D e nao os nao-digitos. Nao dava sintoma porque o
+ * `comDdiDoBrasil` logo em seguida limpa o resto de qualquer forma — mas lia
+ * como intencao, e passaria a mentir no dia em que aquele helper mudasse.
+ */
+export const soDigitos = (valor: unknown): string =>
+  String(valor ?? "").replace(/[^0-9]/g, "");
+
 /** O numero da O.S. como o cliente digita: "OS 386", "#386", "386". */
 export const numeroDaOs = (valor: unknown): number | null => {
   const digitos = String(valor ?? "").replace(/\D/g, "");
@@ -47,10 +63,8 @@ export const ehDoTelefone = (
    * normalizar, o mesmo cliente com e sem o `55` seria duas pessoas — e o dono
    * não reconheceria a própria O.S.
    */
-  const doDono = comDdiDoBrasil(String(wppCliente ?? "").replace(/D/g, ""));
-  const dePergunta = comDdiDoBrasil(
-    String(telefone ?? "").replace(/D/g, "")
-  );
+  const doDono = comDdiDoBrasil(soDigitos(wppCliente));
+  const dePergunta = comDdiDoBrasil(soDigitos(telefone));
 
   if (!doDono || !dePergunta) return false;
 
