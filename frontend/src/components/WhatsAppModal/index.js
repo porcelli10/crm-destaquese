@@ -334,7 +334,9 @@ const WhatsAppModal = ({ open, onClose, whatsAppId }) => {
               Boolean(data.officialCoexistence)
             );
             setFbConnected(true);
-            if (data.suggestedName && !currentName) {
+            // O nome da conexão é sempre o número conectado (vem do backend),
+            // mesmo que algo tenha sido digitado antes — o campo segue editável.
+            if (data.suggestedName) {
               setFieldValue("name", data.suggestedName);
             }
             toast.success(

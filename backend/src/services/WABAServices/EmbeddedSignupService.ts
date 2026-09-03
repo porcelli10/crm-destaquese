@@ -32,7 +32,8 @@ export interface EmbeddedSignupResult {
   officialPhoneNumberId: string;
   officialAccessToken: string;
   officialApiVersion: string;
-  /** nome sugerido para a conexão (verified_name ou número exibido) */
+  /** nome sugerido para a conexão: o NÚMERO conectado (identifica a conexão
+   *  na hora; o verified_name é o nome da empresa e se repete entre conexões) */
   suggestedName: string;
   /** número de telefone legível, quando disponível */
   displayPhoneNumber: string | null;
@@ -153,8 +154,11 @@ const EmbeddedSignupService = async (
     token
   );
 
+  // O nome da conexão é o número, não o nome da empresa: uma empresa com dois
+  // números ficava com duas conexões de mesmo nome e ninguém sabia qual era
+  // qual. O verified_name só entra se a Meta não devolver o número.
   const suggestedName =
-    verifiedName || displayPhoneNumber || `Oficial ${phoneNumberId}`;
+    displayPhoneNumber || verifiedName || `Oficial ${phoneNumberId}`;
 
   logger.info(
     `EmbeddedSignup concluído: waba=${wabaId} phone=${phoneNumberId} (${
