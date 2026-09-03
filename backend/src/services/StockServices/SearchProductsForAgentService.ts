@@ -8,6 +8,7 @@ import {
   semAcento
 } from "../../helpers/buscaSemAcento";
 import Product from "../../models/Product";
+import { logger } from "../../utils/logger";
 import Whatsapp from "../../models/Whatsapp";
 import ConsultarOutrasUnidadesService, {
   ResultadoDasOutrasUnidades
@@ -84,6 +85,13 @@ const LIMITE_MAXIMO = 25;
  * outras duas seria pior do que não responder.
  */
 const MAX_CONSULTAS_DE_UNIDADE = 3;
+
+/**
+ * Quanto a busca do agente espera pelas outras unidades antes de responder
+ * com o que tem. O agente aborta a chamada inteira em 8 s; 4 s deixa folga
+ * para a rede e para o resto da resposta. Ver o bloco do `Promise.race`.
+ */
+const ORCAMENTO_OUTRAS_UNIDADES_MS = 4000;
 
 const numero = (valor: any): number => {
   const n = Number(valor);
@@ -237,17 +245,40 @@ const SearchProductsForAgentService = async ({
     .filter(p => p.type !== "servico" && numero(p.stock) <= 0)
     .slice(0, MAX_CONSULTAS_DE_UNIDADE);
 
-  for (const produto of zerados) {
-    // Em série de propósito: o teto da API é por minuto, e três chamadas em
-    // paralelo não chegam mais rápido do que três em fila para quem espera a
-    // resposta no WhatsApp.
-    // eslint-disable-next-line no-await-in-loop
-    const resultado = await ConsultarOutrasUnidadesService({
-      companyId: whatsapp.companyId,
-      product: produto
-    });
-    porUnidade.set(produto.id, resultado);
-  }
+  /*
+   * Em PARALELO e com ORÇAMENTO de tempo (2026-09-03).
+   *
+   * Eram três chamadas em série, cada uma com o timeout de 30 s do axios: no
+   * pior caso a busca segurava a resposta por 90 s. O agente de IA aborta em
+   * 8 s, e no dia 03/09 isso virou cinco "a consulta do estoque demorou,
+   * vou passar pro pessoal da loja" com a peça na prateleira — o banco
+   * responde em 17 ms; quem demorava era o Minha Loja Conectada.
+   *
+   * Paralelo não muda a conta da cota (60/min é por chamada, não por
+   * simultaneidade). O orçamento é o que garante a resposta: quem não voltou
+   * a tempo NÃO é cancelado — termina em segundo plano e grava a coluna
+   * `stockOtherUnits`, que a próxima pergunta já lê do banco. A resposta de
+   * agora sai com a coluna do job das 3h, que é a mesma informação de ontem.
+   */
+  await Promise.race([
+    Promise.all(
+      zerados.map(produto =>
+        ConsultarOutrasUnidadesService({
+          companyId: whatsapp.companyId,
+          product: produto
+        })
+          .then(resultado => porUnidade.set(produto.id, resultado))
+          .catch(err =>
+            logger.warn(
+              `[MLC] outras unidades de ${produto.sku} falharam na busca do agente: ${err?.message}`
+            )
+          )
+      )
+    ),
+    new Promise<void>(resolve => {
+      setTimeout(resolve, ORCAMENTO_OUTRAS_UNIDADES_MS).unref?.();
+    })
+  ]);
 
   return produtos.map(produto => {
     const saldo = numero(produto.stock);

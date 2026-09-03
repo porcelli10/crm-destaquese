@@ -483,6 +483,39 @@ describe("o saldo das outras unidades", () => {
     expect(mock(ConsultarOutrasUnidadesService)).toHaveBeenCalledTimes(3);
   });
 
+  it("consulta lenta NÃO segura a resposta: passa o orçamento, responde com a coluna", async () => {
+    /*
+     * 03/09: três chamadas em série com 30 s de timeout cada seguravam a
+     * busca até 90 s; o agente de IA aborta em 8 s e dizia ao cliente que
+     * "o estoque demorou" com a peça na prateleira. Quem não volta em 4 s
+     * fica em segundo plano; a resposta sai com `stockOtherUnits` do job.
+     */
+    jest.useFakeTimers();
+    try {
+      mock(Product.findAll).mockResolvedValue([
+        produto({ id: 2, stock: 0, stockOtherUnits: 8 })
+      ]);
+      mock(ConsultarOutrasUnidadesService).mockReturnValue(
+        new Promise(() => {}) as any
+      );
+
+      const pendente = SearchProductsForAgentService({
+        whatsappId: CONEXAO,
+        q: "tela"
+      });
+      // Deixa o serviço chegar ao `setTimeout` do orçamento antes de avançar.
+      for (let i = 0; i < 20; i += 1) await Promise.resolve();
+      jest.advanceTimersByTime(4_100);
+      const [item] = await pendente;
+
+      expect(item.available).toBe(false);
+      expect(item.availableOtherUnits).toBe(true);
+      expect(item.quantityOtherUnits).toBe(8);
+    } finally {
+      jest.useRealTimers();
+    }
+  });
+
   it("NUNCA soma a outra unidade no available", async () => {
     /*
      * O cliente que vem buscar encontra o que está NESTA prateleira. Somar
