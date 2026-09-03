@@ -11,7 +11,11 @@ import StarOutlineIcon from "@material-ui/icons/StarOutline";
 
 import api from "../../services/api";
 import Roda from "./Roda";
-import { comDdiDoBrasil } from "../../helpers/numeroBrasileiro";
+import {
+  comDdiDoBrasil,
+  ehCelularBrasileiroCompleto,
+  ehEmailValido,
+} from "../../helpers/numeroBrasileiro";
 
 /**
  * A roleta premiada, aberta pelo cliente da loja depois de escanear o QR code
@@ -25,8 +29,9 @@ import { comDdiDoBrasil } from "../../helpers/numeroBrasileiro";
 const MENSAGENS = {
   ERR_ROULETTE_NOT_FOUND: "Esta promoção não está mais disponível.",
   ERR_ROULETTE_NAME_REQUIRED: "Escreva seu nome.",
-  ERR_ROULETTE_PHONE_INVALID: "Confira o telefone: faltou algum número.",
+  ERR_ROULETTE_PHONE_INVALID: "Confira o WhatsApp: DDD + 9 + número, 11 dígitos.",
   ERR_ROULETTE_EMAIL_REQUIRED: "Escreva seu e-mail.",
+  ERR_ROULETTE_EMAIL_INVALID: "Confira o e-mail: precisa ter @ e o domínio.",
   ERR_ROULETTE_ALREADY_SPUN: "Você já girou nesta promoção. Vale uma vez por pessoa.",
   ERR_ROULETTE_COOLDOWN: "Você já girou hoje. Volte mais tarde para tentar de novo.",
   ERR_ROULETTE_NO_PRIZES: "Os prêmios desta promoção acabaram.",
@@ -288,10 +293,15 @@ const PublicRoulette = () => {
    */
   const pedirAvaliacao = Boolean(roleta.googleReviewUrl) && !convidou;
 
-  const podeGirar =
-    nome.trim().length >= 2 &&
-    telefone.replace(/[^0-9]/g, "").length >= 10 &&
-    (!roleta.requireEmail || email.trim().length > 3);
+  /*
+   * Só acende com os dados COMPLETOS: nome, celular com DDD + 9 + 8 dígitos e,
+   * quando a campanha pede, e-mail com formato de e-mail. Antes bastava
+   * "10 dígitos" e "mais de 3 letras", e a loja viu gente girar com o
+   * cadastro pela metade. O servidor aplica a mesma régua.
+   */
+  const telefoneOk = ehCelularBrasileiroCompleto(telefone);
+  const emailOk = !roleta.requireEmail || ehEmailValido(email);
+  const podeGirar = nome.trim().length >= 2 && telefoneOk && emailOk;
 
   return (
     <div className={classes.fundo}>
@@ -420,6 +430,12 @@ const PublicRoulette = () => {
               value={telefone}
               onChange={(e) => setTelefone(e.target.value)}
               disabled={girando}
+              error={telefone.length > 0 && !telefoneOk}
+              helperText={
+                telefone.length > 0 && !telefoneOk
+                  ? "DDD + 9 + número, 11 dígitos"
+                  : undefined
+              }
             />
             {roleta.requireEmail && (
               <TextField
@@ -431,6 +447,10 @@ const PublicRoulette = () => {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 disabled={girando}
+                error={email.length > 0 && !emailOk}
+                helperText={
+                  email.length > 0 && !emailOk ? "Ex.: nome@email.com" : undefined
+                }
               />
             )}
 

@@ -72,4 +72,29 @@ export const comDdiDoBrasil = (valor: string): string => {
   return digitos;
 };
 
+/**
+ * É um CELULAR brasileiro completo — DDD válido (11 a 99, sem zero) + 9 + 8
+ * dígitos — com ou sem o 55 na frente?
+ *
+ * Mais rígido que `ehTelefoneBrasileiro`, de propósito: aquele aceita fixo e
+ * celular sem o 9 porque cobre número que já EXISTE no banco. Este cobre o que
+ * a PESSOA digita num formulário público (a roleta), e aí "11 9999 999" ou um
+ * número inventado com cara de telefone passava e virava lead sem WhatsApp.
+ * Celular de verdade hoje sempre tem o 9.
+ */
+export const ehCelularBrasileiroCompleto = (numero: string): boolean => {
+  const limpo = String(numero || "").replace(/[^0-9]/g, "");
+  const semDdi = limpo.startsWith("55") && limpo.length === 13
+    ? limpo.slice(2)
+    : limpo;
+  return /^[1-9][1-9]9[0-9]{8}$/.test(semDdi);
+};
+
+/**
+ * Tem cara de e-mail? Algo antes do @, um domínio e um TLD de 2+ letras.
+ * Não confirma que a caixa existe — só barra "a@b", "teste" e espaço.
+ */
+export const ehEmailValido = (valor: string): boolean =>
+  /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(valor || "").trim());
+
 export default brazilianNumberVariants;

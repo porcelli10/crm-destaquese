@@ -314,16 +314,17 @@ const Roulettes = () => {
                   <TableCell>Prêmio</TableCell>
                   <TableCell>Quem girou</TableCell>
                   <TableCell>Campanha</TableCell>
+                  <TableCell>Gerado em</TableCell>
                   <TableCell align="center">Situação</TableCell>
                   <TableCell align="center">Ação</TableCell>
                 </TableRow>
               </TableHead>
               <TableBody>
                 {carregandoGiros ? (
-                  <TableRowSkeleton columns={6} />
+                  <TableRowSkeleton columns={7} />
                 ) : giros.length === 0 ? (
                   <EmptyState
-                    colSpan={6}
+                    colSpan={7}
                     title={
                       buscaDeGiros
                         ? "Nenhum cupom com esse código"
@@ -356,6 +357,17 @@ const Roulettes = () => {
                           </div>
                         </TableCell>
                         <TableCell>{g.roulette?.name || "—"}</TableCell>
+                        <TableCell>
+                          {g.createdAt
+                            ? new Date(g.createdAt).toLocaleString("pt-BR", {
+                                day: "2-digit",
+                                month: "2-digit",
+                                year: "numeric",
+                                hour: "2-digit",
+                                minute: "2-digit",
+                              })
+                            : "—"}
+                        </TableCell>
                         <TableCell align="center">
                           {g.status === "resgatado" ? (
                             <Chip size="small" label="Resgatado" />

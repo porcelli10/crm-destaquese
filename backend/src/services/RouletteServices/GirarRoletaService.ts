@@ -13,7 +13,8 @@ import GetDefaultWhatsApp from "../../helpers/GetDefaultWhatsApp";
 import {
   brazilianNumberVariants,
   comDdiDoBrasil,
-  ehTelefoneBrasileiro
+  ehCelularBrasileiroCompleto,
+  ehEmailValido
 } from "../../helpers/numeroBrasileiro";
 import { fatiasVisiveis, sortearFatia } from "../../helpers/sorteioDaRoleta";
 import { gerarCodigoDeCupom } from "../../helpers/codigoDeCupom";
@@ -70,7 +71,9 @@ const GirarRoletaService = async ({
   const nome = String(name || "").trim();
   if (nome.length < 2) throw new AppError("ERR_ROULETTE_NAME_REQUIRED", 400);
 
-  if (!ehTelefoneBrasileiro(phone)) {
+  // Celular completo (DDD + 9 + 8 dígitos), não "cara de telefone": o giro
+  // vira lead e cupom pelo WhatsApp, e número pela metade é lead perdido.
+  if (!ehCelularBrasileiroCompleto(phone)) {
     throw new AppError("ERR_ROULETTE_PHONE_INVALID", 400);
   }
 
@@ -89,6 +92,9 @@ const GirarRoletaService = async ({
   const eMail = String(email || "").trim();
   if (roleta.requireEmail && !eMail) {
     throw new AppError("ERR_ROULETTE_EMAIL_REQUIRED", 400);
+  }
+  if (eMail && !ehEmailValido(eMail)) {
+    throw new AppError("ERR_ROULETTE_EMAIL_INVALID", 400);
   }
 
   /*

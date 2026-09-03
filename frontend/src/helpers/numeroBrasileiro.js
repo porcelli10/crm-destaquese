@@ -42,3 +42,20 @@ export const comDdiDoBrasil = (valor) => {
   if (digitos.length === 10 || digitos.length === 11) return DDI_BRASIL + digitos;
   return digitos;
 };
+
+/**
+ * Celular brasileiro completo: DDD (sem zero) + 9 + 8 dígitos, com ou sem 55.
+ * Espelho de `ehCelularBrasileiroCompleto` do backend — quem manda é o
+ * servidor; aqui só serve para o botão "Girar" não acender com número pela
+ * metade.
+ */
+export const ehCelularBrasileiroCompleto = (numero) => {
+  const limpo = String(numero || "").replace(/[^0-9]/g, "");
+  const semDdi =
+    limpo.startsWith(DDI_BRASIL) && limpo.length === 13 ? limpo.slice(2) : limpo;
+  return /^[1-9][1-9]9[0-9]{8}$/.test(semDdi);
+};
+
+/** Tem cara de e-mail (algo@dominio.tld)? Espelho do backend. */
+export const ehEmailValido = (valor) =>
+  /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(valor || "").trim());
