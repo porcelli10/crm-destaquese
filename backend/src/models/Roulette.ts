@@ -199,6 +199,15 @@ class Roulette extends Model<Roulette> {
   @Column
   googleReviewUrl: string | null;
 
+  /**
+   * Segundos entre o toque em "Avaliar no Google" e a pergunta "Você conseguiu
+   * nos avaliar?". Zero = pergunta na hora. Trava de tempo, não de verdade:
+   * ninguém consegue conferir a avaliação, e o prêmio não depende dela.
+   */
+  @Default(30)
+  @Column
+  googleReviewWaitSeconds: number;
+
   @ForeignKey(() => Company)
   @Column
   companyId: number;

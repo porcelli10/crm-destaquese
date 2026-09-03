@@ -182,6 +182,22 @@ const PublicRoulette = () => {
    */
   const [convidou, setConvidou] = useState(false);
 
+  /*
+   * A trava de tempo do convite. `avaliouEm` é o instante do toque em
+   * "Avaliar no Google"; `restante` conta os segundos até a pergunta "Você
+   * conseguiu nos avaliar?". Quem volta antes continua no convite — não é
+   * prova de avaliação (ninguém tem), é só o que impede abrir e fechar a aba.
+   * "Não" zera tudo e o convite volta; "Sim" libera o cadastro.
+   */
+  const [avaliouEm, setAvaliouEm] = useState(null);
+  const [restante, setRestante] = useState(0);
+  // Os dois juntos: se `restante` nascesse 0, a pergunta piscaria por um
+  // quadro antes de o contador começar.
+  const iniciarEspera = () => {
+    setRestante(Number(roleta?.googleReviewWaitSeconds) || 0);
+    setAvaliouEm(Date.now());
+  };
+
   const [girando, setGirando] = useState(false);
   const [rotacao, setRotacao] = useState(0);
   const [resultado, setResultado] = useState(null);
@@ -194,6 +210,18 @@ const PublicRoulette = () => {
    */
   const voltasAcumuladas = useRef(0);
   const montado = useRef(true);
+
+  useEffect(() => {
+    if (!avaliouEm || !roleta) return undefined;
+    const espera = Number(roleta.googleReviewWaitSeconds) || 0;
+    const tique = () => {
+      const passou = (Date.now() - avaliouEm) / 1000;
+      setRestante(Math.max(0, Math.ceil(espera - passou)));
+    };
+    tique();
+    const id = setInterval(tique, 1000);
+    return () => clearInterval(id);
+  }, [avaliouEm, roleta]);
 
   useEffect(() => () => {
     montado.current = false;
@@ -292,6 +320,8 @@ const PublicRoulette = () => {
    * booleano cru justamente para não poder ligar um passo sem destino.
    */
   const pedirAvaliacao = Boolean(roleta.googleReviewUrl) && !convidou;
+  const aguardando = Boolean(avaliouEm);
+  const prontoParaPerguntar = aguardando && restante <= 0;
 
   /*
    * Só acende com os dados COMPLETOS: nome, celular com DDD + 9 + 8 dígitos e,
@@ -365,46 +395,94 @@ const PublicRoulette = () => {
           </div>
         ) : pedirAvaliacao ? (
           /*
-           * O passo da avaliação, antes do cadastro.
+           * O passo da avaliação, antes do cadastro, em três telas:
            *
-           * **Um toque só, e o mesmo toque libera o formulário.** Ninguém
-           * consegue verificar se a pessoa avaliou de verdade — o Google não
-           * devolve nada —, então cobrar um segundo toque ("já avaliei")
-           * fingiria uma conferência que não existe e custaria cadastro no
-           * balcão, que é onde esta página é aberta.
+           * 1. O convite, com o botão que abre o Google numa aba nova.
+           * 2. A espera (`googleReviewWaitSeconds` da campanha): "volte quando
+           *    terminar". Quem fecha a aba na hora fica aqui.
+           * 3. A pergunta "Você conseguiu nos avaliar?". "Sim" libera o
+           *    cadastro; "Não" volta ao convite.
            *
-           * O prêmio NÃO fica condicionado à avaliação: quem sair para o
-           * Google e não avaliar gira do mesmo jeito, porque o formulário já
-           * está liberado quando ele volta. Isso é de propósito — a política
-           * do Google proíbe recompensa em troca de avaliação.
+           * Nada disso VERIFICA a avaliação — o Google não devolve nada — e o
+           * prêmio não fica condicionado a ela: a política do Google proíbe
+           * recompensa em troca de avaliação. É atrito contra o pulo, só.
            */
           <div className={classes.convite}>
-            <Typography className={classes.subtitulo}>
-              Antes de girar, que tal avaliar a {roleta.empresa} no Google?
-              Leva 10 segundos e ajuda muito a gente.
-            </Typography>
+            {prontoParaPerguntar ? (
+              <>
+                <Typography className={classes.subtitulo}>
+                  Você conseguiu nos avaliar no Google?
+                </Typography>
+                <Button
+                  variant="contained"
+                  fullWidth
+                  size="large"
+                  onClick={() => setConvidou(true)}
+                  style={{ backgroundColor: cor, color: "#FFFFFF", fontWeight: 800 }}
+                >
+                  Sim, já avaliei
+                </Button>
+                <Button
+                  variant="outlined"
+                  fullWidth
+                  size="large"
+                  onClick={() => {
+                    setAvaliouEm(null);
+                    setRestante(0);
+                  }}
+                >
+                  Não, ainda não
+                </Button>
+              </>
+            ) : aguardando ? (
+              <>
+                <Typography className={classes.subtitulo}>
+                  Obrigado! Termine a avaliação no Google e volte aqui.
+                </Typography>
+                <Typography className={classes.consentimento}>
+                  {restante > 0
+                    ? `Já já liberamos o cadastro para girar (${restante}s).`
+                    : "Liberando o cadastro..."}
+                </Typography>
+                <Button
+                  variant="text"
+                  size="small"
+                  href={roleta.googleReviewUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={iniciarEspera}
+                >
+                  Abrir o Google de novo
+                </Button>
+              </>
+            ) : (
+              <>
+                <Typography className={classes.subtitulo}>
+                  Antes de girar, que tal avaliar a {roleta.empresa} no Google?
+                  Leva 10 segundos e ajuda muito a gente.
+                </Typography>
 
-            <Button
-              variant="contained"
-              fullWidth
-              size="large"
-              startIcon={<StarOutlineIcon />}
-              href={roleta.googleReviewUrl}
-              // Abre em aba nova para a roleta não se perder: voltando, o
-              // formulário está aqui, do jeito que ficou. O `noopener` é
-              // obrigatório com `_blank` — sem ele a página de destino recebe
-              // uma referência a esta.
-              target="_blank"
-              rel="noopener noreferrer"
-              onClick={() => setConvidou(true)}
-              style={{ backgroundColor: cor, color: "#FFFFFF", fontWeight: 800 }}
-            >
-              Avaliar no Google
-            </Button>
+                <Button
+                  variant="contained"
+                  fullWidth
+                  size="large"
+                  startIcon={<StarOutlineIcon />}
+                  href={roleta.googleReviewUrl}
+                  // Aba nova para a roleta não se perder: voltando, esta tela
+                  // está aqui. `noopener` é obrigatório com `_blank`.
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={iniciarEspera}
+                  style={{ backgroundColor: cor, color: "#FFFFFF", fontWeight: 800 }}
+                >
+                  Avaliar no Google
+                </Button>
 
-            <Typography className={classes.consentimento}>
-              O cadastro para girar aparece aqui assim que você tocar no botão.
-            </Typography>
+                <Typography className={classes.consentimento}>
+                  Depois de avaliar, volte aqui para fazer o cadastro e girar.
+                </Typography>
+              </>
+            )}
           </div>
         ) : (
           <div className={classes.formulario}>

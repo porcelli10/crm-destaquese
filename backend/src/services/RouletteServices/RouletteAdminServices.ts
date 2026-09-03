@@ -33,6 +33,7 @@ interface DadosDaRoleta {
   requireEmail?: boolean;
   googleReviewEnabled?: boolean;
   googleReviewUrl?: string | null;
+  googleReviewWaitSeconds?: number | null;
   cooldownHours?: number | null;
   couponValidityDays?: number | null;
   pipelineId?: number | null;
@@ -148,6 +149,15 @@ const conferirFatias = (fatias: FatiaRecebida[]): void => {
  * mudou) — e é exatamente o caso em que a roleta ficaria ligada apontando para
  * o vazio.
  */
+/** Entre 0 e 10 min; fora disso é dedo escorregado, não intenção. */
+const esperaDaAvaliacao = (valor: unknown, atual = 30): number => {
+  const n = Number(valor);
+  if (valor === null || valor === undefined || valor === "" || Number.isNaN(n)) {
+    return atual;
+  }
+  return Math.min(600, Math.max(0, Math.round(n)));
+};
+
 const conferirAvaliacao = (ligado: boolean, url: string | null): void => {
   if (!ligado) return;
   if (!normalizarUrlDeAvaliacao(url)) {
@@ -181,6 +191,7 @@ export const CreateRouletteService = async (
     // Guardamos a forma NORMALIZADA: o admin cola "g.page/r/…/review" sem
     // esquema, e é o `href` pronto que a página pública precisa.
     googleReviewUrl: normalizarUrlDeAvaliacao(dados.googleReviewUrl),
+    googleReviewWaitSeconds: esperaDaAvaliacao(dados.googleReviewWaitSeconds),
     cooldownHours: dados.cooldownHours ?? null,
     couponValidityDays: dados.couponValidityDays ?? null,
     pipelineId: dados.pipelineId ?? null,
@@ -321,6 +332,10 @@ export const UpdateRouletteService = async (
       dados.googleReviewUrl === undefined
         ? roleta.googleReviewUrl
         : normalizarUrlDeAvaliacao(dados.googleReviewUrl),
+    googleReviewWaitSeconds: esperaDaAvaliacao(
+      dados.googleReviewWaitSeconds,
+      roleta.googleReviewWaitSeconds
+    ),
     cooldownHours:
       dados.cooldownHours === undefined
         ? roleta.cooldownHours

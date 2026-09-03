@@ -110,6 +110,7 @@ const VAZIO = {
   requireEmail: true,
   googleReviewEnabled: false,
   googleReviewUrl: "",
+  googleReviewWaitSeconds: "30",
   cooldownHours: "",
   couponValidityDays: 30,
   pipelineId: "",
@@ -209,6 +210,11 @@ const RouletteModal = ({ open, onClose, rouletteId, onSaved }) => {
           requireEmail: !!data.requireEmail,
           googleReviewEnabled: !!data.googleReviewEnabled,
           googleReviewUrl: data.googleReviewUrl || "",
+          googleReviewWaitSeconds:
+            data.googleReviewWaitSeconds === null ||
+            data.googleReviewWaitSeconds === undefined
+              ? "30"
+              : String(data.googleReviewWaitSeconds),
           // Nulo é "uma vez só, para sempre" e o campo vazio diz isso. Um zero
           // aqui significaria "sem espera nenhuma", que é o oposto.
           cooldownHours:
@@ -259,6 +265,10 @@ const RouletteModal = ({ open, onClose, rouletteId, onSaved }) => {
         // Campo vazio vira NULO, nunca zero: "uma vez só" e "sem espera" são
         // coisas opostas, e o zero diria a errada.
         cooldownHours: dados.cooldownHours === "" ? null : Number(dados.cooldownHours),
+        googleReviewWaitSeconds:
+          dados.googleReviewWaitSeconds === ""
+            ? 30
+            : Number(dados.googleReviewWaitSeconds),
         couponValidityDays:
           dados.couponValidityDays === "" ? null : Number(dados.couponValidityDays),
         pipelineId: dados.pipelineId || null,
@@ -430,12 +440,25 @@ const RouletteModal = ({ open, onClose, rouletteId, onSaved }) => {
               value={dados.googleReviewUrl}
               onChange={campo("googleReviewUrl")}
             />
+            <TextField
+              label="Espera antes de perguntar se avaliou (segundos)"
+              variant="outlined"
+              size="small"
+              type="number"
+              fullWidth
+              inputProps={{ min: 0, max: 600 }}
+              value={dados.googleReviewWaitSeconds}
+              onChange={campo("googleReviewWaitSeconds")}
+            />
             <Typography className={classes.ajuda}>
-              O cliente vê o convite antes do cadastro; o toque no botão abre o
-              Google numa aba nova e libera o formulário no mesmo gesto — não
-              há como conferir se ele avaliou, e o prêmio não fica preso a
-              isso. Pegue o link em Perfil da Empresa no Google › Peça
-              avaliações. Pode colar sem o "https://".
+              O cliente vê o convite antes do cadastro; o toque abre o Google
+              numa aba nova. Ao voltar, ele só vê a pergunta "Você conseguiu
+              nos avaliar?" depois dessa espera — quem fecha a aba na hora
+              continua no convite. "Sim" libera o cadastro; "Não" volta ao
+              convite. Não há como conferir a avaliação de verdade, e o prêmio
+              não fica preso a ela. 0 pergunta na hora. Pegue o link em Perfil
+              da Empresa no Google › Peça avaliações. Pode colar sem o
+              "https://".
             </Typography>
           </>
         ) : (

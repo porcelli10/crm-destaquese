@@ -32,6 +32,8 @@ export interface RoletaPublica {
    * não produz o passo — em vez de pôr um botão morto na frente do cadastro.
    */
   googleReviewUrl: string | null;
+  /** Segundos até a pergunta "conseguiu avaliar?". Só importa com URL. */
+  googleReviewWaitSeconds: number;
   empresa: string;
   prizes: FatiaPublica[];
 }
@@ -104,6 +106,10 @@ const ShowPublicRouletteService = async (
     googleReviewUrl: deveMostrarAvaliacao(roleta)
       ? normalizarUrlDeAvaliacao(roleta.googleReviewUrl)
       : null,
+    googleReviewWaitSeconds: Math.max(
+      0,
+      Number(roleta.googleReviewWaitSeconds ?? 30) || 0
+    ),
     empresa: (roleta as any).company?.name || "",
     prizes
   };
