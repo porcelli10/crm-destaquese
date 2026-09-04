@@ -40,6 +40,26 @@ import {
 import { AuthContext } from "../../context/Auth/AuthContext";
 import ConfirmationModal from "../ConfirmationModal";
 import SmsSegmentCounter from "../SmsSegmentCounter";
+import CampaignAudience from "../CampaignAudience";
+import CampaignTemplateVariables from "../CampaignTemplateVariables";
+
+/**
+ * Os campos que no banco são TEXTO e na tela são objeto — o filtro do
+ * público e as variáveis do template.
+ *
+ * JSON quebrado vira objeto vazio em vez de derrubar a tela: um campo
+ * corrompido não pode impedir alguém de abrir a campanha para corrigi-la.
+ */
+const lerJson = (bruto) => {
+  if (!bruto) return {};
+  if (typeof bruto === "object") return bruto;
+  try {
+    const lido = JSON.parse(bruto);
+    return lido && typeof lido === "object" ? lido : {};
+  } catch (err) {
+    return {};
+  }
+};
 
 /** O nome que a pessoa le. A chave e a do servidor. */
 const NOME_DO_CANAL = {
@@ -123,6 +143,7 @@ const PainelDoCanal = ({
   onChange,
   classes,
   contactListId,
+  resumoDoPublico,
 }) => {
   const [templates, setTemplates] = useState([]);
   const [erroDeTemplate, setErroDeTemplate] = useState(null);
@@ -217,6 +238,27 @@ const PainelDoCanal = ({
                 </MenuItem>
               ))}
             </TextField>
+
+            {/*
+              As variáveis {{n}} do template escolhido.
+
+              Sem elas o disparo mandava o template SEM parâmetro e a Meta
+              recusava (132000): dos 47 templates aprovados, 15 têm variável
+              — justamente os de marketing, que trazem o nome do cliente.
+              Ou seja, aqueles 15 não podiam ser usados numa campanha.
+            */}
+            <CampaignTemplateVariables
+              template={templates.find((t) => t.name === canal.templateName)}
+              valores={canal.templateVariables || {}}
+              onChange={(v) =>
+                onChange(canal.channel, "templateVariables")({
+                  target: { value: v },
+                })
+              }
+              disabled={!editavel}
+              totalDoPublico={resumoDoPublico?.total ?? null}
+              semNomeNoPublico={resumoDoPublico?.semNome ?? null}
+            />
           </Grid>
         )}
 
@@ -292,11 +334,22 @@ const CampaignModal = ({
     whatsappId: "",
     contactListId: "",
     tagListId: "Nenhuma",
+    // `list` é o padrão porque é o comportamento de antes — mudar o padrão
+    // mudaria o significado de campanhas já montadas.
+    audienceSource: "list",
+    audienceFilters: {},
     channel: "whatsapp",
     companyId,
   };
 
   const [campaign, setCampaign] = useState(initialState);
+
+  /*
+   * O resumo da prévia do público, para o bloco de variáveis dizer quantos
+   * contatos vão cair no texto de reserva. Ele mora no modal, e não em cada
+   * canal, porque o público é UM só para a campanha inteira.
+   */
+  const [resumoDoPublico, setResumoDoPublico] = useState(null);
   const [whatsapps, setWhatsapps] = useState([]);
   const [contactLists, setContactLists] = useState([]);
   const [messageTab, setMessageTab] = useState(0);
@@ -408,7 +461,18 @@ const CampaignModal = ({
             }
           });
 
-          return {...prevCampaignData, tagListId: data.tagId || "Nenhuma"};
+          /*
+           * O filtro do público volta como TEXTO e a tela trabalha com
+           * objeto. Sem converter, o seletor abriria em branco — e um
+           * 'salvar' gravaria o filtro vazio por cima, o que numa campanha
+           * quer dizer 'todos os contatos da empresa'.
+           */
+          return {
+            ...prevCampaignData,
+            tagListId: data.tagId || "Nenhuma",
+            audienceSource: data.audienceSource || "list",
+            audienceFilters: lerJson(data.audienceFilters),
+          };
         });
 
         /*
@@ -423,6 +487,12 @@ const CampaignModal = ({
             subject: c.subject || "",
             templateName: c.templateName || "",
             templateLanguage: c.templateLanguage || "",
+            /*
+             * O banco guarda TEXTO; a tela trabalha com objeto. Sem ler aqui,
+             * reabrir a campanha mostraria as variáveis em branco — e um
+             * 'salvar' gravaria o vazio por cima do que estava configurado.
+             */
+            templateVariables: lerJson(c.templateVariables),
           }))
         );
       });
@@ -474,6 +544,7 @@ const CampaignModal = ({
           delayMinutes: sugestao,
           message: "",
           subject: "",
+          templateVariables: {},
           templateName: "",
           templateLanguage: "",
         },
@@ -645,7 +716,7 @@ const CampaignModal = ({
             }, 400);
           }}
         >
-          {({ values, errors, touched, isSubmitting }) => (
+          {({ values, errors, touched, isSubmitting, setFieldValue }) => (
             <Form>
               <DialogContent dividers>
                 <Grid spacing={2} container>
@@ -663,42 +734,26 @@ const CampaignModal = ({
                       disabled={!campaignEditable}
                     />
                   </Grid>
-                  <Grid xs={12} md={4} item>
-                    <FormControl
-                      variant="outlined"
-                      margin="dense"
-                      fullWidth
-                      className={classes.formControl}
-                    >
-                      <InputLabel id="contactList-selection-label">
-                        {i18n.t("campaigns.dialog.form.contactList")}
-                      </InputLabel>
-                      <Field
-                        as={Select}
-                        label={i18n.t("campaigns.dialog.form.contactList")}
-                        placeholder={i18n.t(
-                          "campaigns.dialog.form.contactList"
-                        )}
-                        labelId="contactList-selection-label"
-                        id="contactListId"
-                        name="contactListId"
-                        error={
-                          touched.contactListId && Boolean(errors.contactListId)
-                        }
-                        disabled={!campaignEditable}
-                      >
-                        <MenuItem value="">Nenhuma</MenuItem>
-                        {contactLists &&
-                          contactLists.map((contactList) => (
-                            <MenuItem
-                              key={contactList.id}
-                              value={contactList.id}
-                            >
-                              {contactList.name}
-                            </MenuItem>
-                          ))}
-                      </Field>
-                    </FormControl>
+                  {/*
+                    QUEM RECEBE.
+
+                    Era um seletor de lista importada e mais nada — e as listas
+                    tinham 1 contato em toda a base, contra 139.643 reais. O
+                    componente traz o filtro sobre a base e, com ele, o número
+                    do público ANTES do disparo: em massa não há desfazer.
+                  */}
+                  <Grid xs={12} item>
+                    <CampaignAudience
+                      origem={values.audienceSource}
+                      filtros={values.audienceFilters}
+                      contactListId={values.contactListId}
+                      listas={contactLists}
+                      disabled={!campaignEditable}
+                      onChangeOrigem={(v) => setFieldValue("audienceSource", v)}
+                      onChangeFiltros={(f) => setFieldValue("audienceFilters", f)}
+                      onChangeContactList={(v) => setFieldValue("contactListId", v)}
+                      onResumo={setResumoDoPublico}
+                    />
                   </Grid>
                   <Grid xs={12} md={4} item>
                     <FormControl
@@ -792,6 +847,7 @@ const CampaignModal = ({
                           onChange={mudarCanal}
                           classes={classes}
                           contactListId={values.contactListId}
+                          resumoDoPublico={resumoDoPublico}
                         />
                       ))}
                     </div>

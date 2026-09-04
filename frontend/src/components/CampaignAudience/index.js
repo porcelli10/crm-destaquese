@@ -1,0 +1,396 @@
+import React, { useState, useEffect, useContext, useRef } from "react";
+
+import Grid from "@material-ui/core/Grid";
+import TextField from "@material-ui/core/TextField";
+import MenuItem from "@material-ui/core/MenuItem";
+import Typography from "@material-ui/core/Typography";
+import Paper from "@material-ui/core/Paper";
+import Chip from "@material-ui/core/Chip";
+import CircularProgress from "@material-ui/core/CircularProgress";
+import FormControlLabel from "@material-ui/core/FormControlLabel";
+import Radio from "@material-ui/core/Radio";
+import RadioGroup from "@material-ui/core/RadioGroup";
+import Autocomplete from "@material-ui/lab/Autocomplete";
+import { makeStyles } from "@material-ui/core/styles";
+
+import api from "../../services/api";
+import { WhatsAppsContext } from "../../context/WhatsApp/WhatsAppsContext";
+
+const useStyles = makeStyles((theme) => ({
+  bloco: { marginTop: theme.spacing(1) },
+  resumo: {
+    padding: theme.spacing(1.5),
+    marginTop: theme.spacing(1.5),
+    display: "flex",
+    alignItems: "center",
+    gap: theme.spacing(1.5),
+  },
+  numero: { fontWeight: 700, fontSize: "1.5rem", lineHeight: 1 },
+  campo: { marginBottom: theme.spacing(1) },
+  legenda: { display: "block", marginTop: theme.spacing(0.5) },
+}));
+
+/** Meio segundo depois da última tecla — a prévia custa uma consulta. */
+const ESPERA_DA_PREVIA = 500;
+
+/**
+ * Quem recebe a campanha.
+ *
+ * ## Por que a base real, e não a lista importada
+ *
+ * Medido em 2026-09-04: as listas de campanha tinham **1 contato** em toda a
+ * base — um chamado "teste" —, contra **139.643 contatos reais**. Ninguém
+ * mantém a lista paralela, e é por isso que não havia uma única campanha
+ * gravada: o motor existia e não tinha com quem falar.
+ *
+ * ## O número aparece ANTES do disparo, e é o ponto deste componente
+ *
+ * Disparo em massa não tem desfazer. A prévia (`POST /campaigns/audience/preview`)
+ * responde quantos contatos o filtro alcança HOJE e quantos deles estão salvos
+ * só com o número — o segundo número muda o texto de reserva das variáveis, e
+ * ninguém tem como descobri-lo olhando a tela.
+ *
+ * ## O filtro é resolvido no DISPARO, não aqui
+ *
+ * O que se grava é o FILTRO, não a lista de contatos. Salvar a lista faria uma
+ * fotografia: quem virasse cliente no intervalo ficaria de fora, e quem fosse
+ * marcado como "não perturbe" continuaria dentro.
+ */
+const CampaignAudience = ({
+  origem,
+  filtros,
+  contactListId,
+  listas = [],
+  onChangeOrigem,
+  onChangeFiltros,
+  onChangeContactList,
+  onResumo,
+  disabled = false,
+}) => {
+  const classes = useStyles();
+  const { whatsApps } = useContext(WhatsAppsContext);
+
+  const [tags, setTags] = useState([]);
+  const [resumo, setResumo] = useState(null);
+  const [carregando, setCarregando] = useState(false);
+
+  // O aviso ao pai sai por `ref`: uma callback nova a cada render entraria nas
+  // dependências do efeito e viraria laço infinito de requisições. É a mesma
+  // armadilha já documentada no `TicketsManagerTabs` e na Agenda.
+  const avisar = useRef(onResumo);
+  avisar.current = onResumo;
+
+  useEffect(() => {
+    let vivo = true;
+    (async () => {
+      try {
+        const { data } = await api.get("/tags/list");
+        if (vivo) setTags(Array.isArray(data) ? data : data?.tags || []);
+      } catch (err) {
+        if (vivo) setTags([]);
+      }
+    })();
+    return () => {
+      vivo = false;
+    };
+  }, []);
+
+  /*
+   * A prévia é refeita a cada mudança do filtro, com meia segundo de espera.
+   *
+   * `JSON.stringify` nas dependências de propósito: `filtros` é um objeto novo
+   * a cada render do pai, e por referência o efeito rodaria para sempre.
+   */
+  const filtrosSerializados = JSON.stringify(filtros || {});
+
+  useEffect(() => {
+    if (origem !== "contacts") {
+      setResumo(null);
+      return undefined;
+    }
+
+    let vivo = true;
+    setCarregando(true);
+
+    const relogio = setTimeout(async () => {
+      try {
+        const { data } = await api.post("/campaigns/audience/preview", {
+          filtros: JSON.parse(filtrosSerializados),
+        });
+        if (!vivo) return;
+        setResumo(data);
+        if (avisar.current) avisar.current(data);
+      } catch (err) {
+        if (vivo) setResumo(null);
+      } finally {
+        if (vivo) setCarregando(false);
+      }
+    }, ESPERA_DA_PREVIA);
+
+    return () => {
+      vivo = false;
+      clearTimeout(relogio);
+    };
+  }, [origem, filtrosSerializados]);
+
+  const mudar = (campo) => (valor) =>
+    onChangeFiltros({ ...(filtros || {}), [campo]: valor });
+
+  const porIds = (ids) => tags.filter((t) => (ids || []).includes(t.id));
+
+  return (
+    <div className={classes.bloco}>
+      <RadioGroup
+        row
+        value={origem || "list"}
+        onChange={(e) => onChangeOrigem(e.target.value)}
+      >
+        <FormControlLabel
+          value="contacts"
+          control={<Radio color="primary" />}
+          label="Filtrar a base de contatos"
+          disabled={disabled}
+        />
+        <FormControlLabel
+          value="list"
+          control={<Radio color="primary" />}
+          label="Usar uma lista importada"
+          disabled={disabled}
+        />
+      </RadioGroup>
+
+      {origem === "list" ? (
+        <TextField
+          select
+          fullWidth
+          variant="outlined"
+          size="small"
+          label="Lista de contatos"
+          value={contactListId || ""}
+          onChange={(e) => onChangeContactList(e.target.value)}
+          disabled={disabled}
+          helperText="A lista é uma fotografia: quem entrar na base depois não recebe."
+        >
+          {listas.map((l) => (
+            <MenuItem key={l.id} value={l.id}>
+              {l.name}
+            </MenuItem>
+          ))}
+        </TextField>
+      ) : (
+        <Grid container spacing={1}>
+          <Grid item xs={12} sm={8}>
+            <Autocomplete
+              multiple
+              size="small"
+              options={tags}
+              getOptionLabel={(t) => t.name || ""}
+              value={porIds(filtros?.tagIds)}
+              onChange={(e, novas) =>
+                mudar("tagIds")(novas.map((t) => t.id))
+              }
+              disabled={disabled}
+              renderTags={(valores, getTagProps) =>
+                valores.map((t, i) => (
+                  <Chip
+                    size="small"
+                    label={t.name}
+                    {...getTagProps({ index: i })}
+                  />
+                ))
+              }
+              renderInput={(params) => (
+                <TextField
+                  {...params}
+                  variant="outlined"
+                  label="Com as etiquetas"
+                  placeholder="qualquer etiqueta"
+                  helperText="A etiqueta é do atendimento — inclui as colunas do funil."
+                />
+              )}
+            />
+          </Grid>
+
+          <Grid item xs={12} sm={4}>
+            <TextField
+              select
+              fullWidth
+              variant="outlined"
+              size="small"
+              label="Cruzamento"
+              value={filtros?.tagMode || "any"}
+              onChange={(e) => mudar("tagMode")(e.target.value)}
+              disabled={disabled || !(filtros?.tagIds || []).length}
+              helperText=" "
+            >
+              <MenuItem value="any">Qualquer uma</MenuItem>
+              <MenuItem value="all">Todas</MenuItem>
+            </TextField>
+          </Grid>
+
+          <Grid item xs={12}>
+            <Autocomplete
+              multiple
+              size="small"
+              options={tags}
+              getOptionLabel={(t) => t.name || ""}
+              value={porIds(filtros?.tagIdsExcluidos)}
+              onChange={(e, novas) =>
+                mudar("tagIdsExcluidos")(novas.map((t) => t.id))
+              }
+              disabled={disabled}
+              renderTags={(valores, getTagProps) =>
+                valores.map((t, i) => (
+                  <Chip
+                    size="small"
+                    label={t.name}
+                    {...getTagProps({ index: i })}
+                  />
+                ))
+              }
+              renderInput={(params) => (
+                <TextField
+                  {...params}
+                  variant="outlined"
+                  label="Excluindo quem tem"
+                  /*
+                    Não existe descadastro de WhatsApp neste CRM. Este campo é o
+                    freio que dá para ter com o que já existe: a loja cria uma
+                    etiqueta "Não perturbe" e a põe aqui. Vale dizer isso na
+                    tela — quem não souber, não usa.
+                  */
+                  helperText='Crie uma etiqueta "Não perturbe" e use aqui: cliente incomodado bloqueia o número, e bloqueio derruba a qualidade na Meta.'
+                />
+              )}
+            />
+          </Grid>
+
+          {/*
+            O seletor de conexão só aparece onde há mais de uma — a mesma régua
+            do filtro da lista de atendimentos. Numa empresa de conexão única
+            ele teria uma opção que não separa nada.
+          */}
+          {(whatsApps || []).length > 1 && (
+            <Grid item xs={12}>
+              <Autocomplete
+                multiple
+                size="small"
+                options={whatsApps || []}
+                getOptionLabel={(w) => w.name || ""}
+                value={(whatsApps || []).filter((w) =>
+                  (filtros?.whatsappIds || []).includes(w.id)
+                )}
+                onChange={(e, novas) =>
+                  mudar("whatsappIds")(novas.map((w) => w.id))
+                }
+                disabled={disabled}
+                renderInput={(params) => (
+                  <TextField
+                    {...params}
+                    variant="outlined"
+                    label="Que entraram pela conexão"
+                    placeholder="qualquer conexão"
+                  />
+                )}
+              />
+            </Grid>
+          )}
+
+          <Grid item xs={6} sm={3}>
+            <TextField
+              fullWidth
+              type="date"
+              variant="outlined"
+              size="small"
+              label="Cadastrado de"
+              InputLabelProps={{ shrink: true }}
+              value={filtros?.criadoDe || ""}
+              onChange={(e) => mudar("criadoDe")(e.target.value)}
+              disabled={disabled}
+            />
+          </Grid>
+          <Grid item xs={6} sm={3}>
+            <TextField
+              fullWidth
+              type="date"
+              variant="outlined"
+              size="small"
+              label="Cadastrado até"
+              InputLabelProps={{ shrink: true }}
+              value={filtros?.criadoAte || ""}
+              onChange={(e) => mudar("criadoAte")(e.target.value)}
+              disabled={disabled}
+            />
+          </Grid>
+          <Grid item xs={6} sm={3}>
+            <TextField
+              fullWidth
+              type="date"
+              variant="outlined"
+              size="small"
+              label="Escreveu de"
+              InputLabelProps={{ shrink: true }}
+              value={filtros?.interagiuDe || ""}
+              onChange={(e) => mudar("interagiuDe")(e.target.value)}
+              disabled={disabled}
+            />
+          </Grid>
+          <Grid item xs={6} sm={3}>
+            <TextField
+              fullWidth
+              type="date"
+              variant="outlined"
+              size="small"
+              label="Escreveu até"
+              InputLabelProps={{ shrink: true }}
+              value={filtros?.interagiuAte || ""}
+              onChange={(e) => mudar("interagiuAte")(e.target.value)}
+              disabled={disabled}
+            />
+          </Grid>
+        </Grid>
+      )}
+
+      {origem === "contacts" && (
+        <Paper variant="outlined" className={classes.resumo}>
+          {carregando ? (
+            <CircularProgress size={22} />
+          ) : (
+            <span className={classes.numero}>
+              {resumo ? resumo.total.toLocaleString("pt-BR") : "—"}
+            </span>
+          )}
+          <div>
+            <Typography variant="body2">
+              {carregando
+                ? "contando…"
+                : resumo?.total === 1
+                ? "contato receberá esta campanha"
+                : "contatos receberão esta campanha"}
+            </Typography>
+            {/*
+              O filtro escrito por extenso não é enfeite: "todos os contatos da
+              empresa" é o disparo mais caro que existe aqui, e ele precisa
+              estar dito com todas as letras antes de alguém salvar.
+            */}
+            <Typography variant="caption" color="textSecondary">
+              {resumo?.descricao}
+            </Typography>
+            {resumo?.semNome > 0 && (
+              <Typography
+                variant="caption"
+                color="textSecondary"
+                className={classes.legenda}
+              >
+                {resumo.semNome.toLocaleString("pt-BR")} deles estão salvos só
+                com o número.
+              </Typography>
+            )}
+          </div>
+        </Paper>
+      )}
+    </div>
+  );
+};
+
+export default CampaignAudience;

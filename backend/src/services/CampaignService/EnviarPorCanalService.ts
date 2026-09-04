@@ -7,6 +7,10 @@ import EnviarTemplatePeloCanal, {
 } from "../TemplateServices/EnviarTemplatePeloCanal";
 import SendEmailService from "../EmailServices/SendEmailService";
 import numeroDeDestino from "../../helpers/numeroDeDestinoDoTemplate";
+import {
+  montarComponentesDoCorpo,
+  VariaveisManuais
+} from "../../helpers/variaveisDeTemplate";
 import { logger } from "../../utils/logger";
 
 export interface ResultadoDoCanal {
@@ -51,13 +55,24 @@ export const enviarWhatsappDaCampanha = async ({
   whatsappId,
   numero,
   templateName,
-  templateLanguage
+  templateLanguage,
+  variaveis
 }: {
   companyId: number;
   whatsappId: number;
   numero: string;
   templateName: string;
   templateLanguage?: string | null;
+  /**
+   * As variáveis `{{n}}` JÁ RESOLVIDAS para este contato.
+   *
+   * Chegam prontas de propósito: quem resolve é
+   * `resolverVariaveisDaCampanha`, no disparo, que é onde o contato do
+   * envio está carregado e onde dá para PULAR quem ficaria com variável
+   * vazia — com o motivo escrito no relatório. Resolvendo aqui, o mesmo
+   * contato viraria uma recusa da Meta e o relatório diria só 'falhou'.
+   */
+  variaveis?: VariaveisManuais;
 }): Promise<ResultadoDoCanal> => {
   try {
     if (!templateName) {
@@ -102,10 +117,20 @@ export const enviarWhatsappDaCampanha = async ({
 
     const ticket = await ShowTicketService(ticketBase.id, companyId);
 
+    /*
+     * A montagem do array de parâmetros tem UMA implementação
+     * (`montarComponentesDoCorpo`), a mesma do disparo avulso e da API
+     * externa. Uma segunda divergiria justamente na ORDEM, e o cliente
+     * receberia o valor certo no lugar errado — sem erro nenhum.
+     *
+     * Sem variável nenhuma, `components` fica `undefined` e o envio segue
+     * como sempre foi: template sem `{{n}}` não leva parâmetro.
+     */
     await EnviarTemplatePeloCanal({
       ticket,
       templateName,
-      languageCode: templateLanguage || "pt_BR"
+      languageCode: templateLanguage || "pt_BR",
+      components: montarComponentesDoCorpo(variaveis)
     });
 
     return { ok: true };

@@ -1,6 +1,10 @@
 import * as Yup from "yup";
 import AppError from "../../errors/AppError";
 import Campaign from "../../models/Campaign";
+import {
+  origemDoPublico,
+  serializarFiltros
+} from "../../helpers/publicoDaCampanha";
 import ContactList from "../../models/ContactList";
 import Whatsapp from "../../models/Whatsapp";
 import GravarCanaisService from "./GravarCanaisService";
@@ -27,6 +31,13 @@ interface Data {
    * Ausente = nao mexe nos canais gravados. Lista vazia = tire todos.
    */
   channels?: any[];
+  /**
+   * De onde sai o público: `list` (a lista importada) ou `contacts` (a base
+   * real, por filtro). Ver `helpers/publicoDaCampanha`.
+   */
+  audienceSource?: string;
+  /** O filtro do público. Objeto vindo da tela ou a string já pronta. */
+  audienceFilters?: any;
 }
 
 const CANAIS = ["whatsapp", "sms", "email"];
@@ -70,6 +81,11 @@ const CreateService = async (data: Data): Promise<Campaign> => {
   if (canais.length) {
     data.channel = canais[0].channel;
   }
+
+  // O filtro é normalizado ANTES de gravar: o que vai para o banco é o
+  // texto peneirado, nunca o corpo da requisição.
+  data.audienceSource = origemDoPublico(data.audienceSource);
+  data.audienceFilters = serializarFiltros(data.audienceFilters);
 
   const record = await Campaign.create(data);
 

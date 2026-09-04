@@ -61,6 +61,18 @@ class CampaignChannel extends Model<CampaignChannel> {
   @Column
   templateLanguage: string;
 
+  /**
+   * As variáveis {{n}} do template, em JSON:
+   * `{ "1": { origem: "contato", campo: "primeiroNome", padrao: "cliente" } }`.
+   *
+   * Sem elas o disparo mandava o template SEM parâmetro nenhum, e a Meta
+   * recusa (132000) — os 15 templates com variável simplesmente não podiam
+   * ser usados numa campanha. As regras estão em
+   * `helpers/variaveisDaCampanha`.
+   */
+  @Column
+  templateVariables: string;
+
   @CreatedAt
   createdAt: Date;
 

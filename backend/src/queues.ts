@@ -27,6 +27,11 @@ import {
   enviarEmailDaCampanha,
   enviarWhatsappDaCampanha
 } from "./services/CampaignService/EnviarPorCanalService";
+import {
+  materializarPublico,
+  lerVariaveis
+} from "./services/CampaignService/PublicoDaCampanhaService";
+import { resolverVariaveisDaCampanha } from "./helpers/variaveisDaCampanha";
 import GetWhatsappWbot from "./helpers/GetWhatsappWbot";
 import sequelize from "./database";
 import { getMessageOptions } from "./services/WbotServices/SendWhatsAppMedia";
@@ -736,7 +741,7 @@ async function handleProcessCampaign(job) {
     
     // Carrega apenas dados essenciais da campanha
     const campaign = await Campaign.findByPk(id, {
-      attributes: ['id', 'companyId', 'scheduledAt', 'status', 'contactListId'],
+      attributes: ['id', 'name', 'companyId', 'scheduledAt', 'status', 'contactListId', 'audienceSource', 'audienceFilters'],
       include: [{
         model: Whatsapp,
         as: 'whatsapp',
@@ -747,6 +752,47 @@ async function handleProcessCampaign(job) {
     if (!campaign) {
       logger.error(`[🚨] - Campanha não encontrada: ${id}`);
       return;
+    }
+
+    /*
+     * PÚBLICO VINDO DA BASE REAL: o filtro é resolvido AGORA, e não quando
+     * a campanha foi salva.
+     *
+     * É a diferença entre um público e uma fotografia: salvo na criação,
+     * quem virou cliente no intervalo não entraria, e quem foi marcado como
+     * 'não perturbe' continuaria dentro — justamente o caso em que o erro
+     * custa o número da loja, e não a campanha.
+     *
+     * O resultado é ESCRITO na lista da campanha, então todo o resto do
+     * pipeline (lotes, PrepareContact, CampaignShipping, relatório) segue
+     * intacto. Ver `PublicoDaCampanhaService` para o porquê.
+     */
+    if (campaign.audienceSource === "contacts") {
+      try {
+        const { contactListId, total } = await materializarPublico(campaign);
+
+        if (!total) {
+          logger.warn(
+            `[campanha ${id}] o filtro de público não alcançou nenhum contato — nada a disparar`
+          );
+          return;
+        }
+
+        // A campanha passa a apontar para a lista materializada: é dela que
+        // o `getCampaignContacts` lê os lotes logo abaixo.
+        await campaign.update({ contactListId });
+      } catch (erro: any) {
+        /*
+         * Falhar aqui ABORTA a campanha, e não é best-effort como o resto.
+         * Seguir com a lista ANTERIOR mandaria o disparo para o público de
+         * ontem — que é pior do que não disparar, porque ninguém teria como
+         * notar: a campanha diria 'concluída'.
+         */
+        logger.error(
+          `[campanha ${id}] não consegui montar o público, campanha abortada: ${erro?.message}`
+        );
+        return;
+      }
     }
 
     if (!campaign.contactListId) {
@@ -1061,12 +1107,38 @@ async function dispararCampanhaWhatsappOficial(
   canal: any
 ) {
   try {
+    /*
+     * As variáveis `{{n}}` daquele contato.
+     *
+     * `null` quer dizer que alguma delas ficaria VAZIA — e a Meta recusa a
+     * mensagem inteira nesse caso (132000/132012). Pular com um motivo
+     * legível é melhor do que somar uma falha que ninguém consegue
+     * explicar: o caso comum é o contato salvo só com o número, que são
+     * 33% da base.
+     */
+    const variaveis = resolverVariaveisDaCampanha(
+      lerVariaveis(canal.templateVariables),
+      {
+        name: campaignShipping.contact?.name,
+        number: campaignShipping.number
+      }
+    );
+
+    if (variaveis === null) {
+      await marcarFalha(
+        campaignShipping,
+        "contato sem nome e sem texto de reserva para a variável"
+      );
+      return;
+    }
+
     const resultado = await enviarWhatsappDaCampanha({
       companyId: campaign.companyId,
       whatsappId: campaign.whatsappId,
       numero: campaignShipping.number,
       templateName: canal.templateName,
-      templateLanguage: canal.templateLanguage
+      templateLanguage: canal.templateLanguage,
+      variaveis
     });
 
     if (resultado.ok) {

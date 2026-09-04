@@ -17,6 +17,13 @@ routes.get("/campaigns", isAuth, CampaignController.index);
 // de "notifications", "logo", "board" e "painel".
 routes.get("/campaigns/channels", isAuth, CampaignController.channels);
 
+// Idem: ANTES de /campaigns/:id.
+routes.post(
+  "/campaigns/audience/preview",
+  isAuth,
+  CampaignController.audiencePreview
+);
+
 routes.get("/campaigns/:id", isAuth, CampaignController.show);
 
 routes.post("/campaigns", isAuth, CampaignController.store);

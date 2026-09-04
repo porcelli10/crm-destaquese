@@ -8,7 +8,8 @@ import {
   AutoIncrement,
   ForeignKey,
   BelongsTo,
-  HasMany
+  HasMany,
+  Default
 } from "sequelize-typescript";
 import CampaignShipping from "./CampaignShipping";
 import CampaignChannel from "./CampaignChannel";
@@ -101,6 +102,30 @@ class Campaign extends Model<Campaign> {
 
   @BelongsTo(() => Whatsapp)
   whatsapp: Whatsapp;
+
+  /**
+   * De onde sai o público: `list` (a lista importada) ou `contacts` (a base
+   * real, por filtro).
+   *
+   * Medido em 2026-09-04: as listas tinham 1 contato em toda a base contra
+   * 139.643 em `Contacts`. O padrão continua `list` porque mudar o padrão
+   * mudaria o significado de campanhas já montadas — não há nenhuma, e a
+   * escolha barata é a que não muda nada.
+   */
+  @Default("list")
+  @Column
+  audienceSource: string;
+
+  /**
+   * O filtro do público, em JSON. As regras estão em
+   * `helpers/publicoDaCampanha`.
+   *
+   * Ele é resolvido no INÍCIO do disparo, nunca ao salvar: uma lista tirada
+   * na criação é uma fotografia que envelhece — quem virou cliente depois
+   * não entraria, e quem pediu para não ser incomodado continuaria dentro.
+   */
+  @Column
+  audienceFilters: string;
 
   @ForeignKey(() => Files)
   @Column

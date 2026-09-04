@@ -1,6 +1,10 @@
 import { createContactListFromTag, createContactListFromTagAndContactList } from "../../controllers/CampaignController";
 import AppError from "../../errors/AppError";
 import Campaign from "../../models/Campaign";
+import {
+  origemDoPublico,
+  serializarFiltros
+} from "../../helpers/publicoDaCampanha";
 import ContactList from "../../models/ContactList";
 import Whatsapp from "../../models/Whatsapp";
 import GravarCanaisService from "./GravarCanaisService";
@@ -28,6 +32,13 @@ interface Data {
    * Ausente = nao mexe nos canais gravados. Lista vazia = tire todos.
    */
   channels?: any[];
+  /**
+   * De onde sai o público: `list` (a lista importada) ou `contacts` (a base
+   * real, por filtro). Ver `helpers/publicoDaCampanha`.
+   */
+  audienceSource?: string;
+  /** O filtro do público. Objeto vindo da tela ou a string já pronta. */
+  audienceFilters?: any;
 }
 
 const CANAIS = ["whatsapp", "sms", "email"];
@@ -113,6 +124,21 @@ const UpdateService = async (data: Data, companyId: number): Promise<Campaign> =
    * mostra um erro depois de ja ter alterado alguma coisa.
    */
   await GravarCanaisService(Number(record.id), data.channels);
+
+  /*
+   * `undefined` não mexe no que está gravado.
+   *
+   * A tela de campanhas não é o único caminho que faz `PUT` aqui, e sem a
+   * guarda qualquer edição que não conheça estes campos apagaria o filtro
+   * do público — devolvendo a campanha para a lista importada em silêncio.
+   * Mesma régua do `pipelineId` da etiqueta.
+   */
+  if (data.audienceSource !== undefined) {
+    data.audienceSource = origemDoPublico(data.audienceSource);
+  }
+  if (data.audienceFilters !== undefined) {
+    data.audienceFilters = serializarFiltros(data.audienceFilters);
+  }
 
   await record.update(data);
 

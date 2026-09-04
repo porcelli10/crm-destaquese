@@ -7,8 +7,44 @@
  * exercitada sem subir Redis, Sequelize e socket.
  */
 
+import {
+  conferirVariaveis,
+  MapaDeVariaveis
+} from "./variaveisDaCampanha";
+
 /** Lista fechada. Ordem de declaração = ordem sugerida na tela. */
 export const CANAIS_DA_CAMPANHA = ["whatsapp", "sms", "email"] as const;
+
+/**
+ * O mapa de variáveis, que no banco é TEXTO e na tela é objeto.
+ *
+ * JSON quebrado vira mapa VAZIO em vez de derrubar a gravação: um campo
+ * corrompido não pode impedir alguém de corrigir a campanha pela tela.
+ */
+export const lerMapaDeVariaveis = (bruto: any): MapaDeVariaveis => {
+  if (!bruto) return {};
+  if (typeof bruto === "object") return bruto as MapaDeVariaveis;
+
+  try {
+    const lido = JSON.parse(String(bruto));
+    return lido && typeof lido === "object" ? lido : {};
+  } catch {
+    return {};
+  }
+};
+
+/**
+ * Guarda sempre TEXTO.
+ *
+ * A tela manda objeto e a API externa pode mandar a string pronta; sem
+ * normalizar, o mesmo campo chegaria ao motor nos dois formatos e ele só sabe
+ * ler um. Mapa vazio vira `null` — uma string `"{}"` no banco pareceria
+ * configuração e não é.
+ */
+export const serializarVariaveis = (bruto: any): string | null => {
+  const mapa = lerMapaDeVariaveis(bruto);
+  return Object.keys(mapa).length ? JSON.stringify(mapa) : null;
+};
 
 export type CanalDaCampanha = typeof CANAIS_DA_CAMPANHA[number];
 
@@ -25,6 +61,13 @@ export interface CanalEscolhido {
   message?: string | null;
   subject?: string | null;
   templateName?: string | null;
+  /**
+   * As variáveis do template, em JSON (ver `helpers/variaveisDaCampanha`).
+   *
+   * Guardado como TEXTO porque é lido inteiro e nunca consultado por
+   * dentro — o mesmo formato de `KanbanAutomations.actions`.
+   */
+  templateVariables?: string | null;
   templateLanguage?: string | null;
 }
 
@@ -79,7 +122,11 @@ export const normalizarCanais = (entrada: any): CanalEscolhido[] => {
       message: bruto.message ?? null,
       subject: bruto.subject ?? null,
       templateName: bruto.templateName ?? null,
-      templateLanguage: bruto.templateLanguage ?? null
+      templateLanguage: bruto.templateLanguage ?? null,
+      // A tela manda objeto; a API externa pode mandar a string já pronta.
+      // Guardar sempre TEXTO evita que o mesmo campo chegue nos dois
+      // formatos ao motor, que só sabe ler um.
+      templateVariables: serializarVariaveis(bruto.templateVariables)
     });
   }
 
@@ -125,6 +172,17 @@ export const oQueFaltaNoCanal = (
    * A ressalva que vale dizer na tela: quanto maior o atraso da etapa, maior a
    * chance de a janela ter fechado quando ela finalmente disparar.
    */
+  /*
+   * As variáveis do template são conferidas AQUI, junto do resto, para o
+   * erro sair na mesma resposta: a pessoa que esqueceu o texto de reserva
+   * também pode ter esquecido o template, e dois `salvar` para achar dois
+   * problemas é o que esta função existe para evitar.
+   */
+  const errosDeVariavel = conferirVariaveis(
+    lerMapaDeVariaveis(canal.templateVariables)
+  );
+  if (errosDeVariavel.length) return errosDeVariavel.join(" ");
+
   const temTemplate = Boolean((canal.templateName || "").trim());
   const temTexto = Boolean((canal.message || "").trim());
 

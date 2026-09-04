@@ -7471,6 +7471,186 @@ mensagens nasce nulo — o que é honesto.
 
 ---
 
+## Disparo em massa por template: o público vem da BASE (2026-09-04)
+
+A campanha de WhatsApp passa a escolher quem recebe **filtrando os contatos**
+— etiqueta, funil, conexão, período de cadastro, última vez que a pessoa
+escreveu — e a preencher as variáveis `{{n}}` do template **contato a**
+**contato**.
+
+- Regras puras: `helpers/publicoDaCampanha.ts` e `helpers/variaveisDaCampanha.ts`.
+- Serviço: `CampaignService/PublicoDaCampanhaService.ts` (contar e materializar).
+- Prévia: `POST /campaigns/audience/preview`.
+- Tela: `components/CampaignAudience` e `components/CampaignTemplateVariables`.
+- Colunas `Campaigns.audienceSource` / `audienceFilters` e
+  `CampaignChannels.templateVariables`.
+
+### O motor já existia — faltava com QUEM falar
+
+O disparo por template no canal oficial (`dispararCampanhaWhatsappOficial`)
+está pronto desde a reforma multicanal de 01/09. Medido em 2026-09-04, antes
+de escrever qualquer linha:
+
+| | |
+|---|---|
+| campanhas na base inteira | **0** |
+| envios (`CampaignShipping`) | **0** |
+| contatos nas **listas de campanha** | **1**, chamado "teste" |
+| contatos **reais** em `Contacts` | **139.643** (22.665 só na Ritech) |
+
+A campanha só sabia falar com `ContactList` — um cadastro separado, alimentado
+por importação de CSV. **Ninguém mantém a lista paralela**, e é por isso que o
+módulo nunca foi usado: ele existia e não tinha com quem falar.
+
+### E o template com variável era recusado pela Meta
+
+O disparo mandava `templateName` e `templateLanguage` e **nenhum parâmetro**.
+Template com `{{n}}` sem parâmetro é o erro **132000** — dos 47 templates
+aprovados, **15 têm variável**, justamente os de marketing. Ou seja: quem
+escolhesse um deles montaria uma campanha que falha contato a contato.
+
+### O texto de reserva não é opcional, e o número é o motivo
+
+Medido no mesmo dia: **45.871 dos 139.643 contatos (33%) têm o número no lugar
+do nome** — **56,6% na IBTECH**. São contatos que nasceram de uma mensagem
+recebida e que ninguém nomeou.
+
+Sem guarda, um `"Olá {{1}}"` com o nome do contato mandaria **"Olá
+5592933008264"** para um terço da base. Não é um caso raro a tratar depois: é
+o caso comum. `ehNomeDeVerdade` recusa o que parece telefone e o valor cai no
+`padrao` — que a tela **exige** quando a variável usa o nome.
+
+E o vazio é pior que o número: **parâmetro em branco faz a Meta recusar a
+mensagem inteira**. Por isso `resolverVariaveisDaCampanha` devolve `null` e o
+disparo PULA o contato com o motivo no relatório, em vez de somar uma falha
+que ninguém consegue explicar.
+
+A tela mostra **quantos contatos daquele público** vão cair na reserva. É um
+número que muda o que a pessoa escreve ali e que não há como descobrir sem
+olhar contato a contato.
+
+### O filtro é resolvido no DISPARO, e materializado na lista
+
+O que se grava é o FILTRO, nunca a lista de contatos. Salvo na criação, ele
+seria uma fotografia: quem virasse cliente no intervalo ficaria de fora, e quem
+fosse marcado como "não perturbe" continuaria dentro — o caso em que o erro
+custa caro.
+
+No início do processamento, `materializarPublico` escreve o resultado na lista
+da campanha. **Isso não é rodeio**: o motor inteiro fala com `ContactListItem`
+— é para lá que `CampaignShipping.contactId` aponta, e é dele que saem os
+lotes, o `PrepareContact` e o relatório. Trocar isso por `Contacts` mexeria na
+chave estrangeira de uma tabela de histórico e em quatro etapas da fila para
+chegar ao mesmo lugar. De quebra fica registrado quem exatamente recebeu.
+
+- **Apaga o público anterior ANTES de escrever o novo.** Sem isso, dois
+  disparos somariam os públicos e o segundo mandaria de novo para quem já
+  recebeu.
+- **A lista é REUSADA**, uma por campanha: criar outra por rodada encheria a
+  tela de Listas.
+- **Ordem estável na paginação.** Sem `ORDER BY`, `limit`+`offset` no Postgres
+  repete e pula linhas entre páginas — o público sairia com gente duplicada e
+  gente faltando, sem erro nenhum.
+- **Falhar ao montar o público ABORTA a campanha.** Seguir com a lista
+  ANTERIOR mandaria o disparo para o público de ontem, e a campanha diria
+  "concluída".
+
+### As etiquetas são do TICKET, e é isso que o filtro usa
+
+Não existe `ContactTags` neste banco: quem carrega etiqueta é o atendimento, e
+é assim que o Kanban, o agente de IA e a origem do lead marcam as coisas. Então
+"contatos com a etiqueta X" é, necessariamente, "contatos que TÊM um
+atendimento com a etiqueta X".
+
+### O freio de "não perturbe" é a exclusão por etiqueta
+
+**Não há descadastro de WhatsApp neste CRM** — há de SMS (`SmsOptOuts`) e de
+e-mail (`EmailOptOuts`). Num disparo de marketing isso pesa: cliente incomodado
+bloqueia o número, bloqueio derruba a qualidade na Meta, e a loja perde **o
+número**, não a campanha.
+
+`tagIdsExcluidos` é o que dá para ter sem tabela nova: a loja cria uma etiqueta
+"Não perturbe" e a põe na exclusão. A tela diz isso com todas as letras, senão
+ninguém descobre. **Um descadastro de verdade continua sendo o próximo passo.**
+
+### Duas medições que mudaram o SQL, e nenhuma aparece em teste
+
+O `where` é montado por `literal`, então ele foi extraído e rodado contra a
+produção antes de subir. Duas coisas só apareceram assim:
+
+1. **O modo "TODAS as etiquetas" custava 3.243 ms** contra 2,9 ms do "qualquer
+   uma" — 1000×. A causa é o `count(DISTINCT …) = N` correlacionado, que o
+   Postgres executa uma vez POR CONTATO em vez de virar semi-join; é a mesma
+   armadilha que o relatório de atendimentos documenta. "Tem A e tem B" é
+   `EXISTS(A) AND EXISTS(B)`: idêntico no resultado, **60,7 ms** no relógio.
+2. **O filtro de interação custava 969 ms** descartando **2,25 milhões de
+   linhas**. `Messages.contactId` **não tem índice** — a tabela só tem a chave
+   primária e `(companyId, ticketId)`. Passando pelo TICKET, o banco usa
+   `contactid_companyid_unique` e depois aquele índice: **45 ms**.
+
+Medindo isso, apareceu também um erro de SEMÂNTICA: o filtro contava mensagem
+NOSSA como interação. `fromMe = false` — a pergunta é "esta pessoa falou
+comigo", e sem isso quem só RECEBEU a campanha do mês passado contaria como
+quem interagiu, que é justamente a gente que o filtro existe para separar. O
+número caiu de 2.280 para 2.141 contatos na Ritech.
+
+Custo final, medido na produção com a consulta REAL que o helper monta: nenhum
+filtro passa de **67 ms** sobre os 22.665 contatos da Ritech.
+
+### Detalhes que não são preferência
+
+- **A montagem dos parâmetros tem UMA implementação**
+  (`montarComponentesDoCorpo`), a mesma do disparo avulso e da API externa. Uma
+  segunda divergiria na ORDEM, e o cliente receberia o valor certo no lugar
+  errado — sem erro nenhum.
+- **As variáveis são resolvidas no DISPARO**, não no preparo: é lá que o
+  contato daquele envio está carregado e onde dá para pular quem ficaria com
+  variável vazia, com o motivo no relatório.
+- **Grupo nunca entra no público.** A Cloud API não fala com grupo, e um jid de
+  grupo viraria falha contato a contato.
+- **`email` não é opção de variável.** 139.613 dos 139.643 contatos não têm
+  e-mail: um campo que cai na reserva em 99,98% dos envios é uma armadilha com
+  cara de opção.
+- **Só os campos CONHECIDOS são gravados** (`serializarFiltros` peneira). Sem
+  isso, um campo inventado no corpo ficaria no banco e passaria a ser lido no
+  dia em que alguém acrescentasse um filtro com aquele nome.
+- **`undefined` não mexe no filtro gravado.** A tela de campanhas não é o único
+  caminho que faz `PUT` ali, e sem a guarda qualquer edição que não conheça o
+  campo devolveria a campanha para a lista importada em silêncio.
+- **`audienceSource` só é `contacts` quando dito com todas as letras**; valor
+  de fora cai em `list`. "A base inteira" é o disparo mais caro que existe
+  aqui e não pode acontecer por acidente.
+- **A prévia passa pela MESMA peneira da gravação** antes de contar, senão a
+  tela prometeria um número que o `salvar` não cumpre.
+- **A empresa vem do token na prévia**, nunca do corpo: aceitá-lo transformaria
+  a rota numa forma de contar a base de outro cliente do CRM, filtro a filtro.
+- **JSON quebrado vira filtro VAZIO e fica no log** — e filtro vazio é "todo
+  mundo". É por isso que a tela mostra o filtro por extenso ao lado do número.
+- **O seletor de conexão só aparece onde há mais de uma**, a mesma régua do
+  filtro da lista de atendimentos.
+- **`Contact.count` para os sem nome, no BANCO.** Trazer 22 mil contatos para
+  contar nomes em memória funciona no teste e derruba a produção.
+
+### O que ele NÃO faz
+
+- **Não tem descadastro de WhatsApp.** O freio é a etiqueta de exclusão.
+- **Não respeita limite de tier da Meta.** O ritmo entre envios continua sendo
+  o `messageInterval` de `CampaignSetting`; quantas conversas iniciadas por dia
+  o número aguenta é decisão da Meta, e o CRM não a consulta.
+- **Não filtra por origem do lead** (`TicketOrigins.plataforma`). O dado existe
+  e o filtro é uma condição a mais no mesmo helper — ficou de fora por escopo,
+  não por impedimento.
+
+51 testes novos: 20 em `helpers/__tests__/publicoDaCampanha.spec.ts`, 18 em
+`variaveisDaCampanha.spec.ts` e 13 em
+`CampaignService/__tests__/PublicoDaCampanhaService.spec.ts`.
+
+Schema provado contra a produção em transação revertida antes do deploy: as
+três colunas com o tipo e o default certos, uma campanha gravada com filtro e o
+JSON lido de volta pelo Postgres (`->> 'tagMode'`), o canal com as variáveis
+lidas de volta (`primeiroNome` / `cliente`), e o CASCADE levando os canais junto
+com a campanha apagada — zero órfãos.
+
 ## Campanhas por SMS (2026-08-07)
 
 > **A REVENDA SAIU em 2026-09-02.** Não existe mais conta da plataforma, saldo

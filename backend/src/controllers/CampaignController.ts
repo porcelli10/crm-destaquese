@@ -30,6 +30,11 @@ type IndexQuery = {
 };
 
 import CanaisDisponiveisService from "../services/CampaignService/CanaisDisponiveisService";
+import {
+  contarPublico,
+  lerFiltros
+} from "../services/CampaignService/PublicoDaCampanhaService";
+import { serializarFiltros } from "../helpers/publicoDaCampanha";
 
 type StoreData = {
   name: string;
@@ -390,4 +395,36 @@ export const channels = async (
   const { companyId } = req.user;
 
   return res.json({ canais: await CanaisDisponiveisService(companyId) });
+};
+
+/**
+ * Quantos contatos aquele filtro alcança HOJE.
+ *
+ * Existe porque disparo em massa não tem desfazer: a pessoa precisa ver o
+ * tamanho do público — e quantos dele estão salvos só com o número — ANTES
+ * de apertar o botão. Sem isso, o primeiro sinal de que o filtro estava
+ * errado é o cliente reclamando.
+ *
+ * A empresa vem do TOKEN, nunca do corpo: aceitar um `companyId` daí
+ * transformaria esta rota numa forma de contar a base de outro cliente do
+ * CRM, filtro a filtro.
+ */
+export const audiencePreview = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  const { companyId } = req.user;
+
+  /*
+   * O filtro passa pela MESMA peneira da gravação antes de contar.
+   *
+   * Sem isso, a prévia poderia responder por um filtro que o `salvar`
+   * descartaria — e a tela prometeria um número que a campanha não
+   * cumpre. É o mesmo motivo de o `buildWhere` dos Relatórios ser único.
+   */
+  const filtros = lerFiltros(serializarFiltros(req.body?.filtros));
+
+  const resumo = await contarPublico(companyId, filtros);
+
+  return res.json(resumo);
 };
