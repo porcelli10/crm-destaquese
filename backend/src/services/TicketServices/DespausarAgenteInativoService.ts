@@ -4,6 +4,7 @@ import Message from "../../models/Message";
 import ListSettingsServiceOne from "../SettingServices/ListSettingsServiceOne";
 import UpdateTicketService from "./UpdateTicketService";
 import EmitTicketUpdate from "./EmitTicketUpdate";
+import { ticketsComAgenteTravado } from "./AgenteTravadoPelaColunaService";
 import { logger } from "../../utils/logger";
 
 /** Interruptor por empresa. Diferente de "enabled" = desligado. */
@@ -53,6 +54,8 @@ export interface ResumoDaDespausa {
   candidatos: number;
   /** Descartados por terem mensagem depois do corte. */
   comInteracaoRecente: number;
+  /** Descartados por estarem em coluna que mantém o agente pausado. */
+  travadosPelaColuna: number;
   devolvidos: number;
   falhas: number;
   /** Ficaram para a rodada seguinte por causa do teto. */
@@ -113,6 +116,7 @@ const DespausarAgenteInativoService = async (
   const vazio: ResumoDaDespausa = {
     candidatos: 0,
     comInteracaoRecente: 0,
+    travadosPelaColuna: 0,
     devolvidos: 0,
     falhas: 0,
     adiados: 0
@@ -186,7 +190,46 @@ const DespausarAgenteInativoService = async (
     recentes.map(linha => Number(linha.ticketId))
   );
 
-  const esfriados = candidatos.filter(t => !comMensagemRecente.has(t.id));
+  const semInteracao = candidatos.filter(t => !comMensagemRecente.has(t.id));
+
+  /*
+   * Card em coluna marcada com `manterAgentePausado` **não é devolvido**, e
+   * não basta deixar o `ticket.returned` ser engolido lá na frente: devolver
+   * mexe no atendimento de verdade — status vai para `pending` e o dono some.
+   * O card cairia na FixIA sem gente E sem robô, órfão dos dois lados, que é
+   * pior do que o problema que este job existe para resolver.
+   *
+   * Uma consulta para o lote inteiro, como a das mensagens acima: uma por
+   * ticket seriam 200 idas ao banco a cada dez minutos, para sempre.
+   */
+  let travados = new Set<number>();
+  try {
+    travados = await ticketsComAgenteTravado(
+      companyId,
+      semInteracao.map(t => t.id)
+    );
+  } catch (erro: any) {
+    /*
+     * Na dúvida, NÃO devolve nenhum. É o inverso do padrão "na dúvida siga" do
+     * resto do sistema, e de propósito: aqui seguir significa acordar o robô
+     * numa fila humana, e adiar significa esperar dez minutos pela rodada
+     * seguinte. O custo dos dois erros não é o mesmo.
+     */
+    logger.warn(
+      `[despausarAgente] empresa ${companyId}: não consegui conferir as colunas travadas, ` +
+        `rodada adiada: ${erro?.message || erro}`
+    );
+    return {
+      candidatos: candidatos.length,
+      comInteracaoRecente: candidatos.length - semInteracao.length,
+      travadosPelaColuna: 0,
+      devolvidos: 0,
+      falhas: 0,
+      adiados: semInteracao.length
+    };
+  }
+
+  const esfriados = semInteracao.filter(t => !travados.has(t.id));
   const aDevolver = esfriados.slice(0, MAX_POR_RODADA);
 
   let devolvidos = 0;
@@ -239,7 +282,8 @@ const DespausarAgenteInativoService = async (
 
   const resumo: ResumoDaDespausa = {
     candidatos: candidatos.length,
-    comInteracaoRecente: candidatos.length - esfriados.length,
+    comInteracaoRecente: candidatos.length - semInteracao.length,
+    travadosPelaColuna: semInteracao.length - esfriados.length,
     devolvidos,
     falhas,
     adiados: Math.max(esfriados.length - aDevolver.length, 0)
@@ -249,6 +293,7 @@ const DespausarAgenteInativoService = async (
     logger.info(
       `[despausarAgente] empresa ${companyId}: ${devolvidos} devolvidos para a fila ` +
         `(${horas}h sem interação), ${resumo.comInteracaoRecente} com conversa recente, ` +
+        `${resumo.travadosPelaColuna} em coluna que mantém o agente pausado, ` +
         `${resumo.adiados} adiados para a próxima rodada, ${falhas} falhas`
     );
   }

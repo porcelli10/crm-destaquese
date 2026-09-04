@@ -11,7 +11,10 @@
  */
 jest.mock("../DispatchAutomationWebhook", () => ({
   __esModule: true,
-  default: jest.fn(async () => undefined)
+  // O contrato devolve `{ despachado, bloqueadoPelaColuna? }` desde a trava de
+  // coluna — é por `bloqueadoPelaColuna` que a gaveta de execuções distingue
+  // "não havia agente configurado" de "a coluna segura o agente".
+  default: jest.fn(async () => ({ despachado: true }))
 }));
 jest.mock("../../../models/Ticket", () => ({
   __esModule: true,

@@ -8,6 +8,7 @@ import EmitTicketUpdate from "./EmitTicketUpdate";
 import SetTicketKanbanColumnService from "./SetTicketKanbanColumnService";
 import RunEnterAutomationsService from "../KanbanAutomationServices/RunEnterAutomationsService";
 import RegistrarEventoDoTicketService from "../TicketEventServices/RegistrarEventoDoTicketService";
+import { retomarAgenteAoSairDaColuna } from "./AgenteTravadoPelaColunaService";
 
 interface Request {
   ticketId: number | string;
@@ -70,7 +71,10 @@ const SetTicketStageService = async ({
   // banco.
   const columns = await Tag.findAll({
     where: { companyId, kanban: 1 },
-    attributes: ["id", "name"]
+    // `manterAgentePausado` entra porque sair do funil é o único caminho que
+    // não passa pelo `SetTicketKanbanColumnService` — é aqui que se decide se
+    // aquela saída solta o agente.
+    attributes: ["id", "name", "manterAgentePausado"]
   });
 
   const columnIds = columns.map(c => c.id);
@@ -111,6 +115,19 @@ const SetTicketStageService = async ({
         toTagId: null,
         toTagName: null
       }
+    });
+
+    /*
+     * Sair do funil também é sair da coluna — e este é o único caminho que não
+     * passa pelo `SetTicketKanbanColumnService`, onde a mesma retomada mora.
+     * Sem isto, tirar o card do quadro deixaria o agente pausado para sempre,
+     * e sem coluna nenhuma para alguém arrastar e destravar.
+     */
+    retomarAgenteAoSairDaColuna({
+      ticketId: ticket.id,
+      companyId,
+      colunaAnterior: columns.find(c => c.id === sourceTagId) ?? null,
+      colunaDestino: null
     });
 
     await EmitTicketUpdate(ticket.id, companyId);

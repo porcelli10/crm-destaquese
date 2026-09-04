@@ -10644,11 +10644,169 @@ IBTECH 282, Ritech 215.
 - **Não desliga o agente da empresa inteira.** Esse ON/OFF existe, mas no painel
   do próprio agente (`ativo`, em `lib/types.ts`) — não há rota do CRM para ele, e
   ligá-lo daqui exigiria mexer no repositório do agente e um deploy na Vercel.
-- **Não sobrevive ao `ticket.returned`.** Se o atendimento for devolvido para a
-  fila — inclusive pelo job automático das 3 h
-  (`DespausarAgenteInativoService`) —, o agente **retoma**, porque é isso que
-  aquele evento quer dizer. Uma pausa por coluna que precise durar depende de o
-  card ficar onde está.
+- **Não sobrevive ao `ticket.returned`** — *a menos que a coluna trave.* Se o
+  atendimento for devolvido para a fila (inclusive pelo job das 3 h,
+  `DespausarAgenteInativoService`), o agente **retoma**, porque é isso que
+  aquele evento quer dizer.
+
+  > Desde 2026-09-04 há como fazer a pausa durar: marcar a coluna com
+  > **`Tags.manterAgentePausado`** fecha as três portas de retomada enquanto o
+  > card estiver lá. Ver a seção logo abaixo.
+
+## A coluna que mantém o agente pausado (2026-09-04)
+
+Interruptor **"Manter o agente de IA pausado nesta coluna"** em Configurações
+da Coluna › Configurações Gerais, no Kanban. Enquanto o card estiver ali,
+**nada despausa o agente**; só SAIR da coluna o solta.
+
+- Coluna: `Tags.manterAgentePausado` (BOOLEAN, nasce `false`).
+- Régua e saída: `services/TicketServices/AgenteTravadoPelaColunaService.ts`.
+- A guarda: dentro do `DispatchAutomationWebhook`.
+- Tela: `components/ColumnConfigModal`, aba Configurações Gerais.
+
+### São TRÊS portas de retomada, e elas não tinham como ser fechadas
+
+Aceitar um atendimento PAUSA o agente naquele contato. Retomam:
+
+| porta | quem dispara |
+|---|---|
+| `ticket.returned` | devolver para a fila — inclusive o job das 3 h |
+| `ticket.closed` | finalizar o atendimento |
+| `agent.resume` | a ação "Retomar o agente de IA" de uma automação |
+
+Não havia como fechá-las para um lead específico. Um card em "Negociação" ou
+"Financeiro" — etapas em que quem fala é gente — voltava a ter o robô
+respondendo assim que alguém encerrasse o atendimento, ou depois de três horas
+paradas.
+
+A única coluna que já tinha isso era a **Suporte**, cravada pelo NOME dentro do
+`paraFilaDeSuporte`. Isto é a mesma ideia virada em configuração, coluna a
+coluna.
+
+### A guarda mora no `DispatchAutomationWebhook`, e isso é o desenho
+
+Os três eventos saem por lá — é o gargalo único de tudo que fala com o agente.
+Conferindo ali, nenhum caminho escapa, **inclusive os que ainda não existem**:
+um evento de retomada novo nasce coberto. Espalhada pelos três chamadores, a
+régua divergiria — um respeitaria a trava e o outro não, e o sintoma seria "às
+vezes o robô volta sozinho".
+
+Ela devolve `{ despachado, bloqueadoPelaColuna }`, e o segundo campo não é
+enfeite: a gaveta de execuções precisa distinguir **"não havia agente
+configurado"** de **"a coluna segura o agente"**. São diagnósticos opostos — um
+pede que alguém cadastre o webhook, o outro é a configuração funcionando como
+foi pedida —, e quem abre a gaveta está atrás de "por que o robô não voltou?".
+
+**Os eventos que PAUSAM continuam passando.** Numa coluna cuja regra é "fique
+pausado", pausar é o comportamento desejado; bloqueá-los deixaria o agente
+falando justamente ali.
+
+### Só SAIR da coluna solta o robô
+
+A saída é o gatilho, e é ela que impede a trava de virar armadilha: sem uma
+porta de saída, um card esquecido numa coluna dessas ficaria com a IA muda para
+sempre e ninguém ligaria o sintoma à coluna.
+
+`retomarAgenteAoSairDaColuna` é chamada pelos **dois** caminhos que tiram o card
+de uma coluna — a troca (`SetTicketKanbanColumnService`, por onde passam o
+arrastar, a API externa e a ação `move_column`) e a saída do funil
+(`SetTicketStageService` com `tagId` nulo, o único que não passa pelo primeiro).
+
+- **DEPOIS de o vínculo novo estar gravado**, e a ordem é o ponto: o
+  `agent.resume` passa pela mesma guarda, que consulta a coluna ATUAL do card.
+  Disparado antes, ele veria a coluna travada e **engoliria a própria
+  retomada**. Tem teste que afirma a ordem.
+- **Travada → travada não solta nada.** Duas etapas humanas em sequência;
+  soltar no meio poria o robô a responder entre "Negociação" e "Financeiro".
+- **O nome da coluna de DESTINO vai como `toStep`.** É por ele que o agente
+  reconhece o motivo da pausa e importa a fala do atendente antes de voltar a
+  falar — sem isso o robô reassume a negociação sem saber que preço foi dado (o
+  caso Wellington/carlos, 13/08).
+
+### O job de despausa PULA esses atendimentos
+
+Não bastava deixar o `ticket.returned` ser engolido na frente: devolver mexe no
+atendimento de verdade — o status vai para `pending` e o dono some. O card
+cairia na FixIA **sem gente e sem robô**, órfão dos dois lados, que é pior do
+que o problema que aquele job existe para resolver.
+
+A consulta é em LOTE, como a de `MAX(createdAt)` que ele já faz: são até 200
+candidatos por rodada, de dez em dez minutos.
+
+**Falhar ao conferir ADIA a rodada inteira** — o inverso do "na dúvida siga" do
+resto do sistema, e de propósito: seguir aqui significa acordar o robô numa
+fila humana, e adiar custa dez minutos. O preço dos dois erros não é o mesmo.
+
+### Detalhes que não são preferência
+
+- **`agenteTravadoPelaColuna` responde NÃO na dúvida.** Ela roda no caminho de
+  eventos, que é best-effort. Respondendo "travado" numa falha de banco, uma
+  instabilidade engoliria um `ticket.closed` e o contato ficaria pausado sem
+  ninguém ter configurado nada — o defeito mais difícil de diagnosticar que
+  esta função poderia produzir. É a régua oposta à do job, e cada uma erra para
+  o lado barato do seu caminho.
+- **`retomarAgenteAoSairDaColuna` NUNCA rejeita**, e a garantia mora nela, não
+  em quem chama. Os dois chamadores a disparam sem `await` — falar com o agente
+  não pode segurar o arrastar do card —, e no Node uma promessa flutuante que
+  rejeita **derruba o processo**. Deixar o `catch` para cada chamador é a
+  obrigação que o terceiro esquece; foi o teste que pegou isto.
+- **O `include` da consulta é `required: true`.** Sem ele o JOIN vira LEFT e a
+  consulta devolve TODOS os tickets — ou seja, o sistema inteiro travado de uma
+  vez, calado. Tem teste com esse nome.
+- **O id volta do driver como string às vezes**, e o `Set` é montado com
+  `Number(...)`: um conjunto de strings não casaria com o `has(9)` de quem
+  pergunta, e a trava simplesmente não valeria.
+- **A coluna NÃO é regravada quando o campo não vem no corpo** (`undefined` não
+  mexe). A tela de Etiquetas e o seletor de etapa salvam pela mesma rota e não
+  conhecem este campo: sem a guarda, editar o nome ou a cor destravaria a
+  coluna em silêncio.
+- **A conversão é por lista de valores verdadeiros, não `Boolean(...)`**:
+  `Boolean("false")` é `true`, e um cliente que mandasse a string travaria a
+  coluna justamente ao tentar destravá-la.
+- **O modal recebe a tag INTEIRA** (`{ ...tag }`), e não `{id, name, color}`
+  escolhidos a dedo. Enquanto foi assim, qualquer configuração nova da coluna
+  nasceria desligada no modal — e o Salvar a gravaria desligada, desfazendo o
+  que alguém tinha ligado.
+- **Coluna nova nasce destravada, e a duplicada também.** Herdar a trava numa
+  cópia seria o tipo de efeito que ninguém procura ao clicar em "duplicar".
+- **Não marque a coluna Suporte.** Ela já tem a trava própria na ENTRADA
+  (`paraFilaDeSuporte`), e o `RemoverEtiquetaDeSuporteService` tira a etiqueta
+  dela ao aceitar, devolver e finalizar — ou seja, o card sairia da coluna por
+  um caminho que não passa pela retomada, e o agente ficaria pausado sem coluna
+  nenhuma para alguém arrastar e destravar.
+
+### O que ela NÃO faz
+
+**Não pausa o agente** — só impede que ele seja retomado. Um lead que chegue à
+coluna com o agente ainda ativo continua sendo respondido por ele. Quem pausa é
+a ação **"Pausar o agente de IA"** da aba Automações, na mesma coluna; duas
+configurações para a mesma coisa é o que este projeto evita em toda parte.
+
+A expectativa natural é a errada, e por isso a tela **escreve isso embaixo do
+interruptor** em vez de deixar a descoberta para o primeiro chamado.
+
+32 testes novos: 15 em
+`TicketServices/__tests__/AgenteTravadoPelaColunaService.spec.ts`, 5 em
+`SetTicketKanbanColumnService.travaDoAgente.spec.ts`, 9 acrescentados ao
+`DispatchAutomationWebhook.spec.ts` e 3 ao
+`DespausarAgenteInativoService.spec.ts`.
+
+Schema provado contra a produção em transação revertida antes do deploy
+(2026-09-04): a coluna criada como `boolean NOT NULL DEFAULT false`, as **189**
+colunas de Kanban da base nascendo destravadas, e a consulta do serviço
+devolvendo **os 68 cards da coluna travada e nenhum dos 71 da livre** — as duas
+são da mesma empresa e do mesmo quadro (Ritech: "Proposta enviada" contra
+"Fechado"). O escopo por empresa deu **0** e a coluna não sobreviveu ao
+`ROLLBACK`.
+
+**O mesmo ensaio mediu o preço do `required: false`**: com `LEFT JOIN` a
+consulta devolve **148** — todos os cards das duas colunas —, ou seja, o quadro
+inteiro travado de uma vez e calado. É por isso que existe teste afirmando o
+`required: true`.
+
+Custo: **3,0 ms** com `TicketTags` inteira em memória (17.887 linhas). São dois
+`Seq Scan` naquela tabela, que não tem índice em `ticketId` — irrelevante neste
+tamanho, e vale saber antes de estranhar o plano.
 
 
 

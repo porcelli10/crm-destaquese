@@ -27,6 +27,10 @@ jest.mock("../../../models/Message", () => ({
   __esModule: true,
   default: { findAll: jest.fn() }
 }));
+jest.mock("../AgenteTravadoPelaColunaService", () => ({
+  __esModule: true,
+  ticketsComAgenteTravado: jest.fn(async () => new Set())
+}));
 jest.mock("../../../utils/logger", () => ({
   logger: { info: jest.fn(), warn: jest.fn(), error: jest.fn() }
 }));
@@ -42,12 +46,14 @@ import UpdateTicketService from "../UpdateTicketService";
 import ListSettingsServiceOne from "../../SettingServices/ListSettingsServiceOne";
 import Ticket from "../../../models/Ticket";
 import Message from "../../../models/Message";
+import { ticketsComAgenteTravado } from "../AgenteTravadoPelaColunaService";
 
 const atualizar = UpdateTicketService as unknown as jest.Mock;
 const lerSetting = ListSettingsServiceOne as unknown as jest.Mock;
 const buscarTickets = Ticket.findAll as unknown as jest.Mock;
 const gravarTicket = Ticket.update as unknown as jest.Mock;
 const buscarMensagens = Message.findAll as unknown as jest.Mock;
+const buscarTravados = ticketsComAgenteTravado as unknown as jest.Mock;
 
 /** As duas chaves respondidas de uma vez, na ordem em que o serviço as lê. */
 const configurar = ({
@@ -79,6 +85,7 @@ describe("DespausarAgenteInativoService", () => {
     buscarMensagens.mockResolvedValue([]);
     gravarTicket.mockResolvedValue([1]);
     atualizar.mockResolvedValue({ ticket: { status: "pending" } });
+    buscarTravados.mockResolvedValue(new Set());
   });
 
   describe("o contador de não lidas", () => {
@@ -355,5 +362,60 @@ describe("DespausarAgenteInativoService", () => {
 
     expect(buscarMensagens).not.toHaveBeenCalled();
     expect(resumo.devolvidos).toBe(0);
+  });
+
+  /*
+   * A coluna marcada com `manterAgentePausado`.
+   *
+   * Aqui não basta deixar o `ticket.returned` ser engolido lá na frente:
+   * devolver mexe no atendimento de verdade — o status vai para `pending` e o
+   * dono some. O card cairia na FixIA sem gente E sem robô, órfão dos dois
+   * lados, que é pior do que o problema que este job existe para resolver.
+   */
+  describe("a coluna que mantém o agente pausado", () => {
+    it("não devolve o card que está numa coluna travada", async () => {
+      configurar();
+      buscarTickets.mockResolvedValue(tickets(101, 102));
+      buscarTravados.mockResolvedValue(new Set([102]));
+
+      const resumo = await DespausarAgenteInativoService(9);
+
+      expect(atualizar).toHaveBeenCalledTimes(1);
+      expect(atualizar.mock.calls[0][0].ticketId).toBe(101);
+      expect(resumo.devolvidos).toBe(1);
+      expect(resumo.travadosPelaColuna).toBe(1);
+    });
+
+    it("pergunta em LOTE, só pelos que sobraram do filtro de mensagem", async () => {
+      // Uma consulta por ticket seriam 200 idas ao banco a cada dez minutos,
+      // para sempre. E perguntar pelos descartados é trabalho sem uso.
+      configurar();
+      buscarTickets.mockResolvedValue(tickets(101, 102, 103));
+      buscarMensagens.mockResolvedValue([{ ticketId: 102, ultima: new Date() }]);
+
+      await DespausarAgenteInativoService(9);
+
+      expect(buscarTravados).toHaveBeenCalledTimes(1);
+      expect(buscarTravados).toHaveBeenCalledWith(9, [101, 103]);
+    });
+
+    it("falha ao conferir as colunas ADIA a rodada inteira", async () => {
+      /*
+       * O inverso do "na dúvida siga" do resto do sistema, e de propósito:
+       * seguir aqui significa acordar o robô numa fila humana, e adiar custa
+       * dez minutos até a rodada seguinte. O preço dos dois erros não é o
+       * mesmo.
+       */
+      configurar();
+      buscarTickets.mockResolvedValue(tickets(101, 102));
+      buscarTravados.mockRejectedValue(new Error("banco fora"));
+
+      const resumo = await DespausarAgenteInativoService(9);
+
+      expect(atualizar).not.toHaveBeenCalled();
+      expect(resumo.devolvidos).toBe(0);
+      expect(resumo.falhas).toBe(0);
+      expect(resumo.adiados).toBe(2);
+    });
   });
 });

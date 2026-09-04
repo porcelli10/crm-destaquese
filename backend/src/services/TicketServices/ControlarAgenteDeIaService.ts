@@ -138,7 +138,7 @@ const ControlarAgenteDeIaService = async ({
       return { despachado: false, motivo: "nenhum agente configurado nesta conexão" };
     }
 
-    await DispatchAutomationWebhook(
+    const envio = await DispatchAutomationWebhook(
       companyId,
       {
         event: EVENTO_POR_ACAO[acao],
@@ -151,6 +151,23 @@ const ControlarAgenteDeIaService = async ({
       },
       ticket.whatsappId
     );
+
+    /*
+     * A coluna segurou a retomada — e a gaveta de execuções precisa dizer
+     * ISSO, não "nenhum agente configurado". São diagnósticos opostos: um pede
+     * que alguém cadastre o webhook, o outro é a configuração funcionando
+     * exatamente como foi pedida. Quem abre a gaveta está atrás de "por que o
+     * robô não voltou?", e a resposta errada manda procurar no lugar errado.
+     */
+    if (envio?.bloqueadoPelaColuna) {
+      logger.info(
+        `[agenteIA] ${acao} segurado pela coluna — ticket ${ticketId}, empresa ${companyId} — ${origem}`
+      );
+      return {
+        despachado: false,
+        motivo: "a coluna mantém o agente pausado"
+      };
+    }
 
     logger.info(
       `[agenteIA] ${acao} despachado (${EVENTO_POR_ACAO[acao]}) para ${destinos.length} destino(s) ` +

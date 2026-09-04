@@ -9,6 +9,8 @@ import TextField from "@material-ui/core/TextField";
 import Tabs from "@material-ui/core/Tabs";
 import Tab from "@material-ui/core/Tab";
 import Typography from "@material-ui/core/Typography";
+import Switch from "@material-ui/core/Switch";
+import FormControlLabel from "@material-ui/core/FormControlLabel";
 
 import { toast } from "react-toastify";
 import api from "../../services/api";
@@ -19,6 +21,7 @@ const ColumnConfigModal = ({ open, onClose, tag, tags = [], onChanged }) => {
   const [tabIndex, setTabIndex] = useState(0);
   const [name, setName] = useState("");
   const [color, setColor] = useState("#682EE3");
+  const [manterAgentePausado, setManterAgentePausado] = useState(false);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -26,6 +29,7 @@ const ColumnConfigModal = ({ open, onClose, tag, tags = [], onChanged }) => {
       setTabIndex(0);
       setName(tag.name || "");
       setColor(tag.color || "#682EE3");
+      setManterAgentePausado(Boolean(tag.manterAgentePausado));
     }
   }, [open, tag]);
 
@@ -36,7 +40,12 @@ const ColumnConfigModal = ({ open, onClose, tag, tags = [], onChanged }) => {
     }
     setSaving(true);
     try {
-      await api.put(`/tags/${tag.id}`, { name: name.trim(), color, kanban: 1 });
+      await api.put(`/tags/${tag.id}`, {
+        name: name.trim(),
+        color,
+        kanban: 1,
+        manterAgentePausado,
+      });
       toast.success("Coluna atualizada!");
       if (onChanged) onChanged();
       onClose();
@@ -97,6 +106,54 @@ const ColumnConfigModal = ({ open, onClose, tag, tags = [], onChanged }) => {
               style={{ width: 100 }}
             />
             <div style={{ marginTop: 16 }}>
+              <FormControlLabel
+                control={
+                  <Switch
+                    checked={manterAgentePausado}
+                    onChange={(e) => setManterAgentePausado(e.target.checked)}
+                    color="primary"
+                  />
+                }
+                label="Manter o agente de IA pausado nesta coluna"
+              />
+              {/*
+                O texto fica À VISTA, e não num tooltip: quem liga isto está
+                decidindo que o robô não volta a falar com aquele cliente nem
+                quando o atendimento for finalizado. Escondido atrás do mouse,
+                o efeito só apareceria semanas depois, como "a IA parou de
+                responder este contato".
+
+                A segunda frase existe porque a expectativa natural está
+                errada: isto IMPEDE a retomada, não pausa. Um lead que chega
+                aqui com o agente ativo continua sendo respondido por ele — e
+                quem marcar a coluna esperando silêncio abriria chamado. Quem
+                pausa é a ação da aba Automações, e é para lá que a frase
+                aponta em vez de duplicar a configuração aqui.
+              */}
+              <Typography
+                variant="body2"
+                color="textSecondary"
+                style={{ marginLeft: 46, marginTop: -4 }}
+              >
+                Enquanto o card estiver aqui, nada despausa o agente — nem
+                devolver para a fila, nem finalizar o atendimento, nem a
+                automação "Retomar o agente de IA", nem a despausa por
+                inatividade. Ele volta a responder quando o card sair desta
+                coluna.
+              </Typography>
+              <Typography
+                variant="body2"
+                color="textSecondary"
+                style={{ marginLeft: 46, marginTop: 8 }}
+              >
+                Isto não pausa o agente por si só: se ele ainda estiver ativo
+                no atendimento, continua respondendo. Para calá-lo ao entrar na
+                coluna, use a ação <strong>Pausar o agente de IA</strong> na aba
+                Automações.
+              </Typography>
+            </div>
+
+            <div style={{ marginTop: 24 }}>
               <Button color="secondary" onClick={handleDeleteColumn}>
                 Excluir coluna
               </Button>

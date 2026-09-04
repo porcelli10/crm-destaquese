@@ -8,6 +8,7 @@ import SendTicketGoogleConversionService from "../GoogleAdsServices/SendTicketGo
 import RegistrarEventoDoTicketService from "../TicketEventServices/RegistrarEventoDoTicketService";
 import NotificarSuporteService from "./NotificarSuporteService";
 import UpdateTicketService from "./UpdateTicketService";
+import { retomarAgenteAoSairDaColuna } from "./AgenteTravadoPelaColunaService";
 import { NOME_DA_ETIQUETA_DE_SUPORTE } from "../../helpers/etiquetaDeSuporte";
 import { logger } from "../../utils/logger";
 
@@ -191,6 +192,30 @@ const SetTicketKanbanColumnService = async ({
         }
       }
     }
+
+    /*
+     * SAIU de uma coluna que segurava o agente: solta o robô.
+     *
+     * A trava (`Tags.manterAgentePausado`) impede as três portas de retomada
+     * — devolver para a fila, finalizar e a ação "Retomar o agente de IA".
+     * Sem uma porta de SAÍDA, um card esquecido numa coluna dessas ficaria com
+     * a IA muda para sempre, e ninguém ligaria uma coisa à outra.
+     *
+     * Vai DEPOIS de o vínculo novo estar gravado, e a ordem é o ponto: o
+     * `agent.resume` passa pela mesma guarda no `DispatchAutomationWebhook`,
+     * que consulta a coluna ATUAL do card. Disparado antes, ele veria a coluna
+     * travada e engoliria a própria retomada.
+     *
+     * Sem `await`: falar com o agente não pode segurar o arrastar do card, e o
+     * serviço por baixo nunca lança. Mesmo tratamento do
+     * `NotificarSuporteService` logo acima.
+     */
+    retomarAgenteAoSairDaColuna({
+      ticketId,
+      companyId,
+      colunaAnterior: columns.find(c => c.id === anterior?.tagId) ?? null,
+      colunaDestino: colunaDestino ?? null
+    });
   }
 
   // Atualiza Kanban e lista de atendimentos em tempo real.

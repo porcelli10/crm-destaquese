@@ -67,6 +67,28 @@ class Tag extends Model<Tag> {
 
   @BelongsTo(() => Pipeline, "pipelineId")
   pipeline: Pipeline;
+
+  /**
+   * Card nesta coluna NÃO despausa o agente de IA, de forma nenhuma — só ao
+   * sair dela.
+   *
+   * Enquanto o card estiver aqui, os três caminhos que retomam o agente ficam
+   * suprimidos: `ticket.returned` (devolver para a fila), `ticket.closed`
+   * (finalizar) e a ação "Retomar o agente de IA" de uma automação. O job que
+   * despausa por inatividade também pula estes atendimentos.
+   *
+   * É a generalização do que a coluna **Suporte** já fazia cravado pelo nome
+   * (`paraFilaDeSuporte`): mandar para lá é pedir uma PESSOA, e acordar o robô
+   * para responder por cima de uma fila humana é o oposto do pedido. Serve a
+   * qualquer coluna de atendimento humano — "Negociação", "Financeiro",
+   * "Aguardando técnico".
+   *
+   * Só faz sentido em coluna de Kanban; etiqueta comum de contato fica `false`
+   * e ninguém pergunta por ela.
+   */
+  @Default(false)
+  @Column
+  manterAgentePausado: boolean;
 }
 
 export default Tag;

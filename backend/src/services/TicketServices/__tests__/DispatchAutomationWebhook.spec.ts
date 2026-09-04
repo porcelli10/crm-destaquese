@@ -1,6 +1,7 @@
 import axios from "axios";
 import DispatchAutomationWebhook from "../DispatchAutomationWebhook";
 import { webhooksParaAConexao } from "../../AutomationWebhookServices/ListAutomationWebhooksService";
+import { agenteTravadoPelaColuna } from "../AgenteTravadoPelaColunaService";
 
 jest.mock("axios", () => ({ post: jest.fn() }));
 jest.mock("../../AutomationWebhookServices/ListAutomationWebhooksService", () => ({
@@ -9,12 +10,24 @@ jest.mock("../../AutomationWebhookServices/ListAutomationWebhooksService", () =>
   webhooksParaAConexao: jest.fn()
 }));
 jest.mock("@sentry/node", () => ({ captureException: jest.fn() }));
+/*
+ * A LISTA de eventos que retomam o agente vem do módulo de verdade: ela é a
+ * régua sob teste, e um Set inventado aqui faria a suíte concordar consigo
+ * mesma enquanto o código bloqueasse os eventos errados. Só a ida ao banco é
+ * mockada.
+ */
+jest.mock("../AgenteTravadoPelaColunaService", () => ({
+  __esModule: true,
+  ...jest.requireActual("../AgenteTravadoPelaColunaService"),
+  agenteTravadoPelaColuna: jest.fn(async () => false)
+}));
 jest.mock("../../../utils/logger", () => ({
   logger: { info: jest.fn(), warn: jest.fn(), error: jest.fn() }
 }));
 
 const post = axios.post as jest.Mock;
 const destinos = webhooksParaAConexao as jest.Mock;
+const travado = agenteTravadoPelaColuna as jest.Mock;
 
 const AGENTE_VAREJO = "https://agente.vercel.app/api/crm/ritech-varejo/evento?secret=a";
 const AGENTE_ATACADO = "https://agente.vercel.app/api/crm/ritech/evento?secret=a";
@@ -24,7 +37,9 @@ const EVENTO = { event: "ticket.accepted", ticketId: 1 };
 beforeEach(() => {
   post.mockReset();
   destinos.mockReset();
+  travado.mockReset();
   post.mockResolvedValue({ status: 200 });
+  travado.mockResolvedValue(false);
 });
 
 describe("DispatchAutomationWebhook", () => {
@@ -73,7 +88,7 @@ describe("DispatchAutomationWebhook", () => {
 
     await expect(
       DispatchAutomationWebhook(21, EVENTO, 33)
-    ).resolves.toBeUndefined();
+    ).resolves.toEqual({ despachado: true });
 
     expect(post).toHaveBeenCalledTimes(2);
     expect(post.mock.calls.map(c => c[0])).toContain(AGENTE_ATACADO);
@@ -120,7 +135,78 @@ describe("DispatchAutomationWebhook", () => {
     destinos.mockRejectedValue(new Error("banco fora"));
     await expect(
       DispatchAutomationWebhook(21, EVENTO, 33)
-    ).resolves.toBeUndefined();
+    ).resolves.toEqual({ despachado: false });
     expect(post).not.toHaveBeenCalled();
+  });
+});
+
+/*
+ * A coluna do Kanban marcada com `manterAgentePausado` fecha as três portas
+ * que retomam o agente de IA. A guarda mora aqui porque este é o gargalo único
+ * de tudo que fala com o agente — o que estes testes protegem é justamente
+ * isso: que ela alcance os três eventos e nenhum outro.
+ */
+describe("DispatchAutomationWebhook — a coluna que mantém o agente pausado", () => {
+  beforeEach(() => {
+    destinos.mockResolvedValue([{ url: AGENTE_VAREJO, whatsappId: 33 }]);
+  });
+
+  it.each(["ticket.returned", "ticket.closed", "agent.resume"])(
+    "segura o %s quando o card está numa coluna travada",
+    async event => {
+      travado.mockResolvedValue(true);
+
+      const r = await DispatchAutomationWebhook(21, { event, ticketId: 7 }, 33);
+
+      expect(travado).toHaveBeenCalledWith(21, 7);
+      expect(post).not.toHaveBeenCalled();
+      expect(r).toEqual({ despachado: false, bloqueadoPelaColuna: true });
+    }
+  );
+
+  it.each(["ticket.accepted", "ticket.assigned", "agent.pause"])(
+    "deixa o %s passar mesmo com a coluna travada — pausar é o que ela quer",
+    async event => {
+      travado.mockResolvedValue(true);
+
+      const r = await DispatchAutomationWebhook(21, { event, ticketId: 7 }, 33);
+
+      expect(travado).not.toHaveBeenCalled();
+      expect(post).toHaveBeenCalledTimes(1);
+      expect(r).toEqual({ despachado: true });
+    }
+  );
+
+  it("coluna destravada não segura nada", async () => {
+    travado.mockResolvedValue(false);
+
+    const r = await DispatchAutomationWebhook(
+      21,
+      { event: "ticket.closed", ticketId: 7 },
+      33
+    );
+
+    expect(post).toHaveBeenCalledTimes(1);
+    expect(r).toEqual({ despachado: true });
+  });
+
+  it("message.received NÃO paga a consulta — é o evento mais frequente do sistema", async () => {
+    await DispatchAutomationWebhook(
+      21,
+      { event: "message.received", ticketId: 7 },
+      33
+    );
+
+    expect(travado).not.toHaveBeenCalled();
+    expect(post).toHaveBeenCalledTimes(1);
+  });
+
+  it("evento de retomada SEM ticketId não consulta e não é segurado", async () => {
+    // Sem saber de qual atendimento se trata não há coluna a conferir, e
+    // segurar por precaução calaria o agente sem motivo nenhum.
+    await DispatchAutomationWebhook(21, { event: "ticket.closed" }, 33);
+
+    expect(travado).not.toHaveBeenCalled();
+    expect(post).toHaveBeenCalledTimes(1);
   });
 });

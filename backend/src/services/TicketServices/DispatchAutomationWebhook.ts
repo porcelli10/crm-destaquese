@@ -3,6 +3,10 @@ import * as Sentry from "@sentry/node";
 import { logger } from "../../utils/logger";
 import { webhooksParaAConexao } from "../AutomationWebhookServices/ListAutomationWebhooksService";
 import { ocultarSegredo } from "../../helpers/urlDoAgente";
+import {
+  EVENTOS_QUE_RETOMAM_O_AGENTE,
+  agenteTravadoPelaColuna
+} from "./AgenteTravadoPelaColunaService";
 
 /**
  * Envia (best-effort) um evento para os "Webhooks de automação (IA)" da
@@ -41,16 +45,61 @@ import { ocultarSegredo } from "../../helpers/urlDoAgente";
  *   pode abortar os outros, e "falhou" sem dizer qual é inútil quando há mais
  *   de um.
  *
+ * ## A coluna que segura o agente pausado
+ *
+ * Um evento que RETOMARIA o agente (`ticket.returned`, `ticket.closed`,
+ * `agent.resume`) é engolido enquanto o card estiver numa coluna do Kanban
+ * marcada com `manterAgentePausado`. A guarda mora AQUI, e não nos três
+ * chamadores, porque este é o gargalo único de tudo que fala com o agente:
+ * nenhum caminho escapa, inclusive os que ainda não existem. Espalhada, ela
+ * divergiria — um caminho respeitaria a trava e o outro não, e o sintoma seria
+ * "às vezes o robô volta sozinho".
+ *
+ * O evento que PAUSA continua passando: numa coluna cuja regra é "fique
+ * pausado", pausar é o comportamento desejado.
+ *
  * Nunca lança: qualquer erro é logado e engolido para não afetar o fluxo.
  */
+
+interface Resultado {
+  /** O evento chegou a ser enviado a algum destino? */
+  despachado: boolean;
+  /**
+   * Foi a trava da coluna que o segurou.
+   *
+   * Existe para quem PRECISA contar isso de volta: a ação "Retomar o agente de
+   * IA" de uma automação escreve o motivo na gaveta de execuções, e sem
+   * distinguir "não havia destino" de "a coluna segura" o registro diria a
+   * coisa errada para quem abre a gaveta justamente para entender por que o
+   * robô não voltou.
+   */
+  bloqueadoPelaColuna?: boolean;
+}
+
 const DispatchAutomationWebhook = async (
   companyId: number,
   payload: Record<string, any>,
   whatsappId?: number | null
-): Promise<void> => {
+): Promise<Resultado> => {
   try {
+    /*
+     * Só os eventos de retomada pagam esta consulta, e só quando o payload diz
+     * de qual atendimento se trata. O `message.received` é o evento mais
+     * frequente do sistema e não encosta nela.
+     */
+    const ticketId = Number(payload?.ticketId);
+    if (EVENTOS_QUE_RETOMAM_O_AGENTE.has(payload?.event) && ticketId) {
+      if (await agenteTravadoPelaColuna(companyId, ticketId)) {
+        logger.info(
+          `Automation webhook SEGURADO (${payload?.event}, company ${companyId}, ` +
+            `ticket ${ticketId}): o card está numa coluna que mantém o agente pausado`
+        );
+        return { despachado: false, bloqueadoPelaColuna: true };
+      }
+    }
+
     const destinos = await webhooksParaAConexao(companyId, whatsappId);
-    if (!destinos.length) return;
+    if (!destinos.length) return { despachado: false };
 
     await Promise.all(
       destinos.map(async destino => {
@@ -75,6 +124,8 @@ const DispatchAutomationWebhook = async (
         }
       })
     );
+
+    return { despachado: true };
   } catch (err: any) {
     // Sobra o que acontecer ANTES dos envios (a consulta): o erro de cada POST
     // já foi tratado um a um lá dentro.
@@ -84,6 +135,7 @@ const DispatchAutomationWebhook = async (
         err?.message || String(err)
       }`
     );
+    return { despachado: false };
   }
 };
 

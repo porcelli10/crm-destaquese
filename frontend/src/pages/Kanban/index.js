@@ -742,7 +742,16 @@ const Kanban = () => {
   const handleEditColumn = () => {
     const tag = findTag(colMenuLane.id);
     if (tag) {
-      setColumnConfigTag({ id: tag.id, name: tag.name, color: tag.color });
+      /*
+       * A tag INTEIRA, não três campos escolhidos a dedo.
+       *
+       * Enquanto foi `{id, name, color}`, qualquer configuração nova da coluna
+       * nascia desligada no modal — e o Salvar a gravava desligada, desfazendo
+       * o que alguém tinha ligado. É o que aconteceria com
+       * `manterAgentePausado`: o admin travaria a coluna, editaria a cor no dia
+       * seguinte e destravaria sem tocar no interruptor.
+       */
+      setColumnConfigTag({ ...tag });
       setColumnConfigOpen(true);
     }
     setColMenuAnchor(null);

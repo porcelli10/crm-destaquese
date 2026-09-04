@@ -11,7 +11,13 @@ interface TagData {
   kanban?: number;
   /** Mover a coluna para outro funil. */
   pipelineId?: number | null;
+  /** Card nesta coluna não despausa o agente de IA — só ao sair dela. */
+  manterAgentePausado?: boolean | string | number;
 }
+
+/** Verdadeiro só para os valores que uma pessoa escreveria como "sim". */
+const ehVerdadeiro = (valor: any): boolean =>
+  valor === true || valor === 1 || valor === "true" || valor === "1";
 
 interface Request {
   tagData: TagData;
@@ -30,7 +36,7 @@ const UpdateUserService = async ({
     name: Yup.string().min(3)
   });
 
-  const { name, color, kanban, pipelineId } = tagData;
+  const { name, color, kanban, pipelineId, manterAgentePausado } = tagData;
 
   try {
     await schema.validate({ name });
@@ -45,7 +51,20 @@ const UpdateUserService = async ({
     // `undefined` não mexe no funil da coluna — é o que faz a tela antiga de
     // etiquetas, que não conhece funil, continuar salvando sem desmontar o
     // quadro de quem já tinha um.
-    ...(pipelineId === undefined ? {} : { pipelineId })
+    ...(pipelineId === undefined ? {} : { pipelineId }),
+    /*
+     * Mesma regra, e aqui ela é mais necessária: a tela de Etiquetas e o
+     * seletor de etapa também salvam por esta rota e não conhecem este campo.
+     * Sem a guarda, qualquer edição de nome ou cor destravaria a coluna em
+     * silêncio, e o agente voltaria a falar num funil de atendimento humano.
+     *
+     * A conversão é por lista de valores VERDADEIROS, não `Boolean(...)`: o
+     * corpo vem de JSON e `Boolean("false")` é `true` — um cliente que
+     * mandasse a string travaria a coluna justamente ao tentar destravá-la.
+     */
+    ...(manterAgentePausado === undefined
+      ? {}
+      : { manterAgentePausado: ehVerdadeiro(manterAgentePausado) })
   } as any);
 
   await tag.reload();
