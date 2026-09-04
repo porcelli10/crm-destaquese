@@ -75,6 +75,8 @@ export interface TicketsReportRequest {
   answeredVia?: any;
   status?: string;
   pageNumber?: string;
+  /** Linhas por página, escolhido na tela. Ver `tamanhoDaPagina`. */
+  pageSize?: string | number;
 }
 
 export interface TicketsReportRow {
@@ -110,11 +112,34 @@ export interface TicketsReportResponse {
   tickets: TicketsReportRow[];
   count: number;
   hasMore: boolean;
+  pageSize: number;
+  /** Nulos a partir da segunda página — ver o comentário no serviço. */
   summary: any;
   charts: any;
 }
 
-const PAGE_SIZE = 30;
+/** Padrão histórico da tela. Mexer aqui muda o que quem não escolhe recebe. */
+export const PAGE_SIZE = 30;
+
+/**
+ * Teto de linhas por página.
+ *
+ * 100 e não "o que a tela pedir": o número vem da query string, e um
+ * `pageSize=999999` faria o servidor montar todos os atendimentos do período
+ * num JSON só — são 1.493 numa consulta comum da IBTECH, e a base inteira
+ * dela tem 6.522. A tela oferece 30, 50 e 100.
+ *
+ * Mesmo vocabulário da tela de Estoque, que trocou rolagem por páginas em
+ * 19/08 — e pela mesma razão: o rodapé precisa dizer "1–30 de 1.493", e uma
+ * lista que só cresce não sabe onde está.
+ */
+export const PAGINA_MAXIMA = 100;
+
+const tamanhoDaPagina = (pageSize?: string | number): number => {
+  const n = Number(pageSize);
+  if (!Number.isFinite(n) || n < 1) return PAGE_SIZE;
+  return Math.min(Math.floor(n), PAGINA_MAXIMA);
+};
 
 const STATUSES = ["open", "pending", "closed"];
 
@@ -767,9 +792,33 @@ const TicketsReportService = async (
 ): Promise<TicketsReportResponse> => {
   const where = buildWhere(params);
   const pageNumber = Math.max(1, Number(params.pageNumber) || 1);
-  const offset = PAGE_SIZE * (pageNumber - 1);
+  const porPagina = tamanhoDaPagina(params.pageSize);
+  const offset = porPagina * (pageNumber - 1);
 
-  const { summary, charts } = await resumoDoRelatorio(params);
+  /*
+   * SÓ A PRIMEIRA PÁGINA paga o resumo e os gráficos.
+   *
+   * Eles descrevem o PERÍODO inteiro, não a página: virar a página não muda
+   * um número deles. E eles são a parte cara — medido na produção em
+   * 2026-09-04, na IBTECH em agosto (1.940 atendimentos), a resposta levava
+   * **2,4 s em qualquer página**. Com rolagem infinita isso passava
+   * despercebido, porque a pessoa rola; com páginas ela clica e espera.
+   *
+   * A partir da segunda, sobra o `count` — que a paginação precisa para
+   * saber onde está — e ele sai de uma contagem simples sobre o MESMO
+   * `where`, a mesma cláusula que o `findAll` logo abaixo usa. Duas réguas
+   * de contagem divergiriam, e o rodapé diria "de 1.940" numa lista de
+   * outro tamanho.
+   */
+  const primeiraPagina = pageNumber === 1;
+
+  const { summary, charts } = primeiraPagina
+    ? await resumoDoRelatorio(params)
+    : { summary: null, charts: null };
+
+  const total = primeiraPagina
+    ? (summary as any).total
+    : await Ticket.count({ where: literal(where) as any });
 
   const tickets = await Ticket.findAll({
     where: literal(where) as any,
@@ -809,7 +858,7 @@ const TicketsReportService = async (
       }
     ],
     order: [["createdAt", "DESC"]],
-    limit: PAGE_SIZE,
+    limit: porPagina,
     offset
   });
 
@@ -927,8 +976,20 @@ const TicketsReportService = async (
 
   return {
     tickets: rows,
-    count: summary.total,
-    hasMore: summary.total > offset + rows.length,
+    count: total,
+    hasMore: total > offset + rows.length,
+    /*
+     * O tamanho que VALEU, não o que foi pedido.
+     *
+     * A tela desenha o seletor com este número: pedindo 999999 e recebendo
+     * 100, anunciar "999999 por página" seria mentir sobre o que está na
+     * tela. Mesma decisão da paginação do Estoque.
+     */
+    pageSize: porPagina,
+    /*
+     * NULOS a partir da segunda página, e a tela PRESERVA os que já tem.
+     * Mandar os antigos daqui seria inventar: o serviço não os calculou.
+     */
     summary,
     charts
   };

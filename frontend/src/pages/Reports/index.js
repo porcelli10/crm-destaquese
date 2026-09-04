@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import { toast } from "react-toastify";
 import moment from "moment";
 
@@ -10,6 +10,8 @@ import TableHead from "@material-ui/core/TableHead";
 import TableRow from "@material-ui/core/TableRow";
 import Button from "@material-ui/core/Button";
 import Typography from "@material-ui/core/Typography";
+import TextField from "@material-ui/core/TextField";
+import MenuItem from "@material-ui/core/MenuItem";
 import { makeStyles } from "@material-ui/core/styles";
 
 import AssessmentOutlinedIcon from "@material-ui/icons/AssessmentOutlined";
@@ -71,6 +73,28 @@ const useStyles = makeStyles((theme) => ({
   mainPaper: {
     padding: theme.spacing(1),
   },
+  /*
+   * O rodapé fica FORA da tabela e dentro do Paper. Dentro, ele seria mais
+   * uma linha e rolaria junto com as 100 de cima — e trocar de página
+   * exigiria rolar até o fim de novo.
+   */
+  rodapeDePaginas: {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    flexWrap: "wrap",
+    gap: theme.spacing(1),
+    padding: theme.spacing(1, 1.5),
+    borderTop: `1px solid ${theme.palette.borda}`,
+  },
+  controlesDePagina: {
+    display: "flex",
+    alignItems: "center",
+    gap: theme.spacing(1),
+  },
+  seletorDeTamanho: {
+    minWidth: 140,
+  },
   contactCell: {
     lineHeight: 1.3,
   },
@@ -102,6 +126,8 @@ const Reports = () => {
   const [draft, setDraft] = useState(defaultFilters);
   const [applied, setApplied] = useState(defaultFilters);
   const [pageNumber, setPageNumber] = useState(1);
+  /** Linhas por página. 30 é o padrão histórico do servidor. */
+  const [pageSize, setPageSize] = useState(30);
   // Clicar em "Aplicar filtros" sem mexer em nada tem que recarregar mesmo
   // assim — é como o usuário atualiza os números do dia.
   const [refreshKey, setRefreshKey] = useState(0);
@@ -110,6 +136,8 @@ const Reports = () => {
   const [summary, setSummary] = useState(null);
   const [charts, setCharts] = useState(null);
   const [hasMore, setHasMore] = useState(false);
+  /** O total do período, para o rodapé saber quantas páginas existem. */
+  const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(false);
 
   const fetchReport = useCallback(async () => {
@@ -131,23 +159,40 @@ const Reports = () => {
           scheduled: applied.scheduled || undefined,
           supportWait: applied.supportWait || undefined,
           pageNumber,
+          pageSize,
         },
       });
 
-      // Página 1 troca a lista; as seguintes empilham (rolagem infinita).
-      setRows((prev) =>
-        pageNumber === 1 ? data.tickets : [...prev, ...data.tickets]
-      );
-      setSummary(data.summary);
-      setCharts(data.charts);
+      /*
+       * A lista é SUBSTITUÍDA, não acumulada.
+       *
+       * Acumular era da rolagem infinita; mantido, a página 2 apareceria
+       * embaixo da 1 e o rodapé contaria 60 linhas como "31–60".
+       */
+      setRows(data.tickets);
+
+      /*
+       * O resumo e os gráficos só vêm na PRIMEIRA página — eles descrevem o
+       * período, não a página, e recalculá-los custava 2,4 s por clique na
+       * IBTECH. A partir da segunda o servidor manda nulo, e a tela preserva
+       * o que já tem: apagá-los faria o topo da página piscar em branco a
+       * cada troca de página.
+       */
+      if (data.summary) setSummary(data.summary);
+      if (data.charts) setCharts(data.charts);
+
       setHasMore(data.hasMore);
+      setTotal(data.count ?? 0);
+      // O servidor devolve o tamanho que VALEU: pedindo 999999 e recebendo
+      // 100, o seletor não pode continuar dizendo 999999.
+      if (data.pageSize) setPageSize(data.pageSize);
     } catch (err) {
       toastError(err);
     } finally {
       setLoading(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [applied, pageNumber, refreshKey]);
+  }, [applied, pageNumber, pageSize, refreshKey]);
 
   useEffect(() => {
     fetchReport();
@@ -176,13 +221,34 @@ const Reports = () => {
     setRefreshKey((prev) => prev + 1);
   };
 
-  const handleScroll = (e) => {
-    if (!hasMore || loading) return;
-    const { scrollTop, scrollHeight, clientHeight } = e.currentTarget;
-    if (scrollHeight - (scrollTop + 100) < clientHeight) {
-      setPageNumber((prev) => prev + 1);
+  /*
+   * Trocar de página ROLA DE VOLTA para o topo da tabela.
+   *
+   * Sem isso, quem clicou em "próxima" no rodapé continuaria no rodapé,
+   * olhando as últimas linhas da página nova — e concluiria que o clique não
+   * fez nada. Quem rola é a página inteira aqui, não a tabela.
+   */
+  const areaDeRolagem = useRef(null);
+
+  const irParaPagina = (pagina) => {
+    setPageNumber(pagina);
+    if (areaDeRolagem.current) {
+      areaDeRolagem.current.scrollTo({ top: 0, behavior: "smooth" });
     }
   };
+
+  /*
+   * As contas do rodapé, derivadas: guardá-las em estado abriria a chance de
+   * ficarem defasadas do que está na tela, que é o defeito clássico de um
+   * rodapé de paginação.
+   *
+   * `rows.length` e não `pageSize` no fim: a última página quase nunca está
+   * cheia, e "1.921–1.950 de 1.940" é o tipo de número que faz o usuário
+   * desconfiar do relatório inteiro.
+   */
+  const totalDePaginas = Math.max(1, Math.ceil(total / pageSize));
+  const inicioDaPagina = total === 0 ? 0 : pageSize * (pageNumber - 1) + 1;
+  const fimDaPagina = pageSize * (pageNumber - 1) + rows.length;
 
   const isFiltered =
     applied.tags.length > 0 ||
@@ -221,7 +287,7 @@ const Reports = () => {
         </MainHeaderButtonsWrapper>
       </MainHeader>
 
-      <div className={classes.scrollArea} onScroll={handleScroll}>
+      <div className={classes.scrollArea} ref={areaDeRolagem}>
         <Filters values={draft} onChange={setDraft} />
 
         <Summary summary={summary} />
@@ -398,17 +464,65 @@ const Reports = () => {
           </TableBody>
         </Table>
 
-        {!loading && rows.length > 0 && (
-          <Typography
-            variant="body2"
-            align="center"
-            className={classes.muted}
-            style={{ padding: 12, fontSize: "0.75rem" }}
-          >
-            {hasMore
-              ? `Mostrando ${rows.length} de ${summary?.total ?? 0} atendimentos — role para carregar mais.`
-              : `${rows.length} de ${summary?.total ?? 0} atendimentos.`}
-          </Typography>
+        {/*
+          O rodapé de páginas.
+
+          Ele fica FORA do <Table> e dentro do Paper: dentro da tabela ele
+          seria mais uma linha e rolaria junto com as 100 de cima.
+
+          Aparece mesmo enquanto carrega — some só quando não há nada. Um
+          rodapé que pisca a cada clique faz o botão fugir do dedo.
+        */}
+        {total > 0 && (
+          <div className={classes.rodapeDePaginas}>
+            <Typography variant="body2" className={classes.muted}>
+              {`${inicioDaPagina}–${fimDaPagina} de ${total.toLocaleString("pt-BR")} atendimentos`}
+            </Typography>
+
+            <div className={classes.controlesDePagina}>
+              <TextField
+                select
+                size="small"
+                variant="outlined"
+                value={pageSize}
+                onChange={(e) => {
+                  // Mudar o tamanho volta para a primeira página: a linha 47
+                  // de 30 em 30 não é a mesma de 100 em 100, e ficar na
+                  // página 2 mostraria um trecho que ninguém pediu.
+                  setPageSize(Number(e.target.value));
+                  irParaPagina(1);
+                }}
+                disabled={loading}
+                className={classes.seletorDeTamanho}
+              >
+                {[30, 50, 100].map((n) => (
+                  <MenuItem key={n} value={n}>
+                    {n} por página
+                  </MenuItem>
+                ))}
+              </TextField>
+
+              <Button
+                size="small"
+                disabled={pageNumber <= 1 || loading}
+                onClick={() => irParaPagina(pageNumber - 1)}
+              >
+                Anterior
+              </Button>
+
+              <Typography variant="body2" className={classes.muted}>
+                {`Página ${pageNumber} de ${totalDePaginas}`}
+              </Typography>
+
+              <Button
+                size="small"
+                disabled={!hasMore || loading}
+                onClick={() => irParaPagina(pageNumber + 1)}
+              >
+                Próxima
+              </Button>
+            </div>
+          </div>
         )}
         </Paper>
       </div>

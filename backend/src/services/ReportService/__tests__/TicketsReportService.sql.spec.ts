@@ -16,7 +16,7 @@ jest.mock("../../../database", () => ({
 
 jest.mock("../../../models/Ticket", () => ({
   __esModule: true,
-  default: { findAll: jest.fn() }
+  default: { findAll: jest.fn(), count: jest.fn() }
 }));
 
 import TicketsReportService from "../TicketsReportService";
@@ -47,6 +47,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   mock(sequelize.query).mockResolvedValue([]);
   mock(Ticket.findAll).mockResolvedValue([]);
+  mock(Ticket.count).mockResolvedValue(0);
 });
 
 const rodar = (params: any = {}) =>
@@ -142,6 +143,78 @@ describe("o filtro por onde respondeu", () => {
     const where = String(mock(Ticket.findAll).mock.calls[0][0].where.val);
     expect(where).toContain(`m_c."origin" = 'user'`);
     expect(where).toContain(GUARDA_DE_ENVIO("m_c", `"Ticket"`));
+  });
+});
+
+/*
+ * A PAGINAÇÃO da tabela.
+ *
+ * A tela trocou rolagem infinita por páginas, e virar a página não pode
+ * pagar os 2,4 s do resumo — ele descreve o PERÍODO, não a página. O que
+ * sobra a partir da segunda é o total, e ele precisa dar o MESMO número do
+ * resumo: divergindo, o rodapé diria "de 1.940" numa lista de outro tamanho.
+ */
+describe("a paginação da tabela", () => {
+  it("a primeira página calcula o resumo; as seguintes, não", async () => {
+    await rodar();
+    const naPrimeira = mock(sequelize.query).mock.calls.length;
+
+    jest.clearAllMocks();
+    mock(sequelize.query).mockResolvedValue([]);
+    mock(Ticket.findAll).mockResolvedValue([]);
+    mock(Ticket.count).mockResolvedValue(0);
+
+    await rodar({ pageNumber: "2" });
+
+    expect(naPrimeira).toBeGreaterThan(0);
+    expect(mock(sequelize.query)).not.toHaveBeenCalled();
+  });
+
+  it("o total da página 2 sai do MESMO `where` da listagem", async () => {
+    /*
+     * A CTE `filtered` do resumo é literalmente
+     * `FROM "Tickets" AS "Ticket" WHERE ${where}`, com o mesmo alias que o
+     * `count` do model usa. Este teste trava a equivalência: se alguém mexer
+     * num dos dois, os números do rodapé passam a discordar do resumo — e
+     * ninguém liga uma coisa à outra olhando a tela.
+     */
+    await rodar({ pageNumber: "2" });
+
+    const doCount = String(mock(Ticket.count).mock.calls[0][0].where.val);
+    const doFindAll = String(mock(Ticket.findAll).mock.calls[0][0].where.val);
+
+    expect(doCount).toBe(doFindAll);
+  });
+
+  it("a primeira página NÃO paga a contagem extra", async () => {
+    // Lá o total já vem do resumo; contar de novo seria uma consulta a mais
+    // para chegar ao mesmo número.
+    await rodar();
+    expect(mock(Ticket.count)).not.toHaveBeenCalled();
+  });
+
+  it("o `pageSize` é limitado, e o servidor devolve o que VALEU", async () => {
+    // O número vem da query string: um `pageSize=999999` faria o servidor
+    // montar todos os atendimentos do período num JSON só.
+    mock(Ticket.findAll).mockResolvedValue([]);
+
+    const r = await rodar({ pageSize: "999999" });
+
+    expect(r.pageSize).toBe(100);
+    expect(mock(Ticket.findAll).mock.calls[0][0].limit).toBe(100);
+  });
+
+  it("`pageSize` inválido cai no padrão de 30", async () => {
+    const r = await rodar({ pageSize: "abc" });
+    expect(r.pageSize).toBe(30);
+  });
+
+  it("o offset acompanha o tamanho escolhido", async () => {
+    // Com 50 por página, a página 3 começa na linha 101 — não na 61, que é
+    // onde o padrão de 30 começaria.
+    await rodar({ pageNumber: "3", pageSize: "50" });
+
+    expect(mock(Ticket.findAll).mock.calls[0][0].offset).toBe(100);
   });
 });
 

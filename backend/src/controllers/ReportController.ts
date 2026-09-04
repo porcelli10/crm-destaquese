@@ -31,7 +31,8 @@ export const tickets = async (
     scheduled,
     supportWait,
     status,
-    pageNumber
+    pageNumber,
+    pageSize
   } = req.query as any;
 
   const report = await TicketsReportService({
@@ -49,7 +50,8 @@ export const tickets = async (
     scheduled,
     supportWait,
     status,
-    pageNumber
+    pageNumber,
+    pageSize
   });
 
   return res.json(report);

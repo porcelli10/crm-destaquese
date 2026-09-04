@@ -1885,6 +1885,45 @@ onde só a tabela rola: com filtros, resumo e três gráficos acima dela, uma
 tabela de altura fixa sobraria uns poucos pixels. O `MainContainer` não foi
 tocado.
 
+### A tabela tem PÁGINAS, e a página 2 não paga o resumo (2026-09-04)
+
+A lista de atendimentos no fim da tela rolava infinito, acumulando
+(`[...prev, ...data.tickets]`). Passou a ter páginas, com o rodapé dizendo
+**"1–30 de 1.940 atendimentos"** e um seletor de **30 / 50 / 100** — o mesmo
+vocabulário da tela de Estoque, que fez a troca em 19/08.
+
+**O motivo de não ser só trocar o rodapé:** medido na produção em 2026-09-04,
+na IBTECH em agosto (1.940 atendimentos), a resposta levava **2,4 s em
+qualquer página** — porque o serviço recalculava resumo e gráficos toda vez.
+Com rolagem infinita isso passava despercebido (a pessoa rola); com páginas ela
+clica e espera.
+
+Resumo e gráficos descrevem o **período**, não a página: virar a página não
+muda um número deles. A partir da segunda o serviço os devolve **nulos**, e a
+tela preserva os que já tem — apagá-los faria o topo piscar em branco a cada
+clique.
+
+- **O total continua vindo do servidor**, de um `Ticket.count` sobre o MESMO
+  `where` da listagem. A CTE `filtered` do resumo é literalmente
+  `FROM "Tickets" AS "Ticket" WHERE ${where}`, com o mesmo alias — os dois
+  números são o mesmo por construção, e há teste que trava isso. Divergindo, o
+  rodapé diria "de 1.940" numa lista de outro tamanho.
+- **`pageSize` tem teto de 100** e o servidor devolve o que VALEU: pedindo
+  999999 e recebendo 100, anunciar 999999 seria mentir sobre o que está na
+  tela.
+- **O fim da faixa usa `rows.length`, não `pageSize`.** A última página quase
+  nunca está cheia, e "1.921–1.950 de 1.940" faz desconfiar do relatório
+  inteiro.
+- **Trocar de página rola de volta ao topo.** Quem clicou em "próxima" está no
+  rodapé; sem isso continuaria lá, olhando as últimas linhas da página nova, e
+  concluiria que o clique não fez nada.
+- **Mudar o tamanho volta para a página 1**: a linha 47 de 30 em 30 não é a
+  mesma de 100 em 100.
+- **O rodapé não some enquanto carrega** — um rodapé que pisca a cada clique
+  faz o botão fugir do dedo.
+
+6 testes em `TicketsReportService.sql.spec.ts`.
+
 ### Celular ou CRM: onde a equipe responde (2026-08-19)
 
 Dois cartões (**Respostas pelo celular** e **Respostas pelo CRM**), um gráfico
