@@ -81,6 +81,20 @@ const useStyles = makeStyles((theme) => ({
   avisoDeCanal: {
     color: theme.palette.tintaSuave,
   },
+  /*
+   * Cada canal ocupa a própria largura, e o checkbox fica no TOPO.
+   *
+   * Com o motivo em duas linhas, o alinhamento central do MUI punha o quadrado
+   * no meio do texto — o que já era o defeito visível no print: o checkbox do
+   * e-mail parecia pertencer à linha de cima.
+   */
+  canalDaLista: {
+    alignItems: "flex-start",
+    marginRight: theme.spacing(3),
+    "& .MuiCheckbox-root": {
+      paddingTop: 4,
+    },
+  },
   painelDoCanal: {
     border: `1px solid ${theme.palette.borda}`,
     borderRadius: 6,
@@ -334,9 +348,16 @@ const CampaignModal = ({
     whatsappId: "",
     contactListId: "",
     tagListId: "Nenhuma",
-    // `list` é o padrão porque é o comportamento de antes — mudar o padrão
-    // mudaria o significado de campanhas já montadas.
-    audienceSource: "list",
+    /*
+     * Campanha NOVA nasce filtrando a base.
+     *
+     * O default da COLUNA continua `list`, e são coisas diferentes: aquele
+     * protege linhas já gravadas, este decide onde a pessoa começa. Como
+     * não há uma única campanha na base, não há comportamento a preservar —
+     * e nascer em `list` faria toda campanha nova começar no caminho que
+     * não funciona: as listas têm 1 contato contra 139.643 na base.
+     */
+    audienceSource: "contacts",
     audienceFilters: {},
     channel: "whatsapp",
     companyId,
@@ -755,6 +776,16 @@ const CampaignModal = ({
                       onResumo={setResumoDoPublico}
                     />
                   </Grid>
+
+                  {/*
+                    A "Lista de Tags" é do caminho ANTIGO: ela gera uma lista
+                    de contatos a partir de uma etiqueta. Com o público por
+                    filtro, ela vira uma segunda forma de filtrar por
+                    etiqueta — e duas configurações para a mesma coisa é o
+                    que este projeto evita em toda parte. Some quando o
+                    público vem da base; continua onde ainda serve.
+                  */}
+                  {values.audienceSource !== "contacts" && (
                   <Grid xs={12} md={4} item>
                     <FormControl
                       variant="outlined"
@@ -785,7 +816,43 @@ const CampaignModal = ({
                       </Field>
                     </FormControl>
                   </Grid>
+                  )}
+
                   <Grid xs={12} md={4} item>
+                    <FormControl
+                      variant="outlined"
+                      margin="dense"
+                      fullWidth
+                      className={classes.formControl}
+                      // Campanha por SMS não sai por conexão nenhuma: o
+                      // provedor é da plataforma. Deixar o campo habilitado
+                      // faria o usuário escolher algo que não é usado.
+                      disabled={values.channel === "sms"}
+                    >
+                      <InputLabel id="whatsapp-selection-label">
+                        {i18n.t("campaigns.dialog.form.whatsapp")}
+                      </InputLabel>
+                      <Field
+                        as={Select}
+                        label={i18n.t("campaigns.dialog.form.whatsapp")}
+                        placeholder={i18n.t("campaigns.dialog.form.whatsapp")}
+                        labelId="whatsapp-selection-label"
+                        id="whatsappId"
+                        name="whatsappId"
+                        error={touched.whatsappId && Boolean(errors.whatsappId)}
+                        disabled={!campaignEditable}
+                      >
+                        <MenuItem value="">Nenhuma</MenuItem>
+                        {whatsapps &&
+                          whatsapps.map((whatsapp) => (
+                            <MenuItem key={whatsapp.id} value={whatsapp.id}>
+                              {whatsapp.name}
+                            </MenuItem>
+                          ))}
+                      </Field>
+                    </FormControl>
+                  </Grid>
+                  <Grid xs={12} item>
                     {/* Canal antes da conexão de propósito: escolher SMS
                         torna a conexão irrelevante, e perguntar primeiro o que
                         depois some é o que confunde. */}
@@ -822,11 +889,33 @@ const CampaignModal = ({
                                   onChange={() => alternarCanal(c.channel)}
                                 />
                               }
+                              /*
+                                O motivo vai numa SEGUNDA linha, menor.
+
+                                Na mesma linha do nome ele fazia o rótulo
+                                quebrar em quatro e o checkbox flutuar no
+                                meio do texto — os três canais viravam um
+                                bloco ilegível. O motivo continua à vista:
+                                "conecte uma conta" e "provedor de teste"
+                                pedem ações diferentes.
+                              */
                               label={
-                                c.disponivel
-                                  ? NOME_DO_CANAL[c.channel]
-                                  : `${NOME_DO_CANAL[c.channel]} — ${c.motivo}`
+                                c.disponivel ? (
+                                  NOME_DO_CANAL[c.channel]
+                                ) : (
+                                  <span>
+                                    {NOME_DO_CANAL[c.channel]}
+                                    <Typography
+                                      variant="caption"
+                                      color="textSecondary"
+                                      display="block"
+                                    >
+                                      {c.motivo}
+                                    </Typography>
+                                  </span>
+                                )
                               }
+                              className={classes.canalDaLista}
                             />
                           );
                         })}
@@ -851,40 +940,6 @@ const CampaignModal = ({
                         />
                       ))}
                     </div>
-                  </Grid>
-                  <Grid xs={12} md={4} item>
-                    <FormControl
-                      variant="outlined"
-                      margin="dense"
-                      fullWidth
-                      className={classes.formControl}
-                      // Campanha por SMS não sai por conexão nenhuma: o
-                      // provedor é da plataforma. Deixar o campo habilitado
-                      // faria o usuário escolher algo que não é usado.
-                      disabled={values.channel === "sms"}
-                    >
-                      <InputLabel id="whatsapp-selection-label">
-                        {i18n.t("campaigns.dialog.form.whatsapp")}
-                      </InputLabel>
-                      <Field
-                        as={Select}
-                        label={i18n.t("campaigns.dialog.form.whatsapp")}
-                        placeholder={i18n.t("campaigns.dialog.form.whatsapp")}
-                        labelId="whatsapp-selection-label"
-                        id="whatsappId"
-                        name="whatsappId"
-                        error={touched.whatsappId && Boolean(errors.whatsappId)}
-                        disabled={!campaignEditable}
-                      >
-                        <MenuItem value="">Nenhuma</MenuItem>
-                        {whatsapps &&
-                          whatsapps.map((whatsapp) => (
-                            <MenuItem key={whatsapp.id} value={whatsapp.id}>
-                              {whatsapp.name}
-                            </MenuItem>
-                          ))}
-                      </Field>
-                    </FormControl>
                   </Grid>
                   <Grid xs={12} md={4} item>
                     <Field
