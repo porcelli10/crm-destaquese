@@ -28,6 +28,7 @@ import {
   resumoDeContatos,
 } from "../../helpers/contatoCompartilhado";
 import { previaDaLocalizacao } from "../../helpers/localizacaoDaMensagem";
+import TicketStageSelect from "../TicketStageSelect";
 
 const CHANNEL_LABEL = {
   iasolution: "iaSolution",
@@ -171,6 +172,31 @@ const CardDetailsModal = ({ open, onClose, ticket, onChanged, onOpenTicket, onCh
           {CHANNEL_LABEL[t.whatsapp?.channel] || t.whatsapp?.channel || "—"}
         </Row>
         <Row label="Status">{t.status || "—"}</Row>
+        {/* Classificar o negócio sem sair do quadro.
+ 
+            É o MESMO controle do cabeçalho do atendimento, e não uma segunda
+            implementação: ele chama `PUT /kanban/tickets/:id/column`, que passa
+            pela via única de trocar de coluna e dispara as automações de
+            entrada e saída — igual a arrastar o card. Escrever a tag na mão
+            aqui deixaria o card em duas colunas, que é o defeito que a ação
+            `move_column` já produziu.
+
+            Fica dentro dos detalhes, e não como um botão a mais no card: o
+            card já tem "Conversar", "Detalhes" e o ícone de ligar disputando a
+            mesma linha, e uma quarta ação faria a mais usada encolher.
+
+            Depois da troca, `loadAll` relê o ticket (as tags mostradas abaixo
+            mudaram) e `notify` manda o quadro recarregar — sem ele o card
+            continuaria desenhado na coluna antiga atrás do modal. */}
+        <Row label="Etapa do funil">
+          <TicketStageSelect
+            ticket={t}
+            onChanged={() => {
+              loadAll();
+              notify();
+            }}
+          />
+        </Row>
         {/* A linha aparece SEMPRE, inclusive quando não há o que enviar: o
             silêncio fazia parecer defeito quando o atendimento simplesmente
             não tinha vindo de anúncio. */}

@@ -59,8 +59,17 @@ const useStyles = makeStyles(theme => ({
  * A troca vai para `PUT /kanban/tickets/:id/column`, que valida a empresa,
  * passa pela implementação única de trocar de coluna e dispara as automações
  * de entrada e saída — igual a arrastar o card.
+ *
+ * O MESMO componente serve o cabeçalho do atendimento e os detalhes do card
+ * no Kanban. Uma segunda implementação divergiria justamente no silêncio: uma
+ * chamaria a rota que dispara automação e a outra escreveria a tag na mão,
+ * como a ação `move_column` já fez — e o card acabaria em duas colunas.
+ *
+ * `onChanged` avisa quem monta a tela para reler o que mudou. Ele é opcional
+ * porque no cabeçalho do ticket não há nada a recarregar; no Kanban, sem ele
+ * o quadro atrás do modal continuaria mostrando o card na coluna antiga.
  */
-const TicketStageSelect = ({ ticket }) => {
+const TicketStageSelect = ({ ticket, onChanged }) => {
   const classes = useStyles();
   const [etapas, setEtapas] = useState([]);
   const [atual, setAtual] = useState(null);
@@ -127,6 +136,7 @@ const TicketStageSelect = ({ ticket }) => {
       toast.success(
         tag ? `Movido para "${tag.name}"` : "Removido do funil"
       );
+      if (onChanged) onChanged();
     } catch (err) {
       setAtual(anterior);
       toastError(err);
