@@ -25,9 +25,63 @@ export const ehNumeroDiscavel = (numero?: string | null): boolean => {
   return digitos.length >= DIGITOS_MINIMOS && digitos.length <= DIGITOS_MAXIMOS;
 };
 
-/** Só dígitos, com o `+` que o discador precisa para ligação internacional. */
+/**
+ * Põe o número no formato que o discador entende, ACRESCENTANDO o 9º dígito
+ * quando ele falta.
+ *
+ * A ordem, e cada passo tem motivo:
+ *
+ * 1. tira tudo que não é dígito;
+ * 2. remove o prefixo internacional — `0055` corta 4, senão `55` corta 2;
+ * 3. remove um `0` que sobrou na frente (DDD ditado com zero, ou operadora);
+ * 4. separa os 2 primeiros dígitos como DDD e o resto como local;
+ * 5. **local com 8 dígitos começando em 6, 7, 8 ou 9 ganha o `9` na frente**;
+ * 6. devolve `55 + DDD + local`.
+ *
+ * Ela só ACRESCENTA, nunca remove. O filtro `/^[6789]/` é o que protege o
+ * FIXO: um `11 3456-7890` começa em 3 e passa intacto — sem ele, todo fixo de
+ * 8 dígitos viraria um celular que não existe. Número que já veio com 9
+ * dígitos passa igual.
+ *
+ * **Só mexe em número brasileiro.** Se o resultado não couber em
+ * `55 + DDD(2) + 8..9`, os dígitos originais voltam como estavam: inventar um
+ * DDD dentro de um número estrangeiro produziria uma ligação para o lugar
+ * errado, calada.
+ */
+export const comNonoDigito = (numero?: string | null): string => {
+  const cru = String(numero || "").replace(/\D/g, "");
+
+  let resto = cru;
+  if (resto.startsWith("0055")) resto = resto.slice(4);
+  else if (resto.startsWith("55")) resto = resto.slice(2);
+  resto = resto.replace(/^0+/, "");
+
+  const ddd = resto.slice(0, 2);
+  let local = resto.slice(2);
+
+  if (local.length === 8 && /^[6789]/.test(local)) local = `9${local}`;
+
+  /*
+   * A régua final é apertada de propósito, e ela é o que impede um número
+   * ESTRANGEIRO de ser lido como brasileiro. `14155552671` (EUA) tem 11
+   * dígitos e passaria por "DDD 14 + local"; o que o desqualifica é o local:
+   * celular brasileiro de 9 dígitos SEMPRE começa em 9, e o fixo de 8 começa
+   * em 2..9. Sem isso, um número de fora sairia com um `55` na frente e a
+   * ligação iria para o lugar errado, calada.
+   */
+  if (!/^[1-9][0-9]$/.test(ddd) || !/^(9\d{8}|[2-9]\d{7})$/.test(local)) {
+    return cru;
+  }
+
+  return `55${ddd}${local}`;
+};
+
+/**
+ * Só dígitos, com o `+` que o discador precisa para ligação internacional —
+ * já com o 9º dígito acrescentado quando o número brasileiro vier sem ele.
+ */
 export const paraDiscagem = (numero: string): string =>
-  `+${String(numero).replace(/\D/g, "")}`;
+  `+${comNonoDigito(numero)}`;
 
 /**
  * O endereço que ABRE O DISCADOR.
@@ -49,7 +103,12 @@ export const paraTel = (numero: string): string =>
  * número estrangeiro atrapalha justamente quem vai ditá-lo ao telefone.
  */
 export const paraLeitura = (numero: string): string => {
-  const d = String(numero).replace(/\D/g, "");
+  /*
+   * Passa pelo mesmo `comNonoDigito` da discagem: o corpo da notificação é o
+   * que a pessoa COPIA, e ele mostrando um número diferente do que o botão
+   * "Ligar" disca seria a pior forma de errar — os dois têm de ser o mesmo.
+   */
+  const d = comNonoDigito(numero);
 
   if (/^55\d{10,11}$/.test(d)) {
     const ddd = d.slice(2, 4);

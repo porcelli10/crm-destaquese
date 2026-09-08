@@ -13,6 +13,7 @@
  *    não existe.
  */
 import {
+  comNonoDigito,
   DIGITOS_MAXIMOS,
   ehNumeroDiscavel,
   montarAvisoDeLigacao,
@@ -135,5 +136,38 @@ describe("montarAvisoDeLigacao", () => {
     });
     expect(sem.actions).toBe("view, Ligar, tel:+5511915656962");
     expect(sem.actions).not.toMatch(/CRM/);
+  });
+});
+
+describe("comNonoDigito", () => {
+  it("acrescenta o 9 no celular de 8 dígitos", () => {
+    expect(comNonoDigito("1187654321")).toBe("5511987654321");
+    expect(comNonoDigito("55 11 8765-4321")).toBe("5511987654321");
+  });
+
+  it("não mexe em quem já tem o 9", () => {
+    expect(comNonoDigito("5511987654321")).toBe("5511987654321");
+    expect(comNonoDigito("+55 11 98765-4321")).toBe("5511987654321");
+  });
+
+  it("deixa o FIXO intacto — é o que o filtro [6789] protege", () => {
+    expect(comNonoDigito("1134567890")).toBe("551134567890");
+    expect(comNonoDigito("5511 2345-6789")).toBe("551123456789");
+  });
+
+  it("remove 0055 e o zero da frente", () => {
+    expect(comNonoDigito("005511987654321")).toBe("5511987654321");
+    expect(comNonoDigito("011987654321")).toBe("5511987654321");
+  });
+
+  it("devolve os dígitos crus quando não é um número brasileiro", () => {
+    expect(comNonoDigito("87654321")).toBe("87654321");
+    expect(comNonoDigito("")).toBe("");
+  });
+
+  it("o corpo lido e o tel: discado mostram o MESMO número", () => {
+    const aviso = montarAvisoDeLigacao({ nome: "Ana", numero: "1187654321" });
+    expect(aviso.message).toBe("+55 11 98765-4321");
+    expect(aviso.click).toBe("tel:+5511987654321");
   });
 });
