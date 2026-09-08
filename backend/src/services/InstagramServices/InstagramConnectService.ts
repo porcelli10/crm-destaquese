@@ -233,7 +233,7 @@ const trocarCodigoPorTokenCurto = async (
       4
     )}, ${String(data.access_token).length} chars); campos na resposta: ${Object.keys(
       data
-    ).join(",")}; permissoes: ${data.permissions || "(nenhuma)"}`
+    ).join(",")}; permissoes: ${data.permissions || "(nenhuma)"}; conta ${data.user_id || "(sem user_id)"}`
   );
 
   return { accessToken: data.access_token, userId: String(data.user_id || "") };
@@ -274,19 +274,26 @@ const descreverErroMeta = (err: any): string => {
  * mesma régua já aplicada à inscrição no webhook.
  */
 const promoverToken = async (
-  shortToken: string
+  shortToken: string,
+  userId: string
 ): Promise<{ accessToken: string; expiresAt: Date }> => {
   const url = `${GRAPH_BASE}/access_token`;
 
-  const { data } = await comEtapa("troca por 60 dias", url, () =>
-    axios.get(url, {
-      params: {
-        grant_type: "ig_exchange_token",
-        client_secret: getAppSecret(),
-        access_token: shortToken
-      },
-      timeout: 30000
-    })
+  const { data } = await comEtapa(
+    // A conta vai no rótulo da etapa porque este é o passo que mais falha, e o
+    // erro que ele devolve (#100) não diz de quem é: sem o `user_id` aqui,
+    // "quem tentou conectar?" só se responde perguntando à pessoa.
+    `troca por 60 dias, conta ${userId || "(sem user_id)"}`,
+    url,
+    () =>
+      axios.get(url, {
+        params: {
+          grant_type: "ig_exchange_token",
+          client_secret: getAppSecret(),
+          access_token: shortToken
+        },
+        timeout: 30000
+      })
   );
 
   if (!data?.access_token) {
@@ -416,7 +423,7 @@ export const ConectarInstagramService = async (
   exigirConfiguracao();
 
   const curto = await trocarCodigoPorTokenCurto(code);
-  const longo = await promoverToken(curto.accessToken);
+  const longo = await promoverToken(curto.accessToken, curto.userId);
   const perfil = await buscarPerfilDaConta(longo.accessToken, curto.userId);
 
   await comEtapa(
