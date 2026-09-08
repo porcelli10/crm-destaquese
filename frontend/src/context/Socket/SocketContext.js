@@ -110,6 +110,21 @@ const SocketManager = {
         this.currentSocket.removeAllListeners();
         this.currentSocket.disconnect();
         this.currentSocket = null;
+
+        /*
+         * O par (empresa, usuário) cai JUNTO com o socket.
+         *
+         * Abaixo há saídas antecipadas — sem token, token vencido — que
+         * acontecem DEPOIS desta linha e ANTES de `currentCompanyId` receber o
+         * valor novo. Sem zerar aqui, ele seguia apontando para a sessão que
+         * acabou de ser fechada: quem saía e entrava de novo com o MESMO
+         * usuário caía no `if` acima como "nada mudou", pulava a reabertura e
+         * chegava ao fim da função com `currentSocket` nulo — o
+         * `Cannot read properties of null (reading 'on')` do construtor do
+         * ManagedSocket, estourando na tela de login.
+         */
+        this.currentCompanyId = -1;
+        this.currentUserId = -1;
       }
 
       let token = lerTokenGuardado();
@@ -254,6 +269,16 @@ const SocketManager = {
 
     }
     
+    /*
+     * Nunca entregar um ManagedSocket sem socket por baixo: o construtor dele
+     * faz `rawSocket.on(...)` de cara, e o erro sobe até o error boundary —
+     * a tela inteira vira "Algo deu errado". Sem socket, a aba fica sem tempo
+     * real até a próxima tentativa, que é degradar, não quebrar.
+     */
+    if (!this.currentSocket) {
+      return new DummySocket();
+    }
+
     return new ManagedSocket(this);
   },
   
