@@ -7,6 +7,7 @@ import React, {
   useCallback,
 } from "react";
 import { makeStyles, useTheme } from "@material-ui/core/styles";
+import { green } from "@material-ui/core/colors";
 import Tag from "../../components/Tag";
 import api from "../../services/api";
 import { AuthContext } from "../../context/Auth/AuthContext";
@@ -480,6 +481,35 @@ const useStyles = makeStyles((theme) => ({
     width: 64,
     minWidth: 64,
     padding: 0,
+  },
+
+  /*
+   * Badge de mensagens não lidas — o mesmo da lista de atendimentos.
+   *
+   * É um <span> e não o <Badge> do MUI de propósito: aquele nasce como pílula
+   * flutuante (position absolute + transform), e a lista de atendimentos
+   * precisa zerar as duas coisas para encaixá-lo numa linha. Aqui o encaixe é
+   * o único uso — o componente só traria o que teria de ser desfeito.
+   *
+   * O verde é o MESMO (green[600]): é assim que "tem cliente esperando" se lê
+   * no resto do sistema, e uma segunda cor faria o quadro e a fila parecerem
+   * falar de coisas diferentes.
+   */
+  naoLidas: {
+    marginLeft: "auto",
+    flexShrink: 0,
+    borderRadius: 10,
+    height: 18,
+    minWidth: 18,
+    padding: "0 5px",
+    display: "inline-flex",
+    alignItems: "center",
+    justifyContent: "center",
+    fontSize: "0.72rem",
+    fontWeight: 700,
+    lineHeight: 1,
+    color: "#FFF",
+    backgroundColor: green[600],
   },
 }));
 
@@ -1091,7 +1121,63 @@ const Kanban = () => {
             setDetailsOpen(true);
           }}
         >
-          <div style={{ color: tom.medio }}>{ticket.contact.number}</div>
+          {/*
+            Número do contato e, à direita, quantas mensagens do cliente estão
+            sem resposta.
+
+            O badge NÃO entra no `cardFields`, que liga e desliga os outros
+            blocos. Aqueles descrevem o lead (responsável, origem, etiquetas);
+            este é o estado do atendimento AGORA, da mesma natureza do número e
+            do valor — que também não são desligáveis. Um quadro em que alguém
+            desligou "não lidas" esconde justamente o card que precisa de
+            resposta.
+
+            Ele se atualiza sozinho: o socket `appMessage` já recarrega os
+            cards, e abrir a conversa (pelo Conversar) zera o contador no
+            servidor, o que volta na recarga seguinte.
+          */}
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 6,
+              color: tom.medio,
+            }}
+          >
+            {/* O número não pode empurrar o badge para fora do card. */}
+            <span
+              style={{
+                overflow: "hidden",
+                textOverflow: "ellipsis",
+                whiteSpace: "nowrap",
+              }}
+            >
+              {ticket.contact.number}
+            </span>
+
+            {ticket.unreadMessages > 0 && (
+              <span
+                className={classes.naoLidas}
+                title={
+                  ticket.unreadMessages === 1
+                    ? "1 mensagem não lida"
+                    : `${ticket.unreadMessages} mensagens não lidas`
+                }
+              >
+                {/*
+                  Teto em 99+ porque é o que o <Badge> do MUI já faz por padrão
+                  na lista de atendimentos — as duas telas mostram o mesmo
+                  número e não podem divergir na borda.
+
+                  Hoje ele nunca é alcançado: os webhooks GRAVAM `1` (não
+                  incrementam), então o campo é 0 ou 1 — medido na base inteira
+                  em 2026-09-09, o maior valor é 1. O teto é para o dia em que
+                  alguém fizer o contador contar de verdade.
+                */}
+                {ticket.unreadMessages > 99 ? "99+" : ticket.unreadMessages}
+              </span>
+            )}
+          </div>
 
           <div style={{ marginTop: 2 }}>
             <span
