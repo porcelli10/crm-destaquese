@@ -89,6 +89,29 @@ describe("motivoDaFalhaNoEnvio", () => {
       );
     });
 
+    it("conta sem forma de pagamento (131042) manda ao Gerenciador, não à conexão", () => {
+      const motivo = motivoDaFalhaNoEnvio(erroDaMeta({ code: 131042 }));
+      expect(motivo).toContain("forma de pagamento");
+      expect(motivo).toContain("Gerenciador de Negócios");
+      // Repetir dá o mesmo erro: sugerir nova tentativa faria o atendente
+      // insistir num envio que só sai depois de mexerem na conta da Meta.
+      expect(motivo).not.toMatch(/tente de novo|tentar de novo/i);
+      // E o problema não é do contato nem da janela.
+      expect(motivo).not.toContain("janela");
+    });
+
+    it("131042 diz o mesmo vindo do webhook de status", () => {
+      // A recusa por pagamento chega DEPOIS, no statuses[].errors[] — a Meta
+      // aceita o POST e devolve wamid. As duas portas têm de falar igual.
+      expect(
+        motivoDoErroDaMeta({
+          code: 131042,
+          title: "Business eligibility payment issue",
+          error_data: { details: "currency is not configured" }
+        })
+      ).toBe(motivoDaFalhaNoEnvio(erroDaMeta({ code: 131042 })));
+    });
+
     it("template inexistente ou não aprovado (132001)", () => {
       const motivo = motivoDaFalhaNoEnvio(erroDaMeta({ code: 132001 }));
       expect(motivo).toContain("modelo");

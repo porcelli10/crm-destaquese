@@ -47,6 +47,23 @@ const TOKEN_INVALIDO =
   "revogada. Reconecte o número na página de Conexões.";
 
 /**
+ * 131042 — a WABA não tem forma de pagamento/moeda configurada no Gerenciador
+ * de Negócios. Só aparece em conversa iniciada pela EMPRESA (template), que é
+ * a cobrada; por isso o número recebe e responde normalmente dentro das 24h, e
+ * o problema chega como "o template não funciona".
+ *
+ * Não mandamos tentar de novo: repetir dá o mesmo erro até alguém com acesso
+ * ao Gerenciador de Negócios do cliente configurar a conta.
+ */
+const PAGAMENTO_NAO_CONFIGURADO =
+  "O template não foi enviado: a conta do WhatsApp Business desta empresa " +
+  "está sem forma de pagamento/moeda configurada no Gerenciador de Negócios " +
+  "da Meta. Conversa iniciada pela empresa é cobrada, então ela é recusada " +
+  "até isso ser resolvido — responder dentro das 24h continua funcionando. " +
+  "Quem resolve é o responsável pela conta da Meta, em Configurações do " +
+  "WhatsApp Business › Faturamento.";
+
+/**
  * Códigos da Cloud API / Graph que sabemos explicar. Só entra aqui código cujo
  * significado é estável — o resto cai no texto da própria Meta.
  */
@@ -65,6 +82,7 @@ const MOTIVO_POR_CODIGO: Record<number, string> = {
   131031:
     "A mensagem não foi enviada: a conta do WhatsApp está restrita ou " +
     "bloqueada pela Meta. Verifique o Gerenciador do WhatsApp Business.",
+  131042: PAGAMENTO_NAO_CONFIGURADO,
 
   131051:
     "A mensagem não foi enviada: este tipo de mensagem não é aceito pelo " +
