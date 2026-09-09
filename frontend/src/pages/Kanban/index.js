@@ -484,32 +484,28 @@ const useStyles = makeStyles((theme) => ({
   },
 
   /*
-   * Badge de mensagens não lidas — o mesmo da lista de atendimentos.
+   * "O cliente falou por último e ninguém respondeu".
    *
-   * É um <span> e não o <Badge> do MUI de propósito: aquele nasce como pílula
-   * flutuante (position absolute + transform), e a lista de atendimentos
-   * precisa zerar as duas coisas para encaixá-lo numa linha. Aqui o encaixe é
-   * o único uso — o componente só traria o que teria de ser desfeito.
+   * É um PONTO e não uma pílula com número, porque o que se sabe é um sim ou
+   * não — desenhar um "1" prometeria uma contagem que não existe (ver o
+   * comentário no card).
    *
-   * O verde é o MESMO (green[600]): é assim que "tem cliente esperando" se lê
-   * no resto do sistema, e uma segunda cor faria o quadro e a fila parecerem
-   * falar de coisas diferentes.
+   * O verde é o MESMO da lista de atendimentos (green[600]): é assim que "tem
+   * cliente esperando" se lê no resto do sistema, e uma segunda cor faria o
+   * quadro e a fila parecerem falar de coisas diferentes.
+   *
+   * O anel usa a cor do CARD, não branco: no modo escuro um anel branco
+   * deixaria um pingo claro em volta do ponto. Ele existe para o verde não
+   * encostar no texto quando o número for longo.
    */
-  naoLidas: {
+  semResposta: {
     marginLeft: "auto",
     flexShrink: 0,
-    borderRadius: 10,
-    height: 18,
-    minWidth: 18,
-    padding: "0 5px",
-    display: "inline-flex",
-    alignItems: "center",
-    justifyContent: "center",
-    fontSize: "0.72rem",
-    fontWeight: 700,
-    lineHeight: 1,
-    color: "#FFF",
+    width: 10,
+    height: 10,
+    borderRadius: "50%",
     backgroundColor: green[600],
+    boxShadow: `0 0 0 2px ${theme.palette.superficie}`,
   },
 }));
 
@@ -1122,19 +1118,23 @@ const Kanban = () => {
           }}
         >
           {/*
-            Número do contato e, à direita, quantas mensagens do cliente estão
-            sem resposta.
+            Número do contato e, à direita, o aviso de que o cliente falou por
+            último e ninguém respondeu.
 
-            O badge NÃO entra no `cardFields`, que liga e desliga os outros
-            blocos. Aqueles descrevem o lead (responsável, origem, etiquetas);
-            este é o estado do atendimento AGORA, da mesma natureza do número e
-            do valor — que também não são desligáveis. Um quadro em que alguém
-            desligou "não lidas" esconde justamente o card que precisa de
-            resposta.
+            **O critério é `lastMessageFromMe === false`, e não
+            `unreadMessages`.** O contador não conta: os webhooks GRAVAM `1`
+            (não incrementam) e ele só zera quando alguém abre a conversa NO
+            PAINEL. Onde a equipe responde pelo celular ele nunca zera — medido
+            em 2026-09-09, ficava aceso em 96% dos cards da Dtudo1pouco, 92% da
+            AlexCell e 79% da Heisentech. Um aviso que aparece em três de cada
+            quatro cards não avisa nada.
+
+            `=== false` e não `!ticket.lastMessageFromMe`: NULO quer dizer
+            "não se sabe" (atendimento sem mensagem nenhuma), e o falsy
+            trataria isso como cliente esperando.
 
             Ele se atualiza sozinho: o socket `appMessage` já recarrega os
-            cards, e abrir a conversa (pelo Conversar) zera o contador no
-            servidor, o que volta na recarga seguinte.
+            cards, e o servidor regrava a coluna a cada mensagem nova.
           */}
           <div
             style={{
@@ -1155,27 +1155,12 @@ const Kanban = () => {
               {ticket.contact.number}
             </span>
 
-            {ticket.unreadMessages > 0 && (
+            {ticket.lastMessageFromMe === false && (
               <span
-                className={classes.naoLidas}
-                title={
-                  ticket.unreadMessages === 1
-                    ? "1 mensagem não lida"
-                    : `${ticket.unreadMessages} mensagens não lidas`
-                }
-              >
-                {/*
-                  Teto em 99+ porque é o que o <Badge> do MUI já faz por padrão
-                  na lista de atendimentos — as duas telas mostram o mesmo
-                  número e não podem divergir na borda.
-
-                  Hoje ele nunca é alcançado: os webhooks GRAVAM `1` (não
-                  incrementam), então o campo é 0 ou 1 — medido na base inteira
-                  em 2026-09-09, o maior valor é 1. O teto é para o dia em que
-                  alguém fizer o contador contar de verdade.
-                */}
-                {ticket.unreadMessages > 99 ? "99+" : ticket.unreadMessages}
-              </span>
+                className={classes.semResposta}
+                title="O cliente falou por último — ninguém respondeu ainda"
+                aria-label="Sem resposta"
+              />
             )}
           </div>
 

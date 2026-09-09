@@ -46,6 +46,21 @@ class Ticket extends Model<Ticket> {
   @Column
   lastMessage: string;
 
+  /**
+   * Quem falou por último: `false` = o cliente, e ninguém respondeu ainda.
+   *
+   * NULO é "não se sabe" — atendimento sem mensagem nenhuma, ou anterior ao
+   * backfill. Quem lê NÃO pode tratar nulo como `false`: seria afirmar que
+   * um cliente está esperando sem nada dizer isso.
+   *
+   * Mantida no `CreateMessageService`, o gargalo único por onde passa toda
+   * mensagem AO VIVO. O histórico importado (Coexistência e CSV) grava por
+   * fora de propósito: conversa de seis meses atrás não deixa ninguém
+   * esperando resposta hoje.
+   */
+  @Column
+  lastMessageFromMe: boolean;
+
   // Valor do negócio (R$) exibido no card do Kanban
   @Default(0)
   @Column(DataType.DECIMAL(12, 2))

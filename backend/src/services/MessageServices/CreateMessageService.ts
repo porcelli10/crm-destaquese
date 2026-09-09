@@ -1,4 +1,5 @@
 import { getIO } from "../../libs/socket";
+import { logger } from "../../utils/logger";
 import Message from "../../models/Message";
 import Ticket from "../../models/Ticket";
 import Whatsapp from "../../models/Whatsapp";
@@ -63,6 +64,44 @@ const CreateMessageService = async ({
 
   if (!message) {
     throw new Error("ERR_CREATING_MESSAGE");
+  }
+
+  /*
+   * Quem falou por último. É daqui que o card do Kanban sabe que o cliente
+   * está sem resposta.
+   *
+   * **Este é o lugar porque é o gargalo único**: toda mensagem ao vivo, dos
+   * cinco canais, nos dois sentidos, passa por aqui. Os ~20 pontos que gravam
+   * `lastMessage` são cópias espalhadas por canal — mantendo o campo lá,
+   * bastaria esquecer um para o badge mentir NAQUELE canal, calado.
+   *
+   * O histórico importado não passa por aqui (`GravarMensagemDoHistorico` e
+   * o importador de CSV escrevem direto em `Message`), e é o certo: conversa
+   * de meses atrás não deixa ninguém esperando resposta hoje.
+   *
+   * Só escreve quando MUDA — uma rajada de mensagens do cliente no mesmo
+   * sentido não custa um UPDATE cada.
+   *
+   * `silent`: `updatedAt` é o que ordena a lista de atendimentos, e quem
+   * o carimba é a gravação de `lastMessage` logo em seguida, que é o evento
+   * de verdade. Um segundo toque aqui seria carona numa ordenação que já tem
+   * dono.
+   *
+   * E NUNCA lança: anotar quem falou por último não pode custar a mensagem
+   * que acabou de ser gravada.
+   */
+  const falouAgora = !!messageData.fromMe;
+  if (message.ticket && message.ticket.lastMessageFromMe !== falouAgora) {
+    try {
+      await message.ticket.update(
+        { lastMessageFromMe: falouAgora },
+        { silent: true }
+      );
+    } catch (err) {
+      logger.error(
+        `[lastMessageFromMe] ticket ${message.ticketId}: ${err}`
+      );
+    }
   }
 
   const io = getIO();

@@ -332,6 +332,10 @@ const ListTicketsServiceKanban = async ({
       "uuid",
       "status",
       "lastMessage",
+      // Quem falou por último — o card acende o aviso de "sem resposta" com
+      // ele. Custa zero: é uma coluna do próprio Ticket, não uma consulta a
+      // mais em Messages.
+      "lastMessageFromMe",
       "value",
       "isGroup",
       "unreadMessages",
