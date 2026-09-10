@@ -12634,7 +12634,8 @@ docker exec <container> node dist/scripts/importarFichaDeCadastros.js \
 
 A loja emite uma "Listagem de Pessoas" no sistema de cadastros dela, e o CRM
 não tinha como aproveitar. Medido na **FortMaxx (empresa 19)** antes: 2.948
-contatos e **2 com ficha preenchida**. Depois: **190**, com 748 linhas.
+contatos e **2 com ficha preenchida**. Depois: **195**, com 768 linhas — 180 dos
+199 cadastros gravados, em 193 contatos, 71 deles criados na importação.
 
 Regras em `helpers/cadastroDaCentral.ts` (27 testes); o script é
 `scripts/importarFichaDeCadastros.ts`.
@@ -12669,6 +12670,14 @@ contagem:
 `(98) 8 6041-696` tem 10 dígitos — tamanho de fixo válido — mas o espaço depois
 do primeiro dígito diz que eram 11. Contar dígitos sozinho o aceitaria.
 
+**E o espaçamento também não basta sozinho: ele é AMBÍGUO.** O relatório escreve
+`(98) 8 2996-104` para um número que existe e está completo — conferido, é o
+contato 57369 "Carmem Lúcia", `559882996104`, com o nome do cadastro ("Carmem
+Lucia Lopes") confirmando. Então dez dígitos nesse espaçamento nem são
+descartados nem confiados: servem para **procurar** contato — se casar, o próprio
+CRM testemunha que o número existe — e **nunca para criar** um. Recupera 2
+casamentos, os dois com o nome batendo.
+
 **O CEP cortado FICA.** É a parte menos usada do endereço, a rua e o bairro
 continuam certos, e completá-lo por proximidade inventaria uma localização.
 
@@ -12692,17 +12701,31 @@ que a regra existe para impedir.
 | | |
 |---|---|
 | um cadastro com VÁRIOS contatos | grava em todos (a mesma loja com fixo e celular) |
-| um contato disputado por VÁRIOS cadastros | **ninguém grava**, e os dois vão para o relatório |
+| um contato disputado por cadastros do **mesmo cliente** | grava UM deles — ver o desempate abaixo |
+| um contato disputado por cadastros **diferentes** | **ninguém grava**, e os dois vão para o relatório |
 
-Na FortMaxx foram **5 conflitos, e 4 são o mesmo cliente cadastrado duas vezes**
-na loja — 1588/1589 com CNPJ idêntico, 1277/1366 com o mesmo nome num CNPJ e num
-CPF. Por isso o relatório imprime o documento ao lado de cada cod: documento
-igual diz, de bater o olho, que é cadastro duplicado e não duas empresas no
-mesmo número.
+**Os 5 casos da FortMaxx são todos o mesmo cliente cadastrado duas vezes na
+loja**, e é por isso que barrar os cinco era desperdício. `mesmoCliente` =
+documento igual **OU** nome igual, e um critério só não bastaria: 738/776 e
+1588/1589 têm o mesmo documento com nome fantasia diferente ("MINI MIX" e
+"CARLOS CONSTRUÇÕES"), enquanto 867/927 e 1277/1366 têm o mesmo nome com
+documentos diferentes (dois CPFs, e um CNPJ com um CPF da mesma pessoa).
 
-> **Os dois conflitos descobertos na 2ª passada já tinham ficha da 1ª**, escrita
-> antes de a regra poder vê-los. Ficaram: os dois cadastros são o mesmo cliente,
-> então o conteúdo está certo — só carrega um dos dois códigos.
+Não é frouxo: os dois lados já dividem o mesmo telefone, então a pergunta não é
+"quem são estas duas empresas no mundo" e sim "estas duas linhas descrevem quem
+atende neste número".
+
+O desempate tem ordem, e ela não é indiferente:
+
+1. **o que JÁ está gravado vence** — trocar a ficha de lugar mexeria numa linha
+   correta só para deixar outro código nela;
+2. senão a **data de cadastro mais recente**, que nos casos reais é a que traz o
+   dado corrigido ("TRAVESSAA" virou "TRAVESSA", o número "1" virou "01");
+3. empate de data (1588 e 1589 são do mesmo dia) cai no **maior código**, só
+   para o resultado não depender da ordem do arquivo.
+
+Sem os registros em mãos, `separarConflitos` continua barrando os dois: quem não
+os passa não pode afirmar que é o mesmo cliente.
 
 #### Campo vazio NÃO entra
 
@@ -12744,10 +12767,17 @@ saber, e cada uma custou uma rodada:
 
 #### O que ficou de fora, e por quê
 
+Dezenove cadastros não têm linha de ficha, e só **15 clientes** ficaram
+descobertos — os outros 4 são o cadastro gêmeo de quem já ficou coberto:
+
 | | |
 |---|---|
-| 16 cadastros sem telefone usável | 11 não têm telefone no cadastro; 3 o PDF cortou; 2 têm DDD que não existe (`(00) 4004-0104`, `(02) …`) |
-| 10 cadastros em 5 conflitos | resolver é escolher qual cadastro vale — decisão de quem conhece o cliente |
+| **11 sem telefone no cadastro da loja** | 638, 1081, 1321, 1450, 1506, 1522, 1611, 1627, 1656, 1700, 1734. Sem número não há contato, e inventar um criaria uma pessoa que pode colidir com o WhatsApp de outra |
+| **4 com telefone que não dá para usar** | 1175 (9 dígitos), 1628 (ambíguo que não casou com contato nenhum), 1265 (o 0800 da Caixa), 1205 — neste o **CPF foi digitado no campo telefone**: `029.333.233-97` e `(02) 9 3332-3397` são os mesmos dígitos |
+| 4 cadastros gêmeos | 738, 867, 1366, 1589 — perderam o desempate, e o cliente está com ficha pelo cadastro irmão |
+
+O conserto dos 15 é do lado da loja: preencher o telefone no cadastro e
+reexportar. O script é idempotente — rodar de novo só acrescenta.
 
 Retrato do "antes" em `/root/backups/ficha-19-antes-*.csv`,
 `agentFieldList-19-antes-*.csv` e `contatos-19-antes-*.csv`. Os contatos criados

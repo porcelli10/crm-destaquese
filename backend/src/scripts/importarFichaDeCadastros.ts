@@ -17,9 +17,14 @@
  * ## A ficha mora no CONTATO, e é isso que decide o alcance
  *
  * Medido no arquivo da FortMaxx (empresa 19, 2.948 contatos): dos **199
- * cadastros**, **113 acham contato** pelo telefone. Os outros 86 são clientes de
+ * cadastros**, 113 achavam contato pelo telefone. Os outros são clientes de
  * balcão que nunca escreveram para a loja — sem contato não há onde gravar, e é
  * por isso que criá-los é uma opção EXPLÍCITA e não o padrão.
+ *
+ * Com `--criar-contato`, o resultado final foi **180 dos 199 cadastros com
+ * ficha**, em 193 contatos (71 criados). Os 19 restantes: 11 não têm telefone no
+ * cadastro da loja, 4 têm telefone que não dá para usar, e **4 são o cadastro
+ * gêmeo de um cliente que já ficou coberto** pela disputa resolvida.
  *
  * ## Ele grava pelo caminho do painel, de propósito
  *
@@ -36,14 +41,14 @@
  *
  * - **Não renomeia contato que já existe.** O nome tem uma casa só, e nome posto
  *   por atendente não é sobrescrito. Os contatos cujo nome é o próprio número
- *   (9 dos 118 alcançados, 553 na empresa) são CONTADOS no relatório para quem
+ *   (11 dos alcançados, 553 na empresa) são CONTADOS no relatório para quem
  *   opera decidir — o script não decide por ele.
  * - **Não abre atendimento.** Cadastro de balcão não está esperando resposta;
  *   abrir ticket despejaria dezenas de cards na fila FixIA. É a mesma decisão da
  *   roleta premiada e do envio da O.S.
  * - **Não sobrescreve e-mail já preenchido.** Os que divergem vão para o
- *   relatório. Hoje nenhum dos 118 tem e-mail no CRM, então na prática ele só
- *   preenche o que está vazio.
+ *   relatório. Na FortMaxx apenas 1 contato tinha e-mail antes, então na prática
+ *   ele só preencheu o que estava vazio.
  * - **Não completa valor que o relatório cortou.** Ver o docblock do helper: 59
  *   dos 172 CEPs vêm incompletos e 9 telefones também. Telefone truncado é
  *   descartado, porque um dígito faltando acha o contato ERRADO.
