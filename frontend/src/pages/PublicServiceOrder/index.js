@@ -7,7 +7,6 @@ import CircularProgress from "@material-ui/core/CircularProgress";
 import Typography from "@material-ui/core/Typography";
 
 import api from "../../services/api";
-import Wordmark from "../../components/Wordmark";
 import { statusLabel, statusColor, formatMoney, formatOrderNumber } from "../../helpers/serviceOrders";
 
 const useStyles = makeStyles((theme) => ({
@@ -39,6 +38,22 @@ const useStyles = makeStyles((theme) => ({
     fontSize: "0.8125rem",
     fontWeight: 700,
     color: theme.palette.text.primary,
+  },
+  /*
+   * A logo DA LOJA, a mesma cadastrada para o PDF.
+   *
+   * Altura travada: a arte vem do lojista e pode ter qualquer proporção — sem
+   * teto, uma logo alta empurra o número da O.S. e o selo de situação para fora
+   * da primeira dobra no celular. `objectFit: contain` para não distorcer, e
+   * `width: auto` para a largura acompanhar.
+   */
+  logo: {
+    height: 40,
+    width: "auto",
+    maxWidth: 200,
+    objectFit: "contain",
+    display: "block",
+    marginBottom: theme.spacing(0.5),
   },
   numero: {
     fontSize: "0.6875rem",
@@ -183,6 +198,29 @@ const PublicServiceOrder = () => {
       <div className={classes.cartao}>
         <div className={classes.topo}>
           <div>
+            {/*
+              A logo da LOJA, a mesma cadastrada para o PDF.
+
+              Sem ela (ou sem `BACKEND_URL` no backend) fica só o nome em texto,
+              que era o comportamento de antes. O nome CONTINUA aparecendo mesmo
+              com logo: arte de terceiro muitas vezes é só um símbolo, e quem
+              recebeu o link precisa reconhecer de qual loja é.
+            */}
+            {os.company?.logoUrl && (
+              <img
+                src={os.company.logoUrl}
+                alt={os.company?.name || "Logo da loja"}
+                className={classes.logo}
+                /*
+                 * Arquivo que sumiu da pasta de mídia não deixa o ícone de
+                 * imagem quebrada no lugar da marca da loja — o mesmo sintoma
+                 * que o `ModalImageCors` já produziu em 2026-08-14.
+                 */
+                onError={(e) => {
+                  e.currentTarget.style.display = "none";
+                }}
+              />
+            )}
             <div className={classes.loja}>{os.company?.name || "Assistência"}</div>
             <div className={classes.numero}>
               Ordem de serviço nº {formatOrderNumber(os.number)}
@@ -298,8 +336,22 @@ const PublicServiceOrder = () => {
           <div className={classes.termo}>{os.warrantyTerms}</div>
         )}
 
+        {/*
+          A marca DESTAQUE-SE saiu daqui (2026-09-10).
+
+          Quem abre esta página é o cliente da LOJA, e a única logo que ele via
+          era de uma empresa da qual nunca ouviu falar — enquanto a logo que o
+          lojista cadastrou não aparecia em lugar nenhum. O PDF, que é o mesmo
+          documento, sempre usou a logo da loja e não tem marca nossa: a página
+          agora espelha ele.
+
+          É a mesma correção de white-label que tirou o `assets/logo.png` do
+          atendechat da tela de login.
+        */}
         <div className={classes.rodape}>
-          <Wordmark size={18} />
+          {os.company?.name
+            ? `Ordem de serviço emitida por ${os.company.name}.`
+            : null}
         </div>
       </div>
     </div>

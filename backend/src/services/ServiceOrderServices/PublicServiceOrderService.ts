@@ -4,6 +4,7 @@ import AppError from "../../errors/AppError";
 import ServiceOrder from "../../models/ServiceOrder";
 import ServiceOrderItem from "../../models/ServiceOrderItem";
 import Company from "../../models/Company";
+import { ShowServiceOrderLogoService } from "./ServiceOrderLogoService";
 import { statusLabel, isValidStatus } from "./serviceOrderStatus";
 import { termoDeGarantia } from "./serviceOrderChecklist";
 import { appendStatusHistory, reloadServiceOrder, emitServiceOrder } from "./helpers";
@@ -38,10 +39,31 @@ const numero = (valor: any): number => {
  *   tem a via dele. Repetir numa página pública convida a discussão sem a
  *   assinatura ao lado.
  */
+/**
+ * A URL da logo DA LOJA, do jeito que o resto do sistema monta URL de anexo.
+ *
+ * A pagina publica mostrava o nome da loja em texto e a marca **Destaque-se** no
+ * rodape — ou seja, a unica logo que o cliente da loja via era de uma empresa da
+ * qual ele nunca ouviu falar. O PDF, que e o mesmo documento, sempre usou a logo
+ * cadastrada e nao tem marca nossa em lugar nenhum; a pagina agora espelha ele.
+ *
+ * Sem `BACKEND_URL` devolve NULO, nunca `undefined/public/x`: a pagina cai no
+ * nome da loja em texto, que e o comportamento de antes. Mesma regua do
+ * `{{link}}` da O.S. e do endereco do webhook de SMS.
+ */
+const urlDaLogo = (fileName: string | null): string | null => {
+  const base = process.env.BACKEND_URL;
+
+  if (!fileName || !base) return null;
+
+  return `${base.replace(/\/+$/, "")}/public/${fileName}`;
+};
+
 const montarVisaoPublica = async (
   serviceOrder: ServiceOrder,
   company: Company | null,
-  termo: string
+  termo: string,
+  logoFileName: string | null
 ) => {
   const itens = (serviceOrder.items || []).map(item => ({
     description: item.description,
@@ -75,7 +97,13 @@ const montarVisaoPublica = async (
      * mudar de ideia sozinho no meio do conserto.
      */
     canApprove: serviceOrder.status === "orcamento" && numero(serviceOrder.totalValue) > 0,
-    company: company ? { name: company.name } : null,
+    /*
+     * A resposta e montada campo a campo de proposito (ver o topo do arquivo), e
+     * a logo entra aqui: e o nome do ARQUIVO virando URL publica, nada sensivel.
+     */
+    company: company
+      ? { name: company.name, logoUrl: urlDaLogo(logoFileName) }
+      : null,
     warrantyTerms: termo
   };
 };
@@ -101,8 +129,15 @@ export const showByToken = async (token: string) => {
 
   const company = await Company.findByPk(serviceOrder.companyId);
   const termo = await termoDeGarantia(serviceOrder.companyId);
+  /*
+   * O MESMO servico que o PDF usa — ele ja trata o registro apontando para
+   * arquivo que nao existe mais (restauracao de backup, limpeza manual da
+   * pasta) devolvendo vazio em vez de um link quebrado. Uma segunda leitura do
+   * Settings aqui perderia essa guarda.
+   */
+  const { fileName } = await ShowServiceOrderLogoService(serviceOrder.companyId);
 
-  return montarVisaoPublica(serviceOrder, company, termo);
+  return montarVisaoPublica(serviceOrder, company, termo, fileName);
 };
 
 /**
@@ -162,6 +197,7 @@ export const decideByToken = async (
 
   const company = await Company.findByPk(serviceOrder.companyId);
   const termo = await termoDeGarantia(serviceOrder.companyId);
+  const { fileName } = await ShowServiceOrderLogoService(serviceOrder.companyId);
 
-  return montarVisaoPublica(atualizada, company, termo);
+  return montarVisaoPublica(atualizada, company, termo, fileName);
 };
