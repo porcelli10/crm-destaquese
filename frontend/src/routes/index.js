@@ -109,17 +109,23 @@ const Routes = () => {
               <Route exact path="/forgetpsw" component={ForgetPassword} />
               {/*
                 Acompanhamento da O.S. pelo cliente: FORA do LoggedInLayout e
-                sem isPrivate. Quem abre nao e usuario do CRM — mostrar sidebar
-                e barra de atendimento a ele seria confuso, e o `isPrivate`
+                `isPublic`. Quem abre nao e usuario do CRM — mostrar sidebar e
+                barra de atendimento a ele seria confuso, e o `isPrivate`
                 jogaria para o login.
+
+                O `isPublic` NAO e redundante com a ausencia do `isPrivate`: sem
+                ele, quem ESTA logado era mandado para `/` — e o link da O.S.
+                abria o CRM para todo mundo que trabalha na loja. Ver
+                `routes/Route.js`.
               */}
-              <Route exact path="/os/:token" component={PublicServiceOrder} />
+              <Route exact path="/os/:token" component={PublicServiceOrder} isPublic />
               {/*
                 A roleta premiada, aberta pelo cliente da loja depois de escanear o
-                QR code do balcão. Mesma regra da O.S. acima: fora do layout e sem
-                isPrivate — quem abre não é usuário do CRM e nunca vai ser.
+                QR code do balcão. Mesma regra da O.S. acima — inclusive o
+                `isPublic`: o admin que testasse o QR do proprio balcao caia no
+                painel em vez de ver a roleta.
               */}
-              <Route exact path="/roleta/:token" component={PublicRoulette} />
+              <Route exact path="/roleta/:token" component={PublicRoulette} isPublic />
               <WhatsAppsProvider>
                 <LoggedInLayout>
                   {/* Suspense de dentro, e é ele que atende a navegação do
