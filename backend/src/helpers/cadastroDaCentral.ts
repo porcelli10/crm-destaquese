@@ -105,21 +105,43 @@ const ehDddDeVerdade = (digitos: string): boolean => {
 export const telefonesDoCadastro = (
   bruto?: string | null
 ): TelefoneDoCadastro[] => {
-  const achados = String(bruto ?? "").match(PADRAO_DE_TELEFONE) || [];
+  const texto0 = String(bruto ?? "");
+  const achados = texto0.match(PADRAO_DE_TELEFONE) || [];
   const vistos = new Set<string>();
   const saida: TelefoneDoCadastro[] = [];
+
+  const acrescentar = (texto: string, digitos: string, usavel: boolean) => {
+    const numero = usavel ? comDdiDoBrasil(digitos) : "";
+    if (usavel) {
+      if (vistos.has(numero)) return;
+      vistos.add(numero);
+    }
+    saida.push({ texto: texto.trim(), numero, usavel });
+  };
 
   for (const texto of achados) {
     const digitos = texto.replace(/\D/g, "");
     const esperado = ehFormatoDeCelular(texto) ? 11 : 10;
-    const usavel = digitos.length === esperado && ehDddDeVerdade(digitos);
-    const numero = usavel ? comDdiDoBrasil(digitos) : "";
+    acrescentar(texto, digitos, digitos.length === esperado && ehDddDeVerdade(digitos));
+  }
 
-    if (usavel) {
-      if (vistos.has(numero)) continue;
-      vistos.add(numero);
-    }
-    saida.push({ texto: texto.trim(), numero, usavel });
+  /*
+   * Parte dos cadastros guarda um SEGUNDO telefone sem formatação nenhuma, e ele
+   * vem colado no primeiro: `"(98) 8528-325398982611000"` são dois números.
+   * Medido no arquivo da FortMaxx: 9 registros assim, 8 com número válido — e um
+   * deles (cod 1619) tinha SÓ esse, então exigir os parênteses o deixava de fora
+   * inteiro e outros dois cadastros não alcançavam um contato que já existia.
+   *
+   * A sobra só vale como telefone com **exatamente** 10 ou 11 dígitos e DDD de
+   * verdade. É o que separa um número de uma cauda: o segundo pedaço de um
+   * telefone quebrado tem 3 ou 4 dígitos, e um trecho de 8 (33321001, sem DDD)
+   * não dá para discar.
+   */
+  const sobra = texto0.replace(PADRAO_DE_TELEFONE, "|");
+  for (const corrida of sobra.match(/\d+/g) || []) {
+    if (corrida.length !== 10 && corrida.length !== 11) continue;
+    if (!ehDddDeVerdade(corrida)) continue;
+    acrescentar(corrida, corrida, true);
   }
 
   return saida;

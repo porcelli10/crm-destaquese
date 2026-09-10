@@ -86,6 +86,34 @@ describe("telefone: o FORMATO diz quantos dígitos deveria ter", () => {
     ).toEqual(["559833034760"]);
   });
 
+  it("lê o segundo telefone escrito SEM parênteses, colado no primeiro", () => {
+    /*
+     * Parte dos cadastros guarda o segundo número sem formatação nenhuma. Exigir
+     * os parênteses deixava um registro inteiro de fora (só tinha esse) e fazia
+     * outros dois não alcançarem contato que já existia no CRM.
+     */
+    expect(
+      telefonesUsaveis(registro({ contatosBrutos: "(98) 8528-325398982611000" }))
+    ).toEqual(["559885283253", "5598982611000"]);
+  });
+
+  it("telefone sem parênteses vale sozinho", () => {
+    expect(telefonesUsaveis(registro({ contatosBrutos: "9236157496" }))).toEqual([
+      "559236157496"
+    ]);
+  });
+
+  it("a SOBRA curta não vira telefone", () => {
+    // "7648" é o segundo pedaço de um telefone quebrado, e "33321001" é um
+    // trecho de 8 dígitos sem DDD — nenhum dos dois dá para discar
+    expect(
+      telefonesUsaveis(registro({ contatosBrutos: "(98) 8456-12757648" }))
+    ).toEqual(["559884561275"]);
+    expect(
+      telefonesUsaveis(registro({ contatosBrutos: "(98) 8769-205433321001" }))
+    ).toEqual(["559887692054"]);
+  });
+
   it("sem contato nenhum, lista vazia", () => {
     expect(telefonesDoCadastro("")).toEqual([]);
     expect(telefonesDoCadastro(null)).toEqual([]);
