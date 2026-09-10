@@ -1,6 +1,6 @@
-import { format } from "date-fns";
 import ServiceOrder from "../../models/ServiceOrder";
-import { SERVICE_ORDER_STATUSES, statusLabel } from "./serviceOrderStatus";
+import { SERVICE_ORDER_STATUSES } from "./serviceOrderStatus";
+import { VARIAVEIS_DA_OS, valoresDaOs } from "./valoresDaOs";
 
 // Avisos automáticos ao cliente quando o status da O.S. muda.
 //
@@ -17,19 +17,16 @@ export interface StatusNotification {
 
 export type ServiceOrderNotificationConfig = Record<string, StatusNotification>;
 
-// Variáveis aceitas no texto. A lista também é servida ao frontend, para o
-// usuário saber o que pode escrever sem precisar adivinhar.
-export const NOTIFICATION_VARIABLES = [
-  { key: "{{numero}}", label: "Número da O.S. (0001)" },
-  { key: "{{cliente}}", label: "Nome do cliente" },
-  { key: "{{status}}", label: "Situação atual (Em avaliação, Concluído...)" },
-  { key: "{{equipamento}}", label: "Equipamento, marca e modelo" },
-  { key: "{{marca}}", label: "Marca" },
-  { key: "{{modelo}}", label: "Modelo" },
-  { key: "{{previsao}}", label: "Previsão de entrega" },
-  { key: "{{total}}", label: "Valor total" },
-  { key: "{{link}}", label: "Link para o cliente acompanhar a O.S." }
-];
+/**
+ * Variáveis aceitas no texto. A lista também é servida ao frontend, para o
+ * usuário saber o que pode escrever sem precisar adivinhar.
+ *
+ * **Reexportada** de `valoresDaOs`: quem renderiza o texto e quem preenche os
+ * `{{n}}` do template têm de conhecer exatamente o mesmo vocabulário. Duas
+ * listas divergiriam, e o sintoma seria uma variável que a tela oferece e o
+ * envio não sabe preencher — saindo literal para o cliente.
+ */
+export const NOTIFICATION_VARIABLES = VARIAVEIS_DA_OS;
 
 export const DEFAULT_NOTIFICATIONS: ServiceOrderNotificationConfig = {
   aberto: {
@@ -109,55 +106,11 @@ export const serializeNotificationConfig = (
   input: any
 ): ServiceOrderNotificationConfig => parseNotificationConfig(JSON.stringify(input || {}));
 
-const formatMoney = (value: any): string => {
-  const parsed = parseFloat(value);
-  const number = Number.isFinite(parsed) ? parsed : 0;
-  return number.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
-};
-
-const formatDate = (value: any): string => {
-  if (!value) return "a combinar";
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? "a combinar" : format(date, "dd/MM/yyyy");
-};
-
 export const renderNotificationMessage = (
   template: string,
   serviceOrder: ServiceOrder
 ): string => {
-  const equipment = [
-    serviceOrder.equipmentType,
-    serviceOrder.brand,
-    serviceOrder.model
-  ]
-    .filter(part => part && String(part).trim())
-    .join(" ");
-
-  const values: Record<string, string> = {
-    numero: String(serviceOrder.number || 0).padStart(4, "0"),
-    cliente: serviceOrder.customerName || serviceOrder.contact?.name || "",
-    status: statusLabel(serviceOrder.status),
-    equipamento: equipment || "seu equipamento",
-    marca: serviceOrder.brand || "",
-    modelo: serviceOrder.model || "",
-    previsao: formatDate(serviceOrder.deliveryForecast),
-    total: formatMoney(serviceOrder.totalValue),
-    /*
-     * Link publico de acompanhamento.
-     *
-     * Sem FRONTEND_URL configurada o link sairia como "undefined/os/abc" —
-     * pior do que nao sair. Nesse caso a variavel vira vazio, e a frase perde
-     * o link mas continua fazendo sentido.
-     *
-     * O.S. gravada antes desta migration nao tem token; idem.
-     */
-    link:
-      process.env.FRONTEND_URL && serviceOrder.publicToken
-        ? `${process.env.FRONTEND_URL.replace(/\/+$/, "")}/os/${
-            serviceOrder.publicToken
-          }`
-        : ""
-  };
+  const values = valoresDaOs(serviceOrder);
 
   return template
     .replace(/\{\{\s*(\w+)\s*\}\}/g, (match, name) =>

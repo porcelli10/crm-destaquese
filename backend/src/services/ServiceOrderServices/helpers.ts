@@ -124,28 +124,16 @@ export const emitServiceOrder = (
 export const formatServiceOrderNumber = (number: number | string): string =>
   String(number || 0).padStart(4, "0");
 
-// Para falar com o cliente precisamos de um ticket: é ele que carrega a conexão
-// (canal) usada no envio. Prioridade: ticket informado na chamada → ticket de
-// origem da O.S. → atendimento mais recente do mesmo contato.
-export const resolveServiceOrderTicketId = async (
-  serviceOrder: ServiceOrder,
-  companyId: number,
-  ticketId?: number
-): Promise<number | undefined> => {
-  if (ticketId) return ticketId;
-  if (serviceOrder.ticketId) return serviceOrder.ticketId;
-
-  if (serviceOrder.contactId) {
-    const lastTicket = await Ticket.findOne({
-      where: { contactId: serviceOrder.contactId, companyId },
-      order: [["updatedAt", "DESC"]],
-      attributes: ["id"]
-    });
-    return lastTicket?.id;
-  }
-
-  return undefined;
-};
+/*
+ * `resolveServiceOrderTicketId` morava aqui e SAIU em 2026-09-10.
+ *
+ * Ele tinha três degraus e desistia quando os três eram nulos — que é o caso de
+ * 27 das 30 O.S. da base, porque a O.S. do balcão nasce sem contato e sem
+ * ticket. A regra virou `ResolverDestinoDaOsService`, que acrescenta o quarto
+ * degrau (o telefone digitado) e sabe criar contato quando é uma pessoa
+ * clicando em "Enviar". Deixá-lo aqui daria duas implementações do mesmo
+ * degrau, e a divergência apareceria como "o PDF vai e o aviso de status não".
+ */
 
 export const appendStatusHistory = (
   current: string | null,

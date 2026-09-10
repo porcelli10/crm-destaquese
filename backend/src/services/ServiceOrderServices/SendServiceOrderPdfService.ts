@@ -1,14 +1,34 @@
-import { AUTOR_SISTEMA } from "../../helpers/autorDaMensagem";
 import fs from "fs";
+
 import AppError from "../../errors/AppError";
+import { AUTOR_SISTEMA } from "../../helpers/autorDaMensagem";
+import { canalTemJanela, janelaAberta } from "../../helpers/janelaDeConversa";
+import { logDeFalhaNoEnvio } from "../../helpers/logDeFalhaNoEnvio";
+import { motivoDaFalhaNoEnvio } from "../../helpers/motivoDaFalhaNoEnvio";
+import { montarComponentes } from "../../helpers/variaveisDeTemplate";
+import { logger } from "../../utils/logger";
+import Whatsapp from "../../models/Whatsapp";
 import ShowTicketService from "../TicketServices/ShowTicketService";
 import SendWhatsAppMedia from "../WbotServices/SendWhatsAppMedia";
+import EnviarTemplatePeloCanal, {
+  CANAIS_COM_TEMPLATE
+} from "../TemplateServices/EnviarTemplatePeloCanal";
+import { ultimaEntradaDoTicket } from "../MessageServices/UltimaEntradaDoTicketService";
+import { uploadOfficialMedia } from "../WABAServices/whatsappOfficialApi";
 import GenerateServiceOrderPdfService from "./GenerateServiceOrderPdfService";
 import ShowServiceOrderService from "./ShowServiceOrderService";
+import ResolverDestinoDaOsService, {
+  DestinoDaOs,
+  abrirAtendimentoParaOs
+} from "./ResolverDestinoDaOsService";
+import { ShowServiceOrderTemplateService } from "./ServiceOrderTemplateSettings";
+import { variaveisDoTemplate } from "./serviceOrderTemplate";
+import { linkPublicoDaOs } from "./valoresDaOs";
 import { statusLabel } from "./serviceOrderStatus";
 import {
+  emitServiceOrder,
   formatServiceOrderNumber,
-  resolveServiceOrderTicketId
+  reloadServiceOrder
 } from "./helpers";
 
 interface Request {
@@ -18,25 +38,141 @@ interface Request {
   body?: string;
 }
 
+export type MotivoDoEnvio =
+  | DestinoDaOs["motivo"]
+  | "janela_fechada"
+  | "template_incompleto";
+
+export interface ResultadoDoEnvio {
+  ok: boolean;
+  /** Como saiu: mídia livre (dentro da janela) ou template com o PDF colado. */
+  via?: "midia" | "template";
+  motivo?: MotivoDoEnvio;
+  /** A frase que vai para a tela. */
+  mensagem?: string;
+  /**
+   * O link público de acompanhamento, quando o WhatsApp não é caminho.
+   *
+   * Ele é a razão de este serviço **devolver** o problema em vez de lançar: um
+   * `AppError` chega na tela como toast de dois segundos, e o que a pessoa
+   * precisa fazer a seguir é COPIAR uma URL. Ver o comentário do controller.
+   */
+  link?: string;
+}
+
+const FRASES: Record<string, string> = {
+  sem_telefone:
+    "Esta O.S. não tem telefone. Preencha o telefone do cliente para poder enviar pelo WhatsApp.",
+  telefone_incompleto:
+    "O telefone da O.S. está incompleto: informe com DDD (ex.: 83 98670-8227).",
+  sem_atendimento:
+    "Não foi possível abrir uma conversa com este número. Confira se a conexão do WhatsApp está ativa.",
+  /*
+   * Vale para os DOIS ramos: o contato que nunca escreveu (não há atendimento) e
+   * o atendimento cuja última entrada passou de 24h. São o mesmo problema para
+   * quem clicou, e duas frases diferentes para a mesma coisa confundiriam.
+   */
+  janela_fechada:
+    "O cliente não escreveu nas últimas 24 horas, e fora dessa janela a Meta só entrega template. " +
+    "Mande o link abaixo por outro caminho, ou configure um template de O.S. em Avisos."
+};
+
+/**
+ * Manda a Ordem de Serviço ao cliente — o PDF, pelo WhatsApp.
+ *
+ * ## São dois caminhos, e o que os separa é a janela de 24h
+ *
+ * | | |
+ * |---|---|
+ * | janela **aberta** | mídia livre, o caminho de sempre |
+ * | janela **fechada** | template aprovado, com o PDF no header de DOCUMENTO |
+ *
+ * Não é preferência: fora da janela a Meta **recusa** mídia livre, e o único
+ * jeito de entregar um arquivo é um template com header do tipo DOCUMENT.
+ *
+ * E a janela fechada é o caso NORMAL aqui, não a exceção. Medido na produção em
+ * 2026-09-10, nas 15 O.S. da Leo Cell: **no instante em que a O.S. é criada a
+ * janela estava fechada em 13**. O balcão atende quem entrou na loja, não quem
+ * acabou de escrever no WhatsApp.
+ *
+ * ## Sem template configurado, o link público é a resposta
+ *
+ * O template depende de um modelo aprovado na WABA daquela loja, e a maioria não
+ * tem. Nesse caso o serviço não força nada: devolve a frase e o **link público
+ * da O.S.** (`/os/<token>`, que existe desde 2026-08-13), para a pessoa mandar
+ * por onde puder. Um erro genérico deixaria o atendente sem próximo passo.
+ */
 const SendServiceOrderPdfService = async ({
   id,
   companyId,
   ticketId,
   body
-}: Request): Promise<void> => {
+}: Request): Promise<ResultadoDoEnvio> => {
   const serviceOrder = await ShowServiceOrderService(id, companyId);
 
-  const targetTicketId = await resolveServiceOrderTicketId(
+  const destino = await ResolverDestinoDaOsService({
     serviceOrder,
     companyId,
-    ticketId
-  );
+    ticketId,
+    criarContato: true
+  });
 
-  if (!targetTicketId) {
-    throw new AppError("ERR_SERVICE_ORDER_NO_TICKET_TO_SEND");
+  /*
+   * Grava o contato na O.S. logo que ele é descoberto, e isso vale mais do que
+   * economizar uma consulta no próximo envio: é o que faz o **aviso automático
+   * de mudança de status** passar a funcionar nesta O.S. Ele usa o mesmo
+   * resolvedor em modo só-leitura, então sem o vínculo gravado ele continuaria
+   * desistindo em silêncio — como fazia nas 27 O.S. sem contato da base.
+   */
+  if (destino.contactId && destino.contactId !== serviceOrder.contactId) {
+    await serviceOrder.update({ contactId: destino.contactId });
+
+    /*
+     * Avisar é best-effort: o vínculo já está gravado, e um erro de socket não
+     * pode virar falha de um envio que ainda vai acontecer. É o mesmo emit de
+     * qualquer edição de O.S., e é ele que faz a linha da lista e o cartão do
+     * quadro mostrarem o contato sem F5.
+     */
+    try {
+      emitServiceOrder(
+        companyId,
+        "update",
+        await reloadServiceOrder(serviceOrder.id)
+      );
+    } catch (err) {
+      logger.warn(`[O.S. ${serviceOrder.id}] socket indisponível ao gravar o contato: ${err}`);
+    }
   }
 
-  const ticket = await ShowTicketService(targetTicketId, companyId);
+  const config = await ShowServiceOrderTemplateService(companyId);
+
+  /*
+   * Contato sem atendimento nenhum. Ele existe (acabou de ser achado ou criado),
+   * mas nunca houve mensagem — ou seja, a janela de 24h está fechada **por
+   * construção**, e sem template não há o que mandar.
+   *
+   * Por isso o atendimento só é aberto quando HÁ template: abri-lo antes poria
+   * um card na fila FixIA para uma pessoa que entrou na loja, nunca escreveu, e
+   * cuja mensagem não vai sair de qualquer forma.
+   */
+  if (!destino.ticketId && destino.contactId && config.enabled) {
+    destino.ticketId = await abrirAtendimentoParaOs(destino.contactId, companyId);
+  }
+
+  if (!destino.ticketId) {
+    const semTemplate = !!destino.contactId && !config.enabled;
+
+    return {
+      ok: false,
+      motivo: semTemplate ? "janela_fechada" : destino.motivo,
+      mensagem: semTemplate
+        ? FRASES.janela_fechada
+        : FRASES[destino.motivo || "sem_atendimento"],
+      link: linkPublicoDaOs(serviceOrder) || undefined
+    };
+  }
+
+  const ticket = await ShowTicketService(destino.ticketId, companyId);
 
   const { filePath, fileName } = await GenerateServiceOrderPdfService(
     id,
@@ -49,18 +185,136 @@ const SendServiceOrderPdfService = async ({
       serviceOrder.number
     )} (${statusLabel(serviceOrder.status)}).`;
 
-  // SendWhatsAppMedia é o dispatcher que já resolve o canal (oficial, uazapi,
-  // hub, iasolution ou Baileys). Ele só usa path/mimetype/originalname do
-  // objeto de mídia, então montamos um Multer.File mínimo.
-  const media = {
-    path: filePath,
-    originalname: fileName,
-    filename: fileName,
-    mimetype: "application/pdf",
-    size: fs.statSync(filePath).size
-  } as Express.Multer.File;
+  const canal = ticket.whatsapp?.channel;
 
-  await SendWhatsAppMedia({ media, ticket, body: caption, autor: AUTOR_SISTEMA });
+  /*
+   * A janela só existe no canal oficial, então nos outros nem consultamos a
+   * última entrada — seria uma consulta por envio para descobrir algo que não se
+   * aplica.
+   *
+   * **O Instagram é a exceção conhecida, e ela é deliberada.** Lá existe janela
+   * de 24h e NÃO existe template: passadas as 24h não há forma de reabrir a
+   * conversa, nem pagando. O `canalTemJanela` não sabe disso (ele nasceu para o
+   * indicador da tela), então o envio segue pela mídia e é a Meta quem recusa —
+   * com a frase certa, que o `motivoDaFalhaNoEnvio` já escreve para o subcódigo
+   * 2534022. Ensinar o helper sobre o Instagram mexeria no Painel Ao vivo e na
+   * lista de atendimentos, que é outro assunto; há teste travando o
+   * comportamento de hoje.
+   */
+  const dentroDaJanela =
+    !canalTemJanela(canal) ||
+    janelaAberta(await ultimaEntradaDoTicket(ticket.id, companyId));
+
+  if (dentroDaJanela) {
+    /*
+     * `SendWhatsAppMedia` é o dispatcher que já resolve o canal (oficial,
+     * uazapi, hub, iasolution ou Baileys). Ele só usa path/mimetype/originalname
+     * do objeto de mídia, então montamos um Multer.File mínimo.
+     */
+    const media = {
+      path: filePath,
+      originalname: fileName,
+      filename: fileName,
+      mimetype: "application/pdf",
+      size: fs.statSync(filePath).size
+    } as Express.Multer.File;
+
+    await SendWhatsAppMedia({
+      media,
+      ticket,
+      body: caption,
+      autor: AUTOR_SISTEMA
+    });
+
+    return { ok: true, via: "midia" };
+  }
+
+  /*
+   * A guarda de canal é cinto e suspensório: hoje só o `official` chega aqui,
+   * porque só ele tem janela. Ela fica porque o dia em que outro canal ganhar
+   * janela é justamente o dia em que montar um template para ele seria errado —
+   * e o `CANAIS_COM_TEMPLATE` é a lista que sabe disso.
+   */
+  if (!config.enabled || !CANAIS_COM_TEMPLATE.includes(canal)) {
+    return {
+      ok: false,
+      motivo: "janela_fechada",
+      mensagem: FRASES.janela_fechada,
+      link: linkPublicoDaOs(serviceOrder) || undefined
+    };
+  }
+
+  const { variaveis, vazias } = variaveisDoTemplate(config, serviceOrder);
+
+  /*
+   * Parâmetro em branco faz a Meta recusar a mensagem INTEIRA, com um `132000`
+   * que não diz qual faltou. Recusar aqui, nomeando a variável, é o que permite
+   * consertar — e é melhor do que preencher com um "-": o cliente receberia
+   * "Sua O.S. do aparelho - está pronta" e quem apertou o botão não saberia por
+   * quê. Mesma decisão do disparo em massa por template.
+   */
+  if (vazias.length) {
+    return {
+      ok: false,
+      motivo: "template_incompleto",
+      mensagem: `O template de O.S. usa ${vazias
+        .map(v => `{{${v}}}`)
+        .join(", ")}, e esta O.S. está sem esse dado. Preencha ou ajuste o template em Avisos.`,
+      link: linkPublicoDaOs(serviceOrder) || undefined
+    };
+  }
+
+  /*
+   * O token não vem no `ticket.whatsapp` do `ShowTicketService` — ele é omitido
+   * de propósito. Mesma busca que o `SendTemplateMessageOfficial` faz.
+   */
+  const whatsapp = await Whatsapp.findByPk(ticket.whatsappId);
+
+  if (!whatsapp) throw new AppError("ERR_NO_WAPP_FOUND", 404);
+
+  let mediaId: string;
+
+  /*
+   * O upload acontece FORA do sender, então ele não herda o tratamento de erro
+   * dele — e um axios cru subindo daqui chegaria na tela como
+   * `ERR_INTERNAL_SERVER_ERROR`, que é exatamente a classe de defeito que este
+   * trabalho veio consertar. Token vencido, número em outra WABA e PDF recusado
+   * pedem coisas diferentes de quem clicou, e o `motivoDaFalhaNoEnvio` já sabe
+   * escrever cada uma.
+   */
+  try {
+    mediaId = await uploadOfficialMedia({
+      whatsapp,
+      fileBuffer: fs.readFileSync(filePath),
+      mimetype: "application/pdf",
+      filename: fileName
+    });
+  } catch (err) {
+    logDeFalhaNoEnvio("SendServiceOrderPdfService/upload", ticket, err);
+    throw new AppError(motivoDaFalhaNoEnvio(err));
+  }
+
+  logger.info(
+    `[O.S. ${serviceOrder.id}] janela fechada: enviando pelo template "${config.name}" com o PDF ${mediaId}`
+  );
+
+  /*
+   * Sem `previewBody`: o corpo é buscado na Meta pelo próprio sender, DEPOIS do
+   * envio, e é ele que vira o balão no histórico. Inventar um texto aqui
+   * gravaria no CRM uma frase diferente da que o cliente leu — o defeito que o
+   * `[Template enviado: x]` de 2026-08-20 já custou.
+   */
+  await EnviarTemplatePeloCanal({
+    ticket,
+    templateName: config.name,
+    languageCode: config.languageCode,
+    components: montarComponentes({
+      documento: { mediaId, filename: fileName },
+      manualVariables: variaveis
+    })
+  });
+
+  return { ok: true, via: "template" };
 };
 
 export default SendServiceOrderPdfService;

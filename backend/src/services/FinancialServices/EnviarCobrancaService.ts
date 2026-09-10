@@ -1,11 +1,12 @@
 import { Op } from "sequelize";
 
+import { ultimaEntradaDoTicket } from "../MessageServices/UltimaEntradaDoTicketService";
+
 import AppError from "../../errors/AppError";
 import ChargeDispatch from "../../models/ChargeDispatch";
 import Company from "../../models/Company";
 import Contact from "../../models/Contact";
 import FinancialEntry from "../../models/FinancialEntry";
-import Message from "../../models/Message";
 import Ticket from "../../models/Ticket";
 import Whatsapp from "../../models/Whatsapp";
 import { AUTOR_SISTEMA } from "../../helpers/autorDaMensagem";
@@ -235,21 +236,14 @@ export const resolverConexao = async (
 /**
  * Quando o cliente escreveu por ultimo NESTE atendimento.
  *
- * E o que decide entre texto livre e template. Uma consulta so, pela data da
- * ultima entrada: o que se quer aqui e um instante, nao a mensagem.
+ * **Reexportado**, nao definido aqui: o envio da Ordem de Servico precisa da
+ * mesma pergunta, e importa-la deste arquivo arrastaria a cadeia da cobranca
+ * inteira — que puxa `libs/socket`, que puxa `config/auth`, e ele LANCA sem
+ * `JWT_SECRET`. A regra mora em
+ * `MessageServices/UltimaEntradaDoTicketService`; este nome fica de pe para
+ * quem ja o importava daqui.
  */
-export const ultimaEntradaDoTicket = async (
-  ticketId: number,
-  companyId: number
-): Promise<Date | null> => {
-  const ultima = await Message.findOne({
-    where: { ticketId, companyId, fromMe: false },
-    order: [["createdAt", "DESC"]],
-    attributes: ["createdAt"]
-  });
-
-  return ultima?.createdAt || null;
-};
+export { ultimaEntradaDoTicket };
 
 /**
  * Para QUEM se cobra, sem depender de haver lancamento.

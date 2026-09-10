@@ -18,8 +18,11 @@ import SendIcon from "@material-ui/icons/Send";
 import { makeStyles } from "@material-ui/core/styles";
 
 import { toast } from "react-toastify";
+import Autocomplete from "@material-ui/lab/Autocomplete";
+import Chip from "@material-ui/core/Chip";
 import LinkOutlinedIcon from "@material-ui/icons/LinkOutlined";
 import ProductPicker from "../ProductPicker";
+import ServiceOrderSendResult from "../ServiceOrderSendResult";
 import {
   CHECKLIST_ITENS,
   ESTADOS,
@@ -34,7 +37,9 @@ import {
   formatMoney,
   openServiceOrderPdf,
   fetchNotifiedStatuses,
+  enviarOrdemDeServico,
 } from "../../helpers/serviceOrders";
+import { comDdiDoBrasil } from "../../helpers/numeroBrasileiro";
 
 const useStyles = makeStyles((theme) => ({
   sectionTitle: {
@@ -67,6 +72,16 @@ const useStyles = makeStyles((theme) => ({
 
 const emptyOrder = {
   status: "aberto",
+  /*
+   * O vínculo com o contato do CRM.
+   *
+   * Ele existe no banco desde que a O.S. nasceu, e nenhuma tela o preenchia —
+   * por isso 27 das 30 O.S. da base estão sem contato, e nenhuma delas conseguia
+   * ser enviada nem avisava o cliente na mudança de status. O nome e o telefone
+   * continuam sendo campos da O.S. (é um documento, e o PDF imprime o que foi
+   * digitado no dia); o `contactId` é o que amarra a O.S. à CONVERSA.
+   */
+  contactId: null,
   customerName: "",
   customerPhone: "",
   customerDocument: "",
@@ -124,6 +139,13 @@ const ServiceOrderModal = ({
   // status (e, com isso, disparar o aviso automático ao cliente).
   const [savedStatus, setSavedStatus] = useState(null);
   const [notifiedStatuses, setNotifiedStatuses] = useState([]);
+  // Busca de contato do CRM, para a O.S. nascer amarrada à conversa.
+  const [contatos, setContatos] = useState([]);
+  const [buscaDeContato, setBuscaDeContato] = useState("");
+  const [buscandoContatos, setBuscandoContatos] = useState(false);
+  const [contatoVinculado, setContatoVinculado] = useState(null);
+  // Quando o envio não deu: a frase e o link público, num diálogo.
+  const [resultadoDoEnvio, setResultadoDoEnvio] = useState(null);
 
   const fetchOrder = useCallback(async () => {
     setLoading(true);
@@ -151,6 +173,9 @@ const ServiceOrderModal = ({
       setSavedId(data.id);
       setSavedNumber(data.number);
       setSavedStatus(data.status);
+      // O `contact` vem do include do ShowServiceOrderService; é ele que dá nome
+      // à ficha do vínculo, em vez de só um id.
+      setContatoVinculado(data.contact || null);
     } catch (err) {
       toastError(err);
     } finally {
@@ -187,11 +212,79 @@ const ServiceOrderModal = ({
     setSavedId(null);
     setSavedNumber(null);
     setSavedStatus(null);
+    setBuscaDeContato("");
+    /*
+     * A O.S. aberta a partir de um atendimento (menu do ticket, ou a ficha do
+     * contato) já vem com `contactId` — e é a maioria dos casos que dão certo
+     * hoje. Sem isto ela mostraria o seletor vazio como se não houvesse vínculo,
+     * convidando a escolher OUTRO contato por cima do certo.
+     */
+    setContatoVinculado(
+      initialData?.contactId
+        ? {
+            id: initialData.contactId,
+            name: initialData.customerName,
+            number: initialData.customerPhone,
+          }
+        : null
+    );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, serviceOrderId, fetchOrder]);
 
+  /*
+   * Busca de contatos já cadastrados — mesma régua do NewTicketModal e do
+   * SendTemplateModal (3 letras e meio segundo), para não disparar uma
+   * requisição por tecla digitada.
+   */
+  useEffect(() => {
+    if (!open || buscaDeContato.length < 3) {
+      setContatos([]);
+      setBuscandoContatos(false);
+      return undefined;
+    }
+
+    setBuscandoContatos(true);
+    const timer = setTimeout(() => {
+      api
+        .get("contacts", { params: { searchParam: buscaDeContato } })
+        .then(({ data }) => setContatos(data.contacts || []))
+        .catch(() => setContatos([]))
+        .finally(() => setBuscandoContatos(false));
+    }, 500);
+
+    return () => clearTimeout(timer);
+  }, [buscaDeContato, open]);
+
   const handleChange = (field) => (event) => {
     setOrder((prev) => ({ ...prev, [field]: event.target.value }));
+  };
+
+  /*
+   * Escolher o contato do CRM preenche nome e telefone e amarra a O.S. à
+   * conversa. É o caminho rápido do balcão: em vez de digitar os dois campos,
+   * três letras acham quem já é cliente.
+   *
+   * O nome só é sobrescrito quando o campo está VAZIO — a mesma régua do
+   * `CreateOrUpdateContactService`. Quem já digitou "Jackson (irmão do Léo)" não
+   * perde isso por escolher o contato depois; o telefone, sim, é substituído: é
+   * ele que o WhatsApp usa, e o do cadastro é o que funciona.
+   */
+  const vincularContato = (contato) => {
+    setContatoVinculado(contato);
+    setOrder((prev) => ({
+      ...prev,
+      contactId: contato.id,
+      customerName: prev.customerName?.trim() || contato.name || "",
+      customerPhone: contato.number || prev.customerPhone,
+    }));
+  };
+
+  const desvincularContato = () => {
+    setContatoVinculado(null);
+    setBuscaDeContato("");
+    // Nome e telefone FICAM: eles são o registro do documento, e apagá-los
+    // faria a pessoa redigitar por causa de um clique em "desvincular".
+    setOrder((prev) => ({ ...prev, contactId: null }));
   };
 
   const handleItemChange = (index, field, value) => {
@@ -235,6 +328,17 @@ const ServiceOrderModal = ({
 
   const buildPayload = () => ({
     ...order,
+    contactId: order.contactId || null,
+    /*
+     * O `customerPhone` vai como foi DIGITADO, de propósito.
+     *
+     * Normalizá-lo aqui seria o reflexo (é o que o ContactModal faz), e está
+     * errado neste campo: ele é impresso no PDF que vai para a mão do cliente, e
+     * "5583998573477" no lugar de "(83) 99857-3477" piora o documento. Quem
+     * normaliza para enviar é o servidor, no `telefoneDaOs` — e a tela mostra o
+     * número que ele vai usar embaixo do campo, em vez de reescrever o que a
+     * pessoa digitou.
+     */
     checklist: serializeChecklist(checklist),
     technicianId: order.technicianId || null,
     discount: toNumber(order.discount),
@@ -317,6 +421,18 @@ const ServiceOrderModal = ({
     }
   };
 
+  // Só o vínculo, não o formulário inteiro: recarregar tudo apagaria o que a
+  // pessoa tenha editado depois de mandar.
+  const recarregarVinculo = async (id) => {
+    try {
+      const { data } = await api.get(`/service-orders/${id}`);
+      setContatoVinculado(data.contact || null);
+      setOrder((prev) => ({ ...prev, contactId: data.contactId || null }));
+    } catch {
+      // Vínculo é cosmético aqui; a mensagem já foi entregue ao cliente.
+    }
+  };
+
   const handleSend = async () => {
     setSending(true);
     try {
@@ -325,14 +441,60 @@ const ServiceOrderModal = ({
       setSavedNumber(data.number);
       setSavedStatus(data.status);
       if (onSaved) onSaved(data);
-      await api.post(`/service-orders/${data.id}/send`, {});
-      toast.success("Ordem de serviço enviada ao cliente.");
+
+      /*
+       * A rota responde 200 mesmo quando não deu — janela de 24h fechada,
+       * telefone pela metade. Olhar só o `catch` era o que fazia esta tela
+       * anunciar "enviada ao cliente" para uma O.S. que não saiu.
+       */
+      const resultado = await enviarOrdemDeServico(data.id);
+
+      if (resultado.ok) {
+        toast.success(
+          resultado.via === "template"
+            ? "O.S. enviada por template — o cliente estava fora da janela de 24h."
+            : "Ordem de serviço enviada ao cliente."
+        );
+        // O contato pode ter sido descoberto (ou criado) durante o envio; relê
+        // só o vínculo, para ele aparecer na ficha em vez de existir apenas no
+        // banco. NÃO usa o `fetchOrder`: numa O.S. recém-criada o
+        // `serviceOrderId` da prop ainda é nulo, e ele buscaria
+        // `/service-orders/null`.
+        await recarregarVinculo(data.id);
+        return;
+      }
+
+      setResultadoDoEnvio(resultado);
     } catch (err) {
       toastError(err);
     } finally {
       setSending(false);
     }
   };
+
+  /*
+   * O número que o servidor vai usar, quando ele difere do que está no campo.
+   *
+   * Em vez de reescrever o telefone digitado (que é o que sai impresso no PDF),
+   * a tela MOSTRA a normalização. É o que resolve o caso mais comum sem
+   * destruir nada: quem colou "83 99857-3477" vê que a mensagem vai para
+   * 5583998573477, e quem digitou só "994013297" vê o aviso de que falta o DDD
+   * antes de tentar enviar e levar a recusa.
+   */
+  const telefoneParaEnvio = (() => {
+    const digitado = String(order.customerPhone || "").trim();
+    if (!digitado) return undefined;
+
+    const normalizado = comDdiDoBrasil(digitado);
+
+    if (normalizado.length < 12) {
+      return "Falta o DDD — a O.S. não poderá ser enviada por WhatsApp.";
+    }
+
+    return normalizado === digitado
+      ? undefined
+      : `A mensagem vai para ${normalizado}.`;
+  })();
 
   // Só uma O.S. já salva dispara aviso, e só quando o status muda de fato.
   const willNotifyCustomer =
@@ -391,11 +553,87 @@ const ServiceOrderModal = ({
 
             <Typography className={classes.sectionTitle}>Cliente</Typography>
             <Grid container spacing={1}>
+              <Grid item xs={12}>
+                {/*
+                  O vínculo com a conversa.
+
+                  Sem ele a O.S. não tem por onde falar com o cliente: o envio
+                  precisa de um ticket, e é o contato que leva até ele. Era esse
+                  o buraco — 27 das 30 O.S. da base nasceram sem contato porque
+                  aqui só havia nome e telefone como texto livre.
+
+                  Não é `freeSolo`, ao contrário do SendTemplateModal: ali o
+                  campo É o destino, e digitar um número é uma escolha legítima.
+                  Aqui o telefone tem campo próprio logo abaixo, e um número
+                  digitado neste seletor não viraria vínculo nenhum — só
+                  pareceria que virou.
+                */}
+                {contatoVinculado ? (
+                  <Chip
+                    label={`${contatoVinculado.name || "Contato"} — ${
+                      contatoVinculado.number || ""
+                    }`}
+                    onDelete={desvincularContato}
+                    color="primary"
+                    variant="outlined"
+                    size="small"
+                    style={{ marginTop: 8, marginBottom: 4 }}
+                  />
+                ) : (
+                  <Autocomplete
+                    fullWidth
+                    options={contatos}
+                    loading={buscandoContatos}
+                    filterOptions={(x) => x}
+                    getOptionLabel={(c) => c.name || c.number || ""}
+                    noOptionsText={
+                      buscaDeContato.length < 3
+                        ? "Digite 3 letras para buscar"
+                        : "Nenhum contato encontrado"
+                    }
+                    renderOption={(opcao) => (
+                      <Typography component="span" style={{ fontSize: 14 }}>
+                        {opcao.name} — {opcao.number}
+                      </Typography>
+                    )}
+                    onInputChange={(e, valor, motivo) => {
+                      if (motivo === "input") setBuscaDeContato(valor);
+                    }}
+                    onChange={(e, valor) => {
+                      if (valor && typeof valor === "object") {
+                        vincularContato(valor);
+                      }
+                    }}
+                    renderInput={(params) => (
+                      <TextField
+                        {...params}
+                        label="Contato do CRM (opcional)"
+                        variant="outlined"
+                        margin="dense"
+                        helperText="Escolha para preencher nome e telefone e poder enviar a O.S. pelo WhatsApp. Sem contato, o envio usa o telefone digitado abaixo."
+                        InputProps={{
+                          ...params.InputProps,
+                          endAdornment: (
+                            <>
+                              {buscandoContatos ? (
+                                <CircularProgress color="inherit" size={20} />
+                              ) : null}
+                              {params.InputProps.endAdornment}
+                            </>
+                          ),
+                        }}
+                      />
+                    )}
+                  />
+                )}
+              </Grid>
               <Grid item xs={12} sm={6}>
                 {field("Nome *", "customerName")}
               </Grid>
               <Grid item xs={12} sm={6}>
-                {field("Telefone", "customerPhone")}
+                {field("Telefone", "customerPhone", {
+                  helperText: telefoneParaEnvio,
+                })}
               </Grid>
               <Grid item xs={12} sm={4}>
                 {field("CPF / CNPJ", "customerDocument")}
@@ -675,6 +913,11 @@ const ServiceOrderModal = ({
           {saving ? <CircularProgress size={20} /> : "Salvar"}
         </Button>
       </DialogActions>
+
+      <ServiceOrderSendResult
+        resultado={resultadoDoEnvio}
+        onClose={() => setResultadoDoEnvio(null)}
+      />
     </Dialog>
   );
 };

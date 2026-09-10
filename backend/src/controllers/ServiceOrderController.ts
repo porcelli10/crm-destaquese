@@ -11,6 +11,11 @@ import UpdateServiceOrderService from "../services/ServiceOrderServices/UpdateSe
 import DeleteServiceOrderService from "../services/ServiceOrderServices/DeleteServiceOrderService";
 import GenerateServiceOrderPdfService from "../services/ServiceOrderServices/GenerateServiceOrderPdfService";
 import SendServiceOrderPdfService from "../services/ServiceOrderServices/SendServiceOrderPdfService";
+import {
+  ShowServiceOrderTemplateService,
+  UpdateServiceOrderTemplateService
+} from "../services/ServiceOrderServices/ServiceOrderTemplateSettings";
+import { NOMES_DAS_VARIAVEIS } from "../services/ServiceOrderServices/valoresDaOs";
 import { SERVICE_ORDER_STATUSES } from "../services/ServiceOrderServices/serviceOrderStatus";
 import {
   ShowServiceOrderNotificationsService,
@@ -130,8 +135,12 @@ export const store = async (req: Request, res: Response): Promise<Response> => {
 
   const schema = Yup.object().shape({
     customerName: Yup.string(),
-    ticketId: Yup.number(),
-    contactId: Yup.number(),
+    ticketId: Yup.number().nullable(),
+    // `nullable` porque o modal manda `contactId: null` quando ninguém escolheu
+    // contato — que é o caso da O.S. do balcão. Sem isso o Yup recusaria a
+    // criação com "must be a `number` type", e o sintoma seria "não consigo mais
+    // salvar O.S.".
+    contactId: Yup.number().nullable(),
     reportedIssue: Yup.string(),
     items: Yup.array().of(itemSchema)
   });
@@ -220,14 +229,66 @@ export const pdf = async (req: Request, res: Response): Promise<void> => {
   stream.pipe(res);
 };
 
+/**
+ * Manda a O.S. ao cliente.
+ *
+ * **Responde 200 mesmo quando não deu**, com `{ ok: false, motivo, mensagem,
+ * link }`, e isso é deliberado: os casos que não são erro de programa — a
+ * janela de 24h fechada, o telefone pela metade — pedem uma AÇÃO de quem
+ * clicou, e a ação costuma ser copiar o link público da O.S. Um `AppError`
+ * viraria um toast de dois segundos com uma URL longa dentro, impossível de
+ * copiar, e foi assim que o `ERR_SERVICE_ORDER_NO_TICKET_TO_SEND` cru chegou à
+ * tela por dois meses.
+ *
+ * Falha de verdade (a Meta recusando o envio) continua lançando lá de dentro,
+ * já com a frase traduzida pelo `motivoDaFalhaNoEnvio`.
+ */
 export const send = async (req: Request, res: Response): Promise<Response> => {
   const { id } = req.params;
   const { companyId } = req.user;
   const { ticketId, body } = req.body;
 
-  await SendServiceOrderPdfService({ id, companyId, ticketId, body });
+  const resultado = await SendServiceOrderPdfService({
+    id,
+    companyId,
+    ticketId,
+    body
+  });
 
-  return res.status(200).json({ message: "Ordem de serviço enviada" });
+  return res.status(200).json({
+    ...resultado,
+    message: resultado.ok ? "Ordem de serviço enviada" : resultado.mensagem
+  });
+};
+
+export const template = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  const { companyId } = req.user;
+
+  const config = await ShowServiceOrderTemplateService(companyId);
+
+  return res.json({ template: config, variables: NOMES_DAS_VARIAVEIS });
+};
+
+export const updateTemplate = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  const { companyId, profile } = req.user;
+
+  // Configuração vale para a empresa toda — mesma régua dos Avisos.
+  if (profile !== "admin") {
+    throw new AppError("ERR_NO_PERMISSION", 403);
+  }
+
+  const config = await UpdateServiceOrderTemplateService(
+    companyId,
+    req.body?.template
+  );
+
+  return res.json({ template: config, variables: NOMES_DAS_VARIAVEIS });
 };
 
 export const logo = async (req: Request, res: Response): Promise<Response> => {

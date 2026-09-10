@@ -79,3 +79,21 @@ export const openServiceOrderPdf = async (id, number) => {
 
   setTimeout(() => window.URL.revokeObjectURL(url), 60000);
 };
+
+/**
+ * Manda a O.S. ao cliente e devolve o que aconteceu.
+ *
+ * A rota responde **200 mesmo quando não deu** — janela de 24h fechada,
+ * telefone pela metade —, com `{ ok, motivo, mensagem, link }`. Por isso quem
+ * chama tem de olhar o `ok`, e não só o `catch`: são os casos que pedem uma AÇÃO
+ * de quem clicou, e a ação costuma ser copiar o link público da O.S.
+ *
+ * Existe uma implementação só porque são dois botões — o do modal e o ícone da
+ * lista —, e até 2026-09-10 os dois traduziam o resultado por conta própria: um
+ * mostrava `ERR_SERVICE_ORDER_NO_TICKET_TO_SEND` cru e o outro um toast de
+ * sucesso que não tinha acontecido.
+ */
+export const enviarOrdemDeServico = async (id) => {
+  const { data } = await api.post(`/service-orders/${id}/send`, {});
+  return data || {};
+};

@@ -46,6 +46,7 @@ import EmptyState from "../../components/EmptyState";
 import TableRowSkeleton from "../../components/TableRowSkeleton";
 import ConfirmationModal from "../../components/ConfirmationModal";
 import ServiceOrderModal from "../../components/ServiceOrderModal";
+import ServiceOrderSendResult from "../../components/ServiceOrderSendResult";
 import ServiceOrderNotificationsModal from "../../components/ServiceOrderNotificationsModal";
 import ServiceOrderLogoModal from "../../components/ServiceOrderLogoModal";
 import MaposIntegrationModal from "../../components/MaposIntegrationModal";
@@ -61,6 +62,7 @@ import {
   formatMoney,
   formatOrderNumber,
   openServiceOrderPdf,
+  enviarOrdemDeServico,
 } from "../../helpers/serviceOrders";
 
 const reducer = (state, action) => {
@@ -148,6 +150,8 @@ const ServiceOrders = () => {
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [logoOpen, setLogoOpen] = useState(false);
   const [inforosOpen, setInforosOpen] = useState(false);
+  // Quando o envio não deu: a frase e o link público, num diálogo.
+  const [resultadoDoEnvio, setResultadoDoEnvio] = useState(null);
 
   /*
    * Lista ou quadro. A escolha fica no navegador: quem trabalha no quadro o dia
@@ -242,8 +246,26 @@ const ServiceOrders = () => {
 
   const handleSend = async (order) => {
     try {
-      await api.post(`/service-orders/${order.id}/send`, {});
-      toast.success("Ordem de serviço enviada ao cliente.");
+      /*
+       * A rota responde 200 mesmo quando não deu — janela de 24h fechada,
+       * telefone pela metade. Olhar só o `catch` era o que fazia esta tela
+       * anunciar "enviada ao cliente" para uma O.S. que não saiu.
+       */
+      const resultado = await enviarOrdemDeServico(order.id);
+
+      if (resultado.ok) {
+        toast.success(
+          resultado.via === "template"
+            ? "O.S. enviada por template — o cliente estava fora da janela de 24h."
+            : "Ordem de serviço enviada ao cliente."
+        );
+        // O envio pode ter descoberto (ou criado) o contato. Quem atualiza a
+        // linha é o socket `serviceOrder`, que o backend emite depois de gravar
+        // o vínculo — o mesmo caminho de qualquer outra edição de O.S.
+        return;
+      }
+
+      setResultadoDoEnvio(resultado);
     } catch (err) {
       toastError(err);
     }
@@ -271,6 +293,11 @@ const ServiceOrders = () => {
         Esta ação não pode ser desfeita. O orçamento e o histórico da ordem
         também serão apagados.
       </ConfirmationModal>
+
+      <ServiceOrderSendResult
+        resultado={resultadoDoEnvio}
+        onClose={() => setResultadoDoEnvio(null)}
+      />
 
       <ServiceOrderModal
         open={modalOpen}
@@ -357,7 +384,7 @@ const ServiceOrders = () => {
           </ToggleButtonGroup>
           {/* A configuração vale para a empresa toda; o PUT exige admin. */}
           {user.profile === "admin" && (
-            <Tooltip title="Configurar os avisos automáticos ao cliente">
+            <Tooltip title="Avisos automáticos ao cliente e o template que leva a O.S. fora da janela de 24h">
               <Button
                 variant="outlined"
                 color="primary"

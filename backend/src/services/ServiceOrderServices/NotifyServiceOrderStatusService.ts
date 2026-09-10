@@ -4,7 +4,7 @@ import { logger } from "../../utils/logger";
 import ServiceOrder from "../../models/ServiceOrder";
 import ShowTicketService from "../TicketServices/ShowTicketService";
 import SendWhatsAppMessage from "../WbotServices/SendWhatsAppMessage";
-import { resolveServiceOrderTicketId } from "./helpers";
+import ResolverDestinoDaOsService from "./ResolverDestinoDaOsService";
 import { renderNotificationMessage } from "./serviceOrderNotifications";
 import { ShowServiceOrderNotificationsService } from "./ServiceOrderNotificationSettings";
 
@@ -37,21 +37,37 @@ const NotifyServiceOrderStatusService = async ({
 
     if (!body) return;
 
-    const ticketId = await resolveServiceOrderTicketId(serviceOrder, companyId);
+    /*
+     * `criarContato` fica FALSO aqui, e essa é a diferença que importa em
+     * relação ao envio do PDF.
+     *
+     * O aviso roda sozinho a cada mudança de status. Criar contato e abrir
+     * atendimento por causa disso seria um efeito que ninguém pediu ao arrastar
+     * um card — e o aviso é texto livre, que a janela de 24h recusa de qualquer
+     * forma num contato que nunca escreveu. Ele **procura** pelo telefone da
+     * O.S., inclusive nas duas grafias do 9º dígito, e é isso que o faz alcançar
+     * o cliente que já é contato: 7 dos 13 na Leo Cell, que até aqui não
+     * recebiam aviso nenhum.
+     */
+    const destino = await ResolverDestinoDaOsService({
+      serviceOrder,
+      companyId,
+      criarContato: false
+    });
 
-    if (!ticketId) {
+    if (!destino.ticketId) {
       logger.info(
-        `[O.S. ${serviceOrder.id}] status "${status}" sem ticket para avisar o cliente`
+        `[O.S. ${serviceOrder.id}] status "${status}" sem atendimento para avisar o cliente (${destino.motivo})`
       );
       return;
     }
 
-    const ticket = await ShowTicketService(ticketId, companyId);
+    const ticket = await ShowTicketService(destino.ticketId, companyId);
 
     await SendWhatsAppMessage({ body, ticket, autor: AUTOR_SISTEMA });
 
     logger.info(
-      `[O.S. ${serviceOrder.id}] aviso de status "${status}" enviado no ticket ${ticketId}`
+      `[O.S. ${serviceOrder.id}] aviso de status "${status}" enviado no ticket ${destino.ticketId}`
     );
   } catch (err) {
     Sentry.captureException(err);

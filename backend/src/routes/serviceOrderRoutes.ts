@@ -35,6 +35,19 @@ serviceOrderRoutes.put(
   ServiceOrderController.updateNotifications
 );
 
+// Idem: antes de "/service-orders/:id", senão "template" vira um id.
+serviceOrderRoutes.get(
+  "/service-orders/template",
+  isAuth,
+  ServiceOrderController.template
+);
+
+serviceOrderRoutes.put(
+  "/service-orders/template",
+  isAuth,
+  ServiceOrderController.updateTemplate
+);
+
 // Também antes de "/service-orders/:id", pelo mesmo motivo: senão "logo"
 // entraria como id e cairia no show/update/delete de uma O.S.
 serviceOrderRoutes.get(

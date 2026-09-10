@@ -17,11 +17,15 @@
  *
  * ## Só o corpo
  *
- * Levantado no mesmo dia: os 47 templates têm apenas os componentes `BODY`
- * (47) e `BUTTONS` (6), **nenhum `HEADER`**, e nenhum botão com variável. Por
- * isso aqui só existe o componente `body`. Cabeçalho de mídia (imagem, vídeo,
- * documento) e botão de URL dinâmica pedem outros formatos de parâmetro — se
- * um template desses aparecer, é acrescentar aqui, não em quem chama.
+ * Levantado em 2026-08-19: os 47 templates aprovados tinham apenas os
+ * componentes `BODY` (47) e `BUTTONS` (6), **nenhum `HEADER`** — por isso aqui
+ * só existia o componente `body`.
+ *
+ * **Deixou de valer em 2026-09-10**, quando o envio da Ordem de Serviço passou a
+ * precisar de cabeçalho de DOCUMENTO: é a única forma de a Meta entregar um PDF
+ * com a janela de 24h fechada, e essa é a situação em 13 das 15 O.S. medidas.
+ * Ver `componenteDeDocumento`. Botão de URL dinâmica continua de fora — pede
+ * outro formato de parâmetro, e nenhum template da base usa.
  */
 
 export interface VariaveisManuais {
@@ -106,4 +110,65 @@ export const renderizarCorpo = (
     const marcador = new RegExp(`\\{\\{\\s*${v.indice}\\s*\\}\\}`, "g");
     return texto.replace(marcador, v.valor);
   }, processedText);
+};
+
+/**
+ * O cabeçalho de DOCUMENTO de um template — o PDF que vai colado nele.
+ *
+ * É o único jeito de a Meta entregar um arquivo fora da janela de 24h: mídia
+ * livre é recusada, e o template só carrega o documento se o modelo aprovado
+ * tiver um header do tipo DOCUMENT. Se o header aprovado for de outro tipo (ou
+ * não existir), a Meta responde `132000` e a mensagem não sai — não há como o
+ * CRM adivinhar isso, então quem cadastra o template é quem tem de acertar.
+ *
+ * **Por `id`, e não por `link`.** Os dois são aceitos, e o `link` seria mais
+ * curto: o PDF da O.S. já mora na raiz de `public/`, com URL pública. Mas aí a
+ * entrega passa a depender de a Meta ALCANÇAR o nosso host no instante do
+ * envio — um servidor lento, um Traefik reiniciando no meio de um deploy, e a
+ * mensagem falha por um motivo que não tem nada a ver com ela. Com o `id` o
+ * arquivo já está lá dentro antes de o template ser disparado, e é o mesmo
+ * caminho (`uploadOfficialMedia`) que todo anexo do painel já usa.
+ *
+ * **O `filename` é o que o cliente vê no balão.** Sem ele o WhatsApp mostra o
+ * nome interno da mídia na Meta — um hash —, e o cliente recebe um anexo que
+ * não diz que é a ordem de serviço dele.
+ */
+export const componenteDeDocumento = (
+  mediaId: string,
+  filename?: string
+): any[] => {
+  if (!mediaId) return [];
+
+  const documento: any = { id: mediaId };
+  if (filename) documento.filename = filename;
+
+  return [{ type: "header", parameters: [{ type: "document", document: documento }] }];
+};
+
+/**
+ * Header + body no mesmo array, que é o formato que a Graph API espera.
+ *
+ * A ORDEM entre os componentes não importa para a Meta (ela casa por `type`), e
+ * também não importa para o histórico: `parametrosDoCorpo` acha o `body` pelo
+ * tipo, não pela posição. O header vem primeiro porque é assim que se lê o
+ * template — mas nada depende disso, e é bom que não dependa.
+ *
+ * Devolve `undefined` quando não há nem um nem outro: `sendOfficialTemplate` só
+ * acrescenta `components` ao corpo quando o array tem item, e um `[]` viajaria
+ * até lá para ser descartado.
+ */
+export const montarComponentes = ({
+  documento,
+  manualVariables
+}: {
+  documento?: { mediaId: string; filename?: string } | null;
+  manualVariables?: VariaveisManuais;
+}): any[] | undefined => {
+  const header = documento?.mediaId
+    ? componenteDeDocumento(documento.mediaId, documento.filename)
+    : [];
+  const body = montarComponentesDoCorpo(manualVariables) || [];
+  const todos = [...header, ...body];
+
+  return todos.length ? todos : undefined;
 };

@@ -1,4 +1,6 @@
 import {
+  componenteDeDocumento,
+  montarComponentes,
   montarComponentesDoCorpo,
   renderizarCorpo,
   normalizarValorDeVariavel
@@ -139,5 +141,88 @@ describe("renderizarCorpo", () => {
   it("devolve undefined sem texto", () => {
     expect(renderizarCorpo(undefined, { "{{1}}": "x" })).toBeUndefined();
     expect(renderizarCorpo("", { "{{1}}": "x" })).toBeUndefined();
+  });
+});
+
+describe("componenteDeDocumento", () => {
+  /*
+   * O header de DOCUMENTO é o único jeito de a Meta entregar um arquivo com a
+   * janela de 24h fechada — e essa é a situação em 13 das 15 O.S. medidas na
+   * produção em 2026-09-10.
+   */
+  it("monta o header no formato que a Graph API espera", () => {
+    expect(componenteDeDocumento("MEDIA-1", "OS-0017.pdf")).toEqual([
+      {
+        type: "header",
+        parameters: [
+          {
+            type: "document",
+            document: { id: "MEDIA-1", filename: "OS-0017.pdf" }
+          }
+        ]
+      }
+    ]);
+  });
+
+  it("manda por ID, nunca por LINK", () => {
+    // Com `link` a entrega passaria a depender de a Meta ALCANÇAR o nosso host
+    // no instante do envio; com `id` o arquivo já está lá dentro.
+    const [header] = componenteDeDocumento("MEDIA-1");
+    const documento = header.parameters[0].document;
+
+    expect(documento.id).toBe("MEDIA-1");
+    expect(documento.link).toBeUndefined();
+  });
+
+  it("sem filename não inventa a chave — o WhatsApp mostra o padrão dele", () => {
+    const [header] = componenteDeDocumento("MEDIA-1");
+
+    expect(header.parameters[0].document).toEqual({ id: "MEDIA-1" });
+  });
+
+  it("sem media id não monta nada", () => {
+    expect(componenteDeDocumento("")).toEqual([]);
+  });
+});
+
+describe("montarComponentes", () => {
+  it("junta header e body no mesmo array", () => {
+    const componentes = montarComponentes({
+      documento: { mediaId: "M1", filename: "os.pdf" },
+      manualVariables: { "1": "jackson" }
+    });
+
+    expect(componentes.map((c: any) => c.type)).toEqual(["header", "body"]);
+  });
+
+  it("o corpo continua achável pelo TIPO, não pela posição", () => {
+    // É assim que `parametrosDoCorpo` grava o histórico: acrescentar o header
+    // não pode mudar o texto que o CRM registra.
+    const componentes = montarComponentes({
+      documento: { mediaId: "M1" },
+      manualVariables: { "1": "jackson" }
+    });
+    const body = componentes.find((c: any) => c.type === "body");
+
+    expect(body.parameters).toEqual([{ type: "text", text: "jackson" }]);
+  });
+
+  it("só documento, sem variável — template sem {{n}} é legítimo", () => {
+    const componentes = montarComponentes({ documento: { mediaId: "M1" } });
+
+    expect(componentes.map((c: any) => c.type)).toEqual(["header"]);
+  });
+
+  it("só variável, sem documento — é o disparo de template comum", () => {
+    const componentes = montarComponentes({ manualVariables: { "1": "x" } });
+
+    expect(componentes.map((c: any) => c.type)).toEqual(["body"]);
+  });
+
+  it("nada de nada devolve undefined, não um array vazio", () => {
+    // `sendOfficialTemplate` só acrescenta `components` quando há item; um []
+    // viajaria até lá para ser descartado.
+    expect(montarComponentes({})).toBeUndefined();
+    expect(montarComponentes({ documento: null, manualVariables: {} })).toBeUndefined();
   });
 });

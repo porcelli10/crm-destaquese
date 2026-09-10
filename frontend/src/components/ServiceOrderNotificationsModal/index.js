@@ -10,12 +10,14 @@ import TextField from "@material-ui/core/TextField";
 import Switch from "@material-ui/core/Switch";
 import FormControlLabel from "@material-ui/core/FormControlLabel";
 import Chip from "@material-ui/core/Chip";
+import Typography from "@material-ui/core/Typography";
 import CircularProgress from "@material-ui/core/CircularProgress";
 import { makeStyles } from "@material-ui/core/styles";
 
 import { toast } from "react-toastify";
 import api from "../../services/api";
 import toastError from "../../errors/toastError";
+import ServiceOrderTemplateSection from "../ServiceOrderTemplateSection";
 import {
   SERVICE_ORDER_STATUSES,
   statusLabel,
@@ -35,6 +37,17 @@ const useStyles = makeStyles((theme) => ({
     paddingLeft: theme.spacing(1.5),
     marginBottom: theme.spacing(2),
   },
+  secao: {
+    fontSize: 11,
+    fontWeight: 700,
+    letterSpacing: 1.2,
+    textTransform: "uppercase",
+    color: theme.palette.primary.main,
+    borderBottom: `1px solid ${theme.palette.primary.main}`,
+    paddingBottom: 4,
+    marginTop: theme.spacing(2),
+    marginBottom: theme.spacing(1),
+  },
 }));
 
 const ServiceOrderNotificationsModal = ({ open, onClose }) => {
@@ -42,15 +55,22 @@ const ServiceOrderNotificationsModal = ({ open, onClose }) => {
 
   const [notifications, setNotifications] = useState({});
   const [variables, setVariables] = useState([]);
+  const [template, setTemplate] = useState(null);
+  const [variaveisDoTemplate, setVariaveisDoTemplate] = useState([]);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const fetchConfig = useCallback(async () => {
     setLoading(true);
     try {
-      const { data } = await api.get("/service-orders/notifications");
-      setNotifications(data.notifications || {});
-      setVariables(data.variables || []);
+      const [avisos, tpl] = await Promise.all([
+        api.get("/service-orders/notifications"),
+        api.get("/service-orders/template"),
+      ]);
+      setNotifications(avisos.data.notifications || {});
+      setVariables(avisos.data.variables || []);
+      setTemplate(tpl.data.template || null);
+      setVariaveisDoTemplate(tpl.data.variables || []);
     } catch (err) {
       toastError(err);
     } finally {
@@ -81,13 +101,28 @@ const ServiceOrderNotificationsModal = ({ open, onClose }) => {
   const handleSave = async () => {
     setSaving(true);
     try {
+      /*
+       * Duas chaves de Settings, duas rotas — e em SÉRIE, não em paralelo: a do
+       * template é de admin e pode dar 403, e nesse caso é melhor os avisos já
+       * estarem gravados do que perder as duas coisas.
+       */
       const { data } = await api.put("/service-orders/notifications", {
         notifications,
       });
       // O backend devolve a config já normalizada (texto em branco volta ao
       // padrão), então recarregamos o estado com o que ficou gravado.
       setNotifications(data.notifications || {});
-      toast.success("Avisos automáticos salvos.");
+
+      if (template) {
+        const { data: tpl } = await api.put("/service-orders/template", {
+          template,
+        });
+        // Idem: variável desconhecida é descartada e "ligado sem nome" volta a
+        // desligado. Reler evita a tela afirmar uma configuração que não ficou.
+        setTemplate(tpl.template || null);
+      }
+
+      toast.success("Configuração salva.");
       onClose();
     } catch (err) {
       toastError(err);
@@ -98,7 +133,7 @@ const ServiceOrderNotificationsModal = ({ open, onClose }) => {
 
   return (
     <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth scroll="paper">
-      <DialogTitle>Avisos automáticos ao cliente</DialogTitle>
+      <DialogTitle>Avisos e envio ao cliente</DialogTitle>
 
       <DialogContent dividers>
         {loading ? (
@@ -107,6 +142,22 @@ const ServiceOrderNotificationsModal = ({ open, onClose }) => {
           </div>
         ) : (
           <>
+            <Typography className={classes.secao}>
+              Envio da O.S. fora da janela de 24h
+            </Typography>
+
+            {template && (
+              <ServiceOrderTemplateSection
+                template={template}
+                variables={variaveisDoTemplate}
+                onChange={setTemplate}
+              />
+            )}
+
+            <Typography className={classes.secao}>
+              Avisos automáticos por situação
+            </Typography>
+
             <DialogContentText variant="body2">
               Quando a O.S. muda para um status ligado abaixo, o cliente recebe
               a mensagem no WhatsApp pelo mesmo atendimento que originou a
