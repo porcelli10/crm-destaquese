@@ -1,5 +1,6 @@
 import { Request, Response } from "express";
 import AppError from "../errors/AppError";
+import { temMidiaNoEnvio } from "../helpers/temMidiaNoEnvio";
 import { limparMidiaDoEnvioFalho } from "../helpers/apagarUploadNaoEnviado";
 import { prepararMidiaParaEnvio } from "../helpers/prepararMidiaParaEnvio";
 
@@ -136,7 +137,7 @@ export const store = async (req: Request, res: Response): Promise<Response> => {
 
   SetTicketMessagesAsRead(ticket);
 
-  if (medias) {
+  if (temMidiaNoEnvio(medias)) {
     // Quem chegou até aqui passou pelo isAuth: é uma PESSOA escrevendo no
     // painel. É esta a única origem que sabe qual atendente foi.
     const autor = autorUsuario(Number(req.user?.id));
@@ -248,7 +249,7 @@ export const send = async (req: Request, res: Response): Promise<Response> => {
 
     const ticket = await FindOrCreateTicketService(contact, whatsapp.id!, 0, companyId);
 
-    if (medias) {
+    if (temMidiaNoEnvio(medias)) {
       await Promise.all(
         medias.map(async (media: Express.Multer.File) => {
           // Mesma preparação do painel — inclusive no ramo Baileys abaixo, que
@@ -376,7 +377,7 @@ export const sendMessageFlow = async (
     const CheckValidNumber = await CheckContactNumber(numberToTest, companyId);
     const number = numberToTest.replace(/\D/g, "");
 
-    if (medias) {
+    if (temMidiaNoEnvio(medias)) {
       await Promise.all(
         medias.map(async (media: Express.Multer.File) => {
           await req.app.get("queues").messageQueue.add(
