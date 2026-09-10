@@ -17,7 +17,17 @@ import {
 interface Request {
   contactId: number;
   companyId: number;
-  userId: number;
+  /**
+   * Quem fixou. **Nulo é legítimo**: a importação do cadastro da loja
+   * (`scripts/importarFichaDeCadastros`) fixa os campos sem que ninguém tenha
+   * clicado, e carimbar ali o nome de um admin faria a gaveta creditar a uma
+   * pessoa um dado que ela nunca digitou — a mesma mentira que o
+   * `actionOrigin: "system"` evita na linha do tempo do atendimento.
+   *
+   * `ShowFichaService` já trata a ausência (`pinnedByName: null`), e a coluna é
+   * nulável desde a migration.
+   */
+  userId: number | null;
   campos: CampoDaFicha[];
 }
 
