@@ -12621,6 +12621,139 @@ agente (`tests/ficha.test.ts`).
    não carregar, o push do CRM para o agente responde 401 e o motivo aparece na
    tela.
 
+### Importar a Central de Cadastros da loja (2026-09-10)
+
+```bash
+# 1. o PDF vira JSON, fora do repositório (ver "o parser" abaixo)
+docker cp cadastros.json <container>:/tmp/cadastros.json
+docker exec <container> node dist/scripts/importarFichaDeCadastros.js \
+  /tmp/cadastros.json 19 --simular --criar-contato
+```
+
+`--simular` · `--criar-contato` · `--sem-email` · `--limite=N`.
+
+A loja emite uma "Listagem de Pessoas" no sistema de cadastros dela, e o CRM
+não tinha como aproveitar. Medido na **FortMaxx (empresa 19)** antes: 2.948
+contatos e **2 com ficha preenchida**. Depois: **190**, com 748 linhas.
+
+Regras em `helpers/cadastroDaCentral.ts` (27 testes); o script é
+`scripts/importarFichaDeCadastros.ts`.
+
+#### Grava pelo caminho do PAINEL, e o `userId` virou nulável
+
+`SalvarFichaPeloPainelService` fixa o campo, emite o socket da gaveta e
+**empurra a ficha ao agente de IA**. Um `INSERT` em `ContactAgentFields`
+gravaria no banco e deixaria o agente sem saber: ele seguiria perguntando o
+endereço que já está na tela, e a ficha só chegaria até ele quando ele mesmo
+escrevesse algo (é a resposta do CRM que devolve a ficha inteira).
+
+`userId` passou a aceitar **nulo** — ninguém clicou. Carimbar um admin faria a
+gaveta creditar a uma pessoa um dado que ela nunca digitou, a mesma mentira que
+o `actionOrigin: "system"` evita na linha do tempo.
+
+#### O relatório CORTA valores na largura da coluna
+
+Não é a extração: `pdftotext -layout` devolve o mesmo. **59 dos 172 CEPs** vêm
+incompletos (`CEP: 65.066-8`) e 9 telefones também.
+
+**Telefone truncado é descartado, e é a decisão mais importante daqui.** Um
+número com um dígito faltando não "falha" — ele acha **outro contato**, e a
+ficha de um cliente iria para outro. Quem separa os dois é o FORMATO, não a
+contagem:
+
+| escrito | dígitos |
+|---|---|
+| `(98) 9 8719-3786` | 11 |
+| `(98) 3303-4760` | 10 |
+
+`(98) 8 6041-696` tem 10 dígitos — tamanho de fixo válido — mas o espaço depois
+do primeiro dígito diz que eram 11. Contar dígitos sozinho o aceitaria.
+
+**O CEP cortado FICA.** É a parte menos usada do endereço, a rua e o bairro
+continuam certos, e completá-lo por proximidade inventaria uma localização.
+
+#### Parte dos telefones vem SEM parênteses, colada no anterior
+
+`"(98) 8528-325398982611000"` são **dois** números. Medido: 9 registros assim, 8
+com número válido — e um deles (cod 1619) tinha só esse, então exigir os
+parênteses o deixava de fora inteiro e outros dois não alcançavam contato que já
+existia. A sobra vale como telefone com **exatamente** 10 ou 11 dígitos e DDD de
+verdade: é o que a separa de uma cauda (3 ou 4 dígitos) e de um trecho sem DDD
+(`33321001`).
+
+#### O conflito é decidido DEPOIS de criar o contato, e a ordem custou uma execução
+
+Dois cadastros que compartilham telefone e ainda não têm contato passavam os
+dois: o primeiro **criava**, o segundo **encontrava** (o
+`CreateOrUpdateContactService` procura pelas variantes do 9º dígito), e as duas
+fichas caíam no mesmo contato com a última vencendo em silêncio — exatamente o
+que a regra existe para impedir.
+
+| | |
+|---|---|
+| um cadastro com VÁRIOS contatos | grava em todos (a mesma loja com fixo e celular) |
+| um contato disputado por VÁRIOS cadastros | **ninguém grava**, e os dois vão para o relatório |
+
+Na FortMaxx foram **5 conflitos, e 4 são o mesmo cliente cadastrado duas vezes**
+na loja — 1588/1589 com CNPJ idêntico, 1277/1366 com o mesmo nome num CNPJ e num
+CPF. Por isso o relatório imprime o documento ao lado de cada cod: documento
+igual diz, de bater o olho, que é cadastro duplicado e não duas empresas no
+mesmo número.
+
+> **Os dois conflitos descobertos na 2ª passada já tinham ficha da 1ª**, escrita
+> antes de a regra poder vê-los. Ficaram: os dois cadastros são o mesmo cliente,
+> então o conteúdo está certo — só carrega um dos dois códigos.
+
+#### Campo vazio NÃO entra
+
+O painel trata valor vazio como "devolva este campo ao agente" e **apaga a
+linha**. Cadastro incompleto de um cliente não pode apagar o endereço que a
+equipe descobriu na conversa. E cadastro sem endereço não vem em branco: o
+relatório imprime o **gabarito** (`, -/ CEP:`), que sem reconhecer viraria um
+endereço feito de pontuação.
+
+#### O que ele NÃO faz
+
+- **Não renomeia contato que já existe.** O nome tem uma casa só, e nome posto
+  por atendente não é sobrescrito. Os 11 contatos cujo nome é o próprio número
+  são CONTADOS no relatório para quem opera decidir.
+- **Não abre atendimento.** Conferido depois: **zero** tickets para os 71
+  contatos criados. Cadastro de balcão não está esperando resposta, e abrir
+  ticket despejaria dezenas de cards na FixIA — mesma decisão da roleta premiada.
+- **Não sobrescreve e-mail já preenchido**; o que divergir vai para o relatório.
+  O e-mail vai para `Contacts.email` (coluna nativa que a cobrança e a campanha
+  leem), não para a ficha. Note que `CreateOrUpdateContactService` só grava
+  e-mail ao **criar** — no contato que já existe é preciso gravar à parte.
+
+#### O parser do PDF mora FORA do repositório
+
+Mesma divisão do catálogo importado de PDF da Tupã. Três coisas que ele precisa
+saber, e cada uma custou uma rodada:
+
+1. **Cada página tem larguras de coluna diferentes** — 14 páginas, 14
+   cabeçalhos, "CONTATOS" começando na coluna 31, 34, 36, 38 ou 39. As posições
+   saem do cabeçalho **daquela** página.
+2. **`Inválido` / `Documento Inválido` é anotação do relatório, não nome.** Ela
+   tem de ser descartada ANTES de decidir onde o registro acaba — foi por fechar
+   nela que o endereço do vizinho vazava.
+3. **As colunas de um registro não começam nem acabam na mesma linha.** O
+   endereço acaba no `CEP: …` (o que vem depois é do próximo) e, no telefone, o
+   fragmento que começa com `(` é um número novo — os outros são continuação, e
+   um que caia na faixa seguinte deixa o dono com um número truncado. Sem as
+   duas regras, **13 dos 199 endereços saíam com a cauda do vizinho**.
+
+#### O que ficou de fora, e por quê
+
+| | |
+|---|---|
+| 16 cadastros sem telefone usável | 11 não têm telefone no cadastro; 3 o PDF cortou; 2 têm DDD que não existe (`(00) 4004-0104`, `(02) …`) |
+| 10 cadastros em 5 conflitos | resolver é escolher qual cadastro vale — decisão de quem conhece o cliente |
+
+Retrato do "antes" em `/root/backups/ficha-19-antes-*.csv`,
+`agentFieldList-19-antes-*.csv` e `contatos-19-antes-*.csv`. Os contatos criados
+são os de **id > 167896**.
+
+
 ---
 
 ---
