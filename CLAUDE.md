@@ -10160,6 +10160,198 @@ que resolve o canal (official/uazapi/hub/iasolution/baileys). Ele só consome
 `path`, `mimetype` e `originalname`, então basta um `Express.Multer.File`
 mínimo. No canal oficial o envio depende da **janela de 24h** estar aberta.
 
+### Enviar a O.S. ao cliente: o telefone é o quarto degrau (2026-09-10)
+
+Enviar uma O.S. do balcão dava **`ERR_SERVICE_ORDER_NO_TICKET_TO_SEND`**, a
+chave crua na tela — nem tradução ela tinha. Seis tentativas falharam em 72 h na
+Leo Cell (empresa 29).
+
+O envio precisa de um **ticket**: é ele que carrega a conexão. A busca tinha três
+degraus — ticket informado → ticket de origem da O.S. → último atendimento do
+contato — e desistia quando os três eram nulos. **Esse é o caso normal:** o
+`ServiceOrderModal` tinha só "Nome" e "Telefone" como texto livre, então a O.S.
+do balcão nascia sem contato e sem ticket.
+
+| | |
+|---|---|
+| O.S. na base inteira | 30 |
+| **Sem contato vinculado** | **27 (90%)** |
+| Leo Cell, desde 06/09 | 15 O.S., todas digitadas à mão |
+| Telefones que **já existiam** como contato | **7 de 13** |
+
+E o `customerPhone` estava ali, preenchido, e nunca era usado.
+
+#### O quarto degrau acha o contato que já existe
+
+`ResolverDestinoDaOsService` — a implementação única, usada pelo envio **e** pelo
+aviso de status. O quarto degrau normaliza o telefone (`telefoneDaOs`) e procura
+por `FindContactByNumber`, **tolerante ao 9º dígito**.
+
+A tolerância não é luxo: o contato do Rodrigo está gravado como `558387143679` e
+o telefone da O.S. dele é `5583987143679`. Busca exata criaria um **segundo**
+contato para a mesma pessoa — o defeito que já custou 43 mesclagens à mão em
+2026-07-17 e 137 em 2026-08-31. Um número da base está como `8399857-3477`, com
+hífen e sem o 55, e é por isso que a normalização vem antes de qualquer consulta.
+
+**Abaixo de 12 dígitos é recusado**, com o motivo na tela: o que falta é o DDD, e
+adivinhar o da loja acerta na maioria e manda a O.S. de um cliente para um
+estranho no dia em que erra. Mesma régua do `numeroDeDestinoDoTemplate`.
+
+#### Amarrar o contato NÃO termina o trabalho: a janela de 24h é o teto
+
+Medido no instante em que cada O.S. foi criada: a janela estava **fechada em 13
+das 15**. O balcão atende quem entrou na loja, não quem acabou de escrever no
+WhatsApp — aqui a janela fechada é o caso **normal**, não a exceção.
+
+| | |
+|---|---|
+| janela **aberta** | mídia livre, o caminho de sempre |
+| janela **fechada** | template aprovado, com o PDF no header de **DOCUMENTO** |
+| fechada e **sem template** | o **link público** da O.S., para copiar |
+
+Fora da janela a Meta recusa mídia livre, e a única forma de entregar um arquivo
+é um template cujo modelo aprovado tenha header `DOCUMENT`. Não é escolha nossa.
+
+#### O header de documento vai por `id`, nunca por `link`
+
+`helpers/variaveisDeTemplate.componenteDeDocumento`. Os dois formatos são
+aceitos, e o `link` seria mais curto — o PDF já mora na raiz de `public/`, com
+URL pública. Mas aí a entrega passaria a depender de **a Meta alcançar o nosso
+host** no instante do envio: um Traefik reiniciando no meio de um deploy e a
+mensagem falha por um motivo que não tem nada a ver com ela. Com o `id`
+(`uploadOfficialMedia`, o mesmo caminho de todo anexo do painel) o arquivo já
+está lá dentro antes de o template ser disparado.
+
+O `filename` é o que o cliente vê no balão; sem ele o WhatsApp mostra o hash da
+mídia na Meta, e o cliente recebe um anexo que não diz que é a O.S. dele.
+
+**A ordem entre header e body não importa** — a Meta casa por `type`, e
+`parametrosDoCorpo` também acha o body pelo tipo. É bom que não importe.
+
+#### O template nasce DESLIGADO, por empresa
+
+`Settings.serviceOrderTemplate`, configurado no botão **Avisos** da tela de O.S.
+(só admin). Ele custa **conversa iniciada pela empresa** e depende de um modelo
+aprovado na WABA daquela loja — que o CRM não cria nem confere. Ligado por
+padrão, o deploy passaria a cobrar conversa de 30 empresas apontando para um
+template inexistente, e a falha apareceria como "a O.S. parou de enviar".
+
+- **Ligado sem nome de template volta a desligado.** Mesma decisão do "ligado sem
+  link não liga" da avaliação do Google na roleta.
+- **As variáveis são o NOME da variável da O.S.** (`cliente`, `numero`), na ordem
+  das posições `{{1}}`, `{{2}}`… A Meta casa por **posição**: trocar a ordem manda
+  o número da O.S. no lugar do nome do cliente, sem erro nenhum.
+- **Variável desconhecida é descartada na gravação.** Parâmetro vazio faz a Meta
+  recusar a mensagem INTEIRA com um `132000` que não diz qual faltou.
+- **Variável que resolveria vazia recusa o envio, nomeando-a** — em vez de
+  preencher com um "-", que faria o cliente receber "Sua O.S. do aparelho - está
+  pronta" sem quem clicou saber por quê. Mesma decisão do disparo em massa.
+
+#### O ATENDIMENTO só é aberto quando há por onde mandar
+
+`FindOrCreateTicketService` abre o ticket em `pending`, ou seja **na fila
+FixIA**. Criá-lo junto com o contato encheria a fila de cards de gente que entrou
+na loja e nunca escreveu — e para nada, porque sem template a mensagem não sai.
+
+Por isso o resolvedor **só procura** atendimento; quem abre é
+`abrirAtendimentoParaOs`, depois de o envio confirmar que tem por onde. Contato
+sem atendimento é, por construção, contato com a **janela fechada**: nunca houve
+mensagem nenhuma.
+
+**Atendimento que já existe é reaproveitado como está, inclusive fechado** — é o
+que o 3º degrau já fazia desde 2026-07-27. Passá-lo pelo
+`FindOrCreateTicketService` o reabriria em `pending`. A resposta do cliente
+reabre sozinha, pelo webhook.
+
+#### A rota responde 200 quando não deu, e isso é deliberado
+
+`POST /service-orders/:id/send` devolve `{ ok, via, motivo, mensagem, link }`.
+Os casos que não são erro de programa — janela fechada, telefone pela metade —
+pedem uma **ação** de quem clicou, e ela costuma ser copiar o link público. Um
+`AppError` viraria um toast de dois segundos com uma URL longa dentro,
+impossível de copiar; foi por um caminho parecido que a chave crua ficou dois
+meses na tela.
+
+Falha de verdade (a Meta recusando) continua lançando, já com a frase do
+`motivoDaFalhaNoEnvio`. **O upload do PDF é envolvido à parte**: ele acontece
+FORA do sender, então não herda o tratamento dele — e um axios cru chegaria na
+tela como `ERR_INTERNAL_SERVER_ERROR`.
+
+Os **dois** botões de enviar (o do modal e o ícone da lista) passam pelo mesmo
+`enviarOrdemDeServico` e pelo mesmo `components/ServiceOrderSendResult`. Até
+2026-09-10 um mostrava a chave crua e o outro um toast de sucesso que não tinha
+acontecido.
+
+#### De quebra: o aviso de status estava morto em 27 das 30 O.S.
+
+`NotifyServiceOrderStatusService` usa o mesmo resolvedor e, sem contato, desistia
+com uma linha de log. A Leo Cell vinha mudando status de "avaliação" e "garantia"
+acreditando que o cliente era avisado.
+
+Ele resolve o destino com **`criarContato: false`**, e a diferença não é
+preciosismo: criar cadastro é efeito que ninguém pediu ao trocar um status, e o
+aviso é texto livre — que a janela de 24h recusa de qualquer forma num contato
+que nunca escreveu. Mas ele passou a **alcançar** quem já é contato, que eram 7
+dos 13 na Leo Cell.
+
+#### Três extrações, pelo motivo de sempre
+
+`config/auth` **lança** sem `JWT_SECRET` — certo no boot, errado como efeito de
+import: testar exigiria mockar meio sistema.
+
+| saiu de | para | por quê |
+|---|---|---|
+| `EnviarCobrancaService.ultimaEntradaDoTicket` | `MessageServices/UltimaEntradaDoTicketService` | o envio da O.S. precisa da mesma pergunta |
+| `serviceOrderNotifications` (o mapa de valores) | `ServiceOrderServices/valoresDaOs` | o aviso e o template precisam do MESMO vocabulário |
+| — | — | `EnviarCobrancaService` **reexporta**, então nada de quem importava de lá mudou |
+
+**`resolveServiceOrderTicketId` foi REMOVIDO do `helpers`.** Deixá-lo daria duas
+implementações do mesmo degrau, e a divergência apareceria como "o PDF vai e o
+aviso de status não".
+
+#### Na tela
+
+- O modal ganhou o **seletor de contato do CRM**, e a O.S. passa a nascer
+  amarrada. Não é `freeSolo` (ao contrário do `SendTemplateModal`): ali o campo
+  **é** o destino, aqui o telefone tem campo próprio e um número digitado no
+  seletor não viraria vínculo nenhum — só pareceria que virou.
+- **O telefone digitado NÃO é normalizado na gravação.** Ele é impresso no PDF que
+  vai para a mão do cliente, e "5583998573477" no lugar de "(83) 99857-3477"
+  piora o documento. Quem normaliza para enviar é o servidor; a tela **mostra**
+  embaixo do campo o número que vai ser usado, e avisa quando falta o DDD.
+- A O.S. aberta de um atendimento já vem com `contactId` (menu do ticket, ficha
+  do contato) e mostra a ficha do vínculo em vez do seletor vazio — que
+  convidaria a escolher outro contato por cima do certo.
+- O contato descoberto no envio é gravado na O.S. e **emitido pelo socket**, então
+  a linha da lista e o cartão do quadro mostram o vínculo sem F5.
+
+#### O Instagram é uma divergência conhecida, e ela ficou
+
+Ele **tem** janela de 24h e **não tem template nenhum** (passadas as 24h não há
+forma de reabrir a conversa, nem pagando), mas `canalTemJanela` só conhece o
+`official` — ele nasceu para o indicador da tela. Então o envio segue pela mídia
+e é a Meta quem recusa, com a frase que o `motivoDaFalhaNoEnvio` já escreve para
+o subcódigo 2534022.
+
+Ensinar o helper sobre o Instagram mexeria no Painel Ao vivo e na lista de
+atendimentos, que é outro assunto. **Há teste travando o comportamento de hoje**:
+o dia em que alguém mexer nisso, ele quebra — e aí se decide, em vez de o CRM
+passar a montar template para um canal que não aceita nenhum.
+
+#### O que este caminho NÃO faz
+
+- **Não cria nem aprova o template.** Isso é na Meta, por loja, e o modelo precisa
+  nascer com header de documento.
+- **Não manda o link sozinho** quando a janela está fechada: mandar o link também
+  é uma mensagem, e a Meta recusa igual. A tela entrega o link para a pessoa.
+- **Não escolhe a conexão pela O.S.** Ela não tem campo que diga por qual número o
+  cliente veio; onde há mais de uma (só a Ritech), vale a mais recente conectada.
+  Quem quiser outra manda pelo "Enviar" de dentro do atendimento certo.
+
+63 testes em `ServiceOrderServices/__tests__/` (`ResolverDestinoDaOsService`,
+`SendServiceOrderPdfService`, `serviceOrderTemplate`) e 12 acrescentados ao
+`helpers/__tests__/variaveisDeTemplate.spec.ts`.
+
 ---
 
 ## A assinatura saiu do CRM: sem vencimento, plano ou recorrência (2026-08-17)
