@@ -179,23 +179,9 @@ const executar = async (): Promise<void> => {
     for (const contactId of achados) pares.push({ cod: r.cod, contactId });
   }
 
-  const { aplicar, conflitos } = separarConflitos(pares);
-
   console.log(
-    `\nsem telefone usável: ${semTelefone.length} | sem contato no CRM: ${semContato.length} | ` +
-      `contatos a receber ficha: ${new Set(aplicar.map(p => p.contactId)).size}`
+    `\nsem telefone usável: ${semTelefone.length} | sem contato no CRM: ${semContato.length}`
   );
-  if (conflitos.length) {
-    console.log(
-      `\nCONFLITO — contato disputado por mais de um cadastro, nenhum foi gravado:`
-    );
-    for (const c of conflitos) {
-      const contato = await Contact.findByPk(c.contactId);
-      console.log(
-        `  contato ${c.contactId} (${contato?.name ?? "?"}) <- cods ${c.cods.join(", ")}`
-      );
-    }
-  }
 
   // 2ª passada: criar os contatos que faltam, se pedido.
   const criados: ParDeCadastro[] = [];
@@ -225,13 +211,48 @@ const executar = async (): Promise<void> => {
     console.log(`  criados: ${criados.length}`);
   }
 
+  /*
+   * O conflito é decidido DEPOIS de criar, e a ordem custou uma execução.
+   *
+   * Decidido antes, dois cadastros que compartilham telefone e ainda não tinham
+   * contato passavam os dois: o primeiro CRIAVA o contato, o segundo o ENCONTRAVA
+   * (o `CreateOrUpdateContactService` procura pelas variantes do 9º dígito), e as
+   * duas fichas eram gravadas no mesmo contato com a última vencendo em silêncio
+   * — exatamente o que a regra existe para impedir. Aconteceu na primeira
+   * execução real, com dois pares (o mesmo cliente cadastrado duas vezes na
+   * loja, um como CNPJ e outro como CPF).
+   */
+  const { aplicar, conflitos } = separarConflitos([
+    ...pares,
+    ...criados.filter(c => c.contactId)
+  ]);
+
+  if (conflitos.length) {
+    console.log(
+      `\nCONFLITO — contato disputado por mais de um cadastro, nenhum foi gravado:`
+    );
+    for (const c of conflitos) {
+      const contato = await Contact.findByPk(c.contactId);
+      const docs = c.cods
+        .map(cod => `${cod} (${porCod.get(cod)?.documento || "sem documento"})`)
+        .join(", ");
+      console.log(`  contato ${c.contactId} (${contato?.name ?? "?"}) <- cods ${docs}`);
+    }
+    console.log(
+      "  documento igual entre eles = o mesmo cliente cadastrado duas vezes na loja"
+    );
+  }
+
   // 3ª passada: a ficha.
   const idsCriados = new Set(criados.map(c => c.contactId).filter(Boolean));
-  const destinos = [...aplicar, ...criados.filter(c => c.contactId)];
+  const destinos = aplicar;
   /*
    * Na simulação o contato novo ainda não tem id, então ele não entra em
    * `destinos` e a ficha dele não é percorrida. Contá-lo aqui é o que impede o
    * ensaio de anunciar 115 quando a execução real vai gravar 187.
+   *
+   * O número do ensaio é o TETO: sem id não há como saber se dois cadastros vão
+   * cair no mesmo contato novo, e a execução real barra esses por conflito.
    */
   let fichasEmNovos = simular ? criados.length : 0;
   let fichas = 0;
