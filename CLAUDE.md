@@ -6039,6 +6039,84 @@ Levantado em 2026-08-31, e é o exemplo que fecha a lista:
 > conferido contra a API real, e desde 2026-09-02 a forma 2 é recebida e
 > guardada — ver *"O status de entrega do SMS volta por webhook"*.
 
+## `[]` é truthy: "Mensagem enviada" sem enviar nada (2026-09-10)
+
+`helpers/temMidiaNoEnvio.ts`. As três rotas de envio faziam `if (medias)`. Com
+`upload.array("medias")` do multer, um corpo **multipart sem arquivo nenhum**
+chega como `req.files = []` — e **`[]` é truthy**:
+
+```ts
+if (medias) {                          // [] entra aqui
+  await Promise.all(medias.map(...));  // não faz nada
+} else {
+  await SendWhatsAppMessage(...);      // nunca alcançado
+}
+return res.send({ mensagem: "Mensagem enviada" });   // mente
+```
+
+A rota respondia **200 "Mensagem enviada"** e não mandava nada: sem mensagem no
+banco, sem linha de log, sem erro em lugar nenhum. Quem chama é o agente de IA,
+por `POST /api/messages/send`, e o nó HTTP do n8n estava como
+`multipart-form-data` — que é o padrão que ele herda do nó que manda imagem.
+
+**Provado na produção, duas chamadas idênticas ao mesmo número e token:**
+
+| corpo | resposta | chegou? |
+|---|---|---|
+| `multipart-form-data` sem arquivo | 200 "Mensagem enviada" | **não** |
+| `application/json` | 200 "Mensagem enviada" | sim, `ack 3` |
+
+Depois da correção, a MESMA chamada multipart grava a mensagem e volta `ack 3`.
+
+**O painel escapou por acidente**: para texto ele manda um objeto (axios → JSON),
+então `req.files` fica `undefined`, que é falsy. Bastava alguém trocar aquele
+`post` por `FormData` para o painel inteiro emudecer igual.
+
+Os três lugares tinham o mesmo `if (medias)` — `store` (painel), `send` (API
+externa) e `sendMessageFlow` — e passam pelo helper. Ele existe para carregar a
+explicação: **o `if (medias)` parece certo lendo, e é por isso que sobreviveu.**
+O `FlowBuilderController` já fazia certo (`medias.length === 0`).
+
+O teste do controller **reprova o código antigo**, e o detalhe que importa é que
+o teste de "responde sucesso" passa nas DUAS versões — era a resposta que mentia,
+não a que faltava.
+
+### Mensagem ENVIADA não tem `contactId` — não meça por ele
+
+Isto fez o diagnóstico deste próprio defeito errar, e vale para qualquer
+investigação de "este contato não foi respondido". Medido na base inteira, nas
+mensagens `fromMe` de 7 dias:
+
+| `origin` | total | **sem `contactId`** |
+|---|---|---|
+| `ai` (API externa) | 32.932 | **32.932** |
+| `user` (painel) | 5.674 | **5.674** |
+| `system` | 11 | **11** |
+| `phone` (eco da Coexistência) | 24.037 | 0 |
+
+**Só o eco preenche a coluna** — os senders não a preenchem, e nunca
+preencheram. Então:
+
+```sql
+-- MENTE: devolve zero mesmo quando a resposta existe
+JOIN "Contacts" c ON c.id = m."contactId" WHERE c.number = '...'
+
+-- CERTO: a saída pertence ao TICKET
+JOIN "Tickets" t ON t.id = m."ticketId" JOIN "Contacts" c ON c.id = t."contactId"
+```
+
+Foi por esse join que se concluiu que dois contatos da ITV Manaus "não tinham
+uma única mensagem de saída". Pelo ticket, um deles tinha resposta do agente às
+18:05 UTC daquele dia. O buraco de atendimento existiu — 14:03 → 18:02 UTC, com
+19 a 33 mensagens chegando por hora —, mas a régua por contato não é a que o
+prova; quem prova é contar as saídas `origin='ai'` por hora, sem tocar em
+`Contacts`.
+
+9 testes em `helpers/__tests__/temMidiaNoEnvio.spec.ts` (5, um deles afirmando
+que `Boolean([])` é `true`) e `controllers/__tests__/MessageController.send.spec.ts` (4).
+
+---
+
 ## A escala de `ack` é UMA, e é a do Baileys (2026-08-07)
 
 ```
