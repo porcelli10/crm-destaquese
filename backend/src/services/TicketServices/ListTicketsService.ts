@@ -1,4 +1,4 @@
-import { Op, fn, where, col, Filterable, Includeable } from "sequelize";
+import { Op, col, fn, literal, Filterable, Includeable } from "sequelize";
 import { startOfDay, endOfDay, parseISO } from "date-fns";
 
 import Ticket from "../../models/Ticket";
@@ -13,6 +13,7 @@ import { intersection } from "lodash";
 import Whatsapp from "../../models/Whatsapp";
 import { canalTemJanela } from "../../helpers/janelaDeConversa";
 import { recorteDoAtendente } from "../../helpers/recorteDoAtendente";
+import IdsDaBuscaDeAtendimentos from "./IdsDaBuscaDeAtendimentos";
 
 interface Request {
   searchParam?: string;
@@ -119,45 +120,55 @@ const ListTicketsService = async ({
     };
   }
 
-  if (searchParam) {
-    const sanitizedSearchParam = searchParam.toLocaleLowerCase().trim();
+  /*
+   * A busca é resolvida FORA desta consulta, e essa é a correção que importa.
+   *
+   * Antes ela punha um `include` de `Message` (que é `hasMany`) com `where`
+   * aqui dentro. Com `subQuery: false`, o `limit: 40` cai sobre as LINHAS DO
+   * JOIN: um atendimento com cinco mensagens contendo o termo ocupa cinco
+   * vagas. Medido em 2026-09-10 buscando "maria" na IBTECH — a API devolveu
+   * **15 cards** com `count: 251`, e como o `offset` anda de 40 em 40,
+   * **~25 atendimentos por página eram pulados em silêncio**. O contato
+   * procurado podia estar exatamente ali: é isso que se lê como "não acha".
+   *
+   * A mesma armadilha das etiquetas em 2026-08-26, com a mesma correção —
+   * resolver fora e filtrar por id. Ver `IdsDaBuscaDeAtendimentos`.
+   *
+   * De quebra, o `Op.or` da busca antiga SOBRESCREVIA o `Op.or` do recorte
+   * base (`meus OU pendentes`): buscar alargava o que um atendente comum
+   * enxergava. Agora empilha em `Op.and`, como os filtros de atendente e de
+   * conexão.
+   */
+  let idsDeContatoDaBusca: number[] = [];
 
-    includeCondition = [
-      ...includeCondition,
-      {
-        model: Message,
-        as: "messages",
-        attributes: ["id", "body"],
-        where: {
-          body: where(
-            fn("LOWER", col("body")),
-            "LIKE",
-            `%${sanitizedSearchParam}%`
-          )
-        },
-        required: false,
-        duplicating: false
-      }
-    ];
+  if (searchParam && String(searchParam).trim()) {
+    const { contactIds, ticketIds } = await IdsDaBuscaDeAtendimentos({
+      companyId,
+      termo: String(searchParam).trim()
+    });
 
+    idsDeContatoDaBusca = contactIds;
+
+    const alternativas: any[] = [];
+
+    if (contactIds.length) {
+      alternativas.push({ contactId: { [Op.in]: contactIds } });
+    }
+
+    if (ticketIds.length) {
+      alternativas.push({ id: { [Op.in]: ticketIds } });
+    }
+
+    /*
+     * Nada casou: a condição impossível é DELIBERADA. Sem ela o `where` ficaria
+     * sem o recorte da busca e a tela mostraria a lista inteira como se o termo
+     * não existisse — o pior resultado possível para quem acabou de digitar.
+     */
     whereCondition = {
       ...whereCondition,
-      [Op.or]: [
-        {
-          "$contact.name$": where(
-            fn("LOWER", col("contact.name")),
-            "LIKE",
-            `%${sanitizedSearchParam}%`
-          )
-        },
-        { "$contact.number$": { [Op.like]: `%${sanitizedSearchParam}%` } },
-        {
-          "$message.body$": where(
-            fn("LOWER", col("body")),
-            "LIKE",
-            `%${sanitizedSearchParam}%`
-          )
-        }
+      [Op.and]: [
+        ...((whereCondition as any)[Op.and] || []),
+        alternativas.length ? { [Op.or]: alternativas } : { id: null }
       ]
     };
   }
@@ -325,7 +336,31 @@ const ListTicketsService = async ({
     distinct: true,
     limit,
     offset,
-    order: [["updatedAt", "DESC"]],
+    /*
+     * Buscando, os atendimentos do CONTATO vêm primeiro.
+     *
+     * Sem isto a ordem é só `updatedAt DESC`, e o corpo de mensagem casa muito
+     * mais que o nome — 222 contra 64 no mesmo teste. O resultado é o contato
+     * procurado soterrado: buscando "maria", o primeiro card era "Marinheira
+     * Das Águas" e "🧿🧜🧿" aparecia antes de metade das Marias.
+     *
+     * Os ids vêm do banco, são inteiros, e a lista só entra na expressão quando
+     * não está vazia — `IN ()` é erro de sintaxe. Mesma garantia do `toIds()`
+     * dos Relatórios.
+     */
+    order: idsDeContatoDaBusca.length
+      ? [
+          [
+            literal(
+              `CASE WHEN "Ticket"."contactId" IN (${idsDeContatoDaBusca.join(
+                ","
+              )}) THEN 0 ELSE 1 END`
+            ),
+            "ASC"
+          ],
+          ["updatedAt", "DESC"]
+        ]
+      : [["updatedAt", "DESC"]],
     subQuery: false
   });
 

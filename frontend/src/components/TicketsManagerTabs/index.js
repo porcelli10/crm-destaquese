@@ -44,6 +44,12 @@ const useStyles = makeStyles(theme => ({
 		borderRadius:0,
 	},
 
+	avisoDaBusca: {
+		padding: "6px 12px 0",
+		fontSize: 11,
+		lineHeight: 1.4,
+		color: theme.palette.tintaSuave,
+	},
 	tabsHeader: {
 		flex: "none",
 		backgroundColor: theme.palette.tabHeaderBackground,
@@ -669,6 +675,16 @@ const TicketsManagerTabs = () => {
         />
       </TabPanel>
       <TabPanel value={tab} name="search" className={classes.ticketsWrapper}>
+        {/*
+          A busca varre TODAS as situações — inclusive Resolvidos — porque este
+          painel manda `showAll` e não manda `status`. Dizer isso na tela é o que
+          tira a dúvida: sem a frase, quem procura um atendimento antigo não tem
+          como saber se ele está fora do alcance ou se só não apareceu.
+        */}
+        <div className={classes.avisoDaBusca}>
+          Procurando por nome, telefone e conteúdo das mensagens, em todas as
+          situações — inclusive Resolvidos.
+        </div>
         <TagsFilter onFiltered={handleSelectedTags} />
         <TicketsList
           searchParam={searchParam}
