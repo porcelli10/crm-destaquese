@@ -57,6 +57,7 @@ import fs from "fs";
 import http from "http";
 import { initIO } from "../libs/socket";
 import Contact from "../models/Contact";
+import ContactAgentField from "../models/ContactAgentField";
 import Setting from "../models/Setting";
 import { logger } from "../utils/logger";
 import FindContactByNumber from "../helpers/FindContactByNumber";
@@ -75,6 +76,7 @@ import {
   ParDeCadastro,
   RegistroDaCentral,
   separarConflitos,
+  telefonesParaProcurar,
   telefonesUsaveis
 } from "../helpers/cadastroDaCentral";
 
@@ -160,7 +162,12 @@ const executar = async (): Promise<void> => {
 
   for (const r of fila) {
     porCod.set(r.cod, r);
-    const numeros = telefonesUsaveis(r);
+    /*
+     * Procurar aceita mais do que criar: o número de 10 dígitos escrito no
+     * espaçamento de celular entra aqui, porque achar um contato com ele é a
+     * prova de que existe. Ver `telefonesParaProcurar`.
+     */
+    const numeros = telefonesParaProcurar(r);
     if (!numeros.length) {
       semTelefone.push(r.cod);
       continue;
@@ -189,7 +196,17 @@ const executar = async (): Promise<void> => {
     console.log(`\ncriando contato para ${semContato.length} cadastro(s)...`);
     for (const cod of semContato) {
       const r = porCod.get(cod)!;
+      /*
+       * Criar exige número COMPLETO. Quem só tem telefone ambíguo (10 dígitos no
+       * espaçamento de celular) chegou aqui porque a busca não achou contato —
+       * e criar com ele seria inventar uma pessoa a partir de um número que pode
+       * estar com um dígito faltando.
+       */
       const [numero] = telefonesUsaveis(r);
+      if (!numero) {
+        console.log(`  cod ${cod}: só tem telefone ambíguo, não crio contato`);
+        continue;
+      }
       const nome = nomeDoCadastro(r) || numero;
       if (simular) {
         criados.push({ cod, contactId: 0 });
@@ -222,25 +239,52 @@ const executar = async (): Promise<void> => {
    * execução real, com dois pares (o mesmo cliente cadastrado duas vezes na
    * loja, um como CNPJ e outro como CPF).
    */
-  const { aplicar, conflitos } = separarConflitos([
-    ...pares,
-    ...criados.filter(c => c.contactId)
-  ]);
+  /*
+   * O que JÁ está gravado vence o desempate de uma disputa. Sem ler isto, uma
+   * segunda execução trocaria a ficha de lugar só para deixar outro código nela.
+   */
+  const jaGravados = new Set(
+    (
+      await ContactAgentField.findAll({
+        where: { companyId, name: CAMPO_CODIGO },
+        attributes: ["contactId", "value"]
+      })
+    ).map(f => `${f.value}:${f.contactId}`)
+  );
+
+  const { aplicar, conflitos, resolvidos } = separarConflitos(
+    [...pares, ...criados.filter(c => c.contactId)],
+    { registros: porCod, jaGravados }
+  );
+
+  const descrever = (cods: string[]) =>
+    cods
+      .map(cod => `${cod} (${porCod.get(cod)?.documento || "sem documento"})`)
+      .join(", ");
+
+  if (resolvidos.length) {
+    console.log(
+      `\nDISPUTA RESOLVIDA — o mesmo cliente cadastrado mais de uma vez na loja:`
+    );
+    for (const r of resolvidos) {
+      const contato = await Contact.findByPk(r.contactId);
+      console.log(
+        `  contato ${r.contactId} (${contato?.name ?? "?"}) <- ${descrever(r.cods)}` +
+          ` => gravado o cod ${r.escolhido}`
+      );
+    }
+  }
 
   if (conflitos.length) {
     console.log(
-      `\nCONFLITO — contato disputado por mais de um cadastro, nenhum foi gravado:`
+      `\nCONFLITO — contatos DIFERENTES disputando o mesmo número, nenhum gravado:`
     );
     for (const c of conflitos) {
       const contato = await Contact.findByPk(c.contactId);
-      const docs = c.cods
-        .map(cod => `${cod} (${porCod.get(cod)?.documento || "sem documento"})`)
-        .join(", ");
-      console.log(`  contato ${c.contactId} (${contato?.name ?? "?"}) <- cods ${docs}`);
+      console.log(
+        `  contato ${c.contactId} (${contato?.name ?? "?"}) <- cods ${descrever(c.cods)}`
+      );
     }
-    console.log(
-      "  documento igual entre eles = o mesmo cliente cadastrado duas vezes na loja"
-    );
   }
 
   // 3ª passada: a ficha.
@@ -330,6 +374,7 @@ const executar = async (): Promise<void> => {
   console.log(`contatos criados         : ${criados.filter(c => c.contactId || simular).length}`);
   console.log(`cadastros sem telefone   : ${semTelefone.length}${semTelefone.length ? ` (${semTelefone.join(" ")})` : ""}`);
   console.log(`cadastros sem contato    : ${semContato.length}`);
+  console.log(`disputas resolvidas      : ${resolvidos.length}`);
   console.log(`conflitos (não gravados) : ${conflitos.length}`);
   console.log(`falhas                   : ${falhas}`);
   console.log(`contatos com o número no lugar do nome: ${numeroComoNome}`);

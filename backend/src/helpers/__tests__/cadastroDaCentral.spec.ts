@@ -8,8 +8,10 @@ import {
   enderecoDoCadastro,
   nomeDoCadastro,
   RegistroDaCentral,
+  mesmoCliente,
   separarConflitos,
   telefonesDoCadastro,
+  telefonesParaProcurar,
   telefonesUsaveis
 } from "../cadastroDaCentral";
 
@@ -37,15 +39,26 @@ describe("telefone: o FORMATO diz quantos dígitos deveria ter", () => {
     expect(t.numero).toBe("559833034760");
   });
 
-  it("DESCARTA o celular truncado que tem tamanho de fixo", () => {
+  it("10 dígitos no espaçamento de celular é AMBÍGUO: procura, não cria", () => {
     /*
-     * É o caso que contar dígitos sozinho aceitaria: "(98) 8 6041-696" tem 10
-     * dígitos — tamanho de fixo válido —, mas o espaço depois do 8 diz que era
-     * celular de 11 e faltou um. Aceitá-lo acharia OUTRO contato.
+     * "(98) 8 2996-104" tem 10 dígitos e o espaçamento de celular de 11 — pode
+     * ser um fixo completo ou um celular que perdeu um dígito. Conferido na
+     * produção: É um número completo (contato 57369 "Carmem Lúcia",
+     * 559882996104, e o nome do cadastro confirma).
+     *
+     * Então serve para PROCURAR — se casar, o CRM testemunha que existe — e
+     * nunca para criar contato, que seria inventar uma pessoa.
      */
-    const [t] = telefonesDoCadastro("(98) 8 6041-696");
+    const [t] = telefonesDoCadastro("(98) 8 2996-104");
+    expect(t.ambiguo).toBe(true);
     expect(t.usavel).toBe(false);
-    expect(t.numero).toBe("");
+    expect(t.numero).toBe("559882996104");
+  });
+
+  it("o ambíguo entra na busca e fica FORA da criação", () => {
+    const r = registro({ contatosBrutos: "(98) 8 2996-104" });
+    expect(telefonesParaProcurar(r)).toEqual(["559882996104"]);
+    expect(telefonesUsaveis(r)).toEqual([]);
   });
 
   it("descarta o que o relatório cortou pela metade", () => {
@@ -211,6 +224,9 @@ describe("campos da ficha", () => {
 });
 
 describe("ambiguidade", () => {
+  const mapa = (...rs: RegistroDaCentral[]) =>
+    new Map(rs.map(r => [r.cod, r]));
+
   it("um cadastro com dois contatos grava nos DOIS", () => {
     // a mesma loja com o fixo e o celular: endereço e CNPJ são os mesmos
     const { aplicar, conflitos } = separarConflitos([
@@ -221,27 +237,166 @@ describe("ambiguidade", () => {
     expect(conflitos).toEqual([]);
   });
 
-  it("um contato disputado por dois cadastros NÃO recebe nada", () => {
+  it("um contato disputado por dois cadastros DIFERENTES não recebe nada", () => {
     /*
-     * Dois CNPJs apontando para o mesmo WhatsApp. Gravar faria o último vencer
-     * em silêncio, e a ficha daquele contato passaria a descrever outra empresa.
+     * Dois CNPJs de empresas diferentes apontando para o mesmo WhatsApp (o
+     * celular do contador, por exemplo). Gravar faria o último vencer em
+     * silêncio, e a ficha passaria a descrever outra empresa.
      */
+    const { aplicar, conflitos, resolvidos } = separarConflitos(
+      [
+        { cod: "723", contactId: 20 },
+        { cod: "996", contactId: 20 }
+      ],
+      {
+        registros: mapa(
+          registro({ cod: "723", documento: "11.111.111/0001-11", nomes: ["UM"] }),
+          registro({ cod: "996", documento: "22.222.222/0001-22", nomes: ["OUTRO"] })
+        )
+      }
+    );
+    expect(aplicar).toEqual([]);
+    expect(resolvidos).toEqual([]);
+    expect(conflitos).toEqual([{ contactId: 20, cods: ["723", "996"] }]);
+  });
+
+  it("sem os registros, NADA é resolvido — barra os dois", () => {
+    // quem não passa os registros não pode afirmar que é o mesmo cliente
     const { aplicar, conflitos } = separarConflitos([
       { cod: "723", contactId: 20 },
       { cod: "996", contactId: 20 }
     ]);
     expect(aplicar).toEqual([]);
-    expect(conflitos).toEqual([{ contactId: 20, cods: ["723", "996"] }]);
+    expect(conflitos).toHaveLength(1);
+  });
+
+  it("MESMO CLIENTE cadastrado duas vezes: grava o mais recente", () => {
+    // 738/776 da FortMaxx: mesmo CPF, nome fantasia diferente, e o cadastro
+    // novo é o que corrige o endereço ("TRAVESSAA" -> "TRAVESSA")
+    const { aplicar, conflitos, resolvidos } = separarConflitos(
+      [
+        { cod: "738", contactId: 20 },
+        { cod: "776", contactId: 20 }
+      ],
+      {
+        registros: mapa(
+          registro({
+            cod: "738",
+            documento: "238.753.723-87",
+            nomes: ["CARLOS DE SOUSA MINI MIX"],
+            dataCadastro: "04/11/2024"
+          }),
+          registro({
+            cod: "776",
+            documento: "238.753.723-87",
+            nomes: ["CARLOS DE SOUSA CARLOS CONSTRUÇÕES"],
+            dataCadastro: "08/11/2024"
+          })
+        )
+      }
+    );
+    expect(conflitos).toEqual([]);
+    expect(aplicar).toEqual([{ cod: "776", contactId: 20 }]);
+    expect(resolvidos).toEqual([
+      { contactId: 20, cods: ["738", "776"], escolhido: "776" }
+    ]);
+  });
+
+  it("o que JÁ está gravado vence o mais recente", () => {
+    /*
+     * Trocar a ficha de lugar mexeria numa linha correta só para deixar outro
+     * código nela.
+     */
+    const { aplicar } = separarConflitos(
+      [
+        { cod: "1277", contactId: 20 },
+        { cod: "1366", contactId: 20 }
+      ],
+      {
+        registros: mapa(
+          registro({ cod: "1277", documento: "", nomes: ["ALBERTO"], dataCadastro: "15/05/2025" }),
+          registro({ cod: "1366", documento: "", nomes: ["ALBERTO"], dataCadastro: "05/08/2025" })
+        ),
+        jaGravados: new Set(["1277:20"])
+      }
+    );
+    expect(aplicar).toEqual([{ cod: "1277", contactId: 20 }]);
+  });
+
+  it("empate de data cai no maior código, para não depender da ordem", () => {
+    // 1588 e 1589 são do mesmo dia
+    const { aplicar } = separarConflitos(
+      [
+        { cod: "1588", contactId: 20 },
+        { cod: "1589", contactId: 20 }
+      ],
+      {
+        registros: mapa(
+          registro({ cod: "1588", documento: "31.030.891/0001-52", dataCadastro: "25/02/2026" }),
+          registro({ cod: "1589", documento: "31.030.891/0001-52", dataCadastro: "25/02/2026" })
+        )
+      }
+    );
+    expect(aplicar).toEqual([{ cod: "1589", contactId: 20 }]);
+  });
+
+  it("resolver a disputa de um contato não tira o cod do OUTRO contato dele", () => {
+    /*
+     * O caso do cod 919: ele disputa o contato 20 com o 1418 e perde, mas tem um
+     * segundo contato só dele (o 21) — a mesma loja com dois números.
+     */
+    const { aplicar } = separarConflitos(
+      [
+        { cod: "1418", contactId: 20 },
+        { cod: "919", contactId: 20 },
+        { cod: "919", contactId: 21 }
+      ],
+      {
+        registros: mapa(
+          registro({ cod: "1418", documento: "41.539.182/0001-50", dataCadastro: "15/09/2025" }),
+          registro({ cod: "919", documento: "41.539.182/0001-50", dataCadastro: "29/11/2024" })
+        )
+      }
+    );
+    expect(aplicar).toEqual([
+      { cod: "1418", contactId: 20 },
+      { cod: "919", contactId: 21 }
+    ]);
   });
 
   it("o conflito de um não impede os outros", () => {
-    const { aplicar, conflitos } = separarConflitos([
-      { cod: "723", contactId: 20 },
-      { cod: "996", contactId: 20 },
-      { cod: "1052", contactId: 30 }
-    ]);
+    const { aplicar, conflitos } = separarConflitos(
+      [
+        { cod: "723", contactId: 20 },
+        { cod: "996", contactId: 20 },
+        { cod: "1052", contactId: 30 }
+      ],
+      {
+        registros: mapa(
+          registro({ cod: "723", documento: "11.111.111/0001-11", nomes: ["UM"] }),
+          registro({ cod: "996", documento: "22.222.222/0001-22", nomes: ["OUTRO"] })
+        )
+      }
+    );
     expect(aplicar).toEqual([{ cod: "1052", contactId: 30 }]);
     expect(conflitos).toHaveLength(1);
+  });
+
+  it("mesmoCliente: documento OU nome — um critério só não bastaria", () => {
+    const a = registro({ documento: "11.111.111/0001-11", nomes: ["MINI MIX"] });
+    const b = registro({ documento: "11.111.111/0001-11", nomes: ["OUTRO NOME"] });
+    const c = registro({ documento: "22.222.222/0001-22", nomes: ["MINI MIX"] });
+    const d = registro({ documento: "33.333.333/0001-33", nomes: ["TERCEIRO"] });
+    expect(mesmoCliente(a, b)).toBe(true); // doc igual, fantasia diferente
+    expect(mesmoCliente(a, c)).toBe(true); // nome igual, doc diferente
+    expect(mesmoCliente(a, d)).toBe(false);
+    expect(mesmoCliente(a, undefined)).toBe(false);
+  });
+
+  it("sem documento nos dois, nome vazio NÃO casa", () => {
+    const a = registro({ documento: "", nomes: [] });
+    const b = registro({ documento: "", nomes: [] });
+    expect(mesmoCliente(a, b)).toBe(false);
   });
 
   it("o mesmo par repetido conta uma vez", () => {
@@ -253,6 +408,10 @@ describe("ambiguidade", () => {
   });
 
   it("lista vazia não inventa conflito", () => {
-    expect(separarConflitos([])).toEqual({ aplicar: [], conflitos: [] });
+    expect(separarConflitos([])).toEqual({
+      aplicar: [],
+      conflitos: [],
+      resolvidos: []
+    });
   });
 });

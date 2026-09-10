@@ -45,10 +45,15 @@ export interface RegistroDaCentral {
 export interface TelefoneDoCadastro {
   /** Como está escrito no relatório. */
   texto: string;
-  /** Só dígitos, com o DDI 55. Vazio quando não dá para usar. */
+  /** Só dígitos, com o DDI 55. Vazio quando não dá nem para procurar. */
   numero: string;
-  /** Passou no formato do relatório: nada foi cortado. */
+  /** Dá para CRIAR contato com ele: o formato fecha e nada foi cortado. */
   usavel: boolean;
+  /**
+   * Dez dígitos escritos no espaçamento de celular (`(98) 8 2996-104`). Serve
+   * para PROCURAR contato, nunca para criar — ver `telefonesParaProcurar`.
+   */
+  ambiguo: boolean;
 }
 
 /**
@@ -110,19 +115,44 @@ export const telefonesDoCadastro = (
   const vistos = new Set<string>();
   const saida: TelefoneDoCadastro[] = [];
 
-  const acrescentar = (texto: string, digitos: string, usavel: boolean) => {
-    const numero = usavel ? comDdiDoBrasil(digitos) : "";
-    if (usavel) {
+  const acrescentar = (
+    texto: string,
+    digitos: string,
+    usavel: boolean,
+    ambiguo = false
+  ) => {
+    const numero = usavel || ambiguo ? comDdiDoBrasil(digitos) : "";
+    if (numero) {
       if (vistos.has(numero)) return;
       vistos.add(numero);
     }
-    saida.push({ texto: texto.trim(), numero, usavel });
+    saida.push({ texto: texto.trim(), numero, usavel, ambiguo });
   };
 
   for (const texto of achados) {
     const digitos = texto.replace(/\D/g, "");
-    const esperado = ehFormatoDeCelular(texto) ? 11 : 10;
-    acrescentar(texto, digitos, digitos.length === esperado && ehDddDeVerdade(digitos));
+    const celular = ehFormatoDeCelular(texto);
+    const dddOk = ehDddDeVerdade(digitos);
+    /*
+     * Dez dígitos no espaçamento de celular é AMBÍGUO, não lixo.
+     *
+     * O relatório escreve `(98) 8 2996-104` para um número que existe e está
+     * completo — conferido: é o contato 57369 "Carmem Lúcia", `559882996104`, e
+     * o nome do cadastro ("Carmem Lucia Lopes") confirma. Ou seja, o
+     * espaçamento não distingue com segurança um fixo de 10 de um celular de 11
+     * que perdeu um dígito.
+     *
+     * Então nem descartar nem confiar: ele serve para PROCURAR contato — se
+     * casar, o próprio CRM é a testemunha de que o número existe — e nunca para
+     * criar um. Mesma régua do sufixo ambíguo na fusão de contatos: mais de uma
+     * leitura possível, ninguém decide sozinho.
+     */
+    if (celular && digitos.length === 10 && dddOk) {
+      acrescentar(texto, digitos, false, true);
+      continue;
+    }
+    const esperado = celular ? 11 : 10;
+    acrescentar(texto, digitos, digitos.length === esperado && dddOk);
   }
 
   /*
@@ -147,10 +177,23 @@ export const telefonesDoCadastro = (
   return saida;
 };
 
-/** Só os que dá para procurar no CRM. */
+/**
+ * Os números com que dá para **criar** contato: o formato fecha e nada foi
+ * cortado. Criar com número incompleto seria inventar uma pessoa.
+ */
 export const telefonesUsaveis = (r: RegistroDaCentral): string[] =>
   telefonesDoCadastro(r.contatosBrutos)
     .filter(t => t.usavel)
+    .map(t => t.numero);
+
+/**
+ * Os números com que dá para **procurar** contato — os usáveis mais os
+ * ambíguos. Achar um contato com aquele número é a prova de que ele existe;
+ * não achar não prova nada, e é por isso que os ambíguos não criam.
+ */
+export const telefonesParaProcurar = (r: RegistroDaCentral): string[] =>
+  telefonesDoCadastro(r.contatosBrutos)
+    .filter(t => t.numero)
     .map(t => t.numero);
 
 /**
@@ -236,9 +279,52 @@ export interface ParDeCadastro {
 
 export interface Reparticao {
   aplicar: ParDeCadastro[];
-  /** Contato disputado por mais de um cadastro — ninguém escreve nele. */
+  /** Contato disputado por cadastros que NÃO são o mesmo cliente. */
   conflitos: { contactId: number; cods: string[] }[];
+  /** Disputa resolvida: era o mesmo cliente cadastrado duas vezes. */
+  resolvidos: { contactId: number; cods: string[]; escolhido: string }[];
 }
+
+export interface OpcoesDeConflito {
+  /** O registro de cada cod, para saber se os disputantes são o mesmo cliente. */
+  registros?: Map<string, RegistroDaCentral>;
+  /** `cod:contactId` que JÁ tem ficha gravada — vence o desempate. */
+  jaGravados?: Set<string>;
+}
+
+/** `dd/mm/aaaa` numa chave comparável (`aaaammdd`). Ilegível vira 0. */
+const chaveDaData = (data?: string): number => {
+  const m = String(data ?? "").match(/(\d{2})\/(\d{2})\/(\d{4})/);
+  return m ? Number(`${m[3]}${m[2]}${m[1]}`) : 0;
+};
+
+const soDigitos = (t?: string): string => String(t ?? "").replace(/\D/g, "");
+
+/**
+ * Dois cadastros são o mesmo cliente?
+ *
+ * **Documento igual OU nome igual.** Não é frouxo: os dois lados dividem o mesmo
+ * telefone, então a pergunta não é "quem são estas duas empresas no mundo" — é
+ * "estas duas linhas do cadastro descrevem quem atende neste número".
+ *
+ * Os cinco casos reais da FortMaxx caem todos aqui, e mostram por que UM
+ * critério não bastaria: 738/776 e 1588/1589 têm o mesmo documento com nome
+ * fantasia diferente ("MINI MIX" e "CARLOS CONSTRUÇÕES"), enquanto 867/927 e
+ * 1277/1366 têm o mesmo nome com documentos diferentes (dois CPFs, e um CNPJ
+ * com um CPF da mesma pessoa).
+ */
+export const mesmoCliente = (
+  a?: RegistroDaCentral,
+  b?: RegistroDaCentral
+): boolean => {
+  if (!a || !b) return false;
+  const da = soDigitos(a.documento);
+  const db = soDigitos(b.documento);
+  if (da && da === db) return true;
+  const na = nomeDoCadastro(a);
+  const nb = nomeDoCadastro(b);
+  return !!na && na === nb;
+};
 
 /**
  * Separa o que pode ser gravado do que é ambíguo.
@@ -254,7 +340,12 @@ export interface Reparticao {
  * contato descreve outra empresa. Mesma régua do sufixo ambíguo na fusão de
  * contatos: mais de um candidato, ninguém decide sozinho.
  */
-export const separarConflitos = (pares: ParDeCadastro[]): Reparticao => {
+export const separarConflitos = (
+  pares: ParDeCadastro[],
+  opcoes: OpcoesDeConflito = {}
+): Reparticao => {
+  const { registros, jaGravados } = opcoes;
+
   const porContato = new Map<number, Set<string>>();
   for (const p of pares) {
     if (!porContato.has(p.contactId)) porContato.set(p.contactId, new Set());
@@ -262,21 +353,60 @@ export const separarConflitos = (pares: ParDeCadastro[]): Reparticao => {
   }
 
   const conflitos: Reparticao["conflitos"] = [];
-  for (const [contactId, cods] of porContato) {
-    if (cods.size > 1) {
-      conflitos.push({ contactId, cods: [...cods].sort() });
+  const resolvidos: Reparticao["resolvidos"] = [];
+  /** contactId -> o único cod que pode escrever nele. */
+  const escolhido = new Map<number, string>();
+
+  for (const [contactId, conjunto] of porContato) {
+    if (conjunto.size <= 1) continue;
+    const cods = [...conjunto].sort();
+
+    const todosOMesmo =
+      !!registros &&
+      cods.every(c => mesmoCliente(registros.get(cods[0]), registros.get(c)));
+
+    if (!todosOMesmo) {
+      conflitos.push({ contactId, cods });
+      continue;
     }
+
+    /*
+     * Mesmo cliente cadastrado duas vezes: escolher UM é a resposta certa, e a
+     * ordem do desempate não é indiferente.
+     *
+     * 1. O que JÁ está gravado vence — trocar a ficha de lugar mexeria numa
+     *    linha correta só para deixar outro código nela.
+     * 2. Senão, a data de cadastro mais RECENTE: é a versão atual do cadastro, e
+     *    nos casos reais ela é a que traz o dado corrigido ("TRAVESSAA" virou
+     *    "TRAVESSA", o número "1" virou "01").
+     * 3. Empate de data (acontece: 1588 e 1589 são do mesmo dia) cai no maior
+     *    código, só para o resultado não depender da ordem do arquivo.
+     */
+    const vencedor = [...cods].sort((a, b) => {
+      const ga = jaGravados?.has(`${a}:${contactId}`) ? 1 : 0;
+      const gb = jaGravados?.has(`${b}:${contactId}`) ? 1 : 0;
+      if (ga !== gb) return gb - ga;
+      const da = chaveDaData(registros!.get(a)?.dataCadastro);
+      const db = chaveDaData(registros!.get(b)?.dataCadastro);
+      if (da !== db) return db - da;
+      return Number(b) - Number(a);
+    })[0];
+
+    escolhido.set(contactId, vencedor);
+    resolvidos.push({ contactId, cods, escolhido: vencedor });
   }
 
   const disputados = new Set(conflitos.map(c => c.contactId));
   const vistos = new Set<string>();
   const aplicar = pares.filter(p => {
     if (disputados.has(p.contactId)) return false;
+    const eleito = escolhido.get(p.contactId);
+    if (eleito && eleito !== p.cod) return false;
     const chave = `${p.cod}:${p.contactId}`;
     if (vistos.has(chave)) return false;
     vistos.add(chave);
     return true;
   });
 
-  return { aplicar, conflitos };
+  return { aplicar, conflitos, resolvidos };
 };
