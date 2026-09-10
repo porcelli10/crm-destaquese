@@ -49,6 +49,10 @@
  *   descartado, porque um dígito faltando acha o contato ERRADO.
  */
 import "../bootstrap";
+// Registra os models na instância do Sequelize. Sem este import, a primeira
+// consulta morre com "Model not initialized: ... needs to be added to a
+// Sequelize instance" — o model existe, mas ninguém o ligou ao banco.
+import "../database";
 import fs from "fs";
 import http from "http";
 import { initIO } from "../libs/socket";
