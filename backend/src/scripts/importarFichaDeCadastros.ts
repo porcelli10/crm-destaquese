@@ -226,7 +226,14 @@ const executar = async (): Promise<void> => {
   }
 
   // 3ª passada: a ficha.
+  const idsCriados = new Set(criados.map(c => c.contactId).filter(Boolean));
   const destinos = [...aplicar, ...criados.filter(c => c.contactId)];
+  /*
+   * Na simulação o contato novo ainda não tem id, então ele não entra em
+   * `destinos` e a ficha dele não é percorrida. Contá-lo aqui é o que impede o
+   * ensaio de anunciar 115 quando a execução real vai gravar 187.
+   */
+  let fichasEmNovos = simular ? criados.length : 0;
   let fichas = 0;
   let emails = 0;
   const emailDivergente: string[] = [];
@@ -238,35 +245,45 @@ const executar = async (): Promise<void> => {
     const campos = camposDaFicha(r);
     if (!campos.length) continue;
 
-    if (simular) {
-      fichas += 1;
-      continue;
-    }
-
     try {
+      /*
+       * O e-mail é decidido ANTES do desvio da simulação, senão o ensaio
+       * relataria "0 e-mails" — e quem confia nesse número acha que não há nada
+       * a preencher. A régua do relatório é a de sempre: distinguir "não havia o
+       * que fazer" de "não fiz".
+       */
+      const email = semEmail ? "" : emailDoCadastro(r);
+      let contato: Contact | null = null;
+      let preencherEmail = false;
+      if (email) {
+        contato = await Contact.findOne({ where: { id: contactId, companyId } });
+        const atual = String(contato?.email || "").trim();
+        if (!atual) {
+          preencherEmail = true;
+        } else if (atual.toLowerCase() !== email.toLowerCase()) {
+          emailDivergente.push(`${cod}: CRM "${atual}" x cadastro "${email}"`);
+        }
+      }
+
+      if (simular) {
+        fichas += 1;
+        if (preencherEmail) emails += 1;
+        continue;
+      }
+
       const { envio } = await SalvarFichaPeloPainelService({
         contactId,
         companyId,
         userId: null,
         campos
       });
-      fichas += 1;
+      if (idsCriados.has(contactId)) fichasEmNovos += 1;
+      else fichas += 1;
       if (!envio.enviado) semPushAoAgente.push(cod);
 
-      if (!semEmail) {
-        const email = emailDoCadastro(r);
-        if (email) {
-          const contato = await Contact.findOne({
-            where: { id: contactId, companyId }
-          });
-          const atual = String(contato?.email || "").trim();
-          if (!atual) {
-            await contato!.update({ email });
-            emails += 1;
-          } else if (atual.toLowerCase() !== email.toLowerCase()) {
-            emailDivergente.push(`${cod}: CRM "${atual}" x cadastro "${email}"`);
-          }
-        }
+      if (preencherEmail && contato) {
+        await contato.update({ email });
+        emails += 1;
       }
     } catch (err: any) {
       falhas += 1;
@@ -286,7 +303,8 @@ const executar = async (): Promise<void> => {
     : 0;
 
   console.log(`\n--- resumo ---`);
-  console.log(`fichas gravadas          : ${fichas}`);
+  console.log(`fichas em contato existente: ${fichas}`);
+  console.log(`fichas em contato criado   : ${fichasEmNovos}`);
   console.log(`e-mails preenchidos      : ${emails}`);
   console.log(`contatos criados         : ${criados.filter(c => c.contactId || simular).length}`);
   console.log(`cadastros sem telefone   : ${semTelefone.length}${semTelefone.length ? ` (${semTelefone.join(" ")})` : ""}`);
