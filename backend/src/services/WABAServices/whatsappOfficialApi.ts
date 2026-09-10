@@ -437,3 +437,89 @@ export const sendOfficialLocation = async ({
 
   return data?.messages?.[0]?.id;
 };
+
+/**
+ * O `header_handle` de um template com cabeçalho de MÍDIA.
+ *
+ * ## Por que não é o `uploadOfficialMedia`
+ *
+ * São duas APIs diferentes, e confundi-las custa uma tarde. O
+ * `uploadOfficialMedia` devolve um **media id**, que serve para ENVIAR uma
+ * mensagem. A criação de um template com header de mídia exige um **handle**, e
+ * ele só sai da **Resumable Upload API** — um endereço, um verbo e um token
+ * diferentes. Mandar um media id no `example.header_handle` faz a Meta recusar o
+ * template com um erro que não menciona nada disso.
+ *
+ * São dois passos:
+ *
+ * 1. `POST /{app-id}/uploads` abre a sessão e devolve `upload:<id>`;
+ * 2. `POST /{session-id}` com o binário e `file_offset: 0` devolve `{ h }`.
+ *
+ * ## O token é o do APP, não o da conexão
+ *
+ * A sessão de upload pertence ao app (`FACEBOOK_APP_ID|FACEBOOK_APP_SECRET`), não
+ * à WABA do cliente — o handle é um artefato de revisão, não uma mídia da conta.
+ * As duas variáveis já existem no backend por causa das conversões da Meta.
+ *
+ * O `Authorization` do passo 2 usa o esquema **`OAuth`**, não `Bearer`. Está
+ * assim na doc da Resumable Upload e é o tipo de detalhe que devolve 401 sem
+ * dizer por quê.
+ */
+export const uploadHandleParaTemplate = async ({
+  whatsapp,
+  fileBuffer,
+  mimetype,
+  filename
+}: UploadMediaParams): Promise<string> => {
+  const appId = process.env.FACEBOOK_APP_ID;
+  const appSecret = process.env.FACEBOOK_APP_SECRET;
+
+  if (!appId || !appSecret) {
+    throw new Error(
+      "Criar template com anexo exige FACEBOOK_APP_ID e FACEBOOK_APP_SECRET no backend."
+    );
+  }
+
+  const version = getApiVersion(whatsapp);
+  const appToken = `${appId}|${appSecret}`;
+
+  const { data: sessao } = await axios.post(
+    `${GRAPH_BASE}/${version}/${appId}/uploads`,
+    null,
+    {
+      params: {
+        file_name: filename,
+        file_length: fileBuffer.length,
+        file_type: mimetypeDaMeta(mimetype),
+        access_token: appToken
+      },
+      timeout: 30000
+    }
+  );
+
+  const sessionId = sessao?.id;
+
+  if (!sessionId) {
+    throw new Error("A Meta não devolveu a sessão de upload do anexo.");
+  }
+
+  const { data: enviado } = await axios.post(
+    `${GRAPH_BASE}/${version}/${sessionId}`,
+    fileBuffer,
+    {
+      headers: {
+        Authorization: `OAuth ${appToken}`,
+        file_offset: "0",
+        "Content-Type": "application/octet-stream"
+      },
+      maxBodyLength: Infinity,
+      timeout: 60000
+    }
+  );
+
+  if (!enviado?.h) {
+    throw new Error("A Meta não devolveu o handle do anexo do template.");
+  }
+
+  return enviado.h;
+};

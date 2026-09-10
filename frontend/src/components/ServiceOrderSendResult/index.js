@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useContext } from "react";
 
 import Dialog from "@material-ui/core/Dialog";
 import DialogTitle from "@material-ui/core/DialogTitle";
@@ -12,6 +12,8 @@ import { makeStyles } from "@material-ui/core/styles";
 
 import { toast } from "react-toastify";
 import copiarTexto from "../../helpers/copiarTexto";
+import ServiceOrderTemplateCreate from "../ServiceOrderTemplateCreate";
+import { AuthContext } from "../../context/Auth/AuthContext";
 
 const useStyles = makeStyles((theme) => ({
   link: {
@@ -46,9 +48,22 @@ const useStyles = makeStyles((theme) => ({
  */
 const ServiceOrderSendResult = ({ resultado, onClose }) => {
   const classes = useStyles();
+  const { user } = useContext(AuthContext);
 
   const aberto = !!resultado && resultado.ok === false;
   const link = resultado?.link;
+
+  /*
+   * A oferta de criar o template aparece só no motivo em que ela resolve — a
+   * janela fechada sem template configurado — e só para admin, porque criar um
+   * template cria um artefato na conta da Meta da loja e mexe na configuração da
+   * empresa. Mesma régua dos Avisos e da logo.
+   *
+   * Nos outros motivos ela seria ruído: telefone pela metade não se conserta com
+   * um template, e `template_recusado` quer dizer que já existe um.
+   */
+  const podeCriarTemplate =
+    resultado?.motivo === "janela_fechada" && user?.profile === "admin";
 
   const copiar = async () => {
     const deuCerto = await copiarTexto(link);
@@ -88,6 +103,8 @@ const ServiceOrderSendResult = ({ resultado, onClose }) => {
             </Typography>
           </>
         )}
+
+        {podeCriarTemplate && <ServiceOrderTemplateCreate />}
       </DialogContent>
 
       <DialogActions>

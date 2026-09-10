@@ -41,7 +41,8 @@ interface Request {
 export type MotivoDoEnvio =
   | DestinoDaOs["motivo"]
   | "janela_fechada"
-  | "template_incompleto";
+  | "template_incompleto"
+  | "template_recusado";
 
 export interface ResultadoDoEnvio {
   ok: boolean;
@@ -304,15 +305,38 @@ const SendServiceOrderPdfService = async ({
    * gravaria no CRM uma frase diferente da que o cliente leu — o defeito que o
    * `[Template enviado: x]` de 2026-08-20 já custou.
    */
-  await EnviarTemplatePeloCanal({
-    ticket,
-    templateName: config.name,
-    languageCode: config.languageCode,
-    components: montarComponentes({
-      documento: { mediaId, filename: fileName },
-      manualVariables: variaveis
-    })
-  });
+  try {
+    await EnviarTemplatePeloCanal({
+      ticket,
+      templateName: config.name,
+      languageCode: config.languageCode,
+      components: montarComponentes({
+        documento: { mediaId, filename: fileName },
+        manualVariables: variaveis
+      })
+    });
+  } catch (err: any) {
+    /*
+     * A recusa do template devolve o LINK, não um erro seco — e o caso comum não
+     * é defeito: o template recém-criado fica **PENDING** até a Meta aprovar, e
+     * nesse intervalo o `132001` diz "modelo inexistente ou não aprovado".
+     *
+     * Quem está no balcão precisa de um próximo passo, e ele é o mesmo de sempre:
+     * mandar o link. A frase da Meta vai junto, para a pessoa saber se é questão
+     * de esperar a aprovação ou de arrumar o template.
+     */
+    logger.warn(
+      `[O.S. ${serviceOrder.id}] template "${config.name}" recusado: ${err?.message}`
+    );
+
+    return {
+      ok: false,
+      motivo: "template_recusado",
+      mensagem: `${err?.message ||
+        "A Meta não aceitou o template."} Enquanto isso, mande o link abaixo.`,
+      link: linkPublicoDaOs(serviceOrder) || undefined
+    };
+  }
 
   return { ok: true, via: "template" };
 };

@@ -15,6 +15,7 @@ import DeleteOutlineIcon from "@material-ui/icons/DeleteOutline";
 import { makeStyles } from "@material-ui/core/styles";
 
 import api from "../../services/api";
+import ServiceOrderTemplateCreate from "../ServiceOrderTemplateCreate";
 import { WhatsAppsContext } from "../../context/WhatsApp/WhatsAppsContext";
 
 const useStyles = makeStyles((theme) => ({
@@ -53,11 +54,15 @@ const CANAIS_COM_TEMPLATE = ["official", "iasolution"];
  * em 13 das 15 O.S. de uma loja a janela já estava fechada no instante em que a
  * O.S. foi criada.
  *
- * ## O que o CRM NÃO faz
+ * ## O CRM CRIA o template; a Meta é que aprova
  *
- * Ele não cria nem aprova o template — isso é na Meta, na WABA daquela loja, e
- * o modelo precisa nascer com **cabeçalho de documento**. Aqui só se escolhe
- * qual usar e o que vai em cada `{{n}}`.
+ * Isto dizia que o CRM não criava — deixou de valer em 2026-09-10, com o
+ * `ServiceOrderTemplateCreate` logo abaixo: ele monta o cabeçalho de documento, o
+ * exemplo de cada `{{n}}` e manda para a WABA da loja.
+ *
+ * O que continua **não** sendo nosso é a APROVAÇÃO: o template nasce `PENDING` e
+ * a Meta revisa. Até liberar, a O.S. continua saindo pelo link público — e é por
+ * isso que a falha do template devolve o link em vez de um erro seco.
  */
 const ServiceOrderTemplateSection = ({ template, variables, onChange }) => {
   const classes = useStyles();
@@ -263,6 +268,23 @@ const ServiceOrderTemplateSection = ({ template, variables, onChange }) => {
             Acrescentar variável
           </Button>
         </>
+      )}
+
+      {/*
+        Criar o template daqui, sem sair para o Gerenciador da Meta.
+
+        O mesmo componente aparece no diálogo de envio — é lá que a pessoa
+        descobre que falta um template, no momento em que clicou em enviar e não
+        deu. Aqui ele existe para quem veio configurar de propósito.
+
+        `onCriado` empurra a configuração recém-gravada para o estado do modal:
+        sem isso, o Salvar depois sobrescreveria o que a criação acabou de
+        apontar.
+      */}
+      {!templates.some((t) => t.name === template.name) && (
+        <ServiceOrderTemplateCreate
+          onCriado={(criado) => criado?.template && onChange(criado.template)}
+        />
       )}
     </>
   );

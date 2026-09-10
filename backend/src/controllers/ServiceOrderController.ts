@@ -16,6 +16,12 @@ import {
   UpdateServiceOrderTemplateService
 } from "../services/ServiceOrderServices/ServiceOrderTemplateSettings";
 import { NOMES_DAS_VARIAVEIS } from "../services/ServiceOrderServices/valoresDaOs";
+import CriarTemplateDaOsService from "../services/ServiceOrderServices/CriarTemplateDaOsService";
+import {
+  CORPO_PADRAO,
+  NOME_SUGERIDO,
+  VARIAVEIS_PADRAO
+} from "../helpers/templateDaOs";
 import { SERVICE_ORDER_STATUSES } from "../services/ServiceOrderServices/serviceOrderStatus";
 import {
   ShowServiceOrderNotificationsService,
@@ -261,6 +267,39 @@ export const send = async (req: Request, res: Response): Promise<Response> => {
   });
 };
 
+/**
+ * Cria o template da O.S. na WABA da loja, e ja aponta a configuracao para ele.
+ *
+ * Fica no CRM, e nao "no painel da Meta", porque este e o unico passo entre a
+ * loja e conseguir mandar a O.S. para quem nao escreveu nas ultimas 24h. Pedir ao
+ * lojista que entenda `header_handle`, categoria e exemplo de variavel no
+ * Gerenciador, no meio do balcao, e pedir que ele desista.
+ */
+export const criarTemplate = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  const { companyId, profile } = req.user;
+
+  // Cria um artefato na conta da Meta do cliente e mexe na configuracao da
+  // empresa. Mesma regua dos Avisos e da logo.
+  if (profile !== "admin") {
+    throw new AppError("ERR_NO_PERMISSION", 403);
+  }
+
+  const { whatsappId, nome, corpo, variaveis } = req.body || {};
+
+  const criado = await CriarTemplateDaOsService({
+    companyId,
+    whatsappId,
+    nome: nome || NOME_SUGERIDO,
+    corpo: corpo || CORPO_PADRAO,
+    variaveis: Array.isArray(variaveis) ? variaveis : VARIAVEIS_PADRAO
+  });
+
+  return res.json({ ...criado, variables: NOMES_DAS_VARIAVEIS });
+};
+
 export const template = async (
   req: Request,
   res: Response
@@ -269,7 +308,21 @@ export const template = async (
 
   const config = await ShowServiceOrderTemplateService(companyId);
 
-  return res.json({ template: config, variables: NOMES_DAS_VARIAVEIS });
+  /*
+   * Os padroes vao junto para a tela poder nascer PREENCHIDA — nome sugerido,
+   * corpo pronto e as duas variaveis mapeadas. Um formulario em branco pedindo o
+   * texto de um template com header de documento e um formulario que ninguem
+   * completa.
+   */
+  return res.json({
+    template: config,
+    variables: NOMES_DAS_VARIAVEIS,
+    padroes: {
+      nome: NOME_SUGERIDO,
+      corpo: CORPO_PADRAO,
+      variaveis: VARIAVEIS_PADRAO
+    }
+  });
 };
 
 export const updateTemplate = async (

@@ -48,6 +48,13 @@ serviceOrderRoutes.put(
   ServiceOrderController.updateTemplate
 );
 
+// Idem: antes de "/service-orders/:id".
+serviceOrderRoutes.post(
+  "/service-orders/template/create",
+  isAuth,
+  ServiceOrderController.criarTemplate
+);
+
 // Também antes de "/service-orders/:id", pelo mesmo motivo: senão "logo"
 // entraria como id e cairia no show/update/delete de uma O.S.
 serviceOrderRoutes.get(
