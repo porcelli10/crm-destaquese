@@ -48,6 +48,7 @@ const ACTION_TYPES = [
   { value: "agent_pause", label: "Pausar o agente de IA" },
   { value: "agent_resume", label: "Retomar o agente de IA" },
   { value: "create_activity", label: "Criar Atividade" },
+  { value: "create_service_order", label: "Criar ordem de serviço" },
   { value: "delay", label: "Aguardar (Delay)" },
   { value: "meta_audience", label: "Enviar para público da Meta" },
   { value: "funnel", label: "Enviar funil de mensagens" },
@@ -526,6 +527,46 @@ const AutomationBuilderModal = ({
             fullWidth
             helperText="Máximo de 300s (5 min)."
           />
+        );
+      case "create_service_order":
+        /*
+         * A O.S. nasce amarrada ao atendimento, com cliente e telefone do
+         * contato e o que a ficha do cliente já sabe (aparelho, endereço,
+         * interesse). Uma por atendimento em andamento: arrastar e voltar
+         * não abre uma segunda — o motivo aparece na gaveta de execuções.
+         */
+        return (
+          <>
+            <FormControl variant="outlined" margin="dense" fullWidth>
+              <InputLabel>Situação inicial da O.S.</InputLabel>
+              <Select
+                value={a.status || "aberto"}
+                onChange={(e) => updateAction(i, { status: e.target.value })}
+                label="Situação inicial da O.S."
+              >
+                <MenuItem value="aberto">Aberto</MenuItem>
+                <MenuItem value="avaliacao">Em avaliação</MenuItem>
+                <MenuItem value="orcamento">Orçamento enviado</MenuItem>
+                <MenuItem value="aprovado">Aprovado</MenuItem>
+              </Select>
+            </FormControl>
+            <TextField
+              label="Problema relatado"
+              value={a.reportedIssue || ""}
+              onChange={(e) => updateAction(i, { reportedIssue: e.target.value })}
+              variant="outlined"
+              margin="dense"
+              fullWidth
+              multiline
+              minRows={2}
+              helperText="Em branco, usa o campo Interesse da ficha do cliente. Aparelho/modelo e Endereço da ficha também entram na O.S."
+            />
+            <Typography variant="caption" color="textSecondary">
+              Se o atendimento já tiver uma O.S. em andamento, nenhuma outra é criada.
+              Situações que avisam o cliente (em Avisos, na tela de O.S.) só disparam ao
+              MUDAR de situação — criar já nela não manda mensagem.
+            </Typography>
+          </>
         );
       case "create_activity":
         return (

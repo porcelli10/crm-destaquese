@@ -10864,6 +10864,74 @@ fala com o socket, e o socket puxa a configuração de JWT, que não existe no
 ambiente de teste. Sem o mock a suíte não **carrega** — não é um teste que
 falha, é o arquivo que não abre.
 
+## Criar a O.S. ao entrar na coluna (2026-09-11)
+
+Ação **"Criar ordem de serviço"** nas automações do Kanban (Configurações da
+Coluna › Automações). O card entra na coluna — Agendado, Aparelho na loja — e
+a O.S. nasce amarrada ao atendimento e ao contato, sem ninguém abrir o modal.
+Pedido do Fabio: *"quando o cliente for para a coluna agendado, criar uma O.S.
+automaticamente"*.
+
+- Serviço: `ServiceOrderServices/CriarOsPelaAutomacaoService.ts`; a ação é o
+  `case "create_service_order"` do `ExecuteAutomationActionsService`.
+- Campos da ação: situação inicial (`aberto` por padrão) e o problema
+  relatado (texto livre).
+
+### Uma O.S. em andamento por atendimento, e o motivo fica na execução
+
+Arrastar o card para fora e de volta — ou o mesmo lead passando duas vezes
+pela coluna — abriria duas O.S. para o mesmo conserto, e a segunda apareceria
+no balcão como serviço que ninguém pediu. Havendo O.S. daquele atendimento
+que ainda não terminou (`concluido`/`reprovado` são os únicos que encerram),
+**não cria outra**, e a gaveta de execuções mostra *"já tem a O.S. nº 3 em
+andamento"*. Registrada como falha, pela régua já escrita: ação que não fez
+nada não é sucesso, senão a pessoa procura a segunda O.S. que nunca existiu.
+
+O.S. já encerrada **não** trava: o ticket é um por contato por conexão e só
+reabre, então o cliente que volta meses depois com outro aparelho está no
+mesmo atendimento — e isso é um conserto novo.
+
+### A ficha do cliente preenche o que a conversa já disse
+
+| campo da O.S. | de onde vem |
+|---|---|
+| cliente e telefone | o contato do atendimento |
+| `reportedIssue` | o texto da ação; em branco, a ficha **"Interesse"** |
+| `model` | a ficha **"Aparelho/modelo"** |
+| `address` | a ficha **"Endereço"** |
+
+É a segunda memória que o agente de IA e a equipe dividem
+(`ContactAgentFields`): "iPhone 11" e "trocar a tela" já estão lá quando o
+agente agenda. Sem ler dali, a O.S. nasceria só com nome e telefone e alguém
+digitaria de novo. Os nomes são os `CAMPOS_SUGERIDOS`; empresa que renomeou
+a ficha simplesmente não preenche esses três — a O.S. nasce do mesmo jeito.
+
+### Detalhes que não são preferência
+
+- **NUNCA lança.** Roda entre mandar template e mover card: falhar ao abrir a
+  O.S. não pode desfazer a troca de coluna nem derrubar a ação seguinte.
+- **Não mexe no atendimento** — nem status, nem dono, nem agente de IA. Para
+  isso existem as ações vizinhas.
+- **O histórico da O.S. diz quem abriu**: `CreateServiceOrderService` ganhou
+  `openedByName`, gravado como *"Automação «Agendado»"* onde iria o nome da
+  pessoa. Sem isso a primeira linha ficaria em branco.
+- **Criar não avisa o cliente.** Os avisos de O.S. só disparam na ALTERAÇÃO
+  de status (regra de 2026-07-27); nascer já em `avaliacao` não manda
+  mensagem. O modal escreve isso embaixo do campo.
+- **Situação fora da lista cai em `aberto`**, nunca em erro: uma ação salva
+  com um valor velho não pode parar de abrir O.S. em silêncio.
+- **O `companyId` entra na busca da O.S. em andamento**: um `ticketId` solto
+  não pode enxergar a O.S. de outra empresa e concluir que "já existe".
+- **`body` é aceito no lugar de `reportedIssue`** — é o campo que a mão
+  escreve copiando a ação vizinha.
+
+**Os seis specs de `ExecuteAutomationActionsService` passaram a mockar o
+serviço novo** pelo motivo de sempre: o import arrasta `config/auth`, que
+lança sem `JWT_SECRET`, e sem o mock a suíte não carrega.
+
+15 testes em `ServiceOrderServices/__tests__/CriarOsPelaAutomacaoService.spec.ts`
+(10) e `KanbanAutomationServices/__tests__/ExecuteAutomationActionsService.serviceOrder.spec.ts` (5).
+
 ## Distribuir os leads novos por percentual (2026-09-03)
 
 O atendimento **nasce com dono**, na proporção que o admin configurou. Régua em

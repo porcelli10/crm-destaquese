@@ -7,6 +7,13 @@
  * coisas diferentes, e o teste que garante isso é o "não atribui nada" —
  * nenhum dos três efeitos dá erro se voltar por engano.
  */
+// A acao create_service_order puxa CreateServiceOrderService, cujos imports
+// arrastam config/auth — que LANCA sem JWT_SECRET. Sem este mock a suite nem
+// CARREGA.
+jest.mock("../../ServiceOrderServices/CriarOsPelaAutomacaoService", () => ({
+  __esModule: true,
+  default: jest.fn(async () => ({ criada: true, serviceOrderId: 1, numero: 1 }))
+}));
 jest.mock("../../TicketServices/ShowTicketService", () => ({
   __esModule: true,
   default: jest.fn()

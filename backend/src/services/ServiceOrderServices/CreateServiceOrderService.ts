@@ -43,6 +43,12 @@ interface Request {
   warrantyDays?: number | string;
   deliveryForecast?: string | Date;
   items?: ServiceOrderItemData[];
+  /**
+   * Quem abriu, quando não é um usuário — a automação do Kanban. Vai para o
+   * histórico de status no lugar do nome da pessoa; sem isto a primeira
+   * linha da O.S. ficaria em branco.
+   */
+  openedByName?: string;
 }
 
 // O número é sequencial por empresa e existe índice único (companyId, number).
@@ -66,6 +72,7 @@ const CreateServiceOrderService = async ({
   ticketId,
   contactId,
   items = [],
+  openedByName,
   ...data
 }: Request): Promise<ServiceOrder> => {
   if (data.status && !isValidStatus(data.status)) {
@@ -137,7 +144,7 @@ const CreateServiceOrderService = async ({
         statusHistory: appendStatusHistory(null, {
           status,
           userId,
-          userName: user?.name
+          userName: user?.name || openedByName
         })
       } as any);
       break;

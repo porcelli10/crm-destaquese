@@ -10,6 +10,13 @@
  * alguém a implementar por cima do `assign_user`, o card volta a trocar de dono
  * e o atendimento vai para a aba de outra pessoa — sem nada dizendo por quê.
  */
+// A acao create_service_order puxa CreateServiceOrderService, cujos imports
+// arrastam config/auth — que LANCA sem JWT_SECRET. Sem este mock a suite nem
+// CARREGA.
+jest.mock("../../ServiceOrderServices/CriarOsPelaAutomacaoService", () => ({
+  __esModule: true,
+  default: jest.fn(async () => ({ criada: true, serviceOrderId: 1, numero: 1 }))
+}));
 jest.mock("../../TicketServices/ShowTicketService", () => ({
   __esModule: true,
   default: jest.fn()

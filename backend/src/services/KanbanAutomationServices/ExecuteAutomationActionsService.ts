@@ -20,6 +20,7 @@ import EnviarContatoParaPublicoService from "../MetaAdsServices/EnviarContatoPar
 import AvisarNoPainelService from "../TicketServices/AvisarNoPainelService";
 import AgendarFunilService from "../MessageFunnelServices/AgendarFunilService";
 import ControlarAgenteDeIaService from "../TicketServices/ControlarAgenteDeIaService";
+import CriarOsPelaAutomacaoService from "../ServiceOrderServices/CriarOsPelaAutomacaoService";
 import RegistrarExecucaoService from "./RegistrarExecucaoService";
 import { AcaoExecutada } from "../../models/KanbanAutomationRun";
 import { ehTelefoneBrasileiro } from "../../helpers/numeroBrasileiro";
@@ -46,7 +47,7 @@ interface Origem {
  * Executa, em ordem, uma lista de ações de automação sobre um ticket.
  * Ações suportadas: message, sms, template, funnel, webhook, add_tag,
  * remove_tag, move_column, assign_user, notify, agent_pause, agent_resume,
- * delay, create_activity, meta_audience. As demais
+ * delay, create_activity, create_service_order, meta_audience. As demais
  * (creative, conversion, ai_agent, duplicate) ficam registradas como
  * "em breve".
  * Best-effort: uma ação que falha não interrompe as demais.
@@ -429,6 +430,33 @@ const ExecuteAutomationActionsService = async (
             logger.warn(
               `KanbanAutomation: "${a.type}" nao alcancou agente nenhum no ticket ${ticket.id} — ${r.motivo}`
             );
+          }
+          break;
+        }
+
+        case "create_service_order": {
+          /*
+           * Abre uma O.S. amarrada ao atendimento — o pedido de 2026-09-11:
+           * "quando o cliente for para a coluna Agendado, criar a O.S.".
+           *
+           * O serviço nunca lança e devolve o motivo: O.S. em andamento já
+           * existe (arrastou e voltou), atendimento sem contato, ou a falha
+           * de verdade. "Não criei porque já tinha a nº 12" não é falha da
+           * automação, mas é o que a gaveta de execuções precisa mostrar —
+           * senão a pessoa procura a segunda O.S. que nunca existiu.
+           */
+          const r = await CriarOsPelaAutomacaoService({
+            ticketId: ticket.id,
+            contactId: ticket.contactId,
+            companyId,
+            status: a.status ?? null,
+            reportedIssue: a.reportedIssue ?? a.body ?? null,
+            automacao: origem.automacao ?? null
+          });
+
+          if (!r.criada) {
+            acaoOk = false;
+            acaoMotivo = r.motivo;
           }
           break;
         }
