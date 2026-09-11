@@ -1,6 +1,9 @@
 import {
   normalizarMarcador,
   podeSerMarcador,
+  removerInvisiveis,
+  PADRAO_DE_INVISIVEIS,
+  PADRAO_DE_INVISIVEIS_SQL,
   MINIMO_DE_CARACTERES,
   MINIMO_DE_CONTATOS
 } from "../marcadorDeOrigem";
@@ -61,6 +64,60 @@ describe("normalizarMarcador", () => {
     const comEmoji = normalizarMarcador('🔴Olá, vim da "jacellguaruja.com.br"');
     expect(comEmoji).toContain("🔴");
     expect(comEmoji).toContain("jacellguaruja.com.br");
+  });
+});
+
+describe("caracteres invisíveis", () => {
+  // O padrão REAL da CB CONECT (empresa 25), medido em 2026-09-11: a landing
+  // page esconde uma marca d'água no meio de "reparo" — bits em U+200C/U+200B
+  // separados por U+2060, abertos por U+FEFF —, diferente a cada clique. 611
+  // mensagens de 604 contatos viravam 611 marcadores, e ordená-las levava 104 s.
+  const MARCA_DAGUA =
+    "\uFEFF\u200C\u200C\u200B\u200C\u200B\u200B\u2060" +
+    "\u200C\u200C\u200B\u200B\u200B\u200C\u200C\u2060" +
+    "\u200C\u200C\u200B\u200B\u200B\u200C\u200B\u2060";
+  const CB_CONECT_LIMPA =
+    "Olá, vim do Google! Preciso de reparo em meu celular. Pode me ajudar?";
+  const CB_CONECT_SUJA = `Olá, vim do Google! Preciso de rep${MARCA_DAGUA}aro em meu celular. Pode me ajudar?`;
+
+  it("a mesma frase com e sem a marca d'água vira UM marcador", () => {
+    expect(normalizarMarcador(CB_CONECT_SUJA)).toBe(
+      normalizarMarcador(CB_CONECT_LIMPA)
+    );
+  });
+
+  it("duas marcas d'água diferentes não separam a mesma frase", () => {
+    const outra = CB_CONECT_SUJA.replace("\u200C\u200C\u200B", "\u200B\u200B\u200C");
+    expect(outra).not.toBe(CB_CONECT_SUJA);
+    expect(normalizarMarcador(outra)).toBe(normalizarMarcador(CB_CONECT_SUJA));
+  });
+
+  it("o marcador normalizado não carrega nenhum deles", () => {
+    expect(normalizarMarcador(CB_CONECT_SUJA)).not.toMatch(PADRAO_DE_INVISIVEIS);
+  });
+
+  it("cobre a família inteira, não só os quatro medidos", () => {
+    // U+00AD, U+200B–200F, U+2060–2064, U+FEFF. Uma landing page nova pode
+    // escolher qualquer um deles como enchimento.
+    ["\u00AD", "\u200D", "\u200E", "\u200F", "\u2061", "\u2064"].forEach(ch => {
+      expect(removerInvisiveis(`a${ch}b`)).toBe("ab");
+    });
+  });
+
+  it("saem ANTES de reconhecer o código de clique", () => {
+    // Um [g...] recheado de invisíveis tem de continuar sendo reconhecido e
+    // removido — senão a fatia 2 quebraria de novo, por outra porta.
+    const comCodigo = `Olá! Quero um orçamento [g7f\u200B3a2b]`;
+    expect(normalizarMarcador(comCodigo)).toBe("ola! quero um orcamento");
+  });
+
+  it("o padrão SQL é o mesmo conjunto do JS", () => {
+    // Os dois lados saem de um lugar só; se este teste quebrar, alguém mexeu
+    // num e não no outro.
+    expect(PADRAO_DE_INVISIVEIS_SQL).toBe(
+      "[\\u00AD\\u200B-\\u200F\\u2060-\\u2064\\uFEFF]"
+    );
+    expect(PADRAO_DE_INVISIVEIS.source).toBe("[\u00AD\u200B-\u200F\u2060-\u2064\uFEFF]");
   });
 });
 

@@ -5356,6 +5356,81 @@ escreve).
   dezenas de grupos que já têm caminho próprio e vivo. O **backfill**, esse,
   varre tudo: a conversa veio do CRM antigo, mas o lead veio do mesmo anúncio.
 
+### A marca d'água invisível: 611 frases iguais viravam 611, e a tela dava erro (2026-09-11)
+
+A aba **Origem dos leads** da CB CONECT (empresa 25) respondia erro. Não era
+volume — a empresa tem 56 mil mensagens, a IBTECH tem 484 mil e abre em
+0,3 s. O `EXPLAIN` mostrou onde ia o tempo: ler as mensagens, **138 ms**;
+**ordenar 1.351 linhas pela expressão do marcador, 103 s**. A consulta de
+sugestões estourava o timeout de 30 s do Sequelize.
+
+A causa está no conteúdo, não no tamanho. A landing page dessa loja manda
+`Olá, vim do Google! Preciso de reparo em meu celular. Pode me ajudar?` com
+uma **marca d'água escondida no meio da palavra "reparo"**: ~260 caracteres
+de largura zero — U+200B, U+200C, U+2060, U+FEFF — codificando um id em bits
+(U+200C = 1, U+200B = 0, U+2060 separa), diferente a cada clique.
+
+| | |
+|---|---|
+| Mensagens com esses caracteres, empresa 25 | **641** (166 mil ocorrências) |
+| Nas outras empresas | 41 na 9, 37 na 8, o resto abaixo de 10 |
+| Ordenar as 641 em `en_US.utf8` | **104 s** |
+| Ordenar as outras 26 mil da empresa | 50 ms |
+| As mesmas 26 mil em `COLLATE "C"` | 0,24 s |
+
+O `strcoll` do glibc degenera com strings feitas de caracteres que ele
+considera ignoráveis — não é o Postgres, é a collation do banco.
+
+**E era o mesmo defeito que a memória já anotava como "caracteres invisíveis
+que impedem o agrupamento":** 611 mensagens de 604 contatos viravam 611
+marcadores diferentes, nenhum alcançando os 5 contatos da sugestão. **A
+campanha do Google dessa loja nunca pôde ser confirmada** — quatro meses de
+lead pago contado como orgânico.
+
+#### Uma correção para os dois, e ela mora no helper
+
+`removerInvisiveis` em `helpers/marcadorDeOrigem`, aplicado nas DUAS formas da
+normalização — `normalizarMarcador` (JS, o caminho ao vivo) e
+`expressaoDoMarcador` (SQL, sugestão e backfill). A família inteira, não só os
+quatro medidos: U+00AD, U+200B–200F, U+2060–2064, U+FEFF.
+
+- **Saem PRIMEIRO**, antes do código de clique: um `[g...]` recheado deles
+  não seria reconhecido, e a fatia 2 quebraria de novo por outra porta.
+- **O U+200D entra na lista** embora componha alguns emoji (👨‍👩‍👧). O
+  marcador é chave de comparação; o que a tela mostra é o corpo cru.
+- **`\u` com duas barras no padrão SQL** — a mesma armadilha do `'\s+'` da
+  seção abaixo. Tem teste que afirma as duas barras na string que chega ao
+  driver.
+
+`SugerirMarcadoresService` ganhou `COLLATE "C"` na chave do agrupamento, como
+rede para o próximo caractere que a lista não conhece. Muda só a ordem
+interna, nunca quem cai no mesmo grupo — a collation do banco é
+determinística, e igualdade ali já é byte a byte — e o resultado é ordenado
+por `contatos`.
+
+**O ensaio contra a produção pegou uma quebra antes do deploy**: com o
+`COLLATE` na chave e a expressão crua repetida no `HAVING length(...)`, o
+Postgres deixa de reconhecê-las como a mesma e responde *"must appear in the
+GROUP BY clause"* — em produção seria um 500, e nenhum teste com model
+mockado veria. O marcador passou a ser calculado uma vez, na CTE
+`normalizada`, e o filtro de comprimento virou `WHERE` sobre a coluna.
+
+Medido depois, na consulta real: **103 s → 180 ms** na empresa 25, com
+`ola, vim do google! preciso de reparo em meu celular. pode me ajudar?` no
+topo com **596 contatos**; o backfill dessa frase acha 604 atendimentos em
+251 ms. A IBTECH continua em 332 ms.
+
+**O que falta é uma decisão de pessoa**: confirmar a frase na tela como
+Google. Confirmar reclassifica os 604 de uma vez — e a etiqueta "Orgânico"
+deles sai junto, pelo `TirarEtiquetaOrganico`.
+
+De carona, `marcadoresPendentes` (o cache que o `MarcarLeadOrganicoService`
+consulta no webhook) também estourava para essa empresa a cada 10 minutos, e
+o lead ficava sem etiqueta nenhuma. Passa a responder.
+
+7 testes em `helpers/__tests__/marcadorDeOrigem.spec.ts` (com o padrão real
+da marca d'água) e 2 em `__tests__/SqlDosMarcadores.spec.ts`.
+
 ### A consulta quebrou DUAS vezes no deploy, e nenhuma das duas dá erro antes
 
 Vale para qualquer SQL cru deste projeto, não só para esta tela.

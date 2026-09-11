@@ -35,7 +35,10 @@ import AplicarRegraAoHistoricoService from "../AplicarRegraAoHistoricoService";
 import sequelize from "../../../database";
 import LeadOriginRule from "../../../models/LeadOriginRule";
 import TicketOrigin from "../../../models/TicketOrigin";
-import { expressaoDoMarcador } from "../../../helpers/marcadorDeOrigem";
+import {
+  expressaoDoMarcador,
+  PADRAO_DE_INVISIVEIS_SQL
+} from "../../../helpers/marcadorDeOrigem";
 import { PADRAO_DO_CODIGO_SQL } from "../../../helpers/codigoDeOrigem";
 
 const mock = (fn: any) => fn as jest.Mock;
@@ -144,6 +147,33 @@ describe("a normalização é a MESMA nos dois caminhos", () => {
     expect(posCodigo).toBeGreaterThan(-1);
     expect(posEspaco).toBeGreaterThan(-1);
     expect(posCodigo).toBeLessThan(posEspaco);
+  });
+
+  it("a expressão remove os invisíveis ANTES do código", async () => {
+    // Um [g...] recheado de caracteres de largura zero só é reconhecido depois
+    // de limpo. E o padrão vai com DUAS barras, como o '\\s+': o
+    // JavaScript descarta a barra de um escape que não conhece, e é o Postgres
+    // que tem de ler o \\uXXXX.
+    const sql = expressaoDoMarcador("x");
+    const posInvisiveis = sql.indexOf(PADRAO_DE_INVISIVEIS_SQL);
+    const posCodigo = sql.indexOf(PADRAO_DO_CODIGO_SQL);
+
+    expect(posInvisiveis).toBeGreaterThan(-1);
+    expect(posInvisiveis).toBeLessThan(posCodigo);
+    expect(sql).toContain("'[\\u00AD");
+    expect(sql).not.toContain("'[u00AD");
+  });
+});
+
+describe("o SQL de sugestões", () => {
+  it("agrupa em COLLATE \"C\", não na collation do banco", async () => {
+    // Medido na CB CONECT em 2026-09-11: 641 linhas com caracteres de largura
+    // zero levavam 104 s para ordenar em en_US.utf8, e 0,24 s em "C". A
+    // normalização já os tira; o COLLATE é a rede para o próximo caractere
+    // que a lista não conhece.
+    await SugerirMarcadoresService({ companyId: 25 });
+    const sql = sqlDaChamada();
+    expect(sql).toContain(`(${expressaoDoMarcador("p.body")}) COLLATE "C" AS marcador`);
   });
 });
 

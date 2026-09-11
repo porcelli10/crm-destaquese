@@ -61,14 +61,67 @@ export const MINIMO_DE_CARACTERES = 25;
 export const MINIMO_DE_CONTATOS = 5;
 
 /**
- * A forma em que as frases são comparadas e guardadas: minúsculas, sem acento,
- * sem espaço sobrando, com quebra de linha virando espaço.
+ * Os caracteres que NÃO aparecem na tela e por isso não fazem parte da frase:
+ * espaço de largura zero (U+200B), o não-juntador e o juntador (U+200C/D), as
+ * marcas de direção (U+200E/F), o word joiner e os invisíveis matemáticos
+ * (U+2060–2064), o BOM (U+FEFF) e o hífen condicional (U+00AD).
+ *
+ * ## Por que isto existe — a CB CONECT (empresa 25), 2026-09-11
+ *
+ * A landing page dela manda `Olá, vim do Google! Preciso de reparo em meu
+ * celular. Pode me ajudar?` com uma **marca d'água escondida** no meio da
+ * palavra "reparo": ~260 caracteres de largura zero codificando um id em
+ * bits (U+200C = 1, U+200B = 0, U+2060 separa). O id muda a cada clique.
+ *
+ * Duas consequências, e as duas vinham do mesmo lugar:
+ *
+ * 1. **611 mensagens de 604 contatos viravam 611 marcadores diferentes.** A
+ *    campanha do Google dessa loja nunca pôde ser confirmada — a sugestão
+ *    exige 5 contatos com a MESMA frase, e nenhuma frase se repetia.
+ * 2. **A tela de sugestões dava erro.** Ordenar essas 641 linhas na collation
+ *    do banco (`en_US.utf8`) leva **104 s** — o `strcoll` do glibc degenera
+ *    com strings feitas de caracteres que ele considera ignoráveis — e a
+ *    consulta estourava o timeout de 30 s do Sequelize. As outras 26 mil
+ *    mensagens da empresa ordenam em 50 ms.
+ *
+ * Tirá-los da normalização resolve os dois de uma vez: a frase volta a ser
+ * uma só, e some da ordenação o que fazia a collation sofrer.
+ *
+ * O U+200D entra na lista embora faça parte de alguns emoji compostos
+ * (👨‍👩‍👧). O marcador é chave de comparação, não texto de exibição — o que a
+ * tela mostra é o corpo cru, no `exemplo` — e uma landing page pode usá-lo
+ * como enchimento tanto quanto os outros.
+ *
+ * As DUAS formas saem daqui, JS e SQL, pelo mesmo motivo de tudo o mais neste
+ * arquivo: se divergirem num caractere, a frase confirmada na tela deixa de
+ * encontrar as mensagens que a originaram, sem erro nenhum.
+ */
+const INVISIVEIS = "\u00AD\u200B-\u200F\u2060-\u2064\uFEFF";
+export const PADRAO_DE_INVISIVEIS = new RegExp(`[${INVISIVEIS}]`, "g");
+/**
+ * `\\u` com duas barras: o JavaScript descarta a barra de um escape que não
+ * conhece dentro de template literal, e é o Postgres (ARE) que tem de ler o
+ * `\uXXXX` — a mesma armadilha do `'\\s+'` logo abaixo.
+ */
+export const PADRAO_DE_INVISIVEIS_SQL =
+  "[\\u00AD\\u200B-\\u200F\\u2060-\\u2064\\uFEFF]";
+
+export const removerInvisiveis = (corpo?: string | null): string =>
+  String(corpo || "").replace(PADRAO_DE_INVISIVEIS, "");
+
+/**
+ * A forma em que as frases são comparadas e guardadas: sem caractere
+ * invisível, minúsculas, sem acento, sem espaço sobrando, com quebra de linha
+ * virando espaço.
  *
  * Quebra de linha vira espaço porque o mesmo texto pré-preenchido chega ora
  * numa linha, ora em duas, conforme o cliente de WhatsApp.
+ *
+ * Os invisíveis saem PRIMEIRO: eles podem estar dentro do `[g...]` do código
+ * de clique, e o código só é reconhecido inteiro.
  */
 export const normalizarMarcador = (corpo?: string | null): string =>
-  semAcento(removerCodigo(corpo))
+  semAcento(removerCodigo(removerInvisiveis(corpo)))
     .replace(/\s+/g, " ")
     .trim();
 
@@ -92,16 +145,18 @@ export const podeSerMarcador = (corpo?: string | null): boolean =>
  * argumento (e o mesmo desenho) de `helpers/buscaSemAcento`, que também tem um
  * lado JS e um lado SQL saindo do mesmo lugar.
  *
- * A ordem importa: **tira o código, depois colapsa o espaço**. Invertendo,
+ * A ordem importa, e é a mesma do `normalizarMarcador`: **tira os invisíveis,
+ * tira o código, depois colapsa o espaço**. Invertendo as duas últimas,
  * sobraria o buraco que o código deixou e a frase não casaria com a mesma
- * frase sem código.
+ * frase sem código; com os invisíveis depois do código, um `[g...]` recheado
+ * deles não seria reconhecido.
  *
  * `'\\s+'` com DUAS barras, e nada de `[[:space:]]` — as duas armadilhas estão
  * explicadas em `SugerirMarcadoresService` e no `CLAUDE.md`.
  */
 export const expressaoDoMarcador = (colunaSql: string): string =>
   `btrim(regexp_replace(regexp_replace(${expressaoSemAcento(
-    colunaSql
+    `regexp_replace(${colunaSql}, '${PADRAO_DE_INVISIVEIS_SQL}', '', 'g')`
   )}, '${PADRAO_DO_CODIGO_SQL}', ' ', 'g'), '\\s+', ' ', 'g'))`;
 
 export default normalizarMarcador;

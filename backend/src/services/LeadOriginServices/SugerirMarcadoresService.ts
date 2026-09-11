@@ -65,6 +65,25 @@ const SugerirMarcadoresService = async ({
   // deixaria de encontrar os atendimentos que a originaram — sem erro nenhum.
   const marcadorSql = expressaoDoMarcador("p.body");
 
+  /*
+   * A chave do GROUP BY é ordenada em `COLLATE "C"` (bytes), e não na collation
+   * do banco (`en_US.utf8`).
+   *
+   * Medido na CB CONECT (empresa 25) em 2026-09-11: 641 mensagens cheias de
+   * caracteres de largura zero levavam **104 s** só para ordenar — o `strcoll`
+   * do glibc degenera com strings de caracteres que ele considera ignoráveis —
+   * e a consulta estourava o timeout de 30 s. Em "C" as mesmas 26 mil linhas
+   * ordenam em 0,24 s.
+   *
+   * A normalização já TIRA esses caracteres (`removerInvisiveis`), então o
+   * caso medido não volta por aqui. O `COLLATE` é a rede para o próximo
+   * caractere que a lista não conhece: ele muda só a ORDEM interna do
+   * agrupamento, nunca quem cai no mesmo grupo (a collation do banco é
+   * determinística, e igualdade ali já é byte a byte), e o resultado é
+   * ordenado por `contatos`, não pelo marcador.
+   */
+  const chaveDoGrupo = `(${marcadorSql}) COLLATE "C"`;
+
   const linhas = await sequelize.query<{
     marcador: string;
     exemplo: string;
@@ -89,20 +108,30 @@ const SugerirMarcadoresService = async ({
          AND m.body IS NOT NULL
          AND m."createdAt" >= :desde
        ORDER BY m."ticketId", m."createdAt"
+    ),
+    normalizada AS (
+      -- O marcador é calculado UMA vez por linha, aqui. Com a expressão
+      -- repetida no SELECT e no HAVING, o COLLATE da chave fazia o Postgres
+      -- não reconhecer o length(...) como a mesma expressão do GROUP BY
+      -- ("must appear in the GROUP BY clause") — pego no ensaio contra a
+      -- produção, não em teste.
+      SELECT p."ticketId", p."contactId", p.body, p."createdAt",
+             ${chaveDoGrupo} AS marcador
+        FROM primeira p
     )
-    SELECT ${marcadorSql} AS marcador,
+    SELECT n.marcador,
            -- O texto CRU de um dos casos, para a tela mostrar algo legível: a
            -- forma normalizada perde acento e maiúscula, e ninguém reconhece a
            -- própria campanha nela.
-           (array_agg(btrim(p.body) ORDER BY p."createdAt" DESC))[1] AS exemplo,
-           count(DISTINCT p."contactId") AS contatos,
+           (array_agg(btrim(n.body) ORDER BY n."createdAt" DESC))[1] AS exemplo,
+           count(DISTINCT n."contactId") AS contatos,
            count(*) AS atendimentos,
-           min(p."createdAt") AS primeiraEm,
-           max(p."createdAt") AS ultimaEm
-      FROM primeira p
-     GROUP BY 1
-    HAVING count(DISTINCT p."contactId") >= :minContatos
-       AND length(${marcadorSql}) >= :minCaracteres
+           min(n."createdAt") AS primeiraEm,
+           max(n."createdAt") AS ultimaEm
+      FROM normalizada n
+     WHERE length(n.marcador) >= :minCaracteres
+     GROUP BY n.marcador
+    HAVING count(DISTINCT n."contactId") >= :minContatos
      ORDER BY contatos DESC, ultimaEm DESC
      LIMIT :limite
     `,
