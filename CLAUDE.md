@@ -5841,40 +5841,41 @@ A URL expira em ~5 dias, e isso **não** é problema: o
 `CreateOrUpdateContactService` regrava a foto a cada mensagem recebida, então
 ela se renova sozinha enquanto o contato conversar.
 
-### A API externa responde pelo canal do CONTATO, não pelo do token (2026-09-14)
+### A API externa responde por onde o cliente ESCREVEU POR ÚLTIMO (2026-09-14)
 
 `services/MessageServices/ConexaoDeRespostaService.ts`, chamado por
 `MessageController.send` (`POST /api/messages/send`).
 
-O agente de IA tem **um token por cliente** — o da conexão do WhatsApp. Quando
-a conversa chega pelo Instagram, o webhook avisa o agente com
-`channel: "instagram"` e ele responde pela mesma rota de sempre, com o IGSID
-no `number`. Até 2026-09-14 a rota abria o atendimento **na conexão do token**
-e mandava o IGSID pela Cloud API: a Meta **aceita** o POST (devolve wamid, a
-rota responde 200 "Mensagem enviada") e recusa minutos depois pelo webhook de
-status, com **131026 "undeliverable"**. Medido na Empresa 1: três respostas do
-agente com `ack 0` num ticket 101379 aberto na conexão do WhatsApp, enquanto a
-DM real estava no 101377, na conexão de Instagram — e o cliente sem resposta.
+O token da rota identifica a empresa e UMA conexão, e o agente de IA tem um
+token por cliente. Mas a empresa pode ter mais de um número — e o cliente
+escreve para qualquer um. Até 2026-09-14 a rota abria o atendimento **na
+conexão do token** e mandava por ela. Dois casos reais no mesmo dia:
 
-A régua: número que é de um contato da empresa cujo atendimento está numa
-conexão de Instagram sai por ela; senão vale a conexão do token. O IGSID (17
-dígitos, sem DDI) nunca coincide com um telefone, então contato de WhatsApp
-não tem como ser desviado.
+| | |
+|---|---|
+| **Maxtec (28), dois números de WhatsApp** | cliente escreveu no 71, o agente respondeu com o token do 70: a Meta recusa com **131047** (janela fechada NAQUELE número), nasce um ticket fantasma no 70 que a tela mostra "fora da janela", e a conversa real fica sem resposta. **15 atendimentos assim em 7 dias**, e a cliente da O.S. 13993 esperando o dia inteiro |
+| **Empresa 1, Instagram** | o "número" é o IGSID; a Cloud API aceita o POST (200, wamid) e recusa depois com **131026** |
 
+A régua: a conexão do atendimento em que o contato mandou a **mensagem
+recebida mais recente** — é ela que tem a janela aberta e é para ela que o
+cliente está olhando. Contato que nunca escreveu (a empresa está iniciando)
+fica na conexão do token.
+
+- **Só `fromMe: false` entra na busca.** Senão o próprio envio recusado, na
+  conexão errada, seria "a última mensagem" e travaria o desvio para sempre.
+- **O contato é procurado por todas as grafias do 9º dígito**, na empresa do
+  token: o agente devolve o número como o recebeu.
+- **Pelo ticket, não por `Messages.contactId`**: a coluna não tem índice, a de
+  `(companyId, ticketId)` tem.
 - **No desvio, `CheckContactNumber` e `CreateOrUpdateContactService` NÃO
   rodam.** O segundo regrava `profilePicUrl` no contato que já existe — com o
-  `nopicture.png` que o `GetProfilePicUrl` devolve fora do Baileys —, apagando
-  a foto que o webhook do Instagram tinha buscado.
-- **O contato é procurado na EMPRESA do token**, e o atendimento com
-  `required: true` no include da conexão: sem o `required` o JOIN vira LEFT e
-  qualquer atendimento do contato serviria, inclusive um do WhatsApp com
-  `whatsapp` nulo.
+  `nopicture.png` que o `GetProfilePicUrl` devolve fora do Baileys.
+- Conexão de outra empresa nunca é usada, mesmo que o ticket aponte para ela.
 - A mesma conta de Instagram conectada em **duas empresas** continua sendo um
-  problema à parte (o `findOne` do webhook pega a primeira). Aconteceu no mesmo
-  dia, com `@atendeai2026` na Empresa 1 e na Empresa adm; a trava no
+  problema à parte (o `findOne` do webhook pega a primeira); a trava no
   `CreateWhatsAppService` ainda não existe.
 
-13 testes em `MessageServices/__tests__/ConexaoDeRespostaService.spec.ts` (6) e
+15 testes em `MessageServices/__tests__/ConexaoDeRespostaService.spec.ts` (8) e
 `controllers/__tests__/MessageController.send.spec.ts` (7).
 
 ### O que o dono manda pelo APP do Instagram entra no CRM e pausa o agente (2026-09-14)

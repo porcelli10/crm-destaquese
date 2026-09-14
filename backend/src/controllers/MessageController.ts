@@ -232,9 +232,10 @@ export const send = async (req: Request, res: Response): Promise<Response> => {
 
     const companyId = whatsapp.companyId;
 
-    // O token é um por empresa (o do WhatsApp), mas a conversa pode estar no
-    // Instagram: aí o "número" é o IGSID, e mandá-lo pela Cloud API dá 200 e
-    // nunca chega (131026 depois, pelo webhook). Ver ConexaoDeRespostaService.
+    // O token é um por empresa, mas a conversa pode estar em OUTRA conexão —
+    // o segundo número da loja, ou o Instagram. Responder pela do token sai
+    // por um número com o qual o cliente nunca falou: 131047 no WhatsApp,
+    // 131026 no Instagram, e um ticket fantasma. Ver ConexaoDeRespostaService.
     const rota = await ConexaoDeRespostaService({
       number: String(numberToTest).replace(/\D/g, ""),
       companyId,
@@ -247,7 +248,7 @@ export const send = async (req: Request, res: Response): Promise<Response> => {
 
     if (contact) {
       logger.info(
-        `[api/messages/send] número ${number} é contato de Instagram — respondendo pela conexão ${conexao.id} em vez da ${whatsapp.id} (empresa ${companyId})`
+        `[api/messages/send] número ${number} escreveu por último na conexão ${conexao.id} (${conexao.channel}) — respondendo por ela em vez da ${whatsapp.id} (empresa ${companyId})`
       );
     } else {
       // Caminho de sempre. O CheckContactNumber e o CreateOrUpdate ficam FORA

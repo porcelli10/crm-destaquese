@@ -1,6 +1,10 @@
+import { Op } from "sequelize";
+
 import Contact from "../../models/Contact";
+import Message from "../../models/Message";
 import Ticket from "../../models/Ticket";
 import Whatsapp from "../../models/Whatsapp";
+import { brazilianNumberVariants } from "../../helpers/numeroBrasileiro";
 
 interface Request {
   /** só dígitos — o que o chamador mandou em `number` */
@@ -17,25 +21,30 @@ interface Resultado {
 }
 
 /**
- * Escolhe por qual conexão a API externa responde a um número.
+ * Escolhe por qual conexão a API externa responde a um número: **por onde o
+ * cliente escreveu por último**.
  *
- * O token de `POST /api/messages/send` identifica a EMPRESA e uma conexão — a
- * do WhatsApp, na prática: o agente de IA tem UM token por cliente. Mas a
- * conversa pode ter chegado pelo Instagram, e o "número" que o agente devolve
- * é o IGSID do contato. Mandado pela Cloud API, esse id não é telefone: a Meta
- * ACEITA o POST (devolve wamid, a rota responde 200 "Mensagem enviada") e
- * recusa minutos depois pelo webhook de status, com 131026 "undeliverable".
- * A resposta nunca chega, nada acusa na hora, e ainda nasce um segundo
- * atendimento do mesmo contato na conexão errada.
+ * O token de `POST /api/messages/send` identifica a EMPRESA e uma conexão. O
+ * agente de IA tem UM token por cliente — mas a empresa pode ter mais de um
+ * número, e o cliente escreve para qualquer um deles. Respondendo pela conexão
+ * do token, a mensagem sai por um número com o qual o cliente nunca falou:
  *
- * Medido em 2026-09-14 (Empresa 1): três respostas do agente para o IGSID
- * 1762770565008265, todas `ack 0`, no ticket 101379 aberto na conexão do
- * WhatsApp — enquanto a conversa real estava no 101377, na conexão 74.
+ * - no WhatsApp a Meta recusa com 131047 (janela de 24h fechada NAQUELE
+ *   número), e ainda nasce um segundo atendimento do contato, na conexão
+ *   errada, que a tela mostra "fora da janela" — enquanto a conversa real
+ *   segue sem resposta na outra. Medido em 2026-09-14 na Maxtec (empresa 28,
+ *   dois números): 15 atendimentos assim em 7 dias, e o cliente da O.S.
+ *   13993 esperando resposta o dia inteiro;
+ * - no Instagram o "número" é o IGSID, a Cloud API aceita o POST (200) e
+ *   recusa depois com 131026. Medido no mesmo dia na Empresa 1.
  *
- * A régua: se o número é de um contato da empresa cujo atendimento está numa
- * conexão de Instagram, a resposta sai por ela. Senão vale a conexão do token.
- * O IGSID nunca coincide com um telefone (17 dígitos, sem DDI), então um
- * contato de WhatsApp não tem como cair aqui.
+ * A régua: a conexão do atendimento em que o contato mandou a mensagem
+ * RECEBIDA mais recente. É ela que tem a janela de 24h aberta, e é para ela
+ * que o cliente está olhando. Contato que nunca escreveu (a empresa está
+ * iniciando a conversa) fica na conexão do token, como sempre.
+ *
+ * O contato é procurado por TODAS as grafias do 9º dígito: o agente devolve o
+ * número como o recebeu, e o CRM pode tê-lo gravado na outra.
  */
 const ConexaoDeRespostaService = async ({
   number,
@@ -44,29 +53,37 @@ const ConexaoDeRespostaService = async ({
 }: Request): Promise<Resultado> => {
   const semDesvio: Resultado = { whatsapp: conexaoDoToken, contact: null };
 
-  if (conexaoDoToken.channel === "instagram") return semDesvio;
-
-  // Busca exata: o IGSID não tem as duas grafias do 9º dígito, e o contato de
-  // Instagram é sempre gravado com o id cru.
-  const contact = await Contact.findOne({ where: { number, companyId } });
+  const contact = await Contact.findOne({
+    where: { number: { [Op.in]: brazilianNumberVariants(number) }, companyId }
+  });
   if (!contact) return semDesvio;
 
-  const ticket = await Ticket.findOne({
+  const tickets = await Ticket.findAll({
     where: { contactId: contact.id, companyId },
-    include: [
-      {
-        model: Whatsapp,
-        as: "whatsapp",
-        required: true,
-        where: { channel: "instagram" }
-      }
-    ],
-    order: [["updatedAt", "DESC"]]
+    attributes: ["id", "whatsappId"]
   });
+  const ticketIds = tickets.map(t => t.id);
+  if (!ticketIds.length) return semDesvio;
 
-  if (!ticket?.whatsapp) return semDesvio;
+  // A última mensagem RECEBIDA do contato, em qualquer conexão da empresa.
+  // Pelo ticket, e não por `Messages.contactId`: a coluna não tem índice, e a
+  // de (companyId, ticketId) tem.
+  const ultimaRecebida = await Message.findOne({
+    where: { companyId, ticketId: { [Op.in]: ticketIds }, fromMe: false },
+    attributes: ["ticketId"],
+    order: [["createdAt", "DESC"]]
+  });
+  if (!ultimaRecebida) return semDesvio;
 
-  return { whatsapp: ticket.whatsapp, contact };
+  const ticket = tickets.find(t => t.id === ultimaRecebida.ticketId);
+  if (!ticket?.whatsappId || ticket.whatsappId === conexaoDoToken.id) {
+    return semDesvio;
+  }
+
+  const whatsapp = await Whatsapp.findByPk(ticket.whatsappId);
+  if (!whatsapp || whatsapp.companyId !== companyId) return semDesvio;
+
+  return { whatsapp, contact };
 };
 
 export default ConexaoDeRespostaService;
