@@ -5841,6 +5841,42 @@ A URL expira em ~5 dias, e isso **não** é problema: o
 `CreateOrUpdateContactService` regrava a foto a cada mensagem recebida, então
 ela se renova sozinha enquanto o contato conversar.
 
+### A API externa responde pelo canal do CONTATO, não pelo do token (2026-09-14)
+
+`services/MessageServices/ConexaoDeRespostaService.ts`, chamado por
+`MessageController.send` (`POST /api/messages/send`).
+
+O agente de IA tem **um token por cliente** — o da conexão do WhatsApp. Quando
+a conversa chega pelo Instagram, o webhook avisa o agente com
+`channel: "instagram"` e ele responde pela mesma rota de sempre, com o IGSID
+no `number`. Até 2026-09-14 a rota abria o atendimento **na conexão do token**
+e mandava o IGSID pela Cloud API: a Meta **aceita** o POST (devolve wamid, a
+rota responde 200 "Mensagem enviada") e recusa minutos depois pelo webhook de
+status, com **131026 "undeliverable"**. Medido na Empresa 1: três respostas do
+agente com `ack 0` num ticket 101379 aberto na conexão do WhatsApp, enquanto a
+DM real estava no 101377, na conexão de Instagram — e o cliente sem resposta.
+
+A régua: número que é de um contato da empresa cujo atendimento está numa
+conexão de Instagram sai por ela; senão vale a conexão do token. O IGSID (17
+dígitos, sem DDI) nunca coincide com um telefone, então contato de WhatsApp
+não tem como ser desviado.
+
+- **No desvio, `CheckContactNumber` e `CreateOrUpdateContactService` NÃO
+  rodam.** O segundo regrava `profilePicUrl` no contato que já existe — com o
+  `nopicture.png` que o `GetProfilePicUrl` devolve fora do Baileys —, apagando
+  a foto que o webhook do Instagram tinha buscado.
+- **O contato é procurado na EMPRESA do token**, e o atendimento com
+  `required: true` no include da conexão: sem o `required` o JOIN vira LEFT e
+  qualquer atendimento do contato serviria, inclusive um do WhatsApp com
+  `whatsapp` nulo.
+- A mesma conta de Instagram conectada em **duas empresas** continua sendo um
+  problema à parte (o `findOne` do webhook pega a primeira). Aconteceu no mesmo
+  dia, com `@atendeai2026` na Empresa 1 e na Empresa adm; a trava no
+  `CreateWhatsAppService` ainda não existe.
+
+13 testes em `MessageServices/__tests__/ConexaoDeRespostaService.spec.ts` (6) e
+`controllers/__tests__/MessageController.send.spec.ts` (7).
+
 ### O contato é um IGSID, não um telefone
 
 `Contact.number` guarda o IGSID (17 dígitos). Ele não bate com

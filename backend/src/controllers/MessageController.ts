@@ -31,6 +31,7 @@ import GetProfilePicUrl from "../services/WbotServices/GetProfilePicUrl";
 import EnviarReacaoService from "../services/MessageServices/EnviarReacaoService";
 import CreateOrUpdateContactService from "../services/ContactServices/CreateOrUpdateContactService";
 import EnviarLocalizacaoService from "../services/MessageServices/EnviarLocalizacaoService";
+import ConexaoDeRespostaService from "../services/MessageServices/ConexaoDeRespostaService";
 type IndexQuery = {
   pageNumber: string;
 };
@@ -231,23 +232,45 @@ export const send = async (req: Request, res: Response): Promise<Response> => {
 
     const companyId = whatsapp.companyId;
 
-    const CheckValidNumber = await CheckContactNumber(numberToTest, companyId);
-    const number = CheckValidNumber.jid.replace(/\D/g, "");
-    const profilePicUrl = await GetProfilePicUrl(
-      number,
-      companyId
-    );
-    const contactData = {
-      name: `${number}`,
-      number,
-      profilePicUrl,
-      isGroup: false,
-      companyId
-    };
+    // O token é um por empresa (o do WhatsApp), mas a conversa pode estar no
+    // Instagram: aí o "número" é o IGSID, e mandá-lo pela Cloud API dá 200 e
+    // nunca chega (131026 depois, pelo webhook). Ver ConexaoDeRespostaService.
+    const rota = await ConexaoDeRespostaService({
+      number: String(numberToTest).replace(/\D/g, ""),
+      companyId,
+      conexaoDoToken: whatsapp
+    });
+    const conexao = rota.whatsapp;
 
-    const contact = await CreateOrUpdateContactService(contactData);
+    let contact = rota.contact;
+    let number = contact?.number;
 
-    const ticket = await FindOrCreateTicketService(contact, whatsapp.id!, 0, companyId);
+    if (contact) {
+      logger.info(
+        `[api/messages/send] número ${number} é contato de Instagram — respondendo pela conexão ${conexao.id} em vez da ${whatsapp.id} (empresa ${companyId})`
+      );
+    } else {
+      // Caminho de sempre. O CheckContactNumber e o CreateOrUpdate ficam FORA
+      // do desvio de propósito: no contato de Instagram eles sobrescreveriam a
+      // foto de perfil com o nopicture.png do canal oficial.
+      const CheckValidNumber = await CheckContactNumber(numberToTest, companyId);
+      number = CheckValidNumber.jid.replace(/\D/g, "");
+      const profilePicUrl = await GetProfilePicUrl(
+        number,
+        companyId
+      );
+      const contactData = {
+        name: `${number}`,
+        number,
+        profilePicUrl,
+        isGroup: false,
+        companyId
+      };
+
+      contact = await CreateOrUpdateContactService(contactData);
+    }
+
+    const ticket = await FindOrCreateTicketService(contact, conexao.id!, 0, companyId);
 
     if (temMidiaNoEnvio(medias)) {
       await Promise.all(
@@ -259,7 +282,7 @@ export const send = async (req: Request, res: Response): Promise<Response> => {
           // Canais sem sessão Baileys (official/hub/iasolution): a fila usa um
           // helper Baileys-only (helpers/SendMessage), então enviamos direto
           // pelo sender que trata o canal correto.
-          if (whatsapp.channel !== "baileys") {
+          if (conexao.channel !== "baileys") {
             try {
               await SendWhatsAppMedia({ media, ticket, body, autor: AUTOR_IA });
             } catch (err: any) {

@@ -93,6 +93,10 @@ jest.mock("../../services/ContactServices/CreateOrUpdateContactService", () => (
   __esModule: true,
   default: jest.fn()
 }));
+jest.mock("../../services/MessageServices/ConexaoDeRespostaService", () => ({
+  __esModule: true,
+  default: jest.fn()
+}));
 
 import { send } from "../MessageController";
 import Whatsapp from "../../models/Whatsapp";
@@ -102,6 +106,7 @@ import CheckContactNumber from "../../services/WbotServices/CheckNumber";
 import GetProfilePicUrl from "../../services/WbotServices/GetProfilePicUrl";
 import CreateOrUpdateContactService from "../../services/ContactServices/CreateOrUpdateContactService";
 import FindOrCreateTicketService from "../../services/TicketServices/FindOrCreateTicketService";
+import ConexaoDeRespostaService from "../../services/MessageServices/ConexaoDeRespostaService";
 
 const mock = (fn: any) => fn as jest.Mock;
 
@@ -122,12 +127,15 @@ const pedido = (files: any): any => ({
   app: { get: () => ({ messageQueue: { add: jest.fn() } }) }
 });
 
+const CONEXAO_DO_TOKEN = { id: 49, companyId: 38, channel: "official" };
+
 beforeEach(() => {
   jest.clearAllMocks();
-  mock(Whatsapp.findByPk).mockResolvedValue({
-    id: 49,
-    companyId: 38,
-    channel: "official"
+  mock(Whatsapp.findByPk).mockResolvedValue(CONEXAO_DO_TOKEN);
+  // Sem desvio: vale a conexão do token, como sempre foi.
+  mock(ConexaoDeRespostaService).mockResolvedValue({
+    whatsapp: CONEXAO_DO_TOKEN,
+    contact: null
   });
   mock(CheckContactNumber).mockResolvedValue({ jid: `${NUMERO}@s.whatsapp.net` });
   mock(GetProfilePicUrl).mockResolvedValue("");
@@ -191,5 +199,68 @@ describe("multipart COM arquivo continua sendo mídia", () => {
       expect.objectContaining({ media: arquivo })
     );
     expect(SendWhatsAppMessage).not.toHaveBeenCalled();
+  });
+});
+
+describe("resposta a contato de Instagram sai pela conexão de Instagram", () => {
+  /*
+   * O caso de 2026-09-14: o agente devolveu o IGSID com o token do WhatsApp e
+   * a rota mandou pela Cloud API — 200 na hora, 131026 depois, e um segundo
+   * atendimento do mesmo contato na conexão errada.
+   */
+  const IGSID = "1762770565008265";
+  const conexaoInstagram = { id: 74, companyId: 38, channel: "instagram" };
+  const contatoDoInstagram = { id: 201643, number: IGSID };
+
+  beforeEach(() => {
+    mock(ConexaoDeRespostaService).mockResolvedValue({
+      whatsapp: conexaoInstagram,
+      contact: contatoDoInstagram
+    });
+  });
+
+  it("o atendimento é aberto (ou reaproveitado) na conexão de Instagram", async () => {
+    const res = resposta();
+    const req = pedido(undefined);
+    req.body.number = IGSID;
+
+    await send(req as any, res);
+
+    expect(FindOrCreateTicketService).toHaveBeenCalledWith(
+      contatoDoInstagram,
+      74,
+      0,
+      38
+    );
+    expect(SendWhatsAppMessage).toHaveBeenCalledWith(
+      expect.objectContaining({ body: "oi" })
+    );
+  });
+
+  it("não passa o IGSID pelo CheckContactNumber nem regrava o contato", async () => {
+    // O CreateOrUpdate sobrescreveria a foto do Instagram com o nopicture.png
+    // do canal oficial.
+    const res = resposta();
+    const req = pedido(undefined);
+    req.body.number = IGSID;
+
+    await send(req as any, res);
+
+    expect(CheckContactNumber).not.toHaveBeenCalled();
+    expect(CreateOrUpdateContactService).not.toHaveBeenCalled();
+  });
+
+  it("a régua recebe o número só com dígitos e a conexão do token", async () => {
+    const res = resposta();
+    const req = pedido(undefined);
+    req.body.number = "+55 (11) 91565-6962";
+
+    await send(req as any, res);
+
+    expect(ConexaoDeRespostaService).toHaveBeenCalledWith({
+      number: "5511915656962",
+      companyId: 38,
+      conexaoDoToken: CONEXAO_DO_TOKEN
+    });
   });
 });
