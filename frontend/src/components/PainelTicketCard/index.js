@@ -5,10 +5,8 @@ import Avatar from "@material-ui/core/Avatar";
 import Typography from "@material-ui/core/Typography";
 import { makeStyles } from "@material-ui/core/styles";
 import { green } from "@material-ui/core/colors";
-import ForumOutlinedIcon from "@material-ui/icons/ForumOutlined";
-import InstagramIcon from "@material-ui/icons/Instagram";
-import WhatsAppIcon from "@material-ui/icons/WhatsApp";
 
+import IconeDoCanal from "../IconeDoCanal";
 import MarkdownWrapper from "../MarkdownWrapper";
 import Tag from "../Tag";
 import { TiqueDoPainelContext } from "../../context/Painel/TiqueDoPainel";
@@ -110,13 +108,6 @@ const useStyles = makeStyles(theme => ({
     alignItems: "center",
     gap: theme.spacing(0.5)
   },
-  iconeDoCanal: {
-    fontSize: 14,
-    flexShrink: 0
-  },
-  canalWhatsapp: { color: green[600] },
-  canalInstagram: { color: "#C13584" },
-  canalOutro: { color: theme.palette.tintaFraca },
   nome: {
     flex: 1,
     minWidth: 0,
@@ -218,46 +209,6 @@ const ContagemDaJanela = ({ lastInboundAt, classes }) => {
   );
 };
 
-/** Canais que são WhatsApp, seja qual for o intermediário. */
-const CANAIS_DE_WHATSAPP = ["whatsapp", "official", "uazapi", "iasolution"];
-
-/**
- * O canal do atendimento, num glifo antes do nome.
- *
- * Ele diz de onde a conversa veio sem gastar uma linha da faixa de etiquetas —
- * numa coluna de ~270px, a largura é o recurso mais escasso do card.
- *
- * O `hub` cai no glifo NEUTRO: ele é o intermediário NotificaMe e pode ser
- * Telegram, Facebook ou Instagram — o canal real está em `hubChannel`, que o
- * painel não carrega. Desenhar o WhatsApp ali inventaria a origem.
- */
-const IconeDoCanal = ({ canal, classes }) => {
-  if (canal === "instagram") {
-    return (
-      <InstagramIcon
-        className={`${classes.iconeDoCanal} ${classes.canalInstagram}`}
-        titleAccess="Instagram"
-      />
-    );
-  }
-
-  if (CANAIS_DE_WHATSAPP.includes(canal)) {
-    return (
-      <WhatsAppIcon
-        className={`${classes.iconeDoCanal} ${classes.canalWhatsapp}`}
-        titleAccess="WhatsApp"
-      />
-    );
-  }
-
-  return (
-    <ForumOutlinedIcon
-      className={`${classes.iconeDoCanal} ${classes.canalOutro}`}
-      titleAccess="Outro canal"
-    />
-  );
-};
-
 /**
  * O card de um atendimento no painel "Ao vivo".
  *
@@ -315,7 +266,7 @@ const PainelTicketCard = ({ ticket, agora, onAbrir }) => {
 
         <div className={classes.corpo}>
           <div className={classes.linhaNome}>
-            <IconeDoCanal canal={ticket.whatsapp?.channel} classes={classes} />
+            <IconeDoCanal canal={ticket.whatsapp?.channel} />
 
             <span className={classes.nome}>{nome}</span>
 

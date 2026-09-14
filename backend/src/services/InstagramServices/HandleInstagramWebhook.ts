@@ -18,6 +18,8 @@ import { fetchInstagramProfile } from "./instagramApi";
 import DetectarOrigemDoLeadService from "../LeadOriginServices/DetectarOrigemDoLeadService";
 import MarcarLeadOrganicoService from "../LeadOriginServices/MarcarLeadOrganicoService";
 import DistribuirAtendimentoService from "../TicketDistributionServices/DistribuirAtendimentoService";
+import AcceptTicketFromPhoneReply from "../TicketServices/AcceptTicketFromPhoneReply";
+import { AUTOR_CELULAR, camposDoAutor } from "../../helpers/autorDaMensagem";
 
 const publicFolder = path.resolve(__dirname, "..", "..", "..", "public");
 
@@ -157,6 +159,125 @@ const findInstagramConnection = async (
   });
 
 /**
+ * O eco de uma mensagem que o DONO mandou pelo app do Instagram.
+ *
+ * Todo envio da conta volta pelo webhook como `is_echo`, sem dizer quem
+ * mandou. O que separa os dois casos é o `mid`: a mensagem que o CRM enviou já
+ * está no banco com esse id (SendTextMessageInstagram grava assim que a Meta
+ * responde); a que veio do app não está em lugar nenhum. É a mesma leitura do
+ * `smb_message_echoes` da Coexistência do WhatsApp, e o efeito é o mesmo:
+ *
+ * - a resposta aparece na conversa como `fromMe`, com autoria "pelo celular";
+ * - o atendimento vai para Equipe (`AcceptTicketFromPhoneReply`);
+ * - o agente de IA recebe o `fromMe` com `source: "smb_app"` e se pausa —
+ *   sem isto ele respondia por cima de quem estava digitando no app.
+ *
+ * Levantado em 2026-09-14: "respondi pelo app e o agente não travou". Nada
+ * chegava ao agente porque nada era gravado.
+ *
+ * Se o eco do envio do CRM chegar ANTES de a gravação do sender terminar, a
+ * linha nasce daqui e o `upsert` do sender a sobrescreve em seguida com a
+ * autoria certa — o agente, por sua vez, reconhece o próprio texto e não se
+ * pausa. Nunca lança: erro ao gravar um eco não pode derrubar a entrada.
+ */
+const gravarEcoDoApp = async ({
+  whatsapp,
+  companyId,
+  event,
+  msg
+}: {
+  whatsapp: Whatsapp;
+  companyId: number;
+  event: any;
+  msg: any;
+}): Promise<void> => {
+  try {
+    if (msg.mid) {
+      const jaGravada = await Message.findByPk(msg.mid);
+      if (jaGravada) return;
+    }
+
+    // No eco, o `sender` é a própria conta — o cliente é o `recipient`.
+    const igsid = event?.recipient?.id;
+    if (!igsid) return;
+
+    const { body, media } = parseIncomingMessage(msg);
+
+    let mediaUrl: string | undefined;
+    let mediaType = "conversation";
+
+    if (media?.url) {
+      const stored = await downloadAndStoreMedia(media.url);
+      if (stored) {
+        mediaUrl = stored.fileName;
+        mediaType = media.mediaType;
+      }
+    }
+
+    if (!body && !mediaUrl) return;
+
+    const profile = await fetchInstagramProfile(whatsapp, igsid);
+    const contactName =
+      profile.username ? `@${profile.username}` : profile.name || igsid;
+
+    const contact = await CreateOrUpdateContactService({
+      name: contactName,
+      number: igsid,
+      isGroup: false,
+      companyId,
+      whatsappId: whatsapp.id,
+      profilePicUrl: profile.profilePic || undefined
+    });
+
+    const ticket = await FindOrCreateTicketService(
+      contact,
+      whatsapp.id,
+      1,
+      companyId
+    );
+
+    await CreateMessageService({
+      messageData: {
+        id: msg.mid || `${new Date().getTime()}_ig`,
+        ticketId: ticket.id,
+        contactId: contact.id,
+        body,
+        fromMe: true,
+        read: true,
+        // O eco só existe porque a mensagem JÁ SAIU do app; nascer "pendente"
+        // deixaria o relógio na tela para sempre.
+        ack: 2,
+        mediaType,
+        mediaUrl,
+        ...camposDoAutor(AUTOR_CELULAR)
+      },
+      companyId
+    });
+
+    await ticket.update({ lastMessage: body });
+
+    logger.info(
+      `Instagram: eco ${msg.mid} do app gravado no ticket ${ticket.id} (contato ${igsid})`
+    );
+
+    await AcceptTicketFromPhoneReply(ticket, companyId, "Instagram");
+
+    await DispatchOfficialIntegration({
+      whatsapp,
+      ticket,
+      contact,
+      message: { id: msg.mid, body, fromMe: true, mediaType, mediaUrl },
+      raw: msg,
+      source: "smb_app",
+      channel: "instagram"
+    });
+  } catch (err) {
+    Sentry.captureException(err);
+    logger.error(`Erro ao processar eco do app do Instagram: ${err}`);
+  }
+};
+
+/**
  * Processa uma `entry` do webhook do Instagram (`object === "instagram"`).
  *
  * Formato (Messenger Platform, não Cloud API):
@@ -195,10 +316,14 @@ const HandleInstagramWebhook = async (entry: any): Promise<void> => {
         continue;
       }
 
-      // `is_echo` é toda mensagem que SAIU da conta — inclusive as que o próprio
-      // CRM acabou de enviar, que já foram gravadas por SendTextMessageInstagram.
-      // Sem este guard cada envio apareceria duas vezes na conversa.
-      if (msg.is_echo) continue;
+      // `is_echo` é toda mensagem que SAIU da conta — a que o próprio CRM
+      // acabou de enviar (já gravada por SendTextMessageInstagram) E a que o
+      // dono digitou no app do Instagram. A segunda é a resposta pelo celular,
+      // e até 2026-09-14 era descartada junto com a primeira.
+      if (msg.is_echo) {
+        await gravarEcoDoApp({ whatsapp, companyId, event, msg });
+        continue;
+      }
 
       // A Meta reentrega o webhook quando não recebe 200 a tempo. O id da
       // Message é o próprio mid, e CreateMessageService faz upsert: sem este

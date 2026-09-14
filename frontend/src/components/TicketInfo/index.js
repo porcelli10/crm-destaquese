@@ -5,6 +5,7 @@ import { makeStyles } from "@material-ui/core/styles";
 
 import { i18n } from "../../translate/i18n";
 import UserAvatar from "../UserAvatar";
+import IconeDoCanal from "../IconeDoCanal";
 
 const useStyles = makeStyles(theme => ({
 	// O atendente vem junto do nome dele, na linha de baixo: quem olha o topo
@@ -15,6 +16,20 @@ const useStyles = makeStyles(theme => ({
 		alignItems: "center",
 		gap: 6,
 		minWidth: 0,
+	},
+	// O canal vai colado ao nome, e não num canto do cabeçalho: é do contato
+	// que se pergunta "por onde ele escreveu?".
+	titulo: {
+		display: "inline-flex",
+		alignItems: "center",
+		gap: 6,
+		minWidth: 0,
+		maxWidth: "100%",
+	},
+	nome: {
+		overflow: "hidden",
+		textOverflow: "ellipsis",
+		whiteSpace: "nowrap",
 	},
 }));
 
@@ -58,7 +73,12 @@ const TicketInfo = ({ contact, ticket, onClick }) => {
 			titleTypographyProps={{ noWrap: true }}
 			subheaderTypographyProps={{ noWrap: true, component: "div" }}
 			avatar={<Avatar src={contact.profilePicUrl} alt="contact_image" />}
-			title={`${contactName} #${ticket.id}`}
+			title={
+				<span className={classes.titulo}>
+					<IconeDoCanal canal={ticket.whatsapp?.channel} tamanho={16} />
+					<span className={classes.nome}>{`${contactName} #${ticket.id}`}</span>
+				</span>
+			}
 			subheader={
 				user && (
 					<span className={classes.atendente}>

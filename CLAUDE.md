@@ -5877,6 +5877,47 @@ não tem como ser desviado.
 13 testes em `MessageServices/__tests__/ConexaoDeRespostaService.spec.ts` (6) e
 `controllers/__tests__/MessageController.send.spec.ts` (7).
 
+### O que o dono manda pelo APP do Instagram entra no CRM e pausa o agente (2026-09-14)
+
+`gravarEcoDoApp`, em `HandleInstagramWebhook`. Todo envio da conta volta pelo
+webhook como `is_echo`, sem dizer quem mandou — e o guard descartava tudo.
+Assim, o dono respondendo uma DM pelo celular **não aparecia na conversa e não
+pausava o agente de IA**, que seguia respondendo por cima dele. Levantado no
+dia: "respondi pelo app e o agente não travou".
+
+O que separa os dois ecos é o **`mid`**: a mensagem que o CRM enviou já está no
+banco com esse id (`SendTextMessageInstagram` grava assim que a Meta responde);
+a do app não está em lugar nenhum. É a mesma leitura do `smb_message_echoes` da
+Coexistência, com o mesmo efeito — `fromMe` com autoria "pelo celular" e
+`ack 2`, `AcceptTicketFromPhoneReply` (vai para Equipe), e o
+`DispatchOfficialIntegration` com `source: "smb_app"`, que é o `fromMe` que o
+agente lê como "humano assumiu".
+
+- **No eco o cliente é o `recipient`**, não o `sender` (que é a própria conta).
+- Se o eco do envio do CRM chegar antes de o sender gravar, a linha nasce daqui
+  e o `upsert` do sender a sobrescreve com a autoria certa; o agente reconhece o
+  próprio texto (`ehEcoDeEnvio`) e não se pausa.
+- **Cuidado ao testar pela API**: mandar uma mensagem por `/api/messages/send`
+  com texto que o agente não produziu chega a ele como `fromMe` de humano e o
+  **pausa** para aquele lead. Foi assim que o teste da rota corrigida silenciou o
+  agente para o `1762770565008265` — destravado com `ticket.closed` no
+  `/evento`.
+- **O webhook de automação da empresa precisa alcançar a conexão de Instagram.**
+  Na Empresa 1 ele estava amarrado só à conexão 36 (WhatsApp): aceitar/finalizar
+  uma DM não chegava ao agente. Virou global (`whatsappId = NULL`) no dia.
+
+6 testes em `InstagramServices/__tests__/HandleInstagramWebhook.eco.spec.ts`.
+
+### O canal no card e no cabeçalho (2026-09-14)
+
+`components/IconeDoCanal` — extraído do `PainelTicketCard`, onde era local —
+desenha o glifo do canal antes do nome do contato no card da lista de
+atendimentos, no cabeçalho da conversa e no Painel Ao vivo. Instagram na cor da
+marca, WhatsApp em verde, `hub` no glifo neutro (o canal real está em
+`hubChannel`, que as listas não carregam). Sem canal (ticket órfão) não desenha
+nada. Pedido do Fabio quando o Instagram passou a conviver com o WhatsApp na
+mesma lista.
+
 ### O contato é um IGSID, não um telefone
 
 `Contact.number` guarda o IGSID (17 dígitos). Ele não bate com

@@ -36,6 +36,7 @@ import ContactTag from "../ContactTag";
 import Tag from "../Tag";
 import UserAvatar from "../UserAvatar";
 import JanelaDaConversaDot from "../JanelaDaConversaDot";
+import IconeDoCanal from "../IconeDoCanal";
 
 const useStyles = makeStyles((theme) => ({
   // A linha era montada com ListItemText + DOIS ListItemSecondaryAction (um
@@ -505,6 +506,10 @@ const useStyles = makeStyles((theme) => ({
                 no atendimento para descobrir.
               */}
               <JanelaDaConversaDot ticket={ticket} semSocket />
+              {/* Por onde o cliente escreveu. Desde que o Instagram convive com
+                  o WhatsApp na mesma lista, o nome sozinho não diz — e a
+                  etiqueta com o nome da conexão fica na faixa, longe do nome. */}
+              <IconeDoCanal canal={ticket.whatsapp?.channel} />
               <span
                 style={{
                   overflow: "hidden",
