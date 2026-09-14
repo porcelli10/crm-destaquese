@@ -5908,6 +5908,27 @@ agente lê como "humano assumiu".
 
 6 testes em `InstagramServices/__tests__/HandleInstagramWebhook.eco.spec.ts`.
 
+### "Desconectar" não fazia nada no Instagram (2026-09-14)
+
+`DesconectarInstagramService`, chamado pelo `WhatsAppSessionController.remove`.
+O botão da tela de Conexões só sabia derrubar sessão Baileys
+(`if (whatsapp.session)`): numa conexão de Instagram respondia 200 "Session
+disconnected" e o status seguia CONNECTED, com as DMs entrando.
+
+Desconectar é **desinscrever o app dos webhooks da conta** (`DELETE
+me/subscribed_apps`, best-effort — token vencido não pode travar a desconexão)
+**e apagar o token**. Sem a primeira metade a Meta continua mandando webhook e
+o handler, que casa pelo `instagramUserId`, seguiria gravando numa conexão
+"desconectada". `instagramUserId`/`instagramUsername` ficam: a linha continua
+dizendo qual conta era.
+
+- **Reconectar é reautorizar pelo modal** (Editar → Conectar com Instagram): o
+  `UpdateWhatsAppService` volta o status a CONNECTED junto com as credenciais.
+  "Tentar novamente" sem token é recusado com essa instrução, e a tela mostra
+  **Reconectar Instagram** no lugar dos botões de QR, que não têm sentido ali.
+
+4 testes em `InstagramServices/__tests__/DesconectarInstagramService.spec.ts`.
+
 ### O canal no card e no cabeçalho (2026-09-14)
 
 `components/IconeDoCanal` — extraído do `PainelTicketCard`, onde era local —

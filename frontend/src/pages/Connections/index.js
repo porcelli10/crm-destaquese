@@ -215,7 +215,20 @@ const Connections = () => {
 						{i18n.t("connections.buttons.qrcode")}
 					</Button>
 				)}
-				{whatsApp.status === "DISCONNECTED" && (
+				{/* Instagram não tem QR nem sessão para tentar de novo: reconectar é
+				    reautorizar a conta pelo modal. Os dois botões abaixo só
+				    enganariam — o backend recusa o "Tentar novamente" sem token. */}
+				{whatsApp.status === "DISCONNECTED" && whatsApp.channel === "instagram" && (
+					<Button
+						size="small"
+						variant="outlined"
+						color="primary"
+						onClick={() => handleEditWhatsApp(whatsApp)}
+					>
+						{i18n.t("connections.buttons.reconnectInstagram")}
+					</Button>
+				)}
+				{whatsApp.status === "DISCONNECTED" && whatsApp.channel !== "instagram" && (
 					<>
 						<Button
 							size="small"

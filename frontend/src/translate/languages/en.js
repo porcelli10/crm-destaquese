@@ -325,6 +325,7 @@ const messages = {
 					tryAgain: "Try again",
 					qrcode: "QR CODE",
 					newQr: "New QR CODE",
+					reconnectInstagram: "Reconnect Instagram",
 					connecting: "Connecting",
 				},
 				toolTips: {

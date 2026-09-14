@@ -229,7 +229,10 @@ const UpdateWhatsAppService = async ({
       hubToken,
       hubChannel,
       hubFrom,
-      ...(instagramCredenciais || {}),
+      // Reautorizar a conta é reconectar: sem isto uma conexão de Instagram
+      // desconectada pelo botão ficaria DISCONNECTED com token novo, e a
+      // tela ofereceria "Tentar novamente" para uma conta que já voltou.
+      ...(instagramCredenciais ? { ...instagramCredenciais, status: "CONNECTED" } : {}),
       iasolutionToken,
       importGroups
     })
