@@ -10,6 +10,8 @@ import TranscreverAudioService, {
   transcricaoDisponivel
 } from "../services/TranscricaoServices/TranscreverAudioService";
 import Message from "../models/Message";
+import Ticket from "../models/Ticket";
+import Contact from "../models/Contact";
 import Queue from "../models/Queue";
 import User from "../models/User";
 import Whatsapp from "../models/Whatsapp";
@@ -43,6 +45,8 @@ type MessageData = {
   quotedMsg?: Message;
   number?: string;
   closeTicket?: true;
+  /** o atendimento de onde a resposta sai — vence o roteamento por número */
+  ticketId?: number | string;
 };
 
 export const index = async (req: Request, res: Response): Promise<Response> => {
@@ -223,7 +227,9 @@ export const send = async (req: Request, res: Response): Promise<Response> => {
       throw new Error("Não foi possível realizar a operação");
     }
 
-    if (messageData.number === undefined) {
+    const ticketPedido = messageData.ticketId;
+
+    if (messageData.number === undefined && !ticketPedido) {
       throw new Error("O número é obrigatório");
     }
 
@@ -232,46 +238,78 @@ export const send = async (req: Request, res: Response): Promise<Response> => {
 
     const companyId = whatsapp.companyId;
 
-    // O token é um por empresa, mas a conversa pode estar em OUTRA conexão —
-    // o segundo número da loja, ou o Instagram. Responder pela do token sai
-    // por um número com o qual o cliente nunca falou: 131047 no WhatsApp,
-    // 131026 no Instagram, e um ticket fantasma. Ver ConexaoDeRespostaService.
-    const rota = await ConexaoDeRespostaService({
-      number: String(numberToTest).replace(/\D/g, ""),
-      companyId,
-      conexaoDoToken: whatsapp
-    });
-    const conexao = rota.whatsapp;
+    /*
+     * O token identifica a EMPRESA e uma conexão — mas a conversa pode estar
+     * em outra: o segundo número da loja, ou o Instagram. Responder pela do
+     * token sai por um número com o qual o cliente nunca falou (131047 no
+     * WhatsApp, 131026 no Instagram) e ainda deixa um ticket fantasma "fora
+     * da janela" na conexão errada.
+     *
+     * Dois caminhos, do mais certo para o mais adivinhado:
+     *
+     * 1. `ticketId` no corpo — o webhook que avisa o agente já leva o id do
+     *    atendimento; quem o devolve está DIZENDO de qual conversa responde,
+     *    e a resposta sai por aquele atendimento, sem adivinhar nada. O token
+     *    só autentica: o ticket tem de ser da mesma empresa.
+     * 2. só `number` — a conexão é a do atendimento em que o contato mandou a
+     *    última mensagem RECEBIDA (ConexaoDeRespostaService); contato que
+     *    nunca escreveu fica na conexão do token, como sempre foi.
+     */
+    let ticket: Ticket;
+    let contact: Contact;
+    let conexao: { id: number; channel: string };
 
-    let contact = rota.contact;
-    let number = contact?.number;
-
-    if (contact) {
-      logger.info(
-        `[api/messages/send] número ${number} escreveu por último na conexão ${conexao.id} (${conexao.channel}) — respondendo por ela em vez da ${whatsapp.id} (empresa ${companyId})`
-      );
+    if (ticketPedido) {
+      // Lança para ticket de outra empresa ou inexistente.
+      ticket = await ShowTicketService(ticketPedido, companyId);
+      if (!ticket.whatsapp) {
+        throw new AppError(
+          `O atendimento ${ticket.id} está sem conexão — não há por onde responder.`,
+          400
+        );
+      }
+      contact = ticket.contact;
+      conexao = ticket.whatsapp;
     } else {
-      // Caminho de sempre. O CheckContactNumber e o CreateOrUpdate ficam FORA
-      // do desvio de propósito: no contato de Instagram eles sobrescreveriam a
-      // foto de perfil com o nopicture.png do canal oficial.
-      const CheckValidNumber = await CheckContactNumber(numberToTest, companyId);
-      number = CheckValidNumber.jid.replace(/\D/g, "");
-      const profilePicUrl = await GetProfilePicUrl(
-        number,
-        companyId
-      );
-      const contactData = {
-        name: `${number}`,
-        number,
-        profilePicUrl,
-        isGroup: false,
-        companyId
-      };
+      const rota = await ConexaoDeRespostaService({
+        number: String(numberToTest).replace(/\D/g, ""),
+        companyId,
+        conexaoDoToken: whatsapp
+      });
+      conexao = rota.whatsapp;
 
-      contact = await CreateOrUpdateContactService(contactData);
+      if (rota.contact) {
+        contact = rota.contact;
+      } else {
+        // Caminho de sempre. O CheckContactNumber e o CreateOrUpdate ficam
+        // FORA do desvio de propósito: no contato de Instagram eles
+        // sobrescreveriam a foto de perfil com o nopicture.png do canal oficial.
+        const CheckValidNumber = await CheckContactNumber(numberToTest, companyId);
+        const number = CheckValidNumber.jid.replace(/\D/g, "");
+        const profilePicUrl = await GetProfilePicUrl(number, companyId);
+        contact = await CreateOrUpdateContactService({
+          name: `${number}`,
+          number,
+          profilePicUrl,
+          isGroup: false,
+          companyId
+        });
+      }
+
+      ticket = await FindOrCreateTicketService(contact, conexao.id!, 0, companyId);
     }
 
-    const ticket = await FindOrCreateTicketService(contact, conexao.id!, 0, companyId);
+    // Conexão do token ≠ conexão usada é o sinal de token colado errado (ou
+    // de um só token para dois números). Não é erro — a resposta sai certa —,
+    // mas é WARN, para aparecer no log sem precisar de um ticket fantasma
+    // para alguém notar.
+    if (conexao.id !== whatsapp.id) {
+      logger.warn(
+        `[api/messages/send] token da conexão ${whatsapp.id}, resposta pela ${conexao.id} (${conexao.channel}) — ${
+          ticketPedido ? `ticketId ${ticket.id} informado` : `contato ${contact.number} escreveu por último lá`
+        } (empresa ${companyId})`
+      );
+    }
 
     if (temMidiaNoEnvio(medias)) {
       await Promise.all(
@@ -304,9 +342,9 @@ export const send = async (req: Request, res: Response): Promise<Response> => {
           await req.app.get("queues").messageQueue.add(
             "SendMessage",
             {
-              whatsappId,
+              whatsappId: conexao.id,
               data: {
-                number,
+                number: contact.number,
                 body: body ? formatBody(body, contact) : media.originalname,
                 mediaPath: media.path,
                 fileName: media.originalname
@@ -361,7 +399,13 @@ export const send = async (req: Request, res: Response): Promise<Response> => {
     // markRead e zeraria o contador do aparelho. Ver comentário em
     // HandleOfficialWebhook.ts e a remoção de markOfficialMessageRead.
 
-    return res.send({ mensagem: "Mensagem enviada" });
+    // Os ids voltam para quem chamou saber POR ONDE saiu — é o que permite ao
+    // agente logar a conexão e ao n8n reaproveitar o ticketId na próxima.
+    return res.send({
+      mensagem: "Mensagem enviada",
+      ticketId: ticket.id,
+      whatsappId: conexao.id
+    });
   } catch (err: any) {
     if (Object.keys(err).length === 0) {
       throw new AppError(

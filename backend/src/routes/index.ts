@@ -47,6 +47,7 @@ import kanbanCustomFieldRoutes from "./kanbanCustomFieldRoutes";
 import kanbanTemplateRoutes from "./kanbanTemplateRoutes";
 import serviceOrderRoutes from "./serviceOrderRoutes";
 import publicServiceOrderRoutes from "./publicServiceOrderRoutes";
+import healthRoutes from "./healthRoutes";
 import publicLeadOriginRoutes from "./publicLeadOriginRoutes";
 import publicRouletteRoutes from "./publicRouletteRoutes";
 import publicSmsWebhookRoutes from "./publicSmsWebhookRoutes";
@@ -71,6 +72,7 @@ import ntfyRoutes from "./ntfyRoutes";
 import ticketDistributionRoutes from "./ticketDistributionRoutes";
 const routes = Router();
 
+routes.use(healthRoutes);
 routes.use(userRoutes);
 routes.use("/auth", authRoutes);
 routes.use(settingRoutes);

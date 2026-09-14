@@ -106,6 +106,7 @@ import CheckContactNumber from "../../services/WbotServices/CheckNumber";
 import GetProfilePicUrl from "../../services/WbotServices/GetProfilePicUrl";
 import CreateOrUpdateContactService from "../../services/ContactServices/CreateOrUpdateContactService";
 import FindOrCreateTicketService from "../../services/TicketServices/FindOrCreateTicketService";
+import ShowTicketService from "../../services/TicketServices/ShowTicketService";
 import ConexaoDeRespostaService from "../../services/MessageServices/ConexaoDeRespostaService";
 
 const mock = (fn: any) => fn as jest.Mock;
@@ -168,7 +169,9 @@ describe("multipart SEM arquivo é mensagem de TEXTO", () => {
 
     await send(pedido([]) as any, res);
 
-    expect(res.send).toHaveBeenCalledWith({ mensagem: "Mensagem enviada" });
+    expect(res.send).toHaveBeenCalledWith(
+      expect.objectContaining({ mensagem: "Mensagem enviada" })
+    );
   });
 });
 
@@ -261,6 +264,110 @@ describe("resposta a contato de Instagram sai pela conexão de Instagram", () =>
       number: "5511915656962",
       companyId: 38,
       conexaoDoToken: CONEXAO_DO_TOKEN
+    });
+  });
+});
+
+describe("ticketId no corpo: a resposta sai por AQUELE atendimento", () => {
+  /*
+   * O webhook que avisa o agente já leva o ticketId; quem o devolve está
+   * dizendo de qual conversa responde. É o caminho certo — o roteamento por
+   * número é o fallback para quem não manda.
+   */
+  const ticketDoInstagram = {
+    id: 101377,
+    whatsappId: 74,
+    contact: { id: 201643, number: "1762770565008265" },
+    whatsapp: { id: 74, channel: "instagram" },
+    update: jest.fn()
+  };
+
+  beforeEach(() => {
+    mock(ShowTicketService).mockResolvedValue(ticketDoInstagram);
+  });
+
+  it("usa o ticket informado e não adivinha nem cria nada", async () => {
+    const res = resposta();
+    const req = pedido(undefined);
+    req.body = { ticketId: 101377, body: "oi" };
+
+    await send(req as any, res);
+
+    expect(ShowTicketService).toHaveBeenCalledWith(101377, 38);
+    expect(ConexaoDeRespostaService).not.toHaveBeenCalled();
+    expect(FindOrCreateTicketService).not.toHaveBeenCalled();
+    expect(CreateOrUpdateContactService).not.toHaveBeenCalled();
+    expect(SendWhatsAppMessage).toHaveBeenCalledWith(
+      expect.objectContaining({ ticket: ticketDoInstagram, body: "oi" })
+    );
+  });
+
+  it("dispensa o number quando há ticketId", async () => {
+    const res = resposta();
+    const req = pedido(undefined);
+    req.body = { ticketId: 101377, body: "oi" };
+
+    await send(req as any, res);
+
+    expect(res.send).toHaveBeenCalledWith(
+      expect.objectContaining({ mensagem: "Mensagem enviada" })
+    );
+  });
+
+  it("a resposta diz por onde saiu: ticketId e whatsappId", async () => {
+    const res = resposta();
+    const req = pedido(undefined);
+    req.body = { ticketId: 101377, body: "oi" };
+
+    await send(req as any, res);
+
+    expect(res.send).toHaveBeenCalledWith({
+      mensagem: "Mensagem enviada",
+      ticketId: 101377,
+      whatsappId: 74
+    });
+  });
+
+  it("ticket de outra empresa é recusado — o token só autentica", async () => {
+    // ShowTicketService lança para empresa diferente; a rota não pode engolir.
+    mock(ShowTicketService).mockRejectedValue(
+      new Error("Não é possível consultar registros de outra empresa")
+    );
+    const res = resposta();
+    const req = pedido(undefined);
+    req.body = { ticketId: 999, body: "oi" };
+
+    await expect(send(req as any, res)).rejects.toBeTruthy();
+    expect(SendWhatsAppMessage).not.toHaveBeenCalled();
+  });
+
+  it("ticket sem conexão é recusado com o motivo", async () => {
+    mock(ShowTicketService).mockResolvedValue({
+      ...ticketDoInstagram,
+      whatsappId: null,
+      whatsapp: null
+    });
+    const res = resposta();
+    const req = pedido(undefined);
+    req.body = { ticketId: 101377, body: "oi" };
+
+    const erro: any = await send(req as any, res).catch(e => e);
+
+    expect(String(erro.message)).toMatch(/sem conexão/);
+    expect(SendWhatsAppMessage).not.toHaveBeenCalled();
+  });
+});
+
+describe("sem ticketId, a resposta também devolve os ids", () => {
+  it("o ticket criado/reaproveitado e a conexão do token", async () => {
+    const res = resposta();
+
+    await send(pedido(undefined) as any, res);
+
+    expect(res.send).toHaveBeenCalledWith({
+      mensagem: "Mensagem enviada",
+      ticketId: 100,
+      whatsappId: 49
     });
   });
 });

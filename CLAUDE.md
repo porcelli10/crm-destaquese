@@ -635,6 +635,28 @@ curl -s -o /dev/null -w 'content-type: %{content_type}\n' \
   https://atende.destaqueseagora.com.br/static/js/$MAIN   # tem de ser application/javascript
 ```
 
+#### O backend sobe SEM parada: start-first + `/health` (2026-09-14)
+
+Até aqui o `service update --force` era **stop-first**: o container antigo
+morria, o novo levava ~30 s (migrations + `listen`), e nesse intervalo webhook
+da Meta, agente e painel batiam em nada. Quatro deploys num dia de operação
+foram quatro buracos.
+
+O serviço agora tem `update_order: start-first` e um healthcheck em
+`GET /health` (`routes/healthRoutes.ts`, sem `isAuth`, só `{ok:true}`). O
+Swarm sobe o novo, espera o `/health` responder, e SÓ ENTÃO para o antigo.
+**Sem o healthcheck o start-first não serve**: o Swarm consideraria o novo
+"pronto" no instante em que o processo nasce, antes do `listen`.
+
+Está no `stack-crm-destaquese.yml` (bloco `deploy` e `healthcheck` do
+backend) e no spec do serviço; o comando de subir continua o mesmo
+`docker service update --force crm-destaquese_backend`. Durante a troca
+existem DOIS backends por ~30 s — as filas Bull travam job no Redis, então não
+há disparo em dobro; o socket de quem está com a tela aberta cai e reconecta.
+
+O frontend continua stop-first: é o `serve -s` de arquivos estáticos, sobe em
+segundos, e o `ChunkErrorBoundary` já cobre a aba que atravessa o deploy.
+
 ### 5. Verificar
 
 ```bash
@@ -5840,6 +5862,28 @@ Medidos no mesmo dia, para não procurar no lugar errado da próxima vez:
 A URL expira em ~5 dias, e isso **não** é problema: o
 `CreateOrUpdateContactService` regrava a foto a cada mensagem recebida, então
 ela se renova sozinha enquanto o contato conversar.
+
+### `/api/messages/send` aceita `ticketId`, e devolve por onde saiu (2026-09-14)
+
+O caminho CERTO para responder uma conversa é dizer QUAL: o webhook que avisa o
+agente (`DispatchOfficialIntegration`) leva `ticketId` e `whatsappId` desde
+sempre, e quem devolve o `ticketId` no `send` tem a resposta saindo por
+aquele atendimento — sem adivinhar conexão, sem criar contato, sem ticket
+fantasma. O token passa a valer só como autenticação: o ticket tem de ser da
+mesma empresa (`ShowTicketService` lança para outra), e ticket sem conexão é
+recusado com o motivo.
+
+Sem `ticketId`, vale a régua da seção abaixo (por onde o cliente escreveu por
+último) — é o fallback para o agente de hoje e para o n8n.
+
+A resposta é `{ mensagem, ticketId, whatsappId }`, e não mais só a frase: é o
+que permite ao chamador saber por onde saiu. E quando a conexão usada é
+diferente da do token sai um **WARN** — o sinal de token colado errado, ou de
+um só token para dois números, que até aqui só aparecia como ticket vazio.
+
+**O passo que falta é no agente**: mandar o `ticketId` de volta. Com ele, o
+agente precisa de UM token por cliente e a aba Conexões dele deixa de ter o
+que vincular por eliminação. Ver `lib/whatsapp.ts` (`tokenCrmDaConexao`).
 
 ### A API externa responde por onde o cliente ESCREVEU POR ÚLTIMO (2026-09-14)
 
