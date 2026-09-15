@@ -4516,6 +4516,64 @@ quadro anterior e revalida em segundo plano.
   página nesse caso, então ela pode repetir o pedido numa rolagem seguinte —
   inofensivo, porque não há requisição por trás.
 
+## Criar card no Kanban pela API (2026-09-15)
+
+```
+POST /api/kanban/card
+Authorization: Bearer <token da CONEXÃO>
+{ "number": "92 99401-3297", "name": "Maria", "email": "…",
+  "column": "Novo lead" | "tagId": 40,
+  "pipeline": "Vendas" | "pipelineId": 12,
+  "value": 1500, "fields": { "Origem": "Site" } }
+→ 201 { ticketId, uuid, contactId, jaExistia: false, column, pipelineId }
+→ 200 { …, jaExistia: true }   quando o atendimento já existia nesta conexão
+```
+
+`services/TicketServices/CriarCardNoKanbanService.ts`,
+`KanbanMoveController.createViaApi`. Serve para site, formulário, n8n e o
+agente de IA porem um lead no funil **antes** de ele escrever.
+
+Até aqui a API externa só sabia `/api/kanban/move`, que exige contato e
+atendimento já criados — responde 404 para o lead que ainda não mandou
+mensagem. A roleta premiada fazia o caminho inteiro por dentro
+(`GirarRoletaService`: contato → atendimento → coluna); isto é a mesma
+mecânica exposta como rota.
+
+- **O atendimento nasce FECHADO**, a mesma decisão da roleta: o card aparece no
+  funil e **não** entra na FixIA — quem chegou por um cadastro não está
+  esperando resposta. Quando a pessoa escrever, o `FindOrCreateTicketService`
+  reabre em `pending` sozinho.
+- **O card sempre ganha um funil.** O Kanban esconde `closed` sem mensagem e
+  sem `pipelineId` (a guarda contra importação em massa). Sem coluna, o serviço
+  carimba o funil pedido ou o da conexão (`pipelineDaConexao`) — senão a rota
+  responderia 201 e o card não apareceria em lugar nenhum.
+- **Chamar duas vezes não cria dois cards.** Contato pelas grafias do 9º dígito
+  (`CreateOrUpdateContactService`), atendimento reaproveitado **sem tocar em
+  nada** (nem status, nem dono, nem `updatedAt`). O n8n reenvia quando não
+  recebe resposta a tempo.
+- **A automação da coluna só dispara quando o card MUDOU de coluna** — ao
+  contrário do `/move`, que dispara sempre. Aqui a segunda chamada é quase
+  sempre reenvio, e o template sairia em dobro.
+- **O número passa pela régua do template** (`numeroDeDestino`): 55 em 10/11
+  dígitos, e abaixo de 12 é recusado — falta o DDD, e adivinhá-lo criaria o
+  contato-fantasma de 2026-08-31. Grupo (`-<timestamp>` ou `@g.us`) é recusado
+  ANTES de normalizar, senão o jid vira um telefone comprido; o hífen sozinho
+  não denuncia, porque "99401-3297" é digitação legítima.
+- **O nome só entra em contato novo ou sem nome de gente** — a trava do
+  `SetContactNameFromAgentService`. Nome posto por atendente não é
+  sobrescrito por um cadastro.
+- **Com funil informado, a coluna é procurada DENTRO dele.** Dois funis podem
+  ter "Suporte"; sem o escopo o card iria para a homônima do outro quadro.
+  Coluna de um funil e `pipelineId` de outro é recusado (400).
+- **O valor NÃO passa pelo `SetKanbanValueService`**: aquele move o card para a
+  coluna de fechamento quando o valor sai de zero, e um lead com "valor
+  estimado" no cadastro não é negócio fechado. Vai direto, `silent`.
+- **Tudo que pode ser recusado é conferido antes de gravar.** O teste pegou o
+  valor inválido sendo recusado DEPOIS de o contato existir — a chamada
+  respondia 400 e deixava contato e atendimento criados.
+
+12 testes em `TicketServices/__tests__/CriarCardNoKanbanService.spec.ts`.
+
 ## Kanban — conversar com o lead sem sair do quadro (2026-08-13)
 
 Botão **"Conversar"** no card (e no modal de detalhes) abre

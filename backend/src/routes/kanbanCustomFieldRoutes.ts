@@ -21,6 +21,14 @@ kanbanCustomFieldRoutes.post(
   KanbanMoveController.moveViaApi
 );
 
+// API externa: CRIA um card (contato + atendimento + coluna) — o passo
+// anterior ao /move, que só move o que já existe.
+kanbanCustomFieldRoutes.post(
+  "/api/kanban/card",
+  tokenAuth,
+  KanbanMoveController.createViaApi
+);
+
 // API externa: puxa as informações do lead (id, coluna, número, nome).
 kanbanCustomFieldRoutes.get(
   "/api/kanban/lead",

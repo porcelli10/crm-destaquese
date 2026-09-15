@@ -1,6 +1,8 @@
 import { Request, Response } from "express";
+import AppError from "../errors/AppError";
 import MoveKanbanCardService from "../services/TicketServices/MoveKanbanCardService";
 import GetKanbanLeadService from "../services/TicketServices/GetKanbanLeadService";
+import CriarCardNoKanbanService from "../services/TicketServices/CriarCardNoKanbanService";
 
 /**
  * API externa (autenticada pelo token da CONEXÃO via tokenAuth): move um card
@@ -63,4 +65,76 @@ export const getLeadViaApi = async (
   });
 
   return res.status(200).json(lead);
+};
+
+/**
+ * API externa (token da CONEXÃO): CRIA um card no Kanban — contato,
+ * atendimento e coluna de uma vez. É o passo anterior ao `/api/kanban/move`,
+ * que só move o que já existe.
+ *
+ * POST /api/kanban/card
+ * headers: Authorization: Bearer <TOKEN DA CONEXÃO>
+ * body: { number, name?, email?, column? | tagId?, pipeline? | pipelineId?,
+ *         value?, fields? }
+ *   - number: telefone com DDD (o 55 é acrescentado quando falta)
+ *   - column/tagId: coluna de destino; sem ela o card nasce na raia padrão
+ *   - pipeline/pipelineId: funil; sem ele vale o da conexão
+ *   - fields: { "Origem": "Site" } ou [{ name, value }]
+ * retorna: { ticketId, uuid, contactId, jaExistia, column, pipelineId }
+ */
+export const createViaApi = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  const { whatsappId } = req.params as unknown as { whatsappId: number };
+  const {
+    number,
+    name,
+    email,
+    column,
+    tagId,
+    pipeline,
+    pipelineId,
+    value,
+    fields
+  } = req.body as {
+    number?: string;
+    name?: string;
+    email?: string;
+    column?: string;
+    tagId?: number;
+    pipeline?: string;
+    pipelineId?: number;
+    value?: number | string;
+    fields?: Record<string, unknown> | { name: string; value: unknown }[];
+  };
+
+  if (!number) {
+    throw new AppError("Informe o número (number) do lead", 400);
+  }
+
+  const resultado = await CriarCardNoKanbanService({
+    whatsappId,
+    number: String(number),
+    name,
+    email,
+    column,
+    tagId,
+    pipeline,
+    pipelineId,
+    value,
+    fields
+  });
+
+  return res.status(resultado.jaExistia ? 200 : 201).json({
+    message: resultado.jaExistia
+      ? "Card já existia e foi atualizado"
+      : "Card criado com sucesso",
+    ticketId: resultado.ticket.id,
+    uuid: resultado.ticket.uuid,
+    contactId: resultado.contactId,
+    jaExistia: resultado.jaExistia,
+    column: resultado.column,
+    pipelineId: resultado.pipelineId
+  });
 };
