@@ -12,7 +12,8 @@ import CriarCardNoKanbanService from "../services/TicketServices/CriarCardNoKanb
  * headers: Authorization: Bearer <TOKEN DA CONEXÃO>
  * body: { number?, ticketId?, column?, tagId? }
  *   - identifica o card por ticketId ou pelo número (atendimento ativo)
- *   - identifica a coluna por nome (column) ou tagId
+ *   - identifica a coluna por nome (column) ou tagId; column "Em aberto"
+ *     tira o card do funil (raia padrão), que não é etiqueta
  */
 export const moveViaApi = async (
   req: Request,
@@ -35,9 +36,9 @@ export const moveViaApi = async (
   });
 
   return res.status(200).json({
-    message: "Card movido com sucesso",
+    message: target ? "Card movido com sucesso" : "Card tirado do funil (Em aberto)",
     ticketId: ticket.id,
-    column: { id: target.id, name: target.name }
+    column: target ? { id: target.id, name: target.name } : null
   });
 };
 

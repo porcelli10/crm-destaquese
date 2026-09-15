@@ -32,6 +32,12 @@ jest.mock("../UpdateTicketService", () => ({
   __esModule: true,
   default: jest.fn()
 }));
+// O caminho da raia padrão ("Em aberto") passa pelo SetTicketStageService,
+// que também puxa config/auth — mesmo motivo do mock acima.
+jest.mock("../SetTicketStageService", () => ({
+  __esModule: true,
+  default: jest.fn()
+}));
 jest.mock("../NotificarSuporteService", () => ({
   __esModule: true,
   default: jest.fn()
@@ -61,6 +67,8 @@ import Contact from "../../../models/Contact";
 import Ticket from "../../../models/Ticket";
 import Tag from "../../../models/Tag";
 import TicketTag from "../../../models/TicketTag";
+import SetTicketStageService from "../SetTicketStageService";
+import RunEnterAutomationsService from "../../KanbanAutomationServices/RunEnterAutomationsService";
 
 const mock = (fn: any) => fn as jest.Mock;
 
@@ -123,5 +131,41 @@ describe("MoveKanbanCardService — tolerância ao 9º dígito", () => {
     expect(Contact.create).not.toHaveBeenCalled();
     expect(Ticket.create).not.toHaveBeenCalled();
     expect(TicketTag.create).not.toHaveBeenCalled();
+  });
+});
+
+describe("MoveKanbanCardService — \"Em aberto\" é a raia padrão, não etiqueta", () => {
+  beforeEach(() => {
+    jest.resetAllMocks();
+    mock(Whatsapp.findByPk).mockResolvedValue({ id: 1, companyId: 10 });
+    mock(Contact.findAll).mockResolvedValue([{ id: 99, number: STORED_NUMBER, companyId: 10 }]);
+    mock(Ticket.findOne).mockResolvedValue({ id: 123, contactId: 99, companyId: 10 });
+    mock(SetTicketStageService).mockResolvedValue({ tagId: null, tagName: null, moved: true });
+  });
+
+  it("column=\"Em aberto\" tira o card do funil pelo SetTicketStageService, sem procurar Tag", async () => {
+    const res = await MoveKanbanCardService({ whatsappId: 1, number: CALLED_WITH, column: "Em aberto" });
+
+    expect(Tag.findOne).not.toHaveBeenCalled();
+    expect(mock(SetTicketStageService).mock.calls[0][0]).toEqual({ ticketId: 123, tagId: null, companyId: 10 });
+    expect(TicketTag.create).not.toHaveBeenCalled();
+    expect(RunEnterAutomationsService).not.toHaveBeenCalled();
+    expect(res.column).toBeNull();
+    expect(res.ticket.id).toBe(123);
+  });
+
+  it("aceita as grafias sem acento e dos outros idiomas", async () => {
+    for (const nome of ["em aberto", "EM ABERTO", "Aberto", "Open", "Abierto"]) {
+      mock(Tag.findOne).mockClear();
+      await MoveKanbanCardService({ whatsappId: 1, ticketId: 123, column: nome });
+      expect(Tag.findOne).not.toHaveBeenCalled();
+    }
+  });
+
+  it("tagId continua exigindo etiqueta real — não há id para a raia", async () => {
+    mock(Tag.findOne).mockResolvedValue(null);
+    const e = await MoveKanbanCardService({ whatsappId: 1, ticketId: 123, tagId: 999, column: "Em aberto" }).catch(x => x);
+    expect(e.message).toBe("Coluna de destino não encontrada");
+    expect(SetTicketStageService).not.toHaveBeenCalled();
   });
 });

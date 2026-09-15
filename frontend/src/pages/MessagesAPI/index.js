@@ -514,6 +514,7 @@ const MessagesAPI = () => {
               Move um card para uma coluna do pipeline. O card é identificado
               pelo número do contato (atendimento ativo) ou por <code>ticketId</code>;
               a coluna, pelo nome (<code>column</code>) ou por <code>tagId</code>.
+              <code>column: "Em aberto"</code> tira o card do funil (raia padrão).
               Dispara as automações "ao entrar" da coluna de destino.
             </p>
             <b>Endpoint: </b> {process.env.REACT_APP_BACKEND_URL + '/api/kanban/move'} <br />

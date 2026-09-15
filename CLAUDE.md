@@ -4656,6 +4656,12 @@ mecânica exposta como rota.
   sair do funil, que carimba a linha do tempo e solta o agente se a coluna o
   segurava. `tagId` continua exigindo etiqueta real.
 
+  **O `/api/kanban/move` aceita o mesmo nome desde o mesmo dia**: vira
+  `SetTicketStageService({ tagId: null })` — sai do funil, com automação de
+  SAÍDA da coluna de origem e sem "ao entrar" (a raia não é coluna). A
+  resposta volta com `column: null`. 3 testes a mais em
+  `MoveKanbanCardService.spec.ts`.
+
 15 testes em `TicketServices/__tests__/CriarCardNoKanbanService.spec.ts`.
 
 ## Tokens de API da empresa, criados na aba API (2026-09-15)

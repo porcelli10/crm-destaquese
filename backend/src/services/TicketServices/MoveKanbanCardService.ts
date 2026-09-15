@@ -6,6 +6,8 @@ import Tag from "../../models/Tag";
 import FindContactByNumber from "../../helpers/FindContactByNumber";
 import RunEnterAutomationsService from "../KanbanAutomationServices/RunEnterAutomationsService";
 import SetTicketKanbanColumnService from "./SetTicketKanbanColumnService";
+import SetTicketStageService from "./SetTicketStageService";
+import { ehRaiaPadraoDoKanban } from "../../helpers/raiaPadraoDoKanban";
 import { logger } from "../../utils/logger";
 
 interface Request {
@@ -50,9 +52,20 @@ const MoveKanbanCardService = async ({
   }
   const { companyId } = whatsapp;
 
+  /*
+   * "Em aberto" NÃO é etiqueta: é a raia padrão do quadro, onde fica o card
+   * sem coluna. Quem lê o quadro manda esse nome — e até 2026-09-15 levava
+   * "coluna não encontrada" para a primeira coluna que via. Aqui vira "tirar
+   * o card do funil", pelo `SetTicketStageService({ tagId: null })`, a mesma
+   * implementação do arrastar para a raia.
+   */
+  const paraRaiaPadrao = !tagId && ehRaiaPadraoDoKanban(column);
+
   // Localiza a coluna (tag) de destino por id ou por nome.
   let targetTag: Tag | null = null;
-  if (tagId) {
+  if (paraRaiaPadrao) {
+    targetTag = null;
+  } else if (tagId) {
     targetTag = await Tag.findOne({ where: { id: tagId, companyId } });
   } else if (column) {
     targetTag = await Tag.findOne({
@@ -75,7 +88,7 @@ const MoveKanbanCardService = async ({
     throw new AppError("Informe a coluna (column) ou tagId de destino", 400);
   }
 
-  if (!targetTag) {
+  if (!targetTag && !paraRaiaPadrao) {
     logger.warn(
       `[kanban-api] conexão ${whatsappId} (empresa ${companyId}): coluna de destino não encontrada — recebido ${
         tagId ? `tagId=${tagId}` : `column="${column}"`
@@ -84,6 +97,8 @@ const MoveKanbanCardService = async ({
     throw new AppError("Coluna de destino não encontrada", 404);
   }
 
+  const nomeDoDestino = targetTag ? targetTag.name : "Em aberto (raia padrão)";
+
   // Localiza o card (ticket).
   let ticket: Ticket | null = null;
   if (ticketId) {
@@ -91,7 +106,7 @@ const MoveKanbanCardService = async ({
   } else {
     if (!number) {
       logger.warn(
-        `[kanban-api] conexão ${whatsappId} (empresa ${companyId}): chamada sem "number" nem "ticketId" (destino "${targetTag.name}")`
+        `[kanban-api] conexão ${whatsappId} (empresa ${companyId}): chamada sem "number" nem "ticketId" (destino "${nomeDoDestino}")`
       );
       throw new AppError("Informe o número ou o ticketId", 400);
     }
@@ -99,7 +114,7 @@ const MoveKanbanCardService = async ({
     const contact = await FindContactByNumber(number, companyId);
     if (!contact) {
       logger.warn(
-        `[kanban-api] conexão ${whatsappId} (empresa ${companyId}): nenhum contato para o número "${number}" — card não movido para "${targetTag.name}"`
+        `[kanban-api] conexão ${whatsappId} (empresa ${companyId}): nenhum contato para o número "${number}" — card não movido para "${nomeDoDestino}"`
       );
       throw new AppError("Contato não encontrado", 404);
     }
@@ -122,9 +137,26 @@ const MoveKanbanCardService = async ({
     logger.warn(
       `[kanban-api] conexão ${whatsappId} (empresa ${companyId}): nenhum atendimento para ${
         ticketId ? `o ticket ${ticketId}` : `o número "${number}"`
-      } — card não movido para "${targetTag.name}"`
+      } — card não movido para "${nomeDoDestino}"`
     );
     throw new AppError("Nenhum atendimento encontrado para este card", 404);
+  }
+
+  if (!targetTag) {
+    // Sair do funil: tira das colunas, carimba a linha do tempo, dispara a
+    // automação de SAÍDA da coluna de origem e solta o agente se a coluna o
+    // segurava. Não há "ao entrar" — a raia não é coluna.
+    const { moved } = await SetTicketStageService({
+      ticketId: ticket.id,
+      tagId: null,
+      companyId
+    });
+    logger.info(
+      moved
+        ? `[kanban-api] conexão ${whatsappId} tirou o ticket ${ticket.id} do funil (raia padrão, empresa ${companyId})`
+        : `[kanban-api] conexão ${whatsappId}: ticket ${ticket.id} já estava na raia padrão (empresa ${companyId})`
+    );
+    return { ticket, column: null };
   }
 
   // Remove o card das outras colunas (tags kanban) e adiciona na coluna destino
