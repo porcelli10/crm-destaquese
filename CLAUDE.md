@@ -10671,8 +10671,8 @@ passar a montar template para um canal que não aceita nenhum.
 
 #### O que este caminho NÃO faz
 
-- **Não cria nem aprova o template.** Isso é na Meta, por loja, e o modelo precisa
-  nascer com header de documento.
+- **Não APROVA o template.** Criar, ele cria desde 2026-09-10 (botão "Criar o
+  template da O.S.", no diálogo de envio e em Avisos); a revisão é da Meta.
 - **Não manda o link sozinho** quando a janela está fechada: mandar o link também
   é uma mensagem, e a Meta recusa igual. A tela entrega o link para a pessoa.
 - **Não escolhe a conexão pela O.S.** Ela não tem campo que diga por qual número o
@@ -10682,6 +10682,53 @@ passar a montar template para um canal que não aceita nenhum.
 63 testes em `ServiceOrderServices/__tests__/` (`ResolverDestinoDaOsService`,
 `SendServiceOrderPdfService`, `serviceOrderTemplate`) e 12 acrescentados ao
 `helpers/__tests__/variaveisDeTemplate.spec.ts`.
+
+#### "Não existe" era template EM ANÁLISE — e a tela não tinha como dizer (2026-09-15)
+
+O chamado chegou como *"não está aparecendo a opção para criar o template"*.
+No log, a Onteck (empresa 49) tinha criado o `ordem_de_servico` pelo painel às
+07:36 e tentado enviar a O.S. 79 **seis vezes** até as 07:54, lendo em todas:
+*"este modelo não existe nesta conta ou não está aprovado"*. Na Graph o
+template estava lá — **`PENDING`**, ainda às 11:08.
+
+A Meta responde **`132001`** ("does not exist in the translation") para
+template pendente, igual ao inexistente. E o diálogo de envio só oferecia
+criar no motivo `janela_fechada`; em `template_recusado` não oferecia — o que
+estava CERTO (criar de novo o mesmo nome falha com "nome em uso") — mas sem
+dizer por quê. A pessoa procurava o botão que resolveria e ele não existia,
+porque o que resolvia era **esperar**.
+
+`helpers/templateDaOs.situacaoDoTemplateNaMeta` (puro) e
+`ServiceOrderServices/StatusDoTemplateDaOsService` (a consulta à WABA, que
+**nunca lança**) separam o que o `132001` mistura:
+
+| situação | o que a tela faz |
+|---|---|
+| `em_analise` (`PENDING`/`IN_APPEAL`) | "já foi criado, espere"; **não** oferece criar |
+| `reprovado` (`REJECTED`/`DISABLED`/`PAUSED`, com o `rejected_reason`) | "crie outro com nome diferente"; oferece criar |
+| `sem_documento` (aprovado, mas sem `HEADER DOCUMENT`) | idem — aprovado que não carrega PDF não serve |
+| `nao_existe` (ou só em outro idioma) | oferece criar |
+
+- **A consulta só custa DEPOIS da recusa** no envio, e ao abrir Avisos
+  (`GET /service-orders/template` devolve `statusNaMeta`). Não é feita antes
+  de cada envio: uma vez aprovado, o caminho feliz não paga a Graph.
+- **O idioma decide.** O mesmo nome pode existir em vários idiomas com status
+  próprios; o envio pede o configurado, e template só em `en_US` é, para o
+  envio em `pt_BR`, um que não existe — que é literalmente o que a Meta diz.
+- **`rejected_reason` entrou no `fields` do `listOfficialTemplates`.** Sem ele
+  "reprovado" viria sem o motivo, e o motivo é o que diz o que consertar.
+- **A tela só mostra o status do nome GRAVADO** (`statusNaMeta.nome ===
+  template.name`): quem troca o nome no campo está falando de outro template.
+- Motivos novos do envio: `template_em_analise` e `template_reprovado`; o
+  `template_recusado` fica para o que a consulta não classificou.
+
+Provado em produção no dia, contra a conta real da Onteck:
+`{"situacao":"em_analise"}`. **O que sobrou é da Meta**: o template continua
+pendente depois de 3h30 — UTILITY costuma sair em minutos. Se passar de 24h,
+vale olhar a qualidade da WABA e o exemplo do cabeçalho no Gerenciador.
+
+14 testes: 10 em `helpers/__tests__/templateDaOs.spec.ts` e 4 em
+`SendServiceOrderPdfService.spec.ts`.
 
 ---
 
