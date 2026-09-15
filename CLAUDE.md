@@ -11075,6 +11075,60 @@ lança sem `JWT_SECRET`, e sem o mock a suíte não carrega.
 15 testes em `ServiceOrderServices/__tests__/CriarOsPelaAutomacaoService.spec.ts`
 (10) e `KanbanAutomationServices/__tests__/ExecuteAutomationActionsService.serviceOrder.spec.ts` (5).
 
+## Finalizar o atendimento ao entrar na coluna (2026-09-15)
+
+Ação **"Finalizar atendimento"** nas automações do Kanban, com o **motivo da
+finalização** escolhido na própria ação (a mesma lista do modal de Finalizar,
+que alimenta o relatório de motivos) e uma observação opcional. Pedido do
+Fabio: a coluna "Fechado" encerrando o ticket sozinha.
+
+- `case "close_ticket"` do `ExecuteAutomationActionsService`; campos da ação:
+  `closeReasonId` e `closeNote`.
+
+### Passa pelo `UpdateTicketService`, e é isso que faz o resto acontecer
+
+Um `ticket.update({ status: "closed" })` cru fecharia o status e mais nada. Pelo
+serviço, a finalização é a mesma do botão: grava o motivo (vínculo + nome
+copiado + observação), manda a mensagem de encerramento e a avaliação que a
+CONEXÃO tiver configuradas, tira o card da coluna Suporte, carimba a linha do
+tempo e despacha **`ticket.closed` — que RETOMA o agente de IA**. Sem isso o
+robô ficaria pausado naquele contato para sempre, o defeito que o fechamento
+por inatividade já teve.
+
+### A exigência de motivo é da tela, não do servidor
+
+`actionUserId` vai nulo (ninguém clicou), e é por isso que o
+`ResolverMotivoDeFinalizacaoService` **não exige** motivo neste caminho — a
+exigência é para pessoa. Quem faz valer o interruptor da empresa é o
+`AutomationBuilderModal`: com `required` vindo de `GET /ticket-close-reasons`,
+o Salvar recusa a ação sem motivo e a opção "Sem motivo" nem aparece. Sem
+isso, a empresa que obriga motivo no botão teria a coluna mais usada
+finalizando sem motivo nenhum.
+
+### Detalhes que não são preferência
+
+- **`actionOrigin: "system"`** — a linha do tempo escreve "Atendimento
+  encerrado automaticamente" em vez de creditar alguém.
+- **Já finalizado não é tocado**, e a execução diz isso (`ok: false`, "já
+  estava finalizado") — mesma régua da O.S. em andamento: ação que não fez
+  nada não conta como "rodou".
+- **O retorno do `UpdateTicketService` é CONFERIDO**: ele engole o próprio erro
+  e devolve `undefined`, e sem conferir um atendimento que continuou aberto
+  contaria como finalizado.
+- **Com a avaliação ligada na conexão o status ainda não muda** — o serviço
+  manda a pergunta e retorna; o ticket fecha quando a nota chega. É sucesso,
+  com o motivo explicando a espera na gaveta de execuções.
+- **Motivo apagado ou desativado depois de salvo** vira falha com frase
+  legível ("edite a automação"), não a chave `ERR_CLOSE_REASON_*`.
+- **O card continua na coluna.** Só a etiqueta de Suporte sai, como em todo
+  fechamento. O Kanban mostra fechados (5.502 na IBTECH); nada some do quadro.
+- Cliente que escreve de novo reabre em `pending` pelo webhook, como sempre;
+  se o card ainda estiver na coluna, a automação só roda de novo quando ele
+  SAIR e VOLTAR.
+
+7 testes em
+`KanbanAutomationServices/__tests__/ExecuteAutomationActionsService.closeTicket.spec.ts`.
+
 ## Distribuir os leads novos por percentual (2026-09-03)
 
 O atendimento **nasce com dono**, na proporção que o admin configurou. Régua em

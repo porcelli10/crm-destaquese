@@ -47,7 +47,8 @@ interface Origem {
  * Executa, em ordem, uma lista de ações de automação sobre um ticket.
  * Ações suportadas: message, sms, template, funnel, webhook, add_tag,
  * remove_tag, move_column, assign_user, notify, agent_pause, agent_resume,
- * delay, create_activity, create_service_order, meta_audience. As demais
+ * delay, create_activity, create_service_order, close_ticket, meta_audience.
+ * As demais
  * (creative, conversion, ai_agent, duplicate) ficam registradas como
  * "em breve".
  * Best-effort: uma ação que falha não interrompe as demais.
@@ -457,6 +458,98 @@ const ExecuteAutomationActionsService = async (
           if (!r.criada) {
             acaoOk = false;
             acaoMotivo = r.motivo;
+          }
+          break;
+        }
+
+        case "close_ticket": {
+          /*
+           * Finaliza o atendimento quando o card entra na coluna — o pedido
+           * de 2026-09-15: a coluna "Fechado" encerrando o ticket sozinha,
+           * com o MOTIVO escolhido na automação.
+           *
+           * Passa pelo `UpdateTicketService`, nunca por `ticket.update`. É
+           * ele que grava o motivo (vínculo + nome copiado + observação),
+           * manda a mensagem de encerramento e a avaliação configuradas na
+           * conexão, tira o card da coluna Suporte, carimba a linha do tempo
+           * e despacha `ticket.closed` — o evento que RETOMA o agente de IA.
+           * Um update cru fecharia o status e deixaria o robô pausado
+           * naquele contato para sempre, o mesmo defeito que o fechamento
+           * por inatividade já teve.
+           *
+           * `actionUserId` vai nulo: ninguém apertou botão nenhum. Isso
+           * também é o que faz o resolvedor de motivo NÃO exigir um — a
+           * exigência é para quem clicou; quem escolhe aqui é a automação,
+           * e a tela pede o motivo quando a empresa o exige.
+           */
+          if (ticket.status === "closed") {
+            // Contar como "rodou" faria a gaveta dizer que finalizou um
+            // atendimento que já estava assim. Mesma régua da O.S. em
+            // andamento: ação que não fez nada diz por quê.
+            acaoOk = false;
+            acaoMotivo = "o atendimento já estava finalizado";
+            break;
+          }
+
+          let resultado: any;
+          try {
+            resultado = await UpdateTicketService({
+              ticketData: {
+                status: "closed",
+                closeReasonId: a.closeReasonId ? Number(a.closeReasonId) : null,
+                closeNote: a.closeNote ?? null
+              },
+              ticketId: ticket.id,
+              companyId,
+              actionUserId: null,
+              actionOrigin: "system"
+            });
+          } catch (err: any) {
+            // O motivo é resolvido FORA do try do UpdateTicketService, então
+            // um id inválido sobe como AppError com a chave crua. Traduzida
+            // aqui, porque é a gaveta de execuções que vai mostrar.
+            const chave = String(err?.message || "");
+            if (chave === "ERR_CLOSE_REASON_NOT_FOUND") {
+              throw new Error(
+                "o motivo de finalização escolhido não existe mais — edite a automação"
+              );
+            }
+            if (chave === "ERR_CLOSE_REASON_INACTIVE") {
+              throw new Error(
+                "o motivo de finalização escolhido foi desativado — edite a automação"
+              );
+            }
+            throw err;
+          }
+
+          /*
+           * O `UpdateTicketService` ENGOLE o próprio erro e devolve
+           * `undefined`. Sem conferir, um atendimento que continuou aberto
+           * seria contado como finalizado — foi assim que um script relatou
+           * "3 movidos, 0 falhas" com os três parados.
+           */
+          if (!resultado?.ticket) {
+            throw new Error(
+              "o atendimento não foi finalizado — veja o log do backend"
+            );
+          }
+
+          // As ações seguintes leem o ticket, e é daqui que sai o motivo
+          // gravado para o registro.
+          ticket = await ShowTicketService(ticketId, companyId);
+
+          if (ticket.status !== "closed") {
+            /*
+             * Com a avaliação ligada na conexão (`userRating`), o
+             * UpdateTicketService manda a pergunta ao cliente e RETORNA — o
+             * ticket só vira `closed` quando a nota chegar. O motivo já está
+             * gravado; o que falta é o cliente responder. Não é falha, e a
+             * gaveta precisa dizer por que o status ainda não mudou.
+             */
+            acaoMotivo =
+              "avaliação enviada ao cliente; o atendimento encerra quando ele responder";
+          } else if (ticket.closeReason) {
+            acaoMotivo = `motivo: ${ticket.closeReason}`;
           }
           break;
         }

@@ -49,6 +49,7 @@ const ACTION_TYPES = [
   { value: "agent_resume", label: "Retomar o agente de IA" },
   { value: "create_activity", label: "Criar Atividade" },
   { value: "create_service_order", label: "Criar ordem de serviço" },
+  { value: "close_ticket", label: "Finalizar atendimento" },
   { value: "delay", label: "Aguardar (Delay)" },
   { value: "meta_audience", label: "Enviar para público da Meta" },
   { value: "funnel", label: "Enviar funil de mensagens" },
@@ -79,6 +80,11 @@ const AutomationBuilderModal = ({
   const [publicosMeta, setPublicosMeta] = useState([]);
   const [funis, setFunis] = useState([]);
   const [motivoPublicos, setMotivoPublicos] = useState("");
+  // Motivos de finalização da empresa e se ela os EXIGE — os dois vêm da
+  // mesma rota, e é o servidor quem decide a exigência (interruptor + lista
+  // não vazia). Para a ação "Finalizar atendimento".
+  const [motivosDeFinalizacao, setMotivosDeFinalizacao] = useState([]);
+  const [motivoObrigatorio, setMotivoObrigatorio] = useState(false);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -116,6 +122,24 @@ const AutomationBuilderModal = ({
       .get("/funnels", { params: { all: true } })
       .then(({ data }) => setFunis(data?.funnels || []))
       .catch(() => setFunis([]));
+
+    /*
+     * Só os motivos ATIVOS: o desativado some do modal de finalizar pelo
+     * mesmo motivo — o admin o tirou da lista, e o servidor recusa a
+     * finalização com ele. Um motivo desativado DEPOIS de salvo aparece na
+     * gaveta de execuções como falha, com a frase mandando editar a
+     * automação.
+     */
+    api
+      .get("/ticket-close-reasons")
+      .then(({ data }) => {
+        setMotivosDeFinalizacao(data?.reasons || []);
+        setMotivoObrigatorio(!!data?.required);
+      })
+      .catch(() => {
+        setMotivosDeFinalizacao([]);
+        setMotivoObrigatorio(false);
+      });
 
     if (automation) {
       setActive(automation.active !== false);
@@ -170,6 +194,23 @@ const AutomationBuilderModal = ({
     }
     if (!triggers.length || !actions.length) {
       toast.warn("Adicione ao menos um gatilho e uma ação.");
+      return;
+    }
+    /*
+     * A exigência de motivo é da EMPRESA (Configurações › Motivos de
+     * finalização). O servidor não a aplica a quem não é pessoa — a automação
+     * finaliza sem `actionUserId` —, então quem a faz valer é esta tela: sem
+     * isso, a empresa que obriga motivo no botão Finalizar teria uma coluna
+     * finalizando sem motivo nenhum, e o relatório de motivos ficaria furado
+     * justamente pela coluna mais usada.
+     */
+    if (
+      motivoObrigatorio &&
+      actions.some((a) => a.type === "close_ticket" && !a.closeReasonId)
+    ) {
+      toast.warn(
+        "Escolha o motivo da finalização: esta empresa exige motivo ao finalizar."
+      );
       return;
     }
     setSaving(true);
@@ -568,6 +609,71 @@ const AutomationBuilderModal = ({
             </Typography>
           </>
         );
+      case "close_ticket": {
+        /*
+         * O atendimento é finalizado com o motivo escolhido aqui — a mesma
+         * lista do modal de Finalizar, que alimenta o relatório de motivos.
+         * "Sem motivo" só existe quando a empresa não exige: numa lista
+         * obrigatória ela seria uma forma de escolher nada com o campo
+         * parecendo preenchido.
+         */
+        const semMotivos = motivosDeFinalizacao.length === 0;
+        return (
+          <>
+            <FormControl
+              variant="outlined"
+              margin="dense"
+              fullWidth
+              required={motivoObrigatorio}
+              disabled={semMotivos}
+            >
+              <InputLabel>Motivo da finalização</InputLabel>
+              <Select
+                value={a.closeReasonId || ""}
+                onChange={(e) =>
+                  updateAction(i, { closeReasonId: e.target.value || null })
+                }
+                label="Motivo da finalização"
+              >
+                {!motivoObrigatorio && (
+                  <MenuItem value="">
+                    <em>Sem motivo</em>
+                  </MenuItem>
+                )}
+                {motivosDeFinalizacao.map((m) => (
+                  <MenuItem key={m.id} value={m.id}>
+                    {m.name}
+                  </MenuItem>
+                ))}
+              </Select>
+            </FormControl>
+            {semMotivos && (
+              <Typography variant="caption" display="block" color="textSecondary">
+                Nenhum motivo cadastrado. Cadastre em Configurações &rsaquo;
+                Motivos de finalização para o relatório saber por que os
+                atendimentos desta coluna foram encerrados.
+              </Typography>
+            )}
+            <TextField
+              label="Observação (opcional)"
+              value={a.closeNote || ""}
+              onChange={(e) => updateAction(i, { closeNote: e.target.value })}
+              variant="outlined"
+              margin="dense"
+              fullWidth
+              helperText="Fica gravada no atendimento, como a observação do modal de Finalizar. Não entra em contagem nenhuma."
+            />
+            <Typography variant="caption" display="block" color="textSecondary">
+              O atendimento vai para Resolvidos e sai da coluna Suporte; o card
+              continua nesta coluna. Vale o que a conexão configurou ao
+              finalizar: mensagem de encerramento e avaliação, se estiverem
+              ligadas. Finalizar retoma o agente de IA neste contato. Atendimento
+              que já estava finalizado não é tocado. Se o cliente escrever de
+              novo, o atendimento reabre normalmente.
+            </Typography>
+          </>
+        );
+      }
       case "create_activity":
         return (
           <>
