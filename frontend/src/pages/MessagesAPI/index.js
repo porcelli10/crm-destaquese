@@ -11,6 +11,7 @@ import { toast } from "react-toastify";
 import axios from "axios";
 import ApiTester from "../../components/ApiTester";
 import ApiTokensCard from "../../components/ApiTokensCard";
+import ApiGuia from "../../components/ApiGuia";
 
 const useStyles = makeStyles((theme) => ({
   mainPaper: {
@@ -358,37 +359,8 @@ const MessagesAPI = () => {
         {i18n.t('messagesAPI.labels.doc')}
       </Typography>
       <ApiTokensCard />
-      <Typography variant="h6" color="primary" className={classes.elementMargin}>
-        {i18n.t('messagesAPI.labels.method')}
-      </Typography>
-      <Typography component="div">
-        <ol>
-          <li>
-            {i18n.t('messagesAPI.labels.textMessage')}
-          </li>
-          <li>
-            {i18n.t('messagesAPI.labels.mediaMessage')}
-          </li>
-        </ol>
-      </Typography>
-      <Typography variant="h6" color="primary" className={classes.elementMargin}>
-        {i18n.t('messagesAPI.labels.instructions')}
-      </Typography>
-      <Typography className={classes.elementMargin} component="div">
-        <b>{i18n.t('messagesAPI.labels.observations')}</b><br />
-        <ul>
-          <li>{i18n.t('messagesAPI.labels.before1')} <br />{i18n.t('messagesAPI.labels.before2')}</li>
-          <li>
-            {i18n.t('messagesAPI.labels.numberDescription')}
-            <ul>
-              <li>{i18n.t('messagesAPI.labels.countryCode')}</li>
-              <li>DDD</li>
-              <li>{i18n.t('messagesAPI.labels.number')}</li>
-            </ul>
-          </li>
-        </ul>
-      </Typography>
-      <Typography variant="h6" color="primary" className={classes.elementMargin}>
+      <ApiGuia />
+      <Typography variant="h6" color="primary" className={classes.elementMargin} id="api-enviar">
         {i18n.t('messagesAPI.labels.textMessage2')}
       </Typography>
       <Grid container>
@@ -436,7 +408,7 @@ const MessagesAPI = () => {
           {renderFormMessageMedia()}
         </Grid>
       </Grid>
-      <Typography variant="h6" color="primary" className={classes.elementMargin}>
+      <Typography variant="h6" color="primary" className={classes.elementMargin} id="api-tag-add">
         Adicionar Tag a um contato
       </Typography>
       <Grid container>
@@ -459,7 +431,7 @@ const MessagesAPI = () => {
         </Grid>
       </Grid>
 
-      <Typography variant="h6" color="primary" className={classes.elementMargin}>
+      <Typography variant="h6" color="primary" className={classes.elementMargin} id="api-tag-remove">
         Remover Tag de um contato
       </Typography>
       <Grid container>
@@ -495,7 +467,7 @@ const MessagesAPI = () => {
         </Grid>
       </Grid>
 
-      <Typography variant="h6" color="primary" className={classes.elementMargin}>
+      <Typography variant="h6" color="primary" className={classes.elementMargin} id="api-campos">
         Campos personalizados do card (Kanban)
       </Typography>
       <Grid container>
@@ -532,7 +504,7 @@ const MessagesAPI = () => {
         </Grid>
       </Grid>
 
-      <Typography variant="h6" color="primary" className={classes.elementMargin}>
+      <Typography variant="h6" color="primary" className={classes.elementMargin} id="api-mover">
         Mover card no pipeline (Kanban)
       </Typography>
       <Grid container>
@@ -573,7 +545,7 @@ const MessagesAPI = () => {
         </Grid>
       </Grid>
 
-      <Typography variant="h6" color="primary" className={classes.elementMargin}>
+      <Typography variant="h6" color="primary" className={classes.elementMargin} id="api-criar-card">
         Criar card no pipeline (Kanban)
       </Typography>
       <Grid container>
@@ -618,7 +590,7 @@ const MessagesAPI = () => {
         </Grid>
       </Grid>
 
-      <Typography variant="h6" color="primary" className={classes.elementMargin}>
+      <Typography variant="h6" color="primary" className={classes.elementMargin} id="api-lead">
         Consultar lead do pipeline (Kanban)
       </Typography>
       <Grid container>
@@ -656,7 +628,7 @@ const MessagesAPI = () => {
         </Grid>
       </Grid>
 
-      <Typography variant="h6" color="primary" className={classes.elementMargin}>
+      <Typography variant="h6" color="primary" className={classes.elementMargin} id="api-estoque">
         Consultar produtos no estoque
       </Typography>
       <Grid container>
@@ -718,7 +690,7 @@ const MessagesAPI = () => {
           </div>
         </Grid>
       </Grid>
-      <Typography variant="h6" color="primary" className={classes.elementMargin}>
+      <Typography variant="h6" color="primary" className={classes.elementMargin} id="api-relatorios">
         Consultar os números dos relatórios
       </Typography>
       <Grid container>
@@ -797,7 +769,7 @@ const MessagesAPI = () => {
         </Grid>
       </Grid>
 
-      <Typography variant="h6" color="primary" className={classes.elementMargin}>
+      <Typography variant="h6" color="primary" className={classes.elementMargin} id="api-templates">
         Listar templates aprovados
       </Typography>
       <Grid container>
@@ -838,7 +810,7 @@ const MessagesAPI = () => {
         </Grid>
       </Grid>
 
-      <Typography variant="h6" color="primary" className={classes.elementMargin}>
+      <Typography variant="h6" color="primary" className={classes.elementMargin} id="api-template-enviar">
         Enviar template (inicia conversa fora da janela de 24h)
       </Typography>
       <Grid container>
@@ -884,7 +856,7 @@ const MessagesAPI = () => {
         </Grid>
       </Grid>
 
-      <Typography variant="h6" color="primary" className={classes.elementMargin}>
+      <Typography variant="h6" color="primary" className={classes.elementMargin} id="api-ficha">
         Gravar a ficha do cliente
       </Typography>
       <Grid container>
