@@ -66,6 +66,7 @@ import SmsOptOut from "../models/SmsOptOut";
 import SmsIntegration from "../models/SmsIntegration";
 import SmsMessage from "../models/SmsMessage";
 import NtfyIntegration from "../models/NtfyIntegration";
+import ApiToken from "../models/ApiToken";
 import TicketDistributionRule from "../models/TicketDistributionRule";
 import EmailIntegration from "../models/EmailIntegration";
 import EmailOptOut from "../models/EmailOptOut";
@@ -162,6 +163,7 @@ const models = [
   SmsIntegration,
   SmsMessage,
   NtfyIntegration,
+  ApiToken,
   TicketDistributionRule,
   EmailIntegration,
   EmailOptOut,

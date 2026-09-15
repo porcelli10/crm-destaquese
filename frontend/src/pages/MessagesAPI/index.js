@@ -10,6 +10,7 @@ import { toast } from "react-toastify";
 // import api from "../../services/api";
 import axios from "axios";
 import ApiTester from "../../components/ApiTester";
+import ApiTokensCard from "../../components/ApiTokensCard";
 
 const useStyles = makeStyles((theme) => ({
   mainPaper: {
@@ -356,6 +357,7 @@ const MessagesAPI = () => {
       <Typography variant="h5">
         {i18n.t('messagesAPI.labels.doc')}
       </Typography>
+      <ApiTokensCard />
       <Typography variant="h6" color="primary" className={classes.elementMargin}>
         {i18n.t('messagesAPI.labels.method')}
       </Typography>
@@ -443,7 +445,7 @@ const MessagesAPI = () => {
             <p>Aplica uma tag ao atendimento do contato informado. Se a tag não existir, ela é criada automaticamente.</p>
             <b>Endpoint: </b> {getTagEndpoint()} <br />
             <b>{i18n.t('messagesAPI.labels.method2')}: </b> POST <br />
-            <b>Headers: </b> Authorization (Bearer + token da conexão) {i18n.t('messagesAPI.labels.e')} Content-Type (application/json) <br />
+            <b>Headers: </b> Authorization (Bearer + token da conexão ou token de API) {i18n.t('messagesAPI.labels.e')} Content-Type (application/json) <br />
             <b>Body: </b> {"{ \"number\": \"5599999999999\", \"tag\": \"Cliente VIP\" }"} <br />
             <b>Opcional: </b> {"\"color\": \"#FF8800\""} (cor da tag, caso seja criada) <br />
             <small><b>Token:</b> use o token da <b>conexão do WhatsApp</b> (menu Conexões), o mesmo usado no envio de mensagens. Não é o login do usuário.</small>
@@ -469,7 +471,7 @@ const MessagesAPI = () => {
             </p>
             <b>Endpoint: </b> {process.env.REACT_APP_BACKEND_URL + '/api/tags/remove'} <br />
             <b>{i18n.t('messagesAPI.labels.method2')}: </b> POST <br />
-            <b>Headers: </b> Authorization (Bearer + token da conexão) {i18n.t('messagesAPI.labels.e')} Content-Type (application/json) <br />
+            <b>Headers: </b> Authorization (Bearer + token da conexão ou token de API) {i18n.t('messagesAPI.labels.e')} Content-Type (application/json) <br />
             <b>Body: </b> {"{ \"number\": \"5599999999999\", \"tag\": \"Cliente VIP\" }"} <br />
             <small><b>Token:</b> use o token da <b>conexão do WhatsApp</b> (menu Conexões). Não é o login do usuário.</small>
           </Typography>
@@ -507,7 +509,7 @@ const MessagesAPI = () => {
             </p>
             <b>Endpoint: </b> {process.env.REACT_APP_BACKEND_URL + '/api/kanban/custom-fields'} <br />
             <b>{i18n.t('messagesAPI.labels.method2')}: </b> POST <br />
-            <b>Headers: </b> Authorization (Bearer + token da conexão) {i18n.t('messagesAPI.labels.e')} Content-Type (application/json) <br />
+            <b>Headers: </b> Authorization (Bearer + token da conexão ou token de API) {i18n.t('messagesAPI.labels.e')} Content-Type (application/json) <br />
             <b>Body (objeto): </b> {"{ \"number\": \"5599999999999\", \"fields\": { \"Valor\": \"R$ 1.500\", \"Origem\": \"Instagram\" } }"} <br />
             <b>Body (array): </b> {"{ \"ticketId\": 123, \"fields\": [ { \"name\": \"Valor\", \"value\": \"R$ 1.500\" } ] }"} <br />
             <small><b>Token:</b> use o token da <b>conexão do WhatsApp</b> (menu Conexões). Não é o login do usuário.</small>
@@ -544,7 +546,7 @@ const MessagesAPI = () => {
             </p>
             <b>Endpoint: </b> {process.env.REACT_APP_BACKEND_URL + '/api/kanban/move'} <br />
             <b>{i18n.t('messagesAPI.labels.method2')}: </b> POST <br />
-            <b>Headers: </b> Authorization (Bearer + token da conexão) {i18n.t('messagesAPI.labels.e')} Content-Type (application/json) <br />
+            <b>Headers: </b> Authorization (Bearer + token da conexão ou token de API) {i18n.t('messagesAPI.labels.e')} Content-Type (application/json) <br />
             <b>Body (por nome): </b> {"{ \"number\": \"5599999999999\", \"column\": \"Agendamento\" }"} <br />
             <b>Body (por id): </b> {"{ \"ticketId\": 123, \"tagId\": 7 }"} <br />
             <small><b>Token:</b> use o token da <b>conexão do WhatsApp</b> (menu Conexões). Não é o login do usuário.</small>
@@ -572,6 +574,51 @@ const MessagesAPI = () => {
       </Grid>
 
       <Typography variant="h6" color="primary" className={classes.elementMargin}>
+        Criar card no pipeline (Kanban)
+      </Typography>
+      <Grid container>
+        <Grid item xs={12} sm={6}>
+          <Typography className={classes.elementMargin} component="div">
+            <p>
+              Cria o card de uma vez: contato, atendimento e coluna. É o passo
+              anterior ao <code>/move</code>, que só move o que já existe. O
+              atendimento nasce <b>fechado</b> (aparece no funil, não entra na
+              FixIA); quando a pessoa escrever, reabre sozinho. Chamar de novo
+              com o mesmo número não cria um segundo card.
+            </p>
+            <b>Endpoint: </b> {process.env.REACT_APP_BACKEND_URL + '/api/kanban/card'} <br />
+            <b>{i18n.t('messagesAPI.labels.method2')}: </b> POST <br />
+            <b>Headers: </b> Authorization (Bearer + token da conexão ou token de API) {i18n.t('messagesAPI.labels.e')} Content-Type (application/json) <br />
+            <b>Body: </b> {"{ \"number\": \"92 99401-3297\", \"name\": \"Maria\", \"column\": \"Novo lead\" }"} <br />
+            <b>Opcionais: </b> <code>email</code>, <code>tagId</code> (no lugar de column),
+            <code> pipeline</code> ou <code>pipelineId</code> (funil; sem ele vale o da conexão),
+            <code> value</code> (valor do negócio), <code>fields</code> (campos do card: {"{ \"Origem\": \"Site\" }"}) <br />
+            <b>Retorna: </b> {"{ ticketId, uuid, contactId, jaExistia, column, pipelineId }"} — 201 criado, 200 já existia
+          </Typography>
+        </Grid>
+        <Grid item xs={12} sm={6}>
+          <Typography className={classes.elementMargin}>
+            <b>{i18n.t('messagesAPI.labels.tests')}</b>
+          </Typography>
+          <div className={classes.elementMargin}>
+            <ApiTester
+              method="POST"
+              path="/api/kanban/card"
+              token={token}
+              onToken={setToken}
+              fields={[
+                { name: "number", label: "Número", placeholder: "92 99401-3297", ajuda: "com DDD; o 55 entra sozinho" },
+                { name: "name", label: "Nome", placeholder: "Maria" },
+                { name: "column", label: "Coluna (nome)", placeholder: "Novo lead", ajuda: "em branco = raia padrão" },
+                { name: "pipeline", label: "Funil (nome)", placeholder: "Vendas", ajuda: "em branco = o da conexão" },
+                { name: "value", label: "Valor", placeholder: "1500" }
+              ]}
+            />
+          </div>
+        </Grid>
+      </Grid>
+
+      <Typography variant="h6" color="primary" className={classes.elementMargin}>
         Consultar lead do pipeline (Kanban)
       </Typography>
       <Grid container>
@@ -584,7 +631,7 @@ const MessagesAPI = () => {
             </p>
             <b>Endpoint: </b> {process.env.REACT_APP_BACKEND_URL + '/api/kanban/lead?number=5599999999999'} <br />
             <b>{i18n.t('messagesAPI.labels.method2')}: </b> GET <br />
-            <b>Headers: </b> Authorization (Bearer + token da conexão) <br />
+            <b>Headers: </b> Authorization (Bearer + token da conexão ou token de API) <br />
             <b>Query: </b> <code>number</code> (ou <code>ticketId</code>) <br />
             <b>Retorno: </b> {"{ \"id\": 123, \"column\": \"Agendamento\", \"number\": \"5599999999999\", \"name\": \"Fulano\" }"} <br />
             <small><b>Token:</b> use o token da <b>conexão do WhatsApp</b> (menu Conexões). Não é o login do usuário.</small>
@@ -625,7 +672,7 @@ const MessagesAPI = () => {
             </p>
             <b>Endpoint: </b> {process.env.REACT_APP_BACKEND_URL + "/api/products/search?q=tela+iphone+11"} <br />
             <b>{i18n.t("messagesAPI.labels.method2")}: </b> GET <br />
-            <b>Headers: </b> Authorization (Bearer + token da conexão) <br />
+            <b>Headers: </b> Authorization (Bearer + token da conexão ou token de API) <br />
             <b>Query: </b> <code>q</code> (obrigatório) · <code>quantidade=true</code> (opcional) · <code>limit</code> (padrão 10, máximo 25) <br />
             <b>Retorno: </b> {'{ "products": [ { "name": "Tela iPhone 11 Original", "sku": "TL11", "unit": "UN", "price": 389.9, "available": true } ], "count": 1 }'} <br />
             <p style={{ marginBottom: 0 }}>
@@ -687,7 +734,7 @@ const MessagesAPI = () => {
             </p>
             <b>Endpoint: </b> {process.env.REACT_APP_BACKEND_URL + "/api/reports/summary?periodo=hoje"} <br />
             <b>{i18n.t("messagesAPI.labels.method2")}: </b> GET <br />
-            <b>Headers: </b> Authorization (Bearer + token da conexão) <br />
+            <b>Headers: </b> Authorization (Bearer + token da conexão ou token de API) <br />
             <b>Query: </b> <code>periodo</code> (padrão <code>30d</code>) · <code>dateFrom</code> / <code>dateTo</code> · <code>conexao=atual</code> · filtros opcionais <br />
             <b>Períodos: </b> <code>hoje</code> · <code>ontem</code> · <code>7d</code> · <code>14d</code> · <code>30d</code> · <code>90d</code> · <code>mes</code> · <code>mes-anterior</code> · <code>tudo</code> <br />
             <b>Retorno: </b> {'{ "escopo": { "companyId": 21, "apenasEstaConexao": false }, "periodo": { "atalho": "hoje", "de": "2026-08-24", "ate": "2026-08-24" }, "resumo": { "total": 42, "open": 12, "pending": 3, "closed": 27, "firstResponseMedian": 0.5, "scheduledRate": 8.3, "answerChannel": { "phone": 30, "crm": 4 }, "byCloseReason": [ { "id": 3, "name": "Venda concluída", "total": 18 } ] } }'} <br />
@@ -764,7 +811,7 @@ const MessagesAPI = () => {
             </p>
             <b>Endpoint: </b> {process.env.REACT_APP_BACKEND_URL + '/api/message-template'} <br />
             <b>{i18n.t('messagesAPI.labels.method2')}: </b> GET <br />
-            <b>Headers: </b> Authorization (Bearer + token da conexão) <br />
+            <b>Headers: </b> Authorization (Bearer + token da conexão ou token de API) <br />
             <b>Query: </b> <code>searchParam</code> (opcional, filtra pelo nome) <br />
             <small>
               Só conexões <b>official</b> e <b>iasolution</b> têm template;
@@ -803,7 +850,7 @@ const MessagesAPI = () => {
             </p>
             <b>Endpoint: </b> {process.env.REACT_APP_BACKEND_URL + '/api/message-template/send'} <br />
             <b>{i18n.t('messagesAPI.labels.method2')}: </b> POST <br />
-            <b>Headers: </b> Authorization (Bearer + token da conexão) {i18n.t('messagesAPI.labels.e')} Content-Type (application/json) <br />
+            <b>Headers: </b> Authorization (Bearer + token da conexão ou token de API) {i18n.t('messagesAPI.labels.e')} Content-Type (application/json) <br />
             <b>Body: </b> {"{ \"number\": \"5599999999999\", \"templateName\": \"orcamento_lead\", \"languageCode\": \"pt_BR\" }"} <br />
             <b>Com variáveis: </b> {"\"manualVariables\": { \"1\": \"João\", \"2\": \"iPhone 13\" }"} <br />
             <p style={{ marginBottom: 0 }}>
@@ -850,7 +897,7 @@ const MessagesAPI = () => {
             </p>
             <b>Endpoint: </b> {process.env.REACT_APP_BACKEND_URL + '/api/leads/ficha'} <br />
             <b>{i18n.t('messagesAPI.labels.method2')}: </b> POST <br />
-            <b>Headers: </b> Authorization (Bearer + token da conexão) {i18n.t('messagesAPI.labels.e')} Content-Type (application/json) <br />
+            <b>Headers: </b> Authorization (Bearer + token da conexão ou token de API) {i18n.t('messagesAPI.labels.e')} Content-Type (application/json) <br />
             <b>Body: </b> {"{ \"number\": \"5599999999999\", \"fields\": { \"Endereço\": \"Rua X, 100\" } }"} <br />
             <p style={{ marginBottom: 0 }}>
               <small>

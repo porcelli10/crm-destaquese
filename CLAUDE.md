@@ -4574,6 +4574,61 @@ mecânica exposta como rota.
 
 12 testes em `TicketServices/__tests__/CriarCardNoKanbanService.spec.ts`.
 
+## Tokens de API da empresa, criados na aba API (2026-09-15)
+
+Cartão **Tokens de API** no topo da aba API (`components/ApiTokensCard`, só
+admin): nome, conexão opcional, **Criar token**. O token aparece **uma vez**;
+depois só o hash existe. Revogar carimba `revokedAt`.
+
+- Tabela `ApiTokens`; model `models/ApiToken.ts`; regras puras em
+  `helpers/tokenDeApi.ts`; serviço `ApiTokenServices/ApiTokenService.ts`.
+- Rotas do painel `GET|POST /api-tokens`, `DELETE /api-tokens/:id` (`isAuth`
+  + admin no controller). Com hífen de propósito: `/api/...` é o espaço das
+  rotas EXTERNAS.
+
+### Por que existe, além do token da conexão
+
+A API externa só autenticava pelo `Whatsapps.token` — a credencial de ENVIO
+daquele número, copiada do menu Conexões. Quem quer usar o CRM **sem passar
+por conexão** (site criando card, BI lendo relatório) não tinha credencial
+própria, e revogar o acesso de um integrador exigia trocar o token da conexão
+inteira, derrubando o agente de IA junto.
+
+### O `tokenAuth` aceita os dois, e os dois terminam num `whatsappId`
+
+| token | reconhecido por | vale por |
+|---|---|---|
+| da conexão (UUID) | não começa com `crm_` | aquela conexão |
+| de API (`crm_` + 32 hex) | o prefixo | a conexão amarrada, ou a **padrão da empresa** |
+
+Decisão do Fabio em 2026-09-15: o token da aba API vale para **todas** as 18
+rotas externas, inclusive as que precisam de conexão (enviar, criar card).
+Todo serviço externo deriva a empresa de `Whatsapp.findByPk(whatsappId)`;
+resolvendo a conexão no middleware, **nenhum dos serviços mudou**. O prefixo
+é o que evita consultar as duas tabelas a cada chamada — são milhares por dia
+só do agente.
+
+- **A padrão NÃO exige `CONNECTED`** (o `GetDefaultWhatsApp` exige): relatório
+  e Kanban não precisam de conexão viva, e recusar derrubaria a leitura de uma
+  empresa cujo número caiu por um dia. `isDefault DESC, id ASC`.
+- **Conexão amarrada é `SET NULL`**: apagar o número não revoga o token — ele
+  passa a valer pela padrão. Revogar é ato explícito.
+- **Só o SHA-256 no banco.** Não é bcrypt de propósito: o token já tem 128
+  bits de entropia, não há dicionário a atacar, e bcrypt custaria ~100 ms em
+  toda chamada externa.
+- **Inexistente e revogado dão o mesmo 401**, o mesmo do token de conexão
+  errado — distinguir contaria a quem tenta adivinhar que chegou perto.
+- **`lastUsedAt` sobe no máximo a cada minuto, sem `await`**: o carimbo não
+  segura nem derruba a chamada.
+- **Admin inclusive para LER** e o `check` decide o fetch, não só o desenho —
+  a rota é de admin e um atendente levaria 403 de um cartão que nem vê.
+- **Teto de 20 ativos por empresa.** A conexão amarrada entra na busca
+  escopada pela empresa: um id solto amarraria o token ao número de outro
+  cliente do CRM.
+
+18 testes em `ApiTokenServices/__tests__/ApiTokenService.spec.ts` (14) e
+`middleware/__tests__/tokenAuth.spec.ts` (4).
+
 ## Kanban — conversar com o lead sem sair do quadro (2026-08-13)
 
 Botão **"Conversar"** no card (e no modal de detalhes) abre
@@ -9456,8 +9511,8 @@ POST /api/charges          { telefone, valor, vencimento, descricao, ... }
 POST /api/charges/settle   { id, pagoEm, formaDePagamento }
 ```
 
-`tokenAuth` (Bearer = token da CONEXÃO), como `/api/products/search` e
-`/api/reports/summary`. **Não existe `companyId` na query string de propósito**:
+`tokenAuth` (Bearer = token da CONEXÃO, ou token de API da aba API), como
+`/api/products/search` e `/api/reports/summary`. **Não existe `companyId` na query string de propósito**:
 aceitá-lo transformaria um token qualquer numa chave para o contas a receber de
 todos os clientes do CRM.
 

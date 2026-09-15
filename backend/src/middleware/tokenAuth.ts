@@ -2,11 +2,27 @@ import { Request, Response, NextFunction } from "express";
 
 import AppError from "../errors/AppError";
 import Whatsapp from "../models/Whatsapp";
+import { ehTokenDeApi } from "../helpers/tokenDeApi";
+import { resolverConexaoDoToken } from "../services/ApiTokenServices/ApiTokenService";
 
-type HeaderParams = {
-  Bearer: string;
-};
-
+/**
+ * Autentica a API externa e entrega `req.params = { whatsappId }`.
+ *
+ * Aceita DOIS tipos de credencial no mesmo cabeçalho:
+ *
+ * | token | como se reconhece | vale por |
+ * |---|---|---|
+ * | da CONEXÃO (`Whatsapps.token`) | é um UUID | aquela conexão |
+ * | de API (`ApiTokens`, aba API) | começa com `crm_` | a conexão amarrada, ou a padrão da empresa |
+ *
+ * Os dois terminam no mesmo `whatsappId`, e é isso que faz o segundo valer
+ * para as 18 rotas externas sem que nenhum serviço precise saber qual dos
+ * dois chegou — todos derivam a empresa de `Whatsapp.findByPk(whatsappId)`.
+ *
+ * **Isto SUBSTITUI o `req.params` inteiro.** Uma rota `/api/x/:id` perde o
+ * `:id` antes do controller — por isso toda rota externa lê de `req.query`
+ * ou do corpo, nunca da URL.
+ */
 const tokenAuth = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
   try {
     const token = (req.headers.authorization || "").replace("Bearer ", "").trim();
@@ -14,6 +30,16 @@ const tokenAuth = async (req: Request, res: Response, next: NextFunction): Promi
     if (!token) {
       throw new Error();
     }
+
+    if (ehTokenDeApi(token)) {
+      const resolvido = await resolverConexaoDoToken(token);
+      if (!resolvido) {
+        throw new Error();
+      }
+      req.params = { whatsappId: resolvido.whatsappId.toString() };
+      return next();
+    }
+
     const whatsapp = await Whatsapp.findOne({ where: { token } });
     if (whatsapp) {
       req.params = {
