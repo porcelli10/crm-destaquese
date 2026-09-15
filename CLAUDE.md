@@ -4629,6 +4629,50 @@ só do agente.
 18 testes em `ApiTokenServices/__tests__/ApiTokenService.spec.ts` (14) e
 `middleware/__tests__/tokenAuth.spec.ts` (4).
 
+### O guia "Como usar a API", na mesma aba (2026-09-15)
+
+`components/ApiGuia`, montado em `pages/MessagesAPI` logo abaixo do cartão de
+tokens. A aba abre assim: **Tokens de API → Como usar a API → a documentação
+rota a rota com testador**.
+
+A abertura antiga ("Métodos de Envio: 1. texto 2. mídia" e "Instruções:
+cadastre o token no menu Conexões") era de quando a API só enviava mensagem.
+Ela dava a entender que a API era isso, e mandava o integrador buscar o token
+num lugar de onde ele não precisa mais vir. Os dois blocos SAÍRAM; as chaves
+`messagesAPI.labels.method/instructions/before1/before2/...` continuam nos
+três idiomas sem leitor.
+
+O guia tem seis passos e um índice:
+
+1. **Endereço** — `REACT_APP_BACKEND_URL`, só HTTPS.
+2. **Autenticação** — `Authorization: Bearer …`; os dois tokens, qual usar
+   para quê (API para site/n8n/BI, conexão para o agente), e que não é o
+   login. Token errado, revogado ou ausente = 401.
+3. **Formato** — JSON, exceto arquivo (multipart). **Telefone completo, com
+   55 e DDD, sem máscara** — e a ressalva, conferida no código antes de
+   escrever: só `/api/kanban/card` e o envio de template passam pelo
+   `numeroDeDestino` (completam o 55, aceitam máscara); `/api/messages/send`
+   e `/api/tags/*` fazem `replace(/\D/g,"")` e nada mais. A primeira versão
+   do guia prometia "o 55 entra sozinho" para todas — mentiria em metade.
+4. **Um exemplo inteiro** — `curl` criando um card, com botão de copiar
+   (`helpers/copiarTexto`), e a resposta que volta com `uuid` →
+   `/tickets/<uuid>`.
+5. **Respostas e erros** — 200/201, 400 (o `error` diz o quê), 401, 404 (a
+   rota existe; contato/coluna/funil não), 500.
+6. **Duas dicas que evitam chamado** — reenvio não duplica (`/card` e
+   `/tags/add` são idempotentes, pode ligar retentativa no n8n); texto vai
+   como JSON e não como multipart (o `if (medias)` de 2026-09-10).
+
+**O índice lista as 18 rotas com âncora** (`id="api-..."` nos títulos das
+seções da página). Seis não têm seção própria na aba e aparecem só no índice:
+`/api/contacts/nome`, `/api/service-orders`, e as quatro de `/api/charges`. Os
+caminhos foram lidos das rotas do backend, não de memória — os de template são
+`/api/message-template` e `/api/message-template/send`, não
+`official-templates` como o nome do arquivo sugere.
+
+Ao criar rota externa nova: acrescentar em `ROTAS` do `ApiGuia` **e** dar
+`id` ao título da seção na página, senão o índice aponta para o nada.
+
 ## Kanban — conversar com o lead sem sair do quadro (2026-08-13)
 
 Botão **"Conversar"** no card (e no modal de detalhes) abre
