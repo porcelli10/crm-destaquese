@@ -35,7 +35,62 @@ const useStyles = makeStyles((theme) => ({
     fontWeight: 700,
     color: theme.palette.primary.main,
   },
+  situacao: {
+    display: "block",
+    marginBottom: theme.spacing(1),
+    fontWeight: 600,
+  },
+  emAnalise: { color: theme.palette.warning.dark },
+  reprovado: { color: theme.palette.error.main },
+  aprovado: { color: theme.palette.success.dark },
 }));
+
+/**
+ * O que a tela escreve sobre o template que está gravado, do lado da Meta.
+ *
+ * "Não existe ou não está aprovado" — a frase do 132001 — cobre quatro
+ * situações, e a mais comum logo depois de criar é a que pede ESPERA: o template
+ * fica PENDING na fila de revisão. Sem isto, quem acabou de criar lê "não
+ * existe" e procura um botão de criar de novo — que não aparece, porque criar o
+ * que já existe falha com "nome em uso".
+ */
+const situacaoDoTemplate = (status) => {
+  switch (status?.situacao) {
+    case "em_analise":
+      return {
+        classe: "emAnalise",
+        texto:
+          "Este template já foi criado e está em análise na Meta. Costuma levar alguns minutos, às vezes horas; assim que ela aprovar, a O.S. passa a sair pelo WhatsApp sozinha.",
+      };
+    case "reprovado":
+      return {
+        classe: "reprovado",
+        texto: `A Meta reprovou este template${
+          status.detalhe ? ` (${status.detalhe})` : ""
+        }. Crie outro, com um nome diferente.`,
+      };
+    case "sem_documento":
+      return {
+        classe: "reprovado",
+        texto:
+          "Este template está aprovado, mas sem cabeçalho de documento — ele não consegue levar o PDF. Crie outro, com um nome diferente.",
+      };
+    case "aprovado":
+      return {
+        classe: "aprovado",
+        texto: "Aprovado na Meta, com cabeçalho de documento.",
+      };
+    case "nao_existe":
+      return {
+        classe: "reprovado",
+        texto: `Este template não existe na conta da Meta desta loja${
+          status.detalhe ? ` (${status.detalhe})` : ""
+        }.`,
+      };
+    default:
+      return null;
+  }
+};
 
 // Canais que aceitam template. `uazapi` e `hub` não têm HSM, e o Instagram não
 // tem template nenhum — espelha o CANAIS_COM_TEMPLATE do backend.
@@ -64,7 +119,12 @@ const CANAIS_COM_TEMPLATE = ["official", "iasolution"];
  * a Meta revisa. Até liberar, a O.S. continua saindo pelo link público — e é por
  * isso que a falha do template devolve o link em vez de um erro seco.
  */
-const ServiceOrderTemplateSection = ({ template, variables, onChange }) => {
+const ServiceOrderTemplateSection = ({
+  template,
+  variables,
+  statusNaMeta,
+  onChange,
+}) => {
   const classes = useStyles();
   const { whatsApps } = useContext(WhatsAppsContext);
 
@@ -127,6 +187,22 @@ const ServiceOrderTemplateSection = ({ template, variables, onChange }) => {
     });
 
   const escolhido = templates.find((t) => t.name === template.name);
+
+  // O status é do nome GRAVADO. Quem troca o nome no campo está falando de
+  // outro template, e o status antigo passaria a descrever a coisa errada.
+  const status =
+    statusNaMeta && statusNaMeta.nome === template.name ? statusNaMeta : null;
+  const situacao = situacaoDoTemplate(status);
+
+  /*
+   * Criar só resolve quando não há template, ou quando o que há não serve
+   * (reprovado, ou sem cabeçalho de documento). Em análise e aprovado, "criar"
+   * repetiria o nome e a Meta recusaria — e foi exatamente a ausência deste
+   * botão, sem explicação, que virou o chamado de 2026-09-15.
+   */
+  const podeCriar = status
+    ? ["nao_existe", "reprovado", "sem_documento"].includes(status.situacao)
+    : !templates.some((t) => t.name === template.name);
 
   return (
     <>
@@ -211,6 +287,15 @@ const ServiceOrderTemplateSection = ({ template, variables, onChange }) => {
             </Grid>
           </Grid>
 
+          {situacao && (
+            <Typography
+              variant="caption"
+              className={`${classes.situacao} ${classes[situacao.classe]}`}
+            >
+              {situacao.texto}
+            </Typography>
+          )}
+
           {escolhido?.language &&
             escolhido.language !== template.languageCode && (
               <Typography variant="caption" className={classes.explicacao}>
@@ -281,7 +366,7 @@ const ServiceOrderTemplateSection = ({ template, variables, onChange }) => {
         sem isso, o Salvar depois sobrescreveria o que a criação acabou de
         apontar.
       */}
-      {!templates.some((t) => t.name === template.name) && (
+      {podeCriar && (
         <ServiceOrderTemplateCreate
           onCriado={(criado) => criado?.template && onChange(criado.template)}
         />

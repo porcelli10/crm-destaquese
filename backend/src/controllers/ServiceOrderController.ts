@@ -17,6 +17,7 @@ import {
 } from "../services/ServiceOrderServices/ServiceOrderTemplateSettings";
 import { NOMES_DAS_VARIAVEIS } from "../services/ServiceOrderServices/valoresDaOs";
 import CriarTemplateDaOsService from "../services/ServiceOrderServices/CriarTemplateDaOsService";
+import StatusDoTemplateDaOsService from "../services/ServiceOrderServices/StatusDoTemplateDaOsService";
 import {
   CORPO_PADRAO,
   NOME_SUGERIDO,
@@ -309,6 +310,17 @@ export const template = async (
   const config = await ShowServiceOrderTemplateService(companyId);
 
   /*
+   * Em que pe o template configurado esta na Meta. E o que faz a tela dizer
+   * "em analise, espere" em vez de oferecer criar de novo um template que ja
+   * existe — e a criacao repetida falha, porque o nome ja esta em uso. So vale
+   * perguntar quando ha nome; e a consulta nunca lanca (sem resposta,
+   * `desconhecido`).
+   */
+  const statusNaMeta = config.name
+    ? await StatusDoTemplateDaOsService(companyId, config)
+    : null;
+
+  /*
    * Os padroes vao junto para a tela poder nascer PREENCHIDA — nome sugerido,
    * corpo pronto e as duas variaveis mapeadas. Um formulario em branco pedindo o
    * texto de um template com header de documento e um formulario que ninguem
@@ -316,6 +328,7 @@ export const template = async (
    */
   return res.json({
     template: config,
+    statusNaMeta,
     variables: NOMES_DAS_VARIAVEIS,
     padroes: {
       nome: NOME_SUGERIDO,

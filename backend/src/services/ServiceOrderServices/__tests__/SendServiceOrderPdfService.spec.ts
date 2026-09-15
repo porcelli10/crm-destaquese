@@ -55,6 +55,10 @@ jest.mock("../../WABAServices/whatsappOfficialApi", () => ({
   __esModule: true,
   uploadOfficialMedia: jest.fn()
 }));
+jest.mock("../StatusDoTemplateDaOsService", () => ({
+  __esModule: true,
+  default: jest.fn(async () => ({ situacao: "desconhecido", nome: "envio_os" }))
+}));
 
 import SendServiceOrderPdfService from "../SendServiceOrderPdfService";
 import ShowServiceOrderService from "../ShowServiceOrderService";
@@ -68,6 +72,7 @@ import SendWhatsAppMedia from "../../WbotServices/SendWhatsAppMedia";
 import EnviarTemplatePeloCanal from "../../TemplateServices/EnviarTemplatePeloCanal";
 import { ultimaEntradaDoTicket } from "../../MessageServices/UltimaEntradaDoTicketService";
 import { uploadOfficialMedia } from "../../WABAServices/whatsappOfficialApi";
+import StatusDoTemplateDaOsService from "../StatusDoTemplateDaOsService";
 import Whatsapp from "../../../models/Whatsapp";
 import AppError from "../../../errors/AppError";
 import { emitServiceOrder } from "../helpers";
@@ -252,6 +257,68 @@ describe("janela FECHADA com template: o PDF vai no header de DOCUMENTO", () => 
         ]
       }
     ]);
+  });
+
+  /*
+   * O caso real de 2026-09-15: a loja criou o template pelo painel às 07:36 e
+   * tentou enviar seis vezes em vinte minutos. A Meta responde 132001 ("não
+   * existe") para template PENDING, e a tela repetia isso — sem dizer que o
+   * que faltava era a aprovação, e sem ter como oferecer criar (já existia).
+   */
+  it("template PENDING na Meta vira 'em análise', com o link — não 'não existe'", async () => {
+    mock(EnviarTemplatePeloCanal).mockRejectedValueOnce(
+      new Error("(#132001) Template name does not exist in the translation")
+    );
+    mock(StatusDoTemplateDaOsService).mockResolvedValueOnce({
+      situacao: "em_analise",
+      nome: "envio_os"
+    });
+
+    const r = await SendServiceOrderPdfService({ id: 40, companyId: COMPANY });
+
+    expect(r.ok).toBe(false);
+    expect(r.motivo).toBe("template_em_analise");
+    expect(r.mensagem).toContain("em análise na Meta");
+    expect(r.mensagem).not.toContain("não existe");
+    expect(r.link).toContain("tok123");
+  });
+
+  it("template REPROVADO diz o motivo da Meta e manda criar outro", async () => {
+    mock(EnviarTemplatePeloCanal).mockRejectedValueOnce(new Error("(#132001) ..."));
+    mock(StatusDoTemplateDaOsService).mockResolvedValueOnce({
+      situacao: "reprovado",
+      nome: "envio_os",
+      detalhe: "INVALID_FORMAT"
+    });
+
+    const r = await SendServiceOrderPdfService({ id: 40, companyId: COMPANY });
+
+    expect(r.motivo).toBe("template_reprovado");
+    expect(r.mensagem).toContain("INVALID_FORMAT");
+    expect(r.mensagem).toContain("Crie outro");
+  });
+
+  it("aprovado SEM cabeçalho de documento também pede outro template", async () => {
+    mock(EnviarTemplatePeloCanal).mockRejectedValueOnce(new Error("(#100) header"));
+    mock(StatusDoTemplateDaOsService).mockResolvedValueOnce({
+      situacao: "sem_documento",
+      nome: "envio_os"
+    });
+
+    const r = await SendServiceOrderPdfService({ id: 40, companyId: COMPANY });
+
+    expect(r.motivo).toBe("template_reprovado");
+    expect(r.mensagem).toContain("sem cabeçalho de documento");
+  });
+
+  it("sem resposta da Meta sobre o status, fica a frase da recusa de sempre", async () => {
+    mock(EnviarTemplatePeloCanal).mockRejectedValueOnce(new Error("A Meta recusou X"));
+
+    const r = await SendServiceOrderPdfService({ id: 40, companyId: COMPANY });
+
+    expect(r.motivo).toBe("template_recusado");
+    expect(r.mensagem).toContain("A Meta recusou X");
+    expect(r.link).toContain("tok123");
   });
 
   it("NÃO manda previewBody — o corpo é buscado na Meta pelo sender", async () => {

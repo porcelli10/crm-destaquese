@@ -188,3 +188,101 @@ export const componentesDoTemplate = ({
     body
   ];
 };
+
+/**
+ * Onde o template configurado está, do lado da Meta.
+ *
+ * Existe porque "o template não existe ou não está aprovado" — a frase que a
+ * Meta devolve no `132001` — cobre QUATRO situações que pedem coisas diferentes
+ * de quem clicou:
+ *
+ * | situação        | o que fazer                                              |
+ * |-----------------|----------------------------------------------------------|
+ * | `em_analise`    | esperar; a Meta ainda está revisando                     |
+ * | `reprovado`     | criar outro (a Meta diz por quê em `rejected_reason`)    |
+ * | `nao_existe`    | criar                                                    |
+ * | `sem_documento` | criar outro: aprovado, mas sem cabeçalho de documento    |
+ *
+ * Medido em produção em 2026-09-15: a Onteck criou o template às 07:36, tentou
+ * enviar seis vezes até as 07:54, e leu "não existe" em todas — quando o que
+ * havia era um template PENDING criado por ela mesma vinte minutos antes. E o
+ * diálogo não oferecia criar de novo (o que estava certo: já existia) sem dizer
+ * por quê. Esta função é o que separa "espere" de "conserte".
+ */
+export type SituacaoDoTemplate =
+  | "aprovado"
+  | "em_analise"
+  | "reprovado"
+  | "nao_existe"
+  | "sem_documento"
+  | "desconhecido";
+
+export interface StatusDoTemplateNaMeta {
+  situacao: SituacaoDoTemplate;
+  /** O nome conferido — a tela só mostra o status enquanto o campo bater com ele. */
+  nome: string;
+  /** O motivo da Meta na reprovação, ou o idioma em que o template existe. */
+  detalhe?: string;
+}
+
+const temCabecalhoDeDocumento = (template: any): boolean =>
+  (template?.components || []).some(
+    (c: any) =>
+      String(c?.type).toUpperCase() === "HEADER" &&
+      String(c?.format).toUpperCase() === "DOCUMENT"
+  );
+
+export const situacaoDoTemplateNaMeta = (
+  templates: any[],
+  nome: string,
+  idioma: string
+): StatusDoTemplateNaMeta => {
+  const alvo = String(nome ?? "").trim().toLowerCase();
+  const candidatos = (templates || []).filter(
+    t => String(t?.name ?? "").toLowerCase() === alvo
+  );
+
+  if (!alvo || !candidatos.length) return { situacao: "nao_existe", nome };
+
+  /*
+   * O mesmo nome pode existir em vários idiomas, cada um com o próprio status.
+   * O envio pede o idioma configurado, então é ESSE que decide — e um template
+   * que só existe em outro idioma é, para o envio, um que não existe (é
+   * literalmente o que o `132001` diz: "does not exist in pt_BR").
+   */
+  const noIdioma = candidatos.find(
+    t => String(t?.language ?? "").toLowerCase() === String(idioma ?? "").toLowerCase()
+  );
+
+  if (!noIdioma) {
+    return {
+      situacao: "nao_existe",
+      nome,
+      detalhe: `existe só em ${candidatos.map(t => t.language).join(", ")}`
+    };
+  }
+
+  const status = String(noIdioma.status ?? "").toUpperCase();
+
+  if (status === "APPROVED") {
+    return temCabecalhoDeDocumento(noIdioma)
+      ? { situacao: "aprovado", nome }
+      : { situacao: "sem_documento", nome };
+  }
+
+  // IN_APPEAL é a revisão da reprovação — para quem espera, é análise de novo.
+  if (status === "PENDING" || status === "IN_APPEAL") {
+    return { situacao: "em_analise", nome };
+  }
+
+  // REJECTED, DISABLED, PAUSED: nenhum deles sai, e nenhum vai sair sozinho.
+  const motivo = noIdioma.rejected_reason;
+  return {
+    situacao: "reprovado",
+    nome,
+    detalhe:
+      motivo && String(motivo).toUpperCase() !== "NONE"
+        ? String(motivo)
+        : status.toLowerCase()
+  };
+};

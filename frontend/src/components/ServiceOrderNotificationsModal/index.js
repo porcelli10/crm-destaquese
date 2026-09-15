@@ -57,6 +57,7 @@ const ServiceOrderNotificationsModal = ({ open, onClose }) => {
   const [variables, setVariables] = useState([]);
   const [template, setTemplate] = useState(null);
   const [variaveisDoTemplate, setVariaveisDoTemplate] = useState([]);
+  const [statusNaMeta, setStatusNaMeta] = useState(null);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
 
@@ -71,6 +72,7 @@ const ServiceOrderNotificationsModal = ({ open, onClose }) => {
       setVariables(avisos.data.variables || []);
       setTemplate(tpl.data.template || null);
       setVariaveisDoTemplate(tpl.data.variables || []);
+      setStatusNaMeta(tpl.data.statusNaMeta || null);
     } catch (err) {
       toastError(err);
     } finally {
@@ -150,6 +152,7 @@ const ServiceOrderNotificationsModal = ({ open, onClose }) => {
               <ServiceOrderTemplateSection
                 template={template}
                 variables={variaveisDoTemplate}
+                statusNaMeta={statusNaMeta}
                 onChange={setTemplate}
               />
             )}

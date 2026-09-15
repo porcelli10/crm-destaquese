@@ -22,6 +22,7 @@ import ResolverDestinoDaOsService, {
   abrirAtendimentoParaOs
 } from "./ResolverDestinoDaOsService";
 import { ShowServiceOrderTemplateService } from "./ServiceOrderTemplateSettings";
+import StatusDoTemplateDaOsService from "./StatusDoTemplateDaOsService";
 import { variaveisDoTemplate } from "./serviceOrderTemplate";
 import { linkPublicoDaOs } from "./valoresDaOs";
 import { statusLabel } from "./serviceOrderStatus";
@@ -42,7 +43,9 @@ export type MotivoDoEnvio =
   | DestinoDaOs["motivo"]
   | "janela_fechada"
   | "template_incompleto"
-  | "template_recusado";
+  | "template_recusado"
+  | "template_em_analise"
+  | "template_reprovado";
 
 export interface ResultadoDoEnvio {
   ok: boolean;
@@ -329,12 +332,51 @@ const SendServiceOrderPdfService = async ({
       `[O.S. ${serviceOrder.id}] template "${config.name}" recusado: ${err?.message}`
     );
 
+    /*
+     * "Não existe ou não está aprovado" cobre quatro situações, e duas delas
+     * pedem o OPOSTO uma da outra: esperar (em análise) e criar outro
+     * (reprovado). Medido em 2026-09-15: a Onteck criou o template às 07:36 e
+     * tentou enviar seis vezes em vinte minutos, lendo "não existe" em todas —
+     * e a tela não tinha como dizer "está na fila da Meta, espere". Uma
+     * consulta à WABA separa os casos, e ela só custa aqui, depois da recusa.
+     */
+    const status = await StatusDoTemplateDaOsService(companyId, config);
+    const link = linkPublicoDaOs(serviceOrder) || undefined;
+
+    if (status.situacao === "em_analise") {
+      return {
+        ok: false,
+        motivo: "template_em_analise",
+        mensagem:
+          `O template "${config.name}" já foi criado e está em análise na Meta — ` +
+          "costuma levar alguns minutos, às vezes horas. Assim que ela aprovar, a O.S. " +
+          "passa a sair pelo WhatsApp sozinha. Enquanto isso, mande o link abaixo.",
+        link
+      };
+    }
+
+    if (status.situacao === "reprovado" || status.situacao === "sem_documento") {
+      const porque =
+        status.situacao === "sem_documento"
+          ? "foi aprovado sem cabeçalho de documento, e por isso não consegue levar o PDF"
+          : `foi reprovado pela Meta${status.detalhe ? ` (${status.detalhe})` : ""}`;
+
+      return {
+        ok: false,
+        motivo: "template_reprovado",
+        mensagem:
+          `O template "${config.name}" ${porque}. Crie outro, com um nome diferente. ` +
+          "Enquanto isso, mande o link abaixo.",
+        link
+      };
+    }
+
     return {
       ok: false,
       motivo: "template_recusado",
       mensagem: `${err?.message ||
         "A Meta não aceitou o template."} Enquanto isso, mande o link abaixo.`,
-      link: linkPublicoDaOs(serviceOrder) || undefined
+      link
     };
   }
 

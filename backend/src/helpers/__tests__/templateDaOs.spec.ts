@@ -6,7 +6,8 @@ import {
   componentesDoTemplate,
   nomeDeTemplate,
   posicoesDoCorpo,
-  problemasDoTemplate
+  problemasDoTemplate,
+  situacaoDoTemplateNaMeta
 } from "../templateDaOs";
 
 describe("nomeDeTemplate", () => {
@@ -176,5 +177,119 @@ describe("componentesDoTemplate", () => {
     });
 
     expect(body.text).toBe("Olá");
+  });
+});
+
+describe("situacaoDoTemplateNaMeta", () => {
+  const doc = { type: "HEADER", format: "DOCUMENT" };
+  const body = { type: "BODY", text: "x" };
+
+  /*
+   * O caso real de 2026-09-15: template criado pelo próprio painel vinte
+   * minutos antes, PENDING, e a tela dizendo "não existe". A resposta certa é
+   * "espere", não "crie".
+   */
+  it("PENDING é 'em análise', não 'não existe'", () => {
+    const r = situacaoDoTemplateNaMeta(
+      [{ name: "ordem_de_servico", status: "PENDING", language: "pt_BR", components: [doc, body] }],
+      "ordem_de_servico",
+      "pt_BR"
+    );
+    expect(r.situacao).toBe("em_analise");
+    expect(r.nome).toBe("ordem_de_servico");
+  });
+
+  it("IN_APPEAL também é análise — é a revisão da reprovação", () => {
+    expect(
+      situacaoDoTemplateNaMeta(
+        [{ name: "os", status: "IN_APPEAL", language: "pt_BR", components: [doc] }],
+        "os",
+        "pt_BR"
+      ).situacao
+    ).toBe("em_analise");
+  });
+
+  it("APPROVED com cabeçalho de documento é aprovado", () => {
+    expect(
+      situacaoDoTemplateNaMeta(
+        [{ name: "os", status: "APPROVED", language: "pt_BR", components: [doc, body] }],
+        "os",
+        "pt_BR"
+      ).situacao
+    ).toBe("aprovado");
+  });
+
+  /*
+   * Aprovado não basta: sem HEADER DOCUMENT o template não consegue carregar o
+   * PDF, e o envio falharia na Meta por outro motivo, longe da causa.
+   */
+  it("APPROVED sem cabeçalho de documento é 'sem_documento'", () => {
+    expect(
+      situacaoDoTemplateNaMeta(
+        [{ name: "os", status: "APPROVED", language: "pt_BR", components: [body] }],
+        "os",
+        "pt_BR"
+      ).situacao
+    ).toBe("sem_documento");
+  });
+
+  it("REJECTED traz o motivo da Meta no detalhe", () => {
+    const r = situacaoDoTemplateNaMeta(
+      [{ name: "os", status: "REJECTED", language: "pt_BR", rejected_reason: "INVALID_FORMAT", components: [doc] }],
+      "os",
+      "pt_BR"
+    );
+    expect(r.situacao).toBe("reprovado");
+    expect(r.detalhe).toBe("INVALID_FORMAT");
+  });
+
+  it("REJECTED com rejected_reason NONE cai no status como detalhe", () => {
+    const r = situacaoDoTemplateNaMeta(
+      [{ name: "os", status: "DISABLED", language: "pt_BR", rejected_reason: "NONE", components: [doc] }],
+      "os",
+      "pt_BR"
+    );
+    expect(r.situacao).toBe("reprovado");
+    expect(r.detalhe).toBe("disabled");
+  });
+
+  it("nome que não está na lista é 'não existe'", () => {
+    expect(situacaoDoTemplateNaMeta([{ name: "outro", status: "APPROVED", language: "pt_BR" }], "os", "pt_BR").situacao).toBe("nao_existe");
+    expect(situacaoDoTemplateNaMeta([], "os", "pt_BR").situacao).toBe("nao_existe");
+    expect(situacaoDoTemplateNaMeta([], "", "pt_BR").situacao).toBe("nao_existe");
+  });
+
+  /*
+   * É literalmente o que o 132001 diz: "does not exist in pt_BR". O template em
+   * outro idioma não serve para o envio configurado, mas o detalhe diz onde ele
+   * está — para ninguém criar um terceiro.
+   */
+  it("existindo só em outro idioma, é 'não existe' e o detalhe diz o idioma", () => {
+    const r = situacaoDoTemplateNaMeta(
+      [{ name: "os", status: "APPROVED", language: "en_US", components: [doc] }],
+      "os",
+      "pt_BR"
+    );
+    expect(r.situacao).toBe("nao_existe");
+    expect(r.detalhe).toContain("en_US");
+  });
+
+  it("o mesmo nome em dois idiomas: decide o idioma configurado", () => {
+    const lista = [
+      { name: "os", status: "REJECTED", language: "en_US", components: [doc] },
+      { name: "os", status: "PENDING", language: "pt_BR", components: [doc] }
+    ];
+    expect(situacaoDoTemplateNaMeta(lista, "os", "pt_BR").situacao).toBe("em_analise");
+    expect(situacaoDoTemplateNaMeta(lista, "os", "en_US").situacao).toBe("reprovado");
+  });
+
+  it("compara o nome sem diferenciar maiúscula", () => {
+    expect(
+      situacaoDoTemplateNaMeta(
+        [{ name: "Ordem_De_Servico", status: "PENDING", language: "pt_BR" }],
+        "ordem_de_servico",
+        "pt_BR"
+      ).situacao
+    ).toBe("em_analise");
   });
 });

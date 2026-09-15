@@ -60,10 +60,15 @@ const ServiceOrderSendResult = ({ resultado, onClose }) => {
    * empresa. Mesma régua dos Avisos e da logo.
    *
    * Nos outros motivos ela seria ruído: telefone pela metade não se conserta com
-   * um template, e `template_recusado` quer dizer que já existe um.
+   * um template, e `template_em_analise` quer dizer que já existe um — na fila
+   * da Meta, esperando. Criar de novo com o mesmo nome falha.
+   *
+   * `template_reprovado` é o caso em que criar OUTRO é justamente o próximo
+   * passo, então a oferta volta.
    */
   const podeCriarTemplate =
-    resultado?.motivo === "janela_fechada" && user?.profile === "admin";
+    ["janela_fechada", "template_reprovado"].includes(resultado?.motivo) &&
+    user?.profile === "admin";
 
   const copiar = async () => {
     const deuCerto = await copiarTexto(link);

@@ -181,7 +181,8 @@ export const listOfficialTemplates = async (
     {
       headers: { Authorization: `Bearer ${whatsapp.officialAccessToken}` },
       params: {
-        fields: "name,status,language,category,components",
+        // `rejected_reason` é o que separa "espere" de "conserte" no template da O.S.
+        fields: "name,status,language,category,components,rejected_reason",
         limit: 200
       },
       timeout: 30000
