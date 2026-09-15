@@ -184,7 +184,22 @@ const SincronizarEstoqueService = async ({
    */
   const existentes = await Product.findAll({
     where: { companyId, sku: { [Op.ne]: null } as any },
-    attributes: ["id", "sku", "name", "stock", "salePrice", "costPrice", "type"]
+    /*
+     * `category` está aqui porque a chave de nome compara com ela. Sem a
+     * coluna na lista, `alvo.category` vem undefined, TODA categoria da
+     * origem "difere" e a rodada reescreve o catálogo inteiro — a simulação
+     * na Alfa acusou 2.443 atualizados para 476 nomes de fato diferentes.
+     */
+    attributes: [
+      "id",
+      "sku",
+      "name",
+      "category",
+      "stock",
+      "salePrice",
+      "costPrice",
+      "type"
+    ]
   });
 
   const porCodigo = new Map<string, Product>();

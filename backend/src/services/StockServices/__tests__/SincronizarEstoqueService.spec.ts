@@ -241,6 +241,39 @@ describe("SincronizarEstoqueService", () => {
       );
     });
 
+    /*
+     * Pego na simulação contra a produção: sem `category` na lista de
+     * atributos, `alvo.category` vem undefined, toda categoria "difere" e a
+     * rodada reescreveria os 2.443 produtos com categoria da Alfa.
+     */
+    it("carrega a categoria do banco — senão tudo pareceria mudado", async () => {
+      await SincronizarEstoqueService({
+        companyId: COMPANY,
+        origem: "nex",
+        atualizarNomes: true,
+        itens: []
+      });
+
+      const opcoes = mock(Product.findAll).mock.calls[0][0];
+      expect(opcoes.attributes).toEqual(expect.arrayContaining(["category"]));
+    });
+
+    it("categoria igual não conta como atualizado", async () => {
+      const produto = existente({ name: "X", category: "TELA" });
+      mock(Product.findAll).mockResolvedValue([produto]);
+
+      const resumo = await SincronizarEstoqueService({
+        companyId: COMPANY,
+        origem: "nex",
+        atualizarNomes: true,
+        atualizarPrecos: false,
+        itens: [externo({ codigo: "A1", nome: "X", categoria: "TELA" })]
+      });
+
+      expect(resumo.atualizados).toBe(0);
+      expect(produto.update).not.toHaveBeenCalled();
+    });
+
     it("categoria vazia na origem NÃO apaga a daqui", async () => {
       const produto = existente({ name: "X", category: "TELA" });
       mock(Product.findAll).mockResolvedValue([produto]);
