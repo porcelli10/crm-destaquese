@@ -137,6 +137,8 @@ const ATRIBUTOS = new Set([
   // "DOCK CARGA CARGA 9A=9C" — o Nex repete a palavra; sozinha ela nunca é
   // modelo.
   "CARGA",
+  // "DOCK CARGA SOLTO LG K9": o conector sem flex. Descreve a peça.
+  "SOLTO",
   "PROMOCAO",
   "PROMO",
   "OFERTA",

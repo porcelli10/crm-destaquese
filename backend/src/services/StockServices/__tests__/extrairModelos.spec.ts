@@ -201,6 +201,7 @@ describe("os nomes do Nex da Alfa", () => {
       "IPH 11 PRO"
     ]);
     expect(extrairModelos("C-C SOLTO LG K9").modelos).toEqual(["LG K9"]);
+    expect(extrairModelos("DOCK CARGA SOLTO LG K9").modelos).toEqual(["LG K9"]);
     expect(extrairModelos("C/C FLEX INFINIX HOT 11S").modelos).toEqual([
       "INFINIX HOT 11S"
     ]);
