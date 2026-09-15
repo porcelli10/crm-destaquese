@@ -29,7 +29,10 @@ beforeEach(() => {
 const whereDaBusca = (): any =>
   mock(Product.findAndCountAll).mock.calls[0][0].where;
 
-const condicoes = (): any[] => whereDaBusca()[Op.or];
+// Um bloco por palavra digitada, todos exigidos (AND); cada bloco é um OR
+// sobre as colunas.
+const blocos = (): any[] => whereDaBusca()[Op.and];
+const condicoes = (bloco = 0): any[] => blocos()[bloco][Op.or];
 
 const colunaDe = (condicao: any): string =>
   condicao.attribute.args[0].args[0].col;
@@ -45,6 +48,58 @@ describe("busca da tela de Estoque", () => {
       "barcode",
       "category"
     ]);
+  });
+
+  describe("todas as palavras, em qualquer ordem", () => {
+    /*
+     * Na Tupã há 15 produtos com "dock" no nome e "dock carga" achava ZERO,
+     * porque a tela casava a frase inteira e o cadastro é "CARCAÇA C/ DOCK
+     * DE CARGA". O lojista concluía que a peça não existia.
+     */
+    it("cada palavra vira um bloco próprio, e todos são exigidos", async () => {
+      await listProducts({ companyId: EMPRESA, searchParam: "dock carga" });
+
+      expect(blocos()).toHaveLength(2);
+      expect(procuradoEm(condicoes(0)[0])).toBe("%dock%");
+      expect(procuradoEm(condicoes(1)[0])).toBe("%carga%");
+      // e NÃO a frase inteira num bloco só
+      expect(whereDaBusca()[Op.or]).toBeUndefined();
+    });
+
+    it("cada palavra é procurada nas quatro colunas", async () => {
+      await listProducts({ companyId: EMPRESA, searchParam: "dock carga" });
+
+      expect(condicoes(1).map(colunaDe)).toEqual([
+        "name",
+        "sku",
+        "barcode",
+        "category"
+      ]);
+    });
+
+    it("vários espaços entre as palavras não viram palavra vazia", async () => {
+      await listProducts({
+        companyId: EMPRESA,
+        searchParam: "  carcaça   dock  "
+      });
+
+      expect(blocos()).toHaveLength(2);
+      expect(procuradoEm(condicoes(0)[0])).toBe("%carcaca%");
+      expect(procuradoEm(condicoes(1)[0])).toBe("%dock%");
+    });
+
+    it("convive com o filtro de abaixo do mínimo no mesmo AND", async () => {
+      await listProducts({
+        companyId: EMPRESA,
+        searchParam: "dock",
+        belowMin: true
+      });
+
+      // o bloco da palavra e as duas condições do mínimo
+      expect(blocos()).toHaveLength(3);
+      expect(condicoes(0).map(colunaDe)[0]).toBe("name");
+      expect(blocos()[1].minStock).toBeDefined();
+    });
   });
 
   describe("acento não conta, nos dois sentidos", () => {
@@ -96,7 +151,14 @@ describe("busca da tela de Estoque", () => {
     await listProducts({ companyId: EMPRESA });
 
     expect(whereDaBusca()[Op.or]).toBeUndefined();
+    expect(whereDaBusca()[Op.and]).toBeUndefined();
     expect(whereDaBusca().companyId).toBe(EMPRESA);
+  });
+
+  it("só espaço também não monta condição de texto", async () => {
+    await listProducts({ companyId: EMPRESA, searchParam: "   " });
+
+    expect(whereDaBusca()[Op.and]).toBeUndefined();
   });
 });
 

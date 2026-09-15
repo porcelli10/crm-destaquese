@@ -9553,9 +9553,16 @@ Quatro decisões que mudam o resultado prático:
    A busca da **tela de Estoque** (`listProducts`) usa o mesmo helper desde
    2026-08-17: lá quem digita é o lojista, mas o cadastro é o mesmo — buscando
    "botão" ele veria 14 dos 95 e concluiria que o resto não existe, com a busca
-   escondendo o próprio estoque dele. Ela procura também no `barcode`, e casa a
-   **frase inteira** em vez de exigir cada palavra: quem olha o próprio cadastro
-   digita como cadastrou. Só a regra de acento é compartilhada.
+   escondendo o próprio estoque dele. Ela procura também no `barcode`.
+
+   **Desde 2026-09-15 ela também exige cada palavra, em qualquer ordem.** Até
+   ali casava a **frase inteira**, com o argumento de que "quem olha o próprio
+   cadastro digita como cadastrou". Não digita: a Tupã tem 15 produtos com
+   "dock" no nome e a tela achava **zero** para "dock carga" — o cadastro é
+   "CARCAÇA C/ DOCK DE CARGA" e "DOCK DE CARGA IPHONE 11 PRO". A queixa chegou
+   como "a pesquisa não está achando dock de carga no estoque", com dez peças
+   na prateleira. A busca do agente já era assim desde o início; a tela era a
+   segunda régua, e divergia justamente onde ninguém olha.
 2. **Busca vazia é ERRO (400), não lista vazia.** Devolver `[]` faria o agente
    dizer "não temos" para uma pergunta que ele nunca chegou a fazer.
 3. **O saldo exato sai por PADRÃO** (desde 2026-08-18); `?quantidade=false`

@@ -200,26 +200,40 @@ export const listProducts = async ({
   if (onlyActive) (where as any).active = true;
   if (category) (where as any).category = category;
 
-  if (searchParam) {
+  const termos = String(searchParam || "")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+
+  if (termos.length) {
     /*
-     * Acento não conta, nos dois sentidos — a mesma regra da consulta do
-     * agente (`SearchProductsForAgentService`), pelo mesmo helper.
+     * Todas as palavras precisam bater, em qualquer ordem — a mesma régua da
+     * consulta do agente (`SearchProductsForAgentService`).
      *
-     * Aqui quem digita é o lojista, mas o cadastro é o mesmo: no catálogo da
-     * Tupã, dos 95 produtos que falam de "botão", 81 estão escritos "BOTAO" e
-     * 14 com til. Procurando "botão" ele veria 14 e concluiria que os outros
-     * não existem — a busca esconderia o próprio estoque dele.
+     * Até 2026-09-15 a tela casava a FRASE inteira, com o argumento de que
+     * quem olha o próprio cadastro digita como cadastrou. Não digita: na Tupã
+     * há 15 produtos com "dock" no nome, e "dock carga" achava ZERO — o
+     * cadastro é "CARCAÇA C/ DOCK DE CARGA" ou "DOCK DE CARGA IPHONE 11". O
+     * lojista concluía que a peça não existia, com dez delas na prateleira.
+     *
+     * Acento não conta, nos dois sentidos, pelo mesmo helper: dos 95 produtos
+     * da Tupã que falam de "botão", 81 estão escritos "BOTAO" e 14 com til.
      *
      * `Op.like` e não `Op.iLike`: o `lower` já está dentro do
      * `colunaSemAcento`, dos dois lados da comparação.
      */
-    const termo = `%${semAcento(String(searchParam).trim())}%`;
-    (where as any)[Op.or] = [
-      Sequelize.where(colunaSemAcento("name"), { [Op.like]: termo }),
-      Sequelize.where(colunaSemAcento("sku"), { [Op.like]: termo }),
-      Sequelize.where(colunaSemAcento("barcode"), { [Op.like]: termo }),
-      Sequelize.where(colunaSemAcento("category"), { [Op.like]: termo })
-    ];
+    (where as any)[Op.and] = termos.map(termo => {
+      const procurado = `%${semAcento(termo)}%`;
+
+      return {
+        [Op.or]: [
+          Sequelize.where(colunaSemAcento("name"), { [Op.like]: procurado }),
+          Sequelize.where(colunaSemAcento("sku"), { [Op.like]: procurado }),
+          Sequelize.where(colunaSemAcento("barcode"), { [Op.like]: procurado }),
+          Sequelize.where(colunaSemAcento("category"), { [Op.like]: procurado })
+        ]
+      };
+    });
   }
 
   if (belowMin) {
