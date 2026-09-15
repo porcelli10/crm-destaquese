@@ -10687,9 +10687,10 @@ passar a montar template para um canal que não aceita nenhum.
 
 O chamado chegou como *"não está aparecendo a opção para criar o template"*.
 No log, a Onteck (empresa 49) tinha criado o `ordem_de_servico` pelo painel às
-07:36 e tentado enviar a O.S. 79 **seis vezes** até as 07:54, lendo em todas:
+10:36 e tentado enviar a O.S. 79 **seis vezes** até as 10:54, lendo em todas:
 *"este modelo não existe nesta conta ou não está aprovado"*. Na Graph o
-template estava lá — **`PENDING`**, ainda às 11:08.
+template estava lá — **`PENDING`**, ainda às 11:08. (Os carimbos do log do
+backend são em horário de Brasília; o banco e o `date` da VPS são UTC.)
 
 A Meta responde **`132001`** ("does not exist in the translation") para
 template pendente, igual ao inexistente. E o diálogo de envio só oferecia
@@ -10724,11 +10725,35 @@ porque o que resolvia era **esperar**.
 
 Provado em produção no dia, contra a conta real da Onteck:
 `{"situacao":"em_analise"}`. **O que sobrou é da Meta**: o template continua
-pendente depois de 3h30 — UTILITY costuma sair em minutos. Se passar de 24h,
+pendente meia hora depois — UTILITY costuma sair em minutos. Se passar de 24h,
 vale olhar a qualidade da WABA e o exemplo do cabeçalho no Gerenciador.
 
 14 testes: 10 em `helpers/__tests__/templateDaOs.spec.ts` e 4 em
 `SendServiceOrderPdfService.spec.ts`.
+
+#### "Com a janela aberta também não envia" — e a janela tinha fechado 37 min antes (mesmo dia)
+
+A segunda queixa do mesmo chamado. O cliente da O.S. 79 tinha escrito às
+**09:59 da véspera** (`Messages.createdAt` 12:59 UTC); a primeira tentativa de
+envio foi às **10:36**. Vinte e cinco horas — a janela estava fechada por 37
+minutos, e nada na tela dizia isso: quem olha a conversa vê "ontem de manhã"
+e conclui que está dentro.
+
+O diálogo passou a escrever **quando o cliente falou por último**
+(`quandoOClienteEscreveu`, em horário de Brasília — o servidor roda em UTC e a
+hora crua faria 09:59 virar 12:59, piorando a conta), e o resultado leva
+`ultimaEntrada`. Cliente que nunca escreveu diz isso, em vez de uma data
+inventada.
+
+**E há um bloqueio atrás deste, que é da conta e não do CRM.** As três
+automações de status dessa O.S. (10:28) falharam com **131042** — a WABA da
+Onteck está **sem forma de pagamento** no Gerenciador de Negócios. Conversa
+iniciada pela empresa é cobrada, então **mesmo depois de a Meta aprovar o
+`ordem_de_servico`, o template vai ser recusado** até o responsável configurar
+o faturamento. Responder dentro das 24h continua funcionando sem isso. Ver a
+memória `template-131042-sem-pagamento`.
+
+3 testes a mais em `SendServiceOrderPdfService.spec.ts`.
 
 ---
 

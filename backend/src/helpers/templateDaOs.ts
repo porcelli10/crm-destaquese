@@ -203,8 +203,8 @@ export const componentesDoTemplate = ({
  * | `nao_existe`    | criar                                                    |
  * | `sem_documento` | criar outro: aprovado, mas sem cabeçalho de documento    |
  *
- * Medido em produção em 2026-09-15: a Onteck criou o template às 07:36, tentou
- * enviar seis vezes até as 07:54, e leu "não existe" em todas — quando o que
+ * Medido em produção em 2026-09-15: a Onteck criou o template às 10:36, tentou
+ * enviar seis vezes até as 10:54, e leu "não existe" em todas — quando o que
  * havia era um template PENDING criado por ela mesma vinte minutos antes. E o
  * diálogo não oferecia criar de novo (o que estava certo: já existia) sem dizer
  * por quê. Esta função é o que separa "espere" de "conserte".

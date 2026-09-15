@@ -372,7 +372,7 @@ const SendServiceOrderPdfService = async ({
     /*
      * "Não existe ou não está aprovado" cobre quatro situações, e duas delas
      * pedem o OPOSTO uma da outra: esperar (em análise) e criar outro
-     * (reprovado). Medido em 2026-09-15: a Onteck criou o template às 07:36 e
+     * (reprovado). Medido em 2026-09-15: a Onteck criou o template às 10:36 e
      * tentou enviar seis vezes em vinte minutos, lendo "não existe" em todas —
      * e a tela não tinha como dizer "está na fila da Meta, espere". Uma
      * consulta à WABA separa os casos, e ela só custa aqui, depois da recusa.
