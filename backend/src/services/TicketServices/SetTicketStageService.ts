@@ -9,6 +9,7 @@ import SetTicketKanbanColumnService from "./SetTicketKanbanColumnService";
 import RunEnterAutomationsService from "../KanbanAutomationServices/RunEnterAutomationsService";
 import RegistrarEventoDoTicketService from "../TicketEventServices/RegistrarEventoDoTicketService";
 import { retomarAgenteAoSairDaColuna } from "./AgenteTravadoPelaColunaService";
+import { raiaDoFunil } from "../PipelineServices/ResolverPipelineService";
 
 interface Request {
   ticketId: number | string;
@@ -132,7 +133,14 @@ const SetTicketStageService = async ({
 
     await EmitTicketUpdate(ticket.id, companyId);
 
-    dispararAutomacoes({ ticketId: ticket.id, companyId, sourceTagId, actionUserId });
+    dispararAutomacoes({
+      ticketId: ticket.id,
+      companyId,
+      sourceTagId,
+      actionUserId,
+      // Entrou na raia "Em aberto": ela tem automações próprias, por funil.
+      raia: await raiaDoFunil(companyId, ticket.pipelineId)
+    });
 
     return { tagId: null, tagName: null, moved: true };
   }
@@ -156,7 +164,9 @@ const SetTicketStageService = async ({
       companyId,
       tagId: destino.id,
       sourceTagId,
-      actionUserId
+      actionUserId,
+      // Veio da raia (sem coluna): é a saída DELA que dispara.
+      raia: sourceTagId ? null : await raiaDoFunil(companyId, ticket.pipelineId)
     });
   }
 
@@ -172,7 +182,8 @@ const dispararAutomacoes = ({
   companyId,
   tagId,
   sourceTagId,
-  actionUserId = null
+  actionUserId = null,
+  raia = null
 }: {
   ticketId: number;
   companyId: number;
@@ -180,7 +191,36 @@ const dispararAutomacoes = ({
   sourceTagId: number | null;
   /** Quem arrastou. Só o aviso de painel usa, para não avisar quem clicou. */
   actionUserId?: number | null;
+  /**
+   * A raia "Em aberto" do funil do card, quando ela é uma das pontas: o
+   * DESTINO (sem `tagId`) ou a ORIGEM (sem `sourceTagId`). A raia não é
+   * etiqueta e as automações dela vivem com `tagId` nulo, por funil.
+   */
+  raia?: { pipelineId: number; nome: string } | null;
 }): void => {
+  if (!tagId && raia) {
+    RunEnterAutomationsService({
+      ticketId,
+      tagId: null,
+      pipelineId: raia.pipelineId,
+      nomeDaRaia: raia.nome,
+      companyId,
+      event: "on_enter",
+      actionUserId
+    });
+  }
+  if (tagId && !sourceTagId && raia) {
+    RunEnterAutomationsService({
+      ticketId,
+      tagId: null,
+      pipelineId: raia.pipelineId,
+      nomeDaRaia: raia.nome,
+      companyId,
+      event: "on_leave",
+      actionUserId
+    });
+  }
+
   if (tagId) {
     RunEnterAutomationsService({
       ticketId,

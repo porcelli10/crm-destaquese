@@ -114,3 +114,28 @@ export const pipelineDaConexao = async (
   const padrao = await pipelinePadrao(companyId);
   return padrao?.id ?? null;
 };
+
+/** O que a tela escreve na raia quando o funil não a renomeou. */
+export const NOME_PADRAO_DA_RAIA = "Em aberto";
+
+/**
+ * A raia "Em aberto" do funil de um card: qual funil, e como ela se chama.
+ *
+ * Existe para as automações da raia (`KanbanAutomations` com `tagId` nulo):
+ * elas são POR FUNIL, e o card sem carimbo está no padrão da empresa — a
+ * mesma régua de `pipelineDoTicket`. O nome vai para o aviso de painel e
+ * para o registro de execução, que não têm Tag de onde tirá-lo.
+ */
+export const raiaDoFunil = async (
+  companyId: number,
+  pipelineIdDoTicket: number | null | undefined
+): Promise<{ pipelineId: number; nome: string } | null> => {
+  const id = await pipelineDoTicket(companyId, pipelineIdDoTicket);
+  if (!id) return null;
+  const funil = await Pipeline.findOne({
+    where: { id, companyId },
+    attributes: ["id", "defaultLaneName"]
+  });
+  if (!funil) return null;
+  return { pipelineId: funil.id, nome: funil.defaultLaneName || NOME_PADRAO_DA_RAIA };
+};

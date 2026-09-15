@@ -40,7 +40,8 @@ jest.mock("../../KanbanAutomationServices/RunEnterAutomationsService", () => ({
 }));
 jest.mock("../../PipelineServices/ResolverPipelineService", () => ({
   __esModule: true,
-  pipelineDaConexao: jest.fn()
+  pipelineDaConexao: jest.fn(),
+  raiaDoFunil: jest.fn()
 }));
 jest.mock("../../../utils/logger", () => ({
   logger: { warn: jest.fn(), info: jest.fn(), error: jest.fn(), debug: jest.fn() }
@@ -57,7 +58,7 @@ import SetTicketStageService from "../SetTicketStageService";
 import SetTicketCustomFieldsService from "../SetTicketCustomFieldsService";
 import EmitTicketUpdate from "../EmitTicketUpdate";
 import RunEnterAutomationsService from "../../KanbanAutomationServices/RunEnterAutomationsService";
-import { pipelineDaConexao } from "../../PipelineServices/ResolverPipelineService";
+import { pipelineDaConexao, raiaDoFunil } from "../../PipelineServices/ResolverPipelineService";
 
 const m = (fn: unknown) => fn as jest.Mock;
 
@@ -90,6 +91,7 @@ beforeEach(() => {
   m(SetTicketKanbanColumnService).mockResolvedValue({ moved: true });
   m(SetTicketStageService).mockResolvedValue({ tagId: null, tagName: null, moved: true });
   m(pipelineDaConexao).mockResolvedValue(7);
+  m(raiaDoFunil).mockResolvedValue({ pipelineId: 7, nome: "Em aberto" });
 });
 
 describe("CriarCardNoKanbanService", () => {
@@ -360,6 +362,31 @@ describe("CriarCardNoKanbanService", () => {
       m(Tag.findOne).mockResolvedValue(null);
       const e = await CriarCardNoKanbanService({ whatsappId: 33, number: "5592994013297", tagId: 0 as any, column: "Fechado" }).catch(x => x);
       expect(e.statusCode).toBe(404);
+    });
+  });
+
+  describe("automações da raia Em aberto", () => {
+    it("card NOVO sem coluna dispara o on_enter da RAIA do funil, com o nome dela", async () => {
+      const t = ticketNovo();
+      m(Ticket.create).mockResolvedValue(t);
+      m(raiaDoFunil).mockResolvedValue({ pipelineId: 7, nome: "Leads novos" });
+
+      await CriarCardNoKanbanService({ whatsappId: 33, number: "5592994013297" });
+
+      expect(m(RunEnterAutomationsService).mock.calls[0][0]).toEqual({
+        ticketId: 9001,
+        tagId: null,
+        pipelineId: 7,
+        nomeDaRaia: "Leads novos",
+        companyId: 21,
+        event: "on_enter"
+      });
+    });
+
+    it("card que JÁ existia e ficou sem coluna NÃO dispara daqui (o SetTicketStageService já disparou)", async () => {
+      m(Ticket.findOne).mockResolvedValue({ id: 77, uuid: "x", pipelineId: 7, update: jest.fn() });
+      await CriarCardNoKanbanService({ whatsappId: 33, number: "5592994013297", column: "Em aberto" });
+      expect(RunEnterAutomationsService).not.toHaveBeenCalled();
     });
   });
 });

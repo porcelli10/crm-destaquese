@@ -10,7 +10,8 @@ import {
   BelongsTo,
   HasMany,
   Default,
-  AllowNull
+  AllowNull,
+  DataType
 } from "sequelize-typescript";
 import Company from "./Company";
 import Tag from "./Tag";
@@ -51,6 +52,19 @@ class Pipeline extends Model<Pipeline> {
 
   @BelongsTo(() => Tag)
   closedTag: Tag;
+
+  /**
+   * A raia "Em aberto" deste funil, com nome e cor próprios. NULO = o padrão
+   * da tela. Ela continua não sendo etiqueta (`tagId` nulo em toda parte);
+   * ver a migration `20260915200000-raia-padrao-editavel`.
+   */
+  @AllowNull
+  @Column(DataType.STRING)
+  defaultLaneName: string | null;
+
+  @AllowNull
+  @Column(DataType.STRING)
+  defaultLaneColor: string | null;
 
   @ForeignKey(() => Company)
   @Column

@@ -1,16 +1,28 @@
 import { Request, Response } from "express";
 import AppError from "../errors/AppError";
 import KanbanAutomation from "../models/KanbanAutomation";
+import Pipeline from "../models/Pipeline";
 import RunEnterAutomationsService from "../services/KanbanAutomationServices/RunEnterAutomationsService";
 import ListAutomationRunsService from "../services/KanbanAutomationServices/ListAutomationRunsService";
 
-// GET /kanban-automations?tagId=
+// GET /kanban-automations?tagId=        — as de uma coluna
+// GET /kanban-automations?raia=1&pipelineId=  — as da raia "Em aberto" do funil
+// GET /kanban-automations               — todas (o quadro conta por coluna)
 export const index = async (req: Request, res: Response): Promise<Response> => {
   const { companyId } = req.user;
-  const { tagId } = req.query as { tagId?: string };
+  const { tagId, raia, pipelineId } = req.query as {
+    tagId?: string;
+    raia?: string;
+    pipelineId?: string;
+  };
 
   const where: any = { companyId };
-  if (tagId) where.tagId = Number(tagId);
+  if (raia) {
+    where.tagId = null;
+    where.pipelineId = Number(pipelineId) || null;
+  } else if (tagId) {
+    where.tagId = Number(tagId);
+  }
 
   const automations = await KanbanAutomation.findAll({
     where,
@@ -28,6 +40,7 @@ export const store = async (req: Request, res: Response): Promise<Response> => {
   const { companyId } = req.user;
   const {
     tagId,
+    pipelineId,
     name,
     description,
     triggers,
@@ -40,8 +53,22 @@ export const store = async (req: Request, res: Response): Promise<Response> => {
     config
   } = req.body;
 
+  /*
+   * Sem `tagId` a automação é da RAIA "Em aberto", e aí o funil é obrigatório
+   * — e conferido contra a empresa, senão um id solto penduraria a automação
+   * na raia do funil de outro cliente do CRM.
+   */
+  let raiaDoFunil: number | null = null;
   if (!tagId) {
-    throw new AppError("tagId é obrigatório", 400);
+    if (!pipelineId) {
+      throw new AppError("Informe tagId (coluna) ou pipelineId (raia Em aberto)", 400);
+    }
+    const funil = await Pipeline.findOne({
+      where: { id: Number(pipelineId), companyId },
+      attributes: ["id"]
+    });
+    if (!funil) throw new AppError("Funil não encontrado", 404);
+    raiaDoFunil = funil.id;
   }
 
   // Aceita o schema novo (triggers/actions) ou o legado (trigger/action).
@@ -55,7 +82,8 @@ export const store = async (req: Request, res: Response): Promise<Response> => {
 
   const automation = await KanbanAutomation.create({
     companyId,
-    tagId,
+    tagId: tagId || null,
+    pipelineId: raiaDoFunil,
     name: name || null,
     description: description || null,
     triggers: asJson(triggers) || null,

@@ -34,17 +34,26 @@ const describe = (a, tags) => {
   return "Automação";
 };
 
-const KanbanAutomationsPanel = ({ tagId, tags = [] }) => {
+/**
+ * `tagId` é a coluna. `raia` é o id do FUNIL cuja raia "Em aberto" se está
+ * configurando — a raia não é etiqueta, e as automações dela vivem com
+ * `tagId` nulo e `pipelineId` preenchido.
+ */
+const KanbanAutomationsPanel = ({ tagId, raia = null, tags = [] }) => {
   const [automations, setAutomations] = useState([]);
   const [loading, setLoading] = useState(false);
   const [builderOpen, setBuilderOpen] = useState(false);
   const [editing, setEditing] = useState(null);
 
   const fetchAutomations = async () => {
-    if (!tagId) return;
+    if (!tagId && !raia) return;
     setLoading(true);
     try {
-      const { data } = await api.get(`/kanban-automations?tagId=${tagId}`);
+      const { data } = await api.get(
+        raia
+          ? `/kanban-automations?raia=1&pipelineId=${raia}`
+          : `/kanban-automations?tagId=${tagId}`
+      );
       setAutomations(data || []);
     } catch (err) {
       toastError(err);
@@ -56,7 +65,7 @@ const KanbanAutomationsPanel = ({ tagId, tags = [] }) => {
   useEffect(() => {
     fetchAutomations();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tagId]);
+  }, [tagId, raia]);
 
   const handleDelete = async (id) => {
     try {
@@ -140,6 +149,7 @@ const KanbanAutomationsPanel = ({ tagId, tags = [] }) => {
         open={builderOpen}
         onClose={() => setBuilderOpen(false)}
         tagId={tagId}
+        raia={raia}
         tags={tags}
         automation={editing}
         onSaved={() => {

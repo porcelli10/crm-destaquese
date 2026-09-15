@@ -104,8 +104,10 @@ const ListAutomationRunsService = async ({
 
   const where: any = { companyId };
 
-  const coluna = inteiro(tagId);
-  if (coluna) where.tagId = coluna;
+  // "raia" = as execuções da raia "Em aberto": registradas com tagId NULO.
+  const coluna = tagId === "raia" ? null : inteiro(tagId);
+  if (tagId === "raia") where.tagId = null;
+  else if (coluna) where.tagId = coluna;
 
   const automacao = inteiro(automationId);
   if (automacao) where.automationId = automacao;

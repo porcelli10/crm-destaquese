@@ -10,6 +10,9 @@ interface Request {
   position?: number;
   /** `null` desliga o fechamento automático por valor neste funil. */
   closedTagId?: number | null;
+  /** Nome e cor da raia "Em aberto" deste funil; vazio/`null` volta ao padrão. */
+  defaultLaneName?: string | null;
+  defaultLaneColor?: string | null;
 }
 
 /**
@@ -25,7 +28,9 @@ const UpdatePipelineService = async ({
   companyId,
   name,
   position,
-  closedTagId
+  closedTagId,
+  defaultLaneName,
+  defaultLaneColor
 }: Request): Promise<Pipeline> => {
   const pipeline = await Pipeline.findOne({ where: { id, companyId } });
   if (!pipeline) throw new AppError("ERR_PIPELINE_NOT_FOUND", 404);
@@ -49,6 +54,25 @@ const UpdatePipelineService = async ({
       throw new AppError("ERR_PIPELINE_INVALID_POSITION");
     }
     dados.position = n;
+  }
+
+  /*
+   * A raia "Em aberto". Vazio volta ao padrão da tela — é como se "desliga" o
+   * nome próprio sem apagar o funil. O nome tem teto porque é o título de uma
+   * coluna de 270px; a cor é conferida como hex, senão um "roxo" digitado
+   * viraria borda invisível no cabeçalho, sem erro em lugar nenhum.
+   */
+  if (defaultLaneName !== undefined) {
+    const nome = (defaultLaneName || "").trim();
+    if (nome.length > 40) throw new AppError("O nome da raia é longo demais (máx. 40).", 400);
+    dados.defaultLaneName = nome || null;
+  }
+  if (defaultLaneColor !== undefined) {
+    const cor = (defaultLaneColor || "").trim();
+    if (cor && !/^#[0-9a-fA-F]{6}$/.test(cor)) {
+      throw new AppError("Cor inválida: use o formato #RRGGBB.", 400);
+    }
+    dados.defaultLaneColor = cor || null;
   }
 
   if (closedTagId !== undefined) {

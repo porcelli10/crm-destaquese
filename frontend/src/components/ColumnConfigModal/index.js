@@ -33,6 +33,11 @@ const ColumnConfigModal = ({ open, onClose, tag, tags = [], onChanged }) => {
     }
   }, [open, tag]);
 
+  /*
+   * A raia "Em aberto" (`tag.raia`) não é etiqueta: nome e cor moram no
+   * FUNIL (`Pipelines.defaultLaneName/Color`). Ela não se exclui — é onde
+   * fica o card sem coluna — e não tem a trava do agente, que é por etiqueta.
+   */
   const handleSaveGeneral = async () => {
     if (!name.trim()) {
       toast.warn("Informe o nome da coluna.");
@@ -40,12 +45,19 @@ const ColumnConfigModal = ({ open, onClose, tag, tags = [], onChanged }) => {
     }
     setSaving(true);
     try {
-      await api.put(`/tags/${tag.id}`, {
-        name: name.trim(),
-        color,
-        kanban: 1,
-        manterAgentePausado,
-      });
+      if (tag.raia) {
+        await api.put(`/pipelines/${tag.pipelineId}`, {
+          defaultLaneName: name.trim(),
+          defaultLaneColor: color,
+        });
+      } else {
+        await api.put(`/tags/${tag.id}`, {
+          name: name.trim(),
+          color,
+          kanban: 1,
+          manterAgentePausado,
+        });
+      }
       toast.success("Coluna atualizada!");
       if (onChanged) onChanged();
       onClose();
@@ -72,7 +84,9 @@ const ColumnConfigModal = ({ open, onClose, tag, tags = [], onChanged }) => {
 
   return (
     <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth>
-      <DialogTitle>Configurações da Coluna</DialogTitle>
+      <DialogTitle>
+        {tag.raia ? "Configurações da raia \"Em aberto\"" : "Configurações da Coluna"}
+      </DialogTitle>
       <Tabs
         value={tabIndex}
         onChange={(e, v) => setTabIndex(v)}
@@ -105,6 +119,16 @@ const ColumnConfigModal = ({ open, onClose, tag, tags = [], onChanged }) => {
               margin="dense"
               style={{ width: 100 }}
             />
+            {tag.raia && (
+              <Typography variant="body2" color="textSecondary" style={{ marginTop: 8 }}>
+                É a raia onde fica todo card que não está em coluna nenhuma —
+                por isso não se exclui. Nome e cor valem só neste funil. As
+                automações "ao entrar" disparam quando um card é mandado para
+                cá ou quando um card novo nasce no quadro pela API.
+              </Typography>
+            )}
+            {!tag.raia && (
+            <>
             <div style={{ marginTop: 16 }}>
               <FormControlLabel
                 control={
@@ -158,11 +182,17 @@ const ColumnConfigModal = ({ open, onClose, tag, tags = [], onChanged }) => {
                 Excluir coluna
               </Button>
             </div>
+            </>
+            )}
           </div>
         )}
 
         {tabIndex === 1 && (
-          <KanbanAutomationsPanel tagId={tag.id} tags={tags} />
+          <KanbanAutomationsPanel
+            tagId={tag.raia ? null : tag.id}
+            raia={tag.raia ? tag.pipelineId : null}
+            tags={tags}
+          />
         )}
 
         {tabIndex === 2 && (

@@ -12,6 +12,7 @@ import {
   Default
 } from "sequelize-typescript";
 import Company from "./Company";
+import Pipeline from "./Pipeline";
 import Tag from "./Tag";
 
 @Table({ tableName: "KanbanAutomations" })
@@ -28,13 +29,21 @@ class KanbanAutomation extends Model<KanbanAutomation> {
   @BelongsTo(() => Company)
   company: Company;
 
-  // Coluna do Kanban à qual a automação pertence.
+  // Coluna do Kanban à qual a automação pertence. NULO = a raia "Em aberto"
+  // do funil em `pipelineId` (a raia não é etiqueta).
   @ForeignKey(() => Tag)
   @Column
-  tagId: number;
+  tagId: number | null;
 
   @BelongsTo(() => Tag)
   tag: Tag;
+
+  @ForeignKey(() => Pipeline)
+  @Column
+  pipelineId: number | null;
+
+  @BelongsTo(() => Pipeline)
+  pipeline: Pipeline;
 
   @Column
   name: string;

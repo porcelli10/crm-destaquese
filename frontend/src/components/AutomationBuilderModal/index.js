@@ -62,6 +62,7 @@ const AutomationBuilderModal = ({
   open,
   onClose,
   tagId,
+  raia = null,
   tags = [],
   automation,
   onSaved,
@@ -215,7 +216,10 @@ const AutomationBuilderModal = ({
     }
     setSaving(true);
     const payload = {
-      tagId,
+      // Sem coluna a automação é da RAIA "Em aberto" do funil: tagId nulo e o
+      // funil dito com todas as letras (o servidor exige um dos dois).
+      tagId: raia ? null : tagId,
+      ...(raia ? { pipelineId: raia } : {}),
       name: name.trim(),
       description: description.trim(),
       active,

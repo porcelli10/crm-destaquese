@@ -38,13 +38,16 @@ export const update = async (
   somenteAdmin(req);
   const { companyId } = req.user;
   const { pipelineId } = req.params;
-  const { name, position, closedTagId } = req.body;
+  const { name, position, closedTagId, defaultLaneName, defaultLaneColor } =
+    req.body;
 
   const pipeline = await UpdatePipelineService({
     id: Number(pipelineId),
     companyId,
     name,
     position,
+    defaultLaneName,
+    defaultLaneColor,
     // `undefined` não mexe no campo; `null` desliga o fechamento por valor. Os
     // dois precisam ser distinguíveis, senão não haveria como desligar.
     closedTagId: closedTagId === undefined ? undefined : closedTagId

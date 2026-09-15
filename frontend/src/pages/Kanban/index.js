@@ -834,12 +834,36 @@ const Kanban = () => {
     }
   };
 
+  /*
+   * A raia "Em aberto" do funil que está na tela. Ela não é etiqueta — é onde
+   * fica o card sem coluna —, mas desde 2026-09-15 cada funil pode dar-lhe
+   * nome, cor e automações (`Pipelines.defaultLaneName/Color`, e
+   * `KanbanAutomations` com `tagId` nulo + `pipelineId`).
+   */
+  const pipelineAtual =
+    pipelines.find((p) => p.id === (pipelineId || pipelines[0]?.id)) || null;
+  const raia = {
+    pipelineId: pipelineAtual?.id ?? null,
+    nome: pipelineAtual?.defaultLaneName || i18n.t("kanban.open"),
+    cor: pipelineAtual?.defaultLaneColor || null,
+  };
+  // O cabeçalho é criado uma vez (useMemo com []); a ref é o que lhe dá o
+  // funil de AGORA, para achar as automações da raia certa.
+  const raiaRef = useRef(raia);
+  raiaRef.current = raia;
+  const chaveDaRaia = (pid) => `raia:${pid}`;
+
   // header customizado da coluna precisa sempre do handler mais recente
   const openColumnMenuRef = useRef(() => {});
   abrirExecucoesRef.current = (lane) =>
-    setExecucoesDaColuna({ id: String(lane.id), name: lane.title });
+    setExecucoesDaColuna(
+      lane.id === "lane0"
+        ? // "raia" é o que o servidor lê como "execuções com tagId nulo"
+          { id: "raia", chave: chaveDaRaia(raiaRef.current.pipelineId), name: lane.title }
+        : { id: String(lane.id), name: lane.title }
+    );
   openColumnMenuRef.current = (event, lane) => {
-    if (!lane || lane.id === "lane0") return;
+    if (!lane) return;
     setColMenuAnchor(event.currentTarget);
     setColMenuLane({ id: lane.id, name: lane.title });
   };
@@ -847,6 +871,18 @@ const Kanban = () => {
   const findTag = (id) => tags.find((t) => String(t.id) === String(id));
 
   const handleEditColumn = () => {
+    if (colMenuLane.id === "lane0") {
+      setColumnConfigTag({
+        id: "lane0",
+        raia: true,
+        pipelineId: raia.pipelineId,
+        name: raia.nome,
+        color: raia.cor || "#682EE3",
+      });
+      setColumnConfigOpen(true);
+      setColMenuAnchor(null);
+      return;
+    }
     const tag = findTag(colMenuLane.id);
     if (tag) {
       /*
@@ -888,10 +924,12 @@ const Kanban = () => {
   const handleDownloadCsv = () => {
     const tag = findTag(colMenuLane.id);
     setColMenuAnchor(null);
-    if (!tag) return;
-    const rows = tickets.filter((t) =>
-      (t.tags || []).some((x) => x.id === tag.id)
-    );
+    if (!tag && colMenuLane.id !== "lane0") return;
+    const kanbanTagIds = tags.map((t) => t.id);
+    const rows = tag
+      ? tickets.filter((t) => (t.tags || []).some((x) => x.id === tag.id))
+      : // a raia: quem não está em coluna nenhuma
+        tickets.filter((t) => !(t.tags || []).some((x) => kanbanTagIds.includes(x.id)));
     const header = ["Nome", "Numero", "Valor", "Responsavel", "Fila", "Atualizado"];
     const escape = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
     const lines = rows.map((t) =>
@@ -1004,6 +1042,8 @@ const Kanban = () => {
       const idsDaColuna = (ticketsPorColuna.current[props.id] || []).map(
         (t) => t.id
       );
+      const chaveDoCabecalho =
+        props.id === "lane0" ? chaveDaRaia(raiaRef.current.pipelineId) : props.id;
       return (
         <div style={{ padding: "4px 2px 8px" }}>
           <div
@@ -1017,10 +1057,10 @@ const Kanban = () => {
             <span style={{ fontWeight: 700 }}>{props.title}</span>
             {/* O raio so aparece onde HA automacao: numa coluna sem
                 nenhuma ele seria um botao que abre uma lista sempre vazia. */}
-            {(automacoesPorColunaRef.current[props.id] || []).length > 0 && (
+            {(automacoesPorColunaRef.current[chaveDoCabecalho] || []).length > 0 && (
               <Tooltip
                 title={`${
-                  automacoesPorColunaRef.current[props.id].length
+                  automacoesPorColunaRef.current[chaveDoCabecalho].length
                 } automação(ões) neste passo`}
               >
                 <IconButton
@@ -1033,16 +1073,14 @@ const Kanban = () => {
                 </IconButton>
               </Tooltip>
             )}
-            {props.id !== "lane0" && (
-              <IconButton
-                size="small"
-                style={{ color: "inherit", padding: 2 }}
-                title="Opções da coluna"
-                onClick={(e) => openColumnMenuRef.current(e, props)}
-              >
-                <MoreVertIcon fontSize="small" />
-              </IconButton>
-            )}
+            <IconButton
+              size="small"
+              style={{ color: "inherit", padding: 2 }}
+              title="Opções da coluna"
+              onClick={(e) => openColumnMenuRef.current(e, props)}
+            >
+              <MoreVertIcon fontSize="small" />
+            </IconButton>
           </div>
           <div style={{ fontSize: "0.78rem", opacity: 0.75 }}>
             Total: {formatBRL(meta.total)}
@@ -1094,7 +1132,8 @@ const Kanban = () => {
         (data || [])
           .filter((a) => a.active)
           .forEach((a) => {
-            const k = String(a.tagId);
+            // Automação sem coluna é da raia "Em aberto" daquele funil.
+            const k = a.tagId ? String(a.tagId) : chaveDaRaia(a.pipelineId);
             if (!porColuna[k]) porColuna[k] = [];
             porColuna[k].push({ id: a.id, name: a.name });
           });
@@ -1606,13 +1645,13 @@ const Kanban = () => {
     const lanes = [
       {
         id: "lane0",
-        title: i18n.t("kanban.open"),
+        title: raia.nome,
         label: filteredTickets.length.toString(),
         cards: filteredTickets.slice(0, CARDS_POR_PAGINA).map(buildCard),
         currentPage: 1,
         style: {
           backgroundColor: tom.coluna,
-          borderTop: `3px solid ${tom.valor}`,
+          borderTop: `3px solid ${raia.cor || tom.valor}`,
           color: tom.texto,
           // Altura em pixels, medida — ver comentário em `alturaColuna`.
           ...(alturaColuna ? { height: alturaColuna, maxHeight: alturaColuna } : {}),
@@ -1691,8 +1730,9 @@ const Kanban = () => {
     // `alturaColuna` entra aqui porque ela é medida DEPOIS do primeiro render:
     // sem essa dependência as colunas ficariam com a altura 0 do estado inicial
     // e nunca seriam remontadas com o valor real.
+    // `pipelines` porque o nome e a cor da raia saem do funil.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tags, tickets, cardFields, buscaAplicada, alturaColuna]);
+  }, [tags, tickets, cardFields, buscaAplicada, alturaColuna, pipelines]);
 
   // ATENÇÃO react-trello chama onCardMoveAcrossLanes(fromLaneId, toLaneId, cardId).
   // Portanto os nomes abaixo estão "trocados" em relação ao real:
@@ -2077,7 +2117,9 @@ const Kanban = () => {
       >
         <MenuItem onClick={handleEditColumn}>Editar coluna</MenuItem>
         <MenuItem onClick={handleDownloadCsv}>Baixar CSV</MenuItem>
-        <MenuItem onClick={handleDuplicateColumn}>Duplicar coluna</MenuItem>
+        {colMenuLane.id !== "lane0" && (
+          <MenuItem onClick={handleDuplicateColumn}>Duplicar coluna</MenuItem>
+        )}
       </Menu>
 
       {/* Conversa com o lead, sem sair do quadro */}
@@ -2094,7 +2136,7 @@ const Kanban = () => {
         coluna={execucoesDaColuna}
         automacoes={
           execucoesDaColuna
-            ? automacoesPorColuna[execucoesDaColuna.id] || []
+            ? automacoesPorColuna[execucoesDaColuna.chave || execucoesDaColuna.id] || []
             : []
         }
         onClose={() => setExecucoesDaColuna(null)}
@@ -2137,7 +2179,10 @@ const Kanban = () => {
         onClose={() => setColumnConfigOpen(false)}
         tag={columnConfigTag}
         tags={tags}
-        onChanged={() => fetchTags()}
+        onChanged={() => {
+          fetchTags();
+          if (columnConfigTag?.raia) fetchPipelines();
+        }}
       />
 
       {/* Modal: Detalhes do card */}

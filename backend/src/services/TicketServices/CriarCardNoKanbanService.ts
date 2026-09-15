@@ -10,7 +10,7 @@ import SetTicketStageService from "./SetTicketStageService";
 import SetTicketCustomFieldsService from "./SetTicketCustomFieldsService";
 import EmitTicketUpdate from "./EmitTicketUpdate";
 import RunEnterAutomationsService from "../KanbanAutomationServices/RunEnterAutomationsService";
-import { pipelineDaConexao } from "../PipelineServices/ResolverPipelineService";
+import { pipelineDaConexao, raiaDoFunil } from "../PipelineServices/ResolverPipelineService";
 import { numeroDeDestino } from "../../helpers/numeroDeDestinoDoTemplate";
 import { brazilianNumberVariants } from "../../helpers/numeroBrasileiro";
 import { ehRaiaPadraoDoKanban } from "../../helpers/raiaPadraoDoKanban";
@@ -314,6 +314,24 @@ const CriarCardNoKanbanService = async ({
       companyId,
       event: "on_enter"
     });
+  } else if (!coluna && !jaExistia) {
+    /*
+     * Card NOVO nascendo na raia "Em aberto": é a entrada dele no funil, e a
+     * raia tem automações próprias desde 2026-09-15 ("lead do site chegou →
+     * template de boas-vindas"). Card que já existia e foi mandado para a
+     * raia passou pelo SetTicketStageService, que já disparou.
+     */
+    const raia = await raiaDoFunil(companyId, ticket.pipelineId);
+    if (raia) {
+      RunEnterAutomationsService({
+        ticketId: ticket.id,
+        tagId: null,
+        pipelineId: raia.pipelineId,
+        nomeDaRaia: raia.nome,
+        companyId,
+        event: "on_enter"
+      });
+    }
   }
 
   return {

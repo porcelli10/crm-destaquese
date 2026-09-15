@@ -55,7 +55,12 @@ export const resolveActionsForEvent = (
 
 interface Request {
   ticketId: number;
-  tagId: number;
+  /** NULO = a raia "Em aberto" do funil em `pipelineId` (a raia não é etiqueta). */
+  tagId: number | null;
+  /** Obrigatório quando `tagId` é nulo: de qual funil é a raia. */
+  pipelineId?: number | null;
+  /** O nome da raia, para o aviso de painel — a raia não tem Tag para incluir. */
+  nomeDaRaia?: string | null;
   companyId: number;
   /** "on_enter" (padrão) | "on_leave" */
   event?: string;
@@ -77,10 +82,19 @@ interface Request {
 const RunEnterAutomationsService = async ({
   ticketId,
   tagId,
+  pipelineId = null,
+  nomeDaRaia = null,
   companyId,
   event = "on_enter",
   actionUserId = null
 }: Request): Promise<void> => {
+  /*
+   * A raia sem funil não existe: `tagId` nulo sem `pipelineId` casaria com as
+   * automações de raia de TODOS os funis da empresa, e o card de um quadro
+   * receberia o template configurado no outro.
+   */
+  if (tagId === null && !pipelineId) return;
+
   /*
    * O include da coluna existe para o aviso de painel, que escreve "Card
    * entrou em Varejo" quando a automação não traz texto próprio. O nome
@@ -88,8 +102,11 @@ const RunEnterAutomationsService = async ({
    * automação se chama como a coluna por coincidência, não por regra.
    */
   const automations = await KanbanAutomation.findAll({
-    where: { companyId, tagId, active: true },
-    include: [{ model: Tag, attributes: ["id", "name"] }]
+    where:
+      tagId === null
+        ? { companyId, tagId: null, pipelineId, active: true }
+        : { companyId, tagId, active: true },
+    include: [{ model: Tag, attributes: ["id", "name"], required: false }]
   });
   if (!automations.length) return;
 
@@ -99,7 +116,7 @@ const RunEnterAutomationsService = async ({
     try {
       await ExecuteAutomationActionsService(actions, ticketId, companyId, {
         automacao: auto.name,
-        coluna: (auto as any).tag?.name ?? null,
+        coluna: (auto as any).tag?.name ?? nomeDaRaia ?? null,
         actionUserId,
         // Para o REGISTRO de execução: os ids permitem filtrar a gaveta por
         // coluna e por automação, e os nomes acima são a fotografia.

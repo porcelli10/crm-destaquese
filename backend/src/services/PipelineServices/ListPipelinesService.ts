@@ -28,6 +28,9 @@ const ListPipelinesService = async (companyId: number) => {
     name: p.name,
     position: p.position,
     closedTagId: p.closedTagId,
+    // A raia "Em aberto" deste funil; nulo = o padrão da tela.
+    defaultLaneName: p.defaultLaneName ?? null,
+    defaultLaneColor: p.defaultLaneColor ?? null,
     columns: colunas.filter(c => c.pipelineId === p.id).length,
     // Quem é o padrão vai calculado, e não guardado: a tela precisa dizer
     // "é para cá que vai quem não escolheu", e derivar da ordem impede o

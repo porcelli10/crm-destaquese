@@ -4361,6 +4361,64 @@ etiquetas já aparecem na faixa do card).
 
 ---
 
+## Kanban — a raia "Em aberto" tem nome, cor e automações (2026-09-15)
+
+Menu ⋮ no cabeçalho da raia → **Editar coluna** abre o mesmo
+`ColumnConfigModal` das outras, com nome, cor e a aba Automações. Decisão do
+Fabio, entre três opções: ela **continua não sendo etiqueta** — é onde fica o
+card sem coluna (`tagId` nulo em toda parte) —, mas cada funil pode dar-lhe
+nome, cor e automação "ao entrar"/"ao sair".
+
+Virar etiqueta de verdade foi descartado: obrigaria a vincular os ~39 mil
+atendimentos sem coluna, a fazer todo ticket novo nascer com a tag, e a
+reescrever cada ponto que entende "sem coluna" (quadro, APIs, roleta, guarda
+dos fechados sem mensagem). Trabalho grande, risco alto, ganho só na
+exclusão/reordenação — que a raia não precisa ter.
+
+- `Pipelines.defaultLaneName` / `defaultLaneColor` (nulo = o padrão da tela;
+  sem backfill, os funis continuam como aparecem). Gravado por
+  `PUT /pipelines/:id`; a lista (`ListPipelinesService`) é montada por
+  inclusão e precisou dos dois campos.
+- `KanbanAutomations.tagId` aceita **nulo**, e `pipelineId` (CASCADE) diz de
+  qual funil é a raia. `GET /kanban-automations?raia=1&pipelineId=` lista;
+  `POST` sem `tagId` exige `pipelineId` conferido contra a empresa.
+- `RunEnterAutomationsService({ tagId: null, pipelineId, nomeDaRaia })` —
+  **`tagId` nulo sem funil não consulta nada**: casaria com a raia de todos os
+  quadros da empresa. O nome vai por parâmetro porque não há Tag para incluir.
+- `raiaDoFunil(companyId, ticket.pipelineId)` em `ResolverPipelineService`:
+  a régua é a mesma de `pipelineDoTicket` (nulo = o padrão).
+
+### Quando a automação da raia dispara
+
+| caminho | evento |
+|---|---|
+| card mandado para a raia (arrastar, `/move`, `/card`, lote) — `SetTicketStageService` null | `on_enter` da raia |
+| card sai da raia para uma coluna (`sourceTagId` nulo) | `on_leave` da raia |
+| card **novo** nascendo sem coluna pelo `/api/kanban/card` | `on_enter` da raia |
+
+**Não dispara** para o atendimento que nasce de uma mensagem recebida
+(`FindOrCreateTicketService`): seria uma automação em TODA primeira mensagem
+de todo número novo da empresa, e o caminho de entrada já tem o webhook do
+agente. Nem para as automações **por tempo** (`idle`): elas varrem
+`TicketTags` por coluna, e a raia não tem linha ali.
+
+### Na tela
+
+- `pipelineAtual`/`raia` no `pages/Kanban`; o cabeçalho lê `raiaRef` (é
+  criado uma vez, `useMemo` com `[]`). `pipelines` entrou nas dependências
+  do `popularCards` porque nome e cor saem do funil.
+- Automações por coluna: a raia entra pela chave `raia:<pipelineId>` no mapa
+  do raio; a gaveta de execuções abre com `{ id: "raia" }`, que o
+  `ListAutomationRunsService` lê como `tagId IS NULL`.
+- O modal recebe um pseudo-tag `{ id: "lane0", raia: true, pipelineId, name,
+  color }`: sem "Excluir", sem a trava do agente (é por etiqueta), salva no
+  funil. "Duplicar" some do menu da raia; "Baixar CSV" lista os sem coluna.
+- `KanbanAutomationsPanel` e `AutomationBuilderModal` ganharam `raia`
+  (o id do funil); o builder grava `tagId: null, pipelineId`.
+
+3 testes em `KanbanAutomationServices/__tests__/RunEnterAutomationsService.raia.spec.ts`
+e 2 acrescentados ao `CriarCardNoKanbanService.spec.ts`.
+
 ## Kanban — mover ou excluir vários cards de uma vez (2026-09-15)
 
 Botão **Selecionar** na barra do quadro. Liga o modo de seleção: caixa em cada
