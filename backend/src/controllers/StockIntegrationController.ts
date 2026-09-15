@@ -55,7 +55,8 @@ export const show = async (req: Request, res: Response): Promise<Response> => {
 export const save = async (req: Request, res: Response): Promise<Response> => {
   exigirAdmin(req);
 
-  const { baseUrl, token, active, updatePrices, createMissing } = req.body;
+  const { baseUrl, token, active, updatePrices, updateNames, createMissing } =
+    req.body;
 
   const integracao = await salvarIntegracao({
     companyId: req.user.companyId,
@@ -63,6 +64,7 @@ export const save = async (req: Request, res: Response): Promise<Response> => {
     token,
     active,
     updatePrices,
+    updateNames,
     createMissing
   });
 
@@ -228,7 +230,8 @@ export const showNex = async (req: Request, res: Response): Promise<Response> =>
 export const saveNex = async (req: Request, res: Response): Promise<Response> => {
   exigirAdmin(req);
 
-  const { email, senha, active, updatePrices, createMissing } = req.body;
+  const { email, senha, active, updatePrices, updateNames, createMissing } =
+    req.body;
 
   const integracao = await salvarNex({
     companyId: req.user.companyId,
@@ -237,6 +240,8 @@ export const saveNex = async (req: Request, res: Response): Promise<Response> =>
     active: active === undefined ? undefined : ehVerdadeiro(active),
     updatePrices:
       updatePrices === undefined ? undefined : ehVerdadeiro(updatePrices),
+    updateNames:
+      updateNames === undefined ? undefined : ehVerdadeiro(updateNames),
     createMissing:
       createMissing === undefined ? undefined : ehVerdadeiro(createMissing)
   });

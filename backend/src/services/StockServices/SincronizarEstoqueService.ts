@@ -275,6 +275,23 @@ const SincronizarEstoqueService = async ({
           mudou.compatibleModels =
             extracao.confianca === "alta" ? extracao.modelos : null;
         }
+        /*
+         * A CATEGORIA acompanha o nome, pela mesma flag (2026-09-15). A Alfa
+         * renomeou no Nex os 274 conectores de "C-C FLEX" para "DOCK CARGA" e
+         * a categoria de "CONECTOR DE CARGA" para "DOCK CARGA"; o CRM seguiu
+         * com os dois nomes velhos, e a busca por "dock" achava zero — com a
+         * peça na prateleira e o nome certo no sistema de origem. Categoria
+         * é campo de busca; se a origem manda no nome, manda nela também.
+         * Categoria VAZIA na origem não apaga a daqui: seria trocar
+         * informação por nada.
+         */
+        if (
+          atualizarNomes &&
+          item.categoria &&
+          item.categoria !== (alvo.category || null)
+        ) {
+          mudou.category = item.categoria;
+        }
 
         if (Object.keys(mudou).length) {
           if (!simular) await alvo.update(mudou);

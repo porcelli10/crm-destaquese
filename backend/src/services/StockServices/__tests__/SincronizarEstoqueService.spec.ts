@@ -206,6 +206,71 @@ describe("SincronizarEstoqueService", () => {
     expect(produto.update.mock.calls[0][0]).not.toHaveProperty("name");
   });
 
+  /*
+   * O caso da Alfa (2026-09-15): os 274 conectores foram renomeados no Nex de
+   * "C-C FLEX" para "DOCK CARGA", e a categoria de "CONECTOR DE CARGA" para
+   * "DOCK CARGA". O CRM ficou com os dois nomes velhos e "dock" achava zero.
+   */
+  describe("com atualizarNomes, a origem manda no nome E na categoria", () => {
+    it("renomeia e troca a categoria", async () => {
+      const produto = existente({
+        name: "C-C FLEX INFINIX 8I",
+        category: "CONECTOR DE CARGA"
+      });
+      mock(Product.findAll).mockResolvedValue([produto]);
+
+      await SincronizarEstoqueService({
+        companyId: COMPANY,
+        origem: "nex",
+        atualizarNomes: true,
+        atualizarPrecos: false,
+        itens: [
+          externo({
+            codigo: "A1",
+            nome: "DOCK CARGA INFINIX 8I",
+            categoria: "DOCK CARGA"
+          })
+        ]
+      });
+
+      expect(produto.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          name: "DOCK CARGA INFINIX 8I",
+          category: "DOCK CARGA"
+        })
+      );
+    });
+
+    it("categoria vazia na origem NÃO apaga a daqui", async () => {
+      const produto = existente({ name: "X", category: "TELA" });
+      mock(Product.findAll).mockResolvedValue([produto]);
+
+      await SincronizarEstoqueService({
+        companyId: COMPANY,
+        origem: "nex",
+        atualizarNomes: true,
+        atualizarPrecos: false,
+        itens: [externo({ codigo: "A1", nome: "X", categoria: null })]
+      });
+
+      expect(produto.update).not.toHaveBeenCalled();
+    });
+
+    it("sem a flag, a categoria fica como está", async () => {
+      const produto = existente({ name: "X", category: "CONECTOR DE CARGA" });
+      mock(Product.findAll).mockResolvedValue([produto]);
+
+      await SincronizarEstoqueService({
+        companyId: COMPANY,
+        origem: "nex",
+        atualizarPrecos: false,
+        itens: [externo({ codigo: "A1", nome: "X", categoria: "DOCK CARGA" })]
+      });
+
+      expect(produto.update).not.toHaveBeenCalled();
+    });
+  });
+
   it("com atualizarPrecos desligado, o preço daqui fica de pé", async () => {
     const produto = existente({ salePrice: 100 });
     mock(Product.findAll).mockResolvedValue([produto]);

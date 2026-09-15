@@ -264,6 +264,7 @@ const StockImportModal = ({ open, onClose, onImported }) => {
         ...(nexSenha ? { senha: nexSenha } : {}),
         active: true,
         updatePrices: nex?.updatePrices ?? false,
+        updateNames: nex?.updateNames ?? false,
         createMissing: nex?.createMissing ?? true,
       });
       setNex(data);
@@ -353,6 +354,7 @@ const StockImportModal = ({ open, onClose, onImported }) => {
         ...(token ? { token } : {}),
         active: true,
         updatePrices: integracao?.updatePrices ?? true,
+        updateNames: integracao?.updateNames ?? false,
         createMissing: integracao?.createMissing ?? true,
       });
       setIntegracao(data);
@@ -666,6 +668,17 @@ const StockImportModal = ({ open, onClose, onImported }) => {
               }
               label="Atualizar preço e custo dos que já existem"
             />
+            <FormControlLabel
+              control={
+                <Switch
+                  size="small"
+                  color="primary"
+                  checked={integracao?.updateNames ?? false}
+                  onChange={(e) => alternar("updateNames", e.target.checked)}
+                />
+              }
+              label="Atualizar nome e categoria pelo sistema de origem"
+            />
 
             <div style={{ marginTop: 12 }}>
               <Button
@@ -807,10 +820,24 @@ const StockImportModal = ({ open, onClose, onImported }) => {
               }
               label="Atualizar preço e custo dos que já existem"
             />
+            <FormControlLabel
+              control={
+                <Switch
+                  size="small"
+                  color="primary"
+                  checked={nex?.updateNames ?? false}
+                  onChange={(e) => alternarNex("updateNames", e.target.checked)}
+                />
+              }
+              label="Atualizar nome e categoria pelo Nex"
+            />
 
             <div className={classes.aviso}>
               O preço vem <strong>desligado</strong> por padrão: produto sem
               preço no Nex passaria a valer zero aqui se a chave estivesse ligada.
+              Nome e categoria também: ligados, o que for renomeado no Nex
+              renomeia aqui — e o que for renomeado aqui volta ao nome do Nex
+              na próxima sincronização.
             </div>
 
             <div style={{ marginTop: 12 }}>

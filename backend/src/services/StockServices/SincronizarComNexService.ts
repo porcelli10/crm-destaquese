@@ -80,6 +80,7 @@ const SincronizarComNexService = async ({
     origem: "nex",
     userId,
     atualizarPrecos: integracao.updatePrices,
+    atualizarNomes: Boolean(integracao.updateNames),
     criarNovos: integracao.createMissing,
     simular
   });

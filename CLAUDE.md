@@ -9900,10 +9900,21 @@ botão força consulta nova sempre.
    peça dezenas de vezes. Casar por **nome** seria pior: "TELA A11" e "TELA A11
    ORIGINAL" são produtos diferentes, e o encontro errado gravaria o saldo de
    um no outro.
-2. **O nome nunca é sobrescrito.** Quem renomeou uma peça aqui fez isso para
-   achá-la, e a descrição do fornecedor costuma ser a abreviada. Preço só muda
-   com `updatePrices` ligado — saldo é fato contado lá, preço é decisão de
-   alguém.
+2. **O nome nunca é sobrescrito** — salvo com a chave **"Atualizar nome e
+   categoria pelo sistema de origem"** ligada (`updateNames`). Quem renomeou
+   uma peça aqui fez isso para achá-la, e a descrição do fornecedor costuma
+   ser a abreviada. Preço só muda com `updatePrices` ligado — saldo é fato
+   contado lá, preço é decisão de alguém.
+
+   **A chave existia desde 27/08 e o Nex não a repassava** (só o Minha Loja
+   Conectada). Apareceu em 2026-09-15 na Alfa: a loja renomeou no Nex os 274
+   conectores de `C-C FLEX` para `DOCK CARGA` e a categoria de "CONECTOR DE
+   CARGA" para "DOCK CARGA"; o CRM seguiu com os dois nomes velhos e "dock"
+   achava zero — dois dias de "a pesquisa não acha", com o nome certo no
+   sistema de origem e ninguém cuidando de nome no CRM. A chave passou a
+   cobrir a **categoria** junto (é campo de busca) e ganhou o interruptor na
+   tela, nas duas origens. Ligada na Alfa no mesmo dia. Categoria vazia na
+   origem não apaga a daqui.
 3. **O que existe aqui e não veio é CONTADO, nunca desativado.** Um filtro
    errado do lado de lá, ou uma página que falhou no meio da paginação,
    devolveriam "faltou tudo" — e desativar em massa apagaria o catálogo, com o

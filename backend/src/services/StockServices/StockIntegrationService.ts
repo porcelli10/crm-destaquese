@@ -44,6 +44,8 @@ export interface IntegracaoParaTela {
   hasToken: boolean;
   active: boolean;
   updatePrices: boolean;
+  /** A origem manda no NOME e na CATEGORIA. Ver `SincronizarEstoqueService`. */
+  updateNames: boolean;
   createMissing: boolean;
   lastSyncAt: Date | null;
   lastError: string | null;
@@ -67,6 +69,7 @@ const paraTela = (registro: StockIntegration | null): IntegracaoParaTela => {
       hasToken: false,
       active: false,
       updatePrices: true,
+      updateNames: false,
       createMissing: true,
       lastSyncAt: null,
       lastError: null,
@@ -80,6 +83,7 @@ const paraTela = (registro: StockIntegration | null): IntegracaoParaTela => {
     hasToken: Boolean(registro.token),
     active: registro.active,
     updatePrices: registro.updatePrices,
+    updateNames: Boolean(registro.updateNames),
     createMissing: registro.createMissing,
     lastSyncAt: registro.lastSyncAt || null,
     lastError: registro.lastError || null,
@@ -103,6 +107,7 @@ interface SalvarRequest {
   token?: string;
   active?: boolean;
   updatePrices?: boolean;
+  updateNames?: boolean;
   createMissing?: boolean;
 }
 
@@ -112,6 +117,7 @@ export const salvarIntegracao = async ({
   token,
   active,
   updatePrices,
+  updateNames,
   createMissing
 }: SalvarRequest): Promise<IntegracaoParaTela> => {
   const atual = await buscarIntegracao(companyId);
@@ -132,6 +138,7 @@ export const salvarIntegracao = async ({
   if (token) payload.token = token;
   if (active !== undefined) payload.active = Boolean(active);
   if (updatePrices !== undefined) payload.updatePrices = Boolean(updatePrices);
+  if (updateNames !== undefined) payload.updateNames = Boolean(updateNames);
   if (createMissing !== undefined) {
     payload.createMissing = Boolean(createMissing);
   }
@@ -161,6 +168,8 @@ export interface IntegracaoNexParaTela {
   hasNexPassword: boolean;
   active: boolean;
   updatePrices: boolean;
+  /** A origem manda no NOME e na CATEGORIA. Ver `SincronizarEstoqueService`. */
+  updateNames: boolean;
   createMissing: boolean;
   lastSyncAt: Date | null;
   lastError: string | null;
@@ -182,6 +191,7 @@ const paraTelaNex = (
        * precificado no CRM. Quem quer o Nex mandando no preço liga a chave.
        */
       updatePrices: false,
+      updateNames: false,
       createMissing: true,
       lastSyncAt: null,
       lastError: null,
@@ -195,6 +205,7 @@ const paraTelaNex = (
     hasNexPassword: Boolean(registro.nexPassword),
     active: registro.active,
     updatePrices: registro.updatePrices,
+    updateNames: Boolean(registro.updateNames),
     createMissing: registro.createMissing,
     lastSyncAt: registro.lastSyncAt || null,
     lastError: registro.lastError || null,
@@ -213,6 +224,7 @@ interface SalvarNexRequest {
   senha?: string;
   active?: boolean;
   updatePrices?: boolean;
+  updateNames?: boolean;
   createMissing?: boolean;
 }
 
@@ -222,6 +234,7 @@ export const salvarNex = async ({
   senha,
   active,
   updatePrices,
+  updateNames,
   createMissing
 }: SalvarNexRequest): Promise<IntegracaoNexParaTela> => {
   const atual = await buscarIntegracao(companyId, PROVIDER_NEX);
@@ -247,6 +260,7 @@ export const salvarNex = async ({
   if (senha) payload.nexPassword = cifrar(senha);
   if (active !== undefined) payload.active = Boolean(active);
   if (updatePrices !== undefined) payload.updatePrices = Boolean(updatePrices);
+  if (updateNames !== undefined) payload.updateNames = Boolean(updateNames);
   if (createMissing !== undefined) payload.createMissing = Boolean(createMissing);
 
   if (atual) {
