@@ -4361,6 +4361,79 @@ etiquetas já aparecem na faixa do card).
 
 ---
 
+## Kanban — mover ou excluir vários cards de uma vez (2026-09-15)
+
+Botão **Selecionar** na barra do quadro. Liga o modo de seleção: caixa em cada
+card (e clicar no card MARCA, em vez de abrir os detalhes), "marcar todos" no
+cabeçalho de cada coluna, e uma faixa com **N selecionados · Mover para
+[coluna] · Excluir · Cancelar**. Pedido do Fabio.
+
+- Backend: `POST /kanban/tickets/lote` `{ acao: "mover"|"excluir", ticketIds,
+  tagId? }` → `TicketController.kanbanLote` →
+  `TicketServices/AcaoEmLoteNoKanbanService`. Declarada antes de
+  `/kanban/tickets/:ticketId`, senão "lote" vira id.
+- Tela: `SelecaoContext`, `CheckDoCard` e `CheckDaColuna` em `pages/Kanban`.
+
+### Não é uma segunda implementação de nada
+
+Cada card passa pelo MESMO caminho do arrastar (`SetTicketStageService` —
+linha do tempo, automação de entrada e saída, `tagId` nulo = raia "Em
+aberto") e do excluir (`DeleteTicketService` + o mesmo socket `delete` do
+`TicketController.remove`). Um `UPDATE ... WHERE id IN (...)` seria dez vezes
+mais rápido e deixaria 300 cards sem linha do tempo, sem automação e sem a
+tela de ninguém saber.
+
+**Em SÉRIE, não `Promise.all`.** Mover dispara automação (template, webhook
+do agente) e emite socket para todo mundo com o quadro aberto: quarenta em
+paralelo seriam quarenta templates no mesmo segundo e o quadro de cada
+atendente redesenhando quarenta vezes. Tem teste que afirma a ordem.
+
+### O resultado diz o que aconteceu, item a item
+
+`{ ok, semMudanca, falhas: [{ticketId, motivo}] }`. Uma falha não derruba o
+resto, e a tela relata os três números — "12 movidos · 3 já estavam lá · 2
+falharam: #41 (coluna travada)". "Pronto!" depois de metade ter falhado é o
+pior resultado possível aqui.
+
+- **Coluna de destino é conferida UMA vez, antes de tocar em card** — errada,
+  nenhum se move, em vez de N falhas iguais.
+- **Os ids vêm do corpo e são conferidos contra a empresa NUMA consulta**; id
+  de outra empresa vira "não encontrado" — nem se move, nem se apaga, nem se
+  revela que existe.
+- **Teto de 500 por chamada**; acima disso é migração, não seleção.
+- **Excluir em lote é de ADMIN no servidor**, não só no botão. O excluir de um
+  card só (`DELETE /tickets/:id`) vale para qualquer logado e só a tela o
+  esconde; aqui o alcance é uma coluna inteira num clique. Mover continua
+  sendo de todos, como o arrastar.
+
+### A seleção vive num CONTEXTO, e o motivo é medido
+
+Os cards são construídos por `popularCards`, que faz `setFile` e devolve
+cada coluna aos 20 primeiros cards. Se marcar uma caixa reconstruísse o
+quadro, o card nº 35 sumiria no clique — a coluna voltaria ao começo. Com o
+contexto só a caixa e a faixa redesenham; o `Board` recebe o mesmo `file` e
+não recarrega (o react-trello compara por `isEqual`).
+
+- **O onClick do card lê `selecaoRef`, não o estado.** `construirCard` é ref e
+  o card é construído uma vez: o closure fecharia sobre a seleção do primeiro
+  render.
+- **"Marcar todos" alcança a coluna INTEIRA** (`ticketsPorColuna.current`),
+  não só os 20 montados — o número está no cabeçalho, e a confirmação repete
+  quantos vão. É a decisão OPOSTA à do "selecionar todos" do Estoque (só o
+  carregado), e de propósito: lá o alcance da tela é uma página de 20 sobre
+  5.000; aqui a coluna é a unidade que a pessoa vê e conta. Com busca ativa,
+  alcança só o que a busca deixou.
+- **Sair do modo limpa a seleção.** Uma seleção invisível que sobrevivesse
+  ao Cancelar voltaria na próxima entrada com cards que ninguém lembra ter
+  marcado.
+- **A faixa fica FORA da barra de ferramentas**: seletor de coluna mais três
+  botões não cabem ao lado da busca.
+
+O que a exclusão leva: a conversa inteira (mensagens, linha do tempo, campos
+do card) — a confirmação diz isso com todas as letras. O contato fica.
+
+11 testes em `TicketServices/__tests__/AcaoEmLoteNoKanbanService.spec.ts`.
+
 ## Kanban — o funil da coluna, e o card que sumia (2026-08-27)
 
 Dois defeitos levantados no mesmo dia, com sintomas que enganam.

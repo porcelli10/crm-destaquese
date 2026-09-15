@@ -5,7 +5,11 @@ import React, {
   useRef,
   useMemo,
   useCallback,
+  createContext,
 } from "react";
+import Checkbox from "@material-ui/core/Checkbox";
+import CheckBoxOutlinedIcon from "@material-ui/icons/CheckBoxOutlined";
+import ConfirmationModal from "../../components/ConfirmationModal";
 import { makeStyles, useTheme } from "@material-ui/core/styles";
 import { green } from "@material-ui/core/colors";
 import Tag from "../../components/Tag";
@@ -106,6 +110,71 @@ const DEFAULT_CARD_FIELDS = {
  * IBTECH voltaria a montar centenas de cards no primeiro quadro.
  */
 const CARDS_POR_PAGINA = 20;
+
+/*
+ * Seleção múltipla de cards — mover ou excluir vários de uma vez.
+ *
+ * A seleção vive num CONTEXTO, e não no estado que monta os cards, por uma
+ * razão medida: os cards são construídos por `popularCards`, que faz
+ * `setFile` e devolve cada coluna aos 20 primeiros cards. Se marcar uma caixa
+ * reconstruísse o quadro, o card nº 35 de uma coluna sumiria no clique — a
+ * coluna voltaria ao começo. Com o contexto, só a caixa (e a faixa de ações)
+ * redesenha; o quadro fica onde a pessoa rolou.
+ */
+const SelecaoContext = createContext({
+  ativo: false,
+  selecionados: new Set(),
+  alternar: () => {},
+  alternarMuitos: () => {},
+});
+
+/** A caixa de cada card. Só existe no modo de seleção. */
+const CheckDoCard = ({ ticketId }) => {
+  const { ativo, selecionados, alternar } = useContext(SelecaoContext);
+  if (!ativo) return null;
+  return (
+    <Checkbox
+      size="small"
+      color="primary"
+      checked={selecionados.has(ticketId)}
+      onClick={(e) => {
+        e.stopPropagation();
+        alternar(ticketId);
+      }}
+      style={{ padding: 2, marginLeft: -6 }}
+      inputProps={{ "aria-label": "Selecionar este card" }}
+    />
+  );
+};
+
+/**
+ * "Marcar todos" da coluna. Alcança a coluna INTEIRA — os N que o cabeçalho
+ * conta —, não só os 20 montados. Uma caixa que marcasse "todos" e deixasse
+ * 300 de fora, em silêncio, é pior do que não ter caixa; o número da coluna
+ * está escrito ao lado, e a confirmação repete quantos vão.
+ */
+const CheckDaColuna = ({ ids }) => {
+  const { ativo, selecionados, alternarMuitos } = useContext(SelecaoContext);
+  if (!ativo || !ids.length) return null;
+  const marcados = ids.filter((id) => selecionados.has(id)).length;
+  const todos = marcados === ids.length;
+  return (
+    <Tooltip title={todos ? "Desmarcar a coluna" : `Marcar os ${ids.length} desta coluna`}>
+      <Checkbox
+        size="small"
+        color="primary"
+        checked={todos}
+        indeterminate={marcados > 0 && !todos}
+        onClick={(e) => {
+          e.stopPropagation();
+          alternarMuitos(ids, !todos);
+        }}
+        style={{ padding: 2 }}
+        inputProps={{ "aria-label": "Selecionar todos os cards desta coluna" }}
+      />
+    </Tooltip>
+  );
+};
 
 /*
  * O último quadro carregado, guardado FORA do componente.
@@ -403,6 +472,18 @@ const useStyles = makeStyles((theme) => ({
     padding: theme.spacing(1.5, 2),
     borderBottom: theme.palette.type === "light" ? "1px solid #E5E2DA" : "1px solid #333",
     backgroundColor: theme.palette.type === "light" ? "#FFFFFF" : theme.palette.tabHeaderBackground,
+  },
+  // A faixa da seleção múltipla: tingida da primária para dizer "você está
+  // num modo", e não mais uma linha branca igual à de cima.
+  faixaDeSelecao: {
+    display: "flex",
+    alignItems: "center",
+    flexWrap: "wrap",
+    gap: 10,
+    padding: theme.spacing(1, 2),
+    borderBottom: `1px solid ${theme.palette.borda}`,
+    backgroundColor: theme.palette.type === "light" ? "rgba(104,46,227,0.07)" : "rgba(167,139,250,0.10)",
+    fontSize: "0.85rem",
   },
   boardWrap: {
     flex: 1,
@@ -836,9 +917,93 @@ const Kanban = () => {
   };
 
   // LaneHeader estável (criado uma vez) com engrenagem por coluna
+  /*
+   * Seleção múltipla. `ativo` liga o modo (caixas nos cards e nos cabeçalhos,
+   * faixa de ações); `ids` é o que está marcado. Sair do modo limpa tudo —
+   * uma seleção invisível que sobrevivesse ao Cancelar apareceria de novo na
+   * próxima entrada, com cards que a pessoa nem lembra ter marcado.
+   */
+  const [selecao, setSelecao] = useState({ ativo: false, ids: new Set() });
+  const [destinoDoLote, setDestinoDoLote] = useState("lane0");
+  const [loteEmCurso, setLoteEmCurso] = useState(false);
+  const [confirmarExclusao, setConfirmarExclusao] = useState(false);
+
+  const contextoDaSelecao = useMemo(
+    () => ({
+      ativo: selecao.ativo,
+      selecionados: selecao.ids,
+      alternar: (id) =>
+        setSelecao((s) => {
+          const ids = new Set(s.ids);
+          if (ids.has(id)) ids.delete(id);
+          else ids.add(id);
+          return { ...s, ids };
+        }),
+      alternarMuitos: (lista, marcar) =>
+        setSelecao((s) => {
+          const ids = new Set(s.ids);
+          lista.forEach((id) => (marcar ? ids.add(id) : ids.delete(id)));
+          return { ...s, ids };
+        }),
+    }),
+    [selecao]
+  );
+  // O card é construído uma vez (`construirCard` é ref) e o onClick dele
+  // fecha sobre o que existia naquele render; a ref é o que lhe dá o estado
+  // de AGORA.
+  const selecaoRef = useRef(contextoDaSelecao);
+  selecaoRef.current = contextoDaSelecao;
+
+  const sairDaSelecao = () => setSelecao({ ativo: false, ids: new Set() });
+
+  /**
+   * Mover ou excluir o que está marcado, numa requisição. O servidor faz item
+   * a item pelas mesmas implementações do arrastar e do excluir, e devolve
+   * quantos foram, quantos já estavam lá e quais falharam — a tela relata os
+   * três, porque "pronto!" depois de metade ter falhado é o pior resultado.
+   */
+  const executarLote = async (acao) => {
+    const ticketIds = Array.from(selecao.ids);
+    if (!ticketIds.length || loteEmCurso) return;
+    setLoteEmCurso(true);
+    try {
+      const { data } = await api.post("/kanban/tickets/lote", {
+        acao,
+        ticketIds,
+        ...(acao === "mover"
+          ? { tagId: destinoDoLote === "lane0" ? null : Number(destinoDoLote) }
+          : {}),
+      });
+      const verbo = acao === "mover" ? "movido" : "excluído";
+      const partes = [`${data.ok} ${verbo}${data.ok === 1 ? "" : "s"}`];
+      if (data.semMudanca) partes.push(`${data.semMudanca} já estava${data.semMudanca === 1 ? "" : "m"} lá`);
+      if (data.falhas.length) {
+        partes.push(`${data.falhas.length} falhou${data.falhas.length === 1 ? "" : "aram"}: ${data.falhas
+          .slice(0, 3)
+          .map((f) => `#${f.ticketId} (${f.motivo})`)
+          .join(", ")}${data.falhas.length > 3 ? "…" : ""}`);
+        toast.warn(partes.join(" · "), { autoClose: 8000 });
+      } else {
+        toast.success(partes.join(" · "));
+      }
+      sairDaSelecao();
+      await fetchTickets(jsonString);
+    } catch (err) {
+      toastError(err);
+    } finally {
+      setLoteEmCurso(false);
+      setConfirmarExclusao(false);
+    }
+  };
+
   const CustomLaneHeader = useMemo(
     () => (props) => {
       const meta = laneMetaRef.current[props.id] || { total: 0, count: 0 };
+      // Os ids da coluna INTEIRA, não só dos cards montados — é isto que o
+      // "marcar todos" do cabeçalho alcança.
+      const idsDaColuna = (ticketsPorColuna.current[props.id] || []).map(
+        (t) => t.id
+      );
       return (
         <div style={{ padding: "4px 2px 8px" }}>
           <div
@@ -848,6 +1013,7 @@ const Kanban = () => {
               justifyContent: "space-between",
             }}
           >
+            <CheckDaColuna ids={idsDaColuna} />
             <span style={{ fontWeight: 700 }}>{props.title}</span>
             {/* O raio so aparece onde HA automacao: numa coluna sem
                 nenhuma ele seria um botao que abre uma lista sempre vazia. */}
@@ -1113,10 +1279,18 @@ const Kanban = () => {
         <div
           style={{ fontSize: "0.8rem", lineHeight: 1.5, cursor: "pointer" }}
           onClick={() => {
+            // No modo de seleção o clique no card MARCA, em vez de abrir os
+            // detalhes: marcar trinta cards mirando numa caixa de 16px é o
+            // que faz alguém desistir da seleção e arrastar um a um.
+            if (selecaoRef.current.ativo) {
+              selecaoRef.current.alternar(ticket.id);
+              return;
+            }
             setDetailsTicket(ticket);
             setDetailsOpen(true);
           }}
         >
+          <CheckDoCard ticketId={ticket.id} />
           {/*
             Número do contato e, à direita, o aviso de que o cliente falou por
             último e ninguém respondeu.
@@ -1720,6 +1894,16 @@ const Kanban = () => {
             Usar um modelo
           </Button>
         )}
+        <Button
+          variant={selecao.ativo ? "contained" : "outlined"}
+          color="primary"
+          startIcon={<CheckBoxOutlinedIcon />}
+          onClick={() =>
+            selecao.ativo ? sairDaSelecao() : setSelecao({ ativo: true, ids: new Set() })
+          }
+        >
+          {selecao.ativo ? "Cancelar seleção" : "Selecionar"}
+        </Button>
         <div style={{ flex: 1 }} />
         <TextField
           placeholder="Buscar lead (nome ou número)"
@@ -1768,23 +1952,87 @@ const Kanban = () => {
         O `boardWrapRef` continua montado por baixo: é dele que sai a medida da
         altura da coluna, e sem ele no DOM a medição nunca aconteceria.
       */}
+      {/*
+        A faixa de ações da seleção. Fica FORA da barra de ferramentas: ela
+        só existe no modo de seleção, e o seletor de coluna mais três botões
+        não cabem ao lado da busca sem empurrá-la para fora.
+      */}
+      {selecao.ativo && (
+        <div className={classes.faixaDeSelecao} role="region" aria-label="Ações da seleção">
+          <span style={{ fontWeight: 700 }}>
+            {selecao.ids.size} card{selecao.ids.size === 1 ? "" : "s"} selecionado
+            {selecao.ids.size === 1 ? "" : "s"}
+          </span>
+          <span style={{ color: tom.fraco }}>
+            — clique nos cards, ou na caixa do cabeçalho para a coluna inteira
+          </span>
+          <div style={{ flex: 1 }} />
+          <TextField
+            select
+            size="small"
+            variant="outlined"
+            label="Mover para"
+            value={destinoDoLote}
+            onChange={(e) => setDestinoDoLote(e.target.value)}
+            style={{ minWidth: 200 }}
+          >
+            <MenuItem value="lane0">{i18n.t("kanban.open")}</MenuItem>
+            {tags.map((t) => (
+              <MenuItem key={t.id} value={String(t.id)}>
+                {t.name}
+              </MenuItem>
+            ))}
+          </TextField>
+          <Button
+            variant="contained"
+            color="primary"
+            disabled={!selecao.ids.size || loteEmCurso}
+            onClick={() => executarLote("mover")}
+          >
+            Mover
+          </Button>
+          {profile === "admin" && (
+            <Button
+              variant="outlined"
+              disabled={!selecao.ids.size || loteEmCurso}
+              onClick={() => setConfirmarExclusao(true)}
+              style={{ color: selecao.ids.size ? "#B3261E" : undefined, borderColor: "currentColor" }}
+            >
+              Excluir
+            </Button>
+          )}
+        </div>
+      )}
+
       <div className={classes.boardWrap} ref={boardWrapRef}>
         {carregando ? (
           <ContentLoading />
         ) : (
-          <Board
-            data={file}
-            draggable
-            laneDraggable
-            cardDraggable
-            onCardMoveAcrossLanes={handleCardMove}
-            handleLaneDragEnd={handleLaneMove}
-            onLaneScroll={handleLaneScroll}
-            components={{ LaneHeader: CustomLaneHeader }}
-            style={{ backgroundColor: "transparent", height: "100%" }}
-          />
+          <SelecaoContext.Provider value={contextoDaSelecao}>
+            <Board
+              data={file}
+              draggable
+              laneDraggable
+              cardDraggable
+              onCardMoveAcrossLanes={handleCardMove}
+              handleLaneDragEnd={handleLaneMove}
+              onLaneScroll={handleLaneScroll}
+              components={{ LaneHeader: CustomLaneHeader }}
+              style={{ backgroundColor: "transparent", height: "100%" }}
+            />
+          </SelecaoContext.Provider>
         )}
       </div>
+
+      <ConfirmationModal
+        title={`Excluir ${selecao.ids.size} atendimento${selecao.ids.size === 1 ? "" : "s"}?`}
+        open={confirmarExclusao}
+        onClose={() => setConfirmarExclusao(false)}
+        onConfirm={() => executarLote("excluir")}
+      >
+        A conversa inteira de cada um vai junto — mensagens, linha do tempo e
+        campos do card. Não tem como desfazer. O contato continua no cadastro.
+      </ConfirmationModal>
 
       {/* Dialog: Nova coluna */}
       <Dialog open={columnOpen} onClose={() => setColumnOpen(false)} maxWidth="xs" fullWidth>

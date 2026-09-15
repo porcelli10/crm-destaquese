@@ -20,6 +20,9 @@ import CreateKanbanCardService from "../services/TicketServices/CreateKanbanCard
 import SetKanbanValueService from "../services/TicketServices/SetKanbanValueService";
 import SetTicketStageService from "../services/TicketServices/SetTicketStageService";
 import PainelAoVivoService from "../services/TicketServices/PainelAoVivoService";
+import AcaoEmLoteNoKanbanService, {
+  AcaoEmLote
+} from "../services/TicketServices/AcaoEmLoteNoKanbanService";
 import { salaDeFila } from "../libs/salasDeSocket";
 
 type IndexQuery = {
@@ -251,6 +254,43 @@ export const setKanbanColumn = async (
     // Quem arrastou o card. Só existe neste caminho: a API externa move com o
     // token da conexão, sem pessoa por trás.
     actionUserId: Number(req.user.id) || null
+  });
+
+  return res.status(200).json(resultado);
+};
+
+/**
+ * Mover ou excluir vários cards do Kanban de uma vez.
+ *
+ * POST /kanban/tickets/lote  { acao: "mover" | "excluir", ticketIds, tagId? }
+ *
+ * **Excluir em lote é de ADMIN.** O excluir de um card só (`DELETE
+ * /tickets/:id`) vale para qualquer usuário logado, e a tela esconde o item
+ * de quem não é admin (`ticket-options:deleteTicket`). Aqui o alcance é
+ * outro — uma coluna inteira num clique — e a régua é conferida no servidor,
+ * não só no botão. Mover continua sendo de todo mundo, como o arrastar.
+ */
+export const kanbanLote = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  const { companyId, profile, id } = req.user;
+  const { acao, ticketIds, tagId } = req.body as {
+    acao: AcaoEmLote;
+    ticketIds: unknown;
+    tagId?: number | null;
+  };
+
+  if (acao === "excluir" && profile !== "admin") {
+    throw new AppError("ERR_NO_PERMISSION", 403);
+  }
+
+  const resultado = await AcaoEmLoteNoKanbanService({
+    companyId,
+    actionUserId: Number(id) || null,
+    acao,
+    ticketIds,
+    tagId
   });
 
   return res.status(200).json(resultado);
