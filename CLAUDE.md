@@ -9563,6 +9563,23 @@ Quatro decisões que mudam o resultado prático:
    como "a pesquisa não está achando dock de carga no estoque", com dez peças
    na prateleira. A busca do agente já era assim desde o início; a tela era a
    segunda régua, e divergia justamente onde ninguém olha.
+
+   **E a palavra pode não existir no cadastro** (mesmo dia, segunda queixa).
+   Na Alfa Distribuidora (empresa 33) o conector de carga é `C-C FLEX
+   <modelo>` — é assim que o Nex exporta —, em 274 itens, e "dock" não
+   aparece em NENHUM dos 2.446 produtos dela. Quebrar em palavras não ajuda
+   quando a palavra não está lá. `StockServices/termosDeBusca.ts` é o
+   vocabulário: cada termo digitado vira as variantes que a loja e o cliente
+   usam para a mesma peça (dentro do termo basta UMA, entre termos valem
+   TODOS), e a tela e o agente passam pelo mesmo. Medido nas mensagens de 60
+   dias: "conector de carga" 163, "dock" 131, "flex de carga" 67, "doc de
+   carga" 61. E o cadastro abrevia — na Alfa "SAM" está em 575 itens contra
+   152 "SAMSUNG", "IPH" em 133 —, então `samsung`, `iphone` e `bateria`
+   aprendem a forma curta. **É uma lista separada do `GRUPOS` do
+   `exactPart`, de propósito**: lá agrupar demais é inofensivo; aqui cada
+   variante vira `LIKE '%…%'`, e "tela" expandido para "frontal" traria
+   "CAMERA FRONTAL" de volta — o defeito que o `exactPart` matou. O teste
+   confere que toda variante daqui é reconhecida lá.
 2. **Busca vazia é ERRO (400), não lista vazia.** Devolver `[]` faria o agente
    dizer "não temos" para uma pergunta que ele nunca chegou a fazer.
 3. **O saldo exato sai por PADRÃO** (desde 2026-08-18); `?quantidade=false`

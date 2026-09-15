@@ -286,7 +286,7 @@ describe("a busca casa como o cliente escreve", () => {
   const procuradoEm = (condicao: any): string => condicao.logic[Op.like];
 
   it("cada termo procura em nome, código, categoria e modelos", async () => {
-    await SearchProductsForAgentService({ whatsappId: CONEXAO, q: "bateria" });
+    await SearchProductsForAgentService({ whatsappId: CONEXAO, q: "tela" });
 
     const [grupo] = termosDaBusca();
     expect(grupo[Op.or].map(colunaDe)).toEqual([
@@ -756,5 +756,47 @@ describe("o saldo das outras unidades vem da COLUNA, sem gastar chamada", () => 
     });
 
     expect(item).not.toHaveProperty("availableOtherUnits");
+  });
+});
+
+/*
+ * O cliente pede "dock" (131 mensagens em 60 dias) e o cadastro da Alfa
+ * escreve "C-C FLEX <modelo>" — a palavra "dock" não existe em nenhum dos
+ * 2.446 itens dela. Ver `termosDeBusca`.
+ */
+describe("sinônimos de peça na busca do agente", () => {
+  const termosDaBusca = () =>
+    mock(Product.findAll).mock.calls[0][0].where[Op.and];
+  const procuradoEm = (condicao: any): string => condicao.logic[Op.like];
+
+  it('"dock de carga" vira UM termo com as grafias do cadastro dentro', async () => {
+    await SearchProductsForAgentService({
+      whatsappId: CONEXAO,
+      q: "dock de carga iphone 11"
+    });
+
+    const grupos = termosDaBusca();
+    expect(grupos).toHaveLength(3);
+
+    const procurados = grupos[0][Op.or].map(procuradoEm);
+    expect(procurados).toEqual(
+      expect.arrayContaining(["%dock%", "%c-c%", "%c/c%", "%conector de carga%"])
+    );
+    expect(procuradoEm(grupos[1][Op.or][0])).toBe("%iphone%");
+    expect(procuradoEm(grupos[2][Op.or][0])).toBe("%11%");
+  });
+
+  it("e o exactPart reconhece o C-C FLEX como a mesma peça", async () => {
+    mock(Product.findAll).mockResolvedValue([
+      produto({ name: "C-C FLEX IPH 11 PRO", stock: 2 })
+    ]);
+
+    const [item] = await SearchProductsForAgentService({
+      whatsappId: CONEXAO,
+      q: "dock de carga",
+      peca: "dock de carga"
+    });
+
+    expect(item.exactPart).toBe(true);
   });
 });

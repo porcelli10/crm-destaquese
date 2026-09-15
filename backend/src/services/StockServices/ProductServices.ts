@@ -2,11 +2,12 @@ import { Op, Sequelize, WhereOptions, col } from "sequelize";
 import * as Yup from "yup";
 
 import AppError from "../../errors/AppError";
-import { colunaSemAcento, semAcento } from "../../helpers/buscaSemAcento";
+import { colunaSemAcento } from "../../helpers/buscaSemAcento";
 import Product from "../../models/Product";
 import StockMovement from "../../models/StockMovement";
 import User from "../../models/User";
 import { extrairModelos } from "./extrairModelos";
+import { termosDeBusca } from "./termosDeBusca";
 
 /*
  * Campos que o cliente pode gravar. `stock` NÃO está aqui de propósito: saldo
@@ -200,10 +201,7 @@ export const listProducts = async ({
   if (onlyActive) (where as any).active = true;
   if (category) (where as any).category = category;
 
-  const termos = String(searchParam || "")
-    .trim()
-    .split(/\s+/)
-    .filter(Boolean);
+  const termos = termosDeBusca(String(searchParam || ""));
 
   if (termos.length) {
     /*
@@ -216,24 +214,30 @@ export const listProducts = async ({
      * cadastro é "CARCAÇA C/ DOCK DE CARGA" ou "DOCK DE CARGA IPHONE 11". O
      * lojista concluía que a peça não existia, com dez delas na prateleira.
      *
+     * E a palavra pode nem estar no cadastro: na Alfa o conector de carga é
+     * "C-C FLEX <modelo>", e "dock" não aparece em nenhum dos 2.446 itens.
+     * `termosDeBusca` expande cada termo nas variantes que a loja e o cliente
+     * usam para a mesma peça — dentro do termo basta UMA (OR), entre os
+     * termos valem TODOS (AND).
+     *
      * Acento não conta, nos dois sentidos, pelo mesmo helper: dos 95 produtos
      * da Tupã que falam de "botão", 81 estão escritos "BOTAO" e 14 com til.
      *
      * `Op.like` e não `Op.iLike`: o `lower` já está dentro do
      * `colunaSemAcento`, dos dois lados da comparação.
      */
-    (where as any)[Op.and] = termos.map(termo => {
-      const procurado = `%${semAcento(termo)}%`;
+    (where as any)[Op.and] = termos.map(variantes => ({
+      [Op.or]: variantes.flatMap(variante => {
+        const procurado = `%${variante}%`;
 
-      return {
-        [Op.or]: [
+        return [
           Sequelize.where(colunaSemAcento("name"), { [Op.like]: procurado }),
           Sequelize.where(colunaSemAcento("sku"), { [Op.like]: procurado }),
           Sequelize.where(colunaSemAcento("barcode"), { [Op.like]: procurado }),
           Sequelize.where(colunaSemAcento("category"), { [Op.like]: procurado })
-        ]
-      };
-    });
+        ];
+      })
+    }));
   }
 
   if (belowMin) {

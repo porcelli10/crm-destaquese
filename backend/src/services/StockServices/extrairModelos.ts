@@ -463,7 +463,7 @@ export const pecaServeModelo = (
  * permissivo (segue como hoje); separar é que muda resposta, e só onde a loja
  * separa de verdade — tela × câmera, câmera × lente.
  */
-const GRUPOS: Record<string, string[]> = {
+export const GRUPOS: Record<string, string[]> = {
   TELA: ["TELA", "FRONTAL", "DISPLAY", "TOUCH"],
   CAMERA: ["CAMERA FRONTAL", "CAMERA TRASEIRA", "CAMERA"],
   LENTE: ["LENTE DA CAMERA", "LENTE CAMERA", "LENTE"],
@@ -474,7 +474,16 @@ const GRUPOS: Record<string, string[]> = {
     "FLEX SUB DE CARGA",
     "FLEX SUB CARGA",
     "SUBPLACA",
+    // "DOC DE CARGA" é como o cliente escreve (61 mensagens em 60 dias);
+    // "C-C"/"C/C" é como o Nex exporta o conector de carga da Alfa (288
+    // itens). Sem eles, "dock de carga" contra "C-C FLEX IPH 11" era "não
+    // sei" — e a busca (`termosDeBusca`) nem os alcançava.
+    "DOCK DE CARGA",
+    "DOC DE CARGA",
     "DOCK",
+    "DOC",
+    "C-C",
+    "C/C",
     "SUB",
     "CONECTOR"
   ],

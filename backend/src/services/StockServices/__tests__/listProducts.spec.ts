@@ -57,17 +57,17 @@ describe("busca da tela de Estoque", () => {
      * DE CARGA". O lojista concluía que a peça não existia.
      */
     it("cada palavra vira um bloco próprio, e todos são exigidos", async () => {
-      await listProducts({ companyId: EMPRESA, searchParam: "dock carga" });
+      await listProducts({ companyId: EMPRESA, searchParam: "tela moto" });
 
       expect(blocos()).toHaveLength(2);
-      expect(procuradoEm(condicoes(0)[0])).toBe("%dock%");
-      expect(procuradoEm(condicoes(1)[0])).toBe("%carga%");
+      expect(procuradoEm(condicoes(0)[0])).toBe("%tela%");
+      expect(procuradoEm(condicoes(1)[0])).toBe("%moto%");
       // e NÃO a frase inteira num bloco só
       expect(whereDaBusca()[Op.or]).toBeUndefined();
     });
 
     it("cada palavra é procurada nas quatro colunas", async () => {
-      await listProducts({ companyId: EMPRESA, searchParam: "dock carga" });
+      await listProducts({ companyId: EMPRESA, searchParam: "tela moto" });
 
       expect(condicoes(1).map(colunaDe)).toEqual([
         "name",
@@ -77,15 +77,36 @@ describe("busca da tela de Estoque", () => {
       ]);
     });
 
+    /*
+     * Na Alfa o conector de carga é "C-C FLEX <modelo>" — a palavra "dock"
+     * não existe em item nenhum. Cada termo carrega as variantes que valem
+     * por ele (`termosDeBusca`), e dentro do termo basta UMA.
+     */
+    it("um termo com sinônimos procura todas as variantes no mesmo OR", async () => {
+      await listProducts({
+        companyId: EMPRESA,
+        searchParam: "dock de carga moto"
+      });
+
+      expect(blocos()).toHaveLength(2);
+      const procurados = condicoes(0).map(procuradoEm);
+      expect(procurados).toEqual(
+        expect.arrayContaining(["%dock%", "%c-c%", "%conector de carga%"])
+      );
+      // cada variante nas quatro colunas
+      expect(condicoes(0).length % 4).toBe(0);
+      expect(procuradoEm(condicoes(1)[0])).toBe("%moto%");
+    });
+
     it("vários espaços entre as palavras não viram palavra vazia", async () => {
       await listProducts({
         companyId: EMPRESA,
-        searchParam: "  carcaça   dock  "
+        searchParam: "  carcaça   tela  "
       });
 
       expect(blocos()).toHaveLength(2);
       expect(procuradoEm(condicoes(0)[0])).toBe("%carcaca%");
-      expect(procuradoEm(condicoes(1)[0])).toBe("%dock%");
+      expect(procuradoEm(condicoes(1)[0])).toBe("%tela%");
     });
 
     it("convive com o filtro de abaixo do mínimo no mesmo AND", async () => {

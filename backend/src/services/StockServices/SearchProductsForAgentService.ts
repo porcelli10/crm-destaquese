@@ -4,8 +4,7 @@ import AppError from "../../errors/AppError";
 import {
   ACENTOS_DE,
   ACENTOS_PARA,
-  colunaSemAcento,
-  semAcento
+  colunaSemAcento
 } from "../../helpers/buscaSemAcento";
 import Product from "../../models/Product";
 import { logger } from "../../utils/logger";
@@ -14,6 +13,7 @@ import ConsultarOutrasUnidadesService, {
   ResultadoDasOutrasUnidades
 } from "./ConsultarOutrasUnidadesService";
 import { pecaServeModelo, pecaServeTipo } from "./extrairModelos";
+import { termosDeBusca } from "./termosDeBusca";
 
 interface Request {
   whatsappId: number | string;
@@ -136,10 +136,11 @@ const SearchProductsForAgentService = async ({
   quantidade = true,
   limit
 }: Request): Promise<ProdutoParaAgente[]> => {
-  const termos = String(q || "")
-    .trim()
-    .split(/\s+/)
-    .filter(Boolean);
+  /*
+   * Cada termo vem com as variantes que valem por ele — "dock de carga" é
+   * "C-C FLEX" na Alfa e "CONECTOR DE CARGA" na Tupã. Ver `termosDeBusca`.
+   */
+  const termos = termosDeBusca(String(q || ""));
 
   /*
    * Busca vazia é ERRO, não lista vazia.
@@ -167,14 +168,14 @@ const SearchProductsForAgentService = async ({
       // impede um token de uma loja ler o catálogo de outra.
       companyId: whatsapp.companyId,
       active: true,
-      [Op.and]: termos.map(termo => {
-        // O termo é normalizado UMA vez e comparado contra as colunas também
-        // normalizadas — por isso `Op.like` e não `Op.iLike`: o `lower` já
-        // aconteceu dos dois lados.
-        const procurado = `%${semAcento(termo)}%`;
+      [Op.and]: termos.map(variantes => ({
+        // As variantes já vêm normalizadas e são comparadas contra as colunas
+        // também normalizadas — por isso `Op.like` e não `Op.iLike`: o
+        // `lower` já aconteceu dos dois lados. Basta UMA variante bater.
+        [Op.or]: variantes.flatMap(variante => {
+          const procurado = `%${variante}%`;
 
-        return {
-          [Op.or]: [
+          return [
             Sequelize.where(colunaSemAcento("name"), { [Op.like]: procurado }),
             Sequelize.where(colunaSemAcento("sku"), { [Op.like]: procurado }),
             Sequelize.where(colunaSemAcento("category"), {
@@ -199,9 +200,9 @@ const SearchProductsForAgentService = async ({
               ),
               { [Op.like]: procurado }
             )
-          ]
-        };
-      })
+          ];
+        })
+      }))
     },
     /*
      * Quem tem em estoque primeiro: se há duas telas parecidas e só uma está
