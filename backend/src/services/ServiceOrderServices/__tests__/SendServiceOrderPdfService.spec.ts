@@ -60,7 +60,9 @@ jest.mock("../StatusDoTemplateDaOsService", () => ({
   default: jest.fn(async () => ({ situacao: "desconhecido", nome: "envio_os" }))
 }));
 
-import SendServiceOrderPdfService from "../SendServiceOrderPdfService";
+import SendServiceOrderPdfService, {
+  quandoOClienteEscreveu
+} from "../SendServiceOrderPdfService";
 import ShowServiceOrderService from "../ShowServiceOrderService";
 import GenerateServiceOrderPdfService from "../GenerateServiceOrderPdfService";
 import ResolverDestinoDaOsService, {
@@ -516,5 +518,36 @@ describe("contato sem atendimento nenhum", () => {
 
     expect(abrirAtendimentoParaOs).toHaveBeenCalledWith(900, COMPANY);
     expect(r).toEqual({ ok: true, via: "template" });
+  });
+});
+
+describe("quandoOClienteEscreveu: a hora vai em Brasília, não em UTC", () => {
+  /*
+   * O caso de 2026-09-15: o cliente escreveu às 12:59 UTC (09:59 em Brasília)
+   * e a loja leu "a janela está aberta" porque ninguém via a hora. Escrever
+   * 12:59 pioraria — pareceria que ainda faltavam três horas.
+   */
+  it("converte para America/Sao_Paulo", () => {
+    const frase = quandoOClienteEscreveu(new Date("2026-09-14T12:59:43.000Z"));
+    expect(frase).toContain("14/09");
+    expect(frase).toContain("09:59");
+    expect(frase).not.toContain("12:59");
+  });
+
+  it("cliente que nunca escreveu diz isso, em vez de inventar uma data", () => {
+    expect(quandoOClienteEscreveu(null)).toContain("nunca escreveu");
+  });
+
+  it("a janela fechada carrega a hora na frase e no campo", async () => {
+    mock(ultimaEntradaDoTicket).mockResolvedValue(ONTEM);
+    mock(ShowServiceOrderTemplateService).mockResolvedValue({
+      enabled: false, name: "", languageCode: "pt_BR", variables: []
+    });
+
+    const r = await SendServiceOrderPdfService({ id: 40, companyId: COMPANY });
+
+    expect(r.motivo).toBe("janela_fechada");
+    expect(r.mensagem).toContain("A última mensagem do cliente foi em 08/09");
+    expect(r.ultimaEntrada).toBe(ONTEM.toISOString());
   });
 });

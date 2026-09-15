@@ -62,7 +62,38 @@ export interface ResultadoDoEnvio {
    * precisa fazer a seguir é COPIAR uma URL. Ver o comentário do controller.
    */
   link?: string;
+  /**
+   * Quando o cliente escreveu pela última vez — só quando a janela decidiu.
+   *
+   * É o número que faltava na tela: "não consigo enviar mesmo com a janela
+   * aberta" (2026-09-15) era um cliente que tinha escrito às 09:59 da véspera e
+   * um envio tentado às 10:36 — 37 minutos depois de a janela fechar. Sem a
+   * hora à vista, a pessoa não tem como conferir a conta.
+   */
+  ultimaEntrada?: string | null;
 }
+
+/**
+ * A frase que diz QUANDO o cliente falou por último, em horário de Brasília.
+ *
+ * O servidor roda em UTC; escrever a hora crua faria "09:59" virar "12:59" e a
+ * pessoa concluir que a janela ainda está aberta.
+ */
+export const quandoOClienteEscreveu = (ultimaEntrada?: Date | null): string => {
+  if (!ultimaEntrada) {
+    return "Este cliente nunca escreveu para este número.";
+  }
+
+  const quando = new Date(ultimaEntrada).toLocaleString("pt-BR", {
+    timeZone: "America/Sao_Paulo",
+    day: "2-digit",
+    month: "2-digit",
+    hour: "2-digit",
+    minute: "2-digit"
+  });
+
+  return `A última mensagem do cliente foi em ${quando} (horário de Brasília) — a janela de 24h fecha 24 horas depois dela.`;
+};
 
 const FRASES: Record<string, string> = {
   sem_telefone:
@@ -170,7 +201,7 @@ const SendServiceOrderPdfService = async ({
       ok: false,
       motivo: semTemplate ? "janela_fechada" : destino.motivo,
       mensagem: semTemplate
-        ? FRASES.janela_fechada
+        ? `${quandoOClienteEscreveu(null)} ${FRASES.janela_fechada}`
         : FRASES[destino.motivo || "sem_atendimento"],
       link: linkPublicoDaOs(serviceOrder) || undefined
     };
@@ -205,9 +236,14 @@ const SendServiceOrderPdfService = async ({
    * lista de atendimentos, que é outro assunto; há teste travando o
    * comportamento de hoje.
    */
-  const dentroDaJanela =
-    !canalTemJanela(canal) ||
-    janelaAberta(await ultimaEntradaDoTicket(ticket.id, companyId));
+  const ultimaEntrada = canalTemJanela(canal)
+    ? await ultimaEntradaDoTicket(ticket.id, companyId)
+    : null;
+  const dentroDaJanela = !canalTemJanela(canal) || janelaAberta(ultimaEntrada);
+  const quando = quandoOClienteEscreveu(ultimaEntrada);
+  const ultimaEntradaIso = ultimaEntrada
+    ? new Date(ultimaEntrada).toISOString()
+    : null;
 
   if (dentroDaJanela) {
     /*
@@ -243,8 +279,9 @@ const SendServiceOrderPdfService = async ({
     return {
       ok: false,
       motivo: "janela_fechada",
-      mensagem: FRASES.janela_fechada,
-      link: linkPublicoDaOs(serviceOrder) || undefined
+      mensagem: `${quando} ${FRASES.janela_fechada}`,
+      link: linkPublicoDaOs(serviceOrder) || undefined,
+      ultimaEntrada: ultimaEntradaIso
     };
   }
 
@@ -348,10 +385,11 @@ const SendServiceOrderPdfService = async ({
         ok: false,
         motivo: "template_em_analise",
         mensagem:
-          `O template "${config.name}" já foi criado e está em análise na Meta — ` +
+          `${quando} O template "${config.name}" já foi criado e está em análise na Meta — ` +
           "costuma levar alguns minutos, às vezes horas. Assim que ela aprovar, a O.S. " +
           "passa a sair pelo WhatsApp sozinha. Enquanto isso, mande o link abaixo.",
-        link
+        link,
+        ultimaEntrada: ultimaEntradaIso
       };
     }
 
@@ -365,18 +403,20 @@ const SendServiceOrderPdfService = async ({
         ok: false,
         motivo: "template_reprovado",
         mensagem:
-          `O template "${config.name}" ${porque}. Crie outro, com um nome diferente. ` +
+          `${quando} O template "${config.name}" ${porque}. Crie outro, com um nome diferente. ` +
           "Enquanto isso, mande o link abaixo.",
-        link
+        link,
+        ultimaEntrada: ultimaEntradaIso
       };
     }
 
     return {
       ok: false,
       motivo: "template_recusado",
-      mensagem: `${err?.message ||
+      mensagem: `${quando} ${err?.message ||
         "A Meta não aceitou o template."} Enquanto isso, mande o link abaixo.`,
-      link
+      link,
+      ultimaEntrada: ultimaEntradaIso
     };
   }
 
