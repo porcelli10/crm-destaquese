@@ -33,6 +33,19 @@ export interface ExtracaoDeModelos {
 
 /** Tipos de peça no início do nome, do mais longo para o mais curto. */
 const TIPOS_DE_PECA = [
+  // Os nomes do Nex da Alfa (2026-09-15): "DOCK CARGA INFINIX 8I" e, antes
+  // da renomeação, "C-C FLEX IPH 11" / "C-C SOLTO LG K9". Sem estes, "DOCK"
+  // era tirado e sobrava "CARGA INFINIX 8I" como modelo.
+  "DOCK DE CARGA",
+  "DOCK CARGA",
+  "DOC DE CARGA",
+  "DOC CARGA",
+  "C-C FLEX",
+  "C/C FLEX",
+  "C-C SOLTO",
+  "C/C SOLTO",
+  "C-C",
+  "C/C",
   "CAMERA FRONTAL",
   "CAMERA TRASEIRA",
   "LENTE DA CAMERA",
@@ -121,6 +134,9 @@ const ATRIBUTOS = new Set([
   "LILAS",
   "CLARO",
   "ESCURO",
+  // "DOCK CARGA CARGA 9A=9C" — o Nex repete a palavra; sozinha ela nunca é
+  // modelo.
+  "CARGA",
   "PROMOCAO",
   "PROMO",
   "OFERTA",

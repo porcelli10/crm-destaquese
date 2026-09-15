@@ -171,3 +171,38 @@ describe("pecaServeTipo", () => {
     expect(pecaServeTipo("flex", "FLEX POWER M31")).toBeNull();
   });
 });
+
+/*
+ * Os nomes da Alfa, antes e depois de a loja renomear no Nex (2026-09-15).
+ * Com "DOCK" sozinho na lista de tipos, sobrava "CARGA INFINIX 8I" como
+ * modelo — e o `exactModel` negaria a peça certa.
+ */
+describe("os nomes do Nex da Alfa", () => {
+  it("DOCK CARGA <modelo>", () => {
+    expect(extrairModelos("DOCK CARGA INFINIX 8I").modelos).toEqual([
+      "INFINIX 8I"
+    ]);
+    expect(extrairModelos("DOCK CARGA SAMSUNG A06 4G").modelos).toEqual([
+      "SAMSUNG A06 4G"
+    ]);
+  });
+
+  it("a palavra repetida do cadastro não vira modelo", () => {
+    // O "=" como separador de modelos é outro assunto; o que este teste
+    // trava é a palavra repetida não entrar no modelo.
+    const { modelos } = extrairModelos("DOCK CARGA CARGA 9A=9C=9I=10C=POCO C3");
+    expect(modelos).toHaveLength(1);
+    expect(modelos[0].startsWith("CARGA")).toBe(false);
+    expect(modelos[0]).toContain("9A");
+  });
+
+  it("C-C FLEX e C-C SOLTO, as grafias antigas", () => {
+    expect(extrairModelos("C-C FLEX IPH 11 PRO").modelos).toEqual([
+      "IPH 11 PRO"
+    ]);
+    expect(extrairModelos("C-C SOLTO LG K9").modelos).toEqual(["LG K9"]);
+    expect(extrairModelos("C/C FLEX INFINIX HOT 11S").modelos).toEqual([
+      "INFINIX HOT 11S"
+    ]);
+  });
+});
