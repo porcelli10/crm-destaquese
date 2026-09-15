@@ -25,6 +25,10 @@ jest.mock("../SetTicketKanbanColumnService", () => ({
   __esModule: true,
   default: jest.fn()
 }));
+jest.mock("../SetTicketStageService", () => ({
+  __esModule: true,
+  default: jest.fn()
+}));
 jest.mock("../SetTicketCustomFieldsService", () => ({
   __esModule: true,
   default: jest.fn()
@@ -49,6 +53,7 @@ import Tag from "../../../models/Tag";
 import Pipeline from "../../../models/Pipeline";
 import CreateOrUpdateContactService from "../../ContactServices/CreateOrUpdateContactService";
 import SetTicketKanbanColumnService from "../SetTicketKanbanColumnService";
+import SetTicketStageService from "../SetTicketStageService";
 import SetTicketCustomFieldsService from "../SetTicketCustomFieldsService";
 import EmitTicketUpdate from "../EmitTicketUpdate";
 import RunEnterAutomationsService from "../../KanbanAutomationServices/RunEnterAutomationsService";
@@ -83,6 +88,7 @@ beforeEach(() => {
     contatoNovo(name)
   );
   m(SetTicketKanbanColumnService).mockResolvedValue({ moved: true });
+  m(SetTicketStageService).mockResolvedValue({ tagId: null, tagName: null, moved: true });
   m(pipelineDaConexao).mockResolvedValue(7);
 });
 
@@ -304,5 +310,56 @@ describe("CriarCardNoKanbanService", () => {
 
     expect(e.statusCode).toBe(400);
     expect(Ticket.create).not.toHaveBeenCalled();
+  });
+
+  describe("a raia padrão \"Em aberto\" não é etiqueta", () => {
+    it("card NOVO com column=\"Em aberto\" nasce sem coluna, no funil, sem procurar Tag", async () => {
+      const t = ticketNovo();
+      m(Ticket.create).mockResolvedValue(t);
+
+      const r = await CriarCardNoKanbanService({
+        whatsappId: 33,
+        number: "5592994013297",
+        column: "Em aberto"
+      });
+
+      expect(Tag.findOne).not.toHaveBeenCalled();
+      expect(SetTicketKanbanColumnService).not.toHaveBeenCalled();
+      expect(SetTicketStageService).not.toHaveBeenCalled();
+      expect(t.update).toHaveBeenCalledWith({ pipelineId: 7 }, expect.objectContaining({ silent: true }));
+      expect(r.column).toBeNull();
+      expect(r.pipelineId).toBe(7);
+    });
+
+    it("card que JÁ estava numa coluna SAI dela pela implementação única de sair do funil", async () => {
+      const existente = { id: 77, uuid: "x", pipelineId: 7, update: jest.fn() };
+      m(Ticket.findOne).mockResolvedValue(existente);
+
+      const r = await CriarCardNoKanbanService({
+        whatsappId: 33,
+        number: "5592994013297",
+        column: "EM ABERTO"
+      });
+
+      expect(m(SetTicketStageService).mock.calls[0][0]).toEqual({
+        ticketId: 77,
+        tagId: null,
+        companyId: 21
+      });
+      expect(EmitTicketUpdate).not.toHaveBeenCalled(); // o SetTicketStageService já avisou
+      expect(r.jaExistia).toBe(true);
+      expect(r.column).toBeNull();
+    });
+
+    it("aceita as grafias dos três idiomas e sem acento; tagId continua exigindo etiqueta real", async () => {
+      for (const nome of ["em aberto", "Aberto", "Open", "Abierto", " Em Aberto "]) {
+        m(Tag.findOne).mockClear();
+        await CriarCardNoKanbanService({ whatsappId: 33, number: "5592994013297", column: nome });
+        expect(Tag.findOne).not.toHaveBeenCalled();
+      }
+      m(Tag.findOne).mockResolvedValue(null);
+      const e = await CriarCardNoKanbanService({ whatsappId: 33, number: "5592994013297", tagId: 0 as any, column: "Fechado" }).catch(x => x);
+      expect(e.statusCode).toBe(404);
+    });
   });
 });

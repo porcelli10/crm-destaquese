@@ -6,12 +6,14 @@ import Tag from "../../models/Tag";
 import Pipeline from "../../models/Pipeline";
 import CreateOrUpdateContactService from "../ContactServices/CreateOrUpdateContactService";
 import SetTicketKanbanColumnService from "./SetTicketKanbanColumnService";
+import SetTicketStageService from "./SetTicketStageService";
 import SetTicketCustomFieldsService from "./SetTicketCustomFieldsService";
 import EmitTicketUpdate from "./EmitTicketUpdate";
 import RunEnterAutomationsService from "../KanbanAutomationServices/RunEnterAutomationsService";
 import { pipelineDaConexao } from "../PipelineServices/ResolverPipelineService";
 import { numeroDeDestino } from "../../helpers/numeroDeDestinoDoTemplate";
 import { brazilianNumberVariants } from "../../helpers/numeroBrasileiro";
+import { ehRaiaPadraoDoKanban } from "../../helpers/raiaPadraoDoKanban";
 import { logger } from "../../utils/logger";
 
 interface Request {
@@ -156,10 +158,18 @@ const CriarCardNoKanbanService = async ({
    * 2026-08-27), então com funil escolhido a busca por nome fica DENTRO dele —
    * sem isso o card iria para a coluna homônima do outro quadro, calado.
    */
+  /*
+   * "Em aberto" NÃO é etiqueta: é a raia padrão do quadro, onde fica o card
+   * sem coluna. Quem lê o quadro manda esse nome, e procurá-lo em `Tags`
+   * respondia 404 para a primeira coluna que a pessoa vê. Aqui ele vira
+   * "sem coluna" — e, se o card já estava numa coluna, sai dela.
+   */
+  const paraRaiaPadrao = !tagId && ehRaiaPadraoDoKanban(column);
+
   let coluna: Tag | null = null;
   if (tagId) {
     coluna = await Tag.findOne({ where: { id: tagId, companyId, kanban: 1 } });
-  } else if (column) {
+  } else if (column && !paraRaiaPadrao) {
     coluna = await Tag.findOne({
       where: {
         companyId,
@@ -169,7 +179,7 @@ const CriarCardNoKanbanService = async ({
       }
     });
   }
-  if ((tagId || column) && !coluna) {
+  if ((tagId || column) && !coluna && !paraRaiaPadrao) {
     logger.warn(
       `[kanban-api] conexão ${whatsappId} (empresa ${companyId}): coluna não encontrada — recebido ${
         tagId ? `tagId=${tagId}` : `column="${column}"`
@@ -250,6 +260,16 @@ const CriarCardNoKanbanService = async ({
       companyId
     }));
   } else {
+    if (paraRaiaPadrao && jaExistia) {
+      // A implementação única de "sair do funil": tira das colunas, carimba a
+      // linha do tempo e solta o agente se a coluna o segurava. Card novo já
+      // nasce sem coluna e não passa por aqui.
+      ({ moved } = await SetTicketStageService({
+        ticketId: ticket.id,
+        tagId: null,
+        companyId
+      }));
+    }
     const destino = funil?.id ?? (await pipelineDaConexao(companyId, whatsapp.id));
     if (destino && ticket.pipelineId !== destino) {
       alteracoes.pipelineId = destino;
@@ -269,9 +289,9 @@ const CriarCardNoKanbanService = async ({
       ticketId: ticket.id,
       fields: fields as any
     });
-  } else if (!coluna) {
-    // O SetTicketKanbanColumnService e o de campos já avisam a tela; sem
-    // nenhum dos dois, quem avisa é este.
+  } else if (!coluna && !moved) {
+    // O SetTicketKanbanColumnService, o SetTicketStageService e o de campos
+    // já avisam a tela; sem nenhum dos três, quem avisa é este.
     await EmitTicketUpdate(ticket.id, companyId);
   }
 
@@ -279,7 +299,11 @@ const CriarCardNoKanbanService = async ({
     `[kanban-api] conexão ${whatsappId} (empresa ${companyId}): card ${
       jaExistia ? "reaproveitado" : "criado"
     } — ticket ${ticket.id}, contato ${contato.id}${
-      coluna ? `, coluna "${coluna.name}"${moved ? "" : " (já estava lá)"}` : ""
+      coluna
+        ? `, coluna "${coluna.name}"${moved ? "" : " (já estava lá)"}`
+        : paraRaiaPadrao && moved
+        ? ", tirado da coluna (raia padrão)"
+        : ""
     }`
   );
 

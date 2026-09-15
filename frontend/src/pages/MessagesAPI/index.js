@@ -562,7 +562,7 @@ const MessagesAPI = () => {
             <b>{i18n.t('messagesAPI.labels.method2')}: </b> POST <br />
             <b>Headers: </b> Authorization (Bearer + token da conexão ou token de API) {i18n.t('messagesAPI.labels.e')} Content-Type (application/json) <br />
             <b>Body: </b> {"{ \"number\": \"92 99401-3297\", \"name\": \"Maria\", \"column\": \"Novo lead\" }"} <br />
-            <b>Opcionais: </b> <code>email</code>, <code>tagId</code> (no lugar de column),
+            <b>Opcionais: </b> <code>email</code>, <code>tagId</code> (no lugar de column; <code>column: "Em aberto"</code> deixa o card na raia padrão),
             <code> pipeline</code> ou <code>pipelineId</code> (funil; sem ele vale o da conexão),
             <code> value</code> (valor do negócio), <code>fields</code> (campos do card: {"{ \"Origem\": \"Site\" }"}) <br />
             <b>Retorna: </b> {"{ ticketId, uuid, contactId, jaExistia, column, pipelineId }"} — 201 criado, 200 já existia
@@ -581,7 +581,7 @@ const MessagesAPI = () => {
               fields={[
                 { name: "number", label: "Número", placeholder: "92 99401-3297", ajuda: "com DDD; o 55 entra sozinho" },
                 { name: "name", label: "Nome", placeholder: "Maria" },
-                { name: "column", label: "Coluna (nome)", placeholder: "Novo lead", ajuda: "em branco = raia padrão" },
+                { name: "column", label: "Coluna (nome)", placeholder: "Novo lead", ajuda: "em branco ou \"Em aberto\" = raia padrão" },
                 { name: "pipeline", label: "Funil (nome)", placeholder: "Vendas", ajuda: "em branco = o da conexão" },
                 { name: "value", label: "Valor", placeholder: "1500" }
               ]}

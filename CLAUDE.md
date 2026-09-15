@@ -4572,7 +4572,18 @@ mecânica exposta como rota.
   valor inválido sendo recusado DEPOIS de o contato existir — a chamada
   respondia 400 e deixava contato e atendimento criados.
 
-12 testes em `TicketServices/__tests__/CriarCardNoKanbanService.spec.ts`.
+- **"Em aberto" NÃO é etiqueta, e a API aceita o nome mesmo assim.** É a
+  raia padrão do quadro (`lane0`), onde fica o card sem coluna — não há
+  linha em `Tags` com esse nome em empresa nenhuma. No primeiro dia da rota
+  o Fabio mandou `column: "Em aberto"` e levou 404 para a primeira coluna
+  que ele via no quadro. `helpers/raiaPadraoDoKanban` reconhece o nome nos
+  três idiomas (sem acento, sem maiúscula) e o serviço o trata como "sem
+  coluna": card novo nasce na raia, card que já estava numa coluna SAI dela
+  pelo `SetTicketStageService({ tagId: null })` — a implementação única de
+  sair do funil, que carimba a linha do tempo e solta o agente se a coluna o
+  segurava. `tagId` continua exigindo etiqueta real.
+
+15 testes em `TicketServices/__tests__/CriarCardNoKanbanService.spec.ts`.
 
 ## Tokens de API da empresa, criados na aba API (2026-09-15)
 
