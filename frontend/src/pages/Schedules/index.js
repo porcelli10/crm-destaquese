@@ -230,6 +230,28 @@ const useStyles = makeStyles((theme) => ({
       fontSize: 12,
       minHeight: 18,
     },
+    /*
+     * No MÊS a altura do chip é CRAVADA, e o motivo é a medição da biblioteca:
+     * ela decide quantos chips cabem medindo um chip fantasma (`&nbsp;` com
+     * `line-height: normal`), enquanto o chip real tem título com
+     * `line-height: 1.35` e ícones dentro — uns pixels a mais por linha, que
+     * em quatro linhas viram o "+N mais" empurrado para fora da célula. Com a
+     * altura fixa, fantasma e real medem o mesmo por construção.
+     *
+     * Só no mês: na semana e no dia a altura do chip é a duração do evento.
+     */
+    "& .rbc-month-view .rbc-event": {
+      height: 20,
+      minHeight: 20,
+      padding: "0 6px",
+      boxSizing: "border-box",
+      display: "flex",
+      alignItems: "center",
+    },
+    "& .rbc-month-view .rbc-event-content": {
+      lineHeight: "18px",
+      width: "100%",
+    },
     "& .rbc-row-segment": {
       padding: "0 2px 1px 2px",
     },
@@ -275,6 +297,11 @@ const useStyles = makeStyles((theme) => ({
       backgroundColor: "transparent",
       color: theme.palette.primary.main,
       fontSize: 11,
+      // A mesma altura de um chip: ele ocupa a última vaga que a medição
+      // reservou, e mais alto que ela voltaria a sobrar para fora da célula.
+      lineHeight: "18px",
+      height: 20,
+      padding: "0 6px",
     },
 
     /*
@@ -446,6 +473,37 @@ const Schedules = () => {
    * limpeza de efeito para desligar nada.
    */
   const pedidoDaAgendaRef = useRef(0);
+
+  /*
+   * O "+N mais" do mês era CORTADO no fim da célula (o dia 16 de setembro de
+   * 2026 mostrava quatro compromissos e o "+1 mais" pela metade, escondido
+   * atrás da linha seguinte).
+   *
+   * A causa é como o react-big-calendar decide quantos chips cabem: ele mede a
+   * célula UMA vez, no mount, e só remede no `resize` da janela ou ao trocar
+   * de mês. Mas a célula muda de altura sem a janela mudar — o e-mail da conta
+   * conectada aparece sob o seletor de agenda quando ela carrega, a sidebar
+   * recolhe, o subtítulo ganha a contagem da agenda — e o papel encolhe alguns
+   * pixels. O limite medido antes continua valendo, e o último chip sobra.
+   *
+   * O observador dispara o mesmo `resize` que a biblioteca já escuta, sempre
+   * que o CONTAINER do calendário muda de tamanho, por qualquer motivo.
+   */
+  const calendarioRef = useRef(null);
+  useEffect(() => {
+    const alvo = calendarioRef.current;
+    if (!alvo || typeof ResizeObserver === "undefined") return undefined;
+
+    let ultimaAltura = alvo.getBoundingClientRect().height;
+    const observador = new ResizeObserver((entradas) => {
+      const altura = entradas[0]?.contentRect?.height;
+      if (altura === undefined || altura === ultimaAltura) return;
+      ultimaAltura = altura;
+      window.dispatchEvent(new Event("resize"));
+    });
+    observador.observe(alvo);
+    return () => observador.disconnect();
+  }, []);
 
   const buscarEventosDaAgenda = useCallback(async () => {
     if (!google.conectado) {
@@ -746,7 +804,7 @@ const Schedules = () => {
         </MainHeaderButtonsWrapper>
       </MainHeader>
       <Paper className={classes.mainPaper} variant="outlined">
-        <div className={classes.calendario}>
+        <div className={classes.calendario} ref={calendarioRef}>
           <Calendar
             messages={defaultMessages}
             formats={{

@@ -2380,6 +2380,29 @@ com o id de outra empresa e plantaria a própria agenda nela.
    o efeito de busca entra em laço infinito de requisições. É a mesma armadilha
    documentada no `TicketsManagerTabs`.
 
+### O "+N mais" do mês era cortado no fim da célula (2026-09-16)
+
+Print do Fabio: o dia 16 mostrava quatro compromissos e o "+1 mais" pela
+metade, atrás da linha seguinte. Não é CSS do link — é **como a biblioteca
+decide quantos chips cabem**: o `react-big-calendar` mede a célula UMA vez, no
+mount, com um chip fantasma (`&nbsp;`, `line-height: normal`), e só remede no
+`resize` da janela ou ao trocar de mês.
+
+Dois furos, os dois em `pages/Schedules`:
+
+1. **A célula muda de altura sem a janela mudar.** O e-mail da conta aparece
+   sob o seletor quando a agenda carrega, a sidebar recolhe, o subtítulo ganha
+   a contagem — o papel encolhe uns pixels e o limite medido antes fica velho.
+   Um `ResizeObserver` no container do calendário dispara o mesmo `resize`
+   que a biblioteca já escuta.
+2. **O chip real era mais alto que o fantasma** (título com `line-height:
+   1.35` e ícones dentro). Uns pixels por linha, que em quatro linhas viram o
+   último sobrando. No mês a altura do chip e do "+N mais" é **cravada em
+   20px** — fantasma e real medem o mesmo por construção. Só no mês: na
+   semana e no dia a altura é a duração do evento.
+
+Sem teste: é medição de layout no navegador.
+
 ### O app NÃO está mais em "Teste" (medido em 2026-08-20)
 
 Esta seção dizia que o Google **invalida o refresh token a cada 7 dias** e que a
