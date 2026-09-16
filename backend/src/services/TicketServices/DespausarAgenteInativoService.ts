@@ -13,6 +13,21 @@ export const CHAVE_DESPAUSAR = "despausarAgenteInativo";
 /** Quantas horas sem interação até devolver. Vazio = `HORAS_PADRAO`. */
 export const CHAVE_HORAS = "despausarAgenteHoras";
 
+/**
+ * "enabled" = atendimento que tem VENDEDOR atribuído (`userId` preenchido)
+ * não é devolvido, e o agente continua pausado nele. Ausente = desligado, que
+ * é o comportamento de antes desta chave existir: todo `open` parado volta.
+ *
+ * Existe porque os dois casos de "atendimento aberto" não são o mesmo caso:
+ * a maioria dos `open` desta operação **não tem dono** — foram aceitos pelo
+ * eco da Coexistência, que não traz identidade — e ali o robô calado para
+ * sempre é só defeito. Mas o `open` com nome é alguém que assumiu de
+ * propósito; numa loja que quer o vendedor dono do lead até o fim, devolver
+ * esse por inatividade tira a conversa de quem a conhece e põe o robô no
+ * lugar. Quem decide qual dos dois vale é a empresa.
+ */
+export const CHAVE_PRESERVA_ATENDENTE = "despausarAgentePreservaAtendente";
+
 export const HORAS_PADRAO = 3;
 
 /*
@@ -137,6 +152,8 @@ const DespausarAgenteInativoService = async (
   const horas = await horasConfiguradas(companyId);
   if (!horas) return { ...vazio, desligado: true };
 
+  const preservaAtendente = await preservarAtendente(companyId);
+
   const corte = new Date(Date.now() - horas * 60 * 60 * 1000);
 
   /*
@@ -150,7 +167,16 @@ const DespausarAgenteInativoService = async (
       companyId,
       status: "open",
       isGroup: false,
-      updatedAt: { [Op.lt]: corte }
+      updatedAt: { [Op.lt]: corte },
+      /*
+       * Com a preservação ligada, o atendimento com dono nem vira candidato.
+       * Filtrar aqui, e não em memória, é o que impede o caso ruim: se os
+       * 200 candidatos mais parados fossem todos de vendedor, uma peneira
+       * depois da leitura devolveria zero nesta rodada e em todas as
+       * seguintes, porque os mesmos 200 viriam sempre na frente — a mesma
+       * armadilha que `CANDIDATOS_POR_RODADA` existe para evitar.
+       */
+      ...(preservaAtendente ? { userId: null } : {})
     },
     // `unreadMessages` entra na leitura porque o `UpdateTicketService` o zera
     // — ver `restaurarNaoLidas` no fim do laço.
@@ -292,7 +318,8 @@ const DespausarAgenteInativoService = async (
   if (devolvidos || falhas) {
     logger.info(
       `[despausarAgente] empresa ${companyId}: ${devolvidos} devolvidos para a fila ` +
-        `(${horas}h sem interação), ${resumo.comInteracaoRecente} com conversa recente, ` +
+        `(${horas}h sem interação${preservaAtendente ? ", só os sem vendedor" : ""}), ` +
+        `${resumo.comInteracaoRecente} com conversa recente, ` +
         `${resumo.travadosPelaColuna} em coluna que mantém o agente pausado, ` +
         `${resumo.adiados} adiados para a próxima rodada, ${falhas} falhas`
     );
@@ -380,6 +407,22 @@ const horasConfiguradas = async (companyId: number): Promise<number | null> => {
   }
 
   return horas;
+};
+
+/**
+ * Se a empresa pediu para o atendimento com vendedor ficar como está.
+ *
+ * Só o "enabled" explícito liga — é a régua de `CHAVE_DESPAUSAR` também. Uma
+ * chave nova que nascesse ligada mudaria, num deploy, o que o job já faz nas
+ * empresas que o ligaram: elas passariam a NÃO devolver o que devolviam
+ * ontem, e o sintoma seria "o agente parou de voltar" sem ninguém ter mexido.
+ */
+const preservarAtendente = async (companyId: number): Promise<boolean> => {
+  const guardado = await ListSettingsServiceOne({
+    companyId,
+    key: CHAVE_PRESERVA_ATENDENTE
+  });
+  return guardado?.value === "enabled";
 };
 
 export default DespausarAgenteInativoService;

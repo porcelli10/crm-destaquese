@@ -13114,6 +13114,31 @@ traz identidade. **Nos dois casos o agente foi pausado**, então recortar por
 "tem atendente" deixaria de fora justamente as lojas que atendem pelo
 aparelho, que é onde o passivo está.
 
+#### … a menos que a empresa peça para PRESERVAR o vendedor (2026-09-16)
+
+`Settings.despausarAgentePreservaAtendente` (`enabled`/`disabled`), o
+terceiro seletor do bloco AUTOMAÇÃO (IA): **"Atendimento com vendedor
+atribuído → Manter com o vendedor"**. Pedido do Fabio.
+
+Ligado, o `open` com `userId` preenchido **nem vira candidato** — fica em
+Equipe no nome da pessoa e o agente continua pausado; só o sem dono (o aceite
+pelo celular, que é a maioria) volta para a fila. É a diferença entre "o robô
+calou e ninguém está olhando" e "alguém assumiu de propósito e quer ficar com
+o lead até o fim".
+
+- **Ausente = desligado**, o comportamento de antes: nascer ligada mudaria num
+  deploy o que o job já faz nas empresas que o ligaram, e o sintoma seria "o
+  agente parou de voltar" sem ninguém ter mexido.
+- **O filtro é no `where`, não em memória.** Uma peneira depois da leitura
+  devolveria zero para sempre numa empresa cujos 200 candidatos mais parados
+  fossem todos de vendedor — os mesmos 200 viriam sempre na frente. Mesma
+  armadilha que `CANDIDATOS_POR_RODADA` existe para evitar.
+- O preço: com isto ligado, o atendimento de um vendedor que esfriou fica com
+  o robô mudo até alguém finalizar ou devolver à mão. É o que foi pedido, e a
+  tela escreve isso.
+
+3 testes a mais no spec do serviço (29 no total).
+
 ### A régua é a última INTERAÇÃO, e ela exige as DUAS medidas
 
 O candidato sai por `Tickets.updatedAt` (barato, indexado) e é **conferido

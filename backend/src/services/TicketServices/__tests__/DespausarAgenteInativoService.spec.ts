@@ -39,6 +39,7 @@ import { Op } from "sequelize";
 import DespausarAgenteInativoService, {
   CHAVE_DESPAUSAR,
   CHAVE_HORAS,
+  CHAVE_PRESERVA_ATENDENTE,
   HORAS_PADRAO,
   MAX_POR_RODADA
 } from "../DespausarAgenteInativoService";
@@ -55,17 +56,27 @@ const gravarTicket = Ticket.update as unknown as jest.Mock;
 const buscarMensagens = Message.findAll as unknown as jest.Mock;
 const buscarTravados = ticketsComAgenteTravado as unknown as jest.Mock;
 
-/** As duas chaves respondidas de uma vez, na ordem em que o serviço as lê. */
+/** As três chaves respondidas de uma vez, na ordem em que o serviço as lê. */
 const configurar = ({
   ligado = "enabled",
-  horas
-}: { ligado?: string | null; horas?: string } = {}) => {
+  horas,
+  preservaAtendente
+}: {
+  ligado?: string | null;
+  horas?: string;
+  preservaAtendente?: string;
+} = {}) => {
   lerSetting.mockImplementation(async ({ key }: any) => {
     if (key === CHAVE_DESPAUSAR) {
       return ligado === null ? undefined : { value: ligado };
     }
     if (key === CHAVE_HORAS) {
       return horas === undefined ? undefined : { value: horas };
+    }
+    if (key === CHAVE_PRESERVA_ATENDENTE) {
+      return preservaAtendente === undefined
+        ? undefined
+        : { value: preservaAtendente };
     }
     return undefined;
   });
@@ -249,6 +260,49 @@ describe("DespausarAgenteInativoService", () => {
     expect(args.where.isGroup).toBe(false);
     expect(args.where.companyId).toBe(9);
     expect(args.order).toEqual([["updatedAt", "ASC"]]);
+  });
+
+  describe("o atendimento com vendedor atribuído", () => {
+    /*
+     * Os `open` desta operação são de dois tipos: a maioria não tem dono
+     * (aceite pelo eco da Coexistência, que não traz identidade) e um punhado
+     * tem o nome de quem assumiu de propósito. Devolver o segundo tira a
+     * conversa do vendedor que a conhece e põe o robô no lugar — e há loja
+     * que quer justamente o contrário. Por isso é escolha da empresa.
+     */
+    it("é PRESERVADO quando a empresa pediu: nem vira candidato", async () => {
+      configurar({ preservaAtendente: "enabled" });
+      buscarTickets.mockResolvedValue(tickets(101));
+
+      await DespausarAgenteInativoService(9);
+
+      // No `where`, e não numa peneira em memória: se os 200 mais parados
+      // fossem todos de vendedor, a peneira devolveria zero para sempre.
+      const args = buscarTickets.mock.calls[0][0];
+      expect(args.where.userId).toBeNull();
+    });
+
+    it("continua sendo devolvido por padrão — chave ausente é desligado", async () => {
+      // Nascer ligada mudaria num deploy o que o job já faz nas empresas que o
+      // ligaram, e o sintoma seria "o agente parou de voltar".
+      configurar();
+      buscarTickets.mockResolvedValue(tickets(101));
+
+      await DespausarAgenteInativoService(9);
+
+      const args = buscarTickets.mock.calls[0][0];
+      expect("userId" in args.where).toBe(false);
+    });
+
+    it("só o 'enabled' explícito liga a preservação", async () => {
+      configurar({ preservaAtendente: "disabled" });
+      buscarTickets.mockResolvedValue(tickets(101));
+
+      await DespausarAgenteInativoService(9);
+
+      const args = buscarTickets.mock.calls[0][0];
+      expect("userId" in args.where).toBe(false);
+    });
   });
 
   it("o corte usa o prazo da empresa, e não o padrão, quando ele está gravado", async () => {

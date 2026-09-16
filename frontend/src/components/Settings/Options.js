@@ -107,6 +107,14 @@ export default function Options(props) {
   const [despausarHoras, setDespausarHoras] = useState("3");
   const [loadingDespausarHoras, setLoadingDespausarHoras] = useState(false);
   const [erroDespausarHoras, setErroDespausarHoras] = useState("");
+  /*
+   * Atendimento com VENDEDOR atribuído fica como está, com o agente pausado.
+   * Ausente = desligado, senão um deploy mudaria o que o job já faz nas
+   * empresas que o ligaram.
+   */
+  const [despausarPreserva, setDespausarPreserva] = useState("disabled");
+  const [loadingDespausarPreserva, setLoadingDespausarPreserva] =
+    useState(false);
   const [loadingSupportAlert, setLoadingSupportAlert] = useState(false);
   const [loadingAssignmentAlert, setLoadingAssignmentAlert] = useState(false);
 
@@ -152,6 +160,13 @@ export default function Options(props) {
       );
       if (despausarHoras && despausarHoras.value) {
         setDespausarHoras(despausarHoras.value);
+      }
+
+      const despausarPreserva = settings.find(
+        (s) => s.key === "despausarAgentePreservaAtendente"
+      );
+      if (despausarPreserva) {
+        setDespausarPreserva(despausarPreserva.value);
       }
 
       const distribuicao = settings.find(
@@ -209,6 +224,14 @@ export default function Options(props) {
     });
     toast.success(i18n.t("settings.options.toasts.success"));
     setLoadingDespausarAgente(false);
+  }
+
+  async function handleChangeDespausarPreserva(value) {
+    setDespausarPreserva(value);
+    setLoadingDespausarPreserva(true);
+    await update({ key: "despausarAgentePreservaAtendente", value });
+    toast.success(i18n.t("settings.options.toasts.success"));
+    setLoadingDespausarPreserva(false);
   }
 
   async function handleChangeDistribuicao(value) {
@@ -469,6 +492,34 @@ export default function Options(props) {
                 (loadingDespausarHoras
                   ? i18n.t("settings.options.updating")
                   : "Conta a partir da última mensagem da conversa, de qualquer lado. Padrão 3 horas; a faixa vai de 1 a 168 (uma semana).")}
+            </FormHelperText>
+          </FormControl>
+        </Grid>
+
+        <Grid xs={12} sm={6} md={4} item>
+          <FormControl className={classes.selectContainer}>
+            <InputLabel id="despausar-preserva-label">
+              Atendimento com vendedor atribuído
+            </InputLabel>
+            <Select
+              labelId="despausar-preserva-label"
+              value={despausarPreserva}
+              disabled={despausarAgente !== "enabled"}
+              onChange={async (e) => {
+                handleChangeDespausarPreserva(e.target.value);
+              }}
+            >
+              <MenuItem value={"disabled"}>
+                Devolver também (a IA volta a responder)
+              </MenuItem>
+              <MenuItem value={"enabled"}>
+                Manter com o vendedor (a IA continua pausada)
+              </MenuItem>
+            </Select>
+            <FormHelperText>
+              {loadingDespausarPreserva
+                ? i18n.t("settings.options.updating")
+                : "Vale para o atendimento que tem alguém da equipe como responsável. Com \"Manter\", ele fica em Equipe no nome dessa pessoa e o agente não é retomado; só os atendimentos sem responsável voltam para a fila. Atendimento aceito pelo celular não tem responsável e continua voltando."}
             </FormHelperText>
           </FormControl>
         </Grid>
