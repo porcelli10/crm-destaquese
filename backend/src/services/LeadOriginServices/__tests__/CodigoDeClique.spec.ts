@@ -121,6 +121,42 @@ describe("a precedência entre clique e frase", () => {
     expect(linha.ruleId).toBeNull();
   });
 
+  /*
+   * O caso da Maxtec/Protec (2026-09-16): a agência trabalha por marca, e os
+   * oito grupos da campanha "Importadas A" chegam com a MESMA frase no
+   * WhatsApp. O grupo (`utm_content`) e a palavra-chave (`utm_term`) já
+   * vinham no clique e eram descartados — "Protec › Importadas A › Miele"
+   * não existia em lugar nenhum.
+   */
+  it("o grupo de anúncios e a palavra-chave do clique são GRAVADOS", async () => {
+    mock(lerDoRedis).mockResolvedValue(
+      JSON.stringify({
+        gclid: "Cj0KCQjw_ZERO",
+        utm_campaign: "protec-importadas-a",
+        utm_content: "Miele",
+        utm_term: "assistência técnica miele"
+      })
+    );
+
+    await DetectarOrigemDoLeadService(TICKET, EMPRESA, `${FRASE} [g7f3a2b]`);
+
+    const linha = linhaGravada();
+    expect(linha.campanha).toBe("protec-importadas-a");
+    expect(linha.grupo).toBe("Miele");
+    expect(linha.palavraChave).toBe("assistência técnica miele");
+  });
+
+  it("pela FRASE, grupo e palavra-chave ficam nulos — a mensagem não os carrega", async () => {
+    mock(lerDoRedis).mockResolvedValue(null);
+
+    await DetectarOrigemDoLeadService(TICKET, EMPRESA, FRASE);
+
+    const linha = linhaGravada();
+    expect(linha.ruleId).not.toBeNull();
+    expect(linha.grupo).toBeNull();
+    expect(linha.palavraChave).toBeNull();
+  });
+
   it("código SEM clique registrado cai na frase, e não em 'outro'", async () => {
     // Redis expirado ou fora do ar. Dizer "outra origem" aqui apagaria uma
     // frase que identifica a campanha perfeitamente — trocaria informação boa

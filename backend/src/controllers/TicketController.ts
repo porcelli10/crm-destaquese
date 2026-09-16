@@ -322,13 +322,21 @@ export const conversionStatus = async (
      */
     const origem = await TicketOrigin.findOne({
       where: { ticketId, companyId },
-      attributes: ["plataforma", "campanha"]
+      attributes: ["plataforma", "campanha", "grupo", "palavraChave", "clickId"]
     });
 
     return res.status(200).json({
       fromAd: false,
       origem: origem
-        ? { plataforma: origem.plataforma, campanha: origem.campanha || null }
+        ? {
+            plataforma: origem.plataforma,
+            campanha: origem.campanha || null,
+            grupo: origem.grupo || null,
+            palavraChave: origem.palavraChave || null,
+            // Só o booleano: o `gclid` é o identificador do clique de uma
+            // pessoa real e não sai por esta rota, como o `ctwaClid` da Meta.
+            peloClique: Boolean(origem.clickId)
+          }
         : null
     });
   }

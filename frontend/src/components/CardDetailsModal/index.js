@@ -21,6 +21,7 @@ import {
   tipoDoAnuncio,
   rotuloDaOrigem,
   detalheDaOrigem,
+  comoFoiReconhecida,
 } from "../../helpers/origemDoLead";
 import tagTones from "../../helpers/tagTones";
 import {
@@ -244,8 +245,9 @@ const CardDetailsModal = ({ open, onClose, ticket, onChanged, onOpenTicket, onCh
           <Row label="Veio de">
             <div>{rotuloDaOrigem(conversion.origem)}</div>
             <div style={{ color: "#888", fontSize: "0.78rem", marginTop: 2 }}>
-              {detalheDaOrigem(conversion.origem)} · reconhecido pela frase da
-              primeira mensagem
+              {detalheDaOrigem(conversion.origem)} ·
+              {" "}
+              {comoFoiReconhecida(conversion.origem)}
             </div>
           </Row>
         )}

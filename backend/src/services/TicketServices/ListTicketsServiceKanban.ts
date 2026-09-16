@@ -480,14 +480,19 @@ const ListTicketsServiceKanban = async ({
      */
     const origens = await TicketOrigin.findAll({
       where: { ticketId: { [Op.in]: ticketIds }, companyId },
-      attributes: ["ticketId", "plataforma", "campanha"]
+      // O grupo vai junto: é a marca dentro da campanha ("Importadas A ›
+      // Miele"), e é o que o card precisa escrever quando a campanha é por
+      // marca. A palavra-chave fica para o detalhe — são até 6.522 cards de
+      // uma vez, e ela é texto que ninguém lê na coluna.
+      attributes: ["ticketId", "plataforma", "campanha", "grupo"]
     });
 
     const origemPorTicket: Record<number, any> = {};
     for (const o of origens) {
       origemPorTicket[o.ticketId] = {
         plataforma: o.plataforma,
-        campanha: o.campanha || null
+        campanha: o.campanha || null,
+        grupo: o.grupo || null
       };
     }
 

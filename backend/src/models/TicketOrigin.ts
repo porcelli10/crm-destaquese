@@ -68,6 +68,16 @@ class TicketOrigin extends Model<TicketOrigin> {
   @Column(DataType.TEXT)
   clickId: string;
 
+  // O grupo de anúncios (`utm_content`) e a palavra-chave (`utm_term`) do
+  // clique. Só existem quando a origem veio do clique registrado: a frase do
+  // WhatsApp não carrega nenhum dos dois — é justamente por isso que a agência
+  // da Maxtec/Protec pediu que a campanha não fosse lida da mensagem.
+  @Column(DataType.TEXT)
+  grupo: string;
+
+  @Column(DataType.TEXT)
+  palavraChave: string;
+
   // Quando a venda foi devolvida ao Google. É a trava contra conversão
   // duplicada: gravado ANTES do envio e revertido na falha — a mesma regra do
   // `TicketReferrals.conversionSentAt` da Meta.

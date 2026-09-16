@@ -19,6 +19,9 @@ export interface OrigemAAplicar {
   campanha?: string | null;
   marcador?: string | null;
   clickId?: string | null;
+  /** O grupo de anúncios e a palavra-chave — só o clique registrado os traz. */
+  grupo?: string | null;
+  palavraChave?: string | null;
 }
 
 /** A origem que uma regra de frase descreve. */
@@ -73,7 +76,15 @@ export const origemDoClique = (
     marcador: `[g${codigo}]`,
     // O identificador do clique. É ele que a importação de conversões offline
     // do Google Ads exige para amarrar a venda ao anúncio.
-    clickId: clique.gclid || clique.wbraid || clique.gbraid || null
+    clickId: clique.gclid || clique.wbraid || clique.gbraid || null,
+    /*
+     * `utm_content` é o GRUPO de anúncios e `utm_term` a PALAVRA-CHAVE — a
+     * convenção do próprio Google Ads para os dois. Eram descartados aqui até
+     * 2026-09-16, e é o que fazia "Importadas A › Miele" não existir em lugar
+     * nenhum: os oito grupos da campanha chegam com a mesma frase.
+     */
+    grupo: clique.utm_content || null,
+    palavraChave: clique.utm_term || null
   };
 };
 
@@ -120,7 +131,9 @@ const AplicarOrigemAoTicketService = async (
         plataforma: origem.plataforma,
         campanha: origem.campanha || null,
         marcador: origem.marcador || null,
-        clickId: origem.clickId || null
+        clickId: origem.clickId || null,
+        grupo: origem.grupo || null,
+        palavraChave: origem.palavraChave || null
       })) as any,
       { ignoreDuplicates: true }
     );

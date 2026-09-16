@@ -5960,6 +5960,62 @@ wa.me/55...?text=Olá! Quero um orçamento [g7f3a2b]
   com `COLOQUE_SUA_CHAVE` é um erro esperando acontecer, e o sintoma (404 no
   registro) só aparece semanas depois, num relatório vazio.
 
+#### O grupo e a palavra-chave do clique passam a ser GRAVADOS (2026-09-16)
+
+`TicketOrigins.grupo` (`utm_content`) e `palavraChave` (`utm_term`). O clique
+já os trazia desde agosto e `origemDoClique` os descartava — só campanha e
+`gclid` eram copiados.
+
+O que obrigou foi o mapeamento novo da agência da **Maxtec/Protec (empresa
+28)**: as campanhas passaram a ser por MARCA, e várias dividem a mesma frase
+do `wa.me`. Contado no documento deles: a Protec tem 9 frases para 11
+campanhas; a Maxtec, **3 frases para 11** — "…eletrodoméstico (Linha
+Brastemp/Electrolux/Consul)" serve a quatro campanhas e "…orçamento para
+manutenção de Eletrodomésticos Importados" a seis. E dentro de "Importadas A"
+há oito grupos (Miele, Sub-Zero, Wolf…) com a mesma frase. Pela mensagem,
+"Protec › Importadas A › Miele" não existe.
+
+- **Só o clique registrado traz os dois.** Origem pela frase fica com os dois
+  nulos — tem teste. O card escreve `campanha › grupo` quando há grupo; a
+  palavra-chave vai só ao detalhe (`GET /kanban/tickets/:id/conversion`),
+  porque a listagem do Kanban carrega até 6.522 cards de uma vez.
+- **`peloClique` sai na rota de detalhe** (booleano, nunca o `gclid`), para o
+  modal não afirmar "reconhecido pela frase" num lead que veio do clique.
+- **O relatório continua agrupando por CAMPANHA**, que é o nível em que a
+  agência decide verba; o grupo é a subdivisão.
+
+##### A empresa 28 tinha 1.462 origens, ZERO pelo clique — e rótulos errados
+
+Medido no dia: 12 frases confirmadas, 1.462 atendimentos com origem Google,
+**nenhum** com o clique registrado (a chave pública da landing existe desde
+agosto e nunca foi usada). E as regras das frases compartilhadas **já tinham
+sido renomeadas mais de uma vez** conforme a agência reaproveitava a frase: a
+regra 28 nasceu "Brastemp" (154 origens gravadas assim), virou "Genéricas"; a
+29 nasceu "LG" (47), virou "Bertazoni". O relatório somava "Brastemp" = 400
+da Protec + 154 da frase compartilhada da Maxtec, e chamava de "Bertazoni" o
+que era LG/Samsung.
+
+As 12 regras foram renomeadas para a **Identificação do documento da
+agência** (`protec-brastemp`, `maxtec-speed-queen`…) — o mesmo valor que vai
+chegar em `utm_campaign` quando o clique entrar no ar, para o relatório ficar
+contínuo na virada. Frase compartilhada ganhou o rótulo honesto:
+`maxtec (brastemp | electrolux | consul | genericas)` e
+`maxtec (lg | samsung | refrigeracao-comercial | importadas-a | importadas-b | bertazoni)`.
+Um relatório que diz "não sei qual das seis" é melhor do que um que aponta a
+errada — é sobre esse número que alguém corta verba.
+
+**As 1.462 origens gravadas foram reescritas junto, por `ruleId`.** A origem
+é fotografia por regra deste projeto — renomear campanha não reescreve o
+passado —, mas aqui não era renome: era rótulo ERRADO, e a mesma régua que
+faz "reclassificar um motivo valer para trás" vale aqui. Ensaio com
+`ROLLBACK` antes, backup em `/root/backups/lead-origin-rules-28-antes-*.csv`
+e `ticket-origins-28-antes-*.csv`.
+
+**O que depende da agência**: colar o trecho da tela "Origem dos leads" nos
+sites da Protec e da Maxtec e mandar, no sufixo de URL do Google Ads,
+`utm_campaign=<identificação>&utm_content=<grupo>&utm_term={keyword}`. Sem
+isso, continua valendo só a frase.
+
 ### Fatia 3: devolver a venda ao Google Ads
 
 `SendTicketGoogleConversionService`, o gêmeo do da Meta, disparado dos mesmos

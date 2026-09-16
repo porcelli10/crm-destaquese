@@ -96,15 +96,36 @@ export const rotuloDaPlataforma = (plataforma) =>
  */
 export const rotuloDaOrigem = (origem) => {
   if (!origem) return "";
-  return origem.campanha || rotuloDaPlataforma(origem.plataforma);
+  if (!origem.campanha) return rotuloDaPlataforma(origem.plataforma);
+  /*
+   * O GRUPO de anúncios entra colado na campanha ("protec-importadas-a ›
+   * Miele"): numa campanha por marca é ele que distingue um lead do outro —
+   * os oito grupos da "Importadas A" chegam com a mesma frase, e o card só
+   * com a campanha diria a mesma coisa para todos. Ele só existe quando a
+   * landing registrou o clique; pela frase, o card fica como sempre foi.
+   */
+  return origem.grupo ? `${origem.campanha} › ${origem.grupo}` : origem.campanha;
 };
 
 export const detalheDaOrigem = (origem) => {
   if (!origem) return "";
   const partes = [rotuloDaPlataforma(origem.plataforma)];
   if (origem.campanha) partes.push(origem.campanha);
+  if (origem.grupo) partes.push(`grupo ${origem.grupo}`);
+  // A palavra-chave só chega ao detalhe (a listagem do Kanban não a carrega):
+  // é o que a pessoa pesquisou, e responde "por que este lead caiu aqui".
+  if (origem.palavraChave) partes.push(`pesquisou "${origem.palavraChave}"`);
   return partes.join(" · ");
 };
+
+/**
+ * Como a origem foi reconhecida, para o detalhe não afirmar "pela frase" num
+ * lead que veio do clique registrado — que é a fonte melhor, com o gclid.
+ */
+export const comoFoiReconhecida = (origem) =>
+  origem?.peloClique
+    ? "reconhecido pelo clique registrado na landing page"
+    : "reconhecido pela frase da primeira mensagem";
 
 /* ------------------------------------------------------------------ *
  *  O que o card desenha, seja qual for a fonte
