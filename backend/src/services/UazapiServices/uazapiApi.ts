@@ -140,6 +140,25 @@ export const getGroupInfo = async (
   return Array.isArray(data) ? data[0] : data;
 };
 
+/**
+ * Pede ao uazapi a URL de download de uma mídia recebida. O webhook nem sempre
+ * traz `fileURL` (na instância da Leo Cell, criada 11/09, vinha SEMPRE vazio:
+ * áudio, foto, PDF e figurinha chegavam ao CRM como texto "" e o agente
+ * respondia "😊" — caso 5583981072714, 16/09). Este endpoint devolve
+ * `{ fileURL, mimetype }` na hora; áudio vem convertido em mp3.
+ */
+export const downloadMessageMedia = async (
+  token: string,
+  messageid: string
+): Promise<{ fileURL?: string; mimetype?: string }> => {
+  const { data } = await api().post(
+    "/message/download",
+    { id: messageid, return_base64: false },
+    { headers: { token } }
+  );
+  return { fileURL: data?.fileURL, mimetype: data?.mimetype };
+};
+
 /** Envia uma mensagem de texto. `number` pode ser o telefone (ex.: 5511...). */
 export const sendText = async (
   token: string,

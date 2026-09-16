@@ -15,7 +15,7 @@ import AcceptTicketFromPhoneReply from "../TicketServices/AcceptTicketFromPhoneR
 import CreateMessageService from "../MessageServices/CreateMessageService";
 import isSafePublicUrl from "../../helpers/isSafePublicUrl";
 import { stopUazapiPoller } from "./StartUazapiSession";
-import { getGroupInfo } from "./uazapiApi";
+import { getGroupInfo, downloadMessageMedia } from "./uazapiApi";
 import DispatchUazapiIntegration from "./DispatchUazapiIntegration";
 import { deveAplicarAck } from "../../helpers/ackDaMensagem";
 import DetectarOrigemDoLeadService from "../LeadOriginServices/DetectarOrigemDoLeadService";
@@ -214,11 +214,30 @@ const handleIncomingMessage = async (
     // OU enviada nova). Ambas aparecem no CRM, então a mídia é necessária; no
     // eco já persistido não baixa.
     const media = resolveMedia(message?.messageType);
-    if (media && message?.fileURL && !alreadyPersisted) {
-      const stored = await downloadAndStoreMedia(message.fileURL);
-      if (stored) {
-        mediaFileName = stored.fileName;
-        mediaType = media;
+    if (media && !alreadyPersisted) {
+      // O webhook nem sempre traz `fileURL` (na conexão 68/Leo Cell vinha
+      // vazio em 100 % das mídias desde 14/09): sem ele a mensagem caía como
+      // texto "" — a atendente não via a mídia e o agente respondia "😊".
+      // Quando faltar, pede a URL ao uazapi (POST /message/download).
+      let fileUrl: string = message?.fileURL || "";
+      if (!fileUrl) {
+        try {
+          const dl = await downloadMessageMedia(whatsapp.uazapiToken, messageId);
+          fileUrl = dl?.fileURL || "";
+        } catch (err) {
+          logger.warn(`Uazapi /message/download falhou (${messageId}): ${err}`);
+        }
+      }
+      if (fileUrl) {
+        const stored = await downloadAndStoreMedia(fileUrl);
+        if (stored) {
+          mediaFileName = stored.fileName;
+          mediaType = media;
+        }
+      } else {
+        logger.warn(
+          `Uazapi: mídia ${message?.messageType} sem fileURL (${messageId}) — vai como texto vazio`
+        );
       }
     }
 
