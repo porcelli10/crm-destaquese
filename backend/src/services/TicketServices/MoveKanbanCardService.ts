@@ -8,6 +8,7 @@ import RunEnterAutomationsService from "../KanbanAutomationServices/RunEnterAuto
 import SetTicketKanbanColumnService from "./SetTicketKanbanColumnService";
 import SetTicketStageService from "./SetTicketStageService";
 import { ehRaiaPadraoDoKanban } from "../../helpers/raiaPadraoDoKanban";
+import { pipelineDaConexao } from "../PipelineServices/ResolverPipelineService";
 import { logger } from "../../utils/logger";
 
 interface Request {
@@ -63,18 +64,27 @@ const MoveKanbanCardService = async ({
 
   // Localiza a coluna (tag) de destino por id ou por nome.
   let targetTag: Tag | null = null;
+  let homonimas: Tag[] = [];
   if (paraRaiaPadrao) {
     targetTag = null;
   } else if (tagId) {
     targetTag = await Tag.findOne({ where: { id: tagId, companyId } });
   } else if (column) {
-    targetTag = await Tag.findOne({
-      where: {
-        companyId,
-        kanban: 1,
-        name: { [Op.iLike]: String(column).trim() }
-      }
+    /*
+     * O MESMO nome pode existir em mais de um funil ("Suporte" no Principal e
+     * "Suporte" na Roleta — cliente principal, 16/09/2026). Um `findOne` cego
+     * pegava a do funil errado, e como o card ASSUME o funil da coluna de
+     * destino (SetTicketKanbanColumnService), o lead sumia do quadro em que o
+     * time trabalha: a API respondia "movido com sucesso", a aba Suporte da
+     * conversa (que casa pelo nome) mostrava o card, e a coluna Suporte do
+     * quadro Principal ficava vazia. Com nome repetido, o desempate fica para
+     * DEPOIS de achar o card (abaixo), porque depende do funil dele.
+     */
+    homonimas = await Tag.findAll({
+      where: { companyId, kanban: 1, name: { [Op.iLike]: String(column).trim() } },
+      order: [["id", "ASC"]]
     });
+    targetTag = homonimas[0] || null;
     // fallback: qualquer tag com esse nome
     if (!targetTag) {
       targetTag = await Tag.findOne({
@@ -140,6 +150,18 @@ const MoveKanbanCardService = async ({
       } — card não movido para "${nomeDoDestino}"`
     );
     throw new AppError("Nenhum atendimento encontrado para este card", 404);
+  }
+
+  if (targetTag && homonimas.length > 1) {
+    // Desempate do nome repetido, nesta ordem: o funil em que o card JÁ está;
+    // o funil da conexão que chamou (onde o lead nasceu); a mais antiga (id
+    // menor — a coluna original, não a criada num teste).
+    const funilDoCard = ticket.pipelineId || null;
+    const preferido = funilDoCard || (await pipelineDaConexao(companyId, whatsappId));
+    targetTag = (preferido && homonimas.find(t => t.pipelineId === preferido)) || homonimas[0];
+    logger.info(
+      `[kanban-api] conexão ${whatsappId} (empresa ${companyId}): coluna "${String(column).trim()}" existe em ${homonimas.length} funis — usando tag ${targetTag.id} (funil ${targetTag.pipelineId})`
+    );
   }
 
   if (!targetTag) {
