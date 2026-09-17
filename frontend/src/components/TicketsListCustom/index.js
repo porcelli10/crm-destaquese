@@ -210,6 +210,7 @@ const TicketsListCustom = (props) => {
     status,
     searchParam,
     tags,
+    anyTags,
     excludeTags,
     users,
     whatsapps,
@@ -240,6 +241,7 @@ const TicketsListCustom = (props) => {
     dispatch,
     showAll,
     tags,
+    anyTags,
     excludeTags,
     users,
     whatsapps,
@@ -253,6 +255,7 @@ const TicketsListCustom = (props) => {
     status,
     showAll,
     tags: JSON.stringify(tags),
+    anyTags: JSON.stringify(anyTags),
     excludeTags: JSON.stringify(excludeTags),
     users: JSON.stringify(users),
     whatsapps: JSON.stringify(whatsapps),
@@ -333,14 +336,19 @@ const TicketsListCustom = (props) => {
      * fazia as duas adicionarem o mesmo ticket (o reducer faz `unshift` quando
      * não encontra), e ele aparecia nos dois lugares.
      *
-     * `tags` inclui; `excludeTags` exclui. Depende do ticket vir com as tags,
-     * o que o SyncTagsService garante.
+     * `tags` inclui (todas); `anyTags` inclui (qualquer uma — o seletor da
+     * faixa); `excludeTags` exclui. A mesma régua do servidor, senão um
+     * atendimento entraria pelo socket e sumiria no F5. Depende do ticket vir
+     * com as tags, o que o SyncTagsService garante.
      */
     const matchesTagFilter = (ticket) => {
       const ids = (ticket.tags || []).map((t) => t.id);
 
       if (Array.isArray(tags) && tags.length > 0) {
         if (!tags.every((id) => ids.includes(id))) return false;
+      }
+      if (Array.isArray(anyTags) && anyTags.length > 0) {
+        if (!anyTags.some((id) => ids.includes(id))) return false;
       }
       if (Array.isArray(excludeTags) && excludeTags.length > 0) {
         if (excludeTags.some((id) => ids.includes(id))) return false;
@@ -475,6 +483,7 @@ const TicketsListCustom = (props) => {
     user,
     selectedQueueIds,
     tags,
+    anyTags,
     excludeTags,
     users,
     socketManager,

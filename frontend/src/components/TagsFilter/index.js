@@ -32,7 +32,7 @@ export function TagsFilter({ onFiltered }) {
   };
 
   return (
-    <Box style={{ padding: 10 }}>
+    <Box style={{ padding: "0px 10px 10px" }}>
       <Autocomplete
         multiple
         size="small"
@@ -40,6 +40,7 @@ export function TagsFilter({ onFiltered }) {
         value={selecteds}
         onChange={(e, v, r) => onChange(v)}
         getOptionLabel={(option) => option.name}
+        getOptionSelected={(option, value) => option?.id === value?.id}
         renderTags={(value, getTagProps) =>
           value.map((option, index) => (
             <Chip

@@ -25,7 +25,6 @@ import { i18n } from "../../translate/i18n";
 import { AuthContext } from "../../context/Auth/AuthContext";
 import { TicketsContext } from "../../context/Tickets/TicketsContext";
 import { Can, check } from "../Can";
-import TicketsQueueSelect from "../TicketsQueueSelect";
 import { Button } from "@material-ui/core";
 import { TagsFilter } from "../TagsFilter";
 import { UsersFilter } from "../UsersFilter";
@@ -272,7 +271,7 @@ const TicketsManagerTabs = () => {
   }, []);
 
   const userQueueIds = user.queues.map((q) => q.id);
-  const [selectedQueueIds, setSelectedQueueIds] = useState(userQueueIds || []);
+  const [selectedQueueIds] = useState(userQueueIds || []);
   const [selectedTags, setSelectedTags] = useState([]);
   const [selectedUsers, setSelectedUsers] = useState([]);
   const [selectedWhatsapps, setSelectedWhatsapps] = useState([]);
@@ -484,12 +483,16 @@ const TicketsManagerTabs = () => {
             />
           )}
         />
-        <TicketsQueueSelect
-          style={{ marginLeft: 6 }}
-          selectedQueueIds={selectedQueueIds}
-          userQueues={user?.queues}
-          onChange={(values) => setSelectedQueueIds(values)}
-        />
+        {/*
+          O seletor de FILAS saiu daqui em 2026-09-17, a pedido do Fabio.
+          `Queues` tem zero linhas no banco inteiro (quem atende primeiro é
+          o agente de IA, e o ticket nasce sem fila), então ele era um botão
+          que abria uma lista vazia — a mesma medição que já tirou o campo
+          de fila do Novo e da transferência. O estado `selectedQueueIds`
+          FICA, inicializado com as filas do usuário como antes: é ele que
+          a lista manda ao servidor, e o servidor filtra
+          `queueId IN (...) OR NULL`; sem o estado, mudaria o recorte.
+        */}
       </Paper>
 
       {/*
@@ -513,24 +516,29 @@ const TicketsManagerTabs = () => {
         * de mais ninguém. Quem responde Varejo e Atacado no mesmo painel
         * precisa separar os dois, seja admin ou não.
         */}
-      {(podeFiltrarPorAtendente || temMaisDeUmaConexao) && (
-        <Paper square elevation={0} className={classes.faixaDeFiltros}>
-          <Can
-            role={user.profile}
-            perform="tickets-manager:showall"
-            yes={() => (
-              <div className={classes.filtro}>
-                <UsersFilter onFiltered={handleSelectedUsers} />
-              </div>
-            )}
-          />
-          {temMaisDeUmaConexao && (
-            <div className={classes.filtro}>
-              <ConnectionsFilter onFiltered={handleSelectedWhatsapps} />
-            </div>
-          )}
-        </Paper>
-      )}
+      {/*
+        * Etiqueta entrou na faixa em 2026-09-17, também pela mesma razão: o
+        * filtro morava dentro da aba de Busca e não respondia "quem está com
+        * IA Liberada agora?". Vale para todos os perfis (só restringe), e é
+        * OU no servidor — duas etiquetas de estados excludentes com E
+        * devolviam lista vazia. Como sempre há este filtro, a faixa passou a
+        * existir sempre.
+        */}
+      <Paper square elevation={0} className={classes.faixaDeFiltros}>
+        <div className={classes.filtro}>
+          <TagsFilter onFiltered={handleSelectedTags} />
+        </div>
+        {podeFiltrarPorAtendente && (
+          <div className={classes.filtro}>
+            <UsersFilter onFiltered={handleSelectedUsers} />
+          </div>
+        )}
+        {temMaisDeUmaConexao && (
+          <div className={classes.filtro}>
+            <ConnectionsFilter onFiltered={handleSelectedWhatsapps} />
+          </div>
+        )}
+      </Paper>
 
       <TabPanel value={tab} name="open" className={classes.ticketsWrapper}>
         <Tabs
@@ -619,6 +627,7 @@ const TicketsManagerTabs = () => {
             isGroup="false"
             onlyUnread={onlyUnread}
             selectedQueueIds={selectedQueueIds}
+            anyTags={selectedTags}
             users={selectedUsers}
             whatsapps={selectedWhatsapps}
             updateCount={(val) => setOpenCount(val)}
@@ -631,6 +640,7 @@ const TicketsManagerTabs = () => {
             // Tickets com a tag Suporte saem daqui e vão para a aba Suporte,
             // senão o mesmo atendimento apareceria em dois lugares esperando.
             excludeTags={supportTags}
+            anyTags={selectedTags}
             users={selectedUsers}
             whatsapps={selectedWhatsapps}
             updateCount={(val) => setPendingCount(val)}
@@ -646,6 +656,7 @@ const TicketsManagerTabs = () => {
               showAll={showAllTickets}
               selectedQueueIds={selectedQueueIds}
               tags={supportTags}
+              anyTags={selectedTags}
               users={selectedUsers}
               whatsapps={selectedWhatsapps}
               updateCount={(val) => setSupportCount(val)}
@@ -659,6 +670,7 @@ const TicketsManagerTabs = () => {
           status="closed"
           showAll={true}
           isGroup="false"
+          anyTags={selectedTags}
           users={selectedUsers}
           whatsapps={selectedWhatsapps}
           selectedQueueIds={selectedQueueIds}
@@ -669,6 +681,7 @@ const TicketsManagerTabs = () => {
           status="pending"
           showAll={true}
           isGroup="true"
+          anyTags={selectedTags}
           users={selectedUsers}
           whatsapps={selectedWhatsapps}
           selectedQueueIds={selectedQueueIds}
@@ -685,12 +698,11 @@ const TicketsManagerTabs = () => {
           Procurando por nome, telefone e conteúdo das mensagens, em todas as
           situações — inclusive Resolvidos.
         </div>
-        <TagsFilter onFiltered={handleSelectedTags} />
         <TicketsList
           searchParam={searchParam}
           showAll={true}
           isGroup="false"
-          tags={selectedTags}
+          anyTags={selectedTags}
           users={selectedUsers}
           whatsapps={selectedWhatsapps}
           selectedQueueIds={selectedQueueIds}

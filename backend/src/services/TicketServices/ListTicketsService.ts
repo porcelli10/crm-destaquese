@@ -9,7 +9,6 @@ import User from "../../models/User";
 import ShowUserService from "../UserServices/ShowUserService";
 import Tag from "../../models/Tag";
 import TicketTag from "../../models/TicketTag";
-import { intersection } from "lodash";
 import Whatsapp from "../../models/Whatsapp";
 import { canalTemJanela } from "../../helpers/janelaDeConversa";
 import { recorteDoAtendente } from "../../helpers/recorteDoAtendente";
@@ -26,6 +25,8 @@ interface Request {
   withUnreadMessages?: string;
   queueIds: number[];
   tags: number[];
+  /** "qualquer uma" — o seletor da faixa de filtros da lista. */
+  anyTags?: number[];
   excludeTags?: number[];
   users: number[];
   whatsapps?: number[];
@@ -44,6 +45,7 @@ const ListTicketsService = async ({
   pageNumber = "1",
   queueIds,
   tags,
+  anyTags,
   excludeTags,
   users,
   whatsapps,
@@ -203,24 +205,49 @@ const ListTicketsService = async ({
     };
   }
 
-  if (Array.isArray(tags) && tags.length > 0) {
-    const ticketsTagFilter: any[] | null = [];
-    for (let tag of tags) {
-      const ticketTags = await TicketTag.findAll({
-        where: { tagId: tag }
-      });
-      if (ticketTags) {
-        ticketsTagFilter.push(ticketTags.map(t => t.ticketId));
-      }
-    }
+  /*
+   * Dois filtros de etiqueta, porque são duas perguntas:
+   *
+   * - `tags`: tem TODAS estas. É o que a aba Suporte usa (`[idDaSuporte]`) —
+   *   uma exigência, não uma escolha.
+   * - `anyTags`: tem QUALQUER UMA. É o seletor da faixa de filtros, que desde
+   *   2026-09-17 vale para todas as abas. Ali a pergunta é "quem está com IA
+   *   Liberada ou IA Pausada", e com E marcar dois estados excludentes
+   *   devolvia lista vazia — o defeito que o filtro de atendente teve até
+   *   2026-08-19. Os dois convivem: na aba Suporte com o seletor preenchido
+   *   sai "tem Suporte E (tem A ou B)".
+   *
+   * Subconsulta, e não um `findAll` por etiqueta trazendo os ids para o Node
+   * (era assim, com `intersection` do lodash por cima): "Orgânico" na IBTECH
+   * está em 1.973 atendimentos, e cada clique carregava a lista inteira só
+   * para montar um `IN (...)`. Os ids são conferidos antes de entrar no SQL
+   * cru.
+   *
+   * `Op.and` e não `id` na raiz, pela mesma razão dos blocos abaixo: assim
+   * etiqueta, exclusão por etiqueta, atendente e conexão convivem em qualquer
+   * ordem, restringindo o recorte base em vez de substituí-lo.
+   */
+  const idsDeEtiqueta = (lista: unknown): number[] =>
+    (Array.isArray(lista) ? lista : [])
+      .map(Number)
+      .filter(id => Number.isInteger(id) && id > 0);
+  const temEtiquetas = (ids: number[]) =>
+    literal(
+      `"Ticket"."id" IN (SELECT "ticketId" FROM "TicketTags" WHERE "tagId" IN (${ids.join(
+        ","
+      )}))`
+    );
 
-    const ticketsIntersection: number[] = intersection(...ticketsTagFilter);
-
+  const todasAsEtiquetas = idsDeEtiqueta(tags);
+  const qualquerEtiqueta = idsDeEtiqueta(anyTags);
+  if (todasAsEtiquetas.length > 0 || qualquerEtiqueta.length > 0) {
     whereCondition = {
       ...whereCondition,
-      id: {
-        [Op.in]: ticketsIntersection
-      }
+      [Op.and]: [
+        ...((whereCondition as any)[Op.and] || []),
+        ...todasAsEtiquetas.map(id => temEtiquetas([id])),
+        ...(qualquerEtiqueta.length ? [temEtiquetas(qualquerEtiqueta)] : [])
+      ]
     };
   }
 

@@ -6,6 +6,7 @@ import api from "../../services/api";
 const useTickets = ({
   searchParam,
   tags,
+  anyTags,
   excludeTags,
   users,
   whatsapps,
@@ -39,6 +40,7 @@ const useTickets = ({
               searchParam,
               pageNumber,
               tags,
+              anyTags,
               excludeTags,
               users,
               whatsapps,
@@ -66,6 +68,7 @@ const useTickets = ({
   }, [
     searchParam,
     tags,
+    anyTags,
     excludeTags,
     users,
     whatsapps,
