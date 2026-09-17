@@ -15,6 +15,7 @@ import { toast } from "react-toastify";
 
 import api from "../../services/api";
 import toastError from "../../errors/toastError";
+import { limparCacheDeTemplates } from "../TemplatePicker";
 import TemplateVariables from "../TemplateVariables";
 import {
   corpoDoTemplate,
@@ -123,6 +124,7 @@ const TemplateModal = ({ open, onClose, ticketId }) => {
       const { data } = await api.post(`/official-templates/${whatsappId}/sync`);
       setTemplates(data || []);
       toast.success("Templates sincronizados!");
+      limparCacheDeTemplates();
     } catch (err) {
       toastError(err);
     } finally {

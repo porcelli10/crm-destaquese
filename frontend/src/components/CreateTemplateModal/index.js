@@ -17,6 +17,7 @@ import { makeStyles } from "@material-ui/core/styles";
 import { toast } from "react-toastify";
 import api from "../../services/api";
 import toastError from "../../errors/toastError";
+import { limparCacheDeTemplates } from "../TemplatePicker";
 
 const useStyles = makeStyles((theme) => ({
   field: {
@@ -132,6 +133,7 @@ const CreateTemplateModal = ({ open, onClose, onCreated }) => {
         components: buildComponents(),
       });
       toast.success("Template criado! Aguarde a aprovação da Meta.");
+      limparCacheDeTemplates();
       if (onCreated) onCreated();
       onClose();
     } catch (err) {

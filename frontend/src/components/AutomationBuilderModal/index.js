@@ -25,6 +25,7 @@ import CampoDeSms from "./CampoDeSms";
 import { toast } from "react-toastify";
 import api from "../../services/api";
 import toastError from "../../errors/toastError";
+import TemplatePicker from "../TemplatePicker";
 
 const TRIGGER_TYPES = [
   { value: "on_enter", label: "Entrada no Card" },
@@ -328,13 +329,16 @@ const AutomationBuilderModal = ({
       case "template":
         return (
           <>
-            <TextField
-              label="Nome do template"
+            <TemplatePicker
+              label="Template"
               value={a.templateName || ""}
-              onChange={(e) => updateAction(i, { templateName: e.target.value })}
-              variant="outlined"
-              margin="dense"
-              fullWidth
+              language={a.languageCode}
+              onChange={({ name, language }) =>
+                updateAction(i, {
+                  templateName: name,
+                  ...(language !== undefined ? { languageCode: language } : {}),
+                })
+              }
             />
             <TextField
               label="Idioma"

@@ -24,6 +24,7 @@ import { toast } from "react-toastify";
 import api from "../../services/api";
 import toastError from "../../errors/toastError";
 import MediaAssetPicker from "../MediaAssetPicker";
+import TemplatePicker from "../TemplatePicker";
 import CampoDeSms from "../AutomationBuilderModal/CampoDeSms";
 
 const useStyles = makeStyles((theme) => ({
@@ -283,14 +284,19 @@ const MessageFunnelModal = ({ open, onClose, funnel, onSaved }) => {
 
               {p.channel === "whatsapp" && (
                 <Grid item xs={12} sm={4}>
-                  <TextField
-                    fullWidth
-                    size="small"
-                    variant="outlined"
+                  <TemplatePicker
                     label="Template (opcional)"
+                    size="small"
+                    margin="none"
                     value={p.templateName}
-                    onChange={(e) =>
-                      mudarPasso(i, { templateName: e.target.value })
+                    language={p.templateLanguage}
+                    onChange={({ name, language }) =>
+                      mudarPasso(i, {
+                        templateName: name,
+                        ...(language !== undefined
+                          ? { templateLanguage: language }
+                          : {}),
+                      })
                     }
                   />
                 </Grid>
