@@ -72,9 +72,6 @@ const AutomationBuilderModal = ({
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [retroactive, setRetroactive] = useState(false);
-  const [intervalActive, setIntervalActive] = useState(true);
-  const [intervalValue, setIntervalValue] = useState(30);
-  const [intervalUnit, setIntervalUnit] = useState("segundos");
   const [respectBusinessHours, setRespectBusinessHours] = useState(false);
   const [triggers, setTriggers] = useState([{ type: "on_enter" }]);
   const [actions, setActions] = useState([{ type: "message", body: "" }]);
@@ -154,9 +151,6 @@ const AutomationBuilderModal = ({
         s = {};
       }
       setRetroactive(!!s.retroactive);
-      setIntervalActive(s.intervalActive !== false);
-      setIntervalValue(s.intervalValue || 30);
-      setIntervalUnit(s.intervalUnit || "segundos");
       setRespectBusinessHours(!!s.respectBusinessHours);
       try {
         setTriggers(JSON.parse(automation.triggers) || [{ type: "on_enter" }]);
@@ -173,9 +167,6 @@ const AutomationBuilderModal = ({
       setName("");
       setDescription("");
       setRetroactive(false);
-      setIntervalActive(true);
-      setIntervalValue(30);
-      setIntervalUnit("segundos");
       setRespectBusinessHours(false);
       setTriggers([{ type: "on_enter" }]);
       setActions([{ type: "message", body: "" }]);
@@ -228,9 +219,6 @@ const AutomationBuilderModal = ({
       actions,
       settings: {
         retroactive,
-        intervalActive,
-        intervalValue: Number(intervalValue),
-        intervalUnit,
         respectBusinessHours,
       },
     };
@@ -750,45 +738,25 @@ const AutomationBuilderModal = ({
           label="Executar retroativamente (em breve)"
         />
 
-        <Paper variant="outlined" style={{ padding: 12, marginTop: 8 }}>
-          <FormControlLabel
-            control={
-              <Switch color="primary" checked={intervalActive} onChange={(e) => setIntervalActive(e.target.checked)} />
-            }
-            label="Intervalo entre Execuções"
-          />
-          {intervalActive && (
-            <div style={{ display: "flex", gap: 8 }}>
-              <TextField
-                label="Intervalo"
-                type="number"
-                value={intervalValue}
-                onChange={(e) => setIntervalValue(e.target.value)}
-                variant="outlined"
-                margin="dense"
-                style={{ width: 120 }}
-              />
-              <FormControl variant="outlined" margin="dense" style={{ width: 160 }}>
-                <InputLabel>Unidade</InputLabel>
-                <Select value={intervalUnit} onChange={(e) => setIntervalUnit(e.target.value)} label="Unidade">
-                  <MenuItem value="segundos">Segundos</MenuItem>
-                  <MenuItem value="minutos">Minutos</MenuItem>
-                  <MenuItem value="horas">Horas</MenuItem>
-                </Select>
-              </FormControl>
-            </div>
-          )}
-          <FormControlLabel
-            control={
-              <Switch
-                color="primary"
-                checked={respectBusinessHours}
-                onChange={(e) => setRespectBusinessHours(e.target.checked)}
-              />
-            }
-            label="Respeitar horário de expediente (em breve)"
-          />
-        </Paper>
+        {/*
+          O bloco "Intervalo entre Execuções" (valor + segundos/minutos/horas)
+          saiu em 2026-09-17. Ele gravava em `settings` e NENHUMA linha do
+          backend lia `settings` — a AssisTech configurou "30 minutos" ali
+          acreditando que o template esperaria, e o template saía 2 s depois
+          de o card entrar na coluna. Espera de verdade é a ação "Enviar funil
+          de mensagens" (fila, com delayMinutes); o "Aguardar" é um sleep de
+          até 5 min.
+        */}
+        <FormControlLabel
+          control={
+            <Switch
+              color="primary"
+              checked={respectBusinessHours}
+              onChange={(e) => setRespectBusinessHours(e.target.checked)}
+            />
+          }
+          label="Respeitar horário de expediente (em breve)"
+        />
 
         <Divider style={{ margin: "16px 0" }} />
 
