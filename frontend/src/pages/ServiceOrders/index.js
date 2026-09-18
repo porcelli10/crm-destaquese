@@ -411,14 +411,14 @@ const ServiceOrders = () => {
           {/* A conexao vale para a empresa toda e guarda a senha do sistema
               da loja: so admin. Mesma regua de Avisos e Logo. */}
           {user.profile === "admin" && (
-            <Tooltip title="Deixa o agente de IA responder o status da O.S. quando o cliente informar o número">
+            <Tooltip title="Onde o agente de IA procura a O.S. quando o cliente informa o número: as O.S. do CRM ou o InforOS da loja">
               <Button
                 variant="outlined"
                 color="primary"
                 startIcon={<LinkOutlinedIcon />}
                 onClick={() => setInforosOpen(true)}
               >
-                InforOS
+                Consulta pelo agente
               </Button>
             </Tooltip>
           )}

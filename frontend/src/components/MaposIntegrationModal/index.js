@@ -12,6 +12,10 @@ import Box from "@material-ui/core/Box";
 import Typography from "@material-ui/core/Typography";
 import Switch from "@material-ui/core/Switch";
 import FormControlLabel from "@material-ui/core/FormControlLabel";
+import FormControl from "@material-ui/core/FormControl";
+import InputLabel from "@material-ui/core/InputLabel";
+import Select from "@material-ui/core/Select";
+import MenuItem from "@material-ui/core/MenuItem";
 import { makeStyles } from "@material-ui/core/styles";
 
 import api from "../../services/api";
@@ -69,9 +73,42 @@ const MaposIntegrationModal = ({ open, onClose }) => {
   const [resultado, setResultado] = useState(null);
   const [salvando, setSalvando] = useState(false);
   const [testando, setTestando] = useState(false);
+  /*
+   * Onde o agente procura a O.S.: as do CRM ou o InforOS. É a escolha da
+   * empresa (`Settings.consultaDeOsPeloAgente`), gravada na hora ao trocar o
+   * seletor — não depende do Salvar do formulário do InforOS, que é outra
+   * coisa (a credencial). `padrao` é o que vale quando ninguém escolheu:
+   * InforOS se a integração está ativa, CRM caso contrário.
+   */
+  const [fonte, setFonte] = useState(null);
+
+  const carregarFonte = async () => {
+    try {
+      const { data } = await api.get("/os-consulta/fonte");
+      setFonte(data);
+    } catch (err) {
+      toastError(err);
+    }
+  };
+
+  const escolherFonte = async (valor) => {
+    try {
+      const { data } = await api.put("/os-consulta/fonte", { fonte: valor });
+      setFonte(data);
+      toast.success(
+        data.fonte === "inforos"
+          ? "O agente passa a consultar as O.S. no InforOS."
+          : "O agente passa a consultar as O.S. criadas no CRM."
+      );
+    } catch (err) {
+      toastError(err);
+    }
+  };
 
   useEffect(() => {
     if (!open) return;
+
+    carregarFonte();
 
     (async () => {
       try {
@@ -135,6 +172,8 @@ const MaposIntegrationModal = ({ open, onClose }) => {
       setSenha("");
       setDiagnostico({ erro: data.lastError, em: data.lastCheckedAt });
       toast.success("InforOS conectado.");
+      // Ligar/desligar a integração muda o PADRÃO da fonte.
+      carregarFonte();
     } catch (err) {
       toastError(err);
     } finally {
@@ -172,6 +211,7 @@ const MaposIntegrationModal = ({ open, onClose }) => {
       setDiagnostico(null);
       setResultado(null);
       toast.success("InforOS desconectado.");
+      carregarFonte();
     } catch (err) {
       toastError(err);
     }
@@ -179,15 +219,61 @@ const MaposIntegrationModal = ({ open, onClose }) => {
 
   return (
     <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth scroll="paper">
-      <DialogTitle>Consulta de O.S. no InforOS</DialogTitle>
+      <DialogTitle>Consulta de O.S. pelo agente</DialogTitle>
 
       <DialogContent dividers>
         <Typography className={classes.legenda} component="div">
-          Conecte a conta do InforOS da loja para o agente de IA responder o
-          status da O.S. quando o cliente informar o número.
+          Quando o cliente perguntar "como está a O.S. 12?", o agente de IA
+          consulta e responde. Escolha ONDE ele procura.
           <br />
           <strong>A O.S. só é devolvida ao próprio dono</strong> — o telefone de
-          quem pergunta é conferido contra o cadastro dela.
+          quem pergunta é conferido contra o cadastro dela, nos dois sistemas.
+        </Typography>
+
+        {/*
+          A escolha por empresa. `crm` = as O.S. desta tela; `inforos` = o
+          sistema externo da loja. Sem escolha vale o padrão: InforOS onde a
+          integração está ativa (hoje só a RaphaTech), CRM no resto — assim
+          ninguém muda de comportamento sem pedir.
+        */}
+        <Box mb={2}>
+          <FormControl variant="outlined" size="small" fullWidth>
+            <InputLabel>Onde o agente procura a O.S.</InputLabel>
+            <Select
+              label="Onde o agente procura a O.S."
+              value={fonte?.fonte || "crm"}
+              onChange={(e) => escolherFonte(e.target.value)}
+              disabled={!fonte}
+            >
+              <MenuItem value="crm">Ordens de serviço do CRM (esta tela)</MenuItem>
+              <MenuItem value="inforos">InforOS — sistema externo da loja</MenuItem>
+            </Select>
+          </FormControl>
+          {fonte && (
+            <Typography className={classes.legenda} component="div" style={{ marginTop: 6, marginBottom: 0 }}>
+              {fonte.escolhida
+                ? "Escolha gravada para esta empresa."
+                : `Padrão desta empresa (${fonte.padrao === "inforos" ? "o InforOS está conectado" : "sem InforOS conectado"}). `}
+              {fonte.escolhida && (
+                <Button size="small" color="primary" onClick={() => escolherFonte(null)} style={{ textTransform: "none", padding: 0, marginLeft: 6 }}>
+                  voltar ao padrão
+                </Button>
+              )}
+            </Typography>
+          )}
+        </Box>
+
+        {(fonte?.fonte || "crm") === "crm" ? (
+          <Typography className={classes.legenda} component="div">
+            O agente consulta as O.S. criadas aqui no CRM — nada a configurar.
+            Ele encontra a O.S. pelo contato amarrado a ela ou pelo telefone
+            digitado no cadastro, e pode mandar o link de acompanhamento.
+          </Typography>
+        ) : (
+        <>
+        <Typography className={classes.legenda} component="div">
+          Conecte a conta do InforOS da loja. O InforOS não tem API pública:
+          o CRM entra com o login da loja no painel dele.
         </Typography>
 
         {diagnostico?.erro && (
@@ -268,6 +354,8 @@ const MaposIntegrationModal = ({ open, onClose }) => {
             />
           </Grid>
         </Grid>
+        </>
+        )}
 
         <Box mt={2}>
           <Typography className={classes.legenda} component="div">
@@ -281,6 +369,14 @@ const MaposIntegrationModal = ({ open, onClose }) => {
       </DialogContent>
 
       <DialogActions>
+        {/* Testar/Salvar/Desconectar são do InforOS; com o CRM como fonte não
+            há credencial a gravar, e os botões só confundiriam. */}
+        {(fonte?.fonte || "crm") === "crm" ? (
+          <Button onClick={onClose} color="default">
+            Fechar
+          </Button>
+        ) : (
+        <>
         {temSenha && (
           <Button onClick={desconectar} color="secondary">
             Desconectar
@@ -307,6 +403,8 @@ const MaposIntegrationModal = ({ open, onClose }) => {
         >
           Salvar
         </ButtonWithSpinner>
+        </>
+        )}
       </DialogActions>
     </Dialog>
   );

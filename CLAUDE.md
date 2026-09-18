@@ -5288,13 +5288,38 @@ Authorization: Bearer <token da conexão ou token de API>
 - Montada por inclusão: fora `internalNotes`, `diagnosis`/`solution`,
   `devicePassword`, documento e endereço.
 
-**Do lado do agente** (`agente-atendimento-whatsapp`) a ferramenta
-`consultar_os` chama `/api/service-orders`. Para as lojas com O.S. no CRM ela
-precisa apontar para `/api/os` — ou de uma segunda ferramenta —, com o
-telefone vindo do `ctx.telefone` da conversa, como já é lá. Isso é deploy na
-Vercel, fora deste repositório.
+### Onde a empresa escolhe: "Consulta pelo agente", na tela de O.S. (mesmo dia)
 
-8 testes em `ServiceOrderServices/__tests__/ConsultarOsDoCrmService.spec.ts`.
+Pergunta seguinte do Fabio: *"isso quebra a RaphaTech? onde altero qual
+sistema de busca o cliente vai usar?"* Não quebra — `/api/service-orders`
+segue intocada —, e a escolha não existia: era qual rota o agente chamava.
+
+`Settings.consultaDeOsPeloAgente` = `crm` | `inforos`, por empresa, em
+`ServiceOrderServices/fonteDaConsultaDeOs.ts`. **`/api/os` despacha pela
+fonte**: `inforos` → `BuscarOsService` (o serviço do MapOS, sem uma linha
+alterada); `crm` → `ConsultarOsDoCrmService`. A resposta traz `fonte`.
+
+- **O padrão é o que deixa a RaphaTech como está sem ninguém tocar em nada:**
+  InforOS se a empresa tem a integração ATIVA, CRM caso contrário. Fixo em
+  `crm`, a RaphaTech responderia "sem O.S." no dia em que o agente migrasse
+  para `/api/os`; fixo em `inforos`, as outras 30 responderiam "a loja não
+  conectou o InforOS".
+- Rotas de painel `GET|PUT /os-consulta/fonte` (só admin; `null` volta ao
+  padrão; valor fora da lista é recusado, não gravado — gravado, cairia no
+  padrão calado na leitura e a tela diria uma coisa e o agente faria outra).
+- Na tela: o botão **InforOS** da página de O.S. virou **"Consulta pelo
+  agente"**, e o modal (`MaposIntegrationModal`) ganhou o seletor no topo. Com
+  o CRM escolhido o formulário do InforOS some — não há credencial a gravar.
+  Ligar/desligar a integração recarrega o padrão mostrado.
+
+**Do lado do agente** (`agente-atendimento-whatsapp`): a ferramenta
+`consultar_os` chama `/api/service-orders` e continua funcionando para a
+RaphaTech. Para valer para todas as lojas, ela passa a chamar **`/api/os`** —
+uma rota só, e o CRM decide onde procurar —, com o telefone vindo do
+`ctx.telefone` como já é lá. Deploy na Vercel, fora deste repositório.
+
+20 testes em `ServiceOrderServices/__tests__/ConsultarOsDoCrmService.spec.ts`
+(8) e `controllers/__tests__/OsApiController.spec.ts` (12).
 
 ## Kanban — notas dentro do card (2026-09-18)
 

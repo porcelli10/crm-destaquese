@@ -1,16 +1,44 @@
 import { Request, Response } from "express";
 import AppError from "../errors/AppError";
+import Setting from "../models/Setting";
 import Whatsapp from "../models/Whatsapp";
 import ConsultarOsDoCrmService from "../services/ServiceOrderServices/ConsultarOsDoCrmService";
+import BuscarOsService from "../services/MaposServices/BuscarOsService";
+import {
+  CHAVE_DA_FONTE,
+  ehFonteValida,
+  fonteDaConsultaDeOs
+} from "../services/ServiceOrderServices/fonteDaConsultaDeOs";
+
+/**
+ * As frases que o agente repete ao cliente, pelos dois caminhos. As do
+ * InforOS são as mesmas do `MaposController` — a rota antiga continua com as
+ * dela, intocada; esta só precisa dizer a mesma coisa quando despacha para lá.
+ */
+const MENSAGENS: Record<string, string> = {
+  nao_encontrada:
+    "Não encontrei essa O.S. no cadastro deste telefone. Confira o número.",
+  sem_os_no_telefone:
+    "Não encontrei nenhuma ordem de serviço registrada neste telefone.",
+  sem_integracao: "Esta loja ainda não conectou o InforOS.",
+  desligada: "A consulta de O.S. está desligada para esta loja.",
+  erro_no_inforos:
+    "Não consegui consultar o sistema da loja agora. Tente de novo em alguns minutos."
+};
 
 /**
  * GET /api/os?telefone=5531...[&numero=12]
  *
- * A consulta do agente às O.S. criadas NO CRM. É uma integração à parte da
- * consulta ao InforOS (`GET /api/service-orders`, `MaposController`), por
- * decisão do Fabio em 2026-09-18 — aquele caminho é o da RaphaTech e não foi
- * tocado. O CONTRATO da resposta é o mesmo (`ok`/`os`/`lista`/`total`/
- * `motivo`/`mensagem`), para o agente não precisar de um segundo vocabulário.
+ * A consulta do agente às O.S. — a rota ÚNICA que ele precisa conhecer. Onde
+ * ela procura é a escolha da EMPRESA (`fonteDaConsultaDeOs`): as O.S. criadas
+ * no CRM ou o InforOS da loja. A RaphaTech, única com InforOS, fica no
+ * InforOS por padrão; as outras caem no CRM. `GET /api/service-orders` (a
+ * rota antiga, direto no InforOS) continua existindo e intocada — decisão do
+ * Fabio em 2026-09-18.
+ *
+ * O CONTRATO da resposta é o mesmo nos dois caminhos (`ok`/`os`/`lista`/
+ * `total`/`motivo`/`mensagem`), para o agente não precisar de um segundo
+ * vocabulário.
  *
  * `tokenAuth` = Bearer com o token da conexão ou o token de API: a empresa
  * sai dele, nunca da query string — aceitar `companyId` daí transformaria um
@@ -45,30 +73,76 @@ export const consultarViaApi = async (
     });
   }
 
-  const r = await ConsultarOsDoCrmService({
-    companyId: conexao.companyId,
-    numero,
-    telefone
-  });
+  const { fonte } = await fonteDaConsultaDeOs(conexao.companyId);
+
+  const r =
+    fonte === "inforos"
+      ? await BuscarOsService({ companyId: conexao.companyId, numero, telefone })
+      : await ConsultarOsDoCrmService({
+          companyId: conexao.companyId,
+          numero,
+          telefone
+        });
 
   if (r.ok) {
     return res.json(
-      r.os ? { ok: true, os: r.os } : { ok: true, lista: r.lista, total: r.total }
+      r.os
+        ? { ok: true, fonte, os: r.os }
+        : { ok: true, fonte, lista: r.lista, total: r.total }
     );
   }
 
   // "nao_encontrada" cobre a O.S. que não existe E a que é de outra pessoa,
-  // de propósito — ver o serviço.
-  const mensagens: Record<string, string> = {
-    nao_encontrada:
-      "Não encontrei essa O.S. no cadastro deste telefone. Confira o número.",
-    sem_os_no_telefone:
-      "Não encontrei nenhuma ordem de serviço registrada neste telefone."
-  };
-
+  // de propósito — ver os serviços.
   return res.json({
     ok: false,
+    fonte,
     motivo: r.motivo,
-    mensagem: mensagens[r.motivo || ""] || "Não consegui consultar a O.S."
+    mensagem: MENSAGENS[r.motivo || ""] || "Não consegui consultar a O.S."
   });
+};
+
+const exigirAdmin = (req: Request): void => {
+  if (req.user.profile !== "admin") {
+    throw new AppError("ERR_NO_PERMISSION", 403);
+  }
+};
+
+/** GET /os-consulta/fonte — o que vale, o que foi escolhido e o padrão. */
+export const fonte = async (req: Request, res: Response): Promise<Response> => {
+  exigirAdmin(req);
+  return res.json(await fonteDaConsultaDeOs(req.user.companyId));
+};
+
+/**
+ * PUT /os-consulta/fonte  { fonte: "crm" | "inforos" | null }
+ *
+ * Nulo volta ao padrão (apaga a escolha). Valor fora da lista é recusado, não
+ * gravado: um valor inventado cairia no padrão calado na leitura, e o admin
+ * veria a tela dizer uma coisa e o agente fazer outra.
+ */
+export const gravarFonte = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  exigirAdmin(req);
+  const { companyId } = req.user;
+  const { fonte: valor } = req.body as { fonte?: unknown };
+
+  if (valor === null || valor === undefined || valor === "") {
+    await Setting.destroy({ where: { companyId, key: CHAVE_DA_FONTE } });
+    return res.json(await fonteDaConsultaDeOs(companyId));
+  }
+
+  if (!ehFonteValida(valor)) {
+    throw new AppError("ERR_FONTE_DE_CONSULTA_INVALIDA", 400);
+  }
+
+  const [setting] = await Setting.findOrCreate({
+    where: { companyId, key: CHAVE_DA_FONTE },
+    defaults: { companyId, key: CHAVE_DA_FONTE, value: valor } as any
+  });
+  if (setting.value !== valor) await setting.update({ value: valor });
+
+  return res.json(await fonteDaConsultaDeOs(companyId));
 };
