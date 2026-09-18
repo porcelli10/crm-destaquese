@@ -4,6 +4,7 @@ import ServiceOrderItem from "../../models/ServiceOrderItem";
 import User from "../../models/User";
 import { isValidStatus } from "./serviceOrderStatus";
 import NotifyServiceOrderStatusService from "./NotifyServiceOrderStatusService";
+import ContatoDaOsPeloTelefoneService from "./ContatoDaOsPeloTelefoneService";
 import ConsumeServiceOrderStockService from "../StockServices/ConsumeServiceOrderStockService";
 import CreateReceivableFromServiceOrderService from "../FinancialServices/CreateReceivableFromServiceOrderService";
 import {
@@ -122,6 +123,24 @@ const UpdateServiceOrderService = async ({
     payload.discount !== undefined ? payload.discount : serviceOrder.discount;
 
   payload.totalValue = calculateTotal(effectiveItems, effectiveDiscount);
+
+  /*
+   * O.S. sem contato ganha o vínculo pelo telefone que ficou (ou acabou de
+   * ficar) gravado — o mesmo que a criação faz. Só quando NÃO há contato: um
+   * contato escolhido pela pessoa, ou herdado do atendimento, nunca é trocado
+   * por causa de um telefone corrigido. Um `contactId` explícito no payload
+   * (inclusive nulo, para desvincular) continua valendo como veio.
+   */
+  const contatoFinal =
+    payload.contactId !== undefined ? payload.contactId : serviceOrder.contactId;
+  const telefoneFinal =
+    payload.customerPhone !== undefined
+      ? payload.customerPhone
+      : serviceOrder.customerPhone;
+  if (!contatoFinal && payload.contactId === undefined && telefoneFinal) {
+    const achado = await ContatoDaOsPeloTelefoneService(telefoneFinal, companyId);
+    if (achado) payload.contactId = achado;
+  }
 
   await serviceOrder.update(payload);
 

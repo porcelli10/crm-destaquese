@@ -11197,6 +11197,42 @@ Sem O.S., o painel não existe: a conversa fica com a largura inteira. Um
 painel dizendo "nenhuma O.S." roubaria 264px de todo atendimento para dizer
 nada.
 
+#### A O.S. do balcão passou a nascer AMARRADA ao contato (mesmo dia)
+
+Primeiro teste do Fabio: criou uma O.S. na Empresa 1 e ela não apareceu no
+ticket. A O.S. 116 nasceu com `11915656962` e `contactId` nulo, com o contato
+`5511915656962` existindo desde sempre — o modal só amarrava pelo seletor
+(que ninguém usa com o cliente na frente), e a busca pelo telefone só rodava
+na hora de ENVIAR (o 4º degrau do `ResolverDestinoDaOsService`).
+
+`ContatoDaOsPeloTelefoneService`: `CreateServiceOrderService` e
+`UpdateServiceOrderService` procuram o contato pelo telefone digitado
+(`telefoneDaOs` + `FindContactByNumber`, tolerante ao 9º dígito) quando não há
+contato. **Só acha, nunca cria** — criar num "Salvar" seria efeito que ninguém
+pediu; quem cria é o envio, com uma pessoa clicando. Contato escolhido ou
+herdado do atendimento nunca é trocado por um telefone corrigido; `contactId`
+explícito no payload (inclusive nulo) vale como veio. Telefone sem DDD não é
+procurado. Nunca lança.
+
+`telefoneDaOs` saiu do resolvedor para `ServiceOrderServices/telefoneDaOs.ts`
+(reexportada de lá): o resolvedor importa o `FindOrCreateTicketService`, que
+arrasta meio sistema.
+
+Medido no dia: **83 O.S. sem contato** na base, 69 com DDD, **28 cujo telefone
+casa com um contato existente** — não foram amarradas (só a 116, à mão); é um
+`UPDATE` por O.S. pela mesma régua, se alguém pedir.
+
+10 testes em `__tests__/ContatoDaOsPeloTelefoneService.spec.ts` (6) e
+`CreateServiceOrderService.vinculo.spec.ts` (4).
+
+#### O filtro virou a fileira de pílulas do print
+
+O interruptor "Com O.S." (e o "Só não lidos" da Equipe) viraram **Todas ·
+Não lidas · Com O.S.**, na primeira linha da faixa de filtros — um estado só
+(`recorte`), porque são excludentes. "Não lidas" só aparece na Equipe e volta
+para "Todas" ao trocar de aba. Chaves `ticketsList.recorte.*` nos três
+idiomas; `onlyUnread`/`onlyWithOs` saíram.
+
 16 testes em `ServiceOrderServices/__tests__/OsEmAndamentoPorContatoService.spec.ts`
 (6), `serviceOrderFilters.spec.ts` (4) e
 `TicketServices/__tests__/ListTicketsService.comOs.spec.ts` (6) — o do filtro

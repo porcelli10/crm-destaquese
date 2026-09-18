@@ -8,6 +8,8 @@ import InputBase from "@material-ui/core/InputBase";
 import Tabs from "@material-ui/core/Tabs";
 import Tab from "@material-ui/core/Tab";
 import Badge from "@material-ui/core/Badge";
+import Chip from "@material-ui/core/Chip";
+import clsx from "clsx";
 import MoveToInboxIcon from "@material-ui/icons/MoveToInbox";
 import CheckBoxIcon from "@material-ui/icons/CheckBox";
 import GroupIcon from "@material-ui/icons/Group";
@@ -115,17 +117,38 @@ const useStyles = makeStyles(theme => ({
 		minWidth: 0,
 	},
 
-	// O interruptor "Com O.S." mora na mesma faixa dos seletores, e não numa
-	// faixa própria: cada faixa a mais rouba altura da lista. Não cresce, e se
-	// alinha pela base dos campos ao lado.
-	filtroComOs: {
-		flex: "0 0 auto",
-		alignSelf: "center",
-		marginLeft: theme.spacing(1),
-		marginRight: theme.spacing(1),
-		"& .MuiFormControlLabel-label": {
-			fontSize: 13,
-			whiteSpace: "nowrap",
+	/*
+	 * As pílulas do recorte (Todas · Não lidas · Com O.S.), na primeira linha da
+	 * faixa, ocupando a largura toda para os seletores caírem na linha de baixo.
+	 * Vocabulário do item ativo da sidebar e da lista: fundo tingido da marca e
+	 * texto na primária para a ativa; as outras em tinta suave, sem fundo. Sem
+	 * `color="primary"` do Chip, que pintaria de roxo sólido com texto branco —
+	 * o roxo aqui é de estado, não de superfície.
+	 */
+	pilulas: {
+		flex: "1 1 100%",
+		display: "flex",
+		gap: 6,
+		padding: theme.spacing(0, 1, 0.75),
+	},
+	pilula: {
+		height: 26,
+		borderRadius: 13,
+		fontSize: 12,
+		fontWeight: 600,
+		color: theme.palette.tintaSuave,
+		backgroundColor: "transparent",
+		border: `1px solid ${theme.palette.borda}`,
+		"&:hover, &:focus": {
+			backgroundColor: theme.palette.marcaSuave,
+		},
+	},
+	pilulaAtiva: {
+		color: theme.palette.primary.main,
+		backgroundColor: theme.palette.marcaSuaveForte,
+		borderColor: "transparent",
+		"&:hover, &:focus": {
+			backgroundColor: theme.palette.marcaSuaveForte,
 		},
 	},
 
@@ -200,15 +223,6 @@ const useStyles = makeStyles(theme => ({
 		}
 	},
 
-	// Faixa do "Só não lidos", entre as sub-abas e a lista da Equipe. Alinha o
-	// interruptor à direita, no mesmo lado do "Mostrar todos" da barra de cima.
-	faixaNaoLidos: {
-		display: "flex",
-		justifyContent: "flex-end",
-		alignItems: "center",
-		padding: theme.spacing(0.5, 1),
-		background: theme.palette.optionsBackground,
-	}
 }));
 
 const TicketsManagerTabs = () => {
@@ -221,11 +235,25 @@ const TicketsManagerTabs = () => {
   const [newTicketModalOpen, setNewTicketModalOpen] = useState(false);
   const [sendTemplateOpen, setSendTemplateOpen] = useState(false);
   const [showAllTickets, setShowAllTickets] = useState(false);
-  // Vale só para a aba Equipe: esconde da lista os atendimentos já lidos,
-  // deixando à vista o que ainda não foi olhado. É um recorte do que já está
-  // carregado, não um filtro do servidor — os não lidos sobem para o topo, e
-  // por isso caem nas primeiras páginas.
-  const [onlyUnread, setOnlyUnread] = useState(false);
+  /*
+   * O RECORTE da lista: Todas · Não lidas · Com O.S. — uma fileira de pílulas
+   * logo acima das listas, como no CRM de referência do print de 2026-09-18,
+   * e um valor só, porque as pílulas são excludentes.
+   *
+   * "Não lidas" vale só para a aba Equipe: é ali que a conversa em andamento
+   * recebe resposta do cliente e precisa ser vista. É um recorte do que já
+   * está carregado, não um filtro do servidor — os não lidos sobem para o
+   * topo, e por isso caem nas primeiras páginas. Fora da Equipe a pílula não
+   * aparece, e trocar de aba com ela marcada volta para "Todas".
+   *
+   * "Com O.S." vale para todas as abas, como os outros filtros da faixa — e é
+   * o servidor quem decide o que é "em andamento" (`comOs=true` na listagem),
+   * a mesma régua do chip no card e do painel ao lado da conversa. Era um
+   * interruptor na faixa de seletores; virou pílula a pedido do Fabio.
+   */
+  const [recorte, setRecorte] = useState("todas");
+  const onlyUnread = recorte === "naoLidas";
+  const comOs = recorte === "comOs" ? "true" : undefined;
   const searchInputRef = useRef();
   const { user } = useContext(AuthContext);
   const { currentTicket } = useContext(TicketsContext);
@@ -289,15 +317,6 @@ const TicketsManagerTabs = () => {
   const [selectedTags, setSelectedTags] = useState([]);
   const [selectedUsers, setSelectedUsers] = useState([]);
   const [selectedWhatsapps, setSelectedWhatsapps] = useState([]);
-  /*
-   * "Com O.S.": só atendimentos cujo cliente tem ordem de serviço em andamento.
-   * Vale para todas as abas, como os outros filtros da faixa — e é o servidor
-   * quem decide o que é "em andamento" (`comOs=true` na listagem), a mesma
-   * régua do chip no card e do painel ao lado da conversa.
-   */
-  const [onlyWithOs, setOnlyWithOs] = useState(false);
-  const comOs = onlyWithOs ? "true" : undefined;
-
   useEffect(() => {
     if (user.profile.toUpperCase() === "ADMIN") {
       setShowAllTickets(true);
@@ -347,13 +366,27 @@ const TicketsManagerTabs = () => {
     }, 500);
   };
 
+  // "Não lidas" só existe na Equipe: saindo dela com a pílula marcada, a lista
+  // seguinte ficaria filtrada por uma pílula que não está na tela.
   const handleChangeTab = (e, newValue) => {
     setTab(newValue);
+    if (onlyUnread) setRecorte("todas");
   };
 
   const handleChangeTabOpen = (e, newValue) => {
     setTabOpen(newValue);
+    if (onlyUnread && newValue !== "open") setRecorte("todas");
   };
+
+  const mostraNaoLidas = tab === "open" && tabOpen === "open";
+
+  const pilulas = [
+    { valor: "todas", rotulo: i18n.t("ticketsList.recorte.todas") },
+    ...(mostraNaoLidas
+      ? [{ valor: "naoLidas", rotulo: i18n.t("ticketsList.recorte.naoLidas") }]
+      : []),
+    { valor: "comOs", rotulo: i18n.t("ticketsList.recorte.comOs") },
+  ];
 
   const applyPanelStyle = (status) => {
     if (tabOpen !== status) {
@@ -547,6 +580,22 @@ const TicketsManagerTabs = () => {
         * existir sempre.
         */}
       <Paper square elevation={0} className={classes.faixaDeFiltros}>
+        <div className={classes.pilulas} role="tablist" aria-label="Recorte da lista">
+          {pilulas.map((p) => (
+            <Chip
+              key={p.valor}
+              size="small"
+              clickable
+              role="tab"
+              aria-selected={recorte === p.valor}
+              label={p.rotulo}
+              onClick={() => setRecorte(p.valor)}
+              className={clsx(classes.pilula, {
+                [classes.pilulaAtiva]: recorte === p.valor,
+              })}
+            />
+          ))}
+        </div>
         <div className={classes.filtro}>
           <TagsFilter onFiltered={handleSelectedTags} />
         </div>
@@ -560,20 +609,6 @@ const TicketsManagerTabs = () => {
             <ConnectionsFilter onFiltered={handleSelectedWhatsapps} />
           </div>
         )}
-        <FormControlLabel
-          className={classes.filtroComOs}
-          label={i18n.t("ticketsList.onlyWithOs")}
-          labelPlacement="start"
-          control={
-            <Switch
-              size="small"
-              checked={onlyWithOs}
-              onChange={() => setOnlyWithOs((prev) => !prev)}
-              name="onlyWithOs"
-              color="primary"
-            />
-          }
-        />
       </Paper>
 
       <TabPanel value={tab} name="open" className={classes.ticketsWrapper}>
@@ -635,27 +670,6 @@ const TicketsManagerTabs = () => {
             value={"open"}
           />
         </Tabs>
-        {/* "Só não lidos" é da Equipe: é ali que a conversa em andamento
-            recebe resposta do cliente e precisa ser vista. Em FixIA e Suporte
-            (pendentes) nada foi respondido ainda, então o recorte não diria
-            nada. */}
-        {tabOpen === "open" && (
-          <Paper square elevation={0} className={classes.faixaNaoLidos}>
-            <FormControlLabel
-              label={i18n.t("ticketsList.onlyUnread")}
-              labelPlacement="start"
-              control={
-                <Switch
-                  size="small"
-                  checked={onlyUnread}
-                  onChange={() => setOnlyUnread((prev) => !prev)}
-                  name="onlyUnread"
-                  color="primary"
-                />
-              }
-            />
-          </Paper>
-        )}
         <Paper className={classes.ticketsWrapper}>
           <TicketsList
             status="open"

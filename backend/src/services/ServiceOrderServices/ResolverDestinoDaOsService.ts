@@ -4,7 +4,7 @@ import ServiceOrder from "../../models/ServiceOrder";
 import Ticket from "../../models/Ticket";
 import Whatsapp from "../../models/Whatsapp";
 import FindContactByNumber from "../../helpers/FindContactByNumber";
-import { comDdiDoBrasil } from "../../helpers/numeroBrasileiro";
+import { telefoneDaOs } from "./telefoneDaOs";
 import CreateOrUpdateContactService from "../ContactServices/CreateOrUpdateContactService";
 import FindOrCreateTicketService from "../TicketServices/FindOrCreateTicketService";
 
@@ -67,35 +67,9 @@ export interface DestinoDaOs {
   motivo?: "sem_telefone" | "telefone_incompleto" | "sem_atendimento";
 }
 
-/**
- * O telefone digitado no balcão, normalizado.
- *
- * `comDdiDoBrasil` carimba o 55 em 10 ou 11 dígitos; o que sobra abaixo de 12 é
- * **DDD faltando**, e não há como inferi-lo. Parar aqui é o que impede o
- * contato-fantasma — o mesmo defeito que o disparo de template custou em
- * 2026-08-31, quando 124 contatos duplicaram gente real porque o número curto
- * foi aceito cru. Adivinhar o DDD da loja seria pior: acerta na maioria e manda
- * a O.S. de um cliente para um estranho no dia em que erra.
- *
- * Ela **não lança**, ao contrário do `numeroDeDestinoDoTemplate`: aqui quem
- * chama precisa distinguir "não tem telefone" de "tem, e está pela metade" para
- * escrever a frase certa na tela. Um número da base está gravado como
- * `8399857-3477`, com hífen e sem o 55 — é por isso que a normalização vem
- * antes de qualquer consulta.
- */
-export const telefoneDaOs = (
-  valor: unknown
-): { numero?: string; motivo?: DestinoDaOs["motivo"] } => {
-  const cru = String(valor ?? "").trim();
-
-  if (!cru) return { motivo: "sem_telefone" };
-
-  const numero = comDdiDoBrasil(cru);
-
-  if (numero.length < 12) return { motivo: "telefone_incompleto" };
-
-  return { numero };
-};
+// A régua do telefone mora em `./telefoneDaOs` desde 2026-09-18 (a criação da
+// O.S. passou a usá-la). Reexportada para quem já importava daqui.
+export { telefoneDaOs };
 
 /**
  * A conexão por onde falar, quando não há atendimento de onde tirá-la.

@@ -6,6 +6,7 @@ import Ticket from "../../models/Ticket";
 import User from "../../models/User";
 import { isValidStatus } from "./serviceOrderStatus";
 import { gerarToken } from "./PublicServiceOrderService";
+import ContatoDaOsPeloTelefoneService from "./ContatoDaOsPeloTelefoneService";
 import {
   ServiceOrderItemData,
   calculateTotal,
@@ -111,6 +112,15 @@ const CreateServiceOrderService = async ({
 
   if (!customerName) {
     throw new AppError("ERR_SERVICE_ORDER_NO_CUSTOMER");
+  }
+
+  // Balcão: nome e telefone digitados, sem contato escolhido. Se o telefone
+  // é de um contato que JÁ existe, a O.S. nasce amarrada — é o vínculo que o
+  // chip da lista e o painel da conversa leem. Nunca cria contato.
+  if (!resolvedContactId && customerPhone) {
+    resolvedContactId =
+      (await ContatoDaOsPeloTelefoneService(customerPhone, companyId)) ||
+      undefined;
   }
 
   const user = userId ? await User.findByPk(userId) : null;

@@ -802,8 +802,11 @@ const messages = {
       ticketsList: {
         pendingHeader: "FixIA",
         assignedHeader: "Equipo",
-        onlyUnread: "Solo no leídos",
-        onlyWithOs: "Con O.S.",
+        recorte: {
+          todas: "Todas",
+          naoLidas: "No leídas",
+          comOs: "Con O.S.",
+        },
         noTicketsTitle: "¡Nada aquí!",
         noTicketsMessage:
             "Ninguna atención encontrada con ese estado o término buscado",
