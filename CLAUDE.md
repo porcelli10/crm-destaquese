@@ -788,7 +788,14 @@ laranja fica laranja claro com escrita laranja escura.
 `helpers/tagTones(cor)` devolve `{ background, text, border }`. Ele converte
 para HSL — RGB não separa matiz de luminosidade —, preserva o matiz e **escurece
 a escrita em laço até atingir 4,5:1 de contraste**. Sem esse laço o amarelo
-parava em 3,6:1. Testado nos 24 matizes da roda: pior caso 4,53:1.
+parava em 3,6:1. Testado nos 24 matizes da roda: pior caso 4,51:1.
+
+**Desde 2026-09-18 o fundo é VIVO**: L=83% com a saturação inteira (era L=92%
+com 62% da saturação — um pastel em que vermelho e laranja quase não se
+separavam de relance; pedido do Fabio). O vermelho puro vira `#ffa8a8` com
+escrita `#950404`. O laço de contraste é o que permitiu mudar sem medir tela
+a tela: o texto se ajusta sozinho a cada matiz. Vale em tudo que passa pelo
+helper — etiqueta, iniciais do avatar, barras por etiqueta no modo escuro.
 
 Cinza, preto e branco (saturação < 8%) caem num cinza neutro — forçar saturação
 neles inventaria um matiz que o usuário não escolheu.

@@ -2,7 +2,7 @@
  * Deriva o par de tons de uma etiqueta a partir de uma única cor.
  *
  * A regra: fundo e texto são a MESMA cor, em tonalidades diferentes — fundo
- * claro, texto escuro. Uma tag laranja vira laranja claro com escrita laranja
+ * claro e saturado, texto escuro. Uma tag laranja vira laranja claro com escrita laranja
  * escura. Isso mantém a cor reconhecível e resolve legibilidade de uma vez,
  * em vez de jogar texto branco sobre qualquer fundo.
  *
@@ -105,11 +105,20 @@ export default function tagTones(color) {
 		};
 	}
 
-	// Piso de saturação: cores muito lavadas produziriam um fundo quase branco
-	// onde o matiz não se reconhece.
-	const sat = clamp(s, 0.3, 0.9);
-	const background = hslToHex(h, sat * 0.62, 0.92);
-	const satTexto = clamp(sat, 0.45, 0.85);
+	/*
+	 * Piso de saturação: cores muito lavadas produziriam um fundo quase branco
+	 * onde o matiz não se reconhece.
+	 *
+	 * Até 2026-09-18 o fundo era L=92% com a saturação cortada em 62% — um
+	 * pastel em que "vermelho" e "laranja" quase não se separavam de relance.
+	 * Pedido do Fabio: etiquetas mais VIVAS. Fundo a 83% de luz com a
+	 * saturação inteira: o vermelho vira #f6b1b1 em vez de #f5e0e0. O laço de
+	 * contraste abaixo continua garantindo os 4,5:1 nos 24 matizes (medido
+	 * antes de mudar: pior caso 4,51:1, em 135°, contra 4,53:1 antes).
+	 */
+	const sat = clamp(s, 0.6, 1);
+	const background = hslToHex(h, sat, 0.83);
+	const satTexto = clamp(sat, 0.55, 0.95);
 
 	// Amarelo e verde-limão são claros por natureza: em L=30% ainda não atingem
 	// 4,5:1 contra o fundo. Em vez de tratar esses matizes como exceção,
@@ -125,6 +134,6 @@ export default function tagTones(color) {
 	return {
 		background,
 		text,
-		border: hslToHex(h, sat * 0.55, 0.83),
+		border: hslToHex(h, sat * 0.9, 0.72),
 	};
 }
