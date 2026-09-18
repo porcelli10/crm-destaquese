@@ -12170,14 +12170,27 @@ nomes, do preferido ao vago:
 | `reportedIssue` | (texto da ação) › Problema relatado › Problema › Defeito › Interesse › Serviço |
 | `address` | Endereço |
 
-**Medido antes de escrever: não existia "Marca", "Tipo de equipamento" nem
-"Problema relatado" em lugar nenhum da base** — a ficha tem "Aparelho/modelo"
+**Quem grava os quatro é o AGENTE, nos campos do CARD** (decisão do Fabio no
+mesmo dia: "o agente não está preenchendo a ficha"). No repositório
+`agente-atendimento-whatsapp`, `extrairDadosDoEquipamento` (`lib/classificar.ts`)
+lê da conversa tipo, marca, modelo e o problema nas palavras do cliente — só
+o que foi DITO, temperatura 0 — e `montarCamposCrm` os manda **no mesmo POST**
+de `/api/kanban/custom-fields` que leva a "Data de agendamento". O mesmo POST
+não é detalhe: o CRM abre a O.S. no instante em que a data é gravada, lendo
+os campos do card, e um segundo POST chegaria tarde. Os nomes padrão do
+agente (`CAMPOS_CRM_PADRAO`) são os aliases daqui; mudar um lado sem o outro
+faz a O.S. nascer sem aquele campo, calada.
+
+Medido antes de escrever: não existia "Marca", "Tipo de equipamento" nem
+"Problema relatado" em lugar nenhum da base — a ficha tem "Aparelho/modelo"
 (28) e "Interesse" (37), o card tem "Serviço" (75) e "Resumo da conversa"
-(5.828). Por isso os quatro nomes entraram nos `CAMPOS_SUGERIDOS` da ficha:
-**para a O.S. nascer com eles, o admin precisa acrescentá-los em
-Configurações › Ficha do cliente e salvar** — é o salvar que empurra a lista
-ao agente, e a partir daí ele os preenche. Sem isso a O.S. continua nascendo
-com o "Aparelho/modelo" de sempre.
+(5.828). Os quatro nomes também entraram nos `CAMPOS_SUGERIDOS` da ficha,
+para a empresa que preferir que a EQUIPE os mantenha por contato.
+
+**A data do agente vem como `"sexta, 11/07 às 14:00"`** (ou `"quinta, 18/09
+de manhã"` na loja que agenda por período) — `dataAgendada` lê esse rótulo:
+tira o dia da semana, aceita `dd/mm` sem ano (o ano é o mais próximo no
+futuro) e não inventa hora para "de manhã".
 
 O "Resumo da conversa" do card **não** entra como problema relatado de
 propósito: é anotação para a equipe, e o `reportedIssue` vai impresso no PDF

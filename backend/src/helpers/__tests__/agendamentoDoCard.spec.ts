@@ -28,6 +28,29 @@ describe("dataAgendada", () => {
     expect(dataAgendada("20/09/2026 às 14h")?.getHours()).toBe(14);
   });
 
+  it("lê o rótulo que o AGENTE grava: dia da semana, dd/mm sem ano, 'às hh:mm'", () => {
+    const agora = new Date(2026, 8, 18, 10, 0); // 18/09/2026
+    const d = dataAgendada("sexta, 25/09 às 14:00", agora);
+    expect(d?.getFullYear()).toBe(2026);
+    expect(d?.getMonth()).toBe(8);
+    expect(d?.getDate()).toBe(25);
+    expect(d?.getHours()).toBe(14);
+  });
+
+  it("sem ano, dd/mm que já passou é o ano que vem — agendamento é para a frente", () => {
+    const agora = new Date(2026, 11, 20); // 20/12/2026
+    expect(dataAgendada("sexta, 11/07 às 14:00", agora)?.getFullYear()).toBe(2027);
+    expect(dataAgendada("terça, 22/12 às 09:00", agora)?.getFullYear()).toBe(2026);
+  });
+
+  it("agenda por período: fica com o dia, sem inventar hora", () => {
+    const agora = new Date(2026, 8, 18);
+    const d = dataAgendada("quinta, 24/09 de manhã", agora);
+    expect(d?.getDate()).toBe(24);
+    expect(d?.getHours()).toBe(0);
+    expect(dataAgendada("quinta, 24/09 à tarde", agora)?.getDate()).toBe(24);
+  });
+
   it("o que não dá para ler vira null — nunca a data de hoje", () => {
     expect(dataAgendada("")).toBeNull();
     expect(dataAgendada("amanhã de tarde")).toBeNull();
