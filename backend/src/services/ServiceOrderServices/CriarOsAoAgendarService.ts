@@ -74,10 +74,14 @@ const CriarOsAoAgendarService = async ({
       companyId,
       status: "aberto",
       automacao: "Agendamento",
-      deliveryForecast: previsao
+      deliveryForecast: previsao,
+      // O agente move o card ANTES de gravar os campos: a O.S. nasce no
+      // movimento, vazia, e os campos chegam um segundo depois. Esta chamada
+      // completa o que ficou em branco.
+      completarExistente: true
     });
 
-    if (!resultado.criada) {
+    if (!resultado.criada && !resultado.completada?.length) {
       logger.info(
         `[os-ao-agendar] ticket ${ticketId} (empresa ${companyId}, via ${origem}): ${resultado.motivo}`
       );

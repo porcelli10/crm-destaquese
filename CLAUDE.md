@@ -12194,6 +12194,15 @@ Medido antes de escrever: não existia "Marca", "Tipo de equipamento" nem
 (5.828). Os quatro nomes também entraram nos `CAMPOS_SUGERIDOS` da ficha,
 para a empresa que preferir que a EQUIPE os mantenha por contato.
 
+**O agente MOVE o card antes de gravar os campos**, e a O.S. nasce nesse
+movimento — vazia, um segundo antes de os campos chegarem (O.S. 127 da MM
+IMPORTS, 16:31:49 contra 16:31:50). Por isso o `CriarOsAoAgendarService`
+chama o serviço com `completarExistente: true`: havendo O.S. em andamento, ele
+**preenche o que estiver em branco** (tipo, marca, modelo, problema, endereço,
+previsão) a partir da ficha e do card — nunca por cima do que uma pessoa
+digitou — e avisa a tela. A ação de coluna do Kanban continua sem completar,
+como era. Funciona em qualquer ordem de chegada.
+
 **A data do agente vem como `"sexta, 11/07 às 14:00"`** (ou `"quinta, 18/09
 de manhã"` na loja que agenda por período) — `dataAgendada` lê esse rótulo:
 tira o dia da semana, aceita `dd/mm` sem ano (o ano é o mais próximo no

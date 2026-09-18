@@ -4,7 +4,8 @@ import ContactAgentField from "../../models/ContactAgentField";
 import TicketCustomField from "../../models/TicketCustomField";
 import CreateServiceOrderService from "./CreateServiceOrderService";
 import { isValidStatus, STATUS_QUE_ENCERRAM } from "./serviceOrderStatus";
-import { camposDaOsPelaFicha } from "./camposDaOsPelaFicha";
+import { camposDaOsPelaFicha, CampoDaOs } from "./camposDaOsPelaFicha";
+import { emitServiceOrder, reloadServiceOrder } from "./helpers";
 import { logger } from "../../utils/logger";
 
 /**
@@ -67,14 +68,40 @@ interface Request {
   automacao?: string | null;
   /** Previsão de entrega — a data agendada, quando a O.S. nasce de um agendamento. */
   deliveryForecast?: Date | null;
+  /**
+   * Havendo O.S. em andamento, COMPLETA nela o que estiver em branco (tipo,
+   * marca, modelo, problema, endereço, previsão) a partir da ficha e do card —
+   * nunca por cima do que alguém digitou. Ver "a corrida com o agente" abaixo.
+   */
+  completarExistente?: boolean;
 }
 
 export interface ResultadoDaOs {
   criada: boolean;
+  /** os campos que foram preenchidos numa O.S. que já existia */
+  completada?: string[];
   serviceOrderId?: number;
   numero?: number;
   motivo?: string;
 }
+
+/*
+ * A corrida com o agente (2026-09-18, O.S. 127 da MM IMPORTS)
+ *
+ * Ao agendar, o agente primeiro MOVE o card para "Agendado" e só depois grava
+ * os campos — um segundo depois. A O.S. nasceu no movimento, com o card ainda
+ * vazio; quando os campos chegaram, já havia O.S. em andamento e a chamada
+ * desistia. `completarExistente` fecha isso: a segunda chamada preenche na
+ * O.S. o que estiver em branco. Só o que está em branco — o que uma pessoa já
+ * digitou na O.S. vale mais do que o que o agente extraiu.
+ */
+const CAMPOS_COMPLETAVEIS: CampoDaOs[] = [
+  "equipmentType",
+  "brand",
+  "model",
+  "reportedIssue",
+  "address"
+];
 
 // A régua mora em `serviceOrderStatus` desde 2026-09-18, quando a lista de
 // atendimentos passou a precisar dela. Reexportada para quem já importava daqui.
@@ -88,7 +115,8 @@ const CriarOsPelaAutomacaoService = async ({
   status,
   reportedIssue,
   automacao,
-  deliveryForecast
+  deliveryForecast,
+  completarExistente = false
 }: Request): Promise<ResultadoDaOs> => {
   try {
     if (!contactId) {
@@ -103,11 +131,21 @@ const CriarOsPelaAutomacaoService = async ({
         companyId,
         status: { [Op.notIn]: STATUS_QUE_ENCERRAM }
       },
-      attributes: ["id", "number", "status"],
+      attributes: [
+        "id",
+        "number",
+        "status",
+        "equipmentType",
+        "brand",
+        "model",
+        "reportedIssue",
+        "address",
+        "deliveryForecast"
+      ],
       order: [["id", "DESC"]]
     });
 
-    if (emAndamento) {
+    if (emAndamento && !completarExistente) {
       return {
         criada: false,
         serviceOrderId: emAndamento.id,
@@ -130,6 +168,42 @@ const CriarOsPelaAutomacaoService = async ({
       ficha.map(f => ({ name: f.name, value: f.value })),
       (card || []).map(f => ({ name: f.name, value: f.value }))
     );
+
+    if (emAndamento) {
+      const preencher: Record<string, unknown> = {};
+      for (const campo of CAMPOS_COMPLETAVEIS) {
+        const atual = (emAndamento as any)[campo];
+        const novo = campos[campo];
+        if (novo && !(atual && String(atual).trim())) preencher[campo] = novo;
+      }
+      if (deliveryForecast && !emAndamento.deliveryForecast) {
+        preencher.deliveryForecast = deliveryForecast;
+      }
+      const completada = Object.keys(preencher);
+      if (completada.length) {
+        await emAndamento.update(preencher);
+        try {
+          const atualizada = await reloadServiceOrder(emAndamento.id);
+          emitServiceOrder(companyId, "update", atualizada);
+        } catch (err: any) {
+          // Sem socket (script de linha de comando) a gravação já valeu; quem
+          // está com a tela aberta vê no F5.
+          logger.warn(`KanbanAutomation: O.S. completada sem aviso na tela: ${err?.message}`);
+        }
+        logger.info(
+          `KanbanAutomation: O.S. nº ${emAndamento.number} completada (${completada.join(", ")}) no ticket ${ticketId} (empresa ${companyId})`
+        );
+      }
+      return {
+        criada: false,
+        completada,
+        serviceOrderId: emAndamento.id,
+        numero: emAndamento.number,
+        motivo: completada.length
+          ? `a O.S. nº ${emAndamento.number} já existia; preenchidos: ${completada.join(", ")}`
+          : `o atendimento já tem a O.S. nº ${emAndamento.number} em andamento (${emAndamento.status})`
+      };
+    }
 
     const statusInicial =
       status && isValidStatus(String(status)) ? String(status) : "aberto";

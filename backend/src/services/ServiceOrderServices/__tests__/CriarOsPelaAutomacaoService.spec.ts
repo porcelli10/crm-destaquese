@@ -17,6 +17,11 @@ jest.mock("../../../models/TicketCustomField", () => ({
   __esModule: true,
   default: { findAll: jest.fn(async () => []) }
 }));
+jest.mock("../helpers", () => ({
+  __esModule: true,
+  emitServiceOrder: jest.fn(),
+  reloadServiceOrder: jest.fn(async (id: number) => ({ id }))
+}));
 jest.mock("../CreateServiceOrderService", () => ({
   __esModule: true,
   default: jest.fn(async () => ({ id: 77, number: 12 }))
@@ -147,6 +152,48 @@ describe("CriarOsPelaAutomacaoService", () => {
     expect(TicketCustomField.findAll).toHaveBeenCalledWith(
       expect.objectContaining({ where: { ticketId: base.ticketId, companyId: 21 } })
     );
+  });
+
+  it("com completarExistente, preenche na O.S. em andamento só o que está em branco — a corrida com o agente", async () => {
+    const existente = {
+      id: 127, number: 1, status: "aberto",
+      equipmentType: null, brand: "", model: "iPhone 11 (digitado)", reportedIssue: null,
+      address: null, deliveryForecast: null,
+      update: jest.fn()
+    };
+    mock(ServiceOrder.findOne).mockResolvedValue(existente);
+    mock(TicketCustomField.findAll).mockResolvedValue([
+      { name: "Tipo de equipamento", value: "celular" },
+      { name: "Marca", value: "Apple" },
+      { name: "Modelo", value: "iPhone 13" },
+      { name: "Problema relatado", value: "tela escura após queda" }
+    ]);
+    const previsao = new Date(2026, 8, 21);
+
+    const r = await CriarOsPelaAutomacaoService({ ...base, completarExistente: true, deliveryForecast: previsao });
+
+    expect(r.criada).toBe(false);
+    expect(r.completada).toEqual(["equipmentType", "brand", "reportedIssue", "deliveryForecast"]);
+    expect(existente.update).toHaveBeenCalledWith({
+      equipmentType: "celular",
+      brand: "Apple",
+      reportedIssue: "tela escura após queda",
+      deliveryForecast: previsao
+    });
+    // O modelo que alguém digitou fica.
+    expect(existente.update.mock.calls[0][0].model).toBeUndefined();
+    expect(CreateServiceOrderService).not.toHaveBeenCalled();
+  });
+
+  it("sem completarExistente, a O.S. em andamento continua intocada", async () => {
+    const existente = { id: 127, number: 1, status: "aberto", equipmentType: null, update: jest.fn() };
+    mock(ServiceOrder.findOne).mockResolvedValue(existente);
+    mock(TicketCustomField.findAll).mockResolvedValue([{ name: "Marca", value: "Apple" }]);
+
+    const r = await CriarOsPelaAutomacaoService(base);
+
+    expect(r.criada).toBe(false);
+    expect(existente.update).not.toHaveBeenCalled();
   });
 
   it("o texto da ação vence o Interesse da ficha", async () => {

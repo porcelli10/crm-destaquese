@@ -72,7 +72,9 @@ it("ligado, cria pelo serviço da automação com a data agendada como previsão
     companyId: 1,
     status: "aberto",
     automacao: "Agendamento",
-    deliveryForecast: data
+    deliveryForecast: data,
+    // Completa a O.S. que o movimento do card já abriu, se os campos chegarem depois.
+    completarExistente: true
   });
   // O ticket é procurado NA EMPRESA do interruptor.
   expect(Ticket.findOne).toHaveBeenCalledWith(
