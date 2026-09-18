@@ -11219,8 +11219,13 @@ procurado. Nunca lança.
 arrasta meio sistema.
 
 Medido no dia: **83 O.S. sem contato** na base, 69 com DDD, **28 cujo telefone
-casa com um contato existente** — não foram amarradas (só a 116, à mão); é um
-`UPDATE` por O.S. pela mesma régua, se alguém pedir.
+casa com um contato existente**. A 116 foi amarrada à mão e as outras **27**
+por um `UPDATE` pela mesma régua (pedido do Fabio), com ensaio em `ROLLBACK`
+antes e a tabela exportada para `/root/backups/os-sem-contato-antes-*.csv`.
+Todas com **um** candidato só — nenhuma ambígua. Três casam por telefone com
+nome diferente ("Ingrid Eduarda" → contato "Samara Eugenia", "Luis Fernando"
+→ "Luzia da Silva Paz"): é o mesmo número, e é para ele que a O.S. seria
+enviada de qualquer jeito. Sobram 55 sem contato: sem DDD ou sem cadastro.
 
 10 testes em `__tests__/ContatoDaOsPeloTelefoneService.spec.ts` (6) e
 `CreateServiceOrderService.vinculo.spec.ts` (4).
