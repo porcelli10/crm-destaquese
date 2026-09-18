@@ -5312,11 +5312,18 @@ alterada); `crm` → `ConsultarOsDoCrmService`. A resposta traz `fonte`.
   o CRM escolhido o formulário do InforOS some — não há credencial a gravar.
   Ligar/desligar a integração recarrega o padrão mostrado.
 
-**Do lado do agente** (`agente-atendimento-whatsapp`): a ferramenta
-`consultar_os` chama `/api/service-orders` e continua funcionando para a
-RaphaTech. Para valer para todas as lojas, ela passa a chamar **`/api/os`** —
-uma rota só, e o CRM decide onde procurar —, com o telefone vindo do
-`ctx.telefone` como já é lá. Deploy na Vercel, fora deste repositório.
+**Do lado do agente** (`agente-atendimento-whatsapp`, commit `1bee97e`, na
+Vercel desde 2026-09-18): a ferramenta `consultar_os` passou a chamar
+**`/api/os`** — uma rota só, e o CRM decide onde procurar —, com o telefone
+vindo do `ctx.telefone` como já era. A RaphaTech cai no InforOS pelo padrão
+da fonte; `problema` e `link` entram na descrição que o agente lê quando a
+O.S. é do CRM. `tests/os-api.test.ts` trava a URL.
+
+**A ferramenta só existe para o cliente que a ligou no painel do agente**
+(aba CRM → "Consulta de Ordem de Serviço", config `os.ativo`). Desligada, o
+modelo nem sabe que ela existe — é o que impede o agente de aprender a
+desistir de uma ferramenta que sempre responde "não conectou". Para uma loja
+com O.S. no CRM começar a responder, é ligar ali; nada muda no CRM.
 
 20 testes em `ServiceOrderServices/__tests__/ConsultarOsDoCrmService.spec.ts`
 (8) e `controllers/__tests__/OsApiController.spec.ts` (12).
