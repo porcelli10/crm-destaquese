@@ -12128,6 +12128,39 @@ desligado**). Ligado, o agendamento abre a O.S. sozinho. Pedido do Fabio.
 `ServiceOrderServices/__tests__/CriarOsAoAgendarService.spec.ts` (5), mais
 os que já existiam.
 
+### A O.S. automática lê tipo, marca, modelo e problema relatado (2026-09-18, mesmo dia)
+
+`ServiceOrderServices/camposDaOsPelaFicha.ts`: o mapeamento nome → campo da
+O.S., usado pelo `CriarOsPelaAutomacaoService` (a ação de coluna E o
+interruptor de agendamento passam por ele). Duas fontes, nesta ordem: a
+**ficha do cliente** (`ContactAgentFields`, por contato) e os **campos do
+card** (`TicketCustomFields`, por atendimento). Cada campo aceita vários
+nomes, do preferido ao vago:
+
+| campo da O.S. | nomes aceitos |
+|---|---|
+| `equipmentType` | Tipo de equipamento › Tipo de aparelho › Equipamento › Tipo |
+| `brand` | Marca |
+| `model` | Modelo › Aparelho/modelo › Aparelho › Produto |
+| `reportedIssue` | (texto da ação) › Problema relatado › Problema › Defeito › Interesse › Serviço |
+| `address` | Endereço |
+
+**Medido antes de escrever: não existia "Marca", "Tipo de equipamento" nem
+"Problema relatado" em lugar nenhum da base** — a ficha tem "Aparelho/modelo"
+(28) e "Interesse" (37), o card tem "Serviço" (75) e "Resumo da conversa"
+(5.828). Por isso os quatro nomes entraram nos `CAMPOS_SUGERIDOS` da ficha:
+**para a O.S. nascer com eles, o admin precisa acrescentá-los em
+Configurações › Ficha do cliente e salvar** — é o salvar que empurra a lista
+ao agente, e a partir daí ele os preenche. Sem isso a O.S. continua nascendo
+com o "Aparelho/modelo" de sempre.
+
+O "Resumo da conversa" do card **não** entra como problema relatado de
+propósito: é anotação para a equipe, e o `reportedIssue` vai impresso no PDF
+que o cliente recebe.
+
+4 testes em `__tests__/camposDaOsPelaFicha.spec.ts` e 1 a mais no
+`CriarOsPelaAutomacaoService.spec.ts`.
+
 ## Finalizar o atendimento ao entrar na coluna (2026-09-15)
 
 Ação **"Finalizar atendimento"** nas automações do Kanban, com o **motivo da

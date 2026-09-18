@@ -13,6 +13,10 @@ jest.mock("../../../models/ContactAgentField", () => ({
   __esModule: true,
   default: { findAll: jest.fn(async () => []) }
 }));
+jest.mock("../../../models/TicketCustomField", () => ({
+  __esModule: true,
+  default: { findAll: jest.fn(async () => []) }
+}));
 jest.mock("../CreateServiceOrderService", () => ({
   __esModule: true,
   default: jest.fn(async () => ({ id: 77, number: 12 }))
@@ -24,6 +28,7 @@ import CriarOsPelaAutomacaoService, {
 } from "../CriarOsPelaAutomacaoService";
 import ServiceOrder from "../../../models/ServiceOrder";
 import ContactAgentField from "../../../models/ContactAgentField";
+import TicketCustomField from "../../../models/TicketCustomField";
 import CreateServiceOrderService from "../CreateServiceOrderService";
 
 const mock = (fn: any) => fn as jest.Mock;
@@ -39,6 +44,7 @@ beforeEach(() => {
   jest.clearAllMocks();
   mock(ServiceOrder.findOne).mockResolvedValue(null);
   mock(ContactAgentField.findAll).mockResolvedValue([]);
+  mock(TicketCustomField.findAll).mockResolvedValue([]);
   mock(CreateServiceOrderService).mockResolvedValue({ id: 77, number: 12 });
 });
 
@@ -110,6 +116,36 @@ describe("CriarOsPelaAutomacaoService", () => {
     );
     expect(ContactAgentField.findAll).toHaveBeenCalledWith(
       expect.objectContaining({ where: { contactId: 9, companyId: 21 } })
+    );
+  });
+
+  it("tipo, marca, modelo e problema relatado saem da ficha, e o card cobre o que falta", async () => {
+    mock(ContactAgentField.findAll).mockResolvedValue([
+      { name: "Tipo de equipamento", value: "Notebook" },
+      { name: "Marca", value: "Dell" },
+      { name: "Modelo", value: "Inspiron 15" },
+      { name: "Aparelho/modelo", value: "notebook dell" },
+      { name: "Problema relatado", value: "não liga" },
+      { name: "Interesse", value: "orçamento" }
+    ]);
+    mock(TicketCustomField.findAll).mockResolvedValue([
+      { name: "Endereço", value: "Rua B, 2" }
+    ]);
+
+    await CriarOsPelaAutomacaoService(base);
+
+    expect(CreateServiceOrderService).toHaveBeenCalledWith(
+      expect.objectContaining({
+        equipmentType: "Notebook",
+        brand: "Dell",
+        // "Modelo" vence "Aparelho/modelo"; "Problema relatado" vence "Interesse".
+        model: "Inspiron 15",
+        reportedIssue: "não liga",
+        address: "Rua B, 2"
+      })
+    );
+    expect(TicketCustomField.findAll).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { ticketId: base.ticketId, companyId: 21 } })
     );
   });
 

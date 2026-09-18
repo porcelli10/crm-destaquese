@@ -22,7 +22,14 @@ export const CAMPOS_SUGERIDOS = [
   "Aparelho/modelo",
   "Interesse",
   "Forma de pagamento",
-  "Observação da equipe"
+  "Observação da equipe",
+  // Os quatro que a O.S. automática lê (2026-09-18). Sem eles na ficha o
+  // agente não tem onde gravar marca e defeito, e a O.S. nasce só com o
+  // "Aparelho/modelo" — ver `ServiceOrderServices/camposDaOsPelaFicha`.
+  "Tipo de equipamento",
+  "Marca",
+  "Modelo",
+  "Problema relatado"
 ];
 
 /** Teto do valor de um campo. Ver `normalizarValorDeCampo`. */

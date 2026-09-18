@@ -1,9 +1,10 @@
 import { Op } from "sequelize";
 import ServiceOrder from "../../models/ServiceOrder";
 import ContactAgentField from "../../models/ContactAgentField";
+import TicketCustomField from "../../models/TicketCustomField";
 import CreateServiceOrderService from "./CreateServiceOrderService";
 import { isValidStatus, STATUS_QUE_ENCERRAM } from "./serviceOrderStatus";
-import { chaveDeCampo } from "../ContactAgentFieldServices/fichaDoAgente";
+import { camposDaOsPelaFicha } from "./camposDaOsPelaFicha";
 import { logger } from "../../utils/logger";
 
 /**
@@ -29,20 +30,23 @@ import { logger } from "../../utils/logger";
  *
  * ## O que preenche, e de onde
  *
- * | campo da O.S.   | de onde vem                                            |
- * |-----------------|--------------------------------------------------------|
- * | cliente/telefone| do contato do atendimento (`CreateServiceOrderService`)|
- * | `reportedIssue` | o texto da ação; sem ele, a ficha "Interesse"          |
- * | `model`         | a ficha "Aparelho/modelo"                              |
- * | `address`       | a ficha "Endereço"                                     |
- * | `status`        | o da ação, `aberto` por padrão                         |
+ * | campo da O.S.   | de onde vem                                              |
+ * |-----------------|----------------------------------------------------------|
+ * | cliente/telefone| do contato do atendimento (`CreateServiceOrderService`)  |
+ * | `reportedIssue` | o texto da ação; sem ele, "Problema relatado" › "Interesse" |
+ * | `equipmentType` | "Tipo de equipamento"                                    |
+ * | `brand`         | "Marca"                                                  |
+ * | `model`         | "Modelo" › "Aparelho/modelo"                             |
+ * | `address`       | "Endereço"                                               |
+ * | `status`        | o da ação, `aberto` por padrão                           |
  *
- * A ficha é a segunda memória que o agente de IA e a equipe dividem
- * (`ContactAgentFields`); é lá que "iPhone 11" e "trocar a tela" já estão
- * escritos quando o agente agenda. Sem ler dali, a O.S. nasceria só com o
- * nome e o telefone, e alguém digitaria de novo o que a conversa já disse.
- * Os nomes dos campos são os `CAMPOS_SUGERIDOS`; empresa que renomeou a
- * ficha simplesmente não preenche esses três — a O.S. nasce do mesmo jeito.
+ * Os valores saem da ficha do cliente (`ContactAgentFields`, por contato) e,
+ * na falta, dos campos do card (`TicketCustomFields`, por atendimento) — a
+ * régua e os aliases moram em `camposDaOsPelaFicha`. É lá que "iPhone 11" e
+ * "trocar a tela" já estão escritos quando o agente agenda. Sem ler dali, a
+ * O.S. nasceria só com o nome e o telefone, e alguém digitaria de novo o que
+ * a conversa já disse. Empresa cuja ficha não tem esses campos simplesmente
+ * não os preenche — a O.S. nasce do mesmo jeito.
  *
  * ## Nunca lança
  *
@@ -76,18 +80,6 @@ export interface ResultadoDaOs {
 // atendimentos passou a precisar dela. Reexportada para quem já importava daqui.
 export { STATUS_QUE_ENCERRAM };
 
-const CAMPO_APARELHO = chaveDeCampo("Aparelho/modelo");
-const CAMPO_ENDERECO = chaveDeCampo("Endereço");
-const CAMPO_INTERESSE = chaveDeCampo("Interesse");
-
-const valorDaFicha = (
-  ficha: Array<{ name: string; value: string }>,
-  chave: string
-): string | undefined => {
-  const campo = ficha.find(f => chaveDeCampo(f.name) === chave);
-  const valor = campo?.value?.trim();
-  return valor || undefined;
-};
 
 const CriarOsPelaAutomacaoService = async ({
   ticketId,
@@ -124,10 +116,20 @@ const CriarOsPelaAutomacaoService = async ({
       };
     }
 
-    const ficha = await ContactAgentField.findAll({
-      where: { contactId, companyId },
-      attributes: ["name", "value"]
-    });
+    const [ficha, card] = await Promise.all([
+      ContactAgentField.findAll({
+        where: { contactId, companyId },
+        attributes: ["name", "value"]
+      }),
+      TicketCustomField.findAll({
+        where: { ticketId, companyId },
+        attributes: ["name", "value"]
+      })
+    ]);
+    const campos = camposDaOsPelaFicha(
+      ficha.map(f => ({ name: f.name, value: f.value })),
+      (card || []).map(f => ({ name: f.name, value: f.value }))
+    );
 
     const statusInicial =
       status && isValidStatus(String(status)) ? String(status) : "aberto";
@@ -137,10 +139,11 @@ const CriarOsPelaAutomacaoService = async ({
       ticketId,
       contactId,
       status: statusInicial,
-      reportedIssue:
-        (reportedIssue || "").trim() || valorDaFicha(ficha, CAMPO_INTERESSE),
-      model: valorDaFicha(ficha, CAMPO_APARELHO),
-      address: valorDaFicha(ficha, CAMPO_ENDERECO),
+      reportedIssue: (reportedIssue || "").trim() || campos.reportedIssue,
+      equipmentType: campos.equipmentType,
+      brand: campos.brand,
+      model: campos.model,
+      address: campos.address,
       ...(deliveryForecast ? { deliveryForecast } : {}),
       // Sem usuário: quem abriu foi a automação, e o histórico da O.S. tem de
       // dizer isso em vez de ficar em branco.
