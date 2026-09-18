@@ -1,7 +1,12 @@
 import Ticket from "../../models/Ticket";
+import TicketCustomField from "../../models/TicketCustomField";
 import ListSettingsServiceOne from "../SettingServices/ListSettingsServiceOne";
 import CriarOsPelaAutomacaoService, { ResultadoDaOs } from "./CriarOsPelaAutomacaoService";
-import { CHAVE_OS_AO_AGENDAR } from "../../helpers/agendamentoDoCard";
+import {
+  CHAVE_OS_AO_AGENDAR,
+  dataAgendada,
+  ehCampoDeAgendamento
+} from "../../helpers/agendamentoDoCard";
 import { logger } from "../../utils/logger";
 
 interface Request {
@@ -34,7 +39,7 @@ const CriarOsAoAgendarService = async ({
   ticketId,
   companyId,
   origem,
-  dataAgendada
+  dataAgendada: dataInformada
 }: Request): Promise<ResultadoDaOs | null> => {
   try {
     const ligado = await ListSettingsServiceOne({
@@ -49,13 +54,27 @@ const CriarOsAoAgendarService = async ({
     });
     if (!ticket) return null;
 
+    // Quem chamou pela COLUNA não tem a data em mãos: ela está no card, no
+    // campo "Data de agendamento" que o agente gravou antes de mover. Sem
+    // isto a O.S. 124 da MM IMPORTS nasceu sem previsão com "segunda, 21/09
+    // à tarde" gravado a um clique de distância.
+    let previsao = dataInformada ?? null;
+    if (!previsao) {
+      const campos = await TicketCustomField.findAll({
+        where: { ticketId: ticket.id, companyId },
+        attributes: ["name", "value"]
+      });
+      const campo = campos.find(f => ehCampoDeAgendamento(f.name));
+      previsao = campo ? dataAgendada(campo.value) : null;
+    }
+
     const resultado = await CriarOsPelaAutomacaoService({
       ticketId: ticket.id,
       contactId: ticket.contactId,
       companyId,
       status: "aberto",
       automacao: "Agendamento",
-      deliveryForecast: dataAgendada ?? null
+      deliveryForecast: previsao
     });
 
     if (!resultado.criada) {
