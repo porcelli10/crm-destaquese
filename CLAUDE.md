@@ -5250,6 +5250,52 @@ execução com o `funnelName` guardado (SET NULL).
 
 ---
 
+## O agente consulta as O.S. do CRM: `GET /api/os` (2026-09-18)
+
+Pergunta do Fabio: *"quando o cliente perguntar como está a O.S. de número X,
+o agente consegue pesquisar aqui dentro do CRM?"* Não conseguia. A rota do
+agente que existia (`GET /api/service-orders`, `MaposController`) consulta o
+**InforOS** — e só na RaphaTech, a única com essa integração. As O.S. criadas
+NO CRM (65 na Leo Cell, 21 na empresa 46) nenhuma rota do agente enxergava: o
+agente respondia "a loja não conectou o InforOS".
+
+**É uma integração À PARTE, por decisão do Fabio: a da RaphaTech não foi
+tocada.** `routes/osApiRoutes.ts` → `OsApiController.consultarViaApi` →
+`ServiceOrderServices/ConsultarOsDoCrmService`.
+
+```
+GET /api/os?telefone=5583987143679[&numero=12]
+Authorization: Bearer <token da conexão ou token de API>
+→ { ok: true, os: {...} }                     com número
+→ { ok: true, lista: [...5], total: N }       sem número
+→ { ok: false, motivo, mensagem }             telefone_obrigatorio · nao_encontrada · sem_os_no_telefone
+```
+
+- **O contrato da resposta é o MESMO da consulta ao InforOS** (`ok`/`os`/
+  `lista`/`total`/`motivo`/`mensagem`, campos `numero`, `status`,
+  `equipamento`, `aberturaEm`, `prazoEm`, `conclusaoEm`, `valorTotal`), mais
+  `problema` (o cliente relatou) e `link` (a página pública de acompanhamento,
+  que o InforOS não tem). O agente não precisa de um segundo vocabulário.
+- **A regra de dono é a mesma e é a que não afrouxa.** O número é sequencial
+  por empresa; o telefone é obrigatório e é o CRITÉRIO — a busca acontece
+  DENTRO do conjunto de O.S. daquele telefone. `nao_encontrada` cobre "não
+  existe" e "é de outro" com a mesma frase, de propósito: distinguir viraria
+  um confirmador de números.
+- **"Do telefone" tem duas portas**: `contactId` (amarrado na criação/envio,
+  tolerante ao 9º dígito) e o `customerPhone` digitado no balcão — 55 das
+  138 O.S. da base seguem sem contato. O SQL do telefone leva `'\\D'` com
+  duas barras; tem teste na string que chega ao driver.
+- Montada por inclusão: fora `internalNotes`, `diagnosis`/`solution`,
+  `devicePassword`, documento e endereço.
+
+**Do lado do agente** (`agente-atendimento-whatsapp`) a ferramenta
+`consultar_os` chama `/api/service-orders`. Para as lojas com O.S. no CRM ela
+precisa apontar para `/api/os` — ou de uma segunda ferramenta —, com o
+telefone vindo do `ctx.telefone` da conversa, como já é lá. Isso é deploy na
+Vercel, fora deste repositório.
+
+8 testes em `ServiceOrderServices/__tests__/ConsultarOsDoCrmService.spec.ts`.
+
 ## Kanban — notas dentro do card (2026-09-18)
 
 Pedido de um cliente, via Fabio: *"um campo de anotações dentro do card, com

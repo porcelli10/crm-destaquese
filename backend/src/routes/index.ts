@@ -53,6 +53,7 @@ import publicRouletteRoutes from "./publicRouletteRoutes";
 import publicSmsWebhookRoutes from "./publicSmsWebhookRoutes";
 import productRoutes from "./productRoutes";
 import maposRoutes from "./maposRoutes";
+import osApiRoutes from "./osApiRoutes";
 import financialRoutes from "./financialRoutes";
 import purchaseRoutes from "./purchaseRoutes";
 import reportRoutes from "./reportRoutes";
@@ -154,6 +155,7 @@ routes.use(publicSmsWebhookRoutes);
 // Estoque: catálogo de produtos/peças e o razão de movimentos
 routes.use(productRoutes);
 routes.use(maposRoutes);
+routes.use(osApiRoutes);
 
 // Compras e fornecedores (entrada de mercadoria + custo médio)
 routes.use(purchaseRoutes);
