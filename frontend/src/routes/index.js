@@ -76,6 +76,7 @@ const LeadOrigins = lazy(() => import("../pages/LeadOrigins"));
 const Roulettes = lazy(() => import("../pages/Roulettes"));
 const Sms = lazy(() => import("../pages/Sms"));
 const MessageFunnels = lazy(() => import("../pages/MessageFunnels"));
+const Templates = lazy(() => import("../pages/Templates"));
 const FlowBuilderConfig = lazy(() => import("../pages/FlowBuilderConfig"));
 
 const Routes = () => {
@@ -157,6 +158,12 @@ const Routes = () => {
                     exact
                     path="/funnels"
                     component={MessageFunnels}
+                    isPrivate
+                  />
+                  <Route
+                    exact
+                    path="/templates"
+                    component={Templates}
                     isPrivate
                   />
                   <Route

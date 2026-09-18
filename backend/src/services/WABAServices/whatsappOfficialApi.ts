@@ -182,7 +182,10 @@ export const listOfficialTemplates = async (
       headers: { Authorization: `Bearer ${whatsapp.officialAccessToken}` },
       params: {
         // `rejected_reason` é o que separa "espere" de "conserte" no template da O.S.
-        fields: "name,status,language,category,components,rejected_reason",
+        // `quality_score` é o que a tela de Templates mostra ao lado do aprovado:
+        // um modelo pausado por qualidade chega como PAUSED, e o score avisa antes.
+        fields:
+          "id,name,status,language,category,components,rejected_reason,quality_score",
         limit: 200
       },
       timeout: 30000

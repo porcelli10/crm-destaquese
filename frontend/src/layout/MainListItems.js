@@ -34,6 +34,7 @@ import {
   LuCode,
   LuContact,
   LuDices,
+  LuFileText,
   LuFolder,
   LuKanbanSquare,
   LuLayers,
@@ -820,6 +821,15 @@ const MainListItems = (props) => {
                   <LuArrowLeftRight />
                 </Badge>
               }
+            />
+            {/* Os modelos de mensagem da conta do WhatsApp: criar, sincronizar
+                e ver o que a Meta aprovou ou reprovou. Logo abaixo de Conexões
+                porque o template é da conta que a conexão liga — e é aqui, não
+                no modal de envio, que "criei e não apareceu" tem resposta. */}
+            <ListItemLink
+              to="/templates"
+              primary="Templates"
+              icon={<LuFileText />}
             />
             <ListItemLink
               to="/files"

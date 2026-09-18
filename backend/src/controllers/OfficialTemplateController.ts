@@ -38,6 +38,22 @@ import numeroDeDestino from "../helpers/numeroDeDestinoDoTemplate";
  */
 const TEMPLATE_CHANNELS = CANAIS_COM_TEMPLATE;
 
+/*
+ * O que a listagem devolve depende de quem pergunta.
+ *
+ * Quem vai ENVIAR (o modal do atendimento, o disparo para número novo, o
+ * seletor do funil) só tem o que fazer com os aprovados — os outros a Meta
+ * recusa —, e é isso que as rotas sempre devolveram. A tela de Templates
+ * pergunta outra coisa: "em que pé está cada modelo?", e para ela o pendente e
+ * o reprovado (com o motivo) são justamente o que interessa. `?situacao=todas`
+ * é como ela pede; sem o parâmetro, vale o de sempre, para nenhum chamador
+ * antigo passar a receber template que não pode enviar.
+ */
+const filtrarPorSituacao = (templates: any[], situacao: unknown): any[] =>
+  String(situacao || "") === "todas"
+    ? templates
+    : templates.filter((t: any) => t.status === "APPROVED");
+
 /**
  * Lista os templates de uma conexão de acordo com o canal (official via Graph
  * API da Meta; iasolution via Hub). Retorna sempre no formato do CRM.
@@ -112,7 +128,8 @@ export const connections = async (
 };
 
 /**
- * Lista os message templates aprovados da conexão oficial informada.
+ * Lista os message templates da conexão informada — os aprovados por padrão,
+ * todos com `?situacao=todas`.
  * GET /official-templates/:whatsappId
  */
 export const index = async (req: Request, res: Response): Promise<Response> => {
@@ -131,9 +148,7 @@ export const index = async (req: Request, res: Response): Promise<Response> => {
 
   try {
     const templates = await listTemplatesByChannel(whatsapp);
-    // só faz sentido enviar os aprovados
-    const approved = templates.filter((t: any) => t.status === "APPROVED");
-    return res.json(approved);
+    return res.json(filtrarPorSituacao(templates, req.query.situacao));
   } catch (err: any) {
     throw new AppError(
       err?.response?.data?.error?.message ||
@@ -207,8 +222,8 @@ export const create = async (req: Request, res: Response): Promise<Response> => 
 
 /**
  * Força a sincronização dos templates da conexão e devolve a lista atualizada
- * (aprovados). Para iasolution, dispara o sync no Hub (busca da Meta); para
- * official, apenas relista ao vivo da Graph API.
+ * (aprovados, ou todos com `?situacao=todas`). Para iasolution, dispara o sync
+ * no Hub (busca da Meta); para official, apenas relista ao vivo da Graph API.
  * POST /official-templates/:whatsappId/sync
  */
 export const sync = async (req: Request, res: Response): Promise<Response> => {
@@ -230,8 +245,7 @@ export const sync = async (req: Request, res: Response): Promise<Response> => {
       whatsapp.channel === "iasolution"
         ? await syncIaSolutionTemplates(whatsapp)
         : await listOfficialTemplates(whatsapp);
-    const approved = templates.filter((t: any) => t.status === "APPROVED");
-    return res.json(approved);
+    return res.json(filtrarPorSituacao(templates, req.query.situacao));
   } catch (err: any) {
     throw new AppError(
       err?.response?.data?.error?.message ||

@@ -7692,6 +7692,50 @@ Três detalhes:
 
 ---
 
+## A tela de Templates: criar, sincronizar, e ver o que a Meta reprovou (2026-09-18)
+
+Item **Templates** na Administração, logo abaixo de Conexões (`/templates`,
+`pages/Templates`, só admin). Seletor de conexão (só aparece onde há mais de
+uma), busca por nome ou texto, pílulas **Todos · Aprovados · Em análise ·
+Reprovados** com a contagem, e os botões **Sincronizar** e **Novo template**
+— o segundo reusa o `CreateTemplateModal`, que já existia na tela de Contatos.
+
+### O que faltava não era criar: era VER
+
+Criar, listar e sincronizar já existiam (`/official-templates/*`) desde antes.
+O que nenhuma tela mostrava eram o **pendente** e o **reprovado**: as três
+rotas filtravam `status === "APPROVED"` antes de responder, porque quem as
+chamava ia ENVIAR — e é o certo para o modal de envio, o disparo para número
+novo e o seletor do funil. Quem criava um template pelo painel ficava sem ter
+para onde olhar até ele aparecer aprovado, e "criei e não apareceu" virava
+chamado (a Onteck em 15/09: seis tentativas de envio contra um template
+`PENDING`).
+
+`?situacao=todas` na listagem e no sync devolve a lista inteira. **Sem o
+parâmetro, o contrato antigo continua valendo** — tem teste que afirma que um
+valor desconhecido cai no padrão e nunca em "todas": um chamador antigo não
+pode passar a receber template que a Meta recusa.
+
+- **A fonte é a Meta, não o banco.** O CRM não guarda cópia de template; a
+  lista sai da Graph a cada carga (`quality_score` entrou nos `fields`) e
+  Sincronizar relê — no iaSolution ele também força a busca no Hub. Cópia local
+  envelheceria em silêncio: o aprovado às 10h continuaria "em análise" aqui.
+- **Sincronizar limpa o cache do `TemplatePicker`**, senão o modelo
+  recém-aprovado apareceria nesta tela e continuaria fora do seletor do funil
+  e do modal de envio.
+- **Reprovado, pausado e desativado caem no mesmo recorte**, "Reprovados".
+  Pausado e desativado vieram de qualidade, não de revisão — mas para quem vai
+  enviar dá no mesmo, e o selo da linha separa os três. `rejected_reason` vai
+  traduzido na coluna Motivo com o código cru na dica, e o iaSolution passou a
+  repassá-lo (`normalizeTemplate`).
+- **O detalhe diz o que fazer.** Reprovado: "crie outro com nome diferente" —
+  template recusado não se edita. Em análise: "espere; Utilidade sai em
+  minutos, Marketing até 24 h".
+- **Não há excluir.** Não foi pedido e não tem desfazer; um template apagado
+  na Meta some de todo disparo que o referencia.
+
+6 testes em `controllers/__tests__/OfficialTemplateController.situacao.spec.ts`.
+
 ## O template da automação virava só o nome dele (2026-08-20)
 
 A conversa mostrava `[Template enviado: avaliacao_google]` no lugar do texto. O

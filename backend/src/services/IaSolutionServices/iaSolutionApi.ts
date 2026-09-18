@@ -97,12 +97,16 @@ export const createIaSolutionTemplate = async ({
  * assim garantimos `language` como string (aceita string ou { code }).
  */
 const normalizeTemplate = (t: any) => ({
+  id: t?.id,
   name: t?.name,
   status: (t?.status || "").toString().toUpperCase(),
   language:
     typeof t?.language === "object" ? t?.language?.code : t?.language,
   category: t?.category,
-  components: t?.components || []
+  components: t?.components || [],
+  // O motivo da recusa, quando o Hub o repassa: sem ele a tela de Templates
+  // mostraria "reprovado" sem dizer por quê.
+  rejected_reason: t?.rejected_reason || t?.rejectedReason
 });
 
 /**

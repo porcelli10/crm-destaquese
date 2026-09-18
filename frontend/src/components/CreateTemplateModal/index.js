@@ -42,7 +42,9 @@ const LANGUAGES = [
 const normalizeName = (v) =>
   v.toLowerCase().replace(/[^a-z0-9_]/g, "_").replace(/_+/g, "_");
 
-const CreateTemplateModal = ({ open, onClose, onCreated }) => {
+// `initialWhatsappId`: a tela de Templates já sabe a conexão que a pessoa
+// está olhando; sem isso ela escolheria de novo no modal.
+const CreateTemplateModal = ({ open, onClose, onCreated, initialWhatsappId }) => {
   const classes = useStyles();
 
   const [connections, setConnections] = useState([]);
@@ -58,7 +60,7 @@ const CreateTemplateModal = ({ open, onClose, onCreated }) => {
 
   useEffect(() => {
     if (!open) return;
-    setWhatsappId("");
+    setWhatsappId(initialWhatsappId || "");
     setName("");
     setCategory("UTILITY");
     setLanguage("pt_BR");
@@ -79,7 +81,7 @@ const CreateTemplateModal = ({ open, onClose, onCreated }) => {
       }
     };
     fetchConnections();
-  }, [open]);
+  }, [open, initialWhatsappId]);
 
   // variáveis {{1}}, {{2}} ... presentes no corpo
   const variables = useMemo(() => {
