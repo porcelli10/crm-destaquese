@@ -5,6 +5,7 @@ import React, {
   useContext,
   useCallback,
   useMemo,
+  useRef,
 } from "react";
 
 import { makeStyles } from "@material-ui/core/styles";
@@ -15,6 +16,7 @@ import TicketListItem from "../TicketListItemCustom";
 import TicketsListSkeleton from "../TicketsListSkeleton";
 
 import useTickets from "../../hooks/useTickets";
+import { buscarOsEmAndamento } from "../../helpers/osDoContato";
 import { i18n } from "../../translate/i18n";
 import { AuthContext } from "../../context/Auth/AuthContext";
 import { SocketContext } from "../../context/Socket/SocketContext";
@@ -186,6 +188,34 @@ const reducer = (state, action) => {
     return { lista: [...lista], ajuste };
   }
 
+  /*
+   * A O.S. do contato mudou (criada, editada, encerrada). O chip do card lê
+   * `ticket.serviceOrder`, que o servidor pendura na listagem; quando a O.S.
+   * muda depois, é por aqui que o chip acompanha sem F5. Vale para TODOS os
+   * cards daquele contato — o mesmo cliente pode ter atendimento em duas
+   * conexões (Ritech: Varejo e Atacado), e a O.S. é dele, não do número.
+   *
+   * `remover` é a aba "Com O.S.": sem O.S. em andamento o card deixa de
+   * pertencer a ela, e sai — com o desconto no badge, como no DELETE_TICKET.
+   */
+  if (action.type === "UPDATE_OS_DO_CONTATO") {
+    const { contactId, serviceOrder, remover } = action.payload;
+    let saidos = 0;
+    const nova = lista.filter((t) => {
+      if (t.contactId !== contactId) return true;
+      if (remover && !serviceOrder) {
+        saidos += 1;
+        return false;
+      }
+      t.serviceOrder = serviceOrder;
+      return true;
+    });
+    if (saidos === 0 && nova.length === lista.length) {
+      return { lista: [...lista], ajuste };
+    }
+    return { lista: nova, ajuste: ajuste - saidos };
+  }
+
   if (action.type === "DELETE_TICKET") {
     const ticketId = action.payload;
     const ticketIndex = lista.findIndex((t) => t.id === ticketId);
@@ -220,6 +250,7 @@ const TicketsListCustom = (props) => {
     style,
     isGroup,
     onlyUnread,
+    comOs,
   } = props;
   const classes = useStyles();
   const [pageNumber, setPageNumber] = useState(1);
@@ -231,6 +262,17 @@ const TicketsListCustom = (props) => {
   const { user } = useContext(AuthContext);
 
   const socketManager = useContext(SocketContext);
+
+  /*
+   * A lista montada, lida de dentro dos handlers de socket. Eles são
+   * registrados uma vez por conjunto de filtros e fechariam sobre a lista
+   * daquele render; a ref é o que os deixa perguntar "este contato está
+   * montado aqui?" sem reassinar o socket a cada ticket que chega.
+   */
+  const listaRef = useRef(ticketsList);
+  useEffect(() => {
+    listaRef.current = ticketsList;
+  }, [ticketsList]);
 
   useEffect(() => {
     dispatch({ type: "RESET" });
@@ -247,6 +289,7 @@ const TicketsListCustom = (props) => {
     whatsapps,
     selectedQueueIds,
     isGroup,
+    comOs,
   ]);
 
   const { tickets, count, hasMore, loading } = useTickets({
@@ -261,6 +304,7 @@ const TicketsListCustom = (props) => {
     whatsapps: JSON.stringify(whatsapps),
     queueIds: JSON.stringify(selectedQueueIds),
     isGroup,
+    comOs,
   });
 
   /*
@@ -366,6 +410,30 @@ const TicketsListCustom = (props) => {
     const notBelongsToUserQueues = (ticket) =>
       ticket.queueId && selectedQueueIds.indexOf(ticket.queueId) === -1;
 
+    /*
+     * O ticket que chega pelo socket vem do model cru — sem o `serviceOrder`
+     * que a listagem pendura. Para um card que JÁ está montado isso não
+     * importa: o reducer mescla e o chip fica. Para um card NOVO importa duas
+     * vezes: ele entraria sem chip, e na aba "Com O.S." entraria sem ter como
+     * saber se pertence a ela. Daí a pergunta ao servidor antes de montar —
+     * uma requisição por ticket novo, só nesta aba, e O.S. é coisa de dezenas
+     * por empresa.
+     */
+    const filtrandoPorOs = comOs === "true";
+    const despachar = (type, ticket) => {
+      const jaMontado = listaRef.current.some((t) => t.id === ticket.id);
+      if (!filtrandoPorOs || jaMontado) {
+        dispatch({ type, payload: ticket });
+        return;
+      }
+      buscarOsEmAndamento(ticket.contactId)
+        .then((serviceOrder) => {
+          if (!serviceOrder) return;
+          dispatch({ type, payload: { ...ticket, serviceOrder } });
+        })
+        .catch(() => {});
+    };
+
     socket.on("ready", () => {
       if (status) {
         socket.emit("joinTickets", status);
@@ -384,10 +452,7 @@ const TicketsListCustom = (props) => {
       }
 
       if (data.action === "update" && shouldUpdateTicket(data.ticket) && data.ticket.status === status) {
-        dispatch({
-          type: "UPDATE_TICKET",
-          payload: data.ticket,
-        });
+        despachar("UPDATE_TICKET", data.ticket);
       }
 
       /*
@@ -455,13 +520,12 @@ const TicketsListCustom = (props) => {
          * Derivar aqui evita que cada um dos 40 cards da lista assine o socket
          * por conta própria para descobrir a mesma coisa.
          */
-        dispatch({
-          type: "UPDATE_TICKET_UNREAD_MESSAGES",
-          payload:
-            data.message?.fromMe === false && data.message?.createdAt
-              ? { ...data.ticket, lastInboundAt: data.message.createdAt }
-              : data.ticket,
-        });
+        despachar(
+          "UPDATE_TICKET_UNREAD_MESSAGES",
+          data.message?.fromMe === false && data.message?.createdAt
+            ? { ...data.ticket, lastInboundAt: data.message.createdAt }
+            : data.ticket
+        );
       }
     });
 
@@ -472,6 +536,34 @@ const TicketsListCustom = (props) => {
           payload: data.contact,
         });
       }
+    });
+
+    /*
+     * A O.S. mudou: o chip do card acompanha sem F5.
+     *
+     * O evento traz o registro inteiro, mas ele sozinho não responde o que o
+     * card pergunta — "qual é a O.S. em andamento deste contato AGORA?". A
+     * que acabou de ser concluída pode não ser a única, e a que acabou de
+     * nascer pode ser a segunda. Perguntar ao servidor é a única forma de não
+     * reescrever aqui a régua de "em andamento"; custa uma requisição por
+     * evento, e só quando o contato está montado nesta lista.
+     *
+     * No `delete` o registro vem só com o id: sem `contactId` não há como
+     * saber de quem era, e a lista fica como está até a próxima consulta.
+     */
+    socket.on(`company-${companyId}-serviceOrder`, (data) => {
+      const contactId = data?.record?.contactId;
+      if (!contactId) return;
+      const montado = listaRef.current.some((t) => t.contactId === contactId);
+      if (!montado) return;
+      buscarOsEmAndamento(contactId)
+        .then((serviceOrder) =>
+          dispatch({
+            type: "UPDATE_OS_DO_CONTATO",
+            payload: { contactId, serviceOrder, remover: filtrandoPorOs },
+          })
+        )
+        .catch(() => {});
     });
 
     return () => {
@@ -488,6 +580,7 @@ const TicketsListCustom = (props) => {
     users,
     socketManager,
     isGroup,
+    comOs,
     pertenceAoFiltroDeFila,
     pertenceAoFiltroDeConexao,
   ]);

@@ -18,6 +18,7 @@ const useTickets = ({
   queueIds,
   withUnreadMessages,
   isGroup,
+  comOs,
 }) => {
   const [loading, setLoading] = useState(true);
   const [hasMore, setHasMore] = useState(false);
@@ -51,6 +52,7 @@ const useTickets = ({
               queueIds,
               withUnreadMessages,
               isGroup,
+              comOs,
             },
           });
           setTickets(data.tickets);
@@ -80,6 +82,7 @@ const useTickets = ({
     queueIds,
     withUnreadMessages,
     isGroup,
+    comOs,
   ]);
 
   return { tickets, count, loading, hasMore };

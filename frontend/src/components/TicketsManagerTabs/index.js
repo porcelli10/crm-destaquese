@@ -115,6 +115,20 @@ const useStyles = makeStyles(theme => ({
 		minWidth: 0,
 	},
 
+	// O interruptor "Com O.S." mora na mesma faixa dos seletores, e não numa
+	// faixa própria: cada faixa a mais rouba altura da lista. Não cresce, e se
+	// alinha pela base dos campos ao lado.
+	filtroComOs: {
+		flex: "0 0 auto",
+		alignSelf: "center",
+		marginLeft: theme.spacing(1),
+		marginRight: theme.spacing(1),
+		"& .MuiFormControlLabel-label": {
+			fontSize: 13,
+			whiteSpace: "nowrap",
+		},
+	},
+
 	searchBox: {
 		padding: theme.spacing(1),
 		borderBottom: theme.palette.type === "light" ? "1px solid #ECE9E2" : "1px solid #2E2E3E",
@@ -275,6 +289,14 @@ const TicketsManagerTabs = () => {
   const [selectedTags, setSelectedTags] = useState([]);
   const [selectedUsers, setSelectedUsers] = useState([]);
   const [selectedWhatsapps, setSelectedWhatsapps] = useState([]);
+  /*
+   * "Com O.S.": só atendimentos cujo cliente tem ordem de serviço em andamento.
+   * Vale para todas as abas, como os outros filtros da faixa — e é o servidor
+   * quem decide o que é "em andamento" (`comOs=true` na listagem), a mesma
+   * régua do chip no card e do painel ao lado da conversa.
+   */
+  const [onlyWithOs, setOnlyWithOs] = useState(false);
+  const comOs = onlyWithOs ? "true" : undefined;
 
   useEffect(() => {
     if (user.profile.toUpperCase() === "ADMIN") {
@@ -538,6 +560,20 @@ const TicketsManagerTabs = () => {
             <ConnectionsFilter onFiltered={handleSelectedWhatsapps} />
           </div>
         )}
+        <FormControlLabel
+          className={classes.filtroComOs}
+          label={i18n.t("ticketsList.onlyWithOs")}
+          labelPlacement="start"
+          control={
+            <Switch
+              size="small"
+              checked={onlyWithOs}
+              onChange={() => setOnlyWithOs((prev) => !prev)}
+              name="onlyWithOs"
+              color="primary"
+            />
+          }
+        />
       </Paper>
 
       <TabPanel value={tab} name="open" className={classes.ticketsWrapper}>
@@ -630,6 +666,7 @@ const TicketsManagerTabs = () => {
             anyTags={selectedTags}
             users={selectedUsers}
             whatsapps={selectedWhatsapps}
+            comOs={comOs}
             updateCount={(val) => setOpenCount(val)}
             style={applyPanelStyle("open")}
           />
@@ -643,6 +680,7 @@ const TicketsManagerTabs = () => {
             anyTags={selectedTags}
             users={selectedUsers}
             whatsapps={selectedWhatsapps}
+            comOs={comOs}
             updateCount={(val) => setPendingCount(val)}
             style={applyPanelStyle("pending")}
           />
@@ -659,6 +697,7 @@ const TicketsManagerTabs = () => {
               anyTags={selectedTags}
               users={selectedUsers}
               whatsapps={selectedWhatsapps}
+              comOs={comOs}
               updateCount={(val) => setSupportCount(val)}
               style={applyPanelStyle("support")}
             />
@@ -673,6 +712,7 @@ const TicketsManagerTabs = () => {
           anyTags={selectedTags}
           users={selectedUsers}
           whatsapps={selectedWhatsapps}
+          comOs={comOs}
           selectedQueueIds={selectedQueueIds}
         />
       </TabPanel>
@@ -684,6 +724,7 @@ const TicketsManagerTabs = () => {
           anyTags={selectedTags}
           users={selectedUsers}
           whatsapps={selectedWhatsapps}
+          comOs={comOs}
           selectedQueueIds={selectedQueueIds}
         />
       </TabPanel>
@@ -705,6 +746,7 @@ const TicketsManagerTabs = () => {
           anyTags={selectedTags}
           users={selectedUsers}
           whatsapps={selectedWhatsapps}
+          comOs={comOs}
           selectedQueueIds={selectedQueueIds}
         />
       </TabPanel>

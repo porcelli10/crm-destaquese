@@ -45,6 +45,8 @@ type IndexQuery = {
   // filtram por conexão — vocabulário único entre as duas telas.
   whatsapps?: string;
   isGroup?: string;
+  // "true": só atendimentos cujo contato tem O.S. em andamento (aba Com O.S.).
+  comOs?: string;
 };
 
 interface TicketData {
@@ -78,7 +80,8 @@ export const index = async (req: Request, res: Response): Promise<Response> => {
     users: userIdsStringified,
     whatsapps: whatsappIdsStringified,
     withUnreadMessages,
-    isGroup
+    isGroup,
+    comOs
   } = req.query as IndexQuery;
 
   const userId = req.user.id;
@@ -131,9 +134,8 @@ export const index = async (req: Request, res: Response): Promise<Response> => {
     queueIds,
     withUnreadMessages,
     isGroup,
-    companyId,
-
-
+    comOs,
+    companyId
   });
   return res.status(200).json({ tickets, count, hasMore });
 };

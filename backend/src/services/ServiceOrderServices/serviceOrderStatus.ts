@@ -26,6 +26,21 @@ export const STATUS_LABELS: Record<string, string> = {
   garantia: "Em garantia"
 };
 
+/*
+ * O que ENCERRA uma O.S. — e, por exclusão, o que é "em andamento".
+ *
+ * `concluido` e `reprovado` são as duas saídas do fluxo; `garantia` vem depois
+ * de concluído e é assunto aberto de novo (o aparelho voltou). A régua tem UMA
+ * casa: é lida pela automação que recusa abrir uma segunda O.S. no mesmo
+ * atendimento, pelo chip da lista de atendimentos, pelo filtro "Com O.S." e
+ * pelo painel ao lado da conversa. Duas listas divergiriam justamente no
+ * silêncio — o card mostrando uma O.S. que a automação considera fechada.
+ */
+export const STATUS_QUE_ENCERRAM: string[] = ["concluido", "reprovado"];
+
+export const osEstaEmAndamento = (status: string): boolean =>
+  !STATUS_QUE_ENCERRAM.includes(status);
+
 export const isValidStatus = (status: string): boolean =>
   SERVICE_ORDER_STATUSES.includes(status as ServiceOrderStatus);
 

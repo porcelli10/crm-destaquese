@@ -12,6 +12,7 @@ interface Request {
   ticketId?: string | number;
   dateFrom?: string;
   dateTo?: string;
+  emAndamento?: boolean | string;
   pageNumber?: string | number;
 }
 
@@ -29,6 +30,7 @@ const ListServiceOrdersService = async ({
   ticketId,
   dateFrom,
   dateTo,
+  emAndamento,
   pageNumber = 1
 }: Request): Promise<Response> => {
   const where = buildServiceOrderWhere({
@@ -38,7 +40,8 @@ const ListServiceOrdersService = async ({
     contactId,
     ticketId,
     dateFrom,
-    dateTo
+    dateTo,
+    emAndamento
   });
 
   const limit = 20;

@@ -30,6 +30,13 @@ import { v4 as uuidv4 } from "uuid";
 
 import AndroidIcon from "@material-ui/icons/Android";
 import VisibilityIcon from "@material-ui/icons/Visibility";
+import DescriptionOutlinedIcon from "@material-ui/icons/DescriptionOutlined";
+import {
+  statusColor,
+  statusLabel,
+  formatOrderNumber,
+} from "../../helpers/serviceOrders";
+import { descricaoDoEquipamento } from "../../helpers/osDoContato";
 import TicketMessagesDialog from "../TicketMessagesDialog";
 import TicketCloseModal from "../TicketCloseModal";
 import ContactTag from "../ContactTag";
@@ -577,6 +584,39 @@ const useStyles = makeStyles((theme) => ({
           </div>
 
           <div className={classes.faixa}>
+            {/*
+              * A O.S. em andamento do cliente, ANTES das outras etiquetas: é o
+              * que faz um lead "com O.S." ser reconhecível varrendo a lista,
+              * sem abrir a gaveta do contato. O número e a situação vêm do
+              * servidor (`ListTicketsService`), na cor que a tela de O.S. já
+              * usa para aquele status — mesma cor, mesma coisa. Equipamento e
+              * "+N em andamento" ficam na dica: o card tem uma linha.
+              */}
+            {ticket.serviceOrder && (
+              <Tooltip
+                title={
+                  [
+                    descricaoDoEquipamento(ticket.serviceOrder),
+                    ticket.serviceOrder.emAndamento > 1
+                      ? `+${ticket.serviceOrder.emAndamento - 1} em andamento`
+                      : "",
+                  ]
+                    .filter(Boolean)
+                    .join(" · ") || "Ordem de serviço em andamento"
+                }
+              >
+                <span>
+                  <Tag
+                    color={statusColor(ticket.serviceOrder.status)}
+                    style={{ gap: 4 }}
+                  >
+                    <DescriptionOutlinedIcon style={{ fontSize: 12 }} />
+                    O.S. {formatOrderNumber(ticket.serviceOrder.number)} ·{" "}
+                    {statusLabel(ticket.serviceOrder.status)}
+                  </Tag>
+                </span>
+              </Tooltip>
+            )}
             {ticket?.whatsapp?.name && (
               // green[800] e não [700]: no tom mais claro o cálculo de
               // contraste escolhe texto preto, que fica sujo no verde.

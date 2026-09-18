@@ -42,6 +42,7 @@ type IndexQuery = {
   ticketId?: string;
   dateFrom?: string;
   dateTo?: string;
+  emAndamento?: string;
   pageNumber?: string;
 };
 
@@ -83,6 +84,7 @@ export const index = async (req: Request, res: Response): Promise<Response> => {
     ticketId,
     dateFrom,
     dateTo,
+    emAndamento,
     pageNumber
   } = req.query as IndexQuery;
 
@@ -94,6 +96,7 @@ export const index = async (req: Request, res: Response): Promise<Response> => {
     ticketId,
     dateFrom,
     dateTo,
+    emAndamento,
     pageNumber
   });
 

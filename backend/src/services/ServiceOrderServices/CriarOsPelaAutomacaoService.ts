@@ -2,7 +2,7 @@ import { Op } from "sequelize";
 import ServiceOrder from "../../models/ServiceOrder";
 import ContactAgentField from "../../models/ContactAgentField";
 import CreateServiceOrderService from "./CreateServiceOrderService";
-import { isValidStatus } from "./serviceOrderStatus";
+import { isValidStatus, STATUS_QUE_ENCERRAM } from "./serviceOrderStatus";
 import { chaveDeCampo } from "../ContactAgentFieldServices/fichaDoAgente";
 import { logger } from "../../utils/logger";
 
@@ -70,7 +70,9 @@ export interface ResultadoDaOs {
   motivo?: string;
 }
 
-export const STATUS_QUE_ENCERRAM = ["concluido", "reprovado"];
+// A régua mora em `serviceOrderStatus` desde 2026-09-18, quando a lista de
+// atendimentos passou a precisar dela. Reexportada para quem já importava daqui.
+export { STATUS_QUE_ENCERRAM };
 
 const CAMPO_APARELHO = chaveDeCampo("Aparelho/modelo");
 const CAMPO_ENDERECO = chaveDeCampo("Endereço");

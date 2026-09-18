@@ -13,6 +13,7 @@ import TicketInfo from "../TicketInfo";
 import TicketActionButtons from "../TicketActionButtonsCustom";
 import MessagesList from "../MessagesList";
 import ConversationWindow from "../ConversationWindow";
+import TicketServiceOrderPanel from "../TicketServiceOrderPanel";
 import api from "../../services/api";
 import { ReplyMessageProvider } from "../../context/ReplyingMessage/ReplyingMessageContext";
 import toastError from "../../errors/toastError";
@@ -32,11 +33,18 @@ const useStyles = makeStyles((theme) => ({
     overflow: "hidden",
   },
 
+  /*
+   * LINHA, não coluna: dentro dele ficam a conversa (uma coluna) e, quando o
+   * cliente tem O.S. em andamento, o painel de contexto à direita dela. O
+   * painel mora AQUI DENTRO, e não ao lado do drawer, por causa do truque de
+   * `marginRight: -drawerWidth` logo abaixo — um irmão entre este Paper e o
+   * drawer seria puxado 320px para baixo dele.
+   */
   mainWrapper: {
     flex: 1,
     height: "100%",
     display: "flex",
-    flexDirection: "column",
+    flexDirection: "row",
     overflow: "hidden",
     borderTopLeftRadius: 0,
     borderBottomLeftRadius: 0,
@@ -56,6 +64,18 @@ const useStyles = makeStyles((theme) => ({
       duration: theme.transitions.duration.enteringScreen,
     }),
     marginRight: 0,
+  },
+
+  // A coluna da conversa: cabeçalho, etiquetas, mensagens e campo. `minWidth:
+  // 0` é o que deixa o painel ao lado caber sem a conversa se recusar a
+  // encolher.
+  conversa: {
+    flex: 1,
+    minWidth: 0,
+    height: "100%",
+    display: "flex",
+    flexDirection: "column",
+    overflow: "hidden",
   },
 }));
 
@@ -212,14 +232,29 @@ const Ticket = () => {
           [classes.mainWrapperShift]: drawerOpen,
         })}
       >
-        <TicketHeader loading={loading}>
-          {renderTicketInfo()}
-          <TicketActionButtons ticket={ticket} />
-        </TicketHeader>
-        <Paper>
-          <TagsContainer ticket={ticket} />
-        </Paper>
-        <ReplyMessageProvider>{renderMessagesList()}</ReplyMessageProvider>
+        <div className={classes.conversa}>
+          <TicketHeader loading={loading}>
+            {renderTicketInfo()}
+            <TicketActionButtons ticket={ticket} />
+          </TicketHeader>
+          <Paper>
+            <TagsContainer ticket={ticket} />
+          </Paper>
+          <ReplyMessageProvider>{renderMessagesList()}</ReplyMessageProvider>
+        </div>
+        {/*
+          * A O.S. em andamento do cliente, à vista, sem abrir a gaveta. Some
+          * enquanto a gaveta do contato está aberta: ela já traz o histórico
+          * de O.S. inteiro, e as duas juntas deixariam a conversa espremida
+          * entre dois painéis dizendo a mesma coisa.
+          */}
+        {!drawerOpen && !loading && (
+          <TicketServiceOrderPanel
+            contact={contact}
+            ticket={ticket}
+            onVerHistorico={handleDrawerOpen}
+          />
+        )}
       </Paper>
       <ContactDrawer
         open={drawerOpen}

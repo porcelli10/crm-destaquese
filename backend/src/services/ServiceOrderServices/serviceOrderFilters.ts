@@ -1,4 +1,5 @@
 import { Op, WhereOptions } from "sequelize";
+import { STATUS_QUE_ENCERRAM } from "./serviceOrderStatus";
 
 export interface FiltroDeOs {
   companyId: number;
@@ -8,6 +9,13 @@ export interface FiltroDeOs {
   ticketId?: string | number;
   dateFrom?: string;
   dateTo?: string;
+  /**
+   * Só o que ainda não terminou — a régua é `STATUS_QUE_ENCERRAM`, a mesma da
+   * automação e da lista de atendimentos. É como o painel ao lado da conversa
+   * pergunta "este cliente tem O.S. em andamento?" sem reescrever a lista de
+   * status no navegador.
+   */
+  emAndamento?: boolean | string;
 }
 
 /**
@@ -27,9 +35,16 @@ export const buildServiceOrderWhere = ({
   contactId,
   ticketId,
   dateFrom,
-  dateTo
+  dateTo,
+  emAndamento
 }: FiltroDeOs): WhereOptions => {
   const where: any = { companyId };
+
+  // Só o "true" dito com todas as letras: a query string chega como texto, e
+  // `Boolean("false")` é true.
+  if (emAndamento === true || emAndamento === "true") {
+    where.status = { [Op.notIn]: STATUS_QUE_ENCERRAM };
+  }
 
   if (status) {
     // Aceita "aberto,avaliacao" para filtrar por vários de uma vez.

@@ -812,6 +812,7 @@ const messages = {
         pendingHeader: "FixIA",
         assignedHeader: "Equipe",
         onlyUnread: "Só não lidos",
+        onlyWithOs: "Com O.S.",
         noTicketsTitle: "Nada aqui!",
         noTicketsMessage:
             "Nenhum atendimento encontrado com esse status ou termo pesquisado",

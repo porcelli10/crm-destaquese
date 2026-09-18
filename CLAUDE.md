@@ -11139,6 +11139,69 @@ memória `template-131042-sem-pagamento`.
 
 3 testes a mais em `SendServiceOrderPdfService.spec.ts`.
 
+### A O.S. do cliente à vista no atendimento (2026-09-18)
+
+Pedido do Fabio, a partir de um print de outro CRM: **quando o lead tem O.S.,
+mostrar no ticket**. Três coisas, e uma régua só:
+
+| onde | o quê |
+|---|---|
+| card da lista de atendimentos | chip **O.S. 0042 · Em avaliação**, na cor do status, antes das etiquetas |
+| faixa de filtros da lista | interruptor **Com O.S.**, vale em todas as abas |
+| ao lado da conversa | painel **Contexto do atendimento**: número, situação, equipamento, entrada, previsão, orçamento, problema relatado, **Abrir O.S.** e **Enviar PDF** |
+
+- Card: `ListTicketsService` pendura `ticket.serviceOrder` por
+  `setDataValue`, vindo de `ServiceOrderServices/OsEmAndamentoPorContatoService`
+  — uma consulta em LOTE pelos contatos da página, o mesmo caminho das
+  etiquetas e da janela de 24h. É um RESUMO montado por inclusão: nada de
+  `internalNotes` nem `devicePassword` viajando com 40 cards.
+- Filtro: `comOs=true` em `GET /tickets`, subconsulta em `Op.and`
+  (`"Ticket"."contactId" IN (SELECT "contactId" FROM "ServiceOrders" ...)`).
+- Painel: `components/TicketServiceOrderPanel`, que busca por conta própria
+  (`GET /service-orders?contactId=&emAndamento=true`) e escuta o socket
+  `serviceOrder`. Mora DENTRO do `mainWrapper` do `Ticket`, ao lado da coluna
+  da conversa — um irmão entre o Paper e o `ContactDrawer` seria puxado pelo
+  `marginRight: -drawerWidth`. Some com a gaveta aberta (ela já lista as O.S.)
+  e abaixo de `md`.
+
+#### "Em andamento" tem UMA casa, e é o servidor
+
+`STATUS_QUE_ENCERRAM = ["concluido", "reprovado"]` saiu de
+`CriarOsPelaAutomacaoService` para `serviceOrderStatus.ts` (reexportada de
+lá). `garantia` é em andamento: o aparelho voltou. O chip, o filtro, o painel
+e a automação que recusa uma segunda O.S. leem a mesma constante; o frontend
+**não** reescreve a lista — pergunta `emAndamento=true` e pronto. Duas listas
+divergiriam no silêncio: o card mostrando uma O.S. que a automação considera
+fechada.
+
+#### O vínculo é o CONTATO, não o ticket
+
+A O.S. do balcão nasce sem ticket (27 das 30 em 2026-09-10) e ganha o contato
+no envio; a do menu da conversa nasce com os dois. Pelo contato os dois casos
+aparecem — e o mesmo cliente com atendimento em duas conexões (Ritech) vê a
+O.S. nos dois cards, porque ela é dele, não do número. Contato com mais de
+uma em andamento fica com a **mais recente** e o "+N em andamento" ao lado.
+
+#### O socket não traz o `serviceOrder`, e isso foi tratado
+
+O ticket que chega por `company-<id>-ticket` vem do model cru. Card já
+montado: o reducer MESCLA e o chip fica. Card NOVO na aba "Com O.S.": a lista
+pergunta ao servidor antes de montar (`despachar`), senão entraria sem ter
+como saber se pertence à aba. E quando uma O.S. muda
+(`company-<id>-serviceOrder`), a lista reconsulta a O.S. em andamento do
+contato — o registro do evento sozinho não responde "qual é a em andamento
+AGORA?" (a que fechou pode não ser a única). Uma requisição por evento, só
+onde o contato está montado; O.S. é coisa de dezenas por empresa.
+
+Sem O.S., o painel não existe: a conversa fica com a largura inteira. Um
+painel dizendo "nenhuma O.S." roubaria 264px de todo atendimento para dizer
+nada.
+
+16 testes em `ServiceOrderServices/__tests__/OsEmAndamentoPorContatoService.spec.ts`
+(6), `serviceOrderFilters.spec.ts` (4) e
+`TicketServices/__tests__/ListTicketsService.comOs.spec.ts` (6) — o do filtro
+olha a string que chega ao driver.
+
 ---
 
 ## A assinatura saiu do CRM: sem vencimento, plano ou recorrência (2026-08-17)

@@ -13,6 +13,8 @@ import Whatsapp from "../../models/Whatsapp";
 import { canalTemJanela } from "../../helpers/janelaDeConversa";
 import { recorteDoAtendente } from "../../helpers/recorteDoAtendente";
 import IdsDaBuscaDeAtendimentos from "./IdsDaBuscaDeAtendimentos";
+import OsEmAndamentoPorContatoService from "../ServiceOrderServices/OsEmAndamentoPorContatoService";
+import { STATUS_QUE_ENCERRAM } from "../ServiceOrderServices/serviceOrderStatus";
 
 interface Request {
   searchParam?: string;
@@ -32,6 +34,8 @@ interface Request {
   whatsapps?: number[];
   companyId: number;
   isGroup?: string;
+  /** "true": só atendimentos cujo contato tem O.S. em andamento. */
+  comOs?: string;
 }
 
 interface Response {
@@ -56,7 +60,8 @@ const ListTicketsService = async ({
   userId,
   withUnreadMessages,
   companyId,
-  isGroup
+  isGroup,
+  comOs
 }: Request): Promise<Response> => {
   /*
    * O recorte BASE da tela: "os meus OU os pendentes". Ele é o que um
@@ -339,6 +344,38 @@ const ListTicketsService = async ({
     };
   }
 
+  /*
+   * Filtro "Com O.S.": só atendimentos cujo CONTATO tem uma O.S. em andamento.
+   *
+   * Pelo contato e não pelo ticket, pela mesma razão do chip do card: a O.S. do
+   * balcão nasce sem ticket e amarrada ao contato depois. E "em andamento" é
+   * `STATUS_QUE_ENCERRAM`, a régua única — a lista de status entra no SQL
+   * cru, então ela vem de uma constante do código, nunca de quem chamou.
+   *
+   * Subconsulta, como o filtro de etiqueta: trazer os ids para o Node e
+   * montar um `IN (...)` custaria a lista inteira de O.S. por clique. O
+   * `companyId` é o do token (número, conferido antes de entrar na string) e
+   * o `IS NOT NULL` existe porque `x IN (NULL, ...)` nunca é verdadeiro — e a
+   * O.S. sem contato é o caso comum do balcão.
+   *
+   * `Op.and`, como os outros filtros da faixa, para RESTRINGIR o recorte base
+   * em vez de substituí-lo.
+   */
+  if (comOs === "true" && Number.isInteger(Number(companyId))) {
+    const encerrados = STATUS_QUE_ENCERRAM.map(s => `'${s}'`).join(", ");
+    whereCondition = {
+      ...whereCondition,
+      [Op.and]: [
+        ...((whereCondition as any)[Op.and] || []),
+        literal(
+          `"Ticket"."contactId" IN (SELECT "contactId" FROM "ServiceOrders" WHERE "companyId" = ${Number(
+            companyId
+          )} AND "contactId" IS NOT NULL AND "status" NOT IN (${encerrados}))`
+        )
+      ]
+    };
+  }
+
   // Filtro de grupos (aba "Grupos" x abas normais). Aplicado por último para
   // não ser descartado pelos blocos acima que reatribuem whereCondition.
   //  - "true":  só tickets de grupo
@@ -485,6 +522,31 @@ const ListTicketsService = async ({
     // do botão Novo e o resumo do anúncio no card do Kanban.
     tickets.forEach(t =>
       (t as any).setDataValue("lastInboundAt", ultimaPorTicket.get(t.id) || null)
+    );
+  }
+
+  /*
+   * A O.S. em andamento do cliente, para o card dizer "este lead tem O.S."
+   * sem ninguém abrir a gaveta do contato. Pedido do Fabio em 2026-09-18, a
+   * partir de outro CRM.
+   *
+   * Mesmo caminho das etiquetas e da janela de 24h logo acima: uma consulta
+   * em LOTE pelos contatos da página e `setDataValue`. O reducer da tela
+   * MESCLA o ticket que chega por socket em vez de substituí-lo, então o campo
+   * sobrevive à próxima mensagem — a mesma razão de as etiquetas
+   * sobreviverem.
+   */
+  const idsDeContato = tickets.map(t => t.contactId).filter(Boolean);
+  if (idsDeContato.length > 0) {
+    const osPorContato = await OsEmAndamentoPorContatoService(
+      companyId,
+      idsDeContato
+    );
+    tickets.forEach(t =>
+      (t as any).setDataValue(
+        "serviceOrder",
+        osPorContato.get(t.contactId) || null
+      )
     );
   }
 
