@@ -7,15 +7,11 @@ import Ticket from "../../models/Ticket";
 import TicketTag from "../../models/TicketTag";
 import { pipelinePadrao } from "../PipelineServices/ResolverPipelineService";
 import ExecuteAutomationActionsService from "./ExecuteAutomationActionsService";
-import { resolveActionsForEvent } from "./RunEnterAutomationsService";
+import { resolveActionsForEvent, EVENTO_RETROATIVO } from "./acoesDaAutomacao";
+import { adiarParaExpediente } from "./AdiarParaExpedienteService";
 
-/**
- * Rótulo do gatilho gravado em `KanbanAutomationRuns.event`: a gaveta de
- * execuções precisa distinguir "o card entrou" de "alguém mandou rodar nos
- * cards que já estavam lá" — são perguntas diferentes na hora de investigar
- * por que um cliente recebeu a mensagem.
- */
-export const EVENTO_RETROATIVO = "retroactive";
+// O rótulo mora em `acoesDaAutomacao` (o adiamento também precisa dele).
+export { EVENTO_RETROATIVO };
 
 /**
  * Teto por rodada. É o mesmo do lote do Kanban, e pelo mesmo motivo: acima
@@ -203,6 +199,22 @@ const ExecutarRetroativamenteService = async ({
   let executados = 0;
   for (const ticketId of alvo) {
     try {
+      // Fora do expediente (se a automação pede para respeitá-lo), o card vai
+      // para a fila e conta como executado: a execução VAI acontecer, na
+      // abertura — ver AdiarParaExpedienteService.
+      // eslint-disable-next-line no-await-in-loop
+      if (
+        await adiarParaExpediente({
+          auto,
+          ticketId,
+          companyId,
+          event: EVENTO_RETROATIVO,
+          actionUserId
+        })
+      ) {
+        executados += 1;
+        continue;
+      }
       // eslint-disable-next-line no-await-in-loop
       await ExecuteAutomationActionsService(actions, ticketId, companyId, {
         automacao: auto.name,

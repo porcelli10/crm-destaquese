@@ -8,6 +8,7 @@ import Ticket from "../../models/Ticket";
 import TicketCustomField from "../../models/TicketCustomField";
 import RunEnterAutomationsService, { parseJson } from "./RunEnterAutomationsService";
 import ExecuteAutomationActionsService from "./ExecuteAutomationActionsService";
+import { adiarParaExpediente } from "./AdiarParaExpedienteService";
 
 // Tickets atualmente na coluna (tag) que estão inativos há mais de X dias.
 const staleTicketsInColumn = async (
@@ -86,6 +87,19 @@ const RunIdleAutomationsService = async (): Promise<void> => {
 
         for (const ticket of tickets) {
           if (await alreadyRan(auto.id, ticket, auto.companyId)) continue;
+          // Fora do expediente (se a automação pede), vai para a fila e roda
+          // na abertura. O marcador do alreadyRan já foi gravado: o job da
+          // fila é a execução deste período.
+          if (
+            await adiarParaExpediente({
+              auto,
+              ticketId: ticket.id,
+              companyId: auto.companyId,
+              event: "idle"
+            })
+          ) {
+            continue;
+          }
           await ExecuteAutomationActionsService(
             actions,
             ticket.id,

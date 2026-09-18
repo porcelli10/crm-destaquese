@@ -81,7 +81,17 @@ const AutomationBuilderModal = ({
    */
   const [retroactive, setRetroactive] = useState(false);
   const [alcance, setAlcance] = useState(null);
+  /*
+   * "Respeitar horário de expediente": fora dele a automação vai para a fila
+   * e roda na próxima abertura (AdiarParaExpedienteService). Os horários são
+   * os de Configurações › Horários de Expediente — a aba só aparece com
+   * "Gerenciamento de Expediente: Empresa" nas Opções. `expediente` diz se a
+   * empresa tem algum preenchido: sem nenhum, o servidor roda na hora, e a
+   * tela precisa dizer isso, senão o interruptor parece funcionar e não faz
+   * nada.
+   */
   const [respectBusinessHours, setRespectBusinessHours] = useState(false);
+  const [expediente, setExpediente] = useState(null);
   const [triggers, setTriggers] = useState([{ type: "on_enter" }]);
   const [actions, setActions] = useState([{ type: "message", body: "" }]);
   const [users, setUsers] = useState([]);
@@ -194,6 +204,23 @@ const AutomationBuilderModal = ({
       .then(({ data }) => setAlcance(data))
       .catch(() => setAlcance(null));
   }, [open, tagId, raia]);
+
+  // A empresa tem horário de expediente preenchido? (algum dia com início e
+  // fim). Só para a frase ao lado do interruptor; quem decide é o servidor.
+  useEffect(() => {
+    if (!open) return;
+    const companyId = localStorage.getItem("companyId");
+    if (!companyId) return;
+    api
+      .get(`/companies/${companyId}`)
+      .then(({ data }) => {
+        const dias = Array.isArray(data?.schedules) ? data.schedules : [];
+        setExpediente(
+          dias.some((d) => d && d.startTime && d.endTime) ? "sim" : "nao"
+        );
+      })
+      .catch(() => setExpediente(null));
+  }, [open]);
 
   const updateTrigger = (i, patch) =>
     setTriggers((prev) => prev.map((t, idx) => (idx === i ? { ...t, ...patch } : t)));
@@ -836,6 +863,11 @@ const AutomationBuilderModal = ({
           de mensagens" (fila, com delayMinutes); o "Aguardar" é um sleep de
           até 5 min.
         */}
+        {/*
+          Era "(em breve)" desde 2026-07-09, gravado sem leitor. Desde
+          2026-09-18 vale de verdade: fora do expediente a automação espera na
+          fila e roda na próxima abertura (ver AdiarParaExpedienteService).
+        */}
         <FormControlLabel
           control={
             <Switch
@@ -844,8 +876,13 @@ const AutomationBuilderModal = ({
               onChange={(e) => setRespectBusinessHours(e.target.checked)}
             />
           }
-          label="Respeitar horário de expediente (em breve)"
+          label="Respeitar horário de expediente"
         />
+        <Typography variant="caption" color="textSecondary" component="div" style={{ marginTop: -6, marginBottom: 6 }}>
+          {expediente === "nao"
+            ? "Esta empresa não tem horário de expediente preenchido — a automação vai rodar na hora mesmo com o interruptor ligado. Preencha em Configurações › Horários de Expediente (ligue \"Gerenciamento de Expediente: Empresa\" nas Opções para a aba aparecer)."
+            : "Fora do expediente a automação espera e roda na próxima abertura — os horários são os de Configurações › Horários de Expediente."}
+        </Typography>
 
         <Divider style={{ margin: "16px 0" }} />
 

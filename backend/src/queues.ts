@@ -18,6 +18,10 @@ import SendSmsService from "./services/SmsServices/SendSmsService";
 import CampaignChannel from "./models/CampaignChannel";
 import funilQueue from "./libs/funilQueue";
 import DispararPassoDoFunilService from "./services/MessageFunnelServices/DispararPassoDoFunilService";
+import automacaoAdiadaQueue from "./libs/automacaoAdiadaQueue";
+import ExecutarAutomacaoAdiadaService, {
+  JOB_ADIADO
+} from "./services/KanbanAutomationServices/AdiarParaExpedienteService";
 import {
   alcancaContato,
   atrasoEmMs,
@@ -1642,6 +1646,17 @@ async function handlePassoDoFunil(job) {
   }
 }
 
+// Automação de coluna adiada para o expediente ("Respeitar horário de
+// expediente" no builder). O serviço não lança; isto é a rede de segurança.
+async function handleAutomacaoAdiada(job) {
+  try {
+    await ExecutarAutomacaoAdiadaService(job.data);
+  } catch (err: any) {
+    Sentry.captureException(err);
+    logger.error(`[KanbanAutomation] erro inesperado na fila de adiadas: ${err.message}`);
+  }
+}
+
 export async function startQueueProcess() {
 
   logger.info("[🏁] - Iniciando processamento de filas");
@@ -1669,6 +1684,8 @@ export async function startQueueProcess() {
    * Aqui so se registra o consumidor.
    */
   funilQueue.process("PassoDoFunil", handlePassoDoFunil);
+
+  automacaoAdiadaQueue.process(JOB_ADIADO, handleAutomacaoAdiada);
 
   cobrancaMonitor.process("ReguaDeCobranca", handleReguaDeCobranca);
 

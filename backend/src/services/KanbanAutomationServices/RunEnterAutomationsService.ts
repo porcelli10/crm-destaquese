@@ -2,56 +2,12 @@ import { logger } from "../../utils/logger";
 import KanbanAutomation from "../../models/KanbanAutomation";
 import Tag from "../../models/Tag";
 import ExecuteAutomationActionsService from "./ExecuteAutomationActionsService";
+import { adiarParaExpediente } from "./AdiarParaExpedienteService";
+import { parseJson, resolveActionsForEvent } from "./acoesDaAutomacao";
 
-export const parseJson = (raw: string): any => {
-  try {
-    return raw ? JSON.parse(raw) : null;
-  } catch {
-    return null;
-  }
-};
-
-// Converte uma automação LEGADA (trigger/action/config) em lista de ações.
-const legacyActions = (auto: KanbanAutomation): any[] => {
-  const cfg = parseJson(auto.config) || {};
-  if (auto.action === "message") return [{ type: "message", body: cfg.body }];
-  if (auto.action === "template")
-    return [
-      {
-        type: "template",
-        templateName: cfg.templateName,
-        languageCode: cfg.languageCode
-      }
-    ];
-  if (auto.action === "webhook")
-    return [{ type: "webhook", webhookUrl: cfg.webhookUrl }];
-  if (auto.action === "move")
-    return [{ type: "move_column", targetTagId: cfg.targetTagId }];
-  return [];
-};
-
-/**
- * Retorna as ações a executar para um dado evento ("on_enter" | "on_leave"),
- * ou null se a automação não dispara nesse evento. Suporta o schema novo
- * (triggers/actions JSON) e o legado (trigger/action/config).
- */
-export const resolveActionsForEvent = (
-  auto: KanbanAutomation,
-  event: string
-): any[] | null => {
-  const triggers = parseJson(auto.triggers);
-  if (Array.isArray(triggers)) {
-    const hit = triggers.some((t: any) => t && t.type === event);
-    if (!hit) return null;
-    const actions = parseJson(auto.actions);
-    return Array.isArray(actions) ? actions : [];
-  }
-  // Legado: só "on_enter"
-  if (event === "on_enter" && auto.trigger === "on_enter") {
-    return legacyActions(auto);
-  }
-  return null;
-};
+// As duas moram em `acoesDaAutomacao` desde 2026-09-18 (ver lá o porquê).
+// Reexportadas para quem já importava daqui.
+export { parseJson, resolveActionsForEvent };
 
 interface Request {
   ticketId: number;
@@ -114,6 +70,19 @@ const RunEnterAutomationsService = async ({
     const actions = resolveActionsForEvent(auto, event);
     if (!actions) continue;
     try {
+      // "Respeitar horário de expediente": fora dele, a automação vai para a
+      // fila e roda na próxima abertura. Ver AdiarParaExpedienteService.
+      if (
+        await adiarParaExpediente({
+          auto,
+          ticketId,
+          companyId,
+          event,
+          actionUserId
+        })
+      ) {
+        continue;
+      }
       await ExecuteAutomationActionsService(actions, ticketId, companyId, {
         automacao: auto.name,
         coluna: (auto as any).tag?.name ?? nomeDaRaia ?? null,

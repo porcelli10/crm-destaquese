@@ -5161,6 +5161,58 @@ escrever, reabre e entra na coluna pelo caminho normal. Grupo fica de fora.
 
 9 testes em `KanbanAutomationServices/__tests__/ExecutarRetroativamenteService.spec.ts`.
 
+## Kanban — "Respeitar horário de expediente" passou a valer (2026-09-18)
+
+O segundo interruptor morto do builder, no mesmo dia: gravava
+`settings.respectBusinessHours` e ninguém lia. Agora, **fora do expediente a
+automação vai para a fila e roda na próxima abertura** — o cliente que cai na
+coluna às 23h recebe o template às 9h, não à meia-noite e não nunca.
+
+- Régua pura: `helpers/horarioDeExpediente.ts` (`dentroDoExpediente`,
+  `proximaAbertura`, `expedienteConfigurado`), lendo `Companies.schedules` —
+  o mesmo JSON de Configurações › Horários de Expediente que o
+  `VerifyCurrentSchedule` do Baileys lê em SQL.
+- Adiamento e execução: `KanbanAutomationServices/AdiarParaExpedienteService`
+  (`adiarParaExpediente` devolve `true` = adiou, não execute), fila
+  `libs/automacaoAdiadaQueue` (Bull, job `AutomacaoAdiada`), processador em
+  `queues.ts`. Chamado nos três caminhos: entrada na coluna
+  (`RunEnterAutomationsService`), retroativo e por tempo (`RunIdle…`).
+- `resolveActionsForEvent`/`parseJson` saíram do `RunEnterAutomationsService`
+  para `acoesDaAutomacao.ts` (reexportadas) — o adiamento precisa deles e o
+  `RunEnter` importa o adiamento; ficariam em ciclo. `acoesParaEvento` sabe
+  que o retroativo usa as ações de entrada e o `idle` usa a lista inteira.
+
+### Adiar, não pular
+
+Pular deixaria o card sem a automação para sempre, em silêncio. O job guarda
+só ids e RELÊ tudo na hora de rodar: automação apagada ou desligada não roda;
+**card que saiu da coluna não recebe** (mandar o template de "Orçamento" para
+quem já está em "Fechado" é falar de um passo que já passou — a mesma guarda
+do funil de mensagens); loja ainda fechada (horário mudou enquanto esperava)
+reagenda. Fica registrado na gaveta com o gatilho de origem.
+
+### Sem expediente configurado, roda na hora — e a tela diz isso
+
+Medido em 2026-09-18: **nenhuma das 40 empresas** tem horário preenchido
+(`scheduleType` = `disabled` em todas, `schedules` = `[]`). A aba de horários
+só aparece com "Gerenciamento de Expediente: **Empresa**" nas Opções. Segurar
+a automação numa empresa sem horário seria uma automação que nunca dispara;
+o builder escreve isso ao lado do interruptor quando é o caso.
+
+**O fuso é o do Brasil, cravado** (`-03:00`, como `config/database.ts` e
+`periodoDoRelatorio`). O container roda em UTC: 21h de sexta no Brasil é
+sábado 00:00 no relógio do processo, e há teste com exatamente esse instante.
+Faixa invertida ("18:00" a "09:00") conta como fechado, não como um expediente
+que nunca acontece.
+
+**O que ele NÃO faz:** intervalo de almoço (o JSON tem uma faixa por dia) e
+feriados — não existem no cadastro. `GET /companies/:id` é só `isAuth`, sem
+escopo por empresa; o modal o usa para o próprio `companyId`, e a exposição é
+anterior a isto.
+
+24 testes: 13 em `helpers/__tests__/horarioDeExpediente.spec.ts` e 11 em
+`KanbanAutomationServices/__tests__/AdiarParaExpedienteService.spec.ts`.
+
 ## Execuções de automação: o raio na coluna (2026-08-31)
 
 Um raio no cabeçalho de cada coluna do Kanban que tem automação, com a dica
