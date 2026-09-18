@@ -3,6 +3,8 @@ import AppError from "../errors/AppError";
 import Ticket from "../models/Ticket";
 import TicketCustomField from "../models/TicketCustomField";
 import SetTicketCustomFieldsService from "../services/TicketServices/SetTicketCustomFieldsService";
+import CriarOsAoAgendarService from "../services/ServiceOrderServices/CriarOsAoAgendarService";
+import { dataAgendada, ehCampoDeAgendamento } from "../helpers/agendamentoDoCard";
 
 /**
  * API externa (autenticada pelo token da CONEXÃO via tokenAuth): define/atualiza
@@ -80,6 +82,17 @@ export const upsert = async (req: Request, res: Response): Promise<Response> => 
 
   if (record.value !== value) {
     await record.update({ value: value ?? "" });
+  }
+
+  // Mesma régua da API: quem preenche "Data de agendamento" pelo painel
+  // também agendou. Ver `SetTicketCustomFieldsService`.
+  if (ehCampoDeAgendamento(name) && String(value ?? "").trim()) {
+    await CriarOsAoAgendarService({
+      ticketId: Number(ticketId),
+      companyId,
+      origem: "campo",
+      dataAgendada: dataAgendada(value)
+    });
   }
 
   return res.status(200).json(record);

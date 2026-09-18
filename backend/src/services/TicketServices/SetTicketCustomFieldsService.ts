@@ -1,5 +1,7 @@
 import { Op } from "sequelize";
 import EmitTicketUpdate from "./EmitTicketUpdate";
+import CriarOsAoAgendarService from "../ServiceOrderServices/CriarOsAoAgendarService";
+import { dataAgendada, ehCampoDeAgendamento } from "../../helpers/agendamentoDoCard";
 import AppError from "../../errors/AppError";
 import Whatsapp from "../../models/Whatsapp";
 import Ticket from "../../models/Ticket";
@@ -111,6 +113,21 @@ const SetTicketCustomFieldsService = async ({
   }
 
   await EmitTicketUpdate(ticket.id, companyId);
+
+  // O agente acabou de AGENDAR (gravou "Data de agendamento"): se a empresa
+  // ligou "criar a O.S. ao agendar", ela nasce aqui. O serviço nunca lança e
+  // desiste sozinho quando o interruptor está desligado.
+  const agendamento = parsedFields.find(
+    f => ehCampoDeAgendamento(f.name) && f.value.trim()
+  );
+  if (agendamento) {
+    await CriarOsAoAgendarService({
+      ticketId: ticket.id,
+      companyId,
+      origem: "campo",
+      dataAgendada: dataAgendada(agendamento.value)
+    });
+  }
 
   return { ticket, fields: result };
 };

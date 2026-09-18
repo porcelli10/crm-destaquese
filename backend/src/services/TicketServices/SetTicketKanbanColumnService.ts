@@ -10,6 +10,8 @@ import NotificarSuporteService from "./NotificarSuporteService";
 import UpdateTicketService from "./UpdateTicketService";
 import { retomarAgenteAoSairDaColuna } from "./AgenteTravadoPelaColunaService";
 import RegistrarComissaoDaVendaService from "./RegistrarComissaoDaVendaService";
+import CriarOsAoAgendarService from "../ServiceOrderServices/CriarOsAoAgendarService";
+import { ehColunaDeAgendamento } from "../../helpers/agendamentoDoCard";
 import { NOME_DA_ETIQUETA_DE_SUPORTE } from "../../helpers/etiquetaDeSuporte";
 import { logger } from "../../utils/logger";
 
@@ -217,6 +219,13 @@ const SetTicketKanbanColumnService = async ({
       colunaAnterior: columns.find(c => c.id === anterior?.tagId) ?? null,
       colunaDestino: colunaDestino ?? null
     });
+  }
+
+  // Entrou na coluna "Agendado": se a empresa ligou "criar a O.S. ao
+  // agendar", ela nasce aqui — pelo mesmo serviço da ação de coluna, que
+  // desiste se já houver uma em andamento. Só quando o card MUDOU de coluna.
+  if (!already && ehColunaDeAgendamento(colunaDestino?.name)) {
+    await CriarOsAoAgendarService({ ticketId, companyId, origem: "coluna" });
   }
 
   // A comissão da venda: entrou na coluna de fechamento com valor, congela o

@@ -7,6 +7,12 @@
  * virar armadilha: sem ela, um card esquecido numa coluna dessas ficaria com a
  * IA muda para sempre e ninguém ligaria o sintoma à coluna.
  */
+// O serviço da O.S. ao agendar arrasta config/auth pelo import, que LANÇA sem
+// JWT_SECRET — sem o mock a suíte nem carrega. Mesma razão dos outros mocks.
+jest.mock("../../ServiceOrderServices/CriarOsAoAgendarService", () => ({
+  __esModule: true,
+  default: jest.fn().mockResolvedValue(null)
+}));
 jest.mock("../../../models/Ticket", () => ({
   __esModule: true,
   default: { findOne: jest.fn(), update: jest.fn() }

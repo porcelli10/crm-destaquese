@@ -12048,6 +12048,40 @@ lança sem `JWT_SECRET`, e sem o mock a suíte não carrega.
 15 testes em `ServiceOrderServices/__tests__/CriarOsPelaAutomacaoService.spec.ts`
 (10) e `KanbanAutomationServices/__tests__/ExecuteAutomationActionsService.serviceOrder.spec.ts` (5).
 
+## Criar a O.S. ao agendar — o interruptor (2026-09-18)
+
+Configurações › Opções › **ORDEM DE SERVIÇO › Criar a O.S. ao agendar**
+(`Settings.serviceOrderOnSchedule`, `enabled`/`disabled`, **nasce
+desligado**). Ligado, o agendamento abre a O.S. sozinho. Pedido do Fabio.
+
+- Régua pura em `helpers/agendamentoDoCard.ts`; quem cria é
+  `ServiceOrderServices/CriarOsAoAgendarService`, que **passa pelo
+  `CriarOsPelaAutomacaoService`** — o mesmo da ação de coluna. Vem de lá a
+  trava de uma O.S. em andamento por atendimento e o preenchimento pela ficha
+  (aparelho, endereço, interesse). Empresa que já tem a ação "Criar ordem de
+  serviço" na coluna Agendado não ganha duas.
+- **"Agendou" são os DOIS sinais do relatório** (`ReportService/agendamento`):
+  o campo **"Data de agendamento"** (escrito pelo agente por
+  `/api/kanban/custom-fields`, ou pelo painel) e a entrada na coluna
+  **"Agendado"**. Os ganchos estão em `SetTicketCustomFieldsService`, no
+  `upsert` do `TicketCustomFieldController` e no
+  `SetTicketKanbanColumnService` (só quando o card MUDOU de coluna). Uma
+  régua própria divergiria da do relatório: "o relatório conta e a O.S. não
+  nasceu".
+- **A data agendada vira a previsão de entrega** (`deliveryForecast`) quando
+  dá para ler — ISO ou `dd/mm/aaaa [hh:mm]`. O que não der para ler fica
+  nulo, nunca a data de hoje. O histórico da O.S. diz "Automação «Agendamento»".
+- Nasce desligado porque ligado por padrão abriria O.S. em toda empresa em que
+  o agente agenda — a IBTECH agenda dezenas por semana sem usar O.S.
+- Nunca lança: roda dentro da gravação do campo e do arrastar do card.
+- **Quatro specs passaram a mockar o serviço** (`SetKanbanValueService`,
+  `SetTicketKanbanColumnService.*`, `MoveKanbanCardService`): o import
+  arrasta `config/auth`, que lança sem `JWT_SECRET`.
+
+12 testes em `helpers/__tests__/agendamentoDoCard.spec.ts` (5) e
+`ServiceOrderServices/__tests__/CriarOsAoAgendarService.spec.ts` (5), mais
+os que já existiam.
+
 ## Finalizar o atendimento ao entrar na coluna (2026-09-15)
 
 Ação **"Finalizar atendimento"** nas automações do Kanban, com o **motivo da

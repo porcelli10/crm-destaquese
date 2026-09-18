@@ -1,6 +1,12 @@
 import { Op } from "sequelize";
 
 // Models mockados por factory (não carrega o Sequelize real / sem banco).
+// O serviço da O.S. ao agendar (importado pela troca de coluna) arrasta
+// config/auth, que LANÇA sem JWT_SECRET — sem o mock a suíte nem carrega.
+jest.mock("../../ServiceOrderServices/CriarOsAoAgendarService", () => ({
+  __esModule: true,
+  default: jest.fn().mockResolvedValue(null)
+}));
 jest.mock("../../../models/Whatsapp", () => ({
   __esModule: true,
   default: { findByPk: jest.fn() }

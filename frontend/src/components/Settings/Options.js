@@ -110,6 +110,11 @@ export default function Options(props) {
   // % padrão de comissão sobre vendas — vale para quem não tem % próprio no
   // cadastro. Em branco = sem comissão (o relatório conta essas vendas à parte).
   const [comissaoPadrao, setComissaoPadrao] = useState("");
+  // Criar a O.S. sozinho quando o card é agendado (campo "Data de agendamento"
+  // ou coluna "Agendado"). Nasce desligado: ligado por padrão abriria O.S. em
+  // toda empresa em que o agente agenda, inclusive as que não usam O.S.
+  const [osAoAgendar, setOsAoAgendar] = useState("disabled");
+  const [loadingOsAoAgendar, setLoadingOsAoAgendar] = useState(false);
   const [loadingComissaoPadrao, setLoadingComissaoPadrao] = useState(false);
   const [erroComissaoPadrao, setErroComissaoPadrao] = useState("");
   /*
@@ -165,6 +170,11 @@ export default function Options(props) {
       );
       if (despausarHoras && despausarHoras.value) {
         setDespausarHoras(despausarHoras.value);
+      }
+
+      const osAgendar = settings.find((s) => s.key === "serviceOrderOnSchedule");
+      if (osAgendar) {
+        setOsAoAgendar(osAgendar.value);
       }
 
       const comissao = settings.find((s) => s.key === "salesCommissionRate");
@@ -303,6 +313,14 @@ export default function Options(props) {
    * trata lixo como "não configurado". Recusar aqui evita gravar um valor que
    * o servidor vai ignorar em silêncio.
    */
+  async function handleChangeOsAoAgendar(value) {
+    setOsAoAgendar(value);
+    setLoadingOsAoAgendar(true);
+    await update({ key: "serviceOrderOnSchedule", value });
+    toast.success(i18n.t("settings.options.toasts.success"));
+    setLoadingOsAoAgendar(false);
+  }
+
   async function handleChangeComissaoPadrao() {
     const bruto = String(comissaoPadrao).trim().replace(",", ".");
     const pct = bruto === "" ? null : Number(bruto);
@@ -324,6 +342,39 @@ export default function Options(props) {
 
   return (
     <>
+      {/*-----------------ORDEM DE SERVIÇO-----------------*/}
+      <Grid spacing={3} container style={{ marginBottom: 10 }}>
+        <Tabs
+          indicatorColor="primary"
+          textColor="primary"
+          scrollButtons="on"
+          variant="scrollable"
+          className={classes.tab}
+        >
+          <Tab label="ORDEM DE SERVIÇO" />
+        </Tabs>
+        <Grid xs={12} sm={6} md={4} item>
+          <FormControl className={classes.selectContainer}>
+            <InputLabel id="os-ao-agendar-label">
+              Criar a O.S. ao agendar
+            </InputLabel>
+            <Select
+              labelId="os-ao-agendar-label"
+              value={osAoAgendar}
+              onChange={(e) => handleChangeOsAoAgendar(e.target.value)}
+            >
+              <MenuItem value={"enabled"}>Ligado</MenuItem>
+              <MenuItem value={"disabled"}>Desligado</MenuItem>
+            </Select>
+            <FormHelperText>
+              {loadingOsAoAgendar
+                ? i18n.t("settings.options.updating")
+                : "Quando o cliente agenda — o agente preenche a Data de agendamento ou o card entra na coluna Agendado — a O.S. nasce sozinha, amarrada ao atendimento e ao contato, com aparelho e interesse da ficha e a data agendada como previsão. Uma por atendimento em andamento."}
+            </FormHelperText>
+          </FormControl>
+        </Grid>
+      </Grid>
+
       {/*-----------------COMISSÃO SOBRE VENDAS-----------------*/}
       <Grid spacing={3} container style={{ marginBottom: 10 }}>
         <Tabs

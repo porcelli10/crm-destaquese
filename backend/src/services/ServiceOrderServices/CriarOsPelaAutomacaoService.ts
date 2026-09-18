@@ -61,6 +61,8 @@ interface Request {
   reportedIssue?: string | null;
   /** Nome da automação, para o histórico da O.S. dizer quem a abriu. */
   automacao?: string | null;
+  /** Previsão de entrega — a data agendada, quando a O.S. nasce de um agendamento. */
+  deliveryForecast?: Date | null;
 }
 
 export interface ResultadoDaOs {
@@ -93,7 +95,8 @@ const CriarOsPelaAutomacaoService = async ({
   companyId,
   status,
   reportedIssue,
-  automacao
+  automacao,
+  deliveryForecast
 }: Request): Promise<ResultadoDaOs> => {
   try {
     if (!contactId) {
@@ -138,6 +141,7 @@ const CriarOsPelaAutomacaoService = async ({
         (reportedIssue || "").trim() || valorDaFicha(ficha, CAMPO_INTERESSE),
       model: valorDaFicha(ficha, CAMPO_APARELHO),
       address: valorDaFicha(ficha, CAMPO_ENDERECO),
+      ...(deliveryForecast ? { deliveryForecast } : {}),
       // Sem usuário: quem abriu foi a automação, e o histórico da O.S. tem de
       // dizer isso em vez de ficar em branco.
       openedByName: automacao ? `Automação «${automacao}»` : "Automação do Kanban"
