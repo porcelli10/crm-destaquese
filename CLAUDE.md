@@ -744,6 +744,41 @@ O sistema usa o estilo visual **Editorial Bold**. Decisões já tomadas — não
 - **Subheader "Administração":** uppercase 10px, letter-spacing 1.2px
 - **Scrollbars:** 6px, tom creme, sem inset shadow
 
+### O menu tem cinco grupos recolhíveis (2026-09-18)
+
+`layout/MainListItems.js`. Eram **34 itens numa lista só** (mais a seção
+Administração), que não cabia numa tela de 1080p sem rolar. Decisão do Fabio
+entre três opções: cinco grupos por área, com cabeçalho clicável.
+
+| grupo | quem vê | nasce |
+|---|---|---|
+| **Atendimento** — Atendimentos, Kanban, Contatos, Agendamentos, Respostas rápidas, Tarefas, Etiquetas, Chat interno | todos | aberto |
+| **Loja** — O.S., Estoque, Compras, Caixa, Cobranças (admin) | todos | aberto |
+| **Indicadores** — Dashboard, Ao vivo, Relatórios, Margem, DRE | admin | aberto |
+| **Marketing** — Campanhas (submenu), Funis, Roleta, Anúncios, Origem dos leads, SMS | admin | fechado |
+| **Administração** — Conexões, Templates, Usuários, Filas, Fluxos (submenu), Integrações, Arquivos, API, Configurações | admin | fechado |
+
+**Nenhuma permissão mudou** — os mesmos `Can` de antes, só reagrupados.
+
+- **O grupo da tela atual fica sempre aberto** (`ROTAS_DO_GRUPO`): quem chega
+  por link direto em `/reports` não pode cair num menu com Indicadores
+  fechado e o item ativo invisível. Fechá-lo à mão é recusado enquanto a
+  tela estiver aberta.
+- **A escolha fica no navegador** (`localStorage.menuGruposAbertos`), por
+  grupo. Sem escolha vale o padrão da tabela.
+- **Com o menu RECOLHIDO os cabeçalhos somem e todos os itens aparecem**, com
+  um fio entre os grupos. Não há rótulo para clicar, e um ícone escondido
+  atrás de um grupo fechado não tem como ser encontrado.
+- **O clique no cabeçalho não fecha a gaveta no celular** (`stopPropagation`
+  sobre o `onClick={drawerClose}` do menu inteiro) — senão a pessoa pediria
+  para ver os itens e a gaveta sumiria.
+- Os submenus (Campanhas, Fluxos) passaram a usar o `ListItemLink` com
+  `subitem` (recuo) e ganharam estado ativo e tooltip, que não tinham.
+  `exact` existe por causa de `/campaigns` × `/campaigns-config`.
+- **Ao criar tela nova**: o item entra no grupo certo E na lista de rotas do
+  grupo em `ROTAS_DO_GRUPO` — sem a segunda, o grupo não abre sozinho quando
+  a tela está ativa.
+
 ### Etiquetas: `components/Tag` + `helpers/tagTones`
 
 Toda etiqueta colorida (tag de contato, fila, conexão, usuário) é

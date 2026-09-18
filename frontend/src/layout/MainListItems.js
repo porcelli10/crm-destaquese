@@ -1,10 +1,9 @@
 import React, { useContext, useEffect, useReducer, useState } from "react";
-import { Link as RouterLink, useHistory, useLocation } from "react-router-dom";
+import { Link as RouterLink, useLocation } from "react-router-dom";
 
 import ListItem from "@material-ui/core/ListItem";
 import ListItemIcon from "@material-ui/core/ListItemIcon";
 import ListItemText from "@material-ui/core/ListItemText";
-import ListSubheader from "@material-ui/core/ListSubheader";
 import Divider from "@material-ui/core/Divider";
 import { Badge, Collapse, List, Tooltip } from "@material-ui/core";
 /*
@@ -28,6 +27,7 @@ import {
   LuArrowLeftRight,
   LuBarChart3,
   LuChevronDown,
+  LuChevronRight,
   LuChevronUp,
   LuClipboardCheck,
   LuClock,
@@ -36,6 +36,7 @@ import {
   LuDices,
   LuFileText,
   LuFolder,
+  LuGauge,
   LuKanbanSquare,
   LuLayers,
   LuLayoutDashboard,
@@ -70,7 +71,7 @@ import { SocketContext } from "../context/Socket/SocketContext";
 import { isArray } from "lodash";
 import api from "../services/api";
 import toastError from "../errors/toastError";
-import { makeStyles, useTheme } from "@material-ui/core/styles";
+import { makeStyles } from "@material-ui/core/styles";
 import Typography from "@material-ui/core/Typography";
 
 /*
@@ -90,15 +91,11 @@ const useStyles = makeStyles((theme) => ({
    *
    * ## Por que a regra mora AQUI, e não no `listItem`
    *
-   * Sete itens do menu não passam pelo `ListItemLink` compartilhado — os
-   * submenus de Campanhas (Campanhas, Listas, Configurações) e de FlowBuilder
-   * (Fluxos, Listas de frases), mais os dois cabeçalhos que abrem e fecham.
-   * Eles montam o `ListItem` na mão e não recebem `classes.listItem`.
-   *
-   * Pendurada lá, a animação valeria em ~18 itens e faltaria em 7 — e menu
-   * onde metade dos ícones reage lê como defeito, não como estilo. O
-   * `menuWrapper` embrulha o menu inteiro, então a regra alcança os dois
-   * caminhos de uma vez e continua alcançando o próximo item que alguém
+   * Os dois cabeçalhos de submenu (Campanhas, Fluxos) montam o `ListItem` na
+   * mão e não passam pelo `ListItemLink`. Pendurada lá, a animação faltaria
+   * neles — e menu onde parte dos ícones reage lê como defeito, não como
+   * estilo. O `menuWrapper` embrulha o menu inteiro, então a regra alcança
+   * todos os caminhos e continua alcançando o próximo item que alguém
    * acrescentar sem usar o componente.
    *
    * ## Só o MOVIMENTO, sem trocar a cor
@@ -227,6 +224,40 @@ const useStyles = makeStyles((theme) => ({
         : "rgba(255, 255, 255, 0.06)",
     },
   },
+  // Item de submenu (Campanhas › Listagem): recuado, para ler como filho.
+  subitem: {
+    paddingLeft: 28,
+  },
+  /*
+   * Cabeçalho de grupo: o mesmo vocabulário do antigo "ADMINISTRAÇÃO"
+   * (uppercase 10px, letter-spacing 1.2px, tinta fraca), agora clicável. O
+   * chevron é o único sinal de que ele abre e fecha; sem fundo nem roxo — o
+   * roxo é do item ativo, e um cabeçalho não é uma tela.
+   */
+  grupo: {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    width: "100%",
+    border: 0,
+    background: "transparent",
+    cursor: "pointer",
+    padding: "10px 12px 4px 16px",
+    fontSize: 10,
+    fontWeight: 700,
+    letterSpacing: "1.2px",
+    textTransform: "uppercase",
+    color: theme.palette.tintaFraca,
+    fontFamily: "inherit",
+    textAlign: "left",
+    "&:hover": { color: theme.palette.tintaSuave },
+    "& svg": { fontSize: 14 },
+  },
+  // Com o menu recolhido não há rótulo para o cabeçalho: um fio no lugar
+  // dele separa os grupos sem ocupar a coluna de ícones.
+  fioDoGrupo: {
+    margin: "6px 12px",
+  },
   "@keyframes desenhar": {
     from: { strokeDashoffset: "var(--traco)" },
     to: { strokeDashoffset: 0 },
@@ -303,11 +334,16 @@ const useComprimentoDosTracos = (ref) => {
 const MenuRecolhidoContext = React.createContext(false);
 
 function ListItemLink(props) {
-  const { icon, primary, to, className } = props;
+  const { icon, primary, to, className, exact, subitem } = props;
   const classes = useStyles();
   const location = useLocation();
   const recolhido = useContext(MenuRecolhidoContext);
-  const isActive = to === "/" ? location.pathname === "/" : location.pathname.startsWith(to);
+  // `exact` existe por causa de /campaigns × /campaigns-config: por prefixo os
+  // dois acenderiam juntos.
+  const isActive =
+    to === "/" || exact
+      ? location.pathname === to
+      : location.pathname.startsWith(to);
 
   const renderLink = React.useMemo(
     () =>
@@ -322,7 +358,7 @@ function ListItemLink(props) {
       button
       dense
       component={renderLink}
-      className={`${classes.listItem}${className ? ` ${className}` : ""}`}
+      className={`${classes.listItem}${subitem && !recolhido ? ` ${classes.subitem}` : ""}${className ? ` ${className}` : ""}`}
       selected={isActive}
       aria-label={primary}
     >
@@ -400,30 +436,170 @@ const reducer = (state, action) => {
   }
 };
 
+/*
+ * Que rotas pertencem a cada grupo. É por aqui que o grupo da tela ATUAL abre
+ * sozinho — quem chega por link direto em /reports não pode cair num menu com
+ * Indicadores fechado e o item ativo invisível.
+ */
+const ROTAS_DO_GRUPO = {
+  atendimento: ["/tickets", "/kanban", "/contacts", "/schedules", "/quick-messages", "/todolist", "/tags", "/chats"],
+  loja: ["/service-orders", "/products", "/purchases", "/finance", "/cobrancas"],
+  indicadores: ["/", "/painel", "/reports", "/margin", "/dre"],
+  marketing: ["/campaigns", "/contact-lists", "/campaigns-config", "/funnels", "/roulettes", "/meta-ads", "/lead-origins", "/sms"],
+  administracao: ["/connections", "/templates", "/users", "/queues", "/phrase-lists", "/flowbuilders", "/queue-integration", "/files", "/messages-api", "/settings"],
+};
+
+/*
+ * Grupos que nascem FECHADOS. Atendimento, Loja e Indicadores são o dia a
+ * dia; Marketing e Administração se tocam uma vez. Com os 34 itens abertos o
+ * menu não cabe numa tela de 1080p sem rolar, e rolar o menu para achar
+ * "Atendimentos" é o problema que esta organização existe para resolver.
+ */
+const FECHADOS_POR_PADRAO = ["marketing", "administracao"];
+
+const CHAVE_DOS_GRUPOS = "menuGruposAbertos";
+
+const lerGruposAbertos = () => {
+  try {
+    const salvo = JSON.parse(localStorage.getItem(CHAVE_DOS_GRUPOS) || "{}");
+    return salvo && typeof salvo === "object" ? salvo : {};
+  } catch (e) {
+    return {};
+  }
+};
+
+const guardarGrupoAberto = (id, aberto) => {
+  try {
+    localStorage.setItem(
+      CHAVE_DOS_GRUPOS,
+      JSON.stringify({ ...lerGruposAbertos(), [id]: aberto })
+    );
+  } catch (e) {
+    // Sem localStorage (janela privada) o menu só não lembra a escolha.
+  }
+};
+
+const rotaAtiva = (pathname, rotas) =>
+  rotas.some((r) => (r === "/" ? pathname === "/" : pathname.startsWith(r)));
+
+/**
+ * Um grupo do menu: cabeçalho clicável + itens.
+ *
+ * Aberto se a pessoa abriu (lembrado no navegador), fechado se fechou; sem
+ * escolha, vale o padrão do grupo. E o grupo da tela ATUAL fica sempre aberto
+ * enquanto ela estiver aberta — fechá-lo esconderia o item ativo, que é a
+ * única coisa no menu dizendo onde você está.
+ *
+ * Com o menu RECOLHIDO os cabeçalhos somem e todos os itens aparecem: não há
+ * rótulo para clicar, e um ícone escondido atrás de um grupo fechado não tem
+ * como ser encontrado.
+ */
+function Grupo({ id, titulo, rotas, collapsed, children }) {
+  const classes = useStyles();
+  const location = useLocation();
+  const [escolha, setEscolha] = useState(() => lerGruposAbertos()[id]);
+
+  const contemAtiva = rotaAtiva(location.pathname, rotas);
+  const aberto =
+    contemAtiva ||
+    (escolha === undefined ? !FECHADOS_POR_PADRAO.includes(id) : Boolean(escolha));
+
+  const alternar = (e) => {
+    // O `onClick={drawerClose}` do menu inteiro fecharia a gaveta no celular
+    // ao abrir um grupo — e a pessoa nem veria os itens que acabou de pedir.
+    e.stopPropagation();
+    if (contemAtiva && aberto) return;
+    setEscolha(!aberto);
+    guardarGrupoAberto(id, !aberto);
+  };
+
+  if (collapsed) {
+    return (
+      <>
+        <Divider className={classes.fioDoGrupo} />
+        {children}
+      </>
+    );
+  }
+
+  return (
+    <>
+      <button
+        type="button"
+        className={classes.grupo}
+        onClick={alternar}
+        aria-expanded={aberto}
+        aria-controls={`grupo-${id}`}
+      >
+        <span>{titulo}</span>
+        {aberto ? <LuChevronDown /> : <LuChevronRight />}
+      </button>
+      <Collapse in={aberto} timeout="auto" unmountOnExit>
+        <List component="div" disablePadding id={`grupo-${id}`}>
+          {children}
+        </List>
+      </Collapse>
+    </>
+  );
+}
+
+/**
+ * Um item com filhos (Campanhas, Fluxos). Abre sozinho quando um filho é a
+ * tela atual. Com o menu recolhido os filhos aparecem direto, pelo mesmo
+ * motivo do Grupo.
+ */
+function Submenu({ id, icon, primary, rotas, collapsed, children }) {
+  const classes = useStyles();
+  const location = useLocation();
+  const contemAtiva = rotaAtiva(location.pathname, rotas);
+  const [aberto, setAberto] = useState(contemAtiva);
+
+  if (collapsed) return <>{children}</>;
+
+  return (
+    <>
+      <ListItem
+        button
+        dense
+        className={classes.listItem}
+        onClick={(e) => {
+          e.stopPropagation();
+          setAberto((v) => !v);
+        }}
+        aria-expanded={aberto || contemAtiva}
+        aria-controls={`submenu-${id}`}
+      >
+        <ListItemIcon>{icon}</ListItemIcon>
+        <ListItemText primary={primary} />
+        {aberto || contemAtiva ? <LuChevronUp /> : <LuChevronDown />}
+      </ListItem>
+      <Collapse in={aberto || contemAtiva} timeout="auto" unmountOnExit>
+        <List component="div" disablePadding id={`submenu-${id}`}>
+          {children}
+        </List>
+      </Collapse>
+    </>
+  );
+}
+
 const MainListItems = (props) => {
   const classes = useStyles();
-  const theme = useTheme();
   const menuRef = React.useRef(null);
   useComprimentoDosTracos(menuRef);
   const { drawerClose, collapsed } = props;
   const { whatsApps } = useContext(WhatsAppsContext);
   const { user, handleLogout } = useContext(AuthContext);
   const [connectionWarning, setConnectionWarning] = useState(false);
-  const [openCampaignSubmenu, setOpenCampaignSubmenu] = useState(false);
   /*
    * O menu não consulta mais o plano da empresa (2026-08-17). Campanhas,
    * Kanban, Integrações e API externa apareciam conforme `plan.useX`, e o
    * plano deixou de existir como conceito aqui — toda empresa vê tudo. Quem
    * limita o que cada PESSOA vê continua sendo o perfil (admin x atendente).
    */
-  const history = useHistory();
-
   const [invisible, setInvisible] = useState(true);
   const [pageNumber, setPageNumber] = useState(1);
   const [searchParam] = useState("");
   const [chats, dispatch] = useReducer(reducer, []);
-
-  const [openFlowsSubmenu, setOpenFlowsSubmenu] = useState(false);
 
   const socketManager = useContext(SocketContext);
 
@@ -521,180 +697,94 @@ const MainListItems = (props) => {
   return (
     <MenuRecolhidoContext.Provider value={!!collapsed}>
     <div ref={menuRef} className={classes.menuWrapper} onClick={drawerClose}>
-      <Can
-        role={user.profile}
-        perform="dashboard:view"
-        yes={() => (
-          <ListItemLink
-            to="/"
-            primary="Dashboard"
-            icon={<LuLayoutDashboard />}
-          />
-        )}
-      />
-
-      {/* Mesma permissão do Dashboard, e pela mesma razão: o painel mostra o
-          atendimento de TODO MUNDO. Para quem não é admin isso é exatamente o
-          que a aba Equipe esconde — o interruptor "Mostrar todos" já é
-          `tickets-manager:showall`, que só o admin tem. O backend recusa
-          igual, com 403. */}
-      <Can
-        role={user.profile}
-        perform="dashboard:view"
-        yes={() => (
-          <ListItemLink
-            to="/painel"
-            primary="Ao vivo"
-            icon={<LuActivity />}
-          />
-        )}
-      />
-
-      {/* Mesma permissão do Dashboard: o relatório cruza o atendimento da
-          empresa inteira, e o backend recusa quem não é admin. */}
-      <Can
-        role={user.profile}
-        perform="dashboard:view"
-        yes={() => (
-          <ListItemLink
-            to="/reports"
-            primary="Relatórios"
-            icon={<LuBarChart3 />}
-          />
-        )}
-      />
-
-      {/* Custo de peca nao e numero para a equipe toda ver: mesma regua do
-          Dashboard e dos Relatorios. */}
-      <Can
-        role={user.profile}
-        perform="dashboard:view"
-        yes={() => (
-          <ListItemLink
-            to="/margin"
-            primary="Margem"
-            icon={<LuTrendingUp />}
-          />
-        )}
-      />
-
-      <Can
-        role={user.profile}
-        perform="dashboard:view"
-        yes={() => (
-          <ListItemLink
-            to="/dre"
-            primary="DRE"
-            icon={<LuBarChart3 />}
-          />
-        )}
-      />
-
-      <ListItemLink
-        to="/tickets"
-        primary={i18n.t("mainDrawer.listItems.tickets")}
-        icon={<LuMessagesSquare />}
-      />
-
-      <ListItemLink
-        to="/kanban"
-        primary="Kanban"
-        icon={<LuKanbanSquare />}
-      />
-
-      <ListItemLink
-        to="/quick-messages"
-        primary={i18n.t("mainDrawer.listItems.quickMessages")}
-        icon={<LuZap />}
-      />
-
-      <ListItemLink
-        to="/todolist"
-        primary={i18n.t("mainDrawer.listItems.tasks")}
-        icon={<LuClipboardCheck />}
-      />
-
-      <ListItemLink
-        to="/service-orders"
-        primary="Ordens de Serviço"
-        icon={<LuWrench />}
-      />
-
-      <ListItemLink
-        to="/products"
-        primary="Estoque"
-        icon={<LuPackage />}
-      />
-
-      <ListItemLink
-        to="/purchases"
-        primary="Compras"
-        icon={<LuTruck />}
-      />
-
       {/*
-        "Caixa" e nao "Financeiro", e o nome FICA mesmo depois de o item
-        Financeiro sair do menu (2026-09-03).
-
-        Ele nasceu assim porque havia dois rotulos iguais apontando para
-        dinheiros diferentes: este e o caixa da LOJA, e o outro era a cobranca
-        da ASSINATURA do CRM. A colisao acabou, a razao nao: "Caixa" descreve o
-        que a tela e, e a rota /financeiro continua existindo — quem a
-        reabrisse no menu com o nome antigo traria a confusao de volta.
+        ATENDIMENTO — o dia a dia de quem atende. É o primeiro grupo porque é
+        o que abre o painel de manhã; e é o único que TODO perfil vê inteiro.
       */}
-      <ListItemLink
-        to="/finance"
-        primary="Caixa"
-        icon={<LuWallet />}
-      />
+      <Grupo id="atendimento" titulo="Atendimento" rotas={ROTAS_DO_GRUPO.atendimento} collapsed={collapsed}>
+        <ListItemLink
+          to="/tickets"
+          primary={i18n.t("mainDrawer.listItems.tickets")}
+          icon={<LuMessagesSquare />}
+        />
+        <ListItemLink to="/kanban" primary="Kanban" icon={<LuKanbanSquare />} />
+        <ListItemLink
+          to="/contacts"
+          primary={i18n.t("mainDrawer.listItems.contacts")}
+          icon={<LuContact />}
+        />
+        <ListItemLink
+          to="/schedules"
+          primary={i18n.t("mainDrawer.listItems.schedules")}
+          icon={<LuClock />}
+        />
+        <ListItemLink
+          to="/quick-messages"
+          primary={i18n.t("mainDrawer.listItems.quickMessages")}
+          icon={<LuZap />}
+        />
+        <ListItemLink
+          to="/todolist"
+          primary={i18n.t("mainDrawer.listItems.tasks")}
+          icon={<LuClipboardCheck />}
+        />
+        <ListItemLink
+          to="/tags"
+          primary={i18n.t("mainDrawer.listItems.tags")}
+          icon={<LuTag />}
+        />
+        <ListItemLink
+          to="/chats"
+          primary={i18n.t("mainDrawer.listItems.chats")}
+          icon={
+            <Badge color="secondary" variant="dot" invisible={invisible}>
+              <LuMessageCircle />
+            </Badge>
+          }
+        />
+      </Grupo>
 
       {/*
-        Logo abaixo do Caixa, porque é a mesma conversa: o Caixa diz o que a
-        loja tem a receber, e Cobranças é o que o CRM faz sozinho a respeito.
+        LOJA — o ERP: a O.S., a prateleira e o dinheiro da loja. "Caixa" e não
+        "Financeiro": o outro rótulo era a cobrança da ASSINATURA do CRM, e a
+        rota /financeiro continua existindo — reabri-la com o nome antigo
+        traria a confusão de volta.
+      */}
+      <Grupo id="loja" titulo="Loja" rotas={ROTAS_DO_GRUPO.loja} collapsed={collapsed}>
+        <ListItemLink to="/service-orders" primary="Ordens de Serviço" icon={<LuWrench />} />
+        <ListItemLink to="/products" primary="Estoque" icon={<LuPackage />} />
+        <ListItemLink to="/purchases" primary="Compras" icon={<LuTruck />} />
+        <ListItemLink to="/finance" primary="Caixa" icon={<LuWallet />} />
+        {/* Admin, pela mesma régua do Dashboard: mostra o que foi cobrado de
+            TODOS os clientes e decide quanto a loja gasta com isso. O backend
+            recusa quem não é admin; isto só evita desenhar um item que sempre
+            erraria. */}
+        <Can
+          role={user.profile}
+          perform="dashboard:view"
+          yes={() => (
+            <ListItemLink to="/cobrancas" primary="Cobranças" icon={<LuReceipt />} />
+          )}
+        />
+      </Grupo>
 
-        Admin, pela mesma régua do Dashboard, dos Relatórios e do Ao vivo: a
-        tela mostra o que foi cobrado de TODOS os clientes e decide quanto a
-        loja gasta com isso. O backend recusa quem não é admin em todas as
-        rotas dela — isto aqui só evita desenhar um item que sempre erraria.
+      {/*
+        INDICADORES — só admin (`dashboard:view`): todas estas telas cruzam o
+        atendimento da empresa inteira, que é exatamente o que a aba Equipe
+        esconde de quem não é admin. O backend recusa igual, com 403.
       */}
       <Can
         role={user.profile}
         perform="dashboard:view"
         yes={() => (
-          <ListItemLink
-            to="/cobrancas"
-            primary="Cobranças"
-            icon={<LuReceipt />}
-          />
+          <Grupo id="indicadores" titulo="Indicadores" rotas={ROTAS_DO_GRUPO.indicadores} collapsed={collapsed}>
+            <ListItemLink to="/" primary="Dashboard" icon={<LuLayoutDashboard />} />
+            <ListItemLink to="/painel" primary="Ao vivo" icon={<LuActivity />} />
+            <ListItemLink to="/reports" primary="Relatórios" icon={<LuBarChart3 />} />
+            <ListItemLink to="/margin" primary="Margem" icon={<LuTrendingUp />} />
+            <ListItemLink to="/dre" primary="DRE" icon={<LuGauge />} />
+          </Grupo>
         )}
-      />
-
-      <ListItemLink
-        to="/contacts"
-        primary={i18n.t("mainDrawer.listItems.contacts")}
-        icon={<LuContact />}
-      />
-
-      <ListItemLink
-        to="/schedules"
-        primary={i18n.t("mainDrawer.listItems.schedules")}
-        icon={<LuClock />}
-      />
-
-      <ListItemLink
-        to="/tags"
-        primary={i18n.t("mainDrawer.listItems.tags")}
-        icon={<LuTag />}
-      />
-
-      <ListItemLink
-        to="/chats"
-        primary={i18n.t("mainDrawer.listItems.chats")}
-        icon={
-          <Badge color="secondary" variant="dot" invisible={invisible}>
-            <LuMessageCircle />
-          </Badge>
-        }
       />
 
       <Can
@@ -702,176 +792,78 @@ const MainListItems = (props) => {
         perform="drawer-admin-items:view"
         yes={() => (
           <>
-            <Divider />
-            <ListSubheader
-              hidden={collapsed}
-              style={{
-                position: "relative",
-                fontSize: "10px",
-                fontWeight: 700,
-                letterSpacing: "1.2px",
-                textTransform: "uppercase",
-                color: theme.palette.tintaFraca,
-                textAlign: "left",
-                paddingLeft: 16,
-                marginTop: 4,
-                marginBottom: 2,
-              }}
-              color="inherit">
-              {i18n.t("mainDrawer.listItems.administration")}
-            </ListSubheader>
-			
-            <>
-                <ListItem
-                  button
-                  onClick={() => setOpenCampaignSubmenu((prev) => !prev)}
-                >
-                  <ListItemIcon><LuSend /></ListItemIcon>
-                  <ListItemText primary={i18n.t("mainDrawer.listItems.campaigns")} />
-                  {openCampaignSubmenu ? <LuChevronUp /> : <LuChevronDown />}
-                </ListItem>
-                <Collapse style={{ paddingLeft: 15 }} in={openCampaignSubmenu} timeout="auto" unmountOnExit>
-                  <List component="div" disablePadding>
-                    <ListItem onClick={() => history.push("/campaigns")} button>
-                      <ListItemIcon><LuList /></ListItemIcon>
-                      <ListItemText primary="Listagem" />
-                    </ListItem>
-                    <ListItem onClick={() => history.push("/contact-lists")} button>
-                      <ListItemIcon><LuUsers /></ListItemIcon>
-                      <ListItemText primary="Listas de Contatos" />
-                    </ListItem>
-                    <ListItem onClick={() => history.push("/campaigns-config")} button>
-                      <ListItemIcon><LuSettings /></ListItemIcon>
-                      <ListItemText primary="Configurações" />
-                    </ListItem>
-                  </List>
-                </Collapse>
+            {/*
+              MARKETING — tudo que MANDA mensagem em massa ou traz lead:
+              campanha, funil, roleta, anúncio, origem, SMS. Quem monta isto é
+              quem monta automação, não quem atende.
+            */}
+            <Grupo id="marketing" titulo="Marketing" rotas={ROTAS_DO_GRUPO.marketing} collapsed={collapsed}>
+              <Submenu
+                id="campanhas"
+                icon={<LuSend />}
+                primary={i18n.t("mainDrawer.listItems.campaigns")}
+                rotas={["/campaigns", "/contact-lists", "/campaigns-config"]}
+                collapsed={collapsed}
+              >
+                <ListItemLink to="/campaigns" exact primary="Listagem" icon={<LuList />} subitem />
+                <ListItemLink to="/contact-lists" primary="Listas de Contatos" icon={<LuUsers />} subitem />
+                <ListItemLink to="/campaigns-config" primary="Configurações" icon={<LuSettings />} subitem />
+              </Submenu>
+              <ListItemLink to="/funnels" primary="Funis de mensagem" icon={<LuListOrdered />} />
+              <ListItemLink to="/roulettes" primary="Roleta premiada" icon={<LuDices />} />
+              <ListItemLink to="/meta-ads" primary="Anúncios (Meta)" icon={<LuTrendingUp />} />
+              <ListItemLink to="/lead-origins" primary="Origem dos leads" icon={<LuMegaphone />} />
+              <ListItemLink to="/sms" primary="SMS" icon={<LuSmartphone />} />
+            </Grupo>
 
-                <ListItem button onClick={() => setOpenFlowsSubmenu((prev) => !prev)}>
-                  <ListItemIcon><LuWorkflow /></ListItemIcon>
-                  <ListItemText primary={i18n.t("mainDrawer.listItems.flows")} />
-                  {openFlowsSubmenu ? <LuChevronUp /> : <LuChevronDown />}
-                </ListItem>
-                <Collapse style={{ paddingLeft: 15 }} in={openFlowsSubmenu} timeout="auto" unmountOnExit>
-                  <List component="div" disablePadding>
-                    <ListItem onClick={() => history.push("/phrase-lists")} button>
-                      <ListItemIcon><LuMegaphone /></ListItemIcon>
-                      <ListItemText primary="Campanha" />
-                    </ListItem>
-                    <ListItem onClick={() => history.push("/flowbuilders")} button>
-                      <ListItemIcon><LuMessageSquare /></ListItemIcon>
-                      <ListItemText primary="Conversa" />
-                    </ListItem>
-                  </List>
-                </Collapse>
-            </>
+            {/*
+              ADMINISTRAÇÃO — o que se configura uma vez: conexão, template,
+              usuário, fila, fluxo, integração, API, configurações.
+            */}
+            <Grupo id="administracao" titulo={i18n.t("mainDrawer.listItems.administration")} rotas={ROTAS_DO_GRUPO.administracao} collapsed={collapsed}>
+              <ListItemLink
+                to="/connections"
+                primary={i18n.t("mainDrawer.listItems.connections")}
+                icon={
+                  <Badge badgeContent={connectionWarning ? "!" : 0} color="error">
+                    <LuArrowLeftRight />
+                  </Badge>
+                }
+              />
+              {/* Logo abaixo de Conexões porque o template é da conta que a
+                  conexão liga — e é aqui, não no modal de envio, que "criei e
+                  não apareceu" tem resposta. */}
+              <ListItemLink to="/templates" primary="Templates" icon={<LuFileText />} />
+              <ListItemLink to="/users" primary={i18n.t("mainDrawer.listItems.users")} icon={<LuUser />} />
+              <ListItemLink to="/queues" primary={i18n.t("mainDrawer.listItems.queues")} icon={<LuLayers />} />
+              <Submenu
+                id="fluxos"
+                icon={<LuWorkflow />}
+                primary={i18n.t("mainDrawer.listItems.flows")}
+                rotas={["/phrase-lists", "/flowbuilders"]}
+                collapsed={collapsed}
+              >
+                <ListItemLink to="/phrase-lists" primary="Campanha" icon={<LuMegaphone />} subitem />
+                <ListItemLink to="/flowbuilders" primary="Conversa" icon={<LuMessageSquare />} subitem />
+              </Submenu>
+              <ListItemLink
+                to="/queue-integration"
+                primary={i18n.t("mainDrawer.listItems.queueIntegration")}
+                icon={<LuShare2 />}
+              />
+              <ListItemLink to="/files" primary={i18n.t("mainDrawer.listItems.files")} icon={<LuFolder />} />
+              <ListItemLink to="/messages-api" primary={i18n.t("mainDrawer.listItems.messagesAPI")} icon={<LuCode />} />
+              <ListItemLink to="/settings" primary={i18n.t("mainDrawer.listItems.settings")} icon={<LuSettings />} />
+            </Grupo>
 
-            <ListItemLink
-              to="/queue-integration"
-              primary={i18n.t("mainDrawer.listItems.queueIntegration")}
-              icon={<LuShare2 />}
-            />
-
-            {/* Conta de anúncios da Meta. Fica na Administração, junto das
-                outras integrações: é configuração, não operação do dia. */}
-            <ListItemLink
-              to="/meta-ads"
-              primary="Anúncios (Meta)"
-              icon={<LuTrendingUp />}
-            />
-            {/* De onde os leads vêm quando NÃO é a Meta que conta: a frase que
-                a landing page do cliente planta no link do WhatsApp. Fica ao
-                lado de Anúncios porque responde a mesma pergunta — a diferença
-                é só quem entrega a resposta. */}
-            <ListItemLink
-              to="/lead-origins"
-              primary="Origem dos leads"
-              icon={<LuMegaphone />}
-            />
-            {/* A roleta premiada do balcão: o QR code, os prêmios e os cupons a
-                validar. Fica na Administração e não no dia a dia porque montar
-                campanha é coisa de configurar uma vez — quem valida cupom no
-                balcão chega pela aba Cupons, e é o único uso frequente. */}
-            <ListItemLink
-              to="/roulettes"
-              primary="Roleta premiada"
-              icon={<LuDices />}
-            />
-            {/* Créditos de SMS, extrato e descadastros. Fica na Administração
-                pelo mesmo motivo dos Anúncios: é contratação e controle, não
-                operação do dia — quem dispara usa a tela de Campanhas. */}
-            <ListItemLink
-              to="/sms"
-              primary="SMS"
-              icon={<LuSmartphone />}
-            />
-            {/* Funis de mensagem. Fica na Administração, ao lado das outras
-                configurações que MANDAM mensagem: quem monta funil é quem
-                monta automação, e não quem atende. */}
-            <ListItemLink
-              to="/funnels"
-              primary="Funis de mensagem"
-              icon={<LuListOrdered />}
-            />
-            <ListItemLink
-              to="/connections"
-              primary={i18n.t("mainDrawer.listItems.connections")}
-              icon={
-                <Badge badgeContent={connectionWarning ? "!" : 0} color="error">
-                  <LuArrowLeftRight />
-                </Badge>
-              }
-            />
-            {/* Os modelos de mensagem da conta do WhatsApp: criar, sincronizar
-                e ver o que a Meta aprovou ou reprovou. Logo abaixo de Conexões
-                porque o template é da conta que a conexão liga — e é aqui, não
-                no modal de envio, que "criei e não apareceu" tem resposta. */}
-            <ListItemLink
-              to="/templates"
-              primary="Templates"
-              icon={<LuFileText />}
-            />
-            <ListItemLink
-              to="/files"
-              primary={i18n.t("mainDrawer.listItems.files")}
-              icon={<LuFolder />}
-            />
-            <ListItemLink
-              to="/queues"
-              primary={i18n.t("mainDrawer.listItems.queues")}
-              icon={<LuLayers />}
-            />
-            <ListItemLink
-              to="/users"
-              primary={i18n.t("mainDrawer.listItems.users")}
-              icon={<LuUser />}
-            />
-            <ListItemLink
-              to="/messages-api"
-              primary={i18n.t("mainDrawer.listItems.messagesAPI")}
-              icon={<LuCode />}
-            />
-            <ListItemLink
-              to="/settings"
-              primary={i18n.t("mainDrawer.listItems.settings")}
-              icon={<LuSettings />}
-            />
-			
-			
-            {!collapsed && <React.Fragment>
-              <Divider />
-              {/* 
-              // IMAGEM NO MENU
-              <Hidden only={['sm', 'xs']}>
-                <img style={{ width: "100%", padding: "10px" }} src={logo} alt="image" />            
-              </Hidden> 
-              */}
-              <Typography style={{ fontSize: "12px", padding: "10px", textAlign: "right", fontWeight: "bold" }}>
-                8.0.1
-              </Typography>
-            </React.Fragment>
-            }
-			
+            {!collapsed && (
+              <React.Fragment>
+                <Divider />
+                <Typography style={{ fontSize: "12px", padding: "10px", textAlign: "right", fontWeight: "bold" }}>
+                  8.0.1
+                </Typography>
+              </React.Fragment>
+            )}
           </>
         )}
       />
