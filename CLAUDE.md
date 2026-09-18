@@ -2212,6 +2212,46 @@ projeto não apareceram no `tsc` nem em teste com model mockado.
 
 ---
 
+### Vendas no resumo: quantas, quanto, ticket médio e conversão (2026-09-18)
+
+Quatro cartões — **Vendas**, **Conversão de negócios**, **Ticket médio** e
+**Valor de vendas** — na mesma linha do resumo. Regras em
+`services/ReportService/vendas.ts`; saem também na API externa
+(`/api/reports/summary`, campo `sales`), pelo espalhamento do resumo.
+
+**Venda é valor > 0 E o card na coluna de fechamento do funil** — a MESMA
+condição que dispara o `Purchase` para a Meta e para o Google. Valor sozinho
+não é venda: `/api/kanban/card` aceita `value` como valor ESTIMADO, e uma
+segunda régua divergiria da conversão em silêncio. O funil é o do card, ou o
+padrão da empresa (menor `position`), a régua do `getClosedTagId`.
+
+**O zero é o número que engana**, e foi medido antes de escrever: só a
+**empresa 1** tem coluna de fechamento configurada no funil, e 4 dos 5 cards
+com valor na base inteira estão em empresas sem ela (12, 4 e 21). Para essas,
+"0 vendas" seria configuração faltando com cara de medição — por isso
+`valueOutsideClosing` vai colado ao cartão ("mais N com valor lançado fora da
+coluna de fechamento"). Pedido do Fabio a partir de um print de outro CRM
+(Vendas · Conversão · Ticket médio · Valor de vendas · Comissões).
+
+- **O corte é o da tela**, `Ticket.createdAt`: as quatro contas saem da CTE
+  `filtered`. É o que faz a conversão ser uma fração de verdade (vendas ÷
+  abertos no período). Cortar pela data de entrada na coluna daria algo mais
+  parecido com "faturamento do mês", mas a taxa deixaria de ser uma fração.
+- **Ticket médio e taxa são do SERVIDOR**, e `null` sem venda / sem
+  atendimento — nunca 0. Uma casa na taxa, duas no dinheiro.
+- **`TicketTags` entra por `DISTINCT`** antes do JOIN: a tabela não tem índice
+  único e uma duplicata contaria a mesma venda duas vezes.
+- **Comissões ficaram de fora.** Não existe comissão no CRM — foi construída
+  e retirada antes de subir, em 2026-08-13 — e um "R$ 0" fixo seria um número
+  inventado. Se voltar, a base é só a mão de obra, congelada no fechamento.
+
+Provado contra a produção antes do deploy, com a consulta real: empresa 1,
+115 atendimentos em setembro, **1 venda de R$ 10.000** (o teste do Fabio);
+Ritech 0 vendas e **1 fora da coluna**; IBTECH 8.597 atendimentos em 24 ms.
+
+11 testes em `__tests__/vendas.spec.ts` e 3 no
+`TicketsReportService.sql.spec.ts`.
+
 ## Dashboard — o que mudou em 2026-07-30
 
 Os dois cartões de tempo (**T.M. de Conversa** e **T.M. de Espera**) foram

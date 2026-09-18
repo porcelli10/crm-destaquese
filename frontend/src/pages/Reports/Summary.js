@@ -19,10 +19,15 @@ import EventAvailableOutlinedIcon from "@material-ui/icons/EventAvailableOutline
 import ContactSupportOutlinedIcon from "@material-ui/icons/ContactSupportOutlined";
 import MonetizationOnOutlinedIcon from "@material-ui/icons/MonetizationOnOutlined";
 import QuestionAnswerOutlinedIcon from "@material-ui/icons/QuestionAnswerOutlined";
+import ShoppingCartOutlinedIcon from "@material-ui/icons/ShoppingCartOutlined";
+import SwapVertOutlinedIcon from "@material-ui/icons/SwapVertOutlined";
+import ReceiptOutlinedIcon from "@material-ui/icons/ReceiptOutlined";
+import AttachMoneyOutlinedIcon from "@material-ui/icons/AttachMoneyOutlined";
 
 import { formatDuration } from "../../helpers/reports";
 import { rotuloDaPlataforma } from "../../helpers/origemDoLead";
 import { formatarTaxa } from "../../helpers/resultadoDoMotivo";
+import { formatMoney } from "../../helpers/finance";
 
 // O acento do modo escuro é o mesmo roxo clareado da primária do tema: o
 // `#682EE3` sobre o painel escuro dá 2,5:1 e o ícone praticamente sumia.
@@ -246,6 +251,23 @@ const dicaDeAgendamento = (data, total) => {
  * A diferença entre os dois números É a informação: sem ela, "8" se lê como
  * "o dia foi fraco" em vez de "8 conversas novas, o resto é continuação".
  */
+/**
+ * A dica do cartão de Vendas.
+ *
+ * O número que mais engana aqui é o ZERO: medido em 2026-09-18, só uma empresa
+ * tinha a coluna de fechamento configurada no funil, e 4 dos 5 cards com valor
+ * na base estavam em empresas sem ela. Para essas, "0 vendas" não é medição —
+ * é configuração que falta, e a dica diz isso com o número de cards que
+ * ficaram de fora.
+ */
+const dicaDeVendas = (vendas) => {
+  const fora = vendas.valueOutsideClosing || 0;
+  if (fora > 0) {
+    return `mais ${fora} com valor lançado fora da coluna de fechamento`;
+  }
+  return "valor lançado, na coluna de fechamento do funil";
+};
+
 const dicaDeMovimento = (data, total) => {
   const movimento = data.withActivity;
   if (movimento === null || movimento === undefined) {
@@ -270,6 +292,7 @@ const Summary = ({ summary }) => {
   const total = data.total || 0;
   const msgs = data.messagesByOrigin || {};
   const canais = data.answerChannel || {};
+  const vendas = data.sales || {};
 
   return (
     <Grid container spacing={2} style={{ marginBottom: 16 }}>
@@ -427,6 +450,49 @@ const Summary = ({ summary }) => {
         value={data.pending ?? 0}
         hint={`${data.open ?? 0} com a equipe`}
         icon={<HourglassEmptyOutlined />}
+      />
+      {/*
+        Vendas: valor lançado no card que está na coluna de fechamento do funil
+        — a MESMA régua que manda a conversão para a Meta. As quatro contas são
+        do servidor, sobre os mesmos atendimentos que o cartão "Atendimentos"
+        conta: por isso a taxa é uma fração de verdade (vendas ÷ abertos no
+        período), e não "vendas do mês sobre atendimentos de outro mês".
+      */}
+      <Card
+        md={3}
+        label="Vendas"
+        value={vendas.count ?? 0}
+        hint={dicaDeVendas(vendas)}
+        icon={<ShoppingCartOutlinedIcon />}
+      />
+      <Card
+        md={3}
+        label="Conversão de negócios"
+        value={formatarTaxa(vendas.conversionRate)}
+        hint={
+          total
+            ? `${vendas.count ?? 0} venda${vendas.count === 1 ? "" : "s"} em ${total} atendimento${total === 1 ? "" : "s"}`
+            : "sem atendimento no período"
+        }
+        icon={<SwapVertOutlinedIcon />}
+      />
+      <Card
+        md={3}
+        label="Ticket médio"
+        value={
+          vendas.averageTicket === null || vendas.averageTicket === undefined
+            ? "—"
+            : formatMoney(vendas.averageTicket)
+        }
+        hint={vendas.count ? `sobre ${vendas.count} venda${vendas.count === 1 ? "" : "s"}` : "sem venda no período"}
+        icon={<ReceiptOutlinedIcon />}
+      />
+      <Card
+        md={3}
+        label="Valor de vendas"
+        value={formatMoney(vendas.value || 0)}
+        hint="soma do valor dos cards que fecharam"
+        icon={<AttachMoneyOutlinedIcon />}
       />
       <Card
         md={3}

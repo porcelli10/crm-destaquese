@@ -49,6 +49,7 @@ import {
   resumirMotivosPorOrigem
 } from "./fechamentoPorOrigem";
 import periodoAnterior from "../../helpers/periodoAnterior";
+import { resumirVendas, vendasCte, vendasSelect } from "./vendas";
 import {
   messageTimesCtes,
   messageTimesSelect,
@@ -358,7 +359,8 @@ const aggregate = async (params: TicketsReportRequest) => {
     WITH filtered AS (
       SELECT "Ticket"."id", "Ticket"."status", "Ticket"."createdAt",
              "Ticket"."userId", "Ticket"."contactId",
-             "Ticket"."closeReasonId", "Ticket"."closeReason"
+             "Ticket"."closeReasonId", "Ticket"."closeReason",
+             "Ticket"."value", "Ticket"."pipelineId"
       FROM "Tickets" AS "Ticket"
       WHERE ${where}
     ),
@@ -371,9 +373,13 @@ const aggregate = async (params: TicketsReportRequest) => {
     ${enviosCte("filtered")},
     ${esperaCte("filtered")},
     ${agendamentoCte("filtered")},
-    ${origemCte("filtered")}
+    ${origemCte("filtered")},
+    ${vendasCte("filtered", Number(params.companyId))}
     SELECT
       (SELECT count(*) FROM filtered) AS "total",
+      -- Vendas: valor lançado no card que está na coluna de fechamento do
+      -- funil — a MESMA condição que dispara o Purchase para a Meta.
+      ${vendasSelect()},
       -- Atendimentos com conversa no período, contra os que começaram nele.
       ${movimentoSelect(params, whereSemData)},
       (SELECT count(*) FROM filtered WHERE "status" = 'open') AS "open",
@@ -563,6 +569,9 @@ ${fechamentoSelect(Number(params.companyId))};
         total: toNumber(p.total)
       })),
       closedWithReason: toNumber(row?.closedWithReason),
+      // Vendas, valor, ticket médio e taxa de conversão — sobre os mesmos
+      // atendimentos do período que o resto do resumo conta.
+      sales: resumirVendas(row, toNumber(row?.total)),
       // O cruzamento origem x desfecho, por plataforma, com a taxa já pronta.
       originOutcome: resumirFechamento(row?.originOutcome),
       originOutcomeTotal: resumirFechamentoTotal(row?.originOutcomeTotal),

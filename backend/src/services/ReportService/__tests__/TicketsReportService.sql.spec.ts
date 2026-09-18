@@ -459,3 +459,40 @@ describe("os atendimentos com conversa no período", () => {
     expect(trecho).toContain('FROM "Messages" m_c');
   });
 });
+
+describe("as vendas", () => {
+  it("a CTE `filtered` carrega valor e funil, e a CTE `vendas` entra na consulta", async () => {
+    await rodar();
+    const sql = sqlDaChamada(0);
+    expect(sql).toContain(`"Ticket"."value", "Ticket"."pipelineId"`);
+    expect(sql).toContain(`vendas AS (`);
+    expect(sql).toContain(`FROM filtered f
+        LEFT JOIN "Pipelines" p`);
+    expect(sql).toContain(`AS "salesCount"`);
+    expect(sql).toContain(`AS "salesValue"`);
+    expect(sql).toContain(`AS "valueOutsideClosing"`);
+  });
+
+  it("o funil padrão é o da EMPRESA do filtro", async () => {
+    await rodar({ companyId: 21 });
+    const sql = sqlDaChamada(0);
+    expect(sql).toContain(`WHERE pp."companyId" = 21`);
+  });
+
+  it("o resumo devolve as vendas prontas, com taxa e ticket médio", async () => {
+    mock(sequelize.query).mockResolvedValue({
+      total: "40",
+      salesCount: "2",
+      salesValue: "7000",
+      valueOutsideClosing: "1"
+    } as any);
+    const r: any = await rodar();
+    expect(r.summary.sales).toEqual({
+      count: 2,
+      value: 7000,
+      averageTicket: 3500,
+      conversionRate: 5,
+      valueOutsideClosing: 1
+    });
+  });
+});
