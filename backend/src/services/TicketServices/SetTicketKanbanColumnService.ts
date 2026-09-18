@@ -9,6 +9,7 @@ import RegistrarEventoDoTicketService from "../TicketEventServices/RegistrarEven
 import NotificarSuporteService from "./NotificarSuporteService";
 import UpdateTicketService from "./UpdateTicketService";
 import { retomarAgenteAoSairDaColuna } from "./AgenteTravadoPelaColunaService";
+import RegistrarComissaoDaVendaService from "./RegistrarComissaoDaVendaService";
 import { NOME_DA_ETIQUETA_DE_SUPORTE } from "../../helpers/etiquetaDeSuporte";
 import { logger } from "../../utils/logger";
 
@@ -217,6 +218,11 @@ const SetTicketKanbanColumnService = async ({
       colunaDestino: colunaDestino ?? null
     });
   }
+
+  // A comissão da venda: entrou na coluna de fechamento com valor, congela o
+  // % e o beneficiário; saiu dela, limpa. ANTES do emit, para o card já ir
+  // com a comissão para a tela. O serviço nunca lança.
+  await RegistrarComissaoDaVendaService({ ticketId, companyId });
 
   // Atualiza Kanban e lista de atendimentos em tempo real.
   await EmitTicketUpdate(ticketId, companyId);

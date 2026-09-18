@@ -108,7 +108,10 @@ const UserModal = ({ open, onClose, userId }) => {
 		email: "",
 		password: "",
 		profile: "user",
-		allTicket: "desabled"
+		allTicket: "desabled",
+		// "" = usa o % padrão da empresa. O campo é controlado, e um null vindo
+		// do servidor faria o React reclamar de input sem valor.
+		commissionRate: ""
 	};
 
 	const { user: loggedInUser } = useContext(AuthContext);
@@ -126,7 +129,11 @@ const UserModal = ({ open, onClose, userId }) => {
 			try {
 				const { data } = await api.get(`/users/${userId}`);
 				setUser(prevState => {
-					return { ...prevState, ...data };
+					return {
+						...prevState,
+						...data,
+						commissionRate: data.commissionRate === null || data.commissionRate === undefined ? "" : String(data.commissionRate)
+					};
 				});
 				const userQueueIds = data.queues?.map(queue => queue.id);
 				setSelectedQueueIds(userQueueIds);
@@ -430,6 +437,22 @@ const UserModal = ({ open, onClose, userId }) => {
 													</Field>
 												</>
 											</FormControl>
+											{/* O % de comissão sobre as vendas deste atendente. Em branco
+											    usa o padrão da empresa (Configurações › Opções). O % que
+											    vale numa venda é FOTOGRAFADO quando ela fecha: mudar aqui
+											    não reescreve o que já foi vendido. */}
+											<Field
+												as={TextField}
+												label="Comissão sobre vendas (%)"
+												name="commissionRate"
+												type="number"
+												variant="outlined"
+												margin="dense"
+												fullWidth
+												inputProps={{ min: 0, max: 100, step: "0.01" }}
+												helperText="Em branco usa o % padrão da empresa. Vale só para vendas fechadas daqui em diante."
+												className={classes.maxWidth}
+											/>
 										</div>
 
 									)}

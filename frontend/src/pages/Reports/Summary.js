@@ -23,6 +23,7 @@ import ShoppingCartOutlinedIcon from "@material-ui/icons/ShoppingCartOutlined";
 import SwapVertOutlinedIcon from "@material-ui/icons/SwapVertOutlined";
 import ReceiptOutlinedIcon from "@material-ui/icons/ReceiptOutlined";
 import AttachMoneyOutlinedIcon from "@material-ui/icons/AttachMoneyOutlined";
+import PaymentsOutlinedIcon from "@material-ui/icons/AccountBalanceWalletOutlined";
 
 import { formatDuration } from "../../helpers/reports";
 import { rotuloDaPlataforma } from "../../helpers/origemDoLead";
@@ -268,6 +269,30 @@ const dicaDeVendas = (vendas) => {
   return "valor lançado, na coluna de fechamento do funil";
 };
 
+/**
+ * A dica do cartão de comissões: quem ganhou quanto, ou o que falta
+ * configurar. "N vendas sem % configurado" vem PRIMEIRO, porque é o caso em
+ * que o número grande está incompleto e a pessoa precisa saber antes de
+ * confiar nele.
+ */
+const dicaDeComissao = (vendas) => {
+  const sem = vendas.salesWithoutCommission || 0;
+  if (sem > 0) {
+    return `${sem} venda${sem === 1 ? "" : "s"} sem % configurado (Usuários ou Configurações)`;
+  }
+  const porPessoa = (vendas.commissionByUser || []).filter(
+    (u) => u.commission !== null && u.commission > 0
+  );
+  if (porPessoa.length === 0) {
+    return vendas.count ? "% congelado no fechamento de cada venda" : "sem venda no período";
+  }
+  const partes = porPessoa
+    .slice(0, 3)
+    .map((u) => `${u.name || "sem atendente"} ${formatMoney(u.commission)}`);
+  const resto = porPessoa.length - partes.length;
+  return partes.join(" · ") + (resto > 0 ? ` · +${resto}` : "");
+};
+
 const dicaDeMovimento = (data, total) => {
   const movimento = data.withActivity;
   if (movimento === null || movimento === undefined) {
@@ -493,6 +518,16 @@ const Summary = ({ summary }) => {
         value={formatMoney(vendas.value || 0)}
         hint="soma do valor dos cards que fecharam"
         icon={<AttachMoneyOutlinedIcon />}
+      />
+      {/* A comissão é a fotografia gravada em cada venda ao fechar (% do
+          atendente, ou o padrão da empresa) — somada aqui, nunca recalculada
+          pelo % de hoje. */}
+      <Card
+        md={3}
+        label="Valor de comissões"
+        value={formatMoney(vendas.commission || 0)}
+        hint={dicaDeComissao(vendas)}
+        icon={<PaymentsOutlinedIcon />}
       />
       <Card
         md={3}

@@ -50,7 +50,8 @@ export const store = async (req: Request, res: Response): Promise<Response> => {
     companyId: bodyCompanyId,
     queueIds,
     whatsappId,
-	allTicket
+	allTicket,
+    commissionRate
   } = req.body;
   let userCompanyId: number | null = null;
 
@@ -83,6 +84,7 @@ export const store = async (req: Request, res: Response): Promise<Response> => {
     queueIds,
     whatsappId,
 	allTicket,
+    commissionRate,
     criadoPorSuper: Boolean(requestUser?.super)
   });
 

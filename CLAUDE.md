@@ -2241,9 +2241,9 @@ coluna de fechamento"). Pedido do Fabio a partir de um print de outro CRM
   atendimento — nunca 0. Uma casa na taxa, duas no dinheiro.
 - **`TicketTags` entra por `DISTINCT`** antes do JOIN: a tabela não tem índice
   único e uma duplicata contaria a mesma venda duas vezes.
-- **Comissões ficaram de fora.** Não existe comissão no CRM — foi construída
-  e retirada antes de subir, em 2026-08-13 — e um "R$ 0" fixo seria um número
-  inventado. Se voltar, a base é só a mão de obra, congelada no fechamento.
+- **Comissões entraram no mesmo dia**, a pedido — ver a subseção logo abaixo.
+  A versão de 2026-08-13 (comissão de técnico na O.S., sobre a mão de obra)
+  continua retirada; esta é sobre a VENDA do card.
 
 Provado contra a produção antes do deploy, com a consulta real: empresa 1,
 115 atendimentos em setembro, **1 venda de R$ 10.000** (o teste do Fabio);
@@ -2251,6 +2251,63 @@ Ritech 0 vendas e **1 fora da coluna**; IBTECH 8.597 atendimentos em 24 ms.
 
 11 testes em `__tests__/vendas.spec.ts` e 3 no
 `TicketsReportService.sql.spec.ts`.
+
+### Comissão sobre a venda (2026-09-18, mesmo dia)
+
+Quinto cartão, **Valor de comissões**, ao lado dos quatro de vendas. Regras
+puras em `helpers/comissaoDaVenda.ts`; quem grava é
+`TicketServices/RegistrarComissaoDaVendaService`. Decisão do Fabio, entre as
+três opções oferecidas: **% por atendente com padrão da empresa**, e **congelar
+no fechamento**.
+
+| onde | o quê |
+|---|---|
+| `Users.commissionRate` | o % de cada atendente (campo no cadastro, só admin edita) |
+| `Settings.salesCommissionRate` | o % padrão da empresa (Configurações › Opções › COMISSÃO SOBRE VENDAS) |
+| `Tickets.commissionRate` / `commissionUserId` | a **fotografia**: o % e o beneficiário no instante em que a venda fechou |
+| `Tickets.commissionAmount` | `value × commissionRate`, refeito quando o VALOR do card é corrigido |
+
+**O que congela é o percentual, não o erro de digitação.** Mudar o % de um
+atendente amanhã não reescreve a venda de hoje (mesma régua de
+`Tickets.closeReason`); corrigir 1.000 para 10.000 no card refaz a comissão
+com o % já congelado. Trocar o dono do atendimento depois também não troca o
+beneficiário.
+
+- **É chamado dos DOIS lugares por onde um card vira venda** — a troca de
+  coluna (`SetTicketKanbanColumnService`, antes do emit, para o card já ir com
+  a comissão) e o lançamento do valor (`SetKanbanValueService`). Relê o
+  banco a cada chamada; chamar duas vezes pelo mesmo movimento é inofensivo.
+- **Card que deixa de ser venda tem os três campos limpos.** A comissão
+  descreve uma venda; sem venda não descreve nada. Voltando a fechar,
+  congela de novo com o % de então.
+- **Sem % em lugar nenhum, nada é gravado — e nada é inventado.** O
+  relatório conta essas vendas à parte ("N vendas sem % configurado"), e como
+  nada congelou, configurar o % depois alcança a venda na próxima chamada
+  (correção de valor ou movimento do card). **Não há backfill automático**:
+  venda que já fechou antes de o % existir só ganha comissão se for tocada.
+- **Zero do atendente É um percentual** e vence o padrão da empresa — é a
+  forma de dizer "este não ganha comissão". Só `null` cai no padrão.
+- **Venda sem dono entra com o % padrão e sem nome.** Medido no dia: nenhuma
+  das 6 vendas com valor tinha `userId` (o aceite pelo celular não traz
+  identidade), então "só por atendente" daria R$ 0 em todas.
+- **`commissionUserId` é SET NULL**: apagar o usuário não apaga a comissão
+  da venda — o valor continua no mês, só sem o nome. Provado no ensaio.
+- **NUNCA lança**: roda no meio do arrastar do card.
+- A repartição por beneficiário (`sales.commissionByUser`) sai no resumo e na
+  API externa; a tela mostra os três maiores na dica do cartão.
+- `percentualAceitavel` recusa fora de 0–100 no cadastro do usuário (400);
+  `undefined` não mexe no gravado, porque a tela de Perfil e a troca de foto
+  salvam pela mesma rota sem conhecer o campo. O PUT de Settings é genérico,
+  então o % padrão é validado na tela e tratado como "não configurado" se
+  chegar lixo.
+
+Schema provado contra a produção em transação revertida: as quatro colunas,
+a consulta real com a venda de R$ 10.000 a 10% (Empresa 1, 2 vendas, 1 sem
+%), e o SET NULL.
+
+32 testes: `helpers/__tests__/comissaoDaVenda.spec.ts` (11),
+`TicketServices/__tests__/RegistrarComissaoDaVendaService.spec.ts` (11) e 2
+a mais no `vendas.spec.ts`.
 
 ## Dashboard — o que mudou em 2026-07-30
 

@@ -360,7 +360,8 @@ const aggregate = async (params: TicketsReportRequest) => {
       SELECT "Ticket"."id", "Ticket"."status", "Ticket"."createdAt",
              "Ticket"."userId", "Ticket"."contactId",
              "Ticket"."closeReasonId", "Ticket"."closeReason",
-             "Ticket"."value", "Ticket"."pipelineId"
+             "Ticket"."value", "Ticket"."pipelineId",
+             "Ticket"."commissionAmount", "Ticket"."commissionUserId"
       FROM "Tickets" AS "Ticket"
       WHERE ${where}
     ),

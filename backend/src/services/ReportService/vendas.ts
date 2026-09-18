@@ -57,6 +57,8 @@ export const vendasCte = (origem: string, companyId: number): string => {
   return `vendas AS (
       SELECT f."id",
              coalesce(f."value", 0) AS "value",
+             f."commissionAmount",
+             f."commissionUserId",
              (fc."ticketId" IS NOT NULL) AS "naColunaDeFechamento"
         FROM ${origem} f
         LEFT JOIN "Pipelines" p
@@ -87,7 +89,29 @@ export const vendasSelect = (): string => `
       -- valor estimado, ou a empresa nunca configurou a coluna. Vai colado ao
       -- número de vendas, para "0 vendas" não se ler como "ninguém vendeu".
       (SELECT count(*) FROM vendas
-        WHERE NOT "naColunaDeFechamento" AND "value" > 0) AS "valueOutsideClosing"`;
+        WHERE NOT "naColunaDeFechamento" AND "value" > 0) AS "valueOutsideClosing",
+      -- A comissão é a FOTOGRAFIA gravada no card ao fechar (% e beneficiário
+      -- congelados), somada aqui — nunca recalculada pelo % atual de ninguém.
+      (SELECT coalesce(sum("commissionAmount"), 0) FROM vendas
+        WHERE "naColunaDeFechamento" AND "value" > 0) AS "commissionValue",
+      -- Venda sem comissão gravada: nem o atendente nem a empresa tinham %.
+      -- Vai à parte para o R$ 0 não se ler como "ninguém ganhou comissão".
+      (SELECT count(*) FROM vendas
+        WHERE "naColunaDeFechamento" AND "value" > 0
+          AND "commissionAmount" IS NULL) AS "salesWithoutCommission",
+      -- Por beneficiário. LEFT JOIN porque a venda sem dono (o aceite pelo
+      -- celular não traz identidade) entra com o % padrão e sem nome.
+      (SELECT coalesce(json_agg(cu ORDER BY cu.comissao DESC NULLS LAST), '[]'::json) FROM (
+        SELECT v."commissionUserId" AS id,
+               u."name",
+               count(*) AS vendas,
+               sum(v."value") AS valor,
+               sum(v."commissionAmount") AS comissao
+          FROM vendas v
+          LEFT JOIN "Users" u ON u."id" = v."commissionUserId"
+         WHERE v."naColunaDeFechamento" AND v."value" > 0
+         GROUP BY 1, 2
+      ) cu) AS "commissionByUser"`;
 
 export interface ResumoDeVendas {
   /** atendimentos que viraram venda (valor > 0 na coluna de fechamento) */
@@ -100,6 +124,18 @@ export interface ResumoDeVendas {
   conversionRate: number | null;
   /** cards com valor lançado fora da coluna de fechamento */
   valueOutsideClosing: number;
+  /** soma das comissões gravadas nas vendas, em reais */
+  commission: number;
+  /** vendas que fecharam sem % configurado (nem do atendente, nem da empresa) */
+  salesWithoutCommission: number;
+  /** a repartição por beneficiário; `id`/`name` nulos = venda sem dono */
+  commissionByUser: Array<{
+    id: number | null;
+    name: string | null;
+    sales: number;
+    value: number;
+    commission: number | null;
+  }>;
 }
 
 /** Duas casas, porque é dinheiro; `Number(null)` seria 0 e mentiria. */
@@ -136,6 +172,20 @@ export const resumirVendas = (row: any, atendimentos: number): ResumoDeVendas =>
     value,
     averageTicket: ticketMedio(value, count),
     conversionRate: taxaDeConversao(count, atendimentos),
-    valueOutsideClosing: toNumber(row?.valueOutsideClosing)
+    valueOutsideClosing: toNumber(row?.valueOutsideClosing),
+    commission: dinheiro(row?.commissionValue),
+    salesWithoutCommission: toNumber(row?.salesWithoutCommission),
+    commissionByUser: (row?.commissionByUser || []).map((u: any) => ({
+      id: u?.id === null || u?.id === undefined ? null : toNumber(u.id),
+      name: u?.name ?? null,
+      sales: toNumber(u?.vendas),
+      value: dinheiro(u?.valor),
+      // `null` quando NENHUMA venda daquela pessoa tem comissão gravada:
+      // somar nulos dá nulo no Postgres, e aqui isso é a resposta certa.
+      commission:
+        u?.comissao === null || u?.comissao === undefined
+          ? null
+          : dinheiro(u.comissao)
+    }))
   };
 };

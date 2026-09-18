@@ -48,7 +48,10 @@ describe("resumirVendas", () => {
       value: 7000,
       averageTicket: 3500,
       conversionRate: 4,
-      valueOutsideClosing: 1
+      valueOutsideClosing: 1,
+      commission: 0,
+      salesWithoutCommission: 0,
+      commissionByUser: []
     });
   });
 
@@ -67,7 +70,10 @@ describe("resumirVendas", () => {
       value: 0,
       averageTicket: null,
       conversionRate: null,
-      valueOutsideClosing: 0
+      valueOutsideClosing: 0,
+      commission: 0,
+      salesWithoutCommission: 0,
+      commissionByUser: []
     });
   });
 });
@@ -99,5 +105,36 @@ describe("o SQL", () => {
     expect(sql).toContain(`WHERE "naColunaDeFechamento" AND "value" > 0) AS "salesCount"`);
     expect(sql).toContain(`WHERE "naColunaDeFechamento" AND "value" > 0) AS "salesValue"`);
     expect(sql).toContain(`WHERE NOT "naColunaDeFechamento" AND "value" > 0) AS "valueOutsideClosing"`);
+  });
+});
+
+describe("a comissão no resumo", () => {
+  it("soma a fotografia gravada e conta as vendas sem % configurado", () => {
+    const sql = vendasSelect();
+    expect(sql).toContain(`coalesce(sum("commissionAmount"), 0)`);
+    expect(sql).toContain(`AND "commissionAmount" IS NULL) AS "salesWithoutCommission"`);
+    expect(sql).toContain(`LEFT JOIN "Users" u ON u."id" = v."commissionUserId"`);
+  });
+
+  it("resumirVendas devolve comissão, cobertura e a repartição por pessoa", () => {
+    const r = resumirVendas(
+      {
+        salesCount: "2",
+        salesValue: "13500",
+        commissionValue: "1350.00",
+        salesWithoutCommission: "0",
+        commissionByUser: [
+          { id: 7, name: "Ana", vendas: "1", valor: "10000", comissao: "1000" },
+          { id: null, name: null, vendas: "1", valor: "3500", comissao: null }
+        ]
+      },
+      10
+    );
+    expect(r.commission).toBe(1350);
+    expect(r.salesWithoutCommission).toBe(0);
+    expect(r.commissionByUser).toEqual([
+      { id: 7, name: "Ana", sales: 1, value: 10000, commission: 1000 },
+      { id: null, name: null, sales: 1, value: 3500, commission: null }
+    ]);
   });
 });

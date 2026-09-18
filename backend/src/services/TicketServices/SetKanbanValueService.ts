@@ -5,6 +5,7 @@ import Tag from "../../models/Tag";
 import SetTicketKanbanColumnService from "./SetTicketKanbanColumnService";
 import RunEnterAutomationsService from "../KanbanAutomationServices/RunEnterAutomationsService";
 import { getClosedTagId } from "../../helpers/KanbanClosedColumn";
+import RegistrarComissaoDaVendaService from "./RegistrarComissaoDaVendaService";
 
 interface Request {
   ticketId: number | string;
@@ -45,6 +46,12 @@ const SetKanbanValueService = async ({
   const novo = isNaN(parsed) ? 0 : parsed;
 
   await ticket.update({ value: novo });
+
+  // Valor corrigido num card que já é venda refaz a comissão (o % fica, o
+  // valor acompanha); valor zerado a desfaz. Se o card ainda vai ser movido
+  // para a coluna de fechamento logo abaixo, a troca de coluna chama de novo —
+  // e a segunda chamada não faz nada de diferente.
+  await RegistrarComissaoDaVendaService({ ticketId: ticket.id, companyId });
 
   if (novo <= 0 || anterior > 0) {
     return { ticket, movedToColumn: null };

@@ -168,6 +168,16 @@ const CardDetailsModal = ({ open, onClose, ticket, onChanged, onOpenTicket, onCh
         <Row label="Valor">
           <b style={{ color: "#159F5B" }}>{formatBRL(t.value)}</b>
         </Row>
+        {/* Só aparece quando a venda fechou com % gravado: nulo é "sem
+            comissão configurada", e uma linha "R$ 0,00" afirmaria outra coisa. */}
+        {t.commissionAmount !== null && t.commissionAmount !== undefined && (
+          <Row label="Comissão">
+            {formatBRL(t.commissionAmount)}
+            {t.commissionRate !== null && t.commissionRate !== undefined
+              ? ` (${String(t.commissionRate).replace(".", ",")}%)`
+              : ""}
+          </Row>
+        )}
         <Row label="Responsável">{t.user?.name || "Sem responsável"}</Row>
         <Row label="Fila">{t.queue?.name || "—"}</Row>
         <Row label="Canal">

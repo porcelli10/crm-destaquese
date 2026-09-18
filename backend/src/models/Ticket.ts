@@ -67,6 +67,21 @@ class Ticket extends Model<Ticket> {
   value: number;
 
   /**
+   * Comissão sobre a venda — a fotografia tirada quando o card fecha com
+   * valor (`RegistrarComissaoDaVendaService`). O % e o beneficiário congelam;
+   * o valor acompanha a correção do `value`. Nulos = sem comissão
+   * configurada, que não é o mesmo que R$ 0.
+   */
+  @Column(DataType.DECIMAL(5, 2))
+  commissionRate: number | null;
+
+  @Column(DataType.DECIMAL(12, 2))
+  commissionAmount: number | null;
+
+  @Column
+  commissionUserId: number | null;
+
+  /**
    * Em qual funil do Kanban este card está.
    *
    * NULO quer dizer "o funil PADRÃO da empresa", nunca "nenhum" — é o que faz

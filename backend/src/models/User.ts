@@ -39,6 +39,10 @@ class User extends Model<User> {
   @Column
   allTicket: string;
 
+  /** % de comissão sobre as vendas deste atendente; nulo = usa o da empresa */
+  @Column(DataType.DECIMAL(5, 2))
+  commissionRate: number | null;
+
   @Column(DataType.VIRTUAL)
   password: string;
 

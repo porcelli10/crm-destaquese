@@ -492,7 +492,10 @@ describe("as vendas", () => {
       value: 7000,
       averageTicket: 3500,
       conversionRate: 5,
-      valueOutsideClosing: 1
+      valueOutsideClosing: 1,
+      commission: 0,
+      salesWithoutCommission: 0,
+      commissionByUser: []
     });
   });
 });

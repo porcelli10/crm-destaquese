@@ -17,6 +17,7 @@ const ShowUserService = async (
       "super",
       "tokenVersion",
       "whatsappId",
+      "commissionRate",
       "allTicket",
       "profilePicUrl"
     ],

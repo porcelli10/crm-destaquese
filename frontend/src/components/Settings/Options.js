@@ -107,6 +107,11 @@ export default function Options(props) {
   const [despausarHoras, setDespausarHoras] = useState("3");
   const [loadingDespausarHoras, setLoadingDespausarHoras] = useState(false);
   const [erroDespausarHoras, setErroDespausarHoras] = useState("");
+  // % padrão de comissão sobre vendas — vale para quem não tem % próprio no
+  // cadastro. Em branco = sem comissão (o relatório conta essas vendas à parte).
+  const [comissaoPadrao, setComissaoPadrao] = useState("");
+  const [loadingComissaoPadrao, setLoadingComissaoPadrao] = useState(false);
+  const [erroComissaoPadrao, setErroComissaoPadrao] = useState("");
   /*
    * Atendimento com VENDEDOR atribuído fica como está, com o agente pausado.
    * Ausente = desligado, senão um deploy mudaria o que o job já faz nas
@@ -160,6 +165,11 @@ export default function Options(props) {
       );
       if (despausarHoras && despausarHoras.value) {
         setDespausarHoras(despausarHoras.value);
+      }
+
+      const comissao = settings.find((s) => s.key === "salesCommissionRate");
+      if (comissao && comissao.value !== undefined && comissao.value !== null) {
+        setComissaoPadrao(String(comissao.value));
       }
 
       const despausarPreserva = settings.find(
@@ -287,8 +297,69 @@ export default function Options(props) {
     setLoadingDespausarHoras(false);
   }
 
+  /*
+   * O % vai como texto e o servidor não o valida na gravação (o PUT de
+   * Settings é genérico): quem valida ao LER é o helper comissaoDaVenda, que
+   * trata lixo como "não configurado". Recusar aqui evita gravar um valor que
+   * o servidor vai ignorar em silêncio.
+   */
+  async function handleChangeComissaoPadrao() {
+    const bruto = String(comissaoPadrao).trim().replace(",", ".");
+    const pct = bruto === "" ? null : Number(bruto);
+
+    if (pct !== null && (!Number.isFinite(pct) || pct < 0 || pct > 100)) {
+      setErroComissaoPadrao("Informe um percentual entre 0 e 100, ou deixe em branco.");
+      return;
+    }
+
+    setErroComissaoPadrao("");
+    setLoadingComissaoPadrao(true);
+    await update({
+      key: "salesCommissionRate",
+      value: pct === null ? "" : String(Math.round(pct * 100) / 100),
+    });
+    toast.success(i18n.t("settings.options.toasts.success"));
+    setLoadingComissaoPadrao(false);
+  }
+
   return (
     <>
+      {/*-----------------COMISSÃO SOBRE VENDAS-----------------*/}
+      <Grid spacing={3} container style={{ marginBottom: 10 }}>
+        <Tabs
+          indicatorColor="primary"
+          textColor="primary"
+          scrollButtons="on"
+          variant="scrollable"
+          className={classes.tab}
+        >
+          <Tab label="COMISSÃO SOBRE VENDAS" />
+        </Tabs>
+        <Grid xs={12} sm={6} md={4} item>
+          <FormControl className={classes.selectContainer}>
+            <TextField
+              id="comissao-padrao"
+              label="Comissão padrão sobre vendas (%)"
+              type="number"
+              value={comissaoPadrao}
+              error={!!erroComissaoPadrao}
+              inputProps={{ min: 0, max: 100, step: "0.01" }}
+              onChange={(e) => {
+                setComissaoPadrao(e.target.value);
+                setErroComissaoPadrao("");
+              }}
+              onBlur={handleChangeComissaoPadrao}
+            />
+            <FormHelperText error={!!erroComissaoPadrao}>
+              {erroComissaoPadrao ||
+                (loadingComissaoPadrao
+                  ? i18n.t("settings.options.updating")
+                  : "Vale para o atendente sem % próprio no cadastro (Usuários). A venda fecha quando o card entra na coluna de fechamento com valor; o % é congelado nesse instante.")}
+            </FormHelperText>
+          </FormControl>
+        </Grid>
+      </Grid>
+
       {/*-----------------ATRIBUIÇÃO DE ATENDIMENTO-----------------*/}
       <Grid spacing={3} container style={{ marginBottom: 10 }}>
         <Tabs

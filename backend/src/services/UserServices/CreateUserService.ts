@@ -1,6 +1,7 @@
 import * as Yup from "yup";
 
 import AppError from "../../errors/AppError";
+import { percentualAceitavel, percentualValido } from "../../helpers/comissaoDaVenda";
 import { nasceSuperAdmin } from "../../helpers/empresaDaPlataforma";
 import { SerializeUser } from "../../helpers/SerializeUser";
 import User from "../../models/User";
@@ -14,6 +15,7 @@ interface Request {
   profile?: string;
   whatsappId?: number;
   allTicket?:string;
+  commissionRate?: number | string | null;
   /**
    * Quem está criando já é super-admin? Decide, junto da empresa, se o novo
    * usuário nasce super — ver `helpers/empresaDaPlataforma`. Ausente vale
@@ -38,8 +40,13 @@ const CreateUserService = async ({
   profile = "admin",
   whatsappId,
   allTicket,
+  commissionRate,
   criadoPorSuper = false
 }: Request): Promise<Response> => {
+  if (!percentualAceitavel(commissionRate)) {
+    throw new AppError("A comissão deve ser um percentual entre 0 e 100.", 400);
+  }
+
   /*
    * O teto de usuários por plano saiu em 2026-08-17, com a aposentadoria do
    * controle de assinatura dentro do CRM. Ele lia `company.plan.users` — e a
@@ -86,7 +93,8 @@ const CreateUserService = async ({
        */
       super: nasceSuperAdmin(companyId, criadoPorSuper),
       whatsappId: whatsappId || null,
-	  allTicket
+	  allTicket,
+      commissionRate: percentualValido(commissionRate)
     },
     { include: ["queues", "company"] }
   );
