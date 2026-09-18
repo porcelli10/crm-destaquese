@@ -5213,6 +5213,56 @@ anterior a isto.
 24 testes: 13 em `helpers/__tests__/horarioDeExpediente.spec.ts` e 11 em
 `KanbanAutomationServices/__tests__/AdiarParaExpedienteService.spec.ts`.
 
+## Kanban — "Execução recorrente": todo sábado às 9h, nos cards da coluna (2026-09-18)
+
+Pergunta do Fabio: *"como funciona a repetição? gostaria de uma automação que
+enviasse um template todo sábado; esse tempo precisa ser ajustável"*. A
+resposta honesta era **não existia**: "Execução recorrente" e "Tempo
+Recorrente na Coluna" eram "(em breve)", e o que há por tempo — "Tempo na
+Coluna" / "Sem interação" — roda **uma vez** por período parado, não num
+calendário.
+
+O gatilho **Execução recorrente** passou a existir: **dias da semana
+marcáveis + horário**. Nos dias e na hora marcados, a automação roda em
+**todos os cards que estão na coluna naquele momento** — o mesmo núcleo do
+retroativo (`executarNosCardsDaColuna`, extraído para os dois): só
+`open`/`pending`, teto de 500, em série, registro por card com o gatilho
+`recurring` na gaveta, e o "Respeitar horário de expediente" valendo por
+cima.
+
+- Régua pura: `KanbanAutomationServices/recorrencia.ts` (`estaNaHora`,
+  `recorrenciaValida`). O gatilho gravado é
+  `{ type: "recurring", weekdays: ["saturday"], time: "09:00" }` — os dias
+  no mesmo vocabulário do `weekdayEn` do expediente.
+- Monitor: `RunRecurringAutomationsService`, job `VerifyRecurring` do
+  `kanbanAutomationMonitor`, cron `*/5 * * * *`.
+
+### A janela é a passada do monitor, e é por isso que não há marcador
+
+"É agora" é `(agora − 5 min, agora]`, no fuso do Brasil. O horário
+configurado cai em **uma** passada e só nela: não há "já rodou hoje" para
+guardar — um marcador em `settings` seria apagado pelo builder no próximo
+Salvar (ele grava `settings` inteiro), e uma coluna nova exigiria migration
+para guardar o que a janela já garante. **O cron e
+`INTERVALO_DO_MONITOR_MIN` andam juntos**: mudar um sem o outro faz horários
+caírem em duas passadas ou em nenhuma. A janela que cruza a meia-noite
+(23:58 → 00:02) confere os dois dias.
+
+- **Card que entra na coluna depois do horário só entra na próxima vez.** É
+  o que "todo sábado às 9h" quer dizer; a tela escreve isso.
+- **Dia e hora são os do Brasil** — o container roda em UTC, e 23h de sexta
+  no Brasil já é sábado no relógio do processo. Tem teste nesse instante.
+- **Sem dia ou sem horário o builder recusa salvar**: o erro tem de aparecer
+  na tela, não num cron mudo.
+- `acoesParaEvento`: `recurring` e `idle` usam a lista inteira de ações (a
+  automação foi escolhida pelo gatilho, não há o que filtrar); `retroactive`
+  usa as de entrada.
+
+"Tempo Recorrente na Coluna" e "Mensagem Recebida" continuam "(em breve)".
+
+18 testes: 14 em `__tests__/recorrencia.spec.ts` e 4 em
+`RunRecurringAutomationsService.spec.ts`.
+
 ## Execuções de automação: o raio na coluna (2026-08-31)
 
 Um raio no cabeçalho de cada coluna do Kanban que tem automação, com a dica

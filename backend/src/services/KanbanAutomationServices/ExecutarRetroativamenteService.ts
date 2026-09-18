@@ -169,6 +169,80 @@ export interface ResultadoRetroativo extends AlcanceRetroativo {
  * Nunca lança depois de começar: uma falha num card é registrada pela
  * execução dele, e os outros seguem.
  */
+/**
+ * Roda uma lista de ações nos cards que estão HOJE na coluna da automação —
+ * o núcleo comum do retroativo e da execução recorrente. Quem chama diz qual
+ * `event` fica registrado; a régua de quem entra (`cardsDaColuna`), o teto, a
+ * série, o adiamento para o expediente e o executor são os mesmos.
+ */
+export const executarNosCardsDaColuna = async ({
+  auto,
+  actions,
+  companyId,
+  event,
+  actionUserId = null
+}: {
+  auto: KanbanAutomation;
+  actions: any[];
+  companyId: number;
+  event: string;
+  actionUserId?: number | null;
+}): Promise<ResultadoRetroativo> => {
+  const { ids, encerrados } = await cardsDaColuna(
+    companyId,
+    auto.tagId ?? null,
+    (auto as any).pipelineId ?? null
+  );
+  const alvo = ids.slice(0, TETO_RETROATIVO);
+
+  logger.info(
+    `[KanbanAutomation] ${event}: automação ${auto.id} ("${auto.name}") em ${alvo.length} cards (empresa ${companyId}, ${encerrados} encerrados de fora)`
+  );
+
+  let executados = 0;
+  for (const ticketId of alvo) {
+    try {
+      // Fora do expediente (se a automação pede para respeitá-lo), o card vai
+      // para a fila e conta como executado: a execução VAI acontecer, na
+      // abertura — ver AdiarParaExpedienteService.
+      // eslint-disable-next-line no-await-in-loop
+      if (
+        await adiarParaExpediente({
+          auto,
+          ticketId,
+          companyId,
+          event,
+          actionUserId
+        })
+      ) {
+        executados += 1;
+        continue;
+      }
+      // eslint-disable-next-line no-await-in-loop
+      await ExecuteAutomationActionsService(actions, ticketId, companyId, {
+        automacao: auto.name,
+        coluna: (auto as any).tag?.name ?? null,
+        actionUserId,
+        automationId: auto.id,
+        tagId: auto.tagId ?? null,
+        event
+      });
+      executados += 1;
+    } catch (err: any) {
+      logger.error(
+        `[KanbanAutomation] ${event}: automação ${auto.id} falhou no ticket ${ticketId}: ${err?.message || err}`
+      );
+    }
+  }
+
+  return {
+    elegiveis: alvo.length,
+    encerrados,
+    acimaDoTeto: Math.max(0, ids.length - TETO_RETROATIVO),
+    executados
+  };
+};
+
 const ExecutarRetroativamenteService = async ({
   automationId,
   companyId,
@@ -185,59 +259,13 @@ const ExecutarRetroativamenteService = async ({
     throw new AppError("ERR_AUTOMATION_NOT_ON_ENTER", 400);
   }
 
-  const { ids, encerrados } = await cardsDaColuna(
+  return executarNosCardsDaColuna({
+    auto,
+    actions,
     companyId,
-    auto.tagId ?? null,
-    (auto as any).pipelineId ?? null
-  );
-  const alvo = ids.slice(0, TETO_RETROATIVO);
-
-  logger.info(
-    `[KanbanAutomation] retroativo: automação ${auto.id} ("${auto.name}") em ${alvo.length} cards (empresa ${companyId}, ${encerrados} encerrados de fora)`
-  );
-
-  let executados = 0;
-  for (const ticketId of alvo) {
-    try {
-      // Fora do expediente (se a automação pede para respeitá-lo), o card vai
-      // para a fila e conta como executado: a execução VAI acontecer, na
-      // abertura — ver AdiarParaExpedienteService.
-      // eslint-disable-next-line no-await-in-loop
-      if (
-        await adiarParaExpediente({
-          auto,
-          ticketId,
-          companyId,
-          event: EVENTO_RETROATIVO,
-          actionUserId
-        })
-      ) {
-        executados += 1;
-        continue;
-      }
-      // eslint-disable-next-line no-await-in-loop
-      await ExecuteAutomationActionsService(actions, ticketId, companyId, {
-        automacao: auto.name,
-        coluna: (auto as any).tag?.name ?? null,
-        actionUserId,
-        automationId: auto.id,
-        tagId: auto.tagId ?? null,
-        event: EVENTO_RETROATIVO
-      });
-      executados += 1;
-    } catch (err: any) {
-      logger.error(
-        `[KanbanAutomation] retroativo: automação ${auto.id} falhou no ticket ${ticketId}: ${err?.message || err}`
-      );
-    }
-  }
-
-  return {
-    elegiveis: alvo.length,
-    encerrados,
-    acimaDoTeto: Math.max(0, ids.length - TETO_RETROATIVO),
-    executados
-  };
+    event: EVENTO_RETROATIVO,
+    actionUserId
+  });
 };
 
 export default ExecutarRetroativamenteService;

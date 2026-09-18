@@ -73,8 +73,8 @@ export const gatilhoDasAcoes = (event: string): string =>
 
 /**
  * As ações a rodar para um evento QUALQUER, inclusive os que não são gatilho
- * de coluna: o retroativo usa as de entrada, e o "idle" (automação por tempo)
- * usa a lista inteira — o `RunIdleAutomationsService` não filtra por gatilho,
+ * de coluna: o retroativo usa as de entrada, e o "idle" (automação por tempo) e o
+ * "recurring" usam a lista inteira — o `RunIdleAutomationsService` não filtra por gatilho,
  * ele já escolheu a automação pelo `idle_column`/`no_interaction`. É o que a
  * execução ADIADA chama, porque ela recebe o evento de quem adiou.
  */
@@ -82,7 +82,7 @@ export const acoesParaEvento = (
   auto: KanbanAutomation,
   event: string
 ): any[] => {
-  if (event === "idle") {
+  if (event === "idle" || event === "recurring") {
     const actions = parseJson(auto.actions);
     return Array.isArray(actions) ? actions : [];
   }

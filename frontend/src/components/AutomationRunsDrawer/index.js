@@ -66,6 +66,7 @@ const GATILHOS = {
   on_leave: "saída do card",
   idle: "tempo na coluna",
   retroactive: "execução nos cards já na coluna",
+  recurring: "execução recorrente",
 };
 
 const useStyles = makeStyles((theme) => ({

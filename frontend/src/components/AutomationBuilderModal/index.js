@@ -31,7 +31,7 @@ const TRIGGER_TYPES = [
   { value: "on_enter", label: "Entrada no Card" },
   { value: "on_leave", label: "Saída do Card" },
   { value: "idle_column", label: "Tempo na Coluna" },
-  { value: "recurring", label: "Execução recorrente", soon: true },
+  { value: "recurring", label: "Execução recorrente (dias da semana + horário)" },
   { value: "recurring_column", label: "Tempo Recorrente na Coluna", soon: true },
   { value: "message_received", label: "Mensagem Recebida", soon: true },
   { value: "no_interaction", label: "Sem Interação" },
@@ -54,6 +54,18 @@ const ACTION_TYPES = [
   { value: "delay", label: "Aguardar (Delay)" },
   { value: "meta_audience", label: "Enviar para público da Meta" },
   { value: "funnel", label: "Enviar funil de mensagens" },
+];
+
+// Os nomes em inglês são os mesmos de `weekdayEn` do horário de expediente:
+// o backend lê os dois com o mesmo vocabulário.
+const DIAS_DA_SEMANA = [
+  { value: "monday", label: "Seg" },
+  { value: "tuesday", label: "Ter" },
+  { value: "wednesday", label: "Qua" },
+  { value: "thursday", label: "Qui" },
+  { value: "friday", label: "Sex" },
+  { value: "saturday", label: "Sáb" },
+  { value: "sunday", label: "Dom" },
 ];
 
 const isTimeTrigger = (t) =>
@@ -252,6 +264,19 @@ const AutomationBuilderModal = ({
     ) {
       toast.warn(
         "Escolha o motivo da finalização: esta empresa exige motivo ao finalizar."
+      );
+      return;
+    }
+    // Recorrente sem dia ou sem horário nunca dispararia — e o erro apareceria
+    // num cron mudo, não na tela.
+    const recorrenteIncompleto = triggers.find(
+      (t) =>
+        t.type === "recurring" &&
+        (!(t.weekdays || []).length || !/^\d{1,2}:\d{2}$/.test(t.time || ""))
+    );
+    if (recorrenteIncompleto) {
+      toast.warn(
+        "Execução recorrente: marque ao menos um dia da semana e o horário."
       );
       return;
     }
@@ -920,6 +945,55 @@ const AutomationBuilderModal = ({
                 variant="outlined"
                 margin="dense"
               />
+            )}
+            {/*
+              Execução recorrente: nos dias marcados, no horário, a automação
+              roda em TODOS os cards que estão na coluna naquele momento (só
+              os em andamento, teto de 500). "Todo sábado às 9h" é marcar
+              sábado e 09:00. O monitor passa a cada 5 min, e o horário cai
+              numa passada só — ver recorrencia.ts no backend.
+            */}
+            {t.type === "recurring" && (
+              <div style={{ marginTop: 6 }}>
+                <FormGroup row>
+                  {DIAS_DA_SEMANA.map((d) => (
+                    <FormControlLabel
+                      key={d.value}
+                      control={
+                        <Checkbox
+                          size="small"
+                          color="primary"
+                          checked={(t.weekdays || []).includes(d.value)}
+                          onChange={(e) => {
+                            const atuais = t.weekdays || [];
+                            updateTrigger(i, {
+                              weekdays: e.target.checked
+                                ? [...atuais, d.value]
+                                : atuais.filter((x) => x !== d.value),
+                            });
+                          }}
+                        />
+                      }
+                      label={d.label}
+                    />
+                  ))}
+                </FormGroup>
+                <TextField
+                  label="Horário"
+                  type="time"
+                  value={t.time || ""}
+                  onChange={(e) => updateTrigger(i, { time: e.target.value })}
+                  variant="outlined"
+                  margin="dense"
+                  InputLabelProps={{ shrink: true }}
+                  inputProps={{ step: 300 }}
+                />
+                <Typography variant="caption" color="textSecondary" component="div">
+                  Nos dias marcados, neste horário, a automação roda em todos os
+                  cards em andamento que estiverem nesta coluna. Card que
+                  entrar depois do horário só entra na próxima vez.
+                </Typography>
+              </div>
             )}
           </Paper>
         ))}

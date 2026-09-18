@@ -19,6 +19,8 @@ import CampaignChannel from "./models/CampaignChannel";
 import funilQueue from "./libs/funilQueue";
 import DispararPassoDoFunilService from "./services/MessageFunnelServices/DispararPassoDoFunilService";
 import automacaoAdiadaQueue from "./libs/automacaoAdiadaQueue";
+import RunRecurringAutomationsService from "./services/KanbanAutomationServices/RunRecurringAutomationsService";
+import { INTERVALO_DO_MONITOR_MIN } from "./services/KanbanAutomationServices/recorrencia";
 import ExecutarAutomacaoAdiadaService, {
   JOB_ADIADO
 } from "./services/KanbanAutomationServices/AdiarParaExpedienteService";
@@ -1646,6 +1648,18 @@ async function handlePassoDoFunil(job) {
   }
 }
 
+// "Execução recorrente": a cada passada, as automações cuja hora chegou rodam
+// nos cards que estão na coluna. A janela de "é agora" é o intervalo da
+// passada (ver `recorrencia.estaNaHora`): mudar o cron sem mudar a constante
+// faria horários caírem em duas passadas, ou em nenhuma.
+async function handleKanbanRecurringAutomations() {
+  try {
+    await RunRecurringAutomationsService();
+  } catch (e: any) {
+    logger.error(`KanbanAutomationMonitor (recorrente) error: ${e?.message || e}`);
+  }
+}
+
 // Automação de coluna adiada para o expediente ("Respeitar horário de
 // expediente" no builder). O serviço não lança; isto é a rede de segurança.
 async function handleAutomacaoAdiada(job) {
@@ -1671,6 +1685,8 @@ export async function startQueueProcess() {
 
 
   kanbanAutomationMonitor.process("VerifyIdle", handleKanbanIdleAutomations);
+
+  kanbanAutomationMonitor.process("VerifyRecurring", handleKanbanRecurringAutomations);
 
   instagramTokenMonitor.process("RefreshTokens", handleInstagramTokenRefresh);
 
@@ -1773,6 +1789,20 @@ export async function startQueueProcess() {
     {},
     {
       repeat: { cron: "*/30 * * * *", key: "verify-kanban-idle" },
+      removeOnComplete: true
+    }
+  );
+
+  // "Execução recorrente" (dias da semana + horário): a cada 5 minutos, que é
+  // a janela que `estaNaHora` confere. O cron e a constante andam juntos.
+  kanbanAutomationMonitor.add(
+    "VerifyRecurring",
+    {},
+    {
+      repeat: {
+        cron: `*/${INTERVALO_DO_MONITOR_MIN} * * * *`,
+        key: "verify-kanban-recurring"
+      },
       removeOnComplete: true
     }
   );

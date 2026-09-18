@@ -135,3 +135,18 @@ export const proximaAbertura = (
   }
   return null;
 };
+
+/**
+ * O instante em partes LOCAIS (Brasil): dia da semana (0 = domingo) e minutos
+ * desde a meia-noite. Exportado para quem precisa da mesma leitura de fuso —
+ * a execução recorrente das automações usa exatamente esta.
+ */
+export const partesLocais = (
+  instante: number
+): { dia: number; minutosDoDia: number } => {
+  const { dia, minutosDoDia } = local(instante);
+  return { dia, minutosDoDia };
+};
+
+/** "09:30" → minutos desde a meia-noite; inválido → null. */
+export const minutosDoHorario = minutos;
