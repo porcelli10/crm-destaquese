@@ -13,6 +13,7 @@ import { intersection } from "lodash";
 import Whatsapp from "../../models/Whatsapp";
 import Schedule from "../../models/Schedule";
 import TicketCustomField from "../../models/TicketCustomField";
+import TicketNote from "../../models/TicketNote";
 import TicketReferral from "../../models/TicketReferral";
 import TicketOrigin from "../../models/TicketOrigin";
 import resumoDoAnuncio from "../../helpers/resumoDoAnuncio";
@@ -398,6 +399,51 @@ const ListTicketsServiceKanban = async ({
 
     tickets.forEach(t =>
       t.setDataValue("customFields" as any, cfByTicket[t.id] || [])
+    );
+
+    /*
+     * As notas do atendimento, para o card: a MAIS RECENTE e quantas há. É o
+     * histórico das tentativas de contato ("liguei, caixa postal; pediu
+     * retorno amanhã") — e é a última que responde "em que pé está". As
+     * outras ficam no modal de detalhes.
+     *
+     * Mesmo caminho dos campos personalizados: um `findAll` pelos ids e
+     * `setDataValue`. Só `ticketId`, texto, data e o nome de quem escreveu —
+     * a nota vai cortada no card, então nada aqui pesa.
+     */
+    const notas = await TicketNote.findAll({
+      where: { ticketId: { [Op.in]: ticketIds } },
+      attributes: ["id", "ticketId", "note", "createdAt"],
+      include: [{ model: User, as: "user", attributes: ["id", "name"] }],
+      order: [["createdAt", "DESC"]]
+    });
+
+    const notasPorTicket: Record<
+      number,
+      { total: number; ultima: any | null }
+    > = {};
+    for (const n of notas) {
+      const atual = notasPorTicket[n.ticketId];
+      if (atual) {
+        atual.total += 1;
+        continue;
+      }
+      notasPorTicket[n.ticketId] = {
+        total: 1,
+        ultima: {
+          id: n.id,
+          note: n.note,
+          createdAt: n.createdAt,
+          userName: (n as any).user?.name ?? null
+        }
+      };
+    }
+
+    tickets.forEach(t =>
+      t.setDataValue(
+        "notas" as any,
+        notasPorTicket[t.id] || { total: 0, ultima: null }
+      )
     );
 
     /*

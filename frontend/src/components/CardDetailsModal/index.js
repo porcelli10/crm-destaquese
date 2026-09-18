@@ -30,6 +30,7 @@ import {
 } from "../../helpers/contatoCompartilhado";
 import { previaDaLocalizacao } from "../../helpers/localizacaoDaMensagem";
 import TicketStageSelect from "../TicketStageSelect";
+import TicketNotes from "../TicketNotes";
 
 const CHANNEL_LABEL = {
   iasolution: "iaSolution",
@@ -198,6 +199,23 @@ const CardDetailsModal = ({ open, onClose, ticket, onChanged, onOpenTicket, onCh
             }}
           />
         </Row>
+
+        <Divider style={{ margin: "14px 0" }} />
+
+        {/*
+          As notas vêm ANTES da origem e dos campos personalizados: é o que o
+          cliente pediu para o card — o campo para anotar a tentativa de
+          contato e o histórico das anteriores. Mesmas notas da conversa
+          (gaveta do contato); `notify()` faz o quadro recarregar, e o card
+          passa a mostrar a nota mais recente.
+        */}
+        <Typography variant="subtitle2" gutterBottom>
+          Notas
+        </Typography>
+        <TicketNotes ticketId={ticketId} onChanged={notify} />
+
+        <Divider style={{ margin: "14px 0" }} />
+
         {/* A linha aparece SEMPRE, inclusive quando não há o que enviar: o
             silêncio fazia parecer defeito quando o atendimento simplesmente
             não tinha vindo de anúncio. */}

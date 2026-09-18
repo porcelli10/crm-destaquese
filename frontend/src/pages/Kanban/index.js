@@ -21,6 +21,7 @@ import OfflineBoltOutlinedIcon from "@material-ui/icons/OfflineBoltOutlined";
 import AutomationRunsDrawer from "../../components/AutomationRunsDrawer";
 import { toast } from "react-toastify";
 import PhoneOutlinedIcon from "@material-ui/icons/PhoneOutlined";
+import NotesOutlinedIcon from "@material-ui/icons/NotesOutlined";
 import { i18n } from "../../translate/i18n";
 import { useHistory } from "react-router-dom";
 
@@ -74,6 +75,7 @@ const CARD_FIELDS = [
   { key: "ad", label: "Origem do lead" },
   { key: "tags", label: "Tags + canal" },
   { key: "customFields", label: "Campos personalizados" },
+  { key: "notes", label: "Última nota" },
   { key: "lastMessage", label: "Última mensagem" },
 ];
 
@@ -88,6 +90,11 @@ const DEFAULT_CARD_FIELDS = {
   ad: true,
   tags: true,
   customFields: true,
+  // A nota mais recente do atendimento ("liguei, caixa postal"). Nasce
+  // LIGADA: é o que o cliente pediu para ver no card, e a linha só existe nos
+  // cards que têm nota — o `{...DEFAULT, ...salvo}` faz a chave nova valer
+  // mesmo em empresa que já gravou as preferências antes dela existir.
+  notes: true,
   lastMessage: false,
 };
 
@@ -1534,6 +1541,46 @@ const Kanban = () => {
                 )}
               </div>
             )}
+
+          {/*
+            A nota mais recente do atendimento — o "em que pé está" das
+            tentativas de contato, à vista sem abrir o card. Uma linha, cortada
+            em 80; o histórico inteiro está em Detalhes › Notas. Vem do servidor
+            (`ticket.notas`, uma consulta em lote no ListTicketsServiceKanban).
+          */}
+          {cardFields.notes && ticket.notas?.ultima && (
+            <div
+              style={{
+                marginTop: 6,
+                paddingTop: 6,
+                borderTop: `1px dashed ${tom.linha}`,
+                display: "flex",
+                gap: 4,
+                alignItems: "flex-start",
+                color: tom.fraco,
+              }}
+              title={`${ticket.notas.ultima.userName || "Nota"}: ${ticket.notas.ultima.note}`}
+            >
+              <NotesOutlinedIcon style={{ fontSize: 14, marginTop: 1, flexShrink: 0 }} />
+              <span
+                style={{
+                  overflow: "hidden",
+                  textOverflow: "ellipsis",
+                  whiteSpace: "nowrap",
+                  minWidth: 0,
+                }}
+              >
+                {ticket.notas.ultima.note.length > 80
+                  ? `${ticket.notas.ultima.note.slice(0, 80)}…`
+                  : ticket.notas.ultima.note}
+              </span>
+              {ticket.notas.total > 1 && (
+                <span style={{ color: tom.destaque, fontSize: "0.72rem", flexShrink: 0 }}>
+                  +{ticket.notas.total - 1}
+                </span>
+              )}
+            </div>
+          )}
 
           {cardFields.lastMessage && ticket.lastMessage && (
             <div style={{ marginTop: 6, color: tom.fraco, fontStyle: "italic" }}>

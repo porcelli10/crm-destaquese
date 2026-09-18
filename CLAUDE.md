@@ -5111,6 +5111,49 @@ execução com o `funnelName` guardado (SET NULL).
 
 ---
 
+## Kanban — notas dentro do card (2026-09-18)
+
+Pedido de um cliente, via Fabio: *"um campo de anotações dentro do card, com
+um campo para escrever e um histórico das notas já registradas"* — as
+tentativas de contato ("liguei 14h, caixa postal; pediu retorno amanhã").
+
+- **Detalhes › Notas** no modal do card (`components/TicketNotes`, montado
+  no `CardDetailsModal` logo abaixo do resumo): campo de texto (Ctrl+Enter
+  salva), botão Salvar e o histórico com autor, data e lixeira.
+- **A nota mais recente aparece no card**, cortada em 80, com `+N` quando há
+  mais — chave `notes` em "Configurações do pipeline", nasce ligada; a linha
+  só existe nos cards que têm nota.
+
+### São as MESMAS notas da conversa
+
+A tabela é `TicketNotes` — as "Observações" da gaveta do contato, que existem
+desde o atendechat (36 na base em 2026-09-18). Uma tabela nova seria um
+segundo histórico que ninguém consulta junto: a anotação feita no quadro tem
+de aparecer na conversa, e vice-versa.
+
+O que mudou no caminho antigo, e não é detalhe:
+
+- **`GET /ticket-notes/list` NÃO escopava por empresa.** Qualquer usuário
+  logado de qualquer cliente do CRM lia as observações de um atendimento
+  alheio trocando dois números na query. Passou a exigir `ticketId` e a
+  escopar pelo JOIN com o ticket (`companyId` do token); `contactId` virou
+  opcional — o card só tem o ticket em mãos.
+- **`POST /ticket-notes` procura o ticket NA EMPRESA e tira o contato dele**,
+  nunca do corpo: um `ticketId` de outro cliente penduraria uma nota num
+  atendimento que não é desta empresa. Devolve a nota **com o autor**, para
+  a tela acrescentar à lista sem recarregar.
+- **Quem escreveu apaga a própria nota; admin apaga qualquer uma.** Era só
+  admin — no card isso vira um atendente sem como corrigir o que acabou de
+  errar. Sem edição: nota é registro de quem a fez, na hora em que fez.
+- **`TicketNotes.note` era `VARCHAR(255)`** e virou TEXT (migration
+  `20260918150000`): anotação de ligação passa de 255 com facilidade, e o
+  estouro seria um 500 na cara de quem acabou de digitar. Mesma decisão de
+  `Contacts.profilePicUrl`.
+- No `ListTicketsServiceKanban`, `ticket.notas = { total, ultima }` vem de
+  uma consulta em lote pelos ids da página, como os campos personalizados.
+
+8 testes em `controllers/__tests__/TicketNoteController.notasDoCard.spec.ts`.
+
 ## Kanban — executar a automação nos cards que JÁ estão na coluna (2026-09-18)
 
 O interruptor **"Executar retroativamente (em breve)"** do builder existia

@@ -7,7 +7,8 @@ import {
   PrimaryKey,
   ForeignKey,
   BelongsTo,
-  AutoIncrement
+  AutoIncrement,
+  DataType
 } from "sequelize-typescript";
 
 import Contact from "./Contact";
@@ -21,7 +22,7 @@ class TicketNote extends Model<TicketNote> {
   @Column
   id: number;
 
-  @Column
+  @Column(DataType.TEXT)
   note: string;
 
   @ForeignKey(() => User)

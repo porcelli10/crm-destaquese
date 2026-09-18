@@ -2,6 +2,8 @@ import * as Yup from "yup";
 import { Request, Response } from "express";
 import AppError from "../errors/AppError";
 import TicketNote from "../models/TicketNote";
+import Ticket from "../models/Ticket";
+import User from "../models/User";
 
 import ListTicketNotesService from "../services/TicketNoteService/ListTicketNotesService";
 import CreateTicketNoteService from "../services/TicketNoteService/CreateTicketNoteService";
@@ -60,7 +62,7 @@ export const list = async (req: Request, res: Response): Promise<Response> => {
 
 export const store = async (req: Request, res: Response): Promise<Response> => {
   const newTicketNote: StoreTicketNoteData = req.body;
-  const { id: userId } = req.user;
+  const { id: userId, companyId } = req.user;
 
   const schema = Yup.object().shape({
     note: Yup.string().required()
@@ -72,12 +74,34 @@ export const store = async (req: Request, res: Response): Promise<Response> => {
     throw new AppError(err.message);
   }
 
+  /*
+   * O ticket é procurado NA EMPRESA do token, e o contato vem dele — não do
+   * corpo. Antes os dois ids vinham crus do chamador: um `ticketId` de outro
+   * cliente do CRM penduraria uma nota num atendimento que não é desta
+   * empresa. O card do Kanban manda só o ticket.
+   */
+  const ticket = await Ticket.findOne({
+    where: { id: newTicketNote.ticketId, companyId },
+    attributes: ["id", "contactId"]
+  });
+  if (!ticket) {
+    throw new AppError("ERR_NO_TICKET_FOUND", 404);
+  }
+
   const ticketNote = await CreateTicketNoteService({
-    ...newTicketNote,
+    note: newTicketNote.note,
+    ticketId: ticket.id,
+    contactId: ticket.contactId,
     userId
   });
 
-  return res.status(200).json(ticketNote);
+  // Com o autor, como a listagem devolve: a tela acrescenta a nota à lista
+  // sem recarregar, e sem o nome ela apareceria como anônima até o F5.
+  const criada = await TicketNote.findByPk(ticketNote.id, {
+    include: [{ model: User, as: "user", attributes: ["id", "name", "email"] }]
+  });
+
+  return res.status(200).json(criada || ticketNote);
 };
 
 export const show = async (req: Request, res: Response): Promise<Response> => {
@@ -119,9 +143,16 @@ export const remove = async (
   res: Response
 ): Promise<Response> => {
   const { id } = req.params;
-  const { companyId } = req.user;
+  const { companyId, id: userId, profile } = req.user;
 
-  if (req.user.profile !== "admin") {
+  /*
+   * Quem escreveu apaga a própria nota; admin apaga qualquer uma. Era só
+   * admin, e no card do Kanban isso vira um atendente sem como corrigir a
+   * anotação que acabou de errar. Nota de outra pessoa continua sendo de
+   * admin — é registro de quem a fez.
+   */
+  const nota = await ShowTicketNoteService(id, companyId);
+  if (profile !== "admin" && Number(nota.userId) !== Number(userId)) {
     throw new AppError("ERR_NO_PERMISSION", 403);
   }
 
@@ -134,15 +165,16 @@ export const findFilteredList = async (
   req: Request,
   res: Response
 ): Promise<Response> => {
-  try {
-    const { contactId, ticketId } = req.query as QueryFilteredNotes;
-    const notes: TicketNote[] = await FindNotesByContactIdAndTicketId({
-      contactId,
-      ticketId
-    });
-
-    return res.status(200).json(notes);
-  } catch (e) {
-    return res.status(500).json({ message: e });
+  const { companyId } = req.user;
+  const { contactId, ticketId } = req.query as QueryFilteredNotes;
+  if (!ticketId) {
+    throw new AppError("ticketId é obrigatório", 400);
   }
+  const notes: TicketNote[] = await FindNotesByContactIdAndTicketId({
+    contactId,
+    ticketId,
+    companyId
+  });
+
+  return res.status(200).json(notes);
 };
