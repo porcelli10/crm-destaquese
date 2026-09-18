@@ -18,6 +18,19 @@ kanbanAutomationRoutes.get(
   KanbanAutomationController.runs
 );
 
+// Idem: antes de "/kanban-automations/:id".
+kanbanAutomationRoutes.get(
+  "/kanban-automations/retroactive-count",
+  isAuth,
+  KanbanAutomationController.retroactiveCount
+);
+
+kanbanAutomationRoutes.post(
+  "/kanban-automations/:id/run-retroactive",
+  isAuth,
+  KanbanAutomationController.runRetroactive
+);
+
 kanbanAutomationRoutes.post(
   "/kanban-automations/trigger",
   isAuth,

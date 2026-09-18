@@ -4,6 +4,10 @@ import KanbanAutomation from "../models/KanbanAutomation";
 import Pipeline from "../models/Pipeline";
 import RunEnterAutomationsService from "../services/KanbanAutomationServices/RunEnterAutomationsService";
 import ListAutomationRunsService from "../services/KanbanAutomationServices/ListAutomationRunsService";
+import ExecutarRetroativamenteService, {
+  alcanceRetroativo
+} from "../services/KanbanAutomationServices/ExecutarRetroativamenteService";
+import { logger } from "../utils/logger";
 
 // GET /kanban-automations?tagId=        — as de uma coluna
 // GET /kanban-automations?raia=1&pipelineId=  — as da raia "Em aberto" do funil
@@ -209,4 +213,70 @@ export const runs = async (req: Request, res: Response): Promise<Response> => {
   });
 
   return res.json(dados);
+};
+
+// GET /kanban-automations/retroactive-count?tagId=  |  ?pipelineId= (raia)
+//
+// Quantos cards a execução retroativa alcançaria numa coluna. Serve ao builder
+// ANTES de salvar: a automação nova ainda não tem id, e o número é o que faz o
+// interruptor deixar de ser abstrato — "executar em 47 cards" é uma decisão,
+// "executar retroativamente" é uma frase.
+export const retroactiveCount = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  const { companyId } = req.user;
+  const { tagId, pipelineId } = req.query as { [k: string]: string };
+
+  const tag = tagId ? Number(tagId) : null;
+  const funil = pipelineId ? Number(pipelineId) : null;
+  if (!tag && !funil) {
+    throw new AppError("tagId ou pipelineId é obrigatório", 400);
+  }
+
+  const alcance = await alcanceRetroativo(companyId, tag, funil);
+  return res.json(alcance);
+};
+
+// POST /kanban-automations/:id/run-retroactive
+//
+// Roda a automação nos cards que JÁ estão na coluna. Começa e responde na
+// hora: em série, 200 cards com template levam minutos, e uma requisição
+// desse tamanho morreria no timeout do Traefik com o trabalho pela metade e
+// sem resposta. O que aconteceu com cada card fica na gaveta de execuções
+// (gatilho "retroativo"). A promessa solta tem `catch` porque rejeição não
+// tratada derruba o processo.
+export const runRetroactive = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  const { companyId, id: actionUserId } = req.user;
+  const { id } = req.params;
+
+  const automation = await KanbanAutomation.findOne({
+    where: { id, companyId }
+  });
+  if (!automation) throw new AppError("Automação não encontrada", 404);
+
+  const alcance = await alcanceRetroativo(
+    companyId,
+    automation.tagId ?? null,
+    automation.pipelineId ?? null
+  );
+
+  if (alcance.elegiveis > 0) {
+    ExecutarRetroativamenteService({
+      automationId: automation.id,
+      companyId,
+      actionUserId: Number(actionUserId) || null
+    }).catch(err =>
+      logger.error(
+        `[KanbanAutomation] retroativo (auto ${automation.id}) falhou: ${
+          err?.message || err
+        }`
+      )
+    );
+  }
+
+  return res.json({ iniciado: alcance.elegiveis > 0, ...alcance });
 };

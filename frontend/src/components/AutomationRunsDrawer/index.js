@@ -65,6 +65,7 @@ const GATILHOS = {
   on_enter: "entrada no card",
   on_leave: "saída do card",
   idle: "tempo na coluna",
+  retroactive: "execução nos cards já na coluna",
 };
 
 const useStyles = makeStyles((theme) => ({

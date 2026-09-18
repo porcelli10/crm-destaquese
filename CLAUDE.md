@@ -5111,6 +5111,56 @@ execução com o `funnelName` guardado (SET NULL).
 
 ---
 
+## Kanban — executar a automação nos cards que JÁ estão na coluna (2026-09-18)
+
+O interruptor **"Executar retroativamente (em breve)"** do builder existia
+desde 2026-07-09 gravando `settings.retroactive` — e **nenhuma linha do
+backend lia**, o mesmo defeito do "Intervalo entre Execuções" que saiu em
+17/09. Quem criava a automação numa coluna já cheia esperava alcançar os
+cards de lá, e nada acontecia. Pedido do Fabio: fazê-lo funcionar.
+
+Virou **"Executar ao salvar nos N card(s) que já estão nesta coluna"**, com o
+N contado pelo servidor ao abrir o modal.
+
+- `KanbanAutomationServices/ExecutarRetroativamenteService.ts`;
+  `GET /kanban-automations/retroactive-count?tagId=|pipelineId=` (o N) e
+  `POST /kanban-automations/:id/run-retroactive`.
+- O modal salva, depois dispara; o servidor **responde na hora e roda em
+  segundo plano** (200 cards com template levam minutos, e a requisição
+  morreria no Traefik com o trabalho pela metade). O que aconteceu com cada
+  card fica na gaveta de execuções, com o gatilho **"execução nos cards já na
+  coluna"** (`event: "retroactive"`) — distinto do "entrada no card", porque
+  na hora de investigar "por que este cliente recebeu isso" as duas
+  respostas são diferentes.
+
+### É uma AÇÃO do Salvar, não uma configuração
+
+Nasce desligado a cada abertura e **não é gravado**: gravado, uma reedição
+qualquer reexecutaria nos cards antigos e o mesmo template sairia duas vezes
+para o mesmo cliente. Confirmação com o número antes de salvar — mensagem
+enviada não se desfaz, e aqui saem N de uma vez.
+
+### Só `open`/`pending`, e isso é o que separa de um disparo em massa
+
+A coluna padrão da IBTECH tem **5.502 fechados**. "Retroativo" sobre eles
+seria template cobrado para 5.502 conversas encerradas meses atrás. O
+encerrado fica de fora e a tela **diz quantos**; se o cliente voltar a
+escrever, reabre e entra na coluna pelo caminho normal. Grupo fica de fora.
+**Teto de 500** por rodada (o mesmo do lote), com o excedente dito na tela.
+
+- **Pelo executor de sempre, em série** (`ExecuteAutomationActionsService`),
+  com registro — nunca uma cópia. Um card que falha é registrado e os outros
+  seguem.
+- Só automação com o gatilho **"ao entrar"**; as outras são recusadas antes
+  de salvar.
+- Na raia "Em aberto": os tickets do funil (nulo = padrão, a régua do
+  `ListTicketsServiceKanban`) sem NENHUMA etiqueta de Kanban — a mesma régua
+  da `lane0`.
+- `settings.retroactive` deixou de ser gravado; `respectBusinessHours`
+  continua lá e continua "(em breve)" — também sem leitor.
+
+9 testes em `KanbanAutomationServices/__tests__/ExecutarRetroativamenteService.spec.ts`.
+
 ## Execuções de automação: o raio na coluna (2026-08-31)
 
 Um raio no cabeçalho de cada coluna do Kanban que tem automação, com a dica

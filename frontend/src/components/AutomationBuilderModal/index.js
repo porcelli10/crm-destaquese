@@ -71,7 +71,16 @@ const AutomationBuilderModal = ({
   const [active, setActive] = useState(true);
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
+  /*
+   * "Executar nos cards que já estão na coluna" é uma AÇÃO do Salvar, não uma
+   * configuração da automação. Nasce desligada a cada abertura e não é
+   * gravada: gravada, uma reedição qualquer reexecutaria a automação nos
+   * cards antigos, mandando o mesmo template duas vezes para o mesmo cliente.
+   * O `alcance` é o que o servidor contou para esta coluna — é ele que
+   * transforma o interruptor numa decisão com número.
+   */
   const [retroactive, setRetroactive] = useState(false);
+  const [alcance, setAlcance] = useState(null);
   const [respectBusinessHours, setRespectBusinessHours] = useState(false);
   const [triggers, setTriggers] = useState([{ type: "on_enter" }]);
   const [actions, setActions] = useState([{ type: "message", body: "" }]);
@@ -150,7 +159,7 @@ const AutomationBuilderModal = ({
       } catch (e) {
         s = {};
       }
-      setRetroactive(!!s.retroactive);
+      setRetroactive(false);
       setRespectBusinessHours(!!s.respectBusinessHours);
       try {
         setTriggers(JSON.parse(automation.triggers) || [{ type: "on_enter" }]);
@@ -172,6 +181,19 @@ const AutomationBuilderModal = ({
       setActions([{ type: "message", body: "" }]);
     }
   }, [open, automation]);
+
+  // Quantos cards a execução retroativa alcançaria nesta coluna (ou raia).
+  // Contado ao abrir, para a frase ao lado do interruptor já vir com o número.
+  useEffect(() => {
+    if (!open) return;
+    setAlcance(null);
+    const params = raia ? { pipelineId: raia } : { tagId };
+    if (!params.pipelineId && !params.tagId) return;
+    api
+      .get("/kanban-automations/retroactive-count", { params })
+      .then(({ data }) => setAlcance(data))
+      .catch(() => setAlcance(null));
+  }, [open, tagId, raia]);
 
   const updateTrigger = (i, patch) =>
     setTriggers((prev) => prev.map((t, idx) => (idx === i ? { ...t, ...patch } : t)));
@@ -206,6 +228,23 @@ const AutomationBuilderModal = ({
       );
       return;
     }
+    const temEntrada = triggers.some((t) => t.type === "on_enter");
+    if (retroactive && !temEntrada) {
+      toast.warn(
+        "Executar nos cards que já estão na coluna só vale para automação com o gatilho \"ao entrar\"."
+      );
+      return;
+    }
+    /*
+     * Mensagem enviada não se desfaz, e aqui saem N de uma vez. A confirmação
+     * repete o número — é o mesmo cuidado do lote do Kanban.
+     */
+    if (retroactive && alcance?.elegiveis > 0) {
+      const ok = window.confirm(
+        `Executar esta automação agora em ${alcance.elegiveis} card(s) que já estão na coluna? Template e mensagem saem para cada cliente.`
+      );
+      if (!ok) return;
+    }
     setSaving(true);
     const payload = {
       // Sem coluna a automação é da RAIA "Em aberto" do funil: tagId nulo e o
@@ -218,17 +257,43 @@ const AutomationBuilderModal = ({
       triggers,
       actions,
       settings: {
-        retroactive,
         respectBusinessHours,
       },
     };
     try {
+      let salva;
       if (automation) {
-        await api.put(`/kanban-automations/${automation.id}`, payload);
+        ({ data: salva } = await api.put(
+          `/kanban-automations/${automation.id}`,
+          payload
+        ));
       } else {
-        await api.post("/kanban-automations", payload);
+        ({ data: salva } = await api.post("/kanban-automations", payload));
       }
       toast.success("Automação salva!");
+
+      /*
+       * Depois de gravar, e só então: a execução precisa do id. O servidor
+       * responde na hora e roda em segundo plano — o que aconteceu com cada
+       * card fica na gaveta de execuções (o raio da coluna).
+       */
+      if (retroactive) {
+        const id = salva?.id || automation?.id;
+        const { data } = await api.post(
+          `/kanban-automations/${id}/run-retroactive`
+        );
+        if (data.iniciado) {
+          toast.info(
+            `Executando em ${data.elegiveis} card(s) já na coluna — acompanhe pelo raio da coluna.` +
+              (data.encerrados
+                ? ` ${data.encerrados} encerrado(s) ficaram de fora.`
+                : "")
+          );
+        } else {
+          toast.info("Nenhum card em andamento nesta coluna para executar.");
+        }
+      }
+
       if (onSaved) onSaved();
       onClose();
     } catch (err) {
@@ -731,12 +796,36 @@ const AutomationBuilderModal = ({
           minRows={2}
         />
 
+        {/*
+          Era "Executar retroativamente (em breve)": gravava `settings.retroactive`
+          e nenhuma linha do backend lia — o mesmo defeito do "Intervalo entre
+          Execuções". Desde 2026-09-18 é uma ação do Salvar: roda a automação
+          uma vez nos cards que JÁ estão na coluna (só os em andamento; os
+          encerrados ficam de fora de propósito). O número vem do servidor.
+        */}
         <FormControlLabel
           control={
-            <Switch color="primary" checked={retroactive} onChange={(e) => setRetroactive(e.target.checked)} />
+            <Switch
+              color="primary"
+              checked={retroactive}
+              onChange={(e) => setRetroactive(e.target.checked)}
+              disabled={alcance ? alcance.elegiveis === 0 : false}
+            />
           }
-          label="Executar retroativamente (em breve)"
+          label={
+            alcance
+              ? `Executar ao salvar nos ${alcance.elegiveis} card(s) que já estão nesta coluna`
+              : "Executar ao salvar nos cards que já estão nesta coluna"
+          }
         />
+        {alcance && (alcance.encerrados > 0 || alcance.acimaDoTeto > 0) && (
+          <Typography variant="caption" color="textSecondary" component="div" style={{ marginTop: -6, marginBottom: 6 }}>
+            {alcance.encerrados > 0 &&
+              `${alcance.encerrados} atendimento(s) encerrado(s) nesta coluna ficam de fora. `}
+            {alcance.acimaDoTeto > 0 &&
+              `Teto de 500 por vez: ${alcance.acimaDoTeto} ficam para uma próxima execução.`}
+          </Typography>
+        )}
 
         {/*
           O bloco "Intervalo entre Execuções" (valor + segundos/minutos/horas)
