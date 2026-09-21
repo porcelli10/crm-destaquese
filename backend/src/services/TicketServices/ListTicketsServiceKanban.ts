@@ -14,7 +14,7 @@ import Whatsapp from "../../models/Whatsapp";
 import Schedule from "../../models/Schedule";
 import TicketCustomField from "../../models/TicketCustomField";
 import TicketNote from "../../models/TicketNote";
-import TarefasPendentesPorTicketService from "../TaskServices/TarefasPendentesPorTicketService";
+import TarefasPendentesPorContatoService from "../TaskServices/TarefasPendentesPorContatoService";
 import TicketReferral from "../../models/TicketReferral";
 import TicketOrigin from "../../models/TicketOrigin";
 import resumoDoAnuncio from "../../helpers/resumoDoAnuncio";
@@ -448,15 +448,19 @@ const ListTicketsServiceKanban = async ({
     );
 
     /*
-     * As tarefas PENDENTES do atendimento, para o card: a mais próxima do
-     * prazo e quantas há. Mesmo caminho das notas — uma consulta em lote
-     * pelos ids da página, e o card mostra uma linha (`ticket.tarefas`).
+     * As tarefas PENDENTES do CONTATO, para o card: a mais próxima do prazo
+     * e quantas há. Mesmo caminho das notas — uma consulta em lote, e o card
+     * mostra uma linha (`ticket.tarefas`). Pelo contato, e não pelo ticket:
+     * o mesmo cliente com card em dois funis vê a tarefa nos dois, como a
+     * O.S. — ver o comentário do serviço.
      */
-    const tarefasPorTicket = await TarefasPendentesPorTicketService(ticketIds);
+    const tarefasPorContato = await TarefasPendentesPorContatoService(
+      tickets.map(t => Number(t.contactId))
+    );
     tickets.forEach(t =>
       t.setDataValue(
         "tarefas" as any,
-        tarefasPorTicket[t.id] || { total: 0, proxima: null }
+        tarefasPorContato[Number(t.contactId)] || { total: 0, proxima: null }
       )
     );
 

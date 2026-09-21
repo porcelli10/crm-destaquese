@@ -5446,8 +5446,19 @@ e na conversa, com criação de dentro dos dois.
   a conversa de onde a tarefa nasceu. 6 testes em `vinculoDaTarefa.spec.ts`.
 - **No card do Kanban**: a pendente mais próxima do prazo, pintada pela
   situação, chave `tasks` em "Configurações do pipeline" (nasce ligada);
-  `ticket.tarefas = {total, proxima}` vem de `TarefasPendentesPorTicketService`,
-  uma consulta em lote pelos ids da página — o mesmo caminho das notas.
+  `ticket.tarefas = {total, proxima}` vem de `TarefasPendentesPorContatoService`,
+  uma consulta em lote pelos CONTATOS da página — o mesmo caminho das notas.
+- **A exibição é pelo CONTATO, não pelo ticket** (terceira rodada do mesmo
+  dia). A primeira tarefa real ficou "sem aparecer": criada pela aba para
+  um cliente com card no Roleta e no Principal, ela amarrou ao atendimento
+  mais recente (Roleta) e o Fabio olhava o Principal. A tarefa é sobre a
+  PESSOA ("ligar para a Maria"), então aparece em todo card dela, no
+  detalhe e no painel da conversa — a mesma régua do chip de O.S. no
+  atendimento. O `ticketId` continua gravado: é onde a tarefa NASCEU, e é
+  para lá que o botão "Abrir conversa" leva.
+- **Não há chip na lista de atendimentos**: a conversa tem o painel e o
+  card da lista já disputa espaço com O.S. e etiquetas. Se entrar, é o
+  mesmo serviço pendurado no `ListTicketsService`, pelo contato.
 
 ### O aviso: `notifyAt` gravado, job de minuto em minuto, sala do responsável
 
@@ -5503,10 +5514,6 @@ seria uma varredura por minuto, para sempre.
   uma tem conteúdo (`onCarregou`); um painel dizendo "nenhuma O.S., nenhuma
   tarefa" roubaria 264px de todo atendimento para dizer nada. A seção de
   O.S. continua sendo `TicketServiceOrderPanel`, sem o `<aside>`.
-- **O card da lista de atendimentos NÃO ganhou chip** de tarefa — a conversa
-  tem o painel, e o card já disputa espaço com O.S. e etiquetas. Se um dia
-  entrar, é o mesmo `TarefasPendentesPorTicketService` pendurado no
-  `ListTicketsService`, como a O.S.
 
 20 testes em `helpers/__tests__/tarefa.spec.ts` (14) e
 `TaskServices/__tests__/AvisarTarefasVencendoService.spec.ts` (6).

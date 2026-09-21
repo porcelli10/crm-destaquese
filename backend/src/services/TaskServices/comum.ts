@@ -60,7 +60,7 @@ export const tarefaDaEmpresa = async (
 export const emitirTarefa = (
   companyId: number,
   action: "create" | "update" | "delete",
-  tarefa: Task | { id: number; ticketId?: number | null }
+  tarefa: Task | { id: number; ticketId?: number | null; contactId?: number | null }
 ): void => {
   try {
     const io = getIO();

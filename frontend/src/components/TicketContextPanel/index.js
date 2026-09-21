@@ -85,11 +85,12 @@ const TicketContextPanel = ({ contact, ticket, onVerHistorico }) => {
         <div className={temTarefas ? "" : classes.escondido}>
           <div className={classes.titulo}>
             <AssignmentTurnedInOutlinedIcon style={{ fontSize: 14 }} />
-            Tarefas deste atendimento
+            Tarefas deste cliente
           </div>
           <div className={classes.tarefas}>
             <TicketTasks
               ticketId={ticket.id}
+              contactId={contact?.id}
               ticket={ticket}
               onCarregou={aoCarregarTarefas}
             />

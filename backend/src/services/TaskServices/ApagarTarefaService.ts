@@ -26,9 +26,9 @@ const ApagarTarefaService = async ({
   if (profile !== "admin" && !minha) {
     throw new AppError("ERR_NO_PERMISSION", 403);
   }
-  const { id: tarefaId, ticketId } = tarefa;
+  const { id: tarefaId, ticketId, contactId } = tarefa;
   await tarefa.destroy();
-  emitirTarefa(companyId, "delete", { id: tarefaId, ticketId });
+  emitirTarefa(companyId, "delete", { id: tarefaId, ticketId, contactId });
 };
 
 export default ApagarTarefaService;

@@ -235,7 +235,12 @@ const CardDetailsModal = ({ open, onClose, ticket, onChanged, onOpenTicket, onCh
         <Typography variant="subtitle2" gutterBottom>
           Tarefas
         </Typography>
-        <TicketTasks ticketId={ticketId} ticket={t} onChanged={notify} />
+        <TicketTasks
+          ticketId={ticketId}
+          contactId={t.contactId || t.contact?.id}
+          ticket={t}
+          onChanged={notify}
+        />
 
         <Divider style={{ margin: "14px 0" }} />
 

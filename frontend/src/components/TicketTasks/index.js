@@ -38,10 +38,16 @@ const useStyles = makeStyles((theme) => ({
 }));
 
 /**
- * As tarefas de UM atendimento, com tudo o que dá para fazer com elas
- * (concluir, editar, excluir, criar). Vive no detalhe do card do Kanban e no
- * painel ao lado da conversa — o mesmo bloco, para o card e a conversa não
- * discordarem sobre o que está pendente.
+ * As tarefas de UM CLIENTE, com tudo o que dá para fazer com elas (concluir,
+ * editar, excluir, criar). Vive no detalhe do card do Kanban e no painel ao
+ * lado da conversa — o mesmo bloco, para o card e a conversa não discordarem
+ * sobre o que está pendente.
+ *
+ * A lista é pelo CONTATO (`contactId`), não pelo ticket: a tarefa é sobre a
+ * pessoa, e o mesmo cliente pode ter card em dois funis (foi assim que a
+ * primeira tarefa do Fabio "não apareceu" — estava no card do outro funil).
+ * O `ticketId` serve só para a tarefa NOVA nascer amarrada ao atendimento
+ * de onde foi criada. Sem `contactId` (ticket órfão), cai no ticket.
  *
  * - Busca as PENDENTES; as concluídas ficam atrás de um clique ("ver N
  *   concluídas"), senão uma conversa antiga vira uma lista de tarefas
@@ -51,7 +57,7 @@ const useStyles = makeStyles((theme) => ({
  *   pelo painel some do card.
  * - `onChanged` avisa quem monta (o card do Kanban recarrega o quadro).
  */
-const TicketTasks = ({ ticketId, ticket, onChanged, onCarregou }) => {
+const TicketTasks = ({ ticketId, contactId, ticket, onChanged, onCarregou }) => {
   const classes = useStyles();
   const socketManager = useContext(SocketContext);
 
@@ -65,15 +71,19 @@ const TicketTasks = ({ ticketId, ticket, onChanged, onCarregou }) => {
     if (typeof onChanged === "function") onChanged();
   }, [onChanged]);
 
+  // O recorte da lista: pelo contato quando há; senão pelo ticket.
+  const recorte = contactId ? { contactId } : { ticketId };
+  const chaveDoRecorte = contactId ? `c${contactId}` : `t${ticketId}`;
+
   const carregar = useCallback(async () => {
-    if (!ticketId) return;
+    if (!ticketId && !contactId) return;
     try {
       const [{ data: p }, { data: c }] = await Promise.all([
         api.get("/tasks", {
-          params: { ticketId, escopo: "todas", situacao: "pendentes", pageSize: 100 },
+          params: { ...recorte, escopo: "todas", situacao: "pendentes", pageSize: 100 },
         }),
         api.get("/tasks", {
-          params: { ticketId, escopo: "todas", situacao: "concluidas", pageSize: 1 },
+          params: { ...recorte, escopo: "todas", situacao: "concluidas", pageSize: 1 },
         }),
       ]);
       setPendentes(p.tasks || []);
@@ -85,12 +95,14 @@ const TicketTasks = ({ ticketId, ticket, onChanged, onCarregou }) => {
       // Contexto, não ação: sem toast por cima da conversa a cada abertura.
       console.error("[TicketTasks] falha ao carregar as tarefas", err);
     }
-  }, [ticketId, onCarregou]);
+    // `recorte` deriva dos dois ids; a chave é o que muda de verdade.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [chaveDoRecorte, onCarregou]);
 
   const carregarConcluidas = async () => {
     try {
       const { data } = await api.get("/tasks", {
-        params: { ticketId, escopo: "todas", situacao: "concluidas", pageSize: 50 },
+        params: { ...recorte, escopo: "todas", situacao: "concluidas", pageSize: 50 },
       });
       setConcluidas(data.tasks || []);
     } catch (err) {
@@ -104,7 +116,7 @@ const TicketTasks = ({ ticketId, ticket, onChanged, onCarregou }) => {
   }, [carregar]);
 
   useEffect(() => {
-    if (!ticketId) return undefined;
+    if (!ticketId && !contactId) return undefined;
     const companyId = localStorage.getItem("companyId");
     const socket = socketManager.getSocket(companyId);
     if (!socket) return undefined;
@@ -112,7 +124,12 @@ const TicketTasks = ({ ticketId, ticket, onChanged, onCarregou }) => {
     const aoMudar = (data) => {
       const t = data?.task;
       if (!t) return;
-      if (Number(t.ticketId) === Number(ticketId)) {
+      // O `delete` vem só com id/ticketId/contactId; qualquer um dos dois
+      // casando basta para recarregar.
+      const meu =
+        (contactId && Number(t.contactId) === Number(contactId)) ||
+        (ticketId && Number(t.ticketId) === Number(ticketId));
+      if (meu) {
         carregar();
         if (concluidas) carregarConcluidas();
       }
@@ -123,7 +140,7 @@ const TicketTasks = ({ ticketId, ticket, onChanged, onCarregou }) => {
     };
     // `carregarConcluidas` fecha sobre ticketId, que já está nas dependências.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [socketManager, ticketId, carregar, concluidas !== null]);
+  }, [socketManager, ticketId, contactId, carregar, concluidas !== null]);
 
   const alternar = async (task) => {
     try {
@@ -190,7 +207,7 @@ const TicketTasks = ({ ticketId, ticket, onChanged, onCarregou }) => {
         </div>
       ) : (
         <Typography className={classes.vazio}>
-          Nenhuma tarefa pendente para este atendimento.
+          Nenhuma tarefa pendente para este cliente.
         </Typography>
       )}
 
