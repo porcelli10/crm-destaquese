@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 
 import Grid from "@material-ui/core/Grid";
 import Paper from "@material-ui/core/Paper";
@@ -8,6 +8,9 @@ import TableBody from "@material-ui/core/TableBody";
 import TableCell from "@material-ui/core/TableCell";
 import TableHead from "@material-ui/core/TableHead";
 import TableRow from "@material-ui/core/TableRow";
+import ButtonBase from "@material-ui/core/ButtonBase";
+import FormControlLabel from "@material-ui/core/FormControlLabel";
+import Switch from "@material-ui/core/Switch";
 import { makeStyles, useTheme } from "@material-ui/core/styles";
 
 import {
@@ -114,7 +117,38 @@ const Panel = ({ title, subtitle, empty, children }) => {
   );
 };
 
-const Charts = ({ charts, summary }) => {
+/**
+ * Um número que também é botão. `ButtonBase` e não uma `div` com onClick:
+ * a tabela é navegável por teclado e um `div` clicável não é alcançável por
+ * Tab nem anunciado pelo leitor de tela — a mesma razão do card do Painel.
+ */
+const NumeroAtalho = ({ valor, cor, titulo, onClick }) => (
+  <ButtonBase
+    onClick={onClick}
+    title={titulo}
+    aria-label={titulo}
+    style={{
+      font: "inherit",
+      fontWeight: cor ? 700 : 400,
+      color: cor,
+      textDecoration: "underline dotted",
+      textUnderlineOffset: 3,
+      padding: "0 2px",
+      borderRadius: 4,
+    }}
+  >
+    {valor}
+  </ButtonBase>
+);
+
+const Charts = ({ charts, summary, onFiltrarCampanha }) => {
+  /*
+   * "Só com fechamento": a tabela de campanhas responde "quais anúncios
+   * trouxeram lead que virou cliente?" só quando dá para esconder as que não
+   * fecharam nenhum — numa empresa com trinta criativos, a resposta se perde
+   * no meio das linhas de taxa 0%. Escolha de tela, não gravada.
+   */
+  const [soComFechamento, setSoComFechamento] = useState(false);
   // O mesmo `useStyles` do Panel: a tabela de campanhas reusa o tom do
   // subtítulo para o id do anúncio, e uma segunda paleta em mão envelheceria
   // separado do resto da tela.
@@ -221,7 +255,14 @@ const Charts = ({ charts, summary }) => {
    */
   const campanhas = (charts?.campaignOutcome || [])
     .filter((c) => c.classified > 0)
+    .filter((c) => !soComFechamento || c.won > 0)
+    // Com o interruptor ligado a pergunta é "quem fechou MAIS", então a ordem
+    // passa a ser por fechamentos; desligado continua por volume de lead.
+    .sort((a, b) => (soComFechamento ? b.won - a.won : 0))
     .slice(0, TAG_LIMIT);
+  const campanhasComFechamento = (charts?.campaignOutcome || []).filter(
+    (c) => c.won > 0
+  ).length;
   const dailyChannel = charts?.dailyChannel || [];
   const byAgent = charts?.byAgent || [];
   const respostasPeloCelular = summary?.messagesByOrigin?.phone ?? 0;
@@ -728,12 +769,40 @@ const Charts = ({ charts, summary }) => {
         <Panel
           title="Fechamento por campanha"
           subtitle={
-            campanhas.length
-              ? "Qual anúncio traz o lead que vira cliente. A taxa é sobre os atendimentos CLASSIFICADOS (ganho ou perda) — o que ainda não tem motivo registrado não entra em nenhuma das duas colunas. Campanha sem nenhum atendimento classificado fica de fora: uma linha com taxa vazia ocupa espaço sem responder nada."
+            campanhas.length || soComFechamento
+              ? "Qual anúncio traz o lead que vira cliente. A taxa é sobre os atendimentos CLASSIFICADOS (ganho ou perda) — o que ainda não tem motivo registrado não entra em nenhuma das duas colunas. Campanha sem nenhum atendimento classificado fica de fora: uma linha com taxa vazia ocupa espaço sem responder nada. Clique num número para ver, na lista embaixo, exatamente os atendimentos que ele conta."
               : "Nenhuma campanha teve atendimento finalizado com motivo de ganho ou perda no período."
           }
-          empty={!campanhas.length}
+          empty={!campanhas.length && !soComFechamento}
         >
+          {/* O interruptor responde "quais campanhas TIVERAM fechamento?"
+              sem obrigar a ler a coluna inteira. O número ao lado é o total
+              de campanhas com pelo menos um ganho no período — contado ANTES
+              do corte de 10 linhas, para o interruptor não esconder que
+              existem mais. */}
+          <FormControlLabel
+            control={
+              <Switch
+                size="small"
+                color="primary"
+                checked={soComFechamento}
+                onChange={(e) => setSoComFechamento(e.target.checked)}
+              />
+            }
+            label={
+              <Typography variant="body2">
+                Só campanhas com fechamento
+                {campanhasComFechamento > 0 && ` (${campanhasComFechamento})`}
+              </Typography>
+            }
+            style={{ marginBottom: 8 }}
+          />
+          {soComFechamento && !campanhas.length && (
+            <Typography className={classes.subtitle}>
+              Nenhuma campanha fechou negócio no período — ou nenhum motivo de
+              finalização está marcado como ganho em Configurações › Motivos.
+            </Typography>
+          )}
           <Table size="small">
             <TableHead>
               <TableRow>
@@ -742,6 +811,7 @@ const Charts = ({ charts, summary }) => {
                 <TableCell align="right">Leads</TableCell>
                 <TableCell align="right">Classificados</TableCell>
                 <TableCell align="right">Fecharam</TableCell>
+                <TableCell align="right">Perderam</TableCell>
                 <TableCell align="right">Taxa</TableCell>
               </TableRow>
             </TableHead>
@@ -762,9 +832,37 @@ const Charts = ({ charts, summary }) => {
                     )}
                   </TableCell>
                   <TableCell>{rotuloDaPlataforma(c.platform)}</TableCell>
-                  <TableCell align="right">{c.leads}</TableCell>
+                  {/* Os números são ATALHOS: cada um aplica o filtro da
+                      campanha (e do resultado) na lista de atendimentos. É o
+                      que transforma "12 fecharam" em "estes 12". */}
+                  <TableCell align="right">
+                    <NumeroAtalho
+                      valor={c.leads}
+                      titulo="Ver todos os atendimentos desta campanha"
+                      onClick={() => onFiltrarCampanha?.(c, "")}
+                    />
+                  </TableCell>
                   <TableCell align="right">{c.classified}</TableCell>
-                  <TableCell align="right">{c.won}</TableCell>
+                  <TableCell align="right">
+                    <NumeroAtalho
+                      valor={c.won}
+                      cor={c.won > 0 ? corDoResultado("ganho", dark) : undefined}
+                      titulo="Ver os atendimentos desta campanha que fecharam (ganho)"
+                      onClick={() => onFiltrarCampanha?.(c, "ganho")}
+                    />
+                  </TableCell>
+                  <TableCell align="right">
+                    <NumeroAtalho
+                      valor={c.classified - c.won}
+                      cor={
+                        c.classified - c.won > 0
+                          ? corDoResultado("perda", dark)
+                          : undefined
+                      }
+                      titulo="Ver os atendimentos desta campanha que se perderam"
+                      onClick={() => onFiltrarCampanha?.(c, "perda")}
+                    />
+                  </TableCell>
                   <TableCell
                     align="right"
                     style={{

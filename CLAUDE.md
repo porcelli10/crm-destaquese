@@ -2252,6 +2252,48 @@ depende do período, e ela agora pode ser olhada em vez de suposta.
 que olham a **string que chega ao driver** — as duas quebras de SQL cru deste
 projeto não apareceram no `tsc` nem em teste com model mockado.
 
+#### De UMA campanha: quais leads, e quais fecharam (2026-09-21)
+
+O cruzamento acima só **agregava**: a tabela dizia "Campanha notebook — 468
+leads, 11 fecharam" e não havia como ver QUAIS eram os 11. Pedido do Fabio:
+*"metrificar os leads que vieram de certa campanha e filtrar quais fecharam"*.
+
+- **Filtro "Campanha"** (`campaigns`, lista de nomes) e **filtro "Resultado"**
+  (`outcome` = `ganho` | `perda` | `neutro` | `sem_motivo`), em
+  `buildWhere`. Os dois usam as MESMAS expressões do cartão e da tabela
+  (`ROTULO_SQL`, `RESULTADO_SQL` — este extraído da CTE para servir aos três
+  lugares). Provado na produção: o filtro e a CTE dão o mesmo 468 / 11 / 23.
+- **`GET /reports/campaigns`** (`CampanhasDaEmpresaService`, admin) lista as
+  campanhas da base INTEIRA da empresa, sem data: quem abre setembro precisa
+  poder escolher a que rodou em julho. Rotula pela mesma `ROTULO_SQL`, então
+  a opção escolhida devolve, por construção, o que a linha da tabela soma.
+- **Coluna "Origem"** (plataforma · campanha) e o **desfecho** ao lado do
+  motivo, por linha (`origemPorTicketSql`, consulta à parte pelos ids da
+  página — um `literal` nos `attributes` é o que já quebrou esta listagem).
+  Origem NULA = sem origem conhecida, não "outra".
+- **Os números da tabela "Fechamento por campanha" viram atalhos**: clicar em
+  Leads / Fecharam / Perderam aplica o filtro da campanha (e do resultado) e
+  rola até a lista. Interruptor **"Só campanhas com fechamento"**, com a
+  contagem antes do corte de 10 linhas. Coluna "Perderam" entrou.
+- **O nome da campanha entra no SQL em HEX** (`literalDeTexto`:
+  `convert_from(decode('…','hex'),'UTF8')`). É texto livre — a primeira linha
+  do anúncio, com emoji, aspas e dois-pontos —, e um `:` cru viraria
+  replacement do Sequelize no dia em que alguém passasse `replacements` à
+  consulta. O teste afirma que o texto original NÃO chega ao driver.
+- **`sem_motivo` exige `status = 'closed'`**: um aberto também não tem motivo,
+  e sem a guarda o filtro devolveria a fila inteira. É o maior grupo (662 dos
+  863 fechados da Meta em 28/08) e o único jeito de achá-los.
+- **Filtro pelo RÓTULO, não pelo `sourceId`**: cinco anúncios da IBTECH
+  dividem a mesma primeira linha, e quem escolhe a linha quer os cinco — que
+  é o que a tabela soma. Origem confirmada sem nome cai no nome da
+  plataforma ("google", 611 leads na IBTECH); o seletor a mostra como "Google
+  (sem nome de campanha)", com o id cru.
+- Os dois parâmetros também valem em `/api/reports/summary` (a chave do cache
+  é o objeto de filtros inteiro, então entram sozinhos).
+
+21 testes novos: 7 em `TicketsReportService.sql.spec.ts`, 10 em
+`fechamentoPorOrigem.spec.ts` e 4 em `CampanhasDaEmpresaService.spec.ts`.
+
 ---
 
 ### Vendas no resumo: quantas, quanto, ticket médio e conversão (2026-09-18)

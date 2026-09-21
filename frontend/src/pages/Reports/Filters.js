@@ -12,7 +12,11 @@ import api from "../../services/api";
 import toastError from "../../errors/toastError";
 import tagTones from "../../helpers/tagTones";
 import { WhatsAppsContext } from "../../context/WhatsApp/WhatsAppsContext";
-import { OPCOES_DE_PLATAFORMA } from "../../helpers/origemDoLead";
+import {
+  OPCOES_DE_PLATAFORMA,
+  rotuloDaPlataforma,
+} from "../../helpers/origemDoLead";
+import { RESULTADOS } from "../../helpers/resultadoDoMotivo";
 
 const useStyles = makeStyles((theme) => ({
   paper: {
@@ -40,7 +44,14 @@ const useStyles = makeStyles((theme) => ({
  * `chipColor` existe porque só a etiqueta tem cor escolhida pelo usuário; nos
  * outros o chip usa o cinza neutro que `tagTones` devolve para cor dessaturada.
  */
-const MultiSelect = ({ label, placeholder, options, value, onChange }) => (
+const MultiSelect = ({
+  label,
+  placeholder,
+  options,
+  value,
+  onChange,
+  renderOption,
+}) => (
   <Autocomplete
     multiple
     size="small"
@@ -49,6 +60,7 @@ const MultiSelect = ({ label, placeholder, options, value, onChange }) => (
     onChange={(e, selected) => onChange(selected)}
     getOptionLabel={(option) => option.name || ""}
     getOptionSelected={(option, selected) => option.id === selected.id}
+    renderOption={renderOption}
     renderTags={(selected, getTagProps) =>
       selected.map((option, index) => {
         const tones = tagTones(option.color || "#BFBFBF");
@@ -87,22 +99,46 @@ const Filters = ({ values, onChange }) => {
   const [queues, setQueues] = useState([]);
   const [users, setUsers] = useState([]);
   const [closeReasons, setCloseReasons] = useState([]);
+  const [campaigns, setCampaigns] = useState([]);
 
   useEffect(() => {
     const loadOptions = async () => {
       try {
-        const [tagList, queueList, userList, reasonList] = await Promise.all([
-          api.get("/tags/list"),
-          api.get("/queue"),
-          api.get("/users/list"),
-          // Inclui os DESATIVADOS: eles saíram do modal de finalizar, mas
-          // continuam explicando meses de atendimento — sem eles no filtro, a
-          // barra do gráfico não teria como ser aberta.
-          api.get("/ticket-close-reasons", { params: { all: true } }),
-        ]);
+        const [tagList, queueList, userList, reasonList, campaignList] =
+          await Promise.all([
+            api.get("/tags/list"),
+            api.get("/queue"),
+            api.get("/users/list"),
+            // Inclui os DESATIVADOS: eles saíram do modal de finalizar, mas
+            // continuam explicando meses de atendimento — sem eles no filtro,
+            // a barra do gráfico não teria como ser aberta.
+            api.get("/ticket-close-reasons", { params: { all: true } }),
+            // As campanhas da base INTEIRA, não do período: quem abre a tela
+            // em setembro precisa poder escolher a campanha que rodou em
+            // julho. O rótulo é o mesmo da tabela "Fechamento por campanha".
+            api.get("/reports/campaigns"),
+          ]);
         setTags(tagList.data || []);
         setQueues(queueList.data || []);
         setCloseReasons(reasonList.data?.reasons || []);
+        setCampaigns(
+          (campaignList.data || []).map((c) => ({
+            // O id É o nome: é por ele que o servidor filtra (ver
+            // `condicaoDeCampanha`), e é o que a linha da tabela de campanhas
+            // manda ao clicar em "ver leads".
+            id: c.title,
+            // Origem confirmada sem nome de campanha cai no nome da
+            // plataforma ("google") — 611 leads assim só na IBTECH. Na opção
+            // isso vira uma frase; o id continua sendo o rótulo cru, que é o
+            // que o servidor compara.
+            name:
+              c.title === c.platform
+                ? `${rotuloDaPlataforma(c.platform)} (sem nome de campanha)`
+                : c.title,
+            platform: c.platform,
+            leads: c.leads,
+          }))
+        );
         setUsers(
           (userList.data || []).map((user) => ({
             id: user.id,
@@ -217,6 +253,57 @@ const Filters = ({ values, onChange }) => {
             value={values.platforms}
             onChange={set("platforms")}
           />
+        </Grid>
+
+        <Grid item xs={12} md={4}>
+          {/* Uma campanha específica — o que o filtro de Origem (plataforma)
+              não separa: a Meta sozinha tem dezenas de anúncios na IBTECH. As
+              opções vêm do servidor com o MESMO rótulo da tabela "Fechamento
+              por campanha", então escolher uma aqui devolve exatamente os
+              leads que a linha dela soma. */}
+          <MultiSelect
+            label="Campanha"
+            placeholder="Todas as campanhas"
+            options={campaigns}
+            value={values.campaigns}
+            onChange={set("campaigns")}
+            renderOption={(option) => (
+              <div style={{ lineHeight: 1.25 }}>
+                <div>{option.name}</div>
+                <div style={{ fontSize: "0.75rem", opacity: 0.7 }}>
+                  {rotuloDaPlataforma(option.platform)} · {option.leads} lead
+                  {option.leads === 1 ? "" : "s"}
+                </div>
+              </div>
+            )}
+          />
+        </Grid>
+
+        <Grid item xs={12} sm={6} md={2}>
+          {/* O desfecho do motivo de finalização, pela MESMA régua do cartão
+              "Fecharam, vindos de campanha": ganho, perda ou "não conta" vêm
+              da classificação em Configurações › Motivos. "Finalizado sem
+              motivo" é o quarto caso, e existe porque é o maior — sem ele
+              ninguém acha os atendimentos que a cobertura do cartão diz que
+              faltam. Escolha única: os quatro são excludentes. */}
+          <TextField
+            select
+            fullWidth
+            variant="outlined"
+            size="small"
+            label="Resultado"
+            value={values.outcome}
+            onChange={(e) => set("outcome")(e.target.value)}
+            InputLabelProps={{ shrink: true }}
+          >
+            <MenuItem value="">Tanto faz</MenuItem>
+            {RESULTADOS.map((r) => (
+              <MenuItem key={r.valor} value={r.valor} title={r.ajuda}>
+                {r.valor === "ganho" ? "Fecharam (ganho)" : r.rotulo}
+              </MenuItem>
+            ))}
+            <MenuItem value="sem_motivo">Finalizado sem motivo</MenuItem>
+          </TextField>
         </Grid>
 
         <Grid item xs={12} sm={6} md={2}>

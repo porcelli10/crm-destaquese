@@ -41,12 +41,17 @@ import {
 import {
   PLATAFORMA_SQL,
   ROTULO_SQL,
+  condicaoDeCampanha,
+  condicaoDeResultado,
   fechamentoSelect,
   origemCte,
+  origemPorTicketSql,
   resumirCampanhas,
   resumirFechamento,
   resumirFechamentoTotal,
-  resumirMotivosPorOrigem
+  resumirMotivosPorOrigem,
+  toCampanhas,
+  toFiltroDeResultado
 } from "./fechamentoPorOrigem";
 import periodoAnterior from "../../helpers/periodoAnterior";
 import { resumirVendas, vendasCte, vendasSelect } from "./vendas";
@@ -73,6 +78,10 @@ export interface TicketsReportRequest {
   whatsappIds?: any;
   closeReasonIds?: any;
   platforms?: any;
+  /** Nomes de campanha, como a tabela "Fechamento por campanha" os rotula. */
+  campaigns?: any;
+  /** "ganho" | "perda" | "neutro" | "sem_motivo" — ver fechamentoPorOrigem. */
+  outcome?: string;
   answeredVia?: any;
   status?: string;
   pageNumber?: string;
@@ -95,6 +104,16 @@ export interface TicketsReportRow {
   // não reescreve o que já foi fechado.
   closeReason: string | null;
   closeNote: string | null;
+  /**
+   * O desfecho do motivo (ganho/perda/neutro), pela MESMA expressão do cartão
+   * "Fecharam, vindos de campanha". Nulo sem motivo registrado.
+   */
+  outcome: string | null;
+  /**
+   * De onde o lead veio — plataforma e campanha, pelas MESMAS expressões da
+   * tabela de campanhas. Nulo quando não há origem conhecida.
+   */
+  origin: { platform: string; campaign: string | null } | null;
   // Por onde a resposta saiu. Vem classificado do banco, pela MESMA expressão
   // que alimenta os cartões do resumo — ver `canalDeResposta`.
   answeredVia: ClasseDeAtendimento;
@@ -243,6 +262,20 @@ const buildWhere = (params: TicketsReportRequest, alias = "Ticket"): string => {
        )`
     );
   }
+
+  // Filtro por CAMPANHA — os nomes que a tabela "Fechamento por campanha"
+  // mostra. A condição usa a MESMA expressão de rótulo que agrupa aquela
+  // tabela: escolher "ECONOMIZE NO REPARO..." no filtro tem de devolver
+  // exatamente os leads que a linha dela soma. O texto é livre (é a primeira
+  // linha do anúncio) e entra em hex — ver `literalDeTexto`.
+  const campanhas = toCampanhas(params.campaigns);
+  if (campanhas.length) parts.push(condicaoDeCampanha(campanhas, alias));
+
+  // Filtro por RESULTADO do motivo (ganho, perda, não conta, finalizado sem
+  // motivo). Mesma expressão do cartão e da coluna da tabela: "quais
+  // fecharam?" precisa devolver a lista que o número acima dela conta.
+  const resultado = toFiltroDeResultado(params.outcome);
+  if (resultado) parts.push(condicaoDeResultado(resultado, alias));
 
   // Por onde a equipe respondeu: celular, CRM, os dois ou nenhum dos dois.
   //
@@ -940,6 +973,17 @@ const TicketsReportService = async (
     linhas.forEach((l: any) => extras.set(Number(l.id), l));
   }
 
+  // Por linha: de onde o lead veio e como terminou — as colunas que deixam
+  // alguém filtrar por campanha e conferir, linha a linha, quem fechou. Mesmas
+  // expressões do cruzamento origem x desfecho; ver `origemPorTicketSql`.
+  const origens = new Map<number, any>();
+  if (ticketIds.length) {
+    const linhas = await sequelize.query(origemPorTicketSql(ticketIds), {
+      type: QueryTypes.SELECT
+    });
+    linhas.forEach((l: any) => origens.set(Number(l.id), l));
+  }
+
   const timeByTicket = new Map<number, any>();
   times.forEach(time => timeByTicket.set(Number(time.ticketId), time));
 
@@ -962,6 +1006,15 @@ const TicketsReportService = async (
       userName: ticket.user?.name || null,
       closeReason: ticket.closeReason || null,
       closeNote: ticket.closeNote || null,
+      outcome: origens.get(ticket.id)?.resultado || null,
+      // Plataforma nula = o lead não veio de origem conhecida. Não é "outra
+      // origem": é ausência, e a tela desenha travessão.
+      origin: origens.get(ticket.id)?.plataforma
+        ? {
+            platform: origens.get(ticket.id).plataforma,
+            campaign: origens.get(ticket.id).campanha || null
+          }
+        : null,
       // Sem linha em `times` (atendimento sem mensagem nenhuma) é 'none', o
       // mesmo que o resumo conta — e não um vazio que a tela teria de adivinhar.
       answeredVia: (time?.via as ClasseDeAtendimento) || "none",

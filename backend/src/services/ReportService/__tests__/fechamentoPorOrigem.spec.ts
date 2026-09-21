@@ -1,6 +1,16 @@
 import {
+  MAX_CAMPANHAS_NO_FILTRO,
+  PLATAFORMA_SQL,
+  RESULTADO_SQL,
+  ROTULO_SQL,
+  condicaoDeCampanha,
+  condicaoDeResultado,
   fechamentoSelect,
+  literalDeTexto,
   origemCte,
+  origemPorTicketSql,
+  toCampanhas,
+  toFiltroDeResultado,
   resumirCampanhas,
   resumirFechamento,
   resumirFechamentoTotal,
@@ -190,5 +200,85 @@ describe("resumirCampanhas e resumirMotivosPorOrigem", () => {
     ]);
     expect(m.outcome).toBe("perda");
     expect(m.total).toBe(25);
+  });
+});
+
+describe("o filtro por resultado", () => {
+  it("aceita só a lista fechada", () => {
+    expect(toFiltroDeResultado("ganho")).toBe("ganho");
+    expect(toFiltroDeResultado("sem_motivo")).toBe("sem_motivo");
+    expect(toFiltroDeResultado("venda")).toBeNull();
+    expect(toFiltroDeResultado(undefined)).toBeNull();
+    expect(toFiltroDeResultado(["ganho"])).toBeNull();
+  });
+
+  it("usa a MESMA expressão da CTE", () => {
+    const cond = condicaoDeResultado("perda", "Ticket");
+    expect(cond).toContain(RESULTADO_SQL("f2", "cr2"));
+    expect(cond).toContain(`= 'perda'`);
+    expect(cond).toContain(`"Ticket"."id" IN (`);
+    // A CTE lê a mesma função — mudar uma sem a outra é impossível.
+    expect(origemCte("filtered")).toContain(RESULTADO_SQL("f", "cr"));
+  });
+
+  it("'sem motivo' exige o atendimento finalizado", () => {
+    const cond = condicaoDeResultado("sem_motivo");
+    expect(cond).toContain(`f2."status" = 'closed'`);
+    expect(cond).toMatch(/END IS NULL/);
+  });
+});
+
+describe("o filtro por campanha", () => {
+  it("normaliza a lista: apara, ignora vazio, repetido e o que não é texto", () => {
+    expect(toCampanhas(undefined)).toEqual([]);
+    expect(toCampanhas("")).toEqual([]);
+    expect(toCampanhas(" Google ")).toEqual(["Google"]);
+    expect(toCampanhas(["A", "A", " ", 42, null, "B"])).toEqual(["A", "B"]);
+  });
+
+  it("tem teto", () => {
+    const muitas = Array.from({ length: 80 }, (_, i) => `c${i}`);
+    expect(toCampanhas(muitas)).toHaveLength(MAX_CAMPANHAS_NO_FILTRO);
+  });
+
+  it("o texto vai em hex e volta como UTF-8 — nada do original chega ao SQL", () => {
+    const nome = `Olá, vim do "Google": 100% [g7f3a2b]`;
+    const literal = literalDeTexto(nome);
+    expect(literal).not.toContain(nome);
+    expect(literal).not.toContain("Google");
+    expect(literal).toMatch(/^convert_from\(decode\('[0-9a-f]+', 'hex'\), 'UTF8'\)$/);
+    // Decodifica de volta para o mesmo texto, acento incluído.
+    const hex = literal.match(/decode\('([0-9a-f]+)'/)![1];
+    expect(Buffer.from(hex, "hex").toString("utf8")).toBe(nome);
+  });
+
+  it("compara pelo MESMO rótulo que agrupa a tabela de campanhas", () => {
+    const cond = condicaoDeCampanha(["A", "B"], "Ticket");
+    expect(cond).toContain(ROTULO_SQL("r3", "o3"));
+    expect(cond).toContain(`"Ticket"."id" IN (`);
+    expect((cond.match(/convert_from\(decode\(/g) || []).length).toBe(2);
+  });
+
+  it("não deixa parâmetro nomeado sem valor, mesmo com dois-pontos no nome", () => {
+    const cond = condicaoDeCampanha(["Promo: agora", ":x"]);
+    const suspeitos = cond.match(/(?<!:):[a-zA-Z_][a-zA-Z0-9_]*/g) || [];
+    expect(suspeitos).toEqual([]);
+  });
+});
+
+describe("a origem por linha", () => {
+  it("resolve plataforma, campanha e resultado pelas expressões únicas", () => {
+    const sql = origemPorTicketSql([1, 2, "3" as any]);
+    expect(sql).toContain(`f."id" IN (1,2,3)`);
+    expect(sql).toContain(PLATAFORMA_SQL("r", "o"));
+    expect(sql).toContain(ROTULO_SQL("r", "o"));
+    expect(sql).toContain(RESULTADO_SQL("f", "cr"));
+  });
+
+  it("plataforma e campanha ficam NULAS sem origem conhecida", () => {
+    const sql = origemPorTicketSql([1]);
+    expect(sql).toMatch(
+      /CASE WHEN r\."id" IS NOT NULL OR o\."id" IS NOT NULL\s+THEN CASE WHEN r\."id" IS NOT NULL THEN 'meta'/
+    );
   });
 });

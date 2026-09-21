@@ -68,6 +68,165 @@ export const ROTULO_SQL = (ref: string, org: string): string =>
    END`;
 
 /**
+ * O DESFECHO do atendimento: `ganho`, `perda`, `neutro`, ou NULO quando não há
+ * motivo registrado.
+ *
+ * É a régua do cruzamento, escrita UMA vez e usada em três lugares: a CTE dos
+ * agregados, o filtro "Resultado" da tela e a coluna por linha da tabela. Com
+ * três cópias, o cartão diria "31 ganhos" e o filtro devolveria outra lista —
+ * a contradição que esta tela não pode produzir.
+ *
+ * `f` é o alias da tabela de tickets; `cr` o do motivo já juntado por
+ * `LEFT JOIN "TicketCloseReasons" cr ON cr."id" = f."closeReasonId"`.
+ */
+export const RESULTADO_SQL = (f: string, cr: string): string =>
+  `CASE
+     WHEN ${f}."closeReasonId" IS NULL AND ${f}."closeReason" IS NULL
+       THEN NULL
+     ELSE coalesce(${cr}."outcome", '${RESULTADO_PADRAO}')
+   END`;
+
+/**
+ * O que o filtro "Resultado" aceita. Lista FECHADA, porque o valor entra em
+ * SQL cru — mesma régua dos status e das plataformas.
+ *
+ * `sem_motivo` é o quarto valor, e existe porque a pergunta "quais fecharam?"
+ * tem uma resposta escondida: o atendimento FINALIZADO sem motivo não é ganho
+ * nem perda, e sem este filtro ninguém acharia os 662 da Meta que a cobertura
+ * anuncia — são eles que fazem a taxa falar de um quinto dos casos.
+ */
+export const FILTROS_DE_RESULTADO = [
+  "ganho",
+  "perda",
+  "neutro",
+  "sem_motivo"
+] as const;
+
+export type FiltroDeResultado = typeof FILTROS_DE_RESULTADO[number];
+
+export const toFiltroDeResultado = (valor: any): FiltroDeResultado | null =>
+  typeof valor === "string" &&
+  FILTROS_DE_RESULTADO.includes(valor as FiltroDeResultado)
+    ? (valor as FiltroDeResultado)
+    : null;
+
+/**
+ * A condição do filtro "Resultado", sobre o alias de tickets de quem chama.
+ *
+ * Subconsulta com a MESMA expressão da CTE, no formato do filtro de
+ * plataforma logo ao lado: o join com o motivo acontece lá dentro, e o `where`
+ * de fora continua sendo só sobre `Tickets`.
+ *
+ * `sem_motivo` exige `status = 'closed'`: um atendimento aberto também não tem
+ * motivo, e sem a guarda o filtro devolveria a fila inteira como se fosse
+ * "finalizado sem dizer por quê".
+ */
+export const condicaoDeResultado = (
+  valor: FiltroDeResultado,
+  alias = "Ticket"
+): string => {
+  const t = `"${alias}"`;
+  const resultado = RESULTADO_SQL("f2", "cr2");
+  const teste =
+    valor === "sem_motivo"
+      ? `f2."status" = 'closed' AND ${resultado} IS NULL`
+      : `${resultado} = '${valor}'`;
+  return `${t}."id" IN (
+         SELECT f2."id" FROM "Tickets" f2
+           LEFT JOIN "TicketCloseReasons" cr2 ON cr2."id" = f2."closeReasonId"
+          WHERE ${teste}
+       )`;
+};
+
+/**
+ * Um texto vindo do usuário, como literal SQL — sem aspas, sem escape.
+ *
+ * O nome da campanha é texto LIVRE: a primeira linha de um anúncio da Meta
+ * traz aspas, emoji, dois-pontos e o que mais o anunciante escreveu. Escapá-lo
+ * dobrando a aspa funcionaria hoje, mas um `:` dentro dele vira um parâmetro
+ * nomeado no dia em que alguém passar `replacements` a esta consulta — é a
+ * quebra do `[[:space:]]` que já derrubou a tela de Origem dos leads. Em hex
+ * não há caractere especial possível, e o teste afirma que o texto original
+ * NÃO chega ao driver.
+ */
+export const literalDeTexto = (texto: string): string =>
+  `convert_from(decode('${Buffer.from(texto, "utf8").toString(
+    "hex"
+  )}', 'hex'), 'UTF8')`;
+
+/** Teto de campanhas num filtro: acima disso é a lista inteira, não um recorte. */
+export const MAX_CAMPANHAS_NO_FILTRO = 50;
+
+/**
+ * Nomes de campanha vindos da query string (string, array, lixo). Só texto
+ * não vazio entra, aparado, sem repetição e com teto.
+ */
+export const toCampanhas = (value: any): string[] => {
+  if (value === undefined || value === null || value === "") return [];
+  const lista = Array.isArray(value) ? value : [value];
+  const vistos = new Set<string>();
+  const saida: string[] = [];
+  for (const item of lista) {
+    if (typeof item !== "string") continue;
+    const nome = item.trim();
+    if (!nome || vistos.has(nome)) continue;
+    vistos.add(nome);
+    saida.push(nome);
+    if (saida.length >= MAX_CAMPANHAS_NO_FILTRO) break;
+  }
+  return saida;
+};
+
+/**
+ * A condição do filtro por CAMPANHA: o atendimento cujo rótulo de origem — a
+ * MESMA expressão que agrupa a tabela "Fechamento por campanha" — é um dos
+ * escolhidos.
+ *
+ * Pelo rótulo e não pelo id, de propósito: o id só existe na Meta
+ * (`sourceId`), e cinco anúncios da IBTECH compartilham a mesma primeira
+ * linha — quem escolhe "ECONOMIZE NO REPARO..." no filtro quer os cinco, que
+ * é exatamente o que a tabela mostra somado. No Google o rótulo É o nome que
+ * a pessoa deu à campanha.
+ */
+export const condicaoDeCampanha = (
+  campanhas: string[],
+  alias = "Ticket"
+): string => {
+  const t = `"${alias}"`;
+  const lista = campanhas.map(literalDeTexto).join(", ");
+  return `${t}."id" IN (
+         SELECT t3."id" FROM "Tickets" t3
+           LEFT JOIN "TicketReferrals" r3 ON r3."ticketId" = t3."id"
+           LEFT JOIN "TicketOrigins"  o3 ON o3."ticketId" = t3."id"
+          WHERE (r3."id" IS NOT NULL OR o3."id" IS NOT NULL)
+            AND ${ROTULO_SQL("r3", "o3")} IN (${lista})
+       )`;
+};
+
+/**
+ * Origem e desfecho de CADA atendimento de uma página, para as colunas da
+ * tabela. Consulta à parte por ids (30 a 100 por página), pelo mesmo motivo da
+ * de agendamento: um `literal` nos `attributes` do `findAll` é o que já quebrou
+ * a listagem com "column Ticket.contactId does not exist".
+ *
+ * As três expressões são as MESMAS dos cartões, da tabela de campanhas e dos
+ * filtros. Plataforma e campanha vêm NULAS quando o lead não tem origem
+ * conhecida — não é "outra origem", é ausência de origem.
+ */
+export const origemPorTicketSql = (ids: number[]): string => `
+  SELECT f."id",
+         CASE WHEN r."id" IS NOT NULL OR o."id" IS NOT NULL
+              THEN ${PLATAFORMA_SQL("r", "o")} END AS plataforma,
+         CASE WHEN r."id" IS NOT NULL OR o."id" IS NOT NULL
+              THEN ${ROTULO_SQL("r", "o")} END AS campanha,
+         ${RESULTADO_SQL("f", "cr")} AS resultado
+    FROM "Tickets" f
+    LEFT JOIN "TicketReferrals"    r  ON r."ticketId" = f."id"
+    LEFT JOIN "TicketOrigins"      o  ON o."ticketId" = f."id"
+    LEFT JOIN "TicketCloseReasons" cr ON cr."id"      = f."closeReasonId"
+   WHERE f."id" IN (${ids.map(id => Number(id)).join(",")})`;
+
+/**
  * Uma linha por atendimento QUE VEIO DE ORIGEM CONHECIDA, já com plataforma,
  * campanha e o resultado do motivo resolvidos.
  *
@@ -96,11 +255,7 @@ export const origemCte = (base = "filtered"): string => `
              ${ROTULO_SQL("r", "o")}     AS campanha,
              r."sourceId"                AS "campanhaId",
              coalesce(cr."name", f."closeReason") AS motivo,
-             CASE
-               WHEN f."closeReasonId" IS NULL AND f."closeReason" IS NULL
-                 THEN NULL
-               ELSE coalesce(cr."outcome", '${RESULTADO_PADRAO}')
-             END AS resultado
+             ${RESULTADO_SQL("f", "cr")} AS resultado
         FROM ${base} f
         LEFT JOIN "TicketReferrals"     r  ON r."ticketId" = f."id"
         LEFT JOIN "TicketOrigins"       o  ON o."ticketId" = f."id"

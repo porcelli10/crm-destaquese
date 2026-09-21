@@ -22,6 +22,8 @@ interface Request {
   whatsappIds?: any;
   closeReasonIds?: any;
   platforms?: any;
+  campaigns?: any;
+  outcome?: string;
   answeredVia?: any;
   scheduled?: any;
   supportWait?: any;
@@ -208,6 +210,8 @@ const ResumoParaApiService = async (params: Request): Promise<ResumoParaApi> => 
     whatsappIds,
     closeReasonIds: params.closeReasonIds,
     platforms: params.platforms,
+    campaigns: params.campaigns,
+    outcome: params.outcome,
     answeredVia: params.answeredVia,
     scheduled: params.scheduled,
     supportWait: params.supportWait

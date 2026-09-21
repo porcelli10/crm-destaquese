@@ -499,3 +499,78 @@ describe("as vendas", () => {
     });
   });
 });
+
+describe("o filtro por campanha e por resultado", () => {
+  it("a campanha entra em HEX, e o texto original nunca chega ao driver", async () => {
+    // O nome vem da primeira linha de um anúncio: aspas, dois-pontos e o que
+    // mais o anunciante escreveu. Um `:` cru ali seria um replacement do
+    // Sequelize no dia em que alguém passasse `replacements` a esta consulta.
+    const nome = `Promoção: "50% OFF" agora`;
+    await rodar({ campaigns: [nome] });
+    const sql = sqlDaChamada(0);
+    expect(sql).not.toContain(nome);
+    expect(sql).not.toContain("50% OFF");
+    expect(sql).toContain(
+      `convert_from(decode('${Buffer.from(nome, "utf8").toString("hex")}', 'hex'), 'UTF8')`
+    );
+    // E a condição usa o MESMO rótulo que agrupa a tabela de campanhas.
+    expect(sql).toContain(`split_part(btrim(r3."body"), chr(10), 1)`);
+  });
+
+  it("o filtro de campanha chega à LISTAGEM também", async () => {
+    await rodar({ campaigns: ["ECONOMIZE NO REPARO"] });
+    const where = String(mock(Ticket.findAll).mock.calls[0][0].where.val);
+    expect(where).toContain("convert_from(decode(");
+  });
+
+  it("o resultado usa a MESMA expressão da CTE de origem", async () => {
+    await rodar({ outcome: "ganho" });
+    const sql = sqlDaChamada(0);
+    expect(sql).toContain(`coalesce(cr2."outcome", 'neutro')`);
+    expect(sql).toContain(`= 'ganho'`);
+  });
+
+  it("'sem motivo' é o FINALIZADO sem motivo, não qualquer aberto", async () => {
+    await rodar({ outcome: "sem_motivo" });
+    const sql = sqlDaChamada(0);
+    expect(sql).toContain(`f2."status" = 'closed' AND`);
+    expect(sql).toMatch(/END IS NULL/);
+  });
+
+  it("resultado fora da lista é ignorado, não entra em SQL cru", async () => {
+    await rodar({ outcome: "venda'; DROP TABLE" });
+    const sql = sqlDaChamada(0);
+    expect(sql).not.toContain("DROP TABLE");
+    expect(sql).not.toContain(`LEFT JOIN "TicketCloseReasons" cr2`);
+  });
+
+  it("a consulta por linha traz origem e resultado com as MESMAS expressões", async () => {
+    mock(Ticket.findAll).mockResolvedValue([
+      { id: 7, tags: [], closeReason: "1 - Venda" } as any
+    ]);
+    mock(sequelize.query).mockImplementation(async (sql: any) =>
+      String(sql).includes("AS resultado") && String(sql).includes(`f."id" IN (7)`)
+        ? ([{ id: 7, plataforma: "meta", campanha: "Anúncio X", resultado: "ganho" }] as any)
+        : ([] as any)
+    );
+    const r: any = await rodar({ pageNumber: "2" });
+    expect(r.tickets[0].origin).toEqual({ platform: "meta", campaign: "Anúncio X" });
+    expect(r.tickets[0].outcome).toBe("ganho");
+
+    const porLinha = sqlQueContem("AS resultado")!;
+    expect(porLinha).toContain(`coalesce(cr."outcome", 'neutro')`);
+    expect(porLinha).toContain(`split_part(btrim(r."body"), chr(10), 1)`);
+  });
+
+  it("linha sem origem conhecida vem com origem NULA, não 'outra'", async () => {
+    mock(Ticket.findAll).mockResolvedValue([{ id: 8, tags: [] } as any]);
+    mock(sequelize.query).mockImplementation(async (sql: any) =>
+      String(sql).includes("AS resultado")
+        ? ([{ id: 8, plataforma: null, campanha: null, resultado: null }] as any)
+        : ([] as any)
+    );
+    const r: any = await rodar({ pageNumber: "2" });
+    expect(r.tickets[0].origin).toBeNull();
+    expect(r.tickets[0].outcome).toBeNull();
+  });
+});

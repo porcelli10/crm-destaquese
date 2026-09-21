@@ -737,7 +737,11 @@ const MessagesAPI = () => {
                 <code>userIds</code> · <code>whatsappIds</code> ·{" "}
                 <code>closeReasonIds</code> · <code>platforms</code> ·{" "}
                 <code>answeredVia</code> · <code>scheduled</code> ·{" "}
-                <code>supportWait</code>.
+                <code>supportWait</code> · <code>campaigns</code> (nomes como
+                em <code>campaignOutcome</code>, pode repetir o parâmetro) ·{" "}
+                <code>outcome</code> (ganho, perda, neutro, sem_motivo). Com
+                os dois, a resposta passa a ser "os leads desta campanha que
+                fecharam".
                 <br />
                 <b>A mesma pergunta é respondida do cache por 60 segundos.</b> É
                 de propósito: a consulta é pesada e esta rota nasceu para ser

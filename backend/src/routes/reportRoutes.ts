@@ -8,6 +8,8 @@ const reportRoutes = express.Router();
 
 reportRoutes.get("/reports/tickets", isAuth, ReportController.tickets);
 
+reportRoutes.get("/reports/campaigns", isAuth, ReportController.campaigns);
+
 reportRoutes.get("/reports/margin", isAuth, ReportController.margin);
 
 /*

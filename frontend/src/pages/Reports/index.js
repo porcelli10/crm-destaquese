@@ -38,8 +38,13 @@ import {
   formatDuration,
   formatDateTime,
 } from "../../helpers/reports";
+import { rotuloDaPlataforma } from "../../helpers/origemDoLead";
+import {
+  corDoResultado,
+  rotuloDoResultado,
+} from "../../helpers/resultadoDoMotivo";
 
-const COLUMNS = 13;
+const COLUMNS = 14;
 
 const defaultFilters = () => ({
   // Mês corrente: é o recorte que o gestor pede primeiro, e evita abrir a tela
@@ -54,6 +59,8 @@ const defaultFilters = () => ({
   whatsapps: [],
   closeReasons: [],
   platforms: [],
+  campaigns: [],
+  outcome: "",
   answeredVia: "",
   scheduled: "",
   supportWait: "",
@@ -155,6 +162,9 @@ const Reports = () => {
           whatsappIds: applied.whatsapps.map((whatsApp) => whatsApp.id),
           closeReasonIds: applied.closeReasons.map((reason) => reason.id),
           platforms: applied.platforms.map((p) => p.id),
+          // O id da opção É o nome da campanha — ver Filters.js.
+          campaigns: applied.campaigns.map((c) => c.id),
+          outcome: applied.outcome || undefined,
           answeredVia: applied.answeredVia || undefined,
           scheduled: applied.scheduled || undefined,
           supportWait: applied.supportWait || undefined,
@@ -213,6 +223,40 @@ const Reports = () => {
     setRefreshKey((prev) => prev + 1);
   };
 
+  /*
+   * O atalho da tabela "Fechamento por campanha": clicar num número de lá
+   * aplica o filtro daquela campanha (e, no "Fecharam", o resultado ganho), e
+   * a lista embaixo passa a ser exatamente os leads que o número contava.
+   * Sem isto a tabela diz "12 fecharam" e não há como ver QUAIS.
+   *
+   * Aplica em cima dos filtros já valendo — quem está olhando agosto quer os
+   * leads de agosto daquela campanha —, mas troca o resultado, porque um
+   * "só perda" herdado zeraria a lista dos que fecharam sem nada explicar.
+   */
+  const handleFiltrarCampanha = (campanha, outcome = "") => {
+    const proximo = {
+      ...applied,
+      campaigns: [
+        {
+          id: campanha.title,
+          name: campanha.title,
+          platform: campanha.platform,
+          leads: campanha.leads,
+        },
+      ],
+      outcome,
+    };
+    setDraft(proximo);
+    setPageNumber(1);
+    setApplied(proximo);
+    setRefreshKey((prev) => prev + 1);
+    // Quem clicou está na tabela de campanhas, no meio da página; a lista
+    // filtrada fica embaixo. Sem rolar, o clique parece não ter feito nada.
+    if (tabelaRef.current) {
+      tabelaRef.current.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  };
+
   const handleClear = () => {
     const cleared = defaultFilters();
     setDraft(cleared);
@@ -229,6 +273,7 @@ const Reports = () => {
    * fez nada. Quem rola é a página inteira aqui, não a tabela.
    */
   const areaDeRolagem = useRef(null);
+  const tabelaRef = useRef(null);
 
   const irParaPagina = (pagina) => {
     setPageNumber(pagina);
@@ -256,6 +301,9 @@ const Reports = () => {
     applied.users.length > 0 ||
     applied.whatsapps.length > 0 ||
     applied.closeReasons.length > 0 ||
+    applied.platforms.length > 0 ||
+    applied.campaigns.length > 0 ||
+    !!applied.outcome ||
     !!applied.answeredVia ||
     !!applied.scheduled ||
     !!applied.supportWait ||
@@ -292,13 +340,18 @@ const Reports = () => {
 
         <Summary summary={summary} />
 
-        <Charts charts={charts} summary={summary} />
+        <Charts
+          charts={charts}
+          summary={summary}
+          onFiltrarCampanha={handleFiltrarCampanha}
+        />
 
-        <Paper className={classes.mainPaper} variant="outlined">
+        <Paper className={classes.mainPaper} variant="outlined" ref={tabelaRef}>
         <Table size="small">
           <TableHead>
             <TableRow>
               <TableCell>Contato</TableCell>
+              <TableCell>Origem</TableCell>
               <TableCell>Conexão</TableCell>
               <TableCell>Fila</TableCell>
               <TableCell>Atendido por</TableCell>
@@ -321,6 +374,34 @@ const Reports = () => {
                   <div className={classes.contactNumber}>
                     {row.contactNumber}
                   </div>
+                </TableCell>
+                {/* De onde o lead veio — plataforma e campanha, pelas MESMAS
+                    expressões da tabela "Fechamento por campanha" e do
+                    filtro. Travessão = sem origem conhecida (chegou digitando
+                    o número), que não é "outra origem". */}
+                <TableCell className={classes.contactCell}>
+                  {row.origin ? (
+                    <>
+                      <div>{rotuloDaPlataforma(row.origin.platform)}</div>
+                      {row.origin.campaign &&
+                        row.origin.campaign !== row.origin.platform && (
+                          <div
+                            className={classes.contactNumber}
+                            title={row.origin.campaign}
+                            style={{
+                              maxWidth: 220,
+                              overflow: "hidden",
+                              textOverflow: "ellipsis",
+                              whiteSpace: "nowrap",
+                            }}
+                          >
+                            {row.origin.campaign}
+                          </div>
+                        )}
+                    </>
+                  ) : (
+                    <span className={classes.muted}>—</span>
+                  )}
                 </TableCell>
                 <TableCell>{row.whatsappName || "—"}</TableCell>
                 <TableCell>
@@ -417,7 +498,21 @@ const Reports = () => {
                 <TableCell className={classes.contactCell}>
                   {row.closeReason ? (
                     <>
-                      <div>{row.closeReason}</div>
+                      <div>
+                        {row.closeReason}
+                        {/* O desfecho do motivo, pela MESMA régua do cartão
+                            "Fecharam, vindos de campanha". É o que deixa
+                            conferir, linha a linha, quem fechou de verdade. */}
+                        {row.outcome && (
+                          <Tag
+                            color={corDoResultado(row.outcome, false)}
+                            style={{ marginLeft: 6 }}
+                            title="Como este motivo conta na taxa de fechamento (Configurações › Motivos)"
+                          >
+                            {rotuloDoResultado(row.outcome)}
+                          </Tag>
+                        )}
+                      </div>
                       {row.closeNote && (
                         <div
                           className={classes.contactNumber}

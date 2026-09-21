@@ -4,6 +4,7 @@ import AppError from "../errors/AppError";
 import TicketsReportService from "../services/ReportService/TicketsReportService";
 import MarginReportService from "../services/ReportService/MarginReportService";
 import ResumoParaApiService from "../services/ReportService/ResumoParaApiService";
+import CampanhasDaEmpresaService from "../services/ReportService/CampanhasDaEmpresaService";
 
 export const tickets = async (
   req: Request,
@@ -27,6 +28,8 @@ export const tickets = async (
     whatsappIds,
     closeReasonIds,
     platforms,
+    campaigns,
+    outcome,
     answeredVia,
     scheduled,
     supportWait,
@@ -46,6 +49,8 @@ export const tickets = async (
     whatsappIds,
     closeReasonIds,
     platforms,
+    campaigns,
+    outcome,
     answeredVia,
     scheduled,
     supportWait,
@@ -55,6 +60,24 @@ export const tickets = async (
   });
 
   return res.json(report);
+};
+
+/*
+ * GET /reports/campaigns — as campanhas que já trouxeram lead, para o filtro.
+ *
+ * Admin, como o resto: a lista diz quais anúncios a empresa roda.
+ */
+export const campaigns = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  const { companyId, profile } = req.user;
+
+  if (profile !== "admin") {
+    throw new AppError("ERR_NO_PERMISSION", 403);
+  }
+
+  return res.json(await CampanhasDaEmpresaService(companyId));
 };
 
 /*
@@ -117,6 +140,8 @@ export const summaryViaApi = async (
     whatsappIds,
     closeReasonIds,
     platforms,
+    campaigns,
+    outcome,
     answeredVia,
     scheduled,
     supportWait
@@ -137,6 +162,8 @@ export const summaryViaApi = async (
       whatsappIds,
       closeReasonIds,
       platforms,
+      campaigns,
+      outcome,
       answeredVia,
       scheduled,
       supportWait
