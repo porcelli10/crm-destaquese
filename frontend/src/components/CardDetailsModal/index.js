@@ -31,6 +31,7 @@ import {
 import { previaDaLocalizacao } from "../../helpers/localizacaoDaMensagem";
 import TicketStageSelect from "../TicketStageSelect";
 import TicketNotes from "../TicketNotes";
+import TicketTasks from "../TicketTasks";
 
 const CHANNEL_LABEL = {
   iasolution: "iaSolution",
@@ -223,6 +224,18 @@ const CardDetailsModal = ({ open, onClose, ticket, onChanged, onOpenTicket, onCh
           Notas
         </Typography>
         <TicketNotes ticketId={ticketId} onChanged={notify} />
+
+        <Divider style={{ margin: "14px 0" }} />
+
+        {/*
+          As tarefas do atendimento — com prazo e aviso. O mesmo bloco do
+          painel ao lado da conversa; `notify()` recarrega o quadro para o
+          card mostrar a próxima tarefa.
+        */}
+        <Typography variant="subtitle2" gutterBottom>
+          Tarefas
+        </Typography>
+        <TicketTasks ticketId={ticketId} ticket={t} onChanged={notify} />
 
         <Divider style={{ margin: "14px 0" }} />
 

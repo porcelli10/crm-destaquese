@@ -5371,6 +5371,94 @@ O que mudou no caminho antigo, e não é detalhe:
 
 8 testes em `controllers/__tests__/TicketNoteController.notasDoCard.spec.ts`.
 
+## Tarefas: prazo, aviso e vínculo com o lead (2026-09-21)
+
+A aba **Tarefas** (`/todolist`) era um `localStorage` no navegador de cada
+pessoa — nada no banco, nada que um colega visse, nada que apitasse. Pedido
+do Fabio: aviso, dia e hora, e a tarefa do lead aparecendo no card do Kanban
+e na conversa, com criação de dentro dos dois.
+
+- Tabela `Tasks`; model `models/Task.ts`; regras puras em
+  `helpers/tarefa.ts` (10 testes); serviços em `TaskServices/`; rotas
+  `GET|POST /tasks`, `PUT|DELETE /tasks/:id`, `GET /tasks/resumo` (declarada
+  ANTES de `/tasks/:id`, senão "resumo" vira id).
+- Tela: `pages/ToDoList` (filtros Minhas/Da equipe × Pendentes/Vencidas/
+  Hoje/Concluídas, agrupada por situação), `components/TaskModal`,
+  `TaskItem`, `TicketTasks` (a lista de UM atendimento) e
+  `TicketContextPanel` — o painel ao lado da conversa, que era só de O.S. e
+  passou a juntar O.S. em andamento e tarefas pendentes.
+- **Criar de dentro do lead**: item **Nova tarefa** no ⋮ da conversa, e a
+  seção **Tarefas** no detalhe do card do Kanban (logo abaixo das Notas).
+  A tarefa nasce com `ticketId` e `contactId` — o ticket é procurado NA
+  EMPRESA do token e o contato vem dele, nunca do corpo (régua do
+  `POST /ticket-notes`).
+- **No card do Kanban**: a pendente mais próxima do prazo, pintada pela
+  situação, chave `tasks` em "Configurações do pipeline" (nasce ligada);
+  `ticket.tarefas = {total, proxima}` vem de `TarefasPendentesPorTicketService`,
+  uma consulta em lote pelos ids da página — o mesmo caminho das notas.
+
+### O aviso: `notifyAt` gravado, job de minuto em minuto, sala do responsável
+
+`notifyAt = dueAt − remindMinutesBefore`, calculado na GRAVAÇÃO e guardado
+em coluna com índice parcial — é por ele que o `tarefaMonitor` (`queues.ts`,
+cron `* * * * *`) procura. Recalcular a cada rodada sobre todas as pendentes
+seria uma varredura por minuto, para sempre.
+
+`AvisarTarefasVencendoService` (6 testes):
+
+- **Marca `notifiedAt` ANTES de emitir, com `UPDATE ... WHERE notifiedAt IS
+  NULL`.** É o que impede a mesma tarefa de apitar a cada minuto e o que
+  serializa dois backends na mesma rodada (o deploy é start-first: há dois
+  por ~30 s). Um aviso perdido custa olhar a aba; um repetido vira ruído que
+  se aprende a ignorar.
+- **Emite `company-<id>-taskDue` na sala `user-<id>`** do responsável (sem
+  responsável, quem criou) — nunca no canal da empresa: o payload leva o
+  nome do contato.
+- **Mudar o prazo ou o lembrete REARMA o aviso** (`notifiedAt` volta a
+  nulo), e reabrir também. Adiar é justamente o caso em que a pessoa quer
+  ser lembrada de novo.
+- **O aviso é ao vivo**, como o de atribuição: quem está com o painel
+  fechado na hora não recebe nada depois. O que fica é a tarefa vencida em
+  vermelho na aba e o **contador no item do menu** (`GET /tasks/resumo`,
+  relido pelo socket e de 5 em 5 min, porque uma tarefa vira vencida com o
+  relógio, sem evento).
+- Na tela é o quarto tipo da faixa `TicketAssignedAlert` (`tarefa`), com a
+  notificação do sistema quando a aba está em segundo plano; o botão abre a
+  conversa quando há ticket, senão a aba Tarefas.
+
+### Detalhes que não são preferência
+
+- **Tarefa é da EQUIPE** (como a resposta rápida): todos veem, e o socket
+  `company-<id>-task` vai para o canal da empresa. "Minhas" (o padrão da
+  aba) = sou o responsável, ou criei e ela não tem dono. Apagar: quem criou,
+  o responsável ou admin.
+- **`ticketId`, `userId` e `createdBy` são SET NULL.** Apagar o atendimento
+  ou o usuário não apaga a tarefa de quem a marcou — ela continua na aba,
+  sem o vínculo. `companyId` é CASCADE.
+- **"Vencida" é pendente com prazo no passado.** Concluída com atraso não é
+  vencida (a régua do "vencido" do Caixa). "Hoje" no servidor é o dia civil
+  do BRASIL (`-03:00` cravado, como `periodoDoRelatorio`): o container roda
+  em UTC e das 21h à meia-noite o processo já está em amanhã.
+- **`datetime-local` não passa por `toISOString()` direto**: `helpers/
+  tarefas.js` converte nos dois sentidos, senão a tarefa das 14h apareceria
+  às 17h. Data ilegível é ERRO (400), não "sem prazo" — "marquei e não
+  apitou" seria o sintoma.
+- **Campo ausente no `PUT` não mexe no gravado**: o botão de concluir manda
+  só `status`. `null` explícito limpa (tira o prazo, tira o responsável).
+- **Lembrete sem prazo cai em zero** em vez de recusar: a tela manda o
+  padrão do seletor com o prazo desligado. Teto de uma semana.
+- **O `TicketContextPanel` monta as DUAS seções sempre** e só aparece quando
+  uma tem conteúdo (`onCarregou`); um painel dizendo "nenhuma O.S., nenhuma
+  tarefa" roubaria 264px de todo atendimento para dizer nada. A seção de
+  O.S. continua sendo `TicketServiceOrderPanel`, sem o `<aside>`.
+- **O card da lista de atendimentos NÃO ganhou chip** de tarefa — a conversa
+  tem o painel, e o card já disputa espaço com O.S. e etiquetas. Se um dia
+  entrar, é o mesmo `TarefasPendentesPorTicketService` pendurado no
+  `ListTicketsService`, como a O.S.
+
+20 testes em `helpers/__tests__/tarefa.spec.ts` (14) e
+`TaskServices/__tests__/AvisarTarefasVencendoService.spec.ts` (6).
+
 ## Kanban — executar a automação nos cards que JÁ estão na coluna (2026-09-18)
 
 O interruptor **"Executar retroativamente (em breve)"** do builder existia

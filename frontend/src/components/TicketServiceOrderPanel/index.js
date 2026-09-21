@@ -26,25 +26,7 @@ import {
   descricaoDoEquipamento,
 } from "../../helpers/osDoContato";
 
-export const LARGURA_DO_PAINEL = 264;
-
 const useStyles = makeStyles((theme) => ({
-  painel: {
-    width: LARGURA_DO_PAINEL,
-    flexShrink: 0,
-    display: "flex",
-    flexDirection: "column",
-    borderLeft: `1px solid ${theme.palette.borda}`,
-    backgroundColor: theme.palette.superficie,
-    overflowY: "auto",
-    ...theme.scrollbarStyles,
-    // Abaixo disto a conversa já é estreita demais para dividir; a gaveta do
-    // contato continua trazendo o histórico de O.S. em qualquer largura.
-    [theme.breakpoints.down("sm")]: {
-      display: "none",
-    },
-  },
-
   // O mesmo vocabulário do subheader "Administração" da sidebar: caixa alta,
   // pequeno, espaçado. É título de seção, não de página.
   titulo: {
@@ -150,7 +132,10 @@ const dataCurta = (valor) => {
 };
 
 /**
- * A O.S. em andamento do cliente, ao lado da conversa.
+ * A O.S. em andamento do cliente, ao lado da conversa — uma SEÇÃO do
+ * `TicketContextPanel`, que é quem desenha a coluna (ele junta esta seção e
+ * as tarefas do atendimento, e some quando nenhuma das duas tem conteúdo).
+ * `onCarregou(temOs)` é como esta seção diz ao painel se tem o que mostrar.
  *
  * ## Por que existe, se a gaveta do contato já lista as O.S.
  *
@@ -175,7 +160,7 @@ const dataCurta = (valor) => {
  * e o mesmo diálogo de resultado da tela de O.S. — uma segunda implementação
  * do envio divergiria justamente na janela de 24h, que é o caso comum.
  */
-const TicketServiceOrderPanel = ({ contact, ticket, onVerHistorico }) => {
+const TicketServiceOrderPanel = ({ contact, ticket, onVerHistorico, onCarregou }) => {
   const classes = useStyles();
   const socketManager = useContext(SocketContext);
 
@@ -205,6 +190,10 @@ const TicketServiceOrderPanel = ({ contact, ticket, onVerHistorico }) => {
   useEffect(() => {
     carregar();
   }, [carregar]);
+
+  useEffect(() => {
+    if (typeof onCarregou === "function") onCarregou(!!os);
+  }, [os, onCarregou]);
 
   // Fora do array de dependências: `os?.id` ali não é checável estaticamente.
   // Mesma armadilha do KanbanChatDrawer e da Agenda.
@@ -262,7 +251,7 @@ const TicketServiceOrderPanel = ({ contact, ticket, onVerHistorico }) => {
   const outras = (os.emAndamento || 1) - 1;
 
   return (
-    <aside className={classes.painel} aria-label="Contexto do atendimento">
+    <div>
       <ServiceOrderModal
         open={modalOpen}
         onClose={() => setModalOpen(false)}
@@ -282,7 +271,7 @@ const TicketServiceOrderPanel = ({ contact, ticket, onVerHistorico }) => {
 
       <div className={classes.titulo}>
         <DescriptionOutlinedIcon style={{ fontSize: 14 }} />
-        Contexto do atendimento
+        Ordem de serviço
       </div>
 
       <div className={classes.cartao}>
@@ -359,7 +348,7 @@ const TicketServiceOrderPanel = ({ contact, ticket, onVerHistorico }) => {
           Ver todas as O.S. do cliente
         </Button>
       )}
-    </aside>
+    </div>
   );
 };
 

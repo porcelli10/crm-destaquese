@@ -17,6 +17,7 @@ import ScheduleModal from "../ScheduleModal";
 import ServiceOrderModal from "../ServiceOrderModal";
 import ExportarConversaModal from "../ExportarConversaModal";
 import ChargeModal from "../ChargeModal";
+import TaskModal from "../TaskModal";
 
 const TicketOptionsMenu = ({ ticket, menuOpen, handleClose, anchorEl }) => {
 	const [confirmationOpen, setConfirmationOpen] = useState(false);
@@ -30,6 +31,7 @@ const TicketOptionsMenu = ({ ticket, menuOpen, handleClose, anchorEl }) => {
 	const [contactId, setContactId] = useState(null);
 	const [serviceOrderModalOpen, setServiceOrderModalOpen] = useState(false);
 	const [cobrarOpen, setCobrarOpen] = useState(false);
+	const [tarefaOpen, setTarefaOpen] = useState(false);
 	const [avisandoLigacao, setAvisandoLigacao] = useState(false);
 
 	/*
@@ -182,6 +184,20 @@ const TicketOptionsMenu = ({ ticket, menuOpen, handleClose, anchorEl }) => {
 					Gerar ordem de serviço
 				</MenuItem>
 				{/*
+				  * A tarefa nasce amarrada a este atendimento: aparece no card do
+				  * Kanban e ao lado da conversa, e o responsável recebe o aviso na
+				  * hora marcada. Vale em qualquer situação — "ligar de novo em
+				  * 30 dias" é justamente para o atendimento que fechou.
+				  */}
+				<MenuItem
+					onClick={() => {
+						setTarefaOpen(true);
+						handleClose();
+					}}
+				>
+					Nova tarefa
+				</MenuItem>
+				{/*
 				  * Cobrar vale em QUALQUER situação, inclusive no encerrado: a
 				  * dívida não some quando o atendimento fecha, e é justamente
 				  * na conversa antiga que alguém vai atrás do valor em aberto.
@@ -250,6 +266,11 @@ const TicketOptionsMenu = ({ ticket, menuOpen, handleClose, anchorEl }) => {
 				open={cobrarOpen}
 				onClose={() => setCobrarOpen(false)}
 				contact={ticket.contact}
+			/>
+			<TaskModal
+				open={tarefaOpen}
+				onClose={() => setTarefaOpen(false)}
+				ticket={ticket}
 			/>
 			<ServiceOrderModal
 				open={serviceOrderModalOpen}

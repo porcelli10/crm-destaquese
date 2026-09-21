@@ -13,19 +13,23 @@ import CloseOutlinedIcon from "@material-ui/icons/CloseOutlined";
 import PersonAddOutlinedIcon from "@material-ui/icons/PersonAddOutlined";
 import HeadsetMicOutlinedIcon from "@material-ui/icons/HeadsetMicOutlined";
 import ViewColumnOutlinedIcon from "@material-ui/icons/ViewColumnOutlined";
+import AssignmentTurnedInOutlinedIcon from "@material-ui/icons/AssignmentTurnedInOutlined";
+
+import { prazoCurto } from "../../helpers/tarefas";
 
 import alertSound from "../../assets/sound.mp3";
 import { AuthContext } from "../../context/Auth/AuthContext";
 import { SocketContext } from "../../context/Socket/SocketContext";
 
 /**
- * A faixa de aviso de atendimento — hoje são TRÊS, numa fila só.
+ * A faixa de aviso — hoje são QUATRO, numa fila só.
  *
  * | evento | tipo | quem recebe |
  * |---|---|---|
  * | `ticketAssigned` | `atribuicao` | quem RECEBEU o atendimento |
  * | `ticketSupport` | `suporte` | a empresa inteira |
  * | `ticketNotice` | `coluna` | quem a automação do Kanban escolheu |
+ * | `taskDue` | `tarefa` | o responsável pela tarefa, na hora marcada |
  *
  * Os dois primeiros o backend emite para salas restritas (`user-<id>` e o
  * canal da empresa); o terceiro vai só para a sala de cada destinatário
@@ -53,6 +57,10 @@ const TEMPO_NA_TELA = 12000;
 const tituloDoAviso = (aviso) => {
   if (aviso?.tipo === "suporte") return "Atendimento aguardando no Suporte";
 
+  // A tarefa: o título é o que a pessoa escreveu ("Ligar para a Maria"), e
+  // a linha de baixo diz para quando era.
+  if (aviso?.tipo === "tarefa") return aviso.title || "Tarefa";
+
   if (aviso?.tipo === "coluna") {
     // O texto da automação vence o padrão: quem o escreveu quis instruir
     // ("Cliente de varejo, responder em 5 min"), não repetir o nome da coluna.
@@ -66,6 +74,11 @@ const tituloDoAviso = (aviso) => {
 };
 
 const IconeDoAviso = ({ tipo, className }) => {
+  if (tipo === "tarefa") {
+    return (
+      <AssignmentTurnedInOutlinedIcon className={className} fontSize="small" />
+    );
+  }
   if (tipo === "suporte") {
     return <HeadsetMicOutlinedIcon className={className} fontSize="small" />;
   }
@@ -166,7 +179,10 @@ const TicketAssignedAlert = ({ volume }) => {
      * a fila ja existia para dar.
      */
     const enfileirar = (tipo) => (data) => {
-      if (!data?.ticketId) return;
+      // A tarefa pode ser solta (sem atendimento); os outros três avisos são
+      // sempre de um ticket.
+      if (tipo !== "tarefa" && !data?.ticketId) return;
+      if (tipo === "tarefa" && !data?.taskId) return;
 
       /*
        * Ninguem e avisado do clique que acabou de dar.
@@ -182,10 +198,11 @@ const TicketAssignedAlert = ({ volume }) => {
       }
 
       const aviso = { ...data, tipo };
+      const mesmoAviso = (a) =>
+        a.tipo === tipo &&
+        (tipo === "tarefa" ? a.taskId === data.taskId : a.ticketId === data.ticketId);
       setFila((anterior) =>
-        anterior.some((a) => a.ticketId === data.ticketId && a.tipo === tipo)
-          ? anterior
-          : [...anterior, aviso]
+        anterior.some(mesmoAviso) ? anterior : [...anterior, aviso]
       );
 
       try {
@@ -207,13 +224,22 @@ const TicketAssignedAlert = ({ volume }) => {
         // `notificacao`, e nao `aviso`: o nome de fora e o objeto do aviso,
         // e sombrea-lo aqui escondia justamente o que o titulo precisa ler.
         const notificacao = new Notification(tituloDoAviso(aviso), {
-          body: data.contactName || "Novo atendimento",
-          tag: `ticket-${tipo}-${data.ticketId}`,
+          body:
+            tipo === "tarefa"
+              ? [prazoCurto(data.dueAt), data.contactName]
+                  .filter(Boolean)
+                  .join(" · ") || "Tarefa"
+              : data.contactName || "Novo atendimento",
+          tag:
+            tipo === "tarefa"
+              ? `task-${data.taskId}`
+              : `ticket-${tipo}-${data.ticketId}`,
           renotify: true,
         });
         notificacao.onclick = () => {
           window.focus();
           if (data.uuid) history.push(`/tickets/${data.uuid}`);
+          else if (tipo === "tarefa") history.push("/todolist");
           notificacao.close();
         };
       }
@@ -222,15 +248,18 @@ const TicketAssignedAlert = ({ volume }) => {
     const aoAtribuir = enfileirar("atribuicao");
     const aoSuporte = enfileirar("suporte");
     const aoAvisar = enfileirar("coluna");
+    const aoVencerTarefa = enfileirar("tarefa");
 
     socket.on(`company-${companyId}-ticketAssigned`, aoAtribuir);
     socket.on(`company-${companyId}-ticketSupport`, aoSuporte);
     socket.on(`company-${companyId}-ticketNotice`, aoAvisar);
+    socket.on(`company-${companyId}-taskDue`, aoVencerTarefa);
 
     return () => {
       socket.off(`company-${companyId}-ticketAssigned`, aoAtribuir);
       socket.off(`company-${companyId}-ticketSupport`, aoSuporte);
       socket.off(`company-${companyId}-ticketNotice`, aoAvisar);
+      socket.off(`company-${companyId}-taskDue`, aoVencerTarefa);
     };
     // `history` é estável no react-router v5; entra na lista só para o lint.
   }, [socketManager, usuarioAtual, history]);
@@ -239,14 +268,21 @@ const TicketAssignedAlert = ({ volume }) => {
 
   const abrir = () => {
     if (atual?.uuid) history.push(`/tickets/${atual.uuid}`);
+    else if (atual?.tipo === "tarefa") history.push("/todolist");
     fechar();
   };
 
   if (!atual) return null;
 
-  const linhaDoContato = [atual.contactName, atual.connectionName]
-    .filter(Boolean)
-    .join(" · ");
+  const linhaDoContato =
+    atual.tipo === "tarefa"
+      ? [
+          atual.dueAt ? `Para ${prazoCurto(atual.dueAt)}` : null,
+          atual.contactName,
+        ]
+          .filter(Boolean)
+          .join(" · ")
+      : [atual.contactName, atual.connectionName].filter(Boolean).join(" · ");
 
   return (
     <Snackbar
@@ -259,7 +295,7 @@ const TicketAssignedAlert = ({ volume }) => {
         if (motivo === "clickaway") return;
         fechar();
       }}
-      key={`${atual.tipo}-${atual.ticketId}`}
+      key={`${atual.tipo}-${atual.tipo === "tarefa" ? atual.taskId : atual.ticketId}`}
     >
       <SnackbarContent
         className={classes.conteudo}
@@ -280,13 +316,22 @@ const TicketAssignedAlert = ({ volume }) => {
                   {`pela automação "${atual.automacao}"`}
                 </Typography>
               )}
+              {atual.tipo === "tarefa" && atual.description && (
+                <Typography className={classes.origem}>
+                  {atual.description.length > 120
+                    ? `${atual.description.slice(0, 120)}…`
+                    : atual.description}
+                </Typography>
+              )}
             </div>
           </div>
         }
         action={
           <div className={classes.acoes}>
             <Button color="primary" size="small" onClick={abrir}>
-              Abrir conversa
+              {atual.tipo === "tarefa" && !atual.uuid
+                ? "Ver tarefas"
+                : "Abrir conversa"}
             </Button>
             <IconButton
               size="small"

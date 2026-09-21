@@ -54,6 +54,7 @@ import formatBody from "./helpers/Mustache";
 import { ClosedAllOpenTickets } from "./services/WbotServices/wbotClosedTickets";
 import RunIdleAutomationsService from "./services/KanbanAutomationServices/RunIdleAutomationsService";
 import DespausarAgenteInativoService from "./services/TicketServices/DespausarAgenteInativoService";
+import AvisarTarefasVencendoService from "./services/TaskServices/AvisarTarefasVencendoService";
 import { executarReguaDeTodasAsEmpresas as ExecutarReguaDeTodasAsEmpresas } from "./services/FinancialServices/ExecutarReguaDeCobrancaService";
 import { enviarAniversariosDeTodasAsEmpresas as EnviarAniversariosDeTodasAsEmpresas } from "./services/ContactServices/EnviarAniversarioService";
 import { RenovarTokensInstagramService } from "./services/InstagramServices/InstagramConnectService";
@@ -169,6 +170,14 @@ export const agenteInativoMonitor = new BullQueue(
  * vezes maior — e aqui a rajada é cobrada.
  */
 export const cobrancaMonitor = new BullQueue("CobrancaMonitor", connection);
+
+/**
+ * O aviso das tarefas: "chegou a hora de ligar para o cliente". Fila própria
+ * porque o intervalo é de UM minuto (o lembrete é marcado em hora e minuto) e
+ * o `userMonitor`, que já roda nesse ritmo, é o do status de login — misturar
+ * os dois faria um erro num derrubar o outro.
+ */
+export const tarefaMonitor = new BullQueue("TarefaMonitor", connection);
 
 async function handleSendMessage(job) {
   try {
@@ -1516,6 +1525,14 @@ async function handleDespausarAgenteInativo() {
   }
 }
 
+async function handleAvisarTarefas() {
+  try {
+    await AvisarTarefasVencendoService();
+  } catch (e: any) {
+    logger.error(`TarefaMonitor error: ${e?.message || e}`);
+  }
+}
+
 async function handleInstagramTokenRefresh() {
   try {
     await RenovarTokensInstagramService();
@@ -1692,6 +1709,8 @@ export async function startQueueProcess() {
 
   agenteInativoMonitor.process("Despausar", handleDespausarAgenteInativo);
 
+  tarefaMonitor.process("Avisar", handleAvisarTarefas);
+
   /*
    * Os passos do funil de mensagens disparado por coluna do Kanban.
    *
@@ -1833,6 +1852,21 @@ export async function startQueueProcess() {
     {},
     {
       repeat: { cron: "*/10 * * * *", key: "despausar-agente-inativo" },
+      removeOnComplete: true
+    }
+  );
+
+  /*
+   * O aviso das tarefas, de minuto em minuto: o lembrete é marcado em hora e
+   * minuto, e um atraso de até 60 s é o que a pessoa espera de "às 14h".
+   * Cada rodada só lê o que tem `notifyAt` vencido e ainda não avisado — com
+   * índice parcial, custa nada quando não há tarefa.
+   */
+  tarefaMonitor.add(
+    "Avisar",
+    {},
+    {
+      repeat: { cron: "* * * * *", key: "avisar-tarefas" },
       removeOnComplete: true
     }
   );

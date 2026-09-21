@@ -638,6 +638,37 @@ const MainListItems = (props) => {
     };
   }, [socketManager]);
 
+  /*
+   * O contador de tarefas VENCIDAS no item Tarefas — o que fica depois que a
+   * faixa de aviso saiu da tela. Vem do servidor (`GET /tasks/resumo`, a
+   * mesma régua de "minhas" e "vencidas" da aba), relido a cada mudança de
+   * tarefa pelo socket e de 5 em 5 minutos, porque uma tarefa vira vencida
+   * com o relógio, sem evento nenhum.
+   */
+  const [tarefasVencidas, setTarefasVencidas] = useState(0);
+  useEffect(() => {
+    let vivo = true;
+    const ler = () =>
+      api
+        .get("/tasks/resumo")
+        .then(({ data }) => vivo && setTarefasVencidas(Number(data?.vencidas) || 0))
+        .catch(() => {});
+    ler();
+    const relogio = setInterval(ler, 5 * 60 * 1000);
+    const companyId = localStorage.getItem("companyId");
+    const socket = socketManager.getSocket(companyId);
+    const aoMudar = () => ler();
+    // `taskDue` também: é o instante em que a tarefa passa a contar.
+    socket.on(`company-${companyId}-task`, aoMudar);
+    socket.on(`company-${companyId}-taskDue`, aoMudar);
+    return () => {
+      vivo = false;
+      clearInterval(relogio);
+      socket.off(`company-${companyId}-task`, aoMudar);
+      socket.off(`company-${companyId}-taskDue`, aoMudar);
+    };
+  }, [socketManager]);
+
   useEffect(() => {
     let unreadsCount = 0;
     if (chats.length > 0) {
@@ -726,7 +757,16 @@ const MainListItems = (props) => {
         <ListItemLink
           to="/todolist"
           primary={i18n.t("mainDrawer.listItems.tasks")}
-          icon={<LuClipboardCheck />}
+          icon={
+            <Badge
+              badgeContent={tarefasVencidas}
+              color="error"
+              max={99}
+              overlap="rectangular"
+            >
+              <LuClipboardCheck />
+            </Badge>
+          }
         />
         <ListItemLink
           to="/tags"

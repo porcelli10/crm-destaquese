@@ -12,6 +12,7 @@ import UserQueue from "../models/UserQueue";
 import Company from "../models/Company";
 import Plan from "../models/Plan";
 import TicketNote from "../models/TicketNote";
+import Task from "../models/Task";
 import QuickMessage from "../models/QuickMessage";
 import Help from "../models/Help";
 import TicketTraking from "../models/TicketTraking";
@@ -108,6 +109,7 @@ const models = [
   UserQueue,
   Plan,
   TicketNote,
+  Task,
   QuickMessage,
   Help,
   TicketTraking,

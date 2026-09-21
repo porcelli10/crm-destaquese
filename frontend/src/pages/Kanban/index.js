@@ -22,6 +22,7 @@ import AutomationRunsDrawer from "../../components/AutomationRunsDrawer";
 import { toast } from "react-toastify";
 import PhoneOutlinedIcon from "@material-ui/icons/PhoneOutlined";
 import NotesOutlinedIcon from "@material-ui/icons/NotesOutlined";
+import AssignmentTurnedInOutlinedIcon from "@material-ui/icons/AssignmentTurnedInOutlined";
 import { i18n } from "../../translate/i18n";
 import { useHistory } from "react-router-dom";
 
@@ -59,6 +60,7 @@ import PersonOutlineOutlinedIcon from "@material-ui/icons/PersonOutlineOutlined"
 import AccessTimeOutlinedIcon from "@material-ui/icons/AccessTimeOutlined";
 import AnnouncementOutlinedIcon from "@material-ui/icons/AnnouncementOutlined";
 import { origemDoCard } from "../../helpers/origemDoLead";
+import { SITUACOES, prazoCurto, prazoCompleto } from "../../helpers/tarefas";
 import {
   lerContatosCompartilhados,
   resumoDeContatos,
@@ -76,6 +78,7 @@ const CARD_FIELDS = [
   { key: "tags", label: "Tags + canal" },
   { key: "customFields", label: "Campos personalizados" },
   { key: "notes", label: "Última nota" },
+  { key: "tasks", label: "Próxima tarefa" },
   { key: "lastMessage", label: "Última mensagem" },
 ];
 
@@ -95,6 +98,10 @@ const DEFAULT_CARD_FIELDS = {
   // cards que têm nota — o `{...DEFAULT, ...salvo}` faz a chave nova valer
   // mesmo em empresa que já gravou as preferências antes dela existir.
   notes: true,
+  // A tarefa pendente mais próxima do prazo ("ligar amanhã 14h"). Nasce
+  // LIGADA pelo mesmo motivo da nota: a linha só existe nos cards que têm
+  // tarefa, e é neles que ela responde "o que está combinado com este lead?".
+  tasks: true,
   lastMessage: false,
 };
 
@@ -1581,6 +1588,56 @@ const Kanban = () => {
               )}
             </div>
           )}
+
+          {/*
+            A tarefa pendente mais próxima do prazo, pintada pela situação
+            (vencida em vermelho, hoje em laranja). Vem do servidor
+            (`ticket.tarefas`, consulta em lote no ListTicketsServiceKanban);
+            o resto está em Detalhes › Tarefas.
+          */}
+          {cardFields.tasks && ticket.tarefas?.proxima && (() => {
+            const p = ticket.tarefas.proxima;
+            const cor = (SITUACOES[p.situacao] || SITUACOES.sem_prazo).cor;
+            const quando = prazoCurto(p.dueAt);
+            return (
+              <div
+                style={{
+                  marginTop: 6,
+                  paddingTop: 6,
+                  borderTop: `1px dashed ${tom.linha}`,
+                  display: "flex",
+                  gap: 4,
+                  alignItems: "flex-start",
+                  color: tom.fraco,
+                }}
+                title={`Tarefa${p.userName ? ` de ${p.userName}` : ""}: ${p.title}${
+                  p.dueAt ? ` — ${prazoCompleto(p.dueAt)}` : ""
+                }`}
+              >
+                <AssignmentTurnedInOutlinedIcon
+                  style={{ fontSize: 14, marginTop: 1, flexShrink: 0, color: cor }}
+                />
+                <span
+                  style={{
+                    overflow: "hidden",
+                    textOverflow: "ellipsis",
+                    whiteSpace: "nowrap",
+                    minWidth: 0,
+                  }}
+                >
+                  {quando && (
+                    <span style={{ color: cor, fontWeight: 600 }}>{quando} · </span>
+                  )}
+                  {p.title.length > 60 ? `${p.title.slice(0, 60)}…` : p.title}
+                </span>
+                {ticket.tarefas.total > 1 && (
+                  <span style={{ color: tom.destaque, fontSize: "0.72rem", flexShrink: 0 }}>
+                    +{ticket.tarefas.total - 1}
+                  </span>
+                )}
+              </div>
+            );
+          })()}
 
           {cardFields.lastMessage && ticket.lastMessage && (
             <div style={{ marginTop: 6, color: tom.fraco, fontStyle: "italic" }}>

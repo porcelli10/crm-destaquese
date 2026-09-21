@@ -13,7 +13,7 @@ import TicketInfo from "../TicketInfo";
 import TicketActionButtons from "../TicketActionButtonsCustom";
 import MessagesList from "../MessagesList";
 import ConversationWindow from "../ConversationWindow";
-import TicketServiceOrderPanel from "../TicketServiceOrderPanel";
+import TicketContextPanel from "../TicketContextPanel";
 import api from "../../services/api";
 import { ReplyMessageProvider } from "../../context/ReplyingMessage/ReplyingMessageContext";
 import toastError from "../../errors/toastError";
@@ -243,13 +243,14 @@ const Ticket = () => {
           <ReplyMessageProvider>{renderMessagesList()}</ReplyMessageProvider>
         </div>
         {/*
-          * A O.S. em andamento do cliente, à vista, sem abrir a gaveta. Some
-          * enquanto a gaveta do contato está aberta: ela já traz o histórico
-          * de O.S. inteiro, e as duas juntas deixariam a conversa espremida
-          * entre dois painéis dizendo a mesma coisa.
+          * O contexto do atendimento — a O.S. em andamento e as tarefas
+          * pendentes deste lead — à vista, sem abrir a gaveta. Some enquanto
+          * a gaveta do contato está aberta: ela já traz o histórico de O.S.
+          * inteiro, e as duas juntas deixariam a conversa espremida entre
+          * dois painéis dizendo a mesma coisa.
           */}
         {!drawerOpen && !loading && (
-          <TicketServiceOrderPanel
+          <TicketContextPanel
             contact={contact}
             ticket={ticket}
             onVerHistorico={handleDrawerOpen}

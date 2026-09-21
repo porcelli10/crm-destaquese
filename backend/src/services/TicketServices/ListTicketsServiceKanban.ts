@@ -14,6 +14,7 @@ import Whatsapp from "../../models/Whatsapp";
 import Schedule from "../../models/Schedule";
 import TicketCustomField from "../../models/TicketCustomField";
 import TicketNote from "../../models/TicketNote";
+import TarefasPendentesPorTicketService from "../TaskServices/TarefasPendentesPorTicketService";
 import TicketReferral from "../../models/TicketReferral";
 import TicketOrigin from "../../models/TicketOrigin";
 import resumoDoAnuncio from "../../helpers/resumoDoAnuncio";
@@ -443,6 +444,19 @@ const ListTicketsServiceKanban = async ({
       t.setDataValue(
         "notas" as any,
         notasPorTicket[t.id] || { total: 0, ultima: null }
+      )
+    );
+
+    /*
+     * As tarefas PENDENTES do atendimento, para o card: a mais próxima do
+     * prazo e quantas há. Mesmo caminho das notas — uma consulta em lote
+     * pelos ids da página, e o card mostra uma linha (`ticket.tarefas`).
+     */
+    const tarefasPorTicket = await TarefasPendentesPorTicketService(ticketIds);
+    tickets.forEach(t =>
+      t.setDataValue(
+        "tarefas" as any,
+        tarefasPorTicket[t.id] || { total: 0, proxima: null }
       )
     );
 
