@@ -54,8 +54,15 @@ export const show = async (req: Request, res: Response): Promise<Response> => {
 
 export const store = async (req: Request, res: Response): Promise<Response> => {
   const { companyId, id: actorId } = req.user;
-  const { title, description, dueAt, remindMinutesBefore, userId, ticketId } =
-    req.body || {};
+  const {
+    title,
+    description,
+    dueAt,
+    remindMinutesBefore,
+    userId,
+    ticketId,
+    contactId
+  } = req.body || {};
 
   const tarefa = await CriarTarefaService({
     companyId,
@@ -65,7 +72,8 @@ export const store = async (req: Request, res: Response): Promise<Response> => {
     dueAt,
     remindMinutesBefore,
     userId,
-    ticketId
+    ticketId,
+    contactId
   });
 
   return res.status(201).json(tarefa);
@@ -73,8 +81,16 @@ export const store = async (req: Request, res: Response): Promise<Response> => {
 
 export const update = async (req: Request, res: Response): Promise<Response> => {
   const { companyId } = req.user;
-  const { title, description, dueAt, remindMinutesBefore, userId, status } =
-    req.body || {};
+  const {
+    title,
+    description,
+    dueAt,
+    remindMinutesBefore,
+    userId,
+    ticketId,
+    contactId,
+    status
+  } = req.body || {};
 
   const tarefa = await AtualizarTarefaService({
     id: req.params.id,
@@ -84,6 +100,8 @@ export const update = async (req: Request, res: Response): Promise<Response> => 
     dueAt,
     remindMinutesBefore,
     userId,
+    ticketId,
+    contactId,
     status
   });
 

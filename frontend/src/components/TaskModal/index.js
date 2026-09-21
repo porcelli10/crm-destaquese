@@ -12,6 +12,7 @@ import Switch from "@material-ui/core/Switch";
 import TextField from "@material-ui/core/TextField";
 import Typography from "@material-ui/core/Typography";
 import CircularProgress from "@material-ui/core/CircularProgress";
+import Autocomplete from "@material-ui/lab/Autocomplete";
 import { makeStyles } from "@material-ui/core/styles";
 
 import api from "../../services/api";
@@ -61,8 +62,11 @@ const useStyles = makeStyles((theme) => ({
  * da conversa e o detalhe do card do Kanban.
  *
  * - `ticket` (opcional) amarra a tarefa ao atendimento: ela passa a aparecer
- *   no card e ao lado da conversa. A ficha do vínculo é só leitura aqui —
- *   quem quer uma tarefa solta abre pela aba Tarefas.
+ *   no card e ao lado da conversa. Vindo da conversa ou do card, a ficha do
+ *   vínculo é só leitura. Sem `ticket` — a aba Tarefas — há um campo **Cliente**
+ *   de busca (as mesmas três letras do botão Novo), e o servidor amarra a
+ *   tarefa ao atendimento mais recente daquele contato. Sem cliente, a
+ *   tarefa é solta.
  * - O prazo é `datetime-local`, no fuso do navegador; o helper converte para
  *   instante absoluto na ida e na volta. `toISOString()` direto no valor do
  *   input daria três horas de erro.
@@ -84,6 +88,13 @@ const TaskModal = ({ open, onClose, task, ticket, onSaved }) => {
   const [usuarios, setUsuarios] = useState([]);
   const [salvando, setSalvando] = useState(false);
 
+  // O cliente escolhido na aba Tarefas (quando não veio `ticket`).
+  const [contatoEscolhido, setContatoEscolhido] = useState(null);
+  const [buscaDeContato, setBuscaDeContato] = useState("");
+  const [opcoesDeContato, setOpcoesDeContato] = useState([]);
+  const [buscandoContato, setBuscandoContato] = useState(false);
+  const vinculoFixo = !!ticket;
+
   const editando = !!task?.id;
 
   // Fora do array de dependências: o objeto `user` pode trocar de identidade
@@ -99,7 +110,9 @@ const TaskModal = ({ open, onClose, task, ticket, onSaved }) => {
       setDueAt(task.dueAt ? paraDatetimeLocal(task.dueAt) : sugestaoDePrazo());
       setLembrete(Number(task.remindMinutesBefore) || 0);
       setUserId(task.userId ? String(task.userId) : "");
+      setContatoEscolhido(task.ticket?.contact || task.contact || null);
     } else {
+      setContatoEscolhido(null);
       setTitle("");
       setDescription("");
       setComPrazo(true);
@@ -125,6 +138,29 @@ const TaskModal = ({ open, onClose, task, ticket, onSaved }) => {
     };
   }, [open]);
 
+  // A busca de contato: as mesmas três letras e o mesmo debounce do botão
+  // Novo da lista de atendimentos.
+  useEffect(() => {
+    if (!open || vinculoFixo || buscaDeContato.trim().length < 3) {
+      setBuscandoContato(false);
+      return undefined;
+    }
+    setBuscandoContato(true);
+    const t = setTimeout(async () => {
+      try {
+        const { data } = await api.get("contacts", {
+          params: { searchParam: buscaDeContato.trim() },
+        });
+        setOpcoesDeContato(data.contacts || []);
+      } catch (err) {
+        toastError(err);
+      } finally {
+        setBuscandoContato(false);
+      }
+    }, 500);
+    return () => clearTimeout(t);
+  }, [buscaDeContato, open, vinculoFixo]);
+
   const handleSalvar = async () => {
     if (!title.trim()) {
       toast.error("Informe o título da tarefa.");
@@ -145,12 +181,23 @@ const TaskModal = ({ open, onClose, task, ticket, onSaved }) => {
       };
       let salva;
       if (editando) {
-        const { data } = await api.put(`/tasks/${task.id}`, corpo);
+        // Com o vínculo fixo (conversa/card) ele não é mandado — não mexe.
+        // Pela aba, só vai se o cliente MUDOU: reenviar o mesmo contato faria
+        // o servidor reapontar a tarefa para o atendimento mais recente dele,
+        // que pode não ser o da conversa de onde ela nasceu (Ritech tem dois).
+        const contatoAtual = task?.contactId ?? task?.ticket?.contact?.id ?? null;
+        const contatoNovo = contatoEscolhido ? contatoEscolhido.id : null;
+        const vinculo =
+          vinculoFixo || contatoNovo === contatoAtual
+            ? {}
+            : { contactId: contatoNovo };
+        const { data } = await api.put(`/tasks/${task.id}`, { ...corpo, ...vinculo });
         salva = data;
       } else {
         const { data } = await api.post("/tasks", {
           ...corpo,
-          ticketId: ticket?.id || task?.ticketId || null,
+          ticketId: ticket?.id || null,
+          contactId: !ticket && contatoEscolhido ? contatoEscolhido.id : null,
         });
         salva = data;
       }
@@ -164,7 +211,9 @@ const TaskModal = ({ open, onClose, task, ticket, onSaved }) => {
     }
   };
 
-  const contato = ticket?.contact || task?.ticket?.contact || task?.contact;
+  const contato = ticket?.contact;
+  const rotuloDoContato = (c) =>
+    c ? `${c.name || c.number}${c.name && c.number ? ` · ${c.number}` : ""}` : "";
   const opcoesDeUsuario = usuarios.length
     ? usuarios
     : user?.id
@@ -176,12 +225,53 @@ const TaskModal = ({ open, onClose, task, ticket, onSaved }) => {
       <DialogTitle>{editando ? "Editar tarefa" : "Nova tarefa"}</DialogTitle>
       <DialogContent dividers>
         <div className={classes.campos}>
-          {contato && (
+          {vinculoFixo && contato && (
             <div className={classes.vinculo}>
               Para o atendimento de <strong>{contato.name || contato.number}</strong>
               {contato.number && contato.name ? ` · ${contato.number}` : ""}
               {" — "}a tarefa aparece no card do Kanban e ao lado da conversa.
             </div>
+          )}
+
+          {!vinculoFixo && (
+            <Autocomplete
+              options={opcoesDeContato}
+              value={contatoEscolhido}
+              loading={buscandoContato}
+              onChange={(e, v) => setContatoEscolhido(v)}
+              inputValue={buscaDeContato}
+              onInputChange={(e, v) => setBuscaDeContato(v)}
+              getOptionLabel={rotuloDoContato}
+              getOptionSelected={(a, b) => a?.id === b?.id}
+              filterOptions={(x) => x}
+              noOptionsText={
+                buscaDeContato.trim().length < 3
+                  ? "Digite ao menos 3 letras do nome ou número"
+                  : "Nenhum contato encontrado"
+              }
+              renderInput={(params) => (
+                <TextField
+                  {...params}
+                  label="Cliente (opcional)"
+                  variant="outlined"
+                  size="small"
+                  helperText={
+                    contatoEscolhido
+                      ? "A tarefa aparece no card do Kanban e ao lado da conversa deste cliente."
+                      : "Sem cliente, a tarefa fica solta na lista."
+                  }
+                  InputProps={{
+                    ...params.InputProps,
+                    endAdornment: (
+                      <>
+                        {buscandoContato ? <CircularProgress size={16} /> : null}
+                        {params.InputProps.endAdornment}
+                      </>
+                    ),
+                  }}
+                />
+              )}
+            />
           )}
 
           <TextField

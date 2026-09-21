@@ -5434,6 +5434,16 @@ e na conversa, com criação de dentro dos dois.
   A tarefa nasce com `ticketId` e `contactId` — o ticket é procurado NA
   EMPRESA do token e o contato vem dele, nunca do corpo (régua do
   `POST /ticket-notes`).
+- **Pela aba Tarefas, o vínculo é pelo CLIENTE** (mesmo dia, segunda
+  rodada — o Fabio apontou que a aba não tinha como amarrar a tarefa a um
+  atendimento): campo **Cliente** de busca no modal (as mesmas 3 letras do
+  botão Novo), e `vinculoDaTarefa.resolverVinculo` amarra ao atendimento
+  **mais recente** daquele contato, em qualquer situação. A pessoa não
+  conhece id de ticket; conhece o cliente. Sem atendimento, fica só o
+  contato (a tarefa mostra o nome, não aparece em card). Na edição pela
+  aba, o `contactId` só é reenviado se MUDOU — reenviar o mesmo reapontaria
+  para o atendimento mais recente, que na Ritech (dois números) pode não ser
+  a conversa de onde a tarefa nasceu. 6 testes em `vinculoDaTarefa.spec.ts`.
 - **No card do Kanban**: a pendente mais próxima do prazo, pintada pela
   situação, chave `tasks` em "Configurações do pipeline" (nasce ligada);
   `ticket.tarefas = {total, proxima}` vem de `TarefasPendentesPorTicketService`,

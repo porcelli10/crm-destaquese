@@ -1,9 +1,9 @@
 import Task from "../../models/Task";
-import Ticket from "../../models/Ticket";
 import User from "../../models/User";
 import AppError from "../../errors/AppError";
 import { normalizarTarefa } from "../../helpers/tarefa";
 import { carregarTarefa, emitirTarefa } from "./comum";
+import { resolverVinculo } from "./vinculoDaTarefa";
 
 interface Request {
   companyId: number;
@@ -16,15 +16,18 @@ interface Request {
   /** O responsável. Ausente = quem criou. `null` explícito = ninguém. */
   userId?: number | string | null;
   ticketId?: number | string | null;
+  /** O cliente, quando a tarefa nasce na aba Tarefas — o atendimento é o mais recente dele. */
+  contactId?: number | string | null;
 }
 
 /**
  * Cria uma tarefa — da aba Tarefas, do ⋮ da conversa ou do detalhe do card.
  *
- * - **O atendimento é procurado NA EMPRESA do token, e o contato vem dele**,
- *   nunca do corpo: um `ticketId` de outro cliente do CRM penduraria a
- *   tarefa (com o nome do contato dele) na lista desta empresa. Mesma régua
- *   do `POST /ticket-notes`.
+ * - **O vínculo é resolvido por `resolverVinculo`**: o atendimento é procurado
+ *   NA EMPRESA do token e o contato vem dele, nunca do corpo — um `ticketId`
+ *   de outro cliente do CRM penduraria a tarefa (com o nome do contato dele)
+ *   na lista desta empresa. Pela aba Tarefas chega o `contactId`, e o
+ *   atendimento é o mais recente do cliente.
  * - **O responsável também é conferido contra a empresa.** Um id solto
  *   mandaria o aviso — com o nome do cliente — para a tela de outro
  *   assinante. É a régua do `AvisarNoPainelService`.
@@ -39,7 +42,8 @@ const CriarTarefaService = async ({
   dueAt,
   remindMinutesBefore,
   userId,
-  ticketId
+  ticketId,
+  contactId
 }: Request): Promise<Task> => {
   const normalizada = normalizarTarefa({
     title,
@@ -51,14 +55,10 @@ const CriarTarefaService = async ({
     throw new AppError(normalizada.erros.join(" "), 400);
   }
 
-  let ticket: Ticket | null = null;
-  if (ticketId) {
-    ticket = await Ticket.findOne({
-      where: { id: Number(ticketId), companyId },
-      attributes: ["id", "contactId"]
-    });
-    if (!ticket) throw new AppError("ERR_NO_TICKET_FOUND", 404);
-  }
+  const vinculo = (await resolverVinculo(companyId, ticketId, contactId)) || {
+    ticketId: null,
+    contactId: null
+  };
 
   let responsavel: number | null = actorId;
   if (userId === null) {
@@ -78,8 +78,8 @@ const CriarTarefaService = async ({
     status: "pendente",
     userId: responsavel,
     createdBy: actorId,
-    ticketId: ticket ? ticket.id : null,
-    contactId: ticket ? ticket.contactId : null
+    ticketId: vinculo.ticketId,
+    contactId: vinculo.contactId
   } as any);
 
   const completa = (await carregarTarefa(criada.id)) || criada;

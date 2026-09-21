@@ -3,6 +3,7 @@ import User from "../../models/User";
 import AppError from "../../errors/AppError";
 import { instanteDoAviso, normalizarTarefa } from "../../helpers/tarefa";
 import { carregarTarefa, emitirTarefa, tarefaDaEmpresa } from "./comum";
+import { resolverVinculo } from "./vinculoDaTarefa";
 
 interface Request {
   id: number | string;
@@ -12,6 +13,9 @@ interface Request {
   dueAt?: unknown;
   remindMinutesBefore?: unknown;
   userId?: number | string | null;
+  /** Troca o cliente/atendimento da tarefa; `null` desamarra. Ausente não mexe. */
+  ticketId?: number | string | null;
+  contactId?: number | string | null;
   /** `"pendente"` reabre; `"concluida"` conclui. Ausente não mexe. */
   status?: unknown;
 }
@@ -36,6 +40,8 @@ const AtualizarTarefaService = async ({
   dueAt,
   remindMinutesBefore,
   userId,
+  ticketId,
+  contactId,
   status
 }: Request): Promise<Task> => {
   const tarefa = await tarefaDaEmpresa(id, companyId);
@@ -82,6 +88,12 @@ const AtualizarTarefaService = async ({
     });
     if (!u) throw new AppError("ERR_NO_USER_FOUND", 404);
     mudancas.userId = u.id;
+  }
+
+  const vinculo = await resolverVinculo(companyId, ticketId, contactId);
+  if (vinculo) {
+    mudancas.ticketId = vinculo.ticketId;
+    mudancas.contactId = vinculo.contactId;
   }
 
   if (status !== undefined) {
