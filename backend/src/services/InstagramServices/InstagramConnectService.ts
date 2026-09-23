@@ -80,18 +80,64 @@ const exigirConfiguracao = (): void => {
  * chamaria o callback com o id de outra empresa e plantaria a própria conta
  * nela. Mesma regra do callback da Agenda do Google.
  */
-export const assinarState = (companyId: number, userId: number): string =>
-  sign({ companyId, userId, purpose: PURPOSE }, authConfig.secret, {
-    expiresIn: "10m"
-  });
+/**
+ * Para quem o popup pode entregar o resultado (o `handle`).
+ *
+ * O padrão é o próprio painel (FRONTEND_URL). Outros sistemas que conectam o
+ * Instagram por esta API, sem passar pelo painel (o SaaS de agentes, que
+ * cria a conexão pela integração), entram em INSTAGRAM_ORIGENS_EXTRAS,
+ * separados por vírgula: `https://agentefixai.destaqueseagora.com.br`.
+ *
+ * Lista fechada de propósito: o `handle` vale uma conexão; entregá-lo a
+ * qualquer origem que o pedisse deixaria outro site recebê-lo.
+ */
+export const origemPermitida = (origem?: string | null): string | null => {
+  if (!origem) return null;
+  let normalizada: string;
+  try {
+    normalizada = new URL(origem).origin;
+  } catch {
+    return null;
+  }
+  const permitidas = [
+    process.env.FRONTEND_URL,
+    ...(process.env.INSTAGRAM_ORIGENS_EXTRAS || "").split(",")
+  ]
+    .map(o => {
+      try {
+        return o ? new URL(o.trim()).origin : "";
+      } catch {
+        return "";
+      }
+    })
+    .filter(Boolean);
+  return permitidas.includes(normalizada) ? normalizada : null;
+};
 
-export const lerState = (state: string): { companyId: number } => {
+export const assinarState = (
+  companyId: number,
+  userId: number,
+  origem?: string | null
+): string =>
+  sign(
+    { companyId, userId, purpose: PURPOSE, ...(origem ? { origem } : {}) },
+    authConfig.secret,
+    { expiresIn: "10m" }
+  );
+
+export const lerState = (
+  state: string
+): { companyId: number; origem: string | null } => {
   try {
     const payload = verify(state, authConfig.secret) as any;
     if (payload?.purpose !== PURPOSE || !payload?.companyId) {
       throw new Error("state fora de propósito");
     }
-    return { companyId: Number(payload.companyId) };
+    return {
+      companyId: Number(payload.companyId),
+      // Confere de novo: a lista pode ter mudado entre o pedido e a volta.
+      origem: origemPermitida(payload.origem)
+    };
   } catch (err) {
     throw new AppError(
       "A autorização expirou ou é inválida. Tente conectar novamente.",
@@ -109,16 +155,24 @@ export const lerState = (state: string): { companyId: number } => {
  */
 export const UrlDeAutorizacaoService = (
   companyId: number,
-  userId: number
+  userId: number,
+  origem?: string | null
 ): string => {
   exigirConfiguracao();
+
+  // Origem pedida e fora da lista é erro explícito, não queda silenciosa pro
+  // painel: senão o popup "conectaria" e a janela que pediu nunca saberia.
+  const destino = origemPermitida(origem);
+  if (origem && !destino) {
+    throw new AppError(`Origem não permitida para o Instagram: ${origem}`, 400);
+  }
 
   const params = new URLSearchParams({
     client_id: getAppId(),
     redirect_uri: getRedirectUri(),
     response_type: "code",
     scope: SCOPES.join(","),
-    state: assinarState(companyId, userId),
+    state: assinarState(companyId, userId, destino),
     // Sem isto, um navegador já logado numa conta do Instagram pode atravessar
     // a tela de consentimento sem perguntar nada e conectar a conta ERRADA —
     // calada. O sintoma seria "conectou, mas nenhuma DM chega", longe da causa.

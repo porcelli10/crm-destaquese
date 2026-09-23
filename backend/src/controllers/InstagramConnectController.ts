@@ -57,19 +57,33 @@ export const authUrl = async (
 ): Promise<Response> => {
   exigirAdmin(req);
   const { companyId, id } = req.user;
+  // Opcional: quem abre o popup fora do painel diz pra onde o resultado volta
+  // (tem de estar em INSTAGRAM_ORIGENS_EXTRAS). Sem ela, é o painel, como antes.
+  const origem = typeof req.query.origem === "string" ? req.query.origem : null;
 
   return res
     .status(200)
-    .json({ url: UrlDeAutorizacaoService(companyId, Number(id)) });
+    .json({ url: UrlDeAutorizacaoService(companyId, Number(id), origem) });
+};
+
+/** Origem de retorno que veio no state, sem lançar (o erro já é tratado). */
+const origemDoState = (state?: string): string | null => {
+  if (!state) return null;
+  try {
+    return lerState(state).origem;
+  } catch {
+    return null;
+  }
 };
 
 /** Página mínima que fecha o popup e avisa a janela que o abriu. */
 const paginaDeFechamento = (
   ok: boolean,
   mensagem: string,
-  conta: any = null
+  conta: any = null,
+  origem: string | null = null
 ): string => {
-  const destino = process.env.FRONTEND_URL || "*";
+  const destino = origem || process.env.FRONTEND_URL || "*";
   const texto = mensagem.replace(/</g, "&lt;").replace(/"/g, "&quot;");
 
   return `<!doctype html>
@@ -109,6 +123,8 @@ const paginaDeFechamento = (
 export const callback = async (req: Request, res: Response): Promise<void> => {
   const { code, state, error, error_description: errorDescription } =
     req.query as Record<string, string>;
+  // Lida antes de tudo: até o aviso de erro tem de voltar pra janela certa.
+  const origem = origemDoState(state);
 
   try {
     if (error) {
@@ -134,7 +150,8 @@ export const callback = async (req: Request, res: Response): Promise<void> => {
         paginaDeFechamento(
           true,
           "Instagram autorizado. Pode fechar esta janela.",
-          conta
+          conta,
+          origem
         )
       );
   } catch (err: any) {
@@ -147,7 +164,9 @@ export const callback = async (req: Request, res: Response): Promise<void> => {
       .send(
         paginaDeFechamento(
           false,
-          metaMsg || "Não foi possível conectar o Instagram."
+          metaMsg || "Não foi possível conectar o Instagram.",
+          null,
+          origem
         )
       );
   }
