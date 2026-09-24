@@ -65,6 +65,9 @@ const useStyles = makeStyles((theme) => ({
     // A tabela já rola para o lado: título em uma linha só, em vez de
     // "Moveu / p/ / fechado" empilhado em três.
     "& th": { whiteSpace: "nowrap" },
+    // O padrão da tabela é 24px à direita de cada célula: em 11 colunas isso
+    // sozinho custava ~260px e fazia a tabela rolar até num monitor de 1440.
+    "& th, & td": { paddingLeft: 10, paddingRight: 10 },
     "& th:first-child, & td:first-child": {
       position: "sticky",
       left: 0,
