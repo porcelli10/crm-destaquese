@@ -767,15 +767,16 @@ const Kanban = () => {
   const [colMenuAnchor, setColMenuAnchor] = useState(null);
   const [colMenuLane, setColMenuLane] = useState({ id: null, name: "" });
   /*
-   * Ordem escolhida por coluna ({ [laneId]: "recente" | "antigo" }). Ausente
-   * = a ordem do servidor (updatedAt DESC). Fica no navegador, como a escolha
-   * do funil: é preferência de quem olha, não dado do quadro.
+   * Ordem dos cards, para o quadro INTEIRO: "" (a do servidor, updatedAt
+   * DESC), "recente" ou "antigo" — por última modificação. Fica no navegador,
+   * como a escolha do funil: é preferência de quem olha, não dado do quadro.
+   * Nasceu por coluna e virou geral no mesmo dia, a pedido.
    */
-  const [ordemPorColuna, setOrdemPorColuna] = useState(() => {
+  const [ordemGeral, setOrdemGeral] = useState(() => {
     try {
-      return JSON.parse(localStorage.getItem("kanbanOrdemPorColuna") || "{}") || {};
+      return localStorage.getItem("kanbanOrdem") || "";
     } catch (e) {
-      return {};
+      return "";
     }
   });
   const [columnConfigOpen, setColumnConfigOpen] = useState(false);
@@ -955,20 +956,14 @@ const Kanban = () => {
     }
   };
 
-  const ordenarColuna = (ordem) => {
-    const laneId = colMenuLane.id;
-    setColMenuAnchor(null);
-    if (!laneId) return;
-    setOrdemPorColuna((atual) => {
-      const nova = { ...atual, [laneId]: ordem };
-      try {
-        localStorage.setItem("kanbanOrdemPorColuna", JSON.stringify(nova));
-      } catch (e) {}
-      return nova;
-    });
+  const mudarOrdem = (ordem) => {
+    setOrdemGeral(ordem);
+    try {
+      localStorage.setItem("kanbanOrdem", ordem);
+    } catch (e) {}
     // Nova ordem = recomeça do topo; manter a página levaria a pessoa a um
     // trecho da lista que não é o que ela acabou de pedir.
-    paginasPorColuna.current[laneId] = 1;
+    paginasPorColuna.current = {};
   };
 
   const handleDownloadCsv = () => {
@@ -1376,7 +1371,7 @@ const Kanban = () => {
       return t;
     };
     const ordenar = (lista, laneId) => {
-      const ordem = ordemPorColuna[laneId];
+      const ordem = ordemGeral;
       if (!ordem) return lista;
       const sinal = ordem === "antigo" ? 1 : -1;
       return [...lista].sort(
@@ -1908,7 +1903,7 @@ const Kanban = () => {
     // e nunca seriam remontadas com o valor real.
     // `pipelines` porque o nome e a cor da raia saem do funil.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tags, tickets, cardFields, buscaAplicada, alturaColuna, pipelines, ordemPorColuna]);
+  }, [tags, tickets, cardFields, buscaAplicada, alturaColuna, pipelines, ordemGeral]);
 
   // ATENÇÃO react-trello chama onCardMoveAcrossLanes(fromLaneId, toLaneId, cardId).
   // Portanto os nomes abaixo estão "trocados" em relação ao real:
@@ -2122,6 +2117,21 @@ const Kanban = () => {
         </Button>
         <div style={{ flex: 1 }} />
         <TextField
+          select
+          size="small"
+          variant="outlined"
+          label="Ordenar"
+          value={ordemGeral}
+          onChange={(e) => mudarOrdem(e.target.value)}
+          style={{ minWidth: 230 }}
+          SelectProps={{ displayEmpty: true }}
+          InputLabelProps={{ shrink: true }}
+        >
+          <MenuItem value="">Padrão (última mensagem)</MenuItem>
+          <MenuItem value="recente">Última modificação · recentes primeiro</MenuItem>
+          <MenuItem value="antigo">Última modificação · antigos primeiro</MenuItem>
+        </TextField>
+        <TextField
           placeholder="Buscar lead (nome ou número)"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
@@ -2293,18 +2303,6 @@ const Kanban = () => {
       >
         <MenuItem onClick={handleEditColumn}>Editar coluna</MenuItem>
         <MenuItem onClick={handleDownloadCsv}>Baixar CSV</MenuItem>
-        <MenuItem
-          selected={ordemPorColuna[colMenuLane.id] === "recente"}
-          onClick={() => ordenarColuna("recente")}
-        >
-          Ordenar por última modificação (recentes primeiro)
-        </MenuItem>
-        <MenuItem
-          selected={ordemPorColuna[colMenuLane.id] === "antigo"}
-          onClick={() => ordenarColuna("antigo")}
-        >
-          Ordenar por última modificação (antigos primeiro)
-        </MenuItem>
         {colMenuLane.id !== "lane0" && (
           <MenuItem onClick={handleDuplicateColumn}>Duplicar coluna</MenuItem>
         )}
