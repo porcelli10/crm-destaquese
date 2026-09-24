@@ -48,6 +48,16 @@ class SalesGoal extends Model<SalesGoal> {
   @Column
   countTarget: number | null;
 
+  /** Meta de cliques no botão de ligar. */
+  @AllowNull(true)
+  @Column
+  callsTarget: number | null;
+
+  /** Meta de cards arrastados para a coluna "Agendado". */
+  @AllowNull(true)
+  @Column
+  schedulesTarget: number | null;
+
   @CreatedAt
   createdAt: Date;
 

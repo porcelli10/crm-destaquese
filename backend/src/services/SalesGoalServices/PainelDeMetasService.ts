@@ -4,6 +4,7 @@ import User from "../../models/User";
 import SalesGoal from "../../models/SalesGoal";
 import { limitesDoMes } from "../../helpers/metaDeVenda";
 import { fechadasCte } from "../ReportService/vendasPorFechamento";
+import { NOME_DA_ETIQUETA_DE_AGENDAMENTO } from "../ReportService/agendamento";
 
 /*
  * O painel de metas: quanto cada vendedor vendeu no mês, contra a meta dele.
@@ -36,8 +37,14 @@ export interface LinhaDoPainel {
   profilePicUrl: string | null;
   valueTarget: number | null;
   countTarget: number | null;
+  callsTarget: number | null;
+  schedulesTarget: number | null;
   value: number;
   count: number;
+  /** cliques no botão de ligar, pela própria pessoa */
+  calls: number;
+  /** cards que a própria pessoa arrastou para "Agendado" */
+  schedules: number;
 }
 
 export interface Painel {
@@ -58,6 +65,32 @@ export const vendasDoMesSql = `
    WHERE "fechouEm" >= :inicio AND "fechouEm" < :fim
    GROUP BY "vendedor"`;
 
+/*
+ * Ligações e agendamentos saem da LINHA DO TEMPO (`TicketEvents`), creditados
+ * a quem fez — não ao dono do atendimento:
+ * - ligação: `call_requested`, o clique no botão de ligar (registrado desde
+ *   2026-09-24);
+ * - agendamento: `column_changed` cujo destino é uma coluna chamada
+ *   "Agendado" — o mesmo nome que os Relatórios usam para a taxa de
+ *   agendamento. Card movido por automação ou pelo agente de IA não tem
+ *   pessoa e não entra na meta de ninguém.
+ */
+export const atividadesDoMesSql = `
+  SELECT e."userId",
+         count(*) FILTER (WHERE e."type" = 'call_requested') AS "calls",
+         count(*) FILTER (
+           WHERE e."type" = 'column_changed'
+             AND e."payload"->>'toTagId' IN (
+               SELECT CAST(tg."id" AS text) FROM "Tags" tg
+                WHERE tg."companyId" = :companyId
+                  AND lower(trim(tg."name")) = '${NOME_DA_ETIQUETA_DE_AGENDAMENTO}')
+         ) AS "schedules"
+    FROM "TicketEvents" e
+   WHERE e."companyId" = :companyId
+     AND e."userId" IS NOT NULL
+     AND e."createdAt" >= :inicio AND e."createdAt" < :fim
+   GROUP BY e."userId"`;
+
 const PainelDeMetasService = async ({
   companyId,
   month,
@@ -71,7 +104,7 @@ const PainelDeMetasService = async ({
 }): Promise<Painel> => {
   const { inicio, fim } = limitesDoMes(month);
 
-  const [usuarios, metas, vendas, comColuna] = await Promise.all([
+  const [usuarios, metas, vendas, comColuna, atividades] = await Promise.all([
     User.findAll({
       where: admin ? { companyId } : { companyId, id: userId },
       attributes: ["id", "name", "profilePicUrl"],
@@ -79,7 +112,7 @@ const PainelDeMetasService = async ({
     }),
     SalesGoal.findAll({
       where: admin ? { companyId, month } : { companyId, month, userId },
-      attributes: ["userId", "valueTarget", "countTarget"]
+      attributes: ["userId", "valueTarget", "countTarget", "callsTarget", "schedulesTarget"]
     }),
     sequelize.query(vendasDoMesSql, {
       replacements: { companyId, inicio, fim },
@@ -91,8 +124,22 @@ const PainelDeMetasService = async ({
           WHERE "companyId" = :companyId AND "closedTagId" IS NOT NULL`,
         { replacements: { companyId }, type: QueryTypes.SELECT }
       )
-      .then((rows: any[]) => Number(rows[0]?.n) > 0)
+      .then((rows: any[]) => Number(rows[0]?.n) > 0),
+    sequelize.query(atividadesDoMesSql, {
+      replacements: { companyId, inicio, fim },
+      type: QueryTypes.SELECT
+    }) as unknown as Promise<any[]>
   ]);
+
+  const atividadePorUsuario = new Map<number, { calls: number; schedules: number }>();
+  for (const a of atividades) {
+    atividadePorUsuario.set(Number(a.userId), {
+      calls: Number(a.calls) || 0,
+      schedules: Number(a.schedules) || 0
+    });
+  }
+  const inteiroOuNulo = (v: unknown): number | null =>
+    v === null || v === undefined ? null : Number(v);
 
   const metaPorUsuario = new Map<number, SalesGoal>();
   for (const m of metas) metaPorUsuario.set(Number(m.userId), m);
@@ -120,8 +167,12 @@ const PainelDeMetasService = async ({
         meta?.countTarget === null || meta?.countTarget === undefined
           ? null
           : Number(meta.countTarget),
+      callsTarget: inteiroOuNulo(meta?.callsTarget),
+      schedulesTarget: inteiroOuNulo(meta?.schedulesTarget),
       value: venda.value,
-      count: venda.count
+      count: venda.count,
+      calls: atividadePorUsuario.get(u.id)?.calls || 0,
+      schedules: atividadePorUsuario.get(u.id)?.schedules || 0
     };
   });
 

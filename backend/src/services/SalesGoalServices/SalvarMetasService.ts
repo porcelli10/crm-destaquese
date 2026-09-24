@@ -9,6 +9,8 @@ interface MetaRecebida {
   userId: unknown;
   valueTarget?: unknown;
   countTarget?: unknown;
+  callsTarget?: unknown;
+  schedulesTarget?: unknown;
 }
 
 /**
@@ -35,7 +37,9 @@ const SalvarMetasService = async ({
   const linhas = (goals as MetaRecebida[]).map(g => ({
     userId: Number(g?.userId),
     valueTarget: alvo(g?.valueTarget, false),
-    countTarget: alvo(g?.countTarget, true)
+    countTarget: alvo(g?.countTarget, true),
+    callsTarget: alvo(g?.callsTarget, true),
+    schedulesTarget: alvo(g?.schedulesTarget, true)
   }));
 
   const erros: string[] = [];
@@ -43,6 +47,8 @@ const SalvarMetasService = async ({
     if (!Number.isInteger(l.userId) || l.userId <= 0) erros.push(`Linha ${i + 1}: vendedor inválido.`);
     if (l.valueTarget === undefined) erros.push(`Linha ${i + 1}: meta em R$ inválida.`);
     if (l.countTarget === undefined) erros.push(`Linha ${i + 1}: meta de vendas precisa ser um número inteiro.`);
+    if (l.callsTarget === undefined) erros.push(`Linha ${i + 1}: meta de ligações precisa ser um número inteiro.`);
+    if (l.schedulesTarget === undefined) erros.push(`Linha ${i + 1}: meta de agendamentos precisa ser um número inteiro.`);
   });
   if (erros.length) throw new AppError(erros.join(" "), 400);
 
@@ -60,19 +66,35 @@ const SalvarMetasService = async ({
   await sequelize.transaction(async transaction => {
     for (const l of linhas) {
       const where = { companyId, userId: l.userId, month: month as string };
-      if (l.valueTarget === null && l.countTarget === null) {
+      if (
+        l.valueTarget === null &&
+        l.countTarget === null &&
+        l.callsTarget === null &&
+        l.schedulesTarget === null
+      ) {
         await SalesGoal.destroy({ where, transaction });
         continue;
       }
       const existente = await SalesGoal.findOne({ where, transaction });
       if (existente) {
         await existente.update(
-          { valueTarget: l.valueTarget, countTarget: l.countTarget },
+          {
+            valueTarget: l.valueTarget,
+            countTarget: l.countTarget,
+            callsTarget: l.callsTarget,
+            schedulesTarget: l.schedulesTarget
+          },
           { transaction }
         );
       } else {
         await SalesGoal.create(
-          { ...where, valueTarget: l.valueTarget, countTarget: l.countTarget } as any,
+          {
+            ...where,
+            valueTarget: l.valueTarget,
+            countTarget: l.countTarget,
+            callsTarget: l.callsTarget,
+            schedulesTarget: l.schedulesTarget
+          } as any,
           { transaction }
         );
       }

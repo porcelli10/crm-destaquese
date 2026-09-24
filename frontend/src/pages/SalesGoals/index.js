@@ -78,8 +78,19 @@ const useStyles = makeStyles((theme) => ({
   },
   barra: { height: 8, borderRadius: 4 },
   ritmo: { fontSize: "0.72rem", marginTop: 4 },
-  campos: { display: "flex", gap: theme.spacing(1) },
+  campos: {
+    display: "grid",
+    gridTemplateColumns: "1fr 1fr",
+    gap: theme.spacing(1),
+  },
 }));
+
+const CAMPOS_DE_META = [
+  { key: "valueTarget", rotulo: "Meta em R$", passo: "0.01" },
+  { key: "countTarget", rotulo: "Meta de vendas", passo: 1 },
+  { key: "callsTarget", rotulo: "Meta de ligações", passo: 1 },
+  { key: "schedulesTarget", rotulo: "Meta de agendamentos", passo: 1 },
+];
 
 const formatBRL = (v) =>
   Number(v || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -182,6 +193,8 @@ const SalesGoals = () => {
       r[v.userId] = {
         valueTarget: v.valueTarget ?? "",
         countTarget: v.countTarget ?? "",
+        callsTarget: v.callsTarget ?? "",
+        schedulesTarget: v.schedulesTarget ?? "",
       };
     });
     setRascunho(r);
@@ -195,6 +208,8 @@ const SalesGoals = () => {
         userId: Number(userId),
         valueTarget: m.valueTarget,
         countTarget: m.countTarget,
+        callsTarget: m.callsTarget,
+        schedulesTarget: m.schedulesTarget,
       }));
       const { data } = await api.put("/sales-goals", { month: mes, goals });
       setPainel(data);
@@ -285,34 +300,23 @@ const SalesGoals = () => {
 
               {editando ? (
                 <div className={classes.campos}>
-                  <TextField
-                    label="Meta em R$"
-                    type="number"
-                    size="small"
-                    variant="outlined"
-                    value={rascunho[v.userId]?.valueTarget ?? ""}
-                    onChange={(e) =>
-                      setRascunho((r) => ({
-                        ...r,
-                        [v.userId]: { ...r[v.userId], valueTarget: e.target.value },
-                      }))
-                    }
-                    inputProps={{ min: 0, step: "0.01" }}
-                  />
-                  <TextField
-                    label="Meta de vendas"
-                    type="number"
-                    size="small"
-                    variant="outlined"
-                    value={rascunho[v.userId]?.countTarget ?? ""}
-                    onChange={(e) =>
-                      setRascunho((r) => ({
-                        ...r,
-                        [v.userId]: { ...r[v.userId], countTarget: e.target.value },
-                      }))
-                    }
-                    inputProps={{ min: 0, step: 1 }}
-                  />
+                  {CAMPOS_DE_META.map((c) => (
+                    <TextField
+                      key={c.key}
+                      label={c.rotulo}
+                      type="number"
+                      size="small"
+                      variant="outlined"
+                      value={rascunho[v.userId]?.[c.key] ?? ""}
+                      onChange={(e) =>
+                        setRascunho((r) => ({
+                          ...r,
+                          [v.userId]: { ...r[v.userId], [c.key]: e.target.value },
+                        }))
+                      }
+                      inputProps={{ min: 0, step: c.passo }}
+                    />
+                  ))}
                 </div>
               ) : (
                 <>
@@ -327,6 +331,20 @@ const SalesGoals = () => {
                     rotulo="Vendas"
                     feito={v.count}
                     meta={v.countTarget}
+                    formatar={(n) => String(n)}
+                    fracao={fracao}
+                  />
+                  <Metrica
+                    rotulo="Ligações"
+                    feito={v.calls}
+                    meta={v.callsTarget}
+                    formatar={(n) => String(n)}
+                    fracao={fracao}
+                  />
+                  <Metrica
+                    rotulo="Agendamentos"
+                    feito={v.schedules}
+                    meta={v.schedulesTarget}
                     formatar={(n) => String(n)}
                     fracao={fracao}
                   />
@@ -348,7 +366,10 @@ const SalesGoals = () => {
         {admin && editando && (
           <Typography variant="caption" color="textSecondary" component="p" style={{ marginTop: 12 }}>
             Deixe em branco para não ter meta naquele número. As metas valem só para
-            o mês selecionado.
+            o mês selecionado. Ligações contam os cliques no botão de ligar (desde
+            24/09/2026); agendamentos contam os cards que a pessoa arrastou para a
+            coluna "Agendado" — movimento feito por automação ou pelo agente de IA
+            não entra na meta de ninguém.
           </Typography>
         )}
       </Paper>
