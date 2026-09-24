@@ -87,6 +87,18 @@ const useStyles = makeStyles((theme) => ({
     "& .MuiSvgIcon-root": {
       fontSize: 21,
     },
+    // No celular são oito ícones na barra: com o padding padrão (12px) o
+    // último passava da tela e a página inteira ganhava rolagem lateral.
+    [theme.breakpoints.down("xs")]: {
+      paddingLeft: 4,
+      paddingRight: 4,
+      "& .MuiIconButton-root": {
+        padding: 7,
+      },
+      "& .MuiIconButton-edgeStart": {
+        marginRight: 4,
+      },
+    },
   },
   toolbarIcon: {
     display: "flex",
@@ -102,15 +114,6 @@ const useStyles = makeStyles((theme) => ({
     },
     [theme.breakpoints.down("sm")]: {
       height: "56px"
-    },
-    // No celular são oito ícones na barra: com o padding padrão (12px) o
-    // último passava da tela e a página inteira ganhava rolagem lateral.
-    [theme.breakpoints.down("xs")]: {
-      paddingLeft: 4,
-      paddingRight: 4,
-      "& .MuiIconButton-root": {
-        padding: 7,
-      },
     }
   },
   appBar: {

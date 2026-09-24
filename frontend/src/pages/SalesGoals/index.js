@@ -94,7 +94,9 @@ const useStyles = makeStyles((theme) => ({
   },
   campos: {
     display: "grid",
-    gridTemplateColumns: "1fr 1fr",
+    // Dois por linha só quando cada campo tem pelo menos 150px; num cartão
+    // estreito eles empilham, e o rótulo ("Agendamentos") não passa da borda.
+    gridTemplateColumns: "repeat(auto-fill, minmax(150px, 1fr))",
     gap: theme.spacing(1),
   },
 }));
