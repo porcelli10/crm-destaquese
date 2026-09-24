@@ -62,6 +62,9 @@ const useStyles = makeStyles((theme) => ({
    */
   rolagem: {
     overflowX: "auto",
+    // A tabela já rola para o lado: título em uma linha só, em vez de
+    // "Moveu / p/ / fechado" empilhado em três.
+    "& th": { whiteSpace: "nowrap" },
     "& th:first-child, & td:first-child": {
       position: "sticky",
       left: 0,

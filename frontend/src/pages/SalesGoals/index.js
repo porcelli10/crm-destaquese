@@ -90,6 +90,9 @@ const useStyles = makeStyles((theme) => ({
       justifyContent: "stretch",
       marginTop: theme.spacing(1),
       "& > *": { flex: "1 1 140px" },
+      // O mês ocupa a linha inteira: dividida com os botões, "setembro de
+      // 2026" era cortado.
+      "& > :first-child": { flexBasis: "100%" },
     },
   },
   campos: {
