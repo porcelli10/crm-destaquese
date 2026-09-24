@@ -107,6 +107,13 @@ const AutomationBuilderModal = ({
   const [triggers, setTriggers] = useState([{ type: "on_enter" }]);
   const [actions, setActions] = useState([{ type: "message", body: "" }]);
   const [users, setUsers] = useState([]);
+  /*
+   * TODAS as etiquetas da empresa, para "Adicionar/Remover tag". O `tags` que
+   * chega por prop são só as COLUNAS do funil aberto (vêm de /tags/kanban) —
+   * servem para "mover coluna", e deixavam de fora as etiquetas comuns
+   * (Meta, Google, Orgânico…) e as colunas dos outros funis.
+   */
+  const [todasAsTags, setTodasAsTags] = useState([]);
   const [publicosMeta, setPublicosMeta] = useState([]);
   const [funis, setFunis] = useState([]);
   const [motivoPublicos, setMotivoPublicos] = useState("");
@@ -124,6 +131,11 @@ const AutomationBuilderModal = ({
       .get("/users/", { params: { pageNumber: 1 } })
       .then(({ data }) => setUsers(data?.users || data || []))
       .catch(() => setUsers([]));
+
+    api
+      .get("/tags/list")
+      .then(({ data }) => setTodasAsTags(Array.isArray(data) ? data : []))
+      .catch(() => setTodasAsTags([]));
 
     // Públicos da Meta para "Enviar para público da Meta". A rota nunca dá
     // 500: quando não dá para listar, ela devolve o MOTIVO, e é ele que a
@@ -482,7 +494,7 @@ const AutomationBuilderModal = ({
               onChange={(e) => updateAction(i, { tagId: e.target.value })}
               label="Tag"
             >
-              {tags.map((t) => (
+              {(todasAsTags.length ? todasAsTags : tags).map((t) => (
                 <MenuItem key={t.id} value={t.id}>
                   {t.name}
                 </MenuItem>
