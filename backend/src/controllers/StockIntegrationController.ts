@@ -13,14 +13,25 @@ import PreencherOutrasUnidadesService, {
 import { camposReconhecidos } from "../services/StockServices/produtoExterno";
 import SincronizarComMlcService from "../services/StockServices/SincronizarComMlcService";
 import SincronizarComNexService from "../services/StockServices/SincronizarComNexService";
+import SincronizarComSmartposService from "../services/StockServices/SincronizarComSmartposService";
+import {
+  listarProdutosSmartpos,
+  motivoDoErroSmartpos,
+  paraProdutoExternoSmartpos
+} from "../services/StockServices/smartposApi";
+import { decifrar } from "../helpers/segredoDeIntegracao";
 import {
   buscarIntegracao,
   mostrarIntegracao,
   mostrarNex,
+  mostrarSmartpos,
+  PROVIDER_SMARTPOS,
   removerIntegracao,
   removerNex,
+  removerSmartpos,
   salvarIntegracao,
-  salvarNex
+  salvarNex,
+  salvarSmartpos
 } from "../services/StockServices/StockIntegrationService";
 
 /*
@@ -262,6 +273,109 @@ export const syncNex = async (req: Request, res: Response): Promise<Response> =>
   exigirAdmin(req);
 
   const resumo = await SincronizarComNexService({
+    companyId: req.user.companyId,
+    userId: req.user.id ? Number(req.user.id) : null,
+    simular: ehVerdadeiro(req.body?.simular)
+  });
+
+  return res.json(resumo);
+};
+
+/* -------------------------------------------------------------------------
+ * SMARTPOS — o CRM PUXA por API (só admin, todas)
+ * ---------------------------------------------------------------------- */
+
+const opcional = (valor: any): boolean | undefined =>
+  valor === undefined ? undefined : ehVerdadeiro(valor);
+
+export const showSmartpos = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  exigirAdmin(req);
+  return res.json(await mostrarSmartpos(req.user.companyId));
+};
+
+export const saveSmartpos = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  exigirAdmin(req);
+
+  const { keyId, secret, active, updatePrices, updateNames, createMissing } =
+    req.body;
+
+  const integracao = await salvarSmartpos({
+    companyId: req.user.companyId,
+    keyId,
+    secret,
+    active: opcional(active),
+    updatePrices: opcional(updatePrices),
+    updateNames: opcional(updateNames),
+    createMissing: opcional(createMissing)
+  });
+
+  return res.json(integracao);
+};
+
+export const removeSmartpos = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  exigirAdmin(req);
+  await removerSmartpos(req.user.companyId);
+  return res.json({ ok: true });
+};
+
+/**
+ * Testa a chave e devolve UM produto cru, mais como ele foi traduzido.
+ *
+ * A doc da SmartPOS não mostra quantidade em estoque; é esta rota que revela
+ * se o campo existe e como se chama. A chave do corpo tem prioridade sobre a
+ * guardada — é o que permite testar ANTES de salvar.
+ */
+export const testSmartpos = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  exigirAdmin(req);
+
+  const guardada = await buscarIntegracao(req.user.companyId, PROVIDER_SMARTPOS);
+  const keyId = String(req.body?.keyId || guardada?.apiKeyId || "").trim();
+  const secret = String(
+    req.body?.secret ||
+      (guardada?.apiKeySecret ? decifrar(guardada.apiKeySecret) : "") ||
+      ""
+  ).trim();
+
+  if (!keyId || !secret) {
+    throw new AppError("Informe o Identificador e o Segredo da chave.");
+  }
+
+  let pagina;
+  try {
+    pagina = await listarProdutosSmartpos({ keyId, secret }, 1, 1);
+  } catch (err: any) {
+    throw new AppError(motivoDoErroSmartpos(err));
+  }
+
+  const amostra = pagina.itens[0] || null;
+
+  return res.json({
+    ok: true,
+    total: pagina.total,
+    amostra,
+    traduzido: amostra ? paraProdutoExternoSmartpos(amostra) : null
+  });
+};
+
+export const syncSmartpos = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  exigirAdmin(req);
+
+  const resumo = await SincronizarComSmartposService({
     companyId: req.user.companyId,
     userId: req.user.id ? Number(req.user.id) : null,
     simular: ehVerdadeiro(req.body?.simular)

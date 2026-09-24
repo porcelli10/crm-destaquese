@@ -119,6 +119,40 @@ productRoutes.post(
   StockIntegrationController.syncNex
 );
 
+/*
+ * A quinta origem: a SmartPOS, por API com chave de duas metades. Mesma régua
+ * do Nex — nomes fixos, antes de "/products/:id", admin no controller.
+ */
+productRoutes.get(
+  "/products/integration/smartpos",
+  isAuth,
+  StockIntegrationController.showSmartpos
+);
+
+productRoutes.put(
+  "/products/integration/smartpos",
+  isAuth,
+  StockIntegrationController.saveSmartpos
+);
+
+productRoutes.delete(
+  "/products/integration/smartpos",
+  isAuth,
+  StockIntegrationController.removeSmartpos
+);
+
+productRoutes.post(
+  "/products/integration/smartpos/test",
+  isAuth,
+  StockIntegrationController.testSmartpos
+);
+
+productRoutes.post(
+  "/products/integration/smartpos/sync",
+  isAuth,
+  StockIntegrationController.syncSmartpos
+);
+
 // Planilha (CSV/XLS/XLSX) — o outro caminho, mesmo núcleo de sincronização.
 productRoutes.post(
   "/products/import",

@@ -12,6 +12,7 @@ import { normalizarBaseUrl } from "./minhaLojaConectadaApi";
  * |---|---|---|
  * | `minhalojaconectada` | o CRM chama o ERP | token do fornecedor |
  * | `nex` | o CRM entra no Nex pela loja | e-mail e senha do lojista |
+ * | `smartpos` | o CRM chama a API da SmartPOS | chave (Identificador + Segredo) |
  *
  * Nas duas a tela recebe só `hasToken` / `hasNexPassword`, e salvar sem
  * preencher o campo MANTÉM o que está guardado — quem só quer trocar a URL ou
@@ -37,6 +38,7 @@ import { normalizarBaseUrl } from "./minhaLojaConectadaApi";
 
 export const PROVIDER_MLC = "minhalojaconectada";
 export const PROVIDER_NEX = "nex";
+export const PROVIDER_SMARTPOS = "smartpos";
 
 export interface IntegracaoParaTela {
   provider: string;
@@ -285,4 +287,120 @@ export const removerNex = async (companyId: number): Promise<void> => {
   if (atual) await atual.destroy();
 };
 
-export { paraTela, paraTelaNex };
+/* -------------------------------------------------------------------------
+ * SMARTPOS — o CRM PUXA por API, com chave de duas metades
+ * ---------------------------------------------------------------------- */
+
+/** O que a tela da SmartPOS mostra. O segredo nunca sai — só se ele existe. */
+export interface IntegracaoSmartposParaTela {
+  provider: string;
+  apiKeyId: string;
+  hasApiKeySecret: boolean;
+  active: boolean;
+  updatePrices: boolean;
+  updateNames: boolean;
+  createMissing: boolean;
+  lastSyncAt: Date | null;
+  lastError: string | null;
+  lastResult: any | null;
+}
+
+const paraTelaSmartpos = (
+  registro: StockIntegration | null
+): IntegracaoSmartposParaTela => {
+  if (!registro) {
+    return {
+      provider: PROVIDER_SMARTPOS,
+      apiKeyId: "",
+      hasApiKeySecret: false,
+      active: false,
+      // A SmartPOS traz preço de venda e custo em todo produto (é PDV), então
+      // o preço nasce ligado, como no Minha Loja Conectada.
+      updatePrices: true,
+      updateNames: false,
+      createMissing: true,
+      lastSyncAt: null,
+      lastError: null,
+      lastResult: null
+    };
+  }
+
+  return {
+    provider: registro.provider,
+    apiKeyId: registro.apiKeyId || "",
+    hasApiKeySecret: Boolean(registro.apiKeySecret),
+    active: registro.active,
+    updatePrices: registro.updatePrices,
+    updateNames: Boolean(registro.updateNames),
+    createMissing: registro.createMissing,
+    lastSyncAt: registro.lastSyncAt || null,
+    lastError: registro.lastError || null,
+    lastResult: ultimoResumo(registro)
+  };
+};
+
+export const mostrarSmartpos = async (
+  companyId: number
+): Promise<IntegracaoSmartposParaTela> =>
+  paraTelaSmartpos(await buscarIntegracao(companyId, PROVIDER_SMARTPOS));
+
+interface SalvarSmartposRequest {
+  companyId: number;
+  keyId?: string;
+  secret?: string;
+  active?: boolean;
+  updatePrices?: boolean;
+  updateNames?: boolean;
+  createMissing?: boolean;
+}
+
+export const salvarSmartpos = async ({
+  companyId,
+  keyId,
+  secret,
+  active,
+  updatePrices,
+  updateNames,
+  createMissing
+}: SalvarSmartposRequest): Promise<IntegracaoSmartposParaTela> => {
+  const atual = await buscarIntegracao(companyId, PROVIDER_SMARTPOS);
+
+  const id = keyId === undefined ? atual?.apiKeyId : String(keyId).trim();
+  if (!id) {
+    throw new AppError("Informe o Identificador da chave da SmartPOS.");
+  }
+
+  const payload: any = {
+    companyId,
+    provider: PROVIDER_SMARTPOS,
+    baseUrl: null,
+    apiKeyId: id
+  };
+
+  // Segredo em branco = mantém o guardado; entra CIFRADO. Ver o Nex acima.
+  if (secret) payload.apiKeySecret = cifrar(String(secret).trim());
+  if (active !== undefined) payload.active = Boolean(active);
+  if (updatePrices !== undefined) payload.updatePrices = Boolean(updatePrices);
+  if (updateNames !== undefined) payload.updateNames = Boolean(updateNames);
+  if (createMissing !== undefined) payload.createMissing = Boolean(createMissing);
+
+  if (atual) {
+    await atual.update(payload);
+    return paraTelaSmartpos(await atual.reload());
+  }
+
+  if (!payload.apiKeySecret) {
+    throw new AppError("Informe o Segredo da chave da SmartPOS.");
+  }
+  if (payload.active === undefined) payload.active = true;
+
+  const criado = await StockIntegration.create(payload);
+  return paraTelaSmartpos(criado);
+};
+
+export const removerSmartpos = async (companyId: number): Promise<void> => {
+  const atual = await buscarIntegracao(companyId, PROVIDER_SMARTPOS);
+  if (atual) await atual.destroy();
+};
+
+export { paraTela, paraTelaNex, paraTelaSmartpos };

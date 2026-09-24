@@ -92,6 +92,17 @@ describe("planejarSincronizacao", () => {
   });
 
   it("o PEDRINHO não está entre as origens que sincronizam", () => {
-    expect(ORIGENS_QUE_SINCRONIZAM).toEqual(["minhalojaconectada", "nex"]);
+    expect(ORIGENS_QUE_SINCRONIZAM).toEqual([
+      "minhalojaconectada",
+      "nex",
+      "smartpos"
+    ]);
+    expect(ORIGENS_QUE_SINCRONIZAM).not.toContain("pedrinho");
+  });
+
+  it("a SmartPOS sozinha numa empresa é sincronizada", () => {
+    const plano = planejarSincronizacao([{ companyId: 50, provider: "smartpos" }]);
+    expect(plano.sincronizar).toEqual([{ companyId: 50, provider: "smartpos" }]);
+    expect(plano.ambiguas).toEqual([]);
   });
 });

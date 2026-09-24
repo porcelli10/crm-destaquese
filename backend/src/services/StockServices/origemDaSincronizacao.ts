@@ -1,4 +1,8 @@
-import { PROVIDER_MLC, PROVIDER_NEX } from "./StockIntegrationService";
+import {
+  PROVIDER_MLC,
+  PROVIDER_NEX,
+  PROVIDER_SMARTPOS
+} from "./StockIntegrationService";
 
 /*
  * Qual origem sincroniza o catálogo de cada empresa, na rodada noturna.
@@ -14,7 +18,11 @@ import { PROVIDER_MLC, PROVIDER_NEX } from "./StockIntegrationService";
  * fora desta lista simplesmente não entra na rodada — não é erro, é uma origem
  * que existe para outra coisa.
  */
-export const ORIGENS_QUE_SINCRONIZAM = [PROVIDER_MLC, PROVIDER_NEX];
+export const ORIGENS_QUE_SINCRONIZAM = [
+  PROVIDER_MLC,
+  PROVIDER_NEX,
+  PROVIDER_SMARTPOS
+];
 
 export interface IntegracaoParaPlanejar {
   companyId: number;

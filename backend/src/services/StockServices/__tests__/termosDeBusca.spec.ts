@@ -1,5 +1,9 @@
 import { GRUPOS } from "../extrairModelos";
-import { SINONIMOS_DE_BUSCA, termosDeBusca } from "../termosDeBusca";
+import {
+  padroesDaVariante,
+  SINONIMOS_DE_BUSCA,
+  termosDeBusca
+} from "../termosDeBusca";
 
 const CONECTOR = SINONIMOS_DE_BUSCA[0];
 
@@ -63,11 +67,8 @@ describe("termosDeBusca", () => {
     });
 
     it('"de carga" sozinho NÃO é sinônimo — só a frase inteira', () => {
-      expect(termosDeBusca("flex de tela")).toEqual([
-        ["flex"],
-        ["de"],
-        ["tela"]
-      ]);
+      // "de" solto é palavra de ligação e sai; "carga" não entra de carona.
+      expect(termosDeBusca("flex de tela")).toEqual([["flex"], ["tela"]]);
     });
   });
 
@@ -95,7 +96,8 @@ describe("termosDeBusca", () => {
   it("as variantes estão gravadas minúsculas e sem acento", () => {
     SINONIMOS_DE_BUSCA.flat().forEach(v => {
       expect(v).toBe(v.toLowerCase());
-      expect(v).toMatch(/^[a-z0-9 /-]+$/);
+      // "=" no começo marca palavra inteira; ver `padroesDaVariante`.
+      expect(v).toMatch(/^=?[a-z0-9 /-]+$/);
     });
   });
 });
@@ -105,7 +107,7 @@ describe("abreviações do cadastro", () => {
     expect(termosDeBusca("samsung a25 iphone 11")).toEqual([
       ["samsung", "sam"],
       ["a25"],
-      ["iphone", "iph"],
+      ["iphone", "iph", "=ios"],
       ["11"]
     ]);
   });
@@ -114,5 +116,68 @@ describe("abreviações do cadastro", () => {
     SINONIMOS_DE_BUSCA.slice(1).forEach(([longa, curta]) => {
       expect(longa.includes(curta)).toBe(true);
     });
+  });
+});
+
+/*
+ * 2026-09-24, Tupã: "carregador para iphone" achava 1 produto; os carregadores
+ * de iPhone estão cadastrados como "... IPHONE ..." e "... IOS ...".
+ */
+describe("palavras de ligação e iphone = ios", () => {
+  const IPHONE = ["iphone", "iph", "=ios"];
+
+  it('"para" sai da busca; o resto continua exigido', () => {
+    expect(termosDeBusca("carregador para iphone")).toEqual([
+      ["carregador"],
+      IPHONE
+    ]);
+    expect(termosDeBusca("capa pra moto g 54")).toEqual([
+      ["capa"],
+      ["moto"],
+      ["g"],
+      ["54"]
+    ]);
+  });
+
+  it("modelo NÃO é palavra de ligação", () => {
+    expect(termosDeBusca("tela iphone 11 pro max")).toEqual([
+      ["tela"],
+      IPHONE,
+      ["11"],
+      ["pro"],
+      ["max"]
+    ]);
+    expect(termosDeBusca("carregador tipo c")).toEqual([
+      ["carregador"],
+      ["tipo"],
+      ["c"]
+    ]);
+  });
+
+  it("só palavra de ligação não vira busca vazia", () => {
+    expect(termosDeBusca("de")).toEqual([["de"]]);
+  });
+
+  it('digitar "ios" também cai no grupo do iphone', () => {
+    expect(termosDeBusca("carregador ios")).toEqual([["carregador"], IPHONE]);
+  });
+
+  it("ios é começo de palavra, nunca pedaço de acessórios", () => {
+    const padroes = padroesDaVariante("=ios");
+    // O LIKE traduzido para regex: "%" é qualquer coisa, o resto é literal.
+    const paraRegex = (padrao: string) =>
+      new RegExp(
+        `^${padrao
+          .split("%")
+          .map(t => t.replace(/[^a-z0-9 ]/g, c => "\\" + c))
+          .join(".*")}$`
+      );
+    const casa = (texto: string) => padroes.some(p => paraRegex(p).test(texto));
+
+    expect(casa("carregador kaidi ios 3.0")).toBe(true);
+    expect(casa("ios 2.4")).toBe(true);
+    expect(casa("cabo usb-c/ios")).toBe(true);
+    expect(casa("acessorios diversos")).toBe(false);
+    expect(padroesDaVariante("iph")).toEqual(["%iph%"]);
   });
 });

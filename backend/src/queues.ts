@@ -70,11 +70,13 @@ const CronJob = require('cron').CronJob;
 import StockIntegration from "./models/StockIntegration";
 import SincronizarComMlcService from "./services/StockServices/SincronizarComMlcService";
 import SincronizarComNexService from "./services/StockServices/SincronizarComNexService";
+import SincronizarComSmartposService from "./services/StockServices/SincronizarComSmartposService";
 import { ResumoDaSincronizacao } from "./services/StockServices/SincronizarEstoqueService";
 import { planejarSincronizacao } from "./services/StockServices/origemDaSincronizacao";
 import {
   PROVIDER_MLC,
-  PROVIDER_NEX
+  PROVIDER_NEX,
+  PROVIDER_SMARTPOS
 } from "./services/StockServices/StockIntegrationService";
 import PreencherOutrasUnidadesService from "./services/StockServices/PreencherOutrasUnidadesService";
 
@@ -1592,7 +1594,8 @@ const SINCRONIZAR_POR_ORIGEM: Record<
   (req: { companyId: number }) => Promise<ResumoDaSincronizacao>
 > = {
   [PROVIDER_MLC]: SincronizarComMlcService,
-  [PROVIDER_NEX]: SincronizarComNexService
+  [PROVIDER_NEX]: SincronizarComNexService,
+  [PROVIDER_SMARTPOS]: SincronizarComSmartposService
 };
 
 async function handleSincronizarCatalogos() {

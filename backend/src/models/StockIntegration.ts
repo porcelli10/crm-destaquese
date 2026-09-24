@@ -57,6 +57,18 @@ class StockIntegration extends Model<StockIntegration> {
   @Column(DataType.TEXT)
   nexPassword: string;
 
+  /** "Identificador" da chave da SmartPOS (`X-Api-Key-Id`). Não é segredo. */
+  @Column(DataType.STRING)
+  apiKeyId: string;
+
+  /**
+   * Segredo da chave da SmartPOS (`X-Api-Key-Secret`), CIFRADO. Dá acesso
+   * total à conta da loja lá; nunca sai por API — a tela recebe só
+   * `hasApiKeySecret`.
+   */
+  @Column(DataType.TEXT)
+  apiKeySecret: string;
+
   @Default(true)
   @Column
   active: boolean;

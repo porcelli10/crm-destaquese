@@ -13,7 +13,7 @@ import ConsultarOutrasUnidadesService, {
   ResultadoDasOutrasUnidades
 } from "./ConsultarOutrasUnidadesService";
 import { pecaServeModelo, pecaServeTipo } from "./extrairModelos";
-import { termosDeBusca } from "./termosDeBusca";
+import { padroesDaVariante, termosDeBusca } from "./termosDeBusca";
 
 interface Request {
   whatsappId: number | string;
@@ -172,10 +172,8 @@ const SearchProductsForAgentService = async ({
         // As variantes já vêm normalizadas e são comparadas contra as colunas
         // também normalizadas — por isso `Op.like` e não `Op.iLike`: o
         // `lower` já aconteceu dos dois lados. Basta UMA variante bater.
-        [Op.or]: variantes.flatMap(variante => {
-          const procurado = `%${variante}%`;
-
-          return [
+        [Op.or]: variantes.flatMap(padroesDaVariante).flatMap(procurado => {
+            return [
             Sequelize.where(colunaSemAcento("name"), { [Op.like]: procurado }),
             Sequelize.where(colunaSemAcento("sku"), { [Op.like]: procurado }),
             Sequelize.where(colunaSemAcento("category"), {

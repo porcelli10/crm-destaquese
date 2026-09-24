@@ -65,9 +65,66 @@ export const SINONIMOS_DE_BUSCA: string[][] = [
    * que a loja tem. Na Tupã as abreviações não aparecem, e não custam nada.
    */
   ["bateria", "bat"],
-  ["iphone", "iph"],
+  /*
+   * "=ios" é PALAVRA INTEIRA, não pedaço: "ios" está dentro de "acessórios",
+   * e como substring "iphone" passaria a trazer acessório de tudo. Na Tupã os
+   * carregadores de iPhone são "CARREGADOR KAIDI IOS 3.0", "CARREGADOR TURBO
+   * IOS" — sem esta variante nenhum aparecia na busca por "iphone".
+   */
+  ["iphone", "iph", "=ios"],
   ["samsung", "sam"]
 ];
+
+/*
+ * Palavras de ligação: "carregador PARA iphone". A busca exige TODAS as
+ * palavras, e quase nenhum cadastro tem "para" no nome — medido na Tupã em
+ * 2026-09-24, "carregador para iphone" achava 1 produto e "carregador iphone"
+ * achava 5. Elas são descartadas DEPOIS das frases de sinônimo, então "dock
+ * de carga" continua sendo uma frase só.
+ *
+ * O que NÃO está aqui, de propósito: "pro", "max", "plus", "mini", "c" — são
+ * modelo ("iPhone 11 PRO", "tipo C"), e descartá-los mudaria a peça.
+ */
+export const PALAVRAS_DE_LIGACAO = new Set([
+  "para",
+  "pra",
+  "p/",
+  "de",
+  "do",
+  "da",
+  "dos",
+  "das",
+  "com",
+  "c/",
+  "sem",
+  "e",
+  "o",
+  "a",
+  "os",
+  "as",
+  "um",
+  "uma",
+  "no",
+  "na",
+  "nos",
+  "nas",
+  "em"
+]);
+
+/*
+ * Variante marcada com "=" casa só no COMEÇO de palavra. O `LIKE` não tem
+ * fronteira de palavra, então ela vira os começos possíveis: início do campo,
+ * depois de espaço, barra, hífen, parêntese ou aspas (a lista de modelos é
+ * JSON em texto).
+ */
+export const padroesDaVariante = (variante: string): string[] => {
+  if (!variante.startsWith("=")) return [`%${variante}%`];
+  const palavra = variante.slice(1);
+  return [
+    `${palavra}%`,
+    ...[" ", "/", "-", "(", '"'].map(antes => `%${antes}${palavra}%`)
+  ];
+};
 
 interface FraseDeSinonimo {
   palavras: string[];
@@ -82,7 +139,10 @@ interface FraseDeSinonimo {
  */
 const FRASES: FraseDeSinonimo[] = SINONIMOS_DE_BUSCA.flatMap(grupo => {
   const variantes = grupo.map(v => semAcento(v));
-  return variantes.map(v => ({ palavras: v.split(" "), variantes }));
+  return variantes
+    // A variante de palavra inteira não é digitada com o "=": quem busca
+    // "ios" tem de cair no grupo também.
+    .map(v => ({ palavras: v.replace(/^=/, "").split(" "), variantes }));
 }).sort((a, b) => b.palavras.length - a.palavras.length);
 
 /**
@@ -111,9 +171,17 @@ export const termosDeBusca = (q: string): string[][] => {
       termos.push(frase.variantes);
       i += frase.palavras.length;
     } else {
-      termos.push([palavras[i]]);
+      if (!PALAVRAS_DE_LIGACAO.has(palavras[i])) termos.push([palavras[i]]);
       i += 1;
     }
+  }
+
+  /*
+   * Só palavra de ligação ("de") não vira busca vazia: aí ela é o que a
+   * pessoa quis procurar, e devolver "informe o que buscar" seria errado.
+   */
+  if (!termos.length && palavras.length) {
+    return palavras.map(p => [p]);
   }
 
   return termos;

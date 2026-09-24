@@ -32,7 +32,11 @@ import RemoverProdutosService from "./RemoverProdutosService";
  * rodada dobraria o saldo.
  */
 
-export type OrigemDoEstoque = "planilha" | "minhalojaconectada" | "nex";
+export type OrigemDoEstoque =
+  | "planilha"
+  | "minhalojaconectada"
+  | "nex"
+  | "smartpos";
 
 /*
  * O rótulo vira o `reason` do movimento no razão do produto. Ele é o que o
@@ -43,7 +47,8 @@ export type OrigemDoEstoque = "planilha" | "minhalojaconectada" | "nex";
 const ROTULO: Record<OrigemDoEstoque, string> = {
   planilha: "Importado de planilha",
   minhalojaconectada: "Sincronizado com o Minha Loja Conectada",
-  nex: "Sincronizado com o Nex"
+  nex: "Sincronizado com o Nex",
+  smartpos: "Sincronizado com a SmartPOS"
 };
 
 export interface ResumoDaSincronizacao {
@@ -117,7 +122,11 @@ const MAX_NA_LISTA = 50;
  * depender dela seria contar com a sorte: uma planilha com 90% do catálogo
  * passaria e apagaria os outros 10%.
  */
-const ORIGENS_SNAPSHOT: OrigemDoEstoque[] = ["nex", "minhalojaconectada"];
+const ORIGENS_SNAPSHOT: OrigemDoEstoque[] = [
+  "nex",
+  "minhalojaconectada",
+  "smartpos"
+];
 
 interface Request {
   companyId: number;

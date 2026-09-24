@@ -7,7 +7,7 @@ import Product from "../../models/Product";
 import StockMovement from "../../models/StockMovement";
 import User from "../../models/User";
 import { extrairModelos } from "./extrairModelos";
-import { termosDeBusca } from "./termosDeBusca";
+import { padroesDaVariante, termosDeBusca } from "./termosDeBusca";
 
 /*
  * Campos que o cliente pode gravar. `stock` NÃO está aqui de propósito: saldo
@@ -227,9 +227,7 @@ export const listProducts = async ({
      * `colunaSemAcento`, dos dois lados da comparação.
      */
     (where as any)[Op.and] = termos.map(variantes => ({
-      [Op.or]: variantes.flatMap(variante => {
-        const procurado = `%${variante}%`;
-
+      [Op.or]: variantes.flatMap(padroesDaVariante).flatMap(procurado => {
         return [
           Sequelize.where(colunaSemAcento("name"), { [Op.like]: procurado }),
           Sequelize.where(colunaSemAcento("sku"), { [Op.like]: procurado }),

@@ -11024,6 +11024,35 @@ leva 2h30 na Tupã.
 27 testes em `services/StockServices/__tests__/produtoExterno.spec.ts` e
 `SincronizarEstoqueService.spec.ts`.
 
+## SmartPOS: a quinta origem do estoque (2026-09-24)
+
+Aba **SmartPOS** no "Alimentar estoque". O CRM **puxa** o catálogo pela API
+deles (`https://api.smartpos.app/v1`, `GET /products?page=&size=&archived=false`)
+e entrega ao mesmo `SincronizarEstoqueService`, com `origem: "smartpos"`.
+
+- Cliente e tradução: `StockServices/smartposApi.ts`; laço:
+  `SincronizarComSmartposService.ts`; rotas `/products/integration/smartpos`
+  (GET/PUT/DELETE, `/test`, `/sync`), só admin; entra no job das 02:00 pelo
+  `SINCRONIZAR_POR_ORIGEM` e pelo `ORIGENS_QUE_SINCRONIZAM`.
+- **A chave tem duas metades**, nos cabeçalhos `X-Api-Key-Id` e
+  `X-Api-Key-Secret`, criadas na SmartPOS em Configurações › SmartPOS API.
+  Colunas próprias (`StockIntegrations.apiKeyId` / `apiKeySecret`, migration
+  `20260924120000`); o segredo entra **cifrado** e nunca volta pela tela.
+- **A doc publicada NÃO tem quantidade em estoque.** Nem a listagem nem o
+  detalhe trazem saldo; só `noStock` — que no exemplo da própria doc é "sem
+  controle de estoque", não "acabou" — e um `PUT /products/stock/{id}` de
+  escrita. A quantidade é procurada em nomes prováveis (`QUANTIDADE` em
+  `smartposApi.ts`, e somando variantes só se todas tiverem) e na falta vira
+  `null`: o núcleo **não toca no saldo**. O botão **Testar** mostra o registro
+  cru — é ali que se descobre, na primeira chave real, se o campo existe.
+- **Chave = `alphaCode`**; sem ele, `smartpos-<id>`. Nunca o EAN.
+- É **origem-snapshot**: produto arquivado lá (fora da carga) sai daqui, com a
+  mesma trava de 20% das outras.
+- Preço e custo nascem **ligados** (PDV sempre tem preço), ao contrário do Nex.
+
+13 testes em `__tests__/smartposApi.spec.ts` e
+`SincronizarComSmartposService.spec.ts`.
+
 ## O PEDRINHO saiu (2026-08-28)
 
 Existiu por um dia. Era a terceira origem do estoque e a única em que **o

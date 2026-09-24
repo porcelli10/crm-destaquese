@@ -236,6 +236,13 @@ const StockImportModal = ({ open, onClose, onImported }) => {
   const [nexSenha, setNexSenha] = useState("");
   const [resumoNex, setResumoNex] = useState(null);
 
+  // SmartPOS (o CRM puxa por API, chave de duas metades)
+  const [smartpos, setSmartpos] = useState(null);
+  const [spKeyId, setSpKeyId] = useState("");
+  const [spSecret, setSpSecret] = useState("");
+  const [spTeste, setSpTeste] = useState(null);
+  const [resumoSp, setResumoSp] = useState(null);
+
   const carregarIntegracao = useCallback(async () => {
     try {
       const { data } = await api.get("/products/integration");
@@ -304,6 +311,83 @@ const StockImportModal = ({ open, onClose, onImported }) => {
     }
   };
 
+  const carregarSmartpos = useCallback(async () => {
+    try {
+      const { data } = await api.get("/products/integration/smartpos");
+      setSmartpos(data);
+      setSpKeyId(data.apiKeyId || "");
+    } catch (err) {
+      toastError(err);
+    }
+  }, []);
+
+  const salvarSmartpos = async () => {
+    setCarregando(true);
+    try {
+      const { data } = await api.put("/products/integration/smartpos", {
+        keyId: spKeyId,
+        ...(spSecret ? { secret: spSecret } : {}),
+        active: true,
+        updatePrices: smartpos?.updatePrices ?? true,
+        updateNames: smartpos?.updateNames ?? false,
+        createMissing: smartpos?.createMissing ?? true,
+      });
+      setSmartpos(data);
+      setSpSecret("");
+      toast.success("SmartPOS conectada.");
+    } catch (err) {
+      toastError(err);
+    } finally {
+      setCarregando(false);
+    }
+  };
+
+  const alternarSmartpos = async (campo, valor) => {
+    setSmartpos((atual) => ({ ...atual, [campo]: valor }));
+    try {
+      const { data } = await api.put("/products/integration/smartpos", {
+        keyId: spKeyId,
+        [campo]: valor,
+      });
+      setSmartpos(data);
+    } catch (err) {
+      toastError(err);
+    }
+  };
+
+  const testarSmartpos = async () => {
+    setCarregando(true);
+    setSpTeste(null);
+    try {
+      const { data } = await api.post("/products/integration/smartpos/test", {
+        keyId: spKeyId,
+        ...(spSecret ? { secret: spSecret } : {}),
+      });
+      setSpTeste(data);
+    } catch (err) {
+      toastError(err);
+    } finally {
+      setCarregando(false);
+    }
+  };
+
+  const sincronizarSmartpos = async (simular) => {
+    setCarregando(true);
+    try {
+      const { data } = await api.post("/products/integration/smartpos/sync", { simular });
+      setResumoSp(data);
+      if (!simular) {
+        toast.success("Estoque sincronizado com a SmartPOS.");
+        if (onImported) await onImported();
+      }
+      await carregarSmartpos();
+    } catch (err) {
+      toastError(err);
+    } finally {
+      setCarregando(false);
+    }
+  };
+
   useEffect(() => {
     if (!open) return;
     setArquivo(null);
@@ -313,7 +397,11 @@ const StockImportModal = ({ open, onClose, onImported }) => {
     setToken("");
     carregarIntegracao();
     carregarNex();
-  }, [open, carregarIntegracao, carregarNex]);
+    setSpSecret("");
+    setSpTeste(null);
+    setResumoSp(null);
+    carregarSmartpos();
+  }, [open, carregarIntegracao, carregarNex, carregarSmartpos]);
 
   const enviarPlanilha = async (simular) => {
     if (!arquivo) {
@@ -468,6 +556,7 @@ const StockImportModal = ({ open, onClose, onImported }) => {
           <Tab label="Planilha (CSV/Excel)" />
           <Tab label="Minha Loja Conectada" />
           <Tab label="Nex (puxar automático)" />
+          <Tab label="SmartPOS" />
         </Tabs>
 
         <div className={classes.aviso}>
@@ -861,6 +950,173 @@ const StockImportModal = ({ open, onClose, onImported }) => {
             </div>
 
             <Resumo resumo={resumoNex} classes={classes} />
+          </>
+        )}
+
+        {aba === 3 && (
+          <>
+            <div className={classes.aviso}>
+              O CRM puxa o catálogo da SmartPOS pela API dela. A chave é criada
+              na SmartPOS em <strong>Configurações › SmartPOS API</strong> ›
+              "Cadastrar nova chave": o <strong>Identificador</strong> e o{" "}
+              <strong>Segredo</strong>, que ela mostra uma vez só.
+            </div>
+
+            <div className={classes.secao}>Chave da API</div>
+
+            <Grid container spacing={2}>
+              <Grid item xs={12} sm={6}>
+                <TextField
+                  label="Identificador (X-Api-Key-Id)"
+                  variant="outlined"
+                  size="small"
+                  fullWidth
+                  value={spKeyId}
+                  onChange={(e) => setSpKeyId(e.target.value)}
+                />
+              </Grid>
+              <Grid item xs={12} sm={6}>
+                <TextField
+                  label="Segredo (X-Api-Key-Secret)"
+                  type="password"
+                  variant="outlined"
+                  size="small"
+                  fullWidth
+                  value={spSecret}
+                  onChange={(e) => setSpSecret(e.target.value)}
+                  placeholder={smartpos?.hasApiKeySecret ? "Guardado — deixe em branco" : ""}
+                  helperText="Fica cifrado no servidor e nunca volta pela tela."
+                />
+              </Grid>
+            </Grid>
+
+            <div style={{ marginTop: 12 }}>
+              <Button
+                variant="outlined"
+                color="primary"
+                onClick={testarSmartpos}
+                disabled={carregando || !spKeyId || (!spSecret && !smartpos?.hasApiKeySecret)}
+              >
+                Testar conexão
+              </Button>
+              <Button
+                variant="outlined"
+                color="primary"
+                style={{ marginLeft: 8 }}
+                onClick={salvarSmartpos}
+                disabled={carregando || !spKeyId || (!spSecret && !smartpos?.hasApiKeySecret)}
+              >
+                Salvar chave
+              </Button>
+            </div>
+
+            {spTeste && (
+              <div style={{ marginTop: 12 }}>
+                <Typography className={classes.dica}>
+                  Conectou: {spTeste.total ?? "?"} produto(s) no catálogo.
+                  {spTeste.traduzido && spTeste.traduzido.quantidade === null && (
+                    <>
+                      {" "}
+                      <strong>
+                        A SmartPOS não informou quantidade em estoque neste produto
+                      </strong>
+                      : catálogo, preço e custo entram, mas o saldo daqui não é
+                      alterado.
+                    </>
+                  )}
+                </Typography>
+                {spTeste.amostra && (
+                  <pre
+                    style={{
+                      fontSize: 11,
+                      maxHeight: 220,
+                      overflow: "auto",
+                      padding: 8,
+                      border: "1px solid rgba(127,127,127,0.3)",
+                      borderRadius: 4,
+                      whiteSpace: "pre-wrap",
+                    }}
+                  >
+                    {JSON.stringify(spTeste.amostra, null, 2)}
+                  </pre>
+                )}
+              </div>
+            )}
+
+            {smartpos?.lastError && <div className={classes.erro}>{smartpos.lastError}</div>}
+
+            {smartpos?.lastSyncAt && (
+              <Typography className={classes.dica}>
+                Última sincronização:{" "}
+                {new Date(smartpos.lastSyncAt).toLocaleString("pt-BR")}
+              </Typography>
+            )}
+
+            <div className={classes.secao}>O que fazer com o que vier</div>
+            <FormControlLabel
+              control={
+                <Switch
+                  size="small"
+                  color="primary"
+                  checked={smartpos?.createMissing ?? true}
+                  onChange={(e) => alternarSmartpos("createMissing", e.target.checked)}
+                  disabled={!smartpos?.hasApiKeySecret}
+                />
+              }
+              label="Cadastrar produtos que ainda não existem aqui"
+            />
+            <FormControlLabel
+              control={
+                <Switch
+                  size="small"
+                  color="primary"
+                  checked={smartpos?.updatePrices ?? true}
+                  onChange={(e) => alternarSmartpos("updatePrices", e.target.checked)}
+                  disabled={!smartpos?.hasApiKeySecret}
+                />
+              }
+              label="Atualizar preço e custo dos que já existem"
+            />
+            <FormControlLabel
+              control={
+                <Switch
+                  size="small"
+                  color="primary"
+                  checked={smartpos?.updateNames ?? false}
+                  onChange={(e) => alternarSmartpos("updateNames", e.target.checked)}
+                  disabled={!smartpos?.hasApiKeySecret}
+                />
+              }
+              label="Atualizar nome e categoria pela SmartPOS"
+            />
+
+            <div className={classes.aviso}>
+              O que liga o produto daqui ao de lá é o{" "}
+              <strong>código do produto na SmartPOS</strong>. Produto arquivado
+              lá sai do catálogo daqui na sincronização.
+            </div>
+
+            <div style={{ marginTop: 12 }}>
+              <Button
+                variant="outlined"
+                color="primary"
+                onClick={() => sincronizarSmartpos(true)}
+                disabled={carregando || !smartpos?.hasApiKeySecret}
+              >
+                Simular
+              </Button>
+              <Button
+                variant="contained"
+                color="primary"
+                style={{ marginLeft: 8 }}
+                onClick={() => sincronizarSmartpos(false)}
+                disabled={carregando || !smartpos?.hasApiKeySecret}
+              >
+                Puxar estoque agora
+              </Button>
+            </div>
+
+            <Resumo resumo={resumoSp} classes={classes} />
           </>
         )}
       </DialogContent>
