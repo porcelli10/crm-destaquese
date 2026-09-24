@@ -53,6 +53,7 @@ import {
   LuSmartphone,
   LuListOrdered,
   LuTag,
+  LuTarget,
   LuTrendingUp,
   LuTruck,
   LuUser,
@@ -442,7 +443,7 @@ const reducer = (state, action) => {
  * Indicadores fechado e o item ativo invisível.
  */
 const ROTAS_DO_GRUPO = {
-  atendimento: ["/tickets", "/kanban", "/contacts", "/schedules", "/quick-messages", "/todolist", "/tags", "/chats"],
+  atendimento: ["/tickets", "/kanban", "/contacts", "/schedules", "/quick-messages", "/todolist", "/metas", "/tags", "/chats"],
   loja: ["/service-orders", "/products", "/purchases", "/finance", "/cobrancas"],
   indicadores: ["/", "/painel", "/reports", "/margin", "/dre"],
   marketing: ["/campaigns", "/contact-lists", "/campaigns-config", "/funnels", "/roulettes", "/meta-ads", "/lead-origins", "/sms"],
@@ -768,6 +769,8 @@ const MainListItems = (props) => {
             </Badge>
           }
         />
+        {/* Metas: todos veem — o vendedor recebe só a própria linha do servidor. */}
+        <ListItemLink to="/metas" primary="Metas" icon={<LuTarget />} />
         <ListItemLink
           to="/tags"
           primary={i18n.t("mainDrawer.listItems.tags")}

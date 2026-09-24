@@ -73,6 +73,7 @@ import birthdayRoutes from "./birthdayRoutes";
 import ntfyRoutes from "./ntfyRoutes";
 import apiTokenRoutes from "./apiTokenRoutes";
 import ticketDistributionRoutes from "./ticketDistributionRoutes";
+import salesGoalRoutes from "./salesGoalRoutes";
 const routes = Router();
 
 routes.use(healthRoutes);
@@ -191,5 +192,6 @@ routes.use(birthdayRoutes);
 routes.use(ntfyRoutes);
 routes.use(apiTokenRoutes);
 routes.use(ticketDistributionRoutes);
+routes.use(salesGoalRoutes);
 
 export default routes;

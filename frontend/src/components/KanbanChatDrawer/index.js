@@ -2,7 +2,7 @@ import React, { useCallback, useContext, useEffect, useState } from "react";
 import { useHistory } from "react-router-dom";
 
 import { makeStyles } from "@material-ui/core/styles";
-import Drawer from "@material-ui/core/Drawer";
+import Dialog from "@material-ui/core/Dialog";
 import IconButton from "@material-ui/core/IconButton";
 import Button from "@material-ui/core/Button";
 import Avatar from "@material-ui/core/Avatar";
@@ -22,12 +22,17 @@ import { ReplyMessageProvider } from "../../context/ReplyingMessage/ReplyingMess
 import { AuthContext } from "../../context/Auth/AuthContext";
 import { SocketContext } from "../../context/Socket/SocketContext";
 
-const LARGURA = 440;
-
 const useStyles = makeStyles((theme) => ({
+  /*
+   * Janela no MEIO da tela, e alta o bastante para ler a conversa. O card de
+   * detalhes, quando está aberto, fica por baixo e reaparece ao fechar.
+   */
   paper: {
-    width: LARGURA,
-    maxWidth: "100vw",
+    width: 720,
+    maxWidth: "calc(100vw - 32px)",
+    height: "85vh",
+    maxHeight: "calc(100vh - 32px)",
+    margin: 16,
     display: "flex",
     flexDirection: "column",
     backgroundColor: theme.palette.superficie,
@@ -97,11 +102,12 @@ const useStyles = makeStyles((theme) => ({
  * O que existe aqui de novo é só a casca: a gaveta, o carregamento do ticket e
  * o socket.
  *
- * ## Gaveta, e não modal
+ * ## Janela no meio, por cima do card (2026-09-24)
  *
- * O quadro continua visível ao lado. Quem responde um lead no Kanban está
- * olhando a coluna em que ele está — cobrir o quadro inteiro com um diálogo
- * tiraria justamente o contexto que levou a pessoa a abrir a conversa.
+ * Era uma gaveta à direita. Pedido do cliente: abrir no MEIO da tela, por
+ * cima do card de detalhes, sem fechá-lo — ao fechar a conversa a pessoa
+ * volta às informações do lead. O nome do arquivo ficou por não custar nada
+ * a quem já o importa.
  */
 const KanbanChatDrawer = ({ open, ticketId, onClose, onTicketChanged }) => {
   const classes = useStyles();
@@ -193,10 +199,10 @@ const KanbanChatDrawer = ({ open, ticketId, onClose, onTicketChanged }) => {
   const podeResponder = ticket?.status === "open";
 
   return (
-    <Drawer
-      anchor="right"
+    <Dialog
       open={open}
       onClose={onClose}
+      maxWidth={false}
       classes={{ paper: classes.paper }}
     >
       <div className={classes.cabecalho}>
@@ -282,7 +288,7 @@ const KanbanChatDrawer = ({ open, ticketId, onClose, onTicketChanged }) => {
           </ReplyMessageProvider>
         )}
       </div>
-    </Drawer>
+    </Dialog>
   );
 };
 

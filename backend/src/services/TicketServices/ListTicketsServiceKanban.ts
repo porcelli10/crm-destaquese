@@ -13,6 +13,8 @@ import { intersection } from "lodash";
 import Whatsapp from "../../models/Whatsapp";
 import Schedule from "../../models/Schedule";
 import TicketCustomField from "../../models/TicketCustomField";
+import ContactAgentField from "../../models/ContactAgentField";
+import { ehNomeDeVerdade } from "../../helpers/variaveisDaCampanha";
 import TicketNote from "../../models/TicketNote";
 import TarefasPendentesPorContatoService from "../TaskServices/TarefasPendentesPorContatoService";
 import TicketReferral from "../../models/TicketReferral";
@@ -84,7 +86,12 @@ const ListTicketsServiceKanban = async ({
     {
       model: Tag,
       as: "tags",
-      attributes: ["id", "name", "color"]
+      attributes: ["id", "name", "color"],
+      // Quando o card ENTROU em cada coluna. É a metade de "última
+      // modificação" que o `updatedAt` não enxerga: trocar de coluna grava
+      // `silent` e não mexe nele. A tela ordena a coluna por isso quando a
+      // pessoa pede "última modificação".
+      through: { attributes: ["createdAt"] }
     },
     {
       model: Whatsapp,
@@ -401,6 +408,45 @@ const ListTicketsServiceKanban = async ({
     tickets.forEach(t =>
       t.setDataValue("customFields" as any, cfByTicket[t.id] || [])
     );
+
+    /*
+     * O nome do lead quando o CONTATO não tem nome — o nome gravado é o
+     * próprio telefone (aceite pelo celular, contato nascido de mensagem).
+     * Nesses cards o título repetia o número duas vezes. Vale, nesta ordem, o
+     * "Nome" da ficha do cliente e o "Nome" dos campos do card; sem nenhum
+     * dos dois, `null` e a tela segue com o que tem.
+     *
+     * Só consulta a ficha dos contatos SEM nome, e só a linha "Nome".
+     */
+    const semNome = tickets.filter(
+      t => !ehNomeDeVerdade((t as any).contact?.name)
+    );
+    if (semNome.length) {
+      const fichas = await ContactAgentField.findAll({
+        where: {
+          companyId,
+          contactId: { [Op.in]: semNome.map(t => Number(t.contactId)) },
+          name: { [Op.iLike]: "nome" }
+        },
+        attributes: ["contactId", "value"]
+      });
+      const nomePorContato: Record<number, string> = {};
+      for (const f of fichas) {
+        const v = String(f.value || "").trim();
+        if (ehNomeDeVerdade(v)) nomePorContato[f.contactId] = v;
+      }
+      for (const t of semNome) {
+        const doCard = (cfByTicket[t.id] || []).find(
+          cf =>
+            String(cf.name || "").trim().toLowerCase() === "nome" &&
+            ehNomeDeVerdade(cf.value)
+        );
+        const nome =
+          nomePorContato[Number(t.contactId)] ||
+          (doCard ? String(doCard.value).trim() : null);
+        t.setDataValue("nomeDoLead" as any, nome);
+      }
+    }
 
     /*
      * As notas do atendimento, para o card: a MAIS RECENTE e quantas há. É o

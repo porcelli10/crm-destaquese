@@ -57,6 +57,7 @@ const CampaignReport = lazy(() => import("../pages/CampaignReport"));
 const Annoucements = lazy(() => import("../pages/Annoucements"));
 const Chat = lazy(() => import("../pages/Chat"));
 const ToDoList = lazy(() => import("../pages/ToDoList/"));
+const SalesGoals = lazy(() => import("../pages/SalesGoals/"));
 const Files = lazy(() => import("../pages/Files/"));
 const Prompts = lazy(() => import("../pages/Prompts"));
 const QueueIntegration = lazy(() => import("../pages/QueueIntegration"));
@@ -185,6 +186,7 @@ const Routes = () => {
                     isPrivate
                   />
                   <Route exact path="/todolist" component={ToDoList} isPrivate />
+                  <Route exact path="/metas" component={SalesGoals} isPrivate />
                   <Route
                     exact
                     path="/schedules"

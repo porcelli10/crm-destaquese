@@ -147,35 +147,44 @@ export const store = async (req: Request, res: Response): Promise<Response> => {
     // painel. É esta a única origem que sabe qual atendente foi.
     const autor = autorUsuario(Number(req.user?.id));
 
-    await Promise.all(
-      medias.map(async (media: Express.Multer.File, index) => {
-        /*
-         * Comprime o vídeo que não caberia no envio e descarta a cópia quando
-         * o mesmo arquivo já está no disco. Vem ANTES do sender: é o `path`
-         * preparado aqui que vira o `mediaUrl` da mensagem.
-         */
-        await prepararMidiaParaEnvio(media);
+    /*
+     * Em SÉRIE, na ordem em que a pessoa escolheu (2026-09-24). Em paralelo,
+     * várias fotos chegavam ao cliente embaralhadas — a primeira a terminar o
+     * upload saía primeiro. E, falhando uma, as seguintes não saem e os
+     * arquivos delas são limpos: o multer já os gravou em `public/`.
+     */
+    for (let index = 0; index < medias.length; index += 1) {
+      const media = medias[index];
+      /*
+       * Comprime o vídeo que não caberia no envio e descarta a cópia quando
+       * o mesmo arquivo já está no disco. Vem ANTES do sender: é o `path`
+       * preparado aqui que vira o `mediaUrl` da mensagem.
+       */
+      await prepararMidiaParaEnvio(media);
 
-        try {
-          await SendWhatsAppMedia({
-            media,
-            ticket,
-            body: Array.isArray(body) ? body[index] : body,
-            autor
-          });
-        } catch (err: any) {
-          /*
-           * O multer já gravou o arquivo em `public/` antes de chegar aqui, e
-           * a mensagem só nasce DEPOIS que a Meta aceita. Sem esta limpeza o
-           * arquivo fica órfão para sempre — foram 24 GB assim até 2026-08-28,
-           * quase tudo vídeo acima do limite de 16 MB, reenviado várias vezes.
-           * Ver `helpers/apagarUploadNaoEnviado`.
-           */
-          await limparMidiaDoEnvioFalho(media, err?.message || String(err));
-          throw err;
+      try {
+        await SendWhatsAppMedia({
+          media,
+          ticket,
+          body: Array.isArray(body) ? body[index] : body,
+          autor
+        });
+      } catch (err: any) {
+        /*
+         * O multer já gravou o arquivo em `public/` antes de chegar aqui, e
+         * a mensagem só nasce DEPOIS que a Meta aceita. Sem esta limpeza o
+         * arquivo fica órfão para sempre — foram 24 GB assim até 2026-08-28,
+         * quase tudo vídeo acima do limite de 16 MB, reenviado várias vezes.
+         * Ver `helpers/apagarUploadNaoEnviado`.
+         */
+        const motivo = err?.message || String(err);
+        await limparMidiaDoEnvioFalho(media, motivo);
+        for (const resto of medias.slice(index + 1)) {
+          await limparMidiaDoEnvioFalho(resto, motivo);
         }
-      })
-    );
+        throw err;
+      }
+    }
   } else {
     const send = await SendWhatsAppMessage({
       body,

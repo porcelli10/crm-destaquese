@@ -40,6 +40,10 @@ import { ReplyMessageContext } from "../../context/ReplyingMessage/ReplyingMessa
 import { AuthContext } from "../../context/Auth/AuthContext";
 import { useLocalStorage } from "../../hooks/useLocalStorage";
 import toastError from "../../errors/toastError";
+import { toast } from "react-toastify";
+import AddIcon from "@material-ui/icons/Add";
+import CloseIcon from "@material-ui/icons/Close";
+import InsertDriveFileOutlinedIcon from "@material-ui/icons/InsertDriveFileOutlined";
 import mensagemDoErro from "../../errors/mensagemDoErro";
 
 import useQuickMessages from "../../hooks/useQuickMessages";
@@ -117,12 +121,71 @@ const useStyles = makeStyles((theme) => ({
 
   viewMediaInputWrapper: {
     display: "flex",
+    flexDirection: "column",
+    gap: 8,
     padding: "10px 13px",
     position: "relative",
-    justifyContent: "space-between",
-    alignItems: "center",
     backgroundColor: theme.palette.type === "light" ? "#F5F3EF" : "#2A2A3A",
     borderTop: `1px solid ${theme.palette.borda}`,
+  },
+
+  miniaturas: {
+    display: "flex",
+    flexWrap: "wrap",
+    gap: 8,
+    alignItems: "center",
+  },
+  miniatura: {
+    position: "relative",
+    width: 72,
+    height: 72,
+    borderRadius: 8,
+    overflow: "hidden",
+    border: `1px solid ${theme.palette.borda}`,
+    backgroundColor: theme.palette.superficie,
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    flexDirection: "column",
+    fontSize: "0.6rem",
+    color: theme.palette.text.secondary,
+    textAlign: "center",
+    padding: 2,
+    "& img, & video": { width: "100%", height: "100%", objectFit: "cover" },
+  },
+  nomeDoArquivo: {
+    width: "100%",
+    overflow: "hidden",
+    textOverflow: "ellipsis",
+    whiteSpace: "nowrap",
+  },
+  removerMiniatura: {
+    position: "absolute",
+    top: 2,
+    right: 2,
+    padding: 2,
+    backgroundColor: "rgba(0,0,0,0.55)",
+    color: "#FFF",
+    "&:hover": { backgroundColor: "rgba(0,0,0,0.75)" },
+  },
+  maisArquivos: {
+    width: 72,
+    height: 72,
+    borderRadius: 8,
+    border: `1px dashed ${theme.palette.bordaForte}`,
+  },
+  linhaDaLegenda: {
+    display: "flex",
+    alignItems: "center",
+    gap: 4,
+  },
+  campoDaLegenda: {
+    flex: 1,
+    padding: "6px 12px",
+    borderRadius: 20,
+    backgroundColor: theme.palette.superficie,
+    border: `1px solid ${theme.palette.borda}`,
+    fontSize: "0.9rem",
   },
 
   /*
@@ -294,6 +357,54 @@ const SignSwitch = (props) => {
     );
   }
   return null;
+};
+
+const MAX_ARQUIVOS = 10;
+
+/*
+ * Miniatura de um arquivo escolhido: imagem e vídeo aparecem de verdade (URL
+ * local, revogada ao desmontar — sem isso cada prévia prenderia a memória do
+ * arquivo até a aba fechar); o resto mostra o nome.
+ */
+const PreviaDoArquivo = ({ arquivo, onRemover }) => {
+  const classes = useStyles();
+  const tipo = String(arquivo.type || "");
+  const visual = tipo.startsWith("image/") || tipo.startsWith("video/");
+  const [url, setUrl] = useState(null);
+
+  useEffect(() => {
+    if (!visual) return undefined;
+    const u = URL.createObjectURL(arquivo);
+    setUrl(u);
+    return () => URL.revokeObjectURL(u);
+  }, [arquivo, visual]);
+
+  return (
+    <div className={classes.miniatura} title={arquivo.name}>
+      {visual && url ? (
+        tipo.startsWith("image/") ? (
+          <img src={url} alt={arquivo.name} />
+        ) : (
+          <video src={url} muted />
+        )
+      ) : (
+        <>
+          <InsertDriveFileOutlinedIcon fontSize="small" />
+          <span className={classes.nomeDoArquivo}>{arquivo.name}</span>
+        </>
+      )}
+      {onRemover && (
+        <IconButton
+          size="small"
+          aria-label={`Remover ${arquivo.name}`}
+          className={classes.removerMiniatura}
+          onClick={onRemover}
+        >
+          <CloseIcon style={{ fontSize: 14 }} />
+        </IconButton>
+      )}
+    </div>
+  );
 };
 
 const FileInput = (props) => {
@@ -579,6 +690,9 @@ const MessageInputCustom = (props) => {
   const classes = useStyles();
 
   const [medias, setMedias] = useState([]);
+  // Legenda dos arquivos: vai junto da primeira imagem/vídeo/documento, na
+  // MESMA mensagem — como o WhatsApp faz.
+  const [legenda, setLegenda] = useState("");
   const [inputMessage, setInputMessage] = useState("");
   const [showEmoji, setShowEmoji] = useState(false);
   const [modalDeLocalizacao, setModalDeLocalizacao] = useState(false);
@@ -630,19 +744,52 @@ const MessageInputCustom = (props) => {
     setInputMessage((prevState) => prevState + emoji);
   };
 
+  /*
+   * Acrescenta à seleção em vez de substituir: é o que deixa escolher várias
+   * fotos em pastas diferentes, e o "+" da prévia usa o mesmo caminho. O texto
+   * que já estava digitado vira a legenda — quem escreveu e depois anexou quer
+   * mandar os dois juntos.
+   */
+  const acrescentarArquivos = (arquivos) => {
+    if (!arquivos.length) return;
+    if (!medias.length && inputMessage) {
+      setLegenda((l) => l || inputMessage);
+      setInputMessage("");
+    }
+    const todos = [...medias, ...arquivos];
+    if (todos.length > MAX_ARQUIVOS) {
+      toast.warn(`No máximo ${MAX_ARQUIVOS} arquivos por envio.`);
+    }
+    setMedias(todos.slice(0, MAX_ARQUIVOS));
+  };
+
   const handleChangeMedias = (e) => {
     if (!e.target.files) {
       return;
     }
 
-    const selectedMedias = Array.from(e.target.files);
-    setMedias(selectedMedias);
+    acrescentarArquivos(Array.from(e.target.files));
+    // Sem zerar, escolher o MESMO arquivo de novo não dispara o onChange.
+    e.target.value = "";
   };
 
   const handleInputPaste = (e) => {
-    if (e.clipboardData.files[0]) {
-      setMedias([e.clipboardData.files[0]]);
+    const colados = Array.from(e.clipboardData?.files || []);
+    if (colados.length) {
+      e.preventDefault();
+      acrescentarArquivos(colados);
     }
+  };
+
+  const removerArquivo = (indice) => {
+    setMedias((atuais) => atuais.filter((_, i) => i !== indice));
+  };
+
+  const cancelarArquivos = () => {
+    // Desistir dos arquivos devolve a legenda ao campo de texto: ela não se perde.
+    setInputMessage((atual) => atual || legenda);
+    setLegenda("");
+    setMedias([]);
   };
 
   /*
@@ -704,19 +851,41 @@ const MessageInputCustom = (props) => {
     setLoading(true);
     e.preventDefault();
 
+    /*
+     * A legenda vai na PRIMEIRA mídia que aceita legenda (imagem, vídeo,
+     * documento) — uma mensagem só, como no WhatsApp. Áudio não tem legenda
+     * na Cloud API: se só houver áudio, o texto sai numa mensagem logo depois.
+     * As demais vão sem texto (`body` vazio não escreve o nome do arquivo:
+     * ver `corpoDaMidia`). O servidor envia na ORDEM da lista.
+     */
+    const texto = legenda.trim();
+    const corpo = texto && signMessage ? `*${user?.name}:*\n${texto}` : texto;
+    const comLegenda = medias.findIndex(
+      (m) => !String(m.type || "").startsWith("audio/")
+    );
+
     const formData = new FormData();
     formData.append("fromMe", true);
-    medias.forEach((media) => {
+    medias.forEach((media, i) => {
       formData.append("medias", media);
-      formData.append("body", media.name);
+      formData.append("body", i === comLegenda ? corpo : "");
     });
 
     try {
       await api.post(`/messages/${ticketId}`, formData);
+      if (corpo && comLegenda === -1) {
+        await api.post(`/messages/${ticketId}`, {
+          read: 1,
+          fromMe: true,
+          mediaUrl: "",
+          body: corpo,
+        });
+      }
       setErroDeEnvio(null);
       // Só limpa a seleção quando o arquivo REALMENTE saiu: na falha, quem
       // quiser tentar de novo não precisa procurar o arquivo outra vez.
       setMedias([]);
+      setLegenda("");
     } catch (err) {
       avisarFalhaDeEnvio(err);
     }
@@ -897,32 +1066,79 @@ const MessageInputCustom = (props) => {
       <>
         {renderErroDeEnvio()}
         <Paper elevation={0} square className={classes.viewMediaInputWrapper}>
-          <IconButton
-            aria-label="cancel-upload"
-            component="span"
-            onClick={(e) => setMedias([])}
-          >
-            <CancelIcon className={classes.sendMessageIcons} />
-          </IconButton>
-
-          {loading ? (
-            <div>
-              <CircularProgress className={classes.circleLoading} />
-            </div>
-          ) : (
-            <span>
-              {medias[0]?.name}
-              {/* <img src={media.preview} alt=""></img> */}
-            </span>
-          )}
-          <IconButton
-            aria-label="send-upload"
-            component="span"
-            onClick={handleUploadMedia}
-            disabled={loading}
-          >
-            <SendIcon className={classes.sendMessageIcons} />
-          </IconButton>
+          <div className={classes.miniaturas}>
+            {medias.map((m, i) => (
+              <PreviaDoArquivo
+                key={`${m.name}-${m.size}-${i}`}
+                arquivo={m}
+                onRemover={loading ? null : () => removerArquivo(i)}
+              />
+            ))}
+            {medias.length < MAX_ARQUIVOS && !loading && (
+              <>
+                <input
+                  multiple
+                  type="file"
+                  id="upload-button-mais"
+                  className={classes.uploadInput}
+                  onChange={handleChangeMedias}
+                />
+                <label htmlFor="upload-button-mais">
+                  <Tooltip title="Adicionar mais arquivos">
+                    <IconButton
+                      component="span"
+                      aria-label="Adicionar mais arquivos"
+                      className={classes.maisArquivos}
+                    >
+                      <AddIcon />
+                    </IconButton>
+                  </Tooltip>
+                </label>
+              </>
+            )}
+          </div>
+          <div className={classes.linhaDaLegenda}>
+            <IconButton
+              aria-label="Cancelar envio dos arquivos"
+              component="span"
+              onClick={cancelarArquivos}
+              disabled={loading}
+            >
+              <CancelIcon className={classes.sendMessageIcons} />
+            </IconButton>
+            <InputBase
+              className={classes.campoDaLegenda}
+              placeholder={
+                medias.length > 1
+                  ? `Legenda (vai na primeira) · ${medias.length} arquivos`
+                  : "Legenda (opcional)"
+              }
+              multiline
+              maxRows={4}
+              value={legenda}
+              autoFocus
+              disabled={loading}
+              onChange={(e) => setLegenda(e.target.value)}
+              onPaste={handleInputPaste}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.shiftKey) {
+                  e.preventDefault();
+                  if (!loading) handleUploadMedia(e);
+                }
+              }}
+            />
+            {loading ? (
+              <CircularProgress size={24} className={classes.circleLoading} />
+            ) : (
+              <IconButton
+                aria-label="Enviar arquivos"
+                component="span"
+                onClick={handleUploadMedia}
+              >
+                <SendIcon className={classes.sendMessageIcons} />
+              </IconButton>
+            )}
+          </div>
         </Paper>
       </>
     );

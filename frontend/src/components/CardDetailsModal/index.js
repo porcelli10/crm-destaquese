@@ -160,10 +160,12 @@ const CardDetailsModal = ({ open, onClose, ticket, onChanged, onOpenTicket, onCh
 
   return (
     <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth scroll="paper">
-      <DialogTitle>{t.contact?.name || "Detalhes do card"}</DialogTitle>
+      <DialogTitle>
+        {ticket.nomeDoLead || t.contact?.name || "Detalhes do card"}
+      </DialogTitle>
       <DialogContent dividers>
         {/* Resumo completo */}
-        <Row label="Nome">{t.contact?.name || "—"}</Row>
+        <Row label="Nome">{ticket.nomeDoLead || t.contact?.name || "—"}</Row>
         <Row label="Número">{t.contact?.number || "—"}</Row>
         {t.contact?.email ? <Row label="E-mail">{t.contact.email}</Row> : null}
         <Row label="Valor">
@@ -431,7 +433,7 @@ const CardDetailsModal = ({ open, onClose, ticket, onChanged, onOpenTicket, onCh
             color="primary"
             variant="contained"
           >
-            Conversar
+            Conversa
           </Button>
         )}
         <Button

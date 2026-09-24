@@ -766,6 +766,18 @@ const Kanban = () => {
   // Menu (⋮) e configurações da coluna
   const [colMenuAnchor, setColMenuAnchor] = useState(null);
   const [colMenuLane, setColMenuLane] = useState({ id: null, name: "" });
+  /*
+   * Ordem escolhida por coluna ({ [laneId]: "recente" | "antigo" }). Ausente
+   * = a ordem do servidor (updatedAt DESC). Fica no navegador, como a escolha
+   * do funil: é preferência de quem olha, não dado do quadro.
+   */
+  const [ordemPorColuna, setOrdemPorColuna] = useState(() => {
+    try {
+      return JSON.parse(localStorage.getItem("kanbanOrdemPorColuna") || "{}") || {};
+    } catch (e) {
+      return {};
+    }
+  });
   const [columnConfigOpen, setColumnConfigOpen] = useState(false);
   const [columnConfigTag, setColumnConfigTag] = useState(null);
 
@@ -826,6 +838,14 @@ const Kanban = () => {
    */
   const ticketsPorColuna = useRef({});
   const construirCard = useRef(null);
+  /*
+   * Quantas páginas de cada coluna já viraram card. Sem isto, toda recarga
+   * (e o socket recarrega a cada mensagem nova) devolvia cada coluna aos 20
+   * primeiros: quem tinha rolado até o card 60 via a coluna encolher e a
+   * rolagem pular para cima — a tela "voltava ao estado anterior" no meio de
+   * uma conversa. Guardando as páginas, a reconstrução monta o mesmo tanto.
+   */
+  const paginasPorColuna = useRef({});
 
   const handleSaveValue = async () => {
     setSavingValue(true);
@@ -933,6 +953,22 @@ const Kanban = () => {
     } catch (err) {
       toast.error("Não foi possível duplicar a coluna.");
     }
+  };
+
+  const ordenarColuna = (ordem) => {
+    const laneId = colMenuLane.id;
+    setColMenuAnchor(null);
+    if (!laneId) return;
+    setOrdemPorColuna((atual) => {
+      const nova = { ...atual, [laneId]: ordem };
+      try {
+        localStorage.setItem("kanbanOrdemPorColuna", JSON.stringify(nova));
+      } catch (e) {}
+      return nova;
+    });
+    // Nova ordem = recomeça do topo; manter a página levaria a pessoa a um
+    // trecho da lista que não é o que ela acabou de pedir.
+    paginasPorColuna.current[laneId] = 1;
   };
 
   const handleDownloadCsv = () => {
@@ -1268,6 +1304,7 @@ const Kanban = () => {
 
   // Trocar de funil refaz colunas E cards: os dois são do funil.
   useEffect(() => {
+    paginasPorColuna.current = {};
     fetchTags();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pipelineId]);
@@ -1322,6 +1359,31 @@ const Kanban = () => {
       (ticket) =>
         !(ticket.tags || []).some((t) => kanbanTagIds.includes(t.id))
     );
+
+    /*
+     * "Última modificação" = o mais recente entre o `updatedAt` do atendimento
+     * (mensagem, status, valor) e a ENTRADA na coluna (`TicketTag.createdAt`).
+     * Trocar de coluna grava `silent` e não mexe no `updatedAt`, então só ele
+     * deixaria o card recém-arrastado no fundo da coluna.
+     */
+    const ultimaModificacao = (ticket, laneId) => {
+      let t = new Date(ticket.updatedAt).getTime() || 0;
+      if (laneId !== "lane0") {
+        const tag = (ticket.tags || []).find((x) => String(x.id) === laneId);
+        const entrada = tag?.TicketTag?.createdAt;
+        if (entrada) t = Math.max(t, new Date(entrada).getTime() || 0);
+      }
+      return t;
+    };
+    const ordenar = (lista, laneId) => {
+      const ordem = ordemPorColuna[laneId];
+      if (!ordem) return lista;
+      const sinal = ordem === "antigo" ? 1 : -1;
+      return [...lista].sort(
+        (a, b) => sinal * (ultimaModificacao(a, laneId) - ultimaModificacao(b, laneId))
+      );
+    };
+    const paginas = (laneId) => paginasPorColuna.current[laneId] || 1;
 
     const buildCard = (ticket) => ({
       id: ticket.id.toString(),
@@ -1680,7 +1742,7 @@ const Kanban = () => {
                 setChatTicketId(ticket.id);
               }}
             >
-              Conversar
+              Conversa
             </button>
             <button
               className={classes.buttonSecundario}
@@ -1720,7 +1782,9 @@ const Kanban = () => {
           )}
         />
       ),
-      title: ticket.contact.name,
+      // Contato sem nome (o nome é o telefone) usa o "Nome" da ficha ou do
+      // card — o servidor manda `nomeDoLead` só nesse caso.
+      title: ticket.nomeDoLead || ticket.contact.name,
       draggable: true,
     });
 
@@ -1743,7 +1807,8 @@ const Kanban = () => {
      * sendo as do total, e a busca continua varrendo a lista inteira. O que
      * muda é só QUANDO o nó de DOM é criado.
      */
-    ticketsPorColuna.current = { lane0: filteredTickets };
+    const raiaOrdenada = ordenar(filteredTickets, "lane0");
+    ticketsPorColuna.current = { lane0: raiaOrdenada };
     construirCard.current = buildCard;
 
     const lanes = [
@@ -1751,8 +1816,10 @@ const Kanban = () => {
         id: "lane0",
         title: raia.nome,
         label: filteredTickets.length.toString(),
-        cards: filteredTickets.slice(0, CARDS_POR_PAGINA).map(buildCard),
-        currentPage: 1,
+        cards: raiaOrdenada
+          .slice(0, CARDS_POR_PAGINA * paginas("lane0"))
+          .map(buildCard),
+        currentPage: paginas("lane0"),
         style: {
           backgroundColor: tom.coluna,
           borderTop: `3px solid ${raia.cor || tom.valor}`,
@@ -1762,10 +1829,13 @@ const Kanban = () => {
         },
       },
       ...tags.map((tag) => {
-        const tagsTickets = visibleTickets.filter((ticket) => {
-          const tagIds = ticket.tags.map((t) => t.id);
-          return tagIds.includes(tag.id);
-        });
+        const tagsTickets = ordenar(
+          visibleTickets.filter((ticket) => {
+            const tagIds = ticket.tags.map((t) => t.id);
+            return tagIds.includes(tag.id);
+          }),
+          tag.id.toString()
+        );
 
         laneMeta[tag.id.toString()] = {
           total: sumValues(tagsTickets),
@@ -1778,8 +1848,10 @@ const Kanban = () => {
           id: tag.id.toString(),
           title: tag.name,
           label: tagsTickets.length.toString(),
-          cards: tagsTickets.slice(0, CARDS_POR_PAGINA).map(buildCard),
-          currentPage: 1,
+          cards: tagsTickets
+            .slice(0, CARDS_POR_PAGINA * paginas(tag.id.toString()))
+            .map(buildCard),
+          currentPage: paginas(tag.id.toString()),
           style: {
             backgroundColor: tom.coluna,
             borderTop: `3px solid ${tag.color || tom.fraco}`,
@@ -1812,9 +1884,9 @@ const Kanban = () => {
     if (!construir) return Promise.resolve([]);
 
     const inicio = (page - 1) * CARDS_POR_PAGINA;
-    return Promise.resolve(
-      todos.slice(inicio, inicio + CARDS_POR_PAGINA).map(construir)
-    );
+    const pagina = todos.slice(inicio, inicio + CARDS_POR_PAGINA);
+    if (pagina.length) paginasPorColuna.current[laneId] = page;
+    return Promise.resolve(pagina.map(construir));
   }, []);
 
   const handleCardClick = (uuid) => {
@@ -1836,7 +1908,7 @@ const Kanban = () => {
     // e nunca seriam remontadas com o valor real.
     // `pipelines` porque o nome e a cor da raia saem do funil.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tags, tickets, cardFields, buscaAplicada, alturaColuna, pipelines]);
+  }, [tags, tickets, cardFields, buscaAplicada, alturaColuna, pipelines, ordemPorColuna]);
 
   // ATENÇÃO react-trello chama onCardMoveAcrossLanes(fromLaneId, toLaneId, cardId).
   // Portanto os nomes abaixo estão "trocados" em relação ao real:
@@ -2221,6 +2293,18 @@ const Kanban = () => {
       >
         <MenuItem onClick={handleEditColumn}>Editar coluna</MenuItem>
         <MenuItem onClick={handleDownloadCsv}>Baixar CSV</MenuItem>
+        <MenuItem
+          selected={ordemPorColuna[colMenuLane.id] === "recente"}
+          onClick={() => ordenarColuna("recente")}
+        >
+          Ordenar por última modificação (recentes primeiro)
+        </MenuItem>
+        <MenuItem
+          selected={ordemPorColuna[colMenuLane.id] === "antigo"}
+          onClick={() => ordenarColuna("antigo")}
+        >
+          Ordenar por última modificação (antigos primeiro)
+        </MenuItem>
         {colMenuLane.id !== "lane0" && (
           <MenuItem onClick={handleDuplicateColumn}>Duplicar coluna</MenuItem>
         )}
@@ -2231,7 +2315,7 @@ const Kanban = () => {
         open={Boolean(chatTicketId)}
         ticketId={chatTicketId}
         onClose={() => setChatTicketId(null)}
-        onTicketChanged={() => fetchTags()}
+        onTicketChanged={() => fetchTickets(jsonString)}
       />
 
       {/* Gaveta: o que as automacoes desta coluna ja fizeram */}
@@ -2297,7 +2381,8 @@ const Kanban = () => {
         onChanged={() => fetchTickets(jsonString)}
         onOpenTicket={(uuid) => handleCardClick(uuid)}
         onChat={(id) => {
-          setDetailsOpen(false);
+          // O card FICA aberto: a conversa abre por cima, e fechá-la devolve a
+          // pessoa às informações do lead que ela estava olhando.
           setChatTicketId(id);
         }}
       />
