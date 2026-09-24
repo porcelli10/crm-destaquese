@@ -25,6 +25,7 @@ import {
   getOfficialMediaUrl
 } from "./whatsappOfficialApi";
 import DispatchOfficialIntegration from "./DispatchOfficialIntegration";
+import EncaminharPonteService from "./EncaminharPonteService";
 import DispatchAutomationWebhook from "../TicketServices/DispatchAutomationWebhook";
 import AcceptTicketFromPhoneReply from "../TicketServices/AcceptTicketFromPhoneReply";
 import SaveTicketReferralService from "../TicketServices/SaveTicketReferralService";
@@ -123,6 +124,13 @@ const HandleOfficialWebhook = async (
     logger.warn(
       `Webhook oficial recebido para phone_number_id ${phoneNumberId} sem conexão correspondente`
     );
+    return;
+  }
+
+  // Conexão do SaaS de agentes: repassa cru e para. Vem antes de TUDO — do
+  // echo, do ack e da mensagem — porque nenhum deles pode deixar rastro aqui.
+  if (whatsapp.somentePonte) {
+    await EncaminharPonteService(whatsapp, field, value);
     return;
   }
 

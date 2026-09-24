@@ -36,6 +36,7 @@ interface Request {
   officialVerifyToken?: string;
   officialApiVersion?: string;
   officialCoexistence?: boolean;
+  somentePonte?: boolean;
   hubToken?: string;
   hubChannel?: string;
   hubFrom?: string;
@@ -86,6 +87,7 @@ const CreateWhatsAppService = async ({
   officialVerifyToken = null,
   officialApiVersion = "v21.0",
   officialCoexistence = true,
+  somentePonte = false,
   hubToken = null,
   hubChannel = null,
   hubFrom = null,
@@ -222,6 +224,7 @@ const CreateWhatsAppService = async ({
       officialVerifyToken,
       officialApiVersion,
       officialCoexistence,
+      somentePonte,
       hubToken,
       hubChannel,
       hubFrom,
@@ -239,9 +242,13 @@ const CreateWhatsAppService = async ({
   // Coexistência: pede os contatos e o histórico do app do celular. Tem de ser
   // AGORA — a Meta dá 24h a partir do onboarding, e depois disso só com
   // offboard e um Embedded Signup novo. Não derruba a criação se falhar.
-  PedirDadosDoAppService(whatsapp).catch(err =>
-    logger.error(`PedirDadosDoAppService error: ${err}`)
-  );
+  //
+  // Conexão só ponte (SaaS de agentes) não pede: o histórico viria parar aqui.
+  if (!whatsapp.somentePonte) {
+    PedirDadosDoAppService(whatsapp).catch(err =>
+      logger.error(`PedirDadosDoAppService error: ${err}`)
+    );
+  }
 
   return { whatsapp, oldDefaultWhatsapp };
 };

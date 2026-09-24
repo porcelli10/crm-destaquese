@@ -113,6 +113,12 @@ class Whatsapp extends Model<Whatsapp> {
   @Column
   officialCoexistence: boolean;
 
+  // Conexão do SaaS de agentes: o CRM só repassa o webhook cru da Meta para a
+  // integração e não grava nada (ver `EncaminharPonteService`).
+  @Default(false)
+  @Column
+  somentePonte: boolean;
+
   // Sincronização do histórico do app (Coexistência). Estados possíveis em
   // `helpers/historySync.ts`. A Meta aceita o pedido uma vez só, e a resposta
   // não revela se o cliente aprovou — quem conta é o webhook que chega.

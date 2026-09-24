@@ -46,6 +46,7 @@ interface WhatsappData {
   officialAccessToken?: string;
   officialVerifyToken?: string;
   officialApiVersion?: string;
+  somentePonte?: boolean;
   hubToken?: string;
   hubChannel?: string;
   hubFrom?: string;
@@ -94,6 +95,7 @@ export const store = async (req: Request, res: Response): Promise<Response> => {
     officialAccessToken,
     officialVerifyToken,
     officialApiVersion,
+    somentePonte,
     hubToken,
     hubChannel,
     hubFrom,
@@ -129,6 +131,7 @@ export const store = async (req: Request, res: Response): Promise<Response> => {
     officialAccessToken,
     officialVerifyToken,
     officialApiVersion,
+    somentePonte,
     hubToken,
     hubChannel,
     hubFrom,

@@ -46,6 +46,15 @@ const resolverConexao = async (value: any): Promise<Whatsapp | null> => {
       `Histórico: webhook para phone_number_id ${phoneNumberId} sem conexão correspondente — ignorado`
     );
   }
+
+  // Conexão do SaaS de agentes (só ponte): nem histórico nem contatos do app
+  // do celular podem ser gravados aqui. O SaaS não usa nenhum dos dois.
+  if (whatsapp?.somentePonte) {
+    logger.info(
+      `Histórico: conexão ${whatsapp.id} é só ponte — ignorado`
+    );
+    return null;
+  }
   return whatsapp;
 };
 
