@@ -81,6 +81,10 @@ class Ticket extends Model<Ticket> {
   @Column
   commissionUserId: number | null;
 
+  /** Como a venda foi feita ("ligacao" | "whatsapp" | "presencial" | "outro"); nulo = não informado. */
+  @Column
+  saleChannel: string | null;
+
   /**
    * Em qual funil do Kanban este card está.
    *

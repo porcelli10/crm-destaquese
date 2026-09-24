@@ -2,6 +2,8 @@ import { Request, Response } from "express";
 import { getIO } from "../libs/socket";
 import AppError from "../errors/AppError";
 import Ticket from "../models/Ticket";
+import { getClosedTagId } from "../helpers/KanbanClosedColumn";
+import { ehCanalDaVenda } from "../helpers/canalDaVenda";
 import TicketReferral from "../models/TicketReferral";
 import TicketOrigin from "../models/TicketOrigin";
 import resumoDoAnuncio from "../helpers/resumoDoAnuncio";
@@ -208,9 +210,14 @@ export const setKanbanValue = async (
     value
   });
 
-  return res
-    .status(200)
-    .json({ ticketId: ticket.id, value: ticket.value, movedToColumn });
+  return res.status(200).json({
+    ticketId: ticket.id,
+    value: ticket.value,
+    movedToColumn,
+    // Lançar o valor moveu o card para a coluna de fechamento: é uma venda
+    // fechando agora, e a tela pergunta como ela foi feita.
+    pedirCanalDaVenda: !!movedToColumn
+  });
 };
 
 /**
@@ -267,7 +274,58 @@ export const setKanbanColumn = async (
     actionUserId: Number(req.user.id) || null
   });
 
-  return res.status(200).json(resultado);
+  return res.status(200).json({
+    ...(resultado as any),
+    pedirCanalDaVenda: await entrouNoFechamento(companyId, ticketId, tagId)
+  });
+};
+
+/**
+ * O card acabou de entrar na coluna de fechamento do funil dele? É quando a
+ * tela pergunta "como a venda foi feita". Quem decide é o servidor — a coluna
+ * de fechamento é do funil do TICKET, e a tela pode estar olhando outro.
+ */
+const entrouNoFechamento = async (
+  companyId: number,
+  ticketId: string | number,
+  tagId: unknown
+): Promise<boolean> => {
+  if (tagId === undefined || tagId === null) return false;
+  const ticket = await Ticket.findOne({
+    where: { id: ticketId, companyId },
+    attributes: ["id", "pipelineId"]
+  });
+  if (!ticket) return false;
+  const fechamento = await getClosedTagId(companyId, ticket);
+  return !!fechamento && fechamento === Number(tagId);
+};
+
+/**
+ * PUT /kanban/tickets/:ticketId/sale-channel  { canal }
+ *
+ * Grava como a venda foi feita. `null` limpa. `silent`: a lista de
+ * atendimentos ordena por `updatedAt`, e responder a pergunta não pode fazer
+ * a conversa pular para o topo.
+ */
+export const setSaleChannel = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  const { ticketId } = req.params;
+  const { companyId } = req.user;
+  const { canal } = req.body as { canal: unknown };
+
+  if (canal !== null && !ehCanalDaVenda(canal)) {
+    throw new AppError("Canal da venda inválido.", 400);
+  }
+
+  const [afetados] = await Ticket.update(
+    { saleChannel: canal as string | null },
+    { where: { id: ticketId, companyId }, silent: true }
+  );
+  if (!afetados) throw new AppError("ERR_NO_TICKET_FOUND", 404);
+
+  return res.status(200).json({ ticketId: Number(ticketId), saleChannel: canal });
 };
 
 /**

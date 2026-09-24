@@ -47,6 +47,7 @@ ticketRoutes.post("/kanban/cards", isAuth, TicketController.kanbanCard);
 ticketRoutes.put("/kanban/tickets/:ticketId/value", isAuth, TicketController.setKanbanValue);
 
 ticketRoutes.put("/kanban/tickets/:ticketId/column", isAuth, TicketController.setKanbanColumn);
+ticketRoutes.put("/kanban/tickets/:ticketId/sale-channel", isAuth, TicketController.setSaleChannel);
 
 // "lote" antes de qualquer "/kanban/tickets/:ticketId" — a armadilha de
 // "notifications", "logo", "board" e "painel".

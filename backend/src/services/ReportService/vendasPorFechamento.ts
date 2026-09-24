@@ -24,6 +24,7 @@ export const fechadasCte = `
   fechadas AS (
     SELECT t."id",
            coalesce(t."value", 0) AS "value",
+           t."saleChannel",
            coalesce(t."commissionUserId", t."userId") AS "vendedor",
            (SELECT min(tt."createdAt") FROM "TicketTags" tt
              WHERE tt."ticketId" = t."id" AND tt."tagId" = p."closedTagId") AS "fechouEm"

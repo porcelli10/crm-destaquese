@@ -346,6 +346,7 @@ const ListTicketsServiceKanban = async ({
       // mais em Messages.
       "lastMessageFromMe",
       "value",
+      "saleChannel",
       "isGroup",
       "unreadMessages",
       "createdAt",

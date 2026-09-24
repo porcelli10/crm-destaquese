@@ -12,6 +12,7 @@ import CheckIcon from "@material-ui/icons/Check";
 import { toast } from "react-toastify";
 
 import api from "../../services/api";
+import SaleChannelDialog from "../SaleChannelDialog";
 import toastError from "../../errors/toastError";
 
 const useStyles = makeStyles(theme => ({
@@ -70,6 +71,7 @@ const useStyles = makeStyles(theme => ({
  * o quadro atrás do modal continuaria mostrando o card na coluna antiga.
  */
 const TicketStageSelect = ({ ticket, onChanged }) => {
+  const [perguntaDeVenda, setPerguntaDeVenda] = useState(false);
   const classes = useStyles();
   const [etapas, setEtapas] = useState([]);
   const [atual, setAtual] = useState(null);
@@ -132,10 +134,13 @@ const TicketStageSelect = ({ ticket, onChanged }) => {
     setSalvando(true);
 
     try {
-      await api.put(`/kanban/tickets/${ticketId}/column`, { tagId: destinoId });
+      const { data } = await api.put(`/kanban/tickets/${ticketId}/column`, {
+        tagId: destinoId,
+      });
       toast.success(
         tag ? `Movido para "${tag.name}"` : "Removido do funil"
       );
+      if (data?.pedirCanalDaVenda) setPerguntaDeVenda(true);
       if (onChanged) onChanged();
     } catch (err) {
       setAtual(anterior);
@@ -208,6 +213,14 @@ const TicketStageSelect = ({ ticket, onChanged }) => {
           </MenuItem>
         )}
       </Menu>
+
+      <SaleChannelDialog
+        open={perguntaDeVenda}
+        ticketId={ticketId}
+        nome={ticket?.contact?.name}
+        onClose={() => setPerguntaDeVenda(false)}
+        onSaved={() => onChanged && onChanged()}
+      />
     </>
   );
 };

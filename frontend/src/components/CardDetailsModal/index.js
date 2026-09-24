@@ -6,6 +6,7 @@ import DialogContent from "@material-ui/core/DialogContent";
 import DialogActions from "@material-ui/core/DialogActions";
 import Button from "@material-ui/core/Button";
 import TextField from "@material-ui/core/TextField";
+import MenuItem from "@material-ui/core/MenuItem";
 import IconButton from "@material-ui/core/IconButton";
 import Typography from "@material-ui/core/Typography";
 import Divider from "@material-ui/core/Divider";
@@ -30,6 +31,7 @@ import {
 } from "../../helpers/contatoCompartilhado";
 import { previaDaLocalizacao } from "../../helpers/localizacaoDaMensagem";
 import TicketStageSelect from "../TicketStageSelect";
+import { CANAIS_DA_VENDA, salvarCanalDaVenda } from "../SaleChannelDialog";
 import TicketNotes from "../TicketNotes";
 import TicketTasks from "../TicketTasks";
 
@@ -77,6 +79,13 @@ const CardDetailsModal = ({ open, onClose, ticket, onChanged, onOpenTicket, onCh
   const ticketId = ticket?.id;
   // dados: prioriza o que veio da API; cai para o objeto do card
   const t = full || ticket || {};
+
+  // Como a venda foi feita ("" = não informado). Segue o ticket carregado;
+  // o select grava na hora.
+  const [canalDaVenda, setCanalDaVenda] = useState("");
+  useEffect(() => {
+    setCanalDaVenda(t.saleChannel || "");
+  }, [t.id, t.saleChannel]);
 
   const loadAll = async () => {
     if (!ticketId) return;
@@ -187,6 +196,38 @@ const CardDetailsModal = ({ open, onClose, ticket, onChanged, onOpenTicket, onCh
           {CHANNEL_LABEL[t.whatsapp?.channel] || t.whatsapp?.channel || "—"}
         </Row>
         <Row label="Status">{t.status || "—"}</Row>
+        {/* Como a venda foi feita — o mesmo dado da pergunta que aparece ao
+            entrar na coluna de fechamento; aqui dá para responder depois ou
+            corrigir. É daqui que o relatório de vendedores conta as vendas
+            de ligação. */}
+        <Row label="Como a venda foi feita">
+          <TextField
+            select
+            size="small"
+            value={canalDaVenda}
+            onChange={async (e) => {
+              const novo = e.target.value || null;
+              const anterior = canalDaVenda;
+              setCanalDaVenda(e.target.value);
+              try {
+                await salvarCanalDaVenda(t.id || ticket.id, novo);
+                notify();
+              } catch (err) {
+                setCanalDaVenda(anterior);
+                toastError(err);
+              }
+            }}
+            SelectProps={{ displayEmpty: true }}
+            style={{ minWidth: 190 }}
+          >
+            <MenuItem value="">Não informado</MenuItem>
+            {CANAIS_DA_VENDA.map((c) => (
+              <MenuItem key={c.value} value={c.value}>
+                {c.label}
+              </MenuItem>
+            ))}
+          </TextField>
+        </Row>
         {/* Classificar o negócio sem sair do quadro.
  
             É o MESMO controle do cabeçalho do atendimento, e não uma segunda

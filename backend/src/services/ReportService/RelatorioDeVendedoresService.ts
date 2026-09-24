@@ -14,7 +14,8 @@ import { fechadasCte, diaNoBrasil } from "./vendasPorFechamento";
  * | moveu p/ fechado   | column_changed cujo destino é a coluna de fechamento de um funil | quem arrastou |
  * | cliques em ligar   | `TicketEvents` call_requested (botão do telefone no card)    | quem clicou      |
  * | vendas / valor     | `fechadasCte` — a régua das Metas e dos Relatórios           | beneficiário da comissão, ou o dono |
- * | vendas de ligação  | venda cujo vendedor clicou em ligar NAQUELE atendimento antes de fechar | idem |
+ * | vendas de ligação  | venda marcada como "ligação" por quem fechou (`Tickets.saleChannel`) | idem |
+ * | sem origem         | venda sem `saleChannel` — ninguém respondeu "como foi feita" | idem |
  * | atendimentos       | atendimentos distintos em que a pessoa escreveu pelo painel ou agiu (evento) | quem fez |
  * | conversão          | vendas ÷ atendimentos                                        | —                |
  *
@@ -36,6 +37,7 @@ export interface Numeros {
   valor: number;
   vendasDeLigacao: number;
   valorDeLigacao: number;
+  vendasSemOrigem: number;
   atendimentos: number;
   ticketMedio: number | null;
   conversao: number | null;
@@ -58,6 +60,7 @@ const vazio = (): Numeros => ({
   valor: 0,
   vendasDeLigacao: 0,
   valorDeLigacao: 0,
+  vendasSemOrigem: 0,
   atendimentos: 0,
   ticketMedio: null,
   conversao: null
@@ -98,27 +101,23 @@ export const eventosSql = `
      AND e."createdAt" >= :inicio AND e."createdAt" < :fim
    GROUP BY 1, 2`;
 
+/*
+ * "Venda de ligação" é o que QUEM FECHOU disse (2026-09-24): a pergunta "como
+ * a venda foi feita" aparece quando o card entra na coluna de fechamento. Era
+ * inferida do clique no botão de ligar — que não prova que a ligação
+ * aconteceu, nem que foi ela que vendeu. O clique continua na coluna própria.
+ */
 export const vendasSql = `
-  WITH ${fechadasCte},
-  marcadas AS (
-    SELECT f.*,
-           EXISTS (
-             SELECT 1 FROM "TicketEvents" ev
-              WHERE ev."ticketId" = f."id"
-                AND ev."type" = 'call_requested'
-                AND ev."userId" = f."vendedor"
-                AND ev."createdAt" <= f."fechouEm"
-           ) AS "deLigacao"
-      FROM fechadas f
-     WHERE f."fechouEm" >= :inicio AND f."fechouEm" < :fim
-  )
+  WITH ${fechadasCte}
   SELECT "vendedor" AS "userId",
          ${diaNoBrasil('"fechouEm"')} AS "dia",
          count(*) AS "vendas",
          coalesce(sum("value"), 0) AS "valor",
-         count(*) FILTER (WHERE "deLigacao") AS "vendasDeLigacao",
-         coalesce(sum("value") FILTER (WHERE "deLigacao"), 0) AS "valorDeLigacao"
-    FROM marcadas
+         count(*) FILTER (WHERE "saleChannel" = 'ligacao') AS "vendasDeLigacao",
+         coalesce(sum("value") FILTER (WHERE "saleChannel" = 'ligacao'), 0) AS "valorDeLigacao",
+         count(*) FILTER (WHERE "saleChannel" IS NULL) AS "vendasSemOrigem"
+    FROM fechadas
+   WHERE "fechouEm" >= :inicio AND "fechouEm" < :fim
    GROUP BY 1, 2`;
 
 const toques = `
@@ -210,7 +209,9 @@ const RelatorioDeVendedoresService = async ({
   };
 
   eventos.forEach(r => aplicar(r, ["movimentacoes", "fechamentos", "ligacoes"]));
-  vendas.forEach(r => aplicar(r, ["vendas", "valor", "vendasDeLigacao", "valorDeLigacao"]));
+  vendas.forEach(r =>
+    aplicar(r, ["vendas", "valor", "vendasDeLigacao", "valorDeLigacao", "vendasSemOrigem"])
+  );
 
   for (const r of atendimentos) {
     const linha = linhas.get(Number(r.userId));

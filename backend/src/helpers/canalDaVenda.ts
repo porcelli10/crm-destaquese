@@ -1,0 +1,7 @@
+/** Como a venda foi feita — ver a migration `20260924180000-add-sale-channel-to-tickets`. */
+export const CANAIS_DA_VENDA = ["ligacao", "whatsapp", "presencial", "outro"] as const;
+
+export type CanalDaVenda = typeof CANAIS_DA_VENDA[number];
+
+export const ehCanalDaVenda = (valor: unknown): valor is CanalDaVenda =>
+  typeof valor === "string" && (CANAIS_DA_VENDA as readonly string[]).includes(valor);

@@ -55,6 +55,7 @@ import AccountTreeOutlinedIcon from "@material-ui/icons/AccountTreeOutlined";
 import ViewWeekOutlinedIcon from "@material-ui/icons/ViewWeekOutlined";
 import CardDetailsModal from "../../components/CardDetailsModal";
 import KanbanChatDrawer from "../../components/KanbanChatDrawer";
+import SaleChannelDialog from "../../components/SaleChannelDialog";
 import EventOutlinedIcon from "@material-ui/icons/EventOutlined";
 import PersonOutlineOutlinedIcon from "@material-ui/icons/PersonOutlineOutlined";
 import AccessTimeOutlinedIcon from "@material-ui/icons/AccessTimeOutlined";
@@ -789,6 +790,10 @@ const Kanban = () => {
   // Conversa com o lead sem sair do quadro.
   const [chatTicketId, setChatTicketId] = useState(null);
 
+  // "Como a venda foi feita?" — aberto quando o servidor diz que o card
+  // acabou de entrar na coluna de fechamento ({ ticketId, nome }).
+  const [perguntaDeVenda, setPerguntaDeVenda] = useState(null);
+
   /*
    * Manda o número do lead para o celular, pelo ntfy.
    *
@@ -860,6 +865,9 @@ const Kanban = () => {
       // onde o usuário estava olhando, sem explicação.
       if (data?.movedToColumn?.name) {
         toast.success(`Negócio movido para "${data.movedToColumn.name}".`);
+      }
+      if (data?.pedirCanalDaVenda) {
+        setPerguntaDeVenda({ ticketId: valueTicket.id, nome: valueTicket.name });
       }
       await fetchTickets(jsonString);
     } catch (err) {
@@ -1932,8 +1940,15 @@ const Kanban = () => {
         : null;
 
     try {
-      await api.put(`/kanban/tickets/${ticketId}/column`, { tagId });
+      const { data } = await api.put(`/kanban/tickets/${ticketId}/column`, { tagId });
       if (tagId) toast.success(i18n.t("kanban.toasts.added"));
+      if (data?.pedirCanalDaVenda) {
+        const t = tickets.find((x) => String(x.id) === String(ticketId));
+        setPerguntaDeVenda({
+          ticketId,
+          nome: t?.nomeDoLead || t?.contact?.name || null,
+        });
+      }
     } catch (err) {
       // O card já se moveu na tela (o react-trello move sozinho). Sem avisar,
       // o usuário acreditaria numa mudança que não foi gravada.
@@ -2307,6 +2322,14 @@ const Kanban = () => {
           <MenuItem onClick={handleDuplicateColumn}>Duplicar coluna</MenuItem>
         )}
       </Menu>
+
+      <SaleChannelDialog
+        open={Boolean(perguntaDeVenda)}
+        ticketId={perguntaDeVenda?.ticketId}
+        nome={perguntaDeVenda?.nome}
+        onClose={() => setPerguntaDeVenda(null)}
+        onSaved={() => fetchTickets(jsonString)}
+      />
 
       {/* Conversa com o lead, sem sair do quadro */}
       <KanbanChatDrawer

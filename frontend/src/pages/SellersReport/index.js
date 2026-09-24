@@ -78,7 +78,8 @@ const COLUNAS = [
   { key: "fechamentos", rotulo: "Moveu p/ fechado", dica: "Movimentações cujo destino foi a coluna de fechamento do funil." },
   { key: "ligacoes", rotulo: "Cliques em ligar", dica: "Cliques no botão do telefone (número enviado ao celular). Registrado desde 24/09/2026." },
   { key: "vendas", rotulo: "Vendas", dica: "Card com valor na coluna de fechamento, contado no dia em que entrou nela — a mesma regra dos Relatórios e das Metas." },
-  { key: "vendasDeLigacao", rotulo: "Vendas de ligação", dica: "Vendas em que o vendedor clicou em ligar naquele atendimento antes de fechar." },
+  { key: "vendasDeLigacao", rotulo: "Vendas de ligação", dica: "Vendas marcadas como \"Ligação\" na pergunta \"Como a venda foi feita?\", que aparece quando o card entra na coluna de fechamento." },
+  { key: "vendasSemOrigem", rotulo: "Sem origem", dica: "Vendas em que ninguém respondeu como a venda foi feita. Dá para responder depois em Detalhes do card." },
   { key: "valor", rotulo: "Valor vendido", dinheiro: true },
   { key: "ticketMedio", rotulo: "Ticket médio", dinheiro: true, nulo: true },
   { key: "atendimentos", rotulo: "Atendimentos", dica: "Atendimentos distintos em que a pessoa escreveu pelo painel ou agiu (aceitou, moveu, finalizou…)." },
@@ -121,7 +122,7 @@ const Cabecalho = ({ primeira }) => (
 // Soma a equipe e recalcula as duas razões — somar percentuais não dá a
 // conversão da equipe.
 const somar = (lista) => {
-  const t = { movimentacoes: 0, fechamentos: 0, ligacoes: 0, vendas: 0, vendasDeLigacao: 0, valor: 0, valorDeLigacao: 0, atendimentos: 0 };
+  const t = { movimentacoes: 0, fechamentos: 0, ligacoes: 0, vendas: 0, vendasDeLigacao: 0, vendasSemOrigem: 0, valor: 0, valorDeLigacao: 0, atendimentos: 0 };
   lista.forEach((n) => Object.keys(t).forEach((k) => { t[k] += Number(n?.[k]) || 0; }));
   return {
     ...t,
@@ -273,7 +274,8 @@ const SellersReport = () => {
           Na visão da equipe, a conversão de cada dia soma os atendimentos de cada pessoa: o
           mesmo atendimento tocado por duas pessoas conta duas vezes. Quem responde pelo
           celular não aparece em "Atendimentos" (a mensagem do aparelho não diz quem
-          respondeu). Cliques em ligar são registrados desde 24/09/2026.
+          respondeu). Cliques em ligar são registrados desde 24/09/2026; "vendas de ligação" é o
+          que quem fechou respondeu em "Como a venda foi feita?".
         </Typography>
       </Paper>
     </MainContainer>

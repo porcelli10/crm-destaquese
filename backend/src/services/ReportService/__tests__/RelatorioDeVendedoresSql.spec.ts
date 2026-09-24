@@ -17,10 +17,9 @@ describe("relatório de vendedores — SQL", () => {
     expect(vendasSql).toContain(`AT TIME ZONE 'America/Sao_Paulo'`);
   });
 
-  it("venda de ligação exige o clique do MESMO vendedor antes do fechamento", () => {
-    expect(vendasSql).toContain(`ev."type" = 'call_requested'`);
-    expect(vendasSql).toContain(`ev."userId" = f."vendedor"`);
-    expect(vendasSql).toContain(`ev."createdAt" <= f."fechouEm"`);
+  it("venda de ligação é a que quem fechou marcou como ligação", () => {
+    expect(vendasSql).toContain(`"saleChannel" = 'ligacao'`);
+    expect(vendasSql).toContain(`"saleChannel" IS NULL`);
   });
 
   it("vendas usam a régua compartilhada com as Metas", () => {
