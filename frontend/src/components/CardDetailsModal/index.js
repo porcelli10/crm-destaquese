@@ -13,6 +13,7 @@ import Divider from "@material-ui/core/Divider";
 import Chip from "@material-ui/core/Chip";
 import DeleteOutlineIcon from "@material-ui/icons/DeleteOutline";
 import SaveOutlinedIcon from "@material-ui/icons/SaveOutlined";
+import PhoneOutlinedIcon from "@material-ui/icons/PhoneOutlined";
 
 import { toast } from "react-toastify";
 import api from "../../services/api";
@@ -68,7 +69,7 @@ const Row = ({ label, children }) => (
   </div>
 );
 
-const CardDetailsModal = ({ open, onClose, ticket, onChanged, onOpenTicket, onChat }) => {
+const CardDetailsModal = ({ open, onClose, ticket, onChanged, onOpenTicket, onChat, onCall }) => {
   const [full, setFull] = useState(null);
   const [fields, setFields] = useState([]);
   const [conversion, setConversion] = useState(null);
@@ -466,6 +467,19 @@ const CardDetailsModal = ({ open, onClose, ticket, onChanged, onOpenTicket, onCh
         </Button>
       </DialogContent>
       <DialogActions>
+        {/* O mesmo "enviar número para o celular" do ícone do card (ntfy):
+            quem abre os detalhes para ligar não precisa fechar e mirar no
+            ícone de 20px. Com rótulo aqui, porque há espaço. */}
+        {!!onCall && (
+          <Button
+            onClick={() => onCall(t.id || ticket.id)}
+            color="primary"
+            variant="outlined"
+            startIcon={<PhoneOutlinedIcon fontSize="small" />}
+          >
+            Ligar
+          </Button>
+        )}
         {/* Conversar sem sair do quadro. "Abrir atendimento" continua ao lado
             para quem precisa da tela cheia — fila, tags, encerramento. */}
         {!!onChat && (

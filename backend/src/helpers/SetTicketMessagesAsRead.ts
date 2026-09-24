@@ -7,7 +7,15 @@ import { logger } from "../utils/logger";
 import GetTicketWbot from "./GetTicketWbot";
 
 const SetTicketMessagesAsRead = async (ticket: Ticket): Promise<void> => {
-  await ticket.update({ unreadMessages: 0 });
+  /*
+   * `silent`: LER não é atualizar a conversa. A lista de atendimentos e o
+   * Kanban ordenam por `updatedAt`, e sem isto abrir uma conversa a fazia
+   * pular para o topo — no Kanban, o card subia para a primeira posição só
+   * por alguém ter aberto e fechado. Medido em 2026-09-24: 152 de 153 saltos
+   * de `updatedAt` sem mensagem nova nem evento nas 4h anteriores terminavam
+   * com o contador zerado.
+   */
+  await ticket.update({ unreadMessages: 0 }, { silent: true });
   // await cacheLayer.set(`contacts:${ticket.contactId}:unreads`, "0");
 
   try {

@@ -1929,6 +1929,19 @@ const Kanban = () => {
   //
   // A coluna de origem não é mais enviada: o backend a resolve no banco, o
   // que é mais confiável do que confiar nos parâmetros trocados acima.
+  /*
+   * Soltar o card na MESMA coluna não faz nada — nem na tela, nem no servidor.
+   *
+   * Um clique com o mouse tremendo alguns pixels vira um "arraste" para o
+   * react-trello, que então reposiciona o card dentro da coluna (e o card
+   * parecia pular sozinho ao abrir e fechar os detalhes). Reordenar dentro da
+   * coluna nunca teve efeito: a ordem é pela data da última atualização, e
+   * voltava ao recarregar. Devolver `false` cancela o movimento antes de ele
+   * acontecer, e o `onCardMoveAcrossLanes` nem é chamado.
+   */
+  const soltarNoMesmoLugar = (cardId, deColuna, paraColuna) =>
+    String(deColuna) !== String(paraColuna);
+
   const handleCardMove = async (cardId, sourceLaneId, targetLaneId) => {
     const ticketId = targetLaneId; // id real do ticket
     const destinationTagId = sourceLaneId; // coluna de destino
@@ -2256,6 +2269,7 @@ const Kanban = () => {
               laneDraggable
               cardDraggable
               onCardMoveAcrossLanes={handleCardMove}
+              handleDragEnd={soltarNoMesmoLugar}
               handleLaneDragEnd={handleLaneMove}
               onLaneScroll={handleLaneScroll}
               components={{ LaneHeader: CustomLaneHeader }}
@@ -2401,6 +2415,7 @@ const Kanban = () => {
         ticket={detailsTicket}
         onChanged={() => fetchTickets(jsonString)}
         onOpenTicket={(uuid) => handleCardClick(uuid)}
+        onCall={(id) => avisarLigacao(id)}
         onChat={(id) => {
           // O card FICA aberto: a conversa abre por cima, e fechá-la devolve a
           // pessoa às informações do lead que ela estava olhando.
