@@ -102,6 +102,15 @@ const useStyles = makeStyles((theme) => ({
     },
     [theme.breakpoints.down("sm")]: {
       height: "56px"
+    },
+    // No celular são oito ícones na barra: com o padding padrão (12px) o
+    // último passava da tela e a página inteira ganhava rolagem lateral.
+    [theme.breakpoints.down("xs")]: {
+      paddingLeft: 4,
+      paddingRight: 4,
+      "& .MuiIconButton-root": {
+        padding: 7,
+      },
     }
   },
   appBar: {
@@ -122,7 +131,7 @@ const useStyles = makeStyles((theme) => ({
       easing: theme.transitions.easing.sharp,
       duration: theme.transitions.duration.enteringScreen,
     }),
-    [theme.breakpoints.down("sm")]: {
+    [theme.breakpoints.down("xs")]: {
       display: "none"
     }
   },
@@ -152,7 +161,10 @@ const useStyles = makeStyles((theme) => ({
       easing: theme.transitions.easing.sharp,
       duration: theme.transitions.duration.enteringScreen,
     }),
-    [theme.breakpoints.down("sm")]: {
+    // Largura cheia só no CELULAR (< 600px), onde o menu é "temporary" e abre
+    // por cima da tela. Era `down("sm")` (< 960px): no tablet o menu é
+    // "permanent" e, com 100%, empurrava a página inteira para fora.
+    [theme.breakpoints.down("xs")]: {
       width: "100%"
     },
     // Era o creme do modo claro cravado: no escuro sobrava um fio claro
@@ -188,7 +200,7 @@ const useStyles = makeStyles((theme) => ({
     [theme.breakpoints.up("sm")]: {
       width: theme.spacing(9),
     },
-    [theme.breakpoints.down("sm")]: {
+    [theme.breakpoints.down("xs")]: {
       width: "100%"
     }
   },

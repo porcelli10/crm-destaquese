@@ -31,6 +31,7 @@ const useStyles = makeStyles((theme) => ({
   mainPaper: {
     flex: 1,
     padding: theme.spacing(1.5),
+    [theme.breakpoints.down("xs")]: { padding: theme.spacing(1) },
     overflowY: "auto",
     ...theme.scrollbarStyles,
   },
@@ -45,7 +46,9 @@ const useStyles = makeStyles((theme) => ({
   },
   grade: {
     display: "grid",
-    gridTemplateColumns: "repeat(auto-fill, minmax(300px, 1fr))",
+    // `min(…, 100%)`: no celular a coluna cabe na tela em vez de exigir
+    // 300px e alargar a página.
+    gridTemplateColumns: "repeat(auto-fill, minmax(min(280px, 100%), 1fr))",
     gap: theme.spacing(1.5),
   },
   cartao: {
@@ -78,6 +81,17 @@ const useStyles = makeStyles((theme) => ({
   },
   barra: { height: 8, borderRadius: 4 },
   ritmo: { fontSize: "0.72rem", marginTop: 4 },
+  acoes: {
+    display: "flex",
+    gap: 8,
+    justifyContent: "flex-end",
+    flexWrap: "wrap",
+    [theme.breakpoints.down("xs")]: {
+      justifyContent: "stretch",
+      marginTop: theme.spacing(1),
+      "& > *": { flex: "1 1 140px" },
+    },
+  },
   campos: {
     display: "grid",
     gridTemplateColumns: "1fr 1fr",
@@ -241,7 +255,7 @@ const SalesGoals = () => {
             <Title subtitle={subtitulo}>Metas</Title>
           </Grid>
           <Grid xs={12} sm={6} item>
-            <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", flexWrap: "wrap" }}>
+            <div className={classes.acoes}>
               <TextField
                 type="month"
                 size="small"

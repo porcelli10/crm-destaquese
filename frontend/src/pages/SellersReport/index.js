@@ -12,6 +12,7 @@ import TextField from "@material-ui/core/TextField";
 import Tooltip from "@material-ui/core/Tooltip";
 import Typography from "@material-ui/core/Typography";
 import { makeStyles } from "@material-ui/core/styles";
+import useMediaQuery from "@material-ui/core/useMediaQuery";
 
 import MainContainer from "../../components/MainContainer";
 import MainHeader from "../../components/MainHeader";
@@ -31,6 +32,7 @@ const useStyles = makeStyles((theme) => ({
   mainPaper: {
     flex: 1,
     padding: theme.spacing(1.5),
+    [theme.breakpoints.down("xs")]: { padding: theme.spacing(1) },
     overflowY: "auto",
     ...theme.scrollbarStyles,
   },
@@ -53,6 +55,58 @@ const useStyles = makeStyles((theme) => ({
   linhaClicavel: { cursor: "pointer" },
   selecionada: { backgroundColor: theme.palette.type === "light" ? "rgba(104,46,227,0.07)" : "rgba(167,139,250,0.10)" },
   num: { fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" },
+  /*
+   * Tabela larga (11 colunas) rola para o lado DENTRO do papel, com a
+   * primeira coluna fixa — sem ela, rolando para ver a conversão, some o nome
+   * de quem é a linha.
+   */
+  rolagem: {
+    overflowX: "auto",
+    "& th:first-child, & td:first-child": {
+      position: "sticky",
+      left: 0,
+      zIndex: 1,
+      backgroundColor: theme.palette.background.paper,
+      whiteSpace: "nowrap",
+    },
+  },
+  acoes: {
+    display: "flex",
+    gap: 8,
+    justifyContent: "flex-end",
+    flexWrap: "wrap",
+    [theme.breakpoints.down("sm")]: { justifyContent: "flex-start", marginTop: theme.spacing(1) },
+    [theme.breakpoints.down("xs")]: { "& > *": { flex: "1 1 140px" } },
+  },
+  // No celular cada linha vira um cartão: 11 colunas não cabem em 375px, e
+  // rolar uma tabela para o lado com o dedo é pior do que ler de cima a baixo.
+  cartao: {
+    border: `1px solid ${theme.palette.borda}`,
+    borderRadius: 8,
+    padding: theme.spacing(1.25),
+    marginBottom: theme.spacing(1),
+  },
+  cartaoTitulo: {
+    fontWeight: 700,
+    fontSize: "0.9rem",
+    marginBottom: theme.spacing(0.75),
+    display: "flex",
+    justifyContent: "space-between",
+  },
+  cartaoGrade: {
+    display: "grid",
+    gridTemplateColumns: "1fr 1fr",
+    columnGap: theme.spacing(1.5),
+    rowGap: 4,
+    fontSize: "0.8rem",
+  },
+  cartaoItem: {
+    display: "flex",
+    justifyContent: "space-between",
+    gap: 6,
+    color: theme.palette.text.secondary,
+    "& b": { color: theme.palette.text.primary, fontVariantNumeric: "tabular-nums" },
+  },
 }));
 
 const formatBRL = (v) =>
@@ -86,13 +140,39 @@ const COLUNAS = [
   { key: "conversao", rotulo: "Conversão", pct: true, nulo: true, dica: "Vendas ÷ atendimentos." },
 ];
 
+const formatar = (col, valor) => {
+  if (valor === null || valor === undefined) return "—";
+  if (col.dinheiro) return formatBRL(valor);
+  if (col.pct) return `${String(valor).replace(".", ",")}%`;
+  return valor;
+};
+
+const Cartao = ({ titulo, numeros, onClick, selecionado }) => {
+  const classes = useStyles();
+  return (
+    <div
+      className={`${classes.cartao} ${onClick ? classes.linhaClicavel : ""} ${selecionado ? classes.selecionada : ""}`}
+      onClick={onClick}
+    >
+      <div className={classes.cartaoTitulo}>
+        <span>{titulo}</span>
+        <span>{formatBRL(numeros?.valor)}</span>
+      </div>
+      <div className={classes.cartaoGrade}>
+        {COLUNAS.filter((c) => c.key !== "valor").map((c) => (
+          <div key={c.key} className={classes.cartaoItem}>
+            <span>{c.rotulo}</span>
+            <b>{formatar(c, numeros?.[c.key])}</b>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+};
+
 const Celula = ({ col, valor }) => {
   const classes = useStyles();
-  let texto;
-  if (valor === null || valor === undefined) texto = "—";
-  else if (col.dinheiro) texto = formatBRL(valor);
-  else if (col.pct) texto = `${String(valor).replace(".", ",")}%`;
-  else texto = valor;
+  const texto = formatar(col, valor);
   return (
     <TableCell align="right" className={classes.num}>
       {texto}
@@ -133,6 +213,7 @@ const somar = (lista) => {
 
 const SellersReport = () => {
   const classes = useStyles();
+  const celular = useMediaQuery((theme) => theme.breakpoints.down("xs"));
   const [de, setDe] = useState(diasAtras(6));
   const [ate, setAte] = useState(hoje());
   const [dados, setDados] = useState(null);
@@ -178,11 +259,11 @@ const SellersReport = () => {
     <MainContainer>
       <MainHeader>
         <Grid style={{ width: "99.6%" }} container alignItems="center">
-          <Grid xs={12} sm={5} item>
+          <Grid xs={12} md={5} item>
             <Title subtitle="O que cada vendedor fez no CRM, dia a dia">Relatório de vendedores</Title>
           </Grid>
-          <Grid xs={12} sm={7} item>
-            <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", flexWrap: "wrap" }}>
+          <Grid xs={12} md={7} item>
+            <div className={classes.acoes}>
               <TextField type="date" size="small" variant="outlined" label="De" value={de}
                 onChange={(e) => setDe(e.target.value)} InputLabelProps={{ shrink: true }} />
               <TextField type="date" size="small" variant="outlined" label="Até" value={ate}
@@ -209,59 +290,84 @@ const SellersReport = () => {
         )}
 
         <Typography className={classes.secao}>Período, por vendedor</Typography>
-        <div style={{ overflowX: "auto" }}>
-          <Table size="small">
-            <Cabecalho primeira="Vendedor" />
-            <TableBody>
-              {carregando ? (
-                <TableRowSkeleton columns={COLUNAS.length + 1} rows={4} />
-              ) : (
-                <>
-                  {ordenados.map((v) => (
-                    <TableRow
-                      key={v.userId}
-                      hover
-                      className={`${classes.linhaClicavel} ${String(v.userId) === String(vendedor) ? classes.selecionada : ""}`}
-                      onClick={() => setVendedor(String(v.userId))}
-                    >
-                      <TableCell>{v.name}</TableCell>
-                      {COLUNAS.map((c) => <Celula key={c.key} col={c} valor={v.total[c.key]} />)}
-                    </TableRow>
-                  ))}
-                  {ordenados.length > 1 && (
-                    <TableRow>
-                      <TableCell><b>Equipe</b></TableCell>
-                      {COLUNAS.map((c) => (
-                        <Celula key={c.key} col={c} valor={somar(vendedores.map((v) => v.total))[c.key]} />
-                      ))}
-                    </TableRow>
-                  )}
-                </>
+        {celular ? (
+          carregando ? null : (
+            <>
+              {ordenados.map((v) => (
+                <Cartao
+                  key={v.userId}
+                  titulo={v.name}
+                  numeros={v.total}
+                  selecionado={String(v.userId) === String(vendedor)}
+                  onClick={() => setVendedor(String(v.userId))}
+                />
+              ))}
+              {ordenados.length > 1 && (
+                <Cartao titulo="Equipe" numeros={somar(vendedores.map((v) => v.total))} />
               )}
-            </TableBody>
-          </Table>
-        </div>
+            </>
+          )
+        ) : (
+          <div className={classes.rolagem}>
+            <Table size="small">
+              <Cabecalho primeira="Vendedor" />
+              <TableBody>
+                {carregando ? (
+                  <TableRowSkeleton columns={COLUNAS.length + 1} rows={4} />
+                ) : (
+                  <>
+                    {ordenados.map((v) => (
+                      <TableRow
+                        key={v.userId}
+                        hover
+                        className={`${classes.linhaClicavel} ${String(v.userId) === String(vendedor) ? classes.selecionada : ""}`}
+                        onClick={() => setVendedor(String(v.userId))}
+                      >
+                        <TableCell>{v.name}</TableCell>
+                        {COLUNAS.map((c) => <Celula key={c.key} col={c} valor={v.total[c.key]} />)}
+                      </TableRow>
+                    ))}
+                    {ordenados.length > 1 && (
+                      <TableRow>
+                        <TableCell><b>Equipe</b></TableCell>
+                        {COLUNAS.map((c) => (
+                          <Celula key={c.key} col={c} valor={somar(vendedores.map((v) => v.total))[c.key]} />
+                        ))}
+                      </TableRow>
+                    )}
+                  </>
+                )}
+              </TableBody>
+            </Table>
+          </div>
+        )}
 
         <Typography className={classes.secao} style={{ marginTop: 24 }}>
           Dia a dia — {escolhido ? escolhido.name : "toda a equipe"}
         </Typography>
-        <div style={{ overflowX: "auto" }}>
-          <Table size="small">
-            <Cabecalho primeira="Dia" />
-            <TableBody>
-              {carregando ? (
-                <TableRowSkeleton columns={COLUNAS.length + 1} rows={5} />
-              ) : (
-                porDia.map(({ dia, n }) => (
-                  <TableRow key={dia}>
-                    <TableCell style={{ whiteSpace: "nowrap" }}>{diaCurto(dia)}</TableCell>
-                    {COLUNAS.map((c) => <Celula key={c.key} col={c} valor={n?.[c.key]} />)}
-                  </TableRow>
-                ))
-              )}
-            </TableBody>
-          </Table>
-        </div>
+        {celular ? (
+          carregando ? null : (
+            porDia.map(({ dia, n }) => <Cartao key={dia} titulo={diaCurto(dia)} numeros={n} />)
+          )
+        ) : (
+          <div className={classes.rolagem}>
+            <Table size="small">
+              <Cabecalho primeira="Dia" />
+              <TableBody>
+                {carregando ? (
+                  <TableRowSkeleton columns={COLUNAS.length + 1} rows={5} />
+                ) : (
+                  porDia.map(({ dia, n }) => (
+                    <TableRow key={dia}>
+                      <TableCell style={{ whiteSpace: "nowrap" }}>{diaCurto(dia)}</TableCell>
+                      {COLUNAS.map((c) => <Celula key={c.key} col={c} valor={n?.[c.key]} />)}
+                    </TableRow>
+                  ))
+                )}
+              </TableBody>
+            </Table>
+          </div>
+        )}
 
         {dados?.semVendedor?.vendas > 0 && (
           <Typography className={classes.nota}>
