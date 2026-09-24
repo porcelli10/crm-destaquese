@@ -86,6 +86,11 @@ const CardDetailsModal = ({
   const [salvandoValor, setSalvandoValor] = useState(false);
   const [fields, setFields] = useState([]);
   const [conversion, setConversion] = useState(null);
+  // Por onde o card passou: eventos `column_changed` da linha do tempo do
+  // atendimento (a mesma que a conversa mostra como marcador). Recolhido por
+  // padrao: e consulta, nao acao.
+  const [historico, setHistorico] = useState([]);
+  const [historicoAberto, setHistoricoAberto] = useState(false);
   const [loading, setLoading] = useState(false);
   const [newName, setNewName] = useState("");
   const [newValue, setNewValue] = useState("");
@@ -105,16 +110,22 @@ const CardDetailsModal = ({
     if (!ticketId) return;
     setLoading(true);
     try {
-      const [ticketRes, fieldsRes, conversionRes] = await Promise.all([
+      const [ticketRes, fieldsRes, conversionRes, eventosRes] = await Promise.all([
         api.get(`/tickets/${ticketId}`).catch(() => ({ data: null })),
         api.get(`/ticket-custom-fields/${ticketId}`).catch(() => ({ data: [] })),
         api
           .get(`/kanban/tickets/${ticketId}/conversion`)
           .catch(() => ({ data: null })),
+        api.get(`/tickets/${ticketId}/events`).catch(() => ({ data: [] })),
       ]);
       if (ticketRes.data) setFull(ticketRes.data);
       setFields(fieldsRes.data || []);
       setConversion(conversionRes.data || null);
+      setHistorico(
+        (Array.isArray(eventosRes.data) ? eventosRes.data : []).filter(
+          (e) => e.type === "column_changed"
+        )
+      );
     } catch (err) {
       toastError(err);
     } finally {
@@ -127,6 +138,8 @@ const CardDetailsModal = ({
       setFull(null);
       setFields([]);
       setConversion(null);
+      setHistorico([]);
+      setHistoricoAberto(false);
       setNewName("");
       setNewValue("");
       setValorInput(
@@ -326,6 +339,50 @@ const CardDetailsModal = ({
           Notas
         </Typography>
         <TicketNotes ticketId={ticketId} onChanged={notify} />
+
+        <Divider style={{ margin: "14px 0" }} />
+
+        {/*
+          Historico de etapas: de onde o lead veio ate chegar aqui. E o mesmo
+          evento que a conversa mostra como marcador, so que junto, em lista —
+          na conversa ele se perde no meio das mensagens. Mais recente em cima.
+          Sem evento = card criado antes da linha do tempo existir, ou nunca
+          movido; a frase diz isso em vez de deixar um bloco vazio.
+        */}
+        <Typography
+          variant="subtitle2"
+          gutterBottom
+          style={{ cursor: "pointer", userSelect: "none" }}
+          onClick={() => setHistoricoAberto((v) => !v)}
+        >
+          {historicoAberto ? "▾" : "▸"} Historico de etapas
+          {historico.length ? ` (${historico.length})` : ""}
+        </Typography>
+        {historicoAberto && (
+          <div style={{ fontSize: 13, marginBottom: 8 }}>
+            {historico.length === 0 ? (
+              <span style={{ color: "#888" }}>
+                Nenhuma movimentacao registrada para este card.
+              </span>
+            ) : (
+              [...historico].reverse().map((e) => {
+                const p = e.payload || {};
+                const quem = e.user?.name || "sistema (agente ou automacao)";
+                const de = p.fromTagName || "Em aberto";
+                const para = p.toTagName || "fora do funil";
+                return (
+                  <div key={e.id} style={{ display: "flex", gap: 8, marginBottom: 4 }}>
+                    <span style={{ color: "#888", minWidth: 110 }}>{formatDate(e.createdAt)}</span>
+                    <span style={{ flex: 1 }}>
+                      {de} {"→"} <b>{para}</b>
+                      <span style={{ color: "#888" }}> · {quem}</span>
+                    </span>
+                  </div>
+                );
+              })
+            )}
+          </div>
+        )}
 
         <Divider style={{ margin: "14px 0" }} />
 
