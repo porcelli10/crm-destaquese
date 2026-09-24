@@ -263,7 +263,20 @@ const semMarca = (tokens: string[]): string[] => {
   return i > 0 ? tokens.slice(i) : tokens;
 };
 
+/**
+ * Grafia de catálogo "IPHONE 8G" / "7G" / "6G" (Nex, MLC): o "G" colado no
+ * número NÃO é banda, é jeito antigo de escrever o modelo. Sem esta limpeza
+ * "iPhone 8" (como o cliente e o agente falam) nunca casava com "IPHONE 8G" e
+ * o `exactModel` negava a frontal que estava na prateleira — caso real Tigre
+ * 11/09 e 23/09/2026 (leads …4764 e …4751), respondidos na mão pela equipe.
+ * Só vale COLADO ao número que vem logo após IPHONE: "IPHONE 12 5G" (banda
+ * separada) não é tocado. Aplica-se aos dois lados da comparação.
+ */
+const semGDeIphone = (texto: string): string =>
+  texto.replace(/\bIPHONE (\d{1,2})G\b/g, "IPHONE $1");
+
 const normalizar = (texto: string): string =>
+  semGDeIphone(
   semAcento(String(texto || ""))
     .toUpperCase()
     // Parêntese é anotação de cadastro — código interno "(622)", lista
@@ -272,7 +285,8 @@ const normalizar = (texto: string): string =>
     .replace(/\([^)]*\)/g, " ")
     .replace(/\*/g, " ")
     .replace(/\s+/g, " ")
-    .trim();
+    .trim()
+  );
 
 /**
  * Tipos de peça de UMA palavra, para filtrar no nível de token: em "BN5M

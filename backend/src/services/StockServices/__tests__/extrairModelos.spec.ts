@@ -68,6 +68,16 @@ describe("extrairModelos", () => {
 });
 
 describe("modeloServe", () => {
+  it('"IPHONE 8G" do catálogo é o iPhone 8 (Tigre 11/09 e 23/09)', () => {
+    expect(modeloServe("iPhone 8", "IPHONE 8G")).toBe(true);
+    expect(modeloServe("iPhone 8G", "IPHONE 8")).toBe(true);
+    expect(modeloServe("iPhone 7", "IPHONE 7G")).toBe(true);
+    expect(modeloServe("iPhone 8", "IPHONE 8 PLUS")).toBe(false);
+    expect(modeloServe("iPhone 8", "IPHONE SE 2020")).toBe(false);
+    // banda separada continua banda
+    expect(modeloServe("iPhone 12", "IPHONE 12 5G")).toBe(true);
+    expect(modeloServe("iPhone 1", "IPHONE 12 5G")).toBe(false);
+  });
   it("variante 4G/5G do mesmo modelo serve", () => {
     expect(modeloServe("note 12", "NOTE 12 4G")).toBe(true);
     expect(modeloServe("NOTE 12 4G", "NOTE 12 4G")).toBe(true);
