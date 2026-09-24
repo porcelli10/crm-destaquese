@@ -69,8 +69,21 @@ const Row = ({ label, children }) => (
   </div>
 );
 
-const CardDetailsModal = ({ open, onClose, ticket, onChanged, onOpenTicket, onChat, onCall }) => {
+const CardDetailsModal = ({
+  open,
+  onClose,
+  ticket,
+  onChanged,
+  onOpenTicket,
+  onChat,
+  onCall,
+  onValueSaved,
+}) => {
   const [full, setFull] = useState(null);
+  // Valor do negócio editável aqui mesmo: lançar valor É fechar a venda, e o
+  // backend move o card para a coluna de fechamento na primeira vez.
+  const [valorInput, setValorInput] = useState("");
+  const [salvandoValor, setSalvandoValor] = useState(false);
   const [fields, setFields] = useState([]);
   const [conversion, setConversion] = useState(null);
   const [loading, setLoading] = useState(false);
@@ -116,12 +129,35 @@ const CardDetailsModal = ({ open, onClose, ticket, onChanged, onOpenTicket, onCh
       setConversion(null);
       setNewName("");
       setNewValue("");
+      setValorInput(
+        Number(ticket?.value) > 0 ? String(ticket.value) : ""
+      );
       loadAll();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, ticketId]);
 
   const notify = () => onChanged && onChanged();
+
+  const handleSalvarValor = async () => {
+    const valor = Number(String(valorInput).replace(",", ".")) || 0;
+    setSalvandoValor(true);
+    try {
+      const { data } = await api.put(`/kanban/tickets/${ticketId}/value`, {
+        value: valor,
+      });
+      setFull((prev) => (prev ? { ...prev, value: data?.value ?? valor } : prev));
+      if (data?.movedToColumn?.name) {
+        toast.success(`Negócio movido para "${data.movedToColumn.name}".`);
+      }
+      onValueSaved && onValueSaved(data);
+      notify();
+    } catch (err) {
+      toast.error("Não foi possível salvar o valor.");
+    } finally {
+      setSalvandoValor(false);
+    }
+  };
 
   const handleSaveField = async (field) => {
     try {
@@ -179,7 +215,29 @@ const CardDetailsModal = ({ open, onClose, ticket, onChanged, onOpenTicket, onCh
         <Row label="Número">{t.contact?.number || "—"}</Row>
         {t.contact?.email ? <Row label="E-mail">{t.contact.email}</Row> : null}
         <Row label="Valor">
-          <b style={{ color: "#159F5B" }}>{formatBRL(t.value)}</b>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+            <b style={{ color: "#159F5B" }}>{formatBRL(t.value)}</b>
+            <TextField
+              size="small"
+              variant="outlined"
+              placeholder="0,00"
+              value={valorInput}
+              onChange={(e) => setValorInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") handleSalvarValor();
+              }}
+              inputProps={{ inputMode: "decimal", style: { width: 110 } }}
+            />
+            <Button
+              size="small"
+              variant="contained"
+              color="primary"
+              onClick={handleSalvarValor}
+              disabled={salvandoValor || !ticketId}
+            >
+              {Number(t.value) > 0 ? "Atualizar" : "Fechar venda"}
+            </Button>
+          </div>
         </Row>
         {/* Só aparece quando a venda fechou com % gravado: nulo é "sem
             comissão configurada", e uma linha "R$ 0,00" afirmaria outra coisa. */}

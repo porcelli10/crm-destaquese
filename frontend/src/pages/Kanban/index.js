@@ -2414,6 +2414,16 @@ const Kanban = () => {
         onClose={() => setDetailsOpen(false)}
         ticket={detailsTicket}
         onChanged={() => fetchTickets(jsonString)}
+        onValueSaved={(data) => {
+          // Mesmo fluxo do "+ Valor" do card: a venda fechou agora, pergunta
+          // como ela foi feita.
+          if (data?.pedirCanalDaVenda && detailsTicket) {
+            setPerguntaDeVenda({
+              ticketId: detailsTicket.id,
+              nome: detailsTicket.nomeDoLead || detailsTicket.contact?.name || "",
+            });
+          }
+        }}
         onOpenTicket={(uuid) => handleCardClick(uuid)}
         onCall={(id) => avisarLigacao(id)}
         onChat={(id) => {
