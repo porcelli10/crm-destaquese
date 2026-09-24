@@ -83,6 +83,7 @@ const QuickMessageDialog = ({ open, onClose, quickemessageId, reload }) => {
     const initialState = {
         shortcode: "",
         message: "",
+        categoryId: "",
         geral: false,
         status: true,
     };
@@ -90,6 +91,14 @@ const QuickMessageDialog = ({ open, onClose, quickemessageId, reload }) => {
     const [confirmationOpen, setConfirmationOpen] = useState(false);
     const [quickemessage, setQuickemessage] = useState(initialState);
     const [attachment, setAttachment] = useState(null);
+    const [categorias, setCategorias] = useState([]);
+
+    useEffect(() => {
+        if (!open) return;
+        api.get("/quick-message-categories")
+            .then(({ data }) => setCategorias(data.categorias || []))
+            .catch(() => setCategorias([]));
+    }, [open]);
     const attachmentFile = useRef(null);
 
     useEffect(() => {
@@ -100,7 +109,7 @@ const QuickMessageDialog = ({ open, onClose, quickemessageId, reload }) => {
                 const { data } = await api.get(`/quick-messages/${quickemessageId}`);
 
                 setQuickemessage((prevState) => {
-                    return { ...prevState, ...data };
+                    return { ...prevState, ...data, categoryId: data.categoryId || "" };
                 });
             })();
         } catch (err) {
@@ -124,7 +133,7 @@ const QuickMessageDialog = ({ open, onClose, quickemessageId, reload }) => {
 
     const handleSaveQuickeMessage = async (values) => {
 
-        const quickemessageData = { ...values, isMedia: true, mediaPath: attachment ? String(attachment.name).replace(/ /g, "_") : values.mediaPath ? path.basename(values.mediaPath).replace(/ /g, "_") : null };
+        const quickemessageData = { ...values, categoryId: values.categoryId || null, isMedia: true, mediaPath: attachment ? String(attachment.name).replace(/ /g, "_") : values.mediaPath ? path.basename(values.mediaPath).replace(/ /g, "_") : null };
 
         try {
             if (quickemessageId) {
@@ -247,6 +256,26 @@ const QuickMessageDialog = ({ open, onClose, quickemessageId, reload }) => {
                                             fullWidth
                                         />
                                     </Grid>
+                                    {categorias.length > 0 && (
+                                        <Grid xs={12} item>
+                                            <Field
+                                                as={TextField}
+                                                select
+                                                label="Categoria"
+                                                name="categoryId"
+                                                variant="outlined"
+                                                margin="dense"
+                                                fullWidth
+                                                SelectProps={{ displayEmpty: true }}
+                                                InputLabelProps={{ shrink: true }}
+                                            >
+                                                <MenuItem value="">Sem categoria</MenuItem>
+                                                {categorias.map((c) => (
+                                                    <MenuItem key={c.id} value={c.id}>{c.name}</MenuItem>
+                                                ))}
+                                            </Field>
+                                        </Grid>
+                                    )}
                                     <Grid xs={12} item>
                                         <Field
                                             as={TextField}

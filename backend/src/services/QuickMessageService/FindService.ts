@@ -1,6 +1,7 @@
 import QuickMessage from "../../models/QuickMessage";
 import Company from "../../models/Company";
 import User from "../../models/User";
+import QuickMessageCategory from "../../models/QuickMessageCategory";
 
 type Params = {
   companyId: number | string;
@@ -26,7 +27,8 @@ const FindService = async ({ companyId }: Params): Promise<QuickMessage[]> => {
     where: { companyId },
     include: [
       { model: Company, as: "company", attributes: ["id", "name"] },
-      { model: User, as: "user", attributes: ["id", "name"] }
+      { model: User, as: "user", attributes: ["id", "name"] },
+      { model: QuickMessageCategory, as: "category", attributes: ["id", "name"] }
     ],
     order: [["shortcode", "ASC"]]
   });

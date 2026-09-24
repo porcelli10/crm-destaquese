@@ -516,6 +516,7 @@ const CustomInput = (props) => {
   const classes = useStyles();
   const [quickMessages, setQuickMessages] = useState([]);
   const [options, setOptions] = useState([]);
+  const [agrupar, setAgrupar] = useState(false);
   const [popupOpen, setPopupOpen] = useState(false);
 
   const { list: listQuickMessages } = useQuickMessages();
@@ -555,8 +556,21 @@ const CustomInput = (props) => {
           // porque "bom" aparecia no meio do texto delas.
           shortcode: String(m.shortcode || ""),
           mediaPath: m.mediaPath,
+          categoria: m.category?.name || "Sem categoria",
         };
       });
+      // Agrupadas por categoria no "/": a lista vem ordenada pelo nome da
+      // categoria (as sem categoria no fim) e depois pelo atalho, que é o que
+      // o `groupBy` do Autocomplete exige para não repetir cabeçalho.
+      const temCategoria = options.some((o) => o.categoria !== "Sem categoria");
+      if (temCategoria) {
+        options.sort((a, b) => {
+          const sa = a.categoria === "Sem categoria" ? "\uffff" : a.categoria;
+          const sb = b.categoria === "Sem categoria" ? "\uffff" : b.categoria;
+          return sa.localeCompare(sb) || a.shortcode.localeCompare(b.shortcode);
+        });
+      }
+      setAgrupar(temCategoria);
       setQuickMessages(options);
     }
     fetchData();
@@ -634,6 +648,7 @@ const CustomInput = (props) => {
         id="grouped-demo"
         value={inputMessage}
         options={options}
+        groupBy={agrupar ? (o) => (isObject(o) ? o.categoria : "") : undefined}
         closeIcon={null}
         getOptionLabel={(option) => {
           if (isObject(option)) {

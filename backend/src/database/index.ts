@@ -14,6 +14,7 @@ import Plan from "../models/Plan";
 import TicketNote from "../models/TicketNote";
 import Task from "../models/Task";
 import QuickMessage from "../models/QuickMessage";
+import QuickMessageCategory from "../models/QuickMessageCategory";
 import Help from "../models/Help";
 import TicketTraking from "../models/TicketTraking";
 import UserRating from "../models/UserRating";
@@ -112,6 +113,7 @@ const models = [
   TicketNote,
   Task,
   QuickMessage,
+  QuickMessageCategory,
   Help,
   TicketTraking,
   UserRating,

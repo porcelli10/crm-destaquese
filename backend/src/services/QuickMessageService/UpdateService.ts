@@ -1,11 +1,13 @@
 import AppError from "../../errors/AppError";
 import QuickMessage from "../../models/QuickMessage";
+import categoriaDaResposta from "./categoriaDaResposta";
 
 interface Data {
   shortcode: string;
   message: string;
   id?: number | string;
   companyId?: number;
+  categoryId?: unknown;
 }
 
 /**
@@ -34,9 +36,15 @@ const UpdateService = async (data: Data): Promise<QuickMessage> => {
     throw new AppError("ERR_NO_PERMISSION", 403);
   }
 
+  const categoryId = await categoriaDaResposta(
+    data.categoryId,
+    record.companyId
+  );
+
   await record.update({
     shortcode,
-    message
+    message,
+    ...(categoryId === undefined ? {} : { categoryId })
   });
 
   return record;

@@ -20,22 +20,25 @@ import AppError from "../errors/AppError";
 type IndexQuery = {
   searchParam: string;
   pageNumber: string;
+  categoryId?: string;
 };
 
 type StoreData = {
   shortcode: string;
   message: string;
   userId: number | number;
+  categoryId?: number | string | null;
 };
 
 export const index = async (req: Request, res: Response): Promise<Response> => {
-  const { searchParam, pageNumber } = req.query as IndexQuery;
+  const { searchParam, pageNumber, categoryId } = req.query as IndexQuery;
   const { companyId } = req.user;
 
   const { records, count, hasMore } = await ListService({
     searchParam,
     pageNumber,
-    companyId
+    companyId,
+    categoryId
   });
 
   return res.json({ records, count, hasMore });

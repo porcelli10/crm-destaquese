@@ -1,11 +1,14 @@
 import { Sequelize, Filterable } from "sequelize";
 import QuickMessage from "../../models/QuickMessage";
 import User from "../../models/User";
+import QuickMessageCategory from "../../models/QuickMessageCategory";
 
 interface Request {
   searchParam?: string;
   pageNumber?: string;
   companyId: number | string;
+  /** id da categoria, ou "none" para as sem categoria; vazio = todas. */
+  categoryId?: string;
 }
 
 interface Response {
@@ -26,7 +29,8 @@ interface Response {
 const ListService = async ({
   searchParam = "",
   pageNumber = "1",
-  companyId
+  companyId,
+  categoryId
 }: Request): Promise<Response> => {
   const sanitizedSearchParam = searchParam.toLocaleLowerCase().trim();
 
@@ -39,6 +43,12 @@ const ListService = async ({
     companyId
   };
 
+  if (categoryId === "none") {
+    (whereCondition as any).categoryId = null;
+  } else if (categoryId && Number.isInteger(Number(categoryId))) {
+    (whereCondition as any).categoryId = Number(categoryId);
+  }
+
   const limit = 20;
   const offset = limit * (+pageNumber - 1);
 
@@ -48,7 +58,10 @@ const ListService = async ({
     // Sequelize resolve isto num JOIN — mas a coluna do filtro precisa ir
     // QUALIFICADA (`QuickMessage.shortcode`): com o JOIN em cena, o nome solto
     // é o tipo de ambiguidade que só aparece em runtime, no banco.
-    include: [{ model: User, as: "user", attributes: ["id", "name"] }],
+    include: [
+      { model: User, as: "user", attributes: ["id", "name"] },
+      { model: QuickMessageCategory, as: "category", attributes: ["id", "name"] }
+    ],
     limit,
     offset,
     order: [["shortcode", "ASC"]]

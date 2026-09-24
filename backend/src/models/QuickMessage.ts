@@ -12,6 +12,7 @@ import {
 
 import Company from "./Company";
 import User from "./User";
+import QuickMessageCategory from "./QuickMessageCategory";
 
 @Table
 class QuickMessage extends Model<QuickMessage> {
@@ -33,6 +34,14 @@ class QuickMessage extends Model<QuickMessage> {
   @ForeignKey(() => User)
   @Column
   userId: number;
+
+  /** Categoria (nulo = sem categoria). SET NULL: apagar a categoria não apaga a resposta. */
+  @ForeignKey(() => QuickMessageCategory)
+  @Column
+  categoryId: number | null;
+
+  @BelongsTo(() => QuickMessageCategory)
+  category: QuickMessageCategory;
 
   @BelongsTo(() => Company)
   company: Company;

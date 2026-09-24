@@ -30,6 +30,9 @@ import api from "../../services/api";
 import { i18n } from "../../translate/i18n";
 import TableRowSkeleton from "../../components/TableRowSkeleton";
 import QuickMessageDialog from "../../components/QuickMessageDialog";
+import QuickMessageCategoriesDialog from "../../components/QuickMessageCategoriesDialog";
+import Chip from "@material-ui/core/Chip";
+import CategoryOutlinedIcon from "@material-ui/icons/CategoryOutlined";
 import ConfirmationModal from "../../components/ConfirmationModal";
 import toastError from "../../errors/toastError";
 import { Grid } from "@material-ui/core";
@@ -91,6 +94,12 @@ const reducer = (state, action) => {
 };
 
 const useStyles = makeStyles((theme) => ({
+  filtros: {
+    display: "flex",
+    flexWrap: "wrap",
+    gap: 6,
+    padding: theme.spacing(0.5, 0.5, 1.5),
+  },
   mainPaper: {
     flex: 1,
     padding: theme.spacing(1),
@@ -110,16 +119,35 @@ const Quickemessages = () => {
   const [quickemessageModalOpen, setQuickMessageDialogOpen] = useState(false);
   const [confirmModalOpen, setConfirmModalOpen] = useState(false);
   const [searchParam, setSearchParam] = useState("");
+  // Filtro por categoria: "" = todas, "none" = sem categoria, ou o id.
+  const [categoria, setCategoria] = useState("");
+  const [categorias, setCategorias] = useState([]);
+  const [semCategoria, setSemCategoria] = useState(0);
+  const [categoriasOpen, setCategoriasOpen] = useState(false);
   const [quickemessages, dispatch] = useReducer(reducer, []);
   const { user } = useContext(AuthContext);
   const { profile } = user;
 
   const socketManager = useContext(SocketContext);
 
+  const carregarCategorias = useCallback(async () => {
+    try {
+      const { data } = await api.get("/quick-message-categories");
+      setCategorias(data.categorias || []);
+      setSemCategoria(data.semCategoria || 0);
+    } catch (err) {
+      toastError(err);
+    }
+  }, []);
+
+  useEffect(() => {
+    carregarCategorias();
+  }, [carregarCategorias]);
+
   useEffect(() => {
     dispatch({ type: "RESET" });
     setPageNumber(1);
-  }, [searchParam]);
+  }, [searchParam, categoria]);
 
   useEffect(() => {
     setLoading(true);
@@ -128,7 +156,7 @@ const Quickemessages = () => {
     }, 500);
     return () => clearTimeout(delayDebounceFn);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchParam, pageNumber]);
+  }, [searchParam, pageNumber, categoria]);
 
   useEffect(() => {
     const companyId = user.companyId;
@@ -147,17 +175,21 @@ const Quickemessages = () => {
         dispatch({ type: "DELETE_QUICKMESSAGE", payload: +data.id });
       }
     });
+    // Categoria criada, renomeada ou apagada por outra pessoa.
+    socket.on(`company-${companyId}-quickmessageCategory`, () => {
+      carregarCategorias();
+    });
     return () => {
       socket.disconnect();
     };
-  }, [socketManager, user.companyId]);
+  }, [socketManager, user.companyId, carregarCategorias]);
 
   const fetchQuickemessages = async () => {
     try {
       // Sem `userId`: a lista é a da EMPRESA. A empresa sai do token no
       // servidor, então não há o que mandar daqui.
       const { data } = await api.get("/quick-messages", {
-        params: { searchParam, pageNumber },
+        params: { searchParam, pageNumber, categoryId: categoria || undefined },
       });
 
       dispatch({ type: "LOAD_QUICKMESSAGES", payload: data.records });
@@ -177,7 +209,12 @@ const Quickemessages = () => {
     setSelectedQuickemessage(null);
     setQuickMessageDialogOpen(false);
     //window.location.reload();
+    // A lista recomeça: a resposta pode ter trocado de categoria e sair (ou
+    // entrar) no filtro que está na tela.
+    dispatch({ type: "RESET" });
+    setPageNumber(1);
     fetchQuickemessages();
+    carregarCategorias();
   };
 
   const handleSearch = (event) => {
@@ -227,6 +264,18 @@ const Quickemessages = () => {
       >
         {i18n.t("quickMessages.confirmationModal.deleteMessage")}
       </ConfirmationModal>
+      <QuickMessageCategoriesDialog
+        open={categoriasOpen}
+        onClose={() => setCategoriasOpen(false)}
+        onChanged={() => {
+          carregarCategorias();
+          // A categoria filtrada pode ter sido apagada.
+          if (categoria && categoria !== "none") setCategoria("");
+          dispatch({ type: "RESET" });
+          setPageNumber(1);
+          fetchQuickemessages();
+        }}
+      />
       <QuickMessageDialog
         resetPagination={() => {
           setPageNumber(1);
@@ -239,12 +288,25 @@ const Quickemessages = () => {
       />
       <MainHeader>
         <Grid style={{ width: "99.6%" }} container>
-          <Grid xs={12} sm={8} item>
+          <Grid xs={12} md={6} item>
             <Title>{i18n.t("quickMessages.title")}</Title>
           </Grid>
-          <Grid xs={12} sm={4} item>
-            <Grid spacing={2} container>
-              <Grid xs={6} sm={6} item>
+          <Grid xs={12} md={6} item>
+            <Grid spacing={1} container justifyContent="flex-end">
+              {profile === "admin" && (
+                <Grid xs={12} sm={4} item>
+                  <Button
+                    fullWidth
+                    variant="outlined"
+                    color="primary"
+                    startIcon={<CategoryOutlinedIcon />}
+                    onClick={() => setCategoriasOpen(true)}
+                  >
+                    Categorias
+                  </Button>
+                </Grid>
+              )}
+              <Grid xs={6} sm={4} item>
                 <TextField
                   fullWidth
                   variant="outlined"
@@ -262,7 +324,7 @@ const Quickemessages = () => {
                   }}
                 />
               </Grid>
-              <Grid xs={6} sm={6} item>
+              <Grid xs={6} sm={4} item>
                 <Button
                   fullWidth
                   variant="contained"
@@ -281,6 +343,40 @@ const Quickemessages = () => {
         variant="outlined"
         onScroll={handleScroll}
       >
+        {/* Filtro por categoria. Só aparece quando a empresa tem alguma. */}
+        {categorias.length > 0 && (
+          <div className={classes.filtros}>
+            <Chip
+              label="Todas"
+              size="small"
+              clickable
+              color={categoria === "" ? "primary" : "default"}
+              variant={categoria === "" ? "default" : "outlined"}
+              onClick={() => setCategoria("")}
+            />
+            {categorias.map((c) => (
+              <Chip
+                key={c.id}
+                label={`${c.name} (${c.total})`}
+                size="small"
+                clickable
+                color={categoria === String(c.id) ? "primary" : "default"}
+                variant={categoria === String(c.id) ? "default" : "outlined"}
+                onClick={() => setCategoria(String(c.id))}
+              />
+            ))}
+            {semCategoria > 0 && (
+              <Chip
+                label={`Sem categoria (${semCategoria})`}
+                size="small"
+                clickable
+                color={categoria === "none" ? "primary" : "default"}
+                variant={categoria === "none" ? "default" : "outlined"}
+                onClick={() => setCategoria("none")}
+              />
+            )}
+          </div>
+        )}
         <Table size="small">
           <TableHead>
             <TableRow>
@@ -288,6 +384,7 @@ const Quickemessages = () => {
                 {i18n.t("quickMessages.table.shortcode")}
               </TableCell>
 
+              <TableCell align="center">Categoria</TableCell>
               <TableCell align="center">
                 {i18n.t("quickMessages.table.mediaName")}
               </TableCell>
@@ -304,6 +401,7 @@ const Quickemessages = () => {
               {quickemessages.map((quickemessage) => (
                 <TableRow key={quickemessage.id} hover>
                   <TableCell align="center">{quickemessage.shortcode}</TableCell>
+                  <TableCell align="center">{quickemessage.category?.name ?? "—"}</TableCell>
 
                   <TableCell align="center">
                     {quickemessage.mediaName ?? i18n.t("quickMessages.noAttachment")}
@@ -345,11 +443,11 @@ const Quickemessages = () => {
                   </TableCell>
                 </TableRow>
               ))}
-              {/* A tabela tem 4 colunas desde que ganhou "Criado por". */}
-              {loading && <TableRowSkeleton columns={4} />}
+              {/* 5 colunas desde que ganhou "Categoria". */}
+              {loading && <TableRowSkeleton columns={5} />}
               {!loading && quickemessages.length === 0 && (
                 <EmptyState
-                  colSpan={4}
+                  colSpan={5}
                   icon={searchParam ? <SearchOutlinedIcon /> : <FlashOnOutlinedIcon />}
                   title={
                     searchParam

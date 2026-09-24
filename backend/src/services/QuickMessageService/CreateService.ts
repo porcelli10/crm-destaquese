@@ -1,12 +1,14 @@
 import * as Yup from "yup";
 import AppError from "../../errors/AppError";
 import QuickMessage from "../../models/QuickMessage";
+import categoriaDaResposta from "./categoriaDaResposta";
 
 interface Data {
   shortcode: string;
   message: string;
   companyId: number | string;
   userId: number | string;
+  categoryId?: unknown;
 }
 
 const CreateService = async (data: Data): Promise<QuickMessage> => {
@@ -27,7 +29,12 @@ const CreateService = async (data: Data): Promise<QuickMessage> => {
     throw new AppError(err.message);
   }
 
-  const record = await QuickMessage.create(data);
+  const categoryId = await categoriaDaResposta(data.categoryId, data.companyId);
+
+  const record = await QuickMessage.create({
+    ...data,
+    categoryId: categoryId ?? null
+  } as any);
 
   return record;
 };
