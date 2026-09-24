@@ -94,7 +94,7 @@ const n = (nome) => ({ n: nome });
  * gravar um evento que esta tela ainda não sabe escrever, e um chip vazio no
  * meio da conversa se lê como defeito.
  */
-const frase = (evento) => {
+export const frase = (evento) => {
   const p = evento.payload || {};
 
   switch (evento.type) {

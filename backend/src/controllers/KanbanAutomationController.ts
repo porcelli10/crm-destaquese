@@ -198,11 +198,12 @@ export const trigger = async (
 // CRM fizeram, com o nome dos contatos dele junto.
 export const runs = async (req: Request, res: Response): Promise<Response> => {
   const { companyId } = req.user;
-  const { tagId, automationId, status, from, to, searchParam, pageNumber } =
+  const { tagId, automationId, status, from, to, searchParam, pageNumber, ticketId } =
     req.query as { [k: string]: string };
 
   const dados = await ListAutomationRunsService({
     companyId,
+    ticketId,
     tagId,
     automationId,
     status,

@@ -43,6 +43,8 @@ const STATUS_VALIDOS = ["sucesso", "falha", "parcial"];
 
 interface Request {
   companyId: number;
+  /** Só as execuções de UM atendimento (o histórico dentro do card). */
+  ticketId?: string | number | null;
   tagId?: string | number | null;
   automationId?: string | number | null;
   status?: string | null;
@@ -97,12 +99,17 @@ const ListAutomationRunsService = async ({
   from = null,
   to = null,
   searchParam = null,
-  pageNumber = 1
+  pageNumber = 1,
+  ticketId = null
 }: Request): Promise<Response> => {
   const pagina = inteiro(pageNumber) || 1;
   const offset = POR_PAGINA * (pagina - 1);
 
   const where: any = { companyId };
+
+  // Por atendimento: o card mostra o que as automações fizeram com ESTE lead.
+  const atendimento = inteiro(ticketId);
+  if (atendimento) where.ticketId = atendimento;
 
   // "raia" = as execuções da raia "Em aberto": registradas com tagId NULO.
   const coluna = tagId === "raia" ? null : inteiro(tagId);

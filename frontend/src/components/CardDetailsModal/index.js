@@ -34,6 +34,7 @@ import { previaDaLocalizacao } from "../../helpers/localizacaoDaMensagem";
 import TicketStageSelect from "../TicketStageSelect";
 import { CANAIS_DA_VENDA, salvarCanalDaVenda } from "../SaleChannelDialog";
 import TicketNotes from "../TicketNotes";
+import { frase as fraseDoEvento } from "../TicketEventMarker";
 import TicketTasks from "../TicketTasks";
 
 const CHANNEL_LABEL = {
@@ -62,6 +63,73 @@ const formatDate = (s) =>
       })
     : "—";
 
+/** Vocabulario do builder de automacoes — o mesmo que a equipe leu ao montar. */
+const ROTULO_DA_ACAO = {
+  message: "mensagem enviada",
+  sms: "SMS enviado",
+  template: "template enviado",
+  move_column: "movido de coluna",
+  add_tag: "tag adicionada",
+  remove_tag: "tag removida",
+  assign_user: "responsavel vinculado",
+  notify: "aviso no painel",
+  agent_pause: "agente pausado",
+  agent_resume: "agente retomado",
+  create_activity: "atividade criada",
+  create_service_order: "O.S. criada",
+  close_ticket: "atendimento finalizado",
+  delay: "aguardou",
+  meta_audience: "enviado ao publico da Meta",
+  funnel: "funil de mensagens",
+  webhook: "webhook",
+};
+
+/**
+ * Junta a linha do tempo do atendimento com as execucoes das automacoes numa
+ * lista so, mais recente em cima. Cada item vira { id, quando, partes, quem }:
+ * `partes` no formato do marcador da conversa ({t} texto / {n} destaque), para
+ * a mesma frase aparecer nos dois lugares.
+ */
+const montarHistorico = (eventos, runs) => {
+  const itens = [];
+  for (const e of Array.isArray(eventos) ? eventos : []) {
+    const partes = fraseDoEvento(e);
+    if (!partes) continue;
+    itens.push({
+      id: `e${e.id}`,
+      quando: e.createdAt,
+      partes,
+      // A frase ja nomeia a pessoa quando ha uma; aqui e so o rodape.
+      quem: e.user?.name ? null : "sistema",
+    });
+  }
+  for (const r of Array.isArray(runs) ? runs : []) {
+    const acoes = (Array.isArray(r.actions) ? r.actions : [])
+      .map((a) => {
+        const rotulo = ROTULO_DA_ACAO[a.type] || a.type;
+        if (a.ok) return rotulo;
+        return `${rotulo} FALHOU${a.motivo ? ` (${a.motivo})` : ""}`;
+      })
+      .join(", ");
+    const gatilho =
+      r.event === "on_leave" ? "ao sair de " : r.event === "idle_column" ? "por inatividade em " : "ao entrar em ";
+    itens.push({
+      id: `r${r.id}`,
+      quando: r.createdAt,
+      partes: [
+        { t: "Automacao " },
+        { n: r.automationName || "?" },
+        { t: ` ${gatilho}` },
+        { n: r.columnName || "Em aberto" },
+        { t: acoes ? `: ${acoes}` : "" },
+      ],
+      quem: "automacao",
+    });
+  }
+  itens.sort((a, b) => new Date(b.quando) - new Date(a.quando));
+  return itens;
+};
+
 const Row = ({ label, children }) => (
   <div style={{ display: "flex", gap: 8, marginBottom: 6 }}>
     <span style={{ color: "#888", minWidth: 120 }}>{label}:</span>
@@ -86,9 +154,11 @@ const CardDetailsModal = ({
   const [salvandoValor, setSalvandoValor] = useState(false);
   const [fields, setFields] = useState([]);
   const [conversion, setConversion] = useState(null);
-  // Por onde o card passou: eventos `column_changed` da linha do tempo do
-  // atendimento (a mesma que a conversa mostra como marcador). Recolhido por
-  // padrao: e consulta, nao acao.
+  // Tudo o que aconteceu com este lead, num lugar so: a linha do tempo do
+  // atendimento (aceite, transferencia, etapa, finalizacao, ligacao — a mesma
+  // que a conversa mostra como marcador) + as execucoes das automacoes do
+  // Kanban (template enviado, tag, responsavel...). Recolhido por padrao: e
+  // consulta, nao acao.
   const [historico, setHistorico] = useState([]);
   const [historicoAberto, setHistoricoAberto] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -110,22 +180,21 @@ const CardDetailsModal = ({
     if (!ticketId) return;
     setLoading(true);
     try {
-      const [ticketRes, fieldsRes, conversionRes, eventosRes] = await Promise.all([
+      const [ticketRes, fieldsRes, conversionRes, eventosRes, runsRes] = await Promise.all([
         api.get(`/tickets/${ticketId}`).catch(() => ({ data: null })),
         api.get(`/ticket-custom-fields/${ticketId}`).catch(() => ({ data: [] })),
         api
           .get(`/kanban/tickets/${ticketId}/conversion`)
           .catch(() => ({ data: null })),
         api.get(`/tickets/${ticketId}/events`).catch(() => ({ data: [] })),
+        api
+          .get("/kanban-automations/runs", { params: { ticketId, pageNumber: 1 } })
+          .catch(() => ({ data: { runs: [] } })),
       ]);
       if (ticketRes.data) setFull(ticketRes.data);
       setFields(fieldsRes.data || []);
       setConversion(conversionRes.data || null);
-      setHistorico(
-        (Array.isArray(eventosRes.data) ? eventosRes.data : []).filter(
-          (e) => e.type === "column_changed"
-        )
-      );
+      setHistorico(montarHistorico(eventosRes.data, runsRes.data?.runs));
     } catch (err) {
       toastError(err);
     } finally {
@@ -343,11 +412,13 @@ const CardDetailsModal = ({
         <Divider style={{ margin: "14px 0" }} />
 
         {/*
-          Historico de etapas: de onde o lead veio ate chegar aqui. E o mesmo
-          evento que a conversa mostra como marcador, so que junto, em lista —
-          na conversa ele se perde no meio das mensagens. Mais recente em cima.
-          Sem evento = card criado antes da linha do tempo existir, ou nunca
-          movido; a frase diz isso em vez de deixar um bloco vazio.
+          Historico do lead: tudo o que aconteceu com ele — etapas, aceite,
+          transferencia, finalizacao, ligacao e o que cada automacao fez
+          (template, tag, responsavel...). Sao os mesmos fatos que a conversa
+          mostra como marcador e a gaveta de execucoes lista por coluna, so
+          que juntos e por lead — onde a pergunta "por onde ele passou?" e
+          feita. Mais recente em cima. Sem item = card anterior a linha do
+          tempo, ou nunca mexido.
         */}
         <Typography
           variant="subtitle2"
@@ -355,7 +426,7 @@ const CardDetailsModal = ({
           style={{ cursor: "pointer", userSelect: "none" }}
           onClick={() => setHistoricoAberto((v) => !v)}
         >
-          {historicoAberto ? "▾" : "▸"} Historico de etapas
+          {historicoAberto ? "▾" : "▸"} Historico do lead
           {historico.length ? ` (${historico.length})` : ""}
         </Typography>
         {historicoAberto && (
@@ -365,21 +436,21 @@ const CardDetailsModal = ({
                 Nenhuma movimentacao registrada para este card.
               </span>
             ) : (
-              [...historico].reverse().map((e) => {
-                const p = e.payload || {};
-                const quem = e.user?.name || "sistema (agente ou automacao)";
-                const de = p.fromTagName || "Em aberto";
-                const para = p.toTagName || "fora do funil";
-                return (
-                  <div key={e.id} style={{ display: "flex", gap: 8, marginBottom: 4 }}>
-                    <span style={{ color: "#888", minWidth: 110 }}>{formatDate(e.createdAt)}</span>
-                    <span style={{ flex: 1 }}>
-                      {de} {"→"} <b>{para}</b>
-                      <span style={{ color: "#888" }}> · {quem}</span>
-                    </span>
-                  </div>
-                );
-              })
+              historico.map((item) => (
+                <div key={item.id} style={{ display: "flex", gap: 8, marginBottom: 4 }}>
+                  <span style={{ color: "#888", minWidth: 110 }}>{formatDate(item.quando)}</span>
+                  <span style={{ flex: 1 }}>
+                    {item.partes.map((parte, i) =>
+                      parte.n !== undefined ? (
+                        <b key={i}>{parte.n}</b>
+                      ) : (
+                        <React.Fragment key={i}>{parte.t}</React.Fragment>
+                      )
+                    )}
+                    {item.quem && <span style={{ color: "#888" }}> · {item.quem}</span>}
+                  </span>
+                </div>
+              ))
             )}
           </div>
         )}
