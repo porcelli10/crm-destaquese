@@ -86,10 +86,10 @@ const useStyles = makeStyles((theme) => ({
 }));
 
 const CAMPOS_DE_META = [
-  { key: "valueTarget", rotulo: "Meta em R$", passo: "0.01" },
-  { key: "countTarget", rotulo: "Meta de vendas", passo: 1 },
-  { key: "callsTarget", rotulo: "Meta de ligações", passo: 1 },
-  { key: "schedulesTarget", rotulo: "Meta de agendamentos", passo: 1 },
+  { key: "valueTarget", rotulo: "Valor (R$)", passo: "0.01" },
+  { key: "countTarget", rotulo: "Vendas", passo: 1 },
+  { key: "callsTarget", rotulo: "Ligações", passo: 1 },
+  { key: "schedulesTarget", rotulo: "Agendamentos", passo: 1 },
 ];
 
 const formatBRL = (v) =>
