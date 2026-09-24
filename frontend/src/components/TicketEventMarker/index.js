@@ -1,4 +1,5 @@
 import React from "react";
+import PhoneOutlined from "@material-ui/icons/PhoneOutlined";
 import { makeStyles } from "@material-ui/core/styles";
 import { Tooltip } from "@material-ui/core";
 import { format, parseISO } from "date-fns";
@@ -66,6 +67,7 @@ const ICONES = {
   transferred: SwapHorizOutlined,
   closed: DoneAllOutlined,
   column_changed: ViewColumnOutlined,
+  call_requested: PhoneOutlined,
 };
 
 /**
@@ -198,6 +200,13 @@ const frase = (evento) => {
         t(" para "),
         n(p.toTagName),
       ];
+    }
+
+    case "call_requested": {
+      const nome = autor(evento, "userName");
+      return nome
+        ? [n(nome), t(" pediu para ligar (número enviado ao celular)")]
+        : [t("Número enviado ao celular para ligar")];
     }
 
     default:

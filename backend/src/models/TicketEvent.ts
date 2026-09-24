@@ -21,7 +21,9 @@ export type TipoDeEventoDoTicket =
   | "returned"
   | "closed"
   | "transferred"
-  | "column_changed";
+  | "column_changed"
+  /** Clicou no botão de ligar (o número foi para o celular pelo ntfy). */
+  | "call_requested";
 
 /**
  * O que aconteceu com o atendimento, além das mensagens.

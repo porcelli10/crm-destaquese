@@ -1,0 +1,283 @@
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+
+import Grid from "@material-ui/core/Grid";
+import MenuItem from "@material-ui/core/MenuItem";
+import Paper from "@material-ui/core/Paper";
+import Table from "@material-ui/core/Table";
+import TableBody from "@material-ui/core/TableBody";
+import TableCell from "@material-ui/core/TableCell";
+import TableHead from "@material-ui/core/TableHead";
+import TableRow from "@material-ui/core/TableRow";
+import TextField from "@material-ui/core/TextField";
+import Tooltip from "@material-ui/core/Tooltip";
+import Typography from "@material-ui/core/Typography";
+import { makeStyles } from "@material-ui/core/styles";
+
+import MainContainer from "../../components/MainContainer";
+import MainHeader from "../../components/MainHeader";
+import Title from "../../components/Title";
+import TableRowSkeleton from "../../components/TableRowSkeleton";
+import api from "../../services/api";
+import toastError from "../../errors/toastError";
+
+/*
+ * Relatório de vendedores, dia a dia (2026-09-24). Os números saem do
+ * servidor (`RelatorioDeVendedoresService`) — aqui só se soma a equipe e se
+ * desenha. A tabela de cima é o período inteiro por vendedor; a de baixo, o
+ * dia a dia da equipe ou do vendedor escolhido.
+ */
+
+const useStyles = makeStyles((theme) => ({
+  mainPaper: {
+    flex: 1,
+    padding: theme.spacing(1.5),
+    overflowY: "auto",
+    ...theme.scrollbarStyles,
+  },
+  secao: { margin: theme.spacing(1, 0, 1), fontWeight: 700 },
+  nota: {
+    fontSize: "0.78rem",
+    color: theme.palette.text.secondary,
+    marginTop: theme.spacing(1.5),
+    lineHeight: 1.5,
+  },
+  aviso: {
+    padding: theme.spacing(1.5),
+    marginBottom: theme.spacing(1.5),
+    border: `1px solid ${theme.palette.borda}`,
+    borderLeft: "3px solid #E0A100",
+    borderRadius: 6,
+    fontSize: "0.85rem",
+    color: theme.palette.text.secondary,
+  },
+  linhaClicavel: { cursor: "pointer" },
+  selecionada: { backgroundColor: theme.palette.type === "light" ? "rgba(104,46,227,0.07)" : "rgba(167,139,250,0.10)" },
+  num: { fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap" },
+}));
+
+const formatBRL = (v) =>
+  Number(v || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+
+const hoje = () => {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+const diasAtras = (n) => {
+  const d = new Date();
+  d.setDate(d.getDate() - n);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+};
+const diaCurto = (dia) => {
+  const [a, m, d] = dia.split("-").map(Number);
+  const dt = new Date(a, m - 1, d);
+  return dt.toLocaleDateString("pt-BR", { weekday: "short", day: "2-digit", month: "2-digit" });
+};
+
+const COLUNAS = [
+  { key: "movimentacoes", rotulo: "Movimentações", dica: "Cards que a pessoa arrastou de uma coluna para outra no Kanban." },
+  { key: "fechamentos", rotulo: "Moveu p/ fechado", dica: "Movimentações cujo destino foi a coluna de fechamento do funil." },
+  { key: "ligacoes", rotulo: "Cliques em ligar", dica: "Cliques no botão do telefone (número enviado ao celular). Registrado desde 24/09/2026." },
+  { key: "vendas", rotulo: "Vendas", dica: "Card com valor na coluna de fechamento, contado no dia em que entrou nela — a mesma regra dos Relatórios e das Metas." },
+  { key: "vendasDeLigacao", rotulo: "Vendas de ligação", dica: "Vendas em que o vendedor clicou em ligar naquele atendimento antes de fechar." },
+  { key: "valor", rotulo: "Valor vendido", dinheiro: true },
+  { key: "ticketMedio", rotulo: "Ticket médio", dinheiro: true, nulo: true },
+  { key: "atendimentos", rotulo: "Atendimentos", dica: "Atendimentos distintos em que a pessoa escreveu pelo painel ou agiu (aceitou, moveu, finalizou…)." },
+  { key: "conversao", rotulo: "Conversão", pct: true, nulo: true, dica: "Vendas ÷ atendimentos." },
+];
+
+const Celula = ({ col, valor }) => {
+  const classes = useStyles();
+  let texto;
+  if (valor === null || valor === undefined) texto = "—";
+  else if (col.dinheiro) texto = formatBRL(valor);
+  else if (col.pct) texto = `${String(valor).replace(".", ",")}%`;
+  else texto = valor;
+  return (
+    <TableCell align="right" className={classes.num}>
+      {texto}
+    </TableCell>
+  );
+};
+
+const Cabecalho = ({ primeira }) => (
+  <TableHead>
+    <TableRow>
+      <TableCell>{primeira}</TableCell>
+      {COLUNAS.map((c) => (
+        <TableCell key={c.key} align="right">
+          {c.dica ? (
+            <Tooltip title={c.dica}>
+              <span style={{ borderBottom: "1px dotted currentColor" }}>{c.rotulo}</span>
+            </Tooltip>
+          ) : (
+            c.rotulo
+          )}
+        </TableCell>
+      ))}
+    </TableRow>
+  </TableHead>
+);
+
+// Soma a equipe e recalcula as duas razões — somar percentuais não dá a
+// conversão da equipe.
+const somar = (lista) => {
+  const t = { movimentacoes: 0, fechamentos: 0, ligacoes: 0, vendas: 0, vendasDeLigacao: 0, valor: 0, valorDeLigacao: 0, atendimentos: 0 };
+  lista.forEach((n) => Object.keys(t).forEach((k) => { t[k] += Number(n?.[k]) || 0; }));
+  return {
+    ...t,
+    ticketMedio: t.vendas ? t.valor / t.vendas : null,
+    conversao: t.atendimentos ? Math.round((t.vendas / t.atendimentos) * 1000) / 10 : null,
+  };
+};
+
+const SellersReport = () => {
+  const classes = useStyles();
+  const [de, setDe] = useState(diasAtras(6));
+  const [ate, setAte] = useState(hoje());
+  const [dados, setDados] = useState(null);
+  const [carregando, setCarregando] = useState(false);
+  const [vendedor, setVendedor] = useState("todos");
+
+  const carregar = useCallback(async () => {
+    if (!de || !ate || de > ate) return;
+    setCarregando(true);
+    try {
+      const { data } = await api.get("/reports/sellers", { params: { dateFrom: de, dateTo: ate } });
+      setDados(data);
+    } catch (err) {
+      toastError(err);
+    } finally {
+      setCarregando(false);
+    }
+  }, [de, ate]);
+
+  useEffect(() => {
+    carregar();
+  }, [carregar]);
+
+  const vendedores = dados?.vendedores || [];
+  const escolhido = vendedores.find((v) => String(v.userId) === String(vendedor));
+
+  // Quem não fez nada no período vai para o fim, mas continua na lista: a
+  // linha zerada também responde ("não trabalhou no CRM").
+  const ordenados = useMemo(
+    () =>
+      [...vendedores].sort(
+        (a, b) => b.total.valor - a.total.valor || b.total.atendimentos - a.total.atendimentos || a.name.localeCompare(b.name)
+      ),
+    [vendedores]
+  );
+
+  const porDia = (dados?.dias || []).map((dia) => ({
+    dia,
+    n: escolhido ? escolhido.dias[dia] : somar(vendedores.map((v) => v.dias[dia])),
+  }));
+
+  return (
+    <MainContainer>
+      <MainHeader>
+        <Grid style={{ width: "99.6%" }} container alignItems="center">
+          <Grid xs={12} sm={5} item>
+            <Title subtitle="O que cada vendedor fez no CRM, dia a dia">Relatório de vendedores</Title>
+          </Grid>
+          <Grid xs={12} sm={7} item>
+            <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", flexWrap: "wrap" }}>
+              <TextField type="date" size="small" variant="outlined" label="De" value={de}
+                onChange={(e) => setDe(e.target.value)} InputLabelProps={{ shrink: true }} />
+              <TextField type="date" size="small" variant="outlined" label="Até" value={ate}
+                onChange={(e) => setAte(e.target.value)} InputLabelProps={{ shrink: true }} />
+              <TextField select size="small" variant="outlined" label="Dia a dia de" value={vendedor}
+                onChange={(e) => setVendedor(e.target.value)} style={{ minWidth: 200 }}>
+                <MenuItem value="todos">Toda a equipe</MenuItem>
+                {ordenados.map((v) => (
+                  <MenuItem key={v.userId} value={String(v.userId)}>{v.name}</MenuItem>
+                ))}
+              </TextField>
+            </div>
+          </Grid>
+        </Grid>
+      </MainHeader>
+
+      <Paper className={classes.mainPaper} variant="outlined">
+        {dados && !dados.colunaDeFechamentoConfigurada && (
+          <div className={classes.aviso}>
+            Nenhum funil desta empresa tem <b>coluna de fechamento</b> configurada
+            (Kanban › configurações do pipeline). Sem ela, vendas e "moveu p/ fechado"
+            ficam zerados.
+          </div>
+        )}
+
+        <Typography className={classes.secao}>Período, por vendedor</Typography>
+        <div style={{ overflowX: "auto" }}>
+          <Table size="small">
+            <Cabecalho primeira="Vendedor" />
+            <TableBody>
+              {carregando ? (
+                <TableRowSkeleton columns={COLUNAS.length + 1} rows={4} />
+              ) : (
+                <>
+                  {ordenados.map((v) => (
+                    <TableRow
+                      key={v.userId}
+                      hover
+                      className={`${classes.linhaClicavel} ${String(v.userId) === String(vendedor) ? classes.selecionada : ""}`}
+                      onClick={() => setVendedor(String(v.userId))}
+                    >
+                      <TableCell>{v.name}</TableCell>
+                      {COLUNAS.map((c) => <Celula key={c.key} col={c} valor={v.total[c.key]} />)}
+                    </TableRow>
+                  ))}
+                  {ordenados.length > 1 && (
+                    <TableRow>
+                      <TableCell><b>Equipe</b></TableCell>
+                      {COLUNAS.map((c) => (
+                        <Celula key={c.key} col={c} valor={somar(vendedores.map((v) => v.total))[c.key]} />
+                      ))}
+                    </TableRow>
+                  )}
+                </>
+              )}
+            </TableBody>
+          </Table>
+        </div>
+
+        <Typography className={classes.secao} style={{ marginTop: 24 }}>
+          Dia a dia — {escolhido ? escolhido.name : "toda a equipe"}
+        </Typography>
+        <div style={{ overflowX: "auto" }}>
+          <Table size="small">
+            <Cabecalho primeira="Dia" />
+            <TableBody>
+              {carregando ? (
+                <TableRowSkeleton columns={COLUNAS.length + 1} rows={5} />
+              ) : (
+                porDia.map(({ dia, n }) => (
+                  <TableRow key={dia}>
+                    <TableCell style={{ whiteSpace: "nowrap" }}>{diaCurto(dia)}</TableCell>
+                    {COLUNAS.map((c) => <Celula key={c.key} col={c} valor={n?.[c.key]} />)}
+                  </TableRow>
+                ))
+              )}
+            </TableBody>
+          </Table>
+        </div>
+
+        {dados?.semVendedor?.vendas > 0 && (
+          <Typography className={classes.nota}>
+            Mais {formatBRL(dados.semVendedor.valor)} em {dados.semVendedor.vendas} venda
+            {dados.semVendedor.vendas === 1 ? "" : "s"} sem vendedor (atendimento sem responsável) —
+            fora das linhas acima.
+          </Typography>
+        )}
+        <Typography className={classes.nota}>
+          Na visão da equipe, a conversão de cada dia soma os atendimentos de cada pessoa: o
+          mesmo atendimento tocado por duas pessoas conta duas vezes. Quem responde pelo
+          celular não aparece em "Atendimentos" (a mensagem do aparelho não diz quem
+          respondeu). Cliques em ligar são registrados desde 24/09/2026.
+        </Typography>
+      </Paper>
+    </MainContainer>
+  );
+};
+
+export default SellersReport;

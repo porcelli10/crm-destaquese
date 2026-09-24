@@ -1,3 +1,4 @@
+import RegistrarEventoDoTicketService from "../services/TicketEventServices/RegistrarEventoDoTicketService";
 import { Request, Response } from "express";
 
 import AppError from "../errors/AppError";
@@ -118,7 +119,21 @@ export const avisar = async (
     ticketId
   });
 
-  if (r.ok) return res.json(r);
+  if (r.ok) {
+    /*
+     * O clique vira evento da linha do tempo — é daí que o relatório de
+     * vendedores tira "clicou em ligar" e "venda de ligação". Só o que deu
+     * certo: um aviso que não saiu não é uma ligação pedida.
+     */
+    RegistrarEventoDoTicketService({
+      ticketId: Number(ticketId),
+      companyId: req.user.companyId,
+      type: "call_requested",
+      // O nome sai do join com Users na leitura; o payload fica vazio.
+      userId: Number(req.user.id)
+    });
+    return res.json(r);
+  }
 
   const frase = FRASE[r.motivo as MotivoDoAviso] || "Não foi possível avisar.";
 

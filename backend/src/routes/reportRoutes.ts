@@ -12,6 +12,9 @@ reportRoutes.get("/reports/campaigns", isAuth, ReportController.campaigns);
 
 reportRoutes.get("/reports/margin", isAuth, ReportController.margin);
 
+// Relatório de vendedores, dia a dia. Admin vê todos; os demais, a própria linha.
+reportRoutes.get("/reports/sellers", isAuth, ReportController.sellers);
+
 /*
  * API externa: o resumo dos relatorios, para o agente de IA / n8n / BI.
  *

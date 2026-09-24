@@ -3,6 +3,7 @@ import sequelize from "../../database";
 import User from "../../models/User";
 import SalesGoal from "../../models/SalesGoal";
 import { limitesDoMes } from "../../helpers/metaDeVenda";
+import { fechadasCte } from "../ReportService/vendasPorFechamento";
 
 /*
  * O painel de metas: quanto cada vendedor vendeu no mês, contra a meta dele.
@@ -49,25 +50,7 @@ export interface Painel {
 const dinheiro = (v: unknown): number => Math.round((Number(v) || 0) * 100) / 100;
 
 export const vendasDoMesSql = `
-  WITH padrao AS (
-    SELECT pp."id" FROM "Pipelines" pp
-     WHERE pp."companyId" = :companyId
-     ORDER BY pp."position" ASC, pp."id" ASC
-     LIMIT 1
-  ),
-  fechadas AS (
-    SELECT t."id",
-           coalesce(t."value", 0) AS "value",
-           coalesce(t."commissionUserId", t."userId") AS "vendedor",
-           (SELECT min(tt."createdAt") FROM "TicketTags" tt
-             WHERE tt."ticketId" = t."id" AND tt."tagId" = p."closedTagId") AS "fechouEm"
-      FROM "Tickets" t
-      JOIN "Pipelines" p
-        ON p."id" = coalesce(t."pipelineId", (SELECT "id" FROM padrao))
-     WHERE t."companyId" = :companyId
-       AND coalesce(t."value", 0) > 0
-       AND p."closedTagId" IS NOT NULL
-  )
+  WITH ${fechadasCte}
   SELECT "vendedor" AS "userId",
          count(*) AS "count",
          coalesce(sum("value"), 0) AS "value"

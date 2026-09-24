@@ -5,6 +5,7 @@ import TicketsReportService from "../services/ReportService/TicketsReportService
 import MarginReportService from "../services/ReportService/MarginReportService";
 import ResumoParaApiService from "../services/ReportService/ResumoParaApiService";
 import CampanhasDaEmpresaService from "../services/ReportService/CampanhasDaEmpresaService";
+import RelatorioDeVendedoresService from "../services/ReportService/RelatorioDeVendedoresService";
 
 export const tickets = async (
   req: Request,
@@ -169,4 +170,33 @@ export const summaryViaApi = async (
       supportWait
     })
   );
+};
+
+/**
+ * GET /reports/sellers?dateFrom=AAAA-MM-DD&dateTo=AAAA-MM-DD
+ *
+ * Relatório de vendedores, por dia. Quem não é admin recebe só a própria
+ * linha — decidido aqui, não na tela. Teto de 93 dias: é uma linha por dia
+ * por vendedor, e acima de um trimestre a tabela deixa de ser lida.
+ */
+export const sellers = async (req: Request, res: Response): Promise<Response> => {
+  const { dateFrom, dateTo } = req.query as { dateFrom?: string; dateTo?: string };
+  const dia = /^\d{4}-\d{2}-\d{2}$/;
+  if (!dateFrom || !dateTo || !dia.test(dateFrom) || !dia.test(dateTo) || dateFrom > dateTo) {
+    throw new AppError("Informe dateFrom e dateTo no formato AAAA-MM-DD.", 400);
+  }
+  const dias = (Date.parse(dateTo) - Date.parse(dateFrom)) / 86400000;
+  if (dias > 92) {
+    throw new AppError("Escolha um período de até 93 dias.", 400);
+  }
+
+  const relatorio = await RelatorioDeVendedoresService({
+    companyId: req.user.companyId,
+    dateFrom,
+    dateTo,
+    userId: Number(req.user.id),
+    admin: req.user.profile === "admin"
+  });
+
+  return res.status(200).json(relatorio);
 };
