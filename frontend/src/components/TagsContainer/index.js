@@ -20,12 +20,20 @@ export function TagsContainer({ ticket }) {
 
     useEffect(() => {
         if (isMounted.current) {
-            loadTags().then(() => {
-                if (Array.isArray(ticket.tags)) {
-                    setSelecteds(ticket.tags);
-                } else {
-                    setSelecteds([]);
-                }
+            loadTags().then((etiquetas) => {
+                /*
+                 * A COLUNA do funil também é uma tag do ticket, mas não entra
+                 * aqui: o campo agora só oferece etiquetas, e um chip que a
+                 * lista não tem é um chip que o usuário remove achando que
+                 * removeu algo — o servidor preserva a coluna, e a tela ficaria
+                 * mentindo até o próximo F5.
+                 */
+                const ids = (etiquetas || []).map((e) => String(e.id));
+                setSelecteds(
+                    Array.isArray(ticket.tags)
+                        ? ticket.tags.filter((t) => ids.includes(String(t.id)))
+                        : []
+                );
             });
         }
     }, [ticket]);
@@ -39,12 +47,29 @@ export function TagsContainer({ ticket }) {
         }
     }
 
+    /*
+     * Só as ETIQUETAS (`kanban=0`). As colunas do funil ficavam na mesma lista,
+     * e como este campo salva por `/tags/sync` — que regravava os vínculos
+     * inteiros —, mexer aqui movia o card de etapa sem dizer: tirar do campo a
+     * tag que por acaso era a coluna tirava o lead do funil, e escolher duas
+     * colunas o punha em duas raias ao mesmo tempo.
+     *
+     * Etapa se muda arrastando o card no Kanban ou pelo seletor de etapa nos
+     * Detalhes — caminhos que registram na linha do tempo, disparam automação e
+     * devolvem a conversão. O `SyncTagsService` também passou a preservar as
+     * colunas, então a regra vale mesmo para quem chamar a rota na mão.
+     */
     const loadTags = async () => {
         try {
             const { data } = await api.get(`/tags/list`);
-            setTags(data);
+            const etiquetas = (Array.isArray(data) ? data : []).filter(
+                t => Number(t.kanban) !== 1
+            );
+            setTags(etiquetas);
+            return etiquetas;
         } catch (err) {
             toastError(err);
+            return [];
         }
     }
 

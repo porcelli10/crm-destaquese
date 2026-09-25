@@ -176,11 +176,59 @@ const CardDetailsModal = ({
     setCanalDaVenda(t.saleChannel || "");
   }, [t.id, t.saleChannel]);
 
+  /*
+   * As ETIQUETAS da empresa (`kanban=0`), para marcar/desmarcar aqui mesmo.
+   *
+   * As colunas do funil ficam de fora: a etapa se muda arrastando o card ou
+   * pelo seletor de etapa logo acima, caminhos que registram a movimentação,
+   * disparam as automações e devolvem a conversão. E um card com duas tags de
+   * coluna apareceria em duas raias ao mesmo tempo, porque o quadro desenha
+   * cada raia filtrando quem tem aquela tag.
+   */
+  const [etiquetas, setEtiquetas] = useState([]);
+  const [marcando, setMarcando] = useState(false);
+
+  const idsDasTagsDoCard = (t.tags || []).map((x) => String(x.id));
+  const etiquetasDisponiveis = etiquetas.filter(
+    (e) => !idsDasTagsDoCard.includes(String(e.id))
+  );
+  const ehColuna = (tag) =>
+    Number(tag?.kanban) === 1 ||
+    !etiquetas.some((e) => String(e.id) === String(tag?.id));
+
+  const marcarEtiqueta = async (tagId) => {
+    if (!ticketId || !tagId) return;
+    setMarcando(true);
+    try {
+      await api.put(`/ticket-tags/${ticketId}/${tagId}`);
+      await loadAll();
+      notify();
+    } catch (err) {
+      toastError(err);
+    } finally {
+      setMarcando(false);
+    }
+  };
+
+  const desmarcarEtiqueta = async (tagId) => {
+    if (!ticketId || !tagId) return;
+    setMarcando(true);
+    try {
+      await api.delete(`/ticket-tags/${ticketId}/${tagId}`);
+      await loadAll();
+      notify();
+    } catch (err) {
+      toastError(err);
+    } finally {
+      setMarcando(false);
+    }
+  };
+
   const loadAll = async () => {
     if (!ticketId) return;
     setLoading(true);
     try {
-      const [ticketRes, fieldsRes, conversionRes, eventosRes, runsRes] = await Promise.all([
+      const [ticketRes, fieldsRes, conversionRes, eventosRes, runsRes, tagsRes] = await Promise.all([
         api.get(`/tickets/${ticketId}`).catch(() => ({ data: null })),
         api.get(`/ticket-custom-fields/${ticketId}`).catch(() => ({ data: [] })),
         api
@@ -190,11 +238,17 @@ const CardDetailsModal = ({
         api
           .get("/kanban-automations/runs", { params: { ticketId, pageNumber: 1 } })
           .catch(() => ({ data: { runs: [] } })),
+        api.get("/tags/list").catch(() => ({ data: [] })),
       ]);
       if (ticketRes.data) setFull(ticketRes.data);
       setFields(fieldsRes.data || []);
       setConversion(conversionRes.data || null);
       setHistorico(montarHistorico(eventosRes.data, runsRes.data?.runs));
+      setEtiquetas(
+        (Array.isArray(tagsRes.data) ? tagsRes.data : []).filter(
+          (x) => Number(x.kanban) !== 1
+        )
+      );
     } catch (err) {
       toastError(err);
     } finally {
@@ -558,25 +612,55 @@ const CardDetailsModal = ({
               t.lastMessage}
           </Row>
         ) : null}
-        {(t.tags || []).length > 0 && (
-          <Row label="Tags">
-            {t.tags.map((tag) => (
-              <Chip
-                key={tag.id}
-                size="small"
-                label={tag.name}
-                style={{
-                  height: 20,
-                  marginRight: 4,
-                  marginBottom: 2,
-                  background: tagTones(tag.color).background,
-                  color: tagTones(tag.color).text,
-                  border: `1px solid ${tagTones(tag.color).border}`,
-                }}
-              />
-            ))}
-          </Row>
-        )}
+        {/* Etiquetas: dá para marcar e desmarcar daqui, sem abrir a conversa.
+            A da COLUNA aparece junto (é o que o card carrega), mas sem o "x":
+            ela é a etapa, e etapa se muda no seletor acima ou arrastando. */}
+        <Row label="Etiquetas">
+          {(t.tags || []).map((tag) => (
+            <Chip
+              key={tag.id}
+              size="small"
+              label={tag.name}
+              onDelete={
+                ehColuna(tag) ? undefined : () => desmarcarEtiqueta(tag.id)
+              }
+              disabled={marcando}
+              style={{
+                height: 20,
+                marginRight: 4,
+                marginBottom: 2,
+                background: tagTones(tag.color).background,
+                color: tagTones(tag.color).text,
+                border: `1px solid ${tagTones(tag.color).border}`,
+              }}
+            />
+          ))}
+          {!(t.tags || []).length && (
+            <span style={{ opacity: 0.6 }}>nenhuma</span>
+          )}
+          {etiquetasDisponiveis.length > 0 && (
+            <TextField
+              select
+              size="small"
+              variant="outlined"
+              margin="dense"
+              value=""
+              disabled={marcando}
+              onChange={(e) => marcarEtiqueta(e.target.value)}
+              style={{ marginLeft: 6, minWidth: 150, verticalAlign: "middle" }}
+              SelectProps={{ displayEmpty: true }}
+            >
+              <MenuItem value="" disabled>
+                + etiqueta
+              </MenuItem>
+              {etiquetasDisponiveis.map((e) => (
+                <MenuItem key={e.id} value={e.id}>
+                  {e.name}
+                </MenuItem>
+              ))}
+            </TextField>
+          )}
+        </Row>
 
         <Divider style={{ margin: "14px 0" }} />
 

@@ -66,6 +66,52 @@ export const store = async (req: Request, res: Response): Promise<Response> => {
   return res.status(201).json(ticketTag);
 };
 
+/**
+ * Tira UMA etiqueta do atendimento — o oposto do `store`, para quem marcou no
+ * dedo e quer desmarcar.
+ *
+ * O `remove` abaixo é outra coisa: ele limpa as COLUNAS, e é metade do
+ * arrastar do card (DELETE das colunas + PUT da nova). Sem esta rota, tirar
+ * uma etiqueta só era possível pelo `/tags/sync`, que reescreve a lista
+ * inteira — e para isso a tela precisa saber todas as tags do ticket, o que o
+ * card do Kanban não tem.
+ *
+ * **Coluna do funil não sai por aqui**: posição no quadro se muda arrastando o
+ * card ou pela API do Kanban, caminhos que registram na linha do tempo,
+ * disparam automação e devolvem conversão. Uma rota de etiqueta que também
+ * tirasse o card da etapa faria isso tudo caladamente.
+ */
+export const removeOne = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  const { ticketId, tagId } = req.params;
+  const { companyId } = req.user;
+
+  await exigirTicketDaEmpresa(ticketId, companyId);
+
+  const tag = await Tag.findOne({ where: { id: tagId, companyId } });
+
+  if (!tag) {
+    throw new AppError("ERR_NO_TAG_FOUND", 404);
+  }
+
+  if (Number(tag.kanban) === 1) {
+    throw new AppError(
+      "A etapa do funil se muda movendo o card, não pelas etiquetas.",
+      400
+    );
+  }
+
+  await TicketTag.destroy({
+    where: { ticketId: Number(ticketId), tagId: Number(tagId) }
+  });
+
+  await EmitTicketUpdate(Number(ticketId), companyId);
+
+  return res.status(200).json({ message: "Ticket tag removed successfully." });
+};
+
 export const remove = async (req: Request, res: Response): Promise<Response> => {
   const { ticketId } = req.params;
   const { companyId } = req.user;

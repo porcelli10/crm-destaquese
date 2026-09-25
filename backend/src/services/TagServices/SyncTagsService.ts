@@ -1,3 +1,4 @@
+import { Op } from "sequelize";
 import Tag from "../../models/Tag";
 import Ticket from "../../models/Ticket";
 import TicketTag from "../../models/TicketTag";
@@ -7,15 +8,48 @@ interface Request {
   ticketId: number;
 }
 
+/**
+ * Regrava as ETIQUETAS do atendimento — e só elas.
+ *
+ * ## As colunas do funil ficam de fora, nos dois sentidos
+ *
+ * Este serviço apagava TUDO e recriava a lista recebida, colunas do Kanban
+ * incluídas. Como a posição do card no quadro É uma tag (`kanban=1`), o campo
+ * de tags da tela do atendimento mexia no funil sem dizer: tirar do campo a
+ * etiqueta que por acaso era a coluna — ou salvar com a lista montada antes de
+ * alguém arrastar o card — tirava o lead da etapa. Do outro lado, escolher
+ * ali uma coluna punha o card nela, e escolher duas o punha em duas raias ao
+ * mesmo tempo.
+ *
+ * Etapa se muda arrastando o card, pela ação "Mover para coluna" ou pela API
+ * do Kanban — caminhos que registram a movimentação na linha do tempo,
+ * disparam as automações e devolvem a conversão. Um campo de etiquetas não faz
+ * nada disso, então também não pode mover.
+ *
+ * Por isso as colunas atuais do card são PRESERVADAS e as que vierem na lista
+ * são IGNORADAS. A tela também não as oferece mais, mas a regra mora aqui: a
+ * rota é pública para qualquer cliente autenticado, e uma guarda que só existe
+ * no navegador não é guarda.
+ */
 const SyncTags = async ({
   tags,
   ticketId
 }: Request): Promise<Ticket | null> => {
   const ticket = await Ticket.findByPk(ticketId, { include: [Tag] });
 
-  const tagList = tags.map(t => ({ tagId: t.id, ticketId }));
+  const colunas = await Tag.findAll({
+    where: { companyId: ticket?.companyId, kanban: 1 },
+    attributes: ["id"]
+  });
+  const idsDeColuna = new Set(colunas.map(c => c.id));
 
-  await TicketTag.destroy({ where: { ticketId } });
+  const tagList = tags
+    .filter(t => !idsDeColuna.has(Number(t.id)))
+    .map(t => ({ tagId: t.id, ticketId }));
+
+  await TicketTag.destroy({
+    where: { ticketId, ...(idsDeColuna.size ? { tagId: { [Op.notIn]: [...idsDeColuna] } } : {}) }
+  });
   await TicketTag.bulkCreate(tagList);
 
   // O `reload` estava sem `await`: quem recebia o ticket de volta podia ver a
