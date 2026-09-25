@@ -86,6 +86,14 @@ class Ticket extends Model<Ticket> {
   saleChannel: string | null;
 
   /**
+   * De onde o lead veio, dito à mão ("instagram", "indicacao"…); nulo = a tela
+   * infere pelo referral, pela regra da landing ou pela conexão. Ver
+   * `helpers/origemDoLeadManual.ts`.
+   */
+  @Column
+  leadSource: string | null;
+
+  /**
    * Em qual funil do Kanban este card está.
    *
    * NULO quer dizer "o funil PADRÃO da empresa", nunca "nenhum" — é o que faz

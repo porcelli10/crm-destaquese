@@ -2,8 +2,14 @@ import { Request, Response } from "express";
 import { getIO } from "../libs/socket";
 import AppError from "../errors/AppError";
 import Ticket from "../models/Ticket";
+import Contact from "../models/Contact";
+import EmitTicketUpdate from "../services/TicketServices/EmitTicketUpdate";
 import { getClosedTagId } from "../helpers/KanbanClosedColumn";
 import { ehCanalDaVenda } from "../helpers/canalDaVenda";
+import {
+  ehOrigemDoLead,
+  nomeDoContatoParaGravar
+} from "../helpers/origemDoLeadManual";
 import TicketReferral from "../models/TicketReferral";
 import TicketOrigin from "../models/TicketOrigin";
 import resumoDoAnuncio from "../helpers/resumoDoAnuncio";
@@ -326,6 +332,84 @@ export const setSaleChannel = async (
   if (!afetados) throw new AppError("ERR_NO_TICKET_FOUND", 404);
 
   return res.status(200).json({ ticketId: Number(ticketId), saleChannel: canal });
+};
+
+/**
+ * PUT /kanban/tickets/:ticketId/lead-source  { origem }
+ *
+ * Grava de onde o lead veio, dito à mão. `null` limpa e a tela volta a inferir
+ * (referral da Meta, regra da landing, conexão da conversa).
+ *
+ * Não encosta no CANAL: canal é a conexão por onde a conversa entrou, um fato
+ * do sistema e compartilhado por todos os tickets dela — "corrigir" o canal
+ * num card mudaria o significado do campo em todos os outros.
+ *
+ * `silent` pela mesma razão do canal da venda: a lista de atendimentos ordena
+ * por `updatedAt`, e classificar um card não pode fazer a conversa pular para
+ * o topo da fila de todo mundo.
+ */
+export const setLeadSource = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  const { ticketId } = req.params;
+  const { companyId } = req.user;
+  const { origem } = req.body as { origem: unknown };
+
+  if (origem !== null && !ehOrigemDoLead(origem)) {
+    throw new AppError("Origem do lead inválida.", 400);
+  }
+
+  const [afetados] = await Ticket.update(
+    { leadSource: origem as string | null },
+    { where: { id: ticketId, companyId }, silent: true }
+  );
+  if (!afetados) throw new AppError("ERR_NO_TICKET_FOUND", 404);
+
+  return res.status(200).json({ ticketId: Number(ticketId), leadSource: origem });
+};
+
+/**
+ * PUT /kanban/tickets/:ticketId/contact-name  { nome }
+ *
+ * Renomeia o CONTATO do card, para quem está olhando o Kanban e viu "5511…"
+ * ou o apelido que o cliente usa no WhatsApp.
+ *
+ * Rota própria, e não o `PUT /contacts/:id`: aquele exige o número no corpo e
+ * passa pelo `CheckIsValidContact`, que vai ao WhatsApp conferir se a linha
+ * existe. Renomear não precisa de nada disso, e um "salvar nome" que depende
+ * da conexão estar de pé falha justamente quando mais se quer organizar o
+ * quadro. O número continua só leitura — ele é a identidade do contato, e
+ * trocá-lo colide com contato existente e redireciona conversa.
+ */
+export const setContactName = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  const { ticketId } = req.params;
+  const { companyId } = req.user;
+  const { nome } = req.body as { nome: unknown };
+
+  const { nome: limpo, motivo } = nomeDoContatoParaGravar(nome);
+  if (!limpo) throw new AppError(motivo || "Informe o nome.", 400);
+
+  const ticket = await Ticket.findOne({
+    where: { id: ticketId, companyId },
+    attributes: ["id", "contactId"]
+  });
+  if (!ticket) throw new AppError("ERR_NO_TICKET_FOUND", 404);
+
+  const [afetados] = await Contact.update(
+    { name: limpo },
+    { where: { id: ticket.contactId, companyId } }
+  );
+  if (!afetados) throw new AppError("ERR_NO_CONTACT_FOUND", 404);
+
+  // A tela do Kanban e a lista de atendimentos mostram o nome do contato: sem
+  // o emit, o card só se corrige no próximo F5.
+  await EmitTicketUpdate(Number(ticketId), companyId);
+
+  return res.status(200).json({ ticketId: Number(ticketId), name: limpo });
 };
 
 /**

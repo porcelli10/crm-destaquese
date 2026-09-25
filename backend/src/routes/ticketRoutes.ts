@@ -48,6 +48,10 @@ ticketRoutes.put("/kanban/tickets/:ticketId/value", isAuth, TicketController.set
 
 ticketRoutes.put("/kanban/tickets/:ticketId/column", isAuth, TicketController.setKanbanColumn);
 ticketRoutes.put("/kanban/tickets/:ticketId/sale-channel", isAuth, TicketController.setSaleChannel);
+// De onde o lead veio, dito à mão — o canal (a conexão) continua só leitura.
+ticketRoutes.put("/kanban/tickets/:ticketId/lead-source", isAuth, TicketController.setLeadSource);
+// Renomear o contato do card (o NÚMERO continua só leitura).
+ticketRoutes.put("/kanban/tickets/:ticketId/contact-name", isAuth, TicketController.setContactName);
 
 // "lote" antes de qualquer "/kanban/tickets/:ticketId" — a armadilha de
 // "notifications", "logo", "board" e "painel".

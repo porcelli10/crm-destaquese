@@ -27,6 +27,11 @@ import {
 } from "../../helpers/origemDoLead";
 import tagTones from "../../helpers/tagTones";
 import {
+  ORIGENS_DO_LEAD,
+  rotuloDaOrigemDoLead,
+  origemInferida,
+} from "../../helpers/origemDoLeadManual";
+import {
   lerContatosCompartilhados,
   resumoDeContatos,
 } from "../../helpers/contatoCompartilhado";
@@ -224,11 +229,90 @@ const CardDetailsModal = ({
     }
   };
 
+  /*
+   * Nome do contato: editável aqui porque o card é onde se organiza o funil, e
+   * lead que chega como "5511…" ou com o apelido do WhatsApp só era renomeável
+   * abrindo a conversa. O NÚMERO fica de leitura: ele é a identidade do
+   * contato — trocá-lo colide com contato existente e redireciona conversa.
+   */
+  const [nomeInput, setNomeInput] = useState("");
+  const [salvandoNome, setSalvandoNome] = useState(false);
+  useEffect(() => {
+    setNomeInput(t.contact?.name || "");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [t.id, t.contact?.name]);
+
+  const handleSalvarNome = async () => {
+    const nome = nomeInput.trim();
+    if (!ticketId || !nome || nome === (t.contact?.name || "")) return;
+    setSalvandoNome(true);
+    try {
+      await api.put(`/kanban/tickets/${ticketId}/contact-name`, { nome });
+      await loadAll();
+      notify();
+      toast.success("Nome atualizado.");
+    } catch (err) {
+      toastError(err);
+    } finally {
+      setSalvandoNome(false);
+    }
+  };
+
+  /*
+   * Responsável: a mesma chamada da transferência da tela de atendimento
+   * (`PUT /tickets/:id`), que é quem emite o socket e carimba a linha do
+   * tempo. Uma segunda implementação aqui transferiria sem registrar.
+   */
+  const [usuarios, setUsuarios] = useState([]);
+  const [salvandoResp, setSalvandoResp] = useState(false);
+
+  const handleTrocarResponsavel = async (userId) => {
+    if (!ticketId) return;
+    setSalvandoResp(true);
+    try {
+      await api.put(`/tickets/${ticketId}`, {
+        userId: userId === "" ? null : Number(userId),
+        ...(userId === "" ? { status: "pending" } : {}),
+      });
+      await loadAll();
+      notify();
+    } catch (err) {
+      toastError(err);
+    } finally {
+      setSalvandoResp(false);
+    }
+  };
+
+  /*
+   * Origem do lead: o que a tela INFERE (anúncio, landing, conexão da
+   * conversa) e o que a pessoa DIZ. O dito vence e fica gravado; sem nada
+   * dito, a tela mostra a inferência — e quando não dá para inferir, o campo
+   * pergunta em vez de afirmar. Ver `helpers/origemDoLeadManual.js`.
+   */
+  const [salvandoOrigem, setSalvandoOrigem] = useState(false);
+  const inferida = origemInferida(t, conversion);
+
+  const handleTrocarOrigem = async (valor) => {
+    if (!ticketId) return;
+    setSalvandoOrigem(true);
+    try {
+      await api.put(`/kanban/tickets/${ticketId}/lead-source`, {
+        origem: valor === "" ? null : valor,
+      });
+      await loadAll();
+      notify();
+    } catch (err) {
+      toastError(err);
+    } finally {
+      setSalvandoOrigem(false);
+    }
+  };
+
   const loadAll = async () => {
     if (!ticketId) return;
     setLoading(true);
     try {
-      const [ticketRes, fieldsRes, conversionRes, eventosRes, runsRes, tagsRes] = await Promise.all([
+      const [ticketRes, fieldsRes, conversionRes, eventosRes, runsRes, tagsRes, usersRes] = await Promise.all([
         api.get(`/tickets/${ticketId}`).catch(() => ({ data: null })),
         api.get(`/ticket-custom-fields/${ticketId}`).catch(() => ({ data: [] })),
         api
@@ -239,11 +323,15 @@ const CardDetailsModal = ({
           .get("/kanban-automations/runs", { params: { ticketId, pageNumber: 1 } })
           .catch(() => ({ data: { runs: [] } })),
         api.get("/tags/list").catch(() => ({ data: [] })),
+        api
+          .get("/users/", { params: { pageNumber: 1 } })
+          .catch(() => ({ data: { users: [] } })),
       ]);
       if (ticketRes.data) setFull(ticketRes.data);
       setFields(fieldsRes.data || []);
       setConversion(conversionRes.data || null);
       setHistorico(montarHistorico(eventosRes.data, runsRes.data?.runs));
+      setUsuarios(usersRes.data?.users || usersRes.data || []);
       setEtiquetas(
         (Array.isArray(tagsRes.data) ? tagsRes.data : []).filter(
           (x) => Number(x.kanban) !== 1
@@ -347,7 +435,35 @@ const CardDetailsModal = ({
       </DialogTitle>
       <DialogContent dividers>
         {/* Resumo completo */}
-        <Row label="Nome">{ticket.nomeDoLead || t.contact?.name || "—"}</Row>
+        {/* Nome editável: Enter ou o botão salvam. O número fica de leitura
+            — é a identidade do contato. */}
+        <Row label="Nome">
+          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+            <TextField
+              size="small"
+              variant="outlined"
+              value={nomeInput}
+              placeholder="nome do cliente"
+              onChange={(e) => setNomeInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") handleSalvarNome();
+              }}
+              inputProps={{ maxLength: 120, style: { width: 210 } }}
+            />
+            <Button
+              size="small"
+              variant="outlined"
+              onClick={handleSalvarNome}
+              disabled={
+                salvandoNome ||
+                !nomeInput.trim() ||
+                nomeInput.trim() === (t.contact?.name || "")
+              }
+            >
+              Salvar
+            </Button>
+          </div>
+        </Row>
         <Row label="Número">{t.contact?.number || "—"}</Row>
         {t.contact?.email ? <Row label="E-mail">{t.contact.email}</Row> : null}
         <Row label="Valor">
@@ -385,10 +501,71 @@ const CardDetailsModal = ({
               : ""}
           </Row>
         )}
-        <Row label="Responsável">{t.user?.name || "Sem responsável"}</Row>
+        {/* Responsável: mesma chamada da transferência da tela de atendimento.
+            "Sem responsável" devolve o atendimento para a fila (pending). */}
+        <Row label="Responsável">
+          <TextField
+            select
+            size="small"
+            variant="outlined"
+            value={t.user?.id || ""}
+            disabled={salvandoResp}
+            onChange={(e) => handleTrocarResponsavel(e.target.value)}
+            SelectProps={{ displayEmpty: true }}
+            style={{ minWidth: 210 }}
+          >
+            <MenuItem value="">Sem responsável</MenuItem>
+            {usuarios.map((u) => (
+              <MenuItem key={u.id} value={u.id}>
+                {u.name}
+              </MenuItem>
+            ))}
+          </TextField>
+        </Row>
         <Row label="Fila">{t.queue?.name || "—"}</Row>
+        {/* CANAL é a CONEXÃO por onde a conversa entrou — fato do sistema,
+            compartilhado por todos os tickets dela, e por isso só leitura.
+            De ONDE o lead veio é a linha de baixo. */}
         <Row label="Canal">
           {CHANNEL_LABEL[t.whatsapp?.channel] || t.whatsapp?.channel || "—"}
+          {!t.lastMessage && (
+            <span style={{ color: "#888", fontSize: "0.78rem", marginLeft: 6 }}>
+              (card sem conversa — é a conexão de quem criou o card)
+            </span>
+          )}
+        </Row>
+        {/* Origem do lead: o dito à mão vence a inferência; sem nada dito, a
+            tela mostra o que conseguiu deduzir, e quando não dá para deduzir
+            ela pergunta em vez de afirmar. */}
+        <Row label="Origem do lead">
+          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+            <TextField
+              select
+              size="small"
+              variant="outlined"
+              value={t.leadSource || ""}
+              disabled={salvandoOrigem}
+              onChange={(e) => handleTrocarOrigem(e.target.value)}
+              SelectProps={{ displayEmpty: true }}
+              style={{ minWidth: 190 }}
+            >
+              <MenuItem value="">
+                {inferida.origem
+                  ? `${rotuloDaOrigemDoLead(inferida.origem)} (automático)`
+                  : "não identificada"}
+              </MenuItem>
+              {ORIGENS_DO_LEAD.map((o) => (
+                <MenuItem key={o.value} value={o.value}>
+                  {o.label}
+                </MenuItem>
+              ))}
+            </TextField>
+            <span style={{ color: "#888", fontSize: "0.78rem" }}>
+              {t.leadSource
+                ? "informada à mão"
+                : inferida.comoSoube || "sem conversa: diga de onde veio"}
+            </span>
+          </div>
         </Row>
         <Row label="Status">{t.status || "—"}</Row>
         {/* Como a venda foi feita — o mesmo dado da pergunta que aparece ao

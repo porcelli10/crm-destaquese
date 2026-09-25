@@ -10,6 +10,7 @@ import PhoneOutlined from "@material-ui/icons/PhoneOutlined";
 import ChatOutlined from "@material-ui/icons/ChatOutlined";
 import StorefrontOutlined from "@material-ui/icons/StorefrontOutlined";
 import MoreHorizOutlined from "@material-ui/icons/MoreHorizOutlined";
+import EventOutlined from "@material-ui/icons/EventOutlined";
 
 import api from "../../services/api";
 import toastError from "../../errors/toastError";
@@ -26,6 +27,9 @@ import toastError from "../../errors/toastError";
 export const CANAIS_DA_VENDA = [
   { value: "ligacao", label: "Ligação", Icone: PhoneOutlined },
   { value: "whatsapp", label: "WhatsApp", Icone: ChatOutlined },
+  // Reunião marcada (call/visita agendada) não é "ligação" nem "outro": o
+  // relatório de vendedores conta as duas separadas.
+  { value: "reuniao", label: "Reunião", Icone: EventOutlined },
   { value: "presencial", label: "Loja / presencial", Icone: StorefrontOutlined },
   { value: "outro", label: "Outro", Icone: MoreHorizOutlined },
 ];
