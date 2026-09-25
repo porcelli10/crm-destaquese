@@ -109,6 +109,24 @@ describe("o recorte da consulta", () => {
     expect(inc.where.isGroup).toBe(false);
   });
 
+  /*
+   * O card de atendimento ENCERRADO conta — e este teste existe porque a
+   * primeira versão o excluía, copiando o retroativo. O primeiro teste real
+   * caiu nisso: o card movido para a coluna Suporte era `closed` e o alerta
+   * nunca saía. Medido: 1.580 dos 3.216 cards em coluna do Kanban (49%) estão
+   * fechados, e foram 434 dos 1.126 que entraram em coluna em 7 dias — o lead
+   * criado pela API e pela roleta NASCE fechado.
+   *
+   * Quem torna isso seguro é a janela, não o status.
+   */
+  it("NÃO filtra por status: o card fechado é um card", async () => {
+    mock(KanbanAutomation.findAll).mockResolvedValue([automacao()]);
+
+    await RunIdleAutomationsService();
+
+    expect(consultas[0].include[0].where.status).toBeUndefined();
+  });
+
   it("tem teto por rodada — são popups na tela de uma pessoa", async () => {
     mock(KanbanAutomation.findAll).mockResolvedValue([automacao()]);
 
@@ -131,6 +149,12 @@ describe("o recorte da consulta", () => {
 
     expect(consultas[0].where.createdAt).toBeUndefined();
     expect(consultas[0].include[0].where.updatedAt).toBeDefined();
+    /*
+     * E ali o encerrado FICA DE FORA, ao contrário do tempo na coluna: este
+     * gatilho fala da CONVERSA, e ele não tem janela — incluir fechados faria
+     * a primeira rodada alcançar os 1.580 cards parados de uma vez.
+     */
+    expect(consultas[0].include[0].where.status).toBeDefined();
   });
 });
 

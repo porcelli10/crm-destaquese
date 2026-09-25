@@ -33,6 +33,32 @@ const TETO_POR_RODADA = 50;
  * `required: true` no include: sem ele o JOIN vira LEFT e a consulta devolve
  * linha de card que não existe mais — a mesma armadilha já anotada no
  * `AgenteTravadoPelaColunaService`.
+ *
+ * ## O card FECHADO conta, e isso foi medido
+ *
+ * A primeira versão filtrava `status IN ('open','pending')`, copiando o
+ * retroativo e o recorrente. **Estava errado aqui**, e o primeiro teste real
+ * caiu exatamente nisso: o card movido para a coluna Suporte era de um
+ * atendimento `closed`, e o alerta nunca saía.
+ *
+ * Medido em 2026-09-25, nas colunas de Kanban:
+ *
+ * | status | cards na coluna | entraram em 7 dias |
+ * |---|---|---|
+ * | **closed** | **1.580 (49%)** | **434** |
+ * | pending | 892 | 383 |
+ * | open | 744 | 309 |
+ *
+ * Metade do quadro, e a metade que MAIS se move. Não é anomalia: o lead criado
+ * pela API (`/api/kanban/card`) e pela roleta **nasce `closed` de propósito** —
+ * quem preencheu um formulário não está esperando resposta —, e um negócio
+ * segue no funil muito depois de o atendimento ser encerrado. No Kanban, um
+ * card fechado é um card.
+ *
+ * O que torna isso seguro é a JANELA: só alerta quem estoura o prazo depois de
+ * a regra valer, então os 1.580 parados há meses não disparam nada. O
+ * retroativo continua excluindo fechados, e com razão — lá não há janela, e
+ * seriam 5.502 templates cobrados de uma vez só na IBTECH.
  */
 const cardsQueEstouraram = async (
   tagId: number,
@@ -52,11 +78,7 @@ const cardsQueEstouraram = async (
         model: Ticket,
         as: "ticket",
         required: true,
-        where: {
-          companyId,
-          status: { [Op.or]: ["open", "pending"] },
-          isGroup: false
-        }
+        where: { companyId, isGroup: false }
       }
     ],
     order: [["createdAt", "ASC"]],
@@ -68,9 +90,17 @@ const cardsQueEstouraram = async (
     .map(l => ({ ticket: l.ticket, entrouEm: l.createdAt }));
 };
 
-// Tickets cuja CONVERSA está parada há X — a régua antiga, que continua certa
-// para o gatilho "Sem Interação". `Ticket.updatedAt` muda a cada mensagem,
-// aceite ou edição: é inatividade, não tempo de etapa.
+/*
+ * Tickets cuja CONVERSA está parada há X — a régua antiga, que continua certa
+ * para o gatilho "Sem Interação". `Ticket.updatedAt` muda a cada mensagem,
+ * aceite ou edição: é inatividade, não tempo de etapa.
+ *
+ * Aqui o encerrado FICA DE FORA, ao contrário do gatilho de tempo na coluna
+ * logo acima, e a diferença não é descuido: este gatilho fala da CONVERSA, e
+ * conversa encerrada não tem interação a esperar. Ele também não tem janela —
+ * incluir fechados faria a primeira rodada alcançar os 1.580 cards parados de
+ * uma vez.
+ */
 const semInteracaoNaColuna = async (
   tagId: number,
   companyId: number,

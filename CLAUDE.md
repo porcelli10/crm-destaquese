@@ -6129,6 +6129,37 @@ alertar; os 34 dentro do prazo alertam quando o completarem"*. Sem o número,
 "só daqui para frente" é uma frase — e quem liga o alerta numa coluna cheia
 espera ver alertas na hora.
 
+### O card FECHADO conta — e foi nisso que o primeiro teste real caiu
+
+A primeira versão filtrava `status IN ('open','pending')`, copiando o
+retroativo e o recorrente. O primeiro teste em produção caiu exatamente aí: o
+card movido para a coluna Suporte era de um atendimento `closed`, a consulta
+nunca o via, e o alerta não saía — sem erro em lugar nenhum.
+
+Medido em 2026-09-25, nas colunas de Kanban:
+
+| status | cards na coluna | entraram em 7 dias |
+|---|---|---|
+| **closed** | **1.580 (49%)** | **434** |
+| pending | 892 | 383 |
+| open | 744 | 309 |
+
+**Metade do quadro, e a metade que mais se move.** Não é anomalia: o lead
+criado pela API (`/api/kanban/card`) e pela roleta **nasce `closed` de
+propósito** — quem preencheu um formulário não está esperando resposta —, e um
+negócio segue no funil muito depois de o atendimento ser encerrado. No Kanban,
+um card fechado é um card.
+
+O que torna isso seguro é a **janela**, não o status: só alerta quem estoura o
+prazo depois de a regra valer, então os 1.580 parados há meses não disparam
+nada. A contagem da tela (`prazo-count`) conta o mesmo universo — contando
+diferente, ela prometeria um número que o job não cumpre.
+
+**O retroativo continua excluindo fechados, e com razão**: lá não há janela, e
+seriam 5.502 templates cobrados de uma vez só na IBTECH. O "Sem Interação"
+também — ele fala da CONVERSA, e conversa encerrada não tem interação a
+esperar; ele tampouco tem janela.
+
 ### O marcador passou a ser por ENTRADA na coluna
 
 O `_kbauto_<id>` guardava a HORA da execução e reexecutava "se o ticket voltou

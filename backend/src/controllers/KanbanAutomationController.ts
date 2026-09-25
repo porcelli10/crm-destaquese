@@ -303,16 +303,17 @@ export const prazoCount = async (
 
   const corte = new Date(Date.now() - prazo * 60 * 1000);
 
+  /*
+   * O MESMO universo que o gatilho alcança — inclusive o card de atendimento
+   * encerrado, que é metade do quadro (1.580 de 3.216, medido em 2026-09-25).
+   * Contando diferente, a tela prometeria um número que o job não cumpre.
+   */
   const emAndamento = {
     model: Ticket,
     as: "ticket",
     required: true,
     attributes: [],
-    where: {
-      companyId,
-      status: { [Op.or]: ["open", "pending"] },
-      isGroup: false
-    }
+    where: { companyId, isGroup: false }
   };
 
   const [jaPassaram, total] = await Promise.all([
