@@ -8,6 +8,7 @@ import Button from "@material-ui/core/Button";
 import TextField from "@material-ui/core/TextField";
 import FormControl from "@material-ui/core/FormControl";
 import InputLabel from "@material-ui/core/InputLabel";
+import FormHelperText from "@material-ui/core/FormHelperText";
 import Select from "@material-ui/core/Select";
 import MenuItem from "@material-ui/core/MenuItem";
 import Checkbox from "@material-ui/core/Checkbox";
@@ -253,6 +254,37 @@ const AutomationBuilderModal = ({
 
   const otherTags = tags.filter((t) => String(t.id) !== String(tagId));
 
+  /*
+   * "Adicionar/Remover tag" oferece só as ETIQUETAS, nunca as colunas.
+   *
+   * O select listava tudo junto, e escolher ali uma coluna do funil é uma
+   * armadilha silenciosa: a etiqueta entra, o card muda de coluna e ela some.
+   * Não é esquecimento do `SetTicketKanbanColumnService` — ele apaga as outras
+   * colunas de propósito, senão o card apareceria em duas raias ao mesmo
+   * tempo, porque o quadro desenha cada raia filtrando quem tem aquela tag.
+   *
+   * Quem quer que o card MUDE de coluna tem a ação "Mover para coluna"; quem
+   * quer um carimbo que sobrevive ao funil inteiro usa uma etiqueta comum —
+   * essas o move nunca encosta. (Caso do Fabio em 25/09/2026: automação da
+   * coluna "Fechado" adicionando a tag "Fechado", que é a própria coluna.)
+   *
+   * A tag JÁ SALVA continua na lista mesmo sendo coluna, marcada como tal: um
+   * select que não acha o próprio valor aparece vazio, e quem abrisse para
+   * mexer noutra coisa salvaria a automação sem tag nenhuma sem perceber.
+   */
+  const etiquetasParaTag = (selecionada) => {
+    const lista = (todasAsTags.length ? todasAsTags : tags).filter(
+      (t) => Number(t.kanban) !== 1
+    );
+    const atual = (todasAsTags.length ? todasAsTags : tags).find(
+      (t) => String(t.id) === String(selecionada)
+    );
+    if (atual && Number(atual.kanban) === 1) {
+      return [{ ...atual, name: `${atual.name} (coluna do funil)` }, ...lista];
+    }
+    return lista;
+  };
+
   const handleSave = async () => {
     if (!name.trim()) {
       toast.warn("Dê um nome à automação.");
@@ -485,23 +517,30 @@ const AutomationBuilderModal = ({
           </FormControl>
         );
       case "add_tag":
-      case "remove_tag":
+      case "remove_tag": {
+        const opcoes = etiquetasParaTag(a.tagId);
         return (
           <FormControl variant="outlined" margin="dense" fullWidth>
-            <InputLabel>Tag</InputLabel>
+            <InputLabel>Etiqueta</InputLabel>
             <Select
               value={a.tagId || ""}
               onChange={(e) => updateAction(i, { tagId: e.target.value })}
-              label="Tag"
+              label="Etiqueta"
             >
-              {(todasAsTags.length ? todasAsTags : tags).map((t) => (
+              {opcoes.map((t) => (
                 <MenuItem key={t.id} value={t.id}>
                   {t.name}
                 </MenuItem>
               ))}
             </Select>
+            <FormHelperText>
+              {opcoes.length
+                ? "Etiqueta fica no card mesmo quando ele muda de coluna, até alguém removê-la. Para trocar a coluna, use a ação “Mover para coluna”."
+                : "Nenhuma etiqueta cadastrada — crie uma em Etiquetas. As colunas do funil não servem aqui: elas saem do card no próximo movimento."}
+            </FormHelperText>
           </FormControl>
         );
+      }
       case "meta_audience":
         return (
           <>
