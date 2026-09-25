@@ -32,6 +32,7 @@ import AcaoEmLoteNoKanbanService, {
   AcaoEmLote
 } from "../services/TicketServices/AcaoEmLoteNoKanbanService";
 import { salaDeFila } from "../libs/salasDeSocket";
+import { resolverPeriodo } from "../helpers/periodoDoRelatorio";
 
 type IndexQuery = {
   searchParam: string;
@@ -213,7 +214,11 @@ export const setKanbanValue = async (
   const { ticket, movedToColumn } = await SetKanbanValueService({
     ticketId,
     companyId,
-    value
+    value,
+    // Quem lançou o valor. Lançar valor MOVE o card para a coluna de
+    // fechamento, e é por este autor que a venda ganha um vendedor no
+    // relatório — sem ele, ela cai em "sem vendedor".
+    actionUserId: Number(req.user.id) || null
   });
 
   return res.status(200).json({
@@ -626,6 +631,46 @@ export const kanban = async (req: Request, res: Response): Promise<Response> => 
     usersIds = JSON.parse(userIdsStringified);
   }
 
+  /*
+   * O PERÍODO do quadro — "puxar só os leads deste mês".
+   *
+   * Quem resolve o atalho (`hoje`, `7d`, `mes`...) é o SERVIDOR, e não a tela:
+   * o dia civil que vale é o do Brasil, e o navegador de quem olha pode estar
+   * em outro fuso — ou com o relógio errado. É a mesma decisão já tomada na
+   * API dos Relatórios, e o helper é o mesmo.
+   *
+   * **Sem período pedido, nada é filtrado.** O `resolverPeriodo` cai em "30
+   * dias" quando não recebe nada, e aqui isso truncaria o quadro de todas as
+   * empresas no dia do deploy — o lojista leria "meus leads sumiram". Por isso
+   * ele só é chamado quando alguém pediu; `periodo=tudo` continua sendo o jeito
+   * de dizer "o quadro inteiro" com todas as letras.
+   */
+  const q = req.query as any;
+  const pediuPeriodo =
+    (typeof q.periodo === "string" && q.periodo !== "") ||
+    (typeof q.dateFrom === "string" && q.dateFrom !== "") ||
+    (typeof q.dateTo === "string" && q.dateTo !== "");
+
+  let periodo: { atalho: string | null; dateFrom?: string; dateTo?: string } = {
+    atalho: null
+  };
+
+  if (pediuPeriodo) {
+    try {
+      periodo = resolverPeriodo(q) as any;
+    } catch (err: any) {
+      // O motivo vai para a tela com a lista de opções dentro. Um 400 mudo
+      // faria a pessoa achar que o filtro está quebrado, quando o que houve foi
+      // uma data no formato errado — e `2026/09/01` é o erro mais comum.
+      throw new AppError(err?.message || "período inválido", 400);
+    }
+  }
+
+  // Qual data o período corta. Lista FECHADA: valor de fora cai no padrão, e
+  // não vira nome de coluna — isto entra numa consulta.
+  const campoDeData =
+    q.campoDeData === "movimentacao" ? "movimentacao" : "criacao";
+
   const { tickets, count, hasMore } = await ListTicketsServiceKanban({
     searchParam,
     tags: tagsIds,
@@ -641,11 +686,30 @@ export const kanban = async (req: Request, res: Response): Promise<Response> => 
     companyId,
     // Qual funil o quadro está mostrando. Ausente cai no padrão da empresa,
     // que é o que mantém a chamada antiga devolvendo o mesmo de sempre.
-    pipelineId: Number((req.query as any).pipelineId) || null
-
+    pipelineId: Number((req.query as any).pipelineId) || null,
+    dateFrom: periodo.dateFrom,
+    dateTo: periodo.dateTo,
+    campoDeData
   });
 
-  return res.status(200).json({ tickets, count, hasMore });
+  /*
+   * O período que VALEU volta na resposta. É com ele que a faixa da tela
+   * escreve "mostrando os leads que entraram de 01/09 a 25/09" — e ela precisa
+   * das datas RESOLVIDAS, que só o servidor conhece. Sem isso a tela teria de
+   * recalcular o atalho no fuso do navegador, que é exatamente o cálculo que
+   * este endpoint existe para não deixar acontecer.
+   */
+  return res.status(200).json({
+    tickets,
+    count,
+    hasMore,
+    periodo: {
+      atalho: periodo.atalho,
+      de: periodo.dateFrom ?? null,
+      ate: periodo.dateTo ?? null,
+      campo: campoDeData
+    }
+  });
 };
 
 export const show = async (req: Request, res: Response): Promise<Response> => {

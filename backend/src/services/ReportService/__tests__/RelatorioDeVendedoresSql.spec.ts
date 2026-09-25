@@ -24,6 +24,55 @@ describe("relatório de vendedores — SQL", () => {
 
   it("vendas usam a régua compartilhada com as Metas", () => {
     expect(vendasSql).toContain(`tt."tagId" = p."closedTagId"`);
-    expect(vendasSql).toContain(`coalesce(t."commissionUserId", t."userId")`);
+  });
+
+  /*
+   * A correção de 2026-09-25. A régua era `coalesce(commissionUserId, userId)`
+   * e creditava a venda a NINGUÉM em quase toda a base: `Tickets.userId` só é
+   * preenchido por quem ACEITA o atendimento no painel, e quem trabalha pelo
+   * Kanban não aceita nada (13 das 13 vendas da Empresa 1 sem dono, medido);
+   * `commissionUserId` nunca está preenchido, porque só congela onde existe %
+   * de comissão — e nenhuma empresa tem. O sintoma era literalmente "o vendedor
+   * fechou a venda e o valor não subiu no relatório dele".
+   */
+  describe("quem leva a venda", () => {
+    it("é quem MOVEU o card para a coluna de fechamento", () => {
+      expect(vendasSql).toContain(`e."type" = 'column_changed'`);
+      expect(vendasSql).toContain(`e."payload"->>'toTagId' = CAST(p."closedTagId" AS text)`);
+    });
+
+    it("o mais RECENTE — card que volta a fechar é de quem fechou desta vez", () => {
+      expect(vendasSql).toContain(`ORDER BY e."createdAt" DESC`);
+    });
+
+    it("só evento COM autor: automação e API externa não viram vendedor", () => {
+      expect(vendasSql).toContain(`e."userId" IS NOT NULL`);
+    });
+
+    it("a precedência é comissão congelada → quem fechou → dono do atendimento", () => {
+      // A ordem importa: a comissão é a fotografia deliberada de quem recebe, e
+      // o dono do atendimento é o último recurso — não o primeiro. O `coalesce`
+      // devolve o primeiro que não for nulo, então quem estiver escrito antes
+      // ganha a venda.
+      const bloco = vendasSql.slice(
+        vendasSql.indexOf("coalesce("),
+        vendasSql.indexOf(`AS "vendedor"`)
+      );
+
+      expect(bloco.indexOf(`t."commissionUserId"`)).toBeLessThan(
+        bloco.indexOf(`e."type" = 'column_changed'`)
+      );
+      expect(bloco.indexOf(`e."type" = 'column_changed'`)).toBeLessThan(
+        bloco.lastIndexOf(`t."userId"`)
+      );
+    });
+
+    it("o evento é escopado pela EMPRESA, não só pelo ticket", () => {
+      expect(vendasSql).toContain(`e."companyId" = t."companyId"`);
+    });
+
+    it("CAST(... AS text) e nunca `::text` — o `::` esbarra no :nome do Sequelize", () => {
+      expect(vendasSql).not.toContain("::");
+    });
   });
 });

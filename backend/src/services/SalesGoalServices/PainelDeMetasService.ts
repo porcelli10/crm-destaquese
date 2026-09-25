@@ -25,10 +25,16 @@ import { NOME_DA_ETIQUETA_DE_AGENDAMENTO } from "../ReportService/agendamento";
  *
  * ## De quem é a venda
  *
- * `commissionUserId` — o beneficiário congelado no fechamento — e, sem ele, o
- * dono do atendimento. Venda sem nenhum dos dois (o aceite pelo celular não
- * traz identidade) vai para "sem vendedor", que só o admin vê: somá-la a
- * alguém inventaria autoria.
+ * Quem FECHOU: o beneficiário congelado da comissão (`commissionUserId`), e sem
+ * ele quem moveu o card para a coluna de fechamento, e por último o dono do
+ * atendimento. A régua mora na `fechadasCte` e é a mesma do relatório de
+ * vendedores — ver o comentário dela sobre por que "o dono do atendimento" não
+ * servia: quem trabalha pelo Kanban não ACEITA o atendimento, e a meta
+ * individual ficava zerada com o vendedor tendo vendido.
+ *
+ * Venda que nenhuma pessoa fechou (a API externa e as automações movem card sem
+ * autor) vai para "sem vendedor", que só o admin vê: somá-la a alguém
+ * inventaria autoria.
  */
 
 export interface LinhaDoPainel {

@@ -69,8 +69,34 @@ export const ehAtalho = (valor: any): valor is Atalho =>
  */
 export const ATALHO_PADRAO: Atalho = "30d";
 
-const ehData = (valor: any): boolean =>
+/** `AAAA-MM-DD`, e nada mais. Ver `resolverPeriodo` sobre por que o formato
+ * errado é erro e não descarte. */
+export const ehDataCivil = (valor: any): boolean =>
   typeof valor === "string" && /^\d{4}-\d{2}-\d{2}$/.test(valor);
+
+const ehData = ehDataCivil;
+
+/*
+ * As duas pontas do dia civil, como INSTANTE.
+ *
+ * O `buildWhere` dos Relatórios escreve isto em SQL cru
+ * (`'<data> 00:00:00-03:00'`) porque a mesma condição entra em dois pontos da
+ * consulta. Quem filtra pelo Sequelize — o quadro do Kanban — precisa do
+ * mesmo corte como `Date`, e o valor vai como parâmetro em vez de texto
+ * concatenado.
+ *
+ * **O offset é cravado, e é isso que importa.** `startOfDay(parseISO(dia))`
+ * usa o fuso do PROCESSO, que em produção é UTC: a meia-noite calculada assim
+ * cai às 21h do dia anterior no Brasil, e o filtro de "hoje" traria as três
+ * últimas horas de ontem e perderia as três últimas de hoje — sem erro em
+ * lugar nenhum. É a mesma armadilha que o `FUSO_EM_MINUTOS` acima existe para
+ * fechar.
+ */
+export const inicioDoDia = (dia: string): Date =>
+  new Date(`${dia}T00:00:00.000-03:00`);
+
+export const fimDoDia = (dia: string): Date =>
+  new Date(`${dia}T23:59:59.999-03:00`);
 
 const janelaDeDias = (dias: number, agora: number): Periodo => ({
   dateFrom: diaCivil(agora - (dias - 1) * UM_DIA),

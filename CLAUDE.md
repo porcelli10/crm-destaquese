@@ -2393,6 +2393,108 @@ a consulta real com a venda de R$ 10.000 a 10% (Empresa 1, 2 vendas, 1 sem
 `TicketServices/__tests__/RegistrarComissaoDaVendaService.spec.ts` (11) e 2
 a mais no `vendas.spec.ts`.
 
+### A venda é de quem FECHOU — e não do dono do atendimento (2026-09-25)
+
+Queixa do Fabio: *"quando o vendedor fecha uma venda, o valor não está subindo
+no relatório do vendedor"*. Não era o relatório: a venda era creditada a
+**ninguém** em praticamente toda a base.
+
+A régua de `vendasPorFechamento.fechadasCte` — a única, compartilhada pelas
+Metas e pelo relatório de vendedores — dizia
+`coalesce(commissionUserId, userId)`. Medido na produção no dia:
+
+| | |
+|---|---|
+| Vendas da Empresa 1 no mês | 13 · R$ 33.082 |
+| **Com `Tickets.userId`** | **0** |
+| **Com `commissionUserId`** | **0** |
+| Na base inteira: cards com valor | 54, e **33 sem dono** |
+| Empresas com `Settings.salesCommissionRate` | **0** |
+| Usuários com `commissionRate` | **0** |
+
+As duas pontas do `coalesce` estavam vazias, e por motivos diferentes:
+
+- **`Tickets.userId` só é preenchido por quem ACEITA o atendimento no painel.**
+  Arrastar o card no Kanban não atribui dono — e quem vende trabalha no quadro,
+  não na lista de atendimentos.
+- **`commissionUserId` só congela onde existe % de comissão**, e nenhuma empresa
+  configurou. Um relatório de VENDAS não pode depender disso.
+
+**Quem fechou a venda é quem moveu o card para a coluna de fechamento, e o dado
+já existia**: o evento `column_changed` da linha do tempo guarda o autor e o
+destino. É o mesmo evento que alimenta a coluna "moveu p/ fechado" do relatório
+— ele sabia quem fechou e não usava isso para creditar a venda.
+
+A precedência agora é **comissão congelada → quem fechou → dono do
+atendimento**, e o congelamento da comissão passou a usar a mesma pergunta
+(`RegistrarComissaoDaVendaService` recebe `actionUserId`), então as duas
+primeiras coincidem por construção.
+
+- **O evento mais RECENTE, não o primeiro.** Card que sai e volta à coluna de
+  fechamento foi fechado de novo, e a venda é de quem a fechou desta vez. A
+  DATA continua sendo a primeira entrada (`min(TicketTags.createdAt)`) — são
+  perguntas diferentes.
+- **Só evento COM autor.** A API externa e as automações movem card sem pessoa
+  por trás; essas vendas continuam em "sem vendedor", que é o que se sabe.
+- **`CAST(... AS text)`, nunca `::text`** — o `::` esbarra no `:nome` das
+  replacements do Sequelize.
+
+#### O lançamento do valor era o único caminho sem autor
+
+`SetKanbanValueService` não recebia `actionUserId`. Lançar o valor **move** o
+card para a coluna de fechamento, e o `column_changed` nascia sem ninguém:
+**9 das 13 vendas da Empresa 1 fecharam assim**, e continuam sem vendedor —
+não há como descobrir depois quem foi. Daqui para a frente têm.
+
+Provado contra a produção, com a consulta real: antes, 13 vendas em "sem
+vendedor"; depois, **4 vendas / R$ 11.749 no nome do Fábio** e 9 sem autor (as
+do caminho antigo). 48 ms na Empresa 1; 54 ms num ensaio revertido na IBTECH,
+que tem o índice `ticket_events_ticket_created` servindo o subselect.
+
+### A coluna de fechamento era gravada numa chave que NINGUÉM lia (2026-09-25)
+
+O defeito que explica por que quase nenhuma empresa conta venda. São **duas**
+telas de "Coluna de fechamento" no Kanban:
+
+| onde | gravava em | é lido? |
+|---|---|---|
+| ⚙️ **Configurações do pipeline** (ícone ao lado da busca) | `Settings.kanbanClosedTagId` | **não, desde o deploy dos funis** |
+| Botão **Funis** → modal | `Pipelines.closedTagId` | sim |
+
+O ⚙️ é o mais visível, e prometia com todas as letras *"Ao lançar o valor de um
+negócio pela primeira vez, o card vai sozinho para esta coluna"*. O admin
+escolhia, lia **"Configurações do pipeline salvas!"**, e nada acontecia: o card
+não era movido, a comissão não congelava, a conversão não ia para a Meta, e as
+vendas não contavam no relatório de vendedores nem nas Metas.
+
+Medido em 2026-09-25: **1 das 52 empresas** tinha `Pipelines.closedTagId` (a
+Empresa 1). E a **CB CONECT (25)** tinha a chave antiga apontando para a coluna
+"Fechado" do funil dela — a prova de que alguém configurou por ali acreditando
+que valia.
+
+E o círculo se fechava no aviso: o relatório de vendedores dizia *"Nenhum funil
+desta empresa tem coluna de fechamento configurada (Kanban › configurações do
+pipeline)"* — mandando justamente para a tela que não funcionava.
+
+- **O ⚙️ passou a ler e gravar `Pipelines.closedTagId`** do funil que está no
+  quadro, pela MESMA rota do modal de Funis. Duas vitrines, um dado só: senão
+  uma tela diz "Fechado" e a outra diz "nenhuma" para a mesma empresa.
+- **O rótulo diz de qual funil é** e o texto diz o que a coluna significa
+  ("é o que o sistema entende por venda fechada"), porque ela decide Metas,
+  relatório e conversão — não só o movimento do card.
+- **A migration `20260925180000` resgata o que ficou na chave velha**, com três
+  guardas: só onde o funil está SEM coluna (escolha feita no lugar certo vence),
+  a coluna tem de ser do PRÓPRIO funil e `kanban = 1` (a mesma conferência do
+  `UpdatePipelineService`), e **a chave antiga não é apagada** — ela é a rede de
+  um rollback. Ensaiada contra a produção em transação revertida: **1 UPDATE**,
+  a CB CONECT, com a Empresa 1 intacta.
+
+**As outras 50 empresas continuam sem coluna de fechamento**, e isso não é
+defeito de código: ninguém escolheu. Para a IBTECH, que tem R$ 23 mil em 30
+cards com valor, escolher qual das 14 colunas quer dizer "vendeu" é decisão do
+negócio. O que mudou é que agora, quando alguém escolher, funciona — e o aviso
+das duas telas manda para o lugar certo.
+
 ## Dashboard — o que mudou em 2026-07-30
 
 Os dois cartões de tempo (**T.M. de Conversa** e **T.M. de Espera**) foram
@@ -5369,6 +5471,94 @@ com O.S. no CRM começar a responder, é ligar ali; nada muda no CRM.
 
 20 testes em `ServiceOrderServices/__tests__/ConsultarOsDoCrmService.spec.ts`
 (8) e `controllers/__tests__/OsApiController.spec.ts` (12).
+
+## Kanban — puxar só os leads de um período (2026-09-25)
+
+Seletor **Período** na barra do quadro — Hoje, Ontem, 7/14/30/90 dias, Este mês,
+Mês anterior, ou datas escolhidas à mão. Pedido de um cliente, via Fabio:
+*"puxar leads apenas de um período determinado no canbam"*.
+
+- Backend: `ListTicketsServiceKanban` (`dateFrom`, `dateTo`, `campoDeData`), o
+  atalho resolvido pelo `resolverPeriodo` no `TicketController.kanban`.
+- O corte em instante: `inicioDoDia`/`fimDoDia` em
+  `helpers/periodoDoRelatorio.ts`.
+- Tela: o seletor na barra e a **faixa tingida** abaixo dela.
+
+### É o SERVIDOR que resolve o atalho, e recorta
+
+Os atalhos são os MESMOS da API dos Relatórios — a tela manda o NOME (`periodo=mes`)
+e recebe as datas de volta. **O dia civil que vale é o do Brasil**, e o navegador
+de quem olha pode estar em outro fuso ou com o relógio errado; é a mesma decisão
+já tomada na API de relatórios.
+
+Recortar no servidor, e não filtrar na tela, é o que cumpre o "puxar": o quadro
+**não pagina** e o payload da IBTECH tem ~1,8 MB. A faixa mostra o total do
+recorte, e o CSV da coluna sai recortado de graça.
+
+- **Sem período pedido, nada é filtrado.** O `resolverPeriodo` cai em "30 dias"
+  quando não recebe nada — e aqui isso truncaria o quadro de 40 empresas no dia
+  do deploy, lido como "meus leads sumiram". Ele só é chamado quando alguém
+  pediu; `periodo=tudo` continua dizendo "o quadro inteiro" com todas as letras.
+- **Data no formato errado é 400 com o motivo**, não um recorte silencioso:
+  `2026/09/01` é o erro de digitação mais comum.
+
+### Duas datas, porque o atendimento REABRE
+
+`campoDeData`: **entrada do lead** (`Ticket.createdAt`, o padrão e a régua dos
+Relatórios) ou **última movimentação** (`updatedAt`). Aqui o atendimento é um por
+contato por conexão e **reabre** em vez de nascer de novo: o `createdAt` é a data
+da primeira conversa com aquela pessoa, não a da vez em que ela voltou. "Leads
+que entraram em setembro" e "o que se moveu em setembro" são perguntas
+diferentes, e o cliente faz as duas. O seletor mora na faixa, e não na barra:
+sem período escolhido ele não decide nada.
+
+### O recorte FICA GUARDADO — e é por isso que a faixa existe
+
+Ele persiste por empresa e usuário (`localStorage`), como a escolha do funil e a
+da ordem: sem isso, abrir uma conversa e voltar perderia o filtro. O preço é
+estado escondido, e filtro que esconde card sem se anunciar vira "meus leads
+sumiram" — o chamado chega dias depois de alguém ter escolhido o período. A
+**faixa tingida** logo abaixo da barra diz o que está valendo, com as datas
+resolvidas pelo servidor, o total de cards e o botão **Limpar**.
+
+### Três armadilhas que já estavam montadas
+
+1. **O `where` era SUBSTITUÍDO, não composto.** Os dois filtros de um dia que já
+   existiam (`date`, `updatedAt`, mortos — nenhuma tela os mandava) faziam
+   `whereCondition = { createdAt: ... }` e levavam embora, de uma vez, o recorte
+   do atendente, o `status`, o `importedHistory` e a guarda do fechado sem
+   mensagem. **Um atendente com data escolhida passaria a ver o quadro da
+   empresa inteira**, e o lixo importado voltaria. O defeito nunca apareceu
+   porque ninguém chamava — e é assim que ele estrearia. Hoje tudo empilha em
+   `Op.and`, e o bloco fica DEPOIS do ramo de "só não lidos", que ainda
+   substitui.
+2. **O fuso.** `startOfDay(parseISO(dia))` usa o fuso do PROCESSO, que em
+   produção é UTC: a meia-noite calculada assim cai às 21h do dia anterior no
+   Brasil. O corte é `-03:00` cravado, e o teste roda com `TZ=UTC` de propósito
+   — a 12:00 de qualquer fuso ele passaria com a implementação errada.
+3. **A closure do socket.** O efeito do socket é montado com `[socketManager]`,
+   então o `fetchTickets` que ele guarda é o do PRIMEIRO render: uma mensagem
+   qualquer recarregaria o quadro com o funil e o período de quando a tela abriu,
+   desfazendo a escolha um segundo e meio depois. Os parâmetros saem de um
+   `consultaRef` — a mesma armadilha que o `selecaoRef` e o `construirCard` já
+   resolvem. **Isso conserta de carona o funil**, que tinha o mesmo defeito.
+
+### Detalhes
+
+- **O período entra na chave do cache do quadro.** O quadro filtrado é outro
+  quadro: sem isso, voltar à tela mostraria o recorte da visita anterior.
+- **Uma ponta só é aceita** — "de 01/09 até hoje" é pergunta legítima —, e por
+  isso são duas condições e não um `Op.between`. Os campos de data levam
+  `min`/`max`, então o navegador já impede o intervalo invertido (que devolveria
+  quadro vazio sem dizer por quê).
+- **Trocar o período não mostra spinner**: o quadro anterior fica na tela até o
+  novo chegar. As colunas vêm de carona na mesma ida (as duas buscas já saem em
+  paralelo).
+- **A faixa formata a data fatiando a string**, nunca por `new Date(dia)` —
+  aquilo é meia-noite UTC e viraria o dia anterior.
+
+12 testes em
+`TicketServices/__tests__/ListTicketsServiceKanban.periodo.spec.ts`.
 
 ## Kanban — notas dentro do card (2026-09-18)
 

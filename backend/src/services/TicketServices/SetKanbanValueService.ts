@@ -11,6 +11,21 @@ interface Request {
   ticketId: number | string;
   companyId: number;
   value: number | string;
+  /**
+   * Quem lançou o valor. Vai como autor da troca de coluna, e é o que faz a
+   * venda ter um VENDEDOR.
+   *
+   * Este caminho era o único do Kanban que não passava o autor, e o preço
+   * ficou invisível por meses: lançar o valor move o card para a coluna de
+   * fechamento, e o evento `column_changed` nascia sem ninguém. Como o
+   * relatório de vendedores credita a venda a quem fechou, ela ia para a linha
+   * "sem vendedor" — medido em 2026-09-25 na Empresa 1: 9 das 13 vendas
+   * fechadas assim, todas sem autor.
+   *
+   * Nulo é caso legítimo: a API externa lança valor com o token da conexão,
+   * sem pessoa por trás.
+   */
+  actionUserId?: number | null;
 }
 
 interface Response {
@@ -34,7 +49,8 @@ interface Response {
 const SetKanbanValueService = async ({
   ticketId,
   companyId,
-  value
+  value,
+  actionUserId = null
 }: Request): Promise<Response> => {
   const ticket = await Ticket.findOne({ where: { id: ticketId, companyId } });
   if (!ticket) {
@@ -51,7 +67,7 @@ const SetKanbanValueService = async ({
   // valor acompanha); valor zerado a desfaz. Se o card ainda vai ser movido
   // para a coluna de fechamento logo abaixo, a troca de coluna chama de novo —
   // e a segunda chamada não faz nada de diferente.
-  await RegistrarComissaoDaVendaService({ ticketId: ticket.id, companyId });
+  await RegistrarComissaoDaVendaService({ ticketId: ticket.id, companyId, actionUserId });
 
   if (novo <= 0 || anterior > 0) {
     return { ticket, movedToColumn: null };
@@ -78,7 +94,10 @@ const SetKanbanValueService = async ({
     const { moved } = await SetTicketKanbanColumnService({
       ticketId: ticket.id,
       tagId: tag.id,
-      companyId
+      companyId,
+      // Quem lançou o valor é quem está fechando a venda: sem isto o evento
+      // nasce sem autor e a venda não tem vendedor.
+      actionUserId
     });
 
     // Automações "ao entrar" só quando o card realmente mudou de coluna —

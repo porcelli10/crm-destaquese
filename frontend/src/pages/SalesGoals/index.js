@@ -293,10 +293,12 @@ const SalesGoals = () => {
       <Paper className={classes.mainPaper} variant="outlined">
         {painel && !painel.colunaDeFechamentoConfigurada && (
           <div className={classes.aviso}>
-            Nenhum funil desta empresa tem <b>coluna de fechamento</b> configurada
-            (Kanban › configurações do pipeline). Sem ela nenhuma venda é contada —
-            é a mesma regra dos Relatórios: venda é o card com valor que entra na
-            coluna de fechamento.
+            Nenhum funil desta empresa tem <b>coluna de fechamento</b> configurada.
+            Sem ela nenhuma venda é contada — é a mesma regra dos Relatórios:
+            venda é o card com valor que entra na coluna de fechamento. Escolha a
+            coluna em{" "}
+            <b>Kanban › ícone de configurações (ao lado da busca) › Coluna de
+            fechamento</b>, ou em <b>Kanban › Funis</b>.
           </div>
         )}
 

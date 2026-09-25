@@ -57,8 +57,62 @@ beforeEach(() => {
   mock(User.findOne).mockResolvedValue(null);
 });
 
-const rodar = () =>
-  RegistrarComissaoDaVendaService({ ticketId: 42, companyId: 1 });
+const rodar = (actionUserId?: number | null) =>
+  RegistrarComissaoDaVendaService({ ticketId: 42, companyId: 1, actionUserId });
+
+/*
+ * Quem leva a comissão é QUEM FECHOU (2026-09-25).
+ *
+ * Era o dono do atendimento, e ele é nulo em quem trabalha pelo Kanban:
+ * `Tickets.userId` só é preenchido por quem ACEITA o atendimento no painel, e
+ * arrastar o card não atribui dono. Medido na produção: 33 dos 54 cards com
+ * valor da base estão sem dono, e 13 de 13 na empresa que estava vendendo.
+ */
+describe("quem é o beneficiário congelado", () => {
+  it("é quem fechou a venda, mesmo sem dono no atendimento", async () => {
+    const t = ticketDe({ userId: null });
+    mock(Ticket.findOne).mockResolvedValue(t);
+    mock(User.findOne).mockResolvedValue({ id: 3, commissionRate: "10" });
+
+    const r = await rodar(3);
+
+    expect(r?.commissionUserId).toBe(3);
+    // E o % lido é o DELE, não o do dono do atendimento.
+    expect(User.findOne).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { id: 3, companyId: 1 } })
+    );
+  });
+
+  it("quem fechou vence o dono do atendimento", async () => {
+    const t = ticketDe({ userId: 7 });
+    mock(Ticket.findOne).mockResolvedValue(t);
+
+    const r = await rodar(3);
+
+    expect(r?.commissionUserId).toBe(3);
+  });
+
+  it("sem pessoa por trás (API externa, automação), vale o dono", async () => {
+    const t = ticketDe({ userId: 7 });
+    mock(Ticket.findOne).mockResolvedValue(t);
+
+    const r = await rodar(null);
+
+    expect(r?.commissionUserId).toBe(7);
+  });
+
+  it("não REESCREVE o beneficiário já congelado", async () => {
+    // A fotografia é deliberada: outra pessoa mexendo no card depois não pode
+    // levar a comissão de quem vendeu.
+    const t = ticketDe({ commissionRate: "5", commissionAmount: "500", commissionUserId: 9 });
+    mock(Ticket.findOne).mockResolvedValue(t);
+
+    const r = await rodar(3);
+
+    expect(r?.commissionUserId).toBe(9);
+    expect(t.update).not.toHaveBeenCalled();
+  });
+});
 
 describe("a primeira vez como venda", () => {
   it("sem dono, congela o % padrão da empresa e o beneficiário nulo", async () => {

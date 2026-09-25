@@ -45,6 +45,7 @@ import Switch from "@material-ui/core/Switch";
 import ViewColumnOutlinedIcon from "@material-ui/icons/ViewColumnOutlined";
 import PersonAddOutlinedIcon from "@material-ui/icons/PersonAddOutlined";
 import TuneOutlinedIcon from "@material-ui/icons/TuneOutlined";
+import FilterListOutlinedIcon from "@material-ui/icons/FilterListOutlined";
 import MoreVertIcon from "@material-ui/icons/MoreVert";
 import SearchIcon from "@material-ui/icons/Search";
 import InputAdornment from "@material-ui/core/InputAdornment";
@@ -218,16 +219,73 @@ const ultimoQuadro = { chave: null, tags: [], tickets: [] };
  * corrigiria sozinho meio segundo depois. É a mesma piscada impossível de
  * reproduzir que a chave por usuário já evitava.
  */
-const chaveDoCache = (user, pipelineId) =>
+/*
+ * O PERÍODO também entra na chave. O quadro filtrado é outro quadro: sem ele
+ * aqui, voltar à tela mostraria por um instante o recorte da visita anterior —
+ * ou, pior, o quadro inteiro por baixo de um filtro ativo.
+ */
+const chaveDoCache = (user, pipelineId, periodo) =>
   `${user?.companyId ?? localStorage.getItem("companyId")}:${user?.id}:${
     pipelineId || "padrao"
-  }`;
+  }:${periodo || "tudo"}`;
 
 /** O funil que a pessoa estava olhando, por empresa e usuário. */
 const chaveDoFunilSalvo = (user) =>
   `kanbanPipeline:${user?.companyId ?? localStorage.getItem("companyId")}:${
     user?.id
   }`;
+
+/** O período que a pessoa estava olhando, por empresa e usuário. */
+const chaveDoPeriodoSalvo = (user) =>
+  `kanbanPeriodo:${user?.companyId ?? localStorage.getItem("companyId")}:${
+    user?.id
+  }`;
+
+/*
+ * Os recortes de período do quadro.
+ *
+ * Os atalhos são os MESMOS da API dos Relatórios (`ATALHOS` do
+ * `periodoDoRelatorio`), e quem os resolve em datas é o servidor: o dia civil
+ * que vale é o do Brasil, e o relógio do navegador pode estar em outro fuso.
+ * A tela manda o nome do atalho e recebe as datas de volta.
+ */
+const PERIODOS = [
+  { valor: "tudo", rotulo: "Todo o período" },
+  { valor: "hoje", rotulo: "Hoje" },
+  { valor: "ontem", rotulo: "Ontem" },
+  { valor: "7d", rotulo: "Últimos 7 dias" },
+  { valor: "14d", rotulo: "Últimos 14 dias" },
+  { valor: "30d", rotulo: "Últimos 30 dias" },
+  { valor: "90d", rotulo: "Últimos 90 dias" },
+  { valor: "mes", rotulo: "Este mês" },
+  { valor: "mes-anterior", rotulo: "Mês anterior" },
+  { valor: "personalizado", rotulo: "Escolher as datas…" },
+];
+
+/*
+ * `AAAA-MM-DD` em `DD/MM`.
+ *
+ * Fatiando a string, e nunca por `new Date(dia)`: aquilo é meia-noite UTC, e
+ * formatado no fuso do Brasil vira o dia ANTERIOR — a faixa diria "a partir de
+ * 31/08" para um recorte que começa em 01/09. É a mesma armadilha que o
+ * vencimento da cobrança já obrigou a tratar.
+ */
+const formatarDia = (dia) => {
+  const [ano, mes, d] = String(dia || "").split("-");
+  return d ? `${d}/${mes}/${ano.slice(2)}` : dia;
+};
+
+/** Lê o período guardado. Formato: `atalho` ou `personalizado|de|ate`. */
+const periodoSalvo = (user) => {
+  try {
+    const bruto = localStorage.getItem(chaveDoPeriodoSalvo(user)) || "tudo";
+    const [atalho, de = "", ate = ""] = bruto.split("|");
+    if (!PERIODOS.some((p) => p.valor === atalho)) return { atalho: "tudo", de: "", ate: "" };
+    return { atalho, de, ate };
+  } catch (e) {
+    return { atalho: "tudo", de: "", ate: "" };
+  }
+};
 
 /**
  * Monta o conteúdo do card só quando ele chega perto da tela.
@@ -483,10 +541,28 @@ const useStyles = makeStyles((theme) => ({
   toolbar: {
     display: "flex",
     alignItems: "center",
+    // Com o seletor de período a barra passou a caber justo em 1080p; sem o
+    // wrap, o campo de busca é espremido até não dar para ler o que se digita.
+    flexWrap: "wrap",
     gap: 10,
     padding: theme.spacing(1.5, 2),
     borderBottom: theme.palette.type === "light" ? "1px solid #E5E2DA" : "1px solid #333",
     backgroundColor: theme.palette.type === "light" ? "#FFFFFF" : theme.palette.tabHeaderBackground,
+  },
+  // A faixa do recorte de período. Mesma linguagem da faixa de seleção —
+  // tingida para dizer "há um filtro ligado", e não mais uma linha branca.
+  faixaDePeriodo: {
+    display: "flex",
+    alignItems: "center",
+    flexWrap: "wrap",
+    gap: 10,
+    padding: theme.spacing(1, 2),
+    borderBottom: `1px solid ${theme.palette.borda}`,
+    backgroundColor:
+      theme.palette.type === "light"
+        ? "rgba(104,46,227,0.07)"
+        : "rgba(167,139,250,0.10)",
+    fontSize: "0.85rem",
   },
   // A faixa da seleção múltipla: tingida da primária para dizer "você está
   // num modo", e não mais uma linha branca igual à de cima.
@@ -725,7 +801,47 @@ const Kanban = () => {
   });
   const [pipelinesOpen, setPipelinesOpen] = useState(false);
 
-  const cacheServe = ultimoQuadro.chave === chaveDoCache(user, pipelineId);
+  /*
+   * O PERÍODO do quadro — "puxar só os leads de um intervalo".
+   *
+   * Fica no navegador, como a escolha do funil e a da ordem: é preferência de
+   * quem olha. **E por isso a faixa tingida logo abaixo da barra existe** —
+   * filtro que esconde card e não se anuncia vira "meus leads sumiram", e o
+   * chamado chega dias depois de alguém ter escolhido o recorte.
+   *
+   * Lido já no estado inicial, e não num efeito: o cache do quadro é indexado
+   * pelo período, e descobri-lo um render depois faria a tela abrir no recorte
+   * errado e trocar sozinha na frente de quem olha.
+   */
+  const [periodo, setPeriodo] = useState(() => periodoSalvo(user));
+  /*
+   * Qual data o recorte corta: a ENTRADA do lead (`createdAt`, a régua dos
+   * Relatórios) ou a última movimentação (`updatedAt`).
+   *
+   * As duas existem porque aqui o atendimento é um por contato por conexão e
+   * **REABRE** em vez de nascer de novo: o `createdAt` é a data da primeira
+   * conversa com aquela pessoa, não a da vez em que ela voltou. "Leads que
+   * entraram em setembro" e "o que se moveu em setembro" são perguntas
+   * diferentes, e o cliente faz as duas.
+   */
+  const [campoDeData, setCampoDeData] = useState(
+    () => localStorage.getItem("kanbanCampoDeData") || "criacao"
+  );
+  /** O período que o SERVIDOR resolveu — é ele que a faixa escreve. */
+  const [periodoNoAr, setPeriodoNoAr] = useState(null);
+
+  /*
+   * A chave do recorte, para o cache e para as dependências dos efeitos. Um
+   * período personalizado pela metade (só uma data escolhida no calendário)
+   * conta como as datas que já existem — é o que permite "de 01/09 até hoje".
+   */
+  const chaveDoPeriodo =
+    periodo.atalho === "personalizado"
+      ? `personalizado|${periodo.de}|${periodo.ate}|${campoDeData}`
+      : `${periodo.atalho}|${campoDeData}`;
+
+  const cacheServe =
+    ultimoQuadro.chave === chaveDoCache(user, pipelineId, chaveDoPeriodo);
   const [tags, setTags] = useState(cacheServe ? ultimoQuadro.tags : []);
   const [tickets, setTickets] = useState(cacheServe ? ultimoQuadro.tickets : []);
   /** Só a PRIMEIRA carga mostra espera; a revalidação é silenciosa. */
@@ -740,6 +856,14 @@ const Kanban = () => {
   const [buscaAplicada, setBuscaAplicada] = useState("");
   const socketManager = useContext(SocketContext);
   const refreshTimer = useRef(null);
+  /*
+   * O funil e o período de AGORA, para o `fetchTickets` que o socket guardou.
+   * Atribuído no corpo do render de propósito: um efeito o atualizaria um
+   * render depois, e a primeira recarga disparada pelo socket usaria o valor
+   * anterior.
+   */
+  const consultaRef = useRef({ pipelineId: null, periodo: { atalho: "tudo" }, campoDeData: "criacao" });
+  consultaRef.current = { pipelineId, periodo, campoDeData };
   const { profile } = user;
   const jsonString = user.queues.map((queue) => queue.UserQueue.queueId);
 
@@ -1156,8 +1280,8 @@ const Kanban = () => {
       if (setting?.value) {
         setCardFields({ ...DEFAULT_CARD_FIELDS, ...JSON.parse(setting.value) });
       }
-      const closed = (data || []).find((s) => s.key === "kanbanClosedTagId");
-      setClosedTagId(closed?.value ? String(closed.value) : "");
+      // A coluna de fechamento NÃO sai daqui: ela é do FUNIL
+      // (`Pipelines.closedTagId`). Ver o efeito logo abaixo.
     } catch (err) {
       // mantém o default se não houver config
     }
@@ -1167,6 +1291,29 @@ const Kanban = () => {
     fetchCardConfig();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  /*
+   * A coluna de fechamento mostrada é a do FUNIL que está no quadro.
+   *
+   * Ela morava em `Settings.kanbanClosedTagId` e **ninguém lia isso desde o
+   * deploy dos funis** — com dois funis, o "Fechado" do funil de vendas não é o
+   * "Serviço finalizado" da assistência, então a escolha virou
+   * `Pipelines.closedTagId`. Só que esta tela continuou gravando na chave
+   * antiga: o admin escolhia a coluna, via "Configurações do pipeline salvas!"
+   * e **nada acontecia** — o card não era movido ao lançar o valor, a conversão
+   * não ia para a Meta, e as vendas não contavam no relatório de vendedores nem
+   * nas Metas.
+   *
+   * Medido em 2026-09-25: das 52 empresas, **uma** tinha `Pipelines.closedTagId`
+   * — e a CB CONECT tinha a chave antiga preenchida com a coluna "Fechado",
+   * prova de que alguém configurou por aqui acreditando que valia.
+   */
+  useEffect(() => {
+    const doFunil = (pipelines || []).find(
+      (p) => p.id === (pipelineId || pipelines[0]?.id)
+    );
+    setClosedTagId(doFunil?.closedTagId ? String(doFunil.closedTagId) : "");
+  }, [pipelines, pipelineId]);
 
   /*
    * Quantas automacoes cada coluna tem — e quais, para o seletor da gaveta.
@@ -1204,11 +1351,22 @@ const Kanban = () => {
       await api.put("/settings/kanbanCardFields", {
         value: JSON.stringify(cardFields),
       });
-      await api.put("/settings/kanbanClosedTagId", {
-        value: closedTagId ? String(closedTagId) : "",
-      });
+      /*
+       * A coluna de fechamento é do FUNIL, e é a MESMA rota que o modal de
+       * Funis usa. Duas telas mostram o campo; o dado tem uma casa só — senão
+       * uma diz "Fechado" e a outra diz "nenhuma" para a mesma empresa.
+       */
+      const funilDoQuadro = pipelineId || (pipelines || [])[0]?.id;
+      if (funilDoQuadro) {
+        await api.put(`/pipelines/${funilDoQuadro}`, {
+          closedTagId: Number(closedTagId) || null,
+        });
+      }
       toast.success("Configurações do pipeline salvas!");
       setConfigOpen(false);
+      // A lista de funis carrega o `closedTagId`: sem recarregar, reabrir o
+      // modal mostraria o valor anterior.
+      fetchPipelines();
     } catch (err) {
       toast.error("Não foi possível salvar a configuração.");
     } finally {
@@ -1216,22 +1374,63 @@ const Kanban = () => {
     }
   };
 
+  /*
+   * O recorte que vai na requisição.
+   *
+   * **Sai do `consultaRef`, e não das variáveis de estado.** O efeito do
+   * socket é montado com `[socketManager]` nas dependências, então o
+   * `fetchTickets` que ele guarda é o do PRIMEIRO render: lendo o estado, uma
+   * mensagem qualquer recarregaria o quadro com o funil e o período de quando
+   * a tela abriu — desfazendo, um segundo e meio depois, a escolha que a pessoa
+   * acabou de fazer. É a mesma armadilha de closure que o `selecaoRef` e o
+   * `construirCard` já resolvem neste arquivo.
+   */
+  const paramsDaConsulta = () => {
+    const { pipelineId: funil, periodo: p, campoDeData: campo } =
+      consultaRef.current;
+
+    const params = {
+      showAll: profile === "admin",
+      // Sem funil escolhido o servidor cai no padrão da empresa — é o que
+      // faz a tela continuar funcionando em quem nunca criou um segundo.
+      ...(funil ? { pipelineId: funil } : {}),
+    };
+
+    if (p.atalho === "personalizado") {
+      // Uma ponta só é aceita de propósito: "de 01/09 até hoje".
+      if (p.de) params.dateFrom = p.de;
+      if (p.ate) params.dateTo = p.ate;
+    } else if (p.atalho && p.atalho !== "tudo") {
+      // O atalho vai pelo NOME. Quem o resolve em datas é o servidor, no dia
+      // civil do Brasil — o navegador pode estar em outro fuso, ou com o
+      // relógio errado.
+      params.periodo = p.atalho;
+    }
+
+    // O campo só acompanha quando há recorte: sem período ele não decide nada.
+    if (params.periodo || params.dateFrom || params.dateTo) {
+      params.campoDeData = campo;
+    }
+
+    return params;
+  };
+
   const fetchTickets = async (queueIds) => {
     try {
       const { data } = await api.get("/ticket/kanban", {
         params: {
           queueIds: JSON.stringify(queueIds),
-          showAll: profile === "admin",
-          // Sem funil escolhido o servidor cai no padrão da empresa — é o que
-          // faz a tela continuar funcionando em quem nunca criou um segundo.
-          ...(pipelineId ? { pipelineId } : {}),
+          ...paramsDaConsulta(),
         },
       });
+      // O período que VALEU, resolvido pelo servidor — é com ele que a faixa
+      // escreve as datas. Nulo quando não há recorte.
+      setPeriodoNoAr(data.periodo?.de || data.periodo?.ate ? data.periodo : null);
       // Grupos não entram no pipeline (não são leads); filtra aqui para sumir
       // das colunas, das contagens e do CSV de uma vez.
       const doQuadro = (data.tickets || []).filter((t) => !t.isGroup);
       setTickets(doQuadro);
-      ultimoQuadro.chave = chaveDoCache(user, pipelineId);
+      ultimoQuadro.chave = chaveDoCache(user, pipelineId, chaveDoPeriodo);
       ultimoQuadro.tickets = doQuadro;
     } catch (err) {
       console.log(err);
@@ -1263,7 +1462,7 @@ const Kanban = () => {
       if (resTags.status === "fulfilled") {
         const lista = resTags.value.data.lista ?? [];
         setTags(lista);
-        ultimoQuadro.chave = chaveDoCache(user, pipelineId);
+        ultimoQuadro.chave = chaveDoCache(user, pipelineId, chaveDoPeriodo);
         ultimoQuadro.tags = lista;
       } else {
         console.log(resTags.reason);
@@ -1305,12 +1504,19 @@ const Kanban = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Trocar de funil refaz colunas E cards: os dois são do funil.
+  // Trocar de funil refaz colunas E cards: os dois são do funil. Trocar o
+  // PERÍODO refaz os cards — as colunas vêm de carona, na mesma ida (as duas
+  // buscas já saem em paralelo), e custam uma consulta que o banco responde em
+  // menos de 1 ms.
+  //
+  // Sem spinner de propósito: o quadro anterior fica na tela até o novo chegar.
+  // Trocá-lo por uma espera em branco a cada escolha de recorte é o que a gente
+  // lê como "travou".
   useEffect(() => {
     paginasPorColuna.current = {};
     fetchTags();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pipelineId]);
+  }, [pipelineId, chaveDoPeriodo]);
 
   // Atualização em tempo real via socket (o Kanban não tinha listener).
   useEffect(() => {
@@ -1998,6 +2204,56 @@ const Kanban = () => {
     }
   };
 
+  /*
+   * Troca o recorte e o guarda. O atalho `personalizado` nasce SEM datas: o
+   * quadro fica inteiro até alguém escolher uma ponta, em vez de recortar por
+   * um palpite nosso.
+   */
+  const mudarPeriodo = (atalho) => {
+    const novo =
+      atalho === "personalizado"
+        ? { atalho, de: periodo.de || "", ate: periodo.ate || "" }
+        : { atalho, de: "", ate: "" };
+    setPeriodo(novo);
+    try {
+      if (novo.atalho === "tudo") {
+        localStorage.removeItem(chaveDoPeriodoSalvo(user));
+      } else {
+        localStorage.setItem(
+          chaveDoPeriodoSalvo(user),
+          `${novo.atalho}|${novo.de}|${novo.ate}`
+        );
+      }
+    } catch (e) {
+      // Navegador sem localStorage: o recorte vale só nesta visita.
+    }
+  };
+
+  /** Uma ponta do período personalizado. */
+  const mudarDataDoPeriodo = (ponta, valor) => {
+    const novo = { ...periodo, atalho: "personalizado", [ponta]: valor || "" };
+    setPeriodo(novo);
+    try {
+      localStorage.setItem(
+        chaveDoPeriodoSalvo(user),
+        `personalizado|${novo.de}|${novo.ate}`
+      );
+    } catch (e) {}
+  };
+
+  const mudarCampoDeData = (valor) => {
+    setCampoDeData(valor);
+    try {
+      localStorage.setItem("kanbanCampoDeData", valor);
+    } catch (e) {}
+  };
+
+  /** O recorte está ativo? (é o que decide a faixa de aviso) */
+  const temPeriodo =
+    periodo.atalho === "personalizado"
+      ? Boolean(periodo.de || periodo.ate)
+      : Boolean(periodo.atalho && periodo.atalho !== "tudo");
+
   const handleCreateColumn = async () => {
     if (columnName.trim().length < 3) {
       toast.error("O nome da coluna precisa ter pelo menos 3 caracteres.");
@@ -2148,6 +2404,22 @@ const Kanban = () => {
           select
           size="small"
           variant="outlined"
+          label="Período"
+          value={periodo.atalho}
+          onChange={(e) => mudarPeriodo(e.target.value)}
+          style={{ minWidth: 175 }}
+          InputLabelProps={{ shrink: true }}
+        >
+          {PERIODOS.map((p) => (
+            <MenuItem key={p.valor} value={p.valor}>
+              {p.rotulo}
+            </MenuItem>
+          ))}
+        </TextField>
+        <TextField
+          select
+          size="small"
+          variant="outlined"
           label="Ordenar"
           value={ordemGeral}
           onChange={(e) => mudarOrdem(e.target.value)}
@@ -2211,6 +2483,86 @@ const Kanban = () => {
         só existe no modo de seleção, e o seletor de coluna mais três botões
         não cabem ao lado da busca sem empurrá-la para fora.
       */}
+      {/*
+        A faixa do recorte de período.
+
+        Ela existe porque o recorte FICA GUARDADO entre visitas: um filtro que
+        esconde card sem se anunciar vira "meus leads sumiram" — e o chamado
+        chega dias depois de alguém ter escolhido o período, sem ninguém ligar
+        uma coisa à outra. Aqui ele está à vista, com as datas que o servidor
+        resolveu e o botão que o desfaz.
+      */}
+      {temPeriodo && (
+        <div className={classes.faixaDePeriodo} role="region" aria-label="Filtro de período">
+          <FilterListOutlinedIcon fontSize="small" />
+          <span style={{ fontWeight: 700 }}>
+            {campoDeData === "movimentacao"
+              ? "Mostrando só os leads movimentados"
+              : "Mostrando só os leads que entraram"}
+            {periodoNoAr?.de && periodoNoAr?.ate
+              ? ` de ${formatarDia(periodoNoAr.de)} a ${formatarDia(periodoNoAr.ate)}`
+              : periodoNoAr?.de
+              ? ` a partir de ${formatarDia(periodoNoAr.de)}`
+              : periodoNoAr?.ate
+              ? ` até ${formatarDia(periodoNoAr.ate)}`
+              : ""}
+          </span>
+          <span style={{ color: tom.fraco }}>
+            — {tickets.length} card{tickets.length === 1 ? "" : "s"} no recorte
+          </span>
+          <div style={{ flex: 1 }} />
+          {periodo.atalho === "personalizado" && (
+            <>
+              <TextField
+                type="date"
+                size="small"
+                variant="outlined"
+                label="De"
+                value={periodo.de}
+                onChange={(e) => mudarDataDoPeriodo("de", e.target.value)}
+                InputLabelProps={{ shrink: true }}
+                // O navegador já impede o intervalo invertido. Sem isso, "de
+                // 30/09 até 01/09" devolveria um quadro vazio sem dizer por quê.
+                inputProps={{ max: periodo.ate || undefined }}
+                style={{ maxWidth: 165 }}
+              />
+              <TextField
+                type="date"
+                size="small"
+                variant="outlined"
+                label="Até"
+                value={periodo.ate}
+                onChange={(e) => mudarDataDoPeriodo("ate", e.target.value)}
+                InputLabelProps={{ shrink: true }}
+                inputProps={{ min: periodo.de || undefined }}
+                style={{ maxWidth: 165 }}
+              />
+            </>
+          )}
+          {/*
+            Qual data o recorte corta. Fica AQUI, e não na barra de cima: sem
+            período escolhido ele não decide nada, e um seletor que só às vezes
+            faz efeito é pior do que um que aparece quando serve.
+          */}
+          <TextField
+            select
+            size="small"
+            variant="outlined"
+            label="Contar pela data de"
+            value={campoDeData}
+            onChange={(e) => mudarCampoDeData(e.target.value)}
+            style={{ minWidth: 190 }}
+            InputLabelProps={{ shrink: true }}
+          >
+            <MenuItem value="criacao">Entrada do lead</MenuItem>
+            <MenuItem value="movimentacao">Última movimentação</MenuItem>
+          </TextField>
+          <Button size="small" onClick={() => mudarPeriodo("tudo")}>
+            Limpar
+          </Button>
+        </div>
+      )}
+
       {selecao.ativo && (
         <div className={classes.faixaDeSelecao} role="region" aria-label="Ações da seleção">
           <span style={{ fontWeight: 700 }}>
@@ -2494,12 +2846,20 @@ const Kanban = () => {
 
           <div style={{ marginTop: 20 }}>
             <div style={{ fontWeight: 700, fontSize: "0.9rem" }}>
-              Fechamento automático
+              Coluna de fechamento
+              {(() => {
+                const f = (pipelines || []).find(
+                  (p) => p.id === (pipelineId || pipelines[0]?.id)
+                );
+                return f ? ` — funil ${f.name}` : "";
+              })()}
             </div>
             <p style={{ marginTop: 4, color: tom.fraco, fontSize: "0.85rem" }}>
-              Ao lançar o valor de um negócio pela primeira vez, o card vai
-              sozinho para esta coluna. Corrigir um valor já lançado não move o
-              card.
+              É o que o sistema entende por <b>venda fechada</b>: card nesta
+              coluna com valor conta como venda nas Metas e no relatório de
+              vendedores, e a conversão volta para a Meta e o Google. Lançar o
+              valor pela primeira vez move o card para cá; corrigir um valor já
+              lançado não move.
             </p>
             <FormControl variant="outlined" margin="dense" fullWidth>
               <InputLabel id="closed-column-label">

@@ -13,6 +13,19 @@ import { logger } from "../../utils/logger";
 interface Request {
   ticketId: number | string;
   companyId: number;
+  /**
+   * Quem acabou de fechar a venda (arrastou o card, ou lançou o valor).
+   *
+   * É ele que vira o beneficiário congelado, e não o dono do atendimento:
+   * `Tickets.userId` só é preenchido por quem ACEITA o atendimento no painel, e
+   * quem trabalha pelo Kanban não aceita nada — medido em 2026-09-25, 33 dos 54
+   * cards com valor da base estão sem dono. Congelar nulo ali seria congelar
+   * "ninguém" justamente nas vendas que uma pessoa fechou.
+   *
+   * Nulo quando não há pessoa por trás (API externa, automação): aí vale o dono
+   * do atendimento, e na falta dele nada é congelado.
+   */
+  actionUserId?: number | null;
 }
 
 export interface ResultadoDaComissao {
@@ -36,7 +49,7 @@ export interface ResultadoDaComissao {
  * ## O que congela, e o que não
  *
  * Na primeira vez em que o card é venda, o % (do atendente, ou o padrão da
- * empresa) e o beneficiário (o dono do atendimento naquele instante) são
+ * empresa) e o beneficiário (quem fechou a venda, ou o dono do atendimento) são
  * FOTOGRAFADOS e não mudam mais: reajustar o % de alguém não reescreve o que
  * ele já vendeu. O VALOR da comissão, esse, é refeito a cada chamada a partir
  * do `value` atual — quem digitou 1.000 no lugar de 10.000 e corrigiu tem a
@@ -59,7 +72,8 @@ export interface ResultadoDaComissao {
  */
 const RegistrarComissaoDaVendaService = async ({
   ticketId,
-  companyId
+  companyId,
+  actionUserId = null
 }: Request): Promise<ResultadoDaComissao | null> => {
   try {
     const ticket = await Ticket.findOne({
@@ -115,8 +129,9 @@ const RegistrarComissaoDaVendaService = async ({
     let beneficiario = atual.commissionUserId;
 
     if (rate === null) {
-      // Primeira vez como venda: fotografa o % e o dono de AGORA.
-      beneficiario = ticket.userId ?? null;
+      // Primeira vez como venda: fotografa o % e QUEM FECHOU. Sem pessoa por
+      // trás (API externa, automação), vale o dono do atendimento.
+      beneficiario = actionUserId ?? ticket.userId ?? null;
       const atendente = beneficiario
         ? await User.findOne({
             where: { id: beneficiario, companyId },

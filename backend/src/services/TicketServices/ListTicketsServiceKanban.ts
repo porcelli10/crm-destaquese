@@ -22,6 +22,11 @@ import TicketOrigin from "../../models/TicketOrigin";
 import resumoDoAnuncio from "../../helpers/resumoDoAnuncio";
 import { pipelinePadrao } from "../PipelineServices/ResolverPipelineService";
 import { recorteDoAtendente } from "../../helpers/recorteDoAtendente";
+import {
+  ehDataCivil,
+  fimDoDia,
+  inicioDoDia
+} from "../../helpers/periodoDoRelatorio";
 
 interface Request {
   searchParam?: string;
@@ -38,6 +43,27 @@ interface Request {
   companyId: number;
   /** Qual funil o quadro está mostrando. Ausente = o padrão da empresa. */
   pipelineId?: number | null;
+  /**
+   * O período do quadro, em dia civil do Brasil (`AAAA-MM-DD`). Uma ponta só
+   * é aceita: "de 01/09 até hoje" é uma pergunta legítima.
+   *
+   * **Ausente = o quadro inteiro, e isso não é preferência.** Um padrão de
+   * "últimos 30 dias" aqui truncaria o quadro de 40 empresas no dia do deploy,
+   * e o lojista leria isso como "meus leads sumiram". Quem quer recortar diz.
+   */
+  dateFrom?: string;
+  dateTo?: string;
+  /**
+   * Qual data o período corta. `"criacao"` (o padrão) é o `Ticket.createdAt`,
+   * a mesma régua dos Relatórios e do Dashboard: quando o lead entrou.
+   *
+   * `"movimentacao"` corta pelo `updatedAt` — "o que se moveu nesta semana".
+   * As duas existem porque nesta base o atendimento é **um por contato por
+   * conexão e REABRE** em vez de nascer de novo: o `createdAt` é a data da
+   * primeira conversa com aquela pessoa, não a da vez em que ela voltou. Ler
+   * só por um dos dois campos responderia metade das perguntas.
+   */
+  campoDeData?: "criacao" | "movimentacao";
 }
 
 interface Response {
@@ -59,7 +85,10 @@ const ListTicketsServiceKanban = async ({
   userId,
   withUnreadMessages,
   companyId,
-  pipelineId
+  pipelineId,
+  dateFrom,
+  dateTo,
+  campoDeData
 }: Request): Promise<Response> => {
   let whereCondition: Filterable["where"] = {
     ...recorteDoAtendente(userId),
@@ -219,25 +248,10 @@ const ListTicketsServiceKanban = async ({
     };
   }
 
-  if (date) {
-    whereCondition = {
-      createdAt: {
-        [Op.between]: [+startOfDay(parseISO(date)), +endOfDay(parseISO(date))]
-      }
-    };
-  }
-
-  if (updatedAt) {
-    whereCondition = {
-      updatedAt: {
-        [Op.between]: [
-          +startOfDay(parseISO(updatedAt)),
-          +endOfDay(parseISO(updatedAt))
-        ]
-      }
-    };
-  }
-
+  // ATENÇÃO: este ramo SUBSTITUI o where inteiro, e não compõe. O quadro nunca
+  // manda `withUnreadMessages` — quem manda é a lista de atendimentos, por
+  // outro serviço —, então ele é caminho morto aqui. É por isso que tudo o que
+  // precisa valer sempre (o período, o funil, a empresa) vem depois dele.
   if (withUnreadMessages === "true") {
     const user = await ShowUserService(userId);
     const userQueueIds = user.queues.map(queue => queue.id);
@@ -288,6 +302,82 @@ const ListTicketsServiceKanban = async ({
       id: {
         [Op.in]: ticketsIntersection
       }
+    };
+  }
+
+  /*
+   * O PERÍODO do quadro.
+   *
+   * Empilha em `Op.and` — nunca substitui o `whereCondition`. Os dois filtros
+   * de um dia logo abaixo faziam isso (`whereCondition = { createdAt: ... }`) e
+   * levavam embora, de uma vez, o recorte do atendente, o `status`, o
+   * `importedHistory` e a guarda do fechado sem mensagem: um atendente com
+   * data escolhida passaria a ver o quadro de todo mundo, e o lixo importado
+   * voltaria. Nenhum caller mandava aqueles dois campos, então o defeito
+   * nunca apareceu — e é assim que ele estrearia.
+   *
+   * **E fica DEPOIS do ramo de "só não lidos"**, que ainda substitui o where
+   * inteiro. À frente dele, o recorte que a pessoa escolheu na tela seria
+   * engolido por um interruptor que o quadro nem tem — e o sintoma seria o
+   * filtro não fazer nada, sem uma linha de log.
+   */
+  const periodo: any[] = [];
+
+  if (ehDataCivil(dateFrom)) {
+    periodo.push({ [Op.gte]: inicioDoDia(dateFrom as string) });
+  }
+  if (ehDataCivil(dateTo)) {
+    periodo.push({ [Op.lte]: fimDoDia(dateTo as string) });
+  }
+
+  if (periodo.length) {
+    // Uma condição por ponta, e não um `Op.between`: com uma ponta só — "de
+    // 01/09 até hoje" — o `between` exigiria inventar a outra.
+    const coluna = campoDeData === "movimentacao" ? "updatedAt" : "createdAt";
+
+    whereCondition = {
+      ...whereCondition,
+      [Op.and]: [
+        ...((whereCondition as any)[Op.and] || []),
+        ...periodo.map(condicao => ({ [coluna]: condicao }))
+      ]
+    };
+  }
+
+  // Um DIA só, no formato antigo (`date` / `updatedAt`). Nenhuma tela manda
+  // isto hoje; quem recorta é o período acima. Ficam compondo pela mesma razão
+  // que o bloco de cima explica.
+  if (date) {
+    whereCondition = {
+      ...whereCondition,
+      [Op.and]: [
+        ...((whereCondition as any)[Op.and] || []),
+        {
+          createdAt: {
+            [Op.between]: [
+              +startOfDay(parseISO(date)),
+              +endOfDay(parseISO(date))
+            ]
+          }
+        }
+      ]
+    };
+  }
+
+  if (updatedAt) {
+    whereCondition = {
+      ...whereCondition,
+      [Op.and]: [
+        ...((whereCondition as any)[Op.and] || []),
+        {
+          updatedAt: {
+            [Op.between]: [
+              +startOfDay(parseISO(updatedAt)),
+              +endOfDay(parseISO(updatedAt))
+            ]
+          }
+        }
+      ]
     };
   }
 

@@ -290,9 +290,11 @@ const SellersReport = () => {
       <Paper className={classes.mainPaper} variant="outlined">
         {dados && !dados.colunaDeFechamentoConfigurada && (
           <div className={classes.aviso}>
-            Nenhum funil desta empresa tem <b>coluna de fechamento</b> configurada
-            (Kanban › configurações do pipeline). Sem ela, vendas e "moveu p/ fechado"
-            ficam zerados.
+            Nenhum funil desta empresa tem <b>coluna de fechamento</b> configurada.
+            Sem ela, vendas e "moveu p/ fechado" ficam zerados — venda é o card
+            com valor que entra nessa coluna. Escolha a coluna em{" "}
+            <b>Kanban › ícone de configurações (ao lado da busca) › Coluna de
+            fechamento</b>, ou em <b>Kanban › Funis</b>.
           </div>
         )}
 
@@ -379,8 +381,10 @@ const SellersReport = () => {
         {dados?.semVendedor?.vendas > 0 && (
           <Typography className={classes.nota}>
             Mais {formatBRL(dados.semVendedor.valor)} em {dados.semVendedor.vendas} venda
-            {dados.semVendedor.vendas === 1 ? "" : "s"} sem vendedor (atendimento sem responsável) —
-            fora das linhas acima.
+            {dados.semVendedor.vendas === 1 ? "" : "s"} <b>sem vendedor</b> — fora das linhas
+            acima. A venda é creditada a quem moveu o card para a coluna de fechamento;
+            fica sem vendedor a que foi fechada pela API, por uma automação, ou antes de
+            25/09/2026 pelo lançamento do valor (naquele caminho o autor não era gravado).
           </Typography>
         )}
         <Typography className={classes.nota}>

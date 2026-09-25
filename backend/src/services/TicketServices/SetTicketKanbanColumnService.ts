@@ -231,7 +231,7 @@ const SetTicketKanbanColumnService = async ({
   // A comissão da venda: entrou na coluna de fechamento com valor, congela o
   // % e o beneficiário; saiu dela, limpa. ANTES do emit, para o card já ir
   // com a comissão para a tela. O serviço nunca lança.
-  await RegistrarComissaoDaVendaService({ ticketId, companyId });
+  await RegistrarComissaoDaVendaService({ ticketId, companyId, actionUserId });
 
   // Atualiza Kanban e lista de atendimentos em tempo real.
   await EmitTicketUpdate(ticketId, companyId);
