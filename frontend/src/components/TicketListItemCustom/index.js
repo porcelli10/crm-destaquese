@@ -330,25 +330,20 @@ const useStyles = makeStyles((theme) => ({
             await api.put(`/tickets/${id}`, {
                 status: "open",
                 userId: user?.id,
+                // A saudação configurada pela empresa ("meu nome é X e vou
+                // prosseguir com seu atendimento"). Quem decide se ela sai, e
+                // com que texto, é o SERVIDOR — aqui só se diz que isto é uma
+                // pessoa clicando em Aceitar, que é o que o aceite pelo
+                // celular e o rateio automático não são.
+                //
+                // Até 2026-09-25 esta função montava a frase à mão, em
+                // português cravado no bundle, e lia `GET /settings` inteiro a
+                // cada clique para descobrir se podia mandar. Os outros dois
+                // botões Aceitar não faziam nada disso, e a chave estava
+                // `disabled` nas 57 empresas — ou seja, o recurso existia e
+                // não alcançava ninguém.
+                enviarSaudacao: true,
             });
-            
-            let settingIndex;
-
-            try {
-                const { data } = await api.get("/settings/");
-                
-                settingIndex = data.filter((s) => s.key === "sendGreetingAccepted");
-                
-            } catch (err) {
-                toastError(err);
-                   
-            }
-            
-            if (settingIndex[0].value === "enabled" && !ticket.isGroup) {
-                handleSendMessage(ticket.id);
-                
-            }
-
         } catch (err) {
             setLoading(false);
             
@@ -369,23 +364,7 @@ const useStyles = makeStyles((theme) => ({
         setCurrentTicket({ ...ticket, status: "open", code: "#open" });
     };
 	
-	    const handleSendMessage = async (id) => {
-        
-        const msg = `{{ms}} *{{name}}*, meu nome é *${user?.name}* e agora vou prosseguir com seu atendimento!`;
-        const message = {
-            read: 1,
-            fromMe: true,
-            mediaUrl: "",
-            body: `*Mensagem Automática:*\n${msg.trim()}`,
-        };
-        try {
-            await api.post(`/messages/${id}`, message);
-        } catch (err) {
-            toastError(err);
-            
-        }
-    };
-	{/*CÓDIGO NOVO SAUDAÇÃO*/}
+
 
   const handleSelectTicket = (ticket) => {
     const code = uuidv4();

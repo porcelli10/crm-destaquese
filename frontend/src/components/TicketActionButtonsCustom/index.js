@@ -69,6 +69,11 @@ const TicketActionButtonsCustom = ({ ticket }) => {
 				useIntegration: status === "closed" ? false : ticket.useIntegration,
 				promptId: status === "closed" ? false : ticket.promptId,
 				integrationId: status === "closed" ? false : ticket.integrationId,
+				// A saudação configurada só faz sentido ACEITANDO, e o servidor
+				// já a limita à transição pending -> open: reabrir um
+				// atendimento encerrado passa por aqui com status "open" e não
+				// é uma apresentação — o cliente já conhece quem o atendeu.
+				...(status === "open" ? { enviarSaudacao: true } : {}),
 				...(motivo || {})
 			});
 

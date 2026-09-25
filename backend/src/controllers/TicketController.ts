@@ -742,11 +742,20 @@ export const update = async (
   const ticketData: TicketData = req.body;
   const { companyId, id} = req.user;
 
+  /*
+   * `enviarSaudacao` é opção DA REQUISIÇÃO, não campo do atendimento — por
+   * isso sai do corpo aqui e viaja ao lado do `actionUserId`, em vez de entrar
+   * no `ticketData` (que é despejado no `ticket.update`). Só os três botões
+   * Aceitar do painel a mandam; ver a bandeira no `UpdateTicketService`.
+   */
+  const { enviarSaudacao } = req.body as { enviarSaudacao?: boolean };
+
   const { ticket } = await UpdateTicketService({
     ticketData,
     ticketId,
     companyId,
-    actionUserId: id
+    actionUserId: id,
+    saudacaoAoAceitar: enviarSaudacao === true
   });
 
 

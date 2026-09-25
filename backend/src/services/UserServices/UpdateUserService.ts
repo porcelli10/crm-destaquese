@@ -5,6 +5,11 @@ import ShowUserService from "./ShowUserService";
 import Company from "../../models/Company";
 import User from "../../models/User";
 import { percentualAceitavel, percentualValido } from "../../helpers/comissaoDaVenda";
+import {
+  LIMITE_DE_CARACTERES,
+  saudacaoAceitavel,
+  saudacaoValida
+} from "../../helpers/saudacaoAoAceitar";
 
 interface UserData {
   email?: string;
@@ -17,6 +22,8 @@ interface UserData {
   allTicket?: string;
   /** % de comissão sobre vendas; vazio/nulo = usa o padrão da empresa */
   commissionRate?: number | string | null;
+  /** saudação própria ao aceitar; vazio/nulo = usa o texto padrão da empresa */
+  acceptGreeting?: string | null;
 }
 
 interface Request {
@@ -33,6 +40,7 @@ interface Response {
   profile: string;
   profilePicUrl?: string | null;
   commissionRate?: number | null;
+  acceptGreeting?: string | null;
 }
 
 const UpdateUserService = async ({
@@ -71,7 +79,8 @@ const UpdateUserService = async ({
     queueIds = [],
     whatsappId,
     allTicket,
-    commissionRate
+    commissionRate,
+    acceptGreeting
   } = userData;
 
   try {
@@ -87,6 +96,17 @@ const UpdateUserService = async ({
     throw new AppError("A comissão deve ser um percentual entre 0 e 100.", 400);
   }
 
+  // Texto grande demais é recusado com o motivo; em branco volta a "usa o
+  // padrão da empresa". `undefined` não mexe no gravado, pela mesma razão do
+  // percentual acima: a tela de Perfil e o seletor de foto salvam por aqui e
+  // não conhecem o campo.
+  if (!saudacaoAceitavel(acceptGreeting)) {
+    throw new AppError(
+      `A saudação ao aceitar deve ter no máximo ${LIMITE_DE_CARACTERES} caracteres.`,
+      400
+    );
+  }
+
   await user.update({
     email,
     password,
@@ -96,7 +116,10 @@ const UpdateUserService = async ({
 	allTicket,
     ...(commissionRate === undefined
       ? {}
-      : { commissionRate: percentualValido(commissionRate) })
+      : { commissionRate: percentualValido(commissionRate) }),
+    ...(acceptGreeting === undefined
+      ? {}
+      : { acceptGreeting: saudacaoValida(acceptGreeting) })
   });
 
   await user.$set("queues", queueIds);
@@ -117,7 +140,8 @@ const UpdateUserService = async ({
     // SUBSTITUI a linha inteira: sem o campo, salvar qualquer edição faria a
     // foto sumir da tabela de quem estivesse com ela aberta.
     profilePicUrl: user.profilePicUrl,
-    commissionRate: user.commissionRate
+    commissionRate: user.commissionRate,
+    acceptGreeting: user.acceptGreeting
   };
 
   return serializedUser;

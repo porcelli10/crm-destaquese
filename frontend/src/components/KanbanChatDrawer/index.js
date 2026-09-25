@@ -183,7 +183,10 @@ const KanbanChatDrawer = ({ open, ticketId, onClose, onTicketChanged }) => {
     try {
       await api.put(`/tickets/${ticket.id}`, {
         status: "open",
-        userId: user?.id
+        userId: user?.id,
+        // Terceiro botão Aceitar do painel — o mesmo pedido de saudação dos
+        // outros dois. Quem decide o texto e se ela sai é o servidor.
+        enviarSaudacao: true
       });
       toast.success("Atendimento aceito. Agora você pode responder.");
       await buscar();

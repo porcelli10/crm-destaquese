@@ -111,7 +111,9 @@ const UserModal = ({ open, onClose, userId }) => {
 		allTicket: "desabled",
 		// "" = usa o % padrão da empresa. O campo é controlado, e um null vindo
 		// do servidor faria o React reclamar de input sem valor.
-		commissionRate: ""
+		commissionRate: "",
+		// Idem: "" = usa o texto padrão da empresa.
+		acceptGreeting: ""
 	};
 
 	const { user: loggedInUser } = useContext(AuthContext);
@@ -132,7 +134,8 @@ const UserModal = ({ open, onClose, userId }) => {
 					return {
 						...prevState,
 						...data,
-						commissionRate: data.commissionRate === null || data.commissionRate === undefined ? "" : String(data.commissionRate)
+						commissionRate: data.commissionRate === null || data.commissionRate === undefined ? "" : String(data.commissionRate),
+						acceptGreeting: data.acceptGreeting || ""
 					};
 				});
 				const userQueueIds = data.queues?.map(queue => queue.id);
@@ -451,6 +454,25 @@ const UserModal = ({ open, onClose, userId }) => {
 												fullWidth
 												inputProps={{ min: 0, max: 100, step: "0.01" }}
 												helperText="Em branco usa o % padrão da empresa. Vale só para vendas fechadas daqui em diante."
+												className={classes.maxWidth}
+											/>
+											{/* A apresentação deste atendente ao aceitar um atendimento.
+											    Em branco usa o texto padrão da empresa (Configurações ›
+											    Opções › SAUDAÇÃO AO ACEITAR); preenchido, vence o padrão.
+											    Fica no bloco de admin porque o PUT /users/:id já exige
+											    admin — o atendente comum não salva o próprio cadastro. */}
+											<Field
+												as={TextField}
+												label="Saudação ao aceitar"
+												name="acceptGreeting"
+												multiline
+												minRows={2}
+												variant="outlined"
+												margin="dense"
+												fullWidth
+												inputProps={{ maxLength: 500 }}
+												placeholder="{{ms}} {{firstName}}! Meu nome é {{primeiroNomeAtendente}} e vou prosseguir com seu atendimento."
+												helperText="Em branco usa o texto padrão da empresa. Variáveis: {{ms}}, {{firstName}}, {{name}}, {{atendente}}, {{primeiroNomeAtendente}}."
 												className={classes.maxWidth}
 											/>
 										</div>

@@ -3160,6 +3160,163 @@ foi tocado.
 
 ---
 
+## A saudação do atendente ao aceitar (2026-09-25)
+
+Clicar em **Aceitar** manda ao cliente a apresentação de quem assumiu — "Bom
+dia Maria! Meu nome é Hellen e vou prosseguir com seu atendimento". Ligável por
+empresa em Configurações › Opções › **SAUDAÇÃO AO ACEITAR**, com um texto
+padrão, e um campo **Saudação ao aceitar** no cadastro do usuário para quem
+quiser o próprio.
+
+- Regras puras: `helpers/saudacaoAoAceitar.ts`.
+- Envio: `TicketServices/EnviarSaudacaoAoAceitarService.ts`, chamado pelo
+  `UpdateTicketService` no mesmo `if` do webhook do agente e da linha do tempo.
+- Chaves: `Settings.sendGreetingAccepted` (o interruptor, **que já existia**) e
+  `Settings.greetingAcceptedMessage` (o texto). Coluna `Users.acceptGreeting`.
+
+### Metade disso já existia, e era pior do que não existir
+
+O atendechat trazia a saudação com o texto **cravado no bundle**, em português,
+dentro do `handleAcepptTicket` de `TicketListItemCustom` — ou seja, **um dos
+três botões Aceitar**. Ele ainda lia `GET /settings` INTEIRO a cada clique para
+descobrir se podia mandar, e `settingIndex[0].value` estourava na empresa que
+não tivesse a chave.
+
+Medido em 2026-09-25: **57 das 59 empresas têm a chave, todas `disabled`**, e
+**nenhuma tela mostra esse interruptor** — a chave de tradução
+(`sendGreetingAccepted.title`) existe nos três idiomas e nenhum componente a
+usa. O recurso era inalcançável.
+
+### A dor estava medida, e o formato dela desenhou o recurso
+
+Quatro empresas mantêm a saudação como **resposta rápida digitada à mão** —
+**516 mensagens** já enviadas assim:
+
+| empresa | atalhos | envios |
+|---|---|---|
+| Dionisio - DicaCell | `BD HELLEN`, `BT HELLEN`, `BD BIA`, `BT BIA` | **435** |
+| Wellington - AssisTech | — | 78 |
+| Renan - Rc Tech | `a02` (Gabriel), `a11` (Adriana), `apr` | — |
+| Richardson - Ritech | `SAUDAÇÃO KARINE`, `saudação` (Evillyn) | — |
+
+Repare no que os atalhos dizem: o texto varia **por atendente** e **por
+turno**. O turno o `{{ms}}` do Mustache já resolve sozinho; a pessoa é o que a
+precedência resolve. Volume de aceites pelo painel em 30 dias, para calibrar:
+IBTECH 3.080 · Loja Conectados 1.001 · RC Tech 779 · Ritech 676.
+
+### O texto do ATENDENTE vence o da empresa
+
+Mesma forma de `Users.commissionRate` sobre `Settings.salesCommissionRate`: o
+padrão é o que dá saudação à loja inteira sem ninguém configurar nada, e a
+sobrescrita atende quem quer texto próprio — que na base medida é quase todo
+mundo que já usava resposta rápida.
+
+**Texto em branco no atendente NÃO é "não mandar nada"**, é "não configurei", e
+cai no padrão. Um campo vazio lido como proibição seria impossível de
+adivinhar, e o caso comum é o atendente que nunca abriu o próprio cadastro.
+
+### `{{atendente}}` não existia, e foi por isso que o texto era cravado
+
+O `helpers/Mustache` conhecia `{{ms}}`, `{{firstName}}`, `{{name}}`,
+`{{protocol}}` e `{{hora}}` — todos sobre o CONTATO. O nome de quem responde
+não é propriedade do contato, e era por isso que a versão herdada interpolava
+o nome do usuário dentro do JavaScript, o que torna o texto impossível de
+configurar. Ele ganhou um terceiro parâmetro opcional (`extras`), sem mexer na
+assinatura dos quinze chamadores que só passam o contato.
+
+São **dois** nomes, e não um: a RC Tech assina "Gabriel Santos" e a DicaCell
+assina "Hellen". `{{atendente}}` e `{{primeiroNomeAtendente}}`. Sem atendente
+os dois ficam vazios, nunca com um rótulo inventado — a frase perde o nome e
+continua fazendo sentido, enquanto um "(atendente)" no meio lê como defeito.
+
+### A bandeira é opt-in EXPLÍCITO, e não uma dedução
+
+`saudacaoAoAceitar` no `UpdateTicketService`, mandada só pelos três botões
+Aceitar do painel (`enviarSaudacao: true` no corpo do `PUT /tickets/:id`).
+
+O mesmo ramo `pending -> open` é alcançado por caminhos em que a apresentação
+seria errada:
+
+| caminho | por que NÃO manda |
+|---|---|
+| `AcceptTicketFromPhoneReply` | o atendente já respondeu pelo aparelho; a saudação chegaria DEPOIS da resposta dele |
+| `AssumirTicketAoResponderService` | idem, pelo painel |
+| `AssumirTicketAoEnviarTemplateService` | acabou de disparar um template para o mesmo cliente |
+| `DistribuirAtendimentoService` | o rateio dá dono na 1ª mensagem, sem nenhum humano ter entrado |
+| automação "Vincular Responsável" | ninguém clicou em nada |
+
+Com dedução (por `actionUserId` ou `actionOrigin`), cada caminho novo que
+abrisse um atendimento nasceria mandando mensagem ao cliente sem ninguém ter
+pedido — e quando alguém nota, ela já chegou. Mesma forma do
+`paraFilaDeSuporte` e do `naoPausarAgente`. **Bundle antigo não manda a
+bandeira e simplesmente não vê a saudação**, que é o lado certo para degradar.
+
+### `AUTOR_SISTEMA`, e o que isso custa
+
+A mensagem leva o nome da pessoa, mas ela não a escreveu: saiu de uma
+configuração. O selo da conversa escreve "Envio automático do sistema", a mesma
+família do aviso de O.S. e do encerramento por inatividade.
+
+Creditá-la ao atendente (`origin: "user"`) teria um custo que não é de
+vocabulário: o relatório **celular × CRM** conta as respostas humanas por
+`origin`, e cada aceite viraria uma "resposta pelo CRM" — o indicador de adoção
+do painel subiria sozinho a cada clique.
+
+> **O que isso NÃO evita, e vale saber antes de ligar:** o "Tempo até a 1ª
+> resposta" (`messageTimes`, no Dashboard e nos Relatórios) conta a primeira
+> mensagem `fromMe` seja qual for a origem. Com a saudação ligada, ele passa a
+> medir o tempo até o ACEITE. Nas quatro empresas que já mandavam a saudação
+> por resposta rápida isso já acontece hoje; nas outras, a mediana cai no dia
+> em que o interruptor for ligado.
+
+### Detalhes que não são preferência
+
+- **Nasce DESLIGADA, e ausente = desligado.** As 57 linhas existentes já estão
+  em `disabled`, e as **2 empresas sem a chave** — a DicaCell é uma delas,
+  justamente a que mais usa a saudação à mão — ficam de fora por esta regra e
+  não por sorte. Isto manda mensagem para o cliente da loja: ligar em 59
+  empresas por efeito de um deploy é a surpresa cara que este projeto evita.
+- **Só a transição `pending -> open`.** Reabrir um atendimento encerrado passa
+  pelo mesmo `status: "open"` e pela mesma bandeira; sem esta guarda, o cliente
+  que volta a escrever meses depois receberia de novo a apresentação de alguém
+  que ele já conhece.
+- **A janela de 24h é conferida ANTES**, e só no canal que tem janela. Aceitar
+  quase sempre acontece logo depois de o cliente escrever, mas um pendente
+  parado há três dias é texto livre recusado — e a recusa chegaria como erro no
+  meio de um aceite que deu certo.
+- **Sem atendente não manda**: a frase inteira é sobre quem assumiu.
+- **O `companyId` entra na BUSCA do usuário**, não numa conferência depois — o
+  nome dele vai DENTRO de uma mensagem para o cliente desta loja.
+- **NUNCA lança, e a garantia mora no serviço.** Ele é disparado **sem
+  `await`** (esperar a volta da Meta poria o botão Aceitar para pensar), e no
+  Node uma promessa solta que rejeita derruba o processo — a mesma armadilha já
+  anotada no `retomarAgenteAoSairDaColuna`.
+- **Ligado e sem texto é um estado legítimo** (a empresa pode ter posto a
+  saudação no cadastro de cada atendente) **e silencioso**. A tela avisa em
+  laranja em vez de recusar, senão o admin ligaria o interruptor, não veria
+  mensagem nenhuma e procuraria defeito no envio.
+- **`Users.acceptGreeting` é TEXT.** A saudação real da DicaCell tem emoji,
+  negrito e três linhas; um `VARCHAR(255)` viraria 500 na cara de quem acabou
+  de digitar, como já aconteceu com `TicketNotes.note`.
+- **O campo do usuário fica no bloco de admin** porque o `PUT /users/:id` já
+  exige admin — o atendente comum não salva o próprio cadastro. Na RC Tech são
+  3 `user` e 3 `admin`, então lá é o admin quem monta a saudação de cada um.
+- Grupo não recebe: não há a quem se apresentar, e a Cloud API não fala com
+  grupo.
+
+Schema provado contra a produção em transação revertida antes do deploy: a
+coluna criada com os **192 usuários** nascendo sem saudação, o texto com emoji
+e quebra de linha lido de volta inteiro, a consulta real das duas chaves (que
+devolveu **zero linhas** na DicaCell — é ela que não tem a chave) e a gravação
+do texto padrão pela tela.
+
+36 testes em `helpers/__tests__/saudacaoAoAceitar.spec.ts` (22),
+`TicketServices/__tests__/EnviarSaudacaoAoAceitarService.spec.ts` (14, nos
+quais o mais importante é o do caminho que NÃO manda) e 7 em
+`UpdateTicketService.saudacao.spec.ts`.
+
+---
+
 ## Marcar o atendimento como não lido (2026-08-21)
 
 Item **"Marcar como não lida"** no menu ⋮ da conversa. O atendimento volta para

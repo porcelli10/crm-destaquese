@@ -20,6 +20,7 @@ import RemoverEtiquetaDeSuporteService from "./RemoverEtiquetaDeSuporteService";
 import ResolverMotivoDeFinalizacaoService from "../TicketCloseReasonServices/ResolverMotivoDeFinalizacaoService";
 import RegistrarEventoDoTicketService from "../TicketEventServices/RegistrarEventoDoTicketService";
 import NotificarAtribuicaoService from "./NotificarAtribuicaoService";
+import EnviarSaudacaoAoAceitarService from "./EnviarSaudacaoAoAceitarService";
 import ShowUserService from "../UserServices/ShowUserService"; //NOVO PLW DESIGN//
 import { isNil } from "lodash";
 import Whatsapp from "../../models/Whatsapp";
@@ -117,6 +118,31 @@ interface Request {
    * da EMPRESA é conferido dentro do serviço, junto do dado.
    */
   avisoDeAtribuicao?: { ativo?: boolean; automacao?: string | null };
+  /*
+   * Uma PESSOA clicou em Aceitar, e a saudação configurada deve sair.
+   *
+   * É opt-in explícito, e não uma dedução a partir de `actionUserId` ou de
+   * `actionOrigin`, porque este mesmo ramo (`pending -> open`) é alcançado por
+   * caminhos em que a apresentação seria errada ou constrangedora:
+   *
+   * | caminho | por que NÃO manda |
+   * |---|---|
+   * | `AcceptTicketFromPhoneReply` | o atendente já respondeu pelo aparelho; a saudação chegaria DEPOIS da resposta |
+   * | `AssumirTicketAoResponderService` | idem, pelo painel — a pessoa acabou de escrever |
+   * | `AssumirTicketAoEnviarTemplateService` | acabou de disparar um template para o mesmo cliente |
+   * | `DistribuirAtendimentoService` | o rateio dá dono na 1ª mensagem, sem nenhum humano ter entrado |
+   * | automação "Vincular Responsável" | ninguém clicou em nada |
+   *
+   * Com dedução, cada caminho novo que abrisse um atendimento nasceria
+   * mandando mensagem ao cliente sem ninguém ter pedido; com opt-in, nasce
+   * mudo e quem quiser a saudação a pede. Os três botões Aceitar do painel
+   * mandam; o resto não. Mesma forma do `paraFilaDeSuporte` e do
+   * `naoPausarAgente` acima.
+   *
+   * Um bundle antigo não manda a bandeira e simplesmente não vê a saudação —
+   * que é o lado certo para degradar.
+   */
+  saudacaoAoAceitar?: boolean;
 }
 
 interface Response {
@@ -133,7 +159,8 @@ const UpdateTicketService = async ({
   actionOrigin = null,
   paraFilaDeSuporte = false,
   naoPausarAgente = false,
-  avisoDeAtribuicao
+  avisoDeAtribuicao,
+  saudacaoAoAceitar = false
 }: Request): Promise<Response> => {
   /*
    * O motivo de finalização é resolvido AQUI, FORA do `try` — e isso é o ponto.
@@ -489,6 +516,27 @@ const UpdateTicketService = async ({
         userId: Number(actionUserId) || ticket.userId || null,
         payload: { userName: ticket.user?.name ?? null, via: actionOrigin }
       });
+
+      /*
+       * A apresentação do atendente ao cliente ("meu nome é Hellen e vou
+       * prosseguir com seu atendimento").
+       *
+       * Só quando quem chamou PEDIU — ver a bandeira `saudacaoAoAceitar` lá em
+       * cima, e a tabela de caminhos que não a mandam.
+       *
+       * **Sem `await`, de propósito.** A resposta do `PUT /tickets/:id` é o
+       * que destrava a tela de quem clicou; esperar a volta da Meta poria o
+       * botão Aceitar para pensar. O balão aparece pelo socket, como qualquer
+       * mensagem. O serviço NUNCA rejeita (a garantia mora dentro dele), então
+       * não há promessa solta capaz de derrubar o processo.
+       */
+      if (saudacaoAoAceitar) {
+        EnviarSaudacaoAoAceitarService({
+          ticket,
+          companyId,
+          userId: Number(actionUserId) || ticket.userId || null
+        });
+      }
     } else if (
       status !== "closed" &&
       ticket.userId &&

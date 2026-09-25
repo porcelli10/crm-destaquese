@@ -43,6 +43,13 @@ class User extends Model<User> {
   @Column(DataType.DECIMAL(5, 2))
   commissionRate: number | null;
 
+  /**
+   * A saudação que sai quando ESTE atendente aceita um atendimento; nulo ou
+   * vazio = usa o texto padrão da empresa. Ver `helpers/saudacaoAoAceitar`.
+   */
+  @Column(DataType.TEXT)
+  acceptGreeting: string | null;
+
   @Column(DataType.VIRTUAL)
   password: string;
 

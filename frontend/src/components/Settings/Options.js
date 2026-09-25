@@ -18,6 +18,14 @@ import DistribuicaoAutomatica from "./DistribuicaoAutomatica";
 import NtfyIntegrationCard from "./NtfyIntegrationCard";
 
 //import 'react-toastify/dist/ReactToastify.css';
+
+/*
+ * O mesmo número de `backend/helpers/saudacaoAoAceitar`. Os dois lados não
+ * podem se importar (builds separados) e o limite é de PRODUTO, não da Meta —
+ * que só recusa acima de 4.096. Quem grava de verdade é o servidor; aqui ele
+ * existe para a pessoa ver o motivo antes de salvar.
+ */
+const LIMITE_DA_SAUDACAO = 500;
  
 const useStyles = makeStyles((theme) => ({
   container: {
@@ -118,6 +126,19 @@ export default function Options(props) {
   const [loadingComissaoPadrao, setLoadingComissaoPadrao] = useState(false);
   const [erroComissaoPadrao, setErroComissaoPadrao] = useState("");
   /*
+   * A saudação que sai quando uma pessoa clica em Aceitar.
+   *
+   * Nasce DESLIGADA, e é o valor que as 57 empresas já têm gravado: isto manda
+   * mensagem para o cliente da loja, e ligar em toda parte por efeito de um
+   * deploy é a surpresa cara que este projeto evita. O texto é o padrão da
+   * empresa — quem quiser o próprio escreve no cadastro em Usuários.
+   */
+  const [saudacaoAceitar, setSaudacaoAceitar] = useState("disabled");
+  const [loadingSaudacaoAceitar, setLoadingSaudacaoAceitar] = useState(false);
+  const [saudacaoTexto, setSaudacaoTexto] = useState("");
+  const [loadingSaudacaoTexto, setLoadingSaudacaoTexto] = useState(false);
+  const [erroSaudacaoTexto, setErroSaudacaoTexto] = useState("");
+  /*
    * Atendimento com VENDEDOR atribuído fica como está, com o agente pausado.
    * Ausente = desligado, senão um deploy mudaria o que o job já faz nas
    * empresas que o ligaram.
@@ -175,6 +196,18 @@ export default function Options(props) {
       const osAgendar = settings.find((s) => s.key === "serviceOrderOnSchedule");
       if (osAgendar) {
         setOsAoAgendar(osAgendar.value);
+      }
+
+      const saudacao = settings.find((s) => s.key === "sendGreetingAccepted");
+      if (saudacao) {
+        setSaudacaoAceitar(saudacao.value);
+      }
+
+      const saudacaoMsg = settings.find(
+        (s) => s.key === "greetingAcceptedMessage"
+      );
+      if (saudacaoMsg && saudacaoMsg.value) {
+        setSaudacaoTexto(saudacaoMsg.value);
       }
 
       const comissao = settings.find((s) => s.key === "salesCommissionRate");
@@ -321,6 +354,37 @@ export default function Options(props) {
     setLoadingOsAoAgendar(false);
   }
 
+  async function handleChangeSaudacaoAceitar(value) {
+    setSaudacaoAceitar(value);
+    setLoadingSaudacaoAceitar(true);
+    await update({ key: "sendGreetingAccepted", value });
+    toast.success(i18n.t("settings.options.toasts.success"));
+    setLoadingSaudacaoAceitar(false);
+  }
+
+  /*
+   * O PUT de Settings é genérico e não valida nada — quem recusa o texto
+   * grande demais é esta tela, e quem trata lixo ao LER é
+   * `helpers/saudacaoAoAceitar` no servidor. Mesma divisão do % de comissão
+   * logo abaixo.
+   */
+  async function handleChangeSaudacaoTexto() {
+    const texto = String(saudacaoTexto || "");
+
+    if (texto.trim().length > LIMITE_DA_SAUDACAO) {
+      setErroSaudacaoTexto(
+        `A saudação deve ter no máximo ${LIMITE_DA_SAUDACAO} caracteres.`
+      );
+      return;
+    }
+
+    setErroSaudacaoTexto("");
+    setLoadingSaudacaoTexto(true);
+    await update({ key: "greetingAcceptedMessage", value: texto.trim() });
+    toast.success(i18n.t("settings.options.toasts.success"));
+    setLoadingSaudacaoTexto(false);
+  }
+
   async function handleChangeComissaoPadrao() {
     const bruto = String(comissaoPadrao).trim().replace(",", ".");
     const pct = bruto === "" ? null : Number(bruto);
@@ -407,6 +471,74 @@ export default function Options(props) {
                   ? i18n.t("settings.options.updating")
                   : "Vale para o atendente sem % próprio no cadastro (Usuários). A venda fecha quando o card entra na coluna de fechamento com valor; o % é congelado nesse instante.")}
             </FormHelperText>
+          </FormControl>
+        </Grid>
+      </Grid>
+
+      {/*-----------------SAUDAÇÃO AO ACEITAR-----------------*/}
+      <Grid spacing={3} container style={{ marginBottom: 10 }}>
+        <Tabs
+          indicatorColor="primary"
+          textColor="primary"
+          scrollButtons="on"
+          variant="scrollable"
+          className={classes.tab}
+        >
+          <Tab label="SAUDAÇÃO AO ACEITAR" />
+        </Tabs>
+        <Grid xs={12} sm={6} md={4} item>
+          <FormControl className={classes.selectContainer}>
+            <InputLabel id="saudacao-aceitar-label">
+              Enviar saudação ao aceitar
+            </InputLabel>
+            <Select
+              labelId="saudacao-aceitar-label"
+              value={saudacaoAceitar}
+              onChange={(e) => handleChangeSaudacaoAceitar(e.target.value)}
+            >
+              <MenuItem value={"enabled"}>Ligado</MenuItem>
+              <MenuItem value={"disabled"}>Desligado</MenuItem>
+            </Select>
+            <FormHelperText>
+              {loadingSaudacaoAceitar
+                ? i18n.t("settings.options.updating")
+                : "Quando o atendente clica em Aceitar, o cliente recebe a apresentação dele. Não vale para o aceite pelo celular nem para a distribuição automática — ali ninguém clicou. Fora da janela de 24h a mensagem não sai, e o aceite acontece do mesmo jeito."}
+            </FormHelperText>
+          </FormControl>
+        </Grid>
+        <Grid xs={12} sm={12} md={8} item>
+          <FormControl className={classes.selectContainer}>
+            <TextField
+              id="saudacao-texto"
+              label="Texto padrão da saudação"
+              multiline
+              minRows={3}
+              value={saudacaoTexto}
+              error={!!erroSaudacaoTexto}
+              onChange={(e) => {
+                setSaudacaoTexto(e.target.value);
+                setErroSaudacaoTexto("");
+              }}
+              onBlur={handleChangeSaudacaoTexto}
+              placeholder="{{ms}} {{firstName}}! Meu nome é {{atendente}} e vou prosseguir com seu atendimento."
+            />
+            <FormHelperText error={!!erroSaudacaoTexto}>
+              {erroSaudacaoTexto ||
+                (loadingSaudacaoTexto
+                  ? i18n.t("settings.options.updating")
+                  : "Variáveis: {{ms}} (Bom dia/Boa tarde/Boa noite), {{firstName}} e {{name}} (o cliente), {{atendente}} e {{primeiroNomeAtendente}} (quem aceitou). Quem quiser um texto próprio escreve no cadastro dele, em Usuários — o do atendente vence este.")}
+            </FormHelperText>
+            {/* Ligado e em branco é um estado que NÃO dá erro e não manda
+                nada. Ele é legítimo — a empresa pode ter posto a saudação no
+                cadastro de cada atendente —, e por isso a tela avisa em vez de
+                recusar. Sem esta linha, o admin ligaria o interruptor, não
+                veria mensagem nenhuma sair e procuraria defeito no envio. */}
+            {saudacaoAceitar === "enabled" && !String(saudacaoTexto).trim() && (
+              <FormHelperText style={{ color: "#B26A00" }}>
+                Sem texto padrão, só os atendentes que tiverem saudação própria
+                no cadastro (Usuários) vão mandar alguma coisa.
+              </FormHelperText>
+            )}
           </FormControl>
         </Grid>
       </Grid>
