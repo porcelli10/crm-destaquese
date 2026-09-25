@@ -41,6 +41,13 @@ interface Origem {
   coluna?: string | null;
   /** Quem moveu o card, quando foi uma pessoa. Não é avisada do próprio clique. */
   actionUserId?: number | null;
+  /**
+   * O prazo estourado, por extenso ("2 horas"), quando quem disparou foi o
+   * gatilho de TEMPO. É o que faz o alerta dizer "está há 2 horas em
+   * Orçamento" em vez de só "card parado" — e vem de quem mediu, porque só
+   * ele sabe qual prazo venceu.
+   */
+  prazo?: string | null;
 }
 
 /**
@@ -394,7 +401,13 @@ const ExecuteAutomationActionsService = async (
             mensagem: a.body ?? null,
             coluna: origem.coluna ?? null,
             automacao: origem.automacao ?? null,
-            actionUserId: origem.actionUserId ?? null
+            actionUserId: origem.actionUserId ?? null,
+            // "No meio da tela": o alerta vira um diálogo que exige fechar,
+            // em vez da faixa que sai sozinha. É escolha de QUEM CONFIGURA a
+            // ação, não do gatilho — um aviso de entrada na coluna pode ser
+            // tão urgente quanto um SLA estourado, e o contrário também.
+            central: a.central === true,
+            prazo: origem.prazo ?? null
           });
           break;
         }

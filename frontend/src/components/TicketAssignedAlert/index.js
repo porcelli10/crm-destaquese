@@ -6,6 +6,9 @@ import Button from "@material-ui/core/Button";
 import IconButton from "@material-ui/core/IconButton";
 import Snackbar from "@material-ui/core/Snackbar";
 import SnackbarContent from "@material-ui/core/SnackbarContent";
+import Dialog from "@material-ui/core/Dialog";
+import DialogActions from "@material-ui/core/DialogActions";
+import DialogContent from "@material-ui/core/DialogContent";
 import Typography from "@material-ui/core/Typography";
 import { makeStyles } from "@material-ui/core/styles";
 
@@ -36,13 +39,23 @@ import { SocketContext } from "../../context/Socket/SocketContext";
  * escolhido — filtrar na tela entregaria o nome do contato ao navegador de
  * quem não é destinatário.
  *
- * ## Por que uma faixa, e não um diálogo
+ * ## Faixa por padrão, diálogo quando a automação pede
  *
  * Quem recebe um atendimento quase sempre está no meio de outra conversa. Um
- * modal no centro obrigaria a fechar antes de terminar a frase que estava
+ * modal no centro obriga a fechar antes de terminar a frase que estava
  * digitando, e dois seguidos empilhariam um sobre o outro. A faixa avisa,
  * oferece o atalho e sai sozinha — e quem estiver com a aba em segundo plano
  * recebe a notificação do sistema, que é onde a pessoa de fato está olhando.
+ *
+ * Desde 2026-09-25 a ação "Avisar no painel" do Kanban pode pedir o contrário
+ * (`central: true`): o aviso vira um diálogo no meio da tela que **exige ser
+ * fechado**. Decisão do Fabio, para o card que estoura o prazo numa coluna —
+ * um SLA vencido não pode depender de a pessoa estar olhando o canto da tela
+ * naqueles 12 segundos. O padrão continua sendo a faixa, e quem escolhe é
+ * quem configura a ação.
+ *
+ * A FILA é a mesma nos dois formatos: dois diálogos empilhados são o defeito
+ * que ela existe para evitar, e ele fica pior no centro da tela.
  */
 const TEMPO_NA_TELA = 12000;
 
@@ -65,6 +78,19 @@ const tituloDoAviso = (aviso) => {
     // O texto da automação vence o padrão: quem o escreveu quis instruir
     // ("Cliente de varejo, responder em 5 min"), não repetir o nome da coluna.
     if (aviso.mensagem) return aviso.mensagem;
+
+    /*
+     * Veio do gatilho de TEMPO: o que importa é o prazo estourado, não que o
+     * card entrou — ele entrou há horas. O `prazo` só existe nesse caminho,
+     * e é o servidor quem o escreve por extenso ("2 horas"), porque é ele que
+     * sabe qual prazo venceu.
+     */
+    if (aviso.prazo) {
+      return aviso.coluna
+        ? `Card há ${aviso.prazo} em ${aviso.coluna}`
+        : `Card parado há ${aviso.prazo}`;
+    }
+
     return aviso.coluna
       ? `Card entrou em ${aviso.coluna}`
       : "Aviso de atendimento";
@@ -136,6 +162,32 @@ const useStyles = makeStyles((theme) => ({
   },
   acoes: {
     paddingLeft: theme.spacing(1),
+  },
+  /*
+   * O diálogo central. A borda de cima no acento faz o mesmo papel da borda
+   * esquerda da faixa: dizer de longe que aquilo é um aviso, e não um
+   * formulário — a mesma linguagem do card de Login e do resto do sistema.
+   */
+  dialogo: {
+    borderTop: `4px solid ${theme.palette.primary.main}`,
+    minWidth: 320,
+    maxWidth: 420,
+  },
+  dialogoConteudo: {
+    display: "flex",
+    gap: theme.spacing(2),
+    alignItems: "flex-start",
+    paddingTop: theme.spacing(3),
+    paddingBottom: theme.spacing(1),
+  },
+  dialogoIcone: {
+    color: theme.palette.primary.main,
+    marginTop: 2,
+  },
+  dialogoTitulo: {
+    fontWeight: 700,
+    fontSize: "1rem",
+    lineHeight: 1.3,
   },
 }));
 
@@ -283,6 +335,69 @@ const TicketAssignedAlert = ({ volume }) => {
           .filter(Boolean)
           .join(" · ")
       : [atual.contactName, atual.connectionName].filter(Boolean).join(" · ");
+
+  /*
+   * O diálogo do meio da tela.
+   *
+   * `disableBackdropClick` e `disableEscapeKeyDown` são o "exige fechar" que
+   * foi pedido: sem eles, o Esc e o clique fora — os dois reflexos de quem
+   * está digitando — fariam o alerta sumir sem ser lido, que é justamente o
+   * que a faixa já fazia sozinha em 12 segundos.
+   *
+   * Não há `autoHideDuration`: ele fica até alguém decidir.
+   */
+  if (atual.central) {
+    return (
+      <Dialog
+        open
+        onClose={fechar}
+        disableBackdropClick
+        disableEscapeKeyDown
+        classes={{ paper: classes.dialogo }}
+        aria-labelledby="titulo-do-alerta"
+        key={`${atual.tipo}-${atual.ticketId}`}
+      >
+        <DialogContent className={classes.dialogoConteudo}>
+          <IconeDoAviso tipo={atual.tipo} className={classes.dialogoIcone} />
+          <div>
+            <Typography id="titulo-do-alerta" className={classes.dialogoTitulo}>
+              {tituloDoAviso(atual)}
+            </Typography>
+            {linhaDoContato && (
+              <Typography className={classes.contato}>
+                {linhaDoContato}
+              </Typography>
+            )}
+            {/*
+              Com o texto próprio da automação o título vira a instrução, e
+              a coluna e o prazo se perderiam — aqui eles voltam como linha
+              de apoio. É a resposta para "parado onde, e há quanto tempo?".
+            */}
+            {atual.mensagem && (atual.coluna || atual.prazo) && (
+              <Typography className={classes.origem}>
+                {[atual.coluna, atual.prazo && `há ${atual.prazo}`]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </Typography>
+            )}
+            {atual.automacao && (
+              <Typography className={classes.origem}>
+                {`pela automação "${atual.automacao}"`}
+              </Typography>
+            )}
+          </div>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={fechar} color="default">
+            Depois
+          </Button>
+          <Button onClick={abrir} color="primary" variant="contained">
+            Abrir conversa
+          </Button>
+        </DialogActions>
+      </Dialog>
+    );
+  }
 
   return (
     <Snackbar

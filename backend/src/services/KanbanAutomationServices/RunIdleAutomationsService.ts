@@ -1,69 +1,194 @@
 import { Op } from "sequelize";
-import { subDays } from "date-fns";
 import * as Sentry from "@sentry/node";
 import { logger } from "../../utils/logger";
 import KanbanAutomation from "../../models/KanbanAutomation";
 import TicketTag from "../../models/TicketTag";
 import Ticket from "../../models/Ticket";
 import TicketCustomField from "../../models/TicketCustomField";
+import Tag from "../../models/Tag";
 import RunEnterAutomationsService, { parseJson } from "./RunEnterAutomationsService";
 import ExecuteAutomationActionsService from "./ExecuteAutomationActionsService";
 import { adiarParaExpediente } from "./AdiarParaExpedienteService";
+import { janelaDoAlerta, prazoEmMinutos, prazoPorExtenso } from "./prazoDaColuna";
 
-// Tickets atualmente na coluna (tag) que estão inativos há mais de X dias.
-const staleTicketsInColumn = async (
+/**
+ * Teto de cards por automação, por rodada.
+ *
+ * Com a janela do `alertaValidoDesde` o passivo não entra, então na prática
+ * uma rodada alcança um punhado de cards. O teto é a rede para o dia em que
+ * alguém apagar a data ou mexer no relógio do servidor: são POPUPS na tela de
+ * uma pessoa, e uma leva de centenas não é aviso, é paralisia.
+ */
+const TETO_POR_RODADA = 50;
+
+/**
+ * Os cards que ESTOURARAM o prazo nesta coluna, e só eles.
+ *
+ * A consulta é uma só, com o corte de data no banco — e isso não é estilo. A
+ * versão anterior trazia TODOS os `TicketTags` daquela coluna para dentro do
+ * Node e só então filtrava: com 15.090 cards em colunas e o job passando de 5
+ * em 5 minutos, seria a tabela inteira na memória a cada passada, para quase
+ * sempre não fazer nada.
+ *
+ * `required: true` no include: sem ele o JOIN vira LEFT e a consulta devolve
+ * linha de card que não existe mais — a mesma armadilha já anotada no
+ * `AgenteTravadoPelaColunaService`.
+ */
+const cardsQueEstouraram = async (
   tagId: number,
   companyId: number,
-  idleDays: number
-): Promise<Ticket[]> => {
-  const cutoff = subDays(new Date(), idleDays);
-  const ticketTags = await TicketTag.findAll({ where: { tagId } });
-  const ticketIds = ticketTags.map(tt => tt.ticketId);
-  if (!ticketIds.length) return [];
-  return Ticket.findAll({
+  prazoMinutos: number,
+  valeDesde: Date
+): Promise<{ ticket: Ticket; entrouEm: Date }[]> => {
+  const { entrouAte, entrouDepoisDe } = janelaDoAlerta(prazoMinutos, valeDesde);
+
+  const linhas = await TicketTag.findAll({
     where: {
-      id: { [Op.in]: ticketIds },
-      companyId,
-      status: { [Op.or]: ["open", "pending"] },
-      updatedAt: { [Op.lt]: cutoff }
-    }
+      tagId,
+      createdAt: { [Op.lte]: entrouAte, [Op.gte]: entrouDepoisDe }
+    },
+    include: [
+      {
+        model: Ticket,
+        as: "ticket",
+        required: true,
+        where: {
+          companyId,
+          status: { [Op.or]: ["open", "pending"] },
+          isGroup: false
+        }
+      }
+    ],
+    order: [["createdAt", "ASC"]],
+    limit: TETO_POR_RODADA
   });
+
+  return linhas
+    .filter(l => l.ticket)
+    .map(l => ({ ticket: l.ticket, entrouEm: l.createdAt }));
 };
 
-// Evita repetir a automação para o mesmo período de inatividade: guarda um
-// marcador oculto (campo custom "_kbauto_<id>") com o horário da última execução.
-// Reexecuta só se o ticket voltou a ter atividade depois do marcador.
-const alreadyRan = async (
+// Tickets cuja CONVERSA está parada há X — a régua antiga, que continua certa
+// para o gatilho "Sem Interação". `Ticket.updatedAt` muda a cada mensagem,
+// aceite ou edição: é inatividade, não tempo de etapa.
+const semInteracaoNaColuna = async (
+  tagId: number,
+  companyId: number,
+  prazoMinutos: number
+): Promise<Ticket[]> => {
+  const corte = new Date(Date.now() - prazoMinutos * 60 * 1000);
+
+  const linhas = await TicketTag.findAll({
+    where: { tagId },
+    include: [
+      {
+        model: Ticket,
+        as: "ticket",
+        required: true,
+        where: {
+          companyId,
+          status: { [Op.or]: ["open", "pending"] },
+          isGroup: false,
+          updatedAt: { [Op.lt]: corte }
+        }
+      }
+    ],
+    limit: TETO_POR_RODADA
+  });
+
+  return linhas.filter(l => l.ticket).map(l => l.ticket);
+};
+
+/**
+ * Já alertamos este card por esta automação?
+ *
+ * O marcador é um campo oculto (`_kbauto_<id>`) e guarda **qual entrada na
+ * coluna** foi alertada — o `TicketTags.createdAt`, não a hora do alerta.
+ *
+ * É o que faz a régua certa acontecer sozinha: card que SAI da coluna e VOLTA
+ * ganha um `createdAt` novo, e volta a poder alertar; card que fica parado
+ * alerta uma vez só. A régua anterior comparava com `Ticket.updatedAt`, e nela
+ * qualquer mensagem do cliente fazia o alerta sair de novo — num card parado
+ * numa etapa, exatamente o que mais recebe mensagem.
+ */
+const jaAlertou = async (
+  automationId: number,
+  ticket: Ticket,
+  entrouEm: Date,
+  companyId: number
+): Promise<boolean> => {
+  const marca = await TicketCustomField.findOne({
+    where: { ticketId: ticket.id, name: `_kbauto_${automationId}` }
+  });
+
+  const entrada = new Date(entrouEm).toISOString();
+
+  if (marca) {
+    if (marca.value === entrada) return true;
+    await marca.update({ value: entrada });
+    return false;
+  }
+
+  await TicketCustomField.create({
+    ticketId: ticket.id,
+    companyId,
+    name: `_kbauto_${automationId}`,
+    value: entrada
+  } as any);
+
+  return false;
+};
+
+/** A régua antiga, para o gatilho de inatividade: marca a HORA da execução. */
+const jaRodouPorInatividade = async (
   automationId: number,
   ticket: Ticket,
   companyId: number
 ): Promise<boolean> => {
-  const marker = await TicketCustomField.findOne({
+  const marca = await TicketCustomField.findOne({
     where: { ticketId: ticket.id, name: `_kbauto_${automationId}` }
   });
-  if (marker && new Date(marker.value) > new Date(ticket.updatedAt)) {
-    return true;
-  }
-  const now = new Date().toISOString();
-  if (marker) {
-    await marker.update({ value: now });
+  if (marca && new Date(marca.value) > new Date(ticket.updatedAt)) return true;
+
+  const agora = new Date().toISOString();
+  if (marca) {
+    await marca.update({ value: agora });
   } else {
     await TicketCustomField.create({
       ticketId: ticket.id,
       companyId,
       name: `_kbauto_${automationId}`,
-      value: now
+      value: agora
     } as any);
   }
   return false;
 };
 
 /**
- * Executa as automações por tempo (card parado / sem interação). Rodado
- * periodicamente pelo monitor Bull. Trata schema novo e legado. Best-effort.
+ * As automações por TEMPO: "card parado X na coluna" e "sem interação há X".
+ *
+ * Rodado pelo monitor Bull. Best-effort: uma automação que falha não derruba
+ * as outras.
+ *
+ * ## Os dois gatilhos mediam a mesma coisa, e o rótulo mentia
+ *
+ * Até 2026-09-25 os dois cortavam por `Ticket.updatedAt` e a unidade era DIAS.
+ * "Tempo na Coluna" passou a medir o tempo na coluna de verdade
+ * (`TicketTags.createdAt`), que é o que o nome sempre prometeu e o que um
+ * alerta de SLA precisa. Trocar foi seguro porque **ninguém usava**: zero das
+ * 106 automações ativas, e zero marcadores no banco.
  */
 const RunIdleAutomationsService = async (): Promise<void> => {
-  const automations = await KanbanAutomation.findAll({ where: { active: true } });
+  /*
+   * A Tag vem junto porque o aviso de painel escreve o NOME da coluna ("Maria
+   * está há 2h em Orçamento"). Sem ela o alerta diria só "Card parado", que é
+   * a metade menos útil — e uma consulta por automação seria uma ida ao banco
+   * a cada passada do job.
+   */
+  const automations = await KanbanAutomation.findAll({
+    where: { active: true },
+    include: [{ model: Tag, as: "tag", attributes: ["id", "name"], required: false }]
+  });
 
   for (const auto of automations) {
     try {
@@ -71,25 +196,100 @@ const RunIdleAutomationsService = async (): Promise<void> => {
 
       // ---- Schema novo: gatilhos idle_column / no_interaction ----
       if (Array.isArray(triggers)) {
-        const idleTrigger = triggers.find(
+        const gatilho = triggers.find(
           (t: any) =>
             t && (t.type === "idle_column" || t.type === "no_interaction")
         );
-        if (!idleTrigger) continue;
+        if (!gatilho) continue;
 
-        const idleDays = Number(idleTrigger.days) || 1;
+        const prazo = prazoEmMinutos(gatilho);
+        if (!prazo) {
+          logger.warn(
+            `[kanban-tempo] automação ${auto.id} ("${auto.name}") tem prazo inválido; nada será disparado`
+          );
+          continue;
+        }
+
         const actions = parseJson(auto.actions) || [];
-        const tickets = await staleTicketsInColumn(
+        if (!actions.length) continue;
+
+        const porTempoNaColuna = gatilho.type === "idle_column";
+
+        /*
+         * Sem `tagId` o alvo seria a raia "Em aberto", que não tem linha em
+         * `TicketTags` — não há carimbo de entrada para medir. O gatilho por
+         * tempo simplesmente não se aplica a ela.
+         */
+        if (!auto.tagId) continue;
+
+        if (porTempoNaColuna) {
+          /*
+           * A janela que mantém o passivo quieto. Nulo não existe na prática
+           * (a migration carimbou as 106), e cai no `updatedAt` da automação
+           * em vez de num caso especial.
+           */
+          const valeDesde = auto.alertaValidoDesde
+            ? new Date(auto.alertaValidoDesde)
+            : new Date(auto.updatedAt);
+
+          const cards = await cardsQueEstouraram(
+            auto.tagId,
+            auto.companyId,
+            prazo,
+            valeDesde
+          );
+
+          for (const { ticket, entrouEm } of cards) {
+            if (await jaAlertou(auto.id, ticket, entrouEm, auto.companyId)) {
+              continue;
+            }
+            if (
+              await adiarParaExpediente({
+                auto,
+                ticketId: ticket.id,
+                companyId: auto.companyId,
+                event: "idle"
+              })
+            ) {
+              continue;
+            }
+            await ExecuteAutomationActionsService(
+              actions,
+              ticket.id,
+              auto.companyId,
+              {
+                automacao: auto.name,
+                coluna: (auto as any).tag?.name ?? null,
+                prazo: prazoPorExtenso(prazo),
+                // Sem estes três a execução não entra na gaveta — e é lá que
+                // se responde "por que este cliente recebeu isso?". O caminho
+                // por tempo nunca os passou; ninguém notou porque ele nunca
+                // rodou em produção.
+                automationId: auto.id,
+                tagId: auto.tagId,
+                event: "idle"
+              }
+            );
+          }
+
+          if (cards.length) {
+            logger.info(
+              `[kanban-tempo] automação ${auto.id} ("${auto.name}"): ${cards.length} card(s) passaram de ${prazoPorExtenso(prazo)} na coluna`
+            );
+          }
+          continue;
+        }
+
+        const parados = await semInteracaoNaColuna(
           auto.tagId,
           auto.companyId,
-          idleDays
+          prazo
         );
 
-        for (const ticket of tickets) {
-          if (await alreadyRan(auto.id, ticket, auto.companyId)) continue;
-          // Fora do expediente (se a automação pede), vai para a fila e roda
-          // na abertura. O marcador do alreadyRan já foi gravado: o job da
-          // fila é a execução deste período.
+        for (const ticket of parados) {
+          if (await jaRodouPorInatividade(auto.id, ticket, auto.companyId)) {
+            continue;
+          }
           if (
             await adiarParaExpediente({
               auto,
@@ -104,7 +304,14 @@ const RunIdleAutomationsService = async (): Promise<void> => {
             actions,
             ticket.id,
             auto.companyId,
-            { automacao: auto.name }
+            {
+              automacao: auto.name,
+              coluna: (auto as any).tag?.name ?? null,
+              prazo: prazoPorExtenso(prazo),
+              automationId: auto.id,
+              tagId: auto.tagId,
+              event: "idle"
+            }
           );
         }
         continue;
@@ -117,10 +324,10 @@ const RunIdleAutomationsService = async (): Promise<void> => {
         const targetTagId = Number(config.targetTagId);
         if (!idleDays || !targetTagId || targetTagId === auto.tagId) continue;
 
-        const tickets = await staleTicketsInColumn(
+        const tickets = await semInteracaoNaColuna(
           auto.tagId,
           auto.companyId,
-          idleDays
+          idleDays * 1440
         );
 
         for (const ticket of tickets) {

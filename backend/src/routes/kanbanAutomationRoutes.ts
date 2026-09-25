@@ -25,6 +25,13 @@ kanbanAutomationRoutes.get(
   KanbanAutomationController.retroactiveCount
 );
 
+// Idem: antes de "/kanban-automations/:id".
+kanbanAutomationRoutes.get(
+  "/kanban-automations/prazo-count",
+  isAuth,
+  KanbanAutomationController.prazoCount
+);
+
 kanbanAutomationRoutes.post(
   "/kanban-automations/:id/run-retroactive",
   isAuth,

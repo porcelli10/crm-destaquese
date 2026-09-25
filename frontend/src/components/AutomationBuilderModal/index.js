@@ -25,6 +25,7 @@ import CampoDeSms from "./CampoDeSms";
 
 import { toast } from "react-toastify";
 import api from "../../services/api";
+import CampoDePrazo from "./CampoDePrazo";
 import toastError from "../../errors/toastError";
 import TemplatePicker from "../TemplatePicker";
 
@@ -71,6 +72,13 @@ const DIAS_DA_SEMANA = [
 
 const isTimeTrigger = (t) =>
   ["idle_column", "no_interaction", "recurring_column"].includes(t);
+
+
+/*
+ * O prazo do gatilho por tempo mora em `CampoDePrazo`: número, unidade e o
+ * aviso de quantos cards já passaram e não vão alertar. Ele viaja em MINUTOS
+ * (`minutes`); `days` continua sendo lido para não quebrar automação antiga.
+ */
 
 const AutomationBuilderModal = ({
   open,
@@ -321,6 +329,28 @@ const AutomationBuilderModal = ({
     if (recorrenteIncompleto) {
       toast.warn(
         "Execução recorrente: marque ao menos um dia da semana e o horário."
+      );
+      return;
+    }
+    /*
+     * Gatilho por tempo sem prazo (ou com prazo curto demais) não dispara
+     * nada, e o erro apareceria num cron mudo — o mesmo defeito do recorrente
+     * logo acima. O mínimo é 5 minutos porque a verificação passa de 5 em 5:
+     * abaixo disso o alerta não tem como ser pontual.
+     */
+    const prazoIncompleto = triggers.find((t) => {
+      if (t.type !== "idle_column" && t.type !== "no_interaction") return false;
+      const min =
+        t.minutes !== undefined && t.minutes !== null && t.minutes !== ""
+          ? Number(t.minutes)
+          : t.days
+          ? Number(t.days) * 1440
+          : NaN;
+      return !Number.isFinite(min) || min < 5;
+    });
+    if (prazoIncompleto) {
+      toast.warn(
+        "Informe o tempo do gatilho: no mínimo 5 minutos."
       );
       return;
     }
@@ -658,8 +688,27 @@ const AutomationBuilderModal = ({
               helperText={
                 a.body
                   ? "Este texto substitui o padrão."
-                  : "Em branco, o aviso diz: Card entrou em <nome da coluna>."
+                  : "Em branco, o aviso diz: Card entrou em <nome da coluna> — ou, no gatilho por tempo, Card há 2 horas em <coluna>."
               }
+            />
+            {/*
+              Faixa no canto (padrão) ou diálogo no meio da tela.
+              O diálogo NÃO sai sozinho: fica até alguém fechar. É o que faz
+              um prazo estourado não depender de a pessoa estar olhando o
+              canto naqueles 12 segundos — e é também o que o torna caro se
+              for ligado num aviso frequente.
+            */}
+            <FormControlLabel
+              control={
+                <Switch
+                  color="primary"
+                  checked={a.central === true}
+                  onChange={(e) =>
+                    updateAction(i, { central: e.target.checked })
+                  }
+                />
+              }
+              label="Mostrar no meio da tela (exige fechar)"
             />
             <Typography
               variant="caption"
@@ -988,13 +1037,10 @@ const AutomationBuilderModal = ({
               </IconButton>
             </div>
             {isTimeTrigger(t.type) && (
-              <TextField
-                label="Dias"
-                type="number"
-                value={t.days || ""}
-                onChange={(e) => updateTrigger(i, { days: e.target.value })}
-                variant="outlined"
-                margin="dense"
+              <CampoDePrazo
+                gatilho={t}
+                tagId={tagId}
+                onChange={(minutos) => updateTrigger(i, { minutes: minutos, days: undefined })}
               />
             )}
             {/*

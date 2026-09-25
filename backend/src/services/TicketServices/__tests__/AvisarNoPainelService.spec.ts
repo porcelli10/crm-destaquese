@@ -245,4 +245,42 @@ describe("AvisarNoPainelService", () => {
       })
     ).resolves.toBeUndefined();
   });
+
+  /*
+   * O alerta no meio da tela (2026-09-25).
+   *
+   * A tela escolhe o formato pelo payload, então o que estes dois travam é a
+   * ausência: sem `central: false` explícito, a faixa e o diálogo passariam a
+   * depender de `undefined` — e qualquer aviso antigo viraria um diálogo que
+   * exige fechar no dia em que alguém trocasse o `if`.
+   */
+  it("o padrão é a faixa: `central` sai false, não indefinido", async () => {
+    const { enviados } = montarIO();
+
+    await AvisarNoPainelService({
+      ticketId: 42,
+      companyId: EMPRESA,
+      userIds: [52]
+    });
+
+    expect(enviados[0].payload.central).toBe(false);
+    expect(enviados[0].payload.prazo).toBeNull();
+  });
+
+  it("leva `central` e o prazo quando a automação pede o diálogo", async () => {
+    const { enviados } = montarIO();
+
+    await AvisarNoPainelService({
+      ticketId: 42,
+      companyId: EMPRESA,
+      userIds: [52],
+      central: true,
+      prazo: "2 horas"
+    });
+
+    expect(enviados[0].payload).toMatchObject({
+      central: true,
+      prazo: "2 horas"
+    });
+  });
 });

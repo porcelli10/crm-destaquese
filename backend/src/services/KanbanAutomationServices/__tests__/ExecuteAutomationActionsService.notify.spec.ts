@@ -98,6 +98,10 @@ describe("ExecuteAutomationActionsService — notify", () => {
       mensagem: null,
       coluna: "Varejo",
       automacao: "Varejo",
+      // A faixa é o padrão: só a ação que PEDE vira diálogo no meio da tela.
+      central: false,
+      // O prazo só existe quando quem disparou foi o gatilho de tempo.
+      prazo: null,
       actionUserId: 52
     });
   });
@@ -171,5 +175,48 @@ describe("ExecuteAutomationActionsService — notify", () => {
     );
 
     expect(UpdateTicketService).toHaveBeenCalled();
+  });
+
+  /*
+   * O alerta no meio da tela (2026-09-25). É escolha de QUEM CONFIGURA a
+   * ação, e não do gatilho: um aviso de entrada na coluna pode ser tão urgente
+   * quanto um prazo estourado, e o contrário também.
+   */
+  it("pede o alerta central quando a ação marca `central`", async () => {
+    await ExecuteAutomationActionsService(
+      [{ type: "notify", userIds: [52], central: true }],
+      42,
+      EMPRESA,
+      { automacao: "SLA", coluna: "Orçamento" }
+    );
+
+    expect(mock(AvisarNoPainelService).mock.calls[0][0].central).toBe(true);
+  });
+
+  it("`central` só vale dito com todas as letras", async () => {
+    await ExecuteAutomationActionsService(
+      [{ type: "notify", userIds: [52], central: "sim" }],
+      42,
+      EMPRESA,
+      {}
+    );
+
+    expect(mock(AvisarNoPainelService).mock.calls[0][0].central).toBe(false);
+  });
+
+  /*
+   * O prazo vem de QUEM MEDIU — só o gatilho de tempo sabe qual prazo venceu.
+   * É ele que faz o alerta dizer "há 2 horas em Orçamento" em vez de só
+   * "card parado".
+   */
+  it("repassa o prazo estourado que o gatilho de tempo informou", async () => {
+    await ExecuteAutomationActionsService(
+      [{ type: "notify", userIds: [52] }],
+      42,
+      EMPRESA,
+      { automacao: "SLA", coluna: "Orçamento", prazo: "2 horas" }
+    );
+
+    expect(mock(AvisarNoPainelService).mock.calls[0][0].prazo).toBe("2 horas");
   });
 });

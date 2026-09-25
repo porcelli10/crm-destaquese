@@ -63,6 +63,19 @@ class KanbanAutomation extends Model<KanbanAutomation> {
   @Column(DataType.TEXT)
   settings: string;
 
+  /*
+   * Desde quando a regra de "tempo na coluna" vale.
+   *
+   * O card só alerta se ESTOURAR o prazo depois desta data — é o que mantém o
+   * passivo quieto quando alguém cria a regra numa coluna que já tem cards
+   * velhos (92% deles têm mais de 24h). Ver `prazoDaColuna.janelaDoAlerta`.
+   *
+   * Coluna, e não uma chave em `settings`: o builder reescreve o `settings`
+   * inteiro a cada Salvar.
+   */
+  @Column(DataType.DATE)
+  alertaValidoDesde: Date | null;
+
   // ---- Legado (compatibilidade com automações simples) ----
   // "on_enter" | "idle"
   @Column(DataType.STRING)

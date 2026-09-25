@@ -8,6 +8,15 @@ import ExecutarRetroativamenteService, {
   alcanceRetroativo
 } from "../services/KanbanAutomationServices/ExecutarRetroativamenteService";
 import { logger } from "../utils/logger";
+import { Op } from "sequelize";
+import Tag from "../models/Tag";
+import Ticket from "../models/Ticket";
+import TicketTag from "../models/TicketTag";
+import {
+  PRAZO_MINIMO_MIN,
+  prazoEmMinutos,
+  prazoPorExtenso
+} from "../services/KanbanAutomationServices/prazoDaColuna";
 
 // GET /kanban-automations?tagId=        — as de uma coluna
 // GET /kanban-automations?raia=1&pipelineId=  — as da raia "Em aberto" do funil
@@ -96,7 +105,14 @@ export const store = async (req: Request, res: Response): Promise<Response> => {
     trigger: trigger || null,
     action: action || null,
     config: asJson(config) || null,
-    active: active !== false
+    active: active !== false,
+    /*
+     * A regra de tempo passa a valer AGORA. É o que mantém o passivo quieto:
+     * o card só alerta se estourar o prazo depois desta data, e os que já
+     * estavam parados há dias não disparam nada. Medido em 2026-09-25: 92%
+     * dos cards em coluna estão lá há mais de 24h.
+     */
+    alertaValidoDesde: new Date()
   } as any);
 
   return res.status(201).json(automation);
@@ -132,7 +148,16 @@ export const update = async (req: Request, res: Response): Promise<Response> => 
     ...(trigger !== undefined && { trigger }),
     ...(action !== undefined && { action }),
     ...(config !== undefined && { config: asJson(config) }),
-    ...(active !== undefined && { active })
+    ...(active !== undefined && { active }),
+    /*
+     * Reinicia a janela sempre que os GATILHOS mudam.
+     *
+     * É inofensivo e é o lado seguro: quem estava para estourar em cinco
+     * minutos continua estourando depois de agora, e o passivo de quem já
+     * passou segue quieto. Mudar só o nome ou as ações não reinicia nada —
+     * senão renomear uma automação silenciaria os alertas em curso.
+     */
+    ...(triggers !== undefined && { alertaValidoDesde: new Date() })
   });
 
   return res.json(automation);
@@ -237,6 +262,74 @@ export const retroactiveCount = async (
 
   const alcance = await alcanceRetroativo(companyId, tag, funil);
   return res.json(alcance);
+};
+
+// GET /kanban-automations/prazo-count?tagId=&minutos=
+//
+// Quantos cards daquela coluna JÁ passaram do prazo — e quantos ainda estão
+// dentro dele. Serve ao builder antes de salvar, e o número é o que torna a
+// janela honesta: sem ele, "só daqui para frente" é uma frase, e com ele é
+// "384 cards já passaram de 2h e não vão alertar; 34 ainda estão dentro".
+//
+// O passivo é grande de verdade: medido em 2026-09-25, 13.953 dos 15.090 cards
+// em coluna estão lá há mais de 24h.
+export const prazoCount = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  const { companyId } = req.user;
+  const { tagId, minutos } = req.query as { [k: string]: string };
+
+  const tag = Number(tagId);
+  if (!Number.isInteger(tag) || tag <= 0) {
+    throw new AppError("tagId é obrigatório", 400);
+  }
+
+  const prazo = prazoEmMinutos({ minutes: minutos });
+  if (!prazo) {
+    throw new AppError(
+      `Informe um prazo entre ${PRAZO_MINIMO_MIN} minutos e um ano.`,
+      400
+    );
+  }
+
+  // A coluna é conferida contra a EMPRESA: um id solto contaria os cards do
+  // quadro de outro cliente do CRM.
+  const coluna = await Tag.findOne({
+    where: { id: tag, companyId },
+    attributes: ["id"]
+  });
+  if (!coluna) throw new AppError("Coluna não encontrada", 404);
+
+  const corte = new Date(Date.now() - prazo * 60 * 1000);
+
+  const emAndamento = {
+    model: Ticket,
+    as: "ticket",
+    required: true,
+    attributes: [],
+    where: {
+      companyId,
+      status: { [Op.or]: ["open", "pending"] },
+      isGroup: false
+    }
+  };
+
+  const [jaPassaram, total] = await Promise.all([
+    TicketTag.count({
+      where: { tagId: tag, createdAt: { [Op.lte]: corte } },
+      include: [emAndamento]
+    }),
+    TicketTag.count({ where: { tagId: tag }, include: [emAndamento] })
+  ]);
+
+  return res.json({
+    jaPassaram,
+    dentroDoPrazo: Math.max(total - jaPassaram, 0),
+    total,
+    prazoMinutos: prazo,
+    prazo: prazoPorExtenso(prazo)
+  });
 };
 
 // POST /kanban-automations/:id/run-retroactive

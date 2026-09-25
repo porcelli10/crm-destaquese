@@ -6042,6 +6042,195 @@ caírem em duas passadas ou em nenhuma. A janela que cruza a meia-noite
 18 testes: 14 em `__tests__/recorrencia.spec.ts` e 4 em
 `RunRecurringAutomationsService.spec.ts`.
 
+## Kanban — alerta no meio da tela quando o card passa do prazo na coluna (2026-09-25)
+
+Pedido do Fabio: *"quando o card estiver tempo x em coluna x será enviado um
+alerta no meio da tela"*. **Não virou caminho novo**: é o gatilho "Tempo na
+Coluna" consertado mais a ação "Avisar no painel" que já existia, ganhando um
+interruptor **"Mostrar no meio da tela (exige fechar)"**.
+
+- Regras puras: `KanbanAutomationServices/prazoDaColuna.ts`.
+- Gatilho: `RunIdleAutomationsService` (reescrito), job `VerifyIdle`.
+- Aviso: `AvisarNoPainelService` (campos `central` e `prazo`).
+- Tela: `components/AutomationBuilderModal/CampoDePrazo.js` e o diálogo em
+  `components/TicketAssignedAlert`.
+- Coluna `KanbanAutomations.alertaValidoDesde`.
+
+### O gatilho existia, nunca rodou, e media outra coisa
+
+"Tempo na Coluna" está no builder desde 2026-07-09. Medido em 2026-09-25:
+
+| | |
+|---|---|
+| automações ativas | **106** |
+| com gatilho `on_enter` | **105** |
+| com `recurring` | 1 |
+| **com `idle_column` ou `no_interaction`** | **zero** |
+| marcadores `_kbauto_%` em `TicketCustomFields` | **zero** |
+
+Ou seja: aquele caminho nunca executou em produção. E o que ele media não era
+o que o nome diz — o corte era `Ticket.updatedAt`, a **inatividade do
+atendimento**, que muda a cada mensagem, aceite ou edição. Para **8.833 dos
+15.090 cards (59%)** as duas medidas dão respostas diferentes: o card entrou na
+coluna ontem, recebeu mensagem agora, e por `updatedAt` "não está parado".
+
+Quem sabe quando o card entrou na coluna é **`TicketTags.createdAt`** — o mesmo
+carimbo que a "Espera no Suporte" dos Relatórios já usa. Trocar foi seguro
+justamente porque ninguém usava. Hoje cada gatilho faz o que o rótulo promete:
+
+| gatilho | mede | serve para |
+|---|---|---|
+| "Tempo na Coluna" (`idle_column`) | `TicketTags.createdAt` | SLA da etapa |
+| "Sem Interação" (`no_interaction`) | `Ticket.updatedAt` | follow-up de conversa parada |
+
+**A unidade era DIAS**, e "card parado 2 horas em Orçamento" não cabe nela. O
+prazo passou a viajar em `minutes`, com seletor de minutos/horas/dias na tela;
+`days` continua sendo LIDO, para não quebrar automação antiga que ninguém tem.
+
+### A janela que mantém o passivo quieto
+
+Esta é a decisão que separa um alerta útil de uma paralisia. Medido antes de
+escrever:
+
+| | |
+|---|---|
+| cards em colunas do Kanban (open/pending) | **15.090** |
+| mediana de tempo na coluna | **267 horas (11 dias)** |
+| **há mais de 24 h na coluna** | **13.953 (92%)** |
+| há menos de 2 h | 237 |
+
+Ligar "alertar com 2h" numa coluna dessas dispararia o passivo inteiro. Decisão
+do Fabio: **alerta só daqui para frente** — o card alerta se ESTOURAR o prazo
+depois de a regra passar a valer; quem já tinha estourado fica quieto para
+sempre, e quem ainda estava dentro do prazo alerta ao completá-lo.
+
+Isso se resolve em duas datas, **sem escrever marcador nenhum no passivo**:
+
+```
+o card estoura em:  entrouNaColuna + prazo
+alerta se:          valeDesde <= entrouNaColuna + prazo <= agora
+ou seja:            valeDesde - prazo <= entrouNaColuna <= agora - prazo
+```
+
+`KanbanAutomations.alertaValidoDesde` guarda o "valeDesde". **Coluna, e não uma
+chave em `settings`**: o builder grava o `settings` INTEIRO a cada Salvar, e um
+carimbo ali seria apagado na edição seguinte — a mesma razão pela qual a
+execução recorrente não guarda "já rodou hoje". A migration carimba `now()` nas
+106 existentes; nulo cai no `updatedAt` da automação, que sempre existe.
+
+**A janela reinicia quando os GATILHOS mudam, e só eles.** Renomear a automação
+ou trocar uma ação não silencia os alertas em curso; mudar o prazo sim, e é o
+lado seguro — quem estava para estourar em cinco minutos continua estourando
+depois de agora.
+
+**A tela diz o tamanho do que não vai alertar** (`GET
+/kanban-automations/prazo-count`): *"384 cards já passaram de 2h e NÃO vão
+alertar; os 34 dentro do prazo alertam quando o completarem"*. Sem o número,
+"só daqui para frente" é uma frase — e quem liga o alerta numa coluna cheia
+espera ver alertas na hora.
+
+### O marcador passou a ser por ENTRADA na coluna
+
+O `_kbauto_<id>` guardava a HORA da execução e reexecutava "se o ticket voltou
+a ter atividade depois do marcador". Para tempo-na-coluna isso está errado:
+qualquer mensagem do cliente faria o alerta sair de novo — num card parado numa
+etapa, exatamente o que mais recebe mensagem.
+
+Agora ele guarda **qual entrada foi alertada** (o `TicketTags.createdAt`). Card
+que sai da coluna e volta ganha um carimbo novo e volta a poder alertar; card
+parado alerta uma vez. O gatilho de inatividade mantém a régua antiga, que ali
+continua certa.
+
+### O job passou de 30 para 5 minutos
+
+Com meia hora entre passadas, um alerta de "15 minutos em Orçamento" chegaria
+com até 30 min de atraso — e aí não é alerta, é relatório. É também por isso que
+o prazo mínimo é **5 minutos**: abaixo disso o job não tem como ser pontual, e a
+tela recusa com essa frase.
+
+A passada ficou barata na mesma mudança: a consulta filtra a janela **no banco**
+e devolve quase sempre zero linhas, em vez de trazer os 15.090 cards para dentro
+do Node a cada rodada. Medido na produção, na coluna mais cheia: **1,96 ms**.
+
+> Vale saber: `TicketTags` **não tem índice em `tagId`**, então cada automação
+> de tempo custa um `Seq Scan` de ~33 mil linhas. Irrelevante neste tamanho (2
+> ms), e é o primeiro lugar a olhar se um dia houver dezenas dessas automações.
+
+### O alerta central, e a decisão que ele inverte
+
+O `TicketAssignedAlert` é uma **faixa** no canto, e o componente documenta por
+quê: quem recebe um aviso quase sempre está no meio de outra conversa, e um
+diálogo central obriga a fechar antes de terminar a frase.
+
+A decisão do Fabio em 2026-09-25 é que para **prazo estourado** o certo é o
+contrário: um SLA vencido não pode depender de a pessoa estar olhando o canto da
+tela naqueles 12 segundos. Então a faixa continua sendo o **padrão**, e a ação
+"Avisar no painel" ganhou o interruptor `central`:
+
+| | faixa (padrão) | diálogo (`central: true`) |
+|---|---|---|
+| onde | canto superior direito | meio da tela |
+| sai sozinha | sim, em 12 s | **não** |
+| Esc / clique fora | fecha | **não fecha** |
+
+`disableBackdropClick` e `disableEscapeKeyDown` são o "exige fechar": sem eles,
+os dois reflexos de quem está digitando fariam o alerta sumir sem ser lido — ou
+seja, a faixa com passos a mais.
+
+**A FILA é a mesma nos dois formatos.** Dois avisos empilhados são o defeito que
+ela já existia para evitar, e ele fica pior no centro da tela.
+
+**É escolha de quem configura a AÇÃO, não do gatilho.** Um aviso de entrada na
+coluna pode ser tão urgente quanto um prazo estourado, e o contrário também — de
+quebra, o alerta central passou a valer para as **5 automações `notify` que já
+existiam**, todas com `on_enter`.
+
+### Detalhes que não são preferência
+
+- **O prazo vem de QUEM MEDIU.** Só o gatilho sabe qual prazo venceu, então ele
+  viaja no `origem.prazo` até o aviso — é o que faz o alerta dizer "Card há 2
+  horas em Orçamento" em vez de "Card entrou em Orçamento", que seria mentira:
+  ele entrou faz horas.
+- **`required: true` no include do ticket.** Sem ele o JOIN vira LEFT e a
+  consulta devolve linha de card que não existe mais — a mesma armadilha já
+  anotada no `AgenteTravadoPelaColunaService`, onde o LEFT devolvia o quadro
+  inteiro.
+- **Teto de 50 cards por automação, por rodada.** Com a janela o passivo não
+  entra, então na prática uma rodada alcança um punhado; o teto é a rede para o
+  dia em que alguém apagar a data. São popups na tela de uma pessoa, e uma leva
+  de centenas não é aviso, é paralisia.
+- **A raia "Em aberto" é pulada**: ela não tem linha em `TicketTags`, logo não
+  há carimbo de entrada para medir.
+- **Prazo inválido PULA a automação e deixa WARN**, em vez de cair num padrão:
+  um "1" lido como um dia quando a pessoa quis um minuto dispararia o alerta no
+  dia seguinte, e ninguém ligaria uma coisa à outra. A tela recusa antes, senão
+  o erro apareceria num cron mudo — o mesmo defeito que o recorrente já teve.
+- **O `RunIdle` não passava `automationId`, `tagId` nem `coluna`** ao executor.
+  Corrigido de carona: sem os dois primeiros a execução não entra na gaveta — e
+  é lá que se responde "por que este cliente recebeu isso?" —, e sem o terceiro
+  o alerta não saberia o nome da coluna. Ninguém notou porque aquele caminho
+  nunca rodou.
+- **`central` só vale dito com todas as letras** (`=== true`): uma string
+  "sim" vinda de um corpo escrito à mão não pode virar um diálogo que trava a
+  tela.
+- **A Tag vem no `findAll` das automações**, e não numa consulta por automação:
+  o alerta escreve o NOME da coluna, e uma ida ao banco por automação a cada
+  passada seria o custo multiplicado pelo job mais frequente.
+
+Schema provado contra a produção em transação revertida antes do deploy: a
+coluna criada e as **107 automações** carimbadas, e a janela medida na coluna
+mais cheia do sistema ("Agendado", 85 cards, empresa 28) — **sem a janela, 85
+alertas de uma vez; com a regra criada agora, ZERO**; e, simulando a regra
+valendo há 6 horas, os **8** que estouraram nesse intervalo. Custo da consulta
+real: 1,96 ms.
+
+31 testes novos em `KanbanAutomationServices/__tests__/prazoDaColuna.spec.ts`
+(14), `RunIdleAutomationsService.spec.ts` (12), mais 3 no
+`ExecuteAutomationActionsService.notify.spec.ts` e 2 no
+`TicketServices/__tests__/AvisarNoPainelService.spec.ts`.
+
+---
+
 ## Execuções de automação: o raio na coluna (2026-08-31)
 
 Um raio no cabeçalho de cada coluna do Kanban que tem automação, com a dica

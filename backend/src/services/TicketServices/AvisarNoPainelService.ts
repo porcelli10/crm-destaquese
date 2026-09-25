@@ -69,6 +69,20 @@ interface Request {
   automacao?: string | null;
   /** Quem moveu o card. Não é avisado do que acabou de fazer. */
   actionUserId?: number | string | null;
+  /**
+   * Alerta NO MEIO DA TELA, que exige fechar — em vez da faixa que some em 12
+   * segundos. Decisão do Fabio em 2026-09-25, para o card que estoura o prazo
+   * numa coluna: um SLA vencido não pode depender de a pessoa estar olhando o
+   * canto da tela naquele instante.
+   *
+   * A faixa continua sendo o padrão, pelo motivo já escrito no componente: quem
+   * recebe um aviso quase sempre está no meio de outra conversa, e um diálogo
+   * central obriga a fechar antes de terminar a frase. Quem escolhe é quem
+   * configura a ação.
+   */
+  central?: boolean;
+  /** O prazo estourado, por extenso ("2 horas"), quando veio do gatilho de tempo. */
+  prazo?: string | null;
 }
 
 /** Teto de destinatários: acima disso é lista, não aviso. */
@@ -81,7 +95,9 @@ const AvisarNoPainelService = async ({
   mensagem = null,
   coluna = null,
   automacao = null,
-  actionUserId = null
+  actionUserId = null,
+  central = false,
+  prazo = null
 }: Request): Promise<void> => {
   try {
     const pedidos = (Array.isArray(userIds) ? userIds : [])
@@ -140,7 +156,9 @@ const AvisarNoPainelService = async ({
       coluna: coluna || null,
       mensagem: (mensagem || "").trim() || null,
       automacao: automacao || null,
-      movedBy: quemMoveu
+      movedBy: quemMoveu,
+      central: central === true,
+      prazo: prazo || null
     };
 
     const io = getIO();

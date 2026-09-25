@@ -1805,12 +1805,24 @@ export async function startQueueProcess() {
     }
   );
 
-  // Automações "card parado X dias": verifica a cada 30 minutos.
+  /*
+   * Automações por TEMPO ("card parado X na coluna", "sem interação há X").
+   *
+   * Passou de 30 para 5 minutos em 2026-09-25, quando o gatilho deixou de ser
+   * medido em dias: com meia hora entre passadas, um alerta de "15 minutos em
+   * Orçamento" chegaria com até 30 min de atraso — e aí ele não é alerta, é
+   * relatório. É também por isso que `PRAZO_MINIMO_MIN` são 5 minutos: abaixo
+   * disso o job não tem como ser pontual.
+   *
+   * A passada ficou barata na mesma mudança: a consulta filtra a janela no
+   * BANCO e quase sempre devolve zero linhas, em vez de trazer os 15.090
+   * cards em coluna para dentro do Node a cada rodada.
+   */
   kanbanAutomationMonitor.add(
     "VerifyIdle",
     {},
     {
-      repeat: { cron: "*/30 * * * *", key: "verify-kanban-idle" },
+      repeat: { cron: "*/5 * * * *", key: "verify-kanban-idle" },
       removeOnComplete: true
     }
   );
