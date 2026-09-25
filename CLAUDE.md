@@ -6141,6 +6141,44 @@ que sai da coluna e volta ganha um carimbo novo e volta a poder alertar; card
 parado alerta uma vez. O gatilho de inatividade mantém a régua antiga, que ali
 continua certa.
 
+### Mudar o cron NÃO substitui o job repetível do Bull
+
+Achado no deploy desta mudança, e vale para **qualquer** cron deste projeto.
+
+O `VerifyIdle` passou de `*/30` para `*/5` mantendo a mesma
+`key: "verify-kanban-idle"`. Depois do deploy, o Redis tinha **os dois**:
+
+```
+VerifyIdle */30 * * * *      <- o antigo, vivo
+VerifyIdle */5  * * * *      <- o novo
+VerifyRecurring */5 * * * *
+```
+
+O Bull v3 identifica o job repetível por `name:jobId:endDate:tz:cron` — o
+**cron faz parte da identidade**, e a `key` que o código passa **não entra
+nela**. Mudar o cron cria outro; o antigo fica registrado para sempre, e o
+serviço passa a rodar nas duas cadências.
+
+Aqui era inofensivo (o serviço é idempotente pelo marcador), mas custa trabalho
+em dobro e, pior, **o código passa a mentir**: quem lê `*/5` no `queues.ts`
+conclui que roda de 5 em 5.
+
+A remoção é pelo próprio Bull, com o cron ANTIGO:
+
+```bash
+docker exec $(docker ps -q -f name=crm-destaquese_backend) node -e '
+const Bull = require("bull");
+const q = new Bull("KanbanAutomationMonitor", process.env.REDIS_URI);
+(async () => {
+  console.log(await q.getRepeatableJobs());
+  await q.removeRepeatable("VerifyIdle", { cron: "*/30 * * * *" });
+  process.exit(0);
+})();'
+```
+
+**Ao mudar qualquer cron, confira os repeatables depois do deploy** — eles não
+aparecem em log nenhum, e a única forma de notar é perguntando ao Redis.
+
 ### O job passou de 30 para 5 minutos
 
 Com meia hora entre passadas, um alerta de "15 minutos em Orçamento" chegaria
