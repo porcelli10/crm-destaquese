@@ -6,6 +6,7 @@ import {
   renderizarCobranca,
   variaveisDaCobranca
 } from "../mensagemDeCobranca";
+import { contarSms } from "../smsSegments";
 
 const EM_SP = new Date("2026-08-28T12:00:00Z");
 
@@ -59,7 +60,36 @@ describe("dias em atraso", () => {
 describe("as variáveis", () => {
   it("formata o valor em real brasileiro", () => {
     const v = variaveisDaCobranca({ valor: 1000 });
-    expect(v.valor.replace(/\u00a0/g, " ")).toBe("R$ 1.000,00");
+    expect(v.valor).toBe("R$ 1.000,00");
+  });
+
+  /*
+   * O espaco do "R$" e COMUM, e isso e dinheiro (2026-09-25).
+   *
+   * `toLocaleString` com `style: "currency"` separa o simbolo do numero com
+   * **U+00A0**, que nao existe no alfabeto GSM-03.38: ele joga a mensagem
+   * inteira para UCS-2, onde o segmento cai de 160 para 70 caracteres — toda
+   * cobranca por SMS com `{{valor}}` custava o DOBRO.
+   *
+   * O sintoma estava anotado no TESTE, e nao corrigido no codigo: esta mesma
+   * comparacao fazia `.replace(/ /g, " ")` antes de conferir. Por isso
+   * passou despercebido.
+   */
+  it("o espaco do R$ nao e o nao-quebravel — ele dobraria o custo do SMS", () => {
+    const v = variaveisDaCobranca({ valor: 1000 });
+
+    expect(v.valor).not.toContain(" ");
+    expect(v.valor.charCodeAt(2)).toBe(32);
+  });
+
+  it("a mensagem renderizada conta como GSM, e nao unicode", () => {
+    const texto = renderizarCobranca("Lembrete: {{valor}} vence {{vencimento}}.", {
+      valor: 100,
+      vencimento: "2026-09-30"
+    });
+
+    expect(contarSms(texto).alfabeto).toBe("gsm");
+    expect(contarSms(texto).segmentos).toBe(1);
   });
 
   it("valor ausente vira R$ 0,00, não 'NaN'", () => {

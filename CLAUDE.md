@@ -7626,6 +7626,25 @@ a automação "Cadencia de Follow up" (163) e o texto padrão de cobrança
 (`Settings.financeChargeMessage`, 197 antes de expandir as variáveis). O código
 agora avisa; o texto é decisão de quem escreve.
 
+#### E o "R$" custava o dobro, por um espaço invisível
+
+Achado ao conferir o texto encurtado: `toLocaleString("pt-BR", { style:
+"currency" })` separa o símbolo do número com **U+00A0**, o espaço
+não-quebrável. Ele não existe no GSM-03.38, então joga a mensagem inteira para
+UCS-2 — o segmento cai de 160 para 70 caracteres e **toda cobrança por SMS com
+`{{valor}}` custava o dobro**. Medido no render real da Empresa 1: 85
+caracteres saindo como **2 segmentos**.
+
+O contador da tela até acusava, e é isso que torna o caso instrutivo: ele
+mostrava como culpado um caractere que, na tela, é um espaço igual aos outros.
+Ninguém tem como agir sobre esse aviso.
+
+**O sintoma estava anotado no TESTE, e não corrigido no código** — a
+comparação fazia `.replace(/ /g, " ")` antes de conferir o valor. Hoje o
+`formatarDinheiro` troca o NBSP por espaço comum (os dois desenham a mesma
+coisa; no WhatsApp e no e-mail era inofensivo, e no SMS era metade da fatura) e
+o teste afirma o contrário do que afirmava.
+
 > **Cuidado ao testar isto à mão.** Foi assim que o diagnóstico quase errou:
 > escapando o texto no shell eu tirei os acentos sem perceber, o envio passou
 > (157 caracteres), e a conclusão teria sido "o acento é o problema". Um

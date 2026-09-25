@@ -49,12 +49,33 @@ export interface DadosDaCobranca {
   hoje?: Date;
 }
 
+/*
+ * "R$ 100,00" — e o espaço ali é um espaço COMUM, não o não-quebrável.
+ *
+ * `toLocaleString("pt-BR", { style: "currency" })` separa o símbolo do número
+ * com **U+00A0**, o espaço não-quebrável. Ele é invisível e custa dinheiro: não
+ * existe no alfabeto GSM-03.38, então joga a mensagem inteira para UCS-2 e o
+ * segmento cai de 160 para 70 caracteres — **toda cobrança por SMS com
+ * `{{valor}}` custava o dobro**.
+ *
+ * Medido em 2026-09-25, no render real da Empresa 1: "Oi Ana! Lembrete: R$
+ * 100,00 de Mensalidade vence em 30/09/2026." tem 85 caracteres e saía como
+ * **2 segmentos**. O contador da tela até acusava — mas o caractere que ele
+ * mostrava como culpado era, na tela, um espaço igual aos outros, impossível de
+ * achar olhando.
+ *
+ * A troca não muda nada no que se lê (os dois desenham o mesmo espaço) e vale
+ * para os três canais: no WhatsApp e no e-mail ele era inofensivo, e aqui era
+ * metade da fatura.
+ */
 const formatarDinheiro = (valor: unknown): string => {
   const n = Number(valor);
-  return (Number.isFinite(n) ? n : 0).toLocaleString("pt-BR", {
-    style: "currency",
-    currency: "BRL"
-  });
+  return (Number.isFinite(n) ? n : 0)
+    .toLocaleString("pt-BR", {
+      style: "currency",
+      currency: "BRL"
+    })
+    .replace(/ /g, " ");
 };
 
 /**
