@@ -10,7 +10,10 @@ import {
   recadastrar,
   normalizar
 } from "../services/SmsServices/SmsOptOutService";
-import { podeEnviarSms } from "../services/SmsServices/smsProvider";
+import {
+  obterProvedorDaEmpresa,
+  podeEnviarSms
+} from "../services/SmsServices/smsProvider";
 import SendSmsService from "../services/SmsServices/SendSmsService";
 import * as SmsIntegrationService from "../services/SmsServices/SmsIntegrationService";
 
@@ -87,14 +90,46 @@ export const situacao = async (
  */
 export const previa = async (req: Request, res: Response): Promise<Response> => {
   const { text, contacts } = req.body as { text: string; contacts?: number };
+  const { companyId } = req.user;
 
   const contagem = contarSms(text || "");
   const destinatarios = Number(contacts) > 0 ? Number(contacts) : 0;
 
+  /*
+   * O TETO DE CARACTERES do provedor desta empresa, junto da contagem.
+   *
+   * O contador da tela sempre falou de segmentos, que é a unidade de COBRANÇA
+   * — e mensagem de dois segmentos é normal. Só que o Dizparos RECUSA acima de
+   * 159 caracteres, e isso o contador não tinha como dizer: em 2026-09-25, 14
+   * SMS de uma empresa foram recusados entre 15/09 e 25/09, todos com o mesmo
+   * texto de 163 caracteres escrito numa automação que ninguém tinha como
+   * saber que nasceu quebrada.
+   *
+   * Vem daqui, e não de uma constante no frontend, porque o teto é do
+   * PROVEDOR que a empresa conectou: a Comtele não tem esse limite, e cravar
+   * 159 na tela inventaria uma regra para quem não a tem.
+   *
+   * Nunca derruba a prévia: sem conta conectada — ou com o provedor fora do ar
+   * — o contador continua contando segmentos, que é o que ele sempre fez.
+   */
+  let limiteDoProvedor: number | null = null;
+  let nomeDoProvedor: string | null = null;
+  try {
+    const conta = await obterProvedorDaEmpresa(companyId);
+    limiteDoProvedor = conta?.provedor?.limiteDeCaracteres ?? null;
+    nomeDoProvedor = conta?.provedor?.nome ?? null;
+  } catch (err) {
+    limiteDoProvedor = null;
+  }
+
   return res.json({
     ...contagem,
     contacts: destinatarios,
-    totalSegments: contagem.segmentos * destinatarios
+    totalSegments: contagem.segmentos * destinatarios,
+    limiteDoProvedor,
+    // O nome vai junto porque a frase da tela o cita: "o Dizparos recusa acima
+    // de 159" diz o que fazer; "o provedor recusa" manda procurar qual.
+    provedor: nomeDoProvedor
   });
 };
 

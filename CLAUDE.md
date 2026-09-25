@@ -7572,6 +7572,66 @@ Levantado em 2026-08-31, e é o exemplo que fecha a lista:
 > conferido contra a API real, e desde 2026-09-02 a forma 2 é recebida e
 > guardada — ver *"O status de entrega do SMS volta por webhook"*.
 
+#### E uma TERCEIRA forma: o motivo dentro de um 4xx (2026-09-25)
+
+Queixa do Fabio: *"está dando erro no envio de SMS"*. Medido na produção: das
+15 mensagens da tabela, **uma funcionou** (02/09) e as **14 seguintes foram
+recusadas**, todas com o mesmo `statusDetail`:
+
+```
+No valid messages found
+```
+
+Que não diz nada. Reproduzindo a chamada à mão, com o texto EXATO lido do
+banco, a API respondeu:
+
+```
+HTTP 422 {"message":"No valid messages found",
+  "errors":[{"phone":"…","error":"The message must be less than 160 characters"}]}
+```
+
+São **duas** coisas, e as duas eram nossas:
+
+1. **O motivo não chegava.** `detalheDoErro` lia `data.message` PRIMEIRO e
+   parava ali — e o `message` do Dizparos é o título genérico; a explicação
+   mora em `errors[].error`. Pior: o ramo do `errors` fazia `join("; ")` sobre
+   **objetos** (`{phone, error}`), que teria escrito `[object Object]`. Hoje os
+   dois vêm juntos: *"No valid messages found: The message must be less than
+   160 characters"*.
+2. **Nada avisava do teto.** O contador das telas sempre falou de SEGMENTOS,
+   que é cobrança — e mensagem de dois segmentos é normal. O Dizparos, porém,
+   **recusa acima de 159 caracteres**, e isso o contador não tinha como dizer.
+
+`ProvedorSms.limiteDeCaracteres` (159 no Dizparos, ausente na Comtele) é
+declarado pelo provedor, e não cravado: a Comtele não tem esse teto, e um
+número global inventaria uma regra para quem não a tem. O `SendSmsService`
+confere **antes de gastar a chamada** e devolve o motivo `texto_longo` com a
+frase pronta — *"A mensagem tem 163 caracteres e o provedor dizparos aceita no
+máximo 159. Encurte o texto."*
+
+**A recusa por teto NÃO vira linha em `SmsMessages`**, e isso é a régua daquela
+tabela ("chegou ao provedor") sendo respeitada: misturar a recusa nossa com a
+dele faria as duas pedirem a mesma reação, e elas pedem reações opostas — uma
+se conserta encurtando o texto, a outra olhando a conta.
+
+O `POST /sms/preview` passou a devolver `limiteDoProvedor` e `provedor`, e os
+dois contadores (`CampoDeSms` da automação e `SmsSegmentCounter` da campanha,
+do funil e da tela de SMS) escrevem **"Não vai ser enviada"** em vermelho com
+fundo, e não só a contagem. É o aviso que faltava: a automação de follow-up da
+Empresa 1 nasceu com 163 caracteres e falhou **oito vezes** sem ninguém ter
+como saber por quê.
+
+**Os textos configurados continuam longos até alguém encurtar.** Na Empresa 1:
+a automação "Cadencia de Follow up" (163) e o texto padrão de cobrança
+(`Settings.financeChargeMessage`, 197 antes de expandir as variáveis). O código
+agora avisa; o texto é decisão de quem escreve.
+
+> **Cuidado ao testar isto à mão.** Foi assim que o diagnóstico quase errou:
+> escapando o texto no shell eu tirei os acentos sem perceber, o envio passou
+> (157 caracteres), e a conclusão teria sido "o acento é o problema". Um
+> segundo teste com texto CURTO e acentuado passou — foi ele que mandou a
+> suspeita para o tamanho. Leia o corpo do BANCO em vez de redigitá-lo.
+
 ## `[]` é truthy: "Mensagem enviada" sem enviar nada (2026-09-10)
 
 `helpers/temMidiaNoEnvio.ts`. As três rotas de envio faziam `if (medias)`. Com

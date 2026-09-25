@@ -226,3 +226,71 @@ describe("DizparosProvider — o que ele NÃO faz", () => {
     expect(provedor().listarRotas).toBeUndefined();
   });
 });
+
+/*
+ * O erro que o provedor deu, e não o título genérico dele (2026-09-25).
+ *
+ * A recusa por tamanho chega como **HTTP 422**, com o motivo dentro do item:
+ *
+ *   { message: "No valid messages found",
+ *     errors: [{ phone: "...", error: "The message must be less than 160 characters" }] }
+ *
+ * O `detalheDoErro` lia o `message` PRIMEIRO e parava ali — então o CRM
+ * registrou 14 recusas como "No valid messages found", uma frase que não diz o
+ * que corrigir. A causa (texto de 163 caracteres) só apareceu reproduzindo a
+ * chamada à mão contra a API real.
+ */
+describe("o motivo da recusa chega inteiro", () => {
+  it("junta o título com o erro do ITEM, que é onde está a explicação", async () => {
+    mock(axios.post).mockRejectedValue({
+      response: {
+        status: 422,
+        data: {
+          message: "No valid messages found",
+          errors: [
+            {
+              phone: "5511915656962",
+              error: "The message must be less than 160 characters"
+            }
+          ]
+        }
+      }
+    });
+
+    const r = await provedor().enviar({ numero: "5511915656962", texto: "x" });
+
+    expect(r.ok).toBe(false);
+    expect(r.erro).toContain("must be less than 160 characters");
+  });
+
+  it("não escreve [object Object] quando o item é um objeto", async () => {
+    // O ramo antigo fazia `errors.join("; ")` — desenhado para uma lista de
+    // strings. Os itens do Dizparos são objetos.
+    mock(axios.post).mockRejectedValue({
+      response: { status: 422, data: { errors: [{ error: "lista negra" }] } }
+    });
+
+    const r = await provedor().enviar({ numero: "5511915656962", texto: "x" });
+
+    expect(r.erro).toBe("lista negra");
+    expect(r.erro).not.toContain("object Object");
+  });
+
+  it("lista de STRINGS continua funcionando", async () => {
+    mock(axios.post).mockRejectedValue({
+      response: { status: 400, data: { errors: ["telefone duplicado"] } }
+    });
+
+    expect((await provedor().enviar({ numero: "55119", texto: "x" })).erro).toBe(
+      "telefone duplicado"
+    );
+  });
+});
+
+describe("o teto de caracteres", () => {
+  it("é declarado pelo provedor, e vem da mensagem da própria API", () => {
+    // "The message must be less than 160 characters" — menor que 160, então
+    // 159 passa. Quem confere é o `SendSmsService`, antes de gastar a chamada.
+    expect(provedor().limiteDeCaracteres).toBe(159);
+  });
+});

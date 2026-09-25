@@ -8,6 +8,10 @@ export type MotivoFalhaSms =
   | "numero_invalido"
   | "descadastrado"
   | "sem_conta"
+  // Passou do teto de caracteres do provedor. É recusa NOSSA, antes da
+  // chamada — por isso não é `recusado_pelo_provedor`: quem lê o motivo
+  // precisa saber que o conserto é encurtar o texto, e não olhar a conta.
+  | "texto_longo"
   | "recusado_pelo_provedor";
 
 export interface ResultadoEnvioSms {
@@ -103,6 +107,40 @@ const SendSmsService = async ({
   }
 
   const { provedor, senderName } = conta;
+
+  /*
+   * O teto de caracteres do PROVEDOR, conferido antes de gastar a chamada.
+   *
+   * Não é o tamanho do segmento: segmento é cobrança, e mensagem de dois
+   * segmentos é normal. O Dizparos simplesmente RECUSA acima de 159
+   * caracteres — e quem escreve não tem como adivinhar isso olhando um
+   * contador que fala de segmentos.
+   *
+   * Medido em 2026-09-25: 14 SMS de uma empresa foram recusados assim entre
+   * 15/09 e 25/09 (automação de follow-up e régua de cobrança), todos com o
+   * mesmo texto de 163 caracteres, e o que ficou gravado foi a frase genérica
+   * do provedor — "No valid messages found" —, que não diz o que corrigir.
+   *
+   * A recusa aqui é ANTES do envio de propósito: ela não vira linha em
+   * `SmsMessages` (a régua daquela tabela é "chegou ao provedor") e devolve o
+   * motivo com o número na frente, para a frase servir a quem escreveu.
+   */
+  const teto = provedor.limiteDeCaracteres;
+  if (teto && texto.length > teto) {
+    logger.warn(
+      `[sms] texto de ${texto.length} caracteres recusado antes do envio:` +
+        ` ${provedor.nome} aceita no máximo ${teto} (empresa ${companyId})`
+    );
+
+    return {
+      ok: false,
+      motivo: "texto_longo",
+      detalhe:
+        `A mensagem tem ${texto.length} caracteres e o provedor ` +
+        `${provedor.nome} aceita no máximo ${teto}. Encurte o texto.`,
+      segmentos: contagem.segmentos
+    };
+  }
 
   const resposta = await provedor.enviar({
     numero: limpo,

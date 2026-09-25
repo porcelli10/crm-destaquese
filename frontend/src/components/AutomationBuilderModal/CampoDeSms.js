@@ -20,6 +20,18 @@ const useStyles = makeStyles((theme) => ({
     fontWeight: 600,
     color: theme.palette.error.main,
   },
+  // "Não vai sair" é mais grave que "vai custar mais": ganha fundo, e não só
+  // cor de texto, para não se perder no meio dos outros dois avisos.
+  bloqueado: {
+    marginTop: theme.spacing(0.5),
+    padding: theme.spacing(0.75, 1),
+    borderRadius: 4,
+    fontSize: 12,
+    lineHeight: 1.4,
+    fontWeight: 600,
+    color: "#B3261E",
+    backgroundColor: "rgba(179,38,30,0.10)",
+  },
 }));
 
 /**
@@ -65,6 +77,18 @@ const CampoDeSms = ({ value, onChange }) => {
   const unicode = contagem?.alfabeto === "unicode";
   const culpados = (contagem?.forcaramUnicode || []).join(" ");
 
+  /*
+   * Passou do teto do provedor? Aí a mensagem NÃO SAI — e isso é diferente de
+   * custar mais.
+   *
+   * O contador sempre falou de segmentos, que é cobrança: dois segmentos é
+   * normal. O Dizparos, porém, recusa acima de 159 caracteres, e sem este
+   * aviso a automação nasce quebrada e ninguém descobre — 14 SMS de uma
+   * empresa foram recusados assim entre 15 e 25/09, todos com o mesmo texto.
+   */
+  const teto = contagem?.limiteDoProvedor || 0;
+  const naoSai = teto > 0 && contagem?.caracteres > teto;
+
   return (
     <>
       <TextField
@@ -78,6 +102,17 @@ const CampoDeSms = ({ value, onChange }) => {
         minRows={2}
         helperText="Use {{name}} para o nome do contato."
       />
+
+      {naoSai && (
+        <Typography className={classes.bloqueado}>
+          Esta mensagem NÃO vai ser enviada: tem {contagem.caracteres}{" "}
+          caracteres e o provedor{" "}
+          {contagem.provedor ? `${contagem.provedor} ` : ""}
+          aceita no máximo {teto}. Encurte o texto em{" "}
+          {contagem.caracteres - teto} caractere
+          {contagem.caracteres - teto === 1 ? "" : "s"}.
+        </Typography>
+      )}
 
       {contagem && (
         <Typography className={unicode ? classes.caro : classes.aviso}>

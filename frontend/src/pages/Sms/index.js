@@ -164,6 +164,11 @@ const Sms = () => {
             "Este número pediu para não receber SMS. Reative-o na lista abaixo se foi engano.",
           sem_conta:
             "Esta empresa ainda não conectou uma conta de SMS. Configure no cartão acima.",
+          // Recusa NOSSA, antes da chamada: o texto passou do teto do
+          // provedor. A frase vem pronta do servidor, com o tamanho e o limite
+          // dentro — dizer só "muito longo" deixaria a pessoa adivinhando
+          // quanto cortar.
+          texto_longo: data.detalhe || "A mensagem é longa demais para o provedor.",
           recusado_pelo_provedor: `O provedor recusou: ${data.detalhe || "sem detalhe"}.`,
         };
         toast.error(motivos[data.motivo] || "Não foi possível enviar.");

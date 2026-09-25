@@ -27,6 +27,16 @@ const useStyles = makeStyles(theme => ({
   info: {
     fontSize: 16,
   },
+  // "Não sai" é mais grave que "custa mais": ganha fundo, e não só cor, para
+  // não se perder ao lado do aviso de acento.
+  bloqueado: {
+    width: "100%",
+    padding: theme.spacing(0.5, 1),
+    borderRadius: 4,
+    fontWeight: 700,
+    color: "#B3261E",
+    backgroundColor: "rgba(179,38,30,0.10)",
+  },
 }));
 
 /**
@@ -93,8 +103,23 @@ const SmsSegmentCounter = ({ text, contactListId }) => {
 
   const unicode = previa.alfabeto === "unicode";
 
+  /*
+   * O teto de caracteres do PROVEDOR da empresa. Passar dele não é "custa
+   * mais": a mensagem **não sai** — o Dizparos recusa acima de 159 com um erro
+   * que, até 25/09/2026, chegava ao CRM como "No valid messages found".
+   */
+  const teto = previa.limiteDoProvedor || 0;
+  const naoSai = teto > 0 && previa.caracteres > teto;
+
   return (
     <div className={classes.caixa}>
+      {naoSai && (
+        <Typography variant="caption" className={classes.bloqueado}>
+          Não vai ser enviada: {previa.caracteres} caracteres, e{" "}
+          {previa.provedor || "o provedor"} aceita no máximo {teto}. Encurte em{" "}
+          {previa.caracteres - teto}.
+        </Typography>
+      )}
       <Typography variant="caption" color="textSecondary">
         {previa.caracteres} caracteres · {previa.segmentos} SMS por contato
         {previa.restanteNoSegmento > 0 &&

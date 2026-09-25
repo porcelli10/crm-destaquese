@@ -216,3 +216,100 @@ describe("o registro do envio", () => {
     expect(mockRegistrar).not.toHaveBeenCalled();
   });
 });
+
+/*
+ * O teto de caracteres do provedor (2026-09-25).
+ *
+ * Não é o tamanho do segmento — segmento é COBRANÇA, e mensagem de dois
+ * segmentos é normal. O Dizparos RECUSA acima de 159 caracteres, e quem
+ * escreveu não tem como adivinhar isso olhando um contador que fala de
+ * segmentos. Medido: 14 SMS de uma empresa recusados entre 15 e 25/09, todos
+ * com o mesmo texto de 163 caracteres — e o motivo gravado foi a frase
+ * genérica do provedor, que não diz o que corrigir.
+ */
+describe("o teto de caracteres do provedor", () => {
+  const comTeto = (teto?: number) => ({
+    nome: "dizparos",
+    limiteDeCaracteres: teto,
+    enviar: jest.fn().mockResolvedValue({ ok: true, idExterno: "x" }),
+    consultarSaldo: jest.fn()
+  });
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mockBloqueado.mockResolvedValue(false);
+  });
+
+  it("recusa ANTES de gastar a chamada, com o motivo próprio", async () => {
+    const p = comTeto(159);
+    mockProvedor.mockResolvedValue({ provedor: p, senderName: null });
+
+    const r = await SendSmsService({
+      companyId: 1,
+      numero: NUMERO,
+      texto: "x".repeat(163)
+    });
+
+    expect(r.ok).toBe(false);
+    expect(r.motivo).toBe("texto_longo");
+    expect(p.enviar).not.toHaveBeenCalled();
+  });
+
+  it("a frase diz o tamanho, o teto e o que fazer", async () => {
+    mockProvedor.mockResolvedValue({ provedor: comTeto(159), senderName: null });
+
+    const r = await SendSmsService({
+      companyId: 1,
+      numero: NUMERO,
+      texto: "x".repeat(163)
+    });
+
+    expect(r.detalhe).toContain("163");
+    expect(r.detalhe).toContain("159");
+    expect(r.detalhe).toMatch(/encurte/i);
+  });
+
+  it("NÃO vira linha em SmsMessages — nunca chegou ao provedor", async () => {
+    // A régua daquela tabela é "chegou ao provedor". Gravar aqui misturaria a
+    // recusa nossa com a dele, que pedem reações diferentes.
+    mockProvedor.mockResolvedValue({ provedor: comTeto(159), senderName: null });
+
+    await SendSmsService({
+      companyId: 1,
+      numero: NUMERO,
+      texto: "x".repeat(163)
+    });
+
+    expect(mockRegistrar).not.toHaveBeenCalled();
+  });
+
+  it("no limite exato, passa", async () => {
+    const p = comTeto(159);
+    mockProvedor.mockResolvedValue({ provedor: p, senderName: null });
+
+    const r = await SendSmsService({
+      companyId: 1,
+      numero: NUMERO,
+      texto: "x".repeat(159)
+    });
+
+    expect(r.ok).toBe(true);
+    expect(p.enviar).toHaveBeenCalled();
+  });
+
+  it("provedor SEM teto declarado não é limitado", async () => {
+    // A Comtele não tem esse limite; cravar um número global inventaria uma
+    // regra para quem não a tem.
+    const p = comTeto(undefined);
+    mockProvedor.mockResolvedValue({ provedor: p, senderName: null });
+
+    const r = await SendSmsService({
+      companyId: 10,
+      numero: NUMERO,
+      texto: "x".repeat(500)
+    });
+
+    expect(r.ok).toBe(true);
+    expect(p.enviar).toHaveBeenCalled();
+  });
+});

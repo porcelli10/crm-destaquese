@@ -48,6 +48,17 @@ export interface ProvedorSms {
   nome: string;
   enviar(envio: EnvioSms): Promise<RespostaSms>;
   /**
+   * Quantos caracteres este provedor aceita numa mensagem, quando ele impõe um
+   * teto. Ausente = não há teto conhecido.
+   *
+   * **Não é o tamanho do SEGMENTO.** Segmento é a unidade de COBRANÇA (160 em
+   * GSM-7, 70 com acento) e mensagem maior que um segmento é normal — o
+   * aparelho remonta. O que existe aqui é outra coisa: o Dizparos simplesmente
+   * RECUSA acima de 159 caracteres, e quem escreveu não tem como adivinhar
+   * isso olhando o contador de segmentos.
+   */
+  limiteDeCaracteres?: number;
+  /**
    * Quanto o CLIENTE tem na conta dele.
    *
    * Existe porque no modelo BYOA o saldo não é mais nosso para contabilizar:
@@ -145,14 +156,48 @@ const envelopeComErro = (data: any): string | null => {
   return null;
 };
 
-const detalheDoErro = (err: any): string =>
-  err?.response?.data?.message ||
-  (Array.isArray(err?.response?.data?.errors)
-    ? err.response.data.errors.join("; ")
-    : "") ||
-  (typeof err?.response?.data === "string" ? err.response.data : "") ||
-  err?.message ||
-  String(err);
+/**
+ * O motivo que o provedor deu, e não o título genérico dele.
+ *
+ * **O `message` vinha ANTES do `errors`, e engolia a única frase útil.** O
+ * Dizparos responde 422 com `message: "No valid messages found"` — que não diz
+ * nada — e o motivo de verdade no item: `errors[0].error = "The message must be
+ * less than 160 characters"`. Medido em 2026-09-25: 14 SMS de uma empresa
+ * ficaram registrados como "No valid messages found", e a causa (texto de 163
+ * caracteres) só apareceu reproduzindo a chamada à mão contra a API.
+ *
+ * E o `join("; ")` daquele ramo era sobre STRINGS: os itens do Dizparos são
+ * objetos `{phone, error}`, então ele teria escrito `[object Object]`.
+ */
+const motivoDoItem = (item: any): string => {
+  if (typeof item === "string") return item;
+  return String(item?.error || item?.message || "").trim();
+};
+
+const detalheDoErro = (err: any): string => {
+  const dados = err?.response?.data;
+
+  const doItem = Array.isArray(dados?.errors)
+    ? dados.errors
+        .map(motivoDoItem)
+        .filter(Boolean)
+        .join("; ")
+    : "";
+
+  const titulo = typeof dados?.message === "string" ? dados.message : "";
+
+  // Os dois juntos quando há os dois: o título situa ("nenhuma mensagem
+  // válida") e o item explica ("passou de 160 caracteres").
+  if (titulo && doItem) return `${titulo}: ${doItem}`;
+
+  return (
+    doItem ||
+    titulo ||
+    (typeof dados === "string" ? dados : "") ||
+    err?.message ||
+    String(err)
+  );
+};
 
 /**
  * Comtele — a API NOVA.
@@ -458,6 +503,15 @@ const BASE_DIZPAROS = "https://api.dizparos.com/v1";
  */
 class DizparosProvider implements ProvedorSms {
   nome = "dizparos";
+
+  /**
+   * 159, e o número veio da própria API: `The message must be less than 160
+   * characters` (422, medido em 2026-09-25 com o texto real que falhava).
+   *
+   * "Less than 160" é menor que 160, então 159 passa e 160 não — e é assim que
+   * a guarda compara.
+   */
+  limiteDeCaracteres = 159;
 
   private chave: string;
 
