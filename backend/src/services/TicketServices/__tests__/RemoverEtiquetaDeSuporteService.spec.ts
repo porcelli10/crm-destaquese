@@ -2,18 +2,33 @@ jest.mock("../../../models/Tag", () => ({
   __esModule: true,
   default: { findAll: jest.fn() }
 }));
+jest.mock("../../../models/Ticket", () => ({
+  __esModule: true,
+  default: { update: jest.fn() }
+}));
 jest.mock("../../../models/TicketTag", () => ({
   __esModule: true,
-  default: { destroy: jest.fn() }
+  default: { destroy: jest.fn(), findOne: jest.fn(), create: jest.fn() }
+}));
+jest.mock("../../../models/TicketEvent", () => ({
+  __esModule: true,
+  default: { findAll: jest.fn() }
 }));
 jest.mock("../EmitTicketUpdate", () => ({
   __esModule: true,
   default: jest.fn()
 }));
+jest.mock("../../TicketEventServices/RegistrarEventoDoTicketService", () => ({
+  __esModule: true,
+  default: jest.fn()
+}));
 
 import Tag from "../../../models/Tag";
+import Ticket from "../../../models/Ticket";
 import TicketTag from "../../../models/TicketTag";
+import TicketEvent from "../../../models/TicketEvent";
 import EmitTicketUpdate from "../EmitTicketUpdate";
+import RegistrarEventoDoTicketService from "../../TicketEventServices/RegistrarEventoDoTicketService";
 import RemoverEtiquetaDeSuporteService from "../RemoverEtiquetaDeSuporteService";
 
 const mock = (fn: any) => fn as jest.Mock;
@@ -21,9 +36,20 @@ const mock = (fn: any) => fn as jest.Mock;
 const TICKET = 77;
 const EMPRESA = 9;
 
+/** Funil com as três colunas que aparecem nos casos reais. */
+const COLUNAS = [
+  { id: 10, name: "Agendado", kanban: 1, pipelineId: 6 },
+  { id: 65, name: "Suporte", kanban: 1, pipelineId: 6 },
+  { id: 88, name: "Fechado", kanban: 1, pipelineId: 6 }
+];
+
 beforeEach(() => {
   jest.clearAllMocks();
   mock(TicketTag.destroy).mockResolvedValue(1);
+  // Padrão: o card ficou sem etapa nenhuma e não há linha do tempo. Cada teste
+  // que quer restauração diz isso explicitamente.
+  mock(TicketTag.findOne).mockResolvedValue(null);
+  mock(TicketEvent.findAll).mockResolvedValue([]);
 });
 
 describe("RemoverEtiquetaDeSuporteService", () => {
@@ -75,6 +101,8 @@ describe("RemoverEtiquetaDeSuporteService", () => {
     for (const nome of ["SUPORTE", " Suporte ", "suporte"]) {
       jest.clearAllMocks();
       mock(TicketTag.destroy).mockResolvedValue(1);
+      mock(TicketTag.findOne).mockResolvedValue(null);
+      mock(TicketEvent.findAll).mockResolvedValue([]);
       mock(Tag.findAll).mockResolvedValue([{ id: 65, name: nome }]);
 
       const r = await RemoverEtiquetaDeSuporteService({
@@ -127,6 +155,152 @@ describe("RemoverEtiquetaDeSuporteService", () => {
 
     expect(mock(Tag.findAll)).toHaveBeenCalledWith({
       where: { companyId: EMPRESA }
+    });
+  });
+
+  describe("card que ficaria em 'Em aberto'", () => {
+    it("volta para a etapa de onde tinha ido ao Suporte", async () => {
+      /*
+       * Caso Daniel (ticket 115025, 23/09/2026): agendou, foi transferido para
+       * o Suporte — o que apagou "Agendado" — e o aceite do atendimento tirava
+       * a última etiqueta, deixando o card sem etapa nenhuma.
+       */
+      mock(Tag.findAll).mockResolvedValue(COLUNAS);
+      mock(TicketEvent.findAll).mockResolvedValue([
+        { payload: { fromTagId: 10, toTagId: 65 } }
+      ]);
+
+      const r = await RemoverEtiquetaDeSuporteService({
+        ticketId: TICKET,
+        companyId: EMPRESA
+      });
+
+      expect(r.restaurada).toEqual({ id: 10, name: "Agendado" });
+      expect(mock(TicketTag.create)).toHaveBeenCalledWith({
+        ticketId: TICKET,
+        tagId: 10
+      });
+      // O card volta para o funil da etapa, senão some do quadro.
+      expect(mock(Ticket.update)).toHaveBeenCalledWith(
+        { pipelineId: 6 },
+        { where: { id: TICKET }, silent: true }
+      );
+      // E a devolução aparece na linha do tempo, marcada como automática.
+      const evento = mock(RegistrarEventoDoTicketService).mock.calls[0][0];
+      expect(evento.type).toBe("column_changed");
+      expect(evento.payload).toMatchObject({
+        fromTagId: 65,
+        toTagId: 10,
+        toTagName: "Agendado",
+        restauradaDoSuporte: true
+      });
+    });
+
+    it("pega a ENTRADA no Suporte, não a movimentação mais recente", async () => {
+      /*
+       * A linha do tempo vem do mais novo para o mais velho e pode ter
+       * movimentações depois da entrada. Olhar só a primeira devolveria a
+       * coluna errada — ou a própria Suporte.
+       */
+      mock(Tag.findAll).mockResolvedValue(COLUNAS);
+      mock(TicketEvent.findAll).mockResolvedValue([
+        { payload: { fromTagId: 88, toTagId: 10 } },
+        { payload: { fromTagId: 10, toTagId: 65 } },
+        { payload: { fromTagId: null, toTagId: 88 } }
+      ]);
+
+      const r = await RemoverEtiquetaDeSuporteService({
+        ticketId: TICKET,
+        companyId: EMPRESA
+      });
+
+      expect(r.restaurada?.id).toBe(10);
+    });
+
+    it("card que ainda tem outra etapa não é tocado", async () => {
+      // Só o card VAZIO é o problema; quem tem etapa já está no lugar certo.
+      mock(Tag.findAll).mockResolvedValue(COLUNAS);
+      mock(TicketTag.findOne).mockResolvedValue({ tagId: 88 });
+      mock(TicketEvent.findAll).mockResolvedValue([
+        { payload: { fromTagId: 10, toTagId: 65 } }
+      ]);
+
+      const r = await RemoverEtiquetaDeSuporteService({
+        ticketId: TICKET,
+        companyId: EMPRESA
+      });
+
+      expect(r.restaurada).toBeNull();
+      expect(TicketTag.create).not.toHaveBeenCalled();
+      expect(RegistrarEventoDoTicketService).not.toHaveBeenCalled();
+    });
+
+    it("sem linha do tempo, fica como era antes", async () => {
+      /*
+       * Card movido antes de 21/08/2026 não tem `column_changed`: não há de
+       * onde tirar a etapa, e inventar uma seria pior que a raia padrão.
+       */
+      mock(Tag.findAll).mockResolvedValue(COLUNAS);
+
+      const r = await RemoverEtiquetaDeSuporteService({
+        ticketId: TICKET,
+        companyId: EMPRESA
+      });
+
+      expect(r.removida).toBe(true);
+      expect(r.restaurada).toBeNull();
+      expect(TicketTag.create).not.toHaveBeenCalled();
+    });
+
+    it("etapa que saiu do funil não volta do passado", async () => {
+      // Coluna apagada (ou desmarcada como kanban) não existe mais para o
+      // quadro; regravá-la deixaria o card com uma etiqueta que ninguém vê.
+      mock(Tag.findAll).mockResolvedValue(COLUNAS);
+      mock(TicketEvent.findAll).mockResolvedValue([
+        { payload: { fromTagId: 999, toTagId: 65 } }
+      ]);
+
+      const r = await RemoverEtiquetaDeSuporteService({
+        ticketId: TICKET,
+        companyId: EMPRESA
+      });
+
+      expect(r.restaurada).toBeNull();
+      expect(TicketTag.create).not.toHaveBeenCalled();
+    });
+
+    it("veio da raia padrão: não restaura nada", async () => {
+      // `fromTagId` nulo é o card que estava em "Em aberto" ANTES do Suporte —
+      // voltar para lá é exatamente o que já acontece sem este código.
+      mock(Tag.findAll).mockResolvedValue(COLUNAS);
+      mock(TicketEvent.findAll).mockResolvedValue([
+        { payload: { fromTagId: null, toTagId: 65 } }
+      ]);
+
+      const r = await RemoverEtiquetaDeSuporteService({
+        ticketId: TICKET,
+        companyId: EMPRESA
+      });
+
+      expect(r.restaurada).toBeNull();
+    });
+
+    it("falhar ao restaurar não impede a saída do Suporte", async () => {
+      /*
+       * A etiqueta já foi removida quando isto roda. Um erro aqui não pode
+       * desfazer o aceite nem estourar para quem clicou.
+       */
+      mock(Tag.findAll).mockResolvedValue(COLUNAS);
+      mock(TicketEvent.findAll).mockRejectedValue(new Error("banco fora"));
+
+      const r = await RemoverEtiquetaDeSuporteService({
+        ticketId: TICKET,
+        companyId: EMPRESA
+      });
+
+      expect(r.removida).toBe(true);
+      expect(r.restaurada).toBeNull();
+      expect(EmitTicketUpdate).toHaveBeenCalledWith(TICKET, EMPRESA);
     });
   });
 });
