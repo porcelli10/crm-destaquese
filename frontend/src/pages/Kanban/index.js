@@ -46,6 +46,8 @@ import ViewColumnOutlinedIcon from "@material-ui/icons/ViewColumnOutlined";
 import PersonAddOutlinedIcon from "@material-ui/icons/PersonAddOutlined";
 import TuneOutlinedIcon from "@material-ui/icons/TuneOutlined";
 import FilterListOutlinedIcon from "@material-ui/icons/FilterListOutlined";
+import Popover from "@material-ui/core/Popover";
+import Badge from "@material-ui/core/Badge";
 import MoreVertIcon from "@material-ui/icons/MoreVert";
 import SearchIcon from "@material-ui/icons/Search";
 import InputAdornment from "@material-ui/core/InputAdornment";
@@ -259,7 +261,9 @@ const PERIODOS = [
   { valor: "90d", rotulo: "Últimos 90 dias" },
   { valor: "mes", rotulo: "Este mês" },
   { valor: "mes-anterior", rotulo: "Mês anterior" },
-  { valor: "personalizado", rotulo: "Escolher as datas…" },
+  // O rótulo fala dos campos LOGO ABAIXO, que estão sempre à vista. Ele não é
+  // um "clique aqui para revelar": quem digita uma data já cai neste valor.
+  { valor: "personalizado", rotulo: "Datas escolhidas abaixo" },
 ];
 
 /*
@@ -549,6 +553,30 @@ const useStyles = makeStyles((theme) => ({
     borderBottom: theme.palette.type === "light" ? "1px solid #E5E2DA" : "1px solid #333",
     backgroundColor: theme.palette.type === "light" ? "#FFFFFF" : theme.palette.tabHeaderBackground,
   },
+  painelDeFiltros: {
+    // Largura de um painel de filtros, não da tela: com `fullWidth` nos campos
+    // e sem isto, o Popover encolhe até o texto do seletor.
+    width: 320,
+    maxWidth: "90vw",
+    padding: theme.spacing(2),
+    display: "flex",
+    flexDirection: "column",
+    gap: 4,
+  },
+  tituloDoFiltro: {
+    fontSize: "0.72rem",
+    fontWeight: 700,
+    letterSpacing: 1.2,
+    textTransform: "uppercase",
+    color: theme.palette.tintaSuave,
+    marginBottom: theme.spacing(0.5),
+  },
+  acoesDoFiltro: {
+    display: "flex",
+    alignItems: "center",
+    gap: 8,
+    marginTop: theme.spacing(1.5),
+  },
   // A faixa do recorte de período. Mesma linguagem da faixa de seleção —
   // tingida para dizer "há um filtro ligado", e não mais uma linha branca.
   faixaDePeriodo: {
@@ -829,6 +857,21 @@ const Kanban = () => {
   );
   /** O período que o SERVIDOR resolveu — é ele que a faixa escreve. */
   const [periodoNoAr, setPeriodoNoAr] = useState(null);
+  /*
+   * O painel de filtros, e o RASCUNHO dentro dele.
+   *
+   * O painel trabalha numa cópia: mexer no seletor não refaz o quadro, só o
+   * "Aplicar" refaz. Sem isso, escolher o período personalizado e depois cada
+   * uma das duas datas dispararia três consultas — duas delas de um recorte
+   * que ninguém pediu ("de 01/09 até nada").
+   */
+  const [filtrosAnchor, setFiltrosAnchor] = useState(null);
+  const [rascunho, setRascunho] = useState({
+    atalho: "tudo",
+    de: "",
+    ate: "",
+    campoDeData: "criacao"
+  });
 
   /*
    * A chave do recorte, para o cache e para as dependências dos efeitos. Um
@@ -2204,48 +2247,39 @@ const Kanban = () => {
     }
   };
 
+  /** Abre o painel com uma CÓPIA do que está valendo. */
+  const abrirFiltros = (alvo) => {
+    setRascunho({ ...periodo, campoDeData });
+    setFiltrosAnchor(alvo);
+  };
+
   /*
-   * Troca o recorte e o guarda. O atalho `personalizado` nasce SEM datas: o
-   * quadro fica inteiro até alguém escolher uma ponta, em vez de recortar por
-   * um palpite nosso.
+   * Aplica o recorte e o guarda. O atalho `personalizado` sem nenhuma data
+   * deixa o quadro inteiro, em vez de recortar por um palpite nosso.
    */
-  const mudarPeriodo = (atalho) => {
-    const novo =
-      atalho === "personalizado"
-        ? { atalho, de: periodo.de || "", ate: periodo.ate || "" }
-        : { atalho, de: "", ate: "" };
-    setPeriodo(novo);
+  const aplicarFiltros = (novo) => {
+    const escolhido =
+      novo.atalho === "personalizado"
+        ? { atalho: novo.atalho, de: novo.de || "", ate: novo.ate || "" }
+        : { atalho: novo.atalho, de: "", ate: "" };
+
+    setPeriodo(escolhido);
+    setCampoDeData(novo.campoDeData);
+    setFiltrosAnchor(null);
+
     try {
-      if (novo.atalho === "tudo") {
+      if (escolhido.atalho === "tudo") {
         localStorage.removeItem(chaveDoPeriodoSalvo(user));
       } else {
         localStorage.setItem(
           chaveDoPeriodoSalvo(user),
-          `${novo.atalho}|${novo.de}|${novo.ate}`
+          `${escolhido.atalho}|${escolhido.de}|${escolhido.ate}`
         );
       }
+      localStorage.setItem("kanbanCampoDeData", novo.campoDeData);
     } catch (e) {
       // Navegador sem localStorage: o recorte vale só nesta visita.
     }
-  };
-
-  /** Uma ponta do período personalizado. */
-  const mudarDataDoPeriodo = (ponta, valor) => {
-    const novo = { ...periodo, atalho: "personalizado", [ponta]: valor || "" };
-    setPeriodo(novo);
-    try {
-      localStorage.setItem(
-        chaveDoPeriodoSalvo(user),
-        `personalizado|${novo.de}|${novo.ate}`
-      );
-    } catch (e) {}
-  };
-
-  const mudarCampoDeData = (valor) => {
-    setCampoDeData(valor);
-    try {
-      localStorage.setItem("kanbanCampoDeData", valor);
-    } catch (e) {}
   };
 
   /** O recorte está ativo? (é o que decide a faixa de aviso) */
@@ -2400,22 +2434,29 @@ const Kanban = () => {
           {selecao.ativo ? "Cancelar seleção" : "Selecionar"}
         </Button>
         <div style={{ flex: 1 }} />
-        <TextField
-          select
-          size="small"
-          variant="outlined"
-          label="Período"
-          value={periodo.atalho}
-          onChange={(e) => mudarPeriodo(e.target.value)}
-          style={{ minWidth: 175 }}
-          InputLabelProps={{ shrink: true }}
-        >
-          {PERIODOS.map((p) => (
-            <MenuItem key={p.valor} value={p.valor}>
-              {p.rotulo}
-            </MenuItem>
-          ))}
-        </TextField>
+        {/*
+          Os filtros ficam atrás de um ÍCONE, e não num seletor na barra.
+
+          A barra já tem sete controles e o campo de busca; mais um seletor de
+          175px a empurrava para a segunda linha. Atrás do funil cabe o que vier
+          depois (etiqueta, atendente, conexão) sem a barra crescer de novo — é
+          o desenho do CRM que o Fabio usa como referência.
+
+          O ponto no ícone diz que há filtro ligado: um painel fechado esconde
+          o que está valendo, e essa é a metade cara do recurso. A outra metade
+          é a faixa logo abaixo, que escreve o recorte por extenso.
+        */}
+        <Tooltip title="Filtros">
+          <IconButton
+            aria-label="Filtros"
+            color={temPeriodo ? "primary" : "default"}
+            onClick={(e) => abrirFiltros(e.currentTarget)}
+          >
+            <Badge color="primary" variant="dot" invisible={!temPeriodo}>
+              <FilterListOutlinedIcon />
+            </Badge>
+          </IconButton>
+        </Tooltip>
         <TextField
           select
           size="small"
@@ -2511,57 +2552,165 @@ const Kanban = () => {
             — {tickets.length} card{tickets.length === 1 ? "" : "s"} no recorte
           </span>
           <div style={{ flex: 1 }} />
-          {periodo.atalho === "personalizado" && (
-            <>
-              <TextField
-                type="date"
-                size="small"
-                variant="outlined"
-                label="De"
-                value={periodo.de}
-                onChange={(e) => mudarDataDoPeriodo("de", e.target.value)}
-                InputLabelProps={{ shrink: true }}
-                // O navegador já impede o intervalo invertido. Sem isso, "de
-                // 30/09 até 01/09" devolveria um quadro vazio sem dizer por quê.
-                inputProps={{ max: periodo.ate || undefined }}
-                style={{ maxWidth: 165 }}
-              />
-              <TextField
-                type="date"
-                size="small"
-                variant="outlined"
-                label="Até"
-                value={periodo.ate}
-                onChange={(e) => mudarDataDoPeriodo("ate", e.target.value)}
-                InputLabelProps={{ shrink: true }}
-                inputProps={{ min: periodo.de || undefined }}
-                style={{ maxWidth: 165 }}
-              />
-            </>
-          )}
-          {/*
-            Qual data o recorte corta. Fica AQUI, e não na barra de cima: sem
-            período escolhido ele não decide nada, e um seletor que só às vezes
-            faz efeito é pior do que um que aparece quando serve.
-          */}
-          <TextField
-            select
-            size="small"
-            variant="outlined"
-            label="Contar pela data de"
-            value={campoDeData}
-            onChange={(e) => mudarCampoDeData(e.target.value)}
-            style={{ minWidth: 190 }}
-            InputLabelProps={{ shrink: true }}
-          >
-            <MenuItem value="criacao">Entrada do lead</MenuItem>
-            <MenuItem value="movimentacao">Última movimentação</MenuItem>
-          </TextField>
-          <Button size="small" onClick={() => mudarPeriodo("tudo")}>
+          <Button size="small" color="primary" onClick={(e) => abrirFiltros(e.currentTarget)}>
+            Alterar
+          </Button>
+          <Button size="small" onClick={() => aplicarFiltros({ atalho: "tudo", de: "", ate: "", campoDeData })}>
             Limpar
           </Button>
         </div>
       )}
+
+      {/* O painel do funil: os filtros do quadro, num lugar só. */}
+      <Popover
+        open={Boolean(filtrosAnchor)}
+        anchorEl={filtrosAnchor}
+        onClose={() => setFiltrosAnchor(null)}
+        anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
+        transformOrigin={{ vertical: "top", horizontal: "right" }}
+      >
+        <div className={classes.painelDeFiltros}>
+          <div className={classes.tituloDoFiltro}>Filtros</div>
+
+          <TextField
+            select
+            fullWidth
+            size="small"
+            variant="outlined"
+            label="Período"
+            value={rascunho.atalho}
+            onChange={(e) =>
+              setRascunho((r) => ({
+                ...r,
+                atalho: e.target.value,
+                // Escolher um atalho APAGA as datas: elas ficariam escritas
+                // embaixo de "Este mês", contando uma história que o recorte
+                // não conta. O contrário — digitar uma data — muda o seletor
+                // para "datas escolhidas", pelo mesmo motivo.
+                ...(e.target.value === "personalizado" ? {} : { de: "", ate: "" })
+              }))
+            }
+            InputLabelProps={{ shrink: true }}
+            margin="dense"
+          >
+            {PERIODOS.map((p) => (
+              <MenuItem key={p.valor} value={p.valor}>
+                {p.rotulo}
+              </MenuItem>
+            ))}
+          </TextField>
+
+          {/*
+            As DATAS ficam sempre à vista, e não atrás da opção "Escolher as
+            datas…" do seletor acima: escolher um intervalo é o pedido original
+            ("puxar leads apenas de um período determinado"), e obrigar a achar
+            a opção certa num seletor de dez linhas antes de ver o calendário
+            esconde justamente o caminho principal.
+
+            Digitar numa das pontas já muda o atalho para "datas escolhidas" —
+            os dois campos e o seletor são a MESMA escolha dita de dois jeitos,
+            e mantê-los coerentes é o que impede a tela de dizer "Este mês" com
+            um intervalo de setembro escrito embaixo.
+          */}
+          <div style={{ display: "flex", gap: 8 }}>
+            <TextField
+              type="date"
+              fullWidth
+              size="small"
+              variant="outlined"
+              label="De"
+              value={rascunho.de}
+              onChange={(e) =>
+                setRascunho((r) => ({
+                  ...r,
+                  atalho: "personalizado",
+                  de: e.target.value
+                }))
+              }
+              InputLabelProps={{ shrink: true }}
+              // O navegador já impede o intervalo invertido. Sem isso, "de
+              // 30/09 até 01/09" devolveria um quadro vazio sem dizer por quê.
+              inputProps={{ max: rascunho.ate || undefined }}
+              margin="dense"
+            />
+            <TextField
+              type="date"
+              fullWidth
+              size="small"
+              variant="outlined"
+              label="Até"
+              value={rascunho.ate}
+              onChange={(e) =>
+                setRascunho((r) => ({
+                  ...r,
+                  atalho: "personalizado",
+                  ate: e.target.value
+                }))
+              }
+              InputLabelProps={{ shrink: true }}
+              inputProps={{ min: rascunho.de || undefined }}
+              margin="dense"
+            />
+          </div>
+
+          {/*
+            Qual data o recorte corta. Só aparece com período escolhido: sem
+            recorte ele não decide nada, e um campo que às vezes faz efeito é
+            pior do que um que aparece quando serve.
+          */}
+          {(rascunho.atalho !== "tudo" || rascunho.de || rascunho.ate) && (
+            <TextField
+              select
+              fullWidth
+              size="small"
+              variant="outlined"
+              label="Filtrar data por"
+              value={rascunho.campoDeData}
+              onChange={(e) =>
+                setRascunho((r) => ({ ...r, campoDeData: e.target.value }))
+              }
+              InputLabelProps={{ shrink: true }}
+              margin="dense"
+              helperText={
+                rascunho.campoDeData === "movimentacao"
+                  ? "Quando o lead se mexeu pela última vez."
+                  : "Quando o lead entrou. O atendimento REABRE em vez de nascer de novo, então esta é a data da primeira conversa com a pessoa."
+              }
+            >
+              <MenuItem value="criacao">Data de entrada do lead</MenuItem>
+              <MenuItem value="movimentacao">Última movimentação</MenuItem>
+            </TextField>
+          )}
+
+          <div className={classes.acoesDoFiltro}>
+            <Button
+              size="small"
+              onClick={() =>
+                aplicarFiltros({
+                  atalho: "tudo",
+                  de: "",
+                  ate: "",
+                  campoDeData: rascunho.campoDeData
+                })
+              }
+            >
+              Limpar
+            </Button>
+            <div style={{ flex: 1 }} />
+            <Button size="small" onClick={() => setFiltrosAnchor(null)}>
+              Cancelar
+            </Button>
+            <Button
+              size="small"
+              color="primary"
+              variant="contained"
+              onClick={() => aplicarFiltros(rascunho)}
+            >
+              Aplicar
+            </Button>
+          </div>
+        </div>
+      </Popover>
 
       {selecao.ativo && (
         <div className={classes.faixaDeSelecao} role="region" aria-label="Ações da seleção">

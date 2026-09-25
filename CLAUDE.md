@@ -5631,15 +5631,39 @@ com O.S. no CRM começar a responder, é ligar ali; nada muda no CRM.
 
 ## Kanban — puxar só os leads de um período (2026-09-25)
 
-Seletor **Período** na barra do quadro — Hoje, Ontem, 7/14/30/90 dias, Este mês,
-Mês anterior, ou datas escolhidas à mão. Pedido de um cliente, via Fabio:
-*"puxar leads apenas de um período determinado no canbam"*.
+Ícone de **funil** na barra do quadro abre o painel de filtros: Período (Hoje,
+Ontem, 7/14/30/90 dias, Este mês, Mês anterior, ou datas à mão) e por qual data
+contar. Pedido de um cliente, via Fabio: *"puxar leads apenas de um período
+determinado no canbam"*; o ícone e o painel vieram de um print do CRM que ele
+usa como referência.
 
 - Backend: `ListTicketsServiceKanban` (`dateFrom`, `dateTo`, `campoDeData`), o
   atalho resolvido pelo `resolverPeriodo` no `TicketController.kanban`.
 - O corte em instante: `inicioDoDia`/`fimDoDia` em
   `helpers/periodoDoRelatorio.ts`.
-- Tela: o seletor na barra e a **faixa tingida** abaixo dela.
+- Tela: o ícone com o painel (`Popover`) e a **faixa tingida** abaixo da barra.
+
+### Atrás de um ÍCONE, e o painel trabalha num RASCUNHO
+
+A barra já tinha sete controles e o campo de busca; mais um seletor de 175px a
+empurrava para a segunda linha. Atrás do funil cabe o que vier depois (etiqueta,
+atendente, conexão) sem a barra crescer de novo.
+
+O painel mexe numa CÓPIA e só o **Aplicar** refaz o quadro. Aplicando a cada
+toque, escolher "datas à mão" e preencher as duas pontas dispararia três
+consultas — duas delas de um recorte que ninguém pediu ("de 01/09 até nada").
+
+**Painel fechado esconde o que está valendo**, e essa é a metade cara do
+recurso. Por isso o ícone leva um ponto e fica na cor da marca quando há
+recorte, e a faixa abaixo da barra escreve o período por extenso.
+
+**As duas datas ficam SEMPRE à vista**, e não atrás da opção "datas escolhidas"
+do seletor: escolher um intervalo é o pedido original, e obrigar a achar a opção
+certa num seletor de dez linhas antes de ver o calendário esconde o caminho
+principal. Os dois campos e o seletor são a MESMA escolha dita de dois jeitos, e
+eles se mantêm coerentes: digitar uma data muda o seletor para "datas
+escolhidas", e escolher um atalho APAGA as datas — senão elas ficariam escritas
+embaixo de "Este mês", contando uma história que o recorte não conta.
 
 ### É o SERVIDOR que resolve o atalho, e recorta
 
@@ -5666,8 +5690,9 @@ Relatórios) ou **última movimentação** (`updatedAt`). Aqui o atendimento é 
 contato por conexão e **reabre** em vez de nascer de novo: o `createdAt` é a data
 da primeira conversa com aquela pessoa, não a da vez em que ela voltou. "Leads
 que entraram em setembro" e "o que se moveu em setembro" são perguntas
-diferentes, e o cliente faz as duas. O seletor mora na faixa, e não na barra:
-sem período escolhido ele não decide nada.
+diferentes, e o cliente faz as duas. O campo só aparece com período escolhido:
+sem recorte ele não decide nada, e um campo que às vezes faz efeito é pior do
+que um que aparece quando serve.
 
 ### O recorte FICA GUARDADO — e é por isso que a faixa existe
 
