@@ -51,6 +51,24 @@ const useStyles = makeStyles((theme) => ({
     marginBottom: theme.spacing(2),
     color: theme.palette.text.secondary,
   },
+  /**
+   * A linha do anexo: botão e nome do arquivo lado a lado, centrados.
+   * O nome do arquivo ia num `marginLeft` solto e subia pela linha de base do
+   * botão; e a dica usava a classe `hint`, que tem margem superior NEGATIVA
+   * (existe para colar a dica no campo de cima) — dentro deste bloco ela puxava
+   * o texto para CIMA do botão. Por isso a dica daqui tem classe própria.
+   */
+  linhaDoArquivo: {
+    display: "flex",
+    alignItems: "center",
+    flexWrap: "wrap",
+    gap: theme.spacing(1),
+  },
+  dicaDoArquivo: {
+    display: "block",
+    marginTop: theme.spacing(1),
+    color: theme.palette.text.secondary,
+  },
 }));
 
 const LANGUAGES = [
@@ -330,21 +348,23 @@ const CreateTemplateModal = ({ open, onClose, onCreated, initialWhatsappId }) =>
 
         {headerTipo === "media" && (
           <div className={classes.field}>
-            <Button variant="outlined" component="label">
-              {arquivo ? "Trocar arquivo" : "Escolher arquivo"}
-              <input
-                type="file"
-                hidden
-                accept="image/jpeg,image/png,video/mp4,application/pdf"
-                onChange={(e) => setArquivo(e.target.files?.[0] || null)}
-              />
-            </Button>
-            {arquivo && (
-              <Typography variant="caption" style={{ marginLeft: 8 }}>
-                {arquivo.name} ({rotuloDoFormato(formatoDoArquivo(arquivo))})
-              </Typography>
-            )}
-            <Typography variant="caption" className={classes.hint}>
+            <div className={classes.linhaDoArquivo}>
+              <Button variant="outlined" component="label">
+                {arquivo ? "Trocar arquivo" : "Escolher arquivo"}
+                <input
+                  type="file"
+                  hidden
+                  accept="image/jpeg,image/png,video/mp4,application/pdf"
+                  onChange={(e) => setArquivo(e.target.files?.[0] || null)}
+                />
+              </Button>
+              {arquivo && (
+                <Typography variant="caption" noWrap>
+                  {arquivo.name} ({rotuloDoFormato(formatoDoArquivo(arquivo))})
+                </Typography>
+              )}
+            </div>
+            <Typography variant="caption" className={classes.dicaDoArquivo}>
               JPG/PNG até 5 MB, MP4 até 16 MB, PDF até 100 MB. Este arquivo é
               revisado pela Meta junto com o template e é o que sai nos envios —
               suba o definitivo, não um rascunho. O cabeçalho de mídia não aceita
