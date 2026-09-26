@@ -26,6 +26,14 @@ import {
   renderizarCorpo
 } from "../helpers/variaveisDeTemplate";
 import numeroDeDestino from "../helpers/numeroDeDestinoDoTemplate";
+import { logger } from "../utils/logger";
+import TemplateMedia from "../models/TemplateMedia";
+import uploadDeAmostraDoTemplate from "../services/WABAServices/uploadDeAmostraDoTemplate";
+import {
+  erroDoArquivoDeCabecalho,
+  formatoDoMime,
+  type FormatoDeMidia
+} from "../helpers/cabecalhoDeMidiaDoTemplate";
 
 /*
  * Canais que suportam message template.
@@ -159,6 +167,38 @@ export const index = async (req: Request, res: Response): Promise<Response> => {
 };
 
 /**
+ * Sobe a AMOSTRA do cabeçalho (foto, vídeo ou PDF) e devolve o handle da Meta.
+ *
+ * Passo obrigatório e separado da criação: a Meta exige que o arquivo suba pela
+ * Resumable Upload API ANTES, e o que entra no template é o handle. O arquivo
+ * fica em `public/` porque é ele também que o ENVIO usa depois — ver a migration
+ * `create-template-media`.
+ *
+ * POST /official-templates/upload-sample  (multipart, campo `file`)
+ */
+export const uploadSample = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  const arquivo = (req as any).file;
+
+  // Validação ANTES de falar com a Meta: tipo errado e arquivo grande voltam da
+  // Graph API como erro genérico, depois de o upload inteiro ter subido.
+  const erro = erroDoArquivoDeCabecalho(arquivo);
+  if (erro) throw new AppError(erro, 400);
+
+  const formato = formatoDoMime(arquivo.mimetype) as FormatoDeMidia;
+  const handle = await uploadDeAmostraDoTemplate({
+    caminho: arquivo.path,
+    mimetype: arquivo.mimetype,
+    tamanho: arquivo.size
+  });
+
+  // `fileName` viaja de volta para a criação gravar a mídia do envio.
+  return res.json({ handle, format: formato, fileName: arquivo.filename });
+};
+
+/**
  * Cria um novo template na conexão (apenas iaSolution: o Hub cria na Meta e já
  * sincroniza localmente). O template nasce PENDING até a aprovação da Meta.
  * POST /official-templates/create
@@ -207,6 +247,34 @@ export const create = async (req: Request, res: Response): Promise<Response> => 
       language,
       components
     });
+
+    // Cabeçalho de mídia: guarda o arquivo que subiu como amostra para o ENVIO
+    // reusá-lo. Sem isto o template nasce aprovado e NÃO SAI — a Meta recusa
+    // template com cabeçalho de mídia enviado sem o parâmetro do header, e a
+    // amostra não é recuperável da Meta (só o handle volta).
+    const cabecalho = (components || []).find(
+      (c: any) => String(c?.type || "").toUpperCase() === "HEADER"
+    );
+    const formatoDoCabecalho = String(cabecalho?.format || "").toUpperCase();
+    const { headerFileName } = req.body;
+    if (headerFileName && ["IMAGE", "VIDEO", "DOCUMENT"].includes(formatoDoCabecalho)) {
+      // Best-effort: o template já existe na Meta e um erro aqui não pode virar
+      // "falhou ao criar" (a pessoa recriaria e bateria em nome duplicado).
+      // `upsert` porque recriar o mesmo nome/idioma troca a mídia, não soma.
+      await TemplateMedia.upsert({
+        companyId,
+        whatsappId: whatsapp.id,
+        templateName: name,
+        language,
+        format: formatoDoCabecalho,
+        fileName: headerFileName
+      } as any).catch((err: any) => {
+        logger.error(
+          `Template ${name} criado, mas a mídia do cabeçalho não foi gravada: ${err?.message}`
+        );
+      });
+    }
+
     return res.json({
       message: "Template criado. Aguarde a aprovação da Meta.",
       template

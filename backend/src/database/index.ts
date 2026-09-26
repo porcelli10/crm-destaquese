@@ -64,6 +64,7 @@ import MediaAsset from "../models/MediaAsset";
 import MessageFunnel from "../models/MessageFunnel";
 import MessageFunnelStep from "../models/MessageFunnelStep";
 import MessageFunnelRun from "../models/MessageFunnelRun";
+import TemplateMedia from "../models/TemplateMedia";
 import SmsOptOut from "../models/SmsOptOut";
 import SmsIntegration from "../models/SmsIntegration";
 import SmsMessage from "../models/SmsMessage";
@@ -163,6 +164,7 @@ const models = [
   MessageFunnel,
   MessageFunnelStep,
   MessageFunnelRun,
+  TemplateMedia,
   SmsOptOut,
 
   SmsIntegration,

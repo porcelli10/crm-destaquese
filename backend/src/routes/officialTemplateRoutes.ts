@@ -1,9 +1,12 @@
 import { Router } from "express";
+import multer from "multer";
 import isAuth from "../middleware/isAuth";
+import uploadConfig from "../config/upload";
 import tokenAuth from "../middleware/tokenAuth";
 import * as OfficialTemplateController from "../controllers/OfficialTemplateController";
 
 const officialTemplateRoutes = Router();
+const upload = multer(uploadConfig);
 
 // --- API externa (autenticada pelo token da conexão, não por JWT) ---
 // Envio de template: inicia conversa mesmo com a janela de 24h fechada.
@@ -29,6 +32,15 @@ officialTemplateRoutes.post(
   "/official-templates/send-to",
   isAuth,
   OfficialTemplateController.sendTo
+);
+
+// Sobe a AMOSTRA do cabeçalho (foto/vídeo/PDF) e devolve o handle da Meta.
+// Antes de "/official-templates/:whatsappId", senão "upload-sample" viraria um id.
+officialTemplateRoutes.post(
+  "/official-templates/upload-sample",
+  isAuth,
+  upload.single("file"),
+  OfficialTemplateController.uploadSample
 );
 
 officialTemplateRoutes.post(

@@ -18,9 +18,31 @@ import { toast } from "react-toastify";
 import api from "../../services/api";
 import toastError from "../../errors/toastError";
 import { limparCacheDeTemplates } from "../TemplatePicker";
+import {
+  formatoDoArquivo,
+  erroDoArquivoDeCabecalho,
+  rotuloDoFormato,
+} from "../../helpers/midiaDeTemplate";
+import {
+  MAX_BOTOES,
+  MAX_CARACTERES_BOTAO,
+  normalizarTextoDoBotao,
+  erroDosBotoes,
+  montarComponenteDeBotoes,
+} from "../../helpers/botoesDeTemplate";
 
 const useStyles = makeStyles((theme) => ({
   field: {
+    marginBottom: theme.spacing(2),
+  },
+  secao: {
+    marginTop: theme.spacing(1),
+    marginBottom: theme.spacing(1),
+  },
+  linhaDoBotao: {
+    display: "flex",
+    alignItems: "flex-start",
+    gap: theme.spacing(1),
     marginBottom: theme.spacing(2),
   },
   hint: {
@@ -52,10 +74,17 @@ const CreateTemplateModal = ({ open, onClose, onCreated, initialWhatsappId }) =>
   const [name, setName] = useState("");
   const [category, setCategory] = useState("UTILITY");
   const [language, setLanguage] = useState("pt_BR");
+  // Cabeçalho: nenhum, texto, ou mídia (foto/vídeo/PDF). Mídia exige upload
+  // prévio na Meta — ver helpers/midiaDeTemplate e o upload-sample no backend.
+  const [headerTipo, setHeaderTipo] = useState("none");
   const [headerText, setHeaderText] = useState("");
+  const [arquivo, setArquivo] = useState(null);
   const [body, setBody] = useState("");
   const [footer, setFooter] = useState("");
   const [examples, setExamples] = useState({});
+  // Botões de resposta rápida ("Aceitar", "Encerrar"…). Lista de textos; vazio
+  // = template sem botão, que é como era antes desta seção existir.
+  const [buttons, setButtons] = useState([]);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -64,10 +93,13 @@ const CreateTemplateModal = ({ open, onClose, onCreated, initialWhatsappId }) =>
     setName("");
     setCategory("UTILITY");
     setLanguage("pt_BR");
+    setHeaderTipo("none");
     setHeaderText("");
+    setArquivo(null);
     setBody("");
     setFooter("");
     setExamples({});
+    setButtons([]);
 
     const fetchConnections = async () => {
       try {
@@ -89,10 +121,26 @@ const CreateTemplateModal = ({ open, onClose, onCreated, initialWhatsappId }) =>
     return [...new Set(found)].sort((a, b) => Number(a) - Number(b));
   }, [body]);
 
-  const buildComponents = () => {
+  // `amostra` = { handle, format, fileName } devolvido pelo upload; só existe
+  // quando o cabeçalho é de mídia.
+  // O cabeçalho de mídia depende da Resumable Upload API da Meta, que existe no
+  // canal OFICIAL. No `iasolution` a criação passa pelo Hub do parceiro e não
+  // está verificado que ele aceita o handle — oferecer ali daria template
+  // reprovado (ou erro na cara do cliente) sem explicação. Quando o Hub for
+  // confirmado, é só tirar esta guarda.
+  const canalDaConexao = (connections.find((c) => c.id === whatsappId) || {}).channel;
+  const permiteMidia = canalDaConexao !== "iasolution";
+
+  const buildComponents = (amostra) => {
     const components = [];
 
-    if (headerText.trim()) {
+    if (headerTipo === "media" && amostra) {
+      components.push({
+        type: "HEADER",
+        format: amostra.format,
+        example: { header_handle: [amostra.handle] },
+      });
+    } else if (headerTipo === "text" && headerText.trim()) {
       components.push({
         type: "HEADER",
         format: "TEXT",
@@ -112,8 +160,24 @@ const CreateTemplateModal = ({ open, onClose, onCreated, initialWhatsappId }) =>
       components.push({ type: "FOOTER", text: footer.trim() });
     }
 
+    // BUTTONS vai por último, como a Meta espera; sem botão, o componente nem
+    // entra (um BUTTONS vazio a Graph API recusa).
+    const botoes = montarComponenteDeBotoes(buttons);
+    if (botoes) components.push(botoes);
+
     return components;
   };
+
+  useEffect(() => {
+    if (!permiteMidia && headerTipo === "media") {
+      setHeaderTipo("none");
+      setArquivo(null);
+    }
+  }, [permiteMidia, headerTipo]);
+
+  const setBotao = (i, texto) =>
+    setButtons((bs) => bs.map((b, idx) => (idx === i ? normalizarTextoDoBotao(texto) : b)));
+  const removerBotao = (i) => setButtons((bs) => bs.filter((_, idx) => idx !== i));
 
   const handleCreate = async () => {
     if (!whatsappId || !name.trim() || !body.trim()) {
@@ -124,15 +188,43 @@ const CreateTemplateModal = ({ open, onClose, onCreated, initialWhatsappId }) =>
       toast.warn("Preencha um exemplo para cada variável do corpo.");
       return;
     }
+    // Erro de botão a Meta só devolve DEPOIS de mandar para aprovação, e como
+    // erro genérico de `components` — avisar aqui é o que dá para consertar.
+    const erroBotao = erroDosBotoes(buttons);
+    if (erroBotao) {
+      toast.warn(erroBotao);
+      return;
+    }
+
+    if (headerTipo === "media") {
+      const erroArquivo = erroDoArquivoDeCabecalho(arquivo);
+      if (erroArquivo) {
+        toast.warn(erroArquivo);
+        return;
+      }
+    }
 
     setSaving(true);
     try {
+      // 1) A mídia sobe ANTES: a Meta só cria o template com o handle em mãos, e
+      // o arquivo é revisado junto com o template.
+      let amostra = null;
+      if (headerTipo === "media" && arquivo) {
+        const form = new FormData();
+        form.append("file", arquivo);
+        const { data } = await api.post("/official-templates/upload-sample", form);
+        amostra = data;
+      }
+
       await api.post("/official-templates/create", {
         whatsappId,
         name: normalizeName(name),
         category,
         language,
-        components: buildComponents(),
+        components: buildComponents(amostra),
+        // O backend guarda este arquivo como a mídia do ENVIO (a amostra não é
+        // recuperável da Meta).
+        headerFileName: amostra?.fileName,
       });
       toast.success("Template criado! Aguarde a aprovação da Meta.");
       limparCacheDeTemplates();
@@ -207,14 +299,59 @@ const CreateTemplateModal = ({ open, onClose, onCreated, initialWhatsappId }) =>
           </Select>
         </FormControl>
 
-        <TextField
-          label="Cabeçalho (opcional)"
-          variant="outlined"
-          fullWidth
-          className={classes.field}
-          value={headerText}
-          onChange={(e) => setHeaderText(e.target.value)}
-        />
+        <FormControl variant="outlined" fullWidth className={classes.field}>
+          <InputLabel>Cabeçalho</InputLabel>
+          <Select
+            value={headerTipo}
+            onChange={(e) => setHeaderTipo(e.target.value)}
+            label="Cabeçalho"
+          >
+            <MenuItem value="none">Nenhum</MenuItem>
+            <MenuItem value="text">Texto</MenuItem>
+            <MenuItem value="media" disabled={!permiteMidia}>
+              Foto, vídeo ou PDF
+              {permiteMidia ? "" : " — indisponível nesta conexão"}
+            </MenuItem>
+          </Select>
+        </FormControl>
+
+        {headerTipo === "text" && (
+          <TextField
+            label="Texto do cabeçalho"
+            variant="outlined"
+            fullWidth
+            className={classes.field}
+            value={headerText}
+            onChange={(e) => setHeaderText(e.target.value)}
+            inputProps={{ maxLength: 60 }}
+            helperText="Máximo 60 caracteres."
+          />
+        )}
+
+        {headerTipo === "media" && (
+          <div className={classes.field}>
+            <Button variant="outlined" component="label">
+              {arquivo ? "Trocar arquivo" : "Escolher arquivo"}
+              <input
+                type="file"
+                hidden
+                accept="image/jpeg,image/png,video/mp4,application/pdf"
+                onChange={(e) => setArquivo(e.target.files?.[0] || null)}
+              />
+            </Button>
+            {arquivo && (
+              <Typography variant="caption" style={{ marginLeft: 8 }}>
+                {arquivo.name} ({rotuloDoFormato(formatoDoArquivo(arquivo))})
+              </Typography>
+            )}
+            <Typography variant="caption" className={classes.hint}>
+              JPG/PNG até 5 MB, MP4 até 16 MB, PDF até 100 MB. Este arquivo é
+              revisado pela Meta junto com o template e é o que sai nos envios —
+              suba o definitivo, não um rascunho. O cabeçalho de mídia não aceita
+              variável.
+            </Typography>
+          </div>
+        )}
 
         <TextField
           label="Corpo da mensagem"
@@ -250,6 +387,43 @@ const CreateTemplateModal = ({ open, onClose, onCreated, initialWhatsappId }) =>
           value={footer}
           onChange={(e) => setFooter(e.target.value)}
         />
+
+        <Typography variant="subtitle2" className={classes.secao}>
+          Botões de resposta rápida (opcional)
+        </Typography>
+        <Typography variant="caption" className={classes.hint}>
+          Até {MAX_BOTOES} botões, de {MAX_CARACTERES_BOTAO} caracteres cada (ex.: “Aceitar”,
+          “Encerrar”). O clique do cliente chega como uma mensagem normal — reabre a janela de
+          24h e o atendimento segue. Botão de link ou telefone é outro formato e a Meta não
+          deixa misturar com estes; para esses, use o Gerenciador da Meta.
+        </Typography>
+
+        {buttons.map((texto, i) => (
+          <div key={i} className={classes.linhaDoBotao}>
+            <TextField
+              label={`Botão ${i + 1}`}
+              variant="outlined"
+              fullWidth
+              value={texto}
+              onChange={(e) => setBotao(i, e.target.value)}
+              inputProps={{ maxLength: MAX_CARACTERES_BOTAO }}
+              helperText={`${texto.length}/${MAX_CARACTERES_BOTAO}`}
+            />
+            <Button color="secondary" onClick={() => removerBotao(i)}>
+              Remover
+            </Button>
+          </div>
+        ))}
+
+        {buttons.length < MAX_BOTOES && (
+          <Button
+            color="primary"
+            onClick={() => setButtons((bs) => [...bs, ""])}
+            className={classes.field}
+          >
+            + Adicionar botão
+          </Button>
+        )}
 
         <Typography variant="caption" className={classes.hint}>
           O template é enviado para aprovação da Meta e só poderá ser usado após

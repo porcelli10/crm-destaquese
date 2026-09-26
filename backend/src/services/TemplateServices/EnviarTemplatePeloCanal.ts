@@ -1,5 +1,11 @@
 import SendTemplateMessageIaSolution from "../IaSolutionServices/SendTemplateMessageIaSolution";
 import SendTemplateMessageOfficial from "../WABAServices/SendTemplateMessageOfficial";
+import TemplateMedia from "../../models/TemplateMedia";
+import {
+  comCabecalhoDeMidia,
+  jaTemCabecalho,
+  type FormatoDeMidia
+} from "../../helpers/cabecalhoDeMidiaDoTemplate";
 
 /**
  * Canais que suportam message template.
@@ -29,15 +35,54 @@ export interface EnvioDeTemplate {
  * conexão `uazapi` caía no sender oficial e falhava com erro de token, longe da
  * causa. A cobrança seria a terceira cópia.
  */
+/**
+ * O cabeçalho de mídia do template, quando ele tem um.
+ *
+ * Aqui, e não em cada chamador, porque template com cabeçalho de mídia enviado
+ * SEM o parâmetro é recusado pela Meta — e quem dispara template no CRM são
+ * seis caminhos diferentes (modal do atendimento, disparo para número novo,
+ * campanha, automação do Kanban, régua de cobrança e a API externa que o agente
+ * usa no follow-up). Repetir a montagem em cada um garantiria que um deles
+ * ficasse de fora, e o sintoma seria "esse template não sai", longe da causa.
+ *
+ * Best-effort de propósito: erro de leitura aqui não pode derrubar o envio de um
+ * template que talvez nem tenha mídia. Sem registro, `components` segue intacto.
+ */
+const cabecalhoDoTemplate = async (
+  params: EnvioDeTemplate
+): Promise<any[] | undefined> => {
+  if (jaTemCabecalho(params.components)) return params.components;
+  try {
+    const midia = await TemplateMedia.findOne({
+      where: {
+        whatsappId: params.ticket?.whatsappId,
+        templateName: params.templateName,
+        language: params.languageCode
+      }
+    });
+    if (!midia) return params.components;
+    return comCabecalhoDeMidia(
+      params.components,
+      midia.format as FormatoDeMidia,
+      midia.mediaUrl
+    );
+  } catch (err) {
+    return params.components;
+  }
+};
+
 const EnviarTemplatePeloCanal = async (
   params: EnvioDeTemplate
 ): Promise<void> => {
+  const components = await cabecalhoDoTemplate(params);
+  const comMidia = { ...params, components };
+
   if (params.ticket?.whatsapp?.channel === "iasolution") {
-    await SendTemplateMessageIaSolution(params);
+    await SendTemplateMessageIaSolution(comMidia);
     return;
   }
 
-  await SendTemplateMessageOfficial(params);
+  await SendTemplateMessageOfficial(comMidia);
 };
 
 export default EnviarTemplatePeloCanal;
