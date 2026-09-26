@@ -1,11 +1,10 @@
 /*
  * O agente de IA espelha o nome que o cliente disse no campo Nome do CONTATO.
  *
- * O que importa aqui é a TRAVA: gravar só quando o contato ainda não tem nome
- * de gente (vazio ou o próprio número, com/sem o 9º dígito). Errar para o lado
- * de gravar demais apaga um nome que a atendente corrigiu à mão; errar para o
- * lado de não gravar devolve o defeito original — contato eternamente com o
- * número no lugar do nome (caso Tupã 26/08: 87% dos leads sem nome).
+ * 26/09: a TRAVA saiu (decisão do Fábio). O nome que o cliente DISSE na
+ * conversa vence qualquer nome no campo — vazio, número, nome de perfil do
+ * WhatsApp (nome de LOJA, caso "Lojas Line Cell") e nome posto à mão. O único
+ * no-op é reenviar o nome idêntico ao que já está lá.
  */
 jest.mock("../../../models/Whatsapp", () => ({
   __esModule: true,
@@ -78,7 +77,7 @@ describe("SetContactNameFromAgentService", () => {
     expect(r.atualizado).toBe(true);
   });
 
-  it("NÃO sobrescreve nome de gente — a palavra da atendente fica", async () => {
+  it("sobrescreve nome posto à mão — o nome dito na conversa vence", async () => {
     const c = contato("Marcos da MarcosCell");
     findContact.mockResolvedValue(c);
     const r = await SetContactNameFromAgentService({
@@ -86,21 +85,33 @@ describe("SetContactNameFromAgentService", () => {
       number: "5519991667537",
       name: "Outro Nome"
     });
-    expect(c.update).not.toHaveBeenCalled();
-    expect(r.atualizado).toBe(false);
-    expect(r.name).toBe("Marcos da MarcosCell");
+    expect(c.update).toHaveBeenCalledWith({ name: "Outro Nome" });
+    expect(r.atualizado).toBe(true);
   });
 
-  it("um número DIFERENTE do contato no campo nome também não é sobrescrito", async () => {
-    // Nome numérico que não é o número do contato: alguém digitou de propósito
-    // (ex.: código de cliente). Não é "sem nome" — fica.
-    const c = contato("12345", "5519991667537");
+  it("sobrescreve nome de PERFIL do WhatsApp (nome de loja)", async () => {
+    // Caso que motivou a mudança: lead 5511940168813 disse "Sou Samuel" e o
+    // card continuava "Lojas Line Cell".
+    const c = contato("Lojas Line Cell");
     findContact.mockResolvedValue(c);
     const r = await SetContactNameFromAgentService({
       whatsappId: 1,
       number: "5519991667537",
-      name: "Marcos"
+      name: "Samuel"
     });
+    expect(c.update).toHaveBeenCalledWith({ name: "Samuel" });
+    expect(r.atualizado).toBe(true);
+  });
+
+  it("nome idêntico ao que já está lá é no-op (sem UPDATE, sem socket)", async () => {
+    const c = contato("Samuel");
+    findContact.mockResolvedValue(c);
+    const r = await SetContactNameFromAgentService({
+      whatsappId: 1,
+      number: "5519991667537",
+      name: "  Samuel  "
+    });
+    expect(c.update).not.toHaveBeenCalled();
     expect(r.atualizado).toBe(false);
   });
 

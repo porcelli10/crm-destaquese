@@ -1,9 +1,7 @@
 import AppError from "../../errors/AppError";
 import Whatsapp from "../../models/Whatsapp";
 import Contact from "../../models/Contact";
-import FindContactByNumber, {
-  brazilianNumberVariants
-} from "../../helpers/FindContactByNumber";
+import FindContactByNumber from "../../helpers/FindContactByNumber";
 import { getIO } from "../../libs/socket";
 
 interface Request {
@@ -23,12 +21,15 @@ interface Response {
  * O agente de IA descobriu o nome do cliente na conversa e espelha aqui, no
  * campo Nome do CONTATO — é o nome que a equipe vê no ticket e nos cards.
  *
- * A trava que importa: só grava quando o contato ainda NÃO tem nome de gente.
- * O CreateOrUpdateContactService nunca sobrescreve nome existente, e essa
- * filosofia vale dobrado para um robô — se uma atendente corrigiu o nome à
- * mão, a palavra dela fica. "Não tem nome de gente" = o nome atual está vazio
- * ou é o próprio número do contato (com ou sem o 9º dígito), que é como o
- * contato nasce quando o WhatsApp não entrega o nome do perfil.
+ * 26/09 — a trava SAIU (decisão do Fábio). Antes só gravava quando o nome
+ * atual estava vazio ou era o próprio número; nome de PERFIL do WhatsApp (que
+ * é nome de LOJA: "Lojas Line Cell") passava pela trava e o card ficava com a
+ * loja no lugar da pessoa — caso do lead 5511940168813, que disse "Sou Samuel".
+ * Agora o nome que o cliente DISSE na conversa vence qualquer nome no campo.
+ *
+ * ⚠️ Isso inclui nome posto por atendente à mão e anotação livre no campo Nome
+ * (uso que existe na Tupã). O agente só chama esta rota quando o nome MUDA no
+ * banco dele (`atualizarNomeContato`), ou seja ~1× por lead, não a cada turno.
  */
 const SetContactNameFromAgentService = async ({
   whatsappId,
@@ -51,19 +52,14 @@ const SetContactNameFromAgentService = async ({
     throw new AppError("Contato não encontrado", 404);
   }
 
-  const atual = (contact.name || "").trim();
-  const atualSoDigitos = atual.replace(/\D/g, "");
-  const semNomeDeGente =
-    !atual ||
-    (atualSoDigitos === atual &&
-      brazilianNumberVariants(contact.number).includes(atualSoDigitos));
-
-  if (!semNomeDeGente) {
+  // Já é exatamente esse nome: não grava nem emite socket (evita UPDATE e
+  // repaint à toa quando o agente reenvia o mesmo nome).
+  if ((contact.name || "").trim() === limpo) {
     return {
       contactId: contact.id,
       name: contact.name,
       atualizado: false,
-      motivo: "contato já tem nome; não sobrescrevo"
+      motivo: "contato já está com esse nome"
     };
   }
 
