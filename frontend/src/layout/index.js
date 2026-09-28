@@ -42,6 +42,8 @@ import Brightness4Icon from '@material-ui/icons/Brightness4';
 import Brightness7Icon from '@material-ui/icons/Brightness7';
 import LanguageControl from "../components/LanguageControl";
 import { LanguageOutlined } from "@material-ui/icons";
+import BusinessIcon from "@material-ui/icons/Business";
+import { useHistory } from "react-router-dom";
 
 const drawerWidth = 240;
 
@@ -246,6 +248,7 @@ const LoggedInLayout = ({ children, themeToggle }) => {
   const [drawerVariant, setDrawerVariant] = useState("permanent");
   // const [dueDate, setDueDate] = useState("");
   const { user } = useContext(AuthContext);
+  const history = useHistory();
 
   const theme = useTheme();
   const { colorMode } = useContext(ColorModeContext);
@@ -499,6 +502,20 @@ const LoggedInLayout = ({ children, themeToggle }) => {
               </MenuItem>
             </Menu>
           </div>          
+
+          {/* Atalho do administrador para Configurações → Empresas. Só para o
+              super da empresa 1 (Destaque-se ADMIN): nas outras empresas a aba
+              nem existe, e o botão seria um link morto. */}
+          {user.super && Number(user.companyId) === 1 && (
+            <IconButton
+              aria-label="Gerenciar empresas"
+              title="Gerenciar empresas"
+              color="inherit"
+              onClick={() => history.push("/settings?tab=companies")}
+            >
+              <BusinessIcon />
+            </IconButton>
+          )}
 
           <IconButton aria-label="Alternar modo claro e escuro" edge="start" onClick={toggleColorMode}>
             {theme.mode === 'dark' ? <Brightness7Icon /> : <Brightness4Icon />}

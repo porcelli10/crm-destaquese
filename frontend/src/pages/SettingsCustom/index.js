@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import { useLocation } from "react-router-dom";
 import MainContainer from "../../components/MainContainer";
 import MainHeader from "../../components/MainHeader";
 import Title from "../../components/Title";
@@ -58,7 +59,16 @@ const useStyles = makeStyles((theme) => ({
 
 const SettingsCustom = () => {
   const classes = useStyles();
-  const [tab, setTab] = useState("options");
+  // "?tab=companies" vem do atalho da barra de cima (só do admin).
+  const [tab, setTab] = useState(
+    () => new URLSearchParams(window.location.search).get("tab") || "options"
+  );
+  // Clicar no atalho já estando em Configurações não remonta a página.
+  const location = useLocation();
+  useEffect(() => {
+    const t = new URLSearchParams(location.search).get("tab");
+    if (t) setTab(t);
+  }, [location.search]);
   const [schedules, setSchedules] = useState([]);
   const [company, setCompany] = useState({});
   const [loading, setLoading] = useState(false);
