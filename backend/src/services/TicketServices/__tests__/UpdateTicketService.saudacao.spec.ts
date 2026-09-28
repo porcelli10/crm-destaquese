@@ -121,6 +121,22 @@ describe("com a bandeira — os três botões Aceitar do painel", () => {
     expect(arg.userId).toBe(9);
     expect(arg.ticket.id).toBe(77);
   });
+
+  it("se apresenta como quem foi ESCOLHIDO, não como o login que clicou", async () => {
+    const t = ticketComo({ status: "pending", userId: null, user: null });
+    mock(ShowTicketService).mockResolvedValue(t);
+
+    await UpdateTicketService({
+      ticketId: 77,
+      ticketData: { status: "open", userId: 40 },
+      companyId: 1,
+      actionUserId: "12",
+      saudacaoAoAceitar: true
+    } as any);
+
+    const arg = mock(EnviarSaudacaoAoAceitarService).mock.calls[0][0];
+    expect(arg.userId).toBe(40);
+  });
 });
 
 describe("sem a bandeira — todo o resto", () => {

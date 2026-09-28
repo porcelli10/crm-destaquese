@@ -3333,7 +3333,7 @@ sempre, só com outro `userId` —, e daí em diante:
 |---|---|
 | assinatura `*Nome:*` da mensagem | do dono do atendimento (`MessageInputCustom`, prop `ticketUser`) |
 | selo de autoria / `Messages.userId` | do dono (`AutorDaRespostaNoPainelService`, no `MessageController.store`) |
-| saudação ao aceitar, linha do tempo, "Atribuído a" | do dono — já liam `ticket.user` |
+| saudação ao aceitar (nome e texto próprio), marcador "aceitou" da linha do tempo, "Atribuído a" | do dono — o `UpdateTicketService` passa `ticket.userId` ANTES do `actionUserId` |
 
 - Hook `hooks/useEscolhaDeAtendente` (`pedirAtendente()` devolve o id ou
   `null` = desistiu) e `components/EscolherAtendenteModal`. Desligado, devolve o
@@ -3354,6 +3354,10 @@ sempre, só com outro `userId` —, e daí em diante:
   não valida o `userId` do corpo, e sem isso um id solto creditaria as
   mensagens a um usuário de outro cliente do CRM.
 - **Nunca lança**: na dúvida, vale quem está logado.
+- **A saudação e o marcador de aceite usavam QUEM CLICOU** (`actionUserId`
+  primeiro) e foram invertidos no mesmo dia: o login do balcão se apresentaria
+  ao cliente no lugar de quem vai atender. No aceite comum os dois são o mesmo,
+  então nada muda para quem não usa a opção.
 - **Reabrir um encerrado não pergunta** — o pedido é sobre o aceite.
 - O `assumirAoResponder` continua atribuindo ao LOGADO (responder um pendente
   sem clicar em Aceitar não passa pelo seletor).

@@ -513,7 +513,10 @@ const UpdateTicketService = async ({
         ticketId: ticket.id,
         companyId,
         type: "accepted",
-        userId: Number(actionUserId) || ticket.userId || null,
+        // O DONO novo vem primeiro: com "Escolher o atendente ao aceitar"
+        // ligado, quem clica é o login do balcão e quem aceita é a pessoa
+        // escolhida. No aceite comum os dois são o mesmo.
+        userId: ticket.userId || Number(actionUserId) || null,
         payload: { userName: ticket.user?.name ?? null, via: actionOrigin }
       });
 
@@ -534,7 +537,11 @@ const UpdateTicketService = async ({
         EnviarSaudacaoAoAceitarService({
           ticket,
           companyId,
-          userId: Number(actionUserId) || ticket.userId || null
+          // Quem se apresenta é o DONO do atendimento, não quem clicou: na
+          // loja de um computador só ("Escolher o atendente ao aceitar") o
+          // clique é do login do balcão, e a saudação tem de levar o nome e o
+          // texto próprio (`Users.acceptGreeting`) de quem vai atender.
+          userId: ticket.userId || Number(actionUserId) || null
         });
       }
     } else if (
