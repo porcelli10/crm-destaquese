@@ -32,6 +32,7 @@ import { TagsFilter } from "../TagsFilter";
 import { UsersFilter } from "../UsersFilter";
 import { ConnectionsFilter } from "../ConnectionsFilter";
 import { WhatsAppsContext } from "../../context/WhatsApp/WhatsAppsContext";
+import { escolhaDeAtendenteLigada } from "../../hooks/useEscolhaDeAtendente";
 
 const useStyles = makeStyles(theme => ({
 	ticketsWrapper: {
@@ -320,7 +321,23 @@ const TicketsManagerTabs = () => {
   useEffect(() => {
     if (user.profile.toUpperCase() === "ADMIN") {
       setShowAllTickets(true);
+      return;
     }
+    /*
+     * Loja de um computador só ("Escolher o atendente ao aceitar"): o login
+     * do balcão aceita atendimentos em NOME DE OUTRAS PESSOAS. Com o recorte
+     * de sempre ("os meus"), o atendimento recém-aceito sumiria da aba Equipe
+     * do próprio computador que vai respondê-lo. O backend já aceita `showAll`
+     * de qualquer perfil; a empresa que ligou a opção declarou que todos
+     * trabalham na mesma tela.
+     */
+    let vivo = true;
+    escolhaDeAtendenteLigada().then((ligada) => {
+      if (vivo && ligada) setShowAllTickets(true);
+    });
+    return () => {
+      vivo = false;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 

@@ -16,6 +16,7 @@ import { i18n } from "../../translate/i18n";
 import AutomationWebhooks from "./AutomationWebhooks";
 import DistribuicaoAutomatica from "./DistribuicaoAutomatica";
 import NtfyIntegrationCard from "./NtfyIntegrationCard";
+import { esquecerEscolhaDeAtendente } from "../../hooks/useEscolhaDeAtendente";
 
 //import 'react-toastify/dist/ReactToastify.css';
 
@@ -148,6 +149,15 @@ export default function Options(props) {
     useState(false);
   const [loadingSupportAlert, setLoadingSupportAlert] = useState(false);
   const [loadingAssignmentAlert, setLoadingAssignmentAlert] = useState(false);
+  /*
+   * Loja com UM computador: o Aceitar pergunta quem vai atender, e as
+   * respostas daquela conversa saem com o nome dessa pessoa. Nasce desligado —
+   * numa loja com um computador por atendente, é um clique a mais em todo
+   * aceite para nada.
+   */
+  const [escolherAtendente, setEscolherAtendente] = useState("disabled");
+  const [loadingEscolherAtendente, setLoadingEscolherAtendente] =
+    useState(false);
 
   /*
    * Rateio dos atendimentos novos. Os três nascem no lado conservador, e o do
@@ -172,6 +182,13 @@ export default function Options(props) {
       const assignmentAlert = settings.find((s) => s.key === "assignmentAlert");
       if (assignmentAlert) {
         setAssignmentAlert(assignmentAlert.value);
+      }
+
+      const escolher = settings.find(
+        (s) => s.key === "escolherAtendenteAoAceitar"
+      );
+      if (escolher) {
+        setEscolherAtendente(escolher.value);
       }
 
       const supportAlert = settings.find((s) => s.key === "supportAlert");
@@ -255,6 +272,17 @@ export default function Options(props) {
     });
     toast.success(i18n.t("settings.options.toasts.success"));
     setLoadingAssignmentAlert(false);
+  }
+
+  async function handleChangeEscolherAtendente(value) {
+    setEscolherAtendente(value);
+    setLoadingEscolherAtendente(true);
+    await update({ key: "escolherAtendenteAoAceitar", value });
+    // Os botões Aceitar guardam o interruptor por 60 s; sem esquecer, quem
+    // acabou de ligar clicaria em Aceitar e não veria o seletor.
+    esquecerEscolhaDeAtendente();
+    toast.success(i18n.t("settings.options.toasts.success"));
+    setLoadingEscolherAtendente(false);
   }
 
   async function handleChangeSupportAlert(value) {
@@ -573,6 +601,27 @@ export default function Options(props) {
               {loadingAssignmentAlert
                 ? i18n.t("settings.options.updating")
                 : "Popup no painel do atendente quando um atendimento passa a ser dele — por transferência ou por automação do Kanban. Nunca avisa quem fez a ação."}
+            </FormHelperText>
+          </FormControl>
+        </Grid>
+
+        <Grid xs={12} sm={6} md={4} item>
+          <FormControl className={classes.selectContainer}>
+            <InputLabel id="escolher-atendente-label">
+              Escolher o atendente ao aceitar
+            </InputLabel>
+            <Select
+              labelId="escolher-atendente-label"
+              value={escolherAtendente}
+              onChange={(e) => handleChangeEscolherAtendente(e.target.value)}
+            >
+              <MenuItem value={"enabled"}>Ligado</MenuItem>
+              <MenuItem value={"disabled"}>Desligado</MenuItem>
+            </Select>
+            <FormHelperText>
+              {loadingEscolherAtendente
+                ? i18n.t("settings.options.updating")
+                : "Para a loja com um computador só. Ao clicar em Aceitar, abre a lista de usuários para escolher quem vai atender; o atendimento fica no nome dessa pessoa e as respostas daquela conversa saem assinadas por ela. Ligado, a aba Equipe passa a mostrar os atendimentos de todos — o computador do balcão responde por qualquer pessoa."}
             </FormHelperText>
           </FormControl>
         </Grid>

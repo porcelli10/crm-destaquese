@@ -19,8 +19,8 @@ import MessagesList from "../MessagesList";
 import MessageInput from "../MessageInputCustom";
 import ConversationWindow from "../ConversationWindow";
 import { ReplyMessageProvider } from "../../context/ReplyingMessage/ReplyingMessageContext";
-import { AuthContext } from "../../context/Auth/AuthContext";
 import { SocketContext } from "../../context/Socket/SocketContext";
+import useEscolhaDeAtendente from "../../hooks/useEscolhaDeAtendente";
 
 const useStyles = makeStyles((theme) => ({
   /*
@@ -113,7 +113,7 @@ const KanbanChatDrawer = ({ open, ticketId, onClose, onTicketChanged }) => {
   const classes = useStyles();
   const history = useHistory();
 
-  const { user } = useContext(AuthContext);
+  const { pedirAtendente, seletor: seletorDeAtendente } = useEscolhaDeAtendente();
   const socketManager = useContext(SocketContext);
 
   const [ticket, setTicket] = useState(null);
@@ -179,11 +179,14 @@ const KanbanChatDrawer = ({ open, ticketId, onClose, onTicketChanged }) => {
   }, [open, ticketAberto, socketManager]);
 
   const aceitar = async () => {
+    const atendenteId = await pedirAtendente();
+    if (!atendenteId) return;
+
     setAceitando(true);
     try {
       await api.put(`/tickets/${ticket.id}`, {
         status: "open",
-        userId: user?.id,
+        userId: atendenteId,
         // Terceiro botão Aceitar do painel — o mesmo pedido de saudação dos
         // outros dois. Quem decide o texto e se ela sai é o servidor.
         enviarSaudacao: true
@@ -256,6 +259,7 @@ const KanbanChatDrawer = ({ open, ticketId, onClose, onTicketChanged }) => {
                 ticketId={ticket.id}
                 ticketStatus={ticket.status}
                 contactId={contato.id}
+                ticketUser={ticket.user}
                 contactName={contato.name}
               />
             ) : (
@@ -291,6 +295,7 @@ const KanbanChatDrawer = ({ open, ticketId, onClose, onTicketChanged }) => {
           </ReplyMessageProvider>
         )}
       </div>
+      {seletorDeAtendente}
     </Dialog>
   );
 };

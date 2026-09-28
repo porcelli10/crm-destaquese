@@ -44,6 +44,7 @@ import Tag from "../Tag";
 import UserAvatar from "../UserAvatar";
 import JanelaDaConversaDot from "../JanelaDaConversaDot";
 import IconeDoCanal from "../IconeDoCanal";
+import useEscolhaDeAtendente from "../../hooks/useEscolhaDeAtendente";
 
 const useStyles = makeStyles((theme) => ({
   // A linha era montada com ListItemText + DOIS ListItemSecondaryAction (um
@@ -254,6 +255,9 @@ const useStyles = makeStyles((theme) => ({
   const isMounted = useRef(true);
   const { setCurrentTicket } = useContext(TicketsContext);
   const { user } = useContext(AuthContext);
+  // Loja de um computador só: o Aceitar pergunta quem vai atender (ligável
+  // por empresa). Desligado, devolve o logado sem abrir nada.
+  const { pedirAtendente, seletor: seletorDeAtendente } = useEscolhaDeAtendente();
   const { profile } = user;
 
   useEffect(() => {
@@ -325,11 +329,14 @@ const useStyles = makeStyles((theme) => ({
   };
 
     const handleAcepptTicket = async (id) => {
+        const atendenteId = await pedirAtendente();
+        if (!atendenteId) return;
+
         setLoading(true);
         try {
             await api.put(`/tickets/${id}`, {
                 status: "open",
-                userId: user?.id,
+                userId: atendenteId,
                 // A saudação configurada pela empresa ("meu nome é X e vou
                 // prosseguir com seu atendimento"). Quem decide se ela sai, e
                 // com que texto, é o SERVIDOR — aqui só se diz que isto é uma
@@ -414,6 +421,7 @@ const useStyles = makeStyles((theme) => ({
         handleClose={() => setOpenTicketMessageDialog(false)}
         ticketId={ticket.id}
       ></TicketMessagesDialog>
+      {seletorDeAtendente}
       <TicketCloseModal
         open={closeModalOpen}
         loading={loading}

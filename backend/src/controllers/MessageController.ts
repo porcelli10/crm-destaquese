@@ -26,7 +26,8 @@ import DeleteWhatsAppMessage from "../services/WbotServices/DeleteWhatsAppMessag
 import SendWhatsAppMedia from "../services/WbotServices/SendWhatsAppMedia";
 import SendWhatsAppMessage from "../services/WbotServices/SendWhatsAppMessage";
 import AssumirTicketAoResponderService from "../services/TicketServices/AssumirTicketAoResponderService";
-import { autorUsuario, AUTOR_IA } from "../helpers/autorDaMensagem";
+import { AUTOR_IA } from "../helpers/autorDaMensagem";
+import AutorDaRespostaNoPainelService from "../services/TicketServices/AutorDaRespostaNoPainelService";
 import CheckContactNumber from "../services/WbotServices/CheckNumber";
 import CheckIsValidContact from "../services/WbotServices/CheckIsValidContact";
 import GetProfilePicUrl from "../services/WbotServices/GetProfilePicUrl";
@@ -142,10 +143,19 @@ export const store = async (req: Request, res: Response): Promise<Response> => {
 
   SetTicketMessagesAsRead(ticket);
 
+  /*
+   * Quem chegou até aqui passou pelo isAuth: é uma PESSOA escrevendo no
+   * painel. Normalmente é quem está logado; na loja de um computador só, com
+   * "Escolher o atendente ao aceitar" ligado, é o dono do atendimento — ver
+   * `AutorDaRespostaNoPainelService`.
+   */
+  const autor = await AutorDaRespostaNoPainelService(
+    ticket,
+    Number(req.user?.id),
+    companyId
+  );
+
   if (temMidiaNoEnvio(medias)) {
-    // Quem chegou até aqui passou pelo isAuth: é uma PESSOA escrevendo no
-    // painel. É esta a única origem que sabe qual atendente foi.
-    const autor = autorUsuario(Number(req.user?.id));
 
     /*
      * Em SÉRIE, na ordem em que a pessoa escolheu (2026-09-24). Em paralelo,
@@ -190,7 +200,7 @@ export const store = async (req: Request, res: Response): Promise<Response> => {
       body,
       ticket,
       quotedMsg,
-      autor: autorUsuario(Number(req.user?.id))
+      autor
     });
   }
 

@@ -3317,6 +3317,51 @@ quais o mais importante é o do caminho que NÃO manda) e 7 em
 
 ---
 
+## Escolher o atendente ao aceitar — a loja de um computador só (2026-09-28)
+
+Configurações › Opções › ATRIBUIÇÃO DE ATENDIMENTO › **Escolher o atendente ao
+aceitar** (`Settings.escolherAtendenteAoAceitar`, `enabled`/`disabled`, **nasce
+desligado**). Pedido do Fabio: há lojas com um computador e um login aberto o
+dia inteiro, e quem responde varia.
+
+Ligado, os **três** botões Aceitar (card da lista, cabeçalho da conversa e
+gaveta do Kanban) abrem **"Quem vai atender?"** com os usuários da empresa. O
+atendimento fica no nome de quem foi escolhido — pelo `PUT /tickets/:id` de
+sempre, só com outro `userId` —, e daí em diante:
+
+| | de quem é |
+|---|---|
+| assinatura `*Nome:*` da mensagem | do dono do atendimento (`MessageInputCustom`, prop `ticketUser`) |
+| selo de autoria / `Messages.userId` | do dono (`AutorDaRespostaNoPainelService`, no `MessageController.store`) |
+| saudação ao aceitar, linha do tempo, "Atribuído a" | do dono — já liam `ticket.user` |
+
+- Hook `hooks/useEscolhaDeAtendente` (`pedirAtendente()` devolve o id ou
+  `null` = desistiu) e `components/EscolherAtendenteModal`. Desligado, devolve o
+  logado na hora, sem abrir nada.
+- **Um clique no nome já escolhe.** O passo se repete em todo aceite; errou,
+  o Transferir corrige.
+- **O interruptor é lido de `GET /settings` e guardado 60 s por empresa**; a
+  tela de Opções o esquece ao salvar, senão quem acabou de ligar não veria o
+  seletor.
+- **Ligado, a aba Equipe mostra todos** (`showAll`), inclusive para login de
+  perfil `user`: com o recorte "os meus", o atendimento aceito em nome de outra
+  pessoa sumiria da tela do próprio computador que vai respondê-lo. O backend
+  já aceitava `showAll` de qualquer perfil.
+- **O crédito da resposta só muda com o interruptor ligado.** Numa loja com um
+  computador por pessoa, o supervisor que escreve na conversa de outro escreveu
+  ele mesmo.
+- **O dono é conferido contra a EMPRESA** (`User.count`): o `PUT /tickets/:id`
+  não valida o `userId` do corpo, e sem isso um id solto creditaria as
+  mensagens a um usuário de outro cliente do CRM.
+- **Nunca lança**: na dúvida, vale quem está logado.
+- **Reabrir um encerrado não pergunta** — o pedido é sobre o aceite.
+- O `assumirAoResponder` continua atribuindo ao LOGADO (responder um pendente
+  sem clicar em Aceitar não passa pelo seletor).
+
+6 testes em `TicketServices/__tests__/AutorDaRespostaNoPainelService.spec.ts`.
+
+---
+
 ## Marcar o atendimento como não lido (2026-08-21)
 
 Item **"Marcar como não lida"** no menu ⋮ da conversa. O atendimento volta para

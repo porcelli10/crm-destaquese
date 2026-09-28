@@ -18,6 +18,7 @@ import CheckCircleIcon from '@material-ui/icons/CheckCircle';
 import UndoRoundedIcon from '@material-ui/icons/UndoRounded';
 import Tooltip from '@material-ui/core/Tooltip';
 import { green } from '@material-ui/core/colors';
+import useEscolhaDeAtendente from "../../hooks/useEscolhaDeAtendente";
 
 
 const useStyles = makeStyles(theme => ({
@@ -41,6 +42,16 @@ const TicketActionButtonsCustom = ({ ticket }) => {
 	const ticketOptionsMenuOpen = Boolean(anchorEl);
 	const { user } = useContext(AuthContext);
 	const { setCurrentTicket } = useContext(TicketsContext);
+	const { pedirAtendente, seletor: seletorDeAtendente } = useEscolhaDeAtendente();
+
+	// Aceitar um PENDENTE pergunta quem vai atender quando a empresa ligou
+	// "Escolher o atendente ao aceitar" (loja de um computador só). Reabrir um
+	// encerrado não pergunta: o pedido é sobre o aceite.
+	const aceitar = async e => {
+		const atendenteId = await pedirAtendente();
+		if (!atendenteId) return;
+		await handleUpdateTicketStatus(e, "open", atendenteId);
+	};
 
 	const customTheme = createTheme({
 		palette: {
@@ -185,13 +196,14 @@ const TicketActionButtonsCustom = ({ ticket }) => {
 				onClose={() => setCloseModalOpen(false)}
 				onConfirm={handleConfirmClose}
 			/>
+			{seletorDeAtendente}
 			{ticket.status === "pending" && !ticket.isGroup && (
 				<ButtonWithSpinner
 					loading={loading}
 					size="small"
 					variant="contained"
 					color="primary"
-					onClick={e => handleUpdateTicketStatus(e, "open", user?.id)}
+					onClick={aceitar}
 				>
 					{i18n.t("messagesList.header.buttons.accept")}
 				</ButtonWithSpinner>

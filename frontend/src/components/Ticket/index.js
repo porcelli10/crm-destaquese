@@ -217,6 +217,7 @@ const Ticket = () => {
           ticketId={ticket.id}
           ticketStatus={ticket.status}
           contactId={contact.id}
+          ticketUser={ticket.user}
           contactName={contact.name}
         />
       </>

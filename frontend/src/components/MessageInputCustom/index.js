@@ -33,6 +33,7 @@ import { isString, isEmpty, isObject, has } from "lodash";
 
 import { i18n } from "../../translate/i18n";
 import api from "../../services/api";
+import { escolhaDeAtendenteLigada } from "../../hooks/useEscolhaDeAtendente";
 import axios from "axios";
 
 import RecordingTimer from "./RecordingTimer";
@@ -701,7 +702,7 @@ const CustomInput = (props) => {
 };
 
 const MessageInputCustom = (props) => {
-  const { ticketStatus, ticketId, contactId, contactName } = props;
+  const { ticketStatus, ticketId, contactId, contactName, ticketUser } = props;
   const classes = useStyles();
 
   const [medias, setMedias] = useState([]);
@@ -730,6 +731,25 @@ const MessageInputCustom = (props) => {
   const { user } = useContext(AuthContext);
 
   const [signMessage, setSignMessage] = useLocalStorage("signOption", true);
+
+  /*
+   * Na loja de um computador só ("Escolher o atendente ao aceitar" ligado), a
+   * assinatura é de quem ATENDE a conversa, não do login do balcão. O servidor
+   * faz o mesmo com o selo de autoria (`AutorDaRespostaNoPainelService`);
+   * assinar com o nome do login contradiria o selo logo abaixo do balão.
+   */
+  const [escolhaLigada, setEscolhaLigada] = useState(false);
+  useEffect(() => {
+    let vivo = true;
+    escolhaDeAtendenteLigada().then((v) => vivo && setEscolhaLigada(v));
+    return () => {
+      vivo = false;
+    };
+  }, [ticketId]);
+  const nomeNaAssinatura =
+    escolhaLigada && ticketUser?.name && ticketUser?.id !== user?.id
+      ? ticketUser.name
+      : user?.name;
 
   useEffect(() => {
     inputRef.current.focus();
@@ -874,7 +894,7 @@ const MessageInputCustom = (props) => {
      * ver `corpoDaMidia`). O servidor envia na ORDEM da lista.
      */
     const texto = legenda.trim();
-    const corpo = texto && signMessage ? `*${user?.name}:*\n${texto}` : texto;
+    const corpo = texto && signMessage ? `*${nomeNaAssinatura}:*\n${texto}` : texto;
     const comLegenda = medias.findIndex(
       (m) => !String(m.type || "").startsWith("audio/")
     );
@@ -931,7 +951,7 @@ const MessageInputCustom = (props) => {
       read: 1,
       fromMe: true,
       mediaUrl: "",
-      body: signMessage ? `*${user?.name}:*\n${texto}` : texto,
+      body: signMessage ? `*${nomeNaAssinatura}:*\n${texto}` : texto,
       quotedMsg: respondendo,
     };
 
