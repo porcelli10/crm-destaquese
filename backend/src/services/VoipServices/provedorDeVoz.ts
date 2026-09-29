@@ -1,40 +1,39 @@
 /**
  * O encaixe do provedor de telefonia — "ligar pelo CRM".
  *
- * ## Por que existe, e por que o catálogo está VAZIO
- *
  * A integração nasceu com a Directcall (2026-09-29) e, no mesmo dia, o Fabio
- * trocou para a **Digital Vox**. A Digital Vox não tem documentação pública
- * da API: o site anuncia API REST com webhooks, mas não há link para a
- * documentação nem área de desenvolvedor. Enquanto ela não chegar, não há o
- * que ligar — e escrever um cliente por palpite é pior do que não ter, porque
- * ele "funcionaria" contra um formato que ninguém confirmou.
+ * trocou para a **Digital Vox** (NextBilling por baixo). Tudo que não depende
+ * de provedor — conta da loja, tabela de ligações, régua de status, aparelho
+ * do atendente, botão, marcadores e relatório — fica fora daqui; o provedor
+ * é UM objeto que cumpre `ProvedorDeVoz`, registrado em `PROVEDORES`.
  *
- * Tudo que não depende de provedor ficou: a conta da loja
- * (`VoipIntegrations`), a tabela de ligações (`Calls`), a régua de status
- * (`helpers/ligacaoPeloCrm`), o celular do atendente, o botão, os marcadores
- * da conversa e a contagem no relatório de vendedores. Plugar a Digital Vox é
- * escrever UM objeto que cumpra `ProvedorDeVoz` e registrá-lo em `PROVEDORES`.
+ * ## Dois jeitos de saber como a ligação terminou
  *
- * ## O que o provedor precisa saber fazer
+ * - **Aviso (webhook)**: o provedor chama `/public/voip/:provider/:token`, e
+ *   `interpretarAviso` traduz o corpo. Era o modelo da Directcall.
+ * - **Consulta (polling)**: o provedor não avisa nada; o job de minuto em
+ *   minuto pergunta `resultado`. É o modelo da Digital Vox — o click2call
+ *   responde só "OK", sem id, e não há webhook. A ligação é achada no
+ *   relatório (CDR) pelo destino e pelo horário.
  *
- * - **ligar**: tocar primeiro a ORIGEM (o celular do atendente) e, quando ela
- *   atender, o destino (o cliente) — o "clique para ligar". Devolve o id da
- *   ligação no provedor, que vira `Calls.externalId`.
- * - **testar**: provar a credencial SEM ligar para ninguém, e cadastrar no
- *   provedor o endereço que recebe o status (quando o cadastro for por API).
- * - **interpretarAviso**: traduzir o corpo do aviso de status para
- *   `AvisoDeLigacao`. É o único ponto que conhece o formato dele.
- * - **detalhe** (opcional): duração, custo e link da gravação, quando o aviso
- *   não os traz.
+ * Um provedor implementa um dos dois (ou os dois).
  */
+import { Readable } from "stream";
+
 import { FaseDoAviso } from "../../helpers/ligacaoPeloCrm";
+// O provedor importa só os TIPOS daqui, que somem na compilação — não há ciclo
+// em tempo de execução.
+import digitalVox from "./digitalVox";
 
 export interface CredencialDeVoz {
-  /** O identificador da conta/aplicação no provedor. */
+  /** O identificador/token da conta no provedor. */
   clientId: string;
-  /** O segredo, já decifrado. */
+  /** O segredo/chave, já decifrado. */
   clientSecret: string;
+  /** A linha que paga (Digital Vox: `device_id`). */
+  deviceId?: string | null;
+  /** O servidor da API, quando o provedor tem mais de um. */
+  serverUrl?: string | null;
 }
 
 export interface ResultadoDoTesteDeVoz {
@@ -46,55 +45,74 @@ export interface ResultadoDoTesteDeVoz {
 }
 
 export interface AvisoDeLigacao {
-  /** O id da ligação no provedor — casa com `Calls.externalId`. */
   externalId?: string | null;
-  /** Só dígitos; servem para achar a ligação quando o id não casa. */
   origem?: string | null;
   destino?: string | null;
   fase: FaseDoAviso;
-  /** O status cru, para quem depura. */
   bruto?: string | null;
   durationSec?: number | null;
   recordingUrl?: string | null;
 }
 
-export interface DetalheDaLigacao {
+export interface LigacaoParaConsulta {
+  origin: string;
+  destination: string;
+  createdAt: Date;
+  externalId?: string | null;
+}
+
+/** O que a consulta ao provedor diz sobre uma ligação que já terminou. */
+export interface ResultadoNoProvedor {
+  atendida: boolean;
   durationSec: number | null;
   cost: number | null;
-  recordingUrl: string | null;
 }
 
 export interface ProvedorDeVoz {
-  /** O nome gravado em `VoipIntegrations.provider` e usado na URL do aviso. */
   nome: string;
-  /** Como a tela escreve. */
   rotulo: string;
+  /** Prova a credencial SEM ligar para ninguém. */
   testar(
     cred: CredencialDeVoz,
     ctx: { urlDoAviso: string | null; callbackCode: string | null }
   ): Promise<ResultadoDoTesteDeVoz>;
+  /**
+   * Toca primeiro a ORIGEM (ramal ou celular do atendente) e, quando ela
+   * atender, o destino (o cliente). Lança com a mensagem do provedor.
+   */
   ligar(
     cred: CredencialDeVoz,
     params: { origem: string; destino: string; gravar: boolean }
-  ): Promise<{ externalId: string }>;
-  interpretarAviso(payload: any): AvisoDeLigacao | null;
-  detalhe?(
+  ): Promise<{ externalId: string | null }>;
+  /** Modelo aviso: traduz o corpo do webhook. */
+  interpretarAviso?(payload: any): AvisoDeLigacao | null;
+  /** Modelo consulta: `null` = ainda não está no relatório do provedor. */
+  resultado?(
     cred: CredencialDeVoz,
-    ligacao: { externalId: string; createdAt: Date }
-  ): Promise<DetalheDaLigacao | null>;
-  /** Tirar o nosso endereço da conta ao desconectar (best-effort). */
+    ligacao: LigacaoParaConsulta
+  ): Promise<ResultadoNoProvedor | null>;
+  /** A referência da gravação da ligação, ou `null` se (ainda) não há. */
+  acharGravacao?(
+    cred: CredencialDeVoz,
+    ligacao: LigacaoParaConsulta
+  ): Promise<string | null>;
+  /**
+   * Baixa a gravação para repassar ao navegador, sem gravar no disco — o
+   * áudio só abre com a chave da API, então não há link público.
+   */
+  baixarGravacao?(
+    cred: CredencialDeVoz,
+    ref: string
+  ): Promise<{ stream: Readable; contentType: string }>;
   removerCallback?(cred: CredencialDeVoz, code: string): Promise<void>;
 }
 
-/**
- * O catálogo. **Vazio de propósito** — ver o topo do arquivo. A Digital Vox
- * entra aqui quando a documentação da API chegar.
- */
-export const PROVEDORES: Record<string, ProvedorDeVoz> = {};
+export const PROVEDORES: Record<string, ProvedorDeVoz> = {
+  [digitalVox.nome]: digitalVox
+};
 
 export const provedor = (nome?: string | null): ProvedorDeVoz | null =>
   (nome && PROVEDORES[nome]) || null;
 
-/** Para a tela: quais provedores dá para conectar. */
 export const provedoresDisponiveis = (): { nome: string; rotulo: string }[] =>
   Object.values(PROVEDORES).map(p => ({ nome: p.nome, rotulo: p.rotulo }));

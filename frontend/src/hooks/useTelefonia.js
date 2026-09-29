@@ -46,7 +46,7 @@ export const ligarPeloCrm = async (ticketId) => {
   try {
     await api.post(`/tickets/${ticketId}/call`);
     toast.success(
-      "Ligando: atenda o SEU celular — a ligação para o cliente começa quando você atender.",
+      "Ligando: atenda o SEU ramal ou celular — a ligação para o cliente começa quando você atender.",
       { autoClose: 6000 }
     );
     return true;

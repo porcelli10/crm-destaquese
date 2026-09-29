@@ -91,6 +91,8 @@ const LigarService = async ({
   const origem = usuario.voipPhone;
   const destino = numeroParaDiscagem(ticket.contact.number);
 
+  // `voipPhone` é ramal ou celular ("aceitar os dois", 2026-09-29) — o
+  // provedor recebe como está gravado e formata para a API dele.
   // Duplo clique: a anterior ainda em curso, há menos de um minuto.
   const emCurso = await Call.findOne({
     where: {

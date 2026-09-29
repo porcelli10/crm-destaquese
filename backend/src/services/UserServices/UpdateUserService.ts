@@ -10,7 +10,7 @@ import {
   saudacaoAceitavel,
   saudacaoValida
 } from "../../helpers/saudacaoAoAceitar";
-import { celularDoAtendente } from "../../helpers/ligacaoPeloCrm";
+import { aparelhoDoAtendente } from "../../helpers/ligacaoPeloCrm";
 
 interface UserData {
   email?: string;
@@ -25,7 +25,7 @@ interface UserData {
   commissionRate?: number | string | null;
   /** saudação própria ao aceitar; vazio/nulo = usa o texto padrão da empresa */
   acceptGreeting?: string | null;
-  /** celular para ligar pelo CRM; vazio = sem celular */
+  /** ramal ou celular para ligar pelo CRM; vazio = não liga */
   voipPhone?: string | null;
 }
 
@@ -115,10 +115,10 @@ const UpdateUserService = async ({
   // Celular inválido é recusado com o motivo: um número errado aqui faria o
   // provedor chamar outra pessoa toda vez que este atendente clicasse em
   // Ligar. `undefined` não mexe no gravado (Perfil e foto salvam por aqui).
-  const celular = celularDoAtendente(voipPhone);
+  const celular = aparelhoDoAtendente(voipPhone);
   if (celular === false) {
     throw new AppError(
-      "Celular para ligações inválido. Informe com DDD, por exemplo (11) 91234-5678.",
+      "Ramal ou celular para ligações inválido. Informe o ramal (ex.: 1001) ou o celular com DDD.",
       400
     );
   }

@@ -20,6 +20,9 @@ voipRoutes.post("/tickets/:ticketId/call", isAuth, VoipController.ligar);
 /* A ligação, para o marcador da conversa (duração e gravação). */
 voipRoutes.get("/calls/:callId", isAuth, VoipController.mostrarLigacao);
 
+/* O áudio da gravação, repassado do provedor (só abre com a chave da loja). */
+voipRoutes.get("/calls/:callId/recording", isAuth, VoipController.ouvirGravacao);
+
 /*
  * O aviso de status do provedor — PÚBLICO, protegido pelo token da empresa.
  * O nome do provedor fica no caminho porque o formato do corpo é dele.

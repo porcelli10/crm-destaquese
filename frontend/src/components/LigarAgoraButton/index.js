@@ -38,7 +38,7 @@ const LigarAgoraButton = ({ ticketId, variante = "botao", className, onDone }) =
 
   if (variante === "icone") {
     return (
-      <Tooltip title="Ligar agora (toca primeiro o seu celular)">
+      <Tooltip title="Ligar agora (toca primeiro o seu ramal ou celular)">
         <button
           type="button"
           className={className}

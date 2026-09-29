@@ -1,4 +1,5 @@
 import * as Sentry from "@sentry/node";
+import VerificarLigacoesService from "./services/VoipServices/VerificarLigacoesService";
 import BullQueue from "bull";
 import { MessageData, SendMessage } from "./helpers/SendMessage";
 import Whatsapp from "./models/Whatsapp";
@@ -180,6 +181,13 @@ export const cobrancaMonitor = new BullQueue("CobrancaMonitor", connection);
  * os dois faria um erro num derrubar o outro.
  */
 export const tarefaMonitor = new BullQueue("TarefaMonitor", connection);
+
+/**
+ * Como terminaram as ligações feitas pelo CRM (Digital Vox): o provedor não
+ * avisa por webhook, então o relatório dele é consultado de minuto em minuto.
+ * Fila própria para uma falha do provedor não derrubar outro job.
+ */
+export const voipMonitor = new BullQueue("VoipMonitor", connection);
 
 async function handleSendMessage(job) {
   try {
@@ -1527,6 +1535,14 @@ async function handleDespausarAgenteInativo() {
   }
 }
 
+async function handleVerificarLigacoes() {
+  try {
+    await VerificarLigacoesService();
+  } catch (e: any) {
+    logger.error(`VoipMonitor error: ${e?.message || e}`);
+  }
+}
+
 async function handleAvisarTarefas() {
   try {
     await AvisarTarefasVencendoService();
@@ -1713,6 +1729,7 @@ export async function startQueueProcess() {
   agenteInativoMonitor.process("Despausar", handleDespausarAgenteInativo);
 
   tarefaMonitor.process("Avisar", handleAvisarTarefas);
+  voipMonitor.process("Verificar", handleVerificarLigacoes);
 
   /*
    * Os passos do funil de mensagens disparado por coluna do Kanban.
@@ -1877,6 +1894,19 @@ export async function startQueueProcess() {
    * Cada rodada só lê o que tem `notifyAt` vencido e ainda não avisado — com
    * índice parcial, custa nada quando não há tarefa.
    */
+  /*
+   * Ligações pelo CRM: de minuto em minuto. Sem ligação em curso, a rodada é
+   * uma consulta vazia ao banco e nada vai ao provedor.
+   */
+  voipMonitor.add(
+    "Verificar",
+    {},
+    {
+      repeat: { cron: "* * * * *", key: "verificar-ligacoes" },
+      removeOnComplete: true
+    }
+  );
+
   tarefaMonitor.add(
     "Avisar",
     {},

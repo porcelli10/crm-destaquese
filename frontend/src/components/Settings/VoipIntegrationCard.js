@@ -97,6 +97,8 @@ const VoipIntegrationCard = () => {
   const [provider, setProvider] = useState("");
   const [clientId, setClientId] = useState("");
   const [clientSecret, setClientSecret] = useState("");
+  const [deviceId, setDeviceId] = useState("");
+  const [serverUrl, setServerUrl] = useState("");
   const [record, setRecord] = useState(true);
   const [active, setActive] = useState(true);
 
@@ -105,6 +107,8 @@ const VoipIntegrationCard = () => {
     if (dados) {
       setProvider(dados.provider || "");
       setClientId(dados.clientId || "");
+      setDeviceId(dados.deviceId || "");
+      setServerUrl(dados.serverUrl || "");
       setRecord(dados.record);
       setActive(dados.active);
     } else if (lista.length) {
@@ -147,6 +151,8 @@ const VoipIntegrationCard = () => {
         clientId,
         // Vazio = "mantenha o guardado" — o servidor trata.
         clientSecret: clientSecret || undefined,
+        deviceId,
+        serverUrl,
         record,
         active,
       });
@@ -220,10 +226,11 @@ const VoipIntegrationCard = () => {
             <Typography className={classes.ajuda}>
               Com a conta de telefonia da loja, o botão{" "}
               <strong>Ligar agora</strong> do atendimento faz o provedor tocar
-              primeiro o <strong>celular do atendente</strong> e, quando ele
-              atende, chamar o cliente. A ligação fica registrada na conversa e
-              conta no relatório de vendedores. O celular de cada atendente é
-              cadastrado em <strong>Usuários</strong>. As ligações são cobradas
+              primeiro o <strong>ramal ou celular do atendente</strong> e,
+              quando ele atende, chamar o cliente. A ligação fica registrada na
+              conversa (com duração e gravação) e conta no relatório de
+              vendedores. O ramal ou celular de cada atendente é cadastrado em{" "}
+              <strong>Usuários</strong>. As ligações são cobradas
               pelo provedor, na conta da loja.
             </Typography>
 
@@ -249,7 +256,7 @@ const VoipIntegrationCard = () => {
                 fullWidth
                 size="small"
                 variant="outlined"
-                label="Identificador da conta"
+                label="API TOKEN"
                 value={clientId}
                 onChange={(e) => setClientId(e.target.value)}
               />
@@ -258,15 +265,34 @@ const VoipIntegrationCard = () => {
                 size="small"
                 variant="outlined"
                 type="password"
-                label="Segredo / chave da API"
+                label="API KEY"
                 value={clientSecret}
                 onChange={(e) => setClientSecret(e.target.value)}
-                placeholder={integracao?.hasSecret ? "•••••• (já salvo)" : ""}
+                placeholder={integracao?.hasSecret ? "•••••• (já salva)" : ""}
                 helperText={
                   integracao?.hasSecret
-                    ? "Deixe em branco para manter o atual"
-                    : "Fornecido pelo provedor junto do identificador"
+                    ? "Deixe em branco para manter a atual"
+                    : "Fornecida pelo provedor junto do TOKEN"
                 }
+              />
+              <TextField
+                fullWidth
+                size="small"
+                variant="outlined"
+                label="ID da linha (device_id)"
+                value={deviceId}
+                onChange={(e) => setDeviceId(e.target.value)}
+                helperText="A linha que paga as ligações — informada pelo provedor"
+              />
+              <TextField
+                fullWidth
+                size="small"
+                variant="outlined"
+                label="Servidor (opcional)"
+                value={serverUrl}
+                onChange={(e) => setServerUrl(e.target.value)}
+                placeholder="https://sip1.digitalvoxtelecom.com.br"
+                helperText="Deixe em branco para usar o padrão"
               />
             </div>
 
@@ -292,10 +318,8 @@ const VoipIntegrationCard = () => {
               label="Ativo"
             />
 
-            {integracao && !integracao.lastError && integracao.callbackAtivo && (
-              <div className={classes.ok}>
-                Conectada, e o status das ligações volta para o CRM.
-              </div>
+            {integracao && !integracao.lastError && integracao.lastCheckedAt && (
+              <div className={classes.ok}>Conectada.</div>
             )}
             {integracao?.lastError && (
               <div className={classes.erro}>

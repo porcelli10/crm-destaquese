@@ -115,7 +115,7 @@ const UserModal = ({ open, onClose, userId }) => {
 		commissionRate: "",
 		// Idem: "" = usa o texto padrão da empresa.
 		acceptGreeting: "",
-		// "" = sem celular para ligar pelo CRM.
+		// "" = sem ramal/celular para ligar pelo CRM.
 		voipPhone: ""
 	};
 
@@ -481,21 +481,21 @@ const UserModal = ({ open, onClose, userId }) => {
 												helperText="Em branco usa o texto padrão da empresa. Variáveis: {{ms}}, {{firstName}}, {{name}}, {{atendente}}, {{primeiroNomeAtendente}}."
 												className={classes.maxWidth}
 											/>
-											{/* O celular deste atendente para o "Ligar agora": o provedor
-											    de telefonia toca ESTE número primeiro e, quando ele atende,
+											{/* O ramal ou celular deste atendente para o "Ligar agora": o
+											    provedor de telefonia toca ESTE número primeiro e, quando ele atende,
 											    chama o cliente. Em branco, o atendente não liga pelo CRM.
 											    Só aparece quando a empresa liga pelo CRM (ou já há um
 											    número salvo — um dado gravado não pode ficar escondido). */}
 											{(telefonia.ativo || !!values.voipPhone) && (
 											<Field
 												as={TextField}
-												label="Celular para ligações"
+												label="Ramal ou celular para ligações"
 												name="voipPhone"
 												variant="outlined"
 												margin="dense"
 												fullWidth
-												placeholder="(11) 91234-5678"
-												helperText="Toca primeiro quando este atendente clica em Ligar agora. Com DDD."
+												placeholder="1001 ou (11) 91234-5678"
+												helperText="Toca primeiro quando este atendente clica em Ligar agora. Ramal (ex.: 1001) ou celular com DDD."
 												className={classes.maxWidth}
 											/>
 											)}

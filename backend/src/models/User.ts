@@ -51,8 +51,9 @@ class User extends Model<User> {
   acceptGreeting: string | null;
 
   /**
-   * O celular deste atendente, para ligar pelo CRM: o provedor toca ele
-   * primeiro, e o cliente só é chamado quando ele atende. Só dígitos, com 55.
+   * O ramal ou o celular deste atendente, para ligar pelo CRM: o provedor
+   * toca ele primeiro, e o cliente só é chamado quando ele atende. Ramal fica
+   * como veio (2 a 6 dígitos); celular, só dígitos com 55.
    */
   @Column(DataType.STRING)
   voipPhone: string | null;

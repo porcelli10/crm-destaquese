@@ -25,6 +25,8 @@ export interface VoipParaTela {
   lastError: string | null;
   lastCheckedAt: Date | null;
   callbackAtivo: boolean;
+  deviceId: string | null;
+  serverUrl: string | null;
   /** Só para admin: o token está DENTRO dele. */
   webhookUrl: string | null;
 }
@@ -54,6 +56,8 @@ export const paraTela = (
     lastError: integracao.lastError,
     lastCheckedAt: integracao.lastCheckedAt,
     callbackAtivo: Boolean(integracao.callbackCode),
+    deviceId: integracao.deviceId,
+    serverUrl: integracao.serverUrl,
     webhookUrl: comSegredos ? urlDoWebhook(integracao) : null
   };
 };
@@ -69,7 +73,12 @@ export const mostrar = async (
 export const credencialDe = (integracao: VoipIntegration): CredencialDeVoz | null => {
   const clientSecret = decifrar(integracao.clientSecret);
   if (!clientSecret) return null;
-  return { clientId: integracao.clientId, clientSecret };
+  return {
+    clientId: integracao.clientId,
+    clientSecret,
+    deviceId: integracao.deviceId,
+    serverUrl: integracao.serverUrl
+  };
 };
 
 export interface ResultadoDoTeste {
@@ -126,9 +135,13 @@ export const salvar = async ({
   clientId,
   clientSecret,
   record,
-  active
+  active,
+  deviceId,
+  serverUrl
 }: {
   companyId: number;
+  deviceId?: string;
+  serverUrl?: string;
   provider?: string;
   clientId?: string;
   clientSecret?: string;
@@ -148,6 +161,12 @@ export const salvar = async ({
   if (!id) throw new AppError("Informe o identificador da conta.", 400);
   if (!existente && !segredo) throw new AppError("Informe o segredo da conta.", 400);
 
+  // `undefined` não mexe no gravado; vazio limpa.
+  const linha =
+    deviceId === undefined ? existente?.deviceId ?? null : String(deviceId).trim() || null;
+  const servidor =
+    serverUrl === undefined ? existente?.serverUrl ?? null : String(serverUrl).trim() || null;
+
   if (existente) {
     const trocouConta = id !== existente.clientId || nome !== existente.provider;
     await existente.update({
@@ -157,6 +176,8 @@ export const salvar = async ({
       clientSecret: segredo ? cifrar(segredo) : undefined,
       record: record === undefined ? existente.record : record,
       active: active === undefined ? existente.active : active,
+      deviceId: linha,
+      serverUrl: servidor,
       // Outra conta não tem o nosso endereço de status cadastrado.
       callbackCode: trocouConta ? null : existente.callbackCode,
       lastError: null,
@@ -170,6 +191,8 @@ export const salvar = async ({
       clientSecret: cifrar(segredo),
       record: record === undefined ? true : record,
       active: active === undefined ? true : active,
+      deviceId: linha,
+      serverUrl: servidor,
       webhookToken: crypto.randomBytes(16).toString("hex")
     } as any);
     logger.info(`[voip] empresa ${companyId} conectou a conta ${nome}`);

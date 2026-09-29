@@ -65,6 +65,14 @@ class VoipIntegration extends Model<VoipIntegration> {
   @Column(DataType.STRING)
   callbackCode: string | null;
 
+  /** Digital Vox: o `device_id` — a linha que paga a ligação. */
+  @Column(DataType.STRING)
+  deviceId: string | null;
+
+  /** O servidor da API, quando o provedor tem mais de um. */
+  @Column(DataType.STRING)
+  serverUrl: string | null;
+
   @Column(DataType.TEXT)
   lastError: string | null;
 

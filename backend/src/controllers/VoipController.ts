@@ -6,10 +6,11 @@ import VoipIntegration from "../models/VoipIntegration";
 import * as VoipIntegrationService from "../services/VoipServices/VoipIntegrationService";
 import LigarService, { MotivoDaLigacao } from "../services/VoipServices/LigarService";
 import ReceberStatusDaLigacaoService, {
-  buscarDetalhes
+  buscarGravacao
 } from "../services/VoipServices/ReceberStatusDaLigacaoService";
+import { credencialDe } from "../services/VoipServices/VoipIntegrationService";
 import { provedor } from "../services/VoipServices/provedorDeVoz";
-import { duracaoLegivel, ehFinal } from "../helpers/ligacaoPeloCrm";
+import { duracaoLegivel } from "../helpers/ligacaoPeloCrm";
 import { logger } from "../utils/logger";
 
 const exigirAdmin = (req: Request) => {
@@ -29,13 +30,15 @@ export const mostrar = async (req: Request, res: Response): Promise<Response> =>
 
 export const salvar = async (req: Request, res: Response): Promise<Response> => {
   exigirAdmin(req);
-  const { provider, clientId, clientSecret, record, active } = req.body;
+  const { provider, clientId, clientSecret, record, active, deviceId, serverUrl } = req.body;
   return res.json(
     await VoipIntegrationService.salvar({
       companyId: req.user.companyId,
       provider,
       clientId,
       clientSecret,
+      deviceId,
+      serverUrl,
       record: record === undefined ? undefined : record === true || record === "true",
       active: active === undefined ? undefined : active === true || active === "true"
     })
@@ -74,12 +77,12 @@ const FRASE: Record<MotivoDaLigacao, string> = {
   credencial_ilegivel:
     "A credencial de telefonia guardada não pôde ser lida. Peça ao administrador para informá-la de novo.",
   sem_celular:
-    "Seu usuário não tem celular para ligações. Peça ao administrador para preencher em Usuários.",
+    "Seu usuário não tem ramal nem celular para ligações. Peça ao administrador para preencher em Usuários.",
   sem_contato: "Este atendimento não tem contato para ligar.",
   grupo: "Isto é um grupo — não há um número para ligar.",
   numero_invalido:
     "O contato não tem um telefone discável. Contato do Instagram, por exemplo, não tem número.",
-  em_andamento: "Você já está ligando para este cliente — atenda o seu celular.",
+  em_andamento: "Você já está ligando para este cliente — atenda o seu ramal ou celular.",
   recusado_pelo_provedor: "O provedor de telefonia recusou a ligação"
 };
 
@@ -115,8 +118,10 @@ export const mostrarLigacao = async (req: Request, res: Response): Promise<Respo
   });
   if (!ligacao) throw new AppError("Ligação não encontrada.", 404);
 
-  if (!ligacao.recordingUrl && ehFinal(ligacao.status) && ligacao.status !== "falhou") {
-    await buscarDetalhes(ligacao);
+  // O áudio aparece depois do registro: sem referência ainda, e a ligação
+  // atendida, procura de novo na hora.
+  if (!ligacao.recordingUrl && ligacao.status === "encerrada") {
+    await buscarGravacao(ligacao);
   }
 
   return res.json({
@@ -124,10 +129,51 @@ export const mostrarLigacao = async (req: Request, res: Response): Promise<Respo
     status: ligacao.status,
     durationSec: ligacao.durationSec,
     duracao: duracaoLegivel(ligacao.durationSec),
-    recordingUrl: ligacao.recordingUrl,
+    // A referência não sai: quem ouve pede pela rota abaixo, que confere a
+    // empresa e busca o áudio no provedor com a chave da loja.
+    temGravacao: Boolean(ligacao.recordingUrl),
     failureReason: ligacao.failureReason,
     createdAt: ligacao.createdAt
   });
+};
+
+/**
+ * O áudio da gravação, repassado do provedor ao navegador.
+ *
+ * Na Digital Vox o áudio só abre com a chave da API — não existe link
+ * público. O CRM busca e repassa na hora, sem gravar no disco (decisão de
+ * 2026-09-29: nada de gravação no disco, que é o teto da VPS). Referência que
+ * já é URL (provedor com link público) é devolvida para o navegador abrir.
+ */
+export const ouvirGravacao = async (req: Request, res: Response): Promise<any> => {
+  const ligacao = await Call.findOne({
+    where: { id: req.params.callId, companyId: req.user.companyId }
+  });
+  if (!ligacao?.recordingUrl) throw new AppError("Esta ligação não tem gravação.", 404);
+
+  if (/^https?:\/\//i.test(ligacao.recordingUrl)) {
+    return res.json({ url: ligacao.recordingUrl });
+  }
+
+  const [nome, ...resto] = ligacao.recordingUrl.split(":");
+  const ref = resto.join(":");
+  const integracao = await VoipIntegration.findOne({
+    where: { companyId: req.user.companyId }
+  });
+  const p = provedor(nome);
+  const cred = integracao ? credencialDe(integracao) : null;
+  if (!p?.baixarGravacao || !cred) {
+    throw new AppError("A gravação não pode ser buscada agora: confira a conta de telefonia.", 400);
+  }
+
+  try {
+    const { stream, contentType } = await p.baixarGravacao(cred, ref);
+    res.setHeader("Content-Type", contentType);
+    res.setHeader("Cache-Control", "private, no-store");
+    stream.pipe(res);
+  } catch (err: any) {
+    throw new AppError(`Não foi possível buscar a gravação: ${err?.message || err}`, 502);
+  }
 };
 
 /**
@@ -146,7 +192,8 @@ export const aviso = async (req: Request, res: Response): Promise<Response> => {
   });
   const p = provedor(integracao?.provider);
 
-  if (!integracao || !p) {
+  // Provedor que não avisa por webhook (Digital Vox) não tem o que receber.
+  if (!integracao || !p?.interpretarAviso) {
     logger.warn(`[voip:${provider}] aviso com token desconhecido (${String(token).slice(0, 8)}…)`);
     return res.status(404).json({ ok: false });
   }

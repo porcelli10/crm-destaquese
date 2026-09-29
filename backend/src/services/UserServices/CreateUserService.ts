@@ -1,5 +1,5 @@
 import * as Yup from "yup";
-import { celularDoAtendente } from "../../helpers/ligacaoPeloCrm";
+import { aparelhoDoAtendente } from "../../helpers/ligacaoPeloCrm";
 
 import AppError from "../../errors/AppError";
 import { percentualAceitavel, percentualValido } from "../../helpers/comissaoDaVenda";
@@ -17,7 +17,7 @@ interface Request {
   whatsappId?: number;
   allTicket?:string;
   commissionRate?: number | string | null;
-  /** celular para ligar pelo CRM; vazio = sem celular */
+  /** ramal ou celular para ligar pelo CRM; vazio = não liga */
   voipPhone?: string | null;
   /**
    * Quem está criando já é super-admin? Decide, junto da empresa, se o novo
@@ -51,10 +51,10 @@ const CreateUserService = async ({
     throw new AppError("A comissão deve ser um percentual entre 0 e 100.", 400);
   }
 
-  const celular = celularDoAtendente(voipPhone);
+  const celular = aparelhoDoAtendente(voipPhone);
   if (celular === false) {
     throw new AppError(
-      "Celular para ligações inválido. Informe com DDD, por exemplo (11) 91234-5678.",
+      "Ramal ou celular para ligações inválido. Informe o ramal (ex.: 1001) ou o celular com DDD.",
       400
     );
   }
