@@ -137,7 +137,11 @@ const diaCurto = (dia) => {
 const COLUNAS = [
   { key: "movimentacoes", rotulo: "Movimentações", dica: "Cards que a pessoa arrastou de uma coluna para outra no Kanban." },
   { key: "fechamentos", rotulo: "Moveu p/ fechado", dica: "Movimentações cujo destino foi a coluna de fechamento do funil." },
-  { key: "ligacoes", rotulo: "Cliques em ligar", dica: "Cliques no botão do telefone (número enviado ao celular). Registrado desde 24/09/2026." },
+  { key: "ligacoes", rotulo: "Cliques em ligar", dica: "Cliques no botão do telefone (número enviado ao celular) e no Ligar agora. Registrado desde 24/09/2026." },
+  { key: "atendidas", rotulo: "Ligações atendidas", dica: "Ligações feitas pelo botão Ligar agora em que o cliente atendeu. Ligação digitada direto no MicroSIP não entra." },
+  { key: "taxaAtendimento", rotulo: "Taxa de atendimento", pct: true, nulo: true, dica: "Ligações atendidas ÷ ligações feitas pelo Ligar agora." },
+  { key: "tempoFalado", rotulo: "Tempo falado", tempo: true, dica: "Soma da duração real das ligações atendidas." },
+  { key: "tempoMedio", rotulo: "Tempo médio", tempo: true, nulo: true, dica: "Tempo falado ÷ ligações atendidas." },
   { key: "vendas", rotulo: "Vendas", dica: "Card com valor na coluna de fechamento, contado no dia em que entrou nela — a mesma regra dos Relatórios e das Metas." },
   { key: "vendasDeLigacao", rotulo: "Vendas de ligação", dica: "Vendas marcadas como \"Ligação\" na pergunta \"Como a venda foi feita?\", que aparece quando o card entra na coluna de fechamento." },
   { key: "vendasSemOrigem", rotulo: "Sem origem", dica: "Vendas em que ninguém respondeu como a venda foi feita. Dá para responder depois em Detalhes do card." },
@@ -147,8 +151,20 @@ const COLUNAS = [
   { key: "conversao", rotulo: "Conversão", pct: true, nulo: true, dica: "Vendas ÷ atendimentos." },
 ];
 
+// Segundos em "1h05", "3min12", "45s".
+const formatarTempo = (seg) => {
+  const s = Math.round(Number(seg) || 0);
+  if (!s) return "0";
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  if (h) return `${h}h${String(m).padStart(2, "0")}`;
+  if (m) return `${m}min${String(s % 60).padStart(2, "0")}`;
+  return `${s}s`;
+};
+
 const formatar = (col, valor) => {
   if (valor === null || valor === undefined) return "—";
+  if (col.tempo) return formatarTempo(valor);
   if (col.dinheiro) return formatBRL(valor);
   if (col.pct) return `${String(valor).replace(".", ",")}%`;
   return valor;
@@ -206,15 +222,17 @@ const Cabecalho = ({ primeira }) => (
   </TableHead>
 );
 
-// Soma a equipe e recalcula as duas razões — somar percentuais não dá a
+// Soma a equipe e recalcula as razões — somar percentuais não dá a
 // conversão da equipe.
 const somar = (lista) => {
-  const t = { movimentacoes: 0, fechamentos: 0, ligacoes: 0, vendas: 0, vendasDeLigacao: 0, vendasSemOrigem: 0, valor: 0, valorDeLigacao: 0, atendimentos: 0 };
+  const t = { movimentacoes: 0, fechamentos: 0, ligacoes: 0, vendas: 0, vendasDeLigacao: 0, vendasSemOrigem: 0, valor: 0, valorDeLigacao: 0, atendimentos: 0, ligacoesCrm: 0, atendidas: 0, tempoFalado: 0 };
   lista.forEach((n) => Object.keys(t).forEach((k) => { t[k] += Number(n?.[k]) || 0; }));
   return {
     ...t,
     ticketMedio: t.vendas ? t.valor / t.vendas : null,
     conversao: t.atendimentos ? Math.round((t.vendas / t.atendimentos) * 1000) / 10 : null,
+    taxaAtendimento: t.ligacoesCrm ? Math.round((t.atendidas / t.ligacoesCrm) * 1000) / 10 : null,
+    tempoMedio: t.atendidas ? Math.round(t.tempoFalado / t.atendidas) : null,
   };
 };
 

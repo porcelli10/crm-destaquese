@@ -2,7 +2,7 @@ jest.mock("../../../database", () => ({}));
 jest.mock("../../../models/User", () => ({}));
 jest.mock("../../../models/SalesGoal", () => ({}));
 
-import { vendasDoMesSql } from "../PainelDeMetasService";
+import { vendasDoMesSql, ligacoesDoMesSql } from "../PainelDeMetasService";
 
 describe("vendasDoMesSql", () => {
   it("usa a régua de venda dos Relatórios e corta pela entrada na coluna de fechamento", () => {
@@ -33,5 +33,14 @@ describe("vendasDoMesSql", () => {
   it("todo :nome tem valor nos replacements", () => {
     const nomes = new Set(vendasDoMesSql.match(/:(\w+)/g));
     expect([...nomes].sort()).toEqual([":companyId", ":fim", ":inicio"]);
+  });
+});
+
+describe("ligacoesDoMesSql", () => {
+  it("atendida é `encerrada` e o tempo soma só as atendidas, da empresa e do mês", () => {
+    expect(ligacoesDoMesSql).toContain(`count(*) FILTER (WHERE c."status" = 'encerrada') AS "answeredCalls"`);
+    expect(ligacoesDoMesSql).toContain(`sum(c."durationSec") FILTER (WHERE c."status" = 'encerrada')`);
+    expect(ligacoesDoMesSql).toContain(`c."companyId" = :companyId`);
+    expect(ligacoesDoMesSql).toContain(`c."createdAt" >= :inicio AND c."createdAt" < :fim`);
   });
 });

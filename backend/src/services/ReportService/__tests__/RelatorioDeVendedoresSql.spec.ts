@@ -1,15 +1,22 @@
 jest.mock("../../../database", () => ({}));
 jest.mock("../../../models/User", () => ({}));
 
-import { eventosSql, vendasSql, atendimentosSql } from "../RelatorioDeVendedoresService";
+import { eventosSql, vendasSql, atendimentosSql, ligacoesSql } from "../RelatorioDeVendedoresService";
 
 const nomes = (sql: string) => [...new Set(sql.match(/:(\w+)/g))].sort();
 
 describe("relatório de vendedores — SQL", () => {
   it("todo :nome tem valor nos replacements (sem ::cast escondido)", () => {
-    for (const sql of [eventosSql, vendasSql, atendimentosSql]) {
+    for (const sql of [eventosSql, vendasSql, atendimentosSql, ligacoesSql]) {
       expect(nomes(sql).every(n => [":companyId", ":fim", ":inicio"].includes(n))).toBe(true);
     }
+  });
+
+  it("ligações: atendida é `encerrada`, tempo só das atendidas, recusada não conta", () => {
+    expect(ligacoesSql).toContain(`AT TIME ZONE 'America/Sao_Paulo'`);
+    expect(ligacoesSql).toContain(`count(*) FILTER (WHERE c."status" = 'encerrada') AS "atendidas"`);
+    expect(ligacoesSql).toContain(`sum(c."durationSec") FILTER (WHERE c."status" = 'encerrada')`);
+    expect(ligacoesSql).toContain(`c."status" <> 'falhou'`);
   });
 
   it("o dia é o civil do Brasil", () => {

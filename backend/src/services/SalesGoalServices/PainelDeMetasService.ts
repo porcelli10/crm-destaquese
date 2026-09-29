@@ -51,6 +51,10 @@ export interface LinhaDoPainel {
   calls: number;
   /** cards que a própria pessoa arrastou para "Agendado" */
   schedules: number;
+  /** ligações do "Ligar agora" em que o cliente atendeu */
+  answeredCalls: number;
+  /** segundos falados nessas ligações (duração real) */
+  talkSeconds: number;
 }
 
 export interface Painel {
@@ -97,6 +101,20 @@ export const atividadesDoMesSql = `
      AND e."createdAt" >= :inicio AND e."createdAt" < :fim
    GROUP BY e."userId"`;
 
+/*
+ * Ligações ATENDIDAS e tempo falado saem da tabela `Calls` (o botão "Ligar
+ * agora"), no mês do clique — a mesma régua do relatório de vendedores.
+ */
+export const ligacoesDoMesSql = `
+  SELECT c."userId",
+         count(*) FILTER (WHERE c."status" = 'encerrada') AS "answeredCalls",
+         coalesce(sum(c."durationSec") FILTER (WHERE c."status" = 'encerrada'), 0) AS "talkSeconds"
+    FROM "Calls" c
+   WHERE c."companyId" = :companyId
+     AND c."userId" IS NOT NULL
+     AND c."createdAt" >= :inicio AND c."createdAt" < :fim
+   GROUP BY c."userId"`;
+
 const PainelDeMetasService = async ({
   companyId,
   month,
@@ -110,7 +128,7 @@ const PainelDeMetasService = async ({
 }): Promise<Painel> => {
   const { inicio, fim } = limitesDoMes(month);
 
-  const [usuarios, metas, vendas, comColuna, atividades] = await Promise.all([
+  const [usuarios, metas, vendas, comColuna, atividades, ligacoes] = await Promise.all([
     User.findAll({
       where: admin ? { companyId } : { companyId, id: userId },
       attributes: ["id", "name", "profilePicUrl"],
@@ -134,8 +152,20 @@ const PainelDeMetasService = async ({
     sequelize.query(atividadesDoMesSql, {
       replacements: { companyId, inicio, fim },
       type: QueryTypes.SELECT
+    }) as unknown as Promise<any[]>,
+    sequelize.query(ligacoesDoMesSql, {
+      replacements: { companyId, inicio, fim },
+      type: QueryTypes.SELECT
     }) as unknown as Promise<any[]>
   ]);
+
+  const ligacaoPorUsuario = new Map<number, { answeredCalls: number; talkSeconds: number }>();
+  for (const l of ligacoes) {
+    ligacaoPorUsuario.set(Number(l.userId), {
+      answeredCalls: Number(l.answeredCalls) || 0,
+      talkSeconds: Number(l.talkSeconds) || 0
+    });
+  }
 
   const atividadePorUsuario = new Map<number, { calls: number; schedules: number }>();
   for (const a of atividades) {
@@ -178,7 +208,9 @@ const PainelDeMetasService = async ({
       value: venda.value,
       count: venda.count,
       calls: atividadePorUsuario.get(u.id)?.calls || 0,
-      schedules: atividadePorUsuario.get(u.id)?.schedules || 0
+      schedules: atividadePorUsuario.get(u.id)?.schedules || 0,
+      answeredCalls: ligacaoPorUsuario.get(u.id)?.answeredCalls || 0,
+      talkSeconds: ligacaoPorUsuario.get(u.id)?.talkSeconds || 0
     };
   });
 

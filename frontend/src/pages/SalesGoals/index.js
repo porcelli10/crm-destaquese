@@ -134,6 +134,17 @@ const fracaoDoMes = (mes) => {
   return (agora - inicio) / (fim - inicio);
 };
 
+// Segundos em "1h05", "3min12", "45s".
+const formatarTempo = (seg) => {
+  const s = Math.round(Number(seg) || 0);
+  if (!s) return "0";
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  if (h) return `${h}h${String(m).padStart(2, "0")}`;
+  if (m) return `${m}min${String(s % 60).padStart(2, "0")}`;
+  return `${s}s`;
+};
+
 const Metrica = ({ rotulo, feito, meta, formatar, fracao }) => {
   const classes = useStyles();
   const temMeta = meta !== null && meta !== undefined && Number(meta) > 0;
@@ -362,6 +373,18 @@ const SalesGoals = () => {
                     formatar={(n) => String(n)}
                     fracao={fracao}
                   />
+                  {/* Do "Ligar agora": atendidas e duração real somada. */}
+                  <Typography
+                    variant="caption"
+                    color="textSecondary"
+                    component="div"
+                    style={{ marginTop: -4, marginBottom: 8 }}
+                  >
+                    Atendidas: <b>{v.answeredCalls || 0}</b> · Tempo falado:{" "}
+                    <b>{formatarTempo(v.talkSeconds)}</b>
+                    {v.answeredCalls > 0 &&
+                      ` · média ${formatarTempo(v.talkSeconds / v.answeredCalls)}`}
+                  </Typography>
                   <Metrica
                     rotulo="Agendamentos"
                     feito={v.schedules}

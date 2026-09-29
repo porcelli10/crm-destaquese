@@ -18,6 +18,11 @@ import { fechadasCte, diaNoBrasil } from "./vendasPorFechamento";
  * | sem origem         | venda sem `saleChannel` — ninguém respondeu "como foi feita" | idem |
  * | atendimentos       | atendimentos distintos em que a pessoa escreveu pelo painel ou agiu (evento) | quem fez |
  * | conversão          | vendas ÷ atendimentos                                        | —                |
+ * | ligações pelo CRM  | `Calls` que o provedor/softphone aceitou (sem `falhou`)      | quem clicou      |
+ * | atendidas          | `Calls` com status `encerrada` (o cliente atendeu)           | quem clicou      |
+ * | tempo falado       | soma de `Calls.durationSec` das atendidas (duração REAL — na Digital Vox vem da gravação) | quem clicou |
+ * | taxa de atendimento| atendidas ÷ ligações pelo CRM                                | —                |
+ * | tempo médio        | tempo falado ÷ atendidas                                     | —                |
  *
  * Duas limitações que a tela escreve:
  * - resposta pelo CELULAR não tem autor (o eco da Coexistência não traz
@@ -41,6 +46,13 @@ export interface Numeros {
   atendimentos: number;
   ticketMedio: number | null;
   conversao: number | null;
+  ligacoesCrm: number;
+  atendidas: number;
+  /** Segundos. */
+  tempoFalado: number;
+  taxaAtendimento: number | null;
+  /** Segundos. */
+  tempoMedio: number | null;
 }
 
 export interface LinhaDoVendedor {
@@ -63,7 +75,12 @@ const vazio = (): Numeros => ({
   vendasSemOrigem: 0,
   atendimentos: 0,
   ticketMedio: null,
-  conversao: null
+  conversao: null,
+  ligacoesCrm: 0,
+  atendidas: 0,
+  tempoFalado: 0,
+  taxaAtendimento: null,
+  tempoMedio: null
 });
 
 const dinheiro = (v: unknown): number => Math.round((Number(v) || 0) * 100) / 100;
@@ -75,7 +92,11 @@ const fechar = (n: Numeros): Numeros => ({
   ticketMedio: n.vendas ? dinheiro(n.valor / n.vendas) : null,
   conversao: n.atendimentos
     ? Math.round((n.vendas / n.atendimentos) * 1000) / 10
-    : null
+    : null,
+  taxaAtendimento: n.ligacoesCrm
+    ? Math.round((n.atendidas / n.ligacoesCrm) * 1000) / 10
+    : null,
+  tempoMedio: n.atendidas ? Math.round(n.tempoFalado / n.atendidas) : null
 });
 
 const proximoDia = (dia: string): string => {
@@ -118,6 +139,23 @@ export const vendasSql = `
          count(*) FILTER (WHERE "saleChannel" IS NULL) AS "vendasSemOrigem"
     FROM fechadas
    WHERE "fechouEm" >= :inicio AND "fechouEm" < :fim
+   GROUP BY 1, 2`;
+
+/*
+ * As ligações feitas pelo botão "Ligar agora" (tabela `Calls`), no dia do
+ * clique. `encerrada` é a atendida — a não atendida termina `nao_atendida`.
+ * `falhou` (o provedor recusou) não conta: a ligação nunca saiu.
+ */
+export const ligacoesSql = `
+  SELECT c."userId",
+         ${diaNoBrasil('c."createdAt"')} AS "dia",
+         count(*) FILTER (WHERE c."status" <> 'falhou') AS "ligacoesCrm",
+         count(*) FILTER (WHERE c."status" = 'encerrada') AS "atendidas",
+         coalesce(sum(c."durationSec") FILTER (WHERE c."status" = 'encerrada'), 0) AS "tempoFalado"
+    FROM "Calls" c
+   WHERE c."companyId" = :companyId
+     AND c."userId" IS NOT NULL
+     AND c."createdAt" >= :inicio AND c."createdAt" < :fim
    GROUP BY 1, 2`;
 
 const toques = `
@@ -167,7 +205,7 @@ const RelatorioDeVendedoresService = async ({
   const q = (sql: string) =>
     sequelize.query(sql, { replacements, type: QueryTypes.SELECT }) as unknown as Promise<any[]>;
 
-  const [usuarios, eventos, vendas, atendimentos, colunas] = await Promise.all([
+  const [usuarios, eventos, vendas, atendimentos, colunas, ligacoes] = await Promise.all([
     User.findAll({
       where: admin ? { companyId } : { companyId, id: userId },
       attributes: ["id", "name"],
@@ -177,7 +215,8 @@ const RelatorioDeVendedoresService = async ({
     q(vendasSql),
     q(atendimentosSql),
     q(`SELECT count(*) AS n FROM "Pipelines"
-        WHERE "companyId" = :companyId AND "closedTagId" IS NOT NULL`)
+        WHERE "companyId" = :companyId AND "closedTagId" IS NOT NULL`),
+    q(ligacoesSql)
   ]);
 
   // Os dias do período, todos — dia sem nada aparece zerado, não some.
@@ -209,6 +248,7 @@ const RelatorioDeVendedoresService = async ({
   };
 
   eventos.forEach(r => aplicar(r, ["movimentacoes", "fechamentos", "ligacoes"]));
+  ligacoes.forEach(r => aplicar(r, ["ligacoesCrm", "atendidas", "tempoFalado"]));
   vendas.forEach(r =>
     aplicar(r, ["vendas", "valor", "vendasDeLigacao", "valorDeLigacao", "vendasSemOrigem"])
   );
