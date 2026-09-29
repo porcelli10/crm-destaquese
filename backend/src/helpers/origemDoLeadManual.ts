@@ -29,6 +29,8 @@ export const ORIGENS_DO_LEAD = [
   "prospeccao",
   "google",
   "site",
+  // Viu a loja da rua e entrou (ou mandou mensagem): o lead de balcão.
+  "fachada",
   "outro"
 ] as const;
 

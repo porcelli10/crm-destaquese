@@ -28,6 +28,7 @@ export const ORIGENS_DO_LEAD = [
   { value: "prospeccao", label: "Prospecção / lista" },
   { value: "google", label: "Google" },
   { value: "site", label: "Site" },
+  { value: "fachada", label: "Fachada" },
   { value: "outro", label: "Outro" },
 ];
 
