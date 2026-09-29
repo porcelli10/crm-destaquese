@@ -20,8 +20,8 @@ beforeEach(() => {
 describe("a lista de campanhas da empresa", () => {
   it("rotula pela MESMA expressão do filtro e da tabela de campanhas", () => {
     const sql = campanhasDaEmpresaSql(9);
-    expect(sql).toContain(ROTULO_SQL("r", "o"));
-    expect(sql).toContain(PLATAFORMA_SQL("r", "o"));
+    expect(sql).toContain(ROTULO_SQL("t", "r", "o"));
+    expect(sql).toContain(PLATAFORMA_SQL("t", "r", "o"));
   });
 
   it("é da base inteira da empresa, sem data, e com a guarda do histórico", () => {

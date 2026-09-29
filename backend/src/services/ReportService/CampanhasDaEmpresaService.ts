@@ -1,7 +1,7 @@
 import { QueryTypes } from "sequelize";
 
 import sequelize from "../../database";
-import { PLATAFORMA_SQL, ROTULO_SQL } from "./fechamentoPorOrigem";
+import { PLATAFORMA_SQL, ROTULO_SQL, TEM_ORIGEM_SQL } from "./fechamentoPorOrigem";
 import { toNumber } from "./messageTimes";
 
 /*
@@ -32,8 +32,8 @@ export const MAX_CAMPANHAS = 500;
 export const campanhasDaEmpresaSql = (companyId: number): string => `
   SELECT plataforma, campanha, count(*) AS leads, max(criado) AS ultimo
     FROM (
-      SELECT ${PLATAFORMA_SQL("r", "o")} AS plataforma,
-             ${ROTULO_SQL("r", "o")}     AS campanha,
+      SELECT ${PLATAFORMA_SQL("t", "r", "o")} AS plataforma,
+             ${ROTULO_SQL("t", "r", "o")} AS campanha,
              t."createdAt"               AS criado
         FROM "Tickets" t
         LEFT JOIN "TicketReferrals" r ON r."ticketId" = t."id"
@@ -43,7 +43,7 @@ export const campanhasDaEmpresaSql = (companyId: number): string => `
          -- atendimento desta operação, e uma campanha que só existisse nele
          -- seria uma opção que devolve zero.
          AND t."importedHistory" = false
-         AND (r."id" IS NOT NULL OR o."id" IS NOT NULL)
+         AND ${TEM_ORIGEM_SQL("t", "r", "o")}
     ) x
    GROUP BY 1, 2
    ORDER BY leads DESC, campanha ASC

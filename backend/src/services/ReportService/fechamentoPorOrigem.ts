@@ -44,8 +44,59 @@ import { toNumber } from "./messageTimes";
  * Duas cópias divergiriam, e a divergência apareceria como "filtrei Google e o
  * gráfico mostrou outro número".
  */
-export const PLATAFORMA_SQL = (ref: string, org: string): string =>
-  `CASE WHEN ${ref}."id" IS NOT NULL THEN 'meta' ELSE ${org}."plataforma" END`;
+/**
+ * A ORIGEM DITA À MÃO no card (`Tickets.leadSource`, 2026-09-25) vence a prova
+ * — é a regra do card ("o dito à mão vence tudo e nunca é sobrescrito por
+ * automatismo") e, até 2026-09-29, só a TELA a seguia: o relatório a ignorava,
+ * e o lead que a loja marcou como "Indicação" ou "Fachada" aparecia como sem
+ * origem, com a taxa por canal calculada sem ele.
+ *
+ * Com UMA exceção, que não é contradição: quando a pessoa DIZ o mesmo que a
+ * prova. Marcar "Instagram" num lead que clicou num anúncio da Meta, ou
+ * "Google" num que veio pela landing do Google, é confirmar — e trocar a linha
+ * "anúncio X" por "Instagram" apagaria a campanha que a pessoa só confirmou.
+ * Aí fica a prova, com o detalhe que só ela tem.
+ *
+ * `coalesce(..., false)`: sem prova nenhuma o `=` dá NULO, e `NOT NULO` é
+ * NULO — o CASE leria como falso e a origem manual sumiria justo no caso em que
+ * ela é a única informação.
+ */
+export const MANUAL_VENCE_SQL = (tk: string, ref: string, org: string): string =>
+  `(${tk}."leadSource" IS NOT NULL AND NOT coalesce(
+     (${tk}."leadSource" IN ('instagram','facebook') AND ${ref}."id" IS NOT NULL)
+     OR ${tk}."leadSource" = ${org}."plataforma", false))`;
+
+/** O atendimento tem ALGUMA origem conhecida — prova ou dito à mão. */
+export const TEM_ORIGEM_SQL = (tk: string, ref: string, org: string): string =>
+  `(${ref}."id" IS NOT NULL OR ${org}."id" IS NOT NULL OR ${tk}."leadSource" IS NOT NULL)`;
+
+export const PLATAFORMA_SQL = (tk: string, ref: string, org: string): string =>
+  `CASE WHEN ${MANUAL_VENCE_SQL(tk, ref, org)} THEN ${tk}."leadSource"
+        WHEN ${ref}."id" IS NOT NULL THEN 'meta'
+        ELSE ${org}."plataforma" END`;
+
+/**
+ * O rótulo de quem veio pela origem manual: o nome em português, marcado como
+ * informado no card — na tabela de campanhas ele divide espaço com anúncios de
+ * verdade, e "Indicação" sozinho pareceria o nome de uma campanha.
+ * Os rótulos espelham `frontend/src/helpers/origemDoLeadManual.js`.
+ */
+const ROTULO_MANUAL_SQL = (tk: string): string =>
+  `(CASE ${tk}."leadSource"
+      WHEN 'instagram'  THEN 'Instagram'
+      WHEN 'facebook'   THEN 'Facebook'
+      WHEN 'whatsapp'   THEN 'WhatsApp'
+      WHEN 'indicacao'  THEN 'Indicação'
+      WHEN 'prospeccao' THEN 'Prospecção / lista'
+      WHEN 'google'     THEN 'Google'
+      WHEN 'site'       THEN 'Site'
+      WHEN 'fachada'    THEN 'Fachada'
+      WHEN 'outro'      THEN 'Outro'
+      ELSE ${tk}."leadSource" END) || ' (informado no card)'`;
+
+/** O id do anúncio da Meta — nulo quando a origem manual venceu a prova. */
+export const ANUNCIO_ID_SQL = (tk: string, ref: string, org: string): string =>
+  `CASE WHEN ${MANUAL_VENCE_SQL(tk, ref, org)} THEN NULL ELSE ${ref}."sourceId" END`;
 
 /**
  * O rótulo da campanha.
@@ -58,8 +109,9 @@ export const PLATAFORMA_SQL = (ref: string, org: string): string =>
  * atravessar o template literal e o driver — as duas armadilhas de SQL cru que
  * já custaram um deploy neste projeto.
  */
-export const ROTULO_SQL = (ref: string, org: string): string =>
-  `CASE WHEN ${ref}."id" IS NOT NULL
+export const ROTULO_SQL = (tk: string, ref: string, org: string): string =>
+  `CASE WHEN ${MANUAL_VENCE_SQL(tk, ref, org)} THEN ${ROTULO_MANUAL_SQL(tk)}
+        WHEN ${ref}."id" IS NOT NULL
         THEN coalesce(
                NULLIF(btrim(split_part(btrim(${ref}."body"), chr(10), 1)), ''),
                NULLIF(${ref}."headline", ''),
@@ -198,8 +250,8 @@ export const condicaoDeCampanha = (
          SELECT t3."id" FROM "Tickets" t3
            LEFT JOIN "TicketReferrals" r3 ON r3."ticketId" = t3."id"
            LEFT JOIN "TicketOrigins"  o3 ON o3."ticketId" = t3."id"
-          WHERE (r3."id" IS NOT NULL OR o3."id" IS NOT NULL)
-            AND ${ROTULO_SQL("r3", "o3")} IN (${lista})
+          WHERE ${TEM_ORIGEM_SQL("t3", "r3", "o3")}
+            AND ${ROTULO_SQL("t3", "r3", "o3")} IN (${lista})
        )`;
 };
 
@@ -215,10 +267,10 @@ export const condicaoDeCampanha = (
  */
 export const origemPorTicketSql = (ids: number[]): string => `
   SELECT f."id",
-         CASE WHEN r."id" IS NOT NULL OR o."id" IS NOT NULL
-              THEN ${PLATAFORMA_SQL("r", "o")} END AS plataforma,
-         CASE WHEN r."id" IS NOT NULL OR o."id" IS NOT NULL
-              THEN ${ROTULO_SQL("r", "o")} END AS campanha,
+         CASE WHEN ${TEM_ORIGEM_SQL("f", "r", "o")}
+              THEN ${PLATAFORMA_SQL("f", "r", "o")} END AS plataforma,
+         CASE WHEN ${TEM_ORIGEM_SQL("f", "r", "o")}
+              THEN ${ROTULO_SQL("f", "r", "o")} END AS campanha,
          ${RESULTADO_SQL("f", "cr")} AS resultado
     FROM "Tickets" f
     LEFT JOIN "TicketReferrals"    r  ON r."ticketId" = f."id"
@@ -236,7 +288,7 @@ export const origemPorTicketSql = (ids: number[]): string => `
  * custavam 2,5 s sozinhas. Resolvendo uma vez aqui, os agregados abaixo varrem
  * uma tabela de algumas centenas de linhas.
  *
- * `WHERE r."id" IS NOT NULL OR o."id" IS NOT NULL` é o que restringe ao lead de
+ * `TEM_ORIGEM_SQL` (prova ou dito à mão) é o que restringe ao lead de
  * origem conhecida — o resto do relatório já conta o total, e misturar quem
  * chegou digitando o número afundaria toda taxa de anúncio.
  *
@@ -251,16 +303,16 @@ export const origemCte = (base = "filtered"): string => `
       SELECT f."id",
              f."status",
              f."closeReasonId",
-             ${PLATAFORMA_SQL("r", "o")} AS plataforma,
-             ${ROTULO_SQL("r", "o")}     AS campanha,
-             r."sourceId"                AS "campanhaId",
+             ${PLATAFORMA_SQL("f", "r", "o")} AS plataforma,
+             ${ROTULO_SQL("f", "r", "o")}     AS campanha,
+             ${ANUNCIO_ID_SQL("f", "r", "o")} AS "campanhaId",
              coalesce(cr."name", f."closeReason") AS motivo,
              ${RESULTADO_SQL("f", "cr")} AS resultado
         FROM ${base} f
         LEFT JOIN "TicketReferrals"     r  ON r."ticketId" = f."id"
         LEFT JOIN "TicketOrigins"       o  ON o."ticketId" = f."id"
         LEFT JOIN "TicketCloseReasons"  cr ON cr."id"      = f."closeReasonId"
-       WHERE r."id" IS NOT NULL OR o."id" IS NOT NULL
+       WHERE ${TEM_ORIGEM_SQL("f", "r", "o")}
     )`;
 
 /**

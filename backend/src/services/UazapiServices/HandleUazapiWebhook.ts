@@ -20,6 +20,8 @@ import DispatchUazapiIntegration from "./DispatchUazapiIntegration";
 import { deveAplicarAck } from "../../helpers/ackDaMensagem";
 import DetectarOrigemDoLeadService from "../LeadOriginServices/DetectarOrigemDoLeadService";
 import MarcarLeadOrganicoService from "../LeadOriginServices/MarcarLeadOrganicoService";
+import SaveTicketReferralService from "../TicketServices/SaveTicketReferralService";
+import referralDoWhatsappWeb from "../../helpers/referralDoWhatsappWeb";
 import DistribuirAtendimentoService from "../TicketDistributionServices/DistribuirAtendimentoService";
 
 const publicFolder = path.resolve(__dirname, "..", "..", "..", "public");
@@ -309,6 +311,16 @@ const handleIncomingMessage = async (
       // canais; quem decide quais frases valem é o admin, na tela de Origem
       // dos leads. Nunca lança e não consulta o banco quando não casa.
       if (!fromMe) {
+        // Anúncio Click-to-WhatsApp: no WhatsApp Web ele vem dentro da própria
+        // mensagem (`externalAdReply`), não num `referral` como na Cloud API —
+        // ver helpers/referralDoWhatsappWeb. Mesma porta de gravação do
+        // oficial (não sobrescreve, nunca lança) e ANTES do orgânico, senão o
+        // lead de anúncio levaria a etiqueta "Orgânico" na mesma mensagem.
+        if (!isGroup) {
+          const anuncio = referralDoWhatsappWeb(message);
+          if (anuncio) await SaveTicketReferralService(ticket.id, companyId, anuncio);
+        }
+
         await DetectarOrigemDoLeadService(ticket.id, companyId, persistBody);
 
         // Sem origem nenhuma, o atendimento que ACABOU de nascer é orgânico. A

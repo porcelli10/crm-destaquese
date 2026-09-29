@@ -18,6 +18,7 @@ import { deveAplicarAck } from "../../helpers/ackDaMensagem";
 import { motivoDoErroDaMeta } from "../../helpers/motivoDaFalhaNoEnvio";
 import DetectarOrigemDoLeadService from "../LeadOriginServices/DetectarOrigemDoLeadService";
 import MarcarLeadOrganicoService from "../LeadOriginServices/MarcarLeadOrganicoService";
+import SaveTicketReferralService from "../TicketServices/SaveTicketReferralService";
 import DistribuirAtendimentoService from "../TicketDistributionServices/DistribuirAtendimentoService";
 
 const publicFolder = path.resolve(__dirname, "..", "..", "..", "public");
@@ -280,6 +281,13 @@ const processValue = async (
           // status, na mesma régua do disparo que pausa.
           await AcceptTicketFromPhoneReply(ticket, companyId, "iaSolution");
         } else {
+          // Anúncio Click-to-WhatsApp. O iaSolution repassa a mensagem no
+          // formato da Cloud API, então o `referral` vem igual ao do caminho
+          // oficial — e, como lá, só na PRIMEIRA mensagem de quem clicou. Até
+          // 2026-09-29 só o oficial gravava: lead de anúncio por aqui caía como
+          // "Orgânico". Vem ANTES do orgânico pelo mesmo motivo do oficial.
+          await SaveTicketReferralService(ticket.id, companyId, msg.referral);
+
         // De onde este lead veio. A landing page do cliente monta o wa.me com
         // um texto pronto ("Olá, vim do Google...") e ele chega como mensagem
         // comum — até 2026-08-19 o CRM o ignorava. A regra é a mesma nos cinco

@@ -3,6 +3,9 @@ import {
   PLATAFORMA_SQL,
   RESULTADO_SQL,
   ROTULO_SQL,
+  TEM_ORIGEM_SQL,
+  MANUAL_VENCE_SQL,
+  ANUNCIO_ID_SQL,
   condicaoDeCampanha,
   condicaoDeResultado,
   fechamentoSelect,
@@ -29,11 +32,11 @@ describe("a CTE de origem", () => {
   it("só olha quem veio de origem conhecida", () => {
     // Sem este filtro, quem chegou digitando o número entraria no denominador
     // e afundaria toda taxa de anúncio.
-    expect(sql).toContain(`WHERE r."id" IS NOT NULL OR o."id" IS NOT NULL`);
+    expect(sql).toContain(`WHERE ${TEM_ORIGEM_SQL("f", "r", "o")}`);
   });
 
   it("dá precedência à Meta quando há referral E marcador", () => {
-    expect(sql).toContain(`CASE WHEN r."id" IS NOT NULL THEN 'meta'`);
+    expect(sql).toContain(`WHEN r."id" IS NOT NULL THEN 'meta'`);
   });
 
   /*
@@ -254,7 +257,7 @@ describe("o filtro por campanha", () => {
 
   it("compara pelo MESMO rótulo que agrupa a tabela de campanhas", () => {
     const cond = condicaoDeCampanha(["A", "B"], "Ticket");
-    expect(cond).toContain(ROTULO_SQL("r3", "o3"));
+    expect(cond).toContain(ROTULO_SQL("t3", "r3", "o3"));
     expect(cond).toContain(`"Ticket"."id" IN (`);
     expect((cond.match(/convert_from\(decode\(/g) || []).length).toBe(2);
   });
@@ -270,15 +273,59 @@ describe("a origem por linha", () => {
   it("resolve plataforma, campanha e resultado pelas expressões únicas", () => {
     const sql = origemPorTicketSql([1, 2, "3" as any]);
     expect(sql).toContain(`f."id" IN (1,2,3)`);
-    expect(sql).toContain(PLATAFORMA_SQL("r", "o"));
-    expect(sql).toContain(ROTULO_SQL("r", "o"));
+    expect(sql).toContain(PLATAFORMA_SQL("f", "r", "o"));
+    expect(sql).toContain(ROTULO_SQL("f", "r", "o"));
     expect(sql).toContain(RESULTADO_SQL("f", "cr"));
   });
 
   it("plataforma e campanha ficam NULAS sem origem conhecida", () => {
     const sql = origemPorTicketSql([1]);
-    expect(sql).toMatch(
-      /CASE WHEN r\."id" IS NOT NULL OR o\."id" IS NOT NULL\s+THEN CASE WHEN r\."id" IS NOT NULL THEN 'meta'/
+    expect(sql).toContain(
+      `CASE WHEN ${TEM_ORIGEM_SQL("f", "r", "o")}\n              THEN ${PLATAFORMA_SQL("f", "r", "o")} END AS plataforma`
     );
+  });
+});
+
+/*
+ * A origem DITA À MÃO no card (`Tickets.leadSource`). Até 2026-09-29 só a
+ * tela a lia; o relatório contava o lead marcado como "Indicação" como sem
+ * origem. A régua: o dito à mão vence a prova, EXCETO quando diz o mesmo que
+ * ela — aí a prova fica, porque só ela tem o anúncio.
+ */
+describe("a origem dita à mão entra no relatório", () => {
+  const vence = MANUAL_VENCE_SQL("f", "r", "o");
+
+  it("conta como origem conhecida mesmo sem prova nenhuma", () => {
+    expect(TEM_ORIGEM_SQL("f", "r", "o")).toContain(`f."leadSource" IS NOT NULL`);
+  });
+
+  it("vence a prova, e é checada ANTES do referral da Meta", () => {
+    const sql = PLATAFORMA_SQL("f", "r", "o");
+    expect(sql).toContain(`CASE WHEN ${vence} THEN f."leadSource"`);
+    expect(sql.indexOf(vence)).toBeLessThan(sql.indexOf(`THEN 'meta'`));
+  });
+
+  it("não vence quando CONFIRMA a prova (Instagram/Facebook com anúncio; mesma plataforma da landing)", () => {
+    expect(vence).toContain(
+      `(f."leadSource" IN ('instagram','facebook') AND r."id" IS NOT NULL)`
+    );
+    expect(vence).toContain(`f."leadSource" = o."plataforma"`);
+  });
+
+  it("sem prova, o `=` NULO não pode apagar a origem manual (coalesce)", () => {
+    expect(vence).toMatch(/NOT coalesce\([\s\S]*, false\)\)$/);
+  });
+
+  it("rótulo em português, marcado como informado no card", () => {
+    const rotulo = ROTULO_SQL("f", "r", "o");
+    expect(rotulo).toContain(`WHEN 'indicacao'  THEN 'Indicação'`);
+    expect(rotulo).toContain(`' (informado no card)'`);
+  });
+
+  it("o id do anúncio some quando a origem manual venceu", () => {
+    expect(ANUNCIO_ID_SQL("f", "r", "o")).toBe(
+      `CASE WHEN ${vence} THEN NULL ELSE r."sourceId" END`
+    );
+    expect(origemCte("filtered")).toContain(`${ANUNCIO_ID_SQL("f", "r", "o")} AS "campanhaId"`);
   });
 });

@@ -574,3 +574,31 @@ describe("o filtro por campanha e por resultado", () => {
     expect(r.tickets[0].outcome).toBeNull();
   });
 });
+
+/*
+ * Origem dita à mão (2026-09-29). As expressões de origem leem
+ * `f."leadSource"` sobre a CTE `filtered`: se a coluna não estiver no SELECT
+ * dela, o Postgres para em "column f.leadSource does not exist" e o relatório
+ * cai para todas as empresas — erro que nenhum `tsc` pega.
+ */
+describe("a origem dita à mão", () => {
+  it("a CTE filtered carrega a coluna leadSource que as expressões de origem leem", async () => {
+    await rodar();
+    const sql = sqlDaChamada(0);
+    const cte = sql.slice(sql.indexOf("WITH filtered AS"), sql.indexOf("filaAgora AS"));
+    expect(cte).toContain(`"Ticket"."leadSource"`);
+    expect(sql).toContain(`f."leadSource"`);
+  });
+
+  it("o filtro de plataforma aceita as origens do card e continua recusando lixo", async () => {
+    await rodar({ platforms: ["indicacao", "fachada", "google", "x'; drop"] });
+    const sql = sqlQueContem("t2.\"leadSource\"") || "";
+    expect(sql).toContain(`IN ('indicacao','fachada','google')`);
+    expect(sql).not.toContain("drop");
+  });
+
+  it("'veio de anúncio' usa a mesma régua da fatia Meta", async () => {
+    await rodar();
+    expect(sqlDaChamada(0)).toMatch(/JOIN "TicketReferrals" r ON r\."ticketId" = f\."id"\s+LEFT JOIN "TicketOrigins" o ON o\."ticketId" = f\."id"\s+WHERE CASE WHEN/);
+  });
+});

@@ -74,6 +74,15 @@ const ROTULO_POR_PLATAFORMA = {
   site: "Site",
   tiktok: "TikTok",
   outro: "Outra origem",
+  // Origens ditas À MÃO no card (`Tickets.leadSource`). Desde 2026-09-29 o
+  // relatório as conta como plataforma quando elas contradizem a prova (ver
+  // MANUAL_VENCE_SQL no backend) — sem rótulo aqui, "indicacao" apareceria
+  // cru no gráfico e o filtro não a ofereceria.
+  facebook: "Facebook",
+  whatsapp: "WhatsApp",
+  indicacao: "Indicação",
+  prospeccao: "Prospecção / lista",
+  fachada: "Fachada",
 };
 
 /**

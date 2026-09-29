@@ -2,6 +2,8 @@ import { Op, literal, QueryTypes } from "sequelize";
 
 import sequelize from "../../database";
 import { PLATAFORMAS_DE_ORIGEM } from "../../helpers/plataformasDeOrigem";
+import { ORIGENS_DO_LEAD } from "../../helpers/origemDoLeadManual";
+
 import Ticket from "../../models/Ticket";
 import Contact from "../../models/Contact";
 import Queue from "../../models/Queue";
@@ -41,6 +43,8 @@ import {
 import {
   PLATAFORMA_SQL,
   ROTULO_SQL,
+  TEM_ORIGEM_SQL,
+  ANUNCIO_ID_SQL,
   condicaoDeCampanha,
   condicaoDeResultado,
   fechamentoSelect,
@@ -62,6 +66,13 @@ import {
   toNumber,
   toMinutes
 } from "./messageTimes";
+
+// O filtro de plataforma aceita também as origens ditas à mão no card: desde
+// 2026-09-29 elas viram plataforma no relatório (ver MANUAL_VENCE_SQL). Lista
+// FECHADA do mesmo jeito — o valor entra em SQL cru.
+const PLATAFORMAS_DO_RELATORIO: string[] = Array.from(
+  new Set<string>([...PLATAFORMAS_DE_ORIGEM, ...ORIGENS_DO_LEAD])
+);
 
 export interface TicketsReportRequest {
   /** "yes" | "no" — virou agendamento (ver ReportService/agendamento.ts). */
@@ -191,7 +202,7 @@ const toPlatforms = (value: any): string[] => {
   const list = Array.isArray(value) ? value : [value];
   return list
     .map(p => String(p).toLowerCase())
-    .filter(p => PLATAFORMAS_DE_ORIGEM.includes(p as any));
+    .filter(p => PLATAFORMAS_DO_RELATORIO.includes(p));
 };
 
 /**
@@ -258,7 +269,7 @@ const buildWhere = (params: TicketsReportRequest, alias = "Ticket"): string => {
          SELECT t2."id" FROM "Tickets" t2
            LEFT JOIN "TicketReferrals" r2 ON r2."ticketId" = t2."id"
            LEFT JOIN "TicketOrigins"  o2 ON o2."ticketId" = t2."id"
-          WHERE ${PLATAFORMA_SQL("r2", "o2")} IN (${lista})
+          WHERE ${PLATAFORMA_SQL("t2", "r2", "o2")} IN (${lista})
        )`
     );
   }
@@ -392,7 +403,7 @@ const aggregate = async (params: TicketsReportRequest) => {
     WITH filtered AS (
       SELECT "Ticket"."id", "Ticket"."status", "Ticket"."createdAt",
              "Ticket"."userId", "Ticket"."contactId",
-             "Ticket"."closeReasonId", "Ticket"."closeReason",
+             "Ticket"."closeReasonId", "Ticket"."closeReason", "Ticket"."leadSource",
              "Ticket"."value", "Ticket"."pipelineId",
              "Ticket"."commissionAmount", "Ticket"."commissionUserId"
       FROM "Tickets" AS "Ticket"
@@ -508,10 +519,14 @@ ${messageTimesSelect()},
         JOIN "Tags" tag ON tag."id" = tt."tagId"
         GROUP BY 1, 2, 3
       ) g) AS "byTag",
-      -- Origem em anúncio (Click-to-WhatsApp). JOIN e não LEFT JOIN: aqui só
-      -- interessa quem veio de anúncio; o resto do relatório já conta o total.
+      -- Origem em anúncio (Click-to-WhatsApp): quem a MESMA régua da
+      -- repartição por plataforma põe em "meta". Contar o referral cru daria
+      -- um número diferente da fatia "Meta" sempre que alguém corrigisse a
+      -- origem à mão no card (ver MANUAL_VENCE_SQL).
       (SELECT count(*) FROM filtered f
-        JOIN "TicketReferrals" r ON r."ticketId" = f."id") AS "fromAds",
+        JOIN "TicketReferrals" r ON r."ticketId" = f."id"
+        LEFT JOIN "TicketOrigins" o ON o."ticketId" = f."id"
+        WHERE ${PLATAFORMA_SQL("f", "r", "o")} = 'meta') AS "fromAds",
       -- Quantos dos finalizados têm motivo. A cobertura vai colada ao gráfico:
       -- um gráfico de motivos que não diz quantos ficaram de fora convida a
       -- ler a maior barra como "o que mais acontece", quando pode ser só o
@@ -539,17 +554,17 @@ ${messageTimesSelect()},
       (SELECT count(*) FROM filtered f
         LEFT JOIN "TicketReferrals" r ON r."ticketId" = f."id"
         LEFT JOIN "TicketOrigins"  o ON o."ticketId" = f."id"
-        WHERE r."id" IS NOT NULL OR o."id" IS NOT NULL) AS "withOrigin",
+        WHERE ${TEM_ORIGEM_SQL("f", "r", "o")}) AS "withOrigin",
       -- A repartição por plataforma vai no RESUMO, e não é derivada do
       -- gráfico: o gráfico corta nos maiores para caber na tela, e uma dica
       -- calculada em cima dele mentiria assim que houvesse mais campanhas do
       -- que barras.
       (SELECT coalesce(json_agg(pl ORDER BY pl.total DESC), '[]'::json) FROM (
-        SELECT ${PLATAFORMA_SQL("r", "o")} AS plataforma, count(*) AS total
+        SELECT ${PLATAFORMA_SQL("f", "r", "o")} AS plataforma, count(*) AS total
         FROM filtered f
         LEFT JOIN "TicketReferrals" r ON r."ticketId" = f."id"
         LEFT JOIN "TicketOrigins"  o ON o."ticketId" = f."id"
-        WHERE r."id" IS NOT NULL OR o."id" IS NOT NULL
+        WHERE ${TEM_ORIGEM_SQL("f", "r", "o")}
         GROUP BY 1
       ) pl) AS "originByPlatform",
       (SELECT coalesce(json_agg(a ORDER BY a.total DESC), '[]'::json) FROM (
@@ -559,14 +574,14 @@ ${messageTimesSelect()},
         -- anúncio sem ambiguidade) e pelo rótulo quando é marcador — lá o
         -- agrupador É o nome da campanha, que é justamente o que a pessoa
         -- escolheu na tela de Origem dos leads para juntar as variações.
-        SELECT ${PLATAFORMA_SQL("r", "o")} AS plataforma,
-               ${ROTULO_SQL("r", "o")} AS titulo,
-               r."sourceId" AS id,
+        SELECT ${PLATAFORMA_SQL("f", "r", "o")} AS plataforma,
+               ${ROTULO_SQL("f", "r", "o")} AS titulo,
+               ${ANUNCIO_ID_SQL("f", "r", "o")} AS id,
                count(*) AS total
         FROM filtered f
         LEFT JOIN "TicketReferrals" r ON r."ticketId" = f."id"
         LEFT JOIN "TicketOrigins"  o ON o."ticketId" = f."id"
-        WHERE r."id" IS NOT NULL OR o."id" IS NOT NULL
+        WHERE ${TEM_ORIGEM_SQL("f", "r", "o")}
         GROUP BY 1, 2, 3
       ) a) AS "byOrigin",
       -- O CRUZAMENTO: origem do lead x desfecho do atendimento. É ele que
