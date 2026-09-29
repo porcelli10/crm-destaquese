@@ -34,7 +34,7 @@ describe("digitalVox.ligar", () => {
     expect(r).toEqual({ externalId: null });
     const [url, corpo] = mock(axios.post).mock.calls[0];
     expect(url).toBe(
-      "https://sip1.digitalvoxtelecom.com.br/api/click2call/update/tok-123/key-456"
+      "https://sip1.digitalvoxtelecom.com.br/api/click2call/tok-123/key-456"
     );
     expect(corpo).toEqual({ device_id: 77, src: "1001", dst: "011915656962" });
   });

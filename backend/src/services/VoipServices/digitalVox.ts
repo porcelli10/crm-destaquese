@@ -19,7 +19,8 @@ import type {
  * pela Digital Vox em 2026-09-29 (Click2call, Relatório de Chamadas - CDR,
  * Relatório de Gravação de Chamadas).
  *
- * - **Ligar**: `POST {servidor}/api/click2call/update/TOKEN/KEY` com
+ * - **Ligar**: `POST {servidor}/api/click2call/TOKEN/KEY` com (o PDF diz
+ *   `/click2call/update/`, mas esse caminho responde 401 AUTH_INVALID)
  *   `{device_id, src, dst}`. Toca primeiro o `src` (ramal/linha IP — ou o
  *   celular, se a conta aceitar) e, quando ele atende, disca o `dst`. Responde
  *   só `OK` ou um código de erro: **não devolve id da ligação**.
@@ -175,7 +176,7 @@ const digitalVox: ProvedorDeVoz = {
     let data: any;
     try {
       ({ data } = await axios.post(
-        endereco(cred, "click2call/update"),
+        endereco(cred, "click2call"),
         {
           device_id: /^\d+$/.test(deviceId) ? Number(deviceId) : deviceId,
           src: paraDiscagemNacional(origem),
