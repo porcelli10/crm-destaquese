@@ -138,6 +138,25 @@ export const acharRegistro = (
   return melhor;
 };
 
+/*
+ * O `duration` do CDR é o tempo COBRADO — mínimo de 30 s: uma ligação de 3 s
+ * sai "30" (conferido em 2026-09-29, gravação de 2,6 KB). A duração real sai
+ * do tamanho da gravação, um MP3 de taxa fixa 8 kbps (MPEG 2.5, 8 kHz): 1 KB
+ * ≈ 1 s. A lista de gravações já traz o tamanho ("2,60 Kb"), sem baixar nada.
+ */
+const BYTES_POR_SEGUNDO = 8000 / 8;
+const UNIDADE: Record<string, number> = { bytes: 1, b: 1, kb: 1024, mb: 1024 * 1024 };
+
+export const segundosDaGravacao = (tamanho: unknown): number | null => {
+  const m = String(tamanho ?? "").trim().match(/^([\d.,]+)\s*([a-z]+)$/i);
+  if (!m) return null;
+  const n = numeroDoProvedor(m[1]);
+  const mult = UNIDADE[m[2].toLowerCase()];
+  if (n === null || !mult) return null;
+  const s = Math.round((n * mult) / BYTES_POR_SEGUNDO);
+  return s > 0 ? s : 1;
+};
+
 const digitalVox: ProvedorDeVoz = {
   nome: "digitalvox",
   rotulo: "Digital Vox",
@@ -220,9 +239,8 @@ const digitalVox: ProvedorDeVoz = {
       ate: new Date(Date.now() + 60 * 1000)
     });
     const r = acharRegistro(registros, ligacao);
-    return r?.record_id !== undefined && r?.record_id !== null
-      ? String(r.record_id)
-      : null;
+    if (r?.record_id === undefined || r?.record_id === null) return null;
+    return { ref: String(r.record_id), durationSec: segundosDaGravacao(r.size) };
   },
 
   async baixarGravacao(cred, ref) {

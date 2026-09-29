@@ -91,11 +91,15 @@ export interface ProvedorDeVoz {
     cred: CredencialDeVoz,
     ligacao: LigacaoParaConsulta
   ): Promise<ResultadoNoProvedor | null>;
-  /** A referência da gravação da ligação, ou `null` se (ainda) não há. */
+  /**
+   * A referência da gravação da ligação, ou `null` se (ainda) não há. Com
+   * `durationSec` quando o provedor só informa a duração COBRADA no relatório
+   * e a real sai da gravação (Digital Vox).
+   */
   acharGravacao?(
     cred: CredencialDeVoz,
     ligacao: LigacaoParaConsulta
-  ): Promise<string | null>;
+  ): Promise<{ ref: string; durationSec?: number | null } | null>;
   /**
    * Baixa a gravação para repassar ao navegador, sem gravar no disco — o
    * áudio só abre com a chave da API, então não há link público.

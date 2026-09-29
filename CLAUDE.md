@@ -13966,6 +13966,10 @@ Provedor novo = um objeto a mais no catálogo.
   E o caminho é `/api/click2call/TOKEN/KEY` — o `/click2call/update/` do PDF
   dá 401 AUTH_INVALID com credencial válida.
 
+**CDR real ≠ documentação:** vem `duration` (sem `real_duration`), e é o tempo
+COBRADO, mínimo 30 s — ligação de 3 s sai "30". A duração real do card sai do
+`size` da lista de gravações (MP3 8 kbps: 1 KB ≈ 1 s), em `acharGravacao`.
+
 ### A conta da Destaque-se na Digital Vox, e as quatro credenciais que não se misturam
 
 Ativada em 2026-09-29 (Italo, Digital Vox). A mensagem de ativação traz

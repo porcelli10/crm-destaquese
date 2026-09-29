@@ -8,7 +8,7 @@
 jest.mock("axios", () => ({ __esModule: true, default: { get: jest.fn(), post: jest.fn() } }));
 
 import axios from "axios";
-import digitalVox, { acharRegistro, servidorDe } from "../digitalVox";
+import digitalVox, { acharRegistro, segundosDaGravacao, servidorDe } from "../digitalVox";
 
 const mock = (fn: any) => fn as jest.Mock;
 
@@ -168,5 +168,46 @@ describe("servidorDe", () => {
     expect(servidorDe({ ...cred, serverUrl: "sip.nextbilling.com.br/" })).toBe(
       "https://sip.nextbilling.com.br"
     );
+  });
+});
+
+describe("segundosDaGravacao (a duração real; o CDR traz a cobrada)", () => {
+  it("MP3 de 8 kbps: 1 KB ≈ 1 s — as gravações reais de 2026-09-29", () => {
+    expect(segundosDaGravacao("2,60 Kb")).toBe(3);
+    expect(segundosDaGravacao("3,94 Kb")).toBe(4);
+    expect(segundosDaGravacao("1,20 Mb")).toBe(1258);
+    expect(segundosDaGravacao("400 bytes")).toBe(1);
+  });
+
+  it("tamanho ilegível devolve null (fica a duração do relatório)", () => {
+    expect(segundosDaGravacao(undefined)).toBeNull();
+    expect(segundosDaGravacao("")).toBeNull();
+    expect(segundosDaGravacao("2,60 parsecs")).toBeNull();
+  });
+});
+
+describe("digitalVox.acharGravacao", () => {
+  it("devolve o record_id e a duração real pelo tamanho", async () => {
+    mock(axios.get).mockResolvedValue({
+      data: {
+        error: 0,
+        reason: "OK",
+        data: [
+          {
+            record_id: 85808,
+            calldate: "2026-09-29 19:16:21",
+            destination: "5517996633794",
+            duration: 30,
+            size: "2,60 Kb"
+          }
+        ]
+      }
+    });
+    const r = await digitalVox.acharGravacao!(cred, {
+      origin: "softphone",
+      destination: "5517996633794",
+      createdAt: new Date("2026-09-29T22:16:21Z")
+    });
+    expect(r).toEqual({ ref: "85808", durationSec: 3 });
   });
 });

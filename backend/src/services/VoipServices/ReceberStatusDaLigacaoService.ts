@@ -93,9 +93,14 @@ export const buscarGravacao = async (ligacao: Call): Promise<boolean> => {
   if (!cred) return false;
 
   try {
-    const ref = await p.acharGravacao(cred, ligacao);
-    if (!ref) return false;
-    await ligacao.update({ recordingUrl: `${p.nome}:${ref}` } as any);
+    const achada = await p.acharGravacao(cred, ligacao);
+    if (!achada) return false;
+    await ligacao.update({
+      recordingUrl: `${p.nome}:${achada.ref}`,
+      // A duração da gravação é a conversa de verdade; a do relatório pode ser
+      // a cobrada (mínimo de 30 s na Digital Vox).
+      ...(achada.durationSec ? { durationSec: achada.durationSec } : {})
+    } as any);
     emitirLigacao(ligacao);
     return true;
   } catch (err: any) {
