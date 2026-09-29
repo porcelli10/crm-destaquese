@@ -203,9 +203,11 @@ const digitalVox: ProvedorDeVoz = {
     const r = acharRegistro(registros, ligacao);
     if (!r) return null;
 
-    const real = numeroDoProvedor(r.real_duration);
+    // A conta da Destaque-se devolve só `duration` (segundos, string) — o
+    // `real_duration` da documentação não vem (CDR real, 2026-09-29).
+    const real = numeroDoProvedor(r.real_duration ?? r.duration);
     return {
-      // Duração real acima de zero é conversa: o cliente atendeu.
+      // Duração acima de zero é conversa: o cliente atendeu.
       atendida: Boolean(real && real > 0),
       durationSec: real === null ? null : Math.round(real),
       cost: numeroDoProvedor(r.total_price)

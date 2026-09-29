@@ -136,6 +136,30 @@ describe("digitalVox.resultado", () => {
     });
     expect(r).toEqual({ atendida: true, durationSec: 95, cost: 0.3 });
   });
+
+  it("o CDR real só traz `duration` (sem real_duration) e ainda assim é atendida", async () => {
+    mock(axios.get).mockResolvedValue({
+      data: {
+        error: 0,
+        reason: "OK",
+        data: [
+          {
+            calldate: "2026-09-29 19:16:21",
+            source: "54121",
+            destination: "5517996633794",
+            duration: "30",
+            total_price: "0,00000"
+          }
+        ]
+      }
+    });
+    const r = await digitalVox.resultado!(cred, {
+      origin: "softphone",
+      destination: "5517996633794",
+      createdAt: new Date("2026-09-29T22:16:21Z")
+    });
+    expect(r).toEqual({ atendida: true, durationSec: 30, cost: 0 });
+  });
 });
 
 describe("servidorDe", () => {

@@ -103,14 +103,18 @@ const LigarService = async ({
 
   // `voipPhone` é ramal ou celular ("aceitar os dois", 2026-09-29) — o
   // provedor recebe como está gravado e formata para a API dele.
-  // Duplo clique: a anterior ainda em curso, há menos de um minuto.
+  // Duplo clique: a anterior ainda em curso, há menos de um minuto. No
+  // softphone a ligação fica "chamando" até o CDR chegar, mesmo já desligada
+  // no MicroSIP — ali a trava é só contra o duplo clique (10 s), senão ligar
+  // de novo para o mesmo cliente logo depois de desligar é barrado.
+  const janelaDoDuploClique = modo === "softphone" ? 10 * 1000 : 60 * 1000;
   const emCurso = await Call.findOne({
     where: {
       companyId,
       ticketId: ticket.id,
       userId: usuario.id,
       status: { [Op.in]: ["iniciando", "chamando"] },
-      createdAt: { [Op.gte]: new Date(Date.now() - 60 * 1000) }
+      createdAt: { [Op.gte]: new Date(Date.now() - janelaDoDuploClique) }
     }
   });
   if (emCurso) return { ok: false, motivo: "em_andamento", callId: emCurso.id };
