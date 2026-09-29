@@ -852,18 +852,10 @@ export default function Options(props) {
         </Grid>
       </Grid>
 
-      {/*-----------------TELEFONIA (Directcall)-----------------*/}
+      {/*-----------------TELEFONIA-----------------
+          O cartão desenha o próprio título e some inteiro enquanto não houver
+          provedor de telefonia disponível no servidor. */}
       <Grid spacing={3} container style={{ marginBottom: 10 }}>
-        <Tabs
-          indicatorColor="primary"
-          textColor="primary"
-          scrollButtons="on"
-          variant="scrollable"
-          className={classes.tab}
-        >
-          <Tab label="TELEFONIA (Directcall)" />
-        </Tabs>
-
         <Grid xs={12} sm={12} md={12} item>
           <VoipIntegrationCard />
         </Grid>

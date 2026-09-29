@@ -7,14 +7,14 @@ jest.mock("../../../models/VoipIntegration", () => ({
   default: { findOne: jest.fn() }
 }));
 jest.mock("../VoipIntegrationService", () => ({ credencialDe: jest.fn() }));
-jest.mock("../directcallApi", () => ({ detalheDaLigacao: jest.fn() }));
+jest.mock("../provedorDeVoz", () => ({ provedor: jest.fn() }));
 jest.mock("../emitirLigacao", () => ({ emitirLigacao: jest.fn() }));
 jest.mock("../../TicketEventServices/RegistrarEventoDoTicketService", () => ({
   __esModule: true,
   default: jest.fn()
 }));
 
-import ReceberStatusDaDirectcallService from "../ReceberStatusDaDirectcallService";
+import ReceberStatusDaLigacaoService from "../ReceberStatusDaLigacaoService";
 import Call from "../../../models/Call";
 import RegistrarEventoDoTicketService from "../../TicketEventServices/RegistrarEventoDoTicketService";
 
@@ -42,13 +42,12 @@ beforeEach(() => {
 });
 afterEach(() => jest.useRealTimers());
 
-const receber = (payload: any) =>
-  ReceberStatusDaDirectcallService({ companyId: 21, payload });
+const receber = (aviso: any) => ReceberStatusDaLigacaoService({ companyId: 21, aviso });
 
-describe("ReceberStatusDaDirectcallService", () => {
+describe("ReceberStatusDaLigacaoService", () => {
   it("ligação desconhecida é ignorada, não erro — a loja liga por fora do CRM", async () => {
     mock(Call.findOne).mockResolvedValue(null);
-    expect(await receber({ callerid: "zzz" })).toEqual({
+    expect(await receber({ externalId: "zzz", fase: "chamando" })).toEqual({
       tratado: false,
       motivo: "ligacao_desconhecida"
     });
@@ -58,40 +57,31 @@ describe("ReceberStatusDaDirectcallService", () => {
     const l = ligacao();
     mock(Call.findOne).mockResolvedValue(l);
 
-    const r = await receber({
-      callerid: "abc",
-      "origem-status": "ANSWERED",
-      "destino-status": "ANSWERED"
-    });
+    const r = await receber({ externalId: "abc", fase: "atendida" });
 
     expect(r.status).toBe("atendida");
     expect(l.answeredAt).toBeInstanceOf(Date);
   });
 
   it("fim depois de atendida é 'encerrada' e vira evento na conversa", async () => {
-    const l = ligacao({ status: "atendida", answeredAt: new Date() });
-    mock(Call.findOne).mockResolvedValue(l);
+    mock(Call.findOne).mockResolvedValue(ligacao({ status: "atendida", answeredAt: new Date() }));
 
-    const r = await receber({ callerid: "abc", "destino-status": "DESTROYED" });
+    const r = await receber({ externalId: "abc", fase: "fim" });
 
     expect(r.status).toBe("encerrada");
     expect(RegistrarEventoDoTicketService).toHaveBeenCalledWith(
-      expect.objectContaining({
-        type: "call_ended",
-        payload: { callId: 100, atendida: true }
-      })
+      expect.objectContaining({ type: "call_ended", payload: { callId: 100, atendida: true } })
     );
   });
 
   it("fim sem o cliente ter atendido é 'nao_atendida'", async () => {
     mock(Call.findOne).mockResolvedValue(ligacao());
-    const r = await receber({ callerid: "abc", "origem-status": "DESTROYED" });
-    expect(r.status).toBe("nao_atendida");
+    expect((await receber({ externalId: "abc", fase: "fim" })).status).toBe("nao_atendida");
   });
 
   it("reenvio do fim não gera segundo evento", async () => {
     mock(Call.findOne).mockResolvedValue(ligacao({ status: "encerrada" }));
-    const r = await receber({ callerid: "abc", "destino-status": "DESTROYED" });
+    const r = await receber({ externalId: "abc", fase: "fim" });
     expect(r.motivo).toBe("status_nao_avancou");
     expect(RegistrarEventoDoTicketService).not.toHaveBeenCalled();
   });
@@ -101,10 +91,10 @@ describe("ReceberStatusDaDirectcallService", () => {
     mock(Call.findOne).mockResolvedValueOnce(null).mockResolvedValueOnce(l);
 
     await receber({
-      "uuid-origem": "u-1",
+      externalId: "u-1",
       origem: "5511912345678",
       destino: "5511915656962",
-      "origem-status": "ANSWERED"
+      fase: "chamando"
     });
 
     const segunda = mock(Call.findOne).mock.calls[1][0].where;

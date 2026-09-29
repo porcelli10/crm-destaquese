@@ -4,7 +4,7 @@ import { toast } from "react-toastify";
 import api from "../services/api";
 
 /**
- * Ligar pelo CRM (Directcall): se a empresa liga e se ESTE usuário tem
+ * Ligar pelo CRM: se a empresa liga e se ESTE usuário tem
  * celular, e a ação de ligar.
  *
  * A situação é lida uma vez e guardada no módulo: o botão aparece em cada
@@ -52,7 +52,7 @@ export const ligarPeloCrm = async (ticketId) => {
     return true;
   } catch (err) {
     toast.error(
-      err?.response?.data?.erro || "Não foi possível ligar pela Directcall."
+      err?.response?.data?.erro || "Não foi possível ligar."
     );
     return false;
   }

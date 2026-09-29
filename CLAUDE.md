@@ -13872,47 +13872,62 @@ tópico devolveu tudo já quebrado em `{action, label, url}`.
 
 ---
 
-## Ligar pelo CRM: Directcall, conta da loja (2026-09-29)
+## Ligar pelo CRM: provedor de telefonia da loja (2026-09-29)
 
 Botão **Ligar agora** no card do Kanban (ícone ao lado do ntfy), nos detalhes
-do card e no menu ⋮ do atendimento. A Directcall toca primeiro o **celular do
+do card e no menu ⋮ do atendimento. O provedor toca primeiro o **celular do
 atendente** (`Users.voipPhone`) e, quando ele atende, chama o cliente.
 Decisões do Fabio: **conta da loja** (BYOA, como o SMS), **só o link** da
-gravação (nada copiado para o disco — o disco é o teto da VPS; o link vale 90
-dias na Directcall), **celular do atendente** (nada a instalar).
+gravação (nada copiado para o disco — o disco é o teto da VPS), **celular do
+atendente** (nada a instalar).
 
-- Regras puras: `helpers/ligacaoPeloCrm.ts`. API: `VoipServices/directcallApi.ts`
-  (token de 1 h guardado por credencial, form-urlencoded, `status` no corpo
-  conferido — 200 não é sucesso).
+### Hoje NÃO há provedor, e isso é o estado esperado
+
+Nasceu com a Directcall e, no mesmo dia, o Fabio trocou para a **Digital
+Vox**. A Directcall saiu inteira (cliente da API, formato do aviso, textos);
+a **Digital Vox não tem documentação pública da API** — o site anuncia API REST
+com webhooks e não dá link nenhum. Até a documentação chegar, o catálogo
+`PROVEDORES` em `services/VoipServices/provedorDeVoz.ts` está **vazio**, e por
+isso: o cartão TELEFONIA não aparece, o campo de celular no cadastro não
+aparece, e o botão Ligar agora não aparece para ninguém.
+
+**Plugar a Digital Vox é escrever UM objeto `ProvedorDeVoz`** (`ligar`,
+`testar`, `interpretarAviso`, e opcionalmente `detalhe`/`removerCallback`) e
+registrá-lo em `PROVEDORES`. O resto já existe e não depende de provedor.
+
+A primeira versão (Directcall) chegou a subir: as tabelas `VoipIntegrations`
+e `Calls` e o campo `Users.voipPhone` existem em produção desde a migration
+`20260929180000` (o comentário dela ainda fala da Directcall — é histórico).
+`provider` não tem mais valor padrão no model: quem cria diz qual é.
+
+### O que já vale, sem provedor
+
 - Conta: `VoipIntegrations` (uma por empresa, `clientSecret` cifrado por
-  `segredoDeIntegracao`), cartão em Configurações › Opções › **TELEFONIA**, só
-  admin. **Salvar já testa** e cadastra o endereço de status
-  (`/voz/add-callback`); sem ele a ligação sai e nada volta.
-- Ligação: `Calls`, uma linha por ligação, criada **antes** de chamar a
-  Directcall (o aviso pode chegar antes do `callerid` ser gravado, e a recusa
-  fica registrada como `falhou`). Duplo clique em 60 s não liga de novo.
-- Status: `POST /public/voip/directcall/:token` (token da empresa na URL; 404
-  no token errado, 500 no erro nosso). Final é terminal, o resto só avança.
-  "Atendida" é a perna do CLIENTE atendida — o atendente atender o próprio
-  celular não conta. Duração, custo e gravação vêm do **extrato**, que demora:
-  tenta em 20 s / 1 min / 3 min, e `GET /calls/:id` tenta de novo sob demanda.
-- Linha do tempo: `call_placed` (só o que a Directcall aceitou) e `call_ended`
-  (com "Ouvir gravação", que busca o link por `GET /calls/:id` — ele não viaja
-  no payload nem no socket). Relatório de vendedores e Metas contam
+  `segredoDeIntegracao`, nunca volta por API). **Salvar já testa** e grava o
+  código do callback que o provedor devolver.
+- Ligação: `Calls`, uma linha por ligação, criada **antes** de chamar o
+  provedor (o aviso pode chegar antes do id ser gravado, e a recusa fica
+  registrada como `falhou`). Duplo clique em 60 s não liga de novo. A ação
+  **lança** o motivo na tela, como o ntfy.
+- Status: `POST /public/voip/:provider/:token` (token da empresa na URL, e o
+  provedor do caminho tem de ser o da conta; 404 no token errado, 500 no erro
+  nosso). O provedor traduz o corpo para `AvisoDeLigacao`, e
+  `ReceberStatusDaLigacaoService` aplica: final é terminal, o resto só avança;
+  "atendida" é o CLIENTE ter atendido. Sem id que case, acha pela origem +
+  destino recentes. Duração/gravação que o aviso não trouxer vêm do
+  `detalhe` do provedor (20 s / 1 min / 3 min, e sob demanda em `GET /calls/:id`).
+- Linha do tempo: `call_placed` (só o que o provedor aceitou) e `call_ended`
+  ("Ouvir gravação" busca o link por `GET /calls/:id` — ele não viaja no
+  payload nem no socket). Relatório de vendedores e Metas contam
   `call_placed` junto do `call_requested` do ntfy.
-- O botão só aparece com a conta conectada; sem celular cadastrado ele
-  aparece e o clique explica o que falta.
 
-**O que ainda não foi provado com uma conta real** (conta de teste da
-Directcall), e é o primeiro lugar a olhar se o status não atualizar:
-1. se o `callerid` da resposta é o mesmo valor do `uuid-origem` do aviso — o
-   recebimento aceita os dois e, se nenhum casar, acha pela origem + destino
-   recentes; o aviso não reconhecido vai para o log (sem os números);
-2. se `origem` aceita celular comum ou exige ramal deles;
-3. o envelope exato do `/extrato/list` (o código procura a lista onde estiver);
-4. se o `gravacao_link` abre sem login.
+### Para a Digital Vox, perguntar a eles
 
-Fase 2 (não feita): ligações RECEBIDAS abrindo o card do cliente.
+1. clique para ligar entre dois números (celular do atendente → cliente);
+2. aviso de status por webhook — cadastrado por API ou no painel? com que
+   campos (id da ligação, status das duas pernas, duração, gravação)?
+3. como obter duração, custo e link da gravação (e se o link abre sem login);
+4. autenticação e se cada loja pode ter a própria conta acessada pela API.
 
 ## Webhook de automação: os eventos que pausam e retomam o agente de IA
 

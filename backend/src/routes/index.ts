@@ -194,7 +194,7 @@ routes.use(birthdayRoutes);
 // Aviso de ligacao: manda o numero do lead para o celular, pelo ntfy
 routes.use(ntfyRoutes);
 
-// Ligar pelo CRM (Directcall): a conta da loja, o botão e o aviso de status.
+// Ligar pelo CRM (provedor de telefonia): a conta da loja, o botão e o aviso de status.
 // O aviso é PÚBLICO, protegido pelo token da empresa na URL (ver o arquivo).
 routes.use(voipRoutes);
 routes.use(apiTokenRoutes);

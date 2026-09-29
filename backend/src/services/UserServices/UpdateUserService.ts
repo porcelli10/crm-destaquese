@@ -25,7 +25,7 @@ interface UserData {
   commissionRate?: number | string | null;
   /** saudação própria ao aceitar; vazio/nulo = usa o texto padrão da empresa */
   acceptGreeting?: string | null;
-  /** celular para ligar pela Directcall; vazio = sem celular */
+  /** celular para ligar pelo CRM; vazio = sem celular */
   voipPhone?: string | null;
 }
 
@@ -112,8 +112,8 @@ const UpdateUserService = async ({
     );
   }
 
-  // Celular inválido é recusado com o motivo: um número errado aqui faria a
-  // Directcall chamar outra pessoa toda vez que este atendente clicasse em
+  // Celular inválido é recusado com o motivo: um número errado aqui faria o
+  // provedor chamar outra pessoa toda vez que este atendente clicasse em
   // Ligar. `undefined` não mexe no gravado (Perfil e foto salvam por aqui).
   const celular = celularDoAtendente(voipPhone);
   if (celular === false) {

@@ -1,11 +1,9 @@
 import {
   celularDoAtendente,
   deveAplicarStatusDaLigacao,
-  faseDoAviso,
-  idDoAviso,
-  dataParaDirectcall,
   duracaoLegivel,
-  numeroParaDirectcall
+  numeroParaDiscagem,
+  statusDaFase
 } from "../ligacaoPeloCrm";
 
 describe("celularDoAtendente", () => {
@@ -23,15 +21,15 @@ describe("celularDoAtendente", () => {
     expect(celularDoAtendente("92 8123-4567")).toBe("5592981234567");
   });
 
-  it("recusa número sem DDD — a Directcall chamaria outra pessoa", () => {
+  it("recusa número sem DDD — o provedor chamaria outra pessoa", () => {
     expect(celularDoAtendente("91234-5678")).toBe(false);
     expect(celularDoAtendente("123")).toBe(false);
   });
 });
 
-describe("numeroParaDirectcall", () => {
+describe("numeroParaDiscagem", () => {
   it("só dígitos, com 55", () => {
-    expect(numeroParaDirectcall("+55 (11) 91565-6962")).toBe("5511915656962");
+    expect(numeroParaDiscagem("+55 (11) 91565-6962")).toBe("5511915656962");
   });
 });
 
@@ -46,48 +44,19 @@ describe("deveAplicarStatusDaLigacao", () => {
     expect(deveAplicarStatusDaLigacao("atendida", "chamando")).toBe(false);
   });
 
-  it("final é terminal — reenvio da Directcall não reabre", () => {
+  it("final é terminal — reenvio do provedor não reabre", () => {
     expect(deveAplicarStatusDaLigacao("encerrada", "atendida")).toBe(false);
     expect(deveAplicarStatusDaLigacao("falhou", "encerrada")).toBe(false);
     expect(deveAplicarStatusDaLigacao("nao_atendida", "encerrada")).toBe(false);
   });
 });
 
-describe("faseDoAviso", () => {
-  it("o atendente atender o próprio celular ainda não é conversa", () => {
-    expect(
-      faseDoAviso({ "origem-status": "ANSWERED", "destino-status": "CREATED" })
-    ).toBe("chamando");
-  });
-
-  it("o cliente atender é 'atendida'", () => {
-    expect(
-      faseDoAviso({ "origem-status": "ANSWERED", "destino-status": "ANSWERED" })
-    ).toBe("atendida");
-  });
-
-  it("qualquer perna destruída encerra", () => {
-    expect(faseDoAviso({ "origem-status": "DESTROYED" })).toBe("fim");
-    expect(
-      faseDoAviso({ "origem-status": "ANSWERED", "destino-status": "DESTROYED" })
-    ).toBe("fim");
-  });
-});
-
-describe("idDoAviso", () => {
-  it("aceita callerid e uuid-origem", () => {
-    expect(idDoAviso({ callerid: "abc" })).toBe("abc");
-    expect(idDoAviso({ "uuid-origem": "xyz" })).toBe("xyz");
-    expect(idDoAviso({})).toBe("");
-  });
-});
-
-describe("dataParaDirectcall", () => {
-  it("usa o horário do Brasil, não o do container (UTC)", () => {
-    // 02:30 UTC do dia 30 = 23:30 do dia 29 no Brasil
-    expect(dataParaDirectcall(new Date("2026-09-30T02:30:05Z"))).toBe(
-      "20260929233005"
-    );
+describe("statusDaFase", () => {
+  it("fim depois de atendida é encerrada; sem ter atendido é não atendida", () => {
+    expect(statusDaFase("fim", true)).toBe("encerrada");
+    expect(statusDaFase("fim", false)).toBe("nao_atendida");
+    expect(statusDaFase("atendida", false)).toBe("atendida");
+    expect(statusDaFase("chamando", false)).toBe("chamando");
   });
 });
 

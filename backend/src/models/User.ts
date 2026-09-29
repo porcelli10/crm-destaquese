@@ -51,7 +51,7 @@ class User extends Model<User> {
   acceptGreeting: string | null;
 
   /**
-   * O celular deste atendente, para ligar pela Directcall: é ele que toca
+   * O celular deste atendente, para ligar pelo CRM: o provedor toca ele
    * primeiro, e o cliente só é chamado quando ele atende. Só dígitos, com 55.
    */
   @Column(DataType.STRING)

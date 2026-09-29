@@ -2038,7 +2038,7 @@ const Kanban = () => {
                 <PhoneOutlinedIcon fontSize="small" />
               </button>
             </Tooltip>
-            {/* Ligar DE VERDADE, pela conta Directcall da loja: só aparece
+            {/* Ligar DE VERDADE, pela conta de telefonia da loja: só aparece
                 quando a empresa conectou a conta (ver o componente). */}
             <LigarAgoraButton
               variante="icone"

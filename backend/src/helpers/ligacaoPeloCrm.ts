@@ -1,6 +1,7 @@
 /**
- * Regras puras de "ligar pelo CRM" (Directcall). Quem fala com a rede é
- * `services/VoipServices/directcallApi`; quem grava é o serviço.
+ * Regras puras de "ligar pelo CRM", sem nada de provedor. O que depende do
+ * provedor (formato do aviso, da API) mora em `services/VoipServices` — ver
+ * `provedorDeVoz.ts`.
  */
 import { comNonoDigito } from "./avisoDeLigacao";
 
@@ -14,7 +15,7 @@ import { comNonoDigito } from "./avisoDeLigacao";
  * - qualquer outra coisa → `false`, e quem chama recusa com o motivo.
  *
  * Só celular BRASILEIRO: é o aparelho da equipe da loja, e um número
- * estrangeiro aqui é quase sempre erro de digitação — que faria a Directcall
+ * estrangeiro aqui é quase sempre erro de digitação — que faria o provedor
  * chamar outra pessoa a cada clique.
  */
 export const celularDoAtendente = (
@@ -28,17 +29,14 @@ export const celularDoAtendente = (
 };
 
 /**
- * O número do cliente no formato da Directcall: só dígitos, com 55
- * (`554130600300`). Passa pelo mesmo `comNonoDigito` do ntfy, para o número
- * discado ser o mesmo que o botão do celular mostraria.
+ * O número do cliente para o provedor: só dígitos, com 55 e o 9º dígito. O
+ * mesmo `comNonoDigito` do ntfy, para o número discado ser o mesmo que o botão
+ * do celular mostraria.
  */
-export const numeroParaDirectcall = (numero: string): string =>
+export const numeroParaDiscagem = (numero: string): string =>
   comNonoDigito(numero);
 
-/**
- * Os estados da ligação, do CRM — a Directcall fala CREATED/ANSWERED/DESTROYED
- * por perna (a do atendente e a do cliente), e a tela precisa de uma palavra.
- */
+/** Os estados da ligação, do CRM — cada provedor traduz os dele para estes. */
 export type StatusDaLigacao =
   | "iniciando"
   | "chamando"
@@ -69,8 +67,8 @@ export const ehFinal = (status: string): boolean =>
  * Aplica ou não o status novo.
  *
  * A mesma régua do `deveAplicarStatusDeSms`: final é TERMINAL, e o resto só
- * avança. A Directcall pode reenviar e os avisos podem chegar fora de ordem —
- * um "chamando" atrasado não pode desfazer "atendida".
+ * avança. Provedor reenvia aviso e os avisos chegam fora de ordem — um
+ * "chamando" atrasado não pode desfazer "atendida".
  */
 export const deveAplicarStatusDaLigacao = (
   atual: string,
@@ -81,68 +79,22 @@ export const deveAplicarStatusDaLigacao = (
   return ORDEM[novo] > a;
 };
 
-/** O que um aviso de status diz, reduzido ao que o CRM precisa. */
+/**
+ * O que um aviso de status diz, reduzido ao que o CRM precisa.
+ *
+ * "atendida" quer dizer que o CLIENTE atendeu — o atendente atender o próprio
+ * celular ainda não é conversa com o cliente. Cada provedor traduz para isto.
+ */
 export type FaseDoAviso = "chamando" | "atendida" | "fim";
 
-const campo = (payload: any, ...nomes: string[]): string => {
-  for (const n of nomes) {
-    const v = payload?.[n];
-    if (v !== undefined && v !== null && String(v).trim() !== "") {
-      return String(v).trim();
-    }
-  }
-  return "";
-};
-
-/**
- * A fase de um aviso.
- *
- * A ligação tem duas pernas: a Directcall chama o ATENDENTE (origem) e, quando
- * ele atende, chama o CLIENTE (destino). Por isso "atendida" é a perna do
- * DESTINO atendida — o atendente atender o próprio celular ainda não é
- * conversa com o cliente. Qualquer perna destruída encerra a ligação.
- */
-export const faseDoAviso = (payload: any): FaseDoAviso => {
-  const origem = campo(payload, "origem-status", "origem_status").toUpperCase();
-  const destino = campo(payload, "destino-status", "destino_status").toUpperCase();
-
-  if (origem === "DESTROYED" || destino === "DESTROYED") return "fim";
-  if (destino === "ANSWERED") return "atendida";
+/** O status que uma fase produz, dado o que a ligação já viveu. */
+export const statusDaFase = (
+  fase: FaseDoAviso,
+  jaFoiAtendida: boolean
+): StatusDaLigacao => {
+  if (fase === "atendida") return "atendida";
+  if (fase === "fim") return jaFoiAtendida ? "encerrada" : "nao_atendida";
   return "chamando";
-};
-
-/**
- * O identificador da chamada no aviso.
- *
- * A resposta de `/voz/call` chama de `callerid`; o exemplo do callback mostra
- * `uuid-origem`. **Não foi confirmado com uma conta real que são o mesmo
- * valor** — por isso se aceitam os dois, e o serviço tem um segundo caminho
- * (origem + destino recentes) para quando nenhum casar.
- */
-export const idDoAviso = (payload: any): string =>
-  campo(payload, "callerid", "uuid-origem", "uuid_origem", "uuid");
-
-export const numerosDoAviso = (
-  payload: any
-): { origem: string; destino: string } => ({
-  origem: campo(payload, "origem").replace(/\D/g, ""),
-  destino: campo(payload, "destino").replace(/\D/g, "")
-});
-
-/**
- * Data no formato do extrato da Directcall (`YmdHis`), no horário do BRASIL.
- *
- * O container roda em UTC. Formatar pelo relógio dele pediria ao extrato uma
- * janela três horas deslocada, e a ligação recém-feita não viria — a mesma
- * armadilha do `periodoDoRelatorio`.
- */
-export const dataParaDirectcall = (data: Date): string => {
-  const d = new Date(data.getTime() - 3 * 60 * 60 * 1000);
-  const p = (n: number) => String(n).padStart(2, "0");
-  return (
-    `${d.getUTCFullYear()}${p(d.getUTCMonth() + 1)}${p(d.getUTCDate())}` +
-    `${p(d.getUTCHours())}${p(d.getUTCMinutes())}${p(d.getUTCSeconds())}`
-  );
 };
 
 /** Duração legível para o marcador da conversa: "3min12", "45s". */

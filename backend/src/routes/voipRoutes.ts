@@ -5,9 +5,7 @@ import * as VoipController from "../controllers/VoipController";
 
 const voipRoutes = express.Router();
 
-/*
- * A conta da loja (admin). Prefixo próprio, então nenhuma palavra vira `:id`.
- */
+/* A conta de telefonia da loja (admin). Prefixo próprio: nada vira `:id`. */
 voipRoutes.get("/voip/integration", isAuth, VoipController.mostrar);
 voipRoutes.put("/voip/integration", isAuth, VoipController.salvar);
 voipRoutes.delete("/voip/integration", isAuth, VoipController.remover);
@@ -23,9 +21,9 @@ voipRoutes.post("/tickets/:ticketId/call", isAuth, VoipController.ligar);
 voipRoutes.get("/calls/:callId", isAuth, VoipController.mostrarLigacao);
 
 /*
- * O aviso de status da Directcall — PÚBLICO, protegido pelo token da empresa.
+ * O aviso de status do provedor — PÚBLICO, protegido pelo token da empresa.
  * O nome do provedor fica no caminho porque o formato do corpo é dele.
  */
-voipRoutes.post("/public/voip/directcall/:token", VoipController.avisoDaDirectcall);
+voipRoutes.post("/public/voip/:provider/:token", VoipController.aviso);
 
 export default voipRoutes;

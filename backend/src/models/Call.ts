@@ -54,7 +54,6 @@ class Call extends Model<Call> {
   @BelongsTo(() => User)
   user: User;
 
-  @Default("directcall")
   @AllowNull(false)
   @Column(DataType.STRING)
   provider: string;

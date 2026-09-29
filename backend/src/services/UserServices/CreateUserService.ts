@@ -17,7 +17,7 @@ interface Request {
   whatsappId?: number;
   allTicket?:string;
   commissionRate?: number | string | null;
-  /** celular para ligar pela Directcall; vazio = sem celular */
+  /** celular para ligar pelo CRM; vazio = sem celular */
   voipPhone?: string | null;
   /**
    * Quem está criando já é super-admin? Decide, junto da empresa, se o novo

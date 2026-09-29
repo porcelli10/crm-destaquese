@@ -17,7 +17,7 @@ import {
 import Company from "./Company";
 
 /**
- * A conta de telefonia (Directcall) da empresa — ver a migration
+ * A conta de telefonia da empresa — ver a migration
  * `20260929180000`. **O `clientSecret` é cifrado e nunca sai por API.**
  */
 @Table({ tableName: "VoipIntegrations" })
@@ -35,7 +35,7 @@ class VoipIntegration extends Model<VoipIntegration> {
   @BelongsTo(() => Company)
   company: Company;
 
-  @Default("directcall")
+  /** O provedor — ver `services/VoipServices/provedorDeVoz`. */
   @AllowNull(false)
   @Column(DataType.STRING)
   provider: string;

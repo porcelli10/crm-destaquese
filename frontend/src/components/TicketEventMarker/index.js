@@ -268,8 +268,8 @@ const TicketEventMarker = ({ event }) => {
             <React.Fragment key={i}>{parte.t}</React.Fragment>
           )
         )}
-        {/* Duração e gravação chegam DEPOIS do fim (o extrato da Directcall
-            demora): o marcador pergunta pela ligação, em vez de congelar no
+        {/* Duração e gravação chegam DEPOIS do fim (o provedor demora a
+            ter o áudio): o marcador pergunta pela ligação, em vez de congelar no
             payload um "sem gravação" que deixa de ser verdade um minuto depois. */}
         {event.type === "call_ended" && event.payload?.callId && (
           <DetalheDaLigacao callId={event.payload.callId} />

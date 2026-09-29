@@ -5,15 +5,11 @@ import VoipIntegration from "../../models/VoipIntegration";
 import User from "../../models/User";
 import { cifrar, decifrar } from "../../helpers/segredoDeIntegracao";
 import { logger } from "../../utils/logger";
-import {
-  pedirToken,
-  cadastrarCallback,
-  removerCallback,
-  esquecerToken
-} from "./directcallApi";
+import { CredencialDeVoz, provedor, provedoresDisponiveis } from "./provedorDeVoz";
 
 /**
- * A conta de telefonia da empresa (Directcall).
+ * A conta de telefonia da empresa (BYOA: a loja contrata o provedor e paga a
+ * ele direto).
  *
  * **O `clientSecret` nunca volta por API**, nem para admin: a tela recebe só
  * `hasSecret`, e salvar com o campo em branco mantém o guardado — a mesma
@@ -28,7 +24,6 @@ export interface VoipParaTela {
   active: boolean;
   lastError: string | null;
   lastCheckedAt: Date | null;
-  /** O endereço de status está cadastrado na Directcall? */
   callbackAtivo: boolean;
   /** Só para admin: o token está DENTRO dele. */
   webhookUrl: string | null;
@@ -36,7 +31,7 @@ export interface VoipParaTela {
 
 /**
  * O endereço público que recebe o status. Sem `BACKEND_URL` devolve nulo,
- * nunca `undefined/public/...` — seria cadastrado na Directcall e nunca
+ * nunca `undefined/public/...` — seria cadastrado no provedor e nunca
  * chamaria nada.
  */
 export const urlDoWebhook = (integracao: VoipIntegration): string | null => {
@@ -63,13 +58,15 @@ export const paraTela = (
   };
 };
 
-export const mostrar = async (companyId: number): Promise<VoipParaTela | null> =>
-  paraTela(await VoipIntegration.findOne({ where: { companyId } }), true);
+export const mostrar = async (
+  companyId: number
+): Promise<{ integracao: VoipParaTela | null; provedores: { nome: string; rotulo: string }[] }> => ({
+  integracao: paraTela(await VoipIntegration.findOne({ where: { companyId } }), true),
+  provedores: provedoresDisponiveis()
+});
 
-/** A credencial em claro, para quem vai falar com a Directcall. */
-export const credencialDe = (
-  integracao: VoipIntegration
-): { clientId: string; clientSecret: string } | null => {
+/** A credencial em claro, para quem vai falar com o provedor. */
+export const credencialDe = (integracao: VoipIntegration): CredencialDeVoz | null => {
   const clientSecret = decifrar(integracao.clientSecret);
   if (!clientSecret) return null;
   return { clientId: integracao.clientId, clientSecret };
@@ -82,41 +79,34 @@ export interface ResultadoDoTeste {
 }
 
 /**
- * "Testar" pede um token e garante o endereço de status cadastrado.
- *
- * **Não faz ligação nenhuma**: o teste mais barato que prova a credencial é o
- * que não toca telefone de ninguém.
+ * "Testar" prova a credencial e garante o endereço de status cadastrado no
+ * provedor. **Não faz ligação nenhuma.**
  */
 export const testar = async (companyId: number): Promise<ResultadoDoTeste> => {
   const integracao = await VoipIntegration.findOne({ where: { companyId } });
-  if (!integracao) return { ok: false, erro: "Nenhuma conta Directcall configurada." };
+  if (!integracao) return { ok: false, erro: "Nenhuma conta de telefonia configurada." };
 
+  const p = provedor(integracao.provider);
   const cred = credencialDe(integracao);
   let resultado: ResultadoDoTeste;
 
-  if (!cred) {
+  if (!p) {
+    resultado = { ok: false, erro: "Este provedor de telefonia ainda não está disponível." };
+  } else if (!cred) {
     resultado = {
       ok: false,
-      erro: "O client_secret guardado não pôde ser lido. Informe-o de novo e salve."
+      erro: "O segredo guardado não pôde ser lido. Informe-o de novo e salve."
     };
   } else {
     try {
-      await pedirToken(cred.clientId, cred.clientSecret, { forcar: true });
-
-      const url = urlDoWebhook(integracao);
-      if (!url) {
-        resultado = {
-          ok: true,
-          aviso:
-            "Credencial válida, mas o servidor não tem BACKEND_URL: o status das ligações não vai chegar."
-        };
-      } else if (!integracao.callbackCode) {
-        const code = await cadastrarCallback(cred, url);
-        await integracao.update({ callbackCode: code || "cadastrado" } as any);
-        resultado = { ok: true };
-      } else {
-        resultado = { ok: true };
+      const r = await p.testar(cred, {
+        urlDoAviso: urlDoWebhook(integracao),
+        callbackCode: integracao.callbackCode
+      });
+      if (r.callbackCode !== undefined && r.callbackCode !== integracao.callbackCode) {
+        await integracao.update({ callbackCode: r.callbackCode } as any);
       }
+      resultado = { ok: r.ok, erro: r.erro, aviso: r.aviso };
     } catch (err: any) {
       resultado = { ok: false, erro: err?.message || String(err) };
     }
@@ -132,12 +122,14 @@ export const testar = async (companyId: number): Promise<ResultadoDoTeste> => {
 
 export const salvar = async ({
   companyId,
+  provider,
   clientId,
   clientSecret,
   record,
   active
 }: {
   companyId: number;
+  provider?: string;
   clientId?: string;
   clientSecret?: string;
   record?: boolean;
@@ -145,17 +137,21 @@ export const salvar = async ({
 }): Promise<{ integracao: VoipParaTela; teste: ResultadoDoTeste }> => {
   const existente = await VoipIntegration.findOne({ where: { companyId } });
 
+  const nome = (provider ?? existente?.provider ?? "").trim();
+  if (!provedor(nome)) {
+    throw new AppError("Provedor de telefonia ainda não disponível.", 400);
+  }
+
   const id = (clientId ?? existente?.clientId ?? "").trim();
   const segredo = (clientSecret || "").trim();
 
-  if (!id) throw new AppError("Informe o client_id da Directcall.", 400);
-  if (!existente && !segredo) {
-    throw new AppError("Informe o client_secret da Directcall.", 400);
-  }
+  if (!id) throw new AppError("Informe o identificador da conta.", 400);
+  if (!existente && !segredo) throw new AppError("Informe o segredo da conta.", 400);
 
   if (existente) {
-    const trocouConta = id !== existente.clientId;
+    const trocouConta = id !== existente.clientId || nome !== existente.provider;
     await existente.update({
+      provider: nome,
       clientId: id,
       // `undefined` não é gravado: segredo em branco mantém o guardado.
       clientSecret: segredo ? cifrar(segredo) : undefined,
@@ -166,49 +162,48 @@ export const salvar = async ({
       lastError: null,
       lastCheckedAt: null
     } as any);
-    esquecerToken(existente.clientId);
   } else {
     await VoipIntegration.create({
       companyId,
-      provider: "directcall",
+      provider: nome,
       clientId: id,
       clientSecret: cifrar(segredo),
       record: record === undefined ? true : record,
       active: active === undefined ? true : active,
       webhookToken: crypto.randomBytes(16).toString("hex")
     } as any);
-    logger.info(`[voip] empresa ${companyId} conectou a conta Directcall`);
+    logger.info(`[voip] empresa ${companyId} conectou a conta ${nome}`);
   }
 
   // Testar logo ao salvar: é o que cadastra o endereço de status, e sem ele a
   // ligação sai mas nada volta para o CRM.
   const teste = await testar(companyId);
+  const { integracao } = await mostrar(companyId);
 
-  return { integracao: (await mostrar(companyId)) as VoipParaTela, teste };
+  return { integracao: integracao as VoipParaTela, teste };
 };
 
 export const remover = async (companyId: number): Promise<void> => {
   const existente = await VoipIntegration.findOne({ where: { companyId } });
   if (!existente) return;
 
-  // Best-effort: tirar o nosso endereço da conta dela. Falhar não impede
-  // desconectar — um aviso que chegue depois cai num token que não existe
-  // mais e recebe 404.
+  // Best-effort: tirar o nosso endereço da conta. Um aviso que chegue depois
+  // cai num token que não existe mais e recebe 404.
+  const p = provedor(existente.provider);
   const cred = credencialDe(existente);
-  if (cred && existente.callbackCode && existente.callbackCode !== "cadastrado") {
+  if (p?.removerCallback && cred && existente.callbackCode) {
     try {
-      await removerCallback(cred, existente.callbackCode);
+      await p.removerCallback(cred, existente.callbackCode);
     } catch (err: any) {
       logger.warn(`[voip] empresa ${companyId}: não removeu o callback: ${err?.message}`);
     }
   }
-  esquecerToken(existente.clientId);
   await existente.destroy();
 };
 
 /**
- * O que QUALQUER usuário logado precisa saber para desenhar o botão: se a
- * empresa liga pelo CRM e se ele tem celular cadastrado. Nada de credencial.
+ * O que QUALQUER usuário logado precisa saber para desenhar o botão. Conta de
+ * um provedor que não está no catálogo não liga — o botão não aparece.
  */
 export const situacaoParaUsuario = async (
   companyId: number,
@@ -217,7 +212,7 @@ export const situacaoParaUsuario = async (
   const [integracao, usuario] = await Promise.all([
     VoipIntegration.findOne({
       where: { companyId },
-      attributes: ["id", "active"]
+      attributes: ["id", "active", "provider"]
     }),
     User.findOne({
       where: { id: userId, companyId },
@@ -226,7 +221,7 @@ export const situacaoParaUsuario = async (
   ]);
 
   return {
-    ativo: Boolean(integracao?.active),
+    ativo: Boolean(integracao?.active && provedor(integracao.provider)),
     temCelular: Boolean(usuario?.voipPhone)
   };
 };

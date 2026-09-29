@@ -2,9 +2,11 @@
  * Ligar pelo CRM. Os testes que justificam o arquivo:
  *
  * 1. A empresa entra na BUSCA do ticket e do usuário.
- * 2. A linha nasce ANTES da Directcall, e a recusa fica registrada.
+ * 2. A linha nasce ANTES do provedor, e a recusa fica registrada.
  * 3. Duplo clique não faz o celular tocar duas vezes.
- * 4. Só o que a Directcall aceitou vira evento (é dele que o relatório conta).
+ * 4. Só o que o provedor aceitou vira evento (é dele que o relatório conta).
+ * 5. Provedor fora do catálogo não liga — é o estado de hoje, até a Digital
+ *    Vox ser plugada.
  */
 jest.mock("../../../models/Ticket", () => ({
   __esModule: true,
@@ -26,7 +28,7 @@ jest.mock("../../../models/VoipIntegration", () => ({
 jest.mock("../VoipIntegrationService", () => ({
   credencialDe: jest.fn(() => ({ clientId: "id", clientSecret: "s" }))
 }));
-jest.mock("../directcallApi", () => ({ ligar: jest.fn() }));
+jest.mock("../provedorDeVoz", () => ({ provedor: jest.fn() }));
 jest.mock("../emitirLigacao", () => ({ emitirLigacao: jest.fn() }));
 jest.mock("../../TicketEventServices/RegistrarEventoDoTicketService", () => ({
   __esModule: true,
@@ -38,16 +40,23 @@ import Ticket from "../../../models/Ticket";
 import User from "../../../models/User";
 import Call from "../../../models/Call";
 import VoipIntegration from "../../../models/VoipIntegration";
-import { ligar } from "../directcallApi";
+import { provedor } from "../provedorDeVoz";
 import RegistrarEventoDoTicketService from "../../TicketEventServices/RegistrarEventoDoTicketService";
 
 const mock = (fn: any) => fn as jest.Mock;
 
 let linha: any;
+let ligar: jest.Mock;
 
 beforeEach(() => {
   jest.clearAllMocks();
-  mock(VoipIntegration.findOne).mockResolvedValue({ active: true, record: true });
+  ligar = jest.fn().mockResolvedValue({ externalId: "abc-123" });
+  mock(provedor).mockReturnValue({ nome: "teste", ligar });
+  mock(VoipIntegration.findOne).mockResolvedValue({
+    active: true,
+    record: true,
+    provider: "teste"
+  });
   mock(User.findOne).mockResolvedValue({ id: 7, name: "Ana", voipPhone: "5511912345678" });
   mock(Ticket.findOne).mockResolvedValue({
     id: 42,
@@ -57,7 +66,6 @@ beforeEach(() => {
   mock(Call.findOne).mockResolvedValue(null);
   linha = { id: 100, update: jest.fn() };
   mock(Call.create).mockResolvedValue(linha);
-  mock(ligar).mockResolvedValue({ callerid: "abc-123", msg: "ok" });
 });
 
 const chamar = () => LigarService({ companyId: 21, ticketId: 42, userId: 7 });
@@ -90,6 +98,12 @@ describe("LigarService", () => {
     expect(ligar).not.toHaveBeenCalled();
   });
 
+  it("provedor fora do catálogo não liga", async () => {
+    mock(provedor).mockReturnValue(null);
+    expect(await chamar()).toEqual({ ok: false, motivo: "provedor_indisponivel" });
+    expect(Call.create).not.toHaveBeenCalled();
+  });
+
   it("atendente sem celular é recusado", async () => {
     mock(User.findOne).mockResolvedValue({ id: 7, voipPhone: null });
     expect((await chamar()).motivo).toBe("sem_celular");
@@ -110,8 +124,8 @@ describe("LigarService", () => {
     expect(ligar).not.toHaveBeenCalled();
   });
 
-  it("recusa da Directcall fica registrada e não vira evento", async () => {
-    mock(ligar).mockRejectedValue(new Error("Saldo insuficiente"));
+  it("recusa do provedor fica registrada e não vira evento", async () => {
+    ligar.mockRejectedValue(new Error("Saldo insuficiente"));
 
     const r = await chamar();
 

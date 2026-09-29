@@ -8,10 +8,10 @@ import PhoneForwardedOutlinedIcon from "@material-ui/icons/PhoneForwardedOutline
 import useTelefonia, { ligarPeloCrm } from "../../hooks/useTelefonia";
 
 /**
- * "Ligar agora" pela Directcall — o botão ao lado do "Enviar número para o
+ * "Ligar agora" pelo provedor de telefonia da loja — o botão ao lado do "Enviar número para o
  * celular" (ntfy), nos três lugares onde aquele existe.
  *
- * Não aparece quando a empresa não conectou a conta da Directcall: um botão
+ * Não aparece quando a empresa não conectou a conta de telefonia: um botão
  * que sempre responde "conecte a conta" para o atendente, que não pode
  * conectar, só ocupa espaço. Aparece para quem não tem celular cadastrado —
  * aí o clique explica o que falta, que é como a pessoa descobre.
@@ -38,11 +38,11 @@ const LigarAgoraButton = ({ ticketId, variante = "botao", className, onDone }) =
 
   if (variante === "icone") {
     return (
-      <Tooltip title="Ligar agora pela Directcall">
+      <Tooltip title="Ligar agora (toca primeiro o seu celular)">
         <button
           type="button"
           className={className}
-          aria-label="Ligar agora pela Directcall"
+          aria-label="Ligar agora"
           onClick={ligar}
           disabled={ligando}
         >
@@ -55,7 +55,7 @@ const LigarAgoraButton = ({ ticketId, variante = "botao", className, onDone }) =
   if (variante === "menu") {
     return (
       <MenuItem onClick={ligar} disabled={ligando}>
-        Ligar agora (Directcall)
+        Ligar agora
       </MenuItem>
     );
   }

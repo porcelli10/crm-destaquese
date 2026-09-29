@@ -5,7 +5,7 @@ import { makeStyles } from "@material-ui/core/styles";
 import Button from "@material-ui/core/Button";
 import CircularProgress from "@material-ui/core/CircularProgress";
 import FormControlLabel from "@material-ui/core/FormControlLabel";
-import Link from "@material-ui/core/Link";
+import MenuItem from "@material-ui/core/MenuItem";
 import Paper from "@material-ui/core/Paper";
 import Switch from "@material-ui/core/Switch";
 import TextField from "@material-ui/core/TextField";
@@ -19,17 +19,26 @@ import { esquecerSituacaoDaTelefonia } from "../../hooks/useTelefonia";
 import api from "../../services/api";
 
 /**
- * Ligar de dentro do CRM, pela conta Directcall DA LOJA (2026-09-29).
+ * Ligar de dentro do CRM, pela conta de telefonia DA LOJA.
  *
- * A loja contrata a Directcall e paga a ela direto; aqui entram só o
- * client_id e o client_secret da API. O secret nunca volta do servidor (a tela
- * recebe `hasSecret`), e salvar com o campo em branco mantém o guardado.
+ * A loja contrata o provedor e paga a ele direto; aqui entram só as
+ * credenciais da API. O segredo nunca volta do servidor (a tela recebe
+ * `hasSecret`), e salvar com o campo em branco mantém o guardado.
  *
- * Salvar já testa a credencial e cadastra na Directcall o endereço que recebe
- * o status das ligações — sem ele a ligação sai, mas nada volta para o CRM.
+ * **O cartão não aparece enquanto não houver provedor disponível** no
+ * servidor (`provedores` vazio) — é o estado de 2026-09-29, à espera da
+ * documentação da API da Digital Vox. Um formulário que sempre responde
+ * "provedor indisponível" só confundiria.
  */
 
 const useStyles = makeStyles((theme) => ({
+  secao: {
+    fontSize: "0.75rem",
+    textTransform: "uppercase",
+    letterSpacing: "1.2px",
+    color: theme.palette.tintaFraca,
+    marginTop: theme.spacing(2),
+  },
   cartao: {
     padding: theme.spacing(2),
     marginTop: theme.spacing(1),
@@ -79,22 +88,27 @@ const VoipIntegrationCard = () => {
   const podeConfigurar = check(user.profile, "dashboard:view");
 
   const [integracao, setIntegracao] = useState(null);
+  const [provedores, setProvedores] = useState([]);
   const [carregando, setCarregando] = useState(true);
   const [salvando, setSalvando] = useState(false);
   const [testando, setTestando] = useState(false);
   const [confirmarRemocao, setConfirmarRemocao] = useState(false);
 
+  const [provider, setProvider] = useState("");
   const [clientId, setClientId] = useState("");
   const [clientSecret, setClientSecret] = useState("");
   const [record, setRecord] = useState(true);
   const [active, setActive] = useState(true);
 
-  const preencher = (dados) => {
+  const preencher = (dados, lista = []) => {
     setIntegracao(dados);
     if (dados) {
+      setProvider(dados.provider || "");
       setClientId(dados.clientId || "");
       setRecord(dados.record);
       setActive(dados.active);
+    } else if (lista.length) {
+      setProvider(lista[0].nome);
     }
   };
 
@@ -105,7 +119,8 @@ const VoipIntegrationCard = () => {
     }
     try {
       const { data } = await api.get("/voip/integration");
-      preencher(data.integracao);
+      setProvedores(data.provedores || []);
+      preencher(data.integracao, data.provedores || []);
     } catch (err) {
       toastError(err);
     } finally {
@@ -120,14 +135,15 @@ const VoipIntegrationCard = () => {
   const relatarTeste = (teste) => {
     if (!teste) return;
     if (teste.ok && teste.aviso) toast.warn(teste.aviso);
-    else if (teste.ok) toast.success("Conta da Directcall conectada.");
-    else toast.error(teste.erro || "A Directcall recusou a credencial.");
+    else if (teste.ok) toast.success("Conta de telefonia conectada.");
+    else toast.error(teste.erro || "O provedor recusou a credencial.");
   };
 
   const salvar = async () => {
     setSalvando(true);
     try {
       const { data } = await api.put("/voip/integration", {
+        provider,
         clientId,
         // Vazio = "mantenha o guardado" — o servidor trata.
         clientSecret: clientSecret || undefined,
@@ -145,7 +161,7 @@ const VoipIntegrationCard = () => {
     }
   };
 
-  // Não faz ligação nenhuma: pede um token e garante o endereço de status.
+  // Não faz ligação nenhuma: prova a credencial e garante o endereço de status.
   const testar = async () => {
     setTestando(true);
     try {
@@ -166,13 +182,17 @@ const VoipIntegrationCard = () => {
       setClientId("");
       setClientSecret("");
       esquecerSituacaoDaTelefonia();
-      toast.success("Conta da Directcall desconectada.");
+      toast.success("Conta de telefonia desconectada.");
     } catch (err) {
       toastError(err);
     }
   };
 
-  if (carregando) return null;
+  // Sem provedor disponível e sem conta salva, não há o que configurar.
+  if (carregando || (!provedores.length && !integracao)) return null;
+
+  const rotuloDoProvedor =
+    provedores.find((p) => p.nome === provider)?.rotulo || provider;
 
   return (
     <Can
@@ -180,8 +200,10 @@ const VoipIntegrationCard = () => {
       perform="dashboard:view"
       yes={() => (
         <>
+          <div className={classes.secao}>Telefonia</div>
+
           <ConfirmationModal
-            title="Desconectar a conta da Directcall?"
+            title="Desconectar a conta de telefonia?"
             open={confirmarRemocao}
             onClose={() => setConfirmarRemocao(false)}
             onConfirm={remover}
@@ -192,32 +214,42 @@ const VoipIntegrationCard = () => {
 
           <Paper className={classes.cartao} variant="outlined">
             <Typography className={classes.titulo}>
-              Ligar pelo CRM (Directcall)
+              Ligar pelo CRM{rotuloDoProvedor ? ` (${rotuloDoProvedor})` : ""}
             </Typography>
 
             <Typography className={classes.ajuda}>
-              Com a conta da loja na{" "}
-              <Link
-                href="https://directcall.com.br/produto/api/"
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                Directcall
-              </Link>
-              , o botão <strong>Ligar agora</strong> do atendimento faz a
-              Directcall tocar primeiro o <strong>celular do atendente</strong>{" "}
-              e, quando ele atende, chamar o cliente. A ligação fica registrada
-              na conversa e conta no relatório de vendedores. O celular de cada
-              atendente é cadastrado em <strong>Usuários</strong>. As ligações
-              são cobradas pela Directcall, na conta da loja.
+              Com a conta de telefonia da loja, o botão{" "}
+              <strong>Ligar agora</strong> do atendimento faz o provedor tocar
+              primeiro o <strong>celular do atendente</strong> e, quando ele
+              atende, chamar o cliente. A ligação fica registrada na conversa e
+              conta no relatório de vendedores. O celular de cada atendente é
+              cadastrado em <strong>Usuários</strong>. As ligações são cobradas
+              pelo provedor, na conta da loja.
             </Typography>
 
             <div className={classes.campos}>
+              {provedores.length > 1 && (
+                <TextField
+                  select
+                  fullWidth
+                  size="small"
+                  variant="outlined"
+                  label="Provedor"
+                  value={provider}
+                  onChange={(e) => setProvider(e.target.value)}
+                >
+                  {provedores.map((p) => (
+                    <MenuItem key={p.nome} value={p.nome}>
+                      {p.rotulo}
+                    </MenuItem>
+                  ))}
+                </TextField>
+              )}
               <TextField
                 fullWidth
                 size="small"
                 variant="outlined"
-                label="client_id"
+                label="Identificador da conta"
                 value={clientId}
                 onChange={(e) => setClientId(e.target.value)}
               />
@@ -226,14 +258,14 @@ const VoipIntegrationCard = () => {
                 size="small"
                 variant="outlined"
                 type="password"
-                label="client_secret"
+                label="Segredo / chave da API"
                 value={clientSecret}
                 onChange={(e) => setClientSecret(e.target.value)}
                 placeholder={integracao?.hasSecret ? "•••••• (já salvo)" : ""}
                 helperText={
                   integracao?.hasSecret
                     ? "Deixe em branco para manter o atual"
-                    : "Fornecido pela Directcall junto do client_id"
+                    : "Fornecido pelo provedor junto do identificador"
                 }
               />
             </div>
@@ -247,7 +279,7 @@ const VoipIntegrationCard = () => {
                   color="primary"
                 />
               }
-              label="Gravar as ligações (a gravação fica 90 dias na Directcall)"
+              label="Gravar as ligações (a gravação fica guardada no provedor)"
             />
             <FormControlLabel
               control={
@@ -277,7 +309,10 @@ const VoipIntegrationCard = () => {
                 color="primary"
                 onClick={salvar}
                 disabled={
-                  salvando || !clientId || (!integracao && !clientSecret)
+                  salvando ||
+                  !provider ||
+                  !clientId ||
+                  (!integracao && !clientSecret)
                 }
               >
                 Salvar e testar

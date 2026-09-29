@@ -28,6 +28,7 @@ import QueueSelect from "../QueueSelect";
 import { AuthContext } from "../../context/Auth/AuthContext";
 import { Can } from "../Can";
 import useWhatsApps from "../../hooks/useWhatsApps";
+import useTelefonia from "../../hooks/useTelefonia";
 import UserAvatar from "../UserAvatar";
 import redimensionarImagem from "../../helpers/redimensionarImagem";
 
@@ -114,11 +115,13 @@ const UserModal = ({ open, onClose, userId }) => {
 		commissionRate: "",
 		// Idem: "" = usa o texto padrão da empresa.
 		acceptGreeting: "",
-		// "" = sem celular para ligar pela Directcall.
+		// "" = sem celular para ligar pelo CRM.
 		voipPhone: ""
 	};
 
 	const { user: loggedInUser } = useContext(AuthContext);
+	// Se a empresa liga pelo CRM — decide se o campo de celular aparece.
+	const telefonia = useTelefonia();
 
 	const [user, setUser] = useState(initialState);
 	const [selectedQueueIds, setSelectedQueueIds] = useState([]);
@@ -251,7 +254,7 @@ const UserModal = ({ open, onClose, userId }) => {
 						}, 400);
 					}}
 				>
-					{({ touched, errors, isSubmitting }) => (
+					{({ touched, errors, isSubmitting, values }) => (
 						<Form>
 							<DialogContent dividers>
 								{/*
@@ -478,12 +481,15 @@ const UserModal = ({ open, onClose, userId }) => {
 												helperText="Em branco usa o texto padrão da empresa. Variáveis: {{ms}}, {{firstName}}, {{name}}, {{atendente}}, {{primeiroNomeAtendente}}."
 												className={classes.maxWidth}
 											/>
-											{/* O celular deste atendente para o "Ligar agora" (Directcall):
-											    a Directcall toca ESTE número primeiro e, quando ele atende,
-											    chama o cliente. Em branco, o atendente não liga pelo CRM. */}
+											{/* O celular deste atendente para o "Ligar agora": o provedor
+											    de telefonia toca ESTE número primeiro e, quando ele atende,
+											    chama o cliente. Em branco, o atendente não liga pelo CRM.
+											    Só aparece quando a empresa liga pelo CRM (ou já há um
+											    número salvo — um dado gravado não pode ficar escondido). */}
+											{(telefonia.ativo || !!values.voipPhone) && (
 											<Field
 												as={TextField}
-												label="Celular para ligações (Directcall)"
+												label="Celular para ligações"
 												name="voipPhone"
 												variant="outlined"
 												margin="dense"
@@ -492,6 +498,7 @@ const UserModal = ({ open, onClose, userId }) => {
 												helperText="Toca primeiro quando este atendente clica em Ligar agora. Com DDD."
 												className={classes.maxWidth}
 											/>
+											)}
 										</div>
 
 									)}
