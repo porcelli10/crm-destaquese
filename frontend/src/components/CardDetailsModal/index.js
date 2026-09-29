@@ -6,6 +6,8 @@ import DialogContent from "@material-ui/core/DialogContent";
 import DialogActions from "@material-ui/core/DialogActions";
 import Button from "@material-ui/core/Button";
 import TextField from "@material-ui/core/TextField";
+import Checkbox from "@material-ui/core/Checkbox";
+import FormControlLabel from "@material-ui/core/FormControlLabel";
 import MenuItem from "@material-ui/core/MenuItem";
 import IconButton from "@material-ui/core/IconButton";
 import Typography from "@material-ui/core/Typography";
@@ -156,6 +158,8 @@ const CardDetailsModal = ({
   // Valor do negócio editável aqui mesmo: lançar valor É fechar a venda, e o
   // backend move o card para a coluna de fechamento na primeira vez.
   const [valorInput, setValorInput] = useState("");
+  // Lançar o valor não fecha a venda por padrão (ver SetKanbanValueService).
+  const [moverFechamento, setMoverFechamento] = useState(false);
   const [salvandoValor, setSalvandoValor] = useState(false);
   const [fields, setFields] = useState([]);
   const [conversion, setConversion] = useState(null);
@@ -356,6 +360,7 @@ const CardDetailsModal = ({
       setValorInput(
         Number(ticket?.value) > 0 ? String(ticket.value) : ""
       );
+      setMoverFechamento(false);
       loadAll();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -369,6 +374,7 @@ const CardDetailsModal = ({
     try {
       const { data } = await api.put(`/kanban/tickets/${ticketId}/value`, {
         value: valor,
+        moverParaFechamento: moverFechamento,
       });
       setFull((prev) => (prev ? { ...prev, value: data?.value ?? valor } : prev));
       if (data?.movedToColumn?.name) {
@@ -487,8 +493,23 @@ const CardDetailsModal = ({
               onClick={handleSalvarValor}
               disabled={salvandoValor || !ticketId}
             >
-              {Number(t.value) > 0 ? "Atualizar" : "Fechar venda"}
+              {Number(t.value) > 0 ? "Atualizar" : "Salvar valor"}
             </Button>
+            {/* Só no primeiro lançamento: corrigir um valor nunca move o card. */}
+            {!(Number(t.value) > 0) && (
+              <FormControlLabel
+                style={{ marginLeft: 0 }}
+                control={
+                  <Checkbox
+                    size="small"
+                    color="primary"
+                    checked={moverFechamento}
+                    onChange={(e) => setMoverFechamento(e.target.checked)}
+                  />
+                }
+                label="Venda fechada (mover para a coluna de fechamento)"
+              />
+            )}
           </div>
         </Row>
         {/* Só aparece quando a venda fechou com % gravado: nulo é "sem

@@ -128,6 +128,24 @@ describe("SetKanbanValueService — fechamento automático por valor", () => {
     expect(TicketTag.destroy).not.toHaveBeenCalled();
   });
 
+  it("lançar valor com moverParaFechamento=false grava e deixa o card onde está", async () => {
+    const ticket = fakeTicket(0);
+    mock(Ticket.findOne).mockResolvedValue(ticket);
+
+    const res = await SetKanbanValueService({
+      ticketId: 123,
+      companyId: COMPANY,
+      value: 1500,
+      moverParaFechamento: false
+    });
+
+    expect(ticket.update).toHaveBeenCalledWith({ value: 1500 });
+    expect(res.movedToColumn).toBeNull();
+    expect(TicketTag.create).not.toHaveBeenCalled();
+    expect(TicketTag.destroy).not.toHaveBeenCalled();
+    expect(RunEnterAutomationsService).not.toHaveBeenCalled();
+  });
+
   it("valor zerado não move nada", async () => {
     const ticket = fakeTicket(0);
     mock(Ticket.findOne).mockResolvedValue(ticket);

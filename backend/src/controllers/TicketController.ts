@@ -209,12 +209,17 @@ export const setKanbanValue = async (
 ): Promise<Response> => {
   const { ticketId } = req.params;
   const { companyId } = req.user;
-  const { value } = req.body as { value: number };
+  const { value, moverParaFechamento } = req.body as {
+    value: number;
+    moverParaFechamento?: boolean;
+  };
 
   const { ticket, movedToColumn } = await SetKanbanValueService({
     ticketId,
     companyId,
     value,
+    // Só `false` dito com todas as letras deixa o card onde está.
+    moverParaFechamento: moverParaFechamento !== false,
     // Quem lançou o valor. Lançar valor MOVE o card para a coluna de
     // fechamento, e é por este autor que a venda ganha um vendedor no
     // relatório — sem ele, ela cai em "sem vendedor".

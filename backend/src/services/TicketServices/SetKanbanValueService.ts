@@ -26,6 +26,17 @@ interface Request {
    * sem pessoa por trás.
    */
   actionUserId?: number | null;
+  /**
+   * Se o lançamento do valor leva o card para a coluna de fechamento.
+   *
+   * Muitas lojas anotam o valor ORÇADO no card antes de a venda fechar; mover
+   * sozinho contava como venda (relatório, metas, comissão, Purchase na Meta)
+   * um negócio que ainda não aconteceu. Desde 2026-09-29 quem lança escolhe.
+   *
+   * `false` explícito não move. Ausente mantém o comportamento antigo (move),
+   * para a aba com bundle antigo não mudar de comportamento no meio do dia.
+   */
+  moverParaFechamento?: boolean;
 }
 
 interface Response {
@@ -50,7 +61,8 @@ const SetKanbanValueService = async ({
   ticketId,
   companyId,
   value,
-  actionUserId = null
+  actionUserId = null,
+  moverParaFechamento = true
 }: Request): Promise<Response> => {
   const ticket = await Ticket.findOne({ where: { id: ticketId, companyId } });
   if (!ticket) {
@@ -69,7 +81,7 @@ const SetKanbanValueService = async ({
   // e a segunda chamada não faz nada de diferente.
   await RegistrarComissaoDaVendaService({ ticketId: ticket.id, companyId, actionUserId });
 
-  if (novo <= 0 || anterior > 0) {
+  if (novo <= 0 || anterior > 0 || moverParaFechamento === false) {
     return { ticket, movedToColumn: null };
   }
 

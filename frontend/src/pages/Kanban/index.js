@@ -8,6 +8,7 @@ import React, {
   createContext,
 } from "react";
 import Checkbox from "@material-ui/core/Checkbox";
+import Typography from "@material-ui/core/Typography";
 import CheckBoxOutlinedIcon from "@material-ui/icons/CheckBoxOutlined";
 import ConfirmationModal from "../../components/ConfirmationModal";
 import { makeStyles, useTheme } from "@material-ui/core/styles";
@@ -986,6 +987,10 @@ const Kanban = () => {
   const [valueTicket, setValueTicket] = useState({ id: null, name: "" });
   const [valueInput, setValueInput] = useState("");
   const [savingValue, setSavingValue] = useState(false);
+  // Lançar o valor NÃO fecha a venda por padrão: muita loja anota o valor
+  // orçado antes de fechar, e só a coluna de fechamento conta como venda.
+  const [valueMoverFechamento, setValueMoverFechamento] = useState(false);
+  const [valueTinhaValor, setValueTinhaValor] = useState(false);
 
   // meta por coluna (total R$ e contagem) para o header
   const laneMetaRef = useRef({});
@@ -1025,6 +1030,7 @@ const Kanban = () => {
     try {
       const { data } = await api.put(`/kanban/tickets/${valueTicket.id}/value`, {
         value: Number(String(valueInput).replace(",", ".")) || 0,
+        moverParaFechamento: valueMoverFechamento,
       });
       setValueOpen(false);
       // O backend move o card para a coluna de fechamento quando o valor é
@@ -1718,6 +1724,8 @@ const Kanban = () => {
                 setValueInput(
                   Number(ticket.value) > 0 ? String(ticket.value) : ""
                 );
+                setValueTinhaValor(Number(ticket.value) > 0);
+                setValueMoverFechamento(false);
                 setValueOpen(true);
               }}
             >
@@ -2949,6 +2957,23 @@ const Kanban = () => {
             autoFocus
             placeholder="0,00"
           />
+          {/* Só no primeiro lançamento: corrigir um valor nunca move o card. */}
+          {!valueTinhaValor && (
+            <FormControlLabel
+              control={
+                <Checkbox
+                  color="primary"
+                  checked={valueMoverFechamento}
+                  onChange={(e) => setValueMoverFechamento(e.target.checked)}
+                />
+              }
+              label="Venda fechada: mover o card para a coluna de fechamento"
+            />
+          )}
+          <Typography variant="caption" color="textSecondary" component="div">
+            Só conta como venda (relatórios, metas e comissão) quando o card
+            está na coluna de fechamento.
+          </Typography>
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setValueOpen(false)} color="secondary">
