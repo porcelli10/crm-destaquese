@@ -6496,6 +6496,13 @@ fechamento**, escolhida por empresa no botão de configurações do pipeline
   `PUT /kanban/tickets/:ticketId/value`. A resposta traz `movedToColumn` para
   a tela avisar; sem o aviso o card sumiria da coluna que o usuário está
   olhando, sem explicação.
+- **Desde 2026-09-29 mover é ESCOLHA de quem lança** (caixa "Venda fechada",
+  nasce desmarcada, no "+ Valor" do card e nos detalhes). Muitas lojas anotam o
+  valor orçado antes de fechar, e o card indo sozinho para "Fechado" contava
+  como venda (relatório, metas, comissão, Purchase) um negócio que não
+  aconteceu. `moverParaFechamento: false` no `PUT .../value` não move; ausente
+  move, para aba com bundle antigo não mudar de comportamento. A contagem de
+  venda sempre foi valor > 0 **e** card na coluna de fechamento.
 - **O gatilho é a transição de "sem valor" para "com valor"**, não qualquer
   gravação. Um card que a equipe moveu para outra coluna depois do fechamento
   (pós-venda, garantia) voltaria para "Fechado" a cada correção de digitação.
