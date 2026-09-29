@@ -73,6 +73,15 @@ class VoipIntegration extends Model<VoipIntegration> {
   @Column(DataType.STRING)
   serverUrl: string | null;
 
+  /**
+   * `softphone` (o PC disca pelo MicroSIP, via link `sip:`) ou `api` (o
+   * click2call do provedor) — ver a migration `20260929220000`.
+   */
+  @Default("softphone")
+  @AllowNull(false)
+  @Column(DataType.STRING)
+  dialMode: string;
+
   @Column(DataType.TEXT)
   lastError: string | null;
 

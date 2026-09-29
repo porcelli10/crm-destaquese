@@ -27,9 +27,20 @@ export interface VoipParaTela {
   callbackAtivo: boolean;
   deviceId: string | null;
   serverUrl: string | null;
+  dialMode: ModoDeDiscagem;
   /** Só para admin: o token está DENTRO dele. */
   webhookUrl: string | null;
 }
+
+export type ModoDeDiscagem = "softphone" | "api";
+const MODOS: ModoDeDiscagem[] = ["softphone", "api"];
+
+/**
+ * Quem disca: o softphone do PC (link `sip:`) ou o click2call do provedor.
+ * Valor desconhecido vale `softphone` — é o que funciona sem o provedor.
+ */
+export const modoDe = (integracao: { dialMode?: string | null }): ModoDeDiscagem =>
+  integracao.dialMode === "api" ? "api" : "softphone";
 
 /**
  * O endereço público que recebe o status. Sem `BACKEND_URL` devolve nulo,
@@ -58,6 +69,7 @@ export const paraTela = (
     callbackAtivo: Boolean(integracao.callbackCode),
     deviceId: integracao.deviceId,
     serverUrl: integracao.serverUrl,
+    dialMode: modoDe(integracao),
     webhookUrl: comSegredos ? urlDoWebhook(integracao) : null
   };
 };
@@ -137,9 +149,11 @@ export const salvar = async ({
   record,
   active,
   deviceId,
-  serverUrl
+  serverUrl,
+  dialMode
 }: {
   companyId: number;
+  dialMode?: string;
   deviceId?: string;
   serverUrl?: string;
   provider?: string;
@@ -167,6 +181,12 @@ export const salvar = async ({
   const servidor =
     serverUrl === undefined ? existente?.serverUrl ?? null : String(serverUrl).trim() || null;
 
+  if (dialMode !== undefined && !MODOS.includes(dialMode as ModoDeDiscagem)) {
+    throw new AppError("Modo de discagem inválido.", 400);
+  }
+  const modo =
+    (dialMode as ModoDeDiscagem) ?? (existente ? modoDe(existente) : "softphone");
+
   if (existente) {
     const trocouConta = id !== existente.clientId || nome !== existente.provider;
     await existente.update({
@@ -178,6 +198,7 @@ export const salvar = async ({
       active: active === undefined ? existente.active : active,
       deviceId: linha,
       serverUrl: servidor,
+      dialMode: modo,
       // Outra conta não tem o nosso endereço de status cadastrado.
       callbackCode: trocouConta ? null : existente.callbackCode,
       lastError: null,
@@ -193,6 +214,7 @@ export const salvar = async ({
       active: active === undefined ? true : active,
       deviceId: linha,
       serverUrl: servidor,
+      dialMode: modo,
       webhookToken: crypto.randomBytes(16).toString("hex")
     } as any);
     logger.info(`[voip] empresa ${companyId} conectou a conta ${nome}`);
@@ -231,11 +253,11 @@ export const remover = async (companyId: number): Promise<void> => {
 export const situacaoParaUsuario = async (
   companyId: number,
   userId: number
-): Promise<{ ativo: boolean; temCelular: boolean }> => {
+): Promise<{ ativo: boolean; temCelular: boolean; modo: ModoDeDiscagem }> => {
   const [integracao, usuario] = await Promise.all([
     VoipIntegration.findOne({
       where: { companyId },
-      attributes: ["id", "active", "provider"]
+      attributes: ["id", "active", "provider", "dialMode"]
     }),
     User.findOne({
       where: { id: userId, companyId },
@@ -245,6 +267,7 @@ export const situacaoParaUsuario = async (
 
   return {
     ativo: Boolean(integracao?.active && provedor(integracao.provider)),
-    temCelular: Boolean(usuario?.voipPhone)
+    temCelular: Boolean(usuario?.voipPhone),
+    modo: integracao ? modoDe(integracao) : "softphone"
   };
 };

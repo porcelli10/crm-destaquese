@@ -99,6 +99,7 @@ const VoipIntegrationCard = () => {
   const [clientSecret, setClientSecret] = useState("");
   const [deviceId, setDeviceId] = useState("");
   const [serverUrl, setServerUrl] = useState("");
+  const [dialMode, setDialMode] = useState("softphone");
   const [record, setRecord] = useState(true);
   const [active, setActive] = useState(true);
 
@@ -109,6 +110,7 @@ const VoipIntegrationCard = () => {
       setClientId(dados.clientId || "");
       setDeviceId(dados.deviceId || "");
       setServerUrl(dados.serverUrl || "");
+      setDialMode(dados.dialMode || "softphone");
       setRecord(dados.record);
       setActive(dados.active);
     } else if (lista.length) {
@@ -153,6 +155,7 @@ const VoipIntegrationCard = () => {
         clientSecret: clientSecret || undefined,
         deviceId,
         serverUrl,
+        dialMode,
         record,
         active,
       });
@@ -252,6 +255,23 @@ const VoipIntegrationCard = () => {
                   ))}
                 </TextField>
               )}
+              <TextField
+                select
+                fullWidth
+                size="small"
+                variant="outlined"
+                label="Como ligar"
+                value={dialMode}
+                onChange={(e) => setDialMode(e.target.value)}
+                helperText={
+                  dialMode === "softphone"
+                    ? "O botão abre o MicroSIP do computador já discando. O MicroSIP precisa estar instalado e aberto em cada PC."
+                    : "O provedor toca primeiro o ramal ou celular do atendente (cadastrado em Usuários) e depois chama o cliente."
+                }
+              >
+                <MenuItem value="softphone">Pelo computador (MicroSIP)</MenuItem>
+                <MenuItem value="api">Pelo provedor (toca o ramal/celular primeiro)</MenuItem>
+              </TextField>
               <TextField
                 fullWidth
                 size="small"

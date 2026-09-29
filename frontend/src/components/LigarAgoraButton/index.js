@@ -21,7 +21,7 @@ import useTelefonia, { ligarPeloCrm } from "../../hooks/useTelefonia";
  * reconstruir o quadro.
  */
 const LigarAgoraButton = ({ ticketId, variante = "botao", className, onDone }) => {
-  const { ativo } = useTelefonia();
+  const { ativo, modo } = useTelefonia();
   const [ligando, setLigando] = useState(false);
 
   if (!ativo || !ticketId) return null;
@@ -38,7 +38,13 @@ const LigarAgoraButton = ({ ticketId, variante = "botao", className, onDone }) =
 
   if (variante === "icone") {
     return (
-      <Tooltip title="Ligar agora (toca primeiro o seu ramal ou celular)">
+      <Tooltip
+        title={
+          modo === "api"
+            ? "Ligar agora (toca primeiro o seu ramal ou celular)"
+            : "Ligar agora (disca pelo MicroSIP do computador)"
+        }
+      >
         <button
           type="button"
           className={className}

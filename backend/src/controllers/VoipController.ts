@@ -30,7 +30,8 @@ export const mostrar = async (req: Request, res: Response): Promise<Response> =>
 
 export const salvar = async (req: Request, res: Response): Promise<Response> => {
   exigirAdmin(req);
-  const { provider, clientId, clientSecret, record, active, deviceId, serverUrl } = req.body;
+  const { provider, clientId, clientSecret, record, active, deviceId, serverUrl, dialMode } =
+    req.body;
   return res.json(
     await VoipIntegrationService.salvar({
       companyId: req.user.companyId,
@@ -39,6 +40,7 @@ export const salvar = async (req: Request, res: Response): Promise<Response> => 
       clientSecret,
       deviceId,
       serverUrl,
+      dialMode,
       record: record === undefined ? undefined : record === true || record === "true",
       active: active === undefined ? undefined : active === true || active === "true"
     })

@@ -13948,6 +13948,24 @@ Provedor novo = um objeto a mais no catálogo.
    destino do cliente pega a certa, mas vale olhar;
 4. o `content-type` do download da gravação.
 
+### Dois modos de ligar: `softphone` (padrão) e `api` (2026-09-29)
+
+`VoipIntegrations.dialMode`, escolhido em **TELEFONIA › Como ligar**:
+
+- **`softphone`** — o CRM cria a `Call`, registra o `call_placed` e devolve
+  `discar` (0 + DDD + número); o navegador abre `sip:<numero>` e o **MicroSIP**
+  do PC disca pela linha da loja. Ramal/celular no usuário NÃO é exigido. O
+  resultado vem igual: o `voipMonitor` acha a ligação no CDR pelo destino e
+  horário. O PC precisa ter o MicroSIP como programa dos links `sip:`/`tel:`
+  (o instalador silencioso do winget NÃO registra — foi feito à mão em
+  `HKCU\Software\Classes\sip`).
+- **`api`** — o click2call do provedor. **Na Digital Vox ele responde
+  `{"error":0,"reason":"OK"}` e não origina nada**: nenhum INVITE chega ao
+  ramal registrado e o CDR fica vazio (testado 29/09 com device_id 54121). Em
+  aberto com o Italo: device_id certo / click2call habilitado / formato do `src`.
+  E o caminho é `/api/click2call/TOKEN/KEY` — o `/click2call/update/` do PDF
+  dá 401 AUTH_INVALID com credencial válida.
+
 ### A conta da Destaque-se na Digital Vox, e as quatro credenciais que não se misturam
 
 Ativada em 2026-09-29 (Italo, Digital Vox). A mensagem de ativação traz

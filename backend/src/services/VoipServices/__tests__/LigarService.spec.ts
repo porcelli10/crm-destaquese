@@ -26,7 +26,8 @@ jest.mock("../../../models/VoipIntegration", () => ({
   default: { findOne: jest.fn() }
 }));
 jest.mock("../VoipIntegrationService", () => ({
-  credencialDe: jest.fn(() => ({ clientId: "id", clientSecret: "s" }))
+  credencialDe: jest.fn(() => ({ clientId: "id", clientSecret: "s" })),
+  modoDe: (i: any) => (i.dialMode === "api" ? "api" : "softphone")
 }));
 jest.mock("../provedorDeVoz", () => ({ provedor: jest.fn() }));
 jest.mock("../emitirLigacao", () => ({ emitirLigacao: jest.fn() }));
@@ -55,7 +56,8 @@ beforeEach(() => {
   mock(VoipIntegration.findOne).mockResolvedValue({
     active: true,
     record: true,
-    provider: "teste"
+    provider: "teste",
+    dialMode: "api"
   });
   mock(User.findOne).mockResolvedValue({ id: 7, name: "Ana", voipPhone: "5511912345678" });
   mock(Ticket.findOne).mockResolvedValue({
@@ -140,5 +142,38 @@ describe("LigarService", () => {
       failureReason: "Saldo insuficiente"
     });
     expect(RegistrarEventoDoTicketService).not.toHaveBeenCalled();
+  });
+
+  describe("modo softphone (o PC disca pelo MicroSIP)", () => {
+    beforeEach(() => {
+      mock(VoipIntegration.findOne).mockResolvedValue({
+        active: true,
+        record: true,
+        provider: "teste",
+        dialMode: "softphone"
+      });
+    });
+
+    it("não chama o provedor e devolve o número no formato de discagem", async () => {
+      const r = await chamar();
+
+      expect(ligar).not.toHaveBeenCalled();
+      expect(r).toEqual({ ok: true, callId: 100, discar: "011915656962" });
+      expect(linha.update).toHaveBeenCalledWith({ status: "chamando" });
+      expect(RegistrarEventoDoTicketService).toHaveBeenCalledWith(
+        expect.objectContaining({ type: "call_placed", userId: 7, ticketId: 42 })
+      );
+    });
+
+    it("liga mesmo sem ramal/celular cadastrado no usuário", async () => {
+      mock(User.findOne).mockResolvedValue({ id: 7, name: "Ana", voipPhone: null });
+
+      const r = await chamar();
+
+      expect(r.ok).toBe(true);
+      expect(Call.create).toHaveBeenCalledWith(
+        expect.objectContaining({ origin: "softphone", destination: "5511915656962" })
+      );
+    });
   });
 });

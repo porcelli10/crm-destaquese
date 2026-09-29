@@ -6,9 +6,9 @@ import User from "../../models/User";
 import Call from "../../models/Call";
 import VoipIntegration from "../../models/VoipIntegration";
 import { ehNumeroDiscavel } from "../../helpers/avisoDeLigacao";
-import { numeroParaDiscagem } from "../../helpers/ligacaoPeloCrm";
+import { numeroParaDiscagem, paraDiscagemNacional } from "../../helpers/ligacaoPeloCrm";
 import RegistrarEventoDoTicketService from "../TicketEventServices/RegistrarEventoDoTicketService";
-import { credencialDe } from "./VoipIntegrationService";
+import { credencialDe, modoDe } from "./VoipIntegrationService";
 import { provedor } from "./provedorDeVoz";
 import { emitirLigacao } from "./emitirLigacao";
 import { logger } from "../../utils/logger";
@@ -30,6 +30,11 @@ export interface ResultadoDaLigacao {
   motivo?: MotivoDaLigacao;
   detalhe?: string;
   callId?: number;
+  /**
+   * Modo `softphone`: o número que o navegador entrega ao MicroSIP pelo link
+   * `sip:` — no formato de discagem da linha (0 + DDD + número).
+   */
+  discar?: string;
 }
 
 /**
@@ -74,7 +79,12 @@ const LigarService = async ({
     where: { id: userId, companyId },
     attributes: ["id", "name", "voipPhone"]
   });
-  if (!usuario?.voipPhone) return { ok: false, motivo: "sem_celular" };
+  if (!usuario) return { ok: false, motivo: "sem_celular" };
+
+  // No softphone quem disca é o PC do atendente: ramal/celular cadastrado não
+  // é exigido. No click2call é ele que toca primeiro.
+  const modo = modoDe(integracao);
+  if (modo === "api" && !usuario.voipPhone) return { ok: false, motivo: "sem_celular" };
 
   const ticket = await Ticket.findOne({
     where: { id: ticketId, companyId },
@@ -88,7 +98,7 @@ const LigarService = async ({
     return { ok: false, motivo: "numero_invalido" };
   }
 
-  const origem = usuario.voipPhone;
+  const origem = usuario.voipPhone || "softphone";
   const destino = numeroParaDiscagem(ticket.contact.number);
 
   // `voipPhone` é ramal ou celular ("aceitar os dois", 2026-09-29) — o
@@ -116,22 +126,28 @@ const LigarService = async ({
     status: "iniciando"
   } as any);
 
-  try {
-    const { externalId } = await p.ligar(cred, {
-      origem,
-      destino,
-      gravar: integracao.record
-    });
-    await ligacao.update({ externalId, status: "chamando" } as any);
-  } catch (err: any) {
-    const detalhe = err?.message || String(err);
-    await ligacao.update({ status: "falhou", failureReason: detalhe } as any);
-    // O número não vai para o log: é dado pessoal, e o ticket identifica.
-    logger.warn(
-      `[voip] empresa ${companyId} — ticket ${ticket.id}: o provedor recusou a ligação: ${detalhe}`
-    );
-    emitirLigacao(ligacao);
-    return { ok: false, motivo: "recusado_pelo_provedor", detalhe, callId: ligacao.id };
+  if (modo === "softphone") {
+    // Nada a pedir ao provedor: a ligação sai do MicroSIP e aparece no
+    // relatório (CDR), onde o job a acha pelo destino e pelo horário.
+    await ligacao.update({ status: "chamando" } as any);
+  } else {
+    try {
+      const { externalId } = await p.ligar(cred, {
+        origem,
+        destino,
+        gravar: integracao.record
+      });
+      await ligacao.update({ externalId, status: "chamando" } as any);
+    } catch (err: any) {
+      const detalhe = err?.message || String(err);
+      await ligacao.update({ status: "falhou", failureReason: detalhe } as any);
+      // O número não vai para o log: é dado pessoal, e o ticket identifica.
+      logger.warn(
+        `[voip] empresa ${companyId} — ticket ${ticket.id}: o provedor recusou a ligação: ${detalhe}`
+      );
+      emitirLigacao(ligacao);
+      return { ok: false, motivo: "recusado_pelo_provedor", detalhe, callId: ligacao.id };
+    }
   }
 
   // Só o que o provedor aceitou vira evento — é dele que o relatório de
@@ -147,7 +163,9 @@ const LigarService = async ({
   emitirLigacao(ligacao);
   logger.info(`[voip] empresa ${companyId} — ligação ${ligacao.id} (ticket ${ticket.id}) iniciada`);
 
-  return { ok: true, callId: ligacao.id };
+  return modo === "softphone"
+    ? { ok: true, callId: ligacao.id, discar: paraDiscagemNacional(destino) }
+    : { ok: true, callId: ligacao.id };
 };
 
 export default LigarService;
