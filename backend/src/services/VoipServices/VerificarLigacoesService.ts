@@ -86,6 +86,22 @@ const VerificarLigacoesService = async (
   });
   const porEmpresa = new Map(integracoes.map(i => [i.companyId, i]));
 
+  // Os registros do provedor que já têm dono, por empresa: um registro é de
+  // uma ligação só (ver `LigacaoParaConsulta.ocupados`).
+  const comRegistro = await Call.findAll({
+    where: {
+      companyId: { [Op.in]: empresas },
+      externalId: { [Op.ne]: null },
+      createdAt: { [Op.gte]: new Date(agora.getTime() - 4 * 60 * 60 * 1000) }
+    },
+    attributes: ["id", "companyId", "externalId"]
+  });
+  const ocupadosPorEmpresa = new Map<number, Set<string>>();
+  for (const c of comRegistro) {
+    if (!ocupadosPorEmpresa.has(c.companyId)) ocupadosPorEmpresa.set(c.companyId, new Set());
+    ocupadosPorEmpresa.get(c.companyId)!.add(String(c.externalId));
+  }
+
   for (const ligacao of pendentes) {
     const integracao = porEmpresa.get(ligacao.companyId);
     const p = provedor(integracao?.provider);
@@ -96,14 +112,26 @@ const VerificarLigacoesService = async (
 
     resumo.consultadas += 1;
     try {
-      const r = await p.resultado(cred, ligacao);
+      if (!ocupadosPorEmpresa.has(ligacao.companyId)) {
+        ocupadosPorEmpresa.set(ligacao.companyId, new Set());
+      }
+      const ocupados = ocupadosPorEmpresa.get(ligacao.companyId)!;
+      const r = await p.resultado(cred, {
+        origin: ligacao.origin,
+        destination: ligacao.destination,
+        createdAt: ligacao.createdAt,
+        externalId: ligacao.externalId,
+        ocupados
+      });
 
       if (r) {
+        if (r.registro) ocupados.add(r.registro);
         await aplicarAviso(ligacao, {
           fase: "fim",
           atendida: r.atendida,
           durationSec: r.durationSec,
-          cost: r.cost
+          cost: r.cost,
+          externalId: r.registro || undefined
         });
         resumo.encerradas += 1;
         if (r.atendida && integracao.record) await buscarGravacao(ligacao);

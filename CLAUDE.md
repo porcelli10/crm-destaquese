@@ -13970,6 +13970,14 @@ Provedor novo = um objeto a mais no catálogo.
 COBRADO, mínimo 30 s — ligação de 3 s sai "30". A duração real do card sai do
 `size` da lista de gravações (MP3 8 kbps: 1 KB ≈ 1 s), em `acharGravacao`.
 
+**Atendida = conversa ≥ 10 s** (`MINIMO_ATENDIDA_S`). Cliente que não atende
+cai na caixa postal/mensagem da operadora: o registro EXISTE no CDR (30 s
+cobrados) e há gravação de 2–8 s — sem o piso, virava "atendida" (29/09: 8
+falsas, 1 real de 78 s). **Um registro é de UMA ligação**: a chave
+`calldate|destino` vai para `Calls.externalId`, e o monitor passa os já
+ocupados (`ocupados`) — quatro cliques para o mesmo número tinham ficado os
+quatro com a única ligação que saiu. Janela: 30 s antes a 2 min depois do clique.
+
 ### A conta da Destaque-se na Digital Vox, e as quatro credenciais que não se misturam
 
 Ativada em 2026-09-29 (Italo, Digital Vox). A mensagem de ativação traz

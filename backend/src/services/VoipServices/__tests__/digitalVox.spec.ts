@@ -114,51 +114,59 @@ describe("acharRegistro", () => {
 });
 
 describe("digitalVox.resultado", () => {
-  it("duração real > 0 é atendida, com duração e preço", async () => {
-    mock(axios.get).mockResolvedValue({
-      data: {
-        error: 0,
-        reason: "OK",
-        data: [
-          {
-            destination: "5521985699899",
-            calldate: "2026-09-29 14:03:12",
-            real_duration: "95",
-            total_price: "0,30000"
-          }
-        ]
-      }
+  const cdr = (extra: any = {}) => ({
+    calldate: "2026-09-29 19:40:27",
+    source: "54121",
+    destination: "5511989883084",
+    duration: "78",
+    total_price: "0,00000",
+    ...extra
+  });
+  const responder = (cdrs: any[], gravacoes: any[]) =>
+    mock(axios.get).mockImplementation(async (url: string) => ({
+      data: { error: 0, reason: "OK", data: /\/recording\//.test(url) ? gravacoes : cdrs }
+    }));
+  const consultar = (extra: any = {}) =>
+    digitalVox.resultado!(cred, {
+      origin: "softphone",
+      destination: "5511989883084",
+      createdAt: new Date("2026-09-29T22:40:20Z"),
+      ...extra
     });
-    const r = await digitalVox.resultado!(cred, {
-      origin: "1001",
-      destination: "5521985699899",
-      createdAt: new Date("2026-09-29T17:03:00Z")
+
+  it("a atendida de verdade (78 s): duração real da gravação e a chave do registro", async () => {
+    responder([cdr()], [{ ...cdr(), record_id: 85833, size: "76,99 Kb" }]);
+    expect(await consultar()).toEqual({
+      atendida: true,
+      durationSec: 79,
+      cost: 0,
+      registro: "2026-09-29 19:40:27|5511989883084"
     });
-    expect(r).toEqual({ atendida: true, durationSec: 95, cost: 0.3 });
   });
 
-  it("o CDR real só traz `duration` (sem real_duration) e ainda assim é atendida", async () => {
-    mock(axios.get).mockResolvedValue({
-      data: {
-        error: 0,
-        reason: "OK",
-        data: [
-          {
-            calldate: "2026-09-29 19:16:21",
-            source: "54121",
-            destination: "5517996633794",
-            duration: "30",
-            total_price: "0,00000"
-          }
-        ]
-      }
+  it("caixa postal: o CDR cobra 30 s, a gravação tem 3 s — NÃO atendida", async () => {
+    responder([cdr({ duration: "30" })], [{ ...cdr({ duration: 30 }), size: "2,60 Kb" }]);
+    const r = await consultar();
+    expect(r).toMatchObject({ atendida: false, durationSec: 3 });
+  });
+
+  it("sem gravação ainda e CDR de 30 s: espera (null) nos primeiros minutos", async () => {
+    responder([cdr({ duration: "30" })], []);
+    expect(await consultar({ createdAt: new Date(Date.now() - 60 * 1000), destination: "5511989883084" }))
+      .toBeNull();
+  });
+
+  it("um registro é de UMA ligação: o já ocupado não é reaproveitado", async () => {
+    responder([cdr()], [{ ...cdr(), size: "76,99 Kb" }]);
+    const r = await consultar({
+      ocupados: new Set(["2026-09-29 19:40:27|5511989883084"])
     });
-    const r = await digitalVox.resultado!(cred, {
-      origin: "softphone",
-      destination: "5517996633794",
-      createdAt: new Date("2026-09-29T22:16:21Z")
-    });
-    expect(r).toEqual({ atendida: true, durationSec: 30, cost: 0 });
+    expect(r).toBeNull();
+  });
+
+  it("registro 2 min depois do clique é de outra ligação", async () => {
+    responder([cdr()], [{ ...cdr(), size: "76,99 Kb" }]);
+    expect(await consultar({ createdAt: new Date("2026-09-29T22:37:00Z") })).toBeNull();
   });
 });
 

@@ -59,6 +59,12 @@ export interface LigacaoParaConsulta {
   destination: string;
   createdAt: Date;
   externalId?: string | null;
+  /**
+   * Registros do provedor já ligados a OUTRAS ligações — um registro é de um
+   * clique só. Sem isto, quatro cliques para o mesmo número em dois minutos
+   * ficavam os quatro com a única ligação que saiu (2026-09-29).
+   */
+  ocupados?: Set<string>;
 }
 
 /** O que a consulta ao provedor diz sobre uma ligação que já terminou. */
@@ -66,6 +72,8 @@ export interface ResultadoNoProvedor {
   atendida: boolean;
   durationSec: number | null;
   cost: number | null;
+  /** A chave do registro no provedor, guardada em `Calls.externalId`. */
+  registro?: string | null;
 }
 
 export interface ProvedorDeVoz {

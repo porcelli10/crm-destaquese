@@ -37,8 +37,26 @@ import type {
 export const SERVIDOR_PADRAO = "https://sip1.digitalvoxtelecom.com.br";
 const TIMEOUT = 20000;
 
-/** A janela ao redor do clique em que o registro da ligação é procurado. */
-const ANTES_MS = 2 * 60 * 1000;
+/**
+ * A janela ao redor do clique em que o registro da ligação é procurado: o
+ * relógio do provedor pode estar um pouco atrás, e depois do clique o
+ * softphone disca na hora — o click2call toca o atendente antes, por isso
+ * sobra folga.
+ */
+const ANTES_MS = 30 * 1000;
+const DEPOIS_MS = 2 * 60 * 1000;
+
+/**
+ * Conversa de verdade dura isto ou mais. Abaixo é caixa postal/mensagem da
+ * operadora, ou desligou antes de alguém falar — a operadora "atende", o
+ * registro existe, mas o cliente não atendeu. Medido em 2026-09-29: as não
+ * atendidas gravaram 2–8 s; a atendida, 78 s.
+ */
+export const MINIMO_ATENDIDA_S = 10;
+
+/** A identidade do registro — o CDR não tem id; hora + destino é única. */
+export const chaveDoRegistro = (r: any): string =>
+  `${String(r?.calldate || "")}|${String(r?.destination || "").replace(/\D/g, "")}`;
 
 export const servidorDe = (cred: CredencialDeVoz): string => {
   const bruto = String(cred.serverUrl || "").trim() || SERVIDOR_PADRAO;
@@ -115,20 +133,28 @@ const listar = async (
 
 /**
  * O registro desta ligação na lista do provedor: mesmo destino (últimos 8
- * dígitos), a partir de 2 minutos antes do clique, o mais perto do clique.
+ * dígitos), de 30 s antes a 2 min depois do clique, o mais perto do clique —
+ * e que não seja de outra ligação (`ocupados`). A ligação que já tem o seu
+ * (`externalId`) só aceita ele.
  */
 export const acharRegistro = (
   registros: any[],
   ligacao: LigacaoParaConsulta
 ): any | null => {
+  if (ligacao.externalId) {
+    return registros.find(r => chaveDoRegistro(r) === ligacao.externalId) || null;
+  }
+
   const desde = ligacao.createdAt.getTime() - ANTES_MS;
+  const ate = ligacao.createdAt.getTime() + DEPOIS_MS;
   let melhor: any = null;
   let distancia = Infinity;
 
   for (const r of registros) {
     if (!mesmoNumero(r?.destination, ligacao.destination)) continue;
+    if (ligacao.ocupados?.has(chaveDoRegistro(r))) continue;
     const quando = instanteDoBrasil(r?.calldate);
-    if (!quando || quando.getTime() < desde) continue;
+    if (!quando || quando.getTime() < desde || quando.getTime() > ate) continue;
     const d = Math.abs(quando.getTime() - ligacao.createdAt.getTime());
     if (d < distancia) {
       melhor = r;
@@ -215,21 +241,35 @@ const digitalVox: ProvedorDeVoz = {
   },
 
   async resultado(cred, ligacao): Promise<ResultadoNoProvedor | null> {
-    const registros = await listar(cred, "cdr", {
+    const janela = {
       de: new Date(ligacao.createdAt.getTime() - ANTES_MS),
       ate: new Date(Date.now() + 60 * 1000)
-    });
+    };
+    const registros = await listar(cred, "cdr", janela);
     const r = acharRegistro(registros, ligacao);
     if (!r) return null;
+    const registro = chaveDoRegistro(r);
 
-    // A conta da Destaque-se devolve só `duration` (segundos, string) — o
-    // `real_duration` da documentação não vem (CDR real, 2026-09-29).
-    const real = numeroDoProvedor(r.real_duration ?? r.duration);
+    // O `duration` do CDR é o COBRADO (mínimo 30 s; a conta não traz o
+    // `real_duration` da documentação). O real sai da gravação do MESMO
+    // registro. Sem gravação ainda, só acima de 30 s o CDR já é o real.
+    const cobrado = numeroDoProvedor(r.real_duration ?? r.duration);
+    const gravacoes = await listar(cred, "recording", janela);
+    const g = gravacoes.find(x => chaveDoRegistro(x) === registro);
+    let real = g ? segundosDaGravacao(g.size) : null;
+    if (real === null && cobrado !== null && cobrado > 30) real = Math.round(cobrado);
+    if (real === null) {
+      // A gravação costuma sair junto do registro; se não sair em 5 min, é
+      // porque ninguém falou.
+      if (Date.now() - ligacao.createdAt.getTime() < 5 * 60 * 1000) return null;
+      real = 0;
+    }
+
     return {
-      // Duração acima de zero é conversa: o cliente atendeu.
-      atendida: Boolean(real && real > 0),
-      durationSec: real === null ? null : Math.round(real),
-      cost: numeroDoProvedor(r.total_price)
+      atendida: real >= MINIMO_ATENDIDA_S,
+      durationSec: real,
+      cost: numeroDoProvedor(r.total_price),
+      registro
     };
   },
 
