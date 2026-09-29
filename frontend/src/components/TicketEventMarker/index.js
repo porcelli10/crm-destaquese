@@ -11,6 +11,9 @@ import DoneAllOutlined from "@material-ui/icons/DoneAllOutlined";
 import ViewColumnOutlined from "@material-ui/icons/ViewColumnOutlined";
 import SmartphoneOutlined from "@material-ui/icons/SmartphoneOutlined";
 import AndroidOutlined from "@material-ui/icons/AndroidOutlined";
+import PhoneForwardedOutlined from "@material-ui/icons/PhoneForwardedOutlined";
+import CallEndOutlined from "@material-ui/icons/CallEndOutlined";
+import DetalheDaLigacao from "./DetalheDaLigacao";
 
 const useStyles = makeStyles((theme) => ({
   // Centralizado e discreto: é o que separa "o que aconteceu com o
@@ -68,6 +71,8 @@ const ICONES = {
   closed: DoneAllOutlined,
   column_changed: ViewColumnOutlined,
   call_requested: PhoneOutlined,
+  call_placed: PhoneForwardedOutlined,
+  call_ended: CallEndOutlined,
 };
 
 /**
@@ -209,6 +214,18 @@ export const frase = (evento) => {
         : [t("Número enviado ao celular para ligar")];
     }
 
+    case "call_placed": {
+      const nome = autor(evento, "userName");
+      return nome
+        ? [n(nome), t(" ligou para o cliente pelo CRM")]
+        : [t("Ligação feita pelo CRM")];
+    }
+
+    case "call_ended":
+      return evento.payload?.atendida
+        ? [t("Ligação encerrada")]
+        : [t("Ligação não atendida")];
+
     default:
       return null;
   }
@@ -250,6 +267,12 @@ const TicketEventMarker = ({ event }) => {
           ) : (
             <React.Fragment key={i}>{parte.t}</React.Fragment>
           )
+        )}
+        {/* Duração e gravação chegam DEPOIS do fim (o extrato da Directcall
+            demora): o marcador pergunta pela ligação, em vez de congelar no
+            payload um "sem gravação" que deixa de ser verdade um minuto depois. */}
+        {event.type === "call_ended" && event.payload?.callId && (
+          <DetalheDaLigacao callId={event.payload.callId} />
         )}
       </span>
       {quando && (

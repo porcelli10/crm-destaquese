@@ -83,7 +83,7 @@ export const vendasDoMesSql = `
  */
 export const atividadesDoMesSql = `
   SELECT e."userId",
-         count(*) FILTER (WHERE e."type" = 'call_requested') AS "calls",
+         count(*) FILTER (WHERE e."type" IN ('call_requested', 'call_placed')) AS "calls",
          count(*) FILTER (
            WHERE e."type" = 'column_changed'
              AND e."payload"->>'toTagId' IN (

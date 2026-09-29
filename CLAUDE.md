@@ -13872,6 +13872,48 @@ tópico devolveu tudo já quebrado em `{action, label, url}`.
 
 ---
 
+## Ligar pelo CRM: Directcall, conta da loja (2026-09-29)
+
+Botão **Ligar agora** no card do Kanban (ícone ao lado do ntfy), nos detalhes
+do card e no menu ⋮ do atendimento. A Directcall toca primeiro o **celular do
+atendente** (`Users.voipPhone`) e, quando ele atende, chama o cliente.
+Decisões do Fabio: **conta da loja** (BYOA, como o SMS), **só o link** da
+gravação (nada copiado para o disco — o disco é o teto da VPS; o link vale 90
+dias na Directcall), **celular do atendente** (nada a instalar).
+
+- Regras puras: `helpers/ligacaoPeloCrm.ts`. API: `VoipServices/directcallApi.ts`
+  (token de 1 h guardado por credencial, form-urlencoded, `status` no corpo
+  conferido — 200 não é sucesso).
+- Conta: `VoipIntegrations` (uma por empresa, `clientSecret` cifrado por
+  `segredoDeIntegracao`), cartão em Configurações › Opções › **TELEFONIA**, só
+  admin. **Salvar já testa** e cadastra o endereço de status
+  (`/voz/add-callback`); sem ele a ligação sai e nada volta.
+- Ligação: `Calls`, uma linha por ligação, criada **antes** de chamar a
+  Directcall (o aviso pode chegar antes do `callerid` ser gravado, e a recusa
+  fica registrada como `falhou`). Duplo clique em 60 s não liga de novo.
+- Status: `POST /public/voip/directcall/:token` (token da empresa na URL; 404
+  no token errado, 500 no erro nosso). Final é terminal, o resto só avança.
+  "Atendida" é a perna do CLIENTE atendida — o atendente atender o próprio
+  celular não conta. Duração, custo e gravação vêm do **extrato**, que demora:
+  tenta em 20 s / 1 min / 3 min, e `GET /calls/:id` tenta de novo sob demanda.
+- Linha do tempo: `call_placed` (só o que a Directcall aceitou) e `call_ended`
+  (com "Ouvir gravação", que busca o link por `GET /calls/:id` — ele não viaja
+  no payload nem no socket). Relatório de vendedores e Metas contam
+  `call_placed` junto do `call_requested` do ntfy.
+- O botão só aparece com a conta conectada; sem celular cadastrado ele
+  aparece e o clique explica o que falta.
+
+**O que ainda não foi provado com uma conta real** (conta de teste da
+Directcall), e é o primeiro lugar a olhar se o status não atualizar:
+1. se o `callerid` da resposta é o mesmo valor do `uuid-origem` do aviso — o
+   recebimento aceita os dois e, se nenhum casar, acha pela origem + destino
+   recentes; o aviso não reconhecido vai para o log (sem os números);
+2. se `origem` aceita celular comum ou exige ramal deles;
+3. o envelope exato do `/extrato/list` (o código procura a lista onde estiver);
+4. se o `gravacao_link` abre sem login.
+
+Fase 2 (não feita): ligações RECEBIDAS abrindo o card do cliente.
+
 ## Webhook de automação: os eventos que pausam e retomam o agente de IA
 
 Configurado em `Settings.automationWebhookUrl` (por empresa). Quem envia é

@@ -50,6 +50,13 @@ class User extends Model<User> {
   @Column(DataType.TEXT)
   acceptGreeting: string | null;
 
+  /**
+   * O celular deste atendente, para ligar pela Directcall: é ele que toca
+   * primeiro, e o cliente só é chamado quando ele atende. Só dígitos, com 55.
+   */
+  @Column(DataType.STRING)
+  voipPhone: string | null;
+
   @Column(DataType.VIRTUAL)
   password: string;
 

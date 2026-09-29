@@ -69,6 +69,8 @@ import SmsOptOut from "../models/SmsOptOut";
 import SmsIntegration from "../models/SmsIntegration";
 import SmsMessage from "../models/SmsMessage";
 import NtfyIntegration from "../models/NtfyIntegration";
+import VoipIntegration from "../models/VoipIntegration";
+import Call from "../models/Call";
 import ApiToken from "../models/ApiToken";
 import TicketDistributionRule from "../models/TicketDistributionRule";
 import SalesGoal from "../models/SalesGoal";
@@ -170,6 +172,8 @@ const models = [
   SmsIntegration,
   SmsMessage,
   NtfyIntegration,
+  VoipIntegration,
+  Call,
   ApiToken,
   TicketDistributionRule,
   SalesGoal,

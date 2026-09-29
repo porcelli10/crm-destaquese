@@ -23,7 +23,11 @@ export type TipoDeEventoDoTicket =
   | "transferred"
   | "column_changed"
   /** Clicou no botão de ligar (o número foi para o celular pelo ntfy). */
-  | "call_requested";
+  | "call_requested"
+  /** Ligou pelo CRM (Directcall): a ligação foi pedida ao provedor. */
+  | "call_placed"
+  /** A ligação feita pelo CRM terminou — atendida ou não, com a duração. */
+  | "call_ended";
 
 /**
  * O que aconteceu com o atendimento, além das mensagens.

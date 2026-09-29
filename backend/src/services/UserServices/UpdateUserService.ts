@@ -10,6 +10,7 @@ import {
   saudacaoAceitavel,
   saudacaoValida
 } from "../../helpers/saudacaoAoAceitar";
+import { celularDoAtendente } from "../../helpers/ligacaoPeloCrm";
 
 interface UserData {
   email?: string;
@@ -24,6 +25,8 @@ interface UserData {
   commissionRate?: number | string | null;
   /** saudação própria ao aceitar; vazio/nulo = usa o texto padrão da empresa */
   acceptGreeting?: string | null;
+  /** celular para ligar pela Directcall; vazio = sem celular */
+  voipPhone?: string | null;
 }
 
 interface Request {
@@ -41,6 +44,7 @@ interface Response {
   profilePicUrl?: string | null;
   commissionRate?: number | null;
   acceptGreeting?: string | null;
+  voipPhone?: string | null;
 }
 
 const UpdateUserService = async ({
@@ -80,7 +84,8 @@ const UpdateUserService = async ({
     whatsappId,
     allTicket,
     commissionRate,
-    acceptGreeting
+    acceptGreeting,
+    voipPhone
   } = userData;
 
   try {
@@ -107,6 +112,17 @@ const UpdateUserService = async ({
     );
   }
 
+  // Celular inválido é recusado com o motivo: um número errado aqui faria a
+  // Directcall chamar outra pessoa toda vez que este atendente clicasse em
+  // Ligar. `undefined` não mexe no gravado (Perfil e foto salvam por aqui).
+  const celular = celularDoAtendente(voipPhone);
+  if (celular === false) {
+    throw new AppError(
+      "Celular para ligações inválido. Informe com DDD, por exemplo (11) 91234-5678.",
+      400
+    );
+  }
+
   await user.update({
     email,
     password,
@@ -119,7 +135,8 @@ const UpdateUserService = async ({
       : { commissionRate: percentualValido(commissionRate) }),
     ...(acceptGreeting === undefined
       ? {}
-      : { acceptGreeting: saudacaoValida(acceptGreeting) })
+      : { acceptGreeting: saudacaoValida(acceptGreeting) }),
+    ...(celular === undefined ? {} : { voipPhone: celular })
   });
 
   await user.$set("queues", queueIds);
@@ -141,7 +158,8 @@ const UpdateUserService = async ({
     // foto sumir da tabela de quem estivesse com ela aberta.
     profilePicUrl: user.profilePicUrl,
     commissionRate: user.commissionRate,
-    acceptGreeting: user.acceptGreeting
+    acceptGreeting: user.acceptGreeting,
+    voipPhone: user.voipPhone
   };
 
   return serializedUser;

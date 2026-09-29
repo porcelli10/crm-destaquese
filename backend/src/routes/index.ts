@@ -72,6 +72,7 @@ import emailIntegrationRoutes from "./emailIntegrationRoutes";
 import chargeApiRoutes from "./chargeApiRoutes";
 import birthdayRoutes from "./birthdayRoutes";
 import ntfyRoutes from "./ntfyRoutes";
+import voipRoutes from "./voipRoutes";
 import apiTokenRoutes from "./apiTokenRoutes";
 import ticketDistributionRoutes from "./ticketDistributionRoutes";
 import salesGoalRoutes from "./salesGoalRoutes";
@@ -192,6 +193,10 @@ routes.use(birthdayRoutes);
 
 // Aviso de ligacao: manda o numero do lead para o celular, pelo ntfy
 routes.use(ntfyRoutes);
+
+// Ligar pelo CRM (Directcall): a conta da loja, o botão e o aviso de status.
+// O aviso é PÚBLICO, protegido pelo token da empresa na URL (ver o arquivo).
+routes.use(voipRoutes);
 routes.use(apiTokenRoutes);
 routes.use(ticketDistributionRoutes);
 routes.use(salesGoalRoutes);

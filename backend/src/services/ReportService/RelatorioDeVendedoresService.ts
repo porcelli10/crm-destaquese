@@ -94,7 +94,7 @@ export const eventosSql = `
                SELECT CAST("closedTagId" AS text) FROM "Pipelines"
                 WHERE "companyId" = :companyId AND "closedTagId" IS NOT NULL)
          ) AS "fechamentos",
-         count(*) FILTER (WHERE e."type" = 'call_requested') AS "ligacoes"
+         count(*) FILTER (WHERE e."type" IN ('call_requested', 'call_placed')) AS "ligacoes"
     FROM "TicketEvents" e
    WHERE e."companyId" = :companyId
      AND e."userId" IS NOT NULL

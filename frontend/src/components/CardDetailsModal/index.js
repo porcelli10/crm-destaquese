@@ -43,6 +43,7 @@ import { CANAIS_DA_VENDA, salvarCanalDaVenda } from "../SaleChannelDialog";
 import TicketNotes from "../TicketNotes";
 import { frase as fraseDoEvento } from "../TicketEventMarker";
 import TicketTasks from "../TicketTasks";
+import LigarAgoraButton from "../LigarAgoraButton";
 
 const CHANNEL_LABEL = {
   iasolution: "iaSolution",
@@ -948,6 +949,7 @@ const CardDetailsModal = ({
             Ligar
           </Button>
         )}
+        <LigarAgoraButton ticketId={t.id || ticket?.id} />
         {/* Conversar sem sair do quadro. "Abrir atendimento" continua ao lado
             para quem precisa da tela cheia — fila, tags, encerramento. */}
         {!!onChat && (

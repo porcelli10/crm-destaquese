@@ -1,3 +1,4 @@
+import LigarAgoraButton from "../../components/LigarAgoraButton";
 import React, {
   useState,
   useEffect,
@@ -2037,6 +2038,13 @@ const Kanban = () => {
                 <PhoneOutlinedIcon fontSize="small" />
               </button>
             </Tooltip>
+            {/* Ligar DE VERDADE, pela conta Directcall da loja: só aparece
+                quando a empresa conectou a conta (ver o componente). */}
+            <LigarAgoraButton
+              variante="icone"
+              ticketId={ticket.id}
+              className={classes.buttonIcone}
+            />
           </div>
         </div>
           )}

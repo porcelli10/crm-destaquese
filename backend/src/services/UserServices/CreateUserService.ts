@@ -1,4 +1,5 @@
 import * as Yup from "yup";
+import { celularDoAtendente } from "../../helpers/ligacaoPeloCrm";
 
 import AppError from "../../errors/AppError";
 import { percentualAceitavel, percentualValido } from "../../helpers/comissaoDaVenda";
@@ -16,6 +17,8 @@ interface Request {
   whatsappId?: number;
   allTicket?:string;
   commissionRate?: number | string | null;
+  /** celular para ligar pela Directcall; vazio = sem celular */
+  voipPhone?: string | null;
   /**
    * Quem está criando já é super-admin? Decide, junto da empresa, se o novo
    * usuário nasce super — ver `helpers/empresaDaPlataforma`. Ausente vale
@@ -41,10 +44,19 @@ const CreateUserService = async ({
   whatsappId,
   allTicket,
   commissionRate,
+  voipPhone,
   criadoPorSuper = false
 }: Request): Promise<Response> => {
   if (!percentualAceitavel(commissionRate)) {
     throw new AppError("A comissão deve ser um percentual entre 0 e 100.", 400);
+  }
+
+  const celular = celularDoAtendente(voipPhone);
+  if (celular === false) {
+    throw new AppError(
+      "Celular para ligações inválido. Informe com DDD, por exemplo (11) 91234-5678.",
+      400
+    );
   }
 
   /*
@@ -94,7 +106,8 @@ const CreateUserService = async ({
       super: nasceSuperAdmin(companyId, criadoPorSuper),
       whatsappId: whatsappId || null,
 	  allTicket,
-      commissionRate: percentualValido(commissionRate)
+      commissionRate: percentualValido(commissionRate),
+      voipPhone: celular || null
     },
     { include: ["queues", "company"] }
   );

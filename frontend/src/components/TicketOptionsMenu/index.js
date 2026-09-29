@@ -1,4 +1,5 @@
 import React, { useContext, useEffect, useRef, useState } from "react";
+import LigarAgoraButton from "../LigarAgoraButton";
 import { useHistory } from "react-router-dom";
 
 import MenuItem from "@material-ui/core/MenuItem";
@@ -217,6 +218,11 @@ const TicketOptionsMenu = ({ ticket, menuOpen, handleClose, anchorEl }) => {
 				<MenuItem onClick={handleAvisarLigacao} disabled={avisandoLigacao}>
 					Enviar número para o celular
 				</MenuItem>
+				<LigarAgoraButton
+					variante="menu"
+					ticketId={ticket.id}
+					onDone={(ok) => ok && handleClose()}
+				/>
 				<Can
 					role={user.profile}
 					perform="ticket-options:deleteTicket"

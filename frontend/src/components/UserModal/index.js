@@ -113,7 +113,9 @@ const UserModal = ({ open, onClose, userId }) => {
 		// do servidor faria o React reclamar de input sem valor.
 		commissionRate: "",
 		// Idem: "" = usa o texto padrão da empresa.
-		acceptGreeting: ""
+		acceptGreeting: "",
+		// "" = sem celular para ligar pela Directcall.
+		voipPhone: ""
 	};
 
 	const { user: loggedInUser } = useContext(AuthContext);
@@ -135,7 +137,8 @@ const UserModal = ({ open, onClose, userId }) => {
 						...prevState,
 						...data,
 						commissionRate: data.commissionRate === null || data.commissionRate === undefined ? "" : String(data.commissionRate),
-						acceptGreeting: data.acceptGreeting || ""
+						acceptGreeting: data.acceptGreeting || "",
+						voipPhone: data.voipPhone || ""
 					};
 				});
 				const userQueueIds = data.queues?.map(queue => queue.id);
@@ -473,6 +476,20 @@ const UserModal = ({ open, onClose, userId }) => {
 												inputProps={{ maxLength: 500 }}
 												placeholder="{{ms}} {{firstName}}! Meu nome é {{primeiroNomeAtendente}} e vou prosseguir com seu atendimento."
 												helperText="Em branco usa o texto padrão da empresa. Variáveis: {{ms}}, {{firstName}}, {{name}}, {{atendente}}, {{primeiroNomeAtendente}}."
+												className={classes.maxWidth}
+											/>
+											{/* O celular deste atendente para o "Ligar agora" (Directcall):
+											    a Directcall toca ESTE número primeiro e, quando ele atende,
+											    chama o cliente. Em branco, o atendente não liga pelo CRM. */}
+											<Field
+												as={TextField}
+												label="Celular para ligações (Directcall)"
+												name="voipPhone"
+												variant="outlined"
+												margin="dense"
+												fullWidth
+												placeholder="(11) 91234-5678"
+												helperText="Toca primeiro quando este atendente clica em Ligar agora. Com DDD."
 												className={classes.maxWidth}
 											/>
 										</div>

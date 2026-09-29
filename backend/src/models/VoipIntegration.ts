@@ -1,0 +1,81 @@
+import {
+  Table,
+  Column,
+  CreatedAt,
+  UpdatedAt,
+  Model,
+  PrimaryKey,
+  AutoIncrement,
+  ForeignKey,
+  BelongsTo,
+  Default,
+  AllowNull,
+  Unique,
+  DataType
+} from "sequelize-typescript";
+
+import Company from "./Company";
+
+/**
+ * A conta de telefonia (Directcall) da empresa — ver a migration
+ * `20260929180000`. **O `clientSecret` é cifrado e nunca sai por API.**
+ */
+@Table({ tableName: "VoipIntegrations" })
+class VoipIntegration extends Model<VoipIntegration> {
+  @PrimaryKey
+  @AutoIncrement
+  @Column
+  id: number;
+
+  @Unique
+  @ForeignKey(() => Company)
+  @Column
+  companyId: number;
+
+  @BelongsTo(() => Company)
+  company: Company;
+
+  @Default("directcall")
+  @AllowNull(false)
+  @Column(DataType.STRING)
+  provider: string;
+
+  @AllowNull(false)
+  @Column(DataType.STRING)
+  clientId: string;
+
+  @AllowNull(false)
+  @Column(DataType.TEXT)
+  clientSecret: string;
+
+  @Default(true)
+  @AllowNull(false)
+  @Column
+  record: boolean;
+
+  @Default(true)
+  @AllowNull(false)
+  @Column
+  active: boolean;
+
+  @AllowNull(false)
+  @Column(DataType.STRING)
+  webhookToken: string;
+
+  @Column(DataType.STRING)
+  callbackCode: string | null;
+
+  @Column(DataType.TEXT)
+  lastError: string | null;
+
+  @Column(DataType.DATE)
+  lastCheckedAt: Date | null;
+
+  @CreatedAt
+  createdAt: Date;
+
+  @UpdatedAt
+  updatedAt: Date;
+}
+
+export default VoipIntegration;

@@ -16,6 +16,7 @@ import { i18n } from "../../translate/i18n";
 import AutomationWebhooks from "./AutomationWebhooks";
 import DistribuicaoAutomatica from "./DistribuicaoAutomatica";
 import NtfyIntegrationCard from "./NtfyIntegrationCard";
+import VoipIntegrationCard from "./VoipIntegrationCard";
 import { esquecerEscolhaDeAtendente } from "../../hooks/useEscolhaDeAtendente";
 
 //import 'react-toastify/dist/ReactToastify.css';
@@ -848,6 +849,23 @@ export default function Options(props) {
 
         <Grid xs={12} sm={12} md={12} item>
           <NtfyIntegrationCard />
+        </Grid>
+      </Grid>
+
+      {/*-----------------TELEFONIA (Directcall)-----------------*/}
+      <Grid spacing={3} container style={{ marginBottom: 10 }}>
+        <Tabs
+          indicatorColor="primary"
+          textColor="primary"
+          scrollButtons="on"
+          variant="scrollable"
+          className={classes.tab}
+        >
+          <Tab label="TELEFONIA (Directcall)" />
+        </Tabs>
+
+        <Grid xs={12} sm={12} md={12} item>
+          <VoipIntegrationCard />
         </Grid>
       </Grid>
     </>

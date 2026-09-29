@@ -22,6 +22,9 @@ const ShowUserService = async (
       // o campo VAZIO e o "Salvar" apagaria o texto que a pessoa escreveu —
       // o formulário manda o que tem na tela.
       "acceptGreeting",
+      // O celular para ligar pela Directcall — pelo mesmo motivo da saudação:
+      // sem ele aqui, o modal abre vazio e o Salvar apaga o número.
+      "voipPhone",
       "allTicket",
       "profilePicUrl"
     ],
