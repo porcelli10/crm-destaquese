@@ -13948,6 +13948,32 @@ Provedor novo = um objeto a mais no catálogo.
    destino do cliente pega a certa, mas vale olhar;
 4. o `content-type` do download da gravação.
 
+### A conta da Destaque-se na Digital Vox, e as quatro credenciais que não se misturam
+
+Ativada em 2026-09-29 (Italo, Digital Vox). A mensagem de ativação traz
+coisas de natureza diferente, e colar uma no lugar da outra é o erro fácil:
+
+| O que veio | Para que serve | Vai no CRM? |
+|---|---|---|
+| Número **(11) 5205-0575** | a linha que aparece para o cliente e paga | não |
+| Ramal **usuário `54121`** + senha + domínio **`177.11.50.217`** | registrar o app **Vox Phone** (ou MicroSIP) | só o `54121`, em **Usuários › Ramal ou celular** |
+| Painel **sip1.digitalvoxtelecom.com.br** (usuário `Destaque-se`) | relatórios e gravações, e onde se acham a KEY e o device_id | não |
+| **API TOKEN + API KEY** | o CRM falar com a API (`/api/.../TOKEN/KEY`) | sim, no cartão TELEFONIA |
+
+As senhas NÃO ficam neste arquivo — ele vai para o git.
+
+- **O API TOKEN** estava no rodapé do PDF de gravações; **a API KEY não
+  veio** (campo em branco) e sai do painel ou do Italo.
+- **O `device_id` é o ID INTERNO da linha**, um inteiro que aparece no painel
+  (lista de Linhas IP, ou na URL ao editar a linha). Não é o número de
+  telefone e provavelmente não é o usuário do ramal. Errado, ele só aparece no
+  clique: "a linha (device_id) não existe na Digital Vox" — nenhuma ligação
+  sai. O "Testar" NÃO o confere.
+- **O campo Servidor fica EM BRANCO.** No primeiro teste (empresa 1) ele foi
+  preenchido com `177.11.50.217` — o domínio do RAMAL — e a API recusou com
+  `Hostname/IP does not match certificate's altnames`: o certificado HTTPS é
+  do nome `sip1.digitalvoxtelecom.com.br`, não do IP. Em branco vale o padrão.
+
 ## Webhook de automação: os eventos que pausam e retomam o agente de IA
 
 Configurado em `Settings.automationWebhookUrl` (por empresa). Quem envia é
