@@ -65,7 +65,21 @@ interface EtapaRestaurada {
  *
  * Nunca lança: é chamado dentro do aceitar, do devolver e do finalizar.
  */
-const restaurarEtapaAnterior = async ({
+/**
+ * O que acontece com o card se a etiqueta de Suporte sair — SÓ LEITURA.
+ *
+ * - `temOutraEtapa`: o card tem outra coluna além do Suporte; sair dele não o
+ *   deixa vazio e não há o que restaurar.
+ * - `anterior`: a etapa em que ele estava antes de entrar no Suporte, quando
+ *   a linha do tempo diz qual é e ela ainda existe no funil.
+ *
+ * Separado da escrita porque o ACEITE precisa da resposta ANTES de apagar a
+ * etiqueta: sem etapa para onde voltar, ele deixa o card no Suporte (decisão
+ * de 2026-09-30, ver `manterSeFicarSemEtapa`).
+ *
+ * Nunca lança: na dúvida, responde "sem etapa".
+ */
+const acharEtapaAnterior = async ({
   ticketId,
   companyId,
   tags,
@@ -75,17 +89,17 @@ const restaurarEtapaAnterior = async ({
   companyId: number;
   tags: Tag[];
   suporteTagId: number;
-}): Promise<EtapaRestaurada | null> => {
+}): Promise<{ temOutraEtapa: boolean; anterior: Tag | null }> => {
   try {
     const colunas = tags.filter(t => Number(t.kanban) === 1);
     const outras = colunas.filter(c => c.id !== suporteTagId).map(c => c.id);
-    if (!outras.length) return null;
+    if (!outras.length) return { temOutraEtapa: false, anterior: null };
 
-    // Sobrou alguma etapa? Então o card não ficou vazio e nada aqui se aplica.
+    // Sobrou alguma etapa? Então o card não fica vazio e nada aqui se aplica.
     const aindaTem = await TicketTag.findOne({
       where: { ticketId, tagId: outras }
     });
-    if (aindaTem) return null;
+    if (aindaTem) return { temOutraEtapa: true, anterior: null };
 
     // A ENTRADA no Suporte é o evento que carrega de onde o card veio. Olha
     // alguns para trás porque entre ela e agora pode haver outras
@@ -100,11 +114,36 @@ const restaurarEtapaAnterior = async ({
       e => Number(e.payload?.toTagId) === suporteTagId
     );
     const anteriorId = Number(entrada?.payload?.fromTagId);
-    if (!anteriorId || anteriorId === suporteTagId) return null;
+    if (!anteriorId || anteriorId === suporteTagId) {
+      return { temOutraEtapa: false, anterior: null };
+    }
 
     // A etapa precisa continuar existindo como coluna DESTA empresa: coluna
     // apagada ou desmarcada como kanban não volta do passado.
-    const anterior = colunas.find(c => c.id === anteriorId);
+    const anterior = colunas.find(c => c.id === anteriorId) || null;
+    return { temOutraEtapa: false, anterior };
+  } catch (err: any) {
+    logger.warn(
+      `[suporte] nao consegui ler a etapa anterior do ticket ${ticketId}: ${err?.message}`
+    );
+    return { temOutraEtapa: false, anterior: null };
+  }
+};
+
+const restaurarEtapaAnterior = async ({
+  ticketId,
+  companyId,
+  tags,
+  suporteTagId,
+  anterior
+}: {
+  ticketId: number;
+  companyId: number;
+  tags: Tag[];
+  suporteTagId: number;
+  anterior: Tag | null;
+}): Promise<EtapaRestaurada | null> => {
+  try {
     if (!anterior) return null;
 
     await TicketTag.create({ ticketId, tagId: anterior.id } as any);
@@ -187,11 +226,26 @@ const restaurarEtapaAnterior = async ({
  */
 const RemoverEtiquetaDeSuporteService = async ({
   ticketId,
-  companyId
+  companyId,
+  manterSeFicarSemEtapa = false
 }: {
   ticketId: number;
   companyId: number;
-}): Promise<{ removida: boolean; restaurada: EtapaRestaurada | null }> => {
+  /**
+   * Sem etapa para onde voltar, o card FICA no Suporte em vez de cair em
+   * "Em aberto". Usado pelo ACEITE (CRM e celular).
+   *
+   * Decisão do Fabio em 2026-09-30: quem assume não tira o card da etapa em
+   * que ele está — o card mostra a foto de quem assumiu (ou "Assumido no
+   * WA"), e é isso que diz que a fila já tem dono. Devolver e finalizar
+   * continuam tirando.
+   */
+  manterSeFicarSemEtapa?: boolean;
+}): Promise<{
+  removida: boolean;
+  restaurada: EtapaRestaurada | null;
+  mantida?: boolean;
+}> => {
   const tags = await Tag.findAll({ where: { companyId } });
 
   const suporte = tags.find(
@@ -201,6 +255,18 @@ const RemoverEtiquetaDeSuporteService = async ({
   // Empresa sem essa etiqueta não tem a aba Suporte: não há o que fazer.
   if (!suporte) return { removida: false, restaurada: null };
 
+  // Lido ANTES de apagar: o aceite decide por aqui se o card sai do Suporte.
+  const { temOutraEtapa, anterior } = await acharEtapaAnterior({
+    ticketId,
+    companyId,
+    tags,
+    suporteTagId: suporte.id
+  });
+
+  if (manterSeFicarSemEtapa && !temOutraEtapa && !anterior) {
+    return { removida: false, restaurada: null, mantida: true };
+  }
+
   const removidas = await TicketTag.destroy({
     where: { ticketId, tagId: suporte.id }
   });
@@ -209,12 +275,15 @@ const RemoverEtiquetaDeSuporteService = async ({
 
   // ANTES do emit: a tela recebe o card já com a etapa de volta, em vez de
   // mostrar "Em aberto" e se corrigir depois.
-  const restaurada = await restaurarEtapaAnterior({
-    ticketId,
-    companyId,
-    tags,
-    suporteTagId: suporte.id
-  });
+  const restaurada = temOutraEtapa
+    ? null
+    : await restaurarEtapaAnterior({
+        ticketId,
+        companyId,
+        tags,
+        suporteTagId: suporte.id,
+        anterior
+      });
 
   // Só avisa a interface quando algo mudou de verdade — um emit por devolução
   // de ticket que nunca esteve em Suporte é trabalho para todo mundo que

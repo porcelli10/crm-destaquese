@@ -435,6 +435,8 @@ const ListTicketsServiceKanban = async ({
       // ele. Custa zero: é uma coluna do próprio Ticket, não uma consulta a
       // mais em Messages.
       "lastMessageFromMe",
+      // "Assumido no WA" no lugar da foto quando foi pelo aparelho.
+      "acceptedVia",
       "value",
       "saleChannel",
       "isGroup",

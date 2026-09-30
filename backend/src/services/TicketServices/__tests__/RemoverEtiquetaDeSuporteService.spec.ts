@@ -303,4 +303,68 @@ describe("RemoverEtiquetaDeSuporteService", () => {
       expect(EmitTicketUpdate).toHaveBeenCalledWith(TICKET, EMPRESA);
     });
   });
+
+  describe("aceite (manterSeFicarSemEtapa) — 2026-09-30", () => {
+    it("sem etapa para onde voltar, o card FICA no Suporte", async () => {
+      // Caso mais comum: o lead foi de "Em aberto" direto para o Suporte
+      // (fromTagId nulo). Assumir não pode jogá-lo de volta em "Em aberto".
+      mock(Tag.findAll).mockResolvedValue(COLUNAS);
+      mock(TicketEvent.findAll).mockResolvedValue([
+        { payload: { fromTagId: null, toTagId: 65 } }
+      ]);
+
+      const r = await RemoverEtiquetaDeSuporteService({
+        ticketId: TICKET,
+        companyId: EMPRESA,
+        manterSeFicarSemEtapa: true
+      });
+
+      expect(r).toEqual({ removida: false, restaurada: null, mantida: true });
+      expect(TicketTag.destroy).not.toHaveBeenCalled();
+      expect(EmitTicketUpdate).not.toHaveBeenCalled();
+    });
+
+    it("com etapa anterior, sai do Suporte e volta para ela", async () => {
+      mock(Tag.findAll).mockResolvedValue(COLUNAS);
+      mock(TicketEvent.findAll).mockResolvedValue([
+        { payload: { fromTagId: 10, toTagId: 65 } }
+      ]);
+
+      const r = await RemoverEtiquetaDeSuporteService({
+        ticketId: TICKET,
+        companyId: EMPRESA,
+        manterSeFicarSemEtapa: true
+      });
+
+      expect(r.removida).toBe(true);
+      expect(r.restaurada).toEqual({ id: 10, name: "Agendado" });
+    });
+
+    it("com outra etapa além do Suporte, só tira o Suporte", async () => {
+      mock(Tag.findAll).mockResolvedValue(COLUNAS);
+      mock(TicketTag.findOne).mockResolvedValue({ tagId: 88 });
+
+      const r = await RemoverEtiquetaDeSuporteService({
+        ticketId: TICKET,
+        companyId: EMPRESA,
+        manterSeFicarSemEtapa: true
+      });
+
+      expect(r.removida).toBe(true);
+      expect(r.restaurada).toBeNull();
+      expect(TicketTag.create).not.toHaveBeenCalled();
+    });
+
+    it("devolver/finalizar (sem a bandeira) segue tirando mesmo sem etapa", async () => {
+      mock(Tag.findAll).mockResolvedValue(COLUNAS);
+
+      const r = await RemoverEtiquetaDeSuporteService({
+        ticketId: TICKET,
+        companyId: EMPRESA
+      });
+
+      expect(r.removida).toBe(true);
+      expect(TicketTag.destroy).toHaveBeenCalled();
+    });
+  });
 });

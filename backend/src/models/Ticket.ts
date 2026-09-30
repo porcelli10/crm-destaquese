@@ -81,6 +81,14 @@ class Ticket extends Model<Ticket> {
   @Column
   commissionUserId: number | null;
 
+  /**
+   * Por onde o atendimento foi assumido: `phone` (WhatsApp do aparelho — não
+   * se sabe QUEM) ou a origem do aceite no CRM. Nulo quando volta para a fila.
+   * O card do Kanban mostra "Assumido no WA" quando é `phone` sem dono.
+   */
+  @Column
+  acceptedVia: string | null;
+
   /** Como a venda foi feita ("ligacao" | "whatsapp" | "presencial" | "outro"); nulo = não informado. */
   @Column
   saleChannel: string | null;

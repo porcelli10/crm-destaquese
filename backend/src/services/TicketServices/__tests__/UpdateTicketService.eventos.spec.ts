@@ -207,8 +207,11 @@ describe("devolver para a fila (open -> pending)", () => {
    *
    * Isto INVERTE a decisão de 2026-08-18. O teste existe para a inversão ser
    * de propósito da próxima vez que alguém mexer aqui.
+   *
+   * 2026-09-30: no aceite, sem etapa anterior para onde voltar, o card FICA
+   * no Suporte (`manterSeFicarSemEtapa`) — nunca cai em "Em aberto".
    */
-  it("aceitar tira o ticket da coluna de Suporte", async () => {
+  it("aceitar tira o ticket da coluna de Suporte (mantendo se ficaria sem etapa)", async () => {
     const t = ticketComo({ status: "pending", userId: null, user: null });
     mock(ShowTicketService).mockResolvedValue(t);
 
@@ -221,7 +224,8 @@ describe("devolver para a fila (open -> pending)", () => {
 
     expect(mock(RemoverEtiquetaDeSuporteService)).toHaveBeenCalledWith({
       ticketId: 77,
-      companyId: 1
+      companyId: 1,
+      manterSeFicarSemEtapa: true
     });
   });
 

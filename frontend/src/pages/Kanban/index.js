@@ -63,6 +63,8 @@ import KanbanChatDrawer from "../../components/KanbanChatDrawer";
 import SaleChannelDialog from "../../components/SaleChannelDialog";
 import EventOutlinedIcon from "@material-ui/icons/EventOutlined";
 import PersonOutlineOutlinedIcon from "@material-ui/icons/PersonOutlineOutlined";
+import WhatsAppIcon from "@material-ui/icons/WhatsApp";
+import UserAvatar from "../../components/UserAvatar";
 import AccessTimeOutlinedIcon from "@material-ui/icons/AccessTimeOutlined";
 import AnnouncementOutlinedIcon from "@material-ui/icons/AnnouncementOutlined";
 import { origemDoCard } from "../../helpers/origemDoLead";
@@ -1734,15 +1736,42 @@ const Kanban = () => {
             </span>
           </div>
 
-          {cardFields.agent && (ticket.user?.name || ticket.queue?.name) && (
-            <div style={{ display: "flex", alignItems: "center", gap: 4, marginTop: 4 }}>
-              <PersonOutlineOutlinedIcon style={{ fontSize: 15, color: tom.fraco }} />
-              <span>
-                {ticket.user?.name || "Sem responsável"}
-                {ticket.queue?.name ? ` · ${ticket.queue.name}` : ""}
-              </span>
-            </div>
-          )}
+          {/*
+            * Quem assumiu (2026-09-30): a FOTO do atendente (ou as iniciais),
+            * que ele mesmo sobe no Perfil. Assumido pelo WhatsApp do aparelho
+            * o eco não diz quem foi — aí o card diz só isso, "Assumido no WA".
+            * Com dono E assumido pelo aparelho, a foto é do dono e o selo
+            * verde avisa que a resposta saiu do celular (pode não ter sido ele).
+            */}
+          {cardFields.agent && (() => {
+            const peloWa = ticket.acceptedVia === "phone" && ticket.status !== "pending";
+            if (!ticket.user?.name && !peloWa && !ticket.queue?.name) return null;
+            const fila = ticket.queue?.name ? ` · ${ticket.queue.name}` : "";
+            return (
+              <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 4 }}>
+                {ticket.user?.name ? (
+                  <UserAvatar user={ticket.user} size={20} tooltip={`Assumido por ${ticket.user.name}`} />
+                ) : peloWa ? (
+                  <Tooltip title="Assumido pelo WhatsApp do aparelho — não dá para saber quem respondeu">
+                    <span style={{ width: 20, height: 20, borderRadius: "50%", background: "#25D366", display: "inline-flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+                      <WhatsAppIcon style={{ fontSize: 13, color: "#fff" }} />
+                    </span>
+                  </Tooltip>
+                ) : (
+                  <PersonOutlineOutlinedIcon style={{ fontSize: 15, color: tom.fraco }} />
+                )}
+                <span>
+                  {ticket.user?.name || (peloWa ? "Assumido no WA" : "Sem responsável")}
+                  {fila}
+                </span>
+                {ticket.user?.name && peloWa && (
+                  <Tooltip title="Assumido pelo WhatsApp do aparelho">
+                    <WhatsAppIcon style={{ fontSize: 14, color: "#25D366" }} />
+                  </Tooltip>
+                )}
+              </div>
+            );
+          })()}
 
           {cardFields.waitTime && (
             <div style={{ display: "flex", alignItems: "center", gap: 4, marginTop: 4, color: tom.fraco }}>

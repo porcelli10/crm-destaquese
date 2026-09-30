@@ -431,7 +431,16 @@ const UpdateTicketService = async ({
       // atendimento real ficaria fora dos Relatórios e do Dashboard só porque
       // começou como histórico — e o erro cresceria sozinho, um por cliente
       // que voltasse a escrever.
-      importedHistory: false
+      importedHistory: false,
+      // Por onde foi assumido — o card do Kanban mostra a foto de quem assumiu,
+      // ou "Assumido no WA" quando foi pelo aparelho (não se sabe quem).
+      // Voltar para a fila apaga; finalizar mantém, o card fechado segue
+      // mostrando quem atendeu.
+      ...(status === "open" && oldStatus !== "open"
+        ? { acceptedVia: actionOrigin || "crm" }
+        : status === "pending"
+        ? { acceptedVia: null }
+        : {})
     });
 
     await ticket.reload();
@@ -467,7 +476,10 @@ const UpdateTicketService = async ({
       }
 
       /*
-       * Aceitar TIRA o card da coluna "Suporte" do Kanban.
+       * Aceitar TIRA o card da coluna "Suporte" do Kanban — MAS SÓ quando há
+       * etapa para onde ele voltar. Sem ela, o card fica no Suporte (decisão
+       * do Fabio em 2026-09-30: assumir não pode jogar o card em "Em aberto";
+       * a foto de quem assumiu no card é o que mostra que a fila tem dono).
        *
        * A aba Suporte e a coluna Suporte são a mesma etiqueta, e o aceite já
        * tirava o atendimento da aba (pelo status). No quadro, porém, o card
@@ -495,7 +507,10 @@ const UpdateTicketService = async ({
       try {
         await RemoverEtiquetaDeSuporteService({
           ticketId: ticket.id,
-          companyId
+          companyId,
+          // 2026-09-30: sem etapa anterior para onde voltar, o card FICA no
+          // Suporte com a foto de quem assumiu, em vez de cair em "Em aberto".
+          manterSeFicarSemEtapa: true
         });
       } catch (err: any) {
         logger.warn(
