@@ -4,7 +4,6 @@ import { makeStyles } from "@material-ui/core/styles";
 import Button from "@material-ui/core/Button";
 import Menu from "@material-ui/core/Menu";
 import MenuItem from "@material-ui/core/MenuItem";
-import Divider from "@material-ui/core/Divider";
 import Tooltip from "@material-ui/core/Tooltip";
 import CircularProgress from "@material-ui/core/CircularProgress";
 import ArrowDropDownIcon from "@material-ui/icons/ArrowDropDown";
@@ -14,6 +13,7 @@ import { toast } from "react-toastify";
 import api from "../../services/api";
 import SaleChannelDialog from "../SaleChannelDialog";
 import toastError from "../../errors/toastError";
+import { i18n } from "../../translate/i18n";
 
 const useStyles = makeStyles(theme => ({
   botao: {
@@ -74,19 +74,31 @@ const TicketStageSelect = ({ ticket, onChanged }) => {
   const [perguntaDeVenda, setPerguntaDeVenda] = useState(false);
   const classes = useStyles();
   const [etapas, setEtapas] = useState([]);
+  const [funis, setFunis] = useState([]);
   const [atual, setAtual] = useState(null);
   const [anchorEl, setAnchorEl] = useState(null);
   const [salvando, setSalvando] = useState(false);
 
   const ticketId = ticket?.id;
+  const pipelineId = ticket?.pipelineId || null;
 
+  /*
+   * As colunas são as do FUNIL DO TICKET. Sem o parâmetro a rota devolve o
+   * funil padrão da empresa, e um lead do funil "Roleta" veria as colunas do
+   * "Principal" — escolher uma delas o mudaria de quadro sem ninguém pedir.
+   */
   useEffect(() => {
     let ativo = true;
 
     (async () => {
       try {
-        const { data } = await api.get("/tags/kanban");
-        if (ativo) setEtapas(data?.lista || []);
+        const [{ data: colunas }, { data: listaDeFunis }] = await Promise.all([
+          api.get("/tags/kanban", { params: pipelineId ? { pipelineId } : {} }),
+          api.get("/pipelines").catch(() => ({ data: [] })),
+        ]);
+        if (!ativo) return;
+        setEtapas(colunas?.lista || []);
+        setFunis(Array.isArray(listaDeFunis) ? listaDeFunis : []);
       } catch (err) {
         // Sem as etapas o controle simplesmente não aparece. Um toast de erro
         // aqui apareceria em toda abertura de ticket de quem não usa Kanban.
@@ -97,7 +109,22 @@ const TicketStageSelect = ({ ticket, onChanged }) => {
     return () => {
       ativo = false;
     };
-  }, []);
+  }, [pipelineId]);
+
+  /*
+   * A raia "Em aberto" é a primeira etapa do quadro, mas não é etiqueta: é
+   * onde fica o card sem coluna (`tagId` nulo). Por isso ela não vem em
+   * `/tags/kanban` e precisa entrar aqui à mão — sem ela, o seletor mostrava
+   * "Sem etapa" para um card que está visivelmente na primeira coluna, e não
+   * havia como devolver um card a ela. Nome e cor são os do funil, os mesmos
+   * que o quadro desenha.
+   */
+  const funil =
+    funis.find(f => f.id === pipelineId) || funis.find(f => f.isDefault);
+  const raia = {
+    nome: funil?.defaultLaneName || i18n.t("kanban.open"),
+    cor: funil?.defaultLaneColor || "#9E9E9E",
+  };
 
   // A etapa atual sai do cruzamento entre as tags do ticket e a lista de
   // colunas: `GET /tickets/:id` devolve as tags sem o campo `kanban`, então
@@ -137,9 +164,7 @@ const TicketStageSelect = ({ ticket, onChanged }) => {
       const { data } = await api.put(`/kanban/tickets/${ticketId}/column`, {
         tagId: destinoId,
       });
-      toast.success(
-        tag ? `Movido para "${tag.name}"` : "Removido do funil"
-      );
+      toast.success(`Movido para "${tag ? tag.name : raia.nome}"`);
       if (data?.pedirCanalDaVenda) setPerguntaDeVenda(true);
       if (onChanged) onChanged();
     } catch (err) {
@@ -172,14 +197,12 @@ const TicketStageSelect = ({ ticket, onChanged }) => {
               )
             }
           >
-            {atual && (
-              <span
-                className={classes.marcador}
-                style={{ backgroundColor: atual.color }}
-              />
-            )}
+            <span
+              className={classes.marcador}
+              style={{ backgroundColor: atual ? atual.color : raia.cor }}
+            />
             <span className={classes.rotulo}>
-              {atual ? atual.name : "Sem etapa"}
+              {atual ? atual.name : raia.nome}
             </span>
           </Button>
         </span>
@@ -193,6 +216,14 @@ const TicketStageSelect = ({ ticket, onChanged }) => {
         anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
         transformOrigin={{ vertical: "top", horizontal: "right" }}
       >
+        <MenuItem onClick={() => handleEscolher(null)}>
+          <span
+            className={classes.itemMarcador}
+            style={{ backgroundColor: raia.cor }}
+          />
+          <span className={classes.itemTexto}>{raia.nome}</span>
+          {!atual && <CheckIcon className={classes.check} color="primary" />}
+        </MenuItem>
         {etapas.map(etapa => (
           <MenuItem key={etapa.id} onClick={() => handleEscolher(etapa)}>
             <span
@@ -206,12 +237,6 @@ const TicketStageSelect = ({ ticket, onChanged }) => {
           </MenuItem>
         ))}
 
-        {atual && <Divider />}
-        {atual && (
-          <MenuItem onClick={() => handleEscolher(null)}>
-            Remover da etapa
-          </MenuItem>
-        )}
       </Menu>
 
       <SaleChannelDialog
