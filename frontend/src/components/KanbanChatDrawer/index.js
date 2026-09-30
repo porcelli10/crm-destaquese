@@ -10,6 +10,7 @@ import Tooltip from "@material-ui/core/Tooltip";
 import CircularProgress from "@material-ui/core/CircularProgress";
 import CloseIcon from "@material-ui/icons/Close";
 import OpenInNewIcon from "@material-ui/icons/OpenInNewOutlined";
+import CheckCircleOutlineIcon from "@material-ui/icons/CheckCircleOutline";
 
 import { toast } from "react-toastify";
 
@@ -20,6 +21,8 @@ import MessageInput from "../MessageInputCustom";
 import ConversationWindow from "../ConversationWindow";
 import { ReplyMessageProvider } from "../../context/ReplyingMessage/ReplyingMessageContext";
 import { SocketContext } from "../../context/Socket/SocketContext";
+import { AuthContext } from "../../context/Auth/AuthContext";
+import TicketCloseModal from "../TicketCloseModal";
 import useEscolhaDeAtendente from "../../hooks/useEscolhaDeAtendente";
 
 const useStyles = makeStyles((theme) => ({
@@ -115,10 +118,13 @@ const KanbanChatDrawer = ({ open, ticketId, onClose, onTicketChanged }) => {
 
   const { pedirAtendente, seletor: seletorDeAtendente } = useEscolhaDeAtendente();
   const socketManager = useContext(SocketContext);
+  const { user } = useContext(AuthContext);
 
   const [ticket, setTicket] = useState(null);
   const [carregando, setCarregando] = useState(false);
   const [aceitando, setAceitando] = useState(false);
+  const [fechando, setFechando] = useState(false);
+  const [fecharAberto, setFecharAberto] = useState(false);
 
   const buscar = useCallback(async () => {
     if (!ticketId) return;
@@ -201,6 +207,44 @@ const KanbanChatDrawer = ({ open, ticketId, onClose, onTicketChanged }) => {
     }
   };
 
+  /*
+   * Finalizar o atendimento de dentro da conversa do Kanban.
+   *
+   * Passa pelo MESMO TicketCloseModal dos outros botões de finalizar (lista e
+   * cabeçalho da conversa em Atendimentos): ele pergunta o motivo quando a
+   * empresa exige e fecha direto quando não exige. O corpo do PUT é o do
+   * cabeçalho, e é o UpdateTicketService que manda a despedida/avaliação,
+   * grava o motivo, carimba a linha do tempo e despacha o `ticket.closed` que
+   * RETOMA o agente de IA — um update próprio aqui pularia tudo isso.
+   *
+   * Devolve se deu certo: na falha o modal fica aberto, senão o atendente
+   * acreditaria ter finalizado um atendimento que continua aberto.
+   */
+  const finalizar = async (motivo) => {
+    if (!ticket) return false;
+    setFechando(true);
+    try {
+      await api.put(`/tickets/${ticket.id}`, {
+        status: "closed",
+        userId: user?.id || null,
+        useIntegration: false,
+        promptId: null,
+        integrationId: null,
+        ...(motivo || {}),
+      });
+      toast.success("Atendimento finalizado.");
+      setFecharAberto(false);
+      if (onTicketChanged) onTicketChanged();
+      onClose();
+      return true;
+    } catch (err) {
+      toastError(err);
+      return false;
+    } finally {
+      setFechando(false);
+    }
+  };
+
   const contato = ticket?.contact || {};
   const podeResponder = ticket?.status === "open";
 
@@ -225,6 +269,20 @@ const KanbanChatDrawer = ({ open, ticketId, onClose, onTicketChanged }) => {
               onClick={() => history.push(`/tickets/${ticket.uuid || ticket.id}`)}
             >
               <OpenInNewIcon fontSize="small" />
+            </IconButton>
+          </Tooltip>
+        )}
+        {/* Só em atendimento que não terminou: num encerrado não há o que
+            finalizar. */}
+        {!!ticket && ticket.status !== "closed" && (
+          <Tooltip title="Finalizar atendimento">
+            <IconButton
+              size="small"
+              aria-label="Finalizar atendimento"
+              disabled={fechando}
+              onClick={() => setFecharAberto(true)}
+            >
+              <CheckCircleOutlineIcon fontSize="small" />
             </IconButton>
           </Tooltip>
         )}
@@ -296,6 +354,12 @@ const KanbanChatDrawer = ({ open, ticketId, onClose, onTicketChanged }) => {
         )}
       </div>
       {seletorDeAtendente}
+      <TicketCloseModal
+        open={fecharAberto}
+        loading={fechando}
+        onClose={() => setFecharAberto(false)}
+        onConfirm={finalizar}
+      />
     </Dialog>
   );
 };

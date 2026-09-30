@@ -23,8 +23,6 @@ import OfflineBoltOutlinedIcon from "@material-ui/icons/OfflineBoltOutlined";
 import AutomationRunsDrawer from "../../components/AutomationRunsDrawer";
 import { toast } from "react-toastify";
 import PhoneOutlinedIcon from "@material-ui/icons/PhoneOutlined";
-import CheckCircleOutlineIcon from "@material-ui/icons/CheckCircleOutline";
-import TicketCloseModal from "../../components/TicketCloseModal";
 import NotesOutlinedIcon from "@material-ui/icons/NotesOutlined";
 import AssignmentTurnedInOutlinedIcon from "@material-ui/icons/AssignmentTurnedInOutlined";
 import { i18n } from "../../translate/i18n";
@@ -984,48 +982,6 @@ const Kanban = () => {
       toast.success(`Número enviado para o celular: ${data.numero}`);
     } catch (err) {
       toastError(err);
-    }
-  };
-
-  /*
-   * Finalizar o atendimento direto do card.
-   *
-   * Passa pelo MESMO TicketCloseModal dos outros dois botões de finalizar
-   * (lista e cabeçalho da conversa): é ele que pergunta o motivo quando a
-   * empresa exige, e que fecha direto quando não exige. O corpo do PUT é o
-   * do cabeçalho — status, quem finalizou e a integração zerada —, e é o
-   * UpdateTicketService que manda a despedida/avaliação, grava o motivo,
-   * carimba a linha do tempo e despacha o `ticket.closed` que RETOMA o
-   * agente de IA. Um update próprio aqui pularia tudo isso.
-   *
-   * Um modal só, na página: o card é montado às centenas.
-   */
-  const [fecharTicket, setFecharTicket] = useState(null);
-  const [fechando, setFechando] = useState(false);
-
-  const confirmarFechamento = async (motivo) => {
-    if (!fecharTicket) return false;
-    setFechando(true);
-    try {
-      await api.put(`/tickets/${fecharTicket.id}`, {
-        status: "closed",
-        userId: user?.id || null,
-        useIntegration: false,
-        promptId: null,
-        integrationId: null,
-        ...(motivo || {}),
-      });
-      toast.success("Atendimento finalizado.");
-      setFecharTicket(null);
-      fetchTickets(jsonString);
-      return true;
-    } catch (err) {
-      // O modal fica aberto: fechá-lo faria o atendente acreditar que
-      // finalizou um atendimento que continua aberto.
-      toastError(err);
-      return false;
-    } finally {
-      setFechando(false);
     }
   };
 
@@ -2118,22 +2074,6 @@ const Kanban = () => {
               ticketId={ticket.id}
               className={classes.buttonIcone}
             />
-            {/* Finalizar só existe em atendimento que não terminou: o
-                Kanban mostra cards fechados, e o botão ali não faria nada. */}
-            {ticket.status !== "closed" && (
-              <Tooltip title="Finalizar atendimento">
-                <button
-                  className={classes.buttonIcone}
-                  aria-label="Finalizar atendimento"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    setFecharTicket(ticket);
-                  }}
-                >
-                  <CheckCircleOutlineIcon fontSize="small" />
-                </button>
-              </Tooltip>
-            )}
           </div>
         </div>
           )}
@@ -2980,14 +2920,6 @@ const Kanban = () => {
         nome={perguntaDeVenda?.nome}
         onClose={() => setPerguntaDeVenda(null)}
         onSaved={() => fetchTickets(jsonString)}
-      />
-
-      {/* Finalizar o atendimento pelo card */}
-      <TicketCloseModal
-        open={Boolean(fecharTicket)}
-        loading={fechando}
-        onClose={() => setFecharTicket(null)}
-        onConfirm={confirmarFechamento}
       />
 
       {/* Conversa com o lead, sem sair do quadro */}
