@@ -434,7 +434,8 @@ const HandleInstagramWebhook = async (entry: any): Promise<void> => {
         contact,
         message: { id: msg.mid, body, fromMe: false, mediaType, mediaUrl },
         raw: msg,
-        channel: "instagram"
+        channel: "instagram",
+        profileName: profile.name
       });
     } catch (err) {
       Sentry.captureException(err);

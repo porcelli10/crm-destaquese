@@ -34,6 +34,13 @@ interface DispatchParams {
    * justamente no que é silencioso.
    */
   channel?: string;
+  /**
+   * Nome de exibição do perfil (só o Instagram tem). O contato do Instagram é
+   * gravado pelo `@usuário` — é o que identifica a pessoa na lista do CRM —, e
+   * o nome ("Fabiana Silva") se perdia. O agente de IA precisa dele para
+   * chamar o lead pelo nome sem perguntar. Vai em `contact.profileName`.
+   */
+  profileName?: string | null;
 }
 
 /**
@@ -52,7 +59,8 @@ const DispatchOfficialIntegration = async ({
   message,
   raw,
   source = "crm",
-  channel = "official"
+  channel = "official",
+  profileName
 }: DispatchParams): Promise<void> => {
   try {
     const integrationId =
@@ -103,7 +111,11 @@ const DispatchOfficialIntegration = async ({
       messageId: message.id,
       mediaUrl,
       contact: resolvedContact
-        ? { name: resolvedContact.name, number: resolvedContact.number }
+        ? {
+            name: resolvedContact.name,
+            number: resolvedContact.number,
+            ...(profileName ? { profileName } : {})
+          }
         : undefined,
       raw
     };
