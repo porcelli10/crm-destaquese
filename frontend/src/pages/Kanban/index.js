@@ -2263,7 +2263,7 @@ const Kanban = () => {
     }
   };
 
-  // Reordenar colunas (arrastar coluna) e persistir a nova ordem
+  // Reordenar colunas (menu ⋮ → mover) e persistir a nova ordem
   const handleLaneMove = async (removedIndex, addedIndex) => {
     const lanes = [...file.lanes];
     const [moved] = lanes.splice(removedIndex, 1);
@@ -2290,6 +2290,20 @@ const Kanban = () => {
       toast.error("Não foi possível salvar a ordem das colunas.");
       await fetchTags();
     }
+  };
+
+  /*
+   * Posição da coluna do menu no quadro. A raia "Em aberto" (lane0) é sempre
+   * a primeira e não se move, então uma coluna do funil vai no mínimo até 1.
+   */
+  const indiceDaColunaNoMenu = file.lanes.findIndex(
+    (l) => String(l.id) === String(colMenuLane.id)
+  );
+  const moverColunaDoMenu = (direcao) => {
+    const destino = indiceDaColunaNoMenu + direcao;
+    setColMenuAnchor(null);
+    if (indiceDaColunaNoMenu < 1 || destino < 1 || destino >= file.lanes.length) return;
+    handleLaneMove(indiceDaColunaNoMenu, destino);
   };
 
   /** Abre o painel com uma CÓPIA do que está valendo. */
@@ -2812,11 +2826,12 @@ const Kanban = () => {
             <Board
               data={file}
               draggable
-              laneDraggable
+              // Coluna NÃO se arrasta: pegar o card pela borda arrastava a
+              // coluna inteira sem querer. Mover coluna agora é pelo menu (⋮).
+              laneDraggable={false}
               cardDraggable
               onCardMoveAcrossLanes={handleCardMove}
               handleDragEnd={soltarNoMesmoLugar}
-              handleLaneDragEnd={handleLaneMove}
               onLaneScroll={handleLaneScroll}
               components={{ LaneHeader: CustomLaneHeader }}
               style={{ backgroundColor: "transparent", height: "100%" }}
@@ -2880,6 +2895,22 @@ const Kanban = () => {
         <MenuItem onClick={handleDownloadCsv}>Baixar CSV</MenuItem>
         {colMenuLane.id !== "lane0" && (
           <MenuItem onClick={handleDuplicateColumn}>Duplicar coluna</MenuItem>
+        )}
+        {colMenuLane.id !== "lane0" && (
+          <MenuItem
+            disabled={indiceDaColunaNoMenu <= 1}
+            onClick={() => moverColunaDoMenu(-1)}
+          >
+            ← Mover para a esquerda
+          </MenuItem>
+        )}
+        {colMenuLane.id !== "lane0" && (
+          <MenuItem
+            disabled={indiceDaColunaNoMenu >= file.lanes.length - 1}
+            onClick={() => moverColunaDoMenu(1)}
+          >
+            Mover para a direita →
+          </MenuItem>
         )}
       </Menu>
 
