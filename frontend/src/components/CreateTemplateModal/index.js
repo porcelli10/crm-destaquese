@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from "react";
+import React, { useState, useEffect, useMemo, useContext } from "react";
 
 import Dialog from "@material-ui/core/Dialog";
 import DialogTitle from "@material-ui/core/DialogTitle";
@@ -18,6 +18,8 @@ import { toast } from "react-toastify";
 import api from "../../services/api";
 import toastError from "../../errors/toastError";
 import { limparCacheDeTemplates } from "../TemplatePicker";
+import { AuthContext } from "../../context/Auth/AuthContext";
+import { MODELOS_DE_TEMPLATE, aplicarModelo } from "../../helpers/modelosDeTemplate";
 import {
   formatoDoArquivo,
   erroDoArquivoDeCabecalho,
@@ -86,7 +88,11 @@ const normalizeName = (v) =>
 // está olhando; sem isso ela escolheria de novo no modal.
 const CreateTemplateModal = ({ open, onClose, onCreated, initialWhatsappId }) => {
   const classes = useStyles();
+  const { user } = useContext(AuthContext);
 
+  // Modelo pronto escolhido ("" = em branco). Só PREENCHE o formulário: tudo
+  // continua editável, e o que vai para a Meta é o que estiver nos campos.
+  const [modelo, setModelo] = useState("");
   const [connections, setConnections] = useState([]);
   const [whatsappId, setWhatsappId] = useState("");
   const [name, setName] = useState("");
@@ -108,6 +114,7 @@ const CreateTemplateModal = ({ open, onClose, onCreated, initialWhatsappId }) =>
   useEffect(() => {
     if (!open) return;
     setWhatsappId(initialWhatsappId || "");
+    setModelo("");
     setName("");
     setCategory("UTILITY");
     setLanguage("pt_BR");
@@ -192,6 +199,24 @@ const CreateTemplateModal = ({ open, onClose, onCreated, initialWhatsappId }) =>
       setArquivo(null);
     }
   }, [permiteMidia, headerTipo]);
+
+  // Escolher um modelo SOBRESCREVE os campos que ele define (nome, categoria,
+  // idioma, corpo, exemplos) e zera cabeçalho, rodapé e botões — o modelo foi
+  // escrito para passar na revisão do jeito que está. "Em branco" limpa tudo.
+  const escolherModelo = (id) => {
+    setModelo(id);
+    const f = aplicarModelo(id, user?.company?.name);
+    setName(f ? f.name : "");
+    setCategory(f ? f.category : "UTILITY");
+    setLanguage(f ? f.language : "pt_BR");
+    setBody(f ? f.body : "");
+    setExamples(f ? f.examples : {});
+    setHeaderTipo("none");
+    setHeaderText("");
+    setArquivo(null);
+    setFooter("");
+    setButtons([]);
+  };
 
   const setBotao = (i, texto) =>
     setButtons((bs) => bs.map((b, idx) => (idx === i ? normalizarTextoDoBotao(texto) : b)));
@@ -279,6 +304,28 @@ const CreateTemplateModal = ({ open, onClose, onCreated, initialWhatsappId }) =>
             ))}
           </Select>
         </FormControl>
+
+        <FormControl variant="outlined" fullWidth className={classes.field}>
+          <InputLabel>Começar de um modelo pronto</InputLabel>
+          <Select
+            value={modelo}
+            onChange={(e) => escolherModelo(e.target.value)}
+            label="Começar de um modelo pronto"
+          >
+            <MenuItem value="">Em branco</MenuItem>
+            {MODELOS_DE_TEMPLATE.map((m) => (
+              <MenuItem key={m.id} value={m.id}>
+                {m.rotulo}
+              </MenuItem>
+            ))}
+          </Select>
+        </FormControl>
+        {modelo && (
+          <Typography variant="caption" className={classes.hint}>
+            {(MODELOS_DE_TEMPLATE.find((m) => m.id === modelo) || {}).descricao} Confira o
+            nome da loja no texto antes de criar — dá para editar tudo abaixo.
+          </Typography>
+        )}
 
         <TextField
           label="Nome do template"
