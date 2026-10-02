@@ -7,7 +7,8 @@ import {
   LIMITE_DE_VIDEO_BYTES,
   comprimirVideoSeNecessario,
   deduplicarUpload,
-  prepararMidiaParaEnvio
+  prepararMidiaParaEnvio,
+  videoPrecisaConverter
 } from "../prepararMidiaParaEnvio";
 
 const PASTA = path.resolve(__dirname, "..", "..", "..", "public");
@@ -149,6 +150,116 @@ describe("comprimirVideoSeNecessario", () => {
 
     expect(fs.statSync(alvo).size).toBeLessThan(LIMITE_DE_VIDEO_BYTES);
   }, 120000);
+});
+
+describe("videoPrecisaConverter", () => {
+  it.each([
+    ["video/quicktime", "IMG_1652.MOV", true],
+    ["video/x-matroska", "a.mkv", true],
+    ["video/webm", "a.webm", true],
+    ["video/x-msvideo", "a.avi", true],
+    ["video/mp4", "a.mp4", false],
+    ["video/3gpp", "a.3gp", false],
+    // O navegador nem sempre declara o tipo: a extensão decide.
+    ["", "IMG_1652.MOV", true],
+    ["application/octet-stream", "clip.mov", true],
+    ["", "foto.jpg", false],
+    ["application/pdf", "doc.pdf", false],
+    ["image/jpeg", "foto.jpg", false]
+  ])("%s (%s) -> %s", (mimetype, originalname, esperado) => {
+    expect(videoPrecisaConverter({ mimetype, originalname })).toBe(esperado);
+  });
+});
+
+describe("converter vídeo que a Meta recusa (o .MOV do iPhone)", () => {
+  // eslint-disable-next-line @typescript-eslint/no-var-requires, global-require
+  const ffmpeg = () => require("@ffmpeg-installer/ffmpeg").path;
+
+  const gerarMov = (nome: string): string => {
+    const alvo = path.join(PASTA, nome);
+    criados.push(alvo);
+    fs.mkdirSync(PASTA, { recursive: true });
+    execFileSync(ffmpeg(), [
+      "-hide_banner", "-loglevel", "error", "-y",
+      "-f", "lavfi", "-i", "testsrc=size=320x240:rate=15",
+      "-t", "1", "-c:v", "libx264", "-pix_fmt", "yuv420p",
+      "-f", "mov", alvo
+    ]);
+    return alvo;
+  };
+
+  it("vira mp4 mesmo PEQUENO: o problema não é o tamanho", async () => {
+    const alvo = gerarMov(`IMG_${Date.now()}.MOV`);
+    expect(fs.statSync(alvo).size).toBeLessThan(LIMITE_DE_VIDEO_BYTES);
+
+    const media: any = {
+      path: alvo,
+      filename: path.basename(alvo),
+      originalname: "IMG_1652.MOV",
+      mimetype: "video/quicktime"
+    };
+
+    await expect(comprimirVideoSeNecessario(media)).resolves.toBe(true);
+
+    // O que o sender e a Meta vão ler.
+    expect(media.mimetype).toBe("video/mp4");
+    expect(media.originalname).toBe("IMG_1652.mp4");
+    expect(path.extname(media.path)).toBe(".mp4");
+    expect(media.filename).toBe(path.basename(media.path));
+    criados.push(media.path);
+
+    // O original some e o novo existe e DECODIFICA — o teste mede o arquivo.
+    expect(fs.existsSync(alvo)).toBe(false);
+    expect(fs.statSync(media.path).size).toBeGreaterThan(0);
+    expect(() =>
+      execFileSync(ffmpeg(), ["-v", "error", "-i", media.path, "-f", "null", "-"])
+    ).not.toThrow();
+  }, 120000);
+
+  it("sem tipo declarado, a extensão .MOV também converte", async () => {
+    const alvo = gerarMov(`SEM_TIPO_${Date.now()}.MOV`);
+    const media: any = { path: alvo, originalname: "clip.MOV", mimetype: "" };
+
+    await expect(comprimirVideoSeNecessario(media)).resolves.toBe(true);
+    expect(media.mimetype).toBe("video/mp4");
+    criados.push(media.path);
+  }, 120000);
+
+  it("passa por prepararMidiaParaEnvio e sai com nome-hash .mp4", async () => {
+    const alvo = gerarMov(`PREP_${Date.now()}.MOV`);
+    const media: any = {
+      path: alvo,
+      filename: path.basename(alvo),
+      originalname: "IMG_9.MOV",
+      mimetype: "video/quicktime"
+    };
+
+    await prepararMidiaParaEnvio(media);
+    criados.push(media.path);
+
+    expect(media.mimetype).toBe("video/mp4");
+    expect(media.filename).toMatch(/^[0-9a-f]{32}\.mp4$/);
+  }, 120000);
+
+  it("arquivo que o ffmpeg não lê não lança: o original segue", async () => {
+    const alvo = escrever(`QUEBRADO_${Date.now()}.MOV`, Buffer.from("isto nao e um video"));
+    const media: any = { path: alvo, originalname: "x.MOV", mimetype: "video/quicktime" };
+
+    await expect(comprimirVideoSeNecessario(media)).resolves.toBe(false);
+
+    expect(fs.existsSync(alvo)).toBe(true);
+    expect(media.path).toBe(alvo);
+    expect(media.mimetype).toBe("video/quicktime");
+    expect(fs.existsSync(`${alvo}.convertido.mp4`)).toBe(false);
+  }, 60000);
+
+  it("mp4 que já serve NÃO é recodificado", async () => {
+    const alvo = escrever(`OK_${Date.now()}.mp4`, Buffer.alloc(2048));
+    const media: any = { path: alvo, originalname: "ok.mp4", mimetype: "video/mp4" };
+
+    await expect(comprimirVideoSeNecessario(media)).resolves.toBe(false);
+    expect(fs.statSync(alvo).size).toBe(2048);
+  });
 });
 
 describe("prepararMidiaParaEnvio", () => {

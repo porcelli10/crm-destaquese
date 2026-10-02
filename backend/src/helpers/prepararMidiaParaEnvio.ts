@@ -53,8 +53,46 @@ const PERFIL = {
   audio: "64k"
 };
 
-const ehVideo = (media: { mimetype?: string }): boolean =>
-  (media.mimetype || "").startsWith("video/");
+/**
+ * O que a Cloud API aceita como VÍDEO: mp4 e 3gpp, e só. Qualquer outro tipo —
+ * o ".MOV" do iPhone (video/quicktime), mkv, avi, webm — a Meta recusa com
+ * "(#100) Param file must be a file with one of the following types", e a
+ * mensagem nunca sai. Medido em 2026-10-02: o atendente da IBTECH mandou três
+ * vezes o "IMG_1652.MOV" (4,3 MB, bem abaixo do limite de tamanho) e as três
+ * voltaram 400.
+ */
+const VIDEO_ACEITO_PELA_META = ["video/mp4", "video/3gpp"];
+
+const EXTENSOES_DE_VIDEO = [
+  ".mov", ".mkv", ".avi", ".webm", ".m4v", ".wmv", ".flv", ".mpg", ".mpeg", ".3g2"
+];
+
+const extensaoDe = (media: { originalname?: string; path?: string }): string =>
+  path.extname(media.originalname || media.path || "").toLowerCase();
+
+/**
+ * É vídeo pelo tipo declarado — ou, quando o navegador não declarou nada útil
+ * (vem vazio ou "application/octet-stream" com alguns arquivos do celular), pela
+ * extensão.
+ */
+const ehVideo = (media: {
+  mimetype?: string;
+  originalname?: string;
+  path?: string;
+}): boolean => {
+  const tipo = media.mimetype || "";
+  if (tipo.startsWith("video/")) return true;
+  if (tipo && tipo !== "application/octet-stream") return false;
+  return EXTENSOES_DE_VIDEO.includes(extensaoDe(media));
+};
+
+/** Vídeo em formato que a Meta recusa: precisa virar mp4 antes de sair. */
+export const videoPrecisaConverter = (media: {
+  mimetype?: string;
+  originalname?: string;
+  path?: string;
+}): boolean =>
+  ehVideo(media) && !VIDEO_ACEITO_PELA_META.includes(media.mimetype || "");
 
 const ehAudio = (media: { mimetype?: string }): boolean =>
   (media.mimetype || "").startsWith("audio/");
@@ -65,15 +103,25 @@ const caminhoDoFfmpeg = (): string => {
 };
 
 /**
- * Encolhe o vídeo que não caberia no envio. Devolve `true` se comprimiu.
+ * Deixa o vídeo no formato e no tamanho que a Meta aceita. Devolve `true` se
+ * mexeu no arquivo.
  *
- * **Nunca lança.** Falhando a compressão, o arquivo original segue e o envio
- * decide o que fazer com ele — que é o comportamento de sempre. Vídeo entregue
- * com menos qualidade é melhor do que vídeo não entregue; vídeo não entregue
- * ainda é melhor do que erro de sistema no meio do atendimento.
+ * Faz duas coisas, pelo mesmo ffmpeg e na mesma passada:
+ *
+ * 1. **Converte para mp4** o que não é mp4/3gpp (o ".MOV" do iPhone, mkv...).
+ *    Sempre, qualquer que seja o tamanho: não é questão de caber, é de a Meta
+ *    aceitar o arquivo. O arquivo passa a se chamar ".mp4" e o `mimetype` vira
+ *    "video/mp4" — é o `path` daqui que vira o `mediaUrl` da mensagem.
+ * 2. **Encolhe** o mp4 acima de 16 MB.
+ *
+ * **Nunca lança.** Falhando, o arquivo original segue e o envio decide o que
+ * fazer com ele — que é o comportamento de sempre. Vídeo entregue com menos
+ * qualidade é melhor do que vídeo não entregue; vídeo não entregue ainda é
+ * melhor do que erro de sistema no meio do atendimento.
  */
 export const comprimirVideoSeNecessario = async (media: {
   path?: string;
+  filename?: string;
   mimetype?: string;
   size?: number;
   originalname?: string;
@@ -87,9 +135,10 @@ export const comprimirVideoSeNecessario = async (media: {
     return false;
   }
 
-  if (tamanho <= LIMITE_DE_VIDEO_BYTES) return false;
+  const converter = videoPrecisaConverter(media);
+  if (!converter && tamanho <= LIMITE_DE_VIDEO_BYTES) return false;
 
-  const destino = `${media.path}.comprimido.mp4`;
+  const destino = `${media.path}.convertido.mp4`;
 
   try {
     /*
@@ -105,6 +154,9 @@ export const comprimirVideoSeNecessario = async (media: {
       "-c:v", "libx264",
       "-preset", "veryfast",
       "-crf", String(PERFIL.crf),
+      // 8 bits, 4:2:0: o HEVC/10 bits do iPhone não toca em todo aparelho, e o
+      // WhatsApp só garante o H.264 comum.
+      "-pix_fmt", "yuv420p",
       "-vf", `scale='min(${PERFIL.altura},iw)':-2`,
       "-c:a", "aac",
       "-b:a", PERFIL.audio,
@@ -120,16 +172,32 @@ export const comprimirVideoSeNecessario = async (media: {
      * que o `notaDeVoz` já faz.
      */
     const novo = fs.statSync(destino).size;
-    if (novo === 0 || novo >= tamanho) {
+    // Só no encolhimento o resultado precisa ser MENOR: ao converter, o arquivo
+    // novo é o único que a Meta aceita, ainda que maior que o original.
+    if (novo === 0 || (!converter && novo >= tamanho)) {
       fs.unlinkSync(destino);
       return false;
     }
 
+    const original = media.originalname || path.basename(media.path);
+    const semExtensao = (nome: string) => nome.replace(/\.[^./\\]+$/, "");
+
+    // Converter troca a extensão (".MOV" -> ".mp4"); encolher mantém o nome.
+    const final = converter ? `${semExtensao(media.path)}.mp4` : media.path;
+
     fs.unlinkSync(media.path);
-    fs.renameSync(destino, media.path);
+    fs.renameSync(destino, final);
+
+    if (converter) {
+      media.path = final;
+      media.filename = path.basename(final);
+      media.mimetype = "video/mp4";
+      media.originalname = `${semExtensao(original)}.mp4`;
+    }
+    media.size = novo;
 
     logger.info(
-      `[midia] vídeo comprimido: ${media.originalname || path.basename(media.path)} ` +
+      `[midia] vídeo ${converter ? "convertido para mp4" : "comprimido"}: ${original} ` +
         `${(tamanho / 1048576).toFixed(1)} MB -> ${(novo / 1048576).toFixed(1)} MB`
     );
     return true;
@@ -140,7 +208,7 @@ export const comprimirVideoSeNecessario = async (media: {
       // best-effort
     }
     logger.warn(
-      `[midia] não consegui comprimir ${media.originalname}: ${err?.message || err}`
+      `[midia] não consegui ${converter ? "converter" : "comprimir"} ${media.originalname}: ${err?.message || err}`
     );
     return false;
   }
