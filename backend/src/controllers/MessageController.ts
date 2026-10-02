@@ -19,6 +19,7 @@ import formatBody from "../helpers/Mustache";
 import { logger } from "../utils/logger";
 
 import ListMessagesService from "../services/MessageServices/ListMessagesService";
+import SearchMessagesService from "../services/MessageServices/SearchMessagesService";
 import ShowTicketService from "../services/TicketServices/ShowTicketService";
 import FindOrCreateTicketService from "../services/TicketServices/FindOrCreateTicketService";
 import UpdateTicketService from "../services/TicketServices/UpdateTicketService";
@@ -38,6 +39,43 @@ import EnviarLocalizacaoService from "../services/MessageServices/EnviarLocaliza
 import ConexaoDeRespostaService from "../services/MessageServices/ConexaoDeRespostaService";
 type IndexQuery = {
   pageNumber: string;
+  ate?: string;
+  offset?: string;
+};
+
+/**
+ * As filas que o usuário pode ler. Admin lê todas (lista vazia = sem filtro).
+ * A listagem e a busca da conversa usam a MESMA régua: a lupa não pode achar o
+ * que a conversa não mostra.
+ */
+const filasDoUsuario = async (req: Request): Promise<number[]> => {
+  const queues: number[] = [];
+
+  if (req.user.profile !== "admin") {
+    const user = await User.findByPk(req.user.id, {
+      include: [{ model: Queue, as: "queues" }]
+    });
+    user.queues.forEach(queue => {
+      queues.push(queue.id);
+    });
+  }
+
+  return queues;
+};
+
+/** GET /messages/:ticketId/search?q= — a lupa do chat. Só leitura. */
+export const buscar = async (req: Request, res: Response): Promise<Response> => {
+  const { ticketId } = req.params;
+  const { companyId } = req.user;
+
+  const resposta = await SearchMessagesService({
+    ticketId,
+    companyId,
+    q: req.query.q,
+    queues: await filasDoUsuario(req)
+  });
+
+  return res.json(resposta);
 };
 
 type MessageData = {
@@ -53,24 +91,17 @@ type MessageData = {
 
 export const index = async (req: Request, res: Response): Promise<Response> => {
   const { ticketId } = req.params;
-  const { pageNumber } = req.query as IndexQuery;
-  const { companyId, profile } = req.user;
-  const queues: number[] = [];
-
-  if (profile !== "admin") {
-    const user = await User.findByPk(req.user.id, {
-      include: [{ model: Queue, as: "queues" }]
-    });
-    user.queues.forEach(queue => {
-      queues.push(queue.id);
-    });
-  }
+  const { pageNumber, ate, offset } = req.query as IndexQuery;
+  const { companyId } = req.user;
+  const queues = await filasDoUsuario(req);
 
   const { count, messages, ticket, hasMore } = await ListMessagesService({
     pageNumber,
     ticketId,
     companyId,
-    queues
+    queues,
+    ate: ate ? String(ate) : undefined,
+    offset: offset !== undefined ? Number(offset) : undefined
   });
 
   /*

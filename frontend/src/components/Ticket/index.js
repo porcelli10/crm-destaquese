@@ -13,6 +13,7 @@ import TicketInfo from "../TicketInfo";
 import TicketActionButtons from "../TicketActionButtonsCustom";
 import MessagesList from "../MessagesList";
 import ConversationWindow from "../ConversationWindow";
+import ConversationSearch from "../ConversationSearch";
 import TicketContextPanel from "../TicketContextPanel";
 import api from "../../services/api";
 import { ReplyMessageProvider } from "../../context/ReplyingMessage/ReplyingMessageContext";
@@ -90,6 +91,11 @@ const Ticket = () => {
   const [loading, setLoading] = useState(true);
   const [contact, setContact] = useState({});
   const [ticket, setTicket] = useState({});
+  // Lupa da conversa: a barra aberta e a mensagem a mostrar. O alvo leva um
+  // número que muda a cada pedido — escolher a mesma mensagem de novo rola de
+  // novo, em vez de não fazer nada.
+  const [buscaAberta, setBuscaAberta] = useState(false);
+  const [alvoDaBusca, setAlvoDaBusca] = useState(null);
 
   const socketManager = useContext(SocketContext);
   const { currentTicket } = useContext(TicketsContext);
@@ -182,6 +188,15 @@ const Ticket = () => {
     };
   }, [ticketId, ticket, history, socketManager]);
 
+  // A busca é de UMA conversa: trocar de atendimento fecha a barra.
+  useEffect(() => {
+    setBuscaAberta(false);
+    setAlvoDaBusca(null);
+  }, [ticketId]);
+
+  const irParaMensagem = (id) =>
+    setAlvoDaBusca((anterior) => ({ id, n: (anterior?.n || 0) + 1 }));
+
   const handleDrawerOpen = () => {
     setDrawerOpen(true);
   };
@@ -209,6 +224,7 @@ const Ticket = () => {
           ticket={ticket}
           ticketId={ticket.id}
           isGroup={ticket.isGroup}
+          alvoDaBusca={alvoDaBusca}
         ></MessagesList>
         {ticket?.whatsapp?.channel === "official" && (
           <ConversationWindow ticket={ticket} />
@@ -236,8 +252,22 @@ const Ticket = () => {
         <div className={classes.conversa}>
           <TicketHeader loading={loading}>
             {renderTicketInfo()}
-            <TicketActionButtons ticket={ticket} />
+            <TicketActionButtons
+              ticket={ticket}
+              onBuscar={() => setBuscaAberta((aberta) => !aberta)}
+              buscaAberta={buscaAberta}
+            />
           </TicketHeader>
+          {buscaAberta && ticket.id && (
+            <ConversationSearch
+              ticketId={ticket.id}
+              onIrPara={irParaMensagem}
+              onFechar={() => {
+                setBuscaAberta(false);
+                setAlvoDaBusca(null);
+              }}
+            />
+          )}
           <Paper>
             <TagsContainer ticket={ticket} />
           </Paper>

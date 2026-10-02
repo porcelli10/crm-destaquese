@@ -1,0 +1,168 @@
+import React, { useEffect, useState } from "react";
+
+import Button from "@material-ui/core/Button";
+import Checkbox from "@material-ui/core/Checkbox";
+import Dialog from "@material-ui/core/Dialog";
+import DialogActions from "@material-ui/core/DialogActions";
+import DialogContent from "@material-ui/core/DialogContent";
+import DialogTitle from "@material-ui/core/DialogTitle";
+import FormControlLabel from "@material-ui/core/FormControlLabel";
+import TextField from "@material-ui/core/TextField";
+import Tooltip from "@material-ui/core/Tooltip";
+import Typography from "@material-ui/core/Typography";
+import MonetizationOnOutlinedIcon from "@material-ui/icons/MonetizationOnOutlined";
+import { toast } from "react-toastify";
+
+import api from "../../services/api";
+import SaleChannelDialog from "../SaleChannelDialog";
+import toastError from "../../errors/toastError";
+
+const reais = (valor) =>
+  Number(valor).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+
+/**
+ * O valor do negócio, direto no cabeçalho da conversa.
+ *
+ * Mostra o valor já lançado (ou "+ Valor") e abre o mesmo lançamento do card
+ * do Kanban — mesma rota (`PUT /kanban/tickets/:id/value`), mesma pergunta de
+ * "venda fechada" e o mesmo "como a venda foi feita?" depois. Quem está na
+ * conversa é quem combina o preço; mandá-lo ao Kanban só para digitar o número
+ * fazia o valor ser anotado depois, ou nunca.
+ *
+ * Uma implementação só do lançamento: a regra de quando o card muda de coluna e
+ * quando a venda conta mora no servidor, e esta tela só pede.
+ */
+const TicketValueButton = ({ ticket, onChanged }) => {
+  const ticketId = ticket?.id;
+
+  const [valor, setValor] = useState(Number(ticket?.value) || 0);
+  const [aberto, setAberto] = useState(false);
+  const [entrada, setEntrada] = useState("");
+  const [moverParaFechamento, setMoverParaFechamento] = useState(false);
+  const [salvando, setSalvando] = useState(false);
+  const [perguntaDeVenda, setPerguntaDeVenda] = useState(false);
+
+  // O ticket muda por socket (e ao trocar de conversa): o botão acompanha.
+  const valorDoTicket = Number(ticket?.value) || 0;
+  useEffect(() => {
+    setValor(valorDoTicket);
+  }, [ticketId, valorDoTicket]);
+
+  if (!ticketId || ticket?.isGroup) return null;
+
+  const jaTinhaValor = valor > 0;
+
+  const abrir = () => {
+    setEntrada(jaTinhaValor ? String(valor) : "");
+    // Nasce desmarcada: anotar o valor orçado não é fechar a venda.
+    setMoverParaFechamento(false);
+    setAberto(true);
+  };
+
+  const salvar = async () => {
+    const novoValor = Number(String(entrada).replace(",", ".")) || 0;
+    setSalvando(true);
+    try {
+      const { data } = await api.put(`/kanban/tickets/${ticketId}/value`, {
+        value: novoValor,
+        moverParaFechamento,
+      });
+      setValor(Number(data?.value ?? novoValor) || 0);
+      setAberto(false);
+
+      toast.success(
+        data?.movedToColumn?.name
+          ? `Valor salvo. Negócio movido para "${data.movedToColumn.name}".`
+          : "Valor salvo."
+      );
+      if (data?.pedirCanalDaVenda) setPerguntaDeVenda(true);
+      if (onChanged) onChanged(data);
+    } catch (err) {
+      toastError(err);
+    } finally {
+      setSalvando(false);
+    }
+  };
+
+  return (
+    <>
+      <Tooltip title="Valor do negócio">
+        <span>
+          <Button
+            size="small"
+            variant="outlined"
+            onClick={abrir}
+            aria-label="Lançar o valor do negócio"
+            startIcon={<MonetizationOnOutlinedIcon />}
+            style={{ textTransform: "none", fontWeight: 600, whiteSpace: "nowrap" }}
+          >
+            {jaTinhaValor ? reais(valor) : "Valor"}
+          </Button>
+        </span>
+      </Tooltip>
+
+      <Dialog open={aberto} onClose={() => setAberto(false)} maxWidth="xs" fullWidth>
+        <DialogTitle>
+          Valor do negócio
+          {ticket?.contact?.name ? ` · ${ticket.contact.name}` : ""}
+        </DialogTitle>
+        <DialogContent>
+          <TextField
+            label="Valor (R$)"
+            type="number"
+            value={entrada}
+            onChange={(e) => setEntrada(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !salvando) salvar();
+            }}
+            variant="outlined"
+            margin="dense"
+            fullWidth
+            autoFocus
+            placeholder="0,00"
+          />
+          {/* Só no primeiro lançamento: corrigir um valor nunca move o card. */}
+          {!jaTinhaValor && (
+            <FormControlLabel
+              control={
+                <Checkbox
+                  color="primary"
+                  checked={moverParaFechamento}
+                  onChange={(e) => setMoverParaFechamento(e.target.checked)}
+                />
+              }
+              label="Venda fechada: mover o card para a coluna de fechamento"
+            />
+          )}
+          <Typography variant="caption" color="textSecondary" component="div">
+            Só conta como venda (relatórios, metas e comissão) quando o card
+            está na coluna de fechamento.
+          </Typography>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setAberto(false)} color="secondary" disabled={salvando}>
+            Cancelar
+          </Button>
+          <Button
+            onClick={salvar}
+            color="primary"
+            variant="contained"
+            disabled={salvando}
+          >
+            Salvar
+          </Button>
+        </DialogActions>
+      </Dialog>
+
+      <SaleChannelDialog
+        open={perguntaDeVenda}
+        ticketId={ticketId}
+        nome={ticket?.contact?.name}
+        onClose={() => setPerguntaDeVenda(false)}
+        onSaved={() => onChanged && onChanged()}
+      />
+    </>
+  );
+};
+
+export default TicketValueButton;

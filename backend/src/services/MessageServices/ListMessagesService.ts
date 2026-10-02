@@ -8,11 +8,30 @@ import Queue from "../../models/Queue";
 import User from "../../models/User";
 import MessageReaction from "../../models/MessageReaction";
 
+/**
+ * Até onde "saltar até uma mensagem" carrega de uma vez. A busca da conversa
+ * leva a pessoa a uma mensagem antiga, e a lista só sabe crescer a partir da
+ * mais nova: para a mensagem aparecer é preciso trazer tudo entre ela e o fim.
+ * Acima disto a resposta seria pesada demais — a tela avisa e a pessoa rola.
+ */
+export const LIMITE_DO_SALTO = 2000;
+
 interface Request {
   ticketId: string;
   companyId: number;
   pageNumber?: string;
   queues?: number[];
+  /**
+   * Traz a conversa DO FIM até esta mensagem (mais uma página antes dela), em
+   * vez de uma página só. É o que a busca usa para mostrar o acerto.
+   */
+  ate?: string;
+  /**
+   * Quantas mensagens saltar, em vez de `(página - 1) * 20`. Depois de um
+   * `ate`, a lista já tem mais que 20 por página e a próxima página de
+   * mensagens antigas começa em outro lugar.
+   */
+  offset?: number;
 }
 
 interface Response {
@@ -26,7 +45,9 @@ const ListMessagesService = async ({
   pageNumber = "1",
   ticketId,
   companyId,
-  queues = []
+  queues = [],
+  ate,
+  offset: offsetPedido
 }: Request): Promise<Response> => {
   const ticket = await ShowTicketService(ticketId, companyId);
 
@@ -35,8 +56,13 @@ const ListMessagesService = async ({
   }
 
   // await setMessagesAsRead(ticket);
-  const limit = 20;
-  const offset = limit * (+pageNumber - 1);
+  let limit = 20;
+  let offset = limit * (+pageNumber - 1);
+
+  // Só um inteiro >= 0 vale; qualquer outra coisa cai na página pedida.
+  if (Number.isInteger(offsetPedido) && offsetPedido >= 0) {
+    offset = offsetPedido;
+  }
 
   const options: FindOptions = {
     where: {
@@ -52,6 +78,35 @@ const ListMessagesService = async ({
         [Op.eq]: null
       }
     };
+  }
+
+  /*
+   * Saltar até uma mensagem (a busca da conversa): conta quantas são MAIS
+   * NOVAS que ela, com o mesmo filtro de fila, e traz do fim até ela mais uma
+   * página de contexto. O `companyId` e o `ticketId` entram na busca da própria
+   * mensagem — um id de outra conversa não existe aqui.
+   */
+  if (ate) {
+    const alvo = await Message.findOne({
+      where: { ...(options.where as any), id: ate },
+      attributes: ["id", "createdAt"]
+    });
+
+    if (!alvo) throw new AppError("ERR_NO_MESSAGE_FOUND", 404);
+
+    const maisNovas = await Message.count({
+      where: {
+        ...(options.where as any),
+        createdAt: { [Op.gt]: alvo.createdAt }
+      }
+    });
+
+    if (maisNovas + 1 > LIMITE_DO_SALTO) {
+      throw new AppError("ERR_MESSAGE_TOO_OLD", 400);
+    }
+
+    limit = maisNovas + 1 + 20;
+    offset = 0;
   }
 
   const { count, rows: messages } = await Message.findAndCountAll({

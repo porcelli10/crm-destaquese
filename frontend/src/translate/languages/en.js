@@ -1619,6 +1619,8 @@ const messages = {
 				ERR_SESSION_EXPIRED: "Session expired. Please log in.",
 				ERR_USER_CREATION_DISABLED: "User creation has been disabled by the administrator.",
 				ERR_NO_PERMISSION: "You don't have permission to access this resource.",
+				ERR_MESSAGE_TOO_OLD: "That message is too old to jump to directly. Scroll the conversation up.",
+				ERR_NO_MESSAGE_FOUND: "Message not found in this conversation.",
 				ERR_VISITA_SOMENTE_LEITURA: "You are visiting another company in read-only mode. Go back to your own to make changes.",
 				ERR_DUPLICATED_CONTACT: "A contact with this number already exists.",
 				ERR_NO_SETTING_FOUND: "No settings found with this ID.",

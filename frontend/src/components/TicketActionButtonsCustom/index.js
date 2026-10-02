@@ -3,13 +3,14 @@ import { useHistory } from "react-router-dom";
 
 import { makeStyles, createTheme, ThemeProvider } from "@material-ui/core/styles";
 import { IconButton } from "@material-ui/core";
-import { MoreVert, Replay } from "@material-ui/icons";
+import { MoreVert, Replay, Search } from "@material-ui/icons";
 
 import { i18n } from "../../translate/i18n";
 import api from "../../services/api";
 import TicketOptionsMenu from "../TicketOptionsMenu";
 import TicketCloseModal from "../TicketCloseModal";
 import TicketStageSelect from "../TicketStageSelect";
+import TicketValueButton from "../TicketValueButton";
 import ButtonWithSpinner from "../ButtonWithSpinner";
 import toastError from "../../errors/toastError";
 import { AuthContext } from "../../context/Auth/AuthContext";
@@ -33,7 +34,7 @@ const useStyles = makeStyles(theme => ({
 	},
 }));
 
-const TicketActionButtonsCustom = ({ ticket }) => {
+const TicketActionButtonsCustom = ({ ticket, onBuscar, buscaAberta }) => {
 	const classes = useStyles();
 	const history = useHistory();
 	const [anchorEl, setAnchorEl] = useState(null);
@@ -121,7 +122,22 @@ const TicketActionButtonsCustom = ({ ticket }) => {
 			    propriedade do lead, não do atendimento. Some junto com o
 			    atendimento fechado seria perder a informação bem na hora de
 			    conferir onde o negócio parou. */}
-			<TicketStageSelect ticket={ticket} />
+			{onBuscar && (
+					<Tooltip title="Buscar na conversa">
+						<IconButton
+							aria-label="Buscar na conversa"
+							aria-pressed={Boolean(buscaAberta)}
+							color={buscaAberta ? "primary" : "default"}
+							onClick={onBuscar}
+						>
+							<Search />
+						</IconButton>
+					</Tooltip>
+				)}
+				<TicketStageSelect ticket={ticket} />
+				{/* O valor do negócio fica ao lado da etapa: quem combina o preço na
+				    conversa lança ali, sem ir ao Kanban. */}
+				<TicketValueButton ticket={ticket} />
 			{ticket.status === "closed" && (
 				<ButtonWithSpinner
 					loading={loading}

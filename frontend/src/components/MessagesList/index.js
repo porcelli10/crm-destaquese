@@ -58,6 +58,11 @@ import TicketEventMarker from "../TicketEventMarker";
 import AudioTranscription from "../AudioTranscription";
 
 const useStyles = makeStyles((theme) => ({
+  // A mensagem que a busca da conversa acabou de mostrar.
+  destaqueBusca: {
+    outline: `2px solid ${theme.palette.primary.main}`,
+    outlineOffset: 2,
+  },
   messagesListWrapper: {
     overflow: "hidden",
     position: "relative",
@@ -478,11 +483,26 @@ const reducer = (state, action) => {
   }
 };
 
-const MessagesList = ({ ticket, ticketId, isGroup, espiando = false }) => {
+const MessagesList = ({
+  ticket,
+  ticketId,
+  isGroup,
+  espiando = false,
+  alvoDaBusca = null,
+}) => {
   const classes = useStyles();
 
   const [messagesList, dispatch] = useReducer(reducer, []);
   const [pageNumber, setPageNumber] = useState(1);
+  // Busca na conversa: a mensagem a mostrar, a que está em destaque e quanto
+  // a lista já avançou além de `20 * página` depois de um salto.
+  const [irPara, setIrPara] = useState(null);
+  const [destaqueId, setDestaqueId] = useState(null);
+  const deslocamentoRef = useRef(0);
+  const pageNumberRef = useRef(1);
+  const listaAtualRef = useRef([]);
+  pageNumberRef.current = pageNumber;
+  listaAtualRef.current = messagesList;
   const [hasMore, setHasMore] = useState(false);
   const [loading, setLoading] = useState(false);
   const lastMessageRef = useRef();
@@ -506,6 +526,9 @@ const MessagesList = ({ ticket, ticketId, isGroup, espiando = false }) => {
     // Sem zerar aqui, um ticket curto herda o hasMore do anterior e a tela
     // pede uma página que não existe.
     setHasMore(false);
+    deslocamentoRef.current = 0;
+    setIrPara(null);
+    setDestaqueId(null);
 
     currentTicketId.current = ticketId;
   }, [ticketId]);
@@ -525,7 +548,15 @@ const MessagesList = ({ ticket, ticketId, isGroup, espiando = false }) => {
           const { data } = await api.get("/messages/" + ticketId, {
             // `espiar` impede o backend de marcar a conversa como lida — ver
             // o MessageController. So o dialogo de espiar manda isto.
-            params: { pageNumber, ...(espiando ? { espiar: true } : {}) },
+            params: {
+              pageNumber,
+              ...(espiando ? { espiar: true } : {}),
+              // Depois de saltar até uma mensagem antiga a lista já tem mais
+              // que `20 * página`: a próxima página começa onde a lista parou.
+              ...(deslocamentoRef.current > 0
+                ? { offset: deslocamentoRef.current + 20 * (pageNumber - 1) }
+                : {}),
+            },
           });
 
           if (currentTicketId.current === ticketId) {
@@ -648,6 +679,71 @@ const MessagesList = ({ ticket, ticketId, isGroup, espiando = false }) => {
       lastMessageRef.current.scrollIntoView({});
     }
   };
+
+  /*
+   * Levar a pessoa até uma mensagem achada pela busca.
+   *
+   * A lista só cresce a partir da mais nova (20 por página). Se a mensagem já
+   * está na tela, basta rolar; senão o servidor devolve a conversa do fim até
+   * ela (`ate`) e a lista a recebe de uma vez — buscar página a página até
+   * achá-la seriam dezenas de pedidos numa conversa longa.
+   */
+  const saltarPara = useCallback(
+    async (id) => {
+      if (listaAtualRef.current.some((m) => m.id === id)) {
+        setIrPara({ id });
+        return;
+      }
+
+      setLoading(true);
+      try {
+        const { data } = await api.get("/messages/" + ticketId, {
+          params: { ate: id, ...(espiando ? { espiar: true } : {}) },
+        });
+        // Trocou de conversa no meio do pedido: o resultado não é desta tela.
+        if (currentTicketId.current !== ticketId) return;
+
+        // A próxima página de antigas começa onde esta terminou (ver o
+        // `offset` do efeito de busca acima).
+        deslocamentoRef.current = Math.max(
+          0,
+          data.messages.length - 20 * pageNumberRef.current
+        );
+        dispatch({ type: "LOAD_MESSAGES", payload: data.messages });
+        setHasMore(data.hasMore);
+        setIrPara({ id });
+      } catch (err) {
+        toastError(err);
+      } finally {
+        setLoading(false);
+      }
+    },
+    [ticketId, espiando]
+  );
+
+  useEffect(() => {
+    if (alvoDaBusca?.id) saltarPara(alvoDaBusca.id);
+    // Só o pedido novo dispara; `saltarPara` muda com a conversa.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [alvoDaBusca]);
+
+  // Rola até a mensagem assim que ela estiver desenhada (o salto traz
+  // mensagens novas, e o elemento só existe depois do render).
+  useEffect(() => {
+    if (!irPara || !listaRef.current) return;
+    const el = listaRef.current.querySelector(`[id="msg-${irPara.id}"]`);
+    if (!el) return;
+    el.scrollIntoView({ block: "center" });
+    setDestaqueId(irPara.id);
+    setIrPara(null);
+  }, [irPara, messagesList]);
+
+  // O destaque some sozinho: é um "olhe aqui", não um estado permanente.
+  useEffect(() => {
+    if (!destaqueId) return undefined;
+    const t = setTimeout(() => setDestaqueId(null), 2500);
+    return () => clearTimeout(t);
+  }, [destaqueId]);
 
   // O evento de rolagem era o ÚNICO gatilho para buscar as mensagens
   // anteriores, e a lista carrega 20 por vez. Numa conversa cuja última página
@@ -1184,8 +1280,10 @@ const MessagesList = ({ ticket, ticketId, isGroup, espiando = false }) => {
               {renderNumberTicket(message, index)}
               {renderMessageDivider(message, index)}
               <div
+                id={"msg-" + message.id}
                 className={clsx(classes.messageLeft, {
                   [classes.temReacao]: message.reactions?.length > 0,
+                  [classes.destaqueBusca]: message.id === destaqueId,
                 })}
               >
                 <IconButton aria-label="Opções da mensagem"
@@ -1246,8 +1344,10 @@ const MessagesList = ({ ticket, ticketId, isGroup, espiando = false }) => {
               {renderNumberTicket(message, index)}
               {renderMessageDivider(message, index)}
               <div
+                id={"msg-" + message.id}
                 className={clsx(classes.messageRight, {
                   [classes.temReacao]: message.reactions?.length > 0,
+                  [classes.destaqueBusca]: message.id === destaqueId,
                 })}
               >
                 <IconButton aria-label="Opções da mensagem"
