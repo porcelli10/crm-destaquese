@@ -3,12 +3,14 @@ import { Request, Response, NextFunction } from "express";
 import { logger } from "../utils/logger";
 import AppError from "../errors/AppError";
 import authConfig from "../config/auth";
+import { requisicaoPermitidaNaVisita } from "../helpers/visitaSomenteLeitura";
 
 interface TokenPayload {
   id: string;
   username: string;
   profile: string;
   companyId: number;
+  somenteLeitura?: boolean;
   iat: number;
   exp: number;
 }
@@ -24,14 +26,24 @@ const isAuth = (req: Request, res: Response, next: NextFunction): void => {
 
   try {
     const decoded = verify(token, authConfig.secret);
-    const { id, profile, companyId } = decoded as TokenPayload;
+    const { id, profile, companyId, somenteLeitura } = decoded as TokenPayload;
     req.user = {
       id,
       profile,
-      companyId
+      companyId,
+      ...(somenteLeitura ? { somenteLeitura: true } : {})
     };
   } catch (err) {
     throw new AppError("Invalid token. We'll try to assign a new one on next request", 403 );
+  }
+
+  // Fora do `try`: o 403 abaixo NÃO é token inválido, e o frontend só renova e
+  // desloga quando a mensagem começa com "Invalid token".
+  if (
+    req.user.somenteLeitura &&
+    !requisicaoPermitidaNaVisita(req.method, req.originalUrl)
+  ) {
+    throw new AppError("ERR_VISITA_SOMENTE_LEITURA", 403);
   }
 
   return next();

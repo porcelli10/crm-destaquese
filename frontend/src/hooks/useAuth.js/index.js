@@ -11,7 +11,9 @@ import {
   guardarToken,
   lerTokenGuardado,
   precisaRenovar,
-  renovarToken
+  renovarToken,
+  emVisita,
+  encerrarVisitaLocal
 } from "../../helpers/tokenDaSessao";
 import moment from "moment";
 
@@ -90,6 +92,11 @@ const useAuth = () => {
         originalRequest._retry = true;
         isRefreshing = true;
 
+        // Token de visita vencido (4h): o refresh devolve o token da empresa
+        // de origem, então a visita acaba aqui e a tela recomeça nela.
+        const eraVisita = emVisita();
+        if (eraVisita) encerrarVisitaLocal();
+
         try {
           const { data } = await api.post("/auth/refresh_token");
 
@@ -100,6 +107,11 @@ const useAuth = () => {
               request.resolve(data.token);
             });
             failedRequestsQueue = [];
+          }
+
+          if (eraVisita) {
+            window.location.href = "/settings";
+            return new Promise(() => {});
           }
 
           return api(originalRequest);
@@ -139,7 +151,21 @@ const useAuth = () => {
   useEffect(() => {
     const token = localStorage.getItem("token");
     (async () => {
-      if (token) {
+      if (token && emVisita()) {
+        // Recarregou durante uma visita: o `/auth/refresh_token` devolveria a
+        // empresa de origem. Quem sabe montar o usuário da visita é o /visita.
+        try {
+          const { data } = await api.get("/auth/visita");
+          setIsAuth(true);
+          setUser(data.user);
+        } catch (err) {
+          // Token da visita vencido ou recusado: encerra e deixa o interceptor
+          // refazer a sessão na empresa de origem.
+          encerrarVisitaLocal();
+          window.location.href = "/settings";
+          return;
+        }
+      } else if (token) {
         try {
           const { data } = await api.post("/auth/refresh_token");
           // ANTES do `setUser`, de propósito: os efeitos que abrem socket
@@ -303,6 +329,7 @@ const useAuth = () => {
       localStorage.removeItem("token");
       localStorage.removeItem("companyId");
       localStorage.removeItem("userId");
+      localStorage.removeItem("empresaVisitada");
       api.defaults.headers.Authorization = undefined;
       setLoading(false);
       history.push("/login");

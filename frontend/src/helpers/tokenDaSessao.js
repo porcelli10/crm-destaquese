@@ -134,7 +134,33 @@ export const precisaRenovar = (token) => {
  */
 let renovacaoEmVoo = null;
 
+/**
+ * Visita de super-admin a outra empresa (somente leitura).
+ *
+ * Guardada no `localStorage`: `{ id, name, origem }`, onde `origem` é a empresa
+ * do próprio super. Durante a visita o token NÃO se renova — o
+ * `/auth/refresh_token` devolveria o token da empresa de origem e a pessoa
+ * sairia da visita sem perceber, com a faixa ainda dizendo o contrário.
+ */
+export const lerVisita = () => {
+  try {
+    return JSON.parse(localStorage.getItem("empresaVisitada")) || null;
+  } catch (e) {
+    return null;
+  }
+};
+
+export const emVisita = () => Boolean(lerVisita());
+
+/** Apaga a marca da visita e devolve o `companyId` guardado à empresa de origem. */
+export const encerrarVisitaLocal = () => {
+  const visita = lerVisita();
+  localStorage.removeItem("empresaVisitada");
+  if (visita?.origem) localStorage.setItem("companyId", visita.origem);
+};
+
 export const renovarToken = () => {
+  if (emVisita()) return Promise.resolve(null);
   if (renovacaoEmVoo) return renovacaoEmVoo;
 
   renovacaoEmVoo = api

@@ -26,6 +26,7 @@ import Wordmark from "../components/Wordmark";
 import NotificationsPopOver from "../components/NotificationsPopOver";
 import NotificationsVolume from "../components/NotificationsVolume";
 import TicketAssignedAlert from "../components/TicketAssignedAlert";
+import VisitaBanner from "../components/VisitaBanner";
 import UserModal from "../components/UserModal";
 import { AuthContext } from "../context/Auth/AuthContext";
 import BackdropLoading from "../components/BackdropLoading";
@@ -585,6 +586,7 @@ const LoggedInLayout = ({ children, themeToggle }) => {
 
         {children ? children : null}
       </main>
+      <VisitaBanner />
     </div>
   );
 };

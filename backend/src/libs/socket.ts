@@ -57,6 +57,15 @@ export const initIO = (httpServer: Server): SocketIO => {
       return io;
     }
 
+    /*
+     * Visita de super-admin: o socket entra nas salas da empresa VISITADA, não
+     * da dele. Só em memória e DEPOIS do `save()` acima — gravar mudaria a
+     * empresa do usuário no banco.
+     */
+    if (tokenData.somenteLeitura && tokenData.companyId) {
+      user.companyId = Number(tokenData.companyId);
+    }
+
     socket.join(`company-${user.companyId}-mainchannel`);
     socket.join(`user-${user.id}`);
 

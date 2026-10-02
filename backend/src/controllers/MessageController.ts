@@ -92,7 +92,10 @@ export const index = async (req: Request, res: Response): Promise<Response> => {
    * caso alguem manda `espiar=true` numa conversa que esta abrindo de verdade,
    * e o contador zera na proxima carga. Nunca o contrario.
    */
-  const espiando = String(req.query.espiar) === "true";
+  // Super-admin visitando outra empresa também só espia: marcar como lida
+  // zeraria o contador do atendente de verdade.
+  const espiando =
+    String(req.query.espiar) === "true" || Boolean(req.user.somenteLeitura);
 
   if (!espiando) {
     SetTicketMessagesAsRead(ticket);

@@ -16,6 +16,7 @@ import {
   InputAdornment,
   Select,
   Typography,
+  Tooltip,
 } from "@material-ui/core";
 import { Formik, Form, Field } from "formik";
 import ButtonWithSpinner from "../ButtonWithSpinner";
@@ -24,6 +25,9 @@ import ConfirmationModal from "../ConfirmationModal";
 import { Edit as EditIcon } from "@material-ui/icons";
 import SearchIcon from "@material-ui/icons/Search";
 import BusinessOutlinedIcon from "@material-ui/icons/BusinessOutlined";
+import VisibilityOutlinedIcon from "@material-ui/icons/VisibilityOutlined";
+import toastError from "../../errors/toastError";
+import { entrarNaEmpresa } from "../../helpers/visitaEmpresa";
 
 import { toast } from "react-toastify";
 import useCompanies from "../../hooks/useCompanies";
@@ -388,6 +392,16 @@ export function CompaniesManagerGrid(props) {
                 >
                   <EditIcon />
                 </IconButton>
+                {String(row.id) !== String(localStorage.getItem("companyId")) && (
+                  <Tooltip title="Ver esta empresa (somente leitura)">
+                    <IconButton
+                      onClick={() => entrarNaEmpresa(row).catch(toastError)}
+                      aria-label={`Ver ${row.name || "empresa"} em modo leitura`}
+                    >
+                      <VisibilityOutlinedIcon />
+                    </IconButton>
+                  </Tooltip>
+                )}
               </TableCell>
               <TableCell align="center">{row.id}</TableCell>
               <TableCell align="left">{row.name || "-"}</TableCell>
