@@ -164,7 +164,7 @@ export const MODELOS_DE_TEMPLATE = [
       category: "UTILITY",
       language: "pt_BR",
       body:
-        "Olá, 😊\n\n" +
+        "Olá, 😊\n" +
         "Seu atendimento referente ao seu aparelho foi finalizado!\n\n" +
         "Para concluirmos o registro interno de qualidade do serviço, você pode confirmar sua experiência pelo link abaixo:\n\n" +
         "[LINK DA AVALIAÇÃO DO GOOGLE]\n\n" +
@@ -183,7 +183,7 @@ export const MODELOS_DE_TEMPLATE = [
       category: "UTILITY",
       language: "pt_BR",
       body:
-        "Olá, 😊\n\n" +
+        "Olá, 😊\n" +
         "Percebemos que você não conseguiu comparecer ao seu diagnóstico agendado.\n\n" +
         "Podemos consultar um horário que fique melhor pra você?\n\n" +
         "Ficamos à disposição!",
