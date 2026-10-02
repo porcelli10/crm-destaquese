@@ -41,6 +41,14 @@ interface DispatchParams {
    * chamar o lead pelo nome sem perguntar. Vai em `contact.profileName`.
    */
   profileName?: string | null;
+  /**
+   * A mensagem que o cliente CITOU (respondeu em cima). O `raw` só traz o
+   * wamid dela em `context.id`, e o agente não guarda wamid nenhum — recebia
+   * "Aqui" respondendo à opção "segunda, 05/10 às 10:00" e não tinha como
+   * saber qual opção era (Destaque-se, lead 8646-0106, 02/10: três "Aqui"
+   * seguidos e a IA reoferecendo os mesmos horários). Vai em `quoted`.
+   */
+  quoted?: { body: string; fromMe: boolean } | null;
 }
 
 /**
@@ -60,7 +68,8 @@ const DispatchOfficialIntegration = async ({
   raw,
   source = "crm",
   channel = "official",
-  profileName
+  profileName,
+  quoted
 }: DispatchParams): Promise<void> => {
   try {
     const integrationId =
@@ -117,6 +126,7 @@ const DispatchOfficialIntegration = async ({
             ...(profileName ? { profileName } : {})
           }
         : undefined,
+      ...(quoted ? { quoted: { body: quoted.body, fromMe: quoted.fromMe } } : {}),
       raw
     };
 

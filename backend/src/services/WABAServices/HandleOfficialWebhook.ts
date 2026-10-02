@@ -454,11 +454,15 @@ const HandleOfficialWebhook = async (
          * caso a resposta entra sem citação, que é o que se sabe.
          */
         let quotedMsgId: string | undefined;
+        // O texto da citada vai também ao agente de IA (ver `quoted` no
+        // DispatchOfficialIntegration).
+        let quoted: { body: string; fromMe: boolean } | undefined;
         const citadaId = msg?.context?.id;
         if (citadaId) {
           const citada = await Message.findByPk(String(citadaId));
           if (citada) {
             quotedMsgId = String(citadaId);
+            quoted = { body: citada.body || "", fromMe: !!citada.fromMe };
           } else {
             logger.info(
               `[oficial] resposta a mensagem que o CRM não tem (${citadaId}) — ` +
@@ -521,7 +525,8 @@ const HandleOfficialWebhook = async (
           ticket,
           contact,
           message: { id: msg.id, body, fromMe: false, mediaType, mediaUrl },
-          raw: msg
+          raw: msg,
+          quoted
         });
 
         // NÃO marcamos a mensagem como lida na Cloud API.
