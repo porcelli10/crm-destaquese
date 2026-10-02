@@ -3,7 +3,8 @@ import {
   montarComponentes,
   montarComponentesDoCorpo,
   renderizarCorpo,
-  normalizarValorDeVariavel
+  normalizarValorDeVariavel,
+  componenteDeMidia
 } from "../variaveisDeTemplate";
 
 describe("normalizarValorDeVariavel", () => {
@@ -224,5 +225,47 @@ describe("montarComponentes", () => {
     // viajaria até lá para ser descartado.
     expect(montarComponentes({})).toBeUndefined();
     expect(montarComponentes({ documento: null, manualVariables: {} })).toBeUndefined();
+  });
+});
+
+describe("componenteDeMidia — cabeçalho de imagem, vídeo e documento", () => {
+  it("imagem e vídeo vão pelo id, SEM filename (a Meta recusa)", () => {
+    expect(componenteDeMidia("image", "M1", "foto.jpg")).toEqual([
+      { type: "header", parameters: [{ type: "image", image: { id: "M1" } }] }
+    ]);
+    expect(componenteDeMidia("video", "M2", "v.mp4")).toEqual([
+      { type: "header", parameters: [{ type: "video", video: { id: "M2" } }] }
+    ]);
+  });
+
+  it("documento leva o filename — é o que o cliente vê no balão", () => {
+    expect(componenteDeMidia("document", "M3", "tabela.pdf")).toEqual([
+      {
+        type: "header",
+        parameters: [{ type: "document", document: { id: "M3", filename: "tabela.pdf" } }]
+      }
+    ]);
+  });
+
+  it("sem id não há cabeçalho", () => {
+    expect(componenteDeMidia("image", "")).toEqual([]);
+  });
+
+  it("montarComponentes aceita o cabeçalho de campanha junto das variáveis", () => {
+    const c = montarComponentes({
+      cabecalho: { tipo: "video", mediaId: "M9" },
+      manualVariables: { "1": "Ana" }
+    }) as any[];
+
+    expect(c.map(x => x.type)).toEqual(["header", "body"]);
+    expect(c[0].parameters[0].type).toBe("video");
+  });
+
+  it("o atalho de documento da O.S. continua igual", () => {
+    const c = montarComponentes({ documento: { mediaId: "D1", filename: "os.pdf" } }) as any[];
+    expect(c[0].parameters[0]).toEqual({
+      type: "document",
+      document: { id: "D1", filename: "os.pdf" }
+    });
   });
 });

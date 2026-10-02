@@ -69,6 +69,11 @@ export interface CanalEscolhido {
    */
   templateVariables?: string | null;
   templateLanguage?: string | null;
+  /**
+   * A mídia do cabeçalho do template, da biblioteca de mídia. Só o WhatsApp;
+   * nos outros canais é sempre nula.
+   */
+  headerMediaId?: number | null;
 }
 
 /** O que o contato precisa ter para ser alcançável por aquele canal. */
@@ -80,6 +85,12 @@ export const alcancaContato = (
 
   // whatsapp e sms saem pelo telefone
   return Boolean((contato.number || "").trim());
+};
+
+/** Inteiro positivo ou nada: o id vem do corpo da requisição. */
+const idDeMidia = (valor: any): number | null => {
+  const n = Number(valor);
+  return Number.isInteger(n) && n > 0 ? n : null;
 };
 
 /**
@@ -126,7 +137,9 @@ export const normalizarCanais = (entrada: any): CanalEscolhido[] => {
       // A tela manda objeto; a API externa pode mandar a string já pronta.
       // Guardar sempre TEXTO evita que o mesmo campo chegue nos dois
       // formatos ao motor, que só sabe ler um.
-      templateVariables: serializarVariaveis(bruto.templateVariables)
+      templateVariables: serializarVariaveis(bruto.templateVariables),
+      headerMediaId:
+        canal === "whatsapp" ? idDeMidia(bruto.headerMediaId) : null
     });
   }
 

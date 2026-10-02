@@ -136,13 +136,30 @@ export const renderizarCorpo = (
 export const componenteDeDocumento = (
   mediaId: string,
   filename?: string
+): any[] => componenteDeMidia("document", mediaId, filename);
+
+/** O que a Meta aceita no cabeçalho de mídia de um template. */
+export type TipoDeCabecalho = "image" | "video" | "document";
+
+/**
+ * O cabeçalho de mídia de um template — imagem, vídeo ou documento — pelo ID da
+ * mídia já subida à Meta (pelos mesmos motivos de `componenteDeDocumento`: o
+ * `id` não depende de a Meta alcançar o nosso host no instante do envio).
+ *
+ * O `filename` só existe no documento: é o que o cliente vê no balão. Imagem e
+ * vídeo com `filename` são recusados.
+ */
+export const componenteDeMidia = (
+  tipo: TipoDeCabecalho,
+  mediaId: string,
+  filename?: string
 ): any[] => {
   if (!mediaId) return [];
 
-  const documento: any = { id: mediaId };
-  if (filename) documento.filename = filename;
+  const midia: any = { id: mediaId };
+  if (tipo === "document" && filename) midia.filename = filename;
 
-  return [{ type: "header", parameters: [{ type: "document", document: documento }] }];
+  return [{ type: "header", parameters: [{ type: tipo, [tipo]: midia }] }];
 };
 
 /**
@@ -159,12 +176,17 @@ export const componenteDeDocumento = (
  */
 export const montarComponentes = ({
   documento,
+  cabecalho,
   manualVariables
 }: {
   documento?: { mediaId: string; filename?: string } | null;
+  /** Cabeçalho de imagem, vídeo ou documento (campanha). `documento` é o atalho da O.S. */
+  cabecalho?: { tipo: TipoDeCabecalho; mediaId: string; filename?: string } | null;
   manualVariables?: VariaveisManuais;
 }): any[] | undefined => {
-  const header = documento?.mediaId
+  const header = cabecalho?.mediaId
+    ? componenteDeMidia(cabecalho.tipo, cabecalho.mediaId, cabecalho.filename)
+    : documento?.mediaId
     ? componenteDeDocumento(documento.mediaId, documento.filename)
     : [];
   const body = montarComponentesDoCorpo(manualVariables) || [];

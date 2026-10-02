@@ -73,6 +73,21 @@ class CampaignChannel extends Model<CampaignChannel> {
   @Column
   templateVariables: string;
 
+  /**
+   * A mídia do CABEÇALHO do template (imagem, vídeo ou PDF), da biblioteca de
+   * mídia da empresa. Só o WhatsApp oficial, e só quando o template aprovado
+   * tem cabeçalho de mídia — a Meta recusa (132012) a falta e o excesso.
+   */
+  @Column
+  headerMediaId: number | null;
+
+  /** O id desse arquivo NA META — cache de 30 dias, não dado. */
+  @Column
+  headerMetaMediaId: string | null;
+
+  @Column
+  headerMetaMediaAt: Date | null;
+
   @CreatedAt
   createdAt: Date;
 

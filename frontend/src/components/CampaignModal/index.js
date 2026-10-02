@@ -42,6 +42,15 @@ import ConfirmationModal from "../ConfirmationModal";
 import SmsSegmentCounter from "../SmsSegmentCounter";
 import CampaignAudience from "../CampaignAudience";
 import CampaignTemplateVariables from "../CampaignTemplateVariables";
+import MediaAssetPicker from "../MediaAssetPicker";
+import PreviaDoTemplate from "../PreviaDoTemplate";
+import CreateTemplateModal from "../CreateTemplateModal";
+import {
+  tipoDoCabecalhoDeMidia,
+  rodapeDoTemplate,
+  botoesDoTemplate,
+  previaDaMensagem,
+} from "../../helpers/cabecalhoDoTemplate";
 
 /**
  * Os campos que no banco são TEXTO e na tela são objeto — o filtro do
@@ -158,9 +167,63 @@ const PainelDoCanal = ({
   classes,
   contactListId,
   resumoDoPublico,
+  onPendenciaDeMidia,
 }) => {
   const [templates, setTemplates] = useState([]);
   const [erroDeTemplate, setErroDeTemplate] = useState(null);
+  // Criar um template sem sair da campanha: a lista é relida quando o modal
+  // fecha, e o novo aparece em "Em análise" até a Meta aprovar.
+  const [criandoTemplate, setCriandoTemplate] = useState(false);
+  const [recarga, setRecarga] = useState(0);
+  // O arquivo escolhido, para a prévia mostrar a arte de verdade.
+  const [midiaEscolhida, setMidiaEscolhida] = useState(null);
+
+  const templateEscolhido = templates.find((x) => x.name === canal.templateName);
+  const tipoDeMidia = tipoDoCabecalhoDeMidia(templateEscolhido);
+
+  /*
+   * O template pede mídia e não há arquivo: é o que a Meta recusaria contato a
+   * contato (132012). O modal usa isto para barrar o "salvar" com o motivo, em
+   * vez de deixar o erro aparecer só no disparo.
+   */
+  const faltaMidia = canal.channel === "whatsapp" && Boolean(tipoDeMidia) && !canal.headerMediaId;
+  useEffect(() => {
+    if (onPendenciaDeMidia) onPendenciaDeMidia(canal.channel, faltaMidia);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [faltaMidia, canal.channel]);
+
+  // Canal desmarcado: a pendência dele some junto. Sem isto, tirar o WhatsApp
+  // de uma campanha deixaria o "salvar" travado por uma mídia que ninguém mais
+  // pede.
+  useEffect(
+    () => () => {
+      if (onPendenciaDeMidia) onPendenciaDeMidia(canal.channel, false);
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    []
+  );
+
+  useEffect(() => {
+    if (!canal.headerMediaId) {
+      setMidiaEscolhida(null);
+      return undefined;
+    }
+    let vivo = true;
+    (async () => {
+      try {
+        const { data } = await api.get("/funnels/media");
+        if (!vivo) return;
+        setMidiaEscolhida(
+          (data?.assets || []).find((a) => a.id === Number(canal.headerMediaId)) || null
+        );
+      } catch (err) {
+        if (vivo) setMidiaEscolhida(null);
+      }
+    })();
+    return () => {
+      vivo = false;
+    };
+  }, [canal.headerMediaId]);
 
   useEffect(() => {
     if (canal.channel !== "whatsapp" || !whatsappId) return undefined;
@@ -193,7 +256,7 @@ const PainelDoCanal = ({
     return () => {
       vivo = false;
     };
-  }, [canal.channel, whatsappId]);
+  }, [canal.channel, whatsappId, recarga]);
 
   return (
     <div className={classes.painelDoCanal}>
@@ -235,6 +298,14 @@ const PainelDoCanal = ({
                     target: { value: t.language },
                   });
                 }
+                // Outro template pode pedir outro tipo de mídia (ou nenhuma):
+                // o arquivo do anterior não vale, e levá-lo adiante mandaria
+                // à Meta um cabeçalho que ela recusa.
+                if (tipoDoCabecalhoDeMidia(t) !== tipoDeMidia) {
+                  onChange(canal.channel, "headerMediaId")({
+                    target: { value: null },
+                  });
+                }
               }}
               disabled={!editavel || !whatsappId}
               helperText={
@@ -272,6 +343,66 @@ const PainelDoCanal = ({
               disabled={!editavel}
               totalDoPublico={resumoDoPublico?.total ?? null}
               semNomeNoPublico={resumoDoPublico?.semNome ?? null}
+            />
+
+            {/*
+              A MÍDIA da mensagem, no lugar em que a mensagem é montada.
+
+              Campanha de WhatsApp só sai por template, e imagem, vídeo ou PDF
+              só podem ir no CABEÇALHO dele. Quando o template escolhido tem
+              cabeçalho de mídia o seletor aparece aqui — a biblioteca da
+              empresa, ou subir um arquivo novo —, e quando não tem, não
+              aparece: a Meta recusa tanto a falta quanto o excesso.
+
+              Antes a mídia vivia numa "Lista de arquivos" à parte, que só
+              valia para o Baileys. O disparo oficial nunca a enviou.
+            */}
+            {tipoDeMidia && (
+              <div style={{ marginTop: 12 }}>
+                <MediaAssetPicker
+                  value={canal.headerMediaId || ""}
+                  mediaType={tipoDeMidia}
+                  label={
+                    { image: "Imagem do cabeçalho", video: "Vídeo do cabeçalho", document: "PDF do cabeçalho" }[tipoDeMidia]
+                  }
+                  onChange={(id) =>
+                    onChange(canal.channel, "headerMediaId")({ target: { value: id } })
+                  }
+                />
+              </div>
+            )}
+
+            {templateEscolhido && (
+              <PreviaDoTemplate
+                texto={previaDaMensagem(templateEscolhido, canal.templateVariables)}
+                rodape={rodapeDoTemplate(templateEscolhido)}
+                botoes={botoesDoTemplate(templateEscolhido)}
+                tipoDeMidia={tipoDeMidia}
+                midia={midiaEscolhida}
+              />
+            )}
+
+            {editavel && whatsappId && (
+              <div style={{ marginTop: 8 }}>
+                <Button
+                  size="small"
+                  color="primary"
+                  onClick={() => setCriandoTemplate(true)}
+                >
+                  Criar um template novo
+                </Button>
+                <Typography variant="caption" color="textSecondary" display="block">
+                  Um template novo precisa ser aprovado pela Meta antes de
+                  aparecer aqui como aprovado.
+                </Typography>
+              </div>
+            )}
+
+            <CreateTemplateModal
+              open={criandoTemplate}
+              onClose={() => setCriandoTemplate(false)}
+              onCreated={() => setRecarga((n) => n + 1)}
+              initialWhatsappId={whatsappId}
             />
           </Grid>
         )}
@@ -391,6 +522,16 @@ const CampaignModal = ({
 
   /** os canais DESTA campanha, com texto, assunto, template e atraso */
   const [canais, setCanais] = useState([]);
+
+  /*
+   * "Lista de arquivos", Msg. 1 a 5 e o botão Anexar são do modelo ANTIGO de
+   * campanha, que só valia para o Baileys — e não há conexão Baileys nesta
+   * operação. Com canais escolhidos, cada canal carrega a própria mensagem
+   * (template, texto do SMS, e-mail) e a mídia vai no cabeçalho do template.
+   * Deixar os dois à vista fazia a pessoa montar a mensagem ali, e ela nunca
+   * sair. O bloco antigo continua para campanha que ainda não tem canal.
+   */
+  const modeloAntigo = canais.length === 0;
 
 
 
@@ -514,6 +655,9 @@ const CampaignModal = ({
              * 'salvar' gravaria o vazio por cima do que estava configurado.
              */
             templateVariables: lerJson(c.templateVariables),
+            // Sem ler aqui, reabrir a campanha mostraria o canal sem a mídia —
+            // e o "salvar" gravaria o vazio por cima dela.
+            headerMediaId: c.headerMediaId || null,
           }))
         );
       });
@@ -568,10 +712,19 @@ const CampaignModal = ({
           templateVariables: {},
           templateName: "",
           templateLanguage: "",
+          headerMediaId: null,
         },
       ];
     });
   };
+
+  // Qual canal está com o template pedindo mídia e sem arquivo escolhido. Cada
+  // painel avisa o dele; o "salvar" lê daqui e barra com o motivo.
+  const [pendenciasDeMidia, setPendenciasDeMidia] = useState({});
+  const avisarPendenciaDeMidia = (canal, pendente) =>
+    setPendenciasDeMidia((atual) =>
+      atual[canal] === pendente ? atual : { ...atual, [canal]: pendente }
+    );
 
   const mudarCanal = (channel, campo) => (e) => {
     const valor = e.target.value;
@@ -582,6 +735,26 @@ const CampaignModal = ({
   };
 
   const handleSaveCampaign = async (values) => {
+    /*
+     * As duas coisas que a Meta ou o disparo recusariam DEPOIS — e que, a esta
+     * altura, dá para dizer em português e com a campanha ainda aberta.
+     */
+    if (pendenciasDeMidia.whatsapp) {
+      toast.warn(
+        "O template escolhido leva imagem, vídeo ou PDF no cabeçalho: escolha o arquivo antes de salvar."
+      );
+      return;
+    }
+
+    if (
+      values.audienceSource === "contacts" &&
+      values.audienceFilters?.somenteEscolhidos &&
+      !(values.audienceFilters.contactIds || []).length
+    ) {
+      toast.warn("Escolha ao menos um contato para receber a campanha.");
+      return;
+    }
+
     try {
       const dataValues = {};
       Object.entries(values).forEach(([key, value]) => {
@@ -937,6 +1110,7 @@ const CampaignModal = ({
                           classes={classes}
                           contactListId={values.contactListId}
                           resumoDoPublico={resumoDoPublico}
+                          onPendenciaDeMidia={avisarPendenciaDeMidia}
                         />
                       ))}
                     </div>
@@ -959,6 +1133,8 @@ const CampaignModal = ({
                       disabled={!campaignEditable}
                     />
                   </Grid>
+                  {modeloAntigo && (
+                  <>
                   <Grid xs={12} md={4} item>
                   <FormControl
                       variant="outlined"
@@ -1039,6 +1215,8 @@ const CampaignModal = ({
                       )}
                     </Grid>
                   )}
+                  </>
+                  )}
                 </Grid>
               </DialogContent>
               <DialogActions>
@@ -1063,7 +1241,8 @@ const CampaignModal = ({
                 {/* SMS não leva anexo. Deixar o botão aqui faria o usuário
                     montar a campanha com imagem e ela sair sem — sem erro
                     nenhum na tela. */}
-                {values.channel !== "sms" &&
+                {modeloAntigo &&
+                  values.channel !== "sms" &&
                   !attachment &&
                   !campaign.mediaPath &&
                   campaignEditable && (

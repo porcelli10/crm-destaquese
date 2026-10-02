@@ -12,7 +12,8 @@ import {
   ehData,
   modoDeEtiqueta,
   montarWhereDoPublico,
-  descreverFiltros
+  descreverFiltros,
+  serializarFiltros
 } from "../publicoDaCampanha";
 
 /** O SQL de todas as condições cruas, junto, para inspeção. */
@@ -241,5 +242,97 @@ describe("descreverFiltros", () => {
     // Um resumo vazio deixaria o log e o histórico da campanha sem dizer que
     // aquele disparo foi para TODO mundo, que é o caso mais caro de todos.
     expect(descreverFiltros({})).toBe("todos os contatos da empresa");
+  });
+});
+
+describe("contatos escolhidos à mão", () => {
+  const condicoes = (where: any) => (where[Op.and] as any[]) || [];
+
+  it("somenteEscolhidos restringe o público a esses ids", () => {
+    const where = montarWhereDoPublico(9, {
+      somenteEscolhidos: true,
+      contactIds: [4, 5, 6]
+    });
+
+    expect(condicoes(where)).toContainEqual({ id: { [Op.in]: [4, 5, 6] } });
+  });
+
+  it("modo escolher SEM ninguém marcado dá público VAZIO, nunca a base inteira", () => {
+    const where = montarWhereDoPublico(9, {
+      somenteEscolhidos: true,
+      contactIds: []
+    });
+
+    // Um formulário pela metade não pode virar disparo para todo mundo.
+    expect(sqlDoWhere(where)).toContain("1 = 0");
+  });
+
+  it("sem somenteEscolhidos, contactIds é ignorado", () => {
+    const where = montarWhereDoPublico(9, { contactIds: [4, 5] });
+    expect(where[Op.and]).toBeUndefined();
+  });
+
+  it("os tirados da lista ficam FORA mesmo que o filtro os inclua", () => {
+    const where = montarWhereDoPublico(9, { contactIdsExcluidos: [7, "8"] });
+    expect(condicoes(where)).toContainEqual({ id: { [Op.notIn]: [7, 8] } });
+  });
+
+  it("id que não é inteiro positivo é descartado (nada entra cru no SQL)", () => {
+    const where = montarWhereDoPublico(9, {
+      somenteEscolhidos: true,
+      contactIds: ["1; DROP TABLE", 3, -1]
+    });
+    expect(condicoes(where)).toContainEqual({ id: { [Op.in]: [3] } });
+  });
+
+  it("cruza com os outros filtros: escolhidos E etiqueta", () => {
+    const where = montarWhereDoPublico(9, {
+      somenteEscolhidos: true,
+      contactIds: [1],
+      tagIds: [2]
+    });
+    expect(condicoes(where).length).toBe(2);
+  });
+
+  describe("serializarFiltros", () => {
+    it("grava o modo escolher MESMO sem ninguém — para a prévia dizer zero", () => {
+      const lido = JSON.parse(
+        serializarFiltros({ somenteEscolhidos: true, contactIds: [] }) as string
+      );
+      expect(lido).toEqual({ somenteEscolhidos: true, contactIds: [] });
+    });
+
+    it("não corta a lista em silêncio", () => {
+      const ids = Array.from({ length: 6000 }, (_, i) => i + 1);
+      const lido = JSON.parse(
+        serializarFiltros({ somenteEscolhidos: true, contactIds: ids }) as string
+      );
+      expect(lido.contactIds).toHaveLength(6000);
+    });
+
+    it("somenteEscolhidos tem de ser true dito com todas as letras", () => {
+      expect(serializarFiltros({ somenteEscolhidos: "true", contactIds: [1] })).toBeNull();
+      expect(serializarFiltros({ somenteEscolhidos: 1, contactIds: [1] })).toBeNull();
+    });
+
+    it("sem o modo, a lista de escolhidos não é gravada", () => {
+      expect(serializarFiltros({ contactIds: [1, 2] })).toBeNull();
+    });
+
+    it("guarda os tirados da lista", () => {
+      const lido = JSON.parse(
+        serializarFiltros({ tagIds: [1], contactIdsExcluidos: [9, "x", 10] }) as string
+      );
+      expect(lido.contactIdsExcluidos).toEqual([9, 10]);
+    });
+  });
+
+  it("descreve em português", () => {
+    expect(
+      descreverFiltros({ somenteEscolhidos: true, contactIds: [1, 2, 3] })
+    ).toContain("3 contato(s) escolhido(s)");
+    expect(descreverFiltros({ contactIdsExcluidos: [1, 2] })).toContain(
+      "sem 2 tirado(s) da lista"
+    );
   });
 });

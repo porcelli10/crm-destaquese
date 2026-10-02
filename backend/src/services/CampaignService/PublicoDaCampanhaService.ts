@@ -1,4 +1,4 @@
-import { Op } from "sequelize";
+import { Op, Sequelize } from "sequelize";
 import Contact from "../../models/Contact";
 import ContactList from "../../models/ContactList";
 import ContactListItem from "../../models/ContactListItem";
@@ -13,6 +13,8 @@ import {
   quantosCaemNoPadrao
 } from "../../helpers/variaveisDaCampanha";
 import { logger } from "../../utils/logger";
+import { colunaSemAcento, semAcento } from "../../helpers/buscaSemAcento";
+import { escaparLike } from "../../helpers/buscaNaConversa";
 
 /**
  * Quem recebe o disparo em massa — a contagem para a tela e a materialização
@@ -97,6 +99,97 @@ export const contarPublico = async (
   ]);
 
   return { total, semNome, descricao: descreverFiltros(filtros) };
+};
+
+export interface ContatoDoPublico {
+  id: number;
+  name: string;
+  number: string;
+}
+
+/** O mesmo teto de página dos outros seletores: o suficiente para rolar, sem pesar. */
+const POR_PAGINA = 50;
+const PAGINA_MAXIMA = 100;
+
+/**
+ * Os contatos de um público, em páginas — para a tela ESCOLHER entre eles.
+ *
+ * Serve a dois usos com o mesmo `where` do disparo (`montarWhereDoPublico`):
+ *
+ * - **filtros vazios**: busca na base inteira, para marcar contatos um a um;
+ * - **filtros de verdade**: o resultado do filtro, para revisar e tirar quem
+ *   não deve receber. Uma implementação só garante que o que a pessoa vê e
+ *   revisa é o que a campanha dispara.
+ *
+ * `busca` procura no nome (sem acento, sem maiúscula) e no número (só dígitos).
+ * Curinga digitado vira texto.
+ */
+export const listarContatosDoPublico = async (
+  companyId: number,
+  filtros: FiltrosDoPublico = {},
+  opcoes: { busca?: any; pagina?: any } = {}
+): Promise<{
+  total: number;
+  pagina: number;
+  porPagina: number;
+  contatos: ContatoDoPublico[];
+}> => {
+  const base = montarWhereDoPublico(companyId, filtros);
+  const condicoes: any[] = [base];
+
+  const termo = semAcento(
+    String(opcoes.busca ?? "")
+      .replace(/\s+/g, " ")
+      .trim()
+  );
+  if (termo) {
+    const padrao = `%${escaparLike(termo)}%`;
+    const digitos = termo.replace(/\D/g, "");
+
+    const alternativas: any[] = [
+      Sequelize.where(colunaSemAcento("Contact.name"), { [Op.like]: padrao })
+    ];
+    // Número só entra quando a busca TEM dígito: "ana" casaria com o telefone
+    // de ninguém, mas a consulta custaria igual.
+    if (digitos.length >= 3) {
+      alternativas.push({ number: { [Op.like]: `%${digitos}%` } });
+    }
+    condicoes.push({ [Op.or]: alternativas });
+  }
+
+  const where = { [Op.and]: condicoes };
+
+  const numero = Math.floor(Number(opcoes.pagina));
+  const pagina =
+    Number.isFinite(numero) && numero >= 1 ? Math.min(numero, PAGINA_MAXIMA) : 1;
+
+  const [total, linhas] = await Promise.all([
+    Contact.count({ where }),
+    Contact.findAll({
+      where,
+      attributes: ["id", "name", "number"],
+      // Nome primeiro, que é como a pessoa procura; o id desempata para a
+      // página não repetir nem pular linha entre uma consulta e outra.
+      order: [
+        ["name", "ASC"],
+        ["id", "ASC"]
+      ],
+      limit: POR_PAGINA,
+      offset: (pagina - 1) * POR_PAGINA,
+      raw: true
+    })
+  ]);
+
+  return {
+    total,
+    pagina,
+    porPagina: POR_PAGINA,
+    contatos: (linhas as any[]).map(c => ({
+      id: c.id,
+      name: c.name,
+      number: c.number
+    }))
+  };
 };
 
 /**

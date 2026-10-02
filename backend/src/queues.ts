@@ -1163,7 +1163,8 @@ async function dispararCampanhaWhatsappOficial(
       numero: campaignShipping.number,
       templateName: canal.templateName,
       templateLanguage: canal.templateLanguage,
-      variaveis
+      variaveis,
+      canal
     });
 
     if (resultado.ok) {

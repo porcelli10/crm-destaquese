@@ -89,7 +89,7 @@ const CreateService = async (data: Data): Promise<Campaign> => {
 
   const record = await Campaign.create(data);
 
-  await GravarCanaisService(record.id, data.channels);
+  await GravarCanaisService(record.id, data.channels, record.companyId);
 
   await record.reload({
     include: [

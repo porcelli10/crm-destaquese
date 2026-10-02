@@ -56,6 +56,24 @@ export interface FiltrosDoPublico {
   /** Última mensagem do contato, `YYYY-MM-DD`. */
   interagiuDe?: any;
   interagiuAte?: any;
+  /**
+   * Contatos ESCOLHIDOS um a um. Com `somenteEscolhidos` ligado o público é
+   * exatamente estes (cruzado com os outros filtros, se houver); desligado, o
+   * campo é ignorado.
+   */
+  contactIds?: any;
+  /**
+   * O modo "escolher contatos" é explícito, e não deduzido de a lista ter
+   * gente. Deduzido, escolher o modo e ainda não marcar ninguém gravaria um
+   * filtro vazio — que numa campanha quer dizer "todos os contatos da
+   * empresa", o disparo mais caro que existe aqui.
+   */
+  somenteEscolhidos?: boolean;
+  /**
+   * Contatos que o filtro alcançaria e a pessoa TIROU da lista ("revisar o
+   * resultado"). Ficam fora mesmo que o filtro volte a incluí-los amanhã.
+   */
+  contactIdsExcluidos?: any;
 }
 
 /**
@@ -215,6 +233,25 @@ export const montarWhereDoPublico = (
     );
   }
 
+  /*
+   * Contatos escolhidos à mão. `somenteEscolhidos` sem ninguém marcado dá
+   * público VAZIO (`1 = 0`), nunca "todos": é a trava que impede um
+   * formulário pela metade de virar disparo para a base inteira.
+   */
+  if (filtros.somenteEscolhidos === true) {
+    const escolhidos = paraIds(filtros.contactIds);
+    condicoes.push(
+      escolhidos.length
+        ? { id: { [Op.in]: escolhidos } }
+        : literal("1 = 0")
+    );
+  }
+
+  const tirados = paraIds(filtros.contactIdsExcluidos);
+  if (tirados.length) {
+    condicoes.push({ id: { [Op.notIn]: tirados } });
+  }
+
   if (condicoes.length) {
     where[Op.and] = condicoes;
   }
@@ -275,6 +312,17 @@ export const serializarFiltros = (bruto: any): string | null => {
   const conexoes = paraIds(objeto.whatsappIds);
   if (conexoes.length) limpo.whatsappIds = conexoes;
 
+  if (objeto.somenteEscolhidos === true) {
+    limpo.somenteEscolhidos = true;
+    // Sem teto: cortar a lista em silêncio mandaria a campanha para MENOS
+    // gente do que a pessoa escolheu, sem nada dizendo. A tela limita o que
+    // aceita; aqui o que chega é o que se grava.
+    limpo.contactIds = paraIds(objeto.contactIds);
+  }
+
+  const tirados = paraIds(objeto.contactIdsExcluidos);
+  if (tirados.length) limpo.contactIdsExcluidos = tirados;
+
   for (const campo of ["criadoDe", "criadoAte", "interagiuDe", "interagiuAte"]) {
     if (ehData(objeto[campo])) (limpo as any)[campo] = objeto[campo];
   }
@@ -310,6 +358,13 @@ export const descreverFiltros = (filtros: FiltrosDoPublico = {}): string => {
       `interagiu ${filtros.interagiuDe || "…"} a ${filtros.interagiuAte || "…"}`
     );
   }
+
+  if (filtros.somenteEscolhidos === true) {
+    partes.unshift(`${paraIds(filtros.contactIds).length} contato(s) escolhido(s)`);
+  }
+
+  const tirados = paraIds(filtros.contactIdsExcluidos);
+  if (tirados.length) partes.push(`sem ${tirados.length} tirado(s) da lista`);
 
   return partes.length ? partes.join(" · ") : "todos os contatos da empresa";
 };

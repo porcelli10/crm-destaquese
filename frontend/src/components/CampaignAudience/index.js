@@ -10,11 +10,13 @@ import CircularProgress from "@material-ui/core/CircularProgress";
 import FormControlLabel from "@material-ui/core/FormControlLabel";
 import Radio from "@material-ui/core/Radio";
 import RadioGroup from "@material-ui/core/RadioGroup";
+import Button from "@material-ui/core/Button";
 import Autocomplete from "@material-ui/lab/Autocomplete";
 import { makeStyles } from "@material-ui/core/styles";
 
 import api from "../../services/api";
 import { WhatsAppsContext } from "../../context/WhatsApp/WhatsAppsContext";
+import ContatosDoPublicoDialog from "../ContatosDoPublicoDialog";
 
 const useStyles = makeStyles((theme) => ({
   bloco: { marginTop: theme.spacing(1) },
@@ -73,6 +75,36 @@ const CampaignAudience = ({
   const [tags, setTags] = useState([]);
   const [resumo, setResumo] = useState(null);
   const [carregando, setCarregando] = useState(false);
+  // Qual lista está aberta: "escolher" (marcar na base) ou "revisar" (tirar
+  // quem o filtro alcança e não deve receber).
+  const [dialogo, setDialogo] = useState(null);
+
+  /*
+   * Os TRÊS jeitos de dizer quem recebe. O servidor só conhece dois (`contacts`
+   * e `list`); "escolher" é `contacts` com o filtro marcado
+   * `somenteEscolhidos` — um sinal explícito, e não deduzido de a lista ter
+   * gente: escolher o modo sem marcar ninguém não pode virar "todos".
+   */
+  const modo =
+    origem === "list"
+      ? "list"
+      : filtros?.somenteEscolhidos
+      ? "escolher"
+      : "contacts";
+
+  const trocarModo = (novo) => {
+    if (novo === "list") {
+      onChangeOrigem("list");
+      return;
+    }
+    onChangeOrigem("contacts");
+    // Trocar de modo ZERA o filtro: os campos do outro modo ficam escondidos, e
+    // um filtro invisível que continua valendo é o tipo de surpresa que só
+    // aparece no relatório do disparo.
+    onChangeFiltros(
+      novo === "escolher" ? { somenteEscolhidos: true, contactIds: [] } : {}
+    );
+  };
 
   // O aviso ao pai sai por `ref`: uma callback nova a cada render entraria nas
   // dependências do efeito e viraria laço infinito de requisições. É a mesma
@@ -142,13 +174,19 @@ const CampaignAudience = ({
     <div className={classes.bloco}>
       <RadioGroup
         row
-        value={origem || "list"}
-        onChange={(e) => onChangeOrigem(e.target.value)}
+        value={modo}
+        onChange={(e) => trocarModo(e.target.value)}
       >
         <FormControlLabel
           value="contacts"
           control={<Radio color="primary" />}
           label="Filtrar a base de contatos"
+          disabled={disabled}
+        />
+        <FormControlLabel
+          value="escolher"
+          control={<Radio color="primary" />}
+          label="Escolher contatos"
           disabled={disabled}
         />
         <FormControlLabel
@@ -159,7 +197,31 @@ const CampaignAudience = ({
         />
       </RadioGroup>
 
-      {origem === "list" ? (
+      {modo === "escolher" ? (
+        <Paper variant="outlined" className={classes.resumo}>
+          <div style={{ flex: 1 }}>
+            <Typography variant="body2">
+              {(filtros?.contactIds || []).length
+                ? `${(filtros.contactIds || []).length.toLocaleString(
+                    "pt-BR"
+                  )} contato(s) escolhido(s).`
+                : "Nenhum contato escolhido ainda."}
+            </Typography>
+            <Typography variant="caption" color="textSecondary">
+              Marque quem deve receber, um a um. Sem ninguém marcado a campanha
+              não sai para ninguém.
+            </Typography>
+          </div>
+          <Button
+            variant="outlined"
+            color="primary"
+            onClick={() => setDialogo("escolher")}
+            disabled={disabled}
+          >
+            Escolher contatos
+          </Button>
+        </Paper>
+      ) : modo === "list" ? (
         <TextField
           select
           fullWidth
@@ -387,8 +449,33 @@ const CampaignAudience = ({
               </Typography>
             )}
           </div>
+
+          {/*
+            Revisar o resultado do filtro: tirar da lista quem não deve
+            receber. Só no modo filtro — no "escolher" a lista JÁ é a pessoa
+            marcando um a um.
+          */}
+          {modo === "contacts" && (
+            <Button
+              variant="outlined"
+              size="small"
+              style={{ marginLeft: "auto" }}
+              onClick={() => setDialogo("revisar")}
+              disabled={disabled || !resumo?.total}
+            >
+              Revisar a lista
+            </Button>
+          )}
         </Paper>
       )}
+
+      <ContatosDoPublicoDialog
+        open={Boolean(dialogo)}
+        modo={dialogo || "escolher"}
+        filtros={filtros || {}}
+        onChangeFiltros={onChangeFiltros}
+        onClose={() => setDialogo(null)}
+      />
     </div>
   );
 };

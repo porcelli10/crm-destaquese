@@ -123,7 +123,7 @@ const UpdateService = async (data: Data, companyId: number): Promise<Campaign> =
    * horario — senao metade da edicao entra e a outra metade nao, e a tela
    * mostra um erro depois de ja ter alterado alguma coisa.
    */
-  await GravarCanaisService(Number(record.id), data.channels);
+  await GravarCanaisService(Number(record.id), data.channels, record.companyId);
 
   /*
    * `undefined` não mexe no que está gravado.

@@ -32,7 +32,8 @@ type IndexQuery = {
 import CanaisDisponiveisService from "../services/CampaignService/CanaisDisponiveisService";
 import {
   contarPublico,
-  lerFiltros
+  lerFiltros,
+  listarContatosDoPublico
 } from "../services/CampaignService/PublicoDaCampanhaService";
 import { serializarFiltros } from "../helpers/publicoDaCampanha";
 
@@ -427,4 +428,27 @@ export const audiencePreview = async (
   const resumo = await contarPublico(companyId, filtros);
 
   return res.json(resumo);
+};
+
+/**
+ * Os contatos de um público, em páginas — a lista em que a tela marca e
+ * desmarca quem recebe a campanha.
+ *
+ * O filtro passa pela MESMA peneira da gravação (`serializarFiltros`) e a
+ * empresa sai do token: ver `audiencePreview`.
+ */
+export const audienceContacts = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  const { companyId } = req.user;
+
+  const filtros = lerFiltros(serializarFiltros(req.body?.filtros));
+
+  const resposta = await listarContatosDoPublico(companyId, filtros, {
+    busca: req.body?.busca,
+    pagina: req.body?.pagina
+  });
+
+  return res.json(resposta);
 };

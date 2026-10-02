@@ -159,3 +159,27 @@ describe("ehCanalDaCampanha", () => {
     expect(ehCanalDaCampanha(undefined)).toBe(false);
   });
 });
+
+describe("normalizarCanais — mídia do cabeçalho", () => {
+  it("o WhatsApp guarda o headerMediaId", () => {
+    const [c] = normalizarCanais([
+      { channel: "whatsapp", templateName: "promo", headerMediaId: "12" }
+    ]);
+    expect(c.headerMediaId).toBe(12);
+  });
+
+  it("id que não é inteiro positivo vira nulo", () => {
+    for (const lixo of ["abc", -3, 0, 1.5, null, undefined, ""]) {
+      const [c] = normalizarCanais([{ channel: "whatsapp", headerMediaId: lixo }]);
+      expect(c.headerMediaId).toBeNull();
+    }
+  });
+
+  it("SMS e e-mail nunca levam mídia de cabeçalho", () => {
+    const canais = normalizarCanais([
+      { channel: "sms", message: "oi", headerMediaId: 5 },
+      { channel: "email", subject: "a", message: "b", headerMediaId: 5 }
+    ]);
+    expect(canais.every(c => c.headerMediaId === null)).toBe(true);
+  });
+});

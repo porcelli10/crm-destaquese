@@ -16,6 +16,12 @@ jest.mock("../../../models/CampaignChannel", () => ({
   }
 }));
 
+const findAllMidias = jest.fn();
+jest.mock("../../../models/MediaAsset", () => ({
+  __esModule: true,
+  default: { findAll: (...a: any[]) => findAllMidias(...a) }
+}));
+
 jest.mock("../../../database", () => ({
   __esModule: true,
   default: { transaction: (fn: any) => fn("T") }
@@ -86,5 +92,46 @@ describe("GravarCanaisService", () => {
 
     expect(destroy).toHaveBeenCalled();
     expect(bulkCreate).not.toHaveBeenCalled();
+  });
+
+  describe("midia do cabecalho", () => {
+    const canalComMidia = (headerMediaId: any) => [
+      { channel: "whatsapp", templateName: "promo", headerMediaId }
+    ];
+
+    it("grava quando a midia e da empresa e e imagem, video ou PDF", async () => {
+      findAllMidias.mockResolvedValue([{ id: 5, mediaType: "video", name: "v.mp4" }]);
+
+      await GravarCanaisService(7, canalComMidia(5), 9);
+
+      expect(bulkCreate.mock.calls[0][0][0].headerMediaId).toBe(5);
+    });
+
+    it("a midia e procurada DENTRO da empresa — id de outro cliente nao existe", async () => {
+      findAllMidias.mockResolvedValue([]);
+
+      const erro: any = await GravarCanaisService(7, canalComMidia(5), 9).catch(e => e);
+
+      expect(findAllMidias.mock.calls[0][0].where.companyId).toBe(9);
+      expect(erro.message).toMatch(/não existe nesta empresa/);
+      expect(destroy).not.toHaveBeenCalled();
+    });
+
+    it("audio e recusado: a Meta nao aceita audio no cabecalho de template", async () => {
+      findAllMidias.mockResolvedValue([{ id: 5, mediaType: "audio", name: "aviso.ogg" }]);
+
+      const erro: any = await GravarCanaisService(7, canalComMidia(5), 9).catch(e => e);
+
+      expect(erro.message).toMatch(/imagem, vídeo ou PDF/);
+      // Valida ANTES de apagar: um erro aqui nao pode zerar os canais.
+      expect(destroy).not.toHaveBeenCalled();
+      expect(bulkCreate).not.toHaveBeenCalled();
+    });
+
+    it("sem midia, nao consulta a biblioteca", async () => {
+      await GravarCanaisService(7, [{ channel: "whatsapp", templateName: "x" }], 9);
+
+      expect(findAllMidias).not.toHaveBeenCalled();
+    });
   });
 });

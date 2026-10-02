@@ -1,5 +1,6 @@
 import AppError from "../../errors/AppError";
 import CampaignChannel from "../../models/CampaignChannel";
+import MediaAsset from "../../models/MediaAsset";
 import {
   normalizarCanais,
   oQueFaltaNoCanal
@@ -20,9 +21,13 @@ import sequelize from "../../database";
  * canal nenhum** — e uma campanha sem canal dispara para o vazio, sem erro em
  * lugar nenhum.
  */
+/** Os tipos de mídia que a Meta aceita no cabeçalho de um template. */
+const TIPOS_DE_CABECALHO = ["image", "video", "document"];
+
 const GravarCanaisService = async (
   campaignId: number,
-  entrada: any
+  entrada: any,
+  companyId?: number
 ): Promise<void> => {
   // `undefined` = a tela nao mandou o campo (integracao antiga, edicao
   // parcial). Nao e o mesmo que lista vazia, que seria "tire todos".
@@ -43,6 +48,37 @@ const GravarCanaisService = async (
    */
   if (problemas.length) {
     throw new AppError(problemas.join(" "), 400);
+  }
+
+  /*
+   * A mídia do cabeçalho é conferida contra a EMPRESA, na mesma busca: um id
+   * solto penduraria na campanha o arquivo de outro cliente do CRM, e ele
+   * sairia para os contatos deste. E o tipo precisa ser algo que o cabeçalho
+   * de um template aceita — áudio a Meta não aceita em template de forma
+   * nenhuma.
+   */
+  const idsDeMidia = canais
+    .map(c => c.headerMediaId)
+    .filter((id): id is number => Boolean(id));
+
+  if (idsDeMidia.length) {
+    const assets = await MediaAsset.findAll({
+      where: { id: idsDeMidia, ...(companyId ? { companyId } : {}) },
+      attributes: ["id", "mediaType", "name"]
+    });
+
+    for (const id of idsDeMidia) {
+      const asset = assets.find(a => a.id === id);
+      if (!asset) {
+        throw new AppError("A mídia do cabeçalho não existe nesta empresa.", 400);
+      }
+      if (!TIPOS_DE_CABECALHO.includes(asset.mediaType)) {
+        throw new AppError(
+          `"${asset.name}" é um arquivo de ${asset.mediaType}; o cabeçalho do template aceita imagem, vídeo ou PDF.`,
+          400
+        );
+      }
+    }
   }
 
   await sequelize.transaction(async transaction => {

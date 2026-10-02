@@ -8,9 +8,12 @@ import EnviarTemplatePeloCanal, {
 import SendEmailService from "../EmailServices/SendEmailService";
 import numeroDeDestino from "../../helpers/numeroDeDestinoDoTemplate";
 import {
-  montarComponentesDoCorpo,
+  montarComponentes,
   VariaveisManuais
 } from "../../helpers/variaveisDeTemplate";
+import CampaignChannel from "../../models/CampaignChannel";
+import { obterMidiaDoCabecalho } from "./MidiaDoCabecalhoService";
+import { motivoDaFalhaNoEnvio } from "../../helpers/motivoDaFalhaNoEnvio";
 import { logger } from "../../utils/logger";
 
 export interface ResultadoDoCanal {
@@ -56,7 +59,8 @@ export const enviarWhatsappDaCampanha = async ({
   numero,
   templateName,
   templateLanguage,
-  variaveis
+  variaveis,
+  canal
 }: {
   companyId: number;
   whatsappId: number;
@@ -73,6 +77,11 @@ export const enviarWhatsappDaCampanha = async ({
    * contato viraria uma recusa da Meta e o relatório diria só 'falhou'.
    */
   variaveis?: VariaveisManuais;
+  /**
+   * O canal da campanha, para a mídia do cabeçalho. Sem `headerMediaId` ele
+   * não muda nada: o template sai só com o corpo, como sempre saiu.
+   */
+  canal?: CampaignChannel | null;
 }): Promise<ResultadoDoCanal> => {
   try {
     if (!templateName) {
@@ -126,11 +135,29 @@ export const enviarWhatsappDaCampanha = async ({
      * Sem variável nenhuma, `components` fica `undefined` e o envio segue
      * como sempre foi: template sem `{{n}}` não leva parâmetro.
      */
+    /*
+     * A mídia do cabeçalho sobe à Meta antes do envio (uma vez por canal, com
+     * cache). Falhar aqui é falha DESTE contato, com o motivo escrito — e o
+     * upload acontece fora do sender, então o erro é traduzido à mão: um axios
+     * cru viraria "falhou" no relatório sem dizer por quê.
+     */
+    let cabecalho = null;
+    try {
+      cabecalho = canal
+        ? await obterMidiaDoCabecalho(canal, whatsapp, companyId)
+        : null;
+    } catch (err: any) {
+      return {
+        ok: false,
+        motivo: err?.response ? motivoDaFalhaNoEnvio(err) : err.message
+      };
+    }
+
     await EnviarTemplatePeloCanal({
       ticket,
       templateName,
       languageCode: templateLanguage || "pt_BR",
-      components: montarComponentesDoCorpo(variaveis)
+      components: montarComponentes({ cabecalho, manualVariables: variaveis })
     });
 
     return { ok: true };

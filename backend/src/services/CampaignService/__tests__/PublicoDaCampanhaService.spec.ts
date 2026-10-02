@@ -216,3 +216,80 @@ describe("lerFiltros e lerVariaveis", () => {
     expect(lerVariaveis(undefined)).toEqual({});
   });
 });
+
+describe("listarContatosDoPublico — a lista em que se marca quem recebe", () => {
+  // eslint-disable-next-line @typescript-eslint/no-var-requires, global-require
+  const { listarContatosDoPublico } = require("../PublicoDaCampanhaService");
+  // eslint-disable-next-line @typescript-eslint/no-var-requires, global-require
+  const Contato = require("../../../models/Contact").default;
+  // eslint-disable-next-line @typescript-eslint/no-var-requires, global-require
+  const { Op: Operadores } = require("sequelize");
+
+  beforeEach(() => {
+    Contato.count.mockReset().mockResolvedValue(120);
+    Contato.findAll
+      .mockReset()
+      .mockResolvedValue([{ id: 1, name: "Ana", number: "5592991111111" }]);
+  });
+
+  it("usa o MESMO where do disparo — a lista revisada é a campanha", async () => {
+    await listarContatosDoPublico(9, { somenteEscolhidos: true, contactIds: [4] });
+
+    const where = Contato.findAll.mock.calls[0][0].where;
+    const base = where[Operadores.and][0];
+    expect(base.companyId).toBe(9);
+    expect(base.isGroup).toBe(false);
+    expect(base[Operadores.and]).toContainEqual({ id: { [Operadores.in]: [4] } });
+  });
+
+  it("devolve o total e as linhas enxutas", async () => {
+    const r = await listarContatosDoPublico(9, {});
+
+    expect(r.total).toBe(120);
+    expect(r.contatos).toEqual([{ id: 1, name: "Ana", number: "5592991111111" }]);
+    expect(r.porPagina).toBe(50);
+  });
+
+  it("pagina de 50 em 50, com ordem estável", async () => {
+    await listarContatosDoPublico(9, {}, { pagina: 3 });
+
+    const q = Contato.findAll.mock.calls[0][0];
+    expect(q.limit).toBe(50);
+    expect(q.offset).toBe(100);
+    expect(q.order).toEqual([
+      ["name", "ASC"],
+      ["id", "ASC"]
+    ]);
+  });
+
+  it("página inválida cai na primeira; página absurda é limitada", async () => {
+    await listarContatosDoPublico(9, {}, { pagina: "abc" });
+    expect(Contato.findAll.mock.calls[0][0].offset).toBe(0);
+
+    Contato.findAll.mockClear();
+    await listarContatosDoPublico(9, {}, { pagina: 999999 });
+    expect(Contato.findAll.mock.calls[0][0].offset).toBe(99 * 50);
+  });
+
+  it("a busca entra no where: nome sem acento e número com dígitos", async () => {
+    await listarContatosDoPublico(9, {}, { busca: "Reunião 5592" });
+
+    const where = Contato.findAll.mock.calls[0][0].where;
+    expect(where[Operadores.and]).toHaveLength(2);
+    expect(where[Operadores.and][1][Operadores.or]).toHaveLength(2); // nome + número
+  });
+
+  it("busca só com letras não consulta o número", async () => {
+    await listarContatosDoPublico(9, {}, { busca: "ana" });
+
+    expect(
+      Contato.findAll.mock.calls[0][0].where[Operadores.and][1][Operadores.or]
+    ).toHaveLength(1);
+  });
+
+  it("sem busca, não acrescenta condição", async () => {
+    await listarContatosDoPublico(9, {}, { busca: "   " });
+
+    expect(Contato.findAll.mock.calls[0][0].where[Operadores.and]).toHaveLength(1);
+  });
+});

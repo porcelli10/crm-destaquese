@@ -24,6 +24,12 @@ routes.post(
   CampaignController.audiencePreview
 );
 
+routes.post(
+  "/campaigns/audience/contacts",
+  isAuth,
+  CampaignController.audienceContacts
+);
+
 routes.get("/campaigns/:id", isAuth, CampaignController.show);
 
 routes.post("/campaigns", isAuth, CampaignController.store);
