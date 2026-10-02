@@ -191,6 +191,68 @@ export const MODELOS_DE_TEMPLATE = [
       buttons: ["Reagendar"],
     }),
   },
+  /*
+   * Os três de CAMPANHA levam mídia no CABEÇALHO e abrem o formulário já nesse
+   * modo (`cabecalho: "media"`): a pessoa só escolhe o arquivo, e o formato
+   * (imagem, vídeo ou PDF) sai dele. Campanha de WhatsApp só sai por template e
+   * a mídia só pode ir no cabeçalho — é o que o seletor de mídia da campanha
+   * pede depois, quando o template estiver aprovado.
+   *
+   * O texto é genérico de propósito: a oferta está na mídia, e o corpo só
+   * chama para a conversa. Um botão de resposta rápida abre a janela de 24h,
+   * e a partir dali o atendimento segue normalmente.
+   */
+  {
+    id: "campanha_imagem",
+    rotulo: "Campanha com imagem",
+    descricao:
+      "Para disparo em massa com uma imagem (promoção, lançamento, aviso). Ao criar, escolha o arquivo JPG ou PNG no cabeçalho. Marketing.",
+    cabecalho: "media",
+    montar: (empresa) => ({
+      name: "campanha_com_imagem",
+      category: "MARKETING",
+      language: "pt_BR",
+      body:
+        `Olá, {{1}}!${apresentacao(empresa)} Preparamos uma novidade para você, confira a imagem acima.\n\n` +
+        "Se quiser saber mais, é só tocar no botão abaixo e conversar com a gente.",
+      examples: { 1: "Ana" },
+      buttons: ["Quero saber mais"],
+    }),
+  },
+  {
+    id: "campanha_video",
+    rotulo: "Campanha com vídeo",
+    descricao:
+      "Para disparo em massa com um vídeo (demonstração, lançamento). Ao criar, escolha o arquivo MP4 no cabeçalho — até 16 MB. Marketing.",
+    cabecalho: "media",
+    montar: (empresa) => ({
+      name: "campanha_com_video",
+      category: "MARKETING",
+      language: "pt_BR",
+      body:
+        `Olá, {{1}}!${apresentacao(empresa)} Gravamos um vídeo para você, é só dar o play acima.\n\n` +
+        "Se quiser saber mais, é só tocar no botão abaixo e conversar com a gente.",
+      examples: { 1: "Ana" },
+      buttons: ["Quero saber mais"],
+    }),
+  },
+  {
+    id: "campanha_pdf",
+    rotulo: "Campanha com PDF (catálogo ou tabela)",
+    descricao:
+      "Para disparo em massa com um PDF (catálogo, tabela de preços, cardápio). Ao criar, escolha o arquivo PDF no cabeçalho. Marketing.",
+    cabecalho: "media",
+    montar: (empresa) => ({
+      name: "campanha_com_pdf",
+      category: "MARKETING",
+      language: "pt_BR",
+      body:
+        `Olá, {{1}}!${apresentacao(empresa)} Separamos um material para você, que está no arquivo acima.\n\n` +
+        "Se quiser saber mais ou pedir um orçamento, é só tocar no botão abaixo e conversar com a gente.",
+      examples: { 1: "Ana" },
+      buttons: ["Quero saber mais"],
+    }),
+  },
   {
     id: "feliz_aniversario",
     rotulo: "Feliz aniversário",

@@ -211,7 +211,9 @@ const CreateTemplateModal = ({ open, onClose, onCreated, initialWhatsappId }) =>
     setLanguage(f ? f.language : "pt_BR");
     setBody(f ? f.body : "");
     setExamples(f ? f.examples : {});
-    setHeaderTipo("none");
+    // O modelo de campanha com mídia abre o cabeçalho já como "Foto, vídeo ou
+    // PDF" (se a conexão permite); os outros zeram, como sempre.
+    setHeaderTipo(f?.cabecalho === "media" && permiteMidia ? "media" : "none");
     setHeaderText("");
     setArquivo(null);
     setFooter("");
