@@ -26,6 +26,7 @@ import DeleteWhatsAppMessage from "../services/WbotServices/DeleteWhatsAppMessag
 import SendWhatsAppMedia from "../services/WbotServices/SendWhatsAppMedia";
 import SendWhatsAppMessage from "../services/WbotServices/SendWhatsAppMessage";
 import AssumirTicketAoResponderService from "../services/TicketServices/AssumirTicketAoResponderService";
+import ComandoEncerrarService from "../services/TicketServices/ComandoEncerrarService";
 import { AUTOR_IA } from "../helpers/autorDaMensagem";
 import AutorDaRespostaNoPainelService from "../services/TicketServices/AutorDaRespostaNoPainelService";
 import CheckContactNumber from "../services/WbotServices/CheckNumber";
@@ -142,6 +143,22 @@ export const store = async (req: Request, res: Response): Promise<Response> => {
   const ticket = await ShowTicketService(ticketId, companyId);
 
   SetTicketMessagesAsRead(ticket);
+
+  /*
+   * `/encerrar` (ligado por empresa): devolve o contato ao agente de IA e NÃO
+   * vai para o WhatsApp. Antes de tudo — inclusive do "assumir ao responder",
+   * que pausaria o agente de novo. Ver `ComandoEncerrarService`.
+   */
+  if (!temMidiaNoEnvio(medias)) {
+    const comando = await ComandoEncerrarService(ticket.id, companyId, body);
+    if (comando.interceptado) {
+      return res.status(200).json({
+        comando: "encerrar",
+        despachado: !!comando.despachado,
+        motivo: comando.motivo || null
+      });
+    }
+  }
 
   /*
    * Quem chegou até aqui passou pelo isAuth: é uma PESSOA escrevendo no

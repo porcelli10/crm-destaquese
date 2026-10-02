@@ -113,6 +113,8 @@ export default function Options(props) {
    * Mudança desse tamanho é decisão de quem opera, não efeito de um deploy.
    */
   const [despausarAgente, setDespausarAgente] = useState("disabled");
+  const [comandoEncerrar, setComandoEncerrar] = useState("disabled");
+  const [loadingComandoEncerrar, setLoadingComandoEncerrar] = useState(false);
   const [loadingDespausarAgente, setLoadingDespausarAgente] = useState(false);
   const [despausarHoras, setDespausarHoras] = useState("3");
   const [loadingDespausarHoras, setLoadingDespausarHoras] = useState(false);
@@ -202,6 +204,13 @@ export default function Options(props) {
       );
       if (despausarAgente) {
         setDespausarAgente(despausarAgente.value);
+      }
+
+      const encerrar = settings.find(
+        (s) => s.key === "comandoEncerrarDevolveAgente"
+      );
+      if (encerrar) {
+        setComandoEncerrar(encerrar.value);
       }
 
       const despausarHoras = settings.find(
@@ -306,6 +315,14 @@ export default function Options(props) {
     });
     toast.success(i18n.t("settings.options.toasts.success"));
     setLoadingDespausarAgente(false);
+  }
+
+  async function handleChangeComandoEncerrar(value) {
+    setComandoEncerrar(value);
+    setLoadingComandoEncerrar(true);
+    await update({ key: "comandoEncerrarDevolveAgente", value });
+    toast.success(i18n.t("settings.options.toasts.success"));
+    setLoadingComandoEncerrar(false);
   }
 
   async function handleChangeDespausarPreserva(value) {
@@ -824,6 +841,29 @@ export default function Options(props) {
               {loadingDespausarPreserva
                 ? i18n.t("settings.options.updating")
                 : "Vale para o atendimento que tem alguém da equipe como responsável. Com \"Manter\", ele fica em Equipe no nome dessa pessoa e o agente não é retomado; só os atendimentos sem responsável voltam para a fila. Atendimento aceito pelo celular não tem responsável e continua voltando."}
+            </FormHelperText>
+          </FormControl>
+        </Grid>
+
+        <Grid xs={12} sm={6} md={4} item>
+          <FormControl className={classes.selectContainer}>
+            <InputLabel id="comando-encerrar-label">
+              Comando /encerrar devolve para a IA
+            </InputLabel>
+            <Select
+              labelId="comando-encerrar-label"
+              value={comandoEncerrar}
+              onChange={async (e) => {
+                handleChangeComandoEncerrar(e.target.value);
+              }}
+            >
+              <MenuItem value={"enabled"}>Ativado</MenuItem>
+              <MenuItem value={"disabled"}>Desativado</MenuItem>
+            </Select>
+            <FormHelperText>
+              {loadingComandoEncerrar
+                ? i18n.t("settings.options.updating")
+                : "Ativado: quem digitar só /encerrar na conversa devolve aquele contato ao agente de IA, e a mensagem NÃO é enviada ao cliente. O atendimento continua aberto (não finaliza nem muda de aba). Desativado: /encerrar é enviado ao cliente como texto comum."}
             </FormHelperText>
           </FormControl>
         </Grid>
