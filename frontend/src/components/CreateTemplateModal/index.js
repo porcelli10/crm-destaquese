@@ -215,7 +215,7 @@ const CreateTemplateModal = ({ open, onClose, onCreated, initialWhatsappId }) =>
     setHeaderText("");
     setArquivo(null);
     setFooter("");
-    setButtons([]);
+    setButtons(f?.buttons || []);
   };
 
   const setBotao = (i, texto) =>
@@ -229,6 +229,13 @@ const CreateTemplateModal = ({ open, onClose, onCreated, initialWhatsappId }) =>
     }
     if (variables.some((v) => !(examples[v] || "").trim())) {
       toast.warn("Preencha um exemplo para cada variável do corpo.");
+      return;
+    }
+    // Os modelos que dependem de dado da loja (endereço, link) trazem o campo
+    // entre colchetes. Mandar assim para a Meta é reprovação certa — e o
+    // texto ainda iria para o cliente com o colchete.
+    if (/\[[^\]]+\]/.test(body)) {
+      toast.warn("Troque o trecho entre [colchetes] pelo dado real da loja antes de enviar.");
       return;
     }
     // Erro de botão a Meta só devolve DEPOIS de mandar para aprovação, e como
