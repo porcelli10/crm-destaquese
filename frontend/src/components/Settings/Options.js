@@ -863,7 +863,7 @@ export default function Options(props) {
             <FormHelperText>
               {loadingComandoEncerrar
                 ? i18n.t("settings.options.updating")
-                : "Ativado: quem digitar só /encerrar na conversa devolve aquele contato ao agente de IA, e a mensagem NÃO é enviada ao cliente. O atendimento continua aberto (não finaliza nem muda de aba). Desativado: /encerrar é enviado ao cliente como texto comum."}
+                : "Ativado: quem digitar só /encerrar na conversa devolve o atendimento para a aba FixIA (como o botão Devolver para a fila) e o agente de IA volta a responder aquele contato. A mensagem NÃO é enviada ao cliente e o atendimento não é finalizado. Desativado: /encerrar é enviado ao cliente como texto comum."}
             </FormHelperText>
           </FormControl>
         </Grid>

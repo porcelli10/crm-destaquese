@@ -15999,21 +15999,23 @@ O stack file contém segredos em texto puro (senha do Postgres, `JWT_SECRET`, `F
 
 ---
 
-## `/encerrar` devolve o contato ao agente de IA (2026-10-02)
+## `/encerrar` devolve o atendimento para FixIA e o contato ao agente (2026-10-02)
 
 Atendente digita **só** `/encerrar` na conversa do painel → `MessageController.store`
-chama `ComandoEncerrarService`, que manda `agent.resume` ao agente da conexão
-(mesmo caminho da ação "Retomar o agente de IA" do Kanban, `ControlarAgenteDeIaService`)
-e **nada vai para o WhatsApp**. A tela mostra um toast com o resultado.
+chama `ComandoEncerrarService` e **nada vai para o WhatsApp**. A tela mostra um toast.
 
+- Ticket `open` (Equipe): `UpdateTicketService` com `status:"pending", userId:null`
+  — é o botão "Devolver para a fila": aba FixIA, tira a etiqueta de Suporte,
+  linha do tempo, `ticket.returned` (que retoma o agente). Não finaliza.
+- Ticket já `pending`: não há transição (o `ticket.returned` não sairia) → tira a
+  etiqueta de Suporte e manda `agent.resume` (`ControlarAgenteDeIaService`).
 - **Por empresa, nasce desligado:** setting `comandoEncerrarDevolveAgente`
   ("enabled"), em Configurações → Opções → AUTOMAÇÃO (IA). Desligado, `/encerrar`
   sai para o cliente como texto comum.
-- **Só devolve ao agente:** não finaliza o ticket nem muda de aba.
 - Assinatura `*Nome:*\n` do painel é ignorada; qualquer outro texto junto
   ("/encerrar amanhã") é mensagem normal. Com mídia, nunca é comando.
-- Interceptado mesmo se a retomada falhar (sem agente na conexão, coluna que
-  segura a pausa): o toast avisa o motivo, e o cliente não recebe "/encerrar".
+- Interceptado mesmo se a devolução falhar: o toast avisa o motivo, e o cliente
+  não recebe "/encerrar".
 - Por que no CRM: no agente existe a `msgDespausar`, mas ela só chega como
   `fromMe` — depois de o cliente já ter recebido. Pelo celular não há como
   esconder o comando.

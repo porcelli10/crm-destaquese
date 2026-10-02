@@ -145,12 +145,18 @@ export const store = async (req: Request, res: Response): Promise<Response> => {
   SetTicketMessagesAsRead(ticket);
 
   /*
-   * `/encerrar` (ligado por empresa): devolve o contato ao agente de IA e NÃO
-   * vai para o WhatsApp. Antes de tudo — inclusive do "assumir ao responder",
-   * que pausaria o agente de novo. Ver `ComandoEncerrarService`.
+   * `/encerrar` (ligado por empresa): devolve o atendimento para FixIA e o
+   * contato ao agente de IA, e NÃO vai para o WhatsApp. Antes de tudo —
+   * inclusive do "assumir ao responder", que pausaria o agente de novo. Ver
+   * `ComandoEncerrarService`.
    */
   if (!temMidiaNoEnvio(medias)) {
-    const comando = await ComandoEncerrarService(ticket.id, companyId, body);
+    const comando = await ComandoEncerrarService(
+      ticket,
+      companyId,
+      Number(req.user?.id) || null,
+      body
+    );
     if (comando.interceptado) {
       return res.status(200).json({
         comando: "encerrar",

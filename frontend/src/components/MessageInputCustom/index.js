@@ -965,11 +965,11 @@ const MessageInputCustom = (props) => {
     try {
       const { data } = await api.post(`/messages/${ticketId}`, message);
       // `/encerrar` (ligado nas Configurações): nada foi ao cliente — o
-      // servidor só devolveu o contato ao agente de IA. Sem este aviso o
+      // servidor só devolveu o atendimento para a FixIA e o contato ao agente. Sem este aviso o
       // atendente veria o texto sumir sem balão nenhum.
       if (data && data.comando === "encerrar") {
-        if (data.despachado) toast.success("Agente de IA retomado neste contato. Nada foi enviado ao cliente.");
-        else toast.warn(`Não foi possível retomar o agente de IA: ${data.motivo || "erro"}. Nada foi enviado ao cliente.`);
+        if (data.despachado) toast.success("Atendimento devolvido para a FixIA e agente de IA retomado. Nada foi enviado ao cliente.");
+        else toast.warn(`Não foi possível devolver para a IA: ${data.motivo || "erro"}. Nada foi enviado ao cliente.`);
       }
     } catch (err) {
       avisarFalhaDeEnvio(err);
