@@ -1,6 +1,7 @@
 import AppError from "../../errors/AppError";
 import Tag from "../../models/Tag";
 import Pipeline from "../../models/Pipeline";
+import KanbanAutomation from "../../models/KanbanAutomation";
 import { garantirPipelinePadrao } from "../PipelineServices/ResolverPipelineService";
 import {
   acharModelo,
@@ -19,7 +20,18 @@ export interface ResultadoDaAplicacao {
   template: { id: string; name: string };
   criadas: Tag[];
   puladas: string[];
+  automacoesCriadas: string[];
+  automacoesPuladas: string[];
 }
+
+/** Mesmos valores das automações que as empresas montavam à mão (30 s entre envios). */
+const AJUSTES_DA_AUTOMACAO = JSON.stringify({
+  retroactive: false,
+  intervalActive: true,
+  intervalValue: 30,
+  intervalUnit: "segundos",
+  respectBusinessHours: false
+});
 
 /**
  * Aplica um modelo de pipeline ao quadro da empresa.
@@ -101,6 +113,11 @@ const ApplyKanbanTemplateService = async ({
   const criadas: Tag[] = [];
   const puladas: string[] = [];
 
+  // Toda coluna do funil, existente ou criada agora, pelo nome comparável: é
+  // nela que as automações do modelo se penduram.
+  const colunasPorNome = new Map<string, Tag>();
+  existentes.forEach(tag => colunasPorNome.set(nomeComparavel(tag.name), tag));
+
   for (const coluna of modelo.columns) {
     if (jaNoQuadro.has(nomeComparavel(coluna.name))) {
       puladas.push(coluna.name);
@@ -120,13 +137,67 @@ const ApplyKanbanTemplateService = async ({
     // Uma coluna criada agora conta para as proximas do mesmo modelo: um
     // modelo com "Fechado" duas vezes nao criaria duas.
     jaNoQuadro.add(nomeComparavel(coluna.name));
+    colunasPorNome.set(nomeComparavel(coluna.name), tag);
     criadas.push(tag);
+  }
+
+  /*
+   * Automações do modelo. A regra é a mesma das colunas: ACRESCENTAR, nunca
+   * mexer no que existe. Coluna que já tem automação com aquele template é
+   * PULADA — aplicar de novo não duplica, e o template não sai em dobro para
+   * o mesmo cliente. Automação que a empresa montou diferente na mesma coluna
+   * é respeitada: só se compara o template.
+   */
+  const automacoesCriadas: string[] = [];
+  const automacoesPuladas: string[] = [];
+
+  for (const auto of modelo.automations || []) {
+    const coluna = colunasPorNome.get(nomeComparavel(auto.coluna));
+    if (!coluna) {
+      automacoesPuladas.push(auto.name);
+      continue;
+    }
+
+    // eslint-disable-next-line no-await-in-loop
+    const daColuna = await KanbanAutomation.findAll({
+      where: { companyId, tagId: coluna.id },
+      attributes: ["id", "actions"]
+    });
+
+    const jaTem = daColuna.some(a => {
+      const texto =
+        typeof a.actions === "string" ? a.actions : JSON.stringify(a.actions);
+      return String(texto || "").includes(`"${auto.templateName}"`);
+    });
+
+    if (jaTem) {
+      automacoesPuladas.push(auto.name);
+      continue;
+    }
+
+    // eslint-disable-next-line no-await-in-loop
+    await KanbanAutomation.create({
+      companyId,
+      tagId: coluna.id,
+      name: auto.name,
+      triggers: JSON.stringify([{ type: "on_enter" }]),
+      actions: JSON.stringify([
+        { type: "template", body: "", templateName: auto.templateName }
+      ]),
+      settings: AJUSTES_DA_AUTOMACAO,
+      active: true,
+      alertaValidoDesde: new Date()
+    } as any);
+
+    automacoesCriadas.push(auto.name);
   }
 
   return {
     template: { id: modelo.id, name: modelo.name },
     criadas,
-    puladas
+    puladas,
+    automacoesCriadas,
+    automacoesPuladas
   };
 };
 

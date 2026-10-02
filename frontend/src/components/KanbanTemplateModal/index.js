@@ -171,18 +171,29 @@ const KanbanTemplateModal = ({
        * nao criar coluna nenhuma — porque o quadro ja tinha todas — leria como
        * sucesso e deixaria o usuario procurando o que mudou.
        */
-      if (!criadas) {
+      const automacoes = data?.automacoesCriadas?.length || 0;
+      const automacoesTexto = automacoes
+        ? ` ${automacoes} ${
+            automacoes > 1 ? "automações criadas" : "automação criada"
+          }.`
+        : "";
+
+      if (!criadas && !automacoes) {
         toast.info(
           puladas
-            ? "Nenhuma coluna nova: o quadro já tem todas as etapas deste modelo."
+            ? "Nada novo: o quadro já tem todas as etapas e automações deste modelo."
             : "O modelo não tem colunas para criar."
+        );
+      } else if (!criadas) {
+        toast.success(
+          `O quadro já tinha as colunas.${automacoesTexto}`
         );
       } else {
         const plural = criadas > 1 ? "colunas criadas" : "coluna criada";
         toast.success(
-          puladas
+          (puladas
             ? `${criadas} ${plural}. ${puladas} já existiam e foram mantidas.`
-            : `${criadas} ${plural}.`
+            : `${criadas} ${plural}.`) + automacoesTexto
         );
       }
 
@@ -200,9 +211,10 @@ const KanbanTemplateModal = ({
       <DialogTitle>Modelos de pipeline</DialogTitle>
       <DialogContent dividers>
         <Typography className={classes.intro}>
-          Um clique cria as colunas do modelo no seu quadro. As etapas que você
+          Um clique cria as colunas do modelo no seu quadro, com as automações
+          de cada uma quando o modelo as traz. As etapas e automações que você
           já tem são mantidas como estão — nada é apagado, e aplicar de novo não
-          duplica coluna.
+          duplica.
         </Typography>
 
         {carregando && (
@@ -271,6 +283,16 @@ const KanbanTemplateModal = ({
                     ? `${novas} ${novas > 1 ? "colunas serão criadas" : "coluna será criada"}.`
                     : `${novas} ${novas > 1 ? "colunas novas" : "coluna nova"}; ${existentes} você já tem.`}
                 </div>
+
+                {modelo.automations?.length > 0 && (
+                  <div className={classes.legenda}>
+                    Automações ao entrar na coluna:{" "}
+                    {modelo.automations
+                      .map((a) => `${a.coluna} → ${a.templateName}`)
+                      .join(" · ")}
+                    . O template precisa estar aprovado na Meta.
+                  </div>
+                )}
               </button>
             );
           })}

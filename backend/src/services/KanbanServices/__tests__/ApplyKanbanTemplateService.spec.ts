@@ -4,6 +4,13 @@ jest.mock("../../../models/Tag", () => ({
   default: { findAll: jest.fn(), create: jest.fn() }
 }));
 
+// As automações do modelo são gravadas pelo model real em produção; aqui só
+// se mede o que o serviço manda gravar.
+jest.mock("../../../models/KanbanAutomation", () => ({
+  __esModule: true,
+  default: { findAll: jest.fn(async () => []), create: jest.fn(async (d: any) => d) }
+}));
+
 // Funil escolhido explicitamente é conferido contra a empresa antes de valer.
 // O mock devolve o próprio id pedido: o que os testes daqui medem é o
 // isolamento entre funis, não a conferência de dono — essa tem teste próprio.
@@ -29,6 +36,7 @@ import { listarModelos, acharModelo } from "../kanbanTemplates";
 import Tag from "../../../models/Tag";
 import AppError from "../../../errors/AppError";
 import Pipeline from "../../../models/Pipeline";
+import KanbanAutomation from "../../../models/KanbanAutomation";
 import { garantirPipelinePadrao } from "../../PipelineServices/ResolverPipelineService";
 
 const mock = (fn: any) => fn as jest.Mock;
@@ -366,5 +374,111 @@ describe("empresa que ainda não tem funil", () => {
     expect(erro.message).toBe("ERR_PIPELINE_NOT_FOUND");
     // E nada é criado no funil de outra empresa.
     expect(mock(Tag.create)).not.toHaveBeenCalled();
+  });
+});
+
+describe("automações do modelo", () => {
+  beforeEach(() => {
+    let proximoId = 100;
+    mock(Tag.create).mockImplementation(async (dados: any) => ({
+      ...dados,
+      id: proximoId++
+    }));
+    mock(KanbanAutomation.findAll).mockResolvedValue([]);
+  });
+
+  const gravadas = () =>
+    mock(KanbanAutomation.create).mock.calls.map(c => c[0] as any);
+
+  it("cria as três automações do pipeline real, cada uma na coluna certa", async () => {
+    mock(Tag.findAll).mockResolvedValue([]);
+
+    const r = await ApplyKanbanTemplateService({
+      templateId: MODELO,
+      companyId: COMPANY
+    });
+
+    expect(r.automacoesCriadas).toEqual([
+      "pronto_retirada",
+      "follow_nao_compareceu_1",
+      "avaliacao_google"
+    ]);
+
+    const idDa = (nome: string) =>
+      mock(Tag.create).mock.results.find((x: any, i: number) =>
+        mock(Tag.create).mock.calls[i][0].name === nome
+      )?.value;
+
+    const porTemplate = (t: string) =>
+      gravadas().find(g => JSON.parse(g.actions)[0].templateName === t);
+
+    expect(porTemplate("avaliacao_google").tagId).toBe(104); // Fechado
+    expect(porTemplate("pronto_retirada").tagId).toBe(103); // Serviço finalizado
+    expect(porTemplate("follow_nao_compareceu_1").tagId).toBe(102); // Não compareceu
+    expect(idDa("Fechado")).toBeDefined();
+  });
+
+  it("nasce ativa, ao entrar na coluna, da empresa e com 30 s entre envios", async () => {
+    mock(Tag.findAll).mockResolvedValue([]);
+
+    await ApplyKanbanTemplateService({ templateId: MODELO, companyId: COMPANY });
+
+    gravadas().forEach(g => {
+      expect(g.companyId).toBe(COMPANY);
+      expect(g.active).toBe(true);
+      expect(JSON.parse(g.triggers)).toEqual([{ type: "on_enter" }]);
+      expect(JSON.parse(g.actions)[0].type).toBe("template");
+      expect(JSON.parse(g.settings).intervalValue).toBe(30);
+    });
+  });
+
+  it("só manda template SEM variável — a ação do Kanban não preenche {{n}}", () => {
+    const nomesComVariavel = ["pronto_para_retirada", "nao_compareceu"];
+    (acharModelo(MODELO)?.automations || []).forEach(a => {
+      expect(nomesComVariavel).not.toContain(a.templateName);
+    });
+  });
+
+  it("coluna que já tem a automação do template é pulada — aplicar de novo não duplica", async () => {
+    mock(Tag.findAll).mockResolvedValue([]);
+    mock(KanbanAutomation.findAll).mockImplementation(async ({ where }: any) =>
+      where.tagId === 104
+        ? [{ id: 1, actions: JSON.stringify([{ type: "template", templateName: "avaliacao_google" }]) }]
+        : []
+    );
+
+    const r = await ApplyKanbanTemplateService({
+      templateId: MODELO,
+      companyId: COMPANY
+    });
+
+    expect(r.automacoesPuladas).toEqual(["avaliacao_google"]);
+    expect(r.automacoesCriadas).toHaveLength(2);
+  });
+
+  it("automação diferente na mesma coluna é respeitada, e a do modelo entra", async () => {
+    mock(Tag.findAll).mockResolvedValue([]);
+    mock(KanbanAutomation.findAll).mockResolvedValue([
+      { id: 9, actions: JSON.stringify([{ type: "notify" }]) }
+    ] as any);
+
+    const r = await ApplyKanbanTemplateService({
+      templateId: MODELO,
+      companyId: COMPANY
+    });
+
+    expect(r.automacoesCriadas).toHaveLength(3);
+  });
+
+  it("modelo sem automações não grava nenhuma", async () => {
+    mock(Tag.findAll).mockResolvedValue([]);
+
+    const r = await ApplyKanbanTemplateService({
+      templateId: "funil-de-vendas",
+      companyId: COMPANY
+    });
+
+    expect(r.automacoesCriadas).toEqual([]);
+    expect(KanbanAutomation.create).not.toHaveBeenCalled();
   });
 });

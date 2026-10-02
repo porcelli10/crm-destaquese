@@ -25,11 +25,32 @@ export interface ColunaDoModelo {
   color: string;
 }
 
+/**
+ * Automação "ao entrar na coluna": manda UM template, sem variáveis.
+ *
+ * Só serve template SEM `{{n}}`: a ação de template do Kanban envia o nome e o
+ * idioma e nada mais, e a Meta recusa (132000) template com variável sem
+ * parâmetro — nenhum cliente receberia. Os três abaixo são os que as empresas
+ * já usam na mão, com botão de resposta rápida.
+ *
+ * O template precisa estar APROVADO na WABA da empresa (o "Criar template" tem
+ * os três como modelo). Antes disso a automação existe e falha no primeiro
+ * envio, e a gaveta de execuções mostra o motivo.
+ */
+export interface AutomacaoDoModelo {
+  /** Nome da coluna do modelo onde a automação fica. */
+  coluna: string;
+  /** Nome da automação, igual ao template — é como as empresas já nomeiam. */
+  name: string;
+  templateName: string;
+}
+
 export interface ModeloDeKanban {
   id: string;
   name: string;
   description: string;
   columns: ColunaDoModelo[];
+  automations?: AutomacaoDoModelo[];
 }
 
 const MODELOS: ModeloDeKanban[] = [
@@ -44,6 +65,23 @@ const MODELOS: ModeloDeKanban[] = [
       { name: "Não compareceu", color: "#DC2626" },
       { name: "Serviço finalizado", color: "#16A34A" },
       { name: "Fechado", color: "#047857" }
+    ],
+    automations: [
+      {
+        coluna: "Serviço finalizado",
+        name: "pronto_retirada",
+        templateName: "pronto_retirada"
+      },
+      {
+        coluna: "Não compareceu",
+        name: "follow_nao_compareceu_1",
+        templateName: "follow_nao_compareceu_1"
+      },
+      {
+        coluna: "Fechado",
+        name: "avaliacao_google",
+        templateName: "avaliacao_google"
+      }
     ]
   },
   {
