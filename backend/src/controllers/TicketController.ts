@@ -32,6 +32,7 @@ import AcaoEmLoteNoKanbanService, {
   AcaoEmLote
 } from "../services/TicketServices/AcaoEmLoteNoKanbanService";
 import { salaDeFila } from "../libs/salasDeSocket";
+import ValidarDestinoDoTicketService from "../services/TicketServices/ValidarDestinoDoTicketService";
 import { resolverPeriodo } from "../helpers/periodoDoRelatorio";
 
 type IndexQuery = {
@@ -754,6 +755,13 @@ export const update = async (
    * Aceitar do painel a mandam; ver a bandeira no `UpdateTicketService`.
    */
   const { enviarSaudacao } = req.body as { enviarSaudacao?: boolean };
+
+  await ValidarDestinoDoTicketService({
+    companyId,
+    whatsappId: ticketData.whatsappId,
+    queueId: ticketData.queueId,
+    userId: ticketData.userId
+  });
 
   const { ticket } = await UpdateTicketService({
     ticketData,

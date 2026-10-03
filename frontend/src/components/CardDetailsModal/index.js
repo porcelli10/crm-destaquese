@@ -44,6 +44,7 @@ import TicketNotes from "../TicketNotes";
 import { frase as fraseDoEvento } from "../TicketEventMarker";
 import TicketTasks from "../TicketTasks";
 import LigarAgoraButton from "../LigarAgoraButton";
+import { valorEmReais } from "../../helpers/valorEmReais";
 
 const CHANNEL_LABEL = {
   iasolution: "iaSolution",
@@ -370,7 +371,7 @@ const CardDetailsModal = ({
   const notify = () => onChanged && onChanged();
 
   const handleSalvarValor = async () => {
-    const valor = Number(String(valorInput).replace(",", ".")) || 0;
+    const valor = valorEmReais(valorInput);
     setSalvandoValor(true);
     try {
       const { data } = await api.put(`/kanban/tickets/${ticketId}/value`, {

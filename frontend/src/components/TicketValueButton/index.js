@@ -16,6 +16,7 @@ import { toast } from "react-toastify";
 import api from "../../services/api";
 import SaleChannelDialog from "../SaleChannelDialog";
 import toastError from "../../errors/toastError";
+import { valorEmReais } from "../../helpers/valorEmReais";
 
 const reais = (valor) =>
   Number(valor).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -60,7 +61,7 @@ const TicketValueButton = ({ ticket, onChanged }) => {
   };
 
   const salvar = async () => {
-    const novoValor = Number(String(entrada).replace(",", ".")) || 0;
+    const novoValor = valorEmReais(entrada);
     setSalvando(true);
     try {
       const { data } = await api.put(`/kanban/tickets/${ticketId}/value`, {

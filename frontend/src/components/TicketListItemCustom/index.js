@@ -301,7 +301,15 @@ const useStyles = makeStyles((theme) => ({
     if (isMounted.current) {
       setLoading(false);
     }
-    history.push(`/tickets/`);
+    // Só sai da conversa se a finalizada for a que está ABERTA: finalizar o
+    // card de B pela lista tirava da tela o cliente A, que seguia em atendimento.
+    if (
+      !ticketId ||
+      ticketId === ticket.uuid ||
+      Number(ticketId) === ticket.id
+    ) {
+      history.push(`/tickets/`);
+    }
     return true;
   };
 
@@ -321,6 +329,8 @@ const useStyles = makeStyles((theme) => ({
     } catch (err) {
       setLoading(false);
       toastError(err);
+      // Sem o return a conversa abria como se a reabertura tivesse dado certo.
+      return;
     }
     if (isMounted.current) {
       setLoading(false);
@@ -355,6 +365,9 @@ const useStyles = makeStyles((theme) => ({
             setLoading(false);
             
             toastError(err);
+            // Sem o return a aba pulava para Atendendo e a conversa abria como
+            // se o aceite tivesse dado certo.
+            return;
         }
         if (isMounted.current) {
             setLoading(false);

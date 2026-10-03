@@ -76,6 +76,7 @@ import {
 import { previaDaLocalizacao } from "../../helpers/localizacaoDaMensagem";
 import toastError from "../../errors/toastError";
 import ContentLoading from "../../components/ContentLoading";
+import { valorEmReais } from "../../helpers/valorEmReais";
 
 // Campos configuráveis do card do Kanban (config salva na empresa via Settings)
 const CARD_FIELDS = [
@@ -1032,7 +1033,7 @@ const Kanban = () => {
     setSavingValue(true);
     try {
       const { data } = await api.put(`/kanban/tickets/${valueTicket.id}/value`, {
-        value: Number(String(valueInput).replace(",", ".")) || 0,
+        value: valorEmReais(valueInput),
         moverParaFechamento: valueMoverFechamento,
       });
       setValueOpen(false);
@@ -1163,7 +1164,7 @@ const Kanban = () => {
     const escape = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
     const lines = rows.map((t) =>
       [
-        t.contact?.name,
+        t.nomeDoLead || t.contact?.name,
         t.contact?.number,
         t.value,
         t.user?.name || "",
@@ -1178,7 +1179,8 @@ const Kanban = () => {
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `coluna_${tag.name}.csv`;
+    // Na raia "Em aberto" não há tag: `tag.name` estourava e nada baixava.
+    a.download = `coluna_${tag ? tag.name : "em_aberto"}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -1608,11 +1610,16 @@ const Kanban = () => {
     // Busca de lead: filtra por nome ou número do contato (aplicada a todas as
     // colunas). Vazio = mostra tudo.
     const term = buscaAplicada.trim().toLowerCase();
+    // "(11) 98888-7777" tem de achar 5511988887777.
+    const termDigitos = term.replace(/\D/g, "");
     const visibleTickets = term
       ? tickets.filter(
           (t) =>
+            (t.nomeDoLead || "").toLowerCase().includes(term) ||
             (t.contact?.name || "").toLowerCase().includes(term) ||
-            (t.contact?.number || "").includes(term)
+            (t.contact?.number || "").includes(term) ||
+            (termDigitos.length >= 3 &&
+              (t.contact?.number || "").includes(termDigitos))
         )
       : tickets;
 

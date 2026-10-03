@@ -1,4 +1,5 @@
 import { Op } from "sequelize";
+import AppError from "../../errors/AppError";
 import Tag from "../../models/Tag";
 import Ticket from "../../models/Ticket";
 import TicketTag from "../../models/TicketTag";
@@ -7,6 +8,7 @@ import { reagirAEtiquetasDoAtendimento } from "../TicketServices/EtiquetaQuePaus
 interface Request {
   tags: Tag[];
   ticketId: number;
+  companyId?: number;
 }
 
 /**
@@ -31,12 +33,23 @@ interface Request {
  * são IGNORADAS. A tela também não as oferece mais, mas a regra mora aqui: a
  * rota é pública para qualquer cliente autenticado, e uma guarda que só existe
  * no navegador não é guarda.
+ *
+ * ## O ticket e as etiquetas têm de ser da empresa de quem pede
+ *
+ * O `ticketId` vem do corpo. Sem conferir, um usuário apagava as etiquetas do
+ * atendimento de OUTRA empresa e gravava as que quisesse — o 404 só aparecia
+ * depois, no controller, com o estrago feito.
  */
 const SyncTags = async ({
   tags,
-  ticketId
+  ticketId,
+  companyId
 }: Request): Promise<Ticket | null> => {
   const ticket = await Ticket.findByPk(ticketId, { include: [Tag] });
+
+  if (companyId !== undefined && (!ticket || ticket.companyId !== companyId)) {
+    throw new AppError("ERR_NO_TICKET_FOUND", 404);
+  }
 
   const colunas = await Tag.findAll({
     where: { companyId: ticket?.companyId, kanban: 1 },
@@ -44,8 +57,18 @@ const SyncTags = async ({
   });
   const idsDeColuna = new Set(colunas.map(c => c.id));
 
+  let idsDaEmpresa: Set<number> | null = null;
+  if (companyId !== undefined) {
+    const daEmpresa = await Tag.findAll({
+      where: { companyId, id: tags.map(t => t.id) },
+      attributes: ["id"]
+    });
+    idsDaEmpresa = new Set(daEmpresa.map(t => Number(t.id)));
+  }
+
   const tagList = tags
     .filter(t => !idsDeColuna.has(Number(t.id)))
+    .filter(t => !idsDaEmpresa || idsDaEmpresa.has(Number(t.id)))
     .map(t => ({ tagId: t.id, ticketId }));
 
   // Etiquetas de ANTES, para saber o que entrou e o que saiu (a etiqueta que

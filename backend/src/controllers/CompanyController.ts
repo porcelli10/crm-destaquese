@@ -77,8 +77,22 @@ export const store = async (req: Request, res: Response): Promise<Response> => {
   return res.status(200).json(company);
 };
 
+/**
+ * Usuário comum só alcança a PRÓPRIA empresa (a do token); outra, só o super.
+ * As duas rotas abaixo recebiam o id pela URL sem conferir nada.
+ */
+const exigirEmpresaDoUsuario = async (req: Request, id: string) => {
+  if (Number(id) === Number(req.user.companyId)) return;
+  const usuario = await User.findByPk(req.user.id);
+  if (!usuario?.super) {
+    throw new AppError("Acesso não permitido", 403);
+  }
+};
+
 export const show = async (req: Request, res: Response): Promise<Response> => {
   const { id } = req.params;
+
+  await exigirEmpresaDoUsuario(req, id);
 
   const company = await ShowCompanyService(id);
 
@@ -120,6 +134,8 @@ export const updateSchedules = async (
 ): Promise<Response> => {
   const { schedules }: SchedulesData = req.body;
   const { id } = req.params;
+
+  await exigirEmpresaDoUsuario(req, id);
 
   const company = await UpdateSchedulesService({
     id,

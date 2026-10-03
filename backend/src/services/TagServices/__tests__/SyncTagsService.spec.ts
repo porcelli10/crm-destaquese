@@ -82,6 +82,31 @@ describe("SyncTagsService", () => {
     });
   });
 
+  it("recusa o ticket de outra empresa sem tocar nas etiquetas", async () => {
+    await expect(
+      SyncTags({ ticketId: TICKET, tags: [{ id: 3 }] as any, companyId: 2 })
+    ).rejects.toMatchObject({ message: "ERR_NO_TICKET_FOUND" });
+
+    expect(mock(TicketTag.destroy)).not.toHaveBeenCalled();
+    expect(mock(TicketTag.bulkCreate)).not.toHaveBeenCalled();
+  });
+
+  it("ignora etiqueta que não é da empresa", async () => {
+    mock(Tag.findAll)
+      .mockResolvedValueOnce([{ id: 65 }, { id: 10 }]) // colunas
+      .mockResolvedValueOnce([{ id: 3 }]); // das pedidas, as que são da empresa
+
+    await SyncTags({
+      ticketId: TICKET,
+      tags: [{ id: 3 }, { id: 999 }] as any,
+      companyId: 1
+    });
+
+    expect(mock(TicketTag.bulkCreate)).toHaveBeenCalledWith([
+      { tagId: 3, ticketId: TICKET }
+    ]);
+  });
+
   it("procura as colunas da empresa DO TICKET", async () => {
     // Com `companyId` errado, as colunas de outra empresa seriam protegidas e
     // as desta, apagadas.
