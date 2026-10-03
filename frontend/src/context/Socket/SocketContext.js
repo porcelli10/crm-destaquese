@@ -13,6 +13,7 @@ class ManagedSocket {
     this.rawSocket = socketManager.currentSocket;
     this.callbacks = [];
     this.joins = [];
+    this.reconexoes = [];
 
     this.rawSocket.on("connect", () => {
       if (!this.rawSocket.recovered) {
@@ -55,7 +56,33 @@ class ManagedSocket {
     return this.rawSocket.emit(event, ...params);
   }
   
+  /**
+   * Avisa quando o socket VOLTA depois de ter caído (notebook que dormiu, rede
+   * que oscilou, deploy do servidor). A primeira conexão não conta.
+   *
+   * A reconexão só refazia os `join`: o que chegou durante a queda não é
+   * reenviado por ninguém, e a tela ficava com buracos — mensagem que nunca
+   * aparece, atendimento que não sobe — até um F5. Quem usa isto recarrega o
+   * que mostra.
+   */
+  onReconnect(callback) {
+    let jaConectou = this.rawSocket.connected;
+    const aoConectar = () => {
+      if (!jaConectou) {
+        jaConectou = true;
+        return;
+      }
+      callback();
+    };
+    this.reconexoes.push(aoConectar);
+    this.rawSocket.on("connect", aoConectar);
+  }
+
   disconnect() {
+    for (const r of this.reconexoes) {
+      this.rawSocket.off("connect", r);
+    }
+    this.reconexoes = [];
     for (const j of this.joins) {
       this.rawSocket.emit(`leave${j.event}`, ...j.params);
     }
@@ -68,6 +95,7 @@ class ManagedSocket {
 }
 
 class DummySocket {
+  onReconnect(..._) {}
   on(..._) {}
   off(..._) {}
   emit(..._) {}

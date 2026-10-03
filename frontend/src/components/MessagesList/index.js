@@ -652,6 +652,28 @@ const MessagesList = ({
       );
     });
 
+    /*
+     * O socket caiu e voltou: as mensagens que chegaram nesse intervalo não
+     * são reenviadas. Busca a página mais recente e encaixa o que faltar —
+     * `ADD_MESSAGE` acrescenta no fim as novas e só atualiza as que já estão.
+     */
+    socket.onReconnect(async () => {
+      const conversa = currentTicketId.current;
+      if (!conversa) return;
+      try {
+        const { data } = await api.get("/messages/" + conversa, {
+          params: { pageNumber: 1, ...(espiando ? { espiar: true } : {}) },
+        });
+        if (currentTicketId.current !== conversa) return;
+        (data.messages || []).forEach((mensagem) =>
+          dispatch({ type: "ADD_MESSAGE", payload: mensagem })
+        );
+        scrollToBottom();
+      } catch (err) {
+        // Sem aviso: a próxima mensagem que chegar pelo socket segue valendo.
+      }
+    });
+
     socket.on(`company-${companyId}-appMessage`, (data) => {
       if (data.action === "create" && data.message.ticketId === currentTicketId.current) {
         dispatch({ type: "ADD_MESSAGE", payload: data.message });

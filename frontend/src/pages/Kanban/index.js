@@ -1225,6 +1225,18 @@ const Kanban = () => {
 
   const sairDaSelecao = () => setSelecao({ ativo: false, ids: new Set() });
 
+  /*
+   * Mudou a busca ou o funil: o que estava marcado deixa de estar.
+   *
+   * A seleção sobrevivia aos dois. Com a busca, "Excluir N" apagava cards que
+   * o filtro tinha escondido — a confirmação mostra só o número. Com o funil,
+   * o destino do "Mover" continuava sendo uma coluna do funil anterior.
+   */
+  useEffect(() => {
+    setSelecao((s) => (s.ids.size ? { ...s, ids: new Set() } : s));
+    setDestinoDoLote("lane0");
+  }, [buscaAplicada, pipelineId]);
+
   /**
    * Mover ou excluir o que está marcado, numa requisição. O servidor faz item
    * a item pelas mesmas implementações do arrastar e do excluir, e devolve
@@ -1572,6 +1584,9 @@ const Kanban = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pipelineId, chaveDoPeriodo]);
 
+  const fetchTagsRef = useRef(fetchTags);
+  fetchTagsRef.current = fetchTags;
+
   // Atualização em tempo real via socket (o Kanban não tinha listener).
   useEffect(() => {
     const companyId = localStorage.getItem("companyId");
@@ -1606,11 +1621,18 @@ const Kanban = () => {
 
     const onTicket = () => scheduleTicketsRefresh();
     const onMessage = () => scheduleTicketsRefresh();
-    const onTag = () => fetchTags(); // muda colunas -> recarrega tudo
+    // Pelo ref, e não direto: este efeito roda UMA vez, então um `fetchTags`
+    // capturado aqui seria para sempre o do primeiro render — com o funil
+    // daquele momento. Depois de trocar de funil, qualquer mudança de coluna
+    // recarregava as colunas do funil ANTERIOR sobre os cards do atual, e
+    // quase tudo caía em "Em aberto".
+    const onTag = () => fetchTagsRef.current(); // muda colunas -> recarrega tudo
 
     socket.on(`company-${companyId}-ticket`, onTicket);
     socket.on(`company-${companyId}-appMessage`, onMessage);
     socket.on("tag", onTag);
+    // Socket que caiu e voltou: o que mudou no intervalo não chega por evento.
+    socket.onReconnect(() => scheduleTicketsRefresh());
 
     return () => {
       document.removeEventListener("visibilitychange", aoMudarVisibilidade);
@@ -2286,6 +2308,10 @@ const Kanban = () => {
       // O card já se moveu na tela (o react-trello move sozinho). Sem avisar,
       // o usuário acreditaria numa mudança que não foi gravada.
       toastError(err);
+      // ... e sem recarregar, o card FICAVA na coluna errada até algum evento
+      // de socket reconstruir o quadro. Recarregando, ele volta para onde o
+      // servidor diz que está.
+      fetchTickets(jsonString);
     }
   };
 

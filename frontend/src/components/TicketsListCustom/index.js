@@ -254,6 +254,8 @@ const TicketsListCustom = (props) => {
   } = props;
   const classes = useStyles();
   const [pageNumber, setPageNumber] = useState(1);
+  // Sobe a cada reconexão do socket — ver o `onReconnect` lá embaixo.
+  const [recarga, setRecarga] = useState(0);
   const [{ lista: ticketsList, ajuste }, dispatch] = useReducer(
     reducer,
     null,
@@ -305,6 +307,7 @@ const TicketsListCustom = (props) => {
     queueIds: JSON.stringify(selectedQueueIds),
     isGroup,
     comOs,
+    recarga,
   });
 
   /*
@@ -364,6 +367,14 @@ const TicketsListCustom = (props) => {
   useEffect(() => {
     const companyId = localStorage.getItem("companyId");
     const socket = socketManager.getSocket(companyId);
+
+    // O socket caiu e voltou: o que mudou nesse intervalo não chega mais por
+    // evento. Recomeça a lista do topo, como numa troca de filtro.
+    socket.onReconnect(() => {
+      dispatch({ type: "RESET" });
+      setPageNumber(1);
+      setRecarga((n) => n + 1);
+    });
 
     // Respeita o filtro de grupo da aba: "true" só grupos, "false" só não-grupos.
     const matchesGroupFilter = (ticket) => {
