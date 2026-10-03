@@ -203,6 +203,27 @@ export const trigger = async (
     throw new AppError("ticketId e tagId são obrigatórios", 400);
   }
 
+  /*
+   * A rota aceitava qualquer `ticketId`/`tagId`: dava para disparar o
+   * "ao entrar" (com template para o cliente) de uma coluna em que o card nem
+   * estava, quantas vezes se quisesse — e em atendimento de outra empresa.
+   */
+  const [doTicket, naColuna] = await Promise.all([
+    Ticket.findOne({
+      where: { id: Number(ticketId), companyId },
+      attributes: ["id"]
+    }),
+    TicketTag.findOne({
+      where: { ticketId: Number(ticketId), tagId: Number(tagId) }
+    })
+  ]);
+  if (!doTicket) {
+    throw new AppError("ERR_NO_TICKET_FOUND", 404);
+  }
+  if (!naColuna) {
+    throw new AppError("O card não está nessa coluna", 400);
+  }
+
   // Entrada na coluna de destino (best-effort, não bloqueia a resposta)
   // Quem arrastou vai junto: é o que impede o aviso de painel de anunciar a
   // essa pessoa o clique que ela acabou de dar.

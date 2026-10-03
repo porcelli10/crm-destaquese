@@ -14,6 +14,16 @@ interface TicketData {
   unreadMessages?: number;
 }
 
+/**
+ * Passe isto no lugar do número de não lidas quando a chamada é por uma
+ * mensagem RECEBIDA: o contador do atendimento sobe 1.
+ *
+ * O parâmetro `unreadMessages` é um valor ABSOLUTO, gravado por cima. Os
+ * canais oficial e uazapi passavam `1` fixo a cada mensagem, então o selo
+ * nunca saía de 1 — cinco mensagens sem resposta apareciam como uma.
+ */
+export const SOMAR_UMA_NAO_LIDA = -1;
+
 const FindOrCreateTicketService = async (
   contact: Contact,
   whatsappId: number,
@@ -34,6 +44,11 @@ const FindOrCreateTicketService = async (
    */
   let nasceuAgora = false;
 
+  const naoLidas = (atual?: number | null): number =>
+    unreadMessages === SOMAR_UMA_NAO_LIDA
+      ? (Number(atual) || 0) + 1
+      : unreadMessages;
+
   let ticket = await Ticket.findOne({
     where: {
       status: {
@@ -52,7 +67,11 @@ const FindOrCreateTicketService = async (
     // este serviço, de propósito. Um ticket que nasceu da importação e voltou
     // a conversar é atendimento de verdade, e continuar marcado o deixaria
     // fora dos Relatórios e do Dashboard para sempre.
-    await ticket.update({ unreadMessages, whatsappId, importedHistory: false });
+    await ticket.update({
+      unreadMessages: naoLidas(ticket.unreadMessages),
+      whatsappId,
+      importedHistory: false
+    });
   }
 
   // Ticket estava fechado e o cliente enviou mensagem novamente: reabre em
@@ -98,7 +117,7 @@ const FindOrCreateTicketService = async (
       await ticket.update({
         status: "pending",
         userId: null,
-        unreadMessages,
+        unreadMessages: naoLidas(ticket.unreadMessages),
         queueId: null,
         companyId
       });
@@ -133,7 +152,7 @@ const FindOrCreateTicketService = async (
       await ticket.update({
         status: "pending",
         userId: null,
-        unreadMessages,
+        unreadMessages: naoLidas(ticket.unreadMessages),
         queueId: null,
         companyId
       });
@@ -168,7 +187,7 @@ const FindOrCreateTicketService = async (
       contactId: groupContact ? groupContact.id : contact.id,
       status: "pending",
       isGroup: !!groupContact,
-      unreadMessages,
+      unreadMessages: naoLidas(0),
       whatsappId,
       whatsapp,
       pipelineId,

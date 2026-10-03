@@ -11,7 +11,9 @@ import parseIncomingMessage, {
 import Whatsapp from "../../models/Whatsapp";
 import Message from "../../models/Message";
 import CreateOrUpdateContactService from "../ContactServices/CreateOrUpdateContactService";
-import FindOrCreateTicketService from "../TicketServices/FindOrCreateTicketService";
+import FindOrCreateTicketService, {
+  SOMAR_UMA_NAO_LIDA
+} from "../TicketServices/FindOrCreateTicketService";
 import { AUTOR_CELULAR, camposDoAutor } from "../../helpers/autorDaMensagem";
 import { comRetentativaDeRede } from "../../helpers/retentativaDeRede";
 import { mapStatusToAck } from "./ackOficial";
@@ -241,7 +243,9 @@ const HandleOfficialWebhook = async (
         const ticket = await FindOrCreateTicketService(
           contact,
           whatsapp.id,
-          1,
+          // Eco do que o atendente mandou pelo celular: quem respondeu, leu.
+          // Passava `1` e a própria resposta virava "1 não lida".
+          0,
           companyId
         );
 
@@ -413,7 +417,7 @@ const HandleOfficialWebhook = async (
         const ticket = await FindOrCreateTicketService(
           contact,
           whatsapp.id,
-          1,
+          SOMAR_UMA_NAO_LIDA,
           companyId
         );
 

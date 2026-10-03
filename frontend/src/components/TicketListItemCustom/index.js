@@ -276,6 +276,12 @@ const useStyles = makeStyles((theme) => ({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
+  // As etiquetas eram copiadas para o estado só na montagem: o reducer da
+  // lista recebia as novas pelo socket e o card seguia mostrando as antigas.
+  useEffect(() => {
+    setTag(ticket?.tags);
+  }, [ticket?.tags]);
+
   {/*CÓDIGO NOVO SAUDAÇÃO*/}
   // O motivo vem do modal, e a navegação só acontece quando o backend aceita:
   // saindo para `/tickets` mesmo na falha, o atendente veria a tela mudar e

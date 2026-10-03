@@ -19,6 +19,10 @@ jest.mock("../../models/TicketTag", () => ({
   __esModule: true,
   default: { destroy: jest.fn(), findOrCreate: jest.fn() }
 }));
+jest.mock("../../services/TicketServices/SetTicketKanbanColumnService", () => ({
+  __esModule: true,
+  default: jest.fn()
+}));
 jest.mock("../../services/TicketServices/EmitTicketUpdate", () => ({
   __esModule: true,
   default: jest.fn()

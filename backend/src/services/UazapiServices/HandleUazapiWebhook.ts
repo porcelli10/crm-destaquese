@@ -10,7 +10,9 @@ import Whatsapp from "../../models/Whatsapp";
 import Message from "../../models/Message";
 import Contact from "../../models/Contact";
 import CreateOrUpdateContactService from "../ContactServices/CreateOrUpdateContactService";
-import FindOrCreateTicketService from "../TicketServices/FindOrCreateTicketService";
+import FindOrCreateTicketService, {
+  SOMAR_UMA_NAO_LIDA
+} from "../TicketServices/FindOrCreateTicketService";
 import AcceptTicketFromPhoneReply from "../TicketServices/AcceptTicketFromPhoneReply";
 import CreateMessageService from "../MessageServices/CreateMessageService";
 import isSafePublicUrl from "../../helpers/isSafePublicUrl";
@@ -268,7 +270,9 @@ const handleIncomingMessage = async (
     const ticket = await FindOrCreateTicketService(
       contact,
       whatsapp.id,
-      1,
+      // Recebida soma 1; o eco do que saiu daqui (fromMe) zera — quem
+      // respondeu, leu. Passava `1` fixo nos dois casos.
+      fromMe ? 0 : SOMAR_UMA_NAO_LIDA,
       companyId,
       isGroup ? contact : undefined
     );

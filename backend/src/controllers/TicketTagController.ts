@@ -7,6 +7,7 @@ import EmitTicketUpdate from "../services/TicketServices/EmitTicketUpdate";
 import { reagirAEtiquetasDoAtendimento } from "../services/TicketServices/EtiquetaQuePausaAgenteService";
 import SendTicketConversionService from "../services/MetaAdsServices/SendTicketConversionService";
 import SendTicketGoogleConversionService from "../services/GoogleAdsServices/SendTicketGoogleConversionService";
+import SetTicketKanbanColumnService from "../services/TicketServices/SetTicketKanbanColumnService";
 
 /**
  * Confere que o atendimento é da empresa de quem chamou.
@@ -43,6 +44,26 @@ export const store = async (req: Request, res: Response): Promise<Response> => {
 
   if (!tag) {
     throw new AppError("ERR_NO_TAG_FOUND", 404);
+  }
+
+  /*
+   * COLUNA do funil não se "acrescenta": troca-se. Gravando só o vínculo novo,
+   * o card ficava em DUAS colunas ao mesmo tempo (e o valor somado nas duas),
+   * sem linha do tempo. Vai pela implementação única de troca de coluna, que
+   * tira a anterior, registra e avisa as telas.
+   */
+  if (Number(tag.kanban) === 1) {
+    await SetTicketKanbanColumnService({
+      ticketId: Number(ticketId),
+      tagId: Number(tagId),
+      companyId,
+      actionUserId: Number(req.user.id) || null
+    });
+    SendTicketConversionService({ ticketId: Number(ticketId), companyId });
+    SendTicketGoogleConversionService({ ticketId: Number(ticketId), companyId });
+    return res
+      .status(201)
+      .json({ ticketId: Number(ticketId), tagId: Number(tagId) });
   }
 
   // findOrCreate, e não create: arrastar duas vezes para a mesma coluna

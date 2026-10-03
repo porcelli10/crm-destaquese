@@ -278,7 +278,12 @@ const CardDetailsModal = ({
     try {
       await api.put(`/tickets/${ticketId}`, {
         userId: userId === "" ? null : Number(userId),
-        ...(userId === "" ? { status: "pending" } : {}),
+        // Tirar o responsável devolve à fila — mas só o que está EM
+        // atendimento. Mandando "pending" sempre, um atendimento finalizado
+        // era reaberto (e o agente de IA acordava) só por limpar o campo.
+        ...(userId === "" && t.status === "open"
+          ? { status: "pending" }
+          : {}),
       });
       await loadAll();
       notify();
@@ -329,9 +334,9 @@ const CardDetailsModal = ({
           .get("/kanban-automations/runs", { params: { ticketId, pageNumber: 1 } })
           .catch(() => ({ data: { runs: [] } })),
         api.get("/tags/list").catch(() => ({ data: [] })),
-        api
-          .get("/users/", { params: { pageNumber: 1 } })
-          .catch(() => ({ data: { users: [] } })),
+        // `/users/` é paginada (20 por página): empresa com mais atendentes
+        // via o seletor de responsável cortado. `/users/list` traz todos.
+        api.get("/users/list").catch(() => ({ data: [] })),
       ]);
       if (ticketRes.data) setFull(ticketRes.data);
       setFields(fieldsRes.data || []);
