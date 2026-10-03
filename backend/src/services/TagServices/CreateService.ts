@@ -11,6 +11,11 @@ interface Request {
   companyId: number;
   /** Em qual funil a COLUNA entra. Ignorado em etiqueta comum. */
   pipelineId?: number | null;
+  /**
+   * Etiqueta que desliga o agente de IA (ver EtiquetaQuePausaAgenteService).
+   * Só vale para etiqueta comum: coluna nova nasce destravada, sempre.
+   */
+  manterAgentePausado?: boolean | string | number;
 }
 
 const CreateService = async ({
@@ -18,7 +23,8 @@ const CreateService = async ({
   color = "#A4CCCC",
   kanban = 0,
   companyId,
-  pipelineId
+  pipelineId,
+  manterAgentePausado
 }: Request): Promise<Tag> => {
   const schema = Yup.object().shape({
     name: Yup.string().required().min(3)
@@ -62,6 +68,15 @@ const CreateService = async ({
     where: { name, color, companyId, kanban, pipelineId: funil },
     defaults: { name, color, companyId, kanban, pipelineId: funil } as any
   });
+
+  const pausa =
+    manterAgentePausado === true ||
+    manterAgentePausado === 1 ||
+    manterAgentePausado === "true" ||
+    manterAgentePausado === "1";
+  if (Number(kanban) !== 1 && pausa && !tag.manterAgentePausado) {
+    await tag.update({ manterAgentePausado: true });
+  }
 
   await tag.reload();
 

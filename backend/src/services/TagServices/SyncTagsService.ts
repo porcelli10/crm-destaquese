@@ -2,6 +2,7 @@ import { Op } from "sequelize";
 import Tag from "../../models/Tag";
 import Ticket from "../../models/Ticket";
 import TicketTag from "../../models/TicketTag";
+import { reagirAEtiquetasDoAtendimento } from "../TicketServices/EtiquetaQuePausaAgenteService";
 
 interface Request {
   tags: Tag[];
@@ -47,6 +48,15 @@ const SyncTags = async ({
     .filter(t => !idsDeColuna.has(Number(t.id)))
     .map(t => ({ tagId: t.id, ticketId }));
 
+  // Etiquetas de ANTES, para saber o que entrou e o que saiu (a etiqueta que
+  // pausa o agente reage às duas coisas).
+  const antes = new Set(
+    (ticket?.tags || [])
+      .map(t => Number(t.id))
+      .filter(id => !idsDeColuna.has(id))
+  );
+  const depois = new Set(tagList.map(t => Number(t.tagId)));
+
   await TicketTag.destroy({
     where: { ticketId, ...(idsDeColuna.size ? { tagId: { [Op.notIn]: [...idsDeColuna] } } : {}) }
   });
@@ -56,6 +66,15 @@ const SyncTags = async ({
   // lista de tags ANTERIOR. Passou a importar quando as abas começaram a se
   // decidir por tag — o socket levaria o estado velho.
   await ticket?.reload();
+
+  if (ticket) {
+    reagirAEtiquetasDoAtendimento({
+      ticketId: Number(ticketId),
+      companyId: ticket.companyId,
+      adicionadas: [...depois].filter(id => !antes.has(id)),
+      removidas: [...antes].filter(id => !depois.has(id))
+    });
+  }
 
   return ticket;
 };

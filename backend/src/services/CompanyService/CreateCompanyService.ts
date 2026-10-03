@@ -1,3 +1,5 @@
+import { logger } from "../../utils/logger";
+import { garantirEtiquetaDePausa } from "../TicketServices/EtiquetaQuePausaAgenteService";
 import * as Yup from "yup";
 import AppError from "../../errors/AppError";
 import Company from "../../models/Company";
@@ -301,6 +303,15 @@ const CreateCompanyService = async (
     if (!created) {
       await setting.update({ value: `${campaignsEnabled}` });
     }
+  }
+
+  // Toda empresa nasce com a etiqueta que desliga o agente de IA num contato
+  // (ver EtiquetaQuePausaAgenteService). Falhar aqui não pode impedir a
+  // empresa de nascer: a etiqueta se cria depois, na tela.
+  try {
+    await garantirEtiquetaDePausa(company.id);
+  } catch (erro: any) {
+    logger.warn(`[empresa ${company.id}] etiqueta de pausa da IA não criada: ${erro?.message || erro}`);
   }
 
   return company;

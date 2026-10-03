@@ -24,6 +24,7 @@ import CriarOsPelaAutomacaoService from "../ServiceOrderServices/CriarOsPelaAuto
 import RegistrarExecucaoService from "./RegistrarExecucaoService";
 import { AcaoExecutada } from "../../models/KanbanAutomationRun";
 import { ehTelefoneBrasileiro } from "../../helpers/numeroBrasileiro";
+import { reagirAEtiquetasDoAtendimento } from "../TicketServices/EtiquetaQuePausaAgenteService";
 
 const MAX_DELAY_MS = 5 * 60 * 1000; // teto de segurança para o "Aguardar"
 const sleep = (ms: number) =>
@@ -203,15 +204,27 @@ const ExecuteAutomationActionsService = async (
                 ticketId: ticket.id,
                 tagId: a.tagId
               } as any);
+              await reagirAEtiquetasDoAtendimento({
+                ticketId: ticket.id,
+                companyId,
+                adicionadas: [a.tagId]
+              });
             }
           }
           break;
 
         case "remove_tag":
           if (a.tagId) {
-            await TicketTag.destroy({
+            const tiradas = await TicketTag.destroy({
               where: { ticketId: ticket.id, tagId: a.tagId }
             });
+            if (tiradas > 0) {
+              await reagirAEtiquetasDoAtendimento({
+                ticketId: ticket.id,
+                companyId,
+                removidas: [a.tagId]
+              });
+            }
           }
           break;
 

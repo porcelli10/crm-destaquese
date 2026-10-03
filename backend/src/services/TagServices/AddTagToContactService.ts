@@ -5,6 +5,7 @@ import Whatsapp from "../../models/Whatsapp";
 import Tag from "../../models/Tag";
 import Ticket from "../../models/Ticket";
 import TicketTag from "../../models/TicketTag";
+import { reagirAEtiquetasDoAtendimento } from "../TicketServices/EtiquetaQuePausaAgenteService";
 import CheckContactNumber from "../WbotServices/CheckNumber";
 import CreateOrUpdateContactService from "../ContactServices/CreateOrUpdateContactService";
 
@@ -109,6 +110,12 @@ const AddTagToContactService = async ({
       ticketId: ticket.id,
       tagId: tagRecord.id
     } as any);
+
+    reagirAEtiquetasDoAtendimento({
+      ticketId: ticket.id,
+      companyId,
+      adicionadas: [tagRecord.id]
+    });
   }
 
   await EmitTicketUpdate(ticket.id, companyId);

@@ -4,6 +4,7 @@ import TicketTag from '../models/TicketTag';
 import Tag from '../models/Tag'
 import Ticket from '../models/Ticket'
 import EmitTicketUpdate from "../services/TicketServices/EmitTicketUpdate";
+import { reagirAEtiquetasDoAtendimento } from "../services/TicketServices/EtiquetaQuePausaAgenteService";
 import SendTicketConversionService from "../services/MetaAdsServices/SendTicketConversionService";
 import SendTicketGoogleConversionService from "../services/GoogleAdsServices/SendTicketGoogleConversionService";
 
@@ -46,12 +47,22 @@ export const store = async (req: Request, res: Response): Promise<Response> => {
 
   // findOrCreate, e não create: arrastar duas vezes para a mesma coluna
   // gravava uma segunda linha idêntica, e a tag aparecia repetida no card.
-  const [ticketTag] = await TicketTag.findOrCreate({
+  const [ticketTag, criada] = await TicketTag.findOrCreate({
     where: { ticketId: Number(ticketId), tagId: Number(tagId) },
     defaults: { ticketId: Number(ticketId), tagId: Number(tagId) } as any
   });
 
   await EmitTicketUpdate(Number(ticketId), companyId);
+
+  // Etiqueta de pausa posta à mão → pausa o agente. Sem `await`: falar com o
+  // agente não segura a resposta da tela (o serviço nunca rejeita).
+  if (criada) {
+    reagirAEtiquetasDoAtendimento({
+      ticketId: Number(ticketId),
+      companyId,
+      adicionadas: [Number(tagId)]
+    });
+  }
 
   // Arrastar o card no Kanban cai aqui (DELETE das colunas + PUT da nova).
   // Se a nova for a coluna de fechamento, devolve a venda à Meta — o serviço
@@ -103,11 +114,21 @@ export const removeOne = async (
     );
   }
 
-  await TicketTag.destroy({
+  const tiradas = await TicketTag.destroy({
     where: { ticketId: Number(ticketId), tagId: Number(tagId) }
   });
 
   await EmitTicketUpdate(Number(ticketId), companyId);
+
+  // Etiqueta de pausa tirada → retoma o agente (a guarda segura se o card
+  // estiver numa coluna travada).
+  if (tiradas > 0) {
+    reagirAEtiquetasDoAtendimento({
+      ticketId: Number(ticketId),
+      companyId,
+      removidas: [Number(tagId)]
+    });
+  }
 
   return res.status(200).json({ message: "Ticket tag removed successfully." });
 };

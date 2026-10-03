@@ -82,7 +82,9 @@ export const ticketsComAgenteTravado = async (
         // INNER JOIN e é ele que faz a consulta devolver apenas os travados.
         attributes: [],
         required: true,
-        where: { companyId, kanban: 1, manterAgentePausado: true }
+        // Coluna (kanban=1) OU etiqueta (kanban=0): as duas travam com a
+        // mesma régua desde 2026-10-03 — ver EtiquetaQuePausaAgenteService.
+        where: { companyId, manterAgentePausado: true }
       }
     ],
     raw: true

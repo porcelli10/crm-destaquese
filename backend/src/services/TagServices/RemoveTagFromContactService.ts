@@ -5,6 +5,7 @@ import Whatsapp from "../../models/Whatsapp";
 import Ticket from "../../models/Ticket";
 import Tag from "../../models/Tag";
 import TicketTag from "../../models/TicketTag";
+import { reagirAEtiquetasDoAtendimento } from "../TicketServices/EtiquetaQuePausaAgenteService";
 import FindContactByNumber from "../../helpers/FindContactByNumber";
 
 interface Request {
@@ -75,6 +76,11 @@ const RemoveTagFromContactService = async ({
 
   if (removed) {
     await EmitTicketUpdate(ticket.id, companyId);
+    reagirAEtiquetasDoAtendimento({
+      ticketId: ticket.id,
+      companyId,
+      removidas: [tagRecord!.id]
+    });
   }
 
   return {

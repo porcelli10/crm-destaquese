@@ -37,7 +37,7 @@ export const index = async (req: Request, res: Response): Promise<Response> => {
 };
 
 export const store = async (req: Request, res: Response): Promise<Response> => {
-  const { name, color, kanban, pipelineId } = req.body;
+  const { name, color, kanban, pipelineId, manterAgentePausado } = req.body;
   const { companyId } = req.user;
 
   const tag = await CreateService({
@@ -45,7 +45,8 @@ export const store = async (req: Request, res: Response): Promise<Response> => {
     color,
     companyId,
     kanban,
-    pipelineId
+    pipelineId,
+    manterAgentePausado
   });
 
   const io = getIO();

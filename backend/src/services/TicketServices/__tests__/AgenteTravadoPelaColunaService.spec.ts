@@ -76,7 +76,7 @@ describe("EVENTOS_QUE_RETOMAM_O_AGENTE", () => {
 });
 
 describe("ticketsComAgenteTravado", () => {
-  it("pergunta só pelas colunas de Kanban DAQUELA empresa que estão marcadas", async () => {
+  it("pergunta pelas colunas E etiquetas DAQUELA empresa que estão marcadas", async () => {
     await ticketsComAgenteTravado(EMPRESA, [7, 8]);
 
     const [opcoes] = buscarVinculos.mock.calls[0];
@@ -84,7 +84,6 @@ describe("ticketsComAgenteTravado", () => {
 
     expect(incluido.where).toEqual({
       companyId: EMPRESA,
-      kanban: 1,
       manterAgentePausado: true
     });
     // Sem `required: true` o include vira LEFT JOIN e a consulta devolveria

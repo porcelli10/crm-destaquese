@@ -81,6 +81,8 @@ const TagModal = ({ open, onClose, tagId, reload }) => {
 
 	const [tag, setTag] = useState(initialState);
 	const [ kanban, setKanban] = useState(0);
+	// Etiqueta que desliga o agente de IA no contato (só etiqueta comum).
+	const [pausaAgente, setPausaAgente] = useState(false);
 
 	useEffect(() => {
 		try {
@@ -89,6 +91,7 @@ const TagModal = ({ open, onClose, tagId, reload }) => {
 
 				const { data } = await api.get(`/tags/${tagId}`);
 				setKanban(data.kanban);
+				setPausaAgente(Boolean(data.manterAgentePausado));
 				setTag(prevState => {
 					return { ...prevState, ...data };
 				});
@@ -100,6 +103,7 @@ const TagModal = ({ open, onClose, tagId, reload }) => {
 
 	const handleClose = () => {
 		setTag(initialState);
+		setPausaAgente(false);
 		setColorPickerModalOpen(false);
 		onClose();
 	};
@@ -110,6 +114,10 @@ const TagModal = ({ open, onClose, tagId, reload }) => {
 
 	const handleSaveTag = async values => {
 		const tagData = { ...values, userId: user.id, kanban };
+		// Coluna tem o interruptor próprio (Configurações da Coluna): aqui o
+		// campo só vai para etiqueta comum — mandá-lo numa coluna a destravaria.
+		if (kanban === 1) delete tagData.manterAgentePausado;
+		else tagData.manterAgentePausado = pausaAgente;
 		try {
 			if (tagId) {
 				await api.put(`/tags/${tagId}`, tagData);
@@ -216,6 +224,25 @@ const TagModal = ({ open, onClose, tagId, reload }) => {
       							</div>
       							<br />
                                 </>
+								)}
+								{kanban !== 1 && (
+									<div>
+										<FormControlLabel
+											control={
+												<Switch
+													checked={pausaAgente}
+													onChange={e => setPausaAgente(e.target.checked)}
+													color="primary"
+												/>
+											}
+											label="Pausar o agente de IA"
+										/>
+										<div style={{ fontSize: 12, color: "#666", marginTop: 4 }}>
+											Pôr esta etiqueta num atendimento pausa a IA naquele contato, e nada a
+											reativa (devolver à fila, finalizar, automação) enquanto ela estiver lá.
+											Tirar a etiqueta reativa a IA.
+										</div>
+									</div>
 								)}
 								{colorPickerModalOpen && (
 									<div>
