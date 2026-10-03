@@ -2463,14 +2463,16 @@ const Kanban = () => {
             Funis
           </Button>
         )}
-        <Button
-          variant="contained"
-          color="primary"
-          startIcon={<ViewColumnOutlinedIcon />}
-          onClick={() => setColumnOpen(true)}
-        >
-          Nova coluna
-        </Button>
+        {profile === "admin" && (
+          <Button
+            variant="contained"
+            color="primary"
+            startIcon={<ViewColumnOutlinedIcon />}
+            onClick={() => setColumnOpen(true)}
+          >
+            Nova coluna
+          </Button>
+        )}
         <Button
           variant="outlined"
           color="primary"
@@ -2898,12 +2900,16 @@ const Kanban = () => {
         open={Boolean(colMenuAnchor)}
         onClose={() => setColMenuAnchor(null)}
       >
-        <MenuItem onClick={handleEditColumn}>Editar coluna</MenuItem>
+        {/* Estrutura do funil é do admin (o servidor recusa os demais);
+            ao atendente sobra o CSV. */}
+        {profile === "admin" && (
+          <MenuItem onClick={handleEditColumn}>Editar coluna</MenuItem>
+        )}
         <MenuItem onClick={handleDownloadCsv}>Baixar CSV</MenuItem>
-        {colMenuLane.id !== "lane0" && (
+        {profile === "admin" && colMenuLane.id !== "lane0" && (
           <MenuItem onClick={handleDuplicateColumn}>Duplicar coluna</MenuItem>
         )}
-        {colMenuLane.id !== "lane0" && (
+        {profile === "admin" && colMenuLane.id !== "lane0" && (
           <MenuItem
             disabled={indiceDaColunaNoMenu <= 1}
             onClick={() => moverColunaDoMenu(-1)}
@@ -2911,7 +2917,7 @@ const Kanban = () => {
             ← Mover para a esquerda
           </MenuItem>
         )}
-        {colMenuLane.id !== "lane0" && (
+        {profile === "admin" && colMenuLane.id !== "lane0" && (
           <MenuItem
             disabled={indiceDaColunaNoMenu >= file.lanes.length - 1}
             onClick={() => moverColunaDoMenu(1)}

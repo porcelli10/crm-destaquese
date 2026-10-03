@@ -4,14 +4,11 @@ import { format } from "date-fns";
 import moment from "moment";
 import Ticket from "./models/Ticket";
 import Whatsapp from "./models/Whatsapp";
-import { getIO } from "./libs/socket";
 import { logger } from "./utils/logger";
-import ShowTicketService from "./services/TicketServices/ShowTicketService";
+import EmitTicketUpdate from "./services/TicketServices/EmitTicketUpdate";
 
 
 export const TransferTicketQueue = async (): Promise<void> => {
-
-  const io = getIO();
 
   //buscar os tickets que em pendentes e sem fila
   const tickets = await Ticket.findAll({
@@ -55,21 +52,18 @@ export const TransferTicketQueue = async (): Promise<void> => {
         order: [["createdAt", "DESC"]]
       });
 
-      await ticketTraking.update({
-        queuedAt: moment().toDate(),
-        queueId: wpp.transferQueueId,
-      });
-
-      const currentTicket = await ShowTicketService(ticket.id, ticket.companyId);
-
-      io.to(ticket.status)
-        .to("notification")
-        .to(ticket.id.toString())
-        .emit(`company-${ticket.companyId}-ticket`, {
-          action: "update",
-          ticket: currentTicket,
-          traking: "created ticket 33"
+      // Ticket sem traking fazia a promessa rejeitar DEPOIS de a fila já ter
+      // sido trocada, e o aviso às telas nunca saía.
+      if (ticketTraking) {
+        await ticketTraking.update({
+          queuedAt: moment().toDate(),
+          queueId: wpp.transferQueueId,
         });
+      }
+
+      // As salas "pending"/"notification" cruas não existem: as reais levam a
+      // empresa. Sem isto a transferência só aparecia depois de um F5.
+      await EmitTicketUpdate(ticket.id, ticket.companyId);
 
       logger.info(`Transferencia de ticket automatica ticket id ${ticket.id} para a fila ${wpp.transferQueueId}`);
 

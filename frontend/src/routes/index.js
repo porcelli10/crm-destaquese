@@ -28,7 +28,6 @@ import Login from "../pages/Login/";
  * Agora cada tela vira um arquivo próprio, buscado quando é aberta pela
  * primeira vez e guardado em cache depois disso.
  */
-const Signup = lazy(() => import("../pages/Signup/"));
 const ForgetPassword = lazy(() => import("../pages/ForgetPassWord/"));
 const PublicServiceOrder = lazy(() => import("../pages/PublicServiceOrder"));
 const PublicRoulette = lazy(() => import("../pages/PublicRoulette"));
@@ -108,7 +107,6 @@ const Routes = () => {
           <Suspense fallback={<BackdropLoading />}>
             <Switch>
               <Route exact path="/login" component={Login} />
-              <Route exact path="/signup" component={Signup} />
               <Route exact path="/forgetpsw" component={ForgetPassword} />
               {/*
                 Acompanhamento da O.S. pelo cliente: FORA do LoggedInLayout e

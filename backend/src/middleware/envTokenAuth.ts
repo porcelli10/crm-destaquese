@@ -15,11 +15,15 @@ const envTokenAuth = (
     const { token: bodyToken } = req.body as TokenPayload;
     const { token: queryToken } = req.query as TokenPayload;
 
-    if (queryToken === process.env.ENV_TOKEN) {
+    // Sem ENV_TOKEN no ambiente a comparação era `undefined === undefined`:
+    // bastava NÃO mandar token para passar. Sem segredo, a rota fica fechada.
+    const esperado = process.env.ENV_TOKEN;
+
+    if (esperado && queryToken === esperado) {
       return next();
     }
 
-    if (bodyToken === process.env.ENV_TOKEN) {
+    if (esperado && bodyToken === esperado) {
       return next();
     }
   } catch (e) {

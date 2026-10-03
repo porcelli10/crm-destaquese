@@ -15,7 +15,9 @@ companyRoutes.post("/companies/:id/visitar", isAuth, isSuper, VisitaController.e
 companyRoutes.put("/companies/:id", isAuth, isSuper, CompanyController.update);
 companyRoutes.put("/companies/:id/schedules",isAuth,CompanyController.updateSchedules);
 companyRoutes.delete("/companies/:id", isAuth, isSuper, CompanyController.remove);
-companyRoutes.post("/companies/cadastro", CompanyController.store);
+// O autocadastro público (`POST /companies/cadastro`) foi FECHADO em 2026-10-03:
+// qualquer anônimo criava uma empresa escolhendo plano, vencimento e status.
+// Empresa nova nasce só pelo super, em `POST /companies`.
 
 // Rota para listar o plano da empresa
 companyRoutes.get("/companies/listPlan/:id", isAuth, CompanyController.listPlan);

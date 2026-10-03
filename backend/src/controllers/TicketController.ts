@@ -154,6 +154,8 @@ export const store = async (req: Request, res: Response): Promise<Response> => {
   const { contactId, status, userId, queueId, whatsappId }: TicketData = req.body;
   const { companyId } = req.user;
 
+  await ValidarDestinoDoTicketService({ companyId, queueId, userId });
+
   const ticket = await CreateTicketService({
     contactId,
     status,
@@ -163,11 +165,10 @@ export const store = async (req: Request, res: Response): Promise<Response> => {
     whatsappId
   });
 
-  const io = getIO();
-  io.to(ticket.status).emit(`company-${companyId}-ticket`, {
-    action: "update",
-    ticket
-  });
+  // Ia para a sala `ticket.status` ("open"), que ninguém ocupa — as salas
+  // reais levam a empresa. O atendimento novo só aparecia nas outras telas
+  // depois de um F5.
+  await EmitTicketUpdate(ticket.id, companyId);
   return res.status(200).json(ticket);
 };
 
@@ -685,7 +686,9 @@ export const kanban = async (req: Request, res: Response): Promise<Response> => 
     status,
     date,
     updatedAt,
-    showAll,
+    // "Ver tudo" é do admin. A tela só manda `true` para ele, mas quem decide
+    // é o servidor: sem isto qualquer atendente pedia o quadro inteiro.
+    showAll: req.user.profile === "admin" ? showAll : "false",
     userId,
     queueIds,
     withUnreadMessages,

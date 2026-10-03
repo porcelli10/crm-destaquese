@@ -40,6 +40,11 @@ export const store = async (req: Request, res: Response): Promise<Response> => {
   const { name, color, kanban, pipelineId, manterAgentePausado } = req.body;
   const { companyId } = req.user;
 
+  // Etiqueta comum qualquer atendente cria; COLUNA do funil, só o admin.
+  if (Number(kanban) === 1 && req.user.profile !== "admin") {
+    throw new AppError("ERR_NO_PERMISSION", 403);
+  }
+
   const tag = await CreateService({
     name,
     color,
@@ -108,6 +113,12 @@ export const remove = async (
   const { tagId } = req.params;
   const { companyId } = req.user;
 
+  // Apagar COLUNA tira os cards da etapa e leva as automações junto: só admin.
+  const alvo = await ShowService(tagId, companyId);
+  if (Number(alvo.kanban) === 1 && req.user.profile !== "admin") {
+    throw new AppError("ERR_NO_PERMISSION", 403);
+  }
+
   await DeleteService(tagId, companyId);
 
   const io = getIO();
@@ -134,6 +145,10 @@ export const reorder = async (
   req: Request,
   res: Response
 ): Promise<Response> => {
+  if (req.user.profile !== "admin") {
+    throw new AppError("ERR_NO_PERMISSION", 403);
+  }
+
   const { companyId } = req.user;
   const { tagIds } = req.body as { tagIds: number[] };
 

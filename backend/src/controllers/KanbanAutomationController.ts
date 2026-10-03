@@ -50,6 +50,10 @@ const asJson = (v: any) =>
 
 // POST /kanban-automations
 export const store = async (req: Request, res: Response): Promise<Response> => {
+  // Automação manda mensagem e move card sozinha: só o admin configura.
+  if (req.user.profile !== "admin") {
+    throw new AppError("ERR_NO_PERMISSION", 403);
+  }
   const { companyId } = req.user;
   const {
     tagId,
@@ -120,6 +124,10 @@ export const store = async (req: Request, res: Response): Promise<Response> => {
 
 // PUT /kanban-automations/:id
 export const update = async (req: Request, res: Response): Promise<Response> => {
+  // Automação manda mensagem e move card sozinha: só o admin configura.
+  if (req.user.profile !== "admin") {
+    throw new AppError("ERR_NO_PERMISSION", 403);
+  }
   const { companyId } = req.user;
   const { id } = req.params;
   const {
@@ -165,6 +173,10 @@ export const update = async (req: Request, res: Response): Promise<Response> => 
 
 // DELETE /kanban-automations/:id
 export const remove = async (req: Request, res: Response): Promise<Response> => {
+  // Automação manda mensagem e move card sozinha: só o admin configura.
+  if (req.user.profile !== "admin") {
+    throw new AppError("ERR_NO_PERMISSION", 403);
+  }
   const { companyId } = req.user;
   const { id } = req.params;
 
@@ -345,6 +357,11 @@ export const runRetroactive = async (
   req: Request,
   res: Response
 ): Promise<Response> => {
+  // O retroativo dispara para TODOS os cards da coluna de uma vez.
+  if (req.user.profile !== "admin") {
+    throw new AppError("ERR_NO_PERMISSION", 403);
+  }
+
   const { companyId, id: actionUserId } = req.user;
   const { id } = req.params;
 

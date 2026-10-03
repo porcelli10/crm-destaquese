@@ -333,7 +333,7 @@ const handleSendEmail = async (values) => {
                       href="#"
                       variant="body2"
                       component={RouterLink}
-                      to="/signup"
+                      to="/login"
                     >
                       {i18n.t("resetPassword.buttons.back")}
                     </Link>

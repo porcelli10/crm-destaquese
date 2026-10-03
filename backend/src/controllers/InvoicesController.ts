@@ -3,6 +3,7 @@ import { Request, Response } from "express";
 // import { getIO } from "../libs/socket";
 import AppError from "../errors/AppError";
 import Invoices from "../models/Invoices";
+import User from "../models/User";
 
 import CreatePlanService from "../services/PlanService/CreatePlanService";
 import UpdatePlanService from "../services/PlanService/UpdatePlanService";
@@ -48,6 +49,14 @@ export const show = async (req: Request, res: Response): Promise<Response> => {
   const { Invoiceid } = req.params;
 
   const invoice = await ShowInvoceService(Invoiceid);
+
+  // Fatura de outra empresa: só o super enxerga.
+  if (Number(invoice.companyId) !== Number(req.user.companyId)) {
+    const usuario = await User.findByPk(req.user.id);
+    if (!usuario?.super) {
+      throw new AppError("ERR_NO_PLAN_FOUND", 404);
+    }
+  }
 
   return res.status(200).json(invoice);
 };
