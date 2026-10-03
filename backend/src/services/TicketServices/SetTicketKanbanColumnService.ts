@@ -14,6 +14,7 @@ import CriarOsAoAgendarService from "../ServiceOrderServices/CriarOsAoAgendarSer
 import { ehColunaDeAgendamento } from "../../helpers/agendamentoDoCard";
 import { NOME_DA_ETIQUETA_DE_SUPORTE } from "../../helpers/etiquetaDeSuporte";
 import { logger } from "../../utils/logger";
+import emFilaPorChave from "../../helpers/filaPorChave";
 
 interface Request {
   ticketId: number;
@@ -54,22 +55,38 @@ const SetTicketKanbanColumnService = async ({
   // De ONDE o card veio, lido ANTES do destroy abaixo. Depois dele a origem
   // não existe mais em lugar nenhum, e a linha do tempo diria só para onde
   // foi — que é a metade menos útil de "movido de X para Y".
-  const anterior = otherColumnIds.length
-    ? await TicketTag.findOne({
-        where: { ticketId, tagId: { [Op.in]: otherColumnIds } }
-      })
-    : null;
+  /*
+   * A troca do vínculo é UMA de cada vez por card.
+   *
+   * São três passos (tirar das outras colunas, conferir, pôr na nova) e duas
+   * trocas simultâneas se entrelaçavam: o agente de IA movendo pela API no
+   * instante em que o atendente arrasta. Cada uma apagava as colunas que via
+   * e criava a sua — e o card terminava em DUAS colunas, somando o valor nas
+   * duas. Só este trecho entra na fila: o resto do serviço chama outros que
+   * podem voltar aqui, e uma fila em volta de tudo esperaria por si mesma.
+   */
+  const { anterior, already } = await emFilaPorChave(
+    `coluna-do-card:${ticketId}`,
+    async () => {
+      const veioDe = otherColumnIds.length
+        ? await TicketTag.findOne({
+            where: { ticketId, tagId: { [Op.in]: otherColumnIds } }
+          })
+        : null;
 
-  if (otherColumnIds.length) {
-    await TicketTag.destroy({
-      where: { ticketId, tagId: { [Op.in]: otherColumnIds } }
-    });
-  }
+      if (otherColumnIds.length) {
+        await TicketTag.destroy({
+          where: { ticketId, tagId: { [Op.in]: otherColumnIds } }
+        });
+      }
 
-  const already = await TicketTag.findOne({ where: { ticketId, tagId } });
-  if (!already) {
-    await TicketTag.create({ ticketId, tagId } as any);
-  }
+      const jaEstava = await TicketTag.findOne({ where: { ticketId, tagId } });
+      if (!jaEstava) {
+        await TicketTag.create({ ticketId, tagId } as any);
+      }
+      return { anterior: veioDe, already: jaEstava };
+    }
+  );
 
   /*
    * O card assume o FUNIL da coluna de destino.

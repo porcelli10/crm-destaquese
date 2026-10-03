@@ -8,6 +8,7 @@ import { getIO } from "../../libs/socket";
 import { logger } from "../../utils/logger";
 import Whatsapp from "../../models/Whatsapp";
 import Message from "../../models/Message";
+import ShowTicketService from "../TicketServices/ShowTicketService";
 import Contact from "../../models/Contact";
 import CreateOrUpdateContactService from "../ContactServices/CreateOrUpdateContactService";
 import FindOrCreateTicketService, {
@@ -267,7 +268,23 @@ const handleIncomingMessage = async (
 
     // Para grupos, passamos o contato do grupo como `groupContact` (5º arg) para
     // o ticket ser marcado como isGroup: true.
-    const ticket = await FindOrCreateTicketService(
+    /*
+     * Eco de um envio NOSSO que já está gravado: a mensagem já tem
+     * atendimento. Passar pelo `FindOrCreateTicketService` aqui REABRIA em
+     * "pending" o atendimento recém-finalizado — bastava o eco da mensagem de
+     * despedida chegar depois do fechamento.
+     */
+    const jaGravada =
+      alreadyPersisted && fromMe
+        ? await Message.findByPk(messageId, { attributes: ["ticketId"] })
+        : null;
+    // `ShowTicketService` é o mesmo formato que o FindOrCreate devolve; se o
+    // atendimento sumiu (ou é de outra empresa), cai no caminho normal.
+    const ticketDoEco = jaGravada?.ticketId
+      ? await ShowTicketService(jaGravada.ticketId, companyId).catch(() => null)
+      : null;
+
+    const ticket = ticketDoEco || await FindOrCreateTicketService(
       contact,
       whatsapp.id,
       // Recebida soma 1; o eco do que saiu daqui (fromMe) zera — quem

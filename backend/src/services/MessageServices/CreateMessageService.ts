@@ -2,6 +2,7 @@ import { getIO } from "../../libs/socket";
 import { logger } from "../../utils/logger";
 import Message from "../../models/Message";
 import Ticket from "../../models/Ticket";
+import Tag from "../../models/Tag";
 import Whatsapp from "../../models/Whatsapp";
 import { salaDeFila } from "../../libs/salasDeSocket";
 
@@ -47,6 +48,16 @@ const CreateMessageService = async ({
             // desaparecia do card na PRIMEIRA mensagem e só voltava no F5.
             // Campos sensíveis (token, session) continuam fora.
             attributes: ["id", "name", "channel"]
+          },
+          // As ETIQUETAS vão junto: as abas da lista de atendimentos se
+          // separam por etiqueta (Aguardando × Suporte) e decidem pelo ticket
+          // deste payload. Sem elas, toda aba lia "sem etiqueta": o card de
+          // Suporte entrava também em Aguardando, e nas abas filtradas por
+          // etiqueta ele não subia nem atualizava a prévia.
+          {
+            model: Tag,
+            as: "tags",
+            attributes: ["id", "name", "color", "kanban"]
           }
         ]
       },

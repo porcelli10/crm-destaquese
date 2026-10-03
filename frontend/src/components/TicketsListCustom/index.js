@@ -271,6 +271,8 @@ const TicketsListCustom = (props) => {
    * daquele render; a ref é o que os deixa perguntar "este contato está
    * montado aqui?" sem reassinar o socket a cada ticket que chega.
    */
+  const buscaRef = useRef(searchParam);
+  buscaRef.current = searchParam;
   const listaRef = useRef(ticketsList);
   useEffect(() => {
     listaRef.current = ticketsList;
@@ -362,7 +364,11 @@ const TicketsListCustom = (props) => {
       type: "LOAD_TICKETS",
       payload: tickets.filter(pertenceAoFiltroDeFila),
     });
-  }, [tickets, status, searchParam, pertenceAoFiltroDeFila]);
+    // SÓ `tickets`: com `status` e `searchParam` aqui, trocar a busca rodava
+    // este efeito logo depois do RESET, ainda com o resultado ANTIGO do hook —
+    // buscar "joão" e depois "maria" deixava os de joão no topo.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tickets, pertenceAoFiltroDeFila]);
 
   useEffect(() => {
     const companyId = localStorage.getItem("companyId");
@@ -521,6 +527,17 @@ const TicketsListCustom = (props) => {
        */
       if (!pertenceAoFiltroDeFila(data.ticket)) return;
       if (!pertenceAoFiltroDeConexao(data.ticket)) return;
+
+      // Resultado de BUSCA não ganha atendimento novo por mensagem: a aba de
+      // busca não tem status, e qualquer mensagem da empresa entrava no topo
+      // do resultado sem ter nada a ver com o termo. Quem já está na lista
+      // segue atualizando.
+      if (
+        buscaRef.current &&
+        !listaRef.current.some((t) => t.id === data.ticket.id)
+      ) {
+        return;
+      }
 
       if (data.action === "create" && shouldUpdateTicket(data.ticket) && ( status === undefined || data.ticket.status === status)) {
         /*

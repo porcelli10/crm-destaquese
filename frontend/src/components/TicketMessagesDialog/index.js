@@ -110,7 +110,9 @@ export default function TicketMessagesDialog({ open, handleClose, ticketId }) {
     let socket = null;
 
     if (open) {
-      const socket = socketManager.getSocket(companyId);
+      // Sem `const`: a declaração aqui dentro escondia a de fora, o cleanup
+      // via `null` e os listeners de cada "espiar" ficavam vivos para sempre.
+      socket = socketManager.getSocket(companyId);
       socket.on("ready", () => socket.emit("joinChatBox", `${ticket.id}`));
 
       socket.on(`company-${companyId}-ticket`, (data) => {
