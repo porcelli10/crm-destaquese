@@ -2,11 +2,22 @@ import { Request, Response } from "express";
 import DashboardDataService, { DashboardData, Params } from "../services/ReportService/DashbardDataService";
 import { TicketsAttendance } from "../services/ReportService/TicketsAttendance";
 import { TicketsDayService } from "../services/ReportService/TicketsDayService";
+import AppError from "../errors/AppError";
 
 type IndexQuery = {
   initialDate: string;
   finalDate: string;
-  companyId: number | any;
+};
+
+// A empresa vem SEMPRE do token: o `companyId` da query é ignorado, senão
+// qualquer usuário leria o relatório de outra empresa.
+const periodoDaQuery = (req: Request): IndexQuery => {
+  const { initialDate, finalDate } = req.query as IndexQuery;
+  const formato = /^\d{4}-\d{2}-\d{2}$/;
+  if (!formato.test(initialDate || "") || !formato.test(finalDate || "")) {
+    throw new AppError("ERR_INVALID_DATE", 400);
+  }
+  return { initialDate, finalDate };
 };
 
 export const index = async (req: Request, res: Response): Promise<Response> => {
@@ -23,7 +34,8 @@ export const index = async (req: Request, res: Response): Promise<Response> => {
 
 export const reportsUsers = async (req: Request, res: Response): Promise<Response> => {
 
-  const { initialDate, finalDate, companyId } = req.query as IndexQuery
+  const { initialDate, finalDate } = periodoDaQuery(req);
+  const { companyId } = req.user;
 
   const { data } = await TicketsAttendance({ initialDate, finalDate, companyId });
 
@@ -33,7 +45,8 @@ export const reportsUsers = async (req: Request, res: Response): Promise<Respons
 
 export const reportsDay = async (req: Request, res: Response): Promise<Response> => {
 
-  const { initialDate, finalDate, companyId } = req.query as IndexQuery
+  const { initialDate, finalDate } = periodoDaQuery(req);
+  const { companyId } = req.user;
 
   const { count, data } = await TicketsDayService({ initialDate, finalDate, companyId });
 

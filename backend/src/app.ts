@@ -25,7 +25,16 @@ app.set("queues", {
 });
 
 const bodyparser = require('body-parser');
-app.use(bodyParser.json({ limit: '10mb' }));
+app.use(
+  bodyParser.json({
+    limit: '10mb',
+    // A assinatura da Meta é calculada sobre o corpo CRU; depois do parse ele
+    // não existe mais. Guardado só para a Callback URL.
+    verify: (req: any, _res, buf) => {
+      if (req.url && req.url.startsWith("/webhooks")) req.rawBody = buf;
+    }
+  })
+);
 
 /**
  * A API respondia SEM compressão nenhuma. Medido em 2026-08-14: a lista do
@@ -52,7 +61,25 @@ app.use(
 app.use(cookieParser());
 app.use(express.json());
 app.use(Sentry.Handlers.requestHandler());
-app.use("/public", express.static(uploadConfig.directory));
+/**
+ * /public é servido sem login, na mesma origem da API. `nosniff` impede o
+ * navegador de "adivinhar" HTML num arquivo de outro tipo, e o que poderia
+ * rodar script (svg, html antigo já gravado) baixa em vez de abrir. Dentro de
+ * <img> o svg segue aparecendo: Content-Disposition não vale para imagem.
+ */
+const ABRE_COMO_PAGINA = /\.(html?|xhtml|shtml|svg|xml|js|mjs)$/i;
+app.use(
+  "/public",
+  express.static(uploadConfig.directory, {
+    setHeaders: (res, filePath) => {
+      res.setHeader("X-Content-Type-Options", "nosniff");
+      if (ABRE_COMO_PAGINA.test(filePath)) {
+        res.setHeader("Content-Disposition", "attachment");
+        res.setHeader("Content-Security-Policy", "sandbox");
+      }
+    }
+  })
+);
 app.use(routes);
 
 app.use(Sentry.Handlers.errorHandler());

@@ -6,6 +6,7 @@ import HandleAccountUpdate from "../services/WABAServices/HandleAccountUpdate";
 import HandleHistorySync, {
   HandleSmbAppStateSync
 } from "../services/WABAServices/HandleHistorySync";
+import VerifyMetaSignature from "../helpers/VerifyMetaSignature";
 import { logger } from "../utils/logger";
 
 /**
@@ -61,6 +62,27 @@ export const webHook = async (
 ): Promise<Response> => {
   try {
     const { body } = req;
+
+    /*
+     * Assinatura da Meta. Entra em modo OBSERVAÇÃO: assinatura que não confere
+     * só vai para o log, e o evento segue. Só recusa com
+     * META_WEBHOOK_SIGNATURE=enforce — ligar depois de confirmar no log que os
+     * eventos reais (WhatsApp, Coexistência e Instagram) chegam como "valida",
+     * senão um segredo errado derruba o recebimento de todos os clientes.
+     */
+    const assinatura = VerifyMetaSignature(
+      (req as any).rawBody,
+      req.headers["x-hub-signature-256"] as string | undefined,
+      [process.env.FACEBOOK_APP_SECRET, process.env.INSTAGRAM_APP_SECRET]
+    );
+    if (assinatura === "invalida") {
+      logger.warn(
+        `Webhook da Meta: assinatura NÃO confere (object "${body?.object}", ip ${req.ip})`
+      );
+      if (process.env.META_WEBHOOK_SIGNATURE === "enforce") {
+        return res.status(403).json({ message: "Forbidden" });
+      }
+    }
 
     if (body.object === "whatsapp_business_account") {
       // Responde rápido à Meta e processa de forma assíncrona
