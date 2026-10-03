@@ -20,7 +20,20 @@
  * CTEs de apoio. `filteredCte` é o nome de uma CTE, já definida por quem
  * chama, com pelo menos as colunas `id` e `createdAt` dos tickets em questão.
  */
-export const messageTimesCtes = (filteredCte = "filtered"): string => `
+/*
+ * `companyId`: o único índice de Messages é (companyId, ticketId). Sem a
+ * empresa no filtro o Postgres lia a tabela INTEIRA para achar as mensagens de
+ * uns poucos milhares de tickets — medido em 2026-10-03, com 3,9 milhões de
+ * mensagens: 519 ms e 117 mil páginas contra 147 ms pelo índice. O relatório
+ * faz essa leitura várias vezes por carga.
+ */
+const daEmpresa = (alias: string, companyId?: number): string =>
+  companyId ? `AND ${alias}."companyId" = ${Number(companyId)}` : "";
+
+export const messageTimesCtes = (
+  filteredCte = "filtered",
+  companyId?: number
+): string => `
     msg AS (
       SELECT m."ticketId",
              min(m."createdAt") FILTER (WHERE NOT m."fromMe") AS first_in,
@@ -51,6 +64,7 @@ export const messageTimesCtes = (filteredCte = "filtered"): string => `
       -- GUARDA_DE_ENVIO do canal de resposta já usava — aqui faltava.
       WHERE NOT m."importedHistory"
         AND m."createdAt" >= f."createdAt"
+        ${daEmpresa("m", companyId)}
       GROUP BY m."ticketId"
     ),
     resp AS (

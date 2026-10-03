@@ -147,7 +147,15 @@ const Reports = () => {
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(false);
 
+  /*
+   * Só a resposta do ÚLTIMO pedido vale. O agregado é lento (segundos nas
+   * empresas grandes): trocando o filtro no meio, a resposta velha chegava
+   * depois e pintava os números do filtro anterior sob os filtros novos.
+   */
+  const pedidoAtual = useRef(0);
+
   const fetchReport = useCallback(async () => {
+    const meuPedido = ++pedidoAtual.current;
     setLoading(true);
     try {
       const { data } = await api.get("/reports/tickets", {
@@ -173,6 +181,8 @@ const Reports = () => {
         },
       });
 
+      if (meuPedido !== pedidoAtual.current) return;
+
       /*
        * A lista é SUBSTITUÍDA, não acumulada.
        *
@@ -197,9 +207,9 @@ const Reports = () => {
       // 100, o seletor não pode continuar dizendo 999999.
       if (data.pageSize) setPageSize(data.pageSize);
     } catch (err) {
-      toastError(err);
+      if (meuPedido === pedidoAtual.current) toastError(err);
     } finally {
-      setLoading(false);
+      if (meuPedido === pedidoAtual.current) setLoading(false);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [applied, pageNumber, pageSize, refreshKey]);

@@ -66,7 +66,7 @@ export default async function DashboardDataService(
       from "Tickets" t
       where t."companyId" = ${Number(companyId)} and t."importedHistory" = false ${periodSql("t")}
     ),
-    ${messageTimesCtes("filtered")},
+    ${messageTimesCtes("filtered", Number(companyId))},
     traking as (
       select
         c.name "companyName",

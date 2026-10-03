@@ -102,6 +102,7 @@ export const ENTRADA_NO_SUPORTE = (alias = "Ticket"): string => `(
 export const PRIMEIRA_RESPOSTA_HUMANA = (alias = "Ticket"): string => `(
   SELECT min(msup."createdAt") FROM "Messages" msup
    WHERE msup."ticketId" = "${alias}"."id"
+     AND msup."companyId" = "${alias}"."companyId"
      AND ${RESPONDEU_DEPOIS_DO_HANDOFF("msup")}
      AND msup."createdAt" >= ${ENTRADA_NO_SUPORTE(alias)}
 )`;
@@ -148,7 +149,9 @@ export const condicaoDeEspera = (
  */
 export const esperaCte = (
   filteredCte = "filtered",
-  filaCte = "filaAgora"
+  filaCte = "filaAgora",
+  // Ver `messageTimesCtes`: é o que faz a leitura usar o índice.
+  companyId?: number
 ): string => `
     sup AS (
       -- JOIN e não subconsulta correlacionada: assim a entrada na coluna sai de
@@ -191,6 +194,7 @@ export const esperaCte = (
       FROM sup s
       LEFT JOIN "Messages" msup
              ON msup."ticketId" = s."ticketId"
+            ${companyId ? `AND msup."companyId" = ${Number(companyId)}` : ""}
             AND ${RESPONDEU_DEPOIS_DO_HANDOFF("msup")}
             AND msup."createdAt" >= s."entrada"
       GROUP BY 1, 2, 3, 4

@@ -414,9 +414,9 @@ const aggregate = async (params: TicketsReportRequest) => {
       FROM "Tickets" AS "Ticket"
       WHERE ${whereSemData}
     ),
-    ${messageTimesCtes("filtered")},
-    ${enviosCte("filtered")},
-    ${esperaCte("filtered")},
+    ${messageTimesCtes("filtered", Number(params.companyId))},
+    ${enviosCte("filtered", Number(params.companyId))},
+    ${esperaCte("filtered", "filaAgora", Number(params.companyId))},
     ${agendamentoCte("filtered")},
     ${origemCte("filtered")},
     ${vendasCte("filtered", Number(params.companyId))}
@@ -513,7 +513,9 @@ ${messageTimesSelect()},
         GROUP BY 1, 2
       ) ag) AS "byAgent",
       (SELECT coalesce(json_agg(g ORDER BY g.total DESC), '[]'::json) FROM (
-        SELECT tag."id", tag."name", tag."color", count(*) AS total
+        -- DISTINCT: TicketTags não tem índice único, e um vínculo gravado
+        -- duas vezes contava o mesmo atendimento em dobro na barra.
+        SELECT tag."id", tag."name", tag."color", count(DISTINCT f."id") AS total
         FROM filtered f
         JOIN "TicketTags" tt ON tt."ticketId" = f."id"
         JOIN "Tags" tag ON tag."id" = tt."tagId"
@@ -947,8 +949,11 @@ const TicketsReportService = async (
                 )} AS via
          FROM (
            SELECT m."ticketId",
-                  min(m."createdAt") FILTER (WHERE NOT m."fromMe" AND NOT m."importedHistory") AS first_in,
-                  min(m."createdAt") FILTER (WHERE m."fromMe" AND NOT m."importedHistory")     AS first_out,
+                  -- m.createdAt >= t.createdAt: a mesma guarda do cartão (messageTimes). O
+                  -- histórico da Coexistência não marca importedHistory, e sem a
+                  -- data a linha media uma conversa de meses antes do ticket.
+                  min(m."createdAt") FILTER (WHERE NOT m."fromMe" AND NOT m."importedHistory" AND m."createdAt" >= t."createdAt") AS first_in,
+                  min(m."createdAt") FILTER (WHERE m."fromMe" AND NOT m."importedHistory" AND m."createdAt" >= t."createdAt")     AS first_out,
                   max(m."createdAt") AS last_at,
                   count(*) FILTER (WHERE ${envio} AND m."origin" = 'phone') AS celular,
                   count(*) FILTER (WHERE ${envio} AND m."origin" = 'user')  AS crm,
@@ -958,6 +963,7 @@ const TicketsReportService = async (
            FROM "Messages" m
            JOIN "Tickets" t ON t."id" = m."ticketId"
            WHERE m."ticketId" IN (${ticketIds.join(",")})
+             AND m."companyId" = ${Number(params.companyId)}
            GROUP BY m."ticketId"
          ) e`,
         { type: QueryTypes.SELECT }

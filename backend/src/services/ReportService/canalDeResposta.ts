@@ -103,13 +103,17 @@ export const GUARDA_DE_ENVIO = (m: string, t: string): string =>
  * `filteredCte` é o nome da CTE de quem chama, com pelo menos `id` e
  * `createdAt` dos tickets.
  */
-export const enviosCte = (filteredCte = "filtered"): string => `
+export const enviosCte = (
+  filteredCte = "filtered",
+  // Ver `messageTimesCtes`: é o que faz a leitura usar o índice.
+  companyId?: number
+): string => `
     envm AS (
       SELECT m."ticketId", m."origin", m."userId", m."createdAt",
              (${GUARDA_DE_ENVIO("m", "f")}) AS vale
       FROM "Messages" m
       JOIN ${filteredCte} f ON f."id" = m."ticketId"
-      WHERE m."fromMe"
+      WHERE m."fromMe"${companyId ? ` AND m."companyId" = ${Number(companyId)}` : ""}
     ),
     env AS (
       SELECT "ticketId",
@@ -166,6 +170,7 @@ export const CLASSE_SQL = (
 const existeEnvio = (alias: string, origem: string): string =>
   `EXISTS (SELECT 1 FROM "Messages" m_c
              WHERE m_c."ticketId" = "${alias}"."id"
+               AND m_c."companyId" = "${alias}"."companyId"
                AND ${GUARDA_DE_ENVIO("m_c", `"${alias}"`)}
                AND m_c."origin" = '${origem}')`;
 

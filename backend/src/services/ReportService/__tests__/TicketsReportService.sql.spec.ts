@@ -241,9 +241,13 @@ describe("a consulta por linha da tabela", () => {
     // A 1ª resposta por linha tinha de ignorar o histórico anexado, como o
     // cartão já fazia — sem isso a coluna mede uma conversa de meses atrás nas
     // empresas que importaram histórico.
+    // ... e o histórico da Coexistência, que NÃO marca importedHistory: só a
+    // data o separa. É a mesma guarda de `messageTimes`.
     expect(sql).toContain(
-      `min(m."createdAt") FILTER (WHERE NOT m."fromMe" AND NOT m."importedHistory")`
+      `min(m."createdAt") FILTER (WHERE NOT m."fromMe" AND NOT m."importedHistory" AND m."createdAt" >= t."createdAt")`
     );
+    // Sem a empresa no filtro o Postgres não usa o índice (companyId, ticketId).
+    expect(sql).toMatch(/AND m\."companyId" = \d+/);
   });
 
   it("marca quem agendou pela MESMA expressão do cartão", async () => {
