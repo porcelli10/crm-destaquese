@@ -88,8 +88,11 @@ describe("PARADO_NO_SUPORTE", () => {
     expect(sql).toContain(`"Ticket"."status" <> 'closed'`);
   });
 
-  it("exige carimbo de entrada e ausência de resposta", () => {
-    expect(sql).toContain("IS NOT NULL");
+  it("exige ter passado pela coluna e ausência de resposta", () => {
+    // O vínculo com a coluna é perguntado por subconsulta SOLTA (resolvida
+    // uma vez), e não mais por data de entrada amarrada a cada ticket.
+    expect(sql).toContain('"id" IN (');
+    expect(sql).toContain('FROM "TicketTags" ttp');
     expect(sql).toContain("IS NULL");
   });
 });

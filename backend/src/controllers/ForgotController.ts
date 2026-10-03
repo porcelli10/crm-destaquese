@@ -16,7 +16,16 @@ export const resetPasswords = async (
   req: Request,
   res: Response
 ): Promise<Response> => {
-  const { email, token, password } = req.params as IndexQuery;
+  // Os dados vêm no CORPO. Na URL (a forma antiga, ainda aceita para o painel
+  // que estiver aberto em cache) a senha nova ficava gravada em todo log de
+  // acesso pelo caminho.
+  const corpo = (req.body || {}) as IndexQuery;
+  const email = corpo.email || req.params.email;
+  const token = corpo.token || req.params.token;
+  const password = corpo.password || req.params.password;
+  if (!email || !token || !password) {
+    return res.status(400).json({ error: "Dados incompletos" });
+  }
   const resetPassword = await ResetPassword(email, token, password);
   if (!resetPassword) {
     return res.status(200).json({ message: "Senha redefinida com sucesso" });

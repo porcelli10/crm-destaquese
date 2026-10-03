@@ -40,12 +40,14 @@ const insertHasPassword = async (
   token: string,
   convertPassword: string
 ) => {
-  const sqlValida = `SELECT * FROM "Users"  WHERE email = :email AND "resetPassword" = :token`;
+  // Só dentro da validade. Código sem validade (anterior a 2026-10-03) ou
+  // vencido não troca senha.
+  const sqlValida = `SELECT * FROM "Users"  WHERE email = :email AND "resetPassword" = :token AND "resetPasswordExpiresAt" > now()`;
   const resultado = await database.query(sqlValida, {
     replacements: { email, token },
     type: sequelize.QueryTypes.SELECT
   });
-  const sqls = `UPDATE  "Users"  SET "passwordHash"= :convertPassword , "resetPassword" = '' WHERE email= :email AND "resetPassword" = :token`;
+  const sqls = `UPDATE  "Users"  SET "passwordHash"= :convertPassword , "resetPassword" = '', "resetPasswordExpiresAt" = NULL WHERE email= :email AND "resetPassword" = :token AND "resetPasswordExpiresAt" > now()`;
   const results = await database.query(sqls, {
     replacements: { convertPassword, email, token },
     type: sequelize.QueryTypes.UPDATE

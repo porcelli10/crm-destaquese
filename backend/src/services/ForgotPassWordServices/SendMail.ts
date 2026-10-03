@@ -240,7 +240,8 @@ const filterEmail = async (email: string) => {
   return { hasResult: result.length > 0, data: [result] };
 };
 const insertToken = async (email: string, tokenSenha: string) => {
-  const sqls = `UPDATE "Users" SET "resetPassword"= :tokenSenha WHERE email = :email`;
+  // O código vale 30 minutos — ver a migration que criou a coluna.
+  const sqls = `UPDATE "Users" SET "resetPassword"= :tokenSenha, "resetPasswordExpiresAt" = now() + interval '30 minutes' WHERE email = :email`;
   const results = await database.query(sqls, {
     replacements: { tokenSenha, email },
     type: sequelize.QueryTypes.UPDATE

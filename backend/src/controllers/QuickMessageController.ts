@@ -195,7 +195,15 @@ export const deleteMedia = async (
     if (!quickmessage) {
       throw new AppError("ERR_NO_QUICKMESSAGE_FOUND", 404);
     }
-    const filePath = path.resolve("public","quickMessage",quickmessage.mediaName);
+    // O arquivo no disco se chama `mediaPath` (o `mediaName` é só o nome
+    // original, para exibir). Pelo `mediaName` o arquivo quase nunca era
+    // achado e ficava órfão. `getDataValue` porque o getter devolve a URL.
+    const noDisco = quickmessage.getDataValue("mediaPath");
+    const filePath = path.resolve(
+      "public",
+      "quickMessage",
+      path.basename(String(noDisco || quickmessage.mediaName || ""))
+    );
     const fileExists = fs.existsSync(filePath);
     if (fileExists) {
       fs.unlinkSync(filePath);

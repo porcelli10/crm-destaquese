@@ -116,10 +116,23 @@ export const PRIMEIRA_RESPOSTA_HUMANA = (alias = "Ticket"): string => `(
  * o número. Atendimento fechado não está esperando ninguém — só ninguém moveu
  * o card.
  */
+/*
+ * "Passou pela coluna Suporte" é perguntado com uma subconsulta SOLTA (sem
+ * referência ao ticket de fora): o Postgres a resolve UMA vez e descarta quase
+ * todos os atendimentos antes de tocar em Messages. Com a versão amarrada ao
+ * ticket (`ENTRADA_NO_SUPORTE(...) IS NOT NULL`), ele a avaliava para cada
+ * atendimento da empresa — medido em 2026-10-03 na maior delas: 380 ms contra
+ * 7 ms, e o filtro "só os parados" (que não corta por data) levava 4,9 s.
+ * O resultado é o mesmo: quem não tem o vínculo não tem data de entrada.
+ */
 export const PARADO_NO_SUPORTE = (alias = "Ticket"): string => `(
-  ${ENTRADA_NO_SUPORTE(alias)} IS NOT NULL
+  "${alias}"."status" <> 'closed'
+  AND "${alias}"."id" IN (
+    SELECT ttp."ticketId" FROM "TicketTags" ttp
+      JOIN "Tags" tgp ON tgp."id" = ttp."tagId"
+     WHERE lower(btrim(tgp."name")) = '${NOME_DA_ETIQUETA_DE_SUPORTE}'
+  )
   AND ${PRIMEIRA_RESPOSTA_HUMANA(alias)} IS NULL
-  AND "${alias}"."status" <> 'closed'
 )`;
 
 /** Os valores que o filtro da tela aceita. */

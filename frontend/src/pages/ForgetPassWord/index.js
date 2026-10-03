@@ -135,14 +135,18 @@ const handleSendEmail = async (values) => {
 
     if (newPassword === confirmPassword) {
       try {
-        await api.post(
-          `${process.env.REACT_APP_BACKEND_URL}/resetpasswords/${email}/${token}/${newPassword}`
-        );
+        // No corpo, e não na URL: o caminho fica em todo log de acesso.
+        await api.post(`${process.env.REACT_APP_BACKEND_URL}/resetpasswords`, {
+          email,
+          token,
+          password: newPassword,
+        });
         setError(""); // Limpe o erro se não houver erro
         toast.success(i18n.t("resetPassword.toasts.passwordUpdated"));
         history.push("/login");
       } catch (err) {
-        console.log(err);
+        // Falhava em silêncio: código errado ou vencido e a tela não dizia nada.
+        toast.error("Código inválido ou vencido. Peça um novo e tente de novo.");
       }
     }
   };

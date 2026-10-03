@@ -58,7 +58,11 @@ export default {
     filename(req, file, cb) {
       const { typeArch } = req.body;
 
-      const fileName = typeArch && typeArch !== "announcements" ? nomeSeguro(file.originalname) : new Date().getTime() + '_' + nomeSeguro(file.originalname);
+      // `fileList` mora numa pasta por id e mantém o nome original. Os demais
+      // ganham o carimbo de tempo — inclusive `quickMessage`, que divide UMA
+      // pasta entre todas as empresas: sem ele, dois clientes subindo
+      // "tabela.pdf" sobrescreviam o arquivo um do outro.
+      const fileName = typeArch === "fileList" ? nomeSeguro(file.originalname) : new Date().getTime() + '_' + nomeSeguro(file.originalname);
       return cb(null, fileName);
     }
   })
