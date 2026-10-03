@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 
 import Dialog from "@material-ui/core/Dialog";
 import DialogTitle from "@material-ui/core/DialogTitle";
@@ -319,9 +319,18 @@ const CardDetailsModal = ({
     }
   };
 
+  /*
+   * Etiquetas e usuários da empresa não mudam enquanto o card está aberto, mas
+   * o `loadAll` roda de novo a cada edição (valor, campo, etiqueta,
+   * responsável): eram 7 requisições por clique, duas delas para buscar
+   * exatamente o que já estava na tela. Carregam uma vez por abertura.
+   */
+  const listasCarregadas = useRef(false);
+
   const loadAll = async () => {
     if (!ticketId) return;
     setLoading(true);
+    const buscarListas = !listasCarregadas.current;
     try {
       const [ticketRes, fieldsRes, conversionRes, eventosRes, runsRes, tagsRes, usersRes] = await Promise.all([
         api.get(`/tickets/${ticketId}`).catch(() => ({ data: null })),
@@ -333,21 +342,28 @@ const CardDetailsModal = ({
         api
           .get("/kanban-automations/runs", { params: { ticketId, pageNumber: 1 } })
           .catch(() => ({ data: { runs: [] } })),
-        api.get("/tags/list").catch(() => ({ data: [] })),
+        buscarListas
+          ? api.get("/tags/list").catch(() => ({ data: [] }))
+          : Promise.resolve(null),
         // `/users/` é paginada (20 por página): empresa com mais atendentes
         // via o seletor de responsável cortado. `/users/list` traz todos.
-        api.get("/users/list").catch(() => ({ data: [] })),
+        buscarListas
+          ? api.get("/users/list").catch(() => ({ data: [] }))
+          : Promise.resolve(null),
       ]);
       if (ticketRes.data) setFull(ticketRes.data);
       setFields(fieldsRes.data || []);
       setConversion(conversionRes.data || null);
       setHistorico(montarHistorico(eventosRes.data, runsRes.data?.runs));
-      setUsuarios(usersRes.data?.users || usersRes.data || []);
-      setEtiquetas(
-        (Array.isArray(tagsRes.data) ? tagsRes.data : []).filter(
-          (x) => Number(x.kanban) !== 1
-        )
-      );
+      if (usersRes) setUsuarios(usersRes.data?.users || usersRes.data || []);
+      if (tagsRes) {
+        setEtiquetas(
+          (Array.isArray(tagsRes.data) ? tagsRes.data : []).filter(
+            (x) => Number(x.kanban) !== 1
+          )
+        );
+      }
+      if (buscarListas) listasCarregadas.current = true;
     } catch (err) {
       toastError(err);
     } finally {
@@ -357,6 +373,7 @@ const CardDetailsModal = ({
 
   useEffect(() => {
     if (open) {
+      listasCarregadas.current = false;
       setFull(null);
       setFields([]);
       setConversion(null);

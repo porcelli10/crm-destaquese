@@ -16019,3 +16019,75 @@ chama `ComandoEncerrarService` e **nada vai para o WhatsApp**. A tela mostra um 
 - Por que no CRM: no agente existe a `msgDespausar`, mas ela só chega como
   `fromMe` — depois de o cliente já ter recebido. Pelo celular não há como
   esconder o comando.
+
+---
+
+## Auditoria de segurança e correções de 2026-10-03
+
+Um dia inteiro de auditoria (Atendimento, Kanban, backend, Relatório) e correções, em
+vários deploys. O que mudou de COMPORTAMENTO e precisa ser sabido por quem mexer depois:
+
+### Segurança
+
+- **Autocadastro FECHADO** (decisão do Fabio). `POST /companies/cadastro` não existe mais;
+  a página `/signup` e o link "Registre-se" saíram do painel. Empresa nova nasce só pelo
+  super, em `POST /companies`. `POST /auth/signup` exige `ENV_TOKEN` — e **sem a variável
+  no ambiente a rota fica fechada** (antes era `undefined === undefined` e passava).
+- **Funil só para admin** (decisão do Fabio): criar/apagar/reordenar COLUNA e
+  criar/editar/apagar automação ou rodar o "retroativo" exigem `profile === "admin"`.
+  Etiqueta comum continua livre. O painel esconde os botões do atendente.
+- **Webhook da Meta confere `X-Hub-Signature-256`** (`helpers/VerifyMetaSignature`), com
+  `FACEBOOK_APP_SECRET` ou `INSTAGRAM_APP_SECRET`. Está em **modo observação**: assinatura
+  inválida só gera `WARN "assinatura NÃO confere"`. Para recusar, definir
+  `META_WEBHOOK_SIGNATURE=enforce` no stack file — só depois de confirmar no log que os
+  eventos reais passam. O corpo cru é guardado em `req.rawBody` só para `/webhooks`.
+- **Webhooks uazapi e iaSolution continuam SEM autenticação** (só o id sequencial na URL).
+  Pendente: exige re-registrar a URL em cada conexão.
+- SQL com parâmetros no reset de senha e nas rotas `/dashboard/ticketsUsers|ticketsDay`
+  (que agora exigem login e usam a empresa do token).
+- Upload (`config/upload.ts`): `typeArch` só aceita `fileList`, `quickMessage` e
+  `announcements`; `fileId` numérico; `.html/.htm/.xhtml/.shtml/.php` recusados. `/public`
+  serve com `nosniff`, e svg/html/js baixam em vez de abrir.
+- Escopo por empresa em `PUT /tickets/:id` (`ValidarDestinoDoTicketService`, no
+  controller), `/tags/sync`, `GET /companies/:id`, `PUT /companies/:id/schedules` e
+  faturas. `showAll` do Kanban é decidido pelo servidor.
+
+### Mensagens e agente de IA
+
+- **Fila por contato** (`helpers/filaPorChave`): os webhooks oficial e uazapi processam as
+  mensagens de um mesmo contato uma de cada vez. Sem isso, duas mensagens seguidas de um
+  lead novo criavam contato e ticket em paralelo e a segunda se perdia na constraint única.
+  **É em memória: vale enquanto o backend rodar numa réplica só.** A mesma fila protege a
+  troca de coluna do card (`SetTicketKanbanColumnService`).
+- **Avisos ao agente com nova tentativa** (`helpers/postComNovaTentativa`): até 3 tentativas
+  em falha de rede, 5xx e 429. O agente descarta mensagem repetida pelo id.
+- **Não lidas**: oficial e uazapi passam `SOMAR_UMA_NAO_LIDA` ao
+  `FindOrCreateTicketService` (era `1` fixo, gravado por cima). Resposta enviada zera.
+- O evento `appMessage` leva as **etiquetas** do ticket (as abas da lista se separam por
+  elas). No uazapi, eco de envio já gravado não passa pelo FindOrCreate (não reabre).
+
+### Kanban
+
+- **Coluna com cards não pode ser apagada** (409 com a contagem): mover os cards antes.
+- `PUT /ticket-tags` com uma COLUNA delega à troca de coluna única; o
+  `/kanban-automations/trigger` exige ticket da empresa e card na coluna.
+- Automação "ao sair" adiada pelo expediente agora roda (não exige o card na coluna).
+
+### Painel
+
+- `SocketContext.onReconnect`: lista, conversa aberta e Kanban recarregam quando o socket
+  volta. Todo deploy do backend dispara isso uma vez em cada aba aberta.
+- Abrir conversa não tem mais os dois "debounces" de 500 ms; Kanban não recarrega com a
+  aba escondida; `helpers/valorEmReais` é a ÚNICA conversão de valor digitado.
+
+### Relatório
+
+- Toda leitura de `Messages` filtra por `companyId` (o índice é `(companyId, ticketId)`).
+- Filtro "parados no Suporte" ignora o período, como o cartão.
+- `summary.activityFromBefore` vem do banco (o `withActivity` no SQL é um json).
+
+### Ainda em aberto
+
+Reset de senha com a senha na URL e token sem expiração; arquivos de respostas rápidas de
+mesmo nome entre empresas; `UpdateTicketService` engolindo erros; aceite duplo; permissão
+por fila/dono; Kanban atualizar só o card do evento; UX (balão otimista, rascunho).

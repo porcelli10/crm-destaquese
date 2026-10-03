@@ -303,7 +303,11 @@ const dicaDeMovimento = (data, total) => {
   // Pode dar zero (ou, em teoria, negativo: atendimento criado pelo botão Novo
   // e sem mensagem nenhuma). Um "-2 vinham de antes" é pior do que a ausência
   // da frase.
-  const antigos = movimento - total;
+  // O servidor conta direto; a subtração fica só para um backend antigo.
+  const antigos =
+    data.activityFromBefore !== null && data.activityFromBefore !== undefined
+      ? data.activityFromBefore
+      : movimento - total;
   if (antigos > 0) {
     partes.push(
       `${antigos} ${antigos === 1 ? "vinha" : "vinham"} de antes`

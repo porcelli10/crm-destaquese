@@ -187,7 +187,13 @@ const ExecutarAutomacaoAdiadaService = async (
       return;
     }
 
-    if (!(await cardAindaNaColuna(auto, job.ticketId, job.companyId))) {
+    // "Ao SAIR" da coluna: o card, por definição, já não está nela. Exigir
+    // que estivesse fazia toda automação de saída adiada pelo expediente ser
+    // descartada na hora de rodar — ela nunca disparava.
+    if (
+      job.event !== "on_leave" &&
+      !(await cardAindaNaColuna(auto, job.ticketId, job.companyId))
+    ) {
       logger.info(
         `[KanbanAutomation] adiada "${auto.name}" não roda: ticket ${job.ticketId} saiu da coluna`
       );

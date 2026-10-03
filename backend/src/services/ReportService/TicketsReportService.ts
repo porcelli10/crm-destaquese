@@ -187,8 +187,18 @@ const toIds = (value: any): number[] => {
     .filter(id => Number.isInteger(id) && id > 0);
 };
 
-const isDate = (value: any): boolean =>
-  typeof value === "string" && /^\d{4}-\d{2}-\d{2}$/.test(value);
+// O formato sozinho deixava passar "2026-13-45": o Postgres recusava a data e
+// a tela recebia um erro 500. Agora a data tem de existir no calendário; a
+// que não existe é tratada como ausente.
+const isDate = (value: any): boolean => {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) {
+    return false;
+  }
+  const data = new Date(`${value}T00:00:00Z`);
+  return (
+    !Number.isNaN(data.getTime()) && data.toISOString().slice(0, 10) === value
+  );
+};
 
 /**
  * Plataformas de origem, conferidas contra a lista FECHADA do helper.
@@ -248,10 +258,17 @@ const buildWhere = (params: TicketsReportRequest, alias = "Ticket"): string => {
 
   // O relatório é sobre o atendimento, então o período corta pela abertura do
   // ticket. O fuso é o mesmo do resto da aplicação (config/database.ts).
-  if (isDate(params.dateFrom)) {
+  //
+  // Com o filtro "parados no Suporte" ligado o período NÃO corta: "quem está
+  // esperando AGORA" não tem data — um card parado desde julho continua parado
+  // quando se olha agosto. O cartão já conta assim desde 2026-08-25; o filtro
+  // seguia cortando pela data, e clicar nele trazia MENOS linhas do que o
+  // número logo acima.
+  const soOsParados = Boolean(toFiltroDeEspera(params.supportWait));
+  if (!soOsParados && isDate(params.dateFrom)) {
     parts.push(`${t}."createdAt" >= '${params.dateFrom} 00:00:00-03:00'`);
   }
-  if (isDate(params.dateTo)) {
+  if (!soOsParados && isDate(params.dateTo)) {
     parts.push(`${t}."createdAt" <= '${params.dateTo} 23:59:59.999-03:00'`);
   }
 
@@ -367,8 +384,19 @@ const movimentoSelect = (
   // `mov` e não `m`: as condições do `whereSemData` trazem subconsultas com
   // aliases próprios (`m_c`, `msup`), e um alias repetido aqui as prenderia à
   // mensagem de fora em vez de ao ticket.
+  // "Vinham de antes" sai da MESMA passada: atendimentos com conversa no
+  // período que foram abertos antes dele. A tela calculava "com conversa menos
+  // abertos no período", que subtrai conjuntos diferentes (aberto no período
+  // sem mensagem nenhuma entra num e não no outro) e mostrava menos do que há.
+  const deAntes = isDate(params.dateFrom)
+    ? `count(DISTINCT mov."ticketId") FILTER (WHERE "Ticket"."createdAt" < '${params.dateFrom} 00:00:00-03:00')`
+    : "NULL";
+
   return `(
-      SELECT count(DISTINCT mov."ticketId")
+      SELECT json_build_object(
+               'total', count(DISTINCT mov."ticketId"),
+               'deAntes', ${deAntes}
+             )
         FROM "Messages" mov
         JOIN "Tickets" AS "Ticket" ON "Ticket"."id" = mov."ticketId"
        WHERE ${whereSemData}
@@ -606,7 +634,13 @@ ${fechamentoSelect(Number(params.companyId))};
       withActivity:
         row?.withActivity === null || row?.withActivity === undefined
           ? null
-          : toNumber(row?.withActivity),
+          : toNumber(row?.withActivity?.total),
+      // Dos que tiveram conversa no período, quantos já existiam antes dele.
+      activityFromBefore:
+        row?.withActivity?.deAntes === null ||
+        row?.withActivity?.deAntes === undefined
+          ? null
+          : toNumber(row?.withActivity?.deAntes),
       open: toNumber(row?.open),
       pending: toNumber(row?.pending),
       closed: toNumber(row?.closed),
