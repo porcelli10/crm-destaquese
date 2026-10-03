@@ -1,4 +1,5 @@
 import axios from "axios";
+import postComNovaTentativa from "../../helpers/postComNovaTentativa";
 import * as Sentry from "@sentry/node";
 import QueueIntegrations from "../../models/QueueIntegrations";
 import Ticket from "../../models/Ticket";
@@ -130,10 +131,12 @@ const DispatchOfficialIntegration = async ({
       raw
     };
 
-    await axios.post(integration.urlN8N, payload, {
-      headers: { "Content-Type": "application/json" },
-      timeout: 15000
-    });
+    await postComNovaTentativa(
+      integration.urlN8N,
+      payload,
+      { headers: { "Content-Type": "application/json" }, timeout: 15000 },
+      `Mensagem ao agente (oficial, conexão ${whatsapp.id})`
+    );
   } catch (err) {
     Sentry.captureException(err);
     logger.error(`DispatchOfficialIntegration error: ${err}`);

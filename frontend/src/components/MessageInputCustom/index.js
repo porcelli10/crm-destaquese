@@ -755,6 +755,18 @@ const MessageInputCustom = (props) => {
     inputRef.current.focus();
   }, [replyingMessage]);
 
+  /*
+   * Em QUAL conversa a tela está agora. Os envios são assíncronos e capturam o
+   * `ticketId` do instante do clique; a resposta (ou a falha) chega depois, e
+   * nesse meio-tempo a pessoa pode já estar em outra conversa. É por esta
+   * referência que cada um deles sabe se ainda está na conversa de origem.
+   */
+  const ticketNaTela = useRef(ticketId);
+  ticketNaTela.current = ticketId;
+
+  const gravando = useRef(false);
+  gravando.current = recording;
+
   useEffect(() => {
     inputRef.current.focus();
     return () => {
@@ -763,6 +775,16 @@ const MessageInputCustom = (props) => {
       setMedias([]);
       setErroDeEnvio(null);
       setReplyingMessage(null);
+      // A legenda e a gravação ficavam de fora: a legenda digitada em A
+      // reaparecia no próximo anexo de B, e um áudio começado em A era
+      // ENVIADO para B — o gravador é um só para a página inteira.
+      setLegenda("");
+      if (gravando.current) {
+        Mp3Recorder.stop()
+          .getMp3()
+          .catch(() => {});
+        setRecording(false);
+      }
     };
   }, [ticketId, setReplyingMessage]);
 
@@ -946,6 +968,7 @@ const MessageInputCustom = (props) => {
     if (texto === "") return;
 
     const respondendo = replyingMessage;
+    const conversaDoEnvio = ticketId;
 
     const message = {
       read: 1,
@@ -983,6 +1006,17 @@ const MessageInputCustom = (props) => {
        * enquanto se digita). O updater funcional lê o valor do momento, sem
        * depender de um `inputMessage` capturado no início do envio.
        */
+      /*
+       * ... e SÓ se a tela ainda estiver na conversa de onde ele saiu. Trocando
+       * de conversa antes da falha chegar, o texto (e a citação) de A voltavam
+       * para o campo de B: um Enter mandava a mensagem para o cliente errado.
+       */
+      if (ticketNaTela.current !== conversaDoEnvio) {
+        toast.error(
+          `A mensagem para ${contactName || "o contato anterior"} não foi enviada: "${texto.slice(0, 60)}${texto.length > 60 ? "…" : ""}"`
+        );
+        return;
+      }
       setInputMessage((atual) => (atual.trim() === "" ? texto : atual));
       setReplyingMessage((atual) => atual ?? respondendo);
     }
@@ -991,7 +1025,11 @@ const MessageInputCustom = (props) => {
   const handleStartRecording = async () => {
     setLoading(true);
     try {
-      await navigator.mediaDevices.getUserMedia({ audio: true });
+      // Só para pedir a permissão: quem grava é o Mp3Recorder, com o stream
+      // dele. Este ficava aberto para sempre, com o indicador de microfone
+      // do navegador aceso depois de a gravação terminar.
+      const permissao = await navigator.mediaDevices.getUserMedia({ audio: true });
+      permissao.getTracks().forEach((faixa) => faixa.stop());
       await Mp3Recorder.start();
       setRecording(true);
       setLoading(false);

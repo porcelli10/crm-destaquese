@@ -7,6 +7,7 @@ import HandleHistorySync, {
   HandleSmbAppStateSync
 } from "../services/WABAServices/HandleHistorySync";
 import VerifyMetaSignature from "../helpers/VerifyMetaSignature";
+import emFilaPorChave from "../helpers/filaPorChave";
 import { logger } from "../utils/logger";
 
 /**
@@ -102,7 +103,25 @@ export const webHook = async (
                   `Webhook oficial: field "smb_message_echoes" recebido (Coexistência)`
                 );
               }
-              HandleOfficialWebhook(change.value, change.field).catch(err =>
+              /*
+               * Uma fila por CONTATO: as mensagens de um mesmo contato são
+               * processadas uma de cada vez. Em paralelo, duas mensagens
+               * seguidas de um lead novo criavam contato e atendimento ao
+               * mesmo tempo e a segunda se perdia — ver `filaPorChave`.
+               * Sem contato no payload (só status de entrega), vai direto.
+               */
+              const v = change.value;
+              const contato =
+                v.messages?.[0]?.from || v.message_echoes?.[0]?.to || null;
+              const processar = () =>
+                HandleOfficialWebhook(change.value, change.field);
+              (contato
+                ? emFilaPorChave(
+                    `oficial:${v.metadata?.phone_number_id}:${contato}`,
+                    processar
+                  )
+                : processar()
+              ).catch(err =>
                 logger.error(`HandleOfficialWebhook error: ${err}`)
               );
             } else if (change.field === "history" && change.value) {

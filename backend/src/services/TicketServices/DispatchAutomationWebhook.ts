@@ -1,4 +1,5 @@
 import axios from "axios";
+import postComNovaTentativa from "../../helpers/postComNovaTentativa";
 import * as Sentry from "@sentry/node";
 import { logger } from "../../utils/logger";
 import { webhooksParaAConexao } from "../AutomationWebhookServices/ListAutomationWebhooksService";
@@ -105,7 +106,12 @@ const DispatchAutomationWebhook = async (
       destinos.map(async destino => {
         const { url } = destino;
         try {
-          await axios.post(url, payload, { timeout: 15000 });
+          await postComNovaTentativa(
+            url,
+            payload,
+            { timeout: 15000 },
+            `Automation webhook (${payload?.event}, company ${companyId})`
+          );
           logger.info(
             `Automation webhook enviado (${payload?.event}, company ${companyId}, ` +
               `conexão ${destino.whatsappId ?? "todas"}) -> ${ocultarSegredo(url)}`

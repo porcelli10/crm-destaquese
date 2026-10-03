@@ -1,4 +1,5 @@
 import axios from "axios";
+import postComNovaTentativa from "../../helpers/postComNovaTentativa";
 import * as Sentry from "@sentry/node";
 import QueueIntegrations from "../../models/QueueIntegrations";
 import Whatsapp from "../../models/Whatsapp";
@@ -68,10 +69,12 @@ const DispatchUazapiIntegration = async ({
       raw
     };
 
-    await axios.post(integration.urlN8N, payload, {
-      headers: { "Content-Type": "application/json" },
-      timeout: 15000
-    });
+    await postComNovaTentativa(
+      integration.urlN8N,
+      payload,
+      { headers: { "Content-Type": "application/json" }, timeout: 15000 },
+      "Mensagem ao agente (uazapi)"
+    );
   } catch (err) {
     Sentry.captureException(err);
     logger.error(`DispatchUazapiIntegration error: ${err}`);

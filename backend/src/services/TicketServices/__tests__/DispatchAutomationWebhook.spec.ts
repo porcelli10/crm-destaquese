@@ -90,7 +90,9 @@ describe("DispatchAutomationWebhook", () => {
       DispatchAutomationWebhook(21, EVENTO, 33)
     ).resolves.toEqual({ despachado: true });
 
-    expect(post).toHaveBeenCalledTimes(2);
+    // 3 do destino que falha (falha de rede é passageira: tenta de novo, ver
+    // `postComNovaTentativa`) + 1 do que deu certo.
+    expect(post).toHaveBeenCalledTimes(4);
     expect(post.mock.calls.map(c => c[0])).toContain(AGENTE_ATACADO);
   });
 
