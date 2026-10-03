@@ -259,9 +259,9 @@ const SocketManager = {
         console.warn("socket connected", params);
       })
       
-      this.currentSocket.onAny((event, ...args) => {
-        console.debug("Event: ", { socket: this.currentSocket, event, args });
-      });
+      // Havia aqui um `onAny` com `console.debug` de TODO evento: o console
+      // segura cada payload (e o socket) na memória enquanto a aba vive — num
+      // painel que fica aberto o dia inteiro.
       
       this.onReady(() => {
         this.socketReady = true;

@@ -79,7 +79,8 @@ const ShowTicketUUIDService = async (
   // que reinicia a janela de conversação de 24h do WhatsApp. Enviado ao front
   // como base do contador. Consulta barata (índice por ticketId).
   const lastInbound = await Message.findOne({
-    where: { ticketId: ticket.id, fromMe: false },
+    // `companyId` é o que faz a consulta usar o índice (companyId, ticketId).
+    where: { companyId: ticket.companyId, ticketId: ticket.id, fromMe: false },
     order: [["createdAt", "DESC"]],
     attributes: ["createdAt"]
   });

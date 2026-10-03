@@ -574,7 +574,9 @@ const MessagesList = ({
         }
       };
       fetchMessages();
-    }, 500);
+      // A primeira página sai na hora (ver o comentário no componente Ticket).
+      // A espera fica só para a rolagem, que dispara páginas em sequência.
+    }, pageNumber === 1 ? 0 : 500);
     return () => {
       clearTimeout(delayDebounceFn);
     };

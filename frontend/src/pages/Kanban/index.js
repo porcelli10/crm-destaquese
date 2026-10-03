@@ -1578,13 +1578,31 @@ const Kanban = () => {
     const socket = socketManager.getSocket(companyId);
 
     // recarrega os cards no máximo a cada 1,5s (evita rajada de eventos)
+    /*
+     * Com a aba ESCONDIDA nada é baixado: cada mensagem de qualquer conversa
+     * da empresa recarregava o quadro inteiro (mais de 1 MB nas empresas
+     * grandes) para uma tela que ninguém estava olhando. Fica só anotado que
+     * há novidade, e o quadro recarrega uma vez quando a aba volta.
+     */
+    let pendenteAoVoltar = false;
     const scheduleTicketsRefresh = () => {
+      if (document.hidden) {
+        pendenteAoVoltar = true;
+        return;
+      }
       if (refreshTimer.current) return;
       refreshTimer.current = setTimeout(() => {
         refreshTimer.current = null;
         fetchTickets(jsonString);
       }, 1500);
     };
+    const aoMudarVisibilidade = () => {
+      if (!document.hidden && pendenteAoVoltar) {
+        pendenteAoVoltar = false;
+        scheduleTicketsRefresh();
+      }
+    };
+    document.addEventListener("visibilitychange", aoMudarVisibilidade);
 
     const onTicket = () => scheduleTicketsRefresh();
     const onMessage = () => scheduleTicketsRefresh();
@@ -1595,6 +1613,7 @@ const Kanban = () => {
     socket.on("tag", onTag);
 
     return () => {
+      document.removeEventListener("visibilitychange", aoMudarVisibilidade);
       if (refreshTimer.current) clearTimeout(refreshTimer.current);
       socket.disconnect();
     };

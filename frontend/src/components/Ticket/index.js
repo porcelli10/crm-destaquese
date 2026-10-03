@@ -105,10 +105,20 @@ const Ticket = () => {
 
   useEffect(() => {
     setLoading(true);
+    /*
+     * Havia aqui um "debounce" de 500 ms — e outro de 500 ms na lista de
+     * mensagens, em série: abrir uma conversa custava 1 s antes do primeiro
+     * pedido sair. Debounce é para texto digitado; clique não se repete.
+     *
+     * `ativo` cobre o que a espera cobria por acidente: quem troca de conversa
+     * antes da resposta chegar não pode ver a anterior pintar por cima.
+     */
+    let ativo = true;
     const delayDebounceFn = setTimeout(() => {
       const fetchTicket = async () => {
         try {
           const { data } = await api.get("/tickets/u/" + ticketId);
+          if (!ativo) return;
           const { queueId } = data;
           const { queues, profile } = user;
 
@@ -126,13 +136,17 @@ const Ticket = () => {
           setTicket(data);
           setLoading(false);
         } catch (err) {
+          if (!ativo) return;
           setLoading(false);
           toastError(err);
         }
       };
       fetchTicket();
-    }, 500);
-    return () => clearTimeout(delayDebounceFn);
+    }, 0);
+    return () => {
+      ativo = false;
+      clearTimeout(delayDebounceFn);
+    };
     // marcaDeAbertura entra nas dependências por causa do ACEITAR: o ticket é
     // o mesmo, a URL não muda e sem ela nada aqui remontaria — o painel
     // seguiria em modo leitura, de campo desabilitado, com o atendimento já

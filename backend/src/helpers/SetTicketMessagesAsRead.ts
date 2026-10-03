@@ -21,13 +21,23 @@ const SetTicketMessagesAsRead = async (ticket: Ticket): Promise<void> => {
   try {
     const wbot = await GetTicketWbot(ticket);
 
+    /*
+     * `companyId` no filtro: o único índice de Messages é
+     * (companyId, ticketId). Só com `ticketId` o Postgres percorria o índice
+     * INTEIRO — medido em 2026-10-03 com 3,9 milhões de mensagens: 16 ms e
+     * 5.282 páginas lidas, a cada conversa aberta e a cada envio.
+     *
+     * `limit: 1`: só a mais recente é usada, e cada linha traz o `dataJson`.
+     */
     const getJsonMessage = await Message.findAll({
       where: {
+        companyId: ticket.companyId,
         ticketId: ticket.id,
         fromMe: false,
         read: false
       },
-      order: [["createdAt", "DESC"]]
+      order: [["createdAt", "DESC"]],
+      limit: 1
     });
 
     if (getJsonMessage.length > 0) {
@@ -49,6 +59,7 @@ const SetTicketMessagesAsRead = async (ticket: Ticket): Promise<void> => {
       { read: true },
       {
         where: {
+          companyId: ticket.companyId,
           ticketId: ticket.id,
           read: false
         }
