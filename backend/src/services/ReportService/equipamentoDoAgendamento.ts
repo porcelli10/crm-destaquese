@@ -1,6 +1,6 @@
 import { NOMES_POR_CAMPO } from "../ServiceOrderServices/camposDaOsPelaFicha";
 import { chaveDeCampo } from "../ContactAgentFieldServices/fichaDoAgente";
-import { expressaoSemAcento } from "../../helpers/buscaSemAcento";
+import { expressaoSemAcento, semAcento } from "../../helpers/buscaSemAcento";
 
 /**
  * "O que foi agendado?" — produto e marca dos atendimentos que viraram
@@ -114,9 +114,43 @@ export interface AgendamentoPorEquipamento {
   total: number;
 }
 
-export const resumirEquipamentos = (linhas: any): AgendamentoPorEquipamento[] =>
-  (Array.isArray(linhas) ? linhas : []).map((l: any) => ({
-    product: l.produto || null,
-    brand: l.marca || null,
-    total: Number(l.total) || 0
-  }));
+/**
+ * Nomes diferentes para o MESMO produto: a chave é o nome que a tabela mostra,
+ * a lista são os que caem nele. Comparação sem maiúscula e sem acento.
+ *
+ * Lista explícita, e não uma regra de semelhança: o valor é texto livre do
+ * agente, e juntar por aproximação somaria "forno" com "forno micro-ondas".
+ * Vale só para a SOMA — a linha do atendimento continua mostrando o que foi
+ * escrito no card.
+ */
+export const SINONIMOS_DE_PRODUTO: Record<string, string[]> = {
+  geladeira: ["refrigerador"]
+};
+
+const chave = (texto: string | null): string =>
+  semAcento(String(texto || "")).replace(/\s+/g, " ").trim();
+
+const CANONICO = new Map<string, string>();
+Object.entries(SINONIMOS_DE_PRODUTO).forEach(([nome, sinonimos]) => {
+  [nome, ...sinonimos].forEach(s => CANONICO.set(chave(s), nome));
+});
+
+/** O nome sob o qual o produto é somado; o próprio texto quando não há sinônimo. */
+export const produtoCanonico = (produto: string | null): string | null =>
+  produto ? CANONICO.get(chave(produto)) || produto : null;
+
+export const resumirEquipamentos = (linhas: any): AgendamentoPorEquipamento[] => {
+  const porPar = new Map<string, AgendamentoPorEquipamento>();
+
+  (Array.isArray(linhas) ? linhas : []).forEach((l: any) => {
+    const product = produtoCanonico(l.produto || null);
+    const brand = l.marca || null;
+    const id = `${chave(product)}|${chave(brand)}`;
+    const atual = porPar.get(id) || { product, brand, total: 0 };
+    atual.total += Number(l.total) || 0;
+    porPar.set(id, atual);
+  });
+
+  // A ordem do banco deixa de valer depois de somar os sinônimos.
+  return [...porPar.values()].sort((a, b) => b.total - a.total);
+};

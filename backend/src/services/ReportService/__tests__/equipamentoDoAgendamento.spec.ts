@@ -2,7 +2,8 @@ import {
   equipamentoCte,
   equipamentoPorTicketSql,
   equipamentoSelect,
-  resumirEquipamentos
+  resumirEquipamentos,
+  produtoCanonico
 } from "../equipamentoDoAgendamento";
 
 describe("equipamentoDoAgendamento", () => {
@@ -58,5 +59,26 @@ describe("equipamentoDoAgendamento", () => {
       { product: null, brand: "JBL", total: 1 }
     ]);
     expect(resumirEquipamentos(null)).toEqual([]);
+  });
+
+  it("soma geladeira e refrigerador na mesma linha, por marca, e reordena", () => {
+    expect(
+      resumirEquipamentos([
+        { produto: "celular", marca: "Samsung", total: 5 },
+        { produto: "geladeira", marca: "Electrolux", total: 4 },
+        { produto: "Refrigerador", marca: "Electrolux", total: 3 },
+        { produto: "refrigerador", marca: "LG", total: 2 }
+      ])
+    ).toEqual([
+      { product: "geladeira", brand: "Electrolux", total: 7 },
+      { product: "celular", brand: "Samsung", total: 5 },
+      { product: "geladeira", brand: "LG", total: 2 }
+    ]);
+  });
+
+  it("não junta por semelhança: só o que está na lista de sinônimos", () => {
+    expect(produtoCanonico("REFRIGERADOR ")).toBe("geladeira");
+    expect(produtoCanonico("refrigerador comercial")).toBe("refrigerador comercial");
+    expect(produtoCanonico(null)).toBeNull();
   });
 });

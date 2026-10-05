@@ -15498,8 +15498,10 @@ lista; `scheduledByEquipment` em `/api/reports/summary`. Regra em
 - **Agrupa sem maiúscula e sem acento** (`expressaoSemAcento`), rotulando com a
   grafia mais usada (`mode()`). **Sinônimo e erro de grafia NÃO são juntados**:
   o valor é texto livre do agente, e "geladeira"/"refrigerador",
-  "Electrolux"/"Eletrolux" saem em linhas separadas. O conserto é padronizar o
-  que o agente grava, ou uma lista de equivalências.
+  "Electrolux"/"Eletrolux" saem em linhas separadas — salvo o que estiver em
+  `SINONIMOS_DE_PRODUTO` (hoje: refrigerador → geladeira), somado em
+  `resumirEquipamentos`. Lista explícita, nunca por semelhança; vale só para
+  a soma, a linha do atendimento mostra o texto do card.
 - "Só produto" / "Só marca" são a mesma lista somada de novo na tela.
 - O modelo sai só por linha, nunca na soma.
 - Custo medido na produção: ~50 ms (IBTECH e Maxtec, setembro em diante).
