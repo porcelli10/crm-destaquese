@@ -249,6 +249,8 @@ const ResumoParaApiService = async (params: Request): Promise<ResumoParaApi> => 
       // COBERTURA — quantos finalizados têm motivo —, e sozinho ele não responde
       // "por que os atendimentos foram fechados", que é a pergunta.
       byCloseReason: charts.byCloseReason,
+      // O que foi agendado, por produto e marca: agregado, uma linha por par.
+      scheduledByEquipment: charts.scheduledByEquipment,
       // Pela MESMA régua: os dois são agregados, não série temporal. Uma linha
       // por (plataforma, motivo) e uma por campanha — o cadastro tem meia dúzia
       // de motivos e a base inteira tinha 36 anúncios distintos em 2026-08-19.

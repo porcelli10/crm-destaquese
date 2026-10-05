@@ -31,6 +31,12 @@ import {
   variacaoEmPontos
 } from "./agendamento";
 import {
+  equipamentoCte,
+  equipamentoPorTicketSql,
+  equipamentoSelect,
+  resumirEquipamentos
+} from "./equipamentoDoAgendamento";
+import {
   ENTRADA_NO_SUPORTE,
   esperaCte,
   esperaSelect,
@@ -130,6 +136,12 @@ export interface TicketsReportRow {
   answeredVia: ClasseDeAtendimento;
   /** Virou agendamento — pela MESMA expressão do cartão do resumo. */
   scheduled: boolean;
+  /** Produto, marca e modelo anotados no card (nulo sem nenhum dos três). */
+  equipment: {
+    product: string | null;
+    brand: string | null;
+    model: string | null;
+  } | null;
   /** Minutos na coluna Suporte até a 1ª resposta humana (ou até agora). */
   supportWait: number | null;
   /** Está parado no Suporte agora, sem resposta de atendente. */
@@ -446,6 +458,7 @@ const aggregate = async (params: TicketsReportRequest) => {
     ${enviosCte("filtered", Number(params.companyId))},
     ${esperaCte("filtered", "filaAgora", Number(params.companyId))},
     ${agendamentoCte("filtered")},
+    ${equipamentoCte(Number(params.companyId))},
     ${origemCte("filtered")},
     ${vendasCte("filtered", Number(params.companyId))}
     SELECT
@@ -465,6 +478,9 @@ const aggregate = async (params: TicketsReportRequest) => {
       -- JOIN: quem tem os dois sinais contaria 2 e o total passaria do total
       -- de atendimentos.
       ${agendamentoSelect()}
+      -- O QUE foi agendado: produto (tipo de equipamento) e marca, lidos dos
+      -- campos do card que o agente grava junto da data.
+      ${equipamentoSelect()}
       -- Espera na coluna Suporte: dois numeros, porque sao duas perguntas
       -- diferentes (ver o modulo esperaNoSuporte.ts). Saem da CTE supw e
       -- nao de subconsultas correlacionadas: direto nos agregados, o Postgres
@@ -677,6 +693,11 @@ ${fechamentoSelect(Number(params.companyId))};
       // cobertura do gráfico de motivos: antes disto o valor é zero por
       // ausência de coleta, não por ausência de agendamento.
       scheduledSince: INICIO_DA_METRICA,
+      // A cobertura do relatório por produto e marca: quantos dos agendados
+      // têm cada campo. Sem ela a maior linha se lê como "o que mais agenda",
+      // quando pode ser só o pedaço que o agente conseguiu extrair.
+      scheduledWithProduct: toNumber(row?.scheduledWithProduct),
+      scheduledWithBrand: toNumber(row?.scheduledWithBrand),
       // Espera na coluna Suporte. `toMinutes` guarda duas casas: a mediana da
       // Heisentech é 2,3 min, e arredondar para inteiro transformaria o melhor
       // resultado da operação em "2m".
@@ -756,6 +777,7 @@ ${fechamentoSelect(Number(params.companyId))};
         scheduled: toNumber(m.agendaram),
         rate: taxaDeAgendamento(toNumber(m.agendaram), toNumber(m.atendimentos))
       })),
+      scheduledByEquipment: resumirEquipamentos(row?.scheduledByEquipment),
       byCloseReason: (row?.byCloseReason || []).map((m: any) => ({
         id: m.id,
         name: m.nome,
@@ -1039,6 +1061,16 @@ const TicketsReportService = async (
     linhas.forEach((l: any) => origens.set(Number(l.id), l));
   }
 
+  // Por linha: produto, marca e modelo do card — as MESMAS expressões da
+  // tabela "Agendamentos por produto e marca".
+  const equipamentos = new Map<number, any>();
+  if (ticketIds.length) {
+    const linhas = await sequelize.query(equipamentoPorTicketSql(ticketIds), {
+      type: QueryTypes.SELECT
+    });
+    linhas.forEach((l: any) => equipamentos.set(Number(l.id), l));
+  }
+
   const timeByTicket = new Map<number, any>();
   times.forEach(time => timeByTicket.set(Number(time.ticketId), time));
 
@@ -1074,6 +1106,13 @@ const TicketsReportService = async (
       // mesmo que o resumo conta — e não um vazio que a tela teria de adivinhar.
       answeredVia: (time?.via as ClasseDeAtendimento) || "none",
       scheduled: Boolean(extras.get(ticket.id)?.agendou),
+      equipment: equipamentos.has(ticket.id)
+        ? {
+            product: equipamentos.get(ticket.id).produto || null,
+            brand: equipamentos.get(ticket.id).marca || null,
+            model: equipamentos.get(ticket.id).modelo || null
+          }
+        : null,
       // Minutos entre entrar no Suporte e a 1ª resposta de gente. Ainda sem
       // resposta, conta até AGORA — é o tempo que o lead está esperando.
       // `null` quando o card nunca passou pela coluna: não é zero de espera,

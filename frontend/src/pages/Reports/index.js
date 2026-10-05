@@ -459,6 +459,17 @@ const Reports = () => {
                   ) : (
                     <span className={classes.muted}>—</span>
                   )}
+                  {/* O que foi agendado: produto, marca e modelo do card. */}
+                  {row.scheduled && row.equipment && (
+                    <span
+                      className={classes.muted}
+                      style={{ display: "block", fontSize: "0.75rem", marginTop: 2 }}
+                    >
+                      {[row.equipment.product, row.equipment.brand, row.equipment.model]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </span>
+                  )}
                 </TableCell>
                 {/* Quanto tempo o lead ficou (ou está) na coluna Suporte sem
                     resposta de gente. Vermelho = ainda esperando. Traço = o

@@ -11,6 +11,7 @@ import TableRow from "@material-ui/core/TableRow";
 import ButtonBase from "@material-ui/core/ButtonBase";
 import FormControlLabel from "@material-ui/core/FormControlLabel";
 import Switch from "@material-ui/core/Switch";
+import Chip from "@material-ui/core/Chip";
 import { makeStyles, useTheme } from "@material-ui/core/styles";
 
 import {
@@ -41,6 +42,13 @@ import {
 const HUMAN = "#8A8A8A";
 
 const TAG_LIMIT = 10;
+
+// Como a tabela de agendamentos agrupa: o par, só o produto ou só a marca.
+const AGRUPAR_AGENDAMENTO = [
+  { id: "ambos", rotulo: "Produto e marca" },
+  { id: "produto", rotulo: "Só produto" },
+  { id: "marca", rotulo: "Só marca" },
+];
 
 const useStyles = makeStyles((theme) => ({
   paper: {
@@ -152,6 +160,7 @@ const Charts = ({ charts, summary, onFiltrarCampanha }) => {
   // O mesmo `useStyles` do Panel: a tabela de campanhas reusa o tom do
   // subtítulo para o id do anúncio, e uma segunda paleta em mão envelheceria
   // separado do resto da tela.
+  const [agruparAgendamento, setAgruparAgendamento] = useState("ambos");
   const classes = useStyles();
   const theme = useTheme();
   const dark = theme.palette.type === "dark";
@@ -167,6 +176,35 @@ const Charts = ({ charts, summary, onFiltrarCampanha }) => {
   // para não haver duas versões da mesma verdade — a régua está em
   // `ReportService/agendamento.ts`.
   const dataDeInicio = dataLonga(summary?.scheduledSince) || "o início da coleta";
+
+  /*
+   * O QUE foi agendado. O servidor entrega uma linha por (produto, marca);
+   * "só produto" e "só marca" são a mesma lista somada de novo aqui — a chave
+   * ignora maiúscula e acento, como o agrupamento do servidor.
+   *
+   * A cobertura vai colada: produto e marca são anotados pelo agente de IA a
+   * partir da conversa, e nem todo agendamento tem os dois.
+   */
+  const agendados = summary?.scheduled ?? 0;
+  const agendadosComProduto = summary?.scheduledWithProduct ?? 0;
+  const agendadosComMarca = summary?.scheduledWithBrand ?? 0;
+  const agendamentosPorEquipamento = (() => {
+    const linhas = charts?.scheduledByEquipment || [];
+    if (agruparAgendamento === "ambos") return linhas;
+    const campo = agruparAgendamento === "produto" ? "product" : "brand";
+    const porChave = new Map();
+    linhas.forEach((l) => {
+      if (!l[campo]) return;
+      const chave = String(l[campo])
+        .toLowerCase()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "");
+      const atual = porChave.get(chave) || { [campo]: l[campo], total: 0 };
+      atual.total += l.total;
+      porChave.set(chave, atual);
+    });
+    return [...porChave.values()].sort((a, b) => b.total - a.total);
+  })();
 
   const daily = charts?.daily || [];
   const dailyResponse = (charts?.dailyResponse || []).filter(
@@ -350,6 +388,56 @@ const Charts = ({ charts, summary, onFiltrarCampanha }) => {
               />
             </BarChart>
           </ResponsiveContainer>
+        </Panel>
+      </Grid>
+      <Grid item xs={12} md={5}>
+        <Panel
+          title="Agendamentos por produto e marca"
+          subtitle={
+            `O que foi agendado no período: tipo de equipamento e marca anotados no card pelo agente de IA (campos "Tipo de equipamento" e "Marca"). ` +
+            `Dos ${agendados} agendamento${agendados === 1 ? "" : "s"}, ${agendadosComProduto} ${agendadosComProduto === 1 ? "tem" : "têm"} produto e ${agendadosComMarca} ${agendadosComMarca === 1 ? "tem" : "têm"} marca — o restante fica fora desta tabela.`
+          }
+          empty={!(charts?.scheduledByEquipment || []).length}
+        >
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 8 }}>
+            {AGRUPAR_AGENDAMENTO.map((opcao) => (
+              <Chip
+                key={opcao.id}
+                size="small"
+                label={opcao.rotulo}
+                clickable
+                color={agruparAgendamento === opcao.id ? "primary" : "default"}
+                variant={agruparAgendamento === opcao.id ? "default" : "outlined"}
+                onClick={() => setAgruparAgendamento(opcao.id)}
+              />
+            ))}
+          </div>
+          <div style={{ maxHeight: 232, overflowY: "auto" }}>
+            <Table size="small" stickyHeader>
+              <TableHead>
+                <TableRow>
+                  {agruparAgendamento !== "marca" && <TableCell>Produto</TableCell>}
+                  {agruparAgendamento !== "produto" && <TableCell>Marca</TableCell>}
+                  <TableCell align="right">Agendamentos</TableCell>
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {agendamentosPorEquipamento.map((l) => (
+                  <TableRow key={`${l.product || ""}|${l.brand || ""}`}>
+                    {agruparAgendamento !== "marca" && (
+                      <TableCell>{l.product || "—"}</TableCell>
+                    )}
+                    {agruparAgendamento !== "produto" && (
+                      <TableCell>{l.brand || "—"}</TableCell>
+                    )}
+                    <TableCell align="right" style={{ fontWeight: 700 }}>
+                      {l.total}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </div>
         </Panel>
       </Grid>
       <Grid item xs={12} md={7}>
