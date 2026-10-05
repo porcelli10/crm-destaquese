@@ -14,6 +14,7 @@ import SendTextMessageIaSolution from "../IaSolutionServices/SendTextMessageIaSo
 import SendTextMessageUazapi from "../UazapiServices/SendTextMessageUazapi";
 import SendTextMessageInstagram from "../InstagramServices/SendTextMessageInstagram";
 import SendTextMessageTelegram from "../TelegramServices/SendTextMessageTelegram";
+import SendTextMessageMessenger from "../MessengerServices/SendTextMessageMessenger";
 
 interface Request {
   body: string;
@@ -57,6 +58,12 @@ const SendWhatsAppMessage = async ({
   // Canal Instagram Direct nativo (Graph API da Meta)
   if (ticket.whatsapp?.channel === "instagram") {
     await SendTextMessageInstagram({ body, ticket, autor });
+    return {} as WAMessage;
+  }
+
+  // Canal Messenger nativo (Página do Facebook)
+  if (ticket.whatsapp?.channel === "messenger") {
+    await SendTextMessageMessenger({ body, ticket, autor });
     return {} as WAMessage;
   }
 

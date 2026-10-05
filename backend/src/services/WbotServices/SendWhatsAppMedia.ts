@@ -16,6 +16,7 @@ import SendMediaMessageIaSolution from "../IaSolutionServices/SendMediaMessageIa
 import SendMediaMessageUazapi from "../UazapiServices/SendMediaMessageUazapi";
 import SendMediaMessageInstagram from "../InstagramServices/SendMediaMessageInstagram";
 import SendMediaMessageTelegram from "../TelegramServices/SendMediaMessageTelegram";
+import SendMediaMessageMessenger from "../MessengerServices/SendMediaMessageMessenger";
 import { ehGravacaoDoPainel } from "../../helpers/notaDeVoz";
 
 interface Request {
@@ -162,6 +163,12 @@ const SendWhatsAppMedia = async ({
   // Canal Instagram Direct nativo (Graph API da Meta)
   if (ticket.whatsapp?.channel === "instagram") {
     await SendMediaMessageInstagram({ media, ticket, body, autor });
+    return {} as WAMessage;
+  }
+
+  // Canal Messenger nativo (Página do Facebook)
+  if (ticket.whatsapp?.channel === "messenger") {
+    await SendMediaMessageMessenger({ media, ticket, body, autor });
     return {} as WAMessage;
   }
 

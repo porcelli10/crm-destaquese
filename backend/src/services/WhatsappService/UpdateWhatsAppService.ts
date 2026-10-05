@@ -5,6 +5,7 @@ import AppError from "../../errors/AppError";
 import Whatsapp from "../../models/Whatsapp";
 import ShowWhatsAppService from "./ShowWhatsAppService";
 import AssociateWhatsappQueue from "./AssociateWhatsappQueue";
+import { ResgatarPagina } from "../MessengerServices/MessengerConnectService";
 import {
   prepararCredenciais,
   registrarAntesDeGravar
@@ -53,6 +54,8 @@ interface WhatsappData {
   instagramConnectHandle?: string;
   /** Telegram: token colado pelo admin. Validado e trocado por credenciais no servidor; nunca volta pela API. */
   telegramBotToken?: string;
+  messengerConnectHandle?: string;
+  messengerPageId?: string;
   iasolutionToken?: string;
   importGroups?: boolean;
 }
@@ -156,6 +159,8 @@ const UpdateWhatsAppService = async ({
     hubFrom,
     instagramConnectHandle,
     telegramBotToken,
+    messengerConnectHandle,
+    messengerPageId,
     iasolutionToken,
     importGroups
   } = whatsappData;
@@ -212,6 +217,23 @@ const UpdateWhatsAppService = async ({
     await registrarAntesDeGravar(whatsapp.id, telegramCredenciais);
   }
 
+  // Messenger: só troca a Página quando o admin reconectou de fato (handle novo).
+  let messengerCredenciais: any = null;
+  if (messengerConnectHandle && whatsapp.channel === "messenger") {
+    messengerCredenciais = await ResgatarPagina(
+      companyId,
+      messengerConnectHandle,
+      messengerPageId,
+      whatsapp.id
+    );
+    if (!messengerCredenciais) {
+      throw new AppError(
+        "A autorização do Facebook expirou. Clique em Conectar com o Facebook novamente antes de salvar.",
+        400
+      );
+    }
+  }
+
   await whatsapp.update(
     semStringVazia({
       name,
@@ -256,6 +278,9 @@ const UpdateWhatsAppService = async ({
       ...(instagramCredenciais ? { ...instagramCredenciais, status: "CONNECTED" } : {}),
       ...(telegramCredenciais
         ? { ...telegramCredenciais, status: "CONNECTED" }
+        : {}),
+      ...(messengerCredenciais
+        ? { ...messengerCredenciais, status: "CONNECTED" }
         : {}),
       iasolutionToken,
       importGroups

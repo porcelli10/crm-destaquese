@@ -191,6 +191,17 @@ class Whatsapp extends Model<Whatsapp> {
   @Column
   telegramBusinessUsername: string;
 
+  // Messenger nativo (Página do Facebook) — usados quando channel ===
+  // "messenger". O token da Página NUNCA sai por API (ver toJSON).
+  @Column
+  messengerPageId: string;
+
+  @Column
+  messengerPageName: string;
+
+  @Column(DataType.TEXT)
+  messengerPageToken: string;
+
   // Token do canal iaSolution Hub — usado quando channel === "iasolution"
   @Column(DataType.TEXT)
   iasolutionToken: string;
@@ -322,6 +333,8 @@ class Whatsapp extends Model<Whatsapp> {
     valores.telegramHasToken = !!valores.telegramBotToken;
     delete valores.telegramBotToken;
     delete valores.telegramWebhookSecret;
+    valores.messengerHasToken = !!valores.messengerPageToken;
+    delete valores.messengerPageToken;
     return valores;
   }
 }

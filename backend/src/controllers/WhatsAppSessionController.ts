@@ -2,6 +2,7 @@ import { Request, Response } from "express";
 import AppError from "../errors/AppError";
 import { getWbot } from "../libs/wbot";
 import DesconectarInstagramService from "../services/InstagramServices/DesconectarInstagramService";
+import DesconectarMessengerService from "../services/MessengerServices/DesconectarMessengerService";
 import { desconectarTelegram, registrarOuFalhar } from "../services/TelegramServices/TelegramConnectService";
 import ShowWhatsAppService from "../services/WhatsappService/ShowWhatsAppService";
 import { StartWhatsAppSession } from "../services/WbotServices/StartWhatsAppSession";
@@ -19,6 +20,15 @@ const store = async (req: Request, res: Response): Promise<Response> => {
   if (whatsapp.channel === "instagram" && !whatsapp.instagramAccessToken) {
     throw new AppError(
       "Esta conta de Instagram foi desconectada. Para reconectar, abra Editar e clique em Conectar com Instagram.",
+      400
+    );
+  }
+
+  // Messenger desconectado não tem token da Página: reconectar é autorizar de
+  // novo pelo modal.
+  if (whatsapp.channel === "messenger" && !whatsapp.messengerPageToken) {
+    throw new AppError(
+      "Esta Página do Facebook foi desconectada. Para reconectar, abra Editar e clique em Conectar com o Facebook.",
       400
     );
   }
@@ -67,6 +77,12 @@ const remove = async (req: Request, res: Response): Promise<Response> => {
   // não fazia nada.
   if (whatsapp.channel === "instagram") {
     await DesconectarInstagramService(whatsapp);
+    return res.status(200).json({ message: "Session disconnected." });
+  }
+
+  // Messenger: desinscreve a Página dos webhooks e apaga o token.
+  if (whatsapp.channel === "messenger") {
+    await DesconectarMessengerService(whatsapp);
     return res.status(200).json({ message: "Session disconnected." });
   }
 

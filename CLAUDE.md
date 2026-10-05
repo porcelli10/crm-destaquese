@@ -7890,6 +7890,68 @@ evita duplicar, se entregar). Confira no primeiro uso real.
 
 ---
 
+## Messenger nativo: Página do Facebook (2026-10-05)
+
+Canal `messenger`, escrito em 05/10 **e ainda NÃO deployado nem testado com
+Página real**. Não confundir com `hub` + `hubChannel: "facebook"` (NotificaMe).
+Molde: o Instagram — mesma callback `/webhooks`, agora com `object: "page"`.
+
+- Serviços: `services/MessengerServices/` (`messengerApi`,
+  `MessengerConnectService`, `HandleMessengerWebhook`, `SendTextMessageMessenger`,
+  `SendMediaMessageMessenger`, `DesconectarMessengerService`).
+- Conectar: `GET /messenger/config`, `GET /messenger/auth-url` (admin),
+  `GET /messenger/callback` (**pública**, empresa pelo `state` com `purpose`
+  próprio). Colunas `Whatsapps.messengerPageId/PageName/PageToken`.
+- **Estado das permissões em 05/10** (`devtools_app_review privileges`, app
+  `1353333190047603`): o Instagram está aprovado (Advanced Access); **nenhuma
+  permissão de Página está aprovada** — `pages_show_list` e
+  `pages_read_engagement` constam `REJECTED` e `pages_messaging` nunca foi
+  pedida. Sem o App Review, só contas com papel no app conectam. É o prazo real
+  deste canal, não o código.
+
+### Para funcionar
+
+1. **Env no stack file**: `MESSENGER_REDIRECT_URI=https://api2.destaqueseagora.com.br/messenger/callback`
+   (exato, sem barra no fim). `FACEBOOK_APP_ID/SECRET` já existem. Opcional:
+   `MESSENGER_CONFIG_ID` — apps em "Facebook Login for Business" não aceitam
+   `scope`; aí é preciso uma **configuração de login própria do Messenger**
+   (`pages_show_list`, `pages_messaging`, `pages_manage_metadata`). **Nunca
+   mexer na do WhatsApp.**
+2. **Meta**: o `MESSENGER_REDIRECT_URI` em Facebook Login → "Valid OAuth
+   redirect URIs" (estava VAZIO); produto Messenger com o webhook do objeto
+   **Page** apontando para `/webhooks` com o mesmo verify token, assinando
+   **só `messages` e `message_echoes`**. A lista de campos é por objeto: não
+   mexe nos do WhatsApp nem do Instagram.
+3. Cada Página é inscrita pelo CRM (`POST /{page}/subscribed_apps`) ao salvar a
+   conexão — sem isso nada chega. A inscrição é FATAL de propósito.
+
+### Decisões
+
+- **O eco é separado do Instagram**: aqui só chega por `message_echoes`
+  (assinar o campo), com `is_echo` dentro de `messaging`. O que o CRM mandou já
+  está no banco pelo `mid`; o que não está foi digitado pelo celular ou pelo
+  Business Suite → "pelo celular", Equipe, agente pausado.
+- **Login por redirecionamento**: o popup devolve ao opener só `{ handle,
+  pages: [{id,name}] }`; os tokens das Páginas ficam no Redis (15 min). O
+  admin escolhe a Página no modal; o token troca por handle+`pageId` no
+  servidor (`ResgatarPagina`). Token de Página vindo de token de usuário de
+  longa duração **não expira** — não há job de renovação.
+- **Página repetida é recusada**: o webhook é por Página, e duas conexões a
+  disputariam.
+- **Janela de 24h, sem template**; fora dela o envio tenta UMA vez a tag
+  `HUMAN_AGENT` (7 dias, é um recurso à parte do App Review). Falhando, sobe o
+  erro de janela fechada. `motivoDaFalhaNoEnvio` ganhou o canal `messenger` e o
+  subcódigo 2018278.
+- Contato = PSID (não é telefone): fora de cobrança, SMS, ligação, template.
+- Anexo enviado por URL pública na RAIZ de `public/`; legenda vai como segunda
+  mensagem. `ack` 1 no envio (não tratamos `message_deliveries`/`message_reads`).
+- Não tratados ainda: `messaging_referrals` (origem por anúncio Click to
+  Messenger), leitura/entrega, reações.
+
+12 testes em `helpers/__tests__/messenger.spec.ts`.
+
+---
+
 ## Em provedor de mensageria, HTTP 200 não é entrega (2026-08-31)
 
 Três provedores diferentes já custaram tempo aqui pelo mesmo motivo, e um

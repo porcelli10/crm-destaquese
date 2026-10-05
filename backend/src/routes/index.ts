@@ -42,6 +42,7 @@ import officialTemplateRoutes from "./officialTemplateRoutes";
 import embeddedSignupRoutes from "./embeddedSignupRoutes";
 import instagramRoutes from "./instagramRoutes";
 import telegramRoutes from "./telegramRoutes";
+import messengerRoutes from "./messengerRoutes";
 import hubWebhookRoutes from "./hubWebhookRoutes";
 import iasolutionWebhookRoutes from "./iasolutionWebhookRoutes";
 import uazapiWebhookRoutes from "./uazapiWebhookRoutes";
@@ -131,6 +132,10 @@ routes.use(instagramRoutes);
 
 // Telegram (Bot API + Telegram Business): webhook público por conexão.
 routes.use(telegramRoutes);
+
+// Messenger nativo (Página do Facebook): conectar a Página. As mensagens chegam
+// por /webhooks (object "page").
+routes.use(messengerRoutes);
 
 // Hub NotificaMe (WhatsApp / Facebook / Instagram)
 routes.use("/hub-webhook", hubWebhookRoutes);   // Webhook cadastrado no painel do NotificaMe

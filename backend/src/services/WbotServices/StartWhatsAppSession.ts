@@ -24,6 +24,12 @@ export const StartWhatsAppSession = async (
     return;
   }
 
+  // Messenger sem token (desconectado): marcar CONNECTED seria mentir.
+  if (whatsapp.channel === "messenger" && !whatsapp.messengerPageToken) {
+    await whatsapp.update({ status: "DISCONNECTED" });
+    return;
+  }
+
   // Canais baseados em token (API Oficial Meta Cloud, Hub NotificaMe,
   // iaSolution e Instagram Direct): não há sessão Baileys nem QR Code,
   // marcamos CONNECTED direto.
@@ -32,7 +38,8 @@ export const StartWhatsAppSession = async (
     whatsapp.channel === "hub" ||
     whatsapp.channel === "iasolution" ||
     whatsapp.channel === "instagram" ||
-    whatsapp.channel === "telegram"
+    whatsapp.channel === "telegram" ||
+    whatsapp.channel === "messenger"
   ) {
     await whatsapp.update({ status: "CONNECTED", qrcode: "" });
     const ioOfficial = getIO();

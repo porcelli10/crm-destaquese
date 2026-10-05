@@ -192,6 +192,11 @@ const WhatsAppModal = ({ open, onClose, whatsAppId }) => {
     // Canal Telegram (Bot API). O token só existe no formulário enquanto é
     // digitado: o servidor o valida, guarda e nunca o devolve.
     telegramBotToken: "",
+    // Canal Messenger (Página do Facebook). O token da Página fica no servidor;
+    // o que trafega é o handle de uso único e a Página escolhida.
+    messengerConnectHandle: "",
+    messengerPageId: "",
+    messengerPageName: "",
     // Canal iaSolution Hub (WhatsApp Cloud API)
     iasolutionToken: "",
     // Canal uazapi: exibir mensagens de grupo no CRM (nunca vão ao agente)
@@ -226,6 +231,10 @@ const WhatsAppModal = ({ open, onClose, whatsAppId }) => {
   // para desabilitar o botão com a explicação, em vez de deixar o usuário
   // descobrir no clique.
   const [igConfigurado, setIgConfigurado] = useState(true);
+  // Messenger: o login devolve a lista de Páginas (só id e nome); o admin escolhe.
+  const [msgrLoading, setMsgrLoading] = useState(false);
+  const [msgrConfigurado, setMsgrConfigurado] = useState(true);
+  const [msgrPaginas, setMsgrPaginas] = useState([]);
   const [historico, setHistorico] = useState(null);
   const [pedindoHistorico, setPedindoHistorico] = useState(false);
 
@@ -493,6 +502,7 @@ const WhatsAppModal = ({ open, onClose, whatsAppId }) => {
             pipelineId: data.pipelineId || "",
             instagramConnectHandle: "",
             telegramBotToken: "",
+            messengerConnectHandle: "",
           });
           setSelectedPrompt( data.promptId );
           setSelectedIntegration(data.integrationId)
@@ -640,6 +650,84 @@ const WhatsAppModal = ({ open, onClose, whatsAppId }) => {
     })();
   }, []);
 
+  useEffect(() => {
+    (async () => {
+      try {
+        const { data } = await api.get("/messenger/config");
+        setMsgrConfigurado(Boolean(data?.configurado));
+      } catch (err) {
+        setMsgrConfigurado(false);
+      }
+    })();
+  }, []);
+
+  // Autoriza as Páginas do Facebook num popup. Mesmo desenho do Instagram: o
+  // token nunca passa pelo navegador — volta um handle e a lista { id, name }.
+  const handleMessengerConnect = async (setFieldValue, currentName) => {
+    setMsgrLoading(true);
+    let popup = null;
+    let watcher = null;
+
+    const finish = () => {
+      window.removeEventListener("message", onMessage);
+      if (watcher) clearInterval(watcher);
+      setMsgrLoading(false);
+    };
+
+    const onMessage = (event) => {
+      if (!BACKEND_ORIGIN || event.origin !== BACKEND_ORIGIN) return;
+      if (event.data?.source !== "messenger-login") return;
+
+      finish();
+
+      if (!event.data.ok) {
+        toast.error(event.data.message || "Não foi possível conectar o Messenger.");
+        return;
+      }
+
+      const conta = event.data.account || {};
+      const paginas = conta.pages || [];
+      setMsgrPaginas(paginas);
+      setFieldValue("channel", "messenger");
+      setFieldValue("messengerConnectHandle", conta.handle || "");
+      // Uma Página só: já escolhida. Várias: o admin escolhe na lista.
+      if (paginas.length === 1) {
+        setFieldValue("messengerPageId", paginas[0].id);
+        setFieldValue("messengerPageName", paginas[0].name);
+        if (!currentName) setFieldValue("name", paginas[0].name);
+      } else {
+        setFieldValue("messengerPageId", "");
+      }
+
+      toast.success(
+        "Facebook autorizado! Escolha a Página e salve a conexão — a autorização vale 15 minutos."
+      );
+    };
+
+    try {
+      const { data } = await api.get("/messenger/auth-url");
+      window.addEventListener("message", onMessage);
+      popup = window.open(
+        data.url,
+        "messenger-login",
+        "width=600,height=760,menubar=no,toolbar=no"
+      );
+      if (!popup) {
+        finish();
+        toast.error(
+          "O navegador bloqueou a janela de autorização. Libere os pop-ups deste site e tente de novo."
+        );
+        return;
+      }
+      watcher = setInterval(() => {
+        if (popup.closed) finish();
+      }, 500);
+    } catch (err) {
+      finish();
+      toastError(err);
+    }
+  };
+
   const handleSaveWhatsApp = async (values) => {
     const whatsappData = {
       ...values, queueIds: selectedQueueIds, transferQueueId: selectedQueueId,
@@ -786,6 +874,7 @@ const WhatsAppModal = ({ open, onClose, whatsAppId }) => {
                     {/* <MenuItem value="baileys">WhatsApp (QR Code)</MenuItem> */}
                     <MenuItem value="official">WhatsApp API Oficial (Meta Cloud)</MenuItem>
                     <MenuItem value="instagram">Instagram Direct (Meta)</MenuItem>
+                    <MenuItem value="messenger">Messenger (Página do Facebook)</MenuItem>
                     <MenuItem value="telegram">Telegram (bot / Telegram Business)</MenuItem>
                     <MenuItem value="hub">Hub NotificaMe (WhatsApp / Facebook / Instagram)</MenuItem>
                     <MenuItem value="iasolution">iaSolution Hub (WhatsApp)</MenuItem>
@@ -1150,6 +1239,96 @@ const WhatsAppModal = ({ open, onClose, whatsAppId }) => {
                             values.instagramConnectHandle
                               ? "Autorização pendente — salve a conexão para concluir."
                               : "Conta conectada."
+                          }
+                        />
+                      </div>
+                    )}
+                  </>
+                )}
+                {values.channel === "messenger" && (
+                  <>
+                    <div
+                      style={{
+                        border: "1px solid #682EE3",
+                        borderRadius: 8,
+                        padding: "12px 16px",
+                        margin: "8px 0 4px",
+                        textAlign: "center",
+                      }}
+                    >
+                      <p style={{ margin: "0 0 8px", fontSize: 13 }}>
+                        Conecte o Messenger entrando com o <b>Facebook</b>. Você
+                        precisa ser <b>administrador (ou ter acesso a mensagens)</b>{" "}
+                        da Página que vai atender.
+                      </p>
+                      <p style={{ margin: "0 0 8px", fontSize: 11, color: "#888" }}>
+                        Atenção: o Messenger não tem template. Só é possível
+                        responder dentro de <b>24h</b> desde a última mensagem do
+                        cliente; passado o prazo, uma pessoa ainda pode responder
+                        por até 7 dias se a Meta liberar o recurso Human Agent.
+                      </p>
+                      <Tooltip
+                        title={
+                          msgrConfigurado
+                            ? ""
+                            : "Conexão do Messenger não configurada no servidor (MESSENGER_REDIRECT_URI)."
+                        }
+                      >
+                        <span>
+                          <Button
+                            onClick={() =>
+                              handleMessengerConnect(setFieldValue, values.name)
+                            }
+                            color="primary"
+                            variant="contained"
+                            disabled={msgrLoading || !msgrConfigurado}
+                          >
+                            {msgrLoading
+                              ? "Conectando..."
+                              : values.messengerPageId || values.messengerHasToken
+                              ? "Conectar outra Página"
+                              : "Conectar com o Facebook"}
+                          </Button>
+                        </span>
+                      </Tooltip>
+                    </div>
+
+                    {values.messengerConnectHandle && msgrPaginas.length > 1 && (
+                      <FormControl margin="dense" variant="outlined" fullWidth>
+                        <InputLabel id="messenger-page-label">Página</InputLabel>
+                        <Select
+                          labelId="messenger-page-label"
+                          label="Página"
+                          value={values.messengerPageId || ""}
+                          onChange={(e) => {
+                            const p = msgrPaginas.find((x) => x.id === e.target.value);
+                            setFieldValue("messengerPageId", e.target.value);
+                            setFieldValue("messengerPageName", p ? p.name : "");
+                            if (p && !values.name) setFieldValue("name", p.name);
+                          }}
+                        >
+                          {msgrPaginas.map((p) => (
+                            <MenuItem key={p.id} value={p.id}>
+                              {p.name}
+                            </MenuItem>
+                          ))}
+                        </Select>
+                      </FormControl>
+                    )}
+
+                    {values.messengerPageName && (
+                      <div>
+                        <TextField
+                          label="Página"
+                          value={values.messengerPageName}
+                          fullWidth
+                          variant="outlined"
+                          margin="dense"
+                          InputProps={{ readOnly: true }}
+                          helperText={
+                            values.messengerConnectHandle
+                              ? "Autorização pendente — salve a conexão para concluir."
+                              : "Página conectada."
                           }
                         />
                       </div>

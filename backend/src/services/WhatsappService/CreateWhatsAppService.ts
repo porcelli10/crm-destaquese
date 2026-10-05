@@ -4,6 +4,7 @@ import AppError from "../../errors/AppError";
 import Whatsapp from "../../models/Whatsapp";
 import AssociateWhatsappQueue from "./AssociateWhatsappQueue";
 import { ResgatarConexaoPendente } from "../InstagramServices/InstagramConnectService";
+import { ResgatarPagina } from "../MessengerServices/MessengerConnectService";
 import {
   prepararCredenciais,
   registrarOuFalhar
@@ -53,6 +54,9 @@ interface Request {
   instagramConnectHandle?: string;
   /** Telegram: token colado pelo admin. Validado e trocado por credenciais no servidor; nunca volta pela API. */
   telegramBotToken?: string;
+  /** Messenger: handle de uso único do callback + a Página escolhida. O token da Página vem do Redis. */
+  messengerConnectHandle?: string;
+  messengerPageId?: string;
   iasolutionToken?: string;
   uazapiToken?: string;
   uazapiInstanceId?: string;
@@ -101,6 +105,8 @@ const CreateWhatsAppService = async ({
   instagramUsername = null,
   instagramConnectHandle = null,
   telegramBotToken = null,
+  messengerConnectHandle = null,
+  messengerPageId = null,
   iasolutionToken = null,
   uazapiToken = null,
   uazapiInstanceId = null,
@@ -191,6 +197,25 @@ const CreateWhatsAppService = async ({
     telegramCredenciais = await prepararCredenciais(telegramBotToken);
   }
 
+  // Messenger: o token da Página nunca chega pelo formulário; vem do Redis.
+  const messengerCredenciais =
+    channel === "messenger"
+      ? await (async () => {
+          const cred = await ResgatarPagina(
+            companyId,
+            messengerConnectHandle,
+            messengerPageId
+          );
+          if (!cred) {
+            throw new AppError(
+              "A autorização do Facebook expirou. Clique em Conectar com o Facebook novamente antes de salvar.",
+              400
+            );
+          }
+          return cred;
+        })()
+      : {};
+
   if (token !== null && token !== "") {
     const tokenSchema = Yup.object().shape({
       token: Yup.string()
@@ -251,6 +276,7 @@ const CreateWhatsAppService = async ({
       hubFrom,
       ...instagramCredenciais,
       ...telegramCredenciais,
+      ...messengerCredenciais,
       iasolutionToken,
       uazapiToken,
       uazapiInstanceId,

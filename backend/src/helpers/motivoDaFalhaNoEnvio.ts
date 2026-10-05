@@ -24,7 +24,7 @@
  */
 
 /** Canal de origem: muda a leitura do código 10 e a saída sugerida. */
-export type CanalDoEnvio = "whatsapp" | "instagram";
+export type CanalDoEnvio = "whatsapp" | "instagram" | "messenger";
 
 /** Fora da janela, no WhatsApp, ainda há saída: template aprovado. */
 const JANELA_WHATSAPP =
@@ -36,6 +36,12 @@ const JANELA_WHATSAPP =
 const JANELA_INSTAGRAM =
   "A mensagem não foi enviada: a janela de 24 horas do Instagram fechou. " +
   "O Instagram não tem template — só é possível responder depois que o " +
+  "cliente escrever de novo.";
+
+/** No Messenger também não há template; a tag HUMAN_AGENT (7 dias) é tentada antes de desistir. */
+const JANELA_MESSENGER =
+  "A mensagem não foi enviada: a janela de 24 horas do Messenger fechou. " +
+  "O Messenger não tem template — só é possível responder depois que o " +
   "cliente escrever de novo.";
 
 const LIMITE_DE_ENVIO =
@@ -130,7 +136,7 @@ const MOTIVO_POR_CODIGO: Record<number, string> = {
  * código 10, que sozinho também significa falta de permissão — por isso o
  * subcódigo é conferido antes.
  */
-const SUBCODIGO_FORA_DA_JANELA = 2534022;
+const SUBCODIGOS_FORA_DA_JANELA = [2534022, 2018278]; // Instagram, Messenger
 
 /** A recusa por janela também se reconhece pelo texto, quando o código muda. */
 const dizQueEstaForaDaJanela = (texto: string): boolean => {
@@ -162,7 +168,11 @@ export const motivoDoErroDaMeta = (
   if (!erroDaMeta) return null;
 
   const janelaDoCanal =
-    canal === "instagram" ? JANELA_INSTAGRAM : JANELA_WHATSAPP;
+    canal === "instagram"
+      ? JANELA_INSTAGRAM
+      : canal === "messenger"
+      ? JANELA_MESSENGER
+      : JANELA_WHATSAPP;
 
   const codigo = Number(erroDaMeta.code);
   const subcodigo = Number(erroDaMeta.error_subcode);
@@ -175,7 +185,7 @@ export const motivoDoErroDaMeta = (
     .filter(Boolean)
     .join(" ");
 
-  if (subcodigo === SUBCODIGO_FORA_DA_JANELA || dizQueEstaForaDaJanela(texto)) {
+  if (SUBCODIGOS_FORA_DA_JANELA.includes(subcodigo) || dizQueEstaForaDaJanela(texto)) {
     return janelaDoCanal;
   }
 

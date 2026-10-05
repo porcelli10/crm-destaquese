@@ -2,6 +2,7 @@ import { Request, Response } from "express";
 import Whatsapp from "../models/Whatsapp";
 import HandleOfficialWebhook from "../services/WABAServices/HandleOfficialWebhook";
 import HandleInstagramWebhook from "../services/InstagramServices/HandleInstagramWebhook";
+import HandleMessengerWebhook from "../services/MessengerServices/HandleMessengerWebhook";
 import HandleAccountUpdate from "../services/WABAServices/HandleAccountUpdate";
 import HandleHistorySync, {
   HandleSmbAppStateSync
@@ -169,6 +170,20 @@ export const webHook = async (
         body.entry.forEach((entry: any) => {
           HandleInstagramWebhook(entry).catch(err =>
             logger.error(`HandleInstagramWebhook error: ${err}`)
+          );
+        });
+      }
+
+      return res.status(200).json({ message: "EVENT_RECEIVED" });
+    }
+
+    // Messenger (Página do Facebook). Mesma estrutura do Instagram:
+    // entry[].messaging, não entry[].changes.
+    if (body.object === "page") {
+      if (Array.isArray(body.entry)) {
+        body.entry.forEach((entry: any) => {
+          HandleMessengerWebhook(entry).catch(err =>
+            logger.error(`HandleMessengerWebhook error: ${err}`)
           );
         });
       }

@@ -4,6 +4,7 @@ import { makeStyles } from "@material-ui/core/styles";
 import { green } from "@material-ui/core/colors";
 import ForumOutlinedIcon from "@material-ui/icons/ForumOutlined";
 import InstagramIcon from "@material-ui/icons/Instagram";
+import FacebookIcon from "@material-ui/icons/Facebook";
 import TelegramIcon from "@material-ui/icons/Telegram";
 import WhatsAppIcon from "@material-ui/icons/WhatsApp";
 
@@ -18,6 +19,7 @@ const useStyles = makeStyles((theme) => ({
   instagram: { color: "#C13584" },
   // Azul da marca do Telegram, pelo mesmo motivo do Instagram.
   telegram: { color: "#229ED9" },
+  messenger: { color: "#0084FF" },
   outro: { color: theme.palette.tintaFraca },
 }));
 
@@ -52,6 +54,16 @@ const IconeDoCanal = ({ canal, tamanho = 14, className = "" }) => {
         className={`${classes.icone} ${classes.instagram} ${className}`}
         style={style}
         titleAccess="Instagram"
+      />
+    );
+  }
+
+  if (canal === "messenger") {
+    return (
+      <FacebookIcon
+        className={`${classes.icone} ${classes.messenger} ${className}`}
+        style={style}
+        titleAccess="Messenger"
       />
     );
   }
