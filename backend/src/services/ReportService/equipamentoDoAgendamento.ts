@@ -124,27 +124,43 @@ export interface AgendamentoPorEquipamento {
  * escrito no card.
  */
 export const SINONIMOS_DE_PRODUTO: Record<string, string[]> = {
-  geladeira: ["refrigerador"]
+  geladeira: ["refrigerador"],
+  "micro-ondas": ["microondas", "micro ondas"]
+};
+
+/** O mesmo para a marca — aqui quase sempre é erro de grafia. */
+export const SINONIMOS_DE_MARCA: Record<string, string[]> = {
+  Electrolux: ["Eletrolux"]
 };
 
 const chave = (texto: string | null): string =>
   semAcento(String(texto || "")).replace(/\s+/g, " ").trim();
 
-const CANONICO = new Map<string, string>();
-Object.entries(SINONIMOS_DE_PRODUTO).forEach(([nome, sinonimos]) => {
-  [nome, ...sinonimos].forEach(s => CANONICO.set(chave(s), nome));
-});
+const indexar = (sinonimos: Record<string, string[]>): Map<string, string> => {
+  const mapa = new Map<string, string>();
+  Object.entries(sinonimos).forEach(([nome, outros]) => {
+    [nome, ...outros].forEach(s => mapa.set(chave(s), nome));
+  });
+  return mapa;
+};
+
+const PRODUTOS = indexar(SINONIMOS_DE_PRODUTO);
+const MARCAS = indexar(SINONIMOS_DE_MARCA);
 
 /** O nome sob o qual o produto é somado; o próprio texto quando não há sinônimo. */
 export const produtoCanonico = (produto: string | null): string | null =>
-  produto ? CANONICO.get(chave(produto)) || produto : null;
+  produto ? PRODUTOS.get(chave(produto)) || produto : null;
+
+/** Idem para a marca. */
+export const marcaCanonica = (marca: string | null): string | null =>
+  marca ? MARCAS.get(chave(marca)) || marca : null;
 
 export const resumirEquipamentos = (linhas: any): AgendamentoPorEquipamento[] => {
   const porPar = new Map<string, AgendamentoPorEquipamento>();
 
   (Array.isArray(linhas) ? linhas : []).forEach((l: any) => {
     const product = produtoCanonico(l.produto || null);
-    const brand = l.marca || null;
+    const brand = marcaCanonica(l.marca || null);
     const id = `${chave(product)}|${chave(brand)}`;
     const atual = porPar.get(id) || { product, brand, total: 0 };
     atual.total += Number(l.total) || 0;

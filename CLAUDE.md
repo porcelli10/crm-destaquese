@@ -15499,7 +15499,8 @@ lista; `scheduledByEquipment` em `/api/reports/summary`. Regra em
   grafia mais usada (`mode()`). **Sinônimo e erro de grafia NÃO são juntados**:
   o valor é texto livre do agente, e "geladeira"/"refrigerador",
   "Electrolux"/"Eletrolux" saem em linhas separadas — salvo o que estiver em
-  `SINONIMOS_DE_PRODUTO` (hoje: refrigerador → geladeira), somado em
+  `SINONIMOS_DE_PRODUTO` (refrigerador → geladeira, microondas → micro-ondas)
+  e `SINONIMOS_DE_MARCA` (Eletrolux → Electrolux), somado em
   `resumirEquipamentos`. Lista explícita, nunca por semelhança; vale só para
   a soma, a linha do atendimento mostra o texto do card.
 - "Só produto" / "Só marca" são a mesma lista somada de novo na tela.

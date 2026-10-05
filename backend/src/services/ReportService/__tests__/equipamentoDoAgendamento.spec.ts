@@ -3,7 +3,8 @@ import {
   equipamentoPorTicketSql,
   equipamentoSelect,
   resumirEquipamentos,
-  produtoCanonico
+  produtoCanonico,
+  marcaCanonica
 } from "../equipamentoDoAgendamento";
 
 describe("equipamentoDoAgendamento", () => {
@@ -74,6 +75,21 @@ describe("equipamentoDoAgendamento", () => {
       { product: "celular", brand: "Samsung", total: 5 },
       { product: "geladeira", brand: "LG", total: 2 }
     ]);
+  });
+
+  it("soma micro-ondas com microondas e Electrolux com Eletrolux", () => {
+    expect(
+      resumirEquipamentos([
+        { produto: "micro-ondas", marca: "Electrolux", total: 3 },
+        { produto: "Microondas", marca: "eletrolux", total: 2 },
+        { produto: "forno micro-ondas", marca: "Electrolux", total: 1 }
+      ])
+    ).toEqual([
+      { product: "micro-ondas", brand: "Electrolux", total: 5 },
+      { product: "forno micro-ondas", brand: "Electrolux", total: 1 }
+    ]);
+    expect(marcaCanonica("ELETROLUX")).toBe("Electrolux");
+    expect(marcaCanonica("Elettromec")).toBe("Elettromec");
   });
 
   it("não junta por semelhança: só o que está na lista de sinônimos", () => {
