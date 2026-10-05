@@ -15478,6 +15478,39 @@ no `tsc` nem em teste com model mockado.
 
 ---
 
+## Agendamentos por produto e marca (2026-10-05)
+
+Painel **Agendamentos por produto e marca** em `/reports`, ao lado do gráfico
+"Agendamentos por mês"; produto · marca · modelo embaixo do selo "Agendou" na
+lista; `scheduledByEquipment` em `/api/reports/summary`. Regra em
+`services/ReportService/equipamentoDoAgendamento.ts`. Pedido do Fabio.
+
+- **A fonte são os campos do CARD** (`TicketCustomFields`), que o agente grava
+  no mesmo POST da "Data de agendamento": "Tipo de equipamento" (= produto),
+  "Marca" e "Modelo". Os nomes aceitos são os de `NOMES_POR_CAMPO`
+  (`camposDaOsPelaFicha`), os mesmos da O.S. automática. A ficha do contato
+  fica de fora: é do contato, não do agendamento.
+- **Medido no dia**, nos 1.696 agendados da base: 857 com tipo, 620 com marca,
+  595 com modelo. Por isso a **cobertura vai no subtítulo** ("dos N, X têm
+  produto e Y têm marca"); quem não tem nenhum dos dois fica fora da tabela.
+- **"Agendou" é a régua de `agendamento.ts`**: a CTE `equip` depende da `agend`
+  e só lê quem agendou. O `companyId` entra na leitura dos campos.
+- **Agrupa sem maiúscula e sem acento** (`expressaoSemAcento`), rotulando com a
+  grafia mais usada (`mode()`). **Sinônimo e erro de grafia NÃO são juntados**:
+  o valor é texto livre do agente, e "geladeira"/"refrigerador",
+  "Electrolux"/"Eletrolux" saem em linhas separadas. O conserto é padronizar o
+  que o agente grava, ou uma lista de equivalências.
+- "Só produto" / "Só marca" são a mesma lista somada de novo na tela.
+- O modelo sai só por linha, nunca na soma.
+- Custo medido na produção: ~50 ms (IBTECH e Maxtec, setembro em diante).
+- **O regex do SQL é `'\\s+'` com duas barras**, e o Bash do Windows come uma
+  barra em heredoc: o arquivo e o teste foram gravados quebrados juntos e o
+  teste passou. Confira com Grep depois de escrever regex por heredoc.
+
+7 testes em `ReportService/__tests__/equipamentoDoAgendamento.spec.ts`.
+
+---
+
 ## Espera na coluna Suporte (2026-08-20)
 
 Dois cartões — **Espera no Suporte** e **Parados no Suporte** —, a coluna
