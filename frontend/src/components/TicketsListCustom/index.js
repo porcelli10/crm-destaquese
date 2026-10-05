@@ -115,10 +115,9 @@ const reducer = (state, action) => {
     newTickets.forEach((ticket) => {
       const ticketIndex = lista.findIndex((t) => t.id === ticket.id);
       if (ticketIndex !== -1) {
+        // Mantém a posição: a ordem é a do servidor (mais recentes primeiro).
+        // Subir quem tem não lida embaralhava a lista.
         lista[ticketIndex] = ticket;
-        if (ticket.unreadMessages > 0) {
-          lista.unshift(lista.splice(ticketIndex, 1)[0]);
-        }
       } else {
         lista.push(ticket);
       }
@@ -157,7 +156,17 @@ const reducer = (state, action) => {
 
     const ticketIndex = lista.findIndex((t) => t.id === ticket.id);
     if (ticketIndex !== -1) {
-      lista[ticketIndex] = { ...lista[ticketIndex], ...ticket };
+      const anterior = lista[ticketIndex];
+      const mesclado = { ...anterior, ...ticket };
+      lista[ticketIndex] = mesclado;
+      // Atividade mais nova que a que a lista tinha: sobe para o topo, como o
+      // servidor ordenaria (updatedAt DESC).
+      if (
+        ticket.updatedAt &&
+        new Date(ticket.updatedAt) > new Date(anterior.updatedAt || 0)
+      ) {
+        lista.unshift(lista.splice(ticketIndex, 1)[0]);
+      }
       return { lista: [...lista], ajuste };
     }
 
