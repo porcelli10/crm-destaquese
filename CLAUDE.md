@@ -7892,9 +7892,19 @@ evita duplicar, se entregar). Confira no primeiro uso real.
 
 ## Messenger nativo: Página do Facebook (2026-10-05)
 
-Canal `messenger`, escrito em 05/10 **e ainda NÃO deployado nem testado com
-Página real**. Não confundir com `hub` + `hubChannel: "facebook"` (NotificaMe).
-Molde: o Instagram — mesma callback `/webhooks`, agora com `object: "page"`.
+Canal `messenger`, no ar desde 05/10 (`b2882a6`) e **provado com Página real no
+mesmo dia** (conexão 110, empresa 77): mensagem do cliente entrou com o nome do
+perfil resolvido, a resposta automática da Página entrou como "pelo celular"
+(eco) e a resposta enviada pelo CRM saiu sem erro. Não confundir com `hub` +
+`hubChannel: "facebook"` (NotificaMe). Molde: o Instagram — mesma callback
+`/webhooks`, agora com `object: "page"`.
+
+**Conectou SEM App Review**, porque quem conecta tem papel no app: a Meta
+libera as permissões de Página para administradores/desenvolvedores/testadores
+mesmo sem aprovação. **Um cliente de fora, sem papel no app, continua
+bloqueado** até `pages_messaging` e `pages_show_list` serem aprovadas (mesmo
+caso do Instagram antes da aprovação). Na conta de teste o login listou **45
+Páginas** — o seletor do modal existe por isso.
 
 - Serviços: `services/MessengerServices/` (`messengerApi`,
   `MessengerConnectService`, `HandleMessengerWebhook`, `SendTextMessageMessenger`,
@@ -7917,8 +7927,18 @@ Molde: o Instagram — mesma callback `/webhooks`, agora com `object: "page"`.
    `scope`; aí é preciso uma **configuração de login própria do Messenger**
    (`pages_show_list`, `pages_messaging`, `pages_manage_metadata`). **Nunca
    mexer na do WhatsApp.**
-2. **Meta**: o `MESSENGER_REDIRECT_URI` em Facebook Login → "Valid OAuth
-   redirect URIs" (estava VAZIO); produto Messenger com o webhook do objeto
+2. **Meta** — duas travas que aparecem em sequência, e a primeira não tem
+   cara de redirecionamento:
+   - *"O domínio dessa URL não está incluído nos domínios do app"*: o campo
+     **Domínios do app** (Configurações → Básico) tinha só `atende` e
+     `agentefixai`; foi preciso `destaqueseagora.com.br` (cobre `api2`).
+   - o `MESSENGER_REDIRECT_URI` em Facebook Login → "Valid OAuth
+     redirect URIs" (`oauth_redirect_uris` estava `null`).
+
+   Conferem-se pelo MCP da Meta: `devtools_app basic_settings` (`base_domains`)
+   e `advanced_settings` (`oauth_redirect_uris`).
+
+   Produto Messenger com o webhook do objeto
    **Page** apontando para `/webhooks` com o mesmo verify token, assinando
    **só `messages` e `message_echoes`**. A lista de campos é por objeto: não
    mexe nos do WhatsApp nem do Instagram.
