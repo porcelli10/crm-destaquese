@@ -7804,6 +7804,92 @@ de qual empresa é a conexão, que é justamente a proteção descrita abaixo.
 
 ---
 
+## Telegram: bot comum + Telegram Business (2026-10-05)
+
+Canal `telegram`, nativo (Bot API), no ar desde 05/10 (`306aadc`). **Conectado
+a um bot, não a um número**: o Telegram só integra por bot, e conectar a conta
+pessoal por MTProto (GramJS) foi descartado — viola os termos e arrisca banir
+a conta. **Nada foi provado com bot real ainda**: o deploy foi conferido
+(migration, rotas 401/404, bundle), mas nenhuma mensagem de verdade passou.
+
+- Serviços: `services/TelegramServices/` (`telegramApi`, `TelegramConnectService`,
+  `HandleTelegramWebhook`, `SendTextMessageTelegram`, `SendMediaMessageTelegram`).
+- Webhook público `POST /telegram/webhook/:whatsappId`
+  (`TelegramWebhookController`), **sem `isAuth` — tem de continuar assim**.
+- Helpers puros: `mensagemDoTelegram`, `motivoDoTelegram`,
+  `metodoDeEnvioDoTelegram`. Plugado nos dispatchers `SendWhatsAppMessage` e
+  `SendWhatsAppMedia` e no `StartWhatsAppSession`, como o Instagram.
+- Colunas `Whatsapps.telegram*` (token, botId, username, webhookSecret e as
+  três do Business) e `Contacts.telegramBusinessConnectionId`.
+
+### Duas formas, o mesmo bot
+
+1. **Bot comum**: o cliente abre `t.me/seubot` e escreve. O bot **não inicia
+   conversa** (precisa do `/start`), mas não há janela de 24h nem template.
+2. **Telegram Business** (conta **Premium**): o bot é ligado à conta em
+   Configurações → Telegram Business → Chatbots, e o que chega na conta entra
+   no CRM; a resposta sai em nome da conta. Exige **Business Mode ligado no
+   @BotFather** — sem ele o Telegram não entrega `business_message`, e o
+   sintoma é "conectou e não chega nada da conta".
+
+No Business, `chat.id` é sempre o cliente; `fromMe` é `from.id !== chat.id`
+(o dono respondeu pelo app: entra como "pelo celular", vai para Equipe e pausa
+o agente, igual ao eco da Coexistência). **O caminho de resposta é por
+contato**: `Contacts.telegramBusinessConnectionId` guarda por onde a ÚLTIMA
+mensagem chegou (nulo = direto ao bot), e o envio responde pelo mesmo.
+
+### Decisões que não são preferência
+
+- **Webhook autenticado por `secret_token`**: o segredo é por conexão, vem no
+  header `X-Telegram-Bot-Api-Secret-Token` e é comparado em tempo constante.
+  Segredo errado e conexão inexistente dão o MESMO 401. Responde 200 antes de
+  processar (o Telegram reentrega o que não recebe 200) e processa em
+  `emFilaPorChave` por conversa.
+- **O token nunca sai por API**: `Whatsapp.toJSON` apaga `telegramBotToken` e
+  `telegramWebhookSecret` e devolve só `telegramHasToken`. Salvar com o campo em
+  branco mantém o guardado.
+- **A URL de download de arquivo do Telegram contém o token.** Nunca é
+  guardada nem vai ao navegador: mídia e foto de perfil são baixadas e servidas
+  como cópia local (`public/`). Limite de download de 20 MB (`getFile`).
+- **Um bot = um webhook.** O mesmo bot em duas conexões é recusado, mesmo entre
+  empresas; senão a última a registrar roubaria as mensagens da outra, calada.
+- **Registro do webhook**: na criação é DEPOIS de gravar a linha (a URL leva o
+  id) e a linha é desfeita se falhar; na edição é ANTES de gravar. "Tentar
+  novamente" re-registra. Desconectar remove o webhook e apaga o token.
+- **`Messages.id` é `tg_<botId>_<chatId>_<message_id>`**: o id do Telegram é um
+  inteiro POR CONVERSA e a chave é global.
+- **O contato é o `chat.id`, não telefone** (como o IGSID do Instagram): fica
+  fora de cobrança, SMS, ligação, template e campanha. A mesma pessoa no
+  WhatsApp e no Telegram são dois contatos.
+- **Só conversa privada.** Grupo e canal são ignorados (log).
+- **Sem ack de entrega/leitura**: o Telegram não informa a bots, então o teto é
+  `ack 2` (enviada).
+- **Gravação do painel vira nota de voz** (Ogg/Opus, `sendVoice`), pelo mesmo
+  `converterParaNotaDeVoz` do canal oficial. Foto só JPEG/PNG; WebP, GIF e
+  vídeo não-MP4 vão como documento. Legenda acima de 1024 caracteres sai como
+  mensagem separada.
+- **Localização recebida** é gravada com a URL `maps.google.com/maps?q=lat,lng`,
+  a que a tela reconhece como card.
+- Envio de arquivo usa `fetch`/`FormData` nativos do Node 20 (o projeto não tem
+  `form-data`).
+
+### Para conectar uma conta
+
+1. @BotFather → `/newbot` → copiar o token; ligar o **Business Mode** do bot.
+2. CRM → Conexões → Telegram → colar o token → salvar.
+3. Conta Premium → Telegram Business → Chatbots → escolher o bot.
+4. Confirmar no log `Telegram: conta Business ... ligada à conexão N`.
+
+**Não confirmado**: o tratamento de `edited_business_message` e
+`deleted_business_messages` segue a documentação, e o Telegram pode não entregar
+o `business_message` da resposta que o PRÓPRIO bot envia (o `findByPk` pelo id
+evita duplicar, se entregar). Confira no primeiro uso real.
+
+26 testes: `helpers/__tests__/telegram.spec.ts` (21) e
+`controllers/__tests__/TelegramWebhookController.spec.ts` (5).
+
+---
+
 ## Em provedor de mensageria, HTTP 200 não é entrega (2026-08-31)
 
 Três provedores diferentes já custaram tempo aqui pelo mesmo motivo, e um
