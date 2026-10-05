@@ -4,6 +4,10 @@ import AppError from "../../errors/AppError";
 import Whatsapp from "../../models/Whatsapp";
 import AssociateWhatsappQueue from "./AssociateWhatsappQueue";
 import { ResgatarConexaoPendente } from "../InstagramServices/InstagramConnectService";
+import {
+  prepararCredenciais,
+  registrarOuFalhar
+} from "../TelegramServices/TelegramConnectService";
 import PedirDadosDoAppService from "../WABAServices/PedirDadosDoAppService";
 import { logger } from "../../utils/logger";
 
@@ -47,6 +51,8 @@ interface Request {
    * do formulário: quem o guarda é o Redis, e ele é resgatado aqui no servidor.
    */
   instagramConnectHandle?: string;
+  /** Telegram: token colado pelo admin. Validado e trocado por credenciais no servidor; nunca volta pela API. */
+  telegramBotToken?: string;
   iasolutionToken?: string;
   uazapiToken?: string;
   uazapiInstanceId?: string;
@@ -94,6 +100,7 @@ const CreateWhatsAppService = async ({
   instagramUserId = null,
   instagramUsername = null,
   instagramConnectHandle = null,
+  telegramBotToken = null,
   iasolutionToken = null,
   uazapiToken = null,
   uazapiInstanceId = null,
@@ -170,6 +177,20 @@ const CreateWhatsAppService = async ({
         })()
       : {};
 
+  // Telegram: o token vem do formulário, mas é validado no Telegram (getMe) e
+  // trocado por credenciais antes de gravar. Conexão de Telegram sem token
+  // salvaria bonita e não receberia nem enviaria nada.
+  let telegramCredenciais = {};
+  if (channel === "telegram") {
+    if (!telegramBotToken) {
+      throw new AppError(
+        "Cole o token do bot do Telegram (entregue pelo @BotFather) antes de salvar.",
+        400
+      );
+    }
+    telegramCredenciais = await prepararCredenciais(telegramBotToken);
+  }
+
   if (token !== null && token !== "") {
     const tokenSchema = Yup.object().shape({
       token: Yup.string()
@@ -229,6 +250,7 @@ const CreateWhatsAppService = async ({
       hubChannel,
       hubFrom,
       ...instagramCredenciais,
+      ...telegramCredenciais,
       iasolutionToken,
       uazapiToken,
       uazapiInstanceId,
@@ -238,6 +260,18 @@ const CreateWhatsAppService = async ({
   );
 
   await AssociateWhatsappQueue(whatsapp, queueIds);
+
+  // Telegram: o endereço do webhook leva o id da conexão, por isso só agora.
+  // Se o Telegram recusar, a linha é desfeita: ficaria uma conexão que parece
+  // conectada e nunca recebe.
+  if (channel === "telegram") {
+    try {
+      await registrarOuFalhar(whatsapp);
+    } catch (err) {
+      await whatsapp.destroy();
+      throw err;
+    }
+  }
 
   // Coexistência: pede os contatos e o histórico do app do celular. Tem de ser
   // AGORA — a Meta dá 24h a partir do onboarding, e depois disso só com

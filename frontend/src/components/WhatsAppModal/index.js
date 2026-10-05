@@ -189,6 +189,9 @@ const WhatsAppModal = ({ open, onClose, whatsAppId }) => {
     instagramUserId: "",
     instagramUsername: "",
     instagramConnectHandle: "",
+    // Canal Telegram (Bot API). O token só existe no formulário enquanto é
+    // digitado: o servidor o valida, guarda e nunca o devolve.
+    telegramBotToken: "",
     // Canal iaSolution Hub (WhatsApp Cloud API)
     iasolutionToken: "",
     // Canal uazapi: exibir mensagens de grupo no CRM (nunca vão ao agente)
@@ -489,6 +492,7 @@ const WhatsAppModal = ({ open, onClose, whatsAppId }) => {
             ...data,
             pipelineId: data.pipelineId || "",
             instagramConnectHandle: "",
+            telegramBotToken: "",
           });
           setSelectedPrompt( data.promptId );
           setSelectedIntegration(data.integrationId)
@@ -782,6 +786,7 @@ const WhatsAppModal = ({ open, onClose, whatsAppId }) => {
                     {/* <MenuItem value="baileys">WhatsApp (QR Code)</MenuItem> */}
                     <MenuItem value="official">WhatsApp API Oficial (Meta Cloud)</MenuItem>
                     <MenuItem value="instagram">Instagram Direct (Meta)</MenuItem>
+                    <MenuItem value="telegram">Telegram (bot / Telegram Business)</MenuItem>
                     <MenuItem value="hub">Hub NotificaMe (WhatsApp / Facebook / Instagram)</MenuItem>
                     <MenuItem value="iasolution">iaSolution Hub (WhatsApp)</MenuItem>
                     <MenuItem value="uazapi">WhatsApp (uazapi — QR Code)</MenuItem>
@@ -1145,6 +1150,73 @@ const WhatsAppModal = ({ open, onClose, whatsAppId }) => {
                             values.instagramConnectHandle
                               ? "Autorização pendente — salve a conexão para concluir."
                               : "Conta conectada."
+                          }
+                        />
+                      </div>
+                    )}
+                  </>
+                )}
+                {values.channel === "telegram" && (
+                  <>
+                    <div
+                      style={{
+                        border: "1px solid #682EE3",
+                        borderRadius: 8,
+                        padding: "12px 16px",
+                        margin: "8px 0 4px",
+                        fontSize: 13,
+                      }}
+                    >
+                      <p style={{ margin: "0 0 8px" }}>
+                        <b>1.</b> No Telegram, abra o <b>@BotFather</b>, mande{" "}
+                        <b>/newbot</b> e copie o <b>token</b> que ele devolver.
+                        <br />
+                        <b>2.</b> Cole o token abaixo e salve.
+                      </p>
+                      <p style={{ margin: "0 0 8px" }}>
+                        <b>Para receber as mensagens da sua conta</b> (Telegram
+                        Premium): no BotFather ligue o <b>Business Mode</b> do
+                        bot e, no Telegram, vá em Configurações →{" "}
+                        <b>Telegram Business → Chatbots</b> e escolha este bot.
+                        Sem isso, só chegam as conversas de quem abrir o bot.
+                      </p>
+                      <p style={{ margin: 0, fontSize: 11, color: "#888" }}>
+                        O bot não inicia conversa: o cliente precisa mandar uma
+                        mensagem (ou /start) primeiro. Não há janela de 24h.
+                        Grupos são ignorados.
+                      </p>
+                    </div>
+                    <div>
+                      <Field
+                        as={TextField}
+                        label="Token do bot"
+                        name="telegramBotToken"
+                        type="password"
+                        autoComplete="off"
+                        fullWidth
+                        variant="outlined"
+                        margin="dense"
+                        placeholder={
+                          values.telegramHasToken
+                            ? "Token já salvo — cole outro só para trocar"
+                            : "123456789:ABC..."
+                        }
+                        helperText="O token dá controle total do bot. Ele é guardado no servidor e nunca volta para esta tela."
+                      />
+                    </div>
+                    {values.telegramBotUsername && (
+                      <div>
+                        <TextField
+                          label="Bot conectado"
+                          value={`@${values.telegramBotUsername}`}
+                          fullWidth
+                          variant="outlined"
+                          margin="dense"
+                          InputProps={{ readOnly: true }}
+                          helperText={
+                            values.telegramBusinessUsername
+                              ? `Conta Business ligada: ${values.telegramBusinessUsername}`
+                              : "Nenhuma conta Telegram Business ligada ao bot."
                           }
                         />
                       </div>

@@ -5,6 +5,10 @@ import AppError from "../../errors/AppError";
 import Whatsapp from "../../models/Whatsapp";
 import ShowWhatsAppService from "./ShowWhatsAppService";
 import AssociateWhatsappQueue from "./AssociateWhatsappQueue";
+import {
+  prepararCredenciais,
+  registrarAntesDeGravar
+} from "../TelegramServices/TelegramConnectService";
 import { ResgatarConexaoPendente } from "../InstagramServices/InstagramConnectService";
 
 interface WhatsappData {
@@ -47,6 +51,8 @@ interface WhatsappData {
    * mexer no token.
    */
   instagramConnectHandle?: string;
+  /** Telegram: token colado pelo admin. Validado e trocado por credenciais no servidor; nunca volta pela API. */
+  telegramBotToken?: string;
   iasolutionToken?: string;
   importGroups?: boolean;
 }
@@ -149,6 +155,7 @@ const UpdateWhatsAppService = async ({
     hubChannel,
     hubFrom,
     instagramConnectHandle,
+    telegramBotToken,
     iasolutionToken,
     importGroups
   } = whatsappData;
@@ -194,6 +201,17 @@ const UpdateWhatsAppService = async ({
     );
   }
 
+  // Telegram: só troca as credenciais quando um token novo foi colado. Salvar
+  // outra edição qualquer (nome, filas) não pode apagar o bot.
+  let telegramCredenciais: any = null;
+  if (telegramBotToken && whatsapp.channel === "telegram") {
+    telegramCredenciais = await prepararCredenciais(
+      telegramBotToken,
+      whatsapp.id
+    );
+    await registrarAntesDeGravar(whatsapp.id, telegramCredenciais);
+  }
+
   await whatsapp.update(
     semStringVazia({
       name,
@@ -236,6 +254,9 @@ const UpdateWhatsAppService = async ({
       // desconectada pelo botão ficaria DISCONNECTED com token novo, e a
       // tela ofereceria "Tentar novamente" para uma conta que já voltou.
       ...(instagramCredenciais ? { ...instagramCredenciais, status: "CONNECTED" } : {}),
+      ...(telegramCredenciais
+        ? { ...telegramCredenciais, status: "CONNECTED" }
+        : {}),
       iasolutionToken,
       importGroups
     })

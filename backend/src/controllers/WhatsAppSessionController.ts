@@ -2,6 +2,7 @@ import { Request, Response } from "express";
 import AppError from "../errors/AppError";
 import { getWbot } from "../libs/wbot";
 import DesconectarInstagramService from "../services/InstagramServices/DesconectarInstagramService";
+import { desconectarTelegram, registrarOuFalhar } from "../services/TelegramServices/TelegramConnectService";
 import ShowWhatsAppService from "../services/WhatsappService/ShowWhatsAppService";
 import { StartWhatsAppSession } from "../services/WbotServices/StartWhatsAppSession";
 import UpdateWhatsAppService from "../services/WhatsappService/UpdateWhatsAppService";
@@ -20,6 +21,20 @@ const store = async (req: Request, res: Response): Promise<Response> => {
       "Esta conta de Instagram foi desconectada. Para reconectar, abra Editar e clique em Conectar com Instagram.",
       400
     );
+  }
+
+  // Telegram desconectado não tem token: reconectar é colar o token de novo
+  // pelo modal (Editar).
+  if (whatsapp.channel === "telegram") {
+    if (!whatsapp.telegramBotToken) {
+      throw new AppError(
+        "Este bot do Telegram foi desconectado. Para reconectar, abra Editar e cole o token do bot.",
+        400
+      );
+    }
+    // Re-registra o webhook: "Tentar novamente" tem de consertar o caso em que
+    // ele se perdeu (o Telegram o descarta após muitas falhas seguidas).
+    await registrarOuFalhar(whatsapp);
   }
 
   await StartWhatsAppSession(whatsapp, companyId);
@@ -52,6 +67,12 @@ const remove = async (req: Request, res: Response): Promise<Response> => {
   // não fazia nada.
   if (whatsapp.channel === "instagram") {
     await DesconectarInstagramService(whatsapp);
+    return res.status(200).json({ message: "Session disconnected." });
+  }
+
+  // Telegram: tira o webhook e apaga o token.
+  if (whatsapp.channel === "telegram") {
+    await desconectarTelegram(whatsapp);
     return res.status(200).json({ message: "Session disconnected." });
   }
 

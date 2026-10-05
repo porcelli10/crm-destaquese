@@ -53,6 +53,8 @@ interface WhatsappData {
   // Instagram: só o handle de uso único devolvido pelo callback. O token e os
   // ids da conta vêm com ele, do Redis — nunca do corpo da requisição.
   instagramConnectHandle?: string;
+  /** Telegram: token colado pelo admin. Validado e trocado por credenciais no servidor; nunca volta pela API. */
+  telegramBotToken?: string;
   iasolutionToken?: string;
   importGroups?: boolean;
 }
@@ -100,6 +102,7 @@ export const store = async (req: Request, res: Response): Promise<Response> => {
     hubChannel,
     hubFrom,
     instagramConnectHandle,
+    telegramBotToken,
     iasolutionToken,
     importGroups
   }: WhatsappData = req.body;
@@ -136,6 +139,7 @@ export const store = async (req: Request, res: Response): Promise<Response> => {
     hubChannel,
     hubFrom,
     instagramConnectHandle,
+    telegramBotToken,
     iasolutionToken,
     importGroups
   });

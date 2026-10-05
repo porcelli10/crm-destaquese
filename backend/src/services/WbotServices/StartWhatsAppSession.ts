@@ -18,6 +18,12 @@ export const StartWhatsAppSession = async (
     return;
   }
 
+  // Telegram sem token (desconectado): marcar CONNECTED seria mentir.
+  if (whatsapp.channel === "telegram" && !whatsapp.telegramBotToken) {
+    await whatsapp.update({ status: "DISCONNECTED" });
+    return;
+  }
+
   // Canais baseados em token (API Oficial Meta Cloud, Hub NotificaMe,
   // iaSolution e Instagram Direct): não há sessão Baileys nem QR Code,
   // marcamos CONNECTED direto.
@@ -25,7 +31,8 @@ export const StartWhatsAppSession = async (
     whatsapp.channel === "official" ||
     whatsapp.channel === "hub" ||
     whatsapp.channel === "iasolution" ||
-    whatsapp.channel === "instagram"
+    whatsapp.channel === "instagram" ||
+    whatsapp.channel === "telegram"
   ) {
     await whatsapp.update({ status: "CONNECTED", qrcode: "" });
     const ioOfficial = getIO();

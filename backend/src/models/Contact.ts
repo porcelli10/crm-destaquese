@@ -98,6 +98,11 @@ class Contact extends Model<Contact> {
   })
   schedules: Schedule[];
 
+  // Telegram: por qual conexão Business a última mensagem chegou (nulo = direto
+  // ao bot). O envio responde pelo mesmo caminho.
+  @Column
+  telegramBusinessConnectionId: string;
+
   @ForeignKey(() => Whatsapp)
   @Column
   whatsappId: number;

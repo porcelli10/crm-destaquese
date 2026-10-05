@@ -41,6 +41,7 @@ import officialWebhookRoutes from "./officialWebhookRoutes";
 import officialTemplateRoutes from "./officialTemplateRoutes";
 import embeddedSignupRoutes from "./embeddedSignupRoutes";
 import instagramRoutes from "./instagramRoutes";
+import telegramRoutes from "./telegramRoutes";
 import hubWebhookRoutes from "./hubWebhookRoutes";
 import iasolutionWebhookRoutes from "./iasolutionWebhookRoutes";
 import uazapiWebhookRoutes from "./uazapiWebhookRoutes";
@@ -127,6 +128,9 @@ routes.use(embeddedSignupRoutes);               // Embedded Signup (FB Login for
 // Instagram Direct nativo. As mensagens chegam por /webhooks (callback única do
 // app na Meta) — aqui ficam só as rotas de conectar a conta.
 routes.use(instagramRoutes);
+
+// Telegram (Bot API + Telegram Business): webhook público por conexão.
+routes.use(telegramRoutes);
 
 // Hub NotificaMe (WhatsApp / Facebook / Instagram)
 routes.use("/hub-webhook", hubWebhookRoutes);   // Webhook cadastrado no painel do NotificaMe

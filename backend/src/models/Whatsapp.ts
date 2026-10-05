@@ -167,6 +167,30 @@ class Whatsapp extends Model<Whatsapp> {
   @Column
   instagramUsername: string;
 
+  // Telegram (Bot API) — usados quando channel === "telegram". O token e o
+  // segredo do webhook NUNCA saem por API (ver toJSON).
+  @Column(DataType.TEXT)
+  telegramBotToken: string;
+
+  @Column
+  telegramBotId: string;
+
+  @Column
+  telegramBotUsername: string;
+
+  @Column
+  telegramWebhookSecret: string;
+
+  // Telegram Business: bot ligado a uma conta Premium.
+  @Column
+  telegramBusinessConnectionId: string;
+
+  @Column
+  telegramBusinessUserId: string;
+
+  @Column
+  telegramBusinessUsername: string;
+
   // Token do canal iaSolution Hub — usado quando channel === "iasolution"
   @Column(DataType.TEXT)
   iasolutionToken: string;
@@ -290,6 +314,16 @@ class Whatsapp extends Model<Whatsapp> {
 
   @BelongsTo(() => FlowBuilderModel)
   flowBuilder: FlowBuilderModel
+
+  toJSON(): any {
+    const valores: any = super.toJSON();
+    // O token dá controle total do bot, e o segredo autentica o webhook. A tela
+    // só precisa saber SE existe token.
+    valores.telegramHasToken = !!valores.telegramBotToken;
+    delete valores.telegramBotToken;
+    delete valores.telegramWebhookSecret;
+    return valores;
+  }
 }
 
 export default Whatsapp;

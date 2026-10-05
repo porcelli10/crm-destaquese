@@ -15,6 +15,7 @@ import SendMediaMessageHub from "../HubServices/SendMediaMessageHub";
 import SendMediaMessageIaSolution from "../IaSolutionServices/SendMediaMessageIaSolution";
 import SendMediaMessageUazapi from "../UazapiServices/SendMediaMessageUazapi";
 import SendMediaMessageInstagram from "../InstagramServices/SendMediaMessageInstagram";
+import SendMediaMessageTelegram from "../TelegramServices/SendMediaMessageTelegram";
 import { ehGravacaoDoPainel } from "../../helpers/notaDeVoz";
 
 interface Request {
@@ -161,6 +162,12 @@ const SendWhatsAppMedia = async ({
   // Canal Instagram Direct nativo (Graph API da Meta)
   if (ticket.whatsapp?.channel === "instagram") {
     await SendMediaMessageInstagram({ media, ticket, body, autor });
+    return {} as WAMessage;
+  }
+
+  // Canal Telegram (Bot API; também atende contas Premium pelo Telegram Business)
+  if (ticket.whatsapp?.channel === "telegram") {
+    await SendMediaMessageTelegram({ media, ticket, body, autor, comoNotaDeVoz });
     return {} as WAMessage;
   }
 

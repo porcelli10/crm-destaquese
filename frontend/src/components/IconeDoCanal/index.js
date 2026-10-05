@@ -4,6 +4,7 @@ import { makeStyles } from "@material-ui/core/styles";
 import { green } from "@material-ui/core/colors";
 import ForumOutlinedIcon from "@material-ui/icons/ForumOutlined";
 import InstagramIcon from "@material-ui/icons/Instagram";
+import TelegramIcon from "@material-ui/icons/Telegram";
 import WhatsAppIcon from "@material-ui/icons/WhatsApp";
 
 const useStyles = makeStyles((theme) => ({
@@ -15,6 +16,8 @@ const useStyles = makeStyles((theme) => ({
   // A cor da marca do Instagram, e não a primária: o glifo existe para ser
   // reconhecido de relance, e um Instagram roxo se confunde com ação do sistema.
   instagram: { color: "#C13584" },
+  // Azul da marca do Telegram, pelo mesmo motivo do Instagram.
+  telegram: { color: "#229ED9" },
   outro: { color: theme.palette.tintaFraca },
 }));
 
@@ -49,6 +52,16 @@ const IconeDoCanal = ({ canal, tamanho = 14, className = "" }) => {
         className={`${classes.icone} ${classes.instagram} ${className}`}
         style={style}
         titleAccess="Instagram"
+      />
+    );
+  }
+
+  if (canal === "telegram") {
+    return (
+      <TelegramIcon
+        className={`${classes.icone} ${classes.telegram} ${className}`}
+        style={style}
+        titleAccess="Telegram"
       />
     );
   }

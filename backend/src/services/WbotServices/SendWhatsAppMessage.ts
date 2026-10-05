@@ -13,6 +13,7 @@ import SendTextMessageHub from "../HubServices/SendTextMessageHub";
 import SendTextMessageIaSolution from "../IaSolutionServices/SendTextMessageIaSolution";
 import SendTextMessageUazapi from "../UazapiServices/SendTextMessageUazapi";
 import SendTextMessageInstagram from "../InstagramServices/SendTextMessageInstagram";
+import SendTextMessageTelegram from "../TelegramServices/SendTextMessageTelegram";
 
 interface Request {
   body: string;
@@ -56,6 +57,12 @@ const SendWhatsAppMessage = async ({
   // Canal Instagram Direct nativo (Graph API da Meta)
   if (ticket.whatsapp?.channel === "instagram") {
     await SendTextMessageInstagram({ body, ticket, autor });
+    return {} as WAMessage;
+  }
+
+  // Canal Telegram (Bot API; também atende contas Premium pelo Telegram Business)
+  if (ticket.whatsapp?.channel === "telegram") {
+    await SendTextMessageTelegram({ body, ticket, autor });
     return {} as WAMessage;
   }
 
