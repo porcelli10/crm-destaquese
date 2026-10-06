@@ -5,6 +5,8 @@ import MenuItem from "@material-ui/core/MenuItem";
 import FormControl from "@material-ui/core/FormControl";
 import InputLabel from "@material-ui/core/InputLabel";
 import Select from "@material-ui/core/Select";
+import Switch from "@material-ui/core/Switch";
+import FormControlLabel from "@material-ui/core/FormControlLabel";
 import FormHelperText from "@material-ui/core/FormHelperText";
 import TextField from "@material-ui/core/TextField";
 import useSettings from "../../hooks/useSettings";
@@ -487,17 +489,18 @@ export default function Options(props) {
         </Tabs>
         <Grid xs={12} sm={6} md={4} item>
           <FormControl className={classes.selectContainer}>
-            <InputLabel id="os-ao-agendar-label">
-              Criar a O.S. ao agendar
-            </InputLabel>
-            <Select
-              labelId="os-ao-agendar-label"
-              value={osAoAgendar}
-              onChange={(e) => handleChangeOsAoAgendar(e.target.value)}
-            >
-              <MenuItem value={"enabled"}>Ligado</MenuItem>
-              <MenuItem value={"disabled"}>Desligado</MenuItem>
-            </Select>
+            <FormControlLabel
+                control={
+                  <Switch
+                    color="primary"
+                    checked={osAoAgendar === "enabled"}
+                    onChange={(e) =>
+                      handleChangeOsAoAgendar(e.target.checked ? "enabled" : "disabled")
+                    }
+                  />
+                }
+                label="Criar a O.S. ao agendar"
+              />
             <FormHelperText>
               {loadingOsAoAgendar
                 ? i18n.t("settings.options.updating")
@@ -556,17 +559,18 @@ export default function Options(props) {
         </Tabs>
         <Grid xs={12} sm={6} md={4} item>
           <FormControl className={classes.selectContainer}>
-            <InputLabel id="saudacao-aceitar-label">
-              Enviar saudação ao aceitar
-            </InputLabel>
-            <Select
-              labelId="saudacao-aceitar-label"
-              value={saudacaoAceitar}
-              onChange={(e) => handleChangeSaudacaoAceitar(e.target.value)}
-            >
-              <MenuItem value={"enabled"}>Ligado</MenuItem>
-              <MenuItem value={"disabled"}>Desligado</MenuItem>
-            </Select>
+            <FormControlLabel
+                control={
+                  <Switch
+                    color="primary"
+                    checked={saudacaoAceitar === "enabled"}
+                    onChange={(e) =>
+                      handleChangeSaudacaoAceitar(e.target.checked ? "enabled" : "disabled")
+                    }
+                  />
+                }
+                label="Enviar saudação ao aceitar"
+              />
             <FormHelperText>
               {loadingSaudacaoAceitar
                 ? i18n.t("settings.options.updating")
@@ -624,19 +628,18 @@ export default function Options(props) {
         </Tabs>
         <Grid xs={12} sm={6} md={4} item>
           <FormControl className={classes.selectContainer}>
-            <InputLabel id="assignment-alert-label">
-              Avisar quem recebe o atendimento
-            </InputLabel>
-            <Select
-              labelId="assignment-alert-label"
-              value={assignmentAlert}
-              onChange={async (e) => {
-                handleChangeAssignmentAlert(e.target.value);
-              }}
-            >
-              <MenuItem value={"enabled"}>Ativado</MenuItem>
-              <MenuItem value={"disabled"}>Desativado</MenuItem>
-            </Select>
+            <FormControlLabel
+                control={
+                  <Switch
+                    color="primary"
+                    checked={assignmentAlert === "enabled"}
+                    onChange={(e) =>
+                      handleChangeAssignmentAlert(e.target.checked ? "enabled" : "disabled")
+                    }
+                  />
+                }
+                label="Avisar quem recebe o atendimento"
+              />
             <FormHelperText>
               {loadingAssignmentAlert
                 ? i18n.t("settings.options.updating")
@@ -647,17 +650,18 @@ export default function Options(props) {
 
         <Grid xs={12} sm={6} md={4} item>
           <FormControl className={classes.selectContainer}>
-            <InputLabel id="escolher-atendente-label">
-              Escolher o atendente ao aceitar
-            </InputLabel>
-            <Select
-              labelId="escolher-atendente-label"
-              value={escolherAtendente}
-              onChange={(e) => handleChangeEscolherAtendente(e.target.value)}
-            >
-              <MenuItem value={"enabled"}>Ligado</MenuItem>
-              <MenuItem value={"disabled"}>Desligado</MenuItem>
-            </Select>
+            <FormControlLabel
+                control={
+                  <Switch
+                    color="primary"
+                    checked={escolherAtendente === "enabled"}
+                    onChange={(e) =>
+                      handleChangeEscolherAtendente(e.target.checked ? "enabled" : "disabled")
+                    }
+                  />
+                }
+                label="Escolher o atendente ao aceitar"
+              />
             <FormHelperText>
               {loadingEscolherAtendente
                 ? i18n.t("settings.options.updating")
@@ -668,17 +672,18 @@ export default function Options(props) {
 
         <Grid xs={12} sm={6} md={4} item>
           <FormControl className={classes.selectContainer}>
-            <InputLabel id="assumir-ao-responder-label">
-              Responder assume o atendimento
-            </InputLabel>
-            <Select
-              labelId="assumir-ao-responder-label"
-              value={assumirAoResponder}
-              onChange={(e) => handleChangeAssumirAoResponder(e.target.value)}
-            >
-              <MenuItem value={"enabled"}>Ligado</MenuItem>
-              <MenuItem value={"disabled"}>Desligado</MenuItem>
-            </Select>
+            <FormControlLabel
+                control={
+                  <Switch
+                    color="primary"
+                    checked={assumirAoResponder === "enabled"}
+                    onChange={(e) =>
+                      handleChangeAssumirAoResponder(e.target.checked ? "enabled" : "disabled")
+                    }
+                  />
+                }
+                label="Responder assume o atendimento"
+              />
             <FormHelperText>
               {loadingAssumirAoResponder
                 ? i18n.t("settings.options.updating")
@@ -689,19 +694,18 @@ export default function Options(props) {
 
         <Grid xs={12} sm={6} md={4} item>
           <FormControl className={classes.selectContainer}>
-            <InputLabel id="support-alert-label">
-              Avisar a equipe quando um atendimento vai para o Suporte
-            </InputLabel>
-            <Select
-              labelId="support-alert-label"
-              value={supportAlert}
-              onChange={async (e) => {
-                handleChangeSupportAlert(e.target.value);
-              }}
-            >
-              <MenuItem value={"enabled"}>Ativado</MenuItem>
-              <MenuItem value={"disabled"}>Desativado</MenuItem>
-            </Select>
+            <FormControlLabel
+                control={
+                  <Switch
+                    color="primary"
+                    checked={supportAlert === "enabled"}
+                    onChange={(e) =>
+                      handleChangeSupportAlert(e.target.checked ? "enabled" : "disabled")
+                    }
+                  />
+                }
+                label="Avisar a equipe quando um atendimento vai para o Suporte"
+              />
             <FormHelperText>
               {loadingSupportAlert
                 ? i18n.t("settings.options.updating")
@@ -725,19 +729,18 @@ export default function Options(props) {
 
         <Grid xs={12} sm={6} md={4} item>
           <FormControl className={classes.selectContainer}>
-            <InputLabel id="distribuicao-label">
-              Distribuir os atendimentos novos
-            </InputLabel>
-            <Select
-              labelId="distribuicao-label"
-              value={distribuicao}
-              onChange={async (e) => {
-                handleChangeDistribuicao(e.target.value);
-              }}
-            >
-              <MenuItem value={"enabled"}>Ativado</MenuItem>
-              <MenuItem value={"disabled"}>Desativado</MenuItem>
-            </Select>
+            <FormControlLabel
+                control={
+                  <Switch
+                    color="primary"
+                    checked={distribuicao === "enabled"}
+                    onChange={(e) =>
+                      handleChangeDistribuicao(e.target.checked ? "enabled" : "disabled")
+                    }
+                  />
+                }
+                label="Distribuir os atendimentos novos"
+              />
             <FormHelperText>
               {loadingDistribuicao
                 ? i18n.t("settings.options.updating")
@@ -748,20 +751,19 @@ export default function Options(props) {
 
         <Grid xs={12} sm={6} md={4} item>
           <FormControl className={classes.selectContainer}>
-            <InputLabel id="distribuicao-pausa-label">
-              Ao distribuir, pausar o agente de IA
-            </InputLabel>
-            <Select
-              labelId="distribuicao-pausa-label"
-              value={distribuicaoPausa}
-              disabled={distribuicao !== "enabled"}
-              onChange={async (e) => {
-                handleChangeDistribuicaoPausa(e.target.value);
-              }}
-            >
-              <MenuItem value={"disabled"}>Não pausar (recomendado)</MenuItem>
-              <MenuItem value={"enabled"}>Pausar</MenuItem>
-            </Select>
+            <FormControlLabel
+                control={
+                  <Switch
+                    color="primary"
+                    checked={distribuicaoPausa === "enabled"}
+                  disabled={distribuicao !== "enabled"}
+                    onChange={(e) =>
+                      handleChangeDistribuicaoPausa(e.target.checked ? "enabled" : "disabled")
+                    }
+                  />
+                }
+                label="Ao distribuir, pausar o agente de IA"
+              />
             <FormHelperText>
               {loadingDistribuicaoPausa
                 ? i18n.t("settings.options.updating")
@@ -814,19 +816,18 @@ export default function Options(props) {
 
         <Grid xs={12} sm={6} md={4} item>
           <FormControl className={classes.selectContainer}>
-            <InputLabel id="despausar-agente-label">
-              Devolver para a fila e despausar a IA
-            </InputLabel>
-            <Select
-              labelId="despausar-agente-label"
-              value={despausarAgente}
-              onChange={async (e) => {
-                handleChangeDespausarAgente(e.target.value);
-              }}
-            >
-              <MenuItem value={"enabled"}>Ativado</MenuItem>
-              <MenuItem value={"disabled"}>Desativado</MenuItem>
-            </Select>
+            <FormControlLabel
+                control={
+                  <Switch
+                    color="primary"
+                    checked={despausarAgente === "enabled"}
+                    onChange={(e) =>
+                      handleChangeDespausarAgente(e.target.checked ? "enabled" : "disabled")
+                    }
+                  />
+                }
+                label="Devolver para a fila e despausar a IA"
+              />
             <FormHelperText>
               {loadingDespausarAgente
                 ? i18n.t("settings.options.updating")
@@ -862,24 +863,19 @@ export default function Options(props) {
 
         <Grid xs={12} sm={6} md={4} item>
           <FormControl className={classes.selectContainer}>
-            <InputLabel id="despausar-preserva-label">
-              Atendimento com vendedor atribuído
-            </InputLabel>
-            <Select
-              labelId="despausar-preserva-label"
-              value={despausarPreserva}
-              disabled={despausarAgente !== "enabled"}
-              onChange={async (e) => {
-                handleChangeDespausarPreserva(e.target.value);
-              }}
-            >
-              <MenuItem value={"disabled"}>
-                Devolver também (a IA volta a responder)
-              </MenuItem>
-              <MenuItem value={"enabled"}>
-                Manter com o vendedor (a IA continua pausada)
-              </MenuItem>
-            </Select>
+            <FormControlLabel
+                control={
+                  <Switch
+                    color="primary"
+                    checked={despausarPreserva === "enabled"}
+                  disabled={despausarAgente !== "enabled"}
+                    onChange={(e) =>
+                      handleChangeDespausarPreserva(e.target.checked ? "enabled" : "disabled")
+                    }
+                  />
+                }
+                label="Manter com o vendedor atribuído (a IA continua pausada)"
+              />
             <FormHelperText>
               {loadingDespausarPreserva
                 ? i18n.t("settings.options.updating")
@@ -890,19 +886,18 @@ export default function Options(props) {
 
         <Grid xs={12} sm={6} md={4} item>
           <FormControl className={classes.selectContainer}>
-            <InputLabel id="comando-encerrar-label">
-              Comando /encerrar devolve para a IA
-            </InputLabel>
-            <Select
-              labelId="comando-encerrar-label"
-              value={comandoEncerrar}
-              onChange={async (e) => {
-                handleChangeComandoEncerrar(e.target.value);
-              }}
-            >
-              <MenuItem value={"enabled"}>Ativado</MenuItem>
-              <MenuItem value={"disabled"}>Desativado</MenuItem>
-            </Select>
+            <FormControlLabel
+                control={
+                  <Switch
+                    color="primary"
+                    checked={comandoEncerrar === "enabled"}
+                    onChange={(e) =>
+                      handleChangeComandoEncerrar(e.target.checked ? "enabled" : "disabled")
+                    }
+                  />
+                }
+                label="Comando /encerrar devolve para a IA"
+              />
             <FormHelperText>
               {loadingComandoEncerrar
                 ? i18n.t("settings.options.updating")
