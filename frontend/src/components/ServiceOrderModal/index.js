@@ -111,6 +111,22 @@ const emptyItem = {
   unitPrice: 0,
 };
 
+/*
+ * O "Valor do serviço" é um item como os outros — mesma tabela, mesmo total,
+ * mesma linha no PDF —, só que escrito num campo próprio no topo do orçamento.
+ * Não há coluna nova: ao salvar vira o item "Serviço" (quantidade 1, tipo
+ * serviço, sem produto), e ao abrir uma O.S. o primeiro item assim sai da lista
+ * e volta para o campo. Assim o PDF, a Margem e o Caixa seguem lendo o que
+ * sempre leram.
+ */
+const DESCRICAO_DO_SERVICO = "Serviço";
+
+const ehItemDoValorDeServico = (item) =>
+  item.type === "servico" &&
+  !item.productId &&
+  String(item.description || "").trim() === DESCRICAO_DO_SERVICO &&
+  Number(item.quantity) === 1;
+
 const toNumber = (value) => {
   const parsed = parseFloat(value);
   return Number.isFinite(parsed) ? parsed : 0;
@@ -146,6 +162,7 @@ const ServiceOrderModal = ({
   const [contatoVinculado, setContatoVinculado] = useState(null);
   // Quando o envio não deu: a frase e o link público, num diálogo.
   const [resultadoDoEnvio, setResultadoDoEnvio] = useState(null);
+  const [valorServico, setValorServico] = useState("");
 
   const fetchOrder = useCallback(async () => {
     setLoading(true);
@@ -161,15 +178,22 @@ const ServiceOrderModal = ({
           : "",
       });
       setChecklist(parseChecklist(data.checklist));
-      setItems(
-        (data.items || []).map((item) => ({
-          productId: item.productId || null,
-          description: item.description,
-          type: item.type || "servico",
-          quantity: toNumber(item.quantity),
-          unitPrice: toNumber(item.unitPrice),
-        }))
-      );
+      const itensDaOs = (data.items || []).map((item) => ({
+        productId: item.productId || null,
+        description: item.description,
+        type: item.type || "servico",
+        quantity: toNumber(item.quantity),
+        unitPrice: toNumber(item.unitPrice),
+      }));
+      // O primeiro item "Serviço" volta para o campo próprio.
+      const posicao = itensDaOs.findIndex(ehItemDoValorDeServico);
+      if (posicao >= 0) {
+        setValorServico(itensDaOs[posicao].unitPrice || "");
+        itensDaOs.splice(posicao, 1);
+      } else {
+        setValorServico("");
+      }
+      setItems(itensDaOs);
       setSavedId(data.id);
       setSavedNumber(data.number);
       setSavedStatus(data.status);
@@ -209,6 +233,7 @@ const ServiceOrderModal = ({
     setOrder({ ...emptyOrder, ...(initialData || {}) });
     setChecklist({});
     setItems([]);
+    setValorServico("");
     setSavedId(null);
     setSavedNumber(null);
     setSavedStatus(null);
@@ -337,10 +362,12 @@ const ServiceOrderModal = ({
   const handleRemoveItem = (index) =>
     setItems((prev) => prev.filter((_, i) => i !== index));
 
-  const subtotal = items.reduce(
-    (acc, item) => acc + toNumber(item.quantity) * toNumber(item.unitPrice),
-    0
-  );
+  const subtotal =
+    toNumber(valorServico) +
+    items.reduce(
+      (acc, item) => acc + toNumber(item.quantity) * toNumber(item.unitPrice),
+      0
+    );
   const total = Math.max(subtotal - toNumber(order.discount), 0);
 
   const buildPayload = () => ({
@@ -361,15 +388,28 @@ const ServiceOrderModal = ({
     discount: toNumber(order.discount),
     warrantyDays: parseInt(order.warrantyDays, 10) || 0,
     deliveryForecast: order.deliveryForecast || null,
-    items: items
-      .filter((item) => item.description && item.description.trim())
-      .map((item) => ({
-        productId: item.productId || null,
-        description: item.description.trim(),
-        type: item.type || "servico",
-        quantity: toNumber(item.quantity) || 1,
-        unitPrice: toNumber(item.unitPrice),
-      })),
+    items: [
+      ...(toNumber(valorServico) > 0
+        ? [
+            {
+              productId: null,
+              description: DESCRICAO_DO_SERVICO,
+              type: "servico",
+              quantity: 1,
+              unitPrice: toNumber(valorServico),
+            },
+          ]
+        : []),
+      ...items
+        .filter((item) => item.description && item.description.trim())
+        .map((item) => ({
+          productId: item.productId || null,
+          description: item.description.trim(),
+          type: item.type || "servico",
+          quantity: toNumber(item.quantity) || 1,
+          unitPrice: toNumber(item.unitPrice),
+        })),
+    ],
   });
 
   const persist = async () => {
@@ -835,6 +875,22 @@ const ServiceOrderModal = ({
             </Grid>
 
             <Typography className={classes.sectionTitle}>Orçamento</Typography>
+
+            <Grid container spacing={1}>
+              <Grid item xs={12} sm={4}>
+                <TextField
+                  label="Valor do serviço (R$)"
+                  type="number"
+                  value={valorServico}
+                  onChange={(e) => setValorServico(e.target.value)}
+                  inputProps={{ min: 0, step: "0.01" }}
+                  variant="outlined"
+                  margin="dense"
+                  fullWidth
+                  helperText="Mão de obra. Peças e outros itens entram abaixo."
+                />
+              </Grid>
+            </Grid>
 
             {items.map((item, index) => (
               // eslint-disable-next-line react/no-array-index-key
