@@ -766,6 +766,11 @@ const messages = {
 				filters: {
 					user: "Filter by agent",
 					connection: "Filter by connection",
+					window: "Filter by window",
+					windowAll: "Window: all",
+					windowOpen: "Window open",
+					windowClosing: "Closing soon (under 6h)",
+					windowClosed: "Window closed",
 					tags: "Filter by tags",
 				},
 				notification: {

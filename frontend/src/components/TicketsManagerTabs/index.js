@@ -30,6 +30,7 @@ import { Can, check } from "../Can";
 import { Button } from "@material-ui/core";
 import { TagsFilter } from "../TagsFilter";
 import { UsersFilter } from "../UsersFilter";
+import { JanelaFilter } from "../JanelaFilter";
 import { ConnectionsFilter } from "../ConnectionsFilter";
 import { WhatsAppsContext } from "../../context/WhatsApp/WhatsAppsContext";
 import { escolhaDeAtendenteLigada } from "../../hooks/useEscolhaDeAtendente";
@@ -318,6 +319,8 @@ const TicketsManagerTabs = () => {
   const [selectedTags, setSelectedTags] = useState([]);
   const [selectedUsers, setSelectedUsers] = useState([]);
   const [selectedWhatsapps, setSelectedWhatsapps] = useState([]);
+  // "aberta" | "acabando" | "fechada" | undefined: estado da janela de 24h.
+  const [janela, setJanela] = useState(undefined);
   useEffect(() => {
     if (user.profile.toUpperCase() === "ADMIN") {
       setShowAllTickets(true);
@@ -621,6 +624,9 @@ const TicketsManagerTabs = () => {
             <UsersFilter onFiltered={handleSelectedUsers} />
           </div>
         )}
+        <div className={classes.filtro}>
+          <JanelaFilter value={janela} onChange={setJanela} />
+        </div>
         {temMaisDeUmaConexao && (
           <div className={classes.filtro}>
             <ConnectionsFilter onFiltered={handleSelectedWhatsapps} />
@@ -698,6 +704,7 @@ const TicketsManagerTabs = () => {
             users={selectedUsers}
             whatsapps={selectedWhatsapps}
             comOs={comOs}
+            janela={janela}
             updateCount={(val) => setOpenCount(val)}
             style={applyPanelStyle("open")}
           />
@@ -712,6 +719,7 @@ const TicketsManagerTabs = () => {
             users={selectedUsers}
             whatsapps={selectedWhatsapps}
             comOs={comOs}
+            janela={janela}
             updateCount={(val) => setPendingCount(val)}
             style={applyPanelStyle("pending")}
           />
@@ -729,6 +737,7 @@ const TicketsManagerTabs = () => {
               users={selectedUsers}
               whatsapps={selectedWhatsapps}
               comOs={comOs}
+              janela={janela}
               updateCount={(val) => setSupportCount(val)}
               style={applyPanelStyle("support")}
             />
@@ -744,6 +753,7 @@ const TicketsManagerTabs = () => {
           users={selectedUsers}
           whatsapps={selectedWhatsapps}
           comOs={comOs}
+          janela={janela}
           selectedQueueIds={selectedQueueIds}
         />
       </TabPanel>
@@ -756,6 +766,7 @@ const TicketsManagerTabs = () => {
           users={selectedUsers}
           whatsapps={selectedWhatsapps}
           comOs={comOs}
+          janela={janela}
           selectedQueueIds={selectedQueueIds}
         />
       </TabPanel>
@@ -778,6 +789,7 @@ const TicketsManagerTabs = () => {
           users={selectedUsers}
           whatsapps={selectedWhatsapps}
           comOs={comOs}
+          janela={janela}
           selectedQueueIds={selectedQueueIds}
         />
       </TabPanel>

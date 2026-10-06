@@ -260,6 +260,7 @@ const TicketsListCustom = (props) => {
     isGroup,
     onlyUnread,
     comOs,
+    janela,
   } = props;
   const classes = useStyles();
   const [pageNumber, setPageNumber] = useState(1);
@@ -303,6 +304,7 @@ const TicketsListCustom = (props) => {
     selectedQueueIds,
     isGroup,
     comOs,
+    janela,
   ]);
 
   const { tickets, count, hasMore, loading } = useTickets({
@@ -318,6 +320,7 @@ const TicketsListCustom = (props) => {
     queueIds: JSON.stringify(selectedQueueIds),
     isGroup,
     comOs,
+    janela,
     recarga,
   });
 
@@ -446,8 +449,14 @@ const TicketsListCustom = (props) => {
      * por empresa.
      */
     const filtrandoPorOs = comOs === "true";
+    const filtrandoPorJanela = !!janela;
     const despachar = (type, ticket) => {
       const jaMontado = listaRef.current.some((t) => t.id === ticket.id);
+      // Com filtro de janela, só o que já está montado é atualizado: o ticket
+      // que chega pelo socket não traz a última mensagem do cliente, então não
+      // há como saber se ele pertence ao recorte. O novo entra no próximo
+      // carregamento — e o estado da janela muda com o relógio de qualquer jeito.
+      if (filtrandoPorJanela && !jaMontado) return;
       if (!filtrandoPorOs || jaMontado) {
         dispatch({ type, payload: ticket });
         return;

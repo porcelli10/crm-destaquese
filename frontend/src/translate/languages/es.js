@@ -771,6 +771,11 @@ const messages = {
         filters: {
           user: "Filtrar por agente",
           connection: "Filtrar por conexión",
+          window: "Filtrar por ventana",
+          windowAll: "Ventana: todas",
+          windowOpen: "Ventana abierta",
+          windowClosing: "Por cerrar (menos de 6h)",
+          windowClosed: "Ventana cerrada",
           tags: "Filtrar por etiquetas",
         },
         notification: {

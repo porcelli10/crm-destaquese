@@ -780,6 +780,11 @@ const messages = {
         filters: {
           user: "Filtrar por atendente",
           connection: "Filtrar por conexão",
+          window: "Filtrar por janela",
+          windowAll: "Janela: todas",
+          windowOpen: "Janela aberta",
+          windowClosing: "Acabando (menos de 6h)",
+          windowClosed: "Janela fechada",
           tags: "Filtrar por etiqueta",
         },
         notification: {

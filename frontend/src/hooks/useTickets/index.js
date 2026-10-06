@@ -19,6 +19,7 @@ const useTickets = ({
   withUnreadMessages,
   isGroup,
   comOs,
+  janela,
   // Muda quando a lista precisa ser buscada de novo sem que nenhum filtro
   // tenha mudado — hoje, quando o socket volta de uma queda.
   recarga,
@@ -59,6 +60,7 @@ const useTickets = ({
               withUnreadMessages,
               isGroup,
               comOs,
+              janela,
             },
           });
           if (!ativo) return;
@@ -94,6 +96,7 @@ const useTickets = ({
     withUnreadMessages,
     isGroup,
     comOs,
+    janela,
     recarga,
   ]);
 

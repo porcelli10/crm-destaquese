@@ -11,6 +11,7 @@ import Tag from "../../models/Tag";
 import TicketTag from "../../models/TicketTag";
 import Whatsapp from "../../models/Whatsapp";
 import { canalTemJanela } from "../../helpers/janelaDeConversa";
+import { condicaoDeJanela } from "../../helpers/filtroDeJanela";
 import { recorteDoAtendente } from "../../helpers/recorteDoAtendente";
 import IdsDaBuscaDeAtendimentos from "./IdsDaBuscaDeAtendimentos";
 import OsEmAndamentoPorContatoService from "../ServiceOrderServices/OsEmAndamentoPorContatoService";
@@ -36,6 +37,8 @@ interface Request {
   isGroup?: string;
   /** "true": só atendimentos cujo contato tem O.S. em andamento. */
   comOs?: string;
+  /** "aberta" | "acabando" | "fechada": estado da janela de 24h (só canal oficial). */
+  janela?: string;
 }
 
 interface Response {
@@ -61,7 +64,8 @@ const ListTicketsService = async ({
   withUnreadMessages,
   companyId,
   isGroup,
-  comOs
+  comOs,
+  janela
 }: Request): Promise<Response> => {
   /*
    * O recorte BASE da tela: "os meus OU os pendentes". Ele é o que um
@@ -373,6 +377,19 @@ const ListTicketsService = async ({
           )} AND "contactId" IS NOT NULL AND "status" NOT IN (${encerrados}))`
         )
       ]
+    };
+  }
+
+  /*
+   * Filtro "Janela": aberta · acabando · fechada. A régua e o porquê estão em
+   * `helpers/filtroDeJanela`. `Op.and`, como os outros filtros da faixa, para
+   * RESTRINGIR o recorte base em vez de substituí-lo.
+   */
+  const sqlDaJanela = condicaoDeJanela(janela, companyId);
+  if (sqlDaJanela) {
+    whereCondition = {
+      ...whereCondition,
+      [Op.and]: [...((whereCondition as any)[Op.and] || []), literal(sqlDaJanela)]
     };
   }
 
