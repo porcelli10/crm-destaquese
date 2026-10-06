@@ -163,6 +163,15 @@ export default function Options(props) {
     useState(false);
 
   /*
+   * Quem responde pelo painel assume o atendimento (FixIA -> Equipe). Nasce
+   * desligado: onde o dono responde pelo celular, o eco da Coexistência conta
+   * como resposta de pessoa e isto moveria a operação toda de uma vez.
+   */
+  const [assumirAoResponder, setAssumirAoResponder] = useState("disabled");
+  const [loadingAssumirAoResponder, setLoadingAssumirAoResponder] =
+    useState(false);
+
+  /*
    * Rateio dos atendimentos novos. Os três nascem no lado conservador, e o do
    * meio é o caro: atribuir despacha `ticket.accepted`/`ticket.assigned`, que
    * mandam o agente de IA PAUSAR naquele contato. Em 14 das 16 empresas com
@@ -192,6 +201,11 @@ export default function Options(props) {
       );
       if (escolher) {
         setEscolherAtendente(escolher.value);
+      }
+
+      const assumir = settings.find((s) => s.key === "assumirAoResponder");
+      if (assumir) {
+        setAssumirAoResponder(assumir.value);
       }
 
       const supportAlert = settings.find((s) => s.key === "supportAlert");
@@ -293,6 +307,14 @@ export default function Options(props) {
     esquecerEscolhaDeAtendente();
     toast.success(i18n.t("settings.options.toasts.success"));
     setLoadingEscolherAtendente(false);
+  }
+
+  async function handleChangeAssumirAoResponder(value) {
+    setAssumirAoResponder(value);
+    setLoadingAssumirAoResponder(true);
+    await update({ key: "assumirAoResponder", value });
+    toast.success(i18n.t("settings.options.toasts.success"));
+    setLoadingAssumirAoResponder(false);
   }
 
   async function handleChangeSupportAlert(value) {
@@ -640,6 +662,27 @@ export default function Options(props) {
               {loadingEscolherAtendente
                 ? i18n.t("settings.options.updating")
                 : "Para a loja com um computador só. Ao clicar em Aceitar, abre a lista de usuários para escolher quem vai atender; o atendimento fica no nome dessa pessoa e as respostas daquela conversa saem assinadas por ela. Ligado, a aba Equipe passa a mostrar os atendimentos de todos — o computador do balcão responde por qualquer pessoa."}
+            </FormHelperText>
+          </FormControl>
+        </Grid>
+
+        <Grid xs={12} sm={6} md={4} item>
+          <FormControl className={classes.selectContainer}>
+            <InputLabel id="assumir-ao-responder-label">
+              Responder assume o atendimento
+            </InputLabel>
+            <Select
+              labelId="assumir-ao-responder-label"
+              value={assumirAoResponder}
+              onChange={(e) => handleChangeAssumirAoResponder(e.target.value)}
+            >
+              <MenuItem value={"enabled"}>Ligado</MenuItem>
+              <MenuItem value={"disabled"}>Desligado</MenuItem>
+            </Select>
+            <FormHelperText>
+              {loadingAssumirAoResponder
+                ? i18n.t("settings.options.updating")
+                : "Quem responde um atendimento da FixIA pelo painel passa a ser o atendente dele: o atendimento vai para a aba Equipe e o agente de IA é pausado naquele contato. Resposta pelo celular não é afetada. Não use onde o dono responde pelo aparelho e quase nada passa pelo painel."}
             </FormHelperText>
           </FormControl>
         </Grid>
