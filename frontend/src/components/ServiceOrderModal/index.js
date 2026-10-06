@@ -279,6 +279,23 @@ const ServiceOrderModal = ({
     }));
   };
 
+  /*
+   * Escolher a sugestão do campo NOME: aqui a pessoa já está digitando o nome do
+   * cliente, então ao escolher o contato o nome vira o do cadastro (era o
+   * "digitado pela metade" que ela quis completar) e o telefone vem junto. É o
+   * contrário do `vincularContato`, que preserva um nome já escrito — lá o
+   * contato é escolhido DEPOIS de o nome estar pronto.
+   */
+  const escolherClienteNoNome = (contato) => {
+    setContatoVinculado(contato);
+    setOrder((prev) => ({
+      ...prev,
+      contactId: contato.id,
+      customerName: contato.name || prev.customerName,
+      customerPhone: contato.number || prev.customerPhone,
+    }));
+  };
+
   const desvincularContato = () => {
     setContatoVinculado(null);
     setBuscaDeContato("");
@@ -628,7 +645,63 @@ const ServiceOrderModal = ({
                 )}
               </Grid>
               <Grid item xs={12} sm={6}>
-                {field("Nome *", "customerName")}
+                {/*
+                  O nome é a busca: conforme se digita (3 letras), o CRM sugere
+                  os contatos que batem e, escolhendo um, o telefone entra
+                  sozinho e a O.S. fica amarrada ao contato. `freeSolo` porque
+                  cliente novo é o caso comum no balcão — digitar um nome que
+                  ninguém tem continua valendo, sem vínculo, como sempre.
+                */}
+                <Autocomplete
+                  freeSolo
+                  fullWidth
+                  options={contatos}
+                  loading={buscandoContatos}
+                  filterOptions={(x) => x}
+                  inputValue={order.customerName || ""}
+                  getOptionLabel={(c) =>
+                    typeof c === "string" ? c : c.name || c.number || ""
+                  }
+                  renderOption={(opcao) => (
+                    <Typography component="span" style={{ fontSize: 14 }}>
+                      {opcao.name} — {opcao.number}
+                    </Typography>
+                  )}
+                  onInputChange={(e, valor, motivo) => {
+                    if (motivo !== "input") return;
+                    setOrder((prev) => ({ ...prev, customerName: valor }));
+                    setBuscaDeContato(valor);
+                  }}
+                  onChange={(e, valor) => {
+                    if (valor && typeof valor === "object") {
+                      escolherClienteNoNome(valor);
+                    }
+                  }}
+                  renderInput={(params) => (
+                    <TextField
+                      {...params}
+                      label="Nome *"
+                      variant="outlined"
+                      margin="dense"
+                      helperText={
+                        contatoVinculado
+                          ? "Cliente do CRM vinculado."
+                          : "Digite 3 letras para buscar entre os clientes do CRM."
+                      }
+                      InputProps={{
+                        ...params.InputProps,
+                        endAdornment: (
+                          <>
+                            {buscandoContatos ? (
+                              <CircularProgress color="inherit" size={20} />
+                            ) : null}
+                            {params.InputProps.endAdornment}
+                          </>
+                        ),
+                      }}
+                    />
+                  )}
+                />
               </Grid>
               <Grid item xs={12} sm={6}>
                 {field("Telefone", "customerPhone", {
