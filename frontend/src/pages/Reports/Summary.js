@@ -217,6 +217,34 @@ const esperaLonga = (horas) => {
   }
   return formatDuration(h * 60);
 };
+/**
+ * Régua por EVENTO (07/10/2026): "101 agendaram de 431 com conversa · FixIA 95 · equipe 6 · +2,1 p.p. vs. período
+ * anterior · iniciados no período: 65 de 339 (19,2%)". A régua antiga (cohort) fica como referência no fim.
+ */
+const dicaDeAgendamentoAtiva = (data, total) => {
+  const sip = data.scheduledInPeriod;
+  if (!sip) return dicaDeAgendamento(data, total);
+  const partes = [
+    `${sip.total} agendaram de ${data.withActivity ?? "—"} com conversa`,
+    `FixIA ${sip.byAgent} · equipe ${sip.byTeam}`,
+  ];
+  const variacao = data.scheduledRateActiveChange;
+  if (variacao !== null && variacao !== undefined) {
+    partes.push(`${variacao > 0 ? "+" : ""}${variacao.toString().replace(".", ",")} p.p. vs. período anterior`);
+  } else if (data.previous && data.previous.reliable === false) {
+    partes.push("período anterior sem coleta completa — sem comparação");
+  }
+  if (data.scheduledRate !== null && data.scheduledRate !== undefined) {
+    partes.push(`iniciados no período: ${data.scheduled ?? 0} de ${total} (${String(data.scheduledRate).replace(".", ",")}%)`);
+  }
+  return partes.join(" · ");
+};
+const dicaDeFechamentoGeral = (co) => {
+  if (!co) return "escolha um período";
+  if (!co.closed) return "nenhum atendimento finalizado no período";
+  const semMotivo = co.closed - co.withReason;
+  return `ganho ${co.won} · perda ${co.lost}${co.neutral ? ` · neutro ${co.neutral}` : ""}${semMotivo ? ` · sem motivo ${semMotivo}` : ""} — de ${co.closed} finalizados no período`;
+};
 const dicaDeAgendamento = (data, total) => {
   const partes = [`${data.scheduled ?? 0} de ${total}`];
 
@@ -322,6 +350,8 @@ const Summary = ({ summary }) => {
   const msgs = data.messagesByOrigin || {};
   const canais = data.answerChannel || {};
   const vendas = data.sales || {};
+  // Sem valor lançado em card nenhum, os 4 cartões de venda só mostram zero e R$ 0 — escondidos (07/10).
+  const temVendas = (vendas.count || 0) > 0 || (vendas.valueOutsideClosing || 0) > 0;
 
   return (
     <Grid container spacing={2} style={{ marginBottom: 16 }}>
@@ -353,22 +383,24 @@ const Summary = ({ summary }) => {
         hint={dicaDeMovimento(data, total)}
         icon={<QuestionAnswerOutlinedIcon />}
       />
+      {/* FixIA × equipe num cartão só (07/10): "Só a IA atendeu" e "Com a FixIA"
+          (que era pendentes × abertos) diziam números diferentes para a mesma
+          pergunta. */}
       <Card
         md={3}
-        label="Só a IA atendeu"
+        label="Só a FixIA atendeu"
         value={data.aiHandled ?? 0}
-        hint={share(data.aiHandled || 0, total)}
+        hint={`${share(data.aiHandled || 0, total)} · ${data.humanHandled ?? 0} passaram por atendente${data.scheduledInPeriod ? ` · agendaram só com a FixIA: ${data.scheduledInPeriod.aiOnly}` : ""}`}
         icon={<MemoryOutlinedIcon />}
       />
       <Card
         md={3}
         label="Taxa de agendamento"
-        value={
-          data.scheduledRate === null || data.scheduledRate === undefined
-            ? "—"
-            : `${String(data.scheduledRate).replace(".", ",")}%`
-        }
-        hint={dicaDeAgendamento(data, total)}
+        value={(() => {
+          const r = data.scheduledRateActive ?? data.scheduledRate;
+          return r === null || r === undefined ? "—" : `${String(r).replace(".", ",")}%`;
+        })()}
+        hint={dicaDeAgendamentoAtiva(data, total)}
         icon={<EventAvailableOutlinedIcon />}
       />
       <Card
@@ -475,11 +507,19 @@ const Summary = ({ summary }) => {
 
       <Card
         md={3}
-        label="Com a FixIA"
+        label="Taxa de fechamento"
+        value={formatarTaxa(data.closeOutcome ? data.closeOutcome.rate : null)}
+        hint={dicaDeFechamentoGeral(data.closeOutcome)}
+        icon={<SwapVertOutlinedIcon />}
+      />
+      <Card
+        md={3}
+        label="Fila agora"
         value={data.pending ?? 0}
-        hint={`${data.open ?? 0} com a equipe`}
+        hint={`aguardando a FixIA/fila · ${data.open ?? 0} em atendimento com a equipe`}
         icon={<HourglassEmptyOutlined />}
       />
+      {temVendas && (<>
       {/*
         Vendas: valor lançado no card que está na coluna de fechamento do funil
         — a MESMA régua que manda a conversão para a Meta. As quatro contas são
@@ -533,6 +573,7 @@ const Summary = ({ summary }) => {
         hint={dicaDeComissao(vendas)}
         icon={<PaymentsOutlinedIcon />}
       />
+      </>)}
       <Card
         md={3}
         label="Tempo até a 1ª resposta"

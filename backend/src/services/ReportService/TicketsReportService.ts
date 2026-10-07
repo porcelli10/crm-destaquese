@@ -66,6 +66,13 @@ import {
 import periodoAnterior from "../../helpers/periodoAnterior";
 import { resumirVendas, vendasCte, vendasSelect } from "./vendas";
 import {
+  agendamentoNoPeriodoSelect,
+  fechamentoNoPeriodoSelect,
+  resumirAgendamentoNoPeriodo,
+  resumirFechamentoNoPeriodo,
+  taxaPorAtividade
+} from "./agendamentoNoPeriodo";
+import {
   messageTimesCtes,
   messageTimesSelect,
   parseMessageTimes,
@@ -468,6 +475,10 @@ const aggregate = async (params: TicketsReportRequest) => {
       ${vendasSelect()},
       -- Atendimentos com conversa no período, contra os que começaram nele.
       ${movimentoSelect(params, whereSemData)},
+      -- Régua por EVENTO (07/10/2026): agendaram no período (campo criado ou
+      -- entrou na coluna) ÷ conversaram no período; e o fechamento geral.
+      ${agendamentoNoPeriodoSelect(Number(params.companyId), whereSemData, isDate(params.dateFrom) ? params.dateFrom : undefined, isDate(params.dateTo) ? params.dateTo : undefined)},
+      ${fechamentoNoPeriodoSelect(Number(params.companyId), whereSemData, isDate(params.dateFrom) ? params.dateFrom : undefined, isDate(params.dateTo) ? params.dateTo : undefined)},
       (SELECT count(*) FROM filtered WHERE "status" = 'open') AS "open",
       (SELECT count(*) FROM filtered WHERE "status" = 'pending') AS "pending",
       (SELECT count(*) FROM filtered WHERE "status" = 'closed') AS "closed",
@@ -693,6 +704,16 @@ ${fechamentoSelect(Number(params.companyId))};
       // cobertura do gráfico de motivos: antes disto o valor é zero por
       // ausência de coleta, não por ausência de agendamento.
       scheduledSince: INICIO_DA_METRICA,
+      // Régua por evento: { total, byAgent (campo), byTeam (só coluna), aiOnly }.
+      scheduledInPeriod: resumirAgendamentoNoPeriodo(row?.scheduledInPeriod),
+      // Agendaram no período ÷ conversaram no período (withActivity).
+      scheduledRateActive: taxaPorAtividade(
+        resumirAgendamentoNoPeriodo(row?.scheduledInPeriod),
+        row?.withActivity === null || row?.withActivity === undefined ? null : toNumber(row?.withActivity?.total)
+      ),
+      scheduledRateActiveChange: null as number | null,
+      // Finalizados no período por resultado do motivo + taxa de fechamento geral.
+      closeOutcome: resumirFechamentoNoPeriodo(row?.closeOutcome),
       // A cobertura do relatório por produto e marca: quantos dos agendados
       // têm cada campo. Sem ela a maior linha se lê como "o que mais agenda",
       // quando pode ser só o pedaço que o agente conseguiu extrair.
@@ -719,6 +740,9 @@ ${fechamentoSelect(Number(params.companyId))};
         scheduled: number;
         rate: number | null;
         reliable: boolean;
+        withActivity: number | null;
+        scheduledInPeriod: number | null;
+        activeRate: number | null;
       } | null,
       /** Variação da taxa em PONTOS percentuais contra o período anterior. */
       scheduledRateChange: null as number | null,
@@ -814,6 +838,10 @@ const compararComPeriodoAnterior = async (
   rate: number | null;
   /** false = o período anterior é anterior ao início da coleta. */
   reliable: boolean;
+  /** régua por evento no período anterior (07/10/2026) */
+  withActivity: number | null;
+  scheduledInPeriod: number | null;
+  activeRate: number | null;
 } | null> => {
   if (!isDate(params.dateFrom) || !isDate(params.dateTo)) return null;
 
@@ -822,6 +850,8 @@ const compararComPeriodoAnterior = async (
     params.dateTo as string
   );
   const where = buildWhere({ ...params, dateFrom: de, dateTo: ate });
+  const whereSemData = buildWhere({ ...params, dateFrom: undefined, dateTo: undefined });
+  const prev = { ...params, dateFrom: de, dateTo: ate };
 
   // Mesma CTE do cartão, e não a expressão correlacionada.
   //
@@ -836,12 +866,16 @@ const compararComPeriodoAnterior = async (
      ),
      ${agendamentoCte("filtered")}
      SELECT (SELECT count(*) FROM filtered) AS total,
-            (SELECT count(*) FROM agend WHERE "agendou") AS agendaram`,
+            (SELECT count(*) FROM agend WHERE "agendou") AS agendaram,
+            ${movimentoSelect(prev, whereSemData)},
+            ${agendamentoNoPeriodoSelect(Number(params.companyId), whereSemData, de, ate)}`,
     { type: QueryTypes.SELECT, plain: true }
   );
 
   const tickets = toNumber(row?.total);
   const scheduled = toNumber(row?.agendaram);
+  const withActivity = row?.withActivity === null || row?.withActivity === undefined ? null : toNumber(row?.withActivity?.total);
+  const noPeriodo = resumirAgendamentoNoPeriodo(row?.scheduledInPeriod);
 
   return {
     from: de,
@@ -849,7 +883,10 @@ const compararComPeriodoAnterior = async (
     tickets,
     scheduled,
     rate: taxaDeAgendamento(scheduled, tickets),
-    reliable: comparacaoEhConfiavel(de)
+    reliable: comparacaoEhConfiavel(de),
+    withActivity,
+    scheduledInPeriod: noPeriodo ? noPeriodo.total : null,
+    activeRate: taxaPorAtividade(noPeriodo, withActivity)
   };
 };
 
@@ -898,6 +935,10 @@ export const resumoDoRelatorio = async (params: TicketsReportRequest) => {
   summary.scheduledRateChange =
     previous && previous.reliable
       ? variacaoEmPontos(summary.scheduledRate, previous.rate)
+      : null;
+  summary.scheduledRateActiveChange =
+    previous && previous.reliable && previous.activeRate !== null
+      ? variacaoEmPontos(summary.scheduledRateActive, previous.activeRate)
       : null;
 
   return { summary, charts };
