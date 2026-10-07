@@ -16325,3 +16325,27 @@ A localização do card é uma só (`LocalizarCardViaApiService`): `ticketId`,
 senão `number` com tolerância ao 9º dígito, atendimento aberto/pendente mais
 recente, senão o mais recente; nunca cria contato. 9 testes em
 `TicketServices/__tests__/ApiKanbanLeitura.spec.ts`.
+
+---
+
+## Relatório: taxa de agendamento por EVENTO e fechamento geral (2026-10-07)
+
+Validação do Fábio contra os logs do agente (23/09→07/10) mostrou que o cartão "Taxa de agendamento" usava
+**cohort** (tickets criados no período que em algum momento agendaram ÷ tickets criados): na INFOLAN dava 65, com 101
+agendamentos no mesmo intervalo nos logs. Entrou a régua por **evento** (`services/ReportService/agendamentoNoPeriodo.ts`):
+
+- `summary.scheduledInPeriod = { total, byAgent, byTeam, aiOnly }` — campo "Data de agendamento" **criado** no período
+  (quem escreve é o agente → "FixIA") OU card que **entrou** na coluna "Agendado" no período (`TicketEvents`
+  column_changed → "equipe"), sobre o recorte SEM datas (mesma convenção do `movimentoSelect`). Sem período = `null`.
+- `summary.scheduledRateActive` = ÷ `withActivity` ("com conversa no período"); `scheduledRateActiveChange` em p.p.
+  contra o período anterior, calculado na mesma régua dentro de `compararComPeriodoAnterior` (`previous.activeRate`).
+- `summary.closeOutcome = { closed, withReason, won, lost, neutral, rate }` — finalizados no período (evento `closed`)
+  por resultado do motivo; `rate` = ganho ÷ (ganho + perda). A taxa que existia (`originOutcomeTotal`) só cobria leads
+  com origem de campanha.
+- `scheduled`/`scheduledRate` (cohort) continuam, como referência no rodapé do cartão.
+- Tela (`pages/Reports/Summary.js`): "Só a FixIA atendeu" absorveu "Com a FixIA" (que era `pending` × `open`, agora
+  "Fila agora"); cartão "Taxa de fechamento"; os 4 cartões de venda só aparecem com valor lançado (`temVendas`).
+
+Medido na INFOLAN (empresa 60): 108 agendaram no período (103 pela FixIA) em 41 ms. 5 testes em
+`__tests__/agendamentoNoPeriodo.spec.ts`. Pendente (leva 2): tabela por origem com agendamento, comparativo em todos os
+cartões, não compareceu, vácuo, automações, "como calculamos" por cartão.
