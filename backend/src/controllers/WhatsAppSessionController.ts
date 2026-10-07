@@ -1,6 +1,7 @@
 import { Request, Response } from "express";
 import AppError from "../errors/AppError";
 import { getWbot } from "../libs/wbot";
+import { getIO } from "../libs/socket";
 import DesconectarInstagramService from "../services/InstagramServices/DesconectarInstagramService";
 import DesconectarMessengerService from "../services/MessengerServices/DesconectarMessengerService";
 import { desconectarTelegram, registrarOuFalhar } from "../services/TelegramServices/TelegramConnectService";
@@ -89,6 +90,21 @@ const remove = async (req: Request, res: Response): Promise<Response> => {
   // Telegram: tira o webhook e apaga o token.
   if (whatsapp.channel === "telegram") {
     await desconectarTelegram(whatsapp);
+    return res.status(200).json({ message: "Session disconnected." });
+  }
+
+  // API oficial, Hub e iaSolution não têm sessão Baileys: o "conectado" é só o
+  // status (o StartWhatsAppSession o marca CONNECTED direto). Sem este ramo a
+  // rota respondia 200 e nada mudava. DISCONNECTED faz os envios pararem, e
+  // "Tentar novamente" volta a CONNECTED. O token da conexão é mantido.
+  if (["official", "hub", "iasolution"].includes(whatsapp.channel)) {
+    await whatsapp.update({ status: "DISCONNECTED", qrcode: "" });
+    getIO()
+      .to(`company-${whatsapp.companyId}-mainchannel`)
+      .emit(`company-${whatsapp.companyId}-whatsappSession`, {
+        action: "update",
+        session: whatsapp
+      });
     return res.status(200).json({ message: "Session disconnected." });
   }
 

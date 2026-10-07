@@ -1,4 +1,5 @@
 import axios from "axios";
+import marcarInstagramDesconectadoSeTokenInvalido from "./MarcarInstagramDesconectadoService";
 import { randomBytes } from "crypto";
 import { sign, verify } from "jsonwebtoken";
 import { Op } from "sequelize";
@@ -643,6 +644,7 @@ export const RenovarTokensInstagramService = async (): Promise<void> => {
           meta ? `#${meta.code} ${meta.message}` : err?.message || String(err)
         }. A conexão precisará ser reconectada na tela.`
       );
+      await marcarInstagramDesconectadoSeTokenInvalido(whatsapp, err);
     }
   }
 };

@@ -8,6 +8,7 @@ import formatBody from "../../helpers/Mustache";
 import CreateMessageService from "../MessageServices/CreateMessageService";
 import DispatchOfficialIntegration from "../WABAServices/DispatchOfficialIntegration";
 import { motivoDaFalhaNoEnvio } from "../../helpers/motivoDaFalhaNoEnvio";
+import marcarInstagramDesconectadoSeTokenInvalido from "./MarcarInstagramDesconectadoService";
 import { corpoDaMidia } from "../../helpers/notaDeVoz";
 import {
   sendInstagramAttachment,
@@ -137,6 +138,7 @@ const SendMediaMessageInstagram = async ({
   } catch (err: any) {
     Sentry.captureException(err);
     logDeFalhaNoEnvio("SendMediaMessageInstagram", ticket, err);
+    await marcarInstagramDesconectadoSeTokenInvalido(whatsapp, err);
     throw new AppError(motivoDaFalhaNoEnvio(err, "instagram"));
   }
 };
