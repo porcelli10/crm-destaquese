@@ -17,6 +17,7 @@ import PersonAddOutlinedIcon from "@material-ui/icons/PersonAddOutlined";
 import HeadsetMicOutlinedIcon from "@material-ui/icons/HeadsetMicOutlined";
 import ViewColumnOutlinedIcon from "@material-ui/icons/ViewColumnOutlined";
 import AssignmentTurnedInOutlinedIcon from "@material-ui/icons/AssignmentTurnedInOutlined";
+import LinkOffOutlinedIcon from "@material-ui/icons/LinkOffOutlined";
 
 import { prazoCurto } from "../../helpers/tarefas";
 
@@ -68,6 +69,10 @@ const TEMPO_NA_TELA = 12000;
  * acontecimento.
  */
 const tituloDoAviso = (aviso) => {
+  if (aviso?.tipo === "conexao") {
+    return `Conexão desconectada: ${aviso.connectionName || "Instagram"}`;
+  }
+
   if (aviso?.tipo === "suporte") return "Atendimento aguardando no Suporte";
 
   // A tarefa: o título é o que a pessoa escreveu ("Ligar para a Maria"), e
@@ -99,7 +104,17 @@ const tituloDoAviso = (aviso) => {
   return "Atendimento atribuído a você";
 };
 
+/** Chave estável de um aviso: cada tipo se identifica por coisa diferente. */
+const chaveDoAviso = (aviso) => {
+  if (aviso.tipo === "conexao") return `conexao-${aviso.whatsappId}`;
+  if (aviso.tipo === "tarefa") return `tarefa-${aviso.taskId}`;
+  return `${aviso.tipo}-${aviso.ticketId}`;
+};
+
 const IconeDoAviso = ({ tipo, className }) => {
+  if (tipo === "conexao") {
+    return <LinkOffOutlinedIcon className={className} fontSize="small" />;
+  }
   if (tipo === "tarefa") {
     return (
       <AssignmentTurnedInOutlinedIcon className={className} fontSize="small" />
@@ -233,7 +248,9 @@ const TicketAssignedAlert = ({ volume }) => {
     const enfileirar = (tipo) => (data) => {
       // A tarefa pode ser solta (sem atendimento); os outros três avisos são
       // sempre de um ticket.
-      if (tipo !== "tarefa" && !data?.ticketId) return;
+      if (tipo === "conexao") {
+        if (!data?.whatsappId) return;
+      } else if (tipo !== "tarefa" && !data?.ticketId) return;
       if (tipo === "tarefa" && !data?.taskId) return;
 
       /*
@@ -252,7 +269,7 @@ const TicketAssignedAlert = ({ volume }) => {
       const aviso = { ...data, tipo };
       const mesmoAviso = (a) =>
         a.tipo === tipo &&
-        (tipo === "tarefa" ? a.taskId === data.taskId : a.ticketId === data.ticketId);
+        chaveDoAviso(a) === chaveDoAviso(aviso);
       setFila((anterior) =>
         anterior.some(mesmoAviso) ? anterior : [...anterior, aviso]
       );
@@ -277,13 +294,17 @@ const TicketAssignedAlert = ({ volume }) => {
         // e sombrea-lo aqui escondia justamente o que o titulo precisa ler.
         const notificacao = new Notification(tituloDoAviso(aviso), {
           body:
-            tipo === "tarefa"
+            tipo === "conexao"
+              ? data.motivo || "Reconecte em Conexões."
+              : tipo === "tarefa"
               ? [prazoCurto(data.dueAt), data.contactName]
                   .filter(Boolean)
                   .join(" · ") || "Tarefa"
               : data.contactName || "Novo atendimento",
           tag:
-            tipo === "tarefa"
+            tipo === "conexao"
+              ? `conexao-${data.whatsappId}`
+              : tipo === "tarefa"
               ? `task-${data.taskId}`
               : `ticket-${tipo}-${data.ticketId}`,
           renotify: true,
@@ -291,6 +312,7 @@ const TicketAssignedAlert = ({ volume }) => {
         notificacao.onclick = () => {
           window.focus();
           if (data.uuid) history.push(`/tickets/${data.uuid}`);
+          else if (tipo === "conexao") history.push("/connections");
           else if (tipo === "tarefa") history.push("/todolist");
           notificacao.close();
         };
@@ -301,17 +323,20 @@ const TicketAssignedAlert = ({ volume }) => {
     const aoSuporte = enfileirar("suporte");
     const aoAvisar = enfileirar("coluna");
     const aoVencerTarefa = enfileirar("tarefa");
+    const aoCairConexao = enfileirar("conexao");
 
     socket.on(`company-${companyId}-ticketAssigned`, aoAtribuir);
     socket.on(`company-${companyId}-ticketSupport`, aoSuporte);
     socket.on(`company-${companyId}-ticketNotice`, aoAvisar);
     socket.on(`company-${companyId}-taskDue`, aoVencerTarefa);
+    socket.on(`company-${companyId}-connectionDown`, aoCairConexao);
 
     return () => {
       socket.off(`company-${companyId}-ticketAssigned`, aoAtribuir);
       socket.off(`company-${companyId}-ticketSupport`, aoSuporte);
       socket.off(`company-${companyId}-ticketNotice`, aoAvisar);
       socket.off(`company-${companyId}-taskDue`, aoVencerTarefa);
+      socket.off(`company-${companyId}-connectionDown`, aoCairConexao);
     };
     // `history` é estável no react-router v5; entra na lista só para o lint.
   }, [socketManager, usuarioAtual, history]);
@@ -320,6 +345,7 @@ const TicketAssignedAlert = ({ volume }) => {
 
   const abrir = () => {
     if (atual?.uuid) history.push(`/tickets/${atual.uuid}`);
+    else if (atual?.tipo === "conexao") history.push("/connections");
     else if (atual?.tipo === "tarefa") history.push("/todolist");
     fechar();
   };
@@ -327,7 +353,9 @@ const TicketAssignedAlert = ({ volume }) => {
   if (!atual) return null;
 
   const linhaDoContato =
-    atual.tipo === "tarefa"
+    atual.tipo === "conexao"
+      ? atual.motivo || "Reconecte em Conexões."
+      : atual.tipo === "tarefa"
       ? [
           atual.dueAt ? `Para ${prazoCurto(atual.dueAt)}` : null,
           atual.contactName,
@@ -410,7 +438,7 @@ const TicketAssignedAlert = ({ volume }) => {
         if (motivo === "clickaway") return;
         fechar();
       }}
-      key={`${atual.tipo}-${atual.tipo === "tarefa" ? atual.taskId : atual.ticketId}`}
+      key={chaveDoAviso(atual)}
     >
       <SnackbarContent
         className={classes.conteudo}
@@ -444,7 +472,9 @@ const TicketAssignedAlert = ({ volume }) => {
         action={
           <div className={classes.acoes}>
             <Button color="primary" size="small" onClick={abrir}>
-              {atual.tipo === "tarefa" && !atual.uuid
+              {atual.tipo === "conexao"
+                ? "Abrir Conexões"
+                : atual.tipo === "tarefa" && !atual.uuid
                 ? "Ver tarefas"
                 : "Abrir conversa"}
             </Button>

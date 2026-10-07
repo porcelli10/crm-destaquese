@@ -1,6 +1,7 @@
 import Whatsapp from "../../models/Whatsapp";
 import { logger } from "../../utils/logger";
 import { getIO } from "../../libs/socket";
+import avisarConexaoCaiu from "./AvisarConexaoCaiuService";
 
 /**
  * A Meta devolve o erro 190 (OAuthException) quando o token da conta não vale
@@ -49,6 +50,11 @@ const marcarInstagramDesconectadoSeTokenInvalido = async (
     } catch {
       // sem socket (script) o banco já está certo; a tela vê no F5
     }
+
+    await avisarConexaoCaiu(
+      whatsapp,
+      "A autorização do Instagram foi revogada ou a senha da conta mudou."
+    );
   } catch (e: any) {
     logger.warn(
       `Instagram: não consegui marcar a conexão ${whatsapp.id} como desconectada: ${e?.message || e}`

@@ -59,6 +59,7 @@ import AvisarTarefasVencendoService from "./services/TaskServices/AvisarTarefasV
 import { executarReguaDeTodasAsEmpresas as ExecutarReguaDeTodasAsEmpresas } from "./services/FinancialServices/ExecutarReguaDeCobrancaService";
 import { enviarAniversariosDeTodasAsEmpresas as EnviarAniversariosDeTodasAsEmpresas } from "./services/ContactServices/EnviarAniversarioService";
 import { RenovarTokensInstagramService } from "./services/InstagramServices/InstagramConnectService";
+import VerificarTokensInstagramService from "./services/InstagramServices/VerificarTokensInstagramService";
 import ShowTicketService from "./services/TicketServices/ShowTicketService";
 import SendWhatsAppMessage from "./services/WbotServices/SendWhatsAppMessage";
 import SendWhatsAppMedia from "./services/WbotServices/SendWhatsAppMedia";
@@ -1555,6 +1556,7 @@ async function handleAvisarTarefas() {
 async function handleInstagramTokenRefresh() {
   try {
     await RenovarTokensInstagramService();
+    await VerificarTokensInstagramService();
   } catch (e: any) {
     logger.error(`InstagramTokenMonitor error: ${e?.message || e}`);
   }
