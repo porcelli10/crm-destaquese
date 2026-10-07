@@ -36,6 +36,21 @@ kanbanCustomFieldRoutes.get(
   KanbanMoveController.getLeadViaApi
 );
 
+// API externa: as colunas do funil (ordem do quadro) — para o painel do agente
+// "puxar colunas do CRM" em vez de digitar nome de coluna.
+kanbanCustomFieldRoutes.get(
+  "/api/kanban/columns",
+  tokenAuth,
+  KanbanMoveController.listColumnsViaApi
+);
+
+// API externa: últimas mensagens do card com o `ack` (entrega do WhatsApp).
+kanbanCustomFieldRoutes.get(
+  "/api/kanban/messages",
+  tokenAuth,
+  KanbanMoveController.listMessagesViaApi
+);
+
 // Uso interno (painel): listar/editar/remover campos de um card.
 kanbanCustomFieldRoutes.get(
   "/ticket-custom-fields/:ticketId",

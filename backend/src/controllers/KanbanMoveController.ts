@@ -3,6 +3,8 @@ import AppError from "../errors/AppError";
 import MoveKanbanCardService from "../services/TicketServices/MoveKanbanCardService";
 import GetKanbanLeadService from "../services/TicketServices/GetKanbanLeadService";
 import CriarCardNoKanbanService from "../services/TicketServices/CriarCardNoKanbanService";
+import ListarColunasViaApiService from "../services/TicketServices/ListarColunasViaApiService";
+import ListarMensagensViaApiService from "../services/TicketServices/ListarMensagensViaApiService";
 
 /**
  * API externa (autenticada pelo token da CONEXÃO via tokenAuth): move um card
@@ -138,4 +140,53 @@ export const createViaApi = async (
     column: resultado.column,
     pipelineId: resultado.pipelineId
   });
+};
+
+/**
+ * API externa (token da CONEXÃO): as colunas do funil, na ordem do quadro.
+ *
+ * GET /api/kanban/columns[?pipelineId=...]
+ * retorna: { pipeline, defaultLane, columns[{id,name,color,position,holdsAgent}], pipelines[] }
+ */
+export const listColumnsViaApi = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  const { whatsappId } = req.params as unknown as { whatsappId: number };
+  const { pipelineId } = req.query as { pipelineId?: string };
+
+  const colunas = await ListarColunasViaApiService({
+    whatsappId,
+    pipelineId: pipelineId ? Number(pipelineId) : undefined
+  });
+
+  return res.status(200).json(colunas);
+};
+
+/**
+ * API externa (token da CONEXÃO): as últimas mensagens de um card com o
+ * `ack` (status de entrega do WhatsApp).
+ *
+ * GET /api/kanban/messages?number=... | ?ticketId=... [&limit=50]
+ * retorna: { ticketId, number, total, messages[{id,fromMe,body,mediaType,ack,read,failureReason,createdAt}] }
+ */
+export const listMessagesViaApi = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  const { whatsappId } = req.params as unknown as { whatsappId: number };
+  const { number, ticketId, limit } = req.query as {
+    number?: string;
+    ticketId?: string;
+    limit?: string;
+  };
+
+  const mensagens = await ListarMensagensViaApiService({
+    whatsappId,
+    number,
+    ticketId: ticketId ? Number(ticketId) : undefined,
+    limit: limit ? Number(limit) : undefined
+  });
+
+  return res.status(200).json(mensagens);
 };

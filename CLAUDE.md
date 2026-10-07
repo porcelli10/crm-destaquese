@@ -16295,3 +16295,33 @@ vários deploys. O que mudou de COMPORTAMENTO e precisa ser sabido por quem mexe
 Reset de senha com a senha na URL e token sem expiração; arquivos de respostas rápidas de
 mesmo nome entre empresas; `UpdateTicketService` engolindo erros; aceite duplo; permissão
 por fila/dono; Kanban atualizar só o card do evento; UX (balão otimista, rascunho).
+
+---
+
+## API externa de leitura do Kanban — o que veio do CRM antigo (2026-10-07)
+
+Do CRM antigo (DKW, `api.destaqueseagora.com.br`) sobraram três leituras que
+o agente de IA usava e que aqui existiam no banco mas não saíam pela API. As
+três entraram em `routes/kanbanCustomFieldRoutes.ts`, com `tokenAuth`, **só
+leitura e aditivas** — nenhum contrato existente mudou:
+
+- `GET /api/kanban/lead?number=|ticketId=` — os quatro campos de sempre
+  (`id`, `column`, `number`, `name`) mais `columnId`, `enteredColumnAt`
+  (TicketTags.createdAt = quando entrou na coluna), `pipeline{id,name}`,
+  `status`, `value`, `closeReason{name,outcome ganho|perda|neutro}` e
+  `closedAt` (evento `closed`). É o que faz relatório de conversão e
+  follow-up por tempo parado sem segunda chamada.
+- `GET /api/kanban/columns[?pipelineId=]` — colunas do funil da conexão na
+  ordem do quadro (`holdsAgent` = `manterAgentePausado`), a raia padrão
+  nomeada e a lista de funis. Serve ao painel do agente "puxar colunas do
+  CRM" em vez de digitar nome de coluna (erro nº 1 de configuração).
+- `GET /api/kanban/messages?number=|ticketId=[&limit=50]` — últimas N
+  mensagens (teto 200) em ordem cronológica com `ack` (0 pendente/falhou, 1
+  servidor, 2 entregue, 3 lida), `read`, `failureReason`. Sem `dataJson`.
+  Cravar numa auditoria se a mensagem saiu e não entregou (canal) ou nunca
+  chegou ao CRM (agente).
+
+A localização do card é uma só (`LocalizarCardViaApiService`): `ticketId`,
+senão `number` com tolerância ao 9º dígito, atendimento aberto/pendente mais
+recente, senão o mais recente; nunca cria contato. 9 testes em
+`TicketServices/__tests__/ApiKanbanLeitura.spec.ts`.
