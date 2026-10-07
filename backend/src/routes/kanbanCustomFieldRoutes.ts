@@ -44,6 +44,13 @@ kanbanCustomFieldRoutes.get(
   KanbanMoveController.listColumnsViaApi
 );
 
+// API externa: o funil com números (cards/tempo por coluna, automações e execuções, ganho/perda).
+kanbanCustomFieldRoutes.get(
+  "/api/kanban/funnel",
+  tokenAuth,
+  KanbanMoveController.funnelViaApi
+);
+
 // API externa: últimas mensagens do card com o `ack` (entrega do WhatsApp).
 kanbanCustomFieldRoutes.get(
   "/api/kanban/messages",

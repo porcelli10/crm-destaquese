@@ -5,6 +5,7 @@ import GetKanbanLeadService from "../services/TicketServices/GetKanbanLeadServic
 import CriarCardNoKanbanService from "../services/TicketServices/CriarCardNoKanbanService";
 import ListarColunasViaApiService from "../services/TicketServices/ListarColunasViaApiService";
 import ListarMensagensViaApiService from "../services/TicketServices/ListarMensagensViaApiService";
+import ListarFunilViaApiService from "../services/TicketServices/ListarFunilViaApiService";
 
 /**
  * API externa (autenticada pelo token da CONEXÃO via tokenAuth): move um card
@@ -189,4 +190,25 @@ export const listMessagesViaApi = async (
   });
 
   return res.status(200).json(mensagens);
+};
+
+/**
+ * API externa (token da CONEXÃO): o funil com números — cards por coluna, tempo
+ * parado, entradas/saídas, automações (gatilhos, ações, execuções) e
+ * fechamentos por ganho/perda na janela.
+ *
+ * GET /api/kanban/funnel[?pipelineId=...&dias=30]
+ */
+export const funnelViaApi = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  const { whatsappId } = req.params as unknown as { whatsappId: number };
+  const { pipelineId, dias } = req.query as { pipelineId?: string; dias?: string };
+  const funil = await ListarFunilViaApiService({
+    whatsappId,
+    pipelineId: pipelineId ? Number(pipelineId) : undefined,
+    dias: dias ? Number(dias) : undefined
+  });
+  return res.status(200).json(funil);
 };
