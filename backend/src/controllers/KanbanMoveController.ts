@@ -6,6 +6,7 @@ import CriarCardNoKanbanService from "../services/TicketServices/CriarCardNoKanb
 import ListarColunasViaApiService from "../services/TicketServices/ListarColunasViaApiService";
 import ListarMensagensViaApiService from "../services/TicketServices/ListarMensagensViaApiService";
 import ListarFunilViaApiService from "../services/TicketServices/ListarFunilViaApiService";
+import { CriarColunaViaApi, CriarAutomacaoViaApi, CriarTemplateViaApi } from "../services/TicketServices/ConfigurarFunilViaApiService";
 
 /**
  * API externa (autenticada pelo token da CONEXÃO via tokenAuth): move um card
@@ -211,4 +212,39 @@ export const funnelViaApi = async (
     dias: dias ? Number(dias) : undefined
   });
   return res.status(200).json(funil);
+};
+
+// ── ESCRITA no funil pela API externa (bloco 3, 07/10/2026) ──────────────────
+/** POST /api/kanban/columns  body: { name, color?, holdsAgent?, pipelineId?, position? } */
+export const createColumnViaApi = async (req: Request, res: Response): Promise<Response> => {
+  const { whatsappId } = req.params as unknown as { whatsappId: number };
+  const { name, color, holdsAgent, pipelineId, position } = req.body || {};
+  const { tag, jaExistia } = await CriarColunaViaApi({ whatsappId, name, color, holdsAgent: holdsAgent === true, pipelineId, position });
+  return res.status(jaExistia ? 200 : 201).json({
+    message: jaExistia ? "Coluna já existia" : "Coluna criada",
+    jaExistia,
+    column: { id: tag.id, name: tag.name, color: tag.color, position: tag.position, holdsAgent: Boolean(tag.manterAgentePausado), pipelineId: tag.pipelineId }
+  });
+};
+
+/** POST /api/kanban/automations  body: { name, description?, column?|tagId?, pipelineId?, triggers[], actions[], respectBusinessHours?, active?, retroactive? } */
+export const createAutomationViaApi = async (req: Request, res: Response): Promise<Response> => {
+  const { whatsappId } = req.params as unknown as { whatsappId: number };
+  const b = req.body || {};
+  const r = await CriarAutomacaoViaApi({
+    whatsappId, name: b.name, description: b.description, column: b.column, tagId: b.tagId, pipelineId: b.pipelineId,
+    triggers: b.triggers, actions: b.actions, respectBusinessHours: b.respectBusinessHours, active: b.active, retroactive: b.retroactive === true
+  });
+  return res.status(201).json({
+    message: "Automação criada",
+    automation: { id: r.automation.id, name: r.automation.name, active: r.automation.active, column: r.column, triggers: r.triggers, actions: r.actions, retroativo: r.retroativo }
+  });
+};
+
+/** POST /api/kanban/templates  body: { name, category?, language?, header?, body, footer?, buttons?, bodyExamples? } */
+export const createTemplateViaApi = async (req: Request, res: Response): Promise<Response> => {
+  const { whatsappId } = req.params as unknown as { whatsappId: number };
+  const b = req.body || {};
+  const t = await CriarTemplateViaApi({ whatsappId, name: b.name, category: b.category, language: b.language, header: b.header, body: b.body, footer: b.footer, buttons: b.buttons, bodyExamples: b.bodyExamples });
+  return res.status(201).json({ message: "Template enviado para aprovação da Meta", template: t });
 };

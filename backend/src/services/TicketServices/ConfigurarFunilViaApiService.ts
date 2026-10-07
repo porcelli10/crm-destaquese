@@ -1,0 +1,282 @@
+import { Op } from "sequelize";
+import AppError from "../../errors/AppError";
+import Whatsapp from "../../models/Whatsapp";
+import Pipeline from "../../models/Pipeline";
+import Tag from "../../models/Tag";
+import KanbanAutomation from "../../models/KanbanAutomation";
+import CreateService from "../TagServices/CreateService";
+import ExecutarRetroativamenteService from "../KanbanAutomationServices/ExecutarRetroativamenteService";
+import { pipelineDaConexao } from "../PipelineServices/ResolverPipelineService";
+import { createOfficialTemplate, listOfficialTemplates } from "../WABAServices/whatsappOfficialApi";
+import { createIaSolutionTemplate } from "../IaSolutionServices/iaSolutionApi";
+import { getIO } from "../../libs/socket";
+import { logger } from "../../utils/logger";
+
+/*
+ * ESCRITA no funil pela API externa (token da conexão) — bloco 3 do pedido do Fábio (07/10/2026): o Rafael cria
+ * coluna, automação e template, sempre depois do "sim" dele. As rotas do painel exigem admin logado e não valam
+ * para o token; aqui a empresa vem da conexão e TUDO (funil, coluna, template) é conferido contra ela — o painel
+ * confia no admin, a API não pode confiar em ninguém.
+ */
+
+async function empresaDaConexao(whatsappId: number) {
+  const whatsapp = await Whatsapp.findByPk(whatsappId);
+  if (!whatsapp) throw new AppError("Não foi possível realizar a operação", 404);
+  return whatsapp;
+}
+
+async function funilDaEmpresa(companyId: number, whatsappId: number, pipelineId?: number) {
+  const alvo = pipelineId ? Number(pipelineId) : await pipelineDaConexao(companyId, whatsappId);
+  const funil = alvo ? await Pipeline.findOne({ where: { id: alvo, companyId } }) : null;
+  if (!funil) throw new AppError("Funil não encontrado", 404);
+  return funil;
+}
+
+async function colunaPorNome(companyId: number, pipelineId: number, nome: string) {
+  return Tag.findOne({ where: { companyId, kanban: 1, pipelineId, name: { [Op.iLike]: nome.trim() } } });
+}
+
+// ── 1. coluna ─────────────────────────────────────────────────────────────────
+export interface CriarColunaRequest {
+  whatsappId: number;
+  name: string;
+  color?: string;
+  holdsAgent?: boolean;
+  pipelineId?: number;
+  /** posição no quadro (0 = primeira); ausente = no fim */
+  position?: number;
+}
+
+export async function CriarColunaViaApi({ whatsappId, name, color, holdsAgent, pipelineId, position }: CriarColunaRequest) {
+  const whatsapp = await empresaDaConexao(whatsappId);
+  const { companyId } = whatsapp;
+  const nome = String(name || "").trim();
+  if (nome.length < 3) throw new AppError("Nome da coluna precisa ter pelo menos 3 caracteres", 400);
+  const funil = await funilDaEmpresa(companyId, whatsappId, pipelineId);
+  const existente = await colunaPorNome(companyId, funil.id, nome);
+  if (existente) {
+    return { tag: existente, jaExistia: true };
+  }
+  const tag = await CreateService({
+    name: nome,
+    color: color && /^#[0-9a-f]{6}$/i.test(color) ? color : "#A4CCCC",
+    kanban: 1,
+    companyId,
+    pipelineId: funil.id
+  });
+  // Posição: o CreateService deixa 0 (cairia no começo do quadro). Fim = maior + 1, como o ApplyKanbanTemplate.
+  const colunas = await Tag.findAll({ where: { companyId, kanban: 1, pipelineId: funil.id }, attributes: ["id", "position"], raw: true });
+  const maior = Math.max(-1, ...colunas.filter(c => c.id !== tag.id).map(c => Number(c.position) || 0));
+  const pos = position !== undefined && Number.isFinite(Number(position)) ? Math.max(0, Math.floor(Number(position))) : maior + 1;
+  await tag.update({ position: pos, ...(holdsAgent ? { manterAgentePausado: true } : {}) });
+  try {
+    getIO().to(`company-${companyId}-mainchannel`).emit("tag", { action: "create", tag });
+  } catch (e) {
+    logger.warn(`[kanban-api] socket após criar coluna: ${e instanceof Error ? e.message : e}`);
+  }
+  logger.info(`[kanban-api] conexão ${whatsappId} criou a coluna "${nome}" (tag ${tag.id}, funil ${funil.id}, pos ${pos})`);
+  return { tag, jaExistia: false };
+}
+
+// ── 2. automação ──────────────────────────────────────────────────────────────
+const GATILHOS = new Set(["on_enter", "on_leave", "idle_column", "no_interaction", "recurring"]);
+const ACOES = new Set(["message", "template", "sms", "webhook", "add_tag", "remove_tag", "move_column", "assign_user", "delay", "create_activity", "notify", "agent_pause", "agent_resume", "close_ticket"]);
+const DIAS_EN = new Set(["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]);
+
+export interface CriarAutomacaoRequest {
+  whatsappId: number;
+  name: string;
+  description?: string;
+  /** coluna por nome OU tagId; ausente = raia "Em aberto" do funil */
+  column?: string;
+  tagId?: number;
+  pipelineId?: number;
+  triggers: any[];
+  actions: any[];
+  respectBusinessHours?: boolean;
+  active?: boolean;
+  /** rodar as ações de on_enter nos cards que JÁ estão na coluna */
+  retroactive?: boolean;
+}
+
+export async function CriarAutomacaoViaApi(r: CriarAutomacaoRequest) {
+  const whatsapp = await empresaDaConexao(r.whatsappId);
+  const { companyId } = whatsapp;
+  const nome = String(r.name || "").trim();
+  if (nome.length < 3) throw new AppError("Nome da automação precisa ter pelo menos 3 caracteres", 400);
+  const funil = await funilDaEmpresa(companyId, r.whatsappId, r.pipelineId);
+
+  // Coluna de destino (ou raia).
+  let tag: Tag | null = null;
+  if (r.tagId) {
+    tag = await Tag.findOne({ where: { id: Number(r.tagId), companyId, kanban: 1 } });
+    if (!tag) throw new AppError("Coluna (tagId) não encontrada nesta empresa", 404);
+  } else if (r.column) {
+    tag = await colunaPorNome(companyId, funil.id, String(r.column));
+    if (!tag) throw new AppError(`Coluna "${r.column}" não existe no funil "${funil.name}"`, 404);
+  }
+
+  // Gatilhos.
+  if (!Array.isArray(r.triggers) || !r.triggers.length) throw new AppError("Informe pelo menos um gatilho (triggers)", 400);
+  const triggers = r.triggers.map((t: any) => {
+    const type = String(t?.type || "");
+    if (!GATILHOS.has(type)) throw new AppError(`Gatilho desconhecido: "${type}" (use on_enter, on_leave, idle_column, no_interaction, recurring)`, 400);
+    if (type === "idle_column" || type === "no_interaction") {
+      const minutes = Number(t.minutes ?? (t.days ? Number(t.days) * 1440 : NaN));
+      if (!(minutes >= 5 && minutes <= 525600)) throw new AppError(`${type} precisa de "minutes" entre 5 e 525600`, 400);
+      if (!tag) throw new AppError(`${type} só vale em coluna, não na raia`, 400);
+      return { type, minutes: Math.round(minutes) };
+    }
+    if (type === "recurring") {
+      const weekdays = Array.isArray(t.weekdays) ? t.weekdays.map((d: any) => String(d).toLowerCase()) : [];
+      if (!weekdays.length || weekdays.some((d: string) => !DIAS_EN.has(d))) throw new AppError('recurring precisa de "weekdays" (monday…sunday)', 400);
+      if (!/^\d{2}:\d{2}$/.test(String(t.time || ""))) throw new AppError('recurring precisa de "time" HH:MM', 400);
+      return { type, weekdays, time: String(t.time) };
+    }
+    return { type };
+  });
+
+  // Ações.
+  if (!Array.isArray(r.actions) || !r.actions.length) throw new AppError("Informe pelo menos uma ação (actions)", 400);
+  const temOficial = whatsapp.channel === "official" || whatsapp.channel === "iasolution";
+  let aprovados: Set<string> | null = null;
+  const actions: any[] = [];
+  for (const a of r.actions) {
+    const type = String(a?.type || "");
+    if (!ACOES.has(type)) throw new AppError(`Ação desconhecida: "${type}"`, 400);
+    if (type === "template") {
+      const templateName = String(a.templateName || "").trim();
+      if (!templateName) throw new AppError("ação template precisa de templateName", 400);
+      if (temOficial && whatsapp.channel === "official") {
+        if (!aprovados) {
+          try {
+            const lista = await listOfficialTemplates(whatsapp);
+            aprovados = new Set(lista.filter((t: any) => t.status === "APPROVED").map((t: any) => String(t.name)));
+          } catch (e) {
+            logger.warn(`[kanban-api] não consegui listar templates para validar: ${e instanceof Error ? e.message : e}`);
+          }
+        }
+        if (aprovados && !aprovados.has(templateName)) throw new AppError(`Template "${templateName}" não está APROVADO nesta conexão`, 400);
+      }
+      actions.push({ type, templateName, languageCode: String(a.languageCode || "pt_BR") });
+    } else if (type === "message" || type === "sms") {
+      if (!String(a.body || "").trim()) throw new AppError(`ação ${type} precisa de body`, 400);
+      actions.push({ type, body: String(a.body) });
+    } else if (type === "move_column") {
+      let alvo: Tag | null = null;
+      if (a.targetTagId) alvo = await Tag.findOne({ where: { id: Number(a.targetTagId), companyId, kanban: 1 } });
+      else if (a.targetColumn) alvo = await colunaPorNome(companyId, funil.id, String(a.targetColumn));
+      if (!alvo) throw new AppError("move_column precisa de targetColumn (nome) ou targetTagId válido", 400);
+      actions.push({ type, targetTagId: alvo.id });
+    } else if (type === "webhook") {
+      if (!/^https?:\/\//.test(String(a.webhookUrl || ""))) throw new AppError("webhook precisa de webhookUrl http(s)", 400);
+      actions.push({ type, webhookUrl: String(a.webhookUrl) });
+    } else if (type === "delay") {
+      const seconds = Number(a.seconds);
+      if (!(seconds > 0 && seconds <= 86400)) throw new AppError("delay precisa de seconds (1–86400)", 400);
+      actions.push({ type, seconds: Math.round(seconds) });
+    } else if (type === "close_ticket") {
+      actions.push({ type, ...(a.closeReasonId ? { closeReasonId: Number(a.closeReasonId) } : {}), ...(a.closeNote ? { closeNote: String(a.closeNote) } : {}) });
+    } else if (type === "add_tag" || type === "remove_tag") {
+      const t = await Tag.findOne({ where: { id: Number(a.tagId), companyId } });
+      if (!t) throw new AppError(`${type} precisa de tagId desta empresa`, 400);
+      actions.push({ type, tagId: t.id });
+    } else {
+      actions.push({ ...a, type });
+    }
+  }
+
+  const auto = await KanbanAutomation.create({
+    companyId,
+    tagId: tag ? tag.id : null,
+    pipelineId: tag ? null : funil.id,
+    name: nome,
+    description: String(r.description || ""),
+    triggers: JSON.stringify(triggers),
+    actions: JSON.stringify(actions),
+    settings: JSON.stringify({ respectBusinessHours: r.respectBusinessHours !== false }),
+    active: r.active !== false,
+    alertaValidoDesde: new Date()
+  } as any);
+  logger.info(`[kanban-api] conexão ${r.whatsappId} criou a automação "${nome}" (${auto.id}) em ${tag ? `"${tag.name}"` : "raia"}: ${triggers.map(t => t.type).join(",")} → ${actions.map(x => x.type).join(",")}`);
+
+  let retroativo: string | null = null;
+  if (r.retroactive && triggers.some(t => t.type === "on_enter")) {
+    retroativo = "iniciado em segundo plano";
+    ExecutarRetroativamenteService({ automationId: auto.id, companyId, actionUserId: null }).catch(e =>
+      logger.warn(`[kanban-api] retroativo da automação ${auto.id}: ${e instanceof Error ? e.message : e}`)
+    );
+  }
+  return { automation: auto, column: tag ? { id: tag.id, name: tag.name } : null, triggers, actions, retroativo };
+}
+
+// ── 3. template (Meta) ────────────────────────────────────────────────────────
+export interface CriarTemplateRequest {
+  whatsappId: number;
+  name: string;
+  category?: "UTILITY" | "MARKETING" | "AUTHENTICATION";
+  language?: string;
+  header?: string;
+  body: string;
+  footer?: string;
+  buttons?: string[];
+  /** exemplos para {{1}}, {{2}}… do corpo, na ordem */
+  bodyExamples?: string[];
+}
+
+/** Nome do template como a Meta aceita (minúsculas, dígitos e _). */
+export const nomeDeTemplate = (s: string) =>
+  String(s || "").toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-z0-9_]/g, "_").replace(/_+/g, "_").replace(/^_|_$/g, "");
+
+/** Monta `components` no formato do painel/Meta e aplica as restrições que o painel aplica. */
+export function montarComponentes(r: Omit<CriarTemplateRequest, "whatsappId" | "name" | "category" | "language">) {
+  const body = String(r.body || "").trim();
+  if (!body) throw new AppError("Template precisa de body", 400);
+  if (/\[[^\]]+\]/.test(body)) throw new AppError("Texto entre [colchetes] no corpo é recusado pela Meta — use {{1}}, {{2}}… para variáveis", 400);
+  const vars = [...body.matchAll(/\{\{(\d+)\}\}/g)].map(m => Number(m[1]));
+  const nVars = vars.length ? Math.max(...vars) : 0;
+  for (let i = 1; i <= nVars; i++) if (!vars.includes(i)) throw new AppError(`Variáveis do corpo precisam ser sequenciais: falta {{${i}}}`, 400);
+  const exemplos = (r.bodyExamples || []).map(String);
+  if (nVars && exemplos.length < nVars) throw new AppError(`Informe bodyExamples para as ${nVars} variável(is) do corpo`, 400);
+  const components: any[] = [];
+  const header = String(r.header || "").trim();
+  if (header) {
+    if (header.length > 60) throw new AppError("Cabeçalho acima de 60 caracteres", 400);
+    components.push({ type: "HEADER", format: "TEXT", text: header });
+  }
+  components.push({ type: "BODY", text: body, ...(nVars ? { example: { body_text: [exemplos.slice(0, nVars)] } } : {}) });
+  const footer = String(r.footer || "").trim();
+  if (footer) {
+    if (footer.length > 60) throw new AppError("Rodapé acima de 60 caracteres", 400);
+    components.push({ type: "FOOTER", text: footer });
+  }
+  const buttons = (r.buttons || []).map(b => String(b).trim()).filter(Boolean);
+  if (buttons.length) {
+    if (buttons.length > 3) throw new AppError("No máximo 3 botões", 400);
+    if (buttons.some(b => b.length > 25)) throw new AppError("Botão acima de 25 caracteres", 400);
+    if (new Set(buttons.map(b => b.toLowerCase())).size !== buttons.length) throw new AppError("Botões repetidos", 400);
+    components.push({ type: "BUTTONS", buttons: buttons.map(text => ({ type: "QUICK_REPLY", text })) });
+  }
+  return components;
+}
+
+export async function CriarTemplateViaApi(r: CriarTemplateRequest) {
+  const whatsapp = await empresaDaConexao(r.whatsappId);
+  if (whatsapp.channel !== "official" && whatsapp.channel !== "iasolution") throw new AppError("Esta conexão não suporta criação de templates (precisa ser oficial)", 400);
+  if (whatsapp.channel === "official" && !whatsapp.officialWabaId) throw new AppError("A conexão oficial não tem o id da WABA gravado — reconecte pelo Facebook", 400);
+  const name = nomeDeTemplate(r.name);
+  if (name.length < 3) throw new AppError("Nome do template inválido", 400);
+  const category = (r.category || "UTILITY").toUpperCase();
+  if (!["UTILITY", "MARKETING", "AUTHENTICATION"].includes(category)) throw new AppError("Categoria precisa ser UTILITY, MARKETING ou AUTHENTICATION", 400);
+  const language = String(r.language || "pt_BR");
+  const components = montarComponentes(r);
+  const criar = whatsapp.channel === "iasolution" ? createIaSolutionTemplate : createOfficialTemplate;
+  let template: any;
+  try {
+    template = await criar({ whatsapp, name, category, language, components } as any);
+  } catch (e) {
+    throw new AppError(`Meta recusou o template: ${e instanceof Error ? e.message : String(e)}`, 400);
+  }
+  logger.info(`[kanban-api] conexão ${r.whatsappId} criou o template "${name}" (${category}) — status ${template?.status || "PENDING"}`);
+  return { name, category, language, status: template?.status || "PENDING", id: template?.id || null, components };
+}

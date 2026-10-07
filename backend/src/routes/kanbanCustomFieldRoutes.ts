@@ -51,6 +51,11 @@ kanbanCustomFieldRoutes.get(
   KanbanMoveController.funnelViaApi
 );
 
+// API externa (ESCRITA, bloco 3): criar coluna, automação e template — o Rafael chama depois do "sim" do Fábio.
+kanbanCustomFieldRoutes.post("/api/kanban/columns", tokenAuth, KanbanMoveController.createColumnViaApi);
+kanbanCustomFieldRoutes.post("/api/kanban/automations", tokenAuth, KanbanMoveController.createAutomationViaApi);
+kanbanCustomFieldRoutes.post("/api/kanban/templates", tokenAuth, KanbanMoveController.createTemplateViaApi);
+
 // API externa: últimas mensagens do card com o `ack` (entrega do WhatsApp).
 kanbanCustomFieldRoutes.get(
   "/api/kanban/messages",

@@ -1,0 +1,118 @@
+/*
+ * ESCRITA no funil pela API externa (bloco 3). O que se protege: o nome do template vira o que a Meta aceita; o corpo
+ * com variáveis exige exemplos sequenciais; rodapé/botões respeitam os limites do painel; a automação recusa gatilho
+ * e ação desconhecidos, exige coluna da EMPRESA, resolve move_column por nome e valida template aprovado no oficial;
+ * a coluna nova vai para o FIM do quadro e não duplica nome.
+ */
+jest.mock("../../../models/Whatsapp", () => ({ __esModule: true, default: { findByPk: jest.fn() } }));
+jest.mock("../../../models/Pipeline", () => ({ __esModule: true, default: { findOne: jest.fn() } }));
+jest.mock("../../../models/Tag", () => ({ __esModule: true, default: { findOne: jest.fn(), findAll: jest.fn() } }));
+jest.mock("../../../models/KanbanAutomation", () => ({ __esModule: true, default: { create: jest.fn() } }));
+jest.mock("../../TagServices/CreateService", () => ({ __esModule: true, default: jest.fn() }));
+jest.mock("../../KanbanAutomationServices/ExecutarRetroativamenteService", () => ({ __esModule: true, default: jest.fn(async () => ({})) }));
+jest.mock("../../PipelineServices/ResolverPipelineService", () => ({ __esModule: true, pipelineDaConexao: jest.fn(async () => 7) }));
+jest.mock("../../WABAServices/whatsappOfficialApi", () => ({ __esModule: true, createOfficialTemplate: jest.fn(), listOfficialTemplates: jest.fn() }));
+jest.mock("../../IaSolutionServices/iaSolutionApi", () => ({ __esModule: true, createIaSolutionTemplate: jest.fn() }));
+jest.mock("../../../libs/socket", () => ({ __esModule: true, getIO: () => ({ to: () => ({ emit: jest.fn() }) }) }));
+jest.mock("../../../utils/logger", () => ({ logger: { info: jest.fn(), warn: jest.fn(), error: jest.fn() } }));
+
+import { CriarColunaViaApi, CriarAutomacaoViaApi, CriarTemplateViaApi, montarComponentes, nomeDeTemplate } from "../ConfigurarFunilViaApiService";
+import Whatsapp from "../../../models/Whatsapp";
+import Pipeline from "../../../models/Pipeline";
+import Tag from "../../../models/Tag";
+import KanbanAutomation from "../../../models/KanbanAutomation";
+import CreateService from "../../TagServices/CreateService";
+import ExecutarRetroativamenteService from "../../KanbanAutomationServices/ExecutarRetroativamenteService";
+import { createOfficialTemplate, listOfficialTemplates } from "../../WABAServices/whatsappOfficialApi";
+
+const m = (x: unknown) => x as unknown as jest.Mock;
+
+beforeEach(() => {
+  m(Whatsapp.findByPk).mockResolvedValue({ id: 3, companyId: 21, channel: "official", officialWabaId: "waba1" });
+  m(Pipeline.findOne).mockResolvedValue({ id: 7, name: "Principal" });
+});
+
+describe("template", () => {
+  it("nome vira minúsculas/underscore e componentes seguem o formato da Meta", async () => {
+    expect(nomeDeTemplate("Lembrete 24h — Agendamento!")).toBe("lembrete_24h_agendamento");
+    const c = montarComponentes({ header: "Olá", body: "Oi {{1}}, seu horário é {{2}}.", footer: "Destaque-se", buttons: ["Confirmar", "Remarcar"], bodyExamples: ["Igor", "10h"] });
+    expect(c.map(x => x.type)).toEqual(["HEADER", "BODY", "FOOTER", "BUTTONS"]);
+    expect(c[1].example.body_text).toEqual([["Igor", "10h"]]);
+    expect(c[3].buttons).toEqual([{ type: "QUICK_REPLY", text: "Confirmar" }, { type: "QUICK_REPLY", text: "Remarcar" }]);
+  });
+
+  it("recusa colchetes, variável sem exemplo, variável fora de ordem, rodapé longo, 4 botões e botão repetido", () => {
+    expect(() => montarComponentes({ body: "Oi [nome]" })).toThrow(/colchetes/);
+    expect(() => montarComponentes({ body: "Oi {{1}}" })).toThrow(/bodyExamples/);
+    expect(() => montarComponentes({ body: "Oi {{2}}", bodyExamples: ["a", "b"] })).toThrow(/sequenciais/);
+    expect(() => montarComponentes({ body: "x", footer: "f".repeat(61) })).toThrow(/Rodapé/);
+    expect(() => montarComponentes({ body: "x", buttons: ["a", "b", "c", "d"] })).toThrow(/3 botões/);
+    expect(() => montarComponentes({ body: "x", buttons: ["Sim", "sim"] })).toThrow(/repetidos/);
+  });
+
+  it("cria no canal oficial e devolve PENDING; conexão sem WABA é recusada", async () => {
+    m(createOfficialTemplate).mockResolvedValue({ id: "t1", status: "PENDING" });
+    const r = await CriarTemplateViaApi({ whatsappId: 3, name: "Pós Venda", body: "Tudo certo?" });
+    expect(r).toMatchObject({ name: "pos_venda", category: "UTILITY", language: "pt_BR", status: "PENDING" });
+    m(Whatsapp.findByPk).mockResolvedValueOnce({ id: 3, companyId: 21, channel: "official", officialWabaId: null });
+    await expect(CriarTemplateViaApi({ whatsappId: 3, name: "x_y_z", body: "oi" })).rejects.toMatchObject({ statusCode: 400 });
+  });
+});
+
+describe("automação", () => {
+  beforeEach(() => {
+    m(Tag.findOne).mockImplementation(async (q: any) => {
+      const nome = q?.where?.name?.[Object.getOwnPropertySymbols(q.where.name)[0]];
+      if (nome === "Agendado") return { id: 40, name: "Agendado" };
+      if (nome === "Suporte") return { id: 41, name: "Suporte" };
+      if (q?.where?.id === 40) return { id: 40, name: "Agendado" };
+      return null;
+    });
+    m(KanbanAutomation.create).mockImplementation(async (v: any) => ({ id: 99, ...v }));
+    m(listOfficialTemplates).mockResolvedValue([{ name: "lembrete_24h", status: "APPROVED" }, { name: "rascunho", status: "PENDING" }]);
+  });
+
+  it("cria com template aprovado + move_column por nome, settings respeita horário, retroativo em segundo plano", async () => {
+    const r = await CriarAutomacaoViaApi({ whatsappId: 3, name: "Lembrete", column: "Agendado", triggers: [{ type: "on_enter" }], actions: [{ type: "template", templateName: "lembrete_24h" }, { type: "move_column", targetColumn: "Suporte" }], retroactive: true });
+    expect(r.column).toEqual({ id: 40, name: "Agendado" });
+    expect(r.actions).toEqual([{ type: "template", templateName: "lembrete_24h", languageCode: "pt_BR" }, { type: "move_column", targetTagId: 41 }]);
+    const criado = m(KanbanAutomation.create).mock.calls[0][0];
+    expect(JSON.parse(criado.settings)).toEqual({ respectBusinessHours: true });
+    expect(criado.tagId).toBe(40);
+    expect(criado.active).toBe(true);
+    expect(criado.alertaValidoDesde).toBeInstanceOf(Date);
+    expect(r.retroativo).toBe("iniciado em segundo plano");
+    expect(ExecutarRetroativamenteService).toHaveBeenCalledWith({ automationId: 99, companyId: 21, actionUserId: null });
+  });
+
+  it("recusa template não aprovado, coluna inexistente, gatilho/ação desconhecidos e idle sem minutos", async () => {
+    const base = { whatsappId: 3, name: "x y z", column: "Agendado" };
+    await expect(CriarAutomacaoViaApi({ ...base, triggers: [{ type: "on_enter" }], actions: [{ type: "template", templateName: "rascunho" }] })).rejects.toMatchObject({ message: expect.stringMatching(/não está APROVADO/) });
+    await expect(CriarAutomacaoViaApi({ ...base, column: "Inexistente", triggers: [{ type: "on_enter" }], actions: [{ type: "message", body: "oi" }] })).rejects.toMatchObject({ message: expect.stringMatching(/não existe no funil/) });
+    await expect(CriarAutomacaoViaApi({ ...base, triggers: [{ type: "message_received" }], actions: [{ type: "message", body: "oi" }] })).rejects.toMatchObject({ message: expect.stringMatching(/Gatilho desconhecido/) });
+    await expect(CriarAutomacaoViaApi({ ...base, triggers: [{ type: "on_enter" }], actions: [{ type: "fly" }] })).rejects.toMatchObject({ message: expect.stringMatching(/Ação desconhecida/) });
+    await expect(CriarAutomacaoViaApi({ ...base, triggers: [{ type: "idle_column" }], actions: [{ type: "message", body: "oi" }] })).rejects.toMatchObject({ message: expect.stringMatching(/minutes/) });
+  });
+
+  it("sem coluna = raia do funil (pipelineId gravado, tagId nulo)", async () => {
+    await CriarAutomacaoViaApi({ whatsappId: 3, name: "Boas-vindas", triggers: [{ type: "on_enter" }], actions: [{ type: "message", body: "oi" }] });
+    const criado = m(KanbanAutomation.create).mock.calls.at(-1)![0];
+    expect(criado.tagId).toBeNull();
+    expect(criado.pipelineId).toBe(7);
+  });
+});
+
+describe("coluna", () => {
+  it("nova vai para o fim do quadro; nome existente não duplica", async () => {
+    m(Tag.findOne).mockResolvedValueOnce(null);
+    const update = jest.fn();
+    m(CreateService).mockResolvedValue({ id: 50, name: "Impressão", update });
+    m(Tag.findAll).mockResolvedValue([{ id: 1, position: 0 }, { id: 2, position: 4 }, { id: 50, position: 0 }]);
+    const r = await CriarColunaViaApi({ whatsappId: 3, name: "Impressão", holdsAgent: true });
+    expect(r.jaExistia).toBe(false);
+    expect(update).toHaveBeenCalledWith({ position: 5, manterAgentePausado: true });
+    m(Tag.findOne).mockResolvedValueOnce({ id: 50, name: "Impressão" });
+    expect((await CriarColunaViaApi({ whatsappId: 3, name: "impressão" })).jaExistia).toBe(true);
+    await expect(CriarColunaViaApi({ whatsappId: 3, name: "ab" })).rejects.toMatchObject({ statusCode: 400 });
+  });
+});
