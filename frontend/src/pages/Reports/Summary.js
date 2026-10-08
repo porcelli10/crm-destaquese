@@ -177,14 +177,14 @@ const dicaDeFechamento = (data) => {
   // (2026-10-08): é o que a equipe FAZ ao fechar, e era o sinal que nenhuma
   // taxa lia. Sem motivo E sem card na coluna, aí sim é configuração pendente.
   if (!data.classifiedReasons && !total.classified) {
-    return "marque quais motivos são Ganho em Configurações › Motivos de finalização, ou mova o card para a coluna de fechamento";
+    return "marque quais motivos são Ganho em Configurações › Motivos de finalização, ou mova o card para \"Serviço finalizado\" / \"Fechado\" (as colunas de fechamento contam como ganho)";
   }
 
   const reparticao = repartirFechamento(data);
   if (!reparticao) return "nenhum lead de campanha finalizado com motivo no período";
 
   const pelaColuna = total.wonByColumn
-    ? ` · ${total.wonByColumn} pela coluna de fechamento`
+    ? ` · ${total.wonByColumn} contados por estarem em \"Serviço finalizado\" ou \"Fechado\" (sem motivo)`
     : "";
   return `${reparticao} — sobre ${total.classified || 0} de ${
     total.closed || 0
