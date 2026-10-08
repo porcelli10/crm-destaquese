@@ -299,23 +299,30 @@ export const origemPorTicketSql = (ids: number[]): string => `
  * têm motivo nenhum.
  */
 /**
- * A coluna de fechamento do funil DO CARD: `Pipeline.closedTagId` (a régua da
- * conversão da Meta e de "Vendas"), ou, enquanto a loja não a marcou, a coluna
- * do quadro cujo nome diz fechamento ("Fechado", "Ganho", "Vendido",
- * "Concluído", "Finalizado"). O Cristian (2026-10-08) arrastava 11 cards por
- * semana para "Fechado" sem ter marcado a coluna nem classificado motivo: o
- * cartão dizia "—" e o relatório do Rafael "0 ganhos" — um zero com cara de
- * medição, quando era só configuração pendente.
+ * As colunas de fechamento do funil DO CARD: `Pipeline.closedTagId` (a régua da
+ * conversão da Meta e de "Vendas") MAIS toda coluna do quadro cujo nome diz
+ * fechamento — "Fechado", "Serviço finalizado", "Ganho", "Vendido",
+ * "Concluído", "Trade-in - Finalizado". É um CONJUNTO, não uma coluna: o funil
+ * padrão tem "Serviço finalizado" E "Fechado", e a equipe para em qualquer das
+ * duas (Fábio, 2026-10-08: "fecharam e não foram arrastados para Fechado,
+ * ficaram em Serviço finalizado"). Nome que nega ("Não fechado", "Fechado Sem
+ * sucesso", "Perdido", "Cancelado") fica de fora. O Cristian (2026-10-08)
+ * arrastava 11 cards por semana para "Fechado" sem marcar a coluna nem
+ * classificar motivo: o cartão dizia "—" e o relatório do Rafael "0 ganhos".
  */
-export const COLUNA_DE_FECHAMENTO_SQL = (f: string, companyId: number): string =>
-  `coalesce(p."closedTagId",
-       (SELECT tg."id" FROM "Tags" tg
-         WHERE tg."companyId" = ${Number(companyId)}
-           AND tg."kanban" = 1
-           AND tg."pipelineId" = p."id"
-           AND lower(btrim(tg."name")) ~ '^(fechad|ganh|vendid|conclu|finaliz)'
-         ORDER BY tg."position" ASC, tg."id" ASC
-         LIMIT 1))`;
+export const NOME_DE_FECHAMENTO_RE = "(fechad|finaliz|conclu|ganh|vendid)";
+export const NOME_NEGADO_RE = "(n[ãa]o|sem sucesso|perd|cancel|desist)";
+export const COLUNAS_DE_FECHAMENTO_SQL = (f: string, companyId: number): string =>
+  `(SELECT p."closedTagId" WHERE p."closedTagId" IS NOT NULL
+    UNION
+    SELECT tg."id" FROM "Tags" tg
+     WHERE tg."companyId" = ${Number(companyId)}
+       AND tg."kanban" = 1
+       AND tg."pipelineId" = p."id"
+       AND lower(btrim(tg."name")) ~ '${NOME_DE_FECHAMENTO_RE}'
+       AND lower(btrim(tg."name")) !~ '${NOME_NEGADO_RE}')`;
+/** Nome antigo (uma coluna só); hoje devolve o conjunto. */
+export const COLUNA_DE_FECHAMENTO_SQL = COLUNAS_DE_FECHAMENTO_SQL;
 
 /**
  * O resultado FINAL do atendimento: o motivo classificado manda; sem ele (ou
@@ -354,9 +361,12 @@ export const origemCte = (base = "filtered", companyId = 0): string => `
                  WHERE pp."companyId" = ${Number(companyId)}
                  ORDER BY pp."position" ASC, pp."id" ASC
                  LIMIT 1))
-        LEFT JOIN (
-          SELECT DISTINCT tt."ticketId", tt."tagId" FROM "TicketTags" tt
-        ) fc ON fc."ticketId" = f."id" AND fc."tagId" = ${COLUNA_DE_FECHAMENTO_SQL("f", companyId)}
+        LEFT JOIN LATERAL (
+          SELECT tt."ticketId" FROM "TicketTags" tt
+           WHERE tt."ticketId" = f."id"
+             AND tt."tagId" IN ${COLUNAS_DE_FECHAMENTO_SQL("f", companyId)}
+           LIMIT 1
+        ) fc ON TRUE
        WHERE ${TEM_ORIGEM_SQL("f", "r", "o")}
     )`;
 

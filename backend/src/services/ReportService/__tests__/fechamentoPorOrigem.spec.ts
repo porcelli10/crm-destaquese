@@ -17,7 +17,9 @@ import {
   resumirCampanhas,
   resumirFechamento,
   resumirFechamentoTotal,
-  resumirMotivosPorOrigem
+  resumirMotivosPorOrigem,
+  NOME_DE_FECHAMENTO_RE,
+  NOME_NEGADO_RE,
 } from "../fechamentoPorOrigem";
 
 /*
@@ -82,10 +84,20 @@ describe("a CTE de origem", () => {
     expect(sql).toContain(`WHEN fc."ticketId" IS NOT NULL THEN 'ganho'`);
     expect(sql).toContain(`IN ('ganho','perda') THEN`); // motivo classificado vence a coluna
     expect(sql).toContain(`p."closedTagId"`);
-    expect(sql).toContain(`~ '^(fechad|ganh|vendid|conclu|finaliz)'`); // sem closedTagId, pelo nome
+    expect(sql).toContain(`~ '(fechad|finaliz|conclu|ganh|vendid)'`); // pelo nome, em qualquer posição: "Serviço finalizado"
+    expect(sql).toContain(`!~ '(n[ãa]o|sem sucesso|perd|cancel|desist)'`); // "Não fechado", "Fechado Sem sucesso" ficam fora
+    expect(sql).toContain(`tt."tagId" IN (SELECT p."closedTagId"`); // conjunto: marcada + pelo nome
     expect(sql).toContain(`pp."companyId" = 7`);
     expect(sql).toContain(`tg."companyId" = 7`);
-    expect(sql).toContain(`SELECT DISTINCT tt."ticketId", tt."tagId"`); // TicketTags sem índice único
+    expect(sql).toContain(`LEFT JOIN LATERAL`); // um card em DUAS colunas de fechamento conta uma vez
+  });
+
+  it("as colunas de fechamento são um conjunto: 'Serviço finalizado' E 'Fechado' contam", () => {
+    const re = new RegExp(NOME_DE_FECHAMENTO_RE);
+    const neg = new RegExp(NOME_NEGADO_RE);
+    const conta = (n: string) => re.test(n.toLowerCase()) && !neg.test(n.toLowerCase());
+    expect(["serviço finalizado", "fechado", "trade-in - finalizado", "vendido", "concluído"].every(conta)).toBe(true);
+    expect(["não fechado", "fechado sem sucesso", "perdido", "em atendimento", "orçamento"].some(conta)).toBe(false);
   });
 
   it("o total diz quantos ganhos vieram só da coluna", () => {
