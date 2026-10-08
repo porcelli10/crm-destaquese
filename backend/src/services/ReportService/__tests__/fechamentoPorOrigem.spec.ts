@@ -70,6 +70,27 @@ describe("a CTE de origem", () => {
   it("aceita a tabela base por parâmetro", () => {
     expect(origemCte("outra")).toContain("FROM outra f");
   });
+
+  /*
+   * Cristian (2026-10-08): 11 cards por semana arrastados para "Fechado", sem
+   * coluna marcada no funil e sem motivo classificado — o cartão dizia "—".
+   * Mover para a coluna de fechamento É fechar negócio; motivo explícito de
+   * ganho/perda continua mandando.
+   */
+  it("card na coluna de fechamento vira ganho quando não há motivo classificado", () => {
+    const sql = origemCte("filtered", 7);
+    expect(sql).toContain(`WHEN fc."ticketId" IS NOT NULL THEN 'ganho'`);
+    expect(sql).toContain(`IN ('ganho','perda') THEN`); // motivo classificado vence a coluna
+    expect(sql).toContain(`p."closedTagId"`);
+    expect(sql).toContain(`~ '^(fechad|ganh|vendid|conclu|finaliz)'`); // sem closedTagId, pelo nome
+    expect(sql).toContain(`pp."companyId" = 7`);
+    expect(sql).toContain(`tg."companyId" = 7`);
+    expect(sql).toContain(`SELECT DISTINCT tt."ticketId", tt."tagId"`); // TicketTags sem índice único
+  });
+
+  it("o total diz quantos ganhos vieram só da coluna", () => {
+    expect(fechamentoSelect(9)).toContain(`'ganhosPelaColuna', count(*) FILTER (WHERE "ganhoPelaColuna")`);
+  });
 });
 
 describe("os agregados do cruzamento", () => {

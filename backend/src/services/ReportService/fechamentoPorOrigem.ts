@@ -298,7 +298,39 @@ export const origemPorTicketSql = (ids: number[]): string => `
  * anunciar. Colapsar as duas esconderia que 662 dos 863 fechados da Meta não
  * têm motivo nenhum.
  */
-export const origemCte = (base = "filtered"): string => `
+/**
+ * A coluna de fechamento do funil DO CARD: `Pipeline.closedTagId` (a régua da
+ * conversão da Meta e de "Vendas"), ou, enquanto a loja não a marcou, a coluna
+ * do quadro cujo nome diz fechamento ("Fechado", "Ganho", "Vendido",
+ * "Concluído", "Finalizado"). O Cristian (2026-10-08) arrastava 11 cards por
+ * semana para "Fechado" sem ter marcado a coluna nem classificado motivo: o
+ * cartão dizia "—" e o relatório do Rafael "0 ganhos" — um zero com cara de
+ * medição, quando era só configuração pendente.
+ */
+export const COLUNA_DE_FECHAMENTO_SQL = (f: string, companyId: number): string =>
+  `coalesce(p."closedTagId",
+       (SELECT tg."id" FROM "Tags" tg
+         WHERE tg."companyId" = ${Number(companyId)}
+           AND tg."kanban" = 1
+           AND tg."pipelineId" = p."id"
+           AND lower(btrim(tg."name")) ~ '^(fechad|ganh|vendid|conclu|finaliz)'
+         ORDER BY tg."position" ASC, tg."id" ASC
+         LIMIT 1))`;
+
+/**
+ * O resultado FINAL do atendimento: o motivo classificado manda; sem ele (ou
+ * com motivo neutro), card na coluna de fechamento é GANHO. Mover o card para
+ * "Fechado" é o que a equipe FAZ ao fechar negócio, e era o único sinal que
+ * nenhuma taxa lia. Motivo "perda" explícito continua perda mesmo na coluna.
+ */
+export const RESULTADO_FINAL_SQL = (f: string, cr: string, fc: string): string =>
+  `CASE
+     WHEN ${RESULTADO_SQL(f, cr)} IN ('ganho','perda') THEN ${RESULTADO_SQL(f, cr)}
+     WHEN ${fc}."ticketId" IS NOT NULL THEN 'ganho'
+     ELSE ${RESULTADO_SQL(f, cr)}
+   END`;
+
+export const origemCte = (base = "filtered", companyId = 0): string => `
     origem AS (
       SELECT f."id",
              f."status",
@@ -307,11 +339,24 @@ export const origemCte = (base = "filtered"): string => `
              ${ROTULO_SQL("f", "r", "o")}     AS campanha,
              ${ANUNCIO_ID_SQL("f", "r", "o")} AS "campanhaId",
              coalesce(cr."name", f."closeReason") AS motivo,
-             ${RESULTADO_SQL("f", "cr")} AS resultado
+             ${RESULTADO_FINAL_SQL("f", "cr", "fc")} AS resultado,
+             (fc."ticketId" IS NOT NULL) AS "naColunaDeFechamento",
+             (fc."ticketId" IS NOT NULL AND ${RESULTADO_SQL("f", "cr")} IS DISTINCT FROM 'ganho'
+                AND ${RESULTADO_SQL("f", "cr")} IS DISTINCT FROM 'perda') AS "ganhoPelaColuna"
         FROM ${base} f
         LEFT JOIN "TicketReferrals"     r  ON r."ticketId" = f."id"
         LEFT JOIN "TicketOrigins"       o  ON o."ticketId" = f."id"
         LEFT JOIN "TicketCloseReasons"  cr ON cr."id"      = f."closeReasonId"
+        LEFT JOIN "Pipelines" p
+          ON p."id" = coalesce(
+               f."pipelineId",
+               (SELECT pp."id" FROM "Pipelines" pp
+                 WHERE pp."companyId" = ${Number(companyId)}
+                 ORDER BY pp."position" ASC, pp."id" ASC
+                 LIMIT 1))
+        LEFT JOIN (
+          SELECT DISTINCT tt."ticketId", tt."tagId" FROM "TicketTags" tt
+        ) fc ON fc."ticketId" = f."id" AND fc."tagId" = ${COLUNA_DE_FECHAMENTO_SQL("f", companyId)}
        WHERE ${TEM_ORIGEM_SQL("f", "r", "o")}
     )`;
 
@@ -371,7 +416,9 @@ export const fechamentoSelect = (companyId: number): string => `
          'fechados',      count(*) FILTER (WHERE status = 'closed'),
          'comMotivo',     count(*) FILTER (WHERE resultado IS NOT NULL),
          'classificados', count(*) FILTER (WHERE resultado IN ('ganho','perda')),
-         'ganhos',        count(*) FILTER (WHERE resultado = 'ganho')
+         'ganhos',        count(*) FILTER (WHERE resultado = 'ganho'),
+         'ganhosPelaColuna', count(*) FILTER (WHERE "ganhoPelaColuna"),
+         'naColunaDeFechamento', count(*) FILTER (WHERE "naColunaDeFechamento")
        ) FROM origem) AS "originOutcomeTotal",
       (SELECT count(*) FROM "TicketCloseReasons"
         WHERE "companyId" = ${Number(companyId)}
@@ -457,6 +504,9 @@ export const resumirFechamentoTotal = (bruto: any) => {
     withReason: toNumber(t.comMotivo),
     classified,
     won,
+    /** ganhos que vieram só da coluna de fechamento (sem motivo classificado) */
+    wonByColumn: toNumber(t.ganhosPelaColuna),
+    inClosingColumn: toNumber(t.naColunaDeFechamento),
     rate: taxaDeFechamento(won, classified)
   };
 };
