@@ -34,6 +34,8 @@ export interface ColunaDoFunil {
   entradas: number;
   /** quantos cards SAÍRAM da coluna na janela */
   saidas: number;
+  /** é a coluna de fechamento do funil (`Pipeline.closedTagId`) — a que conta venda e dispara a conversão */
+  fechamento: boolean;
 }
 
 export interface AutomacaoDoFunil {
@@ -52,7 +54,8 @@ export interface AutomacaoDoFunil {
 }
 
 export interface FunilDaApi {
-  pipeline: { id: number; name: string } | null;
+  /** `closedTagId` null = funil SEM coluna de fechamento configurada (o relatório avisa em vez de mostrar zero) */
+  pipeline: { id: number; name: string; closedTagId: number | null } | null;
   dias: number;
   columns: ColunaDoFunil[];
   automations: AutomacaoDoFunil[];
@@ -81,7 +84,7 @@ const ListarFunilViaApiService = async ({ whatsappId, pipelineId, dias: diasPedi
   const agora = Date.now();
 
   const alvo = pipelineId ? Number(pipelineId) : await pipelineDaConexao(companyId, whatsappId);
-  const funil = alvo ? await Pipeline.findOne({ where: { id: alvo, companyId }, attributes: ["id", "name", "defaultLaneName"] }) : null;
+  const funil = alvo ? await Pipeline.findOne({ where: { id: alvo, companyId }, attributes: ["id", "name", "defaultLaneName", "closedTagId"] }) : null;
   if (pipelineId && !funil) throw new AppError("Funil não encontrado", 404);
   const tags = alvo ? await KanbanListService({ companyId, pipelineId: alvo }) : [];
   const tagIds = tags.map(t => t.id);
@@ -133,6 +136,7 @@ const ListarFunilViaApiService = async ({ whatsappId, pipelineId, dias: diasPedi
       paradoMedioDias: idades.length ? dias(idades.reduce((a, b) => a + b, 0) / idades.length) : null,
       maisAntigoDias: idades.length ? dias(Math.max(...idades)) : null,
       entradas: entradas.get(t.id) || 0,
+      fechamento: Boolean(funil && funil.closedTagId && funil.closedTagId === t.id),
       saidas: saidas.get(t.id) || 0
     };
   });
@@ -143,6 +147,7 @@ const ListarFunilViaApiService = async ({ whatsappId, pipelineId, dias: diasPedi
     name: (funil && funil.defaultLaneName) || NOME_PADRAO_DA_RAIA,
     position: -1,
     holdsAgent: false,
+    fechamento: false,
     cards: semColuna,
     paradoMedioDias: null,
     maisAntigoDias: null,
@@ -220,7 +225,7 @@ const ListarFunilViaApiService = async ({ whatsappId, pipelineId, dias: diasPedi
     }
   }
 
-  return { pipeline: funil ? { id: funil.id, name: funil.name } : null, dias: janela, columns, automations, fechados };
+  return { pipeline: funil ? { id: funil.id, name: funil.name, closedTagId: funil.closedTagId ?? null } : null, dias: janela, columns, automations, fechados };
 };
 
 export default ListarFunilViaApiService;
