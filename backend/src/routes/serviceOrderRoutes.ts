@@ -76,6 +76,15 @@ serviceOrderRoutes.delete(
   ServiceOrderController.removeLogo
 );
 
+// Foto do aparelho na entrada. Antes de "/service-orders/:id", senão "photo"
+// vira um id. Devolve só o nome do arquivo; quem guarda é o campo entryPhotos.
+serviceOrderRoutes.post(
+  "/service-orders/photo",
+  isAuth,
+  upload.single("file"),
+  ServiceOrderController.uploadPhoto
+);
+
 serviceOrderRoutes.get("/service-orders", isAuth, ServiceOrderController.index);
 
 serviceOrderRoutes.post("/service-orders", isAuth, ServiceOrderController.store);

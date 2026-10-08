@@ -415,6 +415,23 @@ export const renderServiceOrderPdf = async (
     doc.y = linhaY + 16;
   }
 
+  // Observações da entrada (fotos ficam só no painel: o PDFKit embute a imagem
+  // como está e o arquivo iria pesado para o WhatsApp do cliente).
+  const observacoesDaEntrada = (serviceOrder.entryNotes || "").trim();
+  if (observacoesDaEntrada) {
+    if (doc.y > doc.page.height - 160) doc.addPage();
+
+    sectionTitle("Observações na entrada");
+
+    doc
+      .font("Helvetica")
+      .fontSize(8)
+      .fillColor("#000000")
+      .text(observacoesDaEntrada, left, doc.y, { width: pageWidth });
+
+    doc.moveDown(0.5);
+  }
+
   // ---------- Termo de garantia ----------
   if (termo) {
     if (doc.y > doc.page.height - 200) doc.addPage();

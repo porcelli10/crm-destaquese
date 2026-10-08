@@ -30,6 +30,9 @@ import {
   serializeChecklist,
 } from "../../helpers/serviceOrderChecklist";
 import api from "../../services/api";
+import redimensionarFoto from "../../helpers/redimensionarFoto";
+import AddAPhotoOutlinedIcon from "@material-ui/icons/AddAPhotoOutlined";
+import CloseIcon from "@material-ui/icons/Close";
 import toastError from "../../errors/toastError";
 import {
   SERVICE_ORDER_STATUSES,
@@ -97,11 +100,24 @@ const emptyOrder = {
   diagnosis: "",
   solution: "",
   internalNotes: "",
+  entryNotes: "",
   discount: 0,
   paymentMethod: "",
   warrantyDays: 0,
   deliveryForecast: "",
 };
+
+const lerFotos = (bruto) => {
+  try {
+    const lista = typeof bruto === "string" ? JSON.parse(bruto) : bruto;
+    return Array.isArray(lista) ? lista.filter((f) => typeof f === "string") : [];
+  } catch {
+    return [];
+  }
+};
+
+const urlDaFoto = (nome) =>
+  `${process.env.REACT_APP_BACKEND_URL}/public/${encodeURIComponent(nome)}`;
 
 const emptyItem = {
   productId: null,
@@ -144,6 +160,8 @@ const ServiceOrderModal = ({
 
   const [order, setOrder] = useState(emptyOrder);
   const [checklist, setChecklist] = useState({});
+  const [fotos, setFotos] = useState([]);
+  const [enviandoFoto, setEnviandoFoto] = useState(false);
   const [tecnicos, setTecnicos] = useState([]);
   const [items, setItems] = useState([]);
   const [loading, setLoading] = useState(false);
@@ -178,6 +196,7 @@ const ServiceOrderModal = ({
           : "",
       });
       setChecklist(parseChecklist(data.checklist));
+      setFotos(lerFotos(data.entryPhotos));
       const itensDaOs = (data.items || []).map((item) => ({
         productId: item.productId || null,
         description: item.description,
@@ -232,6 +251,7 @@ const ServiceOrderModal = ({
 
     setOrder({ ...emptyOrder, ...(initialData || {}) });
     setChecklist({});
+    setFotos([]);
     setItems([]);
     setValorServico("");
     setSavedId(null);
@@ -384,6 +404,8 @@ const ServiceOrderModal = ({
      * pessoa digitou.
      */
     checklist: serializeChecklist(checklist),
+    entryNotes: order.entryNotes || "",
+    entryPhotos: JSON.stringify(fotos),
     technicianId: order.technicianId || null,
     discount: toNumber(order.discount),
     warrantyDays: parseInt(order.warrantyDays, 10) || 0,
@@ -411,6 +433,27 @@ const ServiceOrderModal = ({
         })),
     ],
   });
+
+  const handleFotos = async (e) => {
+    const arquivos = Array.from(e.target.files || []);
+    e.target.value = "";
+    if (!arquivos.length) return;
+
+    setEnviandoFoto(true);
+    try {
+      for (const arquivo of arquivos) {
+        const reduzida = await redimensionarFoto(arquivo);
+        const form = new FormData();
+        form.append("file", reduzida, "foto-aparelho.jpg");
+        const { data } = await api.post("/service-orders/photo", form);
+        setFotos((atual) => [...atual, data.fileName]);
+      }
+    } catch (err) {
+      toastError(err);
+    } finally {
+      setEnviandoFoto(false);
+    }
+  };
 
   const persist = async () => {
     const payload = buildPayload();
@@ -823,6 +866,65 @@ const ServiceOrderModal = ({
                   </TextField>
                 </Grid>
               ))}
+            </Grid>
+
+            <Grid container spacing={1}>
+              <Grid item xs={12}>
+                <TextField
+                  label="Observações do estado na entrada"
+                  value={order.entryNotes || ""}
+                  onChange={handleChange("entryNotes")}
+                  variant="outlined"
+                  margin="dense"
+                  fullWidth
+                  multiline
+                  minRows={2}
+                  helperText="riscos, amassados, peças faltando... sai impresso no PDF"
+                />
+              </Grid>
+              <Grid item xs={12}>
+                <Typography variant="caption" color="textSecondary">
+                  Fotos do aparelho
+                </Typography>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 8, marginTop: 4 }}>
+                  {fotos.map((nome) => (
+                    <div key={nome} style={{ position: "relative" }}>
+                      <a href={urlDaFoto(nome)} target="_blank" rel="noopener noreferrer">
+                        <img
+                          src={urlDaFoto(nome)}
+                          alt="Foto do aparelho"
+                          style={{ width: 88, height: 88, objectFit: "cover", borderRadius: 6 }}
+                        />
+                      </a>
+                      <IconButton
+                        size="small"
+                        aria-label="Remover foto"
+                        onClick={() => setFotos((atual) => atual.filter((f) => f !== nome))}
+                        style={{ position: "absolute", top: -6, right: -6, background: "#fff" }}
+                      >
+                        <CloseIcon fontSize="small" />
+                      </IconButton>
+                    </div>
+                  ))}
+                  <Button
+                    variant="outlined"
+                    component="label"
+                    disabled={enviandoFoto}
+                    startIcon={
+                      enviandoFoto ? <CircularProgress size={16} /> : <AddAPhotoOutlinedIcon />
+                    }
+                  >
+                    Adicionar foto
+                    <input
+                      type="file"
+                      accept="image/*"
+                      multiple
+                      hidden
+                      onChange={handleFotos}
+                    />
+                  </Button>
+                </div>
+              </Grid>
             </Grid>
 
             <Typography className={classes.sectionTitle}>Serviço</Typography>

@@ -47,6 +47,8 @@ export const WRITABLE_FIELDS = [
   "warrantyDays",
   "deliveryForecast",
   "checklist",
+  "entryNotes",
+  "entryPhotos",
   "technicianId"
 ];
 

@@ -149,6 +149,14 @@ class ServiceOrder extends Model<ServiceOrder> {
   @Column(DataType.TEXT)
   checklist: string;
 
+  /** Observações sobre o estado do aparelho na entrada. */
+  @Column(DataType.TEXT)
+  entryNotes: string;
+
+  /** JSON: nomes dos arquivos (em public/) das fotos do aparelho na entrada. */
+  @Column(DataType.TEXT)
+  entryPhotos: string;
+
   /** Quem esta com o aparelho na bancada — diferente de quem abriu a O.S. */
   @ForeignKey(() => User)
   @Column

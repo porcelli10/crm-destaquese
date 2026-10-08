@@ -401,3 +401,37 @@ export const removeLogo = async (
 
   return res.status(200).json({ fileName: null });
 };
+
+const FOTOS_ACEITAS = ["image/jpeg", "image/jpg", "image/png", "image/webp"];
+const FOTO_MAX_BYTES = 5 * 1024 * 1024;
+
+export const uploadPhoto = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  const file = req.file as Express.Multer.File | undefined;
+
+  if (!file) {
+    throw new AppError("ERR_NO_FILE", 400);
+  }
+
+  const apagar = () => {
+    try {
+      fs.unlinkSync(file.path);
+    } catch (err) {
+      // arquivo órfão não justifica outro erro
+    }
+  };
+
+  if (!FOTOS_ACEITAS.includes(file.mimetype)) {
+    apagar();
+    throw new AppError("Envie a foto em JPG, PNG ou WebP.", 400);
+  }
+
+  if (file.size > FOTO_MAX_BYTES) {
+    apagar();
+    throw new AppError("A foto passa de 5 MB.", 400);
+  }
+
+  return res.status(200).json({ fileName: file.filename });
+};
