@@ -348,12 +348,17 @@ export const origemCte = (base = "filtered", companyId = 0): string => `
              coalesce(cr."name", f."closeReason") AS motivo,
              ${RESULTADO_FINAL_SQL("f", "cr", "fc")} AS resultado,
              (fc."ticketId" IS NOT NULL) AS "naColunaDeFechamento",
+             -- "Dos que vieram do anúncio, quantos AGENDARAM?" — a pergunta
+             -- anterior à do fechamento. Lê a CTE \`agend\` (a mesma régua do
+             -- cartão de agendamento), que precisa vir ANTES desta na consulta.
+             coalesce(ag."agendou", false) AS agendou,
              (fc."ticketId" IS NOT NULL AND ${RESULTADO_SQL("f", "cr")} IS DISTINCT FROM 'ganho'
                 AND ${RESULTADO_SQL("f", "cr")} IS DISTINCT FROM 'perda') AS "ganhoPelaColuna"
         FROM ${base} f
         LEFT JOIN "TicketReferrals"     r  ON r."ticketId" = f."id"
         LEFT JOIN "TicketOrigins"       o  ON o."ticketId" = f."id"
         LEFT JOIN "TicketCloseReasons"  cr ON cr."id"      = f."closeReasonId"
+        LEFT JOIN agend                 ag ON ag."ticketId" = f."id"
         LEFT JOIN "Pipelines" p
           ON p."id" = coalesce(
                f."pipelineId",
@@ -389,7 +394,8 @@ export const fechamentoSelect = (companyId: number): string => `
                  AS classificados,
                count(*) FILTER (WHERE resultado = 'ganho')  AS ganhos,
                count(*) FILTER (WHERE resultado = 'perda')  AS perdas,
-               count(*) FILTER (WHERE resultado = 'neutro') AS neutros
+               count(*) FILTER (WHERE resultado = 'neutro') AS neutros,
+               count(*) FILTER (WHERE agendou)              AS agendados
           FROM origem GROUP BY 1
       ) fo) AS "originOutcome",
       -- Motivo x plataforma: a repartição que responde POR QUE o lead daquele
@@ -415,7 +421,8 @@ export const fechamentoSelect = (companyId: number): string => `
                count(*)                                   AS leads,
                count(*) FILTER (WHERE resultado IN ('ganho','perda'))
                  AS classificados,
-               count(*) FILTER (WHERE resultado = 'ganho') AS ganhos
+               count(*) FILTER (WHERE resultado = 'ganho') AS ganhos,
+               count(*) FILTER (WHERE agendou)             AS agendados
           FROM origem GROUP BY 1, 2, 3
       ) co) AS "campaignOutcome",
       -- O total, para o cartão não somar as plataformas na tela. Somar lá
@@ -428,6 +435,7 @@ export const fechamentoSelect = (companyId: number): string => `
          'classificados', count(*) FILTER (WHERE resultado IN ('ganho','perda')),
          'ganhos',        count(*) FILTER (WHERE resultado = 'ganho'),
          'ganhosPelaColuna', count(*) FILTER (WHERE "ganhoPelaColuna"),
+         'agendados',     count(*) FILTER (WHERE agendou),
          'naColunaDeFechamento', count(*) FILTER (WHERE "naColunaDeFechamento")
        ) FROM origem) AS "originOutcomeTotal",
       (SELECT count(*) FROM "TicketCloseReasons"
@@ -445,7 +453,15 @@ export interface FechamentoPorPlataforma {
   neutral: number;
   /** % de ganho sobre os CLASSIFICADOS. `null` quando não há classificado. */
   rate: number | null;
+  /** Quantos desses leads AGENDARAM (régua do cartão de agendamento). */
+  scheduled: number;
+  /** % de agendamento sobre os LEADS da origem. `null` sem lead. */
+  scheduledRate: number | null;
 }
+
+/** Taxa de agendamento por origem: agendados ÷ leads, 1 casa. `null` sem lead. */
+export const taxaDeAgendamentoPorOrigem = (agendados: number, leads: number): number | null =>
+  leads > 0 ? Math.round((agendados / leads) * 1000) / 10 : null;
 
 /**
  * Traduz as linhas do banco para o formato da tela, já com a taxa pronta.
@@ -468,7 +484,9 @@ export const resumirFechamento = (linhas: any): FechamentoPorPlataforma[] =>
       won,
       lost: toNumber(l.perdas),
       neutral: toNumber(l.neutros),
-      rate: taxaDeFechamento(won, classified)
+      rate: taxaDeFechamento(won, classified),
+      scheduled: toNumber(l.agendados),
+      scheduledRate: taxaDeAgendamentoPorOrigem(toNumber(l.agendados), toNumber(l.leads))
     };
   });
 
@@ -483,7 +501,9 @@ export const resumirCampanhas = (linhas: any) =>
       leads: toNumber(l.leads),
       classified,
       won,
-      rate: taxaDeFechamento(won, classified)
+      rate: taxaDeFechamento(won, classified),
+      scheduled: toNumber(l.agendados),
+      scheduledRate: taxaDeAgendamentoPorOrigem(toNumber(l.agendados), toNumber(l.leads))
     };
   });
 
@@ -517,6 +537,8 @@ export const resumirFechamentoTotal = (bruto: any) => {
     /** ganhos que vieram só da coluna de fechamento (sem motivo classificado) */
     wonByColumn: toNumber(t.ganhosPelaColuna),
     inClosingColumn: toNumber(t.naColunaDeFechamento),
-    rate: taxaDeFechamento(won, classified)
+    rate: taxaDeFechamento(won, classified),
+    scheduled: toNumber(t.agendados),
+    scheduledRate: taxaDeAgendamentoPorOrigem(toNumber(t.agendados), toNumber(t.leads))
   };
 };

@@ -120,6 +120,15 @@ describe("os agregados do cruzamento", () => {
     expect(sql).toContain(`FILTER (WHERE resultado IS NOT NULL)`);
   });
 
+  it("conta quem AGENDOU por origem, pela régua do cartão de agendamento", () => {
+    // "Dos que vieram do anúncio, quantos agendaram?" (Igor/IBTech 08/10/2026:
+    // 165 leads de anúncio, 7 agendaram). A CTE de origem lê a `agend`.
+    expect(origemCte("filtered")).toContain(`LEFT JOIN agend                 ag ON ag."ticketId" = f."id"`);
+    expect(origemCte("filtered")).toContain(`coalesce(ag."agendou", false) AS agendou`);
+    expect(sql).toContain(`count(*) FILTER (WHERE agendou)              AS agendados`);
+    expect(sql).toContain(`'agendados',     count(*) FILTER (WHERE agendou)`);
+  });
+
   it("traz os cinco agregados que a tela consome", () => {
     expect(sql).toContain(`AS "originOutcome"`);
     expect(sql).toContain(`AS "originCloseReason"`);
@@ -175,6 +184,15 @@ describe("resumirFechamento", () => {
     expect(meta.rate).toBe(16.9);
   });
 
+  it("leva o agendamento por origem com a taxa sobre os LEADS", () => {
+    const [meta] = resumirFechamento([{ ...linhas[0], agendados: "27" }]);
+    expect(meta.scheduled).toBe(27);
+    expect(meta.scheduledRate).toBe(5);
+    const [semNada] = resumirFechamento([{ plataforma: "google", leads: "0" }]);
+    expect(semNada.scheduled).toBe(0);
+    expect(semNada.scheduledRate).toBeNull();
+  });
+
   it("aguenta lista vazia e nula", () => {
     expect(resumirFechamento([])).toEqual([]);
     expect(resumirFechamento(null)).toEqual([]);
@@ -199,6 +217,12 @@ describe("resumirFechamentoTotal", () => {
     });
     expect(total.rate).toBe(17.7);
     expect(total.classified).toBe(231);
+  });
+
+  it("traz os agendados do total com a taxa sobre os leads", () => {
+    const total = resumirFechamentoTotal({ leads: "310", agendados: "31" });
+    expect(total.scheduled).toBe(31);
+    expect(total.scheduledRate).toBe(10);
   });
 
   it("não estoura com payload ausente", () => {
