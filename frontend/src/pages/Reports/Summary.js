@@ -183,12 +183,16 @@ const dicaDeFechamento = (data) => {
   const reparticao = repartirFechamento(data);
   if (!reparticao) return "nenhum lead de campanha finalizado com motivo no período";
 
-  const pelaColuna = total.wonByColumn
-    ? ` · ${total.wonByColumn} contados por estarem em \"Serviço finalizado\" ou \"Fechado\" (sem motivo)`
-    : "";
-  return `${reparticao} — sobre ${total.classified || 0} de ${
-    total.closed || 0
-  } finalizados com motivo${pelaColuna}`;
+  // "sobre 69 de 62 finalizados com motivo" lia-se como erro (Fábio, 08/10/2026):
+  // o classificado pode PASSAR dos finalizados com motivo, porque o card na
+  // coluna de fechamento entra sem motivo. Dizer as duas parcelas resolve.
+  const classificados = total.classified || 0;
+  const pelaColuna = total.wonByColumn || 0;
+  const comMotivo = Math.max(classificados - pelaColuna, 0);
+  const parcelas = pelaColuna
+    ? `${comMotivo} finalizados com motivo Ganho/Perda + ${pelaColuna} na coluna \"Serviço finalizado\" ou \"Fechado\" (sem motivo)`
+    : `finalizados com motivo Ganho/Perda`;
+  return `${reparticao} — sobre ${classificados} leads de campanha com desfecho: ${parcelas}`;
 };
 
 /**
