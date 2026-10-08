@@ -50,7 +50,16 @@ export const agendamentoNoPeriodoSelect = (
       SELECT json_build_object(
                'total', count(DISTINCT ev."ticketId"),
                'pelaFixia', count(DISTINCT ev."ticketId") FILTER (WHERE ev."fonte" = 'campo'),
-               'soIa', count(DISTINCT ev."ticketId") FILTER (WHERE ev."userId" IS NULL)
+               -- "Só com a FixIA" = NENHUMA resposta humana (CRM ou celular) no
+               -- atendimento. Era "ticket sem dono" (userId NULL): no Igor 463 dos
+               -- 465 tickets da semana têm dono por automação, e o cartão dizia
+               -- "agendaram só com a FixIA: 0" com 27 agendados pela IA (08/10).
+               'soIa', count(DISTINCT ev."ticketId") FILTER (WHERE NOT EXISTS (
+                 SELECT 1 FROM "Messages" m
+                  WHERE m."ticketId" = ev."ticketId"
+                    AND m."companyId" = ${companyId}
+                    AND m."fromMe" AND NOT m."importedHistory"
+                    AND m."origin" IN ('user','phone')))
              )
         FROM (
           SELECT cf."ticketId", 'campo' AS "fonte", "Ticket"."userId"

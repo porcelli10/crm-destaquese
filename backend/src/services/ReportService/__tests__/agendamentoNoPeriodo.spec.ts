@@ -59,3 +59,15 @@ describe("resumo", () => {
     expect(resumirFechamentoNoPeriodo(undefined)).toBeNull();
   });
 });
+
+describe("agendaram só com a FixIA (08/10/2026)", () => {
+  it("é 'nenhuma resposta humana', não 'ticket sem dono'", () => {
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const { agendamentoNoPeriodoSelect } = require("../agendamentoNoPeriodo");
+    const sql = agendamentoNoPeriodoSelect(9, "1=1", "2026-10-01", "2026-10-07");
+    expect(sql).not.toContain(`FILTER (WHERE ev."userId" IS NULL)`);
+    expect(sql).toContain(`m."origin" IN ('user','phone')`);
+    expect(sql).toContain(`NOT m."importedHistory"`);
+    expect(sql).toContain(`m."companyId" = 9`);
+  });
+});

@@ -355,6 +355,11 @@ const Summary = ({ summary }) => {
   const total = data.total || 0;
   const msgs = data.messagesByOrigin || {};
   const canais = data.answerChannel || {};
+  const temCanais = Object.keys(canais).length > 0;
+  const soIa = temCanais ? canais.ai || 0 : data.aiHandled ?? 0;
+  const comEquipe = temCanais
+    ? (canais.phone || 0) + (canais.crm || 0) + (canais.both || 0)
+    : data.humanHandled ?? 0;
   const vendas = data.sales || {};
   // Sem valor lançado em card nenhum, os 4 cartões de venda só mostram zero e R$ 0 — escondidos (07/10).
   const temVendas = (vendas.count || 0) > 0 || (vendas.valueOutsideClosing || 0) > 0;
@@ -392,11 +397,15 @@ const Summary = ({ summary }) => {
       {/* FixIA × equipe num cartão só (07/10): "Só a IA atendeu" e "Com a FixIA"
           (que era pendentes × abertos) diziam números diferentes para a mesma
           pergunta. */}
+      {/* Régua por RESPOSTA (answerChannel), não por dono do ticket: `aiHandled`
+          era "userId IS NULL" e no Igor (08/10) dava "2 · 502 passaram por
+          atendente" com 131 atendimentos em que só a IA falou — a automação
+          dá dono a quase todo ticket. `soIa` do agendamento segue a mesma régua. */}
       <Card
         md={3}
         label="Só a FixIA atendeu"
-        value={data.aiHandled ?? 0}
-        hint={`${share(data.aiHandled || 0, total)} · ${data.humanHandled ?? 0} passaram por atendente${data.scheduledInPeriod ? ` · agendaram só com a FixIA: ${data.scheduledInPeriod.aiOnly}` : ""}`}
+        value={soIa}
+        hint={`${share(soIa, total)} · ${comEquipe} passaram por atendente${canais.phone || canais.both ? ` (${(canais.phone || 0) + (canais.both || 0)} pelo celular)` : ""}${data.scheduledInPeriod ? ` · agendaram só com a FixIA: ${data.scheduledInPeriod.aiOnly}` : ""}`}
         icon={<MemoryOutlinedIcon />}
       />
       <Card
