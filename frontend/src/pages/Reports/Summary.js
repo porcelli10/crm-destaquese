@@ -71,6 +71,19 @@ const useStyles = makeStyles((theme) => ({
   },
 }));
 
+/**
+ * `**texto**` na dica vira negrito. As dicas são strings montadas por helpers
+ * puros (fáceis de testar e de ler no código); este é o único açúcar que elas
+ * precisam — a parte "no período", que inclui quem vinha de antes, tem de
+ * saltar aos olhos ao lado do número da coorte (Fábio, 09/10/2026).
+ */
+const comNegrito = (texto) => {
+  if (typeof texto !== "string" || !texto.includes("**")) return texto;
+  return texto.split("**").map((parte, i) =>
+    i % 2 === 1 ? <b key={i}>{parte}</b> : <React.Fragment key={i}>{parte}</React.Fragment>
+  );
+};
+
 const Card = ({ label, value, hint, icon, md }) => {
   const classes = useStyles();
   const theme = useTheme();
@@ -84,7 +97,7 @@ const Card = ({ label, value, hint, icon, md }) => {
         <div>
           <Typography className={classes.label}>{label}</Typography>
           <Typography className={classes.value}>{value}</Typography>
-          {hint && <Typography className={classes.hint}>{hint}</Typography>}
+          {hint && <Typography className={classes.hint}>{comNegrito(hint)}</Typography>}
         </div>
       </Paper>
     </Grid>
@@ -219,7 +232,7 @@ const dicaDeAgendamentoAtiva = (data, total) => {
   if (fu && fu.arrived) {
     partes.push(`${fu.scheduled} agendaram de ${fu.arrived} que chegaram no período`);
     const deAntes = Math.max(0, sip.total - (fu.scheduled || 0));
-    partes.push(`no período: ${sip.total} agendaram de ${data.withActivity ?? "—"} com conversa (${formatarTaxa(data.scheduledRateActive)})${deAntes ? ` · ${deAntes} eram leads de antes` : ""}`);
+    partes.push(`**no período: ${sip.total} agendaram de ${data.withActivity ?? "—"} com conversa (${formatarTaxa(data.scheduledRateActive)})**${deAntes ? ` · ${deAntes} eram leads de antes` : ""}`);
   } else {
     partes.push(`${sip.total} agendaram de ${data.withActivity ?? "—"} com conversa`);
   }
@@ -260,7 +273,7 @@ const dicaDoFunil = (fu, deAntesFecharam) => {
   // conta qualquer data.
   if (fu.wonInPeriod !== undefined) {
     const antes = deAntesFecharam || 0;
-    partes.push(`fechamentos realizados neste período: ${fu.wonInPeriod + antes} (${fu.wonInPeriod} de leads novos + ${antes} que vinham de antes)`);
+    partes.push(`**fechamentos realizados neste período: ${fu.wonInPeriod + antes}** (${fu.wonInPeriod} de leads novos + ${antes} que vinham de antes)`);
   }
   partes.push("fechou = coluna de fechamento ou motivo Ganho");
   // Coorte: o número de um período cresce com o tempo, conforme os leads dele
