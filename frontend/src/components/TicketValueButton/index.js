@@ -40,6 +40,8 @@ const TicketValueButton = ({ ticket, onChanged }) => {
   const [aberto, setAberto] = useState(false);
   const [entrada, setEntrada] = useState("");
   const [moverParaFechamento, setMoverParaFechamento] = useState(false);
+  const hoje = () => new Date(Date.now() - 3 * 3600 * 1000).toISOString().slice(0, 10);
+  const [dataDaVenda, setDataDaVenda] = useState(hoje());
   const [salvando, setSalvando] = useState(false);
   const [perguntaDeVenda, setPerguntaDeVenda] = useState(false);
 
@@ -57,6 +59,7 @@ const TicketValueButton = ({ ticket, onChanged }) => {
     setEntrada(jaTinhaValor ? String(valor) : "");
     // Nasce desmarcada: anotar o valor orçado não é fechar a venda.
     setMoverParaFechamento(false);
+    setDataDaVenda(ticket?.valueAt ? new Date(new Date(ticket.valueAt).getTime() - 3 * 3600 * 1000).toISOString().slice(0, 10) : hoje());
     setAberto(true);
   };
 
@@ -67,6 +70,7 @@ const TicketValueButton = ({ ticket, onChanged }) => {
       const { data } = await api.put(`/kanban/tickets/${ticketId}/value`, {
         value: novoValor,
         moverParaFechamento,
+        valueDate: dataDaVenda,
       });
       setValor(Number(data?.value ?? novoValor) || 0);
       setAberto(false);
@@ -121,6 +125,17 @@ const TicketValueButton = ({ ticket, onChanged }) => {
             fullWidth
             autoFocus
             placeholder="0,00"
+          />
+          <TextField
+            label="Data da venda"
+            type="date"
+            value={dataDaVenda}
+            onChange={(e) => setDataDaVenda(e.target.value)}
+            inputProps={{ max: hoje() }}
+            InputLabelProps={{ shrink: true }}
+            variant="outlined"
+            margin="dense"
+            fullWidth
           />
           {/* Só no primeiro lançamento: corrigir um valor nunca move o card. */}
           {!jaTinhaValor && (

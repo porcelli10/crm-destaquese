@@ -9,6 +9,10 @@ jest.mock("../../../models/Ticket", () => ({
   __esModule: true,
   default: { findOne: jest.fn() }
 }));
+jest.mock("../../../models/TicketValueHistory", () => ({
+  __esModule: true,
+  default: { create: jest.fn().mockResolvedValue({}) }
+}));
 jest.mock("../../../models/Tag", () => ({
   __esModule: true,
   default: { findOne: jest.fn(), findAll: jest.fn() }
@@ -102,7 +106,7 @@ describe("SetKanbanValueService — fechamento automático por valor", () => {
       value: 250.5
     });
 
-    expect(ticket.update).toHaveBeenCalledWith({ value: 250.5 });
+    expect(ticket.update).toHaveBeenCalledWith({ value: 250.5, valueAt: expect.any(Date) });
     expect(res.movedToColumn).toEqual({ id: 7, name: "Fechado" });
     // saiu das outras colunas e entrou na de fechamento
     expect(TicketTag.destroy).toHaveBeenCalled();
@@ -122,7 +126,7 @@ describe("SetKanbanValueService — fechamento automático por valor", () => {
       value: 120
     });
 
-    expect(ticket.update).toHaveBeenCalledWith({ value: 120 });
+    expect(ticket.update).toHaveBeenCalledWith({ value: 120, valueAt: expect.any(Date) });
     expect(res.movedToColumn).toBeNull();
     expect(TicketTag.create).not.toHaveBeenCalled();
     expect(TicketTag.destroy).not.toHaveBeenCalled();
@@ -139,7 +143,7 @@ describe("SetKanbanValueService — fechamento automático por valor", () => {
       moverParaFechamento: false
     });
 
-    expect(ticket.update).toHaveBeenCalledWith({ value: 1500 });
+    expect(ticket.update).toHaveBeenCalledWith({ value: 1500, valueAt: expect.any(Date) });
     expect(res.movedToColumn).toBeNull();
     expect(TicketTag.create).not.toHaveBeenCalled();
     expect(TicketTag.destroy).not.toHaveBeenCalled();
@@ -172,7 +176,7 @@ describe("SetKanbanValueService — fechamento automático por valor", () => {
       value: 300
     });
 
-    expect(ticket.update).toHaveBeenCalledWith({ value: 300 });
+    expect(ticket.update).toHaveBeenCalledWith({ value: 300, valueAt: expect.any(Date) });
     expect(res.movedToColumn).toBeNull();
     expect(TicketTag.create).not.toHaveBeenCalled();
   });
@@ -188,7 +192,7 @@ describe("SetKanbanValueService — fechamento automático por valor", () => {
       value: 300
     });
 
-    expect(ticket.update).toHaveBeenCalledWith({ value: 300 });
+    expect(ticket.update).toHaveBeenCalledWith({ value: 300, valueAt: expect.any(Date) });
     expect(res.movedToColumn).toBeNull();
     expect(TicketTag.create).not.toHaveBeenCalled();
   });

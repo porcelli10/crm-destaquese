@@ -215,15 +215,17 @@ export const setKanbanValue = async (
 ): Promise<Response> => {
   const { ticketId } = req.params;
   const { companyId } = req.user;
-  const { value, moverParaFechamento } = req.body as {
+  const { value, moverParaFechamento, valueDate } = req.body as {
     value: number;
     moverParaFechamento?: boolean;
+    valueDate?: string;
   };
 
   const { ticket, movedToColumn } = await SetKanbanValueService({
     ticketId,
     companyId,
     value,
+    valueDate,
     // Só `false` dito com todas as letras deixa o card onde está.
     moverParaFechamento: moverParaFechamento !== false,
     // Quem lançou o valor. Lançar valor MOVE o card para a coluna de
@@ -235,6 +237,7 @@ export const setKanbanValue = async (
   return res.status(200).json({
     ticketId: ticket.id,
     value: ticket.value,
+    valueAt: ticket.valueAt,
     movedToColumn,
     // Lançar o valor moveu o card para a coluna de fechamento: é uma venda
     // fechando agora, e a tela pergunta como ela foi feita.

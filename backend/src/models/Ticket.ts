@@ -66,6 +66,10 @@ class Ticket extends Model<Ticket> {
   @Column(DataType.DECIMAL(12, 2))
   value: number;
 
+  /** Data da venda/valor atual; o histórico fica em TicketValueHistories. */
+  @Column
+  valueAt: Date | null;
+
   /**
    * Comissão sobre a venda — a fotografia tirada quando o card fecha com
    * valor (`RegistrarComissaoDaVendaService`). O % e o beneficiário congelam;

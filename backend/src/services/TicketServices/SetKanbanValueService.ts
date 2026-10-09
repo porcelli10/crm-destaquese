@@ -5,6 +5,8 @@ import Tag from "../../models/Tag";
 import SetTicketKanbanColumnService from "./SetTicketKanbanColumnService";
 import RunEnterAutomationsService from "../KanbanAutomationServices/RunEnterAutomationsService";
 import { getClosedTagId } from "../../helpers/KanbanClosedColumn";
+import TicketValueHistory from "../../models/TicketValueHistory";
+import { dataDaVenda } from "../../helpers/dataDaVenda";
 import RegistrarComissaoDaVendaService from "./RegistrarComissaoDaVendaService";
 
 interface Request {
@@ -37,6 +39,8 @@ interface Request {
    * para a aba com bundle antigo não mudar de comportamento no meio do dia.
    */
   moverParaFechamento?: boolean;
+  /** Data da venda ("AAAA-MM-DD"). Vazia = agora. */
+  valueDate?: string | null;
 }
 
 interface Response {
@@ -62,7 +66,8 @@ const SetKanbanValueService = async ({
   companyId,
   value,
   actionUserId = null,
-  moverParaFechamento = true
+  moverParaFechamento = true,
+  valueDate = null
 }: Request): Promise<Response> => {
   const ticket = await Ticket.findOne({ where: { id: ticketId, companyId } });
   if (!ticket) {
@@ -73,7 +78,24 @@ const SetKanbanValueService = async ({
   const parsed = Number(value);
   const novo = isNaN(parsed) ? 0 : parsed;
 
-  await ticket.update({ value: novo });
+  const quando = dataDaVenda(valueDate);
+  await ticket.update({ value: novo, valueAt: novo > 0 ? quando : null });
+
+  // Histórico: uma linha por lançamento. Best-effort — não desfaz o valor.
+  if (novo !== anterior || valueDate) {
+    try {
+      await TicketValueHistory.create({
+        ticketId: ticket.id,
+        companyId,
+        userId: actionUserId,
+        value: novo,
+        previousValue: anterior,
+        valueDate: quando
+      });
+    } catch (err) {
+      logger.error(`[kanban] falha ao gravar histórico de valor do card ${ticket.id}: ${err}`);
+    }
+  }
 
   // Valor corrigido num card que já é venda refaz a comissão (o % fica, o
   // valor acompanha); valor zerado a desfaz. Se o card ainda vai ser movido
