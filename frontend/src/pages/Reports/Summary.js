@@ -123,6 +123,9 @@ export const CARTOES = [
   ["encerramento", "Tempo até o encerramento"],
   ["agendamento", "Taxa de agendamento"],
   ["fechamento", "Taxa de fechamento"],
+  ["agendadosFecharam", "Agendados que fecharam"],
+  ["noShow", "No-show"],
+  ["perdidos", "Perdidos"],
   ["conversao", "Conversão de negócios"],
   ["vendas", "Vendas"],
   ["comissoes", "Comissões"],
@@ -130,12 +133,21 @@ export const CARTOES = [
   ["suporte", "Parados no Suporte"],
 ];
 
+/**
+ * Cartões que nascem ESCONDIDOS (Fábio, 09/10/2026): são recortes do funil
+ * para quem quer ir fundo; o resumo padrão continua com 12. Quem quiser liga
+ * em "Cartões".
+ */
+const OCULTOS_PADRAO = ["agendadosFecharam", "noShow", "perdidos"];
+
 const lerOcultos = () => {
   try {
-    const v = JSON.parse(localStorage.getItem(CHAVE_DOS_OCULTOS) || "[]");
-    return Array.isArray(v) ? v : [];
+    const salvo = localStorage.getItem(CHAVE_DOS_OCULTOS);
+    if (salvo === null) return OCULTOS_PADRAO;
+    const v = JSON.parse(salvo);
+    return Array.isArray(v) ? v : OCULTOS_PADRAO;
   } catch (e) {
-    return [];
+    return OCULTOS_PADRAO;
   }
 };
 
@@ -368,6 +380,18 @@ const dicaDoFunil = (fu, deAntesFecharam, withActivity) => {
   // Coorte: o número de um período cresce com o tempo, conforme os leads dele
   // fecham. Comparar a semana atual com uma antiga não é justo.
   partes.push("ainda em maturação");
+  return partes.join(" · ");
+};
+/** "6 de 74 agendados faltaram · 2 remarcaram · 1 fechou depois · 3 ainda na coluna". */
+const dicaDeNoShow = (fu) => {
+  if (!fu || !fu.arrived) return "escolha um período";
+  if (!fu.scheduled) return "nenhum agendamento na coorte";
+  const partes = [`${fu.noShow} de ${fu.scheduled} agendados passaram por "Não compareceu"`];
+  if (fu.noShow) {
+    partes.push(`${fu.noShowRescheduled} remarcaram`);
+    partes.push(`${fu.noShowWon} ${fu.noShowWon === 1 ? "fechou" : "fecharam"} depois`);
+  }
+  partes.push("quem falta pode ser remarcado pelo follow-up e ainda fechar");
   return partes.join(" · ");
 };
 const dicaDeFechamentoGeral = (co) => {
@@ -669,6 +693,35 @@ const Summary = ({ summary }) => {
           icon={<SwapVertOutlinedIcon />}
         />
       )}
+      {/* Recortes do funil (escondidos por padrão — ligar em "Cartões"). */}
+      {data.funnel && data.funnel.arrived ? (
+        <>
+          <Card
+            md={3}
+            chave="agendadosFecharam"
+            label="Agendados que fecharam"
+            value={formatarTaxa(data.funnel.wonOfScheduledRate)}
+            hint={`${data.funnel.wonScheduled} de ${data.funnel.scheduled} que agendaram (dos que chegaram no período) fecharam · fechou = coluna de fechamento ou Ganho`}
+            icon={<EventAvailableOutlinedIcon />}
+          />
+          <Card
+            md={3}
+            chave="noShow"
+            label="No-show"
+            value={formatarTaxa(data.funnel.noShowRate)}
+            hint={dicaDeNoShow(data.funnel)}
+            icon={<HourglassEmptyOutlined />}
+          />
+          <Card
+            md={3}
+            chave="perdidos"
+            label="Perdidos"
+            value={formatarTaxa(data.funnel.lostRate)}
+            hint={`${data.funnel.lost} de ${data.funnel.arrived} que chegaram finalizados com motivo Perda · ${Math.max(0, data.funnel.arrived - data.funnel.won - data.funnel.lost)} ainda sem desfecho`}
+            icon={<SwapVertOutlinedIcon />}
+          />
+        </>
+      ) : null}
       {/* Fica SEPARADO da taxa de fechamento de propósito: mede cards com VALOR
           lançado, e a distância entre os dois (INFOLAN: 0,3% × 23%) é o sinal
           de que a equipe não preenche o valor. */}

@@ -59,11 +59,31 @@ export const funilCte = (
              ${RESULTADO_SQL("f", "cr")} AS motivo,
              (fc."ticketId" IS NOT NULL) AS "naColuna",
              ${fechouNoPeriodo} AS "fechouNoPeriodo",
+             -- NO-SHOW (09/10/2026): passou pela coluna "Não compareceu" em
+             -- algum momento. Lê o EVENTO (column_changed), não a etiqueta: a
+             -- etiqueta sai quando o card avança, e o que se quer saber é se o
+             -- cliente faltou — mesmo que depois tenha remarcado ou fechado.
+             (ns."ticketId" IS NOT NULL) AS "noShow",
+             -- Remarcou: entrou em "Agendado" DEPOIS da falta.
+             (ns."ticketId" IS NOT NULL AND EXISTS (
+                SELECT 1 FROM "TicketEvents" re
+                 WHERE re."ticketId" = f."id" AND re."companyId" = ${Number(companyId)}
+                   AND re."type" = 'column_changed'
+                   AND lower(btrim(re."payload"->>'toTagName')) = 'agendado'
+                   AND re."createdAt" > ns."primeira")) AS "reagendou",
              (coalesce(e.celular, 0) = 0 AND coalesce(e.crm, 0) = 0 AND coalesce(e.ia, 0) > 0) AS "soIa"
         FROM ${base} f
         LEFT JOIN "TicketCloseReasons" cr ON cr."id" = f."closeReasonId"
         LEFT JOIN agend ag ON ag."ticketId" = f."id"
         LEFT JOIN env   e  ON e."ticketId"  = f."id"
+        LEFT JOIN (
+          SELECT te."ticketId", min(te."createdAt") AS "primeira"
+            FROM "TicketEvents" te
+           WHERE te."companyId" = ${Number(companyId)}
+             AND te."type" = 'column_changed'
+             AND lower(btrim(te."payload"->>'toTagName')) ~ 'n[ãa]o compareceu'
+           GROUP BY 1
+        ) ns ON ns."ticketId" = f."id"
         LEFT JOIN "Pipelines" p
           ON p."id" = coalesce(
                f."pipelineId",
@@ -94,6 +114,9 @@ export const funilSelect = (): string => `
          'wonByColumn',  count(*) FILTER (WHERE a."naColuna" AND a.motivo IS DISTINCT FROM 'ganho' AND a.motivo IS DISTINCT FROM 'perda'),
          'wonAiOnly',    count(*) FILTER (WHERE a."soIa" AND ${FECHOU_SQL("a")}),
          'wonInPeriod',  count(*) FILTER (WHERE a."fechouNoPeriodo" AND a.motivo IS DISTINCT FROM 'perda'),
+         'noShow',       count(*) FILTER (WHERE a."noShow"),
+         'noShowWon',    count(*) FILTER (WHERE a."noShow" AND ${FECHOU_SQL("a")}),
+         'noShowRescheduled', count(*) FILTER (WHERE a."reagendou"),
          'lost',         count(*) FILTER (WHERE a.motivo = 'perda')
        ) FROM funil a) AS "funnel"`;
 
@@ -112,6 +135,16 @@ export interface FunilDoPeriodo {
   wonAiOnly: number;
   /** dos que chegaram, fecharam DENTRO do período (produção da semana) */
   wonInPeriod: number;
+  /** passaram pela coluna "Não compareceu" (evento), qualquer data */
+  noShow: number;
+  /** faltaram e mesmo assim fecharam depois */
+  noShowWon: number;
+  /** faltaram e voltaram para "Agendado" depois (remarcaram) */
+  noShowRescheduled: number;
+  /** noShow ÷ scheduled, em %, ou null */
+  noShowRate: number | null;
+  /** lost ÷ arrived, em %, ou null */
+  lostRate: number | null;
   /** motivo Perda explícito */
   lost: number;
   /** scheduled ÷ arrived, em %, ou null sem chegada */
@@ -137,6 +170,11 @@ export const resumirFunil = (raw: any): FunilDoPeriodo | null => {
     wonByColumn: n(raw.wonByColumn),
     wonAiOnly: n(raw.wonAiOnly),
     wonInPeriod: n(raw.wonInPeriod),
+    noShow: n(raw.noShow),
+    noShowWon: n(raw.noShowWon),
+    noShowRescheduled: n(raw.noShowRescheduled),
+    noShowRate: taxaDeAgendamento(n(raw.noShow), scheduled),
+    lostRate: taxaDeAgendamento(n(raw.lost), arrived),
     lost: n(raw.lost),
     scheduledRate: taxaDeAgendamento(scheduled, arrived),
     wonRate: taxaDeAgendamento(won, arrived),

@@ -15,6 +15,10 @@ describe("funil de coorte do período (09/10/2026)", () => {
     expect(comJanela).toContain(`tt."createdAt" >= '2026-10-01 00:00:00-03:00'`);
     expect(comJanela).toContain(`te."createdAt" <= '2026-10-08 23:59:59.999-03:00'`);
     expect(funilSelect()).toContain(`'wonInPeriod',  count(*) FILTER (WHERE a."fechouNoPeriodo"`);
+    // no-show pelo EVENTO de coluna (a etiqueta sai quando o card avança); remarcou = voltou a "Agendado" depois da falta
+    expect(sql).toContain(`lower(btrim(te."payload"->>'toTagName')) ~ 'n[ãa]o compareceu'`);
+    expect(sql).toContain(`AND re."createdAt" > ns."primeira"`);
+    expect(funilSelect()).toContain(`'noShowRescheduled', count(*) FILTER (WHERE a."reagendou")`);
   });
 
   it("fechou = coluna de fechamento (sem Perda) OU motivo Ganho; valor não entra", () => {
@@ -24,8 +28,9 @@ describe("funil de coorte do período (09/10/2026)", () => {
   });
 
   it("resumo: as três taxas sobre a mesma coorte", () => {
-    expect(resumirFunil({ arrived: "401", scheduled: "71", won: "37", wonScheduled: "13", wonByColumn: "32", wonAiOnly: "9", wonInPeriod: "30", lost: "118" })).toEqual({
+    expect(resumirFunil({ arrived: "401", scheduled: "71", won: "37", wonScheduled: "13", wonByColumn: "32", wonAiOnly: "9", wonInPeriod: "30", lost: "118", noShow: "6", noShowWon: "1", noShowRescheduled: "2" })).toEqual({
       arrived: 401, scheduled: 71, won: 37, wonScheduled: 13, wonByColumn: 32, wonAiOnly: 9, wonInPeriod: 30, lost: 118,
+      noShow: 6, noShowWon: 1, noShowRescheduled: 2, noShowRate: 8.5, lostRate: 29.4,
       scheduledRate: 17.7, wonRate: 9.2, wonOfScheduledRate: 18.3
     });
     expect(resumirFunil({ arrived: "0", scheduled: "0", won: "0", wonScheduled: "0" })).toMatchObject({ scheduledRate: null, wonRate: null, wonOfScheduledRate: null });
