@@ -7,7 +7,8 @@ import {
   PrimaryKey,
   AutoIncrement,
   ForeignKey,
-  DataType
+  DataType,
+  BelongsTo
 } from "sequelize-typescript";
 
 import Ticket from "./Ticket";
@@ -36,6 +37,9 @@ class TicketValueHistory extends Model<TicketValueHistory> {
   @ForeignKey(() => User)
   @Column
   userId: number | null;
+
+  @BelongsTo(() => User)
+  user: User;
 
   @Column(DataType.DECIMAL(12, 2))
   value: number;

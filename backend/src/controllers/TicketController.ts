@@ -208,6 +208,33 @@ export const kanbanCard = async (
   });
 };
 
+// GET /kanban/tickets/:ticketId/value-history — lançamentos de valor do card
+export const kanbanValueHistory = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  const { ticketId } = req.params;
+  const { companyId } = req.user;
+  const TicketValueHistory = (await import("../models/TicketValueHistory")).default;
+  const User = (await import("../models/User")).default;
+  const linhas = await TicketValueHistory.findAll({
+    where: { ticketId, companyId },
+    include: [{ model: User, attributes: ["id", "name"], required: false }],
+    order: [["valueDate", "DESC"], ["id", "DESC"]],
+    limit: 100
+  });
+  return res.status(200).json(
+    linhas.map((l: any) => ({
+      id: l.id,
+      value: l.value,
+      previousValue: l.previousValue,
+      valueDate: l.valueDate,
+      createdAt: l.createdAt,
+      user: l.user ? { id: l.user.id, name: l.user.name } : null
+    }))
+  );
+};
+
 // PUT /kanban/tickets/:ticketId/value — define o valor do negócio do card
 export const setKanbanValue = async (
   req: Request,

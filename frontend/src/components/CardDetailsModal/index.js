@@ -43,6 +43,7 @@ import { CANAIS_DA_VENDA, salvarCanalDaVenda } from "../SaleChannelDialog";
 import TicketNotes from "../TicketNotes";
 import { frase as fraseDoEvento } from "../TicketEventMarker";
 import TicketTasks from "../TicketTasks";
+import HistoricoDeValor from "../HistoricoDeValor";
 import LigarAgoraButton from "../LigarAgoraButton";
 import { valorEmReais } from "../../helpers/valorEmReais";
 
@@ -684,6 +685,13 @@ const CardDetailsModal = ({
           Notas
         </Typography>
         <TicketNotes ticketId={ticketId} onChanged={notify} />
+
+        <Divider style={{ margin: "14px 0" }} />
+
+        <Typography variant="subtitle2" gutterBottom>
+          Histórico de vendas
+        </Typography>
+        <HistoricoDeValor ticketId={ticketId} />
 
         <Divider style={{ margin: "14px 0" }} />
 
