@@ -20,18 +20,22 @@ import { taxaDeAgendamento } from "./agendamento";
  * "Fechado"...) OU motivo de finalização Ganho. Motivo Perda explícito nunca
  * conta como fechado, mesmo com o card na coluna. Valor do ticket NÃO entra.
  *
- * Lê a CTE `agend` (a mesma régua do cartão de agendamento): precisa vir
- * ANTES desta na consulta.
+ * Lê a CTE `agend` (a mesma régua do cartão de agendamento) e a `env` (canal
+ * de resposta): as duas precisam vir ANTES desta na consulta. `soIa` = só a
+ * FixIA respondeu (nenhuma mensagem de pessoa, celular ou CRM) — a mesma
+ * régua do cartão "Só a FixIA respondeu", para a dica dizer até onde ela foi.
  */
 export const funilCte = (base = "filtered", companyId = 0): string => `
     funil AS (
       SELECT f."id",
              coalesce(ag."agendou", false) AS agendou,
              ${RESULTADO_SQL("f", "cr")} AS motivo,
-             (fc."ticketId" IS NOT NULL) AS "naColuna"
+             (fc."ticketId" IS NOT NULL) AS "naColuna",
+             (coalesce(e.celular, 0) = 0 AND coalesce(e.crm, 0) = 0 AND coalesce(e.ia, 0) > 0) AS "soIa"
         FROM ${base} f
         LEFT JOIN "TicketCloseReasons" cr ON cr."id" = f."closeReasonId"
         LEFT JOIN agend ag ON ag."ticketId" = f."id"
+        LEFT JOIN env   e  ON e."ticketId"  = f."id"
         LEFT JOIN "Pipelines" p
           ON p."id" = coalesce(
                f."pipelineId",
@@ -59,6 +63,7 @@ export const funilSelect = (): string => `
          'won',          count(*) FILTER (WHERE ${FECHOU_SQL("a")}),
          'wonScheduled', count(*) FILTER (WHERE a.agendou AND ${FECHOU_SQL("a")}),
          'wonByColumn',  count(*) FILTER (WHERE a."naColuna" AND a.motivo IS DISTINCT FROM 'ganho' AND a.motivo IS DISTINCT FROM 'perda'),
+         'wonAiOnly',    count(*) FILTER (WHERE a."soIa" AND ${FECHOU_SQL("a")}),
          'lost',         count(*) FILTER (WHERE a.motivo = 'perda')
        ) FROM funil a) AS "funnel"`;
 
@@ -73,6 +78,8 @@ export interface FunilDoPeriodo {
   wonScheduled: number;
   /** fecharam só pela coluna, sem motivo */
   wonByColumn: number;
+  /** fecharam sem nenhuma mensagem de pessoa (só a FixIA respondeu) */
+  wonAiOnly: number;
   /** motivo Perda explícito */
   lost: number;
   /** scheduled ÷ arrived, em %, ou null sem chegada */
@@ -96,6 +103,7 @@ export const resumirFunil = (raw: any): FunilDoPeriodo | null => {
     won,
     wonScheduled,
     wonByColumn: n(raw.wonByColumn),
+    wonAiOnly: n(raw.wonAiOnly),
     lost: n(raw.lost),
     scheduledRate: taxaDeAgendamento(scheduled, arrived),
     wonRate: taxaDeAgendamento(won, arrived),

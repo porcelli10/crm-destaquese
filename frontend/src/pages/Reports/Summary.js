@@ -371,7 +371,10 @@ const dicaDeQuemAtendeu = (data, soIa, comEquipe) => {
   const canais = data.answerChannel || {};
   const msgs = data.messagesByOrigin || {};
   const temCanais = Object.keys(canais).length > 0;
-  const partes = [`${soIa} só com a FixIA`, `${comEquipe} com a equipe`];
+  // "Respondeu", não "resolveu": a régua é de AUTORIA (nenhuma mensagem de
+  // pessoa), não de desfecho — inclui quem agendou e quem sumiu depois do
+  // "oi". Até onde ela foi, dizem os dois números do funil na dica.
+  const partes = [`${soIa} só a FixIA respondeu`, `${comEquipe} com a equipe`];
   if (temCanais) {
     const humanas = (msgs.phone || 0) + (msgs.crm || 0);
     if (humanas) {
@@ -382,6 +385,7 @@ const dicaDeQuemAtendeu = (data, soIa, comEquipe) => {
     if (atribuidos > comEquipe) partes.push(`${atribuidos - comEquipe} aceitos sem ninguém responder`);
   }
   if (data.scheduledInPeriod) partes.push(`agendaram só com a FixIA: ${data.scheduledInPeriod.aiOnly}`);
+  if (data.funnel && data.funnel.wonAiOnly !== undefined) partes.push(`fecharam só com a FixIA: ${data.funnel.wonAiOnly}`);
   return partes.join(" · ");
 };
 
@@ -475,7 +479,7 @@ const Summary = ({ summary }) => {
       {/* ---- Quem atendeu ---- */}
       <Card
         md={3}
-        label="Só a FixIA resolveu"
+        label="Só a FixIA respondeu"
         value={share(soIa, total) || soIa}
         hint={dicaDeQuemAtendeu(data, soIa, comEquipe)}
         icon={<MemoryOutlinedIcon />}
