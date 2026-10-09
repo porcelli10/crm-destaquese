@@ -3,6 +3,11 @@ import React from "react";
 import Grid from "@material-ui/core/Grid";
 import Paper from "@material-ui/core/Paper";
 import Typography from "@material-ui/core/Typography";
+import Button from "@material-ui/core/Button";
+import Menu from "@material-ui/core/Menu";
+import MenuItem from "@material-ui/core/MenuItem";
+import Checkbox from "@material-ui/core/Checkbox";
+import TuneOutlinedIcon from "@material-ui/icons/TuneOutlined";
 import { makeStyles, useTheme } from "@material-ui/core/styles";
 
 import ForumOutlinedIcon from "@material-ui/icons/ForumOutlined";
@@ -100,9 +105,69 @@ const ValorDuplo = ({ a, rotuloA, b, rotuloB }) => (
   </span>
 );
 
-const Card = ({ label, value, hint, icon, md }) => {
+/**
+ * Quais cartões o usuário escolheu ESCONDER (Fábio, 09/10/2026). Fica no
+ * navegador (`localStorage`), por pessoa: o gestor que só quer funil e
+ * campanha não precisa ver comissão. Cartão escondido não some do resumo da
+ * API nem do relatório do Rafael — é só a tela.
+ */
+const CHAVE_DOS_OCULTOS = "relatorioCartoesOcultos";
+const OcultosContext = React.createContext([]);
+
+/** Os cartões, na ordem da tela, para o menu "Cartões". */
+export const CARTOES = [
+  ["atendimentos", "Atendimentos"],
+  ["fila", "Fila agora"],
+  ["fixia", "Só a FixIA respondeu"],
+  ["primeiraResposta", "Tempo até a 1ª resposta"],
+  ["encerramento", "Tempo até o encerramento"],
+  ["agendamento", "Taxa de agendamento"],
+  ["fechamento", "Taxa de fechamento"],
+  ["conversao", "Conversão de negócios"],
+  ["vendas", "Vendas"],
+  ["comissoes", "Comissões"],
+  ["campanha", "Vieram de campanha"],
+  ["suporte", "Parados no Suporte"],
+];
+
+const lerOcultos = () => {
+  try {
+    const v = JSON.parse(localStorage.getItem(CHAVE_DOS_OCULTOS) || "[]");
+    return Array.isArray(v) ? v : [];
+  } catch (e) {
+    return [];
+  }
+};
+
+const SeletorDeCartoes = ({ ocultos, onChange }) => {
+  const [ancora, setAncora] = React.useState(null);
+  const alternar = (chave) =>
+    onChange(ocultos.includes(chave) ? ocultos.filter((c) => c !== chave) : [...ocultos, chave]);
+  return (
+    <>
+      <Button size="small" startIcon={<TuneOutlinedIcon />} onClick={(e) => setAncora(e.currentTarget)} style={{ textTransform: "none" }}>
+        Cartões{ocultos.length ? ` (${CARTOES.length - ocultos.length} de ${CARTOES.length})` : ""}
+      </Button>
+      <Menu anchorEl={ancora} open={Boolean(ancora)} onClose={() => setAncora(null)}>
+        {CARTOES.map(([chave, nome]) => (
+          <MenuItem key={chave} dense onClick={() => alternar(chave)}>
+            <Checkbox size="small" color="primary" checked={!ocultos.includes(chave)} style={{ padding: "0 8px 0 0" }} />
+            {nome}
+          </MenuItem>
+        ))}
+        {ocultos.length > 0 && (
+          <MenuItem dense onClick={() => onChange([])} style={{ fontWeight: 600 }}>Mostrar todos</MenuItem>
+        )}
+      </Menu>
+    </>
+  );
+};
+
+const Card = ({ chave, label, value, hint, icon, md }) => {
   const classes = useStyles();
   const theme = useTheme();
+  const ocultos = React.useContext(OcultosContext);
+  if (chave && ocultos.includes(chave)) return null;
 
   return (
     <Grid item xs={12} sm={6} md={md}>
@@ -517,23 +582,32 @@ const Summary = ({ summary }) => {
   // Suporte só quando a fila existe: alguém parado ou alguém atendido nela.
   const temSuporte = (data.supportWaiting || 0) > 0 || (data.supportWaitSample || 0) > 0;
   const taxaAgendamento = data.scheduledRateActive ?? data.scheduledRate;
+  const [ocultos, setOcultos] = React.useState(lerOcultos);
+  const mudarOcultos = (lista) => {
+    setOcultos(lista);
+    try { localStorage.setItem(CHAVE_DOS_OCULTOS, JSON.stringify(lista)); } catch (e) { /* sem storage, vale só nesta aba */ }
+  };
 
   // 22 cartões viraram 12 (09/10/2026): os que repetiam o mesmo dado de outro
   // ângulo foram para a dica do cartão principal, e os que só valem para
   // algumas operações (campanha, suporte, comissão) só aparecem com dado.
   return (
+    <OcultosContext.Provider value={ocultos}>
     <Grid container spacing={2} style={{ marginBottom: 16 }}>
+      <Grid item xs={12} style={{ display: "flex", justifyContent: "flex-end", paddingBottom: 0 }}>
+        <SeletorDeCartoes ocultos={ocultos} onChange={mudarOcultos} />
+      </Grid>
       {/* ---- Volume ---- */}
       <Card
         md={3}
-        label="Atendimentos"
+        chave="atendimentos" label="Atendimentos"
         value={total}
         hint={dicaDeAtendimentos(data, total)}
         icon={<ForumOutlinedIcon />}
       />
       <Card
         md={3}
-        label="Fila agora"
+        chave="fila" label="Fila agora"
         value={data.pending ?? 0}
         hint={`aguardando a FixIA/fila · ${data.open ?? 0} em atendimento com a equipe`}
         icon={<HourglassEmptyOutlined />}
@@ -542,21 +616,21 @@ const Summary = ({ summary }) => {
       {/* ---- Quem atendeu ---- */}
       <Card
         md={3}
-        label="Só a FixIA respondeu"
+        chave="fixia" label="Só a FixIA respondeu"
         value={share(soIa, total) || soIa}
         hint={dicaDeQuemAtendeu(data, soIa, comEquipe)}
         icon={<MemoryOutlinedIcon />}
       />
       <Card
         md={3}
-        label="Tempo até a 1ª resposta"
+        chave="primeiraResposta" label="Tempo até a 1ª resposta"
         value={formatDuration(data.firstResponseMedian)}
         hint={`mediana, ${sample(data.firstResponseSample)}${data.startedByUs ? ` · ${data.startedByUs} começaram pela loja (sem resposta a medir)` : ""}`}
         icon={<TimerOutlinedIcon />}
       />
       <Card
         md={3}
-        label="Tempo até o encerramento"
+        chave="encerramento" label="Tempo até o encerramento"
         value={formatDuration(data.resolutionMedian)}
         hint={`mediana, ${sample(data.resolutionSample)}`}
         icon={<DoneAllOutlinedIcon />}
@@ -568,7 +642,7 @@ const Summary = ({ summary }) => {
           `funnel`) cai na taxa por evento. */}
       <Card
         md={3}
-        label="Taxa de agendamento"
+        chave="agendamento" label="Taxa de agendamento"
         value={data.funnel && data.funnel.arrived
           ? <ValorDuplo a={formatarTaxa(data.scheduledRateActive)} rotuloA="no período" b={formatarTaxa(data.funnel.scheduledRate)} rotuloB="dos que chegaram" />
           : (taxaAgendamento === null || taxaAgendamento === undefined ? "—" : `${String(taxaAgendamento).replace(".", ",")}%`)}
@@ -580,7 +654,7 @@ const Summary = ({ summary }) => {
       {data.funnel ? (
         <Card
           md={3}
-          label="Taxa de fechamento"
+          chave="fechamento" label="Taxa de fechamento"
           value={<ValorDuplo a={formatarTaxa(taxaNoPeriodo(data))} rotuloA="no período" b={formatarTaxa(data.funnel.wonRate)} rotuloB="dos que chegaram" />}
           hint={dicaDoFunil(data.funnel, data.activityFromBeforeWon, data.withActivity)}
           icon={<SwapVertOutlinedIcon />}
@@ -588,7 +662,7 @@ const Summary = ({ summary }) => {
       ) : (
         <Card
           md={3}
-          label="Taxa de fechamento"
+          chave="fechamento" label="Taxa de fechamento"
           value={formatarTaxa(data.closeOutcome ? data.closeOutcome.rate : null)}
           hint={dicaDeFechamentoGeral(data.closeOutcome)}
           icon={<SwapVertOutlinedIcon />}
@@ -600,7 +674,7 @@ const Summary = ({ summary }) => {
       {temVendas && (
         <Card
           md={3}
-          label="Conversão de negócios"
+          chave="conversao" label="Conversão de negócios"
           value={formatarTaxa(vendas.conversionRate)}
           hint={
             total
@@ -615,7 +689,7 @@ const Summary = ({ summary }) => {
       {temVendas && (
         <Card
           md={3}
-          label="Vendas"
+          chave="vendas" label="Vendas"
           value={formatMoney(vendas.value || 0)}
           hint={dicaDeVendasResumida(vendas)}
           icon={<ShoppingCartOutlinedIcon />}
@@ -624,7 +698,7 @@ const Summary = ({ summary }) => {
       {temComissao && (
         <Card
           md={3}
-          label="Comissões"
+          chave="comissoes" label="Comissões"
           value={formatMoney(vendas.commission || 0)}
           hint={dicaDeComissao(vendas)}
           icon={<PaymentsOutlinedIcon />}
@@ -636,7 +710,7 @@ const Summary = ({ summary }) => {
       {temCampanha && (
         <Card
           md={3}
-          label="Vieram de campanha"
+          chave="campanha" label="Vieram de campanha"
           value={data.withOrigin ?? data.fromAds ?? 0}
           hint={dicaDeCampanha(data, total)}
           icon={<TrendingUpOutlinedIcon />}
@@ -645,13 +719,14 @@ const Summary = ({ summary }) => {
       {temSuporte && (
         <Card
           md={3}
-          label="Parados no Suporte"
+          chave="suporte" label="Parados no Suporte"
           value={data.supportWaiting ?? 0}
           hint={dicaDeSuporte(data)}
           icon={<ContactSupportOutlinedIcon />}
         />
       )}
     </Grid>
+    </OcultosContext.Provider>
   );
 };
 
