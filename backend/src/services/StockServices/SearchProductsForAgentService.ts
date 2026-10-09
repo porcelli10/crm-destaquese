@@ -44,7 +44,11 @@ export interface ProdutoParaAgente {
   sku: string | null;
   unit: string;
   price: number;
-  available: boolean;
+  /**
+   * `null` = a loja não controla quantidade (nenhum produto tem saldo): não dá
+   * para afirmar "tem" nem "em falta". Só `false` é falta de verdade.
+   */
+  available: boolean | null;
   /** Saldo nesta unidade. Some com `quantidade=false`; serviço nunca tem. */
   quantity?: number;
   /**
@@ -227,6 +231,32 @@ const SearchProductsForAgentService = async ({
   const pecaPedida = String(peca || "").trim();
 
   /*
+   * A loja CONTROLA quantidade? (2026-10-09, Infotec)
+   *
+   * Loja que nunca lançou saldo tem `stock = 0` em TODO o catálogo. Sem esta
+   * checagem, `saldo > 0` virava `available: false` em 100% dos itens (21
+   * consultas na semana, e a equipe vendia os mesmos produtos): o agente avisava
+   * "sem estoque" e deixava o lead esperando o humano. Zero em todo lugar não
+   * quer dizer "em falta", quer dizer "ninguém conta". Então: se NENHUM produto
+   * ativo da empresa tem saldo positivo, a disponibilidade é DESCONHECIDA
+   * (`available: null`), não falsa, e o saldo nem sai na resposta.
+   *
+   * Uma leitura barata (1 linha, `LIMIT 1`) por busca.
+   */
+  const controlaEstoque =
+    produtos.some(p => p.type !== "servico" && numero(p.stock) > 0) ||
+    !!(await Product.findOne({
+      attributes: ["id"],
+      where: {
+        companyId: whatsapp.companyId,
+        active: true,
+        type: { [Op.ne]: "servico" },
+        stock: { [Op.gt]: 0 }
+      },
+      raw: true
+    }));
+
+  /*
    * Quem está zerado AQUI pode estar cheio na outra unidade.
    *
    * A consulta acontece só para o que responderia "não temos" — é o único
@@ -240,9 +270,13 @@ const SearchProductsForAgentService = async ({
    */
   const porUnidade = new Map<number, ResultadoDasOutrasUnidades>();
 
-  const zerados = produtos
-    .filter(p => p.type !== "servico" && numero(p.stock) <= 0)
-    .slice(0, MAX_CONSULTAS_DE_UNIDADE);
+  // Sem controle de quantidade, "zerado" não significa nada: não gasta a cota
+  // do Minha Loja Conectada perguntando pelas outras unidades.
+  const zerados = !controlaEstoque
+    ? []
+    : produtos
+        .filter(p => p.type !== "servico" && numero(p.stock) <= 0)
+        .slice(0, MAX_CONSULTAS_DE_UNIDADE);
 
   /*
    * Em PARALELO e com ORÇAMENTO de tempo (2026-09-03).
@@ -283,7 +317,14 @@ const SearchProductsForAgentService = async ({
     const saldo = numero(produto.stock);
 
     // Serviço não tem prateleira: mão de obra nunca está "em falta".
-    const disponivel = produto.type === "servico" || saldo > 0;
+    // `null` = a loja não controla quantidade: não dá pra afirmar nem "tem" nem
+    // "em falta" (ver `controlaEstoque`).
+    const disponivel: boolean | null =
+      produto.type === "servico"
+        ? true
+        : controlaEstoque
+        ? saldo > 0
+        : null;
 
     /*
      * O saldo das outras unidades vem de DOIS lugares, nesta ordem:
@@ -355,7 +396,9 @@ const SearchProductsForAgentService = async ({
        *
        * Serviço continua sem saldo em qualquer caso: mão de obra não acaba.
        */
-      ...(quantidade && produto.type !== "servico" ? { quantity: saldo } : {}),
+      ...(quantidade && produto.type !== "servico" && controlaEstoque
+        ? { quantity: saldo }
+        : {}),
 
       ...(temFora
         ? {

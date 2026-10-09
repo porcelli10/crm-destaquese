@@ -1,6 +1,6 @@
 jest.mock("../../../models/Product", () => ({
   __esModule: true,
-  default: { findAll: jest.fn() }
+  default: { findAll: jest.fn(), findOne: jest.fn() }
 }));
 jest.mock("../../../models/Whatsapp", () => ({
   __esModule: true,
@@ -48,6 +48,8 @@ beforeEach(() => {
   jest.clearAllMocks();
   mock(Whatsapp.findByPk).mockResolvedValue({ id: CONEXAO, companyId: EMPRESA });
   mock(Product.findAll).mockResolvedValue([produto()]);
+  // por padrão a loja CONTROLA quantidade (algum produto tem saldo)
+  mock(Product.findOne).mockResolvedValue({ id: 1 });
   mock(ConsultarOutrasUnidadesService).mockResolvedValue({
     consultado: false,
     local: null,
@@ -798,5 +800,37 @@ describe("sinônimos de peça na busca do agente", () => {
     });
 
     expect(item.exactPart).toBe(true);
+  });
+});
+
+describe("loja que não controla quantidade (Infotec 08/10)", () => {
+  it("catálogo todo zerado → available null e sem quantity, sem consultar outras unidades", async () => {
+    mock(Product.findAll).mockResolvedValue([produto({ stock: 0 })]);
+    mock(Product.findOne).mockResolvedValue(null);
+
+    const [item] = await SearchProductsForAgentService({ whatsappId: CONEXAO, q: "tela" });
+
+    expect(item.available).toBeNull();
+    expect(item).not.toHaveProperty("quantity");
+    expect(ConsultarOutrasUnidadesService).not.toHaveBeenCalled();
+  });
+
+  it("loja que controla: zerado continua available=false", async () => {
+    mock(Product.findAll).mockResolvedValue([produto({ stock: 0 })]);
+    mock(Product.findOne).mockResolvedValue({ id: 99 });
+
+    const [item] = await SearchProductsForAgentService({ whatsappId: CONEXAO, q: "tela" });
+
+    expect(item.available).toBe(false);
+    expect(item.quantity).toBe(0);
+  });
+
+  it("item com saldo dispensa a leitura extra", async () => {
+    mock(Product.findAll).mockResolvedValue([produto({ stock: 4 })]);
+
+    const [item] = await SearchProductsForAgentService({ whatsappId: CONEXAO, q: "tela" });
+
+    expect(item.available).toBe(true);
+    expect(Product.findOne).not.toHaveBeenCalled();
   });
 });
