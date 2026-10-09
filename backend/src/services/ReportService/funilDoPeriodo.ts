@@ -55,7 +55,7 @@ export const funilCte = (
   return `
     funil AS (
       SELECT f."id",
-             -- A régua de `agend` já conta quem faltou como agendado (4º sinal);
+             -- A régua de agend já conta quem faltou como agendado (4º sinal);
              -- o OR fica como cinto de segurança para a tela nunca dizer
              -- "53 de 47 agendados faltaram".
              (coalesce(ag."agendou", false) OR ns."ticketId" IS NOT NULL) AS agendou,
