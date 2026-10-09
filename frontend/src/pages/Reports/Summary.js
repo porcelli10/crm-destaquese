@@ -226,6 +226,27 @@ const dicaDeAgendamentoAtiva = (data, total) => {
   }
   return partes.join(" · ");
 };
+/**
+ * "71 agendaram (17,7%) · 13 dos agendados fecharam (18,3%) · 118 perdidos com motivo".
+ *
+ * O cartão "Funil do período" (Fábio, 09/10/2026): dos que CHEGARAM no
+ * período, quantos agendaram, quantos fecharam, e quantos dos agendados
+ * fecharam — qualquer data. Substitui a "Taxa de fechamento", que olhava quem
+ * teve desfecho no período e dividia por ganhos + perdas (INFOLAN: 25,2% ali,
+ * 9,2% aqui para a mesma semana).
+ */
+const dicaDoFunil = (fu) => {
+  if (!fu) return "escolha um período";
+  if (!fu.arrived) return "nenhum atendimento começou no período";
+  const partes = [
+    `de ${fu.arrived} que chegaram: ${fu.scheduled} agendaram (${formatarTaxa(fu.scheduledRate)})`,
+    `${fu.wonScheduled} dos agendados fecharam (${formatarTaxa(fu.wonOfScheduledRate)})`,
+  ];
+  if (fu.won > fu.wonScheduled) partes.push(`${fu.won - fu.wonScheduled} fecharam sem agendar`);
+  if (fu.lost) partes.push(`${fu.lost} perdidos com motivo`);
+  partes.push("fechou = coluna de fechamento ou motivo Ganho");
+  return partes.join(" · ");
+};
 const dicaDeFechamentoGeral = (co) => {
   if (!co) return "escolha um período";
   if (!co.closed) return "nenhum atendimento finalizado no período";
@@ -482,14 +503,25 @@ const Summary = ({ summary }) => {
         hint={dicaDeAgendamentoAtiva(data, total)}
         icon={<EventAvailableOutlinedIcon />}
       />
-      {/* "Finalizados" entrou aqui: sozinho, o número não dizia nada. */}
-      <Card
-        md={3}
-        label="Taxa de fechamento"
-        value={formatarTaxa(data.closeOutcome ? data.closeOutcome.rate : null)}
-        hint={dicaDeFechamentoGeral(data.closeOutcome)}
-        icon={<SwapVertOutlinedIcon />}
-      />
+      {/* Funil de coorte (09/10): número = fecharam ÷ chegaram no período.
+          Backend antigo (sem `funnel`) cai na taxa de fechamento antiga. */}
+      {data.funnel ? (
+        <Card
+          md={3}
+          label="Fecharam, dos que chegaram"
+          value={formatarTaxa(data.funnel.wonRate)}
+          hint={dicaDoFunil(data.funnel)}
+          icon={<SwapVertOutlinedIcon />}
+        />
+      ) : (
+        <Card
+          md={3}
+          label="Taxa de fechamento"
+          value={formatarTaxa(data.closeOutcome ? data.closeOutcome.rate : null)}
+          hint={dicaDeFechamentoGeral(data.closeOutcome)}
+          icon={<SwapVertOutlinedIcon />}
+        />
+      )}
       {/* Fica SEPARADO da taxa de fechamento de propósito: mede cards com VALOR
           lançado, e a distância entre os dois (INFOLAN: 0,3% × 23%) é o sinal
           de que a equipe não preenche o valor. */}

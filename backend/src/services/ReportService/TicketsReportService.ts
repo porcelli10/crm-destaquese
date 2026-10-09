@@ -65,6 +65,7 @@ import {
 } from "./fechamentoPorOrigem";
 import periodoAnterior from "../../helpers/periodoAnterior";
 import { resumirVendas, vendasCte, vendasSelect } from "./vendas";
+import { funilCte, funilSelect, resumirFunil } from "./funilDoPeriodo";
 import {
   agendamentoNoPeriodoSelect,
   fechamentoNoPeriodoSelect,
@@ -467,9 +468,13 @@ const aggregate = async (params: TicketsReportRequest) => {
     ${agendamentoCte("filtered")},
     ${equipamentoCte(Number(params.companyId))},
     ${origemCte("filtered", Number(params.companyId))},
+    ${funilCte("filtered", Number(params.companyId))},
     ${vendasCte("filtered", Number(params.companyId))}
     SELECT
       (SELECT count(*) FROM filtered) AS "total",
+      -- Funil de COORTE (09/10/2026): dos que chegaram no período, agendaram
+      -- e fecharam — qualquer data. Ver funilDoPeriodo.ts.
+      ${funilSelect()},
       -- Vendas: valor lançado no card que está na coluna de fechamento do
       -- funil — a MESMA condição que dispara o Purchase para a Meta.
       ${vendasSelect()},
@@ -714,6 +719,8 @@ ${fechamentoSelect(Number(params.companyId))};
       scheduledRateActiveChange: null as number | null,
       // Finalizados no período por resultado do motivo + taxa de fechamento geral.
       closeOutcome: resumirFechamentoNoPeriodo(row?.closeOutcome),
+      // Funil de coorte: chegaram → agendaram → fecharam, sobre o mesmo grupo.
+      funnel: resumirFunil(row?.funnel),
       // A cobertura do relatório por produto e marca: quantos dos agendados
       // têm cada campo. Sem ela a maior linha se lê como "o que mais agenda",
       // quando pode ser só o pedaço que o agente conseguiu extrair.
