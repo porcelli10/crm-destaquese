@@ -24,6 +24,8 @@ export interface ColunasDoFunil {
     position: number;
     /** coluna que segura o agente de IA pausado */
     holdsAgent: boolean;
+    /** papel para os relatórios ('scheduled' | 'no_show' | 'closed' | 'lost' | 'other' | null) */
+    papel: string | null;
   }[];
   /** todos os funis da empresa, para quem precisa escolher */
   pipelines: { id: number; name: string }[];
@@ -81,7 +83,8 @@ const ListarColunasViaApiService = async ({
       name: t.name,
       color: t.color || null,
       position: t.position ?? 0,
-      holdsAgent: Boolean(t.manterAgentePausado)
+      holdsAgent: Boolean(t.manterAgentePausado),
+      papel: (t as any).papel || null
     })),
     pipelines: pipelines.map(p => ({ id: p.id, name: p.name }))
   };

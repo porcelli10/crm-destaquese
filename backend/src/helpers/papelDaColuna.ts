@@ -9,7 +9,8 @@
  * Lista FECHADA: o valor entra em SQL por interpolação. Qualquer coisa fora
  * daqui é recusada no `UpdateService`.
  */
-export const PAPEIS_DE_COLUNA = ["scheduled", "no_show", "closed", "lost"] as const;
+export const PAPEIS_DE_COLUNA = ["scheduled", "no_show", "closed", "lost", "other"] as const;
+/** 'other' = "outra coisa": a coluna NÃO é nada disso, mesmo que o nome pareça (IBTECH: "Não compareceu" é "cliente sumiu"). */
 export type PapelDeColuna = (typeof PAPEIS_DE_COLUNA)[number];
 
 export const toPapelDeColuna = (value: any): PapelDeColuna | null => {

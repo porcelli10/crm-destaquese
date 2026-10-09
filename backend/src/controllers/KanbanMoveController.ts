@@ -4,6 +4,7 @@ import MoveKanbanCardService from "../services/TicketServices/MoveKanbanCardServ
 import GetKanbanLeadService from "../services/TicketServices/GetKanbanLeadService";
 import CriarCardNoKanbanService from "../services/TicketServices/CriarCardNoKanbanService";
 import ListarColunasViaApiService from "../services/TicketServices/ListarColunasViaApiService";
+import DefinirPapelDaColunaViaApiService from "../services/TagServices/DefinirPapelDaColunaViaApiService";
 import ListarMensagensViaApiService from "../services/TicketServices/ListarMensagensViaApiService";
 import ListarFunilViaApiService from "../services/TicketServices/ListarFunilViaApiService";
 import { CriarColunaViaApi, CriarAutomacaoViaApi, CriarTemplateViaApi } from "../services/TicketServices/ConfigurarFunilViaApiService";
@@ -163,6 +164,24 @@ export const listColumnsViaApi = async (
   });
 
   return res.status(200).json(colunas);
+};
+
+/** POST /api/kanban/columns/papel { tagId, papel } → { id, name, papel } */
+export const setColumnRoleViaApi = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  const { whatsappId } = req.params as unknown as { whatsappId: number };
+  const { tagId, papel } = req.body as { tagId?: number | string; papel?: string | null };
+  if (!tagId || !Number.isInteger(Number(tagId))) {
+    throw new AppError("tagId é obrigatório", 400);
+  }
+  const coluna = await DefinirPapelDaColunaViaApiService({
+    whatsappId,
+    tagId: Number(tagId),
+    papel
+  });
+  return res.status(200).json(coluna);
 };
 
 /**

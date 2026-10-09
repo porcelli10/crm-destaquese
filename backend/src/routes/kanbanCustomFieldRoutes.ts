@@ -43,6 +43,14 @@ kanbanCustomFieldRoutes.get(
   tokenAuth,
   KanbanMoveController.listColumnsViaApi
 );
+// API externa: o PAPEL de uma coluna para os relatórios (agendado / não
+// compareceu / fechamento / perdido / outra coisa). Corpo: { tagId, papel }.
+// É o que o Rafael chama quando o cliente responde no grupo (09/10/2026).
+kanbanCustomFieldRoutes.post(
+  "/api/kanban/columns/papel",
+  tokenAuth,
+  KanbanMoveController.setColumnRoleViaApi
+);
 
 // API externa: o funil com números (cards/tempo por coluna, automações e execuções, ganho/perda).
 kanbanCustomFieldRoutes.get(

@@ -24,6 +24,7 @@ const PAPEIS = [
   ["no_show", "Não compareceu — faltou ao agendamento"],
   ["closed", "Fechamento — serviço/venda aprovado"],
   ["lost", "Perdido — não vai fechar"],
+  ["other", "Outra coisa — ignorar o nome (não é nenhum dos acima)"],
 ];
 
 import { toast } from "react-toastify";
