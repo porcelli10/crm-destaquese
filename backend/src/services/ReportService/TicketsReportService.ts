@@ -57,6 +57,8 @@ import {
   origemCte,
   origemPorTicketSql,
   resumirCampanhas,
+  NOME_DE_FECHAMENTO_RE,
+  NOME_NEGADO_RE,
   resumirFechamento,
   resumirFechamentoTotal,
   resumirMotivosPorOrigem,
@@ -412,10 +414,36 @@ const movimentoSelect = (
     ? `count(DISTINCT mov."ticketId") FILTER (WHERE "Ticket"."createdAt" < '${params.dateFrom} 00:00:00-03:00')`
     : "NULL";
 
+  // Dos que vinham de antes e conversaram no período, quantos FECHARAM nele
+  // (Fábio, 09/10/2026): entraram na coluna de fechamento ou finalizaram com
+  // motivo Ganho dentro da janela; Perda explícita não conta. É a "segunda
+  // chance" (reativação/follow-up) — eles já contam no funil do período em
+  // que chegaram, aqui é só quanto a reativação rende.
+  const janelaTt = janela.map((c) => c.replace(/mov\."createdAt"/g, `tt."createdAt"`)).join(" AND ");
+  const janelaTe = janela.map((c) => c.replace(/mov\."createdAt"/g, `te."createdAt"`)).join(" AND ");
+  const deAntesFecharam = isDate(params.dateFrom)
+    ? `count(DISTINCT mov."ticketId") FILTER (WHERE "Ticket"."createdAt" < '${params.dateFrom} 00:00:00-03:00'
+         AND NOT EXISTS (SELECT 1 FROM "TicketCloseReasons" crx WHERE crx."id" = "Ticket"."closeReasonId" AND crx."outcome" = 'perda')
+         AND (
+           EXISTS (SELECT 1 FROM "TicketTags" tt
+                     JOIN "Tags" tg ON tg."id" = tt."tagId"
+                     JOIN "Pipelines" pt ON pt."id" = tg."pipelineId"
+                    WHERE tt."ticketId" = "Ticket"."id" AND tg."companyId" = ${Number(params.companyId)} AND tg."kanban" = 1
+                      AND (tg."id" = pt."closedTagId"
+                           OR (lower(btrim(tg."name")) ~ '${NOME_DE_FECHAMENTO_RE}' AND lower(btrim(tg."name")) !~ '${NOME_NEGADO_RE}'))
+                      AND ${janelaTt})
+           OR EXISTS (SELECT 1 FROM "TicketEvents" te
+                       JOIN "TicketCloseReasons" crg ON crg."id" = "Ticket"."closeReasonId" AND crg."outcome" = 'ganho'
+                      WHERE te."ticketId" = "Ticket"."id" AND te."companyId" = ${Number(params.companyId)} AND te."type" = 'closed'
+                        AND ${janelaTe})
+         ))`
+    : "NULL";
+
   return `(
       SELECT json_build_object(
                'total', count(DISTINCT mov."ticketId"),
-               'deAntes', ${deAntes}
+               'deAntes', ${deAntes},
+               'deAntesFecharam', ${deAntesFecharam}
              )
         FROM "Messages" mov
         JOIN "Tickets" AS "Ticket" ON "Ticket"."id" = mov."ticketId"
@@ -673,6 +701,12 @@ ${fechamentoSelect(Number(params.companyId))};
         row?.withActivity?.deAntes === undefined
           ? null
           : toNumber(row?.withActivity?.deAntes),
+      // Dos que vinham de antes, quantos fecharam DENTRO do período.
+      activityFromBeforeWon:
+        row?.withActivity?.deAntesFecharam === null ||
+        row?.withActivity?.deAntesFecharam === undefined
+          ? null
+          : toNumber(row?.withActivity?.deAntesFecharam),
       open: toNumber(row?.open),
       pending: toNumber(row?.pending),
       closed: toNumber(row?.closed),

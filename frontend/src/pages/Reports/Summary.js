@@ -245,6 +245,9 @@ const dicaDoFunil = (fu) => {
   if (fu.won > fu.wonScheduled) partes.push(`${fu.won - fu.wonScheduled} fecharam sem agendar`);
   if (fu.lost) partes.push(`${fu.lost} perdidos com motivo`);
   partes.push("fechou = coluna de fechamento ou motivo Ganho");
+  // Coorte: o número de um período cresce com o tempo, conforme os leads dele
+  // fecham. Comparar a semana atual com uma antiga não é justo.
+  partes.push("período recente ainda em maturação: quem chegou agora pode fechar nas próximas semanas");
   return partes.join(" · ");
 };
 const dicaDeFechamentoGeral = (co) => {
@@ -349,7 +352,13 @@ const dicaDeAtendimentos = (data, total) => {
       data.activityFromBefore !== null && data.activityFromBefore !== undefined
         ? data.activityFromBefore
         : movimento - total;
-    if (antigos > 0) partes.push(`${antigos} ${antigos === 1 ? "vinha" : "vinham"} de antes`);
+    if (antigos > 0) {
+      // "98 vinham de antes · 12 fecharam nesta semana (12%)": quanto a
+      // reativação rende. Eles já contam no funil do período em que chegaram.
+      const fecharam = data.activityFromBeforeWon;
+      const taxa = fecharam !== null && fecharam !== undefined ? ` · ${fecharam} ${fecharam === 1 ? "fechou" : "fecharam"} neste período (${Math.round((fecharam / antigos) * 100)}%)` : "";
+      partes.push(`${antigos} ${antigos === 1 ? "vinha" : "vinham"} de antes${taxa}`);
+    }
   }
   return partes.join(" · ");
 };
