@@ -235,7 +235,7 @@ const dicaDeAgendamentoAtiva = (data, total) => {
  * teve desfecho no período e dividia por ganhos + perdas (INFOLAN: 25,2% ali,
  * 9,2% aqui para a mesma semana).
  */
-const dicaDoFunil = (fu) => {
+const dicaDoFunil = (fu, deAntesFecharam) => {
   if (!fu) return "escolha um período";
   if (!fu.arrived) return "nenhum atendimento começou no período";
   const partes = [
@@ -244,6 +244,13 @@ const dicaDoFunil = (fu) => {
   ];
   if (fu.won > fu.wonScheduled) partes.push(`${fu.won - fu.wonScheduled} fecharam sem agendar`);
   if (fu.lost) partes.push(`${fu.lost} perdidos com motivo`);
+  // Produção da semana, com a data certa: o que fechou DENTRO do período,
+  // leads novos + os que vinham de antes. Não soma com o número grande, que
+  // conta qualquer data.
+  if (fu.wonInPeriod !== undefined) {
+    const antes = deAntesFecharam || 0;
+    partes.push(`fechamentos realizados neste período: ${fu.wonInPeriod + antes} (${fu.wonInPeriod} de leads novos + ${antes} que vinham de antes)`);
+  }
   partes.push("fechou = coluna de fechamento ou motivo Ganho");
   // Coorte: o número de um período cresce com o tempo, conforme os leads dele
   // fecham. Comparar a semana atual com uma antiga não é justo.
@@ -523,7 +530,7 @@ const Summary = ({ summary }) => {
           md={3}
           label="Fecharam, dos que chegaram"
           value={formatarTaxa(data.funnel.wonRate)}
-          hint={dicaDoFunil(data.funnel)}
+          hint={dicaDoFunil(data.funnel, data.activityFromBeforeWon)}
           icon={<SwapVertOutlinedIcon />}
         />
       ) : (

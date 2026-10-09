@@ -333,8 +333,62 @@ const Charts = ({ charts, summary, onFiltrarCampanha }) => {
     color: theme.palette.tinta,
   };
 
+  // O funil de COORTE (09/10/2026): quem chegou no período → agendou →
+  // fechou, qualquer data. Barras em HTML e não em recharts: são 3 linhas
+  // fixas com rótulo longo, e o que importa é o número ao lado, não o eixo.
+  const fu = summary?.funnel || null;
+  const deAntesFecharam = summary?.activityFromBeforeWon || 0;
+  const etapasDoFunil = fu && fu.arrived
+    ? [
+        { nome: "Chegaram no período", n: fu.arrived, pct: null, detalhe: "" },
+        { nome: "Agendaram", n: fu.scheduled, pct: fu.scheduledRate, detalhe: "dos que chegaram" },
+        { nome: "Fecharam", n: fu.won, pct: fu.wonRate, detalhe: `dos que chegaram · ${fu.wonScheduled} dos agendados (${formatarTaxa(fu.wonOfScheduledRate)})${fu.won > fu.wonScheduled ? ` · ${fu.won - fu.wonScheduled} sem agendar` : ""}` },
+      ]
+    : [];
+
   return (
     <Grid container spacing={2} style={{ marginBottom: 16 }}>
+      <Grid item xs={12}>
+        <Panel
+          title="Funil do período"
+          subtitle={
+            "Só quem CHEGOU no período: quantos agendaram e quantos fecharam, em qualquer data (até hoje). " +
+            "Fechou = card na coluna de fechamento ou motivo Ganho; motivo Perda nunca conta; valor do ticket não entra. " +
+            "O período recente ainda está em maturação: quem chegou agora pode fechar nas próximas semanas, e o número cresce."
+          }
+          empty={!etapasDoFunil.length}
+        >
+          <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+            {etapasDoFunil.map((e, i) => {
+              const largura = fu.arrived ? Math.max(4, Math.round((e.n / fu.arrived) * 100)) : 0;
+              return (
+                <div key={e.nome} style={{ display: "flex", alignItems: "center", gap: 12 }}>
+                  <div style={{ width: 160, fontSize: "0.8125rem", color: axis, flexShrink: 0 }}>{e.nome}</div>
+                  <div style={{ flex: 1, background: grid, borderRadius: 8, height: 28, overflow: "hidden" }}>
+                    <div
+                      style={{
+                        width: `${largura}%`, height: "100%", borderRadius: 8,
+                        background: acento, opacity: 1 - i * 0.22,
+                        transition: "width .3s",
+                      }}
+                    />
+                  </div>
+                  <div style={{ width: 320, fontSize: "0.8125rem", color: theme.palette.tinta, flexShrink: 0 }}>
+                    <b>{e.n}</b>{e.pct !== null ? ` · ${formatarTaxa(e.pct)}` : ""}
+                    {e.detalhe ? <span style={{ color: axis }}> {e.detalhe}</span> : null}
+                  </div>
+                </div>
+              );
+            })}
+            {fu && fu.arrived ? (
+              <Typography style={{ fontSize: "0.75rem", color: axis, marginTop: 4 }}>
+                {fu.lost} perdidos com motivo · {Math.max(0, fu.arrived - fu.won - fu.lost)} ainda sem desfecho
+                {fu.wonInPeriod !== undefined ? ` · fechamentos realizados dentro do período: ${fu.wonInPeriod + deAntesFecharam} (${fu.wonInPeriod} de leads novos + ${deAntesFecharam} que vinham de antes)` : ""}
+              </Typography>
+            ) : null}
+          </div>
+        </Panel>
+      </Grid>
       <Grid item xs={12} md={7}>
         <Panel
           title="Agendamentos por mês"

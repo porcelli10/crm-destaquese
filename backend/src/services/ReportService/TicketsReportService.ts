@@ -496,7 +496,7 @@ const aggregate = async (params: TicketsReportRequest) => {
     ${agendamentoCte("filtered")},
     ${equipamentoCte(Number(params.companyId))},
     ${origemCte("filtered", Number(params.companyId))},
-    ${funilCte("filtered", Number(params.companyId))},
+    ${funilCte("filtered", Number(params.companyId), isDate(params.dateFrom) ? params.dateFrom : undefined, isDate(params.dateTo) ? params.dateTo : undefined)},
     ${vendasCte("filtered", Number(params.companyId))}
     SELECT
       (SELECT count(*) FROM filtered) AS "total",

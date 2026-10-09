@@ -1,5 +1,7 @@
 import {
   COLUNAS_DE_FECHAMENTO_SQL,
+  NOME_DE_FECHAMENTO_RE,
+  NOME_NEGADO_RE,
   RESULTADO_SQL
 } from "./fechamentoPorOrigem";
 import { taxaDeAgendamento } from "./agendamento";
@@ -25,12 +27,38 @@ import { taxaDeAgendamento } from "./agendamento";
  * FixIA respondeu (nenhuma mensagem de pessoa, celular ou CRM) — a mesma
  * régua do cartão "Só a FixIA respondeu", para a dica dizer até onde ela foi.
  */
-export const funilCte = (base = "filtered", companyId = 0): string => `
+export const funilCte = (
+  base = "filtered",
+  companyId = 0,
+  dateFrom?: string,
+  dateTo?: string
+): string => {
+  // "Fechou DENTRO do período": entrou na coluna de fechamento ou finalizou com
+  // Ganho na janela. É a produção da semana, separada do "fechou em qualquer
+  // data" da coorte. Sem período → false.
+  const jt: string[] = [];
+  const je: string[] = [];
+  if (dateFrom) { jt.push(`tt."createdAt" >= '${dateFrom} 00:00:00-03:00'`); je.push(`te."createdAt" >= '${dateFrom} 00:00:00-03:00'`); }
+  if (dateTo)   { jt.push(`tt."createdAt" <= '${dateTo} 23:59:59.999-03:00'`); je.push(`te."createdAt" <= '${dateTo} 23:59:59.999-03:00'`); }
+  const fechouNoPeriodo = !jt.length ? "false" : `(
+               EXISTS (SELECT 1 FROM "TicketTags" tt
+                         JOIN "Tags" tg ON tg."id" = tt."tagId"
+                         JOIN "Pipelines" pt ON pt."id" = tg."pipelineId"
+                        WHERE tt."ticketId" = f."id" AND tg."companyId" = ${Number(companyId)} AND tg."kanban" = 1
+                          AND (tg."id" = pt."closedTagId"
+                               OR (lower(btrim(tg."name")) ~ '${NOME_DE_FECHAMENTO_RE}' AND lower(btrim(tg."name")) !~ '${NOME_NEGADO_RE}'))
+                          AND ${jt.join(" AND ")})
+               OR (cr."outcome" = 'ganho' AND EXISTS (SELECT 1 FROM "TicketEvents" te
+                        WHERE te."ticketId" = f."id" AND te."companyId" = ${Number(companyId)} AND te."type" = 'closed'
+                          AND ${je.join(" AND ")}))
+             )`;
+  return `
     funil AS (
       SELECT f."id",
              coalesce(ag."agendou", false) AS agendou,
              ${RESULTADO_SQL("f", "cr")} AS motivo,
              (fc."ticketId" IS NOT NULL) AS "naColuna",
+             ${fechouNoPeriodo} AS "fechouNoPeriodo",
              (coalesce(e.celular, 0) = 0 AND coalesce(e.crm, 0) = 0 AND coalesce(e.ia, 0) > 0) AS "soIa"
         FROM ${base} f
         LEFT JOIN "TicketCloseReasons" cr ON cr."id" = f."closeReasonId"
@@ -50,6 +78,7 @@ export const funilCte = (base = "filtered", companyId = 0): string => `
            LIMIT 1
         ) fc ON TRUE
     )`;
+};
 
 /** A condição "fechou" sobre uma linha da CTE `funil`. */
 export const FECHOU_SQL = (a = "a"): string =>
@@ -64,6 +93,7 @@ export const funilSelect = (): string => `
          'wonScheduled', count(*) FILTER (WHERE a.agendou AND ${FECHOU_SQL("a")}),
          'wonByColumn',  count(*) FILTER (WHERE a."naColuna" AND a.motivo IS DISTINCT FROM 'ganho' AND a.motivo IS DISTINCT FROM 'perda'),
          'wonAiOnly',    count(*) FILTER (WHERE a."soIa" AND ${FECHOU_SQL("a")}),
+         'wonInPeriod',  count(*) FILTER (WHERE a."fechouNoPeriodo" AND a.motivo IS DISTINCT FROM 'perda'),
          'lost',         count(*) FILTER (WHERE a.motivo = 'perda')
        ) FROM funil a) AS "funnel"`;
 
@@ -80,6 +110,8 @@ export interface FunilDoPeriodo {
   wonByColumn: number;
   /** fecharam sem nenhuma mensagem de pessoa (só a FixIA respondeu) */
   wonAiOnly: number;
+  /** dos que chegaram, fecharam DENTRO do período (produção da semana) */
+  wonInPeriod: number;
   /** motivo Perda explícito */
   lost: number;
   /** scheduled ÷ arrived, em %, ou null sem chegada */
@@ -104,6 +136,7 @@ export const resumirFunil = (raw: any): FunilDoPeriodo | null => {
     wonScheduled,
     wonByColumn: n(raw.wonByColumn),
     wonAiOnly: n(raw.wonAiOnly),
+    wonInPeriod: n(raw.wonInPeriod),
     lost: n(raw.lost),
     scheduledRate: taxaDeAgendamento(scheduled, arrived),
     wonRate: taxaDeAgendamento(won, arrived),
