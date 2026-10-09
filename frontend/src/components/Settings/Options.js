@@ -189,6 +189,10 @@ export default function Options(props) {
   const [loadingDistribuicaoStatus, setLoadingDistribuicaoStatus] =
     useState(false);
 
+  const [assinarAgente, setAssinarAgente] = useState("disabled");
+  const [nomeAgente, setNomeAgente] = useState("");
+  const [loadingAssinarAgente, setLoadingAssinarAgente] = useState(false);
+
   const { update } = useSettings();
 
   useEffect(() => {
@@ -204,6 +208,11 @@ export default function Options(props) {
       if (escolher) {
         setEscolherAtendente(escolher.value);
       }
+
+      const assinar = settings.find((s) => s.key === "assinarMensagensDoAgente");
+      if (assinar) setAssinarAgente(assinar.value);
+      const nomeDoAgente = settings.find((s) => s.key === "nomeDoAgente");
+      if (nomeDoAgente) setNomeAgente(nomeDoAgente.value || "");
 
       const assumir = settings.find((s) => s.key === "assumirAoResponder");
       if (assumir) {
@@ -317,6 +326,21 @@ export default function Options(props) {
     await update({ key: "assumirAoResponder", value });
     toast.success(i18n.t("settings.options.toasts.success"));
     setLoadingAssumirAoResponder(false);
+  }
+
+  async function handleChangeAssinarAgente(value) {
+    setAssinarAgente(value);
+    setLoadingAssinarAgente(true);
+    await update({ key: "assinarMensagensDoAgente", value });
+    toast.success(i18n.t("settings.options.toasts.success"));
+    setLoadingAssinarAgente(false);
+  }
+
+  async function salvarNomeDoAgente() {
+    setLoadingAssinarAgente(true);
+    await update({ key: "nomeDoAgente", value: nomeAgente.trim() });
+    toast.success(i18n.t("settings.options.toasts.success"));
+    setLoadingAssinarAgente(false);
   }
 
   async function handleChangeSupportAlert(value) {
@@ -688,6 +712,40 @@ export default function Options(props) {
               {loadingAssumirAoResponder
                 ? i18n.t("settings.options.updating")
                 : "Quem responde um atendimento da FixIA pelo painel passa a ser o atendente dele: o atendimento vai para a aba Equipe e o agente de IA é pausado naquele contato. Resposta pelo celular não é afetada. Não use onde o dono responde pelo aparelho e quase nada passa pelo painel."}
+            </FormHelperText>
+          </FormControl>
+        </Grid>
+
+        <Grid xs={12} sm={6} md={4} item>
+          <FormControl className={classes.selectContainer}>
+            <FormControlLabel
+              control={
+                <Switch
+                  color="primary"
+                  checked={assinarAgente === "enabled"}
+                  onChange={(e) =>
+                    handleChangeAssinarAgente(e.target.checked ? "enabled" : "disabled")
+                  }
+                />
+              }
+              label="Assinar as mensagens do agente de IA"
+            />
+            <TextField
+              size="small"
+              variant="outlined"
+              margin="dense"
+              label="Nome do agente"
+              placeholder="Ex.: Lia"
+              value={nomeAgente}
+              onChange={(e) => setNomeAgente(e.target.value)}
+              onBlur={salvarNomeDoAgente}
+              disabled={assinarAgente !== "enabled"}
+              inputProps={{ maxLength: 40 }}
+            />
+            <FormHelperText>
+              {loadingAssinarAgente
+                ? i18n.t("settings.options.updating")
+                : "Ligado, o que o agente responde sai com o nome dele em negrito na primeira linha, como a assinatura do atendente. Sem nome preenchido, não assina."}
             </FormHelperText>
           </FormControl>
         </Grid>

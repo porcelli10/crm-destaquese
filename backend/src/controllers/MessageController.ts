@@ -29,6 +29,12 @@ import SendWhatsAppMessage from "../services/WbotServices/SendWhatsAppMessage";
 import AssumirTicketAoResponderService from "../services/TicketServices/AssumirTicketAoResponderService";
 import ComandoEncerrarService from "../services/TicketServices/ComandoEncerrarService";
 import { AUTOR_IA } from "../helpers/autorDaMensagem";
+import {
+  assinarTextoDoAgente,
+  CHAVE_ASSINAR_AGENTE,
+  CHAVE_NOME_DO_AGENTE
+} from "../helpers/assinaturaDoAgente";
+import ListSettingsServiceOne from "../services/SettingServices/ListSettingsServiceOne";
 import AutorDaRespostaNoPainelService from "../services/TicketServices/AutorDaRespostaNoPainelService";
 import CheckContactNumber from "../services/WbotServices/CheckNumber";
 import CheckIsValidContact from "../services/WbotServices/CheckIsValidContact";
@@ -310,9 +316,19 @@ export const send = async (req: Request, res: Response): Promise<Response> => {
     }
 
     const numberToTest = messageData.number;
-    const body = messageData.body;
-
     const companyId = whatsapp.companyId;
+
+    // Configurações › Opções › "Assinar as mensagens do agente": o texto sai
+    // como `*Nome do agente:*` + mensagem, como a assinatura do painel.
+    const [assinar, nomeAgente] = await Promise.all([
+      ListSettingsServiceOne({ companyId, key: CHAVE_ASSINAR_AGENTE }),
+      ListSettingsServiceOne({ companyId, key: CHAVE_NOME_DO_AGENTE })
+    ]);
+    const body = assinarTextoDoAgente(
+      messageData.body,
+      assinar?.value === "enabled",
+      nomeAgente?.value
+    ) as string;
 
     /*
      * O token identifica a EMPRESA e uma conexão — mas a conversa pode estar

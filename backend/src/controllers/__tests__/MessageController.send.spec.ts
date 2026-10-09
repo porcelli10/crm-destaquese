@@ -8,6 +8,10 @@
  * às 14:00 UTC e o n8n marcou sucesso em todas as chamadas. Ver
  * `helpers/temMidiaNoEnvio`.
  */
+jest.mock("../../services/SettingServices/ListSettingsServiceOne", () => ({
+  __esModule: true,
+  default: jest.fn().mockResolvedValue(undefined)
+}));
 jest.mock("../../libs/socket", () => ({ __esModule: true, getIO: jest.fn() }));
 jest.mock("../../models/Message", () => ({ __esModule: true, default: {} }));
 jest.mock("../../models/Queue", () => ({ __esModule: true, default: {} }));
