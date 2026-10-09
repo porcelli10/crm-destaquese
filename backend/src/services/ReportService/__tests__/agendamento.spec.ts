@@ -28,9 +28,9 @@ describe("AGENDOU_SQL", () => {
     expect(sql).toContain(`evag."type" = 'column_changed'`);
     expect(sql).toContain(`lower(btrim(evag."payload"->>'toTagName')) = 'agendado'`);
     expect(agendamentoCte("filtered")).toContain(`OR evag."ticketId" IS NOT NULL) AS "agendou"`);
-    // quarto sinal: passou por "Não compareceu" (faltou = foi agendado)
-    expect(sql).toContain(`~ 'n[ãa]o compareceu'`);
-    expect(agendamentoCte("filtered")).toContain(`OR lower(btrim(te."payload"->>'toTagName')) ~ 'n[ãa]o compareceu'`);
+    // "Não compareceu" NÃO é agendamento (IBTECH usa para quem sumiu)
+    expect(sql).not.toContain("compareceu");
+    expect(agendamentoCte("filtered")).not.toContain("compareceu");
   });
 
   it("olha os DOIS sinais, unidos por OR", () => {
@@ -43,7 +43,7 @@ describe("AGENDOU_SQL", () => {
     // Com JOIN, quem tem campo E etiqueta contaria 2 e o total do cartão
     // passaria do total de atendimentos — o defeito mais visível possível.
     expect(sql).not.toMatch(/\bJOIN "TicketCustomFields"/);
-    expect((sql.match(/EXISTS/g) || []).length).toBe(4);
+    expect((sql.match(/EXISTS/g) || []).length).toBe(3);
   });
 
   it("compara em minúsculas e sem espaço nas pontas, como a aba Suporte", () => {

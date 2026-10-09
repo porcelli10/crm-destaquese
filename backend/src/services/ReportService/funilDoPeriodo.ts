@@ -55,10 +55,7 @@ export const funilCte = (
   return `
     funil AS (
       SELECT f."id",
-             -- A régua de agend já conta quem faltou como agendado (4º sinal);
-             -- o OR fica como cinto de segurança para a tela nunca dizer
-             -- "53 de 47 agendados faltaram".
-             (coalesce(ag."agendou", false) OR ns."ticketId" IS NOT NULL) AS agendou,
+             coalesce(ag."agendou", false) AS agendou,
              ${RESULTADO_SQL("f", "cr")} AS motivo,
              (fc."ticketId" IS NOT NULL) AS "naColuna",
              ${fechouNoPeriodo} AS "fechouNoPeriodo",
@@ -66,9 +63,11 @@ export const funilCte = (
              -- algum momento. Lê o EVENTO (column_changed), não a etiqueta: a
              -- etiqueta sai quando o card avança, e o que se quer saber é se o
              -- cliente faltou — mesmo que depois tenha remarcado ou fechado.
-             (ns."ticketId" IS NOT NULL) AS "noShow",
+             -- Só conta como no-show quem AGENDOU: na IBTECH a coluna recebe
+             -- quem sumiu sem nunca marcar (49 de 53), e isso não é falta.
+             (ns."ticketId" IS NOT NULL AND coalesce(ag."agendou", false)) AS "noShow",
              -- Remarcou: entrou em "Agendado" DEPOIS da falta.
-             (ns."ticketId" IS NOT NULL AND EXISTS (
+             (ns."ticketId" IS NOT NULL AND coalesce(ag."agendou", false) AND EXISTS (
                 SELECT 1 FROM "TicketEvents" re
                  WHERE re."ticketId" = f."id" AND re."companyId" = ${Number(companyId)}
                    AND re."type" = 'column_changed'
