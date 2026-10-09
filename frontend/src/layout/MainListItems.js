@@ -446,7 +446,7 @@ const reducer = (state, action) => {
 const ROTAS_DO_GRUPO = {
   atendimento: ["/tickets", "/kanban", "/contacts", "/schedules", "/quick-messages", "/todolist", "/metas", "/tags", "/chats"],
   loja: ["/service-orders", "/products", "/purchases", "/finance", "/cobrancas"],
-  indicadores: ["/", "/painel", "/reports", "/vendedores", "/margin", "/dre"],
+  indicadores: ["/reports", "/", "/painel", "/vendedores", "/margin", "/dre"],
   marketing: ["/campaigns", "/contact-lists", "/campaigns-config", "/funnels", "/roulettes", "/meta-ads", "/lead-origins", "/sms"],
   administracao: ["/connections", "/templates", "/users", "/queues", "/phrase-lists", "/flowbuilders", "/queue-integration", "/files", "/messages-api", "/settings"],
 };
@@ -822,9 +822,12 @@ const MainListItems = (props) => {
         perform="dashboard:view"
         yes={() => (
           <Grupo id="indicadores" titulo="Indicadores" rotas={ROTAS_DO_GRUPO.indicadores} collapsed={collapsed}>
+            {/* Relatórios primeiro (Fábio, 09/10/2026): é a tela que responde
+                "como foi a semana" — funil, agendamento, campanha. O Dashboard
+                é o painel de contagem do dia. */}
+            <ListItemLink to="/reports" primary="Relatórios" icon={<LuBarChart3 />} />
             <ListItemLink to="/" primary="Dashboard" icon={<LuLayoutDashboard />} />
             <ListItemLink to="/painel" primary="Ao vivo" icon={<LuActivity />} />
-            <ListItemLink to="/reports" primary="Relatórios" icon={<LuBarChart3 />} />
             <ListItemLink to="/vendedores" primary="Vendedores" icon={<LuUserCheck />} />
             <ListItemLink to="/margin" primary="Margem" icon={<LuTrendingUp />} />
             <ListItemLink to="/dre" primary="DRE" icon={<LuGauge />} />
