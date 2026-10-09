@@ -9,6 +9,7 @@
  */
 import {
   AGENDOU_SQL,
+  agendamentoCte,
   INICIO_DA_METRICA,
   NOME_DA_ETIQUETA_DE_AGENDAMENTO,
   NOME_DO_CAMPO_DE_AGENDAMENTO,
@@ -23,6 +24,12 @@ import periodoAnterior from "../../../helpers/periodoAnterior";
 describe("AGENDOU_SQL", () => {
   const sql = AGENDOU_SQL("Ticket");
 
+  it("terceiro sinal (09/10/2026): o evento de entrada em 'Agendado' — agendamento manual que já saiu da coluna", () => {
+    expect(sql).toContain(`evag."type" = 'column_changed'`);
+    expect(sql).toContain(`lower(btrim(evag."payload"->>'toTagName')) = 'agendado'`);
+    expect(agendamentoCte("filtered")).toContain(`OR evag."ticketId" IS NOT NULL) AS "agendou"`);
+  });
+
   it("olha os DOIS sinais, unidos por OR", () => {
     expect(sql).toContain('"TicketCustomFields"');
     expect(sql).toContain('"TicketTags"');
@@ -33,7 +40,7 @@ describe("AGENDOU_SQL", () => {
     // Com JOIN, quem tem campo E etiqueta contaria 2 e o total do cartão
     // passaria do total de atendimentos — o defeito mais visível possível.
     expect(sql).not.toMatch(/\bJOIN "TicketCustomFields"/);
-    expect((sql.match(/EXISTS/g) || []).length).toBe(2);
+    expect((sql.match(/EXISTS/g) || []).length).toBe(3);
   });
 
   it("compara em minúsculas e sem espaço nas pontas, como a aba Suporte", () => {

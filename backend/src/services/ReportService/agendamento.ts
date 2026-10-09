@@ -25,6 +25,12 @@
  * taxa CAIR conforme a equipe conclui os serviços, que é o oposto do que ela
  * deve mostrar. Contar só pelo campo perderia os **9** que uma pessoa moveu à
  * mão, sem o agente no meio.
+ *
+ * **Terceiro sinal (09/10/2026): o EVENTO de entrada em "Agendado"**
+ * (`TicketEvents` column_changed, a mesma fonte do cartão "no período").
+ * Agendamento feito pela equipe à mão que já saiu da coluna (foi para "Não
+ * compareceu", "OS Aberta"...) não tem campo nem etiqueta — e a tela mostrava
+ * "53 de 47 agendados faltaram". O evento fica para sempre.
  */
 
 /**
@@ -78,6 +84,12 @@ export const AGENDOU_SQL = (alias = "Ticket"): string => {
         JOIN "Tags" tgag ON tgag."id" = ttag."tagId"
        WHERE ttag."ticketId" = ${t}."id"
          AND lower(btrim(tgag."name")) = '${NOME_DA_ETIQUETA_DE_AGENDAMENTO}'
+    )
+    OR EXISTS (
+      SELECT 1 FROM "TicketEvents" evag
+       WHERE evag."ticketId" = ${t}."id"
+         AND evag."type" = 'column_changed'
+         AND lower(btrim(evag."payload"->>'toTagName')) = '${NOME_DA_ETIQUETA_DE_AGENDAMENTO}'
     )
   )`;
 };
@@ -167,7 +179,7 @@ export const comparacaoEhConfiavel = (inicioDoPeriodoAnterior: string): boolean 
 export const agendamentoCte = (filteredCte = "filtered"): string => `
     agend AS (
       SELECT f."id" AS "ticketId", f."createdAt",
-             (cfag."ticketId" IS NOT NULL OR ttag."ticketId" IS NOT NULL) AS "agendou"
+             (cfag."ticketId" IS NOT NULL OR ttag."ticketId" IS NOT NULL OR evag."ticketId" IS NOT NULL) AS "agendou"
       FROM ${filteredCte} f
       LEFT JOIN (
         SELECT DISTINCT "ticketId" FROM "TicketCustomFields"
@@ -178,6 +190,11 @@ export const agendamentoCte = (filteredCte = "filtered"): string => `
           JOIN "Tags" tg ON tg."id" = tt."tagId"
          WHERE lower(btrim(tg."name")) = '${NOME_DA_ETIQUETA_DE_AGENDAMENTO}'
       ) ttag ON ttag."ticketId" = f."id"
+      LEFT JOIN (
+        SELECT DISTINCT te."ticketId" FROM "TicketEvents" te
+         WHERE te."type" = 'column_changed'
+           AND lower(btrim(te."payload"->>'toTagName')) = '${NOME_DA_ETIQUETA_DE_AGENDAMENTO}'
+      ) evag ON evag."ticketId" = f."id"
     )`;
 
 /** O cartão e o gráfico mensal, lidos da CTE. Ver `agendamentoCte`. */

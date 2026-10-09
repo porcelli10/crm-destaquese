@@ -19,6 +19,8 @@ describe("funil de coorte do período (09/10/2026)", () => {
     expect(sql).toContain(`lower(btrim(te."payload"->>'toTagName')) ~ 'n[ãa]o compareceu'`);
     expect(sql).toContain(`AND re."createdAt" > ns."primeira"`);
     expect(funilSelect()).toContain(`'noShowRescheduled', count(*) FILTER (WHERE a."reagendou")`);
+    // quem faltou conta como agendado: no-show nunca passa de agendados
+    expect(sql).toContain(`(coalesce(ag."agendou", false) OR ns."ticketId" IS NOT NULL) AS agendou`);
   });
 
   it("fechou = coluna de fechamento (sem Perda) OU motivo Ganho; valor não entra", () => {

@@ -338,11 +338,12 @@ const Charts = ({ charts, summary, onFiltrarCampanha }) => {
   // fixas com rótulo longo, e o que importa é o número ao lado, não o eixo.
   const fu = summary?.funnel || null;
   const deAntesFecharam = summary?.activityFromBeforeWon || 0;
+  const pp = (v) => (v === null || v === undefined ? "" : ` (${v > 0 ? "+" : ""}${String(v).replace(".", ",")} p.p. vs. anterior)`);
   const etapasDoFunil = fu && fu.arrived
     ? [
         { nome: "Chegaram no período", n: fu.arrived, pct: null, detalhe: "" },
-        { nome: "Agendaram", n: fu.scheduled, pct: fu.scheduledRate, detalhe: "dos que chegaram" },
-        { nome: "Fecharam", n: fu.won, pct: fu.wonRate, detalhe: `dos que chegaram · ${fu.wonScheduled} dos agendados (${formatarTaxa(fu.wonOfScheduledRate)})${fu.won > fu.wonScheduled ? ` · ${fu.won - fu.wonScheduled} sem agendar` : ""}` },
+        { nome: "Agendaram", n: fu.scheduled, pct: fu.scheduledRate, detalhe: `dos que chegaram${pp(summary?.funnelChange?.scheduledRate)}` },
+        { nome: "Fecharam", n: fu.won, pct: fu.wonRate, detalhe: `dos que chegaram${pp(summary?.funnelChange?.wonRate)} · ${fu.wonScheduled} dos agendados (${formatarTaxa(fu.wonOfScheduledRate)})${fu.won > fu.wonScheduled ? ` · ${fu.won - fu.wonScheduled} sem agendar` : ""}` },
       ]
     : [];
 
@@ -354,7 +355,8 @@ const Charts = ({ charts, summary, onFiltrarCampanha }) => {
           subtitle={
             "Só quem CHEGOU no período: quantos agendaram e quantos fecharam, em qualquer data (até hoje). " +
             "Fechou = card na coluna de fechamento ou motivo Ganho; motivo Perda nunca conta; valor do ticket não entra. " +
-            "O período recente ainda está em maturação: quem chegou agora pode fechar nas próximas semanas, e o número cresce."
+            "O período recente ainda está em maturação: quem chegou agora pode fechar nas próximas semanas, e o número cresce — " +
+            "por isso o comparativo com o período anterior (que teve mais tempo) tende a ser pessimista."
           }
           empty={!etapasDoFunil.length}
         >

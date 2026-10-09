@@ -55,7 +55,10 @@ export const funilCte = (
   return `
     funil AS (
       SELECT f."id",
-             coalesce(ag."agendou", false) AS agendou,
+             -- Quem passou por "Não compareceu" FOI agendado, mesmo que o card
+             -- tenha ido direto de "Suporte" para lá (IBTECH: 53 faltas × 52
+             -- agendados). Sem isto a tela dizia "53 de 47 agendados faltaram".
+             (coalesce(ag."agendou", false) OR ns."ticketId" IS NOT NULL) AS agendou,
              ${RESULTADO_SQL("f", "cr")} AS motivo,
              (fc."ticketId" IS NOT NULL) AS "naColuna",
              ${fechouNoPeriodo} AS "fechouNoPeriodo",

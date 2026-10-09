@@ -82,6 +82,10 @@ const useStyles = makeStyles((theme) => ({
  * precisam — a parte "no período", que inclui quem vinha de antes, tem de
  * saltar aos olhos ao lado do número da coorte (Fábio, 09/10/2026).
  */
+/** "+2,1 p.p. vs. anterior" — ou nada, quando não há comparação confiável. */
+const ppVsAnterior = (v) =>
+  v === null || v === undefined ? "" : ` · ${v > 0 ? "+" : ""}${String(v).replace(".", ",")} p.p. vs. anterior`;
+
 const comNegrito = (texto) => {
   if (typeof texto !== "string" || !texto.includes("**")) return texto;
   return texto.split("**").map((parte, i) =>
@@ -324,7 +328,7 @@ const dicaDeAgendamentoAtiva = (data, total) => {
   const fu = data.funnel;
   if (fu && fu.arrived) {
     // Os percentuais já estão no número grande — a dica só diz as contagens.
-    partes.push(`${fu.scheduled} de ${fu.arrived} que chegaram`);
+    partes.push(`${fu.scheduled} de ${fu.arrived} que chegaram${ppVsAnterior(data.funnelChange && data.funnelChange.scheduledRate)}`);
     const deAntes = Math.max(0, sip.total - (fu.scheduled || 0));
     partes.push(`**no período: ${sip.total} de ${data.withActivity ?? "—"} com conversa**${deAntes ? ` (${deAntes} de antes)` : ""}`);
   } else {
@@ -358,13 +362,13 @@ const taxaNoPeriodo = (data) => {
   if (!fu || fu.wonInPeriod === undefined || !data.withActivity) return null;
   return Math.round(((fu.wonInPeriod + (data.activityFromBeforeWon || 0)) / data.withActivity) * 1000) / 10;
 };
-const dicaDoFunil = (fu, deAntesFecharam, withActivity) => {
+const dicaDoFunil = (fu, deAntesFecharam, withActivity, mudanca) => {
   if (!fu) return "escolha um período";
   if (!fu.arrived) return "nenhum atendimento começou no período";
   // O funil em evidência, antes de qualquer detalhe.
   // Os percentuais já estão no número grande — a dica só diz as contagens.
   const partes = [
-    `${fu.arrived} chegaram → ${fu.scheduled} agendaram → ${fu.won} fecharam`,
+    `${fu.arrived} chegaram → ${fu.scheduled} agendaram → ${fu.won} fecharam${ppVsAnterior(mudanca && mudanca.wonRate)}`,
     `${fu.wonScheduled} dos agendados (${formatarTaxa(fu.wonOfScheduledRate)})`,
   ];
   if (fu.won > fu.wonScheduled) partes.push(`${fu.won - fu.wonScheduled} sem agendar`);
@@ -379,14 +383,14 @@ const dicaDoFunil = (fu, deAntesFecharam, withActivity) => {
   partes.push("fechou = coluna de fechamento ou Ganho");
   // Coorte: o número de um período cresce com o tempo, conforme os leads dele
   // fecham. Comparar a semana atual com uma antiga não é justo.
-  partes.push("ainda em maturação");
+  partes.push(mudanca ? "ainda em maturação (o anterior teve mais tempo para fechar)" : "ainda em maturação");
   return partes.join(" · ");
 };
 /** "6 de 74 agendados faltaram · 2 remarcaram · 1 fechou depois · 3 ainda na coluna". */
-const dicaDeNoShow = (fu) => {
+const dicaDeNoShow = (fu, mudanca) => {
   if (!fu || !fu.arrived) return "escolha um período";
   if (!fu.scheduled) return "nenhum agendamento na coorte";
-  const partes = [`${fu.noShow} de ${fu.scheduled} agendados passaram por "Não compareceu"`];
+  const partes = [`${fu.noShow} de ${fu.scheduled} agendados passaram por "Não compareceu"${ppVsAnterior(mudanca && mudanca.noShowRate)}`];
   if (fu.noShow) {
     partes.push(`${fu.noShowRescheduled} remarcaram`);
     partes.push(`${fu.noShowWon} ${fu.noShowWon === 1 ? "fechou" : "fecharam"} depois`);
@@ -681,7 +685,7 @@ const Summary = ({ summary }) => {
           md={3}
           chave="fechamento" label="Taxa de fechamento"
           value={<ValorDuplo a={formatarTaxa(taxaNoPeriodo(data))} rotuloA="no período" b={formatarTaxa(data.funnel.wonRate)} rotuloB="dos que chegaram" />}
-          hint={dicaDoFunil(data.funnel, data.activityFromBeforeWon, data.withActivity)}
+          hint={dicaDoFunil(data.funnel, data.activityFromBeforeWon, data.withActivity, data.funnelChange)}
           icon={<SwapVertOutlinedIcon />}
         />
       ) : (
@@ -701,7 +705,7 @@ const Summary = ({ summary }) => {
             chave="agendadosFecharam"
             label="Agendados que fecharam"
             value={formatarTaxa(data.funnel.wonOfScheduledRate)}
-            hint={`${data.funnel.wonScheduled} de ${data.funnel.scheduled} que agendaram (dos que chegaram no período) fecharam · fechou = coluna de fechamento ou Ganho`}
+            hint={`${data.funnel.wonScheduled} de ${data.funnel.scheduled} que agendaram (dos que chegaram no período) fecharam${ppVsAnterior(data.funnelChange && data.funnelChange.wonOfScheduledRate)} · fechou = coluna de fechamento ou Ganho`}
             icon={<EventAvailableOutlinedIcon />}
           />
           <Card
@@ -709,7 +713,7 @@ const Summary = ({ summary }) => {
             chave="noShow"
             label="No-show"
             value={formatarTaxa(data.funnel.noShowRate)}
-            hint={dicaDeNoShow(data.funnel)}
+            hint={dicaDeNoShow(data.funnel, data.funnelChange)}
             icon={<HourglassEmptyOutlined />}
           />
           <Card
@@ -717,7 +721,7 @@ const Summary = ({ summary }) => {
             chave="perdidos"
             label="Perdidos"
             value={formatarTaxa(data.funnel.lostRate)}
-            hint={`${data.funnel.lost} de ${data.funnel.arrived} que chegaram finalizados com motivo Perda · ${Math.max(0, data.funnel.arrived - data.funnel.won - data.funnel.lost)} ainda sem desfecho`}
+            hint={`${data.funnel.lost} de ${data.funnel.arrived} que chegaram finalizados com motivo Perda${ppVsAnterior(data.funnelChange && data.funnelChange.lostRate)} · ${Math.max(0, data.funnel.arrived - data.funnel.won - data.funnel.lost)} ainda sem desfecho`}
             icon={<SwapVertOutlinedIcon />}
           />
         </>

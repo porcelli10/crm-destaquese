@@ -67,7 +67,7 @@ import {
 } from "./fechamentoPorOrigem";
 import periodoAnterior from "../../helpers/periodoAnterior";
 import { resumirVendas, vendasCte, vendasSelect } from "./vendas";
-import { funilCte, funilSelect, resumirFunil } from "./funilDoPeriodo";
+import { funilCte, funilSelect, resumirFunil, FunilDoPeriodo } from "./funilDoPeriodo";
 import {
   agendamentoNoPeriodoSelect,
   fechamentoNoPeriodoSelect,
@@ -784,9 +784,23 @@ ${fechamentoSelect(Number(params.companyId))};
         withActivity: number | null;
         scheduledInPeriod: number | null;
         activeRate: number | null;
+        /** O mesmo funil de coorte, sobre quem chegou no período anterior. */
+        funnel: FunilDoPeriodo | null;
       } | null,
       /** Variação da taxa em PONTOS percentuais contra o período anterior. */
       scheduledRateChange: null as number | null,
+      /**
+       * Variações do funil em p.p. contra a coorte anterior (09/10/2026). Só
+       * com `previous.reliable`. ATENÇÃO na leitura: a coorte anterior teve
+       * mais tempo para fechar — a atual ainda está em maturação.
+       */
+      funnelChange: null as {
+        scheduledRate: number | null;
+        wonRate: number | null;
+        wonOfScheduledRate: number | null;
+        noShowRate: number | null;
+        lostRate: number | null;
+      } | null,
       // Atendimentos por onde a equipe respondeu.
       answerChannel: resumirCanais(row?.answerChannel),
       // As mesmas respostas contadas por mensagem, com a fatia sem autoria à
@@ -883,6 +897,7 @@ const compararComPeriodoAnterior = async (
   withActivity: number | null;
   scheduledInPeriod: number | null;
   activeRate: number | null;
+  funnel: FunilDoPeriodo | null;
 } | null> => {
   if (!isDate(params.dateFrom) || !isDate(params.dateTo)) return null;
 
@@ -905,9 +920,12 @@ const compararComPeriodoAnterior = async (
          FROM "Tickets" AS "Ticket"
         WHERE ${where}
      ),
-     ${agendamentoCte("filtered")}
+     ${agendamentoCte("filtered")},
+     ${enviosCte("filtered", Number(params.companyId))},
+     ${funilCte("filtered", Number(params.companyId), de, ate)}
      SELECT (SELECT count(*) FROM filtered) AS total,
             (SELECT count(*) FROM agend WHERE "agendou") AS agendaram,
+            ${funilSelect()},
             ${movimentoSelect(prev, whereSemData)},
             ${agendamentoNoPeriodoSelect(Number(params.companyId), whereSemData, de, ate)}`,
     { type: QueryTypes.SELECT, plain: true }
@@ -927,7 +945,8 @@ const compararComPeriodoAnterior = async (
     reliable: comparacaoEhConfiavel(de),
     withActivity,
     scheduledInPeriod: noPeriodo ? noPeriodo.total : null,
-    activeRate: taxaPorAtividade(noPeriodo, withActivity)
+    activeRate: taxaPorAtividade(noPeriodo, withActivity),
+    funnel: resumirFunil(row?.funnel)
   };
 };
 
@@ -980,6 +999,18 @@ export const resumoDoRelatorio = async (params: TicketsReportRequest) => {
   summary.scheduledRateActiveChange =
     previous && previous.reliable && previous.activeRate !== null
       ? variacaoEmPontos(summary.scheduledRateActive, previous.activeRate)
+      : null;
+  const fa = summary.funnel;
+  const fp = previous && previous.reliable ? previous.funnel : null;
+  summary.funnelChange =
+    fa && fp && fp.arrived
+      ? {
+          scheduledRate: variacaoEmPontos(fa.scheduledRate, fp.scheduledRate),
+          wonRate: variacaoEmPontos(fa.wonRate, fp.wonRate),
+          wonOfScheduledRate: variacaoEmPontos(fa.wonOfScheduledRate, fp.wonOfScheduledRate),
+          noShowRate: variacaoEmPontos(fa.noShowRate, fp.noShowRate),
+          lostRate: variacaoEmPontos(fa.lostRate, fp.lostRate)
+        }
       : null;
 
   return { summary, charts };
