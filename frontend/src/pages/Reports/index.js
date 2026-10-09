@@ -79,6 +79,16 @@ const useStyles = makeStyles((theme) => ({
   },
   mainPaper: {
     padding: theme.spacing(1),
+    // A tabela tem 14 colunas e passava da borda direita da página (Fábio,
+    // 09/10/2026). Quem rola na horizontal é SÓ a tabela, dentro do Paper; o
+    // rodapé de páginas fica parado, fora da área rolável.
+    overflow: "hidden",
+  },
+  tabelaRolavel: {
+    overflowX: "auto",
+    ...theme.scrollbarStyles,
+    "& table": { minWidth: 1280 },
+    "& th": { whiteSpace: "nowrap" },
   },
   /*
    * O rodapé fica FORA da tabela e dentro do Paper. Dentro, ele seria mais
@@ -357,6 +367,7 @@ const Reports = () => {
         />
 
         <Paper className={classes.mainPaper} variant="outlined" ref={tabelaRef}>
+        <div className={classes.tabelaRolavel}>
         <Table size="small">
           <TableHead>
             <TableRow>
@@ -579,6 +590,7 @@ const Reports = () => {
             )}
           </TableBody>
         </Table>
+        </div>
 
         {/*
           O rodapé de páginas.
