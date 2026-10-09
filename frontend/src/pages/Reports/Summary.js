@@ -311,16 +311,17 @@ const dicaDeAgendamentoAtiva = (data, total) => {
   // misturando quem vinha de antes) vira o detalhe operacional.
   const fu = data.funnel;
   if (fu && fu.arrived) {
-    partes.push(`${fu.scheduled} agendaram de ${fu.arrived} que chegaram no período`);
+    // Os percentuais já estão no número grande — a dica só diz as contagens.
+    partes.push(`${fu.scheduled} de ${fu.arrived} que chegaram`);
     const deAntes = Math.max(0, sip.total - (fu.scheduled || 0));
-    partes.push(`**no período: ${sip.total} agendaram de ${data.withActivity ?? "—"} com conversa (${formatarTaxa(data.scheduledRateActive)})**${deAntes ? ` · ${deAntes} eram leads de antes` : ""}`);
+    partes.push(`**no período: ${sip.total} de ${data.withActivity ?? "—"} com conversa**${deAntes ? ` (${deAntes} de antes)` : ""}`);
   } else {
     partes.push(`${sip.total} agendaram de ${data.withActivity ?? "—"} com conversa`);
   }
   partes.push(`FixIA ${sip.byAgent} · equipe ${sip.byTeam}`);
   const variacao = data.scheduledRateActiveChange;
   if (variacao !== null && variacao !== undefined) {
-    partes.push(`${variacao > 0 ? "+" : ""}${variacao.toString().replace(".", ",")} p.p. vs. período anterior`);
+    partes.push(`${variacao > 0 ? "+" : ""}${variacao.toString().replace(".", ",")} p.p. vs. anterior`);
   } else if (data.previous && data.previous.reliable === false) {
     partes.push("período anterior sem coleta completa — sem comparação");
   }
@@ -349,24 +350,24 @@ const dicaDoFunil = (fu, deAntesFecharam, withActivity) => {
   if (!fu) return "escolha um período";
   if (!fu.arrived) return "nenhum atendimento começou no período";
   // O funil em evidência, antes de qualquer detalhe.
+  // Os percentuais já estão no número grande — a dica só diz as contagens.
   const partes = [
-    `funil: ${fu.arrived} chegaram → ${fu.scheduled} agendaram (${formatarTaxa(fu.scheduledRate)}) → ${fu.won} fecharam (${formatarTaxa(fu.wonRate)})`,
-    `${fu.wonScheduled} dos agendados fecharam (${formatarTaxa(fu.wonOfScheduledRate)})`,
+    `${fu.arrived} chegaram → ${fu.scheduled} agendaram → ${fu.won} fecharam`,
+    `${fu.wonScheduled} dos agendados (${formatarTaxa(fu.wonOfScheduledRate)})`,
   ];
-  if (fu.won > fu.wonScheduled) partes.push(`${fu.won - fu.wonScheduled} fecharam sem agendar`);
-  if (fu.lost) partes.push(`${fu.lost} perdidos com motivo`);
+  if (fu.won > fu.wonScheduled) partes.push(`${fu.won - fu.wonScheduled} sem agendar`);
+  if (fu.lost) partes.push(`${fu.lost} perdidos`);
   // Produção da semana, com a data certa: o que fechou DENTRO do período,
   // leads novos + os que vinham de antes. Não soma com o número grande, que
   // conta qualquer data.
   if (fu.wonInPeriod !== undefined) {
     const antes = deAntesFecharam || 0;
-    const tx = withActivity ? ` (${formatarTaxa(Math.round(((fu.wonInPeriod + antes) / withActivity) * 1000) / 10)} dos ${withActivity} com conversa)` : "";
-    partes.push(`**fechamentos realizados neste período: ${fu.wonInPeriod + antes}${tx}** · ${fu.wonInPeriod} de leads novos + ${antes} que vinham de antes`);
+    partes.push(`**no período: ${fu.wonInPeriod + antes}${withActivity ? ` de ${withActivity} com conversa` : ""}** (${fu.wonInPeriod} novos + ${antes} de antes)`);
   }
-  partes.push("fechou = coluna de fechamento ou motivo Ganho");
+  partes.push("fechou = coluna de fechamento ou Ganho");
   // Coorte: o número de um período cresce com o tempo, conforme os leads dele
   // fecham. Comparar a semana atual com uma antiga não é justo.
-  partes.push("período recente ainda em maturação: quem chegou agora pode fechar nas próximas semanas");
+  partes.push("ainda em maturação");
   return partes.join(" · ");
 };
 const dicaDeFechamentoGeral = (co) => {
