@@ -916,7 +916,8 @@ const compararComPeriodoAnterior = async (
   // custava **969 ms** — a mesma armadilha do gráfico mensal, aqui de novo.
   const row: any = await sequelize.query(
     `WITH filtered AS (
-       SELECT "Ticket"."id", "Ticket"."createdAt"
+       SELECT "Ticket"."id", "Ticket"."createdAt",
+              "Ticket"."closeReasonId", "Ticket"."closeReason", "Ticket"."pipelineId"
          FROM "Tickets" AS "Ticket"
         WHERE ${where}
      ),
