@@ -10,6 +10,9 @@
 import {
   AGENDOU_SQL,
   agendamentoCte,
+  EH_COLUNA_DE_AGENDAMENTO_TAG,
+  EH_COLUNA_DE_FALTA_TAG,
+  EH_EVENTO_DE_AGENDAMENTO,
   INICIO_DA_METRICA,
   NOME_DA_ETIQUETA_DE_AGENDAMENTO,
   NOME_DO_CAMPO_DE_AGENDAMENTO,
@@ -20,6 +23,19 @@ import {
   variacaoEmPontos
 } from "../agendamento";
 import periodoAnterior from "../../../helpers/periodoAnterior";
+
+describe("papel da coluna (09/10/2026)", () => {
+  it("papel declarado vence o nome; sem papel, vale o nome; outro papel exclui", () => {
+    expect(EH_COLUNA_DE_AGENDAMENTO_TAG("tg")).toBe(`(tg."papel" = 'scheduled' OR (tg."papel" IS NULL AND (lower(btrim(tg."name")) ~ 'agendad' AND lower(btrim(tg."name")) !~ 'n[ãa]o|sem |cancel|desist')))`);
+    expect(EH_COLUNA_DE_FALTA_TAG("tg")).toContain(`tg."papel" = 'no_show'`);
+  });
+  it("evento: lê o papel da coluna de destino pelo toTagId; coluna apagada cai no nome fotografado", () => {
+    const sql = EH_EVENTO_DE_AGENDAMENTO("te");
+    expect(sql).toContain(`tgev."id" = NULLIF(te."payload"->>'toTagId', '')::int`);
+    expect(sql).toContain(`NOT EXISTS (SELECT 1 FROM "Tags" tgev2`);
+    expect(sql).toContain(`lower(btrim(te."payload"->>'toTagName')) ~ 'agendad'`);
+  });
+});
 
 describe("AGENDOU_SQL", () => {
   const sql = AGENDOU_SQL("Ticket");
@@ -45,7 +61,8 @@ describe("AGENDOU_SQL", () => {
     // Com JOIN, quem tem campo E etiqueta contaria 2 e o total do cartão
     // passaria do total de atendimentos — o defeito mais visível possível.
     expect(sql).not.toMatch(/\bJOIN "TicketCustomFields"/);
-    expect((sql.match(/EXISTS/g) || []).length).toBe(3);
+    // 3 sinais no topo; o do evento abre mais EXISTS para ler o papel da coluna pelo toTagId
+    expect((sql.match(/\bOR EXISTS/g) || []).length).toBe(2);
   });
 
   it("compara em minúsculas e sem espaço nas pontas, como a aba Suporte", () => {

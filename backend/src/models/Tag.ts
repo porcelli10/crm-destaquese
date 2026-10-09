@@ -52,6 +52,14 @@ class Tag extends Model<Tag> {
   @Column
   kanban: number;
 
+  /**
+   * O que a coluna SIGNIFICA para os relatórios (09/10/2026):
+   * 'scheduled' | 'no_show' | 'closed' | 'lost' | null. Declarado pela pessoa
+   * na tela do Kanban; tem precedência sobre o nome. Ver helpers/papelDaColuna.
+   */
+  @Column
+  papel: string | null;
+
   // Posição da coluna no pipeline do Kanban (ordenação)
   @Default(0)
   @Column

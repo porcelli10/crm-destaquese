@@ -1,3 +1,4 @@
+import { TO_TAG_ID_SQL } from "../../helpers/papelDaColuna";
 /**
  * "Este atendimento virou um agendamento?" — a régua, num lugar só.
  *
@@ -55,6 +56,38 @@ export const NOME_DE_AGENDAMENTO_RE = "agendad";
 export const NOME_DE_AGENDAMENTO_NEGADO_RE = "n[ãa]o|sem |cancel|desist";
 export const EH_COLUNA_DE_AGENDAMENTO = (expr: string): string =>
   `(lower(btrim(${expr})) ~ '${NOME_DE_AGENDAMENTO_RE}' AND lower(btrim(${expr})) !~ '${NOME_DE_AGENDAMENTO_NEGADO_RE}')`;
+
+/**
+ * Sobre um alias de `Tags`: PAPEL declarado ('scheduled') vence; sem papel,
+ * vale o nome. Coluna com OUTRO papel declarado (ex.: 'no_show' chamada
+ * "Agendado/Não compareceu") não conta.
+ */
+export const EH_COLUNA_DE_AGENDAMENTO_TAG = (tg: string): string =>
+  `(${tg}."papel" = 'scheduled' OR (${tg}."papel" IS NULL AND ${EH_COLUNA_DE_AGENDAMENTO(`${tg}."name"`)}))`;
+
+/** Idem para a coluna de FALTA ("Não compareceu"), papel 'no_show'. */
+export const NOME_DE_FALTA_RE = "n[ãa]o compareceu";
+export const EH_COLUNA_DE_FALTA_TAG = (tg: string): string =>
+  `(${tg}."papel" = 'no_show' OR (${tg}."papel" IS NULL AND lower(btrim(${tg}."name")) ~ '${NOME_DE_FALTA_RE}'))`;
+
+/**
+ * Sobre um alias de `TicketEvents` (column_changed): a coluna de destino é
+ * de agendamento? Junta com `Tags` pelo `toTagId` do payload para ler o papel;
+ * se a coluna já não existe (apagada), cai no nome fotografado no evento.
+ */
+export const EH_EVENTO_DE_AGENDAMENTO = (te: string): string =>
+  `EXISTS (
+      SELECT 1 FROM "Tags" tgev
+       WHERE tgev."id" = ${TO_TAG_ID_SQL(te)} AND ${EH_COLUNA_DE_AGENDAMENTO_TAG("tgev")}
+    ) OR (NOT EXISTS (SELECT 1 FROM "Tags" tgev2 WHERE tgev2."id" = ${TO_TAG_ID_SQL(te)})
+          AND ${EH_COLUNA_DE_AGENDAMENTO(`${te}."payload"->>'toTagName'`)})`;
+
+export const EH_EVENTO_DE_FALTA = (te: string): string =>
+  `EXISTS (
+      SELECT 1 FROM "Tags" tgev
+       WHERE tgev."id" = ${TO_TAG_ID_SQL(te)} AND ${EH_COLUNA_DE_FALTA_TAG("tgev")}
+    ) OR (NOT EXISTS (SELECT 1 FROM "Tags" tgev2 WHERE tgev2."id" = ${TO_TAG_ID_SQL(te)})
+          AND lower(btrim(${te}."payload"->>'toTagName')) ~ '${NOME_DE_FALTA_RE}')`;
 /**
  * "Não compareceu" NÃO é sinal de agendamento (revertido em 09/10/2026, no
  * mesmo dia): na IBTECH a equipe move para lá quem SUMIU — 49 dos 53 cards
@@ -100,13 +133,13 @@ export const AGENDOU_SQL = (alias = "Ticket"): string => {
       SELECT 1 FROM "TicketTags" ttag
         JOIN "Tags" tgag ON tgag."id" = ttag."tagId"
        WHERE ttag."ticketId" = ${t}."id"
-         AND ${EH_COLUNA_DE_AGENDAMENTO('tgag."name"')}
+         AND ${EH_COLUNA_DE_AGENDAMENTO_TAG("tgag")}
     )
     OR EXISTS (
       SELECT 1 FROM "TicketEvents" evag
        WHERE evag."ticketId" = ${t}."id"
          AND evag."type" = 'column_changed'
-         AND ${EH_COLUNA_DE_AGENDAMENTO(`evag."payload"->>'toTagName'`)}
+         AND (${EH_EVENTO_DE_AGENDAMENTO("evag")})
     )
   )`;
 };
@@ -205,12 +238,12 @@ export const agendamentoCte = (filteredCte = "filtered"): string => `
       LEFT JOIN (
         SELECT DISTINCT tt."ticketId" FROM "TicketTags" tt
           JOIN "Tags" tg ON tg."id" = tt."tagId"
-         WHERE ${EH_COLUNA_DE_AGENDAMENTO('tg."name"')}
+         WHERE ${EH_COLUNA_DE_AGENDAMENTO_TAG("tg")}
       ) ttag ON ttag."ticketId" = f."id"
       LEFT JOIN (
         SELECT DISTINCT te."ticketId" FROM "TicketEvents" te
          WHERE te."type" = 'column_changed'
-           AND ${EH_COLUNA_DE_AGENDAMENTO(`te."payload"->>'toTagName'`)}
+           AND (${EH_EVENTO_DE_AGENDAMENTO("te")})
       ) evag ON evag."ticketId" = f."id"
     )`;
 

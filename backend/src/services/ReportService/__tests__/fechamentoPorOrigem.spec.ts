@@ -87,6 +87,10 @@ describe("a CTE de origem", () => {
     expect(sql).toContain(`~ '(fechad|finaliz|conclu|ganh|vendid)'`); // pelo nome, em qualquer posição: "Serviço finalizado"
     expect(sql).toContain(`!~ '(n[ãa]o|sem sucesso|perd|cancel|desist)'`); // "Não fechado", "Fechado Sem sucesso" ficam fora
     expect(sql).toContain(`tt."tagId" IN (SELECT p."closedTagId"`); // conjunto: marcada + pelo nome
+    // papel (09/10/2026): 'closed' conta; 'lost' nunca; nome só quando não há papel
+    expect(sql).toContain(`tg."papel" = 'closed'`);
+    expect(sql).toContain(`tg."papel" IS DISTINCT FROM 'lost'`);
+    expect(sql).toMatch(/tg\."papel" IS NULL\s+AND lower\(btrim\(tg\."name"\)\) ~/);
     expect(sql).toContain(`pp."companyId" = 7`);
     expect(sql).toContain(`tg."companyId" = 7`);
     expect(sql).toContain(`LEFT JOIN LATERAL`); // um card em DUAS colunas de fechamento conta uma vez

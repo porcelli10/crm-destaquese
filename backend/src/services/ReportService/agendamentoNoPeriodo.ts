@@ -1,9 +1,8 @@
-import { NOME_DO_CAMPO_DE_AGENDAMENTO, EH_COLUNA_DE_AGENDAMENTO, taxaDeAgendamento } from "./agendamento";
+import { NOME_DO_CAMPO_DE_AGENDAMENTO, EH_EVENTO_DE_AGENDAMENTO, taxaDeAgendamento } from "./agendamento";
 import { taxaDeFechamento } from "../../helpers/resultadoDoMotivo";
 import {
   COLUNAS_DE_FECHAMENTO_SQL,
-  NOME_DE_FECHAMENTO_RE,
-  NOME_NEGADO_RE
+  EH_COLUNA_DE_FECHAMENTO
 } from "./fechamentoPorOrigem";
 
 /*
@@ -81,7 +80,7 @@ export const agendamentoNoPeriodoSelect = (
            WHERE ${whereSemData}
              AND te."companyId" = ${companyId}
              AND te."type" = 'column_changed'
-             AND ${EH_COLUNA_DE_AGENDAMENTO(`te."payload"->>'toTagName'`)}
+             AND ${EH_EVENTO_DE_AGENDAMENTO("te")}
              AND ${je.join(" AND ")}
         ) ev
     ) AS "scheduledInPeriod"`;
@@ -147,9 +146,7 @@ export const fechamentoNoPeriodoSelect = (
                 JOIN "Pipelines" pt ON pt."id" = tg."pipelineId"
                WHERE tg."companyId" = ${companyId}
                  AND tg."kanban" = 1
-                 AND (tg."id" = pt."closedTagId"
-                      OR (lower(btrim(tg."name")) ~ '${NOME_DE_FECHAMENTO_RE}'
-                          AND lower(btrim(tg."name")) !~ '${NOME_NEGADO_RE}'))
+                 AND ${EH_COLUNA_DE_FECHAMENTO("tg", "pt")}
                  AND ${janelaDe("tt", dateFrom, dateTo).join(" AND ")}
             ) ev
             JOIN "Tickets" AS "Ticket" ON "Ticket"."id" = ev."ticketId"

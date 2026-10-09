@@ -17,6 +17,11 @@ describe("funil de coorte do período (09/10/2026)", () => {
     expect(funilSelect()).toContain(`'wonInPeriod',  count(*) FILTER (WHERE a."fechouNoPeriodo"`);
     // no-show pelo EVENTO de coluna (a etiqueta sai quando o card avança); remarcou = voltou a "Agendado" depois da falta
     expect(sql).toContain(`lower(btrim(te."payload"->>'toTagName')) ~ 'n[ãa]o compareceu'`);
+    // no-show pelo PAPEL da coluna de destino (toTagId), nome como fallback
+    expect(sql).toContain(`tgev."papel" = 'no_show'`);
+    // coluna com papel 'lost' é perda mesmo sem motivo
+    expect(sql).toContain(`tgl."papel" = 'lost'`);
+    expect(sql).toContain(`WHEN fl."ticketId" IS NOT NULL AND`);
     expect(sql).toContain(`AND re."createdAt" > ns."primeira"`);
     expect(funilSelect()).toContain(`'noShowRescheduled', count(*) FILTER (WHERE a."reagendou")`);
     // no-show só entre quem agendou (IBTECH move para "Não compareceu" quem sumiu sem marcar)

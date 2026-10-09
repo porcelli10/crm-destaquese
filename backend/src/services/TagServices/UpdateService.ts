@@ -1,6 +1,7 @@
 import * as Yup from "yup";
 
 import AppError from "../../errors/AppError";
+import { toPapelDeColuna } from "../../helpers/papelDaColuna";
 import Tag from "../../models/Tag";
 import ShowService from "./ShowService";
 
@@ -13,6 +14,8 @@ interface TagData {
   pipelineId?: number | null;
   /** Card nesta coluna não despausa o agente de IA — só ao sair dela. */
   manterAgentePausado?: boolean | string | number;
+  /** Papel da coluna para os relatórios; "" ou null limpa. Ver helpers/papelDaColuna. */
+  papel?: string | null;
 }
 
 /** Verdadeiro só para os valores que uma pessoa escreveria como "sim". */
@@ -36,7 +39,12 @@ const UpdateUserService = async ({
     name: Yup.string().min(3)
   });
 
-  const { name, color, kanban, pipelineId, manterAgentePausado } = tagData;
+  const { name, color, kanban, pipelineId, manterAgentePausado, papel } = tagData;
+
+  // Lista fechada: o valor entra em SQL de relatório por interpolação.
+  if (papel !== undefined && papel !== null && String(papel) !== "" && !toPapelDeColuna(papel)) {
+    throw new AppError("ERR_INVALID_PAPEL");
+  }
 
   try {
     await schema.validate({ name });
@@ -64,7 +72,9 @@ const UpdateUserService = async ({
      */
     ...(manterAgentePausado === undefined
       ? {}
-      : { manterAgentePausado: ehVerdadeiro(manterAgentePausado) })
+      : { manterAgentePausado: ehVerdadeiro(manterAgentePausado) }),
+    // `undefined` não mexe (telas antigas); "" ou null limpa.
+    ...(papel === undefined ? {} : { papel: toPapelDeColuna(papel) })
   } as any);
 
   await tag.reload();

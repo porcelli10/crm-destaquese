@@ -1,10 +1,9 @@
 import {
   COLUNAS_DE_FECHAMENTO_SQL,
-  NOME_DE_FECHAMENTO_RE,
-  NOME_NEGADO_RE,
+  EH_COLUNA_DE_FECHAMENTO,
   RESULTADO_SQL
 } from "./fechamentoPorOrigem";
-import { taxaDeAgendamento, EH_COLUNA_DE_AGENDAMENTO } from "./agendamento";
+import { taxaDeAgendamento, EH_EVENTO_DE_AGENDAMENTO, EH_EVENTO_DE_FALTA } from "./agendamento";
 
 /**
  * O funil de COORTE do período (Fábio, 09/10/2026): dos atendimentos que
@@ -45,8 +44,7 @@ export const funilCte = (
                          JOIN "Tags" tg ON tg."id" = tt."tagId"
                          JOIN "Pipelines" pt ON pt."id" = tg."pipelineId"
                         WHERE tt."ticketId" = f."id" AND tg."companyId" = ${Number(companyId)} AND tg."kanban" = 1
-                          AND (tg."id" = pt."closedTagId"
-                               OR (lower(btrim(tg."name")) ~ '${NOME_DE_FECHAMENTO_RE}' AND lower(btrim(tg."name")) !~ '${NOME_NEGADO_RE}'))
+                          AND ${EH_COLUNA_DE_FECHAMENTO("tg", "pt")}
                           AND ${jt.join(" AND ")})
                OR (cr."outcome" = 'ganho' AND EXISTS (SELECT 1 FROM "TicketEvents" te
                         WHERE te."ticketId" = f."id" AND te."companyId" = ${Number(companyId)} AND te."type" = 'closed'
@@ -56,7 +54,8 @@ export const funilCte = (
     funil AS (
       SELECT f."id",
              coalesce(ag."agendou", false) AS agendou,
-             ${RESULTADO_SQL("f", "cr")} AS motivo,
+             CASE WHEN fl."ticketId" IS NOT NULL AND ${RESULTADO_SQL("f", "cr")} IS DISTINCT FROM 'ganho' THEN 'perda'
+                  ELSE ${RESULTADO_SQL("f", "cr")} END AS motivo,
              (fc."ticketId" IS NOT NULL) AS "naColuna",
              ${fechouNoPeriodo} AS "fechouNoPeriodo",
              -- NO-SHOW (09/10/2026): passou pela coluna "Não compareceu" em
@@ -71,8 +70,9 @@ export const funilCte = (
                 SELECT 1 FROM "TicketEvents" re
                  WHERE re."ticketId" = f."id" AND re."companyId" = ${Number(companyId)}
                    AND re."type" = 'column_changed'
-                   AND ${EH_COLUNA_DE_AGENDAMENTO(`re."payload"->>'toTagName'`)}
+                   AND (${EH_EVENTO_DE_AGENDAMENTO("re")})
                    AND re."createdAt" > ns."primeira")) AS "reagendou",
+             (fl."ticketId" IS NOT NULL) AS "naColunaPerdida",
              (coalesce(e.celular, 0) = 0 AND coalesce(e.crm, 0) = 0 AND coalesce(e.ia, 0) > 0) AS "soIa"
         FROM ${base} f
         LEFT JOIN "TicketCloseReasons" cr ON cr."id" = f."closeReasonId"
@@ -83,9 +83,17 @@ export const funilCte = (
             FROM "TicketEvents" te
            WHERE te."companyId" = ${Number(companyId)}
              AND te."type" = 'column_changed'
-             AND lower(btrim(te."payload"->>'toTagName')) ~ 'n[ãa]o compareceu'
+             AND (${EH_EVENTO_DE_FALTA("te")})
            GROUP BY 1
         ) ns ON ns."ticketId" = f."id"
+        -- Card numa coluna de papel 'lost' ("9 - PERDIDO/ RECUSADO"): perda
+        -- mesmo sem motivo de finalização.
+        LEFT JOIN LATERAL (
+          SELECT tt."ticketId" FROM "TicketTags" tt
+            JOIN "Tags" tgl ON tgl."id" = tt."tagId"
+           WHERE tt."ticketId" = f."id" AND tgl."companyId" = ${Number(companyId)} AND tgl."papel" = 'lost'
+           LIMIT 1
+        ) fl ON TRUE
         LEFT JOIN "Pipelines" p
           ON p."id" = coalesce(
                f."pipelineId",

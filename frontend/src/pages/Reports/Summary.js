@@ -362,9 +362,14 @@ const taxaNoPeriodo = (data) => {
   if (!fu || fu.wonInPeriod === undefined || !data.withActivity) return null;
   return Math.round(((fu.wonInPeriod + (data.activityFromBeforeWon || 0)) / data.withActivity) * 1000) / 10;
 };
-const dicaDoFunil = (fu, deAntesFecharam, withActivity, mudanca) => {
+const dicaDoFunil = (fu, deAntesFecharam, withActivity, mudanca, papeis) => {
   if (!fu) return "escolha um período";
   if (!fu.arrived) return "nenhum atendimento começou no período";
+  // Sem coluna de fechamento (marcada ou pelo nome) o "fecharam" é zero por
+  // CONFIGURAÇÃO — dizer isso antes de qualquer número.
+  if (papeis && papeis.closed === 0 && !fu.won) {
+    return `nenhuma coluna do Kanban marcada como fechamento: abra a coluna no Kanban › "Esta coluna significa" › Fechamento (ou finalize com motivo Ganho) · ${fu.arrived} chegaram → ${fu.scheduled} agendaram`;
+  }
   // O funil em evidência, antes de qualquer detalhe.
   // Os percentuais já estão no número grande — a dica só diz as contagens.
   const partes = [
@@ -685,7 +690,7 @@ const Summary = ({ summary }) => {
           md={3}
           chave="fechamento" label="Taxa de fechamento"
           value={<ValorDuplo a={formatarTaxa(taxaNoPeriodo(data))} rotuloA="no período" b={formatarTaxa(data.funnel.wonRate)} rotuloB="dos que chegaram" />}
-          hint={dicaDoFunil(data.funnel, data.activityFromBeforeWon, data.withActivity, data.funnelChange)}
+          hint={dicaDoFunil(data.funnel, data.activityFromBeforeWon, data.withActivity, data.funnelChange, data.kanbanRoles)}
           icon={<SwapVertOutlinedIcon />}
         />
       ) : (

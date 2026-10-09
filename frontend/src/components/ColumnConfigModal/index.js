@@ -11,6 +11,20 @@ import Tab from "@material-ui/core/Tab";
 import Typography from "@material-ui/core/Typography";
 import Switch from "@material-ui/core/Switch";
 import FormControlLabel from "@material-ui/core/FormControlLabel";
+import MenuItem from "@material-ui/core/MenuItem";
+
+/**
+ * O que a coluna SIGNIFICA para os relatórios (09/10/2026). Antes o relatório
+ * adivinhava pelo nome; "8 - PRONTO/ AGUARDANDO PAGAMENTO" é venda na IBTECH
+ * e nenhum nome entregaria isso. Vazio = o relatório usa o nome como antes.
+ */
+const PAPEIS = [
+  ["", "Nada em especial (o relatório olha o nome)"],
+  ["scheduled", "Agendado — o cliente marcou horário/visita"],
+  ["no_show", "Não compareceu — faltou ao agendamento"],
+  ["closed", "Fechamento — serviço/venda aprovado"],
+  ["lost", "Perdido — não vai fechar"],
+];
 
 import { toast } from "react-toastify";
 import api from "../../services/api";
@@ -22,6 +36,7 @@ const ColumnConfigModal = ({ open, onClose, tag, tags = [], onChanged }) => {
   const [name, setName] = useState("");
   const [color, setColor] = useState("#682EE3");
   const [manterAgentePausado, setManterAgentePausado] = useState(false);
+  const [papel, setPapel] = useState("");
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -30,6 +45,7 @@ const ColumnConfigModal = ({ open, onClose, tag, tags = [], onChanged }) => {
       setName(tag.name || "");
       setColor(tag.color || "#682EE3");
       setManterAgentePausado(Boolean(tag.manterAgentePausado));
+      setPapel(tag.papel || "");
     }
   }, [open, tag]);
 
@@ -56,6 +72,7 @@ const ColumnConfigModal = ({ open, onClose, tag, tags = [], onChanged }) => {
           color,
           kanban: 1,
           manterAgentePausado,
+          papel,
         });
       }
       toast.success("Coluna atualizada!");
@@ -129,6 +146,20 @@ const ColumnConfigModal = ({ open, onClose, tag, tags = [], onChanged }) => {
             )}
             {!tag.raia && (
             <>
+            <TextField
+              select
+              label="Esta coluna significa, para os relatórios"
+              value={papel}
+              onChange={(e) => setPapel(e.target.value)}
+              variant="outlined"
+              margin="dense"
+              fullWidth
+              helperText="Relatórios › Taxa de agendamento, No-show, Taxa de fechamento e Perdidos leem isto antes do nome da coluna. Pode marcar mais de uma coluna com o mesmo papel."
+            >
+              {PAPEIS.map(([v, r]) => (
+                <MenuItem key={v || "nada"} value={v}>{r}</MenuItem>
+              ))}
+            </TextField>
             <div style={{ marginTop: 16 }}>
               <FormControlLabel
                 control={

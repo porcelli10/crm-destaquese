@@ -319,8 +319,23 @@ export const COLUNAS_DE_FECHAMENTO_SQL = (f: string, companyId: number): string 
      WHERE tg."companyId" = ${Number(companyId)}
        AND tg."kanban" = 1
        AND tg."pipelineId" = p."id"
-       AND lower(btrim(tg."name")) ~ '${NOME_DE_FECHAMENTO_RE}'
-       AND lower(btrim(tg."name")) !~ '${NOME_NEGADO_RE}')`;
+       AND ${EH_COLUNA_DE_FECHAMENTO("tg", "p")})`;
+
+/**
+ * "Esta coluna é de fechamento?" — UMA implementação (09/10/2026), sobre um
+ * alias de `Tags` e um de `Pipelines`: marcada no funil (`closedTagId`), OU
+ * papel 'closed' declarado na tela do Kanban, OU nome que diz fechamento. O
+ * papel vem antes do nome: "8 - PRONTO/ AGUARDANDO PAGAMENTO" é venda na
+ * IBTECH e nenhum regex adivinharia. Papel 'lost' NUNCA é fechamento, mesmo
+ * que o nome diga "fechado" ("fechado sem venda").
+ */
+export const EH_COLUNA_DE_FECHAMENTO = (tg: string, pt: string): string =>
+  `(${tg}."papel" IS DISTINCT FROM 'lost'
+    AND (${tg}."id" = ${pt}."closedTagId"
+         OR ${tg}."papel" = 'closed'
+         OR (${tg}."papel" IS NULL
+             AND lower(btrim(${tg}."name")) ~ '${NOME_DE_FECHAMENTO_RE}'
+             AND lower(btrim(${tg}."name")) !~ '${NOME_NEGADO_RE}')))`;
 /** Nome antigo (uma coluna só); hoje devolve o conjunto. */
 export const COLUNA_DE_FECHAMENTO_SQL = COLUNAS_DE_FECHAMENTO_SQL;
 

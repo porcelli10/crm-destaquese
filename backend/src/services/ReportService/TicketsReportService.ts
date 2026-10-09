@@ -57,8 +57,7 @@ import {
   origemCte,
   origemPorTicketSql,
   resumirCampanhas,
-  NOME_DE_FECHAMENTO_RE,
-  NOME_NEGADO_RE,
+  EH_COLUNA_DE_FECHAMENTO,
   resumirFechamento,
   resumirFechamentoTotal,
   resumirMotivosPorOrigem,
@@ -68,6 +67,7 @@ import {
 import periodoAnterior from "../../helpers/periodoAnterior";
 import { resumirVendas, vendasCte, vendasSelect } from "./vendas";
 import { funilCte, funilSelect, resumirFunil, FunilDoPeriodo } from "./funilDoPeriodo";
+import { EH_COLUNA_DE_AGENDAMENTO_TAG, EH_COLUNA_DE_FALTA_TAG } from "./agendamento";
 import {
   agendamentoNoPeriodoSelect,
   fechamentoNoPeriodoSelect,
@@ -429,8 +429,7 @@ const movimentoSelect = (
                      JOIN "Tags" tg ON tg."id" = tt."tagId"
                      JOIN "Pipelines" pt ON pt."id" = tg."pipelineId"
                     WHERE tt."ticketId" = "Ticket"."id" AND tg."companyId" = ${Number(params.companyId)} AND tg."kanban" = 1
-                      AND (tg."id" = pt."closedTagId"
-                           OR (lower(btrim(tg."name")) ~ '${NOME_DE_FECHAMENTO_RE}' AND lower(btrim(tg."name")) !~ '${NOME_NEGADO_RE}'))
+                      AND ${EH_COLUNA_DE_FECHAMENTO("tg", "pt")}
                       AND ${janelaTt})
            OR EXISTS (SELECT 1 FROM "TicketEvents" te
                        JOIN "TicketCloseReasons" crg ON crg."id" = "Ticket"."closeReasonId" AND crg."outcome" = 'ganho'
@@ -500,6 +499,16 @@ const aggregate = async (params: TicketsReportRequest) => {
     ${vendasCte("filtered", Number(params.companyId))}
     SELECT
       (SELECT count(*) FROM filtered) AS "total",
+      -- Quantas colunas do funil têm cada papel (marcado OU reconhecido pelo
+      -- nome). Zero em 'closed' = o relatório vai contar 0 fechamentos e a
+      -- tela precisa dizer que é configuração, não resultado.
+      (SELECT json_build_object(
+         'closed',    count(*) FILTER (WHERE ${EH_COLUNA_DE_FECHAMENTO("tg", "p")}),
+         'scheduled', count(*) FILTER (WHERE ${EH_COLUNA_DE_AGENDAMENTO_TAG("tg")}),
+         'noShow',    count(*) FILTER (WHERE ${EH_COLUNA_DE_FALTA_TAG("tg")}),
+         'lost',      count(*) FILTER (WHERE tg."papel" = 'lost')
+       ) FROM "Tags" tg JOIN "Pipelines" p ON p."id" = tg."pipelineId"
+        WHERE tg."companyId" = ${Number(params.companyId)} AND tg."kanban" = 1) AS "kanbanRoles",
       -- Funil de COORTE (09/10/2026): dos que chegaram no período, agendaram
       -- e fecharam — qualquer data. Ver funilDoPeriodo.ts.
       ${funilSelect()},
@@ -755,6 +764,13 @@ ${fechamentoSelect(Number(params.companyId))};
       closeOutcome: resumirFechamentoNoPeriodo(row?.closeOutcome),
       // Funil de coorte: chegaram → agendaram → fecharam, sobre o mesmo grupo.
       funnel: resumirFunil(row?.funnel),
+      // Colunas do Kanban por papel (configuração): a tela avisa quando falta.
+      kanbanRoles: {
+        closed: toNumber(row?.kanbanRoles?.closed),
+        scheduled: toNumber(row?.kanbanRoles?.scheduled),
+        noShow: toNumber(row?.kanbanRoles?.noShow),
+        lost: toNumber(row?.kanbanRoles?.lost)
+      },
       // A cobertura do relatório por produto e marca: quantos dos agendados
       // têm cada campo. Sem ela a maior linha se lê como "o que mais agenda",
       // quando pode ser só o pedaço que o agente conseguiu extrair.
