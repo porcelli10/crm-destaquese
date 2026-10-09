@@ -7,22 +7,15 @@ import { makeStyles, useTheme } from "@material-ui/core/styles";
 
 import ForumOutlinedIcon from "@material-ui/icons/ForumOutlined";
 import HourglassEmptyOutlined from "@material-ui/icons/HourglassEmptyOutlined";
-import CheckCircleOutlineIcon from "@material-ui/icons/CheckCircleOutline";
 import MemoryOutlinedIcon from "@material-ui/icons/MemoryOutlined";
 import TrendingUpOutlinedIcon from "@material-ui/icons/TrendingUpOutlined";
-import PersonOutlineOutlinedIcon from "@material-ui/icons/PersonOutlineOutlined";
 import TimerOutlinedIcon from "@material-ui/icons/TimerOutlined";
 import DoneAllOutlinedIcon from "@material-ui/icons/DoneAllOutlined";
-import PhoneAndroidOutlinedIcon from "@material-ui/icons/PhoneAndroidOutlined";
-import DesktopWindowsOutlinedIcon from "@material-ui/icons/DesktopWindowsOutlined";
 import EventAvailableOutlinedIcon from "@material-ui/icons/EventAvailableOutlined";
 import ContactSupportOutlinedIcon from "@material-ui/icons/ContactSupportOutlined";
-import MonetizationOnOutlinedIcon from "@material-ui/icons/MonetizationOnOutlined";
-import QuestionAnswerOutlinedIcon from "@material-ui/icons/QuestionAnswerOutlined";
 import ShoppingCartOutlinedIcon from "@material-ui/icons/ShoppingCartOutlined";
 import SwapVertOutlinedIcon from "@material-ui/icons/SwapVertOutlined";
 import ReceiptOutlinedIcon from "@material-ui/icons/ReceiptOutlined";
-import AttachMoneyOutlinedIcon from "@material-ui/icons/AttachMoneyOutlined";
 import PaymentsOutlinedIcon from "@material-ui/icons/AccountBalanceWalletOutlined";
 
 import { formatDuration } from "../../helpers/reports";
@@ -104,22 +97,6 @@ const sample = (n) =>
 const share = (part, total) =>
   total ? `${Math.round((part / total) * 100)}% do total` : null;
 
-/**
- * "1.651 atendimentos · 47% das respostas de pessoas".
- *
- * O denominador é o total de respostas HUMANAS (celular + CRM), não o de todas
- * as mensagens: a IA responde em quase todo atendimento, e incluí-la faria o
- * lado humano parecer um detalhe nos dois cartões ao mesmo tempo.
- *
- * As respostas sem autoria ficam FORA da conta e são anunciadas à parte — se
- * entrassem no denominador, os dois percentuais somariam menos de 100% sem a
- * tela explicar por quê.
- */
-const parteHumana = (parte, msgs) => {
-  const humanas = (msgs?.phone || 0) + (msgs?.crm || 0);
-  if (!humanas) return "nenhuma resposta de pessoa no período";
-  return `${Math.round((parte / humanas) * 100)}% das respostas de pessoas`;
-};
 
 /**
  * "Meta 287 · Google 110" — o número somado esconde justamente o que se quer
@@ -256,7 +233,7 @@ const dicaDeFechamentoGeral = (co) => {
   const pelaColuna = co.wonByColumn || 0;
   // Mesma régua do cartão de campanha: card na coluna de fechamento sem motivo
   // conta como ganho — e a dica diz quantos vieram só dali.
-  return `ganho ${co.won}${pelaColuna ? ` (${pelaColuna} pela coluna "Serviço finalizado"/"Fechado", sem motivo)` : ""} · perda ${co.lost}${co.neutral ? ` · neutro ${co.neutral}` : ""}${semMotivo ? ` · sem motivo ${semMotivo}` : ""} — de ${co.closed} finalizados no período (finalizado ou movido para a coluna de fechamento)`;
+  return `${co.closed} finalizados no período (finalizado ou movido para a coluna de fechamento) — ganho ${co.won}${pelaColuna ? ` (${pelaColuna} pela coluna "Serviço finalizado"/"Fechado", sem motivo)` : ""} · perda ${co.lost}${co.neutral ? ` · neutro ${co.neutral}` : ""}${semMotivo ? ` · sem motivo ${semMotivo}` : ""}`;
 };
 const dicaDeAgendamento = (data, total) => {
   const partes = [`${data.scheduled ?? 0} de ${total}`];
@@ -334,33 +311,108 @@ const dicaDeComissao = (vendas) => {
   return partes.join(" · ") + (resto > 0 ? ` · +${resto}` : "");
 };
 
-const dicaDeMovimento = (data, total) => {
-  const movimento = data.withActivity;
-  if (movimento === null || movimento === undefined) {
-    return "escolha um período para ver";
-  }
 
-  const partes = [`${total} começaram no período`];
-  // Pode dar zero (ou, em teoria, negativo: atendimento criado pelo botão Novo
-  // e sem mensagem nenhuma). Um "-2 vinham de antes" é pior do que a ausência
-  // da frase.
-  // O servidor conta direto; a subtração fica só para um backend antigo.
-  const antigos =
-    data.activityFromBefore !== null && data.activityFromBefore !== undefined
-      ? data.activityFromBefore
-      : movimento - total;
-  if (antigos > 0) {
-    partes.push(
-      `${antigos} ${antigos === 1 ? "vinha" : "vinham"} de antes`
-    );
+/**
+ * "N atendimentos" — o bloco VOLUME.
+ *
+ * "Atendimentos" (abertos no período) e "Com conversa" eram dois cartões, e a
+ * diferença entre eles é que importa (ver `dicaDeMovimento`): agora é um só,
+ * com os que vinham de antes na dica.
+ */
+const dicaDeAtendimentos = (data, total) => {
+  const partes = [`${data.contacts ?? 0} contatos`];
+  const movimento = data.withActivity;
+  if (movimento !== null && movimento !== undefined) {
+    partes.push(`${movimento} com conversa no período`);
+    const antigos =
+      data.activityFromBefore !== null && data.activityFromBefore !== undefined
+        ? data.activityFromBefore
+        : movimento - total;
+    if (antigos > 0) partes.push(`${antigos} ${antigos === 1 ? "vinha" : "vinham"} de antes`);
   }
+  return partes.join(" · ");
+};
+
+/**
+ * "Quem atendeu" — UM cartão no lugar de quatro (09/10/2026).
+ *
+ * "Só a FixIA atendeu", "Atribuídos a atendente", "Respostas pelo celular" e
+ * "Respostas pelo CRM" cortavam o mesmo bolo por quatro ângulos. O número
+ * grande é a parte que a FixIA resolveu SOZINHA (régua por RESPOSTA,
+ * `answerChannel`, e não por dono do ticket — `aiHandled` era "userId IS NULL"
+ * e no Igor (08/10) dava 2 só-IA com 131 atendimentos em que só ela falou).
+ * A dica diz o resto: quantos a equipe respondeu, por onde (celular × CRM —
+ * e é o trabalho em MENSAGENS que se quer ver migrar para o CRM, por isso a
+ * parcela vai em respostas) e quantos foram aceitos sem ninguém responder
+ * (INFOLAN 01–08/10: 251 atribuídos × 187 com resposta).
+ */
+const dicaDeQuemAtendeu = (data, soIa, comEquipe) => {
+  const canais = data.answerChannel || {};
+  const msgs = data.messagesByOrigin || {};
+  const temCanais = Object.keys(canais).length > 0;
+  const partes = [`${soIa} só com a FixIA`, `${comEquipe} com a equipe`];
+  if (temCanais) {
+    const humanas = (msgs.phone || 0) + (msgs.crm || 0);
+    if (humanas) {
+      const pct = (n) => `${Math.round((n / humanas) * 100)}%`;
+      partes.push(`respostas de pessoas: ${pct(msgs.phone || 0)} pelo celular · ${pct(msgs.crm || 0)} pelo CRM`);
+    }
+    const atribuidos = data.humanHandled || 0;
+    if (atribuidos > comEquipe) partes.push(`${atribuidos - comEquipe} aceitos sem ninguém responder`);
+  }
+  if (data.scheduledInPeriod) partes.push(`agendaram só com a FixIA: ${data.scheduledInPeriod.aiOnly}`);
+  return partes.join(" · ");
+};
+
+/**
+ * "9% do total — Meta 38 · fecharam Meta 13% (sobre 23 com desfecho: 20 com
+ * motivo + 3 pela coluna)". Volume e fechamento no mesmo cartão: é a distância
+ * entre os dois que decide onde pôr mais dinheiro.
+ */
+const dicaDeCampanha = (data, total) => {
+  const origem = repartirOrigem(data, total);
+  const totalFech = data.originOutcomeTotal || {};
+  if (!data.classifiedReasons && !totalFech.classified) {
+    return `${origem} · fechamento sem medir: ${dicaDeFechamento(data)}`;
+  }
+  const reparticao = repartirFechamento(data);
+  if (!reparticao) return `${origem} · nenhum lead de campanha com desfecho no período`;
+  const classificados = totalFech.classified || 0;
+  const pelaColuna = totalFech.wonByColumn || 0;
+  const parcelas = pelaColuna
+    ? `${Math.max(classificados - pelaColuna, 0)} com motivo + ${pelaColuna} pela coluna de fechamento`
+    : "com motivo Ganho/Perda";
+  return `${origem} · fecharam ${reparticao} (sobre ${classificados} com desfecho: ${parcelas})`;
+};
+
+/** "Suporte": parados agora no número, espera de quem foi atendido na dica. */
+const dicaDeSuporte = (data) => {
+  const partes = [];
+  if (data.supportWaiting) {
+    partes.push(`esperando há ${esperaLonga(data.supportWaitingMedianHours)} (mediana) · pior caso ${esperaLonga(data.supportWaitingWorstHours)}`);
+  } else {
+    partes.push("ninguém esperando sem resposta");
+  }
+  if (data.supportWaitSample) {
+    partes.push(`atendidos esperaram ${formatDuration(data.supportWaitMedian)} (mediana de ${data.supportWaitSample})`);
+  }
+  return partes.join(" · ");
+};
+
+/** "Vendas": R$ no número; quantidade, ticket médio e o que ficou fora na dica. */
+const dicaDeVendasResumida = (vendas) => {
+  const n = vendas.count || 0;
+  const partes = [`${n} venda${n === 1 ? "" : "s"}`];
+  if (vendas.averageTicket !== null && vendas.averageTicket !== undefined) {
+    partes.push(`ticket médio ${formatMoney(vendas.averageTicket)}`);
+  }
+  partes.push(dicaDeVendas(vendas));
   return partes.join(" · ");
 };
 
 const Summary = ({ summary }) => {
   const data = summary || {};
   const total = data.total || 0;
-  const msgs = data.messagesByOrigin || {};
   const canais = data.answerChannel || {};
   const temCanais = Object.keys(canais).length > 0;
   const soIa = temCanais ? canais.ai || 0 : data.aiHandled ?? 0;
@@ -368,176 +420,28 @@ const Summary = ({ summary }) => {
     ? (canais.phone || 0) + (canais.crm || 0) + (canais.both || 0)
     : data.humanHandled ?? 0;
   const vendas = data.sales || {};
-  // Sem valor lançado em card nenhum, os 4 cartões de venda só mostram zero e R$ 0 — escondidos (07/10).
+  // Sem valor lançado em card nenhum, os cartões de venda só mostram zero e R$ 0 — escondidos (07/10).
   const temVendas = (vendas.count || 0) > 0 || (vendas.valueOutsideClosing || 0) > 0;
+  // Comissão só quando existe (venda com % gravado ou % faltando em alguma venda).
+  const temComissao = temVendas && ((vendas.commission || 0) > 0 || (vendas.salesWithoutCommission || 0) > 0);
+  // Campanha só quando algum lead do período tem origem conhecida.
+  const temCampanha = (data.withOrigin ?? data.fromAds ?? 0) > 0;
+  // Suporte só quando a fila existe: alguém parado ou alguém atendido nela.
+  const temSuporte = (data.supportWaiting || 0) > 0 || (data.supportWaitSample || 0) > 0;
+  const taxaAgendamento = data.scheduledRateActive ?? data.scheduledRate;
 
+  // 22 cartões viraram 12 (09/10/2026): os que repetiam o mesmo dado de outro
+  // ângulo foram para a dica do cartão principal, e os que só valem para
+  // algumas operações (campanha, suporte, comissão) só aparecem com dado.
   return (
     <Grid container spacing={2} style={{ marginBottom: 16 }}>
-      {/*
-        Os dois primeiros cartões respondem perguntas diferentes, e é de
-        propósito que estejam lado a lado: "Atendimentos" conta quem COMEÇOU no
-        período (o corte de toda a tela é `Ticket.createdAt`) e o de baixo
-        conta quem teve conversa. Ver `dicaDeMovimento`.
-      */}
+      {/* ---- Volume ---- */}
       <Card
         md={3}
         label="Atendimentos"
         value={total}
-        hint={`${data.contacts ?? 0} contatos${
-          data.withActivity === null || data.withActivity === undefined
-            ? ""
-            : " · abertos no período"
-        }`}
+        hint={dicaDeAtendimentos(data, total)}
         icon={<ForumOutlinedIcon />}
-      />
-      <Card
-        md={3}
-        label="Com conversa no período"
-        value={
-          data.withActivity === null || data.withActivity === undefined
-            ? "—"
-            : data.withActivity
-        }
-        hint={dicaDeMovimento(data, total)}
-        icon={<QuestionAnswerOutlinedIcon />}
-      />
-      {/* FixIA × equipe num cartão só (07/10): "Só a IA atendeu" e "Com a FixIA"
-          (que era pendentes × abertos) diziam números diferentes para a mesma
-          pergunta. */}
-      {/* Régua por RESPOSTA (answerChannel), não por dono do ticket: `aiHandled`
-          era "userId IS NULL" e no Igor (08/10) dava "2 · 502 passaram por
-          atendente" com 131 atendimentos em que só a IA falou — a automação
-          dá dono a quase todo ticket. `soIa` do agendamento segue a mesma régua. */}
-      <Card
-        md={3}
-        label="Só a FixIA atendeu"
-        value={soIa}
-        hint={`${share(soIa, total)} · ${comEquipe} passaram por atendente${canais.phone || canais.both ? ` (${(canais.phone || 0) + (canais.both || 0)} pelo celular)` : ""}${data.scheduledInPeriod ? ` · agendaram só com a FixIA: ${data.scheduledInPeriod.aiOnly}` : ""}`}
-        icon={<MemoryOutlinedIcon />}
-      />
-      <Card
-        md={3}
-        label="Taxa de agendamento"
-        value={(() => {
-          const r = data.scheduledRateActive ?? data.scheduledRate;
-          return r === null || r === undefined ? "—" : `${String(r).replace(".", ",")}%`;
-        })()}
-        hint={dicaDeAgendamentoAtiva(data, total)}
-        icon={<EventAvailableOutlinedIcon />}
-      />
-      <Card
-        md={3}
-        label="Espera no Suporte"
-        value={formatDuration(data.supportWaitMedian)}
-        hint={
-          data.supportWaitSample
-            ? `mediana de ${data.supportWaitSample} atendimento${
-                data.supportWaitSample === 1 ? "" : "s"
-              } atendidos`
-            : "ninguém foi atendido na fila neste período"
-        }
-        icon={<ContactSupportOutlinedIcon />}
-      />
-      <Card
-        md={3}
-        label="Parados no Suporte"
-        value={data.supportWaiting ?? 0}
-        hint={
-          data.supportWaiting
-            ? `esperando há ${esperaLonga(
-                data.supportWaitingMedianHours
-              )} (mediana) · pior caso ${esperaLonga(
-                data.supportWaitingWorstHours
-              )}`
-            : "ninguém esperando sem resposta"
-        }
-        icon={<HourglassEmptyOutlined />}
-      />
-      {/* "Atribuídos", não "passou por": é `userId IS NOT NULL` — quem ACEITOU
-          ou recebeu o ticket (automação, roleta), tenha respondido ou não. O
-          cartão da FixIA conta quem RESPONDEU de fato; na INFOLAN (01–08/10)
-          eram 251 atribuídos × 187 com resposta, dois números com o mesmo
-          rótulo na mesma tela. A diferença (aceitou e não falou) vai na dica. */}
-      <Card
-        md={3}
-        label="Atribuídos a atendente"
-        value={data.humanHandled ?? 0}
-        hint={`${share(data.humanHandled || 0, total)} · aceitos ou atribuídos no CRM${temCanais ? ` · ${comEquipe} com resposta da equipe${(data.humanHandled || 0) > comEquipe ? ` · ${(data.humanHandled || 0) - comEquipe} atribuídos sem ninguém responder` : ""}` : ""}`}
-        icon={<PersonOutlineOutlinedIcon />}
-      />
-
-      {/*
-        Os dois cartões da adoção do CRM.
-
-        O número grande é de RESPOSTAS (mensagens) e não de atendimentos: uma
-        conversa resolvida em 40 mensagens pelo celular e outra em 1 pelo
-        painel contam igual por atendimento e muito diferente por mensagem —
-        e é o trabalho, não a conversa, que se quer ver migrar para o CRM.
-        A contagem por atendimento vai na dica, ao lado.
-
-        Não há cartão "quem respondeu pelo celular": o eco da Coexistência não
-        traz identidade. Medido em 19/08/2026: das 41.210 respostas de celular
-        dos 30 dias anteriores, ZERO têm usuário. A quebra por pessoa existe
-        só do lado CRM, no painel logo abaixo.
-      */}
-      <Card
-        md={3}
-        label="Respostas pelo celular"
-        value={msgs.phone ?? 0}
-        hint={`${parteHumana(msgs.phone || 0, msgs)} · ${
-          (canais.phone || 0) + (canais.both || 0)
-        } atendimentos`}
-        icon={<PhoneAndroidOutlinedIcon />}
-      />
-      <Card
-        md={3}
-        label="Respostas pelo CRM"
-        value={msgs.crm ?? 0}
-        hint={`${parteHumana(msgs.crm || 0, msgs)} · ${
-          (canais.crm || 0) + (canais.both || 0)
-        } atendimentos`}
-        icon={<DesktopWindowsOutlinedIcon />}
-      />
-      {/*
-        Conta TODA origem conhecida, não só a Meta.
-        
-        Este cartão dizia "Vieram de anúncio" e lia apenas `TicketReferrals`.
-        No dia em que o Google entrou ele passou a subcontar em silêncio — na
-        empresa 9, mostrava 287 quando eram 397. A repartição vai na dica
-        porque o número somado esconde justamente o que se quer comparar.
-      */}
-      <Card
-        md={3}
-        label="Vieram de campanha"
-        value={data.withOrigin ?? data.fromAds ?? 0}
-        hint={
-          repartirOrigem(data, total)
-        }
-        icon={<TrendingUpOutlinedIcon />}
-      />
-
-      {/* O CRUZAMENTO. O cartão ao lado diz quantos leads o anúncio trouxe;
-          este diz quantos viraram cliente — e é a diferença entre os dois que
-          decide onde pôr mais dinheiro. Volume alto com fechamento baixo é
-          exatamente o caso que o relatório antigo premiava por engano. */}
-      <Card
-        md={3}
-        label="Fecharam, vindos de campanha"
-        value={
-          data.classifiedReasons || data.originOutcomeTotal?.classified
-            ? formatarTaxa(data.originOutcomeTotal?.rate)
-            : "—"
-        }
-        hint={dicaDeFechamento(data)}
-        icon={<MonetizationOnOutlinedIcon />}
-      />
-
-      <Card
-        md={3}
-        label="Taxa de fechamento"
-        value={formatarTaxa(data.closeOutcome ? data.closeOutcome.rate : null)}
-        hint={dicaDeFechamentoGeral(data.closeOutcome)}
-        icon={<SwapVertOutlinedIcon />}
       />
       <Card
         md={3}
@@ -546,61 +450,15 @@ const Summary = ({ summary }) => {
         hint={`aguardando a FixIA/fila · ${data.open ?? 0} em atendimento com a equipe`}
         icon={<HourglassEmptyOutlined />}
       />
-      {temVendas && (<>
-      {/*
-        Vendas: valor lançado no card que está na coluna de fechamento do funil
-        — a MESMA régua que manda a conversão para a Meta. As quatro contas são
-        do servidor, sobre os mesmos atendimentos que o cartão "Atendimentos"
-        conta: por isso a taxa é uma fração de verdade (vendas ÷ abertos no
-        período), e não "vendas do mês sobre atendimentos de outro mês".
-      */}
+
+      {/* ---- Quem atendeu ---- */}
       <Card
         md={3}
-        label="Vendas"
-        value={vendas.count ?? 0}
-        hint={dicaDeVendas(vendas)}
-        icon={<ShoppingCartOutlinedIcon />}
+        label="Só a FixIA resolveu"
+        value={share(soIa, total) || soIa}
+        hint={dicaDeQuemAtendeu(data, soIa, comEquipe)}
+        icon={<MemoryOutlinedIcon />}
       />
-      <Card
-        md={3}
-        label="Conversão de negócios"
-        value={formatarTaxa(vendas.conversionRate)}
-        hint={
-          total
-            ? `${vendas.count ?? 0} venda${vendas.count === 1 ? "" : "s"} em ${total} atendimento${total === 1 ? "" : "s"}`
-            : "sem atendimento no período"
-        }
-        icon={<SwapVertOutlinedIcon />}
-      />
-      <Card
-        md={3}
-        label="Ticket médio"
-        value={
-          vendas.averageTicket === null || vendas.averageTicket === undefined
-            ? "—"
-            : formatMoney(vendas.averageTicket)
-        }
-        hint={vendas.count ? `sobre ${vendas.count} venda${vendas.count === 1 ? "" : "s"}` : "sem venda no período"}
-        icon={<ReceiptOutlinedIcon />}
-      />
-      <Card
-        md={3}
-        label="Valor de vendas"
-        value={formatMoney(vendas.value || 0)}
-        hint="soma do valor dos cards que fecharam"
-        icon={<AttachMoneyOutlinedIcon />}
-      />
-      {/* A comissão é a fotografia gravada em cada venda ao fechar (% do
-          atendente, ou o padrão da empresa) — somada aqui, nunca recalculada
-          pelo % de hoje. */}
-      <Card
-        md={3}
-        label="Valor de comissões"
-        value={formatMoney(vendas.commission || 0)}
-        hint={dicaDeComissao(vendas)}
-        icon={<PaymentsOutlinedIcon />}
-      />
-      </>)}
       <Card
         md={3}
         label="Tempo até a 1ª resposta"
@@ -615,13 +473,80 @@ const Summary = ({ summary }) => {
         hint={`mediana, ${sample(data.resolutionSample)}`}
         icon={<DoneAllOutlinedIcon />}
       />
+
+      {/* ---- Resultado ---- */}
       <Card
         md={3}
-        label="Finalizados"
-        value={data.closed ?? 0}
-        hint={share(data.closed || 0, total)}
-        icon={<CheckCircleOutlineIcon />}
+        label="Taxa de agendamento"
+        value={taxaAgendamento === null || taxaAgendamento === undefined ? "—" : `${String(taxaAgendamento).replace(".", ",")}%`}
+        hint={dicaDeAgendamentoAtiva(data, total)}
+        icon={<EventAvailableOutlinedIcon />}
       />
+      {/* "Finalizados" entrou aqui: sozinho, o número não dizia nada. */}
+      <Card
+        md={3}
+        label="Taxa de fechamento"
+        value={formatarTaxa(data.closeOutcome ? data.closeOutcome.rate : null)}
+        hint={dicaDeFechamentoGeral(data.closeOutcome)}
+        icon={<SwapVertOutlinedIcon />}
+      />
+      {/* Fica SEPARADO da taxa de fechamento de propósito: mede cards com VALOR
+          lançado, e a distância entre os dois (INFOLAN: 0,3% × 23%) é o sinal
+          de que a equipe não preenche o valor. */}
+      {temVendas && (
+        <Card
+          md={3}
+          label="Conversão de negócios"
+          value={formatarTaxa(vendas.conversionRate)}
+          hint={
+            total
+              ? `${vendas.count ?? 0} venda${vendas.count === 1 ? "" : "s"} com valor em ${total} atendimento${total === 1 ? "" : "s"}`
+              : "sem atendimento no período"
+          }
+          icon={<ReceiptOutlinedIcon />}
+        />
+      )}
+
+      {/* ---- Dinheiro / origem (só com dado) ---- */}
+      {temVendas && (
+        <Card
+          md={3}
+          label="Vendas"
+          value={formatMoney(vendas.value || 0)}
+          hint={dicaDeVendasResumida(vendas)}
+          icon={<ShoppingCartOutlinedIcon />}
+        />
+      )}
+      {temComissao && (
+        <Card
+          md={3}
+          label="Comissões"
+          value={formatMoney(vendas.commission || 0)}
+          hint={dicaDeComissao(vendas)}
+          icon={<PaymentsOutlinedIcon />}
+        />
+      )}
+      {/* O CRUZAMENTO num cartão só: quantos leads o anúncio trouxe no número,
+          quantos viraram cliente (por plataforma) na dica — é a diferença entre
+          os dois que decide onde pôr mais dinheiro. */}
+      {temCampanha && (
+        <Card
+          md={3}
+          label="Vieram de campanha"
+          value={data.withOrigin ?? data.fromAds ?? 0}
+          hint={dicaDeCampanha(data, total)}
+          icon={<TrendingUpOutlinedIcon />}
+        />
+      )}
+      {temSuporte && (
+        <Card
+          md={3}
+          label="Parados no Suporte"
+          value={data.supportWaiting ?? 0}
+          hint={dicaDeSuporte(data)}
+          icon={<ContactSupportOutlinedIcon />}
+        />
+      )}
     </Grid>
   );
 };
