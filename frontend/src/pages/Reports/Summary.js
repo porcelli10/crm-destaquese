@@ -570,7 +570,7 @@ const Summary = ({ summary }) => {
         md={3}
         label={data.funnel ? "Agendaram, dos que chegaram" : "Taxa de agendamento"}
         value={data.funnel && data.funnel.arrived
-          ? <ValorDuplo a={formatarTaxa(data.funnel.scheduledRate)} rotuloA="dos que chegaram" b={formatarTaxa(data.scheduledRateActive)} rotuloB="no período" />
+          ? <ValorDuplo a={formatarTaxa(data.scheduledRateActive)} rotuloA="no período" b={formatarTaxa(data.funnel.scheduledRate)} rotuloB="dos que chegaram" />
           : (taxaAgendamento === null || taxaAgendamento === undefined ? "—" : `${String(taxaAgendamento).replace(".", ",")}%`)}
         hint={dicaDeAgendamentoAtiva(data, total)}
         icon={<EventAvailableOutlinedIcon />}
@@ -581,7 +581,7 @@ const Summary = ({ summary }) => {
         <Card
           md={3}
           label="Funil: fecharam, dos que chegaram"
-          value={<ValorDuplo a={formatarTaxa(data.funnel.wonRate)} rotuloA="dos que chegaram" b={formatarTaxa(taxaNoPeriodo(data))} rotuloB="no período" />}
+          value={<ValorDuplo a={formatarTaxa(taxaNoPeriodo(data))} rotuloA="no período" b={formatarTaxa(data.funnel.wonRate)} rotuloB="dos que chegaram" />}
           hint={dicaDoFunil(data.funnel, data.activityFromBeforeWon, data.withActivity)}
           icon={<SwapVertOutlinedIcon />}
         />
