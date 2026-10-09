@@ -41,6 +41,20 @@ describe("SQL", () => {
     expect(sql).toContain(`coalesce(cr."outcome", 'neutro')`);
     expect(sql).toContain(`FILTER (WHERE f."outcome" = 'ganho')`);
   });
+
+  it("fechamento: card na coluna de fechamento sem motivo é GANHO — a mesma régua do cartão de campanha (09/10/2026)", () => {
+    const sql = fechamentoNoPeriodoSelect(18, WHERE, "2026-10-01", "2026-10-08");
+    expect(sql).toContain(`WHEN fc."ticketId" IS NOT NULL THEN 'ganho'`);
+    expect(sql).toContain(`FROM "TicketTags" tt`);
+    expect(sql).toContain(`'wonByColumn', count(DISTINCT f."ticketId") FILTER (WHERE f."pelaColuna")`);
+    // motivo Perda explícito continua perda mesmo na coluna
+    expect(sql).toContain(`WHEN motivo."outcome" IN ('ganho','perda') THEN motivo."outcome"`);
+    // finalizado = evento closed OU entrou na coluna de fechamento no período (UNION)
+    expect(sql).toContain(`te."type" = 'closed'`);
+    expect(sql).toMatch(/UNION\s+SELECT tt\."ticketId"\s+FROM "TicketTags" tt/);
+    expect(sql).toContain(`tt."createdAt" >= '2026-10-01 00:00:00-03:00'`);
+    expect(sql).toContain(`tg."id" = pt."closedTagId"`);
+  });
 });
 
 describe("resumo", () => {
@@ -54,7 +68,9 @@ describe("resumo", () => {
   });
 
   it("fechamento: taxa = ganho ÷ (ganho + perda); sem classificados = null", () => {
-    expect(resumirFechamentoNoPeriodo({ closed: "54", withReason: "50", won: "12", lost: "36", neutral: "2" })).toEqual({ closed: 54, withReason: 50, won: 12, lost: 36, neutral: 2, rate: 25 });
+    expect(resumirFechamentoNoPeriodo({ closed: "54", withReason: "50", won: "12", lost: "36", neutral: "2" })).toEqual({ closed: 54, withReason: 50, won: 12, lost: 36, neutral: 2, wonByColumn: 0, rate: 25 });
+    // 5 ganhos com motivo + 7 só pela coluna = 12 ganhos; a taxa usa os 12
+    expect(resumirFechamentoNoPeriodo({ closed: "160", withReason: "155", won: "12", lost: "150", neutral: "0", wonByColumn: "7" })).toMatchObject({ won: 12, wonByColumn: 7, rate: 7.4 });
     expect(resumirFechamentoNoPeriodo({ closed: "3", withReason: "0", won: "0", lost: "0", neutral: "0" }).rate).toBeNull();
     expect(resumirFechamentoNoPeriodo(undefined)).toBeNull();
   });

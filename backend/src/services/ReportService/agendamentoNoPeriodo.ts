@@ -1,5 +1,10 @@
 import { NOME_DO_CAMPO_DE_AGENDAMENTO, NOME_DA_ETIQUETA_DE_AGENDAMENTO, taxaDeAgendamento } from "./agendamento";
 import { taxaDeFechamento } from "../../helpers/resultadoDoMotivo";
+import {
+  COLUNAS_DE_FECHAMENTO_SQL,
+  NOME_DE_FECHAMENTO_RE,
+  NOME_NEGADO_RE
+} from "./fechamentoPorOrigem";
 
 /*
  * "Quantos AGENDARAM no período, de quantos CONVERSARAM no período" — a régua
@@ -83,10 +88,25 @@ export const agendamentoNoPeriodoSelect = (
 };
 
 /**
- * Select JSON `closeOutcome` = { closed, withReason, won, lost, neutral }:
- * atendimentos FINALIZADOS no período (evento `closed`), com o resultado do
- * motivo. É a taxa de fechamento GERAL — a que existia só cobria leads com
- * origem de campanha. Sem período → NULL.
+ * Select JSON `closeOutcome` = { closed, withReason, won, lost, neutral,
+ * wonByColumn }: atendimentos FINALIZADOS no período (evento `closed`), com o
+ * resultado do motivo. É a taxa de fechamento GERAL — a que existia só cobria
+ * leads com origem de campanha. Sem período → NULL.
+ *
+ * MESMA régua do cartão "Fecharam, vindos de campanha" (`RESULTADO_FINAL_SQL`,
+ * 09/10/2026): motivo Ganho/Perda manda; sem motivo (ou neutro), card na
+ * coluna de fechamento do funil ("Serviço finalizado", "Fechado"...) é GANHO.
+ * Antes este cartão só lia o motivo e o de campanha lia motivo + coluna: na
+ * INFOLAN (01–08/10) a tela dizia "3,2%" aqui e "13%" ali para a mesma
+ * semana. `wonByColumn` é a parcela que veio só da coluna, para a dica dizer
+ * de onde o ganho saiu.
+ *
+ * "Finalizado no período" são DUAS fontes, em UNION: o evento `closed` OU a
+ * ENTRADA do card numa coluna de fechamento (`TicketTags.createdAt`, a mesma
+ * data que `vendasPorFechamento` usa). Só o evento não basta: a equipe arrasta
+ * o card para "Serviço finalizado" e não clica em finalizar — na INFOLAN, 42
+ * cards entraram na coluna na semana e 40 não tinham evento nenhum; com a
+ * régua da coluna lida só sobre os 160 com evento, "pela coluna" dava 0.
  */
 export const fechamentoNoPeriodoSelect = (
   companyId: number,
@@ -102,19 +122,56 @@ export const fechamentoNoPeriodoSelect = (
                'withReason', count(DISTINCT f."ticketId") FILTER (WHERE f."outcome" IS NOT NULL),
                'won', count(DISTINCT f."ticketId") FILTER (WHERE f."outcome" = 'ganho'),
                'lost', count(DISTINCT f."ticketId") FILTER (WHERE f."outcome" = 'perda'),
-               'neutral', count(DISTINCT f."ticketId") FILTER (WHERE f."outcome" = 'neutro')
+               'neutral', count(DISTINCT f."ticketId") FILTER (WHERE f."outcome" = 'neutro'),
+               'wonByColumn', count(DISTINCT f."ticketId") FILTER (WHERE f."pelaColuna")
              )
         FROM (
-          SELECT te."ticketId",
-                 CASE WHEN "Ticket"."closeReasonId" IS NULL AND "Ticket"."closeReason" IS NULL THEN NULL
-                      ELSE coalesce(cr."outcome", 'neutro') END AS "outcome"
-            FROM "TicketEvents" te
-            JOIN "Tickets" AS "Ticket" ON "Ticket"."id" = te."ticketId"
+          SELECT ev."ticketId",
+                 -- motivo Ganho/Perda manda; sem ele, a coluna de fechamento é ganho
+                 CASE WHEN motivo."outcome" IN ('ganho','perda') THEN motivo."outcome"
+                      WHEN fc."ticketId" IS NOT NULL THEN 'ganho'
+                      ELSE motivo."outcome" END AS "outcome",
+                 (fc."ticketId" IS NOT NULL
+                    AND motivo."outcome" IS DISTINCT FROM 'ganho'
+                    AND motivo."outcome" IS DISTINCT FROM 'perda') AS "pelaColuna"
+            FROM (
+              SELECT te."ticketId"
+                FROM "TicketEvents" te
+               WHERE te."companyId" = ${companyId}
+                 AND te."type" = 'closed'
+                 AND ${j.join(" AND ")}
+              UNION
+              SELECT tt."ticketId"
+                FROM "TicketTags" tt
+                JOIN "Tags" tg ON tg."id" = tt."tagId"
+                JOIN "Pipelines" pt ON pt."id" = tg."pipelineId"
+               WHERE tg."companyId" = ${companyId}
+                 AND tg."kanban" = 1
+                 AND (tg."id" = pt."closedTagId"
+                      OR (lower(btrim(tg."name")) ~ '${NOME_DE_FECHAMENTO_RE}'
+                          AND lower(btrim(tg."name")) !~ '${NOME_NEGADO_RE}'))
+                 AND ${janelaDe("tt", dateFrom, dateTo).join(" AND ")}
+            ) ev
+            JOIN "Tickets" AS "Ticket" ON "Ticket"."id" = ev."ticketId"
             LEFT JOIN "TicketCloseReasons" cr ON cr."id" = "Ticket"."closeReasonId"
+            CROSS JOIN LATERAL (
+              SELECT CASE WHEN "Ticket"."closeReasonId" IS NULL AND "Ticket"."closeReason" IS NULL THEN NULL
+                          ELSE coalesce(cr."outcome", 'neutro') END AS "outcome"
+            ) motivo
+            LEFT JOIN "Pipelines" p
+              ON p."id" = coalesce(
+                   "Ticket"."pipelineId",
+                   (SELECT pp."id" FROM "Pipelines" pp
+                     WHERE pp."companyId" = ${companyId}
+                     ORDER BY pp."position" ASC, pp."id" ASC
+                     LIMIT 1))
+            LEFT JOIN LATERAL (
+              SELECT tt."ticketId" FROM "TicketTags" tt
+               WHERE tt."ticketId" = "Ticket"."id"
+                 AND tt."tagId" IN ${COLUNAS_DE_FECHAMENTO_SQL("Ticket", companyId)}
+               LIMIT 1
+            ) fc ON TRUE
            WHERE ${whereSemData}
-             AND te."companyId" = ${companyId}
-             AND te."type" = 'closed'
-             AND ${j.join(" AND ")}
         ) f
     ) AS "closeOutcome"`;
 };
@@ -132,6 +189,8 @@ export interface FechamentoNoPeriodo {
   won: number;
   lost: number;
   neutral: number;
+  /** ganhos que vieram SÓ da coluna de fechamento (sem motivo Ganho/Perda) */
+  wonByColumn: number;
   /** ganho ÷ (ganho + perda), em %, ou null sem classificados */
   rate: number | null;
 }
@@ -157,5 +216,5 @@ export const taxaPorAtividade = (
 export const resumirFechamentoNoPeriodo = (raw: any): FechamentoNoPeriodo | null => {
   if (raw === null || raw === undefined) return null;
   const won = n(raw.won), lost = n(raw.lost);
-  return { closed: n(raw.closed), withReason: n(raw.withReason), won, lost, neutral: n(raw.neutral), rate: taxaDeFechamento(won, won + lost) };
+  return { closed: n(raw.closed), withReason: n(raw.withReason), won, lost, neutral: n(raw.neutral), wonByColumn: n(raw.wonByColumn), rate: taxaDeFechamento(won, won + lost) };
 };

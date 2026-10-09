@@ -100,6 +100,14 @@ export const messageTimesSelect = (): string => `
       (SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY minutos) FROM resp)
         AS "firstResponseMedian",
       (SELECT count(*) FROM resp) AS "firstResponseSample",
+      -- Conversa que a LOJA começou (a 1ª mensagem é nossa — eco do celular,
+      -- template, campanha): não há pergunta do cliente a responder, e o
+      -- atendimento fica fora da mediana de propósito. Sai contado para a
+      -- tela dizer por que a amostra é menor que o total: na INFOLAN
+      -- (01–08/10/2026) eram 28 de 32 "—", todos nascidos de um eco do app.
+      (SELECT count(*) FROM msg
+        WHERE msg.first_out IS NOT NULL
+          AND (msg.first_in IS NULL OR msg.first_out <= msg.first_in)) AS "startedByUs",
       (SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY minutos) FROM resol)
         AS "resolutionMedian",
       (SELECT count(*) FROM resol) AS "resolutionSample"`;
@@ -124,6 +132,8 @@ export const toMinutes = (value: any): number | null => {
 export interface MessageTimes {
   firstResponseMedian: number | null;
   firstResponseSample: number;
+  /** atendimentos cuja 1ª mensagem é nossa — sem 1ª resposta a medir */
+  startedByUs: number;
   resolutionMedian: number | null;
   resolutionSample: number;
 }
@@ -131,6 +141,7 @@ export interface MessageTimes {
 export const parseMessageTimes = (row: any): MessageTimes => ({
   firstResponseMedian: toMinutes(row?.firstResponseMedian),
   firstResponseSample: toNumber(row?.firstResponseSample),
+  startedByUs: toNumber(row?.startedByUs),
   resolutionMedian: toMinutes(row?.resolutionMedian),
   resolutionSample: toNumber(row?.resolutionSample)
 });

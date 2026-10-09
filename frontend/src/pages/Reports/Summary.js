@@ -253,7 +253,10 @@ const dicaDeFechamentoGeral = (co) => {
   if (!co) return "escolha um período";
   if (!co.closed) return "nenhum atendimento finalizado no período";
   const semMotivo = co.closed - co.withReason;
-  return `ganho ${co.won} · perda ${co.lost}${co.neutral ? ` · neutro ${co.neutral}` : ""}${semMotivo ? ` · sem motivo ${semMotivo}` : ""} — de ${co.closed} finalizados no período`;
+  const pelaColuna = co.wonByColumn || 0;
+  // Mesma régua do cartão de campanha: card na coluna de fechamento sem motivo
+  // conta como ganho — e a dica diz quantos vieram só dali.
+  return `ganho ${co.won}${pelaColuna ? ` (${pelaColuna} pela coluna "Serviço finalizado"/"Fechado", sem motivo)` : ""} · perda ${co.lost}${co.neutral ? ` · neutro ${co.neutral}` : ""}${semMotivo ? ` · sem motivo ${semMotivo}` : ""} — de ${co.closed} finalizados no período (finalizado ou movido para a coluna de fechamento)`;
 };
 const dicaDeAgendamento = (data, total) => {
   const partes = [`${data.scheduled ?? 0} de ${total}`];
@@ -450,11 +453,16 @@ const Summary = ({ summary }) => {
         }
         icon={<HourglassEmptyOutlined />}
       />
+      {/* "Atribuídos", não "passou por": é `userId IS NOT NULL` — quem ACEITOU
+          ou recebeu o ticket (automação, roleta), tenha respondido ou não. O
+          cartão da FixIA conta quem RESPONDEU de fato; na INFOLAN (01–08/10)
+          eram 251 atribuídos × 187 com resposta, dois números com o mesmo
+          rótulo na mesma tela. A diferença (aceitou e não falou) vai na dica. */}
       <Card
         md={3}
-        label="Passou por atendente"
+        label="Atribuídos a atendente"
         value={data.humanHandled ?? 0}
-        hint={share(data.humanHandled || 0, total)}
+        hint={`${share(data.humanHandled || 0, total)} · aceitos ou atribuídos no CRM${temCanais ? ` · ${comEquipe} com resposta da equipe${(data.humanHandled || 0) > comEquipe ? ` · ${(data.humanHandled || 0) - comEquipe} atribuídos sem ninguém responder` : ""}` : ""}`}
         icon={<PersonOutlineOutlinedIcon />}
       />
 
@@ -597,7 +605,7 @@ const Summary = ({ summary }) => {
         md={3}
         label="Tempo até a 1ª resposta"
         value={formatDuration(data.firstResponseMedian)}
-        hint={`mediana, ${sample(data.firstResponseSample)}`}
+        hint={`mediana, ${sample(data.firstResponseSample)}${data.startedByUs ? ` · ${data.startedByUs} começaram pela loja (sem resposta a medir)` : ""}`}
         icon={<TimerOutlinedIcon />}
       />
       <Card
