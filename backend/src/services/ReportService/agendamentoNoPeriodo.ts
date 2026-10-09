@@ -1,4 +1,4 @@
-import { NOME_DO_CAMPO_DE_AGENDAMENTO, NOME_DA_ETIQUETA_DE_AGENDAMENTO, taxaDeAgendamento } from "./agendamento";
+import { NOME_DO_CAMPO_DE_AGENDAMENTO, EH_COLUNA_DE_AGENDAMENTO, taxaDeAgendamento } from "./agendamento";
 import { taxaDeFechamento } from "../../helpers/resultadoDoMotivo";
 import {
   COLUNAS_DE_FECHAMENTO_SQL,
@@ -81,7 +81,7 @@ export const agendamentoNoPeriodoSelect = (
            WHERE ${whereSemData}
              AND te."companyId" = ${companyId}
              AND te."type" = 'column_changed'
-             AND lower(btrim(te."payload"->>'toTagName')) = '${NOME_DA_ETIQUETA_DE_AGENDAMENTO}'
+             AND ${EH_COLUNA_DE_AGENDAMENTO(`te."payload"->>'toTagName'`)}
              AND ${je.join(" AND ")}
         ) ev
     ) AS "scheduledInPeriod"`;

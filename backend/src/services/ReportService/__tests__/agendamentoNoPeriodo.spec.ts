@@ -23,7 +23,7 @@ describe("SQL", () => {
     expect(sql).toContain(`cf."createdAt" >= '2026-09-01 00:00:00-03:00'`);
     expect(sql).toContain(`cf."createdAt" <= '2026-09-30 23:59:59.999-03:00'`);
     expect(sql).toContain(`te."type" = 'column_changed'`);
-    expect(sql).toContain(`lower(btrim(te."payload"->>'toTagName')) = 'agendado'`);
+    expect(sql).toContain(`lower(btrim(te."payload"->>'toTagName')) ~ 'agendad'`);
     expect(sql).toContain(`te."createdAt" >= '2026-09-01 00:00:00-03:00'`);
     expect((sql.match(/WHERE "Ticket"\."companyId" = 18/g) || []).length).toBe(2);
     expect(sql).not.toMatch(/(?<!:):[a-zA-Z_]/); // sem :param solto

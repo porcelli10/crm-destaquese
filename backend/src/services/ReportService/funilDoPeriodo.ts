@@ -4,7 +4,7 @@ import {
   NOME_NEGADO_RE,
   RESULTADO_SQL
 } from "./fechamentoPorOrigem";
-import { taxaDeAgendamento } from "./agendamento";
+import { taxaDeAgendamento, EH_COLUNA_DE_AGENDAMENTO } from "./agendamento";
 
 /**
  * O funil de COORTE do período (Fábio, 09/10/2026): dos atendimentos que
@@ -71,7 +71,7 @@ export const funilCte = (
                 SELECT 1 FROM "TicketEvents" re
                  WHERE re."ticketId" = f."id" AND re."companyId" = ${Number(companyId)}
                    AND re."type" = 'column_changed'
-                   AND lower(btrim(re."payload"->>'toTagName')) = 'agendado'
+                   AND ${EH_COLUNA_DE_AGENDAMENTO(`re."payload"->>'toTagName'`)}
                    AND re."createdAt" > ns."primeira")) AS "reagendou",
              (coalesce(e.celular, 0) = 0 AND coalesce(e.crm, 0) = 0 AND coalesce(e.ia, 0) > 0) AS "soIa"
         FROM ${base} f

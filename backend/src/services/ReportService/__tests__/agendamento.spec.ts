@@ -26,7 +26,9 @@ describe("AGENDOU_SQL", () => {
 
   it("terceiro sinal (09/10/2026): o evento de entrada em 'Agendado' — agendamento manual que já saiu da coluna", () => {
     expect(sql).toContain(`evag."type" = 'column_changed'`);
-    expect(sql).toContain(`lower(btrim(evag."payload"->>'toTagName')) = 'agendado'`);
+    // por NOME, como o fechamento: "6 - APROVADO/ AGENDADO" da IBTECH também conta
+    expect(sql).toContain(`lower(btrim(evag."payload"->>'toTagName')) ~ 'agendad'`);
+    expect(sql).toContain(`!~ 'n[ãa]o|sem |cancel|desist'`);
     expect(agendamentoCte("filtered")).toContain(`OR evag."ticketId" IS NOT NULL) AS "agendou"`);
     // "Não compareceu" NÃO é agendamento (IBTECH usa para quem sumiu)
     expect(sql).not.toContain("compareceu");
@@ -48,7 +50,7 @@ describe("AGENDOU_SQL", () => {
 
   it("compara em minúsculas e sem espaço nas pontas, como a aba Suporte", () => {
     expect(sql).toContain(`lower(btrim(cfag."name")) = '${NOME_DO_CAMPO_DE_AGENDAMENTO}'`);
-    expect(sql).toContain(`lower(btrim(tgag."name")) = '${NOME_DA_ETIQUETA_DE_AGENDAMENTO}'`);
+    expect(sql).toContain(`lower(btrim(tgag."name")) ~ 'agendad'`);
   });
 
   it("os nomes são os que existem na base, em minúsculas", () => {

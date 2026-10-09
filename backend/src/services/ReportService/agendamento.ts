@@ -47,6 +47,15 @@
  */
 export const NOME_DA_ETIQUETA_DE_AGENDAMENTO = "agendado";
 /**
+ * A coluna de agendamento por NOME, como a de fechamento: contém "agendad" e
+ * não é negativa. A IBTECH (09/10/2026) tem "6 - APROVADO/ AGENDADO" ao lado
+ * de "Agendado", e a comparação exata deixava a primeira de fora.
+ */
+export const NOME_DE_AGENDAMENTO_RE = "agendad";
+export const NOME_DE_AGENDAMENTO_NEGADO_RE = "n[ãa]o|sem |cancel|desist";
+export const EH_COLUNA_DE_AGENDAMENTO = (expr: string): string =>
+  `(lower(btrim(${expr})) ~ '${NOME_DE_AGENDAMENTO_RE}' AND lower(btrim(${expr})) !~ '${NOME_DE_AGENDAMENTO_NEGADO_RE}')`;
+/**
  * "Não compareceu" NÃO é sinal de agendamento (revertido em 09/10/2026, no
  * mesmo dia): na IBTECH a equipe move para lá quem SUMIU — 49 dos 53 cards
  * vieram de "EM ATENDIMENTO" ou de coluna nenhuma, só 3 tinham agendamento.
@@ -91,13 +100,13 @@ export const AGENDOU_SQL = (alias = "Ticket"): string => {
       SELECT 1 FROM "TicketTags" ttag
         JOIN "Tags" tgag ON tgag."id" = ttag."tagId"
        WHERE ttag."ticketId" = ${t}."id"
-         AND lower(btrim(tgag."name")) = '${NOME_DA_ETIQUETA_DE_AGENDAMENTO}'
+         AND ${EH_COLUNA_DE_AGENDAMENTO('tgag."name"')}
     )
     OR EXISTS (
       SELECT 1 FROM "TicketEvents" evag
        WHERE evag."ticketId" = ${t}."id"
          AND evag."type" = 'column_changed'
-         AND lower(btrim(evag."payload"->>'toTagName')) = '${NOME_DA_ETIQUETA_DE_AGENDAMENTO}'
+         AND ${EH_COLUNA_DE_AGENDAMENTO(`evag."payload"->>'toTagName'`)}
     )
   )`;
 };
@@ -196,12 +205,12 @@ export const agendamentoCte = (filteredCte = "filtered"): string => `
       LEFT JOIN (
         SELECT DISTINCT tt."ticketId" FROM "TicketTags" tt
           JOIN "Tags" tg ON tg."id" = tt."tagId"
-         WHERE lower(btrim(tg."name")) = '${NOME_DA_ETIQUETA_DE_AGENDAMENTO}'
+         WHERE ${EH_COLUNA_DE_AGENDAMENTO('tg."name"')}
       ) ttag ON ttag."ticketId" = f."id"
       LEFT JOIN (
         SELECT DISTINCT te."ticketId" FROM "TicketEvents" te
          WHERE te."type" = 'column_changed'
-           AND lower(btrim(te."payload"->>'toTagName')) = '${NOME_DA_ETIQUETA_DE_AGENDAMENTO}'
+           AND ${EH_COLUNA_DE_AGENDAMENTO(`te."payload"->>'toTagName'`)}
       ) evag ON evag."ticketId" = f."id"
     )`;
 
