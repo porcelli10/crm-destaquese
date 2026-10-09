@@ -1,3 +1,4 @@
+import { vendasCte } from "../vendas";
 import {
   MAX_CAMPANHAS_NO_FILTRO,
   PLATAFORMA_SQL,
@@ -388,5 +389,14 @@ describe("a origem dita à mão entra no relatório", () => {
       `CASE WHEN ${vence} THEN NULL ELSE r."sourceId" END`
     );
     expect(origemCte("filtered")).toContain(`${ANUNCIO_ID_SQL("f", "r", "o")} AS "campanhaId"`);
+  });
+});
+
+describe("cartão Vendas (09/10/2026)", () => {
+  it("usa a MESMA régua de fechamento do resto do relatório, não só closedTagId", () => {
+    const sql = vendasCte("filtered", 60);
+    expect(sql).toContain(`tg."id" = p."closedTagId"`);
+    expect(sql).toContain(`tg."papel" = 'closed'`);
+    expect(sql).not.toContain(`fc."tagId" = p."closedTagId"`);
   });
 });

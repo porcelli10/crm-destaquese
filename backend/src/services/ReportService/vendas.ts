@@ -1,4 +1,5 @@
 import { toNumber } from "./messageTimes";
+import { EH_COLUNA_DE_FECHAMENTO } from "./fechamentoPorOrigem";
 
 /*
  * Vendas: o valor lançado no card que virou negócio fechado.
@@ -69,9 +70,17 @@ export const vendasCte = (origem: string, companyId: number): string => {
                  ORDER BY pp."position" ASC, pp."id" ASC
                  LIMIT 1)
              )
-        LEFT JOIN (
-          SELECT DISTINCT tt."ticketId", tt."tagId" FROM "TicketTags" tt
-        ) fc ON fc."ticketId" = f."id" AND fc."tagId" = p."closedTagId"
+        -- A MESMA régua de fechamento do resto do relatório (09/10/2026):
+        -- coluna marcada no funil, OU papel 'closed', OU nome de fechamento.
+        -- Antes só closedTagId valia aqui, e "Vendas" dava 0 em quem fecha
+        -- por "Serviço finalizado" sem marcar o funil.
+        LEFT JOIN LATERAL (
+          SELECT tt."ticketId" FROM "TicketTags" tt
+            JOIN "Tags" tg ON tg."id" = tt."tagId"
+           WHERE tt."ticketId" = f."id" AND tg."companyId" = ${companyId} AND tg."kanban" = 1
+             AND ${EH_COLUNA_DE_FECHAMENTO("tg", "p")}
+           LIMIT 1
+        ) fc ON TRUE
     )`;
 };
 

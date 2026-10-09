@@ -85,13 +85,14 @@ describe("o SQL", () => {
                f."pipelineId"`);
     expect(sql).toContain(`WHERE pp."companyId" = 18`);
     expect(sql).toContain(`ORDER BY pp."position" ASC, pp."id" ASC`);
-    expect(sql).toContain(`fc."tagId" = p."closedTagId"`);
+    // régua única de fechamento (09/10/2026): closedTagId OU papel 'closed' OU nome
+    expect(sql).toContain(`tg."id" = p."closedTagId"`);
+    expect(sql).toContain(`tg."papel" = 'closed'`);
   });
 
-  it("deduplica TicketTags antes do JOIN — a tabela não tem índice único", () => {
-    expect(vendasCte("filtered", 18)).toContain(
-      `SELECT DISTINCT tt."ticketId", tt."tagId" FROM "TicketTags" tt`
-    );
+  it("não duplica o card com 2 colunas de fechamento — LATERAL com LIMIT 1 (a tabela não tem índice único)", () => {
+    const sql = vendasCte("filtered", 18);
+    expect(sql).toMatch(/LEFT JOIN LATERAL \([\s\S]*LIMIT 1\s*\) fc ON TRUE/);
   });
 
   it("recusa companyId que não é inteiro positivo — o valor entra em SQL cru", () => {
