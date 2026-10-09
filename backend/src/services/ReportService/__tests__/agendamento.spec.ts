@@ -13,6 +13,7 @@ import {
   EH_COLUNA_DE_AGENDAMENTO_TAG,
   EH_COLUNA_DE_FALTA_TAG,
   EH_EVENTO_DE_AGENDAMENTO,
+  EH_EVENTO_DE_FALTA,
   INICIO_DA_METRICA,
   NOME_DA_ETIQUETA_DE_AGENDAMENTO,
   NOME_DO_CAMPO_DE_AGENDAMENTO,
@@ -34,6 +35,10 @@ describe("papel da coluna (09/10/2026)", () => {
     expect(sql).toContain(`tgev."id" = NULLIF(te."payload"->>'toTagId', '')::int`);
     expect(sql).toContain(`NOT EXISTS (SELECT 1 FROM "Tags" tgev2`);
     expect(sql).toContain(`lower(btrim(te."payload"->>'toTagName')) ~ 'agendad'`);
+    // tem OR dentro: SEMPRE entre parênteses, senão o OR escapa do AND de quem chama
+    expect(sql.startsWith("(")).toBe(true);
+    expect(sql.endsWith(")")).toBe(true);
+    expect(EH_EVENTO_DE_FALTA("te").startsWith("(")).toBe(true);
   });
 });
 

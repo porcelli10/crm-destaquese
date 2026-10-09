@@ -76,18 +76,21 @@ export const EH_COLUNA_DE_FALTA_TAG = (tg: string): string =>
  * se a coluna já não existe (apagada), cai no nome fotografado no evento.
  */
 export const EH_EVENTO_DE_AGENDAMENTO = (te: string): string =>
-  `EXISTS (
+  // Devolve ENTRE PARÊNTESES: tem um OR dentro, e colado num `AND ...` sem
+  // eles o OR escapava do filtro de data (09/10/2026: "119 agendamentos na
+  // semana" onde eram 45).
+  `(EXISTS (
       SELECT 1 FROM "Tags" tgev
        WHERE tgev."id" = ${TO_TAG_ID_SQL(te)} AND ${EH_COLUNA_DE_AGENDAMENTO_TAG("tgev")}
     ) OR (NOT EXISTS (SELECT 1 FROM "Tags" tgev2 WHERE tgev2."id" = ${TO_TAG_ID_SQL(te)})
-          AND ${EH_COLUNA_DE_AGENDAMENTO(`${te}."payload"->>'toTagName'`)})`;
+          AND ${EH_COLUNA_DE_AGENDAMENTO(`${te}."payload"->>'toTagName'`)}))`;
 
 export const EH_EVENTO_DE_FALTA = (te: string): string =>
-  `EXISTS (
+  `(EXISTS (
       SELECT 1 FROM "Tags" tgev
        WHERE tgev."id" = ${TO_TAG_ID_SQL(te)} AND ${EH_COLUNA_DE_FALTA_TAG("tgev")}
     ) OR (NOT EXISTS (SELECT 1 FROM "Tags" tgev2 WHERE tgev2."id" = ${TO_TAG_ID_SQL(te)})
-          AND lower(btrim(${te}."payload"->>'toTagName')) ~ '${NOME_DE_FALTA_RE}')`;
+          AND lower(btrim(${te}."payload"->>'toTagName')) ~ '${NOME_DE_FALTA_RE}'))`;
 /**
  * "Não compareceu" NÃO é sinal de agendamento (revertido em 09/10/2026, no
  * mesmo dia): na IBTECH a equipe move para lá quem SUMIU — 49 dos 53 cards
