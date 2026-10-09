@@ -84,6 +84,22 @@ const comNegrito = (texto) => {
   );
 };
 
+/**
+ * Dois números do MESMO tamanho lado a lado, cada um com o seu rótulo
+ * embaixo (Fábio, 09/10/2026): a taxa da coorte ("dos que chegaram") e a do
+ * período (com quem vinha de antes). Sem o rótulo ninguém sabe qual é qual.
+ */
+const ValorDuplo = ({ a, rotuloA, b, rotuloB }) => (
+  <span style={{ display: "inline-flex", gap: 18, alignItems: "flex-start" }}>
+    {[[a, rotuloA], [b, rotuloB]].map(([v, r]) => (
+      <span key={r} style={{ display: "inline-flex", flexDirection: "column", lineHeight: 1.1 }}>
+        <span>{v}</span>
+        <span style={{ fontSize: 10, fontWeight: 500, opacity: 0.7, whiteSpace: "nowrap" }}>{r}</span>
+      </span>
+    ))}
+  </span>
+);
+
 const Card = ({ label, value, hint, icon, md }) => {
   const classes = useStyles();
   const theme = useTheme();
@@ -258,7 +274,13 @@ const dicaDeAgendamentoAtiva = (data, total) => {
  * teve desfecho no período e dividia por ganhos + perdas (INFOLAN: 25,2% ali,
  * 9,2% aqui para a mesma semana).
  */
-const dicaDoFunil = (fu, deAntesFecharam) => {
+/** Fechamentos realizados no período ÷ com conversa no período — o mesmo denominador do agendamento "no período". */
+const taxaNoPeriodo = (data) => {
+  const fu = data.funnel;
+  if (!fu || fu.wonInPeriod === undefined || !data.withActivity) return null;
+  return Math.round(((fu.wonInPeriod + (data.activityFromBeforeWon || 0)) / data.withActivity) * 1000) / 10;
+};
+const dicaDoFunil = (fu, deAntesFecharam, withActivity) => {
   if (!fu) return "escolha um período";
   if (!fu.arrived) return "nenhum atendimento começou no período";
   // O funil em evidência, antes de qualquer detalhe.
@@ -273,7 +295,8 @@ const dicaDoFunil = (fu, deAntesFecharam) => {
   // conta qualquer data.
   if (fu.wonInPeriod !== undefined) {
     const antes = deAntesFecharam || 0;
-    partes.push(`**fechamentos realizados neste período: ${fu.wonInPeriod + antes}** (${fu.wonInPeriod} de leads novos + ${antes} que vinham de antes)`);
+    const tx = withActivity ? ` (${formatarTaxa(Math.round(((fu.wonInPeriod + antes) / withActivity) * 1000) / 10)} dos ${withActivity} com conversa)` : "";
+    partes.push(`**fechamentos realizados neste período: ${fu.wonInPeriod + antes}${tx}** · ${fu.wonInPeriod} de leads novos + ${antes} que vinham de antes`);
   }
   partes.push("fechou = coluna de fechamento ou motivo Ganho");
   // Coorte: o número de um período cresce com o tempo, conforme os leads dele
@@ -547,7 +570,7 @@ const Summary = ({ summary }) => {
         md={3}
         label={data.funnel ? "Agendaram, dos que chegaram" : "Taxa de agendamento"}
         value={data.funnel && data.funnel.arrived
-          ? formatarTaxa(data.funnel.scheduledRate)
+          ? <ValorDuplo a={formatarTaxa(data.funnel.scheduledRate)} rotuloA="dos que chegaram" b={formatarTaxa(data.scheduledRateActive)} rotuloB="no período" />
           : (taxaAgendamento === null || taxaAgendamento === undefined ? "—" : `${String(taxaAgendamento).replace(".", ",")}%`)}
         hint={dicaDeAgendamentoAtiva(data, total)}
         icon={<EventAvailableOutlinedIcon />}
@@ -558,8 +581,8 @@ const Summary = ({ summary }) => {
         <Card
           md={3}
           label="Funil: fecharam, dos que chegaram"
-          value={formatarTaxa(data.funnel.wonRate)}
-          hint={dicaDoFunil(data.funnel, data.activityFromBeforeWon)}
+          value={<ValorDuplo a={formatarTaxa(data.funnel.wonRate)} rotuloA="dos que chegaram" b={formatarTaxa(taxaNoPeriodo(data))} rotuloB="no período" />}
+          hint={dicaDoFunil(data.funnel, data.activityFromBeforeWon, data.withActivity)}
           icon={<SwapVertOutlinedIcon />}
         />
       ) : (
