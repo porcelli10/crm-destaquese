@@ -46,6 +46,13 @@
  * do número — um zero repentino aparece como zero, não como ausência.
  */
 export const NOME_DA_ETIQUETA_DE_AGENDAMENTO = "agendado";
+/**
+ * Quarto sinal: passou por "Não compareceu". Quem faltou FOI agendado, mesmo
+ * que o card tenha ido direto de "Suporte" para lá (IBTECH, 09/10/2026: 53
+ * faltas × 52 agendados). Regex porque o nome varia ("Não compareceu",
+ * "Nao Compareceu", "Não compareceu 2x").
+ */
+export const NOME_DA_ETIQUETA_DE_FALTA_RE = "n[ãa]o compareceu";
 export const NOME_DO_CAMPO_DE_AGENDAMENTO = "data de agendamento";
 
 /**
@@ -90,6 +97,12 @@ export const AGENDOU_SQL = (alias = "Ticket"): string => {
        WHERE evag."ticketId" = ${t}."id"
          AND evag."type" = 'column_changed'
          AND lower(btrim(evag."payload"->>'toTagName')) = '${NOME_DA_ETIQUETA_DE_AGENDAMENTO}'
+    )
+    OR EXISTS (
+      SELECT 1 FROM "TicketEvents" evns
+       WHERE evns."ticketId" = ${t}."id"
+         AND evns."type" = 'column_changed'
+         AND lower(btrim(evns."payload"->>'toTagName')) ~ '${NOME_DA_ETIQUETA_DE_FALTA_RE}'
     )
   )`;
 };
@@ -193,7 +206,8 @@ export const agendamentoCte = (filteredCte = "filtered"): string => `
       LEFT JOIN (
         SELECT DISTINCT te."ticketId" FROM "TicketEvents" te
          WHERE te."type" = 'column_changed'
-           AND lower(btrim(te."payload"->>'toTagName')) = '${NOME_DA_ETIQUETA_DE_AGENDAMENTO}'
+           AND (lower(btrim(te."payload"->>'toTagName')) = '${NOME_DA_ETIQUETA_DE_AGENDAMENTO}'
+                OR lower(btrim(te."payload"->>'toTagName')) ~ '${NOME_DA_ETIQUETA_DE_FALTA_RE}')
       ) evag ON evag."ticketId" = f."id"
     )`;
 

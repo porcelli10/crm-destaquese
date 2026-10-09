@@ -55,9 +55,9 @@ export const funilCte = (
   return `
     funil AS (
       SELECT f."id",
-             -- Quem passou por "Não compareceu" FOI agendado, mesmo que o card
-             -- tenha ido direto de "Suporte" para lá (IBTECH: 53 faltas × 52
-             -- agendados). Sem isto a tela dizia "53 de 47 agendados faltaram".
+             -- A régua de `agend` já conta quem faltou como agendado (4º sinal);
+             -- o OR fica como cinto de segurança para a tela nunca dizer
+             -- "53 de 47 agendados faltaram".
              (coalesce(ag."agendou", false) OR ns."ticketId" IS NOT NULL) AS agendou,
              ${RESULTADO_SQL("f", "cr")} AS motivo,
              (fc."ticketId" IS NOT NULL) AS "naColuna",
