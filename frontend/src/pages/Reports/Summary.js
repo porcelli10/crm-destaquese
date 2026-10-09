@@ -211,17 +211,27 @@ const esperaLonga = (horas) => {
 const dicaDeAgendamentoAtiva = (data, total) => {
   const sip = data.scheduledInPeriod;
   if (!sip) return dicaDeAgendamento(data, total);
-  const partes = [
-    `${sip.total} agendaram de ${data.withActivity ?? "—"} com conversa`,
-    `FixIA ${sip.byAgent} · equipe ${sip.byTeam}`,
-  ];
+  const partes = [];
+  // Coorte primeiro (Fábio, 09/10/2026): a mesma régua do cartão de fechamento
+  // e do painel do funil. O "por evento" (agendaram no período ÷ conversaram,
+  // misturando quem vinha de antes) vira o detalhe operacional.
+  const fu = data.funnel;
+  if (fu && fu.arrived) {
+    partes.push(`${fu.scheduled} agendaram de ${fu.arrived} que chegaram no período`);
+    const deAntes = Math.max(0, sip.total - (fu.scheduled || 0));
+    partes.push(`no período: ${sip.total} agendaram de ${data.withActivity ?? "—"} com conversa (${formatarTaxa(data.scheduledRateActive)})${deAntes ? ` · ${deAntes} eram leads de antes` : ""}`);
+  } else {
+    partes.push(`${sip.total} agendaram de ${data.withActivity ?? "—"} com conversa`);
+  }
+  partes.push(`FixIA ${sip.byAgent} · equipe ${sip.byTeam}`);
   const variacao = data.scheduledRateActiveChange;
   if (variacao !== null && variacao !== undefined) {
     partes.push(`${variacao > 0 ? "+" : ""}${variacao.toString().replace(".", ",")} p.p. vs. período anterior`);
   } else if (data.previous && data.previous.reliable === false) {
     partes.push("período anterior sem coleta completa — sem comparação");
   }
-  if (data.scheduledRate !== null && data.scheduledRate !== undefined) {
+  // Com `funnel`, "iniciados no período" já é o número grande — não repete.
+  if (!(fu && fu.arrived) && data.scheduledRate !== null && data.scheduledRate !== undefined) {
     partes.push(`iniciados no período: ${data.scheduled ?? 0} de ${total} (${String(data.scheduledRate).replace(".", ",")}%)`);
   }
   return partes.join(" · ");
@@ -238,8 +248,9 @@ const dicaDeAgendamentoAtiva = (data, total) => {
 const dicaDoFunil = (fu, deAntesFecharam) => {
   if (!fu) return "escolha um período";
   if (!fu.arrived) return "nenhum atendimento começou no período";
+  // O funil em evidência, antes de qualquer detalhe.
   const partes = [
-    `de ${fu.arrived} que chegaram: ${fu.scheduled} agendaram (${formatarTaxa(fu.scheduledRate)})`,
+    `funil: ${fu.arrived} chegaram → ${fu.scheduled} agendaram (${formatarTaxa(fu.scheduledRate)}) → ${fu.won} fecharam (${formatarTaxa(fu.wonRate)})`,
     `${fu.wonScheduled} dos agendados fecharam (${formatarTaxa(fu.wonOfScheduledRate)})`,
   ];
   if (fu.won > fu.wonScheduled) partes.push(`${fu.won - fu.wonScheduled} fecharam sem agendar`);
@@ -516,10 +527,15 @@ const Summary = ({ summary }) => {
       />
 
       {/* ---- Resultado ---- */}
+      {/* Número grande = COORTE (agendaram ÷ chegaram no período), a mesma
+          régua do cartão ao lado e do painel do funil. Backend antigo (sem
+          `funnel`) cai na taxa por evento. */}
       <Card
         md={3}
-        label="Taxa de agendamento"
-        value={taxaAgendamento === null || taxaAgendamento === undefined ? "—" : `${String(taxaAgendamento).replace(".", ",")}%`}
+        label={data.funnel ? "Agendaram, dos que chegaram" : "Taxa de agendamento"}
+        value={data.funnel && data.funnel.arrived
+          ? formatarTaxa(data.funnel.scheduledRate)
+          : (taxaAgendamento === null || taxaAgendamento === undefined ? "—" : `${String(taxaAgendamento).replace(".", ",")}%`)}
         hint={dicaDeAgendamentoAtiva(data, total)}
         icon={<EventAvailableOutlinedIcon />}
       />
@@ -528,7 +544,7 @@ const Summary = ({ summary }) => {
       {data.funnel ? (
         <Card
           md={3}
-          label="Fecharam, dos que chegaram"
+          label="Funil: fecharam, dos que chegaram"
           value={formatarTaxa(data.funnel.wonRate)}
           hint={dicaDoFunil(data.funnel, data.activityFromBeforeWon)}
           icon={<SwapVertOutlinedIcon />}
