@@ -12,6 +12,10 @@ import Typography from "@material-ui/core/Typography";
 import Switch from "@material-ui/core/Switch";
 import FormControlLabel from "@material-ui/core/FormControlLabel";
 import MenuItem from "@material-ui/core/MenuItem";
+import { toast } from "react-toastify";
+import api from "../../services/api";
+import toastError from "../../errors/toastError";
+import KanbanAutomationsPanel from "../KanbanAutomationsPanel";
 
 /**
  * O que a coluna SIGNIFICA para os relatórios (09/10/2026). Antes o relatório
@@ -26,11 +30,6 @@ const PAPEIS = [
   ["lost", "Perdido — não vai fechar"],
   ["other", "Outra coisa — ignorar o nome (não é nenhum dos acima)"],
 ];
-
-import { toast } from "react-toastify";
-import api from "../../services/api";
-import toastError from "../../errors/toastError";
-import KanbanAutomationsPanel from "../KanbanAutomationsPanel";
 
 const ColumnConfigModal = ({ open, onClose, tag, tags = [], onChanged }) => {
   const [tabIndex, setTabIndex] = useState(0);
