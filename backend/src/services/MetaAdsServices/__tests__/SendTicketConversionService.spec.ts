@@ -1,4 +1,5 @@
 // Models e HTTP mockados: nada aqui fala com banco nem com a Meta de verdade.
+jest.mock("../../../helpers/colunaDoCard", () => ({ __esModule: true, cardNaColunaDeFechamento: jest.fn(), cardNaColunaDeAgendamento: jest.fn() }));
 jest.mock("../../../models/Ticket", () => ({
   __esModule: true,
   default: { findOne: jest.fn() }
@@ -275,6 +276,27 @@ describe("SendTicketConversionService — devolver a venda à Meta", () => {
 
     expect(res).toEqual({ enviado: false, motivo: "sem valor lançado" });
     expect(enviarEvento).not.toHaveBeenCalled();
+  });
+
+  it("sem valor no card, usa o VALOR MÉDIO configurado", async () => {
+    mock(Ticket.findOne).mockResolvedValue({ id: TICKET, companyId: COMPANY, value: 0, whatsappId: 10 });
+    mock(MetaConversionConfig.findOne).mockResolvedValue({ datasetId: "DS", accessToken: "TK", active: true, defaultValue: "350.00", update: jest.fn() });
+
+    const res = await SendTicketConversionService({ ticketId: TICKET, companyId: COMPANY });
+
+    expect(res).toEqual({ enviado: true, valor: 350 });
+    expect(enviarEvento).toHaveBeenCalledWith("DS", "TK", expect.objectContaining({ value: 350 }));
+  });
+
+  it("coluna não marcada no funil, mas de fechamento pela régua do relatório: envia", async () => {
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const { cardNaColunaDeFechamento } = require("../../../helpers/colunaDoCard");
+    mock(Pipeline.findOne).mockResolvedValue({ id: 5, closedTagId: null });
+    mock(cardNaColunaDeFechamento).mockResolvedValue(true);
+
+    const res = await SendTicketConversionService({ ticketId: TICKET, companyId: COMPANY });
+
+    expect(res).toEqual({ enviado: true, valor: 899.9 });
   });
 
   it("card fora da coluna de fechamento não envia", async () => {

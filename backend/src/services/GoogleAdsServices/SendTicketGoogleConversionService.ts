@@ -4,6 +4,7 @@ import TicketTag from "../../models/TicketTag";
 import TicketOrigin from "../../models/TicketOrigin";
 import GoogleAdsCredential from "../../models/GoogleAdsCredential";
 import { getClosedTagId } from "../../helpers/KanbanClosedColumn";
+import { cardNaColunaDeFechamento } from "../../helpers/colunaDoCard";
 import {
   googleAdsConfigurado,
   obterAccessToken,
@@ -64,15 +65,14 @@ const SendTicketGoogleConversionService = async ({
     // A coluna vem primeiro, e não o valor: este serviço roda a CADA movimento
     // de card, e logar fora da coluna de fechamento afogaria o log. Daqui para
     // baixo, todo não-envio é registrado.
+    // Coluna marcada no funil (caminho rápido) OU a régua do relatório: papel
+    // "Fechamento" ou nome de fechamento (10/10/2026 — só 3 empresas tinham a
+    // coluna marcada, e o card ia para "Fechado" sem nada sair).
     const closedTagId = await getClosedTagId(companyId, ticket);
-    if (!closedTagId) {
-      return { enviado: false, motivo: "coluna de fechamento não configurada" };
-    }
-
-    const naColuna = await TicketTag.findOne({
-      where: { ticketId: ticket.id, tagId: closedTagId }
-    });
-    if (!naColuna) {
+    const naColunaMarcada = closedTagId
+      ? await TicketTag.findOne({ where: { ticketId: ticket.id, tagId: closedTagId } })
+      : null;
+    if (!naColunaMarcada && !(await cardNaColunaDeFechamento(ticket.id, companyId))) {
       return { enviado: false, motivo: "card não está na coluna de fechamento" };
     }
 

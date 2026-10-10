@@ -8,6 +8,7 @@ import MetaCredential from "../../models/MetaCredential";
 import MetaAdAccount from "../../models/MetaAdAccount";
 import MetaConversionConfig from "../../models/MetaConversionConfig";
 import { getClosedTagId } from "../../helpers/KanbanClosedColumn";
+import { cardNaColunaDeFechamento } from "../../helpers/colunaDoCard";
 import {
   obterOuCriarDataset,
   enviarEvento,
@@ -57,15 +58,14 @@ const SendTicketConversionService = async ({
     // fora da coluna de fechamento afogaria o log. Daqui para baixo, todo
     // não-envio é registrado — o card fechou e a venda não foi devolvida, e
     // quem configurou merece saber por quê sem abrir o banco.
+    // Coluna marcada no funil (caminho rápido) OU a régua do relatório: papel
+    // "Fechamento" ou nome de fechamento (10/10/2026 — só 3 empresas tinham a
+    // coluna marcada, e o card ia para "Fechado" sem nada sair).
     const closedTagId = await getClosedTagId(companyId, ticket);
-    if (!closedTagId) {
-      return { enviado: false, motivo: "coluna de fechamento não configurada" };
-    }
-
-    const naColuna = await TicketTag.findOne({
-      where: { ticketId: ticket.id, tagId: closedTagId }
-    });
-    if (!naColuna) {
+    const naColunaMarcada = closedTagId
+      ? await TicketTag.findOne({ where: { ticketId: ticket.id, tagId: closedTagId } })
+      : null;
+    if (!naColunaMarcada && !(await cardNaColunaDeFechamento(ticket.id, companyId))) {
       return { enviado: false, motivo: "card não está na coluna de fechamento" };
     }
 
@@ -76,7 +76,15 @@ const SendTicketConversionService = async ({
       return { enviado: false, motivo };
     };
 
-    const valor = Number(ticket.value) || 0;
+    // Sem valor lançado no card, vale o VALOR MÉDIO configurado (10/10/2026):
+    // quase ninguém digita o valor, e a venda ficava parada para sempre.
+    const configValor = await MetaConversionConfig.findOne({
+      where: { companyId, active: true }
+    });
+    const valor =
+      Number(ticket.value) > 0
+        ? Number(ticket.value)
+        : Number(configValor?.defaultValue) || 0;
     if (valor <= 0) return desistir("sem valor lançado");
 
     // Sem o id do clique não há o que atribuir: o atendimento não veio de

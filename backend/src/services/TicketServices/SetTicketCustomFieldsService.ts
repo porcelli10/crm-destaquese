@@ -7,6 +7,7 @@ import Whatsapp from "../../models/Whatsapp";
 import Ticket from "../../models/Ticket";
 import TicketCustomField from "../../models/TicketCustomField";
 import FindContactByNumber from "../../helpers/FindContactByNumber";
+import SendTicketLeadConversionService from "../MetaAdsServices/SendTicketLeadConversionService";
 
 interface FieldInput {
   name: string;
@@ -127,6 +128,9 @@ const SetTicketCustomFieldsService = async ({
       origem: "campo",
       dataAgendada: dataAgendada(agendamento.value)
     });
+    // Lead de anúncio que agendou → evento de AGENDAMENTO pra Meta (10/10/2026).
+    // Sem await: falar com a Meta não segura a resposta ao agente.
+    SendTicketLeadConversionService({ ticketId: ticket.id, companyId });
   }
 
   return { ticket, fields: result };

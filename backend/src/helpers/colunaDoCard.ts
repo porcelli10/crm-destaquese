@@ -1,0 +1,37 @@
+import { QueryTypes } from "sequelize";
+import { EH_COLUNA_DE_FECHAMENTO } from "../services/ReportService/fechamentoPorOrigem";
+import { EH_COLUNA_DE_AGENDAMENTO_TAG } from "../services/ReportService/agendamento";
+
+/**
+ * "O card está HOJE numa coluna de fechamento / de agendamento?" — com a MESMA
+ * régua do relatório (10/10/2026): coluna marcada no funil, papel declarado na
+ * tela do Kanban ou nome ("Fechado", "Serviço finalizado", "Agendado").
+ *
+ * Antes a conversão da Meta/Google só olhava `Pipelines.closedTagId`, que só 3
+ * empresas tinham marcado: o card ia para "Fechado" e nada saía. Agora vale o
+ * que o relatório já conta como venda.
+ */
+const naColuna = async (ticketId: number, companyId: number, condicao: string): Promise<boolean> => {
+  // Import tardio: carregar o banco no import quebrava as suítes que mockam os
+  // models e importam os serviços de conversão por tabela.
+  const { default: sequelize } = await import("../database");
+  const rows = await sequelize.query(
+    `SELECT 1
+       FROM "TicketTags" tt
+       JOIN "Tags" tg ON tg."id" = tt."tagId"
+       LEFT JOIN "Pipelines" p ON p."id" = tg."pipelineId"
+      WHERE tt."ticketId" = :ticketId
+        AND tg."companyId" = :companyId
+        AND tg."kanban" = 1
+        AND ${condicao}
+      LIMIT 1`,
+    { replacements: { ticketId, companyId }, type: QueryTypes.SELECT }
+  );
+  return rows.length > 0;
+};
+
+export const cardNaColunaDeFechamento = (ticketId: number, companyId: number): Promise<boolean> =>
+  naColuna(ticketId, companyId, `COALESCE(${EH_COLUNA_DE_FECHAMENTO("tg", "p")}, false)`);
+
+export const cardNaColunaDeAgendamento = (ticketId: number, companyId: number): Promise<boolean> =>
+  naColuna(ticketId, companyId, `COALESCE(${EH_COLUNA_DE_AGENDAMENTO_TAG("tg")}, false)`);

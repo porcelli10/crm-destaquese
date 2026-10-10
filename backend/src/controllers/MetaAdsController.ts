@@ -158,13 +158,14 @@ export const saveConversionConfig = async (
   res: Response
 ): Promise<Response> => {
   const { companyId } = await carregarPermissoes(req);
-  const { datasetId, accessToken, active } = req.body;
+  const { datasetId, accessToken, active, defaultValue } = req.body;
 
   const config = await SalvarConversionConfigService({
     companyId,
     datasetId,
     accessToken,
-    active
+    active,
+    defaultValue
   });
 
   return res.status(200).json(config);

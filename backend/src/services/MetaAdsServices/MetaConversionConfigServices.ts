@@ -20,7 +20,8 @@ const semToken = (config: MetaConversionConfig | null) => {
     active: config.active,
     hasToken: Boolean(config.accessToken),
     lastEventAt: config.lastEventAt,
-    lastError: config.lastError
+    lastError: config.lastError,
+    defaultValue: config.defaultValue != null ? Number(config.defaultValue) : null
   };
 };
 
@@ -75,8 +76,16 @@ export const SalvarConversionConfigService = async (params: {
   datasetId: string;
   accessToken?: string;
   active?: boolean;
+  defaultValue?: number | string | null;
 }) => {
   const { companyId, datasetId, accessToken, active } = params;
+  // Valor médio da venda (10/10/2026): vazio/0 = não usar.
+  const valorMedio =
+    params.defaultValue === undefined
+      ? undefined
+      : Number(String(params.defaultValue ?? "").replace(",", ".")) > 0
+        ? Number(String(params.defaultValue).replace(",", "."))
+        : null;
 
   if (!datasetId || !String(datasetId).trim()) {
     throw new AppError("Informe o id do dataset (pixel).", 400);
@@ -103,6 +112,7 @@ export const SalvarConversionConfigService = async (params: {
       datasetId: String(datasetId).trim(),
       accessToken: token,
       active: active !== undefined ? active : existente.active,
+      ...(valorMedio !== undefined ? { defaultValue: valorMedio } : {}),
       lastError: null
     });
     return semToken(existente);
@@ -112,7 +122,8 @@ export const SalvarConversionConfigService = async (params: {
     companyId,
     datasetId: String(datasetId).trim(),
     accessToken: token,
-    active: active !== undefined ? active : true
+    active: active !== undefined ? active : true,
+    defaultValue: valorMedio ?? null
   } as any);
 
   return semToken(criado);

@@ -1,3 +1,4 @@
+jest.mock("../../../helpers/colunaDoCard", () => ({ __esModule: true, cardNaColunaDeFechamento: jest.fn(), cardNaColunaDeAgendamento: jest.fn() }));
 jest.mock("../../../models/Ticket", () => ({
   __esModule: true,
   default: { findOne: jest.fn() }

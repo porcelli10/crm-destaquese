@@ -6,6 +6,7 @@ import Ticket from '../models/Ticket'
 import EmitTicketUpdate from "../services/TicketServices/EmitTicketUpdate";
 import { reagirAEtiquetasDoAtendimento } from "../services/TicketServices/EtiquetaQuePausaAgenteService";
 import SendTicketConversionService from "../services/MetaAdsServices/SendTicketConversionService";
+import SendTicketLeadConversionService from "../services/MetaAdsServices/SendTicketLeadConversionService";
 import SendTicketGoogleConversionService from "../services/GoogleAdsServices/SendTicketGoogleConversionService";
 import SetTicketKanbanColumnService from "../services/TicketServices/SetTicketKanbanColumnService";
 
@@ -89,6 +90,8 @@ export const store = async (req: Request, res: Response): Promise<Response> => {
   // Se a nova for a coluna de fechamento, devolve a venda à Meta — o serviço
   // revalida as condições e deduplica. Best-effort, sem segurar a resposta.
   SendTicketConversionService({ ticketId: Number(ticketId), companyId });
+  // Coluna de agendamento → evento de AGENDAMENTO pra Meta (10/10/2026).
+  SendTicketLeadConversionService({ ticketId: Number(ticketId), companyId });
   // Meta e Google são independentes: a operação move UM card, e
   // cada plataforma decide sozinha se aquilo virou conversão para ela. Um
   // serviço tentando falar com as duas teria de decidir o que fazer quando uma

@@ -65,6 +65,7 @@ const MetaConversionConfigModal = ({ open, onClose, onSaved }) => {
   const [datasetId, setDatasetId] = useState("");
   const [token, setToken] = useState("");
   const [active, setActive] = useState(true);
+  const [valorMedio, setValorMedio] = useState("");
   const [config, setConfig] = useState(null);
   const [ocupado, setOcupado] = useState(false);
 
@@ -78,6 +79,7 @@ const MetaConversionConfigModal = ({ open, onClose, onSaved }) => {
         setConfig(data || null);
         setDatasetId(data?.datasetId || "");
         setActive(data?.active !== undefined ? data.active : true);
+        setValorMedio(data?.defaultValue ? String(data.defaultValue) : "");
       } catch (err) {
         setConfig(null);
       }
@@ -110,6 +112,7 @@ const MetaConversionConfigModal = ({ open, onClose, onSaved }) => {
         datasetId,
         accessToken: token || undefined,
         active,
+        defaultValue: valorMedio,
       });
       setConfig(data);
       setToken("");
@@ -175,6 +178,17 @@ const MetaConversionConfigModal = ({ open, onClose, onSaved }) => {
               : "Cole o token do Gerenciador de Eventos"
           }
           helperText="O token nunca é devolvido pela tela. Deixe em branco para manter o atual."
+        />
+
+        <TextField
+          label="Valor médio da venda (R$)"
+          value={valorMedio}
+          onChange={(e) => setValorMedio(e.target.value.replace(/[^0-9.,]/g, ""))}
+          variant="outlined"
+          margin="dense"
+          fullWidth
+          placeholder="Ex.: 350"
+          helperText="Usado quando o card vai para a coluna de fechamento SEM valor lançado. Vazio = só envia a venda com valor no card."
         />
 
         <FormControlLabel

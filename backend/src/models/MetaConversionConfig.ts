@@ -57,6 +57,10 @@ class MetaConversionConfig extends Model<MetaConversionConfig> {
   @Column(DataType.TEXT)
   lastError: string;
 
+  // Valor médio da venda: usado quando o card fecha sem valor lançado (10/10/2026).
+  @Column(DataType.DECIMAL(10, 2))
+  defaultValue: number;
+
   @CreatedAt
   createdAt: Date;
 

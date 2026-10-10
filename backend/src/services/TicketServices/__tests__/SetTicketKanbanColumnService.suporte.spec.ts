@@ -1,5 +1,6 @@
 // O serviço da O.S. ao agendar arrasta config/auth pelo import, que LANÇA sem
 // JWT_SECRET — sem o mock a suíte nem carrega. Mesma razão dos outros mocks.
+jest.mock("../../MetaAdsServices/SendTicketLeadConversionService", () => ({ __esModule: true, default: jest.fn() }));
 jest.mock("../../ServiceOrderServices/CriarOsAoAgendarService", () => ({
   __esModule: true,
   default: jest.fn().mockResolvedValue(null)

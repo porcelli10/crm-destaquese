@@ -7,6 +7,7 @@
  * movendo o card, caminho que registra na linha do tempo, dispara automação e
  * devolve a conversão.
  */
+jest.mock("../../services/MetaAdsServices/SendTicketLeadConversionService", () => ({ __esModule: true, default: jest.fn() }));
 jest.mock("../../models/Ticket", () => ({
   __esModule: true,
   default: { findOne: jest.fn() }

@@ -78,6 +78,10 @@ class TicketReferral extends Model<TicketReferral> {
   @Column
   conversionEventId: string;
 
+  // Quando o AGENDAMENTO foi devolvido à Meta (LeadSubmitted, 10/10/2026).
+  @Column
+  leadConversionSentAt: Date;
+
   @CreatedAt
   createdAt: Date;
 
