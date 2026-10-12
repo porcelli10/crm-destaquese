@@ -66,6 +66,10 @@ const MetaConversionConfigModal = ({ open, onClose, onSaved }) => {
   const [token, setToken] = useState("");
   const [active, setActive] = useState(true);
   const [valorMedio, setValorMedio] = useState("");
+  // Só para o botão Testar: nunca é gravado, senão as conversões reais iriam
+  // para "Eventos de teste" e a trava as daria como enviadas.
+  const [codigoTeste, setCodigoTeste] = useState("");
+  const [resultadoTeste, setResultadoTeste] = useState(null);
   const [config, setConfig] = useState(null);
   const [ocupado, setOcupado] = useState(false);
 
@@ -74,6 +78,7 @@ const MetaConversionConfigModal = ({ open, onClose, onSaved }) => {
 
     (async () => {
       setToken("");
+      setResultadoTeste(null);
       try {
         const { data } = await api.get("/meta-ads/conversion-config");
         setConfig(data || null);
@@ -92,12 +97,10 @@ const MetaConversionConfigModal = ({ open, onClose, onSaved }) => {
       const { data } = await api.post("/meta-ads/conversion-config/test", {
         datasetId,
         accessToken: token || undefined,
+        testEventCode: codigoTeste.trim() || undefined,
       });
-      if (data.ok) {
-        toast.success(data.message);
-      } else {
-        toast.error(data.message);
-      }
+      // Na tela e não num toast: a mensagem da Meta é longa e diz o que fazer.
+      setResultadoTeste(data);
     } catch (err) {
       toastError(err);
     } finally {
@@ -161,7 +164,7 @@ const MetaConversionConfigModal = ({ open, onClose, onSaved }) => {
           variant="outlined"
           margin="dense"
           fullWidth
-          placeholder="1795077248031420"
+          placeholder="Ex.: 123456789012345"
         />
 
         <TextField
@@ -191,6 +194,17 @@ const MetaConversionConfigModal = ({ open, onClose, onSaved }) => {
           helperText="Usado quando o card vai para a coluna de fechamento SEM valor lançado. Vazio = só envia a venda com valor no card."
         />
 
+        <TextField
+          label="Código de teste (opcional)"
+          value={codigoTeste}
+          onChange={(e) => setCodigoTeste(e.target.value)}
+          variant="outlined"
+          margin="dense"
+          fullWidth
+          placeholder="Ex.: TEST12345"
+          helperText="Gerenciador de Eventos > Eventos de teste. Com ele, o botão Testar manda um evento de agendamento que só aparece lá e não afeta a campanha. Não é salvo."
+        />
+
         <FormControlLabel
           control={
             <Switch
@@ -201,6 +215,16 @@ const MetaConversionConfigModal = ({ open, onClose, onSaved }) => {
           }
           label="Enviar conversões por este dataset"
         />
+
+        {resultadoTeste && (
+          <div
+            className={`${classes.estado} ${
+              resultadoTeste.ok ? classes.ok : classes.erro
+            }`}
+          >
+            <strong>Teste:</strong> {resultadoTeste.message}
+          </div>
+        )}
 
         {config && (ultimoEnvio || config.lastError) && (
           <div

@@ -17,6 +17,12 @@ export interface ConversionEvent {
   eventId?: string;
   /** segundos desde a época; padrão = agora */
   eventTime?: number;
+  /**
+   * Código de teste do Gerenciador de Eventos. Com ele o evento só aparece na
+   * aba "Eventos de teste" e NÃO entra na otimização — é como o botão Testar
+   * prova o caminho inteiro sem sujar a campanha.
+   */
+  testEventCode?: string;
 }
 
 const descreverErro = (err: any): string => {
@@ -38,7 +44,14 @@ const descreverErro = (err: any): string => {
     );
   }
 
-  return `${meta.message || "erro da Meta"} (code ${code}${
+  // A Meta põe a explicação útil em error_user_title/error_user_msg; o
+  // `message` costuma ser só "Invalid parameter". Sem isso o 100/2804132
+  // ficou semanas na tela sem dizer o que estava errado.
+  const detalhe = [meta.error_user_title, meta.error_user_msg]
+    .filter(Boolean)
+    .join(": ");
+
+  return `${meta.message || "erro da Meta"}${detalhe ? ` — ${detalhe}` : ""} (code ${code}${
     sub ? `/${sub}` : ""
   })`;
 };
@@ -122,7 +135,8 @@ export const enviarEvento = async (
           : {})
       }
     ],
-    partner_agent: "destaque-se-crm"
+    partner_agent: "destaque-se-crm",
+    ...(evento.testEventCode ? { test_event_code: evento.testEventCode } : {})
   };
 
   const { data } = await axios.post(

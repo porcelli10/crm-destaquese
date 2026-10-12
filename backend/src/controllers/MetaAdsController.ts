@@ -176,7 +176,7 @@ export const testConversionConfig = async (
   res: Response
 ): Promise<Response> => {
   const { companyId } = await carregarPermissoes(req);
-  const { datasetId, accessToken } = req.body;
+  const { datasetId, accessToken, testEventCode } = req.body;
 
   // Sem token no corpo, testa o que já está guardado — é o caso de "isso
   // ainda funciona?" depois de semanas.
@@ -189,7 +189,10 @@ export const testConversionConfig = async (
     dataset = dataset || salvo?.datasetId;
   }
 
-  const resultado = await TestarConversionConfigService(dataset, token);
+  const resultado = await TestarConversionConfigService(dataset, token, {
+    companyId,
+    testEventCode
+  });
 
   return res.status(200).json(resultado);
 };

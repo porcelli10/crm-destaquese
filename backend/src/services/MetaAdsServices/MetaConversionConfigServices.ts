@@ -1,7 +1,12 @@
 import axios from "axios";
 import AppError from "../../errors/AppError";
 import MetaConversionConfig from "../../models/MetaConversionConfig";
-import { explicarErro } from "./metaConversionsApi";
+import { Op } from "sequelize";
+import TicketReferral from "../../models/TicketReferral";
+import Ticket from "../../models/Ticket";
+import Whatsapp from "../../models/Whatsapp";
+import { enviarEvento, explicarErro } from "./metaConversionsApi";
+import { EVENTO_DE_AGENDAMENTO } from "./SendTicketLeadConversionService";
 
 const GRAPH_BASE = "https://graph.facebook.com";
 const version = (): string => process.env.FACEBOOK_GRAPH_VERSION || "v21.0";
@@ -39,13 +44,81 @@ export const MostrarConversionConfigService = async (companyId: number) => {
  * leva "param data must be non-empty" — que é a resposta que queremos ver.
  * Assim o admin descobre no cadastro, e não no primeiro negócio fechado.
  */
+/**
+ * Prova o caminho INTEIRO com um evento de teste (12/10/2026).
+ *
+ * O teste da credencial (`data: []`) passa e mesmo assim o evento real pode ser
+ * recusado: foi o que aconteceu com a empresa 1 (100/2804132). Com o código de
+ * teste do Gerenciador de Eventos, manda um LeadSubmitted de verdade — com o
+ * clique de anúncio mais recente da empresa e a WABA dele — que só aparece em
+ * "Eventos de teste" e não entra na otimização. Nada é gravado no CRM.
+ */
+const testarComEventoReal = async (
+  datasetId: string,
+  accessToken: string,
+  companyId: number,
+  testEventCode: string
+): Promise<{ ok: boolean; message: string }> => {
+  const referral = await TicketReferral.findOne({
+    where: { companyId, ctwaClid: { [Op.ne]: null } },
+    include: [
+      {
+        model: Ticket,
+        required: true,
+        attributes: ["id", "whatsappId"],
+        include: [
+          {
+            model: Whatsapp,
+            required: true,
+            attributes: ["id", "officialWabaId"],
+            where: { officialWabaId: { [Op.ne]: null } }
+          }
+        ]
+      }
+    ],
+    order: [["createdAt", "DESC"]]
+  });
+
+  const wabaId = (referral as any)?.ticket?.whatsapp?.officialWabaId;
+  if (!referral?.ctwaClid || !wabaId) {
+    return {
+      ok: false,
+      message:
+        "Credencial válida, mas esta empresa ainda não tem nenhum lead vindo de anúncio de WhatsApp para montar o evento de teste."
+    };
+  }
+
+  try {
+    const resposta = await enviarEvento(datasetId, accessToken, {
+      eventName: EVENTO_DE_AGENDAMENTO,
+      ctwaClid: referral.ctwaClid,
+      wabaId,
+      eventId: `crm-teste-${Date.now()}`,
+      testEventCode
+    });
+    const recebidos = Number(resposta?.events_received || 0);
+    return {
+      ok: recebidos > 0,
+      message:
+        recebidos > 0
+          ? `A Meta aceitou o evento de teste. Confira em Gerenciador de Eventos > Eventos de teste (código ${testEventCode}).`
+          : "A Meta respondeu sem recusar, mas não contou o evento como recebido."
+    };
+  } catch (err) {
+    return { ok: false, message: `A Meta recusou o evento: ${explicarErro(err)}` };
+  }
+};
+
 export const TestarConversionConfigService = async (
   datasetId: string,
-  accessToken: string
+  accessToken: string,
+  opcoes?: { companyId?: number; testEventCode?: string }
 ): Promise<{ ok: boolean; message: string }> => {
   if (!datasetId || !accessToken) {
     throw new AppError("Informe o dataset e o token.", 400);
   }
+
+  const codigo = String(opcoes?.testEventCode || "").trim();
 
   try {
     await axios.post(
@@ -61,9 +134,18 @@ export const TestarConversionConfigService = async (
     const msg = String(meta?.message || "");
 
     if (msg.includes("data must be non-empty")) {
+      if (codigo && opcoes?.companyId) {
+        return testarComEventoReal(
+          String(datasetId).trim(),
+          accessToken.trim(),
+          opcoes.companyId,
+          codigo
+        );
+      }
       return {
         ok: true,
-        message: "Dataset e token válidos: a Meta aceita eventos deste token."
+        message:
+          "Token válido para este dataset. Isso NÃO prova que a Meta aceita o evento de conversa — informe o código de teste do Gerenciador de Eventos para mandar um evento de teste de verdade."
       };
     }
 
