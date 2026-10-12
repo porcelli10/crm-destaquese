@@ -3,7 +3,7 @@ import sequelize from "../../database";
 import User from "../../models/User";
 import SalesGoal from "../../models/SalesGoal";
 import { limitesDoMes } from "../../helpers/metaDeVenda";
-import { fechadasCte } from "../ReportService/vendasPorFechamento";
+import { fechadasCte, colunasDeFechamentoSql } from "../ReportService/vendasPorFechamento";
 import { NOME_DA_ETIQUETA_DE_AGENDAMENTO } from "../ReportService/agendamento";
 
 /*
@@ -144,8 +144,7 @@ const PainelDeMetasService = async ({
     }) as unknown as Promise<any[]>,
     sequelize
       .query(
-        `SELECT count(*) AS n FROM "Pipelines"
-          WHERE "companyId" = :companyId AND "closedTagId" IS NOT NULL`,
+        `SELECT count(*) AS n FROM (${colunasDeFechamentoSql}) fc`,
         { replacements: { companyId }, type: QueryTypes.SELECT }
       )
       .then((rows: any[]) => Number(rows[0]?.n) > 0),

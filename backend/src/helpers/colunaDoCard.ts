@@ -35,3 +35,26 @@ export const cardNaColunaDeFechamento = (ticketId: number, companyId: number): P
 
 export const cardNaColunaDeAgendamento = (ticketId: number, companyId: number): Promise<boolean> =>
   naColuna(ticketId, companyId, `COALESCE(${EH_COLUNA_DE_AGENDAMENTO_TAG("tg")}, false)`);
+
+/**
+ * "Esta coluna é de fechamento?" — a mesma régua, para UMA coluna (a de
+ * destino de um movimento). Serve à pergunta "como a venda foi feita", que a
+ * tela faz quando o card entra em QUALQUER coluna de fechamento — o funil pode
+ * ter várias (papel 'closed').
+ */
+export const colunaEhDeFechamento = async (tagId: number, companyId: number): Promise<boolean> => {
+  if (!(Number(tagId) > 0)) return false;
+  const { default: sequelize } = await import("../database");
+  const rows = await sequelize.query(
+    `SELECT 1
+       FROM "Tags" tg
+       LEFT JOIN "Pipelines" p ON p."id" = tg."pipelineId"
+      WHERE tg."id" = :tagId
+        AND tg."companyId" = :companyId
+        AND tg."kanban" = 1
+        AND COALESCE(${EH_COLUNA_DE_FECHAMENTO("tg", "p")}, false)
+      LIMIT 1`,
+    { replacements: { tagId: Number(tagId), companyId }, type: QueryTypes.SELECT }
+  );
+  return rows.length > 0;
+};

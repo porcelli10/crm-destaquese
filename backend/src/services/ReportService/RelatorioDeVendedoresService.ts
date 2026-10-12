@@ -1,7 +1,7 @@
 import { QueryTypes } from "sequelize";
 import sequelize from "../../database";
 import User from "../../models/User";
-import { fechadasCte, diaNoBrasil } from "./vendasPorFechamento";
+import { fechadasCte, diaNoBrasil, colunasDeFechamentoSql } from "./vendasPorFechamento";
 
 /*
  * Relatório de vendedores, DIA A DIA (2026-09-24).
@@ -112,8 +112,7 @@ export const eventosSql = `
          count(*) FILTER (
            WHERE e."type" = 'column_changed'
              AND e."payload"->>'toTagId' IN (
-               SELECT CAST("closedTagId" AS text) FROM "Pipelines"
-                WHERE "companyId" = :companyId AND "closedTagId" IS NOT NULL)
+               SELECT CAST(fc."id" AS text) FROM (${colunasDeFechamentoSql}) fc)
          ) AS "fechamentos",
          count(*) FILTER (WHERE e."type" IN ('call_requested', 'call_placed')) AS "ligacoes"
     FROM "TicketEvents" e
@@ -214,8 +213,7 @@ const RelatorioDeVendedoresService = async ({
     q(eventosSql),
     q(vendasSql),
     q(atendimentosSql),
-    q(`SELECT count(*) AS n FROM "Pipelines"
-        WHERE "companyId" = :companyId AND "closedTagId" IS NOT NULL`),
+    q(`SELECT count(*) AS n FROM (${colunasDeFechamentoSql}) fc`),
     q(ligacoesSql)
   ]);
 

@@ -2,9 +2,11 @@ import AppError from "../../errors/AppError";
 import { logger } from "../../utils/logger";
 import Ticket from "../../models/Ticket";
 import Tag from "../../models/Tag";
+import TicketTag from "../../models/TicketTag";
 import SetTicketKanbanColumnService from "./SetTicketKanbanColumnService";
 import RunEnterAutomationsService from "../KanbanAutomationServices/RunEnterAutomationsService";
 import { getClosedTagId } from "../../helpers/KanbanClosedColumn";
+import { cardNaColunaDeFechamento } from "../../helpers/colunaDoCard";
 import TicketValueHistory from "../../models/TicketValueHistory";
 import { dataDaVenda } from "../../helpers/dataDaVenda";
 import RegistrarComissaoDaVendaService from "./RegistrarComissaoDaVendaService";
@@ -110,6 +112,15 @@ const SetKanbanValueService = async ({
   try {
     const closedTagId = await getClosedTagId(companyId, ticket);
     if (!closedTagId) {
+      return { ticket, movedToColumn: null };
+    }
+
+    // Já está numa coluna de fechamento — outra que não a marcada, como
+    // "Serviço finalizado" com papel 'closed'? Já é venda: mover para a
+    // marcada só tiraria o card da etapa em que a equipe o pôs.
+    const jaNaPrincipal =
+      (await TicketTag.count({ where: { ticketId: ticket.id, tagId: closedTagId } })) > 0;
+    if (!jaNaPrincipal && (await cardNaColunaDeFechamento(ticket.id, companyId))) {
       return { ticket, movedToColumn: null };
     }
 

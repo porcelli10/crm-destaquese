@@ -2,6 +2,7 @@ import { Op } from "sequelize";
 import AppError from "../../errors/AppError";
 import Whatsapp from "../../models/Whatsapp";
 import Pipeline from "../../models/Pipeline";
+import { NOME_DE_FECHAMENTO_RE, NOME_NEGADO_RE } from "../ReportService/fechamentoPorOrigem";
 import Ticket from "../../models/Ticket";
 import TicketTag from "../../models/TicketTag";
 import TicketEvent from "../../models/TicketEvent";
@@ -34,7 +35,7 @@ export interface ColunaDoFunil {
   entradas: number;
   /** quantos cards SAÍRAM da coluna na janela */
   saidas: number;
-  /** é a coluna de fechamento do funil (`Pipeline.closedTagId`) — a que conta venda e dispara a conversão */
+  /** é coluna de fechamento (marcada no funil, papel "closed" ou nome de fechamento — pode haver várias) — conta venda e dispara a conversão */
   fechamento: boolean;
 }
 
@@ -125,6 +126,19 @@ const ListarFunilViaApiService = async ({ whatsappId, pipelineId, dias: diasPedi
     if (p.fromTagId) saidas.set(p.fromTagId, (saidas.get(p.fromTagId) || 0) + 1);
   }
 
+  // A mesma régua de `EH_COLUNA_DE_FECHAMENTO` (relatório e conversão): a
+  // marcada no funil, papel 'closed' ou nome de fechamento; 'lost' nunca. O
+  // funil pode ter VÁRIAS colunas de fechamento.
+  const ehFechamento = (t: any): boolean => {
+    const papel = t.papel ?? null;
+    if (papel === "lost") return false;
+    if (funil && funil.closedTagId === t.id) return true;
+    if (papel === "closed") return true;
+    if (papel !== null) return false;
+    const nome = String(t.name || "").trim().toLowerCase();
+    return new RegExp(NOME_DE_FECHAMENTO_RE).test(nome) && !new RegExp(NOME_NEGADO_RE).test(nome);
+  };
+
   const columns: ColunaDoFunil[] = tags.map(t => {
     const idades = porColuna.get(t.id) || [];
     return {
@@ -136,7 +150,7 @@ const ListarFunilViaApiService = async ({ whatsappId, pipelineId, dias: diasPedi
       paradoMedioDias: idades.length ? dias(idades.reduce((a, b) => a + b, 0) / idades.length) : null,
       maisAntigoDias: idades.length ? dias(Math.max(...idades)) : null,
       entradas: entradas.get(t.id) || 0,
-      fechamento: Boolean(funil && funil.closedTagId && funil.closedTagId === t.id),
+      fechamento: ehFechamento(t),
       saidas: saidas.get(t.id) || 0
     };
   });

@@ -30,7 +30,7 @@ describe("relatório de vendedores — SQL", () => {
   });
 
   it("vendas usam a régua compartilhada com as Metas", () => {
-    expect(vendasSql).toContain(`tt."tagId" = p."closedTagId"`);
+    expect(vendasSql).toContain(`tt."tagId" IN (SELECT fc."id" FROM fechamento fc)`);
   });
 
   /*
@@ -45,7 +45,7 @@ describe("relatório de vendedores — SQL", () => {
   describe("quem leva a venda", () => {
     it("é quem MOVEU o card para a coluna de fechamento", () => {
       expect(vendasSql).toContain(`e."type" = 'column_changed'`);
-      expect(vendasSql).toContain(`e."payload"->>'toTagId' = CAST(p."closedTagId" AS text)`);
+      expect(vendasSql).toContain(`e."payload"->>'toTagId' IN (SELECT CAST(fc."id" AS text) FROM fechamento fc)`);
     });
 
     it("o mais RECENTE — card que volta a fechar é de quem fechou desta vez", () => {

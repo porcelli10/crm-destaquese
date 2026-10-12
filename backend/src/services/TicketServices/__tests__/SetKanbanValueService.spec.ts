@@ -27,9 +27,12 @@ jest.mock("../../../models/Setting", () => ({
 }));
 jest.mock("../../../models/TicketTag", () => ({
   __esModule: true,
-  default: { findOne: jest.fn(), create: jest.fn(), destroy: jest.fn() }
+  default: { findOne: jest.fn(), create: jest.fn(), destroy: jest.fn(), count: jest.fn().mockResolvedValue(0) }
 }));
 jest.mock("../EmitTicketUpdate", () => ({ __esModule: true, default: jest.fn() }));
+jest.mock("../../../helpers/colunaDoCard", () => ({
+  cardNaColunaDeFechamento: jest.fn().mockResolvedValue(false)
+}));
 // Mesmo motivo do EmitTicketUpdate acima: ele fala com o socket, e o socket
 // puxa a configuracao de JWT, que nao existe no ambiente de teste.
 // O SetTicketKanbanColumnService passou a importar o UpdateTicketService (é ele
@@ -70,6 +73,7 @@ import Tag from "../../../models/Tag";
 import Setting from "../../../models/Setting";
 import Pipeline from "../../../models/Pipeline";
 import TicketTag from "../../../models/TicketTag";
+import { cardNaColunaDeFechamento } from "../../../helpers/colunaDoCard";
 import RunEnterAutomationsService from "../../KanbanAutomationServices/RunEnterAutomationsService";
 
 const mock = (fn: any) => fn as jest.Mock;
@@ -211,5 +215,23 @@ describe("SetKanbanValueService — fechamento automático por valor", () => {
     expect(res.movedToColumn).toEqual({ id: 7, name: "Fechado" });
     expect(TicketTag.create).not.toHaveBeenCalled();
     expect(RunEnterAutomationsService).not.toHaveBeenCalled();
+  });
+
+  /*
+   * Mais de uma coluna de fechamento (2026-10-12): card em "Serviço
+   * finalizado" com papel 'closed' já é venda. Lançar o valor não o arrasta
+   * para a coluna marcada no funil.
+   */
+  it("card já em OUTRA coluna de fechamento não é movido", async () => {
+    const ticket = fakeTicket(0);
+    mock(Ticket.findOne).mockResolvedValue(ticket);
+    mock(TicketTag.count).mockResolvedValue(0);
+    mock(cardNaColunaDeFechamento).mockResolvedValue(true);
+
+    const res = await SetKanbanValueService({ ticketId: 123, companyId: COMPANY, value: 300 });
+
+    expect(res.movedToColumn).toBeNull();
+    expect(TicketTag.create).not.toHaveBeenCalled();
+    expect(TicketTag.destroy).not.toHaveBeenCalled();
   });
 });

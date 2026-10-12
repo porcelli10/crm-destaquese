@@ -19,9 +19,9 @@ jest.mock("../../../services/SettingServices/ListSettingsServiceOne", () => ({
   __esModule: true,
   default: jest.fn()
 }));
-jest.mock("../../../helpers/KanbanClosedColumn", () => ({
+jest.mock("../../../helpers/colunaDoCard", () => ({
   __esModule: true,
-  getClosedTagId: jest.fn()
+  cardNaColunaDeFechamento: jest.fn()
 }));
 jest.mock("../../../utils/logger", () => ({
   __esModule: true,
@@ -29,10 +29,9 @@ jest.mock("../../../utils/logger", () => ({
 }));
 
 import Ticket from "../../../models/Ticket";
-import TicketTag from "../../../models/TicketTag";
 import User from "../../../models/User";
 import ListSettingsServiceOne from "../../../services/SettingServices/ListSettingsServiceOne";
-import { getClosedTagId } from "../../../helpers/KanbanClosedColumn";
+import { cardNaColunaDeFechamento } from "../../../helpers/colunaDoCard";
 import RegistrarComissaoDaVendaService from "../RegistrarComissaoDaVendaService";
 
 const mock = (fn: any) => fn as jest.Mock;
@@ -51,8 +50,8 @@ const ticketDe = (dados: Record<string, any>) => ({
 
 beforeEach(() => {
   jest.clearAllMocks();
-  mock(getClosedTagId).mockResolvedValue(227);
-  mock(TicketTag.count).mockResolvedValue(1);
+  mock(cardNaColunaDeFechamento).mockResolvedValue(true);
+  
   mock(ListSettingsServiceOne).mockResolvedValue({ value: "5" });
   mock(User.findOne).mockResolvedValue(null);
 });
@@ -227,7 +226,7 @@ describe("deixar de ser venda", () => {
       commissionUserId: 7
     });
     mock(Ticket.findOne).mockResolvedValue(t);
-    mock(TicketTag.count).mockResolvedValue(0);
+    mock(cardNaColunaDeFechamento).mockResolvedValue(false);
 
     const r = await rodar();
 
@@ -249,14 +248,14 @@ describe("deixar de ser venda", () => {
 
     await rodar();
 
-    expect(getClosedTagId).not.toHaveBeenCalled();
+    expect(cardNaColunaDeFechamento).not.toHaveBeenCalled();
     expect(t.update).toHaveBeenCalled();
   });
 
   it("card que nunca foi venda e não tem comissão: não escreve nada", async () => {
     const t = ticketDe({});
     mock(Ticket.findOne).mockResolvedValue(t);
-    mock(TicketTag.count).mockResolvedValue(0);
+    mock(cardNaColunaDeFechamento).mockResolvedValue(false);
 
     await rodar();
 

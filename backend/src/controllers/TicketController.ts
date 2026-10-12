@@ -4,7 +4,7 @@ import AppError from "../errors/AppError";
 import Ticket from "../models/Ticket";
 import Contact from "../models/Contact";
 import EmitTicketUpdate from "../services/TicketServices/EmitTicketUpdate";
-import { getClosedTagId } from "../helpers/KanbanClosedColumn";
+import { colunaEhDeFechamento } from "../helpers/colunaDoCard";
 import { ehCanalDaVenda } from "../helpers/canalDaVenda";
 import {
   ehOrigemDoLead,
@@ -348,8 +348,8 @@ const entrouNoFechamento = async (
     attributes: ["id", "pipelineId"]
   });
   if (!ticket) return false;
-  const fechamento = await getClosedTagId(companyId, ticket);
-  return !!fechamento && fechamento === Number(tagId);
+  // Qualquer coluna de fechamento — o funil pode ter várias (papel 'closed').
+  return colunaEhDeFechamento(Number(tagId), companyId);
 };
 
 /**

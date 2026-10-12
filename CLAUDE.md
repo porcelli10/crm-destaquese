@@ -2495,6 +2495,38 @@ cards com valor, escolher qual das 14 colunas quer dizer "vendeu" é decisão do
 negócio. O que mudou é que agora, quando alguém escolher, funciona — e o aviso
 das duas telas manda para o lugar certo.
 
+### Mais de uma coluna de fechamento: o papel 'closed' em toda parte (2026-10-12)
+
+Pedido do Fabio: *"precisamos conseguir adicionar mais de uma coluna como
+fechamento"*. O mecanismo já existia desde 09/10: o **papel da coluna**
+(`Tags.papel = 'closed'`, em Editar coluna → "Esta coluna significa"), lido pelo
+`EH_COLUNA_DE_FECHAMENTO` (a marcada no funil OU papel 'closed' OU nome de
+fechamento; 'lost' nunca). Só que metade do sistema ainda olhava apenas para
+`Pipelines.closedTagId`, e a mesma venda contava no relatório e não contava na
+meta do vendedor.
+
+Passaram para a régua comum:
+
+| onde | como |
+|---|---|
+| Metas e relatório de vendedores (`fechadasCte`) | CTE `fechamento` = `colunasDeFechamentoSql` (vendasPorFechamento.ts) |
+| contagem de "fechamentos" e o aviso "coluna configurada" | idem |
+| comissão (`RegistrarComissaoDaVendaService`) | `cardNaColunaDeFechamento` (helpers/colunaDoCard) |
+| pergunta "como a venda foi feita" (`TicketController.entrouNoFechamento`) | `colunaEhDeFechamento` |
+| flag `fechamento` de `GET /api/kanban/funil` | a mesma regra em JS |
+
+- **`closedTagId` continua sendo a PRINCIPAL**: para onde o card vai ao lançar
+  o valor com "Venda fechada". O ⚙️ do quadro a chama assim e ensina a marcar
+  as outras pelo papel.
+- **Lançar o valor não tira o card de outra coluna de fechamento**
+  (`SetKanbanValueService`): em "Serviço finalizado" com papel 'closed' ele já é
+  venda.
+- **Card numa coluna sem funil (`pipelineId` nulo) conta**, como no
+  `colunaDoCard`: a régua não filtra pelo funil do card.
+- Houve uma primeira versão com `Pipelines.closingTagIds` (array); foi
+  descartada no mesmo dia por duplicar o papel. Ficou no branch local
+  `backup/closing-tag-ids`.
+
 ## Dashboard — o que mudou em 2026-07-30
 
 Os dois cartões de tempo (**T.M. de Conversa** e **T.M. de Espera**) foram

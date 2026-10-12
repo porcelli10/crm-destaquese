@@ -7,7 +7,7 @@ import { vendasDoMesSql, ligacoesDoMesSql } from "../PainelDeMetasService";
 describe("vendasDoMesSql", () => {
   it("usa a régua de venda dos Relatórios e corta pela entrada na coluna de fechamento", () => {
     expect(vendasDoMesSql).toContain(`coalesce(t."value", 0) > 0`);
-    expect(vendasDoMesSql).toContain(`tt."tagId" = p."closedTagId"`);
+    expect(vendasDoMesSql).toContain(`tt."tagId" IN (SELECT fc."id" FROM fechamento fc)`);
     expect(vendasDoMesSql).toContain(`"fechouEm" >= :inicio AND "fechouEm" < :fim`);
   });
 
@@ -22,7 +22,7 @@ describe("vendasDoMesSql", () => {
   it("credita a venda a quem MOVEU o card para a coluna de fechamento", () => {
     expect(vendasDoMesSql).toContain(`e."type" = 'column_changed'`);
     expect(vendasDoMesSql).toContain(
-      `e."payload"->>'toTagId' = CAST(p."closedTagId" AS text)`
+      `e."payload"->>'toTagId' IN (SELECT CAST(fc."id" AS text) FROM fechamento fc)`
     );
     // A fotografia da comissão continua vencendo, e o dono do atendimento
     // continua sendo o último recurso.
@@ -42,5 +42,20 @@ describe("ligacoesDoMesSql", () => {
     expect(ligacoesDoMesSql).toContain(`sum(c."durationSec") FILTER (WHERE c."status" = 'encerrada')`);
     expect(ligacoesDoMesSql).toContain(`c."companyId" = :companyId`);
     expect(ligacoesDoMesSql).toContain(`c."createdAt" >= :inicio AND c."createdAt" < :fim`);
+  });
+});
+
+/*
+ * Mais de uma coluna de fechamento (2026-10-12): as Metas leem a MESMA régua
+ * do relatório e da conversão — a coluna marcada no funil, papel 'closed' ou
+ * nome de fechamento. Antes contavam só a marcada, e card com valor em
+ * "Serviço finalizado" era venda no relatório e não era na meta.
+ */
+describe("as colunas de fechamento", () => {
+  it("vêm da régua compartilhada, com papel 'closed' e nunca 'lost'", () => {
+    expect(vendasDoMesSql).toContain(`fechamento AS (`);
+    expect(vendasDoMesSql).toContain(`."papel" = 'closed'`);
+    expect(vendasDoMesSql).toContain(`."papel" IS DISTINCT FROM 'lost'`);
+    expect(vendasDoMesSql).not.toContain(`p."closedTagId" IS NOT NULL`);
   });
 });

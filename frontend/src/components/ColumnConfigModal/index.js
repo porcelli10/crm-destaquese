@@ -148,7 +148,7 @@ const ColumnConfigModal = ({ open, onClose, tag, tags = [], onChanged }) => {
             <>
             <TextField
               select
-              label="Esta coluna significa, para os relatórios"
+              label="Esta coluna significa (relatórios, vendas e metas)"
               value={papel}
               onChange={(e) => setPapel(e.target.value)}
               variant="outlined"

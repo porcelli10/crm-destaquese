@@ -1,3 +1,5 @@
+import { EH_COLUNA_DE_FECHAMENTO } from "./fechamentoPorOrigem";
+
 /*
  * As vendas contadas pela data em que FECHARAM — a régua das Metas e do
  * relatório de vendedores (2026-09-24). Uma implementação só: duas cópias
@@ -45,13 +47,26 @@
  * Usa `:companyId`. Não use `::tipo` aqui: CAST(... AS ...) é o que não
  * esbarra no `:nome` das replacements do Sequelize.
  */
+/**
+ * As colunas de fechamento da empresa — a MESMA régua do relatório e da
+ * conversão da Meta/Google (`EH_COLUNA_DE_FECHAMENTO`): a coluna marcada no
+ * funil, toda coluna com papel 'closed' (o funil pode ter VÁRIAS: "Serviço
+ * finalizado" e "Fechado") ou com nome de fechamento. Usa `:companyId`.
+ *
+ * Até 2026-10-12 as Metas e o relatório de vendedores contavam só a coluna
+ * marcada no funil: card com valor em "Serviço finalizado" era venda no
+ * relatório e não era venda na meta do vendedor.
+ */
+export const colunasDeFechamentoSql = `
+  SELECT tg."id"
+    FROM "Tags" tg
+    LEFT JOIN "Pipelines" p ON p."id" = tg."pipelineId"
+   WHERE tg."companyId" = :companyId
+     AND tg."kanban" = 1
+     AND COALESCE(${EH_COLUNA_DE_FECHAMENTO("tg", "p")}, false)`;
+
 export const fechadasCte = `
-  padrao AS (
-    SELECT pp."id" FROM "Pipelines" pp
-     WHERE pp."companyId" = :companyId
-     ORDER BY pp."position" ASC, pp."id" ASC
-     LIMIT 1
-  ),
+  fechamento AS (${colunasDeFechamentoSql}),
   fechadas AS (
     SELECT t."id",
            coalesce(t."value", 0) AS "value",
@@ -63,19 +78,19 @@ export const fechadasCte = `
                  AND e."companyId" = t."companyId"
                  AND e."type" = 'column_changed'
                  AND e."userId" IS NOT NULL
-                 AND e."payload"->>'toTagId' = CAST(p."closedTagId" AS text)
+                 AND e."payload"->>'toTagId' IN (SELECT CAST(fc."id" AS text) FROM fechamento fc)
                ORDER BY e."createdAt" DESC
                LIMIT 1),
              t."userId"
            ) AS "vendedor",
            (SELECT min(tt."createdAt") FROM "TicketTags" tt
-             WHERE tt."ticketId" = t."id" AND tt."tagId" = p."closedTagId") AS "fechouEm"
+             WHERE tt."ticketId" = t."id" AND tt."tagId" IN (SELECT fc."id" FROM fechamento fc)) AS "fechouEm"
       FROM "Tickets" t
-      JOIN "Pipelines" p
-        ON p."id" = coalesce(t."pipelineId", (SELECT "id" FROM padrao))
      WHERE t."companyId" = :companyId
        AND coalesce(t."value", 0) > 0
-       AND p."closedTagId" IS NOT NULL
+       AND EXISTS (SELECT 1 FROM "TicketTags" tt
+                    WHERE tt."ticketId" = t."id"
+                      AND tt."tagId" IN (SELECT fc."id" FROM fechamento fc))
   )`;
 
 /** O dia civil do Brasil de uma coluna de data, como 'AAAA-MM-DD'. */

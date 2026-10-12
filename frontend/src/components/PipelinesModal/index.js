@@ -251,7 +251,9 @@ const PipelinesModal = ({
             <Typography className={classes.aviso}>
               Lançar o valor de um negócio move o card para esta coluna e
               devolve a venda à Meta e ao Google. A lista mostra as colunas do
-              funil aberto no quadro.
+              funil aberto no quadro. Para ter mais de uma coluna de
+              fechamento, marque as outras em Editar coluna → "Esta coluna
+              significa: Fechamento" — todas contam como venda.
             </Typography>
           </div>
         )}

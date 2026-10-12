@@ -1,8 +1,7 @@
 import Ticket from "../../models/Ticket";
-import TicketTag from "../../models/TicketTag";
 import User from "../../models/User";
 import ListSettingsServiceOne from "../SettingServices/ListSettingsServiceOne";
-import { getClosedTagId } from "../../helpers/KanbanClosedColumn";
+import { cardNaColunaDeFechamento } from "../../helpers/colunaDoCard";
 import {
   CHAVE_DO_PERCENTUAL_PADRAO,
   percentualAplicavel,
@@ -91,12 +90,9 @@ const RegistrarComissaoDaVendaService = async ({
     if (!ticket) return null;
 
     const valor = Number(ticket.value) || 0;
-    const closedTagId = valor > 0 ? await getClosedTagId(companyId, ticket) : null;
-    const naColuna = closedTagId
-      ? (await TicketTag.count({
-          where: { ticketId: ticket.id, tagId: closedTagId }
-        })) > 0
-      : false;
+    // Qualquer coluna de fechamento conta — a mesma régua do relatório e da
+    // conversão (a marcada no funil, papel 'closed' ou nome de fechamento).
+    const naColuna = valor > 0 ? await cardNaColunaDeFechamento(ticket.id, companyId) : false;
     const venda = valor > 0 && naColuna;
 
     const atual = {

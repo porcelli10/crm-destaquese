@@ -67,7 +67,7 @@ beforeEach(() => {
 it("monta colunas, raia, automações, execuções e fechamentos", async () => {
   const f = await ListarFunilViaApiService({ whatsappId: 3, dias: 30 });
 
-  expect(f.pipeline).toEqual({ id: 7, name: "Principal" });
+  expect(f.pipeline).toEqual({ id: 7, name: "Principal", closedTagId: null });
   expect(f.columns.map(c => c.name)).toEqual(["Em aberto", "Agendado", "Suporte"]);
   const [raia, agendado, suporte] = f.columns;
   expect(raia.cards).toBe(1); // 102 aberto sem coluna

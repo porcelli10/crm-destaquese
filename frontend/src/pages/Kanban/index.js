@@ -3155,19 +3155,23 @@ const Kanban = () => {
               })()}
             </div>
             <p style={{ marginTop: 4, color: tom.fraco, fontSize: "0.85rem" }}>
-              É o que o sistema entende por <b>venda fechada</b>: card nesta
-              coluna com valor conta como venda nas Metas e no relatório de
-              vendedores, e a conversão volta para a Meta e o Google. Lançar o
-              valor pela primeira vez move o card para cá; corrigir um valor já
-              lançado não move.
+              É o que o sistema entende por <b>venda fechada</b>: card com valor
+              nesta coluna conta como venda nas Metas, nos relatórios e na
+              comissão, e a conversão volta para a Meta e o Google. Lançar o
+              valor com "Venda fechada" move o card para cá (a menos que ele já
+              esteja em outra coluna de fechamento).
+              <br />
+              <b>Mais de uma coluna de fechamento?</b> No menu da coluna, abra{" "}
+              <b>Editar coluna</b> e escolha em "Esta coluna significa" a opção{" "}
+              <b>Fechamento</b>. Todas as marcadas contam como venda.
             </p>
             <FormControl variant="outlined" margin="dense" fullWidth>
               <InputLabel id="closed-column-label">
-                Coluna de fechamento
+                Coluna principal de fechamento
               </InputLabel>
               <Select
                 labelId="closed-column-label"
-                label="Coluna de fechamento"
+                label="Coluna principal de fechamento"
                 value={closedTagId}
                 disabled={profile !== "admin"}
                 onChange={(e) => setClosedTagId(e.target.value)}
