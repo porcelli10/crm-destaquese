@@ -92,6 +92,19 @@ export const EH_EVENTO_DE_FALTA = (te: string): string =>
     ) OR (NOT EXISTS (SELECT 1 FROM "Tags" tgev2 WHERE tgev2."id" = ${TO_TAG_ID_SQL(te)})
           AND lower(btrim(${te}."payload"->>'toTagName')) ~ '${NOME_DE_FALTA_RE}'))`;
 /**
+ * "VAI SEM AGENDAR" (13/10/2026): coluna para onde o agente move quem disse que
+ * vai à loja sem marcar horário. Pelo NOME (criada igual em todos os quadros);
+ * coluna apagada cai no nome fotografado no evento.
+ */
+export const NOME_VAI_SEM_AGENDAR_RE = "vai sem agendar";
+export const EH_EVENTO_DE_VAI_SEM_AGENDAR = (te: string): string =>
+  `(EXISTS (
+      SELECT 1 FROM "Tags" tgev
+       WHERE tgev."id" = ${TO_TAG_ID_SQL(te)} AND lower(btrim(tgev."name")) ~ '${NOME_VAI_SEM_AGENDAR_RE}'
+    ) OR (NOT EXISTS (SELECT 1 FROM "Tags" tgev2 WHERE tgev2."id" = ${TO_TAG_ID_SQL(te)})
+          AND lower(btrim(${te}."payload"->>'toTagName')) ~ '${NOME_VAI_SEM_AGENDAR_RE}'))`;
+
+/**
  * "Não compareceu" NÃO é sinal de agendamento (revertido em 09/10/2026, no
  * mesmo dia): na IBTECH a equipe move para lá quem SUMIU — 49 dos 53 cards
  * vieram de "EM ATENDIMENTO" ou de coluna nenhuma, só 3 tinham agendamento.

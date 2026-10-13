@@ -100,10 +100,10 @@ describe("catálogo de modelos", () => {
     expect(modelo?.columns.map(c => c.name)).toEqual([
       "Suporte",
       "Agendado",
+      "Vai sem agendar",
       "Não compareceu",
       "Serviço finalizado",
-      "Fechado",
-      "Vai sem agendar"
+      "Fechado"
     ]);
   });
 });
@@ -122,10 +122,10 @@ describe("aplicar em quadro vazio", () => {
     expect(mock(Tag.create).mock.calls.map(c => c[0].name)).toEqual([
       "Suporte",
       "Agendado",
+      "Vai sem agendar",
       "Não compareceu",
       "Serviço finalizado",
-      "Fechado",
-      "Vai sem agendar"
+      "Fechado"
     ]);
   });
 
@@ -165,9 +165,9 @@ describe("aplicar em quadro que já tem colunas", () => {
     expect(resultado.puladas).toEqual(["Suporte", "Fechado"]);
     expect(resultado.criadas.map((t: any) => t.name)).toEqual([
       "Agendado",
+      "Vai sem agendar",
       "Não compareceu",
-      "Serviço finalizado",
-      "Vai sem agendar"
+      "Serviço finalizado"
     ]);
   });
 
@@ -415,9 +415,9 @@ describe("automações do modelo", () => {
     const porTemplate = (t: string) =>
       gravadas().find(g => JSON.parse(g.actions)[0].templateName === t);
 
-    expect(porTemplate("avaliacao_google").tagId).toBe(104); // Fechado
-    expect(porTemplate("pronto_retirada").tagId).toBe(103); // Serviço finalizado
-    expect(porTemplate("follow_nao_compareceu_1").tagId).toBe(102); // Não compareceu
+    expect(porTemplate("avaliacao_google").tagId).toBe(105); // Fechado
+    expect(porTemplate("pronto_retirada").tagId).toBe(104); // Serviço finalizado
+    expect(porTemplate("follow_nao_compareceu_1").tagId).toBe(103); // Não compareceu
     expect(idDa("Fechado")).toBeDefined();
   });
 
@@ -445,7 +445,7 @@ describe("automações do modelo", () => {
   it("coluna que já tem a automação do template é pulada — aplicar de novo não duplica", async () => {
     mock(Tag.findAll).mockResolvedValue([]);
     mock(KanbanAutomation.findAll).mockImplementation(async ({ where }: any) =>
-      where.tagId === 104
+      where.tagId === 105
         ? [{ id: 1, actions: JSON.stringify([{ type: "template", templateName: "avaliacao_google" }]) }]
         : []
     );

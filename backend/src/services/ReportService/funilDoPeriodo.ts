@@ -3,7 +3,7 @@ import {
   EH_COLUNA_DE_FECHAMENTO,
   RESULTADO_SQL
 } from "./fechamentoPorOrigem";
-import { taxaDeAgendamento, EH_EVENTO_DE_AGENDAMENTO, EH_EVENTO_DE_FALTA } from "./agendamento";
+import { taxaDeAgendamento, EH_EVENTO_DE_AGENDAMENTO, EH_EVENTO_DE_FALTA, EH_EVENTO_DE_VAI_SEM_AGENDAR } from "./agendamento";
 
 /**
  * O funil de COORTE do período (Fábio, 09/10/2026): dos atendimentos que
@@ -73,6 +73,13 @@ export const funilCte = (
                    AND (${EH_EVENTO_DE_AGENDAMENTO("re")})
                    AND re."createdAt" > ns."primeira")) AS "reagendou",
              (fl."ticketId" IS NOT NULL) AS "naColunaPerdida",
+             -- VAI SEM AGENDAR (13/10/2026): passou pela coluna em algum momento
+             -- (o agente move pra lá quem disse que vai à loja sem marcar).
+             EXISTS (
+                SELECT 1 FROM "TicketEvents" vs
+                 WHERE vs."ticketId" = f."id" AND vs."companyId" = ${Number(companyId)}
+                   AND vs."type" = 'column_changed'
+                   AND (${EH_EVENTO_DE_VAI_SEM_AGENDAR("vs")})) AS "vaiSemAgendar",
              (coalesce(e.celular, 0) = 0 AND coalesce(e.crm, 0) = 0 AND coalesce(e.ia, 0) > 0) AS "soIa"
         FROM ${base} f
         LEFT JOIN "TicketCloseReasons" cr ON cr."id" = f."closeReasonId"
@@ -127,7 +134,9 @@ export const funilSelect = (): string => `
          'noShow',       count(*) FILTER (WHERE a."noShow"),
          'noShowWon',    count(*) FILTER (WHERE a."noShow" AND ${FECHOU_SQL("a")}),
          'noShowRescheduled', count(*) FILTER (WHERE a."reagendou"),
-         'lost',         count(*) FILTER (WHERE a.motivo = 'perda')
+         'lost',         count(*) FILTER (WHERE a.motivo = 'perda'),
+         'walkIn',       count(*) FILTER (WHERE a."vaiSemAgendar" AND NOT a.agendou),
+         'walkInWon',    count(*) FILTER (WHERE a."vaiSemAgendar" AND NOT a.agendou AND ${FECHOU_SQL("a")})
        ) FROM funil a) AS "funnel"`;
 
 export interface FunilDoPeriodo {
@@ -157,6 +166,12 @@ export interface FunilDoPeriodo {
   lostRate: number | null;
   /** motivo Perda explícito */
   lost: number;
+  /** passaram por "Vai sem agendar" e NÃO agendaram (fora da taxa de agendamento) */
+  walkIn: number;
+  /** desses, quantos fecharam */
+  walkInWon: number;
+  /** walkIn ÷ arrived, em %, ou null */
+  walkInRate: number | null;
   /** scheduled ÷ arrived, em %, ou null sem chegada */
   scheduledRate: number | null;
   /** won ÷ arrived, em %, ou null */
@@ -186,6 +201,9 @@ export const resumirFunil = (raw: any): FunilDoPeriodo | null => {
     noShowRate: taxaDeAgendamento(n(raw.noShow), scheduled),
     lostRate: taxaDeAgendamento(n(raw.lost), arrived),
     lost: n(raw.lost),
+    walkIn: n(raw.walkIn),
+    walkInWon: n(raw.walkInWon),
+    walkInRate: taxaDeAgendamento(n(raw.walkIn), arrived),
     scheduledRate: taxaDeAgendamento(scheduled, arrived),
     wonRate: taxaDeAgendamento(won, arrived),
     wonOfScheduledRate: taxaDeAgendamento(wonScheduled, scheduled)

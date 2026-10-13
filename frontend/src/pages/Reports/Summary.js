@@ -126,6 +126,7 @@ export const CARTOES = [
   ["primeiraResposta", "Tempo até a 1ª resposta"],
   ["encerramento", "Tempo até o encerramento"],
   ["agendamento", "Taxa de agendamento"],
+  ["vaiSemAgendar", "Vai sem agendar"],
   ["fechamento", "Taxa de fechamento"],
   ["agendadosFecharam", "Agendados que fecharam"],
   ["noShow", "No-show"],
@@ -683,6 +684,17 @@ const Summary = ({ summary }) => {
         hint={dicaDeAgendamentoAtiva(data, total)}
         icon={<EventAvailableOutlinedIcon />}
       />
+      {/* Vai sem agendar (13/10): passou pela coluna "Vai sem agendar" e não
+          agendou — fica FORA da taxa de agendamento, ao lado dela. */}
+      {data.funnel && data.funnel.arrived && data.funnel.walkIn !== undefined ? (
+        <Card
+          md={3}
+          chave="vaiSemAgendar" label="Vai sem agendar"
+          value={formatarTaxa(data.funnel.walkInRate)}
+          hint={`${data.funnel.walkIn} de ${data.funnel.arrived} que chegaram disseram que vão à loja sem agendar${ppVsAnterior(data.funnelChange && data.funnelChange.walkInRate)} · ${data.funnel.walkInWon} ${data.funnel.walkInWon === 1 ? "fechou" : "fecharam"} · fora da taxa de agendamento`}
+          icon={<EventAvailableOutlinedIcon />}
+        />
+      ) : null}
       {/* Funil de coorte (09/10): número = fecharam ÷ chegaram no período.
           Backend antigo (sem `funnel`) cai na taxa de fechamento antiga. */}
       {data.funnel ? (

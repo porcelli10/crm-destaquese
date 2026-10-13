@@ -816,6 +816,7 @@ ${fechamentoSelect(Number(params.companyId))};
         wonOfScheduledRate: number | null;
         noShowRate: number | null;
         lostRate: number | null;
+        walkInRate: number | null;
       } | null,
       // Atendimentos por onde a equipe respondeu.
       answerChannel: resumirCanais(row?.answerChannel),
@@ -1026,7 +1027,8 @@ export const resumoDoRelatorio = async (params: TicketsReportRequest) => {
           wonRate: variacaoEmPontos(fa.wonRate, fp.wonRate),
           wonOfScheduledRate: variacaoEmPontos(fa.wonOfScheduledRate, fp.wonOfScheduledRate),
           noShowRate: variacaoEmPontos(fa.noShowRate, fp.noShowRate),
-          lostRate: variacaoEmPontos(fa.lostRate, fp.lostRate)
+          lostRate: variacaoEmPontos(fa.lostRate, fp.lostRate),
+          walkInRate: variacaoEmPontos(fa.walkInRate, fp.walkInRate)
         }
       : null;
 
