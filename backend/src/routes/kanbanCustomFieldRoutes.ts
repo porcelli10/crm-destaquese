@@ -63,6 +63,7 @@ kanbanCustomFieldRoutes.get(
 kanbanCustomFieldRoutes.post("/api/kanban/columns", tokenAuth, KanbanMoveController.createColumnViaApi);
 kanbanCustomFieldRoutes.post("/api/kanban/automations", tokenAuth, KanbanMoveController.createAutomationViaApi);
 kanbanCustomFieldRoutes.post("/api/kanban/templates", tokenAuth, KanbanMoveController.createTemplateViaApi);
+kanbanCustomFieldRoutes.post("/api/kanban/funnels", tokenAuth, KanbanMoveController.createMessageFunnelViaApi);
 
 // API externa: últimas mensagens do card com o `ack` (entrega do WhatsApp).
 kanbanCustomFieldRoutes.get(

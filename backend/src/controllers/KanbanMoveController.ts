@@ -7,7 +7,7 @@ import ListarColunasViaApiService from "../services/TicketServices/ListarColunas
 import DefinirPapelDaColunaViaApiService from "../services/TagServices/DefinirPapelDaColunaViaApiService";
 import ListarMensagensViaApiService from "../services/TicketServices/ListarMensagensViaApiService";
 import ListarFunilViaApiService from "../services/TicketServices/ListarFunilViaApiService";
-import { CriarColunaViaApi, CriarAutomacaoViaApi, CriarTemplateViaApi } from "../services/TicketServices/ConfigurarFunilViaApiService";
+import { CriarColunaViaApi, CriarAutomacaoViaApi, CriarTemplateViaApi, CriarFunilMensagensViaApi } from "../services/TicketServices/ConfigurarFunilViaApiService";
 
 /**
  * API externa (autenticada pelo token da CONEXÃO via tokenAuth): move um card
@@ -266,4 +266,16 @@ export const createTemplateViaApi = async (req: Request, res: Response): Promise
   const b = req.body || {};
   const t = await CriarTemplateViaApi({ whatsappId, name: b.name, category: b.category, language: b.language, header: b.header, body: b.body, footer: b.footer, buttons: b.buttons, bodyExamples: b.bodyExamples });
   return res.status(201).json({ message: "Template enviado para aprovação da Meta", template: t });
+};
+
+/** POST /api/kanban/funnels  body: { name, description?, stopOnReply?, steps:[{channel?, delayMinutes, body? | templateName?}] } */
+export const createMessageFunnelViaApi = async (req: Request, res: Response): Promise<Response> => {
+  const { whatsappId } = req.params as unknown as { whatsappId: number };
+  const b = req.body || {};
+  const r = await CriarFunilMensagensViaApi({ whatsappId, name: b.name, description: b.description, stopOnReply: b.stopOnReply, steps: b.steps });
+  return res.status(r.jaExistia ? 200 : 201).json({
+    message: r.jaExistia ? "Funil já existia" : "Funil criado",
+    jaExistia: r.jaExistia,
+    funnel: { id: r.funnel.id, name: r.funnel.name }
+  });
 };

@@ -8,6 +8,8 @@ jest.mock("../../../models/Whatsapp", () => ({ __esModule: true, default: { find
 jest.mock("../../../models/Pipeline", () => ({ __esModule: true, default: { findOne: jest.fn() } }));
 jest.mock("../../../models/Tag", () => ({ __esModule: true, default: { findOne: jest.fn(), findAll: jest.fn() } }));
 jest.mock("../../../models/KanbanAutomation", () => ({ __esModule: true, default: { create: jest.fn() } }));
+jest.mock("../../../models/MessageFunnel", () => ({ __esModule: true, default: { findOne: jest.fn() } }));
+jest.mock("../../MessageFunnelServices/SalvarFunilService", () => ({ __esModule: true, default: jest.fn() }));
 jest.mock("../../TagServices/CreateService", () => ({ __esModule: true, default: jest.fn() }));
 jest.mock("../../KanbanAutomationServices/ExecutarRetroativamenteService", () => ({ __esModule: true, default: jest.fn(async () => ({})) }));
 jest.mock("../../PipelineServices/ResolverPipelineService", () => ({ __esModule: true, pipelineDaConexao: jest.fn(async () => 7) }));
@@ -16,7 +18,9 @@ jest.mock("../../IaSolutionServices/iaSolutionApi", () => ({ __esModule: true, c
 jest.mock("../../../libs/socket", () => ({ __esModule: true, getIO: () => ({ to: () => ({ emit: jest.fn() }) }) }));
 jest.mock("../../../utils/logger", () => ({ logger: { info: jest.fn(), warn: jest.fn(), error: jest.fn() } }));
 
-import { CriarColunaViaApi, CriarAutomacaoViaApi, CriarTemplateViaApi, montarComponentes, nomeDeTemplate } from "../ConfigurarFunilViaApiService";
+import { CriarColunaViaApi, CriarAutomacaoViaApi, CriarTemplateViaApi, CriarFunilMensagensViaApi, montarComponentes, nomeDeTemplate } from "../ConfigurarFunilViaApiService";
+import MessageFunnel from "../../../models/MessageFunnel";
+import SalvarFunilService from "../../MessageFunnelServices/SalvarFunilService";
 import Whatsapp from "../../../models/Whatsapp";
 import Pipeline from "../../../models/Pipeline";
 import Tag from "../../../models/Tag";
@@ -114,5 +118,50 @@ describe("coluna", () => {
     m(Tag.findOne).mockResolvedValueOnce({ id: 50, name: "Impressão" });
     expect((await CriarColunaViaApi({ whatsappId: 3, name: "impressão" })).jaExistia).toBe(true);
     await expect(CriarColunaViaApi({ whatsappId: 3, name: "ab" })).rejects.toMatchObject({ statusCode: 400 });
+  });
+});
+
+describe("funil de mensagens", () => {
+  const passos = [
+    { delayMinutes: 60, body: "Ficou bom pra você?" },
+    { delayMinutes: 1440, templateName: "orcamento_followup_1" }
+  ];
+  beforeEach(() => {
+    m(MessageFunnel.findOne).mockReset();
+    m(SalvarFunilService).mockReset();
+  });
+
+  it("é idempotente por nome: funil existente não é regravado", async () => {
+    m(MessageFunnel.findOne).mockResolvedValue({ id: 9, name: "Follow-up de orçamento" });
+    const r = await CriarFunilMensagensViaApi({ whatsappId: 3, name: "Follow-up de orçamento", steps: passos });
+    expect(r.jaExistia).toBe(true);
+    expect(SalvarFunilService).not.toHaveBeenCalled();
+  });
+
+  it("recusa template que não está APROVADO no oficial", async () => {
+    m(MessageFunnel.findOne).mockResolvedValue(null);
+    m(listOfficialTemplates).mockResolvedValue([{ name: "orcamento_followup_1", status: "PENDING" }]);
+    await expect(CriarFunilMensagensViaApi({ whatsappId: 3, name: "Follow-up de orçamento", steps: passos })).rejects.toMatchObject({ message: expect.stringMatching(/não APROVADO/) });
+    expect(SalvarFunilService).not.toHaveBeenCalled();
+  });
+
+  it("cria com os passos e para quando o lead responde", async () => {
+    m(MessageFunnel.findOne).mockResolvedValue(null);
+    m(listOfficialTemplates).mockResolvedValue([{ name: "orcamento_followup_1", status: "APPROVED" }]);
+    m(SalvarFunilService).mockResolvedValue({ id: 11, name: "Follow-up de orçamento" });
+    const r = await CriarFunilMensagensViaApi({ whatsappId: 3, name: "Follow-up de orçamento", steps: passos });
+    expect(r.jaExistia).toBe(false);
+    const arg = m(SalvarFunilService).mock.calls[0][0];
+    expect(arg.companyId).toBe(21);
+    expect(arg.stopOnReply).toBe(true);
+    expect(arg.passos[1]).toMatchObject({ templateName: "orcamento_followup_1", templateLanguage: "pt_BR", channel: "whatsapp" });
+  });
+
+  it("a automação resolve a ação funnel por nome dentro da empresa", async () => {
+    m(Tag.findOne).mockResolvedValue({ id: 5, name: "Orçamento enviado" });
+    m(MessageFunnel.findOne).mockResolvedValue({ id: 11 });
+    m(KanbanAutomation.create).mockResolvedValue({ id: 1, name: "x", active: true });
+    const r = await CriarAutomacaoViaApi({ whatsappId: 3, name: "orcamento_enviado", column: "Orçamento enviado", triggers: [{ type: "on_enter" }], actions: [{ type: "agent_resume" }, { type: "funnel", funnelName: "Follow-up de orçamento" }] });
+    expect(r.actions[1]).toEqual({ type: "funnel", funnelId: 11 });
   });
 });

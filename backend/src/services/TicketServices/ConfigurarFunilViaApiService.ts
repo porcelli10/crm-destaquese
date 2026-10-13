@@ -4,6 +4,8 @@ import Whatsapp from "../../models/Whatsapp";
 import Pipeline from "../../models/Pipeline";
 import Tag from "../../models/Tag";
 import KanbanAutomation from "../../models/KanbanAutomation";
+import MessageFunnel from "../../models/MessageFunnel";
+import SalvarFunilService from "../MessageFunnelServices/SalvarFunilService";
 import CreateService from "../TagServices/CreateService";
 import ExecutarRetroativamenteService from "../KanbanAutomationServices/ExecutarRetroativamenteService";
 import { pipelineDaConexao } from "../PipelineServices/ResolverPipelineService";
@@ -80,7 +82,7 @@ export async function CriarColunaViaApi({ whatsappId, name, color, holdsAgent, p
 
 // ── 2. automação ──────────────────────────────────────────────────────────────
 const GATILHOS = new Set(["on_enter", "on_leave", "idle_column", "no_interaction", "recurring"]);
-const ACOES = new Set(["message", "template", "sms", "webhook", "add_tag", "remove_tag", "move_column", "assign_user", "delay", "create_activity", "notify", "agent_pause", "agent_resume", "close_ticket"]);
+const ACOES = new Set(["message", "template", "sms", "webhook", "add_tag", "remove_tag", "move_column", "assign_user", "delay", "create_activity", "notify", "agent_pause", "agent_resume", "close_ticket", "funnel"]);
 const DIAS_EN = new Set(["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]);
 
 export interface CriarAutomacaoRequest {
@@ -177,6 +179,15 @@ export async function CriarAutomacaoViaApi(r: CriarAutomacaoRequest) {
       actions.push({ type, seconds: Math.round(seconds) });
     } else if (type === "close_ticket") {
       actions.push({ type, ...(a.closeReasonId ? { closeReasonId: Number(a.closeReasonId) } : {}), ...(a.closeNote ? { closeNote: String(a.closeNote) } : {}) });
+    } else if (type === "funnel") {
+      // Funil de mensagens (Administração › Funis de mensagem), por nome OU id — sempre desta empresa.
+      const funilMsg = a.funnelId
+        ? await MessageFunnel.findOne({ where: { id: Number(a.funnelId), companyId } })
+        : a.funnelName
+          ? await MessageFunnel.findOne({ where: { companyId, name: { [Op.iLike]: String(a.funnelName).trim() } } })
+          : null;
+      if (!funilMsg) throw new AppError("funnel precisa de funnelName ou funnelId de um funil desta empresa", 400);
+      actions.push({ type, funnelId: funilMsg.id });
     } else if (type === "add_tag" || type === "remove_tag") {
       const t = await Tag.findOne({ where: { id: Number(a.tagId), companyId } });
       if (!t) throw new AppError(`${type} precisa de tagId desta empresa`, 400);
@@ -279,4 +290,62 @@ export async function CriarTemplateViaApi(r: CriarTemplateRequest) {
   }
   logger.info(`[kanban-api] conexão ${r.whatsappId} criou o template "${name}" (${category}) — status ${template?.status || "PENDING"}`);
   return { name, category, language, status: template?.status || "PENDING", id: template?.id || null, components };
+}
+
+// ── 4. funil de mensagens ─────────────────────────────────────────────────────
+export interface CriarFunilMensagensRequest {
+  whatsappId: number;
+  name: string;
+  description?: string;
+  /** para a sequência quando o lead responde (padrão: sim) */
+  stopOnReply?: boolean;
+  /** passos: { channel:"whatsapp", delayMinutes, body? | templateName? } */
+  steps: Array<{ channel?: string; delayMinutes: number | string; body?: string; templateName?: string; templateLanguage?: string }>;
+}
+
+/**
+ * Cria o funil de mensagens (a sequência que a ação "funnel" da automação dispara). IDEMPOTENTE por nome:
+ * funil já existente na empresa NÃO é regravado (devolve jaExistia) — quem quiser mudar os passos edita no painel.
+ * Template num passo só vale se estiver APROVADO na conexão oficial (passo com template reprovado/pendente falharia
+ * no envio, em silêncio, dias depois).
+ */
+export async function CriarFunilMensagensViaApi(r: CriarFunilMensagensRequest) {
+  const whatsapp = await empresaDaConexao(r.whatsappId);
+  const { companyId } = whatsapp;
+  const nome = String(r.name || "").trim();
+  if (nome.length < 3) throw new AppError("Nome do funil precisa ter pelo menos 3 caracteres", 400);
+  const existente = await MessageFunnel.findOne({ where: { companyId, name: { [Op.iLike]: nome } } });
+  if (existente) return { funnel: existente, jaExistia: true };
+
+  const steps = Array.isArray(r.steps) ? r.steps : [];
+  const temOficial = whatsapp.channel === "official";
+  const nomesDeTemplate = steps.map(s => String(s?.templateName || "").trim()).filter(Boolean);
+  if (temOficial && nomesDeTemplate.length) {
+    let aprovados: Set<string> | null = null;
+    try {
+      const lista = await listOfficialTemplates(whatsapp);
+      aprovados = new Set(lista.filter((t: any) => t.status === "APPROVED").map((t: any) => String(t.name)));
+    } catch (e) {
+      logger.warn(`[kanban-api] não consegui listar templates para validar o funil: ${e instanceof Error ? e.message : e}`);
+    }
+    const faltam = aprovados ? nomesDeTemplate.filter(n => !aprovados!.has(n)) : [];
+    if (faltam.length) throw new AppError(`Template(s) não APROVADO(s) nesta conexão: ${faltam.join(", ")}`, 400);
+  }
+
+  const funil = await SalvarFunilService({
+    companyId,
+    name: nome,
+    description: r.description ?? null,
+    active: true,
+    stopOnReply: r.stopOnReply !== false,
+    passos: steps.map(s => ({
+      channel: s?.channel || "whatsapp",
+      delayMinutes: s?.delayMinutes,
+      body: s?.body ?? null,
+      templateName: s?.templateName ?? null,
+      templateLanguage: s?.templateName ? s?.templateLanguage || "pt_BR" : null
+    }))
+  });
+  logger.info(`[kanban-api] conexão ${r.whatsappId} criou o funil de mensagens "${nome}" (${funil.id}) com ${steps.length} passo(s)`);
+  return { funnel: funil, jaExistia: false };
 }
