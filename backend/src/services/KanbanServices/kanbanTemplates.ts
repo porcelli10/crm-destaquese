@@ -64,7 +64,10 @@ const MODELOS: ModeloDeKanban[] = [
       { name: "Agendado", color: "#2563EB" },
       { name: "Não compareceu", color: "#DC2626" },
       { name: "Serviço finalizado", color: "#16A34A" },
-      { name: "Fechado", color: "#047857" }
+      { name: "Fechado", color: "#047857" },
+      // 13/10/2026: o agente move pra cá quem diz que vai à loja sem agendar
+      // (registrar_visita_sem_agendar). Criada nos 51 quadros ativos no mesmo dia.
+      { name: "Vai sem agendar", color: "#0EA5E9" }
     ],
     automations: [
       {

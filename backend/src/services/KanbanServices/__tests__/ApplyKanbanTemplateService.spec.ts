@@ -102,7 +102,8 @@ describe("catálogo de modelos", () => {
       "Agendado",
       "Não compareceu",
       "Serviço finalizado",
-      "Fechado"
+      "Fechado",
+      "Vai sem agendar"
     ]);
   });
 });
@@ -116,14 +117,15 @@ describe("aplicar em quadro vazio", () => {
       companyId: COMPANY
     });
 
-    expect(resultado.criadas).toHaveLength(5);
+    expect(resultado.criadas).toHaveLength(6);
     expect(resultado.puladas).toEqual([]);
     expect(mock(Tag.create).mock.calls.map(c => c[0].name)).toEqual([
       "Suporte",
       "Agendado",
       "Não compareceu",
       "Serviço finalizado",
-      "Fechado"
+      "Fechado",
+      "Vai sem agendar"
     ]);
   });
 
@@ -133,7 +135,7 @@ describe("aplicar em quadro vazio", () => {
     await ApplyKanbanTemplateService({ templateId: MODELO, companyId: COMPANY });
 
     const posicoes = mock(Tag.create).mock.calls.map(c => c[0].position);
-    expect(posicoes).toEqual([1, 2, 3, 4, 5]);
+    expect(posicoes).toEqual([1, 2, 3, 4, 5, 6]);
   });
 
   it("marca as colunas como kanban e da empresa certa", async () => {
@@ -164,7 +166,8 @@ describe("aplicar em quadro que já tem colunas", () => {
     expect(resultado.criadas.map((t: any) => t.name)).toEqual([
       "Agendado",
       "Não compareceu",
-      "Serviço finalizado"
+      "Serviço finalizado",
+      "Vai sem agendar"
     ]);
   });
 
@@ -190,7 +193,7 @@ describe("aplicar em quadro que já tem colunas", () => {
     const posicoes = mock(Tag.create).mock.calls.map(c => c[0].position);
     // maior posição existente é 7 → as novas começam em 8
     expect(posicoes[0]).toBe(8);
-    expect(posicoes).toEqual([8, 9, 10, 11, 12]);
+    expect(posicoes).toEqual([8, 9, 10, 11, 12, 13]);
   });
 
   it("ignora maiúscula e espaço ao comparar o nome", async () => {
@@ -205,7 +208,7 @@ describe("aplicar em quadro que já tem colunas", () => {
     });
 
     expect(resultado.puladas).toEqual(["Suporte", "Fechado"]);
-    expect(resultado.criadas).toHaveLength(3);
+    expect(resultado.criadas).toHaveLength(4);
   });
 
   it("acento CONTA: 'Nao compareceu' não é 'Não compareceu'", async () => {
@@ -239,7 +242,7 @@ describe("aplicar em quadro que já tem colunas", () => {
     });
 
     expect(segunda.criadas).toEqual([]);
-    expect(segunda.puladas).toHaveLength(5);
+    expect(segunda.puladas).toHaveLength(6);
     expect(Tag.create).not.toHaveBeenCalled();
   });
 
