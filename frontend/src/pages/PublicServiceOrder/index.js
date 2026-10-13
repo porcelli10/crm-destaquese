@@ -105,6 +105,8 @@ const useStyles = makeStyles((theme) => ({
     lineHeight: 1.6,
     color: theme.palette.tintaSuave,
     textAlign: "justify",
+    // O termo é editável na tela de O.S., e as quebras de linha são do autor.
+    whiteSpace: "pre-line",
   },
   rodape: {
     marginTop: theme.spacing(3),

@@ -49,6 +49,7 @@ import ServiceOrderModal from "../../components/ServiceOrderModal";
 import ServiceOrderSendResult from "../../components/ServiceOrderSendResult";
 import ServiceOrderNotificationsModal from "../../components/ServiceOrderNotificationsModal";
 import ServiceOrderLogoModal from "../../components/ServiceOrderLogoModal";
+import ServiceOrderTermsModal from "../../components/ServiceOrderTermsModal";
 import MaposIntegrationModal from "../../components/MaposIntegrationModal";
 
 import api from "../../services/api";
@@ -149,6 +150,7 @@ const ServiceOrders = () => {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [logoOpen, setLogoOpen] = useState(false);
+  const [termsOpen, setTermsOpen] = useState(false);
   const [inforosOpen, setInforosOpen] = useState(false);
   // Quando o envio não deu: a frase e o link público, num diálogo.
   const [resultadoDoEnvio, setResultadoDoEnvio] = useState(null);
@@ -319,6 +321,10 @@ const ServiceOrders = () => {
         onClose={() => setInforosOpen(false)}
       />
 
+      <ServiceOrderTermsModal
+        open={termsOpen}
+        onClose={() => setTermsOpen(false)}
+      />
       <ServiceOrderLogoModal
         open={logoOpen}
         onClose={() => setLogoOpen(false)}
@@ -405,6 +411,19 @@ const ServiceOrders = () => {
                 onClick={() => setLogoOpen(true)}
               >
                 Logo e cor
+              </Button>
+            </Tooltip>
+          )}
+          {/* O termo vale para a empresa toda; gravar exige admin. */}
+          {user.profile === "admin" && (
+            <Tooltip title="Texto dos termos de garantia impresso no PDF da O.S.">
+              <Button
+                variant="outlined"
+                color="primary"
+                startIcon={<DescriptionOutlinedIcon />}
+                onClick={() => setTermsOpen(true)}
+              >
+                Termos
               </Button>
             </Tooltip>
           )}

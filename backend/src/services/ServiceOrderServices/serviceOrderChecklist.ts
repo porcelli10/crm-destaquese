@@ -1,3 +1,4 @@
+import AppError from "../../errors/AppError";
 import Setting from "../../models/Setting";
 
 /**
@@ -85,4 +86,98 @@ export const termoDeGarantia = async (companyId: number): Promise<string> => {
   if (valor === "off") return "";
 
   return valor || TERMO_PADRAO;
+};
+
+/**
+ * Teto do termo. O PDF quebra página sozinho, mas um termo de várias páginas
+ * deixa de ser lido; 5.000 caracteres cabem com folga em qualquer termo de
+ * garantia de assistência técnica.
+ */
+export const LIMITE_DO_TERMO = 5000;
+
+export interface TermoParaTela {
+  /** O texto que vale hoje (o próprio ou o padrão). */
+  texto: string;
+  /** `true` quando a empresa nunca escreveu o dela: vale o padrão. */
+  usandoPadrao: boolean;
+  /** `true` quando a empresa tirou o termo do PDF ("off"). */
+  desligado: boolean;
+  padrao: string;
+}
+
+/**
+ * O termo como a tela de configuração precisa vê-lo. Desligado continua
+ * devolvendo o padrão no `texto`, para quem religar ter de onde partir.
+ */
+export const termoParaTela = async (
+  companyId: number
+): Promise<TermoParaTela> => {
+  const setting = await Setting.findOne({
+    where: { companyId, key: CHAVE_TERMO_GARANTIA }
+  });
+  const valor = (setting?.value || "").trim();
+
+  if (valor === "off") {
+    return { texto: TERMO_PADRAO, usandoPadrao: true, desligado: true, padrao: TERMO_PADRAO };
+  }
+  return {
+    texto: valor || TERMO_PADRAO,
+    usandoPadrao: !valor,
+    desligado: false,
+    padrao: TERMO_PADRAO
+  };
+};
+
+/**
+ * Grava o termo da empresa.
+ *
+ * - `imprimir: false` → "off": o PDF e a página pública saem sem termo.
+ * - texto vazio, ou igual ao padrão → apaga a linha e volta a valer o padrão.
+ *   Gravar uma cópia do padrão o congelaria: uma revisão futura do texto
+ *   padrão não alcançaria quem nunca escreveu o próprio.
+ * - texto acima do teto é recusado, não cortado: cortar um termo jurídico no
+ *   meio de uma frase muda o que ele diz.
+ */
+export const salvarTermoDeGarantia = async (
+  companyId: number,
+  { texto, imprimir }: { texto?: unknown; imprimir?: unknown }
+): Promise<TermoParaTela> => {
+  const setting = await Setting.findOne({
+    where: { companyId, key: CHAVE_TERMO_GARANTIA }
+  });
+
+  const gravar = async (value: string | null): Promise<void> => {
+    if (value === null) {
+      if (setting) await setting.destroy();
+      return;
+    }
+    if (setting) await setting.update({ value });
+    else await Setting.create({ companyId, key: CHAVE_TERMO_GARANTIA, value } as any);
+  };
+
+  if (imprimir === false) {
+    await gravar("off");
+    return termoParaTela(companyId);
+  }
+
+  const limpo = String(texto ?? "")
+    .replace(/\r\n/g, "\n")
+    .trim();
+
+  if (limpo.length > LIMITE_DO_TERMO) {
+    // Erro de validação com a frase pronta, como a cor inválida.
+    throw new AppError(
+      `O termo pode ter no máximo ${LIMITE_DO_TERMO} caracteres (tem ${limpo.length}).`,
+      400
+    );
+  }
+
+  // "off" digitado como texto desligaria o termo por acidente.
+  if (!limpo || limpo === TERMO_PADRAO || limpo.toLowerCase() === "off") {
+    await gravar(null);
+  } else {
+    await gravar(limpo);
+  }
+
+  return termoParaTela(companyId);
 };

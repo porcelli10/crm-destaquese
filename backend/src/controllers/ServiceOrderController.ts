@@ -37,6 +37,10 @@ import {
   SaveServiceOrderColorService
 } from "../services/ServiceOrderServices/ServiceOrderLogoService";
 import { COR_PADRAO_DA_OS } from "../helpers/corDaOs";
+import {
+  termoParaTela,
+  salvarTermoDeGarantia
+} from "../services/ServiceOrderServices/serviceOrderChecklist";
 
 type IndexQuery = {
   searchParam?: string;
@@ -460,4 +464,26 @@ export const uploadPhoto = async (
   }
 
   return res.status(200).json({ fileName: file.filename });
+};
+
+// Termo de garantia impresso no PDF e na página pública da O.S. Ler é de todos
+// (a tela mostra); gravar é de admin — vale para a empresa toda, mesma régua
+// da logo, da cor e dos Avisos.
+export const terms = async (req: Request, res: Response): Promise<Response> => {
+  const { companyId } = req.user;
+  return res.status(200).json(await termoParaTela(companyId));
+};
+
+export const saveTerms = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  const { companyId, profile } = req.user;
+  if (profile !== "admin") {
+    throw new AppError("ERR_NO_PERMISSION", 403);
+  }
+  const { texto, imprimir } = req.body || {};
+  return res
+    .status(200)
+    .json(await salvarTermoDeGarantia(companyId, { texto, imprimir }));
 };

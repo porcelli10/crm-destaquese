@@ -70,6 +70,20 @@ serviceOrderRoutes.post(
   ServiceOrderController.uploadLogo
 );
 
+// O termo de garantia do PDF — antes de "/service-orders/:id", senão "terms"
+// vira um id.
+serviceOrderRoutes.get(
+  "/service-orders/terms",
+  isAuth,
+  ServiceOrderController.terms
+);
+
+serviceOrderRoutes.put(
+  "/service-orders/terms",
+  isAuth,
+  ServiceOrderController.saveTerms
+);
+
 // A cor da marca no PDF — antes de "/service-orders/:id", pelo mesmo motivo.
 serviceOrderRoutes.get(
   "/service-orders/color",
