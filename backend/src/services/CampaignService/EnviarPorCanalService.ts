@@ -14,6 +14,7 @@ import {
 import CampaignChannel from "../../models/CampaignChannel";
 import { obterMidiaDoCabecalho } from "./MidiaDoCabecalhoService";
 import { motivoDaFalhaNoEnvio } from "../../helpers/motivoDaFalhaNoEnvio";
+import { AUTOR_SISTEMA } from "../../helpers/autorDaMensagem";
 import { logger } from "../../utils/logger";
 
 export interface ResultadoDoCanal {
@@ -157,7 +158,8 @@ export const enviarWhatsappDaCampanha = async ({
       ticket,
       templateName,
       languageCode: templateLanguage || "pt_BR",
-      components: montarComponentes({ cabecalho, manualVariables: variaveis })
+      components: montarComponentes({ cabecalho, manualVariables: variaveis }),
+      autor: AUTOR_SISTEMA
     });
 
     return { ok: true };

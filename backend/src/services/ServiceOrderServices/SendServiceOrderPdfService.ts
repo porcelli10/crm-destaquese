@@ -353,7 +353,8 @@ const SendServiceOrderPdfService = async ({
       components: montarComponentes({
         documento: { mediaId, filename: fileName },
         manualVariables: variaveis
-      })
+      }),
+      autor: AUTOR_SISTEMA
     });
   } catch (err: any) {
     /*

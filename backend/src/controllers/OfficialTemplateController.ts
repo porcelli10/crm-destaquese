@@ -26,6 +26,7 @@ import {
   renderizarCorpo
 } from "../helpers/variaveisDeTemplate";
 import numeroDeDestino from "../helpers/numeroDeDestinoDoTemplate";
+import { AUTOR_IA, autorUsuario } from "../helpers/autorDaMensagem";
 import { logger } from "../utils/logger";
 import TemplateMedia from "../models/TemplateMedia";
 import uploadDeAmostraDoTemplate from "../services/WABAServices/uploadDeAmostraDoTemplate";
@@ -369,7 +370,8 @@ export const send = async (req: Request, res: Response): Promise<Response> => {
     languageCode,
     // O formato bruto vence, para não quebrar quem já mandava `components`.
     components: components || montarComponentesDoCorpo(manualVariables),
-    previewBody: previewBody || renderizarCorpo(processedText, manualVariables)
+    previewBody: previewBody || renderizarCorpo(processedText, manualVariables),
+    autor: autorUsuario(Number(req.user.id) || null)
   });
 
   return res.json({ message: "Template enviado" });
@@ -443,7 +445,9 @@ export const sendExternal = async (
     languageCode: languageCode || "pt_BR",
     // `components` bruto vence; senão montamos a partir de manualVariables.
     components: components || montarComponentesDoCorpo(manualVariables),
-    previewBody: renderizarCorpo(processedText, manualVariables)
+    previewBody: renderizarCorpo(processedText, manualVariables),
+    // Quem tem o token da conexão é o agente de IA (follow-up fora da janela).
+    autor: AUTOR_IA
   });
 
   return res.json({ message: "Template enviado", ticketId: ticket.id });
@@ -546,7 +550,8 @@ export const sendTo = async (req: Request, res: Response): Promise<Response> => 
     templateName,
     languageCode,
     components: components || montarComponentesDoCorpo(manualVariables),
-    previewBody: previewBody || renderizarCorpo(processedText, manualVariables)
+    previewBody: previewBody || renderizarCorpo(processedText, manualVariables),
+    autor: autorUsuario(Number(actionUserId) || null)
   });
 
   await AssumirTicketAoEnviarTemplateService(ticket, actionUserId, companyId);

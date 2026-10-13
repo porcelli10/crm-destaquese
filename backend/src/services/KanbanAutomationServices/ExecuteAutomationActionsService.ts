@@ -104,7 +104,8 @@ const ExecuteAutomationActionsService = async (
               templateName: a.templateName,
               languageCode: a.languageCode || "pt_BR",
               components: a.components,
-              previewBody: a.previewBody
+              previewBody: a.previewBody,
+              autor: AUTOR_SISTEMA
             };
             await EnviarTemplatePeloCanal(params);
           }

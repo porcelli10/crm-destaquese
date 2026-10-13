@@ -1,6 +1,7 @@
 import SendTemplateMessageIaSolution from "../IaSolutionServices/SendTemplateMessageIaSolution";
 import SendTemplateMessageOfficial from "../WABAServices/SendTemplateMessageOfficial";
 import TemplateMedia from "../../models/TemplateMedia";
+import { AutorDaMensagem } from "../../helpers/autorDaMensagem";
 import {
   comCabecalhoDeMidia,
   jaTemCabecalho,
@@ -22,6 +23,12 @@ export interface EnvioDeTemplate {
   languageCode: string;
   components?: any[];
   previewBody?: string;
+  /**
+   * Quem está mandando. Automação, campanha, cobrança, funil e O.S. passam
+   * `AUTOR_SISTEMA`: sem isso o agente de IA recebe o template como `fromMe`
+   * sem origem e se pausa achando que um atendente assumiu.
+   */
+  autor?: AutorDaMensagem;
 }
 
 /**

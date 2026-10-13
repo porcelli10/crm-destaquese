@@ -340,7 +340,8 @@ const enviarPasso = async (
     await EnviarTemplatePeloCanal({
       ticket,
       templateName: passo.templateName,
-      languageCode: passo.templateLanguage || "pt_BR"
+      languageCode: passo.templateLanguage || "pt_BR",
+      autor: AUTOR_SISTEMA
     });
 
     logger.info(

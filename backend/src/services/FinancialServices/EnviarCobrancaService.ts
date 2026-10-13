@@ -331,7 +331,8 @@ const cobrarPorWhatsapp = async (
           montarComponentesDoCorpo(template.manualVariables),
         previewBody:
           template.previewBody ||
-          renderizarCorpo(template.processedText, template.manualVariables)
+          renderizarCorpo(template.processedText, template.manualVariables),
+        autor: AUTOR_SISTEMA
       });
     } else {
       /*

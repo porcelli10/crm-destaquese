@@ -3,6 +3,7 @@ import AppError from "../../errors/AppError";
 import Ticket from "../../models/Ticket";
 import Whatsapp from "../../models/Whatsapp";
 import CreateMessageService from "../MessageServices/CreateMessageService";
+import { AutorDaMensagem, camposDoAutor } from "../../helpers/autorDaMensagem";
 import BuscarCorpoDoTemplateService from "../TemplateServices/BuscarCorpoDoTemplateService";
 import { motivoDaFalhaNoEnvio } from "../../helpers/motivoDaFalhaNoEnvio";
 import { sendIaSolutionTemplate } from "./iaSolutionApi";
@@ -16,6 +17,8 @@ interface Request {
   components?: any[];
   /** texto já renderizado do template, para exibir no histórico do CRM */
   previewBody?: string;
+  /** quem está mandando — ver EnviarTemplatePeloCanal */
+  autor?: AutorDaMensagem;
 }
 
 /**
@@ -28,7 +31,8 @@ const SendTemplateMessageIaSolution = async ({
   templateName,
   languageCode,
   components,
-  previewBody
+  previewBody,
+  autor
 }: Request): Promise<void> => {
   // Busca a conexão completa (o ticket.whatsapp do ShowTicketService não traz
   // o token por segurança).
@@ -65,6 +69,7 @@ const SendTemplateMessageIaSolution = async ({
         ticketId: ticket.id,
         body: displayBody,
         fromMe: true,
+        ...camposDoAutor(autor),
         read: true,
         mediaType: "conversation",
         ack: 1

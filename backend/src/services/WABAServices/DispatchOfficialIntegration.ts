@@ -13,6 +13,15 @@ interface DispatchMessage {
   fromMe: boolean;
   mediaType?: string;
   mediaUrl?: string;
+  /**
+   * Quem mandou (`helpers/autorDaMensagem`): "user" | "phone" | "ai" | "system".
+   * Vai ao agente porque o `fromMe` sozinho não separa o atendente da automação
+   * do Kanban — e o agente se pausava achando que um humano tinha assumido
+   * (Infolan 03/10/2026: template "Não compareceu", o lead respondeu e ficou
+   * 3 h sem resposta; 81 leads em 14 dias, 9 empresas).
+   */
+  origin?: string | null;
+  userId?: number | null;
 }
 
 interface DispatchParams {
@@ -113,6 +122,7 @@ const DispatchOfficialIntegration = async ({
       ticketId: ticket?.id,
       fromMe: message.fromMe,
       source,
+      ...(message.origin ? { origin: message.origin } : {}),
       type:
         message.mediaType && message.mediaType !== "conversation"
           ? message.mediaType

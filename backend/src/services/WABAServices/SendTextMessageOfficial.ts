@@ -93,7 +93,13 @@ const SendTextMessageOfficial = async ({
     await DispatchOfficialIntegration({
       whatsapp,
       ticket,
-      message: { id: wamid, body: formattedBody, fromMe: true, mediaType: "conversation" }
+      message: {
+        id: wamid,
+        body: formattedBody,
+        fromMe: true,
+        ...camposDoAutor(autor),
+        mediaType: "conversation"
+      }
     });
   } catch (err: any) {
     Sentry.captureException(err);
