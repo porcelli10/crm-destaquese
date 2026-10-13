@@ -211,6 +211,7 @@ const TicketActionButtonsCustom = ({ ticket, onBuscar, buscaAberta }) => {
 				loading={loading}
 				onClose={() => setCloseModalOpen(false)}
 				onConfirm={handleConfirmClose}
+				ticketId={ticket.id}
 			/>
 			{seletorDeAtendente}
 			{ticket.status === "pending" && !ticket.isGroup && (

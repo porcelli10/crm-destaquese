@@ -359,6 +359,7 @@ const KanbanChatDrawer = ({ open, ticketId, onClose, onTicketChanged }) => {
         loading={fechando}
         onClose={() => setFecharAberto(false)}
         onConfirm={finalizar}
+        ticketId={ticket?.id}
       />
     </Dialog>
   );

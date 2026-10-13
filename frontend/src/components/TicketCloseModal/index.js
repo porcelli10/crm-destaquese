@@ -55,7 +55,7 @@ const useStyles = makeStyles((theme) => ({
  * Enquanto a resposta não chega, `perguntar` é `null` e **nada é desenhado** —
  * um diálogo piscando antes de sumir leria como defeito.
  */
-const TicketCloseModal = ({ open, onClose, onConfirm, loading }) => {
+const TicketCloseModal = ({ open, onClose, onConfirm, loading, ticketId }) => {
   const classes = useStyles();
 
   const [reasons, setReasons] = useState([]);
@@ -64,6 +64,11 @@ const TicketCloseModal = ({ open, onClose, onConfirm, loading }) => {
   const [naoCarregou, setNaoCarregou] = useState(false);
   const [reasonId, setReasonId] = useState("");
   const [note, setNote] = useState("");
+  // Card ainda na raia "Em aberto" com a trava ligada: `{ raia, colunas }`.
+  // Enquanto existir, não se finaliza — primeiro o card vai para uma coluna.
+  const [raia, setRaia] = useState(null);
+  const [colunaId, setColunaId] = useState("");
+  const [movendo, setMovendo] = useState(false);
 
   // O fechamento direto dispara de dentro de um efeito; sem esta trava, um
   // render a mais mandaria o mesmo PUT duas vezes.
@@ -90,12 +95,17 @@ const TicketCloseModal = ({ open, onClose, onConfirm, loading }) => {
     setReasonId("");
     setNote("");
     setNaoCarregou(false);
+    setRaia(null);
+    setColunaId("");
 
     let vivo = true;
     const carregar = async () => {
       try {
-        const { data } = await api.get("/ticket-close-reasons");
+        const { data } = await api.get("/ticket-close-reasons", {
+          params: ticketId ? { ticketId } : {},
+        });
         if (!vivo) return;
+        setRaia(data.raia || null);
         setReasons(data.reasons || []);
         setPerguntar(!!data.required);
       } catch (err) {
@@ -116,10 +126,11 @@ const TicketCloseModal = ({ open, onClose, onConfirm, loading }) => {
     return () => {
       vivo = false;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
   useEffect(() => {
-    if (!open || perguntar !== false || jaFinalizou.current) return;
+    if (!open || perguntar !== false || raia || jaFinalizou.current) return;
 
     jaFinalizou.current = true;
     // `onClose` nos dois desfechos: sem diálogo na tela, deixar `open` em
@@ -133,12 +144,82 @@ const TicketCloseModal = ({ open, onClose, onConfirm, loading }) => {
     // `onConfirm`/`onClose` são recriados a cada render de quem chama; incluí-los
     // faria o efeito rodar de novo, e a trava do ref é o que segura isso.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, perguntar]);
+  }, [open, perguntar, raia]);
+
+  // Move o card pelo MESMO caminho do arrastar no Kanban (linha do tempo,
+  // automações da coluna). Depois disso a trava some e o fluxo segue: pergunta
+  // o motivo, se houver, ou finaliza direto.
+  const moverCard = async () => {
+    if (!colunaId || !ticketId) return;
+    setMovendo(true);
+    try {
+      await api.put(`/kanban/tickets/${ticketId}/column`, { tagId: colunaId });
+      if (montado.current) setRaia(null);
+    } catch (err) {
+      toastError(err);
+    } finally {
+      if (montado.current) setMovendo(false);
+    }
+  };
 
   // Enquanto a resposta não chega (`null`), e quando não há o que perguntar
   // (`false`), não existe diálogo.
-  const aberto = open && perguntar === true;
+  const aberto = open && perguntar === true && !raia;
+  const abertoRaia = open && perguntar !== null && !!raia;
   const faltaEscolher = !naoCarregou && !reasonId;
+
+  if (abertoRaia) {
+    return (
+      <Dialog
+        open
+        onClose={onClose}
+        maxWidth="xs"
+        fullWidth
+        aria-labelledby="atualizar-etapa"
+      >
+        <DialogTitle id="atualizar-etapa">Atualize a etapa no Kanban</DialogTitle>
+        <DialogContent dividers>
+          <Typography variant="body2">
+            O card deste atendimento ainda está na coluna{" "}
+            <strong>{raia.raia}</strong>. Antes de finalizar, mova-o para a
+            etapa em que ele terminou.
+          </Typography>
+          <TextField
+            select
+            fullWidth
+            size="small"
+            variant="outlined"
+            label="Mover para a coluna"
+            className={classes.campo}
+            value={colunaId}
+            onChange={(e) => setColunaId(e.target.value)}
+            InputLabelProps={{ shrink: true }}
+            style={{ marginTop: 16 }}
+          >
+            {(raia.colunas || []).map((coluna) => (
+              <MenuItem key={coluna.id} value={coluna.id}>
+                {coluna.name}
+              </MenuItem>
+            ))}
+          </TextField>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={onClose} color="default" disabled={movendo}>
+            Cancelar
+          </Button>
+          <ButtonWithSpinner
+            loading={movendo}
+            variant="contained"
+            color="primary"
+            onClick={moverCard}
+            disabled={!colunaId}
+          >
+            Mover e continuar
+          </ButtonWithSpinner>
+        </DialogActions>
+      </Dialog>
+    );
+  }
 
   return (
     <Dialog

@@ -161,6 +161,9 @@ export default function Options(props) {
    * aceite para nada.
    */
   const [escolherAtendente, setEscolherAtendente] = useState("disabled");
+  // Finalizar com o card na raia "Em aberto" do Kanban. Nasce desligado.
+  const [travaRaia, setTravaRaia] = useState("disabled");
+  const [loadingTravaRaia, setLoadingTravaRaia] = useState(false);
   const [loadingEscolherAtendente, setLoadingEscolherAtendente] =
     useState(false);
 
@@ -208,6 +211,11 @@ export default function Options(props) {
       if (escolher) {
         setEscolherAtendente(escolher.value);
       }
+
+      const travaDaRaia = settings.find(
+        (s) => s.key === "bloquearFinalizarEmAberto"
+      );
+      if (travaDaRaia) setTravaRaia(travaDaRaia.value);
 
       const assinar = settings.find((s) => s.key === "assinarMensagensDoAgente");
       if (assinar) setAssinarAgente(assinar.value);
@@ -307,6 +315,14 @@ export default function Options(props) {
     });
     toast.success(i18n.t("settings.options.toasts.success"));
     setLoadingAssignmentAlert(false);
+  }
+
+  async function handleChangeTravaRaia(value) {
+    setTravaRaia(value);
+    setLoadingTravaRaia(true);
+    await update({ key: "bloquearFinalizarEmAberto", value });
+    toast.success(i18n.t("settings.options.toasts.success"));
+    setLoadingTravaRaia(false);
   }
 
   async function handleChangeEscolherAtendente(value) {
@@ -690,6 +706,28 @@ export default function Options(props) {
               {loadingEscolherAtendente
                 ? i18n.t("settings.options.updating")
                 : "Para a loja com um computador só. Ao clicar em Aceitar, abre a lista de usuários para escolher quem vai atender; o atendimento fica no nome dessa pessoa e as respostas daquela conversa saem assinadas por ela. Ligado, a aba Equipe passa a mostrar os atendimentos de todos — o computador do balcão responde por qualquer pessoa."}
+            </FormHelperText>
+          </FormControl>
+        </Grid>
+
+        <Grid xs={12} sm={6} md={4} item>
+          <FormControl className={classes.selectContainer}>
+            <FormControlLabel
+                control={
+                  <Switch
+                    color="primary"
+                    checked={travaRaia === "enabled"}
+                    onChange={(e) =>
+                      handleChangeTravaRaia(e.target.checked ? "enabled" : "disabled")
+                    }
+                  />
+                }
+                label="Não finalizar com o card em Em aberto"
+              />
+            <FormHelperText>
+              {loadingTravaRaia
+                ? i18n.t("settings.options.updating")
+                : "A coluna Em aberto do Kanban conta como uma etapa. Ligado, quem tenta finalizar um atendimento cujo card ainda está nela vê um aviso pedindo para mover o card para outra coluna antes — e pode mover ali mesmo. O fechamento automático e as automações não são afetados."}
             </FormHelperText>
           </FormControl>
         </Grid>

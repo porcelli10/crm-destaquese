@@ -33,6 +33,7 @@ import AcaoEmLoteNoKanbanService, {
 } from "../services/TicketServices/AcaoEmLoteNoKanbanService";
 import { salaDeFila } from "../libs/salasDeSocket";
 import ValidarDestinoDoTicketService from "../services/TicketServices/ValidarDestinoDoTicketService";
+import TravaDaRaiaAoFinalizarService from "../services/TicketServices/TravaDaRaiaAoFinalizarService";
 import { resolverPeriodo } from "../helpers/periodoDoRelatorio";
 
 type IndexQuery = {
@@ -799,6 +800,18 @@ export const update = async (
     queueId: ticketData.queueId,
     userId: ticketData.userId
   });
+
+  /*
+   * Finalizar com o card na raia "Em aberto" (sem coluna no Kanban) é recusado
+   * quando a empresa liga `bloquearFinalizarEmAberto`. Aqui e não no
+   * `UpdateTicketService`: a trava é para quem aperta o botão — o fechamento
+   * automático, a automação e os scripts não passam por este controller. A
+   * tela já pergunta antes; isto é o guarda para aba com bundle antigo.
+   */
+  if (ticketData.status === "closed") {
+    const trava = await TravaDaRaiaAoFinalizarService({ companyId, ticketId });
+    if (trava) throw new AppError("ERR_TICKET_IN_OPEN_LANE", 400);
+  }
 
   const { ticket } = await UpdateTicketService({
     ticketData,

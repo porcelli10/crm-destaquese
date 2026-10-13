@@ -446,6 +446,7 @@ const useStyles = makeStyles((theme) => ({
         loading={loading}
         onClose={() => setCloseModalOpen(false)}
         onConfirm={handleConfirmClose}
+        ticketId={ticket.id}
       />
       <ListItem
         dense

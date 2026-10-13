@@ -6,6 +6,7 @@ import CreateTicketCloseReasonService from "../services/TicketCloseReasonService
 import UpdateTicketCloseReasonService from "../services/TicketCloseReasonServices/UpdateTicketCloseReasonService";
 import DeleteTicketCloseReasonService from "../services/TicketCloseReasonServices/DeleteTicketCloseReasonService";
 import SeedTicketCloseReasonsService from "../services/TicketCloseReasonServices/SeedTicketCloseReasonsService";
+import TravaDaRaiaAoFinalizarService from "../services/TicketServices/TravaDaRaiaAoFinalizarService";
 
 /**
  * Cadastrar motivo é configuração da empresa, então só admin escreve. LER é de
@@ -31,7 +32,17 @@ export const index = async (req: Request, res: Response): Promise<Response> => {
     incluirInativos
   });
 
-  return res.status(200).json(lista);
+  // O modal de finalizar manda o `ticketId`: a mesma ida responde se o card
+  // ainda está na raia "Em aberto" e precisa ir para uma coluna antes.
+  const { ticketId } = req.query;
+  const raia = ticketId
+    ? await TravaDaRaiaAoFinalizarService({
+        companyId,
+        ticketId: String(ticketId)
+      })
+    : null;
+
+  return res.status(200).json({ ...lista, raia });
 };
 
 export const store = async (req: Request, res: Response): Promise<Response> => {

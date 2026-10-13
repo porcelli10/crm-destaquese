@@ -1669,6 +1669,8 @@ const messages = {
         ERR_NO_MESSAGE_FOUND: "Mensagem não encontrada nesta conversa.",
         ERR_VISITA_SOMENTE_LEITURA:
             "Você está visitando outra empresa em modo leitura. Volte para a sua para fazer alterações.",
+        ERR_TICKET_IN_OPEN_LANE:
+            "Atualize a etapa do card no Kanban antes de finalizar: ele ainda está na coluna Em aberto.",
         ERR_CLOSE_REASON_REQUIRED:
             "Escolha o motivo para finalizar o atendimento.",
         ERR_CLOSE_REASON_NOT_FOUND: "Motivo de finalização não encontrado.",
