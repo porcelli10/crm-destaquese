@@ -3,10 +3,15 @@ import Tag from "../../models/Tag";
 import Pipeline from "../../models/Pipeline";
 import KanbanAutomation from "../../models/KanbanAutomation";
 import { garantirPipelinePadrao } from "../PipelineServices/ResolverPipelineService";
+import Whatsapp from "../../models/Whatsapp";
+import { logger } from "../../utils/logger";
+import { CriarTemplateViaApi } from "../TicketServices/ConfigurarFunilViaApiService";
+import { listOfficialTemplates } from "../WABAServices/whatsappOfficialApi";
 import {
   acharModelo,
   nomeComparavel,
-  ModeloDeKanban
+  ModeloDeKanban,
+  DadosDaLoja
 } from "./kanbanTemplates";
 
 interface Request {
@@ -14,6 +19,8 @@ interface Request {
   companyId: number;
   /** Em qual funil o modelo é aplicado. Ausente = o padrão da empresa. */
   pipelineId?: number | null;
+  /** Dados da loja para os templates que levam nome/endereço/link no texto. */
+  loja?: DadosDaLoja;
 }
 
 export interface ResultadoDaAplicacao {
@@ -22,6 +29,12 @@ export interface ResultadoDaAplicacao {
   puladas: string[];
   automacoesCriadas: string[];
   automacoesPuladas: string[];
+  /** Templates da Meta enviados para aprovação agora. */
+  templatesCriados: string[];
+  /** Já existiam na WABA. */
+  templatesPulados: string[];
+  /** Não enviados, com o motivo (sem conexão oficial, falta dado da loja, Meta recusou…). */
+  templatesPendentes: { name: string; motivo: string }[];
 }
 
 /** Mesmos valores das automações que as empresas montavam à mão (30 s entre envios). */
@@ -32,6 +45,111 @@ const AJUSTES_DA_AUTOMACAO = JSON.stringify({
   intervalUnit: "segundos",
   respectBusinessHours: false
 });
+
+const DADO_ROTULO: Record<string, string> = {
+  loja: "nome da loja",
+  endereco: "endereço da loja",
+  linkGoogle: "link de avaliação do Google"
+};
+
+/**
+ * Templates da Meta do modelo (13/10/2026): envia para aprovação os que a
+ * WABA da empresa ainda não tem. NUNCA derruba a aplicação do modelo — colunas
+ * e automações já foram gravadas; o que não deu para enviar volta em
+ * `templatesPendentes` com o motivo, e reaplicar o modelo tenta de novo só
+ * esses (o que já existe é pulado).
+ */
+async function enviarTemplatesDaMeta(
+  modelo: ModeloDeKanban,
+  companyId: number,
+  loja?: DadosDaLoja
+) {
+  const templatesCriados: string[] = [];
+  const templatesPulados: string[] = [];
+  const templatesPendentes: { name: string; motivo: string }[] = [];
+  const lista = modelo.metaTemplates || [];
+  if (!lista.length) {
+    return { templatesCriados, templatesPulados, templatesPendentes };
+  }
+
+  const conexoes = await Whatsapp.findAll({ where: { companyId } });
+  const conexao = conexoes.find(
+    c =>
+      (c.channel === "official" && (c as any).officialWabaId) ||
+      c.channel === "iasolution"
+  );
+  if (!conexao) {
+    lista.forEach(t =>
+      templatesPendentes.push({
+        name: t.name,
+        motivo: "a empresa não tem conexão oficial (API da Meta) conectada"
+      })
+    );
+    return { templatesCriados, templatesPulados, templatesPendentes };
+  }
+
+  // Quem a WABA já tem (qualquer status) não é enviado de novo.
+  let existentes: Set<string> | null = null;
+  if (conexao.channel === "official") {
+    try {
+      existentes = new Set(
+        (await listOfficialTemplates(conexao)).map((t: any) => String(t.name))
+      );
+    } catch (e) {
+      logger.warn(
+        `[kanban-modelo] não consegui listar os templates da WABA: ${
+          e instanceof Error ? e.message : e
+        }`
+      );
+    }
+  }
+
+  for (const t of lista) {
+    if (existentes?.has(t.name)) {
+      templatesPulados.push(t.name);
+      continue;
+    }
+
+    const falta = (t.precisa || []).filter(
+      k => !String(loja?.[k] || "").trim()
+    );
+    if (falta.length) {
+      templatesPendentes.push({
+        name: t.name,
+        motivo: `falta ${falta.map(k => DADO_ROTULO[k]).join(" e ")} da loja`
+      });
+      continue;
+    }
+
+    const body = t.body.replace(
+      /\{\{(loja|endereco|linkGoogle)\}\}/g,
+      (_m, k) => String(loja?.[k as keyof DadosDaLoja] || "").trim()
+    );
+
+    try {
+      // eslint-disable-next-line no-await-in-loop
+      await CriarTemplateViaApi({
+        whatsappId: conexao.id,
+        name: t.name,
+        category: t.category,
+        language: "pt_BR",
+        body,
+        buttons: t.buttons,
+        bodyExamples: t.bodyExamples
+      });
+      templatesCriados.push(t.name);
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : String(e);
+      if (/already exist|j[aá] existe|2388023/i.test(msg)) {
+        templatesPulados.push(t.name);
+      } else {
+        templatesPendentes.push({ name: t.name, motivo: msg.slice(0, 200) });
+      }
+    }
+  }
+
+  return { templatesCriados, templatesPulados, templatesPendentes };
+}
 
 /**
  * Aplica um modelo de pipeline ao quadro da empresa.
@@ -52,7 +170,8 @@ const AJUSTES_DA_AUTOMACAO = JSON.stringify({
 const ApplyKanbanTemplateService = async ({
   templateId,
   companyId,
-  pipelineId
+  pipelineId,
+  loja
 }: Request): Promise<ResultadoDaAplicacao> => {
   const modelo: ModeloDeKanban | undefined = acharModelo(templateId);
 
@@ -131,7 +250,8 @@ const ApplyKanbanTemplateService = async ({
       kanban: 1,
       companyId,
       pipelineId: funil,
-      position: maiorPosicao + criadas.length + 1
+      position: maiorPosicao + criadas.length + 1,
+      ...(coluna.papel ? { papel: coluna.papel } : {})
     } as any);
 
     // Uma coluna criada agora conta para as proximas do mesmo modelo: um
@@ -192,12 +312,18 @@ const ApplyKanbanTemplateService = async ({
     automacoesCriadas.push(auto.name);
   }
 
+  const { templatesCriados, templatesPulados, templatesPendentes } =
+    await enviarTemplatesDaMeta(modelo, companyId, loja);
+
   return {
     template: { id: modelo.id, name: modelo.name },
     criadas,
     puladas,
     automacoesCriadas,
-    automacoesPuladas
+    automacoesPuladas,
+    templatesCriados,
+    templatesPulados,
+    templatesPendentes
   };
 };
 

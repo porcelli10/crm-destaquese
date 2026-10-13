@@ -34,7 +34,12 @@ export const apply = async (
     templateId,
     companyId,
     // Em qual funil. Ausente cai no padrão da empresa.
-    pipelineId: Number(req.body?.pipelineId) || null
+    pipelineId: Number(req.body?.pipelineId) || null,
+    // Dados da loja para os templates que levam nome/endereço/link no texto.
+    loja:
+      req.body?.loja && typeof req.body.loja === "object"
+        ? req.body.loja
+        : undefined
   });
 
   /*

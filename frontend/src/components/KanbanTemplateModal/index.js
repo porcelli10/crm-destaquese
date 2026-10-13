@@ -172,13 +172,32 @@ const KanbanTemplateModal = ({
        * sucesso e deixaria o usuario procurando o que mudou.
        */
       const automacoes = data?.automacoesCriadas?.length || 0;
-      const automacoesTexto = automacoes
+      let automacoesTexto = automacoes
         ? ` ${automacoes} ${
             automacoes > 1 ? "automações criadas" : "automação criada"
           }.`
         : "";
 
-      if (!criadas && !automacoes) {
+      // Templates da Meta que o modelo leva (13/10): enviados para aprovação
+      // agora, e os que ficaram de fora com o motivo (sem conexão oficial,
+      // falta dado da loja, Meta recusou).
+      const templates = data?.templatesCriados?.length || 0;
+      const pendentes = data?.templatesPendentes || [];
+      if (templates) {
+        automacoesTexto += ` ${templates} ${
+          templates > 1 ? "templates enviados" : "template enviado"
+        } para aprovação da Meta.`;
+      }
+      if (pendentes.length) {
+        toast.warn(
+          `${pendentes.length} ${
+            pendentes.length > 1 ? "templates não foram enviados" : "template não foi enviado"
+          }: ${pendentes.map(p => `${p.name} (${p.motivo})`).join("; ")}`,
+          { autoClose: 12000 }
+        );
+      }
+
+      if (!criadas && !automacoes && !templates) {
         toast.info(
           puladas
             ? "Nada novo: o quadro já tem todas as etapas e automações deste modelo."

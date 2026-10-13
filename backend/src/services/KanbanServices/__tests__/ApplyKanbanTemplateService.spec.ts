@@ -31,7 +31,25 @@ jest.mock("../../PipelineServices/ResolverPipelineService", () => ({
   garantirPipelinePadrao: jest.fn(async () => ({ id: 77 }))
 }));
 
+// Templates da Meta do modelo: conexão, listagem da WABA e criação são mockados;
+// o que se mede é o que o serviço decide enviar.
+jest.mock("../../../models/Whatsapp", () => ({
+  __esModule: true,
+  default: { findAll: jest.fn(async () => []) }
+}));
+jest.mock("../../TicketServices/ConfigurarFunilViaApiService", () => ({
+  __esModule: true,
+  CriarTemplateViaApi: jest.fn(async (r: any) => ({ name: r.name }))
+}));
+jest.mock("../../WABAServices/whatsappOfficialApi", () => ({
+  __esModule: true,
+  listOfficialTemplates: jest.fn(async () => [])
+}));
+
 import ApplyKanbanTemplateService from "../ApplyKanbanTemplateService";
+import Whatsapp from "../../../models/Whatsapp";
+import { CriarTemplateViaApi } from "../../TicketServices/ConfigurarFunilViaApiService";
+import { listOfficialTemplates } from "../../WABAServices/whatsappOfficialApi";
 import { listarModelos, acharModelo } from "../kanbanTemplates";
 import Tag from "../../../models/Tag";
 import AppError from "../../../errors/AppError";
@@ -102,6 +120,10 @@ describe("catálogo de modelos", () => {
       "Agendado",
       "Vai sem agendar",
       "Não compareceu",
+      "Compareceu/Não fechou",
+      "Orçamento Enviado",
+      "OS Aberta",
+      "Perdido",
       "Serviço finalizado",
       "Fechado"
     ]);
@@ -117,13 +139,17 @@ describe("aplicar em quadro vazio", () => {
       companyId: COMPANY
     });
 
-    expect(resultado.criadas).toHaveLength(6);
+    expect(resultado.criadas).toHaveLength(10);
     expect(resultado.puladas).toEqual([]);
     expect(mock(Tag.create).mock.calls.map(c => c[0].name)).toEqual([
       "Suporte",
       "Agendado",
       "Vai sem agendar",
       "Não compareceu",
+      "Compareceu/Não fechou",
+      "Orçamento Enviado",
+      "OS Aberta",
+      "Perdido",
       "Serviço finalizado",
       "Fechado"
     ]);
@@ -135,7 +161,7 @@ describe("aplicar em quadro vazio", () => {
     await ApplyKanbanTemplateService({ templateId: MODELO, companyId: COMPANY });
 
     const posicoes = mock(Tag.create).mock.calls.map(c => c[0].position);
-    expect(posicoes).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(posicoes).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
   });
 
   it("marca as colunas como kanban e da empresa certa", async () => {
@@ -167,6 +193,10 @@ describe("aplicar em quadro que já tem colunas", () => {
       "Agendado",
       "Vai sem agendar",
       "Não compareceu",
+      "Compareceu/Não fechou",
+      "Orçamento Enviado",
+      "OS Aberta",
+      "Perdido",
       "Serviço finalizado"
     ]);
   });
@@ -193,7 +223,7 @@ describe("aplicar em quadro que já tem colunas", () => {
     const posicoes = mock(Tag.create).mock.calls.map(c => c[0].position);
     // maior posição existente é 7 → as novas começam em 8
     expect(posicoes[0]).toBe(8);
-    expect(posicoes).toEqual([8, 9, 10, 11, 12, 13]);
+    expect(posicoes).toEqual([8, 9, 10, 11, 12, 13, 14, 15, 16, 17]);
   });
 
   it("ignora maiúscula e espaço ao comparar o nome", async () => {
@@ -208,7 +238,7 @@ describe("aplicar em quadro que já tem colunas", () => {
     });
 
     expect(resultado.puladas).toEqual(["Suporte", "Fechado"]);
-    expect(resultado.criadas).toHaveLength(4);
+    expect(resultado.criadas).toHaveLength(8);
   });
 
   it("acento CONTA: 'Nao compareceu' não é 'Não compareceu'", async () => {
@@ -242,7 +272,7 @@ describe("aplicar em quadro que já tem colunas", () => {
     });
 
     expect(segunda.criadas).toEqual([]);
-    expect(segunda.puladas).toHaveLength(6);
+    expect(segunda.puladas).toHaveLength(10);
     expect(Tag.create).not.toHaveBeenCalled();
   });
 
@@ -415,8 +445,8 @@ describe("automações do modelo", () => {
     const porTemplate = (t: string) =>
       gravadas().find(g => JSON.parse(g.actions)[0].templateName === t);
 
-    expect(porTemplate("avaliacao_google").tagId).toBe(105); // Fechado
-    expect(porTemplate("pronto_retirada").tagId).toBe(104); // Serviço finalizado
+    expect(porTemplate("avaliacao_google").tagId).toBe(109); // Fechado
+    expect(porTemplate("pronto_retirada").tagId).toBe(108); // Serviço finalizado
     expect(porTemplate("follow_nao_compareceu_1").tagId).toBe(103); // Não compareceu
     expect(idDa("Fechado")).toBeDefined();
   });
@@ -445,7 +475,7 @@ describe("automações do modelo", () => {
   it("coluna que já tem a automação do template é pulada — aplicar de novo não duplica", async () => {
     mock(Tag.findAll).mockResolvedValue([]);
     mock(KanbanAutomation.findAll).mockImplementation(async ({ where }: any) =>
-      where.tagId === 105
+      where.tagId === 109
         ? [{ id: 1, actions: JSON.stringify([{ type: "template", templateName: "avaliacao_google" }]) }]
         : []
     );
@@ -483,5 +513,80 @@ describe("automações do modelo", () => {
 
     expect(r.automacoesCriadas).toEqual([]);
     expect(KanbanAutomation.create).not.toHaveBeenCalled();
+  });
+});
+
+describe("templates da Meta do modelo", () => {
+  const OFICIAL = { id: 5, channel: "official", officialWabaId: "waba1" };
+
+  beforeEach(() => {
+    mock(Tag.findAll).mockResolvedValue([]);
+    mock(Whatsapp.findAll).mockResolvedValue([OFICIAL]);
+    mock(listOfficialTemplates).mockResolvedValue([]);
+  });
+
+  it("o modelo leva os 5 templates do doc", () => {
+    expect(acharModelo(MODELO)?.metaTemplates?.map(t => t.name)).toEqual([
+      "pronto_retirada",
+      "avaliacao_google",
+      "follow_nao_compareceu_1",
+      "confirmacao_agendamento",
+      "follow1dia"
+    ]);
+  });
+
+  it("Perdido nasce com o papel 'lost'", async () => {
+    await ApplyKanbanTemplateService({ templateId: MODELO, companyId: COMPANY });
+    const perdido = mock(Tag.create).mock.calls
+      .map(c => c[0])
+      .find((d: any) => d.name === "Perdido");
+    expect(perdido.papel).toBe("lost");
+  });
+
+  it("sem dados da loja envia os 3 genéricos e deixa 2 pendentes com o motivo", async () => {
+    const r = await ApplyKanbanTemplateService({ templateId: MODELO, companyId: COMPANY });
+    expect(r.templatesCriados).toEqual([
+      "follow_nao_compareceu_1",
+      "confirmacao_agendamento",
+      "follow1dia"
+    ]);
+    expect(r.templatesPendentes.map(p => p.name)).toEqual(["pronto_retirada", "avaliacao_google"]);
+    expect(r.templatesPendentes[0].motivo).toMatch(/nome da loja e endereço/);
+  });
+
+  it("com os dados da loja envia os 5, sem placeholder no texto", async () => {
+    const r = await ApplyKanbanTemplateService({
+      templateId: MODELO,
+      companyId: COMPANY,
+      loja: { loja: "Loja X", endereco: "Rua A, 10", linkGoogle: "https://g.page/r/abc" }
+    });
+    expect(r.templatesCriados).toHaveLength(5);
+    expect(r.templatesPendentes).toEqual([]);
+    const corpos = mock(CriarTemplateViaApi).mock.calls.map(c => c[0].body).join(" | ");
+    expect(corpos).toContain("Loja X - Rua A, 10");
+    expect(corpos).not.toMatch(/\{\{(loja|endereco|linkGoogle)\}\}/);
+  });
+
+  it("template que a WABA já tem é pulado, não enviado de novo", async () => {
+    mock(listOfficialTemplates).mockResolvedValue([{ name: "follow1dia", status: "APPROVED" }]);
+    const r = await ApplyKanbanTemplateService({ templateId: MODELO, companyId: COMPANY });
+    expect(r.templatesPulados).toEqual(["follow1dia"]);
+    expect(mock(CriarTemplateViaApi).mock.calls.map(c => c[0].name)).not.toContain("follow1dia");
+  });
+
+  it("sem conexão oficial: colunas e automações saem, templates ficam pendentes", async () => {
+    mock(Whatsapp.findAll).mockResolvedValue([]);
+    const r = await ApplyKanbanTemplateService({ templateId: MODELO, companyId: COMPANY });
+    expect(r.criadas.length).toBeGreaterThan(0);
+    expect(r.templatesCriados).toEqual([]);
+    expect(r.templatesPendentes).toHaveLength(5);
+    expect(r.templatesPendentes[0].motivo).toMatch(/conexão oficial/);
+  });
+
+  it("a Meta recusar um template não derruba a aplicação", async () => {
+    mock(CriarTemplateViaApi).mockRejectedValueOnce(new Error("Meta recusou o template: cartão ausente"));
+    const r = await ApplyKanbanTemplateService({ templateId: MODELO, companyId: COMPANY });
+    expect(r.templatesPendentes.some(p => /cartão ausente/.test(p.motivo))).toBe(true);
+    expect(r.criadas.length).toBeGreaterThan(0);
   });
 });

@@ -23,6 +23,33 @@
 export interface ColunaDoModelo {
   name: string;
   color: string;
+  /** Papel declarado da coluna (vence o nome). Só usado onde o nome não basta. */
+  papel?: "lost";
+}
+
+/**
+ * Template oficial da Meta que o modelo leva junto (13/10/2026). Aplicar o
+ * modelo envia estes templates para aprovação na WABA da empresa, para as
+ * automações do modelo e o agente (lembrete, follow-up) já terem o que mandar.
+ *
+ * `precisa` = dados do cliente que entram no TEXTO (a Meta recusa [colchetes]):
+ * sem eles o template é pulado e a resposta diz o que falta. Quem tem esses
+ * dados (o Rafael, pelo briefing) manda no corpo da aplicação em `loja`.
+ */
+export interface TemplateMetaDoModelo {
+  name: string;
+  category: "UTILITY" | "MARKETING";
+  body: string;
+  buttons: string[];
+  bodyExamples?: string[];
+  precisa?: Array<"loja" | "endereco" | "linkGoogle">;
+}
+
+/** Dados do cliente para preencher os templates que os pedem. */
+export interface DadosDaLoja {
+  loja?: string;
+  endereco?: string;
+  linkGoogle?: string;
 }
 
 /**
@@ -51,6 +78,7 @@ export interface ModeloDeKanban {
   description: string;
   columns: ColunaDoModelo[];
   automations?: AutomacaoDoModelo[];
+  metaTemplates?: TemplateMetaDoModelo[];
 }
 
 const MODELOS: ModeloDeKanban[] = [
@@ -60,12 +88,18 @@ const MODELOS: ModeloDeKanban[] = [
     description:
       "O fluxo de quem recebe aparelho para reparo: o cliente chega no suporte, agenda a visita, e o atendimento termina em serviço concluído ou em não comparecimento.",
     columns: [
+      // "Em aberto" NÃO é coluna: é a raia do funil, que já existe em todo quadro.
       { name: "Suporte", color: "#F97316" },
       { name: "Agendado", color: "#2563EB" },
       // 13/10/2026: ao lado de "Agendado" — o agente move pra cá quem diz que vai
       // à loja sem agendar (registrar_visita_sem_agendar).
       { name: "Vai sem agendar", color: "#0EA5E9" },
       { name: "Não compareceu", color: "#DC2626" },
+      // 13/10/2026 (Fábio): do comparecimento ao orçamento e à O.S.
+      { name: "Compareceu/Não fechou", color: "#CA8A04" },
+      { name: "Orçamento Enviado", color: "#7C3AED" },
+      { name: "OS Aberta", color: "#0D9488" },
+      { name: "Perdido", color: "#B91C1C", papel: "lost" },
       { name: "Serviço finalizado", color: "#16A34A" },
       { name: "Fechado", color: "#047857" }
     ],
@@ -84,6 +118,43 @@ const MODELOS: ModeloDeKanban[] = [
         coluna: "Fechado",
         name: "avaliacao_google",
         templateName: "avaliacao_google"
+      }
+    ],
+    // Os 5 do doc "Processo para aprovação e configuração dos templates - CRM".
+    metaTemplates: [
+      {
+        name: "pronto_retirada",
+        category: "UTILITY",
+        precisa: ["loja", "endereco"],
+        body: "Olá! ✅\n\nSeu aparelho já está pronto para retirada na {{loja}} - {{endereco}} 📱\n\nPode vir no horário de atendimento da loja.\n\nQualquer dúvida, estamos à disposição!",
+        buttons: ["Confirmado!"]
+      },
+      {
+        name: "avaliacao_google",
+        category: "UTILITY",
+        precisa: ["linkGoogle"],
+        body: "Olá, 😊.\n\nSeu atendimento referente ao seu aparelho foi finalizado!\n\nPara concluirmos o registro interno de qualidade do serviço, você pode confirmar sua experiência pelo link abaixo:\n\n{{linkGoogle}}\n\nObrigado.",
+        buttons: ["Conta comigo!"]
+      },
+      {
+        name: "follow_nao_compareceu_1",
+        category: "UTILITY",
+        body: "Olá, 👋\n\nPercebemos que você não conseguiu comparecer ao seu diagnóstico agendado.\n\nPodemos consultar um horário que fique melhor pra você?\n\nFicamos à disposição!",
+        buttons: ["Reagendar"]
+      },
+      {
+        name: "confirmacao_agendamento",
+        category: "UTILITY",
+        body: "Olá, {{1}}. Este é um lembrete do seu agendamento para {{2}}, às {{3}}.\n\nPor favor, confirme sua presença pelo botão abaixo.",
+        buttons: ["Confirmar presença"],
+        bodyExamples: ["Maria", "15/10", "14:00"]
+      },
+      {
+        name: "follow1dia",
+        category: "UTILITY",
+        body: "Oi, {{1}}. Seu atendimento sobre {{2}} está pausado. Quer continuar ou podemos finalizar por aqui?",
+        buttons: ["Continuar", "Finalizar"],
+        bodyExamples: ["Maria", "troca de tela"]
       }
     ]
   },
