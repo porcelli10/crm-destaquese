@@ -397,14 +397,14 @@ const ServiceOrders = () => {
           )}
           {/* A logo vale para a empresa toda; o upload exige admin. */}
           {user.profile === "admin" && (
-            <Tooltip title="Logo que aparece no PDF da Ordem de Serviço">
+            <Tooltip title="Logo e cor do PDF da Ordem de Serviço">
               <Button
                 variant="outlined"
                 color="primary"
                 startIcon={<ImageOutlinedIcon />}
                 onClick={() => setLogoOpen(true)}
               >
-                Logo
+                Logo e cor
               </Button>
             </Tooltip>
           )}

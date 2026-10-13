@@ -2,6 +2,7 @@ import fs from "fs";
 import path from "path";
 import Setting from "../../models/Setting";
 import AppError from "../../errors/AppError";
+import { normalizarCor } from "../../helpers/corDaOs";
 
 export const SERVICE_ORDER_LOGO_KEY = "serviceOrderLogo";
 
@@ -136,6 +137,63 @@ export const resolveServiceOrderLogoPath = async (
     const { fileName } = await ShowServiceOrderLogoService(companyId);
     if (!fileName) return null;
     return path.resolve(publicFolder, fileName);
+  } catch (err) {
+    return null;
+  }
+};
+
+// ---------- Cor da marca no PDF ----------
+
+export const SERVICE_ORDER_COLOR_KEY = "serviceOrderColor";
+
+/** A cor gravada, ou `null` quando a empresa usa o padrão. */
+export const ShowServiceOrderColorService = async (
+  companyId: number
+): Promise<string | null> => {
+  const setting = await Setting.findOne({
+    where: { companyId, key: SERVICE_ORDER_COLOR_KEY }
+  });
+  return normalizarCor(setting?.value);
+};
+
+/**
+ * `null` (ou vazio) volta ao roxo padrão, apagando a chave. Valor que não é
+ * cor é RECUSADO, não gravado: gravado, cairia no padrão calado na leitura, e
+ * a tela mostraria uma cor que o PDF não usa.
+ */
+export const SaveServiceOrderColorService = async (
+  companyId: number,
+  valor: unknown
+): Promise<string | null> => {
+  const setting = await Setting.findOne({
+    where: { companyId, key: SERVICE_ORDER_COLOR_KEY }
+  });
+
+  if (valor === null || valor === undefined || valor === "") {
+    if (setting) await setting.destroy();
+    return null;
+  }
+
+  const cor = normalizarCor(valor);
+  if (!cor) throw new AppError("Cor inválida. Use o formato #RRGGBB.", 400);
+
+  if (setting) await setting.update({ value: cor });
+  else
+    await Setting.create({
+      companyId,
+      key: SERVICE_ORDER_COLOR_KEY,
+      value: cor
+    } as any);
+
+  return cor;
+};
+
+/** Para o gerador do PDF. Nunca lança: na dúvida, o roxo de sempre. */
+export const resolveServiceOrderColor = async (
+  companyId: number
+): Promise<string | null> => {
+  try {
+    return await ShowServiceOrderColorService(companyId);
   } catch (err) {
     return null;
   }

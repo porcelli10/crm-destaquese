@@ -7,7 +7,11 @@ import Company from "../../models/Company";
 import { statusLabel } from "./serviceOrderStatus";
 import { toNumber } from "./helpers";
 import ShowServiceOrderService from "./ShowServiceOrderService";
-import { resolveServiceOrderLogoPath } from "./ServiceOrderLogoService";
+import {
+  resolveServiceOrderColor,
+  resolveServiceOrderLogoPath
+} from "./ServiceOrderLogoService";
+import { coresDaOs } from "../../helpers/corDaOs";
 import {
   CHECKLIST_PADRAO,
   parseChecklist,
@@ -20,7 +24,6 @@ import { logger } from "../../utils/logger";
 // backend é node:20-alpine e não tem Chromium — o puppeteer só é usado num
 // caminho que não roda em produção.
 
-const PURPLE = "#682EE3";
 const CREAM = "#F5F3EF";
 const BORDER = "#E5E2DA";
 const GRAY = "#666666";
@@ -59,9 +62,17 @@ export const renderServiceOrderPdf = async (
   serviceOrder: any,
   companyName: string,
   logoPath?: string | null,
-  termo?: string
+  termo?: string,
+  corDaMarca?: string | null
 ): Promise<Response> => {
   const company = { name: companyName };
+
+  // A cor da empresa (padrão: o roxo). `MARCA` pinta a faixa e o filete;
+  // `TEXTO_MARCA` é a mesma cor escurecida para ler sobre papel branco, e
+  // `cores.sobreMarca` é o texto da faixa — branco ou tinta, o que contrastar.
+  const cores = coresDaOs(corDaMarca);
+  const MARCA = cores.marca;
+  const TEXTO_MARCA = cores.texto;
 
   if (!fs.existsSync(pdfFolder)) {
     fs.mkdirSync(pdfFolder, { recursive: true });
@@ -95,7 +106,7 @@ export const renderServiceOrderPdf = async (
 
   if (temLogo) {
     doc.rect(0, 0, doc.page.width, alturaCabecalho).fill("#FFFFFF");
-    doc.rect(0, alturaCabecalho - 3, doc.page.width, 3).fill(PURPLE);
+    doc.rect(0, alturaCabecalho - 3, doc.page.width, 3).fill(MARCA);
 
     // `fit` preserva a proporção e nunca estoura a caixa, seja a arte
     // horizontal ou quadrada. A altura manda: 44px deixa respiro na faixa.
@@ -136,10 +147,10 @@ export const renderServiceOrderPdf = async (
         { width: pageWidth, align: "right" }
       );
   } else {
-    doc.rect(0, 0, doc.page.width, alturaCabecalho).fill(PURPLE);
+    doc.rect(0, 0, doc.page.width, alturaCabecalho).fill(MARCA);
 
     doc
-      .fillColor("#FFFFFF")
+      .fillColor(cores.sobreMarca)
       .fontSize(18)
       .font("Helvetica-Bold")
       // Largura limitada: o número da O.S. ocupa a direita da mesma linha.
@@ -181,7 +192,7 @@ export const renderServiceOrderPdf = async (
     if (doc.y > doc.page.height - 120) doc.addPage();
     doc
       .moveDown(0.6)
-      .fillColor(PURPLE)
+      .fillColor(TEXTO_MARCA)
       .font("Helvetica-Bold")
       .fontSize(11)
       .text(title.toUpperCase(), left, doc.y, { characterSpacing: 0.8 });
@@ -191,7 +202,7 @@ export const renderServiceOrderPdf = async (
       .moveTo(left, y)
       .lineTo(left + pageWidth, y)
       .lineWidth(1)
-      .strokeColor(PURPLE)
+      .strokeColor(MARCA)
       .stroke();
 
     doc.moveDown(0.5).fillColor("#000000");
@@ -331,7 +342,7 @@ export const renderServiceOrderPdf = async (
       doc
         .font(bold ? "Helvetica-Bold" : "Helvetica")
         .fontSize(bold ? 12 : 9)
-        .fillColor(bold ? PURPLE : "#000000")
+        .fillColor(bold ? TEXTO_MARCA : "#000000")
         .text(label, cols.unit - 90, y, { width: 150, align: "right" })
         .text(value, cols.total, y, { width: 66, align: "right" });
       doc.y = y + (bold ? 18 : 14);
@@ -499,12 +510,14 @@ const GenerateServiceOrderPdfService = async (
   const logoPath = await resolveServiceOrderLogoPath(companyId);
 
   const termo = await termoDeGarantia(Number(companyId));
+  const cor = await resolveServiceOrderColor(companyId);
 
   return renderServiceOrderPdf(
     serviceOrder,
     company?.name || "",
     logoPath,
-    termo
+    termo,
+    cor
   );
 };
 

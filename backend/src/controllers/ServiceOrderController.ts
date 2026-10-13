@@ -32,8 +32,11 @@ import { NOTIFICATION_VARIABLES } from "../services/ServiceOrderServices/service
 import {
   ShowServiceOrderLogoService,
   SaveServiceOrderLogoService,
-  RemoveServiceOrderLogoService
+  RemoveServiceOrderLogoService,
+  ShowServiceOrderColorService,
+  SaveServiceOrderColorService
 } from "../services/ServiceOrderServices/ServiceOrderLogoService";
+import { COR_PADRAO_DA_OS } from "../helpers/corDaOs";
 
 type IndexQuery = {
   searchParam?: string;
@@ -400,6 +403,29 @@ export const removeLogo = async (
   await RemoveServiceOrderLogoService(companyId);
 
   return res.status(200).json({ fileName: null });
+};
+
+// Cor da marca no PDF. `color` nulo = o roxo padrão, que vai em `padrao`
+// para a tela mostrar sem cravar o hex dela.
+export const color = async (req: Request, res: Response): Promise<Response> => {
+  const { companyId } = req.user;
+  const cor = await ShowServiceOrderColorService(companyId);
+  return res.status(200).json({ color: cor, padrao: COR_PADRAO_DA_OS });
+};
+
+export const saveColor = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  const { companyId, profile } = req.user;
+
+  // Vale para a empresa toda — mesma régua da logo e dos Avisos.
+  if (profile !== "admin") {
+    throw new AppError("ERR_NO_PERMISSION", 403);
+  }
+
+  const cor = await SaveServiceOrderColorService(companyId, req.body?.color);
+  return res.status(200).json({ color: cor, padrao: COR_PADRAO_DA_OS });
 };
 
 const FOTOS_ACEITAS = ["image/jpeg", "image/jpg", "image/png", "image/webp"];

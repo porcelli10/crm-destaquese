@@ -12456,6 +12456,15 @@ Botão **"Logo"** na página de O.S. (só admin), ao lado de "Avisos".
   dependência transitiva). Mesma família da armadilha do puppeteer abaixo.
 - Falha ao desenhar a imagem não impede a emissão: loga e sai sem a logo.
 
+**A cor também é da empresa (2026-10-13).** O mesmo botão (agora "Logo e
+cor") tem o seletor; `Settings.serviceOrderColor`, rotas
+`GET|PUT /service-orders/color` (gravar é admin; `null` volta ao roxo). Regra
+em `helpers/corDaOs.ts`: a cor pinta a faixa e o filete; o texto da faixa é
+branco ou tinta, o que contrastar mais; títulos e total usam a cor escurecida
+no mesmo tom até 4,5:1 contra o branco — senão um amarelo some no papel.
+Valor que não é cor é recusado (400), nunca gravado. Só o PDF da O.S. usa;
+a página pública `/os/<token>` e o PDF da conversa seguem no roxo.
+
 ### Duas armadilhas que já custaram caro
 
 1. **Nada de puppeteer para gerar PDF.** O `puppeteer` está no `package.json`

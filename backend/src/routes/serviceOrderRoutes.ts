@@ -70,6 +70,19 @@ serviceOrderRoutes.post(
   ServiceOrderController.uploadLogo
 );
 
+// A cor da marca no PDF — antes de "/service-orders/:id", pelo mesmo motivo.
+serviceOrderRoutes.get(
+  "/service-orders/color",
+  isAuth,
+  ServiceOrderController.color
+);
+
+serviceOrderRoutes.put(
+  "/service-orders/color",
+  isAuth,
+  ServiceOrderController.saveColor
+);
+
 serviceOrderRoutes.delete(
   "/service-orders/logo",
   isAuth,
