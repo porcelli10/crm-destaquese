@@ -695,6 +695,18 @@ const Summary = ({ summary }) => {
           icon={<EventAvailableOutlinedIcon />}
         />
       ) : null}
+      {/* Intenção de compra (13/10): quem chegou no período e ganhou a etiqueta
+          "Venda" (o agente marca quem quer COMPRAR, não consertar). Não confundir
+          com "fechou"/ganho: é interesse, não venda concluída. */}
+      {data.funnel && data.funnel.arrived && data.funnel.buyIntent !== undefined ? (
+        <Card
+          md={3}
+          chave="intencaoCompra" label="Intenção de compra"
+          value={formatarTaxa(data.funnel.buyIntentRate)}
+          hint={`${data.funnel.buyIntent} de ${data.funnel.arrived} que chegaram quiseram comprar (acessório ou aparelho)${ppVsAnterior(data.funnelChange && data.funnelChange.buyIntentRate)} · ${data.funnel.buyIntentWon} ${data.funnel.buyIntentWon === 1 ? "fechou" : "fecharam"}`}
+          icon={<ShoppingCartOutlinedIcon />}
+        />
+      ) : null}
       {/* Funil de coorte (09/10): número = fecharam ÷ chegaram no período.
           Backend antigo (sem `funnel`) cai na taxa de fechamento antiga. */}
       {data.funnel ? (

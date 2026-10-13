@@ -36,10 +36,11 @@ describe("funil de coorte do período (09/10/2026)", () => {
   });
 
   it("resumo: as três taxas sobre a mesma coorte", () => {
-    expect(resumirFunil({ arrived: "401", scheduled: "71", won: "37", wonScheduled: "13", wonByColumn: "32", wonAiOnly: "9", wonInPeriod: "30", lost: "118", noShow: "6", noShowWon: "1", noShowRescheduled: "2", walkIn: "20", walkInWon: "5" })).toEqual({
+    expect(resumirFunil({ arrived: "401", scheduled: "71", won: "37", wonScheduled: "13", wonByColumn: "32", wonAiOnly: "9", wonInPeriod: "30", lost: "118", noShow: "6", noShowWon: "1", noShowRescheduled: "2", walkIn: "20", walkInWon: "5", buyIntent: "40", buyIntentWon: "8" })).toEqual({
       arrived: 401, scheduled: 71, won: 37, wonScheduled: 13, wonByColumn: 32, wonAiOnly: 9, wonInPeriod: 30, lost: 118,
       noShow: 6, noShowWon: 1, noShowRescheduled: 2, noShowRate: 8.5, lostRate: 29.4,
-      scheduledRate: 17.7, wonRate: 9.2, wonOfScheduledRate: 18.3, walkIn: 20, walkInWon: 5, walkInRate: 5
+      scheduledRate: 17.7, wonRate: 9.2, wonOfScheduledRate: 18.3, walkIn: 20, walkInWon: 5, walkInRate: 5,
+      buyIntent: 40, buyIntentWon: 8, buyIntentRate: 10
     });
     expect(resumirFunil({ arrived: "0", scheduled: "0", won: "0", wonScheduled: "0" })).toMatchObject({ scheduledRate: null, wonRate: null, wonOfScheduledRate: null });
     expect(resumirFunil(null)).toBeNull();

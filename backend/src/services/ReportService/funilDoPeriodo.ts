@@ -80,6 +80,14 @@ export const funilCte = (
                  WHERE vs."ticketId" = f."id" AND vs."companyId" = ${Number(companyId)}
                    AND vs."type" = 'column_changed'
                    AND (${EH_EVENTO_DE_VAI_SEM_AGENDAR("vs")})) AS "vaiSemAgendar",
+             -- INTENÇÃO DE COMPRA (13/10/2026): o agente marca a etiqueta "Venda"
+             -- (tool registrar_venda) em quem quer COMPRAR (acessório/aparelho),
+             -- por oposição a consertar. A etiqueta é do ticket (TicketTags).
+             EXISTS (
+                SELECT 1 FROM "TicketTags" bt
+                  JOIN "Tags" btg ON btg."id" = bt."tagId"
+                 WHERE bt."ticketId" = f."id" AND btg."companyId" = ${Number(companyId)}
+                   AND lower(btg."name") = 'venda') AS "intencaoCompra",
              (coalesce(e.celular, 0) = 0 AND coalesce(e.crm, 0) = 0 AND coalesce(e.ia, 0) > 0) AS "soIa"
         FROM ${base} f
         LEFT JOIN "TicketCloseReasons" cr ON cr."id" = f."closeReasonId"
@@ -136,7 +144,9 @@ export const funilSelect = (): string => `
          'noShowRescheduled', count(*) FILTER (WHERE a."reagendou"),
          'lost',         count(*) FILTER (WHERE a.motivo = 'perda'),
          'walkIn',       count(*) FILTER (WHERE a."vaiSemAgendar" AND NOT a.agendou),
-         'walkInWon',    count(*) FILTER (WHERE a."vaiSemAgendar" AND NOT a.agendou AND ${FECHOU_SQL("a")})
+         'walkInWon',    count(*) FILTER (WHERE a."vaiSemAgendar" AND NOT a.agendou AND ${FECHOU_SQL("a")}),
+         'buyIntent',    count(*) FILTER (WHERE a."intencaoCompra"),
+         'buyIntentWon', count(*) FILTER (WHERE a."intencaoCompra" AND ${FECHOU_SQL("a")})
        ) FROM funil a) AS "funnel"`;
 
 export interface FunilDoPeriodo {
@@ -172,6 +182,12 @@ export interface FunilDoPeriodo {
   walkInWon: number;
   /** walkIn ÷ arrived, em %, ou null */
   walkInRate: number | null;
+  /** dos que chegaram, ganharam a etiqueta "Venda" (quiseram COMPRAR) */
+  buyIntent: number;
+  /** desses, quantos fecharam */
+  buyIntentWon: number;
+  /** buyIntent ÷ arrived, em %, ou null */
+  buyIntentRate: number | null;
   /** scheduled ÷ arrived, em %, ou null sem chegada */
   scheduledRate: number | null;
   /** won ÷ arrived, em %, ou null */
@@ -204,6 +220,9 @@ export const resumirFunil = (raw: any): FunilDoPeriodo | null => {
     walkIn: n(raw.walkIn),
     walkInWon: n(raw.walkInWon),
     walkInRate: taxaDeAgendamento(n(raw.walkIn), arrived),
+    buyIntent: n(raw.buyIntent),
+    buyIntentWon: n(raw.buyIntentWon),
+    buyIntentRate: taxaDeAgendamento(n(raw.buyIntent), arrived),
     scheduledRate: taxaDeAgendamento(scheduled, arrived),
     wonRate: taxaDeAgendamento(won, arrived),
     wonOfScheduledRate: taxaDeAgendamento(wonScheduled, scheduled)
