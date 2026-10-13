@@ -76,7 +76,9 @@ module.exports = {
   // ],
 
   // A map from regular expressions to module names or to arrays of module names that allow to stub out resources with a single module
-  // moduleNameMapper: {},
+  // axios 1.x: o jest deste projeto não lê o campo "exports" e carregava o index.js ESM
+  // ("Cannot use import statement outside a module") — 29 suítes não rodavam.
+  moduleNameMapper: { "^axios$": "axios/dist/node/axios.cjs" },
 
   // An array of regexp pattern strings, matched against all module paths before considered 'visible' to the module loader
   // modulePathIgnorePatterns: [],

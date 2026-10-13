@@ -15,6 +15,12 @@
  * conhece um campo apagaria o que está gravado), e campo de TEXTO continua
  * aceitando "" — lá o vazio é o valor que a pessoa quis.
  */
+// config/auth aborta na carga sem JWT_SECRET (chega aqui via MessengerConnectService).
+jest.mock("../../../config/auth", () => ({
+  __esModule: true,
+  default: { secret: "segredo-de-teste", refreshSecret: "refresh-de-teste", expiresIn: "15m", refreshExpiresIn: "7d" }
+}));
+
 jest.mock("../ShowWhatsAppService", () => ({
   __esModule: true,
   default: jest.fn()
