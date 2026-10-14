@@ -7305,6 +7305,15 @@ wa.me/55...?text=Olá! Quero um orçamento [g7f3a2b]
 - **Google "só pela frase" não volta ao Google Ads** (sem `gclid`): é o número a
   reduzir. O funil mostra a diferença entre o que o Google conta (cliques no botão)
   e o que o CRM vê (quem enviou a mensagem).
+- **Estado em produção (14/10/2026, commit `885558b`)**: NO AR — migration
+  `20261014170000-create-lead-clicks` aplicada, tabela `LeadClicks` com 0 linhas,
+  `GET /lead-origins/clicks` = 401 sem login, chunk do frontend com o bloco
+  "Funil da landing". Rollback: imagens `rollback-20261014-191926`. O funil nasce
+  vazio e só fica útil depois de 1–2 semanas de cliques. **Pendente**: confirmar se
+  a landing da IBTECH (empresa 9) tem o trecho de captura (`/public/clique/:chave`)
+  instalado — sem ele o funil fica em zero — e comparar com os números do Google Ads
+  do mesmo período (cliques e conversões) contra os 197 "Google pela frase" medidos
+  em 30 dias (612 atendimentos novos, 359 sem origem, zero `gclid`).
 - **Chave pública própria por empresa**, nunca o token da conexão: aquele lê o
   catálogo inteiro pelo `/api/products/search` e ficaria visível no site.
 - **`sendBeacon` (text/plain) além de JSON.** A página manda o clique e navega
