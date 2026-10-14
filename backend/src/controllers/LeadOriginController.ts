@@ -1,6 +1,8 @@
 import { Request, Response } from "express";
 
 import AppError from "../errors/AppError";
+import FunilDeCliquesService from "../services/LeadOriginServices/FunilDeCliquesService";
+import { resolverPeriodo } from "../helpers/periodoDoRelatorio";
 import SugerirMarcadoresService from "../services/LeadOriginServices/SugerirMarcadoresService";
 import SalvarRegraDeOrigemService from "../services/LeadOriginServices/SalvarRegraDeOrigemService";
 import ListarRegrasDeOrigemService from "../services/LeadOriginServices/ListarRegrasDeOrigemService";
@@ -37,6 +39,34 @@ export const sugestoes = async (
   });
 
   return res.status(200).json({ marcadores, plataformas: PLATAFORMAS_DE_ORIGEM });
+};
+
+/**
+ * O funil da landing: cliques, conversas e de onde vieram os atendimentos.
+ * Período por atalho (`periodo=7d|30d|mes|...`) ou `dateFrom`/`dateTo`; o
+ * padrão é 30 dias, nunca "tudo" — o mesmo cuidado da API dos relatórios.
+ */
+export const cliques = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  exigirAdmin(req);
+  const { companyId } = req.user;
+
+  let periodo;
+  try {
+    periodo = resolverPeriodo(req.query as any);
+  } catch (err) {
+    throw new AppError(err.message, 400);
+  }
+
+  const resultado = await FunilDeCliquesService({
+    companyId,
+    dateFrom: periodo.dateFrom,
+    dateTo: periodo.dateTo
+  });
+
+  return res.status(200).json({ ...resultado, atalho: periodo.atalho });
 };
 
 export const index = async (

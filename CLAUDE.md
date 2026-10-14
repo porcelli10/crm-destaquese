@@ -7286,10 +7286,25 @@ wa.me/55...?text=Olá! Quero um orçamento [g7f3a2b]
 - **O código é REMOVIDO antes da comparação de frase**, no JS e no SQL. Sem
   isso a fatia 2 quebraria a fatia 1 em silêncio: cada lead teria texto único,
   regra nenhuma casaria, e as sugestões virariam grupos de 1 contato.
-- **Redis, não tabela.** O endereço que grava (`POST /public/clique/:chave`) é
-  público e sem login: abuso em Redis expira sozinho, em Postgres fica. O que
-  precisa durar é a cópia em `TicketOrigins.clickId`. O preço, e é real: **não
-  dá para medir quantos cliques viraram conversa** — isso seria uma tabela.
+- **Redis na frente, tabela por baixo (14/10/2026).** Nasceu só em Redis (o endereço
+  é público e sem login, abuso em Redis expira sozinho), e o preço estava escrito:
+  "não dá para medir quantos cliques viraram conversa". Medido na IBTECH em 30 dias:
+  **359 de 612 atendimentos novos sem origem**, 197 Google, 56 Meta, e **nenhum com
+  `gclid`** — o Google reportava bem mais do que o CRM contava. Hoje cada clique
+  também vai para `LeadClicks` (índice único `(empresa, código)`, valores cortados,
+  limpeza dos de +180 dias feita aos poucos nas próprias gravações). O Redis segue
+  como leitura rápida; se expira ou cai, `lerClique` lê a tabela (e o clique passa
+  a valer além dos 30 dias). `marcarCliqueComoConversa` preenche `ticketId` quando o
+  código chega numa mensagem, só se ainda estiver vazio.
+- **Funil da landing**: `GET /lead-origins/clicks` (admin, `periodo=7d|30d|mes|...`,
+  padrão 30d) → `FunilDeCliquesService`: cliques, quantos viraram conversa, por
+  `utm_campaign`, e os atendimentos do período em categorias que somam o total
+  (clique > Meta > Google só pela frase > outra origem > sem origem). Bloco "Funil
+  da landing" no topo de Origem dos leads (`components/FunilDeCliques`). **Só conta
+  a partir de 14/10/2026**: o que veio antes só existia no Redis.
+- **Google "só pela frase" não volta ao Google Ads** (sem `gclid`): é o número a
+  reduzir. O funil mostra a diferença entre o que o Google conta (cliques no botão)
+  e o que o CRM vê (quem enviou a mensagem).
 - **Chave pública própria por empresa**, nunca o token da conexão: aquele lê o
   catálogo inteiro pelo `/api/products/search` e ficaria visível no site.
 - **`sendBeacon` (text/plain) além de JSON.** A página manda o clique e navega

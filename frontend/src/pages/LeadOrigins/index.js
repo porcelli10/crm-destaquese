@@ -35,6 +35,7 @@ import toastError from "../../errors/toastError";
 import api from "../../services/api";
 import { rotuloDaPlataforma } from "../../helpers/origemDoLead";
 import GoogleAdsConversionCard from "../../components/GoogleAdsConversionCard";
+import FunilDeCliques from "../../components/FunilDeCliques";
 
 /**
  * Origem dos leads.
@@ -590,6 +591,7 @@ const LeadOrigins = () => {
       </MainHeader>
 
       <div className={classes.scrollArea}>
+        <FunilDeCliques />
         <Paper className={classes.bloco} variant="outlined">
           <div className={classes.cabecalhoDoBloco}>
             <Typography className={classes.tituloDoBloco}>

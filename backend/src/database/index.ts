@@ -62,6 +62,7 @@ import MetaCredential from "../models/MetaCredential";
 import MetaAdAccount from "../models/MetaAdAccount";
 import MetaConversionConfig from "../models/MetaConversionConfig";
 import MetaConversionLog from "../models/MetaConversionLog";
+import LeadClick from "../models/LeadClick";
 import MediaAsset from "../models/MediaAsset";
 import MessageFunnel from "../models/MessageFunnel";
 import MessageFunnelStep from "../models/MessageFunnelStep";
@@ -166,6 +167,7 @@ const models = [
   MetaAdAccount,
   MetaConversionConfig,
   MetaConversionLog,
+  LeadClick,
   MediaAsset,
   MessageFunnel,
   MessageFunnelStep,

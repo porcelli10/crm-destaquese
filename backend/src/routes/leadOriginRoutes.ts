@@ -17,6 +17,9 @@ leadOriginRoutes.get(
   LeadOriginController.sugestoes
 );
 
+// O funil da landing: cliques registrados, quantos viraram conversa.
+leadOriginRoutes.get("/lead-origins/clicks", isAuth, LeadOriginController.cliques);
+
 // As regras já decididas, com quantos atendimentos cada uma explica.
 leadOriginRoutes.get("/lead-origins", isAuth, LeadOriginController.index);
 

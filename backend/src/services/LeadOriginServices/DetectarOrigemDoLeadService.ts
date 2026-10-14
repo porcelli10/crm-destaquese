@@ -4,7 +4,7 @@ import {
 } from "../../helpers/marcadorDeOrigem";
 import { extrairCodigo } from "../../helpers/codigoDeOrigem";
 import { regrasDaEmpresa } from "./cacheDeRegras";
-import { lerClique } from "./cliquesDeOrigem";
+import { lerClique, marcarCliqueComoConversa } from "./cliquesDeOrigem";
 import AplicarOrigemAoTicketService, {
   origemDaRegra,
   origemDoClique,
@@ -65,6 +65,9 @@ const DetectarOrigemDoLeadService = async (
     if (!codigo && !podeSerMarcador(corpo)) return;
 
     let origem: OrigemAAplicar | null = null;
+    // O código chegou numa conversa: o clique virou atendimento, mesmo que a
+    // origem acabe vindo da frase ou do referral da Meta.
+    if (codigo) await marcarCliqueComoConversa(companyId, codigo, ticketId);
 
     // 1. Código com clique registrado: a melhor fonte.
     if (codigo) {

@@ -1,3 +1,13 @@
+jest.mock("../../../models/LeadClick", () => ({
+  __esModule: true,
+  default: {
+    findOne: jest.fn(),
+    findOrCreate: jest.fn(),
+    update: jest.fn(),
+    destroy: jest.fn()
+  }
+}));
+
 // Models mockados por factory (não carrega o Sequelize real / sem banco).
 jest.mock("../../../models/LeadOriginRule", () => ({
   __esModule: true,
