@@ -6,6 +6,7 @@ import MarginReportService from "../services/ReportService/MarginReportService";
 import ResumoParaApiService from "../services/ReportService/ResumoParaApiService";
 import CampanhasDaEmpresaService from "../services/ReportService/CampanhasDaEmpresaService";
 import RelatorioDeVendedoresService from "../services/ReportService/RelatorioDeVendedoresService";
+import LeadsDeTrafegoViaApiService from "../services/ReportService/LeadsDeTrafegoViaApiService";
 
 export const tickets = async (
   req: Request,
@@ -199,4 +200,24 @@ export const sellers = async (req: Request, res: Response): Promise<Response> =>
   });
 
   return res.status(200).json(relatorio);
+};
+
+/**
+ * GET /api/reports/leads-trafego?horas=24 | ?desde=<ISO> — os leads de tráfego
+ * pago (Google/Meta) da janela, um por atendimento, com ficha e situação. É o
+ * que o Rafael manda todo dia no grupo do cliente (14/10/2026). Mesma régua
+ * de autenticação do `summary`: a empresa vem da conexão do token.
+ */
+export const leadsDeTrafegoViaApi = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  const { whatsappId } = req.params as unknown as { whatsappId: number };
+  const { horas, desde } = req.query as { horas?: string; desde?: string };
+  const dados = await LeadsDeTrafegoViaApiService({
+    whatsappId,
+    horas: horas ? Number(horas) : undefined,
+    desde: desde ? String(desde) : undefined
+  });
+  return res.status(200).json(dados);
 };

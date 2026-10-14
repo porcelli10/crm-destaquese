@@ -29,4 +29,11 @@ reportRoutes.get(
   ReportController.summaryViaApi
 );
 
+// Leads de tráfego pago da janela (relatório diário do Rafael, 14/10/2026).
+reportRoutes.get(
+  "/api/reports/leads-trafego",
+  tokenAuth,
+  ReportController.leadsDeTrafegoViaApi
+);
+
 export default reportRoutes;
