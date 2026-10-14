@@ -6662,6 +6662,71 @@ exato quando falha):
 
 ---
 
+## Conversões Meta: vários pixels, "Disparar conversão" e logs (2026-10-14)
+
+Pedido do Fabio a partir de prints de outro CRM (pasta `integração Meta` na área
+de trabalho): tela **Conversões Meta** com Pixels / Eventos / Logs e a ação
+**"Disparar Conversão"** na automação da coluna. O que existia aqui era um
+destino por empresa e o Purchase/LeadSubmitted automáticos.
+
+- Ação: `case "meta_event"` do `ExecuteAutomationActionsService` →
+  `MetaAdsServices/DispararEventoMetaService`. Campos: `eventName`, `configIds`
+  (pixels), `value`, `currency`.
+- Tabelas: `MetaConversionConfigs.name` e **sem** índice único por empresa
+  (migration `20261014150000`); nova `MetaConversionLogs` (venda, agendamento,
+  automação, teste; `status` enviado/falhou + motivo; nome e dataset do destino
+  COPIADOS; FKs SET NULL para o log sobreviver ao ticket e ao pixel apagados).
+- Rotas: `/meta-ads/conversion-configs` (GET lista, POST cria, PUT/DELETE
+  `/:id`, `/test`, `/:id/test`) e `GET /meta-ads/conversion-logs`. **As rotas
+  antigas sem id continuam** e operam no primeiro pixel (bundle em cache).
+- Tela: `components/MetaConversionConfigModal` virou lista de pixels + aba **Logs
+  de eventos**; a ação aparece no `AutomationBuilderModal` ("Disparar conversão
+  (Meta)").
+
+### Regras que não são preferência
+
+- **Só `Purchase` e `LeadSubmitted` são os nomes documentados** para Business
+  Messaging (conferido na doc da Meta). O "Lead" do pixel de site é recusado
+  nesse canal. Outros nomes podem ser digitados; a Meta decide.
+- **Só lead de anúncio de WhatsApp**: sem `ctwa_clid` (e dentro de 7 dias do
+  clique) a ação FALHA com o motivo, e a gaveta de execuções a mostra como
+  falha — "rodou" esconderia que nada foi enviado.
+- **A Meta não deduplica**: a trava é o log. `(ticket, destino, evento,
+  automação)` com `status = enviado` não sai de novo; card que sai e volta à
+  coluna não repete.
+- **Sem pixel escolhido = o primeiro ativo.** O envio automático de venda e
+  agendamento continua usando o primeiro ativo (menor id), como sempre.
+- **O `companyId` entra na BUSCA dos pixels**: id solto não usa o de outra empresa.
+- `Purchase` sem valor é recusado (valor da ação > valor do card).
+- O registrador (`RegistrarConversaoMetaService`) nunca lança: um erro ao anotar
+  não pode liberar a trava e mandar o evento duas vezes.
+- Os specs `SendTicket*ConversionService` passaram a mockar o registrador: o
+  import arrasta models do Sequelize.
+
+### Estado em produção (medido em 2026-10-14) — NADA foi devolvido ainda
+
+| | |
+|---|---|
+| Referrals com `ctwaClid` | milhares (empresa 9: 1.713) |
+| **Conversões enviadas** (`conversionSentAt`) | **0 em todas** |
+| Google Ads: credenciais / `gclid` gravado | **0 / 0** (0 de 7.973 origens Google) |
+| Vendas elegíveis (valor + coluna de fechamento + clique) | só empresa 1: 5 |
+| `Whatsapps.metaDatasetId` | nulo nas 70 conexões oficiais |
+
+**A Empresa 1 aponta para o dataset ERRADO.** `1795077248031420` se chama
+"Oticas Ipes", é do BM 01 - Ótica Ipês e nunca recebeu evento
+(`last_fired_time` zerado). A "Eder - Ótica Ipês" usa o mesmo, e para ela está
+certo. Mandar o clique de anúncio de uma empresa para o dataset de outro
+negócio é a hipótese para o `100/2804132` (não confirmada). Os pixels da
+Destaque-se estão no BM 01 (`111679751760492`, contas CA 03 e CA 04). O token do
+dataset é de usuário de sistema do app "Conversions API Application", escopo
+`read_ads_dataset_quality` amarrado ao dataset.
+
+**Falta**: cadastrar para a Empresa 1 um dataset do BM da Destaque-se e rodar o
+"Testar" com o código de teste do Gerenciador de Eventos (sem ele só se prova a
+credencial — a mesma checagem passava quando o envio real já falhava). Nunca
+mande evento real para testar: ele entra na otimização e não se apaga.
+
 ## Kanban — o anúncio de origem no card (2026-08-19)
 
 Lead que veio de anúncio mostra **de qual**, numa linha entre o responsável e
@@ -12850,6 +12915,28 @@ idiomas; `onlyUnread`/`onlyWithOs` saíram.
 olha a string que chega ao driver.
 
 ---
+
+## Excluir empresa estourava: FK sem índice (2026-10-14)
+
+`DELETE /companies/:id` (só super) não concluía para a Thiago - Dtudo1pouco (id
+45). Não era permissão nem rota: **`Messages.contactId` é FK com ON DELETE
+CASCADE e não tinha índice**, então cada contato apagado varria a tabela inteira
+de mensagens. Simulado em transação revertida: apagar os contatos passava de
+100 s (e de 2 min no teste anterior); depois do índice, 0,17 s.
+
+- Migration `20261014120000-messages-contactid-index`: `CREATE INDEX
+  CONCURRENTLY` (fora de transação, sem travar a entrada de mensagens).
+- `DeleteCompanyService` apaga em transação, em ordem explícita, em SQL: no
+  banco as FKs de `Users`, `Contacts`, `Tickets`, `Messages`, `Whatsapps`,
+  `Settings`, `Queues`, `TicketTraking`, `UserRatings`, `QueueIntegrations` são
+  **SET NULL** (deixariam órfãos) e a de `Prompts` é **NO ACTION** (recusa o
+  delete). O `destroy()` do Sequelize com `hooks: true` nas associações também
+  apagava linha a linha.
+- **Apagar as mensagens antes NÃO resolve**: a checagem da FK por contato roda
+  mesmo sem linha para apagar. Só o índice resolve.
+- Para medir sem apagar nada: `BEGIN; DELETE ...; ROLLBACK;` com `	iming`, e
+  `statement_timeout` para não deixar a consulta presa em produção. Um laço de
+  "tentar apagar todas as empresas" é pesado demais — foi cancelado.
 
 ## A assinatura saiu do CRM: sem vencimento, plano ou recorrência (2026-08-17)
 
