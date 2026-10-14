@@ -41,6 +41,10 @@ class MetaConversionConfig extends Model<MetaConversionConfig> {
   @BelongsTo(() => Company)
   company: Company;
 
+  // Nome do destino ("Conversão venda"); a empresa pode ter vários (14/10/2026).
+  @Column
+  name: string;
+
   @Column
   datasetId: string;
 

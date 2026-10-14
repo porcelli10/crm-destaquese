@@ -17,9 +17,11 @@ import {
   ListarContasVinculadasService,
   DesvincularContaService
 } from "../services/MetaAdsServices/MetaAdAccountServices";
+import ListarLogsDeConversaoService from "../services/MetaAdsServices/ListarLogsDeConversaoService";
 import ListConversionEventsService from "../services/MetaAdsServices/ListConversionEventsService";
 import {
   MostrarConversionConfigService,
+  ListarConversionConfigsService,
   SalvarConversionConfigService,
   TestarConversionConfigService,
   RemoverConversionConfigService
@@ -158,10 +160,16 @@ export const saveConversionConfig = async (
   res: Response
 ): Promise<Response> => {
   const { companyId } = await carregarPermissoes(req);
-  const { datasetId, accessToken, active, defaultValue } = req.body;
+  const { datasetId, accessToken, active, defaultValue, name } = req.body;
+  // Rotas novas: POST cria, PUT /:id edita. A antiga (PUT sem id) edita o primeiro.
+  const id = req.params.id ? Number(req.params.id) : undefined;
+  const criar = req.method === "POST";
 
   const config = await SalvarConversionConfigService({
     companyId,
+    id,
+    criar,
+    name,
     datasetId,
     accessToken,
     active,
@@ -177,6 +185,7 @@ export const testConversionConfig = async (
 ): Promise<Response> => {
   const { companyId } = await carregarPermissoes(req);
   const { datasetId, accessToken, testEventCode } = req.body;
+  const id = req.params.id ? Number(req.params.id) : undefined;
 
   // Sem token no corpo, testa o que já está guardado — é o caso de "isso
   // ainda funciona?" depois de semanas.
@@ -184,7 +193,10 @@ export const testConversionConfig = async (
   let dataset = datasetId;
 
   if (!token) {
-    const salvo = await MetaConversionConfig.findOne({ where: { companyId } });
+    const salvo = await MetaConversionConfig.findOne({
+      where: id ? { companyId, id } : { companyId },
+      order: [["id", "ASC"]]
+    });
     token = salvo?.accessToken;
     dataset = dataset || salvo?.datasetId;
   }
@@ -195,6 +207,27 @@ export const testConversionConfig = async (
   });
 
   return res.status(200).json(resultado);
+};
+
+export const conversionConfigs = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  const { companyId } = await carregarPermissoes(req);
+
+  return res.status(200).json(await ListarConversionConfigsService(companyId));
+};
+
+export const conversionLogs = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  const { companyId } = await carregarPermissoes(req);
+  const { status, pageNumber } = req.query as { status?: string; pageNumber?: string };
+
+  return res
+    .status(200)
+    .json(await ListarLogsDeConversaoService({ companyId, status, pageNumber }));
 };
 
 export const conversionEvents = async (
@@ -222,7 +255,8 @@ export const removeConversionConfig = async (
 ): Promise<Response> => {
   const { companyId } = await carregarPermissoes(req);
 
-  await RemoverConversionConfigService(companyId);
+  const id = req.params.id ? Number(req.params.id) : undefined;
+  await RemoverConversionConfigService(companyId, id);
 
   return res.status(200).json({ message: "Destino de conversões removido" });
 };

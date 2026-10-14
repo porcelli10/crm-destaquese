@@ -1,4 +1,5 @@
 // Evento de AGENDAMENTO pra Meta (10/10/2026). Models e HTTP mockados.
+jest.mock("../RegistrarConversaoMetaService", () => ({ __esModule: true, default: jest.fn() }));
 jest.mock("../../../models/Ticket", () => ({ __esModule: true, default: { findOne: jest.fn() } }));
 jest.mock("../../../models/TicketReferral", () => ({ __esModule: true, default: { findOne: jest.fn(), update: jest.fn() } }));
 jest.mock("../../../models/TicketCustomField", () => ({ __esModule: true, default: { findAll: jest.fn() } }));

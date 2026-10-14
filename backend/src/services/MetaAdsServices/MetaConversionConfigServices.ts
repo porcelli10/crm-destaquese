@@ -6,6 +6,7 @@ import TicketReferral from "../../models/TicketReferral";
 import Ticket from "../../models/Ticket";
 import Whatsapp from "../../models/Whatsapp";
 import { enviarEvento, explicarErro } from "./metaConversionsApi";
+import RegistrarConversaoMetaService from "./RegistrarConversaoMetaService";
 import { EVENTO_DE_AGENDAMENTO } from "./SendTicketLeadConversionService";
 
 const GRAPH_BASE = "https://graph.facebook.com";
@@ -21,6 +22,7 @@ const semToken = (config: MetaConversionConfig | null) => {
 
   return {
     id: config.id,
+    name: config.name || null,
     datasetId: config.datasetId,
     active: config.active,
     hasToken: Boolean(config.accessToken),
@@ -30,10 +32,23 @@ const semToken = (config: MetaConversionConfig | null) => {
   };
 };
 
+// Compatível com a tela antiga: devolve o primeiro destino.
 export const MostrarConversionConfigService = async (companyId: number) => {
-  const config = await MetaConversionConfig.findOne({ where: { companyId } });
+  const config = await MetaConversionConfig.findOne({
+    where: { companyId },
+    order: [["id", "ASC"]]
+  });
 
   return semToken(config);
+};
+
+export const ListarConversionConfigsService = async (companyId: number) => {
+  const configs = await MetaConversionConfig.findAll({
+    where: { companyId },
+    order: [["id", "ASC"]]
+  });
+
+  return configs.map(c => semToken(c));
 };
 
 /**
@@ -97,6 +112,14 @@ const testarComEventoReal = async (
       testEventCode
     });
     const recebidos = Number(resposta?.events_received || 0);
+    await RegistrarConversaoMetaService({
+      companyId,
+      ticketId: referral.ticketId,
+      datasetId,
+      eventName: EVENTO_DE_AGENDAMENTO,
+      origin: "teste",
+      erro: recebidos > 0 ? null : "a Meta não contou o evento como recebido"
+    });
     return {
       ok: recebidos > 0,
       message:
@@ -105,7 +128,16 @@ const testarComEventoReal = async (
           : "A Meta respondeu sem recusar, mas não contou o evento como recebido."
     };
   } catch (err) {
-    return { ok: false, message: `A Meta recusou o evento: ${explicarErro(err)}` };
+    const motivo = explicarErro(err);
+    await RegistrarConversaoMetaService({
+      companyId,
+      ticketId: referral.ticketId,
+      datasetId,
+      eventName: EVENTO_DE_AGENDAMENTO,
+      origin: "teste",
+      erro: motivo
+    });
+    return { ok: false, message: `A Meta recusou o evento: ${motivo}` };
   }
 };
 
@@ -155,6 +187,11 @@ export const TestarConversionConfigService = async (
 
 export const SalvarConversionConfigService = async (params: {
   companyId: number;
+  /** Edita este destino. Sem id: a tela antiga (primeiro destino) ou `criar`. */
+  id?: number;
+  /** Cria um destino novo, mesmo que a empresa já tenha outros. */
+  criar?: boolean;
+  name?: string;
   datasetId: string;
   accessToken?: string;
   active?: boolean;
@@ -168,12 +205,25 @@ export const SalvarConversionConfigService = async (params: {
       : Number(String(params.defaultValue ?? "").replace(",", ".")) > 0
         ? Number(String(params.defaultValue).replace(",", "."))
         : null;
+  const nome = params.name === undefined ? undefined : String(params.name).trim() || null;
 
   if (!datasetId || !String(datasetId).trim()) {
     throw new AppError("Informe o id do dataset (pixel).", 400);
   }
 
-  const existente = await MetaConversionConfig.findOne({ where: { companyId } });
+  // O companyId vai na BUSCA: um id solto não edita o destino de outra empresa.
+  let existente: MetaConversionConfig | null = null;
+  if (params.id) {
+    existente = await MetaConversionConfig.findOne({
+      where: { id: params.id, companyId }
+    });
+    if (!existente) throw new AppError("Destino de conversão não encontrado.", 404);
+  } else if (!params.criar) {
+    existente = await MetaConversionConfig.findOne({
+      where: { companyId },
+      order: [["id", "ASC"]]
+    });
+  }
 
   // Sem token novo, mantém o guardado: a tela nunca recebe o token de volta,
   // então exigi-lo em toda edição obrigaria a recolar o token só para trocar
@@ -194,6 +244,7 @@ export const SalvarConversionConfigService = async (params: {
       datasetId: String(datasetId).trim(),
       accessToken: token,
       active: active !== undefined ? active : existente.active,
+      ...(nome !== undefined ? { name: nome } : {}),
       ...(valorMedio !== undefined ? { defaultValue: valorMedio } : {}),
       lastError: null
     });
@@ -202,6 +253,7 @@ export const SalvarConversionConfigService = async (params: {
 
   const criado = await MetaConversionConfig.create({
     companyId,
+    name: nome ?? null,
     datasetId: String(datasetId).trim(),
     accessToken: token,
     active: active !== undefined ? active : true,
@@ -212,12 +264,17 @@ export const SalvarConversionConfigService = async (params: {
 };
 
 export const RemoverConversionConfigService = async (
-  companyId: number
+  companyId: number,
+  id?: number
 ): Promise<void> => {
-  const config = await MetaConversionConfig.findOne({ where: { companyId } });
+  const config = await MetaConversionConfig.findOne({
+    where: id ? { companyId, id } : { companyId },
+    order: [["id", "ASC"]]
+  });
   if (!config) {
     throw new AppError("Nenhum destino de conversão configurado.", 404);
   }
 
+  // Os logs ficam (configId vira nulo e o nome copiado continua legível).
   await config.destroy();
 };

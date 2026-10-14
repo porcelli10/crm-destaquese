@@ -16,6 +16,7 @@ import SendWhatsAppMessage from "../WbotServices/SendWhatsAppMessage";
 import EnviarTemplatePeloCanal from "../TemplateServices/EnviarTemplatePeloCanal";
 import formatBody from "../../helpers/Mustache";
 import SendSmsService from "../SmsServices/SendSmsService";
+import DispararEventoMetaService from "../MetaAdsServices/DispararEventoMetaService";
 import EnviarContatoParaPublicoService from "../MetaAdsServices/EnviarContatoParaPublicoService";
 import AvisarNoPainelService from "../TicketServices/AvisarNoPainelService";
 import AgendarFunilService from "../MessageFunnelServices/AgendarFunilService";
@@ -55,7 +56,7 @@ interface Origem {
  * Executa, em ordem, uma lista de ações de automação sobre um ticket.
  * Ações suportadas: message, sms, template, funnel, webhook, add_tag,
  * remove_tag, move_column, assign_user, notify, agent_pause, agent_resume,
- * delay, create_activity, create_service_order, close_ticket, meta_audience.
+ * delay, create_activity, create_service_order, close_ticket, meta_audience, meta_event.
  * As demais
  * (creative, conversion, ai_agent, duplicate) ficam registradas como
  * "em breve".
@@ -340,6 +341,33 @@ const ExecuteAutomationActionsService = async (
           if (!r.enviado) {
             logger.warn(
               `KanbanAutomation: lead do ticket ${ticket.id} não entrou no público da Meta — ${r.motivo}`
+            );
+          }
+          break;
+        }
+
+        case "meta_event": {
+          /*
+           * Devolve um evento de conversão à Meta (Purchase, LeadSubmitted…)
+           * para os pixels escolhidos na ação. Ação que não fez nada é FALHA
+           * na gaveta de execuções: o motivo mais comum é o atendimento não
+           * ter vindo de anúncio, e "rodou" esconderia isso.
+           */
+          const r = await DispararEventoMetaService({
+            ticketId: ticket.id,
+            companyId,
+            eventName: String(a.eventName || ""),
+            configIds: Array.isArray(a.configIds) ? a.configIds : [],
+            value: a.value,
+            currency: a.currency,
+            automationId: origem.automationId ?? null
+          });
+
+          if (!r.enviado) {
+            acaoOk = false;
+            acaoMotivo = r.motivo;
+            logger.warn(
+              `KanbanAutomation: evento ${a.eventName} do ticket ${ticket.id} não foi à Meta — ${r.motivo}`
             );
           }
           break;

@@ -60,6 +60,19 @@ metaAdsRoutes.post(
   MetaAdsController.testConversionConfig
 );
 
+// Vários destinos por empresa (14/10/2026): lista, cria (POST), edita e remove
+// por id. As rotas sem id acima continuam valendo para o primeiro destino —
+// bundle antigo em cache não pode quebrar.
+metaAdsRoutes.get("/meta-ads/conversion-configs", isAuth, MetaAdsController.conversionConfigs);
+metaAdsRoutes.post("/meta-ads/conversion-configs", isAuth, MetaAdsController.saveConversionConfig);
+metaAdsRoutes.post("/meta-ads/conversion-configs/test", isAuth, MetaAdsController.testConversionConfig);
+metaAdsRoutes.put("/meta-ads/conversion-configs/:id", isAuth, MetaAdsController.saveConversionConfig);
+metaAdsRoutes.post("/meta-ads/conversion-configs/:id/test", isAuth, MetaAdsController.testConversionConfig);
+metaAdsRoutes.delete("/meta-ads/conversion-configs/:id", isAuth, MetaAdsController.removeConversionConfig);
+
+// Registro de cada evento enviado à Meta (sucesso ou falha, com o motivo).
+metaAdsRoutes.get("/meta-ads/conversion-logs", isAuth, MetaAdsController.conversionLogs);
+
 // Histórico do que foi devolvido à Meta (e do que ficou pendente).
 metaAdsRoutes.get(
   "/meta-ads/conversion-events",

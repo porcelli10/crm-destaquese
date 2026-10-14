@@ -1,3 +1,4 @@
+import RegistrarConversaoMetaService from "./RegistrarConversaoMetaService";
 import { logger } from "../../utils/logger";
 import Ticket from "../../models/Ticket";
 import Tag from "../../models/Tag";
@@ -179,6 +180,17 @@ const SendTicketConversionService = async ({
         await config.update({ lastEventAt: new Date(), lastError: null });
       }
 
+      await RegistrarConversaoMetaService({
+        companyId,
+        ticketId: ticket.id,
+        config,
+        datasetId,
+        eventName: EVENT_NAME,
+        eventId,
+        value: valor,
+        origin: "venda"
+      });
+
       logger.info(
         `[meta-capi] ${EVENT_NAME} de ${valor} enviado ao dataset ${datasetId} (ticket ${ticket.id}, anúncio ${referral.sourceId})`
       );
@@ -196,6 +208,18 @@ const SendTicketConversionService = async ({
       if (config) {
         await config.update({ lastError: motivo });
       }
+
+      await RegistrarConversaoMetaService({
+        companyId,
+        ticketId: ticket.id,
+        config,
+        datasetId: config?.datasetId || whatsapp.metaDatasetId,
+        eventName: EVENT_NAME,
+        eventId: `crm-ticket-${ticket.id}`,
+        value: valor,
+        origin: "venda",
+        erro: motivo
+      });
 
       logger.error(
         `[meta-capi] falha ao enviar a conversão do ticket ${ticket.id}: ${motivo}`

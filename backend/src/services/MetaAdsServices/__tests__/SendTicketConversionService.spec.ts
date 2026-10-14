@@ -1,4 +1,5 @@
 // Models e HTTP mockados: nada aqui fala com banco nem com a Meta de verdade.
+jest.mock("../RegistrarConversaoMetaService", () => ({ __esModule: true, default: jest.fn() }));
 jest.mock("../../../helpers/colunaDoCard", () => ({ __esModule: true, cardNaColunaDeFechamento: jest.fn(), cardNaColunaDeAgendamento: jest.fn() }));
 jest.mock("../../../models/Ticket", () => ({
   __esModule: true,

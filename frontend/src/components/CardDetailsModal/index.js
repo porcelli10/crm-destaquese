@@ -90,6 +90,7 @@ const ROTULO_DA_ACAO = {
   close_ticket: "atendimento finalizado",
   delay: "aguardou",
   meta_audience: "enviado ao publico da Meta",
+  meta_event: "conversao enviada a Meta",
   funnel: "funil de mensagens",
   webhook: "webhook",
 };

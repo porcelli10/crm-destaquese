@@ -1,3 +1,4 @@
+import RegistrarConversaoMetaService from "./RegistrarConversaoMetaService";
 import { logger } from "../../utils/logger";
 import Ticket from "../../models/Ticket";
 import TicketReferral from "../../models/TicketReferral";
@@ -103,6 +104,15 @@ const SendTicketLeadConversionService = async ({
         eventId: `crm-lead-ticket-${ticket.id}`
       });
       if (config) await config.update({ lastEventAt: new Date(), lastError: null });
+      await RegistrarConversaoMetaService({
+        companyId,
+        ticketId: ticket.id,
+        config,
+        datasetId,
+        eventName: EVENTO_DE_AGENDAMENTO,
+        eventId: `crm-lead-ticket-${ticket.id}`,
+        origin: "agendamento"
+      });
       logger.info(
         `[meta-capi] ${EVENTO_DE_AGENDAMENTO} enviado ao dataset ${datasetId} (ticket ${ticket.id}, anúncio ${referral.sourceId})`
       );
@@ -115,6 +125,16 @@ const SendTicketLeadConversionService = async ({
       );
       const motivo = explicarErro(err);
       if (config) await config.update({ lastError: motivo });
+      await RegistrarConversaoMetaService({
+        companyId,
+        ticketId: ticket.id,
+        config,
+        datasetId: config?.datasetId || whatsapp.metaDatasetId,
+        eventName: EVENTO_DE_AGENDAMENTO,
+        eventId: `crm-lead-ticket-${ticket.id}`,
+        origin: "agendamento",
+        erro: motivo
+      });
       logger.error(`[meta-capi] falha ao enviar o agendamento do ticket ${ticket.id}: ${motivo}`);
       return { enviado: false, motivo: "falha ao falar com a Meta" };
     }

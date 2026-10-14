@@ -55,7 +55,15 @@ const ACTION_TYPES = [
   { value: "close_ticket", label: "Finalizar atendimento" },
   { value: "delay", label: "Aguardar (Delay)" },
   { value: "meta_audience", label: "Enviar para público da Meta" },
+  { value: "meta_event", label: "Disparar conversão (Meta)" },
   { value: "funnel", label: "Enviar funil de mensagens" },
+];
+
+// Os nomes que a Conversions API for Business Messaging documenta. O "Lead" do
+// pixel de site é recusado nesse canal: o equivalente é LeadSubmitted.
+const EVENTOS_DE_CONVERSAO = [
+  { value: "LeadSubmitted", label: "LeadSubmitted — o lead agendou / virou oportunidade" },
+  { value: "Purchase", label: "Purchase — compra (precisa de valor)" },
 ];
 
 // Os nomes em inglês são os mesmos de `weekdayEn` do horário de expediente:
@@ -124,6 +132,8 @@ const AutomationBuilderModal = ({
    */
   const [todasAsTags, setTodasAsTags] = useState([]);
   const [publicosMeta, setPublicosMeta] = useState([]);
+  // Pixels (destinos de conversão) da empresa, para a ação "Disparar conversão".
+  const [pixelsMeta, setPixelsMeta] = useState([]);
   const [funis, setFunis] = useState([]);
   const [motivoPublicos, setMotivoPublicos] = useState("");
   // Motivos de finalização da empresa e se ela os EXIGE — os dois vêm da
@@ -145,6 +155,11 @@ const AutomationBuilderModal = ({
       .get("/tags/list")
       .then(({ data }) => setTodasAsTags(Array.isArray(data) ? data : []))
       .catch(() => setTodasAsTags([]));
+
+    api
+      .get("/meta-ads/conversion-configs")
+      .then(({ data }) => setPixelsMeta(Array.isArray(data) ? data : []))
+      .catch(() => setPixelsMeta([]));
 
     // Públicos da Meta para "Enviar para público da Meta". A rota nunca dá
     // 500: quando não dá para listar, ela devolve o MOTIVO, e é ele que a
@@ -316,6 +331,17 @@ const AutomationBuilderModal = ({
     ) {
       toast.warn(
         "Escolha o motivo da finalização: esta empresa exige motivo ao finalizar."
+      );
+      return;
+    }
+    const eventoInvalido = actions.find(
+      (a) =>
+        a.type === "meta_event" &&
+        !/^[A-Za-z][A-Za-z0-9_]{1,63}$/.test(String(a.eventName || ""))
+    );
+    if (eventoInvalido) {
+      toast.warn(
+        "Disparar conversão: escolha o evento (ou digite um nome só com letras, números e _)."
       );
       return;
     }
@@ -569,6 +595,93 @@ const AutomationBuilderModal = ({
                 : "Nenhuma etiqueta cadastrada — crie uma em Etiquetas. As colunas do funil não servem aqui: elas saem do card no próximo movimento."}
             </FormHelperText>
           </FormControl>
+        );
+      }
+      case "meta_event": {
+        const ehOutro = a.eventoOutro || (a.eventName && !EVENTOS_DE_CONVERSAO.some((e) => e.value === a.eventName));
+        const escolhidos = Array.isArray(a.configIds) ? a.configIds : [];
+        return (
+          <>
+            <FormControl variant="outlined" margin="dense" fullWidth>
+              <InputLabel>Evento de conversão</InputLabel>
+              <Select
+                value={ehOutro ? "__outro" : a.eventName || ""}
+                onChange={(e) =>
+                  e.target.value === "__outro"
+                    ? updateAction(i, { eventoOutro: true, eventName: "" })
+                    : updateAction(i, { eventoOutro: false, eventName: e.target.value })
+                }
+                label="Evento de conversão"
+              >
+                {EVENTOS_DE_CONVERSAO.map((ev) => (
+                  <MenuItem key={ev.value} value={ev.value}>
+                    {ev.label}
+                  </MenuItem>
+                ))}
+                <MenuItem value="__outro">Outro (digitar o nome)</MenuItem>
+              </Select>
+            </FormControl>
+            {ehOutro && (
+              <TextField
+                label="Nome do evento"
+                value={a.eventName || ""}
+                onChange={(e) => updateAction(i, { eventName: e.target.value.trim() })}
+                variant="outlined"
+                margin="dense"
+                fullWidth
+                placeholder="Ex.: QualifiedLead"
+                helperText="Só letras, números e _. A Meta decide se aceita o nome."
+              />
+            )}
+            <FormControl variant="outlined" margin="dense" fullWidth>
+              <InputLabel>Pixels de destino</InputLabel>
+              <Select
+                multiple
+                value={escolhidos}
+                onChange={(e) => updateAction(i, { configIds: e.target.value })}
+                label="Pixels de destino"
+                renderValue={(sel) =>
+                  sel
+                    .map((id) => {
+                      const p = pixelsMeta.find((x) => x.id === id);
+                      return p ? p.name || p.datasetId : `#${id}`;
+                    })
+                    .join(", ")
+                }
+                disabled={!pixelsMeta.length}
+              >
+                {pixelsMeta.map((p) => (
+                  <MenuItem key={p.id} value={p.id}>
+                    <Checkbox checked={escolhidos.includes(p.id)} color="primary" />
+                    <ListItemText
+                      primary={p.name || p.datasetId}
+                      secondary={p.active ? p.datasetId : `${p.datasetId} — desligado`}
+                    />
+                  </MenuItem>
+                ))}
+              </Select>
+              <FormHelperText>
+                {pixelsMeta.length
+                  ? "Nenhum marcado = o primeiro pixel ativo."
+                  : "Nenhum pixel cadastrado: Anúncios (Meta) > Conversões."}
+              </FormHelperText>
+            </FormControl>
+            <TextField
+              label="Valor (R$) — opcional"
+              value={a.value ?? ""}
+              onChange={(e) => updateAction(i, { value: e.target.value.replace(/[^0-9.,]/g, "") })}
+              variant="outlined"
+              margin="dense"
+              fullWidth
+              placeholder="Ex.: 350"
+              helperText="Vazio = usa o valor lançado no card. Purchase exige valor."
+            />
+            <Typography variant="caption" display="block" color="textSecondary">
+              Só sai para lead que veio de anúncio de WhatsApp (precisa do clique do
+              anúncio) e em até 7 dias do clique. Cada evento sai uma vez por card e
+              pixel; o resultado aparece na gaveta de execuções e nos Logs de eventos.
+            </Typography>
+          </>
         );
       }
       case "meta_audience":

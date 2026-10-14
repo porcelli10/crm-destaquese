@@ -61,6 +61,7 @@ import AutomationWebhook from "../models/AutomationWebhook";
 import MetaCredential from "../models/MetaCredential";
 import MetaAdAccount from "../models/MetaAdAccount";
 import MetaConversionConfig from "../models/MetaConversionConfig";
+import MetaConversionLog from "../models/MetaConversionLog";
 import MediaAsset from "../models/MediaAsset";
 import MessageFunnel from "../models/MessageFunnel";
 import MessageFunnelStep from "../models/MessageFunnelStep";
@@ -164,6 +165,7 @@ const models = [
   MetaCredential,
   MetaAdAccount,
   MetaConversionConfig,
+  MetaConversionLog,
   MediaAsset,
   MessageFunnel,
   MessageFunnelStep,
