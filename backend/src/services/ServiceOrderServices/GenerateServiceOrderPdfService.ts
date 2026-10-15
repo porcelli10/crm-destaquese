@@ -52,6 +52,20 @@ const sanitize = (value: any): string => {
   return String(value);
 };
 
+/**
+ * Quem assina a O.S. pela loja é o atendente, não o dono. As empresas são
+ * cadastradas como "Dono - Loja" ("Daniel - Oficial TI"), então a linha de
+ * assinatura leva só o que vem depois do primeiro " - ". Sem esse formato,
+ * fica o nome como está.
+ */
+export const nomeDaLojaParaAssinatura = (nome?: string | null): string => {
+  const texto = (nome || "").trim();
+  if (!texto) return "Responsável técnico";
+  const separador = texto.indexOf(" - ");
+  if (separador === -1) return texto;
+  return texto.slice(separador + 3).trim() || texto;
+};
+
 interface Response {
   filePath: string;
   fileName: string;
@@ -598,11 +612,15 @@ export const renderServiceOrderPdf = async (
       align: "center"
     })
     .text(
-      company?.name || "Responsável técnico",
+      nomeDaLojaParaAssinatura(company?.name),
       left + pageWidth - signWidth,
       signY + 6,
       { width: signWidth, align: "center" }
-    );
+    )
+    .text("Representante", left + pageWidth - signWidth, doc.y, {
+      width: signWidth,
+      align: "center"
+    });
 
   doc.end();
 
