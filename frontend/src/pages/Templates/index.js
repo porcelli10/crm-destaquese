@@ -28,8 +28,10 @@ import SearchIcon from "@material-ui/icons/Search";
 import RefreshOutlinedIcon from "@material-ui/icons/RefreshOutlined";
 import VisibilityOutlinedIcon from "@material-ui/icons/VisibilityOutlined";
 import DescriptionOutlinedIcon from "@material-ui/icons/DescriptionOutlined";
+import AttachFileOutlinedIcon from "@material-ui/icons/AttachFileOutlined";
 
 import CreateTemplateModal from "../../components/CreateTemplateModal";
+import ServiceOrderTemplateCreate from "../../components/ServiceOrderTemplateCreate";
 import EmptyState from "../../components/EmptyState";
 import MainContainer from "../../components/MainContainer";
 import MainHeader from "../../components/MainHeader";
@@ -305,6 +307,24 @@ const Templates = () => {
   const [busca, setBusca] = useState("");
   const [criando, setCriando] = useState(false);
   const [detalhe, setDetalhe] = useState(null);
+  // O template que a O.S. usa hoje (Avisos da O.S.), para marcá-lo na lista e
+  // dizer no diálogo se já existe um antes de criar outro.
+  const [templateDaOs, setTemplateDaOs] = useState(null);
+  const [criandoOs, setCriandoOs] = useState(false);
+
+  const carregarTemplateDaOs = useCallback(async () => {
+    try {
+      const { data } = await api.get("/service-orders/template");
+      setTemplateDaOs(data?.template?.name ? data.template : null);
+    } catch (err) {
+      // Só enfeite da lista: sem ele a tela continua inteira.
+      setTemplateDaOs(null);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (ehAdmin) carregarTemplateDaOs();
+  }, [ehAdmin, carregarTemplateDaOs]);
 
   useEffect(() => {
     if (!ehAdmin) {
@@ -415,6 +435,9 @@ const Templates = () => {
   }
 
   const conexaoAtual = conexoes.find((c) => c.id === conexaoId);
+  const templateDaOsNaLista = templateDaOs
+    ? templates.find((t) => t.name === templateDaOs.name)
+    : null;
   const semConexao = !carregando && conexoes.length === 0;
 
   return (
@@ -425,6 +448,49 @@ const Templates = () => {
         onCreated={() => carregar()}
         initialWhatsappId={conexaoId}
       />
+
+      <Dialog
+        open={criandoOs}
+        onClose={() => setCriandoOs(false)}
+        maxWidth="sm"
+        fullWidth
+      >
+        <DialogTitle>Template da ordem de serviço</DialogTitle>
+        <DialogContent dividers>
+          <Typography variant="body2" gutterBottom>
+            Modelo pronto para mandar a O.S. ao cliente com o <strong>PDF
+            anexado</strong>, inclusive fora da janela de 24 horas. Ele nasce
+            como utilidade, com cabeçalho de documento, e fica configurado nos
+            Avisos da O.S. assim que é criado.
+          </Typography>
+          {templateDaOs && (
+            <Typography variant="body2" color="textSecondary" gutterBottom>
+              A O.S. já usa o template <strong>{templateDaOs.name}</strong>
+              {templateDaOsNaLista
+                ? ` (${situacaoDe(templateDaOsNaLista.status).rotulo.toLowerCase()} nesta conexão)`
+                : " (não encontrado nesta conexão)"}
+              . Criar outro troca a configuração para o novo — use um nome
+              diferente.
+            </Typography>
+          )}
+          {criandoOs && (
+            <ServiceOrderTemplateCreate
+              abertoDeInicio
+              whatsappId={conexaoId || undefined}
+              onCriado={() => {
+                carregar();
+                carregarTemplateDaOs();
+                limparCacheDeTemplates();
+              }}
+            />
+          )}
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setCriandoOs(false)} color="primary">
+            Fechar
+          </Button>
+        </DialogActions>
+      </Dialog>
 
       <Dialog
         open={Boolean(detalhe)}
@@ -493,6 +559,15 @@ const Templates = () => {
             disabled={!conexaoId || sincronizando || carregando}
           >
             {sincronizando ? "Sincronizando…" : "Sincronizar"}
+          </Button>
+          <Button
+            variant="outlined"
+            color="primary"
+            startIcon={<AttachFileOutlinedIcon />}
+            onClick={() => setCriandoOs(true)}
+            disabled={semConexao}
+          >
+            Template da O.S.
           </Button>
           <Button
             variant="contained"
@@ -638,6 +713,11 @@ const Templates = () => {
                           {qualidade && (
                             <Tag color={qualidade.cor} title={qualidade.rotulo}>
                               {qualidade.rotulo}
+                            </Tag>
+                          )}
+                          {templateDaOs && templateDaOs.name === t.name && (
+                            <Tag color="#682EE3" title="Configurado nos Avisos da O.S. para enviar o PDF">
+                              Usado na O.S.
                             </Tag>
                           )}
                         </div>

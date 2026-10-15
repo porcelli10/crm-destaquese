@@ -66,10 +66,12 @@ const posicoesDoCorpo = (corpo) => {
  * formulário em branco pedindo "o texto do template" é um formulário que ninguém
  * completa — e o texto padrão já é o que a maioria quer dizer.
  */
-const ServiceOrderTemplateCreate = ({ onCriado }) => {
+const ServiceOrderTemplateCreate = ({ onCriado, whatsappId, abertoDeInicio }) => {
   const classes = useStyles();
 
-  const [abriu, setAbriu] = useState(false);
+  // `abertoDeInicio`: na tela de Templates a pessoa já pediu o formulário — o
+  // botão "Criar o template da O.S." ali seria um segundo clique para nada.
+  const [abriu, setAbriu] = useState(Boolean(abertoDeInicio));
   const [carregando, setCarregando] = useState(false);
   const [criando, setCriando] = useState(false);
   const [criado, setCriado] = useState(null);
@@ -124,6 +126,9 @@ const ServiceOrderTemplateCreate = ({ onCriado }) => {
         nome,
         corpo,
         variaveis: mapeadas,
+        // Sem conexão escolhida o servidor usa a oficial mais recente. Na tela
+        // de Templates vale a do seletor: a Ritech tem duas WABAs.
+        ...(whatsappId ? { whatsappId } : {}),
       });
       setCriado(data);
       toast.success(`Template "${data.nome}" enviado para aprovação da Meta.`);
