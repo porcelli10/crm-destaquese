@@ -6777,7 +6777,7 @@ O que foi gravado, com o retrato anterior em
 | `MetaConversionConfigs` id 1 (Empresa 1) | `datasetId` = `1798767074354213`, `accessToken` = o da conexão 36, nome "WhatsApp (dataset do WABA)", `lastError` limpo |
 | `Whatsapps.metaDatasetId` da conexão 36 | `1798767074354213` (o cache do caminho oficial) |
 
-O pixel `9407918652606663` que o Fabio criou no mesmo dia **não entrou**: nem a
+O pixel `9407918652606663` que o Fabio criou no mesmo dia **não entrou** (ver a seção logo abaixo): nem a
 MCP da Meta nem o token da conexão o enxergam (`Missing Permission`), e sem o
 WABA vinculado ele cairia no mesmo `2804132`. A MCP também não lista o
 `1798767074354213` — dataset de WABA não aparece como pixel de conta de
@@ -6793,6 +6793,42 @@ otimização e não se apaga. As outras empresas continuam sem dataset: o caminh
 oficial cria o delas sozinho na primeira conversão, desde que o
 `SendTicketConversionService` ache um token — hoje ele exige `MetaCredentials`
 ou um `MetaConversionConfigs`; vale fazer o token da conexão virar o padrão ali.
+
+#### O pixel das campanhas não recebe venda do WhatsApp (2026-10-15)
+
+O Fabio quis usar o pixel `9407918652606663`, o que as campanhas usam, com um
+token de Conversions API gerado no Gerenciador de Eventos. O token escreve nele
+(`data=[]` responde "param data must be non-empty"), mas uma venda de WhatsApp
+com clique real volta **`2804132`**: o pixel não tem WABA vinculado. A config da
+Empresa 1 **não foi trocada**.
+
+- **Não há como vincular o WABA a um pixel que já existe.** Nas Configurações do
+  negócio, a tela do conjunto de dados só oferece **contas de anúncios** — nem no
+  pixel, nem no `1798767074354213`, aparece WhatsApp. O vínculo do WABA existe só
+  pela API (`GET /{waba}/dataset` devolve `1798767074354213`).
+- **Desvincular também não dá pela API**: `DELETE /{waba}/dataset` e
+  `DELETE /{dataset}` respondem "Unsupported delete request".
+- **O caminho é o contrário**: a conta de anúncios foi conectada ao
+  `1798767074354213` (feito pelo Fabio no painel, não conferido por API — o token
+  da conexão leva `Missing Permission` em `shared_accounts`). As campanhas de
+  mensagem para o WhatsApp otimizam por ele; o pixel do site segue para o site.
+
+**`test_event_code` inventado NÃO protege.** Com um código que não bate com uma
+sessão aberta em Eventos de Teste, a Meta responde `events_received: 1` e
+processa o evento como **real**. Foi assim que entrou **1 Purchase de R$ 1** no
+`1798767074354213`, com um clique real da Empresa 1 — não se apaga. O mesmo envio
+provou que esse dataset aceita a venda do WhatsApp. Teste só com o código copiado
+da aba Eventos de Teste, com a sessão aberta.
+
+**"Arrastei para Fechado e não enviou"** quase sempre é o lead que não veio de
+anúncio. O log diz o motivo, uma linha por card:
+
+```
+[meta-capi] ticket 148012 fechou mas a conversão não saiu: atendimento não veio de anúncio (sem ctwa_clid)
+```
+
+(Era o contato de teste do Fabio.) Outros motivos que aparecem ali: "sem valor
+lançado" e "clique no anúncio tem mais de 7 dias".
 
 ## Kanban — o anúncio de origem no card (2026-08-19)
 
@@ -7504,6 +7540,29 @@ GOOGLE_ADS_API_VERSION=v18         # opcional; o Google aposenta versão a cada 
 84 testes em `helpers/__tests__/marcadorDeOrigem.spec.ts`,
 `services/LeadOriginServices/__tests__/` e
 `services/GoogleAdsServices/__tests__/`.
+
+### Estado em produção e o envio pelo telefone (2026-10-15)
+
+**Nada do Google Ads está ligado.** Nenhuma variável `GOOGLE_ADS_*` no stack file,
+**0** linhas em `GoogleAdsCredentials`, **0** em `LeadClicks`. Das **8.355**
+origens Google em `TicketOrigins` (Maxtec 28, IBTECH 9, 56, INFOLAN 60, CB CONECT
+25…), **nenhuma** tem `clickId`: todas vieram pela frase do `wa.me`, que serve ao
+relatório e não ao Google.
+
+A ordem para ligar: (1) developer token com acesso **Basic** (formulário numa
+MCC, leva dias — pedir primeiro); (2) OAuth client dedicado com o redirect
+`/google-ads/callback`; (3) ação de conversão de importação de cliques em cada
+conta, com marcação automática ligada; (4) trecho da landing em cada site;
+(5) cada empresa conecta a conta no CRM.
+
+**Proposto, NÃO construído: "conversões otimizadas para leads"** — mandar o
+telefone do contato em SHA-256 (E.164) no lugar do `gclid`, pela mesma
+`uploadClickConversions`. Alcançaria quem abre o WhatsApp direto do anúncio, que o
+código curto nunca alcança. Duas incertezas antes de construir: o Google só casa
+se o telefone estiver na conta Google de quem viu o anúncio, e o desenho dele
+pressupõe a tag do site registrando o lead no cadastro — aqui não há formulário.
+Confirmar na documentação atual se casa sem esse registro. Exige ainda aceitar os
+termos de dados do cliente e ligar a opção na conta do Google Ads.
 
 ## Instagram Direct — canal nativo (2026-08-06)
 
