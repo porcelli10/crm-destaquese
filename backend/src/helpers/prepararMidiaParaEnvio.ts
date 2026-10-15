@@ -215,6 +215,142 @@ export const comprimirVideoSeNecessario = async (media: {
 };
 
 /**
+ * Lê a marcação de orientação (EXIF 0x0112) de um JPEG. Devolve 1 a 8, ou 1
+ * quando não há marcação ou o arquivo não é JPEG.
+ *
+ * O celular grava a foto em pé como pixels DEITADOS mais esta marcação dizendo
+ * "gire 90°". Medido em 2026-10-15 na Oficial TI (empresa 74): foto de
+ * 4032x3024 com `orientation=6`. O navegador respeita a marcação e o CRM mostra
+ * em pé; o WhatsApp do cliente, recebendo pela Cloud API, ignora — e a foto
+ * chega deitada.
+ */
+export const orientacaoDoJpeg = (dados: Buffer): number => {
+  if (dados.length < 4 || dados[0] !== 0xff || dados[1] !== 0xd8) return 1;
+
+  let pos = 2;
+  while (pos + 4 <= dados.length) {
+    if (dados[pos] !== 0xff) return 1;
+    const marcador = dados[pos + 1];
+    // Início da imagem comprimida: a marcação teria vindo antes.
+    if (marcador === 0xda || marcador === 0xd9) return 1;
+    const tamanho = dados.readUInt16BE(pos + 2);
+
+    if (marcador === 0xe1 && dados.toString("latin1", pos + 4, pos + 10) === "Exif\0\0") {
+      const tiff = pos + 10;
+      if (tiff + 8 > dados.length) return 1;
+      const le = dados.toString("latin1", tiff, tiff + 2) === "II";
+      const u16 = (o: number) => (le ? dados.readUInt16LE(o) : dados.readUInt16BE(o));
+      const u32 = (o: number) => (le ? dados.readUInt32LE(o) : dados.readUInt32BE(o));
+
+      const ifd = tiff + u32(tiff + 4);
+      if (ifd + 2 > dados.length) return 1;
+      const entradas = u16(ifd);
+      for (let i = 0; i < entradas; i += 1) {
+        const e = ifd + 2 + i * 12;
+        if (e + 12 > dados.length) return 1;
+        if (u16(e) === 0x0112) {
+          const valor = u16(e + 8);
+          return valor >= 1 && valor <= 8 ? valor : 1;
+        }
+      }
+      return 1;
+    }
+
+    pos += 2 + tamanho;
+  }
+  return 1;
+};
+
+/**
+ * O filtro do ffmpeg que deixa a foto em pé para cada orientação EXIF.
+ * 1 (já em pé) não tem filtro.
+ */
+export const FILTRO_DA_ORIENTACAO: Record<number, string> = {
+  2: "hflip",
+  3: "hflip,vflip",
+  4: "vflip",
+  5: "transpose=0",
+  6: "transpose=1",
+  7: "transpose=3",
+  8: "transpose=2"
+};
+
+const ehJpeg = (media: { mimetype?: string; originalname?: string; path?: string }): boolean => {
+  const tipo = (media.mimetype || "").toLowerCase();
+  if (tipo === "image/jpeg" || tipo === "image/jpg") return true;
+  return [".jpg", ".jpeg"].includes(extensaoDe(media)) && (!tipo || tipo === "application/octet-stream");
+};
+
+/**
+ * Gira de verdade os pixels da foto que só está "em pé" pela marcação EXIF, e
+ * a grava sem a marcação. Devolve `true` se mexeu no arquivo.
+ *
+ * - **`-noautorotate`**: o ffmpeg mais novo aplica a orientação sozinho ao ler;
+ *   sem a opção, uma atualização dele faria a foto girar DUAS vezes.
+ * - O JPEG gerado pelo ffmpeg não carrega o EXIF de origem, então ninguém
+ *   depois aplica a rotação de novo.
+ * - **Nunca lança.** Falhando, a foto sai como chegou — deitada no cliente,
+ *   que é o comportamento de antes, mas sai.
+ */
+export const endireitarFotoSeNecessario = async (media: {
+  path?: string;
+  mimetype?: string;
+  size?: number;
+  originalname?: string;
+}): Promise<boolean> => {
+  if (!media?.path || !ehJpeg(media)) return false;
+
+  let orientacao = 1;
+  try {
+    const fd = fs.openSync(media.path, "r");
+    const cabeca = Buffer.alloc(128 * 1024);
+    const lidos = fs.readSync(fd, cabeca, 0, cabeca.length, 0);
+    fs.closeSync(fd);
+    orientacao = orientacaoDoJpeg(cabeca.subarray(0, lidos));
+  } catch {
+    return false;
+  }
+
+  const filtro = FILTRO_DA_ORIENTACAO[orientacao];
+  if (!filtro) return false;
+
+  const destino = `${media.path}.endireitada.jpg`;
+  try {
+    await execFileAsync(caminhoDoFfmpeg(), [
+      "-hide_banner",
+      "-loglevel", "error",
+      "-y",
+      "-noautorotate",
+      "-i", media.path,
+      "-vf", filtro,
+      "-q:v", "2",
+      "-frames:v", "1",
+      destino
+    ]);
+
+    const novo = fs.statSync(destino).size;
+    if (novo === 0) {
+      fs.unlinkSync(destino);
+      return false;
+    }
+
+    fs.unlinkSync(media.path);
+    fs.renameSync(destino, media.path);
+    media.size = novo;
+    logger.info(`[midia] foto endireitada (EXIF ${orientacao}): ${media.originalname || path.basename(media.path)}`);
+    return true;
+  } catch (err: any) {
+    try {
+      if (fs.existsSync(destino)) fs.unlinkSync(destino);
+    } catch {
+      // best-effort
+    }
+    logger.warn(`[midia] não consegui endireitar ${media.originalname}: ${err?.message || err}`);
+    return false;
+  }
+};
+
+/**
  * Renomeia o upload para o SHA-256 do conteúdo, e descarta a cópia quando o
  * mesmo arquivo já está no disco.
  *
@@ -275,7 +411,7 @@ export const deduplicarUpload = (media: {
 /**
  * O que roda no caminho do upload, na ordem que importa.
  *
- * **Comprimir vem ANTES de deduplicar**, senão o hash seria o do arquivo
+ * **Comprimir e endireitar vêm ANTES de deduplicar**, senão o hash seria o do arquivo
  * original e a renomeação apontaria para um conteúdo que deixou de existir no
  * instante seguinte.
  */
@@ -287,5 +423,6 @@ export const prepararMidiaParaEnvio = async (media: {
   originalname?: string;
 }): Promise<void> => {
   await comprimirVideoSeNecessario(media);
+  await endireitarFotoSeNecessario(media);
   deduplicarUpload(media);
 };
