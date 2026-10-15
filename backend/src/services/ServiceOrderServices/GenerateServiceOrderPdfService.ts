@@ -57,6 +57,108 @@ interface Response {
   fileName: string;
 }
 
+/** Os nomes de `entryPhotos` (JSON), sem quebrar com lixo. */
+export const fotosDaEntrada = (bruto: any): string[] => {
+  try {
+    const lista = typeof bruto === "string" ? JSON.parse(bruto) : bruto;
+    return Array.isArray(lista)
+      ? lista.filter(f => typeof f === "string" && f.trim())
+      : [];
+  } catch (err) {
+    return [];
+  }
+};
+
+/**
+ * Desenha as fotos em grade de três, cada uma encaixada na célula sem
+ * distorcer.
+ *
+ * - **Só JPEG e PNG**: é o que o PDFKit embute. O upload já converte para JPEG,
+ *   mas um arquivo antigo em WebP vira uma linha dizendo que ficou de fora, em
+ *   vez de derrubar o PDF inteiro.
+ * - **`basename`**: o nome vem do banco; sem ele um valor estranho escaparia da
+ *   pasta de mídia.
+ * - **Arquivo que sumiu do servidor é pulado** e contado no fim — o PDF da O.S.
+ *   não pode deixar de sair por causa de uma foto.
+ * - **O cursor do PDFKit não anda depois de `image`**: a altura da linha é
+ *   somada em `doc.y` à mão, com quebra de página quando a linha não cabe.
+ */
+const desenharFotosDaEntrada = (
+  doc: any,
+  bruto: any,
+  {
+    left,
+    pageWidth,
+    sectionTitle
+  }: { left: number; pageWidth: number; sectionTitle: (t: string) => void }
+): void => {
+  const nomes = fotosDaEntrada(bruto);
+  if (!nomes.length) return;
+
+  const caminhos = nomes
+    .map(nome => path.join(pdfFolder, path.basename(nome)))
+    .filter(caminho => /\.(jpe?g|png)$/i.test(caminho) && fs.existsSync(caminho));
+
+  const faltando = nomes.length - caminhos.length;
+
+  const colunas = 3;
+  const espaco = 8;
+  const largura = (pageWidth - espaco * (colunas - 1)) / colunas;
+  const altura = largura * 0.75;
+
+  if (doc.y > doc.page.height - (altura + 120)) doc.addPage();
+  sectionTitle("Fotos do aparelho na entrada");
+
+  let linhaY = doc.y;
+
+  caminhos.forEach((caminho, indice) => {
+    const coluna = indice % colunas;
+
+    if (coluna === 0 && indice > 0) linhaY += altura + espaco;
+
+    if (coluna === 0 && linhaY + altura > doc.page.height - 60) {
+      doc.addPage();
+      linhaY = doc.page.margins.top;
+    }
+
+    const x = left + coluna * (largura + espaco);
+
+    try {
+      doc
+        .rect(x, linhaY, largura, altura)
+        .lineWidth(0.5)
+        .strokeColor(BORDER)
+        .stroke();
+      doc.image(caminho, x + 2, linhaY + 2, {
+        fit: [largura - 4, altura - 4],
+        align: "center",
+        valign: "center"
+      });
+    } catch (err: any) {
+      logger.warn(
+        `[O.S.] não foi possível desenhar a foto ${path.basename(caminho)}: ${err?.message}`
+      );
+    }
+  });
+
+  doc.y = caminhos.length ? linhaY + altura + espaco : linhaY;
+
+  if (faltando > 0) {
+    doc
+      .font("Helvetica")
+      .fontSize(7.5)
+      .fillColor(GRAY)
+      .text(
+        `${faltando} foto(s) não puderam ser incluídas (arquivo indisponível ou formato não suportado).`,
+        left,
+        doc.y,
+        { width: pageWidth }
+      );
+  }
+
+  doc.moveDown(0.5);
+};
+
 // Separado do service para poder ser exercitado sem banco.
 export const renderServiceOrderPdf = async (
   serviceOrder: any,
@@ -426,8 +528,7 @@ export const renderServiceOrderPdf = async (
     doc.y = linhaY + 16;
   }
 
-  // Observações da entrada (fotos ficam só no painel: o PDFKit embute a imagem
-  // como está e o arquivo iria pesado para o WhatsApp do cliente).
+  // Observações da entrada.
   const observacoesDaEntrada = (serviceOrder.entryNotes || "").trim();
   if (observacoesDaEntrada) {
     if (doc.y > doc.page.height - 160) doc.addPage();
@@ -442,6 +543,18 @@ export const renderServiceOrderPdf = async (
 
     doc.moveDown(0.5);
   }
+
+  // ---------- Fotos do aparelho na entrada ----------
+  //
+  // Elas ficavam só no painel, com medo do peso no WhatsApp do cliente. Mas a
+  // tela já reduz cada foto no navegador (1280px, JPEG 0,8 — de 70 a 280 KB
+  // medidos em produção), então cinco fotos somam pouco mais de 1 MB. E a foto
+  // é justamente o registro do estado do aparelho que o termo assinado cobre.
+  desenharFotosDaEntrada(doc, serviceOrder.entryPhotos, {
+    left,
+    pageWidth,
+    sectionTitle
+  });
 
   // ---------- Termo de garantia ----------
   if (termo) {
