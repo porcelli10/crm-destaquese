@@ -108,6 +108,20 @@ const useStyles = makeStyles((theme) => ({
     // O termo é editável na tela de O.S., e as quebras de linha são do autor.
     whiteSpace: "pre-line",
   },
+  fotos: {
+    display: "grid",
+    gridTemplateColumns: "repeat(auto-fill, minmax(96px, 1fr))",
+    gap: theme.spacing(1),
+    marginTop: theme.spacing(0.5),
+  },
+  foto: {
+    display: "block",
+    aspectRatio: "4 / 3",
+    borderRadius: 6,
+    overflow: "hidden",
+    border: `1px solid ${theme.palette.borda}`,
+    "& img": { width: "100%", height: "100%", objectFit: "cover", display: "block" },
+  },
   rodape: {
     marginTop: theme.spacing(3),
     fontSize: "0.6875rem",
@@ -295,6 +309,26 @@ const PublicServiceOrder = () => {
             <div className={classes.rotulo}>Previsão de entrega</div>
             <div className={classes.texto}>
               {new Date(os.deliveryForecast).toLocaleDateString("pt-BR")}
+            </div>
+          </div>
+        )}
+
+        {Array.isArray(os.entryPhotos) && os.entryPhotos.length > 0 && (
+          <div className={classes.bloco}>
+            <div className={classes.rotulo}>Fotos do aparelho na entrada</div>
+            <div className={classes.fotos}>
+              {os.entryPhotos.map((url, i) => (
+                <a
+                  key={url}
+                  href={url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className={classes.foto}
+                  aria-label={`Abrir a foto ${i + 1} em tamanho grande`}
+                >
+                  <img src={url} alt={`Foto ${i + 1} do aparelho na entrada`} loading="lazy" />
+                </a>
+              ))}
             </div>
           </div>
         )}

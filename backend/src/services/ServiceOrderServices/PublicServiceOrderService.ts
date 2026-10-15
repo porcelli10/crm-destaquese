@@ -7,6 +7,7 @@ import Company from "../../models/Company";
 import { ShowServiceOrderLogoService } from "./ServiceOrderLogoService";
 import { statusLabel, isValidStatus } from "./serviceOrderStatus";
 import { termoDeGarantia } from "./serviceOrderChecklist";
+import { fotosDaEntrada } from "./GenerateServiceOrderPdfService";
 import { appendStatusHistory, reloadServiceOrder, emitServiceOrder } from "./helpers";
 
 export const gerarToken = (): string => randomUUID().replace(/-/g, "");
@@ -59,6 +60,20 @@ const urlDaLogo = (fileName: string | null): string | null => {
   return `${base.replace(/\/+$/, "")}/public/${fileName}`;
 };
 
+/**
+ * As fotos do aparelho na entrada, como URL pública. Elas já vão no PDF que o
+ * cliente recebe, e o arquivo já mora em `public/` sem login — a página só
+ * mostra o mesmo. `encodeURIComponent` no nome, que vem do banco; sem
+ * `BACKEND_URL` a lista sai vazia, nunca com `undefined/public/x`.
+ */
+const urlsDasFotos = (bruto: any): string[] => {
+  const base = process.env.BACKEND_URL;
+  if (!base) return [];
+  return fotosDaEntrada(bruto).map(
+    nome => `${base.replace(/\/+$/, "")}/public/${encodeURIComponent(nome)}`
+  );
+};
+
 const montarVisaoPublica = async (
   serviceOrder: ServiceOrder,
   company: Company | null,
@@ -88,6 +103,7 @@ const montarVisaoPublica = async (
     discount: numero(serviceOrder.discount),
     totalValue: numero(serviceOrder.totalValue),
     warrantyDays: serviceOrder.warrantyDays,
+    entryPhotos: urlsDasFotos(serviceOrder.entryPhotos),
     deliveryForecast: serviceOrder.deliveryForecast,
     openedAt: serviceOrder.openedAt || serviceOrder.createdAt,
     closedAt: serviceOrder.closedAt,
