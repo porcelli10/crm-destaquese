@@ -6,13 +6,13 @@ import { ehDoTelefone, soDigitos } from "./osDoMapos";
  */
 
 /**
- * As grafias em que o telefone do lead pode estar gravado lá.
+ * O que mandar no filtro `telefone` da API, do mais provável ao menos.
  *
- * O GestãoClick guarda o telefone FORMATADO ("(96) 9 9194-9455"), como quem
- * cadastrou digitou, e o filtro `telefone` da API compara texto. Por isso a
- * busca tenta as formas comuns, com e sem o 9º dígito, da mais provável para a
- * menos. Quem decide se o cliente achado é mesmo o lead é `ehDoCliente`, que
- * compara só os dígitos.
+ * Medido na conta real da Rei do Celular (2026-10-15): o filtro compara os
+ * DÍGITOS, então "(11)99521-9399", "(11) 99521-9399" e "11995219399" acham o
+ * mesmo cliente — mas COM o 55 na frente não acha nada. Por isso vai DDD +
+ * número, com e sem o 9º dígito (o cadastro pode estar de qualquer jeito).
+ * Quem confirma que o achado é o lead é `ehDoCliente`.
  */
 export const grafiasDoTelefone = (telefone: unknown): string[] => {
   const digitos = comDdiDoBrasil(soDigitos(telefone));
@@ -27,20 +27,22 @@ export const grafiasDoTelefone = (telefone: unknown): string[] => {
     local.length === 9 ? local : /^[6-9]/.test(local) ? `9${local}` : null;
   const sem9 = local.length === 9 ? local.slice(1) : local;
 
-  const grafias: string[] = [];
-  if (com9) {
-    grafias.push(`(${ddd}) 9 ${com9.slice(1, 5)}-${com9.slice(5)}`);
-    grafias.push(`(${ddd}) ${com9.slice(0, 5)}-${com9.slice(5)}`);
-  }
-  grafias.push(`(${ddd}) ${sem9.slice(0, 4)}-${sem9.slice(4)}`);
-  if (com9) grafias.push(`${ddd}${com9}`);
-
-  return [...new Set(grafias)];
+  return [...new Set([com9 ? `${ddd}${com9}` : null, `${ddd}${sem9}`])].filter(
+    Boolean
+  ) as string[];
 };
 
-/** O celular para gravar no cadastro novo, no formato que o GestãoClick usa. */
-export const celularParaCadastro = (telefone: unknown): string | null =>
-  grafiasDoTelefone(telefone)[0] || null;
+/**
+ * O celular para gravar no cadastro novo, no formato que a própria loja usa
+ * nos cadastros dela ("(11)99521-9399").
+ */
+export const celularParaCadastro = (telefone: unknown): string | null => {
+  const g = grafiasDoTelefone(telefone)[0];
+  if (!g) return null;
+  const ddd = g.slice(0, 2);
+  const local = g.slice(2);
+  return `(${ddd})${local.slice(0, local.length - 4)}-${local.slice(-4)}`;
+};
 
 /** Este cliente do GestãoClick é o dono deste telefone? Só dígitos contam. */
 export const ehDoCliente = (cliente: any, telefone: unknown): boolean => {
@@ -92,9 +94,10 @@ export const osParaOAgente = (os: any): OsDoGestaoClickParaOAgente => {
     status: texto(os?.nome_situacao) || "—",
     equipamento,
     problema: texto(eq.defeitos),
-    aberturaEm: texto(os?.data),
+    // A conta real devolve `data_entrada`/`data_saida`; a documentação, `data`.
+    aberturaEm: texto(os?.data_entrada) || texto(os?.data),
     prazoEm: texto(os?.previsao_entrega),
-    conclusaoEm: null,
+    conclusaoEm: texto(os?.data_saida),
     valorTotal: Number.isFinite(valor) ? valor : null
   };
 };

@@ -79,7 +79,7 @@ const ConsultarOsGestaoClickService = async ({
         params: {
           cliente_id: clienteId,
           limite: MAXIMO_NA_LISTA,
-          ordenacao: "data",
+          ordenacao: "id",
           direcao: "desc"
         }
       });
@@ -93,7 +93,7 @@ const ConsultarOsGestaoClickService = async ({
     if (!todas.length) return { ok: false, motivo: "sem_os_no_telefone" };
 
     const lista = todas
-      .sort((a, b) => String(b.data || "").localeCompare(String(a.data || "")))
+      .sort((a, b) => Number(b.id) - Number(a.id))
       .slice(0, MAXIMO_NA_LISTA)
       .map(osParaOAgente);
 

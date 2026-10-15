@@ -5726,11 +5726,13 @@ Terceira fonte da **"Consulta pelo agente"** (tela de O.S.): `crm` | `inforos`
 - `Contacts.gestaoClickClienteId`: o vínculo contato ↔ cliente de lá. Evita
   cadastro duplicado e poupa a busca (a API tem limite de requisições).
 - **Achar o cliente pelo telefone** (`helpers/gestaoClick.grafiasDoTelefone`):
-  o GestãoClick guarda o telefone FORMATADO e o filtro compara texto, então
-  tentamos `(DD) 9 XXXX-XXXX`, `(DD) 9XXXX-XXXX`, `(DD) XXXX-XXXX` e só
-  dígitos, um de cada vez; quem confirma é `ehDoCliente` (só dígitos, 9º
-  dígito tolerado). **Não provado com conta real** — se não achar clientes que
-  existem, o formato é o primeiro suspeito.
+  medido na conta real da Rei do Celular (empresa 87, 18.853 O.S., 11.920
+  clientes): o filtro `telefone` compara DÍGITOS — "(11)99521-9399" e
+  "11995219399" acham o mesmo cliente —, mas **com o 55 na frente não acha
+  nada**. Vai DDD + número, com e sem o 9; quem confirma é `ehDoCliente`. A
+  loja grava o celular como `(11)99521-9399` (sem espaço), e o cadastro novo
+  segue esse formato. A O.S. real vem com `data_entrada`/`data_saida`, não o
+  `data` da documentação.
 - Regra de dono igual às outras fontes: O.S. de outro cliente pelo código
   responde `nao_encontrada`. Número da O.S. = `codigo`. Sai por inclusão
   (`osParaOAgente`): sem custo, `observacoes_interna`, laudo, solução, nomes.

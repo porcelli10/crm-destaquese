@@ -6,21 +6,19 @@ import {
 } from "../gestaoClick";
 
 describe("grafiasDoTelefone", () => {
-  it("celular com o 9: as formas formatadas, com e sem o 9", () => {
-    expect(grafiasDoTelefone("5596991949455")).toEqual([
-      "(96) 9 9194-9455",
-      "(96) 99194-9455",
-      "(96) 9194-9455",
-      "96991949455"
+  it("celular: DDD + número, com e sem o 9, nunca com o 55", () => {
+    expect(grafiasDoTelefone("5511995219399")).toEqual([
+      "11995219399",
+      "1195219399"
     ]);
   });
 
   it("celular gravado sem o 9 também gera a forma com o 9", () => {
-    expect(grafiasDoTelefone("559691949455")[0]).toBe("(96) 9 9194-9455");
+    expect(grafiasDoTelefone("551195219399")[0]).toBe("11995219399");
   });
 
   it("fixo não ganha 9", () => {
-    expect(grafiasDoTelefone("551125333532")).toEqual(["(11) 2533-3532"]);
+    expect(grafiasDoTelefone("551125333532")).toEqual(["1125333532"]);
   });
 
   it("IGSID, grupo ou número curto não geram busca", () => {
@@ -29,8 +27,8 @@ describe("grafiasDoTelefone", () => {
     expect(grafiasDoTelefone("")).toEqual([]);
   });
 
-  it("o celular do cadastro é a forma com espaço", () => {
-    expect(celularParaCadastro("5596991949455")).toBe("(96) 9 9194-9455");
+  it("o celular do cadastro segue o formato da loja", () => {
+    expect(celularParaCadastro("5511995219399")).toBe("(11)99521-9399");
     expect(celularParaCadastro("abc")).toBeNull();
   });
 });
@@ -64,7 +62,8 @@ describe("osParaOAgente", () => {
     cliente_id: "9",
     nome_cliente: "Otávio",
     nome_tecnico: "João",
-    data: "2020-01-24",
+    data_entrada: "2020-01-24",
+    data_saida: "2020-02-01",
     previsao_entrega: "2020-01-30",
     nome_situacao: "Execução",
     valor_total: "850.99",
@@ -91,7 +90,7 @@ describe("osParaOAgente", () => {
       problema: "Tela quebrada",
       aberturaEm: "2020-01-24",
       prazoEm: "2020-01-30",
-      conclusaoEm: null,
+      conclusaoEm: "2020-02-01",
       valorTotal: 850.99
     });
   });
