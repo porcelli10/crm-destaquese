@@ -30,6 +30,16 @@ export const StartWhatsAppSession = async (
     return;
   }
 
+  // Instagram sem token (desconectado pelo botão ou pelo 190 da Meta): marcar
+  // CONNECTED seria mentir. Este caminho roda no boot de todo deploy, e foi
+  // assim que a @ibtechmanaus ficou verde no painel, sem receber nada, por um
+  // dia inteiro (14/10/2026). O "Tentar novamente" já recusa esse caso no
+  // WhatsAppSessionController; faltava o boot.
+  if (whatsapp.channel === "instagram" && !whatsapp.instagramAccessToken) {
+    await whatsapp.update({ status: "DISCONNECTED" });
+    return;
+  }
+
   // Canais baseados em token (API Oficial Meta Cloud, Hub NotificaMe,
   // iaSolution e Instagram Direct): não há sessão Baileys nem QR Code,
   // marcamos CONNECTED direto.
