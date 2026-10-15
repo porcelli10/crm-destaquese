@@ -6713,19 +6713,50 @@ destino por empresa e o Purchase/LeadSubmitted automáticos.
 | Vendas elegíveis (valor + coluna de fechamento + clique) | só empresa 1: 5 |
 | `Whatsapps.metaDatasetId` | nulo nas 70 conexões oficiais |
 
-**A Empresa 1 aponta para o dataset ERRADO.** `1795077248031420` se chama
-"Oticas Ipes", é do BM 01 - Ótica Ipês e nunca recebeu evento
-(`last_fired_time` zerado). A "Eder - Ótica Ipês" usa o mesmo, e para ela está
-certo. Mandar o clique de anúncio de uma empresa para o dataset de outro
-negócio é a hipótese para o `100/2804132` (não confirmada). Os pixels da
-Destaque-se estão no BM 01 (`111679751760492`, contas CA 03 e CA 04). O token do
-dataset é de usuário de sistema do app "Conversions API Application", escopo
-`read_ads_dataset_quality` amarrado ao dataset.
+**A Empresa 1 apontava para o dataset ERRADO, e o `2804132` foi confirmado
+(2026-10-15).** `1795077248031420` se chama "Oticas Ipes", é do BM 01 - Ótica
+Ipês e nunca recebeu evento. A "Eder - Ótica Ipês" usa o mesmo, e para ela está
+certo. O `lastError` gravado na Empresa 1 dizia com todas as letras: *"Não há
+uma conta do WhatsApp Business vinculada a este conjunto de dados... Crie ou
+recupere o conjunto de dados correto fazendo POST para /dataset na identificação
+da sua conta do WhatsApp Business"*. **Pixel de site não serve para Business
+Messaging**, por mais que o token escreva nele: o dataset tem de ser o do WABA.
 
-**Falta**: cadastrar para a Empresa 1 um dataset do BM da Destaque-se e rodar o
-"Testar" com o código de teste do Gerenciador de Eventos (sem ele só se prova a
-credencial — a mesma checagem passava quando o envio real já falhava). Nunca
-mande evento real para testar: ele entra na otimização e não se apaga.
+#### O dataset do WABA existe desde 2026-10-15, e o token da CONEXÃO basta
+
+`POST /1970131650527131/dataset` (o WABA da "Fabio Destaque-se", conexão 36)
+com o **`officialAccessToken` da própria conexão** respondeu
+`{"id":"1798767074354213"}`, e `POST /1798767074354213/events` com `data=[]`
+devolveu *"param data must be non-empty"* — a credencial passa. Ou seja: **não
+foi preciso a integração de Anúncios nem o escopo
+`whatsapp_business_manage_events`**, que a seção de 2026-08-05 dava como
+pré-requisito; o token de usuário de sistema da conexão já cria e escreve no
+dataset do WABA. `MetaCredentials` continua vazia e não faz falta para isto.
+
+O que foi gravado, com o retrato anterior em
+`/root/backups/meta-conversion-configs-antes-20261015-122306.csv`:
+
+| | |
+|---|---|
+| `MetaConversionConfigs` id 1 (Empresa 1) | `datasetId` = `1798767074354213`, `accessToken` = o da conexão 36, nome "WhatsApp (dataset do WABA)", `lastError` limpo |
+| `Whatsapps.metaDatasetId` da conexão 36 | `1798767074354213` (o cache do caminho oficial) |
+
+O pixel `9407918652606663` que o Fabio criou no mesmo dia **não entrou**: nem a
+MCP da Meta nem o token da conexão o enxergam (`Missing Permission`), e sem o
+WABA vinculado ele cairia no mesmo `2804132`. A MCP também não lista o
+`1798767074354213` — dataset de WABA não aparece como pixel de conta de
+anúncios; procure-o no Gerenciador de Eventos do BM dono do WABA.
+
+**Falta**: rodar o "Testar" da tela com o **código de teste** do Gerenciador de
+Eventos do dataset `1798767074354213` (sem ele só se prova a credencial — a mesma
+checagem passava quando o envio real já falhava) e esperar a primeira venda
+real (valor + coluna de fechamento + clique) da Empresa 1 para ver o log sair
+como `enviado`. As 5 vendas elegíveis antigas só saem se forem tocadas (card
+movido ou valor corrigido). Nunca mande evento real para testar: ele entra na
+otimização e não se apaga. As outras empresas continuam sem dataset: o caminho
+oficial cria o delas sozinho na primeira conversão, desde que o
+`SendTicketConversionService` ache um token — hoje ele exige `MetaCredentials`
+ou um `MetaConversionConfigs`; vale fazer o token da conexão virar o padrão ali.
 
 ## Kanban — o anúncio de origem no card (2026-08-19)
 
