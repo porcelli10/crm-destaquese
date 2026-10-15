@@ -4,6 +4,7 @@ import Setting from "../models/Setting";
 import Whatsapp from "../models/Whatsapp";
 import ConsultarOsDoCrmService from "../services/ServiceOrderServices/ConsultarOsDoCrmService";
 import BuscarOsService from "../services/MaposServices/BuscarOsService";
+import ConsultarOsGestaoClickService from "../services/GestaoClickServices/ConsultarOsGestaoClickService";
 import {
   CHAVE_DA_FONTE,
   ehFonteValida,
@@ -23,8 +24,16 @@ const MENSAGENS: Record<string, string> = {
   sem_integracao: "Esta loja ainda não conectou o InforOS.",
   desligada: "A consulta de O.S. está desligada para esta loja.",
   erro_no_inforos:
+    "Não consegui consultar o sistema da loja agora. Tente de novo em alguns minutos.",
+  erro_no_gestaoclick:
     "Não consegui consultar o sistema da loja agora. Tente de novo em alguns minutos."
 };
+
+/** "sem_integracao" diz o NOME do sistema que a loja escolheu. */
+const mensagemDe = (motivo: string, fonte: string): string =>
+  motivo === "sem_integracao" && fonte === "gestaoclick"
+    ? "Esta loja ainda não conectou o GestãoClick."
+    : MENSAGENS[motivo] || "Não consegui consultar a O.S.";
 
 /**
  * GET /api/os?telefone=5531...[&numero=12]
@@ -75,9 +84,15 @@ export const consultarViaApi = async (
 
   const { fonte } = await fonteDaConsultaDeOs(conexao.companyId);
 
-  const r =
+  const r: any =
     fonte === "inforos"
       ? await BuscarOsService({ companyId: conexao.companyId, numero, telefone })
+      : fonte === "gestaoclick"
+      ? await ConsultarOsGestaoClickService({
+          companyId: conexao.companyId,
+          numero,
+          telefone
+        })
       : await ConsultarOsDoCrmService({
           companyId: conexao.companyId,
           numero,
@@ -98,7 +113,7 @@ export const consultarViaApi = async (
     ok: false,
     fonte,
     motivo: r.motivo,
-    mensagem: MENSAGENS[r.motivo || ""] || "Não consegui consultar a O.S."
+    mensagem: mensagemDe(r.motivo || "", fonte)
   });
 };
 
@@ -115,7 +130,7 @@ export const fonte = async (req: Request, res: Response): Promise<Response> => {
 };
 
 /**
- * PUT /os-consulta/fonte  { fonte: "crm" | "inforos" | null }
+ * PUT /os-consulta/fonte  { fonte: "crm" | "inforos" | "gestaoclick" | null }
  *
  * Nulo volta ao padrão (apaga a escolha). Valor fora da lista é recusado, não
  * gravado: um valor inventado cairia no padrão calado na leitura, e o admin

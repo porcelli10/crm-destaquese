@@ -1,5 +1,6 @@
 import Setting from "../../models/Setting";
 import MaposIntegration from "../../models/MaposIntegration";
+import GestaoClickIntegration from "../../models/GestaoClickIntegration";
 
 /**
  * Onde o agente de IA procura a O.S. quando o cliente pergunta "como está a
@@ -9,13 +10,14 @@ import MaposIntegration from "../../models/MaposIntegration";
  * |---|---|
  * | `crm` | as O.S. criadas no CRM (`ServiceOrders`) |
  * | `inforos` | o InforOS/MapOS da loja (`MaposServices`) |
+ * | `gestaoclick` | o GestãoClick da loja (`GestaoClickServices`) |
  *
  * É por EMPRESA, em `Settings.consultaDeOsPeloAgente`, escolhido pelo admin
  * na tela de O.S. (botão "Consulta pelo agente"). Pergunta do Fabio em
  * 2026-09-18: "onde altero qual sistema de busca de O.S. o cliente vai usar?"
  * — até aqui, em lugar nenhum: a escolha era qual rota o agente chamava.
  */
-export const FONTES_DE_CONSULTA = ["crm", "inforos"] as const;
+export const FONTES_DE_CONSULTA = ["crm", "inforos", "gestaoclick"] as const;
 export type FonteDeConsulta = (typeof FONTES_DE_CONSULTA)[number];
 
 export const CHAVE_DA_FONTE = "consultaDeOsPeloAgente";
@@ -41,7 +43,13 @@ export const fontePadrao = async (
     where: { companyId, active: true },
     attributes: ["id"]
   });
-  return integracao ? "inforos" : "crm";
+  if (integracao) return "inforos";
+  // GestãoClick conectado e ativo também vira o padrão, pelo mesmo motivo.
+  const gestaoClick = await GestaoClickIntegration.findOne({
+    where: { companyId, active: true },
+    attributes: ["id"]
+  });
+  return gestaoClick ? "gestaoclick" : "crm";
 };
 
 export interface FonteResolvida {

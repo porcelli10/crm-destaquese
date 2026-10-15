@@ -1,0 +1,283 @@
+import React, { useEffect, useState } from "react";
+import { toast } from "react-toastify";
+
+import Button from "@material-ui/core/Button";
+import TextField from "@material-ui/core/TextField";
+import Grid from "@material-ui/core/Grid";
+import Box from "@material-ui/core/Box";
+import Typography from "@material-ui/core/Typography";
+import Switch from "@material-ui/core/Switch";
+import FormControlLabel from "@material-ui/core/FormControlLabel";
+import { makeStyles } from "@material-ui/core/styles";
+
+import api from "../../services/api";
+import toastError from "../../errors/toastError";
+import ButtonWithSpinner from "../ButtonWithSpinner";
+
+const useStyles = makeStyles((theme) => ({
+  legenda: {
+    fontSize: "0.8125rem",
+    lineHeight: 1.5,
+    color: theme.palette.tintaSuave,
+    marginBottom: theme.spacing(2),
+  },
+  // Fundo claro fixo, tinta fixa junto (ver o modal do InforOS).
+  erro: {
+    background: "#FDECEA",
+    color: "#1A1A1A",
+    border: "1px solid #F5C6C0",
+    borderRadius: 6,
+    padding: theme.spacing(1.5),
+    fontSize: "0.8125rem",
+    marginBottom: theme.spacing(2),
+  },
+  ok: {
+    background: "#E7F5EC",
+    color: "#1A1A1A",
+    border: "1px solid #BFE3CC",
+    borderRadius: 6,
+    padding: theme.spacing(1.5),
+    fontSize: "0.8125rem",
+    marginBottom: theme.spacing(2),
+  },
+  acoes: {
+    display: "flex",
+    gap: theme.spacing(1),
+    alignItems: "center",
+    marginTop: theme.spacing(1),
+  },
+}));
+
+const VAZIO = {
+  baseUrl: "",
+  accessToken: "",
+  active: true,
+  cadastrarLeads: false,
+};
+
+/**
+ * A conta do GestãoClick da loja: o agente consulta as O.S. de lá e, se a
+ * loja quiser, todo lead novo vira cliente no cadastro dela.
+ *
+ * O secret nunca volta do servidor (`hasSecret`); em branco mantém o guardado.
+ */
+const GestaoClickIntegrationPanel = ({ onMudou }) => {
+  const classes = useStyles();
+
+  const [dados, setDados] = useState(VAZIO);
+  const [secret, setSecret] = useState("");
+  const [temSecret, setTemSecret] = useState(false);
+  const [basePadrao, setBasePadrao] = useState("");
+  const [diagnostico, setDiagnostico] = useState(null);
+  const [resultado, setResultado] = useState(null);
+  const [salvando, setSalvando] = useState(false);
+  const [testando, setTestando] = useState(false);
+
+  const aplicar = (i) => {
+    if (i) {
+      setDados({
+        baseUrl: i.baseUrl || "",
+        accessToken: i.accessToken || "",
+        active: i.active !== false,
+        cadastrarLeads: Boolean(i.cadastrarLeads),
+      });
+      setTemSecret(Boolean(i.hasSecret));
+      setDiagnostico({ erro: i.lastError, em: i.lastCheckedAt });
+    } else {
+      setDados(VAZIO);
+      setTemSecret(false);
+      setDiagnostico(null);
+    }
+  };
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const { data } = await api.get("/gestaoclick-integration");
+        setBasePadrao(data.basePadrao || "");
+        aplicar(data.integracao);
+      } catch (err) {
+        toastError(err);
+      }
+    })();
+  }, []);
+
+  const mudar = (campo) => (e) => {
+    const valor =
+      e.target.type === "checkbox" ? e.target.checked : e.target.value;
+    setDados((atual) => ({ ...atual, [campo]: valor }));
+    setResultado(null);
+  };
+
+  const salvar = async () => {
+    setSalvando(true);
+    try {
+      const { data } = await api.put("/gestaoclick-integration", {
+        ...dados,
+        baseUrl: dados.baseUrl || undefined,
+        // Em branco = mantém o guardado.
+        secretToken: secret || undefined,
+      });
+      aplicar(data);
+      setSecret("");
+      toast.success("GestãoClick salvo.");
+      if (onMudou) onMudou();
+    } catch (err) {
+      toastError(err);
+    } finally {
+      setSalvando(false);
+    }
+  };
+
+  // Lê um cliente e uma O.S. — não escreve nada no GestãoClick.
+  const testar = async () => {
+    setTestando(true);
+    setResultado(null);
+    try {
+      const { data } = await api.post("/gestaoclick-integration/test");
+      setResultado(data);
+    } catch (err) {
+      toastError(err);
+    } finally {
+      setTestando(false);
+    }
+  };
+
+  const desconectar = async () => {
+    if (
+      !window.confirm(
+        "Desconectar o GestãoClick? O agente para de consultar O.S. lá e nenhum lead novo é cadastrado."
+      )
+    ) {
+      return;
+    }
+    try {
+      await api.delete("/gestaoclick-integration");
+      aplicar(null);
+      setSecret("");
+      setResultado(null);
+      toast.success("GestãoClick desconectado.");
+      if (onMudou) onMudou();
+    } catch (err) {
+      toastError(err);
+    }
+  };
+
+  return (
+    <>
+      <Typography className={classes.legenda} component="div">
+        Gere os tokens no GestãoClick em <strong>Configurações › Integrações ›
+        API</strong> e cole aqui.
+      </Typography>
+
+      {diagnostico?.erro && <div className={classes.erro}>{diagnostico.erro}</div>}
+
+      {resultado && (
+        <div className={resultado.ok ? classes.ok : classes.erro}>
+          {resultado.ok
+            ? `Conectado. A loja tem ${resultado.clientes} clientes e ${resultado.ordens} O.S. no GestãoClick.`
+            : resultado.erro}
+        </div>
+      )}
+
+      <Grid container spacing={2}>
+        <Grid item xs={12} sm={6}>
+          <TextField
+            fullWidth
+            variant="outlined"
+            size="small"
+            label="access-token"
+            value={dados.accessToken}
+            onChange={mudar("accessToken")}
+          />
+        </Grid>
+        <Grid item xs={12} sm={6}>
+          <TextField
+            fullWidth
+            type="password"
+            variant="outlined"
+            size="small"
+            label={
+              temSecret
+                ? "secret-access-token — em branco mantém"
+                : "secret-access-token"
+            }
+            placeholder={temSecret ? "••••••••" : ""}
+            value={secret}
+            onChange={(e) => {
+              setSecret(e.target.value);
+              setResultado(null);
+            }}
+          />
+        </Grid>
+        <Grid item xs={12}>
+          <TextField
+            fullWidth
+            variant="outlined"
+            size="small"
+            label="Endereço da API"
+            placeholder={basePadrao}
+            helperText={`Em branco usa ${basePadrao}. Só mude se o GestãoClick indicar outro.`}
+            value={dados.baseUrl}
+            onChange={mudar("baseUrl")}
+          />
+        </Grid>
+        <Grid item xs={12}>
+          <FormControlLabel
+            control={
+              <Switch
+                color="primary"
+                checked={dados.active}
+                onChange={mudar("active")}
+              />
+            }
+            label="Deixar o agente consultar O.S. no GestãoClick"
+          />
+          <FormControlLabel
+            control={
+              <Switch
+                color="primary"
+                checked={dados.cadastrarLeads}
+                onChange={mudar("cadastrarLeads")}
+              />
+            }
+            label="Cadastrar todo lead novo como cliente no GestãoClick"
+          />
+          <Typography className={classes.legenda} component="div" style={{ marginBottom: 0 }}>
+            Entra com nome e celular, assim que o lead escreve pela primeira
+            vez. Se ele já for cliente lá (mesmo telefone), não cria outro. Lead
+            que chega sem nome é cadastrado quando o agente descobre o nome.
+          </Typography>
+        </Grid>
+      </Grid>
+
+      <Box className={classes.acoes}>
+        {temSecret && (
+          <Button onClick={desconectar} color="secondary" size="small">
+            Desconectar
+          </Button>
+        )}
+        <Box flexGrow={1} />
+        <ButtonWithSpinner
+          loading={testando}
+          onClick={testar}
+          color="primary"
+          variant="outlined"
+          disabled={!temSecret}
+        >
+          Testar
+        </ButtonWithSpinner>
+        <ButtonWithSpinner
+          loading={salvando}
+          onClick={salvar}
+          color="primary"
+          variant="contained"
+        >
+          Salvar
+        </ButtonWithSpinner>
+      </Box>
+    </>
+  );
+};
+
+export default GestaoClickIntegrationPanel;

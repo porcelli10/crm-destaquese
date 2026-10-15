@@ -5710,6 +5710,40 @@ com O.S. no CRM começar a responder, é ligar ali; nada muda no CRM.
 20 testes em `ServiceOrderServices/__tests__/ConsultarOsDoCrmService.spec.ts`
 (8) e `controllers/__tests__/OsApiController.spec.ts` (12).
 
+## GestãoClick: O.S. para o agente e cadastro do lead (2026-10-15)
+
+Terceira fonte da **"Consulta pelo agente"** (tela de O.S.): `crm` | `inforos`
+| **`gestaoclick`**. A config fica no CRM (tokens no mesmo modal) e o agente
+**não mudou**: ele chama `/api/os`, que despacha para
+`GestaoClickServices/ConsultarOsGestaoClickService` no mesmo contrato.
+
+- Tabela `GestaoClickIntegrations` (uma por empresa): `baseUrl` (padrão
+  `https://api.beteltecnologia.com`, editável), `accessToken`, `secretToken`
+  **cifrado** (`segredoDeIntegracao`), `active`, `cadastrarLeads` (nasce
+  desligado). Cabeçalhos `access-token` / `secret-access-token`. Rotas
+  `GET|PUT|DELETE /gestaoclick-integration` e `/test` (admin; o teste só lê 1
+  cliente e 1 O.S.).
+- `Contacts.gestaoClickClienteId`: o vínculo contato ↔ cliente de lá. Evita
+  cadastro duplicado e poupa a busca (a API tem limite de requisições).
+- **Achar o cliente pelo telefone** (`helpers/gestaoClick.grafiasDoTelefone`):
+  o GestãoClick guarda o telefone FORMATADO e o filtro compara texto, então
+  tentamos `(DD) 9 XXXX-XXXX`, `(DD) 9XXXX-XXXX`, `(DD) XXXX-XXXX` e só
+  dígitos, um de cada vez; quem confirma é `ehDoCliente` (só dígitos, 9º
+  dígito tolerado). **Não provado com conta real** — se não achar clientes que
+  existem, o formato é o primeiro suspeito.
+- Regra de dono igual às outras fontes: O.S. de outro cliente pelo código
+  responde `nao_encontrada`. Número da O.S. = `codigo`. Sai por inclusão
+  (`osParaOAgente`): sem custo, `observacoes_interna`, laudo, solução, nomes.
+- **Cadastro de todo lead novo** (decisão do Fabio): `cadastrarLeadNoGestaoClick`,
+  disparado sem await no `FindOrCreateTicketService` quando o ticket NASCE e no
+  `SetContactNameFromAgentService`. Só com nome de verdade (`ehNomeDeVerdade`)
+  e telefone brasileiro; procura pelo telefone antes de criar (`POST /clientes`
+  com `tipo_pessoa: PF`, `nome`, `celular`, `email`). Nunca lança; a falha vai
+  para `lastError` da integração.
+
+13 testes em `helpers/__tests__/gestaoClick.spec.ts` e
+`GestaoClickServices/__tests__/ConsultarOsGestaoClickService.spec.ts`.
+
 ## Kanban — puxar só os leads de um período (2026-09-25)
 
 Ícone de **funil** na barra do quadro abre o painel de filtros: Período (Hoje,

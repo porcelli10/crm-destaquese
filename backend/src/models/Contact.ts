@@ -49,6 +49,10 @@ class Contact extends Model<Contact> {
   @Column(DataType.TEXT)
   profilePicUrl: string;
 
+  /** o id do cliente no GestãoClick da loja, quando já cadastrado/encontrado */
+  @Column
+  gestaoClickClienteId: string;
+
   /**
    * Data de nascimento. `DATEONLY` de propósito — ver a migration
    * 20260831140000: com hora, o container em UTC e a loja em UTC-3 fariam a

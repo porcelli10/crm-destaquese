@@ -71,6 +71,11 @@ const SetContactNameFromAgentService = async ({
     contact
   });
 
+  // O lead que chegou sem nome não foi cadastrado no GestãoClick; agora dá.
+  import("../GestaoClickServices/GestaoClickClienteService")
+    .then(m => m.cadastrarLeadNoGestaoClick(contact.id, companyId))
+    .catch(() => undefined);
+
   return { contactId: contact.id, name: limpo, atualizado: true };
 };
 

@@ -21,6 +21,7 @@ import { makeStyles } from "@material-ui/core/styles";
 import api from "../../services/api";
 import toastError from "../../errors/toastError";
 import ButtonWithSpinner from "../ButtonWithSpinner";
+import GestaoClickIntegrationPanel from "../GestaoClickIntegrationPanel";
 
 const useStyles = makeStyles((theme) => ({
   legenda: {
@@ -98,6 +99,8 @@ const MaposIntegrationModal = ({ open, onClose }) => {
       toast.success(
         data.fonte === "inforos"
           ? "O agente passa a consultar as O.S. no InforOS."
+          : data.fonte === "gestaoclick"
+          ? "O agente passa a consultar as O.S. no GestãoClick."
           : "O agente passa a consultar as O.S. criadas no CRM."
       );
     } catch (err) {
@@ -247,13 +250,20 @@ const MaposIntegrationModal = ({ open, onClose }) => {
             >
               <MenuItem value="crm">Ordens de serviço do CRM (esta tela)</MenuItem>
               <MenuItem value="inforos">InforOS — sistema externo da loja</MenuItem>
+              <MenuItem value="gestaoclick">GestãoClick — sistema externo da loja</MenuItem>
             </Select>
           </FormControl>
           {fonte && (
             <Typography className={classes.legenda} component="div" style={{ marginTop: 6, marginBottom: 0 }}>
               {fonte.escolhida
                 ? "Escolha gravada para esta empresa."
-                : `Padrão desta empresa (${fonte.padrao === "inforos" ? "o InforOS está conectado" : "sem InforOS conectado"}). `}
+                : `Padrão desta empresa (${
+                    fonte.padrao === "inforos"
+                      ? "o InforOS está conectado"
+                      : fonte.padrao === "gestaoclick"
+                      ? "o GestãoClick está conectado"
+                      : "nenhum sistema externo conectado"
+                  }). `}
               {fonte.escolhida && (
                 <Button size="small" color="primary" onClick={() => escolherFonte(null)} style={{ textTransform: "none", padding: 0, marginLeft: 6 }}>
                   voltar ao padrão
@@ -263,7 +273,9 @@ const MaposIntegrationModal = ({ open, onClose }) => {
           )}
         </Box>
 
-        {(fonte?.fonte || "crm") === "crm" ? (
+        {fonte?.fonte === "gestaoclick" ? (
+          <GestaoClickIntegrationPanel onMudou={carregarFonte} />
+        ) : (fonte?.fonte || "crm") === "crm" ? (
           <Typography className={classes.legenda} component="div">
             O agente consulta as O.S. criadas aqui no CRM — nada a configurar.
             Ele encontra a O.S. pelo contato amarrado a ela ou pelo telefone
@@ -361,9 +373,9 @@ const MaposIntegrationModal = ({ open, onClose }) => {
           <Typography className={classes.legenda} component="div">
             <strong>O que o cliente pode ver</strong>
             <br />
-            Número, situação, equipamento, data de entrada, prazo, conclusão e
-            valor. O laudo técnico, as anotações internas e os custos da loja
-            não saem.
+            Número, situação, equipamento, defeito relatado, data de entrada,
+            prazo, conclusão e valor. O laudo técnico, as anotações internas e
+            os custos da loja não saem.
           </Typography>
         </Box>
       </DialogContent>
@@ -371,7 +383,7 @@ const MaposIntegrationModal = ({ open, onClose }) => {
       <DialogActions>
         {/* Testar/Salvar/Desconectar são do InforOS; com o CRM como fonte não
             há credencial a gravar, e os botões só confundiriam. */}
-        {(fonte?.fonte || "crm") === "crm" ? (
+        {(fonte?.fonte || "crm") !== "inforos" ? (
           <Button onClick={onClose} color="default">
             Fechar
           </Button>

@@ -194,6 +194,13 @@ const FindOrCreateTicketService = async (
       companyId
     });
     nasceuAgora = true;
+    if (!groupContact) {
+      // Lead novo vira cliente no GestãoClick, onde a loja pediu. Sem await e
+      // carregado sob demanda: nunca rejeita e não segura a mensagem.
+      import("../GestaoClickServices/GestaoClickClienteService")
+        .then(m => m.cadastrarLeadNoGestaoClick(contact.id, companyId))
+        .catch(() => undefined);
+    }
     await FindOrCreateATicketTrakingService({
       ticketId: ticket.id,
       companyId,

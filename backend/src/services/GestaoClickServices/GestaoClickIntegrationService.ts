@@ -1,0 +1,140 @@
+import AppError from "../../errors/AppError";
+import GestaoClickIntegration from "../../models/GestaoClickIntegration";
+import { cifrar } from "../../helpers/segredoDeIntegracao";
+import {
+  BASE_PADRAO,
+  chamarGestaoClick,
+  normalizarBaseUrl
+} from "./gestaoClickClient";
+import { logger } from "../../utils/logger";
+
+export interface GestaoClickParaTela {
+  baseUrl: string;
+  accessToken: string;
+  hasSecret: boolean;
+  active: boolean;
+  cadastrarLeads: boolean;
+  lastError: string | null;
+  lastCheckedAt: Date | null;
+}
+
+/**
+ * O secret NUNCA sai por API — a tela recebe só `hasSecret`. O access-token
+ * sai inteiro: sozinho ele não autentica nada, e a pessoa precisa conferir
+ * qual colou.
+ */
+const paraTela = (
+  r: GestaoClickIntegration | null
+): GestaoClickParaTela | null =>
+  r
+    ? {
+        baseUrl: r.baseUrl,
+        accessToken: r.accessToken,
+        hasSecret: Boolean(r.secretToken),
+        active: r.active,
+        cadastrarLeads: r.cadastrarLeads,
+        lastError: r.lastError || null,
+        lastCheckedAt: r.lastCheckedAt || null
+      }
+    : null;
+
+export const mostrar = async (
+  companyId: number
+): Promise<GestaoClickParaTela | null> =>
+  paraTela(await GestaoClickIntegration.findOne({ where: { companyId } }));
+
+export const salvar = async ({
+  companyId,
+  baseUrl,
+  accessToken,
+  secretToken,
+  active,
+  cadastrarLeads
+}: {
+  companyId: number;
+  baseUrl?: string;
+  accessToken?: string;
+  secretToken?: string;
+  active?: boolean;
+  cadastrarLeads?: boolean;
+}): Promise<GestaoClickParaTela> => {
+  const existente = await GestaoClickIntegration.findOne({
+    where: { companyId }
+  });
+
+  const endereco = normalizarBaseUrl(
+    baseUrl ?? existente?.baseUrl ?? BASE_PADRAO
+  );
+  const token = (accessToken ?? existente?.accessToken ?? "").trim();
+  const segredo = (secretToken || "").trim();
+
+  if (!token) throw new AppError("Informe o access-token do GestãoClick.", 400);
+
+  // Token novo exige secret novo: o guardado é do par anterior.
+  const trocou = Boolean(existente) && existente.accessToken !== token;
+  if ((!existente || trocou) && !segredo) {
+    throw new AppError(
+      trocou
+        ? "Ao trocar o access-token, informe também o secret-access-token novo."
+        : "Informe o secret-access-token do GestãoClick.",
+      400
+    );
+  }
+
+  const campos: any = {
+    baseUrl: endereco,
+    accessToken: token,
+    active: active === undefined ? existente?.active ?? true : Boolean(active),
+    cadastrarLeads:
+      cadastrarLeads === undefined
+        ? existente?.cadastrarLeads ?? false
+        : Boolean(cadastrarLeads),
+    ...(segredo
+      ? { secretToken: cifrar(segredo), lastError: null, lastCheckedAt: null }
+      : {})
+  };
+
+  if (existente) await existente.update(campos);
+  else await GestaoClickIntegration.create({ companyId, ...campos });
+
+  logger.info(`[gestaoclick] empresa ${companyId} salvou a integração`);
+  return (await mostrar(companyId)) as GestaoClickParaTela;
+};
+
+export const remover = async (companyId: number): Promise<void> => {
+  await GestaoClickIntegration.destroy({ where: { companyId } });
+};
+
+/**
+ * Prova os tokens sem escrever nada: pede UM cliente e UMA O.S. — os dois
+ * endpoints que o agente usa.
+ */
+export const testar = async (
+  companyId: number
+): Promise<{ ok: boolean; clientes?: number; ordens?: number; erro?: string }> => {
+  const integracao = await GestaoClickIntegration.findOne({
+    where: { companyId }
+  });
+  if (!integracao) return { ok: false, erro: "Nenhuma conta conectada." };
+
+  try {
+    const c = await chamarGestaoClick(integracao, "get", "clientes", {
+      params: { limite: 1 }
+    });
+    const o = await chamarGestaoClick(integracao, "get", "ordens_servicos", {
+      params: { limite: 1 }
+    });
+    await integracao.update({ lastError: null, lastCheckedAt: new Date() } as any);
+    return {
+      ok: true,
+      clientes: Number(c?.meta?.total_registros) || 0,
+      ordens: Number(o?.meta?.total_registros) || 0
+    };
+  } catch (err: any) {
+    await integracao.update({
+      lastError: err.message,
+      lastCheckedAt: new Date()
+    } as any);
+    return { ok: false, erro: err.message };
+  }
+};

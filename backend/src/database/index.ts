@@ -30,6 +30,7 @@ import Baileys from "../models/Baileys";
 import CampaignShipping from "../models/CampaignShipping";
 import CampaignChannel from "../models/CampaignChannel";
 import MaposIntegration from "../models/MaposIntegration";
+import GestaoClickIntegration from "../models/GestaoClickIntegration";
 import Announcement from "../models/Announcement";
 import Chat from "../models/Chat";
 import ChatUser from "../models/ChatUser";
@@ -135,6 +136,7 @@ const models = [
   CampaignShipping,
   CampaignChannel,
   MaposIntegration,
+  GestaoClickIntegration,
   Announcement,
   Chat,
   ChatUser,

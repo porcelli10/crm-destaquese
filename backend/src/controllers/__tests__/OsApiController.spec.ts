@@ -11,6 +11,14 @@ jest.mock("../../models/MaposIntegration", () => ({
   __esModule: true,
   default: { findOne: jest.fn() }
 }));
+jest.mock("../../models/GestaoClickIntegration", () => ({
+  __esModule: true,
+  default: { findOne: jest.fn().mockResolvedValue(null) }
+}));
+jest.mock("../../services/GestaoClickServices/ConsultarOsGestaoClickService", () => ({
+  __esModule: true,
+  default: jest.fn()
+}));
 jest.mock("../../models/Whatsapp", () => ({
   __esModule: true,
   default: { findByPk: jest.fn() }
