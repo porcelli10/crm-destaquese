@@ -64,6 +64,10 @@ kanbanCustomFieldRoutes.post("/api/kanban/columns", tokenAuth, KanbanMoveControl
 kanbanCustomFieldRoutes.post("/api/kanban/automations", tokenAuth, KanbanMoveController.createAutomationViaApi);
 kanbanCustomFieldRoutes.post("/api/kanban/templates", tokenAuth, KanbanMoveController.createTemplateViaApi);
 kanbanCustomFieldRoutes.post("/api/kanban/funnels", tokenAuth, KanbanMoveController.createMessageFunnelViaApi);
+// Botão "Recuperação de orçamento" do agente (16/10/2026): pré-requisitos, status dos templates e desligar/religar automação.
+kanbanCustomFieldRoutes.get("/api/kanban/connection", tokenAuth, KanbanMoveController.connectionInfoViaApi);
+kanbanCustomFieldRoutes.get("/api/kanban/templates", tokenAuth, KanbanMoveController.listTemplatesViaApi);
+kanbanCustomFieldRoutes.post("/api/kanban/automations/active", tokenAuth, KanbanMoveController.setAutomationActiveViaApi);
 
 // API externa: últimas mensagens do card com o `ack` (entrega do WhatsApp).
 kanbanCustomFieldRoutes.get(

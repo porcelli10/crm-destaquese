@@ -8,6 +8,7 @@ import DefinirPapelDaColunaViaApiService from "../services/TagServices/DefinirPa
 import ListarMensagensViaApiService from "../services/TicketServices/ListarMensagensViaApiService";
 import ListarFunilViaApiService from "../services/TicketServices/ListarFunilViaApiService";
 import { CriarColunaViaApi, CriarAutomacaoViaApi, CriarTemplateViaApi, CriarFunilMensagensViaApi } from "../services/TicketServices/ConfigurarFunilViaApiService";
+import { InfoDaConexaoViaApi, ListarTemplatesViaApi, AtivarAutomacaoViaApi } from "../services/TicketServices/ConexaoViaApiService";
 
 /**
  * API externa (autenticada pelo token da CONEXÃO via tokenAuth): move um card
@@ -279,4 +280,29 @@ export const createMessageFunnelViaApi = async (req: Request, res: Response): Pr
     jaExistia: r.jaExistia,
     funnel: { id: r.funnel.id, name: r.funnel.name }
   });
+};
+
+// ── Botão "Recuperação de orçamento" do sistema de agentes (16/10/2026) ──────
+/** GET /api/kanban/connection — canal, se aceita template e se há webhook do agente cobrindo a conexão */
+export const connectionInfoViaApi = async (req: Request, res: Response): Promise<Response> => {
+  const { whatsappId } = req.params as unknown as { whatsappId: number };
+  return res.status(200).json(await InfoDaConexaoViaApi(whatsappId));
+};
+
+/** GET /api/kanban/templates — templates da conexão com o status na Meta (APPROVED/PENDING/REJECTED…) */
+export const listTemplatesViaApi = async (req: Request, res: Response): Promise<Response> => {
+  const { whatsappId } = req.params as unknown as { whatsappId: number };
+  return res.status(200).json({ templates: await ListarTemplatesViaApi(whatsappId) });
+};
+
+/**
+ * POST /api/kanban/automations/active  body: { automationId, active: boolean }
+ * O id vai no CORPO e não na rota: o `tokenAuth` reescreve `req.params` inteiro com `{ whatsappId }`.
+ */
+export const setAutomationActiveViaApi = async (req: Request, res: Response): Promise<Response> => {
+  const { whatsappId } = req.params as unknown as { whatsappId: number };
+  const { automationId, active } = req.body || {};
+  if (!Number(automationId)) throw new AppError("Informe automationId", 400);
+  if (typeof active !== "boolean") throw new AppError("Informe active: true ou false", 400);
+  return res.status(200).json({ automation: await AtivarAutomacaoViaApi(whatsappId, Number(automationId), active) });
 };
