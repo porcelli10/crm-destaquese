@@ -16572,7 +16572,7 @@ vários deploys. O que mudou de COMPORTAMENTO e precisa ser sabido por quem mexe
 
 Reset de senha com a senha na URL e token sem expiração; arquivos de respostas rápidas de
 mesmo nome entre empresas; `UpdateTicketService` engolindo erros; aceite duplo; permissão
-por fila/dono; Kanban atualizar só o card do evento; UX (balão otimista, rascunho).
+por fila/dono; UX (balão otimista, rascunho). (Kanban atualizar só o card do evento: FEITO em 2026-10-16, ver a seção de lentidão.)
 
 ---
 
@@ -16627,3 +16627,39 @@ agendamentos no mesmo intervalo nos logs. Entrou a régua por **evento** (`servi
 Medido na INFOLAN (empresa 60): 108 agendaram no período (103 pela FixIA) em 41 ms. 5 testes em
 `__tests__/agendamentoNoPeriodo.spec.ts`. Pendente (leva 2): tabela por origem com agendamento, comparativo em todos os
 cartões, não compareceu, vácuo, automações, "como calculamos" por cartão.
+
+---
+
+## Lentidão do painel (queixa do Igor) — o que foi medido e feito (2026-10-16)
+
+Medido no servidor com token de visita (`somenteLeitura`), sem rede no meio:
+
+- **Kanban recarregava o quadro INTEIRO a cada evento** de socket da empresa —
+  inclusive as confirmações de entrega/leitura (`appMessage` `update`), que são
+  a maior parte do tráfego. 1,7 MB na IBTECH (1.010 cards), 3,8 MB na Maxtec
+  (3.138), no máximo a cada 1,5 s.
+  - Agora: `GET /ticket/kanban?ticketIds=[..]` (até 100) devolve só aqueles
+    cards, com TODOS os filtros do quadro valendo (empilha em `Op.and`). A tela
+    junta os ids dos eventos por 1,5 s e troca só esses; id pedido que não volta
+    sai do quadro. `appMessage` `update` é ignorado. `delete` também passa pelo
+    servidor — ele é emitido para tirar o atendimento de uma ABA (avaliação no
+    fechamento), não quer dizer que o card sumiu. `reload`, evento sem id,
+    socket que volta e aba que reaparece = quadro inteiro, como antes.
+- **Postgres com a config de fábrica** (shared_buffers 128 MB numa VPS de
+  31 GB): 1ª abertura da lista do Igor em 8 s. Ajustado por `ALTER SYSTEM`
+  (4 GB / effective_cache_size 16 GB / work_mem 16 MB / maintenance 512 MB /
+  random_page_cost 1.1) — fica em `postgresql.auto.conf` no volume.
+  `/dev/shm` do container é 64 MB: não subir `work_mem` muito sem aumentar o
+  `shm_size`.
+- **Índices por `ticketId`** em `TicketTraking`, `TicketCustomFields` e
+  `Messages(ticketId, createdAt)` — migration `20261016200000`.
+- **⚠️ Reiniciar serviço = `docker service update --force`, NUNCA
+  `docker restart <container>`.** O restart direto tirou o `postgres` do DNS do
+  swarm (backend com `ENOTFOUND postgres`, ~1,5 min sem gravar) e o container
+  antigo ficou de pé ao lado do novo, os DOIS no mesmo volume.
+- **Webhook da Meta responde 200 antes de processar**, então falha de banco
+  perdia o evento (21 nesse dia). `helpers/retentarSeBancoCair` repete o
+  `HandleOfficialWebhook` só em erro de CONEXÃO (5/15/30/60/120 s), dentro da
+  fila do contato.
+- **A VPS fica em Boston** (118 ms de ida e volta daqui): cada chamada paga isso.
+  Mudar para São Paulo é o próximo ganho estrutural.

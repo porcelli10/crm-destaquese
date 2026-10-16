@@ -9,6 +9,7 @@ import HandleHistorySync, {
 } from "../services/WABAServices/HandleHistorySync";
 import VerifyMetaSignature from "../helpers/VerifyMetaSignature";
 import emFilaPorChave from "../helpers/filaPorChave";
+import retentarSeBancoCair from "../helpers/retentarSeBancoCair";
 import { logger } from "../utils/logger";
 
 /**
@@ -114,8 +115,12 @@ export const webHook = async (
               const v = change.value;
               const contato =
                 v.messages?.[0]?.from || v.message_echoes?.[0]?.to || null;
+              // Dentro da fila do contato: enquanto espera o banco voltar, as
+              // mensagens seguintes dele aguardam atrás, e a ordem se mantém.
               const processar = () =>
-                HandleOfficialWebhook(change.value, change.field);
+                retentarSeBancoCair("HandleOfficialWebhook", () =>
+                  HandleOfficialWebhook(change.value, change.field)
+                );
               (contato
                 ? emFilaPorChave(
                     `oficial:${v.metadata?.phone_number_id}:${contato}`,

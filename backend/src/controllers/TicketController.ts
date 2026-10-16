@@ -713,6 +713,31 @@ export const kanban = async (req: Request, res: Response): Promise<Response> => 
   const campoDeData =
     q.campoDeData === "movimentacao" ? "movimentacao" : "criacao";
 
+  /*
+   * `ticketIds=[1,2,3]`: só esses cards, para a atualização em tempo real.
+   * Teto de 100 — acima disso a tela pede o quadro inteiro, que é o que ela
+   * já faz no socket que reconecta. Lista que não é de inteiros é 400: cair
+   * no quadro inteiro em silêncio devolveria 3,8 MB a quem pediu um card.
+   */
+  let ticketIds: number[] | undefined;
+  if (typeof q.ticketIds === "string" && q.ticketIds !== "") {
+    let lista: unknown;
+    try {
+      lista = JSON.parse(q.ticketIds);
+    } catch {
+      lista = null;
+    }
+    if (
+      !Array.isArray(lista) ||
+      lista.length === 0 ||
+      lista.length > 100 ||
+      !lista.every(n => Number.isInteger(n) && n > 0)
+    ) {
+      throw new AppError("ticketIds deve ser uma lista de 1 a 100 ids", 400);
+    }
+    ticketIds = lista as number[];
+  }
+
   const { tickets, count, hasMore } = await ListTicketsServiceKanban({
     searchParam,
     tags: tagsIds,
@@ -733,7 +758,8 @@ export const kanban = async (req: Request, res: Response): Promise<Response> => 
     pipelineId: Number((req.query as any).pipelineId) || null,
     dateFrom: periodo.dateFrom,
     dateTo: periodo.dateTo,
-    campoDeData
+    campoDeData,
+    ticketIds
   });
 
   /*

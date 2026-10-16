@@ -64,6 +64,14 @@ interface Request {
    * só por um dos dois campos responderia metade das perguntas.
    */
   campoDeData?: "criacao" | "movimentacao";
+  /*
+   * Só ESTES atendimentos, com todos os outros filtros valendo. É a
+   * atualização em tempo real do quadro: cada mensagem da empresa baixava o
+   * quadro inteiro (1,7 MB na IBTECH, 3,8 MB na Maxtec — medido em
+   * 2026-10-16), quando só um card tinha mudado. Ticket pedido que não volta
+   * é ticket que saiu do recorte, e a tela o tira do quadro.
+   */
+  ticketIds?: number[];
 }
 
 interface Response {
@@ -88,7 +96,8 @@ const ListTicketsServiceKanban = async ({
   pipelineId,
   dateFrom,
   dateTo,
-  campoDeData
+  campoDeData,
+  ticketIds: idsPedidos
 }: Request): Promise<Response> => {
   let whereCondition: Filterable["where"] = {
     ...recorteDoAtendente(userId),
@@ -407,6 +416,19 @@ const ListTicketsServiceKanban = async ({
         funil === padrao?.id
           ? { [Op.or]: [{ pipelineId: funil }, { pipelineId: null }] }
           : { pipelineId: funil }
+      ]
+    };
+  }
+
+  // Empilha, como o período: o recorte do atendente, o funil e o status
+  // continuam valendo — senão a atualização de um card traria de volta um
+  // ticket que o quadro completo não mostraria.
+  if (idsPedidos) {
+    whereCondition = {
+      ...whereCondition,
+      [Op.and]: [
+        ...((whereCondition as any)[Op.and] || []),
+        { id: { [Op.in]: idsPedidos } }
       ]
     };
   }

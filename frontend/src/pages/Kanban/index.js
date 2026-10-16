@@ -1510,6 +1510,53 @@ const Kanban = () => {
     }
   };
 
+  /*
+   * Só os cards que MUDARAM, para o tempo real.
+   *
+   * Cada mensagem de qualquer conversa da empresa baixava o quadro inteiro —
+   * 1,7 MB na IBTECH, 3,8 MB na Maxtec (medido em 2026-10-16), a cada 1,5 s
+   * num dia de movimento — para trocar um card. Agora o servidor devolve só os
+   * pedidos, com o MESMO recorte do quadro (funil, período, atendente), e a
+   * troca é feita aqui:
+   *
+   * - pedido que volta substitui o card (ou entra, se é lead novo);
+   * - pedido que NÃO volta saiu do recorte (outro funil, fechado sem conversa,
+   *   transferido para outro atendente) e sai do quadro;
+   * - a ordem é a do servidor, `updatedAt` desc — o card que mexeu sobe.
+   *
+   * Falhou? Cai no quadro inteiro, que é o comportamento de antes.
+   */
+  const fetchCards = async (ids) => {
+    try {
+      const { data } = await api.get("/ticket/kanban", {
+        params: {
+          queueIds: JSON.stringify(jsonString),
+          ...paramsDaConsulta(),
+          ticketIds: JSON.stringify(ids),
+        },
+      });
+      const vieram = (data.tickets || []).filter((t) => !t.isGroup);
+      const pedidos = new Set(ids);
+
+      setTickets((anteriores) => {
+        const proximos = anteriores
+          .filter((t) => !pedidos.has(t.id))
+          .concat(vieram)
+          .sort(
+            (a, b) =>
+              new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime()
+          );
+        // O cache só acompanha se ainda é o MESMO quadro — trocar de funil no
+        // meio da ida não pode gravar os cards de um sobre a chave do outro.
+        if (ultimoQuadro.tickets === anteriores) ultimoQuadro.tickets = proximos;
+        return proximos;
+      });
+    } catch (err) {
+      console.log(err);
+      await fetchTickets(jsonString);
+    }
+  };
+
   // As duas buscas são independentes — colunas (tags) e cards (tickets) não
   // dependem uma da outra. Encadeadas com `await`, somavam duas idas e voltas
   // à VPS: ~124 ms de rede cada, para consultas que o banco responde em menos
@@ -1600,7 +1647,19 @@ const Kanban = () => {
      * há novidade, e o quadro recarrega uma vez quando a aba volta.
      */
     let pendenteAoVoltar = false;
-    const scheduleTicketsRefresh = () => {
+    /*
+     * Os cards a atualizar na próxima ida. `null` = o quadro inteiro (socket
+     * que voltou, `reload` da sincronização do histórico, evento sem id).
+     * Acima de 100 ids também vale o inteiro: é o teto do servidor, e a essa
+     * altura uma ida com tudo custa menos que várias picadas.
+     */
+    let idsPendentes = new Set();
+    const scheduleTicketsRefresh = (ticketId) => {
+      if (idsPendentes) {
+        if (ticketId) idsPendentes.add(ticketId);
+        else idsPendentes = null;
+        if (idsPendentes && idsPendentes.size > 100) idsPendentes = null;
+      }
       if (document.hidden) {
         pendenteAoVoltar = true;
         return;
@@ -1608,7 +1667,10 @@ const Kanban = () => {
       if (refreshTimer.current) return;
       refreshTimer.current = setTimeout(() => {
         refreshTimer.current = null;
-        fetchTickets(jsonString);
+        const ids = idsPendentes;
+        idsPendentes = new Set();
+        if (ids && ids.size > 0) fetchCards([...ids]);
+        else fetchTickets(jsonString);
       }, 1500);
     };
     const aoMudarVisibilidade = () => {
@@ -1619,8 +1681,34 @@ const Kanban = () => {
     };
     document.addEventListener("visibilitychange", aoMudarVisibilidade);
 
-    const onTicket = () => scheduleTicketsRefresh();
-    const onMessage = () => scheduleTicketsRefresh();
+    /*
+     * `update`, `updateUnread` e `delete` atualizam só aquele card. O `delete`
+     * também passa pelo servidor, e não sai direto da tela: ele é emitido
+     * para tirar o atendimento de uma ABA da lista (o pedido de avaliação no
+     * fechamento usa assim), e o card continua no quadro. Se foi apagado de
+     * verdade, o servidor não o devolve e ele sai. O resto (`reload`, ação
+     * nova que apareça) é o quadro inteiro — errar para o lado de baixar
+     * demais, nunca de menos.
+     */
+    const onTicket = (data) => {
+      const id = data?.ticket?.id || data?.ticketId;
+      const acoesDeUmCard = ["update", "updateUnread", "delete"];
+      if (acoesDeUmCard.includes(data?.action) && id) {
+        scheduleTicketsRefresh(id);
+        return;
+      }
+      scheduleTicketsRefresh();
+    };
+    /*
+     * Só mensagem NOVA mexe no card (última mensagem, não lidas, posição). As
+     * `update` — confirmação de entrega/leitura, reação, transcrição, edição —
+     * são a maior parte do tráfego e não mudam nada que o card mostre: cada uma
+     * recarregava o quadro inteiro.
+     */
+    const onMessage = (data) => {
+      if (data?.action !== "create") return;
+      scheduleTicketsRefresh(data?.ticket?.id || data?.message?.ticketId);
+    };
     // Pelo ref, e não direto: este efeito roda UMA vez, então um `fetchTags`
     // capturado aqui seria para sempre o do primeiro render — com o funil
     // daquele momento. Depois de trocar de funil, qualquer mudança de coluna
