@@ -541,6 +541,24 @@ const useStyles = makeStyles((theme) => ({
             : "0 3px 10px rgba(0,0,0,0.5) !important",
       },
     },
+
+    // O react-trello pinta o título (nome do lead) e o "Ticket nº" de preto e
+    // o corpo do card de #4D4D4D, fixos. No claro serve; no escuro o nome
+    // sumia no fundo e o texto sem cor própria (ex.: nome do atendente) ficava
+    // cinza-chumbo sobre cinza.
+    ...(theme.palette.type === "dark"
+      ? {
+          ".react-trello-card > header > span:first-of-type": {
+            color: `${theme.palette.tinta} !important`,
+          },
+          ".react-trello-card > header > span:not(:first-of-type)": {
+            color: `${theme.palette.tintaFraca} !important`,
+          },
+          ".react-trello-card > div": {
+            color: `${theme.palette.tintaSuave} !important`,
+          },
+        }
+      : {}),
   },
   container: {
     display: "flex",
