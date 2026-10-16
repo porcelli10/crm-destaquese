@@ -41,6 +41,12 @@ jest.mock("../../TicketServices/ConfigurarFunilViaApiService", () => ({
   __esModule: true,
   CriarTemplateViaApi: jest.fn(async (r: any) => ({ name: r.name }))
 }));
+// Reposicionar a coluna nova ao lado da vizinha do modelo tem teste próprio
+// (posicionarColuna.spec.ts); aqui só se mede QUANDO o serviço pede.
+jest.mock("../posicionarColuna", () => ({
+  __esModule: true,
+  posicionarColunaDepois: jest.fn(async () => 0)
+}));
 jest.mock("../../WABAServices/whatsappOfficialApi", () => ({
   __esModule: true,
   listOfficialTemplates: jest.fn(async () => [])
@@ -56,6 +62,7 @@ import AppError from "../../../errors/AppError";
 import Pipeline from "../../../models/Pipeline";
 import KanbanAutomation from "../../../models/KanbanAutomation";
 import { garantirPipelinePadrao } from "../../PipelineServices/ResolverPipelineService";
+import { posicionarColunaDepois } from "../posicionarColuna";
 
 const mock = (fn: any) => fn as jest.Mock;
 
@@ -119,9 +126,10 @@ describe("catálogo de modelos", () => {
       "Suporte",
       "Agendado",
       "Vai sem agendar",
+      "Orçamento enviado",
+      "Recuperar orçamento",
       "Não compareceu",
       "Compareceu/Não fechou",
-      "Orçamento Enviado",
       "OS Aberta",
       "Perdido",
       "Serviço finalizado",
@@ -139,15 +147,16 @@ describe("aplicar em quadro vazio", () => {
       companyId: COMPANY
     });
 
-    expect(resultado.criadas).toHaveLength(10);
+    expect(resultado.criadas).toHaveLength(11);
     expect(resultado.puladas).toEqual([]);
     expect(mock(Tag.create).mock.calls.map(c => c[0].name)).toEqual([
       "Suporte",
       "Agendado",
       "Vai sem agendar",
+      "Orçamento enviado",
+      "Recuperar orçamento",
       "Não compareceu",
       "Compareceu/Não fechou",
-      "Orçamento Enviado",
       "OS Aberta",
       "Perdido",
       "Serviço finalizado",
@@ -161,7 +170,7 @@ describe("aplicar em quadro vazio", () => {
     await ApplyKanbanTemplateService({ templateId: MODELO, companyId: COMPANY });
 
     const posicoes = mock(Tag.create).mock.calls.map(c => c[0].position);
-    expect(posicoes).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
+    expect(posicoes).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
   });
 
   it("marca as colunas como kanban e da empresa certa", async () => {
@@ -192,9 +201,10 @@ describe("aplicar em quadro que já tem colunas", () => {
     expect(resultado.criadas.map((t: any) => t.name)).toEqual([
       "Agendado",
       "Vai sem agendar",
+      "Orçamento enviado",
+      "Recuperar orçamento",
       "Não compareceu",
       "Compareceu/Não fechou",
-      "Orçamento Enviado",
       "OS Aberta",
       "Perdido",
       "Serviço finalizado"
@@ -223,7 +233,7 @@ describe("aplicar em quadro que já tem colunas", () => {
     const posicoes = mock(Tag.create).mock.calls.map(c => c[0].position);
     // maior posição existente é 7 → as novas começam em 8
     expect(posicoes[0]).toBe(8);
-    expect(posicoes).toEqual([8, 9, 10, 11, 12, 13, 14, 15, 16, 17]);
+    expect(posicoes).toEqual([8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]);
   });
 
   it("ignora maiúscula e espaço ao comparar o nome", async () => {
@@ -238,7 +248,7 @@ describe("aplicar em quadro que já tem colunas", () => {
     });
 
     expect(resultado.puladas).toEqual(["Suporte", "Fechado"]);
-    expect(resultado.criadas).toHaveLength(8);
+    expect(resultado.criadas).toHaveLength(9);
   });
 
   it("acento CONTA: 'Nao compareceu' não é 'Não compareceu'", async () => {
@@ -272,7 +282,7 @@ describe("aplicar em quadro que já tem colunas", () => {
     });
 
     expect(segunda.criadas).toEqual([]);
-    expect(segunda.puladas).toHaveLength(10);
+    expect(segunda.puladas).toHaveLength(11);
     expect(Tag.create).not.toHaveBeenCalled();
   });
 
@@ -445,9 +455,9 @@ describe("automações do modelo", () => {
     const porTemplate = (t: string) =>
       gravadas().find(g => JSON.parse(g.actions)[0].templateName === t);
 
-    expect(porTemplate("avaliacao_google").tagId).toBe(109); // Fechado
-    expect(porTemplate("pronto_retirada").tagId).toBe(108); // Serviço finalizado
-    expect(porTemplate("follow_nao_compareceu_1").tagId).toBe(103); // Não compareceu
+    expect(porTemplate("avaliacao_google").tagId).toBe(110); // Fechado
+    expect(porTemplate("pronto_retirada").tagId).toBe(109); // Serviço finalizado
+    expect(porTemplate("follow_nao_compareceu_1").tagId).toBe(105); // Não compareceu
     expect(idDa("Fechado")).toBeDefined();
   });
 
@@ -475,7 +485,7 @@ describe("automações do modelo", () => {
   it("coluna que já tem a automação do template é pulada — aplicar de novo não duplica", async () => {
     mock(Tag.findAll).mockResolvedValue([]);
     mock(KanbanAutomation.findAll).mockImplementation(async ({ where }: any) =>
-      where.tagId === 109
+      where.tagId === 110
         ? [{ id: 1, actions: JSON.stringify([{ type: "template", templateName: "avaliacao_google" }]) }]
         : []
     );
@@ -588,5 +598,39 @@ describe("templates da Meta do modelo", () => {
     const r = await ApplyKanbanTemplateService({ templateId: MODELO, companyId: COMPANY });
     expect(r.templatesPendentes.some(p => /cartão ausente/.test(p.motivo))).toBe(true);
     expect(r.criadas.length).toBeGreaterThan(0);
+  });
+});
+
+describe("orçamento logo depois do agendamento (16/10/2026)", () => {
+  it("'Recuperar orçamento' nasce segurando o agente pausado; as outras não", async () => {
+    mock(Tag.findAll).mockResolvedValue([]);
+    await ApplyKanbanTemplateService({ templateId: MODELO, companyId: COMPANY });
+    const seguram = mock(Tag.create).mock.calls.filter(c => c[0].manterAgentePausado).map(c => c[0].name);
+    expect(seguram).toEqual(["Recuperar orçamento"]);
+  });
+
+  it("quadro vazio já nasce na ordem do modelo — não reposiciona nada", async () => {
+    mock(Tag.findAll).mockResolvedValue([]);
+    await ApplyKanbanTemplateService({ templateId: MODELO, companyId: COMPANY });
+    expect(posicionarColunaDepois).not.toHaveBeenCalled();
+  });
+
+  it("quadro existente: coluna nova vai logo depois da vizinha do modelo que o quadro tem", async () => {
+    const vai = { ...colunaExistente("Vai sem agendar", 3), id: 501 };
+    mock(Tag.findAll).mockResolvedValue([
+      { ...colunaExistente("Suporte", 1), id: 500 },
+      vai,
+      { ...colunaExistente("Fechado", 6), id: 502 }
+    ]);
+    let id = 900;
+    mock(Tag.create).mockImplementation(async (d: any) => ({ ...d, id: ++id }));
+    await ApplyKanbanTemplateService({ templateId: MODELO, companyId: COMPANY });
+    const nomePorId = new Map(mock(Tag.create).mock.calls.map((c, i) => [901 + i, c[0].name]));
+    nomePorId.set(501, "Vai sem agendar");
+    const pares = mock(posicionarColunaDepois).mock.calls.map(c => [nomePorId.get(c[2]), nomePorId.get(c[3])]);
+    expect(pares).toContainEqual(["Orçamento enviado", "Vai sem agendar"]);
+    expect(pares).toContainEqual(["Recuperar orçamento", "Orçamento enviado"]);
+    // "Agendado" não tem vizinha anterior no quadro ("Suporte" existe → vai depois dela)
+    expect(pares).toContainEqual(["Agendado", undefined]);
   });
 });

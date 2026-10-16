@@ -15,6 +15,7 @@ jest.mock("../../KanbanAutomationServices/ExecutarRetroativamenteService", () =>
 jest.mock("../../PipelineServices/ResolverPipelineService", () => ({ __esModule: true, pipelineDaConexao: jest.fn(async () => 7) }));
 jest.mock("../../WABAServices/whatsappOfficialApi", () => ({ __esModule: true, createOfficialTemplate: jest.fn(), listOfficialTemplates: jest.fn() }));
 jest.mock("../../IaSolutionServices/iaSolutionApi", () => ({ __esModule: true, createIaSolutionTemplate: jest.fn() }));
+jest.mock("../../KanbanServices/posicionarColuna", () => ({ __esModule: true, posicionarColunaDepois: jest.fn(async () => 3) }));
 jest.mock("../../../libs/socket", () => ({ __esModule: true, getIO: () => ({ to: () => ({ emit: jest.fn() }) }) }));
 jest.mock("../../../utils/logger", () => ({ logger: { info: jest.fn(), warn: jest.fn(), error: jest.fn() } }));
 
@@ -28,6 +29,7 @@ import KanbanAutomation from "../../../models/KanbanAutomation";
 import CreateService from "../../TagServices/CreateService";
 import ExecutarRetroativamenteService from "../../KanbanAutomationServices/ExecutarRetroativamenteService";
 import { createOfficialTemplate, listOfficialTemplates } from "../../WABAServices/whatsappOfficialApi";
+import { posicionarColunaDepois } from "../../KanbanServices/posicionarColuna";
 
 const m = (x: unknown) => x as unknown as jest.Mock;
 
@@ -118,6 +120,29 @@ describe("coluna", () => {
     m(Tag.findOne).mockResolvedValueOnce({ id: 50, name: "Impressão" });
     expect((await CriarColunaViaApi({ whatsappId: 3, name: "impressão" })).jaExistia).toBe(true);
     await expect(CriarColunaViaApi({ whatsappId: 3, name: "ab" })).rejects.toMatchObject({ statusCode: 400 });
+  });
+
+  it("after: reposiciona a coluna que JÁ existe logo depois da vizinha (é como se reordena pela API)", async () => {
+    m(posicionarColunaDepois).mockClear();
+    m(Tag.findOne)
+      .mockResolvedValueOnce({ id: 30, name: "Vai sem agendar" }) // after
+      .mockResolvedValueOnce({ id: 60, name: "Orçamento enviado" }); // a coluna
+    const r = await CriarColunaViaApi({ whatsappId: 3, name: "Orçamento enviado", after: "Vai sem agendar" });
+    expect(r).toMatchObject({ jaExistia: true, afterEncontrada: true });
+    expect(posicionarColunaDepois).toHaveBeenCalledWith(21, 7, 60, 30);
+    expect((r.tag as any).position).toBe(3);
+  });
+
+  it("after inexistente não derruba: coluna nova vai pro fim e a resposta avisa", async () => {
+    m(posicionarColunaDepois).mockClear();
+    m(Tag.findOne).mockResolvedValueOnce(null).mockResolvedValueOnce(null);
+    const update = jest.fn();
+    m(CreateService).mockResolvedValue({ id: 61, name: "Recuperar orçamento", update });
+    m(Tag.findAll).mockResolvedValue([{ id: 1, position: 2 }, { id: 61, position: 0 }]);
+    const r = await CriarColunaViaApi({ whatsappId: 3, name: "Recuperar orçamento", after: "Não existe" });
+    expect(r).toMatchObject({ jaExistia: false, afterEncontrada: false });
+    expect(update).toHaveBeenCalledWith({ position: 3 });
+    expect(posicionarColunaDepois).not.toHaveBeenCalled();
   });
 });
 

@@ -2,6 +2,7 @@ import AppError from "../../errors/AppError";
 import Tag from "../../models/Tag";
 import Pipeline from "../../models/Pipeline";
 import KanbanAutomation from "../../models/KanbanAutomation";
+import { posicionarColunaDepois } from "./posicionarColuna";
 import { garantirPipelinePadrao } from "../PipelineServices/ResolverPipelineService";
 import Whatsapp from "../../models/Whatsapp";
 import { logger } from "../../utils/logger";
@@ -251,8 +252,22 @@ const ApplyKanbanTemplateService = async ({
       companyId,
       pipelineId: funil,
       position: maiorPosicao + criadas.length + 1,
-      ...(coluna.papel ? { papel: coluna.papel } : {})
+      ...(coluna.papel ? { papel: coluna.papel } : {}),
+      ...(coluna.holdsAgent ? { manterAgentePausado: true } : {})
     } as any);
+
+    /*
+     * Quadro que já existia: a coluna nova entra logo depois da coluna que a
+     * precede no modelo, se o quadro tiver essa (16/10/2026 — "Orçamento
+     * enviado" caía depois de "Fechado", longe de "Vai sem agendar"). Sem a
+     * vizinha no quadro, fica no fim como antes.
+     */
+    const idx = modelo.columns.indexOf(coluna);
+    const anterior = idx > 0 ? colunasPorNome.get(nomeComparavel(modelo.columns[idx - 1].name)) : undefined;
+    if (existentes.length && anterior) {
+      // eslint-disable-next-line no-await-in-loop
+      await posicionarColunaDepois(companyId, funil, tag.id, anterior.id);
+    }
 
     // Uma coluna criada agora conta para as proximas do mesmo modelo: um
     // modelo com "Fechado" duas vezes nao criaria duas.

@@ -234,14 +234,15 @@ export const funnelViaApi = async (
 };
 
 // ── ESCRITA no funil pela API externa (bloco 3, 07/10/2026) ──────────────────
-/** POST /api/kanban/columns  body: { name, color?, holdsAgent?, pipelineId?, position? } */
+/** POST /api/kanban/columns  body: { name, color?, holdsAgent?, pipelineId?, position?, after? } — `after` = logo depois desta coluna (reordena a que já existe) */
 export const createColumnViaApi = async (req: Request, res: Response): Promise<Response> => {
   const { whatsappId } = req.params as unknown as { whatsappId: number };
-  const { name, color, holdsAgent, pipelineId, position } = req.body || {};
-  const { tag, jaExistia } = await CriarColunaViaApi({ whatsappId, name, color, holdsAgent: holdsAgent === true, pipelineId, position });
+  const { name, color, holdsAgent, pipelineId, position, after } = req.body || {};
+  const { tag, jaExistia, afterEncontrada } = await CriarColunaViaApi({ whatsappId, name, color, holdsAgent: holdsAgent === true, pipelineId, position, after });
   return res.status(jaExistia ? 200 : 201).json({
-    message: jaExistia ? "Coluna já existia" : "Coluna criada",
+    message: jaExistia ? (afterEncontrada ? "Coluna já existia — reposicionada" : "Coluna já existia") : "Coluna criada",
     jaExistia,
+    ...(afterEncontrada !== undefined ? { afterEncontrada } : {}),
     column: { id: tag.id, name: tag.name, color: tag.color, position: tag.position, holdsAgent: Boolean(tag.manterAgentePausado), pipelineId: tag.pipelineId }
   });
 };

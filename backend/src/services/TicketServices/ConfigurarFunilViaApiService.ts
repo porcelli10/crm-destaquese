@@ -11,6 +11,7 @@ import ExecutarRetroativamenteService from "../KanbanAutomationServices/Executar
 import { pipelineDaConexao } from "../PipelineServices/ResolverPipelineService";
 import { createOfficialTemplate, listOfficialTemplates } from "../WABAServices/whatsappOfficialApi";
 import { createIaSolutionTemplate } from "../IaSolutionServices/iaSolutionApi";
+import { posicionarColunaDepois } from "../KanbanServices/posicionarColuna";
 import { getIO } from "../../libs/socket";
 import { logger } from "../../utils/logger";
 
@@ -47,17 +48,36 @@ export interface CriarColunaRequest {
   pipelineId?: number;
   /** posição no quadro (0 = primeira); ausente = no fim */
   position?: number;
+  /**
+   * Nome da coluna que esta deve ficar LOGO DEPOIS (vence `position`). Vale também para coluna que JÁ existe:
+   * é assim que se reordena pela API. Coluna `after` que não existe no funil não derruba nada — a nova vai pro
+   * fim e a resposta diz `afterEncontrada: false`.
+   */
+  after?: string;
 }
 
-export async function CriarColunaViaApi({ whatsappId, name, color, holdsAgent, pipelineId, position }: CriarColunaRequest) {
+export async function CriarColunaViaApi({ whatsappId, name, color, holdsAgent, pipelineId, position, after }: CriarColunaRequest) {
   const whatsapp = await empresaDaConexao(whatsappId);
   const { companyId } = whatsapp;
   const nome = String(name || "").trim();
   if (nome.length < 3) throw new AppError("Nome da coluna precisa ter pelo menos 3 caracteres", 400);
   const funil = await funilDaEmpresa(companyId, whatsappId, pipelineId);
+  const depoisDe = after && String(after).trim() ? await colunaPorNome(companyId, funil.id, String(after)) : null;
+  const avisarReordem = () => {
+    try {
+      getIO().to(`company-${companyId}-mainchannel`).emit("tag", { action: "reorder" });
+    } catch (e) {
+      logger.warn(`[kanban-api] socket após reordenar: ${e instanceof Error ? e.message : e}`);
+    }
+  };
   const existente = await colunaPorNome(companyId, funil.id, nome);
   if (existente) {
-    return { tag: existente, jaExistia: true };
+    if (!depoisDe) return { tag: existente, jaExistia: true, afterEncontrada: after ? false : undefined };
+    const pos = await posicionarColunaDepois(companyId, funil.id, existente.id, depoisDe.id);
+    (existente as any).position = pos;
+    avisarReordem();
+    logger.info(`[kanban-api] conexão ${whatsappId} moveu a coluna "${existente.name}" para depois de "${depoisDe.name}" (pos ${pos})`);
+    return { tag: existente, jaExistia: true, afterEncontrada: true };
   }
   const tag = await CreateService({
     name: nome,
@@ -71,13 +91,17 @@ export async function CriarColunaViaApi({ whatsappId, name, color, holdsAgent, p
   const maior = Math.max(-1, ...colunas.filter(c => c.id !== tag.id).map(c => Number(c.position) || 0));
   const pos = position !== undefined && Number.isFinite(Number(position)) ? Math.max(0, Math.floor(Number(position))) : maior + 1;
   await tag.update({ position: pos, ...(holdsAgent ? { manterAgentePausado: true } : {}) });
+  if (depoisDe) {
+    (tag as any).position = await posicionarColunaDepois(companyId, funil.id, tag.id, depoisDe.id);
+    avisarReordem();
+  }
   try {
     getIO().to(`company-${companyId}-mainchannel`).emit("tag", { action: "create", tag });
   } catch (e) {
     logger.warn(`[kanban-api] socket após criar coluna: ${e instanceof Error ? e.message : e}`);
   }
-  logger.info(`[kanban-api] conexão ${whatsappId} criou a coluna "${nome}" (tag ${tag.id}, funil ${funil.id}, pos ${pos})`);
-  return { tag, jaExistia: false };
+  logger.info(`[kanban-api] conexão ${whatsappId} criou a coluna "${nome}" (tag ${tag.id}, funil ${funil.id}, pos ${tag.position})`);
+  return { tag, jaExistia: false, afterEncontrada: after ? Boolean(depoisDe) : undefined };
 }
 
 // ── 2. automação ──────────────────────────────────────────────────────────────

@@ -25,6 +25,8 @@ export interface ColunaDoModelo {
   color: string;
   /** Papel declarado da coluna (vence o nome). Só usado onde o nome não basta. */
   papel?: "lost";
+  /** Coluna que segura o agente pausado enquanto o card estiver nela (Tag.manterAgentePausado). */
+  holdsAgent?: boolean;
 }
 
 /**
@@ -94,10 +96,16 @@ const MODELOS: ModeloDeKanban[] = [
       // 13/10/2026: ao lado de "Agendado" — o agente move pra cá quem diz que vai
       // à loja sem agendar (registrar_visita_sem_agendar).
       { name: "Vai sem agendar", color: "#0EA5E9" },
+      // 16/10/2026 (Fábio): orçamento logo depois do agendamento. As duas colunas
+      // são as da recuperação de orçamento do sistema de agentes, mas aqui nascem
+      // PARADAS: o agente só move card pra cá e o funil de follow-up só roda depois
+      // de ligado lá (interruptor na aba CRM + scripts/kanban-orcamento.mjs, que
+      // cria templates, funil e automações). Os nomes são os que o script procura.
+      { name: "Orçamento enviado", color: "#F59E0B" },
+      { name: "Recuperar orçamento", color: "#EF4444", holdsAgent: true },
       { name: "Não compareceu", color: "#DC2626" },
       // 13/10/2026 (Fábio): do comparecimento ao orçamento e à O.S.
       { name: "Compareceu/Não fechou", color: "#CA8A04" },
-      { name: "Orçamento Enviado", color: "#7C3AED" },
       { name: "OS Aberta", color: "#0D9488" },
       { name: "Perdido", color: "#B91C1C", papel: "lost" },
       { name: "Serviço finalizado", color: "#16A34A" },
