@@ -2340,8 +2340,11 @@ const Kanban = () => {
     // sem essa dependência as colunas ficariam com a altura 0 do estado inicial
     // e nunca seriam remontadas com o valor real.
     // `pipelines` porque o nome e a cor da raia saem do funil.
+    // `escuro` porque a cor da coluna e do texto dos cards vai INLINE no
+    // `file` (via `tom`): sem ele, o botão de modo escuro trocava o resto da
+    // tela e as colunas ficavam creme até recarregar a página.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tags, tickets, cardFields, buscaAplicada, alturaColuna, pipelines, ordemGeral]);
+  }, [tags, tickets, cardFields, buscaAplicada, alturaColuna, pipelines, ordemGeral, escuro]);
 
   // ATENÇÃO react-trello chama onCardMoveAcrossLanes(fromLaneId, toLaneId, cardId).
   // Portanto os nomes abaixo estão "trocados" em relação ao real:
