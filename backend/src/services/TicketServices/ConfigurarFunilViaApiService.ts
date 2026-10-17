@@ -317,8 +317,13 @@ export async function CriarTemplateViaApi(r: CriarTemplateRequest) {
   let template: any;
   try {
     template = await criar({ whatsapp, name, category, language, components } as any);
-  } catch (e) {
-    throw new AppError(`Meta recusou o template: ${e instanceof Error ? e.message : String(e)}`, 400);
+  } catch (e: any) {
+    // O motivo útil vem em response.data.error (error_user_msg); o e.message do axios é só "status code 400".
+    // 17/10: nome repetido chegava ao Rafael como 400 genérico e ele retentava a cada 10 min.
+    const meta = e?.response?.data?.error || {};
+    const motivo = meta.error_user_msg || meta.message || (e instanceof Error ? e.message : String(e));
+    logger.error(`[kanban-api] conexão ${r.whatsappId}: Meta recusou o template "${name}": ${JSON.stringify(e?.response?.data || e?.message).slice(0, 600)}`);
+    throw new AppError(`Meta recusou o template: ${motivo}${meta.code ? ` (code ${meta.code}${meta.error_subcode ? `/${meta.error_subcode}` : ""})` : ""}`, 400);
   }
   logger.info(`[kanban-api] conexão ${r.whatsappId} criou o template "${name}" (${category}) — status ${template?.status || "PENDING"}`);
   return { name, category, language, status: template?.status || "PENDING", id: template?.id || null, components };
