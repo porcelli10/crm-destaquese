@@ -13,6 +13,7 @@ import IconButton from "@material-ui/core/IconButton";
 import Typography from "@material-ui/core/Typography";
 import Divider from "@material-ui/core/Divider";
 import Chip from "@material-ui/core/Chip";
+import { makeStyles } from "@material-ui/core/styles";
 import DeleteOutlineIcon from "@material-ui/icons/DeleteOutline";
 import SaveOutlinedIcon from "@material-ui/icons/SaveOutlined";
 import PhoneOutlinedIcon from "@material-ui/icons/PhoneOutlined";
@@ -141,12 +142,103 @@ const montarHistorico = (eventos, runs) => {
   return itens;
 };
 
-const Row = ({ label, children }) => (
-  <div style={{ display: "flex", gap: 8, marginBottom: 6 }}>
-    <span style={{ color: "#888", minWidth: 120 }}>{label}:</span>
-    <span style={{ flex: 1, wordBreak: "break-word" }}>{children}</span>
-  </div>
-);
+/** O status do ticket em português — "pending" na tela não diz nada à equipe. */
+const ROTULO_DO_STATUS = {
+  pending: "Aguardando",
+  open: "Em atendimento",
+  closed: "Finalizado",
+  group: "Grupo",
+};
+
+/*
+ * Layout em duas colunas: à esquerda o que se FAZ com o negócio (valor, etapa,
+ * notas, tarefas, histórico); à direita o que se CONSULTA (contato, origem,
+ * etiquetas, campos, datas). Em tela estreita as colunas empilham.
+ */
+const useStyles = makeStyles((theme) => ({
+  titulo: {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 12,
+    flexWrap: "wrap",
+  },
+  tituloNome: { fontSize: 20, fontWeight: 600, lineHeight: 1.2 },
+  tituloSub: {
+    display: "flex",
+    alignItems: "center",
+    gap: 8,
+    flexWrap: "wrap",
+    marginTop: 4,
+    fontSize: 13,
+    color: theme.palette.text.secondary,
+  },
+  tituloValor: { textAlign: "right" },
+  grade: {
+    display: "grid",
+    gridTemplateColumns: "minmax(0, 3fr) minmax(0, 2fr)",
+    gap: 16,
+    [theme.breakpoints.down("sm")]: { gridTemplateColumns: "minmax(0, 1fr)" },
+  },
+  coluna: { display: "flex", flexDirection: "column", gap: 16, minWidth: 0 },
+  secao: {
+    border: `1px solid ${theme.palette.divider}`,
+    borderRadius: 8,
+    padding: 14,
+  },
+  secaoTitulo: {
+    fontSize: 12,
+    fontWeight: 700,
+    textTransform: "uppercase",
+    letterSpacing: 0.5,
+    color: theme.palette.text.secondary,
+    marginBottom: 12,
+  },
+  campo: { marginBottom: 12, "&:last-child": { marginBottom: 0 } },
+  campoRotulo: {
+    fontSize: 12,
+    color: theme.palette.text.secondary,
+    marginBottom: 4,
+  },
+  campoValor: { wordBreak: "break-word" },
+  dupla: {
+    display: "grid",
+    gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)",
+    gap: 12,
+    marginBottom: 12,
+    "&:last-child": { marginBottom: 0 },
+    [theme.breakpoints.down("xs")]: { gridTemplateColumns: "minmax(0, 1fr)" },
+  },
+  dica: { color: theme.palette.text.secondary, fontSize: "0.78rem" },
+}));
+
+const Secao = ({ titulo, extra, children }) => {
+  const classes = useStyles();
+  return (
+    <div className={classes.secao}>
+      {(titulo || extra) && (
+        <div
+          className={classes.secaoTitulo}
+          style={{ display: "flex", justifyContent: "space-between", gap: 8 }}
+        >
+          <span>{titulo}</span>
+          {extra}
+        </div>
+      )}
+      {children}
+    </div>
+  );
+};
+
+const Campo = ({ label, children }) => {
+  const classes = useStyles();
+  return (
+    <div className={classes.campo}>
+      <div className={classes.campoRotulo}>{label}</div>
+      <div className={classes.campoValor}>{children}</div>
+    </div>
+  );
+};
 
 const CardDetailsModal = ({
   open,
@@ -158,6 +250,7 @@ const CardDetailsModal = ({
   onCall,
   onValueSaved,
 }) => {
+  const classes = useStyles();
   const [full, setFull] = useState(null);
   // Valor do negócio editável aqui mesmo: lançar valor É fechar a venda, e o
   // backend move o card para a coluna de fechamento na primeira vez.
@@ -460,512 +553,537 @@ const CardDetailsModal = ({
 
   if (!ticket) return null;
 
+  const statusRotulo = ROTULO_DO_STATUS[t.status] || t.status || "—";
+  const canalRotulo =
+    CHANNEL_LABEL[t.whatsapp?.channel] || t.whatsapp?.channel || "—";
+
   return (
-    <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth scroll="paper">
-      <DialogTitle>
-        {ticket.nomeDoLead || t.contact?.name || "Detalhes do card"}
+    <Dialog open={open} onClose={onClose} maxWidth="md" fullWidth scroll="paper">
+      {/* Cabeçalho: quem é, em que pé está e quanto vale — o que se quer
+          saber antes de ler qualquer outra coisa. */}
+      <DialogTitle disableTypography>
+        <div className={classes.titulo}>
+          <div style={{ minWidth: 0 }}>
+            <div className={classes.tituloNome}>
+              {ticket.nomeDoLead || t.contact?.name || "Detalhes do card"}
+            </div>
+            <div className={classes.tituloSub}>
+              <span>{t.contact?.number || "—"}</span>
+              <Chip
+                size="small"
+                label={statusRotulo}
+                color={t.status === "open" ? "primary" : "default"}
+                variant={t.status === "closed" ? "outlined" : "default"}
+                style={{ height: 20 }}
+              />
+              <span>{t.user?.name ? `com ${t.user.name}` : "sem responsável"}</span>
+            </div>
+          </div>
+          <div className={classes.tituloValor}>
+            <div className={classes.campoRotulo} style={{ marginBottom: 0 }}>
+              Valor do negócio
+            </div>
+            <div style={{ fontSize: 22, fontWeight: 700, color: "#159F5B" }}>
+              {formatBRL(t.value)}
+            </div>
+          </div>
+        </div>
       </DialogTitle>
       <DialogContent dividers>
-        {/* Resumo completo */}
-        {/* Nome editável: Enter ou o botão salvam. O número fica de leitura
-            — é a identidade do contato. */}
-        <Row label="Nome">
-          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-            <TextField
-              size="small"
-              variant="outlined"
-              value={nomeInput}
-              placeholder="nome do cliente"
-              onChange={(e) => setNomeInput(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") handleSalvarNome();
-              }}
-              inputProps={{ maxLength: 120, style: { width: 210 } }}
-            />
-            <Button
-              size="small"
-              variant="outlined"
-              onClick={handleSalvarNome}
-              disabled={
-                salvandoNome ||
-                !nomeInput.trim() ||
-                nomeInput.trim() === (t.contact?.name || "")
-              }
-            >
-              Salvar
-            </Button>
-          </div>
-        </Row>
-        <Row label="Número">{t.contact?.number || "—"}</Row>
-        {t.contact?.email ? <Row label="E-mail">{t.contact.email}</Row> : null}
-        <Row label="Valor">
-          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-            <b style={{ color: "#159F5B" }}>{formatBRL(t.value)}</b>
-            <TextField
-              size="small"
-              variant="outlined"
-              placeholder="0,00"
-              value={valorInput}
-              onChange={(e) => setValorInput(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") handleSalvarValor();
-              }}
-              inputProps={{ inputMode: "decimal", style: { width: 110 } }}
-            />
-            <Button
-              size="small"
-              variant="contained"
-              color="primary"
-              onClick={handleSalvarValor}
-              disabled={salvandoValor || !ticketId}
-            >
-              {Number(t.value) > 0 ? "Atualizar" : "Salvar valor"}
-            </Button>
-            {/* Só no primeiro lançamento: corrigir um valor nunca move o card. */}
-            {!(Number(t.value) > 0) && (
-              <FormControlLabel
-                style={{ marginLeft: 0 }}
-                control={
-                  <Checkbox
+        <div className={classes.grade}>
+          {/* ===== Coluna principal: o que se FAZ com o negócio ===== */}
+          <div className={classes.coluna}>
+            <Secao titulo="Negócio">
+              <Campo label="Lançar valor">
+                <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                  <TextField
                     size="small"
-                    color="primary"
-                    checked={moverFechamento}
-                    onChange={(e) => setMoverFechamento(e.target.checked)}
+                    variant="outlined"
+                    placeholder="0,00"
+                    value={valorInput}
+                    onChange={(e) => setValorInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") handleSalvarValor();
+                    }}
+                    inputProps={{ inputMode: "decimal", style: { width: 120 } }}
                   />
-                }
-                label="Venda fechada (mover para a coluna de fechamento)"
-              />
-            )}
-          </div>
-        </Row>
-        {/* Só aparece quando a venda fechou com % gravado: nulo é "sem
-            comissão configurada", e uma linha "R$ 0,00" afirmaria outra coisa. */}
-        {t.commissionAmount !== null && t.commissionAmount !== undefined && (
-          <Row label="Comissão">
-            {formatBRL(t.commissionAmount)}
-            {t.commissionRate !== null && t.commissionRate !== undefined
-              ? ` (${String(t.commissionRate).replace(".", ",")}%)`
-              : ""}
-          </Row>
-        )}
-        {/* Responsável: mesma chamada da transferência da tela de atendimento.
-            "Sem responsável" devolve o atendimento para a fila (pending). */}
-        <Row label="Responsável">
-          <TextField
-            select
-            size="small"
-            variant="outlined"
-            value={t.user?.id || ""}
-            disabled={salvandoResp}
-            onChange={(e) => handleTrocarResponsavel(e.target.value)}
-            SelectProps={{ displayEmpty: true }}
-            style={{ minWidth: 210 }}
-          >
-            <MenuItem value="">Sem responsável</MenuItem>
-            {usuarios.map((u) => (
-              <MenuItem key={u.id} value={u.id}>
-                {u.name}
-              </MenuItem>
-            ))}
-          </TextField>
-        </Row>
-        <Row label="Fila">{t.queue?.name || "—"}</Row>
-        {/* CANAL é a CONEXÃO por onde a conversa entrou — fato do sistema,
-            compartilhado por todos os tickets dela, e por isso só leitura.
-            De ONDE o lead veio é a linha de baixo. */}
-        <Row label="Canal">
-          {CHANNEL_LABEL[t.whatsapp?.channel] || t.whatsapp?.channel || "—"}
-          {!t.lastMessage && (
-            <span style={{ color: "#888", fontSize: "0.78rem", marginLeft: 6 }}>
-              (card sem conversa — é a conexão de quem criou o card)
-            </span>
-          )}
-        </Row>
-        {/* Origem do lead: o dito à mão vence a inferência; sem nada dito, a
-            tela mostra o que conseguiu deduzir, e quando não dá para deduzir
-            ela pergunta em vez de afirmar. */}
-        <Row label="Origem do lead">
-          <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-            <TextField
-              select
-              size="small"
-              variant="outlined"
-              value={t.leadSource || ""}
-              disabled={salvandoOrigem}
-              onChange={(e) => handleTrocarOrigem(e.target.value)}
-              SelectProps={{ displayEmpty: true }}
-              style={{ minWidth: 190 }}
-            >
-              <MenuItem value="">
-                {inferida.origem
-                  ? `${rotuloDaOrigemDoLead(inferida.origem)} (automático)`
-                  : "não identificada"}
-              </MenuItem>
-              {ORIGENS_DO_LEAD.map((o) => (
-                <MenuItem key={o.value} value={o.value}>
-                  {o.label}
-                </MenuItem>
-              ))}
-            </TextField>
-            <span style={{ color: "#888", fontSize: "0.78rem" }}>
-              {t.leadSource
-                ? "informada à mão"
-                : inferida.comoSoube || "sem conversa: diga de onde veio"}
-            </span>
-          </div>
-        </Row>
-        <Row label="Status">{t.status || "—"}</Row>
-        {/* Como a venda foi feita — o mesmo dado da pergunta que aparece ao
-            entrar na coluna de fechamento; aqui dá para responder depois ou
-            corrigir. É daqui que o relatório de vendedores conta as vendas
-            de ligação. */}
-        <Row label="Como a venda foi feita">
-          <TextField
-            select
-            size="small"
-            value={canalDaVenda}
-            onChange={async (e) => {
-              const novo = e.target.value || null;
-              const anterior = canalDaVenda;
-              setCanalDaVenda(e.target.value);
-              try {
-                await salvarCanalDaVenda(t.id || ticket.id, novo);
-                notify();
-              } catch (err) {
-                setCanalDaVenda(anterior);
-                toastError(err);
-              }
-            }}
-            SelectProps={{ displayEmpty: true }}
-            style={{ minWidth: 190 }}
-          >
-            <MenuItem value="">Não informado</MenuItem>
-            {CANAIS_DA_VENDA.map((c) => (
-              <MenuItem key={c.value} value={c.value}>
-                {c.label}
-              </MenuItem>
-            ))}
-          </TextField>
-        </Row>
-        {/* Classificar o negócio sem sair do quadro.
- 
-            É o MESMO controle do cabeçalho do atendimento, e não uma segunda
-            implementação: ele chama `PUT /kanban/tickets/:id/column`, que passa
-            pela via única de trocar de coluna e dispara as automações de
-            entrada e saída — igual a arrastar o card. Escrever a tag na mão
-            aqui deixaria o card em duas colunas, que é o defeito que a ação
-            `move_column` já produziu.
-
-            Fica dentro dos detalhes, e não como um botão a mais no card: o
-            card já tem "Conversar", "Detalhes" e o ícone de ligar disputando a
-            mesma linha, e uma quarta ação faria a mais usada encolher.
-
-            Depois da troca, `loadAll` relê o ticket (as tags mostradas abaixo
-            mudaram) e `notify` manda o quadro recarregar — sem ele o card
-            continuaria desenhado na coluna antiga atrás do modal. */}
-        <Row label="Etapa do funil">
-          <TicketStageSelect
-            ticket={t}
-            onChanged={() => {
-              loadAll();
-              notify();
-            }}
-          />
-        </Row>
-
-        <Divider style={{ margin: "14px 0" }} />
-
-        {/*
-          As notas vêm ANTES da origem e dos campos personalizados: é o que o
-          cliente pediu para o card — o campo para anotar a tentativa de
-          contato e o histórico das anteriores. Mesmas notas da conversa
-          (gaveta do contato); `notify()` faz o quadro recarregar, e o card
-          passa a mostrar a nota mais recente.
-        */}
-        <Typography variant="subtitle2" gutterBottom>
-          Notas
-        </Typography>
-        <TicketNotes ticketId={ticketId} onChanged={notify} />
-
-        <Divider style={{ margin: "14px 0" }} />
-
-        <Typography variant="subtitle2" gutterBottom>
-          Histórico de vendas
-        </Typography>
-        <HistoricoDeValor ticketId={ticketId} />
-
-        <Divider style={{ margin: "14px 0" }} />
-
-        {/*
-          Historico do lead: tudo o que aconteceu com ele — etapas, aceite,
-          transferencia, finalizacao, ligacao e o que cada automacao fez
-          (template, tag, responsavel...). Sao os mesmos fatos que a conversa
-          mostra como marcador e a gaveta de execucoes lista por coluna, so
-          que juntos e por lead — onde a pergunta "por onde ele passou?" e
-          feita. Mais recente em cima. Sem item = card anterior a linha do
-          tempo, ou nunca mexido.
-        */}
-        <Typography
-          variant="subtitle2"
-          gutterBottom
-          style={{ cursor: "pointer", userSelect: "none" }}
-          onClick={() => setHistoricoAberto((v) => !v)}
-        >
-          {historicoAberto ? "▾" : "▸"} Historico do lead
-          {historico.length ? ` (${historico.length})` : ""}
-        </Typography>
-        {historicoAberto && (
-          <div style={{ fontSize: 13, marginBottom: 8 }}>
-            {historico.length === 0 ? (
-              <span style={{ color: "#888" }}>
-                Nenhuma movimentacao registrada para este card.
-              </span>
-            ) : (
-              historico.map((item) => (
-                <div key={item.id} style={{ display: "flex", gap: 8, marginBottom: 4 }}>
-                  <span style={{ color: "#888", minWidth: 110 }}>{formatDate(item.quando)}</span>
-                  <span style={{ flex: 1 }}>
-                    {item.partes.map((parte, i) =>
-                      parte.n !== undefined ? (
-                        <b key={i}>{parte.n}</b>
-                      ) : (
-                        <React.Fragment key={i}>{parte.t}</React.Fragment>
-                      )
-                    )}
-                    {item.quem && <span style={{ color: "#888" }}> · {item.quem}</span>}
-                  </span>
-                </div>
-              ))
-            )}
-          </div>
-        )}
-
-        <Divider style={{ margin: "14px 0" }} />
-
-        {/*
-          As tarefas do atendimento — com prazo e aviso. O mesmo bloco do
-          painel ao lado da conversa; `notify()` recarrega o quadro para o
-          card mostrar a próxima tarefa.
-        */}
-        <Typography variant="subtitle2" gutterBottom>
-          Tarefas
-        </Typography>
-        <TicketTasks
-          ticketId={ticketId}
-          contactId={t.contactId || t.contact?.id}
-          ticket={t}
-          onChanged={notify}
-        />
-
-        <Divider style={{ margin: "14px 0" }} />
-
-        {/* A linha aparece SEMPRE, inclusive quando não há o que enviar: o
-            silêncio fazia parecer defeito quando o atendimento simplesmente
-            não tinha vindo de anúncio. */}
-        {conversion?.fromAd && (
-          <Row label="Veio do anúncio">
-            {/* O mesmo rótulo do card, pelo mesmo helper: com duas regras, o
-                lead teria um nome no quadro e outro aqui. */}
-            <div>{rotuloDoAnuncio(conversion)}</div>
-            {conversion.sourceId && (
-              <div style={{ color: "#888", fontSize: "0.78rem", marginTop: 2 }}>
-                {/* O id é a única coisa que identifica o anúncio sem
-                    ambiguidade — dois anúncios podem abrir com a mesma frase —
-                    e é por ele que se cruza com o Gerenciador de Anúncios. */}
-                {tipoDoAnuncio(conversion)} · id {conversion.sourceId}
-                {conversion.sourceUrl ? " · " : ""}
-                {conversion.sourceUrl && (
-                  <a
-                    href={conversion.sourceUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
+                  <Button
+                    size="small"
+                    variant="contained"
+                    color="primary"
+                    onClick={handleSalvarValor}
+                    disabled={salvandoValor || !ticketId}
                   >
-                    abrir
-                  </a>
+                    {Number(t.value) > 0 ? "Atualizar" : "Salvar valor"}
+                  </Button>
+                </div>
+                {/* Só no primeiro lançamento: corrigir um valor nunca move o card. */}
+                {!(Number(t.value) > 0) && (
+                  <FormControlLabel
+                    style={{ marginLeft: 0, marginTop: 2 }}
+                    control={
+                      <Checkbox
+                        size="small"
+                        color="primary"
+                        checked={moverFechamento}
+                        onChange={(e) => setMoverFechamento(e.target.checked)}
+                      />
+                    }
+                    label={
+                      <span style={{ fontSize: 13 }}>
+                        Venda fechada (mover para a coluna de fechamento)
+                      </span>
+                    }
+                  />
+                )}
+                {/* Só aparece quando a venda fechou com % gravado: nulo é "sem
+                    comissão configurada", e uma linha "R$ 0,00" afirmaria outra coisa. */}
+                {t.commissionAmount !== null && t.commissionAmount !== undefined && (
+                  <div className={classes.dica} style={{ marginTop: 4 }}>
+                    Comissão: {formatBRL(t.commissionAmount)}
+                    {t.commissionRate !== null && t.commissionRate !== undefined
+                      ? ` (${String(t.commissionRate).replace(".", ",")}%)`
+                      : ""}
+                  </div>
+                )}
+              </Campo>
+
+              <div className={classes.dupla}>
+                {/* O MESMO controle do cabeçalho do atendimento: passa pela via
+                    única de trocar de coluna e dispara as automações — igual a
+                    arrastar o card. Depois da troca, `loadAll` relê o ticket e
+                    `notify` manda o quadro recarregar. */}
+                <Campo label="Etapa do funil">
+                  <TicketStageSelect
+                    ticket={t}
+                    onChanged={() => {
+                      loadAll();
+                      notify();
+                    }}
+                  />
+                </Campo>
+                {/* Responsável: mesma chamada da transferência da tela de
+                    atendimento. "Sem responsável" devolve à fila (pending). */}
+                <Campo label="Responsável">
+                  <TextField
+                    select
+                    fullWidth
+                    size="small"
+                    variant="outlined"
+                    value={t.user?.id || ""}
+                    disabled={salvandoResp}
+                    onChange={(e) => handleTrocarResponsavel(e.target.value)}
+                    SelectProps={{ displayEmpty: true }}
+                  >
+                    <MenuItem value="">Sem responsável</MenuItem>
+                    {usuarios.map((u) => (
+                      <MenuItem key={u.id} value={u.id}>
+                        {u.name}
+                      </MenuItem>
+                    ))}
+                  </TextField>
+                </Campo>
+              </div>
+
+              {/* Como a venda foi feita — o mesmo dado da pergunta que aparece ao
+                  entrar na coluna de fechamento; aqui dá para responder depois ou
+                  corrigir. É daqui que o relatório de vendedores conta as vendas
+                  de ligação. */}
+              <div className={classes.dupla}>
+                <Campo label="Como a venda foi feita">
+                  <TextField
+                    select
+                    fullWidth
+                    size="small"
+                    variant="outlined"
+                    value={canalDaVenda}
+                    onChange={async (e) => {
+                      const novo = e.target.value || null;
+                      const anterior = canalDaVenda;
+                      setCanalDaVenda(e.target.value);
+                      try {
+                        await salvarCanalDaVenda(t.id || ticket.id, novo);
+                        notify();
+                      } catch (err) {
+                        setCanalDaVenda(anterior);
+                        toastError(err);
+                      }
+                    }}
+                    SelectProps={{ displayEmpty: true }}
+                  >
+                    <MenuItem value="">Não informado</MenuItem>
+                    {CANAIS_DA_VENDA.map((c) => (
+                      <MenuItem key={c.value} value={c.value}>
+                        {c.label}
+                      </MenuItem>
+                    ))}
+                  </TextField>
+                </Campo>
+                <div />
+              </div>
+            </Secao>
+
+            {/* Notas logo depois do negócio: é o que o cliente pediu para o card
+                — anotar a tentativa de contato e ver as anteriores. Mesmas notas
+                da conversa; `notify()` faz o card mostrar a mais recente. */}
+            <Secao titulo="Notas">
+              <TicketNotes ticketId={ticketId} onChanged={notify} />
+            </Secao>
+
+            {/* As tarefas do atendimento — com prazo e aviso. O mesmo bloco do
+                painel ao lado da conversa. */}
+            <Secao titulo="Tarefas">
+              <TicketTasks
+                ticketId={ticketId}
+                contactId={t.contactId || t.contact?.id}
+                ticket={t}
+                onChanged={notify}
+              />
+            </Secao>
+
+            <Secao titulo="Histórico">
+              <Campo label="Vendas">
+                <HistoricoDeValor ticketId={ticketId} />
+              </Campo>
+              {/*
+                Historico do lead: etapas, aceite, transferencia, finalizacao,
+                ligacao e o que cada automacao fez — os mesmos fatos que a
+                conversa mostra como marcador, juntos e por lead. Recolhido por
+                padrao: e consulta, nao acao.
+              */}
+              <div
+                className={classes.campoRotulo}
+                style={{ cursor: "pointer", userSelect: "none", marginTop: 8 }}
+                onClick={() => setHistoricoAberto((v) => !v)}
+              >
+                {historicoAberto ? "▾" : "▸"} Movimentações do lead
+                {historico.length ? ` (${historico.length})` : ""}
+              </div>
+              {historicoAberto && (
+                <div style={{ fontSize: 13 }}>
+                  {historico.length === 0 ? (
+                    <span className={classes.dica}>
+                      Nenhuma movimentação registrada para este card.
+                    </span>
+                  ) : (
+                    historico.map((item) => (
+                      <div key={item.id} style={{ display: "flex", gap: 8, marginBottom: 4 }}>
+                        <span className={classes.dica} style={{ minWidth: 110 }}>
+                          {formatDate(item.quando)}
+                        </span>
+                        <span style={{ flex: 1 }}>
+                          {item.partes.map((parte, i) =>
+                            parte.n !== undefined ? (
+                              <b key={i}>{parte.n}</b>
+                            ) : (
+                              <React.Fragment key={i}>{parte.t}</React.Fragment>
+                            )
+                          )}
+                          {item.quem && <span className={classes.dica}> · {item.quem}</span>}
+                        </span>
+                      </div>
+                    ))
+                  )}
+                </div>
+              )}
+            </Secao>
+          </div>
+
+          {/* ===== Coluna lateral: o que se CONSULTA ===== */}
+          <div className={classes.coluna}>
+            <Secao titulo="Contato">
+              {/* Nome editável: Enter ou o botão salvam. O NÚMERO fica de
+                  leitura — é a identidade do contato. */}
+              <Campo label="Nome">
+                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                  <TextField
+                    fullWidth
+                    size="small"
+                    variant="outlined"
+                    value={nomeInput}
+                    placeholder="nome do cliente"
+                    onChange={(e) => setNomeInput(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") handleSalvarNome();
+                    }}
+                    inputProps={{ maxLength: 120 }}
+                  />
+                  <Button
+                    size="small"
+                    variant="outlined"
+                    onClick={handleSalvarNome}
+                    disabled={
+                      salvandoNome ||
+                      !nomeInput.trim() ||
+                      nomeInput.trim() === (t.contact?.name || "")
+                    }
+                  >
+                    Salvar
+                  </Button>
+                </div>
+              </Campo>
+              <div className={classes.dupla}>
+                <Campo label="Número">{t.contact?.number || "—"}</Campo>
+                {t.contact?.email ? (
+                  <Campo label="E-mail">{t.contact.email}</Campo>
+                ) : (
+                  <Campo label="Fila">{t.queue?.name || "—"}</Campo>
                 )}
               </div>
-            )}
-            {conversion.body && (
-              <div
-                style={{
-                  color: "#888",
-                  fontSize: "0.78rem",
-                  marginTop: 4,
-                  whiteSpace: "pre-wrap",
-                }}
-              >
-                {conversion.body}
+              <div className={classes.dupla}>
+                {t.contact?.email ? (
+                  <Campo label="Fila">{t.queue?.name || "—"}</Campo>
+                ) : null}
+                {/* CANAL é a CONEXÃO por onde a conversa entrou — fato do
+                    sistema, por isso só leitura. De ONDE o lead veio é a seção
+                    Origem. */}
+                <Campo label="Canal">
+                  {canalRotulo}
+                  {!t.lastMessage && (
+                    <div className={classes.dica}>
+                      card sem conversa — é a conexão de quem criou o card
+                    </div>
+                  )}
+                </Campo>
               </div>
-            )}
-          </Row>
-        )}
-        {/* A origem que NÃO vem da plataforma: a frase que a landing page
-            planta no link do WhatsApp. Só aparece quando não há referral — a
-            precedência é do servidor, aqui não se escolhe nada. */}
-        {conversion && !conversion.fromAd && conversion.origem && (
-          <Row label="Veio de">
-            <div>{rotuloDaOrigem(conversion.origem)}</div>
-            <div style={{ color: "#888", fontSize: "0.78rem", marginTop: 2 }}>
-              {detalheDaOrigem(conversion.origem)} ·
-              {" "}
-              {comoFoiReconhecida(conversion.origem)}
-            </div>
-          </Row>
-        )}
-        {conversion && (
-          <Row label="Conversão">
-            {!conversion.fromAd ? (
-              <span style={{ color: "#888" }}>
-                não veio de anúncio — não há conversão a devolver à Meta
-              </span>
-            ) : conversion.conversionSentAt ? (
-              <span style={{ color: "#159F5B" }}>
-                {formatBRL(conversion.conversionValue)} enviados à Meta em{" "}
-                {formatDate(conversion.conversionSentAt)}
-              </span>
-            ) : (
-              <span style={{ color: "#888" }}>
-                {conversion.hasClid
-                  ? "ainda não enviada — sai quando o card fechar com valor"
-                  : "sem id de clique: este anúncio não permite atribuição"}
-              </span>
-            )}
-          </Row>
-        )}
-        <Row label="Criado em">{formatDate(t.createdAt)}</Row>
-        <Row label="Atualizado em">{formatDate(t.updatedAt)}</Row>
-        {t.lastMessage ? (
-          <Row label="Última mensagem">
-            {/* Contato compartilhado vira frase: aqui chega o payload inteiro
-                da Cloud API, base64 do vCard incluído. */}
-            {resumoDeContatos(lerContatosCompartilhados(t.lastMessage)) ||
-              previaDaLocalizacao(t.lastMessage) ||
-              t.lastMessage}
-          </Row>
-        ) : null}
-        {/* Etiquetas: dá para marcar e desmarcar daqui, sem abrir a conversa.
-            A da COLUNA aparece junto (é o que o card carrega), mas sem o "x":
-            ela é a etapa, e etapa se muda no seletor acima ou arrastando. */}
-        <Row label="Etiquetas">
-          {(t.tags || []).map((tag) => (
-            <Chip
-              key={tag.id}
-              size="small"
-              label={tag.name}
-              onDelete={
-                ehColuna(tag) ? undefined : () => desmarcarEtiqueta(tag.id)
-              }
-              disabled={marcando}
-              style={{
-                height: 20,
-                marginRight: 4,
-                marginBottom: 2,
-                background: tagTones(tag.color).background,
-                color: tagTones(tag.color).text,
-                border: `1px solid ${tagTones(tag.color).border}`,
-              }}
-            />
-          ))}
-          {!(t.tags || []).length && (
-            <span style={{ opacity: 0.6 }}>nenhuma</span>
-          )}
-          {etiquetasDisponiveis.length > 0 && (
-            <TextField
-              select
-              size="small"
-              variant="outlined"
-              margin="dense"
-              value=""
-              disabled={marcando}
-              onChange={(e) => marcarEtiqueta(e.target.value)}
-              style={{ marginLeft: 6, minWidth: 150, verticalAlign: "middle" }}
-              SelectProps={{ displayEmpty: true }}
-            >
-              <MenuItem value="" disabled>
-                + etiqueta
-              </MenuItem>
-              {etiquetasDisponiveis.map((e) => (
-                <MenuItem key={e.id} value={e.id}>
-                  {e.name}
-                </MenuItem>
-              ))}
-            </TextField>
-          )}
-        </Row>
+            </Secao>
 
-        <Divider style={{ margin: "14px 0" }} />
+            <Secao titulo="Origem">
+              {/* O dito à mão vence a inferência; sem nada dito, a tela mostra
+                  o que conseguiu deduzir, e quando não dá ela pergunta em vez
+                  de afirmar. */}
+              <Campo label="Origem do lead">
+                <TextField
+                  select
+                  fullWidth
+                  size="small"
+                  variant="outlined"
+                  value={t.leadSource || ""}
+                  disabled={salvandoOrigem}
+                  onChange={(e) => handleTrocarOrigem(e.target.value)}
+                  SelectProps={{ displayEmpty: true }}
+                >
+                  <MenuItem value="">
+                    {inferida.origem
+                      ? `${rotuloDaOrigemDoLead(inferida.origem)} (automático)`
+                      : "não identificada"}
+                  </MenuItem>
+                  {ORIGENS_DO_LEAD.map((o) => (
+                    <MenuItem key={o.value} value={o.value}>
+                      {o.label}
+                    </MenuItem>
+                  ))}
+                </TextField>
+                <div className={classes.dica} style={{ marginTop: 4 }}>
+                  {t.leadSource
+                    ? "informada à mão"
+                    : inferida.comoSoube || "sem conversa: diga de onde veio"}
+                </div>
+              </Campo>
+              {conversion?.fromAd && (
+                <Campo label="Veio do anúncio">
+                  {/* O mesmo rótulo do card, pelo mesmo helper. */}
+                  <div>{rotuloDoAnuncio(conversion)}</div>
+                  {conversion.sourceId && (
+                    <div className={classes.dica} style={{ marginTop: 2 }}>
+                      {/* O id é o que identifica o anúncio sem ambiguidade e
+                          cruza com o Gerenciador de Anúncios. */}
+                      {tipoDoAnuncio(conversion)} · id {conversion.sourceId}
+                      {conversion.sourceUrl ? " · " : ""}
+                      {conversion.sourceUrl && (
+                        <a
+                          href={conversion.sourceUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                        >
+                          abrir
+                        </a>
+                      )}
+                    </div>
+                  )}
+                  {conversion.body && (
+                    <div
+                      className={classes.dica}
+                      style={{ marginTop: 4, whiteSpace: "pre-wrap" }}
+                    >
+                      {conversion.body}
+                    </div>
+                  )}
+                </Campo>
+              )}
+              {/* A origem que NÃO vem da plataforma: a frase que a landing page
+                  planta no link do WhatsApp. Precedência é do servidor. */}
+              {conversion && !conversion.fromAd && conversion.origem && (
+                <Campo label="Veio de">
+                  <div>{rotuloDaOrigem(conversion.origem)}</div>
+                  <div className={classes.dica} style={{ marginTop: 2 }}>
+                    {detalheDaOrigem(conversion.origem)} ·{" "}
+                    {comoFoiReconhecida(conversion.origem)}
+                  </div>
+                </Campo>
+              )}
+              {/* Aparece SEMPRE, inclusive quando não há o que enviar: o
+                  silêncio fazia parecer defeito. */}
+              {conversion && (
+                <Campo label="Conversão (Meta)">
+                  {!conversion.fromAd ? (
+                    <span className={classes.dica}>
+                      não veio de anúncio — não há conversão a devolver à Meta
+                    </span>
+                  ) : conversion.conversionSentAt ? (
+                    <span style={{ color: "#159F5B" }}>
+                      {formatBRL(conversion.conversionValue)} enviados à Meta em{" "}
+                      {formatDate(conversion.conversionSentAt)}
+                    </span>
+                  ) : (
+                    <span className={classes.dica}>
+                      {conversion.hasClid
+                        ? "ainda não enviada — sai quando o card fechar com valor"
+                        : "sem id de clique: este anúncio não permite atribuição"}
+                    </span>
+                  )}
+                </Campo>
+              )}
+            </Secao>
 
-        {/* Campos personalizados */}
-        <Typography variant="subtitle2" gutterBottom>
-          Campos personalizados
-        </Typography>
-        {loading ? (
-          <Typography variant="body2" color="textSecondary">
-            Carregando...
-          </Typography>
-        ) : fields.length === 0 ? (
-          <Typography variant="body2" color="textSecondary">
-            Nenhum campo ainda.
-          </Typography>
-        ) : (
-          fields.map((f) => (
-            <div
-              key={f.id}
-              style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 8 }}
-            >
-              <TextField
-                label={f.name}
-                value={f.value || ""}
-                onChange={(e) =>
-                  setFields((prev) =>
-                    prev.map((x) => (x.id === f.id ? { ...x, value: e.target.value } : x))
-                  )
-                }
-                variant="outlined"
-                margin="dense"
-                fullWidth
-                multiline
-                minRows={1}
-                maxRows={8}
-              />
-              <IconButton size="small" title="Salvar" onClick={() => handleSaveField(f)}>
-                <SaveOutlinedIcon fontSize="small" />
-              </IconButton>
-              <IconButton size="small" title="Remover" onClick={() => handleDelete(f.id)}>
-                <DeleteOutlineIcon fontSize="small" />
-              </IconButton>
-            </div>
-          ))
-        )}
+            {/* Etiquetas: marcar e desmarcar daqui. A da COLUNA aparece junto,
+                mas sem o "x": ela é a etapa, e etapa se muda no seletor ou
+                arrastando. */}
+            <Secao titulo="Etiquetas">
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 4, alignItems: "center" }}>
+                {(t.tags || []).map((tag) => (
+                  <Chip
+                    key={tag.id}
+                    size="small"
+                    label={tag.name}
+                    onDelete={
+                      ehColuna(tag) ? undefined : () => desmarcarEtiqueta(tag.id)
+                    }
+                    disabled={marcando}
+                    style={{
+                      height: 22,
+                      background: tagTones(tag.color).background,
+                      color: tagTones(tag.color).text,
+                      border: `1px solid ${tagTones(tag.color).border}`,
+                    }}
+                  />
+                ))}
+                {!(t.tags || []).length && (
+                  <span className={classes.dica}>nenhuma</span>
+                )}
+              </div>
+              {etiquetasDisponiveis.length > 0 && (
+                <TextField
+                  select
+                  fullWidth
+                  size="small"
+                  variant="outlined"
+                  value=""
+                  disabled={marcando}
+                  onChange={(e) => marcarEtiqueta(e.target.value)}
+                  style={{ marginTop: 8 }}
+                  SelectProps={{ displayEmpty: true }}
+                >
+                  <MenuItem value="" disabled>
+                    + adicionar etiqueta
+                  </MenuItem>
+                  {etiquetasDisponiveis.map((e) => (
+                    <MenuItem key={e.id} value={e.id}>
+                      {e.name}
+                    </MenuItem>
+                  ))}
+                </TextField>
+              )}
+            </Secao>
 
-        <Divider style={{ margin: "12px 0" }} />
-        <Typography variant="subtitle2" gutterBottom>
-          Adicionar informação
-        </Typography>
-        <div style={{ display: "flex", gap: 8 }}>
-          <TextField
-            label="Nome"
-            value={newName}
-            onChange={(e) => setNewName(e.target.value)}
-            variant="outlined"
-            margin="dense"
-            style={{ flex: 1 }}
-          />
-          <TextField
-            label="Valor"
-            value={newValue}
-            onChange={(e) => setNewValue(e.target.value)}
-            variant="outlined"
-            margin="dense"
-            style={{ flex: 1 }}
-            multiline
-            minRows={1}
-            maxRows={6}
-          />
+            <Secao titulo="Campos personalizados">
+              {loading ? (
+                <Typography variant="body2" color="textSecondary">
+                  Carregando...
+                </Typography>
+              ) : fields.length === 0 ? (
+                <Typography variant="body2" color="textSecondary">
+                  Nenhum campo ainda.
+                </Typography>
+              ) : (
+                fields.map((f) => (
+                  <div
+                    key={f.id}
+                    style={{ display: "flex", alignItems: "center", gap: 4, marginBottom: 4 }}
+                  >
+                    <TextField
+                      label={f.name}
+                      value={f.value || ""}
+                      onChange={(e) =>
+                        setFields((prev) =>
+                          prev.map((x) => (x.id === f.id ? { ...x, value: e.target.value } : x))
+                        )
+                      }
+                      variant="outlined"
+                      size="small"
+                      margin="dense"
+                      fullWidth
+                      multiline
+                      minRows={1}
+                      maxRows={8}
+                    />
+                    <IconButton size="small" title="Salvar" onClick={() => handleSaveField(f)}>
+                      <SaveOutlinedIcon fontSize="small" />
+                    </IconButton>
+                    <IconButton size="small" title="Remover" onClick={() => handleDelete(f.id)}>
+                      <DeleteOutlineIcon fontSize="small" />
+                    </IconButton>
+                  </div>
+                ))
+              )}
+
+              <Divider style={{ margin: "10px 0" }} />
+              <div className={classes.campoRotulo}>Adicionar informação</div>
+              <div className={classes.dupla} style={{ marginBottom: 8 }}>
+                <TextField
+                  label="Nome"
+                  value={newName}
+                  onChange={(e) => setNewName(e.target.value)}
+                  variant="outlined"
+                  size="small"
+                  margin="dense"
+                />
+                <TextField
+                  label="Valor"
+                  value={newValue}
+                  onChange={(e) => setNewValue(e.target.value)}
+                  variant="outlined"
+                  size="small"
+                  margin="dense"
+                  multiline
+                  minRows={1}
+                  maxRows={6}
+                />
+              </div>
+              <Button onClick={handleAdd} color="primary" variant="outlined" size="small">
+                Adicionar
+              </Button>
+            </Secao>
+
+            <Secao titulo="Atividade">
+              <div className={classes.dupla}>
+                <Campo label="Criado em">{formatDate(t.createdAt)}</Campo>
+                <Campo label="Atualizado em">{formatDate(t.updatedAt)}</Campo>
+              </div>
+              {t.lastMessage ? (
+                <Campo label="Última mensagem">
+                  {/* Contato compartilhado vira frase: aqui chega o payload
+                      inteiro da Cloud API, base64 do vCard incluído. */}
+                  <span style={{ fontSize: 13 }}>
+                    {resumoDeContatos(lerContatosCompartilhados(t.lastMessage)) ||
+                      previaDaLocalizacao(t.lastMessage) ||
+                      t.lastMessage}
+                  </span>
+                </Campo>
+              ) : null}
+            </Secao>
+          </div>
         </div>
-        <Button onClick={handleAdd} color="primary" variant="contained" style={{ marginTop: 8 }}>
-          Adicionar
-        </Button>
       </DialogContent>
       <DialogActions>
         {/* O mesmo "enviar número para o celular" do ícone do card (ntfy):
