@@ -476,47 +476,23 @@ const UpdateTicketService = async ({
       }
 
       /*
-       * Aceitar TIRA o card da coluna "Suporte" do Kanban — MAS SÓ quando há
-       * etapa para onde ele voltar. Sem ela, o card fica no Suporte (decisão
-       * do Fabio em 2026-09-30: assumir não pode jogar o card em "Em aberto";
-       * a foto de quem assumiu no card é o que mostra que a fila tem dono).
+       * Aceitar NÃO mexe na coluna "Suporte" do Kanban (decisão do Fabio em
+       * 2026-10-17).
        *
-       * A aba Suporte e a coluna Suporte são a mesma etiqueta, e o aceite já
-       * tirava o atendimento da aba (pelo status). No quadro, porém, o card
-       * continuava parado ali — a fila de handoff mostrava como pendente o
-       * que alguém já tinha pegado. Sem coluna, o card cai na raia padrão do
-       * quadro, que se chama **"Em aberto"** (`lane0` em `pages/Kanban`), e é
-       * exatamente onde um atendimento em curso sem etapa de funil deve estar.
+       * Histórico: 2026-08-18 não mexia; 2026-08-21 passou a tirar (o card
+       * ficava parado no Suporte depois de aceito); 2026-09-30 passou a tirar
+       * SÓ quando havia etapa anterior para onde voltar. O que sobrou dessa
+       * regra era o pior dos dois mundos: quem aceitava pelo "Conversa" do
+       * Kanban via o card sumir do Suporte e reaparecer em "Agendado" ou
+       * "Vai sem agendar" — e lia isso como "a conversa sumiu da coluna sem eu
+       * encerrar" (Silvano/SG Case, 2026-10-17; 4.455 aceites assim em 7 dias).
        *
-       * > Isto INVERTE a decisão de 2026-08-18, que dizia que aceitar não
-       * > mexia na etiqueta para não perder a informação de que o
-       * > atendimento veio do suporte. Decisão do Fabio em 2026-08-21: o
-       * > quadro precisa refletir a fila de verdade. Quem quiser saber que
-       * > passou pelo suporte tem a linha do tempo do atendimento.
-       *
-       * **Só a etiqueta de Suporte**, pelo mesmo motivo da devolução: as
-       * outras colunas são etapas do funil ("Agendado", "Fechado"), e apagá-las
-       * aqui jogaria fora onde o lead estava.
-       *
-       * **Não dispara automação de coluna.** Sair do Suporte é
-       * reclassificação interna, não acontecimento de negócio; um `on_enter`
-       * pendurado ali mandaria template ao cliente a cada aceite.
-       *
-       * Best-effort: falhar nisto não pode impedir o aceite.
+       * Agora o card fica onde está até alguém MOVER, DEVOLVER ou FINALIZAR.
+       * A foto de quem assumiu (2026-09-30) é o que mostra que a fila tem
+       * dono; a aba Suporte continua esvaziando pelo status. Devolver e
+       * finalizar seguem tirando a etiqueta (`RemoverEtiquetaDeSuporteService`
+       * mais abaixo).
        */
-      try {
-        await RemoverEtiquetaDeSuporteService({
-          ticketId: ticket.id,
-          companyId,
-          // 2026-09-30: sem etapa anterior para onde voltar, o card FICA no
-          // Suporte com a foto de quem assumiu, em vez de cair em "Em aberto".
-          manterSeFicarSemEtapa: true
-        });
-      } catch (err: any) {
-        logger.warn(
-          `[suporte] nao tirei o ticket ${ticket.id} da coluna de suporte ao aceitar: ${err?.message}`
-        );
-      }
 
       /*
        * A linha do tempo pendura nos MESMOS `if` que decidem o webhook, de

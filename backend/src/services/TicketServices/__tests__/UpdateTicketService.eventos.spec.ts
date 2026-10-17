@@ -198,20 +198,19 @@ describe("devolver para a fila (open -> pending)", () => {
   });
 
   /*
-   * Aceitar TAMBÉM tira da coluna Suporte, desde 2026-08-21.
+   * Aceitar NÃO tira da coluna Suporte (desde 2026-10-17).
    *
    * A aba já saía pelo status, mas no Kanban o card ficava parado no
    * Suporte: a fila de handoff mostrava como pendente o que alguém tinha
    * acabado de pegar. Sem coluna, o card cai na raia padrão do quadro
    * ("Em aberto").
    *
-   * Isto INVERTE a decisão de 2026-08-18. O teste existe para a inversão ser
-   * de propósito da próxima vez que alguém mexer aqui.
-   *
-   * 2026-09-30: no aceite, sem etapa anterior para onde voltar, o card FICA
-   * no Suporte (`manterSeFicarSemEtapa`) — nunca cai em "Em aberto".
+   * Isto INVERTEU a decisão de 2026-08-18; 2026-09-30 passou a tirar só com
+   * etapa anterior; 2026-10-17 voltou a NÃO tirar (o card sumia do Suporte
+   * ao aceitar pelo "Conversa" do Kanban). O teste existe para a próxima
+   * inversão ser de propósito.
    */
-  it("aceitar tira o ticket da coluna de Suporte (mantendo se ficaria sem etapa)", async () => {
+  it("aceitar NÃO tira o ticket da coluna de Suporte (decisão de 2026-10-17)", async () => {
     const t = ticketComo({ status: "pending", userId: null, user: null });
     mock(ShowTicketService).mockResolvedValue(t);
 
@@ -222,41 +221,9 @@ describe("devolver para a fila (open -> pending)", () => {
       actionUserId: "9"
     } as any);
 
-    expect(mock(RemoverEtiquetaDeSuporteService)).toHaveBeenCalledWith({
-      ticketId: 77,
-      companyId: 1,
-      manterSeFicarSemEtapa: true
-    });
+    expect(RemoverEtiquetaDeSuporteService).not.toHaveBeenCalled();
   });
 
-  it("falhar ao tirar da coluna NÃO impede o aceite", async () => {
-    mock(RemoverEtiquetaDeSuporteService).mockRejectedValueOnce(
-      new Error("banco fora")
-    );
-    const t = ticketComo({ status: "pending", userId: null, user: null });
-    mock(ShowTicketService).mockResolvedValue(t);
-
-    const r = await UpdateTicketService({
-      ticketId: 77,
-      ticketData: { status: "open", userId: 9 },
-      companyId: 1
-    } as any);
-
-    expect(r?.ticket?.status).toBe("open");
-    expect(DispatchTicketAcceptedWebhook).toHaveBeenCalled();
-  });
-
-  /*
-   * Aceitar, devolver e FINALIZAR tiram o atendimento da coluna Suporte.
-   *
-   * Até 2026-08-25 finalizar não mexia na etiqueta, com o argumento de que o
-   * atendimento encerrado guarda onde estava. O efeito colateral foi a coluna
-   * virar depósito: medido no dia da mudança, **244 cards em Suporte e 169
-   * (69%) já fechados** — na Loja Conectados, 46 de 46. Uma coluna anunciando
-   * fila que não existe.
-   *
-   * O rastro de que passou pelo suporte fica na linha do tempo.
-   */
   it("finalizar TIRA o ticket da coluna de Suporte", async () => {
     const t = ticketComo({ status: "open", userId: 9, user: { id: 9 } });
     mock(ShowTicketService).mockResolvedValue(t);
