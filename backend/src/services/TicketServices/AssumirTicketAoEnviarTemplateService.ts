@@ -51,7 +51,8 @@ const AssumirTicketAoEnviarTemplateService = async (
   actionUserId: string | number | null | undefined,
   companyId: number
 ): Promise<void> => {
-  if (ticket.status !== "pending") return;
+  // 2026-10-17: também o `open` sem dono — mesma régua de `AssumirTicketAoResponderService`.
+  if (ticket.status !== "pending" && !(ticket.status === "open" && !ticket.userId)) return;
   if (!actionUserId) return;
 
   const userId = Number(actionUserId);

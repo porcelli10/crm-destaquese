@@ -436,7 +436,11 @@ const UpdateTicketService = async ({
       // ou "Assumido no WA" quando foi pelo aparelho (não se sabe quem).
       // Voltar para a fila apaga; finalizar mantém, o card fechado segue
       // mostrando quem atendeu.
-      ...(status === "open" && oldStatus !== "open"
+      //
+      // 2026-10-17: ticket `open` SEM dono que ganha dono (responder pelo
+      // painel assume — `AssumirTicketAoResponderService`) também é um aceite.
+      ...(status === "open" &&
+      (oldStatus !== "open" || (isNil(oldUserId) && !isNil(userId)))
         ? { acceptedVia: actionOrigin || "crm" }
         : status === "pending"
         ? { acceptedVia: null }
@@ -578,20 +582,36 @@ const UpdateTicketService = async ({
         );
       }
 
-      RegistrarEventoDoTicketService({
-        ticketId: ticket.id,
-        companyId,
-        type: "transferred",
-        // Quem MOVEU, que não é necessariamente nenhum dos dois lados: o
-        // supervisor passa o atendimento de uma pessoa para outra.
-        userId: Number(actionUserId) || null,
-        payload: {
-          fromUserId: oldUserId ?? null,
-          fromUserName: oldUserName,
-          toUserId: ticket.userId ?? null,
-          toUserName: ticket.user?.name ?? null
-        }
-      });
+      /*
+       * 2026-10-17: ticket aberto SEM dono que ganha o primeiro dono não foi
+       * transferido de ninguém — foi ASSUMIDO (responder pelo painel, rateio).
+       * A linha do tempo escreve "aceito", como no botão Aceitar; o webhook
+       * acima continua sendo o `ticket.assigned` (pausa o agente igual).
+       */
+      if (isNil(oldUserId)) {
+        RegistrarEventoDoTicketService({
+          ticketId: ticket.id,
+          companyId,
+          type: "accepted",
+          userId: ticket.userId || Number(actionUserId) || null,
+          payload: { userName: ticket.user?.name ?? null, via: actionOrigin }
+        });
+      } else {
+        RegistrarEventoDoTicketService({
+          ticketId: ticket.id,
+          companyId,
+          type: "transferred",
+          // Quem MOVEU, que não é necessariamente nenhum dos dois lados: o
+          // supervisor passa o atendimento de uma pessoa para outra.
+          userId: Number(actionUserId) || null,
+          payload: {
+            fromUserId: oldUserId ?? null,
+            fromUserName: oldUserName,
+            toUserId: ticket.userId ?? null,
+            toUserName: ticket.user?.name ?? null
+          }
+        });
+      }
     }
 
     /*

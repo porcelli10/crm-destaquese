@@ -4,8 +4,8 @@ import UpdateTicketService from "./UpdateTicketService";
 import { logger } from "../../utils/logger";
 
 /**
- * Chave por empresa. Vazia ou diferente de "enabled" = desligado, que é o
- * comportamento de sempre.
+ * Chave por empresa. Vazia ou "enabled" = ligado (padrão desde 2026-10-17);
+ * só "disabled" desliga.
  */
 export const CHAVE_ASSUMIR_AO_RESPONDER = "assumirAoResponder";
 
@@ -43,27 +43,37 @@ export const CHAVE_ASSUMIR_AO_RESPONDER = "assumirAoResponder";
  * - **Best-effort.** Falhar aqui não pode derrubar o `POST /messages/:id` — a
  *   mensagem já saiu, e devolver erro faria o painel dizer que o envio falhou.
  *   Vai para o log como WARN.
- * - **É por empresa, e nasce desligada.** Nas empresas em que o dono responde
- *   pelo celular, o eco da Coexistência chega como autoria de pessoa e isto
- *   mandaria quase toda a operação para Equipe de uma vez — na Tupã são 11.672
- *   mensagens assim em 30 dias.
+ * - **É por empresa.** Nasceu desligada (2026-08-19) pelo receio de que o eco
+ *   do celular caísse aqui — mas este serviço só roda no `POST /messages/:id`
+ *   do painel (isAuth), nunca no eco da Coexistência, que tem caminho próprio
+ *   (`AcceptTicketFromPhoneReply`). Por isso passou a nascer LIGADA em
+ *   2026-10-17; "disabled" explícito desliga.
  */
 const AssumirTicketAoResponderService = async (
   ticket: Ticket,
   userId: number,
   companyId: number
 ): Promise<void> => {
-  if (ticket.status !== "pending") return;
+  /*
+   * 2026-10-17 (decisão do Fabio): vale TAMBÉM para o ticket `open` SEM dono
+   * — o estado em que o agente de IA atende. O campo de resposta libera em
+   * `open`, então a pessoa respondia sem assumir: 483 atendimentos em 7 dias
+   * com resposta de atendente e nenhum dono (sem foto no card, sem "aceito"
+   * na linha do tempo, fora do relatório por atendente). Ticket `open` que JÁ
+   * tem dono continua intocado: responder na conversa de um colega não a
+   * reatribui.
+   */
+  const semDono = ticket.status === "open" && !ticket.userId;
+  if (ticket.status !== "pending" && !semDono) return;
   if (!userId) return;
-
   try {
     const setting = await ListSettingsServiceOne({
       companyId,
       key: CHAVE_ASSUMIR_AO_RESPONDER
     });
-
-    if (setting?.value !== "enabled") return;
-
+    // 2026-10-17: LIGADO por padrão (decisão do Fabio). Nenhuma das 74
+    // empresas tinha a chave gravada; "disabled" explícito continua desligando.
+    if (setting?.value === "disabled") return;
     await UpdateTicketService({
       ticketData: { status: "open", userId },
       ticketId: ticket.id,

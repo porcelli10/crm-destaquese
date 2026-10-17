@@ -172,7 +172,7 @@ export default function Options(props) {
    * desligado: onde o dono responde pelo celular, o eco da Coexistência conta
    * como resposta de pessoa e isto moveria a operação toda de uma vez.
    */
-  const [assumirAoResponder, setAssumirAoResponder] = useState("disabled");
+  const [assumirAoResponder, setAssumirAoResponder] = useState("enabled"); // 2026-10-17: ligado por padrão
   const [loadingAssumirAoResponder, setLoadingAssumirAoResponder] =
     useState(false);
 
@@ -223,8 +223,9 @@ export default function Options(props) {
       if (nomeDoAgente) setNomeAgente(nomeDoAgente.value || "");
 
       const assumir = settings.find((s) => s.key === "assumirAoResponder");
+      // Sem chave gravada = ligado (padrão desde 2026-10-17, espelha o backend).
       if (assumir) {
-        setAssumirAoResponder(assumir.value);
+        setAssumirAoResponder(assumir.value === "disabled" ? "disabled" : "enabled");
       }
 
       const supportAlert = settings.find((s) => s.key === "supportAlert");
@@ -749,7 +750,7 @@ export default function Options(props) {
             <FormHelperText>
               {loadingAssumirAoResponder
                 ? i18n.t("settings.options.updating")
-                : "Quem responde um atendimento da FixIA pelo painel passa a ser o atendente dele: o atendimento vai para a aba Equipe e o agente de IA é pausado naquele contato. Resposta pelo celular não é afetada. Não use onde o dono responde pelo aparelho e quase nada passa pelo painel."}
+                : "Ligado por padrão. Quem responde pelo painel um atendimento sem dono (na FixIA ou com o agente de IA atendendo) passa a ser o atendente dele: vai para a aba Equipe, com a foto no card, e o agente de IA é pausado naquele contato. Resposta pelo celular marca o card como Assumido no WA. Desligue só se não quiser que responder assuma."}
             </FormHelperText>
           </FormControl>
         </Grid>

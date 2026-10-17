@@ -50,14 +50,36 @@ describe("AssumirTicketAoResponderService", () => {
     );
   });
 
-  it("não toca em atendimento que JÁ está aberto", async () => {
+  it("não toca em atendimento aberto que JÁ tem dono", async () => {
     // Responder num ticket que já é de alguém não pode reatribuí-lo a quem
     // digitou — o dono continua sendo o dono.
     ligado();
 
-    await AssumirTicketAoResponderService(ticket("open"), 41, 9);
+    await AssumirTicketAoResponderService(
+      { id: 55, status: "open", userId: 9 } as any,
+      41,
+      9
+    );
 
     expect(atualizar).not.toHaveBeenCalled();
+  });
+
+  /*
+   * 2026-10-17: o agente de IA atende em `open` sem dono, e o campo de
+   * resposta libera em `open`. Responder ali passa a assumir — 483 tickets em
+   * 7 dias tinham resposta de atendente e nenhum dono.
+   */
+  it("assume o atendimento aberto SEM dono para quem respondeu", async () => {
+    ligado();
+
+    await AssumirTicketAoResponderService(ticket("open"), 41, 9);
+
+    expect(atualizar).toHaveBeenCalledWith(
+      expect.objectContaining({
+        ticketId: 55,
+        ticketData: { status: "open", userId: 41 }
+      })
+    );
   });
 
   it("não reabre atendimento encerrado", async () => {
@@ -68,12 +90,12 @@ describe("AssumirTicketAoResponderService", () => {
     expect(atualizar).not.toHaveBeenCalled();
   });
 
-  it("não faz nada com a chave desligada — é o padrão do sistema", async () => {
+  it("sem chave gravada, assume — ligado é o padrão desde 2026-10-17", async () => {
     lerSetting.mockResolvedValue(null);
 
     await AssumirTicketAoResponderService(ticket("pending"), 40, 9);
 
-    expect(atualizar).not.toHaveBeenCalled();
+    expect(atualizar).toHaveBeenCalledTimes(1);
   });
 
   it("não faz nada com a chave gravada como 'disabled'", async () => {
@@ -84,10 +106,14 @@ describe("AssumirTicketAoResponderService", () => {
     expect(atualizar).not.toHaveBeenCalled();
   });
 
-  it("nem chega a consultar a chave quando o ticket não está pendente", async () => {
+  it("nem chega a consultar a chave quando o ticket já tem dono", async () => {
     // A guarda barata vem antes da ida ao banco: o `store` passa por aqui em
     // TODA mensagem enviada do painel.
-    await AssumirTicketAoResponderService(ticket("open"), 40, 9);
+    await AssumirTicketAoResponderService(
+      { id: 55, status: "open", userId: 9 } as any,
+      40,
+      9
+    );
 
     expect(lerSetting).not.toHaveBeenCalled();
   });

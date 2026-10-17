@@ -2,6 +2,8 @@ import Ticket from "../../models/Ticket";
 import UpdateTicketService from "./UpdateTicketService";
 import DispatchTicketAcceptedWebhook from "./DispatchTicketAcceptedWebhook";
 import { logger } from "../../utils/logger";
+import EmitTicketUpdate from "./EmitTicketUpdate";
+import RegistrarEventoDoTicketService from "../TicketEventServices/RegistrarEventoDoTicketService";
 
 /**
  * Resposta enviada pelo celular: leva o ticket para "Atendendo".
@@ -28,9 +30,35 @@ const AcceptTicketFromPhoneReply = async (
   canal: string
 ): Promise<void> => {
   if (ticket.status === "open") {
+    /*
+     * 2026-10-17: aberto SEM dono (o agente de IA atendendo) e alguém
+     * respondeu pelo aparelho — o card ganha o carimbo "Assumido no WA"
+     * (`acceptedVia: phone`) e a linha do tempo o "aceito pelo celular". Não
+     * há quem creditar: o eco não diz quem digitou. Uma vez só por ticket.
+     * O `ticket.accepted` que pausa a IA já sai por quem chamou, em todo eco.
+     */
+    if (!ticket.userId && !ticket.acceptedVia) {
+      try {
+        await ticket.update({ acceptedVia: "phone" }, { silent: true });
+        RegistrarEventoDoTicketService({
+          ticketId: ticket.id,
+          companyId,
+          type: "accepted",
+          userId: null,
+          payload: { userName: null, via: "phone" }
+        });
+        await EmitTicketUpdate(ticket.id, companyId);
+        logger.info(
+          `${canal}: ticket ${ticket.id} já aberto e sem dono — carimbado "Assumido no WA"`
+        );
+      } catch (err: any) {
+        logger.warn(
+          `${canal}: não consegui carimbar o ticket ${ticket.id} como assumido no WA: ${err?.message}`
+        );
+      }
+    }
     return;
   }
-
   const anterior = ticket.status;
 
   await UpdateTicketService({

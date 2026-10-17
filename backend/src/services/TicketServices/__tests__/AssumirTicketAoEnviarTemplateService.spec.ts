@@ -63,17 +63,31 @@ describe("AssumirTicketAoEnviarTemplateService", () => {
   });
 
   /*
-   * A régua é a mesma do botão Aceitar: só `pending` vira `open`. Promover um
-   * ticket que já é de outra pessoa reatribuiria o atendimento dela para quem
-   * só mandou um template.
+   * A régua é a mesma de responder pelo painel: `pending` e `open` SEM dono
+   * viram `open` com dono. Promover um ticket que já é de outra pessoa
+   * reatribuiria o atendimento dela para quem só mandou um template.
    */
-  it.each(["open", "closed", "group"])(
+  it.each(["closed", "group"])(
     "não toca no ticket em %s",
     async status => {
       await AssumirTicketAoEnviarTemplateService(ticket(status), "40", 9);
       expect(atualizar).not.toHaveBeenCalled();
     }
   );
+
+  it("não toca no ticket aberto que já tem dono", async () => {
+    await AssumirTicketAoEnviarTemplateService(
+      { id: 55, status: "open", userId: 9 } as any,
+      "40",
+      9
+    );
+    expect(atualizar).not.toHaveBeenCalled();
+  });
+
+  it("assume o ticket aberto SEM dono (2026-10-17)", async () => {
+    await AssumirTicketAoEnviarTemplateService(ticket("open"), "40", 9);
+    expect(atualizar).toHaveBeenCalledTimes(1);
+  });
 
   /*
    * A API externa (`sendExternal`) autentica pelo token da CONEXÃO: não há
