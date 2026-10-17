@@ -45,6 +45,10 @@ jest.mock("../SetTicketStageService", () => ({
   __esModule: true,
   default: jest.fn()
 }));
+jest.mock("../EnviarParaSuporteService", () => ({
+  __esModule: true,
+  default: jest.fn(async () => ({ tag: { id: 7, name: "Suporte", kanban: 0 }, entrou: true }))
+}));
 jest.mock("../NotificarSuporteService", () => ({
   __esModule: true,
   default: jest.fn()
@@ -191,12 +195,13 @@ describe("MoveKanbanCardService — \"Em aberto\" é a raia padrão, não etique
   });
 });
 
-// "Suporte" existe no funil Principal (tag 229, funil 6) E no funil Roleta
+// "Agendado" existe no funil Principal (tag 229, funil 6) E no funil Roleta
+// (o exemplo real era "Suporte", que desde 2026-10-17 não é mais coluna)
 // (tag 258, funil 23) — cliente principal, 16/09/2026. O findOne cego pegava a
 // 258 e o card mudava de funil: sumia do quadro Principal.
 describe("MoveKanbanCardService — coluna com o MESMO nome em mais de um funil", () => {
-  const PRINCIPAL = { id: 229, companyId: 10, name: "Suporte", pipelineId: 6 };
-  const ROLETA = { id: 258, companyId: 10, name: "Suporte", pipelineId: 23 };
+  const PRINCIPAL = { id: 229, companyId: 10, name: "Agendado", pipelineId: 6 };
+  const ROLETA = { id: 258, companyId: 10, name: "Agendado", pipelineId: 23 };
 
   beforeEach(() => {
     jest.resetAllMocks();
@@ -211,7 +216,7 @@ describe("MoveKanbanCardService — coluna com o MESMO nome em mais de um funil"
 
   it("prefere a coluna do funil em que o card JÁ está", async () => {
     mock(Ticket.findOne).mockResolvedValue({ id: 1, contactId: 99, companyId: 10, pipelineId: 23 });
-    const res = await MoveKanbanCardService({ whatsappId: 36, number: CALLED_WITH, column: "Suporte" });
+    const res = await MoveKanbanCardService({ whatsappId: 36, number: CALLED_WITH, column: "Agendado" });
     expect(res.column.id).toBe(258);
     expect(pipelineDaConexao).not.toHaveBeenCalled();
   });
@@ -219,7 +224,7 @@ describe("MoveKanbanCardService — coluna com o MESMO nome em mais de um funil"
   it("card sem funil: usa o funil da conexão que chamou", async () => {
     mock(Ticket.findOne).mockResolvedValue({ id: 1, contactId: 99, companyId: 10, pipelineId: null });
     mock(pipelineDaConexao).mockResolvedValue(6);
-    const res = await MoveKanbanCardService({ whatsappId: 36, number: CALLED_WITH, column: "suporte" });
+    const res = await MoveKanbanCardService({ whatsappId: 36, number: CALLED_WITH, column: "agendado" });
     expect(res.column.id).toBe(229);
     expect(TicketTag.create).toHaveBeenCalledWith(expect.objectContaining({ ticketId: 1, tagId: 229 }));
   });
@@ -227,15 +232,46 @@ describe("MoveKanbanCardService — coluna com o MESMO nome em mais de um funil"
   it("sem funil em lugar nenhum: fica com a mais antiga (id menor)", async () => {
     mock(Ticket.findOne).mockResolvedValue({ id: 1, contactId: 99, companyId: 10, pipelineId: null });
     mock(pipelineDaConexao).mockResolvedValue(null);
-    const res = await MoveKanbanCardService({ whatsappId: 36, number: CALLED_WITH, column: "Suporte" });
+    const res = await MoveKanbanCardService({ whatsappId: 36, number: CALLED_WITH, column: "Agendado" });
     expect(res.column.id).toBe(229);
   });
 
   it("nome único: não consulta o funil da conexão", async () => {
     mock(Tag.findAll).mockResolvedValue([PRINCIPAL]);
     mock(Ticket.findOne).mockResolvedValue({ id: 1, contactId: 99, companyId: 10, pipelineId: 23 });
-    const res = await MoveKanbanCardService({ whatsappId: 36, number: CALLED_WITH, column: "Suporte" });
+    const res = await MoveKanbanCardService({ whatsappId: 36, number: CALLED_WITH, column: "Agendado" });
     expect(res.column.id).toBe(229);
     expect(pipelineDaConexao).not.toHaveBeenCalled();
+  });
+});
+
+/*
+ * "Suporte" não é coluna desde 2026-10-17: a API `column:"Suporte"` (é o que
+ * os 91 clientes do agente mandam) vai pelo `EnviarParaSuporteService`, sem
+ * procurar coluna e sem o fallback "qualquer tag com esse nome".
+ */
+describe("MoveKanbanCardService — column \"Suporte\" vai pela etiqueta", () => {
+  const CALLED_WITH = "5511999990000";
+  beforeEach(() => {
+    // Os describes de cima usam resetAllMocks, que apaga a implementação do
+    // factory: devolve a resposta aqui.
+    jest.resetAllMocks();
+    mock(require("../EnviarParaSuporteService").default).mockResolvedValue({
+      tag: { id: 7, name: "Suporte", kanban: 0 },
+      entrou: true
+    });
+    mock(Whatsapp.findByPk).mockResolvedValue({ id: 36, companyId: 10 });
+    mock(Contact.findAll).mockResolvedValue([{ id: 99, number: CALLED_WITH, companyId: 10 }]);
+    mock(Ticket.findOne).mockResolvedValue({ id: 1, contactId: 99, companyId: 10, pipelineId: null });
+  });
+
+  it.each(["Suporte", "suporte", " SUPORTE "])("%s → EnviarParaSuporteService", async nome => {
+    const EnviarParaSuporteService = require("../EnviarParaSuporteService").default;
+    const res = await MoveKanbanCardService({ whatsappId: 36, number: CALLED_WITH, column: nome });
+    expect(EnviarParaSuporteService).toHaveBeenCalledWith(
+      expect.objectContaining({ ticketId: 1, companyId: 10 })
+    );
+    expect(Tag.findAll).not.toHaveBeenCalled();
+    expect(res.column.id).toBe(7);
   });
 });

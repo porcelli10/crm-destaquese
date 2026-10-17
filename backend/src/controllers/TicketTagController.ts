@@ -9,6 +9,8 @@ import SendTicketConversionService from "../services/MetaAdsServices/SendTicketC
 import SendTicketLeadConversionService from "../services/MetaAdsServices/SendTicketLeadConversionService";
 import SendTicketGoogleConversionService from "../services/GoogleAdsServices/SendTicketGoogleConversionService";
 import SetTicketKanbanColumnService from "../services/TicketServices/SetTicketKanbanColumnService";
+import EnviarParaSuporteService from "../services/TicketServices/EnviarParaSuporteService";
+import { ehEtiquetaDeSuporte } from "../helpers/etiquetaDeSuporte";
 
 /**
  * Confere que o atendimento é da empresa de quem chamou.
@@ -62,6 +64,20 @@ export const store = async (req: Request, res: Response): Promise<Response> => {
     });
     SendTicketConversionService({ ticketId: Number(ticketId), companyId });
     SendTicketGoogleConversionService({ ticketId: Number(ticketId), companyId });
+    return res
+      .status(201)
+      .json({ ticketId: Number(ticketId), tagId: Number(tagId) });
+  }
+
+  // Etiqueta "Suporte" posta à mão na conversa = mandar para a fila de suporte
+  // (volta para pending, avisa o painel, linha do tempo). Ver
+  // `EnviarParaSuporteService` (2026-10-17).
+  if (ehEtiquetaDeSuporte(tag.name)) {
+    await EnviarParaSuporteService({
+      ticketId: Number(ticketId),
+      companyId,
+      actionUserId: Number(req.user.id) || null
+    });
     return res
       .status(201)
       .json({ ticketId: Number(ticketId), tagId: Number(tagId) });

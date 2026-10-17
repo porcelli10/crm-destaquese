@@ -77,8 +77,29 @@ describe("o funil da coluna nova", () => {
 describe("nome repetido entre funis", () => {
   it("o funil entra na BUSCA, não só nos valores padrão", async () => {
     // É esta linha que impede o `findOrCreate` de devolver a coluna homônima
-    // do outro quadro. Sem ela, criar "Suporte" no funil Roleta devolvia a
-    // "Suporte" do Principal — nada criado, nada avisado.
+    // do outro quadro. Sem ela, criar "Perdido" no funil Roleta devolvia a
+    // "Perdido" do Principal — nada criado, nada avisado.
+    await CreateService({
+      name: "Perdido",
+      color: "#682EE3",
+      kanban: 1,
+      companyId: 1,
+      pipelineId: 23
+    });
+
+    expect(whereDaChamada()).toMatchObject({
+      name: "Perdido",
+      companyId: 1,
+      kanban: 1,
+      pipelineId: 23
+    });
+  });
+
+  /*
+   * "Suporte" NUNCA é coluna desde 2026-10-17: é a etiqueta da aba Suporte.
+   * Quem pedir coluna com esse nome ganha a etiqueta comum, sem funil.
+   */
+  it('"Suporte" pedida como coluna nasce etiqueta comum', async () => {
     await CreateService({
       name: "Suporte",
       color: "#682EE3",
@@ -90,8 +111,8 @@ describe("nome repetido entre funis", () => {
     expect(whereDaChamada()).toMatchObject({
       name: "Suporte",
       companyId: 1,
-      kanban: 1,
-      pipelineId: 23
+      kanban: 0,
+      pipelineId: null
     });
   });
 

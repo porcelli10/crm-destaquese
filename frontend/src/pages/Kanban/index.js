@@ -1995,6 +1995,25 @@ const Kanban = () => {
             </div>
           )}
 
+          {/* "Suporte" não é mais coluna (2026-10-17): é a etiqueta da aba
+              Suporte, e o card fica na etapa dele. Aparece SEMPRE, mesmo com
+              as etiquetas escondidas nos campos do card — é o que diz que
+              aquele lead está esperando gente. */}
+          {!cardFields.tags &&
+            (ticket.tags || []).some(
+              (t) => String(t.name || "").trim().toLowerCase() === "suporte"
+            ) && (
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 4, marginTop: 6 }}>
+                {(ticket.tags || [])
+                  .filter((t) => String(t.name || "").trim().toLowerCase() === "suporte")
+                  .map((t) => (
+                    <Tag key={t.id} color={t.color}>
+                      {t.name}
+                    </Tag>
+                  ))}
+              </div>
+            )}
+
           {cardFields.tags && (
             <div style={{ display: "flex", flexWrap: "wrap", gap: 4, marginTop: 6 }}>
               {/* Mesma etiqueta do resto do sistema: fundo claro e escrita

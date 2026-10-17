@@ -7,6 +7,8 @@ import KanbanAutomation from "../../models/KanbanAutomation";
 import MessageFunnel from "../../models/MessageFunnel";
 import SalvarFunilService from "../MessageFunnelServices/SalvarFunilService";
 import CreateService from "../TagServices/CreateService";
+import { ehEtiquetaDeSuporte } from "../../helpers/etiquetaDeSuporte";
+import { etiquetaDeSuporteDaEmpresa } from "./EnviarParaSuporteService";
 import ExecutarRetroativamenteService from "../KanbanAutomationServices/ExecutarRetroativamenteService";
 import { pipelineDaConexao } from "../PipelineServices/ResolverPipelineService";
 import { createOfficialTemplate, listOfficialTemplates } from "../WABAServices/whatsappOfficialApi";
@@ -61,6 +63,12 @@ export async function CriarColunaViaApi({ whatsappId, name, color, holdsAgent, p
   const { companyId } = whatsapp;
   const nome = String(name || "").trim();
   if (nome.length < 3) throw new AppError("Nome da coluna precisa ter pelo menos 3 caracteres", 400);
+  // "Suporte" não é coluna (2026-10-17): devolve a etiqueta da aba Suporte.
+  if (ehEtiquetaDeSuporte(nome)) {
+    const tag = await etiquetaDeSuporteDaEmpresa(companyId);
+    logger.info(`[kanban-api] conexão ${whatsappId} pediu a coluna "Suporte": devolvida a etiqueta ${tag.id} (empresa ${companyId})`);
+    return { tag, jaExistia: true, afterEncontrada: after ? false : undefined };
+  }
   const funil = await funilDaEmpresa(companyId, whatsappId, pipelineId);
   const depoisDe = after && String(after).trim() ? await colunaPorNome(companyId, funil.id, String(after)) : null;
   const avisarReordem = () => {

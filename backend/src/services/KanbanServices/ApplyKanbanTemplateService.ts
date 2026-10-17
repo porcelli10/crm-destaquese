@@ -14,6 +14,8 @@ import {
   ModeloDeKanban,
   DadosDaLoja
 } from "./kanbanTemplates";
+import { ehEtiquetaDeSuporte } from "../../helpers/etiquetaDeSuporte";
+import { etiquetaDeSuporteDaEmpresa } from "../TicketServices/EnviarParaSuporteService";
 
 interface Request {
   templateId: string;
@@ -241,6 +243,16 @@ const ApplyKanbanTemplateService = async ({
   for (const coluna of modelo.columns) {
     if (jaNoQuadro.has(nomeComparavel(coluna.name))) {
       puladas.push(coluna.name);
+      continue;
+    }
+
+    // "Suporte" não é coluna (2026-10-17): garante a etiqueta da aba Suporte e
+    // segue. As automações do modelo que apontassem para ela se penduram na
+    // etiqueta (o `EnviarParaSuporteService` dispara "ao entrar").
+    if (ehEtiquetaDeSuporte(coluna.name)) {
+      // eslint-disable-next-line no-await-in-loop
+      const etiqueta = await etiquetaDeSuporteDaEmpresa(companyId);
+      colunasPorNome.set(nomeComparavel(coluna.name), etiqueta);
       continue;
     }
 

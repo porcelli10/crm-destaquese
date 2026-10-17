@@ -3,6 +3,7 @@ import * as Yup from "yup";
 import AppError from "../../errors/AppError";
 import Tag from "../../models/Tag";
 import { garantirPipelinePadrao } from "../PipelineServices/ResolverPipelineService";
+import { ehEtiquetaDeSuporte } from "../../helpers/etiquetaDeSuporte";
 
 interface Request {
   name: string;
@@ -21,7 +22,7 @@ interface Request {
 const CreateService = async ({
   name,
   color = "#A4CCCC",
-  kanban = 0,
+  kanban: kanbanPedido = 0,
   companyId,
   pipelineId,
   manterAgentePausado
@@ -29,6 +30,10 @@ const CreateService = async ({
   const schema = Yup.object().shape({
     name: Yup.string().required().min(3)
   });
+
+  // "Suporte" é a fila da aba Suporte, nunca uma coluna do Kanban (decisão de
+  // 2026-10-17). Quem pedir coluna com esse nome ganha a etiqueta comum.
+  const kanban = ehEtiquetaDeSuporte(name) ? 0 : kanbanPedido;
 
   try {
     await schema.validate({ name });

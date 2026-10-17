@@ -1589,6 +1589,7 @@ const messages = {
         ERR_SESSION_EXPIRED: "Sesión expirada. Por favor inicie sesión.",
         ERR_USER_CREATION_DISABLED: "La creación de usuarios fue deshabilitada por el administrador.",
         ERR_NO_PERMISSION: "No tiene permiso para acceder a este recurso.",
+        ERR_SUPPORT_TAG_LOCKED: "A etiqueta Suporte é a fila de suporte: não pode ser renomeada, apagada nem virar coluna.",
         ERR_MESSAGE_TOO_OLD: "Ese mensaje es demasiado antiguo para ir directo. Desplace la conversación hacia arriba.",
         ERR_NO_MESSAGE_FOUND: "Mensaje no encontrado en esta conversación.",
         ERR_VISITA_SOMENTE_LEITURA: "Está visitando otra empresa en modo lectura. Vuelva a la suya para hacer cambios.",

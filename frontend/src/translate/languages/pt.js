@@ -1664,6 +1664,7 @@ const messages = {
         ERR_USER_CREATION_DISABLED:
             "A criação do usuário foi desabilitada pelo administrador.",
         ERR_NO_PERMISSION: "Você não tem permissão para acessar este recurso.",
+        ERR_SUPPORT_TAG_LOCKED: "A etiqueta Suporte é a fila de suporte: não pode ser renomeada, apagada nem virar coluna.",
         ERR_MESSAGE_TOO_OLD:
             "Essa mensagem é antiga demais para ir direto até ela. Role a conversa para cima.",
         ERR_NO_MESSAGE_FOUND: "Mensagem não encontrada nesta conversa.",

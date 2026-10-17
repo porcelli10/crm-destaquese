@@ -20,6 +20,12 @@ jest.mock("../../models/TicketTag", () => ({
   __esModule: true,
   default: { destroy: jest.fn(), findOrCreate: jest.fn() }
 }));
+// O controller passou a importar o EnviarParaSuporteService (2026-10-17), que
+// puxa o UpdateTicketService → config/auth, que LANÇA sem JWT_SECRET.
+jest.mock("../../services/TicketServices/EnviarParaSuporteService", () => ({
+  __esModule: true,
+  default: jest.fn()
+}));
 jest.mock("../../services/TicketServices/SetTicketKanbanColumnService", () => ({
   __esModule: true,
   default: jest.fn()

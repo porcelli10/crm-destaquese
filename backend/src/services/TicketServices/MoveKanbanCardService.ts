@@ -7,6 +7,8 @@ import FindContactByNumber from "../../helpers/FindContactByNumber";
 import RunEnterAutomationsService from "../KanbanAutomationServices/RunEnterAutomationsService";
 import SetTicketKanbanColumnService from "./SetTicketKanbanColumnService";
 import SetTicketStageService from "./SetTicketStageService";
+import EnviarParaSuporteService from "./EnviarParaSuporteService";
+import { ehEtiquetaDeSuporte } from "../../helpers/etiquetaDeSuporte";
 import { ehRaiaPadraoDoKanban } from "../../helpers/raiaPadraoDoKanban";
 import { pipelineDaConexao } from "../PipelineServices/ResolverPipelineService";
 import { logger } from "../../utils/logger";
@@ -62,10 +64,20 @@ const MoveKanbanCardService = async ({
    */
   const paraRaiaPadrao = !tagId && ehRaiaPadraoDoKanban(column);
 
+  /*
+   * "Suporte" não é coluna desde 2026-10-17: é a etiqueta da aba Suporte, e o
+   * card fica na etapa em que estava. Quem resolve é o
+   * `EnviarParaSuporteService` (que também atende a empresa ainda não migrada,
+   * seguindo pela coluna velha). A busca de coluna abaixo é pulada: sem isso o
+   * fallback "qualquer tag com esse nome" mandaria a etiqueta comum ao
+   * `SetTicketKanbanColumnService`, que tiraria o card de TODAS as colunas.
+   */
+  const paraSuporte = !tagId && !!column && ehEtiquetaDeSuporte(String(column));
+
   // Localiza a coluna (tag) de destino por id ou por nome.
   let targetTag: Tag | null = null;
   let homonimas: Tag[] = [];
-  if (paraRaiaPadrao) {
+  if (paraRaiaPadrao || paraSuporte) {
     targetTag = null;
   } else if (tagId) {
     targetTag = await Tag.findOne({ where: { id: tagId, companyId } });
@@ -98,7 +110,7 @@ const MoveKanbanCardService = async ({
     throw new AppError("Informe a coluna (column) ou tagId de destino", 400);
   }
 
-  if (!targetTag && !paraRaiaPadrao) {
+  if (!targetTag && !paraRaiaPadrao && !paraSuporte) {
     logger.warn(
       `[kanban-api] conexão ${whatsappId} (empresa ${companyId}): coluna de destino não encontrada — recebido ${
         tagId ? `tagId=${tagId}` : `column="${column}"`
@@ -107,7 +119,11 @@ const MoveKanbanCardService = async ({
     throw new AppError("Coluna de destino não encontrada", 404);
   }
 
-  const nomeDoDestino = targetTag ? targetTag.name : "Em aberto (raia padrão)";
+  const nomeDoDestino = targetTag
+    ? targetTag.name
+    : paraSuporte
+    ? "Suporte"
+    : "Em aberto (raia padrão)";
 
   // Localiza o card (ticket).
   let ticket: Ticket | null = null;
@@ -150,6 +166,20 @@ const MoveKanbanCardService = async ({
       } — card não movido para "${nomeDoDestino}"`
     );
     throw new AppError("Nenhum atendimento encontrado para este card", 404);
+  }
+
+  if (paraSuporte) {
+    const { tag, entrou } = await EnviarParaSuporteService({
+      ticketId: ticket.id,
+      companyId,
+      actionUserId: null
+    });
+    logger.info(
+      entrou
+        ? `[kanban-api] conexão ${whatsappId} enviou o ticket ${ticket.id} ao Suporte (empresa ${companyId})`
+        : `[kanban-api] conexão ${whatsappId}: ticket ${ticket.id} já estava no Suporte (empresa ${companyId})`
+    );
+    return { ticket, column: tag };
   }
 
   if (targetTag && homonimas.length > 1) {

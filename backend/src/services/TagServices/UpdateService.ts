@@ -1,6 +1,7 @@
 import * as Yup from "yup";
 
 import AppError from "../../errors/AppError";
+import { ehEtiquetaDeSuporte } from "../../helpers/etiquetaDeSuporte";
 import { toPapelDeColuna } from "../../helpers/papelDaColuna";
 import Tag from "../../models/Tag";
 import ShowService from "./ShowService";
@@ -39,7 +40,19 @@ const UpdateUserService = async ({
     name: Yup.string().min(3)
   });
 
-  const { name, color, kanban, pipelineId, manterAgentePausado, papel } = tagData;
+  const { name, color, pipelineId, manterAgentePausado, papel } = tagData;
+  let { kanban } = tagData;
+
+  // A etiqueta "Suporte" é a fila da aba Suporte (2026-10-17): não vira coluna
+  // nem troca de nome — a aba e o agente a acham pelo nome.
+  if (ehEtiquetaDeSuporte(tag.name)) {
+    if (name !== undefined && !ehEtiquetaDeSuporte(name)) {
+      throw new AppError("ERR_SUPPORT_TAG_LOCKED", 400);
+    }
+    kanban = 0;
+  } else if (ehEtiquetaDeSuporte(name)) {
+    kanban = 0;
+  }
 
   // Lista fechada: o valor entra em SQL de relatório por interpolação.
   if (papel !== undefined && papel !== null && String(papel) !== "" && !toPapelDeColuna(papel)) {

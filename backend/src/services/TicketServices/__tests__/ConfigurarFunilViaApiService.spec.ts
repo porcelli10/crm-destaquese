@@ -4,6 +4,14 @@
  * e ação desconhecidos, exige coluna da EMPRESA, resolve move_column por nome e valida template aprovado no oficial;
  * a coluna nova vai para o FIM do quadro e não duplica nome.
  */
+// O serviço passou a importar o EnviarParaSuporteService (2026-10-17), que puxa
+// UpdateTicketService → config/auth (lança sem JWT_SECRET). Mock só do módulo;
+// a função usada aqui é a `etiquetaDeSuporteDaEmpresa`.
+jest.mock("../EnviarParaSuporteService", () => ({
+  __esModule: true,
+  default: jest.fn(),
+  etiquetaDeSuporteDaEmpresa: jest.fn(async () => ({ id: 7, name: "Suporte", kanban: 0 }))
+}));
 jest.mock("../../../models/Whatsapp", () => ({ __esModule: true, default: { findByPk: jest.fn() } }));
 jest.mock("../../../models/Pipeline", () => ({ __esModule: true, default: { findOne: jest.fn() } }));
 jest.mock("../../../models/Tag", () => ({ __esModule: true, default: { findOne: jest.fn(), findAll: jest.fn() } }));

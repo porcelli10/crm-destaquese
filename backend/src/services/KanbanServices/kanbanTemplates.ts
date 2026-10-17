@@ -91,6 +91,10 @@ const MODELOS: ModeloDeKanban[] = [
       "O fluxo de quem recebe aparelho para reparo: o cliente chega no suporte, agenda a visita, e o atendimento termina em serviço concluído ou em não comparecimento.",
     columns: [
       // "Em aberto" NÃO é coluna: é a raia do funil, que já existe em todo quadro.
+      // "Suporte" TAMBÉM não é coluna desde 2026-10-17: é a etiqueta da aba
+      // Suporte. Fica listada para o modelo contar a história inteira do fluxo
+      // (e para as automações se pendurarem nela); o ApplyKanbanTemplate
+      // garante a etiqueta em vez de criar coluna.
       { name: "Suporte", color: "#F97316" },
       { name: "Agendado", color: "#2563EB" },
       // 13/10/2026: ao lado de "Agendado" — o agente move pra cá quem diz que vai

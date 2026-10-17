@@ -4,6 +4,8 @@ import Tag from "../../models/Tag";
 import Ticket from "../../models/Ticket";
 import TicketTag from "../../models/TicketTag";
 import { reagirAEtiquetasDoAtendimento } from "../TicketServices/EtiquetaQuePausaAgenteService";
+import { ehEtiquetaDeSuporte } from "../../helpers/etiquetaDeSuporte";
+import { logger } from "../../utils/logger";
 
 interface Request {
   tags: Tag[];
@@ -91,12 +93,37 @@ const SyncTags = async ({
   await ticket?.reload();
 
   if (ticket) {
+    const adicionadas = [...depois].filter(id => !antes.has(id));
     reagirAEtiquetasDoAtendimento({
       ticketId: Number(ticketId),
       companyId: ticket.companyId,
-      adicionadas: [...depois].filter(id => !antes.has(id)),
+      adicionadas,
       removidas: [...antes].filter(id => !depois.has(id))
     });
+
+    // "Suporte" entrou pelo seletor de etiquetas da conversa: é mandar para a
+    // fila de suporte (pending, aviso, linha do tempo) — a etiqueta já está
+    // gravada, o serviço é idempotente nela. Import tardio: ele puxa o
+    // `UpdateTicketService`, que tem ciclo com quem chama este sync.
+    const entrouNoSuporte = (ticket.tags || []).some(
+      t => adicionadas.includes(Number(t.id)) && ehEtiquetaDeSuporte(t.name)
+    );
+    if (entrouNoSuporte) {
+      try {
+        const EnviarParaSuporteService = (
+          await import("../TicketServices/EnviarParaSuporteService")
+        ).default;
+        await EnviarParaSuporteService({
+          ticketId: Number(ticketId),
+          companyId: ticket.companyId,
+          actionUserId: null
+        });
+      } catch (err: any) {
+        logger.warn(
+          `[suporte] etiqueta posta no ticket ${ticketId} mas nao foi para a fila: ${err?.message}`
+        );
+      }
+    }
   }
 
   return ticket;

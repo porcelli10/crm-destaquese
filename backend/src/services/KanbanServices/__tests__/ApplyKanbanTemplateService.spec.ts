@@ -1,4 +1,12 @@
 // Model mockado por factory (não carrega o Sequelize real / sem banco).
+// O serviço passou a importar o EnviarParaSuporteService (2026-10-17), que puxa
+// UpdateTicketService → config/auth (lança sem JWT_SECRET). Mock só do módulo;
+// a função usada aqui é a `etiquetaDeSuporteDaEmpresa`.
+jest.mock("../../TicketServices/EnviarParaSuporteService", () => ({
+  __esModule: true,
+  default: jest.fn(),
+  etiquetaDeSuporteDaEmpresa: jest.fn(async () => ({ id: 7, name: "Suporte", kanban: 0 }))
+}));
 jest.mock("../../../models/Tag", () => ({
   __esModule: true,
   default: { findAll: jest.fn(), create: jest.fn() }
@@ -147,10 +155,11 @@ describe("aplicar em quadro vazio", () => {
       companyId: COMPANY
     });
 
-    expect(resultado.criadas).toHaveLength(11);
+    // 10, não 11: "Suporte" é etiqueta desde 2026-10-17 — vira a etiqueta da
+    // aba Suporte (etiquetaDeSuporteDaEmpresa), não coluna.
+    expect(resultado.criadas).toHaveLength(10);
     expect(resultado.puladas).toEqual([]);
     expect(mock(Tag.create).mock.calls.map(c => c[0].name)).toEqual([
-      "Suporte",
       "Agendado",
       "Vai sem agendar",
       "Orçamento enviado",
@@ -170,7 +179,7 @@ describe("aplicar em quadro vazio", () => {
     await ApplyKanbanTemplateService({ templateId: MODELO, companyId: COMPANY });
 
     const posicoes = mock(Tag.create).mock.calls.map(c => c[0].position);
-    expect(posicoes).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+    expect(posicoes).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
   });
 
   it("marca as colunas como kanban e da empresa certa", async () => {
@@ -231,9 +240,10 @@ describe("aplicar em quadro que já tem colunas", () => {
     await ApplyKanbanTemplateService({ templateId: MODELO, companyId: COMPANY });
 
     const posicoes = mock(Tag.create).mock.calls.map(c => c[0].position);
-    // maior posição existente é 7 → as novas começam em 8
+    // maior posição existente é 7 → as novas começam em 8 ("Suporte" não é
+    // coluna, então são 10)
     expect(posicoes[0]).toBe(8);
-    expect(posicoes).toEqual([8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]);
+    expect(posicoes).toEqual([8, 9, 10, 11, 12, 13, 14, 15, 16, 17]);
   });
 
   it("ignora maiúscula e espaço ao comparar o nome", async () => {
@@ -282,7 +292,7 @@ describe("aplicar em quadro que já tem colunas", () => {
     });
 
     expect(segunda.criadas).toEqual([]);
-    expect(segunda.puladas).toHaveLength(11);
+    expect(segunda.puladas).toHaveLength(10); // "Suporte" é etiqueta, não conta
     expect(Tag.create).not.toHaveBeenCalled();
   });
 
@@ -455,9 +465,9 @@ describe("automações do modelo", () => {
     const porTemplate = (t: string) =>
       gravadas().find(g => JSON.parse(g.actions)[0].templateName === t);
 
-    expect(porTemplate("avaliacao_google").tagId).toBe(110); // Fechado
-    expect(porTemplate("pronto_retirada").tagId).toBe(109); // Serviço finalizado
-    expect(porTemplate("follow_nao_compareceu_1").tagId).toBe(105); // Não compareceu
+    expect(porTemplate("avaliacao_google").tagId).toBe(109); // Fechado ("Suporte" não é coluna: ids deslocam 1)
+    expect(porTemplate("pronto_retirada").tagId).toBe(108); // Serviço finalizado
+    expect(porTemplate("follow_nao_compareceu_1").tagId).toBe(104); // Não compareceu
     expect(idDa("Fechado")).toBeDefined();
   });
 
@@ -485,7 +495,7 @@ describe("automações do modelo", () => {
   it("coluna que já tem a automação do template é pulada — aplicar de novo não duplica", async () => {
     mock(Tag.findAll).mockResolvedValue([]);
     mock(KanbanAutomation.findAll).mockImplementation(async ({ where }: any) =>
-      where.tagId === 110
+      where.tagId === 109 // Fechado
         ? [{ id: 1, actions: JSON.stringify([{ type: "template", templateName: "avaliacao_google" }]) }]
         : []
     );

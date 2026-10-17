@@ -487,6 +487,45 @@ seguinte resolve. Daí 3 tentativas, com 0,5s e 1,5s de espera.
 
 ---
 
+## Suporte é ETIQUETA, não coluna do Kanban (2026-10-17)
+
+Decisão do Fabio em 2026-10-17. O suporte existe num lugar só: a **aba Suporte**
+da lista de atendimentos (`pending` + etiqueta "Suporte"). No Kanban **não há
+coluna Suporte**: o card fica na etapa em que estava (Agendado, Orçamento
+enviado…) e mostra a etiqueta no corpo (sempre, mesmo com "etiquetas"
+desligado nos campos do card).
+
+**Por quê.** A coluna tinha virado depósito (medido no dia: 1.907 cards `open`
+já aceitos, 42 fechados, 649 pendentes — a fila de verdade), cada entrada nela
+apagava a etapa do funil, e arrastar o card pra fora deixava o ticket `pending`
+com a IA pausada — ninguém respondia. Aceitar também tinha passado a não tirar
+mais do Suporte (`25b6a17`, mesmo dia), o que só piorava o depósito.
+
+**Como funciona.** `EnviarParaSuporteService` é o ÚNICO ponto de entrada:
+etiqueta (idempotente) + `open` → `pending` sem dono via `UpdateTicketService`
+com `paraFilaDeSuporte` (não dispara `ticket.returned`, a IA segue pausada;
+quem retoma é Finalizar, Retornar ou automação) + linha do tempo
+(`column_changed` para "Suporte", com `etiqueta: true` — é o que o relatório
+de espera no suporte lê) + `NotificarSuporteService` + automações "ao entrar"
+da etiqueta + socket. Chegam nele: a API do agente (`/api/kanban/move
+column:"Suporte"`, `MoveKanbanCardService`), a etiqueta posta à mão na conversa
+(`TicketTagController.store`, `SyncTagsService`). Sair do suporte continua
+sendo Retornar/Finalizar/`/encerrar` (`RemoverEtiquetaDeSuporteService`).
+
+**Guardas.** "Suporte" nunca nasce coluna (`CreateService`, `CriarColunaViaApi`,
+`ApplyKanbanTemplateService`), não troca de nome nem vira coluna
+(`UpdateService`) e não pode ser apagada (`DeleteService`) —
+`ERR_SUPPORT_TAG_LOCKED`.
+
+**Migração por empresa:** `npx ts-node src/scripts/migrarSuporteParaEtiqueta.ts
+--simular | <ids> | --todas` — tira a etiqueta dos não pendentes e vira a(s)
+coluna(s) em etiqueta (`kanban=0`). Enquanto a empresa não migra, o
+`EnviarParaSuporteService` detecta a coluna velha e segue pelo
+`SetTicketKanbanColumnService` — o deploy do código não depende da migração.
+Reverter: `UPDATE "Tags" SET kanban=1 WHERE id IN (...)`.
+
+---
+
 ## Processo de deploy
 
 ### 0. Backup antes (as migrations rodam sozinhas no start do backend)

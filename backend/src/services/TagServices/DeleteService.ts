@@ -1,6 +1,7 @@
 import Tag from "../../models/Tag";
 import TicketTag from "../../models/TicketTag";
 import AppError from "../../errors/AppError";
+import { ehEtiquetaDeSuporte } from "../../helpers/etiquetaDeSuporte";
 
 const DeleteService = async (
   id: string | number,
@@ -24,6 +25,12 @@ const DeleteService = async (
    * Movendo os cards antes (a ação em lote do quadro faz isso), cada um passa
    * pelo caminho que registra e avisa.
    */
+  // A etiqueta "Suporte" é a fila da aba Suporte: sem ela a aba some e o
+  // agente de IA não tem para onde transferir (2026-10-17).
+  if (ehEtiquetaDeSuporte(tag.name)) {
+    throw new AppError("ERR_SUPPORT_TAG_LOCKED", 400);
+  }
+
   if (Number(tag.kanban) === 1) {
     const cards = await TicketTag.count({ where: { tagId: tag.id } });
     if (cards > 0) {
