@@ -1212,6 +1212,31 @@ const Kanban = () => {
    */
   const [selecao, setSelecao] = useState({ ativo: false, ids: new Set() });
   const [destinoDoLote, setDestinoDoLote] = useState("lane0");
+  // Funil de destino do lote (2026-10-17): "" = o funil do quadro. Outro
+  // funil carrega as colunas dele; o servidor carimba o `pipelineId` da
+  // coluna, então o card muda de quadro.
+  const [funilDoLote, setFunilDoLote] = useState("");
+  const [colunasDoFunilDoLote, setColunasDoFunilDoLote] = useState([]);
+  useEffect(() => {
+    let ativo = true;
+    if (!funilDoLote) {
+      setColunasDoFunilDoLote([]);
+      return undefined;
+    }
+    (async () => {
+      try {
+        const { data } = await api.get("/tags/kanban", {
+          params: { pipelineId: Number(funilDoLote) },
+        });
+        if (ativo) setColunasDoFunilDoLote(data?.lista || []);
+      } catch (err) {
+        if (ativo) setColunasDoFunilDoLote([]);
+      }
+    })();
+    return () => {
+      ativo = false;
+    };
+  }, [funilDoLote]);
   const [loteEmCurso, setLoteEmCurso] = useState(false);
   const [confirmarExclusao, setConfirmarExclusao] = useState(false);
 
@@ -1241,7 +1266,11 @@ const Kanban = () => {
   const selecaoRef = useRef(contextoDaSelecao);
   selecaoRef.current = contextoDaSelecao;
 
-  const sairDaSelecao = () => setSelecao({ ativo: false, ids: new Set() });
+  const sairDaSelecao = () => {
+    setSelecao({ ativo: false, ids: new Set() });
+    setFunilDoLote("");
+    setDestinoDoLote("lane0");
+  };
 
   /*
    * Mudou a busca ou o funil: o que estava marcado deixa de estar.
@@ -2963,6 +2992,30 @@ const Kanban = () => {
             — clique nos cards, ou na caixa do cabeçalho para a coluna inteira
           </span>
           <div style={{ flex: 1 }} />
+          {pipelines.length > 1 && (
+            <TextField
+              select
+              size="small"
+              variant="outlined"
+              label="Funil"
+              value={funilDoLote}
+              onChange={(e) => {
+                setFunilDoLote(e.target.value);
+                // Coluna de um funil não vale no outro.
+                setDestinoDoLote(e.target.value ? "" : "lane0");
+              }}
+              style={{ minWidth: 180 }}
+            >
+              <MenuItem value="">Este funil</MenuItem>
+              {pipelines
+                .filter((p) => p.id !== (pipelineId || pipelines[0]?.id))
+                .map((p) => (
+                  <MenuItem key={p.id} value={String(p.id)}>
+                    {p.name}
+                  </MenuItem>
+                ))}
+            </TextField>
+          )}
           <TextField
             select
             size="small"
@@ -2972,8 +3025,10 @@ const Kanban = () => {
             onChange={(e) => setDestinoDoLote(e.target.value)}
             style={{ minWidth: 200 }}
           >
-            <MenuItem value="lane0">{i18n.t("kanban.open")}</MenuItem>
-            {tags.map((t) => (
+            {/* "Em aberto" só no funil do quadro: sem coluna não há como
+                carimbar o funil de destino. */}
+            {!funilDoLote && <MenuItem value="lane0">{i18n.t("kanban.open")}</MenuItem>}
+            {(funilDoLote ? colunasDoFunilDoLote : tags).map((t) => (
               <MenuItem key={t.id} value={String(t.id)}>
                 {t.name}
               </MenuItem>
@@ -2982,7 +3037,7 @@ const Kanban = () => {
           <Button
             variant="contained"
             color="primary"
-            disabled={!selecao.ids.size || loteEmCurso}
+            disabled={!selecao.ids.size || loteEmCurso || destinoDoLote === ""}
             onClick={() => executarLote("mover")}
           >
             Mover

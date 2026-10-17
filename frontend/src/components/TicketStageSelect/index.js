@@ -4,6 +4,7 @@ import { makeStyles } from "@material-ui/core/styles";
 import Button from "@material-ui/core/Button";
 import Menu from "@material-ui/core/Menu";
 import MenuItem from "@material-ui/core/MenuItem";
+import ListSubheader from "@material-ui/core/ListSubheader";
 import Tooltip from "@material-ui/core/Tooltip";
 import CircularProgress from "@material-ui/core/CircularProgress";
 import ArrowDropDownIcon from "@material-ui/icons/ArrowDropDown";
@@ -75,6 +76,9 @@ const TicketStageSelect = ({ ticket, onChanged }) => {
   const classes = useStyles();
   const [etapas, setEtapas] = useState([]);
   const [funis, setFunis] = useState([]);
+  // Colunas dos OUTROS funis da empresa: [{ funil, colunas }]. Escolher uma
+  // delas muda o lead de funil (o servidor carimba o `pipelineId` da coluna).
+  const [outrosFunis, setOutrosFunis] = useState([]);
   const [atual, setAtual] = useState(null);
   const [anchorEl, setAnchorEl] = useState(null);
   const [salvando, setSalvando] = useState(false);
@@ -83,9 +87,14 @@ const TicketStageSelect = ({ ticket, onChanged }) => {
   const pipelineId = ticket?.pipelineId || null;
 
   /*
-   * As colunas são as do FUNIL DO TICKET. Sem o parâmetro a rota devolve o
-   * funil padrão da empresa, e um lead do funil "Roleta" veria as colunas do
-   * "Principal" — escolher uma delas o mudaria de quadro sem ninguém pedir.
+   * As colunas do FUNIL DO TICKET vêm primeiro e são a lista principal. Sem o
+   * parâmetro a rota devolve o funil padrão da empresa, e um lead do funil
+   * "Roleta" veria as colunas do "Principal".
+   *
+   * Os OUTROS funis entram em seções separadas (2026-10-17, pedido do Fabio:
+   * "transferir lead da Aquisição para Clientes ativos"). Escolher uma coluna
+   * de outro funil muda o lead de quadro de propósito — o nome do funil está
+   * no cabeçalho da seção e no toast, para ninguém fazer isso sem querer.
    */
   useEffect(() => {
     let ativo = true;
@@ -97,12 +106,40 @@ const TicketStageSelect = ({ ticket, onChanged }) => {
           api.get("/pipelines").catch(() => ({ data: [] })),
         ]);
         if (!ativo) return;
+        const funisDaEmpresa = Array.isArray(listaDeFunis) ? listaDeFunis : [];
         setEtapas(colunas?.lista || []);
-        setFunis(Array.isArray(listaDeFunis) ? listaDeFunis : []);
+        setFunis(funisDaEmpresa);
+
+        const meuFunil =
+          pipelineId ||
+          funisDaEmpresa.find(f => f.isDefault)?.id ||
+          funisDaEmpresa[0]?.id ||
+          null;
+        const outros = funisDaEmpresa.filter(f => f.id !== meuFunil);
+        if (!outros.length) {
+          setOutrosFunis([]);
+          return;
+        }
+        const carregados = await Promise.all(
+          outros.map(async funil => {
+            try {
+              const { data } = await api.get("/tags/kanban", {
+                params: { pipelineId: funil.id },
+              });
+              return { funil, colunas: data?.lista || [] };
+            } catch (err) {
+              return { funil, colunas: [] };
+            }
+          })
+        );
+        if (ativo) setOutrosFunis(carregados.filter(o => o.colunas.length));
       } catch (err) {
         // Sem as etapas o controle simplesmente não aparece. Um toast de erro
         // aqui apareceria em toda abertura de ticket de quem não usa Kanban.
-        if (ativo) setEtapas([]);
+        if (ativo) {
+          setEtapas([]);
+          setOutrosFunis([]);
+        }
       }
     })();
 
@@ -147,7 +184,7 @@ const TicketStageSelect = ({ ticket, onChanged }) => {
   const handleAbrir = e => setAnchorEl(e.currentTarget);
   const handleFechar = () => setAnchorEl(null);
 
-  const handleEscolher = async tag => {
+  const handleEscolher = async (tag, funilDestino = null) => {
     handleFechar();
 
     const destinoId = tag ? tag.id : null;
@@ -164,7 +201,11 @@ const TicketStageSelect = ({ ticket, onChanged }) => {
       const { data } = await api.put(`/kanban/tickets/${ticketId}/column`, {
         tagId: destinoId,
       });
-      toast.success(`Movido para "${tag ? tag.name : raia.nome}"`);
+      toast.success(
+        funilDestino
+          ? `Movido para "${tag.name}" no funil "${funilDestino.name}"`
+          : `Movido para "${tag ? tag.name : raia.nome}"`
+      );
       if (data?.pedirCanalDaVenda) setPerguntaDeVenda(true);
       if (onChanged) onChanged();
     } catch (err) {
@@ -236,6 +277,25 @@ const TicketStageSelect = ({ ticket, onChanged }) => {
             )}
           </MenuItem>
         ))}
+
+        {/* Outros funis: escolher uma coluna daqui MUDA o lead de funil. */}
+        {outrosFunis.map(({ funil: outro, colunas }) => [
+          <ListSubheader key={`funil-${outro.id}`} disableSticky>
+            Mover para o funil "{outro.name}"
+          </ListSubheader>,
+          ...colunas.map(etapa => (
+            <MenuItem
+              key={`${outro.id}-${etapa.id}`}
+              onClick={() => handleEscolher(etapa, outro)}
+            >
+              <span
+                className={classes.itemMarcador}
+                style={{ backgroundColor: etapa.color }}
+              />
+              <span className={classes.itemTexto}>{etapa.name}</span>
+            </MenuItem>
+          )),
+        ])}
 
       </Menu>
 
