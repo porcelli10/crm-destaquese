@@ -18,6 +18,8 @@ import InputLabel from "@material-ui/core/InputLabel";
 import MenuItem from "@material-ui/core/MenuItem";
 import FormControl from "@material-ui/core/FormControl";
 import Typography from "@material-ui/core/Typography";
+import Switch from "@material-ui/core/Switch";
+import FormControlLabel from "@material-ui/core/FormControlLabel";
 import PhotoCameraOutlinedIcon from "@material-ui/icons/PhotoCameraOutlined";
 
 import { i18n } from "../../translate/i18n";
@@ -116,7 +118,9 @@ const UserModal = ({ open, onClose, userId }) => {
 		// Idem: "" = usa o texto padrão da empresa.
 		acceptGreeting: "",
 		// "" = sem ramal/celular para ligar pelo CRM.
-		voipPhone: ""
+		voipPhone: "",
+		// Perfil "user" que vê os atendimentos da empresa inteira, como o admin.
+		verTodasConversas: false
 	};
 
 	const { user: loggedInUser } = useContext(AuthContext);
@@ -141,7 +145,8 @@ const UserModal = ({ open, onClose, userId }) => {
 						...data,
 						commissionRate: data.commissionRate === null || data.commissionRate === undefined ? "" : String(data.commissionRate),
 						acceptGreeting: data.acceptGreeting || "",
-						voipPhone: data.voipPhone || ""
+						voipPhone: data.voipPhone || "",
+						verTodasConversas: data.verTodasConversas === true
 					};
 				});
 				const userQueueIds = data.queues?.map(queue => queue.id);
@@ -446,6 +451,25 @@ const UserModal = ({ open, onClose, userId }) => {
 													</Field>
 												</>
 											</FormControl>
+											{/* "Ver todas as conversas": o atendente (perfil user) passa a
+											    enxergar os atendimentos da empresa inteira — o "Todos" da
+											    lista, o Kanban inteiro e a conversa dos colegas. Não dá
+											    nenhum outro poder de admin. Admin já vê tudo, por isso o
+											    campo só aparece no perfil user. */}
+											{values.profile === "user" && (
+												<FormControlLabel
+													className={classes.maxWidth}
+													control={
+														<Field
+															as={Switch}
+															type="checkbox"
+															name="verTodasConversas"
+															color="primary"
+														/>
+													}
+													label="Ver todas as conversas da empresa"
+												/>
+											)}
 											{/* O % de comissão sobre as vendas deste atendente. Em branco
 											    usa o padrão da empresa (Configurações › Opções). O % que
 											    vale numa venda é FOTOGRAFADO quando ela fecha: mudar aqui

@@ -1,3 +1,4 @@
+import { podeVerTodasAsConversas } from "../helpers/podeVerTodasAsConversas";
 import { Server as SocketIO } from "socket.io";
 import { Server } from "http";
 import AppError from "../errors/AppError";
@@ -89,7 +90,7 @@ export const initIO = (httpServer: Server): SocketIO => {
            * não tempo real.
            */
           if (ticket && ticket.companyId === user.companyId
-            && (!ticket.userId || ticket.userId === user.id || user.profile === "admin")) {
+            && (!ticket.userId || ticket.userId === user.id || podeVerTodasAsConversas(user))) {
             let c: number;
             if ((c = counters.incrementCounter(`ticket-${ticketId}`)) === 1) {
               socket.join(ticketId);
@@ -122,7 +123,7 @@ export const initIO = (httpServer: Server): SocketIO => {
     socket.on("joinNotification", async () => {
       let c: number;
       if ((c = counters.incrementCounter("notification")) === 1) {
-        if (user.profile === "admin") {
+        if (podeVerTodasAsConversas(user)) {
           socket.join(`company-${user.companyId}-notification`);
         } else {
           user.queues.forEach((queue) => {
@@ -141,7 +142,7 @@ export const initIO = (httpServer: Server): SocketIO => {
     socket.on("leaveNotification", async () => {
       let c: number;
       if ((c = counters.decrementCounter("notification")) === 0) {
-        if (user.profile === "admin") {
+        if (podeVerTodasAsConversas(user)) {
           socket.leave(`company-${user.companyId}-notification`);
         } else {
           user.queues.forEach((queue) => {
@@ -180,7 +181,7 @@ export const initIO = (httpServer: Server): SocketIO => {
      */
     socket.on("joinTickets", (status: string) => {
       if (counters.incrementCounter(`status-${status}`) === 1) {
-        if (user.profile === "admin") {
+        if (podeVerTodasAsConversas(user)) {
           logger.debug(`Admin ${user.id} of company ${user.companyId} joined ${status} tickets channel.`);
           socket.join(`company-${user.companyId}-${status}`);
         } else {
@@ -199,7 +200,7 @@ export const initIO = (httpServer: Server): SocketIO => {
     // discordarem, o socket fica numa sala que ninguém mais controla.
     socket.on("leaveTickets", (status: string) => {
       if (counters.decrementCounter(`status-${status}`) === 0) {
-        if (user.profile === "admin") {
+        if (podeVerTodasAsConversas(user)) {
           logger.debug(`Admin ${user.id} of company ${user.companyId} leaved ${status} tickets channel.`);
           socket.leave(`company-${user.companyId}-${status}`);
         } else {

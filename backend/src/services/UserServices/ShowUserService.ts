@@ -26,6 +26,7 @@ const ShowUserService = async (
       // sem ele aqui, o modal abre vazio e o Salvar apaga o número.
       "voipPhone",
       "allTicket",
+      "verTodasConversas",
       "profilePicUrl"
     ],
     include: [

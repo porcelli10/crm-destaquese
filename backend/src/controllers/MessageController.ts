@@ -1,3 +1,4 @@
+import { usuarioVeTodas } from "../helpers/podeVerTodasAsConversas";
 import { Request, Response } from "express";
 import AppError from "../errors/AppError";
 import { temMidiaNoEnvio } from "../helpers/temMidiaNoEnvio";
@@ -57,7 +58,9 @@ type IndexQuery = {
 const filasDoUsuario = async (req: Request): Promise<number[]> => {
   const queues: number[] = [];
 
-  if (req.user.profile !== "admin") {
+  // Admin e quem tem "Ver todas as conversas" leem tudo (lista vazia = sem
+  // filtro), pela mesma régua da lista de atendimentos.
+  if (!(await usuarioVeTodas(req.user))) {
     const user = await User.findByPk(req.user.id, {
       include: [{ model: Queue, as: "queues" }]
     });

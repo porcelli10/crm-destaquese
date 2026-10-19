@@ -19,6 +19,8 @@ interface Request {
   commissionRate?: number | string | null;
   /** ramal ou celular para ligar pelo CRM; vazio = não liga */
   voipPhone?: string | null;
+  /** vê os atendimentos da empresa inteira (só faz diferença no perfil user) */
+  verTodasConversas?: boolean;
   /**
    * Quem está criando já é super-admin? Decide, junto da empresa, se o novo
    * usuário nasce super — ver `helpers/empresaDaPlataforma`. Ausente vale
@@ -45,6 +47,7 @@ const CreateUserService = async ({
   allTicket,
   commissionRate,
   voipPhone,
+  verTodasConversas = false,
   criadoPorSuper = false
 }: Request): Promise<Response> => {
   if (!percentualAceitavel(commissionRate)) {
@@ -107,7 +110,8 @@ const CreateUserService = async ({
       whatsappId: whatsappId || null,
 	  allTicket,
       commissionRate: percentualValido(commissionRate),
-      voipPhone: celular || null
+      voipPhone: celular || null,
+      verTodasConversas: verTodasConversas === true
     },
     { include: ["queues", "company"] }
   );

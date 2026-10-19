@@ -1,3 +1,4 @@
+import { usuarioVeTodas } from "../helpers/podeVerTodasAsConversas";
 import { Request, Response } from "express";
 import { getIO } from "../libs/socket";
 import AppError from "../errors/AppError";
@@ -746,9 +747,11 @@ export const kanban = async (req: Request, res: Response): Promise<Response> => 
     status,
     date,
     updatedAt,
-    // "Ver tudo" é do admin. A tela só manda `true` para ele, mas quem decide
-    // é o servidor: sem isto qualquer atendente pedia o quadro inteiro.
-    showAll: req.user.profile === "admin" ? showAll : "false",
+    // "Ver tudo" é do admin e de quem tem "Ver todas as conversas" no
+    // cadastro. Quem decide é o servidor: sem isto qualquer atendente pedia o
+    // quadro inteiro. O campo é lido do banco, e não do token, para valer na
+    // hora em que o admin liga — o token dura 8 h.
+    showAll: (await usuarioVeTodas(req.user)) ? showAll : "false",
     userId,
     queueIds,
     withUnreadMessages,

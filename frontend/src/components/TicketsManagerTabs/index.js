@@ -471,7 +471,8 @@ const TicketsManagerTabs = () => {
   // um `profile === "admin"` escrito aqui.
   const podeFiltrarPorAtendente = check(
     user.profile,
-    "tickets-manager:showall"
+    "tickets-manager:showall",
+    user
   );
 
   // Guarda os IDS, como `handleSelectedTags` e `handleSelectedUsers`. O que
@@ -582,6 +583,7 @@ const TicketsManagerTabs = () => {
         <Can
           role={user.profile}
           perform="tickets-manager:showall"
+          data={user}
           yes={() => (
             <FormControlLabel
               label={i18n.t("tickets.buttons.showAll")}

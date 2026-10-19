@@ -39,6 +39,14 @@ class User extends Model<User> {
   @Column
   allTicket: string;
 
+  /**
+   * Usuário de perfil `user` que vê os atendimentos da empresa inteira, como o
+   * admin. Ver `helpers/podeVerTodasAsConversas`.
+   */
+  @Default(false)
+  @Column(DataType.BOOLEAN)
+  verTodasConversas: boolean;
+
   /** % de comissão sobre as vendas deste atendente; nulo = usa o da empresa */
   @Column(DataType.DECIMAL(5, 2))
   commissionRate: number | null;

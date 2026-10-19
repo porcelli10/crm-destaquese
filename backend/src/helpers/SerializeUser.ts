@@ -13,6 +13,7 @@ interface SerializedUser {
   super: boolean;
   queues: Queue[];
   allTicket: string;
+  verTodasConversas: boolean;
   profilePicUrl: string | null;
 }
 
@@ -27,6 +28,7 @@ export const SerializeUser = async (user: User): Promise<SerializedUser> => {
     super: user.super,
     queues: user.queues,
     allTicket: user.allTicket,
+    verTodasConversas: user.verTodasConversas === true,
     // Sem isto o atendente abre o painel sem a PRÓPRIA foto: a barra superior
     // e o modal de Perfil leem o usuário da sessão, não uma consulta à API.
     profilePicUrl: user.profilePicUrl

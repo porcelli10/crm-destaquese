@@ -1539,7 +1539,9 @@ const Kanban = () => {
       consultaRef.current;
 
     const params = {
-      showAll: profile === "admin",
+      // O servidor confere: só vale para admin e para quem tem "Ver todas as
+      // conversas" no cadastro.
+      showAll: profile === "admin" || user?.verTodasConversas === true,
       // Sem funil escolhido o servidor cai no padrão da empresa — é o que
       // faz a tela continuar funcionando em quem nunca criou um segundo.
       ...(funil ? { pipelineId: funil } : {}),

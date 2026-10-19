@@ -126,7 +126,7 @@ const Ticket = ({ onVoltar }) => {
           // visível para qualquer atendente — senão clicar nele na lista
           // devolveria "não autorizado".
           const queueAllowed = !queueId || queues.find((q) => q.id === queueId);
-          if (!queueAllowed && profile !== "admin") {
+          if (!queueAllowed && profile !== "admin" && !user.verTodasConversas) {
             toast.error(i18n.t("tickets.toasts.unauthorized"));
             history.push("/tickets");
             return;

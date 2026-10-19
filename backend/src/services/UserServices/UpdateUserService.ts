@@ -27,6 +27,8 @@ interface UserData {
   acceptGreeting?: string | null;
   /** ramal ou celular para ligar pelo CRM; vazio = não liga */
   voipPhone?: string | null;
+  /** vê os atendimentos da empresa inteira; ausente não mexe */
+  verTodasConversas?: boolean;
 }
 
 interface Request {
@@ -45,6 +47,7 @@ interface Response {
   commissionRate?: number | null;
   acceptGreeting?: string | null;
   voipPhone?: string | null;
+  verTodasConversas?: boolean;
 }
 
 const UpdateUserService = async ({
@@ -85,7 +88,8 @@ const UpdateUserService = async ({
     allTicket,
     commissionRate,
     acceptGreeting,
-    voipPhone
+    voipPhone,
+    verTodasConversas
   } = userData;
 
   try {
@@ -136,7 +140,12 @@ const UpdateUserService = async ({
     ...(acceptGreeting === undefined
       ? {}
       : { acceptGreeting: saudacaoValida(acceptGreeting) }),
-    ...(celular === undefined ? {} : { voipPhone: celular })
+    ...(celular === undefined ? {} : { voipPhone: celular }),
+    // Ausente não mexe: a tela de Perfil e a troca de foto salvam por esta
+    // mesma rota sem conhecer o campo, e desligariam a visão sem ninguém pedir.
+    ...(verTodasConversas === undefined
+      ? {}
+      : { verTodasConversas: verTodasConversas === true })
   });
 
   await user.$set("queues", queueIds);
@@ -159,7 +168,8 @@ const UpdateUserService = async ({
     profilePicUrl: user.profilePicUrl,
     commissionRate: user.commissionRate,
     acceptGreeting: user.acceptGreeting,
-    voipPhone: user.voipPhone
+    voipPhone: user.voipPhone,
+    verTodasConversas: user.verTodasConversas
   };
 
   return serializedUser;

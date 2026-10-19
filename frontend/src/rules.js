@@ -1,6 +1,13 @@
 const rules = {
 	user: {
 		static: [],
+		// O "Todos" da lista (e o filtro por atendente) também vale para o
+		// atendente com "Ver todas as conversas" ligado no cadastro. Quem chama
+		// passa o usuário logado em `data`.
+		dynamic: {
+			"tickets-manager:showall": (usuario) =>
+				usuario?.verTodasConversas === true,
+		},
 	},
 
 	admin: {
