@@ -11,6 +11,7 @@ import api from "../../services/api";
 import { Menu } from "@material-ui/core";
 import { ReplyMessageContext } from "../../context/ReplyingMessage/ReplyingMessageContext";
 import toastError from "../../errors/toastError";
+import ForwardMessageModal from "../ForwardMessageModal";
 
 /**
  * Os emojis de reação rápida.
@@ -93,6 +94,20 @@ const MessageOptionsMenu = ({ message, menuOpen, handleClose, anchorEl }) => {
 	 */
 	const podeReagir = String(message?.id || "").startsWith("wamid.");
 
+	/*
+	 * A mensagem é guardada no estado do modal, e não lida do `message` da
+	 * prop: o menu fecha ao abrir o modal, e um clique em outra mensagem
+	 * trocaria o que vai ser encaminhado com o modal aberto.
+	 */
+	const [encaminhando, setEncaminhando] = useState(null);
+	const podeEncaminhar =
+		!!message && !message.isDeleted && message.mediaType !== "media_placeholder";
+
+	const abrirEncaminhar = () => {
+		setEncaminhando(message);
+		handleClose();
+	};
+
 	return (
 		<>
 			<Menu
@@ -152,7 +167,15 @@ const MessageOptionsMenu = ({ message, menuOpen, handleClose, anchorEl }) => {
 				<MenuItem onClick={hanldeReplyMessage}>
 					{i18n.t("messageOptionsMenu.reply")}
 				</MenuItem>
+				{podeEncaminhar && (
+					<MenuItem onClick={abrirEncaminhar}>Encaminhar</MenuItem>
+				)}
 			</Menu>
+			<ForwardMessageModal
+				open={!!encaminhando}
+				message={encaminhando}
+				onClose={() => setEncaminhando(null)}
+			/>
 		</>
 	);
 };

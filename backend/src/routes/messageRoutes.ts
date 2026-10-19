@@ -40,6 +40,14 @@ messageRoutes.post(
   MessageController.reagir
 );
 
+// Encaminha uma mensagem para até 5 contatos. Ver EncaminharMensagemService:
+// reenvia o conteúdo pela conversa mais recente de cada contato.
+messageRoutes.post(
+  "/messages/:messageId/forward",
+  isAuth,
+  MessageController.encaminhar
+);
+
 // Envia uma localização. Ver EnviarLocalizacaoService: só canal oficial, e a
 // Meta recebe ANTES de o CRM gravar.
 messageRoutes.post(

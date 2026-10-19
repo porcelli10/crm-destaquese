@@ -16748,3 +16748,26 @@ Medido no servidor com token de visita (`somenteLeitura`), sem rede no meio:
   fila do contato.
 - **A VPS fica em Boston** (118 ms de ida e volta daqui): cada chamada paga isso.
   Mudar para São Paulo é o próximo ganho estrutural.
+
+---
+
+## Encaminhar mensagem (2026-10-19)
+
+Item **Encaminhar** no menu da mensagem → `components/ForwardMessageModal`
+(até 5 contatos, busca com 3 letras) → `POST /messages/:messageId/forward
+{ contactIds }` → `MessageServices/EncaminharMensagemService`. Regra pura em
+`helpers/encaminharMensagem.ts` (8 testes).
+
+- **É reenvio, não encaminhamento do WhatsApp**: a Cloud API não tem
+  "encaminhar", então o cliente recebe mensagem nova, sem o selo
+  "Encaminhada". No canal oficial vale a janela de 24h de cada destino.
+- Vai pela conversa **mais recente** do contato (qualquer situação). Contato
+  sem atendimento é recusado — encaminhar não abre conversa nem escolhe conexão.
+- **A mídia é COPIADA antes de enviar** (`encaminhada-<ts>-<hex>.<ext>`): os
+  senders convertem e apagam o arquivo que recebem, e mandar o original
+  estragaria a conversa de origem. A cópia passa pela dedup por hash.
+- Recusados: apagada, `media_placeholder`, contato compartilhado (JSON),
+  vazia. Áudio .ogg/.oga vai como nota de voz; corpo que é só nome de arquivo
+  não vira legenda; documento usa o nome que o cliente viu.
+- Em série, resultado por destino; um que falha não impede os outros.
+  Encaminhar conta como responder (`AssumirTicketAoResponderService`).

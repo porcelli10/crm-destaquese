@@ -44,6 +44,7 @@ import GetProfilePicUrl from "../services/WbotServices/GetProfilePicUrl";
 import EnviarReacaoService from "../services/MessageServices/EnviarReacaoService";
 import CreateOrUpdateContactService from "../services/ContactServices/CreateOrUpdateContactService";
 import EnviarLocalizacaoService from "../services/MessageServices/EnviarLocalizacaoService";
+import EncaminharMensagemService from "../services/MessageServices/EncaminharMensagemService";
 import ConexaoDeRespostaService from "../services/MessageServices/ConexaoDeRespostaService";
 type IndexQuery = {
   pageNumber: string;
@@ -634,6 +635,27 @@ export const enviarLocalizacao = async (
 
   return res.status(200).json({ ok: true, id: mensagem?.id });
 };
+/**
+ * POST /messages/:messageId/forward { contactIds } — reenvia a mensagem para
+ * os contatos escolhidos e diz o que aconteceu com cada um.
+ */
+export const encaminhar = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  const { messageId } = req.params;
+  const { companyId, id: userId } = req.user;
+
+  const resultados = await EncaminharMensagemService({
+    messageId,
+    contactIds: (req.body || {}).contactIds,
+    companyId,
+    userId: Number(userId)
+  });
+
+  return res.status(200).json({ resultados });
+};
+
 /**
  * GET /messages/:ticketId/media-zip?ids=1,2,3 — baixa várias fotos e vídeos
  * da conversa num .zip só. O arquivo vai direto na resposta; nada é gravado
