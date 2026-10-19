@@ -23,9 +23,17 @@ export async function CancelService(id: number, companyId: number) {
 
   const promises = [];
 
+  /*
+   * Os jobs que ja tem `jobId` saem da fila aqui. Os que ainda nao tem (o
+   * preparo de cada contato) param sozinhos: o preparo e o disparo conferem o
+   * status da campanha antes de agir (`campanhaParou`, em queues.ts).
+   *
+   * Job que ja rodou ou expirou volta NULO do Bull — ate 2026-10-19 o
+   * `job.remove()` estourava ai e o cancelamento parava no meio.
+   */
   for (let record of recordsToCancel) {
     const job = await campaignQueue.getJob(+record.jobId);
-    promises.push(job.remove());
+    if (job) promises.push(job.remove().catch(() => undefined));
   }
 
   await Promise.all(promises);

@@ -66,7 +66,9 @@ const reducer = (state, action) => {
     const campaignIndex = state.findIndex((u) => u.id === campaign.id);
 
     if (campaignIndex !== -1) {
-      state[campaignIndex] = campaign;
+      // MESCLA: o aviso do socket vem sem a lista de contatos e sem os
+      // envios (ver avisarCampanhaNaTela, no backend).
+      state[campaignIndex] = { ...state[campaignIndex], ...campaign };
       return [...state];
     } else {
       return [campaign, ...state];

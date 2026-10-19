@@ -49,6 +49,7 @@ const CampaignReport = () => {
   const [percent, setPercent] = useState(0);
   const [loading, setLoading] = useState(false);
   const mounted = useRef(true);
+  const releitura = useRef(null);
 
   const { datetimeToClient } = useDate();
 
@@ -94,27 +95,45 @@ const CampaignReport = () => {
     socket.on(`company-${companyId}-campaign`, (data) => {
      
       if (data.record.id === +campaignId) {
-        setCampaign(data.record);
-
-        if (data.record.status === "FINALIZADA") {
-          setTimeout(() => {
-            findCampaign();
-          }, 5000);
+        /*
+         * O aviso traz a campanha LEVE (sem contatos e sem envios — ver
+         * avisarCampanhaNaTela, no backend). Mescla preservando a lista e os
+         * envios que ja estao na tela, e rele os numeros pela API no maximo a
+         * cada 10 s, nunca a cada contato enviado.
+         */
+        setCampaign((atual) => ({
+          ...atual,
+          ...data.record,
+          contactList: (atual && atual.contactList) || data.record.contactList,
+          shipping: atual && atual.shipping,
+        }));
+        if (!releitura.current) {
+          releitura.current = setTimeout(() => {
+            releitura.current = null;
+            findCampaign(true);
+          }, 10000);
         }
       }
     });
 
     return () => {
+      if (releitura.current) clearTimeout(releitura.current);
       socket.disconnect();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [campaignId, socketManager]);
 
-  const findCampaign = async () => {
-    setLoading(true);
-    const { data } = await api.get(`/campaigns/${campaignId}`);
-    setCampaign(data);
-    setLoading(false);
+  const findCampaign = async (silencioso = false) => {
+    if (!silencioso) setLoading(true);
+    try {
+      const { data } = await api.get(`/campaigns/${campaignId}`);
+      setCampaign(data);
+    } catch (err) {
+      // a releitura silenciosa que falha mantem o que ja esta na tela
+      if (!silencioso) throw err;
+    } finally {
+      if (!silencioso) setLoading(false);
+    }
   };
 
   const formatStatus = (val) => {

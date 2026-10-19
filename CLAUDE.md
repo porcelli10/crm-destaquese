@@ -10012,6 +10012,45 @@ mensagens nasce nulo — o que é honesto.
 
 ---
 
+## O disparo de 10 mil contatos que derrubou o CRM (16/10, corrigido 19/10)
+
+Clube do Bronze (empresa 79), campanha "para16" (id 9): **10.780 contatos**
+da base, template `parabens_`. O backend parou de responder o `/health` às
+14:48 (Brasília) e o Swarm o matou **10 vezes em 10 minutos**; cada container
+novo morria em ~50 s porque a fila acumulada no Redis o travava de novo. Parou
+quando as campanhas foram para CANCELADA direto no banco (14:58). Nenhuma
+mensagem saiu. Os logs do dia se perderam no reboot de 17/10 — a reconstrução
+saiu do `journalctl -u docker` (`unhealthy container`) e do banco.
+
+Quatro defeitos em `queues.ts`, todos corrigidos:
+
+| | o que era | hoje |
+|---|---|---|
+| carga por contato | `getCampaign` com a lista INTEIRA + todos os envios, 2× por contato: 350–570 ms de CPU e 974 KB **cada**, crescendo (quadrático) | `carregarCampanhaDoEnvio`: campanha, canais, conexão e o nome da lista |
+| aviso de tela | o objeto inteiro (~1 MB) por socket, por contato | `avisarCampanhaNaTela`: campanha leve, no máximo 1 a cada 3 s (e sempre na mudança de status); as telas MESCLAM e o relatório relê pela API a cada 10 s |
+| ritmo | `calculateDelay` dava o MESMO atraso a todos (`scheduledAt + 20 ms`) — 10.780 jobs prontos no mesmo instante | `helpers/ritmoDaCampanha`: posição × `messageInterval` (segundos) + pausa a cada `longerIntervalAfter`, piso de 250 ms, instante absoluto (`sairEm`) |
+| duplicata | `handleVerifyCampaigns` (a cada 5 s) relia as PROGRAMADA da próxima hora e reenfileirava — e o `delay` ia nos dados, não nas opções: ~10 cópias do processamento | `UPDATE ... status='EM_ANDAMENTO' WHERE status='PROGRAMADA' RETURNING`, janela −5 min / +1 min, `jobId` fixo e `delay` de verdade |
+
+E mais três, menores: o preparo, o disparo e o enfileiramento desistem se a
+campanha está **CANCELADA** (o `CancelService` só tirava da fila o que já tinha
+`jobId`, e estourava com job nulo); disparo de envio já resolvido é ignorado
+(preparo reprocessado não manda duas vezes); e os ramos **oficial, SMS e
+e-mail passaram a conferir a finalização** — só o ramo Baileys conferia, então
+campanha oficial nunca virava FINALIZADA. A finalização conta no banco.
+
+- **O ritmo padrão é lento de propósito**: sem `CampaignSettings`, 20 s entre
+  mensagens + 60 s a cada 20 — 10 mil contatos levam ~3 dias. Ajuste em
+  Campanhas › Configurações antes de um disparo grande.
+- `CAMPAIGN_BATCH_SIZE=50` e `CAMPAIGN_RATE_LIMIT=10000` no stack file
+  sobrepõem o padrão novo (200 / 500 ms): enfileirar 10 mil leva ~36 min. Não
+  muda o ritmo de envio (que é absoluto), só quando os últimos preparos rodam.
+- A campanha passa a EM_ANDAMENTO **um minuto antes** da hora marcada (a
+  reserva), e daí em diante não é editável — cancelar e criar outra.
+
+8 testes em `helpers/__tests__/ritmoDaCampanha.spec.ts`.
+
+---
+
 ## Disparo em massa por template: o público vem da BASE (2026-09-04)
 
 A campanha de WhatsApp passa a escolher quem recebe **filtrando os contatos**

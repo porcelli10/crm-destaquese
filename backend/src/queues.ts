@@ -31,6 +31,11 @@ import {
   CanalDaCampanha
 } from "./helpers/canaisDaCampanha";
 import {
+  atrasoDoContato,
+  deslocamentoDoContato,
+  inicioDaCampanha
+} from "./helpers/ritmoDaCampanha";
+import {
   enviarEmailDaCampanha,
   enviarWhatsappDaCampanha
 } from "./services/CampaignService/EnviarPorCanalService";
@@ -442,12 +447,29 @@ async function handleVerifyCampaigns(job) {
 
   logger.info("[🏁] - Verificando campanhas...");
 
-  const campaigns: { id: number; scheduledAt: string }[] =
-    await sequelize.query(
-      `select id, "scheduledAt" from "Campaigns" c
-    where "scheduledAt" between now() and now() + '1 hour'::interval and status = 'PROGRAMADA'`,
-      { type: QueryTypes.SELECT }
-    );
+  /*
+   * RESERVA a campanha no mesmo comando que a escolhe.
+   *
+   * Até 2026-10-19 isto só lia as PROGRAMADAS da próxima HORA e enfileirava,
+   * sem mudar nada: como roda a cada 5 s, a mesma campanha entrava de novo a
+   * cada passada — e o `delay` ia nos DADOS do job, não nas opções do Bull,
+   * então cada cópia começava na hora. A campanha do Clube do Bronze (16/10,
+   * 10.780 contatos) foi criada 52 s antes do horário: ~10 cópias do
+   * processamento inteiro na fila, uma atrás da outra.
+   *
+   * Agora o `UPDATE ... WHERE status = 'PROGRAMADA' RETURNING` troca o status
+   * para EM_ANDAMENTO e devolve só o que ELE trocou: duas passadas (ou dois
+   * backends no deploy start-first) não pegam a mesma campanha. A janela é
+   * de 1 minuto à frente, para a tela continuar editável até lá, e 5 minutos
+   * para trás, para uma passada perdida (reinício) não perder a campanha.
+   */
+  const [campaigns]: any = await sequelize.query(
+    `update "Campaigns" set status = 'EM_ANDAMENTO', "updatedAt" = now()
+      where status = 'PROGRAMADA'
+        and "scheduledAt" between now() - interval '5 minutes'
+                              and now() + interval '1 minute'
+      returning id, "scheduledAt"`
+  );
 
   if (campaigns.length > 0)
     logger.info(`[🚩] - Campanhas encontradas: ${campaigns.length}`);
@@ -460,13 +482,17 @@ async function handleVerifyCampaigns(job) {
       logger.info(
         `[📌] - Campanha enviada para a fila de processamento: Campanha=${campaign.id}, Delay Inicial=${delay}`
       );
-      campaignQueue.add(
+      await campaignQueue.add(
         "ProcessCampaign",
         {
           id: campaign.id,
           delay
         },
         {
+          delay: Math.max(0, delay),
+          // Segunda rede contra duplicata: o Bull ignora um add com o mesmo
+          // id enquanto o job anterior existir.
+          jobId: `process-campaign-${campaign.id}`,
           removeOnComplete: true
         }
       );
@@ -478,6 +504,50 @@ async function handleVerifyCampaigns(job) {
   logger.info("[🏁] - Finalizando verificação de campanhas programadas...");
 }
 
+/**
+ * A campanha SEM a lista de contatos e SEM os envios — é isto que o preparo e
+ * o disparo de cada contato carregam.
+ *
+ * ## Por que não o `getCampaign` (2026-10-19)
+ *
+ * O `getCampaign` traz os contatos da lista INTEIRA e todos os envios já
+ * criados, cada um com o contato junto. Ele era chamado duas vezes POR
+ * CONTATO (preparo e disparo). Medido na produção com a campanha do Clube do
+ * Bronze (10.780 contatos): 350–570 ms de CPU por chamada e 974 KB de objeto,
+ * crescendo a cada envio criado — custo quadrático, com o processo do Node
+ * travado entre uma chamada e outra. Foi isso, somado ao aviso de socket de
+ * ~1 MB por contato, que fez o `/health` parar de responder em 16/10 e o
+ * Swarm matar o backend dez vezes em dez minutos.
+ *
+ * Nada do que o preparo e o disparo usam está na lista de contatos: o
+ * contato de cada job vem por id, e a finalização conta no banco.
+ */
+async function carregarCampanhaDoEnvio(id) {
+  return await Campaign.findByPk(id, {
+    include: [
+      { model: ContactList, as: "contactList", attributes: ["id", "name"] },
+      { model: Whatsapp, as: "whatsapp", attributes: ["id", "name"] },
+      { model: CampaignChannel, as: "channels" }
+    ]
+  });
+}
+
+/**
+ * A campanha foi cancelada (ou apagada) depois de os jobs entrarem na fila?
+ *
+ * O `CancelService` só tira da fila os disparos que já têm `jobId` gravado —
+ * os preparos ainda pendentes ficam lá. Sem esta conferência, cancelar não
+ * parava nada: em 16/10 o cancelamento precisou ser feito direto no banco.
+ */
+const campanhaParou = (campaign: any): boolean =>
+  !campaign || campaign.status === "CANCELADA";
+
+/**
+ * A campanha COMPLETA, com todos os contatos e envios. NÃO use por contato —
+ * ver `carregarCampanhaDoEnvio`. Fica só como referência do filtro de
+ * `isWhatsappValid` explicado abaixo.
+ */
+// eslint-disable-next-line @typescript-eslint/no-unused-vars
 async function getCampaign(id) {
   return await Campaign.findByPk(id, {
     include: [
@@ -680,22 +750,36 @@ export function randomValue(min, max) {
 
 async function verifyAndFinalizeCampaign(campaign) {
 
-  logger.info("[🚨] - Verificando se o envio de campanhas finalizou");
-  const { contacts } = campaign.contactList;
-
   /*
    * O ESPERADO e por canal, nao o tamanho da lista.
    *
    * Com tres canais, um contato pode render tres envios — ou um so, se ele
    * tiver telefone e nao tiver e-mail. Comparar com `contacts.length`
    * finalizaria a campanha no meio, assim que o primeiro canal terminasse.
+   *
+   * CONTADO NO BANCO, com a mesma regra do `alcancaContato` (telefone para
+   * WhatsApp/SMS, e-mail para e-mail). Ate 2026-10-19 isto filtrava a lista
+   * inteira carregada em memoria, uma vez por contato — ver
+   * `carregarCampanhaDoEnvio`.
    */
-  const esperados = canaisDaCampanha(campaign).reduce(
-    (total, canal) =>
-      total +
-      contacts.filter(c => alcancaContato(canal.channel, c)).length,
-    0
-  );
+  let esperados = 0;
+  if (campaign.contactListId) {
+    for (const canal of canaisDaCampanha(campaign)) {
+      const coluna = canal.channel === "email" ? "email" : "number";
+      esperados += await ContactListItem.count({
+        where: {
+          contactListId: campaign.contactListId,
+          [Op.and]: [
+            { [coluna]: { [Op.not]: null } },
+            Sequelize.where(
+              Sequelize.fn("trim", Sequelize.col(coluna)),
+              { [Op.ne]: "" }
+            )
+          ]
+        }
+      });
+    }
+  }
 
   /*
    * Fechou quando nao ha mais o que tentar: entregue OU falhado.
@@ -714,25 +798,55 @@ async function verifyAndFinalizeCampaign(campaign) {
     }
   });
 
-  if (esperados > 0 && resolvidos >= esperados) {
+  const finalizou = esperados > 0 && resolvidos >= esperados;
+  if (finalizou && campaign.status !== "FINALIZADA") {
     await campaign.update({ status: "FINALIZADA", completedAt: moment() });
   }
 
-  const io = getIO();
-  io.to(`company-${campaign.companyId}-mainchannel`).emit(`company-${campaign.companyId}-campaign`, {
-    action: "update",
-    record: campaign
-  });
-
-  logger.info("[🚨] - Fim da verificação de finalização de campanhas");
+  avisarCampanhaNaTela(campaign, finalizou);
 }
 
-function calculateDelay(index, baseDelay, longerIntervalAfter, greaterInterval, messageInterval) {
-  const diffSeconds = differenceInSeconds(baseDelay, new Date());
-  if (index > longerIntervalAfter) {
-    return diffSeconds * 1000 + greaterInterval
-  } else {
-    return diffSeconds * 1000 + messageInterval
+/**
+ * Último aviso de socket por campanha.
+ *
+ * Em memória: vale numa réplica só, que é como o backend roda (ver a fila
+ * por contato no CLAUDE.md). Numa segunda réplica cada uma teria o seu
+ * relógio — o pior caso é o dobro de avisos, não um aviso perdido.
+ */
+const ultimoAvisoDaCampanha = new Map<number, number>();
+const INTERVALO_ENTRE_AVISOS_MS = 3000;
+
+/**
+ * Avisa as telas que a campanha andou — no máximo um aviso a cada 3 s, e
+ * sempre na mudança de status.
+ *
+ * O aviso leva a campanha LEVE (sem contatos e sem envios). Até 2026-10-19
+ * ele mandava o objeto do `getCampaign` inteiro, ~1 MB com 10 mil contatos,
+ * uma vez por contato, para todas as abas abertas da empresa. A tela de
+ * listagem só lê nome, status, lista e conexão; o relatório da campanha
+ * relê os números pela API ao receber o aviso.
+ */
+function avisarCampanhaNaTela(campaign: any, forcar = false) {
+  try {
+    const agora = Date.now();
+    const ultimo = ultimoAvisoDaCampanha.get(campaign.id) || 0;
+    if (!forcar && agora - ultimo < INTERVALO_ENTRE_AVISOS_MS) return;
+    ultimoAvisoDaCampanha.set(campaign.id, agora);
+    if (ultimoAvisoDaCampanha.size > 500) ultimoAvisoDaCampanha.clear();
+
+    const record =
+      typeof campaign.toJSON === "function" ? campaign.toJSON() : campaign;
+    delete record.shipping;
+    if (record.contactList) delete record.contactList.contacts;
+
+    const io = getIO();
+    io.to(`company-${campaign.companyId}-mainchannel`).emit(
+      `company-${campaign.companyId}-campaign`,
+      { action: "update", record }
+    );
+  } catch (err: any) {
+    // Script de linha de comando não tem socket; avisar nunca derruba envio.
+    logger.warn(`[campanha ${campaign?.id}] aviso de tela falhou: ${err.message}`);
   }
 }
 
@@ -753,6 +867,8 @@ async function getCampaignContacts(campaignId: number, batchSize: number = 100, 
     where: {
       contactListId: campaign.contactListId
     },
+    // Sem ordem, limit+offset no Postgres repete e pula linhas entre paginas.
+    order: [["id", "ASC"]],
     limit: batchSize,
     offset: offset
   });
@@ -780,6 +896,12 @@ async function handleProcessCampaign(job) {
       return;
     }
 
+    // Cancelada entre a reserva e a hora marcada: nada a montar.
+    if (campanhaParou(campaign)) {
+      logger.info(`[campanha ${id}] cancelada antes de começar: processamento descartado`);
+      return;
+    }
+
     /*
      * PÚBLICO VINDO DA BASE REAL: o filtro é resolvido AGORA, e não quando
      * a campanha foi salva.
@@ -801,6 +923,9 @@ async function handleProcessCampaign(job) {
           logger.warn(
             `[campanha ${id}] o filtro de público não alcançou nenhum contato — nada a disparar`
           );
+          // Sem isto ela ficaria EM_ANDAMENTO para sempre: a reserva do
+          // `handleVerifyCampaigns` ja trocou o status.
+          await campaign.update({ status: "FINALIZADA", completedAt: moment() });
           return;
         }
 
@@ -827,8 +952,21 @@ async function handleProcessCampaign(job) {
     }
 
     const settings = await getSettings(campaign);
-    const batchSize = process.env.CAMPAIGN_BATCH_SIZE ? parseInt(process.env.CAMPAIGN_BATCH_SIZE) : 30;
-    const rateLimit = process.env.CAMPAIGN_RATE_LIMIT ? parseInt(process.env.CAMPAIGN_RATE_LIMIT) : 5000;
+    /*
+     * Enfileirar e barato desde que o preparo deixou de carregar a lista
+     * inteira: lotes de 200 com meio segundo de folga poem 10 mil contatos na
+     * fila em ~30 s. O ritmo de ENVIO nao depende disto — ele vem do
+     * `atrasoDoContato`, pela posicao de cada um.
+     */
+    const batchSize = process.env.CAMPAIGN_BATCH_SIZE ? parseInt(process.env.CAMPAIGN_BATCH_SIZE) : 200;
+    const rateLimit = process.env.CAMPAIGN_RATE_LIMIT ? parseInt(process.env.CAMPAIGN_RATE_LIMIT) : 500;
+    const ritmo = {
+      messageInterval: settings.messageInterval,
+      longerIntervalAfter: settings.longerIntervalAfter,
+      greaterInterval: settings.greaterInterval
+    };
+    // A partida e calculada UMA vez; ver `inicioDaCampanha`.
+    const inicio = inicioDaCampanha(campaign.scheduledAt, Date.now());
     let offset = 0;
     let hasMoreContacts = true;
     let totalProcessed = 0;
@@ -836,6 +974,13 @@ async function handleProcessCampaign(job) {
     logger.info(`[📊] - Iniciando processamento da campanha ${id} com batchSize: ${batchSize}`);
 
     while (hasMoreContacts) {
+      // Cancelada no meio do enfileiramento (10 mil contatos levam minutos).
+      const situacao = await Campaign.findByPk(id, { attributes: ["status"] });
+      if (campanhaParou(situacao)) {
+        logger.info(`[campanha ${id}] cancelada durante o enfileiramento (offset ${offset})`);
+        return;
+      }
+
       const contacts = await getCampaignContacts(id, batchSize, offset);
       
       if (contacts.length === 0) {
@@ -846,19 +991,10 @@ async function handleProcessCampaign(job) {
 
       logger.info(`[📊] - Processando lote de ${contacts.length} contatos para campanha ${id} (offset: ${offset})`);
 
-      const baseDelay = campaign.scheduledAt;
-      const longerIntervalAfter = parseToMilliseconds(settings.longerIntervalAfter);
-      const greaterInterval = parseToMilliseconds(settings.greaterInterval);
-      const messageInterval = settings.messageInterval;
-
       const queuePromises = contacts.map((contact, index) => {
-        const delay = calculateDelay(
-          offset + index,
-          baseDelay,
-          longerIntervalAfter,
-          greaterInterval,
-          messageInterval
-        );
+        const posicao = offset + index;
+        const sairEm = inicio + deslocamentoDoContato(posicao, ritmo);
+        const delay = atrasoDoContato(posicao, inicio, Date.now(), ritmo);
 
         return campaignQueue.add(
           "PrepareContact",
@@ -866,7 +1002,8 @@ async function handleProcessCampaign(job) {
             contactId: contact.id,
             campaignId: campaign.id,
             variables: settings.variables,
-            delay
+            delay,
+            sairEm
           },
           { 
             removeOnComplete: true,
@@ -933,12 +1070,25 @@ async function handlePrepareContact(job) {
   try {
     const { contactId, campaignId, delay, variables }: PrepareContactData =
       job.data;
+    /*
+     * O instante ABSOLUTO em que este contato sai. O `delay` relativo foi
+     * calculado quando o job entrou na fila; se o preparo rodar atrasado, ele
+     * deslocaria o envio. Job antigo (sem `sairEm`) cai no `delay`.
+     */
+    const sairEm = Number((job.data as any).sairEm);
+    const atrasoBase = Number.isFinite(sairEm)
+      ? Math.max(0, sairEm - Date.now())
+      : Math.max(0, Number(delay) || 0);
     
     logger.info(`[🏁] - Iniciou a preparação do contato | contatoId: ${contactId} CampanhaID: ${campaignId}`);
 
-    const campaign = await getCampaign(campaignId);
+    const campaign = await carregarCampanhaDoEnvio(campaignId);
     if (!campaign) {
       logger.error(`[🚨] - Campanha ${campaignId} não encontrada`);
+      return;
+    }
+    if (campanhaParou(campaign)) {
+      logger.info(`[campanha ${campaignId}] cancelada: preparo do contato ${contactId} descartado`);
       return;
     }
 
@@ -1023,14 +1173,15 @@ async function handlePrepareContact(job) {
             campaignShippingId: record.id,
             contactListItemId: contactId
           },
-          { delay: delay + atrasoEmMs(canal) }
+          { delay: atrasoBase + atrasoEmMs(canal), removeOnComplete: true }
         );
 
         await record.update({ jobId: nextJob.id });
       }
     }
 
-    await verifyAndFinalizeCampaign(campaign);
+    // A finalizacao e conferida no DISPARO, que e quem resolve um envio.
+    avisarCampanhaNaTela(campaign);
     logger.info(`[🏁] - Finalizado a preparação do contato | contatoId: ${contactId} CampanhaID: ${campaignId}`);
   } catch (err: any) {
     Sentry.captureException(err);
@@ -1241,9 +1392,13 @@ async function handleDispatchCampaign(job) {
     
     logger.info(`[🏁] - Disparando campanha | CampaignShippingId: ${campaignShippingId} CampanhaID: ${campaignId}`);
 
-    const campaign = await getCampaign(campaignId);
+    const campaign = await carregarCampanhaDoEnvio(campaignId);
     if (!campaign) {
       logger.error(`[🚨] - Campanha ${campaignId} não encontrada`);
+      return;
+    }
+    if (campanhaParou(campaign)) {
+      logger.info(`[campanha ${campaignId}] cancelada: envio ${campaignShippingId} descartado`);
       return;
     }
 
@@ -1266,6 +1421,16 @@ async function handleDispatchCampaign(job) {
     }
 
     /*
+     * Ja resolvido: um preparo repetido (job reprocessado depois de um
+     * reinicio) pode ter enfileirado o mesmo envio duas vezes. Mandar de novo
+     * seria a segunda mensagem para o mesmo cliente.
+     */
+    if (campaignShipping.deliveredAt || campaignShipping.failedAt) {
+      logger.info(`[campanha ${campaignId}] envio ${campaignShippingId} ja resolvido: ignorado`);
+      return;
+    }
+
+    /*
      * QUEM DECIDE O CAMINHO E O CANAL DO ENVIO, nao o da campanha.
      *
      * Com varios canais a campanha nao tem mais um canal so — e era
@@ -1277,11 +1442,13 @@ async function handleDispatchCampaign(job) {
 
     if (canalDoEnvioAtual === "sms") {
       await dispararCampanhaSms(campaignShippingId, campaign);
+      await verifyAndFinalizeCampaign(campaign);
       return;
     }
 
     if (canalDoEnvioAtual === "email") {
       await dispararCampanhaEmail(campaignShipping, campaign, configDoCanal);
+      await verifyAndFinalizeCampaign(campaign);
       return;
     }
 
@@ -1299,6 +1466,9 @@ async function handleDispatchCampaign(job) {
         campaign,
         configDoCanal
       );
+      // Sem isto a campanha oficial nunca virava FINALIZADA: so o ramo
+      // Baileys, abaixo, conferia — e nao ha conexao Baileys nesta operacao.
+      await verifyAndFinalizeCampaign(campaign);
       return;
     }
 
@@ -1368,12 +1538,6 @@ async function handleDispatchCampaign(job) {
     await campaignShipping.update({ deliveredAt: moment() });
 
     await verifyAndFinalizeCampaign(campaign);
-
-    const io = getIO();
-    io.to(`company-${campaign.companyId}-mainchannel`).emit(`company-${campaign.companyId}-campaign`, {
-      action: "update",
-      record: campaign
-    });
 
     logger.info(
       `[🏁] - Campanha enviada para: Campanha=${campaignId};Contato=${campaignShipping.contact.name}`
