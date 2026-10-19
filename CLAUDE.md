@@ -10031,6 +10031,13 @@ Quatro defeitos em `queues.ts`, todos corrigidos:
 | ritmo | `calculateDelay` dava o MESMO atraso a todos (`scheduledAt + 20 ms`) — 10.780 jobs prontos no mesmo instante | `helpers/ritmoDaCampanha`: posição × `messageInterval` (segundos) + pausa a cada `longerIntervalAfter`, piso de 250 ms, instante absoluto (`sairEm`) |
 | duplicata | `handleVerifyCampaigns` (a cada 5 s) relia as PROGRAMADA da próxima hora e reenfileirava — e o `delay` ia nos dados, não nas opções: ~10 cópias do processamento | `UPDATE ... status='EM_ANDAMENTO' WHERE status='PROGRAMADA' RETURNING`, janela −5 min / +1 min, `jobId` fixo e `delay` de verdade |
 
+**O quinto, achado no teste de carga local, é o mais grave para o negócio:**
+`CampaignShipping.message` é NOT NULL e campanha só com template não tem
+texto — o preparo falhava em TODO contato. Em 16/10 nenhum envio chegou a ser
+criado (não foi ninguém apagando), e nenhuma campanha de template conseguiria
+enviar, travamento ou não. Hoje o envio nasce com `message: ""`. Teste
+repetível em `scripts/carga-campanha/`, com a tabela antes/depois.
+
 E mais três, menores: o preparo, o disparo e o enfileiramento desistem se a
 campanha está **CANCELADA** (o `CancelService` só tirava da fila o que já tinha
 `jobId`, e estourava com job nulo); disparo de envio já resolvido é ignorado

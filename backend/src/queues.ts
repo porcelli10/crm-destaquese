@@ -1107,7 +1107,16 @@ async function handlePrepareContact(job) {
         number: contact.number,
         contactId,
         campaignId,
-        channel: canal.channel
+        channel: canal.channel,
+        /*
+         * `CampaignShipping.message` é NOT NULL, e campanha de WhatsApp só com
+         * TEMPLATE não tem texto: até 2026-10-19 o `findOrCreate` abaixo
+         * falhava em TODO contato e a campanha nunca enviava nada. Foi o que
+         * aconteceu com os 10.780 do Clube do Bronze em 16/10 — nenhum envio
+         * chegou a ser criado. Achado no teste de carga local. O texto
+         * vazio só vale quando o canal e a campanha não têm mensagem.
+         */
+        message: ""
       };
 
       /*
