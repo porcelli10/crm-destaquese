@@ -22,6 +22,22 @@ const useStyles = makeStyles(theme => ({
     fontWeight: 600,
     maxWidth: 210,
     whiteSpace: "nowrap",
+    // No celular a linha de botões do cabeçalho tem 390px: com uma etapa de
+    // nome longo ("Cancelado (até 90 dias)") o seletor levava 209 e empurrava
+    // Finalizar e o ⋮ para fora da tela. Aqui ele encolhe e corta o nome.
+    [theme.breakpoints.down("xs")]: {
+      maxWidth: "100%",
+      "& .MuiButton-label": { minWidth: 0, overflow: "hidden" },
+    },
+  },
+  // O item da linha de botões é o <span> do Tooltip, não o botão: é ele que
+  // precisa poder encolher.
+  envoltorio: {
+    [theme.breakpoints.down("xs")]: {
+      flex: "0 1 auto",
+      minWidth: 0,
+      display: "inline-flex",
+    },
   },
   rotulo: {
     overflow: "hidden",
@@ -222,7 +238,7 @@ const TicketStageSelect = ({ ticket, onChanged }) => {
   return (
     <>
       <Tooltip title="Etapa do funil">
-        <span>
+        <span className={classes.envoltorio}>
           <Button
             size="small"
             variant="outlined"
