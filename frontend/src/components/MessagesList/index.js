@@ -6,6 +6,7 @@ import React, {
   useReducer,
   useRef,
   useContext,
+  useMemo,
 } from "react";
 
 import { isSameDay, parseISO, format } from "date-fns";
@@ -52,12 +53,29 @@ import whatsBackgroundDark from "../../assets/wa-background-dark.png"; //DARK MO
 
 import api from "../../services/api";
 import toastError from "../../errors/toastError";
+import { toast } from "react-toastify";
+import { gruposDeMidia } from "../../helpers/gruposDeMidia";
 import { SocketContext } from "../../context/Socket/SocketContext";
 import { i18n } from "../../translate/i18n";
 import TicketEventMarker from "../TicketEventMarker";
 import AudioTranscription from "../AudioTranscription";
 
 const useStyles = makeStyles((theme) => ({
+  // "Baixar as N fotos": fica logo abaixo da última foto da leva, do mesmo
+  // lado do balão, como no WhatsApp Web.
+  levaDeMidia: {
+    display: "flex",
+    margin: "-2px 20px 6px",
+  },
+  levaDeMidiaDireita: {
+    justifyContent: "flex-end",
+  },
+  botaoLeva: {
+    textTransform: "none",
+    fontSize: 12,
+    borderRadius: 16,
+    backgroundColor: theme.palette.superficie || theme.palette.background.paper,
+  },
   // A mensagem que a busca da conversa acabou de mostrar.
   destaqueBusca: {
     outline: `2px solid ${theme.palette.primary.main}`,
@@ -1261,6 +1279,93 @@ const MessagesList = ({
     return saida;
   };
 
+  /*
+   * Fotos e vídeos mandados de uma vez viram uma "leva", e embaixo da última
+   * aparece "Baixar as N fotos": o servidor devolve tudo num .zip
+   * (GET /messages/:ticketId/media-zip). É o que o WhatsApp Web faz.
+   */
+  const levas = useMemo(() => gruposDeMidia(messagesList), [messagesList]);
+  const [baixandoLeva, setBaixandoLeva] = useState(null);
+
+  const baixarLeva = async (chave, ids) => {
+    setBaixandoLeva(chave);
+    try {
+      const resposta = await api.get(`/messages/${ticketId}/media-zip`, {
+        params: { ids: ids.join(",") },
+        responseType: "blob",
+      });
+      const disposicao = resposta.headers["content-disposition"] || "";
+      const achado = /filename="?([^"]+)"?/.exec(disposicao);
+      const nome = achado ? achado[1] : "fotos.zip";
+      const url = window.URL.createObjectURL(resposta.data);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = nome;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => window.URL.revokeObjectURL(url), 10000);
+
+      const faltando = Number(resposta.headers["x-arquivos-faltando"] || 0);
+      if (faltando > 0) {
+        toast.warn(
+          `${faltando} arquivo(s) não estão mais no servidor e ficaram de fora.`
+        );
+      }
+    } catch (err) {
+      // Com responseType "blob" o erro também chega como Blob: sem ler, o
+      // toast diria "erro desconhecido" no lugar do motivo do servidor.
+      const dados = err?.response?.data;
+      if (dados instanceof Blob) {
+        try {
+          const corpo = JSON.parse(await dados.text());
+          toast.error(corpo.error || corpo.message || "Não deu para baixar as fotos.");
+        } catch (_) {
+          toast.error("Não deu para baixar as fotos.");
+        }
+      } else {
+        toastError(err);
+      }
+    } finally {
+      setBaixandoLeva(null);
+    }
+  };
+
+  const renderBaixarLeva = (message, index) => {
+    const ids = levas[index];
+    if (!ids) return null;
+    const temVideo = ids.some((id) => {
+      const m = messagesList.find((x) => x.id === id);
+      return m?.mediaType === "video";
+    });
+    const rotulo = temVideo ? `Baixar os ${ids.length} arquivos` : `Baixar as ${ids.length} fotos`;
+    const chave = ids[0];
+    return (
+      <div
+        className={clsx(classes.levaDeMidia, {
+          [classes.levaDeMidiaDireita]: message.fromMe,
+        })}
+      >
+        <Button
+          size="small"
+          variant="outlined"
+          className={classes.botaoLeva}
+          startIcon={
+            baixandoLeva === chave ? (
+              <CircularProgress size={14} />
+            ) : (
+              <GetApp fontSize="small" />
+            )
+          }
+          disabled={baixandoLeva === chave}
+          onClick={() => baixarLeva(chave, ids)}
+        >
+          {rotulo} (.zip)
+        </Button>
+      </div>
+    );
+  };
+
   const renderMessages = () => {
     if (messagesList.length > 0) {
       const viewMessagesList = messagesList.map((message, index) => {
@@ -1359,6 +1464,7 @@ const MessagesList = ({
                     ela virava uma mensagem solta no meio da conversa. */}
                 <MessageReactions reactions={message.reactions} />
               </div>
+              {renderBaixarLeva(message, index)}
             </React.Fragment>
           );
         } else {
@@ -1420,6 +1526,7 @@ const MessagesList = ({
                     ela virava uma mensagem solta no meio da conversa. */}
                 <MessageReactions reactions={message.reactions} />
               </div>
+              {renderBaixarLeva(message, index)}
             </React.Fragment>
           );
         }

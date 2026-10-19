@@ -11,6 +11,8 @@ const messageRoutes = Router();
 const upload = multer(uploadConfig);
 
 messageRoutes.get("/messages/:ticketId/search", isAuth, MessageController.buscar);
+// Várias fotos da conversa num .zip (o "baixar todas" do WhatsApp Web).
+messageRoutes.get("/messages/:ticketId/media-zip", isAuth, MessageController.baixarMidias);
 messageRoutes.get("/messages/:ticketId", isAuth, MessageController.index);
 messageRoutes.post("/messages/:ticketId", isAuth, upload.array("medias"), MessageController.store);
 messageRoutes.delete("/messages/:messageId", isAuth, MessageController.remove);

@@ -21,6 +21,7 @@ import { logger } from "../utils/logger";
 
 import ListMessagesService from "../services/MessageServices/ListMessagesService";
 import SearchMessagesService from "../services/MessageServices/SearchMessagesService";
+import MidiasDaConversaService from "../services/MessageServices/MidiasDaConversaService";
 import ShowTicketService from "../services/TicketServices/ShowTicketService";
 import FindOrCreateTicketService from "../services/TicketServices/FindOrCreateTicketService";
 import UpdateTicketService from "../services/TicketServices/UpdateTicketService";
@@ -632,4 +633,33 @@ export const enviarLocalizacao = async (
   });
 
   return res.status(200).json({ ok: true, id: mensagem?.id });
+};
+/**
+ * GET /messages/:ticketId/media-zip?ids=1,2,3 — baixa várias fotos e vídeos
+ * da conversa num .zip só. O arquivo vai direto na resposta; nada é gravado
+ * em `public/`. Os cabeçalhos só saem depois de o serviço validar tudo, senão
+ * um erro chegaria ao navegador como zip quebrado.
+ */
+export const baixarMidias = async (
+  req: Request,
+  res: Response
+): Promise<void> => {
+  const { ticketId } = req.params;
+  const { companyId } = req.user;
+  const ids = String((req.query as any).ids || "").split(",");
+
+  const resultado = await MidiasDaConversaService({ ticketId, companyId, ids });
+
+  res.setHeader("Content-Type", "application/zip");
+  res.setHeader(
+    "Content-Disposition",
+    `attachment; filename="${resultado.nomeDoArquivo}"`
+  );
+  res.setHeader("X-Arquivos-Incluidos", String(resultado.incluidos));
+  res.setHeader("X-Arquivos-Faltando", String(resultado.faltando));
+  res.setHeader(
+    "Access-Control-Expose-Headers",
+    "Content-Disposition, X-Arquivos-Incluidos, X-Arquivos-Faltando"
+  );
+  res.send(resultado.zip);
 };
