@@ -575,6 +575,42 @@ const useStyles = makeStyles((theme) => ({
     padding: theme.spacing(1.5, 2),
     borderBottom: theme.palette.type === "light" ? "1px solid #E5E2DA" : "1px solid #333",
     backgroundColor: theme.palette.type === "light" ? "#FFFFFF" : theme.palette.tabHeaderBackground,
+    // No celular a barra quebrava em seis linhas e empurrava o quadro para a
+    // metade de baixo da tela. Os campos dividem a largura (o `minWidth` de
+    // 230/260px vem inline, daí o `!important`), a busca vai para o fim
+    // ocupando a linha toda, e os botões viram uma fileira que rola de lado.
+    [theme.breakpoints.down("xs")]: {
+      gap: 8,
+      padding: theme.spacing(1),
+      "& > .MuiTextField-root": {
+        flex: "1 1 140px",
+        minWidth: "0 !important",
+      },
+      "& > $buscaDoQuadro": {
+        flex: "1 1 100%",
+        order: 10,
+      },
+      "& > $espacador": { display: "none" },
+    },
+  },
+  buscaDoQuadro: {},
+  espacador: { flex: 1 },
+  // Os botões são filhos diretos da barra no computador (`display: contents`
+  // não cria caixa nenhuma); no celular viram uma fileira própria.
+  acoesDaBarra: {
+    display: "contents",
+    [theme.breakpoints.down("xs")]: {
+      display: "flex",
+      flex: "1 1 100%",
+      gap: 8,
+      overflowX: "auto",
+      paddingBottom: 2,
+      "& .MuiButton-root": {
+        flex: "none",
+        whiteSpace: "nowrap",
+        padding: "5px 12px",
+      },
+    },
   },
   painelDeFiltros: {
     // Largura de um painel de filtros, não da tela: com `fullWidth` nos campos
@@ -2655,6 +2691,7 @@ const Kanban = () => {
             ))}
           </TextField>
         )}
+        <div className={classes.acoesDaBarra}>
         {profile === "admin" && (
           <Button
             variant="outlined"
@@ -2703,7 +2740,8 @@ const Kanban = () => {
         >
           {selecao.ativo ? "Cancelar seleção" : "Selecionar"}
         </Button>
-        <div style={{ flex: 1 }} />
+        </div>
+        <div className={classes.espacador} />
         {/*
           Os filtros ficam atrás de um ÍCONE, e não num seletor na barra.
 
@@ -2748,6 +2786,7 @@ const Kanban = () => {
           onChange={(e) => setSearch(e.target.value)}
           variant="outlined"
           size="small"
+          className={classes.buscaDoQuadro}
           style={{ minWidth: 260 }}
           InputProps={{
             startAdornment: (

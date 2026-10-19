@@ -17,6 +17,10 @@ import Routes from "./routes";
 
 const queryClient = new QueryClient();
 
+// O mesmo corte do `theme.breakpoints.down("xs")` (abaixo de 600px). Escrito
+// à mão porque os overrides são montados antes de o tema existir.
+const CELULAR = "@media (max-width:599.95px)";
+
 /*
  * As duas paletas, lado a lado.
  *
@@ -210,9 +214,54 @@ const App = () => {
                         boxShadow: claro ? "0 2px 10px rgba(0,0,0,0.05)" : "none",
                     },
                 },
+                // No celular a margem padrão de 32px em volta do diálogo comia
+                // 64px de uma tela de 390: formulários como o da O.S. e o de
+                // novo atendimento ficavam espremidos com folga sobrando.
                 MuiDialog: {
                     paper: {
                         borderRadius: 16,
+                        [CELULAR]: {
+                            margin: 12,
+                        },
+                    },
+                    paperScrollPaper: {
+                        [CELULAR]: {
+                            maxHeight: "calc(100% - 24px)",
+                        },
+                    },
+                    paperFullWidth: {
+                        [CELULAR]: {
+                            width: "calc(100% - 24px)",
+                        },
+                    },
+                    paperWidthXs: { [CELULAR]: { maxWidth: "calc(100% - 24px)" } },
+                    paperWidthSm: { [CELULAR]: { maxWidth: "calc(100% - 24px)" } },
+                    paperWidthMd: { [CELULAR]: { maxWidth: "calc(100% - 24px)" } },
+                    paperWidthLg: { [CELULAR]: { maxWidth: "calc(100% - 24px)" } },
+                },
+                MuiDialogContent: {
+                    root: {
+                        [CELULAR]: {
+                            padding: "8px 14px",
+                        },
+                    },
+                },
+                MuiDialogTitle: {
+                    root: {
+                        "& .MuiTypography-root": {
+                            fontWeight: 600,
+                        },
+                        [CELULAR]: {
+                            padding: "14px 14px 8px",
+                        },
+                    },
+                },
+                MuiDialogActions: {
+                    root: {
+                        [CELULAR]: {
+                            flexWrap: "wrap",
+                            padding: "8px 14px 12px",
+                        },
                     },
                 },
                 MuiTableHead: {
@@ -248,15 +297,20 @@ const App = () => {
                         },
                     },
                 },
+                // Tabela larga no celular rola de lado dentro do Paper; o que
+                // dá para fazer em todas de uma vez é gastar menos espaço por
+                // célula (16px de cada lado era um terço de uma coluna).
                 MuiTableCell: {
                     root: {
                         borderBottom: `1px solid ${c.bordaSuave}`,
+                        [CELULAR]: {
+                            padding: "8px 10px",
+                            fontSize: 13,
+                        },
                     },
-                },
-                MuiDialogTitle: {
-                    root: {
-                        "& .MuiTypography-root": {
-                            fontWeight: 600,
+                    sizeSmall: {
+                        [CELULAR]: {
+                            padding: "6px 8px",
                         },
                     },
                 },

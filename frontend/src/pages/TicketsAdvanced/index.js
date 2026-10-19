@@ -19,6 +19,20 @@ import { i18n } from "../../translate/i18n";
 const useStyles = makeStyles(theme => ({
     header: {
     },
+    // A troca "Ticket / Atendimentos" tinha 56px, o mesmo de uma barra de app,
+    // e roubava altura da conversa logo abaixo. A `className` já apontava
+    // para `classes.root`, que não existia.
+    root: {
+        height: 44,
+        borderBottom: `1px solid ${theme.palette.borda}`,
+        "& .MuiBottomNavigationAction-root": {
+            paddingTop: 4,
+            paddingBottom: 4,
+        },
+        "& .MuiSvgIcon-root": {
+            fontSize: 20,
+        },
+    },
     content: {
         overflow: "auto"
     },
@@ -66,11 +80,9 @@ const TicketAdvanced = (props) => {
 	const renderPlaceholder = () => {
 		return <Box className={classes.placeholderContainer}>
              {/*<div className={classes.placeholderItem}>{i18n.t("chat.noTicketMessage")}</div>*/}
-			//PLW DESIGN LOGO//
 			<div>
 			<center><Wordmark size={30} /></center>
 			</div>
-			//PLW DESIGN LOGO//
 			<br />
             <Button onClick={() => setOption(1)} variant="contained" color="primary">
                 {i18n.t("ticketAdvanced.selectTicket")}

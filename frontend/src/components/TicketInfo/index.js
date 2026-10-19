@@ -31,15 +31,26 @@ const useStyles = makeStyles(theme => ({
 		textOverflow: "ellipsis",
 		whiteSpace: "nowrap",
 	},
+	// O cabeçalho quebra em duas linhas abaixo de 960px (TicketHeader): o nome
+	// ganha a linha inteira e os botões descem. Com `minWidth: 0` o corte com
+	// reticências é do CSS, na largura que de fato sobra.
+	cabecalho: {
+		flex: "1 1 auto",
+		minWidth: 0,
+		[theme.breakpoints.down("sm")]: {
+			flexBasis: "100%",
+			padding: theme.spacing(1, 1.5),
+		},
+	},
+	conteudo: {
+		minWidth: 0,
+	},
 }));
 
-// Em tela estreita o nome do contato divide espaço com os botões de ação do
-// cabeçalho, e um nome longo empurrava tudo para fora.
+// Em tela estreita o "Atribuído a" sai e fica só o nome do atendente. O nome
+// do CONTATO não é mais cortado em 10 letras aqui ("5511972302..." mostrava
+// metade do telefone com a linha vazia ao lado): quem corta é o CSS.
 const ESTREITO = 600;
-const MAX_NOME = 10;
-
-const encurtar = nome =>
-	nome && nome.length > MAX_NOME ? `${nome.substring(0, MAX_NOME)}...` : nome;
 
 const TicketInfo = ({ contact, ticket, onClick }) => {
 	const classes = useStyles();
@@ -58,7 +69,7 @@ const TicketInfo = ({ contact, ticket, onClick }) => {
 	const estreito =
 		typeof document !== "undefined" && document.body.offsetWidth < ESTREITO;
 
-	const contactName = estreito ? encurtar(contact?.name) : contact?.name;
+	const contactName = contact?.name;
 
 	const userName = user
 		? estreito
@@ -69,6 +80,7 @@ const TicketInfo = ({ contact, ticket, onClick }) => {
 	return (
 		<CardHeader
 			onClick={onClick}
+			classes={{ root: classes.cabecalho, content: classes.conteudo }}
 			style={{ cursor: "pointer" }}
 			titleTypographyProps={{ noWrap: true }}
 			subheaderTypographyProps={{ noWrap: true, component: "div" }}

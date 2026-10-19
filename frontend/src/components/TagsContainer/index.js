@@ -104,7 +104,9 @@ export function TagsContainer({ ticket }) {
     }
 
     return (
-        <Paper style={{ padding: 12 }}>
+        // 12px em volta e o campo inteiro custavam ~60px da conversa no celular;
+        // lá o respiro cai pela metade.
+        <Paper style={{ padding: window.innerWidth < 600 ? "6px 8px" : 12 }}>
             <Autocomplete
                 multiple
                 size="small"
@@ -141,7 +143,8 @@ export function TagsContainer({ ticket }) {
                     <TextField {...params} variant="outlined" placeholder="Tags" />
                 )}
                 PaperComponent={({ children }) => (
-                    <Paper style={{ width: 400, marginLeft: 12 }}>
+                    // 400px fixos passavam da tela do celular.
+                    <Paper style={{ width: 400, maxWidth: "calc(100vw - 24px)", marginLeft: 12 }}>
                         {children}
                     </Paper>
                 )}

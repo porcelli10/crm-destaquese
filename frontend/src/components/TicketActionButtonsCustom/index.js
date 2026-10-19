@@ -31,6 +31,14 @@ const useStyles = makeStyles(theme => ({
 		"& > *": {
 			margin: theme.spacing(0.5),
 		},
+		// No celular os botões descem para uma segunda linha do cabeçalho;
+		// a margem padrão deixava essa linha com quase 60px.
+		[theme.breakpoints.down("xs")]: {
+			marginTop: -6,
+			"& > *": {
+				margin: 2,
+			},
+		},
 	},
 }));
 

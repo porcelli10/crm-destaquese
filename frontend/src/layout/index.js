@@ -52,8 +52,13 @@ const useStyles = makeStyles((theme) => ({
   root: {
     display: "flex",
     height: "100vh",
+    // No celular o `100vh` conta a barra de endereço do navegador, que
+    // aparece e some: o desconto fixo de 56px deixava uma faixa vazia embaixo
+    // quando ela some. `100dvh` acompanha a altura visível de verdade; o
+    // navegador que não conhece a unidade fica com a regra antiga.
     [theme.breakpoints.down("sm")]: {
-      height: "calc(100vh - 56px)",
+      fallbacks: [{ height: "calc(100vh - 56px)" }],
+      height: "100dvh",
     },
     backgroundColor: theme.palette.fancyBackground,
     // O override que existia aqui pintava TODO botão `outlined` de roxo sólido
@@ -252,6 +257,9 @@ const LoggedInLayout = ({ children, themeToggle }) => {
   const history = useHistory();
 
   const theme = useTheme();
+  // No celular a barra tinha nove ícones e a saudação: os menos usados
+  // (idioma, empresas, tema, atualizar) passam para o menu do usuário.
+  const celular = useMediaQuery(theme.breakpoints.down("xs"));
   const { colorMode } = useContext(ColorModeContext);
   const [volume, setVolume] = useState(localStorage.getItem("volume") || 1);
 
@@ -467,10 +475,14 @@ const LoggedInLayout = ({ children, themeToggle }) => {
             {/* O "(ativo até dd/mm/aaaa)" saiu em 2026-08-17: o vencimento
                 deixou de existir como regra, e uma data na barra que não
                 significa mais nada só gera pergunta de cliente. */}
-            {i18n.t("mainDrawer.appBar.greeting.hello")} <b>{user.name}</b>, {i18n.t("mainDrawer.appBar.greeting.welcome")} <b>{user?.company?.name}</b>!
+            {!celular && (
+              <>
+                {i18n.t("mainDrawer.appBar.greeting.hello")} <b>{user.name}</b>, {i18n.t("mainDrawer.appBar.greeting.welcome")} <b>{user?.company?.name}</b>!
+              </>
+            )}
           </Typography>
           
-          <div>
+          <div style={celular ? { display: "none" } : undefined}>
             {/* O onClick estava no ícone SVG, não no botão: o teclado focava o
                 botão e o Enter não disparava nada. E o aria-label dizia
                 "account of current user" — copiado do menu de usuário. */}
@@ -507,7 +519,7 @@ const LoggedInLayout = ({ children, themeToggle }) => {
           {/* Atalho do administrador para Configurações → Empresas. Só para o
               super da empresa 1 (Destaque-se ADMIN): nas outras empresas a aba
               nem existe, e o botão seria um link morto. */}
-          {user.super && Number(user.companyId) === 1 && (
+          {!celular && user.super && Number(user.companyId) === 1 && (
             <IconButton
               aria-label="Gerenciar empresas"
               title="Gerenciar empresas"
@@ -518,22 +530,26 @@ const LoggedInLayout = ({ children, themeToggle }) => {
             </IconButton>
           )}
 
-          <IconButton aria-label="Alternar modo claro e escuro" edge="start" onClick={toggleColorMode}>
-            {theme.mode === 'dark' ? <Brightness7Icon /> : <Brightness4Icon />}
-          </IconButton>
+          {!celular && (
+            <IconButton aria-label="Alternar modo claro e escuro" edge="start" onClick={toggleColorMode}>
+              {theme.mode === 'dark' ? <Brightness7Icon /> : <Brightness4Icon />}
+            </IconButton>
+          )}
 
           <NotificationsVolume
             setVolume={setVolume}
             volume={volume}
           />
 
-          <IconButton
-            onClick={handleRefreshPage}
-            aria-label={i18n.t("mainDrawer.appBar.refresh")}
-            color="inherit"
-          >
-            <CachedIcon />
-          </IconButton>
+          {!celular && (
+            <IconButton
+              onClick={handleRefreshPage}
+              aria-label={i18n.t("mainDrawer.appBar.refresh")}
+              color="inherit"
+            >
+              <CachedIcon />
+            </IconButton>
+          )}
 
           {user.id && <NotificationsPopOver volume={volume} />}
 
@@ -566,9 +582,49 @@ const LoggedInLayout = ({ children, themeToggle }) => {
               open={menuOpen}
               onClose={handleCloseMenu}
             >
+              {celular && (
+                <MenuItem disabled style={{ opacity: 1, fontSize: 13 }}>
+                  {user.name} · {user?.company?.name}
+                </MenuItem>
+              )}
               <MenuItem onClick={handleOpenUserModal}>
                 {i18n.t("mainDrawer.appBar.user.profile")}
               </MenuItem>
+              {celular && (
+                <MenuItem
+                  onClick={() => {
+                    handleCloseMenu();
+                    handlemenuLanguage({ currentTarget: anchorEl });
+                  }}
+                >
+                  Idioma
+                </MenuItem>
+              )}
+              {celular && (
+                <MenuItem
+                  onClick={() => {
+                    handleCloseMenu();
+                    toggleColorMode();
+                  }}
+                >
+                  {theme.mode === "dark" ? "Modo claro" : "Modo escuro"}
+                </MenuItem>
+              )}
+              {celular && user.super && Number(user.companyId) === 1 && (
+                <MenuItem
+                  onClick={() => {
+                    handleCloseMenu();
+                    history.push("/settings?tab=companies");
+                  }}
+                >
+                  Gerenciar empresas
+                </MenuItem>
+              )}
+              {celular && (
+                <MenuItem onClick={handleRefreshPage}>
+                  {i18n.t("mainDrawer.appBar.refresh")}
+                </MenuItem>
+              )}
               <MenuItem onClick={handleClickLogout}>
                 {i18n.t("mainDrawer.appBar.user.logout")}
               </MenuItem>

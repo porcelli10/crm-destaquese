@@ -2,6 +2,7 @@ import React, { useContext, useEffect, useMemo, useRef, useState } from "react";
 import { useHistory } from "react-router-dom";
 
 import { makeStyles } from "@material-ui/core/styles";
+import FilterListIcon from "@material-ui/icons/FilterList";
 import Paper from "@material-ui/core/Paper";
 import SearchIcon from "@material-ui/icons/Search";
 import InputBase from "@material-ui/core/InputBase";
@@ -56,6 +57,12 @@ const useStyles = makeStyles(theme => ({
 	tabsHeader: {
 		flex: "none",
 		backgroundColor: theme.palette.tabHeaderBackground,
+		// No celular o ícone em cima do rótulo dobrava a altura da aba (72px),
+		// e a lista de atendimentos começava abaixo da metade da tela.
+		[theme.breakpoints.down("xs")]: {
+			"& .MuiTab-root": { minHeight: 44 },
+			"& .MuiTab-wrapper > .MuiSvgIcon-root": { display: "none" },
+		},
 	},
 
 	tabsInternal: {
@@ -117,6 +124,24 @@ const useStyles = makeStyles(theme => ({
 	filtro: {
 		flex: "1 1 180px",
 		minWidth: 0,
+	},
+
+	/*
+	 * No celular os quatro seletores ocupavam meia tela antes do primeiro
+	 * atendimento. Ficam atrás do botão "Filtros" — ESCONDIDOS por CSS, nunca
+	 * desmontados: cada Autocomplete guarda a própria seleção e zera ao montar,
+	 * e desmontá-lo apagaria um filtro que continua valendo na lista.
+	 */
+	filtrosRecolhidos: {
+		[theme.breakpoints.down("xs")]: {
+			"& $filtro": { display: "none" },
+		},
+	},
+	botaoFiltros: {
+		display: "none",
+		[theme.breakpoints.down("xs")]: {
+			display: "inline-flex",
+		},
 	},
 
 	/*
@@ -321,6 +346,12 @@ const TicketsManagerTabs = () => {
   const [selectedWhatsapps, setSelectedWhatsapps] = useState([]);
   // "aberta" | "acabando" | "fechada" | undefined: estado da janela de 24h.
   const [janela, setJanela] = useState(undefined);
+  const [filtrosAbertos, setFiltrosAbertos] = useState(false);
+  const filtrosAtivos =
+    selectedTags.length +
+    selectedUsers.length +
+    selectedWhatsapps.length +
+    (janela ? 1 : 0);
   useEffect(() => {
     if (user.profile.toUpperCase() === "ADMIN") {
       setShowAllTickets(true);
@@ -536,6 +567,17 @@ const TicketsManagerTabs = () => {
           >
             {i18n.t("ticketsManager.buttons.template")}
           </Button>
+          <Button
+            variant={filtrosAbertos ? "contained" : "outlined"}
+            color="primary"
+            className={classes.botaoFiltros}
+            aria-expanded={filtrosAbertos}
+            aria-label="Mostrar filtros"
+            onClick={() => setFiltrosAbertos((v) => !v)}
+          >
+            <FilterListIcon fontSize="small" />
+            {filtrosAtivos > 0 ? ` ${filtrosAtivos}` : ""}
+          </Button>
         </div>
         <Can
           role={user.profile}
@@ -599,7 +641,13 @@ const TicketsManagerTabs = () => {
         * devolviam lista vazia. Como sempre há este filtro, a faixa passou a
         * existir sempre.
         */}
-      <Paper square elevation={0} className={classes.faixaDeFiltros}>
+      <Paper
+        square
+        elevation={0}
+        className={clsx(classes.faixaDeFiltros, {
+          [classes.filtrosRecolhidos]: !filtrosAbertos,
+        })}
+      >
         <div className={classes.pilulas} role="tablist" aria-label="Recorte da lista">
           {pilulas.map((p) => (
             <Chip
