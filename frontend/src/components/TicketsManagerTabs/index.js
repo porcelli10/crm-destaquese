@@ -70,15 +70,26 @@ const useStyles = makeStyles(theme => ({
 		backgroundColor: theme.palette.tabHeaderBackground
 	},
 
+	// O contador das abas FixIA/Suporte/Equipe chega a 3 ou 4 dígitos. No
+	// padrão do MUI ele fica meio em cima do rótulo e cobria o "IA" do FixIA;
+	// aqui ele vai inteiro para a direita do texto.
+	badge: {
+		marginRight: 14,
+		"& .MuiBadge-badge": {
+			transform: "scale(1) translate(90%, -45%)",
+		},
+	},
+
 	settingsIcon: {
 		alignSelf: "center",
 		marginLeft: "auto",
 		padding: 8,
 	},
 
+	// Largura fixa de 120 cortava "Grupos" quando a coluna da lista tem 310px
+	// (notebook com menu recolhido). Elas dividem a largura (fullWidth).
 	tab: {
-		minWidth: 120,
-		width: 120,
+		minWidth: 0,
 	},
 
 	internalTab: {

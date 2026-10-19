@@ -11,9 +11,9 @@ const useStyles = makeStyles(theme => ({
 		backgroundColor: theme.palette.tabHeaderBackground,
 		flex: "none",
 		borderBottom: `1px solid ${theme.palette.divider}`,
-		[theme.breakpoints.down("sm")]: {
-			flexWrap: "wrap"
-		}
+		// Quebra em qualquer largura: quem decide a hora é o espaço que sobra
+		// para o nome do contato (TicketInfo), não um breakpoint.
+		flexWrap: "wrap",
 	},
 }));
 

@@ -34,8 +34,11 @@ const useStyles = makeStyles(theme => ({
 	// O cabeçalho quebra em duas linhas abaixo de 960px (TicketHeader): o nome
 	// ganha a linha inteira e os botões descem. Com `minWidth: 0` o corte com
 	// reticências é do CSS, na largura que de fato sobra.
+	// 220px de base: no notebook a conversa tem ~690px e os botões levam ~560,
+	// e com `auto` o nome encolhia até "Clá…". Sem espaço para 220px, os botões
+	// descem para a linha de baixo (o cabeçalho quebra linha, TicketHeader).
 	cabecalho: {
-		flex: "1 1 auto",
+		flex: "1 1 220px",
 		minWidth: 0,
 		[theme.breakpoints.down("sm")]: {
 			// Abaixo de `md` a tela é a do celular, que põe a seta de voltar

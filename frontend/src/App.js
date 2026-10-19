@@ -284,6 +284,15 @@ const App = () => {
                         textTransform: "none",
                         fontWeight: 600,
                     },
+                    // O MUI dá 160px mínimos a cada aba a partir de 600px. Nas
+                    // abas que dividem a largura (FixIA/Suporte/Equipe) isso
+                    // somava 480px numa coluna de 368 no notebook, e a primeira
+                    // aba ficava escondida à esquerda. Aqui quem manda é o flex.
+                    fullWidth: {
+                        minWidth: 0,
+                        paddingLeft: 8,
+                        paddingRight: 8,
+                    },
                 },
                 MuiListItem: {
                     root: {
