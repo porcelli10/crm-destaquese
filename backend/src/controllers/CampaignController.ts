@@ -8,6 +8,7 @@ import path from "path";
 import ListService from "../services/CampaignService/ListService";
 import CreateService from "../services/CampaignService/CreateService";
 import ShowService from "../services/CampaignService/ShowService";
+import RelatorioDaCampanhaService from "../services/CampaignService/RelatorioDaCampanhaService";
 import UpdateService from "../services/CampaignService/UpdateService";
 import DeleteService from "../services/CampaignService/DeleteService";
 import FindService from "../services/CampaignService/FindService";
@@ -155,6 +156,17 @@ export const show = async (req: Request, res: Response): Promise<Response> => {
   const record = await ShowService(id, companyId);
 
   return res.status(200).json(record);
+};
+
+/**
+ * O relatório da campanha: a campanha leve e as contagens, sem a lista nem os
+ * envios. Ver `RelatorioDaCampanhaService` para o porquê.
+ */
+export const report = async (req: Request, res: Response): Promise<Response> => {
+  const { id } = req.params;
+  const { companyId } = req.user;
+
+  return res.status(200).json(await RelatorioDaCampanhaService(id, companyId));
 };
 
 export const update = async (

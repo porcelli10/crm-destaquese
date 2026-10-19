@@ -10027,7 +10027,7 @@ Quatro defeitos em `queues.ts`, todos corrigidos:
 | | o que era | hoje |
 |---|---|---|
 | carga por contato | `getCampaign` com a lista INTEIRA + todos os envios, 2× por contato: 350–570 ms de CPU e 974 KB **cada**, crescendo (quadrático) | `carregarCampanhaDoEnvio`: campanha, canais, conexão e o nome da lista |
-| aviso de tela | o objeto inteiro (~1 MB) por socket, por contato | `avisarCampanhaNaTela`: campanha leve, no máximo 1 a cada 3 s (e sempre na mudança de status); as telas MESCLAM e o relatório relê pela API a cada 10 s |
+| aviso de tela | o objeto inteiro (~1 MB) por socket, por contato | `avisarCampanhaNaTela`: campanha leve, no máximo 1 a cada 3 s (e sempre na mudança de status); as telas MESCLAM e o relatório relê as CONTAGENS (`GET /campaigns/:id/report`, `RelatorioDaCampanhaService`) a cada 10 s — o `GET /campaigns/:id` traz a lista e os envios inteiros |
 | ritmo | `calculateDelay` dava o MESMO atraso a todos (`scheduledAt + 20 ms`) — 10.780 jobs prontos no mesmo instante | `helpers/ritmoDaCampanha`: posição × `messageInterval` (segundos) + pausa a cada `longerIntervalAfter`, piso de 250 ms, instante absoluto (`sairEm`) |
 | duplicata | `handleVerifyCampaigns` (a cada 5 s) relia as PROGRAMADA da próxima hora e reenfileirava — e o `delay` ia nos dados, não nas opções: ~10 cópias do processamento | `UPDATE ... status='EM_ANDAMENTO' WHERE status='PROGRAMADA' RETURNING`, janela −5 min / +1 min, `jobId` fixo e `delay` de verdade |
 
@@ -10047,7 +10047,7 @@ campanha oficial nunca virava FINALIZADA. A finalização conta no banco.
 - A campanha passa a EM_ANDAMENTO **um minuto antes** da hora marcada (a
   reserva), e daí em diante não é editável — cancelar e criar outra.
 
-8 testes em `helpers/__tests__/ritmoDaCampanha.spec.ts`.
+8 testes em `helpers/__tests__/ritmoDaCampanha.spec.ts` e 5 em `CampaignService/__tests__/RelatorioDaCampanhaService.spec.ts`. A conta de esperados é UMA (`contarEnviosEsperados`), usada pelo motor e pelo relatório.
 
 ---
 

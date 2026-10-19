@@ -32,6 +32,9 @@ routes.post(
 
 routes.get("/campaigns/:id", isAuth, CampaignController.show);
 
+// Contagens do relatório, sem a lista nem os envios (ver o service).
+routes.get("/campaigns/:id/report", isAuth, CampaignController.report);
+
 routes.post("/campaigns", isAuth, CampaignController.store);
 
 routes.put("/campaigns/:id", isAuth, CampaignController.update);

@@ -10,7 +10,6 @@ import Title from "../../components/Title";
 
 import { Grid, LinearProgress, Typography } from "@material-ui/core";
 import api from "../../services/api";
-import { has, get, isNull } from "lodash";
 import CardCounter from "../../components/Dashboard/CardCounter";
 import GroupIcon from "@material-ui/icons/Group";
 import ScheduleIcon from "@material-ui/icons/Schedule";
@@ -67,25 +66,7 @@ const CampaignReport = () => {
   }, []);
 
   useEffect(() => {
-    if (mounted.current && has(campaign, "shipping")) {
-      if (has(campaign, "contactList")) {
-        const contactList = get(campaign, "contactList");
-        if (!contactList) return;
-        const valids = contactList.contacts.filter((c) => c.isWhatsappValid);
-        setValidContacts(valids.length);
-      }
-
-      if (has(campaign, "shipping")) {
-        const contacts = get(campaign, "shipping");
-        if(!contacts) return;
-        const delivered = contacts.filter((c) => !isNull(c.deliveredAt));
-        setDelivered(delivered.length);
-      }
-    }
-  }, [campaign]);
-
-  useEffect(() => {
-    setPercent((delivered / validContacts) * 100);
+    setPercent(validContacts > 0 ? (delivered / validContacts) * 100 : 0);
   }, [delivered, validContacts]);
 
   useEffect(() => {
@@ -93,20 +74,13 @@ const CampaignReport = () => {
     const socket = socketManager.getSocket(companyId);
 
     socket.on(`company-${companyId}-campaign`, (data) => {
-     
       if (data.record.id === +campaignId) {
         /*
          * O aviso traz a campanha LEVE (sem contatos e sem envios — ver
-         * avisarCampanhaNaTela, no backend). Mescla preservando a lista e os
-         * envios que ja estao na tela, e rele os numeros pela API no maximo a
-         * cada 10 s, nunca a cada contato enviado.
+         * avisarCampanhaNaTela, no backend). Os numeros sao relidos pela rota
+         * de contagens no maximo a cada 10 s, nunca a cada contato enviado.
          */
-        setCampaign((atual) => ({
-          ...atual,
-          ...data.record,
-          contactList: (atual && atual.contactList) || data.record.contactList,
-          shipping: atual && atual.shipping,
-        }));
+        setCampaign((atual) => ({ ...atual, ...data.record }));
         if (!releitura.current) {
           releitura.current = setTimeout(() => {
             releitura.current = null;
@@ -123,11 +97,18 @@ const CampaignReport = () => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [campaignId, socketManager]);
 
+  /*
+   * Le as CONTAGENS, nao a campanha inteira: `GET /campaigns/:id` traz a lista
+   * e todos os envios (~1 MB com 10 mil contatos), e esta tela rele durante o
+   * disparo — no mesmo processo que esta disparando.
+   */
   const findCampaign = async (silencioso = false) => {
     if (!silencioso) setLoading(true);
     try {
-      const { data } = await api.get(`/campaigns/${campaignId}`);
-      setCampaign(data);
+      const { data } = await api.get(`/campaigns/${campaignId}/report`);
+      setCampaign(data.campaign || {});
+      setValidContacts(data.esperados || 0);
+      setDelivered(data.entregues || 0);
     } catch (err) {
       // a releitura silenciosa que falha mantem o que ja esta na tela
       if (!silencioso) throw err;

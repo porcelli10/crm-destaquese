@@ -30,6 +30,7 @@ import {
   atrasoEmMs,
   CanalDaCampanha
 } from "./helpers/canaisDaCampanha";
+import { contarEnviosEsperados } from "./services/CampaignService/RelatorioDaCampanhaService";
 import {
   atrasoDoContato,
   deslocamentoDoContato,
@@ -760,26 +761,10 @@ async function verifyAndFinalizeCampaign(campaign) {
    * CONTADO NO BANCO, com a mesma regra do `alcancaContato` (telefone para
    * WhatsApp/SMS, e-mail para e-mail). Ate 2026-10-19 isto filtrava a lista
    * inteira carregada em memoria, uma vez por contato — ver
-   * `carregarCampanhaDoEnvio`.
+   * `carregarCampanhaDoEnvio`. A conta mora no `RelatorioDaCampanhaService`
+   * porque o relatório da tela mostra o mesmo número.
    */
-  let esperados = 0;
-  if (campaign.contactListId) {
-    for (const canal of canaisDaCampanha(campaign)) {
-      const coluna = canal.channel === "email" ? "email" : "number";
-      esperados += await ContactListItem.count({
-        where: {
-          contactListId: campaign.contactListId,
-          [Op.and]: [
-            { [coluna]: { [Op.not]: null } },
-            Sequelize.where(
-              Sequelize.fn("trim", Sequelize.col(coluna)),
-              { [Op.ne]: "" }
-            )
-          ]
-        }
-      });
-    }
-  }
+  const esperados = await contarEnviosEsperados(campaign);
 
   /*
    * Fechou quando nao ha mais o que tentar: entregue OU falhado.
