@@ -1,126 +1,79 @@
-import React, { useState, useEffect, useContext } from "react";
-import { useParams } from "react-router-dom";
+import React, { useEffect, useContext } from "react";
+import { useParams, useHistory } from "react-router-dom";
 import { makeStyles } from "@material-ui/core/styles";
-import Button from '@material-ui/core/Button';
-import Box from '@material-ui/core/Box';
-import BottomNavigation from '@material-ui/core/BottomNavigation';
-import BottomNavigationAction from '@material-ui/core/BottomNavigationAction';
-import QuestionAnswerIcon from '@material-ui/icons/QuestionAnswer';
-import ChatIcon from '@material-ui/icons/Chat';
+import Paper from "@material-ui/core/Paper";
 
 import TicketsManagerTabs from "../../components/TicketsManagerTabs/";
 import Ticket from "../../components/Ticket/";
-import TicketAdvancedLayout from "../../components/TicketAdvancedLayout";
-import Wordmark from "../../components/Wordmark";
 import { TicketsContext } from "../../context/Tickets/TicketsContext";
 
-import { i18n } from "../../translate/i18n";
-
-const useStyles = makeStyles(theme => ({
-    header: {
-    },
-    // A troca "Ticket / Atendimentos" tinha 56px, o mesmo de uma barra de app,
-    // e roubava altura da conversa logo abaixo. A `className` já apontava
-    // para `classes.root`, que não existia.
-    root: {
-        height: 44,
-        borderBottom: `1px solid ${theme.palette.borda}`,
-        "& .MuiBottomNavigationAction-root": {
-            paddingTop: 4,
-            paddingBottom: 4,
-        },
-        "& .MuiSvgIcon-root": {
-            fontSize: 20,
-        },
-    },
-    content: {
-        overflow: "auto"
-    },
-    placeholderContainer: {
-        display: "flex",
-        flexDirection: "column",
-        alignItems: "center",
-        justifyContent: "center",
-        height: "100%",
-		backgroundColor: theme.palette.boxticket, //DARK MODE PLW DESIGN//
-    },
-    placeholderItem: {
-    }
+/*
+ * A tela de atendimentos no CELULAR (abaixo de `md`).
+ *
+ * Era uma troca "Ticket / Atendimentos" no topo (BottomNavigation), e cada
+ * troca DESMONTAVA a lista: voltar de uma conversa recarregava tudo, voltava
+ * para o topo e zerava os filtros. Agora é o desenho do WhatsApp:
+ *
+ * - sem atendimento na URL, a lista ocupa a tela;
+ * - com atendimento, a conversa ocupa a tela, com uma seta de voltar no
+ *   cabeçalho dela.
+ *
+ * A lista fica MONTADA por baixo da conversa (só escondida): é isso que faz o
+ * voltar cair na mesma posição, na mesma aba e com os mesmos filtros. Quem
+ * decide o que aparece é a URL — o `TicketsContext` já navega para
+ * `/tickets/<uuid>` quando um atendimento é escolhido ou aceito.
+ */
+const useStyles = makeStyles(() => ({
+  root: {
+    height: "calc(100% - 48px)",
+    display: "flex",
+    flexDirection: "column",
+    overflow: "hidden",
+  },
+  painel: {
+    flex: 1,
+    minHeight: 0,
+    display: "flex",
+    flexDirection: "column",
+    overflow: "hidden",
+  },
+  escondido: {
+    display: "none",
+  },
 }));
 
-const TicketAdvanced = (props) => {
-	const classes = useStyles();
-	const { ticketId } = useParams();
-	const [option, setOption] = useState(0);
-    const { currentTicket, setCurrentTicket } = useContext(TicketsContext)
+const TicketAdvanced = () => {
+  const classes = useStyles();
+  const history = useHistory();
+  const { ticketId } = useParams();
+  const { setCurrentTicket } = useContext(TicketsContext);
 
-    useEffect(() => {
-        if(currentTicket.id !== null) {
-            // O spread PRESERVA o uuid. Antes ia só `{ id, code }`, e como o
-            // `TicketsContext` monta a URL com o uuid, a tela de celular
-            // navegava para `/tickets/undefined` toda vez que era montada com
-            // um atendimento já escolhido.
-            setCurrentTicket({ ...currentTicket, code: '#open' })
-        }
-        if (!ticketId) {
-            setOption(1)
-        }
-        return () => {
-            setCurrentTicket({ id: null, code: null })
-        }
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [])
+  useEffect(() => {
+    return () => {
+      setCurrentTicket({ id: null, code: null });
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
-    useEffect(() => {
-        if (currentTicket.id !== null) {
-            setOption(0)
-        }
-    }, [currentTicket])
+  // Limpa o atendimento escolhido ANTES de voltar: o contexto navega para a
+  // conversa sempre que ele muda, e escolher o mesmo de novo precisa disparar.
+  const voltar = () => {
+    setCurrentTicket({ id: null, code: null });
+    history.push("/tickets");
+  };
 
-	const renderPlaceholder = () => {
-		return <Box className={classes.placeholderContainer}>
-             {/*<div className={classes.placeholderItem}>{i18n.t("chat.noTicketMessage")}</div>*/}
-			<div>
-			<center><Wordmark size={30} /></center>
-			</div>
-			<br />
-            <Button onClick={() => setOption(1)} variant="contained" color="primary">
-                {i18n.t("ticketAdvanced.selectTicket")}
-            </Button>
-        </Box>
-	}
-
-	const renderMessageContext = () => {
-		if (ticketId) {
-			return <Ticket />
-		}
-		return renderPlaceholder()
-	}
-
-	const renderTicketsManagerTabs = () => {
-		return <TicketsManagerTabs />
-	}
-
-	return (
-        <TicketAdvancedLayout>
-            <Box className={classes.header}>
-                <BottomNavigation
-                    value={option}
-                    onChange={(event, newValue) => {
-                        setOption(newValue);
-                    }}
-                    showLabels
-                    className={classes.root}
-                >
-                    <BottomNavigationAction label={i18n.t("ticketAdvanced.ticketNav")} icon={<ChatIcon />} />
-                    <BottomNavigationAction label={i18n.t("ticketAdvanced.attendanceNav")} icon={<QuestionAnswerIcon />} />
-                </BottomNavigation>
-            </Box>
-            <Box className={classes.content}>
-                { option === 0 ? renderMessageContext() : renderTicketsManagerTabs() }
-            </Box>
-        </TicketAdvancedLayout>
-	);
+  return (
+    <Paper square elevation={0} className={classes.root}>
+      <div className={ticketId ? classes.escondido : classes.painel}>
+        <TicketsManagerTabs />
+      </div>
+      {ticketId && (
+        <div className={classes.painel}>
+          <Ticket onVoltar={voltar} />
+        </div>
+      )}
+    </Paper>
+  );
 };
 
 export default TicketAdvanced;

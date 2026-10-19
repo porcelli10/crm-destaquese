@@ -80,7 +80,7 @@ const useStyles = makeStyles((theme) => ({
   },
 }));
 
-const Ticket = () => {
+const Ticket = ({ onVoltar }) => {
   const { ticketId } = useParams();
   const history = useHistory();
   const classes = useStyles();
@@ -264,7 +264,7 @@ const Ticket = () => {
         })}
       >
         <div className={classes.conversa}>
-          <TicketHeader loading={loading}>
+          <TicketHeader loading={loading} onVoltar={onVoltar}>
             {renderTicketInfo()}
             <TicketActionButtons
               ticket={ticket}

@@ -38,8 +38,10 @@ const useStyles = makeStyles(theme => ({
 		flex: "1 1 auto",
 		minWidth: 0,
 		[theme.breakpoints.down("sm")]: {
-			flexBasis: "100%",
-			padding: theme.spacing(1, 1.5),
+			// Abaixo de `md` a tela é a do celular, que põe a seta de voltar
+			// (48px) antes do nome; os botões descem para a linha de baixo.
+			flexBasis: "calc(100% - 56px)",
+			padding: theme.spacing(1, 1.5, 1, 0.5),
 		},
 	},
 	conteudo: {

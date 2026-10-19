@@ -33,10 +33,20 @@ const useStyles = makeStyles(theme => ({
 		},
 		// No celular os botões descem para uma segunda linha do cabeçalho;
 		// a margem padrão deixava essa linha com quase 60px.
+		// Os seis botões (buscar, situação, valor, devolver, finalizar, ⋮)
+		// passavam de 390px com `flex: none`, e o ⋮ ficava cortado na borda.
+		// Na linha própria eles dividem a largura.
 		[theme.breakpoints.down("xs")]: {
+			flex: "1 1 100%",
+			minWidth: 0,
 			marginTop: -6,
+			marginRight: 0,
+			padding: "0 4px",
+			display: "flex",
+			alignItems: "center",
+			justifyContent: "space-between",
 			"& > *": {
-				margin: 2,
+				margin: 0,
 			},
 		},
 	},

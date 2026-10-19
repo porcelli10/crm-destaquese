@@ -44,6 +44,7 @@ import toastError from "../../errors/toastError";
 import { toast } from "react-toastify";
 import AddIcon from "@material-ui/icons/Add";
 import CloseIcon from "@material-ui/icons/Close";
+import AddCircleOutlineIcon from "@material-ui/icons/AddCircleOutline";
 import InsertDriveFileOutlinedIcon from "@material-ui/icons/InsertDriveFileOutlined";
 import mensagemDoErro from "../../errors/mensagemDoErro";
 
@@ -87,6 +88,38 @@ const useStyles = makeStyles((theme) => ({
     alignItems: "center",
   },
 
+  /*
+   * No celular os seis atalhos (emoji, anexo, localização, respostas rápidas,
+   * template, agendar) eram uma linha inteira acima do campo — ~50px a menos
+   * de conversa. Lá eles ficam atrás de um "+" ao lado do campo, como no
+   * WhatsApp. No computador `display: contents` não cria caixa nenhuma, e a
+   * barra continua idêntica.
+   *
+   * ESCONDIDOS, não desmontados: os modais (localização, template, agendar)
+   * moram aqui dentro e são portais — desmontá-los fecharia o modal aberto.
+   */
+  ferramentas: {
+    display: "contents",
+    [theme.breakpoints.down("xs")]: {
+      display: "none",
+    },
+  },
+  ferramentasAbertas: {
+    [theme.breakpoints.down("xs")]: {
+      display: "flex",
+      flex: "1 1 100%",
+      order: 2,
+      justifyContent: "space-around",
+      paddingTop: 4,
+    },
+  },
+  botaoMais: {
+    display: "none",
+    [theme.breakpoints.down("xs")]: {
+      display: "inline-flex",
+      padding: 8,
+    },
+  },
   messageInputWrapper: {
     padding: 6,
     marginRight: 7,
@@ -711,6 +744,8 @@ const MessageInputCustom = (props) => {
   const [legenda, setLegenda] = useState("");
   const [inputMessage, setInputMessage] = useState("");
   const [showEmoji, setShowEmoji] = useState(false);
+  // Os atalhos atrás do "+" no celular (ver `ferramentas` nos estilos).
+  const [ferramentasAbertas, setFerramentasAbertas] = useState(false);
   const [modalDeLocalizacao, setModalDeLocalizacao] = useState(false);
   const [loading, setLoading] = useState(false);
   const [recording, setRecording] = useState(false);
@@ -1228,6 +1263,23 @@ const MessageInputCustom = (props) => {
         {renderErroDeEnvio()}
         {replyingMessage && renderReplyingMessage(replyingMessage)}
         <div className={classes.newMessageBox}>
+          <IconButton
+            className={classes.botaoMais}
+            aria-label={ferramentasAbertas ? "Fechar atalhos" : "Mais opções"}
+            aria-expanded={ferramentasAbertas}
+            onClick={() => setFerramentasAbertas((v) => !v)}
+          >
+            {ferramentasAbertas ? (
+              <CloseIcon className={classes.sendMessageIcons} />
+            ) : (
+              <AddCircleOutlineIcon className={classes.sendMessageIcons} />
+            )}
+          </IconButton>
+          <div
+            className={clsx(classes.ferramentas, {
+              [classes.ferramentasAbertas]: ferramentasAbertas,
+            })}
+          >
           <EmojiOptions
             disabled={disableOption()}
             handleAddEmoji={handleAddEmoji}
@@ -1323,6 +1375,7 @@ const MessageInputCustom = (props) => {
             contactName={contactName}
             initialBody={scheduleBody}
           />
+          </div>
 
           <SignSwitch
             width={props.width}

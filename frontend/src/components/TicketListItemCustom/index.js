@@ -123,6 +123,10 @@ const useStyles = makeStyles((theme) => ({
     height: 48,
     borderRadius: 10,
     flexShrink: 0,
+    [theme.breakpoints.down("xs")]: {
+      width: 40,
+      height: 40,
+    },
   },
 
   // O `badge` do MUI nasce como uma pílula de notificação (altura fixa,
@@ -217,6 +221,33 @@ const useStyles = makeStyles((theme) => ({
     alignItems: "center",
     gap: 4,
   },
+
+  /*
+   * No celular as etiquetas quebravam em duas ou três linhas e o Finalizar
+   * ocupava mais uma: um card chegava a 140px, e cabiam quatro por tela.
+   * Lá as duas faixas viram UMA linha que rola de lado, com os botões na
+   * frente (são eles que se procuram). No computador `display: contents` não
+   * cria caixa, e as duas faixas continuam como eram.
+   */
+  linhasDeBaixo: {
+    display: "contents",
+    [theme.breakpoints.down("xs")]: {
+      display: "flex",
+      alignItems: "center",
+      gap: 4,
+      overflowX: "auto",
+      scrollbarWidth: "none",
+      "&::-webkit-scrollbar": { display: "none" },
+      "& $faixa": {
+        flexWrap: "nowrap",
+        flex: "none",
+      },
+      "& $faixaDeAcoes": {
+        order: -1,
+      },
+    },
+  },
+  faixaDeAcoes: {},
 
   actionButton: {
     padding: "1px 8px",
@@ -590,6 +621,7 @@ const useStyles = makeStyles((theme) => ({
             )}
           </div>
 
+          <div className={classes.linhasDeBaixo}>
           <div className={classes.faixa}>
             {/*
               * A O.S. em andamento do cliente, ANTES das outras etiquetas: é o
@@ -653,7 +685,7 @@ const useStyles = makeStyles((theme) => ({
           </div>
 
           {!ticket.isGroup && (
-            <div className={classes.faixa}>
+            <div className={clsx(classes.faixa, classes.faixaDeAcoes)}>
               {ticket.status === "pending" && (
                 <ButtonWithSpinner
                   // Verde: o atendente acha "aceitar" pela cor antes de ler.
@@ -703,6 +735,7 @@ const useStyles = makeStyles((theme) => ({
               )}
             </div>
           )}
+          </div>
         </div>
       </ListItem>
 
