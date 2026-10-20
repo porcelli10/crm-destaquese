@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useContext } from "react";
+import React, { useState, useEffect, useCallback, useContext, useRef } from "react";
 import { toast } from "react-toastify";
 
 import { makeStyles } from "@material-ui/core/styles";
@@ -9,6 +9,7 @@ import TableBody from "@material-ui/core/TableBody";
 import TableCell from "@material-ui/core/TableCell";
 import TableHead from "@material-ui/core/TableHead";
 import TableRow from "@material-ui/core/TableRow";
+import TablePagination from "@material-ui/core/TablePagination";
 import IconButton from "@material-ui/core/IconButton";
 import TextField from "@material-ui/core/TextField";
 import MenuItem from "@material-ui/core/MenuItem";
@@ -99,6 +100,8 @@ const VERDE = "#16A34A";
 const VERMELHO = "#DC2626";
 const LARANJA = "#F97316";
 
+const OPCOES_POR_PAGINA = [30, 50, 100];
+
 const Finance = () => {
   const classes = useStyles();
   const { user } = useContext(AuthContext);
@@ -118,6 +121,18 @@ const Finance = () => {
   const [cobrando, setCobrando] = useState(null);
   const [cobrancaAvulsa, setCobrancaAvulsa] = useState(false);
   const [modeloAberto, setModeloAberto] = useState(false);
+  const [pageNumber, setPageNumber] = useState(1);
+  const [porPagina, setPorPagina] = useState(OPCOES_POR_PAGINA[0]);
+  const [count, setCount] = useState(0);
+  const paperRef = useRef(null);
+
+  /*
+   * Mudar o filtro ou o tamanho volta para a página 1: a página 3 de um
+   * filtro não é a página 3 do outro, e ficar nela mostraria vazio.
+   */
+  useEffect(() => {
+    setPageNumber(1);
+  }, [type, situation, dateFrom, dateTo, porPagina]);
 
   const params = useCallback(
     () => ({
@@ -138,17 +153,26 @@ const Finance = () => {
        * embaixo se alguém lançasse algo no meio.
        */
       const [lista, totais] = await Promise.all([
-        api.get("/finance", { params: params() }),
+        api.get("/finance", {
+          params: { ...params(), pageNumber, pageSize: porPagina },
+        }),
         api.get("/finance/summary", { params: params() }),
       ]);
+      const total = lista.data.count || 0;
       setEntries(lista.data.entries || []);
+      setCount(total);
       setResumo(totais.data);
+
+      // Página que ficou além do fim (excluiu o último da última página).
+      if (!(lista.data.entries || []).length && total > 0 && pageNumber > 1) {
+        setPageNumber((p) => Math.max(1, p - 1));
+      }
     } catch (err) {
       toastError(err);
     } finally {
       setLoading(false);
     }
-  }, [params]);
+  }, [params, pageNumber, porPagina]);
 
   useEffect(() => {
     const t = setTimeout(carregar, 300);
@@ -268,7 +292,7 @@ const Finance = () => {
         </MainHeaderButtonsWrapper>
       </MainHeader>
 
-      <Paper className={classes.mainPaper} variant="outlined">
+      <Paper className={classes.mainPaper} variant="outlined" ref={paperRef}>
         <div className={classes.filtros}>
           <TextField
             select
@@ -486,6 +510,28 @@ const Finance = () => {
           </TableBody>
         </Table>
       </Paper>
+
+      {/* Fora do Paper que rola, senão desceria com a tabela. */}
+      {count > 0 && (
+        <TablePagination
+          component="div"
+          count={count}
+          page={pageNumber - 1}
+          onChangePage={(e, novaPagina) => {
+            setPageNumber(novaPagina + 1);
+            if (paperRef.current) paperRef.current.scrollTop = 0;
+          }}
+          rowsPerPage={porPagina}
+          rowsPerPageOptions={OPCOES_POR_PAGINA}
+          onChangeRowsPerPage={(e) => setPorPagina(Number(e.target.value))}
+          labelRowsPerPage="Lançamentos por página:"
+          labelDisplayedRows={({ from, to, count: total }) =>
+            `${from}–${to} de ${total.toLocaleString("pt-BR")}`
+          }
+          backIconButtonProps={{ "aria-label": "Página anterior" }}
+          nextIconButtonProps={{ "aria-label": "Próxima página" }}
+        />
+      )}
     </MainContainer>
   );
 };

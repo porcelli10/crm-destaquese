@@ -189,12 +189,23 @@ export const buildFinancialWhere = ({
 };
 
 export const listEntries = async (
-  filtro: FiltroFinanceiro & { pageNumber?: string | number }
+  filtro: FiltroFinanceiro & {
+    pageNumber?: string | number;
+    pageSize?: string | number;
+  }
 ) => {
   const where = buildFinancialWhere(filtro);
 
-  const limit = 30;
-  const offset = limit * (Number(filtro.pageNumber || 1) - 1);
+  /*
+   * A tela escolhe 30/50/100 por página. Teto de 100 porque o número vem da
+   * query string: sem teto, `pageSize=999999` montaria o caixa inteiro num
+   * JSON só. Mesma régua da listagem do Estoque.
+   */
+  const pedido = Number(filtro.pageSize);
+  const limit =
+    Number.isFinite(pedido) && pedido >= 1 ? Math.min(Math.floor(pedido), 100) : 30;
+  const pagina = Math.max(1, Math.floor(Number(filtro.pageNumber) || 1));
+  const offset = limit * (pagina - 1);
 
   const { count, rows: entries } = await FinancialEntry.findAndCountAll({
     where,
@@ -222,7 +233,13 @@ export const listEntries = async (
     ]
   });
 
-  return { entries, count, hasMore: count > offset + entries.length };
+  // `pageSize` volta porque o que valeu pode não ser o que foi pedido.
+  return {
+    entries,
+    count,
+    pageSize: limit,
+    hasMore: count > offset + entries.length
+  };
 };
 
 /**

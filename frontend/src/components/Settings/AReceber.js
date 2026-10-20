@@ -9,6 +9,7 @@ import TableBody from "@material-ui/core/TableBody";
 import TableCell from "@material-ui/core/TableCell";
 import TableHead from "@material-ui/core/TableHead";
 import TableRow from "@material-ui/core/TableRow";
+import TablePagination from "@material-ui/core/TablePagination";
 import TextField from "@material-ui/core/TextField";
 import Tooltip from "@material-ui/core/Tooltip";
 import Typography from "@material-ui/core/Typography";
@@ -97,6 +98,14 @@ const AReceber = () => {
   const [situacao, setSituacao] = useState("aberto");
   const [busca, setBusca] = useState("");
   const [carregando, setCarregando] = useState(true);
+  const [pageNumber, setPageNumber] = useState(1);
+  const [porPagina, setPorPagina] = useState(30);
+  const [count, setCount] = useState(0);
+
+  // Filtro ou tamanho novos voltam para a página 1.
+  useEffect(() => {
+    setPageNumber(1);
+  }, [situacao, busca, porPagina]);
 
   const [cobrando, setCobrando] = useState(null);
   const [novaAberta, setNovaAberta] = useState(false);
@@ -111,15 +120,21 @@ const AReceber = () => {
           type: "receita",
           situation: situacao || undefined,
           searchParam: busca || undefined,
+          pageNumber,
+          pageSize: porPagina,
         },
       });
       setEntries(data.entries || []);
+      setCount(data.count || 0);
+      if (!(data.entries || []).length && data.count > 0 && pageNumber > 1) {
+        setPageNumber((p) => Math.max(1, p - 1));
+      }
     } catch (err) {
       toastError(err);
     } finally {
       setCarregando(false);
     }
-  }, [situacao, busca]);
+  }, [situacao, busca, pageNumber, porPagina]);
 
   useEffect(() => {
     const t = setTimeout(carregar, busca ? 500 : 0);
@@ -297,6 +312,24 @@ const AReceber = () => {
           )}
         </TableBody>
       </Table>
+
+      {count > 0 && (
+        <TablePagination
+          component="div"
+          count={count}
+          page={pageNumber - 1}
+          onChangePage={(e, novaPagina) => setPageNumber(novaPagina + 1)}
+          rowsPerPage={porPagina}
+          rowsPerPageOptions={[30, 50, 100]}
+          onChangeRowsPerPage={(e) => setPorPagina(Number(e.target.value))}
+          labelRowsPerPage="Por página:"
+          labelDisplayedRows={({ from, to, count: total }) =>
+            `${from}–${to} de ${total.toLocaleString("pt-BR")}`
+          }
+          backIconButtonProps={{ "aria-label": "Página anterior" }}
+          nextIconButtonProps={{ "aria-label": "Próxima página" }}
+        />
+      )}
 
       <NovaCobrancaModal
         open={novaAberta}

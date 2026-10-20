@@ -30,10 +30,11 @@ type Query = {
   dateFrom?: string;
   dateTo?: string;
   pageNumber?: string;
+  pageSize?: string;
 };
 
 const filtro = (req: Request) => {
-  const { type, situation, category, searchParam, dateFrom, dateTo, pageNumber } =
+  const { type, situation, category, searchParam, dateFrom, dateTo, pageNumber, pageSize } =
     req.query as Query;
   return {
     companyId: req.user.companyId,
@@ -43,7 +44,8 @@ const filtro = (req: Request) => {
     searchParam,
     dateFrom,
     dateTo,
-    pageNumber
+    pageNumber,
+    pageSize
   };
 };
 
