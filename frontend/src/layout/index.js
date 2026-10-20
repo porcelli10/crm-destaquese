@@ -31,7 +31,6 @@ import UserModal from "../components/UserModal";
 import { AuthContext } from "../context/Auth/AuthContext";
 import BackdropLoading from "../components/BackdropLoading";
 import { i18n } from "../translate/i18n";
-import toastError from "../errors/toastError";
 import AnnouncementsPopover from "../components/AnnouncementsPopover";
 
 import { SocketContext } from "../context/Socket/SocketContext";
@@ -333,19 +332,11 @@ const LoggedInLayout = ({ children, themeToggle }) => {
 
   useEffect(() => {
     const companyId = localStorage.getItem("companyId");
-    const userId = localStorage.getItem("userId");
 
     const socket = socketManager.getSocket(companyId);
 
-    socket.on(`company-${companyId}-auth`, (data) => {
-      if (data.user.id === +userId) {
-        toastError("Sua conta foi acessada em outro computador.");
-        setTimeout(() => {
-          localStorage.clear();
-          window.location.reload();
-        }, 1000);
-      }
-    });
+    // Login em outro dispositivo NÃO derruba esta sessão: o mesmo usuário
+    // pode ficar logado em vários aparelhos ao mesmo tempo.
 
     socket.emit("userStatus");
     const interval = setInterval(() => {

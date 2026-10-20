@@ -1,6 +1,5 @@
 import { Request, Response } from "express";
 import AppError from "../errors/AppError";
-import { getIO } from "../libs/socket";
 
 import AuthUserService from "../services/UserServices/AuthUserService";
 import { SendRefreshToken } from "../helpers/SendRefreshToken";
@@ -17,15 +16,10 @@ export const store = async (req: Request, res: Response): Promise<Response> => {
 
   SendRefreshToken(res, refreshToken);
 
-  const io = getIO();
-  io.to(`user-${serializedUser.id}`).emit(`company-${serializedUser.companyId}-auth`, {
-    action: "update",
-    user: {
-      id: serializedUser.id,
-      email: serializedUser.email,
-      companyId: serializedUser.companyId
-    }
-  });
+  // Não avisa as outras sessões do usuário: o painel deslogava toda aba que
+  // recebia este aviso, e o mesmo usuário precisa ficar logado em vários
+  // dispositivos (computador do balcão, notebook, celular). Cada dispositivo
+  // tem o próprio token e o próprio cookie de refresh.
 
   return res.status(200).json({
     token,
