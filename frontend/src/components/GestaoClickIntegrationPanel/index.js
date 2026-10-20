@@ -8,6 +8,7 @@ import Box from "@material-ui/core/Box";
 import Typography from "@material-ui/core/Typography";
 import Switch from "@material-ui/core/Switch";
 import FormControlLabel from "@material-ui/core/FormControlLabel";
+import MenuItem from "@material-ui/core/MenuItem";
 import { makeStyles } from "@material-ui/core/styles";
 
 import api from "../../services/api";
@@ -53,6 +54,9 @@ const VAZIO = {
   accessToken: "",
   active: true,
   cadastrarLeads: false,
+  abrirOs: false,
+  osSituacaoInicialId: "",
+  osVendedorId: "",
 };
 
 /**
@@ -72,6 +76,21 @@ const GestaoClickIntegrationPanel = ({ onMudou }) => {
   const [resultado, setResultado] = useState(null);
   const [salvando, setSalvando] = useState(false);
   const [testando, setTestando] = useState(false);
+  // Situações de O.S. e funcionários da loja, lidos do GestãoClick para os
+  // seletores. Só quando o recurso está ligado: é uma ida à API dele.
+  const [opcoes, setOpcoes] = useState(null);
+
+  useEffect(() => {
+    if (!dados.abrirOs || !temSecret || opcoes) return;
+    (async () => {
+      try {
+        const { data } = await api.get("/gestaoclick-integration/opcoes");
+        setOpcoes(data);
+      } catch (err) {
+        toastError(err);
+      }
+    })();
+  }, [dados.abrirOs, temSecret, opcoes]);
 
   const aplicar = (i) => {
     if (i) {
@@ -80,6 +99,9 @@ const GestaoClickIntegrationPanel = ({ onMudou }) => {
         accessToken: i.accessToken || "",
         active: i.active !== false,
         cadastrarLeads: Boolean(i.cadastrarLeads),
+        abrirOs: Boolean(i.abrirOs),
+        osSituacaoInicialId: i.osSituacaoInicialId || "",
+        osVendedorId: i.osVendedorId || "",
       });
       setTemSecret(Boolean(i.hasSecret));
       setDiagnostico({ erro: i.lastError, em: i.lastCheckedAt });
@@ -249,6 +271,67 @@ const GestaoClickIntegrationPanel = ({ onMudou }) => {
             que chega sem nome é cadastrado quando o agente descobre o nome.
           </Typography>
         </Grid>
+        <Grid item xs={12}>
+          <FormControlLabel
+            control={
+              <Switch
+                color="primary"
+                checked={dados.abrirOs}
+                onChange={mudar("abrirOs")}
+                disabled={!temSecret}
+              />
+            }
+            label="Deixar o agente cadastrar o cliente e abrir a O.S. no GestãoClick"
+          />
+          <Typography className={classes.legenda} component="div" style={{ marginBottom: 8 }}>
+            O agente abre a O.S. com o aparelho e o defeito que o cliente
+            contou, no cadastro do telefone da conversa (se ainda não houver
+            cadastro, ele cria com o nome que o cliente disse). Uma O.S. por
+            telefone a cada 2 horas: se a conversa se repetir, ele informa a
+            mesma. No painel do agente, ligue também a opção de abrir O.S.
+          </Typography>
+        </Grid>
+        {dados.abrirOs && (
+          <>
+            <Grid item xs={12} sm={6}>
+              <TextField
+                select
+                fullWidth
+                variant="outlined"
+                size="small"
+                label="Situação em que a O.S. nasce"
+                value={dados.osSituacaoInicialId}
+                onChange={mudar("osSituacaoInicialId")}
+                helperText={opcoes ? "" : "Carregando do GestãoClick…"}
+              >
+                {(opcoes?.situacoes || []).map((o) => (
+                  <MenuItem key={o.id} value={o.id}>
+                    {/* A loja pode ter várias com o mesmo nome; o id desempata. */}
+                    {o.nome} ({o.id})
+                  </MenuItem>
+                ))}
+              </TextField>
+            </Grid>
+            <Grid item xs={12} sm={6}>
+              <TextField
+                select
+                fullWidth
+                variant="outlined"
+                size="small"
+                label="Vendedor da O.S. (opcional)"
+                value={dados.osVendedorId}
+                onChange={mudar("osVendedorId")}
+              >
+                <MenuItem value="">Nenhum</MenuItem>
+                {(opcoes?.funcionarios || []).map((o) => (
+                  <MenuItem key={o.id} value={o.id}>
+                    {o.nome}
+                  </MenuItem>
+                ))}
+              </TextField>
+            </Grid>
+          </>
+        )}
       </Grid>
 
       <Box className={classes.acoes}>

@@ -6,6 +6,10 @@ import ConsultarOsDoCrmService from "../services/ServiceOrderServices/ConsultarO
 import BuscarOsService from "../services/MaposServices/BuscarOsService";
 import ConsultarOsGestaoClickService from "../services/GestaoClickServices/ConsultarOsGestaoClickService";
 import {
+  abrirOsNoGestaoClick,
+  garantirClienteNoGestaoClick
+} from "../services/GestaoClickServices/AbrirOsGestaoClickService";
+import {
   CHAVE_DA_FONTE,
   ehFonteValida,
   fonteDaConsultaDeOs
@@ -115,6 +119,56 @@ export const consultarViaApi = async (
     motivo: r.motivo,
     mensagem: mensagemDe(r.motivo || "", fonte)
   });
+};
+
+/**
+ * POST /api/os — o agente ABRE a O.S. no GestãoClick (2026-10-20).
+ *
+ * Corpo: `{ telefone, nome?, equipamento?, marca?, modelo?, defeito,
+ * condicoes?, acessorios?, observacoes? }`. O telefone é o da CONVERSA (o
+ * agente o tira do contexto do turno, não do modelo). Responde sempre 200 com
+ * `{ ok, ... }` — a frase de recusa vai pronta para o agente repetir.
+ */
+export const abrirViaApi = async (req: Request, res: Response): Promise<Response> => {
+  const { whatsappId } = req.params as unknown as { whatsappId: number };
+  const conexao = await Whatsapp.findByPk(whatsappId);
+  const b = req.body || {};
+  if (!b.telefone) {
+    return res.status(400).json({ ok: false, motivo: "telefone_obrigatorio", mensagem: "Informe o telefone da conversa." });
+  }
+  return res.json(
+    await abrirOsNoGestaoClick({
+      companyId: conexao.companyId,
+      telefone: String(b.telefone),
+      nome: b.nome,
+      equipamento: b.equipamento,
+      marca: b.marca,
+      modelo: b.modelo,
+      defeito: b.defeito,
+      condicoes: b.condicoes,
+      acessorios: b.acessorios,
+      observacoes: b.observacoes
+    })
+  );
+};
+
+/** POST /api/os/cliente — o agente cadastra o cliente no GestãoClick. */
+export const cadastrarClienteViaApi = async (req: Request, res: Response): Promise<Response> => {
+  const { whatsappId } = req.params as unknown as { whatsappId: number };
+  const conexao = await Whatsapp.findByPk(whatsappId);
+  const b = req.body || {};
+  if (!b.telefone) {
+    return res.status(400).json({ ok: false, motivo: "telefone_obrigatorio", mensagem: "Informe o telefone da conversa." });
+  }
+  return res.json(
+    await garantirClienteNoGestaoClick({
+      companyId: conexao.companyId,
+      telefone: String(b.telefone),
+      nome: b.nome,
+      email: b.email,
+      cpf: b.cpf
+    })
+  );
 };
 
 const exigirAdmin = (req: Request): void => {

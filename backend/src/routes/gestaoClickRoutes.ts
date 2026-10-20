@@ -13,6 +13,7 @@ const gestaoClickRoutes = express.Router();
 gestaoClickRoutes.get("/gestaoclick-integration", isAuth, GestaoClickController.index);
 gestaoClickRoutes.put("/gestaoclick-integration", isAuth, GestaoClickController.update);
 gestaoClickRoutes.delete("/gestaoclick-integration", isAuth, GestaoClickController.remove);
+gestaoClickRoutes.get("/gestaoclick-integration/opcoes", isAuth, GestaoClickController.opcoes);
 gestaoClickRoutes.post("/gestaoclick-integration/test", isAuth, GestaoClickController.test);
 
 export default gestaoClickRoutes;

@@ -25,8 +25,16 @@ export const update = async (
   res: Response
 ): Promise<Response> => {
   exigirAdmin(req);
-  const { baseUrl, accessToken, secretToken, active, cadastrarLeads } =
-    req.body || {};
+  const {
+    baseUrl,
+    accessToken,
+    secretToken,
+    active,
+    cadastrarLeads,
+    abrirOs,
+    osSituacaoInicialId,
+    osVendedorId
+  } = req.body || {};
   return res.json(
     await GestaoClickIntegrationService.salvar({
       companyId: req.user.companyId,
@@ -34,7 +42,10 @@ export const update = async (
       accessToken,
       secretToken,
       active,
-      cadastrarLeads
+      cadastrarLeads,
+      abrirOs,
+      osSituacaoInicialId,
+      osVendedorId
     })
   );
 };
@@ -55,4 +66,10 @@ export const test = async (req: Request, res: Response): Promise<Response> => {
   return res.json(
     await GestaoClickIntegrationService.testar(req.user.companyId)
   );
+};
+
+/** GET /gestaoclick-integration/opcoes — situações de O.S. e funcionários. */
+export const opcoes = async (req: Request, res: Response): Promise<Response> => {
+  exigirAdmin(req);
+  return res.json(await GestaoClickIntegrationService.opcoesDaOs(req.user.companyId));
 };

@@ -37,7 +37,7 @@ export const chamarGestaoClick = async (
   }
 
   try {
-    const { data } = await axios.request({
+    const { data: bruto } = await axios.request({
       method: metodo,
       url: `${normalizarBaseUrl(integracao.baseUrl)}/${caminho.replace(/^\/+/, "")}`,
       params,
@@ -49,6 +49,8 @@ export const chamarGestaoClick = async (
         "Content-Type": "application/json"
       }
     });
+
+    const data = jsonDaResposta(bruto);
 
     if (data && typeof data === "object" && String(data.status).toLowerCase() === "error") {
       throw new Error(motivoDoErro(data));
@@ -68,9 +70,28 @@ export const chamarGestaoClick = async (
       if (st === 401 || st === 403) {
         throw new Error("O GestãoClick recusou os tokens (access-token / secret-access-token).");
       }
-      throw new Error(`GestãoClick respondeu ${st}: ${motivoDoErro(err.response.data)}`);
+      throw new Error(`GestãoClick respondeu ${st}: ${motivoDoErro(jsonDaResposta(err.response.data))}`);
     }
     throw err;
+  }
+};
+
+/**
+ * O GestãoClick (CakePHP) imprime avisos PHP em HTML ANTES do JSON quando o
+ * pedido tem campo faltando — medido em 2026-10-20 num POST de O.S. sem
+ * `cliente_id`: um `<pre class="cake-error">` inteiro e, no fim, o
+ * `{"code":400,"status":"error","message":"É necessário informar o cliente_id"}`.
+ * Sem isto a resposta era lida como "não é a API" e o motivo real se perdia.
+ */
+export const jsonDaResposta = (bruto: any): any => {
+  if (typeof bruto !== "string") return bruto;
+  const inicio = bruto.lastIndexOf('{"code"');
+  const alvo = inicio >= 0 ? bruto.slice(inicio) : bruto.trim();
+  if (!alvo.startsWith("{")) return bruto;
+  try {
+    return JSON.parse(alvo);
+  } catch {
+    return bruto;
   }
 };
 

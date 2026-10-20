@@ -48,6 +48,19 @@ class GestaoClickIntegration extends Model<GestaoClickIntegration> {
   @Column
   cadastrarLeads: boolean;
 
+  /** o agente pode abrir O.S. (e cadastrar o cliente) no GestãoClick */
+  @Default(false)
+  @Column
+  abrirOs: boolean;
+
+  /** a situação em que a O.S. aberta pelo agente nasce (id do GestãoClick) */
+  @Column
+  osSituacaoInicialId: string;
+
+  /** o funcionário que aparece como vendedor na O.S. aberta pelo agente */
+  @Column
+  osVendedorId: string;
+
   @Column
   lastError: string;
 

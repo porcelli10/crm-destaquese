@@ -14,6 +14,9 @@ export interface GestaoClickParaTela {
   hasSecret: boolean;
   active: boolean;
   cadastrarLeads: boolean;
+  abrirOs: boolean;
+  osSituacaoInicialId: string | null;
+  osVendedorId: string | null;
   lastError: string | null;
   lastCheckedAt: Date | null;
 }
@@ -33,6 +36,9 @@ const paraTela = (
         hasSecret: Boolean(r.secretToken),
         active: r.active,
         cadastrarLeads: r.cadastrarLeads,
+        abrirOs: r.abrirOs,
+        osSituacaoInicialId: r.osSituacaoInicialId || null,
+        osVendedorId: r.osVendedorId || null,
         lastError: r.lastError || null,
         lastCheckedAt: r.lastCheckedAt || null
       }
@@ -49,7 +55,10 @@ export const salvar = async ({
   accessToken,
   secretToken,
   active,
-  cadastrarLeads
+  cadastrarLeads,
+  abrirOs,
+  osSituacaoInicialId,
+  osVendedorId
 }: {
   companyId: number;
   baseUrl?: string;
@@ -57,6 +66,9 @@ export const salvar = async ({
   secretToken?: string;
   active?: boolean;
   cadastrarLeads?: boolean;
+  abrirOs?: boolean;
+  osSituacaoInicialId?: string | null;
+  osVendedorId?: string | null;
 }): Promise<GestaoClickParaTela> => {
   const existente = await GestaoClickIntegration.findOne({
     where: { companyId }
@@ -89,16 +101,59 @@ export const salvar = async ({
       cadastrarLeads === undefined
         ? existente?.cadastrarLeads ?? false
         : Boolean(cadastrarLeads),
+    abrirOs: abrirOs === undefined ? existente?.abrirOs ?? false : Boolean(abrirOs),
+    // Ausente não mexe; vazio/nulo limpa. Só dígitos: é um id do GestãoClick.
+    ...(osSituacaoInicialId !== undefined
+      ? { osSituacaoInicialId: idDoGestaoClick(osSituacaoInicialId) }
+      : {}),
+    ...(osVendedorId !== undefined ? { osVendedorId: idDoGestaoClick(osVendedorId) } : {}),
     ...(segredo
       ? { secretToken: cifrar(segredo), lastError: null, lastCheckedAt: null }
       : {})
   };
+
+  // Ligar sem situação inicial não liga: o agente diria ao cliente que abriu a
+  // O.S. e a criação falharia em toda conversa.
+  const situacaoFinal =
+    campos.osSituacaoInicialId !== undefined
+      ? campos.osSituacaoInicialId
+      : existente?.osSituacaoInicialId || null;
+  if (campos.abrirOs && !situacaoFinal) {
+    throw new AppError(
+      "Escolha a situação em que a O.S. aberta pelo agente vai nascer.",
+      400
+    );
+  }
 
   if (existente) await existente.update(campos);
   else await GestaoClickIntegration.create({ companyId, ...campos });
 
   logger.info(`[gestaoclick] empresa ${companyId} salvou a integração`);
   return (await mostrar(companyId)) as GestaoClickParaTela;
+};
+
+const idDoGestaoClick = (v: any): string | null => {
+  const limpo = String(v ?? "").trim();
+  return /^\d{1,20}$/.test(limpo) ? limpo : null;
+};
+
+/**
+ * As situações de O.S. e os funcionários da loja, para os seletores da tela.
+ * Só leitura.
+ */
+export const opcoesDaOs = async (
+  companyId: number
+): Promise<{ situacoes: { id: string; nome: string }[]; funcionarios: { id: string; nome: string }[] }> => {
+  const integracao = await GestaoClickIntegration.findOne({ where: { companyId } });
+  if (!integracao) throw new AppError("Nenhuma conta do GestãoClick conectada.", 400);
+
+  const s = await chamarGestaoClick(integracao, "get", "situacoes_ordens_servicos");
+  const f = await chamarGestaoClick(integracao, "get", "funcionarios", { params: { limite: 100 } });
+  const lista = (r: any) =>
+    (Array.isArray(r?.data) ? r.data : [])
+      .filter((x: any) => x?.id && x?.nome)
+      .map((x: any) => ({ id: String(x.id), nome: String(x.nome) }));
+  return { situacoes: lista(s), funcionarios: lista(f) };
 };
 
 export const remover = async (companyId: number): Promise<void> => {

@@ -12,6 +12,10 @@ const osApiRoutes = express.Router();
  * que continua existindo e intocada para quem já a chama.
  */
 osApiRoutes.get("/api/os", tokenAuth, OsApiController.consultarViaApi);
+// O agente cadastra o cliente e abre a O.S. no GestãoClick (2026-10-20). Só
+// valem com "Abrir O.S. pelo agente" ligado na integração.
+osApiRoutes.post("/api/os/cliente", tokenAuth, OsApiController.cadastrarClienteViaApi);
+osApiRoutes.post("/api/os", tokenAuth, OsApiController.abrirViaApi);
 
 /* A escolha da fonte, no painel. Só admin. */
 osApiRoutes.get("/os-consulta/fonte", isAuth, OsApiController.fonte);
