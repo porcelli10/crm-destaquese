@@ -1654,6 +1654,41 @@ Webhooks → WhatsApp Business Account. **Acrescentando** — um
 
 ---
 
+### O histórico importado NÃO abre a janela de 24h (2026-10-20)
+
+`helpers/janelaDeConversa.entradaQueAbreJanela(ultimaEntrada,
+conexaoCriadaEm)`: mensagem recebida **antes** de `Whatsapps.createdAt` não
+conta como última entrada do cliente.
+
+O histórico da Coexistência é gravado com a data ORIGINAL e `fromMe: false`.
+Para a Meta, porém, a janela só abre com mensagem recebida pela Cloud API, e o
+que o cliente mandou pelo app antes do onboarding não conta. Sem o corte, nas
+**primeiras 24h de toda conexão nova** a tela dizia "janela aberta" e a Meta
+recusava o texto com 131047.
+
+Caso que revelou: **Rei do Celular (empresa 87)**, conexão 130 criada em
+19/10 19:33 UTC com 68.284 mensagens importadas. Dez recusas em três
+atendimentos (Mi Cell, Sucell, Carol) cuja última mensagem foi pelo app 5 a 18
+horas antes. A prova: a Carol escreveu às 12:05 e o envio seguinte saiu e foi
+lido.
+
+- **Vale para quem pega o MAX das recebidas**: se há entrada depois da
+  conexão, ela é o MAX e passa; se o MAX é anterior, nenhuma passa. Por isso o
+  corte é feito em JS depois da consulta, sem mudar o SQL do lote.
+- Aplicado em todos os pontos que calculam a base: `ultimaEntradaDoTicket`
+  (cobrança, prévia, envio da O.S.), `DispararPassoDoFunilService`,
+  `ShowTicketFromUUIDService`, `ListTicketsService`, `PainelAoVivoService` (os
+  includes de `Whatsapp` ganharam `createdAt`) e o SQL de
+  `filtroDeJanela`. O frontend não mudou: ele só lê o `lastInboundAt` do
+  servidor e as mensagens novas pelo socket, que são ao vivo.
+- **É conservador numa RECONEXÃO**: conexão recriada nasce com outro
+  `createdAt`, e nas primeiras 24h a janela pode aparecer fechada mesmo que a
+  Meta ainda aceitasse texto. O custo é um template a mais, nunca uma
+  mensagem recusada.
+- Sem data da conexão (ticket órfão), a entrada vale como veio.
+
+5 testes em `helpers/__tests__/entradaQueAbreJanela.spec.ts`.
+
 ## Importar conversa de OUTRO CRM, por CSV (2026-08-18)
 
 ```bash
