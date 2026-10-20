@@ -2151,6 +2151,28 @@ senão uma importação antiga mexeria no número do mês.
 
 ---
 
+### A origem no tempo: por dia, queda e quem voltou (2026-10-20)
+
+`services/ReportService/origemNoTempo.ts`. O total do período escondia a
+parada: na IBTECH, "89 vieram da Meta" de 01 a 20/10 com 95 dos 100 leads
+entrando até o dia 6 (os anúncios de WhatsApp pararam em 07/10).
+
+- **Gráfico "Leads por origem, por dia"** (`charts.dailyOrigin`): Meta, Google,
+  outras e sem origem, sobre `filtered` + a CTE `origem` (a régua do cartão).
+- **Aviso de queda no topo** (`summary.lastLeadByPlatform`, `dropped`): a última
+  semana trouxe menos de 1/4 da média semanal das 4 anteriores, com média ≥ 10.
+  É da EMPRESA inteira, não do período. "Dias sem lead" não serve: a Meta da
+  IBTECH tinha lead de hoje e 4 na semana contra 34 de média. Conta pela data
+  de ABERTURA do ticket e pela `PLATAFORMA_SQL` — por `TicketOrigins.createdAt`
+  entravam as gravações em lote de regra (1.959 numa semana) e as frases de
+  abertura dos anúncios da Meta, que também estão cadastradas como regra.
+- **Clientes antigos que voltaram por anúncio** (`summary.returningByPlatform`,
+  na dica de "Vieram de campanha"): ticket aberto ANTES do período com
+  referral/origem gravado DENTRO dele. O número do cartão corta por abertura e
+  os deixa de fora (11 da Meta na IBTECH em 01–20/10).
+
+O relatório da IBTECH de 20 dias leva ~11 s, igual antes desta mudança.
+
 ### Origem do lead × motivo do fechamento (2026-08-28)
 
 Cartão **Fecharam, vindos de campanha**, gráfico **Motivo do fechamento, por
