@@ -211,6 +211,10 @@ const GestaoClickIntegrationPanel = ({ onMudou }) => {
             label="access-token"
             value={dados.accessToken}
             onChange={mudar("accessToken")}
+            // Sem isto o navegador trata o par como usuário/senha e preenche
+            // sozinho com o login do CRM (20/10: o secret da Rei do Celular
+            // virou uma senha de 7 caracteres ao salvar outra opção).
+            inputProps={{ autoComplete: "off", "data-lpignore": "true" }}
           />
         </Grid>
         <Grid item xs={12} sm={6}>
@@ -226,6 +230,7 @@ const GestaoClickIntegrationPanel = ({ onMudou }) => {
             }
             placeholder={temSecret ? "••••••••" : ""}
             value={secret}
+            inputProps={{ autoComplete: "new-password", "data-lpignore": "true" }}
             onChange={(e) => {
               setSecret(e.target.value);
               setResultado(null);

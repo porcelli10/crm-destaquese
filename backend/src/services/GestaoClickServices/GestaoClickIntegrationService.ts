@@ -93,6 +93,25 @@ export const salvar = async ({
     );
   }
 
+  // Secret NOVO só entra depois que o GestãoClick aceita o par (20/10/2026): o
+  // navegador preencheu o campo com a senha do login do CRM (7 caracteres), o
+  // salvar aceitou, e a consulta de O.S. e o cadastro de leads pararam calados.
+  if (segredo) {
+    try {
+      await chamarGestaoClick(
+        { baseUrl: endereco, accessToken: token, secretToken: cifrar(segredo) } as any,
+        "get",
+        "clientes",
+        { params: { limite: 1 } }
+      );
+    } catch (err: any) {
+      throw new AppError(
+        `O GestãoClick não aceitou estes tokens, e nada foi salvo: ${err?.message || "erro"}`,
+        400
+      );
+    }
+  }
+
   const campos: any = {
     baseUrl: endereco,
     accessToken: token,
