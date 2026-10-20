@@ -10,7 +10,10 @@ import ShowUserService from "../UserServices/ShowUserService";
 import Tag from "../../models/Tag";
 import TicketTag from "../../models/TicketTag";
 import Whatsapp from "../../models/Whatsapp";
-import { canalTemJanela } from "../../helpers/janelaDeConversa";
+import {
+  canalTemJanela,
+  entradaQueAbreJanela
+} from "../../helpers/janelaDeConversa";
 import { condicaoDeJanela } from "../../helpers/filtroDeJanela";
 import { recorteDoAtendente } from "../../helpers/recorteDoAtendente";
 import IdsDaBuscaDeAtendimentos from "./IdsDaBuscaDeAtendimentos";
@@ -120,7 +123,7 @@ const ListTicketsService = async ({
       // oficial: nos outros não há janela, e um indicador ali afirmaria um
       // bloqueio que não existe. Campo curto, num `belongsTo` — não passa
       // perto da armadilha de paginação do `belongsToMany` das etiquetas.
-      attributes: ["id", "name", "channel"]
+      attributes: ["id", "name", "channel", "createdAt"]
     },
   ];
 
@@ -538,7 +541,13 @@ const ListTicketsService = async ({
     // coluna do model, é um campo de RESPOSTA calculado — como o `jaExistia`
     // do botão Novo e o resumo do anúncio no card do Kanban.
     tickets.forEach(t =>
-      (t as any).setDataValue("lastInboundAt", ultimaPorTicket.get(t.id) || null)
+      (t as any).setDataValue(
+        "lastInboundAt",
+        entradaQueAbreJanela(
+          ultimaPorTicket.get(t.id) || null,
+          (t as any).whatsapp?.createdAt
+        )
+      )
     );
   }
 

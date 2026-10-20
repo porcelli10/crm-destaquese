@@ -15,7 +15,11 @@ import SendEmailService from "../EmailServices/SendEmailService";
 import EnviarTemplatePeloCanal from "../TemplateServices/EnviarTemplatePeloCanal";
 import { AUTOR_SISTEMA } from "../../helpers/autorDaMensagem";
 import { caminhoNaPastaPublica } from "../../helpers/apagarUploadNaoEnviado";
-import { canalTemJanela, janelaAberta } from "../../helpers/janelaDeConversa";
+import {
+  canalTemJanela,
+  entradaQueAbreJanela,
+  janelaAberta
+} from "../../helpers/janelaDeConversa";
 import { ehTelefoneBrasileiro } from "../../helpers/numeroBrasileiro";
 import formatBody from "../../helpers/Mustache";
 import {
@@ -207,7 +211,14 @@ const DispararPassoDoFunilService = async (
         attributes: ["createdAt"]
       });
 
-      if (!janelaAberta(ultimaEntrada?.createdAt)) {
+      if (
+        !janelaAberta(
+          entradaQueAbreJanela(
+            ultimaEntrada?.createdAt,
+            (ticket as any).whatsapp?.createdAt
+          )
+        )
+      ) {
         await pararExecucao(
           execucao,
           MOTIVO_DE_PARADA.janelaFechada,

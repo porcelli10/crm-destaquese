@@ -1,4 +1,7 @@
 import Message from "../../models/Message";
+import Ticket from "../../models/Ticket";
+import Whatsapp from "../../models/Whatsapp";
+import { entradaQueAbreJanela } from "../../helpers/janelaDeConversa";
 
 /**
  * Quando o cliente escreveu por ultimo NESTE atendimento.
@@ -30,7 +33,21 @@ export const ultimaEntradaDoTicket = async (
     attributes: ["createdAt"]
   });
 
-  return ultima?.createdAt || null;
+  if (!ultima) return null;
+
+  // Recebida antes de a conexão existir é histórico importado do app do
+  // celular, e não abre a janela na Meta — ver `entradaQueAbreJanela`.
+  const ticket = await Ticket.findOne({
+    where: { id: ticketId, companyId },
+    attributes: ["id"],
+    include: [{ model: Whatsapp, as: "whatsapp", attributes: ["createdAt"] }]
+  });
+
+  const base = entradaQueAbreJanela(
+    ultima.createdAt,
+    (ticket as any)?.whatsapp?.createdAt
+  );
+  return base ? new Date(base) : null;
 };
 
 export default ultimaEntradaDoTicket;

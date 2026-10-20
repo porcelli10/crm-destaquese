@@ -58,3 +58,32 @@ export const janelaAberta = (
 
   return base + JANELA_MS > agora;
 };
+
+/**
+ * A última entrada que CONTA para a janela: a recebida depois que a conexão
+ * existe.
+ *
+ * Ao conectar um número em Coexistência, o CRM importa até 180 dias de conversa
+ * do app do celular, com a data original. Para a Meta, a janela só abre com
+ * mensagem recebida pela Cloud API — o que o cliente mandou pelo app antes do
+ * onboarding não conta. Sem este corte, nas primeiras 24h de toda conexão nova a
+ * tela dizia "janela aberta" e a Meta recusava o texto (Rei do Celular,
+ * 20/10/2026: 10 recusas em 3 atendimentos).
+ *
+ * Vale para quem pega o MAX das recebidas: se houver uma entrada depois da
+ * conexão, ela é o MAX e passa; se o MAX é anterior, nenhuma passa. Sem a data
+ * da conexão, devolve a entrada como veio.
+ */
+export const entradaQueAbreJanela = (
+  ultimaEntrada?: Date | string | null,
+  conexaoCriadaEm?: Date | string | null
+): Date | string | null => {
+  if (!ultimaEntrada) return null;
+  if (!conexaoCriadaEm) return ultimaEntrada;
+
+  const entrada = new Date(ultimaEntrada).getTime();
+  const conexao = new Date(conexaoCriadaEm).getTime();
+  if (!Number.isFinite(conexao)) return ultimaEntrada;
+
+  return entrada < conexao ? null : ultimaEntrada;
+};

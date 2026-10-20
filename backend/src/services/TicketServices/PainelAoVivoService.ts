@@ -6,7 +6,10 @@ import Message from "../../models/Message";
 import Tag from "../../models/Tag";
 import User from "../../models/User";
 import Whatsapp from "../../models/Whatsapp";
-import { canalTemJanela } from "../../helpers/janelaDeConversa";
+import {
+  canalTemJanela,
+  entradaQueAbreJanela
+} from "../../helpers/janelaDeConversa";
 import { resumoDeContatoNoCorpo } from "../../helpers/previaDeContatoCompartilhado";
 
 /*
@@ -152,7 +155,7 @@ const PainelAoVivoService = async ({
         as: "whatsapp",
         // `channel` decide se o card mostra a contagem da janela de 24h.
         // Campos sensíveis (token, session) continuam fora.
-        attributes: ["id", "name", "channel"]
+        attributes: ["id", "name", "channel", "createdAt"]
       },
       {
         model: Tag,
@@ -228,7 +231,10 @@ const PainelAoVivoService = async ({
       lastMessage: previaDaMensagem(ticket.lastMessage),
       updatedAt: ticket.updatedAt,
       createdAt: ticket.createdAt,
-      lastInboundAt: ultimaEntradaPorTicket.get(ticket.id) || null,
+      lastInboundAt: entradaQueAbreJanela(
+        ultimaEntradaPorTicket.get(ticket.id) || null,
+        (ticket as any).whatsapp?.createdAt
+      ) as Date | null,
       contact: (ticket as any).contact
         ? {
             id: (ticket as any).contact.id,

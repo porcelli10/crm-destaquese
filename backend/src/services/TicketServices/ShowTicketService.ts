@@ -36,7 +36,7 @@ const ShowTicketService = async (
         // NÃO incluir campos sensíveis (officialAccessToken etc.): os serviços
         // oficiais recarregam a conexão completa por id. "channel" basta para
         // o roteamento de envio (Baileys vs Meta Cloud API).
-        attributes: ["id", "name", "channel", "integrationId"]
+        attributes: ["id", "name", "channel", "integrationId", "createdAt"]
       },
       {
         model: Tag,

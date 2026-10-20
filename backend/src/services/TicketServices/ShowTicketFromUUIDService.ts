@@ -1,3 +1,4 @@
+import { entradaQueAbreJanela } from "../../helpers/janelaDeConversa";
 import Ticket from "../../models/Ticket";
 import AppError from "../../errors/AppError";
 import Contact from "../../models/Contact";
@@ -61,7 +62,7 @@ const ShowTicketUUIDService = async (
         as: "whatsapp",
         // "channel" é usado no front para exibir o contador da janela de 24h
         // (só no canal official). Campos sensíveis (token) continuam fora.
-        attributes: ["name", "channel"]
+        attributes: ["name", "channel", "createdAt"]
       },
       {
         model: Tag,
@@ -86,7 +87,10 @@ const ShowTicketUUIDService = async (
   });
   (ticket as any).setDataValue(
     "lastInboundAt",
-    lastInbound ? lastInbound.createdAt : null
+    entradaQueAbreJanela(
+      lastInbound ? lastInbound.createdAt : null,
+      (ticket as any).whatsapp?.createdAt
+    )
   );
 
   return ticket;

@@ -87,7 +87,7 @@ describe("o recorte da consulta", () => {
 
     const { include } = mock(Ticket.findAll).mock.calls[0][0];
     const conexao = include.find((i: any) => i.as === "whatsapp");
-    expect(conexao.attributes).toEqual(["id", "name", "channel"]);
+    expect(conexao.attributes).toEqual(["id", "name", "channel", "createdAt"]);
   });
 });
 

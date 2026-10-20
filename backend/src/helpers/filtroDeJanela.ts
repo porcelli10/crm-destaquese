@@ -50,7 +50,7 @@ export const condicaoDeJanela = (
   const janela = Math.round(JANELA_MS / 1000);
   const limiteDoAlerta = Math.round((JANELA_MS - ALERTA_MS) / 1000);
 
-  const ultima = `(SELECT MAX(m."createdAt") FROM "Messages" m WHERE m."companyId" = ${empresa} AND m."ticketId" = "Ticket"."id" AND m."fromMe" = false)`;
+  const ultima = `(SELECT MAX(m."createdAt") FROM "Messages" m WHERE m."companyId" = ${empresa} AND m."ticketId" = "Ticket"."id" AND m."fromMe" = false AND m."createdAt" >= (SELECT w2."createdAt" FROM "Whatsapps" w2 WHERE w2."id" = "Ticket"."whatsappId"))`;
   const canal = `"Ticket"."whatsappId" IN (SELECT w."id" FROM "Whatsapps" w WHERE w."companyId" = ${empresa} AND w."channel" = '${CANAL_COM_JANELA}')`;
 
   const estado = {
