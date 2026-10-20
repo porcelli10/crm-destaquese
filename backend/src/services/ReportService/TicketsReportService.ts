@@ -1,6 +1,14 @@
 import { Op, literal, QueryTypes } from "sequelize";
 
 import sequelize from "../../database";
+import {
+  origemPorDiaSelect,
+  voltaramSelect,
+  ultimoLeadSelect,
+  resumirOrigemPorDia,
+  resumirVoltaram,
+  resumirUltimoLead
+} from "./origemNoTempo";
 import { PLATAFORMAS_DE_ORIGEM } from "../../helpers/plataformasDeOrigem";
 import { ORIGENS_DO_LEAD } from "../../helpers/origemDoLeadManual";
 
@@ -683,6 +691,11 @@ ${messageTimesSelect()},
         WHERE ${TEM_ORIGEM_SQL("f", "r", "o")}
         GROUP BY 1, 2, 3
       ) a) AS "byOrigin",
+      -- A origem no TEMPO (20/10/2026): por dia, quem voltou por anúncio e o
+      -- último lead de cada origem. Ver origemNoTempo.ts.
+      ${origemPorDiaSelect()},
+      ${voltaramSelect(whereSemData, isDate(params.dateFrom) ? params.dateFrom : undefined, isDate(params.dateTo) ? params.dateTo : undefined)},
+      ${ultimoLeadSelect(Number(params.companyId))},
       -- O CRUZAMENTO: origem do lead x desfecho do atendimento. É ele que
       -- responde "em qual anúncio vale a pena pôr mais dinheiro" — volume
       -- sozinho não responde, e o motivo sozinho não sabe de onde veio.
@@ -728,6 +741,10 @@ ${fechamentoSelect(Number(params.companyId))};
         platform: p.plataforma,
         total: toNumber(p.total)
       })),
+      // Clientes antigos que voltaram pela origem no período (não entram no
+      // total acima, que corta por abertura) e o último lead de cada origem.
+      returningByPlatform: resumirVoltaram(row?.returningByPlatform),
+      lastLeadByPlatform: resumirUltimoLead(row?.lastLeadByPlatform),
       closedWithReason: toNumber(row?.closedWithReason),
       // Vendas, valor, ticket médio e taxa de conversão — sobre os mesmos
       // atendimentos do período que o resto do resumo conta.
@@ -834,6 +851,7 @@ ${fechamentoSelect(Number(params.companyId))};
       ...parseMessageTimes(row)
     },
     charts: {
+      dailyOrigin: resumirOrigemPorDia(row?.dailyOrigin),
       daily: (row?.daily || []).map((d: any) => ({
         date: d.dia,
         ai: toNumber(d.ia),

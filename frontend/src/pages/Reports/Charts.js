@@ -207,6 +207,11 @@ const Charts = ({ charts, summary, onFiltrarCampanha }) => {
   })();
 
   const daily = charts?.daily || [];
+  const dailyOrigin = charts?.dailyOrigin || [];
+  // Google em tinta e "sem origem" num tom quase do fundo: o que importa ler
+  // é a origem, e o volume sem origem só dá a escala do dia.
+  const corGoogle = dark ? theme.palette.tinta : "#3A3A42";
+  const corSemOrigem = dark ? theme.palette.bordaForte : "#DDD8CE";
   const dailyResponse = (charts?.dailyResponse || []).filter(
     (item) => item.median !== null && item.median !== undefined
   );
@@ -771,6 +776,40 @@ const Charts = ({ charts, summary, onFiltrarCampanha }) => {
                 fill={acento}
                 radius={[0, 4, 4, 0]}
               />
+            </BarChart>
+          </ResponsiveContainer>
+        </Panel>
+      </Grid>
+
+      {/* A origem no TEMPO (20/10/2026). O total do período escondia a parada:
+          na IBTECH, "89 vieram da Meta" de 01 a 20/10 com 95 dos 100 leads
+          entrando até o dia 6. Por dia, a parada aparece sozinha. */}
+      <Grid item xs={12}>
+        <Panel
+          title="Leads por origem, por dia"
+          subtitle="Atendimentos abertos em cada dia, pela origem reconhecida. Uma origem que some do gráfico parou de trazer lead: confira se a campanha está rodando. Clientes antigos que voltaram por anúncio não aparecem aqui, porque o atendimento deles foi aberto antes."
+          empty={!dailyOrigin.some((d) => d.meta || d.google || d.other)}
+        >
+          <ResponsiveContainer width="100%" height={260}>
+            <BarChart data={dailyOrigin} margin={{ top: 4, right: 8, bottom: 0 }}>
+              <CartesianGrid stroke={grid} vertical={false} />
+              <XAxis
+                dataKey="date"
+                tickFormatter={shortDate}
+                tick={{ fill: axis, fontSize: 12 }}
+                stroke={grid}
+              />
+              <YAxis allowDecimals={false} tick={{ fill: axis, fontSize: 12 }} stroke={grid} />
+              <Tooltip
+                contentStyle={tooltipStyle}
+                labelFormatter={shortDate}
+                cursor={{ fill: dark ? "#ffffff10" : "#682EE30D" }}
+              />
+              <Legend wrapperStyle={{ fontSize: 12, color: axis }} />
+              <Bar dataKey="meta" name="Meta" stackId="o" fill={acento} />
+              <Bar dataKey="google" name="Google" stackId="o" fill={corGoogle} />
+              <Bar dataKey="other" name="Outras origens" stackId="o" fill={HUMAN} />
+              <Bar dataKey="none" name="Sem origem" stackId="o" fill={corSemOrigem} radius={[4, 4, 0, 0]} />
             </BarChart>
           </ResponsiveContainer>
         </Panel>

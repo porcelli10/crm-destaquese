@@ -223,7 +223,51 @@ const repartirOrigem = (data, total) => {
     .map((p) => `${rotuloDaPlataforma(p.platform)} ${p.total}`)
     .join(" · ");
 
-  return `${share(data.withOrigin || 0, total)} — ${detalhe}`;
+  const voltaram = (data.returningByPlatform || []).filter((v) => v.total > 0);
+  const extra = voltaram.length
+    ? ` · e mais ${voltaram
+        .map((v) => `${v.total} ${rotuloDaPlataforma(v.platform)}`)
+        .join(" · ")} de clientes antigos que voltaram por anúncio (não entram no número, que conta atendimentos abertos no período)`
+    : "";
+  return `${share(data.withOrigin || 0, total)} — ${detalhe}${extra}`;
+};
+
+/**
+ * O aviso de queda (20/10/2026): a última semana trouxe menos de um quarto da
+ * média semanal das 4 anteriores. Quem decide é o servidor (`dropped`, em
+ * origemNoTempo.ts), e o ritmo é da EMPRESA inteira, não do período da tela:
+ * quem está olhando setembro também precisa saber que a Meta parou ontem.
+ */
+const AvisoDeQueda = ({ ritmo }) => {
+  const theme = useTheme();
+  const caidas = (ritmo || []).filter((r) => r.dropped);
+  if (!caidas.length) return null;
+  const laranja = theme.palette.type === "dark" ? "#F5A35C" : "#B45309";
+  return (
+    <Grid item xs={12}>
+      <Paper
+        elevation={0}
+        role="alert"
+        style={{
+          padding: "10px 14px",
+          borderRadius: 10,
+          border: `1px solid ${theme.palette.borda}`,
+          borderLeftWidth: 4,
+          borderLeftColor: laranja,
+          backgroundColor: theme.palette.superficie,
+        }}
+      >
+        {caidas.map((r) => (
+          <Typography key={r.platform} variant="body2" style={{ color: theme.palette.tinta }}>
+            <strong>{rotuloDaPlataforma(r.platform)}: os leads caíram.</strong>{" "}
+            {r.last7d} nos últimos 7 dias, contra uma média de{" "}
+            {String(r.weeklyAverageBefore).replace(".", ",")} por semana nas 4 semanas anteriores.
+            {" "}Confira se as campanhas estão rodando e com saldo.
+          </Typography>
+        ))}
+      </Paper>
+    </Grid>
+  );
 };
 
 /**
@@ -629,6 +673,7 @@ const Summary = ({ summary }) => {
   return (
     <OcultosContext.Provider value={ocultos}>
     <Grid container spacing={2} style={{ marginBottom: 16 }}>
+      <AvisoDeQueda ritmo={data.lastLeadByPlatform} />
       <Grid item xs={12} style={{ display: "flex", justifyContent: "flex-end", paddingBottom: 0 }}>
         <SeletorDeCartoes ocultos={ocultos} onChange={mudarOcultos} />
       </Grid>
