@@ -64,3 +64,13 @@ describe("FunilDeCliquesService", () => {
     expect(mock(sequelize.query).mock.calls[0][0]).not.toContain(":de");
   });
 });
+
+describe("visita de preview (2026-10-20)", () => {
+  it("as duas consultas de cliques descartam o preview do WordPress", async () => {
+    await FunilDeCliquesService({ companyId: 9 });
+    const [c1, c2] = mock(sequelize.query).mock.calls.map(([sql]: any) => sql);
+    for (const sql of [c1, c2]) {
+      expect(sql).toContain(`coalesce(page, '') !~ '[?&]preview(_id|_nonce)?='`);
+    }
+  });
+});

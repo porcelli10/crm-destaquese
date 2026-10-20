@@ -21,7 +21,7 @@ jest.mock("../../../libs/cache", () => ({
 
 jest.mock("../../../models/TicketOrigin", () => ({
   __esModule: true,
-  default: { bulkCreate: jest.fn() }
+  default: { bulkCreate: jest.fn(), update: jest.fn() }
 }));
 
 import DetectarOrigemDoLeadService from "../DetectarOrigemDoLeadService";

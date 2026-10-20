@@ -27,7 +27,7 @@ jest.mock("../../../models/LeadOriginRule", () => ({
 
 jest.mock("../../../models/TicketOrigin", () => ({
   __esModule: true,
-  default: { bulkCreate: jest.fn(), count: jest.fn() }
+  default: { bulkCreate: jest.fn(), update: jest.fn(), count: jest.fn() }
 }));
 
 import SugerirMarcadoresService from "../SugerirMarcadoresService";

@@ -34,8 +34,12 @@ const FunilDeCliquesService = async ({ companyId, dateFrom, dateTo }: Request) =
   const ate = dateTo ? fimDoDia(dateTo) : null;
 
   const replacements = { companyId, de, ate };
+  // O preview do WordPress é quem monta a página testando o botão, não um
+  // visitante: na IBTECH foram 2 dos 34 primeiros cliques. Fica na tabela (o
+  // código ainda é reconhecido se a mensagem chegar) e sai da conta.
   const cliquesNoPeriodo = `
     "companyId" = :companyId
+    AND coalesce(page, '') !~ '[?&]preview(_id|_nonce)?='
     ${de ? 'AND "createdAt" >= :de' : ""}
     ${ate ? 'AND "createdAt" <= :ate' : ""}`;
 

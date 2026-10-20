@@ -4,6 +4,7 @@ import { Op } from "sequelize";
 import Setting from "../../models/Setting";
 import LeadClick from "../../models/LeadClick";
 import { logger } from "../../utils/logger";
+import { campanhaDoClique } from "../../helpers/campanhaDoClique";
 
 /**
  * O clique no anúncio, guardado até a mensagem chegar.
@@ -52,6 +53,7 @@ const CAMPOS_ACEITOS = [
   "utm_campaign",
   "utm_content",
   "utm_term",
+  "gad_campaignid",
   "pagina"
 ] as const;
 
@@ -74,6 +76,7 @@ export interface CliqueRegistrado {
   utm_campaign?: string;
   utm_content?: string;
   utm_term?: string;
+  gad_campaignid?: string;
   pagina?: string;
   em?: string;
 }
@@ -115,7 +118,9 @@ const paraLinha = (companyId: number, codigo: string, p: CliqueRegistrado) => ({
   fbclid: p.fbclid || null,
   utmSource: p.utm_source || null,
   utmMedium: p.utm_medium || null,
-  utmCampaign: p.utm_campaign || null,
+  // Sem `utm_campaign`, o ID que o Google põe no link (`gad_campaignid`):
+  // sem isto o funil por campanha mostra tudo como "(sem campanha)".
+  utmCampaign: campanhaDoClique(p),
   utmContent: p.utm_content || null,
   utmTerm: p.utm_term || null,
   page: p.pagina || null

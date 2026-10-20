@@ -1,6 +1,7 @@
 import TicketOrigin from "../../models/TicketOrigin";
 import LeadOriginRule from "../../models/LeadOriginRule";
 import { CliqueRegistrado } from "./cliquesDeOrigem";
+import { campanhaDoClique } from "../../helpers/campanhaDoClique";
 import { logger } from "../../utils/logger";
 import { TirarEtiquetaOrganico } from "./MarcarLeadOrganicoService";
 
@@ -72,7 +73,8 @@ export const origemDoClique = (
     // A campanha vem do `utm_campaign`, que é o NOME DA CAMPANHA no Google
     // Ads. Isso é melhor do que o rótulo digitado à mão numa regra de frase:
     // vem da própria plataforma e acompanha quem renomear a campanha lá.
-    campanha: clique.utm_campaign || null,
+    // Sem UTM, o `gad_campaignid` da URL da landing (ver campanhaDoClique).
+    campanha: campanhaDoClique(clique),
     marcador: `[g${codigo}]`,
     // O identificador do clique. É ele que a importação de conversões offline
     // do Google Ads exige para amarrar a venda ao anúncio.
@@ -137,6 +139,39 @@ const AplicarOrigemAoTicketService = async (
       })) as any,
       { ignoreDuplicates: true }
     );
+
+    /*
+     * O clique vence a frase, também em quem JÁ tinha origem (2026-10-20).
+     *
+     * O `ignoreDuplicates` acima guarda a primeira origem, e para frase contra
+     * frase isso está certo. Mas o cliente antigo que volta por um anúncio
+     * chegava com o `gclid` e ficava com a origem velha da frase, sem clique —
+     * e sem `clickId` a venda dele nunca volta ao Google Ads (ticket 32588 da
+     * IBTECH, 18/10). A condição está no WHERE: só troca origem SEM clique e
+     * cuja conversão ainda não foi enviada; um clique anterior nunca é
+     * sobrescrito por outro.
+     */
+    if (origem.clickId) {
+      await TicketOrigin.update(
+        {
+          ruleId: null,
+          plataforma: origem.plataforma,
+          campanha: origem.campanha || null,
+          marcador: origem.marcador || null,
+          clickId: origem.clickId,
+          grupo: origem.grupo || null,
+          palavraChave: origem.palavraChave || null
+        } as any,
+        {
+          where: {
+            ticketId: ticketIds,
+            companyId,
+            clickId: null,
+            conversionSentAt: null
+          } as any
+        }
+      );
+    }
 
     // O Postgres devolve as linhas pedidas mesmo quando o conflito descartou
     // parte delas, então o retorno do `bulkCreate` não é a contagem real.
