@@ -3423,6 +3423,60 @@ quais o mais importante é o do caminho que NÃO manda) e 7 em
 
 ---
 
+## Pesquisa de satisfação ao finalizar (2026-10-20)
+
+Configurações › Opções › **PESQUISA DE SATISFAÇÃO** (`Settings.pesquisaSatisfacao`,
+`pesquisaSatisfacaoPergunta`, `pesquisaSatisfacaoAgradecimento`; **nasce
+desligada**). Ligada, quem clica em **Finalizar** dispara para o cliente uma
+**lista interativa** do WhatsApp com a nota de 1 a 5 (5 Excelente … 1 Péssimo).
+Pedido do Fabio: nota 1–5, sem template (a janela ainda está aberta), o
+atendimento fecha na hora.
+
+- Regras puras: `helpers/pesquisaDeSatisfacao.ts` (`lerNota`, escala, textos).
+- Envio: `SatisfactionSurveyServices/EnviarPesquisaDeSatisfacaoService`, chamado
+  sem `await` no ramo `closed` do `UpdateTicketService`.
+- Resposta: `ResponderPesquisaDeSatisfacaoService`, no `HandleOfficialWebhook`
+  ANTES do `FindOrCreateTicketService` (que reabriria o ticket).
+- Relatório: `GET /reports/satisfaction` (admin) → bloco "Pesquisa de
+  satisfação" em `/reports` (só aparece se alguma pesquisa saiu no período).
+- Tabela `SatisfactionSurveys`: uma linha por pesquisa ENVIADA (`rate` nulo =
+  sem resposta), para a taxa de resposta existir.
+
+### A avaliação herdada do atendechat SAIU
+
+`userRating` + `Whatsapps.ratingMessage` + `handleRating`: o interruptor estava
+`disabled` nas 72 empresas e nenhuma tela o mostrava; 0 notas em `UserRatings`.
+E era pior que morta: mandava "1 a 3" e **segurava o ticket aberto** até a nota,
+que só o Baileys lia — no canal oficial o atendimento nunca fecharia. O ramo saiu
+do `UpdateTicketService`; o `handleRating` do Baileys ficou (nunca dispara:
+`ratingAt` não é mais preenchido). `UserRatings` continua no banco, sem escritor.
+
+### Regras que não são preferência
+
+- **Só quando uma PESSOA finaliza** (`actionUserId`). Fechamento por
+  inatividade, automação de coluna, `/encerrar` e scripts não mandam: uma limpeza
+  de 300 parados viraria 300 pesquisas.
+- **Só canal `official`** (70 de 82 conexões): é o único em que a resposta é
+  lida. Mandar por outro canal reabriria o ticket com um "5" dentro.
+- **Só com a janela de 24h aberta**; sem template, por decisão.
+- **A lista NÃO é template** — é mensagem de sessão (`sendOfficialList`).
+- **Avaliado = o dono ANTES de finalizar** (`oldUserId`), com o nome copiado.
+  Nulo = FixIA.
+- **Uma pesquisa em aberto por contato**: mandar outra encerra a anterior.
+- **A resposta vale 24h e não reabre o atendimento**: é gravada na conversa
+  fechada e respondida com o agradecimento. Não vai para o agente de IA (nem a
+  pergunta nem a nota) — um `fromMe` nosso depois do `ticket.closed` pausaria o
+  robô.
+- **Mensagem que não é nota ENCERRA a pesquisa** e segue o caminho normal.
+  `lerNota` é apertado: "5 minutos" e "3 parcelas" não são nota.
+- A nota é gravada com `UPDATE ... WHERE answeredAt IS NULL`: dois toques não
+  gravam duas.
+
+19 testes em `helpers/__tests__/pesquisaDeSatisfacao.spec.ts`,
+`SatisfactionSurveyServices/__tests__/` e no `UpdateTicketService.eventos.spec.ts`.
+
+---
+
 ## Escolher o atendente ao aceitar — a loja de um computador só (2026-09-28)
 
 Configurações › Opções › ATRIBUIÇÃO DE ATENDIMENTO › **Escolher o atendente ao

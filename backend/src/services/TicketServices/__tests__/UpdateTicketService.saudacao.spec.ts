@@ -32,6 +32,10 @@ jest.mock("../FindOrCreateATicketTrakingService", () => ({
   default: jest.fn(async () => ({ update: jest.fn(), save: jest.fn() }))
 }));
 jest.mock("../DispatchTicketAcceptedWebhook", () => ({ __esModule: true, default: jest.fn() }));
+jest.mock("../../SatisfactionSurveyServices/EnviarPesquisaDeSatisfacaoService", () => ({
+  __esModule: true,
+  default: jest.fn().mockResolvedValue({ enviada: false })
+}));
 jest.mock("../DispatchAutomationWebhook", () => ({ __esModule: true, default: jest.fn() }));
 jest.mock("../RemoverEtiquetaDeSuporteService", () => ({
   __esModule: true,

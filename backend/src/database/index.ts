@@ -18,6 +18,7 @@ import QuickMessageCategory from "../models/QuickMessageCategory";
 import Help from "../models/Help";
 import TicketTraking from "../models/TicketTraking";
 import UserRating from "../models/UserRating";
+import SatisfactionSurvey from "../models/SatisfactionSurvey";
 import QueueOption from "../models/QueueOption";
 import Schedule from "../models/Schedule";
 import Tag from "../models/Tag";
@@ -124,6 +125,7 @@ const models = [
   Help,
   TicketTraking,
   UserRating,
+  SatisfactionSurvey,
   QueueOption,
   Schedule,
   Tag,

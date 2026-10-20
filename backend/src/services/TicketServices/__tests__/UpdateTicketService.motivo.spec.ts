@@ -34,6 +34,10 @@ jest.mock("../RemoverEtiquetaDeSuporteService", () => ({
   __esModule: true,
   default: jest.fn()
 }));
+jest.mock("../../SatisfactionSurveyServices/EnviarPesquisaDeSatisfacaoService", () => ({
+  __esModule: true,
+  default: jest.fn().mockResolvedValue({ enviada: false })
+}));
 jest.mock("../DispatchAutomationWebhook", () => ({
   __esModule: true,
   default: jest.fn()

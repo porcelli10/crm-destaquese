@@ -44,6 +44,10 @@ jest.mock("../RemoverEtiquetaDeSuporteService", () => ({
   __esModule: true,
   default: jest.fn(async () => ({ removida: true }))
 }));
+jest.mock("../../SatisfactionSurveyServices/EnviarPesquisaDeSatisfacaoService", () => ({
+  __esModule: true,
+  default: jest.fn().mockResolvedValue({ enviada: false })
+}));
 jest.mock("../DispatchAutomationWebhook", () => ({
   __esModule: true,
   default: jest.fn()
@@ -142,6 +146,7 @@ const ticketComo = (estado: any) => {
 };
 
 import RemoverEtiquetaDeSuporteService from "../RemoverEtiquetaDeSuporteService";
+import EnviarPesquisaDeSatisfacaoService from "../../SatisfactionSurveyServices/EnviarPesquisaDeSatisfacaoService";
 
 const eventosEnviados = (): string[] =>
   mock(DispatchAutomationWebhook).mock.calls.map(c => c[1].event);
@@ -326,6 +331,49 @@ describe("o que já existia continua igual", () => {
 
     expect(eventosEnviados()).toContain("ticket.closed");
     expect(eventosEnviados()).not.toContain("ticket.returned");
+  });
+
+  /*
+   * A pesquisa de satisfação sai ao finalizar, e quem é avaliado é quem
+   * estava com o atendimento — não quem clicou em Finalizar.
+   */
+  it("finalizar pede a pesquisa, avaliando o dono anterior", async () => {
+    const t = ticketComo({
+      status: "open",
+      userId: 9,
+      user: { id: 9, name: "Ana" }
+    });
+    mock(ShowTicketService).mockResolvedValue(t);
+
+    await UpdateTicketService({
+      ticketId: 77,
+      ticketData: { status: "closed", userId: 9 },
+      companyId: 1,
+      actionUserId: "3"
+    } as any);
+
+    expect(EnviarPesquisaDeSatisfacaoService).toHaveBeenCalledWith(
+      expect.objectContaining({
+        companyId: 1,
+        actionUserId: "3",
+        atendenteId: 9,
+        atendenteNome: "Ana"
+      })
+    );
+  });
+
+  it("reencerrar um ticket que já era closed não pede pesquisa de novo", async () => {
+    const t = ticketComo({ status: "closed", userId: 9, user: { id: 9 } });
+    mock(ShowTicketService).mockResolvedValue(t);
+
+    await UpdateTicketService({
+      ticketId: 77,
+      ticketData: { status: "closed", userId: 9 },
+      companyId: 1,
+      actionUserId: "3"
+    } as any);
+
+    expect(EnviarPesquisaDeSatisfacaoService).not.toHaveBeenCalled();
   });
 });
 

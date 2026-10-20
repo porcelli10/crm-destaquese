@@ -6,6 +6,7 @@ import MarginReportService from "../services/ReportService/MarginReportService";
 import ResumoParaApiService from "../services/ReportService/ResumoParaApiService";
 import CampanhasDaEmpresaService from "../services/ReportService/CampanhasDaEmpresaService";
 import RelatorioDeVendedoresService from "../services/ReportService/RelatorioDeVendedoresService";
+import RelatorioDeSatisfacaoService from "../services/SatisfactionSurveyServices/RelatorioDeSatisfacaoService";
 import LeadsDeTrafegoViaApiService from "../services/ReportService/LeadsDeTrafegoViaApiService";
 
 export const tickets = async (
@@ -180,6 +181,30 @@ export const summaryViaApi = async (
  * linha — decidido aqui, não na tela. Teto de 93 dias: é uma linha por dia
  * por vendedor, e acima de um trimestre a tabela deixa de ser lida.
  */
+/*
+ * GET /reports/satisfaction — a pesquisa de satisfação no período: envios,
+ * respostas, média e a nota por atendente. Admin, a régua dos Relatórios.
+ */
+export const satisfaction = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  const { companyId, profile } = req.user;
+  if (profile !== "admin") {
+    throw new AppError("ERR_NO_PERMISSION", 403);
+  }
+
+  const { dateFrom, dateTo } = req.query as { dateFrom?: string; dateTo?: string };
+  const dia = /^\d{4}-\d{2}-\d{2}$/;
+  if (!dateFrom || !dateTo || !dia.test(dateFrom) || !dia.test(dateTo) || dateFrom > dateTo) {
+    throw new AppError("Informe dateFrom e dateTo no formato AAAA-MM-DD.", 400);
+  }
+
+  return res.json(
+    await RelatorioDeSatisfacaoService({ companyId, dateFrom, dateTo })
+  );
+};
+
 export const sellers = async (req: Request, res: Response): Promise<Response> => {
   const { dateFrom, dateTo } = req.query as { dateFrom?: string; dateTo?: string };
   const dia = /^\d{4}-\d{2}-\d{2}$/;

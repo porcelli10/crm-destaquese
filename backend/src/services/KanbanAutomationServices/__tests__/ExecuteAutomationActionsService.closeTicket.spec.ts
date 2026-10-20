@@ -203,11 +203,10 @@ describe("ExecuteAutomationActionsService — close_ticket", () => {
   });
 
   /*
-   * Com a avaliação ligada na conexão, o UpdateTicketService manda a pergunta
-   * e retorna com o status ainda aberto; o ticket só fecha quando a nota
-   * chega. Não é falha — e a gaveta precisa explicar por que não fechou.
+   * A avaliação herdada que segurava o ticket aberto saiu em 20/10/2026. Se o
+   * UpdateTicketService voltar sem fechar, a gaveta não pode dizer "rodou".
    */
-  it("avaliação pendente é sucesso com o motivo explicando a espera", async () => {
+  it("atendimento que continua aberto depois de finalizar é falha", async () => {
     mock(ShowTicketService)
       .mockReset()
       .mockResolvedValue(ticketAberto({ status: "open" }));
@@ -224,8 +223,8 @@ describe("ExecuteAutomationActionsService — close_ticket", () => {
       {}
     );
 
-    expect(registro().acoes[0].ok).toBe(true);
-    expect(registro().acoes[0].motivo).toContain("avaliação");
+    expect(registro().acoes[0].ok).toBe(false);
+    expect(registro().acoes[0].motivo).toContain("continua aberto");
   });
 
   /* Best-effort: a fila de ações não para porque a finalização falhou. */

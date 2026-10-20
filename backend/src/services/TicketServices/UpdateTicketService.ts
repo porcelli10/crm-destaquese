@@ -5,7 +5,6 @@ import CheckContactOpenTickets from "../../helpers/CheckContactOpenTickets";
 import SetTicketMessagesAsRead from "../../helpers/SetTicketMessagesAsRead";
 import { getIO } from "../../libs/socket";
 import Ticket from "../../models/Ticket";
-import Setting from "../../models/Setting";
 import Queue from "../../models/Queue";
 import ShowTicketService from "./ShowTicketService";
 import ShowWhatsAppService from "../WhatsappService/ShowWhatsAppService";
@@ -21,6 +20,7 @@ import ResolverMotivoDeFinalizacaoService from "../TicketCloseReasonServices/Res
 import RegistrarEventoDoTicketService from "../TicketEventServices/RegistrarEventoDoTicketService";
 import NotificarAtribuicaoService from "./NotificarAtribuicaoService";
 import EnviarSaudacaoAoAceitarService from "./EnviarSaudacaoAoAceitarService";
+import EnviarPesquisaDeSatisfacaoService from "../SatisfactionSurveyServices/EnviarPesquisaDeSatisfacaoService";
 import ShowUserService from "../UserServices/ShowUserService"; //NOVO PLW DESIGN//
 import { isNil } from "lodash";
 import Whatsapp from "../../models/Whatsapp";
@@ -196,14 +196,6 @@ const UpdateTicketService = async ({
 
     const io = getIO();
 
-    const key = "userRating";
-    const setting = await Setting.findOne({
-      where: {
-        companyId,
-        key
-      }
-    });
-
     const ticket = await ShowTicketService(ticketId, companyId);
     const ticketTraking = await FindOrCreateATicketTrakingService({
       ticketId,
@@ -260,10 +252,10 @@ const UpdateTicketService = async ({
        * O motivo é gravado ANTES de qualquer outra coisa deste ramo, e não
        * junto do `ticket.update` do status lá embaixo.
        *
-       * Com a avaliação ligada (`userRating`), este bloco manda a pergunta ao
-       * cliente e RETORNA — o ticket só vira `closed` quando a nota chegar,
-       * por outro caminho (`handleRating`). Gravando o motivo só no fim, todo
-       * fechamento de empresa com avaliação perderia o motivo em silêncio.
+       * (A avaliação herdada do atendechat, `userRating`, mandava a pergunta
+       * e RETORNAVA aqui, segurando o ticket aberto até a nota — que só o
+       * Baileys sabia ler. Saiu em 20/10/2026: a pesquisa de satisfação de
+       * hoje sai DEPOIS de finalizar, ver EnviarPesquisaDeSatisfacaoService.)
        */
       if (motivoDeFinalizacao) {
         await ticket.update(motivoDeFinalizacao as any);
@@ -275,34 +267,6 @@ const UpdateTicketService = async ({
         ? await ShowWhatsAppService(ticket.whatsappId, companyId)
         : null;
       const complationMessage = wapp?.complationMessage;
-      const ratingMessage = wapp?.ratingMessage;
-
-      if (wapp && setting?.value === "enabled") {
-        if (ticketTraking.ratingAt == null) {
-          const ratingTxt = ratingMessage || "";
-          let bodyRatingMessage = `\u200e${ratingTxt}\n\n`;
-          bodyRatingMessage +=
-            "Digite de 1 à 3 para qualificar nosso atendimento:\n*1* - _Insatisfeito_\n*2* - _Satisfeito_\n*3* - _Muito Satisfeito_\n\n";
-          await SendWhatsAppMessage({ body: bodyRatingMessage, ticket, autor: AUTOR_SISTEMA });
-
-          await ticketTraking.update({
-            ratingAt: moment().toDate(),
-            userId: actionUserId
-          });
-
-          io.to(`company-${ticket.companyId}-open`)
-            .to(salaDeFila(ticket.companyId, ticket.queueId, "open"))
-            .to(ticketId.toString())
-            .emit(`company-${ticket.companyId}-ticket`, {
-              action: "delete",
-              ticketId: ticket.id
-            });
-
-          return { ticket, oldStatus, oldUserId };
-        }
-        ticketTraking.ratingAt = moment().toDate();
-        ticketTraking.rated = false;
-      }
 
       if (!isNil(complationMessage) && complationMessage !== "") {
         const body = `\u200e${complationMessage}`;
@@ -785,6 +749,20 @@ const UpdateTicketService = async ({
           userName: ticket.user?.name ?? null,
           via: actionOrigin
         }
+      });
+
+      /*
+       * A pesquisa de satisfação, DEPOIS de tudo do encerramento. Quem foi
+       * avaliado é quem estava com o atendimento antes de finalizar. Sem
+       * `await`: esperar a Meta seguraria o botão Finalizar, e o serviço
+       * nunca rejeita.
+       */
+      EnviarPesquisaDeSatisfacaoService({
+        ticket,
+        companyId,
+        actionUserId,
+        atendenteId: oldUserId ?? ticket.userId ?? null,
+        atendenteNome: oldUserName ?? ticket.user?.name ?? null
       });
 
       DispatchAutomationWebhook(companyId, {

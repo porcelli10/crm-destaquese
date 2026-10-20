@@ -12,6 +12,12 @@ reportRoutes.get("/reports/campaigns", isAuth, ReportController.campaigns);
 
 reportRoutes.get("/reports/margin", isAuth, ReportController.margin);
 
+reportRoutes.get(
+  "/reports/satisfaction",
+  isAuth,
+  ReportController.satisfaction
+);
+
 // Relatório de vendedores, dia a dia. Admin vê todos; os demais, a própria linha.
 reportRoutes.get("/reports/sellers", isAuth, ReportController.sellers);
 

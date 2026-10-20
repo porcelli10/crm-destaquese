@@ -595,14 +595,13 @@ const ExecuteAutomationActionsService = async (
 
           if (ticket.status !== "closed") {
             /*
-             * Com a avaliação ligada na conexão (`userRating`), o
-             * UpdateTicketService manda a pergunta ao cliente e RETORNA — o
-             * ticket só vira `closed` quando a nota chegar. O motivo já está
-             * gravado; o que falta é o cliente responder. Não é falha, e a
-             * gaveta precisa dizer por que o status ainda não mudou.
+             * O UpdateTicketService não fechou. Era o caminho da avaliação
+             * herdada (`userRating`), que segurava o ticket até a nota e saiu
+             * em 20/10/2026. Se acontecer de novo, não é sucesso: a ação foi
+             * pedida e o atendimento continua aberto.
              */
-            acaoMotivo =
-              "avaliação enviada ao cliente; o atendimento encerra quando ele responder";
+            acaoOk = false;
+            acaoMotivo = "o atendimento continua aberto depois de finalizar";
           } else if (ticket.closeReason) {
             acaoMotivo = `motivo: ${ticket.closeReason}`;
           }

@@ -31,6 +31,7 @@ import toastError from "../../errors/toastError";
 import Filters from "./Filters";
 import Summary from "./Summary";
 import Charts from "./Charts";
+import Satisfaction from "./Satisfaction";
 import {
   answerChannel,
   statusLabel,
@@ -365,6 +366,8 @@ const Reports = () => {
           summary={summary}
           onFiltrarCampanha={handleFiltrarCampanha}
         />
+
+        <Satisfaction dateFrom={applied.dateFrom} dateTo={applied.dateTo} />
 
         <Paper className={classes.mainPaper} variant="outlined" ref={tabelaRef}>
         <div className={classes.tabelaRolavel}>

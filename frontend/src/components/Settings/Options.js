@@ -17,6 +17,7 @@ import { Tabs, Tab } from "@material-ui/core";
 import { i18n } from "../../translate/i18n";
 import AutomationWebhooks from "./AutomationWebhooks";
 import DistribuicaoAutomatica from "./DistribuicaoAutomatica";
+import PesquisaDeSatisfacao from "./PesquisaDeSatisfacao";
 import NtfyIntegrationCard from "./NtfyIntegrationCard";
 import VoipIntegrationCard from "./VoipIntegrationCard";
 import { esquecerEscolhaDeAtendente } from "../../hooks/useEscolhaDeAtendente";
@@ -655,6 +656,13 @@ export default function Options(props) {
           </FormControl>
         </Grid>
       </Grid>
+
+      {/*-----------------PESQUISA DE SATISFAÇÃO-----------------*/}
+      <PesquisaDeSatisfacao
+        settings={settings}
+        tabClassName={classes.tab}
+        selectClassName={classes.selectContainer}
+      />
 
       {/*-----------------ATRIBUIÇÃO DE ATENDIMENTO-----------------*/}
       <Grid spacing={3} container style={{ marginBottom: 10 }}>

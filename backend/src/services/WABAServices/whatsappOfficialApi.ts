@@ -70,6 +70,50 @@ export const sendOfficialText = async ({
   return data?.messages?.[0]?.id;
 };
 
+interface SendListParams {
+  whatsapp: Whatsapp;
+  to: string;
+  /** O texto da mensagem (até 1.024 caracteres). */
+  body: string;
+  /** O rótulo do botão que abre a lista (até 20 caracteres). */
+  button: string;
+  /** Uma seção só: id é o que volta no webhook, title aparece (até 24). */
+  rows: { id: string; title: string }[];
+}
+
+/**
+ * Envia uma lista interativa (o cliente toca numa opção em vez de digitar).
+ *
+ * NÃO é template: é mensagem de sessão, como o texto, e obedece à mesma janela
+ * de 24h. A opção escolhida volta no webhook como `interactive.list_reply`,
+ * com o `id` da linha.
+ */
+export const sendOfficialList = async ({
+  whatsapp,
+  to,
+  body,
+  button,
+  rows
+}: SendListParams): Promise<string> => {
+  const client = buildClient(whatsapp);
+  const { data } = await client.post(
+    `/${whatsapp.officialPhoneNumberId}/messages`,
+    {
+      messaging_product: "whatsapp",
+      recipient_type: "individual",
+      to,
+      type: "interactive",
+      interactive: {
+        type: "list",
+        body: { text: body },
+        action: { button, sections: [{ title: "Sua nota", rows }] }
+      }
+    }
+  );
+
+  return data?.messages?.[0]?.id;
+};
+
 interface SendReactionParams {
   whatsapp: Whatsapp;
   to: string;

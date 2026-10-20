@@ -19,6 +19,7 @@ import { comRetentativaDeRede } from "../../helpers/retentativaDeRede";
 import { mapStatusToAck } from "./ackOficial";
 import AplicarEdicaoOuRemocao from "./AplicarEdicaoOuRemocao";
 import AplicarReacao from "./AplicarReacao";
+import ResponderPesquisaDeSatisfacaoService from "../SatisfactionSurveyServices/ResponderPesquisaDeSatisfacaoService";
 import { deveAplicarAck } from "../../helpers/ackDaMensagem";
 import { motivoDoErroDaMeta } from "../../helpers/motivoDaFalhaNoEnvio";
 import CreateMessageService from "../MessageServices/CreateMessageService";
@@ -413,6 +414,23 @@ const HandleOfficialWebhook = async (
           companyId,
           whatsappId: whatsapp.id
         });
+
+        /*
+         * A nota da pesquisa de satisfação. ANTES do FindOrCreateTicket, que
+         * reabriria em `pending` o atendimento que acabou de ser finalizado —
+         * e sem passar pela integração, senão o agente de IA responderia o
+         * "5". Só consome a mensagem quando ela É a nota; o resto segue.
+         */
+        if (
+          await ResponderPesquisaDeSatisfacaoService({
+            companyId,
+            whatsapp,
+            contact,
+            msg
+          })
+        ) {
+          continue;
+        }
 
         const ticket = await FindOrCreateTicketService(
           contact,
