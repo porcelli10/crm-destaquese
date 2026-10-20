@@ -5896,6 +5896,34 @@ Terceira fonte da **"Consulta pelo agente"** (tela de O.S.): `crm` | `inforos`
 13 testes em `helpers/__tests__/gestaoClick.spec.ts` e
 `GestaoClickServices/__tests__/ConsultarOsGestaoClickService.spec.ts`.
 
+### O agente cadastra o cliente e ABRE a O.S. (2026-10-20, Rei do Celular)
+
+`GestaoClickServices/AbrirOsGestaoClickService.ts`; rotas `POST /api/os` (abre
+a O.S.) e `POST /api/os/cliente` (cadastra ou acha o cliente), `tokenAuth`,
+corpo com o `telefone` DA CONVERSA. No agente: ferramentas `abrir_os` e
+`cadastrar_cliente` (config `os.abrir`, aba CRM do painel do agente).
+
+- **Duas chaves, as duas nascem desligadas**: `GestaoClickIntegrations.abrirOs`
+  no CRM (com `osSituacaoInicialId` obrigatório e `osVendedorId` opcional, lidos
+  de `GET /gestaoclick-integration/opcoes`) e `os.abrir` no agente.
+- **Sem situação padrão**: a Rei do Celular tem três situações "Em aberto".
+- **O corpo da O.S.**: `cliente_id`, `situacao_id`, `data_entrada` (dia do
+  Brasil), `vendedor_id?`, `observacoes`, `equipamentos[{equipamento:{equipamento,
+  marca, modelo, serie, condicoes, defeitos, acessorios}}]` — o formato da O.S.
+  real 19846 lida pela API.
+- **Uma O.S. por telefone a cada 2 h** (Redis `gestaoclick:os-aberta:*`): a
+  segunda chamada devolve a mesma.
+- **Cadastro existente nunca é alterado**; sem nome de verdade não cadastra.
+- **O GestãoClick manda aviso PHP em HTML ANTES do JSON** quando falta campo
+  (`<pre class="cake-error">…{"code":400,…}`). `jsonDaResposta` tira o JSON do
+  fim; antes o erro era lido como "não é a API".
+- **A primeira O.S. de verdade ainda não foi aberta** (20/10): o POST só foi
+  testado sem `cliente_id`, que o GestãoClick recusa. Com cliente ele cria.
+
+O cadastro automático de lead (acima) deixa de fora quem nasceu da importação
+do histórico (o ticket não "nasce" ao vivo): 10 dos 36 contatos novos da Rei do
+Celular entre 15 e 20/10.
+
 ## Kanban — puxar só os leads de um período (2026-09-25)
 
 Ícone de **funil** na barra do quadro abre o painel de filtros: Período (Hoje,
