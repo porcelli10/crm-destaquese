@@ -50,6 +50,7 @@ import mensagemDoErro from "../../errors/mensagemDoErro";
 
 import useQuickMessages from "../../hooks/useQuickMessages";
 import LocationModal from "../LocationModal";
+import { enterEnvia, ehAparelhoDeToque } from "../../helpers/enterEnvia";
 
 const Mp3Recorder = new MicRecorder({ bitRate: 128 });
 
@@ -642,12 +643,13 @@ const CustomInput = (props) => {
   }, [inputMessage, quickMessages]);
 
   const onKeyPress = (e) => {
-    if (loading || e.shiftKey) return;
-    else if (e.key === "Enter") {
+    if (loading) return;
+    // No celular o Enter pula linha e só o botão envia (helpers/enterEnvia).
+    if (enterEnvia({ key: e.key, shiftKey: e.shiftKey, toque: ehAparelhoDeToque() })) {
       // Sem isto, o Enter ENVIA e ainda insere a quebra de linha no textarea
       // (o campo é multiline): a mensagem saía e o campo ficava com uma linha
       // em branco, crescendo para baixo a cada envio. Shift+Enter continua
-      // quebrando linha — o return acima sai antes.
+      // quebrando linha.
       e.preventDefault();
       handleSendMessage();
     }
@@ -1236,7 +1238,7 @@ const MessageInputCustom = (props) => {
               onChange={(e) => setLegenda(e.target.value)}
               onPaste={handleInputPaste}
               onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.shiftKey) {
+                if (enterEnvia({ key: e.key, shiftKey: e.shiftKey, toque: ehAparelhoDeToque() })) {
                   e.preventDefault();
                   if (!loading) handleUploadMedia(e);
                 }
