@@ -7533,6 +7533,14 @@ wa.me/55...?text=Olá! Quero um orçamento [g7f3a2b]
   (clique > Meta > Google só pela frase > outra origem > sem origem). Bloco "Funil
   da landing" no topo de Origem dos leads (`components/FunilDeCliques`). **Só conta
   a partir de 14/10/2026**: o que veio antes só existia no Redis.
+- **Sem `utm_campaign`, a campanha é o `gad_campaignid` da URL** (o ID cru,
+  `helpers/campanhaDoClique`), na origem e no `LeadClicks.utmCampaign` (20/10).
+  IBTECH: `24047418162` = /iphones/, `24052425308` = /notebook/,
+  `24056955571` = /campanha/. Clique com `gclid` **substitui** origem antiga
+  sem clique (cliente que volta), se a conversão ainda não saiu. Preview do
+  WordPress fica fora do funil. Os 34 primeiros cliques e 19 origens foram
+  acertados por SQL, backup em `/root/backups/*-20261020.csv`. Cliques
+  repetidos NÃO são juntados: `gbraid` igual não prova que é a mesma pessoa.
 - **Google "só pela frase" não volta ao Google Ads** (sem `gclid`): é o número a
   reduzir. O funil mostra a diferença entre o que o Google conta (cliques no botão)
   e o que o CRM vê (quem enviou a mensagem).
