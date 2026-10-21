@@ -29,6 +29,20 @@ kanbanCustomFieldRoutes.post(
   KanbanMoveController.createViaApi
 );
 
+// API externa: todos os cards de um funil (coluna, valor, etiquetas) — sync da carteira.
+kanbanCustomFieldRoutes.get(
+  "/api/kanban/cards",
+  tokenAuth,
+  KanbanMoveController.listCardsViaApi
+);
+
+// API externa: valor e etiquetas comuns de UM card pelo ticketId.
+kanbanCustomFieldRoutes.post(
+  "/api/kanban/card/update",
+  tokenAuth,
+  KanbanMoveController.updateCardViaApi
+);
+
 // API externa: puxa as informações do lead (id, coluna, número, nome).
 kanbanCustomFieldRoutes.get(
   "/api/kanban/lead",

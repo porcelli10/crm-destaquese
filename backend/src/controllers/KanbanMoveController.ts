@@ -7,6 +7,7 @@ import ListarColunasViaApiService from "../services/TicketServices/ListarColunas
 import DefinirPapelDaColunaViaApiService from "../services/TagServices/DefinirPapelDaColunaViaApiService";
 import ListarMensagensViaApiService from "../services/TicketServices/ListarMensagensViaApiService";
 import ListarFunilViaApiService from "../services/TicketServices/ListarFunilViaApiService";
+import { ListarCardsDoFunilViaApi, DefinirEtiquetasDoCardViaApi } from "../services/TicketServices/CarteiraViaApiService";
 import { CriarColunaViaApi, CriarAutomacaoViaApi, CriarTemplateViaApi, CriarFunilMensagensViaApi } from "../services/TicketServices/ConfigurarFunilViaApiService";
 import { InfoDaConexaoViaApi, ListarTemplatesViaApi, AtivarAutomacaoViaApi } from "../services/TicketServices/ConexaoViaApiService";
 
@@ -305,4 +306,57 @@ export const setAutomationActiveViaApi = async (req: Request, res: Response): Pr
   if (!Number(automationId)) throw new AppError("Informe automationId", 400);
   if (typeof active !== "boolean") throw new AppError("Informe active: true ou false", 400);
   return res.status(200).json({ automation: await AtivarAutomacaoViaApi(whatsappId, Number(automationId), active) });
+};
+
+/**
+ * API externa (token da CONEXÃO): todos os cards de um funil, com coluna,
+ * valor e etiquetas comuns — para quem sincroniza o funil inteiro (carteira).
+ *
+ * GET /api/kanban/cards?pipelineId=...
+ * retorna: { pipeline:{id,name}, cards[{ticketId,number,name,value,status,column,tags,updatedAt}] }
+ */
+export const listCardsViaApi = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  const { whatsappId } = req.params as unknown as { whatsappId: number };
+  const { pipelineId } = req.query as { pipelineId?: string };
+  if (!pipelineId || !Number.isInteger(Number(pipelineId))) {
+    throw new AppError("pipelineId é obrigatório", 400);
+  }
+  const r = await ListarCardsDoFunilViaApi({ whatsappId, pipelineId: Number(pipelineId) });
+  return res.status(200).json(r);
+};
+
+/**
+ * API externa (token da CONEXÃO): valor e etiquetas comuns de UM card, pelo
+ * ticketId (o /api/tags/add escolhe o atendimento mais recente do contato).
+ *
+ * POST /api/kanban/card/update { ticketId, value?, add?: string[], remove?: string[], colors?: {nome: cor} }
+ * retorna: { ticketId, value?, added[], removed[] }
+ */
+export const updateCardViaApi = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  const { whatsappId } = req.params as unknown as { whatsappId: number };
+  const { ticketId, value, add, remove, colors } = req.body as {
+    ticketId?: number | string;
+    value?: number | string | null;
+    add?: string[];
+    remove?: string[];
+    colors?: Record<string, string>;
+  };
+  if (!ticketId || !Number.isInteger(Number(ticketId))) {
+    throw new AppError("ticketId é obrigatório", 400);
+  }
+  const r = await DefinirEtiquetasDoCardViaApi({
+    whatsappId,
+    ticketId: Number(ticketId),
+    value,
+    add,
+    remove,
+    colors: colors && typeof colors === "object" ? colors : {}
+  });
+  return res.status(200).json(r);
 };
