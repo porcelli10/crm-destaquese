@@ -20,6 +20,7 @@ import TarefasPendentesPorContatoService from "../TaskServices/TarefasPendentesP
 import TicketReferral from "../../models/TicketReferral";
 import TicketOrigin from "../../models/TicketOrigin";
 import resumoDoAnuncio from "../../helpers/resumoDoAnuncio";
+import { resumoDeContatoNoCorpo } from "../../helpers/previaDeContatoCompartilhado";
 import { pipelinePadrao } from "../PipelineServices/ResolverPipelineService";
 import { recorteDoAtendente } from "../../helpers/recorteDoAtendente";
 import {
@@ -79,6 +80,22 @@ interface Response {
   count: number;
   hasMore: boolean;
 }
+
+/*
+ * O quadro manda os textos no tamanho do CARD (2026-10-21). Na IBTECH a
+ * resposta tinha 2,1 MB para 1.349 cards, e 1,16 MB disso eram três campos
+ * que o card corta na tela: o "Resumo da conversa" do agente (315 KB, um
+ * parágrafo por card, mostrado numa linha com reticências) e a última
+ * mensagem (o card mostra 60 caracteres). O detalhe do card busca os campos
+ * inteiros por conta própria; a busca e o CSV do quadro não leem estes dois.
+ */
+const TETO_DO_CAMPO_NO_CARD = 120;
+const TETO_DA_PREVIA_NO_CARD = 200;
+
+export const cortarParaOCard = (valor: any, teto: number): any =>
+  typeof valor === "string" && valor.length > teto
+    ? `${valor.slice(0, teto)}…`
+    : valor;
 
 const ListTicketsServiceKanban = async ({
   searchParam = "",
@@ -516,7 +533,7 @@ const ListTicketsServiceKanban = async ({
       (cfByTicket[cf.ticketId] = cfByTicket[cf.ticketId] || []).push({
         id: cf.id,
         name: cf.name,
-        value: cf.value
+        value: cortarParaOCard(cf.value, TETO_DO_CAMPO_NO_CARD)
       });
     }
 
@@ -729,6 +746,21 @@ const ListTicketsServiceKanban = async ({
       )
     );
   }
+
+  /*
+   * A prévia da última mensagem, já no tamanho do card. O card mostra 60
+   * caracteres; vinham até 4.800 (contato compartilhado é JSON com o vCard em
+   * base64). O contato vira a frase AQUI, antes do corte — cortado, o JSON
+   * deixaria de ser lido pela tela.
+   */
+  tickets.forEach(t => {
+    const ultima = t.getDataValue("lastMessage" as any);
+    if (typeof ultima !== "string") return;
+    const previa =
+      resumoDeContatoNoCorpo(ultima) ||
+      cortarParaOCard(ultima, TETO_DA_PREVIA_NO_CARD);
+    if (previa !== ultima) t.setDataValue("lastMessage" as any, previa);
+  });
 
   return {
     tickets,
