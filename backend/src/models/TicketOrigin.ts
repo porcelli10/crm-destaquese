@@ -78,6 +78,11 @@ class TicketOrigin extends Model<TicketOrigin> {
   @Column(DataType.TEXT)
   palavraChave: string;
 
+  // A página do site de onde veio o clique ("ibtechmanaus.com/iphones"), pelo
+  // `paginaDoClique`. Nula quando a origem veio da frase do wa.me.
+  @Column(DataType.TEXT)
+  pagina: string;
+
   // Quando a venda foi devolvida ao Google. É a trava contra conversão
   // duplicada: gravado ANTES do envio e revertido na falha — a mesma regra do
   // `TicketReferrals.conversionSentAt` da Meta.

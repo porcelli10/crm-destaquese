@@ -2,6 +2,7 @@ import TicketOrigin from "../../models/TicketOrigin";
 import LeadOriginRule from "../../models/LeadOriginRule";
 import { CliqueRegistrado } from "./cliquesDeOrigem";
 import { campanhaDoClique } from "../../helpers/campanhaDoClique";
+import { paginaDoClique } from "../../helpers/paginaDoClique";
 import { logger } from "../../utils/logger";
 import { TirarEtiquetaOrganico } from "./MarcarLeadOrganicoService";
 
@@ -23,6 +24,8 @@ export interface OrigemAAplicar {
   /** O grupo de anúncios e a palavra-chave — só o clique registrado os traz. */
   grupo?: string | null;
   palavraChave?: string | null;
+  /** A página do site de onde veio o clique — só o clique registrado a traz. */
+  pagina?: string | null;
 }
 
 /** A origem que uma regra de frase descreve. */
@@ -86,7 +89,10 @@ export const origemDoClique = (
      * nenhum: os oito grupos da campanha chegam com a mesma frase.
      */
     grupo: clique.utm_content || null,
-    palavraChave: clique.utm_term || null
+    palavraChave: clique.utm_term || null,
+    // A página da landing ("ibtechmanaus.com/iphones"): é o que separa os
+    // leads de /iphones, /notebook e /campanha, que mandam a MESMA frase.
+    pagina: paginaDoClique(clique.pagina)
   };
 };
 
@@ -135,7 +141,8 @@ const AplicarOrigemAoTicketService = async (
         marcador: origem.marcador || null,
         clickId: origem.clickId || null,
         grupo: origem.grupo || null,
-        palavraChave: origem.palavraChave || null
+        palavraChave: origem.palavraChave || null,
+        pagina: origem.pagina || null
       })) as any,
       { ignoreDuplicates: true }
     );
@@ -160,7 +167,8 @@ const AplicarOrigemAoTicketService = async (
           marcador: origem.marcador || null,
           clickId: origem.clickId,
           grupo: origem.grupo || null,
-          palavraChave: origem.palavraChave || null
+          palavraChave: origem.palavraChave || null,
+          pagina: origem.pagina || null
         } as any,
         {
           where: {

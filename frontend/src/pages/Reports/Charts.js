@@ -149,7 +149,7 @@ const NumeroAtalho = ({ valor, cor, titulo, onClick }) => (
   </ButtonBase>
 );
 
-const Charts = ({ charts, summary, onFiltrarCampanha }) => {
+const Charts = ({ charts, summary, onFiltrarCampanha, onFiltrarPagina }) => {
   /*
    * "Só com fechamento": a tabela de campanhas responde "quais anúncios
    * trouxeram lead que virou cliente?" só quando dá para esconder as que não
@@ -306,6 +306,16 @@ const Charts = ({ charts, summary, onFiltrarCampanha }) => {
   const campanhasComFechamento = (charts?.campaignOutcome || []).filter(
     (c) => c.won > 0
   ).length;
+  /*
+   * Leads por PÁGINA do site (2026-10-21, pedido da IBTECH). Diferente da
+   * tabela de campanhas, aqui entra toda página com lead, classificado ou não:
+   * a pergunta primeira é "quantos vieram de /iphones", e só depois "quantos
+   * fecharam". `originsWithoutPage` é o resto das origens — a frase do wa.me
+   * não diz de qual página o lead saiu —, e vai escrito para a tabela não ser
+   * lida como o total de leads.
+   */
+  const paginas = charts?.pageOutcome || [];
+  const semPagina = charts?.originsWithoutPage ?? 0;
   const dailyChannel = charts?.dailyChannel || [];
   const byAgent = charts?.byAgent || [];
   const respostasPeloCelular = summary?.messagesByOrigin?.phone ?? 0;
@@ -1064,6 +1074,91 @@ const Charts = ({ charts, summary, onFiltrarCampanha }) => {
           </Table>
         </Panel>
       </Grid>
+
+      {/* Só aparece onde a landing registra o clique: nas outras empresas
+          seria um painel permanentemente vazio. */}
+      {paginas.length > 0 && (
+        <Grid item xs={12}>
+          <Panel
+            title="Leads por página do site"
+            subtitle={`De qual página da landing o lead clicou para o WhatsApp. Conta só quem veio pelo clique registrado (desde 14/10/2026)${
+              semPagina > 0
+                ? ` — outros ${semPagina} lead${semPagina === 1 ? "" : "s"} com origem no período chegaram pela frase da mensagem ou por anúncio, sem dizer a página`
+                : ""
+            }. A taxa é sobre os atendimentos classificados (ganho ou perda). Clique num número para ver os atendimentos.`}
+          >
+            <Table size="small">
+              <TableHead>
+                <TableRow>
+                  <TableCell>Página</TableCell>
+                  <TableCell>Origem</TableCell>
+                  <TableCell align="right">Leads</TableCell>
+                  <TableCell align="right">Agendaram</TableCell>
+                  <TableCell align="right">Fecharam</TableCell>
+                  <TableCell align="right">Perderam</TableCell>
+                  <TableCell align="right">Taxa</TableCell>
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {paginas.map((p) => (
+                  <TableRow key={`${p.page}-${p.platform}`}>
+                    <TableCell>{p.page}</TableCell>
+                    <TableCell>{rotuloDaPlataforma(p.platform)}</TableCell>
+                    <TableCell align="right">
+                      <NumeroAtalho
+                        valor={p.leads}
+                        titulo="Ver todos os atendimentos desta página"
+                        onClick={() => onFiltrarPagina?.(p, "")}
+                      />
+                    </TableCell>
+                    <TableCell align="right">
+                      {p.scheduled}
+                      {p.scheduledRate !== null && (
+                        <Typography
+                          className={classes.subtitle}
+                          component="span"
+                          style={{ margin: 0 }}
+                        >
+                          {" "}
+                          ({formatarTaxa(p.scheduledRate)})
+                        </Typography>
+                      )}
+                    </TableCell>
+                    <TableCell align="right">
+                      <NumeroAtalho
+                        valor={p.won}
+                        cor={p.won > 0 ? corDoResultado("ganho", dark) : undefined}
+                        titulo="Ver os atendimentos desta página que fecharam (ganho)"
+                        onClick={() => onFiltrarPagina?.(p, "ganho")}
+                      />
+                    </TableCell>
+                    <TableCell align="right">
+                      <NumeroAtalho
+                        valor={p.lost}
+                        cor={p.lost > 0 ? corDoResultado("perda", dark) : undefined}
+                        titulo="Ver os atendimentos desta página que se perderam"
+                        onClick={() => onFiltrarPagina?.(p, "perda")}
+                      />
+                    </TableCell>
+                    <TableCell
+                      align="right"
+                      style={{
+                        fontWeight: 700,
+                        color: corDoResultado(
+                          p.rate === null ? "neutro" : "ganho",
+                          dark
+                        ),
+                      }}
+                    >
+                      {formatarTaxa(p.rate)}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </Panel>
+        </Grid>
+      )}
 
       <Grid item xs={12}>
         <Panel

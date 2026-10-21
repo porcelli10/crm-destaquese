@@ -265,6 +265,22 @@ export const condicaoDeCampanha = (
  * filtros. Plataforma e campanha vêm NULAS quando o lead não tem origem
  * conhecida — não é "outra origem", é ausência de origem.
  */
+/**
+ * Filtro por PÁGINA do site (`TicketOrigins.pagina`). Mesma régua da lista de
+ * campanhas: texto livre vindo da URL, então entra no SQL em HEX
+ * (`literalDeTexto`) — um `:` cru viraria replacement do Sequelize.
+ */
+export const toPaginas = toCampanhas;
+
+export const condicaoDePagina = (paginas: string[], alias = "Ticket"): string => {
+  const t = `"${alias}"`;
+  const lista = paginas.map(literalDeTexto).join(", ");
+  return `${t}."id" IN (
+         SELECT o4."ticketId" FROM "TicketOrigins" o4
+          WHERE o4."pagina" IN (${lista})
+       )`;
+};
+
 export const origemPorTicketSql = (ids: number[]): string => `
   SELECT f."id",
          CASE WHEN ${TEM_ORIGEM_SQL("f", "r", "o")}
@@ -360,6 +376,9 @@ export const origemCte = (base = "filtered", companyId = 0): string => `
              ${PLATAFORMA_SQL("f", "r", "o")} AS plataforma,
              ${ROTULO_SQL("f", "r", "o")}     AS campanha,
              ${ANUNCIO_ID_SQL("f", "r", "o")} AS "campanhaId",
+             -- A página do site do clique (ver paginaDoClique). Nula quando a
+             -- origem veio da frase do wa.me, que não diz de qual página foi.
+             o."pagina" AS pagina,
              coalesce(cr."name", f."closeReason") AS motivo,
              ${RESULTADO_FINAL_SQL("f", "cr", "fc")} AS resultado,
              (fc."ticketId" IS NOT NULL) AS "naColunaDeFechamento",
@@ -440,6 +459,22 @@ export const fechamentoSelect = (companyId: number): string => `
                count(*) FILTER (WHERE agendou)             AS agendados
           FROM origem GROUP BY 1, 2, 3
       ) co) AS "campaignOutcome",
+      -- A mesma conta por PÁGINA do site. Pedido da IBTECH (2026-10-21): as
+      -- landings /iphones, /notebook e /campanha mandam a MESMA frase, e só o
+      -- clique registrado sabe de qual delas o lead saiu. "semPagina" é o
+      -- resto das origens, para a tela dizer quanto a separação cobre.
+      (SELECT coalesce(json_agg(pg ORDER BY pg.leads DESC), '[]'::json) FROM (
+        SELECT pagina,
+               plataforma,
+               count(*)                                   AS leads,
+               count(*) FILTER (WHERE resultado IN ('ganho','perda'))
+                 AS classificados,
+               count(*) FILTER (WHERE resultado = 'ganho') AS ganhos,
+               count(*) FILTER (WHERE resultado = 'perda') AS perdas,
+               count(*) FILTER (WHERE agendou)             AS agendados
+          FROM origem WHERE pagina IS NOT NULL GROUP BY 1, 2
+      ) pg) AS "pageOutcome",
+      (SELECT count(*) FROM origem WHERE pagina IS NULL) AS "semPagina",
       -- O total, para o cartão não somar as plataformas na tela. Somar lá
       -- seria uma QUARTA conta da mesma coisa, e a divergência apareceria como
       -- "o cartão diz 18% e as duas linhas dizem 17% e 21%".
@@ -516,6 +551,24 @@ export const resumirCampanhas = (linhas: any) =>
       leads: toNumber(l.leads),
       classified,
       won,
+      rate: taxaDeFechamento(won, classified),
+      scheduled: toNumber(l.agendados),
+      scheduledRate: taxaDeAgendamentoPorOrigem(toNumber(l.agendados), toNumber(l.leads))
+    };
+  });
+
+/** Uma linha por página do site, para a tabela "Leads por página do site". */
+export const resumirPaginas = (linhas: any) =>
+  (linhas || []).map((l: any) => {
+    const won = toNumber(l.ganhos);
+    const classified = toNumber(l.classificados);
+    return {
+      page: l.pagina,
+      platform: l.plataforma,
+      leads: toNumber(l.leads),
+      classified,
+      won,
+      lost: toNumber(l.perdas),
       rate: taxaDeFechamento(won, classified),
       scheduled: toNumber(l.agendados),
       scheduledRate: taxaDeAgendamentoPorOrigem(toNumber(l.agendados), toNumber(l.leads))

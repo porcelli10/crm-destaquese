@@ -100,6 +100,7 @@ const Filters = ({ values, onChange }) => {
   const [users, setUsers] = useState([]);
   const [closeReasons, setCloseReasons] = useState([]);
   const [campaigns, setCampaigns] = useState([]);
+  const [pages, setPages] = useState([]);
 
   useEffect(() => {
     const loadOptions = async () => {
@@ -150,6 +151,22 @@ const Filters = ({ values, onChange }) => {
       }
     };
     loadOptions();
+
+    // As páginas do site vêm à parte: só existem nas empresas cuja landing
+    // registra o clique, e uma falha aqui não pode apagar as outras opções.
+    api
+      .get("/reports/pages")
+      .then(({ data }) =>
+        setPages(
+          (data || []).map((p) => ({
+            // O id É a página: é por ela que o servidor filtra.
+            id: p.page,
+            name: p.page,
+            leads: p.leads,
+          }))
+        )
+      )
+      .catch(() => setPages([]));
   }, []);
 
   const set = (field) => (value) => onChange({ ...values, [field]: value });
@@ -278,6 +295,31 @@ const Filters = ({ values, onChange }) => {
             )}
           />
         </Grid>
+
+        {/* A página do site de onde o lead clicou (só quem veio pelo clique
+            registrado da landing). Só aparece onde há página: nas outras
+            empresas seria um campo que sempre devolve vazio. */}
+        {(pages.length > 0 || (values.pages || []).length > 0) && (
+          <Grid item xs={12} md={4}>
+            <MultiSelect
+              label="Página do site"
+              placeholder="Todas as páginas"
+              options={pages}
+              value={values.pages || []}
+              onChange={set("pages")}
+              renderOption={(option) => (
+                <div style={{ lineHeight: 1.25 }}>
+                  <div>{option.name}</div>
+                  {option.leads !== undefined && (
+                    <div style={{ fontSize: "0.75rem", opacity: 0.7 }}>
+                      {option.leads} lead{option.leads === 1 ? "" : "s"}
+                    </div>
+                  )}
+                </div>
+              )}
+            />
+          </Grid>
+        )}
 
         <Grid item xs={12} sm={6} md={2}>
           {/* O desfecho do motivo de finalização, pela MESMA régua do cartão

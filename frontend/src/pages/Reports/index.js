@@ -61,6 +61,7 @@ const defaultFilters = () => ({
   closeReasons: [],
   platforms: [],
   campaigns: [],
+  pages: [],
   outcome: "",
   answeredVia: "",
   scheduled: "",
@@ -183,6 +184,7 @@ const Reports = () => {
           platforms: applied.platforms.map((p) => p.id),
           // O id da opção É o nome da campanha — ver Filters.js.
           campaigns: applied.campaigns.map((c) => c.id),
+          pages: (applied.pages || []).map((p) => p.id),
           outcome: applied.outcome || undefined,
           answeredVia: applied.answeredVia || undefined,
           scheduled: applied.scheduled || undefined,
@@ -278,6 +280,22 @@ const Reports = () => {
     }
   };
 
+  // O mesmo atalho, pela tabela "Leads por página do site".
+  const handleFiltrarPagina = (pagina, outcome = "") => {
+    const proximo = {
+      ...applied,
+      pages: [{ id: pagina.page, name: pagina.page, leads: pagina.leads }],
+      outcome,
+    };
+    setDraft(proximo);
+    setPageNumber(1);
+    setApplied(proximo);
+    setRefreshKey((prev) => prev + 1);
+    if (tabelaRef.current) {
+      tabelaRef.current.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  };
+
   const handleClear = () => {
     const cleared = defaultFilters();
     setDraft(cleared);
@@ -324,6 +342,7 @@ const Reports = () => {
     applied.closeReasons.length > 0 ||
     applied.platforms.length > 0 ||
     applied.campaigns.length > 0 ||
+    (applied.pages || []).length > 0 ||
     !!applied.outcome ||
     !!applied.answeredVia ||
     !!applied.scheduled ||
@@ -365,6 +384,7 @@ const Reports = () => {
           charts={charts}
           summary={summary}
           onFiltrarCampanha={handleFiltrarCampanha}
+          onFiltrarPagina={handleFiltrarPagina}
         />
 
         <Satisfaction dateFrom={applied.dateFrom} dateTo={applied.dateTo} />

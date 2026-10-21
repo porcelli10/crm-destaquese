@@ -5,6 +5,7 @@ import TicketsReportService from "../services/ReportService/TicketsReportService
 import MarginReportService from "../services/ReportService/MarginReportService";
 import ResumoParaApiService from "../services/ReportService/ResumoParaApiService";
 import CampanhasDaEmpresaService from "../services/ReportService/CampanhasDaEmpresaService";
+import PaginasDaEmpresaService from "../services/ReportService/PaginasDaEmpresaService";
 import RelatorioDeVendedoresService from "../services/ReportService/RelatorioDeVendedoresService";
 import RelatorioDeSatisfacaoService from "../services/SatisfactionSurveyServices/RelatorioDeSatisfacaoService";
 import LeadsDeTrafegoViaApiService from "../services/ReportService/LeadsDeTrafegoViaApiService";
@@ -32,6 +33,7 @@ export const tickets = async (
     closeReasonIds,
     platforms,
     campaigns,
+    pages,
     outcome,
     answeredVia,
     scheduled,
@@ -53,6 +55,7 @@ export const tickets = async (
     closeReasonIds,
     platforms,
     campaigns,
+    pages,
     outcome,
     answeredVia,
     scheduled,
@@ -81,6 +84,20 @@ export const campaigns = async (
   }
 
   return res.json(await CampanhasDaEmpresaService(companyId));
+};
+
+/*
+ * GET /reports/pages — as páginas do site que já trouxeram lead, para o filtro.
+ * Admin, como a lista de campanhas.
+ */
+export const pages = async (req: Request, res: Response): Promise<Response> => {
+  const { companyId, profile } = req.user;
+
+  if (profile !== "admin") {
+    throw new AppError("ERR_NO_PERMISSION", 403);
+  }
+
+  return res.json(await PaginasDaEmpresaService(companyId));
 };
 
 /*
@@ -144,6 +161,7 @@ export const summaryViaApi = async (
     closeReasonIds,
     platforms,
     campaigns,
+    pages,
     outcome,
     answeredVia,
     scheduled,
@@ -166,6 +184,7 @@ export const summaryViaApi = async (
       closeReasonIds,
       platforms,
       campaigns,
+      pages,
       outcome,
       answeredVia,
       scheduled,

@@ -23,6 +23,7 @@ interface Request {
   closeReasonIds?: any;
   platforms?: any;
   campaigns?: any;
+  pages?: any;
   outcome?: string;
   answeredVia?: any;
   scheduled?: any;
@@ -211,6 +212,7 @@ const ResumoParaApiService = async (params: Request): Promise<ResumoParaApi> => 
     closeReasonIds: params.closeReasonIds,
     platforms: params.platforms,
     campaigns: params.campaigns,
+    pages: params.pages,
     outcome: params.outcome,
     answeredVia: params.answeredVia,
     scheduled: params.scheduled,
@@ -259,7 +261,10 @@ const ResumoParaApiService = async (params: Request): Promise<ResumoParaApi> => 
       // O `originOutcome` já sai pelo espalhamento do resumo acima, e sozinho
       // ele diz a taxa por plataforma sem dizer por que ela é o que é.
       originCloseReason: charts.originCloseReason,
-      campaignOutcome: charts.campaignOutcome
+      campaignOutcome: charts.campaignOutcome,
+      // Por página do site da landing (só leads que vieram pelo clique).
+      pageOutcome: charts.pageOutcome,
+      originsWithoutPage: charts.originsWithoutPage
     }
   });
 };

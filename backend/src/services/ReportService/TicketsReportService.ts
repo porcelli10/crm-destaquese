@@ -60,16 +60,19 @@ import {
   TEM_ORIGEM_SQL,
   ANUNCIO_ID_SQL,
   condicaoDeCampanha,
+  condicaoDePagina,
   condicaoDeResultado,
   fechamentoSelect,
   origemCte,
   origemPorTicketSql,
   resumirCampanhas,
+  resumirPaginas,
   EH_COLUNA_DE_FECHAMENTO,
   resumirFechamento,
   resumirFechamentoTotal,
   resumirMotivosPorOrigem,
   toCampanhas,
+  toPaginas,
   toFiltroDeResultado
 } from "./fechamentoPorOrigem";
 import periodoAnterior from "../../helpers/periodoAnterior";
@@ -115,6 +118,8 @@ export interface TicketsReportRequest {
   platforms?: any;
   /** Nomes de campanha, como a tabela "Fechamento por campanha" os rotula. */
   campaigns?: any;
+  /** Páginas do site (TicketOrigins.pagina), como "ibtechmanaus.com/iphones". */
+  pages?: any;
   /** "ganho" | "perda" | "neutro" | "sem_motivo" — ver fechamentoPorOrigem. */
   outcome?: string;
   answeredVia?: any;
@@ -328,6 +333,10 @@ const buildWhere = (params: TicketsReportRequest, alias = "Ticket"): string => {
   // linha do anúncio) e entra em hex — ver `literalDeTexto`.
   const campanhas = toCampanhas(params.campaigns);
   if (campanhas.length) parts.push(condicaoDeCampanha(campanhas, alias));
+
+  // Filtro por PÁGINA do site de onde veio o clique (TicketOrigins.pagina).
+  const paginas = toPaginas(params.pages);
+  if (paginas.length) parts.push(condicaoDePagina(paginas, alias));
 
   // Filtro por RESULTADO do motivo (ganho, perda, não conta, finalizado sem
   // motivo). Mesma expressão do cartão e da coluna da tabela: "quais
@@ -901,7 +910,10 @@ ${fechamentoSelect(Number(params.companyId))};
       // Por que o lead de cada canal não fechou.
       originCloseReason: resumirMotivosPorOrigem(row?.originCloseReason),
       // A mesma conta descendo ao anúncio.
-      campaignOutcome: resumirCampanhas(row?.campaignOutcome)
+      campaignOutcome: resumirCampanhas(row?.campaignOutcome),
+      // A mesma conta por página do site (só origens pelo clique da landing).
+      pageOutcome: resumirPaginas(row?.pageOutcome),
+      originsWithoutPage: toNumber(row?.semPagina)
     }
   };
 };

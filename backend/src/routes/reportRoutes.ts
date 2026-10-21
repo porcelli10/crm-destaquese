@@ -10,6 +10,8 @@ reportRoutes.get("/reports/tickets", isAuth, ReportController.tickets);
 
 reportRoutes.get("/reports/campaigns", isAuth, ReportController.campaigns);
 
+reportRoutes.get("/reports/pages", isAuth, ReportController.pages);
+
 reportRoutes.get("/reports/margin", isAuth, ReportController.margin);
 
 reportRoutes.get(
