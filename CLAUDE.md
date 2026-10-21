@@ -6037,6 +6037,22 @@ resolvidas pelo servidor, o total de cards e o botão **Limpar**.
 12 testes em
 `TicketServices/__tests__/ListTicketsServiceKanban.periodo.spec.ts`.
 
+## Kanban — filtro por etiqueta (2026-10-21)
+
+Campo **Etiquetas** no painel Filtros (ícone de funil). Decisões do Fabio: o card
+aparece se tiver **qualquer uma** das escolhidas, e a lista traz **só etiquetas
+comuns** (`/tags/list` com `kanban` falso) — coluna de funil fica fora, filtrar
+por ela é o mesmo que olhar a coluna.
+
+- **Na tela, não no servidor**: o quadro já vem inteiro com as etiquetas de cada
+  card, então é instantâneo e não muda a chave do cache.
+- **Guardado por funil** (`kanbanEtiquetas:<empresa>:<usuário>:<funil>`).
+- Contagem/valor das colunas, busca e CSV da coluna acompanham. Faixa própria
+  abaixo da barra (como a do período) com Alterar/Limpar; o "Limpar" da faixa do
+  período não mexe nas etiquetas, o do painel limpa tudo.
+- Etiqueta guardada que foi apagada (ou virou coluna) sai do filtro sozinha —
+  senão o quadro ficaria vazio sem dizer por quê.
+
 ## Kanban — notas dentro do card (2026-09-18)
 
 Pedido de um cliente, via Fabio: *"um campo de anotações dentro do card, com
