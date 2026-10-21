@@ -17,12 +17,6 @@ import { makeStyles } from "@material-ui/core/styles";
 import DeleteOutlineIcon from "@material-ui/icons/DeleteOutline";
 import SaveOutlinedIcon from "@material-ui/icons/SaveOutlined";
 import PhoneOutlinedIcon from "@material-ui/icons/PhoneOutlined";
-import PersonOutlineIcon from "@material-ui/icons/PersonOutline";
-import OfflineBoltOutlinedIcon from "@material-ui/icons/OfflineBoltOutlined";
-import AndroidOutlinedIcon from "@material-ui/icons/AndroidOutlined";
-import SmartphoneOutlinedIcon from "@material-ui/icons/SmartphoneOutlined";
-import CodeOutlinedIcon from "@material-ui/icons/CodeOutlined";
-import SettingsOutlinedIcon from "@material-ui/icons/SettingsOutlined";
 import Tooltip from "@material-ui/core/Tooltip";
 
 import { toast } from "react-toastify";
@@ -54,6 +48,7 @@ import TicketTasks from "../TicketTasks";
 import HistoricoDeValor from "../HistoricoDeValor";
 import LigarAgoraButton from "../LigarAgoraButton";
 import { valorEmReais } from "../../helpers/valorEmReais";
+import { AUTORIA, autoriaDoEvento } from "../../helpers/autoriaDoEvento";
 
 const CHANNEL_LABEL = {
   iasolution: "iaSolution",
@@ -101,34 +96,6 @@ const ROTULO_DA_ACAO = {
   meta_event: "conversao enviada a Meta",
   funnel: "funil de mensagens",
   webhook: "webhook",
-};
-
-/**
- * Quem fez cada movimentação, com o ícone que a linha mostra. A automação usa
- * o raio, o mesmo do cabeçalho da coluna no Kanban.
- */
-const AUTORIA = {
-  atendente: { Icone: PersonOutlineIcon, rotulo: "Atendente", curto: "atendente" },
-  automacao: { Icone: OfflineBoltOutlinedIcon, rotulo: "Automação", curto: "automação" },
-  agente: { Icone: AndroidOutlinedIcon, rotulo: "Agente de IA", curto: "agente de IA" },
-  celular: { Icone: SmartphoneOutlinedIcon, rotulo: "Pelo celular", curto: "pelo celular" },
-  api: { Icone: CodeOutlinedIcon, rotulo: "API externa (agente de IA, site ou n8n)", curto: "API" },
-  sistema: { Icone: SettingsOutlinedIcon, rotulo: "Sistema", curto: "sistema" },
-};
-
-/**
- * De quem é o evento da linha do tempo. Pessoa vinculada vence tudo; sem ela,
- * o `via` do payload diz o meio. Troca de coluna sem pessoa e sem `via` é
- * anterior a 21/10/2026 ou de um caminho interno (valor, roleta) — "sistema".
- */
-const autoriaDoEvento = (e) => {
-  if (e.user?.name || e.userId) return "atendente";
-  const via = e.payload?.via;
-  if (via === "automation") return "automacao";
-  if (via === "api") return "api";
-  if (via === "ai") return "agente";
-  if (via === "phone") return "celular";
-  return "sistema";
 };
 
 /**

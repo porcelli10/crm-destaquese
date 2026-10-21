@@ -14,6 +14,7 @@ import AndroidOutlined from "@material-ui/icons/AndroidOutlined";
 import PhoneForwardedOutlined from "@material-ui/icons/PhoneForwardedOutlined";
 import CallEndOutlined from "@material-ui/icons/CallEndOutlined";
 import DetalheDaLigacao from "./DetalheDaLigacao";
+import { AUTORIA, autoriaDoEvento } from "../../helpers/autoriaDoEvento";
 
 const useStyles = makeStyles((theme) => ({
   // Centralizado e discreto: é o que separa "o que aconteceu com o
@@ -50,6 +51,17 @@ const useStyles = makeStyles((theme) => ({
   nome: {
     fontWeight: 600,
     color: theme.palette.tinta,
+  },
+
+  // Quem fez: atendente, automação, API... Discreto, ao lado da hora — o
+  // ícone da esquerda continua dizendo O QUE aconteceu.
+  autoria: {
+    fontSize: 14,
+    flexShrink: 0,
+    color: theme.palette.tintaFraca,
+  },
+  autoriaAutomacao: {
+    color: theme.palette.primary.main,
   },
 }));
 
@@ -253,6 +265,15 @@ const TicketEventMarker = ({ event }) => {
 
   const quando = event.createdAt ? parseISO(event.createdAt) : null;
 
+  const tipoDeAutor = autoriaDoEvento(event);
+  const { Icone: IconeDoAutor, rotulo: rotuloDoAutor } = AUTORIA[tipoDeAutor];
+  const nomeDoAutor = autor(event, "userName");
+  const dicaDoAutor =
+    tipoDeAutor === "atendente" && nomeDoAutor ? `Atendente: ${nomeDoAutor}` : rotuloDoAutor;
+  // A troca de coluna é a única frase que não nomeia quem fez.
+  const porQuem =
+    event.type === "column_changed" && tipoDeAutor === "atendente" && nomeDoAutor;
+
   return (
     <div className={classes.marcador}>
       <Icone className={classes.icone} />
@@ -271,10 +292,22 @@ const TicketEventMarker = ({ event }) => {
         {/* Duração e gravação chegam DEPOIS do fim (o provedor demora a
             ter o áudio): o marcador pergunta pela ligação, em vez de congelar no
             payload um "sem gravação" que deixa de ser verdade um minuto depois. */}
+        {porQuem && (
+          <>
+            {" por "}
+            <span className={classes.nome}>{nomeDoAutor}</span>
+          </>
+        )}
         {event.type === "call_ended" && event.payload?.callId && (
           <DetalheDaLigacao callId={event.payload.callId} />
         )}
       </span>
+      <Tooltip title={dicaDoAutor}>
+        <IconeDoAutor
+          aria-label={dicaDoAutor}
+          className={`${classes.autoria} ${tipoDeAutor === "automacao" ? classes.autoriaAutomacao : ""}`}
+        />
+      </Tooltip>
       {quando && (
         <Tooltip title={format(quando, "dd/MM/yyyy HH:mm")}>
           <span className={classes.hora}>{format(quando, "HH:mm")}</span>
