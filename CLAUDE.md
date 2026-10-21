@@ -16893,6 +16893,25 @@ Medido no servidor com token de visita (`somenteLeitura`), sem rede no meio:
   random_page_cost 1.1) — fica em `postgresql.auto.conf` no volume.
   `/dev/shm` do container é 64 MB: não subir `work_mem` muito sem aumentar o
   `shm_size`.
+- **`jit = off` no Postgres (2026-10-21)** — `ALTER SYSTEM`, também no
+  `postgresql.auto.conf`; o valor anterior está em
+  `/root/backups/pg-jit-antes-*.txt`. A consulta do relatório tem custo
+  estimado acima do `jit_above_cost` (100000) e o Postgres gastava **9 s
+  compilando** (Optimization 5 s + Emission 4 s) uma consulta que roda em
+  **0,6 s**; a do período anterior, 3,9 s → 0,3 s. Relatório da IBTECH de 20
+  dias: 13–20 s → ~1 s. Sintoma para reconhecer: tempo "próprio" enorme no nó
+  `Result` do `EXPLAIN ANALYZE` e a linha `JIT: ... Timing: ...` no fim.
+  Volume recriado ou imagem nova do Postgres = conferir `SHOW jit;`.
+- **Esperas artificiais tiradas (2026-10-21)**: `useTickets` tinha 500 ms de
+  debounce em TODA carga da lista (a busca já espera no campo); agora mostra a
+  última página 1 do mesmo filtro na hora e substitui pela fresca
+  (`REPLACE_TICKETS`). A conversa pede as mensagens junto com o atendimento
+  (id do card clicado, `currentTicket`) e guarda a última página de cada
+  conversa (`REPLACE_MESSAGES`). Resumo e período anterior do relatório saem em
+  paralelo.
+- **O que sobra é a distância**: a VPS fica em Boston, ~125 ms por ida e
+  volta, ~0,5 s numa conexão nova (TCP + TLS). Servidor: conversa ~20 ms,
+  listas ~100–150 ms, Kanban da IBTECH ~450 ms e 2,1 MB (sem compressão).
 - **Índices por `ticketId`** em `TicketTraking`, `TicketCustomFields` e
   `Messages(ticketId, createdAt)` — migration `20261016200000`.
 - **⚠️ Reiniciar serviço = `docker service update --force`, NUNCA
