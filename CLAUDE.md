@@ -7591,6 +7591,16 @@ wa.me/55...?text=Olá! Quero um orçamento [g7f3a2b]
   WordPress fica fora do funil. Os 34 primeiros cliques e 19 origens foram
   acertados por SQL, backup em `/root/backups/*-20261020.csv`. Cliques
   repetidos NÃO são juntados: `gbraid` igual não prova que é a mesma pessoa.
+- **A página da landing vira origem (2026-10-21, pedido da IBTECH)**:
+  `TicketOrigins.pagina` = domínio + caminho (`ibtechmanaus.com/iphones`, via
+  `helpers/paginaDoClique`), gravada pelo `origemDoClique`; backfill na
+  migration `20261021120000` casando pelo marcador `[g<código>]`. Relatório:
+  tabela **Leads por página do site** (só aparece se houver página), filtro
+  **Página do site** (`pages`, em hex no SQL; opções em `GET /reports/pages`),
+  e `pageOutcome`/`originsWithoutPage` em `/api/reports/summary`. As três
+  landings da IBTECH mandam a MESMA frase ("Olá! Quero um orçamento"), então
+  só o clique separa; origem pela frase fica sem página (506 de ~530 leads
+  Google em 30 dias, medido no dia).
 - **Google "só pela frase" não volta ao Google Ads** (sem `gclid`): é o número a
   reduzir. O funil mostra a diferença entre o que o Google conta (cliques no botão)
   e o que o CRM vê (quem enviou a mensagem).
