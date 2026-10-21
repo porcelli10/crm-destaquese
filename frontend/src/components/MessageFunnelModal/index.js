@@ -50,11 +50,34 @@ const CANAIS = [
   { key: "email", label: "E-mail" },
 ];
 
+/**
+ * Unidade em que o tempo do passo é DIGITADO. O que vai ao servidor continua
+ * sendo minutos (`delayMinutes`); a unidade é só da tela, e por isso sai do
+ * corpo antes de salvar.
+ */
+const UNIDADES = [
+  { key: "min", label: "minuto(s)", fator: 1 },
+  { key: "h", label: "hora(s)", fator: 60 },
+  { key: "d", label: "dia(s)", fator: 60 * 24 },
+];
+
+const fatorDa = (unidade) =>
+  (UNIDADES.find((u) => u.key === unidade) || UNIDADES[0]).fator;
+
+/** A maior unidade em que o valor gravado cabe inteiro: 2880 abre como 2 dias. */
+const unidadeDe = (minutos) => {
+  const m = Number(minutos) || 0;
+  if (m > 0 && m % (60 * 24) === 0) return "d";
+  if (m > 0 && m % 60 === 0) return "h";
+  return "min";
+};
+
 const passoNovo = (posicao) => ({
   channel: "whatsapp",
   // Sugere um espaçamento em vez de empilhar tudo no minuto zero: dois passos
   // no mesmo instante chegam como duas mensagens coladas, que lê como robô.
   delayMinutes: posicao === 0 ? 0 : posicao * 60,
+  unidade: posicao === 0 ? "min" : "h",
   body: "",
   subject: "",
   templateName: "",
@@ -66,10 +89,9 @@ const passoNovo = (posicao) => ({
 /**
  * Monta um funil: nome, e a lista ordenada de passos.
  *
- * O tempo é digitado em MINUTOS contados do início do funil, e não do passo
- * anterior — é o que permite o servidor enfileirar tudo de uma vez. A tela
- * escreve o equivalente em horas ao lado para não obrigar ninguém a dividir
- * por 60 de cabeça.
+ * O tempo é digitado em minutos, horas ou dias, sempre contados do INÍCIO do
+ * funil e não do passo anterior — é o que permite o servidor enfileirar tudo
+ * de uma vez. Ao servidor vai sempre em minutos.
  */
 const MessageFunnelModal = ({ open, onClose, funnel, onSaved }) => {
   const classes = useStyles();
@@ -97,6 +119,7 @@ const MessageFunnelModal = ({ open, onClose, funnel, onSaved }) => {
               .map((p) => ({
                 channel: p.channel,
                 delayMinutes: p.delayMinutes,
+                unidade: unidadeDe(p.delayMinutes),
                 body: p.body || "",
                 subject: p.subject || "",
                 templateName: p.templateName || "",
@@ -129,7 +152,7 @@ const MessageFunnelModal = ({ open, onClose, funnel, onSaved }) => {
         description,
         active,
         stopOnReply,
-        steps: passos,
+        steps: passos.map(({ unidade, ...passo }) => passo),
       };
 
       if (funnel?.id) {
@@ -269,17 +292,64 @@ const MessageFunnelModal = ({ open, onClose, funnel, onSaved }) => {
               </Grid>
 
               <Grid item xs={12} sm={4}>
-                <TextField
-                  fullWidth
-                  size="small"
-                  type="number"
-                  variant="outlined"
-                  label="Sai depois de (min)"
-                  value={p.delayMinutes}
-                  onChange={(e) =>
-                    mudarPasso(i, { delayMinutes: Number(e.target.value) })
-                  }
-                />
+                <div style={{ display: "flex", gap: 8 }}>
+                  <TextField
+                    fullWidth
+                    size="small"
+                    type="number"
+                    variant="outlined"
+                    label="Sai depois de"
+                    inputProps={{ min: 0, step: 1 }}
+                    // Mostra na unidade escolhida; um valor que não cabe
+                    // inteiro (90 min em horas) aparece com decimal em vez de
+                    // ser arredondado calado.
+                    value={
+                      Number(p.delayMinutes || 0) /
+                      fatorDa(p.unidade || "min")
+                    }
+                    onChange={(e) =>
+                      mudarPasso(i, {
+                        delayMinutes: Math.round(
+                          Math.max(0, Number(e.target.value) || 0) *
+                            fatorDa(p.unidade || "min")
+                        ),
+                      })
+                    }
+                  />
+                  <Select
+                    variant="outlined"
+                    margin="dense"
+                    value={p.unidade || "min"}
+                    onChange={(e) => {
+                      // Trocar a unidade mantém o NÚMERO digitado: "3" em
+                      // minutos virando dias passa a ser 3 dias, que é o que
+                      // quem troca o seletor quer dizer.
+                      const numero =
+                        Number(p.delayMinutes || 0) /
+                        fatorDa(p.unidade || "min");
+                      mudarPasso(i, {
+                        unidade: e.target.value,
+                        delayMinutes: Math.round(
+                          numero * fatorDa(e.target.value)
+                        ),
+                      });
+                    }}
+                    style={{ minWidth: 112 }}
+                  >
+                    {UNIDADES.map((u) => (
+                      <MenuItem key={u.key} value={u.key}>
+                        {u.label}
+                      </MenuItem>
+                    ))}
+                  </Select>
+                </div>
+                <Typography
+                  variant="caption"
+                  color="textSecondary"
+                  className={classes.ajuda}
+                >
+                  Contado a partir do início do funil (até 30 dias).
+                </Typography>
               </Grid>
 
               {p.channel === "whatsapp" && (
