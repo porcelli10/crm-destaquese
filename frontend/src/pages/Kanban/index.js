@@ -50,6 +50,8 @@ import PersonAddOutlinedIcon from "@material-ui/icons/PersonAddOutlined";
 import TuneOutlinedIcon from "@material-ui/icons/TuneOutlined";
 import FilterListOutlinedIcon from "@material-ui/icons/FilterListOutlined";
 import Popover from "@material-ui/core/Popover";
+import Autocomplete from "@material-ui/lab/Autocomplete";
+import tagTones from "../../helpers/tagTones";
 import Badge from "@material-ui/core/Badge";
 import MoreVertIcon from "@material-ui/icons/MoreVert";
 import SearchIcon from "@material-ui/icons/Search";
@@ -283,6 +285,30 @@ const PERIODOS = [
 const formatarDia = (dia) => {
   const [ano, mes, d] = String(dia || "").split("-");
   return d ? `${d}/${mes}/${ano.slice(2)}` : dia;
+};
+
+/*
+ * O filtro de ETIQUETAS fica guardado por empresa, usuário e FUNIL: cada funil
+ * tem o seu. Diferente do período, ele é aplicado na tela — o quadro já vem
+ * inteiro (não pagina) com as etiquetas de cada card, então filtrar aqui é
+ * instantâneo e não custa uma ida ao servidor.
+ */
+const chaveDasEtiquetasSalvas = (user, pipelineId) =>
+  `kanbanEtiquetas:${user?.companyId ?? localStorage.getItem("companyId")}:${
+    user?.id
+  }:${pipelineId || "padrao"}`;
+
+/** Lê as etiquetas guardadas para o funil. Formato: ids separados por vírgula. */
+const etiquetasSalvas = (user, pipelineId) => {
+  try {
+    const bruto = localStorage.getItem(chaveDasEtiquetasSalvas(user, pipelineId)) || "";
+    return bruto
+      .split(",")
+      .map(Number)
+      .filter((id) => Number.isInteger(id) && id > 0);
+  } catch (e) {
+    return [];
+  }
 };
 
 /** Lê o período guardado. Formato: `atalho` ou `personalizado|de|ate`. */
@@ -962,6 +988,25 @@ const Kanban = () => {
   // isso congelava a digitação. O campo continua respondendo na hora; só o
   // trabalho pesado espera a pessoa parar de digitar.
   const [buscaAplicada, setBuscaAplicada] = useState("");
+  /*
+   * Filtro por ETIQUETA (2026-10-21): mostra só os cards que têm QUALQUER UMA
+   * das escolhidas. Só entram as etiquetas comuns (Venda, Suporte, IA
+   * Desligada…) — as que são coluna de algum funil ficam fora, porque filtrar
+   * por coluna é o mesmo que olhar a coluna.
+   */
+  const [etiquetasFiltro, setEtiquetasFiltro] = useState(() =>
+    etiquetasSalvas(user, pipelineId)
+  );
+  const [opcoesDeEtiqueta, setOpcoesDeEtiqueta] = useState(null);
+  // Etiqueta apagada (ou que virou coluna) depois de guardada sai do filtro:
+  // senão ele esconderia todos os cards sem mostrar por quê.
+  const etiquetasAtivas = opcoesDeEtiqueta
+    ? etiquetasFiltro.filter((id) => opcoesDeEtiqueta.some((o) => o.id === id))
+    : etiquetasFiltro;
+  const temEtiquetas = etiquetasAtivas.length > 0;
+  const passaNasEtiquetas = (ticket) =>
+    !temEtiquetas ||
+    (ticket.tags || []).some((t) => etiquetasAtivas.includes(t.id));
   const socketManager = useContext(SocketContext);
   const refreshTimer = useRef(null);
   /*
@@ -1216,10 +1261,12 @@ const Kanban = () => {
     setColMenuAnchor(null);
     if (!tag && colMenuLane.id !== "lane0") return;
     const kanbanTagIds = tags.map((t) => t.id);
+    // O CSV sai com o filtro de etiquetas, como sai com o período.
+    const doFiltro = tickets.filter(passaNasEtiquetas);
     const rows = tag
-      ? tickets.filter((t) => (t.tags || []).some((x) => x.id === tag.id))
+      ? doFiltro.filter((t) => (t.tags || []).some((x) => x.id === tag.id))
       : // a raia: quem não está em coluna nenhuma
-        tickets.filter((t) => !(t.tags || []).some((x) => kanbanTagIds.includes(x.id)));
+        doFiltro.filter((t) => !(t.tags || []).some((x) => kanbanTagIds.includes(x.id)));
     const header = ["Nome", "Numero", "Valor", "Responsavel", "Fila", "Atualizado"];
     const escape = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
     const lines = rows.map((t) =>
@@ -1324,7 +1371,29 @@ const Kanban = () => {
   useEffect(() => {
     setSelecao((s) => (s.ids.size ? { ...s, ids: new Set() } : s));
     setDestinoDoLote("lane0");
-  }, [buscaAplicada, pipelineId]);
+  }, [buscaAplicada, pipelineId, etiquetasFiltro]);
+
+  // Cada funil tem o seu filtro de etiquetas: trocar de funil traz o dele.
+  useEffect(() => {
+    setEtiquetasFiltro(etiquetasSalvas(user, pipelineId));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pipelineId]);
+
+  // As opções do filtro: todas as etiquetas da empresa que NÃO são coluna.
+  useEffect(() => {
+    let vivo = true;
+    api
+      .get("/tags/list")
+      .then(({ data }) => {
+        if (vivo) setOpcoesDeEtiqueta((data || []).filter((t) => !t.kanban));
+      })
+      .catch(() => {
+        // Sem a lista, o painel só não oferece etiquetas; o quadro segue.
+      });
+    return () => {
+      vivo = false;
+    };
+  }, []);
 
   /**
    * Mover ou excluir o que está marcado, numa requisição. O servidor faz item
@@ -1864,8 +1933,9 @@ const Kanban = () => {
     const term = buscaAplicada.trim().toLowerCase();
     // "(11) 98888-7777" tem de achar 5511988887777.
     const termDigitos = term.replace(/\D/g, "");
+    const daEtiqueta = tickets.filter(passaNasEtiquetas);
     const visibleTickets = term
-      ? tickets.filter(
+      ? daEtiqueta.filter(
           (t) =>
             (t.nomeDoLead || "").toLowerCase().includes(term) ||
             (t.contact?.name || "").toLowerCase().includes(term) ||
@@ -1873,7 +1943,7 @@ const Kanban = () => {
             (termDigitos.length >= 3 &&
               (t.contact?.number || "").includes(termDigitos))
         )
-      : tickets;
+      : daEtiqueta;
 
     const filteredTickets = visibleTickets.filter(
       (ticket) =>
@@ -2492,7 +2562,7 @@ const Kanban = () => {
     // `file` (via `tom`): sem ele, o botão de modo escuro trocava o resto da
     // tela e as colunas ficavam creme até recarregar a página.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tags, tickets, cardFields, buscaAplicada, alturaColuna, pipelines, ordemGeral, escuro]);
+  }, [tags, tickets, cardFields, buscaAplicada, alturaColuna, pipelines, ordemGeral, escuro, etiquetasFiltro, opcoesDeEtiqueta]);
 
   // ATENÇÃO react-trello chama onCardMoveAcrossLanes(fromLaneId, toLaneId, cardId).
   // Portanto os nomes abaixo estão "trocados" em relação ao real:
@@ -2599,7 +2669,7 @@ const Kanban = () => {
 
   /** Abre o painel com uma CÓPIA do que está valendo. */
   const abrirFiltros = (alvo) => {
-    setRascunho({ ...periodo, campoDeData });
+    setRascunho({ ...periodo, campoDeData, etiquetas: etiquetasAtivas });
     setFiltrosAnchor(alvo);
   };
 
@@ -2629,6 +2699,22 @@ const Kanban = () => {
       localStorage.setItem("kanbanCampoDeData", novo.campoDeData);
     } catch (e) {
       // Navegador sem localStorage: o recorte vale só nesta visita.
+    }
+
+    // Sem `etiquetas` no pedido (o "Limpar" da faixa do período), o filtro
+    // de etiquetas fica como está.
+    if (Array.isArray(novo.etiquetas)) aplicarEtiquetas(novo.etiquetas);
+  };
+
+  /** Aplica e guarda o filtro de etiquetas do funil que está na tela. */
+  const aplicarEtiquetas = (ids) => {
+    setEtiquetasFiltro(ids);
+    try {
+      const chave = chaveDasEtiquetasSalvas(user, pipelineId);
+      if (ids.length) localStorage.setItem(chave, ids.join(","));
+      else localStorage.removeItem(chave);
+    } catch (e) {
+      // Navegador sem localStorage: o filtro vale só nesta visita.
     }
   };
 
@@ -2803,10 +2889,10 @@ const Kanban = () => {
         <Tooltip title="Filtros">
           <IconButton
             aria-label="Filtros"
-            color={temPeriodo ? "primary" : "default"}
+            color={temPeriodo || temEtiquetas ? "primary" : "default"}
             onClick={(e) => abrirFiltros(e.currentTarget)}
           >
-            <Badge color="primary" variant="dot" invisible={!temPeriodo}>
+            <Badge color="primary" variant="dot" invisible={!temPeriodo && !temEtiquetas}>
               <FilterListOutlinedIcon />
             </Badge>
           </IconButton>
@@ -2911,6 +2997,31 @@ const Kanban = () => {
             Alterar
           </Button>
           <Button size="small" onClick={() => aplicarFiltros({ atalho: "tudo", de: "", ate: "", campoDeData })}>
+            Limpar
+          </Button>
+        </div>
+      )}
+
+      {/* A faixa do filtro de etiquetas — pelo mesmo motivo da do período. */}
+      {temEtiquetas && (
+        <div className={classes.faixaDePeriodo} role="region" aria-label="Filtro de etiquetas">
+          <FilterListOutlinedIcon fontSize="small" />
+          <span style={{ fontWeight: 700 }}>
+            Mostrando só os cards com a{etiquetasAtivas.length === 1 ? "" : "s"} etiqueta
+            {etiquetasAtivas.length === 1 ? "" : "s"}{" "}
+            {etiquetasAtivas
+              .map((id) => (opcoesDeEtiqueta || []).find((o) => o.id === id)?.name || `#${id}`)
+              .join(" ou ")}
+          </span>
+          <span style={{ color: tom.fraco }}>
+            — {tickets.filter(passaNasEtiquetas).length} card
+            {tickets.filter(passaNasEtiquetas).length === 1 ? "" : "s"}
+          </span>
+          <div style={{ flex: 1 }} />
+          <Button size="small" color="primary" onClick={(e) => abrirFiltros(e.currentTarget)}>
+            Alterar
+          </Button>
+          <Button size="small" onClick={() => aplicarEtiquetas([])}>
             Limpar
           </Button>
         </div>
@@ -3037,6 +3148,52 @@ const Kanban = () => {
             </TextField>
           )}
 
+          {/*
+            Etiquetas: o card aparece se tiver QUALQUER UMA das escolhidas.
+            Só as etiquetas comuns — as colunas de funil ficam fora da lista.
+          */}
+          <Autocomplete
+            multiple
+            size="small"
+            options={opcoesDeEtiqueta || []}
+            loading={!opcoesDeEtiqueta}
+            value={(opcoesDeEtiqueta || []).filter((o) =>
+              (rascunho.etiquetas || []).includes(o.id)
+            )}
+            onChange={(e, v) =>
+              setRascunho((r) => ({ ...r, etiquetas: v.map((o) => o.id) }))
+            }
+            getOptionLabel={(o) => o.name}
+            getOptionSelected={(o, v) => o.id === v.id}
+            noOptionsText="Nenhuma etiqueta"
+            renderTags={(value, getTagProps) =>
+              value.map((o, index) => (
+                <Chip
+                  variant="outlined"
+                  size="small"
+                  label={o.name}
+                  style={{
+                    backgroundColor: tagTones(o.color).background,
+                    color: tagTones(o.color).text,
+                    borderColor: tagTones(o.color).border,
+                  }}
+                  {...getTagProps({ index })}
+                />
+              ))
+            }
+            renderInput={(params) => (
+              <TextField
+                {...params}
+                variant="outlined"
+                label="Etiquetas"
+                margin="dense"
+                InputLabelProps={{ shrink: true }}
+                placeholder={(rascunho.etiquetas || []).length ? "" : "Todas"}
+                helperText="Mostra os cards com qualquer uma das etiquetas escolhidas."
+              />
+            )}
+          />
+
           <div className={classes.acoesDoFiltro}>
             <Button
               size="small"
@@ -3045,7 +3202,8 @@ const Kanban = () => {
                   atalho: "tudo",
                   de: "",
                   ate: "",
-                  campoDeData: rascunho.campoDeData
+                  campoDeData: rascunho.campoDeData,
+                  etiquetas: []
                 })
               }
             >
