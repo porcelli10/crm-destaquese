@@ -231,12 +231,29 @@ const Ticket = ({ onVoltar }) => {
     }
   };
 
+  /*
+   * O id para a lista de mensagens, ANTES de `/tickets/u/` responder.
+   *
+   * Quem clicou no card já tem o id do atendimento (`currentTicket`, com o
+   * mesmo uuid da URL): com ele as mensagens são pedidas JUNTO com o
+   * atendimento, e não depois — eram duas idas e voltas à VPS em série.
+   * Só vale quando o uuid bate; senão espera o atendimento, como antes. E o
+   * `ticket` em memória só serve se for o da URL: trocando de conversa, ele
+   * ainda é o anterior até a resposta chegar.
+   */
+  const idDasMensagens =
+    ticket?.uuid === ticketId && ticket?.id
+      ? ticket.id
+      : currentTicket?.uuid === ticketId && currentTicket?.id
+      ? currentTicket.id
+      : undefined;
+
   const renderMessagesList = () => {
     return (
       <>
         <MessagesList
           ticket={ticket}
-          ticketId={ticket.id}
+          ticketId={idDasMensagens}
           isGroup={ticket.isGroup}
           alvoDaBusca={alvoDaBusca}
         ></MessagesList>

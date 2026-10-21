@@ -128,6 +128,15 @@ const reducer = (state, action) => {
     return { lista: [...lista], ajuste: 0 };
   }
 
+  /*
+   * A página 1 fresca do servidor SUBSTITUI a lista. Ela pode ter sido pintada
+   * antes com a cópia guardada (`useTickets`), e mesclar deixaria na aba um
+   * atendimento que saiu dela enquanto a tela estava fechada.
+   */
+  if (action.type === "REPLACE_TICKETS") {
+    return { lista: [...action.payload], ajuste: 0 };
+  }
+
   if (action.type === "RESET_UNREAD") {
     const ticketId = action.payload;
 
@@ -307,7 +316,7 @@ const TicketsListCustom = (props) => {
     janela,
   ]);
 
-  const { tickets, count, hasMore, loading } = useTickets({
+  const { tickets, count, hasMore, loading, fresca } = useTickets({
     pageNumber,
     searchParam,
     status,
@@ -373,7 +382,7 @@ const TicketsListCustom = (props) => {
 
   useEffect(() => {
     dispatch({
-      type: "LOAD_TICKETS",
+      type: fresca && pageNumber === 1 ? "REPLACE_TICKETS" : "LOAD_TICKETS",
       payload: tickets.filter(pertenceAoFiltroDeFila),
     });
     // SÓ `tickets`: com `status` e `searchParam` aqui, trocar a busca rodava

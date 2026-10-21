@@ -499,6 +499,33 @@ const reducer = (state, action) => {
   if (action.type === "RESET") {
     return [];
   }
+
+  /*
+   * A página 1 fresca SUBSTITUI o que está na tela. Ela pode ter sido pintada
+   * antes com a cópia guardada (`ultimaPaginaDeMensagens`), e o
+   * `LOAD_MESSAGES` põe o que não conhece NO TOPO — certo para páginas
+   * antigas, errado para as mensagens que chegaram depois da cópia.
+   */
+  if (action.type === "REPLACE_MESSAGES") {
+    return [...action.payload];
+  }
+};
+
+/*
+ * A última página 1 de cada conversa aberta, fora do componente: reabrir uma
+ * conversa mostra na hora o que se viu da última vez, e a resposta do servidor
+ * troca pela versão nova (REPLACE_MESSAGES) assim que chega. Por empresa, teto
+ * de 40 conversas; é memória do processo, some no F5.
+ */
+const ultimaPaginaDeMensagens = new Map();
+const TETO_DE_CONVERSAS_GUARDADAS = 40;
+
+const guardarPaginaDeMensagens = (chave, valor) => {
+  if (ultimaPaginaDeMensagens.has(chave)) ultimaPaginaDeMensagens.delete(chave);
+  ultimaPaginaDeMensagens.set(chave, valor);
+  if (ultimaPaginaDeMensagens.size > TETO_DE_CONVERSAS_GUARDADAS) {
+    ultimaPaginaDeMensagens.delete(ultimaPaginaDeMensagens.keys().next().value);
+  }
 };
 
 const MessagesList = ({
@@ -552,7 +579,22 @@ const MessagesList = ({
   }, [ticketId]);
 
   useEffect(() => {
-    setLoading(true);
+    const chaveGuardada =
+      ticketId !== undefined && pageNumber === 1 && deslocamentoRef.current === 0
+        ? `${localStorage.getItem("companyId")}:${ticketId}`
+        : null;
+    const guardada = chaveGuardada
+      ? ultimaPaginaDeMensagens.get(chaveGuardada)
+      : null;
+    if (guardada) {
+      // Pinta na hora; a resposta abaixo troca pela versão nova.
+      dispatch({ type: "REPLACE_MESSAGES", payload: guardada.messages });
+      setHasMore(guardada.hasMore);
+      setLoading(false);
+      scrollToBottom();
+    } else {
+      setLoading(true);
+    }
     const delayDebounceFn = setTimeout(() => {
       const fetchMessages = async () => {
         // O componente é montado antes de o ticket chegar (ticket = {}), e
@@ -578,7 +620,16 @@ const MessagesList = ({
           });
 
           if (currentTicketId.current === ticketId) {
-            dispatch({ type: "LOAD_MESSAGES", payload: data.messages });
+            if (chaveGuardada) {
+              guardarPaginaDeMensagens(chaveGuardada, {
+                messages: data.messages,
+                hasMore: data.hasMore,
+              });
+              // Página 1: substitui (pode haver a cópia guardada na tela).
+              dispatch({ type: "REPLACE_MESSAGES", payload: data.messages });
+            } else {
+              dispatch({ type: "LOAD_MESSAGES", payload: data.messages });
+            }
             setHasMore(data.hasMore);
             setLoading(false);
           }
@@ -652,7 +703,9 @@ const MessagesList = ({
     const companyId = localStorage.getItem("companyId");
     const socket = socketManager.getSocket(companyId);
 
-    socket.on("ready", () => socket.emit("joinChatBox", `${ticket.id}`));
+    // `ticketId`, e não `ticket.id`: a lista pode começar a carregar antes de o
+    // atendimento chegar (ver `Ticket`), e o `ticket` ainda seria o anterior.
+    socket.on("ready", () => socket.emit("joinChatBox", `${ticketId}`));
 
     socket.on(`company-${companyId}-ticketEvent`, (data) => {
       if (
