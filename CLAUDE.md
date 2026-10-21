@@ -16909,9 +16909,17 @@ Medido no servidor com token de visita (`somenteLeitura`), sem rede no meio:
   (id do card clicado, `currentTicket`) e guarda a última página de cada
   conversa (`REPLACE_MESSAGES`). Resumo e período anterior do relatório saem em
   paralelo.
+- **Kanban mais leve e guardado no navegador (2026-10-21)**: o quadro manda
+  os textos no tamanho do card (campo até 120 caracteres, só os 2 que o card
+  mostra + `customFieldsTotal`; prévia da última mensagem até 200, contato
+  compartilhado já como frase). O detalhe do card busca os campos inteiros
+  pela rota própria. E `helpers/quadroGuardado` guarda o último quadro em
+  IndexedDB (mesma chave do cache em memória; 7 dias, até 6 quadros; apagado
+  no logout e quando a sessão expira). Medido com Chrome na IBTECH: F5 no
+  Kanban 1,2–1,7 s → 0,6–0,8 s até os cards aparecerem.
 - **O que sobra é a distância**: a VPS fica em Boston, ~125 ms por ida e
   volta, ~0,5 s numa conexão nova (TCP + TLS). Servidor: conversa ~20 ms,
-  listas ~100–150 ms, Kanban da IBTECH ~450 ms e 2,1 MB (sem compressão).
+  listas ~100–150 ms, Kanban da IBTECH ~420 ms.
 - **Índices por `ticketId`** em `TicketTraking`, `TicketCustomFields` e
   `Messages(ticketId, createdAt)` — migration `20261016200000`.
 - **⚠️ Reiniciar serviço = `docker service update --force`, NUNCA
