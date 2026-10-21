@@ -18,6 +18,8 @@ interface Request {
   companyId: number;
   /** quem arrastou; vai para a linha do tempo do atendimento */
   actionUserId?: number | null;
+  /** sem pessoa: por onde veio (ver SetTicketKanbanColumnService) */
+  via?: "automation" | "api" | null;
 }
 
 interface Response {
@@ -57,7 +59,8 @@ const SetTicketStageService = async ({
   ticketId,
   tagId,
   companyId,
-  actionUserId = null
+  actionUserId = null,
+  via = null
 }: Request): Promise<Response> => {
   const ticket = await Ticket.findOne({
     where: { id: ticketId, companyId }
@@ -114,7 +117,8 @@ const SetTicketStageService = async ({
         fromTagId: sourceTagId,
         fromTagName: columns.find(c => c.id === sourceTagId)?.name ?? null,
         toTagId: null,
-        toTagName: null
+        toTagName: null,
+        ...(via && !actionUserId ? { via } : {})
       }
     });
 
@@ -155,7 +159,8 @@ const SetTicketStageService = async ({
     ticketId: ticket.id,
     tagId: destino.id,
     companyId,
-    actionUserId
+    actionUserId,
+    via
   });
 
   if (moved) {

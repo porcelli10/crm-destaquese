@@ -172,7 +172,7 @@ describe("MoveKanbanCardService — \"Em aberto\" é a raia padrão, não etique
     const res = await MoveKanbanCardService({ whatsappId: 1, number: CALLED_WITH, column: "Em aberto" });
 
     expect(Tag.findOne).not.toHaveBeenCalled();
-    expect(mock(SetTicketStageService).mock.calls[0][0]).toEqual({ ticketId: 123, tagId: null, companyId: 10 });
+    expect(mock(SetTicketStageService).mock.calls[0][0]).toEqual({ ticketId: 123, tagId: null, companyId: 10, via: "api" });
     expect(TicketTag.create).not.toHaveBeenCalled();
     expect(RunEnterAutomationsService).not.toHaveBeenCalled();
     expect(res.column).toBeNull();

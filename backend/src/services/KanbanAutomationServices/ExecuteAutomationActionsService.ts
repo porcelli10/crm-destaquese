@@ -260,7 +260,8 @@ const ExecuteAutomationActionsService = async (
               companyId,
               // A automação não tem pessoa por trás: quem move é o sistema, e
               // a linha do tempo escreve isso em vez de chutar um nome.
-              actionUserId: null
+              actionUserId: null,
+              via: "automation"
             });
           }
           break;

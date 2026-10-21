@@ -201,7 +201,8 @@ const MoveKanbanCardService = async ({
     const { moved } = await SetTicketStageService({
       ticketId: ticket.id,
       tagId: null,
-      companyId
+      companyId,
+      via: "api"
     });
     logger.info(
       moved
@@ -216,7 +217,8 @@ const MoveKanbanCardService = async ({
   const { moved } = await SetTicketKanbanColumnService({
     ticketId: ticket.id,
     tagId: targetTag.id,
-    companyId
+    companyId,
+    via: "api"
   });
 
   // `moved` separa "mudou de coluna" de "já estava lá". Sem essa distinção,

@@ -257,7 +257,8 @@ const CriarCardNoKanbanService = async ({
     ({ moved } = await SetTicketKanbanColumnService({
       ticketId: ticket.id,
       tagId: coluna.id,
-      companyId
+      companyId,
+      via: "api"
     }));
   } else {
     if (paraRaiaPadrao && jaExistia) {
@@ -267,7 +268,8 @@ const CriarCardNoKanbanService = async ({
       ({ moved } = await SetTicketStageService({
         ticketId: ticket.id,
         tagId: null,
-        companyId
+        companyId,
+        via: "api"
       }));
     }
     const destino = funil?.id ?? (await pipelineDaConexao(companyId, whatsapp.id));

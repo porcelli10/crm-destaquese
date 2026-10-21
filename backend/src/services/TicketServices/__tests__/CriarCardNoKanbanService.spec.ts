@@ -346,7 +346,8 @@ describe("CriarCardNoKanbanService", () => {
       expect(m(SetTicketStageService).mock.calls[0][0]).toEqual({
         ticketId: 77,
         tagId: null,
-        companyId: 21
+        companyId: 21,
+        via: "api"
       });
       expect(EmitTicketUpdate).not.toHaveBeenCalled(); // o SetTicketStageService já avisou
       expect(r.jaExistia).toBe(true);

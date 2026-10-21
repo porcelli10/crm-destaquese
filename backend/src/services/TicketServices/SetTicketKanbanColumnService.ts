@@ -28,6 +28,13 @@ interface Request {
    * tempo escreve "o sistema" em vez de chutar um nome.
    */
   actionUserId?: number | null;
+  /**
+   * Por onde a troca veio quando não há pessoa: "automation" (ação de uma
+   * automação do Kanban) ou "api" (API externa — agente de IA, site, n8n).
+   * Vai no payload da linha do tempo, e é o que o histórico do card usa para
+   * separar "automação" de "atendente". Ausente = sistema.
+   */
+  via?: "automation" | "api" | null;
 }
 
 /**
@@ -48,7 +55,8 @@ const SetTicketKanbanColumnService = async ({
   ticketId,
   tagId,
   companyId,
-  actionUserId = null
+  actionUserId = null,
+  via = null
 }: Request): Promise<{ moved: boolean }> => {
   const columns = await Tag.findAll({ where: { companyId, kanban: 1 } });
   const otherColumnIds = columns.map(c => c.id).filter(id => id !== tagId);
@@ -128,7 +136,8 @@ const SetTicketKanbanColumnService = async ({
         fromTagId: anterior?.tagId ?? null,
         fromTagName: nomeDaColuna(anterior?.tagId),
         toTagId: tagId,
-        toTagName: nomeDaColuna(tagId)
+        toTagName: nomeDaColuna(tagId),
+        ...(via && !actionUserId ? { via } : {})
       }
     });
 
