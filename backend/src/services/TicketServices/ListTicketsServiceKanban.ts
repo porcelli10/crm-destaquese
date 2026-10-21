@@ -90,6 +90,7 @@ interface Response {
  * inteiros por conta própria; a busca e o CSV do quadro não leem estes dois.
  */
 const TETO_DO_CAMPO_NO_CARD = 120;
+const CAMPOS_NO_CARD = 2;
 const TETO_DA_PREVIA_NO_CARD = 200;
 
 export const cortarParaOCard = (valor: any, teto: number): any =>
@@ -537,9 +538,17 @@ const ListTicketsServiceKanban = async ({
       });
     }
 
-    tickets.forEach(t =>
-      t.setDataValue("customFields" as any, cfByTicket[t.id] || [])
-    );
+    /*
+     * Só os DOIS primeiros vão ao quadro, e o total ao lado: o card mostra
+     * dois campos e "+N campos · clique para ver" (2026-10-21; com todos, eram
+     * 320 KB na IBTECH). O `nomeDoLead` abaixo lê o `cfByTicket` inteiro, não
+     * esta lista.
+     */
+    tickets.forEach(t => {
+      const lista = cfByTicket[t.id] || [];
+      t.setDataValue("customFields" as any, lista.slice(0, CAMPOS_NO_CARD));
+      t.setDataValue("customFieldsTotal" as any, lista.length);
+    });
 
     /*
      * O nome do lead quando o CONTATO não tem nome — o nome gravado é o

@@ -6,6 +6,7 @@ import { toast } from "react-toastify";
 import { i18n } from "../../translate/i18n";
 import api from "../../services/api";
 import toastError from "../../errors/toastError";
+import { apagarQuadrosGuardados } from "../../helpers/quadroGuardado";
 import { SocketContext } from "../../context/Socket/SocketContext";
 import {
   guardarToken,
@@ -123,6 +124,7 @@ const useAuth = () => {
 
           localStorage.removeItem("token");
           localStorage.removeItem("companyId");
+          apagarQuadrosGuardados();
           api.defaults.headers.Authorization = undefined;
           setIsAuth(false);
 
@@ -138,6 +140,7 @@ const useAuth = () => {
       ) {
         localStorage.removeItem("token");
         localStorage.removeItem("companyId");
+        apagarQuadrosGuardados();
         api.defaults.headers.Authorization = undefined;
         setIsAuth(false);
       }
@@ -330,6 +333,9 @@ const useAuth = () => {
       localStorage.removeItem("companyId");
       localStorage.removeItem("userId");
       localStorage.removeItem("empresaVisitada");
+      // O quadro do Kanban guardado no navegador tem nomes e telefones de
+      // leads; no computador compartilhado da loja ele não fica para o próximo.
+      apagarQuadrosGuardados();
       api.defaults.headers.Authorization = undefined;
       setLoading(false);
       history.push("/login");

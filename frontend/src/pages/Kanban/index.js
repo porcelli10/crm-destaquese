@@ -1,4 +1,5 @@
 import LigarAgoraButton from "../../components/LigarAgoraButton";
+import { lerQuadroGuardado, guardarQuadro } from "../../helpers/quadroGuardado";
 import React, {
   useState,
   useEffect,
@@ -944,6 +945,11 @@ const Kanban = () => {
 
   const cacheServe =
     ultimoQuadro.chave === chaveDoCache(user, pipelineId, chaveDoPeriodo);
+  // Para a cópia do navegador não pintar por cima de uma resposta do servidor
+  // que já chegou, nem do quadro de outro funil/período escolhido no meio.
+  const respondeuRef = useRef(null);
+  const chaveAtualRef = useRef(null);
+  chaveAtualRef.current = chaveDoCache(user, pipelineId, chaveDoPeriodo);
   const [tags, setTags] = useState(cacheServe ? ultimoQuadro.tags : []);
   const [tickets, setTickets] = useState(cacheServe ? ultimoQuadro.tickets : []);
   /** Só a PRIMEIRA carga mostra espera; a revalidação é silenciosa. */
@@ -1633,7 +1639,13 @@ const Kanban = () => {
           );
         // O cache só acompanha se ainda é o MESMO quadro — trocar de funil no
         // meio da ida não pode gravar os cards de um sobre a chave do outro.
-        if (ultimoQuadro.tickets === anteriores) ultimoQuadro.tickets = proximos;
+        if (ultimoQuadro.tickets === anteriores) {
+          ultimoQuadro.tickets = proximos;
+          guardarQuadro(ultimoQuadro.chave, {
+            tags: ultimoQuadro.tags,
+            tickets: proximos,
+          });
+        }
         return proximos;
       });
     } catch (err) {
@@ -1662,6 +1674,11 @@ const Kanban = () => {
         setTags(lista);
         ultimoQuadro.chave = chaveDoCache(user, pipelineId, chaveDoPeriodo);
         ultimoQuadro.tags = lista;
+        respondeuRef.current = ultimoQuadro.chave;
+        guardarQuadro(ultimoQuadro.chave, {
+          tags: ultimoQuadro.tags,
+          tickets: ultimoQuadro.tickets,
+        });
       } else {
         console.log(resTags.reason);
       }
@@ -1712,6 +1729,27 @@ const Kanban = () => {
   // lê como "travou".
   useEffect(() => {
     paginasPorColuna.current = {};
+
+    /*
+     * Sem o quadro em memória (primeira abertura depois de um F5 ou login),
+     * pinta a cópia guardada no navegador enquanto o servidor responde — ver
+     * `helpers/quadroGuardado`. Se o servidor chegar antes, a cópia é
+     * ignorada: o que veio dele é mais novo.
+     */
+    const chave = chaveDoCache(user, pipelineId, chaveDoPeriodo);
+    if (user?.id && ultimoQuadro.chave !== chave) {
+      lerQuadroGuardado(chave).then((guardado) => {
+        if (!guardado || respondeuRef.current === chave) return;
+        if (chaveAtualRef.current !== chave) return;
+        ultimoQuadro.chave = chave;
+        ultimoQuadro.tags = guardado.tags || [];
+        ultimoQuadro.tickets = guardado.tickets || [];
+        setTags(ultimoQuadro.tags);
+        setTickets(ultimoQuadro.tickets);
+        setCarregando(false);
+      });
+    }
+
     fetchTags();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pipelineId, chaveDoPeriodo]);
@@ -2132,12 +2170,18 @@ const Kanban = () => {
                     </span>
                   </div>
                 ))}
-                {ticket.customFields.length > 2 && (
-                  <div style={{ color: tom.destaque, fontSize: "0.72rem", marginTop: 2 }}>
-                    +{ticket.customFields.length - 2} campo
-                    {ticket.customFields.length - 2 === 1 ? "" : "s"} · clique para ver
-                  </div>
-                )}
+                {/* O servidor manda só os dois que aparecem e o TOTAL ao
+                    lado (`customFieldsTotal`); a contagem vem dele. Sem o
+                    campo (resposta antiga), vale o tamanho da lista. */}
+                {(() => {
+                  const total = ticket.customFieldsTotal ?? ticket.customFields.length;
+                  return total > 2 ? (
+                    <div style={{ color: tom.destaque, fontSize: "0.72rem", marginTop: 2 }}>
+                      +{total - 2} campo
+                      {total - 2 === 1 ? "" : "s"} · clique para ver
+                    </div>
+                  ) : null;
+                })()}
               </div>
             )}
 
