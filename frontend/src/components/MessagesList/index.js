@@ -550,6 +550,16 @@ const MessagesList = ({
   listaAtualRef.current = messagesList;
   const [hasMore, setHasMore] = useState(false);
   const [loading, setLoading] = useState(false);
+  /*
+   * A tela foi pintada com a cópia guardada e a página 1 fresca ainda não
+   * chegou. Enquanto isso, NADA de pedir a página 2: pedir troca o
+   * `pageNumber`, a limpeza do efeito cancela o pedido da página 1 antes de
+   * ele sair, e a conversa fica parada na cópia — sem as mensagens que
+   * chegaram depois dela, até alguém dar F5 (RC Tech, 2026-10-22). A cópia
+   * com imagem ainda carregando não enche a tela, e é aí que o preenchimento
+   * automático pedia a página 2 no mesmo instante.
+   */
+  const aguardandoPaginaFresca = useRef(false);
   const lastMessageRef = useRef();
   const listaRef = useRef(null);
   const [eventos, setEventos] = useState([]);
@@ -586,6 +596,7 @@ const MessagesList = ({
     const guardada = chaveGuardada
       ? ultimaPaginaDeMensagens.get(chaveGuardada)
       : null;
+    aguardandoPaginaFresca.current = !!guardada;
     if (guardada) {
       // Pinta na hora; a resposta abaixo troca pela versão nova.
       dispatch({ type: "REPLACE_MESSAGES", payload: guardada.messages });
@@ -601,6 +612,7 @@ const MessagesList = ({
         // sair daqui sem desligar o loading o deixava preso em true — com ele
         // ligado, nem a rolagem nem o preenchimento automático carregam nada.
         if (ticketId === undefined) {
+          aguardandoPaginaFresca.current = false;
           setLoading(false);
           return;
         }
@@ -620,6 +632,7 @@ const MessagesList = ({
           });
 
           if (currentTicketId.current === ticketId) {
+            if (chaveGuardada) aguardandoPaginaFresca.current = false;
             if (chaveGuardada) {
               guardarPaginaDeMensagens(chaveGuardada, {
                 messages: data.messages,
@@ -638,6 +651,10 @@ const MessagesList = ({
             scrollToBottom();
           }
         } catch (err) {
+          // Falhou: a cópia fica na tela, e rolar volta a poder pedir mais.
+          if (currentTicketId.current === ticketId) {
+            aguardandoPaginaFresca.current = false;
+          }
           setLoading(false);
           toastError(err);
         }
@@ -762,6 +779,7 @@ const MessagesList = ({
   }, [ticketId, ticket, socketManager]);
 
   const loadMore = useCallback(() => {
+    if (aguardandoPaginaFresca.current) return;
     const lista = listaRef.current;
     // Guarda a altura de agora: quando as antigas entrarem no topo, a rolagem
     // volta para o ponto em que a pessoa estava, em vez de saltar.
