@@ -16946,6 +16946,15 @@ Medido no servidor com token de visita (`somenteLeitura`), sem rede no meio:
   perdia o evento (21 nesse dia). `helpers/retentarSeBancoCair` repete o
   `HandleOfficialWebhook` só em erro de CONEXÃO (5/15/30/60/120 s), dentro da
   fila do contato.
+- **Mensagem demorando a aparecer (2026-10-22): o backend parava ~10 s no
+  início de CADA minuto.** O `TransferTicketQueue` (cron `* * * * *` em
+  `server.ts`) carregava os 18.726 pendentes sem fila e disparava um
+  `findOne` por ticket em paralelo num pool de 20. Medido com tcpdump +
+  `createdAt`: Meta→servidor ~2 s sempre; servidor→banco 0 s, salvo o que
+  chegava entre :00 e :10 (até 12 s, 22 de 126). Hoje ele procura primeiro as
+  conexões com `timeToTransfer` (nenhuma) e trata em série; depois: 1 de 158
+  acima de 3 s, máximo 3,3 s. **Atraso que se agrupa na virada do minuto =
+  job de cron, não fila de contato.**
 - **A VPS fica em Boston** (118 ms de ida e volta daqui): cada chamada paga isso.
   Mudar para São Paulo é o próximo ganho estrutural.
 
