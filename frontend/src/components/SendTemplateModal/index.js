@@ -26,6 +26,13 @@ import {
   variaveisParaEnvio,
   variaveisEmBranco,
 } from "../../helpers/variaveisDoTemplate";
+import CarrosselDoEnvio from "../CarrosselDoEnvio";
+import {
+  ehCarrossel,
+  cardsDoEnvioVazios,
+  variaveisDosCardsEmBranco,
+  cardsParaEnvio,
+} from "../../helpers/carrosselDeTemplate";
 
 const useStyles = makeStyles((theme) => ({
   field: {
@@ -73,6 +80,8 @@ const SendTemplateModal = ({ open, onClose, initialNumber, onSent }) => {
   const [sending, setSending] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [variaveis, setVariaveis] = useState({});
+  // Carrossel: a mídia e as variáveis de cada card (ver CarrosselDoEnvio).
+  const [cardsDoEnvio, setCardsDoEnvio] = useState([]);
 
   // destinatário
   const [contatos, setContatos] = useState([]);
@@ -174,7 +183,11 @@ const SendTemplateModal = ({ open, onClose, initialNumber, onSent }) => {
     }
   };
 
-  const emBranco = variaveisEmBranco(selectedTemplate, variaveis);
+  const carrossel = ehCarrossel(selectedTemplate);
+  const emBranco = [
+    ...variaveisEmBranco(selectedTemplate, variaveis),
+    ...(carrossel ? variaveisDosCardsEmBranco(selectedTemplate, cardsDoEnvio) : []),
+  ];
 
   const handleSend = async () => {
     if (!whatsappId || !number || !selectedTemplate) {
@@ -198,6 +211,11 @@ const SendTemplateModal = ({ open, onClose, initialNumber, onSent }) => {
         // volta intacto.
         processedText: corpoDoTemplate(selectedTemplate),
         manualVariables: variaveisParaEnvio(selectedTemplate, variaveis),
+        // Carrossel: quem acha a mídia de cada card e monta os componentes é
+        // o backend (PrepararCarrosselService), contra o template APROVADO.
+        ...(carrossel
+          ? { carrossel: { cards: cardsParaEnvio(selectedTemplate, cardsDoEnvio) } }
+          : {}),
       });
       toast.success("Template enviado!");
       if (onSent) onSent(data);
@@ -325,6 +343,9 @@ const SendTemplateModal = ({ open, onClose, initialNumber, onSent }) => {
             value={templateName}
             onChange={(e) => {
               setTemplateName(e.target.value);
+              setCardsDoEnvio(
+                cardsDoEnvioVazios(templates.find((t) => t.name === e.target.value))
+              );
               // Modelo novo, variáveis novas: manter o que estava preenchido
               // encheria os campos do modelo seguinte com o valor do anterior,
               // e o {{2}} de um raramente quer dizer o mesmo do outro.
@@ -345,7 +366,7 @@ const SendTemplateModal = ({ open, onClose, initialNumber, onSent }) => {
             )}
             {templates.map((t) => (
               <MenuItem key={`${t.name}_${t.language}`} value={t.name}>
-                {t.name} ({t.language})
+                {t.name} ({t.language}){ehCarrossel(t) ? " · carrossel" : ""}
               </MenuItem>
             ))}
           </Select>
@@ -363,6 +384,13 @@ const SendTemplateModal = ({ open, onClose, initialNumber, onSent }) => {
               valores={variaveis}
               onChange={setVariaveis}
             />
+            {carrossel && (
+              <CarrosselDoEnvio
+                template={selectedTemplate}
+                valores={cardsDoEnvio}
+                onChange={setCardsDoEnvio}
+              />
+            )}
           </>
         )}
       </DialogContent>

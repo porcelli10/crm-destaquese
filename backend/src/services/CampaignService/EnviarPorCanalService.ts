@@ -13,6 +13,9 @@ import {
 } from "../../helpers/variaveisDeTemplate";
 import CampaignChannel from "../../models/CampaignChannel";
 import { obterMidiaDoCabecalho } from "./MidiaDoCabecalhoService";
+import { midiaDoCardEmCache } from "./MidiaDoCarrosselService";
+import PrepararCarrosselService from "../TemplateServices/PrepararCarrosselService";
+import { lerCardsDoCarrossel } from "../../helpers/canaisDaCampanha";
 import { motivoDaFalhaNoEnvio } from "../../helpers/motivoDaFalhaNoEnvio";
 import { AUTOR_SISTEMA } from "../../helpers/autorDaMensagem";
 import { logger } from "../../utils/logger";
@@ -61,7 +64,8 @@ export const enviarWhatsappDaCampanha = async ({
   templateName,
   templateLanguage,
   variaveis,
-  canal
+  canal,
+  variaveisDosCards
 }: {
   companyId: number;
   whatsappId: number;
@@ -83,6 +87,11 @@ export const enviarWhatsappDaCampanha = async ({
    * não muda nada: o template sai só com o corpo, como sempre saiu.
    */
   canal?: CampaignChannel | null;
+  /**
+   * Carrossel: as variáveis de cada card JÁ RESOLVIDAS para este contato, na
+   * ordem dos cards — pelo mesmo motivo de `variaveis`.
+   */
+  variaveisDosCards?: (VariaveisManuais | undefined)[];
 }): Promise<ResultadoDoCanal> => {
   try {
     if (!templateName) {
@@ -109,6 +118,35 @@ export const enviarWhatsappDaCampanha = async ({
      * duas — o defeito que custou 137 fusões à mão em 31/08.
      */
     const limpo = numeroDeDestino(numero);
+
+    /*
+     * Carrossel: preparado ANTES de criar contato e atendimento, e a falha é
+     * deste contato, com o motivo. A mídia de cada card sobe uma vez por
+     * conexão (`midiaDoCardEmCache`) e é reaproveitada no resto do público.
+     */
+    const cardsDoCanal = lerCardsDoCarrossel(canal?.carouselCards);
+    let carrossel = null;
+    if (cardsDoCanal) {
+      try {
+        carrossel = await PrepararCarrosselService({
+          whatsapp,
+          companyId,
+          templateName,
+          languageCode: templateLanguage || "pt_BR",
+          variaveisDoCorpo: variaveis,
+          cards: cardsDoCanal.map((c, i) => ({
+            mediaAssetId: c.mediaAssetId,
+            variaveis: variaveisDosCards?.[i]
+          })),
+          obterMediaId: (i, arquivo) => midiaDoCardEmCache(whatsapp, arquivo, i)
+        });
+      } catch (err: any) {
+        return {
+          ok: false,
+          motivo: err?.response ? motivoDaFalhaNoEnvio(err) : err.message
+        };
+      }
+    }
 
     const contact = await CreateOrUpdateContactService({
       name: limpo,
@@ -144,7 +182,7 @@ export const enviarWhatsappDaCampanha = async ({
      */
     let cabecalho = null;
     try {
-      cabecalho = canal
+      cabecalho = canal && !carrossel
         ? await obterMidiaDoCabecalho(canal, whatsapp, companyId)
         : null;
     } catch (err: any) {
@@ -158,7 +196,12 @@ export const enviarWhatsappDaCampanha = async ({
       ticket,
       templateName,
       languageCode: templateLanguage || "pt_BR",
-      components: montarComponentes({ cabecalho, manualVariables: variaveis }),
+      components: carrossel
+        ? carrossel.components
+        : montarComponentes({ cabecalho, manualVariables: variaveis }),
+      ...(carrossel
+        ? { previewBody: carrossel.previewBody, dataJson: carrossel.dataJson }
+        : {}),
       autor: AUTOR_SISTEMA
     });
 

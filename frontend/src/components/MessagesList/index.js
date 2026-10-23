@@ -41,6 +41,7 @@ import whatsBackground from "../../assets/wa-background.png";
 import LocationPreview from "../LocationPreview";
 import SharedContactCard from "../SharedContactCard";
 import LocationCard from "../LocationCard";
+import CarouselMessage, { cardsDaMensagem } from "../CarouselMessage";
 import {
   lerContatosCompartilhados,
   resumoDeContatos,
@@ -1043,6 +1044,13 @@ const MessagesList = ({
      */
     const localizacao = lerLocalizacao(message);
     if (localizacao) return <LocationCard localizacao={localizacao} />;
+
+    // Template de carrossel: os cards moram em `dataJson`, e o corpo é o
+    // texto principal.
+    const cardsDoCarrossel = cardsDaMensagem(message);
+    if (cardsDoCarrossel) {
+      return <CarouselMessage cards={cardsDoCarrossel} corpo={message.body} />;
+    }
 
     return <MarkdownWrapper>{message.body}</MarkdownWrapper>;
   };

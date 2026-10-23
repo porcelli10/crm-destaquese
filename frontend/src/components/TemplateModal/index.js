@@ -23,6 +23,13 @@ import {
   variaveisParaEnvio,
   variaveisEmBranco,
 } from "../../helpers/variaveisDoTemplate";
+import CarrosselDoEnvio from "../CarrosselDoEnvio";
+import {
+  ehCarrossel,
+  cardsDoEnvioVazios,
+  variaveisDosCardsEmBranco,
+  cardsParaEnvio,
+} from "../../helpers/carrosselDeTemplate";
 
 const useStyles = makeStyles((theme) => ({
   templateItem: {
@@ -77,6 +84,7 @@ const TemplateModal = ({ open, onClose, ticketId }) => {
    */
   const [preenchendo, setPreenchendo] = useState(null);
   const [variaveis, setVariaveis] = useState({});
+  const [cardsDoEnvio, setCardsDoEnvio] = useState([]);
 
   useEffect(() => {
     if (!open || !ticketId) return;
@@ -139,9 +147,12 @@ const TemplateModal = ({ open, onClose, ticketId }) => {
    * até 2026-08-19.
    */
   const handleEscolher = (template) => {
-    if (variaveisDoTemplate(template).length) {
+    // Carrossel sempre abre o preenchimento: é ali que se vê os cards e se
+    // troca a mídia de cada um, mesmo sem variável nenhuma.
+    if (variaveisDoTemplate(template).length || ehCarrossel(template)) {
       setPreenchendo(template);
       setVariaveis({});
+      setCardsDoEnvio(cardsDoEnvioVazios(template));
       return;
     }
     handleSend(template);
@@ -158,6 +169,9 @@ const TemplateModal = ({ open, onClose, ticketId }) => {
         // backend, num lugar só. Modelo sem variável passa igual.
         processedText: corpoDoTemplate(template),
         manualVariables: variaveisParaEnvio(template, valores || {}),
+        ...(ehCarrossel(template)
+          ? { carrossel: { cards: cardsParaEnvio(template, cardsDoEnvio) } }
+          : {}),
       });
       toast.success("Template enviado!");
       onClose();
@@ -169,7 +183,12 @@ const TemplateModal = ({ open, onClose, ticketId }) => {
   };
 
   const emBranco = preenchendo
-    ? variaveisEmBranco(preenchendo, variaveis)
+    ? [
+        ...variaveisEmBranco(preenchendo, variaveis),
+        ...(ehCarrossel(preenchendo)
+          ? variaveisDosCardsEmBranco(preenchendo, cardsDoEnvio)
+          : []),
+      ]
     : [];
 
   return (
@@ -184,6 +203,13 @@ const TemplateModal = ({ open, onClose, ticketId }) => {
               valores={variaveis}
               onChange={setVariaveis}
             />
+            {ehCarrossel(preenchendo) && (
+              <CarrosselDoEnvio
+                template={preenchendo}
+                valores={cardsDoEnvio}
+                onChange={setCardsDoEnvio}
+              />
+            )}
           </>
         ) : loading ? (
           <div className={classes.loadingBox}>
@@ -211,6 +237,9 @@ const TemplateModal = ({ open, onClose, ticketId }) => {
                     style={{ marginRight: 4 }}
                   />
                   <Chip size="small" label={template.category} />
+                  {ehCarrossel(template) && (
+                    <Chip size="small" label="carrossel" style={{ marginLeft: 4 }} />
+                  )}
                 </div>
                 <Button
                   variant="contained"

@@ -28,7 +28,8 @@ import ExecutarAutomacaoAdiadaService, {
 import {
   alcancaContato,
   atrasoEmMs,
-  CanalDaCampanha
+  CanalDaCampanha,
+  lerCardsDoCarrossel
 } from "./helpers/canaisDaCampanha";
 import { contarEnviosEsperados } from "./services/CampaignService/RelatorioDaCampanhaService";
 import {
@@ -1295,7 +1296,16 @@ async function dispararCampanhaWhatsappOficial(
       }
     );
 
-    if (variaveis === null) {
+    // Carrossel: as variáveis de cada card, pela mesma régua do corpo.
+    const contatoDoEnvio = {
+      name: campaignShipping.contact?.name,
+      number: campaignShipping.number
+    };
+    const variaveisDosCards = (lerCardsDoCarrossel(canal.carouselCards) || []).map(card =>
+      resolverVariaveisDaCampanha(card.variaveis, contatoDoEnvio)
+    );
+
+    if (variaveis === null || variaveisDosCards.some(v => v === null)) {
       await marcarFalha(
         campaignShipping,
         "contato sem nome e sem texto de reserva para a variável"
@@ -1310,7 +1320,8 @@ async function dispararCampanhaWhatsappOficial(
       templateName: canal.templateName,
       templateLanguage: canal.templateLanguage,
       variaveis,
-      canal
+      canal,
+      variaveisDosCards: variaveisDosCards as any
     });
 
     if (resultado.ok) {

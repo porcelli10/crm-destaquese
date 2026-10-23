@@ -42,6 +42,8 @@ import ConfirmationModal from "../ConfirmationModal";
 import SmsSegmentCounter from "../SmsSegmentCounter";
 import CampaignAudience from "../CampaignAudience";
 import CampaignTemplateVariables from "../CampaignTemplateVariables";
+import CampaignCarouselCards from "../CampaignCarouselCards";
+import { ehCarrossel, cardsDoTemplate } from "../../helpers/carrosselDeTemplate";
 import MediaAssetPicker from "../MediaAssetPicker";
 import PreviaDoTemplate from "../PreviaDoTemplate";
 import CreateTemplateModal from "../CreateTemplateModal";
@@ -306,6 +308,15 @@ const PainelDoCanal = ({
                     target: { value: null },
                   });
                 }
+                // Carrossel: um valor por card do template aprovado; outro
+                // template zera, porque a quantidade e o tipo de mídia mudam.
+                onChange(canal.channel, "carouselCards")({
+                  target: {
+                    value: ehCarrossel(t)
+                      ? cardsDoTemplate(t).map(() => ({ mediaAssetId: null, variaveis: {} }))
+                      : null,
+                  },
+                });
               }}
               disabled={!editavel || !whatsappId}
               helperText={
@@ -319,7 +330,7 @@ const PainelDoCanal = ({
             >
               {templates.map((t) => (
                 <MenuItem key={t.id || t.name} value={t.name}>
-                  {t.name} ({t.language})
+                  {t.name} ({t.language}){ehCarrossel(t) ? " · carrossel" : ""}
                 </MenuItem>
               ))}
             </TextField>
@@ -344,6 +355,19 @@ const PainelDoCanal = ({
               totalDoPublico={resumoDoPublico?.total ?? null}
               semNomeNoPublico={resumoDoPublico?.semNome ?? null}
             />
+
+            {ehCarrossel(templateEscolhido) && (
+              <CampaignCarouselCards
+                template={templateEscolhido}
+                valores={canal.carouselCards || []}
+                onChange={(v) =>
+                  onChange(canal.channel, "carouselCards")({ target: { value: v } })
+                }
+                disabled={!editavel}
+                totalDoPublico={resumoDoPublico?.total ?? null}
+                semNomeNoPublico={resumoDoPublico?.semNome ?? null}
+              />
+            )}
 
             {/*
               A MÍDIA da mensagem, no lugar em que a mensagem é montada.
@@ -658,6 +682,11 @@ const CampaignModal = ({
             // Sem ler aqui, reabrir a campanha mostraria o canal sem a mídia —
             // e o "salvar" gravaria o vazio por cima dela.
             headerMediaId: c.headerMediaId || null,
+            // Idem para os cards do carrossel: nulo = template comum.
+            carouselCards: (() => {
+              const lido = lerJson(c.carouselCards);
+              return Array.isArray(lido) && lido.length ? lido : null;
+            })(),
           }))
         );
       });
@@ -713,6 +742,7 @@ const CampaignModal = ({
           templateName: "",
           templateLanguage: "",
           headerMediaId: null,
+          carouselCards: null,
         },
       ];
     });

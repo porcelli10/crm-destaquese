@@ -9637,6 +9637,43 @@ pode passar a receber template que a Meta recusa.
 
 6 testes em `controllers/__tests__/OfficialTemplateController.situacao.spec.ts`.
 
+## Template de carrossel (2026-10-23)
+
+Template com 2 a 10 cards (imagem ou vídeo + texto + até 2 botões). Pedido do
+Fabio: criar na aba Templates e enviar pelo botão Template, pela conversa e
+pela campanha.
+
+- **Regras da Meta** (conferidas na doc em 23/10): categoria **Marketing**
+  apenas; 2 a 10 cards, número FIXO — o envio manda exatamente os N aprovados;
+  todos com o mesmo formato de mídia; texto do card até 160 (se um tem, todos
+  têm); os mesmos botões, na mesma ordem, em todos os cards.
+- **Criar**: `CreateTemplateModal` › Formato "Carrossel" (`CarrosselEditor`,
+  regras em `frontend/helpers/carrosselDeTemplate`). Os botões são definidos
+  uma vez; o **link** é por card (link fixo, sem `{{1}}`). Cada mídia sobe
+  pelo `upload-sample` e o `create` grava uma linha por card em
+  `TemplateMedias` com **`cardIndex`** (nulo = cabeçalho de template comum;
+  dois índices únicos parciais). A amostra não volta da Meta: sem essas
+  linhas o carrossel não sai.
+- **Enviar**: `PrepararCarrosselService` lê a estrutura do template APROVADO
+  (`buscarModeloDoTemplate`), acha a mídia de cada card (a da criação ou uma da
+  biblioteca, escopada pela empresa e do mesmo tipo), sobe à Meta e monta
+  `helpers/carrosselDoEnvio`. Resposta rápida leva `payload` (= texto do
+  botão); link fixo não leva nada. Só conexão **oficial** (iaSolution não).
+  Rotas: `sendTo` e `send` aceitam `carrossel: { cards: [{ mediaAssetId,
+  variaveis }] }`. O `EnviarTemplatePeloCanal` não injeta `header` quando há
+  `carousel`.
+- **Conversa**: o corpo é o texto principal e os cards vão em
+  `Messages.dataJson` (`{ carrossel: [{ formato, arquivo, texto, botoes }] }`),
+  desenhados por `components/CarouselMessage`.
+- **Campanha**: `CampaignChannels.carouselCards` (TEXT, JSON por card:
+  `mediaAssetId` + variáveis no formato de `templateVariables`). Variáveis do
+  card resolvidas contato a contato no `queues.ts`; a mídia sobe UMA vez por
+  conexão+arquivo (`MidiaDoCarrosselService`, em memória — some num reinício e
+  sobe de novo uma vez).
+- **Não foi testado com a Meta de verdade** no dia: falta criar o primeiro
+  carrossel e esperar a aprovação. Se o envio for recusado, os suspeitos são o
+  `index` do botão como string (`"0"`, como no exemplo da doc) e o `payload`.
+
 ## O template da automação virava só o nome dele (2026-08-20)
 
 A conversa mostrava `[Template enviado: avaliacao_google]` no lugar do texto. O

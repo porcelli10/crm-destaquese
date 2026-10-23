@@ -18,6 +18,8 @@ interface Request {
   components?: any[];
   /** texto já renderizado do template, para exibir no histórico do CRM */
   previewBody?: string;
+  /** vai para `Messages.dataJson` (os cards de um carrossel) */
+  dataJson?: string;
   /** quem está mandando — ver EnviarTemplatePeloCanal */
   autor?: AutorDaMensagem;
 }
@@ -33,6 +35,7 @@ const SendTemplateMessageOfficial = async ({
   languageCode,
   components,
   previewBody,
+  dataJson,
   autor
 }: Request): Promise<void> => {
   // Busca a conexão completa (o ticket.whatsapp do ShowTicketService não traz
@@ -76,6 +79,7 @@ const SendTemplateMessageOfficial = async ({
         ...camposDoAutor(autor),
         read: true,
         mediaType: "conversation",
+        ...(dataJson ? { dataJson } : {}),
         ack: 1
       },
       companyId: ticket.companyId

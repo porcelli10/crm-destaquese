@@ -74,7 +74,42 @@ export interface CanalEscolhido {
    * nos outros canais é sempre nula.
    */
   headerMediaId?: number | null;
+  /**
+   * Os cards de um template de carrossel, em JSON (ver `lerCardsDoCarrossel`).
+   * Só o WhatsApp; nulo quando o template não é carrossel.
+   */
+  carouselCards?: string | null;
 }
+
+/** Um card do carrossel numa campanha: a mídia (nula = a da criação) e as variáveis. */
+export interface CardDaCampanha {
+  mediaAssetId: number | null;
+  variaveis: MapaDeVariaveis;
+}
+
+/** Teto da Meta para cards num carrossel. */
+const MAX_CARDS = 10;
+
+/**
+ * Os cards gravados, já limpos. `null` = não é carrossel. Aceita o array (a
+ * tela) e o texto (o banco), como `lerMapaDeVariaveis`.
+ */
+export const lerCardsDoCarrossel = (bruto: any): CardDaCampanha[] | null => {
+  if (bruto === null || bruto === undefined || bruto === "") return null;
+  let lido = bruto;
+  if (typeof bruto === "string") {
+    try {
+      lido = JSON.parse(bruto);
+    } catch {
+      return null;
+    }
+  }
+  if (!Array.isArray(lido) || !lido.length) return null;
+  return lido.slice(0, MAX_CARDS).map((c: any) => ({
+    mediaAssetId: idDeMidia(c?.mediaAssetId),
+    variaveis: lerMapaDeVariaveis(c?.variaveis)
+  }));
+};
 
 /** O que o contato precisa ter para ser alcançável por aquele canal. */
 export const alcancaContato = (
@@ -139,7 +174,11 @@ export const normalizarCanais = (entrada: any): CanalEscolhido[] => {
       // formatos ao motor, que só sabe ler um.
       templateVariables: serializarVariaveis(bruto.templateVariables),
       headerMediaId:
-        canal === "whatsapp" ? idDeMidia(bruto.headerMediaId) : null
+        canal === "whatsapp" ? idDeMidia(bruto.headerMediaId) : null,
+      carouselCards: (() => {
+        const cards = canal === "whatsapp" ? lerCardsDoCarrossel(bruto.carouselCards) : null;
+        return cards ? JSON.stringify(cards) : null;
+      })()
     });
   }
 
@@ -195,6 +234,13 @@ export const oQueFaltaNoCanal = (
     lerMapaDeVariaveis(canal.templateVariables)
   );
   if (errosDeVariavel.length) return errosDeVariavel.join(" ");
+
+  // As variáveis de cada card do carrossel passam pela mesma régua, com o
+  // card no começo da frase para dizer QUAL.
+  const errosDosCards = (lerCardsDoCarrossel(canal.carouselCards) || []).flatMap((card, i) =>
+    conferirVariaveis(card.variaveis).map(e => `Card ${i + 1}: ${e}`)
+  );
+  if (errosDosCards.length) return errosDosCards.join(" ");
 
   const temTemplate = Boolean((canal.templateName || "").trim());
   const temTexto = Boolean((canal.message || "").trim());

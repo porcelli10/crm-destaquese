@@ -4,6 +4,9 @@ import {
   cardsDoTemplate,
   ehCarrossel,
   variaveisDe,
+  cardsDoEnvioVazios,
+  variaveisDosCardsEmBranco,
+  cardsParaEnvio,
 } from "../carrosselDeTemplate";
 
 // O arquivo é só um marcador; o formato vem desta função, como no modal.
@@ -172,5 +175,39 @@ describe("leitura do template listado", () => {
 
   it("variáveis em ordem numérica, sem repetir", () => {
     expect(variaveisDe("{{10}} {{2}} {{2}}")).toEqual(["2", "10"]);
+  });
+});
+
+describe("envio", () => {
+  const tpl = {
+    components: [
+      { type: "BODY", text: "Oi" },
+      {
+        type: "CAROUSEL",
+        cards: [
+          { components: [{ type: "HEADER", format: "IMAGE" }, { type: "BODY", text: "Tela {{1}}" }] },
+          { components: [{ type: "HEADER", format: "IMAGE" }, { type: "BODY", text: "Bateria" }] },
+        ],
+      },
+    ],
+  };
+
+  it("um valor vazio por card do template", () => {
+    expect(cardsDoEnvioVazios(tpl)).toEqual([
+      { mediaAssetId: null, variaveis: {} },
+      { mediaAssetId: null, variaveis: {} },
+    ]);
+  });
+
+  it("aponta a variável de card em branco", () => {
+    expect(variaveisDosCardsEmBranco(tpl, cardsDoEnvioVazios(tpl))).toEqual(["card 1: {{1}}"]);
+    expect(variaveisDosCardsEmBranco(tpl, [{ variaveis: { 1: "A11" } }, {}])).toEqual([]);
+  });
+
+  it("monta o que vai ao backend", () => {
+    expect(cardsParaEnvio(tpl, [{ mediaAssetId: 5, variaveis: { 1: "A11" } }, {}])).toEqual([
+      { mediaAssetId: 5, variaveis: { "{{1}}": "A11" } },
+      { mediaAssetId: null, variaveis: undefined },
+    ]);
   });
 });

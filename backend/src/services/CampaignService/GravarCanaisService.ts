@@ -3,7 +3,8 @@ import CampaignChannel from "../../models/CampaignChannel";
 import MediaAsset from "../../models/MediaAsset";
 import {
   normalizarCanais,
-  oQueFaltaNoCanal
+  oQueFaltaNoCanal,
+  lerCardsDoCarrossel
 } from "../../helpers/canaisDaCampanha";
 import sequelize from "../../database";
 
@@ -75,6 +76,33 @@ const GravarCanaisService = async (
       if (!TIPOS_DE_CABECALHO.includes(asset.mediaType)) {
         throw new AppError(
           `"${asset.name}" é um arquivo de ${asset.mediaType}; o cabeçalho do template aceita imagem, vídeo ou PDF.`,
+          400
+        );
+      }
+    }
+  }
+
+  /*
+   * As mídias dos cards de um carrossel, pela mesma régua do cabeçalho: da
+   * EMPRESA, e imagem ou vídeo (o carrossel não aceita PDF). E todos do mesmo
+   * tipo — a Meta aprovou o carrossel com um formato só.
+   */
+  for (const canal of canais) {
+    const cards = lerCardsDoCarrossel(canal.carouselCards) || [];
+    const ids = cards.map(c => c.mediaAssetId).filter((id): id is number => Boolean(id));
+    if (!ids.length) continue;
+    const assets = await MediaAsset.findAll({
+      where: { id: ids, ...(companyId ? { companyId } : {}) },
+      attributes: ["id", "mediaType", "name"]
+    });
+    for (const id of ids) {
+      const asset = assets.find(a => a.id === id);
+      if (!asset) {
+        throw new AppError("A mídia de um card do carrossel não existe nesta empresa.", 400);
+      }
+      if (!["image", "video"].includes(asset.mediaType)) {
+        throw new AppError(
+          `"${asset.name}" é um arquivo de ${asset.mediaType}; o card do carrossel aceita imagem ou vídeo.`,
           400
         );
       }

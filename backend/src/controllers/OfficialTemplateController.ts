@@ -30,6 +30,7 @@ import numeroDeDestino from "../helpers/numeroDeDestinoDoTemplate";
 import { AUTOR_IA, autorUsuario } from "../helpers/autorDaMensagem";
 import { logger } from "../utils/logger";
 import TemplateMedia from "../models/TemplateMedia";
+import PrepararCarrosselService from "../services/TemplateServices/PrepararCarrosselService";
 import uploadDeAmostraDoTemplate from "../services/WABAServices/uploadDeAmostraDoTemplate";
 import {
   erroDoArquivoDeCabecalho,
@@ -400,7 +401,8 @@ export const send = async (req: Request, res: Response): Promise<Response> => {
     components,
     previewBody,
     manualVariables,
-    processedText
+    processedText,
+    carrossel
   } = req.body;
 
   if (!templateName || !languageCode) {
@@ -416,13 +418,31 @@ export const send = async (req: Request, res: Response): Promise<Response> => {
     );
   }
 
+  // Carrossel: a conexão COMPLETA (o `ticket.whatsapp` do ShowTicketService
+  // não traz o token, e é com ele que a mídia de cada card sobe à Meta).
+  const pronto = carrossel
+    ? await PrepararCarrosselService({
+        whatsapp: await Whatsapp.findByPk(ticket.whatsappId),
+        companyId,
+        templateName,
+        languageCode,
+        variaveisDoCorpo: carrossel.variaveisDoCorpo || manualVariables,
+        cards: Array.isArray(carrossel.cards) ? carrossel.cards : []
+      })
+    : null;
+
   await EnviarTemplatePeloCanal({
     ticket,
     templateName,
     languageCode,
     // O formato bruto vence, para não quebrar quem já mandava `components`.
-    components: components || montarComponentesDoCorpo(manualVariables),
-    previewBody: previewBody || renderizarCorpo(processedText, manualVariables),
+    components: pronto
+      ? pronto.components
+      : components || montarComponentesDoCorpo(manualVariables),
+    previewBody: pronto
+      ? pronto.previewBody
+      : previewBody || renderizarCorpo(processedText, manualVariables),
+    dataJson: pronto?.dataJson,
     autor: autorUsuario(Number(req.user.id) || null)
   });
 
@@ -557,7 +577,8 @@ export const sendTo = async (req: Request, res: Response): Promise<Response> => 
     components,
     previewBody,
     manualVariables,
-    processedText
+    processedText,
+    carrossel
   } = req.body;
 
   if (!whatsappId || !number || !templateName || !languageCode) {
@@ -578,6 +599,19 @@ export const sendTo = async (req: Request, res: Response): Promise<Response> => 
   }
 
   const cleanNumber = numeroDeDestino(number);
+
+  // Carrossel: preparado ANTES de criar contato e atendimento — mídia que falta
+  // ou card a mais é recusado sem deixar um contato novo para trás.
+  const pronto = carrossel
+    ? await PrepararCarrosselService({
+        whatsapp,
+        companyId,
+        templateName,
+        languageCode,
+        variaveisDoCorpo: carrossel.variaveisDoCorpo || manualVariables,
+        cards: Array.isArray(carrossel.cards) ? carrossel.cards : []
+      })
+    : null;
 
   const contact = await CreateOrUpdateContactService({
     name: cleanNumber,
@@ -601,8 +635,13 @@ export const sendTo = async (req: Request, res: Response): Promise<Response> => 
     ticket,
     templateName,
     languageCode,
-    components: components || montarComponentesDoCorpo(manualVariables),
-    previewBody: previewBody || renderizarCorpo(processedText, manualVariables),
+    components: pronto
+      ? pronto.components
+      : components || montarComponentesDoCorpo(manualVariables),
+    previewBody: pronto
+      ? pronto.previewBody
+      : previewBody || renderizarCorpo(processedText, manualVariables),
+    dataJson: pronto?.dataJson,
     autor: autorUsuario(Number(actionUserId) || null)
   });
 

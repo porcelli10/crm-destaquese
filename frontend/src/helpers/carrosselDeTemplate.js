@@ -188,3 +188,39 @@ export const cardsDoTemplate = (template) => {
     };
   });
 };
+
+/*
+ * O ENVIO. O valor de cada card na tela é `{ mediaAssetId, variaveis }`:
+ * `mediaAssetId` vazio = a mídia usada na criação; `variaveis` chaveado pelo
+ * número do marcador ({ "1": "A11" }), como o texto principal.
+ */
+
+/** Os cards do envio já no tamanho do template (nem a mais, nem a menos). */
+export const cardsDoEnvioVazios = (template) =>
+  cardsDoTemplate(template).map(() => ({ mediaAssetId: null, variaveis: {} }));
+
+/** "card 2: {{1}}" para cada variável de card ainda em branco. */
+export const variaveisDosCardsEmBranco = (template, valores = []) => {
+  const faltando = [];
+  cardsDoTemplate(template).forEach((card, i) => {
+    variaveisDe(card.texto).forEach((v) => {
+      if (!String(valores[i]?.variaveis?.[v] || "").trim()) faltando.push(`card ${i + 1}: {{${v}}}`);
+    });
+  });
+  return faltando;
+};
+
+/** O que vai para o backend: `{ mediaAssetId, variaveis: { "{{1}}": "…" } }`. */
+export const cardsParaEnvio = (template, valores = []) =>
+  cardsDoTemplate(template).map((card, i) => {
+    const vars = variaveisDe(card.texto);
+    return {
+      mediaAssetId: valores[i]?.mediaAssetId || null,
+      variaveis: vars.length
+        ? vars.reduce((acc, v) => {
+            acc[`{{${v}}}`] = String(valores[i]?.variaveis?.[v] || "");
+            return acc;
+          }, {})
+        : undefined,
+    };
+  });

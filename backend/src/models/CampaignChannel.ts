@@ -8,7 +8,8 @@ import {
   AutoIncrement,
   ForeignKey,
   BelongsTo,
-  Default
+  Default,
+  DataType
 } from "sequelize-typescript";
 import Campaign from "./Campaign";
 
@@ -80,6 +81,14 @@ class CampaignChannel extends Model<CampaignChannel> {
    */
   @Column
   headerMediaId: number | null;
+
+  /**
+   * Os cards de um template de carrossel, em JSON — ver a migration
+   * `add-carousel-cards-to-campaign-channels` e `helpers/canaisDaCampanha`.
+   * NULO = o template não é carrossel.
+   */
+  @Column(DataType.TEXT)
+  carouselCards: string | null;
 
   /** O id desse arquivo NA META — cache de 30 dias, não dado. */
   @Column

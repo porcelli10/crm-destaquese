@@ -24,6 +24,11 @@ export interface EnvioDeTemplate {
   components?: any[];
   previewBody?: string;
   /**
+   * O que a tela precisa para desenhar a mensagem além do corpo — hoje, os
+   * cards de um carrossel (`{ carrossel: [...] }`). Vai para `Messages.dataJson`.
+   */
+  dataJson?: string;
+  /**
    * Quem está mandando. Automação, campanha, cobrança, funil e O.S. passam
    * `AUTOR_SISTEMA`: sem isso o agente de IA recebe o template como `fromMe`
    * sem origem e se pausa achando que um atendente assumiu.
@@ -59,6 +64,11 @@ const cabecalhoDoTemplate = async (
   params: EnvioDeTemplate
 ): Promise<any[] | undefined> => {
   if (jaTemCabecalho(params.components)) return params.components;
+  // Carrossel: a mídia vai DENTRO de cada card, e um `header` no topo faria a
+  // Meta recusar o envio.
+  if ((params.components || []).some(c => String(c?.type || "").toLowerCase() === "carousel")) {
+    return params.components;
+  }
   try {
     const midia = await TemplateMedia.findOne({
       where: {

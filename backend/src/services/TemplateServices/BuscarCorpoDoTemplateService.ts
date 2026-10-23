@@ -1,6 +1,7 @@
 import Whatsapp from "../../models/Whatsapp";
 import { logger } from "../../utils/logger";
 import {
+  acharModelo,
   corpoDoTemplateEnviado,
   ModeloDeTemplate
 } from "../../helpers/corpoDoTemplate";
@@ -107,6 +108,26 @@ const BuscarCorpoDoTemplateService = async ({
     );
     return undefined;
   }
+};
+
+/**
+ * O modelo inteiro (com `components`) de um template da conexão, pela mesma
+ * lista guardada do corpo. Diferente do corpo, LANÇA quando a lista não vem:
+ * quem pede o modelo (o envio do carrossel) precisa da estrutura para montar o
+ * envio, e seguir sem ela mandaria um carrossel que a Meta recusa.
+ */
+export const buscarModeloDoTemplate = async (
+  whatsapp: Whatsapp,
+  templateName: string,
+  languageCode?: string
+): Promise<ModeloDeTemplate | undefined> => {
+  const agora = Date.now();
+  const { lista, doCache } = await listaDaConexao(whatsapp, agora);
+  const achado = acharModelo(lista, templateName, languageCode);
+  if (achado || !doCache) return achado;
+  cache.delete(whatsapp.id);
+  const nova = await listaDaConexao(whatsapp, agora);
+  return acharModelo(nova.lista, templateName, languageCode);
 };
 
 export default BuscarCorpoDoTemplateService;
