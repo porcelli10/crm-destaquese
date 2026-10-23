@@ -64,7 +64,16 @@ export const ALIASES: Alias[] = [
   },
   {
     campo: "nome",
-    nomes: ["descricao", "nome", "produto", "name", "titulo", "description"]
+    // "modelo" por último: a Oficial TI (74) chama a peça assim.
+    nomes: [
+      "descricao",
+      "nome",
+      "produto",
+      "name",
+      "titulo",
+      "description",
+      "modelo"
+    ]
   },
   {
     campo: "quantidade",
@@ -188,6 +197,12 @@ const SEM_ACENTO: Record<string, string> = {
  */
 export const chaveNormalizada = (chave: string): string =>
   String(chave || "")
+    /*
+     * O que está entre parênteses é unidade, não nome: "Preço (R$)" e
+     * "Custo (R$)" viravam `preco_r` e `custo_r`, e a Oficial TI importou
+     * 1.219 produtos com preço e custo zerados (2026-10-23).
+     */
+    .replace(/\s*\([^)]*\)\s*/g, " ")
     .replace(/([a-z0-9])([A-Z])/g, "$1_$2")
     .toLowerCase()
     .replace(/[à-üñ]/g, c => SEM_ACENTO[c] || c)

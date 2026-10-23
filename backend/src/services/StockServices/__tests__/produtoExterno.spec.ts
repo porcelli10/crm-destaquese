@@ -25,6 +25,28 @@ describe("chaveNormalizada", () => {
     // "Preço Venda" da planilha.
     expect(chaveNormalizada("precoVenda")).toBe("preco_venda");
   });
+
+  it("ignora a unidade entre parênteses no título", () => {
+    expect(chaveNormalizada("Preço (R$)")).toBe("preco");
+    expect(chaveNormalizada("Custo (R$)")).toBe("custo");
+  });
+});
+
+describe("a planilha real da Oficial TI", () => {
+  it("lê preço e custo de 'Preço (R$)' e 'Custo (R$)', e Modelo como nome", () => {
+    const item = normalizarProdutoExterno({
+      MODELO: "Apple iPhone – X",
+      Qualidade: "Original",
+      Aro: "Com aro",
+      "Custo (R$)": "150,00",
+      "Preço (R$)": "R$ 280,00",
+      Código: "001"
+    });
+    expect(item.codigo).toBe("001");
+    expect(item.nome).toBe("Apple iPhone – X");
+    expect(item.precoCusto).toBe(150);
+    expect(item.precoVenda).toBe(280);
+  });
 });
 
 describe("paraNumero", () => {
