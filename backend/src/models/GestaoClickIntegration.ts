@@ -12,6 +12,7 @@ import {
   DataType
 } from "sequelize-typescript";
 import Company from "./Company";
+import type { RegrasDaOs } from "../helpers/gestaoClick";
 
 /** A conta da loja no GestãoClick. Uma por empresa. */
 @Table({ tableName: "GestaoClickIntegrations" })
@@ -60,6 +61,10 @@ class GestaoClickIntegration extends Model<GestaoClickIntegration> {
   /** o funcionário que aparece como vendedor na O.S. aberta pelo agente */
   @Column
   osVendedorId: string;
+
+  /** situação por caso, canal, centro de custo, entrega, fotos, preço (ver `RegrasDaOs`) */
+  @Column(DataType.JSONB)
+  osRegras: RegrasDaOs | null;
 
   @Column
   lastError: string;

@@ -16,6 +16,7 @@ osApiRoutes.get("/api/os", tokenAuth, OsApiController.consultarViaApi);
 // valem com "Abrir O.S. pelo agente" ligado na integração.
 osApiRoutes.post("/api/os/cliente", tokenAuth, OsApiController.cadastrarClienteViaApi);
 osApiRoutes.post("/api/os", tokenAuth, OsApiController.abrirViaApi);
+osApiRoutes.get("/api/os/preco", tokenAuth, OsApiController.precoViaApi);
 
 /* A escolha da fonte, no painel. Só admin. */
 osApiRoutes.get("/os-consulta/fonte", isAuth, OsApiController.fonte);

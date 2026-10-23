@@ -4,7 +4,7 @@ import {
   osParaOAgente,
   OsDoGestaoClickParaOAgente
 } from "../../helpers/gestaoClick";
-import { numeroDaOs } from "../../helpers/osDoMapos";
+import { numeroDaOs, soDigitos } from "../../helpers/osDoMapos";
 import GestaoClickIntegration from "../../models/GestaoClickIntegration";
 import { logger } from "../../utils/logger";
 
@@ -22,6 +22,22 @@ export interface ResultadoGestaoClick {
   motivo?: MotivoGestaoClick;
 }
 
+/**
+ * Os clientes deste CPF. O filtro `cpf_cnpj` vai nas duas grafias (a loja
+ * grava "334.590.478-01"), e quem confirma é a comparação dos dígitos.
+ */
+const clientesDoCpf = async (integracao: GestaoClickIntegration, cpf: string): Promise<string[]> => {
+  const d = soDigitos(cpf);
+  const formatado = `${d.slice(0, 3)}.${d.slice(3, 6)}.${d.slice(6, 9)}-${d.slice(9)}`;
+  for (const grafia of [formatado, d]) {
+    // eslint-disable-next-line no-await-in-loop
+    const r = await chamarGestaoClick(integracao, "get", "clientes", { params: { cpf_cnpj: grafia, limite: 10 } });
+    const ids = (r?.data || []).filter((x: any) => soDigitos(x.cpf) === d).map((x: any) => String(x.id));
+    if (ids.length) return ids;
+  }
+  return [];
+};
+
 /** Mesmo teto do InforOS e do CRM: cabe numa resposta de WhatsApp. */
 const MAXIMO_NA_LISTA = 5;
 
@@ -37,17 +53,22 @@ const MAXIMO_NA_LISTA = 5;
 const ConsultarOsGestaoClickService = async ({
   companyId,
   numero,
-  telefone
+  telefone,
+  cpf
 }: {
   companyId: number;
   numero?: string;
   telefone: string;
+  /** garantia (2026-10-23): o cliente que trocou de número acha as O.S. dele pelo CPF */
+  cpf?: string;
 }): Promise<ResultadoGestaoClick> => {
   const integracao = await integracaoAtiva(companyId);
   if (!integracao) return { ok: false, motivo: "sem_integracao" };
 
   try {
-    const clientes = await clientesDoTelefone(integracao, companyId, telefone);
+    const clientes = soDigitos(cpf).length === 11
+      ? await clientesDoCpf(integracao, String(cpf))
+      : await clientesDoTelefone(integracao, companyId, telefone);
     const alvo = numero !== undefined && numero !== "" ? numeroDaOs(numero) : null;
 
     if (!clientes.length) {

@@ -5,6 +5,7 @@ import Whatsapp from "../models/Whatsapp";
 import ConsultarOsDoCrmService from "../services/ServiceOrderServices/ConsultarOsDoCrmService";
 import BuscarOsService from "../services/MaposServices/BuscarOsService";
 import ConsultarOsGestaoClickService from "../services/GestaoClickServices/ConsultarOsGestaoClickService";
+import PrecoDoReparoGestaoClickService from "../services/GestaoClickServices/PrecoDoReparoGestaoClickService";
 import {
   abrirOsNoGestaoClick,
   garantirClienteNoGestaoClick
@@ -68,9 +69,10 @@ export const consultarViaApi = async (
   res: Response
 ): Promise<Response> => {
   const { whatsappId } = req.params as unknown as { whatsappId: number };
-  const { numero, telefone } = req.query as {
+  const { numero, telefone, cpf } = req.query as {
     numero?: string;
     telefone?: string;
+    cpf?: string;
   };
 
   const conexao = await Whatsapp.findByPk(whatsappId);
@@ -95,7 +97,8 @@ export const consultarViaApi = async (
       ? await ConsultarOsGestaoClickService({
           companyId: conexao.companyId,
           numero,
-          telefone
+          telefone,
+          cpf
         })
       : await ConsultarOsDoCrmService({
           companyId: conexao.companyId,
@@ -147,9 +150,24 @@ export const abrirViaApi = async (req: Request, res: Response): Promise<Response
       defeito: b.defeito,
       condicoes: b.condicoes,
       acessorios: b.acessorios,
-      observacoes: b.observacoes
+      observacoes: b.observacoes,
+      tipo: b.tipo,
+      cpf: b.cpf,
+      nascimento: b.nascimento,
+      email: b.email,
+      endereco: b.endereco && typeof b.endereco === "object" ? b.endereco : undefined,
+      itens: Array.isArray(b.itens) ? b.itens : undefined,
+      delivery: b.delivery
     })
   );
+};
+
+/** GET /api/os/preco?modelo=M12&peca=tela — preço de tela/bateria no GestãoClick. */
+export const precoViaApi = async (req: Request, res: Response): Promise<Response> => {
+  const { whatsappId } = req.params as unknown as { whatsappId: number };
+  const conexao = await Whatsapp.findByPk(whatsappId);
+  const { modelo, peca } = req.query as { modelo?: string; peca?: string };
+  return res.json(await PrecoDoReparoGestaoClickService({ companyId: conexao.companyId, modelo, peca }));
 };
 
 /** POST /api/os/cliente — o agente cadastra o cliente no GestãoClick. */

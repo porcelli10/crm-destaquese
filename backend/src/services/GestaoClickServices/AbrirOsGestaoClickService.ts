@@ -1,9 +1,19 @@
 import Contact from "../../models/Contact";
 import GestaoClickIntegration from "../../models/GestaoClickIntegration";
 import FindContactByNumber from "../../helpers/FindContactByNumber";
-import { chamarGestaoClick } from "./gestaoClickClient";
+import { anexarNaOs, chamarGestaoClick } from "./gestaoClickClient";
 import { clientesDoTelefone, integracaoAtiva } from "./GestaoClickClienteService";
-import { celularParaCadastro } from "../../helpers/gestaoClick";
+import { cidadeIdNoGestaoClick, imagensDoTelefone, origemDoTelefone } from "./ConversaParaAOsService";
+import {
+  camposParaCompletar,
+  celularParaCadastro,
+  cepFormatado,
+  dataDeNascimento,
+  ehTipoDaOs,
+  linkDaOs,
+  RegrasDaOs,
+  TipoDaOs
+} from "../../helpers/gestaoClick";
 import { ehNomeDeVerdade } from "../../helpers/variaveisDaCampanha";
 import { ehEmailValido } from "../../helpers/numeroBrasileiro";
 import { diaCivil } from "../../helpers/periodoDoRelatorio";
@@ -25,6 +35,16 @@ import { logger } from "../../utils/logger";
  *   a conversa se repete, e cada chamada criaria uma ordem no sistema da loja.
  *   A segunda devolve a mesma O.S.
  * - **NUNCA lança**: devolve `ok: false` com a frase que o agente repassa.
+ *
+ * ## A O.S. completa (2026-10-23)
+ *
+ * Com `osRegras` na integração: a situação depende do caso (`tipo`: loja,
+ * motoboy, garantia), o canal de venda é fixo ("Internet"), o centro de custo
+ * sai da ORIGEM do lead (1ª mensagem: "vim pelo site" = ADS, Instagram), entra
+ * o produto de entrega quando há motoboy, os itens que o agente cotou (tela,
+ * bateria) com o valor, e as fotos que o cliente mandou viram anexo. O
+ * cadastro leva CPF, nascimento e endereço; o que já existe só é COMPLETADO
+ * nos campos vazios. A resposta traz o link do PDF da O.S.
  */
 
 export type ResultadoDoCadastro =
@@ -32,7 +52,16 @@ export type ResultadoDoCadastro =
   | { ok: false; motivo: string; mensagem: string };
 
 export type ResultadoDaOs =
-  | { ok: true; numero: string; situacao: string | null; clienteId: string; jaExistia: boolean }
+  | {
+      ok: true;
+      numero: string;
+      situacao: string | null;
+      clienteId: string;
+      jaExistia: boolean;
+      link?: string | null;
+      anexos?: number;
+      valorTotal?: number | null;
+    }
   | { ok: false; motivo: string; mensagem: string };
 
 const recusa = (motivo: string, mensagem: string) => ({ ok: false as const, motivo, mensagem });
@@ -68,6 +97,65 @@ const integracaoParaEscrever = async (
   return integracao;
 };
 
+export type EnderecoDoCliente = {
+  cep?: string;
+  logradouro?: string;
+  numero?: string;
+  complemento?: string;
+  bairro?: string;
+  cidade?: string;
+  estado?: string;
+};
+
+/** O endereço no formato do GestãoClick. Sem CEP ou sem rua, não vai. */
+const enderecoParaOGestaoClick = async (
+  integracao: GestaoClickIntegration,
+  e?: EnderecoDoCliente
+): Promise<Record<string, string> | null> => {
+  if (!e) return null;
+  const cep = cepFormatado(e.cep);
+  if (!cep || !texto(e.logradouro)) return null;
+  const estado = texto(e.estado, 2).toUpperCase() || "SP";
+  const cidadeId = await cidadeIdNoGestaoClick(integracao, estado, texto(e.cidade, 80)).catch(() => null);
+  return {
+    cep,
+    logradouro: texto(e.logradouro, 120),
+    numero: texto(e.numero, 20),
+    complemento: texto(e.complemento, 80),
+    bairro: texto(e.bairro, 80),
+    ...(cidadeId ? { cidade_id: cidadeId } : {}),
+    nome_cidade: texto(e.cidade, 80),
+    estado
+  };
+};
+
+/**
+ * Cadastro que já existe: só PREENCHE o que está vazio (decisão do Fabio,
+ * 23/10). Lê antes, para não sobrescrever o que a loja cadastrou. Falha aqui
+ * não impede a O.S.
+ */
+const completarCadastro = async (
+  integracao: GestaoClickIntegration,
+  companyId: number,
+  clienteId: string,
+  novos: { cpf?: string | null; data_nascimento?: string | null; endereco?: any }
+): Promise<void> => {
+  if (!novos.cpf && !novos.data_nascimento && !novos.endereco) return;
+  try {
+    const r = await chamarGestaoClick(integracao, "get", `clientes/${clienteId}`);
+    const atual = r?.data;
+    if (!atual?.id) return;
+    const campos = camposParaCompletar(atual, novos);
+    if (!Object.keys(campos).length) return;
+    await chamarGestaoClick(integracao, "put", `clientes/${clienteId}`, {
+      body: { tipo_pessoa: atual.tipo_pessoa || "PF", nome: atual.nome, ...campos }
+    });
+    logger.info(`[gestaoclick] empresa ${companyId}: cadastro ${clienteId} completado (${Object.keys(campos).join(", ")})`);
+  } catch (err: any) {
+    logger.warn(`[gestaoclick] empresa ${companyId}: completar cadastro ${clienteId} falhou: ${err?.message}`);
+  }
+};
+
 /**
  * Acha o cliente do telefone ou cadastra. Grava o vínculo no contato do CRM.
  */
@@ -77,6 +165,8 @@ export const garantirClienteNoGestaoClick = async ({
   nome,
   email,
   cpf,
+  nascimento,
+  endereco,
   integracao: dada
 }: {
   companyId: number;
@@ -84,6 +174,8 @@ export const garantirClienteNoGestaoClick = async ({
   nome?: string;
   email?: string;
   cpf?: string;
+  nascimento?: string;
+  endereco?: EnderecoDoCliente;
   integracao?: GestaoClickIntegration;
 }): Promise<ResultadoDoCadastro> => {
   try {
@@ -97,8 +189,19 @@ export const garantirClienteNoGestaoClick = async ({
     const celular = celularParaCadastro(telefone);
     if (!celular) return recusa("telefone_invalido", "Telefone da conversa não é um celular brasileiro.");
 
+    const doc = documento(cpf);
+    const nascimentoFinal = dataDeNascimento(nascimento);
+    const enderecoFinal = await enderecoParaOGestaoClick(integracao, endereco);
+
     const existentes = await clientesDoTelefone(integracao, companyId, telefone);
-    if (existentes.length) return { ok: true, clienteId: existentes[0], criado: false };
+    if (existentes.length) {
+      await completarCadastro(integracao, companyId, existentes[0], {
+        cpf: doc?.tipo === "PF" ? doc.numero : null,
+        data_nascimento: nascimentoFinal,
+        endereco: enderecoFinal
+      });
+      return { ok: true, clienteId: existentes[0], criado: false };
+    }
 
     const contato = await FindContactByNumber(telefone, companyId).catch(() => null);
     const nomeFinal = ehNomeDeVerdade(nome) ? texto(nome, 120) : ehNomeDeVerdade(contato?.name) ? texto(contato?.name, 120) : "";
@@ -106,7 +209,6 @@ export const garantirClienteNoGestaoClick = async ({
       return recusa("sem_nome", "Preciso do nome do cliente para fazer o cadastro.");
     }
 
-    const doc = documento(cpf);
     const emailFinal = ehEmailValido(texto(email, 120))
       ? texto(email, 120)
       : ehEmailValido(contato?.email || "")
@@ -120,6 +222,8 @@ export const garantirClienteNoGestaoClick = async ({
         celular,
         email: emailFinal || "",
         ...(doc?.tipo === "PJ" ? { cnpj: doc.numero } : doc ? { cpf: doc.numero } : {}),
+        ...(nascimentoFinal ? { data_nascimento: nascimentoFinal } : {}),
+        ...(enderecoFinal ? { enderecos: [{ endereco: enderecoFinal }] } : {}),
         ativo: "1"
       }
     });
@@ -138,8 +242,11 @@ export const garantirClienteNoGestaoClick = async ({
 
 /** Duas horas: o tempo de uma conversa de agendamento, com folga. */
 const JANELA_DA_MESMA_OS_S = 2 * 60 * 60;
-const chaveDaOs = (companyId: number, telefone: string) =>
-  `gestaoclick:os-aberta:${companyId}:${soDigitos(telefone)}`;
+const chaveDaOs = (companyId: number, telefone: string, tipo: TipoDaOs) =>
+  `gestaoclick:os-aberta:${companyId}:${soDigitos(telefone)}${tipo === "garantia" ? ":garantia" : ""}`;
+
+/** Um item que o agente cotou na conversa (tela, bateria), com o valor dito ao cliente. */
+export type ItemDaOs = { produtoId: string; valor?: number | string };
 
 export const abrirOsNoGestaoClick = async ({
   companyId,
@@ -151,7 +258,14 @@ export const abrirOsNoGestaoClick = async ({
   defeito,
   condicoes,
   acessorios,
-  observacoes
+  observacoes,
+  tipo: tipoPedido,
+  cpf,
+  nascimento,
+  email,
+  endereco,
+  itens,
+  delivery
 }: {
   companyId: number;
   telefone: string;
@@ -163,13 +277,24 @@ export const abrirOsNoGestaoClick = async ({
   condicoes?: string;
   acessorios?: string;
   observacoes?: string;
+  tipo?: string;
+  cpf?: string;
+  nascimento?: string;
+  email?: string;
+  endereco?: EnderecoDoCliente;
+  itens?: ItemDaOs[];
+  /** motoboy busca e/ou entrega; `valor` é a taxa combinada (0 = grátis) */
+  delivery?: { valor?: number | string } | boolean;
 }): Promise<ResultadoDaOs> => {
   try {
     const r0 = await integracaoParaEscrever(companyId);
     if ("erro" in r0) return recusa(r0.erro.motivo, r0.erro.mensagem);
     const integracao = r0;
 
-    if (!integracao.osSituacaoInicialId) {
+    const regras: RegrasDaOs = integracao.osRegras || {};
+    const tipo: TipoDaOs = ehTipoDaOs(tipoPedido) ? tipoPedido : "loja";
+    const situacaoId = regras.situacoes?.[tipo] || integracao.osSituacaoInicialId;
+    if (!situacaoId) {
       return recusa("sem_situacao", "A loja não escolheu a situação inicial da O.S. no CRM.");
     }
 
@@ -180,25 +305,41 @@ export const abrirOsNoGestaoClick = async ({
     }
 
     try {
-      const guardada = await lerCache(chaveDaOs(companyId, telefone));
+      const guardada = await lerCache(chaveDaOs(companyId, telefone, tipo));
       if (guardada) {
         const g = JSON.parse(guardada);
-        return { ok: true, numero: g.numero, situacao: g.situacao, clienteId: g.clienteId, jaExistia: true };
+        return { ...g, ok: true, jaExistia: true };
       }
     } catch {
       /* sem Redis, segue: o pior caso é uma O.S. a mais */
     }
 
-    const cliente = await garantirClienteNoGestaoClick({ companyId, telefone, nome, integracao });
+    const cliente = await garantirClienteNoGestaoClick({
+      companyId,
+      telefone,
+      nome,
+      cpf,
+      email,
+      nascimento,
+      endereco,
+      integracao
+    });
     if (cliente.ok === false) return recusa(cliente.motivo, cliente.mensagem);
+
+    const origem = await origemDoTelefone(companyId, telefone);
+    const centroCustoId = regras.centrosCusto?.[origem];
+    const produtos = produtosDaOs(itens, delivery, regras.produtoDeliveryId);
 
     const r = await chamarGestaoClick(integracao, "post", "ordens_servicos", {
       body: {
         cliente_id: cliente.clienteId,
-        situacao_id: integracao.osSituacaoInicialId,
+        situacao_id: situacaoId,
         data_entrada: diaCivil(Date.now()),
         ...(integracao.osVendedorId ? { vendedor_id: integracao.osVendedorId } : {}),
-        observacoes: texto(observacoes, 1000) || "O.S. aberta pelo atendimento do WhatsApp.",
+        ...(regras.canalVendaId ? { canal_venda_id: regras.canalVendaId } : {}),
+        ...(centroCustoId ? { centro_custo_id: centroCustoId } : {}),
+        ...(produtos.length ? { produtos } : {}),
+        observacoes: observacoesDaOs(observacoes, tipo, endereco),
         equipamentos: [
           {
             equipamento: {
@@ -219,15 +360,29 @@ export const abrirOsNoGestaoClick = async ({
     const numero = os.codigo ? String(os.codigo) : os.id ? String(os.id) : null;
     if (!numero) return recusa("falhou", "O GestãoClick não devolveu o número da O.S.");
 
+    // As fotos da conversa: falha num anexo não desfaz a O.S.
+    let anexos = 0;
+    if (regras.anexarImagens && os.id) {
+      const fotos = await imagensDoTelefone(companyId, telefone).catch(() => []);
+      for (const f of fotos) {
+        // eslint-disable-next-line no-await-in-loop
+        if (await anexarNaOs(integracao, String(os.id), f.arquivo, f.nome).catch(() => false)) anexos += 1;
+      }
+    }
+
+    const valor = Number(os.valor_total);
     const resultado = {
       ok: true as const,
       numero,
       situacao: os.nome_situacao ? String(os.nome_situacao) : null,
       clienteId: cliente.clienteId,
-      jaExistia: false
+      jaExistia: false,
+      link: linkDaOs(os.hash),
+      anexos,
+      valorTotal: Number.isFinite(valor) ? valor : null
     };
     await gravarCache(
-      chaveDaOs(companyId, telefone),
+      chaveDaOs(companyId, telefone, tipo),
       JSON.stringify(resultado),
       "EX",
       JANELA_DA_MESMA_OS_S
@@ -239,4 +394,44 @@ export const abrirOsNoGestaoClick = async ({
     logger.warn(`[gestaoclick] empresa ${companyId}: abrir O.S. pelo agente falhou: ${err?.message}`);
     return recusa("falhou", `Não consegui abrir a O.S. no GestãoClick: ${err?.message || "erro"}`);
   }
+};
+
+/**
+ * Os produtos da O.S.: os itens cotados (com o valor que o cliente ouviu) e,
+ * com motoboy, o produto de entrega da loja com a taxa combinada.
+ */
+export const produtosDaOs = (
+  itens: ItemDaOs[] | undefined,
+  delivery: { valor?: number | string } | boolean | undefined,
+  produtoDeliveryId: string | undefined
+): { produto: Record<string, string> }[] => {
+  const dinheiro = (v: unknown): string | null => {
+    const n = Number(String(v ?? "").replace(",", "."));
+    return String(v ?? "").trim() !== "" && Number.isFinite(n) && n >= 0 ? n.toFixed(2) : null;
+  };
+  const lista = (Array.isArray(itens) ? itens : [])
+    .filter(i => /^\d+$/.test(String(i?.produtoId ?? "")))
+    .slice(0, 5)
+    .map(i => {
+      const v = dinheiro(i.valor);
+      return { produto: { produto_id: String(i.produtoId), quantidade: "1", ...(v ? { valor_venda: v } : {}) } };
+    });
+  if (delivery && produtoDeliveryId) {
+    const v = typeof delivery === "object" ? dinheiro(delivery.valor) : null;
+    lista.push({ produto: { produto_id: produtoDeliveryId, quantidade: "1", ...(v ? { valor_venda: v } : {}) } });
+  }
+  return lista;
+};
+
+/** Observações: o que o agente mandou e, no motoboy, o endereço da busca. */
+const observacoesDaOs = (observacoes: unknown, tipo: TipoDaOs, e?: EnderecoDoCliente): string => {
+  const partes = [texto(observacoes, 1000) || "O.S. aberta pelo atendimento do WhatsApp."];
+  if (tipo === "motoboy" && e) {
+    const end = [e.logradouro, e.numero, e.complemento, e.bairro, e.cidade, cepFormatado(e.cep)]
+      .map(x => texto(x, 120))
+      .filter(Boolean)
+      .join(", ");
+    if (end) partes.push(`Motoboy: ${end}`);
+  }
+  return partes.join("\n");
 };

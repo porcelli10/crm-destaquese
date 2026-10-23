@@ -108,3 +108,38 @@ const motivoDoErro = (data: any): string => {
   }
   return String(data.message || data.mensagem || JSON.stringify(data).slice(0, 200));
 };
+
+/**
+ * Anexa um arquivo à O.S. — `POST ordens_servicos/{id}/anexos`, multipart com
+ * o campo `arquivo`. NÃO está na documentação: achado em 2026-10-23 pela
+ * própria mensagem de erro da API ("Envie o arquivo no campo \"arquivo\",
+ * como multipart/form-data"); `anexos` no corpo do POST/PUT da O.S. é
+ * ignorado calado. Testado na O.S. 19871 da Rei do Celular (201, aparece em
+ * `anexos` da O.S.).
+ */
+export const anexarNaOs = async (
+  integracao: GestaoClickIntegration,
+  osId: string,
+  arquivo: Buffer,
+  nome: string
+): Promise<boolean> => {
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const FormData = require("form-data");
+  const form = new FormData();
+  form.append("arquivo", arquivo, { filename: nome });
+  const { data } = await axios.post(
+    `${normalizarBaseUrl(integracao.baseUrl)}/ordens_servicos/${encodeURIComponent(osId)}/anexos`,
+    form,
+    {
+      timeout: TEMPO_LIMITE_MS,
+      maxBodyLength: 20 * 1024 * 1024,
+      headers: {
+        ...form.getHeaders(),
+        "access-token": integracao.accessToken,
+        "secret-access-token": decifrar(integracao.secretToken)
+      }
+    }
+  );
+  const r = jsonDaResposta(data);
+  return String(r?.status).toLowerCase() === "success";
+};

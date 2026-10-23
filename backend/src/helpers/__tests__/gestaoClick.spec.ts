@@ -91,7 +91,8 @@ describe("osParaOAgente", () => {
       aberturaEm: "2020-01-24",
       prazoEm: "2020-01-30",
       conclusaoEm: "2020-02-01",
-      valorTotal: 850.99
+      valorTotal: 850.99,
+      link: null
     });
   });
 
