@@ -30,6 +30,7 @@ import numeroDeDestino from "../helpers/numeroDeDestinoDoTemplate";
 import { AUTOR_IA, autorUsuario } from "../helpers/autorDaMensagem";
 import { logger } from "../utils/logger";
 import TemplateMedia from "../models/TemplateMedia";
+import { motivoDaRecusaDoTemplate } from "../helpers/motivoDaRecusaDoTemplate";
 import PrepararCarrosselService from "../services/TemplateServices/PrepararCarrosselService";
 import uploadDeAmostraDoTemplate from "../services/WABAServices/uploadDeAmostraDoTemplate";
 import {
@@ -334,11 +335,14 @@ export const create = async (req: Request, res: Response): Promise<Response> => 
       template
     });
   } catch (err: any) {
-    throw new AppError(
-      err?.response?.data?.error?.message ||
-        err?.response?.data?.message ||
-        "Não foi possível criar o template"
+    // O motivo real vem em `error_user_msg`; sem registrar, a recusa só
+    // existia na tela de quem clicou.
+    logger.warn(
+      `[template] criação de "${name}" recusada na conexão ${whatsapp.id}: ${JSON.stringify(
+        err?.response?.data || err?.message
+      ).slice(0, 800)}`
     );
+    throw new AppError(motivoDaRecusaDoTemplate(err), 400);
   }
 };
 

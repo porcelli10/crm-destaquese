@@ -241,7 +241,7 @@ const CarrosselEditor = ({ valor, onChange }) => {
               value={card.texto}
               onChange={(e) => setCard(i, { texto: e.target.value })}
               inputProps={{ maxLength: MAX_CARACTERES_DO_CARD }}
-              helperText={`${card.texto.length}/${MAX_CARACTERES_DO_CARD}. Se um card tem texto, todos precisam ter.`}
+              helperText={`${card.texto.length}/${MAX_CARACTERES_DO_CARD}. Se um card tem texto, todos precisam ter. Com variável, escreva mais palavras em volta ("Produto {{1}}" sozinho a Meta recusa).`}
             />
             {varsDoCard.map((v) => (
               <TextField
