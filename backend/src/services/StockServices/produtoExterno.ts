@@ -302,6 +302,31 @@ const achar = (mapa: Record<string, any>, nomes: string[]): any => {
   return undefined;
 };
 
+/*
+ * Colunas que DISTINGUEM a mesma peça em linhas diferentes da planilha. Na
+ * Oficial TI (74) o "Apple iPhone – X" vem três vezes — JK, sem qualidade e
+ * OLED, com preços diferentes —, e sem isto os três entravam com o mesmo nome:
+ * ninguém na lista nem o agente na busca saberia qual é qual.
+ *
+ * Só a planilha usa: as integrações (MLC, Nex, SmartPOS) passam pelo mesmo
+ * tradutor e não podem ter o nome mudado por um campo que nunca pediram.
+ */
+const VARIACOES = ["qualidade", "aro"];
+
+/** "Não informado", "-", "N/A": a célula existe mas não diz nada. */
+const ehValorVazio = (texto: string): boolean => {
+  const chave = chaveNormalizada(texto);
+  return !chave || chave.startsWith("nao_inform") || ["na", "n_a", "nenhum", "nenhuma"].includes(chave);
+};
+
+export const nomeComVariacoes = (bruto: any, nome: string): string => {
+  if (!nome) return nome;
+  const mapa = indexar(bruto);
+  const extras = VARIACOES.map(v => paraTexto(mapa[v]))
+    .filter((t): t is string => !!t && !ehValorVazio(t));
+  return extras.length ? `${nome} - ${extras.join(" - ")}` : nome;
+};
+
 /**
  * Traduz um registro cru (linha de planilha ou item da API) para o formato
  * único. Campo não encontrado vira `null` — nunca um valor inventado.

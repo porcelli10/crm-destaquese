@@ -152,6 +152,7 @@ export const importSpreadsheet = async (
     file,
     userId: req.user.id ? Number(req.user.id) : null,
     atualizarPrecos: ehVerdadeiro(req.body?.atualizarPrecos),
+    atualizarNomes: ehVerdadeiro(req.body?.atualizarNomes),
     criarNovos: ehVerdadeiro(req.body?.criarNovos),
     simular: ehVerdadeiro(req.body?.simular)
   });

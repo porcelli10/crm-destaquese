@@ -6,7 +6,11 @@ import { logger } from "../../utils/logger";
 import SincronizarEstoqueService, {
   ResumoDaSincronizacao
 } from "./SincronizarEstoqueService";
-import { normalizarProdutoExterno, ProdutoExterno } from "./produtoExterno";
+import {
+  nomeComVariacoes,
+  normalizarProdutoExterno,
+  ProdutoExterno
+} from "./produtoExterno";
 
 /*
  * Alimenta o estoque por planilha.
@@ -34,6 +38,7 @@ interface Request {
   file: Express.Multer.File;
   userId?: number | null;
   atualizarPrecos?: boolean;
+  atualizarNomes?: boolean;
   criarNovos?: boolean;
   simular?: boolean;
 }
@@ -79,6 +84,7 @@ const ImportarPlanilhaDeEstoqueService = async ({
   file,
   userId = null,
   atualizarPrecos = true,
+  atualizarNomes = false,
   criarNovos = true,
   simular = false
 }: Request): Promise<ResumoDaSincronizacao & { colunas: string[] }> => {
@@ -98,7 +104,10 @@ const ImportarPlanilhaDeEstoqueService = async ({
   logger.info(
     `[estoque:planilha] empresa ${companyId}: colunas ${JSON.stringify(colunas)}`
   );
-  const itens: ProdutoExterno[] = linhas.map(normalizarProdutoExterno);
+  const itens: ProdutoExterno[] = linhas.map(linha => {
+    const item = normalizarProdutoExterno(linha);
+    return { ...item, nome: nomeComVariacoes(linha, item.nome) };
+  });
 
   const resumo = await SincronizarEstoqueService({
     companyId,
@@ -106,6 +115,7 @@ const ImportarPlanilhaDeEstoqueService = async ({
     origem: "planilha",
     userId,
     atualizarPrecos,
+    atualizarNomes,
     criarNovos,
     simular
   });

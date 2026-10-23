@@ -239,6 +239,7 @@ const StockImportModal = ({ open, onClose, onImported }) => {
   const [resumoPlanilha, setResumoPlanilha] = useState(null);
   const [criarNovos, setCriarNovos] = useState(true);
   const [atualizarPrecos, setAtualizarPrecos] = useState(true);
+  const [atualizarNomesPlanilha, setAtualizarNomesPlanilha] = useState(false);
 
   // Minha Loja Conectada
   const [integracao, setIntegracao] = useState(null);
@@ -430,6 +431,7 @@ const StockImportModal = ({ open, onClose, onImported }) => {
     form.append("file", arquivo);
     form.append("criarNovos", criarNovos);
     form.append("atualizarPrecos", atualizarPrecos);
+    form.append("atualizarNomes", atualizarNomesPlanilha);
     form.append("simular", simular);
 
     setCarregando(true);
@@ -633,9 +635,21 @@ const StockImportModal = ({ open, onClose, onImported }) => {
               }
               label="Atualizar preço e custo dos que já existem"
             />
+            <FormControlLabel
+              control={
+                <Switch
+                  size="small"
+                  color="primary"
+                  checked={atualizarNomesPlanilha}
+                  onChange={(e) => setAtualizarNomesPlanilha(e.target.checked)}
+                />
+              }
+              label="Atualizar o nome dos que já existem"
+            />
             <Typography className={classes.dica}>
-              O nome do produto nunca é sobrescrito: quem renomeou uma peça
-              aqui fez isso para achá-la.
+              Desligado, o nome do produto não é sobrescrito: quem renomeou uma
+              peça aqui fez isso para achá-la. As colunas Qualidade e Aro, quando
+              preenchidas, entram no nome (ex.: "iPhone 11 - OLED").
             </Typography>
 
             <Resumo resumo={resumoPlanilha} classes={classes} />

@@ -1,6 +1,7 @@
 import {
   camposReconhecidos,
   chaveNormalizada,
+  nomeComVariacoes,
   normalizarProdutoExterno,
   paraNumero,
   saldoPorUnidade
@@ -344,5 +345,32 @@ describe("saldoPorUnidade (endpoint de DETALHE)", () => {
     });
 
     expect(s.detalhe).toEqual([{ unidade: "B", quantidade: 3 }]);
+  });
+});
+
+describe("nomeComVariacoes (só planilha)", () => {
+  it("acrescenta Qualidade e Aro ao nome", () => {
+    expect(
+      nomeComVariacoes(
+        { Produto: "Motorola – E6 PLUS", Qualidade: "Nacional", Aro: "Com aro" },
+        "Motorola – E6 PLUS"
+      )
+    ).toBe("Motorola – E6 PLUS - Nacional - Com aro");
+  });
+
+  it("ignora 'Não informada' e 'Não informado'", () => {
+    expect(
+      nomeComVariacoes(
+        { Qualidade: "Não informada", Aro: "Não informado" },
+        "Apple iPhone – X"
+      )
+    ).toBe("Apple iPhone – X");
+    expect(
+      nomeComVariacoes({ Qualidade: "OLED", Aro: "Não informado" }, "Apple iPhone – X")
+    ).toBe("Apple iPhone – X - OLED");
+  });
+
+  it("sem as colunas, o nome não muda", () => {
+    expect(nomeComVariacoes({ Produto: "Tela" }, "Tela")).toBe("Tela");
   });
 });
