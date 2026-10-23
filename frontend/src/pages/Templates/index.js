@@ -40,6 +40,7 @@ import TableRowSkeleton from "../../components/TableRowSkeleton";
 import Tag from "../../components/Tag";
 import Title from "../../components/Title";
 import { limparCacheDeTemplates } from "../../components/TemplatePicker";
+import { ehCarrossel, cardsDoTemplate } from "../../helpers/carrosselDeTemplate";
 import { AuthContext } from "../../context/Auth/AuthContext";
 import toastError from "../../errors/toastError";
 import api from "../../services/api";
@@ -178,6 +179,34 @@ const useStyles = makeStyles((theme) => ({
     fontSize: "0.8125rem",
     fontWeight: 600,
   },
+  // Os cards do carrossel, lado a lado como o cliente os vê, com rolagem
+  // horizontal dentro do balão.
+  cardsDoBalao: {
+    display: "flex",
+    gap: theme.spacing(1),
+    overflowX: "auto",
+    marginTop: theme.spacing(1.5),
+    paddingBottom: theme.spacing(0.5),
+  },
+  cardDoBalao: {
+    flex: "0 0 180px",
+    border: `1px solid ${theme.palette.borda}`,
+    borderRadius: 8,
+    background: theme.palette.superficie,
+    padding: theme.spacing(1),
+    whiteSpace: "pre-wrap",
+  },
+  midiaDoCard: {
+    height: 72,
+    borderRadius: 6,
+    background: theme.palette.superficie3,
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    color: theme.palette.tintaSuave,
+    fontSize: "0.75rem",
+    marginBottom: theme.spacing(1),
+  },
   linhaDoDetalhe: {
     display: "flex",
     gap: theme.spacing(1),
@@ -268,6 +297,7 @@ const PreviaDoTemplate = ({ template, classes }) => {
   const header = componente(template, "HEADER");
   const footer = componente(template, "FOOTER");
   const botoes = componente(template, "BUTTONS")?.buttons || [];
+  const cards = cardsDoTemplate(template);
 
   return (
     <div className={classes.balao}>
@@ -279,6 +309,27 @@ const PreviaDoTemplate = ({ template, classes }) => {
         </div>
       )}
       <div>{corpoDoTemplate(template) || "(sem corpo)"}</div>
+      {cards.length > 0 && (
+        <div className={classes.cardsDoBalao}>
+          {cards.map((card, i) => (
+            <div key={i} className={classes.cardDoBalao}>
+              <div className={classes.midiaDoCard}>
+                {card.formato === "VIDEO" ? "vídeo" : "imagem"} · card {i + 1}
+              </div>
+              {card.texto && <div>{card.texto}</div>}
+              {card.botoes.length > 0 && (
+                <div className={classes.botoesDoBalao}>
+                  {card.botoes.map((b, j) => (
+                    <div key={j} className={classes.botaoDoBalao} title={b.url || undefined}>
+                      {b.texto || b.tipo}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
       {footer?.text && <div className={classes.rodapeDoBalao}>{footer.text}</div>}
       {botoes.length > 0 && (
         <div className={classes.botoesDoBalao}>
@@ -704,6 +755,11 @@ const Templates = () => {
                     <TableRow key={`${t.id || t.name}|${t.language}`}>
                       <TableCell>
                         <span className={classes.nome}>{t.name}</span>
+                        {ehCarrossel(t) && (
+                          <Tag color="#5C6B7A" style={{ marginLeft: 6 }}>
+                            Carrossel · {cardsDoTemplate(t).length} cards
+                          </Tag>
+                        )}
                       </TableCell>
                       <TableCell>{t.language || "—"}</TableCell>
                       <TableCell>{CATEGORIAS[t.category] || t.category || "—"}</TableCell>

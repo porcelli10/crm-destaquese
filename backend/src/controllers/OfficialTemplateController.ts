@@ -1,6 +1,7 @@
 import { Request, Response } from "express";
 import { Op } from "sequelize";
 import axios from "axios";
+import path from "path";
 import AppError from "../errors/AppError";
 import Whatsapp from "../models/Whatsapp";
 import ShowTicketService from "../services/TicketServices/ShowTicketService";
@@ -274,6 +275,57 @@ export const create = async (req: Request, res: Response): Promise<Response> => 
           `Template ${name} criado, mas a mídia do cabeçalho não foi gravada: ${err?.message}`
         );
       });
+    }
+
+    // Carrossel: a mídia de CADA card, pela posição. Mesmo motivo do cabeçalho
+    // acima — o envio exige a mídia de todos os cards e a Meta não devolve a
+    // amostra. Só grava se a lista bate com os cards criados: uma lista
+    // desalinhada poria a foto de um produto no card do outro.
+    const carrossel = (components || []).find(
+      (c: any) => String(c?.type || "").toUpperCase() === "CAROUSEL"
+    );
+    const { cardFileNames } = req.body;
+    if (
+      carrossel &&
+      Array.isArray(cardFileNames) &&
+      cardFileNames.length === (carrossel.cards || []).length
+    ) {
+      try {
+        // Pelo model, e não importando `database`: o import do banco no controller
+        // derruba a suíte dele (os models mockados não têm metadado).
+        await (TemplateMedia.sequelize as any).transaction(async (transaction: any) => {
+          await TemplateMedia.destroy({
+            where: {
+              whatsappId: whatsapp.id,
+              templateName: name,
+              language,
+              cardIndex: { [Op.ne]: null }
+            },
+            transaction
+          });
+          await TemplateMedia.bulkCreate(
+            cardFileNames.map((fileName: string, cardIndex: number) => ({
+              companyId,
+              whatsappId: whatsapp.id,
+              templateName: name,
+              language,
+              format: String(
+                (carrossel.cards[cardIndex]?.components || []).find(
+                  (c: any) => String(c?.type || "").toUpperCase() === "HEADER"
+                )?.format || "IMAGE"
+              ).toUpperCase(),
+              fileName: path.basename(String(fileName)),
+              cardIndex
+            })) as any,
+            { transaction }
+          );
+        });
+      } catch (err: any) {
+        // Best-effort, como o cabeçalho: o template já existe na Meta.
+        logger.error(
+          `Carrossel ${name} criado, mas as mídias dos cards não foram gravadas: ${err?.message}`
+        );
+      }
     }
 
     return res.json({

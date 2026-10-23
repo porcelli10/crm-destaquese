@@ -64,7 +64,11 @@ const cabecalhoDoTemplate = async (
       where: {
         whatsappId: params.ticket?.whatsappId,
         templateName: params.templateName,
-        language: params.languageCode
+        language: params.languageCode,
+        // Só o cabeçalho de template comum. As linhas com `cardIndex` são as
+        // mídias dos cards de um carrossel, e injetar uma delas como `header`
+        // faria a Meta recusar o envio.
+        cardIndex: null
       }
     });
     if (!midia) return params.components;

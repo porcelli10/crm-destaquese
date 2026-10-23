@@ -32,6 +32,8 @@ import {
   erroDosBotoes,
   montarComponenteDeBotoes,
 } from "../../helpers/botoesDeTemplate";
+import { erroDoCarrossel, montarComponentesDoCarrossel } from "../../helpers/carrosselDeTemplate";
+import CarrosselEditor, { carrosselVazio } from "./CarrosselEditor";
 
 const useStyles = makeStyles((theme) => ({
   field: {
@@ -109,6 +111,10 @@ const CreateTemplateModal = ({ open, onClose, onCreated, initialWhatsappId }) =>
   // Botões de resposta rápida ("Aceitar", "Encerrar"…). Lista de textos; vazio
   // = template sem botão, que é como era antes desta seção existir.
   const [buttons, setButtons] = useState([]);
+  // "padrao" = cabeçalho/corpo/rodapé/botões; "carrossel" = texto principal +
+  // 2 a 10 cards com imagem ou vídeo (ver helpers/carrosselDeTemplate).
+  const [formato, setFormato] = useState("padrao");
+  const [carrossel, setCarrossel] = useState(carrosselVazio);
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
@@ -125,6 +131,8 @@ const CreateTemplateModal = ({ open, onClose, onCreated, initialWhatsappId }) =>
     setFooter("");
     setExamples({});
     setButtons([]);
+    setFormato("padrao");
+    setCarrossel(carrosselVazio());
 
     const fetchConnections = async () => {
       try {
@@ -193,6 +201,56 @@ const CreateTemplateModal = ({ open, onClose, onCreated, initialWhatsappId }) =>
     return components;
   };
 
+  // O carrossel só tem mídia, e a mídia depende da Resumable Upload API do canal
+  // oficial: na iasolution ele não é oferecido, pelo mesmo motivo do cabeçalho.
+  useEffect(() => {
+    if (!permiteMidia && formato === "carrossel") setFormato("padrao");
+  }, [permiteMidia, formato]);
+
+  const escolherFormato = (f) => {
+    setFormato(f);
+    // A Meta só aceita carrossel em Marketing.
+    if (f === "carrossel") setCategory("MARKETING");
+  };
+
+  const criarCarrossel = async () => {
+    const erro = erroDoCarrossel(carrossel, formatoDoArquivo);
+    if (erro) {
+      toast.warn(erro);
+      return;
+    }
+    setSaving(true);
+    try {
+      // Um upload por card, em série: a Meta só cria o template com os handles
+      // em mãos, e em paralelo uma falha no meio deixaria a ordem incerta.
+      const amostras = [];
+      for (const card of carrossel.cards) {
+        const form = new FormData();
+        form.append("file", card.arquivo);
+        const { data } = await api.post("/official-templates/upload-sample", form);
+        amostras.push(data);
+      }
+      await api.post("/official-templates/create", {
+        whatsappId,
+        name: normalizeName(name),
+        category: "MARKETING",
+        language,
+        components: montarComponentesDoCarrossel(carrossel, amostras),
+        // A mídia de cada card, na ordem, para o ENVIO reusar (a amostra não é
+        // recuperável da Meta).
+        cardFileNames: amostras.map((a) => a.fileName),
+      });
+      toast.success("Carrossel criado! Aguarde a aprovação da Meta.");
+      limparCacheDeTemplates();
+      if (onCreated) onCreated();
+      onClose();
+    } catch (err) {
+      toastError(err);
+    } finally {
+      setSaving(false);
+    }
+  };
+
   useEffect(() => {
     if (!permiteMidia && headerTipo === "media") {
       setHeaderTipo("none");
@@ -225,6 +283,14 @@ const CreateTemplateModal = ({ open, onClose, onCreated, initialWhatsappId }) =>
   const removerBotao = (i) => setButtons((bs) => bs.filter((_, idx) => idx !== i));
 
   const handleCreate = async () => {
+    if (formato === "carrossel") {
+      if (!whatsappId || !name.trim()) {
+        toast.warn("Selecione a conexão e preencha o nome do template.");
+        return;
+      }
+      await criarCarrossel();
+      return;
+    }
     if (!whatsappId || !name.trim() || !body.trim()) {
       toast.warn("Selecione a conexão e preencha o nome e o corpo do template.");
       return;
@@ -336,6 +402,21 @@ const CreateTemplateModal = ({ open, onClose, onCreated, initialWhatsappId }) =>
           </Typography>
         )}
 
+        <FormControl variant="outlined" fullWidth className={classes.field}>
+          <InputLabel>Formato</InputLabel>
+          <Select
+            value={formato}
+            onChange={(e) => escolherFormato(e.target.value)}
+            label="Formato"
+          >
+            <MenuItem value="padrao">Mensagem (texto, foto, vídeo ou PDF)</MenuItem>
+            <MenuItem value="carrossel" disabled={!permiteMidia}>
+              Carrossel (2 a 10 cards com imagem ou vídeo)
+              {permiteMidia ? "" : " — indisponível nesta conexão"}
+            </MenuItem>
+          </Select>
+        </FormControl>
+
         <TextField
           label="Nome do template"
           variant="outlined"
@@ -352,6 +433,7 @@ const CreateTemplateModal = ({ open, onClose, onCreated, initialWhatsappId }) =>
             value={category}
             onChange={(e) => setCategory(e.target.value)}
             label="Categoria"
+            disabled={formato === "carrossel"}
           >
             <MenuItem value="UTILITY">Utilidade (UTILITY)</MenuItem>
             <MenuItem value="MARKETING">Marketing (MARKETING)</MenuItem>
@@ -373,6 +455,12 @@ const CreateTemplateModal = ({ open, onClose, onCreated, initialWhatsappId }) =>
           </Select>
         </FormControl>
 
+        {formato === "carrossel" && (
+          <CarrosselEditor valor={carrossel} onChange={setCarrossel} />
+        )}
+
+        {formato === "padrao" && (
+        <>
         <FormControl variant="outlined" fullWidth className={classes.field}>
           <InputLabel>Cabeçalho</InputLabel>
           <Select
@@ -500,6 +588,8 @@ const CreateTemplateModal = ({ open, onClose, onCreated, initialWhatsappId }) =>
             + Adicionar botão
           </Button>
         )}
+        </>
+        )}
 
         <Typography variant="caption" className={classes.hint}>
           O template é enviado para aprovação da Meta e só poderá ser usado após
@@ -514,7 +604,12 @@ const CreateTemplateModal = ({ open, onClose, onCreated, initialWhatsappId }) =>
           onClick={handleCreate}
           color="primary"
           variant="contained"
-          disabled={saving || !whatsappId || !name.trim() || !body.trim()}
+          disabled={
+            saving ||
+            !whatsappId ||
+            !name.trim() ||
+            (formato === "padrao" && !body.trim())
+          }
         >
           {saving ? <CircularProgress size={20} color="inherit" /> : "Criar"}
         </Button>

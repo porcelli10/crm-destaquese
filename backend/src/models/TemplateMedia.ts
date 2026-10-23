@@ -59,6 +59,13 @@ class TemplateMedia extends Model<TemplateMedia> {
   @Column
   fileName: string;
 
+  /**
+   * NULO = cabeçalho de um template comum; 0..9 = o card daquela posição num
+   * template de carrossel. Ver a migration `add-card-index-to-template-media`.
+   */
+  @Column
+  cardIndex: number | null;
+
   /** A URL pública do arquivo, montada na hora (não gravada). */
   get mediaUrl(): string {
     const nome = this.getDataValue("fileName");
