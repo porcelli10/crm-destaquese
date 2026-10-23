@@ -33,6 +33,14 @@ describe("grafiasDoTelefone", () => {
   });
 });
 
+describe("grafiasDoTelefone — DDD inválido", () => {
+  it("DDD com zero não é celular (telefone falso do simulador virou O.S. real em 23/10)", () => {
+    expect(grafiasDoTelefone("5500236429059")).toEqual([]);
+    expect(grafiasDoTelefone("5510987654321")).toEqual([]);
+    expect(celularParaCadastro("5500236429059")).toBeNull();
+  });
+});
+
 describe("ehDoCliente", () => {
   const cliente = {
     celular: "(96) 9 9194-9455",

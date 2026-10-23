@@ -21,6 +21,9 @@ export const grafiasDoTelefone = (telefone: unknown): string[] => {
   }
 
   const ddd = digitos.slice(2, 4);
+  // Nenhum DDD tem zero (11–99). O telefone falso do simulador do agente
+  // ("5500…") passava e virou cliente + O.S. de verdade na Rei do Celular (23/10).
+  if (!/^[1-9][1-9]$/.test(ddd)) return [];
   const local = digitos.slice(4);
 
   const com9 =
