@@ -232,6 +232,18 @@ describe("ControlarAgenteDeIaService", () => {
     });
 
     expect(mock(DispatchAutomationWebhook).mock.calls[0][1].toStep).toBeNull();
+    expect(mock(DispatchAutomationWebhook).mock.calls[0][1]).not.toHaveProperty("etiqueta");
+  });
+
+  it("ordem vinda da etiqueta de pausa leva o nome dela em `etiqueta`", async () => {
+    await ControlarAgenteDeIaService({
+      ticketId: 42,
+      companyId: EMPRESA,
+      acao: "pausar",
+      etiqueta: "IA Desligada"
+    });
+
+    expect(mock(DispatchAutomationWebhook).mock.calls[0][1].etiqueta).toBe("IA Desligada");
   });
 
   /* NUNCA lança: roda no meio da fila de ações da automação. */

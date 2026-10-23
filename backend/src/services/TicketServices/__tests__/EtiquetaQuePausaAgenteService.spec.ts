@@ -50,7 +50,7 @@ describe("reagirAEtiquetasDoAtendimento", () => {
     });
     expect(r).toBe("pausar");
     expect(controlar).toHaveBeenCalledWith(
-      expect.objectContaining({ ticketId: 9, companyId: EMPRESA, acao: "pausar" })
+      expect.objectContaining({ ticketId: 9, companyId: EMPRESA, acao: "pausar", etiqueta: PAUSA.name })
     );
   });
 

@@ -134,7 +134,8 @@ export const reagirAEtiquetasDoAtendimento = async ({
       ticketId,
       companyId,
       acao,
-      automacao: `etiqueta "${nome}" ${acao === "pausar" ? "posta" : "tirada"}`
+      automacao: `etiqueta "${nome}" ${acao === "pausar" ? "posta" : "tirada"}`,
+      etiqueta: nome
     });
     return acao;
   } catch (erro: any) {

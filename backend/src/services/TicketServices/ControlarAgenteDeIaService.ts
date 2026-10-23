@@ -90,6 +90,11 @@ interface Request {
   automacao?: string | null;
   /** Coluna de destino: vai como `toStep` e habilita a importação da fala. */
   coluna?: string | null;
+  /**
+   * Etiqueta de pausa que originou a ordem ("IA Desligada"): vai como `etiqueta`. O agente trata
+   * a pausa como a de coluna — nem a retomada de orçamento dele (30 min) nem o fechamento a soltam.
+   */
+  etiqueta?: string | null;
 }
 
 interface Resultado {
@@ -104,7 +109,8 @@ const ControlarAgenteDeIaService = async ({
   companyId,
   acao,
   automacao = null,
-  coluna = null
+  coluna = null,
+  etiqueta = null
 }: Request): Promise<Resultado> => {
   const origem = `automação "${automacao ?? "?"}"${
     coluna ? ` (coluna ${coluna})` : ""
@@ -145,6 +151,7 @@ const ControlarAgenteDeIaService = async ({
         // Primeiro campo de propósito: é ele que o agente procura.
         numero: String(numero),
         toStep: coluna || null,
+        ...(etiqueta ? { etiqueta } : {}),
         ticketId: ticket.id,
         uuid: ticket.uuid,
         companyId
