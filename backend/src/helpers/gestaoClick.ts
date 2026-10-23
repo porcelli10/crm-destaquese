@@ -219,6 +219,9 @@ export const linkDaOs = (hash: unknown): string | null => {
   return /^[A-Za-z0-9]{4,20}$/.test(h) ? `https://gestaoclick.com/os/${h}` : null;
 };
 
+/** Peças que levam "frontal" no nome e não são a tela (medido no catálogo real, 23/10). */
+const NAO_E_A_PECA = /(^|[^a-zà-ú])(c[aâ]mera|flex|pel[ií]cula|capa|capinha|lente|tampa|carca[cç]a|aro)([^a-zà-ú]|$)/i;
+
 const PALAVRAS_DA_PECA: Record<string, RegExp> = {
   tela: /\b(frontal|tela|display|lcd|oled|incell)\b/i,
   bateria: /\bbateria\b/i
@@ -264,6 +267,7 @@ export const precosDoModelo = (
   return (produtos || [])
     .filter(p => String(p?.ativo ?? "1") === "1")
     .filter(p => PALAVRAS_DA_PECA[peca].test(String(p?.nome || "")))
+    .filter(p => !NAO_E_A_PECA.test(String(p?.nome || "")))
     .filter(p => {
       const nome = tokensDoModelo(p?.nome);
       if (!pedidos.every(t => nome.includes(t))) return false;

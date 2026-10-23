@@ -80,7 +80,8 @@ describe("precosDoModelo", () => {
     { id: "6", nome: "Frontal iPhone 13 OLED", valor_venda: "650.00", ativo: "1" },
     { id: "7", nome: "Capa iPhone 13", valor_venda: "40.00", ativo: "1" },
     { id: "8", nome: "Frontal Moto G84 5G", valor_venda: "320.00", ativo: "1" },
-    { id: "9", nome: "Frontal iPhone 13", valor_venda: "0.00", ativo: "1" }
+    { id: "9", nome: "Frontal iPhone 13", valor_venda: "0.00", ativo: "1" },
+    { id: "10", nome: "Camera Frontal iPhone 13", valor_venda: "340.00", ativo: "1" }
   ];
 
   it("a peça do modelo, com as qualidades que houver; sem as variantes Pro/Max", () => {

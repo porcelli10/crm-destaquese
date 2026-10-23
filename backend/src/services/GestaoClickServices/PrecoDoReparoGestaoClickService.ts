@@ -36,10 +36,18 @@ const PrecoDoReparoGestaoClickService = async ({
   if (!termo) return { ok: false, motivo: "sem_modelo", mensagem: "Preciso do modelo do aparelho." };
 
   try {
-    const r = await chamarGestaoClick(integracao, "get", "produtos", {
-      params: { nome: termo, ativo: 1, limite: 100 }
-    });
-    const itens = precosDoModelo(r?.data || [], modelo, p).slice(0, 4);
+    // "11" devolve 103 produtos: a peça pode estar na 2ª página. Até 3 (o teto da API
+    // é 3 requisições por segundo, e o cliente está esperando no WhatsApp).
+    const produtos: any[] = [];
+    for (let pagina = 1; pagina <= 3; pagina += 1) {
+      // eslint-disable-next-line no-await-in-loop
+      const r = await chamarGestaoClick(integracao, "get", "produtos", {
+        params: { nome: termo, ativo: 1, limite: 100, pagina }
+      });
+      produtos.push(...(r?.data || []));
+      if (!r?.meta?.proxima_pagina) break;
+    }
+    const itens = precosDoModelo(produtos, modelo, p).slice(0, 4);
     if (!itens.length) {
       return { ok: false, motivo: "nao_encontrado", mensagem: "Não achei esse modelo na tabela da loja." };
     }
