@@ -447,7 +447,8 @@ const SincronizarEstoqueService = async ({
     `[estoque:${origem}] empresa ${companyId}: ${resumo.total} itens, ` +
       `${resumo.criados} criados, ${resumo.atualizados} atualizados, ` +
       `${resumo.saldoAjustado} saldos ajustados, ${resumo.falhas.length} falhas, ` +
-      `${resumo.naoVieram} fora da carga, ${resumo.removidos} removidos` +
+      `${resumo.naoVieram} fora da carga, ${resumo.removidos} removidos, ` +
+      `${resumo.semCodigo} sem código, ${resumo.semNome} sem nome` +
       (simular ? " [SIMULAÇÃO]" : "")
   );
 

@@ -108,6 +108,7 @@ const Resumo = ({ resumo, classes }) => {
     ["Preços atualizados", resumo.atualizados],
     ["Saldos ajustados", resumo.saldoAjustado],
     ["Sem código (pulados)", resumo.semCodigo],
+    ["Sem nome (pulados)", resumo.semNome],
     ["Sem quantidade (saldo não tocado)", resumo.semQuantidade],
     ["Existem aqui e não vieram", resumo.naoVieram],
     ["Removidos do catálogo", resumo.removidos],
@@ -148,6 +149,22 @@ const Resumo = ({ resumo, classes }) => {
           ))}
         </TableBody>
       </Table>
+
+      {resumo.total > 0 &&
+        !resumo.criados &&
+        !resumo.atualizados &&
+        !resumo.saldoAjustado &&
+        (resumo.semCodigo > 0 || resumo.semNome > 0) && (
+          <div className={classes.erro}>
+            Nenhum produto entrou.{" "}
+            {resumo.semCodigo > 0 &&
+              `${resumo.semCodigo} linha(s) sem código: a planilha precisa de uma coluna chamada Código, Ref, Referência ou SKU. `}
+            {resumo.semNome > 0 &&
+              `${resumo.semNome} linha(s) sem nome: a planilha precisa de uma coluna chamada Descrição, Nome ou Produto. `}
+            {resumo.colunas?.length > 0 &&
+              `Colunas encontradas: ${resumo.colunas.join(", ")}.`}
+          </div>
+        )}
 
       {resumo.removidos > 0 && (
         <div className={classes.aviso}>

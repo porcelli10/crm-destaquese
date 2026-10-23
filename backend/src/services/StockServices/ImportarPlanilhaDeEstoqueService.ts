@@ -93,6 +93,11 @@ const ImportarPlanilhaDeEstoqueService = async ({
   }
 
   const colunas = Object.keys(linhas[0] || {});
+  // O arquivo é apagado no fim: sem as colunas no log, "nada entrou" não
+  // tem como ser diagnosticado depois.
+  logger.info(
+    `[estoque:planilha] empresa ${companyId}: colunas ${JSON.stringify(colunas)}`
+  );
   const itens: ProdutoExterno[] = linhas.map(normalizarProdutoExterno);
 
   const resumo = await SincronizarEstoqueService({
