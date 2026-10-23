@@ -2,6 +2,7 @@ import { Op } from "sequelize";
 import Whatsapp from "../../models/Whatsapp";
 import { getIO } from "../../libs/socket";
 import { logger } from "../../utils/logger";
+import { conexaoCaiu, conexaoVoltou } from "../WhatsappService/AvisarQuedaDeConexaoService";
 
 /**
  * Webhook `account_update` da WABA.
@@ -120,6 +121,8 @@ const HandleAccountUpdate = async (
 
   for (const conexao of conexoes) {
     await conexao.update({ status });
+    if (status === "DISCONNECTED") conexaoCaiu(conexao.id, `Meta: ${evento}`);
+    else conexaoVoltou(conexao.id);
 
     logger.warn(
       `[account_update] conexão ${conexao.id} ("${conexao.name}", empresa ${conexao.companyId}) → ${status} pelo evento ${evento}`

@@ -26,6 +26,7 @@ import MarcarLeadOrganicoService from "../LeadOriginServices/MarcarLeadOrganicoS
 import SaveTicketReferralService from "../TicketServices/SaveTicketReferralService";
 import referralDoWhatsappWeb from "../../helpers/referralDoWhatsappWeb";
 import DistribuirAtendimentoService from "../TicketDistributionServices/DistribuirAtendimentoService";
+import { conexaoCaiu, conexaoVoltou } from "../WhatsappService/AvisarQuedaDeConexaoService";
 
 const publicFolder = path.resolve(__dirname, "..", "..", "..", "public");
 
@@ -135,6 +136,7 @@ const handleConnection = async (
 
   if (connected) {
     stopUazapiPoller(whatsapp.id);
+    conexaoVoltou(whatsapp.id);
     await whatsapp.update({
       status: "CONNECTED",
       qrcode: "",
@@ -142,6 +144,7 @@ const handleConnection = async (
     });
   } else if (st === "disconnected") {
     await whatsapp.update({ status: "DISCONNECTED", qrcode: "" });
+    conexaoCaiu(whatsapp.id, "uazapi avisou desconexão");
   } else {
     return;
   }

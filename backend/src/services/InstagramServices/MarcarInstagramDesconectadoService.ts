@@ -2,6 +2,7 @@ import Whatsapp from "../../models/Whatsapp";
 import { logger } from "../../utils/logger";
 import { getIO } from "../../libs/socket";
 import avisarConexaoCaiu from "./AvisarConexaoCaiuService";
+import { conexaoCaiu } from "../WhatsappService/AvisarQuedaDeConexaoService";
 
 /**
  * A Meta devolve o erro 190 (OAuthException) quando o token da conta não vale
@@ -39,6 +40,7 @@ const marcarInstagramDesconectadoSeTokenInvalido = async (
     logger.warn(
       `Instagram: token recusado pela Meta (190) — conexão ${whatsapp.id} marcada como DISCONNECTED, precisa reconectar`
     );
+    conexaoCaiu(whatsapp.id, "token do Instagram recusado pela Meta");
 
     try {
       getIO()
