@@ -9646,7 +9646,11 @@ pela campanha.
 - **Regras da Meta** (conferidas na doc em 23/10): categoria **Marketing**
   apenas; 2 a 10 cards, número FIXO — o envio manda exatamente os N aprovados;
   todos com o mesmo formato de mídia; texto do card até 160 (se um tem, todos
-  têm); os mesmos botões, na mesma ordem, em todos os cards.
+  têm); de **1 a 2 botões** por card — o botão é OBRIGATÓRIO (subcódigo
+  2388312, "Carousel Card Has No Button", visto na HQZ em 23/10; o resumo da
+  doc dizia opcional) —, os mesmos, na mesma ordem, em todos os cards.
+  Recusa na criação: o motivo vem em `error_user_msg` e vai para a tela por
+  `helpers/motivoDaRecusaDoTemplate` (e para o log).
 - **Criar**: `CreateTemplateModal` › Formato "Carrossel" (`CarrosselEditor`,
   regras em `frontend/helpers/carrosselDeTemplate`). Os botões são definidos
   uma vez; o **link** é por card (link fixo, sem `{{1}}`). Cada mídia sobe

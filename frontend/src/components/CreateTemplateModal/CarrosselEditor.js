@@ -120,10 +120,10 @@ const CarrosselEditor = ({ valor, onChange }) => {
       ))}
 
       <Typography variant="subtitle2" className={classes.secao}>
-        Botões dos cards (opcional)
+        Botões dos cards
       </Typography>
       <Typography variant="caption" className={classes.dica}>
-        Até {MAX_BOTOES_DO_CARD} botões, iguais em todos os cards (regra da Meta). A resposta rápida
+        De 1 a {MAX_BOTOES_DO_CARD} botões, iguais em todos os cards (regra da Meta: card sem botão é recusado). A resposta rápida
         chega como mensagem do cliente; o link abre a página que você informar em cada card.
       </Typography>
       {botoes.map((b, i) => (
@@ -156,7 +156,7 @@ const CarrosselEditor = ({ valor, onChange }) => {
             }
             helperText={`${b.texto.length}/${MAX_CARACTERES_DO_BOTAO}`}
           />
-          <Button color="secondary" onClick={() => removerBotao(i)}>
+          <Button color="secondary" onClick={() => removerBotao(i)} disabled={botoes.length <= 1}>
             Remover
           </Button>
         </div>
@@ -294,7 +294,8 @@ export const carrosselVazio = () => ({
   corpo: "",
   exemplosDoCorpo: {},
   cards: [cardVazio(), cardVazio()],
-  botoes: [],
+  // Começa com um botão: a Meta recusa card sem nenhum.
+  botoes: [{ tipo: "QUICK_REPLY", texto: "Quero saber mais" }],
 });
 
 export default CarrosselEditor;

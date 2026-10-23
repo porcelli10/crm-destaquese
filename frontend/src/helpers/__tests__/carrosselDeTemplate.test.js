@@ -17,7 +17,7 @@ const base = (extra = {}) => ({
   corpo: "Confira as ofertas",
   exemplosDoCorpo: {},
   cards: [card(), card()],
-  botoes: [],
+  botoes: [{ tipo: "QUICK_REPLY", texto: "Quero" }],
   ...extra,
 });
 
@@ -92,6 +92,10 @@ describe("erroDoCarrossel", () => {
     ).toBe("");
   });
 
+  it("card sem botão é recusado (a Meta exige)", () => {
+    expect(erroDoCarrossel(base({ botoes: [] }), formatoDe)).toMatch(/pelo menos um botão/);
+  });
+
   it("no máximo 2 botões, sem texto repetido", () => {
     const q = (texto) => ({ tipo: "QUICK_REPLY", texto });
     expect(erroDoCarrossel(base({ botoes: [q("a"), q("b"), q("c")] }), formatoDe)).toMatch(/2 botões/);
@@ -136,7 +140,7 @@ describe("montarComponentesDoCarrossel", () => {
   });
 
   it("sem texto e sem botão, o card leva só o cabeçalho", () => {
-    const comps = montarComponentesDoCarrossel(base(), [
+    const comps = montarComponentesDoCarrossel(base({ botoes: [] }), [
       { handle: "h1", format: "VIDEO" },
       { handle: "h2", format: "VIDEO" },
     ]);

@@ -10,7 +10,9 @@
  * - de **2 a 10** cards, número fixo: o envio tem de mandar os mesmos N;
  * - cada card tem cabeçalho de **imagem ou vídeo** (obrigatório, o MESMO
  *   formato em todos), texto opcional de até **160** caracteres (se um card
- *   tem, todos têm) e até **2 botões** (resposta rápida ou link);
+ *   tem, todos têm) e de **1 a 2 botões** (resposta rápida ou link). O botão é
+ *   OBRIGATÓRIO, ao contrário do que o resumo da doc dizia: a Meta recusa com
+ *   "Carousel Card Has No Button" (subcódigo 2388312), visto na HQZ em 23/10;
  * - os botões têm de ser os mesmos em todos os cards, na mesma ordem. Por isso
  *   aqui eles são definidos UMA vez para o carrossel inteiro, e só o LINK muda
  *   de card para card — cada produto com a própria página;
@@ -89,6 +91,7 @@ export const erroDoCarrossel = ({ corpo, exemplosDoCorpo, cards, botoes }, forma
   }
 
   const bs = botoes || [];
+  if (!bs.length) return "Cada card precisa de pelo menos um botão (regra da Meta).";
   if (bs.length > MAX_BOTOES_DO_CARD) {
     return `Cada card aceita no máximo ${MAX_BOTOES_DO_CARD} botões.`;
   }

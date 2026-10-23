@@ -16,6 +16,8 @@ const POR_SUBCODIGO: Record<number, string> = {
     "A Meta recusou: há variáveis demais para o tamanho do texto. Escreva mais palavras em volta de cada {{n}} (no texto principal e no texto dos cards) ou use menos variáveis.",
   2388299:
     "A Meta recusou: uma variável não pode ficar no começo nem no fim do texto. Coloque alguma palavra antes e depois de cada {{n}}.",
+  2388312:
+    "A Meta recusou: todo card do carrossel precisa de pelo menos um botão.",
   2388024:
     "Já existe um template com este nome neste idioma. Escolha outro nome."
 };

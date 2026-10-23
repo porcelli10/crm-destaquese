@@ -15,6 +15,12 @@ describe("motivoDaRecusaDoTemplate", () => {
     ).toMatch(/variáveis demais/);
   });
 
+  it("card de carrossel sem botão (o caso da HQZ)", () => {
+    expect(
+      motivoDaRecusaDoTemplate(meta({ message: "Invalid parameter", error_subcode: 2388312 }))
+    ).toMatch(/pelo menos um botão/);
+  });
+
   it("subcódigo desconhecido mostra o texto da Meta, e não o 'Invalid parameter'", () => {
     const r = motivoDaRecusaDoTemplate(
       meta({ message: "Invalid parameter", error_subcode: 1, error_user_title: "X", error_user_msg: "Y" })
