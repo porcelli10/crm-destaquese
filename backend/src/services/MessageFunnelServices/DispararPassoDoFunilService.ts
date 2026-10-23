@@ -7,6 +7,9 @@ import MessageFunnel from "../../models/MessageFunnel";
 import MessageFunnelRun from "../../models/MessageFunnelRun";
 import MessageFunnelStep from "../../models/MessageFunnelStep";
 import TicketTag from "../../models/TicketTag";
+import Company from "../../models/Company";
+import funilQueue from "../../libs/funilQueue";
+import { liberadoParaEnviarEm } from "../../helpers/horarioDeExpediente";
 import ShowTicketService from "../TicketServices/ShowTicketService";
 import SendWhatsAppMessage from "../WbotServices/SendWhatsAppMessage";
 import SendWhatsAppMedia from "../WbotServices/SendWhatsAppMedia";
@@ -228,6 +231,8 @@ const DispararPassoDoFunilService = async (
       }
     }
 
+    if (await adiouParaForaDoSilencio(job)) return;
+
     await enviarPasso(passo, ticket, execucao);
 
     await concluirSeFoiOUltimo(execucao, passo.position);
@@ -235,6 +240,45 @@ const DispararPassoDoFunilService = async (
     logger.error(
       `[funil] erro no passo ${job?.stepId} da execução ${job?.runId}: ${err.message}`
     );
+  }
+};
+
+/**
+ * ## Guarda 4 — fora de hora, espera
+ *
+ * Passo que cai fora do expediente da empresa (ou, sem expediente, na janela de
+ * silêncio 21h–8h) volta para a fila e sai na abertura seguinte. O MESMO job é
+ * reenfileirado: quando ele rodar de novo, as guardas acima valem outra vez — o
+ * cliente que respondeu de manhã ou o card que saiu da coluna ainda param a
+ * sequência. Devolve `true` quando adiou.
+ *
+ * Nunca lança: falha ao ler o horário ou ao reenfileirar vira "manda agora",
+ * que é o comportamento de antes.
+ */
+const adiouParaForaDoSilencio = async (job: PassoNaFila): Promise<boolean> => {
+  try {
+    const empresa = await Company.findByPk(job.companyId, {
+      attributes: ["id", "schedules"]
+    });
+    const agora = Date.now();
+    const quando = liberadoParaEnviarEm(empresa?.schedules ?? [], agora);
+    if (quando <= agora) return false;
+
+    await funilQueue.add("PassoDoFunil", job, {
+      delay: quando - agora,
+      removeOnComplete: true
+    });
+    logger.info(
+      `[funil] passo ${job.stepId} da execução ${job.runId} adiado para ${new Date(
+        quando
+      ).toISOString()} (fora do horário)`
+    );
+    return true;
+  } catch (err: any) {
+    logger.warn(
+      `[funil] não deu para conferir o horário do passo ${job.stepId}: ${err?.message}; enviando agora`
+    );
+    return false;
   }
 };
 

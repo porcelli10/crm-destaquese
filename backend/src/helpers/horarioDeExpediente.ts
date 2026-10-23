@@ -150,3 +150,39 @@ export const partesLocais = (
 
 /** "09:30" → minutos desde a meia-noite; inválido → null. */
 export const minutosDoHorario = minutos;
+
+/*
+ * ## Horário de silêncio do funil de mensagens (2026-10-23)
+ *
+ * Os passos do funil são agendados todos de uma vez, cada um com atraso fixo
+ * contado da entrada na coluna — o "1 h depois" de um orçamento mandado às 23h
+ * saía à meia-noite. Medido no "Follow-up de orçamento" (10 dias): 21 de 503
+ * mensagens entre 22h e 7h (Lídia 00h–03h).
+ *
+ * Nenhuma das 31 empresas com esse funil preencheu a aba de expediente, então
+ * só "respeitar o expediente" não mudaria nada: sem expediente vale uma janela
+ * fixa de silêncio, 21:00–08:00 de Brasília, todos os dias.
+ */
+export const SILENCIO_INICIO_MIN = 21 * 60;
+export const SILENCIO_FIM_MIN = 8 * 60;
+
+/**
+ * Quando um passo de funil pode sair, a partir de `agora`. `agora` = já.
+ *
+ * Com expediente configurado manda o expediente (próxima abertura). Sem ele,
+ * fora da janela de silêncio sai já; dentro, às 08:00 seguintes.
+ */
+export const liberadoParaEnviarEm = (
+  schedules: unknown,
+  agora: number = Date.now()
+): number => {
+  if (expedienteConfigurado(schedules)) {
+    return proximaAbertura(schedules, agora) ?? agora;
+  }
+  const { minutosDoDia, meiaNoite } = local(agora);
+  if (minutosDoDia >= SILENCIO_FIM_MIN && minutosDoDia < SILENCIO_INICIO_MIN) {
+    return agora;
+  }
+  const dia = minutosDoDia >= SILENCIO_INICIO_MIN ? meiaNoite + UM_DIA : meiaNoite;
+  return dia + SILENCIO_FIM_MIN * 60 * 1000;
+};

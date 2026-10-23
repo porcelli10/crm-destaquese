@@ -1,4 +1,5 @@
 import {
+  liberadoParaEnviarEm,
   dentroDoExpediente,
   expedienteConfigurado,
   proximaAbertura
@@ -106,5 +107,32 @@ describe("proximaAbertura", () => {
     expect(proximaAbertura(soTerca, Date.parse("2026-09-16T11:00:00-03:00"))).toBe(
       Date.parse("2026-09-22T10:00:00-03:00")
     );
+  });
+});
+
+describe("liberadoParaEnviarEm (silêncio do funil, 2026-10-23)", () => {
+  // Brasília = UTC-3
+  const brt = (iso: string) => Date.parse(`${iso}-03:00`);
+
+  it("sem expediente: 08:00–20:59 sai já", () => {
+    expect(liberadoParaEnviarEm([], brt("2026-10-23T08:00:00"))).toBe(brt("2026-10-23T08:00:00"));
+    expect(liberadoParaEnviarEm([], brt("2026-10-23T20:59:00"))).toBe(brt("2026-10-23T20:59:00"));
+  });
+
+  it("sem expediente: de 21h em diante espera as 08:00 do dia seguinte", () => {
+    expect(liberadoParaEnviarEm([], brt("2026-10-23T21:00:00"))).toBe(brt("2026-10-24T08:00:00"));
+    expect(liberadoParaEnviarEm([], brt("2026-10-23T23:30:00"))).toBe(brt("2026-10-24T08:00:00"));
+  });
+
+  it("sem expediente: de madrugada espera as 08:00 do mesmo dia", () => {
+    expect(liberadoParaEnviarEm([], brt("2026-10-24T00:10:00"))).toBe(brt("2026-10-24T08:00:00"));
+    expect(liberadoParaEnviarEm(null, brt("2026-10-24T07:59:00"))).toBe(brt("2026-10-24T08:00:00"));
+  });
+
+  it("com expediente, manda o expediente da empresa", () => {
+    const seg = [{ weekdayEn: "monday", startTime: "09:00", endTime: "18:00" }];
+    // sexta 23h → segunda 09:00
+    expect(liberadoParaEnviarEm(seg, brt("2026-10-23T23:00:00"))).toBe(brt("2026-10-26T09:00:00"));
+    expect(liberadoParaEnviarEm(seg, brt("2026-10-26T10:00:00"))).toBe(brt("2026-10-26T10:00:00"));
   });
 });

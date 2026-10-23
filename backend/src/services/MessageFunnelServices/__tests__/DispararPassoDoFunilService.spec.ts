@@ -13,6 +13,29 @@ const stepCount = jest.fn();
 const funnelFindByPk = jest.fn();
 const messageFindOne = jest.fn();
 const ticketTagFindOne = jest.fn();
+const companyFindByPk = jest.fn();
+const funilQueueAdd = jest.fn();
+
+/* Expediente das 00:00 às 23:59 todo dia: os testes de guarda não dependem da hora em que rodam. */
+const SEMPRE_ABERTO = [
+  "sunday",
+  "monday",
+  "tuesday",
+  "wednesday",
+  "thursday",
+  "friday",
+  "saturday"
+].map(weekdayEn => ({ weekdayEn, startTime: "00:00", endTime: "23:59" }));
+
+jest.mock("../../../models/Company", () => ({
+  __esModule: true,
+  default: { findByPk: (...a: any[]) => companyFindByPk(...a) }
+}));
+
+jest.mock("../../../libs/funilQueue", () => ({
+  __esModule: true,
+  default: { add: (...a: any[]) => funilQueueAdd(...a) }
+}));
 
 jest.mock("../../../models/MessageFunnelRun", () => ({
   __esModule: true,
@@ -114,6 +137,7 @@ const passoFalso = (over: any = {}) => ({
 describe("DispararPassoDoFunilService", () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    companyFindByPk.mockResolvedValue({ id: 21, schedules: SEMPRE_ABERTO });
 
     /*
      * `mockReset`, e não só o `clearAllMocks` acima: ele NÃO esvazia a fila de
