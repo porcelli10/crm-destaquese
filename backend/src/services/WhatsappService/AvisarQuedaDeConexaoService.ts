@@ -17,7 +17,8 @@ import { logger } from "../../utils/logger";
  * pela mesma instância uazapi. Ficam nas configurações da empresa 1 (agência):
  *   alertaConexaoGrupoJid    — o JID do grupo do time (…@g.us);
  *   alertaConexaoWhatsappId  — id da conexão uazapi que manda o aviso.
- * Sem as duas, não avisa nada (desligado).
+ *   alertaConexaoUazapiToken — (alternativa) token da instância uazapi que manda o aviso.
+ * Sem o grupo e um remetente, não avisa nada (desligado).
  *
  * A espera de 5 min segura a oscilação (o uazapi às vezes cai e volta sozinho).
  * Estado em memória: reiniciar o backend no meio da espera perde o aviso —
@@ -50,15 +51,20 @@ const enviarAviso = async (whatsappId: number, motivo: string): Promise<void> =>
     if (/^teste$/i.test(empresa.trim()) || w.companyId === EMPRESA_AGENCIA) return;
 
     const grupo = await lerSetting("alertaConexaoGrupoJid");
-    const remetenteId = Number(await lerSetting("alertaConexaoWhatsappId"));
-    if (!grupo || !remetenteId) return;
-    const remetente = await Whatsapp.findByPk(remetenteId);
-    if (!remetente?.uazapiToken) {
-      logger.warn("[queda-conexao] conexão remetente sem uazapiToken — aviso não enviado");
+    if (!grupo) return;
+    // O número que manda os alertas da agência não é conexão do CRM (é a instância do aviso
+    // de OpenAI sem crédito, no mesmo servidor uazapi): o token pode vir direto na config.
+    let token = await lerSetting("alertaConexaoUazapiToken");
+    if (!token) {
+      const remetenteId = Number(await lerSetting("alertaConexaoWhatsappId"));
+      token = remetenteId ? String((await Whatsapp.findByPk(remetenteId))?.uazapiToken || "") : "";
+    }
+    if (!token) {
+      logger.warn("[queda-conexao] sem token do remetente (alertaConexaoUazapiToken/alertaConexaoWhatsappId) — aviso não enviado");
       return;
     }
 
-    await sendText(remetente.uazapiToken, grupo, textoQueda(empresa, w.name, w.channel || "?", motivo));
+    await sendText(token, grupo, textoQueda(empresa, w.name, w.channel || "?", motivo));
     avisadas.add(whatsappId);
     logger.info(`[queda-conexao] aviso enviado: conexão ${whatsappId} (${empresa})`);
   } catch (err: any) {
