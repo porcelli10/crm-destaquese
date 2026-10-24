@@ -1,7 +1,9 @@
 import {
+  codigoDoErroDaMeta,
   motivoDaFalhaNoEnvio,
   motivoDoErroDaMeta
 } from "../motivoDaFalhaNoEnvio";
+import AppError from "../../errors/AppError";
 
 /** Monta um erro do axios no formato que a Graph API devolve. */
 const erroDaMeta = (error: any, status = 400) => ({
@@ -204,5 +206,33 @@ describe("motivoDaFalhaNoEnvio", () => {
     expect(() => motivoDaFalhaNoEnvio(null)).not.toThrow();
     expect(() => motivoDaFalhaNoEnvio("string solta")).not.toThrow();
     expect(() => motivoDaFalhaNoEnvio({ response: { data: { error: null } } })).not.toThrow();
+  });
+});
+
+describe("codigoDoErroDaMeta", () => {
+  it("devolve código e subcódigo quando a Meta mandou os dois", () => {
+    expect(
+      codigoDoErroDaMeta(erroDaMeta({ code: 131047, error_subcode: 2534022 }))
+    ).toEqual({ metaCode: 131047, metaSubcode: 2534022 });
+  });
+  it("só o código quando não há subcódigo", () => {
+    expect(codigoDoErroDaMeta(erroDaMeta({ code: 131026 }))).toEqual({
+      metaCode: 131026
+    });
+  });
+  it("null quando o erro não veio da Meta (rede, sem corpo, código não numérico)", () => {
+    expect(codigoDoErroDaMeta(new Error("ECONNRESET"))).toBeNull();
+    expect(codigoDoErroDaMeta({ response: { status: 500, data: {} } })).toBeNull();
+    expect(codigoDoErroDaMeta(erroDaMeta({ code: "abc" }))).toBeNull();
+  });
+  it("vai junto da frase no AppError, sem mudar a frase", () => {
+    const err = erroDaMeta({ code: 131047, message: "(#131047) Re-engagement message" });
+    const e = new AppError(motivoDaFalhaNoEnvio(err), 400, codigoDoErroDaMeta(err));
+    expect(e.message).toContain("janela de 24 horas");
+    expect(e.statusCode).toBe(400);
+    expect(e.metaCode).toBe(131047);
+    expect(e.metaSubcode).toBeUndefined();
+    const semMeta = new AppError("x");
+    expect(semMeta.metaCode).toBeUndefined();
   });
 });

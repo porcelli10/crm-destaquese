@@ -7,7 +7,10 @@ import { AutorDaMensagem, camposDoAutor } from "../../helpers/autorDaMensagem";
 import Whatsapp from "../../models/Whatsapp";
 import formatBody from "../../helpers/Mustache";
 import CreateMessageService from "../MessageServices/CreateMessageService";
-import { motivoDaFalhaNoEnvio } from "../../helpers/motivoDaFalhaNoEnvio";
+import {
+  codigoDoErroDaMeta,
+  motivoDaFalhaNoEnvio
+} from "../../helpers/motivoDaFalhaNoEnvio";
 import {
   converterParaNotaDeVoz,
   corpoDaMidia,
@@ -162,7 +165,7 @@ const SendMediaMessageOfficial = async ({
   } catch (err: any) {
     Sentry.captureException(err);
     logDeFalhaNoEnvio("SendMediaMessageOfficial", ticket, err);
-    throw new AppError(motivoDaFalhaNoEnvio(err));
+    throw new AppError(motivoDaFalhaNoEnvio(err), 400, codigoDoErroDaMeta(err));
   }
 };
 

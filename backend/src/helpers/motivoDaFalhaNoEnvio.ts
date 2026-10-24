@@ -247,4 +247,27 @@ export const motivoDaFalhaNoEnvio = (
   return "ERR_SENDING_WAPP_MSG";
 };
 
+/**
+ * Código numérico da recusa, para ir junto da frase na resposta HTTP
+ * (`AppError` → `app.ts` → `{ error, metaCode, metaSubcode }`).
+ *
+ * A frase é para o atendente; o código é para quem consome a API por máquina.
+ * O agente de IA (repo do agente, `lib/whatsapp.ts`) precisa saber se o lead
+ * RECEBEU ou não — e adivinhava pelo texto da frase, o que quebra quando a
+ * frase muda e não distingue "Something went wrong" (incerto: no caso Alfa
+ * 02/09 a Meta recusou e entregou) de uma recusa de verdade. `null` quando o
+ * erro não veio da Meta (rede, token, resposta sem corpo).
+ */
+export const codigoDoErroDaMeta = (
+  err: any
+): { metaCode: number; metaSubcode?: number } | null => {
+  const erro = err?.response?.data?.error;
+  const code = Number(erro?.code);
+  if (!erro || !Number.isFinite(code)) return null;
+  const sub = Number(erro.error_subcode);
+  return Number.isFinite(sub) && erro.error_subcode !== undefined
+    ? { metaCode: code, metaSubcode: sub }
+    : { metaCode: code };
+};
+
 export default motivoDaFalhaNoEnvio;

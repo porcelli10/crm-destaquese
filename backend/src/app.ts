@@ -88,7 +88,13 @@ app.use(async (err: Error, req: Request, res: Response, _: NextFunction) => {
 
   if (err instanceof AppError) {
     logger.warn(err);
-    return res.status(err.statusCode).json({ error: err.message });
+    // `metaCode`/`metaSubcode` só quando a recusa veio da Meta: o agente de IA
+    // decide "entregou ou não" pelo código, não pela frase (ver AppError).
+    return res.status(err.statusCode).json({
+      error: err.message,
+      ...(err.metaCode !== undefined ? { metaCode: err.metaCode } : {}),
+      ...(err.metaSubcode !== undefined ? { metaSubcode: err.metaSubcode } : {})
+    });
   }
 
   logger.error(err);

@@ -5,7 +5,10 @@ import Whatsapp from "../../models/Whatsapp";
 import CreateMessageService from "../MessageServices/CreateMessageService";
 import { AutorDaMensagem, camposDoAutor } from "../../helpers/autorDaMensagem";
 import BuscarCorpoDoTemplateService from "../TemplateServices/BuscarCorpoDoTemplateService";
-import { motivoDaFalhaNoEnvio } from "../../helpers/motivoDaFalhaNoEnvio";
+import {
+  codigoDoErroDaMeta,
+  motivoDaFalhaNoEnvio
+} from "../../helpers/motivoDaFalhaNoEnvio";
 import { sendOfficialTemplate } from "./whatsappOfficialApi";
 import DispatchOfficialIntegration from "./DispatchOfficialIntegration";
 import { logDeFalhaNoEnvio } from "../../helpers/logDeFalhaNoEnvio";
@@ -102,7 +105,7 @@ const SendTemplateMessageOfficial = async ({
   } catch (err: any) {
     Sentry.captureException(err);
     logDeFalhaNoEnvio("SendTemplateMessageOfficial", ticket, err);
-    throw new AppError(motivoDaFalhaNoEnvio(err));
+    throw new AppError(motivoDaFalhaNoEnvio(err), 400, codigoDoErroDaMeta(err));
   }
 };
 
