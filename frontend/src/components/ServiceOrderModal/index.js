@@ -385,15 +385,13 @@ const ServiceOrderModal = ({
    * dela em vez de abrir uma segunda — duas linhas da mesma peça somariam a
    * baixa igual, mas o orçamento sairia repetido no PDF.
    *
-   * Passar do saldo AVISA e não recusa: a baixa pela O.S. aceita saldo
-   * negativo de propósito (o conserto não trava por cadastro incompleto).
+   * Peça zerada entra SEM aviso. Havia um toast "o estoque tem 0" e ele era
+   * lido como recusa (a linha entrava, mas quem olhava o aviso desistia). O
+   * saldo já está em vermelho na lista, e a baixa pela O.S. aceita negativo.
    */
   const handlePullFromStock = (produto) => {
-    const existente = items.find((item) => item.productId === produto.id);
-    const quantidade = existente ? toNumber(existente.quantity) + 1 : 1;
-
     setItems((prev) =>
-      existente
+      prev.some((item) => item.productId === produto.id)
         ? prev.map((item) =>
             item.productId === produto.id
               ? { ...item, quantity: toNumber(item.quantity) + 1 }
@@ -410,14 +408,6 @@ const ServiceOrderModal = ({
             },
           ]
     );
-
-    if (quantidade > toNumber(produto.stock)) {
-      toast.warning(
-        `${produto.name}: o orçamento pede ${quantidade} e o estoque tem ${toNumber(
-          produto.stock
-        )}.`
-      );
-    }
   };
 
   const handleRemoveItem = (index) =>
