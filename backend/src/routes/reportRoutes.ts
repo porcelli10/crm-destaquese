@@ -23,6 +23,10 @@ reportRoutes.get(
 // Relatório de vendedores, dia a dia. Admin vê todos; os demais, a própria linha.
 reportRoutes.get("/reports/sellers", isAuth, ReportController.sellers);
 
+// Fechamentos do mês: a primeira entrada de cada card na coluna de fechamento,
+// com valor e tipo — o número que sobrevive ao card mudar de funil (26/10/2026).
+reportRoutes.get("/reports/closings", isAuth, ReportController.closings);
+
 /*
  * API externa: o resumo dos relatorios, para o agente de IA / n8n / BI.
  *
@@ -35,6 +39,13 @@ reportRoutes.get(
   "/api/reports/summary",
   tokenAuth,
   ReportController.summaryViaApi
+);
+
+// Os fechamentos do mês para o Sistema Financeiro da Destaque-se (26/10/2026).
+reportRoutes.get(
+  "/api/reports/closings",
+  tokenAuth,
+  ReportController.closingsViaApi
 );
 
 // Leads de tráfego pago da janela (relatório diário do Rafael, 14/10/2026).

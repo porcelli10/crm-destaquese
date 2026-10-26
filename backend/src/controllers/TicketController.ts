@@ -7,6 +7,7 @@ import Contact from "../models/Contact";
 import EmitTicketUpdate from "../services/TicketServices/EmitTicketUpdate";
 import { colunaEhDeFechamento } from "../helpers/colunaDoCard";
 import { ehCanalDaVenda } from "../helpers/canalDaVenda";
+import { tipoDoValorDoCorpo } from "../helpers/tipoDoValor";
 import {
   ehOrigemDoLead,
   nomeDoContatoParaGravar
@@ -231,6 +232,7 @@ export const kanbanValueHistory = async (
       value: l.value,
       previousValue: l.previousValue,
       valueDate: l.valueDate,
+      valueKind: l.valueKind ?? null,
       createdAt: l.createdAt,
       user: l.user ? { id: l.user.id, name: l.user.name } : null
     }))
@@ -244,17 +246,22 @@ export const setKanbanValue = async (
 ): Promise<Response> => {
   const { ticketId } = req.params;
   const { companyId } = req.user;
-  const { value, moverParaFechamento, valueDate } = req.body as {
+  const { value, moverParaFechamento, valueDate, valueKind } = req.body as {
     value: number;
     moverParaFechamento?: boolean;
     valueDate?: string;
+    valueKind?: unknown;
   };
+  // Tipo ilegível é tratado como "não veio": não apaga o gravado nem recusa o
+  // valor — o número é o que a pessoa veio salvar.
+  const tipo = tipoDoValorDoCorpo(valueKind);
 
   const { ticket, movedToColumn } = await SetKanbanValueService({
     ticketId,
     companyId,
     value,
     valueDate,
+    valueKind: tipo,
     // Só `false` dito com todas as letras deixa o card onde está.
     moverParaFechamento: moverParaFechamento !== false,
     // Quem lançou o valor. Lançar valor MOVE o card para a coluna de
@@ -267,6 +274,7 @@ export const setKanbanValue = async (
     ticketId: ticket.id,
     value: ticket.value,
     valueAt: ticket.valueAt,
+    valueKind: ticket.valueKind ?? null,
     movedToColumn,
     // Lançar o valor moveu o card para a coluna de fechamento: é uma venda
     // fechando agora, e a tela pergunta como ela foi feita.
@@ -352,6 +360,35 @@ const entrouNoFechamento = async (
   if (!ticket) return false;
   // Qualquer coluna de fechamento — o funil pode ter várias (papel 'closed').
   return colunaEhDeFechamento(Number(tagId), companyId);
+};
+
+/**
+ * PUT /kanban/tickets/:ticketId/value-kind  { tipo }
+ *
+ * Corrige o TIPO do valor (mensalidade × pagamento único) sem relançar o
+ * valor. `null` limpa. `silent` pelo mesmo motivo do canal da venda: isto não
+ * é movimento na conversa.
+ */
+export const setValueKind = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  const { ticketId } = req.params;
+  const { companyId } = req.user;
+  const { tipo } = req.body as { tipo: unknown };
+
+  const normalizado = tipoDoValorDoCorpo(tipo);
+  if (normalizado === undefined) {
+    throw new AppError("Tipo do valor inválido.", 400);
+  }
+
+  const [afetados] = await Ticket.update(
+    { valueKind: normalizado },
+    { where: { id: ticketId, companyId }, silent: true }
+  );
+  if (!afetados) throw new AppError("ERR_NO_TICKET_FOUND", 404);
+
+  return res.status(200).json({ ticketId: Number(ticketId), valueKind: normalizado });
 };
 
 /**

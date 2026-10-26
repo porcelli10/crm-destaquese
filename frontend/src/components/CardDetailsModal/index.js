@@ -41,6 +41,8 @@ import {
 } from "../../helpers/contatoCompartilhado";
 import { previaDaLocalizacao } from "../../helpers/localizacaoDaMensagem";
 import TicketStageSelect from "../TicketStageSelect";
+import TipoDoValorSelect from "../TipoDoValorSelect";
+import useTipoDoValor from "../../hooks/useTipoDoValor";
 import { CANAIS_DA_VENDA, salvarCanalDaVenda } from "../SaleChannelDialog";
 import TicketNotes from "../TicketNotes";
 import { frase as fraseDoEvento } from "../TicketEventMarker";
@@ -283,6 +285,14 @@ const CardDetailsModal = ({
     setCanalDaVenda(t.saleChannel || "");
   }, [t.id, t.saleChannel]);
 
+  // Mensalidade × pagamento único — só onde a empresa ligou (Opções). Com
+  // valor já lançado, trocar aqui grava na hora; sem valor, vai junto com ele.
+  const tipoDoValorLigado = useTipoDoValor();
+  const [tipoDoValor, setTipoDoValor] = useState("");
+  useEffect(() => {
+    setTipoDoValor(t.valueKind || "");
+  }, [t.id, t.valueKind]);
+
   /*
    * As ETIQUETAS da empresa (`kanban=0`), para marcar/desmarcar aqui mesmo.
    *
@@ -495,8 +505,13 @@ const CardDetailsModal = ({
       const { data } = await api.put(`/kanban/tickets/${ticketId}/value`, {
         value: valor,
         moverParaFechamento: moverFechamento,
+        ...(tipoDoValorLigado ? { valueKind: tipoDoValor || null } : {}),
       });
-      setFull((prev) => (prev ? { ...prev, value: data?.value ?? valor } : prev));
+      setFull((prev) =>
+        prev
+          ? { ...prev, value: data?.value ?? valor, valueKind: data?.valueKind ?? prev.valueKind ?? null }
+          : prev
+      );
       if (data?.movedToColumn?.name) {
         toast.success(`Negócio movido para "${data.movedToColumn.name}".`);
       }
@@ -618,6 +633,26 @@ const CardDetailsModal = ({
                     {Number(t.value) > 0 ? "Atualizar" : "Salvar valor"}
                   </Button>
                 </div>
+                {tipoDoValorLigado && (
+                  <div style={{ marginTop: 6, maxWidth: 260 }}>
+                    <TipoDoValorSelect
+                      value={tipoDoValor}
+                      onChange={async (novo) => {
+                        const anterior = tipoDoValor;
+                        setTipoDoValor(novo);
+                        if (!(Number(t.value) > 0)) return; // vai junto com o valor
+                        try {
+                          await api.put(`/kanban/tickets/${t.id || ticket.id}/value-kind`, { tipo: novo || null });
+                          setFull((prev) => (prev ? { ...prev, valueKind: novo || null } : prev));
+                          notify();
+                        } catch (err) {
+                          setTipoDoValor(anterior);
+                          toastError(err);
+                        }
+                      }}
+                    />
+                  </div>
+                )}
                 {/* Só no primeiro lançamento: corrigir um valor nunca move o card. */}
                 {!(Number(t.value) > 0) && (
                   <FormControlLabel

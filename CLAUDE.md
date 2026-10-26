@@ -2623,6 +2623,62 @@ Passaram para a régua comum:
   descartada no mesmo dia por duplicar o papel. Ficou no branch local
   `backup/closing-tag-ids`.
 
+### Fechamentos do mês: a venda que sumia quando o card mudava de funil (2026-10-26)
+
+Pedido do Fabio, para a própria Destaque-se: *"quando fecho um cliente levo ele
+para Fechado com o valor; o card vai para o pipeline de clientes ativos; preciso
+filtrar quantos fecharam em outubro, e o Financeiro tem que bater com isso"*.
+
+O relatório de vendas não respondia, e o motivo é de desenho: `fechadasCte`
+conta a venda enquanto o card **está** na coluna de fechamento (`TicketTags`),
+e a data é `min(TicketTags.createdAt)`. Levado para "Clientes ativos", o card
+deixa de ser venda e a data vai junto. Medido no dia: dos 13 cards que
+entraram em "Fechado" em outubro, **1** ainda estava lá.
+
+**`GET /reports/closings?month=AAAA-MM`** (tela **Fechamentos**, menu
+Indicadores) e **`GET /api/reports/closings`** (API externa, `tokenAuth` — é
+daqui que o Sistema Financeiro lê). `services/ReportService/FechamentosDoMesService.ts`:
+
+- **Um fechamento é a PRIMEIRA entrada do card numa coluna de fechamento, por
+  FUNIL.** Primeira porque o card sai e volta (restaurado do Suporte, arrasto
+  errado) e isso não é vender de novo; por funil porque o mesmo cliente fecha
+  na Aquisição e, meses depois, na Recuperação — dois negócios.
+- **A data vem da linha do tempo** (`TicketEvents` `column_changed`, `toTagId`
+  numa coluna de fechamento), que sobrevive ao card andar. `TicketTags` entra
+  como segunda fonte (`UNION ALL`, a mais antiga vence) para o card anterior a
+  2026-08-21 que ainda está na coluna.
+- **As colunas são as da régua comum** (`colunasDeFechamentoSql`: marcada no
+  funil, papel `closed` ou nome). Para a Recuperação contar, "Recuperado (WIN)"
+  precisa do papel `closed`; para a Expansão, o funil de clientes ativos
+  precisa de uma coluna de fechamento — hoje não tem nenhuma.
+- **Valor zero não é descartado**: aparece como "sem valor", porque é dado
+  faltando e é o que o Financeiro precisa ver para cobrar.
+- O relatório de Vendas, as Metas e a conversão **não mudaram**: continuam
+  pela coluna atual. São duas perguntas ("quanto vendi" × "quem fechou este
+  mês"), e a segunda não pode reescrever a primeira sem medir o efeito nas 50
+  empresas.
+
+#### Mensalidade × pagamento único é CONFIGURAÇÃO, não campo para todos
+
+`Settings.salesValueKind = enabled` (Configurações › Opções › COMISSÃO SOBRE
+VENDAS › "Separar mensalidade de pagamento único"). Ligada, as três telas que
+lançam valor (botão da conversa, card do Kanban, Detalhes do card) mostram o
+seletor e mandam `valueKind` (`monthly` | `one_time`); `Tickets.valueKind` e
+`TicketValueHistories.valueKind` guardam. Desligada — o padrão, e é o que as
+outras 50 empresas têm — nada aparece e nada é gravado. Decisão do Fabio:
+loja de conserto não tem mensalidade; só a agência liga.
+
+- **`undefined` não mexe no gravado.** A aba com bundle antigo manda o valor
+  sem o tipo, e isso não pode apagar o que já estava no card (`tipoDoValorDoCorpo`).
+- `PUT /kanban/tickets/:id/value-kind { tipo }` corrige o tipo sem relançar o
+  valor (Detalhes do card), `silent` como o canal da venda.
+- Migration `20261026120000-add-value-kind-to-tickets`.
+
+Provado contra a produção antes do deploy (consulta real, `valueKind` como
+NULL): outubro/2026 da Empresa 1 = 8 entradas em "Fechado" no funil Aquisição
+(2 de teste com R$ 1, 2 sem valor, 4 clientes reais somando R$ 7.261,66), com
+6 deles já fora da coluna. 14 testes em `__tests__/FechamentosDoMesService.spec.ts`.
+
 ## Dashboard — o que mudou em 2026-07-30
 
 Os dois cartões de tempo (**T.M. de Conversa** e **T.M. de Espera**) foram

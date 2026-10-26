@@ -44,6 +44,8 @@ import Chip from "@material-ui/core/Chip";
 import IconButton from "@material-ui/core/IconButton";
 import Tooltip from "@material-ui/core/Tooltip";
 import FormControlLabel from "@material-ui/core/FormControlLabel";
+import TipoDoValorSelect from "../../components/TipoDoValorSelect";
+import useTipoDoValor from "../../hooks/useTipoDoValor";
 import Switch from "@material-ui/core/Switch";
 import ViewColumnOutlinedIcon from "@material-ui/icons/ViewColumnOutlined";
 import PersonAddOutlinedIcon from "@material-ui/icons/PersonAddOutlined";
@@ -1100,6 +1102,9 @@ const Kanban = () => {
   // orçado antes de fechar, e só a coluna de fechamento conta como venda.
   const [valueMoverFechamento, setValueMoverFechamento] = useState(false);
   const [valueTinhaValor, setValueTinhaValor] = useState(false);
+  // Mensalidade × pagamento único — só onde a empresa ligou (Opções).
+  const tipoDoValorLigado = useTipoDoValor();
+  const [valueTipo, setValueTipo] = useState("");
 
   // meta por coluna (total R$ e contagem) para o header
   const laneMetaRef = useRef({});
@@ -1140,6 +1145,7 @@ const Kanban = () => {
       const { data } = await api.put(`/kanban/tickets/${valueTicket.id}/value`, {
         value: valorEmReais(valueInput),
         moverParaFechamento: valueMoverFechamento,
+        ...(tipoDoValorLigado ? { valueKind: valueTipo || null } : {}),
       });
       setValueOpen(false);
       // O backend move o card para a coluna de fechamento quando o valor é
@@ -2058,6 +2064,7 @@ const Kanban = () => {
                 );
                 setValueTinhaValor(Number(ticket.value) > 0);
                 setValueMoverFechamento(false);
+                setValueTipo(ticket.valueKind || "");
                 setValueOpen(true);
               }}
             >
@@ -3509,6 +3516,7 @@ const Kanban = () => {
             autoFocus
             placeholder="0,00"
           />
+          {tipoDoValorLigado && <TipoDoValorSelect value={valueTipo} onChange={setValueTipo} />}
           {/* Só no primeiro lançamento: corrigir um valor nunca move o card. */}
           {!valueTinhaValor && (
             <FormControlLabel

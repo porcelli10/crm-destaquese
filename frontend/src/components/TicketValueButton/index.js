@@ -17,6 +17,8 @@ import api from "../../services/api";
 import SaleChannelDialog from "../SaleChannelDialog";
 import toastError from "../../errors/toastError";
 import { valorEmReais } from "../../helpers/valorEmReais";
+import TipoDoValorSelect from "../TipoDoValorSelect";
+import useTipoDoValor from "../../hooks/useTipoDoValor";
 
 const reais = (valor) =>
   Number(valor).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -44,6 +46,9 @@ const TicketValueButton = ({ ticket, onChanged }) => {
   const [dataDaVenda, setDataDaVenda] = useState(hoje());
   const [salvando, setSalvando] = useState(false);
   const [perguntaDeVenda, setPerguntaDeVenda] = useState(false);
+  // Mensalidade × pagamento único — só onde a empresa ligou (Opções).
+  const tipoLigado = useTipoDoValor();
+  const [tipo, setTipo] = useState("");
 
   // O ticket muda por socket (e ao trocar de conversa): o botão acompanha.
   const valorDoTicket = Number(ticket?.value) || 0;
@@ -59,6 +64,7 @@ const TicketValueButton = ({ ticket, onChanged }) => {
     setEntrada(jaTinhaValor ? String(valor) : "");
     // Nasce desmarcada: anotar o valor orçado não é fechar a venda.
     setMoverParaFechamento(false);
+    setTipo(ticket?.valueKind || "");
     setDataDaVenda(ticket?.valueAt ? new Date(new Date(ticket.valueAt).getTime() - 3 * 3600 * 1000).toISOString().slice(0, 10) : hoje());
     setAberto(true);
   };
@@ -71,6 +77,9 @@ const TicketValueButton = ({ ticket, onChanged }) => {
         value: novoValor,
         moverParaFechamento,
         valueDate: dataDaVenda,
+        // Só manda o tipo onde a pergunta existe: sem ele o servidor não mexe
+        // no que já estava gravado.
+        ...(tipoLigado ? { valueKind: tipo || null } : {}),
       });
       setValor(Number(data?.value ?? novoValor) || 0);
       setAberto(false);
@@ -137,6 +146,7 @@ const TicketValueButton = ({ ticket, onChanged }) => {
             margin="dense"
             fullWidth
           />
+          {tipoLigado && <TipoDoValorSelect value={tipo} onChange={setTipo} />}
           {/* Só no primeiro lançamento: corrigir um valor nunca move o card. */}
           {!jaTinhaValor && (
             <FormControlLabel

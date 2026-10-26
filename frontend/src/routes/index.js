@@ -70,6 +70,7 @@ const MarginReport = lazy(() => import("../pages/MarginReport"));
 const Dre = lazy(() => import("../pages/Dre"));
 const Reports = lazy(() => import("../pages/Reports"));
 const SellersReport = lazy(() => import("../pages/SellersReport"));
+const ClosingsReport = lazy(() => import("../pages/ClosingsReport"));
 const Painel = lazy(() => import("../pages/Painel"));
 const Cobrancas = lazy(() => import("../pages/Cobrancas"));
 const MetaAds = lazy(() => import("../pages/MetaAds"));
@@ -139,6 +140,7 @@ const Routes = () => {
                   <Route exact path="/" component={Dashboard} isPrivate />
                   <Route exact path="/reports" component={Reports} isPrivate />
                   <Route exact path="/vendedores" component={SellersReport} isPrivate />
+                  <Route exact path="/fechamentos" component={ClosingsReport} isPrivate />
                   <Route exact path="/painel" component={Painel} isPrivate />
                   <Route exact path="/cobrancas" component={Cobrancas} isPrivate />
                   <Route exact path="/meta-ads" component={MetaAds} isPrivate />

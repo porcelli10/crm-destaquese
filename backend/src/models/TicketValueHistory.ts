@@ -50,6 +50,10 @@ class TicketValueHistory extends Model<TicketValueHistory> {
   @Column
   valueDate: Date;
 
+  /** O tipo do valor no instante do lançamento (`monthly` | `one_time` | nulo). */
+  @Column
+  valueKind: string | null;
+
   @CreatedAt
   createdAt: Date;
 

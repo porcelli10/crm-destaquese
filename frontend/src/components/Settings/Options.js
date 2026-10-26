@@ -10,6 +10,7 @@ import FormControlLabel from "@material-ui/core/FormControlLabel";
 import FormHelperText from "@material-ui/core/FormHelperText";
 import TextField from "@material-ui/core/TextField";
 import useSettings from "../../hooks/useSettings";
+import { CHAVE_TIPO_DO_VALOR, atualizarCacheDoTipoDoValor } from "../../hooks/useTipoDoValor";
 import { toast } from 'react-toastify';
 import { makeStyles } from "@material-ui/core/styles";
 import { grey, blue } from "@material-ui/core/colors";
@@ -130,6 +131,10 @@ export default function Options(props) {
   // toda empresa em que o agente agenda, inclusive as que não usam O.S.
   const [osAoAgendar, setOsAoAgendar] = useState("disabled");
   const [loadingOsAoAgendar, setLoadingOsAoAgendar] = useState(false);
+  // Perguntar "mensalidade ou pagamento único?" ao lançar o valor do negócio.
+  // Nasce desligado: loja de conserto não tem mensalidade; a agência liga.
+  const [tipoDoValor, setTipoDoValor] = useState("disabled");
+  const [loadingTipoDoValor, setLoadingTipoDoValor] = useState(false);
   const [loadingComissaoPadrao, setLoadingComissaoPadrao] = useState(false);
   const [erroComissaoPadrao, setErroComissaoPadrao] = useState("");
   /*
@@ -258,6 +263,11 @@ export default function Options(props) {
       const osAgendar = settings.find((s) => s.key === "serviceOrderOnSchedule");
       if (osAgendar) {
         setOsAoAgendar(osAgendar.value);
+      }
+
+      const tipoValor = settings.find((s) => s.key === CHAVE_TIPO_DO_VALOR);
+      if (tipoValor) {
+        setTipoDoValor(tipoValor.value);
       }
 
       const saudacao = settings.find((s) => s.key === "sendGreetingAccepted");
@@ -466,6 +476,15 @@ export default function Options(props) {
     setLoadingOsAoAgendar(false);
   }
 
+  async function handleChangeTipoDoValor(value) {
+    setTipoDoValor(value);
+    setLoadingTipoDoValor(true);
+    await update({ key: CHAVE_TIPO_DO_VALOR, value });
+    atualizarCacheDoTipoDoValor(value === "enabled");
+    toast.success(i18n.t("settings.options.toasts.success"));
+    setLoadingTipoDoValor(false);
+  }
+
   async function handleChangeSaudacaoAceitar(value) {
     setSaudacaoAceitar(value);
     setLoadingSaudacaoAceitar(true);
@@ -583,6 +602,27 @@ export default function Options(props) {
                 (loadingComissaoPadrao
                   ? i18n.t("settings.options.updating")
                   : "Vale para o atendente sem % próprio no cadastro (Usuários). A venda fecha quando o card entra na coluna de fechamento com valor; o % é congelado nesse instante.")}
+            </FormHelperText>
+          </FormControl>
+        </Grid>
+        <Grid xs={12} sm={6} md={4} item>
+          <FormControl className={classes.selectContainer}>
+            <FormControlLabel
+              control={
+                <Switch
+                  color="primary"
+                  checked={tipoDoValor === "enabled"}
+                  onChange={(e) =>
+                    handleChangeTipoDoValor(e.target.checked ? "enabled" : "disabled")
+                  }
+                />
+              }
+              label="Separar mensalidade de pagamento único"
+            />
+            <FormHelperText>
+              {loadingTipoDoValor
+                ? i18n.t("settings.options.updating")
+                : "Ao lançar o valor do negócio, pergunta se é mensalidade ou pagamento único. O relatório de Fechamentos soma os dois separados. Deixe desligado se a empresa não vende assinatura."}
             </FormHelperText>
           </FormControl>
         </Grid>

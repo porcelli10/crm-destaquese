@@ -10,6 +10,7 @@ import { cardNaColunaDeFechamento } from "../../helpers/colunaDoCard";
 import TicketValueHistory from "../../models/TicketValueHistory";
 import { dataDaVenda } from "../../helpers/dataDaVenda";
 import RegistrarComissaoDaVendaService from "./RegistrarComissaoDaVendaService";
+import { TipoDoValor } from "../../helpers/tipoDoValor";
 
 interface Request {
   ticketId: number | string;
@@ -43,6 +44,12 @@ interface Request {
   moverParaFechamento?: boolean;
   /** Data da venda ("AAAA-MM-DD"). Vazia = agora. */
   valueDate?: string | null;
+  /**
+   * Tipo do valor: mensalidade ou pagamento único (2026-10-26). `undefined`
+   * não mexe no gravado — a aba com bundle antigo manda o valor sem o tipo, e
+   * isso não pode apagar o que já estava no card. `null` limpa.
+   */
+  valueKind?: TipoDoValor | null;
 }
 
 interface Response {
@@ -69,7 +76,8 @@ const SetKanbanValueService = async ({
   value,
   actionUserId = null,
   moverParaFechamento = true,
-  valueDate = null
+  valueDate = null,
+  valueKind
 }: Request): Promise<Response> => {
   const ticket = await Ticket.findOne({ where: { id: ticketId, companyId } });
   if (!ticket) {
@@ -81,7 +89,11 @@ const SetKanbanValueService = async ({
   const novo = isNaN(parsed) ? 0 : parsed;
 
   const quando = dataDaVenda(valueDate);
-  await ticket.update({ value: novo, valueAt: novo > 0 ? quando : null });
+  await ticket.update({
+    value: novo,
+    valueAt: novo > 0 ? quando : null,
+    ...(valueKind !== undefined ? { valueKind } : {})
+  });
 
   // Histórico: uma linha por lançamento. Best-effort — não desfaz o valor.
   if (novo !== anterior || valueDate) {
@@ -92,7 +104,10 @@ const SetKanbanValueService = async ({
         userId: actionUserId,
         value: novo,
         previousValue: anterior,
-        valueDate: quando
+        valueDate: quando,
+        // O tipo que VALE depois deste lançamento — o enviado, ou o que o
+        // card já tinha quando a tela não mandou nenhum.
+        valueKind: valueKind !== undefined ? valueKind : ticket.valueKind ?? null
       });
     } catch (err) {
       logger.error(`[kanban] falha ao gravar histórico de valor do card ${ticket.id}: ${err}`);

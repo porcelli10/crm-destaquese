@@ -9,6 +9,8 @@ import PaginasDaEmpresaService from "../services/ReportService/PaginasDaEmpresaS
 import RelatorioDeVendedoresService from "../services/ReportService/RelatorioDeVendedoresService";
 import RelatorioDeSatisfacaoService from "../services/SatisfactionSurveyServices/RelatorioDeSatisfacaoService";
 import LeadsDeTrafegoViaApiService from "../services/ReportService/LeadsDeTrafegoViaApiService";
+import FechamentosDoMesService, { MES_VALIDO } from "../services/ReportService/FechamentosDoMesService";
+import Whatsapp from "../models/Whatsapp";
 
 export const tickets = async (
   req: Request,
@@ -244,6 +246,46 @@ export const sellers = async (req: Request, res: Response): Promise<Response> =>
   });
 
   return res.status(200).json(relatorio);
+};
+
+/** O mês pedido, ou o corrente (Brasília) quando não veio. */
+const mesPedido = (bruto: unknown): string => {
+  if (bruto === undefined || bruto === null || bruto === "") {
+    return new Date(Date.now() - 3 * 3600 * 1000).toISOString().slice(0, 7);
+  }
+  if (!MES_VALIDO.test(String(bruto))) {
+    throw new AppError("Informe o mês no formato AAAA-MM.", 400);
+  }
+  return String(bruto);
+};
+
+/**
+ * GET /reports/closings?month=AAAA-MM — os fechamentos do mês: quem entrou
+ * numa coluna de fechamento, quando, com que valor e tipo (2026-10-26). Admin,
+ * a régua dos Relatórios.
+ */
+export const closings = async (req: Request, res: Response): Promise<Response> => {
+  const { companyId, profile } = req.user;
+  if (profile !== "admin") {
+    throw new AppError("ERR_NO_PERMISSION", 403);
+  }
+  const mes = mesPedido((req.query as { month?: string }).month);
+  return res.status(200).json(await FechamentosDoMesService({ companyId, mes }));
+};
+
+/**
+ * GET /api/reports/closings?month=AAAA-MM — o mesmo relatório pela API
+ * externa (é daqui que o Sistema Financeiro da Destaque-se lê as novas
+ * aquisições). A empresa vem da conexão do token, como no `summary`.
+ */
+export const closingsViaApi = async (req: Request, res: Response): Promise<Response> => {
+  const { whatsappId } = req.params as unknown as { whatsappId: number };
+  const conexao = await Whatsapp.findByPk(whatsappId, { attributes: ["id", "companyId"] });
+  if (!conexao) {
+    throw new AppError("Acesso não permitido", 401);
+  }
+  const mes = mesPedido((req.query as { month?: string }).month);
+  return res.status(200).json(await FechamentosDoMesService({ companyId: conexao.companyId, mes }));
 };
 
 /**

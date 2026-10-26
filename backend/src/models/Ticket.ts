@@ -71,6 +71,14 @@ class Ticket extends Model<Ticket> {
   valueAt: Date | null;
 
   /**
+   * Tipo do valor: `monthly` (mensalidade) ou `one_time` (pagamento único).
+   * Só é perguntado onde a empresa ligou (`Settings.salesValueKind`); nulo é
+   * "não informado". Ver `helpers/tipoDoValor`.
+   */
+  @Column
+  valueKind: string | null;
+
+  /**
    * Comissão sobre a venda — a fotografia tirada quando o card fecha com
    * valor (`RegistrarComissaoDaVendaService`). O % e o beneficiário congelam;
    * o valor acompanha a correção do `value`. Nulos = sem comissão
