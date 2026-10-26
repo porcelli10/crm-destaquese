@@ -48,6 +48,11 @@ describe("fechamentos do mês — SQL", () => {
     expect(fechamentosSql).toContain(`p."fechouEm" >= :inicio AND p."fechouEm" < :fim`);
   });
 
+  it("valor fixado no evento vence o do card; sem ele, o card", () => {
+    expect(fechamentosSql).toContain(`coalesce(d."valorFixado", t."value", 0) AS "value"`);
+    expect(fechamentosSql).toContain(`CAST(e."payload"->>'value' AS numeric)`);
+  });
+
   it("`at` não é alias: é palavra reservada do Postgres", () => {
     expect(fechamentosSql).not.toMatch(/\bLEFT JOIN atual at\b/);
   });
@@ -77,6 +82,7 @@ const fechamento = (extra: Partial<FechamentoDoMes>): FechamentoDoMes => ({
   fechouEm: "2026-10-02T14:46:22.000Z",
   dia: "2026-10-02",
   value: 1000,
+  valorFixado: false,
   valueKind: "monthly",
   saleChannel: null,
   vendedor: null,
@@ -156,8 +162,10 @@ describe("linhaParaFechamento", () => {
       vendedorNome: "Fábio",
       atualId: "1152",
       atualNome: "Ativo",
-      atualPipelineId: "76"
+      atualPipelineId: "76",
+      valorFixado: true
     });
+    expect(f.valorFixado).toBe(true);
     expect(f).toMatchObject({
       ticketId: 162606,
       value: 1997,

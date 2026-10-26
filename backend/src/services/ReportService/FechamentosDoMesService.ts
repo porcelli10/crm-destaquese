@@ -36,7 +36,9 @@ import { CHAVE_TIPO_DO_VALOR, TipoDoValor, ehTipoDoValor } from "../../helpers/t
  *
  * O valor é o do CARD HOJE — é o que a pessoa corrige quando erra, e a
  * correção tem de valer no mês do fechamento. O tipo (mensalidade × único)
- * idem. Fechamento com valor zero NÃO é descartado: ele aparece marcado, porque
+ * idem. Exceção: `payload.value` no evento de entrada FIXA o valor daquele
+ * fechamento (26/10/2026, caso Lídia: expansão de R$ 580 num card cujo valor o
+ * sync da carteira iguala ao total das assinaturas, R$ 2.578). Fechamento com valor zero NÃO é descartado: ele aparece marcado, porque
  * "sem valor" é dado faltando, não venda de R$ 0 — e é exatamente o que o
  * Financeiro precisa ver para cobrar o preenchimento.
  */
@@ -56,6 +58,8 @@ export interface FechamentoDoMes {
   /** o dia civil do Brasil, AAAA-MM-DD */
   dia: string;
   value: number;
+  /** o valor veio fixado no registro do fechamento (não do card) */
+  valorFixado: boolean;
   valueKind: TipoDoValor | null;
   saleChannel: string | null;
   /** quem moveu o card para a coluna, se foi uma pessoa */
@@ -113,13 +117,18 @@ export const fechamentosSql = `
   entradas AS (
     SELECT e."ticketId",
            CAST(e."payload"->>'toTagId' AS integer) AS "tagId",
-           e."createdAt"
+           e."createdAt",
+           -- valor FIXADO no registro do fechamento (ajustes e vendas de
+           -- expansão): vence o valor do card, que o sync da carteira
+           -- reescreve com o total das assinaturas
+           CASE WHEN e."payload"->>'value' ~ '^[0-9]+([.][0-9]+)?$'
+                THEN CAST(e."payload"->>'value' AS numeric) END AS "valorFixado"
       FROM "TicketEvents" e
      WHERE e."companyId" = :companyId
        AND e."type" = 'column_changed'
        AND e."payload"->>'toTagId' IN (SELECT CAST(fc."id" AS text) FROM fechamento fc)
     UNION ALL
-    SELECT tt."ticketId", tt."tagId", tt."createdAt"
+    SELECT tt."ticketId", tt."tagId", tt."createdAt", CAST(NULL AS numeric)
       FROM "TicketTags" tt
      WHERE tt."tagId" IN (SELECT fc."id" FROM fechamento fc)
   ),
@@ -139,7 +148,12 @@ export const fechamentosSql = `
              JOIN "Tags" tg ON tg."id" = en."tagId"
             WHERE en."ticketId" = p."ticketId"
               AND tg."pipelineId" IS NOT DISTINCT FROM p."pipelineId"
-            ORDER BY en."createdAt" ASC LIMIT 1) AS "tagId"
+            ORDER BY en."createdAt" ASC LIMIT 1) AS "tagId",
+           (SELECT en."valorFixado" FROM entradas en
+             JOIN "Tags" tg ON tg."id" = en."tagId"
+            WHERE en."ticketId" = p."ticketId"
+              AND tg."pipelineId" IS NOT DISTINCT FROM p."pipelineId"
+            ORDER BY en."createdAt" ASC LIMIT 1) AS "valorFixado"
       FROM primeiras p
      WHERE p."fechouEm" >= :inicio AND p."fechouEm" < :fim
   ),
@@ -173,7 +187,8 @@ export const fechamentosSql = `
          tg."name" AS "tagName",
          d."fechouEm",
          to_char(d."fechouEm" AT TIME ZONE 'America/Sao_Paulo', 'YYYY-MM-DD') AS "dia",
-         coalesce(t."value", 0) AS "value",
+         coalesce(d."valorFixado", t."value", 0) AS "value",
+         (d."valorFixado" IS NOT NULL) AS "valorFixado",
          t."valueKind",
          t."saleChannel",
          au."userId" AS "vendedorId",
@@ -208,6 +223,7 @@ export const linhaParaFechamento = (r: any): FechamentoDoMes => ({
   fechouEm: new Date(r.fechouEm).toISOString(),
   dia: String(r.dia),
   value: dinheiro(r.value),
+  valorFixado: r.valorFixado === true || r.valorFixado === "t",
   valueKind: ehTipoDoValor(r.valueKind) ? r.valueKind : null,
   saleChannel: r.saleChannel ?? null,
   vendedor:
