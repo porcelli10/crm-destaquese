@@ -19,7 +19,7 @@ type IndexQuery = {
   category?: string;
   onlyActive?: string;
   belowMin?: string;
-  inStock?: string;
+  onlyParts?: string;
   pageNumber?: string | number;
   pageSize?: string | number;
   productId?: string;
@@ -36,7 +36,7 @@ export const index = async (req: Request, res: Response): Promise<Response> => {
     category,
     onlyActive,
     belowMin,
-    inStock,
+    onlyParts,
     pageNumber,
     pageSize
   } = req.query as IndexQuery;
@@ -47,7 +47,7 @@ export const index = async (req: Request, res: Response): Promise<Response> => {
     category,
     onlyActive: ehVerdadeiro(onlyActive),
     belowMin: ehVerdadeiro(belowMin),
-    inStock: ehVerdadeiro(inStock),
+    onlyParts: ehVerdadeiro(onlyParts),
     pageNumber,
     pageSize
   });

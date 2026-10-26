@@ -12744,8 +12744,9 @@ digita o número está afirmando que contou.
 ### "Puxar peça do estoque" na O.S. (2026-10-26)
 
 Campo próprio acima dos itens do orçamento (`components/StockPartPicker`). Busca
-`GET /products?inStock=true` — saldo > 0 e tipo diferente de serviço, decidido
-no servidor (`listProducts`) — e escolher ACRESCENTA a linha como peça, com
+`GET /products?onlyParts=true` — tipo diferente de serviço, **inclusive peça
+zerada** (pedido do Fabio no mesmo dia: a oficina orça a peça que vai
+encomendar; o saldo vai em vermelho) — e escolher ACRESCENTA a linha como peça, com
 `productId` (o vínculo que dá baixa). Peça já no orçamento soma 1 na mesma
 linha; passar do saldo só avisa, porque a baixa pela O.S. aceita negativo. O
 `ProductPicker` da linha continua (texto livre e catálogo inteiro).

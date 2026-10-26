@@ -36,19 +36,25 @@ const useStyles = makeStyles((theme) => ({
   },
 }));
 
-const CORES = { baixo: "#F97316", ok: "#16A34A" };
+const CORES = {
+  negativo: "#DC2626",
+  zerado: "#DC2626",
+  baixo: "#F97316",
+  ok: "#16A34A",
+};
 
 /**
  * "Puxar peça do estoque" da O.S.
  *
  * O `ProductPicker` de cada linha já buscava o catálogo, mas morava dentro do
- * campo "Descrição" de um item que só existe depois de "Adicionar item" — e
- * listava serviço e peça zerada junto. Aqui a pergunta é outra: o que dá para
- * tirar da prateleira agora. Por isso a busca pede só saldo positivo
- * (`inStock`, decidido no servidor) e escolher ACRESCENTA a linha já como
- * peça, com o vínculo que dá baixa no estoque.
+ * campo "Descrição" de um item que só existe depois de "Adicionar item" e
+ * misturava serviço com peça. Aqui a busca pede só peças (`onlyParts`,
+ * decidido no servidor) — INCLUSIVE as zeradas: a oficina orça a peça que vai
+ * encomendar, e a baixa pela O.S. aceita saldo negativo. O saldo vai em
+ * vermelho na lista para ninguém prometer prazo sem ver.
  *
- * O campo esvazia depois de cada escolha: puxa-se uma peça atrás da outra.
+ * Escolher ACRESCENTA a linha já como peça, com o vínculo que dá baixa. O
+ * campo esvazia depois de cada escolha: puxa-se uma peça atrás da outra.
  */
 const StockPartPicker = ({ onPick, disabled }) => {
   const classes = useStyles();
@@ -69,7 +75,7 @@ const StockPartPicker = ({ onPick, disabled }) => {
           params: {
             searchParam: busca || undefined,
             onlyActive: "true",
-            inStock: "true",
+            onlyParts: "true",
           },
         });
         if (ativo) setOpcoes(data.products || []);
@@ -96,7 +102,7 @@ const StockPartPicker = ({ onPick, disabled }) => {
       loading={carregando}
       loadingText="Procurando no estoque..."
       noOptionsText={
-        busca ? "Nenhuma peça com saldo para essa busca" : "Nenhuma peça com saldo"
+        busca ? "Nenhuma peça para essa busca" : "Nenhuma peça cadastrada"
       }
       filterOptions={(x) => x}
       getOptionLabel={(opcao) => opcao.name || ""}
@@ -136,7 +142,7 @@ const StockPartPicker = ({ onPick, disabled }) => {
           placeholder="Nome, código ou código de barras"
           variant="outlined"
           margin="dense"
-          helperText="Só aparecem peças com saldo. A peça entra no orçamento e dá baixa no estoque quando a O.S. chega na etapa configurada."
+          helperText="Peças do estoque, inclusive zeradas (saldo em vermelho). A peça entra no orçamento e dá baixa quando a O.S. chega na etapa configurada."
           InputProps={{
             ...params.InputProps,
             startAdornment: (

@@ -250,24 +250,21 @@ describe("itens por página", () => {
   });
 });
 
-describe("só o que tem na prateleira (Puxar peça do estoque)", () => {
-  it("exige saldo positivo e deixa serviço de fora", async () => {
-    await listProducts({ companyId: EMPRESA, inStock: true });
+describe("Puxar peça do estoque: só peças, inclusive zeradas", () => {
+  it("deixa serviço de fora e NÃO filtra por saldo", async () => {
+    await listProducts({ companyId: EMPRESA, onlyParts: true });
 
-    expect(blocos()).toEqual([
-      { stock: { [Op.gt]: 0 } },
-      { type: { [Op.ne]: "servico" } }
-    ]);
+    expect(blocos()).toEqual([{ type: { [Op.ne]: "servico" } }]);
   });
 
   it("convive com a busca por palavra", async () => {
-    await listProducts({ companyId: EMPRESA, searchParam: "tela", inStock: true });
+    await listProducts({ companyId: EMPRESA, searchParam: "tela", onlyParts: true });
 
-    expect(blocos()).toHaveLength(3);
+    expect(blocos()).toHaveLength(2);
     expect(blocos()[0][Op.or]).toBeDefined();
   });
 
-  it("sem o filtro, nada de saldo entra na consulta", async () => {
+  it("sem o filtro, nada a mais entra na consulta", async () => {
     await listProducts({ companyId: EMPRESA });
 
     expect(whereDaBusca()[Op.and]).toBeUndefined();
