@@ -24,7 +24,14 @@ jest.mock("../../../models/TicketTag", () => ({
     destroy: jest.fn()
   }
 }));
-jest.mock("../../../models/Ticket", () => ({ __esModule: true, default: {} }));
+jest.mock("../../../models/Ticket", () => ({
+  __esModule: true,
+  default: { findAll: jest.fn(async () => []) }
+}));
+jest.mock("../../PipelineServices/ResolverPipelineService", () => ({
+  pipelinePadrao: jest.fn(async () => ({ id: 3 })),
+  raiaDoFunil: jest.fn(async () => ({ pipelineId: 3, nome: "Em aberto" }))
+}));
 jest.mock("../../../models/Tag", () => ({ __esModule: true, default: {} }));
 jest.mock("../../../models/TicketCustomField", () => ({
   __esModule: true,
@@ -48,6 +55,7 @@ import KanbanAutomation from "../../../models/KanbanAutomation";
 import TicketTag from "../../../models/TicketTag";
 import TicketCustomField from "../../../models/TicketCustomField";
 import ExecuteAutomationActionsService from "../ExecuteAutomationActionsService";
+import Ticket from "../../../models/Ticket";
 
 const mock = (fn: any) => fn as jest.Mock;
 
@@ -183,7 +191,7 @@ describe("o que NÃO dispara", () => {
    * A raia "Em aberto" não tem linha em `TicketTags` — não existe carimbo de
    * entrada para medir. O gatilho por tempo simplesmente não se aplica a ela.
    */
-  it("a raia (sem tagId) é pulada", async () => {
+  it("a raia (sem tagId) é pulada no Tempo na Coluna", async () => {
     mock(KanbanAutomation.findAll).mockResolvedValue([
       automacao({ tagId: null, pipelineId: 3 })
     ]);
@@ -191,6 +199,33 @@ describe("o que NÃO dispara", () => {
     await RunIdleAutomationsService();
 
     expect(mock(TicketTag.findAll)).not.toHaveBeenCalled();
+    expect(mock(Ticket.findAll)).not.toHaveBeenCalled();
+  });
+
+  it("Sem Interação na raia procura os atendimentos do funil sem coluna", async () => {
+    mock(KanbanAutomation.findAll).mockResolvedValue([
+      automacao({
+        tagId: null,
+        pipelineId: 3,
+        tag: null,
+        triggers: [{ type: "no_interaction", minutes: 2880 }]
+      })
+    ]);
+    mock(Ticket.findAll).mockResolvedValueOnce([{ id: 77, updatedAt: new Date(0) }]);
+
+    await RunIdleAutomationsService();
+
+    const where = mock(Ticket.findAll).mock.calls[0][0].where;
+    expect(where.companyId).toBe(21);
+    expect(where.importedHistory).toBe(false);
+    expect(where.isGroup).toBe(false);
+    expect(mock(TicketTag.findAll)).not.toHaveBeenCalled();
+    expect(mock(ExecuteAutomationActionsService)).toHaveBeenCalledWith(
+      expect.any(Array),
+      77,
+      21,
+      expect.objectContaining({ coluna: "Em aberto", event: "idle" })
+    );
   });
 });
 

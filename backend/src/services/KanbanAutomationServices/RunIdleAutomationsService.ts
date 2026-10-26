@@ -1,4 +1,5 @@
-import { Op } from "sequelize";
+import { Op, literal } from "sequelize";
+import { pipelinePadrao, raiaDoFunil } from "../PipelineServices/ResolverPipelineService";
 import * as Sentry from "@sentry/node";
 import { logger } from "../../utils/logger";
 import KanbanAutomation from "../../models/KanbanAutomation";
@@ -129,6 +130,49 @@ const semInteracaoNaColuna = async (
   return linhas.filter(l => l.ticket).map(l => l.ticket);
 };
 
+/*
+ * "Sem Interação" na raia "Em aberto" (automação com `tagId` nulo).
+ *
+ * A raia não tem linha em `TicketTags`: o card dela é o do funil SEM nenhuma
+ * coluna de Kanban. Mesma régua do quadro (`ListTicketsServiceKanban`): funil
+ * do card, com nulo = o padrão da empresa, e `importedHistory` fora — senão o
+ * histórico importado, que o quadro esconde, seria encerrado por aqui.
+ *
+ * Só "Sem Interação": "Tempo na Coluna" precisa do carimbo de entrada, que a
+ * raia não tem.
+ */
+const semInteracaoNaRaia = async (
+  pipelineId: number,
+  companyId: number,
+  prazoMinutos: number
+): Promise<Ticket[]> => {
+  const corte = new Date(Date.now() - prazoMinutos * 60 * 1000);
+  const padrao = await pipelinePadrao(companyId);
+  const doFunil =
+    padrao?.id === pipelineId
+      ? { [Op.or]: [{ pipelineId }, { pipelineId: null }] }
+      : { pipelineId };
+
+  return Ticket.findAll({
+    where: {
+      companyId,
+      status: { [Op.or]: ["open", "pending"] },
+      isGroup: false,
+      importedHistory: false,
+      updatedAt: { [Op.lt]: corte },
+      ...doFunil,
+      [Op.and]: [
+        literal(
+          `NOT EXISTS (SELECT 1 FROM "TicketTags" tt JOIN "Tags" tg ON tg.id = tt."tagId"
+            WHERE tt."ticketId" = "Ticket"."id" AND tg.kanban = 1)`
+        )
+      ]
+    } as any,
+    order: [["updatedAt", "ASC"]],
+    limit: TETO_POR_RODADA
+  });
+};
+
 /**
  * Já alertamos este card por esta automação?
  *
@@ -246,11 +290,11 @@ const RunIdleAutomationsService = async (): Promise<void> => {
         const porTempoNaColuna = gatilho.type === "idle_column";
 
         /*
-         * Sem `tagId` o alvo seria a raia "Em aberto", que não tem linha em
-         * `TicketTags` — não há carimbo de entrada para medir. O gatilho por
-         * tempo simplesmente não se aplica a ela.
+         * Sem `tagId` o alvo é a raia "Em aberto", que não tem linha em
+         * `TicketTags`: não há carimbo de entrada para "Tempo na Coluna".
+         * "Sem Interação" mede o atendimento, e esse vale na raia.
          */
-        if (!auto.tagId) continue;
+        if (!auto.tagId && (porTempoNaColuna || !auto.pipelineId)) continue;
 
         if (porTempoNaColuna) {
           /*
@@ -310,11 +354,13 @@ const RunIdleAutomationsService = async (): Promise<void> => {
           continue;
         }
 
-        const parados = await semInteracaoNaColuna(
-          auto.tagId,
-          auto.companyId,
-          prazo
-        );
+        const raia = !auto.tagId;
+        const parados = raia
+          ? await semInteracaoNaRaia(auto.pipelineId, auto.companyId, prazo)
+          : await semInteracaoNaColuna(auto.tagId, auto.companyId, prazo);
+        const nomeDaRaia = raia
+          ? (await raiaDoFunil(auto.companyId, auto.pipelineId))?.nome ?? null
+          : null;
 
         for (const ticket of parados) {
           if (await jaRodouPorInatividade(auto.id, ticket, auto.companyId)) {
@@ -336,12 +382,17 @@ const RunIdleAutomationsService = async (): Promise<void> => {
             auto.companyId,
             {
               automacao: auto.name,
-              coluna: (auto as any).tag?.name ?? null,
+              coluna: (auto as any).tag?.name ?? nomeDaRaia,
               prazo: prazoPorExtenso(prazo),
               automationId: auto.id,
               tagId: auto.tagId,
               event: "idle"
             }
+          );
+        }
+        if (parados.length) {
+          logger.info(
+            `[kanban-tempo] automação ${auto.id} ("${auto.name}"): ${parados.length} atendimento(s) sem interação há ${prazoPorExtenso(prazo)}`
           );
         }
         continue;
