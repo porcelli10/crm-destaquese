@@ -24,10 +24,12 @@ jest.mock("../../PipelineServices/ResolverPipelineService", () => ({ __esModule:
 jest.mock("../../WABAServices/whatsappOfficialApi", () => ({ __esModule: true, createOfficialTemplate: jest.fn(), listOfficialTemplates: jest.fn() }));
 jest.mock("../../IaSolutionServices/iaSolutionApi", () => ({ __esModule: true, createIaSolutionTemplate: jest.fn() }));
 jest.mock("../../KanbanServices/posicionarColuna", () => ({ __esModule: true, posicionarColunaDepois: jest.fn(async () => 3) }));
+jest.mock("../../KanbanServices/ApplyKanbanTemplateService", () => ({ __esModule: true, default: jest.fn(async () => ({ template: { id: "assistencia-tecnica", name: "Assistência técnica" }, criadas: [{ id: 1, name: "Agendado" }], puladas: [], automacoesCriadas: ["pronto_retirada"], automacoesPuladas: [], templatesCriados: [], templatesPulados: [], templatesPendentes: [] })) }));
 jest.mock("../../../libs/socket", () => ({ __esModule: true, getIO: () => ({ to: () => ({ emit: jest.fn() }) }) }));
 jest.mock("../../../utils/logger", () => ({ logger: { info: jest.fn(), warn: jest.fn(), error: jest.fn() } }));
 
-import { CriarColunaViaApi, CriarAutomacaoViaApi, CriarTemplateViaApi, CriarFunilMensagensViaApi, montarComponentes, nomeDeTemplate } from "../ConfigurarFunilViaApiService";
+import { CriarColunaViaApi, CriarAutomacaoViaApi, CriarTemplateViaApi, CriarFunilMensagensViaApi, AplicarModeloViaApi, montarComponentes, nomeDeTemplate } from "../ConfigurarFunilViaApiService";
+import ApplyKanbanTemplateService from "../../KanbanServices/ApplyKanbanTemplateService";
 import MessageFunnel from "../../../models/MessageFunnel";
 import SalvarFunilService from "../../MessageFunnelServices/SalvarFunilService";
 import Whatsapp from "../../../models/Whatsapp";
@@ -196,5 +198,23 @@ describe("funil de mensagens", () => {
     m(KanbanAutomation.create).mockResolvedValue({ id: 1, name: "x", active: true });
     const r = await CriarAutomacaoViaApi({ whatsappId: 3, name: "orcamento_enviado", column: "Orçamento enviado", triggers: [{ type: "on_enter" }], actions: [{ type: "agent_resume" }, { type: "funnel", funnelName: "Follow-up de orçamento" }] });
     expect(r.actions[1]).toEqual({ type: "funnel", funnelId: 11 });
+  });
+});
+
+describe("modelo de pipeline pela API (26/10)", () => {
+  it("aplica no funil da CONEXÃO, com a empresa do token; modelo ausente = assistência técnica", async () => {
+    const r = await AplicarModeloViaApi({ whatsappId: 3, loja: { loja: "Mobicell", endereco: "Rua A, 1" } });
+    expect(m(ApplyKanbanTemplateService)).toHaveBeenCalledWith({ templateId: "assistencia-tecnica", companyId: 21, pipelineId: 7, loja: { loja: "Mobicell", endereco: "Rua A, 1" } });
+    expect(r.companyId).toBe(21);
+    expect(r.criadas.map(t => t.name)).toEqual(["Agendado"]);
+  });
+
+  it("funil explícito é conferido contra a empresa; conexão desconhecida é recusada", async () => {
+    // mockReset: um "Once" que sobrou de teste anterior na fila faria este cair no funil 7.
+    m(Pipeline.findOne).mockReset().mockResolvedValue(null);
+    // AppError não passa no instanceof Error do ts-jest: .rejects.toThrow diz "did not throw" mesmo lançando.
+    await expect(AplicarModeloViaApi({ whatsappId: 3, templateId: "funil-de-vendas", pipelineId: 99 })).rejects.toMatchObject({ message: "Funil não encontrado" });
+    m(Whatsapp.findByPk).mockResolvedValueOnce(null);
+    await expect(AplicarModeloViaApi({ whatsappId: 404 })).rejects.toMatchObject({ statusCode: 404 });
   });
 });

@@ -40,13 +40,17 @@ export interface ResultadoDaAplicacao {
   templatesPendentes: { name: string; motivo: string }[];
 }
 
-/** Mesmos valores das automações que as empresas montavam à mão (30 s entre envios). */
+/**
+ * Mesmos valores das automações que as empresas montavam à mão (30 s entre envios) — exceto o horário comercial:
+ * desde 26/10/2026 nasce LIGADO. Card movido à noite mandava template de madrugada pro cliente final; a conferência
+ * do Rafael (21/10) já apontava isso como erro em todo funil montado à mão.
+ */
 const AJUSTES_DA_AUTOMACAO = JSON.stringify({
   retroactive: false,
   intervalActive: true,
   intervalValue: 30,
   intervalUnit: "segundos",
-  respectBusinessHours: false
+  respectBusinessHours: true
 });
 
 const DADO_ROTULO: Record<string, string> = {

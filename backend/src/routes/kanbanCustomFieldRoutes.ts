@@ -78,6 +78,9 @@ kanbanCustomFieldRoutes.post("/api/kanban/columns", tokenAuth, KanbanMoveControl
 kanbanCustomFieldRoutes.post("/api/kanban/automations", tokenAuth, KanbanMoveController.createAutomationViaApi);
 kanbanCustomFieldRoutes.post("/api/kanban/templates", tokenAuth, KanbanMoveController.createTemplateViaApi);
 kanbanCustomFieldRoutes.post("/api/kanban/funnels", tokenAuth, KanbanMoveController.createMessageFunnelViaApi);
+// 26/10/2026: o modelo de pipeline inteiro (colunas + automações + templates da Meta) — o Rafael monta o funil padrão
+// do cliente novo; é o "Aplicar modelo" do painel pela API.
+kanbanCustomFieldRoutes.post("/api/kanban/templates/apply", tokenAuth, KanbanMoveController.applyTemplateViaApi);
 // Botão "Recuperação de orçamento" do agente (16/10/2026): pré-requisitos, status dos templates e desligar/religar automação.
 kanbanCustomFieldRoutes.get("/api/kanban/connection", tokenAuth, KanbanMoveController.connectionInfoViaApi);
 kanbanCustomFieldRoutes.get("/api/kanban/templates", tokenAuth, KanbanMoveController.listTemplatesViaApi);

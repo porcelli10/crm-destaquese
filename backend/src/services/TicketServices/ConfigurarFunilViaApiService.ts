@@ -14,6 +14,8 @@ import { pipelineDaConexao } from "../PipelineServices/ResolverPipelineService";
 import { createOfficialTemplate, listOfficialTemplates } from "../WABAServices/whatsappOfficialApi";
 import { createIaSolutionTemplate } from "../IaSolutionServices/iaSolutionApi";
 import { posicionarColunaDepois } from "../KanbanServices/posicionarColuna";
+import ApplyKanbanTemplateService, { ResultadoDaAplicacao } from "../KanbanServices/ApplyKanbanTemplateService";
+import { DadosDaLoja } from "../KanbanServices/kanbanTemplates";
 import { getIO } from "../../libs/socket";
 import { logger } from "../../utils/logger";
 
@@ -385,4 +387,36 @@ export async function CriarFunilMensagensViaApi(r: CriarFunilMensagensRequest) {
   });
   logger.info(`[kanban-api] conexão ${r.whatsappId} criou o funil de mensagens "${nome}" (${funil.id}) com ${steps.length} passo(s)`);
   return { funnel: funil, jaExistia: false };
+}
+
+// ── 5. modelo de pipeline inteiro (26/10/2026) ────────────────────────────────
+/*
+ * O botão "Aplicar modelo" do painel, pela API externa. Até aqui o Fellipe montava o funil padrão de cada cliente
+ * novo à mão (subtask "Criar as tags padrão dentro do CRM, o pipeline padrão e as automações…" do ClickUp) e o
+ * Rafael só CONFERIA; agora o Rafael aplica o modelo pelo token da conexão e o Fellipe só confere. Mesma regra do
+ * painel: ACRESCENTA o que falta, nunca apaga nem duplica — aplicar duas vezes é inofensivo. O funil é o da
+ * CONEXÃO (empresa com dois funis não ganha coluna no funil errado); `pipelineId` explícito é conferido contra a
+ * empresa pelo próprio ApplyKanbanTemplateService.
+ */
+export interface AplicarModeloRequest {
+  whatsappId: number;
+  /** id do modelo (kanbanTemplates.ts); ausente = "assistencia-tecnica" */
+  templateId?: string;
+  pipelineId?: number;
+  /** nome/endereço/link de avaliação da loja, para os templates da Meta que levam isso no texto */
+  loja?: DadosDaLoja;
+}
+
+export async function AplicarModeloViaApi({ whatsappId, templateId, pipelineId, loja }: AplicarModeloRequest): Promise<ResultadoDaAplicacao & { companyId: number }> {
+  const whatsapp = await empresaDaConexao(whatsappId);
+  const { companyId } = whatsapp;
+  const funil = await funilDaEmpresa(companyId, whatsappId, pipelineId);
+  const resultado = await ApplyKanbanTemplateService({
+    templateId: String(templateId || "assistencia-tecnica").trim(),
+    companyId,
+    pipelineId: funil.id,
+    loja: loja && typeof loja === "object" ? loja : undefined
+  });
+  logger.info(`[kanban-api] conexão ${whatsappId} aplicou o modelo "${resultado.template.id}" no funil ${funil.id} (empresa ${companyId}): ${resultado.criadas.length} coluna(s) criada(s), ${resultado.automacoesCriadas.length} automação(ões), ${resultado.templatesCriados.length} template(s)`);
+  return { ...resultado, companyId };
 }

@@ -8,7 +8,8 @@ import DefinirPapelDaColunaViaApiService from "../services/TagServices/DefinirPa
 import ListarMensagensViaApiService from "../services/TicketServices/ListarMensagensViaApiService";
 import ListarFunilViaApiService from "../services/TicketServices/ListarFunilViaApiService";
 import { ListarCardsDoFunilViaApi, DefinirEtiquetasDoCardViaApi } from "../services/TicketServices/CarteiraViaApiService";
-import { CriarColunaViaApi, CriarAutomacaoViaApi, CriarTemplateViaApi, CriarFunilMensagensViaApi } from "../services/TicketServices/ConfigurarFunilViaApiService";
+import { CriarColunaViaApi, CriarAutomacaoViaApi, CriarTemplateViaApi, CriarFunilMensagensViaApi, AplicarModeloViaApi } from "../services/TicketServices/ConfigurarFunilViaApiService";
+import { getIO } from "../libs/socket";
 import { InfoDaConexaoViaApi, ListarTemplatesViaApi, AtivarAutomacaoViaApi } from "../services/TicketServices/ConexaoViaApiService";
 
 /**
@@ -359,4 +360,43 @@ export const updateCardViaApi = async (
     colors: colors && typeof colors === "object" ? colors : {}
   });
   return res.status(200).json(r);
+};
+
+/**
+ * API externa (token da CONEXÃO): aplica um modelo de pipeline inteiro — colunas, automações de template e os
+ * templates da Meta — igual ao botão "Aplicar modelo" do painel (26/10/2026: o Rafael monta o funil padrão do
+ * cliente novo; antes era o Fellipe, coluna por coluna).
+ *
+ * POST /api/kanban/templates/apply
+ * body: { templateId?: "assistencia-tecnica" | "funil-de-vendas", pipelineId?, loja?: { loja, endereco, linkGoogle } }
+ * retorna o que foi criado E o que foi pulado (aplicar de novo não duplica nada).
+ */
+export const applyTemplateViaApi = async (req: Request, res: Response): Promise<Response> => {
+  const { whatsappId } = req.params as unknown as { whatsappId: number };
+  const b = req.body || {};
+  const r = await AplicarModeloViaApi({
+    whatsappId,
+    templateId: b.templateId,
+    pipelineId: Number(b.pipelineId) || undefined,
+    loja: b.loja && typeof b.loja === "object" ? b.loja : undefined
+  });
+  // Mesmo aviso do painel: quem está com o quadro aberto recarrega só se algo mudou de fato.
+  if (r.criadas.length) {
+    try {
+      getIO().to(`company-${r.companyId}-mainchannel`).emit("tag", { action: "create", tag: r.criadas[r.criadas.length - 1] });
+    } catch (e) {
+      // socket é conforto, não requisito: o modelo já foi aplicado
+    }
+  }
+  return res.status(200).json({
+    message: r.criadas.length || r.automacoesCriadas.length || r.templatesCriados.length ? "Modelo aplicado" : "Modelo já estava aplicado",
+    template: r.template,
+    criadas: r.criadas.map(t => t.name),
+    puladas: r.puladas,
+    automacoesCriadas: r.automacoesCriadas,
+    automacoesPuladas: r.automacoesPuladas,
+    templatesCriados: r.templatesCriados,
+    templatesPulados: r.templatesPulados,
+    templatesPendentes: r.templatesPendentes
+  });
 };
