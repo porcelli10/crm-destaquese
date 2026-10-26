@@ -22,6 +22,7 @@ import Autocomplete from "@material-ui/lab/Autocomplete";
 import Chip from "@material-ui/core/Chip";
 import LinkOutlinedIcon from "@material-ui/icons/LinkOutlined";
 import ProductPicker from "../ProductPicker";
+import StockPartPicker from "../StockPartPicker";
 import ServiceOrderSendResult from "../ServiceOrderSendResult";
 import {
   CHECKLIST_ITENS,
@@ -378,6 +379,46 @@ const ServiceOrderModal = ({
   };
 
   const handleAddItem = () => setItems((prev) => [...prev, { ...emptyItem }]);
+
+  /*
+   * "Puxar peça do estoque": a peça já escolhida soma uma unidade na linha
+   * dela em vez de abrir uma segunda — duas linhas da mesma peça somariam a
+   * baixa igual, mas o orçamento sairia repetido no PDF.
+   *
+   * Passar do saldo AVISA e não recusa: a baixa pela O.S. aceita saldo
+   * negativo de propósito (o conserto não trava por cadastro incompleto).
+   */
+  const handlePullFromStock = (produto) => {
+    const existente = items.find((item) => item.productId === produto.id);
+    const quantidade = existente ? toNumber(existente.quantity) + 1 : 1;
+
+    setItems((prev) =>
+      existente
+        ? prev.map((item) =>
+            item.productId === produto.id
+              ? { ...item, quantity: toNumber(item.quantity) + 1 }
+              : item
+          )
+        : [
+            ...prev,
+            {
+              productId: produto.id,
+              description: produto.name,
+              type: "peca",
+              quantity: 1,
+              unitPrice: toNumber(produto.salePrice),
+            },
+          ]
+    );
+
+    if (quantidade > toNumber(produto.stock)) {
+      toast.warning(
+        `${produto.name}: o orçamento pede ${quantidade} e o estoque tem ${toNumber(
+          produto.stock
+        )}.`
+      );
+    }
+  };
 
   const handleRemoveItem = (index) =>
     setItems((prev) => prev.filter((_, i) => i !== index));
@@ -993,6 +1034,8 @@ const ServiceOrderModal = ({
                 />
               </Grid>
             </Grid>
+
+            <StockPartPicker onPick={handlePullFromStock} />
 
             {items.map((item, index) => (
               // eslint-disable-next-line react/no-array-index-key

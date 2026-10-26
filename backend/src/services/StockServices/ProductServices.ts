@@ -160,6 +160,12 @@ interface ListaRequest {
   onlyActive?: boolean;
   /** Só o que está abaixo do mínimo. É a tela de "o que preciso comprar". */
   belowMin?: boolean;
+  /**
+   * Só peças com saldo positivo. É o "Puxar peça do estoque" da O.S.: quem
+   * está orçando quer o que pode tirar da prateleira agora. Serviço fica de
+   * fora porque não controla saldo.
+   */
+  inStock?: boolean;
   pageNumber?: string | number;
   /** Itens por página, escolhido na tela. Ver `tamanhoDaPagina`. */
   pageSize?: string | number;
@@ -193,6 +199,7 @@ export const listProducts = async ({
   category,
   onlyActive,
   belowMin,
+  inStock,
   pageNumber = 1,
   pageSize
 }: ListaRequest) => {
@@ -251,6 +258,14 @@ export const listProducts = async ({
       ...(((where as any)[Op.and] as any[]) || []),
       { minStock: { [Op.gt]: 0 } },
       { stock: { [Op.lte]: col("minStock") } } as any
+    ];
+  }
+
+  if (inStock) {
+    (where as any)[Op.and] = [
+      ...(((where as any)[Op.and] as any[]) || []),
+      { stock: { [Op.gt]: 0 } },
+      { type: { [Op.ne]: "servico" } }
     ];
   }
 

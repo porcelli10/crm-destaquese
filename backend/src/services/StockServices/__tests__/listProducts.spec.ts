@@ -249,3 +249,27 @@ describe("itens por página", () => {
     expect(r.pageSize).toBe(PAGINA_MAXIMA);
   });
 });
+
+describe("só o que tem na prateleira (Puxar peça do estoque)", () => {
+  it("exige saldo positivo e deixa serviço de fora", async () => {
+    await listProducts({ companyId: EMPRESA, inStock: true });
+
+    expect(blocos()).toEqual([
+      { stock: { [Op.gt]: 0 } },
+      { type: { [Op.ne]: "servico" } }
+    ]);
+  });
+
+  it("convive com a busca por palavra", async () => {
+    await listProducts({ companyId: EMPRESA, searchParam: "tela", inStock: true });
+
+    expect(blocos()).toHaveLength(3);
+    expect(blocos()[0][Op.or]).toBeDefined();
+  });
+
+  it("sem o filtro, nada de saldo entra na consulta", async () => {
+    await listProducts({ companyId: EMPRESA });
+
+    expect(whereDaBusca()[Op.and]).toBeUndefined();
+  });
+});
