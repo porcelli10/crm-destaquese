@@ -32,6 +32,7 @@ import TemplatePicker from "../TemplatePicker";
 const TRIGGER_TYPES = [
   { value: "on_enter", label: "Entrada no Card" },
   { value: "on_leave", label: "Saída do Card" },
+  { value: "on_accept", label: "Atendimento aceito" },
   { value: "idle_column", label: "Tempo na Coluna" },
   { value: "recurring", label: "Execução recorrente (dias da semana + horário)" },
   { value: "recurring_column", label: "Tempo Recorrente na Coluna", soon: true },
@@ -1163,6 +1164,13 @@ const AutomationBuilderModal = ({
               sábado e 09:00. O monitor passa a cada 5 min, e o horário cai
               numa passada só — ver recorrencia.ts no backend.
             */}
+            {t.type === "on_accept" && (
+              <Typography variant="caption" color="textSecondary" component="div" style={{ marginTop: 6 }}>
+                Roda quando alguém aceita o atendimento (botão Aceitar ou resposta
+                pelo celular) com o card nesta coluna. A distribuição automática e
+                a ação "Vincular Responsável" não disparam.
+              </Typography>
+            )}
             {t.type === "recurring" && (
               <div style={{ marginTop: 6 }}>
                 <FormGroup row>

@@ -20,6 +20,7 @@ import ResolverMotivoDeFinalizacaoService from "../TicketCloseReasonServices/Res
 import RegistrarEventoDoTicketService from "../TicketEventServices/RegistrarEventoDoTicketService";
 import NotificarAtribuicaoService from "./NotificarAtribuicaoService";
 import EnviarSaudacaoAoAceitarService from "./EnviarSaudacaoAoAceitarService";
+import RodarAutomacaoAoAceitarService from "./RodarAutomacaoAoAceitarService";
 import EnviarPesquisaDeSatisfacaoService from "../SatisfactionSurveyServices/EnviarPesquisaDeSatisfacaoService";
 import ShowUserService from "../UserServices/ShowUserService"; //NOVO PLW DESIGN//
 import { isNil } from "lodash";
@@ -478,6 +479,21 @@ const UpdateTicketService = async ({
         userId: ticket.userId || Number(actionUserId) || null,
         payload: { userName: ticket.user?.name ?? null, via: actionOrigin }
       });
+
+      /*
+       * Gatilho "Atendimento aceito" das automações da coluna. O `system` fica
+       * de fora: é o rateio automático e a ação "Vincular Responsável" dando
+       * dono ao lead — ninguém aceitou nada, e a própria automação que atribui
+       * dispararia outra. Sem `await`: o serviço nunca rejeita.
+       */
+      if (actionOrigin !== "system") {
+        RodarAutomacaoAoAceitarService({
+          ticketId: ticket.id,
+          companyId,
+          pipelineId: ticket.pipelineId ?? null,
+          actionUserId: Number(actionUserId) || null
+        });
+      }
 
       /*
        * A apresentação do atendente ao cliente ("meu nome é Hellen e vou

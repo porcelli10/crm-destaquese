@@ -64,6 +64,7 @@ const STATUS = {
 const GATILHOS = {
   on_enter: "entrada no card",
   on_leave: "saída do card",
+  on_accept: "atendimento aceito",
   idle: "tempo na coluna",
   retroactive: "execução nos cards já na coluna",
   recurring: "execução recorrente",
