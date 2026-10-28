@@ -187,7 +187,7 @@ const UpdateTicketService = async ({
       : null;
 
   try {
-    const { status } = ticketData;
+    let { status } = ticketData;
     let { queueId, userId, whatsappId } = ticketData;
     let chatbot: boolean | null = ticketData.chatbot || false;
     let queueOptionId: number | null = ticketData.queueOptionId || null;
@@ -208,6 +208,29 @@ const UpdateTicketService = async ({
       // Card do Kanban pode não ter conexão (whatsappId nulo): não há o que
       // herdar, e `null.toString()` derrubava o encerramento do card.
       whatsappId = ticket.whatsappId ? ticket.whatsappId.toString() : null;
+    }
+
+    /*
+     * Dar dono a um atendimento EM ESPERA é aceitá-lo (2026-10-28).
+     *
+     * Transferir (menu da conversa) e o campo "Responsável" do card do Kanban
+     * mandam só `userId`. Num `pending` isso deixava o atendimento em espera
+     * COM dono: continuava na aba Suporte (pending + etiqueta), a linha do
+     * tempo escrevia "aceitou" e a Equipe de quem recebeu não o mostrava —
+     * IBTECH, tickets 11967 e 192557 em 27/10.
+     *
+     * Só quando o status NÃO veio: quem quer o pendente com dono de propósito
+     * (rateio com `distribuicaoStatus = pending`, a automação "Vincular
+     * Responsável") manda `status` explícito. Grupo fica de fora: ele vive na
+     * aba Grupos, que é `pending`, e aberto não apareceria em aba nenhuma.
+     */
+    if (
+      status === undefined &&
+      ticket.status === "pending" &&
+      !isNil(userId) &&
+      !ticket.isGroup
+    ) {
+      status = "open";
     }
 
     await SetTicketMessagesAsRead(ticket);

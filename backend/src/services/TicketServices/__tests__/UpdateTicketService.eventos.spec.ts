@@ -521,3 +521,78 @@ describe("finalizar não pode parecer uma transferência", () => {
     expect(eventosEnviados()).not.toContain("ticket.closed");
   });
 });
+
+describe("dar dono a um atendimento em espera é aceitá-lo (2026-10-28)", () => {
+  /*
+   * Transferir e o "Responsável" do card do Kanban mandam só `userId`. Num
+   * `pending` isso deixava o atendimento em espera COM dono — continuava na
+   * aba Suporte e não aparecia na Equipe de quem recebeu (IBTECH, 27/10).
+   */
+  const atribuir = async (estado: any, ticketData: any) => {
+    const t = ticketComo(estado);
+    mock(ShowTicketService).mockResolvedValue(t);
+    await UpdateTicketService({
+      ticketId: 77,
+      ticketData,
+      companyId: 1,
+      actionUserId: "42"
+    } as any);
+    return t;
+  };
+
+  it("pendente que ganha dono SEM status vira aberto, e é aceite", async () => {
+    const t = await atribuir(
+      { status: "pending", userId: null, user: null },
+      { userId: 42 }
+    );
+
+    expect(t.status).toBe("open");
+    expect(t.userId).toBe(42);
+    expect(DispatchTicketAcceptedWebhook).toHaveBeenCalled();
+  });
+
+  it("o pendente que JÁ tinha dono (o estado quebrado) também abre", async () => {
+    const t = await atribuir(
+      { status: "pending", userId: 42, user: { id: 42 } },
+      { userId: 42 }
+    );
+
+    expect(t.status).toBe("open");
+  });
+
+  it("status pending explícito (rateio, Vincular Responsável) continua pending", async () => {
+    const t = await atribuir(
+      { status: "pending", userId: null, user: null },
+      { status: "pending", userId: 42 }
+    );
+
+    expect(t.status).toBe("pending");
+  });
+
+  it("tirar o dono (userId nulo) não abre nada", async () => {
+    const t = await atribuir(
+      { status: "pending", userId: 42, user: { id: 42 } },
+      { userId: null }
+    );
+
+    expect(t.status).toBe("pending");
+  });
+
+  it("grupo continua pendente (vive na aba Grupos)", async () => {
+    const t = await atribuir(
+      { status: "pending", userId: null, user: null, isGroup: true },
+      { userId: 42 }
+    );
+
+    expect(t.status).toBe("pending");
+  });
+
+  it("encerrado que ganha dono sem status não é reaberto", async () => {
+    const t = await atribuir(
+      { status: "closed", userId: null, user: null },
+      { userId: 42 }
+    );
+
+    expect(t.status).toBe("closed");
+  });
+});
