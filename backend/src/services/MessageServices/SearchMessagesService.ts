@@ -5,6 +5,7 @@ import { colunaSemAcento } from "../../helpers/buscaSemAcento";
 import {
   LIMITE_DE_RESULTADOS,
   padraoDeBusca,
+  palavrasDoTermo,
   termoDeBusca,
   textoDoAcerto,
   trechoDoResultado
@@ -61,17 +62,25 @@ const SearchMessagesService = async ({
   const termo = termoDeBusca(q);
   if (!termo) return { termo: null, resultados: [], truncado: false };
 
-  const padrao = padraoDeBusca(termo);
+  // Por palavras, como o WhatsApp: todas na mensagem, em qualquer ordem.
+  const palavras = palavrasDoTermo(termo);
 
   const where: any = {
     ticketId,
     companyId,
-    [Op.or]: [
-      Sequelize.where(colunaSemAcento("Message.body"), { [Op.like]: padrao }),
-      Sequelize.where(colunaSemAcento("Message.transcription"), {
-        [Op.like]: padrao
-      })
-    ]
+    [Op.and]: palavras.map(palavra => {
+      const padrao = padraoDeBusca(palavra);
+      return {
+        [Op.or]: [
+          Sequelize.where(colunaSemAcento("Message.body"), {
+            [Op.like]: padrao
+          }),
+          Sequelize.where(colunaSemAcento("Message.transcription"), {
+            [Op.like]: padrao
+          })
+        ]
+      };
+    })
   };
 
   if (queues.length > 0) {
@@ -101,8 +110,8 @@ const SearchMessagesService = async ({
     fromMe: !!m.fromMe,
     mediaType: m.mediaType || null,
     trecho: trechoDoResultado(
-      textoDoAcerto(m.body, (m as any).transcription, termo),
-      termo
+      textoDoAcerto(m.body, (m as any).transcription, palavras[0]),
+      palavras[0]
     )
   }));
 

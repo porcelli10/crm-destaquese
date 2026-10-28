@@ -17,6 +17,10 @@ import {
 import { condicaoDeJanela } from "../../helpers/filtroDeJanela";
 import { recorteDoAtendente } from "../../helpers/recorteDoAtendente";
 import IdsDaBuscaDeAtendimentos from "./IdsDaBuscaDeAtendimentos";
+import {
+  condicaoDeMensagem,
+  trechoDaMensagemAchada
+} from "../../helpers/buscaDeAtendimentos";
 import OsEmAndamentoPorContatoService from "../ServiceOrderServices/OsEmAndamentoPorContatoService";
 import { STATUS_QUE_ENCERRAM } from "../ServiceOrderServices/serviceOrderStatus";
 
@@ -154,6 +158,8 @@ const ListTicketsService = async ({
    * conexão.
    */
   let idsDeContatoDaBusca: number[] = [];
+  // Atendimentos que a busca achou numa MENSAGEM: o card mostra qual.
+  let idsDaBuscaPeloCorpo = new Set<number>();
 
   if (searchParam && String(searchParam).trim()) {
     const { contactIds, ticketIds } = await IdsDaBuscaDeAtendimentos({
@@ -162,6 +168,7 @@ const ListTicketsService = async ({
     });
 
     idsDeContatoDaBusca = contactIds;
+    idsDaBuscaPeloCorpo = new Set(ticketIds);
 
     const alternativas: any[] = [];
 
@@ -573,6 +580,41 @@ const ListTicketsService = async ({
         "serviceOrder",
         osPorContato.get(t.contactId) || null
       )
+    );
+  }
+
+  /*
+   * A mensagem que a busca achou, como na busca do WhatsApp: o card mostra o
+   * trecho dela no lugar da última mensagem, e clicar abre a conversa já
+   * nela. A mais recente que casa, uma consulta pequena por card achado pelo
+   * corpo (no máximo 40, pelo índice `(companyId, ticketId)`) — um `include`
+   * aqui é o que já pulava atendimentos na paginação.
+   */
+  const condicaoDaMensagem = idsDaBuscaPeloCorpo.size
+    ? condicaoDeMensagem(searchParam)
+    : null;
+  if (condicaoDaMensagem) {
+    await Promise.all(
+      tickets
+        .filter(t => idsDaBuscaPeloCorpo.has(t.id))
+        .map(async t => {
+          const achada = await Message.findOne({
+            where: { companyId, ticketId: t.id, ...condicaoDaMensagem },
+            attributes: ["id", "body", "transcription", "fromMe", "createdAt"],
+            order: [["createdAt", "DESC"]]
+          });
+          if (!achada) return;
+          (t as any).setDataValue("mensagemAchada", {
+            id: achada.id,
+            fromMe: !!achada.fromMe,
+            createdAt: achada.createdAt,
+            trecho: trechoDaMensagemAchada(
+              achada.body,
+              (achada as any).transcription,
+              searchParam
+            )
+          });
+        })
     );
   }
 

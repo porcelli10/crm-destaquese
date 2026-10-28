@@ -2,10 +2,21 @@ import {
   casaComTermo,
   escaparLike,
   padraoDeBusca,
+  palavrasDoTermo,
   termoDeBusca,
   textoDoAcerto,
   trechoDoResultado
 } from "../buscaNaConversa";
+
+describe("palavrasDoTermo", () => {
+  it("quebra em palavras e descarta as de uma letra", () => {
+    expect(palavrasDoTermo("boleto e pago")).toEqual(["boleto", "pago"]);
+  });
+
+  it("sem palavra de 2 letras, vale o termo inteiro", () => {
+    expect(palavrasDoTermo("a b")).toEqual(["a b"]);
+  });
+});
 
 describe("termoDeBusca", () => {
   it("normaliza: minúsculas, sem acento e sem espaço sobrando", () => {

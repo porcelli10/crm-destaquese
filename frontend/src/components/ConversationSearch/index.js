@@ -66,23 +66,29 @@ const TAMANHO_MINIMO = 2;
  * `onIrPara` recebe o id e um número que muda a cada pedido — escolher a mesma
  * mensagem duas vezes precisa rolar de novo.
  */
-const ConversationSearch = ({ ticketId, onIrPara, onFechar }) => {
+const ConversationSearch = ({ ticketId, inicial, onIrPara, onFechar }) => {
   const classes = useStyles();
-  const [texto, setTexto] = useState("");
+  const [texto, setTexto] = useState(inicial?.termo || "");
   const [resultados, setResultados] = useState([]);
   const [truncado, setTruncado] = useState(false);
   const [indice, setIndice] = useState(0);
   const [buscando, setBuscando] = useState(false);
   const [buscou, setBuscou] = useState(false);
   const pedido = useRef(0);
+  // A mensagem que a busca da LISTA achou: a primeira ida é até ela, e não
+  // até a mais nova — o card mostrou aquele trecho.
+  const preferida = useRef(inicial?.messageId || null);
 
-  // Troca de conversa: a busca anterior não vale mais.
+  // Troca de conversa: a busca anterior não vale mais. Vinda da busca da
+  // lista, começa com o termo de lá.
   useEffect(() => {
-    setTexto("");
+    setTexto(inicial?.termo || "");
+    preferida.current = inicial?.messageId || null;
     setResultados([]);
     setIndice(0);
     setBuscou(false);
-  }, [ticketId]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ticketId, inicial]);
 
   useEffect(() => {
     const termo = texto.trim();
@@ -103,12 +109,20 @@ const ConversationSearch = ({ ticketId, onIrPara, onFechar }) => {
         // Só a resposta do ÚLTIMO pedido vale: digitar rápido dispara várias, e
         // a mais lenta pode chegar depois e pintar o resultado de outro termo.
         if (meu !== pedido.current) return;
-        setResultados(data?.resultados || []);
+        const lista = data?.resultados || [];
+        setResultados(lista);
         setTruncado(Boolean(data?.truncado));
         setBuscou(true);
-        setIndice(0);
-        if (data?.resultados?.length) {
-          onIrPara(data.resultados[0].id);
+        if (lista.length) {
+          const i = Math.max(
+            0,
+            lista.findIndex((r) => r.id === preferida.current)
+          );
+          preferida.current = null;
+          setIndice(i);
+          onIrPara(lista[i].id);
+        } else {
+          setIndice(0);
         }
       } catch (err) {
         if (meu === pedido.current) toastError(err);

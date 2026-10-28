@@ -4,7 +4,10 @@ import Contact from "../../models/Contact";
 import Message from "../../models/Message";
 import { logger } from "../../utils/logger";
 
-import { condicaoDeContato } from "../../helpers/buscaDeAtendimentos";
+import {
+  condicaoDeContato,
+  condicaoDeMensagem
+} from "../../helpers/buscaDeAtendimentos";
 
 /**
  * Quem a busca da aba Atendimentos alcança — resolvido ANTES da consulta
@@ -98,7 +101,7 @@ const IdsDaBuscaDeAtendimentos = async ({
    * Consequência a saber: procurar "joão" no CORPO acha "joão" e não acha
    * "joao". É o comportamento que já existia; o que mudou foi o nome.
    */
-  const corpoProcurado = `%${termo.toLowerCase()}%`;
+  const condicaoDoCorpo = condicaoDeMensagem(termo);
 
   const [contatos, mensagens] = await Promise.all([
     Contact.findAll({
@@ -107,20 +110,17 @@ const IdsDaBuscaDeAtendimentos = async ({
       limit: MAX_CONTATOS
     }),
     /*
-     * O corpo continua sendo buscado pela FRASE inteira, não palavra por
-     * palavra: numa mensagem, "silva maria" quase sempre quer dizer aquela
-     * sequência. Exigir todas as palavras em qualquer posição de um texto longo
-     * casaria com quase tudo.
+     * Por PALAVRAS, como a busca do WhatsApp (pedido do Fabio em 2026-10-28):
+     * todas as palavras na MESMA mensagem, em qualquer ordem. Antes era a
+     * frase inteira, e "boleto pago" não achava "pago o boleto". O que evita
+     * casar com tudo é exigir todas dentro de uma mensagem só, não do
+     * atendimento inteiro. Procura também na transcrição do áudio, como a
+     * lupa de dentro da conversa.
      */
     Message.findAll({
       where: {
         companyId,
-        [Op.and]: [
-          Sequelize.where(
-            Sequelize.fn("lower", Sequelize.col("body")),
-            { [Op.like]: corpoProcurado }
-          )
-        ]
+        ...(condicaoDoCorpo || { id: null })
       },
       attributes: ["ticketId"],
       group: ["ticketId"],

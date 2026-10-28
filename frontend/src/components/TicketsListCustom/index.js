@@ -735,7 +735,11 @@ const TicketsListCustom = (props) => {
           ) : (
             <>
               {displayedTickets.map((ticket) => (
-                <TicketListItem ticket={ticket} key={ticket.id} />
+                <TicketListItem
+                  ticket={ticket}
+                  key={ticket.id}
+                  termoDaBusca={searchParam}
+                />
               ))}
             </>
           )}

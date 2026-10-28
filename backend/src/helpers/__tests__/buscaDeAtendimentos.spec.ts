@@ -2,9 +2,54 @@ import { Op } from "sequelize";
 
 import {
   condicaoDeContato,
+  condicaoDeMensagem,
   digitosDaBusca,
-  palavrasDaBusca
+  palavrasDaBusca,
+  palavrasDoCorpo,
+  trechoDaMensagemAchada
 } from "../buscaDeAtendimentos";
+
+describe("busca por palavras nas mensagens (como o WhatsApp)", () => {
+  it("separa as palavras, mantém o acento e descarta as de uma letra", () => {
+    expect(palavrasDoCorpo("  Boleto e PAGO ")).toEqual(["boleto", "pago"]);
+    expect(palavrasDoCorpo("João")).toEqual(["joão"]);
+  });
+
+  it("só uma letra: vale o termo inteiro", () => {
+    expect(palavrasDoCorpo("a")).toEqual(["a"]);
+    expect(palavrasDoCorpo("   ")).toEqual([]);
+  });
+
+  it("exige TODAS as palavras, cada uma no corpo OU na transcrição", () => {
+    const c = condicaoDeMensagem("boleto pago");
+    expect(c[Op.and]).toHaveLength(2);
+    expect(c[Op.and][0][Op.or]).toHaveLength(2);
+  });
+
+  it("escapa os curingas do LIKE", () => {
+    const c = condicaoDeMensagem("50%");
+    const like = c[Op.and][0][Op.or][0].logic[Op.like];
+    expect(like).not.toBe("%50%%");
+    expect(like.startsWith("%50")).toBe(true);
+  });
+
+  it("nada a buscar devolve null", () => {
+    expect(condicaoDeMensagem("")).toBeNull();
+  });
+
+  it("o trecho fica em volta da palavra achada", () => {
+    const corpo = `${"x ".repeat(80)}o boleto já foi pago ${"y ".repeat(80)}`;
+    const t = trechoDaMensagemAchada(corpo, null, "pago boleto");
+    expect(t).toContain("boleto já foi pago");
+    expect(t.startsWith("…")).toBe(true);
+  });
+
+  it("usa a transcrição quando a palavra só está no áudio", () => {
+    expect(trechoDaMensagemAchada("", "manda o boleto", "boleto")).toBe(
+      "manda o boleto"
+    );
+  });
+});
 
 describe("palavrasDaBusca", () => {
   it("normaliza o acento — era o que escondia 50 dos 69 'João'", () => {

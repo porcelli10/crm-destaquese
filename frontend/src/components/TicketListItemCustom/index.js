@@ -272,7 +272,50 @@ const useStyles = makeStyles((theme) => ({
 
 }));
   {/*PLW DESIGN INSERIDO O dentro do const handleChangeTab*/}
-  const TicketListItemCustom = ({ ticket }) => {
+/**
+ * As palavras da busca em negrito dentro do trecho achado. Sem acento e sem
+ * maiúscula na comparação ("boleto" destaca "Boleto"); o texto mostrado é o
+ * original.
+ */
+const semAcentos = (s) =>
+  String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+
+const destacarPalavras = (texto, termo) => {
+  const original = String(texto || "");
+  const palavras = semAcentos(termo)
+    .split(/\s+/)
+    .filter((p) => p.length >= 2);
+  if (!palavras.length) return original;
+
+  // `normalize` pode mudar o comprimento; só destaca quando não muda, para os
+  // índices valerem no texto original.
+  const comparavel = semAcentos(original);
+  if (comparavel.length !== original.length) return original;
+
+  const marcado = new Array(original.length).fill(false);
+  palavras.forEach((p) => {
+    let i = comparavel.indexOf(p);
+    while (i !== -1) {
+      for (let k = i; k < i + p.length; k++) marcado[k] = true;
+      i = comparavel.indexOf(p, i + p.length);
+    }
+  });
+
+  const partes = [];
+  let inicio = 0;
+  for (let i = 1; i <= original.length; i++) {
+    if (i === original.length || marcado[i] !== marcado[inicio]) {
+      const pedaco = original.slice(inicio, i);
+      partes.push(
+        marcado[inicio] ? <strong key={inicio}>{pedaco}</strong> : pedaco
+      );
+      inicio = i;
+    }
+  }
+  return partes;
+};
+
+  const TicketListItemCustom = ({ ticket, termoDaBusca }) => {
   const classes = useStyles();
   const history = useHistory();
   const [loading, setLoading] = useState(false);
@@ -426,7 +469,13 @@ const useStyles = makeStyles((theme) => ({
   const handleSelectTicket = (ticket) => {
     const code = uuidv4();
     const { id, uuid } = ticket;
-    setCurrentTicket({ id, uuid, code });
+    // Achado pela busca numa mensagem: a conversa abre com a lupa no mesmo
+    // termo e vai até aquela mensagem, como no WhatsApp.
+    const busca =
+      ticket.mensagemAchada && termoDaBusca?.trim()
+        ? { termo: termoDaBusca.trim(), messageId: ticket.mensagemAchada.id }
+        : null;
+    setCurrentTicket({ id, uuid, code, busca });
   };
 
 
@@ -587,9 +636,17 @@ const useStyles = makeStyles((theme) => ({
             <span className={classes.ladoDireito}>
               {ticket.lastMessage && (
                 <span className={classes.hora}>
-                  {isSameDay(parseISO(ticket.updatedAt), new Date())
-                    ? format(parseISO(ticket.updatedAt), "HH:mm")
-                    : format(parseISO(ticket.updatedAt), "dd/MM/yyyy")}
+                  {(() => {
+                    // Com a mensagem achada pela busca, a hora é a DELA.
+                    const quando = parseISO(
+                      (termoDaBusca?.trim() &&
+                        ticket.mensagemAchada?.createdAt) ||
+                        ticket.updatedAt
+                    );
+                    return isSameDay(quando, new Date())
+                      ? format(quando, "HH:mm")
+                      : format(quando, "dd/MM/yyyy");
+                  })()}
                 </span>
               )}
               {ticket.unreadMessages > 0 && (
@@ -608,7 +665,17 @@ const useStyles = makeStyles((theme) => ({
               card mostrava o JSON cru como prévia da conversa — medido em
               2026-08-28: 17 cards em 5 empresas.
             */}
-            {ticket.lastMessage?.includes("data:image/png;base64") ? (
+            {/*
+              Achado pela busca numa mensagem: mostra O TRECHO dela, com as
+              palavras em destaque — é por ele que se reconhece o resultado,
+              como na busca do WhatsApp.
+            */}
+            {ticket.mensagemAchada && termoDaBusca?.trim() ? (
+              <span title={ticket.mensagemAchada.trecho}>
+                {ticket.mensagemAchada.fromMe ? "Você: " : ""}
+                {destacarPalavras(ticket.mensagemAchada.trecho, termoDaBusca)}
+              </span>
+            ) : ticket.lastMessage?.includes("data:image/png;base64") ? (
               <MarkdownWrapper>Localização</MarkdownWrapper>
             ) : (
               <MarkdownWrapper>

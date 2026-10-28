@@ -1,6 +1,7 @@
 import { Op, Sequelize } from "sequelize";
 
 import { colunaSemAcento, semAcento } from "./buscaSemAcento";
+import { escaparLike } from "./buscaNaConversa";
 
 /**
  * A busca da aba Atendimentos — as regras, sem banco.
@@ -108,4 +109,72 @@ export const condicaoDeContato = (termo: unknown): any | null => {
   return alternativas.length === 1
     ? alternativas[0]
     : { [Op.or]: alternativas };
+};
+
+/**
+ * As palavras procuradas no CORPO das mensagens: minúsculas, **com** acento
+ * (o corpo não é normalizado — ver `IdsDaBuscaDeAtendimentos`), de 2 letras
+ * para cima. Se nada sobrar, o termo inteiro. Quem monta o `LIKE` escapa os
+ * curingas (`escaparLike`).
+ */
+export const palavrasDoCorpo = (termo: unknown): string[] => {
+  const limpo = String(termo ?? "")
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim();
+  const palavras = limpo
+    .split(" ")
+    .filter(p => p.length >= 2)
+    .slice(0, MAX_PALAVRAS);
+  return palavras.length ? palavras : limpo ? [limpo] : [];
+};
+
+/**
+ * O `where` da MENSAGEM que casa a busca, como o WhatsApp: todas as palavras
+ * na mesma mensagem, em qualquer ordem — "boleto pago" acha "já pago o
+ * boleto". Procura no corpo e na transcrição do áudio. `null` = nada a buscar.
+ */
+export const condicaoDeMensagem = (termo: unknown): any | null => {
+  const palavras = palavrasDoCorpo(termo);
+  if (!palavras.length) return null;
+
+  return {
+    [Op.and]: palavras.map(palavra => ({
+      [Op.or]: [
+        Sequelize.where(Sequelize.fn("lower", Sequelize.col("body")), {
+          [Op.like]: `%${escaparLike(palavra)}%`
+        }),
+        Sequelize.where(Sequelize.fn("lower", Sequelize.col("transcription")), {
+          [Op.like]: `%${escaparLike(palavra)}%`
+        })
+      ]
+    }))
+  };
+};
+
+/**
+ * O trecho da mensagem achada, em volta da primeira palavra, para o card.
+ * Usa o corpo quando a palavra está nele, senão a transcrição.
+ */
+export const trechoDaMensagemAchada = (
+  corpo: unknown,
+  transcricao: unknown,
+  termo: unknown,
+  largura = 90
+): string => {
+  const palavra = palavrasDoCorpo(termo)[0] || "";
+  const texto = String(corpo ?? "").toLowerCase().includes(palavra)
+    ? String(corpo ?? "")
+    : String(transcricao ?? corpo ?? "");
+  const original = texto.replace(/\s+/g, " ").trim();
+  if (original.length <= largura) return original;
+
+  const posicao = original.toLowerCase().indexOf(palavra);
+  if (posicao === -1) return `${original.slice(0, largura).trimEnd()}…`;
+
+  const inicio = Math.max(0, posicao - Math.floor(largura / 3));
+  const fim = Math.min(original.length, inicio + largura);
+  return `${inicio > 0 ? "…" : ""}${original.slice(inicio, fim).trim()}${
+    fim < original.length ? "…" : ""
+  }`;
 };

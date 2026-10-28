@@ -202,11 +202,20 @@ const Ticket = ({ onVoltar }) => {
     };
   }, [ticketId, ticket, history, socketManager]);
 
-  // A busca é de UMA conversa: trocar de atendimento fecha a barra.
+  // A busca é de UMA conversa: trocar de atendimento fecha a barra — salvo
+  // quando a conversa foi aberta pela busca da lista, como no WhatsApp: aí a
+  // lupa já abre com o termo e vai até a mensagem achada.
+  const buscaDaLista =
+    currentTicket?.busca && currentTicket.uuid === ticketId
+      ? currentTicket.busca
+      : null;
+  const [buscaInicial, setBuscaInicial] = useState(null);
   useEffect(() => {
-    setBuscaAberta(false);
     setAlvoDaBusca(null);
-  }, [ticketId]);
+    setBuscaInicial(buscaDaLista);
+    setBuscaAberta(Boolean(buscaDaLista));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ticketId, marcaDeAbertura]);
 
   const irParaMensagem = (id) =>
     setAlvoDaBusca((anterior) => ({ id, n: (anterior?.n || 0) + 1 }));
@@ -292,10 +301,12 @@ const Ticket = ({ onVoltar }) => {
           {buscaAberta && ticket.id && (
             <ConversationSearch
               ticketId={ticket.id}
+              inicial={buscaInicial}
               onIrPara={irParaMensagem}
               onFechar={() => {
                 setBuscaAberta(false);
                 setAlvoDaBusca(null);
+                setBuscaInicial(null);
               }}
             />
           )}

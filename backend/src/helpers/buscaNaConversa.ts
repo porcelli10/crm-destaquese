@@ -87,3 +87,17 @@ export const trechoDoResultado = (
 
   return `${inicio > 0 ? "…" : ""}${corte}${fim < original.length ? "…" : ""}`;
 };
+
+/**
+ * As palavras do termo, como a busca do WhatsApp: TODAS têm de estar na
+ * mensagem, em qualquer ordem — "boleto pago" acha "pago o boleto". Palavra
+ * de uma letra fica de fora (o "e" de "nota e boleto" casaria com tudo); se só
+ * sobrar isso, vale o termo inteiro. O termo já vem normalizado.
+ */
+export const palavrasDoTermo = (termo: string): string[] => {
+  const palavras = termo
+    .split(" ")
+    .filter(p => p.length >= TAMANHO_MINIMO_DO_TERMO)
+    .slice(0, 6);
+  return palavras.length ? palavras : [termo];
+};
