@@ -42,6 +42,39 @@ describe("RodarAutomacaoAoAceitarService", () => {
     expect(raiaDoFunil).not.toHaveBeenCalled();
   });
 
+  it("aceito a partir do Suporte: roda as automações da ETIQUETA antes das da coluna (IBTECH 28/10)", async () => {
+    m(TicketTag.findAll).mockResolvedValue([{ tagId: 612 }]);
+    await RodarAutomacaoAoAceitarService({
+      ticketId: 5,
+      companyId: 9,
+      pipelineId: 4,
+      actionUserId: 42,
+      etiquetaDeSuporteId: 619
+    });
+    const chamadas = m(RunEnterAutomationsService).mock.calls.map(c => c[0]);
+    expect(chamadas).toEqual([
+      { ticketId: 5, tagId: 619, companyId: 9, event: "on_accept", actionUserId: 42 },
+      { ticketId: 5, tagId: 612, companyId: 9, event: "on_accept", actionUserId: 42 }
+    ]);
+    expect(raiaDoFunil).not.toHaveBeenCalled();
+  });
+
+  it("aceito a partir do Suporte SEM coluna: etiqueta e depois a raia do funil", async () => {
+    m(TicketTag.findAll).mockResolvedValue([]);
+    m(raiaDoFunil).mockResolvedValue({ pipelineId: 4, nome: "Em aberto" });
+    await RodarAutomacaoAoAceitarService({ ticketId: 5, companyId: 9, pipelineId: 4, etiquetaDeSuporteId: 619 });
+    const chamadas = m(RunEnterAutomationsService).mock.calls.map(c => c[0]);
+    expect(chamadas[0]).toEqual(expect.objectContaining({ tagId: 619, event: "on_accept" }));
+    expect(chamadas[1]).toEqual(expect.objectContaining({ tagId: null, nomeDaRaia: "Em aberto", event: "on_accept" }));
+  });
+
+  it("sem a etiqueta nada muda: só a coluna", async () => {
+    m(TicketTag.findAll).mockResolvedValue([{ tagId: 612 }]);
+    await RodarAutomacaoAoAceitarService({ ticketId: 5, companyId: 9, pipelineId: 4, etiquetaDeSuporteId: null });
+    expect(RunEnterAutomationsService).toHaveBeenCalledTimes(1);
+    expect(RunEnterAutomationsService).toHaveBeenCalledWith(expect.objectContaining({ tagId: 612 }));
+  });
+
   it("card sem coluna roda as automações da raia do funil", async () => {
     m(TicketTag.findAll).mockResolvedValue([]);
     m(raiaDoFunil).mockResolvedValue({ pipelineId: 4, nome: "Em aberto" });

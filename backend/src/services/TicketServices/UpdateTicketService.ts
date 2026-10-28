@@ -484,12 +484,16 @@ const UpdateTicketService = async ({
        * Suporte como coluna: sem etapa para onde voltar, o card fica.
        * Falhar não desfaz o aceite.
        */
+      // A etiqueta que o card TINHA: as automações penduradas nela rodam no
+      // aceite (abaixo), mesmo com ela já fora do ticket.
+      let etiquetaDeSuporteId: number | null = null;
       try {
-        await RemoverEtiquetaDeSuporteService({
+        const saida = await RemoverEtiquetaDeSuporteService({
           ticketId: ticket.id,
           companyId,
           manterSeFicarSemEtapa: true
         });
+        etiquetaDeSuporteId = saida.estavaNoSuporte?.tagId ?? null;
       } catch (err: any) {
         logger.warn(
           `[suporte] nao tirei o ticket ${ticket.id} da fila de suporte ao aceitar: ${err?.message}`
@@ -524,7 +528,8 @@ const UpdateTicketService = async ({
           ticketId: ticket.id,
           companyId,
           pipelineId: ticket.pipelineId ?? null,
-          actionUserId: Number(actionUserId) || null
+          actionUserId: Number(actionUserId) || null,
+          etiquetaDeSuporteId
         });
       }
 

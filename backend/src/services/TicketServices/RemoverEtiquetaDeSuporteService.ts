@@ -245,6 +245,12 @@ const RemoverEtiquetaDeSuporteService = async ({
   removida: boolean;
   restaurada: EtapaRestaurada | null;
   mantida?: boolean;
+  /**
+   * A etiqueta Suporte que o ticket TINHA ao entrar aqui (removida ou mantida).
+   * Ausente = o ticket não estava no Suporte. É o que o aceite usa para rodar
+   * as automações penduradas na etiqueta depois de ela sair.
+   */
+  estavaNoSuporte?: { tagId: number };
 }> => {
   const tags = await Tag.findAll({ where: { companyId } });
 
@@ -264,7 +270,16 @@ const RemoverEtiquetaDeSuporteService = async ({
   });
 
   if (manterSeFicarSemEtapa && !temOutraEtapa && !anterior) {
-    return { removida: false, restaurada: null, mantida: true };
+    const tinha = await TicketTag.findOne({
+      where: { ticketId, tagId: suporte.id },
+      attributes: ["tagId"]
+    });
+    return {
+      removida: false,
+      restaurada: null,
+      mantida: true,
+      ...(tinha ? { estavaNoSuporte: { tagId: suporte.id } } : {})
+    };
   }
 
   const removidas = await TicketTag.destroy({
@@ -290,7 +305,7 @@ const RemoverEtiquetaDeSuporteService = async ({
   // estiver com a tela aberta.
   await EmitTicketUpdate(ticketId, companyId);
 
-  return { removida: true, restaurada };
+  return { removida: true, restaurada, estavaNoSuporte: { tagId: suporte.id } };
 };
 
 export default RemoverEtiquetaDeSuporteService;
