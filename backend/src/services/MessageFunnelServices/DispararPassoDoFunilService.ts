@@ -10,6 +10,7 @@ import TicketTag from "../../models/TicketTag";
 import Company from "../../models/Company";
 import funilQueue from "../../libs/funilQueue";
 import { liberadoParaEnviarEm } from "../../helpers/horarioDeExpediente";
+import { atrasoEmMs } from "../../helpers/canaisDaCampanha";
 import ShowTicketService from "../TicketServices/ShowTicketService";
 import SendWhatsAppMessage from "../WbotServices/SendWhatsAppMessage";
 import SendWhatsAppMedia from "../WbotServices/SendWhatsAppMedia";
@@ -167,6 +168,29 @@ const DispararPassoDoFunilService = async (
      *
      * Funil apagado no meio do caminho vale como "para se responder": é o
      * padrão, e na dúvida o lado seguro é o que fala menos.
+     *
+     * ### A resposta PAUSA a sequência; só mata quando o cliente está esperando
+     *
+     * Até 28/10 qualquer mensagem do cliente depois do início matava o funil —
+     * mesmo quando a loja (ou o agente de IA) respondeu em seguida e o cliente
+     * sumiu DE NOVO. Medido nos 7 dias antes da mudança: 834 execuções pararam
+     * por "o cliente respondeu"; em 626 delas a ÚLTIMA mensagem do atendimento
+     * era da loja e nenhum funil novo entrou — 27 empresas, 496 atendimentos
+     * ainda abertos. O caso que abriu o chamado (iBtech, 27/10): o preço saiu às
+     * 17:24, o cliente respondeu às 17:25, o agente respondeu às 17:26, e o
+     * cliente nunca mais falou. Ninguém cutucou: o agente cala a cutucada dele
+     * enquanto há orçamento em aberto (é o funil que deve retomar), e o funil
+     * tinha morrido às 18:24 com "o cliente respondeu".
+     *
+     * Regra agora: o cliente falou por último → ele está esperando a loja, e
+     * cutucar por cima é o defeito original — para. A LOJA falou por último →
+     * o cliente silenciou de novo, e o silêncio passa a contar da última fala
+     * da loja: se já passou o atraso do passo, o passo sai; senão o MESMO job
+     * volta pra fila pelo que falta. Cada passo recontado assim mantém a
+     * cadência inteira (1h → 1d → 2d) presa à última fala da loja, e a mensagem
+     * do próprio funil conta como fala da loja. Quem sai da cadência de
+     * verdade continua saindo pela coluna (Guarda 1): recusa, fechamento e
+     * perdido movem o card.
      */
     if (!funil || funil.stopOnReply) {
       const resposta = await Message.findOne({
@@ -178,12 +202,38 @@ const DispararPassoDoFunilService = async (
       });
 
       if (resposta) {
-        await pararExecucao(
-          execucao,
-          MOTIVO_DE_PARADA.respondeu,
-          passo.position
-        );
-        return;
+        const ultima = await Message.findOne({
+          where: { ticketId: execucao.ticketId, isDeleted: false },
+          order: [["createdAt", "DESC"]],
+          attributes: ["fromMe", "createdAt"]
+        });
+
+        if (!ultima?.fromMe) {
+          await pararExecucao(
+            execucao,
+            MOTIVO_DE_PARADA.respondeu,
+            passo.position
+          );
+          return;
+        }
+
+        const silencioMs =
+          Date.now() - new Date(ultima.createdAt as any).getTime();
+        const faltaMs =
+          atrasoEmMs({ delayMinutes: passo.delayMinutes } as any) - silencioMs;
+
+        if (faltaMs > 0) {
+          await funilQueue.add("PassoDoFunil", job, {
+            delay: faltaMs,
+            removeOnComplete: true
+          });
+          logger.info(
+            `[funil] passo ${job.stepId} da execução ${job.runId} adiado ${Math.round(
+              faltaMs / 60000
+            )} min: o cliente respondeu, a loja retomou e ele silenciou de novo — o silêncio conta da última fala da loja`
+          );
+          return;
+        }
       }
     }
 

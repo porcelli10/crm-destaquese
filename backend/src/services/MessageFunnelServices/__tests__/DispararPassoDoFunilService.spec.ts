@@ -201,19 +201,61 @@ describe("DispararPassoDoFunilService", () => {
   });
 
   describe("guarda: o cliente respondeu", () => {
-    it("para a execução com o motivo", async () => {
+    const minutosAtras = (min: number) => new Date(Date.now() - min * 60000);
+
+    it("para a execução com o motivo quando o CLIENTE falou por último (está esperando a loja)", async () => {
       const execucao = execucaoFalsa();
       runFindByPk.mockResolvedValue(execucao);
-      messageFindOne.mockResolvedValue({ id: 1 });
+      messageFindOne
+        .mockResolvedValueOnce({ id: 1 }) // respondeu depois do início
+        .mockResolvedValueOnce({ fromMe: false, createdAt: minutosAtras(5) }); // e é a última
 
       await DispararPassoDoFunilService(JOB);
 
       expect(mandarTexto).not.toHaveBeenCalled();
+      expect(funilQueueAdd).not.toHaveBeenCalled();
       expect(execucao.update).toHaveBeenCalledWith(
         expect.objectContaining({
           status: "parado",
           stoppedReason: "o cliente respondeu"
         })
+      );
+    });
+
+    // iBtech 27/10: preço 17:24, cliente 17:25, agente 17:26, silêncio. O funil morria às 18:24.
+    it("a LOJA falou por último há menos que o atraso do passo → adia pelo que falta, sem parar", async () => {
+      const execucao = execucaoFalsa();
+      runFindByPk.mockResolvedValue(execucao);
+      stepFindByPk.mockResolvedValue(passoFalso({ delayMinutes: 60 }));
+      messageFindOne
+        .mockResolvedValueOnce({ id: 1 })
+        .mockResolvedValueOnce({ fromMe: true, createdAt: minutosAtras(10) });
+
+      await DispararPassoDoFunilService(JOB);
+
+      expect(mandarTexto).not.toHaveBeenCalled();
+      expect(execucao.update).not.toHaveBeenCalled();
+      expect(funilQueueAdd).toHaveBeenCalledTimes(1);
+      const [, job, opcoes] = funilQueueAdd.mock.calls[0];
+      expect(job).toEqual(JOB);
+      expect(opcoes.delay).toBeGreaterThan(49 * 60000);
+      expect(opcoes.delay).toBeLessThanOrEqual(50 * 60000);
+    });
+
+    it("a LOJA falou por último há mais que o atraso do passo → o passo sai agora", async () => {
+      const execucao = execucaoFalsa();
+      runFindByPk.mockResolvedValue(execucao);
+      stepFindByPk.mockResolvedValue(passoFalso({ delayMinutes: 60 }));
+      messageFindOne
+        .mockResolvedValueOnce({ id: 1 })
+        .mockResolvedValueOnce({ fromMe: true, createdAt: minutosAtras(90) });
+
+      await DispararPassoDoFunilService(JOB);
+
+      expect(funilQueueAdd).not.toHaveBeenCalled();
+      expect(mandarTexto).toHaveBeenCalled();
+      expect(execucao.update).not.toHaveBeenCalledWith(
+        expect.objectContaining({ status: "parado" })
       );
     });
 
