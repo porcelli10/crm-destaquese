@@ -1,7 +1,9 @@
 import express from "express";
 import isAuth from "../middleware/isAuth";
+import tokenAuth from "../middleware/tokenAuth";
 
 import * as ScheduleController from "../controllers/ScheduleController";
+import * as ScheduleApiController from "../controllers/ScheduleApiController";
 import multer from "multer";
 import uploadConfig from "../config/upload";
 
@@ -22,5 +24,9 @@ scheduleRoutes.delete("/schedules/:scheduleId", isAuth, ScheduleController.remov
 scheduleRoutes.post("/schedules/:id/media-upload", isAuth, upload.array("file"), ScheduleController.mediaUpload);
 
 scheduleRoutes.delete("/schedules/:id/media-upload", isAuth, ScheduleController.deleteMedia);
+
+// API externa: o agente de IA agenda e cancela a mensagem do cliente da conversa (2026-10-28).
+scheduleRoutes.post("/api/schedules", tokenAuth, ScheduleApiController.agendarViaApi);
+scheduleRoutes.delete("/api/schedules", tokenAuth, ScheduleApiController.cancelarViaApi);
 
 export default scheduleRoutes;

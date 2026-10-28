@@ -5,6 +5,7 @@ import { MessageData, SendMessage } from "./helpers/SendMessage";
 import Whatsapp from "./models/Whatsapp";
 import { logger } from "./utils/logger";
 import moment from "moment";
+import { atrasoAteOHorario, autorDoAgendamento } from "./helpers/envioAgendado";
 import Schedule from "./models/Schedule";
 import Contact from "./models/Contact";
 import { Op, QueryTypes, Sequelize } from "sequelize";
@@ -361,7 +362,7 @@ async function handleVerifySchedules(job) {
         sendScheduledMessages.add(
           "SendMessage",
           { schedule },
-          { delay: 40000 }
+          { delay: atrasoAteOHorario(schedule.sendAt) }
         );
         logger.info(`[🧵] Disparo agendado para: ${schedule.contact.name}`);
       });
@@ -378,13 +379,26 @@ async function handleSendScheduledMessage(job) {
     data: { schedule }
   } = job;
   let scheduleRecord: Schedule | null = null;
+  let consultou = false;
 
   try {
     scheduleRecord = await Schedule.findByPk(schedule.id);
+    consultou = true;
   } catch (e) {
     Sentry.captureException(e);
     logger.info(`Erro ao tentar consultar agendamento: ${schedule.id}`);
   }
+
+  // Apagado depois de entrar na fila (nos 5 min antes do horário): pela tela ou
+  // pelo cancelamento da API. O job carrega uma CÓPIA do agendamento, então
+  // sem esta conferência ele saía mesmo assim. Falha da CONSULTA não conta
+  // como apagado: aí envia, como sempre fez.
+  if (consultou && !scheduleRecord) {
+    logger.info(`[🧵] Agendamento ${schedule.id} apagado antes do envio — não enviado`);
+    return;
+  }
+
+  const autor = autorDoAgendamento(schedule.userId);
 
   try {
     let filePath = null;
@@ -410,9 +424,9 @@ async function handleSendScheduledMessage(job) {
           mimetype: (lookup(filePath) || "application/octet-stream") as string
         } as Express.Multer.File;
 
-        await SendWhatsAppMedia({ media, ticket, body });
+        await SendWhatsAppMedia({ media, ticket, body, autor });
       } else {
-        await SendWhatsAppMessage({ body, ticket });
+        await SendWhatsAppMessage({ body, ticket, autor });
       }
     } else {
       const whatsapp = await GetDefaultWhatsApp(schedule.companyId);
