@@ -468,23 +468,33 @@ const UpdateTicketService = async ({
       }
 
       /*
-       * Aceitar NÃO mexe na coluna "Suporte" do Kanban (decisão do Fabio em
-       * 2026-10-17).
+       * Aceitar TIRA a etiqueta Suporte (2026-10-28, decisão do Fabio).
        *
-       * Histórico: 2026-08-18 não mexia; 2026-08-21 passou a tirar (o card
-       * ficava parado no Suporte depois de aceito); 2026-09-30 passou a tirar
-       * SÓ quando havia etapa anterior para onde voltar. O que sobrou dessa
-       * regra era o pior dos dois mundos: quem aceitava pelo "Conversa" do
-       * Kanban via o card sumir do Suporte e reaparecer em "Agendado" ou
-       * "Vai sem agendar" — e lia isso como "a conversa sumiu da coluna sem eu
-       * encerrar" (Silvano/SG Case, 2026-10-17; 4.455 aceites assim em 7 dias).
+       * Histórico: 08-18 não tirava; 08-21 tirava; 09-30 tirava só com etapa
+       * anterior; 10-17 de manhã voltou a NÃO tirar — enquanto Suporte era
+       * COLUNA, tirar devolvia o card a "Agendado" e lia como "a conversa
+       * sumiu da coluna" (Silvano/SG Case). Na tarde de 10-17 o Suporte virou
+       * ETIQUETA (`kanban = 0` nas 62 empresas, medido em 10-28): tirá-la não
+       * move o card de coluna nenhuma. Ficando, o atendimento já com dono
+       * seguia mostrando "Suporte" na Equipe e no Kanban — a IBTECH leu isso
+       * como "foi para a Equipe e continuou no Suporte" (Lauro, ticket 213327).
        *
-       * Agora o card fica onde está até alguém MOVER, DEVOLVER ou FINALIZAR.
-       * A foto de quem assumiu (2026-09-30) é o que mostra que a fila tem
-       * dono; a aba Suporte continua esvaziando pelo status. Devolver e
-       * finalizar seguem tirando a etiqueta (`RemoverEtiquetaDeSuporteService`
-       * mais abaixo).
+       * Vale para os três aceites: botão, resposta pelo painel e pelo celular.
+       * `manterSeFicarSemEtapa` protege empresa que algum dia volte a ter
+       * Suporte como coluna: sem etapa para onde voltar, o card fica.
+       * Falhar não desfaz o aceite.
        */
+      try {
+        await RemoverEtiquetaDeSuporteService({
+          ticketId: ticket.id,
+          companyId,
+          manterSeFicarSemEtapa: true
+        });
+      } catch (err: any) {
+        logger.warn(
+          `[suporte] nao tirei o ticket ${ticket.id} da fila de suporte ao aceitar: ${err?.message}`
+        );
+      }
 
       /*
        * A linha do tempo pendura nos MESMOS `if` que decidem o webhook, de

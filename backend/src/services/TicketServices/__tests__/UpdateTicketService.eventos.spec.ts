@@ -215,7 +215,7 @@ describe("devolver para a fila (open -> pending)", () => {
    * ao aceitar pelo "Conversa" do Kanban). O teste existe para a próxima
    * inversão ser de propósito.
    */
-  it("aceitar NÃO tira o ticket da coluna de Suporte (decisão de 2026-10-17)", async () => {
+  it("aceitar TIRA a etiqueta Suporte (decisão de 2026-10-28)", async () => {
     const t = ticketComo({ status: "pending", userId: null, user: null });
     mock(ShowTicketService).mockResolvedValue(t);
 
@@ -226,7 +226,26 @@ describe("devolver para a fila (open -> pending)", () => {
       actionUserId: "9"
     } as any);
 
-    expect(RemoverEtiquetaDeSuporteService).not.toHaveBeenCalled();
+    expect(RemoverEtiquetaDeSuporteService).toHaveBeenCalledWith({
+      ticketId: 77,
+      companyId: 1,
+      manterSeFicarSemEtapa: true
+    });
+  });
+
+  it("falhar ao tirar a etiqueta NÃO desfaz o aceite", async () => {
+    const t = ticketComo({ status: "pending", userId: null, user: null });
+    mock(ShowTicketService).mockResolvedValue(t);
+    mock(RemoverEtiquetaDeSuporteService).mockRejectedValueOnce(new Error("banco"));
+
+    const r = await UpdateTicketService({
+      ticketId: 77,
+      ticketData: { status: "open", userId: 9 },
+      companyId: 1
+    } as any);
+
+    expect(r?.ticket?.status).toBe("open");
+    expect(DispatchTicketAcceptedWebhook).toHaveBeenCalled();
   });
 
   it("finalizar TIRA o ticket da coluna de Suporte", async () => {
