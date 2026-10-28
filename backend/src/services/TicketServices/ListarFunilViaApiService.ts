@@ -92,8 +92,19 @@ const ListarFunilViaApiService = async ({ whatsappId, pipelineId, dias: diasPedi
   const nomeDaTag = new Map<number, string>(tags.map(t => [t.id, t.name]));
 
   // Cards abertos/pendentes da empresa (ids) — base para contar por coluna e a raia.
+  //
+  // A MESMA régua do quadro (`ListTicketsServiceKanban` + filtro de grupo da tela): conversa importada do celular
+  // (`importedHistory`) e grupo não são lead e a tela do Kanban não os mostra. Sem isto a raia "Em aberto" contava
+  // o que ninguém vê — Jacell, 27/10/2026: a API dizia 1.123 e o quadro 14 (1.104 importados `pending` sem coluna);
+  // o relatório semanal do Rafael levou o 1.123 ao grupo e a loja contestou.
   const abertos = await Ticket.findAll({
-    where: { companyId, status: { [Op.in]: ["open", "pending"] }, ...(alvo ? { [Op.or]: [{ pipelineId: alvo }, { pipelineId: null }] } : {}) },
+    where: {
+      companyId,
+      status: { [Op.in]: ["open", "pending"] },
+      importedHistory: false,
+      isGroup: false,
+      ...(alvo ? { [Op.or]: [{ pipelineId: alvo }, { pipelineId: null }] } : {})
+    },
     attributes: ["id"],
     raw: true
   });

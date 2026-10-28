@@ -71,6 +71,9 @@ it("monta colunas, raia, automações, execuções e fechamentos", async () => {
   expect(f.columns.map(c => c.name)).toEqual(["Em aberto", "Agendado", "Suporte"]);
   const [raia, agendado, suporte] = f.columns;
   expect(raia.cards).toBe(1); // 102 aberto sem coluna
+  // 28/10: a mesma régua do quadro — importado do celular e grupo ficam de fora (Jacell: API 1.123 × tela 14)
+  const consultaDosAbertos = m(Ticket.findAll).mock.calls.find((c: any) => !c[0]?.attributes?.includes("closeReasonId"))?.[0];
+  expect(consultaDosAbertos.where).toMatchObject({ importedHistory: false, isGroup: false });
   expect(agendado.cards).toBe(2);
   expect(agendado.paradoMedioDias).toBe(3);
   expect(agendado.maisAntigoDias).toBe(4);
