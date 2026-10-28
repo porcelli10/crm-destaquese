@@ -28,7 +28,8 @@ jest.mock("../GenerateServiceOrderPdfService", () => ({
 jest.mock("../ResolverDestinoDaOsService", () => ({
   __esModule: true,
   default: jest.fn(),
-  abrirAtendimentoParaOs: jest.fn()
+  abrirAtendimentoParaOs: jest.fn(),
+  reabrirAtendimentoParaOs: jest.fn()
 }));
 jest.mock("../ServiceOrderTemplateSettings", () => ({
   __esModule: true,
@@ -66,7 +67,8 @@ import SendServiceOrderPdfService, {
 import ShowServiceOrderService from "../ShowServiceOrderService";
 import GenerateServiceOrderPdfService from "../GenerateServiceOrderPdfService";
 import ResolverDestinoDaOsService, {
-  abrirAtendimentoParaOs
+  abrirAtendimentoParaOs,
+  reabrirAtendimentoParaOs
 } from "../ResolverDestinoDaOsService";
 import { ShowServiceOrderTemplateService } from "../ServiceOrderTemplateSettings";
 import ShowTicketService from "../../TicketServices/ShowTicketService";
@@ -518,6 +520,56 @@ describe("contato sem atendimento nenhum", () => {
 
     expect(abrirAtendimentoParaOs).toHaveBeenCalledWith(900, COMPANY);
     expect(r).toEqual({ ok: true, via: "template" });
+  });
+});
+
+describe("atendimento fechado ou de histórico volta ao funil (Oficial TI 27/10)", () => {
+  const ticketCom = (extra: any) => ({
+    id: 7000,
+    companyId: COMPANY,
+    contactId: 900,
+    whatsappId: 52,
+    whatsapp: { channel: "official" },
+    contact: { number: "5583999256734" },
+    ...extra
+  });
+
+  beforeEach(() => {
+    mock(reabrirAtendimentoParaOs).mockResolvedValue(7000);
+  });
+
+  it("FECHADO: reabre o mesmo atendimento e manda por ele", async () => {
+    mock(ShowTicketService)
+      .mockResolvedValueOnce(ticketCom({ status: "closed" }))
+      .mockResolvedValueOnce(ticketCom({ status: "pending" }));
+
+    const r = await SendServiceOrderPdfService({ id: 40, companyId: COMPANY });
+
+    expect(reabrirAtendimentoParaOs).toHaveBeenCalledWith(
+      expect.objectContaining({ id: 7000, status: "closed" }),
+      COMPANY
+    );
+    expect(r).toEqual({ ok: true, via: "midia" });
+  });
+
+  it("só de HISTÓRICO importado: também reabre", async () => {
+    mock(ShowTicketService)
+      .mockResolvedValueOnce(ticketCom({ status: "open", importedHistory: true }))
+      .mockResolvedValueOnce(ticketCom({ status: "pending", importedHistory: false }));
+
+    await SendServiceOrderPdfService({ id: 40, companyId: COMPANY });
+
+    expect(reabrirAtendimentoParaOs).toHaveBeenCalledTimes(1);
+  });
+
+  it("atendimento em aberto não é mexido", async () => {
+    mock(ShowTicketService).mockResolvedValue(
+      ticketCom({ status: "open", importedHistory: false })
+    );
+
+    await SendServiceOrderPdfService({ id: 40, companyId: COMPANY });
+
+    expect(reabrirAtendimentoParaOs).not.toHaveBeenCalled();
   });
 });
 

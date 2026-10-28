@@ -19,7 +19,8 @@ import GenerateServiceOrderPdfService from "./GenerateServiceOrderPdfService";
 import ShowServiceOrderService from "./ShowServiceOrderService";
 import ResolverDestinoDaOsService, {
   DestinoDaOs,
-  abrirAtendimentoParaOs
+  abrirAtendimentoParaOs,
+  reabrirAtendimentoParaOs
 } from "./ResolverDestinoDaOsService";
 import { ShowServiceOrderTemplateService } from "./ServiceOrderTemplateSettings";
 import StatusDoTemplateDaOsService from "./StatusDoTemplateDaOsService";
@@ -207,7 +208,17 @@ const SendServiceOrderPdfService = async ({
     };
   }
 
-  const ticket = await ShowTicketService(destino.ticketId, companyId);
+  let ticket = await ShowTicketService(destino.ticketId, companyId);
+
+  /*
+   * Atendimento fechado ou só de histórico importado volta ao funil: sem isso a
+   * O.S. de cliente antigo não tinha card no Kanban (Oficial TI 27/10/2026).
+   * Ver `reabrirAtendimentoParaOs`.
+   */
+  if (ticket.status === "closed" || ticket.importedHistory) {
+    destino.ticketId = await reabrirAtendimentoParaOs(ticket, companyId);
+    ticket = await ShowTicketService(destino.ticketId, companyId);
+  }
 
   const { filePath, fileName } = await GenerateServiceOrderPdfService(
     id,

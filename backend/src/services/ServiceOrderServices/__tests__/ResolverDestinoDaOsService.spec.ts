@@ -27,6 +27,7 @@ jest.mock("../../TicketServices/FindOrCreateTicketService", () => ({
 
 import ResolverDestinoDaOsService, {
   abrirAtendimentoParaOs,
+  reabrirAtendimentoParaOs,
   telefoneDaOs
 } from "../ResolverDestinoDaOsService";
 import Contact from "../../../models/Contact";
@@ -247,10 +248,42 @@ describe("abrirAtendimentoParaOs", () => {
   });
 });
 
+describe("reabrirAtendimentoParaOs (Oficial TI 27/10)", () => {
+  it("reabre pela conexão DO PRÓPRIO ticket, para ser ele o achado", async () => {
+    mock(Contact.findOne).mockResolvedValue({ id: 900 });
+
+    const id = await reabrirAtendimentoParaOs(
+      { id: 143279, contactId: 900, whatsappId: 105 } as any,
+      COMPANY
+    );
+
+    expect(FindOrCreateTicketService).toHaveBeenCalledWith(
+      { id: 900 },
+      105,
+      0,
+      COMPANY
+    );
+    expect(Whatsapp.findOne).not.toHaveBeenCalled();
+    expect(id).toBe(7000);
+  });
+
+  it("contato fora da empresa: devolve o ticket como estava", async () => {
+    mock(Contact.findOne).mockResolvedValue(null);
+
+    const id = await reabrirAtendimentoParaOs(
+      { id: 143279, contactId: 900, whatsappId: 105 } as any,
+      COMPANY
+    );
+
+    expect(FindOrCreateTicketService).not.toHaveBeenCalled();
+    expect(id).toBe(143279);
+  });
+});
+
 describe("o atendimento existente é reaproveitado como está", () => {
   it("não passa pelo FindOrCreateTicketService, que reabriria em pending", async () => {
-    // Reabrir despejaria na fila FixIA uma conversa que ninguém pediu para
-    // atender, só porque o balcão mandou um PDF.
+    // O resolvedor também serve ao aviso de status, que é só leitura. Quem
+    // reabre o fechado é o ENVIO (`reabrirAtendimentoParaOs`, 28/10/2026).
     mock(FindContactByNumber).mockResolvedValue({ id: 900 });
     mock(Ticket.findOne).mockResolvedValue({ id: 4242 });
 

@@ -148,6 +148,45 @@ export const abrirAtendimentoParaOs = async (
   return ticket.id;
 };
 
+/**
+ * Reabre, para a O.S., o atendimento FECHADO ou que só existe pelo histórico
+ * importado — o mesmo ticket, em `pending`, sem a marca de importação.
+ *
+ * Oficial TI 27/10/2026: O.S. de balcão de cliente que já tinha conversado
+ * (contato importado em 02/10, ticket fechado de julho) era mandada por esse
+ * ticket e ele continuava fechado — nenhum card no Kanban para a loja marcar
+ * como finalizado, enquanto a O.S. de telefone novo ganhava o seu pelo
+ * `abrirAtendimentoParaOs`. Decisão do Fabio no dia: o card que existe, inclusive
+ * finalizado ou de histórico, é reaproveitado e volta ao funil.
+ *
+ * Passa pelo `FindOrCreateTicketService` com a conexão DO PRÓPRIO ticket para
+ * que seja ele o achado e reaberto (motivo de finalização limpo, tracking
+ * reiniciado), e não um ticket novo em outra conexão.
+ */
+export const reabrirAtendimentoParaOs = async (
+  ticket: Pick<Ticket, "id" | "contactId" | "whatsappId">,
+  companyId: number
+): Promise<number> => {
+  const contato = await Contact.findOne({
+    where: { id: ticket.contactId, companyId }
+  });
+
+  if (!contato || !ticket.whatsappId) return ticket.id;
+
+  const reaberto = await FindOrCreateTicketService(
+    contato,
+    ticket.whatsappId,
+    0,
+    companyId
+  );
+
+  logger.info(
+    `[O.S.] atendimento ${ticket.id} reaberto no funil como ${reaberto.id} para o contato ${ticket.contactId} (empresa ${companyId})`
+  );
+
+  return reaberto.id;
+};
+
 const ResolverDestinoDaOsService = async ({
   serviceOrder,
   companyId,
@@ -210,11 +249,11 @@ const ResolverDestinoDaOsService = async ({
   const ultimo = await ultimoTicketDoContato(contato.id, companyId);
 
   /*
-   * Atendimento que existe é REAPROVEITADO como está, inclusive fechado — é o
-   * que o 3º degrau já fazia desde 2026-07-27. Passá-lo pelo
-   * `FindOrCreateTicketService` o reabriria em `pending`, despejando na fila
-   * FixIA uma conversa que ninguém pediu para atender só porque o balcão mandou
-   * um PDF. A resposta do cliente reabre sozinha, pelo webhook.
+   * Atendimento que existe é REAPROVEITADO, inclusive fechado — é o que o 3º
+   * degrau já fazia desde 2026-07-27. Aqui ele volta como está: o resolvedor
+   * também serve ao aviso de status, que é só leitura. Quem reabre o fechado
+   * (ou de histórico) é o ENVIO, com `reabrirAtendimentoParaOs` — desde
+   * 28/10/2026, para a O.S. ter card no Kanban.
    */
   if (ultimo) return { ticketId: ultimo, contactId: contato.id };
 
