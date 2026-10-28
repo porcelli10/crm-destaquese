@@ -34,7 +34,7 @@ const contato = { id: 50, number: "5511999999999" } as any;
 const whatsapp = { id: 3 } as any;
 
 const pesquisaEmAberto = () => {
-  const p = { id: 11, ticketId: 900, update: jest.fn() };
+  const p = { id: 11, ticketId: 900, userId: 40, update: jest.fn() };
   mock(SatisfactionSurvey.findOne).mockResolvedValue(p);
   return p;
 };
@@ -58,7 +58,7 @@ describe("ResponderPesquisaDeSatisfacaoService", () => {
   it("sem pesquisa em aberto, a mensagem segue o caminho normal", async () => {
     mock(SatisfactionSurvey.findOne).mockResolvedValue(null);
 
-    expect(await responder({ text: { body: "5" } })).toBe(false);
+    expect(await responder({ text: { body: "5" } })).toEqual({ consumida: false });
     expect(SatisfactionSurvey.update).not.toHaveBeenCalled();
     expect(CreateMessageService).not.toHaveBeenCalled();
   });
@@ -83,7 +83,7 @@ describe("ResponderPesquisaDeSatisfacaoService", () => {
       }
     });
 
-    expect(consumiu).toBe(true);
+    expect(consumiu).toEqual({ consumida: true });
     const [valores, opcoes] = mock(SatisfactionSurvey.update).mock.calls[0];
     expect(valores.rate).toBe(4);
     // Condicional: duas respostas juntas não gravam duas notas.
@@ -101,7 +101,7 @@ describe("ResponderPesquisaDeSatisfacaoService", () => {
 
   it("o número digitado também vale", async () => {
     pesquisaEmAberto();
-    expect(await responder({ text: { body: " 5 " } })).toBe(true);
+    expect(await responder({ text: { body: " 5 " } })).toEqual({ consumida: true });
     expect(mock(SatisfactionSurvey.update).mock.calls[0][0].rate).toBe(5);
   });
 
@@ -109,10 +109,13 @@ describe("ResponderPesquisaDeSatisfacaoService", () => {
    * Quem escreveu outra coisa começou outra conversa: a pesquisa é encerrada
    * e um "3" mandado depois não pode virar nota.
    */
-  it("mensagem que não é nota encerra a pesquisa e segue normal", async () => {
+  it("mensagem que não é nota encerra a pesquisa e segue normal — de volta para quem atendeu", async () => {
     const p = pesquisaEmAberto();
 
-    expect(await responder({ text: { body: "quero 3 capinhas" } })).toBe(false);
+    expect(await responder({ text: { body: "quero 3 capinhas" } })).toEqual({
+      consumida: false,
+      reabrirPara: 40
+    });
     expect(p.update).toHaveBeenCalledWith(
       expect.objectContaining({ expiresAt: expect.any(Date) })
     );
@@ -124,7 +127,7 @@ describe("ResponderPesquisaDeSatisfacaoService", () => {
     pesquisaEmAberto();
     mock(SatisfactionSurvey.update).mockResolvedValue([0]);
 
-    expect(await responder({ text: { body: "5" } })).toBe(false);
+    expect(await responder({ text: { body: "5" } })).toEqual({ consumida: false });
     expect(CreateMessageService).not.toHaveBeenCalled();
   });
 
@@ -132,12 +135,17 @@ describe("ResponderPesquisaDeSatisfacaoService", () => {
     pesquisaEmAberto();
     mock(sendOfficialText).mockRejectedValue(new Error("janela"));
 
-    expect(await responder({ text: { body: "2" } })).toBe(true);
+    expect(await responder({ text: { body: "2" } })).toEqual({ consumida: true });
     expect(mock(SatisfactionSurvey.update).mock.calls[0][0].rate).toBe(2);
+  });
+
+  it("pesquisa fechada por automação (sem atendente) segue normal sem dono", async () => {
+    mock(SatisfactionSurvey.findOne).mockResolvedValue({ id: 12, ticketId: 901, userId: null, update: jest.fn() });
+    expect(await responder({ text: { body: "foi encerrado?" } })).toEqual({ consumida: false, reabrirPara: null });
   });
 
   it("nunca lança: erro de banco devolve false", async () => {
     mock(SatisfactionSurvey.findOne).mockRejectedValue(new Error("db fora"));
-    expect(await responder({ text: { body: "5" } })).toBe(false);
+    expect(await responder({ text: { body: "5" } })).toEqual({ consumida: false });
   });
 });

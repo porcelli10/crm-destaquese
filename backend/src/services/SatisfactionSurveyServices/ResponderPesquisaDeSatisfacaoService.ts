@@ -32,22 +32,43 @@ interface Request {
  * ressuscitaria na fila um atendimento que acabou de ser finalizado, e o
  * agente de IA responderia a nota.
  *
- * Devolve `true` quando a mensagem ERA a resposta — e aí o webhook não faz
- * mais nada com ela. `false` é o caminho normal.
+ * Devolve `consumida: true` quando a mensagem ERA a resposta — e aí o webhook
+ * não faz mais nada com ela. `consumida: false` é o caminho normal.
  *
  * Uma mensagem que NÃO é nota encerra a pesquisa em aberto. Quem escreveu
  * outra coisa começou outra conversa, e um "3" mandado minutos depois
  * ("3 unidades", a resposta a uma pergunta da IA) não pode virar uma nota.
  *
+ * ## Quem escreveu em vez de dar nota volta para quem o atendeu (2026-10-28)
+ *
+ * Nesse caso a saída traz `reabrirPara`: o atendente avaliado pela pesquisa.
+ * O webhook reabre o atendimento JÁ com esse dono, em vez de deixá-lo cair em
+ * `pending` e acordar o agente de IA. Medido na IBTECH em 7 dias: 663
+ * pesquisas, 82 respondidas com frase ("foi encerrado?", "não tive
+ * respostas", "tô esperando a atualização") — a finalização RETOMA o agente,
+ * ele lia a frase sem saber da pesquisa, transferia de volta para o Suporte e,
+ * como a equipe tinha falado há pouco, transferia CALADO: o cliente ficava sem
+ * resposta e o card voltava para a fila que acabara de ser esvaziada (12 em 7
+ * dias). Pesquisa sem atendente (fechada por automação) segue como antes.
+ *
  * NUNCA lança: na dúvida a mensagem segue o caminho normal — perder uma
  * avaliação custa menos que perder a mensagem do cliente.
  */
+export interface RespostaDaPesquisa {
+  /** A mensagem ERA a nota: o webhook não faz mais nada com ela. */
+  consumida: boolean;
+  /** O atendente avaliado, quando a mensagem veio no lugar da nota. */
+  reabrirPara?: number | null;
+}
+
+const SEGUE_O_CAMINHO_NORMAL: RespostaDaPesquisa = { consumida: false };
+
 const ResponderPesquisaDeSatisfacaoService = async ({
   companyId,
   whatsapp,
   contact,
   msg
-}: Request): Promise<boolean> => {
+}: Request): Promise<RespostaDaPesquisa> => {
   try {
     const agora = new Date();
 
@@ -60,7 +81,7 @@ const ResponderPesquisaDeSatisfacaoService = async ({
       },
       order: [["sentAt", "DESC"]]
     });
-    if (!pesquisa) return false;
+    if (!pesquisa) return SEGUE_O_CAMINHO_NORMAL;
 
     const corpo =
       msg?.text?.body ||
@@ -74,7 +95,7 @@ const ResponderPesquisaDeSatisfacaoService = async ({
 
     if (nota === null) {
       await pesquisa.update({ expiresAt: agora });
-      return false;
+      return { consumida: false, reabrirPara: pesquisa.userId ?? null };
     }
 
     /*
@@ -85,7 +106,7 @@ const ResponderPesquisaDeSatisfacaoService = async ({
       { rate: nota, answeredAt: agora },
       { where: { id: pesquisa.id, answeredAt: null } }
     );
-    if (!gravadas) return false;
+    if (!gravadas) return SEGUE_O_CAMINHO_NORMAL;
 
     // A resposta entra na conversa avaliada, que continua FECHADA.
     await CreateMessageService({
@@ -106,12 +127,12 @@ const ResponderPesquisaDeSatisfacaoService = async ({
     logger.info(
       `[pesquisa] ticket ${pesquisa.ticketId}: nota ${nota} (empresa ${companyId})`
     );
-    return true;
+    return { consumida: true };
   } catch (err: any) {
     logger.warn(
       `[pesquisa] erro ao ler a resposta do contato ${contact?.id}: ${err?.message}`
     );
-    return false;
+    return SEGUE_O_CAMINHO_NORMAL;
   }
 };
 

@@ -20,6 +20,7 @@ import { mapStatusToAck } from "./ackOficial";
 import AplicarEdicaoOuRemocao from "./AplicarEdicaoOuRemocao";
 import AplicarReacao from "./AplicarReacao";
 import ResponderPesquisaDeSatisfacaoService from "../SatisfactionSurveyServices/ResponderPesquisaDeSatisfacaoService";
+import UpdateTicketService from "../TicketServices/UpdateTicketService";
 import { deveAplicarAck } from "../../helpers/ackDaMensagem";
 import { motivoDoErroDaMeta } from "../../helpers/motivoDaFalhaNoEnvio";
 import CreateMessageService from "../MessageServices/CreateMessageService";
@@ -421,14 +422,13 @@ const HandleOfficialWebhook = async (
          * e sem passar pela integração, senão o agente de IA responderia o
          * "5". Só consome a mensagem quando ela É a nota; o resto segue.
          */
-        if (
-          await ResponderPesquisaDeSatisfacaoService({
-            companyId,
-            whatsapp,
-            contact,
-            msg
-          })
-        ) {
+        const pesquisa = await ResponderPesquisaDeSatisfacaoService({
+          companyId,
+          whatsapp,
+          contact,
+          msg
+        });
+        if (pesquisa.consumida) {
           continue;
         }
 
@@ -438,6 +438,34 @@ const HandleOfficialWebhook = async (
           SOMAR_UMA_NAO_LIDA,
           companyId
         );
+
+        /*
+         * Escreveu no lugar da nota ("foi encerrado?", "não tive resposta"):
+         * o atendimento reabre JÁ com o atendente que o finalizou, pelo mesmo
+         * caminho do aceite (pausa o agente de IA, carimba a linha do tempo,
+         * roda o gatilho "Atendimento aceito"). Sem isto ele caía em `pending`
+         * com a IA acordada pela finalização — ver o serviço da pesquisa.
+         * Falhar aqui não perde a mensagem: ela segue em `pending`, como antes.
+         */
+        const reabrirPara = pesquisa.reabrirPara ?? null;
+        if (reabrirPara && ticket.status === "pending") {
+          try {
+            await UpdateTicketService({
+              ticketData: { userId: reabrirPara },
+              ticketId: ticket.id,
+              companyId,
+              actionUserId: null
+            });
+            await ticket.reload();
+            logger.info(
+              `[pesquisa] ticket ${ticket.id} reaberto para o atendente ${reabrirPara}: o cliente escreveu em vez de dar nota`
+            );
+          } catch (err: any) {
+            logger.warn(
+              `[pesquisa] nao reabri o ticket ${ticket.id} para o atendente ${reabrirPara}: ${err?.message}`
+            );
+          }
+        }
 
         // De qual anúncio veio. A Meta manda isto UMA VEZ, junto da primeira
         // mensagem de quem clicou num Click-to-WhatsApp, e não existe endpoint
