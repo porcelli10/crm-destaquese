@@ -1,19 +1,27 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { makeStyles } from "@material-ui/core/styles";
-import IconButton from "@material-ui/core/IconButton";
+import Board from "react-trello";
+import { makeStyles, useTheme } from "@material-ui/core/styles";
 import Menu from "@material-ui/core/Menu";
 import MenuItem from "@material-ui/core/MenuItem";
 import Tooltip from "@material-ui/core/Tooltip";
-import CircularProgress from "@material-ui/core/CircularProgress";
 import SwapHorizOutlinedIcon from "@material-ui/icons/SwapHorizOutlined";
 import NotificationsActiveOutlinedIcon from "@material-ui/icons/NotificationsActiveOutlined";
 import EventOutlinedIcon from "@material-ui/icons/EventOutlined";
+import PhoneIphoneOutlinedIcon from "@material-ui/icons/PhoneIphoneOutlined";
 
 import { toast } from "react-toastify";
 
 import api from "../../services/api";
 import toastError from "../../errors/toastError";
+import ContentLoading from "../ContentLoading";
+import KanbanChatDrawer from "../KanbanChatDrawer";
+import {
+  useEstiloDoQuadro,
+  tomDoQuadro,
+  useAlturaDaColuna,
+  botoesDoCard,
+} from "../QuadroKanban/estilo";
 import {
   statusColor,
   statusLabel,
@@ -23,156 +31,17 @@ import {
 } from "../../helpers/serviceOrders";
 
 const useStyles = makeStyles((theme) => ({
-  quadro: {
-    display: "flex",
-    gap: theme.spacing(1.5),
-    alignItems: "flex-start",
-    overflowX: "auto",
-    // O quadro rola sozinho; a página não acompanha.
-    paddingBottom: theme.spacing(1),
-    // Sem isto, passar do fim do quadro no trackpad dispara o "voltar" do
-    // navegador e o usuário perde a tela. Mesma armadilha do Kanban.
-    overscrollBehaviorX: "contain",
-    ...theme.scrollbarStyles,
-  },
-  coluna: {
-    flex: "0 0 260px",
-    maxWidth: 260,
-    display: "flex",
-    flexDirection: "column",
-    backgroundColor: theme.palette.superficie2,
-    border: `1px solid ${theme.palette.borda}`,
-    borderRadius: 12,
-    maxHeight: "100%",
-  },
-  colunaAlvo: {
-    // Estado de "solte aqui". Sem retorno visual, arrastar vira adivinhação.
-    borderColor: theme.palette.primary.main,
-    backgroundColor: theme.palette.marcaSuave,
-  },
-  cabecalho: {
-    display: "flex",
-    alignItems: "center",
-    gap: 8,
-    padding: theme.spacing(1.25, 1.5),
-    borderBottom: `1px solid ${theme.palette.borda}`,
-  },
-  bolinha: {
-    width: 8,
-    height: 8,
-    borderRadius: "50%",
-    flexShrink: 0,
-  },
-  titulo: {
-    fontSize: "0.8125rem",
-    fontWeight: 700,
-    color: theme.palette.text.primary,
+  // Mesmo embrulho do Kanban de atendimentos: ocupa o que sobra e não deixa a
+  // altura da coluna vazar (sem `minHeight: 0` o filho flex não encolhe).
+  boardWrap: {
     flex: 1,
-    minWidth: 0,
+    minHeight: 0,
     overflow: "hidden",
-    textOverflow: "ellipsis",
-    whiteSpace: "nowrap",
-  },
-  contagem: {
-    fontSize: "0.6875rem",
-    fontWeight: 600,
-    color: theme.palette.tintaSuave,
-    fontVariantNumeric: "tabular-nums",
-  },
-  lista: {
     padding: theme.spacing(1),
     display: "flex",
     flexDirection: "column",
-    gap: theme.spacing(1),
-    overflowY: "auto",
-    minHeight: 90,
-    ...theme.scrollbarStylesSoft,
   },
-  cartao: {
-    backgroundColor: theme.palette.superficie,
-    border: `1px solid ${theme.palette.borda}`,
-    borderRadius: 10,
-    padding: theme.spacing(1, 1.25),
-    cursor: "grab",
-    transition: "border-color 0.15s ease, box-shadow 0.15s ease",
-    "&:hover": {
-      borderColor: theme.palette.primary.main,
-    },
-    "&:focus-visible": {
-      outline: `2px solid ${theme.palette.primary.main}`,
-      outlineOffset: 2,
-    },
-  },
-  arrastando: {
-    opacity: 0.45,
-  },
-  linhaTopo: {
-    display: "flex",
-    alignItems: "center",
-    gap: 6,
-  },
-  numero: {
-    fontSize: "0.6875rem",
-    fontWeight: 700,
-    color: theme.palette.tintaSuave,
-    fontVariantNumeric: "tabular-nums",
-  },
-  cliente: {
-    fontSize: "0.8125rem",
-    fontWeight: 600,
-    color: theme.palette.text.primary,
-    overflow: "hidden",
-    textOverflow: "ellipsis",
-    whiteSpace: "nowrap",
-    marginTop: 2,
-  },
-  equipamento: {
-    fontSize: "0.6875rem",
-    color: theme.palette.text.secondary,
-    overflow: "hidden",
-    textOverflow: "ellipsis",
-    whiteSpace: "nowrap",
-  },
-  rodape: {
-    display: "flex",
-    alignItems: "center",
-    gap: 8,
-    marginTop: 6,
-  },
-  valor: {
-    fontSize: "0.75rem",
-    fontWeight: 700,
-    color: theme.palette.text.primary,
-    fontVariantNumeric: "tabular-nums",
-    flex: 1,
-  },
-  previsao: {
-    display: "inline-flex",
-    alignItems: "center",
-    gap: 3,
-    fontSize: "0.6875rem",
-    color: theme.palette.tintaSuave,
-  },
-  mover: {
-    padding: 3,
-  },
-  vazio: {
-    padding: theme.spacing(2, 1),
-    textAlign: "center",
-    fontSize: "0.6875rem",
-    color: theme.palette.tintaFraca,
-  },
-  carregando: {
-    display: "flex",
-    justifyContent: "center",
-    padding: theme.spacing(4),
-  },
-  avisoNoMenu: {
-    display: "inline-flex",
-    alignItems: "center",
-    marginLeft: 6,
-    color: theme.palette.tintaSuave,
-  },
+  ...botoesDoCard(theme),
 }));
 
 const formatarData = (valor) => {
@@ -183,7 +52,8 @@ const formatarData = (valor) => {
 };
 
 /**
- * Quadro das O.S. por status.
+ * Quadro das O.S. por status — com o MESMO componente (react-trello) e o
+ * mesmo visual do Kanban de atendimentos (`components/QuadroKanban/estilo`).
  *
  * As colunas NÃO são configuráveis: são os status do fluxo, que o backend
  * valida na gravação. Não há o que criar ou renomear aqui — diferente do
@@ -196,13 +66,17 @@ const formatarData = (valor) => {
  */
 const ServiceOrderBoard = ({ searchParam, onOpenOrder, recarregarRef }) => {
   const classes = useStyles();
+  useEstiloDoQuadro();
+  const theme = useTheme();
+  const tom = tomDoQuadro(theme);
+  const escuro = theme.palette.type === "dark";
+  const [boardWrapRef, alturaColuna] = useAlturaDaColuna();
 
   const [colunas, setColunas] = useState([]);
   const [carregando, setCarregando] = useState(true);
-  const [arrastando, setArrastando] = useState(null);
-  const [alvo, setAlvo] = useState(null);
   const [menu, setMenu] = useState({ anchor: null, order: null });
   const [avisamCliente, setAvisamCliente] = useState([]);
+  const [chatTicketId, setChatTicketId] = useState(null);
 
   // Sem isto, a atualização em tempo real (socket) recarregaria o quadro a cada
   // mensagem: o efeito de busca depende de `searchParam`, e o pai não deve
@@ -224,7 +98,6 @@ const ServiceOrderBoard = ({ searchParam, onOpenOrder, recarregarRef }) => {
   }, []);
 
   useEffect(() => {
-    setCarregando(true);
     const t = setTimeout(carregar, 400);
     return () => clearTimeout(t);
   }, [searchParam, carregar]);
@@ -247,18 +120,19 @@ const ServiceOrderBoard = ({ searchParam, onOpenOrder, recarregarRef }) => {
       .catch(() => setAvisamCliente([]));
   }, []);
 
-  const porStatus = useMemo(() => {
-    const mapa = {};
-    colunas.forEach((coluna) => {
-      mapa[coluna.status] = coluna;
-    });
-    return mapa;
-  }, [colunas]);
+  // O cabeçalho e o card são componentes criados uma vez (o react-trello
+  // remontaria as colunas se a referência mudasse a cada render); leem o que
+  // muda por estes refs.
+  const colunasRef = useRef(colunas);
+  colunasRef.current = colunas;
+  const avisamRef = useRef(avisamCliente);
+  avisamRef.current = avisamCliente;
 
   const mover = async (order, novoStatus) => {
     if (!order || order.status === novoStatus) return;
 
     const anterior = order.status;
+    const valor = Number(order.totalValue) || 0;
 
     // Move na tela primeiro: esperar a rede para o cartão sair do lugar faz o
     // arrastar parecer travado.
@@ -268,6 +142,7 @@ const ServiceOrderBoard = ({ searchParam, onOpenOrder, recarregarRef }) => {
           return {
             ...coluna,
             total: Math.max(0, coluna.total - 1),
+            valorTotal: Math.max(0, (coluna.valorTotal || 0) - valor),
             orders: coluna.orders.filter((o) => o.id !== order.id),
           };
         }
@@ -275,6 +150,7 @@ const ServiceOrderBoard = ({ searchParam, onOpenOrder, recarregarRef }) => {
           return {
             ...coluna,
             total: coluna.total + 1,
+            valorTotal: (coluna.valorTotal || 0) + valor,
             orders: [{ ...order, status: novoStatus }, ...coluna.orders],
           };
         }
@@ -285,7 +161,7 @@ const ServiceOrderBoard = ({ searchParam, onOpenOrder, recarregarRef }) => {
     try {
       await api.put(`/service-orders/${order.id}`, { status: novoStatus });
 
-      if (avisamCliente.includes(novoStatus)) {
+      if (avisamRef.current.includes(novoStatus)) {
         toast.info(
           `O.S. ${formatOrderNumber(order.number)} em "${statusLabel(
             novoStatus
@@ -305,155 +181,252 @@ const ServiceOrderBoard = ({ searchParam, onOpenOrder, recarregarRef }) => {
       await carregar();
     }
   };
+  const moverRef = useRef(mover);
+  moverRef.current = mover;
 
-  const aoSoltar = (evento, status) => {
-    evento.preventDefault();
-    setAlvo(null);
-    const arrastado = arrastando;
-    setArrastando(null);
-    if (arrastado) mover(arrastado, status);
+  const acharOrder = (id) => {
+    for (const coluna of colunasRef.current) {
+      const o = coluna.orders.find((x) => String(x.id) === String(id));
+      if (o) return o;
+    }
+    return null;
   };
 
-  const abrirMenu = (evento, order) => {
+  // react-trello: (deColuna, paraColuna, idDoCard). O card já se moveu na
+  // tela; `mover` grava e acerta contagem e valor.
+  const aoMoverEntreColunas = (deColuna, paraColuna, cardId) => {
+    const order = acharOrder(cardId);
+    if (order) mover(order, paraColuna);
+  };
+
+  // Soltar na mesma coluna não muda nada (a ordem é pela última atualização).
+  const soltarNoMesmoLugar = (cardId, deColuna, paraColuna) =>
+    String(deColuna) !== String(paraColuna);
+
+  const abrirMenuRef = useRef(null);
+  abrirMenuRef.current = (evento, order) => {
     evento.stopPropagation();
     setMenu({ anchor: evento.currentTarget, order });
   };
-
   const fecharMenu = () => setMenu({ anchor: null, order: null });
 
-  if (carregando) {
-    return (
-      <div className={classes.carregando}>
-        <CircularProgress size={26} />
-      </div>
-    );
-  }
+  const abrirOrderRef = useRef(onOpenOrder);
+  abrirOrderRef.current = onOpenOrder;
+
+  const CabecalhoDaColuna = useMemo(
+    () => (props) => {
+      const coluna =
+        colunasRef.current.find((c) => c.status === props.id) || {};
+      const carregadas = (coluna.orders || []).length;
+      const total = coluna.total || 0;
+      return (
+        <div style={{ padding: "4px 2px 8px" }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+            <span style={{ fontWeight: 700 }}>{props.title}</span>
+            {avisamRef.current.includes(props.id) && (
+              <Tooltip title="Mover para esta etapa avisa o cliente no WhatsApp">
+                <NotificationsActiveOutlinedIcon
+                  style={{ fontSize: 15, opacity: 0.7, marginLeft: "auto" }}
+                />
+              </Tooltip>
+            )}
+          </div>
+          <div style={{ fontSize: "0.78rem", opacity: 0.75 }}>
+            Total: {formatMoney(coluna.valorTotal || 0)}
+          </div>
+          <div style={{ fontSize: "0.72rem", opacity: 0.6 }}>
+            {/* O total é o real; a coluna carrega no máximo 50. Dizer "50"
+                quando há 312 esconderia o tamanho da fila. */}
+            {carregadas < total
+              ? `${carregadas} de ${total} ordens`
+              : `${total} ${total === 1 ? "ordem" : "ordens"}`}
+          </div>
+        </div>
+      );
+    },
+    []
+  );
+
+  const montarCard = (order) => {
+    const equipamento = [order.equipmentType, order.brand, order.model]
+      .filter(Boolean)
+      .join(" · ");
+    const abrir = () => abrirOrderRef.current && abrirOrderRef.current(order.id);
+
+    return {
+      id: String(order.id),
+      title: order.customerName || order.contact?.name || "Sem nome",
+      label: `O.S. nº ${formatOrderNumber(order.number)}`,
+      draggable: true,
+      description: (
+        <div
+          style={{ fontSize: "0.8rem", lineHeight: 1.5, cursor: "pointer" }}
+          onClick={abrir}
+        >
+          {(order.customerPhone || order.contact?.number) && (
+            <div
+              style={{
+                color: tom.medio,
+                overflow: "hidden",
+                textOverflow: "ellipsis",
+                whiteSpace: "nowrap",
+              }}
+            >
+              {order.customerPhone || order.contact?.number}
+            </div>
+          )}
+
+          <div style={{ marginTop: 2 }}>
+            <span
+              style={{
+                color: Number(order.totalValue) > 0 ? tom.valor : tom.fraco,
+                fontWeight: 700,
+              }}
+            >
+              {formatMoney(order.totalValue)}
+            </span>
+          </div>
+
+          {equipamento && (
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 4,
+                marginTop: 4,
+                color: tom.medio,
+              }}
+            >
+              <PhoneIphoneOutlinedIcon style={{ fontSize: 15, flexShrink: 0 }} />
+              <span
+                style={{
+                  overflow: "hidden",
+                  textOverflow: "ellipsis",
+                  whiteSpace: "nowrap",
+                }}
+              >
+                {equipamento}
+              </span>
+            </div>
+          )}
+
+          {order.reportedIssue && (
+            <div style={{ marginTop: 4, color: tom.fraco }}>
+              {order.reportedIssue.length > 60
+                ? `${order.reportedIssue.slice(0, 60)}…`
+                : order.reportedIssue}
+            </div>
+          )}
+
+          {order.deliveryForecast && (
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 4,
+                marginTop: 4,
+                color: tom.fraco,
+              }}
+              title="Previsão de entrega"
+            >
+              <EventOutlinedIcon style={{ fontSize: 15 }} />
+              Previsão {formatarData(order.deliveryForecast)}
+            </div>
+          )}
+
+          <div
+            style={{
+              display: "flex",
+              flexWrap: "wrap",
+              alignItems: "center",
+              gap: 6,
+              marginTop: 8,
+            }}
+          >
+            {/* Sem atendimento (O.S. do balcão sem conversa) não há o que
+                abrir: o botão some em vez de abrir uma gaveta vazia. */}
+            {order.ticketId && (
+              <button
+                className={classes.button}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setChatTicketId(order.ticketId);
+                }}
+              >
+                Conversa
+              </button>
+            )}
+            <button
+              className={order.ticketId ? classes.buttonSecundario : classes.button}
+              onClick={(e) => {
+                e.stopPropagation();
+                abrir();
+              }}
+            >
+              Detalhes
+            </button>
+            {/* Arrastar não alcança quem usa teclado ou leitor de tela.
+                Este menu é o mesmo comando por outro caminho. */}
+            <Tooltip title="Mover para outra etapa">
+              <button
+                className={classes.buttonIcone}
+                aria-label={`Mover O.S. ${formatOrderNumber(
+                  order.number
+                )} para outra etapa`}
+                onClick={(e) => abrirMenuRef.current(e, order)}
+              >
+                <SwapHorizOutlinedIcon fontSize="small" />
+              </button>
+            </Tooltip>
+          </div>
+        </div>
+      ),
+    };
+  };
+
+  const dados = useMemo(
+    () => ({
+      lanes: colunas.map((coluna) => ({
+        id: coluna.status,
+        title: coluna.label,
+        label: String(coluna.total),
+        cards: coluna.orders.map(montarCard),
+        style: {
+          backgroundColor: tom.coluna,
+          borderTop: `3px solid ${statusColor(coluna.status)}`,
+          color: tom.texto,
+          // Altura em pixels, medida — ver useAlturaDaColuna.
+          ...(alturaColuna
+            ? { height: alturaColuna, maxHeight: alturaColuna }
+            : {}),
+        },
+      })),
+    }),
+    // `escuro`: as cores vão inline no `dados`, então trocar o modo precisa
+    // reconstruir. `avisamCliente` entra pelo cabeçalho.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [colunas, alturaColuna, escuro, avisamCliente]
+  );
 
   return (
     <>
-      <div className={classes.quadro}>
-        {colunas.map((coluna) => (
-          <section
-            key={coluna.status}
-            className={[
-              classes.coluna,
-              alvo === coluna.status ? classes.colunaAlvo : "",
-            ]
-              .filter(Boolean)
-              .join(" ")}
-            onDragOver={(e) => {
-              e.preventDefault();
-              setAlvo(coluna.status);
-            }}
-            onDragLeave={() => setAlvo((a) => (a === coluna.status ? null : a))}
-            onDrop={(e) => aoSoltar(e, coluna.status)}
-            aria-label={`${coluna.label}: ${coluna.total} ordens`}
-          >
-            <header className={classes.cabecalho}>
-              <span
-                className={classes.bolinha}
-                style={{ backgroundColor: statusColor(coluna.status) }}
-                aria-hidden="true"
-              />
-              <span className={classes.titulo}>{coluna.label}</span>
-              {avisamCliente.includes(coluna.status) && (
-                <Tooltip title="Mover para esta etapa avisa o cliente no WhatsApp">
-                  <NotificationsActiveOutlinedIcon
-                    style={{ fontSize: 14 }}
-                    className={classes.avisoNoMenu}
-                  />
-                </Tooltip>
-              )}
-              <span className={classes.contagem}>
-                {/* O total é o real; a coluna carrega no máximo 50. Dizer "50"
-                    quando há 312 esconderia o tamanho da fila. */}
-                {coluna.orders.length < coluna.total
-                  ? `${coluna.orders.length} de ${coluna.total}`
-                  : coluna.total}
-              </span>
-            </header>
-
-            <div className={classes.lista}>
-              {!coluna.orders.length && (
-                <div className={classes.vazio}>Nenhuma O.S. aqui.</div>
-              )}
-
-              {coluna.orders.map((order) => (
-                <article
-                  key={order.id}
-                  className={[
-                    classes.cartao,
-                    arrastando?.id === order.id ? classes.arrastando : "",
-                  ]
-                    .filter(Boolean)
-                    .join(" ")}
-                  draggable
-                  tabIndex={0}
-                  role="button"
-                  onDragStart={() => setArrastando(order)}
-                  onDragEnd={() => {
-                    setArrastando(null);
-                    setAlvo(null);
-                  }}
-                  onClick={() => onOpenOrder && onOpenOrder(order.id)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") {
-                      e.preventDefault();
-                      if (onOpenOrder) onOpenOrder(order.id);
-                    }
-                  }}
-                >
-                  <div className={classes.linhaTopo}>
-                    <span className={classes.numero}>
-                      Nº {formatOrderNumber(order.number)}
-                    </span>
-                    <div style={{ flex: 1 }} />
-                    {/* Arrastar não alcança quem usa teclado ou leitor de tela.
-                        Este menu é o mesmo comando por outro caminho. */}
-                    <Tooltip title="Mover para outra etapa">
-                      <IconButton
-                        size="small"
-                        className={classes.mover}
-                        aria-label={`Mover O.S. ${formatOrderNumber(
-                          order.number
-                        )} para outra etapa`}
-                        onClick={(e) => abrirMenu(e, order)}
-                      >
-                        <SwapHorizOutlinedIcon style={{ fontSize: 16 }} />
-                      </IconButton>
-                    </Tooltip>
-                  </div>
-
-                  <div className={classes.cliente}>
-                    {order.customerName || order.contact?.name || "Sem nome"}
-                  </div>
-
-                  {(order.brand || order.model || order.equipmentType) && (
-                    <div className={classes.equipamento}>
-                      {[order.equipmentType, order.brand, order.model]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </div>
-                  )}
-
-                  <div className={classes.rodape}>
-                    <span className={classes.valor}>
-                      {formatMoney(order.totalValue)}
-                    </span>
-                    {order.deliveryForecast && (
-                      <Tooltip title="Previsão de entrega">
-                        <span className={classes.previsao}>
-                          <EventOutlinedIcon style={{ fontSize: 13 }} />
-                          {formatarData(order.deliveryForecast)}
-                        </span>
-                      </Tooltip>
-                    )}
-                  </div>
-                </article>
-              ))}
-            </div>
-          </section>
-        ))}
+      {/* O embrulho fica montado mesmo carregando: é dele que sai a medida da
+          altura da coluna, e ela é tirada uma vez, na montagem. */}
+      <div className={classes.boardWrap} ref={boardWrapRef}>
+        {carregando ? (
+          <ContentLoading />
+        ) : (
+          <Board
+            data={dados}
+            draggable
+            laneDraggable={false}
+            cardDraggable
+            onCardMoveAcrossLanes={aoMoverEntreColunas}
+            handleDragEnd={soltarNoMesmoLugar}
+            components={{ LaneHeader: CabecalhoDaColuna }}
+            style={{ backgroundColor: "transparent", height: "100%" }}
+          />
+        )}
       </div>
 
       <Menu
@@ -461,28 +434,34 @@ const ServiceOrderBoard = ({ searchParam, onOpenOrder, recarregarRef }) => {
         open={Boolean(menu.anchor)}
         onClose={fecharMenu}
       >
-        {Object.keys(porStatus).map((status) => (
+        {colunas.map(({ status }) => (
           <MenuItem
             key={status}
             disabled={menu.order?.status === status}
             onClick={() => {
               const order = menu.order;
               fecharMenu();
-              mover(order, status);
+              moverRef.current(order, status);
             }}
           >
             {statusLabel(status)}
             {avisamCliente.includes(status) && (
               <Tooltip title="Avisa o cliente no WhatsApp">
                 <NotificationsActiveOutlinedIcon
-                  style={{ fontSize: 14 }}
-                  className={classes.avisoNoMenu}
+                  style={{ fontSize: 14, marginLeft: 6, opacity: 0.7 }}
                 />
               </Tooltip>
             )}
           </MenuItem>
         ))}
       </Menu>
+
+      <KanbanChatDrawer
+        open={Boolean(chatTicketId)}
+        ticketId={chatTicketId}
+        onClose={() => setChatTicketId(null)}
+        onTicketChanged={carregar}
+      />
     </>
   );
 };

@@ -23,11 +23,12 @@ const useStyles = makeStyles(theme => ({
 	},
 }));
 
-const MainContainer = ({ children }) => {
+// `maxWidth={false}` ocupa a largura toda (quadros); ausente, vale o padrão.
+const MainContainer = ({ children, maxWidth }) => {
 	const classes = useStyles();
 
 	return (
-		<Container className={classes.mainContainer}>
+		<Container className={classes.mainContainer} maxWidth={maxWidth}>
 			<div className={classes.contentWrapper}>{children}</div>
 		</Container>
 	);

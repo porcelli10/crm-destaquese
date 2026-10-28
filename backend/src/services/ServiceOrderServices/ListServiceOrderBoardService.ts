@@ -17,6 +17,9 @@ export interface ColunaDoQuadro {
   status: string;
   label: string;
   total: number;
+  // Soma de totalValue da coluna INTEIRA, não só das que vieram no limite —
+  // é o "Total: R$" do cabeçalho, igual ao Kanban de atendimentos.
+  valorTotal: number;
   orders: ServiceOrder[];
 }
 
@@ -72,24 +75,29 @@ const ListServiceOrderBoardService = async ({
 
   const columns = await Promise.all(
     SERVICE_ORDER_STATUSES.map(async status => {
-      const { count, rows } = await ServiceOrder.findAndCountAll({
-        where: { ...(base as any), status },
-        limit: LIMITE_POR_COLUNA,
-        distinct: true,
-        // Recem-mexida primeiro: o cartao que acabou de chegar na coluna
-        // aparece no topo dela, que e onde o usuario olha depois de arrastar.
-        order: [["updatedAt", "DESC"]],
-        include: [
-          { model: ServiceOrderItem, as: "items" },
-          { model: Contact, as: "contact", attributes: ["id", "name", "number"] },
-          { model: User, as: "user", attributes: ["id", "name"] }
-        ]
-      });
+      const where = { ...(base as any), status };
+      const [{ count, rows }, soma] = await Promise.all([
+        ServiceOrder.findAndCountAll({
+          where,
+          limit: LIMITE_POR_COLUNA,
+          distinct: true,
+          // Recem-mexida primeiro: o cartao que acabou de chegar na coluna
+          // aparece no topo dela, que e onde o usuario olha depois de arrastar.
+          order: [["updatedAt", "DESC"]],
+          include: [
+            { model: ServiceOrderItem, as: "items" },
+            { model: Contact, as: "contact", attributes: ["id", "name", "number"] },
+            { model: User, as: "user", attributes: ["id", "name"] }
+          ]
+        }),
+        ServiceOrder.sum("totalValue", { where })
+      ]);
 
       return {
         status,
         label: statusLabel(status),
         total: count,
+        valorTotal: Number(soma) || 0,
         orders: rows
       };
     })

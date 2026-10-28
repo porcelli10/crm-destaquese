@@ -1,7 +1,7 @@
 // Models mockados por factory (não carrega o Sequelize real / sem banco).
 jest.mock("../../../models/ServiceOrder", () => ({
   __esModule: true,
-  default: { findAndCountAll: jest.fn() }
+  default: { findAndCountAll: jest.fn(), sum: jest.fn() }
 }));
 jest.mock("../../../models/ServiceOrderItem", () => ({ __esModule: true, default: {} }));
 jest.mock("../../../models/Contact", () => ({ __esModule: true, default: {} }));
@@ -21,6 +21,7 @@ const COMPANY = 42;
 beforeEach(() => {
   jest.clearAllMocks();
   mock(ServiceOrder.findAndCountAll).mockResolvedValue({ count: 0, rows: [] });
+  mock(ServiceOrder.sum).mockResolvedValue(null);
 });
 
 describe("colunas do quadro", () => {
@@ -81,6 +82,22 @@ describe("limite por coluna", () => {
     expect(limitePorColuna).toBe(50);
     expect(columns[0].total).toBe(312);
     expect(columns[0].orders).toHaveLength(50);
+  });
+
+  it("o valor do cabeçalho soma a coluna INTEIRA, com o mesmo where", async () => {
+    mock(ServiceOrder.sum).mockResolvedValue("1250.5");
+
+    const { columns } = await ListServiceOrderBoardService({ companyId: COMPANY });
+
+    expect(columns[0].valorTotal).toBe(1250.5);
+    const [campo, { where }] = mock(ServiceOrder.sum).mock.calls[0];
+    expect(campo).toBe("totalValue");
+    expect(where).toEqual(mock(ServiceOrder.findAndCountAll).mock.calls[0][0].where);
+  });
+
+  it("coluna vazia vale zero, não NaN", async () => {
+    const { columns } = await ListServiceOrderBoardService({ companyId: COMPANY });
+    expect(columns[0].valorTotal).toBe(0);
   });
 
   it("ordena por updatedAt desc — o cartão recém-movido fica no topo", async () => {

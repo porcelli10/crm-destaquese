@@ -124,11 +124,13 @@ const useStyles = makeStyles((theme) => ({
   // `minHeight: 0` a coluna não consegue encolher abaixo do próprio conteúdo e
   // a rolagem vertical dela vaza para a página — a mesma armadilha de flexbox
   // já documentada no `boardWrap` do Kanban.
+  // O quadro fica direto sobre a página, como o Kanban de atendimentos —
+  // sem moldura de Paper em volta.
   quadroPaper: {
     flex: 1,
     minHeight: 0,
-    padding: theme.spacing(1),
     display: "flex",
+    flexDirection: "column",
     overflow: "hidden",
   },
 }));
@@ -282,7 +284,7 @@ const ServiceOrders = () => {
   };
 
   return (
-    <MainContainer>
+    <MainContainer maxWidth={visao === "quadro" ? false : undefined}>
       <ConfirmationModal
         title={
           deletingOrder &&
@@ -452,13 +454,13 @@ const ServiceOrders = () => {
       </MainHeader>
 
       {visao === "quadro" && (
-        <Paper className={classes.quadroPaper} variant="outlined">
+        <div className={classes.quadroPaper}>
           <ServiceOrderBoard
             searchParam={searchParam}
             onOpenOrder={(id) => handleOpenModal(id)}
             recarregarRef={recarregarQuadro}
           />
-        </Paper>
+        </div>
       )}
 
       {visao === "lista" && (
