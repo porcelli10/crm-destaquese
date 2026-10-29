@@ -9,6 +9,7 @@ import ListarMensagensViaApiService from "../services/TicketServices/ListarMensa
 import ListarFunilViaApiService from "../services/TicketServices/ListarFunilViaApiService";
 import { ListarCardsDoFunilViaApi, DefinirEtiquetasDoCardViaApi } from "../services/TicketServices/CarteiraViaApiService";
 import { CriarColunaViaApi, CriarAutomacaoViaApi, CriarTemplateViaApi, CriarFunilMensagensViaApi, AplicarModeloViaApi } from "../services/TicketServices/ConfigurarFunilViaApiService";
+import { ExcluirColunaViaApi } from "../services/TicketServices/ExcluirColunaViaApiService";
 import { getIO } from "../libs/socket";
 import { InfoDaConexaoViaApi, ListarTemplatesViaApi, AtivarAutomacaoViaApi } from "../services/TicketServices/ConexaoViaApiService";
 
@@ -247,6 +248,19 @@ export const createColumnViaApi = async (req: Request, res: Response): Promise<R
     jaExistia,
     ...(afterEncontrada !== undefined ? { afterEncontrada } : {}),
     column: { id: tag.id, name: tag.name, color: tag.color, position: tag.position, holdsAgent: Boolean(tag.manterAgentePausado), pipelineId: tag.pipelineId }
+  });
+};
+
+/** DELETE /api/kanban/columns  body: { column?|tagId?, pipelineId?, moveTo? } — com card dentro só sai com moveTo (cards vão antes, pelo caminho do arrastar) */
+export const deleteColumnViaApi = async (req: Request, res: Response): Promise<Response> => {
+  const { whatsappId } = req.params as unknown as { whatsappId: number };
+  const b = { ...(req.query || {}), ...(req.body || {}) } as { column?: string; tagId?: number | string; pipelineId?: number; moveTo?: string };
+  const r = await ExcluirColunaViaApi({ whatsappId, column: b.column, tagId: b.tagId, pipelineId: b.pipelineId ? Number(b.pipelineId) : undefined, moveTo: b.moveTo });
+  return res.status(200).json({
+    message: "Coluna excluída",
+    column: r.coluna,
+    cardsMovidos: r.lote ? r.lote.ok + r.lote.semMudanca : 0,
+    ...(r.destino ? { destino: r.destino } : {})
   });
 };
 

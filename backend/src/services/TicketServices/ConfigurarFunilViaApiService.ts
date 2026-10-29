@@ -26,20 +26,20 @@ import { logger } from "../../utils/logger";
  * confia no admin, a API não pode confiar em ninguém.
  */
 
-async function empresaDaConexao(whatsappId: number) {
+export async function empresaDaConexao(whatsappId: number) {
   const whatsapp = await Whatsapp.findByPk(whatsappId);
   if (!whatsapp) throw new AppError("Não foi possível realizar a operação", 404);
   return whatsapp;
 }
 
-async function funilDaEmpresa(companyId: number, whatsappId: number, pipelineId?: number) {
+export async function funilDaEmpresa(companyId: number, whatsappId: number, pipelineId?: number) {
   const alvo = pipelineId ? Number(pipelineId) : await pipelineDaConexao(companyId, whatsappId);
   const funil = alvo ? await Pipeline.findOne({ where: { id: alvo, companyId } }) : null;
   if (!funil) throw new AppError("Funil não encontrado", 404);
   return funil;
 }
 
-async function colunaPorNome(companyId: number, pipelineId: number, nome: string) {
+export async function colunaPorNome(companyId: number, pipelineId: number, nome: string) {
   return Tag.findOne({ where: { companyId, kanban: 1, pipelineId, name: { [Op.iLike]: nome.trim() } } });
 }
 

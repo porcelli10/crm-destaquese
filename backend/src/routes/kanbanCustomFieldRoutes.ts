@@ -75,6 +75,8 @@ kanbanCustomFieldRoutes.get(
 
 // API externa (ESCRITA, bloco 3): criar coluna, automação e template — o Rafael chama depois do "sim" do Fábio.
 kanbanCustomFieldRoutes.post("/api/kanban/columns", tokenAuth, KanbanMoveController.createColumnViaApi);
+// API externa (29/10): excluir coluna — mesmas guardas do painel (Suporte travado, coluna com card só com moveTo).
+kanbanCustomFieldRoutes.delete("/api/kanban/columns", tokenAuth, KanbanMoveController.deleteColumnViaApi);
 kanbanCustomFieldRoutes.post("/api/kanban/automations", tokenAuth, KanbanMoveController.createAutomationViaApi);
 kanbanCustomFieldRoutes.post("/api/kanban/templates", tokenAuth, KanbanMoveController.createTemplateViaApi);
 kanbanCustomFieldRoutes.post("/api/kanban/funnels", tokenAuth, KanbanMoveController.createMessageFunnelViaApi);
