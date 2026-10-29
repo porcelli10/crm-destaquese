@@ -1,5 +1,6 @@
 import TicketReferral from "../../models/TicketReferral";
 import { logger } from "../../utils/logger";
+import { MarcarTrafegoPago } from "../LeadOriginServices/MarcarTrafegoPagoService";
 
 /**
  * Grava de qual anúncio o atendimento veio.
@@ -49,6 +50,9 @@ const SaveTicketReferralService = async (
         referral.headline ? ` ("${String(referral.headline).slice(0, 60)}")` : ""
       }`
     );
+
+    // Referral é anúncio da Meta: etiqueta "Tráfego Pago", se a empresa a criou. Não lança.
+    await MarcarTrafegoPago([ticketId], companyId);
   } catch (err) {
     logger.error(
       `Falha ao gravar a origem do ticket ${ticketId} (anúncio ${sourceId}): ${err}`

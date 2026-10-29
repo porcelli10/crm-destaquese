@@ -8,6 +8,7 @@ import {
   podeSerMarcador
 } from "../../helpers/marcadorDeOrigem";
 import { marcadoresPendentes } from "./cacheDeSugestoes";
+import { escolherEtiquetaDeOrigem } from "../../helpers/etiquetaDeOrigem";
 import { logger } from "../../utils/logger";
 
 /**
@@ -83,12 +84,8 @@ export const acharEtiquetaOrganico = async (
     attributes: ["id", "name"]
   });
 
-  return (
-    tags.find(
-      t =>
-        (t.name || "").trim().toLowerCase() === NOME_DA_ETIQUETA_ORGANICO
-    ) || null
-  );
+  // "Orgânico" exato, ou agrupado ("ORIGEM | Orgânico") — o exato vence (helpers/etiquetaDeOrigem).
+  return escolherEtiquetaDeOrigem(tags, NOME_DA_ETIQUETA_ORGANICO);
 };
 
 const MarcarLeadOrganicoService = async (

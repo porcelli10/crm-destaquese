@@ -111,6 +111,33 @@ describe("MarcarLeadOrganicoService", () => {
     await expect(MarcarLeadOrganicoService(50, 9, true)).resolves.toBe(true);
   });
 
+  // RC Tech (29/10): etiquetas em grupos — "ORIGEM | Orgânico" também liga.
+  it("acha a etiqueta agrupada (\"ORIGEM | Orgânico\")", async () => {
+    comEtiqueta("ORIGEM | Orgânico");
+    semOrigem();
+
+    await expect(MarcarLeadOrganicoService(50, 9, true)).resolves.toBe(true);
+    expect(TicketTag.create).toHaveBeenCalledWith({ ticketId: 50, tagId: 139 });
+  });
+
+  it("o nome exato vence o agrupado (quem já usava \"Orgânico\" segue nela)", async () => {
+    (Tag.findAll as jest.Mock).mockResolvedValue([
+      { id: 200, name: "ORIGEM | Orgânico" },
+      { id: 139, name: "Orgânico" }
+    ]);
+    semOrigem();
+
+    await expect(MarcarLeadOrganicoService(50, 9, true)).resolves.toBe(true);
+    expect(TicketTag.create).toHaveBeenCalledWith({ ticketId: 50, tagId: 139 });
+  });
+
+  it("NÃO casa nome que só CONTÉM orgânico", async () => {
+    comEtiqueta("Orgânico Instagram");
+    semOrigem();
+
+    await expect(MarcarLeadOrganicoService(50, 9, true)).resolves.toBe(false);
+  });
+
   /*
    * Acento CONTA — mesma régua do modelo de pipeline do Kanban: "Organico" e
    * "Orgânico" são etiquetas diferentes na tela, e casá-las faria o serviço
