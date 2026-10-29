@@ -6,6 +6,7 @@ import Ticket from "../../models/Ticket";
 import Contact from "../../models/Contact";
 import Tag from "../../models/Tag";
 import TicketTag from "../../models/TicketTag";
+import ManterUmaEtiquetaPorGrupo from "../TagServices/ManterUmaEtiquetaPorGrupoService";
 import EmitTicketUpdate from "./EmitTicketUpdate";
 import { reagirAEtiquetasDoAtendimento } from "./EtiquetaQuePausaAgenteService";
 
@@ -174,13 +175,20 @@ export const DefinirEtiquetasDoCardViaApi = async ({
     if (apagadas > 0) removidas.push(tag);
   }
 
-  if (adicionadas.length || removidas.length || mudaValor) {
+  // Uma etiqueta por grupo (Setting gruposDeEtiquetaExclusivos). Nunca lança.
+  const tiradasPeloGrupo = await ManterUmaEtiquetaPorGrupo({
+    ticketId: ticket.id,
+    companyId,
+    adicionadas: adicionadas.map(t => Number(t.id))
+  });
+
+  if (adicionadas.length || removidas.length || tiradasPeloGrupo.length || mudaValor) {
     await EmitTicketUpdate(ticket.id, companyId);
-    if (adicionadas.length || removidas.length) reagirAEtiquetasDoAtendimento({
+    if (adicionadas.length || removidas.length || tiradasPeloGrupo.length) reagirAEtiquetasDoAtendimento({
       ticketId: ticket.id,
       companyId,
       adicionadas: adicionadas.map(t => t.id),
-      removidas: removidas.map(t => t.id)
+      removidas: [...removidas.map(t => t.id), ...tiradasPeloGrupo]
     });
   }
 

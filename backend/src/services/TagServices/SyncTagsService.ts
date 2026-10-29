@@ -6,6 +6,7 @@ import TicketTag from "../../models/TicketTag";
 import { reagirAEtiquetasDoAtendimento } from "../TicketServices/EtiquetaQuePausaAgenteService";
 import { ehEtiquetaDeSuporte } from "../../helpers/etiquetaDeSuporte";
 import { logger } from "../../utils/logger";
+import ManterUmaEtiquetaPorGrupo from "./ManterUmaEtiquetaPorGrupoService";
 
 interface Request {
   tags: Tag[];
@@ -86,6 +87,18 @@ const SyncTags = async ({
     where: { ticketId, ...(idsDeColuna.size ? { tagId: { [Op.notIn]: [...idsDeColuna] } } : {}) }
   });
   await TicketTag.bulkCreate(tagList);
+
+  // Uma etiqueta por grupo (Setting gruposDeEtiquetaExclusivos): entre as que
+  // ENTRARAM agora, a última de cada grupo vence e as outras do grupo saem —
+  // inclusive a que já estava. Nunca lança.
+  const tiradasPeloGrupo = new Set(
+    await ManterUmaEtiquetaPorGrupo({
+      ticketId: Number(ticketId),
+      companyId: Number(ticket?.companyId),
+      adicionadas: tagList.map(t => Number(t.tagId)).filter(id => !antes.has(id))
+    })
+  );
+  tiradasPeloGrupo.forEach(id => depois.delete(id));
 
   // O `reload` estava sem `await`: quem recebia o ticket de volta podia ver a
   // lista de tags ANTERIOR. Passou a importar quando as abas começaram a se

@@ -5,6 +5,7 @@ import Whatsapp from "../../models/Whatsapp";
 import Tag from "../../models/Tag";
 import Ticket from "../../models/Ticket";
 import TicketTag from "../../models/TicketTag";
+import ManterUmaEtiquetaPorGrupo from "./ManterUmaEtiquetaPorGrupoService";
 import { reagirAEtiquetasDoAtendimento } from "../TicketServices/EtiquetaQuePausaAgenteService";
 import CheckContactNumber from "../WbotServices/CheckNumber";
 import CreateOrUpdateContactService from "../ContactServices/CreateOrUpdateContactService";
@@ -110,11 +111,18 @@ const AddTagToContactService = async ({
       ticketId: ticket.id,
       tagId: tagRecord.id
     } as any);
+    // Uma etiqueta por grupo (Setting gruposDeEtiquetaExclusivos): sai a anterior do grupo. Nunca lança.
+    const tiradasPeloGrupo = await ManterUmaEtiquetaPorGrupo({
+      ticketId: ticket.id,
+      companyId,
+      adicionadas: [tagRecord.id]
+    });
 
     reagirAEtiquetasDoAtendimento({
       ticketId: ticket.id,
       companyId,
-      adicionadas: [tagRecord.id]
+      adicionadas: [tagRecord.id],
+      removidas: tiradasPeloGrupo
     });
   }
 

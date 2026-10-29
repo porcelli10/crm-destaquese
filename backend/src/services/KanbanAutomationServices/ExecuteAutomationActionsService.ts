@@ -8,6 +8,7 @@ import { logger } from "../../utils/logger";
 import Ticket from "../../models/Ticket";
 import Tag from "../../models/Tag";
 import TicketTag from "../../models/TicketTag";
+import ManterUmaEtiquetaPorGrupo from "../TagServices/ManterUmaEtiquetaPorGrupoService";
 import Schedule from "../../models/Schedule";
 import ShowTicketService from "../TicketServices/ShowTicketService";
 import UpdateTicketService from "../TicketServices/UpdateTicketService";
@@ -206,10 +207,17 @@ const ExecuteAutomationActionsService = async (
                 ticketId: ticket.id,
                 tagId: a.tagId
               } as any);
+              // Uma etiqueta por grupo (Setting gruposDeEtiquetaExclusivos). Nunca lança.
+              const tiradasPeloGrupo = await ManterUmaEtiquetaPorGrupo({
+                ticketId: ticket.id,
+                companyId,
+                adicionadas: [Number(a.tagId)]
+              });
               await reagirAEtiquetasDoAtendimento({
                 ticketId: ticket.id,
                 companyId,
-                adicionadas: [a.tagId]
+                adicionadas: [a.tagId],
+                removidas: tiradasPeloGrupo
               });
             }
           }

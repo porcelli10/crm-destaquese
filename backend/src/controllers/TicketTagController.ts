@@ -11,6 +11,7 @@ import SendTicketGoogleConversionService from "../services/GoogleAdsServices/Sen
 import SetTicketKanbanColumnService from "../services/TicketServices/SetTicketKanbanColumnService";
 import EnviarParaSuporteService from "../services/TicketServices/EnviarParaSuporteService";
 import { ehEtiquetaDeSuporte } from "../helpers/etiquetaDeSuporte";
+import ManterUmaEtiquetaPorGrupo from "../services/TagServices/ManterUmaEtiquetaPorGrupoService";
 
 /**
  * Confere que o atendimento é da empresa de quem chamou.
@@ -89,6 +90,11 @@ export const store = async (req: Request, res: Response): Promise<Response> => {
     where: { ticketId: Number(ticketId), tagId: Number(tagId) },
     defaults: { ticketId: Number(ticketId), tagId: Number(tagId) } as any
   });
+  // Uma etiqueta por grupo (Setting gruposDeEtiquetaExclusivos): antes do socket,
+  // para a tela já receber o card sem a anterior. Nunca lança.
+  const tiradasPeloGrupo = criada
+    ? await ManterUmaEtiquetaPorGrupo({ ticketId: Number(ticketId), companyId, adicionadas: [Number(tagId)] })
+    : [];
 
   await EmitTicketUpdate(Number(ticketId), companyId);
 
@@ -98,7 +104,8 @@ export const store = async (req: Request, res: Response): Promise<Response> => {
     reagirAEtiquetasDoAtendimento({
       ticketId: Number(ticketId),
       companyId,
-      adicionadas: [Number(tagId)]
+      adicionadas: [Number(tagId)],
+      removidas: tiradasPeloGrupo
     });
   }
 
