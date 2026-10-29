@@ -22,6 +22,8 @@ import TaskModal from "../TaskModal";
 
 const TicketOptionsMenu = ({ ticket, menuOpen, handleClose, anchorEl }) => {
 	const [confirmationOpen, setConfirmationOpen] = useState(false);
+	const [reiniciarOpen, setReiniciarOpen] = useState(false);
+	const [reiniciando, setReiniciando] = useState(false);
 	const [transferTicketModalOpen, setTransferTicketModalOpen] = useState(false);
 	const [exportarPdfOpen, setExportarPdfOpen] = useState(false);
 	const isMounted = useRef(true);
@@ -66,6 +68,31 @@ const TicketOptionsMenu = ({ ticket, menuOpen, handleClose, anchorEl }) => {
 			await api.delete(`/tickets/${ticket.id}`);
 		} catch (err) {
 			toastError(err);
+		}
+	};
+
+	/*
+	 * "Testar como cliente novo": o dono da loja testa a IA pelo próprio
+	 * número, que já tem ticket e histórico — a saudação da fila não sai e o
+	 * agente continua a conversa antiga. O backend zera o agente de IA e apaga
+	 * os atendimentos do contato; a próxima mensagem entra como lead novo.
+	 * Sai da conversa porque o ticket deixa de existir.
+	 */
+	const handleReiniciarTeste = async () => {
+		setReiniciando(true);
+		try {
+			const { data } = await api.post(`/tickets/${ticket.id}/reiniciar-teste`);
+			toast.success(
+				data.agenteZerado
+					? "Pronto: histórico zerado no CRM e no agente de IA. Mande uma mensagem nova para testar."
+					: "Histórico zerado no CRM (esta empresa não tem agente de IA ligado)."
+			);
+			setReiniciarOpen(false);
+			history.push("/tickets");
+		} catch (err) {
+			toastError(err);
+		} finally {
+			setReiniciando(false);
 		}
 	};
 
@@ -223,6 +250,25 @@ const TicketOptionsMenu = ({ ticket, menuOpen, handleClose, anchorEl }) => {
 					ticketId={ticket.id}
 					onDone={(ok) => ok && handleClose()}
 				/>
+				{/*
+				  * Só admin, como o Deletar: apaga histórico. Não é para o
+				  * cliente de verdade — é para o dono da loja testar a IA pelo
+				  * próprio número como se fosse um lead novo.
+				  */}
+				<Can
+					role={user.profile}
+					perform="ticket-options:deleteTicket"
+					yes={() => (
+						<MenuItem
+							onClick={() => {
+								setReiniciarOpen(true);
+								handleClose();
+							}}
+						>
+							Testar como cliente novo
+						</MenuItem>
+					)}
+				/>
 				<Can
 					role={user.profile}
 					perform="ticket-options:deleteTicket"
@@ -244,6 +290,18 @@ const TicketOptionsMenu = ({ ticket, menuOpen, handleClose, anchorEl }) => {
 				onConfirm={handleDeleteTicket}
 			>
 				{i18n.t("ticketOptionsMenu.confirmationModal.message")}
+			</ConfirmationModal>
+			<ConfirmationModal
+				title={`Testar como cliente novo: ${ticket.contact.name}?`}
+				open={reiniciarOpen}
+				onClose={setReiniciarOpen}
+				onConfirm={handleReiniciarTeste}
+			>
+				{reiniciando
+					? "Zerando…"
+					: "Apaga TODO o histórico deste número no CRM e na memória do agente de IA. " +
+					  "A próxima mensagem dele entra como um cliente novo (com a saudação inicial). " +
+					  "Use só para testes com o seu próprio número — não dá para desfazer."}
 			</ConfirmationModal>
 			<TransferTicketModalCustom
 				modalOpen={transferTicketModalOpen}

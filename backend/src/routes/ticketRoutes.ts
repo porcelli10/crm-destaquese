@@ -2,6 +2,7 @@ import express from "express";
 import isAuth from "../middleware/isAuth";
 
 import * as TicketController from "../controllers/TicketController";
+import * as ReiniciarTesteController from "../controllers/ReiniciarTesteController";
 
 const ticketRoutes = express.Router();
 
@@ -69,5 +70,13 @@ ticketRoutes.get(
 ticketRoutes.put("/tickets/:ticketId", isAuth, TicketController.update);
 
 ticketRoutes.delete("/tickets/:ticketId", isAuth, TicketController.remove);
+
+// "Testar como cliente novo" (menu ⋮, só admin): zera o agente de IA e apaga os
+// atendimentos do contato — a próxima mensagem entra como lead novo (2026-10-29).
+ticketRoutes.post(
+  "/tickets/:ticketId/reiniciar-teste",
+  isAuth,
+  ReiniciarTesteController.reiniciar
+);
 
 export default ticketRoutes;

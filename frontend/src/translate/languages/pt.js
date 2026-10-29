@@ -1697,6 +1697,8 @@ const messages = {
         ERR_NO_SERVICE_ORDER_FOUND: "Ordem de serviço não encontrada.",
         ERR_SERVICE_ORDER_NOT_AWAITING_APPROVAL: "Esta ordem de serviço não está aguardando aprovação do orçamento.",
         ERR_NO_TICKET_FOUND: "Nenhum tíquete encontrado com este ID.",
+        ERR_REINICIAR_GRUPO: "Não dá para reiniciar um grupo como cliente novo.",
+        ERR_AGENTE_NAO_RESETOU: "O agente de IA não aceitou o reset — nada foi apagado. Tente de novo em instantes.",
         ERR_NO_USER_FOUND: "Nenhum usuário encontrado com este ID.",
         ERR_NO_WAPP_FOUND: "Nenhum WhatsApp encontrado com este ID.",
         ERR_CREATING_MESSAGE: "Erro ao criar mensagem no banco de dados.",
