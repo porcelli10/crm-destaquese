@@ -60,7 +60,9 @@ const SendTextMessageInstagram = async ({
         ...camposDoAutor(autor),
         read: true,
         mediaType: "conversation",
-        ack: 1
+        // 2 = enviada: a Meta aceitou e devolveu o id. Este canal não manda status
+        // de entrega depois, e com 1 o relógio de "pendente" ficava para sempre.
+        ack: 2
       },
       companyId: ticket.companyId
     });

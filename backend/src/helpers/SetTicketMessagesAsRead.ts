@@ -4,7 +4,7 @@ import { getIO } from "../libs/socket";
 import Message from "../models/Message";
 import Ticket from "../models/Ticket";
 import { logger } from "../utils/logger";
-import GetTicketWbot from "./GetTicketWbot";
+import { getWbot } from "../libs/wbot";
 
 const SetTicketMessagesAsRead = async (ticket: Ticket): Promise<void> => {
   /*
@@ -18,9 +18,26 @@ const SetTicketMessagesAsRead = async (ticket: Ticket): Promise<void> => {
   await ticket.update({ unreadMessages: 0 }, { silent: true });
   // await cacheLayer.set(`contacts:${ticket.contactId}:unreads`, "0");
 
-  try {
-    const wbot = await GetTicketWbot(ticket);
+  /*
+   * Só existe sessão Baileys nas conexões Baileys — e nesta operação não há
+   * nenhuma. Antes, o `GetTicketWbot` lançava "ERR_WAPP_NOT_INITIALIZED" em
+   * todo atendimento oficial, Instagram ou uazapi, o `catch` engolia, e o
+   * `Message.update` lá embaixo nunca rodava: `Messages.read` ficava `false`
+   * para sempre (406 avisos em 2h30, medido em 2026-10-30). Também NÃO se
+   * passa mais pelo `GetTicketWbot` com ticket sem conexão: ele gravava a
+   * conexão padrão do usuário no ticket, um efeito colateral de abrir a
+   * conversa.
+   */
+  let wbot: WASocket | null = null;
+  if (ticket.whatsappId) {
+    try {
+      wbot = getWbot(ticket.whatsappId);
+    } catch {
+      wbot = null;
+    }
+  }
 
+  try {
     /*
      * `companyId` no filtro: o único índice de Messages é
      * (companyId, ticketId). Só com `ticketId` o Postgres percorria o índice
@@ -29,24 +46,26 @@ const SetTicketMessagesAsRead = async (ticket: Ticket): Promise<void> => {
      *
      * `limit: 1`: só a mais recente é usada, e cada linha traz o `dataJson`.
      */
-    const getJsonMessage = await Message.findAll({
-      where: {
-        companyId: ticket.companyId,
-        ticketId: ticket.id,
-        fromMe: false,
-        read: false
-      },
-      order: [["createdAt", "DESC"]],
-      limit: 1
-    });
+    const getJsonMessage = wbot
+      ? await Message.findAll({
+          where: {
+            companyId: ticket.companyId,
+            ticketId: ticket.id,
+            fromMe: false,
+            read: false
+          },
+          order: [["createdAt", "DESC"]],
+          limit: 1
+        })
+      : [];
 
-    if (getJsonMessage.length > 0) {
+    if (wbot && getJsonMessage.length > 0) {
       const lastMessages: proto.IWebMessageInfo = JSON.parse(
         JSON.stringify(getJsonMessage[0].dataJson)
       );
 
       if (lastMessages.key && lastMessages.key.fromMe === false) {
-        await (wbot as WASocket).chatModify(
+        await wbot.chatModify(
           { markRead: true, lastMessages: [lastMessages] },
           `${ticket.contact.number}@${
             ticket.isGroup ? "g.us" : "s.whatsapp.net"
@@ -62,7 +81,10 @@ const SetTicketMessagesAsRead = async (ticket: Ticket): Promise<void> => {
           companyId: ticket.companyId,
           ticketId: ticket.id,
           read: false
-        }
+        },
+        // `silent`: a mensagem importada tem `updatedAt` retrodatado de
+        // propósito, e marcar como lida não é editar a mensagem.
+        silent: true
       }
     );
   } catch (err) {
