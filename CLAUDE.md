@@ -6257,6 +6257,33 @@ seria uma varredura por minuto, para sempre.
 20 testes em `helpers/__tests__/tarefa.spec.ts` (14) e
 `TaskServices/__tests__/AvisarTarefasVencendoService.spec.ts` (6).
 
+### Tarefa recorrente (2026-10-30)
+
+Campo **Repetir** no modal (só com dia e hora): não repetir · todo dia · seg a
+sex · dias escolhidos · todo mês no mesmo dia. Pedido do Fabio: "todo dia às
+17h, lembrar de responder quem está no Suporte". Regras em
+`helpers/recorrenciaDaTarefa.ts`; coluna `Tasks.recurrence` (JSONB, nulo =
+tarefa única), migration `20261030120000`.
+
+- **Uma linha por tarefa, não uma por ocorrência**: ela é a ocorrência da vez
+  (`dueAt`). A hora vem do próprio prazo. Calendário do Brasil (`-03:00`).
+- **Concluir = "feito por esta vez"** (`AtualizarTarefaService`): continua
+  `pendente`, anda para a próxima depois de agora, rearma o aviso, grava
+  `completedAt`. Nunca aparece em "Concluídas". Para parar: "Não repetir" ou
+  excluir.
+- **Ninguém concluiu**: `AndarRecorrentesAtrasadas`, no início do job de
+  minuto, anda a tarefa quando o aviso da PRÓXIMA chega — pula de uma vez as
+  perdidas (um aviso só) — e o mesmo passe avisa. Gravação condicional ao
+  prazo antigo (dois backends no deploy).
+- **Criar/editar reposiciona** para a primeira ocorrência que ainda não passou
+  — mas só se a regra ou o prazo MUDARAM (`mesmaRecorrencia`, por valor: o
+  JSONB devolve as chaves em outra ordem). O modal reenvia o prazo em toda
+  edição.
+- Mensal no dia 31 cai no último dia do mês curto.
+
+25 testes em `helpers/__tests__/recorrenciaDaTarefa.spec.ts` e 2 no
+`AvisarTarefasVencendoService.spec.ts`.
+
 ## Kanban — executar a automação nos cards que JÁ estão na coluna (2026-09-18)
 
 O interruptor **"Executar retroativamente (em breve)"** do builder existia
