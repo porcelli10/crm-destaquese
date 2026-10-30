@@ -10,6 +10,7 @@ import Whatsapp from "../../models/Whatsapp";
 import Message from "../../models/Message";
 import CreateOrUpdateContactService from "../ContactServices/CreateOrUpdateContactService";
 import FindOrCreateTicketService from "../TicketServices/FindOrCreateTicketService";
+import emFilaPorChave from "../../helpers/filaPorChave";
 import CreateMessageService from "../MessageServices/CreateMessageService";
 import DispatchOfficialIntegration from "../WABAServices/DispatchOfficialIntegration";
 import isSafePublicUrl from "../../helpers/isSafePublicUrl";
@@ -262,15 +263,21 @@ const gravarEcoDoApp = async ({
 
     await AcceptTicketFromPhoneReply(ticket, companyId, "Instagram");
 
-    await DispatchOfficialIntegration({
-      whatsapp,
-      ticket,
-      contact,
-      message: { id: msg.mid, body, fromMe: true, mediaType, mediaUrl },
-      raw: msg,
-      source: "smb_app",
-      channel: "instagram"
-    });
+    // Fila própria do contato, sem `await`: o aviso ao agente tem retentativas
+    // de 15 s e não pode segurar a gravação da próxima mensagem.
+    emFilaPorChave(`pos-instagram:${whatsapp.id}:${contact.id}`, () =>
+      DispatchOfficialIntegration({
+        whatsapp,
+        ticket,
+        contact,
+        message: { id: msg.mid, body, fromMe: true, mediaType, mediaUrl },
+        raw: msg,
+        source: "smb_app",
+        channel: "instagram"
+      })
+    ).catch(err =>
+      logger.error(`[instagram] aviso ao agente da mensagem ${msg.mid}: ${err}`)
+    );
   } catch (err) {
     Sentry.captureException(err);
     logger.error(`Erro ao processar eco do app do Instagram: ${err}`);
@@ -428,15 +435,21 @@ const HandleInstagramWebhook = async (entry: any): Promise<void> => {
         !!ticket.getDataValue("nasceuAgora" as any)
       );
 
-      await DispatchOfficialIntegration({
-        whatsapp,
-        ticket,
-        contact,
-        message: { id: msg.mid, body, fromMe: false, mediaType, mediaUrl },
-        raw: msg,
-        channel: "instagram",
-        profileName: profile.name
-      });
+      // Fila própria do contato, sem `await`: o aviso ao agente tem retentativas
+      // de 15 s e não pode segurar a gravação da próxima mensagem.
+      emFilaPorChave(`pos-instagram:${whatsapp.id}:${contact.id}`, () =>
+        DispatchOfficialIntegration({
+          whatsapp,
+          ticket,
+          contact,
+          message: { id: msg.mid, body, fromMe: false, mediaType, mediaUrl },
+          raw: msg,
+          channel: "instagram",
+          profileName: profile.name
+        })
+      ).catch(err =>
+        logger.error(`[instagram] aviso ao agente da mensagem ${msg.mid}: ${err}`)
+      );
     } catch (err) {
       Sentry.captureException(err);
       logger.error(`Erro ao processar mensagem recebida do Instagram: ${err}`);

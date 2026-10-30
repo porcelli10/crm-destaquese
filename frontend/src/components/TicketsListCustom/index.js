@@ -487,6 +487,14 @@ const TicketsListCustom = (props) => {
     });
 
     socket.on(`company-${companyId}-ticket`, (data) => {
+      // A importação do histórico avisa com um `reload` por lote, sem ticket:
+      // recarrega do topo, como na reconexão (antes só o F5 mostrava).
+      if (data?.action === "reload") {
+        dispatch({ type: "RESET" });
+        setPageNumber(1);
+        setRecarga((n) => n + 1);
+        return;
+      }
       
       if (data.action === "updateUnread") {
         dispatch({
@@ -636,6 +644,7 @@ const TicketsListCustom = (props) => {
     socketManager,
     isGroup,
     comOs,
+    janela,
     pertenceAoFiltroDeFila,
     pertenceAoFiltroDeConexao,
   ]);

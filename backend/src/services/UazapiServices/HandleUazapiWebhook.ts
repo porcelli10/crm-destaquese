@@ -15,6 +15,7 @@ import FindOrCreateTicketService, {
   SOMAR_UMA_NAO_LIDA
 } from "../TicketServices/FindOrCreateTicketService";
 import AcceptTicketFromPhoneReply from "../TicketServices/AcceptTicketFromPhoneReply";
+import emFilaPorChave from "../../helpers/filaPorChave";
 import CreateMessageService from "../MessageServices/CreateMessageService";
 import isSafePublicUrl from "../../helpers/isSafePublicUrl";
 import { stopUazapiPoller } from "./StartUazapiSession";
@@ -383,20 +384,27 @@ const handleIncomingMessage = async (
     // Encaminha ao agente APENAS mensagens que NÃO são de grupo — recebidas e
     // enviadas (fromMe), inclusive o eco já persistido (o agente usa isso para
     // anti-eco / pausar só na resposta humana). Grupos nunca vão ao agente.
+    // Numa fila própria do contato, sem `await`: o aviso ao agente tem
+    // retentativas de 15 s, e esperá-lo aqui segurava a gravação da mensagem
+    // seguinte do mesmo contato. A ordem de entrega ao agente se mantém.
     if (!isGroup) {
-      await DispatchUazapiIntegration({
-        whatsapp,
-        ticket,
-        contact: { name: contact.name, number: contact.number },
-        message: {
-          id: messageId,
-          body,
-          fromMe,
-          mediaType,
-          fileName: mediaFileName
-        },
-        raw: message
-      });
+      emFilaPorChave(`pos-uazapi:${whatsapp.id}:${contact.id}`, () =>
+        DispatchUazapiIntegration({
+          whatsapp,
+          ticket,
+          contact: { name: contact.name, number: contact.number },
+          message: {
+            id: messageId,
+            body,
+            fromMe,
+            mediaType,
+            fileName: mediaFileName
+          },
+          raw: message
+        })
+      ).catch(err =>
+        logger.error(`[uazapi] aviso ao agente da mensagem ${messageId}: ${err}`)
+      );
     }
   }
 };

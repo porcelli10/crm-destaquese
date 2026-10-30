@@ -97,10 +97,10 @@ const useTickets = ({
 
     const guardada = chave ? ultimaPagina.get(chave) : null;
     if (guardada) {
+      setFresca(false);
       setTickets(guardada.tickets);
       setCount(guardada.count);
       setHasMore(guardada.hasMore);
-      setFresca(false);
       setLoading(false);
     } else {
       setLoading(true);
@@ -128,10 +128,15 @@ const useTickets = ({
             hasMore: data.hasMore,
           });
         }
+        // `fresca` ANTES de `tickets`: no React 17 cada setState depois de um
+        // `await` vira um render próprio, e a lista decide REPLACE × LOAD no
+        // render em que `tickets` muda. Com `fresca` por último, a resposta
+        // nova entrava como LOAD (mescla) sobre a página guardada, e o que foi
+        // finalizado ou transferido enquanto isso continuava na tela até o F5.
+        setFresca(true);
         setTickets(data.tickets);
         setCount(data.count || 0);
         setHasMore(data.hasMore);
-        setFresca(true);
         setLoading(false);
       } catch (err) {
         if (!ativo) return;

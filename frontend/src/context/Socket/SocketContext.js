@@ -15,7 +15,10 @@ class ManagedSocket {
     this.joins = [];
     this.reconexoes = [];
 
-    this.rawSocket.on("connect", () => {
+    // Guardado para o `disconnect` tirar: cada tela que abre um ManagedSocket
+    // pendurava este ouvinte no socket compartilhado para sempre, e num dia
+    // de uso eram milhares, todos refazendo joins a cada reconexão.
+    this.aoConectar = () => {
       if (!this.rawSocket.recovered) {
         const refreshJoinsOnReady = () => {
           for (const j of this.joins) {
@@ -31,7 +34,8 @@ class ManagedSocket {
         
         this.rawSocket.on("ready", refreshJoinsOnReady);
       }
-    });
+    };
+    this.rawSocket.on("connect", this.aoConectar);
   }
   
   on(event, callback) {
@@ -79,6 +83,7 @@ class ManagedSocket {
   }
 
   disconnect() {
+    this.rawSocket.off("connect", this.aoConectar);
     for (const r of this.reconexoes) {
       this.rawSocket.off("connect", r);
     }
@@ -195,7 +200,16 @@ const SocketManager = {
       this.currentUserId = userId;
 
       this.currentSocket = openSocket(process.env.REACT_APP_BACKEND_URL, {
-        transports: ["polling"],
+        /*
+         * Abre por polling e SOBE para WebSocket (o padrão do socket.io).
+         * Desde o atendechat estava travado em `["polling"]`: cada evento do
+         * servidor esperava uma requisição HTTP pendente, e numa rajada de
+         * mensagens a segunda só saía depois de o navegador abrir outra — com
+         * a VPS a ~120 ms daqui, isso era atraso visível. O WebSocket passa
+         * pelo Traefik (testado em 2026-10-30); se um proxy no caminho do
+         * cliente o bloquear, a conexão segue no polling de antes.
+         */
+        transports: ["polling", "websocket"],
         pingTimeout: 18000,
         pingInterval: 18000,
         query: { token },

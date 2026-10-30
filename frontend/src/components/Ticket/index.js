@@ -154,14 +154,33 @@ const Ticket = ({ onVoltar }) => {
     // demora ou se perde.
   }, [ticketId, user, history, marcaDeAbertura]);
 
+  // O id, e não o objeto: `ticket` é trocado a cada atualização do atendimento,
+  // e com ele nas dependências o efeito abaixo saía e voltava à sala da
+  // conversa várias vezes por mensagem (ver MessagesList).
+  const idDoTicket = ticket.id;
+
   useEffect(() => {
     const companyId = localStorage.getItem("companyId");
     const socket = socketManager.getSocket(companyId);
 
-    socket.on("ready", () => socket.emit("joinChatBox", `${ticket.id}`));
+    socket.on("ready", () => socket.emit("joinChatBox", `${idDoTicket}`));
+
+    // O socket caiu e voltou: quem aceitou, transferiu ou finalizou nesse
+    // intervalo não chega mais por evento. Relê o atendimento.
+    socket.onReconnect(async () => {
+      if (!ticketId) return;
+      try {
+        const { data } = await api.get("/tickets/u/" + ticketId);
+        if (data?.id !== idDoTicket) return;
+        setTicket(data);
+        if (data.contact) setContact(data.contact);
+      } catch (err) {
+        // Sem aviso: o próximo evento do socket segue valendo.
+      }
+    });
 
     socket.on(`company-${companyId}-ticket`, (data) => {
-      if (data.action === "update" && data.ticket.id === ticket.id) {
+      if (data.action === "update" && data.ticket.id === idDoTicket) {
         setTicket(data.ticket);
       }
 
@@ -179,7 +198,7 @@ const Ticket = ({ onVoltar }) => {
        */
       if (
         data.action === "delete" &&
-        data.ticketId === ticket.id &&
+        data.ticketId === idDoTicket &&
         data.motivo !== "mudouDePainel"
       ) {
         history.push("/tickets");
@@ -200,7 +219,7 @@ const Ticket = ({ onVoltar }) => {
     return () => {
       socket.disconnect();
     };
-  }, [ticketId, ticket, history, socketManager]);
+  }, [ticketId, idDoTicket, history, socketManager]);
 
   // A busca é de UMA conversa: trocar de atendimento fecha a barra — salvo
   // quando a conversa foi aberta pela busca da lista, como no WhatsApp: aí a

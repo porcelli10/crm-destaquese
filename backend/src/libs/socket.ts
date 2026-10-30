@@ -130,9 +130,10 @@ export const initIO = (httpServer: Server): SocketIO => {
             logger.debug(`User ${user.id} of company ${user.companyId} joined queue ${queue.id} channel.`);
             socket.join(salaDeFila(user.companyId, queue.id, "notification"));
           });
-          if (user.allTicket === "enabled") {
-            socket.join(salaDeFila(user.companyId, null, "notification"));
-          }
+          // Sem `allTicket`: a API já entrega ao atendente os atendimentos sem fila
+          // (ListTicketsService, `queueId IS NULL`); exigir aqui deixava a lista dele
+          // sem tempo real nenhum — só o F5 mostrava a mensagem nova.
+          socket.join(salaDeFila(user.companyId, null, "notification"));
 
         }
       }
@@ -149,9 +150,10 @@ export const initIO = (httpServer: Server): SocketIO => {
             logger.debug(`User ${user.id} of company ${user.companyId} leaved queue ${queue.id} channel.`);
             socket.leave(salaDeFila(user.companyId, queue.id, "notification"));
           });
-          if (user.allTicket === "enabled") {
-            socket.leave(salaDeFila(user.companyId, null, "notification"));
-          }
+          // Sem `allTicket`: a API já entrega ao atendente os atendimentos sem fila
+          // (ListTicketsService, `queueId IS NULL`); exigir aqui deixava a lista dele
+          // sem tempo real nenhum — só o F5 mostrava a mensagem nova.
+          socket.leave(salaDeFila(user.companyId, null, "notification"));
         }
       }
       logger.debug(`leaveNotification[${c}]: User: ${user.id}`);
@@ -172,8 +174,8 @@ export const initIO = (httpServer: Server): SocketIO => {
      * Faltava alguém entrar nelas.
      *
      * A sala do atendimento SEM FILA vem de `salaDeFila` e carrega a empresa
-     * (ver o porquê lá); `allTicket` é quem autoriza vê-lo. Na IBTECH é 100%
-     * dos casos.
+     * (ver o porquê lá), e todo atendente entra nela: a API já lhe entrega esses
+     * atendimentos. Na IBTECH é 100% dos casos.
      *
      * Ver na lista o que não é seu não é risco: o `shouldUpdateTicket` do
      * frontend ignora ticket de outro atendente quando não há "Todos", e o
@@ -189,9 +191,10 @@ export const initIO = (httpServer: Server): SocketIO => {
             logger.debug(`User ${user.id} of company ${user.companyId} joined queue ${queue.id} ${status} tickets channel.`);
             socket.join(salaDeFila(user.companyId, queue.id, status));
           });
-          if (user.allTicket === "enabled") {
-            socket.join(salaDeFila(user.companyId, null, status));
-          }
+          // Sem `allTicket`: a API já entrega ao atendente os atendimentos sem fila
+          // (ListTicketsService, `queueId IS NULL`); exigir aqui deixava a lista dele
+          // sem tempo real nenhum — só o F5 mostrava a mensagem nova.
+          socket.join(salaDeFila(user.companyId, null, status));
         }
       }
     });
@@ -208,9 +211,10 @@ export const initIO = (httpServer: Server): SocketIO => {
             logger.debug(`User ${user.id} of company ${user.companyId} leaved queue ${queue.id} ${status} tickets channel.`);
             socket.leave(salaDeFila(user.companyId, queue.id, status));
           });
-          if (user.allTicket === "enabled") {
-            socket.leave(salaDeFila(user.companyId, null, status));
-          }
+          // Sem `allTicket`: a API já entrega ao atendente os atendimentos sem fila
+          // (ListTicketsService, `queueId IS NULL`); exigir aqui deixava a lista dele
+          // sem tempo real nenhum — só o F5 mostrava a mensagem nova.
+          socket.leave(salaDeFila(user.companyId, null, status));
         }
       }
     });

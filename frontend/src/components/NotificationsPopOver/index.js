@@ -47,7 +47,9 @@ const NotificationsPopOver = (volume) => {
 
 	const history = useHistory();
 	const { user } = useContext(AuthContext);
-	const ticketIdUrl = +history.location.pathname.split("/")[2];
+	// A rota é /tickets/<uuid>: com `+` o uuid virava NaN e a conversa ABERTA
+	// também tocava o som de mensagem nova.
+	const ticketIdUrl = history.location.pathname.split("/")[2] || null;
 	const ticketIdRef = useRef(ticketIdUrl);
 	const anchorEl = useRef();
 	const [isOpen, setIsOpen] = useState(false);
@@ -157,7 +159,8 @@ const NotificationsPopOver = (volume) => {
 				});
 
 				const shouldNotNotificate =
-					(data.message.ticketId === ticketIdRef.current &&
+					((data.ticket.uuid === ticketIdRef.current ||
+						String(data.message.ticketId) === ticketIdRef.current) &&
 						document.visibilityState === "visible") ||
 					(data.ticket.userId && data.ticket.userId !== user?.id) ||
 					data.ticket.isGroup;

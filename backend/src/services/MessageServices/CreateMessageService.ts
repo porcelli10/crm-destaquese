@@ -116,7 +116,11 @@ const CreateMessageService = async ({
   }
 
   const io = getIO();
-  io.to(message.ticketId.toString())
+  // A sala pessoal do dono garante a lista de quem atende, seja qual for a
+  // fila: o `update` do ticket já ia para ela, a mensagem nova não ia.
+  let destino = io.to(message.ticketId.toString());
+  if (message.ticket.userId) destino = destino.to(`user-${message.ticket.userId}`);
+  destino
     .to(`company-${companyId}-${message.ticket.status}`)
     .to(`company-${companyId}-notification`)
     .to(salaDeFila(message.ticket.companyId, message.ticket.queueId, message.ticket.status))

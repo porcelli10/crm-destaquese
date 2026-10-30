@@ -777,7 +777,12 @@ const MessagesList = ({
     return () => {
       socket.disconnect();
     };
-  }, [ticketId, ticket, socketManager]);
+    // Sem `ticket`: o objeto é trocado a cada atualização do atendimento (várias
+    // por mensagem), e cada troca fazia leaveChatBox + joinChatBox. O servidor
+    // tira da sala na hora e só devolve depois de uma consulta ao banco — a
+    // mensagem emitida nesse vão não chegava à conversa aberta.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ticketId, socketManager]);
 
   const loadMore = useCallback(() => {
     if (aguardandoPaginaFresca.current) return;

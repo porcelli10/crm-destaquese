@@ -1353,7 +1353,7 @@ const Kanban = () => {
       // das colunas, das contagens e do CSV de uma vez.
       const doQuadro = (data.tickets || []).filter((t) => !t.isGroup);
       setTickets(doQuadro);
-      ultimoQuadro.chave = chaveDoCache(user, pipelineId, chaveDoPeriodo);
+      ultimoQuadro.chave = chaveAtualRef.current;
       ultimoQuadro.tickets = doQuadro;
     } catch (err) {
       console.log(err);
@@ -1438,7 +1438,7 @@ const Kanban = () => {
       if (resTags.status === "fulfilled") {
         const lista = resTags.value.data.lista ?? [];
         setTags(lista);
-        ultimoQuadro.chave = chaveDoCache(user, pipelineId, chaveDoPeriodo);
+        ultimoQuadro.chave = chaveAtualRef.current;
         ultimoQuadro.tags = lista;
         respondeuRef.current = ultimoQuadro.chave;
         guardarQuadro(ultimoQuadro.chave, {

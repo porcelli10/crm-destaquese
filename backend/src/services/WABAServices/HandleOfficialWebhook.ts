@@ -36,6 +36,7 @@ import SaveTicketReferralService from "../TicketServices/SaveTicketReferralServi
 import DetectarOrigemDoLeadService from "../LeadOriginServices/DetectarOrigemDoLeadService";
 import MarcarLeadOrganicoService from "../LeadOriginServices/MarcarLeadOrganicoService";
 import DistribuirAtendimentoService from "../TicketDistributionServices/DistribuirAtendimentoService";
+import emFilaPorChave from "../../helpers/filaPorChave";
 
 const publicFolder = path.resolve(__dirname, "..", "..", "..", "public");
 
@@ -540,44 +541,61 @@ const HandleOfficialWebhook = async (
 
         await ticket.update({ lastMessage: body });
 
-        // De onde este lead veio. A landing page do cliente monta o wa.me com
-        // um texto pronto ("Olá, vim do Google...") e ele chega como mensagem
-        // comum — até 2026-08-19 o CRM o ignorava. A regra é a mesma nos cinco
-        // canais; quem decide quais frases valem é o admin, na tela de Origem
-        // dos leads. Nunca lança e não consulta o banco quando não casa.
-        await DetectarOrigemDoLeadService(ticket.id, companyId, body);
+        /*
+         * Daqui para baixo nada muda o que a tela mostra agora — a mensagem já
+         * foi gravada e emitida. Origem, etiqueta orgânica, rateio e o aviso ao
+         * agente de IA rodam numa fila PRÓPRIA do contato, fora da fila em que
+         * esta mensagem foi gravada. Antes eles seguravam aquela fila: com o
+         * agente lento (o aviso tem 3 tentativas de 15 s), a mensagem seguinte
+         * do mesmo cliente esperava até 30 s para aparecer no painel. Na fila
+         * própria a ordem continua (o agente recebe na ordem em que chegaram) e
+         * a gravação das próximas não espera ninguém.
+         */
+        const nasceuAgora = !!ticket.getDataValue("nasceuAgora" as any);
+        emFilaPorChave(`pos-oficial:${whatsapp.id}:${contact.id}`, async () => {
+          // De onde este lead veio. A landing page do cliente monta o wa.me com
+          // um texto pronto ("Olá, vim do Google...") e ele chega como mensagem
+          // comum — até 2026-08-19 o CRM o ignorava. A regra é a mesma nos cinco
+          // canais; quem decide quais frases valem é o admin, na tela de Origem
+          // dos leads. Nunca lança e não consulta o banco quando não casa.
+          await DetectarOrigemDoLeadService(ticket.id, companyId, body);
 
-        // Sem origem nenhuma, o atendimento que ACABOU de nascer é orgânico. A
-        // bandeira vem do FindOrCreateTicketService: rodar em toda mensagem
-        // custaria duas consultas por mensagem para o mesmo resultado.
-        await MarcarLeadOrganicoService(
-          ticket.id,
-          companyId,
-          !!ticket.getDataValue("nasceuAgora" as any),
-          body
+          // Sem origem nenhuma, o atendimento que ACABOU de nascer é orgânico. A
+          // bandeira vem do FindOrCreateTicketService: rodar em toda mensagem
+          // custaria duas consultas por mensagem para o mesmo resultado.
+          await MarcarLeadOrganicoService(
+            ticket.id,
+            companyId,
+            nasceuAgora,
+            body
+          );
+
+          // Quem fica com este lead. Roda DEPOIS da origem e da etiqueta
+          // orgânica de propósito: ele atribui o atendimento e emite socket,
+          // então o card só aparece com dono quando já está classificado.
+          //
+          // A mesma bandeira `nasceuAgora` do orgânico: rateio é da PRIMEIRA
+          // mensagem, e conversa reaberta não é redistribuída. Nunca lança.
+          await DistribuirAtendimentoService(
+            ticket.id,
+            companyId,
+            nasceuAgora
+          );
+
+          // Encaminha para a integração n8n/webhook da conexão (best-effort)
+          await DispatchOfficialIntegration({
+            whatsapp,
+            ticket,
+            contact,
+            message: { id: msg.id, body, fromMe: false, mediaType, mediaUrl },
+            raw: msg,
+            quoted
+          });
+        }).catch(err =>
+          logger.error(
+            `[oficial] pós-processamento da mensagem ${msg.id}: ${err}`
+          )
         );
-
-        // Quem fica com este lead. Roda DEPOIS da origem e da etiqueta
-        // orgânica de propósito: ele atribui o atendimento e emite socket,
-        // então o card só aparece com dono quando já está classificado.
-        //
-        // A mesma bandeira `nasceuAgora` do orgânico: rateio é da PRIMEIRA
-        // mensagem, e conversa reaberta não é redistribuída. Nunca lança.
-        await DistribuirAtendimentoService(
-          ticket.id,
-          companyId,
-          !!ticket.getDataValue("nasceuAgora" as any)
-        );
-
-        // Encaminha para a integração n8n/webhook da conexão (best-effort)
-        await DispatchOfficialIntegration({
-          whatsapp,
-          ticket,
-          contact,
-          message: { id: msg.id, body, fromMe: false, mediaType, mediaUrl },
-          raw: msg,
-          quoted
-        });
 
         // NÃO marcamos a mensagem como lida na Cloud API.
         //

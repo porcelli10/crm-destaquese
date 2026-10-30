@@ -328,19 +328,19 @@ async function handleSendMessage(job) {
 
 async function handleCloseTicketsAutomatic() {
   const job = new CronJob('*/1 * * * *', async () => {
-    const companies = await Company.findAll();
-    companies.map(async c => {
-
+    // Em série, e sem relançar: o `map(async)` disparava ~80 consultas de uma
+    // vez na virada de cada minuto (o mesmo formato que travou o backend no
+    // TransferTicketQueue em 22/10), e o `throw` dentro dele virava rejeição
+    // sem dono a cada falha.
+    const companies = await Company.findAll({ attributes: ["id"] });
+    for (const c of companies) {
       try {
-        const companyId = c.id;
-        await ClosedAllOpenTickets(companyId);
+        await ClosedAllOpenTickets(c.id);
       } catch (e: any) {
         Sentry.captureException(e);
         logger.error("ClosedAllOpenTickets -> Verify: error", e.message);
-        throw e;
       }
-
-    });
+    }
   });
   job.start()
 }
