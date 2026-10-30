@@ -61,6 +61,11 @@ import { i18n } from "../../translate/i18n";
 import TicketEventMarker from "../TicketEventMarker";
 import AudioTranscription from "../AudioTranscription";
 
+// Mídia do canal oficial ainda sem arquivo (ver `checkMessageMedia`).
+const TIPOS_COM_ARQUIVO = ["image", "audio", "video", "document", "sticker"];
+const aguardandoMidia = (message) =>
+  !message.mediaUrl && TIPOS_COM_ARQUIVO.includes(message.mediaType);
+
 const useStyles = makeStyles((theme) => ({
   // "Baixar as N fotos": fica logo abaixo da última foto da leva, do mesmo
   // lado do balão, como no WhatsApp Web.
@@ -916,6 +921,23 @@ const MessagesList = ({
   };
 
   const checkMessageMedia = (message) => {
+    if (aguardandoMidia(message)) {
+      // Canal oficial: a mensagem nasce antes de o arquivo chegar da Meta e
+      // ganha o `mediaUrl` por um `update` logo depois. Passados 2 minutos
+      // sem ele, o download não vai mais acontecer (o servidor caiu no meio).
+      const recente =
+        Date.now() - new Date(message.createdAt).getTime() < 2 * 60 * 1000;
+      return (
+        <div className={classes.midiaNaoSincronizada}>
+          {recente ? (
+            <CircularProgress size={14} />
+          ) : (
+            <Block fontSize="small" />
+          )}
+          {recente ? "Carregando mídia..." : "Mídia indisponível"}
+        </div>
+      );
+    }
 
     if (message.mediaType === "locationMessage" && message.body.split('|').length >= 2) {
       let locationParts = message.body.split('|')
@@ -1529,7 +1551,7 @@ const MessagesList = ({
                   </div>
                 )}
 
-                {(message.mediaUrl || message.mediaType === "locationMessage" || message.mediaType === "vcard"
+                {(message.mediaUrl || aguardandoMidia(message) || message.mediaType === "locationMessage" || message.mediaType === "vcard"
                   // Mídia antiga da importação do histórico não tem arquivo, e
                   // sem esta condição a mensagem apareceria completamente vazia.
                   || message.mediaType === "media_placeholder"
@@ -1574,7 +1596,7 @@ const MessagesList = ({
                 >
                   <ExpandMore />
                 </IconButton>
-                {(message.mediaUrl || message.mediaType === "locationMessage" || message.mediaType === "vcard"
+                {(message.mediaUrl || aguardandoMidia(message) || message.mediaType === "locationMessage" || message.mediaType === "vcard"
                   // Mídia antiga da importação do histórico não tem arquivo, e
                   // sem esta condição a mensagem apareceria completamente vazia.
                   || message.mediaType === "media_placeholder"

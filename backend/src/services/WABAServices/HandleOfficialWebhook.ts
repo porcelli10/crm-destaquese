@@ -479,18 +479,18 @@ const HandleOfficialWebhook = async (
         const { body, media, dados } = parseIncomingMessage(msg);
 
         let mediaUrl: string | undefined;
-        let mediaType = "conversation";
-
-        if (media?.mediaId) {
-          const fileName = await downloadAndStoreMedia(
-            whatsapp,
-            media.mediaId
-          );
-          if (fileName) {
-            mediaUrl = fileName;
-            mediaType = media.mediaType;
-          }
-        }
+        /*
+         * A mensagem de mídia nasce JÁ, sem o arquivo, e o download acontece
+         * depois (no pós-processamento, abaixo). Antes o download vinha aqui,
+         * antes de gravar: a foto, o áudio e o vídeo só apareciam no painel
+         * quando o arquivo terminava de chegar da Meta — e com as 3 tentativas
+         * de rede isso podia levar dezenas de segundos, segurando também as
+         * mensagens seguintes do contato. A tela mostra "Carregando mídia"
+         * enquanto `mediaUrl` está vazio e troca pelo arquivo quando chega o
+         * `update`. Se o download falhar, vira texto, como sempre foi.
+         */
+        const midiaPendente = media?.mediaId ? media : null;
+        let mediaType = midiaPendente ? midiaPendente.mediaType : "conversation";
 
         /*
          * O cliente respondeu uma mensagem específica.
@@ -553,6 +553,42 @@ const HandleOfficialWebhook = async (
          */
         const nasceuAgora = !!ticket.getDataValue("nasceuAgora" as any);
         emFilaPorChave(`pos-oficial:${whatsapp.id}:${contact.id}`, async () => {
+          if (midiaPendente) {
+            const fileName = await downloadAndStoreMedia(
+              whatsapp,
+              midiaPendente.mediaId
+            ).catch(err => {
+              logger.warn(
+                `[oficial] download da mídia ${midiaPendente.mediaId} falhou: ${err?.message || err}`
+              );
+              return null;
+            });
+            if (fileName) {
+              mediaUrl = fileName;
+            } else {
+              mediaType = "conversation";
+            }
+            try {
+              await Message.update(
+                fileName ? { mediaUrl: fileName } : { mediaType: "conversation" },
+                { where: { id: msg.id, companyId } }
+              );
+              const atualizada = await Message.findByPk(msg.id);
+              if (atualizada) {
+                getIO()
+                  .to(atualizada.ticketId.toString())
+                  .emit(`company-${companyId}-appMessage`, {
+                    action: "update",
+                    message: atualizada
+                  });
+              }
+            } catch (err) {
+              logger.error(
+                `[oficial] não gravei a mídia da mensagem ${msg.id}: ${err}`
+              );
+            }
+          }
+
           // De onde este lead veio. A landing page do cliente monta o wa.me com
           // um texto pronto ("Olá, vim do Google...") e ele chega como mensagem
           // comum — até 2026-08-19 o CRM o ignorava. A regra é a mesma nos cinco
