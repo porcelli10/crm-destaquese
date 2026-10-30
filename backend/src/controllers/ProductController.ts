@@ -61,9 +61,40 @@ export const show = async (req: Request, res: Response): Promise<Response> => {
   return res.json(product);
 };
 
+/*
+ * A quantidade do cadastro NÃO é gravada em `stock`: ela vira uma ENTRADA pelo
+ * `MoveStockService`, o único caminho que muda saldo, para o extrato explicar
+ * de onde veio o número. É conferida ANTES de criar o produto — um valor
+ * inválido não pode deixar um produto cadastrado com saldo zero calado.
+ */
 export const store = async (req: Request, res: Response): Promise<Response> => {
-  const { companyId } = req.user;
+  const { companyId, id: userId } = req.user;
+  const { initialStock } = req.body || {};
+
+  const vazio =
+    initialStock === undefined || initialStock === null || initialStock === "";
+  const quantidade = vazio ? 0 : Number(initialStock);
+
+  if (!Number.isFinite(quantidade) || quantidade < 0) {
+    throw new AppError("ERR_STOCK_QUANTITY_MUST_BE_POSITIVE");
+  }
+
   const product = await createProduct(req.body, companyId);
+
+  if (quantidade > 0 && product.type !== "servico") {
+    const custo = Number(product.costPrice);
+    await MoveStockService({
+      companyId,
+      productId: product.id,
+      type: "entrada",
+      quantity: quantidade,
+      unitCost: Number.isFinite(custo) && custo > 0 ? custo : null,
+      reason: "Saldo inicial do cadastro",
+      userId: Number(userId)
+    });
+    await product.reload();
+  }
+
   return res.status(200).json(product);
 };
 

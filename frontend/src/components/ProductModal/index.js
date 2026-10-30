@@ -47,6 +47,7 @@ const VAZIO = {
   costPrice: "",
   salePrice: "",
   minStock: "",
+  initialStock: "",
   ncm: "",
   origin: "",
   notes: "",
@@ -55,10 +56,10 @@ const VAZIO = {
 /**
  * Cadastro do produto.
  *
- * O SALDO NÃO SE EDITA AQUI, de propósito. Saldo muda por movimento (entrada,
- * saída ou ajuste de contagem), que registra o porquê no extrato. Um campo
- * "estoque" editável neste formulário deixaria o saldo mudar sem deixar
- * rastro — e aí um número errado vira um beco sem saída.
+ * A "Quantidade" só existe no CADASTRO: o servidor a lança como entrada no
+ * extrato ("Saldo inicial do cadastro"). Na EDIÇÃO o saldo não se mexe aqui,
+ * de propósito — muda por movimento (entrada, saída ou ajuste de contagem),
+ * que registra o porquê. Um campo editável deixaria o saldo mudar sem rastro.
  */
 const ProductModal = ({ open, onClose, productId, onSaved }) => {
   const classes = useStyles();
@@ -98,9 +99,15 @@ const ProductModal = ({ open, onClose, productId, onSaved }) => {
       return;
     }
 
+    if (!productId && Number(produto.initialStock) < 0) {
+      toast.warn("A quantidade não pode ser negativa.");
+      return;
+    }
+
     setSalvando(true);
     try {
       const payload = { ...produto };
+      if (productId || ehServico) delete payload.initialStock;
       if (productId) {
         await api.put(`/products/${productId}`, payload);
       } else {
@@ -250,6 +257,22 @@ const ProductModal = ({ open, onClose, productId, onSaved }) => {
               helperText="0 = não avisa"
             />
           </Grid>
+
+          {!productId && !ehServico && (
+            <Grid item xs={6} sm={3}>
+              <TextField
+                label="Quantidade"
+                type="number"
+                value={produto.initialStock}
+                onChange={campo("initialStock")}
+                variant="outlined"
+                margin="dense"
+                fullWidth
+                inputProps={{ min: 0 }}
+                helperText="Saldo inicial"
+              />
+            </Grid>
+          )}
 
           <Grid item xs={12}>
             <Typography className={classes.secao}>Fiscal (opcional)</Typography>
