@@ -10326,6 +10326,79 @@ campanha oficial nunca virava FINALIZADA. A finalização conta no banco.
 
 8 testes em `helpers/__tests__/ritmoDaCampanha.spec.ts` e 5 em `CampaignService/__tests__/RelatorioDaCampanhaService.spec.ts`. A conta de esperados é UMA (`contarEnviosEsperados`), usada pelo motor e pelo relatório.
 
+### Deploy no meio da campanha reenviou o template a 1.350 clientes (29/10, corrigido 30/10)
+
+Salve meu Cell (empresa 82), campanha 11 "CAPA PERSONALIZADA", 6.189
+contatos, público `contacts`. Começou às 15:55 UTC e criava os envios a 300
+por minuto; às 15:59:27 um deploy matou o backend com **1.350** preparados.
+O Bull marcou o `ProcessCampaign` como travado e o container novo o rodou
+**de novo, do zero**:
+
+1. `materializarPublico` **apaga** os itens da lista antes de recriar;
+2. a FK `CampaignShipping.contactId → ContactListItems` é **`ON DELETE SET
+   NULL`**: os 1.350 envios ficaram sem contato;
+3. o `findOrCreate` do preparo casa por `(campanha, contactId, canal)` — sem
+   contato, nada casou, e nasceram 6.189 envios novos;
+4. os 1.350 disparos antigos continuaram agendados no Redis e saíram.
+
+Resultado: **1.350 clientes receberam o template duas vezes**, com ~5 min de
+diferença (a ordem do público é estável, então a posição N era a mesma
+pessoa nas duas levas). Não há como desfazer. O mesmo estrago aconteceria
+com o botão **Reiniciar** (`RestartService`), que reenfileira o
+`ProcessCampaign` do mesmo jeito.
+
+**Três redes, e qualquer uma sozinha teria segurado as 1.350** (`64e1838`):
+
+| rede | onde | o que faz |
+|---|---|---|
+| retomada | `handleProcessCampaign` + `helpers/retomadaDaCampanha` | campanha com envio criado **não refaz o público** e recomeça um lote antes do ponto em que parou |
+| número | `handlePrepareContact` | mesmo número já resolvido no canal não recebe de novo; órfão pendente é **adotado** pelo contato recriado; disparo ainda na fila (`jobAindaVaiRodar`) não ganha um segundo |
+| órfão | `handleDispatchCampaign` | envio com `contactId` nulo **não sai**: vira falha com "Contato saiu da lista da campanha (envio órfão)" |
+
+- **A retomada mantém a partida ORIGINAL** (o `createdAt` do primeiro envio),
+  não "agora": `inicioDaCampanha` devolve o relógio atual quando a hora
+  marcada passou, e o ritmo pularia o tempo em que o backend ficou fora.
+- **O offset volta um lote** porque o preparo roda atrás do enfileiramento;
+  a sobreposição é inofensiva (o preparo reconhece o envio existente).
+- **Finalização e relatório contam só envios com contato.** Contando os
+  órfãos, a campanha 11 viraria FINALIZADA com ~1.350 ainda na fila
+  (`FINALIZADA` não para o envio, mas a tela mentiria).
+- E-mail fica fora da dedupe por número (não tem número).
+
+**Antes de um deploy, confira campanha EM_ANDAMENTO enfileirando.** Com as
+redes ela retoma sem reenviar, mas a retomada é a rede, não o plano.
+
+8 testes em `helpers/__tests__/retomadaDaCampanha.spec.ts`.
+
+### Abrir a edição de uma campanha grande derrubava o backend (30/10)
+
+No dia seguinte, 12:14:35 UTC, alguém abriu a campanha 11 para editar. O
+`GET /campaigns/:id` (`CampaignService/ShowService`) incluía **os envios e
+os contatos da lista na mesma consulta** — dois `hasMany`, e o Postgres
+devolve cada envio combinado com cada contato:
+
+| | |
+|---|---|
+| envios × contatos | 7.539 × 6.189 ≈ **46,6 milhões de linhas** |
+| efeito | Node travado ~40 s, 4 healthchecks estourados (3 s), container morto às 12:15:13 |
+| alcance | o backend inteiro, todas as empresas |
+
+Corrigido em `d2e2788`: a rota devolve só a campanha, o nome da lista e os
+canais — **119 ms e 1 KB** na mesma campanha. A janela de edição
+(`CampaignModal`) nunca usou envios nem contatos; o progresso tem rota
+própria (`/campaigns/:id/report`). De quebra, o "salvar" deixou de mandar
+milhares de registros de volta no corpo do `PUT`.
+
+- **Não inclua dois `hasMany` irmãos na mesma consulta** de uma tabela que
+  cresce com o público. Se precisar dos dois, `separate: true` ou consultas
+  à parte.
+- **Como reconhecer de novo:** log do backend mudo de repente (nada, nem
+  webhook) e, no Postgres, `could not send data to client` com o
+  `STATEMENT` na hora do kill — a consulta que estava sendo entregue é a
+  culpada. `docker inspect <container morto>` mostra o
+  `Health check exceeded timeout`. Era a única morte por healthcheck em 14
+  dias.
+
 ---
 
 ## Disparo em massa por template: o público vem da BASE (2026-09-04)
