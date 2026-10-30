@@ -56,7 +56,7 @@ interface Origem {
 /**
  * Executa, em ordem, uma lista de ações de automação sobre um ticket.
  * Ações suportadas: message, sms, template, funnel, webhook, add_tag,
- * remove_tag, move_column, assign_user, notify, agent_pause, agent_resume,
+ * remove_tag, move_column, assign_user, notify, agent_pause, agent_resume, agent_followup,
  * delay, create_activity, create_service_order, close_ticket, meta_audience, meta_event.
  * As demais
  * (creative, conversion, ai_agent, duplicate) ficam registradas como
@@ -567,6 +567,36 @@ const ExecuteAutomationActionsService = async (
             // logou o detalhe; aqui fica o rastro no vocabulario da automacao.
             logger.warn(
               `KanbanAutomation: "${a.type}" nao alcancou agente nenhum no ticket ${ticket.id} — ${r.motivo}`
+            );
+          }
+          break;
+        }
+
+        case "agent_followup": {
+          /*
+           * Liga a cadência de follow-up do agente de IA naquele contato
+           * (pedido de 2026-10-30). Quem cutuca, quando e com que texto é a
+           * aba Follow-up do painel do agente — o CRM só dá a ordem, pelo
+           * mesmo canal de evento do pausar/retomar.
+           *
+           * Vale também para atendimento ACEITO, ao contrário do "Retomar": é
+           * o caso de uso (o vendedor larga o lead que sumiu numa coluna e o
+           * agente assume as cutucadas). Se o cliente responder, quem decide
+           * se volta ao vendedor é a config do follow-up no agente.
+           */
+          const r = await ControlarAgenteDeIaService({
+            ticketId: ticket.id,
+            companyId,
+            acao: "followup",
+            automacao: origem.automacao ?? null,
+            coluna: origem.coluna ?? null
+          });
+
+          if (!r.despachado) {
+            acaoOk = false;
+            acaoMotivo = r.motivo;
+            logger.warn(
+              `KanbanAutomation: "agent_followup" nao alcancou agente nenhum no ticket ${ticket.id} — ${r.motivo}`
             );
           }
           break;

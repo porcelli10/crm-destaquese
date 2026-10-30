@@ -55,7 +55,10 @@ export const colunaTravaOAgente = (
 export const EVENTOS_QUE_RETOMAM_O_AGENTE = new Set([
   "ticket.returned",
   "ticket.closed",
-  "agent.resume"
+  "agent.resume",
+  // Ligar o follow-up tira a pausa do agente: numa coluna que o mantém pausado,
+  // é uma retomada como as outras.
+  "agent.followup"
 ]);
 
 /**

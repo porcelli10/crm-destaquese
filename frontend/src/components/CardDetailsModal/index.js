@@ -90,6 +90,7 @@ const ROTULO_DA_ACAO = {
   notify: "aviso no painel",
   agent_pause: "agente pausado",
   agent_resume: "agente retomado",
+  agent_followup: "follow-up do agente iniciado",
   create_activity: "atividade criada",
   create_service_order: "O.S. criada",
   close_ticket: "atendimento finalizado",

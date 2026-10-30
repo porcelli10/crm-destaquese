@@ -52,6 +52,7 @@ const ACTION_TYPES = [
   { value: "notify", label: "Avisar no painel (popup)" },
   { value: "agent_pause", label: "Pausar o agente de IA" },
   { value: "agent_resume", label: "Retomar o agente de IA" },
+  { value: "agent_followup", label: "Iniciar follow-up do agente de IA" },
   { value: "return_to_agent", label: "Devolver ao agente de IA" },
   { value: "create_activity", label: "Criar Atividade" },
   { value: "create_service_order", label: "Criar ordem de serviço" },
@@ -765,6 +766,18 @@ const AutomationBuilderModal = ({
           </Typography>
         );
       }
+      case "agent_followup":
+        return (
+          <Typography variant="caption" display="block" color="textSecondary">
+            O agente de IA volta a falar com ESTE contato e começa a cadência de
+            follow-up, a partir da 1ª cutucada. As etapas, os intervalos e os
+            textos são os da aba Follow-up no painel do agente. Com o follow-up
+            desligado lá, nada acontece. Também vale para atendimento aceito: se
+            o cliente responder, o que acontece depois (voltar para o vendedor
+            ou o agente continuar) também é configurado no agente. Vale para o
+            agente da conexão deste atendimento.
+          </Typography>
+        );
       case "return_to_agent":
         return (
           <Typography variant="caption" display="block" color="textSecondary">

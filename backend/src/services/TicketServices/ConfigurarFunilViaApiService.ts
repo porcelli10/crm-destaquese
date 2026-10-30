@@ -116,7 +116,7 @@ export async function CriarColunaViaApi({ whatsappId, name, color, holdsAgent, p
 
 // ── 2. automação ──────────────────────────────────────────────────────────────
 const GATILHOS = new Set(["on_enter", "on_leave", "idle_column", "no_interaction", "recurring", "client_waiting"]);
-const ACOES = new Set(["message", "template", "sms", "webhook", "add_tag", "remove_tag", "move_column", "assign_user", "delay", "create_activity", "notify", "agent_pause", "agent_resume", "return_to_agent", "close_ticket", "funnel"]);
+const ACOES = new Set(["message", "template", "sms", "webhook", "add_tag", "remove_tag", "move_column", "assign_user", "delay", "create_activity", "notify", "agent_pause", "agent_resume", "agent_followup", "return_to_agent", "close_ticket", "funnel"]);
 const DIAS_EN = new Set(["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]);
 
 export interface CriarAutomacaoRequest {

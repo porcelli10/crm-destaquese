@@ -121,6 +121,23 @@ describe("ExecuteAutomationActionsService — agente de IA", () => {
     );
   });
 
+  it("agent_followup manda INICIAR O FOLLOW-UP, com a coluna de origem", async () => {
+    await ExecuteAutomationActionsService(
+      [{ type: "agent_followup" }],
+      42,
+      EMPRESA,
+      { automacao: "Sumiu", coluna: "Follow-up" }
+    );
+
+    expect(ControlarAgenteDeIaService).toHaveBeenCalledWith({
+      ticketId: 42,
+      companyId: EMPRESA,
+      acao: "followup",
+      automacao: "Sumiu",
+      coluna: "Follow-up"
+    });
+  });
+
   /*
    * O ponto: pausar é SÓ pausar. Nada de trocar dono, status ou aba — para isso
    * existe "Vincular Responsável", que de quebra pausa o agente por tabela.

@@ -74,12 +74,20 @@ import { logger } from "../../utils/logger";
  * - **NUNCA lança.** Roda no meio da fila de ações da automação.
  */
 
-export type AcaoDoAgente = "pausar" | "retomar";
+/**
+ * `followup` (2026-10-30): liga a cadência de follow-up do agente NAQUELE
+ * contato — a mesma `ativarFollowupPorColuna` que o CRM antigo ligava pelo
+ * evento de coluna (Smart Pro, 22/10). Tira a pausa e agenda a 1ª cutucada; as
+ * etapas, intervalos e textos são os da aba Follow-up do painel do agente, e o
+ * follow-up desligado lá faz o agente ignorar o evento (fica no log dele).
+ */
+export type AcaoDoAgente = "pausar" | "retomar" | "followup";
 
 /** Os nomes que o `acaoPorEvento` do agente reconhece. */
 export const EVENTO_POR_ACAO: Record<AcaoDoAgente, string> = {
   pausar: "agent.pause",
-  retomar: "agent.resume"
+  retomar: "agent.resume",
+  followup: "agent.followup"
 };
 
 interface Request {

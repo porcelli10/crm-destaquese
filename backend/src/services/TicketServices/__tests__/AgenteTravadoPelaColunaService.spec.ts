@@ -58,8 +58,9 @@ describe("colunaTravaOAgente", () => {
 });
 
 describe("EVENTOS_QUE_RETOMAM_O_AGENTE", () => {
-  it("cobre as TRÊS portas de retomada", () => {
+  it("cobre as QUATRO portas de retomada (ligar o follow-up também despausa)", () => {
     expect([...EVENTOS_QUE_RETOMAM_O_AGENTE].sort()).toEqual([
+      "agent.followup",
       "agent.resume",
       "ticket.closed",
       "ticket.returned"

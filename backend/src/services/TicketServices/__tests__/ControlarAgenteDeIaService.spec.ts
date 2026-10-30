@@ -107,8 +107,29 @@ describe("ControlarAgenteDeIaService", () => {
     );
     expect(EVENTO_POR_ACAO).toEqual({
       pausar: "agent.pause",
-      retomar: "agent.resume"
+      retomar: "agent.resume",
+      followup: "agent.followup"
     });
+  });
+
+  /*
+   * Ligar o follow-up é o vendedor largando o lead que sumiu para o agente
+   * cutucar — o atendimento costuma estar ACEITO. A trava do "retomar" não vale.
+   */
+  it("followup despacha agent.followup mesmo com o atendimento aceito", async () => {
+    mock(Ticket.findOne).mockResolvedValue({ ...ticketPadrao, status: "open" });
+
+    const r = await ControlarAgenteDeIaService({
+      ticketId: 42,
+      companyId: EMPRESA,
+      acao: "followup",
+      coluna: "Follow-up"
+    });
+
+    expect(r.despachado).toBe(true);
+    const payload = mock(DispatchAutomationWebhook).mock.calls[0][1];
+    expect(payload.event).toBe("agent.followup");
+    expect(payload.toStep).toBe("Follow-up");
   });
 
   /*
