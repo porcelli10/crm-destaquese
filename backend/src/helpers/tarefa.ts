@@ -6,6 +6,8 @@
  * `JWT_SECRET`. O que está neste arquivo é testável com `expect` e nada mais.
  */
 
+import { lerRecorrencia, Recorrencia } from "./recorrenciaDaTarefa";
+
 export type SituacaoDaTarefa =
   | "concluida"
   | "vencida"
@@ -26,6 +28,7 @@ export interface DadosDaTarefa {
   description?: unknown;
   dueAt?: unknown;
   remindMinutesBefore?: unknown;
+  recurrence?: unknown;
 }
 
 export interface TarefaNormalizada {
@@ -34,6 +37,7 @@ export interface TarefaNormalizada {
   dueAt: Date | null;
   remindMinutesBefore: number;
   notifyAt: Date | null;
+  recurrence: Recorrencia | null;
 }
 
 /**
@@ -113,6 +117,15 @@ export const normalizarTarefa = (
     }
   }
 
+  const recorrencia = lerRecorrencia(dados.recurrence, dueAt);
+  if (recorrencia === "invalida") {
+    erros.push("A repetição da tarefa não pôde ser lida.");
+  } else if (recorrencia && !dueAt && data !== "invalida") {
+    // Repetir exige uma hora para repetir — sem ela não há aviso nenhum, e a
+    // tarefa "todo dia" ficaria na lista sem apitar nunca.
+    erros.push("Tarefa que se repete precisa de dia e hora.");
+  }
+
   if (remindMinutesBefore > 0 && !dueAt) {
     // Lembrete sem prazo não tem de quê lembrar. Não é erro: cai em zero,
     // porque a tela pode mandar o padrão do seletor com o campo de data vazio.
@@ -128,7 +141,8 @@ export const normalizarTarefa = (
       description,
       dueAt,
       remindMinutesBefore,
-      notifyAt: instanteDoAviso(dueAt, remindMinutesBefore)
+      notifyAt: instanteDoAviso(dueAt, remindMinutesBefore),
+      recurrence: recorrencia === "invalida" ? null : recorrencia
     }
   };
 };

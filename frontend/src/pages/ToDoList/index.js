@@ -23,7 +23,11 @@ import api from "../../services/api";
 import toastError from "../../errors/toastError";
 import { SocketContext } from "../../context/Socket/SocketContext";
 import { AuthContext } from "../../context/Auth/AuthContext";
-import { situacaoDaTarefa, SITUACOES } from "../../helpers/tarefas";
+import {
+  mensagemAoAlternar,
+  situacaoDaTarefa,
+  SITUACOES,
+} from "../../helpers/tarefas";
 
 const useStyles = makeStyles((theme) => ({
   mainPaper: {
@@ -203,12 +207,10 @@ const ToDoList = () => {
 
   const alternar = async (task) => {
     try {
-      await api.put(`/tasks/${task.id}`, {
+      const { data } = await api.put(`/tasks/${task.id}`, {
         status: task.status === "concluida" ? "pendente" : "concluida",
       });
-      toast.success(
-        task.status === "concluida" ? "Tarefa reaberta." : "Tarefa concluída."
-      );
+      toast.success(mensagemAoAlternar(task, data));
       carregar(1);
     } catch (err) {
       toastError(err);

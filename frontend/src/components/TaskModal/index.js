@@ -11,6 +11,7 @@ import MenuItem from "@material-ui/core/MenuItem";
 import Switch from "@material-ui/core/Switch";
 import TextField from "@material-ui/core/TextField";
 import Typography from "@material-ui/core/Typography";
+import Tooltip from "@material-ui/core/Tooltip";
 import CircularProgress from "@material-ui/core/CircularProgress";
 import Autocomplete from "@material-ui/lab/Autocomplete";
 import { makeStyles } from "@material-ui/core/styles";
@@ -19,7 +20,11 @@ import api from "../../services/api";
 import toastError from "../../errors/toastError";
 import { AuthContext } from "../../context/Auth/AuthContext";
 import {
+  DIAS_DA_SEMANA,
   LEMBRETES,
+  REPETICOES,
+  opcaoDaRecorrencia,
+  recorrenciaDaOpcao,
   deDatetimeLocal,
   paraDatetimeLocal,
   sugestaoDePrazo,
@@ -55,6 +60,20 @@ const useStyles = makeStyles((theme) => ({
     fontSize: 12,
     color: theme.palette.tintaSuave,
   },
+  dias: {
+    display: "flex",
+    gap: 6,
+    flexWrap: "wrap",
+  },
+  dia: {
+    width: 34,
+    height: 34,
+    minWidth: 0,
+    padding: 0,
+    borderRadius: "50%",
+    fontSize: 12.5,
+    fontWeight: 600,
+  },
 }));
 
 /**
@@ -84,6 +103,8 @@ const TaskModal = ({ open, onClose, task, ticket, onSaved }) => {
   const [comPrazo, setComPrazo] = useState(true);
   const [dueAt, setDueAt] = useState("");
   const [lembrete, setLembrete] = useState(15);
+  const [repetir, setRepetir] = useState("nao");
+  const [diasEscolhidos, setDiasEscolhidos] = useState([]);
   const [userId, setUserId] = useState("");
   const [usuarios, setUsuarios] = useState([]);
   const [salvando, setSalvando] = useState(false);
@@ -109,6 +130,9 @@ const TaskModal = ({ open, onClose, task, ticket, onSaved }) => {
       setComPrazo(!!task.dueAt);
       setDueAt(task.dueAt ? paraDatetimeLocal(task.dueAt) : sugestaoDePrazo());
       setLembrete(Number(task.remindMinutesBefore) || 0);
+      const { opcao, dias } = opcaoDaRecorrencia(task.recurrence);
+      setRepetir(opcao);
+      setDiasEscolhidos(dias);
       setUserId(task.userId ? String(task.userId) : "");
       setContatoEscolhido(task.ticket?.contact || task.contact || null);
     } else {
@@ -118,6 +142,8 @@ const TaskModal = ({ open, onClose, task, ticket, onSaved }) => {
       setComPrazo(true);
       setDueAt(sugestaoDePrazo());
       setLembrete(15);
+      setRepetir("nao");
+      setDiasEscolhidos([]);
       setUserId(usuarioId ? String(usuarioId) : "");
     }
   }, [open, task, usuarioId]);
@@ -170,6 +196,10 @@ const TaskModal = ({ open, onClose, task, ticket, onSaved }) => {
       toast.error("Informe o dia e a hora, ou desligue o prazo.");
       return;
     }
+    if (comPrazo && repetir === "semanal" && !diasEscolhidos.length) {
+      toast.error("Escolha ao menos um dia da semana para repetir.");
+      return;
+    }
     setSalvando(true);
     try {
       const corpo = {
@@ -177,6 +207,8 @@ const TaskModal = ({ open, onClose, task, ticket, onSaved }) => {
         description,
         dueAt: comPrazo ? deDatetimeLocal(dueAt) : null,
         remindMinutesBefore: comPrazo ? lembrete : 0,
+        // Sem prazo não há o que repetir: a repetição vai junto com a data.
+        recurrence: comPrazo ? recorrenciaDaOpcao(repetir, diasEscolhidos) : null,
         userId: userId ? Number(userId) : null,
       };
       let salva;
@@ -342,6 +374,61 @@ const TaskModal = ({ open, onClose, task, ticket, onSaved }) => {
             </div>
           )}
 
+          {comPrazo && (
+            <TextField
+              select
+              label="Repetir"
+              value={repetir}
+              onChange={(e) => {
+                const v = e.target.value;
+                setRepetir(v);
+                // Abrir "dias escolhidos" já com o dia do prazo marcado.
+                if (v === "semanal" && !diasEscolhidos.length && dueAt) {
+                  const d = new Date(dueAt);
+                  if (!Number.isNaN(d.getTime())) setDiasEscolhidos([d.getDay()]);
+                }
+              }}
+              variant="outlined"
+              size="small"
+              fullWidth
+            >
+              {REPETICOES.map((r) => (
+                <MenuItem key={r.valor} value={r.valor}>
+                  {r.rotulo}
+                </MenuItem>
+              ))}
+            </TextField>
+          )}
+
+          {comPrazo && repetir === "semanal" && (
+            <div className={classes.dias} role="group" aria-label="Dias da semana">
+              {DIAS_DA_SEMANA.map((d) => {
+                const marcado = diasEscolhidos.includes(d.valor);
+                return (
+                  <Tooltip key={d.valor} title={d.nome}>
+                    <Button
+                      className={classes.dia}
+                      variant={marcado ? "contained" : "outlined"}
+                      color="primary"
+                      disableElevation
+                      aria-pressed={marcado}
+                      aria-label={d.nome}
+                      onClick={() =>
+                        setDiasEscolhidos((atual) =>
+                          marcado
+                            ? atual.filter((x) => x !== d.valor)
+                            : [...atual, d.valor].sort((a, b) => a - b)
+                        )
+                      }
+                    >
+                      {d.curto}
+                    </Button>
+                  </Tooltip>
+                );
+              })}
+            </div>
+          )}
+
           <TextField
             select
             label="Responsável"
@@ -360,9 +447,11 @@ const TaskModal = ({ open, onClose, task, ticket, onSaved }) => {
           </TextField>
 
           <Typography className={classes.ajuda}>
-            {comPrazo
-              ? "O responsável recebe o aviso no painel na hora marcada (e uma notificação do sistema se a aba estiver em segundo plano)."
-              : "Sem dia e hora a tarefa fica na lista, sem aviso."}
+            {!comPrazo
+              ? "Sem dia e hora a tarefa fica na lista, sem aviso."
+              : repetir !== "nao"
+              ? "O responsável recebe o aviso no painel em cada repetição. Concluir marca como feita só esta vez — a tarefa volta na próxima. Para parar, escolha \"Não repetir\" ou exclua a tarefa."
+              : "O responsável recebe o aviso no painel na hora marcada (e uma notificação do sistema se a aba estiver em segundo plano)."}
           </Typography>
         </div>
       </DialogContent>

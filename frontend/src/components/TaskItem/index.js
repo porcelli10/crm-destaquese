@@ -10,11 +10,13 @@ import DeleteOutlineIcon from "@material-ui/icons/DeleteOutline";
 import EditOutlinedIcon from "@material-ui/icons/EditOutlined";
 import ChatOutlinedIcon from "@material-ui/icons/ChatOutlined";
 import AccessTimeOutlinedIcon from "@material-ui/icons/AccessTimeOutlined";
+import RepeatIcon from "@material-ui/icons/Repeat";
 
 import Tag from "../Tag";
 import UserAvatar from "../UserAvatar";
 import {
   SITUACOES,
+  descreverRecorrencia,
   prazoCompleto,
   prazoCurto,
   situacaoDaTarefa,
@@ -110,6 +112,8 @@ const TaskItem = ({ task, onToggle, onEdit, onDelete, compacto = false }) => {
   const concluida = task.status === "concluida";
   const contato = task.ticket?.contact || task.contact;
   const prazo = prazoCurto(task.dueAt);
+  // A recorrente nunca fica "concluída": concluir é "feito por esta vez".
+  const repete = descreverRecorrencia(task.recurrence, task.dueAt);
 
   const abrirConversa = () => {
     if (task.ticket?.uuid) history.push(`/tickets/${task.ticket.uuid}`);
@@ -117,7 +121,7 @@ const TaskItem = ({ task, onToggle, onEdit, onDelete, compacto = false }) => {
 
   return (
     <div className={`${classes.item} ${concluida ? classes.concluida : ""}`}>
-      <Tooltip title={concluida ? "Reabrir" : "Concluir"}>
+      <Tooltip title={concluida ? "Reabrir" : repete ? "Concluir esta vez" : "Concluir"}>
         <Checkbox
           size="small"
           color="primary"
@@ -146,6 +150,13 @@ const TaskItem = ({ task, onToggle, onEdit, onDelete, compacto = false }) => {
             </Tag>
           ) : (
             !concluida && <Tag color={tom.cor}>{tom.rotulo}</Tag>
+          )}
+
+          {repete && (
+            <span className={classes.prazo} title="Tarefa que se repete">
+              <RepeatIcon style={{ fontSize: 12 }} />
+              {repete}
+            </span>
           )}
 
           {task.user && (

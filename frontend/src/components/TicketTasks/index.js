@@ -8,6 +8,7 @@ import AddOutlinedIcon from "@material-ui/icons/AddOutlined";
 
 import api from "../../services/api";
 import toastError from "../../errors/toastError";
+import { mensagemAoAlternar } from "../../helpers/tarefas";
 import { SocketContext } from "../../context/Socket/SocketContext";
 import ConfirmationModal from "../ConfirmationModal";
 import TaskItem from "../TaskItem";
@@ -144,9 +145,14 @@ const TicketTasks = ({ ticketId, contactId, ticket, onChanged, onCarregou }) => 
 
   const alternar = async (task) => {
     try {
-      await api.put(`/tasks/${task.id}`, {
+      const { data } = await api.put(`/tasks/${task.id}`, {
         status: task.status === "concluida" ? "pendente" : "concluida",
       });
+      // Só a recorrente ganha frase aqui: é a única em que a caixa marcada
+      // "não fica marcada", e isso precisa ser dito.
+      if (data?.recurrence && task.status !== "concluida") {
+        toast.success(mensagemAoAlternar(task, data));
+      }
       await carregar();
       if (concluidas) await carregarConcluidas();
       notify();

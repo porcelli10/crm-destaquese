@@ -91,7 +91,7 @@ describe("AvisarTarefasVencendoService", () => {
     montarIO();
     mock(Task.findAll).mockResolvedValue([]);
     await AvisarTarefasVencendoService(new Date("2026-09-21T14:00:00Z"));
-    const where = mock(Task.findAll).mock.calls[0][0].where;
+    const where = mock(Task.findAll).mock.calls[1][0].where;
     expect(where.status).toBe("pendente");
     expect(where.notifiedAt).toBeNull();
     expect(where.notifyAt).toBeDefined();
@@ -149,5 +149,55 @@ describe("AvisarTarefasVencendoService", () => {
       uuid: null,
       contactName: "Zé"
     });
+  });
+});
+
+describe("recorrente que ninguém concluiu", () => {
+  it("anda para a ocorrência de hoje quando o aviso dela chega, e rearma o aviso", async () => {
+    montarIO();
+    const ontem17h = new Date("2026-10-29T20:00:00Z");
+    const hoje17h = new Date("2026-10-30T20:00:00Z");
+    mock(Task.findAll)
+      .mockResolvedValueOnce([
+        {
+          id: 3,
+          dueAt: ontem17h,
+          remindMinutesBefore: 0,
+          recurrence: { dias: [0, 1, 2, 3, 4, 5, 6], tipo: "semanal" }
+        }
+      ])
+      .mockResolvedValueOnce([]);
+    mock(Task.update).mockResolvedValue([1]);
+
+    await AvisarTarefasVencendoService(hoje17h);
+
+    const where = mock(Task.findAll).mock.calls[0][0].where;
+    expect(where.status).toBe("pendente");
+    expect(mock(Task.update).mock.calls[0][0]).toEqual({
+      dueAt: hoje17h,
+      notifyAt: hoje17h,
+      notifiedAt: null
+    });
+    // Condicional ao prazo antigo: dois backends não andam a tarefa duas vezes.
+    expect(mock(Task.update).mock.calls[0][1].where).toEqual({
+      id: 3,
+      dueAt: ontem17h
+    });
+  });
+
+  it("antes da hora da próxima, não mexe", async () => {
+    montarIO();
+    mock(Task.findAll)
+      .mockResolvedValueOnce([
+        {
+          id: 3,
+          dueAt: new Date("2026-10-29T20:00:00Z"),
+          remindMinutesBefore: 0,
+          recurrence: { tipo: "semanal", dias: [0, 1, 2, 3, 4, 5, 6] }
+        }
+      ])
+      .mockResolvedValueOnce([]);
+    await AvisarTarefasVencendoService(new Date("2026-10-30T19:00:00Z"));
+    expect(mock(Task.update)).not.toHaveBeenCalled();
   });
 });

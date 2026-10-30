@@ -16,6 +16,7 @@ import Company from "./Company";
 import Contact from "./Contact";
 import Ticket from "./Ticket";
 import User from "./User";
+import type { Recorrencia } from "../helpers/recorrenciaDaTarefa";
 
 export type StatusDaTarefa = "pendente" | "concluida";
 
@@ -64,8 +65,16 @@ class Task extends Model<Task> {
   @Column(DataType.DATE)
   notifiedAt: Date | null;
 
+  /** Na recorrente, a última vez que alguém a concluiu — ela continua pendente. */
   @Column(DataType.DATE)
   completedAt: Date | null;
+
+  /**
+   * Nulo = tarefa única. Preenchida, a tarefa representa a ocorrência da vez
+   * (`dueAt`) e anda sozinha para a próxima — ver `helpers/recorrenciaDaTarefa`.
+   */
+  @Column(DataType.JSONB)
+  recurrence: Recorrencia | null;
 
   /** O responsável — quem recebe o aviso. */
   @ForeignKey(() => User)

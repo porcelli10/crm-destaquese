@@ -59,6 +59,7 @@ export const store = async (req: Request, res: Response): Promise<Response> => {
     description,
     dueAt,
     remindMinutesBefore,
+    recurrence,
     userId,
     ticketId,
     contactId
@@ -71,6 +72,7 @@ export const store = async (req: Request, res: Response): Promise<Response> => {
     description,
     dueAt,
     remindMinutesBefore,
+    recurrence,
     userId,
     ticketId,
     contactId
@@ -86,6 +88,7 @@ export const update = async (req: Request, res: Response): Promise<Response> => 
     description,
     dueAt,
     remindMinutesBefore,
+    recurrence,
     userId,
     ticketId,
     contactId,
@@ -99,6 +102,7 @@ export const update = async (req: Request, res: Response): Promise<Response> => 
     description,
     dueAt,
     remindMinutesBefore,
+    recurrence,
     userId,
     ticketId,
     contactId,

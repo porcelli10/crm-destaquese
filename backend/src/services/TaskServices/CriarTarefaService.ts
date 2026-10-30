@@ -1,7 +1,8 @@
 import Task from "../../models/Task";
 import User from "../../models/User";
 import AppError from "../../errors/AppError";
-import { normalizarTarefa } from "../../helpers/tarefa";
+import { instanteDoAviso, normalizarTarefa } from "../../helpers/tarefa";
+import { primeiraOcorrencia } from "../../helpers/recorrenciaDaTarefa";
 import { carregarTarefa, emitirTarefa } from "./comum";
 import { resolverVinculo } from "./vinculoDaTarefa";
 
@@ -13,6 +14,8 @@ interface Request {
   description?: unknown;
   dueAt?: unknown;
   remindMinutesBefore?: unknown;
+  /** Repetição (`helpers/recorrenciaDaTarefa`). Ausente/nulo = tarefa única. */
+  recurrence?: unknown;
   /** O responsável. Ausente = quem criou. `null` explícito = ninguém. */
   userId?: number | string | null;
   ticketId?: number | string | null;
@@ -41,6 +44,7 @@ const CriarTarefaService = async ({
   description,
   dueAt,
   remindMinutesBefore,
+  recurrence,
   userId,
   ticketId,
   contactId
@@ -49,10 +53,17 @@ const CriarTarefaService = async ({
     title,
     description,
     dueAt,
-    remindMinutesBefore
+    remindMinutesBefore,
+    recurrence
   });
   if (normalizada.ok === false) {
     throw new AppError(normalizada.erros.join(" "), 400);
+  }
+  const dados = normalizada.tarefa;
+  if (dados.recurrence && dados.dueAt) {
+    // A primeira ocorrência que ainda não passou — e que cai num dia da regra.
+    dados.dueAt = primeiraOcorrencia(dados.recurrence, dados.dueAt);
+    dados.notifyAt = instanteDoAviso(dados.dueAt, dados.remindMinutesBefore);
   }
 
   const vinculo = (await resolverVinculo(companyId, ticketId, contactId)) || {
@@ -74,7 +85,7 @@ const CriarTarefaService = async ({
 
   const criada = await Task.create({
     companyId,
-    ...normalizada.tarefa,
+    ...dados,
     status: "pendente",
     userId: responsavel,
     createdBy: actorId,

@@ -2,7 +2,11 @@ import { Op } from "sequelize";
 import Task from "../../models/Task";
 import { getIO } from "../../libs/socket";
 import { logger } from "../../utils/logger";
-import { destinatarioDoAviso } from "../../helpers/tarefa";
+import { destinatarioDoAviso, instanteDoAviso } from "../../helpers/tarefa";
+import {
+  lerRecorrencia,
+  ocorrenciaVigente
+} from "../../helpers/recorrenciaDaTarefa";
 import { INCLUDES_DA_TAREFA } from "./comum";
 
 /** Teto por rodada: um deploy que ficou horas fora não pode virar rajada. */
@@ -27,9 +31,58 @@ const TETO_POR_RODADA = 200;
  * é ao vivo, como o de atribuição. O que fica é a tarefa vencida na aba e o
  * contador no menu.
  */
+/**
+ * Anda as recorrentes que ninguém concluiu: se o aviso da PRÓXIMA ocorrência
+ * já chegou, a da vez ficou para trás. Sem isto o lembrete "todo dia às 17h"
+ * apitaria uma vez, ficaria vencido para sempre e nunca mais apitaria — que
+ * é justamente o dia em que a equipe esqueceu.
+ *
+ * Só olha recorrentes com prazo no passado: são poucas linhas, e a consulta
+ * roda de minuto em minuto. A gravação é condicional ao prazo antigo — dois
+ * backends na mesma rodada (deploy start-first) não andam a tarefa duas vezes.
+ */
+export const AndarRecorrentesAtrasadas = async (
+  agora: Date = new Date()
+): Promise<number> => {
+  const atrasadas = await Task.findAll({
+    where: {
+      status: "pendente",
+      recurrence: { [Op.ne]: null },
+      dueAt: { [Op.lt]: agora }
+    },
+    attributes: ["id", "dueAt", "remindMinutesBefore", "recurrence"],
+    limit: TETO_POR_RODADA
+  });
+
+  let andaram = 0;
+  for (const t of atrasadas) {
+    const rec = lerRecorrencia(t.recurrence, t.dueAt);
+    if (!rec || rec === "invalida" || !t.dueAt) continue;
+    const nova = ocorrenciaVigente(rec, t.dueAt, t.remindMinutesBefore, agora);
+    if (!nova) continue;
+    const [n] = await Task.update(
+      {
+        dueAt: nova,
+        notifyAt: instanteDoAviso(nova, t.remindMinutesBefore),
+        notifiedAt: null
+      },
+      { where: { id: t.id, dueAt: t.dueAt } }
+    );
+    andaram += n;
+  }
+  return andaram;
+};
+
 const AvisarTarefasVencendoService = async (
   agora: Date = new Date()
 ): Promise<{ avisadas: number; semDestinatario: number }> => {
+  try {
+    await AndarRecorrentesAtrasadas(agora);
+  } catch (e: any) {
+    // Falhar ao andar não pode impedir os avisos das tarefas únicas.
+    logger.warn(`[tarefa] recorrentes não andaram: ${e?.message || e}`);
+  }
+
   const vencendo = await Task.findAll({
     where: {
       status: "pendente",
