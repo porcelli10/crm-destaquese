@@ -14447,6 +14447,58 @@ IBTECH 282, Ritech 215.
   > **`Tags.manterAgentePausado`** fecha as três portas de retomada enquanto o
   > card estiver lá. Ver a seção logo abaixo.
 
+## Ligar o follow-up do agente pela automação (2026-10-30)
+
+Ação **"Iniciar follow-up do agente de IA"** (`agent_followup`) nas automações
+do Kanban. O card entra na coluna (ou outro gatilho dispara) e o agente da
+conexão daquele atendimento tira a pausa do contato e agenda a 1ª cutucada da
+cadência de follow-up. Pedido do Fabio.
+
+- CRM: `case "agent_followup"` do `ExecuteAutomationActionsService` →
+  `ControlarAgenteDeIaService` com `acao: "followup"` → evento
+  **`agent.followup`**, pelo mesmo canal (`DispatchAutomationWebhook`, por
+  conexão) e com o mesmo payload (`numero`, `toStep`, `ticketId`, `uuid`) do
+  pausar/retomar. Aceita também pela API de configuração de funil.
+- Agente (`agente-atendimento-whatsapp`, commit `fca3813`):
+  `app/api/crm/[clienteId]/evento/route.ts` trata `agent.followup` pelo MESMO
+  `ativarFollowupPorColuna` (`lib/followup-coluna.ts`) que o CRM antigo ligava
+  pelo evento de coluna (Smart Pro, 22/10). A ordem já vem decidida: a lista
+  `colunasQueAtivam` do painel do agente não é consultada.
+
+### O CRM só dá a ordem; a cadência é do agente
+
+Etapas, intervalos, textos, templates fora da janela e o que acontece quando o
+cliente responde (`transferirSeResponder`) são da aba **Follow-up do painel do
+agente**. **Follow-up desligado lá = a ordem é ignorada**, e o motivo fica no
+log de eventos do agente (`ignorado: follow-up desligado no cliente`), não no
+CRM: para o CRM o evento saiu. Sem webhook de agente na conexão, a gaveta de
+execuções mostra a falha, como no pausar.
+
+### Detalhes que não são preferência
+
+- **Vale para atendimento ACEITO**, ao contrário do "Retomar" (que é recusado
+  em `open` desde o caso IBTECH 216721). É o caso de uso: o vendedor larga numa
+  coluna o lead que sumiu e o agente assume as cutucadas.
+- **`agent.followup` entra em `EVENTOS_QUE_RETOMAM_O_AGENTE`**: ligar o
+  follow-up tira a pausa, então a coluna marcada "Manter o agente de IA pausado"
+  segura também esta ordem.
+- **A cutucada marca o eco SEMPRE ao mover o card** (`moverAoCutucar`, em
+  `app/api/jobs/followup/route.ts` do agente). Antes marcava só quando a coluna
+  de cutucar estava em `colunasQueAtivam`; no CRM novo quem liga é a automação
+  da coluna, que aquela lista não enxerga, e a movida da cutucada voltaria como
+  `agent.followup` e religaria a cadência. Ainda há o teto de 2 religações por
+  lead enquanto ele não responde (`MAX_ATIVACOES`).
+- **O preço da trava de eco**: uma ordem de follow-up que chegue até 10–20 min
+  depois de uma cutucada daquele contato é ignorada ("eco da movida feita pela
+  cutucada do agente"). Nesse caso a cadência já está rodando.
+- **Deploy em DOIS lugares, agente primeiro.** Só o CRM no ar faz a ação virar
+  um evento que o agente não reconhece e ignora sem erro.
+
+Testes: `agent_followup` em `ExecuteAutomationActionsService.agente.spec.ts`;
+o despacho com atendimento aceito em `ControlarAgenteDeIaService.spec.ts`; a
+lista de eventos em `AgenteTravadoPelaColunaService.spec.ts`. **Ainda não foi
+provado com card real** (no ar desde 30/10, CRM `5a9e57f`).
+
 ## A coluna que mantém o agente pausado (2026-09-04)
 
 Interruptor **"Manter o agente de IA pausado nesta coluna"** em Configurações
