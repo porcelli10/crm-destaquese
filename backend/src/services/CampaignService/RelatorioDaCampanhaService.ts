@@ -85,12 +85,21 @@ const RelatorioDaCampanhaService = async (
 
   const [esperados, entregues, falhas] = await Promise.all([
     contarEnviosEsperados(campaign),
+    // Só envios COM contato: o órfão (item apagado da lista) não é um dos
+    // esperados, e contá-lo daria mais entregues do que contatos — ou uma
+    // campanha "completa" que ainda tem gente na fila. Mesma régua do
+    // `verifyAndFinalizeCampaign`.
     CampaignShipping.count({
-      where: { campaignId: campaign.id, deliveredAt: { [Op.not]: null } }
+      where: {
+        campaignId: campaign.id,
+        contactId: { [Op.not]: null },
+        deliveredAt: { [Op.not]: null }
+      }
     }),
     CampaignShipping.count({
       where: {
         campaignId: campaign.id,
+        contactId: { [Op.not]: null },
         deliveredAt: null,
         failedAt: { [Op.not]: null }
       }

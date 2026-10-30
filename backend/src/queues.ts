@@ -39,6 +39,10 @@ import {
   inicioDaCampanha
 } from "./helpers/ritmoDaCampanha";
 import {
+  jobAindaVaiRodar,
+  planoDeProcessamento
+} from "./helpers/retomadaDaCampanha";
+import {
   enviarEmailDaCampanha,
   enviarWhatsappDaCampanha
 } from "./services/CampaignService/EnviarPorCanalService";
@@ -791,6 +795,9 @@ async function verifyAndFinalizeCampaign(campaign) {
   const resolvidos = await CampaignShipping.count({
     where: {
       campaignId: campaign.id,
+      // Envio órfão (contato apagado da lista) não é um dos esperados:
+      // contá-lo finalizaria a campanha antes de o público acabar.
+      contactId: { [Op.not]: null },
       [Op.or]: [
         { deliveredAt: { [Op.not]: null } },
         { failedAt: { [Op.not]: null } }
@@ -903,6 +910,37 @@ async function handleProcessCampaign(job) {
     }
 
     /*
+     * RETOMADA, e não recomeço.
+     *
+     * Este job roda de novo em três situações: o Bull o marcou como travado
+     * (o backend morreu no meio, que é o que um deploy faz), o `catch` lá
+     * embaixo pediu `retry`, ou alguém apertou "Reiniciar" na tela. Nas três
+     * a campanha JÁ TEM envios criados, e tratá-la como nova refaz o público
+     * (apagando os itens da lista, o que zera o `contactId` dos envios
+     * existentes pela FK SET NULL) e enfileira todo mundo outra vez. Foi
+     * assim que 1.350 clientes da Salve meu Cell receberam o template duas
+     * vezes em 29/10/2026. Ver `helpers/retomadaDaCampanha`.
+     */
+    const batchSize = process.env.CAMPAIGN_BATCH_SIZE ? parseInt(process.env.CAMPAIGN_BATCH_SIZE) : 200;
+    const enviosJaCriados = await CampaignShipping.count({ where: { campaignId: id } });
+    const primeiroEnvioEm = enviosJaCriados
+      ? await CampaignShipping.min("createdAt", { where: { campaignId: id } })
+      : null;
+    const plano = planoDeProcessamento({
+      enviosJaCriados,
+      primeiroEnvioEm: primeiroEnvioEm as any,
+      scheduledAt: campaign.scheduledAt,
+      agora: Date.now(),
+      tamanhoDoLote: batchSize
+    });
+
+    if (plano.retomada) {
+      logger.warn(
+        `[campanha ${id}] RETOMADA: ${enviosJaCriados} envios já existem; o público NÃO será refeito e o enfileiramento recomeça da posição ${plano.offset} (tentativa ${job.attemptsMade + 1} do job)`
+      );
+    }
+
+    /*
      * PÚBLICO VINDO DA BASE REAL: o filtro é resolvido AGORA, e não quando
      * a campanha foi salva.
      *
@@ -914,8 +952,11 @@ async function handleProcessCampaign(job) {
      * O resultado é ESCRITO na lista da campanha, então todo o resto do
      * pipeline (lotes, PrepareContact, CampaignShipping, relatório) segue
      * intacto. Ver `PublicoDaCampanhaService` para o porquê.
+     *
+     * Numa RETOMADA o público não é tocado: ele já foi resolvido na rodada
+     * interrompida, e refazê-lo é o que duplica.
      */
-    if (campaign.audienceSource === "contacts") {
+    if (campaign.audienceSource === "contacts" && plano.materializar) {
       try {
         const { contactListId, total } = await materializarPublico(campaign);
 
@@ -958,16 +999,17 @@ async function handleProcessCampaign(job) {
      * fila em ~30 s. O ritmo de ENVIO nao depende disto — ele vem do
      * `atrasoDoContato`, pela posicao de cada um.
      */
-    const batchSize = process.env.CAMPAIGN_BATCH_SIZE ? parseInt(process.env.CAMPAIGN_BATCH_SIZE) : 200;
     const rateLimit = process.env.CAMPAIGN_RATE_LIMIT ? parseInt(process.env.CAMPAIGN_RATE_LIMIT) : 500;
     const ritmo = {
       messageInterval: settings.messageInterval,
       longerIntervalAfter: settings.longerIntervalAfter,
       greaterInterval: settings.greaterInterval
     };
-    // A partida e calculada UMA vez; ver `inicioDaCampanha`.
-    const inicio = inicioDaCampanha(campaign.scheduledAt, Date.now());
-    let offset = 0;
+    // A partida e calculada UMA vez; ver `inicioDaCampanha`. Numa retomada
+    // ela e a ORIGINAL, senao o ritmo pularia o tempo em que o backend ficou
+    // fora — ver `planoDeProcessamento`.
+    const inicio = plano.inicio;
+    let offset = plano.offset;
     let hasMoreContacts = true;
     let totalProcessed = 0;
 
@@ -1159,6 +1201,42 @@ async function handlePrepareContact(job) {
         }
       }
 
+      /*
+       * SEGUNDA REDE: o mesmo NÚMERO nesta campanha e neste canal.
+       *
+       * A deduplicação abaixo casa por `contactId`, e o `contactId` aponta
+       * para o item da lista — que pode ter sido apagado e recriado (público
+       * refeito), deixando o envio antigo com `contactId` NULO pela FK
+       * `SET NULL`. Sem olhar o número, o contato recriado ganhava um envio
+       * novo enquanto o antigo seguia na fila: foi a mensagem em dobro de
+       * 29/10/2026 (Salve meu Cell, 1.350 contatos).
+       *
+       * - Já resolvido pelo número (entregue ou falhado): não manda de novo.
+       * - Órfão pendente: é ADOTADO por este contato, em vez de nascer outro.
+       */
+      if (contact.number && canal.channel !== "email") {
+        const mesmosNumeros = await CampaignShipping.findAll({
+          where: { campaignId, channel: canal.channel, number: contact.number },
+          order: [["id", "ASC"]]
+        });
+
+        if (mesmosNumeros.some((s: any) => s.deliveredAt || s.failedAt)) {
+          logger.warn(
+            `[campanha ${campaignId}] ${contact.number} já teve envio resolvido no canal ${canal.channel}: preparo do contato ${contactId} ignorado`
+          );
+          continue;
+        }
+
+        const doContato = mesmosNumeros.find((s: any) => s.contactId === contactId);
+        const orfao = mesmosNumeros.find((s: any) => s.contactId === null);
+        if (!doContato && orfao) {
+          await orfao.update({ contactId });
+          logger.warn(
+            `[campanha ${campaignId}] envio órfão ${orfao.id} (${contact.number}) adotado pelo contato ${contactId}`
+          );
+        }
+      }
+
       const [record, created] = await CampaignShipping.findOrCreate({
         where: { campaignId, contactId, channel: canal.channel },
         defaults: campaignShipping
@@ -1167,6 +1245,23 @@ async function handlePrepareContact(job) {
       if (!created && record.deliveredAt === null) {
         record.set(campaignShipping);
         await record.save();
+      }
+
+      /*
+       * Preparo repetido (retomada depois de um reinício, ou o órfão adotado
+       * acima): o disparo original pode continuar na fila. Enfileirar outro
+       * seria a segunda mensagem — o disparo confere `deliveredAt`, mas dois
+       * jobs saindo juntos passariam os dois pela conferência.
+       */
+      if (!created && record.deliveredAt === null && record.jobId) {
+        const anterior = await campaignQueue.getJob(record.jobId as any);
+        const estado = anterior ? await anterior.getState() : null;
+        if (jobAindaVaiRodar(estado)) {
+          logger.info(
+            `[campanha ${campaignId}] envio ${record.id} já tem disparo ${record.jobId} na fila (${estado}): não enfileira outro`
+          );
+          continue;
+        }
       }
 
       if (record.deliveredAt === null) {
@@ -1446,6 +1541,28 @@ async function handleDispatchCampaign(job) {
      */
     if (campaignShipping.deliveredAt || campaignShipping.failedAt) {
       logger.info(`[campanha ${campaignId}] envio ${campaignShippingId} ja resolvido: ignorado`);
+      return;
+    }
+
+    /*
+     * TERCEIRA REDE: envio sem contato não sai.
+     *
+     * `contactId` nulo quer dizer que o item da lista foi apagado depois de o
+     * envio ser criado (FK SET NULL) — o público foi refeito, ou a pessoa
+     * saiu da lista. No primeiro caso o contato recriado tem (ou adotou) o
+     * próprio envio, e mandar este também era a mensagem em dobro de
+     * 29/10/2026; no segundo, a pessoa não está mais no público. Nos dois,
+     * não mandar é o certo. Fica marcado como falha com o motivo para não
+     * voltar à fila e para o relatório explicar.
+     */
+    if (campaignShipping.contactId === null) {
+      logger.warn(
+        `[campanha ${campaignId}] envio ${campaignShippingId} (${campaignShipping.number}) sem contato na lista: NÃO enviado`
+      );
+      await campaignShipping.update({
+        failedAt: moment(),
+        failureReason: "Contato saiu da lista da campanha (envio órfão): não enviado"
+      });
       return;
     }
 
