@@ -153,6 +153,15 @@ const MarkdownWrapper = ({ children }) => {
 	const boldRegex = /\*(.*?)\*/g;
 	const tildaRegex = /~(.*?)~/g;
 
+	// Espaço ou tab no FIM da linha é "quebra forçada" no Markdown: vira um
+	// <br>, que o override abaixo descarta, e as duas linhas se juntavam no
+	// balão. Acontece em ~2% das mensagens com mais de uma linha — tabela de
+	// preço colada de planilha termina a linha com tab. O balão já preserva o
+	// \n sozinho (white-space: pre-wrap), então basta tirar o espaço da ponta.
+	if (typeof children === "string") {
+		children = children.replace(/[ \t]+(?=\r?\n)/g, "");
+	}
+
 	if (children && boldRegex.test(children)) {
 		children = children.replace(boldRegex, "**$1**");
 	}
