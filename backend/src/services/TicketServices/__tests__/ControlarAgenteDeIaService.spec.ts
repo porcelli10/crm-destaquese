@@ -112,6 +112,49 @@ describe("ControlarAgenteDeIaService", () => {
   });
 
   /*
+   * Atendimento aceito fica com quem aceitou: a retomada vinda de automação
+   * de coluna não acorda o robô por cima da pessoa (IBTECH, ticket 216721).
+   */
+  it("retomar em atendimento ACEITO não sai — e diz por quê", async () => {
+    mock(Ticket.findOne).mockResolvedValue({ ...ticketPadrao, status: "open" });
+
+    const r = await ControlarAgenteDeIaService({
+      ticketId: 42,
+      companyId: EMPRESA,
+      acao: "retomar",
+      coluna: "3 - AGUARDANDO CLIENTE"
+    });
+
+    expect(r.despachado).toBe(false);
+    expect(r.motivo).toMatch(/aceito pela equipe/);
+    expect(DispatchAutomationWebhook).not.toHaveBeenCalled();
+  });
+
+  it("pausar em atendimento aceito continua saindo", async () => {
+    mock(Ticket.findOne).mockResolvedValue({ ...ticketPadrao, status: "open" });
+
+    const r = await ControlarAgenteDeIaService({
+      ticketId: 42,
+      companyId: EMPRESA,
+      acao: "pausar"
+    });
+
+    expect(r.despachado).toBe(true);
+  });
+
+  it("retomar em atendimento na fila (pending) continua saindo", async () => {
+    mock(Ticket.findOne).mockResolvedValue({ ...ticketPadrao, status: "pending" });
+
+    const r = await ControlarAgenteDeIaService({
+      ticketId: 42,
+      companyId: EMPRESA,
+      acao: "retomar"
+    });
+
+    expect(r.despachado).toBe(true);
+  });
+
+  /*
    * O telefone no payload é o que evita o `GET /ticket?uuid` — o degrau que
    * depende da rede e que já perdeu pausas (incidente de 31/07). Este teste
    * roda a MESMA busca do agente, em vez de só conferir que a chave existe.

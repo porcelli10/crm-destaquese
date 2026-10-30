@@ -112,6 +112,27 @@ describe("EnviarParaSuporteService", () => {
     expect(SetTicketKanbanColumnService).not.toHaveBeenCalled();
   });
 
+  it("manterAceito (API do agente): atendimento aceito fica com a equipe, sem etiqueta", async () => {
+    m(Ticket.findOne).mockResolvedValue({ id: 55, status: "open", userId: 9 });
+
+    const r = await EnviarParaSuporteService({ ticketId: 55, companyId: 1, manterAceito: true });
+
+    expect(r.entrou).toBe(false);
+    expect(r.mantidoComAEquipe).toBe(true);
+    expect(TicketTag.findOrCreate).not.toHaveBeenCalled();
+    expect(UpdateTicketService).not.toHaveBeenCalled();
+    expect(NotificarSuporteService).not.toHaveBeenCalled();
+  });
+
+  it("manterAceito não muda nada em atendimento na fila", async () => {
+    m(Ticket.findOne).mockResolvedValue({ id: 55, status: "pending", userId: null });
+
+    const r = await EnviarParaSuporteService({ ticketId: 55, companyId: 1, manterAceito: true });
+
+    expect(r.entrou).toBe(true);
+    expect(TicketTag.findOrCreate).toHaveBeenCalled();
+  });
+
   it("pending: só a etiqueta — não mexe no status", async () => {
     m(Ticket.findOne).mockResolvedValue({ id: 55, status: "pending", userId: null });
 

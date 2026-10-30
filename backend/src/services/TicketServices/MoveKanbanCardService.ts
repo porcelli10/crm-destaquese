@@ -169,13 +169,16 @@ const MoveKanbanCardService = async ({
   }
 
   if (paraSuporte) {
-    const { tag, entrou } = await EnviarParaSuporteService({
+    const { tag, entrou, mantidoComAEquipe } = await EnviarParaSuporteService({
       ticketId: ticket.id,
       companyId,
-      actionUserId: null
+      actionUserId: null,
+      manterAceito: true
     });
     logger.info(
-      entrou
+      mantidoComAEquipe
+        ? `[kanban-api] conexão ${whatsappId}: ticket ${ticket.id} está aceito pela equipe — Suporte ignorado (empresa ${companyId})`
+        : entrou
         ? `[kanban-api] conexão ${whatsappId} enviou o ticket ${ticket.id} ao Suporte (empresa ${companyId})`
         : `[kanban-api] conexão ${whatsappId}: ticket ${ticket.id} já estava no Suporte (empresa ${companyId})`
     );

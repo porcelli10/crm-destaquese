@@ -119,12 +119,37 @@ const ControlarAgenteDeIaService = async ({
   try {
     const ticket = await Ticket.findOne({
       where: { id: ticketId, companyId },
-      attributes: ["id", "uuid", "whatsappId"],
+      attributes: ["id", "uuid", "whatsappId", "status"],
       include: [{ model: Contact, as: "contact", attributes: ["id", "number"] }]
     });
 
     if (!ticket) {
       return { despachado: false, motivo: "atendimento não encontrado" };
+    }
+
+    /*
+     * Atendimento ACEITO (`open`, aba Equipe) não devolve o robô. Quem aceitou
+     * está na conversa, e retomar ali põe o agente respondendo por cima dela —
+     * e às vezes mandando o card ao Suporte, o que tirava o atendimento de quem
+     * aceitou. Caso IBTECH, ticket 216721 (29/10): a atendente aceitou, moveu o
+     * card para "3 - AGUARDANDO CLIENTE", a automação da coluna mandou
+     * `agent.resume` e o agente pediu o CPF 52 s depois. Medido em 7 dias:
+     * ~1.100 retomadas por automação em atendimento já aceito, em 26 empresas.
+     *
+     * Vale para todo "retomar" que passa por aqui: a ação da automação, a saída
+     * de coluna que trava o agente e a etiqueta de pausa removida. O agente
+     * volta ao DEVOLVER para a fila ou FINALIZAR (`ticket.returned` /
+     * `ticket.closed`), que não passam por este serviço.
+     */
+    if (acao === "retomar" && ticket.status === "open") {
+      logger.info(
+        `[agenteIA] retomar ignorado: ticket ${ticketId} (empresa ${companyId}) está aceito pela equipe — ${origem}`
+      );
+      return {
+        despachado: false,
+        motivo:
+          "atendimento aceito pela equipe: o agente só volta ao devolver para a fila ou finalizar"
+      };
     }
 
     const numero = (ticket as any).contact?.number;

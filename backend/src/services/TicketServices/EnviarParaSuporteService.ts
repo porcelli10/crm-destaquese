@@ -19,12 +19,22 @@ interface Request {
   companyId: number;
   /** Quem mandou para o suporte (pessoa no painel). Nulo = sistema/agente. */
   actionUserId?: number | string | null;
+  /**
+   * Atendimento já ACEITO (`open`) fica com quem aceitou: nem etiqueta nem
+   * volta para a fila. É o agente de IA (`/api/kanban/move` com "Suporte")
+   * falando num atendimento que uma pessoa já pegou — antes isso o devolvia
+   * para FixIA sem dono (210 vezes em 7 dias, 34 empresas; IBTECH ticket
+   * 216721 duas vezes em 29/10). Só a API pede; etiqueta posta à mão vale.
+   */
+  manterAceito?: boolean;
 }
 
 interface Response {
   tag: Tag;
   /** `false` quando o atendimento JÁ estava no suporte. */
   entrou: boolean;
+  /** `true` quando o atendimento estava aceito e ficou com a equipe. */
+  mantidoComAEquipe?: boolean;
 }
 
 /**
@@ -94,7 +104,8 @@ export const etiquetaDeSuporteDaEmpresa = async (
 const EnviarParaSuporteService = async ({
   ticketId,
   companyId,
-  actionUserId = null
+  actionUserId = null,
+  manterAceito = false
 }: Request): Promise<Response> => {
   const ticket = await Ticket.findOne({
     where: { id: ticketId, companyId },
@@ -105,6 +116,14 @@ const EnviarParaSuporteService = async ({
   }
 
   const tag = await etiquetaDeSuporteDaEmpresa(companyId);
+
+  if (manterAceito && ticket.status === "open") {
+    logger.info(
+      `[suporte] ticket ${ticketId} (empresa ${companyId}) está aceito pela equipe — não vai para o suporte`
+    );
+    return { tag, entrou: false, mantidoComAEquipe: true };
+  }
+
   const autor = Number(actionUserId) || null;
 
   if (Number(tag.kanban) === 1) {
