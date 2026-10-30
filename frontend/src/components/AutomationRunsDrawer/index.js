@@ -68,6 +68,7 @@ const GATILHOS = {
   idle: "tempo na coluna",
   retroactive: "execução nos cards já na coluna",
   recurring: "execução recorrente",
+  client_waiting: "cliente sem resposta da equipe",
 };
 
 const useStyles = makeStyles((theme) => ({

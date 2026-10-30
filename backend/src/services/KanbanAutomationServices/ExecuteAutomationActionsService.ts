@@ -439,17 +439,35 @@ const ExecuteAutomationActionsService = async (
            * `userIds` é lista; `userId` sozinho é aceito porque é o formato
            * que a mão escreve ao copiar a ação de atribuir ao lado.
            */
-          const escolhidos = Array.isArray(a.userIds)
-            ? a.userIds
+          const escolhidos: (number | string)[] = Array.isArray(a.userIds)
+            ? [...a.userIds]
             : a.userId
             ? [a.userId]
             : [];
+
+          /*
+           * "O responsável pelo atendimento" (2026-10-30): quem está com o
+           * ticket AGORA, decidido na hora do disparo. É o destinatário certo
+           * do gatilho "Cliente sem resposta da equipe" — fixar nomes na
+           * automação avisaria quem não está com aquele cliente.
+           */
+          if (a.paraResponsavel === true && ticket.userId) {
+            escolhidos.push(ticket.userId);
+          }
+
+          // O gatilho "cliente sem resposta" fala da ESPERA do cliente, não do
+          // tempo do card na coluna: o texto padrão de prazo ("Card há 10 min
+          // em…") diria a coisa errada.
+          const esperaDoCliente = origem.event === "client_waiting";
+          const mensagemPadrao = esperaDoCliente
+            ? `O cliente respondeu e está sem resposta da equipe há ${origem.prazo ?? "alguns minutos"}`
+            : null;
 
           await AvisarNoPainelService({
             ticketId: ticket.id,
             companyId,
             userIds: escolhidos,
-            mensagem: a.body ?? null,
+            mensagem: a.body || mensagemPadrao,
             coluna: origem.coluna ?? null,
             automacao: origem.automacao ?? null,
             actionUserId: origem.actionUserId ?? null,
@@ -458,8 +476,63 @@ const ExecuteAutomationActionsService = async (
             // ação, não do gatilho — um aviso de entrada na coluna pode ser
             // tão urgente quanto um SLA estourado, e o contrário também.
             central: a.central === true,
-            prazo: origem.prazo ?? null
+            prazo: esperaDoCliente ? null : origem.prazo ?? null
           });
+          break;
+        }
+
+        case "return_to_agent": {
+          /*
+           * "Devolver ao agente" (2026-10-30): tira o atendimento da equipe
+           * (`open` → `pending`, sem dono) e o agente de IA assume.
+           *
+           * É a saída do gatilho "Cliente sem resposta da equipe": quem orçou
+           * não respondeu em X minutos, e o cliente que acabou de falar do
+           * orçamento não pode ficar esperando. Ao contrário do "Retomar o
+           * agente", que não vale em atendimento aceito, aqui a devolução é
+           * VISÍVEL: o atendimento sai da aba Equipe e a linha do tempo diz por
+           * quê.
+           *
+           * Passa pelo `UpdateTicketService` — é ele que despacha o
+           * `ticket.returned` (o agente retoma e responde o que o cliente deixou
+           * pendente) e emite o socket que move o card de aba. A coluna vai
+           * junto (`devolucaoAoAgente.coluna`): é ela que faz o agente importar
+           * a fala do atendente e saber o preço que foi passado.
+           */
+          if (ticket.status !== "open") {
+            acaoOk = false;
+            acaoMotivo = "o atendimento não estava com a equipe";
+            break;
+          }
+
+          const naoLidas = Number(ticket.unreadMessages || 0);
+          const resultado: any = await UpdateTicketService({
+            ticketData: { status: "pending", userId: null },
+            ticketId: ticket.id,
+            companyId,
+            actionUserId: null,
+            actionOrigin: "system",
+            devolucaoAoAgente: {
+              motivo: origem.event === "client_waiting" ? "cliente_sem_resposta" : "automacao",
+              coluna: origem.coluna ?? null
+            }
+          });
+
+          if (!resultado?.ticket || resultado.ticket.status !== "pending") {
+            throw new Error("o atendimento não foi devolvido — veja o log do backend");
+          }
+
+          // O UpdateTicketService zera o contador ao mexer no ticket; o
+          // cliente que falou continua sem resposta, e o badge é o sinal disso.
+          if (naoLidas > 0) {
+            await Ticket.update(
+              { unreadMessages: naoLidas },
+              { where: { id: ticket.id, companyId }, silent: true }
+            );
+            await EmitTicketUpdate(ticket.id, companyId);
+          }
+
+          ticket = resultado.ticket;
           break;
         }
 

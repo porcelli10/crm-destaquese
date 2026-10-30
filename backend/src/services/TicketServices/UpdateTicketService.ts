@@ -144,6 +144,14 @@ interface Request {
    * que é o lado certo para degradar.
    */
   saudacaoAoAceitar?: boolean;
+  /**
+   * A devolução é a ação "Devolver ao agente" (2026-10-30). O motivo vai para
+   * a linha do tempo (e é por ele que a venda fica com quem orçou), e a coluna
+   * vai no `ticket.returned` como `toStep`: é ela que faz o agente importar a
+   * fala do atendente antes de responder — sem ela o bot volta sem saber o
+   * preço que foi passado.
+   */
+  devolucaoAoAgente?: { motivo: string; coluna?: string | null };
 }
 
 interface Response {
@@ -161,7 +169,8 @@ const UpdateTicketService = async ({
   paraFilaDeSuporte = false,
   naoPausarAgente = false,
   avisoDeAtribuicao,
-  saudacaoAoAceitar = false
+  saudacaoAoAceitar = false,
+  devolucaoAoAgente
 }: Request): Promise<Response> => {
   /*
    * O motivo de finalização é resolvido AQUI, FORA do `try` — e isso é o ponto.
@@ -720,7 +729,8 @@ const UpdateTicketService = async ({
         payload: {
           previousUserId: oldUserId ?? null,
           previousUserName: oldUserName,
-          via: actionOrigin
+          via: actionOrigin,
+          ...(devolucaoAoAgente ? { motivo: devolucaoAoAgente.motivo } : {})
         }
       });
 
@@ -747,7 +757,8 @@ const UpdateTicketService = async ({
           userId: ticket.userId ?? null,
           previousUserId: oldUserId ?? null,
           whatsappId: ticket.whatsappId,
-          companyId
+          companyId,
+          ...(devolucaoAoAgente?.coluna ? { toStep: devolucaoAoAgente.coluna } : {})
         }, ticket.whatsappId);
       }
     }

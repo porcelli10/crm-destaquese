@@ -38,6 +38,7 @@ const TRIGGER_TYPES = [
   { value: "recurring_column", label: "Tempo Recorrente na Coluna", soon: true },
   { value: "message_received", label: "Mensagem Recebida", soon: true },
   { value: "no_interaction", label: "Sem Interação" },
+  { value: "client_waiting", label: "Cliente sem resposta da equipe" },
 ];
 
 const ACTION_TYPES = [
@@ -51,6 +52,7 @@ const ACTION_TYPES = [
   { value: "notify", label: "Avisar no painel (popup)" },
   { value: "agent_pause", label: "Pausar o agente de IA" },
   { value: "agent_resume", label: "Retomar o agente de IA" },
+  { value: "return_to_agent", label: "Devolver ao agente de IA" },
   { value: "create_activity", label: "Criar Atividade" },
   { value: "create_service_order", label: "Criar ordem de serviço" },
   { value: "close_ticket", label: "Finalizar atendimento" },
@@ -379,6 +381,17 @@ const AutomationBuilderModal = ({
       toast.warn(
         "Informe o tempo do gatilho: no mínimo 5 minutos."
       );
+      return;
+    }
+    // Cliente sem resposta: 1 minuto a uma semana. O job passa de minuto em
+    // minuto, então 1 é o mínimo que dá para cumprir.
+    const esperaInvalida = triggers.find((t) => {
+      if (t.type !== "client_waiting") return false;
+      const min = Number(t.minutes);
+      return !Number.isFinite(min) || min < 1 || min > 10080;
+    });
+    if (esperaInvalida) {
+      toast.warn("Cliente sem resposta da equipe: informe de 1 a 10080 minutos.");
       return;
     }
     const temEntrada = triggers.some((t) => t.type === "on_enter");
@@ -734,7 +747,7 @@ const AutomationBuilderModal = ({
           >
             {pausando
               ? "O agente de IA para de responder ESTE contato quando o card cair nesta coluna. O atendimento não muda de dono nem de aba — só o robô se cala."
-              : "O agente de IA volta a responder ESTE contato quando o card cair nesta coluna."}
+              : "O agente de IA volta a responder ESTE contato quando o card cair nesta coluna — menos se o atendimento estiver aceito por alguém da equipe: aí ele continua pausado (para tirar da equipe, use \"Devolver ao agente de IA\")."}
             {" "}
             {/* A ordem vai para o agente da CONEXÃO deste atendimento: numa
                 empresa com dois agentes, pausar o errado calaria um contato
@@ -752,6 +765,17 @@ const AutomationBuilderModal = ({
           </Typography>
         );
       }
+      case "return_to_agent":
+        return (
+          <Typography variant="caption" display="block" color="textSecondary">
+            Tira o atendimento de quem aceitou (volta para a fila, sem dono) e o
+            agente de IA assume na hora, respondendo o que o cliente deixou
+            pendente. O agente recebe a conversa da equipe junto, então sabe o
+            preço que foi passado. Se o atendimento não estiver aceito, não faz
+            nada. Uma venda que o agente fechar depois disso fica no nome de
+            quem estava com o atendimento.
+          </Typography>
+        );
       case "notify": {
         /*
          * `userIds` e a lista; `userId` sozinho e aceito na leitura porque e
@@ -823,6 +847,18 @@ const AutomationBuilderModal = ({
                 />
               }
               label="Mostrar no meio da tela (exige fechar)"
+            />
+            <FormControlLabel
+              control={
+                <Switch
+                  color="primary"
+                  checked={a.paraResponsavel === true}
+                  onChange={(e) =>
+                    updateAction(i, { paraResponsavel: e.target.checked })
+                  }
+                />
+              }
+              label="Avisar também o responsável pelo atendimento"
             />
             <Typography
               variant="caption"
@@ -1164,6 +1200,27 @@ const AutomationBuilderModal = ({
               sábado e 09:00. O monitor passa a cada 5 min, e o horário cai
               numa passada só — ver recorrencia.ts no backend.
             */}
+            {t.type === "client_waiting" && (
+              <div style={{ marginTop: 6 }}>
+                <TextField
+                  label="Minutos sem resposta"
+                  type="number"
+                  value={t.minutes ?? ""}
+                  onChange={(e) => updateTrigger(i, { minutes: e.target.value === "" ? "" : Number(e.target.value) })}
+                  variant="outlined"
+                  margin="dense"
+                  inputProps={{ min: 1, max: 10080 }}
+                  style={{ width: 200 }}
+                />
+                <Typography variant="caption" color="textSecondary" component="div">
+                  Roda quando o atendimento está aceito por alguém da equipe, o cliente
+                  escreveu e ninguém respondeu nesse tempo (painel, celular ou agente).
+                  Uma vez por fala do cliente. &quot;Ok&quot;, &quot;obrigado&quot; e
+                  &quot;vou ver&quot; não contam. Só vale para o que o cliente escrever
+                  depois de a automação ser salva.
+                </Typography>
+              </div>
+            )}
             {t.type === "on_accept" && (
               <Typography variant="caption" color="textSecondary" component="div" style={{ marginTop: 6 }}>
                 Roda quando alguém aceita o atendimento (botão Aceitar ou resposta

@@ -22,6 +22,7 @@ import funilQueue from "./libs/funilQueue";
 import DispararPassoDoFunilService from "./services/MessageFunnelServices/DispararPassoDoFunilService";
 import automacaoAdiadaQueue from "./libs/automacaoAdiadaQueue";
 import RunRecurringAutomationsService from "./services/KanbanAutomationServices/RunRecurringAutomationsService";
+import RunClientWaitingAutomationsService from "./services/KanbanAutomationServices/RunClientWaitingAutomationsService";
 import { INTERVALO_DO_MONITOR_MIN } from "./services/KanbanAutomationServices/recorrencia";
 import ExecutarAutomacaoAdiadaService, {
   JOB_ADIADO
@@ -1991,6 +1992,16 @@ async function handlePassoDoFunil(job) {
 // nos cards que estão na coluna. A janela de "é agora" é o intervalo da
 // passada (ver `recorrencia.estaNaHora`): mudar o cron sem mudar a constante
 // faria horários caírem em duas passadas, ou em nenhuma.
+// "Cliente sem resposta da equipe" (2026-10-30): de minuto em minuto, porque o
+// prazo é curto (a IBTECH devolve ao agente em 10 min). O serviço não lança.
+async function handleKanbanClientWaitingAutomations() {
+  try {
+    await RunClientWaitingAutomationsService();
+  } catch (e: any) {
+    logger.error(`KanbanAutomationMonitor (cliente esperando) error: ${e?.message || e}`);
+  }
+}
+
 async function handleKanbanRecurringAutomations() {
   try {
     await RunRecurringAutomationsService();
@@ -2026,6 +2037,7 @@ export async function startQueueProcess() {
   kanbanAutomationMonitor.process("VerifyIdle", handleKanbanIdleAutomations);
 
   kanbanAutomationMonitor.process("VerifyRecurring", handleKanbanRecurringAutomations);
+  kanbanAutomationMonitor.process("VerifyClientWaiting", handleKanbanClientWaitingAutomations);
 
   instagramTokenMonitor.process("RefreshTokens", handleInstagramTokenRefresh);
 
@@ -2157,6 +2169,15 @@ export async function startQueueProcess() {
         cron: `*/${INTERVALO_DO_MONITOR_MIN} * * * *`,
         key: "verify-kanban-recurring"
       },
+      removeOnComplete: true
+    }
+  );
+
+  kanbanAutomationMonitor.add(
+    "VerifyClientWaiting",
+    {},
+    {
+      repeat: { cron: "* * * * *", key: "verify-kanban-client-waiting" },
       removeOnComplete: true
     }
   );

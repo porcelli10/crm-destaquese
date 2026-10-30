@@ -185,7 +185,7 @@ const semInteracaoNaRaia = async (
  * qualquer mensagem do cliente fazia o alerta sair de novo — num card parado
  * numa etapa, exatamente o que mais recebe mensagem.
  */
-const jaAlertou = async (
+export const jaAlertou = async (
   automationId: number,
   ticket: Ticket,
   entrouEm: Date,

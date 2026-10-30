@@ -127,6 +127,18 @@ export const frase = (evento) => {
        * atendimento" num aceite em que a Karine não fez nada: ela foi
        * escalada. Quem clicou tem `via` nulo e continua sendo creditado.
        */
+      // "Devolver ao agente" pelo gatilho "Cliente sem resposta da equipe"
+      // (2026-10-30): o cliente esperou e o agente assumiu.
+      if (p.motivo === "cliente_sem_resposta") {
+        return nome
+          ? [
+              t("Cliente sem resposta da equipe — o agente assumiu (estava com "),
+              n(nome),
+              t(")"),
+            ]
+          : [t("Cliente sem resposta da equipe — o agente assumiu")];
+      }
+
       if (p.via === "system") {
         return nome
           ? [t("Atendimento atribuído automaticamente a "), n(nome)]

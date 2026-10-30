@@ -73,6 +73,22 @@ export const fechadasCte = `
            t."saleChannel",
            coalesce(
              t."commissionUserId",
+             -- Quem orçou e teve o atendimento devolvido ao agente porque o
+             -- cliente ficou sem resposta (2026-10-30, decisão do Fabio, a
+             -- venda fica no nome de quem orçou). Vale enquanto ninguém aceitou
+             -- o atendimento depois da devolução — aí as regras abaixo valem.
+             (SELECT CAST(e."payload"->>'previousUserId' AS integer) FROM "TicketEvents" e
+               WHERE e."ticketId" = t."id"
+                 AND e."companyId" = t."companyId"
+                 AND e."type" = 'returned'
+                 AND e."payload"->>'motivo' = 'cliente_sem_resposta'
+                 AND e."payload"->>'previousUserId' IS NOT NULL
+                 AND NOT EXISTS (SELECT 1 FROM "TicketEvents" a
+                                  WHERE a."ticketId" = t."id"
+                                    AND a."type" = 'accepted'
+                                    AND a."createdAt" > e."createdAt")
+               ORDER BY e."createdAt" DESC
+               LIMIT 1),
              (SELECT e."userId" FROM "TicketEvents" e
                WHERE e."ticketId" = t."id"
                  AND e."companyId" = t."companyId"

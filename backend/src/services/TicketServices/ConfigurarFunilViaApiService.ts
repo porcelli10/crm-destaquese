@@ -115,8 +115,8 @@ export async function CriarColunaViaApi({ whatsappId, name, color, holdsAgent, p
 }
 
 // ── 2. automação ──────────────────────────────────────────────────────────────
-const GATILHOS = new Set(["on_enter", "on_leave", "idle_column", "no_interaction", "recurring"]);
-const ACOES = new Set(["message", "template", "sms", "webhook", "add_tag", "remove_tag", "move_column", "assign_user", "delay", "create_activity", "notify", "agent_pause", "agent_resume", "close_ticket", "funnel"]);
+const GATILHOS = new Set(["on_enter", "on_leave", "idle_column", "no_interaction", "recurring", "client_waiting"]);
+const ACOES = new Set(["message", "template", "sms", "webhook", "add_tag", "remove_tag", "move_column", "assign_user", "delay", "create_activity", "notify", "agent_pause", "agent_resume", "return_to_agent", "close_ticket", "funnel"]);
 const DIAS_EN = new Set(["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]);
 
 export interface CriarAutomacaoRequest {
@@ -156,11 +156,17 @@ export async function CriarAutomacaoViaApi(r: CriarAutomacaoRequest) {
   if (!Array.isArray(r.triggers) || !r.triggers.length) throw new AppError("Informe pelo menos um gatilho (triggers)", 400);
   const triggers = r.triggers.map((t: any) => {
     const type = String(t?.type || "");
-    if (!GATILHOS.has(type)) throw new AppError(`Gatilho desconhecido: "${type}" (use on_enter, on_leave, idle_column, no_interaction, recurring)`, 400);
+    if (!GATILHOS.has(type)) throw new AppError(`Gatilho desconhecido: "${type}" (use on_enter, on_leave, idle_column, no_interaction, recurring, client_waiting)`, 400);
     if (type === "idle_column" || type === "no_interaction") {
       const minutes = Number(t.minutes ?? (t.days ? Number(t.days) * 1440 : NaN));
       if (!(minutes >= 5 && minutes <= 525600)) throw new AppError(`${type} precisa de "minutes" entre 5 e 525600`, 400);
       if (!tag) throw new AppError(`${type} só vale em coluna, não na raia`, 400);
+      return { type, minutes: Math.round(minutes) };
+    }
+    if (type === "client_waiting") {
+      const minutes = Number(t.minutes);
+      if (!(minutes >= 1 && minutes <= 10080)) throw new AppError(`client_waiting precisa de "minutes" entre 1 e 10080`, 400);
+      if (!tag) throw new AppError(`client_waiting só vale em coluna, não na raia`, 400);
       return { type, minutes: Math.round(minutes) };
     }
     if (type === "recurring") {

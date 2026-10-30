@@ -82,7 +82,7 @@ export const acoesParaEvento = (
   auto: KanbanAutomation,
   event: string
 ): any[] => {
-  if (event === "idle" || event === "recurring") {
+  if (event === "idle" || event === "recurring" || event === "client_waiting") {
     const actions = parseJson(auto.actions);
     return Array.isArray(actions) ? actions : [];
   }
