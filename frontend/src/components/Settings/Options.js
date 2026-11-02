@@ -677,11 +677,11 @@ export default function Options(props) {
         </Tabs>
         <Grid xs={12} item>
           <FormHelperText>
-            Quanto a Meta cobra por mensagem, em R$, por categoria de template.
-            Alimenta o popup de custo que aparece antes de agendar um disparo.
-            Pegue os valores no rate card da sua conta (WhatsApp Manager); em
-            branco, o popup mostra só a quantidade. O próprio popup avisa se a
-            Meta reajustar.
+            Normalmente não precisa mexer: o popup de custo usa automaticamente
+            a tarifa que a Meta cobrou desta conta (e, antes do primeiro envio,
+            a referência do Brasil). Preencha aqui só se quiser FORÇAR um valor
+            por categoria, em R$ por mensagem — deixe em branco para o
+            automático.
           </FormHelperText>
         </Grid>
         <Grid xs={12} sm={6} md={4} item>

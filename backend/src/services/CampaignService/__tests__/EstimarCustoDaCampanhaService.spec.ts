@@ -94,22 +94,26 @@ it("troca o preço quando o template é de outra categoria", async () => {
   expect(r.custo).toBeCloseTo(40, 4);
 });
 
-it("marca divergência quando o pricing_analytics discorda do configurado", async () => {
+it("usa a tarifa REAL da Meta como primária e marca a divergência", async () => {
   acharSetting.mockResolvedValue({ value: "0,0625" });
   pricing.mockResolvedValue({
     data: [{ pricing_category: "MARKETING", cost: 68, volume: 1000, currency: "BRL" }]
   });
   const r = await chamar();
-  // configurado 0,0625; cobrado 0,068 → ~8,8% de diferença.
-  expect(r.divergiu).toBe(true);
+  // cobrado 0,068 vence o configurado 0,0625 (automático da Meta).
+  expect(r.fonte).toBe("meta");
   expect(r.tarifaReal).toBeCloseTo(0.068, 6);
-  expect(r.tarifa).toBeCloseTo(0.0625, 6); // o mostrado continua o configurado
+  expect(r.tarifa).toBeCloseTo(0.068, 6);
+  expect(r.custo).toBeCloseTo(68, 4);
+  expect(r.divergiu).toBe(true);
 });
 
-it("sem tarifa configurada e sem histórico: custo null, nunca zero", async () => {
+it("sem configurada e sem histórico: cai na referência do Brasil, nunca null", async () => {
   const r = await chamar();
-  expect(r.fonte).toBe("indisponivel");
-  expect(r.custo).toBeNull();
+  // marketing: 0,0625 x 1000 = 62,50, automático, sem ninguém configurar nada.
+  expect(r.fonte).toBe("referencia");
+  expect(r.tarifa).toBeCloseTo(0.0625, 6);
+  expect(r.custo).toBeCloseTo(62.5, 4);
 });
 
 it("template desconhecido não precifica — devolve só a contagem", async () => {

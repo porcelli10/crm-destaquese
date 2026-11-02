@@ -102,45 +102,56 @@ describe("tarifaDoPricingAnalytics", () => {
 });
 
 describe("montarEstimativa", () => {
-  it("usa a tarifa CONFIGURADA como primária e calcula o custo", () => {
+  it("a tarifa da META é a PRIMÁRIA (automática), e vence a configurada", () => {
     const e = montarEstimativa({
       contatos: 1000,
       categoria: "marketing",
       tarifaConfigurada: 0.0625,
-      tarifaReal: null
-    });
-    expect(e.fonte).toBe("configurada");
-    expect(e.tarifa).toBe(0.0625);
-    expect(e.custo).toBeCloseTo(62.5, 4);
-    expect(e.divergiu).toBe(false);
-  });
-
-  it("cai na tarifa da Meta quando não há configurada", () => {
-    const e = montarEstimativa({
-      contatos: 200,
-      categoria: "marketing",
-      tarifaConfigurada: null,
       tarifaReal: 0.07
     });
     expect(e.fonte).toBe("meta");
     expect(e.tarifa).toBe(0.07);
-    expect(e.custo).toBeCloseTo(14, 4);
+    expect(e.custo).toBeCloseTo(70, 4);
   });
 
-  it("sem nenhuma tarifa: custo null, fonte indisponível — nunca zero", () => {
+  it("usa a configurada quando não há tarifa real da Meta (override)", () => {
+    const e = montarEstimativa({
+      contatos: 1000,
+      categoria: "marketing",
+      tarifaConfigurada: 0.05,
+      tarifaReal: null
+    });
+    expect(e.fonte).toBe("configurada");
+    expect(e.tarifa).toBe(0.05);
+    expect(e.custo).toBeCloseTo(50, 4);
+  });
+
+  it("sem real e sem configurada, usa a REFERÊNCIA do Brasil — nunca null", () => {
     const e = montarEstimativa({
       contatos: 500,
       categoria: "marketing",
       tarifaConfigurada: null,
       tarifaReal: null
     });
-    expect(e.fonte).toBe("indisponivel");
-    expect(e.tarifa).toBeNull();
-    expect(e.custo).toBeNull();
+    expect(e.fonte).toBe("referencia");
+    expect(e.tarifa).toBe(0.0625);
+    expect(e.custo).toBeCloseTo(31.25, 4);
   });
 
-  it("marca divergência quando a Meta cobrou acima da tolerância", () => {
-    // 0,068 contra 0,0625 configurado = ~8,8% > 5%.
+  it("a referência respeita a categoria (utilidade é mais barata)", () => {
+    const e = montarEstimativa({
+      contatos: 1000,
+      categoria: "utility",
+      tarifaConfigurada: null,
+      tarifaReal: null
+    });
+    expect(e.fonte).toBe("referencia");
+    expect(e.tarifa).toBe(0.0068);
+    expect(e.custo).toBeCloseTo(6.8, 4);
+  });
+
+  it("marca divergência, mas o custo usa o valor da META (que é o primário)", () => {
+    // 0,068 cobrado contra 0,0625 configurado = ~8,8% > 5%.
     const e = montarEstimativa({
       contatos: 100,
       categoria: "marketing",
@@ -148,9 +159,8 @@ describe("montarEstimativa", () => {
       tarifaReal: 0.068
     });
     expect(e.divergiu).toBe(true);
-    // O custo mostrado continua sendo o da configurada.
-    expect(e.tarifa).toBe(0.0625);
-    expect(e.tarifaReal).toBe(0.068);
+    expect(e.fonte).toBe("meta");
+    expect(e.tarifa).toBe(0.068);
   });
 
   it("não marca divergência dentro da tolerância", () => {

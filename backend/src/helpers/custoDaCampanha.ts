@@ -32,6 +32,27 @@ export type CategoriaDeTemplate = "marketing" | "utility" | "authentication";
 export const TOLERANCIA_DE_DIVERGENCIA = 0.05;
 
 /**
+ * Rate card do Brasil (R$ por mensagem entregue), usado como REFERÊNCIA quando
+ * a conta ainda não tem histórico no `pricing_analytics` — para o popup mostrar
+ * um número já na primeira campanha, sem ninguém configurar nada.
+ *
+ * Marketing e utilidade foram MEDIDOS na API ao vivo em 2026-11-02 (conta
+ * IBTECH): 140 marketing por R$ 8,75 = R$ 0,0625; 541 utilidade por R$ 3,6788 =
+ * R$ 0,0068 — e batem com o rate card publicado da Meta para o Brasil.
+ * Autenticação é a mesma faixa da utilidade no rate card BR.
+ *
+ * É referência, não promessa: assim que a conta envia, o valor real do
+ * `pricing_analytics` passa a valer sozinho (e reflete descontos por volume).
+ * A Meta reajusta ~1x/ano; quando isso acontecer, só contas sem nenhum envio
+ * usam este número — todas as ativas já vêm da Meta.
+ */
+export const TARIFA_REFERENCIA_BR: Record<CategoriaDeTemplate, number> = {
+  marketing: 0.0625,
+  utility: 0.0068,
+  authentication: 0.0068
+};
+
+/**
  * A `category` que a Meta devolve no template vira a chave da tarifa.
  *
  * Case-insensitive porque a Meta manda MAIÚSCULO (`MARKETING`) e um valor
@@ -122,11 +143,11 @@ export interface DadosDaEstimativa {
 export interface Estimativa {
   contatos: number;
   categoria: CategoriaDeTemplate;
-  /** A tarifa usada no cálculo (a configurada, com a real como reserva). */
+  /** A tarifa usada no cálculo (automática da Meta; config/referência como reserva). */
   tarifa: number | null;
   custo: number | null;
   /** De onde saiu a `tarifa`. */
-  fonte: "configurada" | "meta" | "indisponivel";
+  fonte: "meta" | "configurada" | "referencia" | "indisponivel";
   tarifaConfigurada: number | null;
   tarifaReal: number | null;
   /** A Meta cobrou diferente do configurado? (só quando os dois existem) */
@@ -143,21 +164,25 @@ export const montarEstimativa = ({
   tarifaConfigurada,
   tarifaReal
 }: DadosDaEstimativa): Estimativa => {
-  // A configurada é a PRIMÁRIA (ver o cabeçalho). A real só entra se não houver
-  // configurada — melhor um número da Meta do que nenhum.
+  // Prioridade AUTOMÁTICA: o que a Meta cobrou vem primeiro (real, em R$, já com
+  // descontos de volume). A configurada em Opções é só override, e sem nenhuma
+  // das duas cai na referência do Brasil — assim SEMPRE há um número, sem
+  // ninguém digitar nada.
+  const tarifaReferencia = TARIFA_REFERENCIA_BR[categoria];
+
   const tarifa =
-    tarifaConfigurada != null
-      ? tarifaConfigurada
-      : tarifaReal != null
+    tarifaReal != null
       ? tarifaReal
-      : null;
+      : tarifaConfigurada != null
+      ? tarifaConfigurada
+      : tarifaReferencia;
 
   const fonte: Estimativa["fonte"] =
-    tarifaConfigurada != null
-      ? "configurada"
-      : tarifaReal != null
+    tarifaReal != null
       ? "meta"
-      : "indisponivel";
+      : tarifaConfigurada != null
+      ? "configurada"
+      : "referencia";
 
   const custo = tarifa != null ? contatos * tarifa : null;
 

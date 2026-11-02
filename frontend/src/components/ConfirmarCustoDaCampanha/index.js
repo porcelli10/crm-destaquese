@@ -42,31 +42,33 @@ const ConfirmarCustoDaCampanha = ({
 
   const explicacaoDaTarifa = () => {
     if (!dados) return null;
-    if (dados.divergiu) {
-      return (
-        <Typography variant="body2" style={{ color: "#B54708", marginTop: 4 }}>
-          ⚠ A Meta cobrou {porMensagem(dados.tarifaReal, moeda)}/msg nos últimos
-          30 dias — confira a tarifa em Configurações › Opções.
-        </Typography>
-      );
-    }
-    if (dados.fonte === "configurada" && dados.tarifaReal != null) {
-      return (
-        <Typography variant="caption" color="textSecondary">
-          ✓ confere com o que a Meta cobrou nos últimos 30 dias
-        </Typography>
-      );
-    }
     if (dados.fonte === "meta") {
       return (
+        <>
+          <Typography variant="caption" color="textSecondary" component="p">
+            tarifa que a Meta cobrou desta conta nos últimos 90 dias
+          </Typography>
+          {dados.divergiu && dados.tarifaConfigurada != null && (
+            <Typography variant="caption" style={{ color: "#B54708" }} component="p">
+              (você configurou {porMensagem(dados.tarifaConfigurada, moeda)}/msg
+              em Opções; o popup usa o valor real da Meta)
+            </Typography>
+          )}
+        </>
+      );
+    }
+    if (dados.fonte === "configurada") {
+      return (
         <Typography variant="caption" color="textSecondary">
-          tarifa que a Meta cobrou nos últimos 30 dias
+          tarifa configurada em Configurações › Opções
         </Typography>
       );
     }
+    // referencia
     return (
       <Typography variant="caption" color="textSecondary">
-        tarifa configurada em Configurações › Opções
+        tarifa de referência do Brasil — o valor real da Meta aparece após o
+        primeiro disparo
       </Typography>
     );
   };

@@ -50,7 +50,9 @@ const CHAVE_DA_TARIFA: Record<CategoriaDeTemplate, string> = {
   authentication: "campaignRateAuthentication"
 };
 
-const DIAS_DE_HISTORICO = 30;
+// 90 dias para a conta que dispara esporádico ainda ter uma tarifa real da
+// Meta; a MONTHLY sobre essa janela devolve alguns baldes que o parser soma.
+const DIAS_DE_HISTORICO = 90;
 
 const lerTarifaConfigurada = async (
   companyId: number,
