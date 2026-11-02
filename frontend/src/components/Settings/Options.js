@@ -138,6 +138,17 @@ export default function Options(props) {
   const [loadingComissaoPadrao, setLoadingComissaoPadrao] = useState(false);
   const [erroComissaoPadrao, setErroComissaoPadrao] = useState("");
   /*
+   * As tarifas da Meta por mensagem (R$), por categoria de template. Alimentam
+   * o popup de custo antes de um disparo de campanha. Em branco = sem estimativa
+   * (o popup mostra só a contagem). O admin preenche com o rate card da conta
+   * dele no WhatsApp Manager; o próprio popup avisa se a Meta reajustar.
+   */
+  const [tarifaMarketing, setTarifaMarketing] = useState("");
+  const [tarifaUtility, setTarifaUtility] = useState("");
+  const [tarifaAuth, setTarifaAuth] = useState("");
+  const [loadingTarifa, setLoadingTarifa] = useState(false);
+  const [erroTarifa, setErroTarifa] = useState("");
+  /*
    * A saudação que sai quando uma pessoa clica em Aceitar.
    *
    * Nasce DESLIGADA, e é o valor que as 57 empresas já têm gravado: isto manda
@@ -286,6 +297,13 @@ export default function Options(props) {
       if (comissao && comissao.value !== undefined && comissao.value !== null) {
         setComissaoPadrao(String(comissao.value));
       }
+
+      const rMkt = settings.find((s) => s.key === "campaignRateMarketing");
+      if (rMkt && rMkt.value) setTarifaMarketing(String(rMkt.value));
+      const rUtl = settings.find((s) => s.key === "campaignRateUtility");
+      if (rUtl && rUtl.value) setTarifaUtility(String(rUtl.value));
+      const rAut = settings.find((s) => s.key === "campaignRateAuthentication");
+      if (rAut && rAut.value) setTarifaAuth(String(rAut.value));
 
       const despausarPreserva = settings.find(
         (s) => s.key === "despausarAgentePreservaAtendente"
@@ -535,6 +553,24 @@ export default function Options(props) {
     setLoadingComissaoPadrao(false);
   }
 
+  async function handleChangeTarifa(key, bruto) {
+    const texto = String(bruto).trim().replace(",", ".");
+    const valor = texto === "" ? null : Number(texto);
+
+    // Em branco é "não configurado" (o popup mostra só a contagem). Um valor
+    // tem de ser positivo — tarifa zero ou negativa não existe.
+    if (valor !== null && (!Number.isFinite(valor) || valor <= 0)) {
+      setErroTarifa("Informe um valor em R$ maior que zero, ou deixe em branco.");
+      return;
+    }
+
+    setErroTarifa("");
+    setLoadingTarifa(true);
+    await update({ key, value: valor === null ? "" : texto });
+    toast.success(i18n.t("settings.options.toasts.success"));
+    setLoadingTarifa(false);
+  }
+
   return (
     <>
       {/*-----------------ORDEM DE SERVIÇO-----------------*/}
@@ -625,6 +661,91 @@ export default function Options(props) {
                 : "Ao lançar o valor do negócio, pergunta se é mensalidade ou pagamento único. O relatório de Fechamentos soma os dois separados. Deixe desligado se a empresa não vende assinatura."}
             </FormHelperText>
           </FormControl>
+        </Grid>
+      </Grid>
+
+      {/*-----------------CUSTO DE CAMPANHA (META)-----------------*/}
+      <Grid spacing={3} container style={{ marginBottom: 10 }}>
+        <Tabs
+          indicatorColor="primary"
+          textColor="primary"
+          scrollButtons="on"
+          variant="scrollable"
+          className={classes.tab}
+        >
+          <Tab label="CUSTO DE CAMPANHA (META)" />
+        </Tabs>
+        <Grid xs={12} item>
+          <FormHelperText>
+            Quanto a Meta cobra por mensagem, em R$, por categoria de template.
+            Alimenta o popup de custo que aparece antes de agendar um disparo.
+            Pegue os valores no rate card da sua conta (WhatsApp Manager); em
+            branco, o popup mostra só a quantidade. O próprio popup avisa se a
+            Meta reajustar.
+          </FormHelperText>
+        </Grid>
+        <Grid xs={12} sm={6} md={4} item>
+          <FormControl className={classes.selectContainer}>
+            <TextField
+              id="tarifa-marketing"
+              label="Marketing (R$/msg)"
+              type="number"
+              value={tarifaMarketing}
+              error={!!erroTarifa}
+              inputProps={{ min: 0, step: "0.0001" }}
+              onChange={(e) => {
+                setTarifaMarketing(e.target.value);
+                setErroTarifa("");
+              }}
+              onBlur={() =>
+                handleChangeTarifa("campaignRateMarketing", tarifaMarketing)
+              }
+            />
+          </FormControl>
+        </Grid>
+        <Grid xs={12} sm={6} md={4} item>
+          <FormControl className={classes.selectContainer}>
+            <TextField
+              id="tarifa-utility"
+              label="Utilidade (R$/msg)"
+              type="number"
+              value={tarifaUtility}
+              error={!!erroTarifa}
+              inputProps={{ min: 0, step: "0.0001" }}
+              onChange={(e) => {
+                setTarifaUtility(e.target.value);
+                setErroTarifa("");
+              }}
+              onBlur={() =>
+                handleChangeTarifa("campaignRateUtility", tarifaUtility)
+              }
+            />
+          </FormControl>
+        </Grid>
+        <Grid xs={12} sm={6} md={4} item>
+          <FormControl className={classes.selectContainer}>
+            <TextField
+              id="tarifa-auth"
+              label="Autenticação (R$/msg)"
+              type="number"
+              value={tarifaAuth}
+              error={!!erroTarifa}
+              inputProps={{ min: 0, step: "0.0001" }}
+              onChange={(e) => {
+                setTarifaAuth(e.target.value);
+                setErroTarifa("");
+              }}
+              onBlur={() =>
+                handleChangeTarifa("campaignRateAuthentication", tarifaAuth)
+              }
+            />
+          </FormControl>
+        </Grid>
+        <Grid xs={12} item>
+          <FormHelperText error={!!erroTarifa}>
+            {erroTarifa ||
+              (loadingTarifa ? i18n.t("settings.options.updating") : "")}
+          </FormHelperText>
         </Grid>
       </Grid>
 

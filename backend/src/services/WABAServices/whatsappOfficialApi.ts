@@ -239,6 +239,40 @@ export const listOfficialTemplates = async (
 };
 
 /**
+ * Quanto a Meta COBROU por mensagem, por categoria, num período — para estimar
+ * o custo de uma campanha antes do disparo e conferir a tarifa configurada.
+ *
+ * É a única API de preço da Meta, e ela é HISTÓRICA: só reporta o que já foi
+ * entregue. Não existe cotação prévia. `start`/`end` são Unix (segundos).
+ * A resposta vai crua para `tarifaDoPricingAnalytics`, que a digere sem assumir
+ * a forma exata de cada nó.
+ */
+export const getPricingAnalytics = async (
+  whatsapp: Whatsapp,
+  opcoes: { start: number; end: number }
+): Promise<any> => {
+  const version = getApiVersion(whatsapp);
+  const { data } = await axios.get(
+    `${GRAPH_BASE}/${version}/${whatsapp.officialWabaId}/pricing_analytics`,
+    {
+      headers: { Authorization: `Bearer ${whatsapp.officialAccessToken}` },
+      params: {
+        start: opcoes.start,
+        end: opcoes.end,
+        granularity: "MONTHLY",
+        // Só a categoria interessa: queremos a tarifa por tipo de template, não
+        // por país (a operação é Brasil). VOLUME e COST são o que divide.
+        dimensions: "PRICING_CATEGORY",
+        metric_types: "VOLUME,COST",
+        pricing_categories: "MARKETING,UTILITY,AUTHENTICATION"
+      },
+      timeout: 30000
+    }
+  );
+  return data;
+};
+
+/**
  * Envia uma mensagem de template (message template) aprovado. É o único tipo de
  * mensagem permitido para iniciar uma conversa fora da janela de 24h. Retorna o
  * wamid.

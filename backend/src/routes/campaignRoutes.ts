@@ -30,6 +30,13 @@ routes.post(
   CampaignController.audienceContacts
 );
 
+// Custo estimado na Meta, para o popup antes de agendar. ANTES de /campaigns/:id.
+routes.post(
+  "/campaigns/cost-estimate",
+  isAuth,
+  CampaignController.costEstimate
+);
+
 routes.get("/campaigns/:id", isAuth, CampaignController.show);
 
 // Contagens do relatório, sem a lista nem os envios (ver o service).

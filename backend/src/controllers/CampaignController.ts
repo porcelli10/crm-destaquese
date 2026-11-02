@@ -12,6 +12,7 @@ import RelatorioDaCampanhaService from "../services/CampaignService/RelatorioDaC
 import UpdateService from "../services/CampaignService/UpdateService";
 import DeleteService from "../services/CampaignService/DeleteService";
 import FindService from "../services/CampaignService/FindService";
+import EstimarCustoDaCampanhaService from "../services/CampaignService/EstimarCustoDaCampanhaService";
 
 import Campaign from "../models/Campaign";
 
@@ -463,4 +464,37 @@ export const audienceContacts = async (
   });
 
   return res.json(resposta);
+};
+
+/**
+ * O custo estimado na Meta de um disparo, para o popup de confirmação ANTES de
+ * agendar a campanha.
+ *
+ * Recebe a contagem que a tela já mostra no bloco de público — assim o número
+ * do popup bate com o que está logo acima — e o template escolhido; o preço
+ * (categoria + tarifa configurada + tarifa cobrada) é resolvido no serviço.
+ *
+ * A empresa vem do TOKEN, nunca do corpo: o `whatsappId` é conferido contra ela
+ * no serviço, como em `audiencePreview`.
+ */
+export const costEstimate = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  const { companyId } = req.user;
+  const { whatsappId, templateName } = req.body;
+  const contatos = Math.max(0, Math.floor(Number(req.body?.contatos) || 0));
+
+  if (!whatsappId || !templateName) {
+    throw new AppError("whatsappId e templateName são obrigatórios", 400);
+  }
+
+  const resultado = await EstimarCustoDaCampanhaService({
+    companyId,
+    whatsappId: Number(whatsappId),
+    templateName: String(templateName),
+    contatos
+  });
+
+  return res.json(resultado);
 };

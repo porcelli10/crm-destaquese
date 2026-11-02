@@ -41,6 +41,7 @@ import { AuthContext } from "../../context/Auth/AuthContext";
 import ConfirmationModal from "../ConfirmationModal";
 import SmsSegmentCounter from "../SmsSegmentCounter";
 import CampaignAudience from "../CampaignAudience";
+import ConfirmarCustoDaCampanha from "../ConfirmarCustoDaCampanha";
 import CampaignTemplateVariables from "../CampaignTemplateVariables";
 import CampaignCarouselCards from "../CampaignCarouselCards";
 import { ehCarrossel, cardsDoTemplate } from "../../helpers/carrosselDeTemplate";
@@ -526,6 +527,17 @@ const CampaignModal = ({
    * canal, porque o público é UM só para a campanha inteira.
    */
   const [resumoDoPublico, setResumoDoPublico] = useState(null);
+
+  /*
+   * O popup de custo na Meta, mostrado ANTES de agendar um disparo. Guarda os
+   * `values` do formulário para o botão "Confirmar disparo" salvar de verdade.
+   */
+  const [confirmacaoDeCusto, setConfirmacaoDeCusto] = useState({
+    aberto: false,
+    carregando: false,
+    dados: null,
+    values: null,
+  });
   const [whatsapps, setWhatsapps] = useState([]);
   const [contactLists, setContactLists] = useState([]);
   const [messageTab, setMessageTab] = useState(0);
@@ -764,27 +776,12 @@ const CampaignModal = ({
     );
   };
 
-  const handleSaveCampaign = async (values) => {
-    /*
-     * As duas coisas que a Meta ou o disparo recusariam DEPOIS — e que, a esta
-     * altura, dá para dizer em português e com a campanha ainda aberta.
-     */
-    if (pendenciasDeMidia.whatsapp) {
-      toast.warn(
-        "O template escolhido leva imagem, vídeo ou PDF no cabeçalho: escolha o arquivo antes de salvar."
-      );
-      return;
-    }
-
-    if (
-      values.audienceSource === "contacts" &&
-      values.audienceFilters?.somenteEscolhidos &&
-      !(values.audienceFilters.contactIds || []).length
-    ) {
-      toast.warn("Escolha ao menos um contato para receber a campanha.");
-      return;
-    }
-
+  /*
+   * O salvamento de fato. Separado do `handleSaveCampaign` porque o disparo
+   * (campanha com data agendada) passa antes pelo popup de custo na Meta, e é o
+   * botão "Confirmar disparo" que chama isto.
+   */
+  const salvarCampanha = async (values) => {
     try {
       const dataValues = {};
       Object.entries(values).forEach(([key, value]) => {
@@ -829,6 +826,76 @@ const CampaignModal = ({
       console.log(err);
       toastError(err);
     }
+  };
+
+  const handleSaveCampaign = async (values) => {
+    /*
+     * As duas coisas que a Meta ou o disparo recusariam DEPOIS — e que, a esta
+     * altura, dá para dizer em português e com a campanha ainda aberta.
+     */
+    if (pendenciasDeMidia.whatsapp) {
+      toast.warn(
+        "O template escolhido leva imagem, vídeo ou PDF no cabeçalho: escolha o arquivo antes de salvar."
+      );
+      return;
+    }
+
+    if (
+      values.audienceSource === "contacts" &&
+      values.audienceFilters?.somenteEscolhidos &&
+      !(values.audienceFilters.contactIds || []).length
+    ) {
+      toast.warn("Escolha ao menos um contato para receber a campanha.");
+      return;
+    }
+
+    /*
+     * Disparo = campanha com data agendada (o backend a vira PROGRAMADA). É o
+     * momento de "fazer um disparo", e só aqui mostramos o custo na Meta. Salvar
+     * um rascunho (sem data) não dispara nada e não abre o popup.
+     */
+    const vaiDisparar = values.scheduledAt !== "" && values.scheduledAt != null;
+    const canalWhatsapp = (canais || []).find(
+      (c) => c.channel === "whatsapp" && c.templateName
+    );
+    const total = resumoDoPublico?.total || 0;
+
+    if (vaiDisparar && canalWhatsapp && values.whatsappId && total > 0) {
+      setConfirmacaoDeCusto({
+        aberto: true,
+        carregando: true,
+        dados: null,
+        values,
+      });
+      try {
+        const { data } = await api.post("/campaigns/cost-estimate", {
+          whatsappId: values.whatsappId,
+          templateName: canalWhatsapp.templateName,
+          contatos: total,
+        });
+        setConfirmacaoDeCusto((c) => ({
+          ...c,
+          carregando: false,
+          dados: data,
+        }));
+      } catch (err) {
+        /*
+         * A estimativa é informativa: se ela falhar, NÃO trava o disparo. Fecha
+         * o popup e salva direto — o contrário faria uma consulta de preço
+         * impedir o envio, que é o oposto do que ela serve.
+         */
+        setConfirmacaoDeCusto({
+          aberto: false,
+          carregando: false,
+          dados: null,
+          values: null,
+        });
+        await salvarCampanha(values);
+      }
+      return;
+    }
+
+    await salvarCampanha(values);
   };
 
   const deleteMedia = async () => {
@@ -904,6 +971,29 @@ const CampaignModal = ({
       >
         {i18n.t("campaigns.confirmationModal.deleteMessage")}
       </ConfirmationModal>
+      <ConfirmarCustoDaCampanha
+        open={confirmacaoDeCusto.aberto}
+        carregando={confirmacaoDeCusto.carregando}
+        dados={confirmacaoDeCusto.dados}
+        onCancel={() =>
+          setConfirmacaoDeCusto({
+            aberto: false,
+            carregando: false,
+            dados: null,
+            values: null,
+          })
+        }
+        onConfirm={() => {
+          const values = confirmacaoDeCusto.values;
+          setConfirmacaoDeCusto({
+            aberto: false,
+            carregando: false,
+            dados: null,
+            values: null,
+          });
+          if (values) salvarCampanha(values);
+        }}
+      />
       <Dialog
         open={open}
         onClose={handleClose}
