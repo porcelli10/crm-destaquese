@@ -4,6 +4,10 @@ import Ticket from "../../models/Ticket";
 import Whatsapp from "../../models/Whatsapp";
 import CreateMessageService from "../MessageServices/CreateMessageService";
 import { AutorDaMensagem, camposDoAutor } from "../../helpers/autorDaMensagem";
+import {
+  camposDeMidiaDoHistorico,
+  MidiaDoHistorico
+} from "../../helpers/midiaDoHistoricoDoTemplate";
 import BuscarCorpoDoTemplateService from "../TemplateServices/BuscarCorpoDoTemplateService";
 import { motivoDaFalhaNoEnvio } from "../../helpers/motivoDaFalhaNoEnvio";
 import { sendIaSolutionTemplate } from "./iaSolutionApi";
@@ -19,6 +23,8 @@ interface Request {
   previewBody?: string;
   /** quem está mandando — ver EnviarTemplatePeloCanal */
   autor?: AutorDaMensagem;
+  /** o arquivo do cabeçalho, para o balão do histórico — ver midiaDoHistoricoDoTemplate */
+  midiaDoHistorico?: MidiaDoHistorico;
 }
 
 /**
@@ -32,7 +38,8 @@ const SendTemplateMessageIaSolution = async ({
   languageCode,
   components,
   previewBody,
-  autor
+  autor,
+  midiaDoHistorico
 }: Request): Promise<void> => {
   // Busca a conexão completa (o ticket.whatsapp do ShowTicketService não traz
   // o token por segurança).
@@ -71,7 +78,7 @@ const SendTemplateMessageIaSolution = async ({
         fromMe: true,
         ...camposDoAutor(autor),
         read: true,
-        mediaType: "conversation",
+        ...camposDeMidiaDoHistorico(midiaDoHistorico),
         ack: 1
       },
       companyId: ticket.companyId

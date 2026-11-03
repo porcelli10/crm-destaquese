@@ -243,6 +243,8 @@ describe("janela FECHADA com template: o PDF vai no header de DOCUMENTO", () => 
     const chamada = mock(EnviarTemplatePeloCanal).mock.calls[0][0];
 
     expect(chamada.templateName).toBe("envio_os");
+    // O mesmo PDF vai para o balão do histórico (Oficial TI, O.S. 0036: "segue em anexo" sem anexo).
+    expect(chamada.midiaDoHistorico).toEqual({ mediaType: "document", fileName: "OS-0017-1.pdf" });
     expect(chamada.components).toEqual([
       {
         type: "header",

@@ -4,6 +4,10 @@ import Ticket from "../../models/Ticket";
 import Whatsapp from "../../models/Whatsapp";
 import CreateMessageService from "../MessageServices/CreateMessageService";
 import { AutorDaMensagem, camposDoAutor } from "../../helpers/autorDaMensagem";
+import {
+  camposDeMidiaDoHistorico,
+  MidiaDoHistorico
+} from "../../helpers/midiaDoHistoricoDoTemplate";
 import BuscarCorpoDoTemplateService from "../TemplateServices/BuscarCorpoDoTemplateService";
 import {
   codigoDoErroDaMeta,
@@ -25,6 +29,8 @@ interface Request {
   dataJson?: string;
   /** quem está mandando — ver EnviarTemplatePeloCanal */
   autor?: AutorDaMensagem;
+  /** o arquivo do cabeçalho, para o balão do histórico — ver midiaDoHistoricoDoTemplate */
+  midiaDoHistorico?: MidiaDoHistorico;
 }
 
 /**
@@ -39,7 +45,8 @@ const SendTemplateMessageOfficial = async ({
   components,
   previewBody,
   dataJson,
-  autor
+  autor,
+  midiaDoHistorico
 }: Request): Promise<void> => {
   // Busca a conexão completa (o ticket.whatsapp do ShowTicketService não traz
   // o token por segurança).
@@ -81,7 +88,7 @@ const SendTemplateMessageOfficial = async ({
         fromMe: true,
         ...camposDoAutor(autor),
         read: true,
-        mediaType: "conversation",
+        ...camposDeMidiaDoHistorico(midiaDoHistorico),
         ...(dataJson ? { dataJson } : {}),
         ack: 1
       },

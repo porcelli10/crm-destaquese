@@ -3,6 +3,10 @@ import SendTemplateMessageOfficial from "../WABAServices/SendTemplateMessageOffi
 import TemplateMedia from "../../models/TemplateMedia";
 import { AutorDaMensagem } from "../../helpers/autorDaMensagem";
 import {
+  midiaDoCabecalhoCadastrado,
+  MidiaDoHistorico
+} from "../../helpers/midiaDoHistoricoDoTemplate";
+import {
   comCabecalhoDeMidia,
   jaTemCabecalho,
   type FormatoDeMidia
@@ -34,6 +38,12 @@ export interface EnvioDeTemplate {
    * sem origem e se pausa achando que um atendente assumiu.
    */
   autor?: AutorDaMensagem;
+  /**
+   * O arquivo que vai no cabeçalho, para o histórico mostrar o que o cliente
+   * recebeu. Quem monta o cabeçalho na mão (a O.S.) passa o seu; o cabeçalho
+   * cadastrado em `TemplateMedia` é preenchido aqui.
+   */
+  midiaDoHistorico?: MidiaDoHistorico;
 }
 
 /**
@@ -62,12 +72,13 @@ export interface EnvioDeTemplate {
  */
 const cabecalhoDoTemplate = async (
   params: EnvioDeTemplate
-): Promise<any[] | undefined> => {
-  if (jaTemCabecalho(params.components)) return params.components;
+): Promise<{ components?: any[]; midia?: MidiaDoHistorico }> => {
+  const semMudar = { components: params.components, midia: params.midiaDoHistorico };
+  if (jaTemCabecalho(params.components)) return semMudar;
   // Carrossel: a mídia vai DENTRO de cada card, e um `header` no topo faria a
   // Meta recusar o envio.
   if ((params.components || []).some(c => String(c?.type || "").toLowerCase() === "carousel")) {
-    return params.components;
+    return semMudar;
   }
   try {
     const midia = await TemplateMedia.findOne({
@@ -81,22 +92,27 @@ const cabecalhoDoTemplate = async (
         cardIndex: null
       }
     });
-    if (!midia) return params.components;
-    return comCabecalhoDeMidia(
-      params.components,
-      midia.format as FormatoDeMidia,
-      midia.mediaUrl
-    );
+    if (!midia) return semMudar;
+    return {
+      components: comCabecalhoDeMidia(
+        params.components,
+        midia.format as FormatoDeMidia,
+        midia.mediaUrl
+      ),
+      midia:
+        params.midiaDoHistorico ||
+        midiaDoCabecalhoCadastrado(midia.format, midia.getDataValue("fileName"))
+    };
   } catch (err) {
-    return params.components;
+    return semMudar;
   }
 };
 
 const EnviarTemplatePeloCanal = async (
   params: EnvioDeTemplate
 ): Promise<void> => {
-  const components = await cabecalhoDoTemplate(params);
-  const comMidia = { ...params, components };
+  const { components, midia } = await cabecalhoDoTemplate(params);
+  const comMidia = { ...params, components, midiaDoHistorico: midia };
 
   if (params.ticket?.whatsapp?.channel === "iasolution") {
     await SendTemplateMessageIaSolution(comMidia);

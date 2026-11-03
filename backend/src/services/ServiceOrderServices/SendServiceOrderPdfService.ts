@@ -365,6 +365,9 @@ const SendServiceOrderPdfService = async ({
         documento: { mediaId, filename: fileName },
         manualVariables: variaveis
       }),
+      // O mesmo PDF, que já está em public/: sem isto o balão dizia "segue em
+      // anexo" sem anexo, e a equipe reenviava (Oficial TI, O.S. 0036).
+      midiaDoHistorico: { mediaType: "document", fileName },
       autor: AUTOR_SISTEMA
     });
   } catch (err: any) {
