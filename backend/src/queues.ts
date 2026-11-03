@@ -547,7 +547,7 @@ async function carregarCampanhaDoEnvio(id) {
   return await Campaign.findByPk(id, {
     include: [
       { model: ContactList, as: "contactList", attributes: ["id", "name"] },
-      { model: Whatsapp, as: "whatsapp", attributes: ["id", "name"] },
+      { model: Whatsapp, as: "whatsapp", attributes: ["id", "name", "channel"] },
       { model: CampaignChannel, as: "channels" }
     ]
   });
@@ -1605,6 +1605,23 @@ async function handleDispatchCampaign(job) {
       );
       // Sem isto a campanha oficial nunca virava FINALIZADA: so o ramo
       // Baileys, abaixo, conferia — e nao ha conexao Baileys nesta operacao.
+      await verifyAndFinalizeCampaign(campaign);
+      return;
+    }
+
+    /*
+     * Sem template e sem uma conexao Baileys nao ha por onde sair. Era aqui que
+     * a campanha 14 (03/11/2026, gravada sem canal e sem conexao) quebrava com
+     * "Cannot read properties of null (reading 'id')" a cada envio, sem marcar
+     * nada: os envios ficavam pendentes e a campanha em EM_ANDAMENTO para
+     * sempre. Agora o envio vira FALHA com o motivo, e o relatorio explica.
+     */
+    if (!campaign.whatsapp || (campaign.whatsapp.channel || "baileys") !== "baileys") {
+      const motivo = !campaign.whatsapp
+        ? "Campanha sem conexão de WhatsApp: não enviado"
+        : "Campanha de WhatsApp sem template aprovado: não enviado (fora da janela de 24h só sai template)";
+      logger.warn(`[campanha ${campaignId}] envio ${campaignShippingId}: ${motivo}`);
+      await campaignShipping.update({ failedAt: moment(), failureReason: motivo });
       await verifyAndFinalizeCampaign(campaign);
       return;
     }

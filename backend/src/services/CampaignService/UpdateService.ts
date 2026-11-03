@@ -8,7 +8,7 @@ import {
 import ContactList from "../../models/ContactList";
 import Whatsapp from "../../models/Whatsapp";
 import GravarCanaisService from "./GravarCanaisService";
-import { normalizarCanais } from "../../helpers/canaisDaCampanha";
+import { normalizarCanais, motivoParaNaoDisparar } from "../../helpers/canaisDaCampanha";
 
 interface Data {
   id: number | string;
@@ -108,6 +108,14 @@ const UpdateService = async (data: Data, companyId: number): Promise<Campaign> =
   }
 
   const canais = normalizarCanais(data.channels);
+
+  const motivo = motivoParaNaoDisparar({
+    canais: data.channels === undefined ? undefined : canais,
+    vaiDisparar: data.status === "PROGRAMADA",
+    whatsappId:
+      (data as any).whatsappId !== undefined ? (data as any).whatsappId : record.whatsappId
+  });
+  if (motivo) throw new AppError(motivo, 400);
 
   // Ver o CreateService: `channel` vira o primeiro canal, para a lista e os
   // filtros nao contradizerem o que a campanha faz.

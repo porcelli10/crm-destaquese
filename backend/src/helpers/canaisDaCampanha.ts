@@ -261,3 +261,35 @@ export const oQueFaltaNoCanal = (
 /** Quanto tempo (ms) depois do início da campanha este canal dispara. */
 export const atrasoEmMs = (canal: { delayMinutes?: number | null }): number =>
   Math.max(0, Number(canal.delayMinutes) || 0) * 60 * 1000;
+
+/**
+ * Pode agendar o disparo? Devolve o motivo em português, ou null.
+ *
+ * Existe por causa da campanha 14 (Lidia - CB iPhones, 03/11/2026): ela foi
+ * gravada com data agendada, ZERO canais e sem conexão. Os 47 envios foram
+ * criados e cada disparo caiu no caminho do Baileys, que não existe nesta
+ * operação: "Cannot read properties of null (reading 'id')" contato a contato,
+ * nada enviado, e a campanha parada em EM_ANDAMENTO sem dizer por quê.
+ *
+ * - `canais === undefined` (a tela não mandou o campo) não é conferido: a
+ *   edição parcial não mexe nos canais gravados.
+ * - Rascunho (sem data) pode ficar sem canal: ainda não dispara nada.
+ */
+export const motivoParaNaoDisparar = (params: {
+  canais: CanalEscolhido[] | undefined;
+  vaiDisparar: boolean;
+  whatsappId: any;
+}): string | null => {
+  const { canais, vaiDisparar, whatsappId } = params;
+  if (!vaiDisparar || canais === undefined) return null;
+
+  if (!canais.length) {
+    return "Marque ao menos um canal (WhatsApp, SMS ou e-mail) e preencha-o antes de agendar o disparo.";
+  }
+
+  if (canais.some(c => c.channel === "whatsapp") && !whatsappId) {
+    return "Escolha a conexão de WhatsApp por onde a campanha vai sair.";
+  }
+
+  return null;
+};

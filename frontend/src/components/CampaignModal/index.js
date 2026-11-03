@@ -830,6 +830,27 @@ const CampaignModal = ({
 
   const handleSaveCampaign = async (values) => {
     /*
+     * Campanha agendada sem canal (ou WhatsApp sem conexão) não sai para
+     * ninguém — foi o caso da campanha 14 em 03/11/2026. O servidor também
+     * recusa; aqui é para a pessoa saber antes, com a campanha aberta.
+     */
+    const agendada = values.scheduledAt !== "" && values.scheduledAt != null;
+    if (agendada && !(canais || []).length) {
+      toast.warn(
+        "Marque ao menos um canal (WhatsApp, SMS ou e-mail) e preencha-o antes de agendar o disparo."
+      );
+      return;
+    }
+    if (
+      agendada &&
+      (canais || []).some((c) => c.channel === "whatsapp") &&
+      !values.whatsappId
+    ) {
+      toast.warn("Escolha a conexão de WhatsApp por onde a campanha vai sair.");
+      return;
+    }
+
+    /*
      * As duas coisas que a Meta ou o disparo recusariam DEPOIS — e que, a esta
      * altura, dá para dizer em português e com a campanha ainda aberta.
      */

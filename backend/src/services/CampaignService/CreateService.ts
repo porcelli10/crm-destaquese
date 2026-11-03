@@ -8,7 +8,7 @@ import {
 import ContactList from "../../models/ContactList";
 import Whatsapp from "../../models/Whatsapp";
 import GravarCanaisService from "./GravarCanaisService";
-import { normalizarCanais } from "../../helpers/canaisDaCampanha";
+import { normalizarCanais, motivoParaNaoDisparar } from "../../helpers/canaisDaCampanha";
 
 interface Data {
   name: string;
@@ -77,6 +77,13 @@ const CreateService = async (data: Data): Promise<Campaign> => {
    * tela dizer uma coisa e a campanha fazer outra.
    */
   const canais = normalizarCanais(data.channels);
+
+  const motivo = motivoParaNaoDisparar({
+    canais: data.channels === undefined ? undefined : canais,
+    vaiDisparar: data.status === "PROGRAMADA",
+    whatsappId: (data as any).whatsappId
+  });
+  if (motivo) throw new AppError(motivo, 400);
 
   if (canais.length) {
     data.channel = canais[0].channel;
