@@ -26,7 +26,7 @@ import StockPartPicker from "../StockPartPicker";
 import ServiceOrderSendResult from "../ServiceOrderSendResult";
 import {
   CHECKLIST_ITENS,
-  ESTADOS,
+  estadosDoItem,
   parseChecklist,
   serializeChecklist,
 } from "../../helpers/serviceOrderChecklist";
@@ -889,7 +889,7 @@ const ServiceOrderModal = ({
                     margin="dense"
                     fullWidth
                   >
-                    {ESTADOS.map((estado) => (
+                    {estadosDoItem(item).map((estado) => (
                       <MenuItem key={estado.value} value={estado.value}>
                         {estado.label}
                       </MenuItem>

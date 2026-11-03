@@ -1,5 +1,8 @@
 // Espelha backend/src/services/ServiceOrderServices/serviceOrderChecklist.ts.
 export const CHECKLIST_ITENS = [
+  // O que o aparelho trouxe junto: só Sim ou Não (sem "Não testado").
+  { key: "comChip", label: "Entrou com chip", simNao: true },
+  { key: "comCartaoMemoria", label: "Entrou com cartão de memória", simNao: true },
   { key: "liga", label: "Liga" },
   { key: "tela", label: "Tela sem trincos" },
   { key: "touch", label: "Touch funcionando" },
@@ -23,6 +26,10 @@ export const ESTADOS = [
   { value: "nao", label: "Não" },
   { value: "na", label: "Não testado" },
 ];
+
+/** Os estados que valem para um item: "Não testado" não existe nos de Sim/Não. */
+export const estadosDoItem = (item) =>
+  item.simNao ? ESTADOS.filter((e) => e.value !== "na") : ESTADOS;
 
 export const parseChecklist = (bruto) => {
   if (!bruto) return {};

@@ -12,7 +12,11 @@ import Setting from "../../models/Setting";
  * exigiria uma tela de configuração, e o valor está em ter o registro, não em
  * personalizá-lo. Os itens saem do que uma assistência confere na bancada.
  */
-export const CHECKLIST_PADRAO = [
+export const CHECKLIST_PADRAO: { key: string; label: string; simNao?: boolean }[] = [
+  // O que o aparelho trouxe junto (2026-11-03, pedido do Fabio): só Sim ou
+  // Não — não existe "não testado" para saber se o chip está na gaveta.
+  { key: "comChip", label: "Entrou com chip", simNao: true },
+  { key: "comCartaoMemoria", label: "Entrou com cartão de memória", simNao: true },
   { key: "liga", label: "Liga" },
   { key: "tela", label: "Tela sem trincos" },
   { key: "touch", label: "Touch funcionando" },
