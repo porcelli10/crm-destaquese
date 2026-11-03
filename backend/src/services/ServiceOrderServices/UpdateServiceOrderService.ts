@@ -7,7 +7,7 @@ import NotifyServiceOrderStatusService from "./NotifyServiceOrderStatusService";
 import ContatoDaOsPeloTelefoneService from "./ContatoDaOsPeloTelefoneService";
 import ConsumeServiceOrderStockService from "../StockServices/ConsumeServiceOrderStockService";
 import CreateReceivableFromServiceOrderService from "../FinancialServices/CreateReceivableFromServiceOrderService";
-import LancarVendaDaOsService from "./LancarVendaDaOsService";
+import LancarVendaDaOsService, { AjustarVendaDaOsService } from "./LancarVendaDaOsService";
 import {
   ServiceOrderItemData,
   WRITABLE_FIELDS,
@@ -143,6 +143,7 @@ const UpdateServiceOrderService = async ({
     if (achado) payload.contactId = achado;
   }
 
+  const totalAntes = Number(serviceOrder.totalValue) || 0;
   await serviceOrder.update(payload);
 
   const updated = await reloadServiceOrder(serviceOrder.id);
@@ -183,6 +184,16 @@ const UpdateServiceOrderService = async ({
       status: payload.status,
       userId
     });
+  }
+
+  // O.S. já concluída teve o total mudado: o card do lead acompanha. (Quem
+  // está sendo concluída agora já entrou acima, com o total novo.)
+  if (
+    !statusChanged &&
+    updated.status === "concluido" &&
+    Number(updated.totalValue || 0) !== totalAntes
+  ) {
+    await AjustarVendaDaOsService({ serviceOrder: updated, companyId, userId });
   }
 
   return updated;

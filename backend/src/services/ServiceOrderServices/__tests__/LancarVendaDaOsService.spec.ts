@@ -4,7 +4,15 @@ jest.mock("../../../models/Ticket", () => ({
 }));
 jest.mock("../../../models/TicketValueHistory", () => ({
   __esModule: true,
-  default: { count: jest.fn() }
+  default: { count: jest.fn(), findOne: jest.fn() }
+}));
+jest.mock("../../../database", () => ({
+  __esModule: true,
+  default: { transaction: jest.fn(async (fn: any) => fn("trx")) }
+}));
+jest.mock("../../TicketServices/RegistrarComissaoDaVendaService", () => ({
+  __esModule: true,
+  default: jest.fn()
 }));
 jest.mock("../../TicketServices/SetKanbanValueService", () => ({
   __esModule: true,
@@ -22,7 +30,8 @@ jest.mock("../../../utils/logger", () => ({
   logger: { warn: jest.fn(), info: jest.fn(), error: jest.fn(), debug: jest.fn() }
 }));
 
-import LancarVendaDaOsService from "../LancarVendaDaOsService";
+import LancarVendaDaOsService, { AjustarVendaDaOsService } from "../LancarVendaDaOsService";
+import sequelize from "../../../database";
 import Ticket from "../../../models/Ticket";
 import TicketValueHistory from "../../../models/TicketValueHistory";
 import SetKanbanValueService from "../../TicketServices/SetKanbanValueService";
@@ -122,5 +131,79 @@ describe("LancarVendaDaOsService", () => {
     mock(SetKanbanValueService).mockRejectedValueOnce(new Error("banco fora"));
     const r = await LancarVendaDaOsService({ serviceOrder: os(), companyId: COMPANY, status: "concluido" });
     expect(r).toEqual({ lancada: false, motivo: "erro" });
+  });
+});
+
+describe("AjustarVendaDaOsService — o total da O.S. concluída mudou", () => {
+  const concluida = (extra: any = {}) =>
+    os({ status: "concluido", closedAt: new Date("2026-11-03T15:00:00Z"), ...extra });
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    mock(sequelize.transaction).mockImplementation(async (fn: any) => fn("trx"));
+    mock(TicketValueHistory.count).mockResolvedValue(0);
+    mock(cardNaColunaDeFechamento).mockResolvedValue(false);
+  });
+
+  it("aplica a DIFERENÇA no card e o total novo na linha da O.S.", async () => {
+    // a O.S. entrou como venda nova de 450 sobre 290 (linha 290 -> 740)
+    const linha: any = { ticketId: 300, value: 740, previousValue: 290, update: jest.fn() };
+    mock(TicketValueHistory.findOne).mockResolvedValue(linha);
+    const ticket: any = { id: 300, value: 740, update: jest.fn() };
+    mock(Ticket.findOne).mockResolvedValue(ticket);
+
+    const r = await AjustarVendaDaOsService({
+      serviceOrder: concluida({ totalValue: "500.00" }),
+      companyId: COMPANY
+    });
+
+    expect(r).toEqual({ ajustada: true, ticketId: 300, diferenca: 50 });
+    expect(ticket.update).toHaveBeenCalledWith({ value: 790 }, { transaction: "trx" });
+    expect(linha.update).toHaveBeenCalledWith({ value: 790 }, { transaction: "trx" });
+    expect(TicketValueHistory.findOne).toHaveBeenCalledWith({
+      where: { companyId: COMPANY, serviceOrderId: 55 }
+    });
+  });
+
+  it("total diminuiu: o card desce, e nunca abaixo de zero", async () => {
+    const linha: any = { ticketId: 300, value: 450, previousValue: 0, update: jest.fn() };
+    mock(TicketValueHistory.findOne).mockResolvedValue(linha);
+    const ticket: any = { id: 300, value: 100, update: jest.fn() };
+    mock(Ticket.findOne).mockResolvedValue(ticket);
+
+    await AjustarVendaDaOsService({ serviceOrder: concluida({ totalValue: "300" }), companyId: COMPANY });
+    expect(ticket.update).toHaveBeenCalledWith({ value: 0, valueAt: null }, { transaction: "trx" });
+    expect(linha.update).toHaveBeenCalledWith({ value: 300 }, { transaction: "trx" });
+  });
+
+  it("sem diferença não mexe em nada", async () => {
+    mock(TicketValueHistory.findOne).mockResolvedValue({ ticketId: 300, value: 450, previousValue: 0, update: jest.fn() });
+    const r = await AjustarVendaDaOsService({ serviceOrder: concluida(), companyId: COMPANY });
+    expect(r).toEqual({ ajustada: false, motivo: "sem_diferenca" });
+    expect(Ticket.findOne).not.toHaveBeenCalled();
+  });
+
+  it("concluída com total zero e que ganhou valor depois: lança agora", async () => {
+    mock(TicketValueHistory.findOne).mockResolvedValue(null);
+    mock(Ticket.findOne).mockResolvedValue({ id: 300, value: 0 });
+    const r = await AjustarVendaDaOsService({ serviceOrder: concluida(), companyId: COMPANY });
+    expect(r).toEqual({ lancada: true, ticketId: 300, modo: "valor" });
+    expect(SetKanbanValueService).toHaveBeenCalledWith(expect.objectContaining({ value: 450, serviceOrderId: 55 }));
+  });
+
+  it("O.S. concluída antes da regra existir não vira venda ao ser editada", async () => {
+    mock(TicketValueHistory.findOne).mockResolvedValue(null);
+    const r = await AjustarVendaDaOsService({
+      serviceOrder: concluida({ closedAt: new Date("2026-10-20T15:00:00Z") }),
+      companyId: COMPANY
+    });
+    expect(r).toEqual({ ajustada: false, motivo: "concluida_antes_da_regra" });
+    expect(SetKanbanValueService).not.toHaveBeenCalled();
+  });
+
+  it("O.S. que não está concluída não mexe no card", async () => {
+    const r = await AjustarVendaDaOsService({ serviceOrder: os({ status: "aprovado" }), companyId: COMPANY });
+    expect(r).toEqual({ ajustada: false, motivo: "status" });
+    expect(TicketValueHistory.findOne).not.toHaveBeenCalled();
   });
 });

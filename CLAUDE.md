@@ -2720,8 +2720,12 @@ o card vai para a coluna de fechamento.
   único parcial (migration `20261103150000`). Concluir, reabrir e concluir de
   novo não lança outra. A linha é gravada na mesma transação do valor.
 - Total zero ou O.S. sem atendimento não lança (fica `[os-venda]` no log).
-- Reabrir a O.S. NÃO desfaz a venda; corrigir o total depois de concluída não
-  atualiza o card. O.S. concluídas antes do deploy não foram lançadas.
+- Reabrir a O.S. NÃO desfaz a venda. O.S. concluídas antes do deploy não
+  foram lançadas, e editá-las não as lança (`VENDA_DA_OS_DESDE`).
+- **Total mudado depois de concluída** (`AjustarVendaDaOsService`, mesmo dia):
+  o card recebe a DIFERENÇA (pode ter outras vendas além da O.S.) e a linha da
+  O.S. passa a valer o total novo — os relatórios acompanham sem mudança. O.S.
+  concluída com total zero que ganha valor depois é lançada nessa hora.
 - Nunca lança: roda depois de o status já ter mudado.
 
 21 testes: `SetKanbanValueService.spec.ts` (4 novos),
