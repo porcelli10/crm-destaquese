@@ -27,30 +27,7 @@ import { toast } from "react-toastify";
 import api from "../../services/api";
 import CampoDePrazo from "./CampoDePrazo";
 import toastError from "../../errors/toastError";
-import TemplatePicker, { carregarTemplates } from "../TemplatePicker";
-import CampaignTemplateVariables from "../CampaignTemplateVariables";
-import { variaveisDoTemplate } from "../../helpers/variaveisDoTemplate";
-
-/**
- * O que falta configurar nas variáveis {{n}} de um template (2026-11-03). Sem
- * isto a automação mandava o template sem parâmetro, e a Meta recusava
- * (132000) — o caso do follow2 na coluna Ligação 1.
- */
-const faltaNasVariaveis = (template, mapa = {}) => {
-  for (const v of variaveisDoTemplate(template)) {
-    const c = mapa[String(v.indice)];
-    const rotulo = `a variável {{${v.indice}}} do template ${template.name}`;
-    if (!c) return `Configure ${rotulo}.`;
-    if (c.origem === "fixo" && !String(c.valor || "").trim()) return `Preencha o texto d${rotulo.slice(1)}.`;
-    if (c.origem === "card" && (!String(c.campoDoCard || "").trim() || !String(c.padrao || "").trim())) {
-      return `Em ${rotulo}, informe o nome do campo do card e o texto de reserva.`;
-    }
-    if (c.origem === "contato" && ["nome", "primeiroNome"].includes(c.campo) && !String(c.padrao || "").trim()) {
-      return `Em ${rotulo}, preencha o texto de reserva (contato salvo só com o número).`;
-    }
-  }
-  return null;
-};
+import TemplatePicker from "../TemplatePicker";
 
 const TRIGGER_TYPES = [
   { value: "on_enter", label: "Entrada no Card" },
@@ -340,23 +317,6 @@ const AutomationBuilderModal = ({
       toast.warn("Dê um nome à automação.");
       return;
     }
-    // Template com variável precisa de cada {{n}} configurada.
-    try {
-      const lista = await carregarTemplates();
-      for (const a of actions) {
-        if (a.type !== "template" || !a.templateName) continue;
-        const t =
-          lista.find((x) => x.name === a.templateName && x.language === (a.languageCode || "pt_BR")) ||
-          lista.find((x) => x.name === a.templateName);
-        const falta = t ? faltaNasVariaveis(t, a.templateVariables || {}) : null;
-        if (falta) {
-          toast.warn(falta);
-          return;
-        }
-      }
-    } catch (err) {
-      // Sem a lista não dá para conferir; o servidor recusa o envio com o motivo.
-    }
     if (!triggers.length || !actions.length) {
       toast.warn("Adicione ao menos um gatilho e uma ação.");
       return;
@@ -607,10 +567,6 @@ const AutomationBuilderModal = ({
               variant="outlined"
               margin="dense"
               fullWidth
-            />
-            <VariaveisDaAcaoDeTemplate
-              acao={a}
-              onChange={(templateVariables) => updateAction(i, { templateVariables })}
             />
           </>
         );
@@ -1375,44 +1331,5 @@ const AutomationBuilderModal = ({
     </Dialog>
   );
 };
-
-/**
- * As variáveis {{n}} do template escolhido na ação, com as origens da campanha
- * mais o campo do card. O template é procurado na mesma lista do seletor.
- */
-function VariaveisDaAcaoDeTemplate({ acao, onChange }) {
-  const [template, setTemplate] = React.useState(null);
-
-  React.useEffect(() => {
-    let vivo = true;
-    if (!acao.templateName) {
-      setTemplate(null);
-      return undefined;
-    }
-    carregarTemplates()
-      .then((lista) => {
-        if (!vivo) return;
-        const t =
-          lista.find((x) => x.name === acao.templateName && x.language === (acao.languageCode || "pt_BR")) ||
-          lista.find((x) => x.name === acao.templateName) ||
-          null;
-        setTemplate(t);
-      })
-      .catch(() => vivo && setTemplate(null));
-    return () => {
-      vivo = false;
-    };
-  }, [acao.templateName, acao.languageCode]);
-
-  if (!template) return null;
-  return (
-    <CampaignTemplateVariables
-      template={template}
-      valores={acao.templateVariables || {}}
-      onChange={onChange}
-      permitirCampoDoCard
-    />
-  );
-}
 
 export default AutomationBuilderModal;

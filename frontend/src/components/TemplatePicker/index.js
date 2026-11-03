@@ -24,7 +24,7 @@ import api from "../../services/api";
  */
 const cache = { lista: null, promessa: null };
 
-export const carregarTemplates = async () => {
+const carregarTemplates = async () => {
   if (cache.lista) return cache.lista;
   if (cache.promessa) return cache.promessa;
 
@@ -44,9 +44,6 @@ export const carregarTemplates = async () => {
                 name: t.name,
                 language: t.language || "pt_BR",
                 conexao: c.name,
-                // As variáveis {{n}} saem do corpo: quem usa o seletor numa
-                // automação precisa saber quais preencher.
-                components: t.components || [],
               });
             }
           });
