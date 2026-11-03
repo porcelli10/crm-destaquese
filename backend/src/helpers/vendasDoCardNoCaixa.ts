@@ -74,9 +74,11 @@ export const vendasDoCard = (
 /**
  * Quando a receita fica paga, e com que data.
  *
- * - Card fora da coluna de fechamento: pendente (`null`).
- * - Já estava paga: mantém a data (mover o card de novo não troca o dia em
- *   que o dinheiro entrou).
+ * - Já estava paga: CONTINUA paga, com a mesma data, mesmo que o card saia da
+ *   coluna de fechamento (2026-11-03, correção do Fabio): ir para o fechamento
+ *   quer dizer que a venda fechou, e o card sai de lá para seguir com outra
+ *   venda — que entra como venda nova, numa receita própria.
+ * - Nunca foi paga e o card está fora da coluna de fechamento: pendente.
  * - Nasce já paga (o valor foi lançado com o card na coluna): a data da VENDA.
  * - Era pendente e o card chegou à coluna agora: HOJE — é o dia em que a venda
  *   fechou, e é nele que o fechamento do caixa deve contá-la.
@@ -94,7 +96,7 @@ export const dataDoPagamento = ({
   dataDaVenda: string;
   hoje: string;
 }): string | null => {
-  if (!naColunaDeFechamento) return null;
   if (pagoEmAtual) return pagoEmAtual;
+  if (!naColunaDeFechamento) return null;
   return existe ? hoje : dataDaVenda;
 };

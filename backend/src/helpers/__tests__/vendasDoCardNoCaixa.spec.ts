@@ -52,8 +52,12 @@ describe("vendasDoCard", () => {
 describe("dataDoPagamento", () => {
   const base = { dataDaVenda: "2026-11-01", hoje: "2026-11-03" };
 
-  it("fora da coluna de fechamento: pendente", () => {
-    expect(dataDoPagamento({ ...base, naColunaDeFechamento: false, pagoEmAtual: "2026-11-02", existe: true })).toBeNull();
+  it("nunca foi paga e está fora da coluna de fechamento: pendente", () => {
+    expect(dataDoPagamento({ ...base, naColunaDeFechamento: false, pagoEmAtual: null, existe: true })).toBeNull();
+  });
+
+  it("já paga e o card SAIU da coluna de fechamento: continua paga, mesma data", () => {
+    expect(dataDoPagamento({ ...base, naColunaDeFechamento: false, pagoEmAtual: "2026-11-02", existe: true })).toBe("2026-11-02");
   });
 
   it("nasce já na coluna: paga na data da venda", () => {

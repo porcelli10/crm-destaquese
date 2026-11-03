@@ -2776,7 +2776,9 @@ troca de coluna (`SetTicketKanbanColumnService`), de sair do funil
   únicos parciais). Categoria "Vendas", data de vencimento = data da venda.
 - Pagamento: nasce paga na data da venda se o card já está na coluna; pendente
   que vira paga (card chegou à coluna) ganha a data de HOJE; já paga mantém a
-  data. Sair da coluna volta a pendente. Valor e data acompanham o card; venda
+  data e continua paga mesmo se o card SAIR da coluna (correção do Fabio: foi
+  para o fechamento, fechou; outra venda entra como venda nova). Valor e data
+  acompanham o card; venda
   que some do card (valor zerado) sai do Caixa.
 - **Venda de O.S. fica de fora**: a O.S. concluída já lança a receita dela
   (`CreateReceivableFromServiceOrderService`) — contaria duas vezes.

@@ -25,8 +25,9 @@ interface Request {
 
 /**
  * Leva as vendas do card do Kanban para o Caixa (2026-11-03). Uma receita por
- * venda (a primeira e cada venda nova), PAGA com o card na coluna de
- * fechamento e PENDENTE fora dela. Idempotente: chamado depois de lançar valor
+ * venda (a primeira e cada venda nova), PAGA quando o card vai para a coluna
+ * de fechamento e PENDENTE enquanto ele nunca foi. Paga não volta a pendente
+ * se o card sair da coluna. Idempotente: chamado depois de lançar valor
  * e de toda troca de coluna, sempre deixa o Caixa igual ao card.
  *
  * - Valor e data acompanham o card (corrigir o valor corrige a receita).
