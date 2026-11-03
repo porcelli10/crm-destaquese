@@ -2734,6 +2734,34 @@ o card vai para a coluna de fechamento.
 21 testes: `SetKanbanValueService.spec.ts` (4 novos),
 `LancarVendaDaOsService.spec.ts` (9) e `FechamentosDoMesService.spec.ts`.
 
+### Fechamento do caixa do dia (2026-11-03)
+
+Botão **Fechar caixa** no Caixa (`components/FechamentoDeCaixaModal`), com as
+abas **Fechar o dia** e **Histórico do mês**. Pedido do Fabio: bater o caixa
+diário com imposto e taxa do cartão e, na última linha, o que sobrou.
+
+- **O sistema sugere, a pessoa confere.** Entradas, recebido em cartão e
+  despesas vêm das linhas do Caixa com `paidAt` naquele dia (dinheiro que
+  entrou e saiu, não o que venceu); todos editáveis. O que o Caixa tinha fica
+  gravado ao lado (`system*`) e a tela mostra "Caixa: R$ X" quando diverge.
+- **Cartão é a forma de pagamento que fala de cartão/crédito/débito/
+  maquininha** (`ehCartao`, sem acento) — a forma é texto livre.
+- **Conta** (`helpers/fechamentoDeCaixa.calcularFechamento`): sobrou = entradas
+  − imposto% sobre as entradas − taxa% sobre o cartão − despesas. Refeita no
+  servidor ao gravar; a da tela é só prévia. Pode dar negativo. Cartão maior
+  que as entradas é recusado.
+- **Percentuais padrão por empresa** em `Settings.cashClosingTaxRate` e
+  `cashClosingCardFeeRate`; só admin muda ("Usar estes percentuais como
+  padrão"). O fechamento guarda os % usados naquele dia (fotografia).
+- Tabela `CashClosings`, uma linha por empresa por dia (índice único); fechar
+  de novo SUBSTITUI, com o nome de quem fechou por último. Qualquer usuário
+  fecha; apagar é admin.
+- Rotas `GET|POST /finance/cash-closing`, `GET /finance/cash-closings?month=`,
+  `DELETE /finance/cash-closings/:id`, `GET|PUT /finance/cash-closing/settings`
+  — antes de `/finance/:id`.
+
+19 testes em `helpers/__tests__/fechamentoDeCaixa.spec.ts`.
+
 ## Dashboard — o que mudou em 2026-07-30
 
 Os dois cartões de tempo (**T.M. de Conversa** e **T.M. de Espera**) foram

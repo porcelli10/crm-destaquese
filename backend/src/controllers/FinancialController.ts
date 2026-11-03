@@ -10,6 +10,14 @@ import {
   summary
 } from "../services/FinancialServices/FinancialEntryServices";
 import DreService from "../services/FinancialServices/DreService";
+import {
+  previaDoDia,
+  fecharDia,
+  fechamentosDoMes,
+  apagarFechamento,
+  lerPadroes,
+  salvarPadroes
+} from "../services/FinancialServices/FechamentoDeCaixaService";
 import EnviarCobrancaService from "../services/FinancialServices/EnviarCobrancaService";
 import PreviaDaCobrancaService from "../services/FinancialServices/PreviaDaCobrancaService";
 import EnviarCobrancaAvulsaService from "../services/FinancialServices/EnviarCobrancaAvulsaService";
@@ -279,4 +287,41 @@ export const createCharge = async (
   });
 
   return res.status(201).json(entry);
+};
+
+/*
+ * Fechamento do caixa do dia. Qualquer usuário fecha (é quem está no balcão);
+ * mudar os percentuais padrão e apagar um fechamento é admin.
+ */
+export const cashClosingPreview = async (req: Request, res: Response): Promise<Response> => {
+  const { companyId } = req.user;
+  return res.json(await previaDoDia(companyId, String(req.query.date || "")));
+};
+
+export const cashClosingSave = async (req: Request, res: Response): Promise<Response> => {
+  const { companyId, id } = req.user;
+  return res.json(await fecharDia(companyId, Number(id) || null, req.body));
+};
+
+export const cashClosingList = async (req: Request, res: Response): Promise<Response> => {
+  const { companyId } = req.user;
+  return res.json(await fechamentosDoMes(companyId, String(req.query.month || "")));
+};
+
+export const cashClosingRemove = async (req: Request, res: Response): Promise<Response> => {
+  const { companyId, profile } = req.user;
+  if (profile !== "admin") throw new AppError("ERR_NO_PERMISSION", 403);
+  await apagarFechamento(companyId, Number(req.params.closingId));
+  return res.status(204).send();
+};
+
+export const cashClosingSettings = async (req: Request, res: Response): Promise<Response> => {
+  const { companyId } = req.user;
+  return res.json(await lerPadroes(companyId));
+};
+
+export const cashClosingSettingsSave = async (req: Request, res: Response): Promise<Response> => {
+  const { companyId, profile } = req.user;
+  if (profile !== "admin") throw new AppError("ERR_NO_PERMISSION", 403);
+  return res.json(await salvarPadroes(companyId, req.body));
 };

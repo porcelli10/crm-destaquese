@@ -12,6 +12,17 @@ financialRoutes.get("/finance/summary", isAuth, FinancialController.overview);
 financialRoutes.get("/finance/dre", isAuth, FinancialController.dre);
 
 /*
+ * Fechamento do caixa do dia (2026-11-03). Nomes fixos, antes de
+ * "/finance/:id" — senão "cash-closing" vira um id.
+ */
+financialRoutes.get("/finance/cash-closing", isAuth, FinancialController.cashClosingPreview);
+financialRoutes.post("/finance/cash-closing", isAuth, FinancialController.cashClosingSave);
+financialRoutes.get("/finance/cash-closings", isAuth, FinancialController.cashClosingList);
+financialRoutes.delete("/finance/cash-closings/:closingId", isAuth, FinancialController.cashClosingRemove);
+financialRoutes.get("/finance/cash-closing/settings", isAuth, FinancialController.cashClosingSettings);
+financialRoutes.put("/finance/cash-closing/settings", isAuth, FinancialController.cashClosingSettingsSave);
+
+/*
  * Cobranca.
  *
  * "charge-settings" vem ANTES de "/finance/:id" — senao a palavra vira um id,

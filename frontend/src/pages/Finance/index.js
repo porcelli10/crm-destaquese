@@ -22,6 +22,7 @@ import NotificationsActiveOutlinedIcon from "@material-ui/icons/NotificationsAct
 import CheckCircleOutlineIcon from "@material-ui/icons/CheckCircleOutline";
 import UndoIcon from "@material-ui/icons/UndoOutlined";
 import AttachMoneyOutlinedIcon from "@material-ui/icons/AttachMoneyOutlined";
+import LockOutlinedIcon from "@material-ui/icons/LockOutlined";
 
 import MainContainer from "../../components/MainContainer";
 import MainHeader from "../../components/MainHeader";
@@ -34,6 +35,7 @@ import ChargeModal from "../../components/ChargeModal";
 import ChargeMessageModal from "../../components/ChargeMessageModal";
 import ConfirmationModal from "../../components/ConfirmationModal";
 import FinancialEntryModal from "../../components/FinancialEntryModal";
+import FechamentoDeCaixaModal from "../../components/FechamentoDeCaixaModal";
 
 import api from "../../services/api";
 import toastError from "../../errors/toastError";
@@ -121,6 +123,7 @@ const Finance = () => {
   const [cobrando, setCobrando] = useState(null);
   const [cobrancaAvulsa, setCobrancaAvulsa] = useState(false);
   const [modeloAberto, setModeloAberto] = useState(false);
+  const [fechamentoAberto, setFechamentoAberto] = useState(false);
   const [pageNumber, setPageNumber] = useState(1);
   const [porPagina, setPorPagina] = useState(OPCOES_POR_PAGINA[0]);
   const [count, setCount] = useState(0);
@@ -241,6 +244,11 @@ const Finance = () => {
         onCharged={carregar}
       />
 
+      <FechamentoDeCaixaModal
+        open={fechamentoAberto}
+        onClose={() => setFechamentoAberto(false)}
+      />
+
       <ChargeMessageModal
         open={modeloAberto}
         onClose={() => setModeloAberto(false)}
@@ -278,6 +286,14 @@ const Finance = () => {
             onClick={() => setCobrancaAvulsa(true)}
           >
             Cobrar
+          </Button>
+          <Button
+            variant="outlined"
+            color="primary"
+            startIcon={<LockOutlinedIcon />}
+            onClick={() => setFechamentoAberto(true)}
+          >
+            Fechar caixa
           </Button>
           <Button
             variant="contained"
