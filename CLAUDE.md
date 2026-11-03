@@ -5863,6 +5863,14 @@ cima do atendente.
 | o cliente respondeu | para, se `stopOnReply` (nasce ligado) |
 | a janela de 24h fechou | para, salvo passo com template |
 
+**O "cliente respondeu" mudou duas vezes (28/10 e 03/11).** Desde 28/10 a resposta só PAUSA quando a loja
+falou por último: o silêncio recomeça da última fala da loja. Isso cobrava quem já tinha aprovado (cliente
+"Pode realizar o serviço." → loja "pode sim, em até 3x" → 3 cobranças; Cellphone, ticket 214652). Desde
+03/11 (`29e568f`) a sequência PARA quando, depois do início, o cliente **aceitou ou recusou**
+(`helpers/decisaoDoCliente.ts`, régua espelhada em `falaDeAceite`, `lib/orcamento.ts` do agente — mudou um,
+mude o outro) ou quando o **ticket está fechado e o cliente respondeu**. Ticket fechado logo depois de orçar,
+sem resposta, segue com a recuperação. Replay 28/10–02/11: 66 execuções em 20 empresas, 48 cutucadas a menos.
+
 ### Mídia: a biblioteca é nova, e as cinco que já existiam não serviam
 
 `QuickMessages.mediaPath` e `Campaigns.mediaPath` são um arquivo preso a uma
@@ -9009,6 +9017,13 @@ unavailable") a Meta manda `unsupported: {type: "unknown", raw_type: "unknown"}`
 — **ela própria não sabe dizer o tipo**. Nesse caso não há o que tratar do nosso
 lado, e a frase na conversa é o melhor que dá para fazer.
 
+**Desde 2026-11-03 (`e796bfe`) o balão é um aviso em português, não o motivo cru da Meta**
+(`avisoDeNaoSuportada` em `helpers/conteudoDaMensagemOficial.ts`): álbum → "peça para reenviar as fotos uma
+a uma"; resto/131060 → "peça para reenviar como texto, foto ou áudio comum"; eco da loja pelo celular
+(`parseIncomingMessage(echo, { eco: true })`) → "o cliente recebeu normalmente, só não aparece aqui". O motivo
+da Meta continua no log. Medido: ~1.100 em 7 dias, 30+ empresas, álbum (131051) é o mais comum; a TecNew
+abriu chamado achando que era erro do CRM.
+
 O outro caso (`Message type is currently not supported`, 166 ocorrências) ainda
 não apareceu com log. Suspeita registrada como suspeita, não como diagnóstico: a
 Word Tech é Coexistência, e a Coexistência desabilita mensagem temporária, "ver
@@ -9892,6 +9907,15 @@ pela campanha.
   conexão.
 
 7 testes em `controllers/__tests__/OfficialTemplateController.criarEditar.spec.ts`.
+
+### O histórico grava o arquivo do cabeçalho do template (2026-11-03)
+
+Todo template era gravado como `mediaType: "conversation"`: a O.S. por template chegava ao cliente COM o PDF
+(header DOCUMENT aprovado; a Meta não entrega sem ele), mas o balão dizia "Segue em anexo…" sem anexo, e a
+equipe reenviava (Oficial TI, O.S. 0036). Desde `e4845aa`, `EnviarTemplatePeloCanal` aceita
+`midiaDoHistorico: { mediaType, fileName }` (só o nome em `public/`) e os dois senders gravam
+`mediaType`/`mediaUrl` com ele: a O.S. passa o próprio PDF; cabeçalho de `TemplateMedia` (campanha, funil,
+automação) é preenchido sozinho (`helpers/midiaDoHistoricoDoTemplate.ts`). Mensagens antigas seguem sem o arquivo.
 
 ## O template da automação virava só o nome dele (2026-08-20)
 
