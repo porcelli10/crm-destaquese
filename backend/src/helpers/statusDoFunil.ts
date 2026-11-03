@@ -19,6 +19,8 @@ export const ehStatusDeFunilValido = (valor: unknown): valor is StatusDoFunil =>
  */
 export const MOTIVO_DE_PARADA = {
   respondeu: "o cliente respondeu",
+  decidiu: "o cliente aceitou ou recusou",
+  fechouDepoisDaResposta: "o atendimento foi fechado depois da resposta do cliente",
   saiuDaColuna: "o card saiu da coluna",
   janelaFechada: "a janela de 24h fechou",
   semTicket: "o atendimento não existe mais"

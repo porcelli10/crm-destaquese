@@ -25,6 +25,7 @@ import {
   janelaAberta
 } from "../../helpers/janelaDeConversa";
 import { ehTelefoneBrasileiro } from "../../helpers/numeroBrasileiro";
+import { clienteDecidiu } from "../../helpers/decisaoDoCliente";
 import formatBody from "../../helpers/Mustache";
 import {
   MOTIVO_DE_PARADA,
@@ -191,6 +192,19 @@ const DispararPassoDoFunilService = async (
      * do próprio funil conta como fala da loja. Quem sai da cadência de
      * verdade continua saindo pela coluna (Guarda 1): recusa, fechamento e
      * perdido movem o card.
+     *
+     * ### Antes de recontar: o cliente já decidiu? o atendimento fechou?
+     *
+     * Na prática ninguém tira o card da coluna quando o cliente aprova, e o
+     * recontar acima cutucava quem tinha dito "pode fazer" — a loja responde
+     * "pode sim, em até 3x" e vira a última a falar (Christian - Cellphone
+     * Shop, 28/10: aprovado, consertado, retirado, e três cobranças). Duas
+     * saídas, nenhuma pior que a regra de antes de 28/10 (qualquer resposta
+     * matava):
+     *  - o cliente aceitou ou recusou depois do início (`clienteDecidiu`);
+     *  - o atendimento está FECHADO e o cliente respondeu depois do início — a
+     *    loja encerrou uma conversa que andou. Quem fecha logo depois de orçar,
+     *    sem resposta nenhuma, não cai aqui: a recuperação segue valendo.
      */
     if (!funil || funil.stopOnReply) {
       const resposta = await Message.findOne({
@@ -202,6 +216,36 @@ const DispararPassoDoFunilService = async (
       });
 
       if (resposta) {
+        const falasDoCliente = await Message.findAll({
+          where: {
+            ticketId: execucao.ticketId,
+            fromMe: false,
+            isDeleted: false,
+            createdAt: { [Op.gt]: execucao.startedAt }
+          },
+          order: [["createdAt", "ASC"]],
+          attributes: ["body"],
+          limit: 50
+        });
+
+        if (falasDoCliente.some(m => clienteDecidiu(m.body))) {
+          await pararExecucao(
+            execucao,
+            MOTIVO_DE_PARADA.decidiu,
+            passo.position
+          );
+          return;
+        }
+
+        if (ticket.status === "closed") {
+          await pararExecucao(
+            execucao,
+            MOTIVO_DE_PARADA.fechouDepoisDaResposta,
+            passo.position
+          );
+          return;
+        }
+
         const ultima = await Message.findOne({
           where: { ticketId: execucao.ticketId, isDeleted: false },
           order: [["createdAt", "DESC"]],

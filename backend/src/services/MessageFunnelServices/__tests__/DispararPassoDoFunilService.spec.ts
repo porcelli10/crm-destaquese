@@ -12,6 +12,7 @@ const stepFindByPk = jest.fn();
 const stepCount = jest.fn();
 const funnelFindByPk = jest.fn();
 const messageFindOne = jest.fn();
+const messageFindAll = jest.fn();
 const ticketTagFindOne = jest.fn();
 const companyFindByPk = jest.fn();
 const funilQueueAdd = jest.fn();
@@ -57,7 +58,10 @@ jest.mock("../../../models/MessageFunnel", () => ({
 
 jest.mock("../../../models/Message", () => ({
   __esModule: true,
-  default: { findOne: (...a: any[]) => messageFindOne(...a) }
+  default: {
+    findOne: (...a: any[]) => messageFindOne(...a),
+    findAll: (...a: any[]) => messageFindAll(...a)
+  }
 }));
 
 jest.mock("../../../models/TicketTag", () => ({
@@ -150,6 +154,7 @@ describe("DispararPassoDoFunilService", () => {
 
     ticketTagFindOne.mockResolvedValue({ id: 1 }); // ainda na coluna
     messageFindOne.mockResolvedValue(null); // ninguém respondeu, janela conferida abaixo
+    messageFindAll.mockResolvedValue([]); // nenhuma fala do cliente decide nada
     funnelFindByPk.mockResolvedValue({ id: 4, stopOnReply: true });
     stepCount.mockResolvedValue(0); // era o último passo
     stepFindByPk.mockResolvedValue(passoFalso());
@@ -257,6 +262,85 @@ describe("DispararPassoDoFunilService", () => {
       expect(execucao.update).not.toHaveBeenCalledWith(
         expect.objectContaining({ status: "parado" })
       );
+    });
+
+    // Christian - Cellphone Shop 28/10: "Pode realizar o serviço." → a loja "pode sim, em até 3x" → 3 cobranças.
+    it("o cliente ACEITOU depois do início → para, mesmo com a loja falando por último", async () => {
+      const execucao = execucaoFalsa();
+      runFindByPk.mockResolvedValue(execucao);
+      stepFindByPk.mockResolvedValue(passoFalso({ delayMinutes: 60 }));
+      messageFindOne
+        .mockResolvedValueOnce({ id: 1 })
+        .mockResolvedValueOnce({ fromMe: true, createdAt: minutosAtras(90) });
+      messageFindAll.mockResolvedValue([
+        { body: "Entendi. Consegue nova do modelo dele?" },
+        { body: "Pode realizar o serviço." }
+      ]);
+
+      await DispararPassoDoFunilService(JOB);
+
+      expect(mandarTexto).not.toHaveBeenCalled();
+      expect(funilQueueAdd).not.toHaveBeenCalled();
+      expect(execucao.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          status: "parado",
+          stoppedReason: "o cliente aceitou ou recusou"
+        })
+      );
+    });
+
+    it("pergunta de desconto não é aceite → segue a regra do silêncio", async () => {
+      const execucao = execucaoFalsa();
+      runFindByPk.mockResolvedValue(execucao);
+      stepFindByPk.mockResolvedValue(passoFalso({ delayMinutes: 60 }));
+      messageFindOne
+        .mockResolvedValueOnce({ id: 1 })
+        .mockResolvedValueOnce({ fromMe: true, createdAt: minutosAtras(90) });
+      messageFindAll.mockResolvedValue([{ body: "E pode fazer um desconto aí ?" }]);
+
+      await DispararPassoDoFunilService(JOB);
+
+      expect(mandarTexto).toHaveBeenCalled();
+    });
+
+    it("atendimento FECHADO depois de o cliente responder → para", async () => {
+      const execucao = execucaoFalsa();
+      runFindByPk.mockResolvedValue(execucao);
+      mostrarTicket.mockResolvedValue({
+        id: 99,
+        status: "closed",
+        contact: { name: "Ana", number: "5511999998888" },
+        whatsapp: { channel: "uazapi" }
+      });
+      messageFindOne
+        .mockResolvedValueOnce({ id: 1 })
+        .mockResolvedValueOnce({ fromMe: true, createdAt: minutosAtras(90) });
+      messageFindAll.mockResolvedValue([{ body: "Ok. Irei às 18h." }]);
+
+      await DispararPassoDoFunilService(JOB);
+
+      expect(mandarTexto).not.toHaveBeenCalled();
+      expect(execucao.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          status: "parado",
+          stoppedReason: "o atendimento foi fechado depois da resposta do cliente"
+        })
+      );
+    });
+
+    // A loja que fecha logo depois de orçar, sem resposta: a recuperação é o ponto do funil.
+    it("atendimento fechado SEM resposta do cliente → o passo sai", async () => {
+      runFindByPk.mockResolvedValue(execucaoFalsa());
+      mostrarTicket.mockResolvedValue({
+        id: 99,
+        status: "closed",
+        contact: { name: "Ana", number: "5511999998888" },
+        whatsapp: { channel: "uazapi" }
+      });
+
+      await DispararPassoDoFunilService(JOB);
+
+      expect(mandarTexto).toHaveBeenCalled();
     });
 
     it("com `stopOnReply` desligado, a resposta não para", async () => {
