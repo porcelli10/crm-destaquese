@@ -1435,7 +1435,10 @@ async function dispararCampanhaWhatsappOficial(
     });
 
     if (resultado.ok) {
-      await campaignShipping.update({ deliveredAt: moment() });
+      await campaignShipping.update({
+        deliveredAt: moment(),
+        messageId: resultado.messageId || null
+      });
       logger.info(
         `[campanha ${campaign.id}] template ${canal.templateName} enviado para ${campaignShipping.number}`
       );

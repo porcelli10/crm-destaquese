@@ -24,6 +24,8 @@ export interface ResultadoDoCanal {
   ok: boolean;
   /** aparece no log e, quando dá, na tela — nunca um código cru */
   motivo?: string;
+  /** o wamid, quando o canal devolve um (WhatsApp oficial) */
+  messageId?: string;
 }
 
 /**
@@ -192,7 +194,7 @@ export const enviarWhatsappDaCampanha = async ({
       };
     }
 
-    await EnviarTemplatePeloCanal({
+    const messageId = await EnviarTemplatePeloCanal({
       ticket,
       templateName,
       languageCode: templateLanguage || "pt_BR",
@@ -205,7 +207,7 @@ export const enviarWhatsappDaCampanha = async ({
       autor: AUTOR_SISTEMA
     });
 
-    return { ok: true };
+    return { ok: true, messageId };
   } catch (err: any) {
     return { ok: false, motivo: err.message };
   }

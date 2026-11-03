@@ -22,6 +22,7 @@ import AplicarReacao from "./AplicarReacao";
 import ResponderPesquisaDeSatisfacaoService from "../SatisfactionSurveyServices/ResponderPesquisaDeSatisfacaoService";
 import UpdateTicketService from "../TicketServices/UpdateTicketService";
 import { deveAplicarAck } from "../../helpers/ackDaMensagem";
+import RecusaDoEnvioDaCampanhaService from "../CampaignService/RecusaDoEnvioDaCampanhaService";
 import { motivoDoErroDaMeta } from "../../helpers/motivoDaFalhaNoEnvio";
 import CreateMessageService from "../MessageServices/CreateMessageService";
 import {
@@ -351,6 +352,12 @@ const HandleOfficialWebhook = async (
               ack,
               ...(motivo ? { failureReason: motivo } : {})
             });
+
+            // Envio de campanha que a Meta recusou depois: deixa de contar
+            // como entregue no relatório da campanha.
+            if (ack === 0) {
+              await RecusaDoEnvioDaCampanhaService(String(status.id), motivo);
+            }
 
             if (ack === 0) {
               logger.warn(

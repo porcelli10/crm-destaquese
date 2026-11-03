@@ -15,6 +15,7 @@ import CreateMessageService from "../MessageServices/CreateMessageService";
 import { downloadIaSolutionMedia, markIaSolutionMessageRead } from "./iaSolutionApi";
 import DispatchAutomationWebhook from "../TicketServices/DispatchAutomationWebhook";
 import { deveAplicarAck } from "../../helpers/ackDaMensagem";
+import RecusaDoEnvioDaCampanhaService from "../CampaignService/RecusaDoEnvioDaCampanhaService";
 import { motivoDoErroDaMeta } from "../../helpers/motivoDaFalhaNoEnvio";
 import DetectarOrigemDoLeadService from "../LeadOriginServices/DetectarOrigemDoLeadService";
 import MarcarLeadOrganicoService from "../LeadOriginServices/MarcarLeadOrganicoService";
@@ -150,6 +151,12 @@ const processValue = async (
               ack,
               ...(motivo ? { failureReason: motivo } : {})
             });
+
+            // Envio de campanha que a Meta recusou depois: deixa de contar
+            // como entregue no relatório da campanha.
+            if (ack === 0) {
+              await RecusaDoEnvioDaCampanhaService(String(status.id), motivo);
+            }
 
             if (ack === 0) {
               logger.warn(

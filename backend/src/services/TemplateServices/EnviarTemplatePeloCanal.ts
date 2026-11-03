@@ -110,16 +110,18 @@ const cabecalhoDoTemplate = async (
 
 const EnviarTemplatePeloCanal = async (
   params: EnvioDeTemplate
-): Promise<void> => {
+): Promise<string | undefined> => {
   const { components, midia } = await cabecalhoDoTemplate(params);
   const comMidia = { ...params, components, midiaDoHistorico: midia };
 
   if (params.ticket?.whatsapp?.channel === "iasolution") {
     await SendTemplateMessageIaSolution(comMidia);
-    return;
+    return undefined;
   }
 
-  await SendTemplateMessageOfficial(comMidia);
+  // O wamid volta para quem precisa casar a recusa que a Meta manda depois
+  // (a campanha). Os outros chamadores ignoram.
+  return SendTemplateMessageOfficial(comMidia);
 };
 
 export default EnviarTemplatePeloCanal;

@@ -61,6 +61,13 @@ class CampaignShipping extends Model<CampaignShipping> {
   @Column
   failureReason: string;
 
+  /**
+   * O wamid do envio de WhatsApp. É por ele que a recusa que a Meta manda
+   * DEPOIS (webhook de status) acha este envio e o vira falha.
+   */
+  @Column
+  messageId: string;
+
   @CreatedAt
   createdAt: Date;
 

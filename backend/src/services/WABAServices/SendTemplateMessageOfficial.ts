@@ -47,7 +47,7 @@ const SendTemplateMessageOfficial = async ({
   dataJson,
   autor,
   midiaDoHistorico
-}: Request): Promise<void> => {
+}: Request): Promise<string> => {
   // Busca a conexão completa (o ticket.whatsapp do ShowTicketService não traz
   // o token por segurança).
   const whatsapp = await Whatsapp.findByPk(ticket.whatsappId);
@@ -109,6 +109,8 @@ const SendTemplateMessageOfficial = async ({
         mediaType: "conversation"
       }
     });
+
+    return wamid;
   } catch (err: any) {
     Sentry.captureException(err);
     logDeFalhaNoEnvio("SendTemplateMessageOfficial", ticket, err);
