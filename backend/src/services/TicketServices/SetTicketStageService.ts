@@ -6,6 +6,7 @@ import Ticket from "../../models/Ticket";
 import TicketTag from "../../models/TicketTag";
 import EmitTicketUpdate from "./EmitTicketUpdate";
 import SetTicketKanbanColumnService from "./SetTicketKanbanColumnService";
+import SincronizarCaixaDoCardService from "../FinancialServices/SincronizarCaixaDoCardService";
 import RunEnterAutomationsService from "../KanbanAutomationServices/RunEnterAutomationsService";
 import RegistrarEventoDoTicketService from "../TicketEventServices/RegistrarEventoDoTicketService";
 import { retomarAgenteAoSairDaColuna } from "./AgenteTravadoPelaColunaService";
@@ -134,6 +135,9 @@ const SetTicketStageService = async ({
       colunaAnterior: columns.find(c => c.id === sourceTagId) ?? null,
       colunaDestino: null
     });
+
+    // Saiu da coluna de fechamento: a venda volta a pendente no Caixa.
+    await SincronizarCaixaDoCardService({ ticketId: ticket.id, companyId, mudouDeColuna: true });
 
     await EmitTicketUpdate(ticket.id, companyId);
 

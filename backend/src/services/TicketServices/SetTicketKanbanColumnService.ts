@@ -4,6 +4,7 @@ import Ticket from "../../models/Ticket";
 import TicketTag from "../../models/TicketTag";
 import EmitTicketUpdate from "./EmitTicketUpdate";
 import SendTicketConversionService from "../MetaAdsServices/SendTicketConversionService";
+import SincronizarCaixaDoCardService from "../FinancialServices/SincronizarCaixaDoCardService";
 import SendTicketLeadConversionService from "../MetaAdsServices/SendTicketLeadConversionService";
 import SendTicketGoogleConversionService from "../GoogleAdsServices/SendTicketGoogleConversionService";
 import RegistrarEventoDoTicketService from "../TicketEventServices/RegistrarEventoDoTicketService";
@@ -259,6 +260,10 @@ const SetTicketKanbanColumnService = async ({
   // % e o beneficiário; saiu dela, limpa. ANTES do emit, para o card já ir
   // com a comissão para a tela. O serviço nunca lança.
   await RegistrarComissaoDaVendaService({ ticketId, companyId, actionUserId });
+
+  // A venda no Caixa: paga na coluna de fechamento, pendente fora dela
+  // (2026-11-03). Nunca lança.
+  await SincronizarCaixaDoCardService({ ticketId, companyId, mudouDeColuna: !already });
 
   // Atualiza Kanban e lista de atendimentos em tempo real.
   await EmitTicketUpdate(ticketId, companyId);

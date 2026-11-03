@@ -60,6 +60,17 @@ class FinancialEntry extends Model<FinancialEntry> {
   @BelongsTo(() => ServiceOrder)
   serviceOrder: ServiceOrder;
 
+  /** O card do Kanban cuja venda gerou esta receita (2026-11-03). */
+  @Column
+  ticketId: number | null;
+
+  /**
+   * Qual venda do card: nulo = a primeira; preenchido = a linha
+   * `TicketValueHistories` da venda nova (o cliente voltou).
+   */
+  @Column
+  saleHistoryId: number | null;
+
   @ForeignKey(() => Contact)
   @Column
   contactId: number;

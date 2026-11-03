@@ -6,6 +6,7 @@ import SetKanbanValueService from "../TicketServices/SetKanbanValueService";
 import EmitTicketUpdate from "../TicketServices/EmitTicketUpdate";
 import { cardNaColunaDeFechamento } from "../../helpers/colunaDoCard";
 import RegistrarComissaoDaVendaService from "../TicketServices/RegistrarComissaoDaVendaService";
+import SincronizarCaixaDoCardService from "../FinancialServices/SincronizarCaixaDoCardService";
 import sequelize from "../../database";
 import { logger } from "../../utils/logger";
 
@@ -237,6 +238,8 @@ export const AjustarVendaDaOsService = async ({
 
     // o valor da venda mudou: a comissão congelada acompanha (o % fica)
     await RegistrarComissaoDaVendaService({ ticketId: ticket.id, companyId, actionUserId: userId });
+    // as outras vendas do card no Caixa acompanham o total novo
+    await SincronizarCaixaDoCardService({ ticketId: ticket.id, companyId });
     await EmitTicketUpdate(ticket.id, companyId);
 
     logger.info(

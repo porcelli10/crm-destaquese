@@ -1,5 +1,6 @@
 import AppError from "../../errors/AppError";
 import sequelize from "../../database";
+import SincronizarCaixaDoCardService from "../FinancialServices/SincronizarCaixaDoCardService";
 import { logger } from "../../utils/logger";
 import Ticket from "../../models/Ticket";
 import Tag from "../../models/Tag";
@@ -90,7 +91,7 @@ interface Response {
  *
  * O fechamento é best-effort: falha ao mover não desfaz a gravação do valor.
  */
-const SetKanbanValueService = async ({
+const SetKanbanValueServiceInterno = async ({
   ticketId,
   companyId,
   value,
@@ -226,6 +227,21 @@ const SetKanbanValueService = async ({
     );
     return { ticket, movedToColumn: null };
   }
+};
+
+/**
+ * Lança o valor e leva a venda ao Caixa (2026-11-03): uma receita por venda,
+ * paga com o card na coluna de fechamento e pendente fora dela. A troca de
+ * coluna lá dentro já sincroniza; esta chamada cobre o valor lançado sem
+ * mover o card. Idempotente e nunca lança.
+ */
+const SetKanbanValueService = async (req: Request): Promise<Response> => {
+  const resultado = await SetKanbanValueServiceInterno(req);
+  await SincronizarCaixaDoCardService({
+    ticketId: resultado.ticket.id,
+    companyId: req.companyId
+  });
+  return resultado;
 };
 
 export default SetKanbanValueService;

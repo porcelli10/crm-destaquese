@@ -2762,6 +2762,31 @@ diário com imposto e taxa do cartão e, na última linha, o que sobrou.
 
 19 testes em `helpers/__tests__/fechamentoDeCaixa.spec.ts`.
 
+### Venda do Kanban entra no Caixa (2026-11-03)
+
+`FinancialServices/SincronizarCaixaDoCardService` (regras em
+`helpers/vendasDoCardNoCaixa`). Cada venda do card vira uma receita no Caixa:
+**paga** com o card numa coluna de fechamento, **pendente** fora dela (decisão
+do Fabio). Chamado depois de lançar valor (`SetKanbanValueService`), de toda
+troca de coluna (`SetTicketKanbanColumnService`), de sair do funil
+(`SetTicketStageService`) e do ajuste de O.S.; idempotente, nunca lança.
+
+- Uma receita por VENDA: a primeira (total do card menos as vendas novas) e
+  cada venda nova (`FinancialEntries.ticketId` + `saleHistoryId`, com índices
+  únicos parciais). Categoria "Vendas", data de vencimento = data da venda.
+- Pagamento: nasce paga na data da venda se o card já está na coluna; pendente
+  que vira paga (card chegou à coluna) ganha a data de HOJE; já paga mantém a
+  data. Sair da coluna volta a pendente. Valor e data acompanham o card; venda
+  que some do card (valor zerado) sai do Caixa.
+- **Venda de O.S. fica de fora**: a O.S. concluída já lança a receita dela
+  (`CreateReceivableFromServiceOrderService`) — contaria duas vezes.
+- Venda lançada antes de `CAIXA_DO_CARD_DESDE` (o deploy) não entra, salvo se o
+  card entrar na coluna de fechamento depois disso.
+- Sem forma de pagamento: a taxa do cartão do fechamento de caixa não a vê
+  como cartão até alguém preencher.
+
+8 testes em `helpers/__tests__/vendasDoCardNoCaixa.spec.ts`.
+
 ## Dashboard — o que mudou em 2026-07-30
 
 Os dois cartões de tempo (**T.M. de Conversa** e **T.M. de Espera**) foram
