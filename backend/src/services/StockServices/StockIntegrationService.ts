@@ -39,6 +39,8 @@ import { normalizarBaseUrl } from "./minhaLojaConectadaApi";
 export const PROVIDER_MLC = "minhalojaconectada";
 export const PROVIDER_NEX = "nex";
 export const PROVIDER_SMARTPOS = "smartpos";
+/** Catálogo do GestãoClick (2026-11-03): credenciais em `GestaoClickIntegrations`, a linha daqui é o interruptor. */
+export const PROVIDER_GESTAOCLICK = "gestaoclick";
 
 export interface IntegracaoParaTela {
   provider: string;

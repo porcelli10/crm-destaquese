@@ -36,7 +36,8 @@ export type OrigemDoEstoque =
   | "planilha"
   | "minhalojaconectada"
   | "nex"
-  | "smartpos";
+  | "smartpos"
+  | "gestaoclick";
 
 /*
  * O rótulo vira o `reason` do movimento no razão do produto. Ele é o que o
@@ -48,7 +49,8 @@ const ROTULO: Record<OrigemDoEstoque, string> = {
   planilha: "Importado de planilha",
   minhalojaconectada: "Sincronizado com o Minha Loja Conectada",
   nex: "Sincronizado com o Nex",
-  smartpos: "Sincronizado com a SmartPOS"
+  smartpos: "Sincronizado com a SmartPOS",
+  gestaoclick: "Sincronizado com o GestãoClick"
 };
 
 export interface ResumoDaSincronizacao {
@@ -125,7 +127,8 @@ const MAX_NA_LISTA = 50;
 const ORIGENS_SNAPSHOT: OrigemDoEstoque[] = [
   "nex",
   "minhalojaconectada",
-  "smartpos"
+  "smartpos",
+  "gestaoclick"
 ];
 
 interface Request {

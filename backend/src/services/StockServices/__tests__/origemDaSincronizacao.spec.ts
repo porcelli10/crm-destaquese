@@ -95,7 +95,8 @@ describe("planejarSincronizacao", () => {
     expect(ORIGENS_QUE_SINCRONIZAM).toEqual([
       "minhalojaconectada",
       "nex",
-      "smartpos"
+      "smartpos",
+      "gestaoclick"
     ]);
     expect(ORIGENS_QUE_SINCRONIZAM).not.toContain("pedrinho");
   });

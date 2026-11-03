@@ -87,12 +87,14 @@ import StockIntegration from "./models/StockIntegration";
 import SincronizarComMlcService from "./services/StockServices/SincronizarComMlcService";
 import SincronizarComNexService from "./services/StockServices/SincronizarComNexService";
 import SincronizarComSmartposService from "./services/StockServices/SincronizarComSmartposService";
+import SincronizarComGestaoClickService from "./services/StockServices/SincronizarComGestaoClickService";
 import { ResumoDaSincronizacao } from "./services/StockServices/SincronizarEstoqueService";
 import { planejarSincronizacao } from "./services/StockServices/origemDaSincronizacao";
 import {
   PROVIDER_MLC,
   PROVIDER_NEX,
-  PROVIDER_SMARTPOS
+  PROVIDER_SMARTPOS,
+  PROVIDER_GESTAOCLICK
 } from "./services/StockServices/StockIntegrationService";
 import PreencherOutrasUnidadesService from "./services/StockServices/PreencherOutrasUnidadesService";
 
@@ -1953,7 +1955,8 @@ const SINCRONIZAR_POR_ORIGEM: Record<
 > = {
   [PROVIDER_MLC]: SincronizarComMlcService,
   [PROVIDER_NEX]: SincronizarComNexService,
-  [PROVIDER_SMARTPOS]: SincronizarComSmartposService
+  [PROVIDER_SMARTPOS]: SincronizarComSmartposService,
+  [PROVIDER_GESTAOCLICK]: SincronizarComGestaoClickService
 };
 
 async function handleSincronizarCatalogos() {

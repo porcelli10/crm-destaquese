@@ -1,7 +1,8 @@
 import {
   PROVIDER_MLC,
   PROVIDER_NEX,
-  PROVIDER_SMARTPOS
+  PROVIDER_SMARTPOS,
+  PROVIDER_GESTAOCLICK
 } from "./StockIntegrationService";
 
 /*
@@ -21,7 +22,8 @@ import {
 export const ORIGENS_QUE_SINCRONIZAM = [
   PROVIDER_MLC,
   PROVIDER_NEX,
-  PROVIDER_SMARTPOS
+  PROVIDER_SMARTPOS,
+  PROVIDER_GESTAOCLICK
 ];
 
 export interface IntegracaoParaPlanejar {
