@@ -86,6 +86,10 @@ class ServiceOrder extends Model<ServiceOrder> {
   @Column(DataType.STRING)
   serialNumber: string;
 
+  /** Cor do aparelho (2026-11-03). */
+  @Column(DataType.STRING)
+  color: string;
+
   @Column(DataType.TEXT)
   accessories: string;
 

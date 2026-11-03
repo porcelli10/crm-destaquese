@@ -35,6 +35,7 @@ export const WRITABLE_FIELDS = [
   "brand",
   "model",
   "serialNumber",
+  "color",
   "accessories",
   "condition",
   "devicePassword",

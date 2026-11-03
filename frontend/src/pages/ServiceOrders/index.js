@@ -64,6 +64,7 @@ import {
   formatOrderNumber,
   openServiceOrderPdf,
   enviarOrdemDeServico,
+  garantiaRestante,
 } from "../../helpers/serviceOrders";
 
 const reducer = (state, action) => {
@@ -496,7 +497,7 @@ const ServiceOrders = () => {
                   )}
                 </TableCell>
                 <TableCell>
-                  {[order.equipmentType, order.brand, order.model]
+                  {[order.equipmentType, order.brand, order.model, order.color]
                     .filter(Boolean)
                     .join(" · ") || "-"}
                 </TableCell>
@@ -509,6 +510,20 @@ const ServiceOrders = () => {
                       color: "#fff",
                     }}
                   />
+                  {/* Quanto falta da garantia, só depois de concluída. */}
+                  {(() => {
+                    const g = garantiaRestante(order.closedAt, order.warrantyDays);
+                    if (!g || g.pendente) return null;
+                    return (
+                      <div style={{ fontSize: 11, marginTop: 4, color: g.dias < 0 ? "#B91C1C" : undefined }}>
+                        {g.dias < 0
+                          ? `garantia vencida há ${-g.dias}d`
+                          : g.dias === 0
+                          ? "garantia vence hoje"
+                          : `garantia: ${g.dias}d`}
+                      </div>
+                    );
+                  })()}
                 </TableCell>
                 <TableCell align="right">
                   {formatMoney(order.totalValue)}

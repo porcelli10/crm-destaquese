@@ -205,7 +205,7 @@ const PublicServiceOrder = () => {
     );
   }
 
-  const equipamento = [os.equipmentType, os.brand, os.model]
+  const equipamento = [os.equipmentType, os.brand, os.model, os.color]
     .filter(Boolean)
     .join(" ");
 

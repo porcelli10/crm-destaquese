@@ -362,6 +362,7 @@ export const renderServiceOrderPdf = async (
     { label: "Tipo", value: serviceOrder.equipmentType, full: true },
     { label: "Marca", value: serviceOrder.brand, full: true },
     { label: "Modelo", value: serviceOrder.model, full: true },
+    { label: "Cor", value: serviceOrder.color, full: true },
     { label: "Nº de série / IMEI", value: serviceOrder.serialNumber, full: true },
     { label: "Acessórios entregues", value: serviceOrder.accessories, full: true },
     { label: "Estado de conservação", value: serviceOrder.condition, full: true }

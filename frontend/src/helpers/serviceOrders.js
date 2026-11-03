@@ -97,3 +97,33 @@ export const enviarOrdemDeServico = async (id) => {
   const { data } = await api.post(`/service-orders/${id}/send`, {});
   return data || {};
 };
+
+/**
+ * Quanto falta da garantia (2026-11-03). Ela conta da CONCLUSÃO da O.S.
+ * (`closedAt`): é quando o aparelho fica pronto para retirar, e o CRM não
+ * registra a data de entrega. Por dia civil do Brasil.
+ *
+ * Devolve `null` sem garantia; `{ pendente: true }` com garantia mas ainda não
+ * concluída; senão `{ dias, ate }` — `dias` negativo = vencida há tantos dias.
+ */
+export const garantiaRestante = (closedAt, warrantyDays, agora = Date.now()) => {
+  const prazo = parseInt(warrantyDays, 10) || 0;
+  if (prazo <= 0) return null;
+  if (!closedAt) return { pendente: true, prazo };
+  const dia = (ms) => Math.floor((ms - 3 * 3600 * 1000) / 86400000);
+  const inicio = dia(new Date(closedAt).getTime());
+  const fim = inicio + prazo;
+  const ate = new Date(fim * 86400000 + 12 * 3600 * 1000);
+  return { dias: fim - dia(agora), ate, prazo };
+};
+
+/** O texto curto da garantia, para a lista e o formulário. */
+export const textoDaGarantia = (g) => {
+  if (!g) return "";
+  if (g.pendente) return `Garantia de ${g.prazo} dias: começa a contar na conclusão`;
+  const ate = g.ate.toLocaleDateString("pt-BR", { timeZone: "UTC" });
+  if (g.dias > 1) return `Garantia: faltam ${g.dias} dias (até ${ate})`;
+  if (g.dias === 1) return `Garantia: falta 1 dia (até ${ate})`;
+  if (g.dias === 0) return `Garantia: vence hoje (${ate})`;
+  return `Garantia vencida há ${-g.dias} ${-g.dias === 1 ? "dia" : "dias"} (${ate})`;
+};

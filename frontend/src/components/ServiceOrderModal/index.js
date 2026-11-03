@@ -43,6 +43,8 @@ import {
   openServiceOrderPdf,
   fetchNotifiedStatuses,
   enviarOrdemDeServico,
+  garantiaRestante,
+  textoDaGarantia,
 } from "../../helpers/serviceOrders";
 import { comDdiDoBrasil } from "../../helpers/numeroBrasileiro";
 
@@ -95,6 +97,7 @@ const emptyOrder = {
   brand: "",
   model: "",
   serialNumber: "",
+  color: "",
   accessories: "",
   condition: "",
   devicePassword: "",
@@ -924,10 +927,13 @@ const ServiceOrderModal = ({
               <Grid item xs={12} sm={4}>
                 {field("Modelo", "model")}
               </Grid>
-              <Grid item xs={12} sm={6}>
+              <Grid item xs={12} sm={4}>
+                {field("Cor", "color")}
+              </Grid>
+              <Grid item xs={12} sm={4}>
                 {field("Nº de série / IMEI", "serialNumber")}
               </Grid>
-              <Grid item xs={12} sm={6}>
+              <Grid item xs={12} sm={4}>
                 {field("Senha do aparelho", "devicePassword")}
               </Grid>
               <Grid item xs={12} sm={6}>
@@ -1193,7 +1199,11 @@ const ServiceOrderModal = ({
                 {field("Forma de pagamento", "paymentMethod")}
               </Grid>
               <Grid item xs={12} sm={4}>
-                {field("Garantia (dias)", "warrantyDays", { type: "number" })}
+                {field("Garantia (dias)", "warrantyDays", {
+                  type: "number",
+                  // Quanto falta: conta da conclusão da O.S.
+                  helperText: textoDaGarantia(garantiaRestante(order.closedAt, order.warrantyDays)) || " ",
+                })}
               </Grid>
             </Grid>
 

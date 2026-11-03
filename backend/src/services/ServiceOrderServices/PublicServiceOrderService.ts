@@ -96,6 +96,7 @@ const montarVisaoPublica = async (
     equipmentType: serviceOrder.equipmentType,
     brand: serviceOrder.brand,
     model: serviceOrder.model,
+    color: serviceOrder.color,
     reportedIssue: serviceOrder.reportedIssue,
     diagnosis: serviceOrder.diagnosis,
     solution: serviceOrder.solution,
