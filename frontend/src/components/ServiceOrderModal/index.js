@@ -31,6 +31,7 @@ import {
   serializeChecklist,
 } from "../../helpers/serviceOrderChecklist";
 import api from "../../services/api";
+import { buscarCep, digitosDoCep, formatarCep, montarEndereco } from "../../helpers/cep";
 import redimensionarFoto from "../../helpers/redimensionarFoto";
 import AddAPhotoOutlinedIcon from "@material-ui/icons/AddAPhotoOutlined";
 import CloseIcon from "@material-ui/icons/Close";
@@ -300,6 +301,55 @@ const ServiceOrderModal = ({
 
     return () => clearTimeout(timer);
   }, [buscaDeContato, open]);
+
+  // Endereço pelo CEP: o ViaCEP traz rua, bairro e cidade; o número é do
+  // atendente. Nada disso vai ao banco separado — monta o texto de `address`.
+  const [cep, setCep] = useState("");
+  const [numeroDaCasa, setNumeroDaCasa] = useState("");
+  const [enderecoDoCep, setEnderecoDoCep] = useState(null);
+  const [buscandoCep, setBuscandoCep] = useState(false);
+  const [erroDoCep, setErroDoCep] = useState("");
+
+  useEffect(() => {
+    if (!open) return;
+    setCep("");
+    setNumeroDaCasa("");
+    setEnderecoDoCep(null);
+    setErroDoCep("");
+  }, [open]);
+
+  const mudarCep = async (valor) => {
+    const formatado = formatarCep(valor);
+    setCep(formatado);
+    setErroDoCep("");
+    if (digitosDoCep(formatado).length !== 8) {
+      setEnderecoDoCep(null);
+      return;
+    }
+    setBuscandoCep(true);
+    try {
+      const base = await buscarCep(formatado);
+      if (!base) {
+        setEnderecoDoCep(null);
+        setErroDoCep("CEP não encontrado");
+        return;
+      }
+      setEnderecoDoCep(base);
+      setOrder((prev) => ({ ...prev, address: montarEndereco(base, numeroDaCasa) }));
+    } catch (err) {
+      setEnderecoDoCep(null);
+      setErroDoCep("Não deu para consultar; digite o endereço");
+    } finally {
+      setBuscandoCep(false);
+    }
+  };
+
+  const mudarNumero = (valor) => {
+    setNumeroDaCasa(valor);
+    if (enderecoDoCep) {
+      setOrder((prev) => ({ ...prev, address: montarEndereco(enderecoDoCep, valor) }));
+    }
+  };
 
   const handleChange = (field) => (event) => {
     setOrder((prev) => ({ ...prev, [field]: event.target.value }));
@@ -825,8 +875,39 @@ const ServiceOrderModal = ({
               <Grid item xs={12} sm={4}>
                 {field("CPF / CNPJ", "customerDocument")}
               </Grid>
-              <Grid item xs={12} sm={8}>
-                {field("Endereço", "address")}
+              {/* CEP preenche rua, bairro e cidade (ViaCEP); o atendente só
+                  digita o número. O endereço continua um texto editável. */}
+              <Grid item xs={6} sm={2}>
+                <TextField
+                  label="CEP"
+                  value={cep}
+                  onChange={(e) => mudarCep(e.target.value)}
+                  variant="outlined"
+                  margin="dense"
+                  fullWidth
+                  inputProps={{ inputMode: "numeric" }}
+                  error={Boolean(erroDoCep)}
+                  helperText={buscandoCep ? "Buscando..." : erroDoCep || " "}
+                />
+              </Grid>
+              <Grid item xs={6} sm={2}>
+                <TextField
+                  label="Número"
+                  value={numeroDaCasa}
+                  onChange={(e) => mudarNumero(e.target.value)}
+                  variant="outlined"
+                  margin="dense"
+                  fullWidth
+                  disabled={!enderecoDoCep}
+                  helperText=" "
+                />
+              </Grid>
+              <Grid item xs={12}>
+                {field("Endereço", "address", {
+                  helperText: enderecoDoCep
+                    ? "Preenchido pelo CEP. Dá para completar (apto, bloco, referência)."
+                    : " ",
+                })}
               </Grid>
             </Grid>
 
