@@ -88,19 +88,39 @@ describe("os outros tipos que a Cloud API manda", () => {
     ).toBe("O cliente mudou de número");
   });
 
-  it("não suportado explica O PORQUÊ, quando a Meta manda", () => {
-    // Sem o motivo, o atendente vê "não suportada" e não sabe se perdeu algo
-    // importante.
+  /*
+   * O balão diz, em português, o que foi e o que fazer. O motivo cru da Meta
+   * ("Message type is currently not supported.") não dizia nenhum dos dois e
+   * fez a TecNew abrir chamado achando que era erro do CRM (03/11).
+   */
+  it("álbum de fotos: diz que é álbum e pede para reenviar uma a uma", () => {
     const r = parseIncomingMessage({
       type: "unsupported",
-      errors: [
-        {
-          title: "Message type unknown",
-          error_data: { details: "Message type is currently not supported." }
-        }
-      ]
+      unsupported: { type: "album", raw_type: "album" },
+      errors: [{ code: 131051, error_data: { details: "Message type is currently not supported." } }]
     });
-    expect(r.body).toContain("Message type is currently not supported.");
+    expect(r.body).toContain("álbum de fotos");
+    expect(r.body).toContain("uma a uma");
+    expect(r.body).not.toContain("currently not supported");
+  });
+
+  it("tipo desconhecido (131060): pede para reenviar como mensagem comum", () => {
+    const r = parseIncomingMessage({
+      type: "unsupported",
+      unsupported: { type: "unknown" },
+      errors: [{ code: 131060, title: "This message is unavailable." }]
+    });
+    expect(r.body).toContain("não entrega ao CRM");
+    expect(r.body).toContain("reenviar");
+  });
+
+  it("eco da loja pelo celular: avisa que o cliente recebeu, sem pedir reenvio", () => {
+    const r = parseIncomingMessage(
+      { type: "unsupported", unsupported: { type: "album", raw_type: "album" } },
+      { eco: true }
+    );
+    expect(r.body).toContain("O cliente recebeu normalmente");
+    expect(r.body).not.toContain("Peça");
   });
 });
 
@@ -144,8 +164,9 @@ describe("o tipo desconhecido NUNCA passa calado", () => {
       ]
     });
 
-    expect(r.body).toContain("Message type is currently not supported.");
+    expect(r.body).toContain("não entrega ao CRM");
     const aviso = String(mock(logger.warn).mock.calls[0][0]);
+    expect(aviso).toContain("Message type is currently not supported.");
     expect(aviso).toContain("wamid.Z");
     expect(aviso).toContain("unsupported");
   });

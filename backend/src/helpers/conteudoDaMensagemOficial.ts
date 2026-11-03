@@ -52,7 +52,35 @@ export interface ConteudoRecebido {
   dados?: string;
 }
 
-const parseIncomingMessage = (msg: any): ConteudoRecebido => {
+/**
+ * O balão da mensagem que a Meta NÃO entrega ("unsupported"), em português e
+ * dizendo o que fazer.
+ *
+ * Era o motivo cru da Meta em inglês ("Message type is currently not
+ * supported."), que não diz o que foi nem o que fazer. Medido em 2026-11-03:
+ * ~1.100 destas em 7 dias, em mais de 30 empresas (TecNew abriu chamado achando
+ * que era erro do CRM). Pelo log: álbum de fotos (131051, `raw_type: album`)
+ * é o mais comum; o resto é visualização única, enquete, interativo e o 131060,
+ * em que a própria Meta não sabe o tipo.
+ *
+ * No ECO (mensagem que a loja mandou pelo celular, na coexistência) o cliente
+ * recebeu normalmente: só o CRM não vê. O texto diz isso, para ninguém
+ * reenviar à toa. O motivo da Meta continua no log (ver o `case`).
+ */
+export const avisoDeNaoSuportada = (tipo: string, eco = false): string => {
+  if (eco) {
+    return "📱 Mensagem enviada pelo celular num formato que o WhatsApp oficial não repassa ao CRM (ex.: álbum de fotos, visualização única). O cliente recebeu normalmente, só não aparece aqui.";
+  }
+  if (String(tipo).toLowerCase() === "album") {
+    return "📷 O cliente enviou um álbum de fotos, que o WhatsApp oficial não entrega ao CRM. Peça para ele reenviar as fotos uma a uma.";
+  }
+  return "⚠️ O cliente enviou uma mensagem que o WhatsApp oficial não entrega ao CRM (ex.: visualização única, enquete). Peça para ele reenviar como texto, foto ou áudio comum.";
+};
+
+const parseIncomingMessage = (
+  msg: any,
+  { eco = false }: { eco?: boolean } = {}
+): ConteudoRecebido => {
   switch (msg.type) {
     case "text":
       return { body: msg.text?.body || "" };
@@ -189,11 +217,7 @@ const parseIncomingMessage = (msg: any): ConteudoRecebido => {
         }. Payload: ${JSON.stringify(msg).slice(0, 600)}`
       );
 
-      return {
-        body: motivo
-          ? `Mensagem não suportada pelo WhatsApp Business: ${motivo}`
-          : "Mensagem não suportada pelo WhatsApp Business"
-      };
+      return { body: avisoDeNaoSuportada(tipoReal, eco) };
     }
 
     default:

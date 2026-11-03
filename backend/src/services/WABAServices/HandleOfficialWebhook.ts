@@ -187,7 +187,7 @@ const HandleOfficialWebhook = async (
         const alreadyStored = await Message.findByPk(echo.id);
         if (alreadyStored) continue;
 
-        const { body, media, dados } = parseIncomingMessage(echo);
+        const { body, media, dados } = parseIncomingMessage(echo, { eco: true });
 
         let mediaUrl: string | undefined;
         let mediaType = "conversation";
