@@ -5778,6 +5778,21 @@ de propósito.
 relata _"did not throw"_ mesmo com a promessa rejeitada, que é o oposto do que
 aconteceu. Use `.catch(e => e)` + `toBeInstanceOf`.
 
+### Variáveis do template na automação do Kanban (2026-11-03)
+
+A ação "Enviar template" mandava o template sem parâmetro, e template com
+`{{n}}` era recusado pela Meta (132000) — o follow2 da Empresa 1 na coluna
+Ligação 1 (automação editada em 30/09 para usá-lo, falhou no primeiro card,
+03/11). Agora cada `{{n}}` é configurado na ação (`templateVariables`, o
+MESMO formato da campanha) e resolvido por atendimento em
+`componentesDasVariaveis` (ExecuteAutomationActionsService): nome, primeiro
+nome ou número do contato, texto fixo, ou **campo do card** (origem `card`,
+pelo nome do `TicketCustomFields`, sem maiúscula) — com texto de reserva.
+Variável que fica vazia faz a ação falhar com o motivo na gaveta de execuções.
+A tela (`CampaignTemplateVariables` com `permitirCampoDoCard`) recusa salvar
+com variável sem configurar; o `TemplatePicker` passou a guardar os
+componentes do template. Automação sem `templateVariables` segue como antes.
+
 ## Funis de mensagem: a sequência que uma coluna dispara (2026-09-02)
 
 Tela `/funnels` ("Funis de mensagem", na Administração, **só admin**). Cadastra

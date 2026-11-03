@@ -40,7 +40,11 @@ import { normalizarValorDeVariavel, VariaveisManuais } from "./variaveisDeTempla
  */
 
 /** De onde sai o valor daquela variável. */
-export type OrigemDaVariavel = "fixo" | "contato";
+/**
+ * `card` (2026-11-03): um campo do card do Kanban (`TicketCustomFields`), pelo
+ * nome — só existe na automação, que envia para UM atendimento.
+ */
+export type OrigemDaVariavel = "fixo" | "contato" | "card";
 
 /**
  * Os campos do contato que podem virar variável.
@@ -63,9 +67,15 @@ export interface ConfigDaVariavel {
   valor?: string | null;
   /** Quando `origem` é `contato`: qual campo. */
   campo?: CampoDoContato | null;
+  /** Quando `origem` é `card`: o nome do campo do card. */
+  campoDoCard?: string | null;
   /** O que usar quando o campo do contato não serve. */
   padrao?: string | null;
 }
+
+/** A chave de comparação do nome de um campo do card. */
+export const chaveDoCampoDoCard = (nome: unknown): string =>
+  String(nome ?? "").trim().toLowerCase();
 
 /** A configuração da campanha: `{ "1": {...}, "2": {...} }`. */
 export interface MapaDeVariaveis {
@@ -130,7 +140,9 @@ const valorDoCampo = (
  */
 export const resolverVariaveisDaCampanha = (
   mapa: MapaDeVariaveis | null | undefined,
-  contato: ContatoDaCampanha
+  contato: ContatoDaCampanha,
+  /** os campos do card, por `chaveDoCampoDoCard(nome)` (só a automação manda) */
+  camposDoCard: Record<string, string> = {}
 ): VariaveisManuais | null => {
   if (!mapa || typeof mapa !== "object") return {};
 
@@ -142,6 +154,8 @@ export const resolverVariaveisDaCampanha = (
     const bruto =
       config.origem === "contato" && config.campo
         ? valorDoCampo(config.campo, contato)
+        : config.origem === "card"
+        ? String(camposDoCard[chaveDoCampoDoCard(config.campoDoCard)] ?? "")
         : String(config.valor ?? "");
 
     // O padrão entra tanto para o campo vazio quanto para o campo que não
@@ -202,6 +216,17 @@ export const conferirVariaveis = (
   for (const chave of Object.keys(mapa)) {
     const config = mapa[chave] || ({} as ConfigDaVariavel);
     const rotulo = `A variável {{${chave}}}`;
+
+    if (config.origem === "card") {
+      if (!String(config.campoDoCard ?? "").trim()) {
+        erros.push(`${rotulo} precisa do nome do campo do card.`);
+      } else if (!String(config.padrao ?? "").trim()) {
+        erros.push(
+          `${rotulo} usa um campo do card e precisa de um texto de reserva — o campo pode estar vazio.`
+        );
+      }
+      continue;
+    }
 
     if (config.origem === "contato") {
       if (!config.campo || !CAMPOS_DO_CONTATO.includes(config.campo)) {

@@ -39,17 +39,22 @@ const ORIGENS = [
   { valor: "numero", rotulo: "Número do contato" },
 ];
 
+const CAMPO_DO_CARD = { valor: "card", rotulo: "Campo do card (automação)" };
+
 const USA_NOME = ["nome", "primeiroNome"];
 
 /** O formato do banco (`{origem, campo, valor, padrao}`) vira uma opção só. */
 const opcaoDe = (config) => {
   if (!config) return "fixo";
+  if (config.origem === "card") return "card";
   return config.origem === "contato" ? config.campo || "fixo" : "fixo";
 };
 
 const paraConfig = (opcao, anterior = {}) =>
   opcao === "fixo"
     ? { origem: "fixo", valor: anterior.valor || "" }
+    : opcao === "card"
+    ? { origem: "card", campoDoCard: anterior.campoDoCard || "", padrao: anterior.padrao || "" }
     : {
         origem: "contato",
         campo: opcao,
@@ -82,6 +87,9 @@ const CampaignTemplateVariables = ({
   disabled = false,
   totalDoPublico = null,
   semNomeNoPublico = null,
+  // Automação: envia para UM atendimento, então a variável pode vir de um
+  // campo do card (Kanban › Campos personalizados).
+  permitirCampoDoCard = false,
 }) => {
   const classes = useStyles();
   const variaveis = variaveisDoTemplate(template);
@@ -122,7 +130,7 @@ const CampaignTemplateVariables = ({
                 disabled={disabled}
                 helperText={v.exemplo ? `Exemplo da Meta: ${v.exemplo}` : " "}
               >
-                {ORIGENS.map((o) => (
+                {(permitirCampoDoCard ? [...ORIGENS, CAMPO_DO_CARD] : ORIGENS).map((o) => (
                   <MenuItem key={o.valor} value={o.valor}>
                     {o.rotulo}
                   </MenuItem>
@@ -131,7 +139,41 @@ const CampaignTemplateVariables = ({
             </Grid>
 
             <Grid item xs={12} sm={7}>
-              {opcao === "fixo" ? (
+              {opcao === "card" ? (
+                <Grid container spacing={1}>
+                  <Grid item xs={6}>
+                    <TextField
+                      fullWidth
+                      variant="outlined"
+                      size="small"
+                      label="Nome do campo"
+                      placeholder="Serviço"
+                      value={config.campoDoCard || ""}
+                      onChange={(e) =>
+                        alterar(v.indice, { ...config, campoDoCard: e.target.value })
+                      }
+                      disabled={disabled}
+                      error={!String(config.campoDoCard || "").trim()}
+                      helperText="Como está no card"
+                    />
+                  </Grid>
+                  <Grid item xs={6}>
+                    <TextField
+                      fullWidth
+                      variant="outlined"
+                      size="small"
+                      label="Texto de reserva"
+                      value={config.padrao || ""}
+                      onChange={(e) =>
+                        alterar(v.indice, { ...config, padrao: e.target.value })
+                      }
+                      disabled={disabled}
+                      error={!String(config.padrao || "").trim()}
+                      helperText="Se o campo estiver vazio"
+                    />
+                  </Grid>
+                </Grid>
+              ) : opcao === "fixo" ? (
                 <TextField
                   fullWidth
                   variant="outlined"

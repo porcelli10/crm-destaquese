@@ -26,6 +26,51 @@ import CriarOsPelaAutomacaoService from "../ServiceOrderServices/CriarOsPelaAuto
 import RegistrarExecucaoService from "./RegistrarExecucaoService";
 import { AcaoExecutada } from "../../models/KanbanAutomationRun";
 import { ehTelefoneBrasileiro } from "../../helpers/numeroBrasileiro";
+import TicketCustomField from "../../models/TicketCustomField";
+import {
+  chaveDoCampoDoCard,
+  resolverVariaveisDaCampanha
+} from "../../helpers/variaveisDaCampanha";
+import { montarComponentesDoCorpo } from "../../helpers/variaveisDeTemplate";
+
+/**
+ * Resolve as variáveis `{{n}}` da ação de template para ESTE atendimento: nome
+ * e número do contato, campo do card ou texto fixo, com o texto de reserva.
+ * Mesmo formato e mesma régua da campanha (`variaveisDaCampanha`).
+ *
+ * Variável que fica vazia LANÇA: a Meta recusaria a mensagem inteira, e a
+ * gaveta de execuções precisa dizer que faltou dado.
+ */
+export const componentesDasVariaveis = async (
+  a: any,
+  ticket: any
+): Promise<any[] | null> => {
+  const mapa = a?.templateVariables;
+  if (!mapa || typeof mapa !== "object" || !Object.keys(mapa).length) return null;
+
+  const camposDoCard: Record<string, string> = {};
+  if (Object.values(mapa).some((c: any) => c?.origem === "card")) {
+    const linhas = await TicketCustomField.findAll({
+      where: { ticketId: ticket.id },
+      attributes: ["name", "value"]
+    });
+    linhas.forEach((l: any) => {
+      camposDoCard[chaveDoCampoDoCard(l.name)] = String(l.value ?? "");
+    });
+  }
+
+  const resolvidas = resolverVariaveisDaCampanha(
+    mapa,
+    { name: ticket.contact?.name, number: ticket.contact?.number },
+    camposDoCard
+  );
+  if (!resolvidas) {
+    throw new Error(
+      "Uma variável do template ficou vazia (sem dado e sem texto de reserva). Edite a automação."
+    );
+  }
+  return montarComponentesDoCorpo(resolvidas) || null;
+};
 import { reagirAEtiquetasDoAtendimento } from "../TicketServices/EtiquetaQuePausaAgenteService";
 
 const MAX_DELAY_MS = 5 * 60 * 1000; // teto de segurança para o "Aguardar"
@@ -105,7 +150,9 @@ const ExecuteAutomationActionsService = async (
               ticket,
               templateName: a.templateName,
               languageCode: a.languageCode || "pt_BR",
-              components: a.components,
+              // Variáveis {{n}} configuradas na ação (2026-11-03): sem elas,
+              // template com variável era recusado pela Meta (132000).
+              components: (await componentesDasVariaveis(a, ticket)) || a.components,
               previewBody: a.previewBody,
               autor: AUTOR_SISTEMA
             };
