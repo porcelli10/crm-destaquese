@@ -69,6 +69,7 @@ import { ClosedAllOpenTickets } from "./services/WbotServices/wbotClosedTickets"
 import RunIdleAutomationsService from "./services/KanbanAutomationServices/RunIdleAutomationsService";
 import DespausarAgenteInativoService from "./services/TicketServices/DespausarAgenteInativoService";
 import AvisarTarefasVencendoService from "./services/TaskServices/AvisarTarefasVencendoService";
+import AvisarSituacaoDaOsGestaoClickService from "./services/GestaoClickServices/AvisarSituacaoDaOsGestaoClickService";
 import { executarReguaDeTodasAsEmpresas as ExecutarReguaDeTodasAsEmpresas } from "./services/FinancialServices/ExecutarReguaDeCobrancaService";
 import { enviarAniversariosDeTodasAsEmpresas as EnviarAniversariosDeTodasAsEmpresas } from "./services/ContactServices/EnviarAniversarioService";
 import { RenovarTokensInstagramService } from "./services/InstagramServices/InstagramConnectService";
@@ -195,6 +196,15 @@ export const cobrancaMonitor = new BullQueue("CobrancaMonitor", connection);
  * os dois faria um erro num derrubar o outro.
  */
 export const tarefaMonitor = new BullQueue("TarefaMonitor", connection);
+
+/**
+ * Aviso ao cliente quando a O.S. do GestãoClick muda de situação (2026-11-03,
+ * Rei do Celular). O GestãoClick não manda webhook: a cada 5 min a rodada
+ * consulta as situações que a loja ligou em `osRegras.avisos`. Fila própria
+ * porque cada rodada fala com uma API de terceiro com limite de requisições —
+ * pendurada num job de minuto em minuto, um GestãoClick lento atrasaria o resto.
+ */
+export const gestaoClickAvisoMonitor = new BullQueue("GestaoClickAvisoMonitor", connection);
 
 /**
  * Como terminaram as ligações feitas pelo CRM (Digital Vox): o provedor não
@@ -1866,6 +1876,14 @@ async function handleVerificarLigacoes() {
   }
 }
 
+async function handleAvisarSituacaoGestaoClick() {
+  try {
+    await AvisarSituacaoDaOsGestaoClickService();
+  } catch (e: any) {
+    logger.error(`GestaoClickAvisoMonitor error: ${e?.message || e}`);
+  }
+}
+
 async function handleAvisarTarefas() {
   try {
     await AvisarTarefasVencendoService();
@@ -2064,6 +2082,7 @@ export async function startQueueProcess() {
   agenteInativoMonitor.process("Despausar", handleDespausarAgenteInativo);
 
   tarefaMonitor.process("Avisar", handleAvisarTarefas);
+  gestaoClickAvisoMonitor.process("Avisar", handleAvisarSituacaoGestaoClick);
   voipMonitor.process("Verificar", handleVerificarLigacoes);
 
   /*
@@ -2256,6 +2275,16 @@ export async function startQueueProcess() {
     {},
     {
       repeat: { cron: "* * * * *", key: "avisar-tarefas" },
+      removeOnComplete: true
+    }
+  );
+
+  // De 5 em 5 min, no minuto 2 (fora da virada em que os outros crons se juntam).
+  gestaoClickAvisoMonitor.add(
+    "Avisar",
+    {},
+    {
+      repeat: { cron: "2-59/5 * * * *", key: "avisar-situacao-gestaoclick" },
       removeOnComplete: true
     }
   );

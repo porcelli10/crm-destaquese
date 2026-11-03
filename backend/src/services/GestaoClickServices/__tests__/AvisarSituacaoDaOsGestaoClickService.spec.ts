@@ -1,0 +1,166 @@
+jest.mock("../gestaoClickClient", () => ({ chamarGestaoClick: jest.fn() }));
+jest.mock("../../../helpers/FindContactByNumber", () => jest.fn());
+jest.mock("../../../libs/cache", () => ({ get: jest.fn(), set: jest.fn() }));
+jest.mock("../../../models/GestaoClickIntegration", () => ({
+  __esModule: true,
+  default: { findAll: jest.fn(), update: jest.fn() }
+}));
+jest.mock("../../../models/Contact", () => ({ __esModule: true, default: { findOne: jest.fn() } }));
+jest.mock("../../FinancialServices/EnviarCobrancaService", () => ({ resolverConexao: jest.fn() }));
+jest.mock("../../MessageServices/UltimaEntradaDoTicketService", () => ({ ultimaEntradaDoTicket: jest.fn() }));
+jest.mock("../../TicketServices/FindOrCreateTicketService", () => jest.fn());
+jest.mock("../../TicketServices/ShowTicketService", () => jest.fn());
+jest.mock("../../WbotServices/SendWhatsAppMessage", () => jest.fn());
+jest.mock("../../TemplateServices/EnviarTemplatePeloCanal", () => ({
+  __esModule: true,
+  default: jest.fn(),
+  CANAIS_COM_TEMPLATE: ["official", "iasolution"]
+}));
+
+import { chamarGestaoClick } from "../gestaoClickClient";
+import { get as lerCache, set as gravarCache } from "../../../libs/cache";
+import GestaoClickIntegration from "../../../models/GestaoClickIntegration";
+import Contact from "../../../models/Contact";
+import { resolverConexao } from "../../FinancialServices/EnviarCobrancaService";
+import { ultimaEntradaDoTicket } from "../../MessageServices/UltimaEntradaDoTicketService";
+import FindOrCreateTicketService from "../../TicketServices/FindOrCreateTicketService";
+import ShowTicketService from "../../TicketServices/ShowTicketService";
+import SendWhatsAppMessage from "../../WbotServices/SendWhatsAppMessage";
+import EnviarTemplatePeloCanal from "../../TemplateServices/EnviarTemplatePeloCanal";
+import AvisarSituacaoDaOsGestaoClickService from "../AvisarSituacaoDaOsGestaoClickService";
+
+const chamar = chamarGestaoClick as jest.Mock;
+const ler = lerCache as jest.Mock;
+const gravar = gravarCache as jest.Mock;
+const integ = GestaoClickIntegration as any;
+const contato = Contact as any;
+const enviar = SendWhatsAppMessage as unknown as jest.Mock;
+const template = EnviarTemplatePeloCanal as unknown as jest.Mock;
+const ultima = ultimaEntradaDoTicket as jest.Mock;
+
+const PRONTO = "4178585";
+const agoraBrt = () => {
+  const d = new Date(Date.now() - 3 * 3600e3 - 5 * 60e3); // 5 min atrás, em BRT
+  return d.toISOString().slice(0, 19).replace("T", " ");
+};
+const os = (id: string, modificado = agoraBrt()) => ({
+  id,
+  codigo: `19${id}`,
+  cliente_id: "63370980",
+  nome_cliente: "KAUÃ SODRÉ",
+  situacao_id: PRONTO,
+  nome_situacao: "Aparelho Pronto",
+  modificado_em: modificado,
+  hash: "abc",
+  equipamentos: [{ equipamento: { marca: "Samsung", modelo: "A03" } }]
+});
+
+const integracao = (avisos: any[]) => ({ companyId: 87, osRegras: { avisos } });
+const AVISO = { situacaoId: PRONTO, mensagem: "Olá, {{cliente}}! Seu {{equipamento}} está pronto." };
+
+let cache: Record<string, string>;
+
+beforeEach(() => {
+  jest.resetAllMocks();
+  cache = {};
+  ler.mockImplementation(async (k: string) => cache[k] ?? null);
+  gravar.mockImplementation(async (k: string, v: string) => {
+    cache[k] = v;
+  });
+  integ.update.mockResolvedValue(undefined);
+  contato.findOne.mockResolvedValue({ id: 5, update: jest.fn() });
+  (resolverConexao as jest.Mock).mockResolvedValue({ id: 3 });
+  (FindOrCreateTicketService as unknown as jest.Mock).mockResolvedValue({ id: 9 });
+  (ShowTicketService as unknown as jest.Mock).mockResolvedValue({ id: 9, whatsapp: { channel: "official" } });
+  ultima.mockResolvedValue(new Date());
+});
+
+describe("AvisarSituacaoDaOsGestaoClickService", () => {
+  it("empresa sem aviso ligado nem consulta o GestãoClick", async () => {
+    integ.findAll.mockResolvedValue([{ companyId: 87, osRegras: { precos: true } }]);
+    await AvisarSituacaoDaOsGestaoClickService();
+    expect(chamar).not.toHaveBeenCalled();
+  });
+
+  it("1ª rodada SEMEIA: marca tudo que já está na situação e não manda nada", async () => {
+    integ.findAll.mockResolvedValue([integracao([AVISO])]);
+    chamar.mockResolvedValue({ data: [os("1"), os("2")], meta: {} });
+
+    await AvisarSituacaoDaOsGestaoClickService();
+
+    expect(enviar).not.toHaveBeenCalled();
+    expect(cache[`gestaoclick:aviso-semeado:87:${PRONTO}`]).toBeTruthy();
+    expect(cache[`gestaoclick:aviso:87:${PRONTO}:1`]).toBe("semeada");
+  });
+
+  it("depois de semeada, a O.S. que ENTROU na situação avisa uma vez só", async () => {
+    integ.findAll.mockResolvedValue([integracao([AVISO])]);
+    cache[`gestaoclick:aviso-semeado:87:${PRONTO}`] = "1";
+    cache[`gestaoclick:aviso:87:${PRONTO}:1`] = "semeada";
+    chamar.mockResolvedValue({ data: [os("1"), os("2")], meta: {} });
+
+    await AvisarSituacaoDaOsGestaoClickService();
+    await AvisarSituacaoDaOsGestaoClickService();
+
+    expect(enviar).toHaveBeenCalledTimes(1);
+    expect(enviar.mock.calls[0][0].body).toBe("Olá, Kauã! Seu Samsung A03 está pronto.");
+    expect(enviar.mock.calls[0][0].autor).toEqual({ origin: "system" });
+  });
+
+  it("O.S. que não foi mexida há pouco não avisa (cinto contra a rajada)", async () => {
+    integ.findAll.mockResolvedValue([integracao([AVISO])]);
+    cache[`gestaoclick:aviso-semeado:87:${PRONTO}`] = "1";
+    chamar.mockResolvedValue({ data: [os("3", "2026-09-01 10:00:00")], meta: {} });
+
+    await AvisarSituacaoDaOsGestaoClickService();
+
+    expect(enviar).not.toHaveBeenCalled();
+    expect(cache[`gestaoclick:aviso:87:${PRONTO}:3`]).toBe("vista");
+  });
+
+  it("janela fechada usa o template; sem template não manda texto", async () => {
+    cache[`gestaoclick:aviso-semeado:87:${PRONTO}`] = "1";
+    ultima.mockResolvedValue(new Date(Date.now() - 48 * 3600e3));
+    chamar.mockResolvedValue({ data: [os("4")], meta: {} });
+
+    integ.findAll.mockResolvedValue([integracao([AVISO])]);
+    await AvisarSituacaoDaOsGestaoClickService();
+    expect(enviar).not.toHaveBeenCalled();
+    expect(template).not.toHaveBeenCalled();
+
+    delete cache[`gestaoclick:aviso:87:${PRONTO}:4`];
+    integ.findAll.mockResolvedValue([
+      integracao([{ ...AVISO, template: { nome: "aparelho_pronto", variaveis: ["cliente", "numero"] } }])
+    ]);
+    await AvisarSituacaoDaOsGestaoClickService();
+    expect(template).toHaveBeenCalledTimes(1);
+    expect(template.mock.calls[0][0].templateName).toBe("aparelho_pronto");
+    expect(template.mock.calls[0][0].components[0].parameters.map((p: any) => p.text)).toEqual(["Kauã", "194"]);
+  });
+
+  it("sem contato no CRM não cria nada e não manda", async () => {
+    integ.findAll.mockResolvedValue([integracao([AVISO])]);
+    cache[`gestaoclick:aviso-semeado:87:${PRONTO}`] = "1";
+    contato.findOne.mockResolvedValue(null);
+    chamar
+      .mockResolvedValueOnce({ data: [os("5")], meta: {} })
+      .mockResolvedValueOnce({ data: { celular: "" } });
+
+    await AvisarSituacaoDaOsGestaoClickService();
+
+    expect(FindOrCreateTicketService).not.toHaveBeenCalled();
+    expect(enviar).not.toHaveBeenCalled();
+  });
+
+  it("falha no envio não derruba a rodada nem é repetida", async () => {
+    integ.findAll.mockResolvedValue([integracao([AVISO])]);
+    cache[`gestaoclick:aviso-semeado:87:${PRONTO}`] = "1";
+    chamar.mockResolvedValue({ data: [os("6"), os("7")], meta: {} });
+    enviar.mockRejectedValueOnce(new Error("meta recusou")).mockResolvedValue(undefined);
+
+    await AvisarSituacaoDaOsGestaoClickService();
+    await AvisarSituacaoDaOsGestaoClickService();
+
+    expect(enviar).toHaveBeenCalledTimes(2);
+  });
+});

@@ -129,6 +129,8 @@ export interface RegrasDaOs {
   produtoDeliveryId?: string;
   anexarImagens?: boolean;
   precos?: boolean;
+  /** avisar o cliente quando a O.S. entra numa situação (ver `avisoDeSituacaoGestaoClick`) */
+  avisos?: import("./avisoDeSituacaoGestaoClick").AvisoDeSituacao[];
 }
 
 export const ehTipoDaOs = (v: unknown): v is TipoDaOs =>
