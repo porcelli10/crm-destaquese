@@ -51,7 +51,9 @@ export const index = async (req: Request, res: Response): Promise<Response> => {
   const { contacts, count, hasMore } = await ListContactsService({
     searchParam,
     pageNumber,
-    companyId
+    companyId,
+    // "Entraram nos últimos N dias"; ausente = todos.
+    dias: (req.query as any).dias
   });
 
   return res.json({ contacts, count, hasMore });

@@ -15,6 +15,7 @@ import Avatar from "@material-ui/core/Avatar";
 import WhatsAppIcon from "@material-ui/icons/WhatsApp";
 import SearchIcon from "@material-ui/icons/Search";
 import TextField from "@material-ui/core/TextField";
+import MenuItem from "@material-ui/core/MenuItem";
 import InputAdornment from "@material-ui/core/InputAdornment";
 
 import IconButton from "@material-ui/core/IconButton";
@@ -114,6 +115,9 @@ const Contacts = () => {
   const [loading, setLoading] = useState(false);
   const [pageNumber, setPageNumber] = useState(1);
   const [searchParam, setSearchParam] = useState("");
+  // "Entraram nos últimos N dias" ("" = todos).
+  const [dias, setDias] = useState("");
+  const [total, setTotal] = useState(null);
   const [contacts, dispatch] = useReducer(reducer, []);
   const [selectedContactId, setSelectedContactId] = useState(null);
   const [contactModalOpen, setContactModalOpen] = useState(false);
@@ -132,7 +136,7 @@ const Contacts = () => {
   useEffect(() => {
     dispatch({ type: "RESET" });
     setPageNumber(1);
-  }, [searchParam]);
+  }, [searchParam, dias]);
 
   useEffect(() => {
     setLoading(true);
@@ -140,10 +144,11 @@ const Contacts = () => {
       const fetchContacts = async () => {
         try {
           const { data } = await api.get("/contacts/", {
-            params: { searchParam, pageNumber },
+            params: { searchParam, pageNumber, ...(dias ? { dias } : {}) },
           });
           dispatch({ type: "LOAD_CONTACTS", payload: data.contacts });
           setHasMore(data.hasMore);
+          setTotal(data.count);
           setLoading(false);
         } catch (err) {
           toastError(err);
@@ -152,7 +157,7 @@ const Contacts = () => {
       fetchContacts();
     }, 500);
     return () => clearTimeout(delayDebounceFn);
-  }, [searchParam, pageNumber]);
+  }, [searchParam, pageNumber, dias]);
 
   useEffect(() => {
     const companyId = localStorage.getItem("companyId");
@@ -323,6 +328,21 @@ const Contacts = () => {
               ),
             }}
           />
+          <TextField
+            select
+            variant="outlined"
+            size="small"
+            label="Entraram"
+            value={dias}
+            onChange={(e) => setDias(e.target.value)}
+            style={{ minWidth: 170 }}
+            helperText={dias && total !== null ? `${total.toLocaleString("pt-BR")} contatos` : undefined}
+          >
+            <MenuItem value="">Todos</MenuItem>
+            <MenuItem value="7">Nos últimos 7 dias</MenuItem>
+            <MenuItem value="30">Nos últimos 30 dias</MenuItem>
+            <MenuItem value="90">Nos últimos 90 dias</MenuItem>
+          </TextField>
           {/* Uma ação primária só. As demais recuam para `outlined` com ícone —
               antes as seis eram roxas sólidas e nenhuma se destacava. */}
           <Button
