@@ -2679,6 +2679,54 @@ NULL): outubro/2026 da Empresa 1 = 8 entradas em "Fechado" no funil Aquisição
 (2 de teste com R$ 1, 2 sem valor, 4 clientes reais somando R$ 7.261,66), com
 6 deles já fora da coluna. 14 testes em `__tests__/FechamentosDoMesService.spec.ts`.
 
+### Mais de uma venda no mesmo card, e a O.S. concluída como venda (2026-11-03)
+
+Pedido do Fabio: *"um cliente veio duas vezes; lancei o valor da primeira e,
+ao lançar a segunda, o campo estava com o valor da primeira"*. O atendimento é
+um por contato por conexão e só reabre, então o cliente que volta cai no MESMO
+card, e lançar a segunda venda apagava a primeira.
+
+**Nova venda.** Num card com valor, os três lugares que lançam valor (botão da
+conversa, "+ Valor" do Kanban, detalhes do card) perguntam, em
+`components/ModoDoValor`: **Nova venda** (o padrão, com o campo VAZIO) ou
+**Corrigir o valor já lançado** (preenche com o total). `novaVenda: true` no
+`PUT /kanban/tickets/:id/value` soma ao total e grava a linha do histórico
+com `TicketValueHistories.isAdditionalSale` (valor desta venda =
+`value - previousValue`, data = `valueDate`), numa transação com o total.
+
+- `fechadasCte` (Metas e Vendedores): cada venda nova é uma linha própria, na
+  data e no nome de quem lançou; a primeira fica com o total menos as novas.
+  Continua valendo só com o card na coluna de fechamento.
+- `FechamentosDoMesService`: `vendasNovasDoMesSql` acrescenta as vendas novas
+  no mês da data delas (`novaVenda: true`), para card que já passou por coluna
+  de fechamento; o fechamento original desconta as novas.
+- Relatórios (`vendas.ts`): a venda nova soma na CONTAGEM; o valor já estava no
+  total. Esta tela corta pela abertura do atendimento, então a venda nova cai no
+  período da abertura, não no da venda.
+- Num card sem valor, `novaVenda` é o lançamento comum (inclusive move o card).
+
+**O.S. concluída.** `LancarVendaDaOsService`, chamado pelo
+`UpdateServiceOrderService` quando o status vira `concluido`: o total da O.S.
+vai para o card (o da O.S.; sem ele, o atendimento mais recente do contato) e
+o card vai para a coluna de fechamento.
+
+| o card | o que acontece |
+|---|---|
+| sem valor | o total vira o valor, card fecha |
+| com valor FORA da coluna de fechamento | era orçamento: o total SUBSTITUI, card fecha (`forcarFechamento`) |
+| com valor NA coluna de fechamento | já é venda: a O.S. entra como venda nova |
+
+- **Uma venda por O.S.**: `TicketValueHistories.serviceOrderId` com índice
+  único parcial (migration `20261103150000`). Concluir, reabrir e concluir de
+  novo não lança outra. A linha é gravada na mesma transação do valor.
+- Total zero ou O.S. sem atendimento não lança (fica `[os-venda]` no log).
+- Reabrir a O.S. NÃO desfaz a venda; corrigir o total depois de concluída não
+  atualiza o card. O.S. concluídas antes do deploy não foram lançadas.
+- Nunca lança: roda depois de o status já ter mudado.
+
+21 testes: `SetKanbanValueService.spec.ts` (4 novos),
+`LancarVendaDaOsService.spec.ts` (9) e `FechamentosDoMesService.spec.ts`.
+
 ## Dashboard — o que mudou em 2026-07-30
 
 Os dois cartões de tempo (**T.M. de Conversa** e **T.M. de Espera**) foram
