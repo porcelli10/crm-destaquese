@@ -58,6 +58,18 @@ interface Request {
    * apagava a primeira. Num card sem valor é o primeiro lançamento comum.
    */
   novaVenda?: boolean;
+  /**
+   * A O.S. concluída que lançou este valor (2026-11-03). Vai na linha do
+   * histórico, cujo índice único impede a mesma O.S. de virar duas vendas.
+   */
+  serviceOrderId?: number | null;
+  /**
+   * Leva o card para a coluna de fechamento mesmo quando ele já tinha valor.
+   * Corrigir um valor nunca move o card; a O.S. concluída é a exceção: o valor
+   * que estava fora da coluna de fechamento era orçamento, e a O.S. concluída
+   * é a venda.
+   */
+  forcarFechamento?: boolean;
 }
 
 interface Response {
@@ -86,7 +98,9 @@ const SetKanbanValueService = async ({
   moverParaFechamento = true,
   valueDate = null,
   valueKind,
-  novaVenda = false
+  novaVenda = false,
+  serviceOrderId = null,
+  forcarFechamento = false
 }: Request): Promise<Response> => {
   const ticket = await Ticket.findOne({ where: { id: ticketId, companyId } });
   if (!ticket) {
@@ -114,47 +128,37 @@ const SetKanbanValueService = async ({
     ...(valueKind !== undefined ? { valueKind } : {})
   };
 
+  const linha = {
+    ticketId: ticket.id,
+    companyId,
+    userId: actionUserId,
+    value: novo,
+    previousValue: anterior,
+    valueDate: quando,
+    // O tipo que VALE depois deste lançamento — o enviado, ou o que o card
+    // já tinha quando a tela não mandou nenhum.
+    valueKind: valueKind !== undefined ? valueKind : ticket.valueKind ?? null,
+    isAdditionalSale: somando,
+    serviceOrderId
+  };
+
   // Histórico: uma linha por lançamento, best-effort — não desfaz o valor.
-  // A venda nova é a exceção: sem a linha ela não existe em relatório
-  // nenhum, então total e linha são gravados juntos, numa transação.
-  if (somando) {
+  // Duas exceções gravam total e linha juntos, numa transação: a venda nova
+  // (sem a linha ela não existe em relatório nenhum) e o valor da O.S. (a
+  // linha é a trava que impede a mesma O.S. de virar duas vendas).
+  if (somando || serviceOrderId) {
     await sequelize.transaction(async transaction => {
       await ticket.update(campos, { transaction });
-      await TicketValueHistory.create(
-        {
-          ticketId: ticket.id,
-          companyId,
-          userId: actionUserId,
-          value: novo,
-          previousValue: anterior,
-          valueDate: quando,
-          valueKind: valueKind !== undefined ? valueKind : ticket.valueKind ?? null,
-          isAdditionalSale: true
-        },
-        { transaction }
-      );
+      await TicketValueHistory.create(linha, { transaction });
     });
   } else {
     await ticket.update(campos);
-  }
-
-  if (somando) {
-    // já gravado acima
-  } else if (novo !== anterior || valueDate) {
-    try {
-      await TicketValueHistory.create({
-        ticketId: ticket.id,
-        companyId,
-        userId: actionUserId,
-        value: novo,
-        previousValue: anterior,
-        valueDate: quando,
-        // O tipo que VALE depois deste lançamento — o enviado, ou o que o
-        // card já tinha quando a tela não mandou nenhum.
-        valueKind: valueKind !== undefined ? valueKind : ticket.valueKind ?? null
-      });
-    } catch (err) {
-      logger.error(`[kanban] falha ao gravar histórico de valor do card ${ticket.id}: ${err}`);
+    if (novo !== anterior || valueDate) {
+      try {
+        await TicketValueHistory.create(linha);
+      } catch (err) {
+        logger.error(`[kanban] falha ao gravar histórico de valor do card ${ticket.id}: ${err}`);
+      }
     }
   }
 
@@ -164,7 +168,7 @@ const SetKanbanValueService = async ({
   // e a segunda chamada não faz nada de diferente.
   await RegistrarComissaoDaVendaService({ ticketId: ticket.id, companyId, actionUserId });
 
-  if (novo <= 0 || anterior > 0 || moverParaFechamento === false) {
+  if (novo <= 0 || (anterior > 0 && !forcarFechamento) || moverParaFechamento === false) {
     return { ticket, movedToColumn: null };
   }
 

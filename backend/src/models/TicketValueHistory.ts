@@ -61,6 +61,10 @@ class TicketValueHistory extends Model<TicketValueHistory> {
   @Column
   isAdditionalSale: boolean;
 
+  /** A O.S. concluída que lançou este valor (uma venda por O.S.). */
+  @Column
+  serviceOrderId: number | null;
+
   @CreatedAt
   createdAt: Date;
 

@@ -321,3 +321,38 @@ describe("SetKanbanValueService — nova venda no mesmo card", () => {
     );
   });
 });
+
+describe("SetKanbanValueService — valor vindo da O.S. concluída", () => {
+  beforeEach(() => {
+    jest.resetAllMocks();
+    mock(sequelize.transaction).mockImplementation(async (fn: any) => fn("trx"));
+    mock(TicketValueHistory.create).mockResolvedValue({});
+    mock(Pipeline.findOne).mockResolvedValue({ id: 5, closedTagId: CLOSED_TAG.id });
+    mock(Tag.findOne).mockResolvedValue(CLOSED_TAG);
+    mock(Tag.findAll).mockResolvedValue([{ id: 5 }, { id: CLOSED_TAG.id }]);
+    mock(TicketTag.findOne).mockResolvedValue(null);
+    mock(TicketTag.count).mockResolvedValue(0);
+    mock(TicketTag.create).mockResolvedValue({});
+    mock(cardNaColunaDeFechamento).mockResolvedValue(false);
+  });
+
+  it("substitui o orçamento, grava a O.S. na linha (a trava) e FECHA o card", async () => {
+    const ticket = fakeTicket(400);
+    mock(Ticket.findOne).mockResolvedValue(ticket);
+
+    const res = await SetKanbanValueService({
+      ticketId: 123,
+      companyId: COMPANY,
+      value: 450,
+      forcarFechamento: true,
+      serviceOrderId: 55,
+      valueDate: new Date().toISOString()
+    });
+
+    expect(TicketValueHistory.create).toHaveBeenCalledWith(
+      expect.objectContaining({ serviceOrderId: 55, value: 450, previousValue: 400, isAdditionalSale: false }),
+      { transaction: "trx" }
+    );
+    expect(res.movedToColumn).toEqual({ id: 7, name: "Fechado" });
+  });
+});

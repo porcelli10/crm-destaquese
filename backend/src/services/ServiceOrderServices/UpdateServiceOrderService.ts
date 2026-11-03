@@ -7,6 +7,7 @@ import NotifyServiceOrderStatusService from "./NotifyServiceOrderStatusService";
 import ContatoDaOsPeloTelefoneService from "./ContatoDaOsPeloTelefoneService";
 import ConsumeServiceOrderStockService from "../StockServices/ConsumeServiceOrderStockService";
 import CreateReceivableFromServiceOrderService from "../FinancialServices/CreateReceivableFromServiceOrderService";
+import LancarVendaDaOsService from "./LancarVendaDaOsService";
 import {
   ServiceOrderItemData,
   WRITABLE_FIELDS,
@@ -168,6 +169,15 @@ const UpdateServiceOrderService = async ({
 
     // Conta a receber. Idem: best-effort.
     await CreateReceivableFromServiceOrderService({
+      serviceOrder: updated,
+      companyId,
+      status: payload.status,
+      userId
+    });
+
+    // O.S. concluída vira venda no card do lead (valor + coluna de
+    // fechamento). Idem: nunca lança.
+    await LancarVendaDaOsService({
       serviceOrder: updated,
       companyId,
       status: payload.status,
