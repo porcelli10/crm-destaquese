@@ -4,6 +4,7 @@ jest.mock("../../SettingServices/ListSettingsServiceOne", () => ({}));
 import {
   agruparFechamentos,
   fechamentosSql,
+  vendasNovasDoMesSql,
   linhaParaFechamento,
   mesSeguinte,
   MES_VALIDO,
@@ -39,7 +40,7 @@ describe("fechamentos do mês — SQL", () => {
   });
 
   it("usa a régua compartilhada de coluna de fechamento", () => {
-    expect(fechamentosSql).toContain(`WITH fechamento AS (`);
+    expect(fechamentosSql).toMatch(/WITH\s+fechamento AS \(/);
     expect(fechamentosSql).toContain(`tg."kanban" = 1`);
   });
 
@@ -48,9 +49,20 @@ describe("fechamentos do mês — SQL", () => {
     expect(fechamentosSql).toContain(`p."fechouEm" >= :inicio AND p."fechouEm" < :fim`);
   });
 
-  it("valor fixado no evento vence o do card; sem ele, o card", () => {
-    expect(fechamentosSql).toContain(`coalesce(d."valorFixado", t."value", 0) AS "value"`);
+  it("valor fixado no evento vence o do card; sem ele, o card menos as vendas novas", () => {
+    expect(fechamentosSql).toContain(`coalesce(d."valorFixado",`);
+    expect(fechamentosSql).toContain(`GREATEST(coalesce(t."value", 0) - coalesce(`);
+    expect(fechamentosSql).toContain(`h."isAdditionalSale"`);
     expect(fechamentosSql).toContain(`CAST(e."payload"->>'value' AS numeric)`);
+  });
+
+  it("venda nova entra no mês da DATA dela, com o valor só dela", () => {
+    expect(vendasNovasDoMesSql).toContain(`h."valueDate" >= :inicio AND h."valueDate" < :fim`);
+    expect(vendasNovasDoMesSql).toContain(`GREATEST(h."value" - coalesce(h."previousValue", 0), 0) AS "value"`);
+    expect(vendasNovasDoMesSql).toContain(`true AS "novaVenda"`);
+    // o card tem de ter fechado alguma vez
+    expect(vendasNovasDoMesSql).toContain(`JOIN primeira pr ON pr."ticketId" = h."ticketId"`);
+    expect(vendasNovasDoMesSql).toContain(`h."companyId" = :companyId`);
   });
 
   it("`at` não é alias: é palavra reservada do Postgres", () => {
@@ -83,6 +95,7 @@ const fechamento = (extra: Partial<FechamentoDoMes>): FechamentoDoMes => ({
   dia: "2026-10-02",
   value: 1000,
   valorFixado: false,
+  novaVenda: false,
   valueKind: "monthly",
   saleChannel: null,
   vendedor: null,

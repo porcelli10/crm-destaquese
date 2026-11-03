@@ -5,6 +5,12 @@ jest.mock("../../ServiceOrderServices/CriarOsAoAgendarService", () => ({
   __esModule: true,
   default: jest.fn().mockResolvedValue(null)
 }));
+// A venda nova grava total e histórico numa transação; aqui a transação só
+// roda o callback.
+jest.mock("../../../database", () => ({
+  __esModule: true,
+  default: { transaction: jest.fn(async (fn: any) => fn("trx")) }
+}));
 jest.mock("../../../models/Ticket", () => ({
   __esModule: true,
   default: { findOne: jest.fn() }
@@ -73,6 +79,8 @@ import Tag from "../../../models/Tag";
 import Setting from "../../../models/Setting";
 import Pipeline from "../../../models/Pipeline";
 import TicketTag from "../../../models/TicketTag";
+import TicketValueHistory from "../../../models/TicketValueHistory";
+import sequelize from "../../../database";
 import { cardNaColunaDeFechamento } from "../../../helpers/colunaDoCard";
 import RunEnterAutomationsService from "../../KanbanAutomationServices/RunEnterAutomationsService";
 
@@ -233,5 +241,83 @@ describe("SetKanbanValueService — fechamento automático por valor", () => {
     expect(res.movedToColumn).toBeNull();
     expect(TicketTag.create).not.toHaveBeenCalled();
     expect(TicketTag.destroy).not.toHaveBeenCalled();
+  });
+});
+
+describe("SetKanbanValueService — nova venda no mesmo card", () => {
+  beforeEach(() => {
+    jest.resetAllMocks();
+    mock(sequelize.transaction).mockImplementation(async (fn: any) => fn("trx"));
+    mock(TicketValueHistory.create).mockResolvedValue({});
+  });
+
+  it("soma ao total e grava a venda nova com a data dela", async () => {
+    const ticket = fakeTicket(290);
+    ticket.valueAt = new Date("2026-10-10T15:00:00Z");
+    mock(Ticket.findOne).mockResolvedValue(ticket);
+
+    const res = await SetKanbanValueService({
+      ticketId: 123,
+      companyId: COMPANY,
+      value: 188,
+      novaVenda: true,
+      valueDate: "2026-11-02",
+      actionUserId: 4
+    });
+
+    // o card guarda o total; a data do card continua a da primeira venda
+    expect(ticket.update).toHaveBeenCalledWith(
+      { value: 478, valueAt: new Date("2026-10-10T15:00:00Z") },
+      { transaction: "trx" }
+    );
+    expect(TicketValueHistory.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        ticketId: 123,
+        value: 478,
+        previousValue: 290,
+        isAdditionalSale: true,
+        userId: 4,
+        valueDate: new Date("2026-11-02T12:00:00-03:00")
+      }),
+      { transaction: "trx" }
+    );
+    // nunca move o card
+    expect(res.movedToColumn).toBeNull();
+    expect(TicketTag.create).not.toHaveBeenCalled();
+  });
+
+  it("valor zerado como venda nova é recusado e nada é gravado", async () => {
+    const ticket = fakeTicket(290);
+    mock(Ticket.findOne).mockResolvedValue(ticket);
+
+    const erro = await SetKanbanValueService({
+      ticketId: 123,
+      companyId: COMPANY,
+      value: 0,
+      novaVenda: true
+    }).catch(e => e);
+
+    expect(erro).toBeDefined();
+    expect(erro.statusCode).toBe(400);
+    expect(ticket.update).not.toHaveBeenCalled();
+    expect(TicketValueHistory.create).not.toHaveBeenCalled();
+  });
+
+  it("num card sem valor, a venda nova é o primeiro lançamento comum", async () => {
+    const ticket = fakeTicket(0);
+    mock(Ticket.findOne).mockResolvedValue(ticket);
+
+    await SetKanbanValueService({
+      ticketId: 123,
+      companyId: COMPANY,
+      value: 300,
+      novaVenda: true,
+      moverParaFechamento: false
+    });
+
+    expect(ticket.update).toHaveBeenCalledWith({ value: 300, valueAt: expect.any(Date) });
+    expect(TicketValueHistory.create).toHaveBeenCalledWith(
+      expect.not.objectContaining({ isAdditionalSale: true })
+    );
   });
 });

@@ -88,6 +88,7 @@ import { previaDaLocalizacao } from "../../helpers/localizacaoDaMensagem";
 import toastError from "../../errors/toastError";
 import ContentLoading from "../../components/ContentLoading";
 import { valorEmReais } from "../../helpers/valorEmReais";
+import ModoDoValor, { MODO_NOVA, MODO_CORRIGIR } from "../../components/ModoDoValor";
 
 // Campos configuráveis do card do Kanban (config salva na empresa via Settings)
 const CARD_FIELDS = [
@@ -796,6 +797,8 @@ const Kanban = () => {
   // Mensalidade × pagamento único — só onde a empresa ligou (Opções).
   const tipoDoValorLigado = useTipoDoValor();
   const [valueTipo, setValueTipo] = useState("");
+  const [valueModo, setValueModo] = useState(MODO_NOVA);
+  const [valueTotal, setValueTotal] = useState(0);
 
   // meta por coluna (total R$ e contagem) para o header
   const laneMetaRef = useRef({});
@@ -836,6 +839,7 @@ const Kanban = () => {
       const { data } = await api.put(`/kanban/tickets/${valueTicket.id}/value`, {
         value: valorEmReais(valueInput),
         moverParaFechamento: valueMoverFechamento,
+        novaVenda: valueTinhaValor && valueModo === MODO_NOVA,
         ...(tipoDoValorLigado ? { valueKind: valueTipo || null } : {}),
       });
       setValueOpen(false);
@@ -1750,9 +1754,12 @@ const Kanban = () => {
               onClick={(e) => {
                 e.stopPropagation();
                 setValueTicket({ id: ticket.id, name: ticket.contact.name });
-                setValueInput(
-                  Number(ticket.value) > 0 ? String(ticket.value) : ""
-                );
+                // Campo VAZIO e "nova venda" quando o card já tem valor: o
+                // cliente que volta cai no mesmo card, e o campo preenchido
+                // fazia a segunda venda apagar a primeira.
+                setValueInput("");
+                setValueModo(MODO_NOVA);
+                setValueTotal(Number(ticket.value) || 0);
                 setValueTinhaValor(Number(ticket.value) > 0);
                 setValueMoverFechamento(false);
                 setValueTipo(ticket.valueKind || "");
@@ -3196,8 +3203,18 @@ const Kanban = () => {
       <Dialog open={valueOpen} onClose={() => setValueOpen(false)} maxWidth="xs" fullWidth>
         <DialogTitle>Valor do negócio{valueTicket.name ? ` · ${valueTicket.name}` : ""}</DialogTitle>
         <DialogContent>
+          {valueTinhaValor && (
+            <ModoDoValor
+              modo={valueModo}
+              total={valueTotal}
+              onChange={(m) => {
+                setValueModo(m);
+                setValueInput(m === MODO_CORRIGIR ? String(valueTotal) : "");
+              }}
+            />
+          )}
           <TextField
-            label="Valor (R$)"
+            label={valueTinhaValor && valueModo === MODO_NOVA ? "Valor desta venda (R$)" : "Valor (R$)"}
             type="number"
             value={valueInput}
             onChange={(e) => setValueInput(e.target.value)}

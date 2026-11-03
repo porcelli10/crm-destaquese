@@ -60,7 +60,12 @@ export const vendasCte = (origem: string, companyId: number): string => {
              coalesce(f."value", 0) AS "value",
              f."commissionAmount",
              f."commissionUserId",
-             (fc."ticketId" IS NOT NULL) AS "naColunaDeFechamento"
+             (fc."ticketId" IS NOT NULL) AS "naColunaDeFechamento",
+             -- Vendas NOVAS somadas ao card (o cliente voltou, 2026-11-03):
+             -- o valor já está no total; aqui entram na CONTAGEM.
+             (SELECT count(*) FROM "TicketValueHistories" h
+               WHERE h."ticketId" = f."id" AND h."companyId" = ${companyId}
+                 AND h."isAdditionalSale" AND h."value" > h."previousValue") AS "vendasAdicionais"
         FROM ${origem} f
         LEFT JOIN "Pipelines" p
           ON p."id" = coalesce(
@@ -90,7 +95,7 @@ export const vendasCte = (origem: string, companyId: number): string => {
  * atendimentos virar `null` e não uma divisão por zero.
  */
 export const vendasSelect = (): string => `
-      (SELECT count(*) FROM vendas
+      (SELECT coalesce(sum(1 + "vendasAdicionais"), 0) FROM vendas
         WHERE "naColunaDeFechamento" AND "value" > 0) AS "salesCount",
       (SELECT coalesce(sum("value"), 0) FROM vendas
         WHERE "naColunaDeFechamento" AND "value" > 0) AS "salesValue",

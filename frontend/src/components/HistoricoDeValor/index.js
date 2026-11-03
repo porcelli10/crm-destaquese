@@ -19,7 +19,7 @@ const hora = (iso) =>
     timeStyle: "short",
   });
 
-const HistoricoDeValor = ({ ticketId }) => {
+const HistoricoDeValor = ({ ticketId, versao = 0 }) => {
   const [linhas, setLinhas] = useState(null);
 
   useEffect(() => {
@@ -32,7 +32,7 @@ const HistoricoDeValor = ({ ticketId }) => {
     return () => {
       vivo = false;
     };
-  }, [ticketId]);
+  }, [ticketId, versao]);
 
   if (linhas === null) return null;
   if (!linhas.length) {
@@ -47,11 +47,18 @@ const HistoricoDeValor = ({ ticketId }) => {
     <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
       {linhas.map((l) => (
         <div key={l.id}>
+          {/* Venda nova (o cliente voltou): o que conta é o valor DELA; o
+              total do card vai na linha de baixo. */}
           <Typography variant="body2" style={{ fontWeight: 600 }}>
-            {reais(l.value)} · venda em {dia(l.valueDate)}
+            {l.isAdditionalSale
+              ? `Nova venda: ${reais(Number(l.value) - Number(l.previousValue || 0))}`
+              : reais(l.value)}{" "}
+            · venda em {dia(l.valueDate)}
           </Typography>
           <Typography variant="caption" color="textSecondary">
-            {Number(l.previousValue) > 0
+            {l.isAdditionalSale
+              ? `Total do card: ${reais(l.value)} · `
+              : Number(l.previousValue) > 0
               ? `Antes: ${reais(l.previousValue)} · `
               : ""}
             registrado em {hora(l.createdAt)}

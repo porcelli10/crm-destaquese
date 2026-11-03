@@ -54,6 +54,13 @@ class TicketValueHistory extends Model<TicketValueHistory> {
   @Column
   valueKind: string | null;
 
+  /**
+   * Venda nova somada ao card (o cliente voltou), e não correção do valor.
+   * O valor DESTA venda é `value - previousValue`; a data é `valueDate`.
+   */
+  @Column
+  isAdditionalSale: boolean;
+
   @CreatedAt
   createdAt: Date;
 

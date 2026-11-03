@@ -48,6 +48,7 @@ import TicketNotes from "../TicketNotes";
 import { frase as fraseDoEvento } from "../TicketEventMarker";
 import TicketTasks from "../TicketTasks";
 import HistoricoDeValor from "../HistoricoDeValor";
+import ModoDoValor, { MODO_NOVA, MODO_CORRIGIR } from "../ModoDoValor";
 import LigarAgoraButton from "../LigarAgoraButton";
 import { valorEmReais } from "../../helpers/valorEmReais";
 import { AUTORIA, autoriaDoEvento } from "../../helpers/autoriaDoEvento";
@@ -259,6 +260,9 @@ const CardDetailsModal = ({
   // Valor do negócio editável aqui mesmo: lançar valor É fechar a venda, e o
   // backend move o card para a coluna de fechamento na primeira vez.
   const [valorInput, setValorInput] = useState("");
+  const [modoValor, setModoValor] = useState(MODO_NOVA);
+  // muda a cada lançamento, para o histórico de valores reler
+  const [versaoDoValor, setVersaoDoValor] = useState(0);
   // Lançar o valor não fecha a venda por padrão (ver SetKanbanValueService).
   const [moverFechamento, setMoverFechamento] = useState(false);
   const [salvandoValor, setSalvandoValor] = useState(false);
@@ -488,9 +492,11 @@ const CardDetailsModal = ({
       setHistoricoAberto(false);
       setNewName("");
       setNewValue("");
-      setValorInput(
-        Number(ticket?.value) > 0 ? String(ticket.value) : ""
-      );
+      // Campo VAZIO e "nova venda" quando o card já tem valor: o cliente que
+      // volta cai no mesmo card, e o campo preenchido fazia a segunda venda
+      // apagar a primeira.
+      setValorInput("");
+      setModoValor(MODO_NOVA);
       setMoverFechamento(false);
       loadAll();
     }
@@ -501,10 +507,13 @@ const CardDetailsModal = ({
 
   const handleSalvarValor = async () => {
     const valor = valorEmReais(valorInput);
+    const tinhaValor = Number(full?.value ?? ticket?.value) > 0;
+    const novaVenda = tinhaValor && modoValor === MODO_NOVA;
     setSalvandoValor(true);
     try {
       const { data } = await api.put(`/kanban/tickets/${ticketId}/value`, {
         value: valor,
+        novaVenda,
         moverParaFechamento: moverFechamento,
         ...(tipoDoValorLigado ? { valueKind: tipoDoValor || null } : {}),
       });
@@ -515,7 +524,11 @@ const CardDetailsModal = ({
       );
       if (data?.movedToColumn?.name) {
         toast.success(`Negócio movido para "${data.movedToColumn.name}".`);
+      } else if (novaVenda) {
+        toast.success("Nova venda lançada.");
       }
+      if (novaVenda) setValorInput("");
+      setVersaoDoValor((v) => v + 1);
       onValueSaved && onValueSaved(data);
       notify();
     } catch (err) {
@@ -612,6 +625,16 @@ const CardDetailsModal = ({
           <div className={classes.coluna}>
             <Secao titulo="Negócio">
               <Campo label="Lançar valor">
+                {Number(t.value) > 0 && (
+                  <ModoDoValor
+                    modo={modoValor}
+                    total={t.value}
+                    onChange={(m) => {
+                      setModoValor(m);
+                      setValorInput(m === MODO_CORRIGIR ? String(t.value) : "");
+                    }}
+                  />
+                )}
                 <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
                   <TextField
                     size="small"
@@ -631,7 +654,11 @@ const CardDetailsModal = ({
                     onClick={handleSalvarValor}
                     disabled={salvandoValor || !ticketId}
                   >
-                    {Number(t.value) > 0 ? "Atualizar" : "Salvar valor"}
+                    {Number(t.value) > 0
+                      ? modoValor === MODO_NOVA
+                        ? "Lançar venda"
+                        : "Atualizar"
+                      : "Salvar valor"}
                   </Button>
                 </div>
                 {tipoDoValorLigado && (
@@ -780,7 +807,7 @@ const CardDetailsModal = ({
 
             <Secao titulo="Histórico">
               <Campo label="Vendas">
-                <HistoricoDeValor ticketId={ticketId} />
+                <HistoricoDeValor ticketId={ticketId} versao={versaoDoValor} />
               </Campo>
               {/*
                 Historico do lead: etapas, aceite, transferencia, finalizacao,

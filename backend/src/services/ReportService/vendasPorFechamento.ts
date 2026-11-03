@@ -67,7 +67,7 @@ export const colunasDeFechamentoSql = `
 
 export const fechadasCte = `
   fechamento AS (${colunasDeFechamentoSql}),
-  fechadas AS (
+  fechadas_base AS (
     SELECT t."id",
            coalesce(t."value", 0) AS "value",
            t."saleChannel",
@@ -107,6 +107,32 @@ export const fechadasCte = `
        AND EXISTS (SELECT 1 FROM "TicketTags" tt
                     WHERE tt."ticketId" = t."id"
                       AND tt."tagId" IN (SELECT fc."id" FROM fechamento fc))
+  ),
+  -- Vendas NOVAS no mesmo card (2026-11-03): o cliente voltou e a venda foi
+  -- somada ao total. Cada uma conta na data e no nome de quem a lançou; a
+  -- primeira venda fica com o total menos as novas.
+  adicionais AS (
+    SELECT h."ticketId",
+           GREATEST(coalesce(h."value", 0) - coalesce(h."previousValue", 0), 0) AS "value",
+           h."valueDate",
+           h."userId"
+      FROM "TicketValueHistories" h
+     WHERE h."companyId" = :companyId
+       AND h."isAdditionalSale"
+       AND h."ticketId" IN (SELECT b."id" FROM fechadas_base b)
+  ),
+  fechadas AS (
+    SELECT b."id",
+           GREATEST(b."value" - coalesce(
+             (SELECT sum(a."value") FROM adicionais a WHERE a."ticketId" = b."id"), 0), 0) AS "value",
+           b."saleChannel", b."vendedor", b."fechouEm"
+      FROM fechadas_base b
+    UNION ALL
+    SELECT a."ticketId", a."value", b."saleChannel",
+           coalesce(a."userId", b."vendedor"), a."valueDate"
+      FROM adicionais a
+      JOIN fechadas_base b ON b."id" = a."ticketId"
+     WHERE a."value" > 0
   )`;
 
 /** O dia civil do Brasil de uma coluna de data, como 'AAAA-MM-DD'. */

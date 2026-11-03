@@ -18,6 +18,7 @@ import SaleChannelDialog from "../SaleChannelDialog";
 import toastError from "../../errors/toastError";
 import { valorEmReais } from "../../helpers/valorEmReais";
 import TipoDoValorSelect from "../TipoDoValorSelect";
+import ModoDoValor, { MODO_NOVA, MODO_CORRIGIR } from "../ModoDoValor";
 import useTipoDoValor from "../../hooks/useTipoDoValor";
 
 const reais = (valor) =>
@@ -49,6 +50,7 @@ const TicketValueButton = ({ ticket, onChanged }) => {
   // Mensalidade × pagamento único — só onde a empresa ligou (Opções).
   const tipoLigado = useTipoDoValor();
   const [tipo, setTipo] = useState("");
+  const [modo, setModo] = useState(MODO_NOVA);
 
   // O ticket muda por socket (e ao trocar de conversa): o botão acompanha.
   const valorDoTicket = Number(ticket?.value) || 0;
@@ -61,11 +63,15 @@ const TicketValueButton = ({ ticket, onChanged }) => {
   const jaTinhaValor = valor > 0;
 
   const abrir = () => {
-    setEntrada(jaTinhaValor ? String(valor) : "");
+    // Com valor no card, nasce em "nova venda" e com o campo VAZIO: o cliente
+    // que volta cai no mesmo card, e o campo preenchido fazia a segunda venda
+    // apagar a primeira.
+    setModo(MODO_NOVA);
+    setEntrada("");
     // Nasce desmarcada: anotar o valor orçado não é fechar a venda.
     setMoverParaFechamento(false);
     setTipo(ticket?.valueKind || "");
-    setDataDaVenda(ticket?.valueAt ? new Date(new Date(ticket.valueAt).getTime() - 3 * 3600 * 1000).toISOString().slice(0, 10) : hoje());
+    setDataDaVenda(hoje());
     setAberto(true);
   };
 
@@ -77,6 +83,7 @@ const TicketValueButton = ({ ticket, onChanged }) => {
         value: novoValor,
         moverParaFechamento,
         valueDate: dataDaVenda,
+        novaVenda: jaTinhaValor && modo === MODO_NOVA,
         // Só manda o tipo onde a pergunta existe: sem ele o servidor não mexe
         // no que já estava gravado.
         ...(tipoLigado ? { valueKind: tipo || null } : {}),
@@ -87,6 +94,8 @@ const TicketValueButton = ({ ticket, onChanged }) => {
       toast.success(
         data?.movedToColumn?.name
           ? `Valor salvo. Negócio movido para "${data.movedToColumn.name}".`
+          : jaTinhaValor && modo === MODO_NOVA
+          ? "Nova venda lançada."
           : "Valor salvo."
       );
       if (data?.pedirCanalDaVenda) setPerguntaDeVenda(true);
@@ -121,8 +130,23 @@ const TicketValueButton = ({ ticket, onChanged }) => {
           {ticket?.contact?.name ? ` · ${ticket.contact.name}` : ""}
         </DialogTitle>
         <DialogContent>
+          {jaTinhaValor && (
+            <ModoDoValor
+              modo={modo}
+              total={valor}
+              onChange={(m) => {
+                setModo(m);
+                setEntrada(m === MODO_CORRIGIR ? String(valor) : "");
+                setDataDaVenda(
+                  m === MODO_CORRIGIR && ticket?.valueAt
+                    ? new Date(new Date(ticket.valueAt).getTime() - 3 * 3600 * 1000).toISOString().slice(0, 10)
+                    : hoje()
+                );
+              }}
+            />
+          )}
           <TextField
-            label="Valor (R$)"
+            label={jaTinhaValor && modo === MODO_NOVA ? "Valor desta venda (R$)" : "Valor (R$)"}
             type="number"
             value={entrada}
             onChange={(e) => setEntrada(e.target.value)}

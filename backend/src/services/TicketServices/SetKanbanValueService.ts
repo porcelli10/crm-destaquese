@@ -1,4 +1,5 @@
 import AppError from "../../errors/AppError";
+import sequelize from "../../database";
 import { logger } from "../../utils/logger";
 import Ticket from "../../models/Ticket";
 import Tag from "../../models/Tag";
@@ -50,6 +51,13 @@ interface Request {
    * isso não pode apagar o que já estava no card. `null` limpa.
    */
   valueKind?: TipoDoValor | null;
+  /**
+   * "Nova venda" (2026-11-03): `value` é o valor DESTA venda, somado ao total
+   * do card, e não o novo total. O cliente que volta cai no mesmo card (o
+   * atendimento só reabre), e lançar a segunda venda pelo campo de valor
+   * apagava a primeira. Num card sem valor é o primeiro lançamento comum.
+   */
+  novaVenda?: boolean;
 }
 
 interface Response {
@@ -77,7 +85,8 @@ const SetKanbanValueService = async ({
   actionUserId = null,
   moverParaFechamento = true,
   valueDate = null,
-  valueKind
+  valueKind,
+  novaVenda = false
 }: Request): Promise<Response> => {
   const ticket = await Ticket.findOne({ where: { id: ticketId, companyId } });
   if (!ticket) {
@@ -86,17 +95,52 @@ const SetKanbanValueService = async ({
 
   const anterior = Number(ticket.value) || 0;
   const parsed = Number(value);
-  const novo = isNaN(parsed) ? 0 : parsed;
+  const digitado = isNaN(parsed) ? 0 : parsed;
+
+  // Venda nova só existe sobre uma venda anterior; num card sem valor ela é
+  // o primeiro lançamento, pelo caminho de sempre (inclusive mover o card).
+  const somando = novaVenda && anterior > 0;
+  if (somando && digitado <= 0) {
+    throw new AppError("Informe o valor da nova venda.", 400);
+  }
+  const novo = somando ? Math.round((anterior + digitado) * 100) / 100 : digitado;
 
   const quando = dataDaVenda(valueDate);
-  await ticket.update({
+  const campos = {
     value: novo,
-    valueAt: novo > 0 ? quando : null,
+    // A data do card é a da PRIMEIRA venda; cada venda nova tem a sua no
+    // histórico, que é de onde os relatórios a contam.
+    valueAt: novo > 0 ? (somando ? ticket.valueAt || quando : quando) : null,
     ...(valueKind !== undefined ? { valueKind } : {})
-  });
+  };
 
-  // Histórico: uma linha por lançamento. Best-effort — não desfaz o valor.
-  if (novo !== anterior || valueDate) {
+  // Histórico: uma linha por lançamento, best-effort — não desfaz o valor.
+  // A venda nova é a exceção: sem a linha ela não existe em relatório
+  // nenhum, então total e linha são gravados juntos, numa transação.
+  if (somando) {
+    await sequelize.transaction(async transaction => {
+      await ticket.update(campos, { transaction });
+      await TicketValueHistory.create(
+        {
+          ticketId: ticket.id,
+          companyId,
+          userId: actionUserId,
+          value: novo,
+          previousValue: anterior,
+          valueDate: quando,
+          valueKind: valueKind !== undefined ? valueKind : ticket.valueKind ?? null,
+          isAdditionalSale: true
+        },
+        { transaction }
+      );
+    });
+  } else {
+    await ticket.update(campos);
+  }
+
+  if (somando) {
+    // já gravado acima
+  } else if (novo !== anterior || valueDate) {
     try {
       await TicketValueHistory.create({
         ticketId: ticket.id,

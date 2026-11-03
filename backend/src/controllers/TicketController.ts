@@ -233,6 +233,7 @@ export const kanbanValueHistory = async (
       previousValue: l.previousValue,
       valueDate: l.valueDate,
       valueKind: l.valueKind ?? null,
+      isAdditionalSale: !!l.isAdditionalSale,
       createdAt: l.createdAt,
       user: l.user ? { id: l.user.id, name: l.user.name } : null
     }))
@@ -246,11 +247,12 @@ export const setKanbanValue = async (
 ): Promise<Response> => {
   const { ticketId } = req.params;
   const { companyId } = req.user;
-  const { value, moverParaFechamento, valueDate, valueKind } = req.body as {
+  const { value, moverParaFechamento, valueDate, valueKind, novaVenda } = req.body as {
     value: number;
     moverParaFechamento?: boolean;
     valueDate?: string;
     valueKind?: unknown;
+    novaVenda?: boolean;
   };
   // Tipo ilegível é tratado como "não veio": não apaga o gravado nem recusa o
   // valor — o número é o que a pessoa veio salvar.
@@ -262,6 +264,8 @@ export const setKanbanValue = async (
     value,
     valueDate,
     valueKind: tipo,
+    // `value` é o valor desta venda, somado ao total (o cliente voltou).
+    novaVenda: novaVenda === true,
     // Só `false` dito com todas as letras deixa o card onde está.
     moverParaFechamento: moverParaFechamento !== false,
     // Quem lançou o valor. Lançar valor MOVE o card para a coluna de
