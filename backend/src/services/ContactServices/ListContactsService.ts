@@ -5,11 +5,6 @@ interface Request {
   searchParam?: string;
   pageNumber?: string;
   companyId: number;
-  /**
-   * Só os contatos que ENTRARAM no CRM nos últimos N dias (`createdAt`,
-   * 2026-11-03). Contato importado entra no dia da importação.
-   */
-  dias?: string | number;
 }
 
 interface Response {
@@ -21,17 +16,9 @@ interface Response {
 const ListContactsService = async ({
   searchParam = "",
   pageNumber = "1",
-  companyId,
-  dias
+  companyId
 }: Request): Promise<Response> => {
-  const n = Number(dias);
-  const desde =
-    Number.isInteger(n) && n > 0 && n <= 3650
-      ? new Date(Date.now() - n * 24 * 60 * 60 * 1000)
-      : null;
-
   const whereCondition = {
-    ...(desde ? { createdAt: { [Op.gte]: desde } } : {}),
     [Op.or]: [
       {
         name: Sequelize.where(
