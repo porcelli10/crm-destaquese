@@ -168,14 +168,6 @@ const CampaignAudience = ({
   const mudar = (campo) => (valor) =>
     onChangeFiltros({ ...(filtros || {}), [campo]: valor });
 
-  // Atalho "cadastrados nos últimos N dias" (2026-11-03): preenche o
-  // "Cadastrado de" com a data de N dias atrás (dia do Brasil) e limpa o "até".
-  const diaAtras = (n) =>
-    new Date(Date.now() - 3 * 3600 * 1000 - n * 24 * 3600 * 1000).toISOString().slice(0, 10);
-  const ultimosDias = (n) =>
-    onChangeFiltros({ ...(filtros || {}), criadoDe: diaAtras(n), criadoAte: "" });
-  const atalhoAtivo = (n) => filtros?.criadoDe === diaAtras(n) && !filtros?.criadoAte;
-
   const porIds = (ids) => tags.filter((t) => (ids || []).includes(t.id));
 
   return (
@@ -366,23 +358,6 @@ const CampaignAudience = ({
             </Grid>
           )}
 
-          <Grid item xs={12}>
-            <Typography variant="caption" color="textSecondary" component="span" style={{ marginRight: 8 }}>
-              Contatos que entraram nos últimos:
-            </Typography>
-            {[7, 30, 90].map((n) => (
-              <Chip
-                key={n}
-                size="small"
-                label={`${n} dias`}
-                color={atalhoAtivo(n) ? "primary" : "default"}
-                variant={atalhoAtivo(n) ? "default" : "outlined"}
-                onClick={() => ultimosDias(n)}
-                disabled={disabled}
-                style={{ marginRight: 6 }}
-              />
-            ))}
-          </Grid>
           <Grid item xs={6} sm={3}>
             <TextField
               fullWidth
