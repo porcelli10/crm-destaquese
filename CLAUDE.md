@@ -2723,8 +2723,11 @@ o card vai para a coluna de fechamento.
 - Reabrir a O.S. NÃO desfaz a venda. O.S. concluídas antes do deploy não
   foram lançadas, e editá-las não as lança (`VENDA_DA_OS_DESDE`).
 - **Total mudado depois de concluída** (`AjustarVendaDaOsService`, mesmo dia):
-  o card recebe a DIFERENÇA (pode ter outras vendas além da O.S.) e a linha da
-  O.S. passa a valer o total novo — os relatórios acompanham sem mudança. O.S.
+  o card passa a valer EXATAMENTE o total da O.S. mais as outras vendas do
+  card (pedido do Fabio: "atualizado de fato, não só a diferença"); valor
+  mexido à mão no card é sobrescrito. A linha da O.S. passa a valer o total
+  novo (venda nova: `previousValue + total`; primeira venda: `total` — ali o
+  `previousValue` é o orçamento substituído, e não entra na conta). O.S.
   concluída com total zero que ganha valor depois é lançada nessa hora.
 - Nunca lança: roda depois de o status já ter mudado.
 

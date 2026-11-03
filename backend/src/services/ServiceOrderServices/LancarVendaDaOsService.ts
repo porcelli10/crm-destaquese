@@ -133,17 +133,20 @@ const LancarVendaDaOsService = async ({
 };
 
 
+const centavos = (v: number): number => Math.round(v * 100) / 100;
+
 export type ResultadoDoAjusteDaOs =
-  | { ajustada: true; ticketId: number; diferenca: number }
+  | { ajustada: true; ticketId: number; valor: number }
   | { ajustada: false; motivo: string };
 
 /**
  * O total da O.S. JÁ CONCLUÍDA mudou (item a mais, desconto corrigido): o card
  * acompanha (2026-11-03, pedido do Fabio).
  *
- * - O.S. que já virou venda: o card recebe a DIFERENÇA, e a linha do histórico
- *   da O.S. passa a valer o total novo. Pela diferença, e não substituindo o
- *   valor do card, porque o card pode ter outras vendas além desta O.S.
+ * - O.S. que já virou venda: o card passa a valer EXATAMENTE o total da O.S.
+ *   mais as outras vendas do card (as vendas novas, e a primeira venda quando
+ *   a O.S. entrou somada a ela). Valor mudado à mão no card é sobrescrito: a
+ *   O.S. é a fonte. A linha do histórico da O.S. passa a valer o total novo.
  * - O.S. concluída que ainda não virou venda porque o total era zero: é
  *   lançada agora, pelo mesmo caminho da conclusão. Concluída ANTES desta
  *   regra existir (`VENDA_DA_OS_DESDE`) não é lançada.
@@ -182,32 +185,54 @@ export const AjustarVendaDaOsService = async ({
       });
     }
 
-    const total = Math.round((Number(serviceOrder.totalValue) || 0) * 100) / 100;
-    const lancado =
-      Math.round(((Number(linha.value) || 0) - (Number(linha.previousValue) || 0)) * 100) / 100;
-    const diferenca = Math.round((total - lancado) * 100) / 100;
-    if (diferenca === 0) {
-      return { ajustada: false, motivo: "sem_diferenca" };
-    }
+    const total = centavos(Number(serviceOrder.totalValue) || 0);
 
     const ticket = await Ticket.findOne({ where: { id: linha.ticketId, companyId } });
     if (!ticket) {
       return { ajustada: false, motivo: "sem_atendimento" };
     }
 
-    const novoTotal = Math.max(
-      Math.round(((Number(ticket.value) || 0) + diferenca) * 100) / 100,
-      0
-    );
+    // As OUTRAS vendas novas do card (o cliente voltou), que não são esta O.S.
+    const outras = (
+      await TicketValueHistory.findAll({
+        where: { companyId, ticketId: ticket.id, isAdditionalSale: true }
+      })
+    ).filter(h => h.id !== linha.id);
+    const valorDa = (h: TicketValueHistory) =>
+      (Number(h.value) || 0) - (Number(h.previousValue) || 0);
+    const somaDasOutras = outras.reduce((acc, h) => acc + valorDa(h), 0);
+
+    // O card fica EXATAMENTE com o total da O.S. mais as outras vendas — o
+    // valor de fato, não uma conta de diferença sobre o que estiver lá.
+    let valorDoCard: number;
+    let valorDaLinha: number;
+    if (linha.isAdditionalSale) {
+      // A O.S. entrou somada a uma venda anterior: essa primeira venda é o
+      // que o card tinha antes, menos as vendas novas lançadas antes da O.S.
+      const antes = outras
+        .filter(h => h.id < linha.id)
+        .reduce((acc, h) => acc + valorDa(h), 0);
+      const primeira = (Number(linha.previousValue) || 0) - antes;
+      valorDoCard = primeira + somaDasOutras + total;
+      valorDaLinha = (Number(linha.previousValue) || 0) + total;
+    } else {
+      // A O.S. é a primeira venda do card (substituiu o orçamento, se havia).
+      valorDoCard = total + somaDasOutras;
+      valorDaLinha = total;
+    }
+    valorDoCard = Math.max(centavos(valorDoCard), 0);
+    valorDaLinha = centavos(valorDaLinha);
+
+    if (valorDoCard === centavos(Number(ticket.value) || 0) && valorDaLinha === centavos(Number(linha.value) || 0)) {
+      return { ajustada: false, motivo: "sem_mudanca" };
+    }
+
     await sequelize.transaction(async transaction => {
       await ticket.update(
-        { value: novoTotal, ...(novoTotal > 0 ? {} : { valueAt: null }) },
+        { value: valorDoCard, ...(valorDoCard > 0 ? {} : { valueAt: null }) },
         { transaction }
       );
-      await linha.update(
-        { value: Math.round(((Number(linha.previousValue) || 0) + total) * 100) / 100 },
-        { transaction }
-      );
+      await linha.update({ value: valorDaLinha }, { transaction });
     });
 
     // o valor da venda mudou: a comissão congelada acompanha (o % fica)
@@ -215,9 +240,9 @@ export const AjustarVendaDaOsService = async ({
     await EmitTicketUpdate(ticket.id, companyId);
 
     logger.info(
-      `[os-venda] total da O.S. ${serviceOrder.id} mudou de R$ ${lancado} para R$ ${total}: card ${ticket.id} ajustado em R$ ${diferenca}`
+      `[os-venda] total da O.S. ${serviceOrder.id} agora R$ ${total}: card ${ticket.id} passou a R$ ${valorDoCard}`
     );
-    return { ajustada: true, ticketId: ticket.id, diferenca };
+    return { ajustada: true, ticketId: ticket.id, valor: valorDoCard };
   } catch (err) {
     logger.error(`[os-venda] falha ao ajustar o card da O.S. ${serviceOrder?.id}: ${err}`);
     return { ajustada: false, motivo: "erro" };
