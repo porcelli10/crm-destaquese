@@ -203,6 +203,34 @@ export const createOfficialTemplate = async ({
   };
 };
 
+/**
+ * Edita um template que já existe na WABA (2026-11-03). `POST /{template_id}`
+ * com os componentes INTEIROS (a Meta substitui, não mescla). Nome e idioma não
+ * mudam; a categoria só vai quando o template não está aprovado (aprovado não
+ * troca de categoria). A edição volta o template para revisão.
+ *
+ * Limites da Meta: aprovado pode ser editado 1 vez a cada 24 h e até 10 vezes
+ * em 30 dias.
+ */
+export const editOfficialTemplate = async ({
+  whatsapp,
+  templateId,
+  components,
+  category
+}: {
+  whatsapp: Whatsapp;
+  templateId: string;
+  components: any[];
+  category?: string;
+}): Promise<any> => {
+  const client = buildClient(whatsapp);
+  const { data } = await client.post(`/${templateId}`, {
+    components,
+    ...(category ? { category } : {})
+  });
+  return data;
+};
+
 interface SendTemplateParams {
   whatsapp: Whatsapp;
   to: string;

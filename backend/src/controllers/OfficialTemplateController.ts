@@ -8,7 +8,8 @@ import ShowTicketService from "../services/TicketServices/ShowTicketService";
 import SendTemplateMessageOfficial from "../services/WABAServices/SendTemplateMessageOfficial";
 import {
   listOfficialTemplates,
-  createOfficialTemplate
+  createOfficialTemplate,
+  editOfficialTemplate
 } from "../services/WABAServices/whatsappOfficialApi";
 import SendTemplateMessageIaSolution from "../services/IaSolutionServices/SendTemplateMessageIaSolution";
 import {
@@ -208,18 +209,11 @@ export const uploadSample = async (
  * POST /official-templates/create
  * body: { whatsappId, name, category, language, components }
  */
-export const create = async (req: Request, res: Response): Promise<Response> => {
-  const { companyId } = req.user;
-  const { whatsappId, name, category, language, components } = req.body;
-
-  if (!whatsappId || !name || !category || !language || !components?.length) {
-    throw new AppError(
-      "whatsappId, name, category, language e components são obrigatórios",
-      400
-    );
-  }
-
-  const whatsapp = await Whatsapp.findByPk(whatsappId);
+/**
+ * Valida a conexão para criar/editar template. Lança com a frase da tela.
+ */
+const conexaoParaTemplate = async (whatsappId: unknown, companyId: number): Promise<Whatsapp> => {
+  const whatsapp = await Whatsapp.findByPk(whatsappId as any);
 
   if (!whatsapp || whatsapp.companyId !== companyId) {
     throw new AppError("ERR_NO_WAPP_FOUND", 404);
@@ -237,20 +231,50 @@ export const create = async (req: Request, res: Response): Promise<Response> => 
       400
     );
   }
+  return whatsapp;
+};
 
+/**
+ * Cria o template numa conexão. `naMeta: false` = outra conexão da MESMA WABA
+ * já criou (template é da conta, não do número): só a mídia do envio é gravada
+ * para esta conexão.
+ */
+const criarNaConexao = async ({
+  companyId,
+  whatsapp,
+  name,
+  category,
+  language,
+  components,
+  headerFileName,
+  cardFileNames,
+  naMeta = true
+}: {
+  companyId: number;
+  whatsapp: Whatsapp;
+  name: string;
+  category: string;
+  language: string;
+  components: any[];
+  headerFileName?: string;
+  cardFileNames?: string[];
+  naMeta?: boolean;
+}): Promise<any> => {
   try {
     const createTemplate =
       whatsapp.channel === "iasolution"
         ? createIaSolutionTemplate
         : createOfficialTemplate;
 
-    const template = await createTemplate({
+    const template = naMeta
+      ? await createTemplate({
       whatsapp,
       name,
       category,
       language,
       components
-    });
+    })
+      : null;
 
     // Cabeçalho de mídia: guarda o arquivo que subiu como amostra para o ENVIO
     // reusá-lo. Sem isto o template nasce aprovado e NÃO SAI — a Meta recusa
@@ -260,7 +284,6 @@ export const create = async (req: Request, res: Response): Promise<Response> => 
       (c: any) => String(c?.type || "").toUpperCase() === "HEADER"
     );
     const formatoDoCabecalho = String(cabecalho?.format || "").toUpperCase();
-    const { headerFileName } = req.body;
     if (headerFileName && ["IMAGE", "VIDEO", "DOCUMENT"].includes(formatoDoCabecalho)) {
       // Best-effort: o template já existe na Meta e um erro aqui não pode virar
       // "falhou ao criar" (a pessoa recriaria e bateria em nome duplicado).
@@ -286,7 +309,6 @@ export const create = async (req: Request, res: Response): Promise<Response> => 
     const carrossel = (components || []).find(
       (c: any) => String(c?.type || "").toUpperCase() === "CAROUSEL"
     );
-    const { cardFileNames } = req.body;
     if (
       carrossel &&
       Array.isArray(cardFileNames) &&
@@ -330,10 +352,7 @@ export const create = async (req: Request, res: Response): Promise<Response> => 
       }
     }
 
-    return res.json({
-      message: "Template criado. Aguarde a aprovação da Meta.",
-      template
-    });
+    return template;
   } catch (err: any) {
     // O motivo real vem em `error_user_msg`; sem registrar, a recusa só
     // existia na tela de quem clicou.
@@ -344,6 +363,167 @@ export const create = async (req: Request, res: Response): Promise<Response> => 
     );
     throw new AppError(motivoDaRecusaDoTemplate(err), 400);
   }
+};
+
+/**
+ * Cria um novo template — numa conexão (`whatsappId`) ou em VÁRIAS de uma vez
+ * (`whatsappIds`, 2026-11-03). Template pertence à WABA: duas conexões da
+ * mesma conta recebem o mesmo template, e a Meta recusaria o segundo pedido
+ * como nome repetido — por isso ele vai uma vez por WABA, e as outras
+ * conexões da mesma conta só ganham a mídia do envio. Nasce PENDING.
+ * POST /official-templates/create
+ * body: { whatsappId | whatsappIds, name, category, language, components }
+ */
+export const create = async (req: Request, res: Response): Promise<Response> => {
+  const { companyId } = req.user;
+  const { whatsappId, whatsappIds, name, category, language, components } = req.body;
+  const { headerFileName, cardFileNames } = req.body;
+
+  const varias = Array.isArray(whatsappIds) && whatsappIds.length > 0;
+  if ((!whatsappId && !varias) || !name || !category || !language || !components?.length) {
+    throw new AppError(
+      "whatsappId, name, category, language e components são obrigatórios",
+      400
+    );
+  }
+
+  if (!varias) {
+    const whatsapp = await conexaoParaTemplate(whatsappId, companyId);
+    const template = await criarNaConexao({
+      companyId, whatsapp, name, category, language, components, headerFileName, cardFileNames
+    });
+    return res.json({
+      message: "Template criado. Aguarde a aprovação da Meta.",
+      template
+    });
+  }
+
+  // Várias: em série, e cada conexão falha sozinha — o resultado diz o que
+  // houve em cada uma, senão a pessoa recriaria nas que deram certo.
+  const ids = [...new Set(whatsappIds.map((v: any) => Number(v)).filter(Boolean))].slice(0, 30);
+  const wabasJaCriadas = new Map<string, number>();
+  const resultados: any[] = [];
+  for (const id of ids) {
+    try {
+      const whatsapp = await conexaoParaTemplate(id, companyId);
+      const waba = whatsapp.channel === "official" ? String(whatsapp.officialWabaId) : null;
+      const jaCriada = waba ? wabasJaCriadas.get(waba) : undefined;
+      await criarNaConexao({
+        companyId,
+        whatsapp,
+        name,
+        category,
+        language,
+        components,
+        headerFileName,
+        cardFileNames,
+        naMeta: jaCriada === undefined
+      });
+      if (waba && jaCriada === undefined) wabasJaCriadas.set(waba, whatsapp.id);
+      resultados.push({
+        whatsappId: whatsapp.id,
+        nome: whatsapp.name,
+        ok: true,
+        mesmaContaDe: jaCriada ?? null
+      });
+    } catch (err: any) {
+      resultados.push({
+        whatsappId: id,
+        ok: false,
+        motivo: err instanceof AppError ? err.message : err?.message || "Não foi possível criar"
+      });
+    }
+  }
+  const criados = resultados.filter(r => r.ok).length;
+  return res.json({
+    message: criados
+      ? `Template criado em ${criados} de ${resultados.length} conexões. Aguarde a aprovação da Meta.`
+      : "O template não foi criado em nenhuma conexão.",
+    resultados
+  });
+};
+
+/**
+ * Edita um template (2026-11-03). Só no canal oficial: a edição é da Graph API
+ * da Meta, e o Hub do iaSolution não a oferece.
+ *
+ * O template é procurado na WABA da conexão pelo id — um id solto não edita o
+ * template de outra conta. Nome e idioma ficam; a categoria só muda em template
+ * NÃO aprovado (a Meta recusa trocar a de um aprovado). Editar volta o template
+ * para revisão, e vale para toda conexão da mesma WABA.
+ *
+ * PUT /official-templates/:whatsappId/edit/:templateId
+ * body: { components, category?, headerFileName? }
+ */
+export const edit = async (req: Request, res: Response): Promise<Response> => {
+  const { companyId } = req.user;
+  const { whatsappId, templateId } = req.params;
+  const { components, category, headerFileName } = req.body;
+
+  if (!Array.isArray(components) || !components.length) {
+    throw new AppError("Os componentes do template são obrigatórios.", 400);
+  }
+
+  const whatsapp = await conexaoParaTemplate(whatsappId, companyId);
+  if (whatsapp.channel !== "official") {
+    throw new AppError("A edição de template só existe nas conexões oficiais da Meta.", 400);
+  }
+
+  const lista = await listOfficialTemplates(whatsapp);
+  const atual = lista.find((t: any) => String(t.id) === String(templateId));
+  if (!atual) {
+    throw new AppError("Template não encontrado nesta conexão.", 404);
+  }
+
+  const aprovado = String(atual.status || "").toUpperCase() === "APPROVED";
+  const novaCategoria =
+    !aprovado && category && category !== atual.category ? String(category) : undefined;
+
+  try {
+    await editOfficialTemplate({
+      whatsapp,
+      templateId: String(templateId),
+      components,
+      category: novaCategoria
+    });
+  } catch (err: any) {
+    logger.warn(
+      `[template] edição de "${atual.name}" recusada na conexão ${whatsapp.id}: ${JSON.stringify(
+        err?.response?.data || err?.message
+      ).slice(0, 800)}`
+    );
+    throw new AppError(motivoDaRecusaDoTemplate(err), 400);
+  }
+
+  // Cabeçalho de mídia trocado: o ENVIO passa a usar o arquivo novo, em todas
+  // as conexões da empresa que usam esta WABA.
+  const cabecalho = components.find(
+    (c: any) => String(c?.type || "").toUpperCase() === "HEADER"
+  );
+  const formato = String(cabecalho?.format || "").toUpperCase();
+  if (headerFileName && ["IMAGE", "VIDEO", "DOCUMENT"].includes(formato)) {
+    const mesmaConta = await Whatsapp.findAll({
+      where: { companyId, channel: "official", officialWabaId: whatsapp.officialWabaId },
+      attributes: ["id"]
+    });
+    for (const w of mesmaConta) {
+      await TemplateMedia.upsert({
+        companyId,
+        whatsappId: w.id,
+        templateName: atual.name,
+        language: atual.language,
+        format: formato,
+        fileName: path.basename(String(headerFileName))
+      } as any).catch((e: any) =>
+        logger.error(`Template ${atual.name} editado, mas a mídia não foi gravada: ${e?.message}`)
+      );
+    }
+  }
+
+  return res.json({
+    message: "Template editado. Ele volta para a revisão da Meta.",
+    template: { ...atual, components, status: "PENDING" }
+  });
 };
 
 /**

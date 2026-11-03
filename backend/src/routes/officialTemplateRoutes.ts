@@ -49,6 +49,12 @@ officialTemplateRoutes.post(
   OfficialTemplateController.create
 );
 
+officialTemplateRoutes.put(
+  "/official-templates/:whatsappId/edit/:templateId",
+  isAuth,
+  OfficialTemplateController.edit
+);
+
 officialTemplateRoutes.get(
   "/official-templates/:whatsappId",
   isAuth,

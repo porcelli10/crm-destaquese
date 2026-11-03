@@ -27,6 +27,7 @@ import Typography from "@material-ui/core/Typography";
 import SearchIcon from "@material-ui/icons/Search";
 import RefreshOutlinedIcon from "@material-ui/icons/RefreshOutlined";
 import VisibilityOutlinedIcon from "@material-ui/icons/VisibilityOutlined";
+import EditOutlinedIcon from "@material-ui/icons/EditOutlined";
 import DescriptionOutlinedIcon from "@material-ui/icons/DescriptionOutlined";
 import AttachFileOutlinedIcon from "@material-ui/icons/AttachFileOutlined";
 
@@ -357,6 +358,8 @@ const Templates = () => {
   const [recorte, setRecorte] = useState("todos");
   const [busca, setBusca] = useState("");
   const [criando, setCriando] = useState(false);
+  // o template aberto para EDITAR (null = criando um novo)
+  const [editandoTemplate, setEditandoTemplate] = useState(null);
   const [detalhe, setDetalhe] = useState(null);
   // O template que a O.S. usa hoje (Avisos da O.S.), para marcá-lo na lista e
   // dizer no diálogo se já existe um antes de criar outro.
@@ -486,6 +489,9 @@ const Templates = () => {
   }
 
   const conexaoAtual = conexoes.find((c) => c.id === conexaoId);
+  // Editar é da Graph API da Meta: só nas conexões oficiais (o Hub do
+  // iaSolution não edita).
+  const podeEditar = conexaoAtual?.channel === "official";
   const templateDaOsNaLista = templateDaOs
     ? templates.find((t) => t.name === templateDaOs.name)
     : null;
@@ -494,10 +500,14 @@ const Templates = () => {
   return (
     <MainContainer>
       <CreateTemplateModal
-        open={criando}
-        onClose={() => setCriando(false)}
+        open={criando || Boolean(editandoTemplate)}
+        onClose={() => {
+          setCriando(false);
+          setEditandoTemplate(null);
+        }}
         onCreated={() => carregar()}
         initialWhatsappId={conexaoId}
+        template={editandoTemplate}
       />
 
       <Dialog
@@ -575,9 +585,8 @@ const Templates = () => {
                   <div className={classes.motivoDaRecusa}>
                     <strong>Motivo da Meta:</strong>{" "}
                     {motivoLegivel(detalhe.rejected_reason)} (
-                    <code>{detalhe.rejected_reason}</code>). Template
-                    reprovado não pode ser editado: crie outro com nome
-                    diferente e o conteúdo corrigido.
+                    <code>{detalhe.rejected_reason}</code>). Corrija pelo
+                    botão Editar e envie de novo para revisão.
                   </div>
                 )}
               {situacaoDe(detalhe.status).grupo === "emAnalise" && (
@@ -793,6 +802,17 @@ const Templates = () => {
                         )}
                       </TableCell>
                       <TableCell align="right">
+                        {podeEditar && (
+                          <Tooltip title="Editar template">
+                            <IconButton
+                              size="small"
+                              aria-label={`Editar o template ${t.name}`}
+                              onClick={() => setEditandoTemplate(t)}
+                            >
+                              <EditOutlinedIcon fontSize="small" />
+                            </IconButton>
+                          </Tooltip>
+                        )}
                         <Tooltip title="Ver template">
                           <IconButton
                             size="small"
@@ -810,8 +830,8 @@ const Templates = () => {
           </Table>
           {!carregando && templates.length > 0 && (
             <Typography className={classes.aviso}>
-              Template reprovado não pode ser editado: crie outro com nome
-              diferente. A lista vem direto da Meta; se um modelo recém-aprovado
+              Template reprovado pode ser corrigido pelo botão Editar e volta
+              para a revisão. A lista vem direto da Meta; se um modelo recém-aprovado
               não aparecer no modal de envio, clique em Sincronizar.
             </Typography>
           )}

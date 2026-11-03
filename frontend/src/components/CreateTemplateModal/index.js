@@ -9,6 +9,8 @@ import TextField from "@material-ui/core/TextField";
 import FormControl from "@material-ui/core/FormControl";
 import InputLabel from "@material-ui/core/InputLabel";
 import Select from "@material-ui/core/Select";
+import Checkbox from "@material-ui/core/Checkbox";
+import ListItemText from "@material-ui/core/ListItemText";
 import MenuItem from "@material-ui/core/MenuItem";
 import Typography from "@material-ui/core/Typography";
 import CircularProgress from "@material-ui/core/CircularProgress";
@@ -86,9 +88,46 @@ const LANGUAGES = [
 const normalizeName = (v) =>
   v.toLowerCase().replace(/[^a-z0-9_]/g, "_").replace(/_+/g, "_");
 
+/**
+ * Lê os componentes de um template da Meta de volta para os campos da tela,
+ * para editar (2026-11-03). Devolve `{ naoEditavel }` com o motivo quando o
+ * template tem algo que esta tela não sabe montar (carrossel, botão de link ou
+ * telefone) — editar por aqui apagaria essa parte.
+ */
+const camposDoTemplate = (template) => {
+  const comps = template?.components || [];
+  const tipo = (c) => String(c?.type || "").toUpperCase();
+  if (comps.some((c) => tipo(c) === "CAROUSEL")) {
+    return { naoEditavel: "Carrossel não é editável por aqui: use o Gerenciador da Meta ou crie outro." };
+  }
+  const header = comps.find((c) => tipo(c) === "HEADER");
+  const corpo = comps.find((c) => tipo(c) === "BODY");
+  const rodape = comps.find((c) => tipo(c) === "FOOTER");
+  const botoes = comps.find((c) => tipo(c) === "BUTTONS");
+  const lista = botoes?.buttons || [];
+  if (lista.some((b) => String(b?.type || "").toUpperCase() !== "QUICK_REPLY")) {
+    return { naoEditavel: "Este template tem botão de link ou telefone, que esta tela não edita: use o Gerenciador da Meta." };
+  }
+  const formatoDoHeader = String(header?.format || "").toUpperCase();
+  const exemplos = {};
+  ((corpo?.example?.body_text || [])[0] || []).forEach((v, i) => {
+    exemplos[String(i + 1)] = v;
+  });
+  return {
+    headerTipo: !header ? "none" : formatoDoHeader === "TEXT" ? "text" : "media",
+    headerText: formatoDoHeader === "TEXT" ? header.text || "" : "",
+    body: corpo?.text || "",
+    footer: rodape?.text || "",
+    examples: exemplos,
+    buttons: lista.map((b) => b.text || ""),
+  };
+};
+
 // `initialWhatsappId`: a tela de Templates já sabe a conexão que a pessoa
 // está olhando; sem isso ela escolheria de novo no modal.
-const CreateTemplateModal = ({ open, onClose, onCreated, initialWhatsappId }) => {
+// `template`: abre EDITANDO aquele template (da conexão `initialWhatsappId`).
+const CreateTemplateModal = ({ open, onClose, onCreated, initialWhatsappId, template }) => {
+  const editando = Boolean(template?.id);
   const classes = useStyles();
   const { user } = useContext(AuthContext);
 
@@ -96,7 +135,11 @@ const CreateTemplateModal = ({ open, onClose, onCreated, initialWhatsappId }) =>
   // continua editável, e o que vai para a Meta é o que estiver nos campos.
   const [modelo, setModelo] = useState("");
   const [connections, setConnections] = useState([]);
-  const [whatsappId, setWhatsappId] = useState("");
+  // Várias conexões de uma vez (2026-11-03): o servidor cria uma vez por
+  // conta (WABA) e grava a mídia do envio em cada conexão.
+  const [whatsappIds, setWhatsappIds] = useState([]);
+  const whatsappId = whatsappIds[0] || "";
+  const [naoEditavel, setNaoEditavel] = useState("");
   const [name, setName] = useState("");
   const [category, setCategory] = useState("UTILITY");
   const [language, setLanguage] = useState("pt_BR");
@@ -119,7 +162,8 @@ const CreateTemplateModal = ({ open, onClose, onCreated, initialWhatsappId }) =>
 
   useEffect(() => {
     if (!open) return;
-    setWhatsappId(initialWhatsappId || "");
+    setWhatsappIds(initialWhatsappId ? [initialWhatsappId] : []);
+    setNaoEditavel("");
     setModelo("");
     setName("");
     setCategory("UTILITY");
@@ -134,19 +178,37 @@ const CreateTemplateModal = ({ open, onClose, onCreated, initialWhatsappId }) =>
     setFormato("padrao");
     setCarrossel(carrosselVazio());
 
+    if (editando) {
+      const f = camposDoTemplate(template);
+      setName(template.name || "");
+      setCategory(template.category || "UTILITY");
+      setLanguage(template.language || "pt_BR");
+      if (f.naoEditavel) {
+        setNaoEditavel(f.naoEditavel);
+      } else {
+        setHeaderTipo(f.headerTipo);
+        setHeaderText(f.headerText);
+        setBody(f.body);
+        setFooter(f.footer);
+        setExamples(f.examples);
+        setButtons(f.buttons);
+      }
+    }
+
     const fetchConnections = async () => {
       try {
         const { data } = await api.get("/official-connections");
         // a rota já devolve só os canais que suportam template (official e iaSolution)
         const conns = data || [];
         setConnections(conns);
-        if (conns.length === 1) setWhatsappId(conns[0].id);
+        if (conns.length === 1) setWhatsappIds([conns[0].id]);
       } catch (err) {
         toastError(err);
       }
     };
     fetchConnections();
-  }, [open, initialWhatsappId]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, initialWhatsappId, template?.id]);
 
   // variáveis {{1}}, {{2}} ... presentes no corpo
   const variables = useMemo(() => {
@@ -161,8 +223,29 @@ const CreateTemplateModal = ({ open, onClose, onCreated, initialWhatsappId }) =>
   // está verificado que ele aceita o handle — oferecer ali daria template
   // reprovado (ou erro na cara do cliente) sem explicação. Quando o Hub for
   // confirmado, é só tirar esta guarda.
-  const canalDaConexao = (connections.find((c) => c.id === whatsappId) || {}).channel;
-  const permiteMidia = canalDaConexao !== "iasolution";
+  const permiteMidia = !whatsappIds.some(
+    (id) => (connections.find((c) => c.id === id) || {}).channel === "iasolution"
+  );
+
+  // Uma conexão vai como `whatsappId` (o contrato de sempre); várias, como
+  // `whatsappIds`, e a resposta diz o que houve em cada uma.
+  const destino = () =>
+    whatsappIds.length > 1 ? { whatsappIds } : { whatsappId };
+  const avisarResultado = (data, oQue) => {
+    const resultados = data?.resultados;
+    if (!resultados) {
+      toast.success(`${oQue} criado! Aguarde a aprovação da Meta.`);
+      return;
+    }
+    const ok = resultados.filter((r) => r.ok).length;
+    if (ok) toast.success(data.message);
+    resultados
+      .filter((r) => !r.ok)
+      .forEach((r) => {
+        const nome = (connections.find((c) => c.id === r.whatsappId) || {}).name || `conexão ${r.whatsappId}`;
+        toast.error(`${nome}: ${r.motivo}`);
+      });
+  };
 
   const buildComponents = (amostra) => {
     const components = [];
@@ -230,8 +313,8 @@ const CreateTemplateModal = ({ open, onClose, onCreated, initialWhatsappId }) =>
         const { data } = await api.post("/official-templates/upload-sample", form);
         amostras.push(data);
       }
-      await api.post("/official-templates/create", {
-        whatsappId,
+      const { data } = await api.post("/official-templates/create", {
+        ...destino(),
         name: normalizeName(name),
         category: "MARKETING",
         language,
@@ -240,7 +323,7 @@ const CreateTemplateModal = ({ open, onClose, onCreated, initialWhatsappId }) =>
         // recuperável da Meta).
         cardFileNames: amostras.map((a) => a.fileName),
       });
-      toast.success("Carrossel criado! Aguarde a aprovação da Meta.");
+      avisarResultado(data, "Carrossel");
       limparCacheDeTemplates();
       if (onCreated) onCreated();
       onClose();
@@ -282,7 +365,63 @@ const CreateTemplateModal = ({ open, onClose, onCreated, initialWhatsappId }) =>
     setButtons((bs) => bs.map((b, idx) => (idx === i ? normalizarTextoDoBotao(texto) : b)));
   const removerBotao = (i) => setButtons((bs) => bs.filter((_, idx) => idx !== i));
 
+  // Editar: os componentes inteiros vão para a Meta, que SUBSTITUI os
+  // anteriores. Nome e idioma ficam; o template volta para revisão.
+  const handleEdit = async () => {
+    if (naoEditavel) return;
+    if (!body.trim()) {
+      toast.warn("O corpo do template não pode ficar vazio.");
+      return;
+    }
+    if (variables.some((v) => !(examples[v] || "").trim())) {
+      toast.warn("Preencha um exemplo para cada variável do corpo.");
+      return;
+    }
+    const erroBotao = erroDosBotoes(buttons);
+    if (erroBotao) {
+      toast.warn(erroBotao);
+      return;
+    }
+    if (headerTipo === "media") {
+      // A Meta exige o arquivo de exemplo de novo para editar cabeçalho de mídia.
+      const erroArquivo = arquivo
+        ? erroDoArquivoDeCabecalho(arquivo)
+        : "Escolha o arquivo do cabeçalho de novo: a Meta exige o arquivo ao editar.";
+      if (erroArquivo) {
+        toast.warn(erroArquivo);
+        return;
+      }
+    }
+    setSaving(true);
+    try {
+      let amostra = null;
+      if (headerTipo === "media" && arquivo) {
+        const form = new FormData();
+        form.append("file", arquivo);
+        const { data } = await api.post("/official-templates/upload-sample", form);
+        amostra = data;
+      }
+      await api.put(`/official-templates/${whatsappId}/edit/${template.id}`, {
+        components: buildComponents(amostra),
+        category,
+        headerFileName: amostra?.fileName,
+      });
+      toast.success("Template editado. Ele volta para a revisão da Meta.");
+      limparCacheDeTemplates();
+      if (onCreated) onCreated();
+      onClose();
+    } catch (err) {
+      toastError(err);
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const handleCreate = async () => {
+    if (editando) {
+      await handleEdit();
+      return;
+    }
     if (formato === "carrossel") {
       if (!whatsappId || !name.trim()) {
         toast.warn("Selecione a conexão e preencha o nome do template.");
@@ -334,8 +473,8 @@ const CreateTemplateModal = ({ open, onClose, onCreated, initialWhatsappId }) =>
         amostra = data;
       }
 
-      await api.post("/official-templates/create", {
-        whatsappId,
+      const { data } = await api.post("/official-templates/create", {
+        ...destino(),
         name: normalizeName(name),
         category,
         language,
@@ -344,7 +483,7 @@ const CreateTemplateModal = ({ open, onClose, onCreated, initialWhatsappId }) =>
         // recuperável da Meta).
         headerFileName: amostra?.fileName,
       });
-      toast.success("Template criado! Aguarde a aprovação da Meta.");
+      avisarResultado(data, "Template");
       limparCacheDeTemplates();
       if (onCreated) onCreated();
       onClose();
@@ -357,14 +496,33 @@ const CreateTemplateModal = ({ open, onClose, onCreated, initialWhatsappId }) =>
 
   return (
     <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth scroll="paper">
-      <DialogTitle>Criar template</DialogTitle>
+      <DialogTitle>{editando ? `Editar template ${template.name}` : "Criar template"}</DialogTitle>
       <DialogContent dividers>
+        {naoEditavel && (
+          <Typography variant="body2" color="error" className={classes.field}>
+            {naoEditavel}
+          </Typography>
+        )}
+        {editando && !naoEditavel && (
+          <Typography variant="caption" className={classes.hint}>
+            A edição vale para todas as conexões da mesma conta e o template volta
+            para a revisão da Meta. Aprovado pode ser editado 1 vez por dia e até
+            10 vezes em 30 dias; nome e idioma não mudam.
+          </Typography>
+        )}
         <FormControl variant="outlined" fullWidth className={classes.field}>
-          <InputLabel>Conexão</InputLabel>
+          <InputLabel>{editando ? "Conexão" : "Conexões"}</InputLabel>
           <Select
-            value={whatsappId}
-            onChange={(e) => setWhatsappId(e.target.value)}
-            label="Conexão"
+            multiple
+            value={whatsappIds}
+            onChange={(e) => setWhatsappIds(e.target.value)}
+            disabled={editando}
+            label={editando ? "Conexão" : "Conexões"}
+            renderValue={(ids) =>
+              ids
+                .map((id) => (connections.find((c) => c.id === id) || {}).name || id)
+                .join(", ")
+            }
           >
             {connections.length === 0 && (
               <MenuItem value="" disabled>
@@ -373,13 +531,24 @@ const CreateTemplateModal = ({ open, onClose, onCreated, initialWhatsappId }) =>
             )}
             {connections.map((conn) => (
               <MenuItem key={conn.id} value={conn.id}>
-                {conn.name}
-                {conn.displayPhoneNumber ? ` — ${conn.displayPhoneNumber}` : ""}
+                <Checkbox color="primary" checked={whatsappIds.includes(conn.id)} />
+                <ListItemText
+                  primary={`${conn.name}${conn.displayPhoneNumber ? ` — ${conn.displayPhoneNumber}` : ""}`}
+                />
               </MenuItem>
             ))}
           </Select>
         </FormControl>
 
+        {whatsappIds.length > 1 && (
+          <Typography variant="caption" className={classes.hint}>
+            O mesmo template é criado em cada conexão escolhida. Conexões da
+            mesma conta do WhatsApp (WABA) dividem o template: ele é criado uma
+            vez e vale para todas.
+          </Typography>
+        )}
+
+        {!editando && (
         <FormControl variant="outlined" fullWidth className={classes.field}>
           <InputLabel>Começar de um modelo pronto</InputLabel>
           <Select
@@ -395,6 +564,7 @@ const CreateTemplateModal = ({ open, onClose, onCreated, initialWhatsappId }) =>
             ))}
           </Select>
         </FormControl>
+        )}
         {modelo && (
           <Typography variant="caption" className={classes.hint}>
             {(MODELOS_DE_TEMPLATE.find((m) => m.id === modelo) || {}).descricao} Confira o
@@ -402,6 +572,7 @@ const CreateTemplateModal = ({ open, onClose, onCreated, initialWhatsappId }) =>
           </Typography>
         )}
 
+        {!editando && (
         <FormControl variant="outlined" fullWidth className={classes.field}>
           <InputLabel>Formato</InputLabel>
           <Select
@@ -416,9 +587,11 @@ const CreateTemplateModal = ({ open, onClose, onCreated, initialWhatsappId }) =>
             </MenuItem>
           </Select>
         </FormControl>
+        )}
 
         <TextField
           label="Nome do template"
+          disabled={editando}
           variant="outlined"
           fullWidth
           className={classes.field}
@@ -433,7 +606,10 @@ const CreateTemplateModal = ({ open, onClose, onCreated, initialWhatsappId }) =>
             value={category}
             onChange={(e) => setCategory(e.target.value)}
             label="Categoria"
-            disabled={formato === "carrossel"}
+            disabled={
+              formato === "carrossel" ||
+              (editando && String(template.status || "").toUpperCase() === "APPROVED")
+            }
           >
             <MenuItem value="UTILITY">Utilidade (UTILITY)</MenuItem>
             <MenuItem value="MARKETING">Marketing (MARKETING)</MenuItem>
@@ -446,6 +622,7 @@ const CreateTemplateModal = ({ open, onClose, onCreated, initialWhatsappId }) =>
             value={language}
             onChange={(e) => setLanguage(e.target.value)}
             label="Idioma"
+            disabled={editando}
           >
             {LANGUAGES.map((l) => (
               <MenuItem key={l.code} value={l.code}>
@@ -459,7 +636,7 @@ const CreateTemplateModal = ({ open, onClose, onCreated, initialWhatsappId }) =>
           <CarrosselEditor valor={carrossel} onChange={setCarrossel} />
         )}
 
-        {formato === "padrao" && (
+        {formato === "padrao" && !naoEditavel && (
         <>
         <FormControl variant="outlined" fullWidth className={classes.field}>
           <InputLabel>Cabeçalho</InputLabel>
@@ -608,10 +785,19 @@ const CreateTemplateModal = ({ open, onClose, onCreated, initialWhatsappId }) =>
             saving ||
             !whatsappId ||
             !name.trim() ||
+            Boolean(naoEditavel) ||
             (formato === "padrao" && !body.trim())
           }
         >
-          {saving ? <CircularProgress size={20} color="inherit" /> : "Criar"}
+          {saving ? (
+            <CircularProgress size={20} color="inherit" />
+          ) : editando ? (
+            "Salvar e enviar para revisão"
+          ) : whatsappIds.length > 1 ? (
+            `Criar em ${whatsappIds.length} conexões`
+          ) : (
+            "Criar"
+          )}
         </Button>
       </DialogActions>
     </Dialog>

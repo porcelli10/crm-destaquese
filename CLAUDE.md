@@ -9844,6 +9844,28 @@ pela campanha.
   carrossel e esperar a aprovação. Se o envio for recusado, os suspeitos são o
   `index` do botão como string (`"0"`, como no exemplo da doc) e o `payload`.
 
+### Editar template e criar em várias conexões (2026-11-03)
+
+- **Editar**: ícone de lápis na tela de Templates (só conexão `official`) abre
+  o `CreateTemplateModal` preenchido (`template` prop, `camposDoTemplate`).
+  `PUT /official-templates/:whatsappId/edit/:templateId` → `POST /{template_id}`
+  na Graph com os componentes INTEIROS (a Meta substitui). O template é
+  procurado na WABA da conexão pelo id; nome e idioma não mudam; categoria só
+  muda em template NÃO aprovado. Volta para revisão e vale para toda conexão
+  da mesma WABA. Limite da Meta: aprovado 1 edição/24 h e 10/30 dias.
+  Cabeçalho de mídia exige escolher o arquivo de novo (o exemplo não é
+  recuperável) e grava o arquivo novo em `TemplateMedia` de todas as conexões
+  da WABA. Carrossel e botão de link/telefone não são editáveis por aqui.
+- **Várias conexões**: o seletor de conexão é múltiplo; `whatsappIds` no
+  `POST /official-templates/create` cria em série, UMA vez por WABA (a segunda
+  conexão da mesma conta só ganha a mídia do envio, `mesmaContaDe`), e cada
+  conexão falha sozinha com o motivo em `resultados`. Teto de 30.
+  **Não provado com a Meta**: o handle do upload da amostra é usado em WABAs
+  diferentes — é do app, deve valer; se a Meta recusar, o motivo aparece por
+  conexão.
+
+7 testes em `controllers/__tests__/OfficialTemplateController.criarEditar.spec.ts`.
+
 ## O template da automação virava só o nome dele (2026-08-20)
 
 A conversa mostrava `[Template enviado: avaliacao_google]` no lugar do texto. O
