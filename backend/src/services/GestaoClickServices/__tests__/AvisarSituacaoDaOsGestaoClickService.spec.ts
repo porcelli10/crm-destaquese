@@ -58,6 +58,12 @@ const os = (id: string, modificado = agoraBrt()) => ({
 const integracao = (avisos: any[]) => ({ companyId: 87, osRegras: { avisos } });
 const AVISO = { situacaoId: PRONTO, mensagem: "Olá, {{cliente}}! Seu {{equipamento}} está pronto." };
 
+/** Uma data BRT de `h` horas atrás, no formato do GestãoClick. */
+const brtHaHoras = (h: number) => {
+  const d = new Date(Date.now() - 3 * 3600e3 - h * 3600e3);
+  return d.toISOString().slice(0, 19).replace("T", " ");
+};
+
 let cache: Record<string, string>;
 
 beforeEach(() => {
@@ -150,6 +156,49 @@ describe("AvisarSituacaoDaOsGestaoClickService", () => {
 
     expect(FindOrCreateTicketService).not.toHaveBeenCalled();
     expect(enviar).not.toHaveBeenCalled();
+  });
+
+  describe("pós-venda com atraso (atrasoDias/atrasoHoras)", () => {
+    const POSVENDA = {
+      situacaoId: PRONTO,
+      mensagem: "Oi, {{cliente}}! Tudo certo com o {{equipamento}}?",
+      atrasoDias: 1
+    };
+
+    it("O.S. retirada há 2h ainda AGUARDA: não manda e não marca (vai reavaliar depois)", async () => {
+      integ.findAll.mockResolvedValue([integracao([POSVENDA])]);
+      cache[`gestaoclick:aviso-semeado:87:${PRONTO}`] = "1";
+      chamar.mockResolvedValue({ data: [os("8", brtHaHoras(2))], meta: {} });
+
+      await AvisarSituacaoDaOsGestaoClickService();
+
+      expect(enviar).not.toHaveBeenCalled();
+      expect(cache[`gestaoclick:aviso:87:${PRONTO}:8`]).toBeUndefined();
+    });
+
+    it("passado 1 dia (25h), manda o pós-venda uma vez e marca a O.S.", async () => {
+      integ.findAll.mockResolvedValue([integracao([POSVENDA])]);
+      cache[`gestaoclick:aviso-semeado:87:${PRONTO}`] = "1";
+      chamar.mockResolvedValue({ data: [os("9", brtHaHoras(25))], meta: {} });
+
+      await AvisarSituacaoDaOsGestaoClickService();
+      await AvisarSituacaoDaOsGestaoClickService();
+
+      expect(enviar).toHaveBeenCalledTimes(1);
+      expect(enviar.mock.calls[0][0].body).toBe("Oi, Kauã! Tudo certo com o Samsung A03?");
+      expect(cache[`gestaoclick:aviso:87:${PRONTO}:9`]).toBe("vista");
+    });
+
+    it("retirada há 31h (passou da folga) não manda pós-venda atrasado, só marca", async () => {
+      integ.findAll.mockResolvedValue([integracao([POSVENDA])]);
+      cache[`gestaoclick:aviso-semeado:87:${PRONTO}`] = "1";
+      chamar.mockResolvedValue({ data: [os("10", brtHaHoras(31))], meta: {} });
+
+      await AvisarSituacaoDaOsGestaoClickService();
+
+      expect(enviar).not.toHaveBeenCalled();
+      expect(cache[`gestaoclick:aviso:87:${PRONTO}:10`]).toBe("vista");
+    });
   });
 
   it("falha no envio não derruba a rodada nem é repetida", async () => {

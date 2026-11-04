@@ -26,7 +26,22 @@ export interface AvisoDeSituacao {
   /** texto livre, com {{cliente}} {{numero}} {{equipamento}} {{total}} {{link}} */
   mensagem: string;
   template?: TemplateDoAviso;
+  /**
+   * PÓS-VENDA: horas a esperar depois que a O.S. entra na situação antes de
+   * avisar. Ausente/0 = na hora (comportamento original: "Aparelho Pronto"
+   * avisa já). O Rei do Celular quer "Pago e Retirado" 1 dia depois → 24.
+   */
+  atrasoHoras?: number;
 }
+
+/** `atrasoHoras`, ou `atrasoDias`×24; 0/ausente/lixo = sem atraso (avisa na hora). */
+const horasDeAtraso = (a: any): number => {
+  const h = Number(a?.atrasoHoras);
+  if (Number.isFinite(h) && h > 0) return h;
+  const d = Number(a?.atrasoDias);
+  if (Number.isFinite(d) && d > 0) return d * 24;
+  return 0;
+};
 
 /** Só os avisos com situação e mensagem; o resto é ignorado (config à mão). */
 export const avisosValidos = (regras: any): AvisoDeSituacao[] => {
@@ -36,20 +51,25 @@ export const avisosValidos = (regras: any): AvisoDeSituacao[] => {
       (a: any) =>
         a && String(a.situacaoId ?? "").trim() && String(a.mensagem ?? "").trim()
     )
-    .map((a: any) => ({
-      situacaoId: String(a.situacaoId).trim(),
-      mensagem: String(a.mensagem),
-      template:
-        a.template && String(a.template.nome ?? "").trim()
-          ? {
-              nome: String(a.template.nome).trim(),
-              idioma: String(a.template.idioma || "pt_BR"),
-              variaveis: Array.isArray(a.template.variaveis)
-                ? a.template.variaveis.map((v: any) => String(v))
-                : []
-            }
-          : undefined
-    }));
+    .map((a: any) => {
+      const atrasoHoras = horasDeAtraso(a);
+      return {
+        situacaoId: String(a.situacaoId).trim(),
+        mensagem: String(a.mensagem),
+        template:
+          a.template && String(a.template.nome ?? "").trim()
+            ? {
+                nome: String(a.template.nome).trim(),
+                idioma: String(a.template.idioma || "pt_BR"),
+                variaveis: Array.isArray(a.template.variaveis)
+                  ? a.template.variaveis.map((v: any) => String(v))
+                  : []
+              }
+            : undefined,
+        // só aparece quando há atraso: um aviso imediato fica idêntico ao de antes.
+        ...(atrasoHoras > 0 ? { atrasoHoras } : {})
+      };
+    });
 };
 
 /**
@@ -79,6 +99,35 @@ export const mexidaHaPouco = (os: any, agora: number = Date.now()): boolean => {
   const t = instanteDoGestaoClick(os?.modificado_em);
   if (t === null) return false;
   return agora - t <= JANELA_DO_AVISO_MS && t - agora <= 10 * 60 * 1000;
+};
+
+export type DecisaoDoAtraso = "aguardar" | "enviar" | "tarde" | "sem_data";
+
+/**
+ * PÓS-VENDA: a O.S. entra na situação e o aviso só sai `atrasoMs` depois. Como
+ * o GestãoClick não avisa de mudança, a rodada (5 em 5 min) pergunta a cada vez
+ * se já deu a hora — por isso, diferente do aviso imediato, a O.S. em espera
+ * NÃO é marcada como vista (senão nunca mais seria reavaliada):
+ *
+ *  - "aguardar": `modificado_em` + atraso ainda não chegou → não marca, revisita.
+ *  - "enviar":   passou da hora e dentro da folga de `janelaMs` → envia e marca.
+ *  - "tarde":    passou da hora há mais que a folga (serviço ficou fora do ar,
+ *                cache perdido de uma O.S. velha) → marca e NÃO envia, pra não
+ *                disparar um pós-venda dias atrasado.
+ *  - "sem_data": O.S. sem `modificado_em` legível → marca e não envia.
+ */
+export const decisaoDoAtraso = (
+  modificadoEm: unknown,
+  atrasoMs: number,
+  agora: number = Date.now(),
+  janelaMs: number = JANELA_DO_AVISO_MS
+): DecisaoDoAtraso => {
+  const t = instanteDoGestaoClick(modificadoEm);
+  if (t === null) return "sem_data";
+  const quando = t + atrasoMs;
+  if (agora < quando) return "aguardar";
+  if (agora - quando > janelaMs) return "tarde";
+  return "enviar";
 };
 
 /** "KAUÃ SODRÉ DE JESUS" → "Kauã". Sem nome, vazio. */

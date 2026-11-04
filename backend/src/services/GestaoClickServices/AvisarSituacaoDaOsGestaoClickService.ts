@@ -11,6 +11,7 @@ import {
   avisosValidos,
   chaveSemeada,
   chaveVista,
+  decisaoDoAtraso,
   mexidaHaPouco,
   renderizarAviso,
   variaveisDaOs
@@ -171,6 +172,23 @@ const rodarAviso = async (
     return;
   }
 
+  const atrasoMs = (aviso.atrasoHoras || 0) * 60 * 60 * 1000;
+
+  const enviar = async (os: any, sufixoLog: string): Promise<void> => {
+    orcamento.restante -= 1;
+    try {
+      const r = await avisarUma(integracao, companyId, aviso, os);
+      logger.info(
+        `[gestaoclick-aviso] empresa ${companyId}: O.S. ${os.codigo} "${os.nome_situacao}"${sufixoLog} → ${r}`
+      );
+    } catch (err: any) {
+      Sentry.captureException(err);
+      logger.warn(
+        `[gestaoclick-aviso] empresa ${companyId}: O.S. ${os.codigo} falhou ao avisar: ${err?.message}`
+      );
+    }
+  };
+
   for (const os of lista) {
     if (orcamento.restante <= 0) return;
     const chave = chaveVista(companyId, aviso.situacaoId, String(os.id));
@@ -179,27 +197,27 @@ const rodarAviso = async (
 
     /*
      * Marca ANTES de enviar: falhar é melhor que repetir. Um envio que estoura
-     * no meio e é tentado de novo 5 min depois seria o cliente recebendo
-     * "seu aparelho está pronto" duas, três vezes.
+     * no meio e é tentado de novo 5 min depois seria o cliente recebendo a
+     * mensagem duas, três vezes. No pós-venda, a O.S. em "aguardar" é a única
+     * que fica SEM marcar — pra ser reavaliada até dar a hora.
      */
+    if (atrasoMs > 0) {
+      const d = decisaoDoAtraso(os?.modificado_em, atrasoMs);
+      if (d === "aguardar") continue;
+      // eslint-disable-next-line no-await-in-loop
+      await gravarCache(chave, "vista", "EX", LEMBRAR_S);
+      // "tarde"/"sem_data" resolvem a O.S. sem mandar pós-venda atrasado.
+      // eslint-disable-next-line no-await-in-loop
+      if (d === "enviar") await enviar(os, ` (pós-venda +${aviso.atrasoHoras}h)`);
+      continue;
+    }
+
+    // AVISO IMEDIATO (comportamento original): marca já e manda se mexida há pouco.
     // eslint-disable-next-line no-await-in-loop
     await gravarCache(chave, "vista", "EX", LEMBRAR_S);
-
     if (!mexidaHaPouco(os)) continue;
-
-    orcamento.restante -= 1;
-    try {
-      // eslint-disable-next-line no-await-in-loop
-      const r = await avisarUma(integracao, companyId, aviso, os);
-      logger.info(
-        `[gestaoclick-aviso] empresa ${companyId}: O.S. ${os.codigo} "${os.nome_situacao}" → ${r}`
-      );
-    } catch (err: any) {
-      Sentry.captureException(err);
-      logger.warn(
-        `[gestaoclick-aviso] empresa ${companyId}: O.S. ${os.codigo} falhou ao avisar: ${err?.message}`
-      );
-    }
+    // eslint-disable-next-line no-await-in-loop
+    await enviar(os, "");
   }
 };
 

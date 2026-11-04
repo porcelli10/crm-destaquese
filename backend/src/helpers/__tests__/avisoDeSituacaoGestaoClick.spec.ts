@@ -1,5 +1,6 @@
 import {
   avisosValidos,
+  decisaoDoAtraso,
   equipamentoDaOs,
   instanteDoGestaoClick,
   mexidaHaPouco,
@@ -30,6 +31,45 @@ describe("avisosValidos", () => {
       avisos: [{ situacaoId: 1, mensagem: "m", template: { nome: "aparelho_pronto", variaveis: ["cliente"] } }]
     });
     expect(a.template).toEqual({ nome: "aparelho_pronto", idioma: "pt_BR", variaveis: ["cliente"] });
+  });
+
+  it("lê o atraso (pós-venda); sem atraso o campo nem aparece", () => {
+    const [semAtraso] = avisosValidos({ avisos: [{ situacaoId: "1", mensagem: "m" }] });
+    expect(semAtraso).not.toHaveProperty("atrasoHoras");
+
+    const [porHoras] = avisosValidos({ avisos: [{ situacaoId: "1", mensagem: "m", atrasoHoras: 6 }] });
+    expect(porHoras.atrasoHoras).toBe(6);
+
+    // "1 dia depois" é o pedido do Rei do Celular — dias viram horas.
+    const [porDias] = avisosValidos({ avisos: [{ situacaoId: "1", mensagem: "m", atrasoDias: 1 }] });
+    expect(porDias.atrasoHoras).toBe(24);
+
+    const [lixo] = avisosValidos({ avisos: [{ situacaoId: "1", mensagem: "m", atrasoHoras: "x" }] });
+    expect(lixo).not.toHaveProperty("atrasoHoras");
+  });
+});
+
+describe("decisaoDoAtraso", () => {
+  const HORA = 3600_000;
+  // "2026-11-03 13:58:56" BRT = 16:58:56Z — a retirada da O.S.
+  const retirada = Date.parse("2026-11-03T16:58:56Z");
+  const data = "2026-11-03 13:58:56";
+  const atraso = 24 * HORA; // 1 dia
+
+  it("antes da hora, aguarda (não resolve a O.S. ainda)", () => {
+    expect(decisaoDoAtraso(data, atraso, retirada + 2 * HORA)).toBe("aguardar");
+  });
+
+  it("passou do atraso e dentro da folga de 6h: envia", () => {
+    expect(decisaoDoAtraso(data, atraso, retirada + atraso + HORA)).toBe("enviar");
+  });
+
+  it("passou do atraso há mais que a folga: tarde demais, não envia", () => {
+    expect(decisaoDoAtraso(data, atraso, retirada + atraso + 7 * HORA)).toBe("tarde");
+  });
+
+  it("sem data legível vira sem_data", () => {
+    expect(decisaoDoAtraso("", atraso, retirada)).toBe("sem_data");
   });
 });
 
