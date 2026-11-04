@@ -31,6 +31,14 @@ jest.mock("../../services/MaposServices/BuscarOsService", () => ({
   __esModule: true,
   default: jest.fn()
 }));
+jest.mock("../../services/ServiceOrderServices/AbrirOsNativaService", () => ({
+  __esModule: true,
+  default: jest.fn()
+}));
+jest.mock("../../services/ServiceOrderServices/criarOsPeloAgente", () => ({
+  __esModule: true,
+  criarOsPeloAgenteLigado: jest.fn()
+}));
 
 import { consultarViaApi, gravarFonte } from "../OsApiController";
 import { fonteDaConsultaDeOs } from "../../services/ServiceOrderServices/fonteDaConsultaDeOs";

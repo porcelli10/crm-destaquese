@@ -16,6 +16,9 @@ osApiRoutes.get("/api/os", tokenAuth, OsApiController.consultarViaApi);
 // valem com "Abrir O.S. pelo agente" ligado na integração.
 osApiRoutes.post("/api/os/cliente", tokenAuth, OsApiController.cadastrarClienteViaApi);
 osApiRoutes.post("/api/os", tokenAuth, OsApiController.abrirViaApi);
+// Abre a O.S. NATIVA do CRM (ServiceOrders). Só com a flag `criarOsPeloAgente`
+// ligada na empresa.
+osApiRoutes.post("/api/os/crm", tokenAuth, OsApiController.abrirNativaViaApi);
 osApiRoutes.get("/api/os/preco", tokenAuth, OsApiController.precoViaApi);
 
 /* A escolha da fonte, no painel. Só admin. */

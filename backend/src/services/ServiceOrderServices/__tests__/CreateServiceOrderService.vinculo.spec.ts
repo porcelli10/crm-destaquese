@@ -28,6 +28,7 @@ jest.mock("../helpers", () => ({
   pickWritable: (d: any) => d,
   toNumber: (v: any) => Number(v) || 0,
   toDateOrNull: () => null,
+  toIntOrNull: () => null,
   reloadServiceOrder: jest.fn(async (id: number) => ({ id })),
   emitServiceOrder: jest.fn(),
   appendStatusHistory: () => "[]"

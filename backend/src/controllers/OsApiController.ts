@@ -10,6 +10,8 @@ import {
   abrirOsNoGestaoClick,
   garantirClienteNoGestaoClick
 } from "../services/GestaoClickServices/AbrirOsGestaoClickService";
+import AbrirOsNativaService from "../services/ServiceOrderServices/AbrirOsNativaService";
+import { criarOsPeloAgenteLigado } from "../services/ServiceOrderServices/criarOsPeloAgente";
 import {
   CHAVE_DA_FONTE,
   ehFonteValida,
@@ -158,6 +160,44 @@ export const abrirViaApi = async (req: Request, res: Response): Promise<Response
       endereco: b.endereco && typeof b.endereco === "object" ? b.endereco : undefined,
       itens: Array.isArray(b.itens) ? b.itens : undefined,
       delivery: b.delivery
+    })
+  );
+};
+
+/**
+ * POST /api/os/crm — o agente ABRE a O.S. NATIVA do CRM (tabela ServiceOrders).
+ *
+ * Irmã da `abrirViaApi` (que abre no GestãoClick): mesma forma de resposta
+ * (`{ ok, ... }` sempre 200, com a frase pronta para o agente repetir), mas
+ * cria no CRM. Só vale com a flag `criarOsPeloAgente` ligada na empresa —
+ * criar O.S. deixa registro visível ao time, então nasce desligado.
+ *
+ * `tokenAuth` entrega `whatsappId` em `req.params`; a empresa sai dele, nunca
+ * do corpo. O telefone é o da CONVERSA (o agente o tira do contexto do turno).
+ */
+export const abrirNativaViaApi = async (req: Request, res: Response): Promise<Response> => {
+  const { whatsappId } = req.params as unknown as { whatsappId: number };
+  const conexao = await Whatsapp.findByPk(whatsappId);
+  if (!conexao) throw new AppError("ERR_NO_WAPP_FOUND", 404);
+
+  const b = req.body || {};
+  if (!b.telefone) {
+    return res.status(400).json({ ok: false, motivo: "telefone_obrigatorio", mensagem: "Informe o telefone da conversa." });
+  }
+  if (!(await criarOsPeloAgenteLigado(conexao.companyId))) {
+    return res.json({ ok: false, motivo: "desligado", mensagem: "Abrir O.S. pelo agente está desligado nesta loja." });
+  }
+
+  return res.json(
+    await AbrirOsNativaService({
+      companyId: conexao.companyId,
+      telefone: String(b.telefone),
+      nome: b.nome,
+      equipamento: b.equipamento,
+      marca: b.marca,
+      modelo: b.modelo,
+      defeito: b.defeito,
+      valor: b.valor
     })
   );
 };
