@@ -64,6 +64,27 @@ export const SINONIMOS_DE_BUSCA: string[][] = [
    * **575** contra 152 "SAMSUNG" — quem busca "samsung" ali via um quarto do
    * que a loja tem. Na Tupã as abreviações não aparecem, e não custam nada.
    */
+  /*
+   * Tampa de vidro de trás (back glass): o cliente pede "tela traseira" / "tela
+   * de trás", o catálogo escreve "TAMPA" ou "VIDRO TRASEIRO". Sem isto, "tela
+   * traseira iphone 13" exigia "tela" E "traseira" no nome e não achava a
+   * "Tampa iPhone 13" — caso real Rei do Celular 04/11 (lead Darlan): a peça
+   * estava a R$ 400 na prateleira e o agente transferiu por não achar preço.
+   *
+   * Só formas específicas (de 2+ palavras ou a própria "tampa"): "traseira"
+   * sozinha traria "CAMERA TRASEIRA", exatamente a poluição que a lista evita —
+   * e quem separa tela × tampa é o `exactPart` (GRUPOS.TAMPA). A "tela" da
+   * FRENTE não é afetada: ela é palavra solta, nunca a frase "tela traseira".
+   */
+  [
+    "tela traseira",
+    "tela de tras",
+    "tela de traz",
+    "tampa traseira",
+    "tampa de vidro",
+    "vidro traseiro",
+    "tampa"
+  ],
   ["bateria", "bat"],
   /*
    * "=ios" é PALAVRA INTEIRA, não pedaço: "ios" está dentro de "acessórios",

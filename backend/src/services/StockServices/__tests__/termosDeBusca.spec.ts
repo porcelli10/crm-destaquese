@@ -6,6 +6,7 @@ import {
 } from "../termosDeBusca";
 
 const CONECTOR = SINONIMOS_DE_BUSCA[0];
+const TAMPA = SINONIMOS_DE_BUSCA[1];
 
 describe("termosDeBusca", () => {
   it("palavra comum vira um termo com ela mesma", () => {
@@ -93,6 +94,51 @@ describe("termosDeBusca", () => {
     });
   });
 
+  /*
+   * Tampa de vidro de trás: o cliente pede "tela traseira", o catálogo escreve
+   * "TAMPA"/"VIDRO TRASEIRO". Caso Rei do Celular 04/11 (lead Darlan, iPhone 13).
+   */
+  describe("a tampa traseira tem os nomes do cliente e os do cadastro", () => {
+    it('"tela traseira" é UMA frase e expande para o grupo da tampa', () => {
+      expect(termosDeBusca("tela traseira")).toEqual([TAMPA]);
+      expect(TAMPA).toEqual(expect.arrayContaining(["tampa", "vidro traseiro"]));
+    });
+
+    it('"tela de tras"/"tela de traz" também caem no grupo', () => {
+      expect(termosDeBusca("tela de tras")).toEqual([TAMPA]);
+      expect(termosDeBusca("tela de traz")).toEqual([TAMPA]);
+    });
+
+    it("a frase ganha das palavras, e o modelo continua exigido", () => {
+      expect(termosDeBusca("tela traseira iphone 13")).toEqual([
+        TAMPA,
+        ["iphone", "iph", "=ios"],
+        ["13"]
+      ]);
+    });
+
+    it('"tampa" sozinha alcança quem escreveu "vidro traseiro"', () => {
+      expect(termosDeBusca("tampa a05")).toEqual([TAMPA, ["a05"]]);
+    });
+
+    it("a TELA da frente NÃO é afetada — só a frase traseira", () => {
+      // "tela" solta segue palavra comum; nunca o grupo da tampa.
+      expect(termosDeBusca("tela iphone 13")).toEqual([
+        ["tela"],
+        ["iphone", "iph", "=ios"],
+        ["13"]
+      ]);
+    });
+
+    it("toda variante da tampa também é reconhecida pelo exactPart", () => {
+      const tampa = GRUPOS.TAMPA.map(v => v.toLowerCase());
+
+      TAMPA.forEach(variante => {
+        expect(tampa).toContain(variante);
+      });
+    });
+  });
+
   it("as variantes estão gravadas minúsculas e sem acento", () => {
     SINONIMOS_DE_BUSCA.flat().forEach(v => {
       expect(v).toBe(v.toLowerCase());
@@ -113,7 +159,9 @@ describe("abreviações do cadastro", () => {
   });
 
   it("a forma curta é substring da longa — uma variante cobre as duas", () => {
-    SINONIMOS_DE_BUSCA.slice(1).forEach(([longa, curta]) => {
+    // Índices 0 (conector) e 1 (tampa) são grupos de SINÔNIMO de frase, não
+    // pares abreviação longa/curta; as abreviações começam no índice 2.
+    SINONIMOS_DE_BUSCA.slice(2).forEach(([longa, curta]) => {
       expect(longa.includes(curta)).toBe(true);
     });
   });

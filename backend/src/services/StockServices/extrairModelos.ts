@@ -61,6 +61,14 @@ const TIPOS_DE_PECA = [
   "ALTO FALANTE",
   "TAMPA TRASEIRA",
   "VIDRO TRASEIRO",
+  // "TELA TRASEIRA"/"TELA DE TRAS"/"TELA DE TRAZ" é como o cliente chama a
+  // tampa de vidro de trás (back glass) — caso real Rei do Celular 04/11 (lead
+  // Darlan, iPhone 13). Precisa vir ANTES de "FRONTAL"/"TELA", senão o strip
+  // tiraria só "TELA" e sobraria "TRASEIRA" como falso modelo. Ver GRUPOS.TAMPA.
+  "TELA TRASEIRA",
+  "TELA DE TRAS",
+  "TELA DE TRAZ",
+  "TAMPA DE VIDRO",
   "PELICULA 3D",
   "PELICULA",
   "FRONTAL",
@@ -520,7 +528,22 @@ export const GRUPOS: Record<string, string[]> = {
     "CONECTOR"
   ],
   BATERIA: ["BATERIA", "PILHA"],
-  TAMPA: ["TAMPA TRASEIRA", "TAMPA", "VIDRO TRASEIRO", "VIDRO"],
+  // "TELA TRASEIRA"/"TELA DE TRAS"/"TELA DE TRAZ": o cliente chama a tampa de
+  // vidro de trás de "tela traseira" — é a TRASEIRA, não a TELA (frente). Sem
+  // isto, `tipoDePeca("tela traseira")` casava o prefixo "TELA" e classificava
+  // como tela da frente, então a Tampa achada na busca era cortada por
+  // `exactPart` (caso Rei do Celular 04/11, lead Darlan, iPhone 13). As frases
+  // ganham de "TELA" porque `FRASES_DE_PECA` ordena da mais longa para a curta.
+  TAMPA: [
+    "TAMPA TRASEIRA",
+    "TAMPA DE VIDRO",
+    "TAMPA",
+    "VIDRO TRASEIRO",
+    "VIDRO",
+    "TELA TRASEIRA",
+    "TELA DE TRAS",
+    "TELA DE TRAZ"
+  ],
   PELICULA: ["PELICULA 3D", "PELICULA"],
   BIOMETRIA: ["LEITOR BIOMETRICO", "BIOMETRIA"],
   "FLEX POWER": ["FLEX BOTAO POWER", "FLEX POWER"],

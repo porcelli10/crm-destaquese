@@ -173,6 +173,23 @@ describe("pecaServeTipo", () => {
     expect(pecaServeTipo("lente", "LENTE CAMERA IPHONE 13 (KIT)")).toBe(true);
   });
 
+  /*
+   * "tela traseira" é a TAMPA de vidro de trás, não a TELA da frente — caso
+   * Rei do Celular 04/11 (lead Darlan): pediu "tela traseira iPhone 13" e a
+   * peça estava cadastrada como "Tampa iPhone 13". Antes, a frase casava o
+   * prefixo "TELA" e o exactPart cortava a Tampa achada na busca.
+   */
+  it('"tela traseira" é a tampa, não a tela da frente', () => {
+    expect(pecaServeTipo("tela traseira", "TAMPA IPHONE 13")).toBe(true);
+    expect(pecaServeTipo("tela de tras", "VIDRO TRASEIRO IPHONE 13")).toBe(true);
+    expect(pecaServeTipo("tela de traz", "TAMPA TRASEIRA A05")).toBe(true);
+    // Não vira tela da frente:
+    expect(pecaServeTipo("tela traseira", "FRONTAL IPHONE 13")).toBe(false);
+    // E a TELA da frente segue tela, intacta:
+    expect(pecaServeTipo("tela", "FRONTAL IPHONE 13")).toBe(true);
+    expect(pecaServeTipo("tela", "TAMPA IPHONE 13")).toBe(false);
+  });
+
   it("peça não reconhecida devolve null (não sei), nunca false", () => {
     expect(pecaServeTipo("", "FRONTAL A13")).toBeNull();
     expect(pecaServeTipo("tela", "PRODUTO SEM PADRAO 123")).toBeNull();
