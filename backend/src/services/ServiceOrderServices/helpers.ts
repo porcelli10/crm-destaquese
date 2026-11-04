@@ -47,6 +47,7 @@ export const WRITABLE_FIELDS = [
   "paymentMethod",
   "warrantyDays",
   "deliveryForecast",
+  "closedAt",
   "checklist",
   "entryNotes",
   "entryPhotos",

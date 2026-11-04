@@ -68,6 +68,9 @@ const UpdateServiceOrderService = async ({
   if (payload.deliveryForecast !== undefined) {
     payload.deliveryForecast = toDateOrNull(payload.deliveryForecast);
   }
+  if (payload.closedAt !== undefined) {
+    payload.closedAt = toDateOrNull(payload.closedAt);
+  }
 
   const statusChanged =
     payload.status !== undefined && payload.status !== serviceOrder.status;
@@ -85,7 +88,12 @@ const UpdateServiceOrderService = async ({
     if (payload.status === "aprovado" && !serviceOrder.approvedAt) {
       payload.approvedAt = new Date();
     }
-    if (payload.status === "concluido" && !serviceOrder.closedAt) {
+    // Só carimba sozinha se ninguém informou a data de saída no mesmo salvamento.
+    if (
+      payload.status === "concluido" &&
+      !serviceOrder.closedAt &&
+      payload.closedAt === undefined
+    ) {
       payload.closedAt = new Date();
     }
   }

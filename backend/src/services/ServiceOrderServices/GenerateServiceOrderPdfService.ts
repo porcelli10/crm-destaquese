@@ -485,6 +485,11 @@ export const renderServiceOrderPdf = async (
       full: true
     },
     {
+      label: "Data de saída",
+      value: serviceOrder.closedAt ? formatDate(serviceOrder.closedAt) : "-",
+      full: true
+    },
+    {
       label: "Forma de pagamento",
       value: serviceOrder.paymentMethod,
       full: true

@@ -43,6 +43,7 @@ interface Request {
   paymentMethod?: string;
   warrantyDays?: number | string;
   deliveryForecast?: string | Date;
+  closedAt?: string | Date;
   items?: ServiceOrderItemData[];
   /**
    * Quem abriu, quando não é um usuário — a automação do Kanban. Vai para o
@@ -150,7 +151,9 @@ const CreateServiceOrderService = async ({
         // automatica do primeiro status sairia sem ele.
         publicToken: gerarToken(),
         approvedAt: status === "aprovado" ? new Date() : null,
-        closedAt: status === "concluido" ? new Date() : null,
+        // Data de saída (entrega ao cliente): aceita o que foi digitado; sem ela,
+        // carimba sozinha quando a O.S. já nasce concluída.
+        closedAt: toDateOrNull(data.closedAt) || (status === "concluido" ? new Date() : null),
         statusHistory: appendStatusHistory(null, {
           status,
           userId,

@@ -110,6 +110,27 @@ const emptyOrder = {
   paymentMethod: "",
   warrantyDays: 0,
   deliveryForecast: "",
+  closedAt: "",
+};
+
+// Preenchimento rápido: clicar preenche o campo, mas dá para digitar outro valor.
+const TIPOS_DE_EQUIPAMENTO = [
+  "Celular",
+  "iPad",
+  "Tablet",
+  "Notebook",
+  "Apple Watch",
+  "Fone",
+];
+const FORMAS_DE_PAGAMENTO = ["Dinheiro", "PIX", "Débito", "Crédito"];
+
+// <input type="datetime-local"> quer "YYYY-MM-DDTHH:mm" em horário LOCAL.
+const paraInputDataHora = (valor) => {
+  if (!valor) return "";
+  const d = new Date(valor);
+  if (Number.isNaN(d.getTime())) return "";
+  const off = d.getTimezoneOffset() * 60000;
+  return new Date(d.getTime() - off).toISOString().slice(0, 16);
 };
 
 const lerFotos = (bruto) => {
@@ -199,6 +220,7 @@ const ServiceOrderModal = ({
         deliveryForecast: data.deliveryForecast
           ? String(data.deliveryForecast).slice(0, 10)
           : "",
+        closedAt: paraInputDataHora(data.closedAt),
       });
       setChecklist(parseChecklist(data.checklist));
       setFotos(lerFotos(data.entryPhotos));
@@ -494,6 +516,8 @@ const ServiceOrderModal = ({
     discount: toNumber(order.discount),
     warrantyDays: parseInt(order.warrantyDays, 10) || 0,
     deliveryForecast: order.deliveryForecast || null,
+    // Horário local digitado → ISO absoluto, sem ambiguidade de fuso no servidor.
+    closedAt: order.closedAt ? new Date(order.closedAt).toISOString() : null,
     items: [
       ...(toNumber(valorServico) > 0
         ? [
@@ -696,6 +720,22 @@ const ServiceOrderModal = ({
       fullWidth
       {...extra}
     />
+  );
+
+  // Atalhos de preenchimento: clicar joga o valor no campo (que segue editável).
+  const atalhos = (key, opcoes) => (
+    <div style={{ display: "flex", flexWrap: "wrap", gap: 4, marginTop: 4 }}>
+      {opcoes.map((opcao) => (
+        <Chip
+          key={opcao}
+          label={opcao}
+          size="small"
+          variant={order[key] === opcao ? "default" : "outlined"}
+          color={order[key] === opcao ? "primary" : "default"}
+          onClick={() => setOrder((prev) => ({ ...prev, [key]: opcao }))}
+        />
+      ))}
+    </div>
   );
 
   return (
@@ -920,6 +960,7 @@ const ServiceOrderModal = ({
             <Grid container spacing={1}>
               <Grid item xs={12} sm={4}>
                 {field("Tipo de equipamento", "equipmentType")}
+                {atalhos("equipmentType", TIPOS_DE_EQUIPAMENTO)}
               </Grid>
               <Grid item xs={12} sm={4}>
                 {field("Marca", "brand")}
@@ -1197,12 +1238,24 @@ const ServiceOrderModal = ({
               </Grid>
               <Grid item xs={12} sm={4}>
                 {field("Forma de pagamento", "paymentMethod")}
+                {atalhos("paymentMethod", FORMAS_DE_PAGAMENTO)}
               </Grid>
               <Grid item xs={12} sm={4}>
                 {field("Garantia (dias)", "warrantyDays", {
                   type: "number",
                   // Quanto falta: conta da conclusão da O.S.
                   helperText: textoDaGarantia(garantiaRestante(order.closedAt, order.warrantyDays)) || " ",
+                })}
+              </Grid>
+            </Grid>
+
+            <Grid container spacing={1}>
+              <Grid item xs={12} sm={6}>
+                {field("Data de saída (entrega ao cliente)", "closedAt", {
+                  type: "datetime-local",
+                  InputLabelProps: { shrink: true },
+                  helperText:
+                    "Quando o cliente retirou. Preenche sozinho ao concluir a O.S.; a garantia conta a partir daqui.",
                 })}
               </Grid>
             </Grid>
