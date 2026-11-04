@@ -491,7 +491,14 @@ export const renderServiceOrderPdf = async (
     },
     {
       label: "Forma de pagamento",
-      value: serviceOrder.paymentMethod,
+      // Parcelas só fazem sentido no crédito; mostra "Crédito — 6x" quando há.
+      value: (() => {
+        const forma = serviceOrder.paymentMethod || "-";
+        const ehCredito = /cr[ée]dito/i.test(forma);
+        return ehCredito && serviceOrder.installments
+          ? `${forma} — ${serviceOrder.installments}x`
+          : forma;
+      })(),
       full: true
     },
     {

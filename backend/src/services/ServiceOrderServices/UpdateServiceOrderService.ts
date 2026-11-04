@@ -14,6 +14,7 @@ import {
   calculateTotal,
   toNumber,
   toDateOrNull,
+  toIntOrNull,
   reloadServiceOrder,
   emitServiceOrder,
   appendStatusHistory
@@ -64,6 +65,9 @@ const UpdateServiceOrderService = async ({
   }
   if (payload.warrantyDays !== undefined) {
     payload.warrantyDays = Math.trunc(toNumber(payload.warrantyDays));
+  }
+  if (payload.installments !== undefined) {
+    payload.installments = toIntOrNull(payload.installments);
   }
   if (payload.deliveryForecast !== undefined) {
     payload.deliveryForecast = toDateOrNull(payload.deliveryForecast);

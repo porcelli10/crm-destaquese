@@ -122,6 +122,10 @@ class ServiceOrder extends Model<ServiceOrder> {
   @Column(DataType.STRING)
   paymentMethod: string;
 
+  // Parcelas do crédito. Nulo = à vista / sem parcelamento.
+  @Column(DataType.INTEGER)
+  installments: number;
+
   @Default(0)
   @Column
   warrantyDays: number;

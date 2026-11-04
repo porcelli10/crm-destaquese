@@ -45,6 +45,7 @@ export const WRITABLE_FIELDS = [
   "internalNotes",
   "discount",
   "paymentMethod",
+  "installments",
   "warrantyDays",
   "deliveryForecast",
   "closedAt",
@@ -68,6 +69,14 @@ export const toDateOrNull = (value: any): Date | null => {
   if (value === null || value === undefined || value === "") return null;
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? null : date;
+};
+
+// Parcelas: inteiro positivo ou null. Diferente de warrantyDays (que vira 0
+// quando vazio), aqui o vazio é "não parcelado" — null, não zero.
+export const toIntOrNull = (value: any): number | null => {
+  if (value === null || value === undefined || value === "") return null;
+  const parsed = parseInt(value, 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : null;
 };
 
 export const calculateTotal = (

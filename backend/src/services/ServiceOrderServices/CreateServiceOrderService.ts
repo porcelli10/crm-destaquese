@@ -13,6 +13,7 @@ import {
   pickWritable,
   toNumber,
   toDateOrNull,
+  toIntOrNull,
   reloadServiceOrder,
   emitServiceOrder,
   appendStatusHistory
@@ -41,6 +42,7 @@ interface Request {
   internalNotes?: string;
   discount?: number | string;
   paymentMethod?: string;
+  installments?: number | string;
   warrantyDays?: number | string;
   deliveryForecast?: string | Date;
   closedAt?: string | Date;
@@ -143,6 +145,7 @@ const CreateServiceOrderService = async ({
         customerName,
         customerPhone,
         discount: toNumber(data.discount),
+        installments: toIntOrNull(data.installments),
         warrantyDays: Math.trunc(toNumber(data.warrantyDays)),
         deliveryForecast: toDateOrNull(data.deliveryForecast),
         totalValue: calculateTotal(items, data.discount),

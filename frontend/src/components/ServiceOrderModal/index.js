@@ -108,12 +108,14 @@ const emptyOrder = {
   entryNotes: "",
   discount: 0,
   paymentMethod: "",
+  installments: "",
   warrantyDays: 0,
   deliveryForecast: "",
   closedAt: "",
 };
 
-// Preenchimento rápido: clicar preenche o campo, mas dá para digitar outro valor.
+// Sugestões do seletor de tipo de equipamento. É Autocomplete freeSolo: abre a
+// lista, mas dá para digitar um tipo fora dela (caixa de som, controle...).
 const TIPOS_DE_EQUIPAMENTO = [
   "Celular",
   "iPad",
@@ -123,6 +125,11 @@ const TIPOS_DE_EQUIPAMENTO = [
   "Fone",
 ];
 const FORMAS_DE_PAGAMENTO = ["Dinheiro", "PIX", "Débito", "Crédito"];
+// Parcelas do crédito (1x a 18x). Só aparece quando "Crédito" está escolhido.
+const MAX_PARCELAS = 18;
+const PARCELAS = Array.from({ length: MAX_PARCELAS }, (_, i) => i + 1);
+// A forma de pagamento que habilita o parcelamento (os atalhos gravam "Crédito").
+const ehCredito = (forma) => /cr[ée]dito/i.test(forma || "");
 
 // <input type="datetime-local"> quer "YYYY-MM-DDTHH:mm" em horário LOCAL.
 const paraInputDataHora = (valor) => {
@@ -217,6 +224,7 @@ const ServiceOrderModal = ({
         ...data,
         discount: toNumber(data.discount),
         warrantyDays: data.warrantyDays || 0,
+        installments: data.installments || "",
         deliveryForecast: data.deliveryForecast
           ? String(data.deliveryForecast).slice(0, 10)
           : "",
@@ -515,6 +523,11 @@ const ServiceOrderModal = ({
     technicianId: order.technicianId || null,
     discount: toNumber(order.discount),
     warrantyDays: parseInt(order.warrantyDays, 10) || 0,
+    // Parcelas só valem no crédito; em qualquer outra forma vai null (limpa um
+    // valor que tenha ficado de quando "Crédito" estava escolhido).
+    installments: ehCredito(order.paymentMethod)
+      ? parseInt(order.installments, 10) || null
+      : null,
     deliveryForecast: order.deliveryForecast || null,
     // Horário local digitado → ISO absoluto, sem ambiguidade de fuso no servidor.
     closedAt: order.closedAt ? new Date(order.closedAt).toISOString() : null,
@@ -959,8 +972,33 @@ const ServiceOrderModal = ({
             </Typography>
             <Grid container spacing={1}>
               <Grid item xs={12} sm={4}>
-                {field("Tipo de equipamento", "equipmentType")}
-                {atalhos("equipmentType", TIPOS_DE_EQUIPAMENTO)}
+                {/*
+                  Lista das opções comuns, mas `freeSolo`: dá para digitar um
+                  tipo fora da lista (caixa de som, controle...), como o campo
+                  de texto fazia antes.
+                */}
+                <Autocomplete
+                  freeSolo
+                  fullWidth
+                  options={TIPOS_DE_EQUIPAMENTO}
+                  inputValue={order.equipmentType || ""}
+                  onInputChange={(e, valor, motivo) => {
+                    if (motivo === "input") {
+                      setOrder((prev) => ({ ...prev, equipmentType: valor }));
+                    }
+                  }}
+                  onChange={(e, valor) => {
+                    setOrder((prev) => ({ ...prev, equipmentType: valor || "" }));
+                  }}
+                  renderInput={(params) => (
+                    <TextField
+                      {...params}
+                      label="Tipo de equipamento"
+                      variant="outlined"
+                      margin="dense"
+                    />
+                  )}
+                />
               </Grid>
               <Grid item xs={12} sm={4}>
                 {field("Marca", "brand")}
@@ -1239,6 +1277,25 @@ const ServiceOrderModal = ({
               <Grid item xs={12} sm={4}>
                 {field("Forma de pagamento", "paymentMethod")}
                 {atalhos("paymentMethod", FORMAS_DE_PAGAMENTO)}
+                {/* Parcelas só no crédito. */}
+                {ehCredito(order.paymentMethod) && (
+                  <TextField
+                    select
+                    label="Parcelas"
+                    value={order.installments || ""}
+                    onChange={handleChange("installments")}
+                    variant="outlined"
+                    margin="dense"
+                    fullWidth
+                    style={{ marginTop: 8 }}
+                  >
+                    {PARCELAS.map((n) => (
+                      <MenuItem key={n} value={n}>
+                        {n}x
+                      </MenuItem>
+                    ))}
+                  </TextField>
+                )}
               </Grid>
               <Grid item xs={12} sm={4}>
                 {field("Garantia (dias)", "warrantyDays", {
