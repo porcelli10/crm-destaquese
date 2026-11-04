@@ -23,6 +23,7 @@ import { getGroupInfo, downloadMessageMedia } from "./uazapiApi";
 import DispatchUazapiIntegration from "./DispatchUazapiIntegration";
 import { deveAplicarAck } from "../../helpers/ackDaMensagem";
 import DetectarOrigemDoLeadService from "../LeadOriginServices/DetectarOrigemDoLeadService";
+import RunMessageReceivedAutomationsService from "../KanbanAutomationServices/RunMessageReceivedAutomationsService";
 import MarcarLeadOrganicoService from "../LeadOriginServices/MarcarLeadOrganicoService";
 import SaveTicketReferralService from "../TicketServices/SaveTicketReferralService";
 import referralDoWhatsappWeb from "../../helpers/referralDoWhatsappWeb";
@@ -347,6 +348,9 @@ const handleIncomingMessage = async (
         }
 
         await DetectarOrigemDoLeadService(ticket.id, companyId, persistBody);
+        // Gatilho "Mensagem Recebida": automacoes da coluna do card. Best-effort
+        // e barato quando a empresa nao usa o gatilho (cache por empresa).
+        await RunMessageReceivedAutomationsService(ticket.id, companyId);
 
         // Sem origem nenhuma, o atendimento que ACABOU de nascer é orgânico. A
         // bandeira vem do FindOrCreateTicketService: rodar em toda mensagem

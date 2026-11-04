@@ -12,6 +12,7 @@ import FindOrCreateTicketService, {
 import CreateMessageService from "../MessageServices/CreateMessageService";
 import DispatchOfficialIntegration from "../WABAServices/DispatchOfficialIntegration";
 import DetectarOrigemDoLeadService from "../LeadOriginServices/DetectarOrigemDoLeadService";
+import RunMessageReceivedAutomationsService from "../KanbanAutomationServices/RunMessageReceivedAutomationsService";
 import MarcarLeadOrganicoService from "../LeadOriginServices/MarcarLeadOrganicoService";
 import DistribuirAtendimentoService from "../TicketDistributionServices/DistribuirAtendimentoService";
 import AcceptTicketFromPhoneReply from "../TicketServices/AcceptTicketFromPhoneReply";
@@ -224,6 +225,9 @@ const processarMensagem = async ({
   }
 
   await DetectarOrigemDoLeadService(ticket.id, companyId, body);
+  // Gatilho "Mensagem Recebida": automacoes da coluna do card. Best-effort
+  // e barato quando a empresa nao usa o gatilho (cache por empresa).
+  await RunMessageReceivedAutomationsService(ticket.id, companyId);
   await MarcarLeadOrganicoService(
     ticket.id,
     companyId,

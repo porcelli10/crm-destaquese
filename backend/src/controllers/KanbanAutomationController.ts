@@ -3,6 +3,7 @@ import AppError from "../errors/AppError";
 import KanbanAutomation from "../models/KanbanAutomation";
 import Pipeline from "../models/Pipeline";
 import RunEnterAutomationsService from "../services/KanbanAutomationServices/RunEnterAutomationsService";
+import { invalidarCacheDeMensagemRecebida } from "../services/KanbanAutomationServices/RunMessageReceivedAutomationsService";
 import ListAutomationRunsService from "../services/KanbanAutomationServices/ListAutomationRunsService";
 import ExecutarRetroativamenteService, {
   alcanceRetroativo
@@ -119,6 +120,10 @@ export const store = async (req: Request, res: Response): Promise<Response> => {
     alertaValidoDesde: new Date()
   } as any);
 
+  // O gatilho "mensagem recebida" lê um cache de 60s por empresa; sem isto, uma
+  // automação recém-criada só começaria a disparar depois do TTL.
+  invalidarCacheDeMensagemRecebida(companyId);
+
   return res.status(201).json(automation);
 };
 
@@ -168,6 +173,8 @@ export const update = async (req: Request, res: Response): Promise<Response> => 
     ...(triggers !== undefined && { alertaValidoDesde: new Date() })
   });
 
+  invalidarCacheDeMensagemRecebida(companyId);
+
   return res.json(automation);
 };
 
@@ -186,6 +193,8 @@ export const remove = async (req: Request, res: Response): Promise<Response> => 
   if (!automation) throw new AppError("Automação não encontrada", 404);
 
   await automation.destroy();
+
+  invalidarCacheDeMensagemRecebida(companyId);
 
   return res.json({ message: "Automação removida" });
 };

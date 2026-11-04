@@ -36,6 +36,7 @@ import AcceptTicketFromPhoneReply from "../TicketServices/AcceptTicketFromPhoneR
 import SaveTicketReferralService from "../TicketServices/SaveTicketReferralService";
 import DetectarOrigemDoLeadService from "../LeadOriginServices/DetectarOrigemDoLeadService";
 import MarcarLeadOrganicoService from "../LeadOriginServices/MarcarLeadOrganicoService";
+import RunMessageReceivedAutomationsService from "../KanbanAutomationServices/RunMessageReceivedAutomationsService";
 import DistribuirAtendimentoService from "../TicketDistributionServices/DistribuirAtendimentoService";
 import emFilaPorChave from "../../helpers/filaPorChave";
 
@@ -602,6 +603,11 @@ const HandleOfficialWebhook = async (
           // canais; quem decide quais frases valem é o admin, na tela de Origem
           // dos leads. Nunca lança e não consulta o banco quando não casa.
           await DetectarOrigemDoLeadService(ticket.id, companyId, body);
+
+          // Gatilho "Mensagem Recebida": dispara as automações da coluna em que
+          // o card está. Best-effort e barato quando a empresa não usa o
+          // gatilho (cache por empresa). Ver RunMessageReceivedAutomationsService.
+          await RunMessageReceivedAutomationsService(ticket.id, companyId);
 
           // Sem origem nenhuma, o atendimento que ACABOU de nascer é orgânico. A
           // bandeira vem do FindOrCreateTicketService: rodar em toda mensagem

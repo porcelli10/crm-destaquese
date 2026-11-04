@@ -36,7 +36,7 @@ const TRIGGER_TYPES = [
   { value: "idle_column", label: "Tempo na Coluna" },
   { value: "recurring", label: "Execução recorrente (dias da semana + horário)" },
   { value: "recurring_column", label: "Tempo Recorrente na Coluna", soon: true },
-  { value: "message_received", label: "Mensagem Recebida", soon: true },
+  { value: "message_received", label: "Mensagem Recebida" },
   { value: "no_interaction", label: "Sem Interação" },
   { value: "client_waiting", label: "Cliente sem resposta da equipe" },
 ];
@@ -1239,6 +1239,14 @@ const AutomationBuilderModal = ({
                 Roda quando alguém aceita o atendimento (botão Aceitar ou resposta
                 pelo celular) com o card nesta coluna. A distribuição automática e
                 a ação "Vincular Responsável" não disparam.
+              </Typography>
+            )}
+            {t.type === "message_received" && (
+              <Typography variant="caption" color="textSecondary" component="div" style={{ marginTop: 6 }}>
+                Roda toda vez que o cliente mandar uma mensagem com o card nesta
+                coluna. Como dispara a cada mensagem, prefira ações como mover de
+                coluna, avisar no painel ou pausar o agente — um template/mensagem
+                sairia a cada resposta do cliente.
               </Typography>
             )}
             {t.type === "recurring" && (

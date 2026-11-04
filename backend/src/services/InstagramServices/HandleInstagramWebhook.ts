@@ -17,6 +17,7 @@ import isSafePublicUrl from "../../helpers/isSafePublicUrl";
 import { comRetentativaDeRede } from "../../helpers/retentativaDeRede";
 import { fetchInstagramProfile } from "./instagramApi";
 import DetectarOrigemDoLeadService from "../LeadOriginServices/DetectarOrigemDoLeadService";
+import RunMessageReceivedAutomationsService from "../KanbanAutomationServices/RunMessageReceivedAutomationsService";
 import MarcarLeadOrganicoService from "../LeadOriginServices/MarcarLeadOrganicoService";
 import DistribuirAtendimentoService from "../TicketDistributionServices/DistribuirAtendimentoService";
 import AcceptTicketFromPhoneReply from "../TicketServices/AcceptTicketFromPhoneReply";
@@ -412,6 +413,9 @@ const HandleInstagramWebhook = async (entry: any): Promise<void> => {
       // canais; quem decide quais frases valem é o admin, na tela de Origem
       // dos leads. Nunca lança e não consulta o banco quando não casa.
       await DetectarOrigemDoLeadService(ticket.id, companyId, body);
+      // Gatilho "Mensagem Recebida": automacoes da coluna do card. Best-effort
+      // e barato quando a empresa nao usa o gatilho (cache por empresa).
+      await RunMessageReceivedAutomationsService(ticket.id, companyId);
 
       // Sem origem nenhuma, o atendimento que ACABOU de nascer é orgânico. A
       // bandeira vem do FindOrCreateTicketService: rodar em toda mensagem
