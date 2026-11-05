@@ -7776,6 +7776,53 @@ chamá-lo de orgânico inventaria uma aquisição que nunca houve.
 12 testes em
 `services/LeadOriginServices/__tests__/MarcarLeadOrganicoService.spec.ts`.
 
+### Etiquetas de PLATAFORMA e CAMPANHA: do CRM, pela prova (2026-11-05)
+
+**Decisão do Fábio, para todas as empresas:** quem põe etiqueta de origem ("Meta",
+"Google"…) é o CRM. O agente de IA não etiqueta mais origem quando o cliente está
+no nosso CRM (coex, uazapi, iaSolution). Ele só etiqueta pela frase em CRM que não
+é o nosso (DKW, Simples Desk), onde ninguém mais pode fazer isso.
+
+**O caso que motivou:** na IBTECH, a frase "Gostaria de consertar meu samsung!"
+estava cadastrada como **Google** (regra 11, confirmada à mão em 09/09) e também
+como "Google" nas campanhas do agente. Na verdade é o texto pronto de um anúncio
+Click-to-WhatsApp da **Meta**: 562 de 563 atendimentos com essa frase trazem o
+referral. O card ganhava "Google", às vezes "Meta" **e** "Google". A mesma frase
+serve a duas plataformas, e só o CRM tem a prova. Para achar quem pôs a etiqueta,
+o log do Traefik com `POST /api/tags/add` saindo de IPs da AWS us-east-1 indica as
+funções da Vercel do agente.
+
+`MarcarEtiquetasDeOrigemService` roda logo depois de a origem ser gravada, em
+`SaveTicketReferralService` e em `AplicarOrigemAoTicketService` (este também cobre o
+backfill de regra recém-confirmada):
+
+- **Plataforma:** segue a mesma precedência do relatório (`PLATAFORMA_SQL`).
+  Referral vira "Meta"; senão vale `TicketOrigins.plataforma` ("Google",
+  "Instagram", "TikTok", "Site"). Origem "outro" **não** vira etiqueta de plataforma.
+- **Etiqueta de outra plataforma sai** do atendimento, porque contradiz a prova.
+- **Campanha:** só vira etiqueta quando a origem veio de uma regra de frase
+  (`ruleId`) que tem campanha. A campanha do clique (`utm_campaign`,
+  `gad_campaignid`) fica só no relatório: são nomes técnicos e ids numéricos.
+  `" | "` no nome vira `" / "`, senão a etiqueta viraria grupo
+  (`ManterUmaEtiquetaPorGrupo`).
+- **Quais etiquetas valem como plataforma:** "Google Ads", "Meta Ads" e
+  "ORIGEM | Meta" contam. Coluna do Kanban (`kanban 1`) nunca serve.
+- **Cria a etiqueta que falta.** Isso é diferente do "Orgânico" e do "Tráfego
+  Pago", que só funcionam quando a empresa cria a etiqueta. A corrida de criação
+  se resolve assim: fica a etiqueta de menor id e a duplicada é apagada.
+- **Só daqui pra frente:** os cards antigos não foram etiquetados de uma vez.
+
+**Frase sem prova de plataforma** se cadastra como `outro` + campanha. Assim a
+campanha continua na etiqueta, e a plataforma só aparece quando há referral ou
+gclid. Dados corrigidos em 05/11 (backup em `/root/backups/origem-20261105/`):
+
+- IBTECH: regras 11 e 13 passaram a `meta`; 10 e 16 viraram `outro`;
+  1.845 `TicketOrigins` corrigidas; "Google" tirado de 23 tickets.
+- 18 regras novas, com as frases que estavam no agente: IC Store, CB iPhones,
+  Maxtec e RC Tech.
+
+Testes: `__tests__/MarcarEtiquetasDeOrigemService.spec.ts`.
+
 ### Fatia 2: o `gclid` e o nome real da campanha, por código curto
 
 A frase identifica a campanha por um rótulo digitado à mão. Isto acrescenta a
