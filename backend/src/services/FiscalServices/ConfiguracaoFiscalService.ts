@@ -43,6 +43,7 @@ export const paraTela = (cfg: FiscalSetting | null) => {
       codigoServicoMunicipal: null,
       descricaoServico: null,
       aliquotaIss: null,
+      permitirAtendentes: false,
       certificado: null
     };
     return {
@@ -76,6 +77,7 @@ export const paraTela = (cfg: FiscalSetting | null) => {
     codigoServicoMunicipal: cfg.codigoServicoMunicipal,
     descricaoServico: cfg.descricaoServico,
     aliquotaIss: cfg.aliquotaIss === null ? null : Number(cfg.aliquotaIss),
+    permitirAtendentes: Boolean(cfg.permitirAtendentes),
     certificado
   };
 

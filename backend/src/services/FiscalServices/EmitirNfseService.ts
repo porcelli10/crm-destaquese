@@ -16,12 +16,18 @@ import {
 import { logger } from "../../utils/logger";
 import { paraTela, reservarNumeroDps } from "./ConfiguracaoFiscalService";
 import { abrirChaveECertificado, CertificadoInvalido } from "./certificadoA1";
-import { assinarDps } from "./assinarDps";
+import { assinarDps, assinarXml } from "./assinarDps";
+import {
+  MOTIVOS_CANCELAMENTO,
+  montarPedidoDeCancelamento,
+  validarCancelamento
+} from "../../helpers/eventoNacional";
 import {
   buscarNfse,
   consultarDps,
   Credencial,
   enviarDps,
+  enviarEvento,
   ResultadoDoEnvio
 } from "./sefinNacional";
 
@@ -57,11 +63,13 @@ export const notaParaTela = (n: ServiceInvoice) => ({
   tomadorNome: n.tomadorNome,
   motivo: n.motivo,
   autorizadaEm: n.autorizadaEm,
+  canceladaEm: n.canceladaEm,
+  motivoCancelamento: n.motivoCancelamento,
   createdAt: n.createdAt,
   temXml: Boolean(n.nfseXml)
 });
 
-const credencialDaEmpresa = (cfg: FiscalSetting): Credencial => {
+export const credencialDaEmpresa = (cfg: FiscalSetting): Credencial => {
   if (!cfg.certificadoPfx || !cfg.certificadoSenha) {
     throw new AppError("Envie o certificado A1 em Configurações › Nota fiscal.");
   }
@@ -312,4 +320,75 @@ export const xmlDaNota = async (notaId: number | string, companyId: number) => {
       : `DPS-${nota.serie}-${nota.numeroDps}.xml`,
     xml: nota.nfseXml || nota.dpsXml
   };
+};
+
+/**
+ * Cancela uma nota autorizada. O evento é assinado como a DPS e enviado ao
+ * portal; a nota só vira "cancelada" quando o portal REGISTRA o evento.
+ *
+ * Recusa e falta de resposta LANÇAM com o motivo, e a nota continua
+ * autorizada. Tentar de novo é seguro: se o cancelamento já tinha chegado, o
+ * portal responde "evento já registrado", e isso conta como cancelado.
+ */
+export const cancelarNfse = async ({
+  notaId,
+  companyId,
+  codigoMotivo,
+  justificativa
+}: {
+  notaId: number | string;
+  companyId: number;
+  codigoMotivo: any;
+  justificativa: any;
+}) => {
+  const nota = await ServiceInvoice.findOne({ where: { id: notaId, companyId } });
+  if (!nota) throw new AppError("Nota não encontrada.", 404);
+  if (nota.status === "cancelada") return notaParaTela(nota);
+  if (nota.status !== "autorizada" || !nota.chaveAcesso) {
+    throw new AppError("Só nota autorizada pode ser cancelada.");
+  }
+
+  const erro = validarCancelamento(codigoMotivo, justificativa);
+  if (erro) throw new AppError(erro);
+
+  const cfg = await FiscalSetting.findOne({ where: { companyId } });
+  if (!cfg) throw new AppError("Configure a nota fiscal em Configurações › Nota fiscal.");
+  const cred = credencialDaEmpresa(cfg);
+  const ambiente = nota.ambiente as "homologacao" | "producao";
+
+  const { xml } = montarPedidoDeCancelamento({
+    ambiente,
+    chaveAcesso: nota.chaveAcesso,
+    cnpjAutor: cfg.cnpj,
+    codigoMotivo: Number(codigoMotivo),
+    justificativa: String(justificativa),
+    quando: new Date(Date.now() - 60 * 1000)
+  });
+  const assinado = assinarXml(xml, "infPedReg", cred.chavePem, cred.certificadoBase64);
+
+  const r = await enviarEvento(ambiente, cred, nota.chaveAcesso, assinado);
+
+  if (r.tipo === "rejeitado") {
+    throw new AppError(`O portal recusou o cancelamento: ${r.motivo}`);
+  }
+  if (r.tipo === "incerto") {
+    throw new AppError(
+      `${r.motivo} A nota continua autorizada; tente cancelar de novo — se o cancelamento já tiver chegado, o portal confirma.`
+    );
+  }
+
+  const rotulo =
+    MOTIVOS_CANCELAMENTO.find(m => m.codigo === Number(codigoMotivo))?.rotulo || "";
+  await nota.update({
+    status: "cancelada",
+    canceladaEm: new Date(),
+    motivoCancelamento: `${rotulo}: ${String(justificativa).trim()}`,
+    eventoCancelamentoXml: r.eventoXml || assinado
+  } as any);
+
+  logger.info(
+    `[nfse] empresa ${companyId}, nota ${nota.id} (NFS-e ${nota.numeroNfse}) cancelada (${ambiente})`
+  );
+
+  return notaParaTela(nota);
 };

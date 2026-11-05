@@ -46,6 +46,7 @@ import EmptyState from "../../components/EmptyState";
 import TableRowSkeleton from "../../components/TableRowSkeleton";
 import ConfirmationModal from "../../components/ConfirmationModal";
 import ServiceOrderModal from "../../components/ServiceOrderModal";
+import { useLocation } from "react-router-dom";
 import ServiceOrderSendResult from "../../components/ServiceOrderSendResult";
 import ServiceOrderNotificationsModal from "../../components/ServiceOrderNotificationsModal";
 import ServiceOrderLogoModal from "../../components/ServiceOrderLogoModal";
@@ -219,6 +220,16 @@ const ServiceOrders = () => {
       socket.disconnect();
     };
   }, [socketManager, user]);
+
+  // `?os=<id>` abre aquela O.S. — é o link da tela de Notas fiscais.
+  const location = useLocation();
+  useEffect(() => {
+    const id = new URLSearchParams(location.search).get("os");
+    if (id && /^\d+$/.test(id)) {
+      setSelectedOrderId(Number(id));
+      setModalOpen(true);
+    }
+  }, [location.search]);
 
   const handleOpenModal = (orderId = null) => {
     setSelectedOrderId(orderId);

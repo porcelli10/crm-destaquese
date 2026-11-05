@@ -85,6 +85,11 @@ class FiscalSetting extends Model<FiscalSetting> {
   @Column(DataType.DATE)
   certificadoEnviadoEm: Date;
 
+  /** Atendente (não admin) emite, consulta e envia a nota. Cancelar é sempre admin. */
+  @Default(false)
+  @Column(DataType.BOOLEAN)
+  permitirAtendentes: boolean;
+
   @CreatedAt
   createdAt: Date;
 

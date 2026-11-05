@@ -47,6 +47,7 @@ import {
   LuMessagesSquare,
   LuPackage,
   LuReceipt,
+  LuFileCheck,
   LuSend,
   LuSettings,
   LuShare2,
@@ -446,7 +447,7 @@ const reducer = (state, action) => {
  */
 const ROTAS_DO_GRUPO = {
   atendimento: ["/tickets", "/kanban", "/contacts", "/schedules", "/quick-messages", "/todolist", "/metas", "/tags", "/chats"],
-  loja: ["/service-orders", "/products", "/purchases", "/finance", "/cobrancas"],
+  loja: ["/service-orders", "/products", "/purchases", "/finance", "/cobrancas", "/notas-fiscais"],
   indicadores: ["/reports", "/", "/painel", "/vendedores", "/fechamentos", "/margin", "/dre"],
   marketing: ["/campaigns", "/contact-lists", "/campaigns-config", "/funnels", "/roulettes", "/meta-ads", "/lead-origins", "/sms"],
   administracao: ["/connections", "/templates", "/users", "/queues", "/phrase-lists", "/flowbuilders", "/queue-integration", "/files", "/messages-api", "/settings"],
@@ -809,6 +810,13 @@ const MainListItems = (props) => {
           perform="dashboard:view"
           yes={() => (
             <ListItemLink to="/cobrancas" primary="Cobranças" icon={<LuReceipt />} />
+          )}
+        />
+        <Can
+          role={user.profile}
+          perform="dashboard:view"
+          yes={() => (
+            <ListItemLink to="/notas-fiscais" primary="Notas fiscais" icon={<LuFileCheck />} />
           )}
         />
       </Grupo>

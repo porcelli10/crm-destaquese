@@ -17559,3 +17559,36 @@ prováveis de rejeição estão marcados com "CONFERIR" no código: o Id do
 32 testes: `helpers/__tests__/dpsNacional.spec.ts` e
 `FiscalServices/__tests__/` (o da assinatura assina com um .pfx gerado e
 confere que XML adulterado é recusado).
+
+### Fase 4: cancelar, PDF, enviar ao cliente, tela de notas (2026-11-05)
+
+- **Cancelamento** (`cancelarNfse`, `helpers/eventoNacional.ts`): evento
+  e101101 assinado como a DPS (`assinarXml(xml, "infPedReg", …)` — a mesma
+  assinatura, então um ajuste de algoritmo vale para os dois), enviado a
+  `POST /nfse/{chave}/eventos` com `{ pedidoRegistroEventoXmlGZipB64 }`.
+  Motivos 1 (erro na emissão), 2 (serviço não prestado), 9 (outros);
+  justificativa de 15 a 255 caracteres. A nota SÓ vira `cancelada` quando o
+  portal registra; recusa e falta de resposta lançam e ela continua
+  autorizada. "Evento já registrado" conta como cancelado (é o reenvio que
+  chegou). Cancelada sai do índice parcial e libera a O.S. para nota nova.
+  **Também não testado no portal** — o Id ("PRE" + chave 50 + 101101 + 001)
+  está marcado CONFERIR. Cancelar é SEMPRE admin.
+- **PDF** (`PdfDaNfseService`, PDFKit): documento AUXILIAR gerado do que foi
+  autorizado — NÃO é o DANFSe oficial, e diz isso no rodapé. Homologação e
+  cancelada saem com faixa.
+- **Enviar ao cliente** (`EnviarNfseAoClienteService`): só DENTRO da janela de
+  24h, pelo atendimento da O.S. (`ResolverDestinoDaOsService`, sem criar
+  contato). Fora dela devolve a frase e a pessoa baixa o PDF — template para
+  a nota não foi feito. O PDF vai para a raiz de `public/`.
+- **Tela Notas fiscais** (`/notas-fiscais`, grupo Loja, admin):
+  `GET /nfse?de&ate&status&ambiente&pagina` com o resumo por situação sobre o
+  mesmo filtro; `GET /nfse-xmls` devolve o zip (jszip) das autorizadas e
+  canceladas, com o evento de cancelamento ao lado. O período é pela data de
+  emissão, dia civil do Brasil. Clicar na linha abre a O.S. (`/service-orders?os=<id>`).
+- **`FiscalSettings.permitirAtendentes`** (nasce false): libera emitir,
+  consultar, PDF, XML e envio para não-admin. A régua mora no
+  `ServiceInvoiceController`.
+
+37 testes em `helpers/__tests__/eventoNacional.spec.ts` e
+`FiscalServices/__tests__/Fase4.spec.ts` (o PDF é gerado de verdade; o zip é
+aberto e conferido).

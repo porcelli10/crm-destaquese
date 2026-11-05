@@ -159,7 +159,18 @@ serviceOrderRoutes.post(
   ServiceInvoiceController.consultar
 );
 
+// Rotas de nome fixo ANTES de /nfse/:notaId, senão "motivos-de-cancelamento" vira id.
+serviceOrderRoutes.get("/nfse", isAuth, ServiceInvoiceController.index);
+serviceOrderRoutes.get("/nfse-xmls", isAuth, ServiceInvoiceController.zip);
+serviceOrderRoutes.get(
+  "/nfse/motivos-de-cancelamento",
+  isAuth,
+  ServiceInvoiceController.motivosDeCancelamento
+);
 serviceOrderRoutes.get("/nfse/:notaId/xml", isAuth, ServiceInvoiceController.xml);
+serviceOrderRoutes.get("/nfse/:notaId/pdf", isAuth, ServiceInvoiceController.pdf);
+serviceOrderRoutes.post("/nfse/:notaId/cancelar", isAuth, ServiceInvoiceController.cancelar);
+serviceOrderRoutes.post("/nfse/:notaId/enviar", isAuth, ServiceInvoiceController.enviar);
 
 serviceOrderRoutes.post(
   "/service-orders/:id/send",

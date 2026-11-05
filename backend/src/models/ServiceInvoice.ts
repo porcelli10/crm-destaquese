@@ -77,6 +77,15 @@ class ServiceInvoice extends Model<ServiceInvoice> {
   @Column(DataType.DATE)
   autorizadaEm: Date;
 
+  @Column(DataType.DATE)
+  canceladaEm: Date;
+
+  @Column(DataType.TEXT)
+  motivoCancelamento: string;
+
+  @Column(DataType.TEXT)
+  eventoCancelamentoXml: string;
+
   @CreatedAt
   createdAt: Date;
 

@@ -32,6 +32,7 @@ const PendenciasDaNfseService = async (id: number | string, companyId: number) =
   return {
     ativo: true,
     ambiente: cfg.ambiente,
+    permitirAtendentes: Boolean(cfg.permitirAtendentes),
     subtotais: subtotaisDaOs(items),
     ...pendenciasDaNfse(os.get({ plain: true }), items, paraTela(cfg).faltando),
     notas: await notasDaOs(os.id, companyId)

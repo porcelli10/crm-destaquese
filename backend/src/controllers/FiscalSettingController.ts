@@ -44,7 +44,8 @@ export const update = async (req: Request, res: Response): Promise<Response> => 
     codigoServico,
     codigoServicoMunicipal,
     descricaoServico,
-    aliquotaIss
+    aliquotaIss,
+    permitirAtendentes
   } = req.body || {};
 
   return res.json(
@@ -61,7 +62,8 @@ export const update = async (req: Request, res: Response): Promise<Response> => 
       codigoServico,
       codigoServicoMunicipal,
       descricaoServico,
-      aliquotaIss
+      aliquotaIss,
+      permitirAtendentes
     })
   );
 };

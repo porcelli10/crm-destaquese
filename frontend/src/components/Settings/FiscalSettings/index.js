@@ -8,6 +8,8 @@ import Link from "@material-ui/core/Link";
 import MenuItem from "@material-ui/core/MenuItem";
 import Paper from "@material-ui/core/Paper";
 import TextField from "@material-ui/core/TextField";
+import Switch from "@material-ui/core/Switch";
+import FormControlLabel from "@material-ui/core/FormControlLabel";
 import Typography from "@material-ui/core/Typography";
 import InfoOutlinedIcon from "@material-ui/icons/InfoOutlined";
 import WarningOutlinedIcon from "@material-ui/icons/ReportProblemOutlined";
@@ -97,6 +99,7 @@ const paraFormulario = cfg => {
     const v = cfg?.[c];
     form[c] = v === null || v === undefined ? "" : String(v);
   });
+  form.permitirAtendentes = Boolean(cfg?.permitirAtendentes);
   return form;
 };
 
@@ -235,7 +238,7 @@ const FiscalSettings = () => {
           <div className={`${classes.aviso} ${classes.avisoVerde}`}>
             <CheckCircleOutlineIcon fontSize="small" />
             <Typography variant="body2">
-              Configuração completa. A nota é emitida pela O.S. (só administradores, por enquanto).
+              Configuração completa. A nota é emitida pela O.S.
             </Typography>
           </div>
         )}
@@ -390,6 +393,20 @@ const FiscalSettings = () => {
             helperText="Usada na nota quando a O.S. não trouxer descrição própria."
           />
         </div>
+
+        <FormControlLabel
+          style={{ marginTop: 12 }}
+          control={
+            <Switch
+              color="primary"
+              checked={Boolean(form.permitirAtendentes)}
+              onChange={e =>
+                setForm(atual => ({ ...atual, permitirAtendentes: e.target.checked }))
+              }
+            />
+          }
+          label="Atendentes também emitem, consultam e enviam a nota (cancelar continua só para administradores)"
+        />
 
         <div className={classes.acoes}>
           <Button

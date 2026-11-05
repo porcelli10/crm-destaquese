@@ -87,6 +87,7 @@ export interface EntradaFiscal {
   codigoServicoMunicipal?: any;
   descricaoServico?: any;
   aliquotaIss?: any;
+  permitirAtendentes?: any;
 }
 
 /**
@@ -211,6 +212,14 @@ export const validarConfiguracaoFiscal = (
         erros.push("A alíquota do ISS fica entre 0% e 5%.");
       } else valores.aliquotaIss = Math.round(n * 100) / 100;
     }
+  }
+
+  if (tem("permitirAtendentes")) {
+    // Lista do que é "sim": `Boolean("false")` é true, e a string ligaria a
+    // permissão justamente ao tentar desligá-la.
+    valores.permitirAtendentes = [true, "true", 1, "1", "enabled"].includes(
+      entrada.permitirAtendentes
+    );
   }
 
   return { valores, erros };

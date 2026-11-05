@@ -220,3 +220,50 @@ export const buscarNfse = async (
     return { nfseXml: null, numeroNfse: null };
   }
 };
+
+export type ResultadoDoEvento =
+  | { tipo: "registrado"; eventoXml: string | null }
+  | { tipo: "rejeitado"; motivo: string }
+  | { tipo: "incerto"; motivo: string };
+
+/**
+ * Classifica a resposta do registro de evento. "Evento já registrado" é
+ * SUCESSO: é o reenvio de um cancelamento que chegou da primeira vez e cuja
+ * resposta se perdeu. Mesma régua do 410 do Google ao apagar compromisso.
+ */
+export const classificarEvento = (status: number, corpo: any): ResultadoDoEvento => {
+  if (status >= 200 && status < 300) {
+    const b64 = campo(corpo, "eventoXmlGZipB64");
+    let eventoXml: string | null = null;
+    try {
+      eventoXml = b64 ? deGzipBase64(b64) : null;
+    } catch {
+      eventoXml = null;
+    }
+    return { tipo: "registrado", eventoXml };
+  }
+  const { motivo } = lerErros(corpo);
+  if (status === 409 || /j[aá] (registrad|existe|foi)|duplicad|j[aá] cancelad/i.test(motivo)) {
+    return { tipo: "registrado", eventoXml: null };
+  }
+  if (status >= 500 || status === 0) {
+    return { tipo: "incerto", motivo: `O portal não respondeu direito (HTTP ${status}). ${motivo}`.trim() };
+  }
+  return { tipo: "rejeitado", motivo: motivo || `O portal recusou o cancelamento (HTTP ${status}).` };
+};
+
+export const enviarEvento = async (
+  ambiente: "homologacao" | "producao",
+  cred: Credencial,
+  chaveAcesso: string,
+  xmlAssinado: string
+): Promise<ResultadoDoEvento> => {
+  try {
+    const resposta = await cliente(ambiente, cred).post(`/nfse/${chaveAcesso}/eventos`, {
+      pedidoRegistroEventoXmlGZipB64: gzipBase64(xmlAssinado)
+    });
+    return classificarEvento(resposta.status, resposta.data);
+  } catch (err) {
+    return { tipo: "incerto", motivo: motivoDeRede(err) };
+  }
+};
