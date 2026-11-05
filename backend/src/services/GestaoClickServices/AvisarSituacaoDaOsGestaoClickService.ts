@@ -9,6 +9,7 @@ import { linkDaOs } from "../../helpers/gestaoClick";
 import {
   AvisoDeSituacao,
   avisosValidos,
+  celularParaContato,
   chaveSemeada,
   chaveVista,
   decisaoDoAtraso,
@@ -21,6 +22,7 @@ import { logger } from "../../utils/logger";
 import { chamarGestaoClick } from "./gestaoClickClient";
 import { resolverConexao } from "../FinancialServices/EnviarCobrancaService";
 import { ultimaEntradaDoTicket } from "../MessageServices/UltimaEntradaDoTicketService";
+import CreateOrUpdateContactService from "../ContactServices/CreateOrUpdateContactService";
 import FindOrCreateTicketService from "../TicketServices/FindOrCreateTicketService";
 import ShowTicketService from "../TicketServices/ShowTicketService";
 import SendWhatsAppMessage from "../WbotServices/SendWhatsAppMessage";
@@ -65,7 +67,8 @@ const osNaSituacao = async (
 const contatoDaOs = async (
   integracao: GestaoClickIntegration,
   companyId: number,
-  os: any
+  os: any,
+  criarContato = false
 ): Promise<Contact | null> => {
   const clienteId = String(os?.cliente_id ?? "").trim();
   if (!clienteId) return null;
@@ -90,7 +93,23 @@ const contatoDaOs = async (
       return achado;
     }
   }
-  return null;
+
+  // Pós-venda de balcão: só com a opção ligada no aviso, e só com celular.
+  if (!criarContato) return null;
+  const numero = celularParaContato(c.celular) || celularParaContato(c.telefone);
+  if (!numero) return null;
+  const nome = String(c.nome ?? "").trim() || numero;
+  const criado = await CreateOrUpdateContactService({
+    name: nome,
+    number: numero,
+    isGroup: false,
+    companyId
+  });
+  await criado.update({ gestaoClickClienteId: clienteId }).catch(() => undefined);
+  logger.info(
+    `[gestaoclick-aviso] empresa ${companyId}: contato ${criado.id} criado para o cliente ${clienteId} do GestãoClick (pós-venda de balcão)`
+  );
+  return criado;
 };
 
 type Resultado = "enviado" | "template" | "sem_contato" | "janela_fechada" | "falhou";
@@ -101,7 +120,7 @@ const avisarUma = async (
   aviso: AvisoDeSituacao,
   os: any
 ): Promise<Resultado> => {
-  const contato = await contatoDaOs(integracao, companyId, os);
+  const contato = await contatoDaOs(integracao, companyId, os, aviso.criarContato === true);
   if (!contato) return "sem_contato";
 
   const vars = variaveisDaOs(os, linkDaOs(os?.hash));

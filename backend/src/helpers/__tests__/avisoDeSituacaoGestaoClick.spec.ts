@@ -1,4 +1,5 @@
 import {
+  celularParaContato,
   avisosValidos,
   decisaoDoAtraso,
   equipamentoDaOs,
@@ -129,5 +130,18 @@ describe("variáveis e texto", () => {
   it("variável vazia some sem deixar buraco", () => {
     const vars = variaveisDaOs({ ...os, nome_cliente: "" }, null);
     expect(renderizarAviso("Olá, {{cliente}}! Pronto.", vars)).toBe("Olá! Pronto.");
+  });
+});
+
+describe("celularParaContato", () => {
+  it("celular com ou sem máscara/55 vira 55DD9…", () => {
+    expect(celularParaContato("(11)99521-9399")).toBe("5511995219399");
+    expect(celularParaContato("5511995219399")).toBe("5511995219399");
+  });
+  it("fixo, curto ou vazio: null", () => {
+    expect(celularParaContato("(11)4744-7713")).toBeNull();
+    expect(celularParaContato("99521-9399")).toBeNull();
+    expect(celularParaContato("")).toBeNull();
+    expect(celularParaContato("(00)99521-9399")).toBeNull();
   });
 });

@@ -9,6 +9,7 @@ jest.mock("../../../models/Contact", () => ({ __esModule: true, default: { findO
 jest.mock("../../FinancialServices/EnviarCobrancaService", () => ({ resolverConexao: jest.fn() }));
 jest.mock("../../MessageServices/UltimaEntradaDoTicketService", () => ({ ultimaEntradaDoTicket: jest.fn() }));
 jest.mock("../../TicketServices/FindOrCreateTicketService", () => jest.fn());
+jest.mock("../../ContactServices/CreateOrUpdateContactService", () => jest.fn());
 jest.mock("../../TicketServices/ShowTicketService", () => jest.fn());
 jest.mock("../../WbotServices/SendWhatsAppMessage", () => jest.fn());
 jest.mock("../../TemplateServices/EnviarTemplatePeloCanal", () => ({
@@ -24,6 +25,8 @@ import Contact from "../../../models/Contact";
 import { resolverConexao } from "../../FinancialServices/EnviarCobrancaService";
 import { ultimaEntradaDoTicket } from "../../MessageServices/UltimaEntradaDoTicketService";
 import FindOrCreateTicketService from "../../TicketServices/FindOrCreateTicketService";
+import CreateOrUpdateContactService from "../../ContactServices/CreateOrUpdateContactService";
+import FindContactByNumber from "../../../helpers/FindContactByNumber";
 import ShowTicketService from "../../TicketServices/ShowTicketService";
 import SendWhatsAppMessage from "../../WbotServices/SendWhatsAppMessage";
 import EnviarTemplatePeloCanal from "../../TemplateServices/EnviarTemplatePeloCanal";
@@ -211,5 +214,48 @@ describe("AvisarSituacaoDaOsGestaoClickService", () => {
     await AvisarSituacaoDaOsGestaoClickService();
 
     expect(enviar).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("pós-venda de balcão (criarContato)", () => {
+  const criar = CreateOrUpdateContactService as unknown as jest.Mock;
+  const balcao = (celular: string) => {
+    contato.findOne.mockResolvedValue(null);
+    (FindContactByNumber as unknown as jest.Mock).mockResolvedValue(null);
+    chamar.mockImplementation(async (_i: any, _m: string, rota: string) =>
+      rota.startsWith("clientes/")
+        ? { data: { nome: "MARIA DA SILVA", celular } }
+        : { data: [os("7")], meta: {} }
+    );
+    cache[`gestaoclick:aviso-semeado:87:${PRONTO}`] = "1";
+    criar.mockResolvedValue({ id: 77, update: jest.fn().mockResolvedValue(undefined) });
+  };
+
+  it("desligado (padrão): cliente que não é contato é pulado, nada é criado", async () => {
+    balcao("(11)99521-9399");
+    integ.findAll.mockResolvedValue([integracao([AVISO])]);
+    await AvisarSituacaoDaOsGestaoClickService();
+    expect(criar).not.toHaveBeenCalled();
+    expect(enviar).not.toHaveBeenCalled();
+  });
+
+  it("ligado: cria o contato pelo celular do GestãoClick e manda o template", async () => {
+    balcao("(11)99521-9399");
+    ultima.mockResolvedValue(null);
+    integ.findAll.mockResolvedValue([
+      integracao([{ ...AVISO, criarContato: true, template: { nome: "pos_venda", variaveis: ["cliente"] } }])
+    ]);
+    await AvisarSituacaoDaOsGestaoClickService();
+    expect(criar).toHaveBeenCalledWith(
+      expect.objectContaining({ number: "5511995219399", name: "MARIA DA SILVA", companyId: 87, isGroup: false })
+    );
+    expect(template).toHaveBeenCalledTimes(1);
+  });
+
+  it("ligado, mas o cadastro só tem telefone fixo: não cria", async () => {
+    balcao("(11)4744-7713");
+    integ.findAll.mockResolvedValue([integracao([{ ...AVISO, criarContato: true }])]);
+    await AvisarSituacaoDaOsGestaoClickService();
+    expect(criar).not.toHaveBeenCalled();
   });
 });

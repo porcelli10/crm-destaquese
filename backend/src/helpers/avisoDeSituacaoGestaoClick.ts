@@ -32,6 +32,13 @@ export interface AvisoDeSituacao {
    * avisa já). O Rei do Celular quer "Pago e Retirado" 1 dia depois → 24.
    */
   atrasoHoras?: number;
+  /**
+   * PÓS-VENDA DE BALCÃO (Rei do Celular, 05/11): o cliente que abriu a O.S. na
+   * loja e nunca escreveu no WhatsApp não é contato do CRM. Ligado, o contato é
+   * CRIADO pelo celular do cadastro do GestãoClick. Desligado (padrão), quem não
+   * é contato é pulado, como sempre foi. Sem janela, só sai com `template`.
+   */
+  criarContato?: boolean;
 }
 
 /** `atrasoHoras`, ou `atrasoDias`×24; 0/ausente/lixo = sem atraso (avisa na hora). */
@@ -67,7 +74,8 @@ export const avisosValidos = (regras: any): AvisoDeSituacao[] => {
               }
             : undefined,
         // só aparece quando há atraso: um aviso imediato fica idêntico ao de antes.
-        ...(atrasoHoras > 0 ? { atrasoHoras } : {})
+        ...(atrasoHoras > 0 ? { atrasoHoras } : {}),
+        ...(a.criarContato === true ? { criarContato: true } : {})
       };
     });
 };
@@ -128,6 +136,19 @@ export const decisaoDoAtraso = (
   if (agora < quando) return "aguardar";
   if (agora - quando > janelaMs) return "tarde";
   return "enviar";
+};
+
+/**
+ * Celular brasileiro do cadastro do GestãoClick → "55DD9XXXXXXXX", ou null.
+ * Só CELULAR: fixo não tem WhatsApp na imensa maioria, e criar contato com ele
+ * seria um template pago para um número que não recebe.
+ */
+export const celularParaContato = (tel: unknown): string | null => {
+  let d = String(tel ?? "").replace(/\D/g, "");
+  if (d.length === 13 && d.startsWith("55")) d = d.slice(2);
+  if (d.length !== 11) return null;
+  if (d[0] === "0" || d[1] === "0" || d[2] !== "9") return null;
+  return `55${d}`;
 };
 
 /** "KAUÃ SODRÉ DE JESUS" → "Kauã". Sem nome, vazio. */
