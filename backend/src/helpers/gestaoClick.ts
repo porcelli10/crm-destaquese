@@ -102,7 +102,10 @@ export const osParaOAgente = (os: any): OsDoGestaoClickParaOAgente => {
     // A conta real devolve `data_entrada`/`data_saida`; a documentação, `data`.
     aberturaEm: texto(os?.data_entrada) || texto(os?.data),
     prazoEm: texto(os?.previsao_entrega),
-    conclusaoEm: texto(os?.data_saida),
+    // `data_saida` NÃO é conclusão: a conta real devolve sempre a data de entrada
+    // (Rei do Celular 05/11: O.S. em "Motoboy Buscar Aparelho" saía "concluída" e a
+    // Bia disse à cliente que o conserto tinha terminado). Quem diz se acabou é a situação.
+    conclusaoEm: null,
     valorTotal: Number.isFinite(valor) ? valor : null,
     link: linkDaOs(os?.hash)
   };

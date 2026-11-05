@@ -98,10 +98,14 @@ describe("osParaOAgente", () => {
       problema: "Tela quebrada",
       aberturaEm: "2020-01-24",
       prazoEm: "2020-01-30",
-      conclusaoEm: "2020-02-01",
+      conclusaoEm: null,
       valorTotal: 850.99,
       link: null
     });
+  });
+
+  it("nunca diz que concluiu pela data_saida (vem igual à entrada na conta real)", () => {
+    expect(osParaOAgente({ ...os, data_entrada: "2026-11-05", data_saida: "2026-11-05" }).conclusaoEm).toBeNull();
   });
 
   it("não deixa sair custo, recado interno, laudo nem nomes", () => {
