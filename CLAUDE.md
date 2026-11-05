@@ -2787,6 +2787,13 @@ troca de coluna (`SetTicketKanbanColumnService`), de sair do funil
 - Sem forma de pagamento: a taxa do cartão do fechamento de caixa não a vê
   como cartão até alguém preencher.
 
+- **A régua de cobrança automática NÃO cobra receita de card**
+  (`ticketId: null` no `ExecutarReguaDeCobrancaService`, 2026-11-05):
+  pendente quer dizer orçamento, não dívida. Antes disso a Empresa 1 (régua
+  ligada, etapa D0 por WhatsApp) mandou "Lembrete: R$ 4.500 vence em
+  05/11" ao Vitor minutos depois do valor lançado. O botão Cobrar continua
+  valendo para elas.
+
 8 testes em `helpers/__tests__/vendasDoCardNoCaixa.spec.ts`.
 
 ## Dashboard — o que mudou em 2026-07-30

@@ -148,7 +148,15 @@ export const executarReguaDaEmpresa = async ({
       type: "receita",
       paidAt: null,
       contactId: { [Op.ne]: null },
-      dueDate: { [Op.ne]: null }
+      dueDate: { [Op.ne]: null },
+      /*
+       * Receita que veio de um card do Kanban não é dívida: pendente ela quer
+       * dizer "o card ainda não chegou à coluna de fechamento" — orçamento,
+       * não venda. Cobrar isso mandou "Lembrete: R$ 4.500 vence hoje" para um
+       * lead da Empresa 1 minutos depois de o valor ser lançado (05/11).
+       * Quem cobra uma venda do card é uma pessoa, pelo botão Cobrar.
+       */
+      ticketId: null
     },
     include: [
       { model: Contact, attributes: ["id", "name", "number", "email"] },
