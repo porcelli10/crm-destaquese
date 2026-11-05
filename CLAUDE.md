@@ -17395,3 +17395,38 @@ Item **Encaminhar** no menu da mensagem → `components/ForwardMessageModal`
   não vira legenda; documento usa o nome que o cliente viu.
 - Em série, resultado por destino; um que falha não impede os outros.
   Encaminhar conta como responder (`AssumirTicketAoResponderService`).
+
+---
+
+## Nota fiscal de serviço (NFS-e, padrão nacional) — Fase 1: configuração (2026-11-05)
+
+Configurações › **Nota fiscal** (só admin). Pedido de um cliente cuja prefeitura
+migrou para o Portal Nacional da NFS-e. **Nada é emitido ainda**: a Fase 1 é só
+a configuração por empresa. Plano: Fase 2 = CPF/CNPJ e endereço do cliente em
+campos próprios na O.S.; Fase 3 = emitir a DPS em homologação, direto na API
+nacional (sem intermediador, por decisão: um layout só e sem custo por nota).
+
+- Tabela `FiscalSettings` (uma por empresa), `models/FiscalSetting.ts`; regras
+  puras em `helpers/configuracaoFiscal.ts`; serviço
+  `FiscalServices/ConfiguracaoFiscalService.ts`; rotas
+  `GET|PUT /fiscal-settings`, `POST|DELETE /fiscal-settings/certificate`.
+- **Os campos guardam o CÓDIGO do layout da DPS**: `simplesNacional` = opSimpNac
+  (1 não optante, 2 MEI, 3 ME/EPP), `regimeApuracaoSN` = regApTribSN (1, 2, 3 —
+  só para ME/EPP; limpo sobre o valor FINAL quando não é 3), `regimeEspecial` =
+  regEspTrib (0 Nenhum … 6 Sociedade de Profissionais). Guardar o rótulo
+  obrigaria a traduzir na emissão.
+- **Nasce em homologação**; série "1"; `proximoNumeroDps` é o PRÓXIMO a usar (o
+  número da DPS substitui o do RPS). Só avança por `reservarNumeroDps`: um
+  `UPDATE ... + 1 RETURNING` — ler-somar-gravar daria duas notas com o mesmo
+  número.
+- **Certificado A1** (.pfx + senha): aberto com `node-forge` (JS puro) ANTES de
+  gravar — senha errada, arquivo que não é certificado e .pfx sem chave privada
+  são recusados com a frase. Os dois vão **cifrados** (`segredoDeIntegracao`) e
+  nunca saem por API; a tela recebe titular, CNPJ (do CN "NOME:CNPJ") e
+  validade. Upload em **memória** (`multer.memoryStorage`, teto 100 KB), NUNCA
+  pelo `uploadConfig`, que grava em `public/` (servido sem login).
+- Avisos na tela: certificado vencido/vencendo em 30 dias, CNPJ do certificado
+  diferente do informado, e a lista do que falta para emitir (`camposFaltando`).
+
+25 testes em `helpers/__tests__/configuracaoFiscal.spec.ts` e
+`FiscalServices/__tests__/` (o do certificado gera um .pfx de verdade).

@@ -79,6 +79,7 @@ import voipRoutes from "./voipRoutes";
 import apiTokenRoutes from "./apiTokenRoutes";
 import ticketDistributionRoutes from "./ticketDistributionRoutes";
 import salesGoalRoutes from "./salesGoalRoutes";
+import fiscalSettingRoutes from "./fiscalSettingRoutes";
 const routes = Router();
 
 routes.use(healthRoutes);
@@ -211,5 +212,6 @@ routes.use(voipRoutes);
 routes.use(apiTokenRoutes);
 routes.use(ticketDistributionRoutes);
 routes.use(salesGoalRoutes);
+routes.use(fiscalSettingRoutes);
 
 export default routes;

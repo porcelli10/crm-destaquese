@@ -80,6 +80,7 @@ import ApiToken from "../models/ApiToken";
 import TicketDistributionRule from "../models/TicketDistributionRule";
 import SalesGoal from "../models/SalesGoal";
 import EmailIntegration from "../models/EmailIntegration";
+import FiscalSetting from "../models/FiscalSetting";
 import EmailOptOut from "../models/EmailOptOut";
 import ChargeRuleStep from "../models/ChargeRuleStep";
 import ChargeDispatch from "../models/ChargeDispatch";
@@ -189,6 +190,7 @@ const models = [
   TicketDistributionRule,
   SalesGoal,
   EmailIntegration,
+  FiscalSetting,
   EmailOptOut,
   ChargeRuleStep,
   ChargeDispatch,

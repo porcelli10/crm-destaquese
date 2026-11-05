@@ -13,6 +13,7 @@ import HelpsManager from "../../components/HelpsManager";
 import Options from "../../components/Settings/Options";
 import CloseReasonsManager from "../../components/Settings/CloseReasonsManager";
 import AgentFieldsManager from "../../components/Settings/AgentFieldsManager";
+import FiscalSettings from "../../components/Settings/FiscalSettings";
 
 import { i18n } from "../../translate/i18n.js";
 import { toast } from "react-toastify";
@@ -181,6 +182,7 @@ const SettingsCustom = () => {
               lista — e a aba de Opções já é uma parede de interruptores. */}
           <Tab label="Motivos de finalização" value={"closeReasons"} />
           <Tab label="Ficha do cliente" value={"agentFields"} />
+          {currentUser.profile === "admin" && <Tab label="Nota fiscal" value={"fiscal"} />}
           {schedulesEnabled && <Tab label={i18n.t("settings.tabs.schedules")} value={"schedules"} />}
           {isSuper() ? <Tab label={i18n.t("settings.tabs.companies")} value={"companies"} /> : null}
           {isSuper() ? <Tab label={i18n.t("settings.tabs.helps")} value={"helps"} /> : null}
@@ -235,6 +237,11 @@ const SettingsCustom = () => {
           >
             <AgentFieldsManager />
           </TabPanel>
+          {currentUser.profile === "admin" && (
+            <TabPanel className={classes.container} value={tab} name={"fiscal"}>
+              <FiscalSettings />
+            </TabPanel>
+          )}
           <TabPanel className={classes.container} value={tab} name={"options"}>
             <Options settings={settings} />
           </TabPanel>
