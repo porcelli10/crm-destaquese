@@ -3,9 +3,10 @@ import { logger } from "../../utils/logger";
 import Ticket from "../../models/Ticket";
 import TicketReferral from "../../models/TicketReferral";
 import Whatsapp from "../../models/Whatsapp";
+import Contact from "../../models/Contact";
 import MetaConversionConfig from "../../models/MetaConversionConfig";
 import MetaConversionLog from "../../models/MetaConversionLog";
-import { enviarEvento, explicarErro } from "./metaConversionsApi";
+import { enviarEvento, explicarErro, modoDeEnvio } from "./metaConversionsApi";
 import RegistrarConversaoMetaService from "./RegistrarConversaoMetaService";
 
 /** A Meta só atribui eventos até 7 dias depois do clique no anúncio. */
@@ -89,7 +90,6 @@ const DispararEventoMetaService = async ({
     }
 
     const whatsapp = ticket.whatsappId ? await Whatsapp.findByPk(ticket.whatsappId) : null;
-    if (!whatsapp?.officialWabaId) return falhou("conexão sem WABA (canal não oficial)");
 
     const ids = (configIds || []).map(Number).filter(n => Number.isInteger(n) && n > 0);
     // O companyId vai na BUSCA: um id solto não pode usar o pixel de outra empresa.
@@ -112,6 +112,11 @@ const DispararEventoMetaService = async ({
     }
 
     const detalhes: Detalhe[] = [];
+    // Só o destino em modo CRM usa o contato (telefone/e-mail em hash).
+    const contato =
+      alvos.some(c => modoDeEnvio(c.sendMode) === "crm") && ticket.contactId
+        ? await Contact.findByPk(ticket.contactId)
+        : null;
 
     for (const config of alvos) {
       const destino = config.name || config.datasetId;
@@ -133,14 +138,25 @@ const DispararEventoMetaService = async ({
         continue;
       }
 
+      const modo = modoDeEnvio(config.sendMode);
+      // O destino de conversa precisa da WABA; o de CRM não.
+      if (modo !== "crm" && !whatsapp?.officialWabaId) {
+        detalhes.push({ destino, ok: false, motivo: "conexão sem WABA (canal não oficial)" });
+        continue;
+      }
+
       try {
         await enviarEvento(config.datasetId, config.accessToken, {
           eventName: nome,
           ctwaClid: referral.ctwaClid,
-          wabaId: whatsapp.officialWabaId,
+          wabaId: whatsapp?.officialWabaId,
           value: valor || undefined,
           currency: currency || "BRL",
-          eventId
+          eventId,
+          modo,
+          contato: contato
+          ? { phone: contato.number, email: contato.email, name: contato.name }
+          : null
         });
         await config.update({ lastEventAt: new Date(), lastError: null });
         await RegistrarConversaoMetaService({

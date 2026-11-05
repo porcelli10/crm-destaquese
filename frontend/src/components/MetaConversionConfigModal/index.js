@@ -91,6 +91,7 @@ const FORMULARIO_VAZIO = {
   datasetId: "",
   active: true,
   defaultValue: "",
+  sendMode: "whatsapp",
   hasToken: false,
 };
 
@@ -171,6 +172,7 @@ const MetaConversionConfigModal = ({ open, onClose, onSaved }) => {
             datasetId: pixel.datasetId || "",
             active: pixel.active !== false,
             defaultValue: pixel.defaultValue ? String(pixel.defaultValue) : "",
+            sendMode: pixel.sendMode === "crm" ? "crm" : "whatsapp",
             hasToken: Boolean(pixel.hasToken),
             lastError: pixel.lastError,
             lastEventAt: pixel.lastEventAt,
@@ -191,6 +193,7 @@ const MetaConversionConfigModal = ({ open, onClose, onSaved }) => {
         datasetId: form.datasetId,
         accessToken: token || undefined,
         testEventCode: codigoTeste.trim() || undefined,
+        sendMode: form.sendMode,
       });
       // Na tela e não num toast: a mensagem da Meta é longa e diz o que fazer.
       setResultadoTeste(data);
@@ -210,6 +213,7 @@ const MetaConversionConfigModal = ({ open, onClose, onSaved }) => {
         accessToken: token || undefined,
         active: form.active,
         defaultValue: form.defaultValue,
+        sendMode: form.sendMode,
       };
       if (form.id) await api.put(`/meta-ads/conversion-configs/${form.id}`, corpo);
       else await api.post("/meta-ads/conversion-configs", corpo);
@@ -272,7 +276,10 @@ const MetaConversionConfigModal = ({ open, onClose, onSaved }) => {
             {pixels.map((p) => (
               <TableRow key={p.id}>
                 <TableCell>{p.name || "—"}</TableCell>
-                <TableCell>{p.datasetId}</TableCell>
+                <TableCell>
+                  {p.datasetId}
+                  {p.sendMode === "crm" ? " · CRM" : ""}
+                </TableCell>
                 <TableCell>
                   {p.active ? "Ativo" : "Desligado"}
                   {p.lastError && (
@@ -344,6 +351,24 @@ const MetaConversionConfigModal = ({ open, onClose, onSaved }) => {
         }
         helperText="O token nunca é devolvido pela tela. Deixe em branco para manter o atual."
       />
+
+      <TextField
+        select
+        label="Tipo de envio"
+        value={form.sendMode}
+        onChange={(e) => set({ sendMode: e.target.value })}
+        variant="outlined"
+        margin="dense"
+        fullWidth
+        helperText={
+          form.sendMode === "crm"
+            ? 'Evento de CRM, casado por telefone/e-mail do contato. Use quando o pixel NÃO está vinculado à conta do WhatsApp. O agendamento vai como "Concluir cadastro".'
+            : "Evento de conversa do WhatsApp (padrão). Exige o pixel/dataset vinculado à conta do WhatsApp Business."
+        }
+      >
+        <MenuItem value="whatsapp">WhatsApp (conversa)</MenuItem>
+        <MenuItem value="crm">CRM (telefone/e-mail)</MenuItem>
+      </TextField>
 
       <TextField
         label="Valor médio da venda (R$)"

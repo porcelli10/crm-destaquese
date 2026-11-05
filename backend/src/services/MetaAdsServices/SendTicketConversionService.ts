@@ -5,6 +5,7 @@ import Tag from "../../models/Tag";
 import TicketTag from "../../models/TicketTag";
 import TicketReferral from "../../models/TicketReferral";
 import Whatsapp from "../../models/Whatsapp";
+import Contact from "../../models/Contact";
 import MetaCredential from "../../models/MetaCredential";
 import MetaAdAccount from "../../models/MetaAdAccount";
 import MetaConversionConfig from "../../models/MetaConversionConfig";
@@ -13,7 +14,8 @@ import { cardNaColunaDeFechamento } from "../../helpers/colunaDoCard";
 import {
   obterOuCriarDataset,
   enviarEvento,
-  explicarErro
+  explicarErro,
+  modoDeEnvio
 } from "./metaConversionsApi";
 
 /** Evento enviado ao fechar o negócio. */
@@ -105,9 +107,13 @@ const SendTicketConversionService = async ({
     const whatsapp = ticket.whatsappId
       ? await Whatsapp.findByPk(ticket.whatsappId)
       : null;
-    if (!whatsapp?.officialWabaId) {
+    // Modo CRM: o evento vai casado por telefone/e-mail, sem depender da WABA.
+    const modo = modoDeEnvio(configValor?.sendMode);
+    if (modo !== "crm" && !whatsapp?.officialWabaId) {
       return desistir("conexão sem WABA (canal não oficial)");
     }
+    const contato =
+      modo === "crm" && ticket.contactId ? await Contact.findByPk(ticket.contactId) : null;
 
     const conta = await MetaAdAccount.findOne({
       where: { companyId, active: true },
@@ -148,15 +154,15 @@ const SendTicketConversionService = async ({
     }
 
     try {
-      let datasetId = config?.datasetId || whatsapp.metaDatasetId;
+      let datasetId = config?.datasetId || whatsapp?.metaDatasetId;
       const token = config?.accessToken || credential!.accessToken;
 
       if (!datasetId) {
         datasetId = await obterOuCriarDataset(
-          whatsapp.officialWabaId,
+          whatsapp!.officialWabaId,
           credential!.accessToken
         );
-        await whatsapp.update({ metaDatasetId: datasetId });
+        await whatsapp!.update({ metaDatasetId: datasetId });
       }
 
       const eventId = `crm-ticket-${ticket.id}`;
@@ -164,10 +170,14 @@ const SendTicketConversionService = async ({
       await enviarEvento(datasetId, token, {
         eventName: EVENT_NAME,
         ctwaClid: referral.ctwaClid,
-        wabaId: whatsapp.officialWabaId,
+        wabaId: whatsapp?.officialWabaId,
         value: valor,
         currency: conta?.currency || "BRL",
-        eventId
+        eventId,
+        modo,
+        contato: contato
+        ? { phone: contato.number, email: contato.email, name: contato.name }
+        : null
       });
 
       await referral.update({
@@ -213,7 +223,7 @@ const SendTicketConversionService = async ({
         companyId,
         ticketId: ticket.id,
         config,
-        datasetId: config?.datasetId || whatsapp.metaDatasetId,
+        datasetId: config?.datasetId || whatsapp?.metaDatasetId,
         eventName: EVENT_NAME,
         eventId: `crm-ticket-${ticket.id}`,
         value: valor,

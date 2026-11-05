@@ -1,16 +1,72 @@
 import axios from "axios";
 import { logger } from "../../utils/logger";
+import {
+  telefoneParaMeta,
+  emailParaMeta,
+  partesDoNome,
+  hashDaMeta
+} from "../../helpers/publicoDaMeta";
 
 const GRAPH_BASE = "https://graph.facebook.com";
 
 const version = (): string => process.env.FACEBOOK_GRAPH_VERSION || "v21.0";
 
+/**
+ * Como o evento vai à Meta (05/11/2026):
+ * - "whatsapp": evento de CONVERSA (business_messaging + ctwa_clid). Só entra
+ *   em dataset vinculado à conta do WhatsApp.
+ * - "crm": evento de CRM (system_generated), casado por telefone/e-mail/nome
+ *   em hash. Entra em qualquer pixel — é a saída de quem não consegue vincular
+ *   a conta do WhatsApp ao pixel (ex.: conta presa numa BM restrita).
+ */
+export type ModoDeEnvio = "whatsapp" | "crm";
+
+export const modoDeEnvio = (valor: unknown): ModoDeEnvio =>
+  String(valor || "").toLowerCase() === "crm" ? "crm" : "whatsapp";
+
+/**
+ * O nome do evento em cada modo. `LeadSubmitted` só existe em conversa; no
+ * pixel o agendamento vai como `CompleteRegistration` ("Concluir cadastro"),
+ * que é o que a campanha de Vendas > WhatsApp deixa escolher — "Lead" não
+ * aparece naquela lista.
+ */
+export const nomeDoEventoNoModo = (nome: string, modo: ModoDeEnvio): string =>
+  modo === "crm" && nome === "LeadSubmitted" ? "CompleteRegistration" : nome;
+
+export interface ContatoDoEvento {
+  phone?: string | null;
+  email?: string | null;
+  name?: string | null;
+}
+
+/** Telefone/e-mail/nome em hash, do jeito que a Meta casa. Campo vazio não entra. */
+export const dadosDoContatoParaMeta = (
+  c: ContatoDoEvento | null | undefined
+): Record<string, string[]> => {
+  const { fn, ln } = partesDoNome(c?.name);
+  const campos: Record<string, string> = {
+    ph: hashDaMeta(telefoneParaMeta(c?.phone)),
+    em: hashDaMeta(emailParaMeta(c?.email)),
+    fn: hashDaMeta(fn),
+    ln: hashDaMeta(ln)
+  };
+  const user: Record<string, string[]> = {};
+  Object.keys(campos).forEach(k => {
+    if (campos[k]) user[k] = [campos[k]];
+  });
+  return user;
+};
+
 export interface ConversionEvent {
   /** "Purchase", "LeadSubmitted", ... — ver doc de Business Messaging */
   eventName: string;
   /** id do clique no anúncio, vindo do referral da primeira mensagem */
-  ctwaClid: string;
-  wabaId: string;
+  ctwaClid?: string | null;
+  wabaId?: string | null;
+  /** padrão "whatsapp" */
+  modo?: ModoDeEnvio;
+  /** só no modo "crm": quem é o lead */
+  contato?: ContatoDoEvento | null;
   value?: number;
   currency?: string;
   /** identificador nosso, para cruzar o que foi enviado com o que a Meta viu */
@@ -112,27 +168,49 @@ export const enviarEvento = async (
   accessToken: string,
   evento: ConversionEvent
 ): Promise<any> => {
+  const modo = modoDeEnvio(evento.modo);
+  const valor =
+    evento.value && evento.value > 0
+      ? { currency: evento.currency || "BRL", value: evento.value }
+      : null;
+
+  let origem: any;
+  if (modo === "crm") {
+    const user = dadosDoContatoParaMeta(evento.contato);
+    // Sem telefone nem e-mail a Meta não casa com ninguém: melhor falhar com
+    // motivo do que gravar um evento órfão no pixel.
+    if (!user.ph && !user.em) {
+      throw new Error("contato sem telefone nem e-mail válidos para o envio pelo CRM");
+    }
+    origem = {
+      action_source: "system_generated",
+      user_data: { ...user, country: [hashDaMeta("br")] },
+      custom_data: {
+        event_source: "crm",
+        lead_event_source: "CRM Destaque-se",
+        ...(valor || {})
+      }
+    };
+  } else {
+    origem = {
+      action_source: "business_messaging",
+      messaging_channel: "whatsapp",
+      user_data: {
+        whatsapp_business_account_id: evento.wabaId,
+        // NÃO hasheie o ctwa_clid — a doc da Meta é explícita.
+        ctwa_clid: evento.ctwaClid
+      },
+      ...(valor ? { custom_data: valor } : {})
+    };
+  }
+
   const payload: any = {
     data: [
       {
-        event_name: evento.eventName,
+        event_name: nomeDoEventoNoModo(evento.eventName, modo),
         event_time: evento.eventTime || Math.floor(Date.now() / 1000),
-        action_source: "business_messaging",
-        messaging_channel: "whatsapp",
         ...(evento.eventId ? { event_id: evento.eventId } : {}),
-        user_data: {
-          whatsapp_business_account_id: evento.wabaId,
-          // NÃO hasheie o ctwa_clid — a doc da Meta é explícita.
-          ctwa_clid: evento.ctwaClid
-        },
-        ...(evento.value && evento.value > 0
-          ? {
-              custom_data: {
-                currency: evento.currency || "BRL",
-                value: evento.value
-              }
-            }
-          : {})
+        ...origem
       }
     ],
     partner_agent: "destaque-se-crm",

@@ -65,6 +65,12 @@ class MetaConversionConfig extends Model<MetaConversionConfig> {
   @Column(DataType.DECIMAL(10, 2))
   defaultValue: number;
 
+  // "whatsapp" (evento de conversa, padrão) ou "crm" (evento de CRM casado
+  // por telefone/e-mail — para pixel sem conta do WhatsApp vinculada). 05/11/2026.
+  @Default("whatsapp")
+  @Column
+  sendMode: string;
+
   @CreatedAt
   createdAt: Date;
 

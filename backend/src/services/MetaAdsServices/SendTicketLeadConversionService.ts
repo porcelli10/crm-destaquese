@@ -4,12 +4,19 @@ import Ticket from "../../models/Ticket";
 import TicketReferral from "../../models/TicketReferral";
 import TicketCustomField from "../../models/TicketCustomField";
 import Whatsapp from "../../models/Whatsapp";
+import Contact from "../../models/Contact";
 import MetaCredential from "../../models/MetaCredential";
 import MetaAdAccount from "../../models/MetaAdAccount";
 import MetaConversionConfig from "../../models/MetaConversionConfig";
 import { cardNaColunaDeAgendamento } from "../../helpers/colunaDoCard";
 import { NOME_DO_CAMPO_DE_AGENDAMENTO } from "../ReportService/agendamento";
-import { obterOuCriarDataset, enviarEvento, explicarErro } from "./metaConversionsApi";
+import {
+  obterOuCriarDataset,
+  enviarEvento,
+  explicarErro,
+  modoDeEnvio,
+  nomeDoEventoNoModo
+} from "./metaConversionsApi";
 
 /**
  * Evento de AGENDAMENTO. É o nome de lead que a Conversions API for Business
@@ -69,15 +76,23 @@ const SendTicketLeadConversionService = async ({
       return desistir("clique no anúncio tem mais de 7 dias (fora da janela da Meta)");
     }
 
+    const config = await MetaConversionConfig.findOne({ where: { companyId, active: true } });
+    // Modo CRM: o evento vai casado por telefone/e-mail, sem depender da WABA.
+    const modo = modoDeEnvio(config?.sendMode);
+    const nomeEnviado = nomeDoEventoNoModo(EVENTO_DE_AGENDAMENTO, modo);
+
     const whatsapp = ticket.whatsappId ? await Whatsapp.findByPk(ticket.whatsappId) : null;
-    if (!whatsapp?.officialWabaId) return desistir("conexão sem WABA (canal não oficial)");
+    if (modo !== "crm" && !whatsapp?.officialWabaId) {
+      return desistir("conexão sem WABA (canal não oficial)");
+    }
+    const contato =
+      modo === "crm" && ticket.contactId ? await Contact.findByPk(ticket.contactId) : null;
 
     const conta = await MetaAdAccount.findOne({
       where: { companyId, active: true },
       include: [{ model: MetaCredential }],
       order: [["id", "ASC"]]
     });
-    const config = await MetaConversionConfig.findOne({ where: { companyId, active: true } });
     const credential =
       conta?.credential || (await MetaCredential.findOne({ where: { companyId } }));
     if (!config && !credential?.accessToken) {
@@ -91,17 +106,21 @@ const SendTicketLeadConversionService = async ({
     if (!reservados) return { enviado: false, motivo: "agendamento já enviado" };
 
     try {
-      let datasetId = config?.datasetId || whatsapp.metaDatasetId;
+      let datasetId = config?.datasetId || whatsapp?.metaDatasetId;
       const token = config?.accessToken || credential!.accessToken;
       if (!datasetId) {
-        datasetId = await obterOuCriarDataset(whatsapp.officialWabaId, credential!.accessToken);
-        await whatsapp.update({ metaDatasetId: datasetId });
+        datasetId = await obterOuCriarDataset(whatsapp!.officialWabaId, credential!.accessToken);
+        await whatsapp!.update({ metaDatasetId: datasetId });
       }
       await enviarEvento(datasetId, token, {
         eventName: EVENTO_DE_AGENDAMENTO,
         ctwaClid: referral.ctwaClid,
-        wabaId: whatsapp.officialWabaId,
-        eventId: `crm-lead-ticket-${ticket.id}`
+        wabaId: whatsapp?.officialWabaId,
+        eventId: `crm-lead-ticket-${ticket.id}`,
+        modo,
+        contato: contato
+        ? { phone: contato.number, email: contato.email, name: contato.name }
+        : null
       });
       if (config) await config.update({ lastEventAt: new Date(), lastError: null });
       await RegistrarConversaoMetaService({
@@ -109,12 +128,12 @@ const SendTicketLeadConversionService = async ({
         ticketId: ticket.id,
         config,
         datasetId,
-        eventName: EVENTO_DE_AGENDAMENTO,
+        eventName: nomeEnviado,
         eventId: `crm-lead-ticket-${ticket.id}`,
         origin: "agendamento"
       });
       logger.info(
-        `[meta-capi] ${EVENTO_DE_AGENDAMENTO} enviado ao dataset ${datasetId} (ticket ${ticket.id}, anúncio ${referral.sourceId})`
+        `[meta-capi] ${nomeEnviado} (${modo}) enviado ao dataset ${datasetId} (ticket ${ticket.id}, anúncio ${referral.sourceId})`
       );
       return { enviado: true };
     } catch (err) {
@@ -129,8 +148,8 @@ const SendTicketLeadConversionService = async ({
         companyId,
         ticketId: ticket.id,
         config,
-        datasetId: config?.datasetId || whatsapp.metaDatasetId,
-        eventName: EVENTO_DE_AGENDAMENTO,
+        datasetId: config?.datasetId || whatsapp?.metaDatasetId,
+        eventName: nomeEnviado,
         eventId: `crm-lead-ticket-${ticket.id}`,
         origin: "agendamento",
         erro: motivo

@@ -1,6 +1,7 @@
 // Models e HTTP mockados: nada aqui fala com banco nem com a Meta de verdade.
 jest.mock("../RegistrarConversaoMetaService", () => ({ __esModule: true, default: jest.fn() }));
 jest.mock("../../../helpers/colunaDoCard", () => ({ __esModule: true, cardNaColunaDeFechamento: jest.fn(), cardNaColunaDeAgendamento: jest.fn() }));
+jest.mock("../../../models/Contact", () => ({ __esModule: true, default: { findByPk: jest.fn() } }));
 jest.mock("../../../models/Ticket", () => ({
   __esModule: true,
   default: { findOne: jest.fn() }
@@ -43,7 +44,7 @@ jest.mock("../../../models/Tag", () => ({
 }));
 jest.mock("../metaConversionsApi", () => ({
   __esModule: true,
-  obterOuCriarDataset: jest.fn(),
+  modoDeEnvio: (v: any) => (String(v || "").toLowerCase() === "crm" ? "crm" : "whatsapp"), nomeDoEventoNoModo: (n: string, m: string) => (m === "crm" && n === "LeadSubmitted" ? "CompleteRegistration" : n), obterOuCriarDataset: jest.fn(),
   enviarEvento: jest.fn(),
   explicarErro: (e: any) => String(e)
 }));

@@ -1,5 +1,6 @@
 // Evento de AGENDAMENTO pra Meta (10/10/2026). Models e HTTP mockados.
 jest.mock("../RegistrarConversaoMetaService", () => ({ __esModule: true, default: jest.fn() }));
+jest.mock("../../../models/Contact", () => ({ __esModule: true, default: { findByPk: jest.fn() } }));
 jest.mock("../../../models/Ticket", () => ({ __esModule: true, default: { findOne: jest.fn() } }));
 jest.mock("../../../models/TicketReferral", () => ({ __esModule: true, default: { findOne: jest.fn(), update: jest.fn() } }));
 jest.mock("../../../models/TicketCustomField", () => ({ __esModule: true, default: { findAll: jest.fn() } }));
@@ -8,7 +9,7 @@ jest.mock("../../../models/MetaCredential", () => ({ __esModule: true, default: 
 jest.mock("../../../models/MetaAdAccount", () => ({ __esModule: true, default: { findOne: jest.fn() } }));
 jest.mock("../../../models/MetaConversionConfig", () => ({ __esModule: true, default: { findOne: jest.fn() } }));
 jest.mock("../../../helpers/colunaDoCard", () => ({ __esModule: true, cardNaColunaDeAgendamento: jest.fn(), cardNaColunaDeFechamento: jest.fn() }));
-jest.mock("../metaConversionsApi", () => ({ __esModule: true, obterOuCriarDataset: jest.fn(), enviarEvento: jest.fn(), explicarErro: (e: any) => String(e) }));
+jest.mock("../metaConversionsApi", () => ({ __esModule: true, modoDeEnvio: (v: any) => (String(v || "").toLowerCase() === "crm" ? "crm" : "whatsapp"), nomeDoEventoNoModo: (n: string, m: string) => (m === "crm" && n === "LeadSubmitted" ? "CompleteRegistration" : n), obterOuCriarDataset: jest.fn(), enviarEvento: jest.fn(), explicarErro: (e: any) => String(e) }));
 jest.mock("../../../utils/logger", () => ({ logger: { warn: jest.fn(), info: jest.fn(), error: jest.fn(), debug: jest.fn() } }));
 
 import SendTicketLeadConversionService, { EVENTO_DE_AGENDAMENTO } from "../SendTicketLeadConversionService";
@@ -16,6 +17,7 @@ import Ticket from "../../../models/Ticket";
 import TicketReferral from "../../../models/TicketReferral";
 import TicketCustomField from "../../../models/TicketCustomField";
 import Whatsapp from "../../../models/Whatsapp";
+import Contact from "../../../models/Contact";
 import MetaConversionConfig from "../../../models/MetaConversionConfig";
 import { cardNaColunaDeAgendamento } from "../../../helpers/colunaDoCard";
 import { enviarEvento } from "../metaConversionsApi";
@@ -39,6 +41,24 @@ describe("SendTicketLeadConversionService — agendamento de volta pra Meta", ()
     expect(await SendTicketLeadConversionService(ARGS)).toEqual({ enviado: true });
     expect(enviarEvento).toHaveBeenCalledWith("DS", "TK", expect.objectContaining({ eventName: "LeadSubmitted", ctwaClid: "CLID", wabaId: "WABA" }));
     expect(EVENTO_DE_AGENDAMENTO).toBe("LeadSubmitted");
+  });
+
+  it("destino em modo CRM: manda com o contato e não exige WABA", async () => {
+    mock(Ticket.findOne).mockResolvedValue({ id: 500, companyId: 3, whatsappId: 10, contactId: 9 });
+    mock(Whatsapp.findByPk).mockResolvedValue({ id: 10, officialWabaId: null });
+    mock(MetaConversionConfig.findOne).mockResolvedValue({ datasetId: "DS", accessToken: "TK", sendMode: "crm", update: jest.fn() });
+    mock(Contact.findByPk).mockResolvedValue({ number: "5511999990000", email: "a@b.com", name: "Ana Lima" });
+    expect(await SendTicketLeadConversionService(ARGS)).toEqual({ enviado: true });
+    expect(enviarEvento).toHaveBeenCalledWith("DS", "TK", expect.objectContaining({
+      modo: "crm",
+      contato: { phone: "5511999990000", email: "a@b.com", name: "Ana Lima" }
+    }));
+  });
+
+  it("modo conversa sem WABA continua não enviando", async () => {
+    mock(Whatsapp.findByPk).mockResolvedValue({ id: 10, officialWabaId: null });
+    expect(((await SendTicketLeadConversionService(ARGS)) as any).motivo).toMatch(/sem WABA/);
+    expect(enviarEvento).not.toHaveBeenCalled();
   });
 
   it("sem campo, vale o card na coluna de agendamento", async () => {

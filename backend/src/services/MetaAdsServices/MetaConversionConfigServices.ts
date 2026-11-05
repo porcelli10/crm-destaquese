@@ -5,7 +5,13 @@ import { Op } from "sequelize";
 import TicketReferral from "../../models/TicketReferral";
 import Ticket from "../../models/Ticket";
 import Whatsapp from "../../models/Whatsapp";
-import { enviarEvento, explicarErro } from "./metaConversionsApi";
+import Contact from "../../models/Contact";
+import {
+  enviarEvento,
+  explicarErro,
+  modoDeEnvio,
+  nomeDoEventoNoModo
+} from "./metaConversionsApi";
 import RegistrarConversaoMetaService from "./RegistrarConversaoMetaService";
 import { EVENTO_DE_AGENDAMENTO } from "./SendTicketLeadConversionService";
 
@@ -25,6 +31,7 @@ const semToken = (config: MetaConversionConfig | null) => {
     name: config.name || null,
     datasetId: config.datasetId,
     active: config.active,
+    sendMode: modoDeEnvio(config.sendMode),
     hasToken: Boolean(config.accessToken),
     lastEventAt: config.lastEventAt,
     lastError: config.lastError,
@@ -72,15 +79,18 @@ const testarComEventoReal = async (
   datasetId: string,
   accessToken: string,
   companyId: number,
-  testEventCode: string
+  testEventCode: string,
+  sendMode?: string
 ): Promise<{ ok: boolean; message: string }> => {
+  const modo = modoDeEnvio(sendMode);
+  const nomeDoTeste = nomeDoEventoNoModo(EVENTO_DE_AGENDAMENTO, modo);
   const referral = await TicketReferral.findOne({
     where: { companyId, ctwaClid: { [Op.ne]: null } },
     include: [
       {
         model: Ticket,
         required: true,
-        attributes: ["id", "whatsappId"],
+        attributes: ["id", "whatsappId", "contactId"],
         include: [
           {
             model: Whatsapp,
@@ -104,19 +114,25 @@ const testarComEventoReal = async (
   }
 
   try {
+    const contactId = (referral as any)?.ticket?.contactId;
+    const contato = modo === "crm" && contactId ? await Contact.findByPk(contactId) : null;
     const resposta = await enviarEvento(datasetId, accessToken, {
       eventName: EVENTO_DE_AGENDAMENTO,
       ctwaClid: referral.ctwaClid,
       wabaId,
       eventId: `crm-teste-${Date.now()}`,
-      testEventCode
+      testEventCode,
+      modo,
+      contato: contato
+        ? { phone: contato.number, email: contato.email, name: contato.name }
+        : null
     });
     const recebidos = Number(resposta?.events_received || 0);
     await RegistrarConversaoMetaService({
       companyId,
       ticketId: referral.ticketId,
       datasetId,
-      eventName: EVENTO_DE_AGENDAMENTO,
+      eventName: nomeDoTeste,
       origin: "teste",
       erro: recebidos > 0 ? null : "a Meta não contou o evento como recebido"
     });
@@ -133,7 +149,7 @@ const testarComEventoReal = async (
       companyId,
       ticketId: referral.ticketId,
       datasetId,
-      eventName: EVENTO_DE_AGENDAMENTO,
+      eventName: nomeDoTeste,
       origin: "teste",
       erro: motivo
     });
@@ -144,7 +160,7 @@ const testarComEventoReal = async (
 export const TestarConversionConfigService = async (
   datasetId: string,
   accessToken: string,
-  opcoes?: { companyId?: number; testEventCode?: string }
+  opcoes?: { companyId?: number; testEventCode?: string; sendMode?: string }
 ): Promise<{ ok: boolean; message: string }> => {
   if (!datasetId || !accessToken) {
     throw new AppError("Informe o dataset e o token.", 400);
@@ -171,7 +187,8 @@ export const TestarConversionConfigService = async (
           String(datasetId).trim(),
           accessToken.trim(),
           opcoes.companyId,
-          codigo
+          codigo,
+          opcoes.sendMode
         );
       }
       return {
@@ -196,6 +213,8 @@ export const SalvarConversionConfigService = async (params: {
   accessToken?: string;
   active?: boolean;
   defaultValue?: number | string | null;
+  /** "whatsapp" (conversa) ou "crm". Ausente = mantém o que está. */
+  sendMode?: string;
 }) => {
   const { companyId, datasetId, accessToken, active } = params;
   // Valor médio da venda (10/10/2026): vazio/0 = não usar.
@@ -246,6 +265,7 @@ export const SalvarConversionConfigService = async (params: {
       active: active !== undefined ? active : existente.active,
       ...(nome !== undefined ? { name: nome } : {}),
       ...(valorMedio !== undefined ? { defaultValue: valorMedio } : {}),
+      ...(params.sendMode !== undefined ? { sendMode: modoDeEnvio(params.sendMode) } : {}),
       lastError: null
     });
     return semToken(existente);
@@ -257,7 +277,8 @@ export const SalvarConversionConfigService = async (params: {
     datasetId: String(datasetId).trim(),
     accessToken: token,
     active: active !== undefined ? active : true,
-    defaultValue: valorMedio ?? null
+    defaultValue: valorMedio ?? null,
+    sendMode: modoDeEnvio(params.sendMode)
   } as any);
 
   return semToken(criado);

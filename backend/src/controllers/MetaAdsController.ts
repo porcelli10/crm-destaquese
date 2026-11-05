@@ -160,7 +160,7 @@ export const saveConversionConfig = async (
   res: Response
 ): Promise<Response> => {
   const { companyId } = await carregarPermissoes(req);
-  const { datasetId, accessToken, active, defaultValue, name } = req.body;
+  const { datasetId, accessToken, active, defaultValue, name, sendMode } = req.body;
   // Rotas novas: POST cria, PUT /:id edita. A antiga (PUT sem id) edita o primeiro.
   const id = req.params.id ? Number(req.params.id) : undefined;
   const criar = req.method === "POST";
@@ -173,7 +173,8 @@ export const saveConversionConfig = async (
     datasetId,
     accessToken,
     active,
-    defaultValue
+    defaultValue,
+    sendMode
   });
 
   return res.status(200).json(config);
@@ -184,26 +185,29 @@ export const testConversionConfig = async (
   res: Response
 ): Promise<Response> => {
   const { companyId } = await carregarPermissoes(req);
-  const { datasetId, accessToken, testEventCode } = req.body;
+  const { datasetId, accessToken, testEventCode, sendMode } = req.body;
   const id = req.params.id ? Number(req.params.id) : undefined;
 
   // Sem token no corpo, testa o que já está guardado — é o caso de "isso
   // ainda funciona?" depois de semanas.
   let token = accessToken;
   let dataset = datasetId;
+  let modo = sendMode;
 
-  if (!token) {
+  if (!token || !modo) {
     const salvo = await MetaConversionConfig.findOne({
       where: id ? { companyId, id } : { companyId },
       order: [["id", "ASC"]]
     });
-    token = salvo?.accessToken;
+    token = token || salvo?.accessToken;
     dataset = dataset || salvo?.datasetId;
+    modo = modo || salvo?.sendMode;
   }
 
   const resultado = await TestarConversionConfigService(dataset, token, {
     companyId,
-    testEventCode
+    testEventCode,
+    sendMode: modo
   });
 
   return res.status(200).json(resultado);

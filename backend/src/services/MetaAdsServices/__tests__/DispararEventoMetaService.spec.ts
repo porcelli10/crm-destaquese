@@ -1,10 +1,11 @@
 // Ação "Disparar conversão" das automações (14/10/2026). Models e HTTP mockados.
+jest.mock("../../../models/Contact", () => ({ __esModule: true, default: { findByPk: jest.fn() } }));
 jest.mock("../../../models/Ticket", () => ({ __esModule: true, default: { findOne: jest.fn() } }));
 jest.mock("../../../models/TicketReferral", () => ({ __esModule: true, default: { findOne: jest.fn() } }));
 jest.mock("../../../models/Whatsapp", () => ({ __esModule: true, default: { findByPk: jest.fn() } }));
 jest.mock("../../../models/MetaConversionConfig", () => ({ __esModule: true, default: { findAll: jest.fn() } }));
 jest.mock("../../../models/MetaConversionLog", () => ({ __esModule: true, default: { count: jest.fn() } }));
-jest.mock("../metaConversionsApi", () => ({ __esModule: true, enviarEvento: jest.fn(), explicarErro: (e: any) => String(e.message || e) }));
+jest.mock("../metaConversionsApi", () => ({ __esModule: true, modoDeEnvio: (v: any) => (String(v || "").toLowerCase() === "crm" ? "crm" : "whatsapp"), nomeDoEventoNoModo: (n: string, m: string) => (m === "crm" && n === "LeadSubmitted" ? "CompleteRegistration" : n), enviarEvento: jest.fn(), explicarErro: (e: any) => String(e.message || e) }));
 jest.mock("../RegistrarConversaoMetaService", () => ({ __esModule: true, default: jest.fn() }));
 jest.mock("../../../utils/logger", () => ({ logger: { warn: jest.fn(), info: jest.fn(), error: jest.fn(), debug: jest.fn() } }));
 
