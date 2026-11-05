@@ -26,6 +26,9 @@ contactRoutes.get("/contacts", isAuth, ContactController.index);
 
 contactRoutes.get("/contacts/list", isAuth, ContactController.list);
 
+// Nome fixo ANTES de /contacts/:contactId, senão "birthdays-today" vira um id.
+contactRoutes.get("/contacts/birthdays-today", isAuth, ContactController.birthdaysToday);
+
 contactRoutes.get("/contacts/:contactId", isAuth, ContactController.show);
 
 contactRoutes.post("/contacts", isAuth, ContactController.store);

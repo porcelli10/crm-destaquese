@@ -13,7 +13,7 @@ import {
   CHAVE_MENSAGEM_ANIVERSARIO,
   CHAVE_TEMPLATE_ANIVERSARIO,
   HORA_PADRAO,
-  hojeNaLoja,
+  condicaoDeAniversarioSql,
   jaFelicitouEsteAno,
   lerCanaisDoAniversario,
   lerModeloDeAniversario,
@@ -110,12 +110,7 @@ export const aniversariantesDeHoje = async (
    * sair na véspera entre 21h e a meia-noite. Mesma correção da régua de
    * cobrança, mesmo helper.
    */
-  const [ano, mes, dia] = hojeNaLoja(hoje);
-
-  const bissexto = (ano % 4 === 0 && ano % 100 !== 0) || ano % 400 === 0;
-
-  // Em 28/02 de ano comum, quem nasceu em 29/02 também é aniversariante.
-  const pegaVinteNove = !bissexto && mes === 2 && dia === 28;
+  const { sql: faz, mes, dia } = condicaoDeAniversarioSql('"birthDate"', hoje);
 
   const ids: { id: number }[] = await sequelize.query(
     `
@@ -123,14 +118,7 @@ export const aniversariantesDeHoje = async (
       WHERE "companyId" = :companyId
         AND "birthDate" IS NOT NULL
         AND "isGroup" = false
-        AND (
-          (EXTRACT(MONTH FROM "birthDate") = :mes
-             AND EXTRACT(DAY FROM "birthDate") = :dia)
-          ${pegaVinteNove
-            ? `OR (EXTRACT(MONTH FROM "birthDate") = 2
-                   AND EXTRACT(DAY FROM "birthDate") = 29)`
-            : ""}
-        )
+        AND ${faz}
     `,
     {
       replacements: { companyId, mes, dia },

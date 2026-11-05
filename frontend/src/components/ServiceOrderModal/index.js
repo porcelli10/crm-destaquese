@@ -106,6 +106,9 @@ const emptyOrder = {
   customerPhone: "",
   customerDocument: "",
   customerEmail: "",
+  // Nascimento (2026-11-06): vai para o contato, e é por ele que o aviso de
+  // aniversariantes do dia e a felicitação alcançam o cliente.
+  customerBirthDate: "",
   address: "",
   // Endereço em campos próprios (2026-11-05): é o que a NFS-e exige. O texto
   // de `address` passa a ser montado pelo servidor a partir deles.
@@ -417,6 +420,7 @@ const ServiceOrderModal = ({
         const novo = { ...prev };
         if (vazio(prev.customerDocument) && data.document) novo.customerDocument = data.document;
         if (vazio(prev.customerEmail) && data.email) novo.customerEmail = data.email;
+        if (vazio(prev.customerBirthDate) && data.birthDate) novo.customerBirthDate = data.birthDate;
         const digitouEndereco = CAMPOS_DO_ENDERECO.some((c) => !vazio(prev[c]));
         if (!digitouEndereco && data.addressStreet) {
           CAMPOS_DO_ENDERECO.forEach((c) => {
@@ -997,10 +1001,18 @@ const ServiceOrderModal = ({
                   helperText: erroDoDocumento || " ",
                 })}
               </Grid>
-              <Grid item xs={12} sm={8}>
+              <Grid item xs={12} sm={5}>
                 {field("E-mail do cliente", "customerEmail", {
                   type: "email",
                   helperText: "Opcional. O portal pode mandar a nota para ele.",
+                })}
+              </Grid>
+              <Grid item xs={12} sm={3}>
+                {field("Data de nascimento", "customerBirthDate", {
+                  type: "date",
+                  InputLabelProps: { shrink: true },
+                  inputProps: { max: new Date().toISOString().slice(0, 10) },
+                  helperText: "Opcional. Avisa a equipe no aniversário.",
                 })}
               </Grid>
               {/* CEP preenche rua, bairro, cidade, UF e o código IBGE (ViaCEP);

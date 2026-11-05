@@ -20,6 +20,7 @@ import ContactCustomField from "../models/ContactCustomField";
 import { logger } from "../utils/logger";
 import ToggleDisableBotContactService from "../services/ContactServices/ToggleDisableBotContactService";
 import SetContactNameFromAgentService from "../services/ContactServices/SetContactNameFromAgentService";
+import AniversariantesDoDiaService from "../services/ContactServices/AniversariantesDoDiaService";
 
 type IndexQuery = {
   searchParam: string;
@@ -319,4 +320,14 @@ export const setNomeViaApi = async (
   });
 
   return res.status(200).json(resultado);
+};
+
+/** Aniversariantes de hoje, para o aviso no painel. A empresa vem do token. */
+export const birthdaysToday = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  const { companyId } = req.user;
+  const resultado = await AniversariantesDoDiaService(Number(companyId));
+  return res.json(resultado);
 };

@@ -24,6 +24,7 @@ const vazio = (v: any) => v === undefined || v === null || String(v).trim() === 
 const PARES: [string, string][] = [
   ["customerDocument", "document"],
   ["customerEmail", "email"],
+  ["customerBirthDate", "birthDate"],
   ...CAMPOS_DE_ENDERECO.map(c => [c, c] as [string, string])
 ];
 
@@ -84,6 +85,9 @@ export const guardarTomadorNoContato = async (
     const doc = lerDocumento(os.customerDocument);
     if (vazio((contato as any).document) && doc.valido) mudancas.document = doc.formatado;
     if (vazio(contato.email) && !vazio(os.customerEmail)) mudancas.email = os.customerEmail;
+    if (vazio((contato as any).birthDate) && !vazio(os.customerBirthDate)) {
+      mudancas.birthDate = os.customerBirthDate;
+    }
 
     // O endereço vai inteiro, e só quando o contato não tem nenhum e o da O.S.
     // tem ao menos a rua.

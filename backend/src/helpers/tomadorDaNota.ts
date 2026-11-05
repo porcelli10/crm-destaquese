@@ -1,4 +1,5 @@
 import { cnpjValido } from "./configuracaoFiscal";
+import { normalizarDataDeNascimento } from "./aniversario";
 
 /*
  * O TOMADOR da NFS-e (o cliente da O.S.): documento, endereço e o que falta
@@ -97,6 +98,11 @@ export const normalizarTomador = (dados: Record<string, any>): Record<string, an
 
   if (dados.customerEmail !== undefined) {
     saida.customerEmail = texto(dados.customerEmail).toLowerCase() || null;
+  }
+
+  // Data que não existe vira nulo em vez de travar o salvar (a coluna é DATEONLY).
+  if (dados.customerBirthDate !== undefined) {
+    saida.customerBirthDate = normalizarDataDeNascimento(dados.customerBirthDate);
   }
 
   CAMPOS_DE_ENDERECO.forEach(campo => {

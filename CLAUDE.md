@@ -17613,3 +17613,28 @@ SÓ quando há template — senão seria um card na fila para nada.
   sem documento → "crie outro com nome diferente".
 
 6 testes em `FiscalServices/__tests__/EnviarNfseAoClienteService.spec.ts`.
+
+### Data de nascimento na O.S. e aviso de aniversariantes do dia (2026-11-06)
+
+- `ServiceOrders.customerBirthDate` (DATEONLY, migration `20261106120000`, índice
+  parcial por empresa+mês+dia). Campo "Data de nascimento" no modal da O.S.
+- Normalização em `helpers/aniversario.normalizarDataDeNascimento`: aceita
+  `YYYY-MM-DD` e `dd/mm/aaaa`; data impossível, antes de 1900 ou no futuro vira
+  NULO (não trava o salvar). Futuro é pelo dia civil do Brasil.
+- Sincroniza com `Contacts.birthDate` pelo `tomadorDaOs` (par
+  `customerBirthDate`↔`birthDate`): o contato preenche a O.S. vazia, e a O.S. só
+  grava no contato que não tem data — nunca sobrescreve.
+- `GET /contacts/birthdays-today` (`AniversariantesDoDiaService`, isAuth, empresa
+  do token): contatos com aniversário hoje + O.S. SEM contato com a data
+  (uma linha por telefone). A condição é `condicaoDeAniversarioSql`, a MESMA da
+  felicitação automática (que passou a usá-la), com o 29/02 em ano comum.
+  Não depende do interruptor da felicitação: só avisa a equipe.
+- Tela: `components/BirthdaysPopover` na barra superior — ícone de bolo com o
+  número, só quando há aniversariante; abre sozinho uma vez por dia por usuário
+  (`localStorage.aniversariantesAvisados:<userId>`), relê de 30 em 30 min e ao
+  voltar para a aba. "Conversa" abre o atendimento mais recente; "Ver O.S." a O.S.
+- O aviso é por enquanto para todos os usuários da empresa.
+
+11 testes em `helpers/__tests__/aniversarioNaOs.spec.ts`,
+`ServiceOrderServices/__tests__/tomadorDaOs.nascimento.spec.ts` e
+`ContactServices/__tests__/AniversariantesDoDiaService.spec.ts`.

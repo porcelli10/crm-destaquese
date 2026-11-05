@@ -78,6 +78,10 @@ class ServiceOrder extends Model<ServiceOrder> {
   @Column(DataType.STRING)
   customerEmail: string;
 
+  /** Nascimento do cliente (2026-11-06). DATEONLY: é um dia civil, como `Contacts.birthDate`. */
+  @Column(DataType.DATEONLY)
+  customerBirthDate: string;
+
   @Column(DataType.STRING)
   addressZip: string;
 

@@ -32,6 +32,7 @@ export const WRITABLE_FIELDS = [
   "customerDocument",
   "address",
   "customerEmail",
+  "customerBirthDate",
   "addressZip",
   "addressStreet",
   "addressNumber",

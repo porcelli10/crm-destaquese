@@ -70,6 +70,69 @@ const partes = (valor: unknown): [number, number, number] | null => {
  * mesmo motivo — e a régua de cobrança usa o mesmo. Três implementações de
  * fuso divergiriam exatamente nas três horas em que o defeito aparece.
  */
+/**
+ * O que veio digitado como data de nascimento, normalizado para `YYYY-MM-DD`.
+ *
+ * Aceita `YYYY-MM-DD` (o `input type="date"`) e `dd/mm/aaaa`. Data que não
+ * existe (30/02), ano antes de 1900 ou no futuro vira `null` — a coluna é
+ * DATEONLY e o Postgres recusaria, derrubando o salvar da O.S. por causa de um
+ * campo opcional. Vazio também é `null`.
+ */
+export const normalizarDataDeNascimento = (
+  valor: unknown,
+  hoje = new Date()
+): string | null => {
+  const texto = String(valor ?? "").trim();
+  if (!texto) return null;
+
+  let a: number;
+  let m: number;
+  let d: number;
+  const iso = /^(\d{4})-(\d{2})-(\d{2})/.exec(texto);
+  const br = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(texto);
+  if (iso) [a, m, d] = [Number(iso[1]), Number(iso[2]), Number(iso[3])];
+  else if (br) [d, m, a] = [Number(br[1]), Number(br[2]), Number(br[3])];
+  else return null;
+
+  const data = new Date(Date.UTC(a, m - 1, d));
+  if (
+    data.getUTCFullYear() !== a ||
+    data.getUTCMonth() !== m - 1 ||
+    data.getUTCDate() !== d
+  ) {
+    return null;
+  }
+  if (a < 1900) return null;
+
+  const [anoHoje, mesHoje, diaHoje] = hojeNaLoja(hoje);
+  const chave = a * 10000 + m * 100 + d;
+  if (chave > anoHoje * 10000 + mesHoje * 100 + diaHoje) return null;
+
+  const dois = (n: number) => String(n).padStart(2, "0");
+  return `${a}-${dois(m)}-${dois(d)}`;
+};
+
+/**
+ * A condição SQL "faz aniversário hoje" sobre uma coluna DATEONLY. Uma
+ * implementação para a felicitação e para o aviso no painel: com duas, o
+ * painel anunciaria um aniversariante que a mensagem não alcança (29/02 é
+ * onde elas divergiriam). Devolve o SQL e os replacements `mes`/`dia`.
+ */
+export const condicaoDeAniversarioSql = (
+  coluna: string,
+  hoje = new Date()
+): { sql: string; mes: number; dia: number } => {
+  const [ano, mes, dia] = hojeNaLoja(hoje);
+  const bissexto = (ano % 4 === 0 && ano % 100 !== 0) || ano % 400 === 0;
+  // Em 28/02 de ano comum, quem nasceu em 29/02 também é aniversariante.
+  const pegaVinteNove = !bissexto && mes === 2 && dia === 28;
+  const sql = `(
+    (EXTRACT(MONTH FROM ${coluna}) = :mes AND EXTRACT(DAY FROM ${coluna}) = :dia)
+    ${pegaVinteNove ? `OR (EXTRACT(MONTH FROM ${coluna}) = 2 AND EXTRACT(DAY FROM ${coluna}) = 29)` : ""}
+  )`;
+  return { sql, mes, dia };
+};
+
 export const hojeNaLoja = (hoje = new Date()): [number, number, number] => {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(diaCivil(hoje.getTime()));
 

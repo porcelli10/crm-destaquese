@@ -32,6 +32,7 @@ import { AuthContext } from "../context/Auth/AuthContext";
 import BackdropLoading from "../components/BackdropLoading";
 import { i18n } from "../translate/i18n";
 import AnnouncementsPopover from "../components/AnnouncementsPopover";
+import BirthdaysPopover from "../components/BirthdaysPopover";
 
 import { SocketContext } from "../context/Socket/SocketContext";
 import ChatPopover from "../pages/Chat/ChatPopover";
@@ -541,6 +542,8 @@ const LoggedInLayout = ({ children, themeToggle }) => {
               <CachedIcon />
             </IconButton>
           )}
+
+          {user.id && <BirthdaysPopover />}
 
           {user.id && <NotificationsPopOver volume={volume} />}
 
