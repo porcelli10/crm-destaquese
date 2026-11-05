@@ -67,6 +67,24 @@ const limpar = (data: any): any => {
     if (payload[campo] === "") payload[campo] = null;
   });
 
+  // Campo numérico em branco vale o padrão da coluna (0). O formulário nasce
+  // com "" em custo, venda e mínimo, e o Postgres recusa "" num DECIMAL
+  // ("invalid input syntax for type numeric") — um campo deixado em branco
+  // derrubava o cadastro inteiro. Vírgula decimal vira ponto.
+  ["costPrice", "salePrice", "minStock"].forEach(campo => {
+    if (payload[campo] === undefined) return;
+    const bruto = payload[campo];
+    if (bruto === null || String(bruto).trim() === "") {
+      payload[campo] = 0;
+      return;
+    }
+    const numero = Number(String(bruto).trim().replace(",", "."));
+    if (!Number.isFinite(numero)) {
+      throw new AppError("Custo, preço de venda e estoque mínimo precisam ser números.");
+    }
+    payload[campo] = numero;
+  });
+
   return payload;
 };
 
