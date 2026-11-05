@@ -1,19 +1,30 @@
-import React from "react";
+import React, { useState } from "react";
 import { useHistory } from "react-router-dom";
+import { toast } from "react-toastify";
 
 import Checkbox from "@material-ui/core/Checkbox";
 import IconButton from "@material-ui/core/IconButton";
 import Tooltip from "@material-ui/core/Tooltip";
 import Typography from "@material-ui/core/Typography";
+import Dialog from "@material-ui/core/Dialog";
+import DialogTitle from "@material-ui/core/DialogTitle";
+import DialogContent from "@material-ui/core/DialogContent";
 import { makeStyles } from "@material-ui/core/styles";
 import DeleteOutlineIcon from "@material-ui/icons/DeleteOutline";
 import EditOutlinedIcon from "@material-ui/icons/EditOutlined";
 import ChatOutlinedIcon from "@material-ui/icons/ChatOutlined";
 import AccessTimeOutlinedIcon from "@material-ui/icons/AccessTimeOutlined";
 import RepeatIcon from "@material-ui/icons/Repeat";
+import PersonOutlineIcon from "@material-ui/icons/PersonOutline";
+import SmartphoneOutlinedIcon from "@material-ui/icons/SmartphoneOutlined";
+import NoteOutlinedIcon from "@material-ui/icons/NoteOutlined";
 
+import api from "../../services/api";
+import toastError from "../../errors/toastError";
 import Tag from "../Tag";
 import UserAvatar from "../UserAvatar";
+import ContactModal from "../ContactModal";
+import TicketNotes from "../TicketNotes";
 import {
   SITUACOES,
   descreverRecorrencia,
@@ -107,6 +118,10 @@ const TaskItem = ({ task, onToggle, onEdit, onDelete, compacto = false }) => {
   const classes = useStyles();
   const history = useHistory();
 
+  const [contatoAberto, setContatoAberto] = useState(false);
+  const [notasAbertas, setNotasAbertas] = useState(false);
+  const [avisando, setAvisando] = useState(false);
+
   const situacao = situacaoDaTarefa(task);
   const tom = SITUACOES[situacao];
   const concluida = task.status === "concluida";
@@ -115,8 +130,33 @@ const TaskItem = ({ task, onToggle, onEdit, onDelete, compacto = false }) => {
   // A recorrente nunca fica "concluída": concluir é "feito por esta vez".
   const repete = descreverRecorrencia(task.recurrence, task.dueAt);
 
+  // Estas ações só aparecem fora do `compacto` — no painel ao lado da conversa
+  // e no card do Kanban a tarefa já está DENTRO do atendimento, então ver o
+  // cliente, mandar o número e anotar são um clique de distância ali. O ntfy e
+  // as anotações são do ATENDIMENTO (leem o número e as notas pelo ticket), e
+  // por isso só existem quando a tarefa tem um atendimento vinculado.
+  const ticketId = task.ticket?.id;
+  const temTicket = Boolean(ticketId);
+  const temContato = Boolean(contato?.id);
+
   const abrirConversa = () => {
     if (task.ticket?.uuid) history.push(`/tickets/${task.ticket.uuid}`);
+  };
+
+  // Mesmo caminho do ⋮ da conversa: o servidor lê o número do contato pelo
+  // atendimento e publica no tópico ntfy da empresa; o motivo da recusa (sem
+  // integração, número não discável, grupo) volta no toast.
+  const enviarNumero = async () => {
+    if (!temTicket) return;
+    setAvisando(true);
+    try {
+      const { data } = await api.post(`/tickets/${ticketId}/ntfy`);
+      toast.success(`Número enviado para o celular: ${data.numero}`);
+    } catch (err) {
+      toastError(err);
+    } finally {
+      setAvisando(false);
+    }
   };
 
   return (
@@ -186,6 +226,40 @@ const TaskItem = ({ task, onToggle, onEdit, onDelete, compacto = false }) => {
       </div>
 
       <div className={classes.acoes}>
+        {!compacto && temContato && (
+          <Tooltip title="Ver dados do cliente">
+            <IconButton
+              size="small"
+              onClick={() => setContatoAberto(true)}
+              aria-label="Ver dados do cliente"
+            >
+              <PersonOutlineIcon fontSize="small" />
+            </IconButton>
+          </Tooltip>
+        )}
+        {!compacto && temTicket && (
+          <Tooltip title="Enviar número para o celular">
+            <IconButton
+              size="small"
+              onClick={enviarNumero}
+              disabled={avisando}
+              aria-label="Enviar número para o celular"
+            >
+              <SmartphoneOutlinedIcon fontSize="small" />
+            </IconButton>
+          </Tooltip>
+        )}
+        {!compacto && temTicket && (
+          <Tooltip title="Anotações do cliente">
+            <IconButton
+              size="small"
+              onClick={() => setNotasAbertas(true)}
+              aria-label="Anotações do cliente"
+            >
+              <NoteOutlinedIcon fontSize="small" />
+            </IconButton>
+          </Tooltip>
+        )}
         {onEdit && (
           <Tooltip title="Editar">
             <IconButton size="small" onClick={() => onEdit(task)} aria-label="Editar tarefa">
@@ -201,6 +275,31 @@ const TaskItem = ({ task, onToggle, onEdit, onDelete, compacto = false }) => {
           </Tooltip>
         )}
       </div>
+
+      {!compacto && temContato && contatoAberto && (
+        <ContactModal
+          open={contatoAberto}
+          onClose={() => setContatoAberto(false)}
+          contactId={contato.id}
+        />
+      )}
+
+      {!compacto && temTicket && (
+        <Dialog
+          open={notasAbertas}
+          onClose={() => setNotasAbertas(false)}
+          fullWidth
+          maxWidth="sm"
+        >
+          <DialogTitle>
+            Anotações do cliente
+            {contato?.name ? ` — ${contato.name}` : ""}
+          </DialogTitle>
+          <DialogContent dividers>
+            <TicketNotes ticketId={ticketId} autoFocus />
+          </DialogContent>
+        </Dialog>
+      )}
     </div>
   );
 };
