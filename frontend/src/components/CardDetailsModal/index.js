@@ -681,8 +681,9 @@ const CardDetailsModal = ({
                     />
                   </div>
                 )}
-                {/* Só no primeiro lançamento: corrigir um valor nunca move o card. */}
-                {!(Number(t.value) > 0) && (
+                {/* Em todo lançamento: o card com valor (orçamento) também fecha quando
+              a venda acontece. Desmarcada, nunca move. */}
+                {(
                   <FormControlLabel
                     style={{ marginLeft: 0, marginTop: 2 }}
                     control={

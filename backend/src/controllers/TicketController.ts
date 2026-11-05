@@ -268,6 +268,11 @@ export const setKanbanValue = async (
     novaVenda: novaVenda === true,
     // Só `false` dito com todas as letras deixa o card onde está.
     moverParaFechamento: moverParaFechamento !== false,
+    // Marcada com todas as letras, a caixa fecha também o card que já tinha
+    // valor (o orçamento lançado antes da venda). Sem isto ela só valia no
+    // primeiro lançamento, e o card com orçamento não tinha como fechar pelo
+    // valor (Empresa 1, Vitor, 05/11). Ausente (bundle antigo) não força.
+    forcarFechamento: moverParaFechamento === true,
     // Quem lançou o valor. Lançar valor MOVE o card para a coluna de
     // fechamento, e é por este autor que a venda ganha um vendedor no
     // relatório — sem ele, ela cai em "sem vendedor".

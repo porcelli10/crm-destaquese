@@ -171,8 +171,9 @@ const TicketValueButton = ({ ticket, onChanged }) => {
             fullWidth
           />
           {tipoLigado && <TipoDoValorSelect value={tipo} onChange={setTipo} />}
-          {/* Só no primeiro lançamento: corrigir um valor nunca move o card. */}
-          {!jaTinhaValor && (
+          {/* Em todo lançamento: o card com valor (orçamento) também fecha quando
+              a venda acontece. Desmarcada, nunca move. */}
+          {(
             <FormControlLabel
               control={
                 <Checkbox

@@ -6964,7 +6964,11 @@ fechamento**, escolhida por empresa no botão de configurações do pipeline
   valor orçado antes de fechar, e o card indo sozinho para "Fechado" contava
   como venda (relatório, metas, comissão, Purchase) um negócio que não
   aconteceu. `moverParaFechamento: false` no `PUT .../value` não move; ausente
-  move, para aba com bundle antigo não mudar de comportamento. A contagem de
+  move, para aba com bundle antigo não mudar de comportamento.
+  **Desde 2026-11-05 a caixa aparece em TODO lançamento**, não só no
+  primeiro: card com orçamento lançado antes (valor fora da coluna de
+  fechamento) não tinha como fechar pelo valor (Empresa 1, Vitor, ticket
+  209790). `moverParaFechamento: true` explícito vira `forcarFechamento`. A contagem de
   venda sempre foi valor > 0 **e** card na coluna de fechamento.
 - **O gatilho é a transição de "sem valor" para "com valor"**, não qualquer
   gravação. Um card que a equipe moveu para outra coluna depois do fechamento

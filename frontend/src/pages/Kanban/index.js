@@ -3225,8 +3225,9 @@ const Kanban = () => {
             placeholder="0,00"
           />
           {tipoDoValorLigado && <TipoDoValorSelect value={valueTipo} onChange={setValueTipo} />}
-          {/* Só no primeiro lançamento: corrigir um valor nunca move o card. */}
-          {!valueTinhaValor && (
+          {/* Em todo lançamento: o card com valor (orçamento) também fecha quando
+              a venda acontece. Desmarcada, nunca move. */}
+          {(
             <FormControlLabel
               control={
                 <Checkbox
