@@ -90,3 +90,51 @@ export const lerCertificadoA1 = (
     validoAte: cert.validity.notAfter
   };
 };
+
+/**
+ * A chave privada e o certificado do titular em PEM, para assinar a DPS e
+ * para a conexão com o portal (que também se identifica pelo certificado).
+ *
+ * Só existe em memória, durante a emissão: nunca é gravado assim.
+ */
+export const abrirChaveECertificado = (
+  pfx: Buffer,
+  senha: string
+): { chavePem: string; certificadoPem: string; certificadoBase64: string } => {
+  lerCertificadoA1(pfx, senha); // mesmas conferências e mensagens
+
+  const asn1 = forge.asn1.fromDer(forge.util.createBuffer(pfx.toString("binary")));
+  const p12 = forge.pkcs12.pkcs12FromAsn1(asn1, false, senha);
+
+  const bagChave =
+    (p12.getBags({ bagType: forge.pki.oids.pkcs8ShroudedKeyBag })[
+      forge.pki.oids.pkcs8ShroudedKeyBag
+    ] || [])[0] ||
+    (p12.getBags({ bagType: forge.pki.oids.keyBag })[forge.pki.oids.keyBag] || [])[0];
+  const chave = bagChave?.key as forge.pki.rsa.PrivateKey | undefined;
+  if (!chave) throw new CertificadoInvalido("O certificado não traz a chave privada.");
+
+  const certs = (
+    p12.getBags({ bagType: forge.pki.oids.certBag })[forge.pki.oids.certBag] || []
+  )
+    .map(b => b.cert)
+    .filter(Boolean) as forge.pki.Certificate[];
+
+  // O certificado cuja chave pública casa com a chave privada é o do titular.
+  const doTitular =
+    certs.find(c => {
+      const pub = c.publicKey as forge.pki.rsa.PublicKey;
+      return pub?.n && pub.n.equals((chave as any).n);
+    }) || certs[0];
+
+  const certificadoPem = forge.pki.certificateToPem(doTitular);
+  const certificadoBase64 = forge.util.encode64(
+    forge.asn1.toDer(forge.pki.certificateToAsn1(doTitular)).getBytes()
+  );
+
+  return {
+    chavePem: forge.pki.privateKeyToPem(chave),
+    certificadoPem,
+    certificadoBase64
+  };
+};

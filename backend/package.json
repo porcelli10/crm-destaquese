@@ -71,6 +71,7 @@
     "socket.io": "^4.7.4",
     "uuid": "^8.3.2",
     "xlsx": "^0.18.3",
+    "xml-crypto": "^3.2.0",
     "yup": "^0.32.11"
   },
   "devDependencies": {

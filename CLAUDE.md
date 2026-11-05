@@ -17520,3 +17520,42 @@ texto livre. A nota exige o endereço separado e o código IBGE.
 25 testes em `helpers/__tests__/tomadorDaNota.spec.ts` e
 `ServiceOrderServices/__tests__/tomadorDaOs.spec.ts`, mais 3 no frontend
 (`helpers/__tests__/documento.test.js`, a mesma régua do backend).
+
+### Fase 3: emissão em homologação, direto na API nacional (2026-11-05)
+
+Botão na O.S. (`components/NfseDaOs`, só admin por enquanto) →
+`POST /service-orders/:id/nfse` → `FiscalServices/EmitirNfseService`.
+`POST /nfse/:notaId/consultar`, `GET /nfse/:notaId/xml`. Tabela
+`ServiceInvoices` (uma linha por TENTATIVA).
+
+**ESCRITO SEM CERTIFICADO REAL.** A DPS (`helpers/dpsNacional.ts`), a
+assinatura (`assinarDps.ts`, xml-crypto) e o cliente da API (`sefinNacional.ts`)
+seguem o leiaute 1.00, mas nada falou com o portal ainda. Os pontos mais
+prováveis de rejeição estão marcados com "CONFERIR" no código: o Id do
+`infDPS` (45 caracteres), o algoritmo da assinatura (RSA-SHA1, família da NF-e
+— trocar as duas constantes por SHA-256 se o portal recusar), `pAliq` e
+`indTotTrib`. O motivo da rejeição vem em português na O.S.
+
+- **A ordem do serviço é o desenho:** confere → reserva o número (UPDATE
+  condicional) → monta e assina → GRAVA a nota "processando" → envia. A linha
+  gravada antes do envio guarda a DPS exata e, pelo índice único parcial
+  `(serviceOrderId, ambiente) WHERE status IN (processando, autorizada)`,
+  impede uma segunda emissão da mesma O.S.
+- **Rejeitada × incerto:** rejeitada é definitiva (a próxima tentativa usa
+  outro número); rede, tempo esgotado, 5xx e "DPS já existe" são INCERTOS e a
+  nota fica processando. "Consultar no portal" pergunta pela MESMA DPS
+  (`GET /dps/{id}`) e, se ela não chegou, reenvia o mesmo XML assinado —
+  nunca gera DPS nova às cegas.
+- Corpo do envio: `{ dpsXmlGZipB64 }`, conexão com TLS mútuo pelo próprio
+  certificado A1, verificação do servidor LIGADA. URLs em `URLS_SEFIN`,
+  trocáveis por `NFSE_SEFIN_URL_HOMOLOGACAO` / `_PRODUCAO`.
+- Valor = subtotal de serviço; o desconto da O.S. entra proporcional à fatia
+  do serviço (`descontoDoServico`, CONFERIR com o contador). `dhEmi` 1 min no
+  passado, no fuso de Brasília.
+- O XML (DPS assinada e NFS-e autorizada) fica no banco, que entra no backup.
+- Falta (Fase 4): cancelamento, PDF oficial (DANFSe), envio ao cliente pelo
+  WhatsApp, relatório de notas.
+
+32 testes: `helpers/__tests__/dpsNacional.spec.ts` e
+`FiscalServices/__tests__/` (o da assinatura assina com um .pfx gerado e
+confere que XML adulterado é recusado).

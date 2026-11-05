@@ -81,6 +81,7 @@ import TicketDistributionRule from "../models/TicketDistributionRule";
 import SalesGoal from "../models/SalesGoal";
 import EmailIntegration from "../models/EmailIntegration";
 import FiscalSetting from "../models/FiscalSetting";
+import ServiceInvoice from "../models/ServiceInvoice";
 import EmailOptOut from "../models/EmailOptOut";
 import ChargeRuleStep from "../models/ChargeRuleStep";
 import ChargeDispatch from "../models/ChargeDispatch";
@@ -191,6 +192,7 @@ const models = [
   SalesGoal,
   EmailIntegration,
   FiscalSetting,
+  ServiceInvoice,
   EmailOptOut,
   ChargeRuleStep,
   ChargeDispatch,

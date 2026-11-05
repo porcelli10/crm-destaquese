@@ -235,7 +235,7 @@ const FiscalSettings = () => {
           <div className={`${classes.aviso} ${classes.avisoVerde}`}>
             <CheckCircleOutlineIcon fontSize="small" />
             <Typography variant="body2">
-              Configuração completa. A emissão ainda não está ligada no sistema.
+              Configuração completa. A nota é emitida pela O.S. (só administradores, por enquanto).
             </Typography>
           </div>
         )}

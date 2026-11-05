@@ -3,6 +3,7 @@ import multer from "multer";
 import isAuth from "../middleware/isAuth";
 import uploadConfig from "../config/upload";
 
+import * as ServiceInvoiceController from "../controllers/ServiceInvoiceController";
 import * as ServiceOrderController from "../controllers/ServiceOrderController";
 
 const serviceOrderRoutes = express.Router();
@@ -145,6 +146,20 @@ serviceOrderRoutes.get(
   isAuth,
   ServiceOrderController.nfse
 );
+
+serviceOrderRoutes.post(
+  "/service-orders/:id/nfse",
+  isAuth,
+  ServiceInvoiceController.emitir
+);
+
+serviceOrderRoutes.post(
+  "/nfse/:notaId/consultar",
+  isAuth,
+  ServiceInvoiceController.consultar
+);
+
+serviceOrderRoutes.get("/nfse/:notaId/xml", isAuth, ServiceInvoiceController.xml);
 
 serviceOrderRoutes.post(
   "/service-orders/:id/send",

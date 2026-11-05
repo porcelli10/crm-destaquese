@@ -4,6 +4,7 @@ import ServiceOrder from "../../models/ServiceOrder";
 import ServiceOrderItem from "../../models/ServiceOrderItem";
 import { pendenciasDaNfse, subtotaisDaOs } from "../../helpers/tomadorDaNota";
 import { paraTela } from "../FiscalServices/ConfiguracaoFiscalService";
+import { notasDaOs } from "../FiscalServices/EmitirNfseService";
 
 /**
  * O que falta para a NFS-e desta O.S. (Fase 2: só a conferência; não emite).
@@ -32,7 +33,8 @@ const PendenciasDaNfseService = async (id: number | string, companyId: number) =
     ativo: true,
     ambiente: cfg.ambiente,
     subtotais: subtotaisDaOs(items),
-    ...pendenciasDaNfse(os.get({ plain: true }), items, paraTela(cfg).faltando)
+    ...pendenciasDaNfse(os.get({ plain: true }), items, paraTela(cfg).faltando),
+    notas: await notasDaOs(os.id, companyId)
   };
 };
 

@@ -24,6 +24,7 @@ import LinkOutlinedIcon from "@material-ui/icons/LinkOutlined";
 import ProductPicker from "../ProductPicker";
 import StockPartPicker from "../StockPartPicker";
 import ServiceOrderSendResult from "../ServiceOrderSendResult";
+import NfseDaOs from "../NfseDaOs";
 import {
   CHECKLIST_ITENS,
   estadosDoItem,
@@ -236,9 +237,7 @@ const ServiceOrderModal = ({
   const [contatoVinculado, setContatoVinculado] = useState(null);
   // Quando o envio não deu: a frase e o link público, num diálogo.
   const [resultadoDoEnvio, setResultadoDoEnvio] = useState(null);
-  // O que falta para a NFS-e desta O.S. Só aparece onde a empresa tem a
-  // configuração fiscal (`ativo`): nas outras seria ruído em toda O.S.
-  const [nfse, setNfse] = useState(null);
+
   const [valorServico, setValorServico] = useState("");
 
   const fetchOrder = useCallback(async () => {
@@ -302,17 +301,6 @@ const ServiceOrderModal = ({
       .then(({ data }) => setTecnicos(data.users || []))
       .catch(() => setTecnicos([]));
   }, [open]);
-
-  useEffect(() => {
-    if (!open || !serviceOrderId) {
-      setNfse(null);
-      return;
-    }
-    api
-      .get(`/service-orders/${serviceOrderId}/nfse`)
-      .then(({ data }) => setNfse(data && data.ativo ? data : null))
-      .catch(() => setNfse(null));
-  }, [open, serviceOrderId]);
 
   useEffect(() => {
     if (!open) return;
@@ -1427,33 +1415,8 @@ const ServiceOrderModal = ({
               </Typography>
             </div>
 
-            {nfse && (
-              <div
-                style={{
-                  marginTop: 12,
-                  padding: 12,
-                  borderRadius: 6,
-                  border: "1px solid",
-                  borderColor: nfse.pendencias.length ? "#F5C07A" : "#9BD3AE",
-                  background: nfse.pendencias.length ? "#FFF4E5" : "#EAF7EE",
-                  color: "#1A1A1A",
-                }}
-              >
-                <Typography variant="body2" style={{ fontWeight: 700 }}>
-                  {nfse.pendencias.length
-                    ? "Nota fiscal de serviço: falta resolver"
-                    : "Nota fiscal de serviço: dados completos"}
-                </Typography>
-                <Typography variant="caption" component="div">
-                  Conferido no que está salvo. A emissão ainda não está ligada no sistema.
-                </Typography>
-                {[...nfse.pendencias, ...nfse.avisos].map((texto) => (
-                  <Typography key={texto} variant="body2" style={{ marginTop: 4 }}>
-                    • {texto}
-                  </Typography>
-                ))}
-              </div>
-            )}
+            {/* NFS-e: só aparece onde a empresa tem a configuração fiscal. */}
+            {serviceOrderId && <NfseDaOs serviceOrderId={serviceOrderId} />}
           </>
         )}
       </DialogContent>
