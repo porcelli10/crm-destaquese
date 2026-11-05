@@ -44,6 +44,8 @@ export const paraTela = (cfg: FiscalSetting | null) => {
       descricaoServico: null,
       aliquotaIss: null,
       permitirAtendentes: false,
+      templateNotaNome: null,
+      templateNotaIdioma: "pt_BR",
       certificado: null
     };
     return {
@@ -78,6 +80,8 @@ export const paraTela = (cfg: FiscalSetting | null) => {
     descricaoServico: cfg.descricaoServico,
     aliquotaIss: cfg.aliquotaIss === null ? null : Number(cfg.aliquotaIss),
     permitirAtendentes: Boolean(cfg.permitirAtendentes),
+    templateNotaNome: cfg.templateNotaNome || null,
+    templateNotaIdioma: cfg.templateNotaIdioma || "pt_BR",
     certificado
   };
 

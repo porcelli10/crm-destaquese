@@ -17592,3 +17592,24 @@ confere que XML adulterado é recusado).
 37 testes em `helpers/__tests__/eventoNacional.spec.ts` e
 `FiscalServices/__tests__/Fase4.spec.ts` (o PDF é gerado de verdade; o zip é
 aberto e conferido).
+
+### Envio da nota fora da janela de 24h, por template (2026-11-05)
+
+`EnviarNfseAoClienteService`: dentro da janela vai o PDF como mídia; fora
+dela, com `FiscalSettings.templateNotaNome` configurado, vai o template com o
+PDF no cabeçalho DOCUMENT (`uploadOfficialMedia` + `EnviarTemplatePeloCanal`,
+a mesma mecânica do envio da O.S.). Sem template, devolve a frase e a pessoa
+baixa o PDF. Cliente sem conversa ganha atendimento (`abrirAtendimentoParaOs`)
+SÓ quando há template — senão seria um card na fila para nada.
+
+- As variáveis são FIXAS (`helpers/templateDaNota.ts`): {{1}} nome do
+  cliente, {{2}} número da NFS-e. Corpo padrão em `CORPO_DA_NOTA`.
+- Configurações › Nota fiscal › "Enviar a nota fora da janela de 24h":
+  `POST /fiscal-settings/template` cria o template na WABA (UTILITY, PDF de
+  exemplo sem dado de cliente) e já grava o nome; `GET
+  /fiscal-settings/template` mostra a situação na Meta
+  (`StatusDoTemplateDaOsService`, reaproveitado). Nasce PENDING.
+- Recusa no envio consulta a situação: em análise → "espere"; reprovado ou
+  sem documento → "crie outro com nome diferente".
+
+6 testes em `FiscalServices/__tests__/EnviarNfseAoClienteService.spec.ts`.

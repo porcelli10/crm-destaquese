@@ -90,6 +90,14 @@ class FiscalSetting extends Model<FiscalSetting> {
   @Column(DataType.BOOLEAN)
   permitirAtendentes: boolean;
 
+  /** Template aprovado que leva o PDF da nota fora da janela de 24h. Nulo = não configurado. */
+  @Column(DataType.STRING)
+  templateNotaNome: string;
+
+  @Default("pt_BR")
+  @Column(DataType.STRING)
+  templateNotaIdioma: string;
+
   @CreatedAt
   createdAt: Date;
 

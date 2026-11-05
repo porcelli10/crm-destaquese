@@ -90,7 +90,9 @@ const CAMPOS = [
   "codigoServico",
   "codigoServicoMunicipal",
   "descricaoServico",
-  "aliquotaIss"
+  "aliquotaIss",
+  "templateNotaNome",
+  "templateNotaIdioma"
 ];
 
 const paraFormulario = cfg => {
@@ -129,6 +131,10 @@ const FiscalSettings = () => {
   const [cfg, setCfg] = useState(null);
   const [form, setForm] = useState(paraFormulario(null));
   const [arquivo, setArquivo] = useState(null);
+  // Template da nota (fora da janela de 24h): situação na Meta e criação.
+  const [template, setTemplate] = useState(null);
+  const [nomeNovoTemplate, setNomeNovoTemplate] = useState("");
+  const [criandoTemplate, setCriandoTemplate] = useState(false);
   const [senha, setSenha] = useState("");
 
   const aplicar = useCallback(configuracao => {
@@ -149,6 +155,37 @@ const FiscalSettings = () => {
       }
     })();
   }, [aplicar]);
+
+  const carregarTemplate = useCallback(async () => {
+    try {
+      const { data } = await api.get("/fiscal-settings/template");
+      setTemplate(data);
+      setNomeNovoTemplate(atual => atual || data.nomeSugerido || "");
+    } catch {
+      setTemplate(null);
+    }
+  }, []);
+
+  useEffect(() => {
+    carregarTemplate();
+  }, [carregarTemplate]);
+
+  const criarTemplate = async () => {
+    setCriandoTemplate(true);
+    try {
+      const { data } = await api.post("/fiscal-settings/template", { nome: nomeNovoTemplate });
+      toast.success(
+        `Template "${data.nome}" criado na Meta (${data.status}). Ele passa a valer quando for aprovado.`
+      );
+      setForm(atual => ({ ...atual, templateNotaNome: data.nome, templateNotaIdioma: "pt_BR" }));
+      setCfg(atual => (atual ? { ...atual, templateNotaNome: data.nome } : atual));
+      carregarTemplate();
+    } catch (err) {
+      toastError(err);
+    } finally {
+      setCriandoTemplate(false);
+    }
+  };
 
   const campo = chave => evento =>
     setForm(atual => ({ ...atual, [chave]: evento.target.value }));
@@ -493,6 +530,74 @@ const FiscalSettings = () => {
               Remover certificado
             </Button>
           )}
+        </div>
+      </Paper>
+
+      <Paper className={classes.cartao} variant="outlined">
+        <Typography variant="subtitle1" className={classes.titulo}>
+          Enviar a nota fora da janela de 24h
+        </Typography>
+        <Typography variant="body2" className={classes.apoio}>
+          Quando o cliente não escreveu nas últimas 24 horas, o WhatsApp só entrega
+          arquivo dentro de um template aprovado pela Meta. Com o template configurado,
+          o botão "Enviar ao cliente" da nota passa a funcionar também nesse caso. O
+          template custa uma conversa iniciada pela empresa.
+        </Typography>
+
+        {template?.corpo && (
+          <Typography variant="body2" style={{ marginTop: 12 }}>
+            Texto do template: <em>{template.corpo}</em> — com o PDF da nota anexado.
+          </Typography>
+        )}
+
+        {template?.status && template.status.situacao !== "nao_configurado" && (
+          <div
+            className={`${classes.aviso} ${
+              template.status.situacao === "aprovado" ? classes.avisoVerde : classes.avisoLaranja
+            }`}
+          >
+            <InfoOutlinedIcon fontSize="small" />
+            <Typography variant="body2">
+              Template "{cfg?.templateNotaNome}":{" "}
+              {{
+                aprovado: "aprovado — a nota já sai por ele.",
+                em_analise: "em análise na Meta. Costuma levar minutos; às vezes horas.",
+                reprovado: `reprovado${template.status.detalhe ? ` (${template.status.detalhe})` : ""}. Crie outro com nome diferente.`,
+                sem_documento: "aprovado sem cabeçalho de documento — não leva o PDF. Crie outro.",
+                nao_existe: "não existe nesta conta. Crie abaixo.",
+                desconhecido: "não deu para consultar a Meta agora."
+              }[template.status.situacao] || template.status.situacao}
+            </Typography>
+          </div>
+        )}
+
+        <div className={classes.campos}>
+          <TextField
+            label="Nome do template já aprovado (opcional)"
+            variant="outlined"
+            size="small"
+            value={form.templateNotaNome}
+            onChange={campo("templateNotaNome")}
+            helperText="Se a loja já tem um template com PDF no cabeçalho e as variáveis {{1}} nome e {{2}} número da nota. Salve a configuração depois."
+          />
+          <TextField
+            label="Nome do template a criar"
+            variant="outlined"
+            size="small"
+            value={nomeNovoTemplate}
+            onChange={e => setNomeNovoTemplate(e.target.value)}
+            helperText="Só minúsculas, números e sublinhado. O texto é o mostrado acima."
+          />
+        </div>
+        <div className={classes.acoes}>
+          <Button
+            variant="outlined"
+            color="primary"
+            onClick={criarTemplate}
+            disabled={criandoTemplate || !nomeNovoTemplate.trim()}
+          >
+            {criandoTemplate ? "Criando..." : "Criar o template na Meta"}
+          </Button>
         </div>
       </Paper>
 

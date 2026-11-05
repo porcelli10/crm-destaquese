@@ -8,6 +8,11 @@ import {
   salvarCertificadoA1,
   salvarConfiguracaoFiscal
 } from "../services/FiscalServices/ConfiguracaoFiscalService";
+import {
+  criarTemplateDaNota,
+  statusDoTemplateDaNota
+} from "../services/FiscalServices/TemplateDaNotaService";
+import { CORPO_DA_NOTA, NOME_SUGERIDO_DA_NOTA } from "../helpers/templateDaNota";
 
 /**
  * Configuração fiscal da empresa (NFS-e, padrão nacional).
@@ -45,7 +50,9 @@ export const update = async (req: Request, res: Response): Promise<Response> => 
     codigoServicoMunicipal,
     descricaoServico,
     aliquotaIss,
-    permitirAtendentes
+    permitirAtendentes,
+    templateNotaNome,
+    templateNotaIdioma
   } = req.body || {};
 
   return res.json(
@@ -63,7 +70,9 @@ export const update = async (req: Request, res: Response): Promise<Response> => 
       codigoServicoMunicipal,
       descricaoServico,
       aliquotaIss,
-      permitirAtendentes
+      permitirAtendentes,
+      templateNotaNome,
+      templateNotaIdioma
     })
   );
 };
@@ -91,4 +100,20 @@ export const removeCertificate = async (
 ): Promise<Response> => {
   exigirAdmin(req);
   return res.json(await removerCertificadoA1(req.user.companyId));
+};
+
+/** GET /fiscal-settings/template — situação do template da nota na Meta */
+export const templateStatus = async (req: Request, res: Response): Promise<Response> => {
+  exigirAdmin(req);
+  return res.json({
+    status: await statusDoTemplateDaNota(req.user.companyId),
+    corpo: CORPO_DA_NOTA,
+    nomeSugerido: NOME_SUGERIDO_DA_NOTA
+  });
+};
+
+/** POST /fiscal-settings/template { nome } — cria o template na WABA */
+export const templateCreate = async (req: Request, res: Response): Promise<Response> => {
+  exigirAdmin(req);
+  return res.json(await criarTemplateDaNota(req.user.companyId, req.body?.nome));
 };

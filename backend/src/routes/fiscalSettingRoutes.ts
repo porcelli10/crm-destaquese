@@ -31,4 +31,15 @@ fiscalSettingRoutes.delete(
   FiscalSettingController.removeCertificate
 );
 
+fiscalSettingRoutes.get(
+  "/fiscal-settings/template",
+  isAuth,
+  FiscalSettingController.templateStatus
+);
+fiscalSettingRoutes.post(
+  "/fiscal-settings/template",
+  isAuth,
+  FiscalSettingController.templateCreate
+);
+
 export default fiscalSettingRoutes;

@@ -1,3 +1,5 @@
+import { normalizarNomeDeTemplate } from "./templateDaNota";
+
 /*
  * Regras da configuração fiscal (NFS-e, padrão nacional). Puras: sem banco,
  * sem rede — o serviço só grava o que passou por aqui.
@@ -88,6 +90,8 @@ export interface EntradaFiscal {
   descricaoServico?: any;
   aliquotaIss?: any;
   permitirAtendentes?: any;
+  templateNotaNome?: any;
+  templateNotaIdioma?: any;
 }
 
 /**
@@ -220,6 +224,17 @@ export const validarConfiguracaoFiscal = (
     valores.permitirAtendentes = [true, "true", 1, "1", "enabled"].includes(
       entrada.permitirAtendentes
     );
+  }
+
+  if (tem("templateNotaNome")) {
+    valores.templateNotaNome = normalizarNomeDeTemplate(entrada.templateNotaNome) || null;
+  }
+
+  if (tem("templateNotaIdioma")) {
+    const idioma = String(entrada.templateNotaIdioma ?? "").trim();
+    if (idioma && !/^[a-z]{2}(_[A-Z]{2})?$/.test(idioma)) {
+      erros.push("Idioma do template inválido (ex.: pt_BR).");
+    } else valores.templateNotaIdioma = idioma || "pt_BR";
   }
 
   return { valores, erros };

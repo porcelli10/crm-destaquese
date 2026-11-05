@@ -140,7 +140,13 @@ const NfseDaOs = ({ serviceOrderId }) => {
   const enviar = (nota) =>
     acao(nota, async () => {
       const { data } = await api.post(`/nfse/${nota.id}/enviar`);
-      if (data.ok) toast.success("Nota enviada ao cliente pelo WhatsApp.");
+      if (data.ok) {
+        toast.success(
+          data.via === "template"
+            ? "Nota enviada por template — o cliente estava fora da janela de 24h."
+            : "Nota enviada ao cliente pelo WhatsApp."
+        );
+      }
       else toast.warn(data.mensagem || "Não deu para enviar pelo WhatsApp.");
     });
 
