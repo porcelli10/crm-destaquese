@@ -1,6 +1,7 @@
 import TicketReferral from "../../models/TicketReferral";
 import { logger } from "../../utils/logger";
 import { MarcarTrafegoPago } from "../LeadOriginServices/MarcarTrafegoPagoService";
+import MarcarEtiquetasDeOrigem from "../LeadOriginServices/MarcarEtiquetasDeOrigemService";
 
 /**
  * Grava de qual anúncio o atendimento veio.
@@ -53,6 +54,8 @@ const SaveTicketReferralService = async (
 
     // Referral é anúncio da Meta: etiqueta "Tráfego Pago", se a empresa a criou. Não lança.
     await MarcarTrafegoPago([ticketId], companyId);
+    // E a etiqueta da plataforma ("Meta"): é do CRM, que tem a prova. Não lança.
+    await MarcarEtiquetasDeOrigem([ticketId], companyId);
   } catch (err) {
     logger.error(
       `Falha ao gravar a origem do ticket ${ticketId} (anúncio ${sourceId}): ${err}`

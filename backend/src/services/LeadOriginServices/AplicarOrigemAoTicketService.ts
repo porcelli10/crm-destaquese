@@ -6,6 +6,7 @@ import { paginaDoClique } from "../../helpers/paginaDoClique";
 import { logger } from "../../utils/logger";
 import { TirarEtiquetaOrganico } from "./MarcarLeadOrganicoService";
 import { MarcarTrafegoPagoPelaOrigem } from "./MarcarTrafegoPagoService";
+import MarcarEtiquetasDeOrigem from "./MarcarEtiquetasDeOrigemService";
 
 /**
  * O que será gravado como origem de um atendimento.
@@ -199,6 +200,8 @@ const AplicarOrigemAoTicketService = async (
     await TirarEtiquetaOrganico(ticketIds, companyId);
     // E a irmã: origem paga gravada → etiqueta "Tráfego Pago", se a empresa a criou. Não lança.
     await MarcarTrafegoPagoPelaOrigem(ticketIds, companyId);
+    // E as etiquetas da plataforma e da campanha da regra — do CRM, pela prova. Não lança.
+    await MarcarEtiquetasDeOrigem(ticketIds, companyId);
 
     return criadas?.length || 0;
   } catch (err) {
