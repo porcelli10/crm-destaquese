@@ -31,7 +31,8 @@ import {
   serializeChecklist,
 } from "../../helpers/serviceOrderChecklist";
 import api from "../../services/api";
-import { buscarCep, digitosDoCep, formatarCep, montarEndereco } from "../../helpers/cep";
+import { buscarCep, digitosDoCep, formatarCep } from "../../helpers/cep";
+import { lerDocumento } from "../../helpers/documento";
 import redimensionarFoto from "../../helpers/redimensionarFoto";
 import AddAPhotoOutlinedIcon from "@material-ui/icons/AddAPhotoOutlined";
 import CloseIcon from "@material-ui/icons/Close";
@@ -77,6 +78,17 @@ const useStyles = makeStyles((theme) => ({
   },
 }));
 
+const CAMPOS_DO_ENDERECO = [
+  "addressZip",
+  "addressStreet",
+  "addressNumber",
+  "addressComplement",
+  "addressDistrict",
+  "addressCity",
+  "addressState",
+  "addressCityCode",
+];
+
 const emptyOrder = {
   status: "aberto",
   /*
@@ -92,7 +104,18 @@ const emptyOrder = {
   customerName: "",
   customerPhone: "",
   customerDocument: "",
+  customerEmail: "",
   address: "",
+  // Endereço em campos próprios (2026-11-05): é o que a NFS-e exige. O texto
+  // de `address` passa a ser montado pelo servidor a partir deles.
+  addressZip: "",
+  addressStreet: "",
+  addressNumber: "",
+  addressComplement: "",
+  addressDistrict: "",
+  addressCity: "",
+  addressState: "",
+  addressCityCode: "",
   equipmentType: "",
   brand: "",
   model: "",
@@ -213,6 +236,9 @@ const ServiceOrderModal = ({
   const [contatoVinculado, setContatoVinculado] = useState(null);
   // Quando o envio não deu: a frase e o link público, num diálogo.
   const [resultadoDoEnvio, setResultadoDoEnvio] = useState(null);
+  // O que falta para a NFS-e desta O.S. Só aparece onde a empresa tem a
+  // configuração fiscal (`ativo`): nas outras seria ruído em toda O.S.
+  const [nfse, setNfse] = useState(null);
   const [valorServico, setValorServico] = useState("");
 
   const fetchOrder = useCallback(async () => {
@@ -229,6 +255,7 @@ const ServiceOrderModal = ({
           ? String(data.deliveryForecast).slice(0, 10)
           : "",
         closedAt: paraInputDataHora(data.closedAt),
+        addressZip: formatarCep(data.addressZip || ""),
       });
       setChecklist(parseChecklist(data.checklist));
       setFotos(lerFotos(data.entryPhotos));
@@ -277,6 +304,17 @@ const ServiceOrderModal = ({
   }, [open]);
 
   useEffect(() => {
+    if (!open || !serviceOrderId) {
+      setNfse(null);
+      return;
+    }
+    api
+      .get(`/service-orders/${serviceOrderId}/nfse`)
+      .then(({ data }) => setNfse(data && data.ativo ? data : null))
+      .catch(() => setNfse(null));
+  }, [open, serviceOrderId]);
+
+  useEffect(() => {
     if (!open) return;
 
     if (serviceOrderId) {
@@ -308,6 +346,9 @@ const ServiceOrderModal = ({
           }
         : null
     );
+    // Aberta de uma conversa: o que o contato já tem guardado (CPF/CNPJ,
+    // e-mail, endereço) vem junto, sem a pessoa digitar de novo.
+    if (initialData?.contactId) preencherTomadorDoContato(initialData.contactId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open, serviceOrderId, fetchOrder]);
 
@@ -335,52 +376,69 @@ const ServiceOrderModal = ({
     return () => clearTimeout(timer);
   }, [buscaDeContato, open]);
 
-  // Endereço pelo CEP: o ViaCEP traz rua, bairro e cidade; o número é do
-  // atendente. Nada disso vai ao banco separado — monta o texto de `address`.
-  const [cep, setCep] = useState("");
-  const [numeroDaCasa, setNumeroDaCasa] = useState("");
-  const [enderecoDoCep, setEnderecoDoCep] = useState(null);
+  // Endereço pelo CEP: o ViaCEP traz rua, bairro, cidade, UF e o código IBGE;
+  // o número e o complemento são do atendente. Cada parte vai para o próprio
+  // campo da O.S. (é o que a NFS-e exige), e o servidor monta o texto que o
+  // PDF imprime.
   const [buscandoCep, setBuscandoCep] = useState(false);
   const [erroDoCep, setErroDoCep] = useState("");
 
   useEffect(() => {
     if (!open) return;
-    setCep("");
-    setNumeroDaCasa("");
-    setEnderecoDoCep(null);
     setErroDoCep("");
   }, [open]);
 
   const mudarCep = async (valor) => {
     const formatado = formatarCep(valor);
-    setCep(formatado);
+    setOrder((prev) => ({ ...prev, addressZip: formatado }));
     setErroDoCep("");
-    if (digitosDoCep(formatado).length !== 8) {
-      setEnderecoDoCep(null);
-      return;
-    }
+    if (digitosDoCep(formatado).length !== 8) return;
     setBuscandoCep(true);
     try {
       const base = await buscarCep(formatado);
       if (!base) {
-        setEnderecoDoCep(null);
         setErroDoCep("CEP não encontrado");
         return;
       }
-      setEnderecoDoCep(base);
-      setOrder((prev) => ({ ...prev, address: montarEndereco(base, numeroDaCasa) }));
+      setOrder((prev) => ({
+        ...prev,
+        addressStreet: base.logradouro || prev.addressStreet,
+        addressDistrict: base.bairro || prev.addressDistrict,
+        addressCity: base.localidade || prev.addressCity,
+        addressState: base.uf || prev.addressState,
+        addressCityCode: base.ibge || prev.addressCityCode,
+      }));
     } catch (err) {
-      setEnderecoDoCep(null);
-      setErroDoCep("Não deu para consultar; digite o endereço");
+      setErroDoCep("Não deu para consultar; preencha os campos");
     } finally {
       setBuscandoCep(false);
     }
   };
 
-  const mudarNumero = (valor) => {
-    setNumeroDaCasa(valor);
-    if (enderecoDoCep) {
-      setOrder((prev) => ({ ...prev, address: montarEndereco(enderecoDoCep, valor) }));
+  /*
+   * Ao escolher um contato, o que ele já tem guardado (CPF/CNPJ, e-mail,
+   * endereço) preenche os campos VAZIOS da O.S. Nunca por cima do que a pessoa
+   * digitou; e o endereço vem inteiro ou não vem — misturar campo a campo
+   * montaria um endereço que não existe.
+   */
+  const preencherTomadorDoContato = async (contatoId) => {
+    try {
+      const { data } = await api.get(`/contacts/${contatoId}`);
+      setOrder((prev) => {
+        const vazio = (v) => !String(v ?? "").trim();
+        const novo = { ...prev };
+        if (vazio(prev.customerDocument) && data.document) novo.customerDocument = data.document;
+        if (vazio(prev.customerEmail) && data.email) novo.customerEmail = data.email;
+        const digitouEndereco = CAMPOS_DO_ENDERECO.some((c) => !vazio(prev[c]));
+        if (!digitouEndereco && data.addressStreet) {
+          CAMPOS_DO_ENDERECO.forEach((c) => {
+            novo[c] = c === "addressZip" ? formatarCep(data[c] || "") : data[c] || "";
+          });
+        }
+        return novo;
+      });
+    } catch {
+      // Cosmético: sem o cadastro, a pessoa digita.
     }
   };
 
@@ -400,6 +458,7 @@ const ServiceOrderModal = ({
    */
   const vincularContato = (contato) => {
     setContatoVinculado(contato);
+    preencherTomadorDoContato(contato.id);
     setOrder((prev) => ({
       ...prev,
       contactId: contato.id,
@@ -417,6 +476,7 @@ const ServiceOrderModal = ({
    */
   const escolherClienteNoNome = (contato) => {
     setContatoVinculado(contato);
+    preencherTomadorDoContato(contato.id);
     setOrder((prev) => ({
       ...prev,
       contactId: contato.id,
@@ -503,6 +563,21 @@ const ServiceOrderModal = ({
       0
     );
   const total = Math.max(subtotal - toNumber(order.discount), 0);
+
+  // A NFS-e sai só sobre a mão de obra; as peças pedem nota de produto.
+  const subtotalPecas = items
+    .filter((item) => item.type === "peca")
+    .reduce((acc, item) => acc + toNumber(item.quantity) * toNumber(item.unitPrice), 0);
+  const subtotalServicos = subtotal - subtotalPecas;
+
+  const documentoDigitado = lerDocumento(order.customerDocument);
+  const erroDoDocumento =
+    String(order.customerDocument || "").trim() && !documentoDigitado.valido
+      ? "CPF/CNPJ inválido — confira os números (a O.S. salva assim mesmo)."
+      : undefined;
+
+  const enderecoLegado =
+    !String(order.addressStreet || "").trim() && Boolean(String(order.address || "").trim());
 
   const buildPayload = () => ({
     ...order,
@@ -929,14 +1004,24 @@ const ServiceOrderModal = ({
                 })}
               </Grid>
               <Grid item xs={12} sm={4}>
-                {field("CPF / CNPJ", "customerDocument")}
+                {field("CPF / CNPJ", "customerDocument", {
+                  error: Boolean(erroDoDocumento),
+                  helperText: erroDoDocumento || " ",
+                })}
               </Grid>
-              {/* CEP preenche rua, bairro e cidade (ViaCEP); o atendente só
-                  digita o número. O endereço continua um texto editável. */}
-              <Grid item xs={6} sm={2}>
+              <Grid item xs={12} sm={8}>
+                {field("E-mail do cliente", "customerEmail", {
+                  type: "email",
+                  helperText: "Opcional. O portal pode mandar a nota para ele.",
+                })}
+              </Grid>
+              {/* CEP preenche rua, bairro, cidade, UF e o código IBGE (ViaCEP);
+                  o atendente completa número e complemento. Cada parte vai para
+                  um campo próprio, que é o que a nota fiscal exige. */}
+              <Grid item xs={6} sm={3}>
                 <TextField
                   label="CEP"
-                  value={cep}
+                  value={order.addressZip || ""}
                   onChange={(e) => mudarCep(e.target.value)}
                   variant="outlined"
                   margin="dense"
@@ -946,25 +1031,32 @@ const ServiceOrderModal = ({
                   helperText={buscandoCep ? "Buscando..." : erroDoCep || " "}
                 />
               </Grid>
-              <Grid item xs={6} sm={2}>
-                <TextField
-                  label="Número"
-                  value={numeroDaCasa}
-                  onChange={(e) => mudarNumero(e.target.value)}
-                  variant="outlined"
-                  margin="dense"
-                  fullWidth
-                  disabled={!enderecoDoCep}
-                  helperText=" "
-                />
+              <Grid item xs={12} sm={6}>
+                {field("Rua", "addressStreet", { helperText: " " })}
               </Grid>
-              <Grid item xs={12}>
-                {field("Endereço", "address", {
-                  helperText: enderecoDoCep
-                    ? "Preenchido pelo CEP. Dá para completar (apto, bloco, referência)."
-                    : " ",
-                })}
+              <Grid item xs={6} sm={3}>
+                {field("Número", "addressNumber", { helperText: " " })}
               </Grid>
+              <Grid item xs={12} sm={4}>
+                {field("Complemento", "addressComplement")}
+              </Grid>
+              <Grid item xs={12} sm={4}>
+                {field("Bairro", "addressDistrict")}
+              </Grid>
+              <Grid item xs={8} sm={3}>
+                {field("Cidade", "addressCity")}
+              </Grid>
+              <Grid item xs={4} sm={1}>
+                {field("UF", "addressState", { inputProps: { maxLength: 2 } })}
+              </Grid>
+              {enderecoLegado && (
+                <Grid item xs={12}>
+                  {field("Endereço (texto antigo)", "address", {
+                    helperText:
+                      "Esta O.S. tem o endereço só em texto. Preencha pelo CEP para ele ir na nota fiscal.",
+                  })}
+                </Grid>
+              )}
             </Grid>
 
             <Typography className={classes.sectionTitle}>
@@ -1319,6 +1411,10 @@ const ServiceOrderModal = ({
 
             <div className={classes.totals}>
               <Typography variant="body2">
+                Serviços (mão de obra): {formatMoney(subtotalServicos)} · Peças:{" "}
+                {formatMoney(subtotalPecas)}
+              </Typography>
+              <Typography variant="body2">
                 Subtotal: {formatMoney(subtotal)}
               </Typography>
               {toNumber(order.discount) > 0 && (
@@ -1330,6 +1426,34 @@ const ServiceOrderModal = ({
                 Total: {formatMoney(total)}
               </Typography>
             </div>
+
+            {nfse && (
+              <div
+                style={{
+                  marginTop: 12,
+                  padding: 12,
+                  borderRadius: 6,
+                  border: "1px solid",
+                  borderColor: nfse.pendencias.length ? "#F5C07A" : "#9BD3AE",
+                  background: nfse.pendencias.length ? "#FFF4E5" : "#EAF7EE",
+                  color: "#1A1A1A",
+                }}
+              >
+                <Typography variant="body2" style={{ fontWeight: 700 }}>
+                  {nfse.pendencias.length
+                    ? "Nota fiscal de serviço: falta resolver"
+                    : "Nota fiscal de serviço: dados completos"}
+                </Typography>
+                <Typography variant="caption" component="div">
+                  Conferido no que está salvo. A emissão ainda não está ligada no sistema.
+                </Typography>
+                {[...nfse.pendencias, ...nfse.avisos].map((texto) => (
+                  <Typography key={texto} variant="body2" style={{ marginTop: 4 }}>
+                    • {texto}
+                  </Typography>
+                ))}
+              </div>
+            )}
           </>
         )}
       </DialogContent>

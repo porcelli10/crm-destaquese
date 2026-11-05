@@ -74,6 +74,34 @@ class ServiceOrder extends Model<ServiceOrder> {
   @Column(DataType.TEXT)
   address: string;
 
+  /** Tomador da NFS-e em campos próprios (2026-11-05). `address` vira o texto montado deles. */
+  @Column(DataType.STRING)
+  customerEmail: string;
+
+  @Column(DataType.STRING)
+  addressZip: string;
+
+  @Column(DataType.STRING)
+  addressStreet: string;
+
+  @Column(DataType.STRING)
+  addressNumber: string;
+
+  @Column(DataType.STRING)
+  addressComplement: string;
+
+  @Column(DataType.STRING)
+  addressDistrict: string;
+
+  @Column(DataType.STRING)
+  addressCity: string;
+
+  @Column(DataType.STRING)
+  addressState: string;
+
+  @Column(DataType.STRING)
+  addressCityCode: string;
+
   @Column(DataType.STRING)
   equipmentType: string;
 

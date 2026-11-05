@@ -50,5 +50,7 @@ export const buscarCep = async (valor) => {
     bairro: dados.bairro || "",
     localidade: dados.localidade || "",
     uf: dados.uf || "",
+    // Código IBGE da cidade: é o que a NFS-e exige (2026-11-05).
+    ibge: dados.ibge || "",
   };
 };

@@ -4,6 +4,7 @@ import ServiceOrderItem from "../../models/ServiceOrderItem";
 import User from "../../models/User";
 import { isValidStatus } from "./serviceOrderStatus";
 import NotifyServiceOrderStatusService from "./NotifyServiceOrderStatusService";
+import { aplicarTomador, comoObjeto, guardarTomadorNoContato } from "./tomadorDaOs";
 import ContatoDaOsPeloTelefoneService from "./ContatoDaOsPeloTelefoneService";
 import ConsumeServiceOrderStockService from "../StockServices/ConsumeServiceOrderStockService";
 import CreateReceivableFromServiceOrderService from "../FinancialServices/CreateReceivableFromServiceOrderService";
@@ -155,10 +156,14 @@ const UpdateServiceOrderService = async ({
     if (achado) payload.contactId = achado;
   }
 
+  aplicarTomador(payload, comoObjeto(serviceOrder));
+
   const totalAntes = Number(serviceOrder.totalValue) || 0;
   await serviceOrder.update(payload);
 
   const updated = await reloadServiceOrder(serviceOrder.id);
+
+  await guardarTomadorNoContato(updated.contactId, companyId, comoObjeto(updated));
 
   emitServiceOrder(companyId, "update", updated);
 

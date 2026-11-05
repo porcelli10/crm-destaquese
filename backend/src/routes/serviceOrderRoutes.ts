@@ -140,6 +140,12 @@ serviceOrderRoutes.get(
   ServiceOrderController.pdf
 );
 
+serviceOrderRoutes.get(
+  "/service-orders/:id/nfse",
+  isAuth,
+  ServiceOrderController.nfse
+);
+
 serviceOrderRoutes.post(
   "/service-orders/:id/send",
   isAuth,

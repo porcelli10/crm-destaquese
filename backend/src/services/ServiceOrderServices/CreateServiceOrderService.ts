@@ -8,6 +8,12 @@ import { isValidStatus } from "./serviceOrderStatus";
 import { gerarToken } from "./PublicServiceOrderService";
 import ContatoDaOsPeloTelefoneService from "./ContatoDaOsPeloTelefoneService";
 import {
+  aplicarTomador,
+  comoObjeto,
+  guardarTomadorNoContato,
+  preencherDoContato
+} from "./tomadorDaOs";
+import {
   ServiceOrderItemData,
   calculateTotal,
   pickWritable,
@@ -84,6 +90,7 @@ const CreateServiceOrderService = async ({
   }
 
   let resolvedContactId = contactId;
+  let contatoDoTomador: Contact | null | undefined = null;
   let { customerName, customerPhone } = data;
 
   // Abrindo a partir de um atendimento: puxa cliente e telefone do ticket.
@@ -98,6 +105,7 @@ const CreateServiceOrderService = async ({
     }
 
     resolvedContactId = resolvedContactId || ticket.contactId;
+    contatoDoTomador = ticket.contact;
     customerName = customerName || ticket.contact?.name;
     customerPhone = customerPhone || ticket.contact?.number;
   } else if (resolvedContactId) {
@@ -109,6 +117,7 @@ const CreateServiceOrderService = async ({
       throw new AppError("ERR_NO_CONTACT_FOUND", 404);
     }
 
+    contatoDoTomador = contact;
     customerName = customerName || contact.name;
     customerPhone = customerPhone || contact.number;
   }
@@ -125,6 +134,16 @@ const CreateServiceOrderService = async ({
       (await ContatoDaOsPeloTelefoneService(customerPhone, companyId)) ||
       undefined;
   }
+
+  // Tomador da NFS-e: o que não veio digitado sai do contato (CPF/CNPJ,
+  // e-mail, endereço), e os campos são normalizados antes de gravar.
+  if (resolvedContactId && !contatoDoTomador) {
+    contatoDoTomador = await Contact.findOne({
+      where: { id: resolvedContactId, companyId }
+    });
+  }
+  preencherDoContato(data as any, contatoDoTomador);
+  aplicarTomador(data as any);
 
   const user = userId ? await User.findByPk(userId) : null;
   const status = data.status || "aberto";
@@ -191,6 +210,8 @@ const CreateServiceOrderService = async ({
   }
 
   const created = await reloadServiceOrder(serviceOrder.id);
+
+  await guardarTomadorNoContato(created.contactId, companyId, comoObjeto(created));
 
   emitServiceOrder(companyId, "create", created);
 

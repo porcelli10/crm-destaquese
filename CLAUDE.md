@@ -17441,3 +17441,35 @@ nacional (sem intermediador, por decisão: um layout só e sem custo por nota).
 
 25 testes em `helpers/__tests__/configuracaoFiscal.spec.ts` e
 `FiscalServices/__tests__/` (o do certificado gera um .pfx de verdade).
+
+### Fase 2: o tomador (cliente) em campos próprios (2026-11-05)
+
+Medido antes: das 751 O.S. da base, 83 tinham CPF/CNPJ e 59 endereço, tudo em
+texto livre. A nota exige o endereço separado e o código IBGE.
+
+- Colunas novas em `ServiceOrders` (`customerEmail`, `addressZip`,
+  `addressStreet`, `addressNumber`, `addressComplement`, `addressDistrict`,
+  `addressCity`, `addressState`, `addressCityCode`) e as mesmas em `Contacts`
+  (mais `document`). Migration `20261105170000`. Nenhum dado antigo mexido.
+- **`address` (o texto) FICA**: é o que o PDF imprime. Quando os campos vêm,
+  o servidor monta o texto deles (`montarTextoDoEndereco`); sem rua, o texto
+  antigo vale. No modal, o campo de texto só aparece em O.S. antiga que não
+  tem rua ("Endereço (texto antigo)").
+- O CEP (ViaCEP, que já existia no modal) agora preenche os campos e o IBGE.
+- **Documento inválido NÃO impede salvar** a O.S. (o balcão não trava): fica
+  como digitado, o campo avisa em vermelho, e a conferência da nota acusa.
+  Válido sai formatado.
+- **Contato ↔ O.S.** (`ServiceOrderServices/tomadorDaOs.ts`): ao escolher o
+  contato (ou abrir de uma conversa), o que ele tem preenche os campos VAZIOS
+  da O.S.; ao salvar, a O.S. guarda no contato só o que ele NÃO tem — nunca
+  sobrescreve. O endereço vai e vem INTEIRO, nunca campo a campo.
+- `GET /service-orders/:id/nfse` (`PendenciasDaNfseService`): pendências e
+  avisos da nota (`helpers/tomadorDaNota.pendenciasDaNfse`). Empresa sem
+  configuração fiscal responde `{ativo:false}` e o modal não mostra nada.
+  Sem CPF/CNPJ é AVISO (o tomador PF pode ser omitido, mas cada município
+  decide); CNPJ exige endereço; endereço pela metade e serviço zerado são
+  pendência. O modal mostra "Serviços · Peças": a NFS-e é só a mão de obra.
+
+25 testes em `helpers/__tests__/tomadorDaNota.spec.ts` e
+`ServiceOrderServices/__tests__/tomadorDaOs.spec.ts`, mais 3 no frontend
+(`helpers/__tests__/documento.test.js`, a mesma régua do backend).

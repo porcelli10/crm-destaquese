@@ -40,6 +40,34 @@ class Contact extends Model<Contact> {
   @Column
   email: string;
 
+  /** CPF/CNPJ e endereço, guardados a partir da O.S. para a NFS-e (2026-11-05). */
+  @Column(DataType.STRING)
+  document: string;
+
+  @Column(DataType.STRING)
+  addressZip: string;
+
+  @Column(DataType.STRING)
+  addressStreet: string;
+
+  @Column(DataType.STRING)
+  addressNumber: string;
+
+  @Column(DataType.STRING)
+  addressComplement: string;
+
+  @Column(DataType.STRING)
+  addressDistrict: string;
+
+  @Column(DataType.STRING)
+  addressCity: string;
+
+  @Column(DataType.STRING)
+  addressState: string;
+
+  @Column(DataType.STRING)
+  addressCityCode: string;
+
   /**
    * TEXT, não STRING: a URL da foto do CDN da Meta é assinada e passa de 500
    * caracteres (medido: 527 no Instagram). Ver a migration

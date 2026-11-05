@@ -7,6 +7,7 @@ import CreateServiceOrderService from "../services/ServiceOrderServices/CreateSe
 import ListServiceOrdersService from "../services/ServiceOrderServices/ListServiceOrdersService";
 import ListServiceOrderBoardService from "../services/ServiceOrderServices/ListServiceOrderBoardService";
 import ShowServiceOrderService from "../services/ServiceOrderServices/ShowServiceOrderService";
+import PendenciasDaNfseService from "../services/ServiceOrderServices/PendenciasDaNfseService";
 import UpdateServiceOrderService from "../services/ServiceOrderServices/UpdateServiceOrderService";
 import DeleteServiceOrderService from "../services/ServiceOrderServices/DeleteServiceOrderService";
 import GenerateServiceOrderPdfService from "../services/ServiceOrderServices/GenerateServiceOrderPdfService";
@@ -184,6 +185,13 @@ export const show = async (req: Request, res: Response): Promise<Response> => {
   const serviceOrder = await ShowServiceOrderService(id, companyId);
 
   return res.status(200).json(serviceOrder);
+};
+
+/** GET /service-orders/:id/nfse — o que falta para a NFS-e desta O.S. */
+export const nfse = async (req: Request, res: Response): Promise<Response> => {
+  return res
+    .status(200)
+    .json(await PendenciasDaNfseService(req.params.id, req.user.companyId));
 };
 
 export const update = async (
