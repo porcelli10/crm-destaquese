@@ -47,7 +47,7 @@ const el = (tag, props = {}, ...filhos) => {
     else if (k.startsWith("on")) n.addEventListener(k.slice(2), v);
     else n.setAttribute(k, v === true ? "" : v);
   }
-  for (const f of filhos.flat()) {
+  for (const f of filhos.flat(Infinity)) {
     if (f === null || f === undefined || f === false) continue;
     n.append(f instanceof Node ? f : document.createTextNode(String(f)));
   }
