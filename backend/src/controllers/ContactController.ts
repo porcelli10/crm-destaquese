@@ -20,6 +20,7 @@ import ContactCustomField from "../models/ContactCustomField";
 import { logger } from "../utils/logger";
 import ToggleDisableBotContactService from "../services/ContactServices/ToggleDisableBotContactService";
 import SetContactNameFromAgentService from "../services/ContactServices/SetContactNameFromAgentService";
+import SetContactEmailFromAgentService from "../services/ContactServices/SetContactEmailFromAgentService";
 import AniversariantesDoDiaService from "../services/ContactServices/AniversariantesDoDiaService";
 
 type IndexQuery = {
@@ -317,6 +318,35 @@ export const setNomeViaApi = async (
     whatsappId,
     number,
     name
+  });
+
+  return res.status(200).json(resultado);
+};
+
+/**
+ * API externa (token da CONEXÃO): o agente de IA espelha o e-mail que o cliente
+ * deu na conversa (ao agendar). É o e-mail que vai, em hash, junto com o
+ * telefone nas conversões e nos públicos da Meta.
+ *
+ * POST /api/contacts/email
+ * headers: Authorization: Bearer <TOKEN DA CONEXÃO>
+ * body: { number: "5519999999999", email: "cliente@exemplo.com" }
+ */
+export const setEmailViaApi = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  const { whatsappId } = req.params as unknown as { whatsappId: number };
+  const { number, email } = req.body as { number?: string; email?: string };
+
+  if (!number || !email) {
+    throw new AppError("Informe 'number' e 'email'", 400);
+  }
+
+  const resultado = await SetContactEmailFromAgentService({
+    whatsappId,
+    number,
+    email
   });
 
   return res.status(200).json(resultado);

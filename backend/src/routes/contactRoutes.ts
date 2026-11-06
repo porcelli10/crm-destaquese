@@ -16,6 +16,13 @@ contactRoutes.post(
   ContactController.setNomeViaApi
 );
 
+// Idem para o e-mail que o cliente deu ao agendar (vai em hash para a Meta).
+contactRoutes.post(
+  "/api/contacts/email",
+  tokenAuth,
+  ContactController.setEmailViaApi
+);
+
 contactRoutes.post(
   "/contacts/import",
   isAuth,
