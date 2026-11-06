@@ -16,6 +16,7 @@ import ListSettingsServiceOne from "../SettingServices/ListSettingsServiceOne"; 
 import DispatchTicketAcceptedWebhook from "./DispatchTicketAcceptedWebhook";
 import DispatchAutomationWebhook from "./DispatchAutomationWebhook";
 import RemoverEtiquetaDeSuporteService from "./RemoverEtiquetaDeSuporteService";
+import MoverParaFechamentoAoGanharService from "./MoverParaFechamentoAoGanharService";
 import ResolverMotivoDeFinalizacaoService from "../TicketCloseReasonServices/ResolverMotivoDeFinalizacaoService";
 import RegistrarEventoDoTicketService from "../TicketEventServices/RegistrarEventoDoTicketService";
 import NotificarAtribuicaoService from "./NotificarAtribuicaoService";
@@ -798,6 +799,26 @@ const UpdateTicketService = async ({
         logger.warn(
           `[suporte] nao tirei o ticket ${ticket.id} da coluna de suporte ao finalizar: ${err?.message}`
         );
+      }
+
+      /*
+       * Finalizou com motivo GANHO: o card vai para a coluna de fechamento
+       * (2026-11-06). Antes disso a venda só existia no motivo, e tudo que lê
+       * a coluna — relatório do grupo, conversão, comissão, Caixa — não a via.
+       * Só quando o motivo veio NESTA finalização: o fechamento automático por
+       * inatividade não tem motivo e não pode promover a venda um card que
+       * carrega o "Ganho" de um atendimento anterior. Nunca lança.
+       */
+      if (motivoDeFinalizacao?.closeReasonId) {
+        await MoverParaFechamentoAoGanharService({
+          ticket: {
+            id: ticket.id,
+            pipelineId: ticket.pipelineId ?? null,
+            closeReasonId: motivoDeFinalizacao.closeReasonId
+          },
+          companyId,
+          actionUserId: Number(actionUserId) || null
+        });
       }
 
       RegistrarEventoDoTicketService({

@@ -34,6 +34,11 @@ jest.mock("../RemoverEtiquetaDeSuporteService", () => ({
   __esModule: true,
   default: jest.fn()
 }));
+// Tem suíte própria; aqui só se prova QUANDO a finalização o chama.
+jest.mock("../MoverParaFechamentoAoGanharService", () => ({
+  __esModule: true,
+  default: jest.fn().mockResolvedValue({ movedToColumn: null })
+}));
 jest.mock("../../SatisfactionSurveyServices/EnviarPesquisaDeSatisfacaoService", () => ({
   __esModule: true,
   default: jest.fn().mockResolvedValue({ enviada: false })
@@ -101,6 +106,9 @@ import ListSettingsServiceOne from "../../SettingServices/ListSettingsServiceOne
 import TicketCloseReason from "../../../models/TicketCloseReason";
 import AppError from "../../../errors/AppError";
 import { logger } from "../../../utils/logger";
+import MoverParaFechamentoAoGanharService from "../MoverParaFechamentoAoGanharService";
+
+const moverAoGanhar = MoverParaFechamentoAoGanharService as unknown as jest.Mock;
 
 const mostrarTicket = ShowTicketService as unknown as jest.Mock;
 const lerSetting = ListSettingsServiceOne as unknown as jest.Mock;
@@ -173,6 +181,28 @@ describe("UpdateTicketService — motivo de finalização", () => {
       })
     );
     expect(ticket.status).toBe("closed");
+    // Finalizou com motivo: o serviço que leva o ganho para a coluna de
+    // fechamento é chamado com o motivo DESTA finalização e quem finalizou.
+    expect(moverAoGanhar).toHaveBeenCalledWith({
+      ticket: { id: 77, pipelineId: null, closeReasonId: 7 },
+      companyId: 1,
+      actionUserId: 40
+    });
+  });
+
+  it("finalizar SEM motivo não tenta mover o card para o fechamento", async () => {
+    // O card pode carregar o "Ganho" de um atendimento anterior; o fechamento
+    // automático de hoje não pode promovê-lo a venda de novo.
+    const ticket = { ...ticketAberto(), closeReasonId: 7 };
+    mostrarTicket.mockResolvedValue(ticket);
+
+    await UpdateTicketService({
+      ticketData: { status: "closed" },
+      ticketId: 77,
+      companyId: 1
+    });
+
+    expect(moverAoGanhar).not.toHaveBeenCalled();
   });
 
   it("a recusa SOBE — não é engolida pelo catch, e o ticket não fecha", async () => {
