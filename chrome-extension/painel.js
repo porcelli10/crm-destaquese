@@ -283,20 +283,47 @@ const abaDoWhatsapp = async () => {
   return null;
 };
 
+// Por que não há conversa: a tela diz isso em vez de um "abra uma conversa"
+// genérico, que já fez parecer defeito.
+let motivoSemConversa = "";
+
+const perguntarAba = async abaId => {
+  try {
+    return { ok: true, conversa: await chrome.tabs.sendMessage(abaId, { tipo: "qualConversa" }) };
+  } catch (e) {
+    return { ok: false };
+  }
+};
+
 const lerConversaDaAba = async () => {
   const aba = await abaDoWhatsapp();
-  if (!aba) return null;
-  // Pergunta direto à página (o mais fresco); sem resposta, o que o
-  // background guardou.
-  try {
-    const fresca = await chrome.tabs.sendMessage(aba.id, { tipo: "qualConversa" });
-    if (fresca) return fresca;
-  } catch (e) {
-    // a página ainda não tem o content script (aberta antes da instalação)
+  if (!aba) {
+    motivoSemConversa = "fora";
+    return null;
   }
-  const chave = `conversa:${aba.id}`;
-  const guardado = await chrome.storage.session.get(chave);
-  return guardado[chave] || null;
+
+  let resposta = await perguntarAba(aba.id);
+
+  // A aba foi aberta ANTES de a extensão ser instalada (ou recarregada): o
+  // Chrome não põe o content script nela sozinho. Injeta agora.
+  if (!resposta.ok) {
+    try {
+      await chrome.scripting.executeScript({ target: { tabId: aba.id }, files: ["conversa.js"] });
+      resposta = await perguntarAba(aba.id);
+    } catch (e) {
+      // sem permissão ou página ainda carregando
+    }
+  }
+
+  if (!resposta.ok) {
+    motivoSemConversa = "sem_script";
+    const chave = `conversa:${aba.id}`;
+    const guardado = await chrome.storage.session.get(chave);
+    return guardado[chave] || null;
+  }
+
+  motivoSemConversa = resposta.conversa ? "" : "nenhuma";
+  return resposta.conversa || null;
 };
 
 const chaveDaEscolha = titulo =>
@@ -370,11 +397,24 @@ const desenharMensagem = (titulo, texto) => {
   );
 };
 
-const desenharSemConversa = () =>
-  desenharMensagem(
-    "Abra uma conversa no WhatsApp Web",
-    "O painel mostra o cliente da conversa que estiver aberta na aba do WhatsApp."
-  );
+const desenharSemConversa = () => {
+  if (motivoSemConversa === "fora") {
+    desenharMensagem(
+      "Abra o WhatsApp Web nesta janela",
+      "O painel acompanha a aba do WhatsApp Web (web.whatsapp.com) que estiver selecionada."
+    );
+  } else if (motivoSemConversa === "sem_script") {
+    desenharMensagem(
+      "Não consegui ler o WhatsApp Web",
+      "Recarregue a aba do WhatsApp (F5) e clique em Tentar de novo."
+    );
+  } else {
+    desenharMensagem(
+      "Abra uma conversa no WhatsApp Web",
+      "Clique numa conversa na lista da esquerda. Se ela já estiver aberta, o WhatsApp pode ter mudado a página: use Tentar de novo ou recarregue a aba."
+    );
+  }
+};
 
 const desenharCarregando = c => {
   $conteudo.replaceChildren(

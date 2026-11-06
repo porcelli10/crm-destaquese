@@ -19,6 +19,10 @@
  */
 
 (() => {
+  // Injetado de novo pelo painel (aba aberta antes da instalação): não duplica.
+  if (window.__destaqueseConversa) return;
+  window.__destaqueseConversa = true;
+
   const JID = /(?:^|_)(\d{10,15})@c\.us(?:_|$)/;
 
   const digitos = v => String(v || "").replace(/\D/g, "");
@@ -35,9 +39,23 @@
     const cabecalho = principal.querySelector("header");
     let titulo = "";
     if (cabecalho) {
-      const span = cabecalho.querySelector("span[dir='auto'][title], span[title]") ||
-        cabecalho.querySelector("span[dir='auto']");
-      titulo = (span && (span.getAttribute("title") || span.textContent)) || "";
+      // O WhatsApp troca o HTML sem aviso: várias tentativas, da mais
+      // específica para a mais genérica.
+      const candidatos = [
+        "[data-testid='conversation-info-header-chat-title']",
+        "span[dir='auto'][title]",
+        "span[title]",
+        "span[dir='auto']",
+        "div[role='button'] span"
+      ];
+      for (const sel of candidatos) {
+        const n = cabecalho.querySelector(sel);
+        const t = n && (n.getAttribute("title") || n.textContent || "").trim();
+        if (t) {
+          titulo = t;
+          break;
+        }
+      }
     }
     titulo = titulo.trim();
 
