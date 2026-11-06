@@ -135,9 +135,53 @@ const CampaignAudience = ({
    */
   const filtrosSerializados = JSON.stringify(filtros || {});
 
+  /*
+   * Lista importada: o total é o número de contatos DA LISTA. Antes este ramo
+   * só zerava o resumo local e não avisava o pai — e o pai ficava com o total
+   * da base inteira, calculado quando o modal abriu no modo "filtrar a base".
+   * O popup de custo mostrava esse número (12 mil numa lista de 26), embora o
+   * disparo saia só para a lista.
+   */
+  useEffect(() => {
+    if (origem !== "list") return undefined;
+
+    if (avisar.current) avisar.current(null);
+    setResumo(null);
+    if (!contactListId) return undefined;
+
+    let vivo = true;
+    setCarregando(true);
+    (async () => {
+      try {
+        const { data } = await api.get("/contact-list-items", {
+          params: { contactListId, pageNumber: 1 },
+        });
+        if (!vivo) return;
+        const lista = (listas || []).find((l) => l.id === contactListId);
+        const total = Number(data?.count) || 0;
+        const novo = {
+          total,
+          semNome: 0,
+          descricao: lista ? `Lista "${lista.name}"` : "Lista importada",
+        };
+        setResumo(novo);
+        if (avisar.current) avisar.current(novo);
+      } catch (err) {
+        if (vivo) setResumo(null);
+      } finally {
+        if (vivo) setCarregando(false);
+      }
+    })();
+    return () => {
+      vivo = false;
+    };
+    // `listas` só serve ao rótulo; o total depende da lista escolhida.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [origem, contactListId]);
+
   useEffect(() => {
     if (origem !== "contacts") {
-      setResumo(null);
+      if (origem !== "list") setResumo(null);
       return undefined;
     }
 
@@ -411,6 +455,41 @@ const CampaignAudience = ({
             />
           </Grid>
         </Grid>
+      )}
+
+      {origem === "list" && contactListId && (
+        <Paper variant="outlined" className={classes.resumo}>
+          {carregando ? (
+            <CircularProgress size={22} />
+          ) : (
+            <span className={classes.numero}>
+              {resumo ? resumo.total.toLocaleString("pt-BR") : "—"}
+            </span>
+          )}
+          <div>
+            <Typography variant="body2">
+              {carregando
+                ? "contando…"
+                : resumo?.total === 1
+                ? "contato receberá esta campanha"
+                : "contatos receberão esta campanha"}
+            </Typography>
+            <Typography variant="caption" color="textSecondary">
+              {resumo?.descricao}
+            </Typography>
+          </div>
+          <Button
+            variant="outlined"
+            size="small"
+            style={{ marginLeft: "auto" }}
+            component="a"
+            href={`/contact-lists/${contactListId}/contacts`}
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Ver contatos da lista
+          </Button>
+        </Paper>
       )}
 
       {origem === "contacts" && (
