@@ -17638,3 +17638,115 @@ SÓ quando há template — senão seria um card na fila para nada.
 11 testes em `helpers/__tests__/aniversarioNaOs.spec.ts`,
 `ServiceOrderServices/__tests__/tomadorDaOs.nascimento.spec.ts` e
 `ContactServices/__tests__/AniversariantesDoDiaService.spec.ts`.
+
+---
+
+## Extensão do Chrome: o CRM ao lado do WhatsApp Web (2026-11-06)
+
+Pasta `chrome-extension/` (Manifest V3, **Side Panel** do Chrome). O ícone abre
+um painel lateral com o cliente da conversa aberta no WhatsApp Web: coluna do
+funil e valor, etiquetas, ficha do cliente, notas, tarefas e a O.S. em
+andamento. Pedido do Fabio, para quem atende pelo WhatsApp Web e não quer
+trocar de aba. Testada pelo Fabio no Chrome dele em 2026-11-06.
+
+| Arquivo | O que faz |
+|---|---|
+| `manifest.json` | permissões `sidePanel`, `storage`, `tabs`, `scripting`; hosts `web.whatsapp.com` e `api2` |
+| `background.js` | liga o painel só na aba do WhatsApp; guarda por aba a conversa que o `conversa.js` avisa (`storage.session`) |
+| `conversa.js` | content script: descobre QUAL conversa está aberta |
+| `painel.html/.css/.js` | login, identificação do cliente e as seções |
+| `LOJA.md` | textos da Chrome Web Store (não entra no ZIP) |
+
+Backend: `GET /extensao/conversa?telefone=|contactId=` (`isAuth`, empresa do
+token) → `ExtensaoWhatsappServices/ContatoDaConversaService`: contato, o
+atendimento mais recente EM ANDAMENTO (senão o mais recente), coluna e
+etiquetas, dono, ficha, 5 notas, 5 tarefas pendentes e a O.S. em andamento —
+numa ida só, porque são ~125 ms por chamada até Boston. 5 testes.
+
+### Só LEITURA no WhatsApp, e escrita só pelas rotas do painel
+
+- **A extensão nunca clica, digita nem envia nada pelo WhatsApp.** Automatizar
+  o WhatsApp Web é o que leva o número a ser bloqueado.
+- **Grava pelas MESMAS rotas que o painel do CRM usa**:
+  `PUT /kanban/tickets/:id/column`, `PUT /kanban/tickets/:id/value`
+  (`moverParaFechamento`, e `novaVenda: true` quando o card já tem valor),
+  `PUT|DELETE /ticket-tags/:ticketId/:tagId`,
+  `PUT /contacts/:id/agent-fields` (só os campos que MUDARAM — salvar fixa o
+  campo, e mandar todos travaria o que o agente preencheu), `POST /ticket-notes`,
+  `POST /tasks` e `PUT /tasks/:id {status:"concluida"}`. Não há regra própria
+  na extensão, então ela não diverge do CRM.
+- **Login do próprio usuário** (`POST /auth/login`): o que ele grava sai no
+  nome dele. Sessão em `chrome.storage.local`; renova pelo cookie `jrt`
+  (`/auth/refresh_token`) e, se o Chrome bloquear o cookie, pede login de novo
+  quando o token de 8 h vencer.
+- **Só o `atende`** (decisão do Fabio, 2026-11-06): o login não pergunta
+  endereço, `API = api2`, `PAINEL = atende`. A segunda VPS (`apicrm`) saiu do
+  manifesto. Sessão guardada com outro endereço é descartada.
+- O CORS do backend (`FRONTEND_URL`) não atrapalha: página de extensão com
+  `host_permissions` não passa por CORS.
+
+### Achar o cliente: o WhatsApp esconde o número
+
+Na maior parte das conversas o id vem como `@lid` (código interno), não como
+o telefone. `conversa.js` tenta, nesta ordem:
+
+1. o jid das mensagens (`data-id` com `<numero>@c.us`);
+2. o título do cabeçalho, quando ele É um número (contato não salvo);
+3. o **IndexedDB do próprio WhatsApp Web** (`model-storage` › `contact`), só
+   leitura: o contato do `@lid` com `phoneNumber`, ou um ÚNICO contato com o
+   nome do título. O banco é conferido com `indexedDB.databases()` antes de
+   abrir — `open` sem versão CRIARIA um banco vazio. Formato interno do
+   WhatsApp, sem garantia: se mudar, este passo some calado.
+
+Sem número, o painel procura no CRM pelo NOME da conversa (`GET /contacts`):
+um único contato com exatamente aquele nome abre sozinho; senão aparece a
+busca já preenchida, e a escolha fica lembrada por título
+(`escolha:<api>:<empresa>:<título>` em `storage.local`).
+
+- **Aba aberta antes da instalação não tem o content script**: o Chrome só o
+  injeta em páginas carregadas depois. O painel injeta com
+  `chrome.scripting.executeScript` (por isso a permissão `scripting`) e o
+  script é idempotente (`window.__destaqueseConversa`). Foi o primeiro
+  "não funciona, aparece Tentar de novo".
+- A tela diz o motivo de não haver conversa: fora do WhatsApp, script que não
+  responde (recarregue a aba) ou nenhuma conversa aberta.
+- Grupo não é procurado (a Cloud API não fala com grupo).
+- **O HTML do WhatsApp muda sem aviso**: o título tem uma lista de seletores
+  (`data-testid` → `span[title]` → `span[dir=auto]`). Se parar de achar a
+  conversa, é aí; a busca continua funcionando.
+
+### Armadilhas que já custaram uma rodada
+
+- **O montador de tela (`el`) achata com `flat(Infinity)`.** Com `flat()` de
+  um nível, a ficha (lista de grupos rótulo+campo) aparecia como
+  `[object HTMLLabelElement],[object HTMLInputElement]…`.
+- **DOM só por `textContent`**, nunca `innerHTML` com dado: nome do contato e
+  nota vêm de fora.
+- **ZIP com barra normal.** O `Compress-Archive` do PowerShell 5 grava
+  `icons\128.png`, que a loja pode recusar. Gerar com
+  `System.IO.Compression.ZipFile` trocando `\` por `/` (o comando está no
+  histórico de 2026-11-06), sem o `LOJA.md`.
+- **Os ícones eram 192×192** com nome de 48 e 128; a loja exige o de 128 em
+  128×128 exatos. Redimensionados com System.Drawing.
+
+### Distribuição: Chrome Web Store, NÃO LISTADA
+
+O Chrome no Windows bloqueia extensão instalada de fora da loja (`.crx` de
+site próprio não funciona). O caminho é publicar como **Não listada**: só quem
+tem o link instala, e as atualizações chegam sozinhas.
+
+- Política de privacidade: https://atende.destaqueseagora.com.br/privacidade-extensao.html
+  (`frontend/public/privacidade-extensao.html`).
+- **O `serve.json` ganhou `"cleanUrls": false`** por causa dela: o `serve`
+  redirecionava `/x.html` para `/x`, e o `-s` devolvia o painel nesse
+  endereço. Regra de `rewrites` no `serve.json` NÃO resolve — o `-s`
+  substitui as reescritas. Provado com `serve@14.2.6` local antes do deploy;
+  rotas do painel e `static/` seguem iguais.
+- Para atualizar: subir o `version` do `manifest.json`, gerar o ZIP e enviar
+  em "Pacote" na loja. Não há deploy de servidor para mudança só na extensão.
+
+**Estado em 2026-11-06:** v1.1.0 pronta, ZIP gerado na raiz do repositório
+(fora do git). Falta, do lado do Fabio: conta de desenvolvedor (US$ 5),
+captura 1280×800 com contato de teste, um login de demonstração para o revisor
+do Google, e o envio. Para testar sem a loja: `chrome://extensions` → Modo do
+desenvolvedor → Carregar sem compactação → a pasta `chrome-extension`.
