@@ -23,7 +23,102 @@
   if (window.__destaqueseConversa) return;
   window.__destaqueseConversa = true;
 
-  const JID = /(?:^|_)(\d{10,15})@c\.us(?:_|$)/;
+  const JID = /(?:^|_)(\d{10,15})@(?:c\.us|s\.whatsapp\.net)(?:_|$)/;
+  const LID = /(?:^|_)(\d{6,20})@lid(?:_|$)/;
+
+  /*
+   * O WhatsApp esconde o número na maioria das conversas: o id vem como
+   * "@lid", um código interno. O próprio WhatsApp Web guarda, no IndexedDB
+   * dele ("model-storage" › "contact"), o contato com o id e, quando conhece,
+   * o número (`phoneNumber`). Lemos de lá — só leitura, nunca escrita.
+   *
+   * Pode parar de funcionar se o WhatsApp mudar esse banco; aí o painel cai na
+   * busca pelo nome, que não depende disto.
+   */
+  let contatosDoWhatsapp = null; // { porId: Map, lidoEm }
+
+  const abrirBancoDoWhatsapp = async () => {
+    // `open` sem versão CRIARIA o banco vazio se ele não existisse: conferimos antes.
+    if (indexedDB.databases) {
+      const lista = await indexedDB.databases();
+      if (!lista.some(d => d.name === "model-storage")) return null;
+    }
+    return new Promise(resolve => {
+      const pedido = indexedDB.open("model-storage");
+      pedido.onsuccess = () => resolve(pedido.result);
+      pedido.onerror = () => resolve(null);
+      pedido.onupgradeneeded = () => {
+        // não existia: desiste sem criar nada
+        pedido.transaction.abort();
+        resolve(null);
+      };
+    });
+  };
+
+  const carregarContatosDoWhatsapp = async () => {
+    if (contatosDoWhatsapp && Date.now() - contatosDoWhatsapp.lidoEm < 60000) {
+      return contatosDoWhatsapp;
+    }
+    const banco = await abrirBancoDoWhatsapp().catch(() => null);
+    if (!banco) return null;
+    try {
+      if (!banco.objectStoreNames.contains("contact")) return null;
+      const todos = await new Promise((resolve, reject) => {
+        const req = banco.transaction("contact", "readonly").objectStore("contact").getAll();
+        req.onsuccess = () => resolve(req.result || []);
+        req.onerror = () => reject(req.error);
+      });
+      const porId = new Map();
+      for (const c of todos) {
+        if (c && c.id) porId.set(String(c.id), c);
+      }
+      contatosDoWhatsapp = { porId, todos, lidoEm: Date.now() };
+      return contatosDoWhatsapp;
+    } catch (e) {
+      return null;
+    } finally {
+      banco.close();
+    }
+  };
+
+  const numeroDoId = id => {
+    const m = /^(\d{10,15})@(?:c\.us|s\.whatsapp\.net)$/.exec(String(id || ""));
+    return m ? m[1] : null;
+  };
+
+  const telefonePeloBanco = async (lid, titulo) => {
+    const base = await carregarContatosDoWhatsapp();
+    if (!base) return null;
+    if (lid) {
+      const c = base.porId.get(`${lid}@lid`);
+      const n = c && (numeroDoId(c.phoneNumber) || numeroDoId(c.phoneNumberId));
+      if (n) return n;
+      // Às vezes é o contato do número que aponta para o lid.
+      for (const outro of base.todos) {
+        if (String(outro.lid || outro.lidId || "") === `${lid}@lid`) {
+          const n2 = numeroDoId(outro.id);
+          if (n2) return n2;
+        }
+      }
+    }
+    if (titulo) {
+      const alvo = titulo.trim().toLowerCase();
+      const achados = base.todos.filter(c =>
+        [c.name, c.shortName, c.pushname, c.verifiedName]
+          .some(v => v && String(v).trim().toLowerCase() === alvo)
+      );
+      const numeros = [
+        ...new Set(
+          achados
+            .map(c => numeroDoId(c.id) || numeroDoId(c.phoneNumber))
+            .filter(Boolean)
+        )
+      ];
+      // Dois contatos com o mesmo nome: não adivinha.
+      if (numeros.length === 1) return numeros[0];
+    }
+    return null;
+  };
 
   const digitos = v => String(v || "").replace(/\D/g, "");
 
@@ -60,24 +155,43 @@
     titulo = titulo.trim();
 
     let telefone = null;
+    let lid = null;
     const comId = principal.querySelectorAll("[data-id]");
     for (let i = comId.length - 1; i >= 0 && !telefone; i--) {
-      const m = JID.exec(comId[i].getAttribute("data-id") || "");
+      const id = comId[i].getAttribute("data-id") || "";
+      const m = JID.exec(id);
       if (m) telefone = m[1];
+      else if (!lid) {
+        const l = LID.exec(id);
+        if (l) lid = l[1];
+      }
     }
     if (!telefone && pareceTelefone(titulo)) telefone = digitos(titulo);
 
     const grupo = !!principal.querySelector("[data-id*='@g.us']");
 
     if (!titulo && !telefone) return null;
-    return { titulo, telefone, grupo };
+    return { titulo, telefone, grupo, lid };
+  };
+
+  // A leitura completa: o que a página mostra e, sem número, o banco do WhatsApp.
+  const lerConversaCompleta = async () => {
+    const c = lerConversa();
+    if (!c || c.telefone || c.grupo) return c;
+    try {
+      const n = await telefonePeloBanco(c.lid, c.titulo);
+      if (n) return { ...c, telefone: n };
+    } catch (e) {
+      // segue sem número: o painel procura pelo nome
+    }
+    return c;
   };
 
   let ultima = "";
   let espera = null;
 
-  const avisar = () => {
-    const conversa = lerConversa();
+  const avisar = async () => {
+    const conversa = await lerConversaCompleta();
     const chave = JSON.stringify(conversa);
     if (chave === ultima) return;
     ultima = chave;
@@ -100,7 +214,8 @@
 
   chrome.runtime.onMessage.addListener((msg, _remetente, responder) => {
     if (msg && msg.tipo === "qualConversa") {
-      responder(lerConversa());
+      lerConversaCompleta().then(responder, () => responder(lerConversa()));
+      return true; // resposta assíncrona
     }
   });
 

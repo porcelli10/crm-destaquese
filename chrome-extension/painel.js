@@ -331,6 +331,7 @@ const chaveDaEscolha = titulo =>
 
 const mesmaConversa = (a, b) =>
   !!a && !!b && a.titulo === b.titulo && a.telefone === b.telefone && a.grupo === b.grupo;
+// (o lid não entra: muda entre mensagens da mesma conversa)
 
 const atualizarConversa = async (forcar = false) => {
   if (!sessao) return;
@@ -364,6 +365,23 @@ const carregar = async () => {
     const chave = chaveDaEscolha(c.titulo);
     const salvo = (await chrome.storage.local.get(chave))[chave];
     if (salvo) query = `contactId=${encodeURIComponent(salvo)}`;
+  }
+
+  // Sem número: procura o cliente no CRM pelo nome da conversa. Um único
+  // contato com exatamente esse nome abre sozinho; mais de um (ou nenhum) cai
+  // na busca, já preenchida.
+  if (!query && c.titulo) {
+    try {
+      const r = await api("GET", `/contacts?searchParam=${encodeURIComponent(c.titulo)}&pageNumber=1`);
+      if (minha !== carregando) return;
+      const alvo = c.titulo.trim().toLowerCase();
+      const iguais = ((r && r.contacts) || []).filter(
+        ct => String(ct.name || "").trim().toLowerCase() === alvo && !ct.isGroup
+      );
+      if (iguais.length === 1) query = `contactId=${iguais[0].id}`;
+    } catch (e) {
+      // segue para a busca manual
+    }
   }
 
   if (!query) {
