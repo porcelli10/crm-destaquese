@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Destaque-se CRM no WhatsApp",
   "short_name": "Destaque-se CRM",
-  "version": "1.0.3",
+  "version": "1.1.0",
   "description": "Abre o CRM Destaque-se ao lado do WhatsApp Web: card do funil, ficha do cliente, notas, tarefas, etiquetas e O.S. da conversa aberta.",
   "minimum_chrome_version": "116",
   "icons": { "16": "icons/16.png", "48": "icons/48.png", "128": "icons/128.png" },
@@ -12,8 +12,7 @@
   "permissions": ["sidePanel", "storage", "tabs", "scripting"],
   "host_permissions": [
     "https://web.whatsapp.com/*",
-    "https://api2.destaqueseagora.com.br/*",
-    "https://apicrm.destaqueseagora.com.br/*"
+    "https://api2.destaqueseagora.com.br/*"
   ],
   "content_scripts": [
     {

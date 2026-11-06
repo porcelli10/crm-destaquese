@@ -12,17 +12,9 @@
  * nome do contato e a nota vêm de fora e entrariam como HTML.
  */
 
-const SERVIDORES = {
-  "https://api2.destaqueseagora.com.br": {
-    nome: "atende.destaqueseagora.com.br",
-    painel: "https://atende.destaqueseagora.com.br"
-  },
-  "https://apicrm.destaqueseagora.com.br": {
-    nome: "crm-destaquese.destaqueseagora.com.br",
-    painel: "https://crm-destaquese.destaqueseagora.com.br"
-  }
-};
-const SERVIDOR_PADRAO = "https://api2.destaqueseagora.com.br";
+// O CRM é sempre o atende.destaqueseagora.com.br (decisão de 2026-11-06).
+const API = "https://api2.destaqueseagora.com.br";
+const PAINEL = "https://atende.destaqueseagora.com.br";
 
 const $conteudo = document.getElementById("conteudo");
 const $usuario = document.getElementById("usuario");
@@ -206,19 +198,8 @@ const desenharLogin = (mensagem = "") => {
 
   const email = el("input", { type: "email", autocomplete: "username", required: true });
   const senha = el("input", { type: "password", autocomplete: "current-password", required: true });
-  const servidor = el(
-    "select",
-    {},
-    Object.entries(SERVIDORES).map(([url, s]) =>
-      el("option", { value: url, text: s.nome })
-    )
-  );
   const erro = el("p", { class: "erro", text: mensagem });
   const botao = el("button", { class: "principal", type: "submit", text: "Entrar" });
-
-  chrome.storage.local.get("ultimoServidor").then(({ ultimoServidor }) => {
-    servidor.value = ultimoServidor || SERVIDOR_PADRAO;
-  });
 
   const form = el(
     "form",
@@ -229,7 +210,7 @@ const desenharLogin = (mensagem = "") => {
         erro.textContent = "";
         botao.disabled = true;
         try {
-          const r = await fetch(`${servidor.value}/auth/login`, {
+          const r = await fetch(`${API}/auth/login`, {
             method: "POST",
             credentials: "include",
             headers: { "Content-Type": "application/json" },
@@ -239,8 +220,7 @@ const desenharLogin = (mensagem = "") => {
           if (!r.ok || !corpo.token) {
             throw new Error(traduzirErro(corpo.error || `Erro ${r.status}`));
           }
-          await chrome.storage.local.set({ ultimoServidor: servidor.value });
-          await guardarSessao({ api: servidor.value, token: corpo.token, user: corpo.user });
+          await guardarSessao({ api: API, token: corpo.token, user: corpo.user });
           iniciar();
         } catch (err) {
           erro.textContent = err.message || "Não foi possível entrar.";
@@ -255,8 +235,6 @@ const desenharLogin = (mensagem = "") => {
     email,
     el("label", { text: "Senha" }),
     senha,
-    el("label", { text: "Endereço do CRM" }),
-    servidor,
     el("div", { class: "linha" }, botao),
     erro
   );
@@ -565,7 +543,6 @@ const carregarEtiquetas = async () => {
 
 const desenharContato = () => {
   const { contato, atendimento } = dados;
-  const servidor = SERVIDORES[sessao.api] || SERVIDORES[SERVIDOR_PADRAO];
 
   const cabeca = el(
     "section",
@@ -579,7 +556,7 @@ const desenharContato = () => {
           el("span", { class: "status", text: statusLegivel(atendimento.status) }),
           el("span", { class: "fraco", text: atendimento.dono ? `com ${atendimento.dono}` : "sem atendente" }),
           el("a", {
-            href: `${servidor.painel}/tickets/${atendimento.uuid}`,
+            href: `${PAINEL}/tickets/${atendimento.uuid}`,
             target: "_blank",
             rel: "noopener",
             text: "Abrir no CRM"
@@ -890,7 +867,6 @@ const STATUS_DA_OS = {
 
 const secaoOs = () => {
   const os = dados.os;
-  const servidor = SERVIDORES[sessao.api] || SERVIDORES[SERVIDOR_PADRAO];
   const aparelho = [os.equipmentType, os.brand, os.model].filter(Boolean).join(" · ");
   return el(
     "section",
@@ -913,7 +889,7 @@ const secaoOs = () => {
       "div",
       { class: "linha" },
       el("a", {
-        href: `${servidor.painel}/service-orders?os=${os.id}`,
+        href: `${PAINEL}/service-orders?os=${os.id}`,
         target: "_blank",
         rel: "noopener",
         text: "Abrir a O.S."
@@ -930,7 +906,12 @@ const iniciar = async () => {
     desenharLogin();
     return;
   }
-  sessao = guardada;
+  sessao = guardada.api === API ? guardada : null;
+  if (!sessao) {
+    await limparSessao();
+    desenharLogin();
+    return;
+  }
   $usuario.textContent = (sessao.user && sessao.user.name) || "";
   $sair.hidden = false;
   conversaAtual = null;
