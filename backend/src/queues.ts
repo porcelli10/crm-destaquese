@@ -23,6 +23,7 @@ import DispararPassoDoFunilService from "./services/MessageFunnelServices/Dispar
 import automacaoAdiadaQueue from "./libs/automacaoAdiadaQueue";
 import RunRecurringAutomationsService from "./services/KanbanAutomationServices/RunRecurringAutomationsService";
 import RunClientWaitingAutomationsService from "./services/KanbanAutomationServices/RunClientWaitingAutomationsService";
+import AvisarLembreteKanbanService from "./services/CompanyServices/AvisarLembreteKanbanService";
 import { INTERVALO_DO_MONITOR_MIN } from "./services/KanbanAutomationServices/recorrencia";
 import ExecutarAutomacaoAdiadaService, {
   JOB_ADIADO
@@ -2051,6 +2052,16 @@ async function handleKanbanRecurringAutomations() {
   }
 }
 
+// Lembrete diário de "atualize o Kanban": um popup central no horário que cada
+// empresa configurou. Mesma janela de 5 min da recorrência.
+async function handleLembreteKanban() {
+  try {
+    await AvisarLembreteKanbanService();
+  } catch (e: any) {
+    logger.error(`KanbanAutomationMonitor (lembrete) error: ${e?.message || e}`);
+  }
+}
+
 // Automação de coluna adiada para o expediente ("Respeitar horário de
 // expediente" no builder). O serviço não lança; isto é a rede de segurança.
 async function handleAutomacaoAdiada(job) {
@@ -2079,6 +2090,7 @@ export async function startQueueProcess() {
 
   kanbanAutomationMonitor.process("VerifyRecurring", handleKanbanRecurringAutomations);
   kanbanAutomationMonitor.process("VerifyClientWaiting", handleKanbanClientWaitingAutomations);
+  kanbanAutomationMonitor.process("VerifyKanbanReminder", handleLembreteKanban);
 
   instagramTokenMonitor.process("RefreshTokens", handleInstagramTokenRefresh);
 
@@ -2220,6 +2232,20 @@ export async function startQueueProcess() {
     {},
     {
       repeat: { cron: "* * * * *", key: "verify-kanban-client-waiting" },
+      removeOnComplete: true
+    }
+  );
+
+  // Lembrete diário de "atualize o Kanban": a cada 5 minutos, a mesma janela
+  // que `estaNaHora` confere. O cron e a constante andam juntos.
+  kanbanAutomationMonitor.add(
+    "VerifyKanbanReminder",
+    {},
+    {
+      repeat: {
+        cron: `*/${INTERVALO_DO_MONITOR_MIN} * * * *`,
+        key: "verify-kanban-reminder"
+      },
       removeOnComplete: true
     }
   );

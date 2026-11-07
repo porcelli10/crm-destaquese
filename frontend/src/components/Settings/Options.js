@@ -32,7 +32,22 @@ import { esquecerEscolhaDeAtendente } from "../../hooks/useEscolhaDeAtendente";
  * existe para a pessoa ver o motivo antes de salvar.
  */
 const LIMITE_DA_SAUDACAO = 500;
- 
+
+/*
+ * Os dias do lembrete do Kanban. O VALOR é o nome em inglês — o mesmo
+ * vocabulário do horário de expediente e do gatilho "Execução recorrente" —,
+ * para o backend falar uma língua só. O rótulo é o que a pessoa lê.
+ */
+const DIAS_DO_LEMBRETE = [
+  { valor: "monday", rotulo: "Segunda" },
+  { valor: "tuesday", rotulo: "Terça" },
+  { valor: "wednesday", rotulo: "Quarta" },
+  { valor: "thursday", rotulo: "Quinta" },
+  { valor: "friday", rotulo: "Sexta" },
+  { valor: "saturday", rotulo: "Sábado" },
+  { valor: "sunday", rotulo: "Domingo" },
+];
+
 const useStyles = makeStyles((theme) => ({
   container: {
     paddingTop: theme.spacing(4),
@@ -123,6 +138,27 @@ export default function Options(props) {
   const [despausarHoras, setDespausarHoras] = useState("3");
   const [loadingDespausarHoras, setLoadingDespausarHoras] = useState(false);
   const [erroDespausarHoras, setErroDespausarHoras] = useState("");
+
+  /*
+   * Lembrete diário de "atualize o Kanban". **Ausente = DESLIGADO**: ele manda
+   * um popup central para TODO mundo com o painel aberto, e ligar isso em toda
+   * empresa por efeito de um deploy é a surpresa que o projeto evita.
+   */
+  const [lembreteKanban, setLembreteKanban] = useState("disabled");
+  const [loadingLembreteKanban, setLoadingLembreteKanban] = useState(false);
+  const [lembreteHorario, setLembreteHorario] = useState("17:00");
+  const [loadingLembreteHorario, setLoadingLembreteHorario] = useState(false);
+  const [erroLembreteHorario, setErroLembreteHorario] = useState("");
+  const [lembreteDias, setLembreteDias] = useState([
+    "monday",
+    "tuesday",
+    "wednesday",
+    "thursday",
+    "friday",
+  ]);
+  const [loadingLembreteDias, setLoadingLembreteDias] = useState(false);
+  const [lembreteTexto, setLembreteTexto] = useState("");
+  const [loadingLembreteTexto, setLoadingLembreteTexto] = useState(false);
   // % padrão de comissão sobre vendas — vale para quem não tem % próprio no
   // cadastro. Em branco = sem comissão (o relatório conta essas vendas à parte).
   const [comissaoPadrao, setComissaoPadrao] = useState("");
@@ -274,6 +310,35 @@ export default function Options(props) {
       const osAgendar = settings.find((s) => s.key === "serviceOrderOnSchedule");
       if (osAgendar) {
         setOsAoAgendar(osAgendar.value);
+      }
+
+      const lembAtivo = settings.find((s) => s.key === "lembreteKanbanAtivo");
+      if (lembAtivo) {
+        setLembreteKanban(lembAtivo.value);
+      }
+
+      const lembHorario = settings.find(
+        (s) => s.key === "lembreteKanbanHorario"
+      );
+      if (lembHorario && lembHorario.value) {
+        setLembreteHorario(lembHorario.value);
+      }
+
+      const lembDias = settings.find((s) => s.key === "lembreteKanbanDias");
+      if (lembDias && lembDias.value) {
+        try {
+          const arr = JSON.parse(lembDias.value);
+          if (Array.isArray(arr) && arr.length) {
+            setLembreteDias(arr.map(String));
+          }
+        } catch (e) {
+          /* valor velho inválido: fica o padrão seg–sex */
+        }
+      }
+
+      const lembTexto = settings.find((s) => s.key === "lembreteKanbanTexto");
+      if (lembTexto && lembTexto.value) {
+        setLembreteTexto(lembTexto.value);
       }
 
       const tipoValor = settings.find((s) => s.key === CHAVE_TIPO_DO_VALOR);
@@ -478,6 +543,47 @@ export default function Options(props) {
     });
     toast.success(i18n.t("settings.options.toasts.success"));
     setLoadingDespausarHoras(false);
+  }
+
+  async function handleChangeLembreteKanban(value) {
+    setLembreteKanban(value);
+    setLoadingLembreteKanban(true);
+    await update({ key: "lembreteKanbanAtivo", value });
+    toast.success(i18n.t("settings.options.toasts.success"));
+    setLoadingLembreteKanban(false);
+  }
+
+  /*
+   * O horário é gravado ao SAIR do campo. Formato "HH:MM"; fora disso o servidor
+   * nunca dispara (o `estaNaHora` recusa horário ilegível), então recusamos aqui
+   * com o motivo na tela — senão a pessoa ligaria e nada aconteceria.
+   */
+  async function handleChangeLembreteHorario() {
+    const bruto = String(lembreteHorario).trim();
+    if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(bruto)) {
+      setErroLembreteHorario("Informe um horário no formato HH:MM, ex.: 17:00.");
+      return;
+    }
+    setErroLembreteHorario("");
+    setLoadingLembreteHorario(true);
+    await update({ key: "lembreteKanbanHorario", value: bruto });
+    toast.success(i18n.t("settings.options.toasts.success"));
+    setLoadingLembreteHorario(false);
+  }
+
+  async function handleChangeLembreteDias(dias) {
+    setLembreteDias(dias);
+    setLoadingLembreteDias(true);
+    await update({ key: "lembreteKanbanDias", value: JSON.stringify(dias) });
+    toast.success(i18n.t("settings.options.toasts.success"));
+    setLoadingLembreteDias(false);
+  }
+
+  async function handleChangeLembreteTexto() {
+    setLoadingLembreteTexto(true);
+    await update({ key: "lembreteKanbanTexto", value: lembreteTexto.trim() });
+    toast.success(i18n.t("settings.options.toasts.success"));
+    setLoadingLembreteTexto(false);
   }
 
   /*
@@ -1176,6 +1282,119 @@ export default function Options(props) {
           {/* Era um campo de texto único. Virou lista com "Adicionar" porque
               cada conexão pode ter o webhook dela — ver o componente. */}
           <AutomationWebhooks />
+        </Grid>
+      </Grid>
+
+      {/*-----------------LEMBRETE DO KANBAN-----------------*/}
+      <Grid spacing={3} container style={{ marginBottom: 10 }}>
+        <Tabs
+          indicatorColor="primary"
+          textColor="primary"
+          scrollButtons="on"
+          variant="scrollable"
+          className={classes.tab}
+        >
+          <Tab label="LEMBRETE DO KANBAN" />
+        </Tabs>
+
+        <Grid xs={12} sm={6} md={4} item>
+          <FormControl className={classes.selectContainer}>
+            <FormControlLabel
+              control={
+                <Switch
+                  color="primary"
+                  checked={lembreteKanban === "enabled"}
+                  onChange={(e) =>
+                    handleChangeLembreteKanban(
+                      e.target.checked ? "enabled" : "disabled"
+                    )
+                  }
+                />
+              }
+              label="Lembrar de atualizar o Kanban"
+            />
+            <FormHelperText>
+              {loadingLembreteKanban
+                ? i18n.t("settings.options.updating")
+                : "Nos dias e no horário abaixo, todo mundo com o painel aberto recebe um aviso no meio da tela lembrando de mover os cards para a etapa atual. O aviso exige ser fechado. Nasce desligado."}
+            </FormHelperText>
+          </FormControl>
+        </Grid>
+
+        <Grid xs={12} sm={6} md={4} item>
+          <FormControl className={classes.selectContainer}>
+            <TextField
+              id="lembrete-kanban-horario"
+              label="Horário"
+              type="time"
+              value={lembreteHorario}
+              disabled={lembreteKanban !== "enabled"}
+              error={!!erroLembreteHorario}
+              inputProps={{ step: 60 }}
+              InputLabelProps={{ shrink: true }}
+              onChange={(e) => {
+                setLembreteHorario(e.target.value);
+                setErroLembreteHorario("");
+              }}
+              onBlur={handleChangeLembreteHorario}
+            />
+            <FormHelperText error={!!erroLembreteHorario}>
+              {erroLembreteHorario ||
+                (loadingLembreteHorario
+                  ? i18n.t("settings.options.updating")
+                  : "No fuso de Brasília. Ex.: 17:00, um pouco antes do fim do expediente.")}
+            </FormHelperText>
+          </FormControl>
+        </Grid>
+
+        <Grid xs={12} sm={6} md={4} item>
+          <FormControl className={classes.selectContainer}>
+            <InputLabel id="lembrete-kanban-dias">Dias</InputLabel>
+            <Select
+              labelId="lembrete-kanban-dias"
+              multiple
+              value={lembreteDias}
+              disabled={lembreteKanban !== "enabled"}
+              onChange={(e) => handleChangeLembreteDias(e.target.value)}
+              renderValue={(sel) =>
+                DIAS_DO_LEMBRETE.filter((d) => sel.includes(d.valor))
+                  .map((d) => d.rotulo)
+                  .join(", ")
+              }
+            >
+              {DIAS_DO_LEMBRETE.map((d) => (
+                <MenuItem key={d.valor} value={d.valor}>
+                  {d.rotulo}
+                </MenuItem>
+              ))}
+            </Select>
+            <FormHelperText>
+              {loadingLembreteDias
+                ? i18n.t("settings.options.updating")
+                : "Padrão: de segunda a sexta."}
+            </FormHelperText>
+          </FormControl>
+        </Grid>
+
+        <Grid xs={12} sm={12} md={12} item>
+          <FormControl className={classes.selectContainer}>
+            <TextField
+              id="lembrete-kanban-texto"
+              label="Texto do aviso (opcional)"
+              multiline
+              rows={2}
+              value={lembreteTexto}
+              disabled={lembreteKanban !== "enabled"}
+              placeholder="O Kanban precisa ser atualizado antes do fim do expediente. Mova os cards para a etapa em que cada atendimento realmente está."
+              onChange={(e) => setLembreteTexto(e.target.value)}
+              onBlur={handleChangeLembreteTexto}
+            />
+            <FormHelperText>
+              {loadingLembreteTexto
+                ? i18n.t("settings.options.updating")
+                : "Em branco, usa o texto padrão."}
+            </FormHelperText>
+          </FormControl>
         </Grid>
       </Grid>
 

@@ -73,6 +73,10 @@ const tituloDoAviso = (aviso) => {
     return `Conexão desconectada: ${aviso.connectionName || "Instagram"}`;
   }
 
+  // O lembrete diário: título fixo, e o texto configurado pela empresa entra
+  // como linha de apoio (ver `linhaDoContato`).
+  if (aviso?.tipo === "lembreteKanban") return "Atualize o Kanban";
+
   if (aviso?.tipo === "suporte") return "Atendimento aguardando no Suporte";
 
   // A tarefa: o título é o que a pessoa escreveu ("Ligar para a Maria"), e
@@ -108,6 +112,9 @@ const tituloDoAviso = (aviso) => {
 const chaveDoAviso = (aviso) => {
   if (aviso.tipo === "conexao") return `conexao-${aviso.whatsappId}`;
   if (aviso.tipo === "tarefa") return `tarefa-${aviso.taskId}`;
+  // O lembrete é um por empresa por dia; chave fixa faz dois emits do mesmo
+  // disparo colapsarem num aviso só.
+  if (aviso.tipo === "lembreteKanban") return "lembreteKanban";
   return `${aviso.tipo}-${aviso.ticketId}`;
 };
 
@@ -123,7 +130,7 @@ const IconeDoAviso = ({ tipo, className }) => {
   if (tipo === "suporte") {
     return <HeadsetMicOutlinedIcon className={className} fontSize="small" />;
   }
-  if (tipo === "coluna") {
+  if (tipo === "coluna" || tipo === "lembreteKanban") {
     return <ViewColumnOutlinedIcon className={className} fontSize="small" />;
   }
   return <PersonAddOutlinedIcon className={className} fontSize="small" />;
@@ -250,7 +257,12 @@ const TicketAssignedAlert = ({ volume }) => {
       // sempre de um ticket.
       if (tipo === "conexao") {
         if (!data?.whatsappId) return;
-      } else if (tipo !== "tarefa" && !data?.ticketId) return;
+      } else if (
+        tipo !== "tarefa" &&
+        tipo !== "lembreteKanban" &&
+        !data?.ticketId
+      )
+        return;
       if (tipo === "tarefa" && !data?.taskId) return;
 
       /*
@@ -300,12 +312,16 @@ const TicketAssignedAlert = ({ volume }) => {
               ? [prazoCurto(data.dueAt), data.contactName]
                   .filter(Boolean)
                   .join(" · ") || "Tarefa"
+              : tipo === "lembreteKanban"
+              ? data.mensagem || "O Kanban precisa ser atualizado."
               : data.contactName || "Novo atendimento",
           tag:
             tipo === "conexao"
               ? `conexao-${data.whatsappId}`
               : tipo === "tarefa"
               ? `task-${data.taskId}`
+              : tipo === "lembreteKanban"
+              ? "lembrete-kanban"
               : `ticket-${tipo}-${data.ticketId}`,
           renotify: true,
         });
@@ -314,6 +330,7 @@ const TicketAssignedAlert = ({ volume }) => {
           if (data.uuid) history.push(`/tickets/${data.uuid}`);
           else if (tipo === "conexao") history.push("/connections");
           else if (tipo === "tarefa") history.push("/todolist");
+          else if (tipo === "lembreteKanban") history.push("/kanban");
           notificacao.close();
         };
       }
@@ -324,12 +341,14 @@ const TicketAssignedAlert = ({ volume }) => {
     const aoAvisar = enfileirar("coluna");
     const aoVencerTarefa = enfileirar("tarefa");
     const aoCairConexao = enfileirar("conexao");
+    const aoLembrarKanban = enfileirar("lembreteKanban");
 
     socket.on(`company-${companyId}-ticketAssigned`, aoAtribuir);
     socket.on(`company-${companyId}-ticketSupport`, aoSuporte);
     socket.on(`company-${companyId}-ticketNotice`, aoAvisar);
     socket.on(`company-${companyId}-taskDue`, aoVencerTarefa);
     socket.on(`company-${companyId}-connectionDown`, aoCairConexao);
+    socket.on(`company-${companyId}-kanbanReminder`, aoLembrarKanban);
 
     return () => {
       socket.off(`company-${companyId}-ticketAssigned`, aoAtribuir);
@@ -337,6 +356,7 @@ const TicketAssignedAlert = ({ volume }) => {
       socket.off(`company-${companyId}-ticketNotice`, aoAvisar);
       socket.off(`company-${companyId}-taskDue`, aoVencerTarefa);
       socket.off(`company-${companyId}-connectionDown`, aoCairConexao);
+      socket.off(`company-${companyId}-kanbanReminder`, aoLembrarKanban);
     };
     // `history` é estável no react-router v5; entra na lista só para o lint.
   }, [socketManager, usuarioAtual, history]);
@@ -347,6 +367,7 @@ const TicketAssignedAlert = ({ volume }) => {
     if (atual?.uuid) history.push(`/tickets/${atual.uuid}`);
     else if (atual?.tipo === "conexao") history.push("/connections");
     else if (atual?.tipo === "tarefa") history.push("/todolist");
+    else if (atual?.tipo === "lembreteKanban") history.push("/kanban");
     fechar();
   };
 
@@ -362,6 +383,8 @@ const TicketAssignedAlert = ({ volume }) => {
         ]
           .filter(Boolean)
           .join(" · ")
+      : atual.tipo === "lembreteKanban"
+      ? atual.mensagem || ""
       : [atual.contactName, atual.connectionName].filter(Boolean).join(" · ");
 
   /*
@@ -420,7 +443,9 @@ const TicketAssignedAlert = ({ volume }) => {
             Depois
           </Button>
           <Button onClick={abrir} color="primary" variant="contained">
-            Abrir conversa
+            {atual.tipo === "lembreteKanban"
+              ? "Ir para o Kanban"
+              : "Abrir conversa"}
           </Button>
         </DialogActions>
       </Dialog>
