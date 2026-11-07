@@ -44,6 +44,14 @@ const KanbanAutomationsPanel = ({ tagId, raia = null, tags = [] }) => {
   const [loading, setLoading] = useState(false);
   const [builderOpen, setBuilderOpen] = useState(false);
   const [editing, setEditing] = useState(null);
+  /*
+   * O que o SISTEMA já envia à Meta nesta coluna sem automação: agendamento
+   * (LeadSubmitted / CompleteRegistration) e fechamento com valor (Purchase).
+   * Sem este aviso, quem monta "Disparar conversão (Meta)" aqui manda o mesmo
+   * evento duas vezes — a Meta contou a venda em dobro na Destaque-se em
+   * 07/11/2026. Lista vazia = coluna comum, e nada aparece.
+   */
+  const [conversoesAutomaticas, setConversoesAutomaticas] = useState(null);
 
   const fetchAutomations = async () => {
     if (!tagId && !raia) return;
@@ -65,6 +73,17 @@ const KanbanAutomationsPanel = ({ tagId, raia = null, tags = [] }) => {
   useEffect(() => {
     fetchAutomations();
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tagId, raia]);
+
+  useEffect(() => {
+    if (!tagId || raia) {
+      setConversoesAutomaticas(null);
+      return;
+    }
+    api
+      .get("/kanban-automations/conversoes-automaticas", { params: { tagId } })
+      .then(({ data }) => setConversoesAutomaticas(data || null))
+      .catch(() => setConversoesAutomaticas(null));
   }, [tagId, raia]);
 
   const handleDelete = async (id) => {
@@ -101,6 +120,28 @@ const KanbanAutomationsPanel = ({ tagId, raia = null, tags = [] }) => {
           + Nova Automação
         </Button>
       </div>
+
+      {conversoesAutomaticas?.conversoes?.length > 0 && (
+        <Paper
+          variant="outlined"
+          style={{ padding: 8, marginTop: 8, background: "#fff8e1", borderColor: "#ffe082" }}
+        >
+          <Typography variant="body2" style={{ fontWeight: 600 }}>
+            O sistema já envia conversão para a Meta nesta coluna, sem automação:
+          </Typography>
+          {conversoesAutomaticas.conversoes.map((c) => (
+            <Typography key={c.evento} variant="body2" component="div">
+              • <b>{c.evento}</b> — {c.quando}
+            </Typography>
+          ))}
+          <Typography variant="caption" color="textSecondary" component="div">
+            {conversoesAutomaticas.pixel
+              ? `Destino: ${conversoesAutomaticas.pixel.name || conversoesAutomaticas.pixel.datasetId} (o pixel ativo em Anúncios (Meta) › Conversões). `
+              : "Nenhum pixel ativo em Anúncios (Meta) › Conversões: o envio fica parado até cadastrar um. "}
+            Uma automação "Disparar conversão (Meta)" com o mesmo evento conta em dobro — não precisa criar.
+          </Typography>
+        </Paper>
+      )}
 
       <div style={{ marginTop: 8 }}>
         {loading ? (
@@ -152,6 +193,7 @@ const KanbanAutomationsPanel = ({ tagId, raia = null, tags = [] }) => {
         raia={raia}
         tags={tags}
         automation={editing}
+        conversoesAutomaticas={conversoesAutomaticas}
         onSaved={() => {
           fetchAutomations();
           toast.success("Lista atualizada");

@@ -58,3 +58,26 @@ export const colunaEhDeFechamento = async (tagId: number, companyId: number): Pr
   );
   return rows.length > 0;
 };
+
+/**
+ * "Esta coluna é de agendamento?" — a mesma régua de `cardNaColunaDeAgendamento`
+ * (papel 'scheduled' ou nome "Agendado"), para UMA coluna. Serve ao aviso do
+ * painel de automações: nessa coluna o sistema já devolve o agendamento à Meta
+ * sozinho, e uma automação "Disparar conversão" com o mesmo evento contaria em
+ * dobro (foi o que aconteceu na Destaque-se em 07/11/2026, com o Purchase).
+ */
+export const colunaEhDeAgendamento = async (tagId: number, companyId: number): Promise<boolean> => {
+  if (!(Number(tagId) > 0)) return false;
+  const { default: sequelize } = await import("../database");
+  const rows = await sequelize.query(
+    `SELECT 1
+       FROM "Tags" tg
+      WHERE tg."id" = :tagId
+        AND tg."companyId" = :companyId
+        AND tg."kanban" = 1
+        AND COALESCE(${EH_COLUNA_DE_AGENDAMENTO_TAG("tg")}, false)
+      LIMIT 1`,
+    { replacements: { tagId: Number(tagId), companyId }, type: QueryTypes.SELECT }
+  );
+  return rows.length > 0;
+};

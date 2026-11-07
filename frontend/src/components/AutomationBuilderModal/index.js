@@ -100,6 +100,12 @@ const AutomationBuilderModal = ({
   tags = [],
   automation,
   onSaved,
+  /*
+   * O que o sistema já envia à Meta nesta coluna (vem do painel). Serve ao
+   * aviso da ação "Disparar conversão": escolher o mesmo evento aqui manda a
+   * conversão duas vezes, e a Meta não deduplica porque os `event_id` diferem.
+   */
+  conversoesAutomaticas = null,
 }) => {
   const [active, setActive] = useState(true);
   const [name, setName] = useState("");
@@ -615,8 +621,27 @@ const AutomationBuilderModal = ({
       case "meta_event": {
         const ehOutro = a.eventoOutro || (a.eventName && !EVENTOS_DE_CONVERSAO.some((e) => e.value === a.eventName));
         const escolhidos = Array.isArray(a.configIds) ? a.configIds : [];
+        const nomeEscolhido = String(a.eventName || "").toLowerCase();
+        const repetida = (conversoesAutomaticas?.conversoes || []).find((c) =>
+          (c.equivalentes || [c.evento]).some((n) => String(n).toLowerCase() === nomeEscolhido)
+        );
         return (
           <>
+            {repetida && (
+              <Paper
+                variant="outlined"
+                style={{ padding: 8, marginTop: 8, background: "#fff8e1", borderColor: "#ffe082" }}
+              >
+                <Typography variant="body2" style={{ fontWeight: 600 }}>
+                  Vai contar em dobro
+                </Typography>
+                <Typography variant="body2">
+                  O sistema já envia <b>{repetida.evento}</b> nesta coluna sozinho, {repetida.quando}.
+                  Esta automação mandaria o mesmo evento de novo, e a Meta contaria duas conversões
+                  para o mesmo card. Apague esta ação ou escolha outro evento.
+                </Typography>
+              </Paper>
+            )}
             <FormControl variant="outlined" margin="dense" fullWidth>
               <InputLabel>Evento de conversão</InputLabel>
               <Select

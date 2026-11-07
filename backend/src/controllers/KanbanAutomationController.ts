@@ -9,6 +9,7 @@ import ExecutarRetroativamenteService, {
   alcanceRetroativo
 } from "../services/KanbanAutomationServices/ExecutarRetroativamenteService";
 import { logger } from "../utils/logger";
+import ConversoesAutomaticasDaColunaService from "../services/MetaAdsServices/ConversoesAutomaticasDaColunaService";
 import { Op } from "sequelize";
 import Tag from "../models/Tag";
 import Ticket from "../models/Ticket";
@@ -304,6 +305,28 @@ export const retroactiveCount = async (
 
   const alcance = await alcanceRetroativo(companyId, tag, funil);
   return res.json(alcance);
+};
+
+// GET /kanban-automations/conversoes-automaticas?tagId=
+//
+// O que o SISTEMA já envia à Meta nesta coluna sem automação (agendamento →
+// LeadSubmitted/CompleteRegistration; fechamento com valor → Purchase). O
+// painel escreve isso no topo e o builder avisa quando a ação "Disparar
+// conversão" repete o evento — senão a venda sai duas vezes (07/11/2026).
+export const conversoesAutomaticas = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  const { companyId } = req.user;
+  const { tagId } = req.query as { [k: string]: string };
+  const tag = Number(tagId);
+  if (!Number.isInteger(tag) || tag <= 0) {
+    // Raia "Em aberto" e id inválido: nada automático. Resposta vazia, não
+    // erro — o painel chama para toda coluna que abre.
+    return res.json({ agendamento: false, fechamento: false, pixel: null, conversoes: [] });
+  }
+  const r = await ConversoesAutomaticasDaColunaService(tag, companyId);
+  return res.json(r);
 };
 
 // GET /kanban-automations/prazo-count?tagId=&minutos=

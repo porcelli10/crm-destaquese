@@ -27,6 +27,13 @@ kanbanAutomationRoutes.get(
 
 // Idem: antes de "/kanban-automations/:id".
 kanbanAutomationRoutes.get(
+  "/kanban-automations/conversoes-automaticas",
+  isAuth,
+  KanbanAutomationController.conversoesAutomaticas
+);
+
+// Idem: antes de "/kanban-automations/:id".
+kanbanAutomationRoutes.get(
   "/kanban-automations/prazo-count",
   isAuth,
   KanbanAutomationController.prazoCount
