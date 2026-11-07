@@ -484,7 +484,7 @@ const HandleOfficialWebhook = async (
         // ainda fica registrada.
         await SaveTicketReferralService(ticket.id, companyId, msg.referral);
 
-        const { body, media, dados } = parseIncomingMessage(msg);
+        const { body, media, dados, avisoDoCrm } = parseIncomingMessage(msg);
 
         let mediaUrl: string | undefined;
         /*
@@ -631,15 +631,32 @@ const HandleOfficialWebhook = async (
             nasceuAgora
           );
 
-          // Encaminha para a integração n8n/webhook da conexão (best-effort)
-          await DispatchOfficialIntegration({
-            whatsapp,
-            ticket,
-            contact,
-            message: { id: msg.id, body, fromMe: false, mediaType, mediaUrl },
-            raw: msg,
-            quoted
-          });
+          /*
+           * Encaminha para a integração n8n/webhook da conexão (best-effort).
+           *
+           * Aviso que o CRM escreveu ("⚠️ O cliente enviou uma mensagem que o
+           * WhatsApp oficial não entrega…") NÃO vai: é instrução para o
+           * atendente, e o agente de IA a lia como fala do lead e respondia
+           * "pode reenviar?" a quem tinha acabado de mandar texto comum
+           * (2026-11-07, empresa 1, lead de anúncio). O painel segue
+           * mostrando o aviso; só o robô deixa de recebê-lo. O ECO da loja
+           * pelo celular (acima) continua indo: lá o que importa ao agente é
+           * saber que um humano falou, não o conteúdo.
+           */
+          if (avisoDoCrm) {
+            logger.info(
+              `[oficial] aviso do CRM (${msg.type}) não repassado ao agente — mensagem ${msg.id}`
+            );
+          } else {
+            await DispatchOfficialIntegration({
+              whatsapp,
+              ticket,
+              contact,
+              message: { id: msg.id, body, fromMe: false, mediaType, mediaUrl },
+              raw: msg,
+              quoted
+            });
+          }
         }).catch(err =>
           logger.error(
             `[oficial] pós-processamento da mensagem ${msg.id}: ${err}`

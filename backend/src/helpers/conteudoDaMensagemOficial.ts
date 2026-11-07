@@ -50,6 +50,19 @@ export interface ConteudoRecebido {
    * usa: nome do local e endereço, que a Meta manda e o CRM descartava.
    */
   dados?: string;
+  /**
+   * O corpo NÃO é fala do cliente: é um aviso que o próprio CRM escreveu para
+   * o atendente ("⚠️ O cliente enviou uma mensagem que o WhatsApp oficial não
+   * entrega…", "Mensagem de tipo X ainda não exibida pelo CRM").
+   *
+   * Existe para o webhook NÃO repassar esse texto ao agente de IA. Medido em
+   * 2026-11-07: 775 avisos em 14 dias entregues ao agente em 52 empresas; o
+   * modelo lia "Peça para ele reenviar" como se fosse o lead e respondia
+   * "essa mensagem não chegou pra mim, pode reenviar?" a quem tinha acabado de
+   * mandar um texto comum (lead de anúncio da empresa 1, 131060 seguido do
+   * texto real 1 s depois). O painel continua mostrando o aviso ao humano.
+   */
+  avisoDoCrm?: boolean;
 }
 
 /**
@@ -217,7 +230,7 @@ const parseIncomingMessage = (
         }. Payload: ${JSON.stringify(msg).slice(0, 600)}`
       );
 
-      return { body: avisoDeNaoSuportada(tipoReal, eco) };
+      return { body: avisoDeNaoSuportada(tipoReal, eco), avisoDoCrm: true };
     }
 
     default:
@@ -229,7 +242,8 @@ const parseIncomingMessage = (
         }" (id ${msg.id}). Payload: ${JSON.stringify(msg).slice(0, 600)}`
       );
       return {
-        body: `Mensagem de tipo "${msg.type}" ainda não exibida pelo CRM`
+        body: `Mensagem de tipo "${msg.type}" ainda não exibida pelo CRM`,
+        avisoDoCrm: true
       };
   }
 };

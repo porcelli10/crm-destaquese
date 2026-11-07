@@ -114,6 +114,33 @@ describe("os outros tipos que a Cloud API manda", () => {
     expect(r.body).toContain("reenviar");
   });
 
+  /*
+   * O aviso é para o atendente, não para o agente de IA. Sem a bandeira o
+   * webhook repassava "Peça para ele reenviar" ao robô, que respondia ao lead
+   * "pode reenviar?" (2026-11-07, 775 casos em 14 dias, 52 empresas).
+   */
+  it("marca o aviso como do CRM, para o webhook não repassar ao agente", () => {
+    expect(
+      parseIncomingMessage({
+        type: "unsupported",
+        unsupported: { type: "unknown" },
+        errors: [{ code: 131060 }]
+      }).avisoDoCrm
+    ).toBe(true);
+    expect(
+      parseIncomingMessage({ type: "coisa_nova", id: "wamid.X" }).avisoDoCrm
+    ).toBe(true);
+  });
+
+  it("mensagem de verdade NÃO leva a bandeira", () => {
+    expect(
+      parseIncomingMessage({ type: "text", text: { body: "oi" } }).avisoDoCrm
+    ).toBeUndefined();
+    expect(
+      parseIncomingMessage({ type: "image", image: { id: "1" } }).avisoDoCrm
+    ).toBeUndefined();
+  });
+
   it("eco da loja pelo celular: avisa que o cliente recebeu, sem pedir reenvio", () => {
     const r = parseIncomingMessage(
       { type: "unsupported", unsupported: { type: "album", raw_type: "album" } },
