@@ -90,6 +90,15 @@ class StockIntegration extends Model<StockIntegration> {
   @Column
   updateNames: boolean;
 
+  /**
+   * Grupos (categorias) da origem cujo SALDO é de verdade. Os produtos desses
+   * grupos trazem a quantidade e ficam `tracksStock = true`; os outros ficam
+   * `false` (peça por encomenda). `null` = desligado. Ver a migration de
+   * 2026-11-09. Hoje só o GestãoClick lê.
+   */
+  @Column(DataType.JSONB)
+  stockGroups: string[] | null;
+
   @Column
   lastSyncAt: Date;
 

@@ -37,6 +37,12 @@ export interface ProdutoExterno {
   /** Abaixo disto a tela avisa. Só é gravado ao CRIAR o produto. */
   estoqueMinimo: number | null;
   ativo: boolean | null;
+  /**
+   * Vira `Products.tracksStock`. Ausente (`undefined`) = a origem não opina e
+   * a coluna não é tocada — é o caso de toda origem que não usa
+   * `StockIntegrations.stockGroups`.
+   */
+  controlaEstoque?: boolean;
 }
 
 type Alias = { campo: keyof ProdutoExterno; nomes: string[] };

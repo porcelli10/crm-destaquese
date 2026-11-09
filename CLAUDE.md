@@ -6077,6 +6077,18 @@ Terceira fonte da **"Consulta pelo agente"** (tela de O.S.): `crm` | `inforos`
 13 testes em `helpers/__tests__/gestaoClick.spec.ts` e
 `GestaoClickServices/__tests__/ConsultarOsGestaoClickService.spec.ts`.
 
+### Saldo que vale POR PRODUTO: `stockGroups` + `Products.tracksStock` (2026-11-09, Rei do Celular)
+
+A busca do agente decidia "controla estoque" por EMPRESA: um saldo positivo e todo zerado vira "em falta". A Rei do
+Celular mistura peça por encomenda (saldo 0/negativo, desligado desde 03/11) com acessório de prateleira (saldo certo
+no GestãoClick: Película 3D 325, JBL 510 2…). Migration `20261109180000`:
+- `StockIntegrations.stockGroups` (JSONB, `null` = desligado): grupos (`nome_grupo`) do GestãoClick com saldo real.
+  Sem tela; gravar por SQL: `update "StockIntegrations" set "stockGroups"='["Acessório"]' where "companyId"=87 and provider='gestaoclick';`
+- A sincronização traz o `estoque` só desses grupos e grava `Products.tracksStock` (`true` nos grupos, `false` no resto).
+- `SearchProductsForAgentService`: `true` = zerado é "em falta" (sai `quantity`); `false` = desconhecido;
+  `null` = regra da empresa, que agora só olha os produtos nulos. Loja sem `stockGroups` não muda nada.
+Testes em `SearchProductsForAgentService.spec.ts`, `SincronizarEstoqueService.spec.ts` e `SincronizarComGestaoClickService.spec.ts`.
+
 ### O agente cadastra o cliente e ABRE a O.S. (2026-10-20, Rei do Celular)
 
 `GestaoClickServices/AbrirOsGestaoClickService.ts`; rotas `POST /api/os` (abre

@@ -73,7 +73,9 @@ const SincronizarComGestaoClickService = async ({
       });
       paginas += 1;
       const lista: any[] = r?.data || [];
-      lista.forEach(bruto => itens.push(paraProdutoExternoGestaoClick(bruto)));
+      lista.forEach(bruto =>
+        itens.push(paraProdutoExternoGestaoClick(bruto, integracao.stockGroups))
+      );
 
       const total = Number(r?.meta?.total_registros);
       if (!lista.length || !r?.meta?.proxima_pagina) break;

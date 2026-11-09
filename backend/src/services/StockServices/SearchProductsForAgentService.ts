@@ -243,18 +243,37 @@ const SearchProductsForAgentService = async ({
    *
    * Uma leitura barata (1 linha, `LIMIT 1`) por busca.
    */
+  /*
+   * Só os produtos SEM decisão própria (`tracksStock` nulo) definem a regra da
+   * empresa (2026-11-09). O acessório com saldo real (`true`) não pode fazer a
+   * peça por encomenda (`false`) virar "em falta" — que é o motivo de a coluna
+   * existir. Em loja que nunca usou `stockGroups`, todo produto é nulo e a
+   * conta é a mesma de antes.
+   */
   const controlaEstoque =
-    produtos.some(p => p.type !== "servico" && numero(p.stock) > 0) ||
+    produtos.some(
+      p =>
+        p.type !== "servico" &&
+        (p.tracksStock ?? null) === null &&
+        numero(p.stock) > 0
+    ) ||
     !!(await Product.findOne({
       attributes: ["id"],
       where: {
         companyId: whatsapp.companyId,
         active: true,
         type: { [Op.ne]: "servico" },
+        tracksStock: null,
         stock: { [Op.gt]: 0 }
-      },
+      } as any,
       raw: true
     }));
+
+  /** O saldo DESTE produto vale? A decisão própria vence a da empresa. */
+  const controla = (p: Product): boolean =>
+    p.type !== "servico" &&
+    (p.tracksStock === true ||
+      ((p.tracksStock ?? null) === null && controlaEstoque));
 
   /*
    * Quem está zerado AQUI pode estar cheio na outra unidade.
@@ -272,11 +291,9 @@ const SearchProductsForAgentService = async ({
 
   // Sem controle de quantidade, "zerado" não significa nada: não gasta a cota
   // do Minha Loja Conectada perguntando pelas outras unidades.
-  const zerados = !controlaEstoque
-    ? []
-    : produtos
-        .filter(p => p.type !== "servico" && numero(p.stock) <= 0)
-        .slice(0, MAX_CONSULTAS_DE_UNIDADE);
+  const zerados = produtos
+    .filter(p => controla(p) && numero(p.stock) <= 0)
+    .slice(0, MAX_CONSULTAS_DE_UNIDADE);
 
   /*
    * Em PARALELO e com ORÇAMENTO de tempo (2026-09-03).
@@ -320,11 +337,7 @@ const SearchProductsForAgentService = async ({
     // `null` = a loja não controla quantidade: não dá pra afirmar nem "tem" nem
     // "em falta" (ver `controlaEstoque`).
     const disponivel: boolean | null =
-      produto.type === "servico"
-        ? true
-        : controlaEstoque
-        ? saldo > 0
-        : null;
+      produto.type === "servico" ? true : controla(produto) ? saldo > 0 : null;
 
     /*
      * O saldo das outras unidades vem de DOIS lugares, nesta ordem:
@@ -396,9 +409,7 @@ const SearchProductsForAgentService = async ({
        *
        * Serviço continua sem saldo em qualquer caso: mão de obra não acaba.
        */
-      ...(quantidade && produto.type !== "servico" && controlaEstoque
-        ? { quantity: saldo }
-        : {}),
+      ...(quantidade && controla(produto) ? { quantity: saldo } : {}),
 
       ...(temFora
         ? {

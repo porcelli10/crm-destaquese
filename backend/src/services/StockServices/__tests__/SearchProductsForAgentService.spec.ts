@@ -834,3 +834,53 @@ describe("loja que não controla quantidade (Infotec 08/10)", () => {
     expect(Product.findOne).not.toHaveBeenCalled();
   });
 });
+
+describe("saldo que vale por produto — tracksStock (Rei do Celular 09/11)", () => {
+  it("acessório marcado true: zerado é em falta, mesmo com a empresa sem saldo nos nulos", async () => {
+    mock(Product.findAll).mockResolvedValue([produto({ name: "Fone JBL 510", stock: 0, tracksStock: true })]);
+    mock(Product.findOne).mockResolvedValue(null);
+
+    const [item] = await SearchProductsForAgentService({ whatsappId: CONEXAO, q: "fone" });
+
+    expect(item.available).toBe(false);
+    expect(item.quantity).toBe(0);
+  });
+
+  it("acessório com saldo sai com a quantidade", async () => {
+    mock(Product.findAll).mockResolvedValue([produto({ name: "Fone JBL 510", stock: 2, tracksStock: true })]);
+
+    const [item] = await SearchProductsForAgentService({ whatsappId: CONEXAO, q: "fone" });
+
+    expect(item.available).toBe(true);
+    expect(item.quantity).toBe(2);
+  });
+
+  it("peça por encomenda marcada false fica DESCONHECIDA, mesmo ao lado de acessório com saldo", async () => {
+    mock(Product.findAll).mockResolvedValue([
+      produto({ id: 1, name: "Película 3D", stock: 325, tracksStock: true }),
+      produto({ id: 2, name: "Tela iPhone 11", stock: 0, tracksStock: false })
+    ]);
+    mock(Product.findOne).mockResolvedValue(null);
+
+    const [acessorio, peca] = await SearchProductsForAgentService({ whatsappId: CONEXAO, q: "tela" });
+
+    expect(acessorio.available).toBe(true);
+    expect(peca.available).toBeNull();
+    expect(peca).not.toHaveProperty("quantity");
+    // a peça desconhecida não gasta consulta de outra unidade
+    expect(ConsultarOutrasUnidadesService).not.toHaveBeenCalled();
+  });
+
+  it("o saldo de quem tem decisão própria NÃO liga a regra da empresa para os nulos", async () => {
+    mock(Product.findAll).mockResolvedValue([
+      produto({ id: 1, stock: 5, tracksStock: true }),
+      produto({ id: 2, stock: 0, tracksStock: null })
+    ]);
+    mock(Product.findOne).mockResolvedValue(null);
+
+    const [, semDecisao] = await SearchProductsForAgentService({ whatsappId: CONEXAO, q: "tela" });
+
+    expect(semDecisao.available).toBeNull();
+    expect(mock(Product.findOne).mock.calls[0][0].where).toMatchObject({ tracksStock: null });
+  });
+});

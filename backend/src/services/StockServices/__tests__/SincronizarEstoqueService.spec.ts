@@ -557,3 +557,58 @@ describe("SincronizarEstoqueService", () => {
     expect(resumo.criados).toBe(1);
   });
 });
+
+describe("tracksStock — saldo que vale por produto (Rei do Celular 09/11)", () => {
+  it("grava a decisão da origem no produto existente, junto do resto", async () => {
+    const p = existente({ tracksStock: null });
+    mock(Product.findAll).mockResolvedValue([p]);
+
+    const resumo = await SincronizarEstoqueService({
+      companyId: COMPANY,
+      origem: "gestaoclick",
+      itens: [externo({ codigo: "A1", nome: "TELA A11", controlaEstoque: false })]
+    });
+
+    expect(p.update).toHaveBeenCalledWith({ tracksStock: false });
+    expect(resumo.atualizados).toBe(1);
+  });
+
+  it("decisão igual à gravada não gera update", async () => {
+    const p = existente({ tracksStock: true });
+    mock(Product.findAll).mockResolvedValue([p]);
+
+    await SincronizarEstoqueService({
+      companyId: COMPANY,
+      origem: "gestaoclick",
+      itens: [externo({ codigo: "A1", nome: "TELA A11", quantidade: 10, controlaEstoque: true })]
+    });
+
+    expect(p.update).not.toHaveBeenCalled();
+  });
+
+  it("origem que não opina (campo ausente) não toca na coluna", async () => {
+    const p = existente({ tracksStock: true });
+    mock(Product.findAll).mockResolvedValue([p]);
+
+    await SincronizarEstoqueService({
+      companyId: COMPANY,
+      origem: "minhalojaconectada",
+      itens: [externo({ codigo: "A1", nome: "TELA A11" })]
+    });
+
+    expect(p.update).not.toHaveBeenCalled();
+  });
+
+  it("produto criado nesta rodada também recebe a decisão", async () => {
+    const update = jest.fn();
+    mock(createProduct).mockImplementation(async (dados: any) => ({ id: 99, ...dados, stock: 0, type: "peca", update }));
+
+    await SincronizarEstoqueService({
+      companyId: COMPANY,
+      origem: "gestaoclick",
+      itens: [externo({ codigo: "F1", nome: "Fone JBL 510", quantidade: 2, controlaEstoque: true })]
+    });
+
+    expect(update).toHaveBeenCalledWith({ tracksStock: true });
+  });
+});

@@ -46,6 +46,38 @@ describe("paraProdutoExternoGestaoClick", () => {
   });
 });
 
+describe("paraProdutoExternoGestaoClick — grupos com saldo real (stockGroups)", () => {
+  const comGrupo = (grupo: string | null, estoque: any = 3) => ({ ...prod("5", "Fone JBL 510"), nome_grupo: grupo, estoque });
+
+  it("grupo listado traz o saldo e marca controlaEstoque true (sem caixa nem acento)", () => {
+    const p = paraProdutoExternoGestaoClick(comGrupo("ACESSORIO", 2), ["Acessório"]);
+    expect(p.quantidade).toBe(2);
+    expect(p.controlaEstoque).toBe(true);
+  });
+
+  it("grupo fora da lista: saldo NÃO entra e controlaEstoque false", () => {
+    const p = paraProdutoExternoGestaoClick(comGrupo("Peças", -6), ["Acessório"]);
+    expect(p.quantidade).toBeNull();
+    expect(p.controlaEstoque).toBe(false);
+  });
+
+  it("produto sem grupo fica fora", () => {
+    const p = paraProdutoExternoGestaoClick(comGrupo(null), ["Acessório"]);
+    expect(p.controlaEstoque).toBe(false);
+  });
+
+  it("saldo zero no grupo listado é zero (acabou), não nulo", () => {
+    expect(paraProdutoExternoGestaoClick(comGrupo("Acessório", "0"), ["Acessório"]).quantidade).toBe(0);
+  });
+
+  it("sem stockGroups nada muda: quantidade null e controlaEstoque ausente", () => {
+    const p = paraProdutoExternoGestaoClick(comGrupo("Acessório"), null);
+    expect(p.quantidade).toBeNull();
+    expect(p).not.toHaveProperty("controlaEstoque");
+    expect(paraProdutoExternoGestaoClick(comGrupo("Acessório"), [])).not.toHaveProperty("controlaEstoque");
+  });
+});
+
 describe("SincronizarComGestaoClickService", () => {
   it("pagina até não ter próxima página e entrega tudo ao núcleo com a origem gestaoclick", async () => {
     const l = linha();

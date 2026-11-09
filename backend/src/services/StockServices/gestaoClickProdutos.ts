@@ -15,22 +15,50 @@ import { ProdutoExterno, paraNumero } from "./produtoExterno";
  * `controlaEstoque` no `SearchProductsForAgentService`). Com `quantidade: null`
  * o núcleo não toca no saldo, ele fica 0 em tudo e a disponibilidade sai como
  * DESCONHECIDA — o certo para quem compra a peça depois do orçamento.
+ *
+ * ## Exceção: grupos com saldo real (2026-11-09, Rei do Celular)
+ *
+ * O acessório de prateleira (fone, película, carregador) TEM saldo certo lá:
+ * zerado é "acabou". Os grupos listados em `StockIntegrations.stockGroups`
+ * trazem o `estoque` e marcam `controlaEstoque: true`; com a opção ligada, os
+ * demais marcam `false`, para a busca do agente não tratar a peça por
+ * encomenda como "em falta" só porque a empresa passou a ter saldo positivo
+ * em algum produto. Sem `stockGroups`, nada muda: `quantidade: null` e
+ * `controlaEstoque` ausente.
  */
+
+/** Comparação de nome de grupo: sem caixa, sem acento, sem espaço sobrando. */
+export const chaveDoGrupo = (v: unknown): string =>
+  String(v ?? "")
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase();
 
 const texto = (v: unknown): string | null => {
   const s = String(v ?? "").replace(/\s+/g, " ").trim();
   return s || null;
 };
 
-export const paraProdutoExternoGestaoClick = (bruto: any): ProdutoExterno => {
+export const paraProdutoExternoGestaoClick = (
+  bruto: any,
+  gruposComEstoque: string[] | null = null
+): ProdutoExterno => {
   const venda = paraNumero(bruto?.valor_venda);
   const custo = paraNumero(bruto?.valor_custo);
+  const grupos = (gruposComEstoque || []).map(chaveDoGrupo).filter(Boolean);
+  const comSaldo = grupos.length > 0 && grupos.includes(chaveDoGrupo(bruto?.nome_grupo));
+  const saldo = comSaldo ? paraNumero(bruto?.estoque) : null;
   return {
+    ...(grupos.length ? { controlaEstoque: comSaldo } : {}),
     // O `id` do GestãoClick: estável e único. O `codigo_interno` é editável e
     // vem repetido/vazio em cadastro feito à mão.
     codigo: texto(bruto?.id) || "",
     nome: texto(bruto?.nome) || "",
-    quantidade: null,
+    // Grupo com saldo real e `estoque` ilegível: `null` (não toca no saldo),
+    // nunca zero — zero seria afirmar "acabou" sem a origem ter dito.
+    quantidade: saldo,
     precoVenda: venda !== null && venda > 0 ? venda : null,
     precoCusto: custo !== null && custo > 0 ? custo : null,
     categoria: texto(bruto?.nome_grupo),

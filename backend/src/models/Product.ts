@@ -92,6 +92,15 @@ class Product extends Model<Product> {
   @Column
   stockOtherUnitsAt: Date;
 
+  /**
+   * Este produto tem saldo de verdade? `true` = zerado é "em falta";
+   * `false` = saldo não diz nada (peça por encomenda); `null` = segue a regra
+   * da empresa (`controlaEstoque` na busca do agente). Gravado pela
+   * sincronização a partir de `StockIntegrations.stockGroups`.
+   */
+  @Column(DataType.BOOLEAN)
+  tracksStock: boolean | null;
+
   // "peca" | "servico" — serviço não controla saldo.
   @Default("peca")
   @Column(DataType.STRING)

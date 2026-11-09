@@ -210,7 +210,8 @@ const SincronizarEstoqueService = async ({
       "stock",
       "salePrice",
       "costPrice",
-      "type"
+      "type",
+      "tracksStock"
     ]
   });
 
@@ -320,10 +321,31 @@ const SincronizarEstoqueService = async ({
           mudou.category = item.categoria;
         }
 
+        /*
+         * Se o saldo deste produto vale (`stockGroups`, 2026-11-09). Ausente =
+         * a origem não opina e a coluna fica como está.
+         */
+        if (
+          item.controlaEstoque !== undefined &&
+          (alvo.tracksStock ?? null) !== item.controlaEstoque
+        ) {
+          mudou.tracksStock = item.controlaEstoque;
+        }
+
         if (Object.keys(mudou).length) {
           if (!simular) await alvo.update(mudou);
           resumo.atualizados += 1;
         }
+      }
+
+      // Produto recém-criado: `createProduct` não conhece a coluna.
+      if (
+        !produto &&
+        alvo &&
+        item.controlaEstoque !== undefined &&
+        !simular
+      ) {
+        await alvo.update({ tracksStock: item.controlaEstoque });
       }
 
       if (item.quantidade === null) {
