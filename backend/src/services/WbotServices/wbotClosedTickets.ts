@@ -2,6 +2,9 @@ import { AUTOR_SISTEMA } from "../../helpers/autorDaMensagem";
 import { Op } from "sequelize";
 import Ticket from "../../models/Ticket";
 import Whatsapp from "../../models/Whatsapp";
+import TicketTag from "../../models/TicketTag";
+import Tag from "../../models/Tag";
+import { ehEtiquetaDeSuporte } from "../../helpers/etiquetaDeSuporte";
 import formatBody from "../../helpers/Mustache";
 import SendWhatsAppMessage from "./SendWhatsAppMessage";
 import UpdateTicketService from "../TicketServices/UpdateTicketService";
@@ -79,18 +82,42 @@ export const ClosedAllOpenTickets = async (companyId: number): Promise<void> => 
 
     const agora = Date.now();
 
+    const vencidos = tickets.filter(ticket => {
+      const minutos = prazoPorConexao.get(ticket.whatsappId);
+      return !!minutos && agora - new Date(ticket.updatedAt).getTime() >= minutos * 60 * 1000;
+    });
+    if (!vencidos.length) return;
+
+    /*
+     * ## Quem está no Suporte não fecha (2026-11-09)
+     *
+     * Etiqueta Suporte = o cliente está esperando a EQUIPE, não o contrário.
+     * Na RC Tech (1ª empresa com prazo ligado, 24h) a IA transferia no sábado
+     * fora do expediente, ninguém respondia até domingo e o job fechava: o
+     * chamado sumia da aba Suporte e a equipe o achava em "Resolvidos" na
+     * segunda. Quem tira a etiqueta (atendente, Retornar) devolve o chamado à
+     * régua normal.
+     */
+    const noSuporte = new Set(
+      (
+        await TicketTag.findAll({
+          where: { ticketId: { [Op.in]: vencidos.map(t => t.id) } },
+          include: [{ model: Tag, attributes: ["name"] }]
+        })
+      )
+        .filter(v => ehEtiquetaDeSuporte((v as any).tag?.name))
+        .map(v => v.ticketId)
+    );
+
     /*
      * Laço sequencial, não `forEach(async …)`: aquele não espera nada e
      * disparava todos os fechamentos de uma vez — cada um com consulta, envio
      * e webhook. Com centenas de atendimentos vencidos vira uma rajada contra
      * o banco e contra o agente de IA.
      */
-    for (const ticket of tickets) {
+    for (const ticket of vencidos) {
       const minutos = prazoPorConexao.get(ticket.whatsappId);
-      if (!minutos) continue;
-
-      const paradoDesde = new Date(ticket.updatedAt).getTime();
-      if (agora - paradoDesde < minutos * 60 * 1000) continue;
+      if (noSuporte.has(ticket.id)) continue;
 
       try {
         const aviso = avisoPorConexao.get(ticket.whatsappId);

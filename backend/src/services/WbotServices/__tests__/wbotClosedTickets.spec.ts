@@ -31,6 +31,11 @@ jest.mock("../../../models/Whatsapp", () => ({
   __esModule: true,
   default: { findAll: jest.fn() }
 }));
+jest.mock("../../../models/TicketTag", () => ({
+  __esModule: true,
+  default: { findAll: jest.fn() }
+}));
+jest.mock("../../../models/Tag", () => ({ __esModule: true, default: {} }));
 jest.mock("../../../utils/logger", () => ({
   logger: { info: jest.fn(), warn: jest.fn(), error: jest.fn() }
 }));
@@ -40,11 +45,13 @@ import UpdateTicketService from "../../TicketServices/UpdateTicketService";
 import SendWhatsAppMessage from "../SendWhatsAppMessage";
 import Ticket from "../../../models/Ticket";
 import Whatsapp from "../../../models/Whatsapp";
+import TicketTag from "../../../models/TicketTag";
 
 const fechar = UpdateTicketService as unknown as jest.Mock;
 const enviar = SendWhatsAppMessage as unknown as jest.Mock;
 const buscarTickets = (Ticket as any).findAll as jest.Mock;
 const buscarConexoes = (Whatsapp as any).findAll as jest.Mock;
+const buscarEtiquetas = (TicketTag as any).findAll as jest.Mock;
 
 const minutosAtras = (n: number) => new Date(Date.now() - n * 60 * 1000);
 
@@ -65,6 +72,7 @@ describe("ClosedAllOpenTickets", () => {
       { id: 19, expiresTicket: 120, expiresInactiveMessage: "" }
     ]);
     buscarTickets.mockResolvedValue([]);
+    buscarEtiquetas.mockResolvedValue([]);
   });
 
   it("sem conexão com prazo, nem consulta os atendimentos", async () => {
@@ -185,5 +193,34 @@ describe("ClosedAllOpenTickets", () => {
     await ClosedAllOpenTickets(9);
 
     expect(buscarTickets.mock.calls[0][0].where.isGroup).toBe(false);
+  });
+
+  /*
+   * RC Tech, 07–09/11: a IA transferia no sábado fora do expediente, ninguém
+   * respondia em 24h e o job fechava — o chamado sumia da aba Suporte e a
+   * equipe o achava em "Resolvidos" na segunda.
+   */
+  it("NÃO encerra o que está no Suporte esperando a equipe", async () => {
+    buscarTickets.mockResolvedValue([
+      ticketFake({ id: 10 }),
+      ticketFake({ id: 11 })
+    ]);
+    buscarEtiquetas.mockResolvedValue([
+      { ticketId: 10, tag: { name: " Suporte " } },
+      { ticketId: 11, tag: { name: "Orçamento enviado" } }
+    ]);
+
+    await ClosedAllOpenTickets(9);
+
+    expect(fechar).toHaveBeenCalledTimes(1);
+    expect(fechar.mock.calls[0][0].ticketId).toBe(11);
+  });
+
+  it("nada vencido: nem consulta as etiquetas", async () => {
+    buscarTickets.mockResolvedValue([ticketFake({ updatedAt: minutosAtras(30) })]);
+
+    await ClosedAllOpenTickets(9);
+
+    expect(buscarEtiquetas).not.toHaveBeenCalled();
   });
 });
