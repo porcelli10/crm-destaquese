@@ -7,6 +7,7 @@ import User from "../models/User";
 import Queue from "../models/Queue";
 import Ticket from "../models/Ticket";
 import { verify } from "jsonwebtoken";
+import { empresaEstaPausada } from "../helpers/empresaPausada";
 import authConfig from "../config/auth";
 import { CounterManager } from "./counter";
 import { salaDeFila } from "./salasDeSocket";
@@ -65,6 +66,12 @@ export const initIO = (httpServer: Server): SocketIO => {
      */
     if (tokenData.somenteLeitura && tokenData.companyId) {
       user.companyId = Number(tokenData.companyId);
+    }
+
+    if (!tokenData.somenteLeitura && (await empresaEstaPausada(user.companyId))) {
+      logger.info(`onConnect: empresa ${user.companyId} pausada, socket recusado`);
+      socket.disconnect();
+      return io;
     }
 
     socket.join(`company-${user.companyId}-mainchannel`);

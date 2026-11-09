@@ -58,6 +58,25 @@ const useAuth = () => {
   let isRefreshing = false;
   let failedRequestsQueue = [];
 
+  /*
+   * Empresa PAUSADA pelo admin (2026-11-09): o servidor responde 403
+   * ERR_COMPANY_PAUSED em qualquer requisição, na renovação do token e no
+   * login. A sessão acaba aqui, com o motivo na tela — ficar logado vendo
+   * erro em todo clique seria pior.
+   */
+  const sairPorPausa = () => {
+    localStorage.removeItem("token");
+    localStorage.removeItem("companyId");
+    apagarQuadrosGuardados();
+    api.defaults.headers.Authorization = undefined;
+    setIsAuth(false);
+    setUser({});
+    toast.error(i18n.t("backendErrors.ERR_COMPANY_PAUSED"), {
+      toastId: "empresa-pausada"
+    });
+    if (window.location.pathname !== "/login") history.push("/login");
+  };
+
   api.interceptors.response.use(
     (response) => {
       return response;
@@ -70,6 +89,11 @@ const useAuth = () => {
       // e logout — tratar o segundo como sessao expirada expulsava o usuário de
       // dentro do sistema em vez de so mostrar o erro.
       const backendError = error?.response?.data?.error;
+      if (backendError === "ERR_COMPANY_PAUSED") {
+        sairPorPausa();
+        return Promise.reject(error);
+      }
+
       const isTokenError =
         error?.response?.status === 403 &&
         typeof backendError === "string" &&
@@ -179,7 +203,11 @@ const useAuth = () => {
           setIsAuth(true);
           setUser(data.user);
         } catch (err) {
-          toastError(err);
+          if (err?.response?.data?.error === "ERR_COMPANY_PAUSED") {
+            sairPorPausa();
+          } else {
+            toastError(err);
+          }
         }
       }
       setLoading(false);
@@ -266,6 +294,11 @@ const useAuth = () => {
     const companyId = localStorage.getItem("companyId");
     if (companyId) {
       const socket = socketManager.getSocket(companyId);
+
+      // A pausa derruba quem está com a tela aberta, sem esperar o próximo clique.
+      socket.on(`company-${companyId}-paused`, () => {
+        if (!emVisita()) sairPorPausa();
+      });
 
       socket.on(`company-${companyId}-user`, (data) => {
         if (data.action === "update" && data.user.id === user.id) {

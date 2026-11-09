@@ -1654,6 +1654,7 @@ const messages = {
             "Não foi possível baixar mídia do WhatsApp. Verifique a página de conexões.",
         ERR_INVALID_CREDENTIALS:
             "Erro de autenticação. Por favor, tente novamente.",
+        ERR_COMPANY_PAUSED: "O acesso desta empresa ao CRM está pausado. Fale com a Destaque-se para reativar.",
         ERR_USER_DONT_EXISTS:
             "Usuário não encontrado. Verifique o e-mail informado.",
         ERR_SENDING_WAPP_MSG:

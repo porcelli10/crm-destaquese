@@ -1582,6 +1582,7 @@ const messages = {
         ERR_WAPP_INVALID_CONTACT: "Este no es un número de WhatsApp válido.",
         ERR_WAPP_DOWNLOAD_MEDIA: "No fue posible descargar el archivo multimedia de WhatsApp. Verifique la página de conexiones.",
         ERR_INVALID_CREDENTIALS: "Error de autenticación. Por favor, intente nuevamente.",
+        ERR_COMPANY_PAUSED: "El acceso de esta empresa al CRM está pausado. Contacte a Destaque-se para reactivarlo.",
         ERR_USER_DONT_EXISTS: "Usuario no encontrado. Verifique el email proporcionado.",
         ERR_SENDING_WAPP_MSG: "Error al enviar mensaje de WhatsApp. Verifique la página de conexiones.",
         ERR_DELETE_WAPP_MSG: "No fue posible eliminar el mensaje de WhatsApp.",

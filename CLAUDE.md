@@ -13745,6 +13745,28 @@ olha a string que chega ao driver.
 
 ---
 
+## Pausar uma empresa: a equipe dela perde o acesso ao CRM (2026-11-09)
+
+Configurações › Empresas (super-admin): botão **Pausar / Reativar** em cada
+linha, e o campo Status do cadastro virou **Ativa / Pausada (sem acesso)**. É
+o `Companies.status`, que existia desde o atendechat e **nada lia**.
+
+- Régua única em `helpers/empresaPausada.ts`. Pausada = `status === false`.
+  **A Empresa 1 (administradora) nunca é pausada** — o servidor recusa e a tela
+  não oferece; pausá-la trancaria do lado de fora quem reativa as outras.
+- **Onde corta:** login (`AuthUserService`, DEPOIS da senha, para não confirmar
+  e-mail), toda requisição autenticada (`isAuth`, agora async), a renovação do
+  token (`RefreshTokenService`) e a conexão do socket. Resposta 403
+  `ERR_COMPANY_PAUSED`; o frontend (`useAuth`) desloga com o motivo na tela.
+- **Quem está com o painel aberto sai na hora:** `UpdateCompanyService` emite
+  `company-<id>-paused` e desconecta os sockets da empresa.
+- **O que NÃO para, por decisão:** webhooks (mensagens dos clientes continuam
+  sendo gravadas) e a API externa por token (agente de IA, n8n). Se um dia a
+  pausa tiver de calar o agente, o lugar é o `tokenAuth`.
+- A visita somente leitura do super-admin continua entrando na empresa pausada.
+- `isAuth` guarda a situação por 30 s por empresa; pausar pelo painel esquece
+  na hora. Só mudança feita direto no banco leva até 30 s.
+
 ## Excluir empresa estourava: FK sem índice (2026-10-14)
 
 `DELETE /companies/:id` (só super) não concluía para a Thiago - Dtudo1pouco (id

@@ -26,6 +26,12 @@ import { Edit as EditIcon } from "@material-ui/icons";
 import SearchIcon from "@material-ui/icons/Search";
 import BusinessOutlinedIcon from "@material-ui/icons/BusinessOutlined";
 import VisibilityOutlinedIcon from "@material-ui/icons/VisibilityOutlined";
+import PauseCircleOutlineIcon from "@material-ui/icons/PauseCircleOutline";
+import PlayCircleOutlineIcon from "@material-ui/icons/PlayCircleOutline";
+
+// A empresa administradora nunca é pausada (o servidor também recusa).
+const EMPRESA_ADMIN = 1;
+const ehAdmin = (id) => Number(id) === EMPRESA_ADMIN;
 import toastError from "../../errors/toastError";
 import { entrarNaEmpresa } from "../../helpers/visitaEmpresa";
 
@@ -220,9 +226,10 @@ export function CompanyForm(props) {
                     labelId="status-selection-label"
                     name="status"
                     margin="dense"
+                    disabled={ehAdmin(record.id)}
                   >
-                    <MenuItem value={true}>{i18n.t("settings.company.form.yes")}</MenuItem>
-                    <MenuItem value={false}>{i18n.t("settings.company.form.no")}</MenuItem>
+                    <MenuItem value={true}>Ativa</MenuItem>
+                    <MenuItem value={false}>Pausada (sem acesso)</MenuItem>
                   </Field>
                 </FormControl>
               </Grid>
@@ -306,12 +313,16 @@ export function CompanyForm(props) {
 }
 
 export function CompaniesManagerGrid(props) {
-  const { records, onSelect, buscando } = props;
+  const { records, onSelect, buscando, onAlternarPausa } = props;
   const classes = useStyles();
   const { dateToClient } = useDate();
 
   const renderStatus = (row) => {
-    return row.status === false ? "Não" : "Sim";
+    return row.status === false ? (
+      <span style={{ color: "#C62828", fontWeight: 600 }}>Pausada</span>
+    ) : (
+      "Ativa"
+    );
   };
 
   const renderCampaignsStatus = (row) => {
@@ -402,6 +413,26 @@ export function CompaniesManagerGrid(props) {
                     </IconButton>
                   </Tooltip>
                 )}
+                {!ehAdmin(row.id) && onAlternarPausa && (
+                  <Tooltip
+                    title={
+                      row.status === false
+                        ? "Reativar o acesso ao CRM"
+                        : "Pausar: ninguém desta empresa consegue entrar no CRM"
+                    }
+                  >
+                    <IconButton
+                      onClick={() => onAlternarPausa(row)}
+                      aria-label={`${row.status === false ? "Reativar" : "Pausar"} ${row.name || "empresa"}`}
+                    >
+                      {row.status === false ? (
+                        <PlayCircleOutlineIcon style={{ color: "#2E7D32" }} />
+                      ) : (
+                        <PauseCircleOutlineIcon />
+                      )}
+                    </IconButton>
+                  </Tooltip>
+                )}
               </TableCell>
               <TableCell align="center">{row.id}</TableCell>
               <TableCell align="left">{row.name || "-"}</TableCell>
@@ -423,6 +454,7 @@ export default function CompaniesManager() {
   const { list, save, update, remove } = useCompanies();
 
   const [showConfirmDialog, setShowConfirmDialog] = useState(false);
+  const [empresaParaPausa, setEmpresaParaPausa] = useState(null);
   const [loading, setLoading] = useState(false);
   const [records, setRecords] = useState([]);
   const [busca, setBusca] = useState("");
@@ -466,6 +498,27 @@ export default function CompaniesManager() {
       toast.error(
         i18n.t("settings.company.toasts.error")
       );
+    }
+    setLoading(false);
+  };
+
+  /*
+   * Pausar corta o acesso da equipe da empresa ao CRM na hora (login, sessão
+   * aberta e tempo real). Mensagens dos clientes continuam sendo recebidas, e
+   * o agente de IA e as integrações por token seguem funcionando.
+   */
+  const alternarPausa = async () => {
+    const alvo = empresaParaPausa;
+    setEmpresaParaPausa(null);
+    if (!alvo) return;
+    const pausar = alvo.status !== false;
+    setLoading(true);
+    try {
+      await api.put(`/companies/${alvo.id}`, { id: alvo.id, status: !pausar });
+      await loadPlans();
+      toast.success(pausar ? `${alvo.name} pausada.` : `${alvo.name} reativada.`);
+    } catch (e) {
+      toastError(e);
     }
     setLoading(false);
   };
@@ -584,9 +637,24 @@ export default function CompaniesManager() {
             records={filtradas}
             onSelect={handleSelect}
             buscando={busca.trim().length > 0}
+            onAlternarPausa={setEmpresaParaPausa}
           />
         </Grid>
       </Grid>
+      <ConfirmationModal
+        title={
+          empresaParaPausa?.status === false
+            ? `Reativar ${empresaParaPausa?.name || "empresa"}?`
+            : `Pausar ${empresaParaPausa?.name || "empresa"}?`
+        }
+        open={Boolean(empresaParaPausa)}
+        onClose={() => setEmpresaParaPausa(null)}
+        onConfirm={alternarPausa}
+      >
+        {empresaParaPausa?.status === false
+          ? "Os usuários desta empresa voltam a conseguir entrar no CRM."
+          : "Ninguém desta empresa vai conseguir entrar no CRM, e quem estiver com o painel aberto sai na hora. As mensagens dos clientes continuam chegando, e o agente de IA e as integrações continuam funcionando."}
+      </ConfirmationModal>
       <ConfirmationModal
         title={i18n.t("settings.company.confirmModal.title")}
         open={showConfirmDialog}
