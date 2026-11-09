@@ -3,6 +3,7 @@ import crypto from "crypto";
 import axios from "axios";
 
 import AppError from "../../errors/AppError";
+import { cabecalhoUtf8 } from "../../helpers/cabecalhoUtf8";
 import NtfyIntegration from "../../models/NtfyIntegration";
 import { logger } from "../../utils/logger";
 
@@ -237,7 +238,13 @@ export const publicar = async ({
       "Content-Type": "text/plain; charset=utf-8"
     };
 
-    if (title) cabecalhos.Title = title;
+    /*
+     * O nome do contato vai aqui e pode ter emoji ("Fábio📶"): o Node recusa
+     * caractere fora de latin1 no cabeçalho ANTES de enviar, e o botão
+     * "ficava mudo" (09/11/2026). O `cabecalhoUtf8` codifica em RFC 2047,
+     * que o ntfy lê; ASCII puro passa intacto.
+     */
+    if (title) cabecalhos.Title = cabecalhoUtf8(title);
     if (tags?.length) cabecalhos.Tags = tags.join(",");
     if (click) cabecalhos.Click = click;
     if (actions) cabecalhos.Actions = actions;
