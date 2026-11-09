@@ -6087,6 +6087,9 @@ no GestãoClick: Película 3D 325, JBL 510 2…). Migration `20261109180000`:
 - A sincronização traz o `estoque` só desses grupos e grava `Products.tracksStock` (`true` nos grupos, `false` no resto).
 - `SearchProductsForAgentService`: `true` = zerado é "em falta" (sai `quantity`); `false` = desconhecido;
   `null` = regra da empresa, que agora só olha os produtos nulos. Loja sem `stockGroups` não muda nada.
+- `StockIntegrations.stockCodes` (migration `20261109200000`): o mesmo por `codigo_interno` — grupo OU código. Na Rei do
+  Celular 37 dos acessórios estavam sem grupo; a lista é a que a loja mandou (59 códigos). Acessório novo sem grupo
+  só ganha saldo quando o código entra na lista (SQL, sem tela).
 Testes em `SearchProductsForAgentService.spec.ts`, `SincronizarEstoqueService.spec.ts` e `SincronizarComGestaoClickService.spec.ts`.
 
 ### O agente cadastra o cliente e ABRE a O.S. (2026-10-20, Rei do Celular)

@@ -99,6 +99,14 @@ class StockIntegration extends Model<StockIntegration> {
   @Column(DataType.JSONB)
   stockGroups: string[] | null;
 
+  /**
+   * Códigos internos da origem (GestãoClick: `codigo_interno`) cujo saldo é de
+   * verdade — somam-se aos grupos de `stockGroups`. `null` = desligado. Ver a
+   * migration `20261109200000`.
+   */
+  @Column(DataType.JSONB)
+  stockCodes: string[] | null;
+
   @Column
   lastSyncAt: Date;
 

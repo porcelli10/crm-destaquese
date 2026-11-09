@@ -78,6 +78,40 @@ describe("paraProdutoExternoGestaoClick — grupos com saldo real (stockGroups)"
   });
 });
 
+describe("paraProdutoExternoGestaoClick — códigos com saldo real (stockCodes)", () => {
+  const item = (codigo_interno: any, grupo: string | null = null, estoque: any = 2) => ({
+    ...prod("7", "Fone JBL 510"),
+    codigo_interno,
+    nome_grupo: grupo,
+    estoque
+  });
+
+  it("produto SEM grupo entra pelo codigo_interno (sem caixa, sem espaço)", () => {
+    const p = paraProdutoExternoGestaoClick(item(" kd-22c "), null, ["KD-22C"]);
+    expect(p.quantidade).toBe(2);
+    expect(p.controlaEstoque).toBe(true);
+  });
+
+  it("grupo OU código: os dois valem juntos", () => {
+    expect(paraProdutoExternoGestaoClick(item("999", "Acessório"), ["Acessório"], ["2083139064608"]).controlaEstoque).toBe(true);
+    expect(paraProdutoExternoGestaoClick(item("2083139064608"), ["Acessório"], ["2083139064608"]).controlaEstoque).toBe(true);
+  });
+
+  it("código fora da lista: sem saldo e controlaEstoque false", () => {
+    const p = paraProdutoExternoGestaoClick(item("123", "Peças", -6), null, ["KD-22C"]);
+    expect(p.quantidade).toBeNull();
+    expect(p.controlaEstoque).toBe(false);
+  });
+
+  it("codigo_interno vazio nunca casa (nem com lista que tenha vazio)", () => {
+    expect(paraProdutoExternoGestaoClick(item(""), null, ["", "KD-22C"]).controlaEstoque).toBe(false);
+  });
+
+  it("lista de códigos vazia e sem grupos: nada muda", () => {
+    expect(paraProdutoExternoGestaoClick(item("KD-22C"), null, [])).not.toHaveProperty("controlaEstoque");
+  });
+});
+
 describe("SincronizarComGestaoClickService", () => {
   it("pagina até não ter próxima página e entrega tudo ao núcleo com a origem gestaoclick", async () => {
     const l = linha();

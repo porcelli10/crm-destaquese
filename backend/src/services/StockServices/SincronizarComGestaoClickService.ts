@@ -74,7 +74,9 @@ const SincronizarComGestaoClickService = async ({
       paginas += 1;
       const lista: any[] = r?.data || [];
       lista.forEach(bruto =>
-        itens.push(paraProdutoExternoGestaoClick(bruto, integracao.stockGroups))
+        itens.push(
+          paraProdutoExternoGestaoClick(bruto, integracao.stockGroups, integracao.stockCodes)
+        )
       );
 
       const total = Number(r?.meta?.total_registros);
