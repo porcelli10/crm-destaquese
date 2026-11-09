@@ -28,10 +28,6 @@ import BusinessOutlinedIcon from "@material-ui/icons/BusinessOutlined";
 import VisibilityOutlinedIcon from "@material-ui/icons/VisibilityOutlined";
 import PauseCircleOutlineIcon from "@material-ui/icons/PauseCircleOutline";
 import PlayCircleOutlineIcon from "@material-ui/icons/PlayCircleOutline";
-
-// A empresa administradora nunca é pausada (o servidor também recusa).
-const EMPRESA_ADMIN = 1;
-const ehAdmin = (id) => Number(id) === EMPRESA_ADMIN;
 import toastError from "../../errors/toastError";
 import { entrarNaEmpresa } from "../../helpers/visitaEmpresa";
 
@@ -43,6 +39,10 @@ import { head, isArray, has } from "lodash";
 import { useDate } from "../../hooks/useDate";
 import EmptyState from "../EmptyState";
 import { casaComBusca } from "../../helpers/buscaDeEmpresas";
+
+// A empresa administradora nunca é pausada (o servidor também recusa).
+const EMPRESA_ADMIN = 1;
+const ehAdmin = (id) => Number(id) === EMPRESA_ADMIN;
 
 import { i18n } from "../../translate/i18n";
 
