@@ -1,7 +1,6 @@
 import * as Sentry from "@sentry/node";
 import AppError from "../../errors/AppError";
 import Ticket from "../../models/Ticket";
-import Whatsapp from "../../models/Whatsapp";
 import CreateMessageService from "../MessageServices/CreateMessageService";
 import { AutorDaMensagem, camposDoAutor } from "../../helpers/autorDaMensagem";
 import {
@@ -16,6 +15,7 @@ import {
 import { sendOfficialTemplate } from "./whatsappOfficialApi";
 import DispatchOfficialIntegration from "./DispatchOfficialIntegration";
 import { logDeFalhaNoEnvio } from "../../helpers/logDeFalhaNoEnvio";
+import conexaoOficialDoTicket from "../../helpers/conexaoOficialDoTicket";
 
 interface Request {
   ticket: Ticket;
@@ -49,8 +49,9 @@ const SendTemplateMessageOfficial = async ({
   midiaDoHistorico
 }: Request): Promise<string> => {
   // Busca a conexão completa (o ticket.whatsapp do ShowTicketService não traz
-  // o token por segurança).
-  const whatsapp = await Whatsapp.findByPk(ticket.whatsappId);
+  // o token por segurança). Ticket sem conexão (histórico importado) sai pela
+  // conexão oficial da empresa — ver `helpers/conexaoOficialDoTicket`.
+  const whatsapp = await conexaoOficialDoTicket(ticket);
 
   if (!whatsapp) {
     throw new AppError("ERR_SENDING_WAPP_MSG");
