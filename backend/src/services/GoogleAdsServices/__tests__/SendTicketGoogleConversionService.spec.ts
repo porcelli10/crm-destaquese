@@ -26,6 +26,10 @@ jest.mock("../googleAdsApi", () => ({
   enviarConversao: jest.fn(async () => ({ ok: true })),
   explicarFalhaHttp: jest.fn(() => "falha http")
 }));
+jest.mock("../acessoGoogleAds", () => ({
+  __esModule: true,
+  acessoDaEmpresa: jest.fn()
+}));
 
 import SendTicketGoogleConversionService from "../SendTicketGoogleConversionService";
 
@@ -38,6 +42,7 @@ import {
   googleAdsConfigurado,
   enviarConversao
 } from "../googleAdsApi";
+import { acessoDaEmpresa } from "../acessoGoogleAds";
 
 const mock = (fn: any) => fn as jest.Mock;
 
@@ -71,13 +76,18 @@ beforeEach(() => {
   // Uma linha reservada = ganhamos a corrida.
   mock(TicketOrigin.update).mockResolvedValue([1]);
   mock(GoogleAdsCredential.findOne).mockResolvedValue(credencial());
-  mock(enviarConversao).mockResolvedValue({ ok: true });
+  mock(enviarConversao).mockResolvedValue({ ok: true, requestId: "req-1" });
+  mock(acessoDaEmpresa).mockResolvedValue({
+    refreshToken: "rt",
+    loginCustomerId: null,
+    daAgencia: false
+  });
 });
 
 describe("quando NÃO envia", () => {
   const casos: Array<[string, () => void]> = [
     [
-      "servidor sem developer token",
+      "servidor sem o client OAuth do Google Ads",
       () => mock(googleAdsConfigurado).mockReturnValue(false)
     ],
     [
@@ -97,8 +107,12 @@ describe("quando NÃO envia", () => {
       () => mock(TicketOrigin.findOne).mockResolvedValue(origem({ clickId: null }))
     ],
     [
-      "empresa sem Google Ads conectado",
+      "empresa sem conta de anúncios escolhida",
       () => mock(GoogleAdsCredential.findOne).mockResolvedValue(null)
+    ],
+    [
+      "nenhum login: nem a empresa nem a agência conectaram",
+      () => mock(acessoDaEmpresa).mockResolvedValue(null)
     ],
     [
       "conectado mas sem ação de conversão escolhida",
@@ -226,5 +240,32 @@ describe("quando a recusa chega", () => {
     await expect(
       SendTicketGoogleConversionService({ ticketId: TICKET, companyId: EMPRESA })
     ).resolves.toEqual(expect.objectContaining({ enviado: false }));
+  });
+});
+
+describe("login da agência e o número do envio (Data Manager, 09/11/2026)", () => {
+  it("com o login da agência, a conta do cliente é acessada pelo MCC", async () => {
+    mock(acessoDaEmpresa).mockResolvedValue({
+      refreshToken: "rt-agencia",
+      loginCustomerId: "7665947037",
+      daAgencia: true
+    });
+
+    await SendTicketGoogleConversionService({ ticketId: TICKET, companyId: EMPRESA });
+
+    const [args] = mock(enviarConversao).mock.calls[0];
+    expect(args.loginCustomerId).toBe("7665947037");
+    expect(args.customerId).toBe("1234567890");
+  });
+
+  it("guarda o requestId: o resultado do Google só sai depois", async () => {
+    const cred = credencial();
+    mock(GoogleAdsCredential.findOne).mockResolvedValue(cred);
+
+    await SendTicketGoogleConversionService({ ticketId: TICKET, companyId: EMPRESA });
+
+    expect(cred.update).toHaveBeenCalledWith(
+      expect.objectContaining({ lastRequestId: "req-1", lastRequestStatus: "PROCESSING", lastError: null })
+    );
   });
 });

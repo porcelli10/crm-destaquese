@@ -32,7 +32,24 @@ googleAdsRoutes.get(
   GoogleAdsController.acoes
 );
 
+googleAdsRoutes.post(
+  "/google-ads/conversion-actions",
+  isAuth,
+  GoogleAdsController.criarAcao
+);
+
 googleAdsRoutes.put("/google-ads/config", isAuth, GoogleAdsController.escolher);
+
+// Vínculo da conta com o MCC da agência: status e convite.
+googleAdsRoutes.get("/google-ads/link", isAuth, GoogleAdsController.vinculo);
+googleAdsRoutes.post("/google-ads/link", isAuth, GoogleAdsController.convite);
+
+// O Google aceitou o último envio? (a Data Manager processa depois)
+googleAdsRoutes.post(
+  "/google-ads/last-upload/check",
+  isAuth,
+  GoogleAdsController.conferirEnvio
+);
 
 googleAdsRoutes.delete(
   "/google-ads",

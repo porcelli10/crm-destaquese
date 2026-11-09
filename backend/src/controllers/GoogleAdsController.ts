@@ -4,7 +4,11 @@ import AppError from "../errors/AppError";
 import { logger } from "../utils/logger";
 import {
   ConectarService,
+  ConferirEnvioService,
+  ConviteService,
+  CriarAcaoService,
   DesconectarService,
+  VinculoService,
   EscolherService,
   ListarAcoesService,
   ListarContasService,
@@ -119,4 +123,38 @@ export const desconectar = async (
   exigirAdmin(req);
   await DesconectarService(req.user.companyId);
   return res.status(200).json({ ok: true });
+};
+
+export const vinculo = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  exigirAdmin(req);
+  return res.status(200).json(await VinculoService(req.user.companyId));
+};
+
+export const convite = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  exigirAdmin(req);
+  return res.status(200).json(await ConviteService(req.user.companyId));
+};
+
+export const criarAcao = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  exigirAdmin(req);
+  await CriarAcaoService(req.user.companyId);
+  return res.status(200).json(await StatusService(req.user.companyId));
+};
+
+export const conferirEnvio = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  exigirAdmin(req);
+  await ConferirEnvioService(req.user.companyId);
+  return res.status(200).json(await StatusService(req.user.companyId));
 };

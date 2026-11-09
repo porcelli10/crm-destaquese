@@ -68,6 +68,14 @@ class GoogleAdsCredential extends Model<GoogleAdsCredential> {
   @Column(DataType.TEXT)
   lastError: string;
 
+  /** Número do último envio na Data Manager API (assíncrona). */
+  @Column
+  lastRequestId: string;
+
+  /** O que a última conferência desse envio disse (status + motivo). */
+  @Column(DataType.TEXT)
+  lastRequestStatus: string;
+
   @CreatedAt
   createdAt: Date;
 

@@ -11,6 +11,7 @@ import {
   enviarConversao,
   explicarFalhaHttp
 } from "./googleAdsApi";
+import { acessoDaEmpresa } from "./acessoGoogleAds";
 
 /**
  * Devolve a venda ao Google Ads quando o card está na coluna de fechamento
@@ -25,12 +26,13 @@ import {
  * Pode ser chamado de qualquer caminho que mexa na coluna ou no valor: ele
  * revalida TUDO no banco e por isso é idempotente. Nunca lança.
  *
- * ## O que NÃO foi verificado
+ * ## Data Manager API e login da agência (2026-11-09)
  *
- * Este caminho nunca falou com a API real: exige developer token com acesso
- * Basic aprovado pelo Google, que não existe ainda. Sem ele, o serviço desiste
- * na primeira pergunta e diz o motivo. Quando o token existir, a primeira
- * venda fechada é o teste — e o `lastError` da credencial é onde procurar.
+ * O envio é pela Data Manager API (ver `googleAdsApi`), assíncrono: aqui só se
+ * sabe que o Google RECEBEU; o `lastRequestId` fica na credencial para a tela
+ * conferir se o clique foi aceito. O login é o da empresa, se ela conectou
+ * uma Conta Google própria, ou o da AGÊNCIA (pelo MCC) — ver
+ * `acessoDaEmpresa`. A primeira venda real é o teste de ponta a ponta.
  */
 
 interface Request {
@@ -119,13 +121,15 @@ const SendTicketGoogleConversionService = async ({
       where: { companyId, active: true }
     });
 
-    if (!credencial?.refreshToken) {
-      return desistir("Google Ads não conectado nesta empresa");
-    }
-    if (!credencial.customerId || !credencial.conversionActionId) {
+    if (!credencial?.customerId || !credencial.conversionActionId) {
       return desistir(
         "falta escolher a conta de anúncios e a ação de conversão"
       );
+    }
+
+    const acesso = await acessoDaEmpresa(companyId, credencial);
+    if (!acesso) {
+      return desistir("Google Ads não conectado (nem nesta empresa nem na agência)");
     }
 
     // Reserva ANTES de enviar: dois caminhos podem disparar ao mesmo tempo
@@ -140,12 +144,12 @@ const SendTicketGoogleConversionService = async ({
     }
 
     try {
-      const accessToken = await obterAccessToken(credencial.refreshToken);
+      const accessToken = await obterAccessToken(acesso.refreshToken);
 
-      const { ok, erro } = await enviarConversao({
+      const { ok, erro, requestId } = await enviarConversao({
         accessToken,
         customerId: credencial.customerId,
-        loginCustomerId: credencial.loginCustomerId,
+        loginCustomerId: acesso.loginCustomerId,
         conversionActionId: credencial.conversionActionId,
         gclid: origem.clickId,
         valor,
@@ -159,10 +163,15 @@ const SendTicketGoogleConversionService = async ({
 
       if (!ok) throw new Error(erro || "recusa sem motivo");
 
-      await credencial.update({ lastEventAt: new Date(), lastError: null });
+      await credencial.update({
+        lastEventAt: new Date(),
+        lastError: null,
+        lastRequestId: requestId || null,
+        lastRequestStatus: "PROCESSING"
+      } as any);
 
       logger.info(
-        `[google-ads] conversão de ${valor} enviada (ticket ${ticket.id}, ação ${credencial.conversionActionId})`
+        `[google-ads] conversão de ${valor} enviada (ticket ${ticket.id}, ação ${credencial.conversionActionId}, envio ${requestId}${acesso.daAgencia ? ", login da agência" : ""})`
       );
 
       return { enviado: true, valor };

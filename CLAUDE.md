@@ -8015,6 +8015,28 @@ isso, continua valendo só a frase.
 dois pontos (arrastar o card e lançar o valor). Mesma trava: `conversionSentAt`
 gravado ANTES do envio e **revertido na falha**.
 
+> **2026-11-09 — refeito. Vale isto, e não o resto desta seção onde houver conflito:**
+> - **Developer token não existe mais** (Google aposentou em 09/2026): o nível é do PROJETO Cloud. O nosso
+>   ("Atendimento WhatsApp") está em **Exploração**: lê tudo e cria ação de conversão, mas **recusa o convite de
+>   vínculo** ao MCC ("not allowed for use with explorer access") — isso pede o nível Básico.
+> - **O envio é pela Data Manager API** (`POST datamanager.googleapis.com/v1/events:ingest`, escopo `datamanager`):
+>   o `uploadClickConversions` responde `CUSTOMER_NOT_ALLOWLISTED_FOR_THIS_FEATURE` para integração nova (medido na
+>   ITV Manaus). É **assíncrono**: guarda-se `GoogleAdsCredentials.lastRequestId`; a tela "Conferir último envio"
+>   chama `requestStatus:retrieve` e grava `lastRequestStatus`. Data em RFC 3339 (o "Z" vale agora).
+> - **Login da agência** (`acessoGoogleAds.ts`): a empresa `GOOGLE_ADS_AGENCIA_EMPRESA_ID` (padrão 1) conecta UMA
+>   Conta Google com acesso Padrão/Admin ao MCC; as outras empresas só informam o id da conta (sem lista — seria a
+>   de todos os clientes) e o CRM fala pelo MCC (`GOOGLE_ADS_MCC_ID`). Login próprio da empresa tem prioridade.
+> - Tela: id da conta + nome dela + status do vínculo; **Enviar convite** (tenta a API; no Exploração devolve o
+>   passo a passo para o cliente pedir o vínculo pelo Google Ads dele); **Criar ação "Venda no CRM"**
+>   (`UPLOAD_CLICKS`, categoria Compra); **Conferir último envio**.
+> - Corrigido: a renovação do token usava `GOOGLE_CLIENT_ID` (o da Agenda) enquanto a conexão usava
+>   `GOOGLE_ADS_CLIENT_ID`. API de leitura v18 (morta) → v25.
+> - Variáveis: `GOOGLE_ADS_CLIENT_ID`, `GOOGLE_ADS_CLIENT_SECRET`, `GOOGLE_ADS_REDIRECT_URI`, `GOOGLE_ADS_MCC_ID`
+>   (+ opcionais `GOOGLE_ADS_AGENCIA_EMPRESA_ID`, `GOOGLE_ADS_PROJECT_ID`, `GOOGLE_ADS_EVENT_SOURCE`). No Cloud:
+>   ativar a **Data Manager API** e pôr `adwords` + `datamanager` na tela de consentimento, PUBLICADA (em "Teste" o
+>   refresh token morre em 7 dias).
+> - Em 09/11 já gravam clique pela landing: IBTECH 111, RC Tech 109, LordFix 103, CB CONECT 70.
+
 > **Nada disto falou com a API real.** Exige um developer token com acesso
 > **Basic** aprovado pelo Google, que não existe ainda. Sem ele o serviço
 > desiste na primeira pergunta e diz o motivo. "Compila e tem teste" não é

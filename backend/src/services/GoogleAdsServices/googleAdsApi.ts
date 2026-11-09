@@ -2,16 +2,28 @@ import axios from "axios";
 import { logger } from "../../utils/logger";
 
 /**
- * O que fala com a API do Google Ads. Só transporte — as regras de quando
- * enviar ficam no `SendTicketGoogleConversionService`.
+ * O que fala com o Google. Só transporte — as regras de quando enviar ficam no
+ * `SendTicketGoogleConversionService`.
  *
- * ## O que falta na Meta para isto funcionar de verdade
+ * ## Duas APIs, e por quê (2026-11-09)
  *
- * NADA aqui foi exercitado contra a API real: exige um **developer token com
- * acesso Basic**, que passa por aprovação do Google, e ele não existe ainda.
- * O código está escrito, tipado e testado contra o formato documentado — mas
- * "compila e tem teste" não é "funciona". A primeira conexão real vai
- * encontrar coisa para ajustar, e o lugar de procurar é aqui.
+ * - **Google Ads API** (`googleads.googleapis.com`): ler a conta, as ações de
+ *   conversão e o vínculo com o MCC; criar a ação "Venda no CRM"; convidar a
+ *   conta para o MCC.
+ * - **Data Manager API** (`datamanager.googleapis.com`): ENVIAR a venda. O
+ *   `uploadClickConversions` da Google Ads API, que era o caminho daqui,
+ *   responde `CUSTOMER_NOT_ALLOWLISTED_FOR_THIS_FEATURE` para integração nova
+ *   ("New integrations ... should use the Data Manager API") — medido em
+ *   09/11/2026 na conta da ITV Manaus.
+ *
+ * ## Sem developer token
+ *
+ * O Google aposentou o developer token em 09/2026: o nível de acesso é do
+ * PROJETO Cloud. O nosso ("Atendimento WhatsApp") está em **Exploração**
+ * (2.880 operações/dia em conta real): lê tudo e cria ação de conversão, mas
+ * NÃO manda convite de vínculo ("not allowed for use with explorer access") —
+ * isso pede o nível Básico. O cabeçalho `developer-token` só vai se a
+ * variável existir.
  */
 
 const OAUTH_TOKEN_URL = "https://oauth2.googleapis.com/token";
@@ -19,18 +31,33 @@ const OAUTH_TOKEN_URL = "https://oauth2.googleapis.com/token";
 /**
  * A versão da API vai numa variável porque o Google **aposenta versões a cada
  * ~3 meses** e uma chamada para versão morta responde 404 — que lê como
- * "endpoint errado" e manda quem for investigar para o lugar errado.
+ * "endpoint errado" e manda quem for investigar para o lugar errado. A v18
+ * (padrão até 09/11/2026) já tinha morrido.
  */
-const VERSAO = process.env.GOOGLE_ADS_API_VERSION || "v18";
+const VERSAO = process.env.GOOGLE_ADS_API_VERSION || "v25";
 
 const BASE = `https://googleads.googleapis.com/${VERSAO}`;
 
+const DATA_MANAGER = "https://datamanager.googleapis.com/v1";
+
+/*
+ * O client OAuth do Google Ads é SEPARADO do da Agenda (ver o
+ * `GoogleAdsConnectService`). A troca do refresh token tem de usar o MESMO
+ * client que o emitiu: até 09/11/2026 a conexão usava `GOOGLE_ADS_CLIENT_ID`
+ * e a renovação usava `GOOGLE_CLIENT_ID` (o da Agenda) — com os dois clients
+ * separados, toda renovação falharia com `unauthorized_client`.
+ */
+export const clienteOAuthId = (): string | undefined =>
+  process.env.GOOGLE_ADS_CLIENT_ID || process.env.GOOGLE_CLIENT_ID;
+export const clienteOAuthSegredo = (): string | undefined =>
+  process.env.GOOGLE_ADS_CLIENT_SECRET || process.env.GOOGLE_CLIENT_SECRET;
+
+/** O MCC da agência (só dígitos), por onde as contas dos clientes são acessadas. */
+export const mccDaAgencia = (): string =>
+  soDigitos(process.env.GOOGLE_ADS_MCC_ID);
+
 export const googleAdsConfigurado = (): boolean =>
-  Boolean(
-    process.env.GOOGLE_ADS_DEVELOPER_TOKEN &&
-      process.env.GOOGLE_CLIENT_ID &&
-      process.env.GOOGLE_CLIENT_SECRET
-  );
+  Boolean(clienteOAuthId() && clienteOAuthSegredo());
 
 /**
  * Troca o refresh token por um token de acesso.
@@ -45,8 +72,8 @@ export const obterAccessToken = async (
   const { data } = await axios.post(
     OAUTH_TOKEN_URL,
     new URLSearchParams({
-      client_id: String(process.env.GOOGLE_CLIENT_ID),
-      client_secret: String(process.env.GOOGLE_CLIENT_SECRET),
+      client_id: String(clienteOAuthId()),
+      client_secret: String(clienteOAuthSegredo()),
       refresh_token: refreshToken,
       grant_type: "refresh_token"
     }).toString(),
@@ -60,9 +87,11 @@ export const obterAccessToken = async (
 const cabecalhos = (accessToken: string, loginCustomerId?: string | null) => {
   const h: any = {
     Authorization: `Bearer ${accessToken}`,
-    "developer-token": String(process.env.GOOGLE_ADS_DEVELOPER_TOKEN),
     "Content-Type": "application/json"
   };
+  if (process.env.GOOGLE_ADS_DEVELOPER_TOKEN) {
+    h["developer-token"] = process.env.GOOGLE_ADS_DEVELOPER_TOKEN;
+  }
 
   // Conta dentro de uma gerenciadora (MCC) responde PERMISSION_DENIED sem
   // este cabeçalho, mesmo com o token certo — e a mensagem de erro não diz
@@ -138,26 +167,6 @@ export const listarAcoesDeConversao = async (
   }));
 };
 
-/**
- * O formato de data que o Google Ads exige, e ele NÃO é ISO 8601.
- *
- * A API quer `yyyy-MM-dd HH:mm:ss+HH:mm` — espaço no lugar do "T" e o fuso
- * sempre explícito, nunca "Z". Mandar `toISOString()`, que é o reflexo
- * natural, responde um erro de validação genérico que não diz qual campo
- * está errado.
- */
-export const dataParaGoogleAds = (quando: Date): string => {
-  const d = new Date(quando);
-  const p = (n: number) => String(n).padStart(2, "0");
-
-  // Enviamos sempre em UTC com o deslocamento escrito como "+00:00" — assim a
-  // conta não depende do fuso do servidor, que muda de máquina para máquina.
-  return (
-    `${d.getUTCFullYear()}-${p(d.getUTCMonth() + 1)}-${p(d.getUTCDate())} ` +
-    `${p(d.getUTCHours())}:${p(d.getUTCMinutes())}:${p(d.getUTCSeconds())}+00:00`
-  );
-};
-
 export interface EnvioDeConversao {
   accessToken: string;
   customerId: string;
@@ -169,65 +178,249 @@ export interface EnvioDeConversao {
   quando: Date;
   /** Id do pedido, para o Google deduplicar do lado dele também. */
   orderId: string;
+  /** Valida e não grava (`validateOnly` da Data Manager). */
+  soValidar?: boolean;
 }
 
-/**
- * Envia a conversão.
- *
- * `partialFailure: true` é obrigatório aqui: sem ele, um único `gclid` que o
- * Google não reconhece derruba a requisição inteira com erro genérico. Com
- * ele, a resposta traz `partialFailureError` dizendo qual falhou e por quê —
- * e é isso que a tela precisa mostrar.
- */
-export const enviarConversao = async ({
-  accessToken,
-  customerId,
-  loginCustomerId,
-  conversionActionId,
-  gclid,
-  valor,
-  moeda,
-  quando,
-  orderId
-}: EnvioDeConversao): Promise<{ ok: boolean; erro?: string }> => {
-  const cid = soDigitos(customerId);
+const contaGoogleAds = (id: string) => ({
+  accountType: "GOOGLE_ADS",
+  accountId: soDigitos(id)
+});
 
-  const corpo = {
-    conversions: [
-      {
-        gclid,
-        conversionAction: `customers/${cid}/conversionActions/${conversionActionId}`,
-        conversionDateTime: dataParaGoogleAds(quando),
-        conversionValue: Number(valor),
-        currencyCode: moeda || "BRL",
-        // O Google deduplica por (ação de conversão, orderId). É uma SEGUNDA
-        // rede de proteção — a nossa continua sendo o `conversionSentAt`,
-        // porque não dá para depender de comportamento de terceiro para não
-        // contar a mesma venda duas vezes.
-        orderId
-      }
-    ],
-    partialFailure: true
-  };
+/**
+ * Monta o corpo do `events:ingest` (Data Manager API). Separado para o teste
+ * conferir o formato sem rede.
+ */
+export const corpoDoEnvio = (e: Omit<EnvioDeConversao, "accessToken">) => ({
+  destinations: [
+    {
+      operatingAccount: contaGoogleAds(e.customerId),
+      // A conta do cliente é acessada PELO MCC: sem o `loginAccount`, o Google
+      // responde PERMISSION_DENIED mesmo com o token certo.
+      ...(soDigitos(e.loginCustomerId)
+        ? { loginAccount: contaGoogleAds(String(e.loginCustomerId)) }
+        : {}),
+      // Na Data Manager a ação de conversão é o "destino do produto".
+      productDestinationId: String(e.conversionActionId)
+    }
+  ],
+  events: [
+    {
+      adIdentifiers: { gclid: e.gclid },
+      // RFC 3339; aqui o "Z" do ISO vale (era a API antiga que exigia
+      // `yyyy-MM-dd HH:mm:ss+HH:mm`).
+      eventTimestamp: new Date(e.quando).toISOString(),
+      conversionValue: Number(e.valor),
+      currency: e.moeda || "BRL",
+      // O Google deduplica por transação. É uma SEGUNDA rede de proteção — a
+      // nossa continua sendo o `conversionSentAt`.
+      transactionId: e.orderId,
+      eventSource: process.env.GOOGLE_ADS_EVENT_SOURCE || "WEB"
+    }
+  ],
+  ...(e.soValidar ? { validateOnly: true } : {})
+});
+
+/**
+ * Envia a conversão pela Data Manager API.
+ *
+ * A resposta é só o `requestId`: o processamento é ASSÍNCRONO, e a recusa de
+ * um gclid (expirado, de outra conta) só aparece no `requestStatus:retrieve`,
+ * ~30 min depois. Por isso o `requestId` é guardado na credencial e a tela tem
+ * "conferir o último envio" — sem isso, "enviado" seria só "o Google recebeu".
+ */
+export const enviarConversao = async (
+  envio: EnvioDeConversao
+): Promise<{ ok: boolean; erro?: string; requestId?: string }> => {
+  const { accessToken, ...resto } = envio;
 
   const { data } = await axios.post(
-    `${BASE}/customers/${cid}:uploadClickConversions`,
-    corpo,
-    { headers: cabecalhos(accessToken, loginCustomerId) }
+    `${DATA_MANAGER}/events:ingest`,
+    corpoDoEnvio(resto),
+    { headers: cabecalhosDataManager(accessToken) }
   );
 
-  // HTTP 200 NÃO quer dizer aceito: com `partialFailure`, a recusa vem no
-  // corpo. Tratar 200 como sucesso marcaria como enviada uma conversão que o
-  // Google descartou — o mesmo erro que a Comtele já ensinou no SMS.
-  if (data?.partialFailureError) {
-    return { ok: false, erro: explicarErroDoGoogle(data.partialFailureError) };
+  if (!envio.soValidar && !data?.requestId) {
+    return { ok: false, erro: "o Google aceitou a chamada e não devolveu o número do envio" };
   }
 
-  if (!data?.results?.length) {
-    return { ok: false, erro: "o Google aceitou a chamada e não confirmou nenhuma conversão" };
-  }
+  return { ok: true, requestId: data?.requestId };
+};
 
-  return { ok: true };
+const cabecalhosDataManager = (accessToken: string) => {
+  const h: any = {
+    Authorization: `Bearer ${accessToken}`,
+    "Content-Type": "application/json"
+  };
+  // Os exemplos do Google mandam o projeto que paga a cota. Opcional: com
+  // client OAuth o projeto já vem dele.
+  if (process.env.GOOGLE_ADS_PROJECT_ID) {
+    h["x-goog-user-project"] = process.env.GOOGLE_ADS_PROJECT_ID;
+  }
+  return h;
+};
+
+export type SituacaoDoEnvio = {
+  status: string;
+  /** Motivos de recusa por linha, já em português quando reconhecidos. */
+  erros: string[];
+};
+
+const MOTIVO_DO_PROCESSAMENTO: Record<string, string> = {
+  PROCESSING_ERROR_REASON_EXPIRED_CLICK:
+    "o clique passou da janela do Google (90 dias ou a janela da ação de conversão)",
+  PROCESSING_ERROR_REASON_CONVERSION_PRECEDES_CLICK:
+    "a data da venda é anterior à do clique",
+  PROCESSING_ERROR_REASON_INVALID_GCLID:
+    "o Google não reconheceu este clique (gclid) — pode ser de outra conta de anúncios",
+  PROCESSING_ERROR_REASON_DUPLICATE_GCLID:
+    "este clique já tinha uma conversão registrada"
+};
+
+/** Lê o resultado assíncrono de um envio (`requestStatus:retrieve`). */
+export const consultarEnvio = async (
+  accessToken: string,
+  requestId: string
+): Promise<SituacaoDoEnvio> => {
+  const { data } = await axios.get(`${DATA_MANAGER}/requestStatus:retrieve`, {
+    params: { requestId },
+    headers: cabecalhosDataManager(accessToken)
+  });
+
+  const destinos: any[] = data?.requestStatusPerDestination || [];
+  const status = destinos[0]?.requestStatus || "REQUEST_STATUS_UNKNOWN";
+  const erros = destinos.flatMap((d: any) =>
+    (d?.errorInfo?.errorCounts || []).map(
+      (c: any) => MOTIVO_DO_PROCESSAMENTO[c?.reason] || String(c?.reason || "")
+    )
+  );
+
+  return { status, erros: erros.filter(Boolean) };
+};
+
+export type StatusDoVinculo =
+  | "ACTIVE"
+  | "PENDING"
+  | "REFUSED"
+  | "CANCELED"
+  | "INACTIVE"
+  | null;
+
+/**
+ * Situação do vínculo entre o MCC da agência e a conta do cliente. `null` =
+ * nunca houve convite. Leitura — o nível Exploração permite.
+ */
+export const statusDoVinculo = async (
+  accessToken: string,
+  mcc: string,
+  customerId: string
+): Promise<StatusDoVinculo> => {
+  const cid = soDigitos(customerId);
+  const query = `
+    SELECT customer_client_link.client_customer,
+           customer_client_link.status
+      FROM customer_client_link
+     WHERE customer_client_link.client_customer = 'customers/${cid}'
+  `;
+  const { data } = await axios.post(
+    `${BASE}/customers/${soDigitos(mcc)}/googleAds:search`,
+    { query },
+    { headers: cabecalhos(accessToken, mcc) }
+  );
+  const estados: string[] = (data?.results || []).map(
+    (r: any) => r.customerClientLink?.status
+  );
+  // Pode haver histórico (um convite cancelado e outro ativo): o ativo vence,
+  // depois o pendente.
+  for (const s of ["ACTIVE", "PENDING", "REFUSED", "CANCELED", "INACTIVE"]) {
+    if (estados.includes(s)) return s as StatusDoVinculo;
+  }
+  return null;
+};
+
+/** Nome da conta do cliente, para a tela mostrar QUAL conta foi escolhida. */
+export const nomeDaConta = async (
+  accessToken: string,
+  mcc: string | null,
+  customerId: string
+): Promise<string | null> => {
+  const { data } = await axios.post(
+    `${BASE}/customers/${soDigitos(customerId)}/googleAds:search`,
+    { query: "SELECT customer.descriptive_name FROM customer LIMIT 1" },
+    { headers: cabecalhos(accessToken, mcc) }
+  );
+  return data?.results?.[0]?.customer?.descriptiveName || null;
+};
+
+/** A API recusou o método por causa do nível de acesso do projeto. */
+export const recusadoPeloNivelDeAcesso = (err: any): boolean => {
+  const bruto = JSON.stringify(err?.response?.data || err?.message || "");
+  return /explorer access|DEVELOPER_TOKEN_NOT_APPROVED|basic or standard access/i.test(bruto);
+};
+
+/**
+ * Convida a conta do cliente para o MCC. Exige nível Básico do projeto — no
+ * Exploração o Google recusa, e quem chama mostra o passo a passo para o
+ * cliente pedir o vínculo pelo lado dele (`recusadoPeloNivelDeAcesso`).
+ */
+export const convidarParaOMcc = async (
+  accessToken: string,
+  mcc: string,
+  customerId: string
+): Promise<void> => {
+  await axios.post(
+    `${BASE}/customers/${soDigitos(mcc)}/customerClientLinks:mutate`,
+    {
+      operation: {
+        create: {
+          clientCustomer: `customers/${soDigitos(customerId)}`,
+          status: "PENDING"
+        }
+      }
+    },
+    { headers: cabecalhos(accessToken, mcc) }
+  );
+};
+
+export const NOME_DA_ACAO = "Venda no CRM";
+
+/**
+ * Cria a ação "Venda no CRM" (Importar de cliques) na conta do cliente e
+ * devolve o id. Se ela conta como conversão principal ou secundária no lance
+ * é decisão de quem cuida da campanha — ajusta-se no painel do Google Ads.
+ */
+export const criarAcaoDeConversao = async (
+  accessToken: string,
+  customerId: string,
+  loginCustomerId: string | null,
+  moeda = "BRL"
+): Promise<{ id: string; name: string }> => {
+  const cid = soDigitos(customerId);
+  const { data } = await axios.post(
+    `${BASE}/customers/${cid}/conversionActions:mutate`,
+    {
+      operations: [
+        {
+          create: {
+            name: NOME_DA_ACAO,
+            type: "UPLOAD_CLICKS",
+            category: "PURCHASE",
+            status: "ENABLED",
+            valueSettings: {
+              defaultValue: 0,
+              alwaysUseDefaultValue: false,
+              defaultCurrencyCode: moeda
+            }
+          }
+        }
+      ]
+    },
+    { headers: cabecalhos(accessToken, loginCustomerId) }
+  );
+  const recurso: string = data?.results?.[0]?.resourceName || "";
+  const id = recurso.split("/").pop() || "";
+  if (!id) throw new Error("o Google não devolveu a ação criada");
+  return { id, name: NOME_DA_ACAO };
 };
 
 /**
@@ -254,8 +447,14 @@ export const explicarErroDoGoogle = (erro: any): string => {
   if (bruto.includes("CUSTOMER_NOT_ENABLED")) {
     return "a conta de anúncios não está ativa no Google Ads.";
   }
-  if (bruto.includes("DEVELOPER_TOKEN_NOT_APPROVED")) {
-    return "o developer token ainda não tem acesso Basic aprovado pelo Google — nenhuma conversão sai até isso sair.";
+  if (/explorer access|DEVELOPER_TOKEN_NOT_APPROVED/i.test(bruto)) {
+    return "o nível de acesso do projeto no Google (Exploração) não permite esta operação — ela pede o nível Básico.";
+  }
+  if (bruto.includes("CUSTOMER_NOT_ALLOWLISTED")) {
+    return "o Google não aceita mais este jeito de enviar conversão para integração nova (precisa ser pela Data Manager API).";
+  }
+  if (bruto.includes("DUPLICATE_CONVERSION_ACTION_NAME") || bruto.includes("DUPLICATE_NAME")) {
+    return 'já existe uma ação de conversão chamada "Venda no CRM" nesta conta — escolha ela na lista.';
   }
   if (bruto.includes("PERMISSION_DENIED")) {
     return "sem permissão nesta conta. Se ela está dentro de uma gerenciadora (MCC), informe o id da gerenciadora.";
