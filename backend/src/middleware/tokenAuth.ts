@@ -4,6 +4,10 @@ import AppError from "../errors/AppError";
 import Whatsapp from "../models/Whatsapp";
 import { ehTokenDeApi } from "../helpers/tokenDeApi";
 import { resolverConexaoDoToken } from "../services/ApiTokenServices/ApiTokenService";
+import {
+  empresaEstaPausada,
+  ERRO_EMPRESA_PAUSADA
+} from "../helpers/empresaPausada";
 
 /**
  * Autentica a API externa e entrega `req.params = { whatsappId }`.
@@ -24,6 +28,7 @@ import { resolverConexaoDoToken } from "../services/ApiTokenServices/ApiTokenSer
  * ou do corpo, nunca da URL.
  */
 const tokenAuth = async (req: Request, res: Response, next: NextFunction): Promise<void> => {
+  let companyId: number | null = null;
   try {
     const token = (req.headers.authorization || "").replace("Bearer ", "").trim();
     // Guard: token vazio casaria com qualquer conexão cujo token é "" no banco.
@@ -37,22 +42,31 @@ const tokenAuth = async (req: Request, res: Response, next: NextFunction): Promi
         throw new Error();
       }
       req.params = { whatsappId: resolvido.whatsappId.toString() };
-      return next();
-    }
-
-    const whatsapp = await Whatsapp.findOne({ where: { token } });
-    if (whatsapp) {
-      req.params = {
-        whatsappId: whatsapp.id.toString()
-      }
+      companyId = resolvido.companyId;
     } else {
-      throw new Error();
+
+      const whatsapp = await Whatsapp.findOne({ where: { token } });
+      if (whatsapp) {
+        req.params = {
+          whatsappId: whatsapp.id.toString()
+        };
+        companyId = whatsapp.companyId;
+      } else {
+        throw new Error();
+      }
     }
   } catch (err) {
     throw new AppError(
       "Acesso não permitido",
       401
     );
+  }
+
+  // Fora do `try`: o catch acima transformaria isto num 401 "Acesso não
+  // permitido", e o agente leria como token errado. Empresa pausada não usa a
+  // API externa — é o que cala o agente de IA e as integrações dela.
+  if (await empresaEstaPausada(companyId)) {
+    throw new AppError(ERRO_EMPRESA_PAUSADA, 403);
   }
 
   return next();

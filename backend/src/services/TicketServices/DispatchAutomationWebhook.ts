@@ -1,4 +1,5 @@
 import axios from "axios";
+import { empresaEstaPausada } from "../../helpers/empresaPausada";
 import postComNovaTentativa from "../../helpers/postComNovaTentativa";
 import * as Sentry from "@sentry/node";
 import { logger } from "../../utils/logger";
@@ -83,6 +84,11 @@ const DispatchAutomationWebhook = async (
   whatsappId?: number | null
 ): Promise<Resultado> => {
   try {
+    // Empresa pausada: nenhum evento (pausar, retomar, mensagem) vai ao agente.
+    if (await empresaEstaPausada(companyId)) {
+      return { despachado: false, bloqueadoPelaColuna: false };
+    }
+
     /*
      * Só os eventos de retomada pagam esta consulta, e só quando o payload diz
      * de qual atendimento se trata. O `message.received` é o evento mais

@@ -13760,9 +13760,14 @@ o `Companies.status`, que existia desde o atendechat e **nada lia**.
   `ERR_COMPANY_PAUSED`; o frontend (`useAuth`) desloga com o motivo na tela.
 - **Quem está com o painel aberto sai na hora:** `UpdateCompanyService` emite
   `company-<id>-paused` e desconecta os sockets da empresa.
-- **O que NÃO para, por decisão:** webhooks (mensagens dos clientes continuam
-  sendo gravadas) e a API externa por token (agente de IA, n8n). Se um dia a
-  pausa tiver de calar o agente, o lugar é o `tokenAuth`.
+- **O agente de IA também para** (pedido do Fabio, mesmo dia): a API externa
+  por token (`tokenAuth`) responde 403 `ERR_COMPANY_PAUSED`, e nada vai ao
+  agente — `DispatchOfficialIntegration` (oficial, Instagram, Messenger,
+  Telegram), `DispatchUazapiIntegration` e `DispatchAutomationWebhook` saem
+  calados. n8n e qualquer integração por token param junto.
+- **O que continua:** os webhooks de ENTRADA (as mensagens dos clientes são
+  gravadas normalmente, para nada se perder) e os jobs internos. O canal
+  iaSolution tem agente próprio no Hub e não passa por estes despachos.
 - A visita somente leitura do super-admin continua entrando na empresa pausada.
 - `isAuth` guarda a situação por 30 s por empresa; pausar pelo painel esquece
   na hora. Só mudança feita direto no banco leva até 30 s.

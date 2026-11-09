@@ -1,4 +1,5 @@
 import axios from "axios";
+import { empresaEstaPausada } from "../../helpers/empresaPausada";
 import postComNovaTentativa from "../../helpers/postComNovaTentativa";
 import * as Sentry from "@sentry/node";
 import QueueIntegrations from "../../models/QueueIntegrations";
@@ -40,6 +41,10 @@ const DispatchUazapiIntegration = async ({
     const integrationId =
       ticket?.integrationId || whatsapp?.integrationId || null;
     if (!integrationId) return;
+
+    // Empresa pausada: o agente de IA não recebe nada (a mensagem continua
+    // gravada no CRM; só não vai para o agente responder).
+    if (await empresaEstaPausada(whatsapp?.companyId ?? (ticket as any)?.companyId)) return;
 
     const integration = await QueueIntegrations.findByPk(integrationId);
     if (!integration) return;
