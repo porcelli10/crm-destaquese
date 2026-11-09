@@ -40,11 +40,10 @@ import { useDate } from "../../hooks/useDate";
 import EmptyState from "../EmptyState";
 import { casaComBusca } from "../../helpers/buscaDeEmpresas";
 
+import { i18n } from "../../translate/i18n";
 // A empresa administradora nunca é pausada (o servidor também recusa).
 const EMPRESA_ADMIN = 1;
 const ehAdmin = (id) => Number(id) === EMPRESA_ADMIN;
-
-import { i18n } from "../../translate/i18n";
 
 const useStyles = makeStyles((theme) => ({
   root: {
