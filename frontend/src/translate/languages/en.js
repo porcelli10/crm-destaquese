@@ -1619,6 +1619,7 @@ const messages = {
 				ERR_INVALID_CREDENTIALS: "Authentication error. Please try again.",
 				ERR_COMPANY_PAUSED: "This company's access to the CRM is paused. Contact Destaque-se to reactivate it.",
         ERR_USER_DONT_EXISTS: "User not found. Check the provided email.",
+				ERR_CANAL_SEM_TEMPLATE: "This connection can't send templates (Instagram, Facebook or unofficial WhatsApp).",
 				ERR_SENDING_WAPP_MSG: "Error sending WhatsApp message. Check the connections page.",
 				ERR_DELETE_WAPP_MSG: "Couldn't delete WhatsApp message.",
 				ERR_OTHER_OPEN_TICKET: "There's already an open ticket for this contact.",

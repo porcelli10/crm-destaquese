@@ -16,6 +16,8 @@ const messageFindAll = jest.fn();
 const ticketTagFindOne = jest.fn();
 const companyFindByPk = jest.fn();
 const funilQueueAdd = jest.fn();
+const whatsappFindByPk = jest.fn();
+const templateAprovado = jest.fn();
 
 /* Expediente das 00:00 às 23:59 todo dia: os testes de guarda não dependem da hora em que rodam. */
 const SEMPRE_ABERTO = [
@@ -93,7 +95,16 @@ jest.mock("../../EmailServices/SendEmailService", () => ({
 }));
 jest.mock("../../TemplateServices/EnviarTemplatePeloCanal", () => ({
   __esModule: true,
+  CANAIS_COM_TEMPLATE: ["official", "iasolution"],
   default: jest.fn()
+}));
+jest.mock("../../TemplateServices/BuscarCorpoDoTemplateService", () => ({
+  __esModule: true,
+  templateAprovadoNaConexao: (...a: any[]) => templateAprovado(...a)
+}));
+jest.mock("../../../models/Whatsapp", () => ({
+  __esModule: true,
+  default: { findByPk: (...a: any[]) => whatsappFindByPk(...a) }
 }));
 
 jest.mock("../../../utils/logger", () => ({
@@ -158,6 +169,8 @@ describe("DispararPassoDoFunilService", () => {
     funnelFindByPk.mockResolvedValue({ id: 4, stopOnReply: true });
     stepCount.mockResolvedValue(0); // era o último passo
     stepFindByPk.mockResolvedValue(passoFalso());
+    whatsappFindByPk.mockResolvedValue({ id: 48, channel: "official" });
+    templateAprovado.mockResolvedValue(true);
     mostrarTicket.mockResolvedValue({
       id: 99,
       contact: { name: "Ana", number: "5511999998888", email: "a@b.c" },
@@ -481,6 +494,12 @@ describe("DispararPassoDoFunilService", () => {
      */
     it("template vence o anexo", async () => {
       runFindByPk.mockResolvedValue(execucaoFalsa());
+      mostrarTicket.mockResolvedValue({
+        id: 99,
+        whatsappId: 48,
+        contact: { name: "Ana", number: "5511999998888" },
+        whatsapp: { channel: "official" }
+      });
       stepFindByPk.mockResolvedValue(
         passoFalso({
           templateName: "avaliacao_google",
@@ -540,6 +559,92 @@ describe("DispararPassoDoFunilService", () => {
       expect(execucao.update).not.toHaveBeenCalledWith(
         expect.objectContaining({ status: "parado" })
       );
+    });
+  });
+
+  /*
+   * O funil é da empresa; o template é da WABA de cada conexão (CB iPhones e
+   * Cell'K, 06/11). Instagram nem tem template: o envio virava localhost:80.
+   */
+  describe("guarda: o template existe na conexão do atendimento", () => {
+    const comConexao = (channel: string) => {
+      mostrarTicket.mockResolvedValue({
+        id: 99,
+        whatsappId: 48,
+        contact: { name: "Ana", number: "5511999998888" },
+        whatsapp: { channel }
+      });
+    };
+
+    it("Instagram com passo de template: PARA com o motivo, sem tentar enviar", async () => {
+      const execucao = execucaoFalsa();
+      runFindByPk.mockResolvedValue(execucao);
+      stepFindByPk.mockResolvedValue(passoFalso({ templateName: "orcamento_followup_1" }));
+      comConexao("instagram");
+
+      await DispararPassoDoFunilService(JOB);
+
+      expect(mandarTemplate).not.toHaveBeenCalled();
+      expect(execucao.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          status: "parado",
+          stoppedReason: expect.stringContaining("não envia template")
+        })
+      );
+    });
+
+    it("Instagram com passo de TEXTO segue normal", async () => {
+      runFindByPk.mockResolvedValue(execucaoFalsa());
+      comConexao("instagram");
+
+      await DispararPassoDoFunilService(JOB);
+
+      expect(mandarTexto).toHaveBeenCalled();
+    });
+
+    it("template não aprovado na WABA da conexão: PARA com o motivo", async () => {
+      const execucao = execucaoFalsa();
+      runFindByPk.mockResolvedValue(execucao);
+      stepFindByPk.mockResolvedValue(passoFalso({ templateName: "orcamento_followup_1" }));
+      comConexao("official");
+      templateAprovado.mockResolvedValue(false);
+
+      await DispararPassoDoFunilService(JOB);
+
+      expect(mandarTemplate).not.toHaveBeenCalled();
+      expect(execucao.update).toHaveBeenCalledWith(
+        expect.objectContaining({
+          status: "parado",
+          stoppedReason: expect.stringContaining("não está aprovado")
+        })
+      );
+    });
+
+    it("não deu para consultar a Meta (null): envia como antes", async () => {
+      runFindByPk.mockResolvedValue(execucaoFalsa());
+      stepFindByPk.mockResolvedValue(passoFalso({ templateName: "orcamento_followup_1" }));
+      comConexao("official");
+      templateAprovado.mockResolvedValue(null);
+
+      await DispararPassoDoFunilService(JOB);
+
+      expect(mandarTemplate).toHaveBeenCalled();
+    });
+
+    it("confere pelo idioma do passo, na conexão do ticket", async () => {
+      runFindByPk.mockResolvedValue(execucaoFalsa());
+      stepFindByPk.mockResolvedValue(passoFalso({ templateName: "orcamento_followup_1" }));
+      comConexao("official");
+
+      await DispararPassoDoFunilService(JOB);
+
+      expect(whatsappFindByPk).toHaveBeenCalledWith(48);
+      expect(templateAprovado).toHaveBeenCalledWith(
+        expect.objectContaining({ id: 48 }),
+        "orcamento_followup_1",
+        "pt_BR"
+      );
+      expect(mandarTemplate).toHaveBeenCalled();
     });
   });
 

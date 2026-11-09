@@ -130,4 +130,45 @@ export const buscarModeloDoTemplate = async (
   return acharModelo(nova.lista, templateName, languageCode);
 };
 
+/**
+ * O template existe APROVADO nesta conexão? Pela mesma lista guardada.
+ *
+ * O funil é da EMPRESA, mas o template é da WABA de cada conexão: em 06/11 a
+ * CB iPhones tinha `orcamento_followup_1/2` aprovados só na conexão 47 e o
+ * funil disparava pela 48 (#132001 "não existe"); a Cell'K, pela 79, que não
+ * tem template nenhum.
+ *
+ * `null` = não deu para saber (Meta fora, token vencido): quem chama NÃO barra
+ * por isso — parar um funil por instabilidade da Meta seria pior que tentar.
+ * Template com outro idioma não conta: a Meta recusa o envio do mesmo jeito.
+ */
+export const templateAprovadoNaConexao = async (
+  whatsapp: Whatsapp,
+  templateName: string,
+  languageCode?: string
+): Promise<boolean | null> => {
+  const aprovado = (lista: ModeloDeTemplate[]): boolean => {
+    const modelo = acharModelo(lista, templateName, languageCode) as any;
+    if (!modelo) return false;
+    const idioma = (v?: string) => String(v || "").replace("-", "_").toLowerCase();
+    if (languageCode && idioma(modelo.language) !== idioma(languageCode)) return false;
+    return !modelo.status || String(modelo.status).toUpperCase() === "APPROVED";
+  };
+  try {
+    const agora = Date.now();
+    const { lista, doCache } = await listaDaConexao(whatsapp, agora);
+    if (aprovado(lista) || !doCache) return aprovado(lista);
+    cache.delete(whatsapp.id);
+    const nova = await listaDaConexao(whatsapp, agora);
+    return aprovado(nova.lista);
+  } catch (err: any) {
+    logger.warn(
+      `[template] não deu para conferir "${templateName}" na conexão ${whatsapp.id}: ${
+        err?.response?.data?.error?.message || err?.message || err
+      }`
+    );
+    return null;
+  }
+};
+
 export default BuscarCorpoDoTemplateService;

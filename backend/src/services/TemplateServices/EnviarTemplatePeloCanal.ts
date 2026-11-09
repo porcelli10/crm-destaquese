@@ -1,6 +1,7 @@
 import SendTemplateMessageIaSolution from "../IaSolutionServices/SendTemplateMessageIaSolution";
 import SendTemplateMessageOfficial from "../WABAServices/SendTemplateMessageOfficial";
 import TemplateMedia from "../../models/TemplateMedia";
+import AppError from "../../errors/AppError";
 import { AutorDaMensagem } from "../../helpers/autorDaMensagem";
 import {
   midiaDoCabecalhoCadastrado,
@@ -111,6 +112,17 @@ const cabecalhoDoTemplate = async (
 const EnviarTemplatePeloCanal = async (
   params: EnvioDeTemplate
 ): Promise<string | undefined> => {
+  /*
+   * Canal que não envia template (Instagram, Facebook, WhatsApp não oficial)
+   * caía no envio oficial sem número: o endereço virava `//messages` e o erro
+   * saía como ECONNREFUSED ::1:80, sem dizer o motivo (CB iPhones, 06/11).
+   * Canal desconhecido (quem chama sem o `whatsapp` carregado) segue como antes.
+   */
+  const canal = params.ticket?.whatsapp?.channel;
+  if (canal && !CANAIS_COM_TEMPLATE.includes(canal)) {
+    throw new AppError("ERR_CANAL_SEM_TEMPLATE", 400);
+  }
+
   const { components, midia } = await cabecalhoDoTemplate(params);
   const comMidia = { ...params, components, midiaDoHistorico: midia };
 

@@ -1584,6 +1584,7 @@ const messages = {
         ERR_INVALID_CREDENTIALS: "Error de autenticación. Por favor, intente nuevamente.",
         ERR_COMPANY_PAUSED: "El acceso de esta empresa al CRM está pausado. Contacte a Destaque-se para reactivarlo.",
         ERR_USER_DONT_EXISTS: "Usuario no encontrado. Verifique el email proporcionado.",
+        ERR_CANAL_SEM_TEMPLATE: "Esta conexión no envía plantillas (Instagram, Facebook o WhatsApp no oficial).",
         ERR_SENDING_WAPP_MSG: "Error al enviar mensaje de WhatsApp. Verifique la página de conexiones.",
         ERR_DELETE_WAPP_MSG: "No fue posible eliminar el mensaje de WhatsApp.",
         ERR_OTHER_OPEN_TICKET: "Ya existe un ticket abierto para este contacto.",

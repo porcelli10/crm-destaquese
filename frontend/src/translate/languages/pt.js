@@ -1657,6 +1657,7 @@ const messages = {
         ERR_COMPANY_PAUSED: "O acesso desta empresa ao CRM está pausado. Fale com a Destaque-se para reativar.",
         ERR_USER_DONT_EXISTS:
             "Usuário não encontrado. Verifique o e-mail informado.",
+        ERR_CANAL_SEM_TEMPLATE: "Esta conexão não envia template (Instagram, Facebook ou WhatsApp não oficial).",
         ERR_SENDING_WAPP_MSG:
             "Erro ao enviar mensagem do WhatsApp. Verifique a página de conexões.",
         ERR_DELETE_WAPP_MSG: "Não foi possível excluir a mensagem do WhatsApp.",

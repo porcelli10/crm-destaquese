@@ -16,7 +16,11 @@ import SendWhatsAppMessage from "../WbotServices/SendWhatsAppMessage";
 import SendWhatsAppMedia from "../WbotServices/SendWhatsAppMedia";
 import SendSmsService from "../SmsServices/SendSmsService";
 import SendEmailService from "../EmailServices/SendEmailService";
-import EnviarTemplatePeloCanal from "../TemplateServices/EnviarTemplatePeloCanal";
+import EnviarTemplatePeloCanal, {
+  CANAIS_COM_TEMPLATE
+} from "../TemplateServices/EnviarTemplatePeloCanal";
+import { templateAprovadoNaConexao } from "../TemplateServices/BuscarCorpoDoTemplateService";
+import Whatsapp from "../../models/Whatsapp";
 import { AUTOR_SISTEMA } from "../../helpers/autorDaMensagem";
 import { caminhoNaPastaPublica } from "../../helpers/apagarUploadNaoEnviado";
 import {
@@ -327,6 +331,12 @@ const DispararPassoDoFunilService = async (
 
     if (await adiouParaForaDoSilencio(job)) return;
 
+    const semTemplate = await templateIndisponivel(passo, ticket);
+    if (semTemplate) {
+      await pararExecucao(execucao, semTemplate, passo.position);
+      return;
+    }
+
     await enviarPasso(passo, ticket, execucao);
 
     await concluirSeFoiOUltimo(execucao, passo.position);
@@ -404,6 +414,38 @@ const concluirSeFoiOUltimo = async (
   logger.info(
     `[funil] execução ${execucao.id} ("${execucao.funnelName}") concluída`
   );
+};
+
+/**
+ * ## Guarda 4 — o template existe NA CONEXÃO do atendimento? (2026-11-09)
+ *
+ * O funil é da empresa; o template é da WABA de cada conexão. Antes, o passo
+ * com template saía pela conexão do ticket de qualquer jeito:
+ * - Instagram (CB iPhones, conexão 124): sem número oficial, o endereço virava
+ *   `//messages` e o axios batia em localhost:80 — ECONNREFUSED ::1:80, a
+ *   execução ficava "andando" para sempre (146 presas em 6 empresas);
+ * - WhatsApp de outra WABA: #132001 "não existe" a cada passo.
+ * Agora a execução PARA com o motivo na tela. Se não deu para consultar a
+ * Meta (`null`), segue como antes: não se para funil por instabilidade dela.
+ */
+const templateIndisponivel = async (
+  passo: MessageFunnelStep,
+  ticket: any
+): Promise<string | null> => {
+  if (!passo.templateName || (passo.channel && passo.channel !== "whatsapp")) {
+    return null;
+  }
+  if (!CANAIS_COM_TEMPLATE.includes(ticket?.whatsapp?.channel)) {
+    return MOTIVO_DE_PARADA.canalSemTemplate;
+  }
+  const conexao = await Whatsapp.findByPk(ticket.whatsappId);
+  if (!conexao) return null;
+  const aprovado = await templateAprovadoNaConexao(
+    conexao,
+    passo.templateName,
+    passo.templateLanguage || "pt_BR"
+  );
+  return aprovado === false ? MOTIVO_DE_PARADA.templateIndisponivel : null;
 };
 
 /** O envio propriamente dito, por canal. */

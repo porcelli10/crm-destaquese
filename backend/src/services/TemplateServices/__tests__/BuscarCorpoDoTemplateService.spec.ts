@@ -1,5 +1,6 @@
 import BuscarCorpoDoTemplateService, {
-  limparCacheDeTemplates
+  limparCacheDeTemplates,
+  templateAprovadoNaConexao
 } from "../BuscarCorpoDoTemplateService";
 import { listOfficialTemplates } from "../../WABAServices/whatsappOfficialApi";
 import { listIaSolutionTemplates } from "../../IaSolutionServices/iaSolutionApi";
@@ -159,5 +160,43 @@ describe("BuscarCorpoDoTemplateService", () => {
 
     expect(corpo).toBeUndefined();
     expect(oficial).not.toHaveBeenCalled();
+  });
+});
+
+/*
+ * O funil confere se o template existe NA CONEXÃO do atendimento antes de
+ * enviar (CB iPhones 06/11: aprovado na conexão 47, disparado pela 48).
+ */
+describe("templateAprovadoNaConexao", () => {
+  it("aprovado no mesmo idioma: true", async () => {
+    oficial.mockResolvedValue([{ ...AVALIACAO, status: "APPROVED" }]);
+    await expect(templateAprovadoNaConexao(conexao(), "avaliacao_google", "pt_BR")).resolves.toBe(true);
+  });
+
+  it("não existe nesta WABA: false", async () => {
+    oficial.mockResolvedValue([{ name: "follow_up", language: "pt_BR", status: "APPROVED" }]);
+    await expect(templateAprovadoNaConexao(conexao(), "orcamento_followup_1", "pt_BR")).resolves.toBe(false);
+  });
+
+  it("existe só em outro idioma: false (a Meta recusa do mesmo jeito)", async () => {
+    oficial.mockResolvedValue([{ ...AVALIACAO, language: "en_US", status: "APPROVED" }]);
+    await expect(templateAprovadoNaConexao(conexao(), "avaliacao_google", "pt_BR")).resolves.toBe(false);
+  });
+
+  it("ainda em análise (PENDING): false", async () => {
+    oficial.mockResolvedValue([{ ...AVALIACAO, status: "PENDING" }]);
+    await expect(templateAprovadoNaConexao(conexao(), "avaliacao_google", "pt_BR")).resolves.toBe(false);
+  });
+
+  it("a Meta não respondeu: null (quem chama não barra)", async () => {
+    oficial.mockRejectedValue(new Error("timeout"));
+    await expect(templateAprovadoNaConexao(conexao(), "avaliacao_google", "pt_BR")).resolves.toBeNull();
+  });
+
+  it("lista guardada sem o template: baixa de novo antes de dizer que não existe", async () => {
+    oficial.mockResolvedValueOnce([]).mockResolvedValueOnce([{ ...AVALIACAO, status: "APPROVED" }]);
+    await templateAprovadoNaConexao(conexao(), "outro", "pt_BR"); // guarda a lista vazia
+    await expect(templateAprovadoNaConexao(conexao(), "avaliacao_google", "pt_BR")).resolves.toBe(true);
+    expect(oficial).toHaveBeenCalledTimes(2);
   });
 });

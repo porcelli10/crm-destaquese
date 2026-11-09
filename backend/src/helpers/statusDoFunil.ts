@@ -23,7 +23,9 @@ export const MOTIVO_DE_PARADA = {
   fechouDepoisDaResposta: "o atendimento foi fechado depois da resposta do cliente",
   saiuDaColuna: "o card saiu da coluna",
   janelaFechada: "a janela de 24h fechou",
-  semTicket: "o atendimento não existe mais"
+  semTicket: "o atendimento não existe mais",
+  canalSemTemplate: "a conexão do atendimento não envia template (Instagram, Facebook ou WhatsApp não oficial)",
+  templateIndisponivel: "o template não está aprovado na conexão do atendimento"
 } as const;
 
 export type MotivoDeParada =
