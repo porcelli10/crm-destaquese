@@ -8,8 +8,10 @@ import { classificarEvento } from "../../services/FiscalServices/sefinNacional";
 const CHAVE = "1".repeat(50);
 
 describe("pedido de cancelamento", () => {
-  it("Id = PRE + chave + 101101 + número com 3 dígitos", () => {
-    expect(idDoPedidoDeEvento(CHAVE, "101101")).toBe(`PRE${CHAVE}101101001`);
+  it("Id = PRE + chave + 101101 (59 caracteres, o pattern do XSD)", () => {
+    const id = idDoPedidoDeEvento(CHAVE, "101101");
+    expect(id).toBe(`PRE${CHAVE}101101`);
+    expect(id).toHaveLength(59);
   });
 
   it("monta o evento com motivo e justificativa escapada", () => {
@@ -21,7 +23,10 @@ describe("pedido de cancelamento", () => {
       justificativa: "Valor errado & cliente pediu",
       quando: new Date("2026-11-05T15:00:00Z")
     });
-    expect(xml).toContain(`<infPedReg Id="PRE${CHAVE}101101001">`);
+    expect(xml).toContain(`<infPedReg Id="PRE${CHAVE}101101">`);
+    expect(xml).not.toContain("nPedRegEvento");
+    // homologação já é NT 009
+    expect(xml).toContain('versao="1.01"');
     expect(xml).toContain("<tpAmb>2</tpAmb>");
     expect(xml).toContain("<CNPJAutor>11222333000181</CNPJAutor>");
     expect(xml).toContain("<cMotivo>1</cMotivo>");

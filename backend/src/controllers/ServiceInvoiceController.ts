@@ -9,7 +9,7 @@ import {
   emitirNfseDaOs,
   xmlDaNota
 } from "../services/FiscalServices/EmitirNfseService";
-import { GerarPdfDaNfseService } from "../services/FiscalServices/PdfDaNfseService";
+import { pdfDaNota } from "../services/FiscalServices/DanfseService";
 import { EnviarNfseAoClienteService } from "../services/FiscalServices/EnviarNfseAoClienteService";
 import {
   ListarNotasFiscaisService,
@@ -101,10 +101,15 @@ export const xml = async (req: Request, res: Response): Promise<Response> => {
 /** GET /nfse/:notaId/pdf */
 export const pdf = async (req: Request, res: Response): Promise<Response> => {
   await exigirOperador(req);
-  const { buffer, nome } = await GerarPdfDaNfseService(req.params.notaId, req.user.companyId);
+  // O oficial (do portal) quando dá; senão o auxiliar, marcado no cabeçalho
+  // para a tela avisar que não é o DANFSe.
+  const { buffer, nome, oficial } = await pdfDaNota(req.params.notaId, req.user.companyId, {
+    exigirOficial: false
+  });
   res.setHeader("Content-Type", "application/pdf");
   res.setHeader("Content-Disposition", `attachment; filename="${nome}"`);
-  res.setHeader("Access-Control-Expose-Headers", "Content-Disposition");
+  res.setHeader("X-Danfse", oficial ? "oficial" : "auxiliar");
+  res.setHeader("Access-Control-Expose-Headers", "Content-Disposition, X-Danfse");
   return res.send(buffer);
 };
 

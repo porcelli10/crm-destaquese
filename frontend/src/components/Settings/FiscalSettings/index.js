@@ -91,6 +91,13 @@ const CAMPOS = [
   "codigoServicoMunicipal",
   "descricaoServico",
   "aliquotaIss",
+  "tributacaoIss",
+  "tipoImunidade",
+  "codigoNbs",
+  "percentualTributosSN",
+  "ibsCbsCst",
+  "ibsCbsClassTrib",
+  "ibsCbsIndOp",
   "templateNotaNome",
   "templateNotaIdioma"
 ];
@@ -102,6 +109,8 @@ const paraFormulario = cfg => {
     form[c] = v === null || v === undefined ? "" : String(v);
   });
   form.permitirAtendentes = Boolean(cfg?.permitirAtendentes);
+  form.issRetidoPeloTomador = Boolean(cfg?.issRetidoPeloTomador);
+  if (!form.tributacaoIss) form.tributacaoIss = "1";
   return form;
 };
 
@@ -126,7 +135,9 @@ const FiscalSettings = () => {
   const [opcoes, setOpcoes] = useState({
     simplesNacional: [],
     regimeApuracaoSN: [],
-    regimeEspecial: []
+    regimeEspecial: [],
+    tributacaoIss: [],
+    tipoImunidade: []
   });
   const [cfg, setCfg] = useState(null);
   const [form, setForm] = useState(paraFormulario(null));
@@ -246,6 +257,7 @@ const FiscalSettings = () => {
   const ehMeEpp = form.simplesNacional === "3";
   const faltando = cfg?.faltando || [];
   const avisos = cfg?.avisos || [];
+  const avisosTributacao = cfg?.avisosTributacao || [];
 
   return (
     <div>
@@ -279,6 +291,13 @@ const FiscalSettings = () => {
             </Typography>
           </div>
         )}
+
+        {avisosTributacao.map(a => (
+          <div key={a} className={`${classes.aviso} ${classes.avisoLaranja}`}>
+            <InfoOutlinedIcon fontSize="small" />
+            <Typography variant="body2">{a}</Typography>
+          </div>
+        ))}
 
         <div className={classes.campos}>
           <TextField
@@ -419,6 +438,56 @@ const FiscalSettings = () => {
             helperText="Entre 0 e 5."
           />
           <TextField
+            label="Código NBS do serviço"
+            variant="outlined"
+            size="small"
+            value={form.codigoNbs}
+            onChange={campo("codigoNbs")}
+            helperText="9 dígitos. Base do IBS/CBS — peça ao contador."
+          />
+          <TextField
+            select
+            label="Tributação do ISS"
+            variant="outlined"
+            size="small"
+            value={form.tributacaoIss}
+            onChange={campo("tributacaoIss")}
+            helperText="Quase sempre “Operação tributável”."
+          >
+            {(opcoes.tributacaoIss || []).map(o => (
+              <MenuItem key={o.codigo} value={String(o.codigo)}>
+                {o.rotulo}
+              </MenuItem>
+            ))}
+          </TextField>
+          {form.tributacaoIss === "2" && (
+            <TextField
+              select
+              className={classes.largo}
+              label="Tipo de imunidade"
+              variant="outlined"
+              size="small"
+              value={form.tipoImunidade}
+              onChange={campo("tipoImunidade")}
+            >
+              {(opcoes.tipoImunidade || []).map(o => (
+                <MenuItem key={o.codigo} value={String(o.codigo)}>
+                  {o.rotulo}
+                </MenuItem>
+              ))}
+            </TextField>
+          )}
+          {form.simplesNacional && form.simplesNacional !== "1" && (
+            <TextField
+              label="Tributos aproximados (%)"
+              variant="outlined"
+              size="small"
+              value={form.percentualTributosSN}
+              onChange={campo("percentualTributosSN")}
+              helperText="Lei 12.741: a alíquota efetiva do Simples. Em branco, a nota vai como “não informar”."
+            />
+          )}
+          <TextField
             className={classes.largo}
             label="Descrição padrão do serviço"
             variant="outlined"
@@ -430,6 +499,62 @@ const FiscalSettings = () => {
             helperText="Usada na nota quando a O.S. não trouxer descrição própria."
           />
         </div>
+
+        <FormControlLabel
+          style={{ marginTop: 12 }}
+          control={
+            <Switch
+              color="primary"
+              checked={Boolean(form.issRetidoPeloTomador)}
+              onChange={e =>
+                setForm(atual => ({ ...atual, issRetidoPeloTomador: e.target.checked }))
+              }
+            />
+          }
+          label="O tomador EMPRESA retém o ISS (só vale quando a O.S. tem CNPJ do cliente)"
+        />
+
+        <Typography variant="subtitle2" style={{ marginTop: 16 }}>
+          IBS e CBS (reforma tributária)
+        </Typography>
+        <Typography variant="body2" className={classes.apoio}>
+          Empresa fora do Simples: obrigatório na nota com competência a partir de
+          01/10/2026 (o portal ainda não recusa em 2026). Simples Nacional: a partir
+          de 2027. Os códigos vêm do contador; em branco, o grupo não vai na nota.
+        </Typography>
+        <div className={classes.campos}>
+          <TextField
+            label="CST do IBS/CBS"
+            variant="outlined"
+            size="small"
+            value={form.ibsCbsCst}
+            onChange={campo("ibsCbsCst")}
+            helperText="3 dígitos."
+          />
+          <TextField
+            label="Classificação tributária"
+            variant="outlined"
+            size="small"
+            value={form.ibsCbsClassTrib}
+            onChange={campo("ibsCbsClassTrib")}
+            helperText="cClassTrib, 6 dígitos."
+          />
+          <TextField
+            label="Indicador de operação"
+            variant="outlined"
+            size="small"
+            value={form.ibsCbsIndOp}
+            onChange={campo("ibsCbsIndOp")}
+            helperText="cIndOp, 6 dígitos (Anexo VII da NT 009)."
+          />
+        </div>
+        {cfg?.leiaute && (
+          <Typography variant="body2" className={classes.apoio} style={{ marginTop: 8 }}>
+            A próxima nota sai no leiaute{" "}
+            <strong>{cfg.leiaute === "nt009" ? "da NT 009 (versão 1.01)" : "da NT 004 (versão 1.00)"}</strong>
+            . A produção passa à NT 009 em 01/12/2026, sozinha.
+          </Typography>
+        )}
 
         <FormControlLabel
           style={{ marginTop: 12 }}

@@ -23,6 +23,16 @@ export const URLS_SEFIN = {
     process.env.NFSE_SEFIN_URL_PRODUCAO || "https://sefin.nfse.gov.br/SefinNacional"
 };
 
+/**
+ * Ambiente de Dados Nacional (ADN). É dele que sai o DANFSe oficial — o PDF
+ * da NFS-e que o portal gera. O caminho já esteve na Sefin e mudou para cá.
+ */
+export const URLS_ADN = {
+  homologacao:
+    process.env.NFSE_ADN_URL_HOMOLOGACAO || "https://adn.producaorestrita.nfse.gov.br",
+  producao: process.env.NFSE_ADN_URL_PRODUCAO || "https://adn.nfse.gov.br"
+};
+
 const TEMPO_LIMITE_MS = 60 * 1000;
 
 export interface Credencial {
@@ -57,8 +67,17 @@ const cliente = (ambiente: "homologacao" | "producao", cred: Credencial) =>
     validateStatus: () => true
   });
 
+const DECLARACAO_XML = '<?xml version="1.0" encoding="UTF-8"?>';
+
+/**
+ * O portal recusa (E1229) o documento sem a declaração XML no início. Ela
+ * fica FORA do `infDPS`, então acrescentá-la não mexe na assinatura.
+ */
+export const comDeclaracaoXml = (xml: string): string =>
+  xml.trimStart().startsWith("<?xml") ? xml : `${DECLARACAO_XML}${xml}`;
+
 export const gzipBase64 = (xml: string): string =>
-  zlib.gzipSync(Buffer.from(xml, "utf8")).toString("base64");
+  zlib.gzipSync(Buffer.from(comDeclaracaoXml(xml), "utf8")).toString("base64");
 
 export const deGzipBase64 = (b64: string): string =>
   zlib.gunzipSync(Buffer.from(b64, "base64")).toString("utf8");
@@ -265,5 +284,54 @@ export const enviarEvento = async (
     return classificarEvento(resposta.status, resposta.data);
   } catch (err) {
     return { tipo: "incerto", motivo: motivoDeRede(err) };
+  }
+};
+
+export type ResultadoDoDanfse =
+  | { tipo: "ok"; pdf: Buffer }
+  | { tipo: "indisponivel"; motivo: string };
+
+/**
+ * O DANFSe OFICIAL, gerado pelo portal: `GET {adn}/danfse/{chave}`, com o
+ * mesmo certificado da emissão (TLS mútuo).
+ *
+ * Só conta como PDF o que COMEÇA com `%PDF`: o ADN já respondeu 200 com
+ * página de erro, e um HTML salvo como .pdf iria para o cliente como se fosse
+ * a nota. O endpoint é conhecido por oscilar (502/503) — quem chama decide o
+ * que fazer quando ele não entrega.
+ */
+export const baixarDanfse = async (
+  ambiente: "homologacao" | "producao",
+  cred: Credencial,
+  chaveAcesso: string
+): Promise<ResultadoDoDanfse> => {
+  try {
+    const resposta = await axios.get(`${URLS_ADN[ambiente]}/danfse/${chaveAcesso}`, {
+      timeout: 30 * 1000,
+      responseType: "arraybuffer",
+      httpsAgent: new https.Agent({
+        key: cred.chavePem,
+        cert: cred.certificadoPem,
+        keepAlive: false
+      }),
+      headers: { Accept: "application/pdf" },
+      validateStatus: () => true
+    });
+    const corpo = Buffer.from(resposta.data || []);
+    if (resposta.status === 200 && corpo.subarray(0, 4).toString("latin1") === "%PDF") {
+      return { tipo: "ok", pdf: corpo };
+    }
+    let detalhe = "";
+    try {
+      detalhe = lerErros(JSON.parse(corpo.toString("utf8"))).motivo;
+    } catch {
+      detalhe = "";
+    }
+    return {
+      tipo: "indisponivel",
+      motivo: `O portal não entregou o DANFSe (HTTP ${resposta.status}).${detalhe ? ` ${detalhe}` : ""}`
+    };
+  } catch (err) {
+    return { tipo: "indisponivel", motivo: motivoDeRede(err) };
   }
 };

@@ -14,7 +14,8 @@ jest.mock("../assinarDps", () => ({ assinarDps: (xml: string) => `${xml}<Signatu
 jest.mock("../sefinNacional", () => ({
   enviarDps: jest.fn(),
   consultarDps: jest.fn(),
-  buscarNfse: jest.fn()
+  buscarNfse: jest.fn(),
+  baixarDanfse: jest.fn().mockResolvedValue({ tipo: "indisponivel", motivo: "teste" })
 }));
 jest.mock("../ConfiguracaoFiscalService", () => ({
   paraTela: () => ({ faltando: [] }),

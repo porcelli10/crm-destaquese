@@ -98,6 +98,36 @@ class FiscalSetting extends Model<FiscalSetting> {
   @Column(DataType.STRING)
   templateNotaIdioma: string;
 
+  /** tribISSQN: 1 tributável, 2 imunidade, 4 não incidência. */
+  @Default(1)
+  @Column(DataType.INTEGER)
+  tributacaoIss: number;
+
+  @Column(DataType.INTEGER)
+  tipoImunidade: number;
+
+  /** Tomador EMPRESA retém o ISS (tpRetISSQN = 2). Pessoa física nunca retém. */
+  @Default(false)
+  @Column(DataType.BOOLEAN)
+  issRetidoPeloTomador: boolean;
+
+  @Column(DataType.STRING)
+  codigoNbs: string;
+
+  /** % aproximado dos tributos do Simples Nacional (Lei 12.741, pTotTribSN). */
+  @Column(DataType.DECIMAL(5, 2))
+  percentualTributosSN: number;
+
+  /** Grupo IBS/CBS (reforma). Os três nulos = o grupo não vai no XML. */
+  @Column(DataType.STRING)
+  ibsCbsCst: string;
+
+  @Column(DataType.STRING)
+  ibsCbsClassTrib: string;
+
+  @Column(DataType.STRING)
+  ibsCbsIndOp: string;
+
   @CreatedAt
   createdAt: Date;
 

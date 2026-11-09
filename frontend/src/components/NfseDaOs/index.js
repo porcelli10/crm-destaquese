@@ -47,6 +47,14 @@ const baixar = async (url, nomePadrao) => {
     const resposta = await api.get(url, { responseType: "blob" });
     const disposicao = resposta.headers["content-disposition"] || "";
     const nome = (disposicao.match(/filename="([^"]+)"/) || [])[1] || nomePadrao;
+    // O backend entrega o DANFSe oficial do portal; quando o portal não
+    // responde, cai no PDF auxiliar e marca o cabeçalho. Quem baixou precisa
+    // saber que aquele não é o documento oficial antes de mandá-lo adiante.
+    if (resposta.headers["x-danfse"] === "auxiliar") {
+      toast.warn(
+        "O portal não entregou o DANFSe oficial agora. Baixamos o PDF auxiliar, que não substitui a nota — tente de novo em alguns minutos."
+      );
+    }
     const link = URL.createObjectURL(resposta.data);
     const a = document.createElement("a");
     a.href = link;

@@ -50,6 +50,8 @@ export const ListarNotasFiscaisService = async (
   const [{ rows, count }, porStatus] = await Promise.all([
     ServiceInvoice.findAndCountAll({
       where,
+      // O PDF oficial é guardado na linha; a lista não precisa dele.
+      attributes: { exclude: ["danfsePdf"] },
       include: [
         { model: ServiceOrder, attributes: ["id", "number"], required: false }
       ],
@@ -97,7 +99,11 @@ export const ZipDosXmlsService = async (f: FiltroDeNotas): Promise<Buffer> => {
   const where: any = montarWhere({ ...f, status: undefined });
   where.status = { [Op.in]: ["autorizada", "cancelada"] };
 
-  const notas = await ServiceInvoice.findAll({ where, order: [["createdAt", "ASC"]] });
+  const notas = await ServiceInvoice.findAll({
+    where,
+    attributes: { exclude: ["danfsePdf"] },
+    order: [["createdAt", "ASC"]]
+  });
   if (!notas.length) throw new AppError("Nenhuma nota autorizada ou cancelada no período.");
 
   const zip = new JSZip();

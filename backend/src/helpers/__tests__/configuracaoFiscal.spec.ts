@@ -118,3 +118,47 @@ describe("avisosDoCertificado", () => {
     ).toMatch(/vence em 14/);
   });
 });
+
+describe("revisão do leiaute (2026-11-09)", () => {
+  const {
+    avisosDaTributacao,
+    camposFaltando: falta,
+    cnpjValido: cnpjOk,
+    validarConfiguracaoFiscal: validar
+  } = require("../configuracaoFiscal");
+
+  it("aceita o CNPJ alfanumérico do exemplo da Receita e guarda as letras", () => {
+    expect(cnpjOk("12.ABC.345/01DE-35")).toBe(true);
+    expect(cnpjOk("12.ABC.345/01DE-36")).toBe(false);
+    expect(validar({ cnpj: "12.abc.345/01de-35" }).valores.cnpj).toBe("12ABC34501DE35");
+  });
+
+  it("NBS tem 9 dígitos; CST 3; classificação e indicador 6", () => {
+    const { erros } = validar({
+      codigoNbs: "123",
+      ibsCbsCst: "1",
+      ibsCbsClassTrib: "12",
+      ibsCbsIndOp: "1"
+    });
+    expect(erros).toHaveLength(4);
+    expect(validar({ codigoNbs: "1.1502.20.00" }).valores.codigoNbs).toBe("115022000");
+  });
+
+  it("tipo de imunidade some quando a tributação não é imunidade", () => {
+    expect(validar({ tributacaoIss: 1, tipoImunidade: 3 }).valores.tipoImunidade).toBeNull();
+    expect(validar({ tributacaoIss: 2, tipoImunidade: 3 }).valores.tipoImunidade).toBe(3);
+    expect(validar({ tributacaoIss: 3 }).erros).toHaveLength(1); // exportação fora
+  });
+
+  it("meio grupo de IBS/CBS é pendência", () => {
+    expect(falta({ ibsCbsCst: "000" }).join()).toMatch(/IBS\/CBS/);
+    expect(falta({ ibsCbsCst: "000", ibsCbsClassTrib: "000001" }).join()).not.toMatch(/IBS\/CBS/);
+  });
+
+  it("Regime Normal sem IBS/CBS avisa a partir de 01/10/2026", () => {
+    expect(avisosDaTributacao({ simplesNacional: 1, codigoNbs: "1" }, "2026-09-30")).toHaveLength(0);
+    expect(avisosDaTributacao({ simplesNacional: 1, codigoNbs: "1" }, "2026-10-01")[0]).toMatch(
+      /desconformidade/
+    );
+  });
+});

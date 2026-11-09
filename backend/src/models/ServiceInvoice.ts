@@ -86,6 +86,17 @@ class ServiceInvoice extends Model<ServiceInvoice> {
   @Column(DataType.TEXT)
   eventoCancelamentoXml: string;
 
+  /** DANFSe OFICIAL baixado do portal. Nulo = ainda não baixado. Nunca sai em lista. */
+  @Column(DataType.BLOB)
+  danfsePdf: Buffer;
+
+  @Column(DataType.DATE)
+  danfseBaixadoEm: Date;
+
+  /** nt004 | nt009 — com qual leiaute a DPS foi montada. */
+  @Column(DataType.STRING)
+  leiaute: string;
+
   @CreatedAt
   createdAt: Date;
 

@@ -23,6 +23,7 @@ import {
   validarCancelamento
 } from "../../helpers/eventoNacional";
 import {
+  baixarDanfse,
   buscarNfse,
   consultarDps,
   Credencial,
@@ -66,7 +67,8 @@ export const notaParaTela = (n: ServiceInvoice) => ({
   canceladaEm: n.canceladaEm,
   motivoCancelamento: n.motivoCancelamento,
   createdAt: n.createdAt,
-  temXml: Boolean(n.nfseXml)
+  temXml: Boolean(n.nfseXml),
+  leiaute: n.leiaute || null
 });
 
 export const credencialDaEmpresa = (cfg: FiscalSetting): Credencial => {
@@ -108,6 +110,24 @@ const descricaoDoServico = (os: ServiceOrder, cfg: FiscalSetting): string => {
   ]
     .filter(Boolean)
     .join(" ");
+};
+
+/**
+ * Baixa e guarda o DANFSe oficial assim que a nota é autorizada. Sem
+ * `await`: o portal do PDF oscila, e a emissão já deu certo — falhar aqui
+ * não pode parecer falha da nota. Quem pedir o PDF depois tenta de novo.
+ */
+const guardarDanfseEmSegundoPlano = (nota: ServiceInvoice, cred: Credencial) => {
+  if (!nota.chaveAcesso) return;
+  baixarDanfse(nota.ambiente as any, cred, nota.chaveAcesso)
+    .then(async r => {
+      if (r.tipo === "ok") {
+        await nota.update({ danfsePdf: r.pdf, danfseBaixadoEm: new Date() } as any);
+      } else {
+        logger.warn(`[nfse] nota ${nota.id}: DANFSe ainda não disponível — ${r.motivo}`);
+      }
+    })
+    .catch(err => logger.warn(`[nfse] nota ${nota.id}: falha ao guardar o DANFSe: ${err}`));
 };
 
 const aplicarResultado = async (nota: ServiceInvoice, r: ResultadoDoEnvio) => {
@@ -192,7 +212,7 @@ export const emitirNfseDaOs = async ({
   const enderecoCompleto = faltaNoEndereco(osPlano).length === 0;
   const emitidaEm = new Date(Date.now() - 60 * 1000); // folga para o relógio do portal
 
-  const { id: idDps, xml } = montarDps({
+  const { id: idDps, xml, leiaute } = montarDps({
     ambiente: cfg.ambiente === "producao" ? "producao" : "homologacao",
     emitidaEm,
     serie: reserva.serie,
@@ -224,10 +244,22 @@ export const emitirNfseDaOs = async ({
     servico: {
       codigoTributacaoNacional: cfg.codigoServico,
       codigoTributacaoMunicipal: cfg.codigoServicoMunicipal,
+      codigoNbs: cfg.codigoNbs,
       descricao: descricaoDoServico(os, cfg),
       valor: servicos,
       desconto,
       aliquotaIss: cfg.aliquotaIss === null ? null : Number(cfg.aliquotaIss)
+    },
+    tributos: {
+      tributacaoIss: (cfg.tributacaoIss || 1) as any,
+      tipoImunidade: cfg.tipoImunidade,
+      issRetidoPeloTomador: Boolean(cfg.issRetidoPeloTomador),
+      percentualTributosSN:
+        cfg.percentualTributosSN === null ? null : Number(cfg.percentualTributosSN),
+      ibsCbs:
+        cfg.ibsCbsCst && cfg.ibsCbsClassTrib
+          ? { cst: cfg.ibsCbsCst, classTrib: cfg.ibsCbsClassTrib, indOp: cfg.ibsCbsIndOp }
+          : null
     }
   });
 
@@ -243,6 +275,7 @@ export const emitirNfseDaOs = async ({
       serie: reserva.serie,
       numeroDps: reserva.numero,
       idDps,
+      leiaute,
       status: "processando",
       valorServico: servicos - desconto,
       tomadorNome: os.customerName,
@@ -258,6 +291,7 @@ export const emitirNfseDaOs = async ({
 
   const resultado = await enviarDps(nota.ambiente as any, cred, assinado);
   await aplicarResultado(nota, resultado);
+  if (resultado.tipo === "autorizada") guardarDanfseEmSegundoPlano(nota, cred);
 
   logger.info(
     `[nfse] empresa ${companyId}, O.S. ${os.id}, DPS ${reserva.serie}/${reserva.numero} (${nota.ambiente}): ${resultado.tipo}`
@@ -292,6 +326,7 @@ export const consultarNfse = async (notaId: number | string, companyId: number) 
       autorizadaEm: new Date(),
       motivo: null
     } as any);
+    guardarDanfseEmSegundoPlano(nota, cred);
     return notaParaTela(nota);
   }
   if (consulta.tipo === "incerto") {
@@ -299,13 +334,16 @@ export const consultarNfse = async (notaId: number | string, companyId: number) 
     return notaParaTela(nota);
   }
 
-  await aplicarResultado(nota, await enviarDps(ambiente, cred, nota.dpsXml));
+  const reenvio = await enviarDps(ambiente, cred, nota.dpsXml);
+  await aplicarResultado(nota, reenvio);
+  if (reenvio.tipo === "autorizada") guardarDanfseEmSegundoPlano(nota, cred);
   return notaParaTela(nota);
 };
 
 export const notasDaOs = async (serviceOrderId: number | string, companyId: number) => {
   const notas = await ServiceInvoice.findAll({
     where: { serviceOrderId, companyId },
+    attributes: { exclude: ["danfsePdf"] },
     order: [["createdAt", "DESC"]]
   });
   return notas.map(notaParaTela);
@@ -383,7 +421,11 @@ export const cancelarNfse = async ({
     status: "cancelada",
     canceladaEm: new Date(),
     motivoCancelamento: `${rotulo}: ${String(justificativa).trim()}`,
-    eventoCancelamentoXml: r.eventoXml || assinado
+    eventoCancelamentoXml: r.eventoXml || assinado,
+    // O DANFSe guardado é o da nota AUTORIZADA; depois do cancelamento ele
+    // mentiria. O próximo pedido baixa o novo do portal.
+    danfsePdf: null,
+    danfseBaixadoEm: null
   } as any);
 
   logger.info(

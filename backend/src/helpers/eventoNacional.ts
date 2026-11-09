@@ -1,15 +1,27 @@
-import { dataHoraBrasil, escaparXml, NAMESPACE_NFSE, VERSAO_APLICATIVO } from "./dpsNacional";
+import {
+  dataHoraBrasil,
+  escaparXml,
+  LeiauteDps,
+  leiauteDaDps,
+  limparCnpj,
+  NAMESPACE_NFSE,
+  VERSAO_APLICATIVO,
+  VERSAO_POR_LEIAUTE
+} from "./dpsNacional";
 
 /*
  * Pedido de registro de EVENTO da NFS-e nacional — hoje só o cancelamento
  * (e101101). Puro: monta o XML sem assinatura.
  *
- * CONFERIR no primeiro cancelamento real, como a DPS: o Id do `infPedReg`
- * ("PRE" + chave de 50 + tipo de evento 6 + número do pedido 3) e a versão.
- * O motivo da recusa do portal diz o que ajustar.
+ * Conferido contra os XSD oficiais (1.00 e 1.01 da NT 009) em 2026-11-09. A
+ * primeira versão errava duas coisas que o schema recusa: o Id levava um
+ * número de pedido de 3 dígitos no fim (são 59 caracteres: "PRE" + chave de
+ * 50 + tipo de evento de 6), e havia um `nPedRegEvento` que não existe no
+ * leiaute. Nenhum cancelamento teria passado.
  */
 
-export const VERSAO_EVENTO = "1.00";
+/** @deprecated a versão sai do leiaute (`VERSAO_POR_LEIAUTE`). */
+export const VERSAO_EVENTO = VERSAO_POR_LEIAUTE.nt004;
 export const EVENTO_CANCELAMENTO = "101101";
 
 export const MOTIVOS_CANCELAMENTO = [
@@ -36,8 +48,8 @@ export const validarCancelamento = (
   return null;
 };
 
-export const idDoPedidoDeEvento = (chave: string, tipo: string, numero = 1): string =>
-  `PRE${chave}${tipo}${String(numero).padStart(3, "0")}`;
+export const idDoPedidoDeEvento = (chave: string, tipo: string): string =>
+  `PRE${chave}${tipo}`;
 
 export const montarPedidoDeCancelamento = (d: {
   ambiente: "homologacao" | "producao";
@@ -46,19 +58,19 @@ export const montarPedidoDeCancelamento = (d: {
   codigoMotivo: number;
   justificativa: string;
   quando: Date;
-  numeroPedido?: number;
+  /** Ausente = decide pela data e pelo ambiente, como a DPS. */
+  leiaute?: LeiauteDps;
 }): { id: string; xml: string } => {
-  const numero = d.numeroPedido || 1;
-  const id = idDoPedidoDeEvento(d.chaveAcesso, EVENTO_CANCELAMENTO, numero);
+  const leiaute = d.leiaute || leiauteDaDps(d.ambiente, d.quando);
+  const id = idDoPedidoDeEvento(d.chaveAcesso, EVENTO_CANCELAMENTO);
   const xml =
-    `<pedRegEvento xmlns="${NAMESPACE_NFSE}" versao="${VERSAO_EVENTO}">` +
+    `<pedRegEvento xmlns="${NAMESPACE_NFSE}" versao="${VERSAO_POR_LEIAUTE[leiaute]}">` +
     `<infPedReg Id="${id}">` +
     `<tpAmb>${d.ambiente === "producao" ? 1 : 2}</tpAmb>` +
     `<verAplic>${VERSAO_APLICATIVO}</verAplic>` +
     `<dhEvento>${dataHoraBrasil(d.quando)}</dhEvento>` +
-    `<CNPJAutor>${String(d.cnpjAutor).replace(/\D/g, "")}</CNPJAutor>` +
+    `<CNPJAutor>${limparCnpj(d.cnpjAutor)}</CNPJAutor>` +
     `<chNFSe>${d.chaveAcesso}</chNFSe>` +
-    `<nPedRegEvento>${numero}</nPedRegEvento>` +
     `<e${EVENTO_CANCELAMENTO}>` +
     `<xDesc>Cancelamento de NFS-e</xDesc>` +
     `<cMotivo>${d.codigoMotivo}</cMotivo>` +

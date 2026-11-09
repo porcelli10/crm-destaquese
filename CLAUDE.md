@@ -17614,6 +17614,63 @@ SÓ quando há template — senão seria um card na fila para nada.
 
 6 testes em `FiscalServices/__tests__/EnviarNfseAoClienteService.spec.ts`.
 
+### Revisão do leiaute (NT 009) e DANFSe oficial (2026-11-09)
+
+As fases 1 a 4 foram escritas contra o leiaute 1.00 **sem conferir o XSD**.
+Validado em 09/11 contra os XSD oficiais (pacote de 09/02/2026 e o da NT 009
+de 20/10/2026, os dois via `t3wv/nfse`): **a DPS seria recusada em
+homologação, e o cancelamento em qualquer ambiente.** Hoje 6 variações de DPS
+e 2 de cancelamento, todas assinadas, passam nos dois schemas (validação com
+`lxml` fora do repositório; os testes do jest conferem ordem e campos por
+string).
+
+- **Dois leiautes, escolhidos sozinhos** (`leiauteDaDps`): homologação = NT 009
+  (versao 1.01, produção restrita desde 20/10/2026); produção = NT 004 (1.00)
+  até 30/11 e NT 009 a partir de **01/12/2026** (`NFSE_NT009_PRODUCAO_DESDE`
+  troca a data). A nota guarda com qual saiu (`ServiceInvoices.leiaute`).
+- **O que muda no 1.01**: `finNFSe` (0) depois de `tpEmit`; `cNBS` ANTES de
+  `xDescServ` (no 1.00, depois); `tpRetISSQN` ANTES de `pAliq` (no 1.00, o
+  contrário); o grupo `IBSCBS` só existe aqui. Ordem errada = DPS inteira
+  recusada pelo schema.
+- **Cancelamento**: o Id é `PRE` + chave (50) + `101101` = **59** caracteres, e
+  NÃO há `nPedRegEvento`. A versão anterior tinha os dois errados.
+- **A assinatura RSA-SHA1 + C14N está CERTA** (manual v1.01, tabela XS):
+  não troque por SHA-256.
+- **Declaração `<?xml ...?>` no início do envio** (`comDeclaracaoXml`): sem ela
+  o portal responde E1229. Fica fora do `infDPS`, não mexe na assinatura.
+- **CNPJ alfanumérico**: `limparCnpj` mantém as letras; `cnpjValido` calcula o
+  DV com ASCII−48 (exemplo da Receita `12.ABC.345/01DE-35`).
+
+**Opções que eram fixas no XML** (Configurações › Nota fiscal; migration
+`20261109120000`): tributação do ISS (tributável/imunidade+tipo/não
+incidência; exportação fica de fora), ISS retido pelo tomador EMPRESA (pessoa
+física nunca retém), código NBS, % aproximado dos tributos do Simples
+(`pTotTribSN`, Lei 12.741; vazio = `indTotTrib 0`, Decreto 8.264/2014) e o
+grupo **IBS/CBS** (CST, `cClassTrib`, `cIndOp`). Sem CST e classificação o
+grupo não vai: o CRM não inventa tributação. `indFinal` = 1 para pessoa
+física/sem tomador, 0 para empresa (CONFERIR com o contador); `indDest` = 0.
+
+**IBS/CBS, o que a lei pede**: o manual v1.01 (03/08/2026) torna o grupo
+obrigatório para competência posterior a **01/10/2026** no Regime Normal; o
+portal NÃO recusa a ausência em 2026, mas a nota sai em desconformidade.
+Simples Nacional: 2027. A tela avisa (`avisosDaTributacao`), não bloqueia.
+
+**DANFSe oficial** (`DanfseService`, `baixarDanfse`): `GET {adn}/danfse/{chave}`
+com o certificado A1 (mTLS); ADN = `adn.producaorestrita.nfse.gov.br` /
+`adn.nfse.gov.br`. Só conta como PDF o que começa com `%PDF`. É baixado sem
+`await` logo depois da autorização e guardado em `ServiceInvoices.danfsePdf`
+(o endpoint oscila); cancelar apaga o guardado. **Para o cliente vai só o
+oficial**: sem ele o envio recusa com a frase. O download na O.S. cai no PDF
+auxiliar (PDFKit) e marca `X-Danfse: auxiliar`, e a tela avisa. As listas
+excluem `danfsePdf`.
+
+**Ainda NÃO provado no portal**: nenhuma DPS real foi enviada. O que o schema
+não cobre (regras de negócio do portal, o mTLS do ADN) só se vê no primeiro
+envio em homologação com certificado real.
+
+10 testes novos em `dpsNacional.spec.ts`, 5 em `configuracaoFiscal.spec.ts`,
+4 em `DanfseService.spec.ts`.
+
 ### Data de nascimento na O.S. e aviso de aniversariantes do dia (2026-11-06)
 
 - `ServiceOrders.customerBirthDate` (DATEONLY, migration `20261106120000`, índice

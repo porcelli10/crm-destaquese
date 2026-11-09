@@ -20,8 +20,8 @@ jest.mock("../../ServiceOrderServices/ResolverDestinoDaOsService", () => ({
 jest.mock("../../ServiceOrderServices/SendServiceOrderPdfService", () => ({
   quandoOClienteEscreveu: () => "O cliente escreveu há 3 dias."
 }));
-jest.mock("../PdfDaNfseService", () => ({
-  GerarPdfDaNfseService: jest.fn(async () => ({ buffer: Buffer.from("%PDF"), nome: "NFSe-77.pdf" }))
+jest.mock("../DanfseService", () => ({
+  pdfDaNota: jest.fn(async () => ({ buffer: Buffer.from("%PDF"), nome: "NFSe-77.pdf", oficial: true }))
 }));
 jest.mock("../TemplateDaNotaService", () => ({ statusDoTemplateDaNota: jest.fn() }));
 

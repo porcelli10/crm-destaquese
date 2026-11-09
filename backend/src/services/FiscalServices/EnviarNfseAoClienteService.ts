@@ -24,7 +24,7 @@ import ResolverDestinoDaOsService, {
   abrirAtendimentoParaOs
 } from "../ServiceOrderServices/ResolverDestinoDaOsService";
 import { quandoOClienteEscreveu } from "../ServiceOrderServices/SendServiceOrderPdfService";
-import { GerarPdfDaNfseService } from "./PdfDaNfseService";
+import { pdfDaNota } from "./DanfseService";
 import { statusDoTemplateDaNota } from "./TemplateDaNotaService";
 
 /*
@@ -112,7 +112,10 @@ export const EnviarNfseAoClienteService = async (
     };
   }
 
-  const { buffer, nome } = await GerarPdfDaNfseService(nota.id, companyId);
+  // Para o cliente vai só o DANFSe OFICIAL, gerado pelo portal. Sem ele, o
+  // envio para e diz por quê — mandar o auxiliar no lugar seria entregar ao
+  // cliente um documento que não é a nota.
+  const { buffer, nome } = await pdfDaNota(nota.id, companyId, { exigirOficial: true });
   const arquivo = `nfse-${companyId}-${nota.id}-${Date.now()}.pdf`;
   const caminho = path.resolve(pasta, arquivo);
   fs.writeFileSync(caminho, buffer);

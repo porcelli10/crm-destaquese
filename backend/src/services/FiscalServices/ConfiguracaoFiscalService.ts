@@ -4,20 +4,26 @@ import AppError from "../../errors/AppError";
 import FiscalSetting from "../../models/FiscalSetting";
 import { cifrar } from "../../helpers/segredoDeIntegracao";
 import {
+  avisosDaTributacao,
   avisosDoCertificado,
   camposFaltando,
   EntradaFiscal,
   OPCOES_REGIME_APURACAO_SN,
   OPCOES_REGIME_ESPECIAL,
   OPCOES_SIMPLES_NACIONAL,
+  OPCOES_TIPO_IMUNIDADE,
+  OPCOES_TRIBUTACAO_ISS,
   validarConfiguracaoFiscal
 } from "../../helpers/configuracaoFiscal";
+import { dataBrasil, leiauteDaDps } from "../../helpers/dpsNacional";
 import { CertificadoInvalido, lerCertificadoA1 } from "./certificadoA1";
 
 export const OPCOES_FISCAIS = {
   simplesNacional: OPCOES_SIMPLES_NACIONAL,
   regimeApuracaoSN: OPCOES_REGIME_APURACAO_SN,
-  regimeEspecial: OPCOES_REGIME_ESPECIAL
+  regimeEspecial: OPCOES_REGIME_ESPECIAL,
+  tributacaoIss: OPCOES_TRIBUTACAO_ISS,
+  tipoImunidade: OPCOES_TIPO_IMUNIDADE
 };
 
 /** Teto do arquivo .pfx: um A1 tem poucos KB; acima disto não é certificado. */
@@ -46,12 +52,21 @@ export const paraTela = (cfg: FiscalSetting | null) => {
       permitirAtendentes: false,
       templateNotaNome: null,
       templateNotaIdioma: "pt_BR",
+      tributacaoIss: 1,
+      tipoImunidade: null,
+      issRetidoPeloTomador: false,
+      codigoNbs: null,
+      percentualTributosSN: null,
+      ibsCbsCst: null,
+      ibsCbsClassTrib: null,
+      ibsCbsIndOp: null,
       certificado: null
     };
     return {
       ...vazia,
       faltando: camposFaltando({ ...vazia, temCertificado: false }),
-      avisos: []
+      avisos: [],
+      avisosTributacao: []
     };
   }
 
@@ -82,13 +97,29 @@ export const paraTela = (cfg: FiscalSetting | null) => {
     permitirAtendentes: Boolean(cfg.permitirAtendentes),
     templateNotaNome: cfg.templateNotaNome || null,
     templateNotaIdioma: cfg.templateNotaIdioma || "pt_BR",
+    tributacaoIss: cfg.tributacaoIss || 1,
+    tipoImunidade: cfg.tipoImunidade ?? null,
+    issRetidoPeloTomador: Boolean(cfg.issRetidoPeloTomador),
+    codigoNbs: cfg.codigoNbs || null,
+    percentualTributosSN:
+      cfg.percentualTributosSN === null || cfg.percentualTributosSN === undefined
+        ? null
+        : Number(cfg.percentualTributosSN),
+    ibsCbsCst: cfg.ibsCbsCst || null,
+    ibsCbsClassTrib: cfg.ibsCbsClassTrib || null,
+    ibsCbsIndOp: cfg.ibsCbsIndOp || null,
     certificado
   };
 
+  const agora = new Date();
   return {
     ...dados,
+    // Com qual leiaute a próxima nota sai — a tela mostra, para a virada de
+    // 01/12/2026 não ser surpresa.
+    leiaute: leiauteDaDps(cfg.ambiente === "producao" ? "producao" : "homologacao", agora),
     faltando: camposFaltando({ ...dados, temCertificado }),
-    avisos: avisosDoCertificado(certificado, cfg.cnpj)
+    avisos: avisosDoCertificado(certificado, cfg.cnpj),
+    avisosTributacao: avisosDaTributacao(dados, dataBrasil(agora))
   };
 };
 
