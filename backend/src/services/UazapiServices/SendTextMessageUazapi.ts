@@ -7,6 +7,7 @@ import formatBody from "../../helpers/Mustache";
 import CreateMessageService from "../MessageServices/CreateMessageService";
 import { sendText } from "./uazapiApi";
 import { logDeFalhaNoEnvio } from "../../helpers/logDeFalhaNoEnvio";
+import { marcarEnvioUazapi, desmarcarEnvioUazapi } from "../../helpers/envioUazapiEmCurso";
 
 interface Request {
   body: string;
@@ -32,6 +33,9 @@ const SendTextMessageUazapi = async ({
 
   const formattedBody = formatBody(body, ticket.contact);
 
+  // Marca ANTES de chamar o uazapi: o eco pode chegar antes da gravação
+  // abaixo (ver helpers/envioUazapiEmCurso).
+  await marcarEnvioUazapi(whatsapp.id, ticket.contact.number);
   try {
     const response = await sendText(
       whatsapp.uazapiToken,
@@ -66,6 +70,8 @@ const SendTextMessageUazapi = async ({
     Sentry.captureException(err);
     logDeFalhaNoEnvio("SendTextMessageUazapi", ticket, err);
     throw new AppError("ERR_SENDING_WAPP_MSG");
+  } finally {
+    await desmarcarEnvioUazapi(whatsapp.id, ticket.contact.number);
   }
 };
 

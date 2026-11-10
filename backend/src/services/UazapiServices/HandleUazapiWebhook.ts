@@ -15,6 +15,7 @@ import FindOrCreateTicketService, {
   SOMAR_UMA_NAO_LIDA
 } from "../TicketServices/FindOrCreateTicketService";
 import AcceptTicketFromPhoneReply from "../TicketServices/AcceptTicketFromPhoneReply";
+import { envioUazapiEmCurso, esperarGravacaoDoEco } from "../../helpers/envioUazapiEmCurso";
 import emFilaPorChave from "../../helpers/filaPorChave";
 import CreateMessageService from "../MessageServices/CreateMessageService";
 import isSafePublicUrl from "../../helpers/isSafePublicUrl";
@@ -213,8 +214,17 @@ const handleIncomingMessage = async (
 
     // Dedup: as respostas enviadas pela API (SendTextMessageUazapi) já criam a
     // Message no CRM; o eco delas volta como fromMe pelo webhook — não recriar.
-    const alreadyPersisted =
+    let alreadyPersisted =
       Boolean(messageId) && Boolean(await Message.findByPk(messageId));
+    // O eco pode chegar ANTES de o envio gravar a Message (corrida — ver
+    // helpers/envioUazapiEmCurso). Com envio nosso em curso para este
+    // contato, espera a gravação em vez de tomar o eco por resposta do celular.
+    if (fromMe && !alreadyPersisted && messageId) {
+      alreadyPersisted = await esperarGravacaoDoEco(
+        async () => Boolean(await Message.findByPk(messageId)),
+        () => envioUazapiEmCurso(whatsapp.id, number)
+      );
+    }
 
     let body = message?.text || "";
     let mediaType = "conversation";

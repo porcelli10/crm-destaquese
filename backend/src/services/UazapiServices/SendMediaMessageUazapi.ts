@@ -8,6 +8,7 @@ import formatBody from "../../helpers/Mustache";
 import CreateMessageService from "../MessageServices/CreateMessageService";
 import { sendMedia } from "./uazapiApi";
 import { logDeFalhaNoEnvio } from "../../helpers/logDeFalhaNoEnvio";
+import { marcarEnvioUazapi, desmarcarEnvioUazapi } from "../../helpers/envioUazapiEmCurso";
 
 interface Request {
   media: Express.Multer.File;
@@ -58,6 +59,9 @@ const SendMediaMessageUazapi = async ({
   const fileName = path.basename(media.path);
   const publicUrl = `${process.env.BACKEND_URL}/public/${fileName}`;
 
+  // Marca ANTES de chamar o uazapi: o eco pode chegar antes da gravação
+  // abaixo (ver helpers/envioUazapiEmCurso).
+  await marcarEnvioUazapi(whatsapp.id, ticket.contact.number);
   try {
     const response = await sendMedia(
       whatsapp.uazapiToken,
@@ -95,6 +99,8 @@ const SendMediaMessageUazapi = async ({
     Sentry.captureException(err);
     logDeFalhaNoEnvio("SendMediaMessageUazapi", ticket, err);
     throw new AppError("ERR_SENDING_WAPP_MSG");
+  } finally {
+    await desmarcarEnvioUazapi(whatsapp.id, ticket.contact.number);
   }
 };
 
