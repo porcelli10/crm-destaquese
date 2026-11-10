@@ -15027,6 +15027,31 @@ Custo: **3,0 ms** com `TicketTags` inteira em memória (17.887 linhas). São doi
 `Seq Scan` naquela tabela, que não tem índice em `ticketId` — irrelevante neste
 tamanho, e vale saber antes de estranhar o plano.
 
+### Reaberto pelo cliente com o agente calado vai para o SUPORTE (2026-11-10)
+
+A trava tinha um buraco do outro lado: o cliente escreve num atendimento
+**fechado**, o `FindOrCreateTicketService` reabre em `pending` sem dono — a aba
+**FixIA** — e o agente, pausado, não responde. Ninguém via. RC Tech (empresa
+52), 5511999524042: card em "Orçamento enviado" (automação pausa o agente,
+02/11), finalizado em 06/11, o cliente mandou 9 mensagens em 22 h sem resposta.
+No dia, 16 leads da RC Tech estavam assim.
+
+`SuporteAoReabrirComAgenteCaladoService`, chamado na reabertura: se o ticket
+tem a etiqueta **"IA Pausada"** (o agente a tira quando é retomado; ficou = não
+vai falar) ou qualquer coluna/etiqueta com `manterAgentePausado`, ele vai pelo
+`EnviarParaSuporteService` (etiqueta, linha do tempo, aviso no painel,
+automações "ao entrar").
+
+- **Só mensagem recebida** (`unreadMessages ≠ 0`): avisos da loja (O.S.,
+  cobrança, template, campanha) reabrem com 0 e ficam de fora.
+- **Não solta o agente**: a pausa foi decisão de alguém; o Suporte só garante
+  que uma pessoa veja.
+- **Nunca lança, e na dúvida não manda**: está no caminho de toda mensagem
+  recebida.
+
+Testes: `SuporteAoReabrirComAgenteCaladoService.spec.ts` (9) e
+`FindOrCreateTicketService.agenteCalado.spec.ts` (4).
+
 
 
 ## Ligar para o lead: o número vai para o celular pelo ntfy (2026-09-02)

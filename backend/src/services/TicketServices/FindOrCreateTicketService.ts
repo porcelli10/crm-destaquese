@@ -4,6 +4,7 @@ import Contact from "../../models/Contact";
 import Ticket from "../../models/Ticket";
 import ShowTicketService from "./ShowTicketService";
 import FindOrCreateATicketTrakingService from "./FindOrCreateATicketTrakingService";
+import SuporteAoReabrirComAgenteCaladoService from "./SuporteAoReabrirComAgenteCaladoService";
 import Setting from "../../models/Setting";
 import Whatsapp from "../../models/Whatsapp";
 import { pipelineDaConexao } from "../PipelineServices/ResolverPipelineService";
@@ -103,6 +104,13 @@ const FindOrCreateTicketService = async (
       whatsappId: ticket.whatsappId,
       userId: null
     });
+    // Reaberto pelo CLIENTE (não lidas ≠ 0) com o agente de IA calado nele:
+    // `pending` sem etiqueta é a aba FixIA, onde ninguém responderia. Vai para
+    // o Suporte. Avisos da loja (O.S., cobrança, template) chegam com 0 e não
+    // entram. Ver SuporteAoReabrirComAgenteCaladoService (RC Tech 09–10/11).
+    if (unreadMessages !== 0 && !groupContact) {
+      await SuporteAoReabrirComAgenteCaladoService(companyId, ticket.id);
+    }
   }
 
   if (!ticket && groupContact) {
