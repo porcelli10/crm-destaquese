@@ -351,7 +351,7 @@ const TicketAssignedAlert = ({ volume }) => {
           if (data.uuid) history.push(`/tickets/${data.uuid}`);
           else if (tipo === "conexao") history.push("/connections");
           else if (tipo === "tarefa") history.push("/todolist");
-          else if (tipo === "lembreteKanban") history.push("/kanban");
+          else if (tipo === "lembreteKanban") history.push(Array.isArray(data.itens) && data.itens.length ? "/kanban?parados=1" : "/kanban");
           notificacao.close();
         };
       }
@@ -388,7 +388,7 @@ const TicketAssignedAlert = ({ volume }) => {
     if (atual?.uuid) history.push(`/tickets/${atual.uuid}`);
     else if (atual?.tipo === "conexao") history.push("/connections");
     else if (atual?.tipo === "tarefa") history.push("/todolist");
-    else if (atual?.tipo === "lembreteKanban") history.push("/kanban");
+    else if (atual?.tipo === "lembreteKanban") history.push(Array.isArray(atual?.itens) && atual.itens.length ? "/kanban?parados=1" : "/kanban");
     fechar();
   };
 

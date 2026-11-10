@@ -33,7 +33,8 @@ import PhoneOutlinedIcon from "@material-ui/icons/PhoneOutlined";
 import NotesOutlinedIcon from "@material-ui/icons/NotesOutlined";
 import AssignmentTurnedInOutlinedIcon from "@material-ui/icons/AssignmentTurnedInOutlined";
 import { i18n } from "../../translate/i18n";
-import { useHistory } from "react-router-dom";
+import { useHistory, useLocation } from "react-router-dom";
+import ReportProblemOutlinedIcon from "@material-ui/icons/ReportProblemOutlined";
 
 import Button from "@material-ui/core/Button";
 import Dialog from "@material-ui/core/Dialog";
@@ -162,6 +163,44 @@ const SelecaoContext = createContext({
   alternar: () => {},
   alternarMuitos: () => {},
 });
+
+/**
+ * Os cards parados que o lembrete do fim do expediente apontou. Mesma razão da
+ * seleção para morar num contexto: ligar e desligar o destaque não pode
+ * reconstruir o quadro e devolver as colunas aos 20 primeiros cards.
+ *
+ * É TEMPORÁRIO: só vale quando a pessoa chega por "Ir para o Kanban" do
+ * lembrete (`/kanban?parados=1`), some no "Limpar" ou ao sair da tela, e não
+ * é guardado em lugar nenhum.
+ */
+const ParadosContext = createContext(new Map());
+
+/** O selo "Parado há N dias" no topo do card destacado. */
+const SeloDeParado = ({ ticketId }) => {
+  const parados = useContext(ParadosContext);
+  const p = parados.get(ticketId);
+  if (!p) return null;
+  return (
+    <div
+      style={{
+        display: "inline-flex",
+        alignItems: "center",
+        gap: 4,
+        marginBottom: 6,
+        padding: "2px 8px",
+        borderRadius: 999,
+        backgroundColor: "#FFE0B2",
+        color: "#8A3D00",
+        fontSize: "0.72rem",
+        fontWeight: 700,
+      }}
+      title={`Está em "${p.coluna}" há ${p.dias} ${p.dias === 1 ? "dia" : "dias"}: mova para a etapa certa ou finalize com o motivo`}
+    >
+      <ReportProblemOutlinedIcon style={{ fontSize: 13 }} />
+      {`Parado há ${p.dias} ${p.dias === 1 ? "dia" : "dias"}`}
+    </div>
+  );
+};
 
 /** A caixa de cada card. Só existe no modo de seleção. */
 const CheckDoCard = ({ ticketId }) => {
@@ -584,6 +623,40 @@ const Kanban = () => {
   const [boardWrapRef, alturaColuna] = useAlturaDaColuna();
 
   const history = useHistory();
+  const location = useLocation();
+
+  /*
+   * O destaque dos cards parados (lembrete do fim do expediente). Ligado pelo
+   * `?parados=1` da URL; a lista vem do servidor com a MESMA régua do popup.
+   */
+  const destacarParados =
+    new URLSearchParams(location.search).get("parados") === "1";
+  const [parados, setParados] = useState(() => new Map());
+  const [paradosInfo, setParadosInfo] = useState(null);
+  useEffect(() => {
+    if (!destacarParados) {
+      setParados(new Map());
+      setParadosInfo(null);
+      return;
+    }
+    let vivo = true;
+    api
+      .get("/kanban-reminder/stale")
+      .then(({ data }) => {
+        if (!vivo) return;
+        setParados(
+          new Map((data.cards || []).map((c) => [Number(c.ticketId), c]))
+        );
+        setParadosInfo({ limiarDias: data.limiarDias, truncado: data.truncado });
+      })
+      .catch((err) => {
+        if (vivo) toastError(err);
+      });
+    return () => {
+      vivo = false;
+    };
+  }, [destacarParados]);
+  const limparParados = () => history.replace("/kanban");
 
   // Precisa vir ANTES do estado: e o usuario que decide se o cache da ultima
   // visita serve para esta.
@@ -1696,6 +1769,7 @@ const Kanban = () => {
             setDetailsOpen(true);
           }}
         >
+          <SeloDeParado ticketId={ticket.id} />
           <CheckDoCard ticketId={ticket.id} />
           {/*
             Número do contato e, à direita, o aviso de que o cliente falou por
@@ -2679,6 +2753,35 @@ const Kanban = () => {
         uma coisa à outra. Aqui ele está à vista, com as datas que o servidor
         resolveu e o botão que o desfaz.
       */}
+      {/*
+        A faixa do destaque dos cards parados: diz quantos, quantos estão
+        NESTE funil (o destaque vale para a empresa toda) e desliga.
+      */}
+      {destacarParados && paradosInfo && (
+        <div className={classes.faixaDePeriodo} role="region" aria-label="Cards parados">
+          <ReportProblemOutlinedIcon fontSize="small" style={{ color: "#B45309" }} />
+          <span style={{ fontWeight: 700 }}>
+            {parados.size === 0
+              ? "Nenhum card parado. Tudo em dia!"
+              : `${parados.size}${paradosInfo.truncado ? "+" : ""} card${parados.size === 1 ? "" : "s"} parado${parados.size === 1 ? "" : "s"} há mais de ${paradosInfo.limiarDias} dias, destacados com o selo laranja`}
+          </span>
+          {parados.size > 0 && (
+            <span style={{ color: tom.fraco }}>
+              {(() => {
+                const aqui = tickets.filter((t) => parados.has(t.id)).length;
+                return aqui === parados.size
+                  ? "— mova para a etapa certa ou finalize com o motivo"
+                  : `— ${aqui} neste funil; os outros estão em outro funil`;
+              })()}
+            </span>
+          )}
+          <div style={{ flex: 1 }} />
+          <Button size="small" onClick={limparParados}>
+            Limpar destaque
+          </Button>
+        </div>
+      )}
+
       {temPeriodo && (
         <div className={classes.faixaDePeriodo} role="region" aria-label="Filtro de período">
           <FilterListOutlinedIcon fontSize="small" />
@@ -3007,6 +3110,7 @@ const Kanban = () => {
         {carregando ? (
           <ContentLoading />
         ) : (
+          <ParadosContext.Provider value={parados}>
           <SelecaoContext.Provider value={contextoDaSelecao}>
             <Board
               data={file}
@@ -3022,6 +3126,7 @@ const Kanban = () => {
               style={{ backgroundColor: "transparent", height: "100%" }}
             />
           </SelecaoContext.Provider>
+          </ParadosContext.Provider>
         )}
       </div>
 

@@ -3,6 +3,23 @@ import sequelize from "../../database";
 import { EH_COLUNA_DE_FECHAMENTO } from "../ReportService/fechamentoPorOrigem";
 import { ColunaParada } from "../../helpers/lembreteDoKanban";
 
+
+/**
+ * O recorte de "card parado", numa implementação só — usada pelo resumo do
+ * popup e pela lista de cards que o Kanban destaca. Duas réguas diriam
+ * "16 parados" no aviso e destacariam 14 no quadro.
+ */
+const filtroDosParados = (ignoradas: number[]): string => `      WHERE tg."companyId" = :companyId
+        AND tg."kanban" = 1
+        AND t."companyId" = :companyId
+        AND tt."createdAt" <= :limite
+        AND NOT COALESCE(t."importedHistory", false)
+        AND NOT COALESCE(t."isGroup", false)
+        AND tg."papel" IS DISTINCT FROM 'lost'
+        AND NOT (tg."papel" IS NULL AND lower(btrim(tg."name")) ~ '(perdid|cancelad|desist)')
+        AND NOT COALESCE(${EH_COLUNA_DE_FECHAMENTO("tg", "p")}, false)
+        ${ignoradas.length ? 'AND tg."id" NOT IN (:ignoradas)' : ""}`;
+
 /**
  * As colunas do Kanban com cards parados há mais de `limiarDias`, para o
  * lembrete diário.
@@ -47,16 +64,7 @@ const ColunasParadasDoKanbanService = async (
        JOIN "Tags" tg ON tg."id" = tt."tagId"
        JOIN "Tickets" t ON t."id" = tt."ticketId"
        LEFT JOIN "Pipelines" p ON p."id" = tg."pipelineId"
-      WHERE tg."companyId" = :companyId
-        AND tg."kanban" = 1
-        AND t."companyId" = :companyId
-        AND tt."createdAt" <= :limite
-        AND NOT COALESCE(t."importedHistory", false)
-        AND NOT COALESCE(t."isGroup", false)
-        AND tg."papel" IS DISTINCT FROM 'lost'
-        AND NOT (tg."papel" IS NULL AND lower(btrim(tg."name")) ~ '(perdid|cancelad|desist)')
-        AND NOT COALESCE(${EH_COLUNA_DE_FECHAMENTO("tg", "p")}, false)
-        ${ignoradas.length ? `AND tg."id" NOT IN (:ignoradas)` : ""}
+      ${filtroDosParados(ignoradas)}
       GROUP BY tg."id", tg."name"`,
     {
       replacements: { companyId, limite, limiteAnterior, ignoradas },
@@ -65,6 +73,42 @@ const ColunasParadasDoKanbanService = async (
   );
 
   return linhas as ColunaParada[];
+};
+
+export interface CardParado {
+  ticketId: number;
+  coluna: string;
+  entrouEm: Date | string;
+}
+
+/** Teto da lista de destaque: acima disso é migração, não lembrete. */
+export const MAX_CARDS_DESTACADOS = 5000;
+
+/** Os cards parados, um por linha, para o Kanban destacar. */
+export const CardsParadosDoKanbanService = async (
+  companyId: number,
+  limiarDias: number,
+  agora: number = Date.now(),
+  ignoradas: number[] = []
+): Promise<CardParado[]> => {
+  const limite = new Date(agora - limiarDias * 24 * 60 * 60 * 1000);
+  const linhas = await sequelize.query<any>(
+    `SELECT tt."ticketId" AS "ticketId",
+            tg."name" AS "coluna",
+            tt."createdAt" AS "entrouEm"
+       FROM "TicketTags" tt
+       JOIN "Tags" tg ON tg."id" = tt."tagId"
+       JOIN "Tickets" t ON t."id" = tt."ticketId"
+       LEFT JOIN "Pipelines" p ON p."id" = tg."pipelineId"
+      ${filtroDosParados(ignoradas)}
+      ORDER BY tt."createdAt"
+      LIMIT ${MAX_CARDS_DESTACADOS}`,
+    {
+      replacements: { companyId, limite, ignoradas },
+      type: QueryTypes.SELECT
+    }
+  );
+  return linhas as CardParado[];
 };
 
 export default ColunasParadasDoKanbanService;
