@@ -2,6 +2,7 @@ import { contarSms } from "../../helpers/smsSegments";
 import { logger } from "../../utils/logger";
 import { obterProvedorDaEmpresa } from "./smsProvider";
 import { estaBloqueado, normalizar } from "./SmsOptOutService";
+import { celularComNonoDigito } from "../../helpers/numeroBrasileiro";
 import RegistrarEnvioDeSmsService from "./RegistrarEnvioDeSmsService";
 
 export type MotivoFalhaSms =
@@ -79,7 +80,15 @@ const SendSmsService = async ({
     return { ok: false, motivo: "numero_invalido", segmentos: 0 };
   }
 
-  if (await estaBloqueado(limpo, companyId)) {
+  // O contato guarda o celular como o WhatsApp entregou — em vários DDDs sem
+  // o 9 — e a operadora de SMS só aceita o número com ele. O descadastro é
+  // conferido nas duas grafias: ele pode ter sido gravado em qualquer uma.
+  const destino = celularComNonoDigito(limpo);
+
+  if (
+    (await estaBloqueado(limpo, companyId)) ||
+    (destino !== limpo && (await estaBloqueado(destino, companyId)))
+  ) {
     return { ok: false, motivo: "descadastrado", segmentos: 0 };
   }
 
@@ -143,14 +152,14 @@ const SendSmsService = async ({
   }
 
   const resposta = await provedor.enviar({
-    numero: limpo,
+    numero: destino,
     texto,
     remetente: senderName
   });
 
   if (!resposta.ok) {
     logger.warn(
-      `[sms] envio para ${limpo} recusado por ${provedor.nome}: ${resposta.erro}`
+      `[sms] envio para ${destino} recusado por ${provedor.nome}: ${resposta.erro}`
     );
 
     /*
@@ -165,7 +174,7 @@ const SendSmsService = async ({
     await RegistrarEnvioDeSmsService({
       companyId,
       provider: provedor.nome,
-      numero: limpo,
+      numero: destino,
       texto,
       segmentos: contagem.segmentos,
       status: "rejeitado",
@@ -192,7 +201,7 @@ const SendSmsService = async ({
    * que horas. O único rastro possível é este.
    */
   logger.info(
-    `[sms] enviado para ${limpo} por ${provedor.nome}` +
+    `[sms] enviado para ${destino} por ${provedor.nome}` +
       ` — ${contagem.segmentos} segmento(s), empresa ${companyId}` +
       `${resposta.idExterno ? `, id ${resposta.idExterno}` : ""}`
   );
@@ -210,7 +219,7 @@ const SendSmsService = async ({
   await RegistrarEnvioDeSmsService({
     companyId,
     provider: provedor.nome,
-    numero: limpo,
+    numero: destino,
     texto,
     segmentos: contagem.segmentos,
     reference: resposta.idExterno,

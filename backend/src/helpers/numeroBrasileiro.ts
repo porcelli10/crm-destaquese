@@ -98,3 +98,20 @@ export const ehEmailValido = (valor: string): boolean =>
   /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(String(valor || "").trim());
 
 export default brazilianNumberVariants;
+
+/**
+ * Celular brasileiro gravado SEM o 9º dígito ganha o 9 (55 + DDD + 8 dígitos
+ * começando por 6-9 → 55 + DDD + 9 + 8). Fixo (2-5) e o resto voltam como
+ * vieram.
+ *
+ * Existe por causa do SMS: o WhatsApp entrega a muitos DDDs (92, 67, 91…) o
+ * número sem o 9, e é assim que ele fica no contato — mas a operadora de SMS
+ * exige o número de hoje. O Dizparos recusava esses envios com "The to must
+ * be a valid phone number" (Empresa 1, 09/11/2026: 3 de 3 rejeitados, todos
+ * com 12 dígitos; os entregues tinham 13).
+ */
+export const celularComNonoDigito = (numero: string): string => {
+  const limpo = String(numero || "").replace(/[^0-9]/g, "");
+  const m = /^55([1-9][1-9])([6-9][0-9]{7})$/.exec(limpo);
+  return m ? `55${m[1]}9${m[2]}` : limpo;
+};
