@@ -19,6 +19,7 @@ import { makeStyles } from "@material-ui/core/styles";
 import api from "../../services/api";
 import toastError from "../../errors/toastError";
 import { AuthContext } from "../../context/Auth/AuthContext";
+import ClientSummary from "../ClientSummary";
 import {
   DIAS_DA_SEMANA,
   LEMBRETES,
@@ -331,6 +332,10 @@ const TaskModal = ({ open, onClose, task, ticket, onSaved, proximaDe }) => {
                 />
               )}
             />
+          )}
+
+          {!vinculoFixo && contatoEscolhido?.id && (
+            <ClientSummary contactId={contatoEscolhido.id} />
           )}
 
           <TextField
