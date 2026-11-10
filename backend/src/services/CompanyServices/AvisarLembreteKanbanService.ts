@@ -5,8 +5,80 @@ import { logger } from "../../utils/logger";
 import { estaNaHora } from "../KanbanAutomationServices/recorrencia";
 import {
   montarConfigDoLembrete,
+  montarResumoDoKanban,
+  lerLimiarDeDias,
+  lerColunasIgnoradas,
+  linhaDoItem,
   ValoresDoLembrete
 } from "../../helpers/lembreteDoKanban";
+import ColunasParadasDoKanbanService from "./ColunasParadasDoKanbanService";
+
+const CHAVE_ULTIMO_ENVIO = "lembreteKanbanUltimoEnvio";
+
+/** Grava a data deste envio; é ela que diz "já estava no aviso anterior". */
+const gravarUltimoEnvio = async (companyId: number, agora: number) => {
+  const valor = new Date(agora).toISOString();
+  const [linha, criada] = await Setting.findOrCreate({
+    where: { companyId, key: CHAVE_ULTIMO_ENVIO },
+    defaults: { companyId, key: CHAVE_ULTIMO_ENVIO, value: valor } as any
+  });
+  if (!criada) await linha.update({ value: valor });
+};
+
+
+interface EntradaDoAviso {
+  companyId: number;
+  texto: string;
+  limiarBruto?: string | null;
+  ultimoBruto?: string | null;
+  ignoradasBruto?: string | null;
+  agora: number;
+}
+
+/**
+ * O payload do popup, numa implementação só — usada pelo job e pela simulação
+ * (`SimularLembreteKanbanService`). Falhar ao montar o resumo não cala o
+ * lembrete: cai no texto de sempre.
+ */
+export const montarAvisoDoLembrete = async ({
+  companyId,
+  texto,
+  limiarBruto,
+  ultimoBruto,
+  ignoradasBruto,
+  agora
+}: EntradaDoAviso) => {
+  let resumo = null;
+  try {
+    const limiar = lerLimiarDeDias(limiarBruto);
+    const ultimo = ultimoBruto ? new Date(ultimoBruto) : null;
+    const colunas = await ColunasParadasDoKanbanService(
+      companyId,
+      limiar,
+      ultimo && Number.isFinite(ultimo.getTime()) ? ultimo : null,
+      agora,
+      lerColunasIgnoradas(ignoradasBruto)
+    );
+    resumo = montarResumoDoKanban(colunas, agora);
+  } catch (err: any) {
+    logger.warn(
+      `[lembreteKanban] resumo falhou na empresa ${companyId}, vai o texto: ${err?.message || err}`
+    );
+  }
+
+  const payload = resumo
+    ? {
+        tipo: "lembreteKanban",
+        central: true,
+        titulo: resumo.titulo,
+        itens: resumo.itens,
+        outras: resumo.outras,
+        mensagem: resumo.mensagem
+      }
+    : { tipo: "lembreteKanban", central: true, mensagem: texto };
+
+  return { payload, resumo };
+};
 
 /**
  * O lembrete diário de "atualize o Kanban". Rodado pelo monitor Bull a cada
@@ -61,19 +133,34 @@ const AvisarLembreteKanbanService = async (
           "lembreteKanbanAtivo",
           "lembreteKanbanHorario",
           "lembreteKanbanDias",
-          "lembreteKanbanTexto"
+          "lembreteKanbanTexto",
+          "lembreteKanbanDiasParado",
+          "lembreteKanbanColunasIgnoradas",
+          CHAVE_ULTIMO_ENVIO
         ]
       }
     }
   });
 
   const porEmpresa = new Map<number, ValoresDoLembrete>();
+  const limiarPorEmpresa = new Map<number, string>();
+  const ultimoEnvioPorEmpresa = new Map<number, string>();
+  const ignoradasPorEmpresa = new Map<number, string>();
   demais.forEach(s => {
     const atual = porEmpresa.get(s.companyId) || {};
     if (s.key === "lembreteKanbanAtivo") atual.ativo = s.value;
     if (s.key === "lembreteKanbanHorario") atual.horario = s.value;
     if (s.key === "lembreteKanbanDias") atual.dias = s.value;
     if (s.key === "lembreteKanbanTexto") atual.texto = s.value;
+    if (s.key === "lembreteKanbanDiasParado") {
+      limiarPorEmpresa.set(s.companyId, s.value);
+    }
+    if (s.key === "lembreteKanbanColunasIgnoradas") {
+      ignoradasPorEmpresa.set(s.companyId, s.value);
+    }
+    if (s.key === CHAVE_ULTIMO_ENVIO) {
+      ultimoEnvioPorEmpresa.set(s.companyId, s.value);
+    }
     porEmpresa.set(s.companyId, atual);
   });
 
@@ -91,17 +178,34 @@ const AvisarLembreteKanbanService = async (
       };
       if (!estaNaHora(gatilho, agora)) continue;
 
+      const { payload, resumo } = await montarAvisoDoLembrete({
+        companyId,
+        texto: config.texto,
+        limiarBruto: limiarPorEmpresa.get(companyId),
+        ultimoBruto: ultimoEnvioPorEmpresa.get(companyId),
+        ignoradasBruto: ignoradasPorEmpresa.get(companyId),
+        agora
+      });
+
       io.to(`company-${companyId}-mainchannel`).emit(
         `company-${companyId}-kanbanReminder`,
-        {
-          tipo: "lembreteKanban",
-          central: true,
-          mensagem: config.texto
-        }
+        payload
       );
 
+      // Grava DEPOIS do emit: é a referência do "já estava" do próximo aviso.
+      try {
+        await gravarUltimoEnvio(companyId, agora);
+      } catch (err: any) {
+        logger.warn(
+          `[lembreteKanban] não gravou o último envio da empresa ${companyId}: ${err?.message || err}`
+        );
+      }
+
       logger.info(
-        `[lembreteKanban] aviso enviado (empresa ${companyId}, ${config.time})`
+        `[lembreteKanban] aviso enviado (empresa ${companyId}, ${config.time})` +
+          (resumo
+            ? `: ${resumo.itens.map(linhaDoItem).join("; ")}`
+            : " sem cards parados")
       );
     } catch (err: any) {
       logger.error(

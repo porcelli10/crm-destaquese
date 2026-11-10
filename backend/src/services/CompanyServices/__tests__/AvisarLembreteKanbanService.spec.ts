@@ -1,6 +1,10 @@
 jest.mock("../../../models/Setting", () => ({
   __esModule: true,
-  default: { findAll: jest.fn() }
+  default: { findAll: jest.fn(), findOrCreate: jest.fn() }
+}));
+jest.mock("../ColunasParadasDoKanbanService", () => ({
+  __esModule: true,
+  default: jest.fn()
 }));
 jest.mock("../../../libs/socket", () => ({
   __esModule: true,
@@ -10,6 +14,7 @@ jest.mock("../../../libs/socket", () => ({
 import AvisarLembreteKanbanService from "../AvisarLembreteKanbanService";
 import Setting from "../../../models/Setting";
 import { getIO } from "../../../libs/socket";
+import ColunasParadasDoKanbanService from "../ColunasParadasDoKanbanService";
 import { TEXTO_PADRAO } from "../../../helpers/lembreteDoKanban";
 
 const mock = (fn: any) => fn as jest.Mock;
@@ -47,6 +52,8 @@ beforeEach(() => {
   emit = jest.fn();
   to = jest.fn(() => ({ emit }));
   mock(getIO).mockReturnValue({ to } as any);
+  mock(ColunasParadasDoKanbanService).mockResolvedValue([]);
+  mock(Setting.findOrCreate).mockResolvedValue([{ update: jest.fn() }, true]);
 });
 
 describe("AvisarLembreteKanbanService", () => {
@@ -154,5 +161,84 @@ describe("AvisarLembreteKanbanService", () => {
     expect(to).toHaveBeenCalledWith("company-9-mainchannel");
     expect(to).toHaveBeenCalledWith("company-21-mainchannel");
     expect(emit).toHaveBeenCalledTimes(2);
+  });
+
+  describe("resumo de cards parados", () => {
+    it("com cards parados, manda a lista por coluna e grava o último envio", async () => {
+      comSettings(
+        [{ companyId: 21 }],
+        linhaAtiva(21, { lembreteKanbanHorario: "17:00" })
+      );
+      const agora = segunda("17:02");
+      mock(ColunasParadasDoKanbanService).mockResolvedValue([
+        {
+          coluna: "Recuperar orçamento",
+          total: 3,
+          maisAntigoEm: new Date(agora - 11 * 86400000),
+          jaEstavam: 0
+        },
+        {
+          coluna: "Não compareceu",
+          total: 16,
+          maisAntigoEm: new Date(agora - 56 * 86400000),
+          jaEstavam: 4
+        }
+      ]);
+
+      await AvisarLembreteKanbanService(agora);
+
+      const payload = emit.mock.calls[0][1];
+      expect(payload.titulo).toBe("Kanban pra atualizar");
+      expect(payload.central).toBe(true);
+      expect(payload.itens).toEqual([
+        { coluna: "Não compareceu", total: 16, diasMaisAntigo: 56, jaEstava: true },
+        { coluna: "Recuperar orçamento", total: 3, diasMaisAntigo: 11, jaEstava: false }
+      ]);
+      expect(payload.mensagem).toMatch(/já estavam no aviso anterior/);
+      expect(Setting.findOrCreate).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { companyId: 21, key: "lembreteKanbanUltimoEnvio" }
+        })
+      );
+    });
+
+    it("passa o limiar e o último envio gravados para a consulta", async () => {
+      comSettings(
+        [{ companyId: 21 }],
+        linhaAtiva(21, {
+          lembreteKanbanHorario: "17:00",
+          lembreteKanbanDiasParado: "10",
+          lembreteKanbanUltimoEnvio: "2026-09-18T20:00:00.000Z",
+          lembreteKanbanColunasIgnoradas: "[12, 40]"
+        })
+      );
+      const agora = segunda("17:02");
+
+      await AvisarLembreteKanbanService(agora);
+
+      expect(ColunasParadasDoKanbanService).toHaveBeenCalledWith(
+        21,
+        10,
+        new Date("2026-09-18T20:00:00.000Z"),
+        agora,
+        [12, 40]
+      );
+    });
+
+    it("a consulta falhando não cala o lembrete: vai o texto de sempre", async () => {
+      comSettings(
+        [{ companyId: 21 }],
+        linhaAtiva(21, { lembreteKanbanHorario: "17:00" })
+      );
+      mock(ColunasParadasDoKanbanService).mockRejectedValue(new Error("db"));
+
+      await AvisarLembreteKanbanService(segunda("17:02"));
+
+      expect(emit.mock.calls[0][1]).toEqual({
+        tipo: "lembreteKanban",
+        central: true,
+        mensagem: TEXTO_PADRAO
+      });
+    });
   });
 });

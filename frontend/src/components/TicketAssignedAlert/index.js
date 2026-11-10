@@ -18,6 +18,7 @@ import HeadsetMicOutlinedIcon from "@material-ui/icons/HeadsetMicOutlined";
 import ViewColumnOutlinedIcon from "@material-ui/icons/ViewColumnOutlined";
 import AssignmentTurnedInOutlinedIcon from "@material-ui/icons/AssignmentTurnedInOutlined";
 import LinkOffOutlinedIcon from "@material-ui/icons/LinkOffOutlined";
+import WarningOutlinedIcon from "@material-ui/icons/ReportProblemOutlined";
 
 import { prazoCurto } from "../../helpers/tarefas";
 
@@ -75,7 +76,7 @@ const tituloDoAviso = (aviso) => {
 
   // O lembrete diário: título fixo, e o texto configurado pela empresa entra
   // como linha de apoio (ver `linhaDoContato`).
-  if (aviso?.tipo === "lembreteKanban") return "Atualize o Kanban";
+  if (aviso?.tipo === "lembreteKanban") return aviso.titulo || "Atualize o Kanban";
 
   if (aviso?.tipo === "suporte") return "Atendimento aguardando no Suporte";
 
@@ -108,6 +109,17 @@ const tituloDoAviso = (aviso) => {
   return "Atendimento atribuído a você";
 };
 
+/**
+ * Uma linha do resumo de cards parados do lembrete do Kanban. A mesma frase do
+ * servidor (`linhaDoItem` em backend/helpers/lembreteDoKanban).
+ */
+const linhaDoResumo = (i) =>
+  `${i.total} ${i.total === 1 ? "card" : "cards"} em "${i.coluna}" ` +
+  `(o mais antigo há ${i.diasMaisAntigo} ${
+    i.diasMaisAntigo === 1 ? "dia" : "dias"
+  })` +
+  (i.jaEstava ? ", já estava no aviso anterior" : "");
+
 /** Chave estável de um aviso: cada tipo se identifica por coisa diferente. */
 const chaveDoAviso = (aviso) => {
   if (aviso.tipo === "conexao") return `conexao-${aviso.whatsappId}`;
@@ -130,7 +142,10 @@ const IconeDoAviso = ({ tipo, className }) => {
   if (tipo === "suporte") {
     return <HeadsetMicOutlinedIcon className={className} fontSize="small" />;
   }
-  if (tipo === "coluna" || tipo === "lembreteKanban") {
+  if (tipo === "lembreteKanban") {
+    return <WarningOutlinedIcon className={className} fontSize="small" />;
+  }
+  if (tipo === "coluna") {
     return <ViewColumnOutlinedIcon className={className} fontSize="small" />;
   }
   return <PersonAddOutlinedIcon className={className} fontSize="small" />;
@@ -193,7 +208,7 @@ const useStyles = makeStyles((theme) => ({
   dialogo: {
     borderTop: `4px solid ${theme.palette.primary.main}`,
     minWidth: 320,
-    maxWidth: 420,
+    maxWidth: 520,
   },
   dialogoConteudo: {
     display: "flex",
@@ -205,6 +220,10 @@ const useStyles = makeStyles((theme) => ({
   dialogoIcone: {
     color: theme.palette.primary.main,
     marginTop: 2,
+  },
+  listaDoResumo: {
+    margin: theme.spacing(1, 0, 1),
+    paddingLeft: theme.spacing(2.5),
   },
   dialogoTitulo: {
     fontWeight: 700,
@@ -313,7 +332,9 @@ const TicketAssignedAlert = ({ volume }) => {
                   .filter(Boolean)
                   .join(" · ") || "Tarefa"
               : tipo === "lembreteKanban"
-              ? data.mensagem || "O Kanban precisa ser atualizado."
+              ? (Array.isArray(data.itens) && data.itens.length
+                  ? data.itens.map(linhaDoResumo).join(" · ")
+                  : data.mensagem) || "O Kanban precisa ser atualizado."
               : data.contactName || "Novo atendimento",
           tag:
             tipo === "conexao"
@@ -414,6 +435,28 @@ const TicketAssignedAlert = ({ volume }) => {
             <Typography id="titulo-do-alerta" className={classes.dialogoTitulo}>
               {tituloDoAviso(atual)}
             </Typography>
+            {atual.tipo === "lembreteKanban" &&
+              Array.isArray(atual.itens) &&
+              atual.itens.length > 0 && (
+                <ul className={classes.listaDoResumo}>
+                  {atual.itens.map((i) => (
+                    <li key={i.coluna}>
+                      <Typography className={classes.contato}>
+                        {linhaDoResumo(i)}
+                      </Typography>
+                    </li>
+                  ))}
+                  {atual.outras > 0 && (
+                    <li>
+                      <Typography className={classes.contato}>
+                        {`e mais ${atual.outras} ${
+                          atual.outras === 1 ? "coluna" : "colunas"
+                        }`}
+                      </Typography>
+                    </li>
+                  )}
+                </ul>
+              )}
             {linhaDoContato && (
               <Typography className={classes.contato}>
                 {linhaDoContato}

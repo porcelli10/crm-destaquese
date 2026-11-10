@@ -9,6 +9,7 @@ import Switch from "@material-ui/core/Switch";
 import FormControlLabel from "@material-ui/core/FormControlLabel";
 import FormHelperText from "@material-ui/core/FormHelperText";
 import TextField from "@material-ui/core/TextField";
+import api from "../../services/api";
 import useSettings from "../../hooks/useSettings";
 import { CHAVE_TIPO_DO_VALOR, atualizarCacheDoTipoDoValor } from "../../hooks/useTipoDoValor";
 import { toast } from 'react-toastify';
@@ -159,6 +160,46 @@ export default function Options(props) {
   const [loadingLembreteDias, setLoadingLembreteDias] = useState(false);
   const [lembreteTexto, setLembreteTexto] = useState("");
   const [loadingLembreteTexto, setLoadingLembreteTexto] = useState(false);
+  const [lembreteDiasParado, setLembreteDiasParado] = useState("7");
+  const [loadingLembreteDiasParado, setLoadingLembreteDiasParado] =
+    useState(false);
+  const [erroLembreteDiasParado, setErroLembreteDiasParado] = useState("");
+  const [lembreteIgnoradas, setLembreteIgnoradas] = useState([]);
+  const [loadingLembreteIgnoradas, setLoadingLembreteIgnoradas] =
+    useState(false);
+  const [colunasDoKanban, setColunasDoKanban] = useState([]);
+
+  /*
+   * As colunas do Kanban (de todos os funis) para o seletor de "fora do
+   * aviso". O nome do funil vai junto porque dois funis podem ter a mesma
+   * coluna. Falhar só esconde as opções; não derruba a tela.
+   */
+  useEffect(() => {
+    (async () => {
+      try {
+        const [{ data: tags }, funis] = await Promise.all([
+          api.get("/tags/list"),
+          api.get("/pipelines").then((r) => r.data || []).catch(() => []),
+        ]);
+        const nomeDoFunil = new Map(funis.map((f) => [f.id, f.name]));
+        const multiplosFunis = funis.length > 1;
+        setColunasDoKanban(
+          (tags || [])
+            .filter((t) => t.kanban === 1)
+            .map((t) => ({
+              id: t.id,
+              rotulo:
+                multiplosFunis && nomeDoFunil.get(t.pipelineId)
+                  ? `${t.name} (${nomeDoFunil.get(t.pipelineId)})`
+                  : t.name,
+            }))
+            .sort((a, b) => a.rotulo.localeCompare(b.rotulo))
+        );
+      } catch (e) {
+        setColunasDoKanban([]);
+      }
+    })();
+  }, []);
   // % padrão de comissão sobre vendas — vale para quem não tem % próprio no
   // cadastro. Em branco = sem comissão (o relatório conta essas vendas à parte).
   const [comissaoPadrao, setComissaoPadrao] = useState("");
@@ -333,6 +374,25 @@ export default function Options(props) {
           }
         } catch (e) {
           /* valor velho inválido: fica o padrão seg–sex */
+        }
+      }
+
+      const lembParado = settings.find(
+        (s) => s.key === "lembreteKanbanDiasParado"
+      );
+      if (lembParado && lembParado.value) {
+        setLembreteDiasParado(lembParado.value);
+      }
+
+      const lembIgnoradas = settings.find(
+        (s) => s.key === "lembreteKanbanColunasIgnoradas"
+      );
+      if (lembIgnoradas && lembIgnoradas.value) {
+        try {
+          const arr = JSON.parse(lembIgnoradas.value);
+          if (Array.isArray(arr)) setLembreteIgnoradas(arr.map(Number));
+        } catch (e) {
+          /* valor inválido: nenhuma ignorada */
         }
       }
 
@@ -577,6 +637,35 @@ export default function Options(props) {
     await update({ key: "lembreteKanbanDias", value: JSON.stringify(dias) });
     toast.success(i18n.t("settings.options.toasts.success"));
     setLoadingLembreteDias(false);
+  }
+
+  /*
+   * Inteiro de 1 a 365. Fora disso o servidor cai no padrão 7 calado, então
+   * recusamos aqui com o motivo.
+   */
+  async function handleChangeLembreteDiasParado() {
+    const bruto = String(lembreteDiasParado).trim();
+    const n = Number(bruto);
+    if (!/^\d+$/.test(bruto) || n < 1 || n > 365) {
+      setErroLembreteDiasParado("Informe um número inteiro de 1 a 365.");
+      return;
+    }
+    setErroLembreteDiasParado("");
+    setLoadingLembreteDiasParado(true);
+    await update({ key: "lembreteKanbanDiasParado", value: String(n) });
+    toast.success(i18n.t("settings.options.toasts.success"));
+    setLoadingLembreteDiasParado(false);
+  }
+
+  async function handleChangeLembreteIgnoradas(ids) {
+    setLembreteIgnoradas(ids);
+    setLoadingLembreteIgnoradas(true);
+    await update({
+      key: "lembreteKanbanColunasIgnoradas",
+      value: JSON.stringify(ids),
+    });
+    toast.success(i18n.t("settings.options.toasts.success"));
+    setLoadingLembreteIgnoradas(false);
   }
 
   async function handleChangeLembreteTexto() {
@@ -1316,7 +1405,7 @@ export default function Options(props) {
             <FormHelperText>
               {loadingLembreteKanban
                 ? i18n.t("settings.options.updating")
-                : "Nos dias e no horário abaixo, todo mundo com o painel aberto recebe um aviso no meio da tela lembrando de mover os cards para a etapa atual. O aviso exige ser fechado. Nasce desligado."}
+                : "Nos dias e no horário abaixo, todo mundo com o painel aberto recebe um aviso no meio da tela com as colunas que têm cards parados (quantos, há quanto tempo o mais antigo está lá, e se já apareciam no aviso anterior). Colunas de fechamento e de perda ficam de fora. O aviso exige ser fechado. Nasce desligado."}
             </FormHelperText>
           </FormControl>
         </Grid>
@@ -1376,6 +1465,63 @@ export default function Options(props) {
           </FormControl>
         </Grid>
 
+        <Grid xs={12} sm={6} md={4} item>
+          <FormControl className={classes.selectContainer}>
+            <TextField
+              id="lembrete-kanban-dias-parado"
+              label="Card parado há mais de (dias)"
+              type="number"
+              value={lembreteDiasParado}
+              disabled={lembreteKanban !== "enabled"}
+              error={!!erroLembreteDiasParado}
+              inputProps={{ min: 1, max: 365, step: 1 }}
+              onChange={(e) => {
+                setLembreteDiasParado(e.target.value);
+                setErroLembreteDiasParado("");
+              }}
+              onBlur={handleChangeLembreteDiasParado}
+            />
+            <FormHelperText error={!!erroLembreteDiasParado}>
+              {erroLembreteDiasParado ||
+                (loadingLembreteDiasParado
+                  ? i18n.t("settings.options.updating")
+                  : "Conta o tempo na coluna. Padrão: 7 dias.")}
+            </FormHelperText>
+          </FormControl>
+        </Grid>
+
+        <Grid xs={12} sm={12} md={8} item>
+          <FormControl className={classes.selectContainer}>
+            <InputLabel id="lembrete-kanban-ignoradas">
+              Colunas fora do aviso
+            </InputLabel>
+            <Select
+              labelId="lembrete-kanban-ignoradas"
+              multiple
+              value={lembreteIgnoradas}
+              disabled={lembreteKanban !== "enabled"}
+              onChange={(e) => handleChangeLembreteIgnoradas(e.target.value)}
+              renderValue={(sel) =>
+                colunasDoKanban
+                  .filter((c) => sel.includes(c.id))
+                  .map((c) => c.rotulo)
+                  .join(", ")
+              }
+            >
+              {colunasDoKanban.map((c) => (
+                <MenuItem key={c.id} value={c.id}>
+                  {c.rotulo}
+                </MenuItem>
+              ))}
+            </Select>
+            <FormHelperText>
+              {loadingLembreteIgnoradas
+                ? i18n.t("settings.options.updating")
+                : "Colunas em que o card fica parado de propósito (ex.: Ativo, Inativo). Fechamento e perda já ficam de fora."}
+            </FormHelperText>
+          </FormControl>
+        </Grid>
+
         <Grid xs={12} sm={12} md={12} item>
           <FormControl className={classes.selectContainer}>
             <TextField
@@ -1392,7 +1538,7 @@ export default function Options(props) {
             <FormHelperText>
               {loadingLembreteTexto
                 ? i18n.t("settings.options.updating")
-                : "Em branco, usa o texto padrão."}
+                : "Vai quando não há nenhum card parado. Em branco, usa o texto padrão."}
             </FormHelperText>
           </FormControl>
         </Grid>
