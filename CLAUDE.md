@@ -8036,6 +8036,36 @@ gravado ANTES do envio e **revertido na falha**.
 >   ativar a **Data Manager API** e pôr `adwords` + `datamanager` na tela de consentimento, PUBLICADA (em "Teste" o
 >   refresh token morre em 7 dias).
 > - Em 09/11 já gravam clique pela landing: IBTECH 111, RC Tech 109, LordFix 103, CB CONECT 70.
+>
+> **2026-11-10 — no ar, e o que já está configurado.** Merge `f171629`, deploy com
+> `rollback-20261110-172757` e dump `atende-20261110-172757.sql`; a migration `20261109230000` rodou.
+> - **Stack file**: `GOOGLE_ADS_CLIENT_ID` (client `1065910269416-…`, projeto "Atendimento WhatsApp"),
+>   `GOOGLE_ADS_CLIENT_SECRET`, `GOOGLE_ADS_REDIRECT_URI=https://api2.destaqueseagora.com.br/google-ads/callback`
+>   e `GOOGLE_ADS_MCC_ID=3983976570` (o MCC da agência, 398-397-6570). Cópia anterior do stack em
+>   `/root/backups/stack-crm-destaquese.yml.antes-googleads-*`. Para conferir sem login:
+>   `node -e 'require("./dist/services/GoogleAdsServices/GoogleAdsConnectService").configuracao()'` dentro do
+>   container → `{"configurado":true,"faltando":[]}`.
+> - **Cloud**: Data Manager API ativada, app OAuth **publicado sem verificação** (aparece "app não verificado"
+>   ao conectar; segue por Avançado). Nível da API ainda **Exploração**: o convite de vínculo continua pelo
+>   cliente até o Básico sair.
+> - **A ordem de configurar, e onde fica**: Marketing › Origem dos leads › cartão do Google Ads.
+>   1. **Empresa 1**: só "Conectar a Conta Google da agência" (a conta com acesso ao MCC). **Não** escolher conta
+>      nem ação ali.
+>   2. **Cada cliente**: colar o ID da conta DO CLIENTE → Verificar vínculo (ativo) → Ação de conversão "Venda no
+>      CRM" (ou o botão Criar ação). O campo da ação fica cinza até a conta estar preenchida.
+>   3. No Google Ads do cliente: vínculo ao MCC pedido por ele (Administrador › Acesso e segurança ›
+>      Administradores › + 398-397-6570) e **marcação automática ligada** (sem ela o clique não traz gclid).
+>   A ação criada à mão no Google Ads: Metas › Conversões › Criar › Conversões off-line › **Pular** a fonte de
+>   dados (a fonte é o CRM, pela API) › categoria **Compra**. O CRM só lista ações do tipo "Importar de cliques".
+> - **Dois erros que aconteceram no primeiro dia:**
+>   - O **id do MCC colado como conta de anúncios** (na IBTECH e na Empresa 1). A venda iria para o MCC, que
+>     não tem campanha. A conta é sempre a do cliente.
+>   - **"Desconectar" APAGA a linha da empresa** (`DesconectarService` = `destroy`): login, conta e ação juntos.
+>     Foram 3 cliques em 16:26–16:28 e as conexões da LordFix, ITV e Empresa 1 sumiram. Na empresa da agência,
+>     desconectar derruba o acesso de TODOS os clientes que usam o MCC.
+> - **Estado no fim do dia**: nenhuma linha em `GoogleAdsCredentials` (tudo desconectado) e **nenhuma venda
+>   enviada ao Google** — o envio pela Data Manager ainda não foi provado contra a API real.
+>   `[google-ads] ticket N fechou mas a conversão não saiu: sem valor lançado` no log é normal: card sem valor.
 
 > **Nada disto falou com a API real.** Exige um developer token com acesso
 > **Basic** aprovado pelo Google, que não existe ainda. Sem ele o serviço
