@@ -1,3 +1,4 @@
+jest.mock("../pixelDaConexao", () => ({ __esModule: true, pixelDaConexao: () => require("../../../models/MetaConversionConfig").default.findOne() }));
 // Models e HTTP mockados: nada aqui fala com banco nem com a Meta de verdade.
 jest.mock("../RegistrarConversaoMetaService", () => ({ __esModule: true, default: jest.fn() }));
 jest.mock("../../../helpers/colunaDoCard", () => ({ __esModule: true, cardNaColunaDeFechamento: jest.fn(), cardNaColunaDeAgendamento: jest.fn() }));

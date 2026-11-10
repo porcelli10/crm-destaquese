@@ -1,3 +1,4 @@
+jest.mock("../pixelDaConexao", () => ({ __esModule: true, pixelDaConexao: () => require("../../../models/MetaConversionConfig").default.findOne() }));
 // Evento de AGENDAMENTO pra Meta (10/10/2026). Models e HTTP mockados.
 jest.mock("../RegistrarConversaoMetaService", () => ({ __esModule: true, default: jest.fn() }));
 jest.mock("../../../models/Contact", () => ({ __esModule: true, default: { findByPk: jest.fn() } }));

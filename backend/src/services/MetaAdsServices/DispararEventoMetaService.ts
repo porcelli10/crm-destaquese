@@ -8,6 +8,7 @@ import MetaConversionConfig from "../../models/MetaConversionConfig";
 import MetaConversionLog from "../../models/MetaConversionLog";
 import { enviarEvento, explicarErro, modoDeEnvio } from "./metaConversionsApi";
 import RegistrarConversaoMetaService from "./RegistrarConversaoMetaService";
+import { datasetDaConexao, filtrarPixelsDaConexao } from "./pixelDaConexao";
 
 /** A Meta só atribui eventos até 7 dias depois do clique no anúncio. */
 const JANELA_DE_ATRIBUICAO_MS = 7 * 24 * 3600 * 1000;
@@ -97,7 +98,14 @@ const DispararEventoMetaService = async ({
       where: { companyId, active: true, ...(ids.length ? { id: { [Op.in]: ids } } : {}) },
       order: [["id", "ASC"]]
     });
-    const alvos = ids.length ? configs : configs.slice(0, 1);
+    // Pixel de outro número seria recusado pela Meta: ficam os da WABA por
+    // onde o lead chegou (e os de modo CRM). Sem escolha na ação, o primeiro
+    // deles; sem saber a WABA, a lista como veio.
+    const daConexao =
+      configs.length > 1
+        ? filtrarPixelsDaConexao(configs, await datasetDaConexao(whatsapp))
+        : configs;
+    const alvos = ids.length ? daConexao : daConexao.slice(0, 1);
     if (!alvos.length) {
       return falhou(
         ids.length

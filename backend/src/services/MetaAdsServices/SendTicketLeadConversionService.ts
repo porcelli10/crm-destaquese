@@ -7,7 +7,7 @@ import Whatsapp from "../../models/Whatsapp";
 import Contact from "../../models/Contact";
 import MetaCredential from "../../models/MetaCredential";
 import MetaAdAccount from "../../models/MetaAdAccount";
-import MetaConversionConfig from "../../models/MetaConversionConfig";
+import { pixelDaConexao } from "./pixelDaConexao";
 import { cardNaColunaDeAgendamento } from "../../helpers/colunaDoCard";
 import { NOME_DO_CAMPO_DE_AGENDAMENTO } from "../ReportService/agendamento";
 import {
@@ -76,12 +76,13 @@ const SendTicketLeadConversionService = async ({
       return desistir("clique no anúncio tem mais de 7 dias (fora da janela da Meta)");
     }
 
-    const config = await MetaConversionConfig.findOne({ where: { companyId, active: true } });
+    const whatsapp = ticket.whatsappId ? await Whatsapp.findByPk(ticket.whatsappId) : null;
+    // Com mais de um pixel, o da WABA por onde o lead chegou (pixelDaConexao).
+    const config = await pixelDaConexao(companyId, whatsapp);
     // Modo CRM: o evento vai casado por telefone/e-mail, sem depender da WABA.
     const modo = modoDeEnvio(config?.sendMode);
     const nomeEnviado = nomeDoEventoNoModo(EVENTO_DE_AGENDAMENTO, modo);
 
-    const whatsapp = ticket.whatsappId ? await Whatsapp.findByPk(ticket.whatsappId) : null;
     if (modo !== "crm" && !whatsapp?.officialWabaId) {
       return desistir("conexão sem WABA (canal não oficial)");
     }

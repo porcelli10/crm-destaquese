@@ -9,6 +9,7 @@ import Contact from "../../models/Contact";
 import MetaCredential from "../../models/MetaCredential";
 import MetaAdAccount from "../../models/MetaAdAccount";
 import MetaConversionConfig from "../../models/MetaConversionConfig";
+import { pixelDaConexao } from "./pixelDaConexao";
 import { getClosedTagId } from "../../helpers/KanbanClosedColumn";
 import { cardNaColunaDeFechamento } from "../../helpers/colunaDoCard";
 import {
@@ -124,9 +125,8 @@ const SendTicketConversionService = async ({
     // Destino: o dataset próprio da empresa (token do Gerenciador de Eventos)
     // vem primeiro. É o caminho que não depende de App Review — quem
     // configurou já provou que o token escreve, no teste do cadastro.
-    const config = await MetaConversionConfig.findOne({
-      where: { companyId, active: true }
-    });
+    // Com mais de um pixel, o da WABA por onde o lead chegou (pixelDaConexao).
+    const config = await pixelDaConexao(companyId, whatsapp);
 
     // Sem destino próprio, cai no caminho oficial: dataset criado na WABA,
     // assinado pelo token da integração de ANÚNCIOS. A conta de anúncios vem

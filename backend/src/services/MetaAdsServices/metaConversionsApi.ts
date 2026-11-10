@@ -120,6 +120,28 @@ const descreverErro = (err: any): string => {
  * para a conta de anúncios. Existe um por WABA e não muda — quem chama guarda
  * o id e não repete esta consulta.
  */
+/**
+ * O conjunto de dados que a Meta liga a esta WABA, só LENDO (nunca cria).
+ * `null` quando não há ou quando a leitura falha — quem chama decide o que
+ * fazer sem ele. É ele que diz qual pixel cadastrado serve a qual número.
+ */
+export const datasetDaWaba = async (
+  wabaId: string,
+  accessToken: string
+): Promise<string | null> => {
+  try {
+    const { data } = await axios.get(`${GRAPH_BASE}/${version()}/${wabaId}/dataset`, {
+      params: { access_token: accessToken },
+      timeout: 15000
+    });
+    const id = data?.data?.[0]?.id;
+    return id ? String(id) : null;
+  } catch (err) {
+    logger.warn(`[meta-capi] GET dataset da WABA ${wabaId} falhou: ${descreverErro(err)}`);
+    return null;
+  }
+};
+
 export const obterOuCriarDataset = async (
   wabaId: string,
   accessToken: string

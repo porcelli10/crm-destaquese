@@ -1,3 +1,4 @@
+jest.mock("../pixelDaConexao", () => ({ __esModule: true, datasetDaConexao: async () => null, filtrarPixelsDaConexao: (c: any) => c }));
 // Ação "Disparar conversão" das automações (14/10/2026). Models e HTTP mockados.
 jest.mock("../../../models/Contact", () => ({ __esModule: true, default: { findByPk: jest.fn() } }));
 jest.mock("../../../models/Ticket", () => ({ __esModule: true, default: { findOne: jest.fn() } }));
