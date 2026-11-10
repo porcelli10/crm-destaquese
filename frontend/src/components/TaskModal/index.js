@@ -276,13 +276,18 @@ const TaskModal = ({ open, onClose, task, ticket, onSaved, proximaDe }) => {
   return (
     <Dialog open={open} onClose={onClose} maxWidth="sm" scroll="paper">
       <DialogTitle>
-        {editando ? "Editar tarefa" : proximaDe ? "Próxima atividade" : "Nova tarefa"}
+        {editando
+          ? "Editar tarefa"
+          : proximaDe
+          ? "Tarefa concluída — qual a próxima atividade?"
+          : "Nova tarefa"}
       </DialogTitle>
       <DialogContent dividers>
         <div className={classes.campos}>
           {!editando && proximaDe && (
             <div className={classes.vinculo}>
-              Depois de <strong>{proximaDe.title}</strong>, concluída agora.
+              <strong>{proximaDe.title}</strong> foi concluída. Se não houver
+              próximo passo com este cliente, é só clicar em "Não criar agora".
             </div>
           )}
           {vinculoFixo && contato && (
@@ -489,7 +494,7 @@ const TaskModal = ({ open, onClose, task, ticket, onSaved, proximaDe }) => {
       </DialogContent>
       <DialogActions>
         <Button onClick={onClose} disabled={salvando}>
-          Cancelar
+          {proximaDe && !editando ? "Não criar agora" : "Cancelar"}
         </Button>
         <Button
           onClick={handleSalvar}
@@ -499,7 +504,7 @@ const TaskModal = ({ open, onClose, task, ticket, onSaved, proximaDe }) => {
           disabled={salvando}
           startIcon={salvando ? <CircularProgress size={14} /> : null}
         >
-          {editando ? "Salvar" : "Criar tarefa"}
+          {editando ? "Salvar" : proximaDe ? "Criar próxima" : "Criar tarefa"}
         </Button>
       </DialogActions>
     </Dialog>

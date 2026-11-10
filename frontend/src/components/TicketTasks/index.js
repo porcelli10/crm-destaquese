@@ -13,7 +13,6 @@ import { SocketContext } from "../../context/Socket/SocketContext";
 import ConfirmationModal from "../ConfirmationModal";
 import TaskItem from "../TaskItem";
 import TaskModal from "../TaskModal";
-import { oferecerProximaTarefa } from "../ProximaTarefaToast";
 
 const useStyles = makeStyles((theme) => ({
   lista: {
@@ -149,11 +148,13 @@ const TicketTasks = ({ ticketId, contactId, ticket, onChanged, onCarregou }) => 
       const { data } = await api.put(`/tasks/${task.id}`, {
         status: task.status === "concluida" ? "pendente" : "concluida",
       });
-      // Concluir oferece a próxima atividade, no mesmo atendimento.
-      if (task.status !== "concluida") {
-        oferecerProximaTarefa(mensagemAoAlternar(task, data), () =>
-          setModal({ open: true, task: null, proximaDe: task })
-        );
+      // Concluir uma tarefa única abre a próxima atividade, no mesmo
+      // atendimento. A recorrente só ganha a frase: a próxima vez dela já
+      // existe, e é a única em que a caixa marcada "não fica marcada".
+      const concluiu = task.status !== "concluida" && data?.status === "concluida";
+      if (concluiu) setModal({ open: true, task: null, proximaDe: task });
+      else if (data?.recurrence && task.status !== "concluida") {
+        toast.success(mensagemAoAlternar(task, data));
       }
       await carregar();
       if (concluidas) await carregarConcluidas();

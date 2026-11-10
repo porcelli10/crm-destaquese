@@ -19,7 +19,6 @@ import EmptyState from "../../components/EmptyState";
 import ConfirmationModal from "../../components/ConfirmationModal";
 import TaskItem from "../../components/TaskItem";
 import TaskModal from "../../components/TaskModal";
-import { oferecerProximaTarefa } from "../../components/ProximaTarefaToast";
 import api from "../../services/api";
 import toastError from "../../errors/toastError";
 import { SocketContext } from "../../context/Socket/SocketContext";
@@ -211,12 +210,12 @@ const ToDoList = () => {
       const { data } = await api.put(`/tasks/${task.id}`, {
         status: task.status === "concluida" ? "pendente" : "concluida",
       });
-      const mensagem = mensagemAoAlternar(task, data);
-      if (task.status === "concluida") toast.success(mensagem);
-      else
-        oferecerProximaTarefa(mensagem, () =>
-          setModal({ open: true, task: null, proximaDe: task })
-        );
+      // Concluir uma tarefa única abre a próxima atividade no centro da tela,
+      // já com o cliente e o responsável — a recorrente não, porque a próxima
+      // vez dela já existe e a janela apareceria a cada repetição.
+      const concluiu = task.status !== "concluida" && data?.status === "concluida";
+      if (concluiu) setModal({ open: true, task: null, proximaDe: task });
+      else toast.success(mensagemAoAlternar(task, data));
       carregar(1);
     } catch (err) {
       toastError(err);
