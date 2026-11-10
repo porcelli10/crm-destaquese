@@ -25,11 +25,6 @@ import Tag from "../Tag";
 import UserAvatar from "../UserAvatar";
 import ContactModal from "../ContactModal";
 import TicketNotes from "../TicketNotes";
-
-// Os detalhes do lead (o mesmo modal do card do Kanban) entram sob demanda:
-// ele importa a lista de tarefas, que importa esta linha — um import direto
-// fecharia o ciclo CardDetailsModal → TicketTasks → TaskItem → CardDetailsModal.
-const CardDetailsModal = lazy(() => import("../CardDetailsModal"));
 import {
   SITUACOES,
   descreverRecorrencia,
@@ -37,6 +32,11 @@ import {
   prazoCurto,
   situacaoDaTarefa,
 } from "../../helpers/tarefas";
+
+// Os detalhes do lead (o mesmo modal do card do Kanban) entram sob demanda:
+// ele importa a lista de tarefas, que importa esta linha — um import direto
+// fecharia o ciclo CardDetailsModal → TicketTasks → TaskItem → CardDetailsModal.
+const CardDetailsModal = lazy(() => import("../CardDetailsModal"));
 
 const useStyles = makeStyles((theme) => ({
   item: {
