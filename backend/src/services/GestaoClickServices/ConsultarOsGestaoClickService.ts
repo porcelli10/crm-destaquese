@@ -38,6 +38,14 @@ const clientesDoCpf = async (integracao: GestaoClickIntegration, cpf: string): P
   return [];
 };
 
+/** O.S. achada só pelo número: o que pode ir a quem não provou ser o dono. */
+const soASituacao = (os: OsDoGestaoClickParaOAgente): OsDoGestaoClickParaOAgente => ({
+  ...os,
+  problema: null,
+  valorTotal: null,
+  link: null
+});
+
 /** Mesmo teto do InforOS e do CRM: cabe numa resposta de WhatsApp. */
 const MAXIMO_NA_LISTA = 5;
 
@@ -71,25 +79,22 @@ const ConsultarOsGestaoClickService = async ({
       : await clientesDoTelefone(integracao, companyId, telefone);
     const alvo = numero !== undefined && numero !== "" ? numeroDaOs(numero) : null;
 
-    if (!clientes.length) {
-      return {
-        ok: false,
-        motivo: alvo ? "nao_encontrada" : "sem_os_no_telefone"
-      };
-    }
-
     if (alvo) {
       const r = await chamarGestaoClick(integracao, "get", "ordens_servicos", {
         params: { codigo: alvo, limite: 20 }
       });
-      const achada = (r?.data || []).find(
-        (o: any) =>
-          Number(o.codigo) === alvo && clientes.includes(String(o.cliente_id))
-      );
-      return achada
-        ? { ok: true, os: osParaOAgente(achada) }
-        : { ok: false, motivo: "nao_encontrada" };
+      const doCodigo = (r?.data || []).filter((o: any) => Number(o.codigo) === alvo);
+      const doDono = doCodigo.find((o: any) => clientes.includes(String(o.cliente_id)));
+      if (doDono) return { ok: true, os: osParaOAgente(doDono) };
+      // Dono não confere (cliente cadastrado sem celular ou com outro número —
+      // RC Tech 10/11): decisão do Fabio, acha PELO NÚMERO da O.S. Como não dá
+      // pra saber se quem pergunta é o dono, vai SÓ a situação e o aparelho:
+      // sem valor, problema nem o link do PDF (que traz os dados do cliente).
+      if (doCodigo.length === 1) return { ok: true, os: soASituacao(osParaOAgente(doCodigo[0])) };
+      return { ok: false, motivo: "nao_encontrada" };
     }
+
+    if (!clientes.length) return { ok: false, motivo: "sem_os_no_telefone" };
 
     // Sem número: as mais recentes de cada cliente do telefone (quase sempre um).
     const todas: any[] = [];

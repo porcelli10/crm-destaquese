@@ -74,7 +74,7 @@ describe("ConsultarOsGestaoClickService", () => {
     expect(r).toEqual({ ok: false, motivo: "sem_os_no_telefone" });
   });
 
-  it("O.S. de OUTRO cliente pelo número responde igual à que não existe", async () => {
+  it("O.S. de OUTRO cliente pelo número: acha pelo número, só a situação (sem valor/link)", async () => {
     achaContato.mockResolvedValue({ gestaoClickClienteId: "9" });
     chamar.mockResolvedValue({ data: [os("1022", "4")] });
 
@@ -83,6 +83,32 @@ describe("ConsultarOsGestaoClickService", () => {
       telefone: TEL,
       numero: "1022"
     });
+
+    expect(r.ok).toBe(true);
+    expect(r.os?.numero).toBe(1022);
+    expect(r.os?.status).toBe("Execução");
+    expect(r.os?.valorTotal).toBeNull();
+    expect(r.os?.link).toBeNull();
+  });
+
+  it("telefone sem cliente no GestãoClick: acha pelo número da O.S. (RC Tech 10/11)", async () => {
+    achaContato.mockResolvedValue(null);
+    chamar
+      .mockResolvedValueOnce({ data: [] }) // clientes pelo telefone (1ª grafia)
+      .mockResolvedValueOnce({ data: [] }) // 2ª grafia
+      .mockResolvedValue({ data: [os("7776317", "63579920")] });
+
+    const r = await ConsultarOsGestaoClickService({ companyId: 1, telefone: TEL, numero: "7776317" });
+
+    expect(r.ok).toBe(true);
+    expect(r.os?.valorTotal).toBeNull();
+  });
+
+  it("número que não existe continua nao_encontrada", async () => {
+    achaContato.mockResolvedValue({ gestaoClickClienteId: "9" });
+    chamar.mockResolvedValue({ data: [] });
+
+    const r = await ConsultarOsGestaoClickService({ companyId: 1, telefone: TEL, numero: "999" });
 
     expect(r).toEqual({ ok: false, motivo: "nao_encontrada" });
   });
