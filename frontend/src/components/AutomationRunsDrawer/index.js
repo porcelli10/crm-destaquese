@@ -69,6 +69,9 @@ const GATILHOS = {
   retroactive: "execução nos cards já na coluna",
   recurring: "execução recorrente",
   client_waiting: "cliente sem resposta da equipe",
+  // Não é automação: o próprio sistema enviou (conversão da Meta no
+  // agendamento/venda). Aparece aqui para ninguém concluir que "não foi".
+  system: "enviado pelo sistema, sem automação",
 };
 
 const useStyles = makeStyles((theme) => ({
@@ -381,7 +384,7 @@ const AutomationRunsDrawer = ({ open, onClose, coluna, automacoes = [] }) => {
                     {run.contactName || run.contactNumber || "Sem contato"}
                   </Typography>
                   <Typography className={classes.automacao}>
-                    {`Automação: ${run.automationName || "—"}`}
+                    {`${run.event === "system" ? "Sistema" : "Automação"}: ${run.automationName || "—"}`}
                   </Typography>
                   <Typography className={classes.quando}>
                     {desdeQuando(run.createdAt)}

@@ -81,3 +81,27 @@ export const colunaEhDeAgendamento = async (tagId: number, companyId: number): P
   );
   return rows.length > 0;
 };
+
+/**
+ * A coluna do Kanban em que o card está AGORA (id e nome), ou `null` quando ele
+ * está na raia "Em aberto". Serve para carimbar no histórico de execuções o
+ * que o SISTEMA enviou sozinho (conversão da Meta), na coluna certa.
+ */
+export const colunaAtualDoCard = async (
+  ticketId: number,
+  companyId: number
+): Promise<{ id: number; name: string } | null> => {
+  const { default: sequelize } = await import("../database");
+  const rows = (await sequelize.query(
+    `SELECT tg."id", tg."name"
+       FROM "TicketTags" tt
+       JOIN "Tags" tg ON tg."id" = tt."tagId"
+      WHERE tt."ticketId" = :ticketId
+        AND tg."companyId" = :companyId
+        AND tg."kanban" = 1
+      ORDER BY tt."updatedAt" DESC
+      LIMIT 1`,
+    { replacements: { ticketId, companyId }, type: QueryTypes.SELECT }
+  )) as Array<{ id: number; name: string }>;
+  return rows[0] ? { id: Number(rows[0].id), name: rows[0].name } : null;
+};

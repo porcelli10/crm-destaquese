@@ -121,7 +121,27 @@ const montarHistorico = (eventos, runs) => {
     });
   }
   for (const r of Array.isArray(runs) ? runs : []) {
-    const acoes = (Array.isArray(r.actions) ? r.actions : [])
+    // A rota devolve `acoes` (ja parseadas); `actions` era o nome antigo, e
+    // lendo so ele o detalhe das acoes nunca aparecia aqui.
+    const lista = Array.isArray(r.acoes) ? r.acoes : Array.isArray(r.actions) ? r.actions : [];
+    // Envio que o SISTEMA fez sozinho (conversao da Meta no agendamento/venda):
+    // nao e automacao de ninguem, e a frase diz isso.
+    if (r.event === "system") {
+      const a = lista[0] || {};
+      itens.push({
+        id: `r${r.id}`,
+        quando: r.createdAt,
+        partes: [
+          { t: "Sistema: " },
+          { n: r.automationName || "envio automatico" },
+          { t: a.ok === false ? " FALHOU" : " enviada" },
+          { t: a.motivo ? ` (${a.motivo})` : "" },
+        ],
+        autoria: "sistema",
+      });
+      continue;
+    }
+    const acoes = lista
       .map((a) => {
         const rotulo = ROTULO_DA_ACAO[a.type] || a.type;
         if (a.ok) return rotulo;
