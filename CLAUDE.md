@@ -6424,6 +6424,44 @@ tarefa única), migration `20261030120000`.
 25 testes em `helpers/__tests__/recorrenciaDaTarefa.spec.ts` e 2 no
 `AvisarTarefasVencendoService.spec.ts`.
 
+### Detalhes do cliente e a próxima atividade (2026-11-10)
+
+Pedido de um atendente, via Fabio: abrir os detalhes do cliente de dentro da
+tarefa, ver o cliente ANTES de criar a tarefa e, ao concluir, criar a próxima.
+Só frontend (commits `176b51b`, `bb1fcf2`, `411e3e2`, `d0f1afd`).
+
+- **Ícone "Detalhes do cliente" na linha da tarefa** (`components/TaskItem`,
+  fora do `compacto`): com atendimento abre o `CardDetailsModal` — o mesmo do
+  card do Kanban (etapa, valor, etiquetas, ficha, notas, tarefas, histórico,
+  Ligar, Abrir atendimento); sem atendimento, o `ContactModal`. Os ícones de
+  ação passaram de opacidade 0.35 para 0.6 — o de pessoa existia desde 05/11 e
+  ninguém o via.
+- **`CardDetailsModal` entra por `lazy`, e a declaração fica DEPOIS de todos os
+  imports.** Import direto fecharia o ciclo CardDetailsModal → TicketTasks →
+  TaskItem → CardDetailsModal. E o `lazy` no meio dos imports quebra o build
+  do CRA (`import/first`) — foi o primeiro build desse dia.
+- **Resumo do cliente no modal da tarefa** (`components/ClientSummary`), assim
+  que o cliente é escolhido no campo (só sem vínculo fixo — vindo da conversa
+  ou do card ele é redundante): nome, número e e-mail; etapa, valor, dono e
+  etiquetas; campos preenchidos da ficha; O.S. em andamento; tarefas
+  pendentes; a última nota; e "Ver detalhes completos" (o `CardDetailsModal`).
+  Lê `GET /extensao/conversa?contactId=` — a rota da extensão do Chrome, que
+  junta tudo numa ida e escopa pela empresa do token. Sem atendimento, diz que
+  a tarefa fica só com o contato.
+- **Concluir abre a próxima atividade NO CENTRO da tela** (`TaskModal` com
+  `proximaDe`): título "Tarefa concluída — qual a próxima atividade?", o mesmo
+  cliente, o mesmo atendimento e o mesmo responsável, título em branco,
+  botões "Criar próxima" e "Não criar agora". Vale na aba Tarefas, na conversa
+  e no card. Nasceu como toast com botão (10 s) e foi trocada no mesmo dia:
+  no canto da tela passava despercebido.
+  - **Só tarefa ÚNICA** (`data.status === "concluida"` na volta do PUT). A
+    recorrente volta como `pendente` com a próxima vez já marcada; abrir a
+    janela a cada repetição seria perseguição. Reabrir também não abre.
+  - **A próxima fica no MESMO atendimento** da anterior (`ticketId` dela),
+    enquanto o cliente não for trocado no campo. Mandar só o `contactId`
+    faria o servidor escolher o atendimento mais recente do contato, que na
+    empresa com dois números pode ser outra conversa.
+
 ## Kanban — executar a automação nos cards que JÁ estão na coluna (2026-09-18)
 
 O interruptor **"Executar retroativamente (em breve)"** do builder existia
