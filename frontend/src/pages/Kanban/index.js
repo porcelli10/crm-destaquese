@@ -244,6 +244,13 @@ const ParadosDaColuna = ({ laneId }) => {
   );
 };
 
+/**
+ * Largura do cabeçalho da coluna. É a do card (o react-trello limita o card a
+ * 250px de conteúdo, mais 12px de cada lado): assim a coluna não fica mais
+ * larga que os cards por causa do título.
+ */
+const LARGURA_DO_CABECALHO = 274;
+
 /** A caixa de cada card. Só existe no modo de seleção. */
 const CheckDoCard = ({ ticketId }) => {
   const { ativo, selecionados, alternar } = useContext(SelecaoContext);
@@ -1262,16 +1269,46 @@ const Kanban = () => {
       const chaveDoCabecalho =
         props.id === "lane0" ? chaveDaRaia(raiaRef.current.pipelineId) : props.id;
       return (
-        <div style={{ padding: "4px 2px 8px" }}>
+        /*
+          Largura FIXA, na medida do card. A coluna do react-trello se ajusta
+          ao conteúdo mais largo, e o título não quebrava: um nome comprido
+          ("Orçamento enviado: vidro, tablet, bateria e tampa") alargava a
+          coluna além dos cards. Agora o título quebra em até duas linhas e o
+          nome inteiro fica no tooltip.
+        */
+        <div
+          style={{
+            padding: "4px 2px 8px",
+            width: LARGURA_DO_CABECALHO,
+            maxWidth: LARGURA_DO_CABECALHO,
+            boxSizing: "border-box",
+          }}
+        >
           <div
             style={{
               display: "flex",
               alignItems: "center",
               justifyContent: "space-between",
+              gap: 4,
             }}
           >
             <CheckDaColuna ids={idsDaColuna} />
-            <span style={{ fontWeight: 700 }}>{props.title}</span>
+            <span
+              title={props.title}
+              style={{
+                fontWeight: 700,
+                flex: "1 1 auto",
+                minWidth: 0,
+                overflow: "hidden",
+                display: "-webkit-box",
+                WebkitLineClamp: 2,
+                WebkitBoxOrient: "vertical",
+                overflowWrap: "anywhere",
+                lineHeight: 1.3,
+              }}
+            >
+              {props.title}
+            </span>
             {/* O raio so aparece onde HA automacao: numa coluna sem
                 nenhuma ele seria um botao que abre uma lista sempre vazia. */}
             {(automacoesPorColunaRef.current[chaveDoCabecalho] || []).length > 0 && (
