@@ -202,6 +202,48 @@ const SeloDeParado = ({ ticketId }) => {
   );
 };
 
+/**
+ * O selo do cabeçalho da coluna: quantos cards parados ela tem. Conta pelo id
+ * da coluna que o servidor manda (`tagId`), não pelo nome — dois funis podem
+ * ter colunas com o mesmo nome. A raia "Em aberto" nunca tem (não é coluna).
+ */
+const ParadosDaColuna = ({ laneId }) => {
+  const parados = useContext(ParadosContext);
+  if (!parados.size || laneId === "lane0") return null;
+  let total = 0;
+  let maisAntigo = 0;
+  parados.forEach((p) => {
+    if (String(p.tagId) === String(laneId)) {
+      total += 1;
+      if (p.dias > maisAntigo) maisAntigo = p.dias;
+    }
+  });
+  if (!total) return null;
+  return (
+    <Tooltip
+      title={`${total} card${total === 1 ? "" : "s"} parado${total === 1 ? "" : "s"} nesta coluna, o mais antigo há ${maisAntigo} ${maisAntigo === 1 ? "dia" : "dias"}`}
+    >
+      <div
+        style={{
+          display: "inline-flex",
+          alignItems: "center",
+          gap: 4,
+          marginTop: 4,
+          padding: "2px 8px",
+          borderRadius: 999,
+          backgroundColor: "#FFE0B2",
+          color: "#8A3D00",
+          fontSize: "0.72rem",
+          fontWeight: 700,
+        }}
+      >
+        <ReportProblemOutlinedIcon style={{ fontSize: 13 }} />
+        {`${total} parado${total === 1 ? "" : "s"} · até ${maisAntigo} ${maisAntigo === 1 ? "dia" : "dias"}`}
+      </div>
+    </Tooltip>
+  );
+};
+
 /** A caixa de cada card. Só existe no modo de seleção. */
 const CheckDoCard = ({ ticketId }) => {
   const { ativo, selecionados, alternar } = useContext(SelecaoContext);
@@ -1263,6 +1305,7 @@ const Kanban = () => {
           <div style={{ fontSize: "0.72rem", opacity: 0.6 }}>
             {meta.count} negócio{meta.count === 1 ? "" : "s"}
           </div>
+          <ParadosDaColuna laneId={props.id} />
         </div>
       );
     },

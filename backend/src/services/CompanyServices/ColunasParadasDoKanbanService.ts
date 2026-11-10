@@ -77,6 +77,7 @@ const ColunasParadasDoKanbanService = async (
 
 export interface CardParado {
   ticketId: number;
+  tagId: number;
   coluna: string;
   entrouEm: Date | string;
 }
@@ -94,6 +95,7 @@ export const CardsParadosDoKanbanService = async (
   const limite = new Date(agora - limiarDias * 24 * 60 * 60 * 1000);
   const linhas = await sequelize.query<any>(
     `SELECT tt."ticketId" AS "ticketId",
+            tg."id" AS "tagId",
             tg."name" AS "coluna",
             tt."createdAt" AS "entrouEm"
        FROM "TicketTags" tt

@@ -65,6 +65,7 @@ kanbanReminderRoutes.get(
       truncado: cards.length >= MAX_CARDS_DESTACADOS,
       cards: cards.map(c => ({
         ticketId: Number(c.ticketId),
+        tagId: Number(c.tagId),
         coluna: c.coluna,
         dias: Math.max(
           0,
