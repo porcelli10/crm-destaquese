@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { Suspense, lazy, useState } from "react";
 import { useHistory } from "react-router-dom";
 import { toast } from "react-toastify";
 
@@ -25,6 +25,11 @@ import Tag from "../Tag";
 import UserAvatar from "../UserAvatar";
 import ContactModal from "../ContactModal";
 import TicketNotes from "../TicketNotes";
+
+// Os detalhes do lead (o mesmo modal do card do Kanban) entram sob demanda:
+// ele importa a lista de tarefas, que importa esta linha — um import direto
+// fecharia o ciclo CardDetailsModal → TicketTasks → TaskItem → CardDetailsModal.
+const CardDetailsModal = lazy(() => import("../CardDetailsModal"));
 import {
   SITUACOES,
   descreverRecorrencia,
@@ -99,7 +104,7 @@ const useStyles = makeStyles((theme) => ({
   acoes: {
     display: "flex",
     flexShrink: 0,
-    opacity: 0.35,
+    opacity: 0.6,
     transition: "opacity .15s",
   },
 }));
@@ -119,6 +124,7 @@ const TaskItem = ({ task, onToggle, onEdit, onDelete, compacto = false }) => {
   const history = useHistory();
 
   const [contatoAberto, setContatoAberto] = useState(false);
+  const [detalhesAbertos, setDetalhesAbertos] = useState(false);
   const [notasAbertas, setNotasAbertas] = useState(false);
   const [avisando, setAvisando] = useState(false);
 
@@ -146,11 +152,11 @@ const TaskItem = ({ task, onToggle, onEdit, onDelete, compacto = false }) => {
   // Mesmo caminho do ⋮ da conversa: o servidor lê o número do contato pelo
   // atendimento e publica no tópico ntfy da empresa; o motivo da recusa (sem
   // integração, número não discável, grupo) volta no toast.
-  const enviarNumero = async () => {
-    if (!temTicket) return;
+  const enviarNumero = async (id = ticketId) => {
+    if (!id) return;
     setAvisando(true);
     try {
-      const { data } = await api.post(`/tickets/${ticketId}/ntfy`);
+      const { data } = await api.post(`/tickets/${id}/ntfy`);
       toast.success(`Número enviado para o celular: ${data.numero}`);
     } catch (err) {
       toastError(err);
@@ -227,11 +233,16 @@ const TaskItem = ({ task, onToggle, onEdit, onDelete, compacto = false }) => {
 
       <div className={classes.acoes}>
         {!compacto && temContato && (
-          <Tooltip title="Ver dados do cliente">
+          <Tooltip title="Detalhes do cliente">
             <IconButton
               size="small"
-              onClick={() => setContatoAberto(true)}
-              aria-label="Ver dados do cliente"
+              // Com atendimento, os detalhes do lead inteiros (etapa, valor,
+              // etiquetas, ficha, notas, tarefas, histórico) — o mesmo modal
+              // do card do Kanban. Sem atendimento, só o cadastro do contato.
+              onClick={() =>
+                temTicket ? setDetalhesAbertos(true) : setContatoAberto(true)
+              }
+              aria-label="Detalhes do cliente"
             >
               <PersonOutlineIcon fontSize="small" />
             </IconButton>
@@ -241,7 +252,7 @@ const TaskItem = ({ task, onToggle, onEdit, onDelete, compacto = false }) => {
           <Tooltip title="Enviar número para o celular">
             <IconButton
               size="small"
-              onClick={enviarNumero}
+              onClick={() => enviarNumero()}
               disabled={avisando}
               aria-label="Enviar número para o celular"
             >
@@ -282,6 +293,21 @@ const TaskItem = ({ task, onToggle, onEdit, onDelete, compacto = false }) => {
           onClose={() => setContatoAberto(false)}
           contactId={contato.id}
         />
+      )}
+
+      {!compacto && temTicket && detalhesAbertos && (
+        <Suspense fallback={null}>
+          <CardDetailsModal
+            open={detalhesAbertos}
+            onClose={() => setDetalhesAbertos(false)}
+            ticket={{ ...task.ticket, contact: contato }}
+            onOpenTicket={(uuid) => {
+              setDetalhesAbertos(false);
+              if (uuid) history.push(`/tickets/${uuid}`);
+            }}
+            onCall={(id) => enviarNumero(id)}
+          />
+        </Suspense>
       )}
 
       {!compacto && temTicket && (

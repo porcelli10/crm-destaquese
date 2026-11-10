@@ -19,6 +19,7 @@ import EmptyState from "../../components/EmptyState";
 import ConfirmationModal from "../../components/ConfirmationModal";
 import TaskItem from "../../components/TaskItem";
 import TaskModal from "../../components/TaskModal";
+import { oferecerProximaTarefa } from "../../components/ProximaTarefaToast";
 import api from "../../services/api";
 import toastError from "../../errors/toastError";
 import { SocketContext } from "../../context/Socket/SocketContext";
@@ -151,7 +152,7 @@ const ToDoList = () => {
   const [hasMore, setHasMore] = useState(false);
   const [pagina, setPagina] = useState(1);
   const [carregando, setCarregando] = useState(false);
-  const [modal, setModal] = useState({ open: false, task: null });
+  const [modal, setModal] = useState({ open: false, task: null, proximaDe: null });
   const [apagando, setApagando] = useState(null);
 
   useEffect(() => {
@@ -210,7 +211,12 @@ const ToDoList = () => {
       const { data } = await api.put(`/tasks/${task.id}`, {
         status: task.status === "concluida" ? "pendente" : "concluida",
       });
-      toast.success(mensagemAoAlternar(task, data));
+      const mensagem = mensagemAoAlternar(task, data);
+      if (task.status === "concluida") toast.success(mensagem);
+      else
+        oferecerProximaTarefa(mensagem, () =>
+          setModal({ open: true, task: null, proximaDe: task })
+        );
       carregar(1);
     } catch (err) {
       toastError(err);
@@ -251,7 +257,8 @@ const ToDoList = () => {
       <TaskModal
         open={modal.open}
         task={modal.task}
-        onClose={() => setModal({ open: false, task: null })}
+        proximaDe={modal.proximaDe}
+        onClose={() => setModal({ open: false, task: null, proximaDe: null })}
         onSaved={() => carregar(1)}
       />
       <ConfirmationModal

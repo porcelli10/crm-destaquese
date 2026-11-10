@@ -93,8 +93,11 @@ const useStyles = makeStyles((theme) => ({
  *   quê lembrar (o servidor também o zera).
  * - O responsável nasce como quem está criando: tarefa sem dono não apita
  *   para ninguém.
+ * - `proximaDe` (opcional) é a tarefa recém-concluída de que esta é a
+ *   continuação: o modal nasce com o mesmo cliente, o mesmo atendimento e o
+ *   mesmo responsável, e o título em branco.
  */
-const TaskModal = ({ open, onClose, task, ticket, onSaved }) => {
+const TaskModal = ({ open, onClose, task, ticket, onSaved, proximaDe }) => {
   const classes = useStyles();
   const { user } = useContext(AuthContext);
 
@@ -136,7 +139,9 @@ const TaskModal = ({ open, onClose, task, ticket, onSaved }) => {
       setUserId(task.userId ? String(task.userId) : "");
       setContatoEscolhido(task.ticket?.contact || task.contact || null);
     } else {
-      setContatoEscolhido(null);
+      setContatoEscolhido(
+        proximaDe ? proximaDe.ticket?.contact || proximaDe.contact || null : null
+      );
       setTitle("");
       setDescription("");
       setComPrazo(true);
@@ -144,9 +149,10 @@ const TaskModal = ({ open, onClose, task, ticket, onSaved }) => {
       setLembrete(15);
       setRepetir("nao");
       setDiasEscolhidos([]);
-      setUserId(usuarioId ? String(usuarioId) : "");
+      const dono = proximaDe ? proximaDe.userId || usuarioId : usuarioId;
+      setUserId(dono ? String(dono) : "");
     }
-  }, [open, task, usuarioId]);
+  }, [open, task, usuarioId, proximaDe]);
 
   useEffect(() => {
     if (!open) return;
@@ -226,10 +232,24 @@ const TaskModal = ({ open, onClose, task, ticket, onSaved }) => {
         const { data } = await api.put(`/tasks/${task.id}`, { ...corpo, ...vinculo });
         salva = data;
       } else {
+        // A próxima de uma tarefa amarrada a um atendimento fica no MESMO
+        // atendimento, enquanto o cliente não for trocado no campo — senão o
+        // servidor escolheria o mais recente do contato, que na empresa com
+        // dois números pode ser outra conversa.
+        const contatoDaAnterior =
+          proximaDe?.ticket?.contact?.id ?? proximaDe?.contactId ?? null;
+        const ticketDaAnterior =
+          !ticket &&
+          proximaDe?.ticket?.id &&
+          contatoEscolhido &&
+          contatoEscolhido.id === contatoDaAnterior
+            ? proximaDe.ticket.id
+            : null;
+        const ticketDestino = ticket?.id || ticketDaAnterior || null;
         const { data } = await api.post("/tasks", {
           ...corpo,
-          ticketId: ticket?.id || null,
-          contactId: !ticket && contatoEscolhido ? contatoEscolhido.id : null,
+          ticketId: ticketDestino,
+          contactId: !ticketDestino && contatoEscolhido ? contatoEscolhido.id : null,
         });
         salva = data;
       }
@@ -254,9 +274,16 @@ const TaskModal = ({ open, onClose, task, ticket, onSaved }) => {
 
   return (
     <Dialog open={open} onClose={onClose} maxWidth="sm" scroll="paper">
-      <DialogTitle>{editando ? "Editar tarefa" : "Nova tarefa"}</DialogTitle>
+      <DialogTitle>
+        {editando ? "Editar tarefa" : proximaDe ? "Próxima atividade" : "Nova tarefa"}
+      </DialogTitle>
       <DialogContent dividers>
         <div className={classes.campos}>
+          {!editando && proximaDe && (
+            <div className={classes.vinculo}>
+              Depois de <strong>{proximaDe.title}</strong>, concluída agora.
+            </div>
+          )}
           {vinculoFixo && contato && (
             <div className={classes.vinculo}>
               Para o atendimento de <strong>{contato.name || contato.number}</strong>
