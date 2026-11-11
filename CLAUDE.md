@@ -10747,6 +10747,35 @@ milhares de registros de volta no corpo do `PUT`.
 
 ---
 
+## Custo da campanha na Meta: a tarifa é da PLATAFORMA (2026-11-11)
+
+O popup de confirmação antes de agendar uma campanha mostra o custo estimado
+(contatos × tarifa da categoria do template). **A tarifa é uma só para todas as
+empresas e mora na Empresa 1.** Decisão do Fabio: é o preço cobrado do cliente,
+não o custo que a Meta cobra.
+
+| Categoria | R$/msg (Empresa 1, 2026-11-11) |
+|---|---|
+| Marketing | 0,3217 |
+| Utilidade | 0,0350 |
+| Autenticação | 0,0350 |
+
+- Chaves `Settings.campaignRateMarketing`, `campaignRateUtility`,
+  `campaignRateAuthentication`, **gravadas só com `companyId = 1`**. Regras em
+  `helpers/custoDaCampanha.ts` (`EMPRESA_DAS_TARIFAS`, `CHAVE_DA_TARIFA`).
+- `EstimarCustoDaCampanhaService` lê sempre a da Empresa 1, nunca a do token. A
+  ordem é: tarifa da plataforma → o que a Meta cobrou (`pricing_analytics`, só
+  consultado sem a da plataforma) → referência BR. Não há aviso de
+  "divergência": a tarifa é preço de venda e difere da Meta de propósito.
+- **Fora da Empresa 1 não se edita**: o `PUT /settings/campaignRate*` responde
+  403, e Configurações › Opções mostra os campos travados, lidos de
+  `GET /campaigns/cost-rates` (`{marketing, utility, authentication, editavel}`;
+  `editavel` = admin da Empresa 1).
+- **Empresa nova não precisa de nada**: sem linha própria, ela já usa a da
+  Empresa 1. Não crie linha de tarifa por empresa: ninguém a lê.
+- As linhas antigas das empresas 42 e 79 foram apagadas em 2026-11-11 (backup
+  em `/root/backups/tarifas-campanha-antes-20261111-131019.csv`).
+
 ## Disparo em massa por template: o público vem da BASE (2026-09-04)
 
 A campanha de WhatsApp passa a escolher quem recebe **filtrando os contatos**
