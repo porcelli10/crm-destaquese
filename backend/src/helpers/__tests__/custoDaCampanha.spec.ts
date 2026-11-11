@@ -8,7 +8,9 @@ import {
   chaveDaCategoria,
   rotuloDaCategoria,
   tarifaDoPricingAnalytics,
-  montarEstimativa
+  montarEstimativa,
+  lerValorDaTarifa,
+  ehChaveDeTarifa
 } from "../custoDaCampanha";
 
 describe("chaveDaCategoria", () => {
@@ -102,28 +104,28 @@ describe("tarifaDoPricingAnalytics", () => {
 });
 
 describe("montarEstimativa", () => {
-  it("a tarifa da META é a PRIMÁRIA (automática), e vence a configurada", () => {
+  it("a tarifa da PLATAFORMA (Empresa 1) vence o que a Meta cobrou", () => {
     const e = montarEstimativa({
       contatos: 1000,
       categoria: "marketing",
-      tarifaConfigurada: 0.0625,
+      tarifaConfigurada: 0.3217,
+      tarifaReal: 0.07
+    });
+    expect(e.fonte).toBe("configurada");
+    expect(e.tarifa).toBe(0.3217);
+    expect(e.custo).toBeCloseTo(321.7, 4);
+    expect(e.divergiu).toBe(false);
+  });
+
+  it("sem tarifa da plataforma, usa o que a Meta cobrou", () => {
+    const e = montarEstimativa({
+      contatos: 1000,
+      categoria: "marketing",
+      tarifaConfigurada: null,
       tarifaReal: 0.07
     });
     expect(e.fonte).toBe("meta");
-    expect(e.tarifa).toBe(0.07);
     expect(e.custo).toBeCloseTo(70, 4);
-  });
-
-  it("usa a configurada quando não há tarifa real da Meta (override)", () => {
-    const e = montarEstimativa({
-      contatos: 1000,
-      categoria: "marketing",
-      tarifaConfigurada: 0.05,
-      tarifaReal: null
-    });
-    expect(e.fonte).toBe("configurada");
-    expect(e.tarifa).toBe(0.05);
-    expect(e.custo).toBeCloseTo(50, 4);
   });
 
   it("sem real e sem configurada, usa a REFERÊNCIA do Brasil — nunca null", () => {
@@ -150,36 +152,32 @@ describe("montarEstimativa", () => {
     expect(e.custo).toBeCloseTo(6.8, 4);
   });
 
-  it("marca divergência, mas o custo usa o valor da META (que é o primário)", () => {
-    // 0,068 cobrado contra 0,0625 configurado = ~8,8% > 5%.
-    const e = montarEstimativa({
-      contatos: 100,
-      categoria: "marketing",
-      tarifaConfigurada: 0.0625,
-      tarifaReal: 0.068
-    });
-    expect(e.divergiu).toBe(true);
-    expect(e.fonte).toBe("meta");
-    expect(e.tarifa).toBe(0.068);
-  });
-
-  it("não marca divergência dentro da tolerância", () => {
-    const e = montarEstimativa({
-      contatos: 100,
-      categoria: "marketing",
-      tarifaConfigurada: 0.0625,
-      tarifaReal: 0.064
-    });
-    expect(e.divergiu).toBe(false);
-  });
-
-  it("não divide por zero ao medir divergência com tarifa configurada 0", () => {
+  it("tarifa da plataforma zero não vale (cai na Meta)", () => {
     const e = montarEstimativa({
       contatos: 100,
       categoria: "marketing",
       tarifaConfigurada: 0,
       tarifaReal: 0.05
     });
+    expect(e.fonte).toBe("meta");
     expect(e.divergiu).toBe(false);
+  });
+});
+
+describe("lerValorDaTarifa e ehChaveDeTarifa", () => {
+  it("aceita vírgula e ponto, recusa vazio, zero e lixo", () => {
+    expect(lerValorDaTarifa("0,3217")).toBe(0.3217);
+    expect(lerValorDaTarifa("0.035")).toBe(0.035);
+    expect(lerValorDaTarifa("")).toBeNull();
+    expect(lerValorDaTarifa("0")).toBeNull();
+    expect(lerValorDaTarifa("abc")).toBeNull();
+    expect(lerValorDaTarifa(null)).toBeNull();
+  });
+
+  it("reconhece só as três chaves de tarifa", () => {
+    expect(ehChaveDeTarifa("campaignRateMarketing")).toBe(true);
+    expect(ehChaveDeTarifa("campaignRateUtility")).toBe(true);
+    expect(ehChaveDeTarifa("campaignRateAuthentication")).toBe(true);
+    expect(ehChaveDeTarifa("userRating")).toBe(false);
   });
 });

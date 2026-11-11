@@ -12,7 +12,10 @@ import RelatorioDaCampanhaService from "../services/CampaignService/RelatorioDaC
 import UpdateService from "../services/CampaignService/UpdateService";
 import DeleteService from "../services/CampaignService/DeleteService";
 import FindService from "../services/CampaignService/FindService";
-import EstimarCustoDaCampanhaService from "../services/CampaignService/EstimarCustoDaCampanhaService";
+import EstimarCustoDaCampanhaService, {
+  TarifasDaPlataforma
+} from "../services/CampaignService/EstimarCustoDaCampanhaService";
+import { EMPRESA_DAS_TARIFAS } from "../helpers/custoDaCampanha";
 
 import Campaign from "../models/Campaign";
 
@@ -497,4 +500,21 @@ export const costEstimate = async (
   });
 
   return res.json(resultado);
+};
+
+/**
+ * As tarifas de campanha da plataforma (Empresa 1), iguais para todas as
+ * empresas. `editavel` diz à tela se quem pergunta pode mudá-las.
+ */
+export const costRates = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  const tarifas = await TarifasDaPlataforma();
+  return res.json({
+    ...tarifas,
+    editavel:
+      Number(req.user.companyId) === EMPRESA_DAS_TARIFAS &&
+      req.user.profile === "admin"
+  });
 };

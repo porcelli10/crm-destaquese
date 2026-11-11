@@ -94,18 +94,25 @@ it("troca o preço quando o template é de outra categoria", async () => {
   expect(r.custo).toBeCloseTo(40, 4);
 });
 
-it("usa a tarifa REAL da Meta como primária e marca a divergência", async () => {
-  acharSetting.mockResolvedValue({ value: "0,0625" });
+it("a tarifa vem SEMPRE da Empresa 1, nunca da empresa do token", async () => {
+  acharSetting.mockResolvedValue({ value: "0,3217" });
+  const r = await chamar();
+  expect(acharSetting).toHaveBeenCalledWith({
+    where: { companyId: 1, key: "campaignRateMarketing" }
+  });
+  expect(r.fonte).toBe("configurada");
+  expect(r.custo).toBeCloseTo(321.7, 4);
+  // com a tarifa da plataforma, nem pergunta à Meta
+  expect(pricing).not.toHaveBeenCalled();
+});
+
+it("sem tarifa da plataforma, usa o que a Meta cobrou", async () => {
   pricing.mockResolvedValue({
     data: [{ pricing_category: "MARKETING", cost: 68, volume: 1000, currency: "BRL" }]
   });
   const r = await chamar();
-  // cobrado 0,068 vence o configurado 0,0625 (automático da Meta).
   expect(r.fonte).toBe("meta");
-  expect(r.tarifaReal).toBeCloseTo(0.068, 6);
-  expect(r.tarifa).toBeCloseTo(0.068, 6);
   expect(r.custo).toBeCloseTo(68, 4);
-  expect(r.divergiu).toBe(true);
 });
 
 it("sem configurada e sem histórico: cai na referência do Brasil, nunca null", async () => {

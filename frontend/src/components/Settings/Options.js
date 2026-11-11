@@ -225,6 +225,26 @@ export default function Options(props) {
   const [tarifaAuth, setTarifaAuth] = useState("");
   const [loadingTarifa, setLoadingTarifa] = useState(false);
   const [erroTarifa, setErroTarifa] = useState("");
+  // A tarifa é da plataforma: vem da Empresa 1 e só ela edita.
+  const [tarifaEditavel, setTarifaEditavel] = useState(false);
+
+  useEffect(() => {
+    let vivo = true;
+    api
+      .get("/campaigns/cost-rates")
+      .then(({ data }) => {
+        if (!vivo) return;
+        const txt = (v) => (v == null ? "" : String(v));
+        setTarifaMarketing(txt(data.marketing));
+        setTarifaUtility(txt(data.utility));
+        setTarifaAuth(txt(data.authentication));
+        setTarifaEditavel(!!data.editavel);
+      })
+      .catch(() => {});
+    return () => {
+      vivo = false;
+    };
+  }, []);
   /*
    * A saudação que sai quando uma pessoa clica em Aceitar.
    *
@@ -423,12 +443,6 @@ export default function Options(props) {
         setComissaoPadrao(String(comissao.value));
       }
 
-      const rMkt = settings.find((s) => s.key === "campaignRateMarketing");
-      if (rMkt && rMkt.value) setTarifaMarketing(String(rMkt.value));
-      const rUtl = settings.find((s) => s.key === "campaignRateUtility");
-      if (rUtl && rUtl.value) setTarifaUtility(String(rUtl.value));
-      const rAut = settings.find((s) => s.key === "campaignRateAuthentication");
-      if (rAut && rAut.value) setTarifaAuth(String(rAut.value));
 
       const despausarPreserva = settings.find(
         (s) => s.key === "despausarAgentePreservaAtendente"
@@ -872,11 +886,9 @@ export default function Options(props) {
         </Tabs>
         <Grid xs={12} item>
           <FormHelperText>
-            Normalmente não precisa mexer: o popup de custo usa automaticamente
-            a tarifa que a Meta cobrou desta conta (e, antes do primeiro envio,
-            a referência do Brasil). Preencha aqui só se quiser FORÇAR um valor
-            por categoria, em R$ por mensagem — deixe em branco para o
-            automático.
+            {tarifaEditavel
+              ? "Tarifa por mensagem (R$) usada no custo das campanhas de TODAS as empresas. Só a Empresa 1 altera."
+              : "Tarifa por mensagem (R$) definida pela plataforma. É a que aparece no custo estimado das campanhas e não pode ser alterada aqui."}
           </FormHelperText>
         </Grid>
         <Grid xs={12} sm={6} md={4} item>
@@ -887,12 +899,14 @@ export default function Options(props) {
               type="number"
               value={tarifaMarketing}
               error={!!erroTarifa}
+              disabled={!tarifaEditavel}
               inputProps={{ min: 0, step: "0.0001" }}
               onChange={(e) => {
                 setTarifaMarketing(e.target.value);
                 setErroTarifa("");
               }}
               onBlur={() =>
+                tarifaEditavel &&
                 handleChangeTarifa("campaignRateMarketing", tarifaMarketing)
               }
             />
@@ -906,12 +920,14 @@ export default function Options(props) {
               type="number"
               value={tarifaUtility}
               error={!!erroTarifa}
+              disabled={!tarifaEditavel}
               inputProps={{ min: 0, step: "0.0001" }}
               onChange={(e) => {
                 setTarifaUtility(e.target.value);
                 setErroTarifa("");
               }}
               onBlur={() =>
+                tarifaEditavel &&
                 handleChangeTarifa("campaignRateUtility", tarifaUtility)
               }
             />
@@ -925,12 +941,14 @@ export default function Options(props) {
               type="number"
               value={tarifaAuth}
               error={!!erroTarifa}
+              disabled={!tarifaEditavel}
               inputProps={{ min: 0, step: "0.0001" }}
               onChange={(e) => {
                 setTarifaAuth(e.target.value);
                 setErroTarifa("");
               }}
               onBlur={() =>
+                tarifaEditavel &&
                 handleChangeTarifa("campaignRateAuthentication", tarifaAuth)
               }
             />

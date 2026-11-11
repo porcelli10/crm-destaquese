@@ -12,7 +12,10 @@ import {
   rotuloDaCategoria,
   montarEstimativa,
   tarifaDoPricingAnalytics,
-  Estimativa
+  Estimativa,
+  CHAVE_DA_TARIFA,
+  EMPRESA_DAS_TARIFAS,
+  lerValorDaTarifa
 } from "../../helpers/custoDaCampanha";
 
 /**
@@ -43,28 +46,21 @@ export interface CustoDaCampanha extends Estimativa {
   moeda: string;
 }
 
-/** A chave de Setting (por empresa) onde mora a tarifa de cada categoria. */
-const CHAVE_DA_TARIFA: Record<CategoriaDeTemplate, string> = {
-  marketing: "campaignRateMarketing",
-  utility: "campaignRateUtility",
-  authentication: "campaignRateAuthentication"
-};
-
 // 90 dias para a conta que dispara esporádico ainda ter uma tarifa real da
 // Meta; a MONTHLY sobre essa janela devolve alguns baldes que o parser soma.
 const DIAS_DE_HISTORICO = 90;
 
-const lerTarifaConfigurada = async (
-  companyId: number,
+/**
+ * A tarifa vale para TODAS as empresas e mora só na Empresa 1 — nunca a da
+ * empresa do token, que não pode editá-la.
+ */
+export const lerTarifaDaPlataforma = async (
   categoria: CategoriaDeTemplate
 ): Promise<number | null> => {
   const s = await Setting.findOne({
-    where: { companyId, key: CHAVE_DA_TARIFA[categoria] }
+    where: { companyId: EMPRESA_DAS_TARIFAS, key: CHAVE_DA_TARIFA[categoria] }
   });
-  if (!s || s.value == null || s.value === "") return null;
-  // Aceita vírgula decimal (o admin digita "0,0625"); só positivo vale.
-  const v = Number(String(s.value).replace(",", "."));
-  return Number.isFinite(v) && v > 0 ? v : null;
+  return lerValorDaTarifa(s?.value);
 };
 
 const EstimarCustoDaCampanhaService = async ({
@@ -116,11 +112,12 @@ const EstimarCustoDaCampanhaService = async ({
     };
   }
 
-  const tarifaConfigurada = await lerTarifaConfigurada(companyId, categoria);
+  const tarifaConfigurada = await lerTarifaDaPlataforma(categoria);
 
-  // A tarifa que a Meta cobrou, para conferir a configurada. Best-effort.
+  // A tarifa que a Meta cobrou: só serve sem a da plataforma. Best-effort.
   let tarifaReal: number | null = null;
   let moeda = "BRL";
+  if (tarifaConfigurada == null) {
   try {
     const fim = Math.floor(Date.now() / 1000);
     const inicio = fim - DIAS_DE_HISTORICO * 24 * 60 * 60;
@@ -136,6 +133,7 @@ const EstimarCustoDaCampanhaService = async ({
       `[custo-campanha] pricing_analytics falhou para a conexão ${whatsappId}: ${err}`
     );
   }
+  }
 
   const estimativa = montarEstimativa({
     contatos: contatosLimpo,
@@ -150,5 +148,14 @@ const EstimarCustoDaCampanhaService = async ({
     moeda
   };
 };
+
+/** As três tarifas da plataforma, para a tela de Opções mostrar (travada fora da Empresa 1). */
+export const TarifasDaPlataforma = async (): Promise<
+  Record<CategoriaDeTemplate, number | null>
+> => ({
+  marketing: await lerTarifaDaPlataforma("marketing"),
+  utility: await lerTarifaDaPlataforma("utility"),
+  authentication: await lerTarifaDaPlataforma("authentication")
+});
 
 export default EstimarCustoDaCampanhaService;

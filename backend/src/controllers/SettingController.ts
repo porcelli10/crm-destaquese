@@ -2,6 +2,10 @@ import { Request, Response } from "express";
 
 import { getIO } from "../libs/socket";
 import AppError from "../errors/AppError";
+import {
+  ehChaveDeTarifa,
+  EMPRESA_DAS_TARIFAS
+} from "../helpers/custoDaCampanha";
 
 import UpdateSettingService from "../services/SettingServices/UpdateSettingService";
 import ListSettingsService from "../services/SettingServices/ListSettingsService";
@@ -28,6 +32,15 @@ export const update = async (
   const { settingKey: key } = req.params;
   const { value } = req.body;
   const { companyId } = req.user;
+
+  // A tarifa de campanha é da plataforma: só a Empresa 1 grava, e vale para
+  // todas. Gravada em outra empresa ficaria sem leitor e pareceria aplicada.
+  if (ehChaveDeTarifa(key) && Number(companyId) !== EMPRESA_DAS_TARIFAS) {
+    throw new AppError(
+      "A tarifa de campanha é definida pela plataforma e não pode ser alterada aqui.",
+      403
+    );
+  }
 
   const setting = await UpdateSettingService({
     key,

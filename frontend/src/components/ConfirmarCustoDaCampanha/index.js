@@ -60,7 +60,7 @@ const ConfirmarCustoDaCampanha = ({
     if (dados.fonte === "configurada") {
       return (
         <Typography variant="caption" color="textSecondary">
-          tarifa configurada em Configurações › Opções
+          tarifa definida pela plataforma
         </Typography>
       );
     }

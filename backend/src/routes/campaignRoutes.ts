@@ -37,6 +37,9 @@ routes.post(
   CampaignController.costEstimate
 );
 
+// Tarifas da plataforma (Empresa 1). ANTES de /campaigns/:id.
+routes.get("/campaigns/cost-rates", isAuth, CampaignController.costRates);
+
 routes.get("/campaigns/:id", isAuth, CampaignController.show);
 
 // Contagens do relatório, sem a lista nem os envios (ver o service).

@@ -12,8 +12,10 @@
  * ela tem (`pricing_analytics`) é o que ela JÁ cobrou — histórico, só depois
  * de entregar. Então:
  *
- * - **tarifa configurada** (R$, que o admin preenche a partir do rate card da
- *   Meta em Configurações › Opções) é o número MOSTRADO. É conhecido, está na
+ * - **tarifa da plataforma** (R$, configurada SÓ na Empresa 1, em
+ *   Configurações › Opções, e a mesma para todas as empresas — decisão do
+ *   Fabio em 2026-11-11) é o número MOSTRADO. As outras empresas a veem
+ *   travada e não a editam; o servidor recusa gravação fora da Empresa 1. É conhecido, está na
  *   moeda certa, e aparece já na primeira campanha, sem depender de disparo
  *   anterior.
  * - **tarifa real** (derivada do `pricing_analytics`: total cobrado ÷ entregues)
@@ -28,8 +30,26 @@
 
 export type CategoriaDeTemplate = "marketing" | "utility" | "authentication";
 
-/** Acima disto, a tarifa cobrada e a configurada são "diferentes" (a Meta mudou). */
-export const TOLERANCIA_DE_DIVERGENCIA = 0.05;
+/** A única empresa cuja tarifa vale — para todas as outras. */
+export const EMPRESA_DAS_TARIFAS = 1;
+
+/** A chave de Setting (da Empresa 1) onde mora a tarifa de cada categoria. */
+export const CHAVE_DA_TARIFA: Record<CategoriaDeTemplate, string> = {
+  marketing: "campaignRateMarketing",
+  utility: "campaignRateUtility",
+  authentication: "campaignRateAuthentication"
+};
+
+export const ehChaveDeTarifa = (key: string): boolean =>
+  Object.values(CHAVE_DA_TARIFA).includes(String(key));
+
+/** "0,3217" ou "0.3217" -> 0.3217; vazio, zero, negativo ou lixo -> null. */
+export const lerValorDaTarifa = (valor: unknown): number | null => {
+  if (valor == null || valor === "") return null;
+  const v = Number(String(valor).trim().replace(",", "."));
+  return Number.isFinite(v) && v > 0 ? v : null;
+};
+
 
 /**
  * Rate card do Brasil (R$ por mensagem entregue), usado como REFERÊNCIA quando
@@ -164,34 +184,31 @@ export const montarEstimativa = ({
   tarifaConfigurada,
   tarifaReal
 }: DadosDaEstimativa): Estimativa => {
-  // Prioridade AUTOMÁTICA: o que a Meta cobrou vem primeiro (real, em R$, já com
-  // descontos de volume). A configurada em Opções é só override, e sem nenhuma
-  // das duas cai na referência do Brasil — assim SEMPRE há um número, sem
-  // ninguém digitar nada.
+  // A tarifa da plataforma (Empresa 1) vem primeiro: é o preço que se cobra do
+  // cliente, igual para todos. O que a Meta cobrou só vale sem ela, e sem as
+  // duas cai na referência do Brasil — assim SEMPRE há um número.
   const tarifaReferencia = TARIFA_REFERENCIA_BR[categoria];
+  const temDaPlataforma = tarifaConfigurada != null && tarifaConfigurada > 0;
 
   const tarifa =
-    tarifaReal != null
-      ? tarifaReal
-      : tarifaConfigurada != null
+    temDaPlataforma
       ? tarifaConfigurada
+      : tarifaReal != null
+      ? tarifaReal
       : tarifaReferencia;
 
   const fonte: Estimativa["fonte"] =
-    tarifaReal != null
-      ? "meta"
-      : tarifaConfigurada != null
+    temDaPlataforma
       ? "configurada"
+      : tarifaReal != null
+      ? "meta"
       : "referencia";
 
   const custo = tarifa != null ? contatos * tarifa : null;
 
-  const divergiu =
-    tarifaConfigurada != null &&
-    tarifaReal != null &&
-    tarifaConfigurada > 0 &&
-    Math.abs(tarifaReal - tarifaConfigurada) / tarifaConfigurada >
-      TOLERANCIA_DE_DIVERGENCIA;
+  // A tarifa da plataforma é preço de venda, diferente do custo da Meta de
+  // propósito: não há "divergência" a avisar.
+  const divergiu = false;
 
   return {
     contatos,
