@@ -1079,40 +1079,122 @@ const Kanban = () => {
     paginasPorColuna.current = {};
   };
 
-  const handleDownloadCsv = () => {
+  const handleDownloadPlanilha = async () => {
     const tag = findTag(colMenuLane.id);
     setColMenuAnchor(null);
     if (!tag && colMenuLane.id !== "lane0") return;
     const kanbanTagIds = tags.map((t) => t.id);
-    // O CSV sai com o filtro de etiquetas, como sai com o período.
+    // A planilha sai com o filtro de etiquetas, como sai com o período.
     const doFiltro = tickets.filter(passaNasEtiquetas);
     const rows = tag
       ? doFiltro.filter((t) => (t.tags || []).some((x) => x.id === tag.id))
       : // a raia: quem não está em coluna nenhuma
         doFiltro.filter((t) => !(t.tags || []).some((x) => kanbanTagIds.includes(x.id)));
-    const header = ["Nome", "Numero", "Valor", "Responsavel", "Fila", "Atualizado"];
-    const escape = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
-    const lines = rows.map((t) =>
-      [
-        t.nomeDoLead || t.contact?.name,
-        t.contact?.number,
-        t.value,
+    if (rows.length === 0) {
+      toast.info("Esta coluna não tem cards para exportar.");
+      return;
+    }
+
+    // Só carrega a biblioteca quando alguém pede a planilha: ela é pesada e
+    // o quadro abre sem precisar dela.
+    let XLSX;
+    try {
+      XLSX = await import("xlsx");
+    } catch (e) {
+      toast.error("Não foi possível gerar a planilha. Recarregue a página e tente de novo.");
+      return;
+    }
+
+    const nomeDaColuna = tag ? tag.name : colMenuLane.name || "Em aberto";
+    const SITUACAO = { open: "Em atendimento", pending: "Aguardando", closed: "Finalizado" };
+    // Data de verdade na célula (o Excel ordena e filtra), não texto. Vai
+    // como número de série do Excel na hora LOCAL de quem baixa: a gravação
+    // por objeto Date do xlsx arredonda para baixo (11:30 vira 11:29).
+    const data = (v) => {
+      if (!v) return null;
+      const d = new Date(v);
+      if (Number.isNaN(d.getTime())) return null;
+      const local = d.getTime() - d.getTimezoneOffset() * 60000;
+      return local / 86400000 + 25569;
+    };
+    const entradaNaColuna = (t) => {
+      if (!tag) return null;
+      const x = (t.tags || []).find((y) => y.id === tag.id);
+      return data(x?.TicketTag?.createdAt);
+    };
+
+    const cabecalho = [
+      "Nome",
+      "Telefone",
+      "E-mail",
+      "Coluna",
+      "Valor (R$)",
+      "Responsável",
+      "Etiquetas",
+      "Situação",
+      "Origem",
+      "Entrou na coluna",
+      "Criado em",
+      "Última movimentação",
+      "Última mensagem",
+      "Próximo agendamento",
+      "Próxima tarefa",
+      "Última nota",
+    ];
+    const linhas = rows.map((t) => {
+      const origem = origemDoCard(t);
+      const tarefa = t.tarefas?.proxima;
+      return [
+        t.nomeDoLead || t.contact?.name || "",
+        t.contact?.number || "",
+        t.contact?.email || "",
+        nomeDaColuna,
+        // Número, para somar no Excel. Sem valor fica em branco, não zero.
+        t.value != null && t.value !== "" && Number(t.value) ? Number(t.value) : null,
         t.user?.name || "",
-        t.queue?.name || "",
-        t.updatedAt,
-      ]
-        .map(escape)
-        .join(";")
+        (t.tags || [])
+          .filter((x) => !kanbanTagIds.includes(x.id))
+          .map((x) => x.name)
+          .join(", "),
+        SITUACAO[t.status] || t.status || "",
+        origem ? origem.rotulo : "",
+        entradaNaColuna(t),
+        data(t.createdAt),
+        data(t.updatedAt),
+        t.lastMessage || "",
+        data(t.nextSchedule?.sendAt),
+        tarefa ? tarefa.title : "",
+        t.notas?.ultima?.note || "",
+      ];
+    });
+
+    const ws = XLSX.utils.aoa_to_sheet([cabecalho, ...linhas]);
+    // Formato das colunas de valor e data, e larguras legíveis.
+    const COL_VALOR = 4;
+    const COLS_DATA = [9, 10, 11, 13];
+    for (let r = 1; r <= linhas.length; r++) {
+      const v = ws[XLSX.utils.encode_cell({ r, c: COL_VALOR })];
+      if (v && v.t === "n") v.z = '"R$" #,##0.00';
+      COLS_DATA.forEach((c) => {
+        const cel = ws[XLSX.utils.encode_cell({ r, c })];
+        if (cel && cel.t === "n") cel.z = "dd/mm/yyyy hh:mm";
+      });
+    }
+    ws["!cols"] = [28, 16, 26, 18, 12, 20, 28, 15, 26, 17, 17, 17, 40, 17, 30, 40].map(
+      (wch) => ({ wch })
     );
-    const csv = [header.join(";"), ...lines].join("\n");
-    const blob = new Blob(["﻿" + csv], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    // Na raia "Em aberto" não há tag: `tag.name` estourava e nada baixava.
-    a.download = `coluna_${tag ? tag.name : "em_aberto"}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+    // Cabeçalho fixo e filtro em todas as colunas.
+    ws["!autofilter"] = {
+      ref: XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: linhas.length, c: cabecalho.length - 1 } }),
+    };
+
+    const wb = XLSX.utils.book_new();
+    // O Excel recusa nome de aba com : \ / ? * [ ] e acima de 31 caracteres.
+    const aba = (nomeDaColuna.replace(/[:\\/?*[\]]/g, " ").trim() || "Coluna").slice(0, 31);
+    XLSX.utils.book_append_sheet(wb, ws, aba);
+    const arquivo = nomeDaColuna.replace(/[\\/:*?"<>|]/g, " ").trim() || "coluna";
+    const hoje = new Date().toISOString().slice(0, 10);
+    XLSX.writeFile(wb, `kanban_${arquivo}_${hoje}.xlsx`);
   };
 
   // LaneHeader estável (criado uma vez) com engrenagem por coluna
@@ -3262,11 +3344,11 @@ const Kanban = () => {
         onClose={() => setColMenuAnchor(null)}
       >
         {/* Estrutura do funil é do admin (o servidor recusa os demais);
-            ao atendente sobra o CSV. */}
+            ao atendente sobra a planilha. */}
         {profile === "admin" && (
           <MenuItem onClick={handleEditColumn}>Editar coluna</MenuItem>
         )}
-        <MenuItem onClick={handleDownloadCsv}>Baixar CSV</MenuItem>
+        <MenuItem onClick={handleDownloadPlanilha}>Baixar planilha (Excel)</MenuItem>
         {profile === "admin" && colMenuLane.id !== "lane0" && (
           <MenuItem onClick={handleDuplicateColumn}>Duplicar coluna</MenuItem>
         )}
