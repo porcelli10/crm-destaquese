@@ -41,7 +41,9 @@ const CamposDosCardsService = async (
       where: {
         companyId,
         ticketId: { [Op.in]: pedaco },
-        name: { [Op.notLike]: "\_%" }
+        // DUAS barras: o banco precisa receber `\_%` (sublinhado literal).
+        // Com uma só, o JS a descarta, vira `NOT LIKE '_%'` e nenhum campo volta.
+        name: { [Op.notLike]: "\\_%" }
       },
       attributes: ["ticketId", "name", "value"],
       order: [["id", "ASC"]]

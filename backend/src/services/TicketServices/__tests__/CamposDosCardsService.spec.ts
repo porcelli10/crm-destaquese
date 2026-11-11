@@ -43,6 +43,17 @@ describe("CamposDosCardsService", () => {
     expect(findAll).toHaveBeenCalledTimes(3);
   });
 
+  it("só esconde os marcadores que COMEÇAM com sublinhado literal", async () => {
+    // Com o padrão "_%" (sem a barra) o banco excluiria TODO campo com nome:
+    // foi o defeito do primeiro deploy, que devolvia a planilha sem campos.
+    findAll.mockResolvedValue([]);
+    await CamposDosCardsService(9, [1]);
+    const filtro = findAll.mock.calls[0][0].where.name;
+    const padrao = filtro[Object.getOwnPropertySymbols(filtro)[0]];
+    expect(padrao).toBe("\\_%");
+    expect(padrao.length).toBe(3);
+  });
+
   it("corpo que não é lista não estoura", async () => {
     expect(await CamposDosCardsService(9, "1,2")).toEqual({});
   });
