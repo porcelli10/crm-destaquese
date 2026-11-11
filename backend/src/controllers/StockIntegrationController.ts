@@ -15,6 +15,14 @@ import SincronizarComMlcService from "../services/StockServices/SincronizarComMl
 import SincronizarComNexService from "../services/StockServices/SincronizarComNexService";
 import SincronizarComSmartposService from "../services/StockServices/SincronizarComSmartposService";
 import SincronizarComGestaoClickService from "../services/StockServices/SincronizarComGestaoClickService";
+import SincronizarComVirabcService from "../services/StockServices/SincronizarComVirabcService";
+import {
+  buscarPrazos as buscarPrazosVirabc,
+  buscarPrecos as buscarPrecosVirabc,
+  indexarPrazos as indexarPrazosVirabc,
+  motivoDoErroVirabc,
+  paraProdutoExternoVirabc
+} from "../services/StockServices/virabcApi";
 import { paraProdutoExternoGestaoClick } from "../services/StockServices/gestaoClickProdutos";
 import {
   mostrarEstoqueGestaoClick,
@@ -34,8 +42,12 @@ import {
   mostrarIntegracao,
   mostrarNex,
   mostrarSmartpos,
+  mostrarVirabc,
   PROVIDER_GESTAOCLICK,
   PROVIDER_SMARTPOS,
+  PROVIDER_VIRABC,
+  removerVirabc,
+  salvarVirabc,
   removerIntegracao,
   removerNex,
   removerSmartpos,
@@ -480,4 +492,94 @@ export const syncGestaoClick = async (
     simular: ehVerdadeiro(req.body?.simular)
   });
   return res.json(resumo);
+};
+
+/* -------------------------------------------------------------------------
+ * VIRABC — tabela de preços + tabela de prazos, um token cada (só admin)
+ * ---------------------------------------------------------------------- */
+
+export const showVirabc = async (req: Request, res: Response): Promise<Response> => {
+  exigirAdmin(req);
+  return res.json(await mostrarVirabc(req.user.companyId));
+};
+
+export const saveVirabc = async (req: Request, res: Response): Promise<Response> => {
+  exigirAdmin(req);
+  const b = req.body || {};
+  return res.json(
+    await salvarVirabc({
+      companyId: req.user.companyId,
+      tokenPrecos: b.tokenPrecos,
+      tokenPrazos: b.tokenPrazos,
+      active: opcional(b.active),
+      updatePrices: opcional(b.updatePrices),
+      updateNames: opcional(b.updateNames),
+      createMissing: opcional(b.createMissing)
+    })
+  );
+};
+
+export const removeVirabc = async (req: Request, res: Response): Promise<Response> => {
+  exigirAdmin(req);
+  await removerVirabc(req.user.companyId);
+  return res.json({ ok: true });
+};
+
+/**
+ * Chama as DUAS tabelas e devolve quantos itens vieram, um exemplo de cada e
+ * como o exemplo de preço foi traduzido (nome, preço, prazo). Só leitura. Os
+ * tokens do corpo têm prioridade sobre os guardados — é o que deixa testar
+ * ANTES de salvar.
+ */
+export const testVirabc = async (req: Request, res: Response): Promise<Response> => {
+  exigirAdmin(req);
+  const guardada = await buscarIntegracao(req.user.companyId, PROVIDER_VIRABC);
+  const tokenPrecos = String(
+    req.body?.tokenPrecos || (guardada?.token ? decifrar(guardada.token) : "") || ""
+  ).trim();
+  const tokenPrazos = String(
+    req.body?.tokenPrazos || (guardada?.apiKeySecret ? decifrar(guardada.apiKeySecret) : "") || ""
+  ).trim();
+  if (!tokenPrecos) throw new AppError("Informe o token da tabela de preços.");
+
+  const credencial = { tokenPrecos, tokenPrazos: tokenPrazos || null };
+  let precos: any[];
+  try {
+    precos = await buscarPrecosVirabc(credencial);
+  } catch (err: any) {
+    throw new AppError(motivoDoErroVirabc(err, "preços"));
+  }
+  let prazos: any[] = [];
+  let erroPrazos: string | null = null;
+  if (tokenPrazos) {
+    try {
+      prazos = await buscarPrazosVirabc(credencial);
+    } catch (err: any) {
+      erroPrazos = motivoDoErroVirabc(err, "prazos");
+    }
+  }
+  const indice = indexarPrazosVirabc(prazos);
+  const traduzidos = precos.map(p => paraProdutoExternoVirabc(p, indice));
+  const exemplo = traduzidos.find(t => t.prazo && t.precoVenda) || traduzidos[0] || null;
+
+  return res.json({
+    ok: true,
+    precos: precos.length,
+    prazos: prazos.length,
+    comPrazo: traduzidos.filter(t => t.prazo).length,
+    semPreco: traduzidos.filter(t => t.precoVenda === null).length,
+    erroPrazos,
+    exemplo
+  });
+};
+
+export const syncVirabc = async (req: Request, res: Response): Promise<Response> => {
+  exigirAdmin(req);
+  return res.json(
+    await SincronizarComVirabcService({
+      companyId: req.user.companyId,
+      userId: req.user.id ? Number(req.user.id) : null,
+      simular: ehVerdadeiro(req.body?.simular)
+    })
+  );
 };

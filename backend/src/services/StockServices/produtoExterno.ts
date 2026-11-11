@@ -43,6 +43,17 @@ export interface ProdutoExterno {
    * `StockIntegrations.stockGroups`.
    */
   controlaEstoque?: boolean;
+  /**
+   * Os três abaixo só existem para origem que é TABELA DE PREÇOS de serviço
+   * (VIRABC). Ausente (`undefined`) = a origem não opina e a coluna não é
+   * tocada — é o caso de todas as outras.
+   */
+  /** `"servico"` = mão de obra: sempre disponível e sem saldo. */
+  tipo?: "servico";
+  /** Vira `Products.leadTime`. `null` = limpa. */
+  prazo?: string | null;
+  /** Vira `Products.priceText` ("CONSULTAR"). `null` = limpa. */
+  textoDoPreco?: string | null;
 }
 
 type Alias = { campo: keyof ProdutoExterno; nomes: string[] };

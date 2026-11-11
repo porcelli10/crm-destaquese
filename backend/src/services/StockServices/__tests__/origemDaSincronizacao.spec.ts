@@ -96,7 +96,8 @@ describe("planejarSincronizacao", () => {
       "minhalojaconectada",
       "nex",
       "smartpos",
-      "gestaoclick"
+      "gestaoclick",
+      "virabc"
     ]);
     expect(ORIGENS_QUE_SINCRONIZAM).not.toContain("pedrinho");
   });

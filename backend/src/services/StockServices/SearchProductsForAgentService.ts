@@ -59,6 +59,14 @@ export interface ProdutoParaAgente {
   availableOtherUnits?: boolean;
   quantityOtherUnits?: number;
   /**
+   * O que a origem escreveu no lugar do preço ("CONSULTAR", "NÃO TEM") —
+   * hoje só a tabela da VIRABC. Quando vem, `price` é 0 e não quer dizer
+   * grátis: o agente repassa o texto.
+   */
+  priceText?: string;
+  /** Prazo estimado do serviço ("1 hora", "15 dias"), quando a origem informa. */
+  leadTime?: string;
+  /**
    * `true`/`false` = a lista de modelos da peça responde; ausente = a peça
    * ainda não tem lista extraída (ou não veio `modelo`) — "não sei" não pode
    * virar `false`, senão peça certa sem backfill sumiria da cotação.
@@ -395,6 +403,10 @@ const SearchProductsForAgentService = async ({
       unit: produto.unit,
       price: numero(produto.salePrice),
       available: disponivel,
+      // Só saem quando existem: em todo o resto do catálogo são nulos, e um
+      // campo vazio em cada linha seria ruído no prompt do agente.
+      ...(produto.priceText ? { priceText: produto.priceText } : {}),
+      ...(produto.leadTime ? { leadTime: produto.leadTime } : {}),
       /*
        * O saldo desta unidade sai por PADRÃO desde 2026-08-18.
        *

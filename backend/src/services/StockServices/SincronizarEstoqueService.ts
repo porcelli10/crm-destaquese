@@ -37,7 +37,8 @@ export type OrigemDoEstoque =
   | "minhalojaconectada"
   | "nex"
   | "smartpos"
-  | "gestaoclick";
+  | "gestaoclick"
+  | "virabc";
 
 /*
  * O rótulo vira o `reason` do movimento no razão do produto. Ele é o que o
@@ -50,7 +51,8 @@ const ROTULO: Record<OrigemDoEstoque, string> = {
   minhalojaconectada: "Sincronizado com o Minha Loja Conectada",
   nex: "Sincronizado com o Nex",
   smartpos: "Sincronizado com a SmartPOS",
-  gestaoclick: "Sincronizado com o GestãoClick"
+  gestaoclick: "Sincronizado com o GestãoClick",
+  virabc: "Sincronizado com a tabela de preços da VIRABC"
 };
 
 export interface ResumoDaSincronizacao {
@@ -211,7 +213,9 @@ const SincronizarEstoqueService = async ({
       "salePrice",
       "costPrice",
       "type",
-      "tracksStock"
+      "tracksStock",
+      "leadTime",
+      "priceText"
     ]
   });
 
@@ -267,7 +271,9 @@ const SincronizarEstoqueService = async ({
                * cada rodada apagaria o número que o lojista ajustou aqui —
                * mesma razão de o nome nunca ser sobrescrito.
                */
-              minStock: item.estoqueMinimo ?? 0
+              minStock: item.estoqueMinimo ?? 0,
+              // Tabela de preços de serviço (VIRABC): nasce serviço.
+              ...(item.tipo ? { type: item.tipo } : {})
             },
             companyId
           );
@@ -332,20 +338,38 @@ const SincronizarEstoqueService = async ({
           mudou.tracksStock = item.controlaEstoque;
         }
 
+        /*
+         * Tipo, prazo e texto do preço: só a origem que é tabela de preços de
+         * serviço (VIRABC) opina, e aí ela manda — o prazo e o "CONSULTAR"
+         * mudam lá, e um valor velho aqui seria o agente dizendo o prazo
+         * errado. Ausente (`undefined`) não toca.
+         */
+        if (item.tipo !== undefined && alvo.type !== item.tipo) {
+          mudou.type = item.tipo;
+        }
+        if (item.prazo !== undefined && (alvo.leadTime ?? null) !== item.prazo) {
+          mudou.leadTime = item.prazo;
+        }
+        if (
+          item.textoDoPreco !== undefined &&
+          (alvo.priceText ?? null) !== item.textoDoPreco
+        ) {
+          mudou.priceText = item.textoDoPreco;
+        }
+
         if (Object.keys(mudou).length) {
           if (!simular) await alvo.update(mudou);
           resumo.atualizados += 1;
         }
       }
 
-      // Produto recém-criado: `createProduct` não conhece a coluna.
-      if (
-        !produto &&
-        alvo &&
-        item.controlaEstoque !== undefined &&
-        !simular
-      ) {
-        await alvo.update({ tracksStock: item.controlaEstoque });
+      // Produto recém-criado: `createProduct` não conhece estas colunas.
+      if (!produto && alvo && !simular) {
+        const extras: any = {};
+        if (item.controlaEstoque !== undefined) extras.tracksStock = item.controlaEstoque;
+        if (item.prazo !== undefined) extras.leadTime = item.prazo;
+        if (item.textoDoPreco !== undefined) extras.priceText = item.textoDoPreco;
+        if (Object.keys(extras).length) await alvo.update(extras);
       }
 
       if (item.quantidade === null) {

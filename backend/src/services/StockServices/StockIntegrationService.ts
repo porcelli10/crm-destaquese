@@ -41,6 +41,8 @@ export const PROVIDER_NEX = "nex";
 export const PROVIDER_SMARTPOS = "smartpos";
 /** Catálogo do GestãoClick (2026-11-03): credenciais em `GestaoClickIntegrations`, a linha daqui é o interruptor. */
 export const PROVIDER_GESTAOCLICK = "gestaoclick";
+/** Tabela de preços (e de prazos) de serviço do Portal VIRABC — ver `virabcApi.ts`. */
+export const PROVIDER_VIRABC = "virabc";
 
 export interface IntegracaoParaTela {
   provider: string;
@@ -405,4 +407,94 @@ export const removerSmartpos = async (companyId: number): Promise<void> => {
   if (atual) await atual.destroy();
 };
 
-export { paraTela, paraTelaNex, paraTelaSmartpos };
+/* -------------------------------------------------------------------------
+ * VIRABC — o CRM PUXA a tabela de preços e a de prazos, um token cada
+ * ---------------------------------------------------------------------- */
+
+/** O que a tela da VIRABC mostra. Os tokens nunca saem — só se existem. */
+export interface IntegracaoVirabcParaTela {
+  provider: string;
+  hasTokenPrecos: boolean;
+  hasTokenPrazos: boolean;
+  active: boolean;
+  updatePrices: boolean;
+  updateNames: boolean;
+  createMissing: boolean;
+  lastSyncAt: Date | null;
+  lastError: string | null;
+  lastResult: any | null;
+}
+
+const paraTelaVirabc = (registro: StockIntegration | null): IntegracaoVirabcParaTela => ({
+  provider: PROVIDER_VIRABC,
+  hasTokenPrecos: Boolean(registro?.token),
+  hasTokenPrazos: Boolean(registro?.apiKeySecret),
+  active: Boolean(registro?.active),
+  // É a tabela de preços da loja: preço, nome e itens novos nascem ligados.
+  updatePrices: registro ? registro.updatePrices : true,
+  updateNames: registro ? Boolean(registro.updateNames) : true,
+  createMissing: registro ? registro.createMissing : true,
+  lastSyncAt: registro?.lastSyncAt || null,
+  lastError: registro?.lastError || null,
+  lastResult: registro ? ultimoResumo(registro) : null
+});
+
+export const mostrarVirabc = async (companyId: number): Promise<IntegracaoVirabcParaTela> =>
+  paraTelaVirabc(await buscarIntegracao(companyId, PROVIDER_VIRABC));
+
+export const salvarVirabc = async ({
+  companyId,
+  tokenPrecos,
+  tokenPrazos,
+  active,
+  updatePrices,
+  updateNames,
+  createMissing
+}: {
+  companyId: number;
+  tokenPrecos?: string;
+  tokenPrazos?: string;
+  active?: boolean;
+  updatePrices?: boolean;
+  updateNames?: boolean;
+  createMissing?: boolean;
+}): Promise<IntegracaoVirabcParaTela> => {
+  const atual = await buscarIntegracao(companyId, PROVIDER_VIRABC);
+  const payload: any = {};
+  // Token em branco = mantém o guardado; entra CIFRADO.
+  const precos = String(tokenPrecos || "").trim();
+  const prazos = String(tokenPrazos || "").trim();
+  if (precos) payload.token = cifrar(precos);
+  if (prazos) payload.apiKeySecret = cifrar(prazos);
+  if (active !== undefined) payload.active = Boolean(active);
+  if (updatePrices !== undefined) payload.updatePrices = Boolean(updatePrices);
+  if (updateNames !== undefined) payload.updateNames = Boolean(updateNames);
+  if (createMissing !== undefined) payload.createMissing = Boolean(createMissing);
+
+  if (atual) {
+    if (Object.keys(payload).length) await atual.update(payload);
+    return paraTelaVirabc(await atual.reload());
+  }
+
+  if (!payload.token) {
+    throw new AppError("Informe o token da tabela de preços da VIRABC.");
+  }
+  const criado = await StockIntegration.create({
+    companyId,
+    provider: PROVIDER_VIRABC,
+    baseUrl: null,
+    active: payload.active ?? true,
+    updatePrices: payload.updatePrices ?? true,
+    updateNames: payload.updateNames ?? true,
+    createMissing: payload.createMissing ?? true,
+    ...payload
+  } as any);
+  return paraTelaVirabc(criado);
+};
+
+export const removerVirabc = async (companyId: number): Promise<void> => {
+  const atual = await buscarIntegracao(companyId, PROVIDER_VIRABC);
+  if (atual) await atual.destroy();
+};
+
+export { paraTela, paraTelaNex, paraTelaSmartpos, paraTelaVirabc };

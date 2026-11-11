@@ -125,6 +125,20 @@ class Product extends Model<Product> {
   @Column(DataType.JSONB)
   compatibleModels: string[] | null;
 
+  /**
+   * Prazo estimado do serviço ("1 hora", "15 dias"), vindo da origem (VIRABC).
+   * Nulo = a origem não informou.
+   */
+  @Column(DataType.STRING)
+  leadTime: string | null;
+
+  /**
+   * O que a origem escreveu no lugar do preço ("CONSULTAR", "NÃO TEM"). Nulo =
+   * o preço é o número de `salePrice`.
+   */
+  @Column(DataType.STRING)
+  priceText: string | null;
+
   @Default(true)
   @Column
   active: boolean;

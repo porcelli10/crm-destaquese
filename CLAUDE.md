@@ -6111,6 +6111,35 @@ procura a O.S.".
 - O DELETE desliga só o catálogo; os tokens saem pela tela de O.S.
 - 8 testes em `StockServices/__tests__/EstoqueGestaoClickService.spec.ts`.
 
+## VIRABC: a tabela de preços e de prazos de SERVIÇO (2026-11-11, empresa 91)
+
+Sétima origem do estoque: Estoque › Alimentar estoque › **VIRABC (preços e
+prazos)**; rotas `/products/integration/virabc` GET/PUT/DELETE, `/test`,
+`/sync` (admin); entra na rodada das 2h. `StockServices/virabcApi.ts` (formato e
+regras), `SincronizarComVirabcService.ts`.
+
+- **Duas APIs, um token cada** (`GET .../api/crm-precos.php` e
+  `.../api/crm-prazos.php`, `Authorization: Bearer`). Token de preços em
+  `StockIntegrations.token`, de prazos em `apiKeySecret`, os dois cifrados.
+- **Não é catálogo de peça**: é preço de serviço por modelo (1.676 itens em
+  11/11). Cada item vira produto `type: "servico"` (sempre disponível, sem
+  saldo), código = `id` deles, nome = serviço + modelo ("CONECTOR DE CARGA
+  iPhone XS"; "Serviços gerais" fica só o serviço). `priceCents` em centavos.
+- **Sem preço (254)** — decisão do Fabio: ficam ATIVOS, preço 0, e o texto da
+  loja ("CONSULTAR", "NÃO TEM", "Sem estoque") vai em `Products.priceText`.
+- **Prazo** em `Products.leadTime`. A tabela de prazos é GENÉRICA (51 linhas,
+  por tipo de aparelho e serviço) e os nomes não batem: o casamento é a tabela
+  `REGRAS_DE_PRAZO`, explícita, nunca semelhança de texto. Sem regra = sem
+  prazo: 1.067 dos 1.676 ganharam prazo em 11/11 (vidro, lente, Apple Watch,
+  smartwatch, auricular e Face ID ficam sem). Os prazos vêm com `amount` +
+  `unit` (o `duration` da doc quase nunca vem). Tabela de prazos fora do ar não
+  apaga os prazos já gravados.
+- **A busca do agente** (`/api/products/search`) devolve `priceText` e
+  `leadTime` só quando existem; o agente (`lib/produtos-api.ts`) põe o texto no
+  `precoTexto` e o prazo em "Prazo estimado", com o aviso de confirmar a peça.
+- Migration `20261111200000-add-lead-time-and-price-text-to-products`.
+- 15 testes em `StockServices/__tests__/virabcApi.spec.ts`.
+
 ### O agente cadastra o cliente e ABRE a O.S. (2026-10-20, Rei do Celular)
 
 `GestaoClickServices/AbrirOsGestaoClickService.ts`; rotas `POST /api/os` (abre

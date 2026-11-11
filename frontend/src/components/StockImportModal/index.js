@@ -114,6 +114,8 @@ const Resumo = ({ resumo, classes }) => {
     ["Existem aqui e não vieram", resumo.naoVieram],
     ["Removidos do catálogo", resumo.removidos],
     ["Falhas", resumo.falhas?.length || 0],
+    // Só a VIRABC manda: os outros resumos não têm o campo.
+    ...(resumo.comPrazo !== undefined ? [["Serviços com prazo", resumo.comPrazo]] : []),
   ];
 
   /*
@@ -271,6 +273,13 @@ const StockImportModal = ({ open, onClose, onImported }) => {
   const [gcCodigos, setGcCodigos] = useState("");
   const [gcTeste, setGcTeste] = useState(null);
   const [resumoGc, setResumoGc] = useState(null);
+
+  // VIRABC (tabela de preços e de prazos, um token cada)
+  const [virabc, setVirabc] = useState(null);
+  const [vbPrecos, setVbPrecos] = useState("");
+  const [vbPrazos, setVbPrazos] = useState("");
+  const [vbTeste, setVbTeste] = useState(null);
+  const [resumoVb, setResumoVb] = useState(null);
 
   const carregarIntegracao = useCallback(async () => {
     try {
@@ -435,6 +444,77 @@ const StockImportModal = ({ open, onClose, onImported }) => {
     }
   };
 
+  const carregarVirabc = useCallback(async () => {
+    try {
+      const { data } = await api.get("/products/integration/virabc");
+      setVirabc(data);
+    } catch (err) {
+      toastError(err);
+    }
+  }, []);
+
+  const salvarVirabc = async () => {
+    setCarregando(true);
+    try {
+      const { data } = await api.put("/products/integration/virabc", {
+        ...(vbPrecos ? { tokenPrecos: vbPrecos } : {}),
+        ...(vbPrazos ? { tokenPrazos: vbPrazos } : {}),
+      });
+      setVirabc(data);
+      setVbPrecos("");
+      setVbPrazos("");
+      toast.success("VIRABC conectada.");
+    } catch (err) {
+      toastError(err);
+    } finally {
+      setCarregando(false);
+    }
+  };
+
+  const alternarVirabc = async (campo, valor) => {
+    setVirabc((atual) => ({ ...atual, [campo]: valor }));
+    try {
+      const { data } = await api.put("/products/integration/virabc", { [campo]: valor });
+      setVirabc(data);
+    } catch (err) {
+      toastError(err);
+      await carregarVirabc();
+    }
+  };
+
+  const testarVirabc = async () => {
+    setCarregando(true);
+    setVbTeste(null);
+    try {
+      const { data } = await api.post("/products/integration/virabc/test", {
+        ...(vbPrecos ? { tokenPrecos: vbPrecos } : {}),
+        ...(vbPrazos ? { tokenPrazos: vbPrazos } : {}),
+      });
+      setVbTeste(data);
+    } catch (err) {
+      toastError(err);
+    } finally {
+      setCarregando(false);
+    }
+  };
+
+  const sincronizarVirabc = async (simular) => {
+    setCarregando(true);
+    try {
+      const { data } = await api.post("/products/integration/virabc/sync", { simular });
+      setResumoVb(data);
+      if (!simular) {
+        toast.success("Tabela de preços da VIRABC sincronizada.");
+        if (onImported) await onImported();
+      }
+      await carregarVirabc();
+    } catch (err) {
+      toastError(err);
+    } finally {
+      setCarregando(false);
+    }
+  };
+
   const carregarSmartpos = useCallback(async () => {
     try {
       const { data } = await api.get("/products/integration/smartpos");
@@ -529,7 +609,12 @@ const StockImportModal = ({ open, onClose, onImported }) => {
     setGcTeste(null);
     setResumoGc(null);
     carregarGestao();
-  }, [open, carregarIntegracao, carregarNex, carregarSmartpos, carregarGestao]);
+    setVbPrecos("");
+    setVbPrazos("");
+    setVbTeste(null);
+    setResumoVb(null);
+    carregarVirabc();
+  }, [open, carregarIntegracao, carregarNex, carregarSmartpos, carregarGestao, carregarVirabc]);
 
   const enviarPlanilha = async (simular) => {
     if (!arquivo) {
@@ -689,6 +774,7 @@ const StockImportModal = ({ open, onClose, onImported }) => {
           <Tab label="Nex (puxar automático)" />
           <Tab label="SmartPOS" />
           <Tab label="GestãoClick" />
+          <Tab label="VIRABC (preços e prazos)" />
         </Tabs>
 
         <div className={classes.aviso}>
@@ -1513,6 +1599,186 @@ const StockImportModal = ({ open, onClose, onImported }) => {
             </div>
 
             <Resumo resumo={resumoGc} classes={classes} />
+          </>
+        )}
+        {aba === 5 && (
+          <>
+            <div className={classes.aviso}>
+              O CRM puxa a <strong>tabela de preços</strong> e a{" "}
+              <strong>tabela de prazos</strong> do Portal VIRABC, todo dia às 2h
+              e quando você clicar em "Puxar agora". Cada item vira um{" "}
+              <strong>serviço</strong> (ex.: "CONECTOR DE CARGA iPhone XS"), com
+              o preço e o prazo estimado, e é o que o agente de IA consulta. Cada
+              tabela tem o próprio token.
+            </div>
+
+            <div className={classes.secao}>Tokens</div>
+
+            <Grid container spacing={2}>
+              <Grid item xs={12} sm={6}>
+                <TextField
+                  label="Token da tabela de preços"
+                  type="password"
+                  variant="outlined"
+                  size="small"
+                  fullWidth
+                  value={vbPrecos}
+                  onChange={(e) => setVbPrecos(e.target.value)}
+                  placeholder={virabc?.hasTokenPrecos ? "Guardado — deixe em branco" : ""}
+                  autoComplete="new-password"
+                />
+              </Grid>
+              <Grid item xs={12} sm={6}>
+                <TextField
+                  label="Token da tabela de prazos"
+                  type="password"
+                  variant="outlined"
+                  size="small"
+                  fullWidth
+                  value={vbPrazos}
+                  onChange={(e) => setVbPrazos(e.target.value)}
+                  placeholder={virabc?.hasTokenPrazos ? "Guardado — deixe em branco" : ""}
+                  helperText="Opcional. Sem ele os preços entram sem prazo."
+                  autoComplete="new-password"
+                />
+              </Grid>
+            </Grid>
+            <Typography className={classes.dica}>
+              Os tokens ficam cifrados no servidor e nunca voltam pela tela.
+            </Typography>
+
+            <div style={{ marginTop: 12 }}>
+              <Button
+                variant="outlined"
+                color="primary"
+                onClick={testarVirabc}
+                disabled={carregando || (!vbPrecos && !virabc?.hasTokenPrecos)}
+              >
+                Testar
+              </Button>
+              <Button
+                variant="outlined"
+                color="primary"
+                style={{ marginLeft: 8 }}
+                onClick={salvarVirabc}
+                disabled={carregando || (!vbPrecos && !vbPrazos) || (!vbPrecos && !virabc?.hasTokenPrecos)}
+              >
+                Salvar tokens
+              </Button>
+            </div>
+
+            {vbTeste && (
+              <div style={{ marginTop: 12 }}>
+                <Typography className={classes.dica}>
+                  Conectou: {vbTeste.precos} preço(s) e {vbTeste.prazos} prazo(s).{" "}
+                  {vbTeste.comPrazo} serviço(s) ganham prazo; {vbTeste.semPreco} vêm
+                  sem preço (o texto da loja, como "CONSULTAR", vai para o agente).
+                </Typography>
+                {vbTeste.erroPrazos && <div className={classes.erro}>{vbTeste.erroPrazos}</div>}
+                {vbTeste.exemplo && (
+                  <Typography className={classes.dica}>
+                    Exemplo: <strong>{vbTeste.exemplo.nome}</strong> —{" "}
+                    {vbTeste.exemplo.precoVenda !== null
+                      ? Number(vbTeste.exemplo.precoVenda).toLocaleString("pt-BR", {
+                          style: "currency",
+                          currency: "BRL",
+                        })
+                      : vbTeste.exemplo.textoDoPreco || "sem preço"}
+                    {vbTeste.exemplo.prazo ? ` — prazo: ${vbTeste.exemplo.prazo}` : ""}
+                  </Typography>
+                )}
+              </div>
+            )}
+
+            {virabc?.lastError && <div className={classes.erro}>{virabc.lastError}</div>}
+
+            {virabc?.lastSyncAt && (
+              <Typography className={classes.dica}>
+                Última sincronização:{" "}
+                {new Date(virabc.lastSyncAt).toLocaleString("pt-BR")}
+              </Typography>
+            )}
+
+            <div className={classes.secao}>O que fazer com o que vier</div>
+            <FormControlLabel
+              control={
+                <Switch
+                  size="small"
+                  color="primary"
+                  checked={Boolean(virabc?.active)}
+                  onChange={(e) => alternarVirabc("active", e.target.checked)}
+                  disabled={!virabc?.hasTokenPrecos}
+                />
+              }
+              label="Puxar as tabelas da VIRABC todo dia às 2h"
+            />
+            <FormControlLabel
+              control={
+                <Switch
+                  size="small"
+                  color="primary"
+                  checked={virabc?.createMissing ?? true}
+                  onChange={(e) => alternarVirabc("createMissing", e.target.checked)}
+                  disabled={!virabc?.hasTokenPrecos}
+                />
+              }
+              label="Cadastrar serviços que ainda não existem aqui"
+            />
+            <FormControlLabel
+              control={
+                <Switch
+                  size="small"
+                  color="primary"
+                  checked={virabc?.updatePrices ?? true}
+                  onChange={(e) => alternarVirabc("updatePrices", e.target.checked)}
+                  disabled={!virabc?.hasTokenPrecos}
+                />
+              }
+              label="Atualizar o preço dos que já existem"
+            />
+            <FormControlLabel
+              control={
+                <Switch
+                  size="small"
+                  color="primary"
+                  checked={virabc?.updateNames ?? true}
+                  onChange={(e) => alternarVirabc("updateNames", e.target.checked)}
+                  disabled={!virabc?.hasTokenPrecos}
+                />
+              }
+              label="Atualizar nome e categoria pela tabela da VIRABC"
+            />
+
+            <div className={classes.aviso}>
+              O prazo vem da tabela de prazos, que é por tipo de aparelho e
+              serviço, e é casado com cada preço por uma regra fixa. Onde a regra
+              não tem certeza (vidro, lente, Apple Watch), o serviço fica sem
+              prazo. O que liga o item daqui ao de lá é o{" "}
+              <strong>código do item na VIRABC</strong>; item que sai da tabela
+              sai daqui na sincronização.
+            </div>
+
+            <div style={{ marginTop: 12 }}>
+              <Button
+                variant="outlined"
+                color="primary"
+                onClick={() => sincronizarVirabc(true)}
+                disabled={carregando || !virabc?.hasTokenPrecos}
+              >
+                Simular
+              </Button>
+              <Button
+                variant="contained"
+                color="primary"
+                style={{ marginLeft: 8 }}
+                onClick={() => sincronizarVirabc(false)}
+                disabled={carregando || !virabc?.hasTokenPrecos}
+              >
+                Puxar agora
+              </Button>
+            </div>
+
+            <Resumo resumo={resumoVb} classes={classes} />
           </>
         )}
       </DialogContent>

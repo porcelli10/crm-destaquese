@@ -164,6 +164,16 @@ productRoutes.delete("/products/integration/gestaoclick", isAuth, StockIntegrati
 productRoutes.post("/products/integration/gestaoclick/test", isAuth, StockIntegrationController.testGestaoClick);
 productRoutes.post("/products/integration/gestaoclick/sync", isAuth, StockIntegrationController.syncGestaoClick);
 
+/*
+ * A sétima origem: a tabela de preços (e de prazos) de serviço da VIRABC.
+ * Antes de "/products/:id".
+ */
+productRoutes.get("/products/integration/virabc", isAuth, StockIntegrationController.showVirabc);
+productRoutes.put("/products/integration/virabc", isAuth, StockIntegrationController.saveVirabc);
+productRoutes.delete("/products/integration/virabc", isAuth, StockIntegrationController.removeVirabc);
+productRoutes.post("/products/integration/virabc/test", isAuth, StockIntegrationController.testVirabc);
+productRoutes.post("/products/integration/virabc/sync", isAuth, StockIntegrationController.syncVirabc);
+
 // Planilha (CSV/XLS/XLSX) — o outro caminho, mesmo núcleo de sincronização.
 productRoutes.post(
   "/products/import",
