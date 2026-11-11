@@ -12,6 +12,7 @@ jest.mock("../../TicketServices/FindOrCreateTicketService", () => jest.fn());
 jest.mock("../../ContactServices/CreateOrUpdateContactService", () => jest.fn());
 jest.mock("../../TicketServices/ShowTicketService", () => jest.fn());
 jest.mock("../../WbotServices/SendWhatsAppMessage", () => jest.fn());
+jest.mock("../../TagServices/EtiquetarAtendimentoService", () => jest.fn());
 jest.mock("../../TemplateServices/EnviarTemplatePeloCanal", () => ({
   __esModule: true,
   default: jest.fn(),
@@ -30,6 +31,7 @@ import FindContactByNumber from "../../../helpers/FindContactByNumber";
 import ShowTicketService from "../../TicketServices/ShowTicketService";
 import SendWhatsAppMessage from "../../WbotServices/SendWhatsAppMessage";
 import EnviarTemplatePeloCanal from "../../TemplateServices/EnviarTemplatePeloCanal";
+import EtiquetarAtendimentoService from "../../TagServices/EtiquetarAtendimentoService";
 import AvisarSituacaoDaOsGestaoClickService from "../AvisarSituacaoDaOsGestaoClickService";
 
 const chamar = chamarGestaoClick as jest.Mock;
@@ -257,5 +259,52 @@ describe("pós-venda de balcão (criarContato)", () => {
     integ.findAll.mockResolvedValue([integracao([{ ...AVISO, criarContato: true }])]);
     await AvisarSituacaoDaOsGestaoClickService();
     expect(criar).not.toHaveBeenCalled();
+  });
+});
+
+describe("etiqueta do aviso (tag) — Pós Venda, Rei do Celular 11/11", () => {
+  const etiquetar = EtiquetarAtendimentoService as unknown as jest.Mock;
+  beforeEach(() => {
+    cache[`gestaoclick:aviso-semeado:87:${PRONTO}`] = "1";
+    chamar.mockResolvedValue({ data: [os("7")], meta: {} });
+  });
+
+  it("aviso com tag: etiqueta o ticket depois que a mensagem sai", async () => {
+    integ.findAll.mockResolvedValue([integracao([{ ...AVISO, tag: " Pós Venda " }])]);
+    await AvisarSituacaoDaOsGestaoClickService();
+    expect(enviar).toHaveBeenCalledTimes(1);
+    expect(etiquetar).toHaveBeenCalledWith({ ticketId: 9, companyId: 87, nome: "Pós Venda" });
+  });
+
+  it("também quando sai pelo template (janela fechada)", async () => {
+    ultima.mockResolvedValue(new Date(Date.now() - 48 * 3600e3));
+    integ.findAll.mockResolvedValue([
+      integracao([{ ...AVISO, tag: "Pós Venda", template: { nome: "pos_venda_os", variaveis: ["cliente"] } }])
+    ]);
+    await AvisarSituacaoDaOsGestaoClickService();
+    expect(template).toHaveBeenCalledTimes(1);
+    expect(etiquetar).toHaveBeenCalledWith({ ticketId: 9, companyId: 87, nome: "Pós Venda" });
+  });
+
+  it("sem tag configurada, não etiqueta (como sempre foi)", async () => {
+    integ.findAll.mockResolvedValue([integracao([AVISO])]);
+    await AvisarSituacaoDaOsGestaoClickService();
+    expect(enviar).toHaveBeenCalledTimes(1);
+    expect(etiquetar).not.toHaveBeenCalled();
+  });
+
+  it("não saiu nada (sem contato ou janela fechada sem template): não etiqueta", async () => {
+    integ.findAll.mockResolvedValue([integracao([{ ...AVISO, tag: "Pós Venda" }])]);
+    contato.findOne.mockResolvedValue(null);
+    (FindContactByNumber as unknown as jest.Mock).mockResolvedValue(null);
+    await AvisarSituacaoDaOsGestaoClickService();
+    expect(etiquetar).not.toHaveBeenCalled();
+
+    delete cache[`gestaoclick:aviso:87:${PRONTO}:7`];
+    contato.findOne.mockResolvedValue({ id: 5, update: jest.fn() });
+    ultima.mockResolvedValue(new Date(Date.now() - 48 * 3600e3));
+    await AvisarSituacaoDaOsGestaoClickService();
+    expect(template).not.toHaveBeenCalled();
+    expect(etiquetar).not.toHaveBeenCalled();
   });
 });

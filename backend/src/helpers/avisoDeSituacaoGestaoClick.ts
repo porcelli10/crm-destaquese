@@ -39,6 +39,12 @@ export interface AvisoDeSituacao {
    * é contato é pulado, como sempre foi. Sem janela, só sai com `template`.
    */
   criarContato?: boolean;
+  /**
+   * Etiqueta posta no atendimento quando o aviso SAI (mensagem ou template) —
+   * ex.: "Pós Venda" (Rei do Celular, 11/11). Criada na empresa se não existir.
+   * Ausente = nenhuma etiqueta, como sempre foi.
+   */
+  tag?: string;
 }
 
 /** `atrasoHoras`, ou `atrasoDias`×24; 0/ausente/lixo = sem atraso (avisa na hora). */
@@ -75,7 +81,8 @@ export const avisosValidos = (regras: any): AvisoDeSituacao[] => {
             : undefined,
         // só aparece quando há atraso: um aviso imediato fica idêntico ao de antes.
         ...(atrasoHoras > 0 ? { atrasoHoras } : {}),
-        ...(a.criarContato === true ? { criarContato: true } : {})
+        ...(a.criarContato === true ? { criarContato: true } : {}),
+        ...(String(a.tag ?? "").trim() ? { tag: String(a.tag).trim() } : {})
       };
     });
 };

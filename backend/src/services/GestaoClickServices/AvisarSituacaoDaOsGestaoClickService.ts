@@ -25,6 +25,7 @@ import { ultimaEntradaDoTicket } from "../MessageServices/UltimaEntradaDoTicketS
 import CreateOrUpdateContactService from "../ContactServices/CreateOrUpdateContactService";
 import FindOrCreateTicketService from "../TicketServices/FindOrCreateTicketService";
 import ShowTicketService from "../TicketServices/ShowTicketService";
+import EtiquetarAtendimentoService from "../TagServices/EtiquetarAtendimentoService";
 import SendWhatsAppMessage from "../WbotServices/SendWhatsAppMessage";
 import EnviarTemplatePeloCanal, {
   CANAIS_COM_TEMPLATE
@@ -114,6 +115,12 @@ const contatoDaOs = async (
 
 type Resultado = "enviado" | "template" | "sem_contato" | "janela_fechada" | "falhou";
 
+/** Aviso com `tag` ("Pós Venda"): etiqueta o atendimento depois que a mensagem SAIU. Nunca lança. */
+const etiquetar = async (ticketId: number, companyId: number, aviso: AvisoDeSituacao): Promise<void> => {
+  if (!aviso.tag) return;
+  await EtiquetarAtendimentoService({ ticketId, companyId, nome: aviso.tag });
+};
+
 const avisarUma = async (
   integracao: GestaoClickIntegration,
   companyId: number,
@@ -145,6 +152,7 @@ const avisarUma = async (
   // se pausar (origin "system"); sem ele, o agente acharia que um atendente assumiu.
   if (aberta) {
     await SendWhatsAppMessage({ body: texto, ticket, autor: AUTOR_SISTEMA });
+    await etiquetar(ticket.id, companyId, aviso);
     return "enviado";
   }
 
@@ -160,6 +168,7 @@ const avisarUma = async (
       : undefined,
     autor: AUTOR_SISTEMA
   });
+  await etiquetar(ticket.id, companyId, aviso);
   return "template";
 };
 

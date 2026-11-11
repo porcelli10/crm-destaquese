@@ -145,3 +145,18 @@ describe("celularParaContato", () => {
     expect(celularParaContato("(00)99521-9399")).toBeNull();
   });
 });
+
+describe("avisosValidos — tag", () => {
+  it("guarda a tag aparada; vazia ou ausente some do aviso", () => {
+    const [a, b, c] = avisosValidos({
+      avisos: [
+        { situacaoId: "1", mensagem: "x", tag: "  Pós Venda " },
+        { situacaoId: "2", mensagem: "y", tag: "   " },
+        { situacaoId: "3", mensagem: "z" }
+      ]
+    });
+    expect(a.tag).toBe("Pós Venda");
+    expect(b).not.toHaveProperty("tag");
+    expect(c).not.toHaveProperty("tag");
+  });
+});
