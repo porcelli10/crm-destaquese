@@ -95,6 +95,14 @@ kanbanCustomFieldRoutes.get(
   KanbanMoveController.listMessagesViaApi
 );
 
+// Uso interno (painel): os campos INTEIROS de vários cards, para a planilha
+// da coluna do Kanban. Antes de "/:ticketId", senão "lote" vira um id.
+kanbanCustomFieldRoutes.post(
+  "/ticket-custom-fields/lote",
+  isAuth,
+  TicketCustomFieldController.lote
+);
+
 // Uso interno (painel): listar/editar/remover campos de um card.
 kanbanCustomFieldRoutes.get(
   "/ticket-custom-fields/:ticketId",

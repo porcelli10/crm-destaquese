@@ -2,6 +2,7 @@ import { Request, Response } from "express";
 import AppError from "../errors/AppError";
 import Ticket from "../models/Ticket";
 import TicketCustomField from "../models/TicketCustomField";
+import CamposDosCardsService from "../services/TicketServices/CamposDosCardsService";
 import SetTicketCustomFieldsService from "../services/TicketServices/SetTicketCustomFieldsService";
 import CriarOsAoAgendarService from "../services/ServiceOrderServices/CriarOsAoAgendarService";
 import { dataAgendada, ehCampoDeAgendamento } from "../helpers/agendamentoDoCard";
@@ -111,4 +112,12 @@ export const remove = async (req: Request, res: Response): Promise<Response> => 
   await record.destroy();
 
   return res.json({ message: "Campo removido" });
+};
+
+// POST /ticket-custom-fields/lote  (isAuth) — { ticketIds } → { campos: { [ticketId]: [{name,value}] } }
+// Os campos inteiros, para a planilha da coluna do Kanban. A empresa vem do token.
+export const lote = async (req: Request, res: Response): Promise<Response> => {
+  const { companyId } = req.user;
+  const campos = await CamposDosCardsService(companyId, req.body?.ticketIds);
+  return res.json({ campos });
 };

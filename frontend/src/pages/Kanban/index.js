@@ -1105,6 +1105,41 @@ const Kanban = () => {
       return;
     }
 
+    /*
+     * Os campos personalizados INTEIROS: o quadro só carrega os dois
+     * primeiros de cada card, cortados, então pedimos ao servidor os de
+     * todos os cards da coluna numa ida só. Falhando, a planilha sai sem
+     * eles e o aviso diz isso — nunca incompleta calada.
+     */
+    let camposPorCard = {};
+    try {
+      const { data: resp } = await api.post("/ticket-custom-fields/lote", {
+        ticketIds: rows.map((t) => t.id),
+      });
+      camposPorCard = resp?.campos || {};
+    } catch (e) {
+      toast.warning(
+        "Não foi possível carregar os campos personalizados. A planilha sai sem eles."
+      );
+    }
+    // Uma coluna por nome de campo, na ordem em que aparecem. Maiúscula e
+    // espaço nas pontas não separam colunas ("Modelo" e "modelo " são uma).
+    const nomesDosCampos = [];
+    const colunaDoCampo = {};
+    rows.forEach((t) =>
+      (camposPorCard[t.id] || []).forEach((f) => {
+        const chave = String(f.name || "").trim().toLowerCase();
+        if (!chave || chave in colunaDoCampo) return;
+        colunaDoCampo[chave] = nomesDosCampos.length;
+        nomesDosCampos.push(String(f.name).trim());
+      })
+    );
+    // O Excel não aceita mais de 32.767 caracteres numa célula.
+    const celula = (v) => {
+      const txt = String(v ?? "");
+      return txt.length > 32000 ? txt.slice(0, 32000) + "…" : txt;
+    };
+
     const nomeDaColuna = tag ? tag.name : colMenuLane.name || "Em aberto";
     const SITUACAO = { open: "Em atendimento", pending: "Aguardando", closed: "Finalizado" };
     // Data de verdade na célula (o Excel ordena e filtra), não texto. Vai
@@ -1140,10 +1175,17 @@ const Kanban = () => {
       "Próximo agendamento",
       "Próxima tarefa",
       "Última nota",
+      ...nomesDosCampos,
     ];
     const linhas = rows.map((t) => {
       const origem = origemDoCard(t);
       const tarefa = t.tarefas?.proxima;
+      const campos = new Array(nomesDosCampos.length).fill("");
+      (camposPorCard[t.id] || []).forEach((f) => {
+        const i = colunaDoCampo[String(f.name || "").trim().toLowerCase()];
+        // Mesmo nome repetido no card: os valores ficam juntos, não um por cima do outro.
+        if (i !== undefined) campos[i] = campos[i] ? `${campos[i]} | ${celula(f.value)}` : celula(f.value);
+      });
       return [
         t.nomeDoLead || t.contact?.name || "",
         t.contact?.number || "",
@@ -1165,6 +1207,7 @@ const Kanban = () => {
         data(t.nextSchedule?.sendAt),
         tarefa ? tarefa.title : "",
         t.notas?.ultima?.note || "",
+        ...campos,
       ];
     });
 
@@ -1180,9 +1223,10 @@ const Kanban = () => {
         if (cel && cel.t === "n") cel.z = "dd/mm/yyyy hh:mm";
       });
     }
-    ws["!cols"] = [28, 16, 26, 18, 12, 20, 28, 15, 26, 17, 17, 17, 40, 17, 30, 40].map(
-      (wch) => ({ wch })
-    );
+    ws["!cols"] = [
+      28, 16, 26, 18, 12, 20, 28, 15, 26, 17, 17, 17, 40, 17, 30, 40,
+      ...nomesDosCampos.map((n) => Math.min(Math.max(n.length + 2, 18), 40)),
+    ].map((wch) => ({ wch }));
     // Cabeçalho fixo e filtro em todas as colunas.
     ws["!autofilter"] = {
       ref: XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: linhas.length, c: cabecalho.length - 1 } }),
