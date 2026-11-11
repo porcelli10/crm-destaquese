@@ -153,6 +153,17 @@ productRoutes.post(
   StockIntegrationController.syncSmartpos
 );
 
+/*
+ * A sexta origem: o GestãoClick. Os tokens são os MESMOS da O.S.
+ * (GestaoClickIntegrations); aqui ficam o interruptor do catálogo, as opções e
+ * os grupos/códigos que trazem saldo. Antes de "/products/:id".
+ */
+productRoutes.get("/products/integration/gestaoclick", isAuth, StockIntegrationController.showGestaoClick);
+productRoutes.put("/products/integration/gestaoclick", isAuth, StockIntegrationController.saveGestaoClick);
+productRoutes.delete("/products/integration/gestaoclick", isAuth, StockIntegrationController.removeGestaoClick);
+productRoutes.post("/products/integration/gestaoclick/test", isAuth, StockIntegrationController.testGestaoClick);
+productRoutes.post("/products/integration/gestaoclick/sync", isAuth, StockIntegrationController.syncGestaoClick);
+
 // Planilha (CSV/XLS/XLSX) — o outro caminho, mesmo núcleo de sincronização.
 productRoutes.post(
   "/products/import",

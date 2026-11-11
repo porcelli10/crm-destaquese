@@ -14,6 +14,15 @@ import { camposReconhecidos } from "../services/StockServices/produtoExterno";
 import SincronizarComMlcService from "../services/StockServices/SincronizarComMlcService";
 import SincronizarComNexService from "../services/StockServices/SincronizarComNexService";
 import SincronizarComSmartposService from "../services/StockServices/SincronizarComSmartposService";
+import SincronizarComGestaoClickService from "../services/StockServices/SincronizarComGestaoClickService";
+import { paraProdutoExternoGestaoClick } from "../services/StockServices/gestaoClickProdutos";
+import {
+  mostrarEstoqueGestaoClick,
+  removerEstoqueGestaoClick,
+  salvarEstoqueGestaoClick
+} from "../services/StockServices/EstoqueGestaoClickService";
+import { integracaoAtiva as integracaoGestaoClickAtiva } from "../services/GestaoClickServices/GestaoClickClienteService";
+import { chamarGestaoClick } from "../services/GestaoClickServices/gestaoClickClient";
 import {
   listarProdutosSmartpos,
   motivoDoErroSmartpos,
@@ -25,6 +34,7 @@ import {
   mostrarIntegracao,
   mostrarNex,
   mostrarSmartpos,
+  PROVIDER_GESTAOCLICK,
   PROVIDER_SMARTPOS,
   removerIntegracao,
   removerNex,
@@ -382,5 +392,92 @@ export const syncSmartpos = async (
     simular: ehVerdadeiro(req.body?.simular)
   });
 
+  return res.json(resumo);
+};
+
+/* -------------------------------------------------------------------------
+ * GESTÃOCLICK — o CRM PUXA por API; os tokens são os mesmos da O.S. (só admin)
+ * ---------------------------------------------------------------------- */
+
+export const showGestaoClick = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  exigirAdmin(req);
+  return res.json(await mostrarEstoqueGestaoClick(req.user.companyId));
+};
+
+export const saveGestaoClick = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  exigirAdmin(req);
+  const b = req.body || {};
+  return res.json(
+    await salvarEstoqueGestaoClick({
+      companyId: req.user.companyId,
+      baseUrl: b.baseUrl,
+      accessToken: b.accessToken,
+      secretToken: b.secretToken,
+      active: opcional(b.active),
+      updatePrices: opcional(b.updatePrices),
+      updateNames: opcional(b.updateNames),
+      createMissing: opcional(b.createMissing),
+      stockGroups: b.stockGroups,
+      stockCodes: b.stockCodes
+    })
+  );
+};
+
+export const removeGestaoClick = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  exigirAdmin(req);
+  await removerEstoqueGestaoClick(req.user.companyId);
+  return res.json({ ok: true });
+};
+
+/**
+ * Pede UM produto ao GestãoClick e devolve o cru e como ele foi traduzido,
+ * com os grupos e códigos que a empresa salvou. Só leitura.
+ */
+export const testGestaoClick = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  exigirAdmin(req);
+  const gc = await integracaoGestaoClickAtiva(req.user.companyId);
+  if (!gc) {
+    throw new AppError("Salve as credenciais do GestãoClick antes de testar.");
+  }
+  const sync = await buscarIntegracao(req.user.companyId, PROVIDER_GESTAOCLICK);
+  let r: any;
+  try {
+    r = await chamarGestaoClick(gc, "get", "produtos", { params: { limite: 1, pagina: 1 } });
+  } catch (err: any) {
+    throw new AppError(`O GestãoClick não respondeu: ${err?.message || err}`);
+  }
+  const amostra = (r?.data || [])[0] || null;
+  return res.json({
+    ok: true,
+    total: Number(r?.meta?.total_registros) || null,
+    amostra,
+    traduzido: amostra
+      ? paraProdutoExternoGestaoClick(amostra, sync?.stockGroups || null, sync?.stockCodes || null)
+      : null
+  });
+};
+
+export const syncGestaoClick = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  exigirAdmin(req);
+  const resumo = await SincronizarComGestaoClickService({
+    companyId: req.user.companyId,
+    userId: req.user.id ? Number(req.user.id) : null,
+    simular: ehVerdadeiro(req.body?.simular)
+  });
   return res.json(resumo);
 };

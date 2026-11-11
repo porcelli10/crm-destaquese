@@ -12,6 +12,7 @@ import Grid from "@material-ui/core/Grid";
 import Typography from "@material-ui/core/Typography";
 import FormControlLabel from "@material-ui/core/FormControlLabel";
 import Switch from "@material-ui/core/Switch";
+import Autocomplete from "@material-ui/lab/Autocomplete";
 import CircularProgress from "@material-ui/core/CircularProgress";
 import Table from "@material-ui/core/Table";
 import TableBody from "@material-ui/core/TableBody";
@@ -261,6 +262,16 @@ const StockImportModal = ({ open, onClose, onImported }) => {
   const [spTeste, setSpTeste] = useState(null);
   const [resumoSp, setResumoSp] = useState(null);
 
+  // GestãoClick (o CRM puxa por API; os tokens são os mesmos da O.S.)
+  const [gestao, setGestao] = useState(null);
+  const [gcToken, setGcToken] = useState("");
+  const [gcSecret, setGcSecret] = useState("");
+  const [gcBase, setGcBase] = useState("");
+  const [gcGrupos, setGcGrupos] = useState([]);
+  const [gcCodigos, setGcCodigos] = useState("");
+  const [gcTeste, setGcTeste] = useState(null);
+  const [resumoGc, setResumoGc] = useState(null);
+
   const carregarIntegracao = useCallback(async () => {
     try {
       const { data } = await api.get("/products/integration");
@@ -322,6 +333,101 @@ const StockImportModal = ({ open, onClose, onImported }) => {
         if (onImported) await onImported();
       }
       await carregarNex();
+    } catch (err) {
+      toastError(err);
+    } finally {
+      setCarregando(false);
+    }
+  };
+
+  const aplicarGestao = (data) => {
+    setGestao(data);
+    setGcToken(data?.credencial?.accessToken || "");
+    setGcBase(data?.credencial?.baseUrl || "");
+    setGcGrupos(data?.sincronizacao?.stockGroups || []);
+    setGcCodigos((data?.sincronizacao?.stockCodes || []).join("\n"));
+  };
+
+  const carregarGestao = useCallback(async () => {
+    try {
+      const { data } = await api.get("/products/integration/gestaoclick");
+      aplicarGestao(data);
+    } catch (err) {
+      toastError(err);
+    }
+  }, []);
+
+  const salvarGestaoCredencial = async () => {
+    setCarregando(true);
+    try {
+      const { data } = await api.put("/products/integration/gestaoclick", {
+        accessToken: gcToken,
+        ...(gcSecret ? { secretToken: gcSecret } : {}),
+        ...(gcBase && gcBase !== gestao?.credencial?.baseUrl ? { baseUrl: gcBase } : {}),
+      });
+      aplicarGestao(data);
+      setGcSecret("");
+      toast.success("GestãoClick conectado.");
+    } catch (err) {
+      toastError(err);
+    } finally {
+      setCarregando(false);
+    }
+  };
+
+  const alternarGestao = async (campo, valor) => {
+    setGestao((atual) => ({
+      ...atual,
+      sincronizacao: { ...atual?.sincronizacao, [campo]: valor },
+    }));
+    try {
+      const { data } = await api.put("/products/integration/gestaoclick", { [campo]: valor });
+      aplicarGestao(data);
+    } catch (err) {
+      toastError(err);
+      await carregarGestao();
+    }
+  };
+
+  const salvarGestaoSaldo = async () => {
+    setCarregando(true);
+    try {
+      const { data } = await api.put("/products/integration/gestaoclick", {
+        stockGroups: gcGrupos,
+        stockCodes: gcCodigos,
+      });
+      aplicarGestao(data);
+      toast.success("Grupos e códigos salvos. Valem a partir da próxima sincronização.");
+    } catch (err) {
+      toastError(err);
+    } finally {
+      setCarregando(false);
+    }
+  };
+
+  const testarGestao = async () => {
+    setCarregando(true);
+    setGcTeste(null);
+    try {
+      const { data } = await api.post("/products/integration/gestaoclick/test");
+      setGcTeste(data);
+    } catch (err) {
+      toastError(err);
+    } finally {
+      setCarregando(false);
+    }
+  };
+
+  const sincronizarGestao = async (simular) => {
+    setCarregando(true);
+    try {
+      const { data } = await api.post("/products/integration/gestaoclick/sync", { simular });
+      setResumoGc(data);
+      if (!simular) {
+        toast.success("Estoque sincronizado com o GestãoClick.");
+        if (onImported) await onImported();
+      }
+      await carregarGestao();
     } catch (err) {
       toastError(err);
     } finally {
@@ -419,7 +525,11 @@ const StockImportModal = ({ open, onClose, onImported }) => {
     setSpTeste(null);
     setResumoSp(null);
     carregarSmartpos();
-  }, [open, carregarIntegracao, carregarNex, carregarSmartpos]);
+    setGcSecret("");
+    setGcTeste(null);
+    setResumoGc(null);
+    carregarGestao();
+  }, [open, carregarIntegracao, carregarNex, carregarSmartpos, carregarGestao]);
 
   const enviarPlanilha = async (simular) => {
     if (!arquivo) {
@@ -571,11 +681,14 @@ const StockImportModal = ({ open, onClose, onImported }) => {
           onChange={(e, v) => setAba(v)}
           indicatorColor="primary"
           textColor="primary"
+          variant="scrollable"
+          scrollButtons="auto"
         >
           <Tab label="Planilha (CSV/Excel)" />
           <Tab label="Minha Loja Conectada" />
           <Tab label="Nex (puxar automático)" />
           <Tab label="SmartPOS" />
+          <Tab label="GestãoClick" />
         </Tabs>
 
         <div className={classes.aviso}>
@@ -1148,6 +1261,258 @@ const StockImportModal = ({ open, onClose, onImported }) => {
             </div>
 
             <Resumo resumo={resumoSp} classes={classes} />
+          </>
+        )}
+        {aba === 4 && (
+          <>
+            <div className={classes.aviso}>
+              O CRM puxa o catálogo do GestãoClick pela API, todo dia às 2h e
+              quando você clicar em "Puxar estoque agora". Os tokens ficam no
+              GestãoClick, na área de API (access-token e secret-access-token).
+              São os <strong>mesmos tokens</strong> da consulta de O.S. pelo
+              agente: trocar aqui troca lá.
+            </div>
+
+            <div className={classes.secao}>Credenciais</div>
+
+            <Grid container spacing={2}>
+              <Grid item xs={12} sm={6}>
+                <TextField
+                  label="access-token"
+                  variant="outlined"
+                  size="small"
+                  fullWidth
+                  value={gcToken}
+                  onChange={(e) => setGcToken(e.target.value)}
+                />
+              </Grid>
+              <Grid item xs={12} sm={6}>
+                <TextField
+                  label="secret-access-token"
+                  type="password"
+                  variant="outlined"
+                  size="small"
+                  fullWidth
+                  value={gcSecret}
+                  onChange={(e) => setGcSecret(e.target.value)}
+                  placeholder={gestao?.credencial?.hasSecret ? "Guardado — deixe em branco" : ""}
+                  helperText="Fica cifrado no servidor e nunca volta pela tela."
+                  autoComplete="new-password"
+                />
+              </Grid>
+              <Grid item xs={12}>
+                <TextField
+                  label="Endereço da API"
+                  variant="outlined"
+                  size="small"
+                  fullWidth
+                  value={gcBase}
+                  onChange={(e) => setGcBase(e.target.value)}
+                  placeholder={gestao?.basePadrao || ""}
+                  helperText="Deixe o padrão, a não ser que o GestãoClick indique outro."
+                />
+              </Grid>
+            </Grid>
+
+            <div style={{ marginTop: 12 }}>
+              <Button
+                variant="outlined"
+                color="primary"
+                onClick={salvarGestaoCredencial}
+                disabled={carregando || !gcToken || (!gcSecret && !gestao?.credencial?.hasSecret)}
+              >
+                Salvar credenciais
+              </Button>
+              <Button
+                variant="outlined"
+                color="primary"
+                style={{ marginLeft: 8 }}
+                onClick={testarGestao}
+                disabled={carregando || !gestao?.credencial?.conectada}
+              >
+                Testar
+              </Button>
+            </div>
+
+            {gestao?.credencial?.conectada && (
+              <Typography className={classes.dica}>
+                Onde o agente procura as O.S. continua como está (
+                {gestao.fonteDaOs === "gestaoclick"
+                  ? "GestãoClick"
+                  : gestao.fonteDaOs === "inforos"
+                  ? "InforOS"
+                  : "O.S. do CRM"}
+                ). Para trocar, use "Consulta pelo agente" na tela de O.S.
+              </Typography>
+            )}
+
+            {gcTeste && (
+              <div style={{ marginTop: 12 }}>
+                <Typography className={classes.dica}>
+                  Conectou: {gcTeste.total ?? "?"} produto(s) no catálogo.
+                  {gcTeste.traduzido &&
+                    (gcTeste.traduzido.quantidade === null
+                      ? " Neste produto a quantidade NÃO entra (o grupo dele não está na lista abaixo)."
+                      : ` Neste produto a quantidade entra: ${gcTeste.traduzido.quantidade}.`)}
+                </Typography>
+                {gcTeste.amostra && (
+                  <pre
+                    style={{
+                      fontSize: 11,
+                      maxHeight: 220,
+                      overflow: "auto",
+                      padding: 8,
+                      border: "1px solid rgba(127,127,127,0.3)",
+                      borderRadius: 4,
+                      whiteSpace: "pre-wrap",
+                    }}
+                  >
+                    {JSON.stringify(gcTeste.amostra, null, 2)}
+                  </pre>
+                )}
+              </div>
+            )}
+
+            {gestao?.sincronizacao?.lastError && (
+              <div className={classes.erro}>{gestao.sincronizacao.lastError}</div>
+            )}
+
+            {gestao?.sincronizacao?.lastSyncAt && (
+              <Typography className={classes.dica}>
+                Última sincronização:{" "}
+                {new Date(gestao.sincronizacao.lastSyncAt).toLocaleString("pt-BR")}
+              </Typography>
+            )}
+
+            <div className={classes.secao}>Sincronização do catálogo</div>
+            <FormControlLabel
+              control={
+                <Switch
+                  size="small"
+                  color="primary"
+                  checked={Boolean(gestao?.sincronizacao?.ligada && gestao?.sincronizacao?.active)}
+                  onChange={(e) => alternarGestao("active", e.target.checked)}
+                  disabled={!gestao?.credencial?.conectada}
+                />
+              }
+              label="Puxar o catálogo do GestãoClick todo dia às 2h"
+            />
+            <FormControlLabel
+              control={
+                <Switch
+                  size="small"
+                  color="primary"
+                  checked={gestao?.sincronizacao?.createMissing ?? true}
+                  onChange={(e) => alternarGestao("createMissing", e.target.checked)}
+                  disabled={!gestao?.credencial?.conectada}
+                />
+              }
+              label="Cadastrar produtos que ainda não existem aqui"
+            />
+            <FormControlLabel
+              control={
+                <Switch
+                  size="small"
+                  color="primary"
+                  checked={gestao?.sincronizacao?.updatePrices ?? true}
+                  onChange={(e) => alternarGestao("updatePrices", e.target.checked)}
+                  disabled={!gestao?.credencial?.conectada}
+                />
+              }
+              label="Atualizar preço e custo dos que já existem"
+            />
+            <FormControlLabel
+              control={
+                <Switch
+                  size="small"
+                  color="primary"
+                  checked={gestao?.sincronizacao?.updateNames ?? true}
+                  onChange={(e) => alternarGestao("updateNames", e.target.checked)}
+                  disabled={!gestao?.credencial?.conectada}
+                />
+              }
+              label="Atualizar nome e categoria pelo GestãoClick"
+            />
+
+            <div className={classes.secao}>Quais produtos trazem a quantidade</div>
+            <Typography className={classes.dica} component="div">
+              Por padrão a quantidade do GestãoClick <strong>não entra</strong>:
+              em loja que trabalha por encomenda ela vem zerada ou negativa, e o
+              agente diria "sem estoque" para peça que se encomenda. Liste aqui
+              os grupos (e, se preciso, os códigos internos) dos itens de
+              prateleira, cujo saldo é real: para eles, zerado quer dizer
+              "acabou". Vazio = nenhum produto traz quantidade.
+            </Typography>
+
+            <Autocomplete
+              multiple
+              freeSolo
+              options={gestao?.gruposConhecidos || []}
+              value={gcGrupos}
+              onChange={(e, v) => setGcGrupos(v.map((x) => String(x).trim()).filter(Boolean))}
+              disabled={!gestao?.credencial?.conectada}
+              renderInput={(params) => (
+                <TextField
+                  {...params}
+                  label="Grupos com quantidade real"
+                  variant="outlined"
+                  size="small"
+                  margin="dense"
+                  helperText="Escolha da lista ou digite o nome do grupo e aperte Enter."
+                />
+              )}
+            />
+            <TextField
+              label="Códigos internos com quantidade real (opcional)"
+              variant="outlined"
+              size="small"
+              fullWidth
+              multiline
+              minRows={3}
+              margin="dense"
+              value={gcCodigos}
+              onChange={(e) => setGcCodigos(e.target.value)}
+              disabled={!gestao?.credencial?.conectada}
+              helperText="Um por linha, ou separados por vírgula. Para item de prateleira que está sem grupo no GestãoClick."
+            />
+            <div style={{ marginTop: 8 }}>
+              <Button
+                variant="outlined"
+                color="primary"
+                onClick={salvarGestaoSaldo}
+                disabled={carregando || !gestao?.credencial?.conectada}
+              >
+                Salvar grupos e códigos
+              </Button>
+            </div>
+
+            <div className={classes.aviso}>
+              O que liga o produto daqui ao de lá é o{" "}
+              <strong>id do produto no GestãoClick</strong>. Produto que sai do
+              catálogo de lá sai daqui na sincronização.
+            </div>
+
+            <div style={{ marginTop: 12 }}>
+              <Button
+                variant="outlined"
+                color="primary"
+                onClick={() => sincronizarGestao(true)}
+                disabled={carregando || !gestao?.credencial?.conectada}
+              >
+                Simular
+              </Button>
+              <Button
+                variant="contained"
+                color="primary"
+                style={{ marginLeft: 8 }}
+                onClick={() => sincronizarGestao(false)}
+                disabled={carregando || !gestao?.credencial?.conectada}
+              >
+                Puxar estoque agora
+              </Button>
+            </div>
+
+            <Resumo resumo={resumoGc} classes={classes} />
           </>
         )}
       </DialogContent>

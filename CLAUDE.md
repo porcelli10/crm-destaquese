@@ -6092,6 +6092,25 @@ no GestãoClick: Película 3D 325, JBL 510 2…). Migration `20261109180000`:
   só ganha saldo quando o código entra na lista (SQL, sem tela).
 Testes em `SearchProductsForAgentService.spec.ts`, `SincronizarEstoqueService.spec.ts` e `SincronizarComGestaoClickService.spec.ts`.
 
+### A aba GestãoClick no Estoque (2026-11-11)
+
+Estoque › Alimentar estoque › **GestãoClick** (`StockImportModal`, aba 4; rotas
+`/products/integration/gestaoclick` GET/PUT/DELETE, `/test`, `/sync`, admin;
+`StockServices/EstoqueGestaoClickService`). Até aqui o catálogo só se ligava por
+SQL e os tokens só entravam pela tela de O.S., atrás da escolha "onde o agente
+procura a O.S.".
+
+- **Os tokens são os MESMOS** (`GestaoClickIntegrations`, gravados pelo
+  `GestaoClickIntegrationService.salvar`, que confere o par antes). A linha
+  `StockIntegrations` `gestaoclick` é só o interruptor, as opções e
+  `stockGroups`/`stockCodes` (que agora têm tela).
+- **Conectar pelo Estoque não muda a consulta de O.S. do agente.** `fontePadrao`
+  vira `gestaoclick` com integração ativa; por isso, se a empresa não tinha
+  escolha gravada, a fonte que valia antes é gravada em
+  `Settings.consultaDeOsPeloAgente`.
+- O DELETE desliga só o catálogo; os tokens saem pela tela de O.S.
+- 8 testes em `StockServices/__tests__/EstoqueGestaoClickService.spec.ts`.
+
 ### O agente cadastra o cliente e ABRE a O.S. (2026-10-20, Rei do Celular)
 
 `GestaoClickServices/AbrirOsGestaoClickService.ts`; rotas `POST /api/os` (abre
