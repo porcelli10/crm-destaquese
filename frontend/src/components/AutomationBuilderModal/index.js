@@ -54,6 +54,7 @@ const ACTION_TYPES = [
   { value: "agent_resume", label: "Retomar o agente de IA" },
   { value: "agent_followup", label: "Iniciar follow-up do agente de IA" },
   { value: "return_to_agent", label: "Devolver ao agente de IA" },
+  { value: "send_to_support", label: "Enviar para o Suporte" },
   { value: "create_activity", label: "Criar Atividade" },
   { value: "create_service_order", label: "Criar ordem de serviço" },
   { value: "close_ticket", label: "Finalizar atendimento" },
@@ -761,6 +762,20 @@ const AutomationBuilderModal = ({
                   "no Gerenciador de Públicos da Meta; aqui você só escolhe."}
             </Typography>
           </>
+        );
+      case "send_to_support":
+        return (
+          <Typography
+            variant="caption"
+            display="block"
+            color="textSecondary"
+          >
+            O atendimento vai para a aba Suporte (volta para a fila, sem dono,
+            com a etiqueta Suporte) e a equipe é avisada no painel — o mesmo que
+            a IA faz ao transferir. Se alguém já aceitou o atendimento, ele fica
+            com quem aceitou. Não cala o agente de IA: para isso, adicione
+            também "Pausar o agente de IA".
+          </Typography>
         );
       case "agent_pause":
       case "agent_resume": {

@@ -572,6 +572,43 @@ const ExecuteAutomationActionsService = async (
           break;
         }
 
+        case "send_to_support": {
+          /*
+           * Manda o atendimento para o SUPORTE (aba Suporte: pending + etiqueta
+           * "Suporte"), pelo ÚNICO caminho que faz isso direito — o
+           * EnviarParaSuporteService (2026-11-12). "Adicionar Tag" com a
+           * etiqueta Suporte só pendurava a etiqueta: o ticket não voltava para
+           * a fila nem avisava ninguém. Pedido da IBTECH: a coluna "3 -
+           * AGUARDANDO CLIENTE" terminava os 3 dias sem interação só pausando a
+           * IA, e o cliente ficava pendente na FixIA, que a equipe não olha.
+           *
+           * Atendimento ACEITO fica com quem aceitou (`manterAceito`): a
+           * automação não tira o cliente de quem já está falando com ele.
+           * Não mexe no agente de IA — para calá-lo, some "Pausar o agente".
+           * Import tardio: o serviço puxa o UpdateTicketService (ciclo de carga).
+           */
+          try {
+            const EnviarParaSuporteService = (
+              await import("../TicketServices/EnviarParaSuporteService")
+            ).default;
+            const r = await EnviarParaSuporteService({
+              ticketId: ticket.id,
+              companyId,
+              manterAceito: true
+            });
+            if (r.mantidoComAEquipe) {
+              acaoMotivo = "atendimento aceito pela equipe — ficou com quem aceitou";
+            }
+          } catch (err: any) {
+            acaoOk = false;
+            acaoMotivo = `não foi para o Suporte: ${err?.message || err}`;
+            logger.warn(
+              `KanbanAutomation: "send_to_support" falhou no ticket ${ticket.id} — ${err?.message || err}`
+            );
+          }
+          break;
+        }
+
         case "agent_followup": {
           /*
            * Liga a cadência de follow-up do agente de IA naquele contato
