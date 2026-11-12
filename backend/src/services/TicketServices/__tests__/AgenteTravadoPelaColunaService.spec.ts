@@ -58,11 +58,12 @@ describe("colunaTravaOAgente", () => {
 });
 
 describe("EVENTOS_QUE_RETOMAM_O_AGENTE", () => {
-  it("cobre as QUATRO portas de retomada (ligar o follow-up também despausa)", () => {
+  it("cobre as CINCO portas de retomada (follow-up e reabertura pelo cliente também despausam)", () => {
     expect([...EVENTOS_QUE_RETOMAM_O_AGENTE].sort()).toEqual([
       "agent.followup",
       "agent.resume",
       "ticket.closed",
+      "ticket.reopened",
       "ticket.returned"
     ]);
   });

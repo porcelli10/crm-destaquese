@@ -56,6 +56,8 @@ export const EVENTOS_QUE_RETOMAM_O_AGENTE = new Set([
   "ticket.returned",
   "ticket.closed",
   "agent.resume",
+  // O cliente reabriu o fechado (2026-11-12): pede ao agente que se solte — coluna que trava segura.
+  "ticket.reopened",
   // Ligar o follow-up tira a pausa do agente: numa coluna que o mantém pausado,
   // é uma retomada como as outras.
   "agent.followup"

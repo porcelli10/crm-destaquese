@@ -14,12 +14,24 @@ jest.mock("../EnviarParaSuporteService", () => ({
   __esModule: true,
   default: jest.fn()
 }));
+jest.mock("../../../models/Ticket", () => ({
+  __esModule: true,
+  default: { findOne: jest.fn() }
+}));
+jest.mock("../../../models/Contact", () => ({ __esModule: true, default: {} }));
+jest.mock("../DispatchAutomationWebhook", () => ({
+  __esModule: true,
+  default: jest.fn()
+}));
 
 import TicketTag from "../../../models/TicketTag";
 import EnviarParaSuporteService from "../EnviarParaSuporteService";
+import Ticket from "../../../models/Ticket";
+import DispatchAutomationWebhook from "../DispatchAutomationWebhook";
 import SuporteAoReabrirComAgenteCaladoService, {
   etiquetasCalamOAgente,
-  agenteCaladoNoAtendimento
+  agenteCaladoNoAtendimento,
+  estadoPelasEtiquetas
 } from "../SuporteAoReabrirComAgenteCaladoService";
 
 const mock = (fn: any) => fn as jest.Mock;
@@ -27,6 +39,15 @@ const mock = (fn: any) => fn as jest.Mock;
 beforeEach(() => {
   jest.clearAllMocks();
   mock(EnviarParaSuporteService).mockResolvedValue({ tag: {}, entrou: true });
+  mock(Ticket.findOne).mockResolvedValue({
+    id: 77,
+    uuid: "u-77",
+    whatsappId: 19,
+    queueId: null,
+    contact: { number: "559784106428", name: "Silvio" }
+  });
+  // Padrão: a conexão NÃO tem webhook de agente (comportamento de antes de 12/11).
+  mock(DispatchAutomationWebhook).mockResolvedValue({ despachado: false });
 });
 
 describe("etiquetasCalamOAgente (régua pura)", () => {
@@ -71,7 +92,7 @@ describe("agenteCaladoNoAtendimento", () => {
 });
 
 describe("SuporteAoReabrirComAgenteCaladoService", () => {
-  it("agente calado → manda para o Suporte", async () => {
+  it("IA Pausada SEM webhook de agente → manda para o Suporte", async () => {
     mock(TicketTag.findAll).mockResolvedValue([{ tag: { name: "IA Pausada" } }]);
 
     await expect(SuporteAoReabrirComAgenteCaladoService(52, 77)).resolves.toBe(true);
@@ -90,5 +111,71 @@ describe("SuporteAoReabrirComAgenteCaladoService", () => {
     mock(EnviarParaSuporteService).mockRejectedValue(new Error("ERR_NO_TICKET_FOUND"));
 
     await expect(SuporteAoReabrirComAgenteCaladoService(52, 77)).resolves.toBe(false);
+  });
+});
+
+describe("estadoPelasEtiquetas (régua pura, 12/11)", () => {
+  it("separa coluna que trava de IA Pausada", () => {
+    expect(estadoPelasEtiquetas([{ name: "Negociação", manterAgentePausado: true }])).toEqual({
+      travadoPelaColuna: true,
+      iaPausada: false
+    });
+    expect(estadoPelasEtiquetas([{ name: " IA Pausada " }])).toEqual({
+      travadoPelaColuna: false,
+      iaPausada: true
+    });
+  });
+});
+
+describe("reabertura avisa o agente (ticket.reopened, 12/11)", () => {
+  it("iBtech Silvio: IA Pausada, sem coluna que trava, agente avisado → NÃO vai pro Suporte", async () => {
+    mock(TicketTag.findAll).mockResolvedValue([{ tag: { name: "IA Pausada" } }]);
+    mock(DispatchAutomationWebhook).mockResolvedValue({ despachado: true });
+
+    await expect(SuporteAoReabrirComAgenteCaladoService(9, 77)).resolves.toBe(false);
+    expect(DispatchAutomationWebhook).toHaveBeenCalledWith(
+      9,
+      expect.objectContaining({
+        event: "ticket.reopened",
+        number: "559784106428",
+        ticketId: 77,
+        ticketUuid: "u-77",
+        whatsappId: 19
+      }),
+      19
+    );
+    expect(EnviarParaSuporteService).not.toHaveBeenCalled();
+  });
+
+  it("sem etiqueta nenhuma: avisa o agente mesmo assim (a tag pode ter falhado)", async () => {
+    mock(TicketTag.findAll).mockResolvedValue([]);
+    mock(DispatchAutomationWebhook).mockResolvedValue({ despachado: true });
+
+    await expect(SuporteAoReabrirComAgenteCaladoService(9, 77)).resolves.toBe(false);
+    expect(DispatchAutomationWebhook).toHaveBeenCalled();
+  });
+
+  it("coluna que TRAVA o agente: não avisa, vai direto pro Suporte (regra de 13/10)", async () => {
+    mock(TicketTag.findAll).mockResolvedValue([{ tag: { name: "Fechado", manterAgentePausado: true } }]);
+
+    await expect(SuporteAoReabrirComAgenteCaladoService(9, 77)).resolves.toBe(true);
+    expect(DispatchAutomationWebhook).not.toHaveBeenCalled();
+    expect(EnviarParaSuporteService).toHaveBeenCalledWith({ ticketId: 77, companyId: 9 });
+  });
+
+  it("contato sem número: não avisa e, sem IA Pausada, fica onde está", async () => {
+    mock(TicketTag.findAll).mockResolvedValue([]);
+    mock(Ticket.findOne).mockResolvedValue({ id: 77, contact: null });
+
+    await expect(SuporteAoReabrirComAgenteCaladoService(9, 77)).resolves.toBe(false);
+    expect(DispatchAutomationWebhook).not.toHaveBeenCalled();
+    expect(EnviarParaSuporteService).not.toHaveBeenCalled();
+  });
+
+  it("aviso ao agente falhar NÃO rejeita", async () => {
+    mock(TicketTag.findAll).mockResolvedValue([]);
+    mock(DispatchAutomationWebhook).mockRejectedValue(new Error("rede"));
+
+    await expect(SuporteAoReabrirComAgenteCaladoService(9, 77)).resolves.toBe(false);
   });
 });

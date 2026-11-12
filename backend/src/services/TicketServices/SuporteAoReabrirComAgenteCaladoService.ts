@@ -1,4 +1,6 @@
 import { Op } from "sequelize";
+import Contact from "../../models/Contact";
+import Ticket from "../../models/Ticket";
 import Tag from "../../models/Tag";
 import TicketTag from "../../models/TicketTag";
 import { logger } from "../../utils/logger";
@@ -33,12 +35,16 @@ import { logger } from "../../utils/logger";
  * - **coluna ou etiqueta com `manterAgentePausado`** (a régua do
  *   `AgenteTravadoPelaColunaService`): nenhuma porta de retomada passa.
  *
- * ## Por que o Suporte, e não "retomar o agente"
+ * ## Suporte ou retomar o agente (revisto em 2026-11-12)
  *
- * A pausa foi uma decisão de alguém (a coluna, o atendente). Soltar o robô por
- * conta própria desfaria essa decisão; mandar para o Suporte só garante que uma
- * PESSOA veja — que é o que a pausa pressupõe. O `EnviarParaSuporteService` já
- * faz tudo: etiqueta, linha do tempo, aviso no painel e automações "ao entrar".
+ * Coluna/etiqueta com `manterAgentePausado` é uma ORDEM de manter o robô
+ * calado: o fechamento não a desfaz (decisão de 13/10), então vai para o
+ * Suporte, para uma PESSOA ver. Já a "IA Pausada" sozinha é CONSEQUÊNCIA de um
+ * atendimento que acabou — o `ticket.closed` deveria ter soltado o agente e
+ * algo falhou (evento perdido, pausa refeita depois). Para essa, o CRM avisa o
+ * agente (`ticket.reopened`) e ele decide: solta e responde, ou manda o card
+ * para o Suporte se a pausa dele também for por ordem. Sem webhook de agente
+ * na conexão, o Suporte continua sendo a saída.
  *
  * ## Detalhes que não são preferência
  *
@@ -67,11 +73,29 @@ export const etiquetasCalamOAgente = (
         .toLowerCase() === NOME_ETIQUETA_IA_PAUSADA
   );
 
-/** O agente de IA está calado neste atendimento? Nunca lança; na dúvida, não. */
-export const agenteCaladoNoAtendimento = async (
+/** Como o agente de IA está neste atendimento, pelas etiquetas do próprio ticket. */
+export interface EstadoDoAgente {
+  /** Coluna/etiqueta com `manterAgentePausado`: nenhuma porta de retomada passa. */
+  travadoPelaColuna: boolean;
+  /** "IA Pausada": o agente se marcou pausado e nada o retomou. */
+  iaPausada: boolean;
+}
+
+/** PURO: separa as duas razões de calar (a coluna é ORDEM; a "IA Pausada" é consequência). */
+export const estadoPelasEtiquetas = (
+  etiquetas: Array<{ name?: string | null; manterAgentePausado?: boolean | null }>
+): EstadoDoAgente => ({
+  travadoPelaColuna: etiquetas.some(e => Boolean(e?.manterAgentePausado)),
+  iaPausada: etiquetas.some(
+    e => String(e?.name ?? "").trim().toLowerCase() === NOME_ETIQUETA_IA_PAUSADA
+  )
+});
+
+/** Estado do agente no atendimento. Nunca lança; na dúvida, nem travado nem pausado. */
+export const estadoDoAgenteNoAtendimento = async (
   companyId: number,
   ticketId: number
-): Promise<boolean> => {
+): Promise<EstadoDoAgente> => {
   try {
     const linhas: any[] = await TicketTag.findAll({
       where: { ticketId },
@@ -91,26 +115,94 @@ export const agenteCaladoNoAtendimento = async (
         }
       ]
     });
-    return etiquetasCalamOAgente(linhas.map(l => l.tag ?? l.Tag ?? {}));
+    return estadoPelasEtiquetas(linhas.map(l => l.tag ?? l.Tag ?? {}));
   } catch (erro: any) {
     logger.warn(
-      `[suporte] não consegui conferir se o agente está calado no ticket ${ticketId} ` +
+      `[suporte] não consegui conferir o agente no ticket ${ticketId} ` +
         `(empresa ${companyId}): ${erro?.message || erro}`
+    );
+    return { travadoPelaColuna: false, iaPausada: false };
+  }
+};
+
+/** O agente de IA está calado neste atendimento? Nunca lança; na dúvida, não. */
+export const agenteCaladoNoAtendimento = async (
+  companyId: number,
+  ticketId: number
+): Promise<boolean> => {
+  const e = await estadoDoAgenteNoAtendimento(companyId, ticketId);
+  return e.travadoPelaColuna || e.iaPausada;
+};
+
+/**
+ * Avisa o agente de IA que o CLIENTE reabriu o atendimento (`ticket.reopened`, 2026-11-12).
+ * Devolve se algum destino recebeu. Nunca lança.
+ */
+export const avisarAgenteDaReabertura = async (
+  companyId: number,
+  ticketId: number
+): Promise<boolean> => {
+  try {
+    const ticket: any = await Ticket.findOne({
+      where: { id: ticketId, companyId },
+      attributes: ["id", "uuid", "whatsappId", "queueId"],
+      include: [{ model: Contact, as: "contact", attributes: ["number", "name"] }]
+    });
+    if (!ticket?.contact?.number) return false;
+    // Import tardio pelo mesmo motivo do EnviarParaSuporteService (ciclo de carga).
+    const DispatchAutomationWebhook = (await import("./DispatchAutomationWebhook")).default;
+    const { despachado } = await DispatchAutomationWebhook(
+      companyId,
+      {
+        event: "ticket.reopened",
+        number: ticket.contact.number,
+        contactName: ticket.contact.name,
+        ticketId: ticket.id,
+        ticketUuid: ticket.uuid,
+        queueId: ticket.queueId,
+        userId: null,
+        whatsappId: ticket.whatsappId,
+        companyId
+      },
+      ticket.whatsappId
+    );
+    return despachado;
+  } catch (erro: any) {
+    logger.warn(
+      `[reabertura] não avisei o agente do ticket ${ticketId} (empresa ${companyId}): ${erro?.message || erro}`
     );
     return false;
   }
 };
 
 /**
- * Atendimento recém-reaberto por mensagem do cliente: se o agente está calado
- * nele, manda para o Suporte. Devolve se mandou. NUNCA rejeita.
+ * Atendimento recém-reaberto por mensagem do cliente (2026-11-12):
+ *
+ * - card em coluna/etiqueta que TRAVA o agente (`manterAgentePausado`) → Suporte,
+ *   como antes: a pausa é ordem e o fechamento não a desfaz (decisão de 13/10);
+ * - senão → avisa o agente (`ticket.reopened`). O agente solta a pausa de quem
+ *   atendeu e responde; se a pausa dele for por ordem, ELE manda o card pro Suporte.
+ *   Fecha o furo do `ticket.closed` perdido ou desfeito depois (iBtech 07/11: pausa
+ *   de outubro, 4 dias calado; 8.164 leads assim na base em 12/11);
+ * - sem destino de webhook e com "IA Pausada" → Suporte (ninguém mais vai soltar).
+ *
+ * Devolve se mandou para o Suporte. NUNCA rejeita.
  */
 const SuporteAoReabrirComAgenteCaladoService = async (
   companyId: number,
   ticketId: number
 ): Promise<boolean> => {
   try {
-    if (!(await agenteCaladoNoAtendimento(companyId, ticketId))) return false;
+    const estado = await estadoDoAgenteNoAtendimento(companyId, ticketId);
+    if (!estado.travadoPelaColuna) {
+      if (await avisarAgenteDaReabertura(companyId, ticketId)) {
+        logger.info(
+          `[reabertura] ticket ${ticketId} (empresa ${companyId}) reaberto pelo cliente — agente avisado`
+        );
+        return false;
+      }
+      if (!estado.iaPausada) return false;
+    }
 
     // Import tardio: o EnviarParaSuporteService puxa o UpdateTicketService, e
     // este arquivo é carregado pelo FindOrCreateTicketService — no topo, o ciclo

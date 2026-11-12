@@ -104,12 +104,15 @@ const FindOrCreateTicketService = async (
       whatsappId: ticket.whatsappId,
       userId: null
     });
-    // Reaberto pelo CLIENTE (não lidas ≠ 0) com o agente de IA calado nele:
-    // `pending` sem etiqueta é a aba FixIA, onde ninguém responderia. Vai para
-    // o Suporte. Avisos da loja (O.S., cobrança, template) chegam com 0 e não
-    // entram. Ver SuporteAoReabrirComAgenteCaladoService (RC Tech 09–10/11).
+    // Reaberto pelo CLIENTE (não lidas ≠ 0): avisa o agente de IA (`ticket.reopened`,
+    // que solta a pausa de quem atendeu) ou, com coluna que trava o agente, manda
+    // para o Suporte — `pending` sem etiqueta é a aba FixIA, onde ninguém
+    // responderia. Avisos da loja (O.S., cobrança, template) chegam com 0 e não
+    // entram. Sem await: o aviso ao agente é HTTP (até 15 s) e não pode segurar a
+    // gravação da mensagem; o serviço nunca rejeita. Ver
+    // SuporteAoReabrirComAgenteCaladoService (RC Tech 09–10/11, iBtech 07/11).
     if (unreadMessages !== 0 && !groupContact) {
-      await SuporteAoReabrirComAgenteCaladoService(companyId, ticket.id);
+      void SuporteAoReabrirComAgenteCaladoService(companyId, ticket.id);
     }
   }
 
