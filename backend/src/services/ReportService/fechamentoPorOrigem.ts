@@ -382,6 +382,9 @@ export const origemCte = (base = "filtered", companyId = 0): string => `
              coalesce(cr."name", f."closeReason") AS motivo,
              ${RESULTADO_FINAL_SQL("f", "cr", "fc")} AS resultado,
              (fc."ticketId" IS NOT NULL) AS "naColunaDeFechamento",
+             -- O valor do card, para a RECEITA por origem (12/11/2026, assistente
+             -- do gestor: "quanto vendi do que veio da Meta?" → retorno do anúncio).
+             coalesce(f."value", 0) AS valor,
              -- "Dos que vieram do anúncio, quantos AGENDARAM?" — a pergunta
              -- anterior à do fechamento. Lê a CTE \`agend\` (a mesma régua do
              -- cartão de agendamento), que precisa vir ANTES desta na consulta.
@@ -429,7 +432,12 @@ export const fechamentoSelect = (companyId: number): string => `
                count(*) FILTER (WHERE resultado = 'ganho')  AS ganhos,
                count(*) FILTER (WHERE resultado = 'perda')  AS perdas,
                count(*) FILTER (WHERE resultado = 'neutro') AS neutros,
-               count(*) FILTER (WHERE agendou)              AS agendados
+               count(*) FILTER (WHERE agendou)              AS agendados,
+               -- Receita = a régua de VENDA do resumo (vendas.ts): valor > 0 E o
+               -- card na coluna de fechamento — a mesma que manda o Purchase à
+               -- Meta. Valor estimado de card aberto não é venda.
+               count(*) FILTER (WHERE "naColunaDeFechamento" AND valor > 0) AS "vendasComValor",
+               coalesce(sum(valor) FILTER (WHERE "naColunaDeFechamento" AND valor > 0), 0) AS receita
           FROM origem GROUP BY 1
       ) fo) AS "originOutcome",
       -- Motivo x plataforma: a repartição que responde POR QUE o lead daquele
@@ -507,6 +515,10 @@ export interface FechamentoPorPlataforma {
   scheduled: number;
   /** % de agendamento sobre os LEADS da origem. `null` sem lead. */
   scheduledRate: number | null;
+  /** Vendas com valor (card na coluna de fechamento, valor > 0) — régua de vendas.ts. */
+  salesWithValue: number;
+  /** Soma do valor dessas vendas, em R$. */
+  revenue: number;
 }
 
 /** Taxa de agendamento por origem: agendados ÷ leads, 1 casa. `null` sem lead. */
@@ -536,7 +548,9 @@ export const resumirFechamento = (linhas: any): FechamentoPorPlataforma[] =>
       neutral: toNumber(l.neutros),
       rate: taxaDeFechamento(won, classified),
       scheduled: toNumber(l.agendados),
-      scheduledRate: taxaDeAgendamentoPorOrigem(toNumber(l.agendados), toNumber(l.leads))
+      scheduledRate: taxaDeAgendamentoPorOrigem(toNumber(l.agendados), toNumber(l.leads)),
+      salesWithValue: toNumber(l.vendasComValor),
+      revenue: Math.round(toNumber(l.receita) * 100) / 100
     };
   });
 

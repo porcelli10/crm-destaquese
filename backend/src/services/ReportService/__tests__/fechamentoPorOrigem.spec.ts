@@ -189,6 +189,15 @@ describe("resumirFechamento", () => {
     expect(meta.rate).toBe(16.9);
   });
 
+  it("leva a receita por origem (vendas com valor na coluna de fechamento)", () => {
+    const [meta] = resumirFechamento([{ ...linhas[0], vendasComValor: "4", receita: "3250.505" }]);
+    expect(meta.salesWithValue).toBe(4);
+    expect(meta.revenue).toBe(3250.51);
+    const [semVenda] = resumirFechamento([{ plataforma: "google", leads: "3" }]);
+    expect(semVenda.salesWithValue).toBe(0);
+    expect(semVenda.revenue).toBe(0);
+  });
+
   it("leva o agendamento por origem com a taxa sobre os LEADS", () => {
     const [meta] = resumirFechamento([{ ...linhas[0], agendados: "27" }]);
     expect(meta.scheduled).toBe(27);
