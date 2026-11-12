@@ -75,6 +75,7 @@ import automationWebhookRoutes from "./automationWebhookRoutes";
 import contactAgentFieldRoutes from "./contactAgentFieldRoutes";
 import emailIntegrationRoutes from "./emailIntegrationRoutes";
 import chargeApiRoutes from "./chargeApiRoutes";
+import taskApiRoutes from "./taskApiRoutes";
 import birthdayRoutes from "./birthdayRoutes";
 import ntfyRoutes from "./ntfyRoutes";
 import voipRoutes from "./voipRoutes";
@@ -205,6 +206,7 @@ routes.use(automationWebhookRoutes);
 routes.use(contactAgentFieldRoutes);
 routes.use(emailIntegrationRoutes);
 routes.use(chargeApiRoutes);
+routes.use(taskApiRoutes);
 routes.use(birthdayRoutes);
 
 // Aviso de ligacao: manda o numero do lead para o celular, pelo ntfy
