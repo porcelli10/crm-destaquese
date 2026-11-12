@@ -82,7 +82,8 @@ const AcceptTicketFromPhoneReply = async (
     //
     // Aqui só completamos o que faltou. Em `pending -> open` não repetimos o
     // disparo — quem manda continua sendo o UpdateTicketService.
-    if (anterior !== "pending") {
+    // `closed -> open` o UpdateTicketService passou a cobrir (12/11): não repete.
+    if (anterior !== "pending" && anterior !== "closed") {
       await DispatchTicketAcceptedWebhook(ticket, companyId);
       logger.info(
         `${canal}: ticket.accepted disparado para o ticket ${ticket.id} (${anterior} -> open, transição que o UpdateTicketService não cobre)`

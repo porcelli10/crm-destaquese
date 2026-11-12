@@ -468,6 +468,29 @@ const UpdateTicketService = async ({
 
     await ticketTraking.save();
 
+    /*
+     * REABRIR um atendimento finalizado (closed -> open) = uma pessoa voltou a
+     * atender: o agente de IA PAUSA, igual ao aceite. Regra do Fabio (12/11):
+     * finalizar solta o agente; a loja voltar a falar reabre e pausa; só
+     * finalizar de novo (ou uma automação) solta.
+     *
+     * Antes, esta transição não mandava NADA ao agente. O campo de resposta do
+     * painel só libera com o ticket aberto, então a pessoa clicava em Reabrir
+     * e respondia num atendimento que já tinha dono — o `assumirAoResponder`
+     * também não agia. O agente via a fala solta, com o atendimento
+     * encerrado, e pausava só 2 h: medido em 7 dias (até 12/11), 220 falas da
+     * loja depois de finalizar sem aceite nenhum, 147 delas assinadas pelo
+     * painel (iBtech, RC Tech, Maxtec, Planalto...).
+     *
+     * Só pessoa chega aqui: o painel (TicketController). O eco do celular
+     * passa antes pelo FindOrCreateTicketService (closed -> pending) e o
+     * aceite dele sai pelo ramo pending -> open abaixo; automação nenhuma
+     * reabre para `open`. `naoPausarAgente` segue valendo.
+     */
+    if (oldStatus === "closed" && status === "open" && !naoPausarAgente) {
+      DispatchTicketAcceptedWebhook(ticket, companyId);
+    }
+
     // Ticket aceito (pending -> open): dispara webhook externo (best-effort),
     // ex.: pausar um agente de IA para o número do cliente.
     if (oldStatus === "pending" && status === "open") {

@@ -615,3 +615,44 @@ describe("dar dono a um atendimento em espera é aceitá-lo (2026-10-28)", () =>
     expect(t.status).toBe("closed");
   });
 });
+
+describe("reabrir um atendimento finalizado pausa o agente (2026-11-12)", () => {
+  /*
+   * Regra do Fabio: finalizar solta o agente; a loja voltar a falar reabre e
+   * pausa. O campo de resposta do painel só libera com o ticket aberto: a
+   * pessoa clica em Reabrir (closed -> open) e responde. Antes esta transição
+   * não mandava nada e o agente pausava só 2 h pela fala solta.
+   */
+  const reabrir = async (estado: any, extra: any = {}) => {
+    const t = ticketComo(estado);
+    mock(ShowTicketService).mockResolvedValue(t);
+    await UpdateTicketService({
+      ticketId: 77,
+      ticketData: { status: "open", userId: 9 },
+      companyId: 1,
+      ...extra
+    } as any);
+    return t;
+  };
+
+  it("closed -> open dispara ticket.accepted", async () => {
+    await reabrir({ status: "closed", userId: 9, user: { id: 9 } });
+    expect(DispatchTicketAcceptedWebhook).toHaveBeenCalledTimes(1);
+  });
+
+  it("vale também quando quem reabre não é quem tinha fechado", async () => {
+    await reabrir({ status: "closed", userId: 5, user: { id: 5 } });
+    expect(DispatchTicketAcceptedWebhook).toHaveBeenCalledTimes(1);
+  });
+
+  it("naoPausarAgente segue segurando o aviso", async () => {
+    await reabrir({ status: "closed", userId: null, user: null }, { naoPausarAgente: true });
+    expect(DispatchTicketAcceptedWebhook).not.toHaveBeenCalled();
+  });
+
+  it("não manda retomada junto", async () => {
+    await reabrir({ status: "closed", userId: 9, user: { id: 9 } });
+    expect(eventosEnviados()).not.toContain("ticket.closed");
+    expect(eventosEnviados()).not.toContain("ticket.returned");
+  });
+});
