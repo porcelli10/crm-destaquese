@@ -5688,6 +5688,32 @@ caminhos foram lidos das rotas do backend, não de memória — os de template s
 Ao criar rota externa nova: acrescentar em `ROTAS` do `ApiGuia` **e** dar
 `id` ao título da seção na página, senão o índice aponta para o nada.
 
+## Kanban — "excluir os cards" sem apagar a conversa (2026-11-12)
+
+Quando o pedido é "excluir os cards do Kanban" de uma empresa (ou de algumas
+colunas), o procedimento é **marcar `Tickets.importedHistory = true`** por SQL,
+em transação, com a lista de ids salva antes em `/root/backups/`. **Não** se
+cria coluna "Arquivados" e **não** se apaga pelo serviço (o `DeleteTicketService`
+leva as mensagens junto).
+
+- O `ListTicketsServiceKanban` esconde o que tem a marca; a conversa fica inteira.
+- Cliente que volta a escrever: o `FindOrCreateTicketService` desmarca e o card
+  volta sozinho.
+- Não mexer no `updatedAt`.
+- Efeito colateral: Relatórios e Dashboard deixam de contar esses atendimentos.
+- Desfazer: `UPDATE "Tickets" SET "importedHistory"=false WHERE id IN (<lista do backup>)`.
+- SQL de produção vai por `scp` + `psql -f` (o `$$` vira PID pelo ssh).
+
+| Quando | Empresa | Recorte | Cards | Backup |
+|---|---|---|---|---|
+| 2026-10-01 | 9 IBTECH | quadro inteiro | 9.176 | `kanban-marcados-ibtech-*.csv` |
+| 2026-10-22 | 7 Jacell | "Em aberto" com janela fechada | 1.147 | `jacell-em-aberto-marcados-*.csv` |
+| 2026-11-12 | 7 Jacell | **tudo menos a coluna Fechado** (tag 791) | 619 | `jacell-todas-menos-fechado-20261112-163959.csv` |
+
+Na Jacell em 12/11 ficaram 109 cards (os de Fechado). O recorte excluiu todo
+ticket que tivesse a etiqueta Fechado, mesmo se estivesse em outra coluna
+também, e deixou grupos de fora.
+
 ## Kanban — conversar com o lead sem sair do quadro (2026-08-13)
 
 Botão **"Conversar"** no card (e no modal de detalhes) abre
