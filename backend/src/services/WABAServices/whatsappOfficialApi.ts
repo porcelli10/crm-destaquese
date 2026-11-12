@@ -1,6 +1,7 @@
 import axios from "axios";
 import Whatsapp from "../../models/Whatsapp";
 import { mimetypeDaMeta } from "../../helpers/mimetypeDaMeta";
+import { logger } from "../../utils/logger";
 
 /**
  * Cliente HTTP para a API Oficial do WhatsApp (Meta Cloud API / Graph API).
@@ -43,14 +44,13 @@ export const sendOfficialText = async ({
   quotedWamid
 }: SendTextParams): Promise<string> => {
   const client = buildClient(whatsapp);
-  const { data } = await client.post(
-    `/${whatsapp.officialPhoneNumberId}/messages`,
-    {
+  const enviar = (comPrevia: boolean) =>
+    client.post(`/${whatsapp.officialPhoneNumberId}/messages`, {
       messaging_product: "whatsapp",
       recipient_type: "individual",
       to,
       type: "text",
-      text: { preview_url: true, body },
+      text: { preview_url: comPrevia, body },
       /*
        * A CITAÇÃO, para o cliente ver o balão respondido no WhatsApp dele.
        *
@@ -64,11 +64,36 @@ export const sendOfficialText = async ({
        * mensagem inteira.
        */
       ...(quotedWamid ? { context: { message_id: quotedWamid } } : {})
-    }
-  );
+    });
 
-  return data?.messages?.[0]?.id;
+  let resposta;
+  try {
+    resposta = await enviar(true);
+  } catch (err) {
+    if (!deveReenviarSemPrevia(body, err)) throw err;
+    /*
+     * 131000 com link no texto: a Meta às vezes não consegue montar a prévia
+     * do link e recusa a mensagem inteira (Clube do Bronze, 12/11: o link do
+     * Google Drive do catálogo passou a falhar sempre, e o mesmo texto sem
+     * link saía). Tenta UMA vez sem a prévia; falhando de novo, sobe o erro
+     * da segunda tentativa, que é o que vale.
+     */
+    logger.warn(
+      `[oficial] 131000 com link para ${to} (conexão ${whatsapp.id}) — reenviando sem a prévia do link`
+    );
+    resposta = await enviar(false);
+  }
+
+  return resposta?.data?.messages?.[0]?.id;
 };
+
+/**
+ * Só o 131000 ("Something went wrong") e só texto com link: é o caso em que a
+ * prévia pode ser a causa. Outros códigos (janela fechada, número inválido)
+ * dariam o mesmo erro de novo, e repetir só atrasaria a resposta na tela.
+ */
+export const deveReenviarSemPrevia = (body: string, err: any): boolean =>
+  err?.response?.data?.error?.code === 131000 && /https?:\/\/|www\./i.test(body || "");
 
 interface SendListParams {
   whatsapp: Whatsapp;
