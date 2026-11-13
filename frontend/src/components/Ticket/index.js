@@ -293,6 +293,7 @@ const Ticket = ({ onVoltar }) => {
           ticketStatus={ticket.status}
           contactId={contact.id}
           ticketUser={ticket.user}
+          whatsappId={ticket.whatsappId}
           contactName={contact.name}
         />
       </>

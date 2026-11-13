@@ -41,7 +41,10 @@ export const store = async (req: Request, res: Response): Promise<Response> => {
     sendAt,
     contactId,
     ticketId,
-    userId
+    userId,
+    templateName,
+    templateLanguage,
+    templateVariables
   } = req.body;
   const { companyId } = req.user;
 
@@ -51,7 +54,10 @@ export const store = async (req: Request, res: Response): Promise<Response> => {
     contactId,
     companyId,
     ticketId,
-    userId
+    userId,
+    templateName,
+    templateLanguage,
+    templateVariables
   });
 
   const io = getIO();

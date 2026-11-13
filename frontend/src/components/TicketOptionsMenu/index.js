@@ -320,6 +320,7 @@ const TicketOptionsMenu = ({ ticket, menuOpen, handleClose, anchorEl }) => {
 				contactId={contactId}
 				contactName={ticket.contact?.name}
 				ticketId={ticket.id}
+				whatsappId={ticket.whatsappId}
 			/>
 			{/*
 			  * O contato do ticket vai pré-selecionado: quem abriu o menu já

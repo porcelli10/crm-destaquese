@@ -3192,6 +3192,30 @@ Agenda herdar Gmail e Drive em 2026-08-03.
 
 ---
 
+## Agendar mensagem por TEMPLATE (2026-11-13)
+
+O modal de agendamento (`components/ScheduleModal`: relógio do campo de
+mensagem, menu ⋮ da conversa, Kanban e a tela `/schedules`) tem **Texto |
+Template**. Mensagem agendada costuma sair com a janela de 24h já fechada, e
+texto livre a Meta recusa — template passa.
+
+- Colunas `Schedules.templateName`, `templateLanguage`, `templateVariables`
+  (JSON `{ "1": "valor" }`), migration `20261113120000`. Nome nulo = texto.
+- Regras puras em `helpers/templateDoAgendamento.ts` (6 testes). Nome em branco
+  no corpo do PUT volta o agendamento para texto; ausente não mexe.
+- Envio: `ScheduleServices/EnviarTemplateAgendadoService`, chamado pelo job
+  `SendScheduledMessages` quando há `templateName`. Pelo `EnviarTemplatePeloCanal`
+  (a implementação única). Variáveis aceitam as do contato (`{{firstName}}`),
+  resolvidas no envio; variável que fica vazia = ERRO, não envio quebrado.
+- **Sem atendimento** (agendado pela tela, só com o contato): sai pela conexão
+  da última conversa dele que aceita template; sem nenhuma, pela conexão de
+  template da empresa (padrão primeiro), achando/abrindo o atendimento.
+- `body` guarda só a PRÉVIA (lista e calendário); o histórico grava o corpo que
+  o sender busca na Meta. Anexo não vale com template (o botão some).
+- De dentro da conversa o seletor lista só os templates da conexão do
+  atendimento (`TemplatePicker` com `whatsappId`, `freeSolo={false}`); na tela
+  de Agendamentos, a união de todas as conexões.
+
 ## A tela branca depois do deploy (2026-08-21)
 
 `components/ChunkErrorBoundary`, montado em `routes/index.js` logo dentro do

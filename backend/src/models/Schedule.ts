@@ -73,6 +73,16 @@ class Schedule extends Model<Schedule> {
 
   @Column
   mediaName: string;
+
+  // Agendamento por template (nulo = texto). Ver a migration 20261113120000.
+  @Column
+  templateName: string;
+
+  @Column
+  templateLanguage: string;
+
+  @Column(DataType.TEXT)
+  templateVariables: string;
 }
 
 export default Schedule;

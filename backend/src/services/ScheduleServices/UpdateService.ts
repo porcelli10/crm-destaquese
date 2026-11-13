@@ -3,6 +3,7 @@ import * as Yup from "yup";
 import AppError from "../../errors/AppError";
 import Schedule from "../../models/Schedule";
 import ShowService from "./ShowService";
+import { templateDoCorpo } from "../../helpers/templateDoAgendamento";
 
 interface ScheduleData {
   id?: number;
@@ -13,6 +14,9 @@ interface ScheduleData {
   companyId?: number;
   ticketId?: number;
   userId?: number;
+  templateName?: string;
+  templateLanguage?: string;
+  templateVariables?: unknown;
 }
 
 interface Request {
@@ -32,8 +36,14 @@ const UpdateUserService = async ({
     throw new AppError("Não é possível alterar registros de outra empresa");
   }
 
+  // `templateName` ausente no corpo não mexe no template gravado; presente
+  // (mesmo vazio) decide: vazio volta o agendamento para texto.
+  const mexeNoTemplate = "templateName" in scheduleData;
+  const template = mexeNoTemplate ? templateDoCorpo(scheduleData) : null;
+  const usaTemplate = template ? !!template.templateName : !!schedule.templateName;
+
   const schema = Yup.object().shape({
-    body: Yup.string().min(5)
+    body: usaTemplate ? Yup.string() : Yup.string().min(5)
   });
 
   const {
@@ -58,6 +68,7 @@ const UpdateUserService = async ({
     contactId,
     ticketId,
     userId,
+    ...(template || {})
   });
 
   await schedule.reload();

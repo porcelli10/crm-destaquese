@@ -23,8 +23,26 @@ import api from "../../services/api";
  * um `pt_BR` digitado como `pt-BR` é o mesmo 132001.
  */
 const cache = { lista: null, promessa: null };
+// Quando a conexão é conhecida (agendar de dentro de uma conversa), só os
+// templates DELA — um modelo aprovado em outro número seria recusado (132001).
+const cachePorConexao = new Map();
 
-const carregarTemplates = async () => {
+/**
+ * Os templates aprovados: de uma conexão, ou a união de todas. Cada item leva
+ * `modelo`, o template inteiro (com `components`), para quem precisa desenhar
+ * os campos das variáveis.
+ */
+export const carregarTemplates = async (whatsappId) => {
+  if (whatsappId) {
+    if (cachePorConexao.has(whatsappId)) return cachePorConexao.get(whatsappId);
+    const { data } = await api.get(`/official-templates/${whatsappId}`);
+    const lista = (data?.data || data || [])
+      .filter((t) => t?.name)
+      .map((t) => ({ name: t.name, language: t.language || "pt_BR", modelo: t }))
+      .sort((a, b) => a.name.localeCompare(b.name));
+    cachePorConexao.set(whatsappId, lista);
+    return lista;
+  }
   if (cache.lista) return cache.lista;
   if (cache.promessa) return cache.promessa;
 
@@ -44,6 +62,7 @@ const carregarTemplates = async () => {
                 name: t.name,
                 language: t.language || "pt_BR",
                 conexao: c.name,
+                modelo: t,
               });
             }
           });
@@ -71,6 +90,7 @@ const carregarTemplates = async () => {
 /** Esvazia o cache — para quem acabou de criar/sincronizar um template. */
 export const limparCacheDeTemplates = () => {
   cache.lista = null;
+  cachePorConexao.clear();
 };
 
 const TemplatePicker = ({
@@ -82,6 +102,8 @@ const TemplatePicker = ({
   margin = "dense",
   size,
   disabled,
+  whatsappId,
+  freeSolo = true,
 }) => {
   const [opcoes, setOpcoes] = useState([]);
   const [carregando, setCarregando] = useState(false);
@@ -90,7 +112,7 @@ const TemplatePicker = ({
   useEffect(() => {
     let vivo = true;
     setCarregando(true);
-    carregarTemplates()
+    carregarTemplates(whatsappId)
       .then((lista) => {
         if (!vivo) return;
         setOpcoes(lista);
@@ -107,7 +129,7 @@ const TemplatePicker = ({
     return () => {
       vivo = false;
     };
-  }, []);
+  }, [whatsappId]);
 
   const selecionado =
     opcoes.find(
@@ -126,7 +148,7 @@ const TemplatePicker = ({
 
   return (
     <Autocomplete
-      freeSolo
+      freeSolo={freeSolo}
       disabled={disabled}
       options={opcoes}
       loading={carregando}
@@ -143,11 +165,15 @@ const TemplatePicker = ({
       onChange={(_, nova) => {
         if (!nova) return onChange({ name: "", language: "" });
         if (typeof nova === "string") return onChange({ name: nova });
-        return onChange({ name: nova.name, language: nova.language });
+        return onChange({
+          name: nova.name,
+          language: nova.language,
+          template: nova.modelo,
+        });
       }}
       onInputChange={(_, texto, motivo) => {
         // Digitação livre: vale o que foi escrito, sem mexer no idioma.
-        if (motivo === "input") onChange({ name: texto });
+        if (motivo === "input" && freeSolo) onChange({ name: texto });
       }}
       renderInput={(params) => (
         <TextField

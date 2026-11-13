@@ -76,6 +76,7 @@ import { enviarAniversariosDeTodasAsEmpresas as EnviarAniversariosDeTodasAsEmpre
 import { RenovarTokensInstagramService } from "./services/InstagramServices/InstagramConnectService";
 import VerificarTokensInstagramService from "./services/InstagramServices/VerificarTokensInstagramService";
 import ShowTicketService from "./services/TicketServices/ShowTicketService";
+import EnviarTemplateAgendadoService from "./services/ScheduleServices/EnviarTemplateAgendadoService";
 import SendWhatsAppMessage from "./services/WbotServices/SendWhatsAppMessage";
 import SendWhatsAppMedia from "./services/WbotServices/SendWhatsAppMedia";
 import { lookup } from "mime-types";
@@ -426,7 +427,15 @@ async function handleSendScheduledMessage(job) {
       filePath = path.resolve("public", schedule.mediaPath);
     }
 
-    if (schedule.ticketId) {
+    if (schedule.templateName) {
+      // Agendado por template: sai como template (o único que atravessa a
+      // janela de 24h fechada). Usa o registro do banco, não a cópia do job,
+      // para valer a última edição.
+      await EnviarTemplateAgendadoService(
+        (scheduleRecord || schedule) as Schedule,
+        autor
+      );
+    } else if (schedule.ticketId) {
       // Agendado de dentro de uma conversa: envia pelo ticket, o que garante a
       // conexão certa, o canal certo (baileys/official/uazapi/hub) e o registro
       // da mensagem no histórico do atendimento.

@@ -737,7 +737,7 @@ const CustomInput = (props) => {
 };
 
 const MessageInputCustom = (props) => {
-  const { ticketStatus, ticketId, contactId, contactName, ticketUser } = props;
+  const { ticketStatus, ticketId, contactId, contactName, ticketUser, whatsappId } = props;
   const classes = useStyles();
 
   const [medias, setMedias] = useState([]);
@@ -1373,6 +1373,7 @@ const MessageInputCustom = (props) => {
               setScheduleBody("");
             }}
             ticketId={ticketId}
+            whatsappId={whatsappId}
             contactId={contactId}
             contactName={contactName}
             initialBody={scheduleBody}
