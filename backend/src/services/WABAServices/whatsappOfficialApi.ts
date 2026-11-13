@@ -66,55 +66,39 @@ export const sendOfficialText = async ({
       ...(quotedWamid ? { context: { message_id: quotedWamid } } : {})
     });
 
-  /*
-   * 131000 ("Something went wrong") é falha passageira da Meta: no Clube do
-   * Bronze (12/11) textos SEM link falhavam duas vezes seguidas e o mesmo
-   * contato recebia a mensagem seguinte um minuto depois. A própria Meta manda
-   * tentar de novo. São até 2 novas tentativas, com espera crescente; com link
-   * no texto, a prévia sai (ela também pode ser a causa). Falhando todas, sobe
-   * o erro da última, que é o que vale.
-   */
-  const comLink = temLink(body);
   let resposta;
-  for (let tentativa = 0; ; tentativa += 1) {
-    try {
-      resposta = await enviar(tentativa === 0);
-      if (tentativa > 0) {
-        logger.info(
-          `[oficial] 131000 para ${to} (conexão ${whatsapp.id}) resolvido na tentativa ${tentativa + 1}`
-        );
-      }
-      break;
-    } catch (err) {
-      if (!deveReenviar(err) || tentativa >= ESPERAS_131000_MS.length) {
-        if (deveReenviar(err)) {
-          logger.warn(
-            `[oficial] 131000 persistiu em ${tentativa + 1} tentativas para ${to} (conexão ${whatsapp.id}); texto com ${(body || "").length} caracteres${comLink ? ", com link" : ""}`
-          );
-        }
-        throw err;
-      }
-      logger.warn(
-        `[oficial] 131000 para ${to} (conexão ${whatsapp.id}) — nova tentativa em ${ESPERAS_131000_MS[tentativa]} ms${comLink ? ", sem a prévia do link" : ""}`
-      );
-      await new Promise(r => setTimeout(r, ESPERAS_131000_MS[tentativa]));
-    }
+  try {
+    resposta = await enviar(true);
+  } catch (err) {
+    if (!deveReenviarSemPrevia(body, err)) throw err;
+    /*
+     * 131000 com link no texto: a Meta às vezes não consegue montar a prévia
+     * do link e recusa a mensagem inteira (Clube do Bronze, 12/11: o link do
+     * Google Drive do catálogo passou a falhar sempre, e o mesmo texto sem
+     * link saía). Tenta UMA vez sem a prévia; falhando de novo, sobe o erro
+     * da segunda tentativa, que é o que vale.
+     */
+    logger.warn(
+      `[oficial] 131000 com link para ${to} (conexão ${whatsapp.id}) — reenviando sem a prévia do link`
+    );
+    resposta = await enviar(false);
   }
 
   return resposta?.data?.messages?.[0]?.id;
 };
 
-/** Espera antes de cada nova tentativa depois de um 131000. */
-export const ESPERAS_131000_MS = [1500, 4000];
-
 /**
- * Só o 131000 é repetido. Outros códigos (janela fechada, número inválido)
+ * Só o 131000 ("Something went wrong") e só texto com link: é o caso em que a
+ * prévia pode ser a causa. Outros códigos (janela fechada, número inválido)
  * dariam o mesmo erro de novo, e repetir só atrasaria a resposta na tela.
+ *
+ * NÃO volte a repetir o 131000 em texto sem link: a Meta às vezes ENTREGA a
+ * mensagem mesmo devolvendo esse erro, e cada repetição vira uma cópia no
+ * cliente. Power Scooters (13/11): 3 tentativas aqui × 4 chamadas do agente =
+ * 12 envios de um balão, 11 com erro, e o cliente recebeu a saudação 4 vezes.
  */
-export const deveReenviar = (err: any): boolean =>
-  err?.response?.data?.error?.code === 131000;
-
-export const temLink = (body: string): boolean => /https?:\/\/|www\./i.test(body || "");
+export const deveReenviarSemPrevia = (body: string, err: any): boolean =>
+  err?.response?.data?.error?.code === 131000 && /https?:\/\/|www\./i.test(body || "");
 
 interface SendListParams {
   whatsapp: Whatsapp;
