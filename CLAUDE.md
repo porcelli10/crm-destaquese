@@ -3216,6 +3216,20 @@ texto livre a Meta recusa — template passa.
   atendimento (`TemplatePicker` com `whatsappId`, `freeSolo={false}`); na tela
   de Agendamentos, a união de todas as conexões.
 
+## O funil da conexão, à vista (2026-11-13)
+
+`Whatsapps.pipelineId` (lido por `pipelineDaConexao`, no `FindOrCreateTicketService`
+e no `/api/kanban/card`) já existia, mas o campo ficava no FIM do modal da
+conexão e só aparecia com mais de um funil — ninguém achava. Agora:
+
+- O campo **"Funil onde os cards desta conexão são criados"** fica logo abaixo
+  do nome; com um funil só aparece desabilitado, dizendo para criar outro em
+  Kanban › Funis. Vale para atendimentos NOVOS; os cards existentes não mudam.
+- A lista de Conexões tem a coluna **Funil** (sem escolha: "<1º funil> (padrão)").
+- **Criar** conexão ignorava o funil (só a edição gravava). Corrigido no
+  `CreateWhatsAppService`; criar e editar conferem que o funil é da empresa.
+- Conexão criada pelo Embedded Signup nasce no padrão; escolha editando depois.
+
 ## A tela branca depois do deploy (2026-08-21)
 
 `components/ChunkErrorBoundary`, montado em `routes/index.js` logo dentro do

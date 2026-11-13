@@ -7,6 +7,7 @@ import { makeStyles } from "@material-ui/core/styles";
 import { green } from "@material-ui/core/colors";
 
 import {
+  FormHelperText,
   Dialog,
   DialogContent,
   DialogTitle,
@@ -854,6 +855,38 @@ const WhatsAppModal = ({ open, onClose, whatsAppId }) => {
                     </Grid>
                   </Grid>
                 </div>
+                {/*
+                  FUNIL DOS LEADS DESTA CONEXÃO (2026-11-13: subiu para o topo).
+
+                  Morava no fim do modal, depois de "Redirecionamento de fila",
+                  e só aparecia com mais de um funil — quem procurava não
+                  achava. Agora fica logo abaixo do nome, e com um funil só ele
+                  aparece desabilitado dizendo como criar outro.
+                */}
+                <FormControl variant="outlined" margin="dense" fullWidth>
+                  <InputLabel id="pipeline-selection-label">
+                    Funil onde os cards desta conexão são criados
+                  </InputLabel>
+                  <Field
+                    as={Select}
+                    label="Funil onde os cards desta conexão são criados"
+                    labelId="pipeline-selection-label"
+                    name="pipelineId"
+                    disabled={pipelines.length <= 1}
+                  >
+                    <MenuItem value="">Funil padrão da empresa</MenuItem>
+                    {pipelines.map((p) => (
+                      <MenuItem key={p.id} value={p.id}>
+                        {p.name}
+                      </MenuItem>
+                    ))}
+                  </Field>
+                  <FormHelperText>
+                    {pipelines.length <= 1
+                      ? "A empresa tem um funil só. Para separar os leads desta conexão, crie outro em Kanban › Funis."
+                      : "Vale para os atendimentos NOVOS desta conexão; os cards que já existem continuam onde estão."}
+                  </FormHelperText>
+                </FormControl>
                 <FormControl
                   margin="dense"
                   variant="outlined"
@@ -1767,43 +1800,6 @@ const WhatsAppModal = ({ open, onClose, whatsAppId }) => {
                   </Grid>
 
                   </Grid>
-                  {/*
-                    FUNIL DOS LEADS DESTA CONEXÃO.
-
-                    Só aparece com mais de um funil: com um só ele teria uma
-                    opção que não separa nada. É o campo que resolve quem
-                    atende dois públicos no mesmo painel (Varejo e Atacado) e
-                    até aqui virava uma das conexões em COLUNA do quadro, por
-                    não ter onde pôr.
-                  */}
-                  {pipelines.length > 1 && (
-                    <Grid spacing={2} container>
-                      <Grid xs={12} md={12} item>
-                        <FormControl
-                          variant="outlined"
-                          margin="dense"
-                          fullWidth
-                        >
-                          <InputLabel id="pipeline-selection-label">
-                            Funil dos leads desta conexão
-                          </InputLabel>
-                          <Field
-                            as={Select}
-                            label="Funil dos leads desta conexão"
-                            labelId="pipeline-selection-label"
-                            name="pipelineId"
-                          >
-                            <MenuItem value="">Funil padrão da empresa</MenuItem>
-                            {pipelines.map((p) => (
-                              <MenuItem key={p.id} value={p.id}>
-                                {p.name}
-                              </MenuItem>
-                            ))}
-                          </Field>
-                        </FormControl>
-                      </Grid>
-                    </Grid>
-                  )}
                   <Grid spacing={2} container>
                     {/* ENCERRAR CHATS ABERTOS APÓS X HORAS */}
                     <Grid xs={12} md={12} item>

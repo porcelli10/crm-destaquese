@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useContext } from "react";
+import React, { useState, useCallback, useContext, useEffect } from "react";
 import { toast } from "react-toastify";
 import { format, parseISO } from "date-fns";
 
@@ -108,6 +108,11 @@ const Connections = () => {
 	const [qrModalOpen, setQrModalOpen] = useState(false);
 	const [selectedWhatsApp, setSelectedWhatsApp] = useState(null);
 	const [confirmModalOpen, setConfirmModalOpen] = useState(false);
+	// Os funis da empresa, para a coluna "Funil" (o padrão é o 1º da lista).
+	const [funis, setFunis] = useState([]);
+	useEffect(() => {
+		api.get("/pipelines").then(({ data }) => setFunis(data || [])).catch(() => setFunis([]));
+	}, []);
 	const confirmationModalInitialState = {
 		action: "",
 		title: "",
@@ -359,6 +364,7 @@ const Connections = () => {
 							<TableCell align="center">
 								{i18n.t("connections.table.name")}
 							</TableCell>
+							<TableCell align="center">Funil</TableCell>
 							<TableCell align="center">
 								{i18n.t("connections.table.status")}
 							</TableCell>
@@ -391,13 +397,18 @@ const Connections = () => {
 					<TableBody>
 						{loading ? (
 							/* Sem `columns`, o skeleton renderizava linhas sem nenhuma célula. */
-							<TableRowSkeleton columns={6} />
+							<TableRowSkeleton columns={7} />
 						) : (
 							<>
 								{whatsApps?.length > 0 &&
 									whatsApps.map(whatsApp => (
 										<TableRow key={whatsApp.id}>
 											<TableCell align="center">{whatsApp.name}</TableCell>
+											<TableCell align="center">
+												{/* Onde os cards desta conexão nascem; sem escolha, o padrão. */}
+												{funis.find(f => f.id === whatsApp.pipelineId)?.name ||
+													(funis[0] ? `${funis[0].name} (padrão)` : "Padrão")}
+											</TableCell>
 											<TableCell align="center">
 												{renderStatusToolTips(whatsApp)}
 											</TableCell>
@@ -447,7 +458,7 @@ const Connections = () => {
 									))}
 									{!whatsApps?.length && (
 										<EmptyState
-											colSpan={6}
+											colSpan={7}
 											icon={<WifiTetheringOutlinedIcon />}
 											title="Nenhuma conexão cadastrada"
 											description="Conecte um WhatsApp ou uma conta do Instagram para começar a receber e responder mensagens no painel."

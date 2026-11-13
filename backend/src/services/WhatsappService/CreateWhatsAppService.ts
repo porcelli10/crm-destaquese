@@ -2,6 +2,7 @@ import * as Yup from "yup";
 
 import AppError from "../../errors/AppError";
 import Whatsapp from "../../models/Whatsapp";
+import Pipeline from "../../models/Pipeline";
 import AssociateWhatsappQueue from "./AssociateWhatsappQueue";
 import { ResgatarConexaoPendente } from "../InstagramServices/InstagramConnectService";
 import { ResgatarPagina } from "../MessengerServices/MessengerConnectService";
@@ -61,6 +62,8 @@ interface Request {
   uazapiToken?: string;
   uazapiInstanceId?: string;
   importGroups?: boolean;
+  /** O funil onde os cards desta conexão nascem; vazio = o padrão da empresa. */
+  pipelineId?: number | string | null;
 }
 
 interface Response {
@@ -69,6 +72,7 @@ interface Response {
 }
 
 const CreateWhatsAppService = async ({
+  pipelineId,
   name,
   status = "OPENING",
   queueIds = [],
@@ -241,8 +245,21 @@ const CreateWhatsAppService = async ({
     }
   }
 
+  // O funil tem de ser DESTA empresa: um id solto poria os cards dela no
+  // quadro de outro cliente do CRM. Vazio ou "" = o padrão da empresa.
+  let funil: number | null = null;
+  if (pipelineId !== undefined && pipelineId !== null && pipelineId !== "") {
+    const achado = await Pipeline.findOne({
+      where: { id: Number(pipelineId), companyId },
+      attributes: ["id"]
+    });
+    if (!achado) throw new AppError("Funil não encontrado nesta empresa.", 400);
+    funil = achado.id;
+  }
+
   const whatsapp = await Whatsapp.create(
     {
+      pipelineId: funil,
       name,
       status,
       greetingMessage,

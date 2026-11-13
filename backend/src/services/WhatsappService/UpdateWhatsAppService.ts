@@ -3,6 +3,7 @@ import { Op } from "sequelize";
 
 import AppError from "../../errors/AppError";
 import Whatsapp from "../../models/Whatsapp";
+import Pipeline from "../../models/Pipeline";
 import ShowWhatsAppService from "./ShowWhatsAppService";
 import AssociateWhatsappQueue from "./AssociateWhatsappQueue";
 import { ResgatarPagina } from "../MessengerServices/MessengerConnectService";
@@ -232,6 +233,16 @@ const UpdateWhatsAppService = async ({
         400
       );
     }
+  }
+
+  // O funil tem de ser desta empresa (um id solto mandaria os cards para o
+  // quadro de outro cliente do CRM).
+  if (pipelineId) {
+    const funil = await Pipeline.findOne({
+      where: { id: Number(pipelineId), companyId },
+      attributes: ["id"]
+    });
+    if (!funil) throw new AppError("Funil não encontrado nesta empresa.", 400);
   }
 
   await whatsapp.update(

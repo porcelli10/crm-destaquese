@@ -59,6 +59,7 @@ interface WhatsappData {
   messengerConnectHandle?: string;
   messengerPageId?: string;
   iasolutionToken?: string;
+  pipelineId?: number | string | null;
   importGroups?: boolean;
 }
 
@@ -109,11 +110,13 @@ export const store = async (req: Request, res: Response): Promise<Response> => {
     messengerConnectHandle,
     messengerPageId,
     iasolutionToken,
-    importGroups
+    importGroups,
+    pipelineId
   }: WhatsappData = req.body;
   const { companyId } = req.user;
 
   const { whatsapp, oldDefaultWhatsapp } = await CreateWhatsAppService({
+    pipelineId,
     name,
     status,
     isDefault,
