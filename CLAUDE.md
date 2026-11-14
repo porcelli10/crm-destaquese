@@ -1949,6 +1949,16 @@ com a própria linha do shell que você está usando e derruba a sessão junto.
 
 ## Relatórios (2026-07-30)
 
+> **Leads qualificados (2026-11-14, Fábio).** O agente (repo do agente, `scripts/resultado/etiquetar.mjs`, toda
+> madrugada) põe a etiqueta comum **`QUALIFICADO`** em cada lead novo que quer serviço ou produto; fornecedor,
+> amigo e pós-venda ficam sem. O funil de coorte (`ReportService/funilDoPeriodo.ts`) ganhou `qualified`,
+> `qualifiedScheduled`, `qualifiedWalkIn`, `qualifiedWon` e as taxas `qualifiedRate` (÷ chegaram),
+> `qualifiedScheduledRate` e `qualifiedWonRate` (÷ qualificados), que saem sozinhas em `resumo.funnel` da
+> API (`/api/reports/summary`) e no cartão **"Leads qualificados"** do resumo (`Reports/Summary.js`; só aparece
+> quando há lead etiquetado no período). A condição é **nome EXATO em maiúsculas e `kanban = 0`** de propósito:
+> três empresas têm COLUNA "Qualificado" no Kanban, que não é isto — não trocar por `lower()`. A etiqueta existe
+> desde 28/10/2026 (retroativo); período anterior a isso mostra zero qualificados e o cartão some.
+
 Tela `/reports` — lista de **atendimentos** (tickets) com filtro por período,
 etiqueta, fila, atendente, conexão e situação, mais um resumo no topo.
 Sidebar: item "Relatórios" logo abaixo do Dashboard.

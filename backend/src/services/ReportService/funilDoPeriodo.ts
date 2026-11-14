@@ -88,6 +88,15 @@ export const funilCte = (
                   JOIN "Tags" btg ON btg."id" = bt."tagId"
                  WHERE bt."ticketId" = f."id" AND btg."companyId" = ${Number(companyId)}
                    AND lower(btg."name") = 'venda') AS "intencaoCompra",
+             -- LEAD QUALIFICADO (14/11/2026, Fábio): o agente classifica de madrugada todo
+             -- lead novo e põe a etiqueta comum "QUALIFICADO" em quem quer serviço ou produto
+             -- (fornecedor, amigo, pós-venda ficam sem). Nome EXATO em maiúsculas e kanban = 0
+             -- de propósito: há empresas com COLUNA "Qualificado" no Kanban, que não é isto.
+             EXISTS (
+                SELECT 1 FROM "TicketTags" qt
+                  JOIN "Tags" qtg ON qtg."id" = qt."tagId"
+                 WHERE qt."ticketId" = f."id" AND qtg."companyId" = ${Number(companyId)}
+                   AND qtg."kanban" = 0 AND qtg."name" = 'QUALIFICADO') AS "qualificado",
              (coalesce(e.celular, 0) = 0 AND coalesce(e.crm, 0) = 0 AND coalesce(e.ia, 0) > 0) AS "soIa"
         FROM ${base} f
         LEFT JOIN "TicketCloseReasons" cr ON cr."id" = f."closeReasonId"
@@ -146,7 +155,11 @@ export const funilSelect = (): string => `
          'walkIn',       count(*) FILTER (WHERE a."vaiSemAgendar" AND NOT a.agendou),
          'walkInWon',    count(*) FILTER (WHERE a."vaiSemAgendar" AND NOT a.agendou AND ${FECHOU_SQL("a")}),
          'buyIntent',    count(*) FILTER (WHERE a."intencaoCompra"),
-         'buyIntentWon', count(*) FILTER (WHERE a."intencaoCompra" AND ${FECHOU_SQL("a")})
+         'buyIntentWon', count(*) FILTER (WHERE a."intencaoCompra" AND ${FECHOU_SQL("a")}),
+         'qualified',          count(*) FILTER (WHERE a."qualificado"),
+         'qualifiedScheduled', count(*) FILTER (WHERE a."qualificado" AND a.agendou),
+         'qualifiedWalkIn',    count(*) FILTER (WHERE a."qualificado" AND a."vaiSemAgendar" AND NOT a.agendou),
+         'qualifiedWon',       count(*) FILTER (WHERE a."qualificado" AND ${FECHOU_SQL("a")})
        ) FROM funil a) AS "funnel"`;
 
 export interface FunilDoPeriodo {
@@ -188,6 +201,20 @@ export interface FunilDoPeriodo {
   buyIntentWon: number;
   /** buyIntent ÷ arrived, em %, ou null */
   buyIntentRate: number | null;
+  /** dos que chegaram, têm a etiqueta "QUALIFICADO" (querem serviço ou produto) */
+  qualified: number;
+  /** qualificados que agendaram */
+  qualifiedScheduled: number;
+  /** qualificados que disseram que vão sem agendar (e não agendaram) */
+  qualifiedWalkIn: number;
+  /** qualificados que fecharam */
+  qualifiedWon: number;
+  /** qualified ÷ arrived, em %, ou null */
+  qualifiedRate: number | null;
+  /** qualifiedScheduled ÷ qualified, em %, ou null sem qualificado */
+  qualifiedScheduledRate: number | null;
+  /** qualifiedWon ÷ qualified, em %, ou null sem qualificado */
+  qualifiedWonRate: number | null;
   /** scheduled ÷ arrived, em %, ou null sem chegada */
   scheduledRate: number | null;
   /** won ÷ arrived, em %, ou null */
@@ -223,6 +250,13 @@ export const resumirFunil = (raw: any): FunilDoPeriodo | null => {
     buyIntent: n(raw.buyIntent),
     buyIntentWon: n(raw.buyIntentWon),
     buyIntentRate: taxaDeAgendamento(n(raw.buyIntent), arrived),
+    qualified: n(raw.qualified),
+    qualifiedScheduled: n(raw.qualifiedScheduled),
+    qualifiedWalkIn: n(raw.qualifiedWalkIn),
+    qualifiedWon: n(raw.qualifiedWon),
+    qualifiedRate: taxaDeAgendamento(n(raw.qualified), arrived),
+    qualifiedScheduledRate: taxaDeAgendamento(n(raw.qualifiedScheduled), n(raw.qualified)),
+    qualifiedWonRate: taxaDeAgendamento(n(raw.qualifiedWon), n(raw.qualified)),
     scheduledRate: taxaDeAgendamento(scheduled, arrived),
     wonRate: taxaDeAgendamento(won, arrived),
     wonOfScheduledRate: taxaDeAgendamento(wonScheduled, scheduled)

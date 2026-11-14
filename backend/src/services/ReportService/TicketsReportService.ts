@@ -844,6 +844,8 @@ ${fechamentoSelect(Number(params.companyId))};
         lostRate: number | null;
         walkInRate: number | null;
         buyIntentRate: number | null;
+        qualifiedScheduledRate: number | null;
+        qualifiedWonRate: number | null;
       } | null,
       // Atendimentos por onde a equipe respondeu.
       answerChannel: resumirCanais(row?.answerChannel),
@@ -1062,7 +1064,10 @@ export const resumoDoRelatorio = async (params: TicketsReportRequest) => {
           noShowRate: variacaoEmPontos(fa.noShowRate, fp.noShowRate),
           lostRate: variacaoEmPontos(fa.lostRate, fp.lostRate),
           walkInRate: variacaoEmPontos(fa.walkInRate, fp.walkInRate),
-          buyIntentRate: variacaoEmPontos(fa.buyIntentRate, fp.buyIntentRate)
+          buyIntentRate: variacaoEmPontos(fa.buyIntentRate, fp.buyIntentRate),
+          // só compara quando o período anterior também tinha lead etiquetado (a etiqueta nasceu em 28/10/2026)
+          qualifiedScheduledRate: fp.qualified ? variacaoEmPontos(fa.qualifiedScheduledRate, fp.qualifiedScheduledRate) : null,
+          qualifiedWonRate: fp.qualified ? variacaoEmPontos(fa.qualifiedWonRate, fp.qualifiedWonRate) : null
         }
       : null;
 

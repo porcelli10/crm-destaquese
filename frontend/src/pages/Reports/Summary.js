@@ -127,6 +127,7 @@ export const CARTOES = [
   ["encerramento", "Tempo até o encerramento"],
   ["agendamento", "Taxa de agendamento"],
   ["vaiSemAgendar", "Vai sem agendar"],
+  ["qualificados", "Leads qualificados"],
   ["fechamento", "Taxa de fechamento"],
   ["agendadosFecharam", "Agendados que fecharam"],
   ["noShow", "No-show"],
@@ -750,6 +751,19 @@ const Summary = ({ summary }) => {
           value={formatarTaxa(data.funnel.buyIntentRate)}
           hint={`${data.funnel.buyIntent} de ${data.funnel.arrived} que chegaram quiseram comprar (acessório ou aparelho)${ppVsAnterior(data.funnelChange && data.funnelChange.buyIntentRate)} · ${data.funnel.buyIntentWon} ${data.funnel.buyIntentWon === 1 ? "fechou" : "fecharam"}`}
           icon={<ShoppingCartOutlinedIcon />}
+        />
+      ) : null}
+      {/* Leads qualificados (14/11): quem chegou no período e tem a etiqueta
+          "QUALIFICADO" (o agente põe de madrugada em quem quer serviço ou produto;
+          fornecedor, amigo e pós-venda ficam sem). As duas taxas são SÓ sobre eles.
+          Só aparece quando há lead etiquetado no período. */}
+      {data.funnel && data.funnel.arrived && data.funnel.qualified ? (
+        <Card
+          md={3}
+          chave="qualificados" label="Leads qualificados"
+          value={<ValorDuplo a={formatarTaxa(data.funnel.qualifiedScheduledRate)} rotuloA="agendaram" b={formatarTaxa(data.funnel.qualifiedWonRate)} rotuloB="fecharam" />}
+          hint={`${data.funnel.qualified} de ${data.funnel.arrived} que chegaram querem serviço ou produto (${formatarTaxa(data.funnel.qualifiedRate)}) · ${data.funnel.qualifiedScheduled} agendaram${ppVsAnterior(data.funnelChange && data.funnelChange.qualifiedScheduledRate)}${data.funnel.qualifiedWalkIn ? ` · ${data.funnel.qualifiedWalkIn} vão sem agendar` : ""} · ${data.funnel.qualifiedWon} ${data.funnel.qualifiedWon === 1 ? "fechou" : "fecharam"}${ppVsAnterior(data.funnelChange && data.funnelChange.qualifiedWonRate)} · etiqueta QUALIFICADO, posta pelo agente desde 28/10`}
+          icon={<DoneAllOutlinedIcon />}
         />
       ) : null}
       {/* Funil de coorte (09/10): número = fecharam ÷ chegaram no período.
