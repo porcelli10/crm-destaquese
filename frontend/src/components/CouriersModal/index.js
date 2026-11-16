@@ -50,6 +50,11 @@ const useStyles = makeStyles((theme) => ({
  * um link http(s) vira o Server URL (origem + caminho) e os parâmetros entram
  * na configuração. Conferido no código do app (configuration_service.dart).
  * Frequência de 10 s; a de fábrica é 300 (um ponto a cada 5 minutos).
+ *
+ * Parado por 60 s o app PAUSA o GPS (stop_detection, ligado de fábrica) e só
+ * volta ao se mexer ou andar 100 m. Não desligamos a pausa (GPS o dia inteiro
+ * acaba com a bateria): `heartbeat=60` manda um ponto por minuto enquanto
+ * parado. No Android o sistema pode espaçar isso no modo soneca.
  */
 const linkDoApp = (serverUrl, token) => {
   const p = new URLSearchParams({
@@ -59,6 +64,8 @@ const linkDoApp = (serverUrl, token) => {
     distance: "0",
     angle: "0",
     buffer: "true",
+    heartbeat: "60",
+    wakelock: "true",
   });
   return `${serverUrl}?${p.toString()}`;
 };
