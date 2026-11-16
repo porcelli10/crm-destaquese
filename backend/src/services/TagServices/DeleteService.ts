@@ -1,4 +1,5 @@
 import Tag from "../../models/Tag";
+import { QueryTypes } from "sequelize";
 import TicketTag from "../../models/TicketTag";
 import AppError from "../../errors/AppError";
 import { ehEtiquetaDeSuporte } from "../../helpers/etiquetaDeSuporte";
@@ -32,7 +33,28 @@ const DeleteService = async (
   }
 
   if (Number(tag.kanban) === 1) {
-    const cards = await TicketTag.count({ where: { tagId: tag.id } });
+    /*
+     * Conta só o card que o QUADRO mostra — a mesma régua do
+     * `ListTicketsServiceKanban`. Atendimento `importedHistory` (o "excluir
+     * cards sem apagar a conversa") e o fechado sem mensagem e sem funil
+     * ficam escondidos; contá-los dizia "ainda tem 5 cards" numa coluna que
+     * aparece vazia, sem como movê-los (Empresa 1, 2026-11-16). O vínculo
+     * deles sai em cascata com a coluna; a conversa fica.
+     */
+    const [{ cards }] = await TicketTag.sequelize!.query<{ cards: number }>(
+      `SELECT CAST(count(*) AS int) AS cards
+         FROM "TicketTags" tt
+         JOIN "Tickets" t ON t."id" = tt."ticketId"
+        WHERE tt."tagId" = :tagId
+          AND t."companyId" = :companyId
+          AND NOT t."importedHistory"
+          AND (t."status" <> 'closed'
+               OR t."pipelineId" IS NOT NULL
+               OR EXISTS (SELECT 1 FROM "Messages" m
+                           WHERE m."ticketId" = t."id"
+                             AND m."companyId" = t."companyId"))`,
+      { replacements: { tagId: tag.id, companyId }, type: QueryTypes.SELECT }
+    );
     if (cards > 0) {
       throw new AppError(
         `Esta coluna ainda tem ${cards} card(s). Mova-os para outra coluna antes de excluir.`,
