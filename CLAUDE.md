@@ -3259,6 +3259,40 @@ texto livre a Meta recusa — template passa.
   atendimento (`TemplatePicker` com `whatsappId`, `freeSolo={false}`); na tela
   de Agendamentos, a união de todas as conexões.
 
+## Variáveis de template na automação do Kanban e no funil (2026-11-16)
+
+A ação "Enviar template" da coluna e o passo de template do funil mandavam o
+template SEM parâmetros: template com `{{n}}` era recusado pela Meta (132000).
+Agora cada variável é configurada uma vez e resolvida no envio, contra o
+atendimento (commit `76ff973`).
+
+- **Formato** = o da campanha (`helpers/variaveisDaCampanha`): `{ "1": {origem,
+  campo, valor, padrao} }`. Origens: `fixo`, `contato` (nome, primeiroNome,
+  numero; nome exige reserva) e a nova **`card`**: `campo` é o NOME de um
+  campo personalizado do card (`TicketCustomFields`), ex. "Valor da promoção".
+  Maiúscula, espaço e acento não contam (`chaveDoCampoDoCard`).
+- Onde mora: Kanban em `actions[].templateVariables` (JSON das ações);
+  funil em `MessageFunnelSteps.templateVariables` (TEXT, migration
+  `20261116190000`), validado no `SalvarFunilService` por `conferirVariaveis`.
+- Envio: `TemplateServices/VariaveisDoTemplateParaOTicketService` lê o contato
+  e, só se alguma variável usa `card`, os campos do card; devolve `components`
+  (`componentesPorContato`). Variável que ficaria vazia **não envia**: no
+  Kanban vira falha na gaveta de execuções com o nome do campo; no funil o
+  passo é pulado com WARN `[funil]`. Campo do card vazio usa o "Se vazio"
+  (`padrao`) quando existe.
+- `GET /kanban-automations/campos-do-card` (`CamposDoCardUsadosEmTemplatesService`):
+  nomes de campo do card usados por automações ativas e passos de funil da
+  empresa. O detalhe do card (`CardDetailsModal`) mostra os que faltam no card,
+  prontos para preencher.
+- Tela: `components/TemplateComVariaveis` (seletor + linhas;
+  `mostrar="seletor"|"variaveis"` no funil, que separa os dois na grade) e
+  `CampaignTemplateVariables` com `permitirCampoDoCard` (a opção só existe
+  onde há card — a campanha não tem).
+- Campanha e agendamento NÃO mudaram.
+- Não testado com envio real no dia do deploy.
+
+5 testes em `helpers/__tests__/variaveisDoCard.spec.ts`.
+
 ## O funil da conexão, à vista (2026-11-13)
 
 `Whatsapps.pipelineId` (lido por `pipelineDaConexao`, no `FindOrCreateTicketService`
