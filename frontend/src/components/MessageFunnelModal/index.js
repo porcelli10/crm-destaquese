@@ -24,8 +24,21 @@ import { toast } from "react-toastify";
 import api from "../../services/api";
 import toastError from "../../errors/toastError";
 import MediaAssetPicker from "../MediaAssetPicker";
-import TemplatePicker from "../TemplatePicker";
+import TemplateComVariaveis, {
+  conferirVariaveisDoTemplate,
+} from "../TemplateComVariaveis";
+
 import CampoDeSms from "../AutomationBuilderModal/CampoDeSms";
+// A coluna vem como texto JSON; a tela trabalha com o objeto.
+const lerVariaveis = (bruto) => {
+  if (!bruto) return null;
+  if (typeof bruto === "object") return bruto;
+  try {
+    return JSON.parse(bruto);
+  } catch {
+    return null;
+  }
+};
 
 const useStyles = makeStyles((theme) => ({
   passo: {
@@ -82,6 +95,7 @@ const passoNovo = (posicao) => ({
   subject: "",
   templateName: "",
   templateLanguage: "",
+  templateVariables: null,
   mediaId: null,
   active: true,
 });
@@ -124,6 +138,7 @@ const MessageFunnelModal = ({ open, onClose, funnel, onSaved }) => {
                 subject: p.subject || "",
                 templateName: p.templateName || "",
                 templateLanguage: p.templateLanguage || "",
+                templateVariables: lerVariaveis(p.templateVariables),
                 mediaId: p.mediaId || null,
                 active: p.active !== false,
               }))
@@ -143,7 +158,25 @@ const MessageFunnelModal = ({ open, onClose, funnel, onSaved }) => {
       atual.map((p, j) => (i === j ? { ...p, ...campos } : p))
     );
 
+  const mudarPassoDoTemplate = (i, { templateName, language, templateVariables }) =>
+    mudarPasso(i, {
+      ...(templateName !== undefined ? { templateName } : {}),
+      ...(language !== undefined ? { templateLanguage: language } : {}),
+      ...(templateVariables !== undefined ? { templateVariables } : {}),
+    });
+
   const handleSalvar = async () => {
+    const errosDeVariavel = passos.flatMap((p, i) =>
+      p.channel === "whatsapp" && p.templateName
+        ? conferirVariaveisDoTemplate(p.templateVariables).map(
+            (e) => `Passo ${i + 1}: ${e}`
+          )
+        : []
+    );
+    if (errosDeVariavel.length) {
+      toast.warn(errosDeVariavel[0]);
+      return;
+    }
     setSalvando(true);
 
     try {
@@ -278,7 +311,7 @@ const MessageFunnelModal = ({ open, onClose, funnel, onSaved }) => {
                         // servidor recusaria na hora de salvar.
                         ...(e.target.value === "whatsapp"
                           ? {}
-                          : { mediaId: null, templateName: "" }),
+                          : { mediaId: null, templateName: "", templateVariables: null }),
                       })
                     }
                   >
@@ -354,20 +387,15 @@ const MessageFunnelModal = ({ open, onClose, funnel, onSaved }) => {
 
               {p.channel === "whatsapp" && (
                 <Grid item xs={12} sm={4}>
-                  <TemplatePicker
+                  <TemplateComVariaveis
+                    mostrar="seletor"
                     label="Template (opcional)"
                     size="small"
                     margin="none"
-                    value={p.templateName}
+                    templateName={p.templateName}
                     language={p.templateLanguage}
-                    onChange={({ name, language }) =>
-                      mudarPasso(i, {
-                        templateName: name,
-                        ...(language !== undefined
-                          ? { templateLanguage: language }
-                          : {}),
-                      })
-                    }
+                    variaveis={p.templateVariables}
+                    onChange={(m) => mudarPassoDoTemplate(i, m)}
                   />
                 </Grid>
               )}
@@ -385,6 +413,16 @@ const MessageFunnelModal = ({ open, onClose, funnel, onSaved }) => {
                 </Grid>
               )}
             </Grid>
+
+            {p.channel === "whatsapp" && p.templateName && (
+              <TemplateComVariaveis
+                mostrar="variaveis"
+                templateName={p.templateName}
+                language={p.templateLanguage}
+                variaveis={p.templateVariables}
+                onChange={(m) => mudarPassoDoTemplate(i, m)}
+              />
+            )}
 
             {p.channel === "sms" ? (
               <CampoDeSms

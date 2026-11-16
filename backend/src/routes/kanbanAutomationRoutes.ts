@@ -20,6 +20,13 @@ kanbanAutomationRoutes.get(
 
 // Idem: antes de "/kanban-automations/:id".
 kanbanAutomationRoutes.get(
+  "/kanban-automations/campos-do-card",
+  isAuth,
+  KanbanAutomationController.camposDoCard
+);
+
+// Idem: antes de "/kanban-automations/:id".
+kanbanAutomationRoutes.get(
   "/kanban-automations/retroactive-count",
   isAuth,
   KanbanAutomationController.retroactiveCount

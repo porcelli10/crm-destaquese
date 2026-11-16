@@ -5,8 +5,11 @@ import MessageFunnelStep from "../../models/MessageFunnelStep";
 import sequelize from "../../database";
 import {
   ATRASO_MAXIMO_EM_MINUTOS,
-  CANAIS_DA_CAMPANHA
+  CANAIS_DA_CAMPANHA,
+  lerMapaDeVariaveis,
+  serializarVariaveis
 } from "../../helpers/canaisDaCampanha";
+import { conferirVariaveis } from "../../helpers/variaveisDaCampanha";
 
 export interface PassoRecebido {
   channel?: string;
@@ -15,6 +18,7 @@ export interface PassoRecebido {
   subject?: string | null;
   templateName?: string | null;
   templateLanguage?: string | null;
+  templateVariables?: unknown;
   mediaId?: number | string | null;
   active?: boolean;
 }
@@ -112,6 +116,12 @@ export const conferirPassos = async (
 
     if (passo.channel !== "whatsapp" && temTemplate) {
       erros.push(`Passo ${n}: template só existe no WhatsApp.`);
+    }
+
+    if (temTemplate) {
+      conferirVariaveis(lerMapaDeVariaveis(passo.templateVariables)).forEach(e =>
+        erros.push(`Passo ${n}: ${e}`)
+      );
     }
 
     if (passo.channel === "email" && !String(passo.subject || "").trim()) {
@@ -215,6 +225,9 @@ const SalvarFunilService = async ({
         subject: passo.subject ?? null,
         templateName: passo.templateName ?? null,
         templateLanguage: passo.templateLanguage ?? null,
+        templateVariables: String(passo.templateName || "").trim()
+          ? serializarVariaveis(passo.templateVariables)
+          : null,
         mediaId: Number(passo.mediaId) > 0 ? Number(passo.mediaId) : null,
         active: passo.active === undefined ? true : Boolean(passo.active)
       })) as any,

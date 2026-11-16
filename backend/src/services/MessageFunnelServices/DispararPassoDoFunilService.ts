@@ -19,6 +19,7 @@ import SendEmailService from "../EmailServices/SendEmailService";
 import EnviarTemplatePeloCanal, {
   CANAIS_COM_TEMPLATE
 } from "../TemplateServices/EnviarTemplatePeloCanal";
+import variaveisDoTemplateParaOTicket from "../TemplateServices/VariaveisDoTemplateParaOTicketService";
 import { templateAprovadoNaConexao } from "../TemplateServices/BuscarCorpoDoTemplateService";
 import Whatsapp from "../../models/Whatsapp";
 import { AUTOR_SISTEMA } from "../../helpers/autorDaMensagem";
@@ -528,10 +529,25 @@ const enviarPasso = async (
       );
     }
 
+    // Nome do contato ou campo do card ("Valor da promoção"), resolvidos
+    // contra este atendimento. Variável que ficaria vazia não envia: a Meta
+    // recusaria o template inteiro (132000).
+    const variaveis = await variaveisDoTemplateParaOTicket(
+      passo.templateVariables,
+      ticket
+    );
+    if (!variaveis.ok) {
+      logger.warn(
+        `[funil] passo ${passo.position} não enviado no ticket ${ticket.id}: ${variaveis.motivo}`
+      );
+      return;
+    }
+
     await EnviarTemplatePeloCanal({
       ticket,
       templateName: passo.templateName,
       languageCode: passo.templateLanguage || "pt_BR",
+      components: variaveis.components,
       autor: AUTOR_SISTEMA
     });
 

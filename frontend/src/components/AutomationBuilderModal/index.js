@@ -27,7 +27,9 @@ import { toast } from "react-toastify";
 import api from "../../services/api";
 import CampoDePrazo from "./CampoDePrazo";
 import toastError from "../../errors/toastError";
-import TemplatePicker from "../TemplatePicker";
+import TemplateComVariaveis, {
+  conferirVariaveisDoTemplate,
+} from "../TemplateComVariaveis";
 
 const TRIGGER_TYPES = [
   { value: "on_enter", label: "Entrada no Card" },
@@ -345,6 +347,15 @@ const AutomationBuilderModal = ({
       );
       return;
     }
+    // Variável que ficaria vazia faz a Meta recusar o template inteiro: a
+    // falha apareceria só na gaveta de execuções, longe de quem configurou.
+    const errosDeVariavel = actions
+      .filter((a) => a.type === "template" && a.templateName)
+      .flatMap((a) => conferirVariaveisDoTemplate(a.templateVariables));
+    if (errosDeVariavel.length) {
+      toast.warn(`Template: ${errosDeVariavel[0]}`);
+      return;
+    }
     const eventoInvalido = actions.find(
       (a) =>
         a.type === "meta_event" &&
@@ -556,14 +567,15 @@ const AutomationBuilderModal = ({
       case "template":
         return (
           <>
-            <TemplatePicker
-              label="Template"
-              value={a.templateName || ""}
+            <TemplateComVariaveis
+              templateName={a.templateName}
               language={a.languageCode}
-              onChange={({ name, language }) =>
+              variaveis={a.templateVariables}
+              onChange={({ templateName, language, templateVariables }) =>
                 updateAction(i, {
-                  templateName: name,
+                  ...(templateName !== undefined ? { templateName } : {}),
                   ...(language !== undefined ? { languageCode: language } : {}),
+                  ...(templateVariables !== undefined ? { templateVariables } : {}),
                 })
               }
             />

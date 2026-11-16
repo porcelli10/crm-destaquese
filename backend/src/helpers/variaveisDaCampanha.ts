@@ -1,4 +1,8 @@
-import { normalizarValorDeVariavel, VariaveisManuais } from "./variaveisDeTemplate";
+import {
+  montarComponentesDoCorpo,
+  normalizarValorDeVariavel,
+  VariaveisManuais
+} from "./variaveisDeTemplate";
 
 /**
  * As variáveis `{{n}}` de um template disparado EM MASSA.
@@ -40,7 +44,7 @@ import { normalizarValorDeVariavel, VariaveisManuais } from "./variaveisDeTempla
  */
 
 /** De onde sai o valor daquela variável. */
-export type OrigemDaVariavel = "fixo" | "contato";
+export type OrigemDaVariavel = "fixo" | "contato" | "card";
 
 /**
  * Os campos do contato que podem virar variável.
@@ -61,8 +65,12 @@ export interface ConfigDaVariavel {
   origem: OrigemDaVariavel;
   /** Quando `origem` é `fixo`: o texto, igual para todos. */
   valor?: string | null;
-  /** Quando `origem` é `contato`: qual campo. */
-  campo?: CampoDoContato | null;
+  /**
+   * Quando `origem` é `contato`: qual campo do contato. Quando é `card`: o
+   * NOME do campo personalizado do card (TicketCustomFields), ex. "Valor da
+   * promoção" — preenchido no card, lido no envio.
+   */
+  campo?: CampoDoContato | string | null;
   /** O que usar quando o campo do contato não serve. */
   padrao?: string | null;
 }
@@ -75,7 +83,21 @@ export interface MapaDeVariaveis {
 export interface ContatoDaCampanha {
   name?: string | null;
   number?: string | null;
+  /**
+   * Os campos do card, por `chaveDoCampoDoCard(nome)`. Só existe no envio por
+   * AUTOMAÇÃO (Kanban e funil), onde há um atendimento; na campanha não há
+   * card, e a variável de card cai no texto de reserva.
+   */
+  camposDoCard?: Record<string, string> | null;
 }
+
+/** Maiúscula, espaço nas pontas e acento não contam no nome do campo. */
+export const chaveDoCampoDoCard = (nome: unknown): string =>
+  String(nome ?? "")
+    .trim()
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
 
 /**
  * O nome serve para tratar alguém por ele?
@@ -140,8 +162,12 @@ export const resolverVariaveisDaCampanha = (
     const config = mapa[chave] || ({} as ConfigDaVariavel);
 
     const bruto =
-      config.origem === "contato" && config.campo
-        ? valorDoCampo(config.campo, contato)
+      config.origem === "card"
+        ? String(
+            contato.camposDoCard?.[chaveDoCampoDoCard(config.campo)] ?? ""
+          )
+        : config.origem === "contato" && config.campo
+        ? valorDoCampo(config.campo as CampoDoContato, contato)
         : String(config.valor ?? "");
 
     // O padrão entra tanto para o campo vazio quanto para o campo que não
@@ -203,8 +229,18 @@ export const conferirVariaveis = (
     const config = mapa[chave] || ({} as ConfigDaVariavel);
     const rotulo = `A variável {{${chave}}}`;
 
+    if (config.origem === "card") {
+      if (!String(config.campo ?? "").trim()) {
+        erros.push(`${rotulo} precisa do nome do campo do card.`);
+      }
+      continue;
+    }
+
     if (config.origem === "contato") {
-      if (!config.campo || !CAMPOS_DO_CONTATO.includes(config.campo)) {
+      if (
+        !config.campo ||
+        !CAMPOS_DO_CONTATO.includes(config.campo as CampoDoContato)
+      ) {
         erros.push(`${rotulo} precisa de um campo do contato.`);
         continue;
       }
@@ -233,4 +269,55 @@ export const conferirVariaveis = (
   }
 
   return erros;
+};
+
+/**
+ * As variáveis de um template disparado por AUTOMAÇÃO (ação de coluna do
+ * Kanban, passo do funil de mensagens), já no formato que a Meta recebe.
+ *
+ * A configuração é a MESMA da campanha (`{ "1": {origem, campo, padrao} }`) e
+ * é resolvida contra o contato do atendimento no instante do envio. Aceita o
+ * mapa como objeto (o JSON das ações do Kanban) ou como texto (a coluna do
+ * passo do funil).
+ *
+ * Devolve `ok: false` com o motivo quando alguma variável ficaria vazia — a
+ * Meta recusaria o envio inteiro, e quem chama registra a falha em vez de
+ * tentar. Sem mapa, `components` vem indefinido: o template sem variável sai
+ * como sempre saiu.
+ */
+export const componentesPorContato = (
+  bruto: unknown,
+  contato: ContatoDaCampanha
+): { ok: boolean; components?: any[]; motivo?: string } => {
+  let mapa: any = bruto;
+  if (typeof bruto === "string") {
+    try {
+      mapa = JSON.parse(bruto);
+    } catch {
+      mapa = null;
+    }
+  }
+  if (!mapa || typeof mapa !== "object" || !Object.keys(mapa).length) {
+    return { ok: true };
+  }
+
+  const resolvidas = resolverVariaveisDaCampanha(mapa as MapaDeVariaveis, contato);
+  if (!resolvidas) {
+    const vaziaDoCard = Object.keys(mapa).find(chave => {
+      const c = mapa[chave];
+      return (
+        c?.origem === "card" &&
+        !String(contato.camposDoCard?.[chaveDoCampoDoCard(c.campo)] ?? "").trim() &&
+        !String(c.padrao ?? "").trim()
+      );
+    });
+    return {
+      ok: false,
+      motivo: vaziaDoCard
+        ? `o campo "${mapa[vaziaDoCard].campo}" do card está vazio (variável {{${vaziaDoCard}}})`
+        : "uma variável do template ficaria vazia (falta o texto ou o texto de reserva)"
+    };
+  }
+
+  return { ok: true, components: montarComponentesDoCorpo(resolvidas) };
 };

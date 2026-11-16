@@ -1,5 +1,6 @@
 import { Request, Response } from "express";
 import AppError from "../errors/AppError";
+import CamposDoCardUsadosEmTemplatesService from "../services/TemplateServices/CamposDoCardUsadosEmTemplatesService";
 import KanbanAutomation from "../models/KanbanAutomation";
 import Pipeline from "../models/Pipeline";
 import RunEnterAutomationsService from "../services/KanbanAutomationServices/RunEnterAutomationsService";
@@ -444,4 +445,16 @@ export const runRetroactive = async (
   }
 
   return res.json({ iniciado: alcance.elegiveis > 0, ...alcance });
+};
+
+// GET /kanban-automations/campos-do-card — os campos do card que algum
+// template de automação ou de funil usa como variável. O detalhe do card os
+// mostra prontos para preencher. Leitura para qualquer usuário da empresa:
+// quem preenche o card é quem atende.
+export const camposDoCard = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  const campos = await CamposDoCardUsadosEmTemplatesService(req.user.companyId);
+  return res.json({ campos });
 };

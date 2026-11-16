@@ -15,6 +15,7 @@ import UpdateTicketService from "../TicketServices/UpdateTicketService";
 import SetTicketKanbanColumnService from "../TicketServices/SetTicketKanbanColumnService";
 import SendWhatsAppMessage from "../WbotServices/SendWhatsAppMessage";
 import EnviarTemplatePeloCanal from "../TemplateServices/EnviarTemplatePeloCanal";
+import variaveisDoTemplateParaOTicket from "../TemplateServices/VariaveisDoTemplateParaOTicketService";
 import formatBody from "../../helpers/Mustache";
 import SendSmsService from "../SmsServices/SendSmsService";
 import DispararEventoMetaService from "../MetaAdsServices/DispararEventoMetaService";
@@ -101,11 +102,24 @@ const ExecuteAutomationActionsService = async (
 
         case "template":
           if (a.templateName) {
+            /*
+             * As variáveis `{{n}}` são resolvidas contra ESTE atendimento: o
+             * nome do contato ou um campo do card ("Valor da promoção"). Sem
+             * isto, template com variável era recusado pela Meta (132000).
+             * Variável que ficaria vazia é falha registrada, não envio.
+             */
+            const variaveis = await variaveisDoTemplateParaOTicket(
+              a.templateVariables,
+              ticket
+            );
+            if (!variaveis.ok) {
+              throw new Error(`template não enviado: ${variaveis.motivo}`);
+            }
             const params = {
               ticket,
               templateName: a.templateName,
               languageCode: a.languageCode || "pt_BR",
-              components: a.components,
+              components: variaveis.components || a.components,
               previewBody: a.previewBody,
               autor: AUTOR_SISTEMA
             };

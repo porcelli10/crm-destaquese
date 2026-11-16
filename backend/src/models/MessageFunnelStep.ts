@@ -59,6 +59,10 @@ class MessageFunnelStep extends Model<MessageFunnelStep> {
   @Column
   templateLanguage: string;
 
+  /** JSON das variáveis do template (ver helpers/variaveisDaCampanha). */
+  @Column(DataType.TEXT)
+  templateVariables: string;
+
   @ForeignKey(() => MediaAsset)
   @Column
   mediaId: number;

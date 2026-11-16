@@ -297,6 +297,10 @@ const CardDetailsModal = ({
   const [historicoAberto, setHistoricoAberto] = useState(false);
   const [loading, setLoading] = useState(false);
   const [newName, setNewName] = useState("");
+  // Campos do card que algum template de automação/funil usa como variável
+  // ("Valor da promoção"): aparecem prontos para preencher, com o nome exato.
+  const [camposDeTemplate, setCamposDeTemplate] = useState([]);
+  const [valoresDeTemplate, setValoresDeTemplate] = useState({});
   const [newValue, setNewValue] = useState("");
 
   const ticketId = ticket?.id;
@@ -463,7 +467,7 @@ const CardDetailsModal = ({
     setLoading(true);
     const buscarListas = !listasCarregadas.current;
     try {
-      const [ticketRes, fieldsRes, conversionRes, eventosRes, runsRes, tagsRes, usersRes] = await Promise.all([
+      const [ticketRes, fieldsRes, conversionRes, eventosRes, runsRes, tagsRes, usersRes, camposRes] = await Promise.all([
         api.get(`/tickets/${ticketId}`).catch(() => ({ data: null })),
         api.get(`/ticket-custom-fields/${ticketId}`).catch(() => ({ data: [] })),
         api
@@ -481,7 +485,11 @@ const CardDetailsModal = ({
         buscarListas
           ? api.get("/users/list").catch(() => ({ data: [] }))
           : Promise.resolve(null),
+        buscarListas
+          ? api.get("/kanban-automations/campos-do-card").catch(() => ({ data: { campos: [] } }))
+          : Promise.resolve(null),
       ]);
+      if (camposRes) setCamposDeTemplate(camposRes.data?.campos || []);
       if (ticketRes.data) setFull(ticketRes.data);
       setFields(fieldsRes.data || []);
       setConversion(conversionRes.data || null);
@@ -575,6 +583,29 @@ const CardDetailsModal = ({
     try {
       await api.delete(`/ticket-custom-fields/${id}`);
       setFields((prev) => prev.filter((f) => f.id !== id));
+      notify();
+    } catch (err) {
+      toastError(err);
+    }
+  };
+
+  const chaveDoCampo = (nome) =>
+    String(nome || "")
+      .trim()
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "");
+
+  const handleSalvarCampoDeTemplate = async (nome) => {
+    try {
+      await api.post(`/ticket-custom-fields/${ticketId}`, {
+        name: nome,
+        value: valoresDeTemplate[nome] || "",
+      });
+      setValoresDeTemplate((prev) => ({ ...prev, [nome]: "" }));
+      const { data } = await api.get(`/ticket-custom-fields/${ticketId}`);
+      setFields(data || []);
+      toast.success("Campo salvo!");
       notify();
     } catch (err) {
       toastError(err);
@@ -1133,6 +1164,40 @@ const CardDetailsModal = ({
                   </div>
                 ))
               )}
+
+              {!loading &&
+                camposDeTemplate
+                  .filter(
+                    (nome) =>
+                      !fields.some((f) => chaveDoCampo(f.name) === chaveDoCampo(nome))
+                  )
+                  .map((nome) => (
+                    <div
+                      key={`tpl-${nome}`}
+                      style={{ display: "flex", alignItems: "center", gap: 4, marginBottom: 4 }}
+                    >
+                      <TextField
+                        label={nome}
+                        value={valoresDeTemplate[nome] || ""}
+                        onChange={(e) =>
+                          setValoresDeTemplate((prev) => ({ ...prev, [nome]: e.target.value }))
+                        }
+                        variant="outlined"
+                        size="small"
+                        margin="dense"
+                        fullWidth
+                        helperText="Usado num template de automação. Vazio, o template não sai."
+                      />
+                      <IconButton
+                        size="small"
+                        title="Salvar"
+                        aria-label={`Salvar ${nome}`}
+                        onClick={() => handleSalvarCampoDeTemplate(nome)}
+                      >
+                        <SaveOutlinedIcon fontSize="small" />
+                      </IconButton>
+                    </div>
+                  ))}
 
               <Divider style={{ margin: "10px 0" }} />
               <div className={classes.campoRotulo}>Adicionar informação</div>
