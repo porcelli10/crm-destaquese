@@ -12,6 +12,7 @@ import { CriarColunaViaApi, CriarAutomacaoViaApi, CriarTemplateViaApi, CriarFuni
 import { ExcluirColunaViaApi } from "../services/TicketServices/ExcluirColunaViaApiService";
 import { getIO } from "../libs/socket";
 import { InfoDaConexaoViaApi, ListarTemplatesViaApi, AtivarAutomacaoViaApi } from "../services/TicketServices/ConexaoViaApiService";
+import FinalizarPelaIaViaApiService from "../services/TicketServices/FinalizarPelaIaViaApiService";
 
 /**
  * API externa (autenticada pelo token da CONEXÃO via tokenAuth): move um card
@@ -413,4 +414,27 @@ export const applyTemplateViaApi = async (req: Request, res: Response): Promise<
     templatesPulados: r.templatesPulados,
     templatesPendentes: r.templatesPendentes
   });
+};
+
+/**
+ * API externa (token da CONEXÃO): o agente de IA finaliza a conversa que ele
+ * resolveu. Recusa (200, `finalizado: false` + motivo) o que a equipe trata.
+ * Ver FinalizarPelaIaViaApiService.
+ *
+ * POST /api/tickets/finalizar-ia  { number, motivo? }
+ */
+export const finalizarPelaIaViaApi = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  const { whatsappId } = req.params as unknown as { whatsappId: number };
+  const { number, motivo } = req.body as { number?: string; motivo?: string };
+  if (!number) throw new AppError("Informe o número", 400);
+
+  const resultado = await FinalizarPelaIaViaApiService({
+    whatsappId: Number(whatsappId),
+    number: String(number),
+    motivo
+  });
+  return res.status(200).json(resultado);
 };

@@ -108,6 +108,16 @@ interface Request {
    */
   naoPausarAgente?: boolean;
   /*
+   * Encerramento SEM a mensagem de encerramento da conexão (`complationMessage`).
+   *
+   * É o agente de IA finalizando a conversa que ele mesmo resolveu
+   * (`FinalizarPelaIaViaApiService`): a despedida já foi dele, no tom da
+   * conversa, e o texto fixo da conexão chegaria como uma segunda despedida,
+   * fora de contexto — às vezes meia hora depois. Só suprime o texto: o resto
+   * do encerramento (linha do tempo, socket, `ticket.closed`) segue igual.
+   */
+  semMensagemDeEncerramento?: boolean;
+  /*
    * O popup de "atendimento atribuído a você", para quem RECEBEU.
    *
    * Mora aqui, e não em quem chama, porque atribuir tem DOIS caminhos — a
@@ -169,6 +179,7 @@ const UpdateTicketService = async ({
   actionOrigin = null,
   paraFilaDeSuporte = false,
   naoPausarAgente = false,
+  semMensagemDeEncerramento = false,
   avisoDeAtribuicao,
   saudacaoAoAceitar = false,
   devolucaoAoAgente
@@ -302,7 +313,7 @@ const UpdateTicketService = async ({
         : null;
       const complationMessage = wapp?.complationMessage;
 
-      if (!isNil(complationMessage) && complationMessage !== "") {
+      if (!semMensagemDeEncerramento && !isNil(complationMessage) && complationMessage !== "") {
         const body = `\u200e${complationMessage}`;
         await SendWhatsAppMessage({ body, ticket, autor: AUTOR_SISTEMA });
       }

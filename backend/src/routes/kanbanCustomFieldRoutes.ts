@@ -88,6 +88,9 @@ kanbanCustomFieldRoutes.get("/api/kanban/connection", tokenAuth, KanbanMoveContr
 kanbanCustomFieldRoutes.get("/api/kanban/templates", tokenAuth, KanbanMoveController.listTemplatesViaApi);
 kanbanCustomFieldRoutes.post("/api/kanban/automations/active", tokenAuth, KanbanMoveController.setAutomationActiveViaApi);
 
+// API externa: o agente de IA finaliza a conversa que resolveu (16/11/2026).
+kanbanCustomFieldRoutes.post("/api/tickets/finalizar-ia", tokenAuth, KanbanMoveController.finalizarPelaIaViaApi);
+
 // API externa: últimas mensagens do card com o `ack` (entrega do WhatsApp).
 kanbanCustomFieldRoutes.get(
   "/api/kanban/messages",
