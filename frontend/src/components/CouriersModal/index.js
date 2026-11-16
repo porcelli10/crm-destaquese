@@ -153,7 +153,9 @@ const CouriersModal = ({ open, onClose }) => {
             <div className={classes.topo}>
               <span className={classes.nome}>{m.name}</span>
               <span style={{ fontSize: 12, opacity: 0.75 }}>
-                {m.lastAt ? `última posição ${haQuanto(m.lastAt)}` : "nunca enviou posição"}
+                {m.lastSeenAt || m.lastAt
+                  ? `app conectado ${haQuanto(m.lastSeenAt || m.lastAt)}`
+                  : "o app ainda não se conectou"}
                 {m.lastBattery !== null && m.lastBattery !== undefined ? ` · bateria ${m.lastBattery}%` : ""}
               </span>
               <Tooltip title={m.active ? "Desativar" : "Reativar"}>

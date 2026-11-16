@@ -53,6 +53,10 @@ class Courier extends Model<Courier> {
   @Column(DataType.DATE)
   lastAt: Date | null;
 
+  /** Último contato do app, com ou sem entrega (sem guardar a posição). */
+  @Column(DataType.DATE)
+  lastSeenAt: Date | null;
+
   @Column(DataType.INTEGER)
   lastBattery: number | null;
 

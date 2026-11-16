@@ -72,6 +72,7 @@ export const serializarMotoboy = (c: Courier, admin: boolean) => ({
   lastLat: c.lastLat,
   lastLng: c.lastLng,
   lastAt: c.lastAt,
+  lastSeenAt: c.lastSeenAt,
   lastBattery: c.lastBattery,
   lastSpeed: c.lastSpeed,
   semSinal: !c.lastAt || Date.now() - new Date(c.lastAt).getTime() > SEM_SINAL_MS,

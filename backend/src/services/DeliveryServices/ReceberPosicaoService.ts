@@ -29,6 +29,18 @@ import { logger } from "../../utils/logger";
  */
 
 const RETENCAO_DIAS = 30;
+const VISTO_A_CADA_MS = 30 * 1000;
+const AVISO_A_CADA_MS = 10 * 60 * 1000;
+const avisados = new Map<string, number>();
+
+/** Loga no máximo uma vez a cada 10 min por chave: o app reenvia sem parar. */
+export const avisarUmaVez = (chave: string, texto: string): void => {
+  const agora = Date.now();
+  if (agora - (avisados.get(chave) || 0) < AVISO_A_CADA_MS) return;
+  if (avisados.size > 500) avisados.clear();
+  avisados.set(chave, agora);
+  logger.warn(texto);
+};
 const PODA_A_CADA_MS = 60 * 60 * 1000;
 let ultimaPoda = 0;
 
@@ -50,7 +62,22 @@ const ReceberPosicaoService = async (p: PosicaoRecebida): Promise<Resultado> => 
     podarSeForHora();
 
     const motoboy = await Courier.findOne({ where: { trackerToken: p.token, active: true } });
-    if (!motoboy) return { gravado: false, motivo: "identificador desconhecido" };
+    if (!motoboy) {
+      avisarUmaVez(
+        `token:${p.token}`,
+        `[rastreio] identificador desconhecido ou motoboy desativado: ${String(p.token).slice(0, 6)}…`
+      );
+      return { gravado: false, motivo: "identificador desconhecido" };
+    }
+
+    // "App conectado": sem isso a tela diria "nunca enviou posição" até a
+    // primeira entrega, e não haveria como conferir a configuração do celular.
+    if (!motoboy.lastSeenAt || Date.now() - new Date(motoboy.lastSeenAt).getTime() > VISTO_A_CADA_MS) {
+      await motoboy.update({
+        lastSeenAt: new Date(),
+        ...(p.battery !== null ? { lastBattery: p.battery } : {})
+      });
+    }
 
     const ativas = await Delivery.findAll({
       where: {

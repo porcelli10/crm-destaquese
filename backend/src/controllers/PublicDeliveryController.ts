@@ -1,7 +1,7 @@
 import { Request, Response } from "express";
 
 import { lerPosicao } from "../helpers/entregaMotoboy";
-import ReceberPosicaoService from "../services/DeliveryServices/ReceberPosicaoService";
+import ReceberPosicaoService, { avisarUmaVez } from "../services/DeliveryServices/ReceberPosicaoService";
 import PublicDeliveryService from "../services/DeliveryServices/PublicDeliveryService";
 
 /**
@@ -14,7 +14,13 @@ import PublicDeliveryService from "../services/DeliveryServices/PublicDeliverySe
 export const receive = async (req: Request, res: Response): Promise<Response> => {
   const dados = { ...(req.query || {}), ...(req.body || {}) };
   const posicao = lerPosicao(dados, req.params.token || null);
-  if (!posicao) return res.status(400).send("posição inválida");
+  if (!posicao) {
+    avisarUmaVez(
+      `ilegivel:${req.ip}`,
+      `[rastreio] pedido ilegível de ${req.ip}: campos ${Object.keys(dados).join(",") || "(nenhum)"}`
+    );
+    return res.status(400).send("posição inválida");
+  }
   await ReceberPosicaoService(posicao);
   return res.status(200).send("ok");
 };
