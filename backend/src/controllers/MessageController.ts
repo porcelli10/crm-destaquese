@@ -98,6 +98,13 @@ type MessageData = {
   closeTicket?: true;
   /** o atendimento de onde a resposta sai — vence o roteamento por número */
   ticketId?: number | string;
+  /**
+   * Sai pela conexão do TOKEN, sem o desvio para "onde o contato escreveu por
+   * último". O agente manda quando separa a conversa por número (cliente com 2
+   * lojas): ele sabe de qual loja é a mensagem, e o desvio a jogava no chat da
+   * outra (Maxtec/Protec 15/11). Vem como string no multipart.
+   */
+  fixarConexao?: boolean | string;
 };
 
 export const index = async (req: Request, res: Response): Promise<Response> => {
@@ -368,11 +375,20 @@ export const send = async (req: Request, res: Response): Promise<Response> => {
       contact = ticket.contact;
       conexao = ticket.whatsapp;
     } else {
-      const rota = await ConexaoDeRespostaService({
+      const regua = await ConexaoDeRespostaService({
         number: String(numberToTest).replace(/\D/g, ""),
         companyId,
         conexaoDoToken: whatsapp
       });
+      // 3. `fixarConexao` — quem chama sabe o NÚMERO (o agente com uma conversa
+      //    por número): o desvio de um número para OUTRO número do mesmo canal é
+      //    ignorado. Troca de canal (contato de Instagram) continua valendo:
+      //    pelo canal do token o envio nem chegaria.
+      const fixar = ["true", "1"].includes(String(messageData.fixarConexao ?? "").toLowerCase());
+      const rota =
+        fixar && regua.whatsapp.id !== whatsapp.id && regua.whatsapp.channel === whatsapp.channel
+          ? { whatsapp, contact: null }
+          : regua;
       conexao = rota.whatsapp;
 
       if (rota.contact) {

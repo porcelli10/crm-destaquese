@@ -375,3 +375,57 @@ describe("sem ticketId, a resposta também devolve os ids", () => {
     });
   });
 });
+
+describe("fixarConexao: fica no número do token, sem o desvio para o outro número", () => {
+  /*
+   * Maxtec/Protec 15/11: o agente separa uma conversa por número. O follow-up da
+   * conversa da Protec não leva ticketId; a régua da "última recebida" mandava
+   * pelo outro número (a cliente tinha falado por último lá) e a cutucada caía
+   * no chat em que a outra loja já tinha agendado.
+   */
+  const outraLoja = { id: 70, companyId: 38, channel: "official" };
+
+  beforeEach(() => {
+    // A régua desviaria para o outro número da empresa.
+    mock(ConexaoDeRespostaService).mockResolvedValue({
+      whatsapp: outraLoja,
+      contact: { id: 7, number: NUMERO }
+    });
+  });
+
+  it.each([true, "true", "1"])("fixarConexao=%p: atendimento no número do token", async (valor) => {
+    const res = resposta();
+    const req = pedido(undefined);
+    req.body.fixarConexao = valor;
+
+    await send(req as any, res);
+
+    expect(FindOrCreateTicketService).toHaveBeenCalledWith(expect.anything(), 49, 0, 38);
+    expect(res.send).toHaveBeenCalledWith(expect.objectContaining({ whatsappId: 49 }));
+  });
+
+  it("sem a flag (ou 'false'), a régua continua valendo — quem tem um token só não muda", async () => {
+    const res = resposta();
+    const req = pedido(undefined);
+    req.body.fixarConexao = "false";
+
+    await send(req as any, res);
+
+    expect(FindOrCreateTicketService).toHaveBeenCalledWith(expect.anything(), 70, 0, 38);
+  });
+
+  it("contato de Instagram segue indo pelo Instagram mesmo com a flag (troca de canal não é desvio de número)", async () => {
+    const conexaoInstagram = { id: 74, companyId: 38, channel: "instagram" };
+    const contatoIg = { id: 201643, number: "1762770565008265" };
+    mock(ConexaoDeRespostaService).mockResolvedValue({ whatsapp: conexaoInstagram, contact: contatoIg });
+    const res = resposta();
+    const req = pedido(undefined);
+    req.body.number = "1762770565008265";
+    req.body.fixarConexao = "true";
+
+    await send(req as any, res);
+
+    expect(FindOrCreateTicketService).toHaveBeenCalledWith(contatoIg, 74, 0, 38);
+    expect(CheckContactNumber).not.toHaveBeenCalled();
+  });
+});
