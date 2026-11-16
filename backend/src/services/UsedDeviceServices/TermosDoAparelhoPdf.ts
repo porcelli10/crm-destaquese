@@ -177,12 +177,39 @@ const ferramentas = (doc: any, loja: Loja, titulo: string, rodape: string) => {
     doc.y = y + 18;
   };
 
-  const paragrafo = (t: string, opcoes: any = {}) => {
-    doc
-      .font("Helvetica")
-      .fontSize(9)
-      .fillColor(TINTA)
-      .text(t, left, doc.y, { width: largura, align: "justify", ...opcoes });
+  /**
+   * Texto com trechos em negrito marcados como `**assim**`, igual aos
+   * destaques do termo de papel. PDFKit alterna a fonte entre pedaços com
+   * `continued`, e o justificado vale para o parágrafo inteiro.
+   */
+  const rico = (t: string, x: number, y: number, width: number) => {
+    const partes = t.split("**");
+    // O PDFKit come o espaço do INÍCIO de um pedaço emendado ("estéticodo"):
+    // ele passa para o fim do pedaço anterior.
+    for (let i = 1; i < partes.length; i += 1) {
+      if (partes[i].startsWith(" ")) {
+        partes[i - 1] += " ";
+        partes[i] = partes[i].slice(1);
+      }
+    }
+    // Com `continued`, o justificado estica a última linha de cada pedaço
+    // ("exclusivamente     para     defeitos"). Texto com negrito vai à esquerda.
+    const align = partes.length > 1 ? "left" : "justify";
+    doc.fontSize(9).fillColor(TINTA);
+    partes.forEach((parte, i) => {
+      const ultima = i === partes.length - 1;
+      doc.font(i % 2 === 1 ? "Helvetica-Bold" : "Helvetica");
+      if (i === 0) {
+        doc.text(parte, x, y, { width, align, continued: !ultima });
+      } else {
+        doc.text(parte, { continued: !ultima });
+      }
+    });
+    doc.font("Helvetica");
+  };
+
+  const paragrafo = (t: string) => {
+    rico(t, left, doc.y, largura);
     doc.moveDown(0.3);
   };
 
@@ -191,7 +218,7 @@ const ferramentas = (doc: any, loja: Loja, titulo: string, rodape: string) => {
       if (doc.y > doc.page.height - 80) doc.addPage();
       const y = doc.y;
       doc.font("Helvetica").fontSize(9).fillColor(TINTA).text("•", left + 4, y);
-      doc.text(t, left + 16, y, { width: largura - 16, align: "justify" });
+      rico(t, left + 16, y, largura - 16);
       doc.moveDown(0.25);
     });
   };
@@ -356,8 +383,8 @@ export const termoDeCompra = (aparelho: any, loja: Loja): Promise<Buffer> =>
 
       t.secao("4. DECLARAÇÕES E RESPONSABILIDADES DO VENDEDOR");
       t.topicos([
-        `Declaro, sob as penas da lei, que sou o legítimo responsável pela comercialização e entrega do aparelho acima descrito à loja ${nome}, tendo a livre disposição sobre o mesmo.`,
-        "Declaro que as informações fornecidas neste documento são verdadeiras e que o aparelho não é objeto de furto, roubo, apropriação indébita, fraude, financiamento em aberto, restrição de uso junto a operadoras (blacklist), acionamento de seguro ou de qualquer outro impedimento de circulação ou comercialização.",
+        `Declaro, sob as penas da lei, que sou o legítimo responsável pela comercialização e entrega do aparelho acima descrito à loja **${nome}**, tendo a livre disposição sobre o mesmo.`,
+        "Declaro que as informações fornecidas neste documento são verdadeiras e que o aparelho **não é objeto de furto, roubo, apropriação indébita, fraude, financiamento em aberto, restrição de uso junto a operadoras (blacklist), acionamento de seguro ou de qualquer outro impedimento de circulação ou comercialização**.",
         "Declaro que a conta Apple ID / Google anterior foi devidamente removida e que todos os mecanismos de segurança foram desativados, permitindo a plena utilização posterior pela loja.",
         "Declaro ter tido total ciência da inspeção técnica inicial realizada no ato da negociação, constatando a existência de eventuais avarias, marcas, danos líquidos, quedas ou manutenções anteriores.",
         "Estou ciente de que o valor de compra foi fixado com base na avaliação presencial, não cabendo revisões posteriores após a concretização da venda."
@@ -365,7 +392,7 @@ export const termoDeCompra = (aparelho: any, loja: Loja): Promise<Buffer> =>
 
       t.secao("5. CONFERÊNCIA E ACEITE");
       t.paragrafo(
-        "O vendedor declara estar de acordo com a avaliação técnica e o valor pago, nos termos da legislação aplicável. O vendedor declara estar ciente de que, caso seja posteriormente identificada restrição de propriedade, bloqueio, impedimento de uso, fraude ou qualquer outra irregularidade anterior à entrega, a responsabilidade cível e criminal recairá exclusiva e integralmente sobre o vendedor qualificado neste termo, respondendo por eventuais perdas e danos causados à loja ou a terceiros."
+        "O vendedor declara estar de acordo com a avaliação técnica e o valor pago, nos termos da legislação aplicável. O vendedor declara estar ciente de que, caso seja posteriormente identificada restrição de propriedade, bloqueio, impedimento de uso, fraude ou qualquer outra irregularidade anterior à entrega, **a responsabilidade cível e criminal recairá exclusiva e integralmente sobre o vendedor qualificado neste termo**, respondendo por eventuais perdas e danos causados à loja ou a terceiros."
       );
 
       t.localEData(aparelho.purchasedAt);
@@ -443,16 +470,16 @@ export const termoDeVenda = (aparelho: any, loja: Loja): Promise<Buffer> =>
 
       t.secao("3. CONDIÇÕES DO APARELHO NO ATO DA VENDA");
       t.paragrafo(
-        "O comprador declara ter inspecionado o aparelho no ato da compra, testado todas as funções (câmeras, áudio, Wi-Fi, redes móveis, Face ID / Touch ID) e estar ciente do estado estético do aparelho (marcas de uso, riscos ou detalhes informados previamente pela loja)."
+        "O comprador declara ter inspecionado o aparelho no ato da compra, testado todas as funções (câmeras, áudio, Wi-Fi, redes móveis, Face ID / Touch ID) e estar ciente do **estado estético** do aparelho (marcas de uso, riscos ou detalhes informados previamente pela loja)."
       );
 
       t.secao("4. TERMOS DE GARANTIA");
       const dias = numero(aparelho.warrantyDays);
       t.topicos([
         dias > 0
-          ? `A loja ${nome} concede garantia legal/contratual pelo período de ${dias} dias, exclusivamente para defeitos de funcionamento técnico das peças cobertas.`
-          : `A loja ${nome} concede a garantia legal prevista no Código de Defesa do Consumidor, exclusivamente para defeitos de funcionamento técnico das peças cobertas.`,
-        "A garantia ANULA-SE imediatamente em casos de:"
+          ? `A loja **${nome}** concede garantia legal/contratual pelo período de ${dias} dias, **exclusivamente para defeitos de funcionamento técnico** das peças cobertas.`
+          : `A loja **${nome}** concede a garantia legal prevista no Código de Defesa do Consumidor, **exclusivamente para defeitos de funcionamento técnico** das peças cobertas.`,
+        "**A garantia ANULA-SE imediatamente** em casos de:"
       ]);
       [
         "a. Quedas, impactos ou amassados posteriores à entrega.",
