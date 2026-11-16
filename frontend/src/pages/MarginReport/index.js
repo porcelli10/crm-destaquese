@@ -101,6 +101,7 @@ const MarginReport = () => {
 
   const totais = dados?.totais;
   const linhas = dados?.linhas || [];
+  const aparelhos = dados?.aparelhos;
 
   const cartao = (rotulo, valor, cor, dica) => (
     <Grid item xs={12} sm={4}>
@@ -119,7 +120,7 @@ const MarginReport = () => {
   return (
     <MainContainer>
       <MainHeader>
-        <Title subtitle="Quanto sobrou em cada O.S. concluída, depois do custo das peças.">
+        <Title subtitle="Quanto sobrou em cada O.S. concluída e em cada aparelho usado vendido, depois dos custos.">
           Margem
         </Title>
         <MainHeaderButtonsWrapper>
@@ -249,6 +250,72 @@ const MarginReport = () => {
             )}
           </TableBody>
         </Table>
+        {/*
+          Aparelhos usados vendidos no período: venda menos o custo TOTAL do
+          aparelho (valor pago ao vendedor + peças e serviços aplicados).
+          Só aparece quando houve venda — loja que não revende não vê nada.
+        */}
+        {aparelhos && aparelhos.linhas.length > 0 && (
+          <>
+            <Typography variant="h6" style={{ margin: "24px 0 8px", fontSize: "1rem", fontWeight: 700 }}>
+              Aparelhos usados vendidos
+            </Typography>
+            <Grid container spacing={1} className={classes.resumo}>
+              {cartao("Vendas", formatMoney(aparelhos.totais.receita), undefined, `${aparelhos.totais.aparelhos} aparelho(s)`)}
+              {cartao("Custo dos aparelhos", formatMoney(aparelhos.totais.custo), VERMELHO, "compra + peças e serviços")}
+              {cartao(
+                "Lucro",
+                formatMoney(aparelhos.totais.lucro),
+                aparelhos.totais.lucro >= 0 ? VERDE : VERMELHO,
+                aparelhos.totais.margem !== null ? `margem ${aparelhos.totais.margem}%` : undefined
+              )}
+            </Grid>
+            <Table size="small">
+              <TableHead>
+                <TableRow>
+                  <TableCell>Nº</TableCell>
+                  <TableCell>Aparelho</TableCell>
+                  <TableCell>Comprador</TableCell>
+                  <TableCell>Vendido em</TableCell>
+                  <TableCell align="right">Venda</TableCell>
+                  <TableCell align="right">Compra</TableCell>
+                  <TableCell align="right">Peças/serviços</TableCell>
+                  <TableCell align="right">Lucro</TableCell>
+                </TableRow>
+              </TableHead>
+              <TableBody>
+                {aparelhos.linhas.map((l) => (
+                  <TableRow key={l.id}>
+                    <TableCell>{l.numero}</TableCell>
+                    <TableCell>
+                      {l.rotulo}
+                      <Typography variant="caption" style={{ display: "block", opacity: 0.7 }}>
+                        IMEI {l.imei1 || "—"}
+                      </Typography>
+                    </TableCell>
+                    <TableCell>{l.buyerName || "—"}</TableCell>
+                    <TableCell>{l.soldAt ? new Date(l.soldAt).toLocaleDateString("pt-BR") : "—"}</TableCell>
+                    <TableCell align="right" className={classes.numero}>{formatMoney(l.receita)}</TableCell>
+                    <TableCell align="right" className={classes.numero}>{formatMoney(l.compra)}</TableCell>
+                    <TableCell align="right" className={classes.numero}>{formatMoney(l.custosExtras)}</TableCell>
+                    <TableCell
+                      align="right"
+                      className={classes.numero}
+                      style={{ color: l.lucro >= 0 ? VERDE : VERMELHO, fontWeight: 600 }}
+                    >
+                      {formatMoney(l.lucro)}
+                      {l.margem !== null && (
+                        <Typography variant="caption" style={{ display: "block", opacity: 0.7 }}>
+                          {l.margem}%
+                        </Typography>
+                      )}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </>
+        )}
       </Paper>
     </MainContainer>
   );

@@ -52,6 +52,7 @@ import {
   LuSettings,
   LuShare2,
   LuSmartphone,
+  LuSmartphoneCharging,
   LuListOrdered,
   LuTag,
   LuTarget,
@@ -447,7 +448,7 @@ const reducer = (state, action) => {
  */
 const ROTAS_DO_GRUPO = {
   atendimento: ["/tickets", "/kanban", "/contacts", "/schedules", "/quick-messages", "/todolist", "/metas", "/tags", "/chats"],
-  loja: ["/service-orders", "/products", "/purchases", "/finance", "/cobrancas", "/notas-fiscais"],
+  loja: ["/service-orders", "/products", "/purchases", "/aparelhos-usados", "/finance", "/cobrancas", "/notas-fiscais"],
   indicadores: ["/reports", "/", "/painel", "/vendedores", "/fechamentos", "/margin", "/dre"],
   marketing: ["/campaigns", "/contact-lists", "/campaigns-config", "/funnels", "/roulettes", "/meta-ads", "/lead-origins", "/sms"],
   administracao: ["/connections", "/templates", "/users", "/queues", "/phrase-lists", "/flowbuilders", "/queue-integration", "/files", "/messages-api", "/settings"],
@@ -800,6 +801,7 @@ const MainListItems = (props) => {
         <ListItemLink to="/service-orders" primary="Ordens de Serviço" icon={<LuWrench />} />
         <ListItemLink to="/products" primary="Estoque" icon={<LuPackage />} />
         <ListItemLink to="/purchases" primary="Compras" icon={<LuTruck />} />
+        <ListItemLink to="/aparelhos-usados" primary="Aparelhos usados" icon={<LuSmartphoneCharging />} />
         <ListItemLink to="/finance" primary="Caixa" icon={<LuWallet />} />
         {/* Admin, pela mesma régua do Dashboard: mostra o que foi cobrado de
             TODOS os clientes e decide quanto a loja gasta com isso. O backend

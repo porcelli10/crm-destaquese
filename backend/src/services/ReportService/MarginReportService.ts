@@ -4,6 +4,13 @@ import ServiceOrder from "../../models/ServiceOrder";
 import ServiceOrderItem from "../../models/ServiceOrderItem";
 import Product from "../../models/Product";
 import User from "../../models/User";
+import UsedDevice from "../../models/UsedDevice";
+import UsedDeviceCost from "../../models/UsedDeviceCost";
+import {
+  numeroDoAparelho,
+  resultadoDaVenda,
+  rotuloDoAparelho
+} from "../../helpers/aparelhoUsado";
 
 interface Request {
   companyId: number;
@@ -36,6 +43,62 @@ const numero = (valor: any): number => {
  * O médio é o que a peça custou de verdade nas compras. Sem compra registrada
  * ele é zero, e aí vale o custo que o lojista digitou no cadastro.
  */
+/**
+ * Aparelhos usados vendidos no período: preço de venda menos o custo TOTAL do
+ * ativo (valor pago ao vendedor + peças e serviços aplicados nele). Aqui não
+ * há lacuna de custo como nas O.S.: o valor pago é obrigatório na compra.
+ *
+ * O filtro de técnico não se aplica — aparelho não tem técnico.
+ */
+const margemDosAparelhos = async (companyId: number, faixa: any) => {
+  const vendidos = await UsedDevice.findAll({
+    where: {
+      companyId,
+      status: "vendido",
+      ...(faixa ? { soldAt: faixa } : {})
+    },
+    include: [
+      { model: UsedDeviceCost, as: "costs", attributes: ["totalCost"] },
+      { model: User, as: "soldBy", attributes: ["id", "name"] }
+    ],
+    order: [["soldAt", "DESC"]]
+  });
+
+  const linhas = vendidos.map(a => {
+    const r = resultadoDaVenda(a.salePrice, a.purchasePrice, a.costs || []);
+    return {
+      id: a.id,
+      number: a.number,
+      numero: numeroDoAparelho(a.number),
+      rotulo: rotuloDoAparelho(a),
+      imei1: a.imei1,
+      buyerName: a.buyerName,
+      soldAt: a.soldAt,
+      soldBy: a.soldBy ? a.soldBy.name : null,
+      compra: numero(a.purchasePrice),
+      custosExtras: Math.round((r.custo - numero(a.purchasePrice)) * 100) / 100,
+      ...r
+    };
+  });
+
+  const soma = (campo: "receita" | "custo" | "lucro") =>
+    Math.round(linhas.reduce((s, l) => s + l[campo], 0) * 100) / 100;
+
+  const receita = soma("receita");
+  const lucro = soma("lucro");
+
+  return {
+    linhas,
+    totais: {
+      aparelhos: linhas.length,
+      receita,
+      custo: soma("custo"),
+      lucro,
+      margem: receita > 0 ? Math.round((lucro / receita) * 10000) / 100 : null
+    }
+  };
+};
+
 const MarginReportService = async ({
   companyId,
   dateFrom,
@@ -46,8 +109,9 @@ const MarginReportService = async ({
 
   if (technicianId) where.technicianId = technicianId;
 
+  let faixa: any = null;
   if (dateFrom || dateTo) {
-    const faixa: any = {};
+    faixa = {};
     if (dateFrom) faixa[Op.gte] = new Date(`${dateFrom}T00:00:00`);
     if (dateTo) faixa[Op.lte] = new Date(`${dateTo}T23:59:59`);
     // Pelo fechamento: a margem pertence ao mês em que o serviço terminou.
@@ -118,8 +182,11 @@ const MarginReportService = async ({
 
   const comLacuna = linhas.filter(l => l.itensSemCusto > 0).length;
 
+  const aparelhos = await margemDosAparelhos(companyId, faixa);
+
   return {
     linhas,
+    aparelhos,
     totais: {
       ordens: linhas.length,
       receita,

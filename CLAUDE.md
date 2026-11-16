@@ -13485,6 +13485,40 @@ item sai com CFOP diferente conforme o que se faz com ele.
 
 26 testes em `services/StockServices/__tests__/`.
 
+## Aparelhos usados: compra, estoque por IMEI e revenda (2026-11-16)
+
+Pedido da Oficial TI (briefing + `Termos_Oficial_TI.pdf`). Tela `/aparelhos-usados`
+(menu Loja). Tabelas `UsedDevices` (uma linha por aparelho e por passagem pela
+loja) e `UsedDeviceCosts`; migration `20261116120000`. Regras puras em
+`helpers/aparelhoUsado.ts`; serviço `UsedDeviceServices/UsedDeviceService.ts`;
+termos em `TermosDoAparelhoPdf.ts` (PDFKit, logo e cor da O.S.).
+
+- **Compra** (`POST /used-devices`): vendedor, aparelho (IMEI 1 obrigatório,
+  Luhn só AVISA), condições e valor pago. O valor pago é o custo base e vira
+  **despesa paga** no Caixa ("Compra de aparelhos usados"). A tela baixa o termo
+  de aquisição na hora.
+- **Custos antes da revenda** (`POST /used-devices/:id/costs`): peça do estoque
+  sai pelo `MoveStockService` (custo = `avgCost || costPrice`, fotografado) e
+  **não** vira despesa (já foi paga em Compras); custo avulso vira despesa
+  ("Manutenção de aparelhos usados") salvo se desmarcado. Remover devolve a
+  peça / apaga a despesa. Só com o aparelho disponível.
+- **Venda** (`POST /used-devices/:id/sell`): busca entre os disponíveis por
+  IMEI/modelo; `UPDATE ... WHERE status='disponivel'` (dois cliques não vendem
+  duas vezes); receita paga no Caixa ("Venda de aparelhos usados"); forma de
+  pagamento da lista do Caixa. Garantia padrão e cidade do termo em
+  `Settings.usedDeviceWarrantyDays` / `usedDeviceTermCity` (botão Termos, admin).
+- **Sigilo de custo**: `serializar(aparelho, admin)` só põe valor pago, custos,
+  custo total e lucro para ADMIN (mesma régua da Margem); o socket leva só o id;
+  o termo de venda é gerado do objeto serializado SEM custo.
+- **Lucro**: `MarginReportService` devolve `aparelhos` (venda − compra − custos,
+  por `soldAt`); a tela Margem mostra a seção só quando há venda no período.
+- Admin: desfazer venda (receita sai do Caixa) e cancelar compra (peças voltam,
+  despesas saem, linha fica `cancelado`). IMEI é único entre os DISPONÍVEIS
+  (índice parcial): recomprar um aparelho já vendido é linha nova.
+
+15 testes em `helpers/__tests__/aparelhoUsado.spec.ts` e
+`UsedDeviceServices/__tests__/UsedDevice.spec.ts`.
+
 ## Ordem de Serviço (O.S.)
 
 Módulo criado em 2026-07-27 (commit `92a5653`). Gera uma O.S. a partir de um

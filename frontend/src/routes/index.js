@@ -65,6 +65,7 @@ const FlowBuilder = lazy(() => import("../pages/FlowBuilder"));
 const ServiceOrders = lazy(() => import("../pages/ServiceOrders"));
 const Products = lazy(() => import("../pages/Products"));
 const Purchases = lazy(() => import("../pages/Purchases"));
+const UsedDevices = lazy(() => import("../pages/UsedDevices"));
 const Finance = lazy(() => import("../pages/Finance"));
 const MarginReport = lazy(() => import("../pages/MarginReport"));
 const Dre = lazy(() => import("../pages/Dre"));
@@ -217,6 +218,7 @@ const Routes = () => {
                     isPrivate
                   />
                   <Route exact path="/finance" component={Finance} isPrivate />
+                  <Route exact path="/aparelhos-usados" component={UsedDevices} isPrivate />
                   <Route exact path="/margin" component={MarginReport} isPrivate />
                   <Route exact path="/dre" component={Dre} isPrivate />
                   <Route exact path="/contacts" component={Contacts} isPrivate />
