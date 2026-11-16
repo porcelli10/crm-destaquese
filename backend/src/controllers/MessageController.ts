@@ -46,6 +46,7 @@ import CreateOrUpdateContactService from "../services/ContactServices/CreateOrUp
 import EnviarLocalizacaoService from "../services/MessageServices/EnviarLocalizacaoService";
 import EncaminharMensagemService from "../services/MessageServices/EncaminharMensagemService";
 import ConexaoDeRespostaService from "../services/MessageServices/ConexaoDeRespostaService";
+import { lerOpcoes } from "../helpers/escolhaInterativa";
 type IndexQuery = {
   pageNumber: string;
   ate?: string;
@@ -105,6 +106,12 @@ type MessageData = {
    * outra (Maxtec/Protec 15/11). Vem como string no multipart.
    */
   fixarConexao?: boolean | string;
+  /**
+   * Opções de resposta (o agente perguntando a unidade): no canal oficial a
+   * mensagem sai com botões/lista; nos outros, texto como sempre. Array no
+   * JSON ou string JSON no multipart. Ver helpers/escolhaInterativa.
+   */
+  botoes?: string[] | string;
 };
 
 export const index = async (req: Request, res: Response): Promise<Response> => {
@@ -474,7 +481,8 @@ export const send = async (req: Request, res: Response): Promise<Response> => {
       await SendWhatsAppMessage({
         body: formatBody(body, contact),
         ticket,
-        autor: AUTOR_IA
+        autor: AUTOR_IA,
+        opcoes: lerOpcoes(messageData.botoes)
       });
 
       await ticket.update({

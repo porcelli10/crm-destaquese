@@ -144,6 +144,41 @@ export const sendOfficialList = async ({
   return data?.messages?.[0]?.id;
 };
 
+interface SendInteractiveParams {
+  whatsapp: Whatsapp;
+  to: string;
+  /** O objeto `interactive` já montado (ver helpers/escolhaInterativa). */
+  interactive: Record<string, any>;
+  /** wamid da mensagem citada, quando a resposta cita alguma. */
+  quotedWamid?: string | null;
+}
+
+/**
+ * Envia uma mensagem interativa (botões de resposta ou lista). Mensagem de
+ * sessão, como o texto: só vale dentro da janela de 24h. Retorna o wamid.
+ */
+export const sendOfficialInteractive = async ({
+  whatsapp,
+  to,
+  interactive,
+  quotedWamid
+}: SendInteractiveParams): Promise<string> => {
+  const client = buildClient(whatsapp);
+  const { data } = await client.post(
+    `/${whatsapp.officialPhoneNumberId}/messages`,
+    {
+      messaging_product: "whatsapp",
+      recipient_type: "individual",
+      to,
+      type: "interactive",
+      interactive,
+      ...(quotedWamid ? { context: { message_id: quotedWamid } } : {})
+    }
+  );
+
+  return data?.messages?.[0]?.id;
+};
+
 interface SendReactionParams {
   whatsapp: Whatsapp;
   to: string;

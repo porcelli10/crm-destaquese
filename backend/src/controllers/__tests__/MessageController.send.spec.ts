@@ -429,3 +429,39 @@ describe("fixarConexao: fica no número do token, sem o desvio para o outro núm
     expect(CheckContactNumber).not.toHaveBeenCalled();
   });
 });
+
+describe("botoes — a pergunta de escolha do agente", () => {
+  it("repassa as opções para o envio do texto (JSON)", async () => {
+    const res = resposta();
+    const req = pedido(undefined);
+    req.body = { number: NUMERO, body: "Qual unidade?", botoes: ["Jucati", "Lajedo", "Jupi"] };
+
+    await send(req as any, res);
+
+    expect(SendWhatsAppMessage).toHaveBeenCalledWith(
+      expect.objectContaining({ opcoes: ["Jucati", "Lajedo", "Jupi"] })
+    );
+  });
+
+  it("aceita string JSON (multipart)", async () => {
+    const res = resposta();
+    const req = pedido([]);
+    req.body = { number: NUMERO, body: "Qual unidade?", botoes: '["Jucati","Lajedo"]' };
+
+    await send(req as any, res);
+
+    expect(SendWhatsAppMessage).toHaveBeenCalledWith(
+      expect.objectContaining({ opcoes: ["Jucati", "Lajedo"] })
+    );
+  });
+
+  it("sem botoes, opcoes vazia (texto de sempre)", async () => {
+    const res = resposta();
+
+    await send(pedido(undefined) as any, res);
+
+    expect(SendWhatsAppMessage).toHaveBeenCalledWith(
+      expect.objectContaining({ opcoes: [] })
+    );
+  });
+});

@@ -27,13 +27,19 @@ interface Request {
    * para tudo até 2026-08-07.
    */
   autor?: AutorDaMensagem;
+  /**
+   * Opções de resposta em botões. Só o canal oficial sabe mandar; nos outros
+   * a mensagem sai como texto, igual a antes. Ver SendTextMessageOfficial.
+   */
+  opcoes?: string[];
 }
 
 const SendWhatsAppMessage = async ({
   body,
   ticket,
   quotedMsg,
-  autor
+  autor,
+  opcoes
 }: Request): Promise<WAMessage> => {
   /*
    * Canal oficial (Meta Cloud API): envia via Graph API e persiste localmente.
@@ -45,7 +51,7 @@ const SendWhatsAppMessage = async ({
    * qual mensagem o atendente tinha respondido.
    */
   if (ticket.whatsapp?.channel === "official") {
-    await SendTextMessageOfficial({ body, ticket, autor, quotedMsg });
+    await SendTextMessageOfficial({ body, ticket, autor, quotedMsg, opcoes });
     return {} as WAMessage;
   }
 

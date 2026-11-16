@@ -10,7 +10,12 @@ import {
   codigoDoErroDaMeta,
   motivoDaFalhaNoEnvio
 } from "../../helpers/motivoDaFalhaNoEnvio";
-import { sendOfficialText } from "./whatsappOfficialApi";
+import { sendOfficialInteractive, sendOfficialText } from "./whatsappOfficialApi";
+import {
+  deveCairParaTexto,
+  montarEscolhaInterativa
+} from "../../helpers/escolhaInterativa";
+import { logger } from "../../utils/logger";
 import DispatchOfficialIntegration from "./DispatchOfficialIntegration";
 import { logDeFalhaNoEnvio } from "../../helpers/logDeFalhaNoEnvio";
 
@@ -28,6 +33,12 @@ interface Request {
    * de responder nunca funcionou nesta operação, que é 100% canal oficial.
    */
   quotedMsg?: Message;
+  /**
+   * Opções de resposta (o agente de IA perguntando a unidade): a mensagem sai
+   * como botões/lista e o cliente toca em vez de digitar. Sem caber nos
+   * limites da Meta, sai o texto de sempre. Ver helpers/escolhaInterativa.
+   */
+  opcoes?: string[];
 }
 
 /**
@@ -39,7 +50,8 @@ const SendTextMessageOfficial = async ({
   body,
   ticket,
   autor,
-  quotedMsg
+  quotedMsg,
+  opcoes
 }: Request): Promise<void> => {
   // Garante que temos as credenciais da conexão carregadas
   // Busca a conexão completa (o ticket.whatsapp do ShowTicketService não traz
@@ -64,12 +76,37 @@ const SendTextMessageOfficial = async ({
         ? String(quotedMsg.id)
         : null;
 
-    const wamid = await sendOfficialText({
-      whatsapp,
-      to: ticket.contact.number,
-      body: formattedBody,
-      quotedWamid
-    });
+    const comoTexto = () =>
+      sendOfficialText({
+        whatsapp,
+        to: ticket.contact.number,
+        body: formattedBody,
+        quotedWamid
+      });
+
+    const interactive = opcoes?.length
+      ? montarEscolhaInterativa(formattedBody, opcoes)
+      : null;
+
+    let wamid: string;
+    if (interactive) {
+      try {
+        wamid = await sendOfficialInteractive({
+          whatsapp,
+          to: ticket.contact.number,
+          interactive,
+          quotedWamid
+        });
+      } catch (err: any) {
+        if (!deveCairParaTexto(err)) throw err;
+        logger.warn(
+          `[oficial] botões recusados pela Meta (${err?.response?.data?.error?.code}) para ${ticket.contact.number} (ticket ${ticket.id}) — enviando como texto`
+        );
+        wamid = await comoTexto();
+      }
+    } else {
+      wamid = await comoTexto();
+    }
 
     await CreateMessageService({
       messageData: {
