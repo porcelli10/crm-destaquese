@@ -15,6 +15,9 @@ export const receive = async (req: Request, res: Response): Promise<Response> =>
   const dados = { ...(req.query || {}), ...(req.body || {}) };
   const posicao = lerPosicao(dados, req.params.token || null);
   if (!posicao) {
+    // O Traccar Client registra o aparelho para notificações com só `id` e
+    // `notificationToken`, sem posição. Não é erro: responde 200 calado.
+    if ((dados as any).notificationToken) return res.status(200).send("ok");
     avisarUmaVez(
       `ilegivel:${req.ip}`,
       `[rastreio] pedido ilegível de ${req.ip}: campos ${Object.keys(dados).join(",") || "(nenhum)"}`
