@@ -13559,6 +13559,25 @@ conversa, e a página pública do cliente `/entrega/<token>`. Tabelas `Couriers`
 `Deliveries`, `CourierPositions` (migration `20261116150000`). Regras puras em
 `helpers/entregaMotoboy.ts`; serviços em `services/DeliveryServices/`.
 
+- **O celular é configurado por QR** (botão "Mostrar QR para o app" em
+  Motoboys, lido pelo ícone de QR DENTRO do app, não pela câmera). O app
+  (Flutter, `traccar/traccar-client`, `configuration_service.dart`) lê um link
+  http(s): origem+caminho viram o Server URL e a query vira a configuração. O
+  QR leva `id`, `accuracy=high`, `interval=10`, `distance=0`, `angle=0`,
+  `buffer=true`, `stop_detection=false`, `wakelock=true`. Escanear só muda a
+  configuração; quem envia é o **Service status** ligado (o botão "Enviar
+  localização" manda mesmo com ele desligado — foi o que confundiu o 1º teste).
+- **`stop_detection=false` é decisão do Fabio (16/11): mandar sempre.** De
+  fábrica o app pausa o GPS após 60 s parado e só volta ao se mexer/andar
+  100 m; de fábrica também manda a cada 300 s. Custo: bateria — o motoboy liga
+  o serviço no expediente e desliga no fim. (`heartbeat` só vale com a pausa
+  ligada, e o Android o espaça no modo soneca.)
+- **"App conectado"**: `Couriers.lastSeenAt` (migration `20261116170000`) é
+  gravado a cada contato do app, com ou sem entrega (no máximo a cada 30 s),
+  SEM a posição; a tela de Motoboys relê a cada 10 s. Identificador
+  desconhecido/desativado e pedido ilegível viram WARN `[rastreio]` (1 a cada
+  10 min por chave); o registro de notificação do app (`id` +
+  `notificationToken`, sem posição) responde 200 calado.
 - **A posição vem do app Traccar Client** (gratuito, Android e iPhone, roda em
   segundo plano). Conferido no código do SDK (`HttpUploader.kt`): POST de
   FORMULÁRIO no endereço configurado, sem mexer no caminho; campos `id`, `lat`,
