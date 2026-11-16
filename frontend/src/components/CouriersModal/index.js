@@ -102,7 +102,17 @@ const CouriersModal = ({ open, onClose }) => {
   };
 
   useEffect(() => {
-    if (open) carregar();
+    if (!open) return undefined;
+    carregar();
+    // Quem está configurando o celular olha para esta tela esperando o
+    // "app conectado": ela se atualiza sozinha a cada 10 s enquanto aberta.
+    const relogio = setInterval(() => {
+      api
+        .get("/deliveries/couriers")
+        .then(({ data }) => setLista(data))
+        .catch(() => {});
+    }, 10000);
+    return () => clearInterval(relogio);
   }, [open]);
 
   const adicionar = async () => {
@@ -199,6 +209,10 @@ const CouriersModal = ({ open, onClose }) => {
               <div className={classes.qr}>
                 <div className={classes.qrFundo}>
                   <QRCode value={linkDoApp(serverUrl, m.trackerToken)} size={176} />
+                </div>
+                <div style={{ fontSize: 12.5, marginTop: 8, textAlign: "center" }}>
+                  Depois de escanear, confira se o serviço do app está <b>ligado</b>. Esta tela se atualiza
+                  sozinha: o motoboy passa a mostrar "app conectado agora".
                 </div>
                 <details style={{ fontSize: 12.5, marginTop: 8, alignSelf: "stretch" }}>
                   <summary style={{ cursor: "pointer" }}>Configurar à mão (sem QR)</summary>
