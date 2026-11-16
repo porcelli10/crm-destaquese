@@ -250,6 +250,39 @@ Script aposentado que ainda funciona é um alçapão.
    crontab já mostrando o valor novo antes de eu o alterar. Timeout de ssh não
    é rollback: confira o estado antes de repetir o comando.
 
+### Limpeza da mídia e compressão noturna dos vídeos (2026-11-16)
+
+Em 16/11 a pasta tinha 116 GB e crescia ~51 GB/mês (outubro), 65% em vídeo.
+
+**Órfãos e repetidos, feito uma vez.** 28.467 órfãos (6,3 GB, nenhuma coluna
+do banco os cita — a maioria de atendimentos excluídos: apagar o ticket apaga
+a mensagem, não o arquivo) e 2.270 cópias de conteúdo idêntico (11,9 GB, vídeo
+RECEBIDO várias vezes — o dedup por hash só vale para o enviado). As 3.813
+mensagens das cópias foram repontadas para a que ficou; só arquivo usado
+APENAS por `Messages.mediaUrl` entrou (campanha, template, resposta rápida e
+`MediaAssets` apagam o próprio arquivo, e compartilhar com eles seria arma).
+Listas para desfazer: `/root/backups/dedup-midia-mapa-20261116.tsv` e
+`orfaos-midia-apagados-20261116.tsv`. 116 → 98 GB.
+
+**Compressão noturna**: `/root/comprimir-videos.sh`, cron `30 3 * * *`
+(00:30 Brasil, para às 08:30 UTC ou 15 GB de originais por noite). Recomprime
+`.mp4` com +7 dias no perfil do envio (720p, CRF 30) e troca **no lugar** —
+mesmo nome e data, então nada no banco muda. Regras:
+
+- só vídeo usado apenas por mensagem (`/root/compressao-videos/elegiveis.sql`);
+- nome de 64 hex é pulado: já saiu comprimido do envio;
+- troca só se a duração bater (±1,5 s) e o novo tiver ≤ 80% do original;
+- ffmpeg estático em `/root/bin/ffmpeg` (cópia do `@ffmpeg-installer` do
+  backend), NÃO o container: um deploy de madrugada o derrubaria no meio;
+- a pasta temporária fica em `/root/compressao-videos/tmp`, FORA da mídia —
+  dentro, o snapshot das 06:00 copiaria arquivo pela metade;
+- `feitos.tsv` é o histórico e a retomada (cada vídeo é tentado uma vez).
+
+Fila em 16/11: 13.978 vídeos, 53,8 GB — ~4 noites. Depois disso ele segue
+pegando o vídeo que completa 7 dias, ou seja, vira a compressão do RECEBIDO.
+O original fica nos snapshots por 7 dias; o espaço no disco só aparece quando
+eles giram. Testado: 8K HEVC de 95 MB → 0,9 MB, mesmo quadro.
+
 #### Dois furos de rotação, achados em 2026-08-28
 
 Os dois deixavam arquivo crescer para sempre, e nenhum dos dois dava erro.
