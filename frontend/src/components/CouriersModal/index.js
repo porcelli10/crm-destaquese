@@ -13,6 +13,7 @@ import Switch from "@material-ui/core/Switch";
 import { makeStyles } from "@material-ui/core/styles";
 import FileCopyOutlinedIcon from "@material-ui/icons/FileCopyOutlined";
 import { toast } from "react-toastify";
+import QRCode from "react-qr-code";
 
 import api from "../../services/api";
 import toastError from "../../errors/toastError";
@@ -39,7 +40,28 @@ const useStyles = makeStyles((theme) => ({
   },
   rotulo: { fontFamily: "inherit", fontSize: 12, opacity: 0.7, minWidth: 130 },
   passos: { fontSize: 13, lineHeight: 1.6, paddingLeft: 18, margin: theme.spacing(0.5, 0, 1.5) },
+  qr: { display: "flex", flexDirection: "column", alignItems: "center", margin: theme.spacing(1, 0) },
+  // QR sempre em fundo branco: no modo escuro o leitor não acha o código.
+  qrFundo: { background: "#FFFFFF", padding: 10, borderRadius: 8, lineHeight: 0 },
 }));
+
+/**
+ * Conteúdo do QR que o Traccar Client lê no botão de QR das configurações:
+ * um link http(s) vira o Server URL (origem + caminho) e os parâmetros entram
+ * na configuração. Conferido no código do app (configuration_service.dart).
+ * Frequência de 10 s; a de fábrica é 300 (um ponto a cada 5 minutos).
+ */
+const linkDoApp = (serverUrl, token) => {
+  const p = new URLSearchParams({
+    id: token,
+    accuracy: "high",
+    interval: "10",
+    distance: "0",
+    angle: "0",
+    buffer: "true",
+  });
+  return `${serverUrl}?${p.toString()}`;
+};
 
 const copiar = async (t) => {
   const ok = await copiarTexto(t);
@@ -57,6 +79,7 @@ const CouriersModal = ({ open, onClose }) => {
   const [nome, setNome] = useState("");
   const [telefone, setTelefone] = useState("");
   const [trocar, setTrocar] = useState(null);
+  const [aberto, setAberto] = useState(null);
 
   const carregar = async () => {
     try {
@@ -125,14 +148,17 @@ const CouriersModal = ({ open, onClose }) => {
       <DialogContent dividers>
         <strong style={{ fontSize: 13 }}>Como configurar o celular do motoboy (uma vez só)</strong>
         <ol className={classes.passos}>
-          <li>Instalar o app gratuito <b>Traccar Client</b> (Play Store ou App Store).</li>
-          <li>Em <b>Server URL</b>, colar o endereço abaixo.</li>
-          <li>Em <b>Device identifier</b>, colar o identificador do motoboy.</li>
-          <li>Frequência de 10 segundos e precisão <b>alta</b>.</li>
-          <li>Permitir localização <b>"Sempre"</b> e tirar o app da economia de bateria.</li>
-          <li>Ligar o serviço no app. O CRM só registra a posição durante uma entrega em andamento.</li>
+          <li>No celular do motoboy, instalar o app gratuito <b>Traccar Client</b> (Play Store ou App Store).</li>
+          <li>
+            No app, tocar no ícone de <b>QR code</b> no alto da tela e apontar para o <b>QR do motoboy</b>, aqui
+            embaixo. Endereço, identificador e frequência entram sozinhos.
+          </li>
+          <li>Permitir a localização <b>"Sempre"</b> e ligar o serviço no app.</li>
         </ol>
-        {linha("Server URL", serverUrl)}
+        <div style={{ fontSize: 12.5, opacity: 0.8, marginBottom: 8 }}>
+          Em até um minuto o motoboy passa a mostrar <b>"app conectado agora"</b>. O app pode ficar ligado o dia
+          todo: o CRM só guarda onde ele está durante uma entrega em andamento.
+        </div>
 
         <Grid container spacing={1} alignItems="center" style={{ margin: "12px 0" }}>
           <Grid item xs={12} sm={5}>
@@ -162,7 +188,24 @@ const CouriersModal = ({ open, onClose }) => {
                 <Switch size="small" color="primary" checked={m.active} onChange={() => alternar(m)} />
               </Tooltip>
             </div>
-            {linha("Device identifier", m.trackerToken)}
+            {aberto === m.id && serverUrl && (
+              <div className={classes.qr}>
+                <div className={classes.qrFundo}>
+                  <QRCode value={linkDoApp(serverUrl, m.trackerToken)} size={176} />
+                </div>
+                <details style={{ fontSize: 12.5, marginTop: 8, alignSelf: "stretch" }}>
+                  <summary style={{ cursor: "pointer" }}>Configurar à mão (sem QR)</summary>
+                  {linha("Server URL", serverUrl)}
+                  {linha("Device identifier", m.trackerToken)}
+                  <div style={{ opacity: 0.75, marginTop: 4 }}>
+                    E também: Location accuracy <b>High</b>, Frequency <b>10</b>, Distance <b>0</b>.
+                  </div>
+                </details>
+              </div>
+            )}
+            <Button size="small" color="primary" onClick={() => setAberto(aberto === m.id ? null : m.id)}>
+              {aberto === m.id ? "Esconder QR" : "Mostrar QR para o app"}
+            </Button>
             <Button size="small" onClick={() => setTrocar(m)}>Trocar identificador</Button>
           </div>
         ))}
