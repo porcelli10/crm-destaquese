@@ -64,6 +64,7 @@ import osApiRoutes from "./osApiRoutes";
 import financialRoutes from "./financialRoutes";
 import purchaseRoutes from "./purchaseRoutes";
 import usedDeviceRoutes from "./usedDeviceRoutes";
+import deliveryRoutes from "./deliveryRoutes";
 import reportRoutes from "./reportRoutes";
 import metaAdsRoutes from "./metaAdsRoutes";
 import googleCalendarRoutes from "./googleCalendarRoutes";
@@ -184,6 +185,7 @@ routes.use(osApiRoutes);
 // Compras e fornecedores (entrada de mercadoria + custo médio)
 routes.use(purchaseRoutes);
 routes.use(usedDeviceRoutes);
+routes.use(deliveryRoutes);
 
 // Financeiro DA LOJA (contas a receber/pagar) — não confundir com Invoices,
 // que é a cobrança da assinatura do CRM.

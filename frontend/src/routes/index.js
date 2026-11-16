@@ -66,6 +66,8 @@ const ServiceOrders = lazy(() => import("../pages/ServiceOrders"));
 const Products = lazy(() => import("../pages/Products"));
 const Purchases = lazy(() => import("../pages/Purchases"));
 const UsedDevices = lazy(() => import("../pages/UsedDevices"));
+const Deliveries = lazy(() => import("../pages/Deliveries"));
+const PublicDelivery = lazy(() => import("../pages/PublicDelivery"));
 const Finance = lazy(() => import("../pages/Finance"));
 const MarginReport = lazy(() => import("../pages/MarginReport"));
 const Dre = lazy(() => import("../pages/Dre"));
@@ -123,6 +125,7 @@ const Routes = () => {
                 `routes/Route.js`.
               */}
               <Route exact path="/os/:token" component={PublicServiceOrder} isPublic />
+              <Route exact path="/entrega/:token" component={PublicDelivery} isPublic />
               {/*
                 A roleta premiada, aberta pelo cliente da loja depois de escanear o
                 QR code do balcão. Mesma regra da O.S. acima — inclusive o
@@ -219,6 +222,7 @@ const Routes = () => {
                   />
                   <Route exact path="/finance" component={Finance} isPrivate />
                   <Route exact path="/aparelhos-usados" component={UsedDevices} isPrivate />
+                  <Route exact path="/entregas" component={Deliveries} isPrivate />
                   <Route exact path="/margin" component={MarginReport} isPrivate />
                   <Route exact path="/dre" component={Dre} isPrivate />
                   <Route exact path="/contacts" component={Contacts} isPrivate />

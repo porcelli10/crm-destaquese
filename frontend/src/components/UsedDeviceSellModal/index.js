@@ -23,7 +23,7 @@ import {
   FORMAS_DE_PAGAMENTO,
   baixarTermo,
 } from "../../helpers/aparelhosUsados";
-import ContatoPicker from "../UsedDeviceModal/ContatoPicker";
+import ContatoPicker from "../ContatoPicker";
 
 const useStyles = makeStyles((theme) => ({
   secao: {

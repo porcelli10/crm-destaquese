@@ -98,6 +98,9 @@ import Purchase from "../models/Purchase";
 import PurchaseItem from "../models/PurchaseItem";
 import UsedDevice from "../models/UsedDevice";
 import UsedDeviceCost from "../models/UsedDeviceCost";
+import Courier from "../models/Courier";
+import Delivery from "../models/Delivery";
+import CourierPosition from "../models/CourierPosition";
 import { FlowDefaultModel } from "../models/FlowDefault";
 import { FlowBuilderModel } from "../models/FlowBuilder";
 import { FlowAudioModel } from "../models/FlowAudio";
@@ -211,6 +214,9 @@ const models = [
   PurchaseItem,
   UsedDevice,
   UsedDeviceCost,
+  Courier,
+  Delivery,
+  CourierPosition,
   FlowDefaultModel,
   FlowBuilderModel,
   FlowAudioModel,

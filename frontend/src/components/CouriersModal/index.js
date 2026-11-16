@@ -1,0 +1,185 @@
+import React, { useEffect, useState } from "react";
+
+import Dialog from "@material-ui/core/Dialog";
+import DialogTitle from "@material-ui/core/DialogTitle";
+import DialogContent from "@material-ui/core/DialogContent";
+import DialogActions from "@material-ui/core/DialogActions";
+import Button from "@material-ui/core/Button";
+import TextField from "@material-ui/core/TextField";
+import Grid from "@material-ui/core/Grid";
+import IconButton from "@material-ui/core/IconButton";
+import Tooltip from "@material-ui/core/Tooltip";
+import Switch from "@material-ui/core/Switch";
+import { makeStyles } from "@material-ui/core/styles";
+import FileCopyOutlinedIcon from "@material-ui/icons/FileCopyOutlined";
+import { toast } from "react-toastify";
+
+import api from "../../services/api";
+import toastError from "../../errors/toastError";
+import copiarTexto from "../../helpers/copiarTexto";
+import { haQuanto } from "../../helpers/mapa";
+import ConfirmationModal from "../ConfirmationModal";
+
+const useStyles = makeStyles((theme) => ({
+  motoboy: {
+    border: `1px solid ${theme.palette.borda}`,
+    borderRadius: 10,
+    padding: theme.spacing(1.25, 1.5),
+    marginBottom: theme.spacing(1),
+  },
+  topo: { display: "flex", alignItems: "center", gap: 8 },
+  nome: { fontWeight: 700, flex: 1 },
+  campo: {
+    display: "flex",
+    alignItems: "center",
+    gap: 4,
+    fontSize: 12.5,
+    fontFamily: "monospace",
+    wordBreak: "break-all",
+  },
+  rotulo: { fontFamily: "inherit", fontSize: 12, opacity: 0.7, minWidth: 130 },
+  passos: { fontSize: 13, lineHeight: 1.6, paddingLeft: 18, margin: theme.spacing(0.5, 0, 1.5) },
+}));
+
+const copiar = async (t) => {
+  const ok = await copiarTexto(t);
+  ok ? toast.success("Copiado.") : toast.error("Não consegui copiar; selecione e copie à mão.");
+};
+
+/**
+ * Motoboys da loja e como configurar o app de rastreio no celular de cada
+ * um. Admin: o identificador do app é a "senha" da posição dele.
+ */
+const CouriersModal = ({ open, onClose }) => {
+  const classes = useStyles();
+  const [lista, setLista] = useState([]);
+  const [serverUrl, setServerUrl] = useState(null);
+  const [nome, setNome] = useState("");
+  const [telefone, setTelefone] = useState("");
+  const [trocar, setTrocar] = useState(null);
+
+  const carregar = async () => {
+    try {
+      const [{ data: motoboys }, { data: setup }] = await Promise.all([
+        api.get("/deliveries/couriers"),
+        api.get("/deliveries/setup"),
+      ]);
+      setLista(motoboys);
+      setServerUrl(setup.serverUrl);
+    } catch (err) {
+      toastError(err);
+    }
+  };
+
+  useEffect(() => {
+    if (open) carregar();
+  }, [open]);
+
+  const adicionar = async () => {
+    try {
+      await api.post("/deliveries/couriers", { name: nome, phone: telefone });
+      setNome("");
+      setTelefone("");
+      carregar();
+    } catch (err) {
+      toastError(err);
+    }
+  };
+
+  const alternar = async (m) => {
+    try {
+      await api.put(`/deliveries/couriers/${m.id}`, { name: m.name, phone: m.phone, active: !m.active });
+      carregar();
+    } catch (err) {
+      toastError(err);
+    }
+  };
+
+  const trocarToken = async (m) => {
+    try {
+      await api.post(`/deliveries/couriers/${m.id}/token`);
+      toast.success("Identificador trocado. Atualize no app do celular dele.");
+      carregar();
+    } catch (err) {
+      toastError(err);
+    }
+  };
+
+  const linha = (rotulo, valor) => (
+    <div className={classes.campo}>
+      <span className={classes.rotulo}>{rotulo}</span>
+      <span style={{ flex: 1 }}>{valor || "—"}</span>
+      {valor && (
+        <Tooltip title="Copiar">
+          <IconButton size="small" aria-label={`Copiar ${rotulo}`} onClick={() => copiar(valor)}>
+            <FileCopyOutlinedIcon fontSize="small" />
+          </IconButton>
+        </Tooltip>
+      )}
+    </div>
+  );
+
+  return (
+    <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth scroll="paper">
+      <DialogTitle>Motoboys</DialogTitle>
+      <DialogContent dividers>
+        <strong style={{ fontSize: 13 }}>Como configurar o celular do motoboy (uma vez só)</strong>
+        <ol className={classes.passos}>
+          <li>Instalar o app gratuito <b>Traccar Client</b> (Play Store ou App Store).</li>
+          <li>Em <b>Server URL</b>, colar o endereço abaixo.</li>
+          <li>Em <b>Device identifier</b>, colar o identificador do motoboy.</li>
+          <li>Frequência de 10 segundos e precisão <b>alta</b>.</li>
+          <li>Permitir localização <b>"Sempre"</b> e tirar o app da economia de bateria.</li>
+          <li>Ligar o serviço no app. O CRM só registra a posição durante uma entrega em andamento.</li>
+        </ol>
+        {linha("Server URL", serverUrl)}
+
+        <Grid container spacing={1} alignItems="center" style={{ margin: "12px 0" }}>
+          <Grid item xs={12} sm={5}>
+            <TextField label="Nome" value={nome} onChange={(e) => setNome(e.target.value)} variant="outlined" margin="dense" fullWidth size="small" />
+          </Grid>
+          <Grid item xs={12} sm={4}>
+            <TextField label="Telefone" value={telefone} onChange={(e) => setTelefone(e.target.value)} variant="outlined" margin="dense" fullWidth size="small" />
+          </Grid>
+          <Grid item xs={12} sm={3}>
+            <Button fullWidth variant="contained" color="primary" onClick={adicionar} disabled={!nome.trim()}>
+              Adicionar
+            </Button>
+          </Grid>
+        </Grid>
+
+        {lista.map((m) => (
+          <div key={m.id} className={classes.motoboy} style={{ opacity: m.active ? 1 : 0.55 }}>
+            <div className={classes.topo}>
+              <span className={classes.nome}>{m.name}</span>
+              <span style={{ fontSize: 12, opacity: 0.75 }}>
+                {m.lastAt ? `última posição ${haQuanto(m.lastAt)}` : "nunca enviou posição"}
+                {m.lastBattery !== null && m.lastBattery !== undefined ? ` · bateria ${m.lastBattery}%` : ""}
+              </span>
+              <Tooltip title={m.active ? "Desativar" : "Reativar"}>
+                <Switch size="small" color="primary" checked={m.active} onChange={() => alternar(m)} />
+              </Tooltip>
+            </div>
+            {linha("Device identifier", m.trackerToken)}
+            <Button size="small" onClick={() => setTrocar(m)}>Trocar identificador</Button>
+          </div>
+        ))}
+        {!lista.length && <div style={{ opacity: 0.7, fontSize: 13 }}>Nenhum motoboy cadastrado.</div>}
+      </DialogContent>
+      <DialogActions>
+        <Button onClick={onClose}>Fechar</Button>
+      </DialogActions>
+
+      <ConfirmationModal
+        title="Trocar o identificador?"
+        open={Boolean(trocar)}
+        onClose={() => setTrocar(null)}
+        onConfirm={() => trocarToken(trocar)}
+      >
+        O identificador atual para de valer na hora. Use quando o celular for perdido ou trocado, e cole o novo no app.
+      </ConfirmationModal>
+    </Dialog>
+  );
+};
+
+export default CouriersModal;

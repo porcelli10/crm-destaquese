@@ -24,7 +24,7 @@ import {
   FORMAS_DE_PAGAMENTO,
   imeiValido,
 } from "../../helpers/aparelhosUsados";
-import ContatoPicker from "./ContatoPicker";
+import ContatoPicker from "../ContatoPicker";
 
 const useStyles = makeStyles((theme) => ({
   secao: {

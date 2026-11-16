@@ -16,6 +16,7 @@ import { AuthContext } from "../../context/Auth/AuthContext";
 
 import ScheduleModal from "../ScheduleModal";
 import ServiceOrderModal from "../ServiceOrderModal";
+import DeliveryModal from "../DeliveryModal";
 import ExportarConversaModal from "../ExportarConversaModal";
 import ChargeModal from "../ChargeModal";
 import TaskModal from "../TaskModal";
@@ -33,6 +34,7 @@ const TicketOptionsMenu = ({ ticket, menuOpen, handleClose, anchorEl }) => {
 	const [scheduleModalOpen, setScheduleModalOpen] = useState(false);
 	const [contactId, setContactId] = useState(null);
 	const [serviceOrderModalOpen, setServiceOrderModalOpen] = useState(false);
+	const [entregaOpen, setEntregaOpen] = useState(false);
 	const [cobrarOpen, setCobrarOpen] = useState(false);
 	const [tarefaOpen, setTarefaOpen] = useState(false);
 	const [avisandoLigacao, setAvisandoLigacao] = useState(false);
@@ -212,6 +214,19 @@ const TicketOptionsMenu = ({ ticket, menuOpen, handleClose, anchorEl }) => {
 					Gerar ordem de serviço
 				</MenuItem>
 				{/*
+				  * Entrega ou busca com motoboy amarrada a esta conversa: é por
+				  * ela que o cliente recebe o link de acompanhamento, e dela sai
+				  * a localização que o cliente mandou, para virar o destino.
+				  */}
+				<MenuItem
+					onClick={() => {
+						setEntregaOpen(true);
+						handleClose();
+					}}
+				>
+					Entrega ou busca com motoboy
+				</MenuItem>
+				{/*
 				  * A tarefa nasce amarrada a este atendimento: aparece no card do
 				  * Kanban e ao lado da conversa, e o responsável recebe o aviso na
 				  * hora marcada. Vale em qualquer situação — "ligar de novo em
@@ -336,6 +351,12 @@ const TicketOptionsMenu = ({ ticket, menuOpen, handleClose, anchorEl }) => {
 				open={tarefaOpen}
 				onClose={() => setTarefaOpen(false)}
 				ticket={ticket}
+			/>
+			<DeliveryModal
+				open={entregaOpen}
+				ticket={ticket}
+				onClose={() => setEntregaOpen(false)}
+				onSalvo={(e) => toast.success(`Entrega nº ${e.numero} criada. Acompanhe e despache em Loja › Entregas.`)}
 			/>
 			<ServiceOrderModal
 				open={serviceOrderModalOpen}

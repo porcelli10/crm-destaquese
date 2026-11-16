@@ -13552,6 +13552,43 @@ termos em `TermosDoAparelhoPdf.ts` (PDFKit, logo e cor da O.S.).
 15 testes em `helpers/__tests__/aparelhoUsado.spec.ts` e
 `UsedDeviceServices/__tests__/UsedDevice.spec.ts`.
 
+## Entregas e buscas com motoboy, ao vivo (2026-11-16)
+
+Tela `/entregas` (menu Loja), item "Entrega ou busca com motoboy" no ⋮ da
+conversa, e a página pública do cliente `/entrega/<token>`. Tabelas `Couriers`,
+`Deliveries`, `CourierPositions` (migration `20261116150000`). Regras puras em
+`helpers/entregaMotoboy.ts`; serviços em `services/DeliveryServices/`.
+
+- **A posição vem do app Traccar Client** (gratuito, Android e iPhone, roda em
+  segundo plano). Conferido no código do SDK (`HttpUploader.kt`): POST de
+  FORMULÁRIO no endereço configurado, sem mexer no caminho; campos `id`, `lat`,
+  `lon`, `timestamp` (segundos), `speed` (NÓS), `bearing`, `accuracy`, `batt`;
+  qualquer 2xx é sucesso, e ele guarda e reenvia o que não subiu. No app:
+  Server URL = `<BACKEND_URL>/public/rastreio`, Device identifier = o
+  `trackerToken` do motoboy (128 bits, único no sistema). `lerPosicao` aceita
+  também query (versões antigas) e JSON.
+- **Só grava durante entrega em andamento** (`a_caminho`/`chegando`); fora disso
+  a posição é descartada com 200 (erro faria o app reenviar para sempre), e
+  ponto anterior à saída também. Posições com mais de 30 dias são podadas (a
+  cada hora, no próprio recebimento).
+- **Destino sem geocodificação**: a localização que o cliente mandou na conversa,
+  link do Maps colado (`extrairCoordenadas`) ou clique no mapa — o endereço não
+  vai a serviço de terceiro. Com destino, a 300 m vira "chegando" sozinho e o
+  cliente é avisado uma vez (`UPDATE ... WHERE status='a_caminho'`).
+- **Mensagens** (saiu com o link, chegando, concluída) por texto livre na
+  conversa, com `AUTOR_SISTEMA`; fora da janela de 24h não tenta — a tela diz o
+  motivo e copia o link.
+- **Página pública** montada por inclusão: primeiro nome do motoboy, posição,
+  trajeto, distância. A posição só sai com a entrega em andamento.
+- **Mapa**: Leaflet 1.9.4 carregado do cdnjs com SRI (`helpers/mapa.js`), NÃO é
+  dependência do package.json (o `yarn.lock` da VPS não pode ser mexido); tiles
+  do OpenStreetMap com atribuição. Rótulo e dica do marcador são escapados.
+- Cadastrar motoboy e ver o identificador: admin. Criar, despachar e encerrar:
+  qualquer usuário.
+
+12 testes em `helpers/__tests__/entregaMotoboy.spec.ts` e
+`DeliveryServices/__tests__/ReceberPosicaoService.spec.ts`.
+
 ## Ordem de Serviço (O.S.)
 
 Módulo criado em 2026-07-27 (commit `92a5653`). Gera uma O.S. a partir de um
