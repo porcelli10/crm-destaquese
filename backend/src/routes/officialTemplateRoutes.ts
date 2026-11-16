@@ -22,6 +22,12 @@ officialTemplateRoutes.get(
   OfficialTemplateController.listExternal
 );
 
+officialTemplateRoutes.post(
+  "/api/message-template/sync",
+  tokenAuth,
+  OfficialTemplateController.syncExternal
+);
+
 officialTemplateRoutes.get(
   "/official-connections",
   isAuth,

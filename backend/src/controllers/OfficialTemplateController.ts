@@ -742,6 +742,43 @@ export const listExternal = async (
 };
 
 /**
+ * Sincroniza os templates com a Meta e devolve os aprovados (mesmo formato do
+ * GET acima). Para o painel do agente: o botão "Sincronizar com a Meta" da
+ * Agenda/Follow-up. iasolution → o Hub busca da Meta; official → já é ao vivo.
+ * POST /api/message-template/sync
+ */
+export const syncExternal = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  const { whatsappId } = req.params as unknown as { whatsappId: string };
+
+  const whatsapp = await Whatsapp.findByPk(whatsappId);
+  if (!whatsapp) {
+    throw new AppError("ERR_NO_WAPP_FOUND", 404);
+  }
+
+  if (!TEMPLATE_CHANNELS.includes(whatsapp.channel)) {
+    throw new AppError("Conexão não suporta templates", 400);
+  }
+
+  try {
+    const templates =
+      whatsapp.channel === "iasolution"
+        ? await syncIaSolutionTemplates(whatsapp)
+        : await listOfficialTemplates(whatsapp);
+    const approved = templates.filter((t: any) => t.status === "APPROVED");
+    return res.json({ templates: approved, count: approved.length });
+  } catch (err: any) {
+    throw new AppError(
+      err?.response?.data?.error?.message ||
+        err?.response?.data?.message ||
+        "Não foi possível sincronizar os templates"
+    );
+  }
+};
+
+/**
  * Envia um template escolhendo a conexão (remetente) e o número de destino,
  * criando o contato/ticket se necessário. Usado para iniciar conversas.
  * POST /official-templates/send-to
