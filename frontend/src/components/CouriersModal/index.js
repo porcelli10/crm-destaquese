@@ -52,9 +52,10 @@ const useStyles = makeStyles((theme) => ({
  * Frequência de 10 s; a de fábrica é 300 (um ponto a cada 5 minutos).
  *
  * Parado por 60 s o app PAUSA o GPS (stop_detection, ligado de fábrica) e só
- * volta ao se mexer ou andar 100 m. Não desligamos a pausa (GPS o dia inteiro
- * acaba com a bateria): `heartbeat=60` manda um ponto por minuto enquanto
- * parado. No Android o sistema pode espaçar isso no modo soneca.
+ * volta ao se mexer ou andar 100 m. Decisão do Fabio (16/11): mandar SEMPRE,
+ * `stop_detection=false` — ponto a cada 10 s mesmo parado, com o custo de
+ * bateria; o motoboy liga o serviço no expediente e desliga ao terminar.
+ * Com a pausa desligada o app não usa o heartbeat (só vale com a pausa).
  */
 const linkDoApp = (serverUrl, token) => {
   const p = new URLSearchParams({
@@ -64,7 +65,7 @@ const linkDoApp = (serverUrl, token) => {
     distance: "0",
     angle: "0",
     buffer: "true",
-    heartbeat: "60",
+    stop_detection: "false",
     wakelock: "true",
   });
   return `${serverUrl}?${p.toString()}`;
@@ -170,8 +171,12 @@ const CouriersModal = ({ open, onClose }) => {
             No app, tocar no ícone de <b>QR code</b> no alto da tela e apontar para o <b>QR do motoboy</b>, aqui
             embaixo. Endereço, identificador e frequência entram sozinhos.
           </li>
-          <li>Permitir a localização <b>"Sempre"</b> e ligar o serviço no app.</li>
+          <li>Permitir a localização <b>"Sempre"</b> e ligar o serviço no app (<b>Service status</b>).</li>
         </ol>
+        <div style={{ fontSize: 12.5, opacity: 0.8, marginBottom: 8 }}>
+          Com o serviço ligado o app manda a posição a cada 10 segundos, mesmo parado, e isso gasta bateria:
+          o motoboy liga ao começar o expediente e desliga ao terminar.
+        </div>
         <div style={{ fontSize: 12.5, opacity: 0.8, marginBottom: 8 }}>
           Em até um minuto o motoboy passa a mostrar <b>"app conectado agora"</b>. O app pode ficar ligado o dia
           todo: o CRM só guarda onde ele está durante uma entrega em andamento.
