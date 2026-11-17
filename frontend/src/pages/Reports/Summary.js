@@ -239,6 +239,64 @@ const repartirOrigem = (data, total) => {
  * origemNoTempo.ts), e o ritmo é da EMPRESA inteira, não do período da tela:
  * quem está olhando setembro também precisa saber que a Meta parou ontem.
  */
+const diaMes = (iso) => {
+  const [, m, d] = String(iso || "").slice(0, 10).split("-");
+  return d && m ? `${d}/${m}` : "";
+};
+
+const virgula = (v) => String(v).replace(".", ",");
+
+/**
+ * Os detalhes da queda (17/11/2026), uma frase por linha — o que a pessoa ia
+ * investigar e o banco já sabia: quando caiu, quanto deixou de entrar, se parou
+ * tudo junto (conta: saldo, pagamento, pausa) ou um anúncio só (criativo), se
+ * já aconteceu antes, e o mês contra o mês passado. Cada linha some sozinha
+ * quando o servidor não tem como afirmar.
+ */
+export const detalhesDaQueda = (r) => {
+  const linhas = [];
+  const anuncios = r.platform === "meta" ? "anúncios" : "campanhas";
+
+  if (r.stoppedOn) {
+    const ha = r.daysStopped === 0 ? "hoje" : `há ${r.daysStopped} dia${r.daysStopped === 1 ? "" : "s"}`;
+    linhas.push(
+      `Caiu a partir de ${diaMes(r.stoppedOn)} (${ha}).` +
+        (r.missedLast7d > 0
+          ? ` Pelo ritmo de antes, cerca de ${r.missedLast7d} leads a menos nos últimos 7 dias.`
+          : "")
+    );
+  } else if (r.missedLast7d > 0) {
+    linhas.push(`Pelo ritmo de antes, cerca de ${r.missedLast7d} leads a menos nos últimos 7 dias.`);
+  }
+
+  const c = r.campaigns;
+  if (c && c.dropped === c.active) {
+    linhas.push(
+      `Os ${c.active} ${anuncios} que traziam lead caíram juntos: costuma ser a conta (saldo, pagamento, verba ou pausa), e não um anúncio ruim.`
+    );
+  } else if (c && c.top) {
+    linhas.push(
+      `${c.dropped} de ${c.active} ${anuncios} ${c.dropped === 1 ? "caiu" : "caíram"}; ` +
+        `o maior foi "${c.top.label}" (de ${virgula(c.top.weeklyAverageBefore)} por semana para ${c.top.last7d}). ` +
+        `Os outros seguem trazendo lead.`
+    );
+  }
+
+  if (r.previousDrops > 0) {
+    linhas.push(
+      `É a ${r.previousDrops + 1}ª queda nos últimos 3 meses; a anterior começou em ${diaMes(r.previousStoppedOn)}.`
+    );
+  }
+
+  const m = r.month;
+  if (m && (m.current || m.previousFull)) {
+    linhas.push(
+      `No mês: ${m.current} até hoje, contra ${m.previousSamePeriod} no mesmo período do mês passado (${m.previousFull} no mês inteiro).`
+    );
+  }
+  return linhas;
+};
+
 const AvisoDeQueda = ({ ritmo }) => {
   const theme = useTheme();
   const caidas = (ritmo || []).filter((r) => r.dropped);
@@ -258,13 +316,24 @@ const AvisoDeQueda = ({ ritmo }) => {
           backgroundColor: theme.palette.superficie,
         }}
       >
-        {caidas.map((r) => (
-          <Typography key={r.platform} variant="body2" style={{ color: theme.palette.tinta }}>
-            <strong>{rotuloDaPlataforma(r.platform)}: os leads caíram.</strong>{" "}
-            {r.last7d} nos últimos 7 dias, contra uma média de{" "}
-            {String(r.weeklyAverageBefore).replace(".", ",")} por semana nas 4 semanas anteriores.
-            {" "}Confira se as campanhas estão rodando e com saldo.
-          </Typography>
+        {caidas.map((r, i) => (
+          <div key={r.platform} style={{ marginTop: i ? 10 : 0 }}>
+            <Typography variant="body2" style={{ color: theme.palette.tinta }}>
+              <strong>{rotuloDaPlataforma(r.platform)}: os leads caíram.</strong>{" "}
+              {r.last7d} nos últimos 7 dias, contra uma média de{" "}
+              {virgula(r.weeklyAverageBefore)} por semana nas 4 semanas anteriores.
+              {" "}Confira se as campanhas estão rodando e com saldo.
+            </Typography>
+            {detalhesDaQueda(r).map((linha) => (
+              <Typography
+                key={linha}
+                variant="body2"
+                style={{ color: theme.palette.tinta, opacity: 0.85, marginTop: 2 }}
+              >
+                • {linha}
+              </Typography>
+            ))}
+          </div>
         ))}
       </Paper>
     </Grid>
