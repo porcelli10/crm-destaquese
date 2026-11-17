@@ -91,7 +91,7 @@ describe("CriarOsPelaAutomacaoService", () => {
     expect(where.ticketId).toBe(42);
     expect(where.companyId).toBe(21);
     expect(where.status[Op.notIn]).toEqual(STATUS_QUE_ENCERRAM);
-    expect(STATUS_QUE_ENCERRAM).toEqual(["concluido", "reprovado"]);
+    expect(STATUS_QUE_ENCERRAM).toEqual(["concluido", "reprovado", "sem_reparo"]);
   });
 
   it("O.S. já encerrada não trava: o cliente voltou com outro conserto", async () => {

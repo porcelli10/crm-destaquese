@@ -7,6 +7,7 @@ export const SERVICE_ORDER_STATUSES = [
   "orcamento",
   "aprovado",
   "reprovado",
+  "sem_reparo",
   "concluido",
   "garantia",
 ];
@@ -17,6 +18,7 @@ const STATUS_LABELS = {
   orcamento: "Orçamento enviado",
   aprovado: "Aprovado",
   reprovado: "Reprovado",
+  sem_reparo: "Sem reparo",
   concluido: "Concluído",
   garantia: "Em garantia",
 };
@@ -27,6 +29,7 @@ const STATUS_COLORS = {
   orcamento: "#3B82F6",
   aprovado: "#10B981",
   reprovado: "#EF4444",
+  sem_reparo: "#F97316",
   concluido: "#682EE3",
   garantia: "#0EA5E9",
 };

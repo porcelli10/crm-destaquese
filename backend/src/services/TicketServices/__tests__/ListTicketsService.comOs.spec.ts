@@ -95,7 +95,7 @@ describe("filtro Com O.S.", () => {
     expect(sql).toContain('"Ticket"."contactId" IN (SELECT "contactId" FROM "ServiceOrders"');
     expect(sql).toContain(`"companyId" = ${EMPRESA}`);
     expect(sql).toContain('"contactId" IS NOT NULL');
-    expect(sql).toContain(`"status" NOT IN ('concluido', 'reprovado')`);
+    expect(sql).toContain(`"status" NOT IN ('concluido', 'reprovado', 'sem_reparo')`);
   });
 
   it("só o \"true\" dito com todas as letras liga o filtro", async () => {

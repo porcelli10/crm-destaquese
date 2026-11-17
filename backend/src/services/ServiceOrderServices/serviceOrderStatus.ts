@@ -1,5 +1,6 @@
 // Fluxo de status da O.S.:
 // aberto → avaliacao → orcamento → aprovado | reprovado → concluido → garantia
+//                                    └→ sem_reparo (avaliado e não tem conserto)
 //
 // Os status são livres para pular etapas (a oficina nem sempre segue a ordem),
 // mas só valem os desta lista.
@@ -10,6 +11,7 @@ export const SERVICE_ORDER_STATUSES = [
   "orcamento",
   "aprovado",
   "reprovado",
+  "sem_reparo",
   "concluido",
   "garantia"
 ] as const;
@@ -22,6 +24,7 @@ export const STATUS_LABELS: Record<string, string> = {
   orcamento: "Orçamento enviado",
   aprovado: "Aprovado",
   reprovado: "Reprovado",
+  sem_reparo: "Sem reparo",
   concluido: "Concluído",
   garantia: "Em garantia"
 };
@@ -36,7 +39,15 @@ export const STATUS_LABELS: Record<string, string> = {
  * pelo painel ao lado da conversa. Duas listas divergiriam justamente no
  * silêncio — o card mostrando uma O.S. que a automação considera fechada.
  */
-export const STATUS_QUE_ENCERRAM: string[] = ["concluido", "reprovado"];
+/*
+ * `sem_reparo` (2026-11-17) é a terceira saída: o aparelho foi avaliado e não
+ * tem conserto. Antes só cabia em `reprovado`, que é o CLIENTE recusar o
+ * orçamento — o agente dizia "Reprovado" a quem perguntava por um aparelho que
+ * a loja não consegue consertar. Veio da migração do InforOS da Rapha Tech
+ * (77 O.S. "Sem reparo"), mas toda assistência tem o caso. Como `reprovado`,
+ * encerra; a entrega ao cliente é a data de saída (`closedAt`), não um status.
+ */
+export const STATUS_QUE_ENCERRAM: string[] = ["concluido", "reprovado", "sem_reparo"];
 
 export const osEstaEmAndamento = (status: string): boolean =>
   !STATUS_QUE_ENCERRAM.includes(status);

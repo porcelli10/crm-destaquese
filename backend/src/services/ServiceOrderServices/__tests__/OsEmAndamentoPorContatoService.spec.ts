@@ -65,7 +65,7 @@ describe("OsEmAndamentoPorContatoService", () => {
     const where = mock(ServiceOrder.findAll).mock.calls[0][0].where;
     expect(where.companyId).toBe(EMPRESA);
     expect(where.status).toEqual({ [Op.notIn]: STATUS_QUE_ENCERRAM });
-    expect(STATUS_QUE_ENCERRAM).toEqual(["concluido", "reprovado"]);
+    expect(STATUS_QUE_ENCERRAM).toEqual(["concluido", "reprovado", "sem_reparo"]);
     expect(osEstaEmAndamento("garantia")).toBe(true);
     expect(osEstaEmAndamento("concluido")).toBe(false);
   });

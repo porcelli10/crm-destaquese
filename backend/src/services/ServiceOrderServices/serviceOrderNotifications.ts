@@ -54,6 +54,11 @@ export const DEFAULT_NOTIFICATIONS: ServiceOrderNotificationConfig = {
     message:
       "Olá! Registramos a reprovação do orçamento da ordem de serviço nº {{numero}}. Seu equipamento está disponível para retirada."
   },
+  sem_reparo: {
+    enabled: false,
+    message:
+      "Olá! Avaliamos o equipamento da ordem de serviço nº {{numero}} e infelizmente não foi possível fazer o reparo. Ele está disponível para retirada."
+  },
   concluido: {
     enabled: true,
     message:
@@ -66,7 +71,7 @@ export const DEFAULT_NOTIFICATIONS: ServiceOrderNotificationConfig = {
   }
 };
 
-// Sempre devolve os 7 status: o que veio do banco por cima do padrão. Assim um
+// Sempre devolve TODOS os status (`SERVICE_ORDER_STATUSES`): o que veio do banco por cima do padrão. Assim um
 // JSON antigo (gravado antes de um status novo existir) não deixa buracos, e
 // lixo no valor não derruba o envio.
 export const parseNotificationConfig = (
