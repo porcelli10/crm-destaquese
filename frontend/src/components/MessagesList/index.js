@@ -9,7 +9,8 @@ import React, {
   useMemo,
 } from "react";
 
-import { isSameDay, parseISO, format } from "date-fns";
+import { parseISO, format } from "date-fns";
+import { rotuloDoDia, abreDiaNovo, dataEHoraCompletas } from "../../helpers/diaDaConversa";
 import clsx from "clsx";
 
 import { green } from "@material-ui/core/colors";
@@ -342,23 +343,29 @@ const useStyles = makeStyles((theme) => ({
     color: theme.mode === "light" ? "#8A8A93" : theme.palette.tintaSuave,
   },
 
+  // Gruda no topo enquanto se rola, como o WhatsApp: o separador do dia
+  // seguinte empurra o anterior. Fundo opaco, senão o texto das mensagens
+  // passaria por baixo dele.
   dailyTimestamp: {
-    alignItems: "center",
+    position: "sticky",
+    top: 6,
+    zIndex: 2,
     textAlign: "center",
     alignSelf: "center",
-    width: "110px",
     backgroundColor: theme.mode === "light" ? "#FFFFFF" : theme.palette.superficie,
     border: theme.mode === "light" ? "1px solid #ECE9E2" : `1px solid ${theme.palette.borda}`,
-    margin: "10px",
+    margin: "10px auto",
     borderRadius: "16px",
-    boxShadow: "none",
+    boxShadow: "0 1px 2px rgba(0,0,0,0.06)",
+    width: "fit-content",
   },
 
   dailyTimestampText: {
     color: theme.mode === "light" ? "#6B6B6B" : theme.palette.tintaSuave,
-    padding: 8,
-    alignSelf: "center",
-    marginLeft: "0px",
+    padding: "4px 12px",
+    fontSize: 12,
+    fontWeight: 500,
+    whiteSpace: "nowrap",
   },
 
   ackIcons: {
@@ -1131,45 +1138,45 @@ const MessagesList = ({
     }
   };
 
+  /*
+   * Separador de dias, como no WhatsApp ("Hoje", "Ontem", "Segunda-feira",
+   * "12 de novembro"). A regra mora em helpers/diaDaConversa.
+   *
+   * Até 2026-11-17 a última mensagem da lista nunca ganhava separador: o
+   * teste de troca de dia era `index < length - 1`, e a primeira mensagem do
+   * dia, quando era a mais recente, aparecia sem data nenhuma acima dela.
+   * Separador e âncora de rolagem agora saem juntos.
+   */
   const renderDailyTimestamps = (message, index) => {
-    if (index === 0) {
-      return (
-        <span
-          className={classes.dailyTimestamp}
-          key={`timestamp-${message.id}`}
-        >
-          <div className={classes.dailyTimestampText}>
-            {format(parseISO(messagesList[index].createdAt), "dd/MM/yyyy")}
-          </div>
-        </span>
-      );
-    }
-    if (index < messagesList.length - 1) {
-      let messageDay = parseISO(messagesList[index].createdAt);
-      let previousMessageDay = parseISO(messagesList[index - 1].createdAt);
+    const separador = abreDiaNovo(messagesList, index) ? (
+      <div
+        className={classes.dailyTimestamp}
+        key={`timestamp-${message.id}`}
+        role="separator"
+        aria-label={rotuloDoDia(message.createdAt)}
+      >
+        <div className={classes.dailyTimestampText}>
+          {rotuloDoDia(message.createdAt)}
+        </div>
+      </div>
+    ) : null;
 
-      if (!isSameDay(messageDay, previousMessageDay)) {
-        return (
-          <span
-            className={classes.dailyTimestamp}
-            key={`timestamp-${message.id}`}
-          >
-            <div className={classes.dailyTimestampText}>
-              {format(parseISO(messagesList[index].createdAt), "dd/MM/yyyy")}
-            </div>
-          </span>
-        );
-      }
-    }
-    if (index === messagesList.length - 1) {
-      return (
+    const ancora =
+      index === messagesList.length - 1 ? (
         <div
           key={`ref-${message.createdAt}`}
           ref={lastMessageRef}
           style={{ float: "left", clear: "both" }}
         />
-      );
-    }
+      ) : null;
+
+    if (!separador && !ancora) return null;
+    return (
+      <>
+        {separador}
+        {ancora}
+      </>
+    );
   };
 
   const renderNumberTicket = (message, index) => {
@@ -1562,7 +1569,9 @@ const MessagesList = ({
                   {renderCorpoDaMensagem(message)}
                   <span className={classes.timestamp}>
 				    {message.isEdited && <span>Editada </span>}
-                    {format(parseISO(message.createdAt), "HH:mm")}
+                    <span title={dataEHoraCompletas(message.createdAt)}>
+                      {format(parseISO(message.createdAt), "HH:mm")}
+                    </span>
                   </span>
                 </div>
                 {/* O selo pendura na quina de baixo do balão, como no
@@ -1622,7 +1631,9 @@ const MessagesList = ({
                     {/* Antes da hora: o selo qualifica a mensagem, e depois do
                         ack ele competiria com os tiques de entrega. */}
                     <MessageAuthorBadge message={message} />
-                    {format(parseISO(message.createdAt), "HH:mm")}
+                    <span title={dataEHoraCompletas(message.createdAt)}>
+                      {format(parseISO(message.createdAt), "HH:mm")}
+                    </span>
                     {renderMessageAck(message)}
                   </span>
                   {renderFalhaDeEnvio(message)}
