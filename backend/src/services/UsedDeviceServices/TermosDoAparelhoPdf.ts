@@ -289,7 +289,53 @@ const ferramentas = (doc: any, loja: Loja, titulo: string, rodape: string) => {
     }
   };
 
-  return { cabecalho, secao, linha, caixas, paragrafo, topicos, localEData, assinaturas, rodapes, left, largura };
+  /**
+   * Anexo com as fotos do aparelho, numa grade de 3 colunas. Vai DEPOIS das
+   * assinaturas: o termo continua cabendo numa página e as fotos, numa
+   * segunda. `doc.image` não anda o cursor (ver o PDF da conversa no
+   * CLAUDE.md), então a altura de cada linha é somada à mão.
+   */
+  const anexoDeFotos = (titulo: string, caminhos: string[]) => {
+    if (!caminhos.length) return;
+    doc.addPage();
+    secao(titulo);
+    const colunas = 3;
+    const vao = 10;
+    const larguraDaCelula = (largura - vao * (colunas - 1)) / colunas;
+    const alturaDaCelula = larguraDaCelula * 1.25;
+    let y = doc.y;
+    caminhos.forEach((caminho, i) => {
+      const coluna = i % colunas;
+      if (coluna === 0 && i > 0) y += alturaDaCelula + vao;
+      if (y + alturaDaCelula > doc.page.height - doc.page.margins.bottom - 20) {
+        doc.addPage();
+        y = doc.page.margins.top;
+      }
+      const x = left + coluna * (larguraDaCelula + vao);
+      doc.rect(x, y, larguraDaCelula, alturaDaCelula).lineWidth(0.5).strokeColor("#D7DCE3").stroke();
+      try {
+        doc.image(caminho, x + 3, y + 3, {
+          fit: [larguraDaCelula - 6, alturaDaCelula - 6],
+          align: "center",
+          valign: "center"
+        });
+      } catch (err) {
+        logger.warn(`[aparelho-usado] foto não desenhada no termo: ${err}`);
+        doc
+          .font("Helvetica")
+          .fontSize(8)
+          .fillColor(GRAY)
+          .text("Foto indisponível", x, y + alturaDaCelula / 2 - 4, {
+            width: larguraDaCelula,
+            align: "center"
+          });
+      }
+    });
+    doc.x = left;
+    doc.y = y + alturaDaCelula + vao;
+  };
+
+  return { cabecalho, secao, linha, caixas, paragrafo, topicos, localEData, assinaturas, anexoDeFotos, rodapes, left, largura };
 };
 
 const marcar = (chaves: string[], lista: { chave: string; rotulo: string }[]) =>
@@ -301,7 +347,11 @@ const bateria = (a: any) =>
   a.batteryHealth === null || a.batteryHealth === undefined ? "—" : `${a.batteryHealth}%`;
 
 /** Termo de responsabilidade — aquisição de aparelho usado. */
-export const termoDeCompra = (aparelho: any, loja: Loja): Promise<Buffer> =>
+export const termoDeCompra = (
+  aparelho: any,
+  loja: Loja,
+  fotos: string[] = []
+): Promise<Buffer> =>
   new Promise((resolve, reject) => {
     const doc = new PDFDocument({ size: "A4", margin: 44, bufferPages: true });
     const partes: Buffer[] = [];
@@ -400,6 +450,7 @@ export const termoDeCompra = (aparelho: any, loja: Loja): Promise<Buffer> =>
         { titulo: "VENDEDOR", sub: `CPF: ${aparelho.sellerDocument || "_____________________"}` },
         { titulo: `${nome.toUpperCase()} / RESPONSÁVEL`, sub: "Documento Interno" }
       );
+      t.anexoDeFotos("ANEXO – FOTOS DO APARELHO NO ATO DA AQUISIÇÃO", fotos);
       t.rodapes();
       doc.end();
     } catch (err) {
@@ -411,7 +462,11 @@ export const termoDeCompra = (aparelho: any, loja: Loja): Promise<Buffer> =>
  * Termo de venda e garantia. Recebe o aparelho já SERIALIZADO para o cliente:
  * quem chama passa só os campos públicos, sem custo nenhum.
  */
-export const termoDeVenda = (aparelho: any, loja: Loja): Promise<Buffer> =>
+export const termoDeVenda = (
+  aparelho: any,
+  loja: Loja,
+  fotos: string[] = []
+): Promise<Buffer> =>
   new Promise((resolve, reject) => {
     const doc = new PDFDocument({ size: "A4", margin: 44, bufferPages: true });
     const partes: Buffer[] = [];
@@ -498,6 +553,7 @@ export const termoDeVenda = (aparelho: any, loja: Loja): Promise<Buffer> =>
         { titulo: "COMPRADOR", sub: `CPF: ${aparelho.buyerDocument || "_____________________"}` },
         { titulo: `${nome.toUpperCase()} / RESPONSÁVEL`, sub: "Comprovante de Venda e Garantia" }
       );
+      t.anexoDeFotos("ANEXO – FOTOS DO APARELHO NO ATO DA VENDA", fotos);
       t.rodapes();
       doc.end();
     } catch (err) {

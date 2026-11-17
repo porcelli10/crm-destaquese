@@ -13586,6 +13586,33 @@ termos em `TermosDoAparelhoPdf.ts` (PDFKit, logo e cor da O.S.).
 15 testes em `helpers/__tests__/aparelhoUsado.spec.ts` e
 `UsedDeviceServices/__tests__/UsedDevice.spec.ts`.
 
+### Fotos do aparelho na compra e na venda (2026-11-17)
+
+Pedido da Oficial TI. Tabela `UsedDevicePhotos` (`stage` = `compra` | `venda`,
+migration `20261117120000`), regras em `helpers/fotoDoAparelho.ts`, serviço
+`UsedDeviceServices/FotosDoAparelhoService.ts`, rotas
+`POST /used-devices/:id/photos` (multipart `photos` + `stage`) e
+`DELETE /used-devices/:id/photos/:photoId`. Tela: `components/UsedDevicePhotos`,
+nos modais de compra e venda e no detalhe.
+
+- **Vão no ANEXO do termo**, numa página depois das assinaturas (grade de 3).
+  Compra → termo de aquisição; venda → termo de venda.
+- **A foto da venda só entra depois da venda** (o servidor recusa antes): os
+  modais guardam as fotos no navegador e sobem logo depois de registrar, ANTES
+  de oferecer o termo. Falhou o upload: a compra/venda vale e o toast manda
+  adicionar no detalhe.
+- **Reduzida no navegador** (`helpers/reduzirFoto.js`, 1600px, JPEG, sem
+  recorte: a borda pode ter o arranhão). O tipo é conferido pelos BYTES (JPEG
+  ou PNG — o PDFKit só desenha esses); HEIC é recusado com o motivo.
+- Upload em MEMÓRIA, gravado em `public/` só depois de conferido, com nome
+  aleatório (`public/` é servido sem login). Até 9 por etapa, 3 MB cada.
+- "Tirar foto": câmera no celular (`capture`), webcam no computador
+  (`getUserMedia`), arquivo se não houver webcam.
+- Apaga quem tirou ou admin.
+
+4 testes em `UsedDeviceServices/__tests__/FotosDoAparelho.spec.ts` (o PDF é
+gerado com um PNG de verdade).
+
 ## Entregas e buscas com motoboy, ao vivo (2026-11-16)
 
 Tela `/entregas` (menu Loja), item "Entrega ou busca com motoboy" no ⋮ da

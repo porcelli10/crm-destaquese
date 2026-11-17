@@ -1,7 +1,16 @@
 import express from "express";
+import multer from "multer";
 import isAuth from "../middleware/isAuth";
+import { MAX_BYTES_DA_FOTO, MAX_FOTOS_POR_ETAPA } from "../helpers/fotoDoAparelho";
 
 import * as UsedDeviceController from "../controllers/UsedDeviceController";
+
+// Em MEMÓRIA: a foto só vai para `public/` depois de conferida (ver
+// FotosDoAparelhoService). O `uploadConfig` gravaria antes, com o nome original.
+const uploadDeFotos = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: MAX_BYTES_DA_FOTO, files: MAX_FOTOS_POR_ETAPA }
+});
 
 const usedDeviceRoutes = express.Router();
 
@@ -18,6 +27,17 @@ usedDeviceRoutes.delete(
   "/used-devices/:id/costs/:costId",
   isAuth,
   UsedDeviceController.removeCost
+);
+usedDeviceRoutes.post(
+  "/used-devices/:id/photos",
+  isAuth,
+  uploadDeFotos.array("photos", MAX_FOTOS_POR_ETAPA),
+  UsedDeviceController.addPhotos
+);
+usedDeviceRoutes.delete(
+  "/used-devices/:id/photos/:photoId",
+  isAuth,
+  UsedDeviceController.removePhoto
 );
 usedDeviceRoutes.post("/used-devices/:id/sell", isAuth, UsedDeviceController.sell);
 usedDeviceRoutes.post("/used-devices/:id/undo-sale", isAuth, UsedDeviceController.undoSale);

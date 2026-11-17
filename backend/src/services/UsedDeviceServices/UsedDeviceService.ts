@@ -3,6 +3,8 @@ import { Op } from "sequelize";
 import AppError from "../../errors/AppError";
 import UsedDevice from "../../models/UsedDevice";
 import UsedDeviceCost from "../../models/UsedDeviceCost";
+import UsedDevicePhoto from "../../models/UsedDevicePhoto";
+import { urlDaFoto } from "./FotosDoAparelhoService";
 import Product from "../../models/Product";
 import Contact from "../../models/Contact";
 import User from "../../models/User";
@@ -74,7 +76,16 @@ const INCLUDES = [
     include: [{ model: Product, attributes: ["id", "name", "sku"] }]
   },
   { model: User, as: "user", attributes: ["id", "name"] },
-  { model: User, as: "soldBy", attributes: ["id", "name"] }
+  { model: User, as: "soldBy", attributes: ["id", "name"] },
+  // `separate`: consulta própria. Junto do hasMany de custos no mesmo JOIN, a
+  // listagem paginada multiplicaria as linhas (custos x fotos).
+  {
+    model: UsedDevicePhoto,
+    as: "photos",
+    separate: true,
+    attributes: ["id", "stage", "fileName", "userId", "createdAt"],
+    order: [["id", "ASC"]]
+  }
 ];
 
 export const carregarAparelho = async (
@@ -150,6 +161,13 @@ export const serializar = (a: UsedDevice, admin: boolean) => {
     user: a.user ? { id: a.user.id, name: a.user.name } : null,
     soldBy: a.soldBy ? { id: a.soldBy.id, name: a.soldBy.name } : null,
     costs: custos,
+    photos: (a.photos || []).map(p => ({
+      id: p.id,
+      stage: p.stage,
+      url: urlDaFoto(p.fileName),
+      userId: p.userId,
+      createdAt: p.createdAt
+    })),
     createdAt: a.createdAt
   };
 

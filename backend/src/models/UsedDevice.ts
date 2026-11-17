@@ -16,6 +16,7 @@ import Company from "./Company";
 import Contact from "./Contact";
 import User from "./User";
 import UsedDeviceCost from "./UsedDeviceCost";
+import UsedDevicePhoto from "./UsedDevicePhoto";
 
 /**
  * Aparelho usado comprado pela loja para revenda — uma linha por aparelho
@@ -176,6 +177,9 @@ class UsedDevice extends Model<UsedDevice> {
 
   @HasMany(() => UsedDeviceCost)
   costs: UsedDeviceCost[];
+
+  @HasMany(() => UsedDevicePhoto)
+  photos: UsedDevicePhoto[];
 
   @CreatedAt
   createdAt: Date;

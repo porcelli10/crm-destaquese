@@ -27,6 +27,11 @@ import {
   resolveServiceOrderLogoPath
 } from "../services/ServiceOrderServices/ServiceOrderLogoService";
 import { numeroDoAparelho } from "../helpers/aparelhoUsado";
+import {
+  adicionarFotos,
+  caminhosDasFotos,
+  removerFoto
+} from "../services/UsedDeviceServices/FotosDoAparelhoService";
 import { getIO } from "../libs/socket";
 
 /*
@@ -143,6 +148,27 @@ export const cancel = async (req: Request, res: Response): Promise<Response> => 
   return responder(req, res, aparelho);
 };
 
+export const addPhotos = async (req: Request, res: Response): Promise<Response> => {
+  const { companyId } = req.user;
+  await adicionarFotos({
+    companyId,
+    userId: Number(req.user.id),
+    deviceId: req.params.id,
+    etapa: req.body?.stage,
+    arquivos: (req.files as Express.Multer.File[]) || []
+  });
+  return responder(req, res, await carregarAparelho(req.params.id, companyId));
+};
+
+export const removePhoto = async (req: Request, res: Response): Promise<Response> => {
+  const { companyId } = req.user;
+  await removerFoto(req.params.id, req.params.photoId, companyId, {
+    id: Number(req.user.id),
+    admin: ehAdmin(req)
+  });
+  return responder(req, res, await carregarAparelho(req.params.id, companyId));
+};
+
 export const getSettings = async (req: Request, res: Response): Promise<Response> =>
   res.json(await lerConfiguracao(req.user.companyId));
 
@@ -176,7 +202,11 @@ const enviarPdf = (res: Response, buffer: Buffer, nome: string) => {
 export const purchaseTerm = async (req: Request, res: Response): Promise<Response> => {
   const { companyId } = req.user;
   const aparelho = await carregarAparelho(req.params.id, companyId);
-  const pdf = await termoDeCompra(aparelho, await lojaDaEmpresa(companyId));
+  const pdf = await termoDeCompra(
+    aparelho,
+    await lojaDaEmpresa(companyId),
+    caminhosDasFotos(aparelho, "compra")
+  );
   return enviarPdf(res, pdf, `termo-aquisicao-${numeroDoAparelho(aparelho.number)}.pdf`);
 };
 
@@ -188,6 +218,10 @@ export const saleTerm = async (req: Request, res: Response): Promise<Response> =
   }
   // Serializado SEM custo (admin = false): é o documento do cliente.
   const publico = serializar(aparelho, false);
-  const pdf = await termoDeVenda(publico, await lojaDaEmpresa(companyId));
+  const pdf = await termoDeVenda(
+    publico,
+    await lojaDaEmpresa(companyId),
+    caminhosDasFotos(aparelho, "venda")
+  );
   return enviarPdf(res, pdf, `termo-venda-${numeroDoAparelho(aparelho.number)}.pdf`);
 };

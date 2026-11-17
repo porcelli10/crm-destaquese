@@ -97,3 +97,18 @@ export const baixarTermo = async (aparelho, tipo) => {
   link.remove();
   setTimeout(() => window.URL.revokeObjectURL(url), 2000);
 };
+
+/** Fotos por etapa; o mesmo teto do servidor (`helpers/fotoDoAparelho.ts`). */
+export const MAX_FOTOS_POR_ETAPA = 9;
+
+/**
+ * Sobe fotos JÁ reduzidas (Blob JPEG) para a compra ou a venda e devolve o
+ * aparelho atualizado. Um envio só: o servidor confere todas antes de gravar.
+ */
+export const enviarFotos = async (aparelhoId, etapa, blobs) => {
+  const dados = new FormData();
+  dados.append("stage", etapa);
+  blobs.forEach((b, i) => dados.append("photos", b, `foto-${etapa}-${i + 1}.jpg`));
+  const { data } = await api.post(`/used-devices/${aparelhoId}/photos`, dados);
+  return data;
+};

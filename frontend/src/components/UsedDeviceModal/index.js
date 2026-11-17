@@ -16,15 +16,18 @@ import { makeStyles } from "@material-ui/core/styles";
 
 import api from "../../services/api";
 import toastError from "../../errors/toastError";
+import { toast } from "react-toastify";
 import { AuthContext } from "../../context/Auth/AuthContext";
 import { valorEmReais } from "../../helpers/valorEmReais";
 import {
   ACESSORIOS_DA_COMPRA,
   CONDICOES,
   FORMAS_DE_PAGAMENTO,
+  enviarFotos,
   imeiValido,
 } from "../../helpers/aparelhosUsados";
 import ContatoPicker from "../ContatoPicker";
+import UsedDevicePhotos from "../UsedDevicePhotos";
 
 const useStyles = makeStyles((theme) => ({
   secao: {
@@ -78,9 +81,14 @@ const UsedDeviceModal = ({ open, onClose, aparelho, onSalvo }) => {
 
   const [form, setForm] = useState(VAZIO);
   const [salvando, setSalvando] = useState(false);
+  // Compra nova: fotos esperando o aparelho existir. Edição: as já salvas.
+  const [fotosPendentes, setFotosPendentes] = useState([]);
+  const [fotosSalvas, setFotosSalvas] = useState([]);
 
   useEffect(() => {
     if (!open) return;
+    setFotosPendentes([]);
+    setFotosSalvas((aparelho?.photos || []).filter((f) => f.stage === "compra"));
     if (!aparelho) {
       setForm(VAZIO);
       return;
@@ -140,9 +148,19 @@ const UsedDeviceModal = ({ open, onClose, aparelho, onSalvo }) => {
         askingPrice: form.askingPrice === "" ? null : valorEmReais(form.askingPrice),
       };
       if (editando && !admin) delete corpo.purchasePrice;
-      const { data } = editando
+      let { data } = editando
         ? await api.put(`/used-devices/${aparelho.id}`, corpo)
         : await api.post("/used-devices", corpo);
+      // As fotos sobem ANTES de avisar quem chamou: a página baixa o termo logo
+      // em seguida, e o anexo tem de sair com elas.
+      if (!editando && fotosPendentes.length) {
+        try {
+          data = await enviarFotos(data.id, "compra", fotosPendentes.map((f) => f.blob));
+        } catch (err) {
+          toastError(err);
+          toast.warning("Compra registrada, mas as fotos não subiram. Adicione no detalhe do aparelho.");
+        }
+      }
       onSalvo && onSalvo(data, !editando);
       onClose();
     } catch (err) {
@@ -284,6 +302,19 @@ const UsedDeviceModal = ({ open, onClose, aparelho, onSalvo }) => {
           </div>
         ))}
         <TextField label="Observação técnica" value={form.technicalNote} onChange={muda("technicalNote")} variant="outlined" margin="dense" fullWidth multiline minRows={2} />
+        <div className={classes.secao}>4. Fotos do aparelho recebido</div>
+        {editando ? (
+          <UsedDevicePhotos
+            etapa="compra"
+            salvas={fotosSalvas}
+            aparelhoId={aparelho.id}
+            onAtualizado={(data) => setFotosSalvas((data.photos || []).filter((f) => f.stage === "compra"))}
+            podeAdicionar={aparelho.status !== "cancelado"}
+            podeApagar={(f) => admin || f.userId === user.id}
+          />
+        ) : (
+          <UsedDevicePhotos etapa="compra" pendentes={fotosPendentes} onPendentes={setFotosPendentes} />
+        )}
         <TextField label="Anotação interna (não vai no termo)" value={form.notes} onChange={muda("notes")} variant="outlined" margin="dense" fullWidth multiline minRows={2} />
       </DialogContent>
       <DialogActions>

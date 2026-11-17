@@ -31,6 +31,7 @@ import { formatMoney } from "../../helpers/finance";
 import { SITUACOES, baixarTermo } from "../../helpers/aparelhosUsados";
 import ProductPicker from "../ProductPicker";
 import ConfirmationModal from "../ConfirmationModal";
+import UsedDevicePhotos from "../UsedDevicePhotos";
 
 const useStyles = makeStyles((theme) => ({
   secao: {
@@ -170,6 +171,9 @@ const UsedDeviceDetail = ({ open, onClose, aparelho, onAtualizado, onEditar, onV
   );
 
   const r = aparelho.resultado;
+  const fotosDe = (etapa) => (aparelho.photos || []).filter((f) => f.stage === etapa);
+  // Prova do estado do aparelho: quem tirou ou um admin apaga (o servidor confere).
+  const podeApagarFoto = (f) => admin || f.userId === user.id;
 
   return (
     <Dialog open={open} onClose={onClose} maxWidth="md" fullWidth scroll="paper">
@@ -230,6 +234,32 @@ const UsedDeviceDetail = ({ open, onClose, aparelho, onAtualizado, onEditar, onV
               </>
             )}
           </Grid>
+        </Grid>
+
+        <Grid container spacing={2}>
+          <Grid item xs={12} sm={aparelho.status === "vendido" ? 6 : 12}>
+            <div className={classes.secao}>Fotos na compra</div>
+            <UsedDevicePhotos
+              etapa="compra"
+              salvas={fotosDe("compra")}
+              aparelhoId={aparelho.id}
+              onAtualizado={onAtualizado}
+              podeAdicionar={aparelho.status !== "cancelado"}
+              podeApagar={podeApagarFoto}
+            />
+          </Grid>
+          {aparelho.status === "vendido" && (
+            <Grid item xs={12} sm={6}>
+              <div className={classes.secao}>Fotos na venda</div>
+              <UsedDevicePhotos
+                etapa="venda"
+                salvas={fotosDe("venda")}
+                aparelhoId={aparelho.id}
+                onAtualizado={onAtualizado}
+                podeApagar={podeApagarFoto}
+              />
+            </Grid>
+          )}
         </Grid>
 
         <div className={classes.secao}>Peças e serviços aplicados antes da venda</div>

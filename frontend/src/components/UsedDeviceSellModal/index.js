@@ -22,8 +22,10 @@ import {
   ACESSORIOS_DA_VENDA,
   FORMAS_DE_PAGAMENTO,
   baixarTermo,
+  enviarFotos,
 } from "../../helpers/aparelhosUsados";
 import ContatoPicker from "../ContatoPicker";
+import UsedDevicePhotos from "../UsedDevicePhotos";
 
 const useStyles = makeStyles((theme) => ({
   secao: {
@@ -66,10 +68,14 @@ const UsedDeviceSellModal = ({ open, onClose, aparelho: inicial, onVendido }) =>
   const [form, setForm] = useState(VAZIO);
   const [salvando, setSalvando] = useState(false);
   const [vendido, setVendido] = useState(null);
+  // A foto da venda só pode ser gravada depois da venda (o servidor recusa
+  // antes): fica aqui e sobe logo depois de registrar.
+  const [fotos, setFotos] = useState([]);
 
   useEffect(() => {
     if (!open) return;
     setVendido(null);
+    setFotos([]);
     setAparelho(inicial || null);
     setForm({
       ...VAZIO,
@@ -146,10 +152,18 @@ const UsedDeviceSellModal = ({ open, onClose, aparelho: inicial, onVendido }) =>
     }
     setSalvando(true);
     try {
-      const { data } = await api.post(`/used-devices/${aparelho.id}/sell`, {
+      let { data } = await api.post(`/used-devices/${aparelho.id}/sell`, {
         ...form,
         salePrice: valorEmReais(form.salePrice),
       });
+      if (fotos.length) {
+        try {
+          data = await enviarFotos(data.id, "venda", fotos.map((f) => f.blob));
+        } catch (err) {
+          toastError(err);
+          toast.warning("Venda registrada, mas as fotos não subiram. Adicione no detalhe do aparelho.");
+        }
+      }
       setVendido(data);
       onVendido && onVendido(data);
       toast.success("Venda registrada e lançada no Caixa.");
@@ -278,6 +292,9 @@ const UsedDeviceSellModal = ({ open, onClose, aparelho: inicial, onVendido }) =>
             ))}
           </Grid>
         </Grid>
+
+        <div className={classes.secao}>Fotos do aparelho entregue ao cliente</div>
+        <UsedDevicePhotos etapa="venda" pendentes={fotos} onPendentes={setFotos} />
       </DialogContent>
       <DialogActions>
         <Button onClick={onClose} disabled={salvando}>Cancelar</Button>
