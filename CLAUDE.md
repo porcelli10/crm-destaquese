@@ -15516,18 +15516,6 @@ automações "ao entrar").
 Testes: `SuporteAoReabrirComAgenteCaladoService.spec.ts` (9) e
 `FindOrCreateTicketService.agenteCalado.spec.ts` (4).
 
-### O envio do AGENTE não reabre o atendimento finalizado (2026-11-18)
-
-`FindOrCreateTicketService(..., { manterFechado: true })`, usado por
-`POST /api/messages/send` (só com `number`) e `POST /api/message-template/send`.
-O follow-up do agente, disparado depois do tempo sem interação, reabria o
-ticket `closed` em `pending` e ele caía na FixIA sem o cliente ter escrito
-(medido em 18/11: 10441, 24971, 25002, 223757 — só mensagens `ai` depois do
-fechamento). Agora a mensagem é gravada no atendimento fechado e ele fica
-fechado. Finalizar já retomou o agente (`ticket.closed`); quando o cliente
-responder, o webhook reabre (mensagem recebida) e o agente atende. Envios de
-pessoa (template pelo painel, cobrança, campanha, O.S.) continuam reabrindo.
-
 
 
 ## Ligar para o lead: o número vai para o celular pelo ntfy (2026-09-02)

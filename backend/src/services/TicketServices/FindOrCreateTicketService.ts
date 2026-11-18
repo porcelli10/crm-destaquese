@@ -25,25 +25,12 @@ interface TicketData {
  */
 export const SOMAR_UMA_NAO_LIDA = -1;
 
-interface OpcoesDoFindOrCreate {
-  /**
-   * Envio da LOJA (agente de IA pela API) num atendimento finalizado: ele
-   * continua `closed`. Sem isto o follow-up do agente, disparado depois do
-   * tempo sem interação, reabria o ticket em `pending` e ele caía na FixIA
-   * sem o cliente ter escrito nada (medido em 18/11: tickets 10441, 24971,
-   * 25002, 223757). Finalizar já retomou o agente (`ticket.closed`); quando o
-   * cliente responder, o webhook reabre normalmente e o agente atende.
-   */
-  manterFechado?: boolean;
-}
-
 const FindOrCreateTicketService = async (
   contact: Contact,
   whatsappId: number,
   unreadMessages: number,
   companyId: number,
-  groupContact?: Contact,
-  opcoes: OpcoesDoFindOrCreate = {}
+  groupContact?: Contact
 ): Promise<Ticket> => {
   /*
    * Se este atendimento NASCEU nesta chamada. Vai de volta como bandeira de
@@ -102,7 +89,7 @@ const FindOrCreateTicketService = async (
   // o nome copiado no instante do fechamento (`closeReason`) e a observação de
   // quem fechou (`closeNote`). Limpar um e deixar os outros produziria uma
   // linha meio preenchida, que é pior do que qualquer um dos dois estados.
-  if (ticket?.status === "closed" && !opcoes.manterFechado) {
+  if (ticket?.status === "closed") {
     await ticket.update({
       status: "pending",
       queueId: null,
