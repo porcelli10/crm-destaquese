@@ -6075,6 +6075,13 @@ falou por último: o silêncio recomeça da última fala da loja. Isso cobrava q
 mude o outro) ou quando o **ticket está fechado e o cliente respondeu**. Ticket fechado logo depois de orçar,
 sem resposta, segue com a recuperação. Replay 28/10–02/11: 66 execuções em 20 empresas, 48 cutucadas a menos.
 
+**18/11 (`a873562`): "Ok, obrigada" não para.** Cliente falando por último ainda PARA — salvo quando tudo o que ele
+disse depois da última fala da loja é recibo ("Ok", "Obrigada!", "Entendi", "Blz", "👍", "vou ver e te aviso",
+`helpers/respostaNeutra.ts`): aí vale como silêncio contado desse recibo. Pergunta, número, link, mídia, "sim" sozinho
+ou qualquer palavra fora da lista seguem parando. Caso: LordFix (Isabelle), orçamento → "Ok! Obrigada." e a recuperação
+morria no passo 0. Medido 14 dias: 86 das 816 paradas por "respondeu" eram só recibo (23 empresas); em 63 a loja não
+falou mais nada. Rollback: `crm-destaquese-backend:rollback-20261118-194214`.
+
 ### Mídia: a biblioteca é nova, e as cinco que já existiam não serviam
 
 `QuickMessages.mediaPath` e `Campaigns.mediaPath` são um arquivo preso a uma
