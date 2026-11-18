@@ -99,3 +99,30 @@ describe("reabertura de um atendimento fechado", () => {
     campos.forEach(campo => expect(patch).toHaveProperty(campo, null));
   });
 });
+
+describe("envio do agente num atendimento finalizado (manterFechado)", () => {
+  it("não reabre: o ticket continua closed e não vai para a FixIA", async () => {
+    const t = ticketFechado();
+    mock(Ticket.findOne).mockResolvedValue(t);
+
+    await FindOrCreateTicketService(contato, 3, 0, 1, undefined, { manterFechado: true });
+
+    const reabriu = t.update.mock.calls.some(
+      (c: any[]) => c[0] && c[0].status === "pending"
+    );
+    expect(reabriu).toBe(false);
+    expect(Ticket.create).not.toHaveBeenCalled();
+  });
+
+  it("sem a opção (mensagem do cliente) continua reabrindo", async () => {
+    const t = ticketFechado();
+    mock(Ticket.findOne).mockResolvedValue(t);
+
+    await FindOrCreateTicketService(contato, 3, -1, 1);
+
+    const reabriu = t.update.mock.calls.some(
+      (c: any[]) => c[0] && c[0].status === "pending"
+    );
+    expect(reabriu).toBe(true);
+  });
+});

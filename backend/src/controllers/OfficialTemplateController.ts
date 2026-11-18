@@ -686,11 +686,15 @@ export const sendExternal = async (
     whatsappId: whatsapp.id
   });
 
+  // Envio do agente: atendimento finalizado continua finalizado (ver
+  // FindOrCreateTicketService, `manterFechado`).
   const ticketBase = await FindOrCreateTicketService(
     contact,
     whatsapp.id,
     0,
-    companyId
+    companyId,
+    undefined,
+    { manterFechado: true }
   );
 
   const ticket = await ShowTicketService(ticketBase.id, companyId);

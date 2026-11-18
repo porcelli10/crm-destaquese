@@ -465,7 +465,9 @@ export const send = async (req: Request, res: Response): Promise<Response> => {
         });
       }
 
-      ticket = await FindOrCreateTicketService(contact, conexao.id!, 0, companyId);
+      ticket = await FindOrCreateTicketService(contact, conexao.id!, 0, companyId, undefined, {
+        manterFechado: true
+      });
     }
 
     // Conexão do token ≠ conexão usada é o sinal de token colado errado (ou
