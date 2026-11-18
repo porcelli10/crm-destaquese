@@ -72,6 +72,7 @@ import KanbanListService from "../../TagServices/KanbanListService";
 const conexao = Whatsapp.findByPk as unknown as jest.Mock;
 const acharTicket = Ticket.findOne as unknown as jest.Mock;
 const acharTag = Tag.findOne as unknown as jest.Mock;
+const etiquetasComuns = Tag.findAll as unknown as jest.Mock;
 const vinculos = TicketTag.findAll as unknown as jest.Mock;
 const acharFunil = Pipeline.findOne as unknown as jest.Mock;
 const listarFunis = Pipeline.findAll as unknown as jest.Mock;
@@ -88,6 +89,7 @@ const ENTROU = new Date("2026-10-06T12:00:00Z");
 beforeEach(() => {
   conexao.mockResolvedValue({ id: 3, companyId: EMPRESA });
   acharContato.mockResolvedValue(CONTATO);
+  etiquetasComuns.mockResolvedValue([]);
 });
 
 describe("GetKanbanLeadService (lead enriquecido)", () => {
@@ -122,6 +124,27 @@ describe("GetKanbanLeadService (lead enriquecido)", () => {
       closeReason: { name: "Venda", outcome: "ganho" }
     });
     expect(lead.closedAt).toEqual(new Date("2026-10-06T15:00:00Z"));
+  });
+
+  it("devolve as etiquetas comuns na ordem em que entraram (contexto do agente, 18/11)", async () => {
+    acharTicket.mockResolvedValueOnce({ id: 502, status: "open", pipelineId: 7 });
+    vinculos.mockResolvedValue([
+      { tagId: 41, createdAt: new Date("2026-11-02T00:00:00Z") },
+      { tagId: 40, createdAt: ENTROU },
+      { tagId: 42, createdAt: new Date("2026-11-01T00:00:00Z") }
+    ]);
+    acharTag.mockResolvedValue({ id: 40, name: "Qualificação" });
+    etiquetasComuns.mockResolvedValue([
+      { id: 41, name: "FLUXO | Ag. Envio" },
+      { id: 42, name: "ASSUNTO | Reparo" }
+    ]);
+    acharFunil.mockResolvedValue({ id: 7, name: "Principal" });
+
+    const lead = await GetKanbanLeadService({ whatsappId: 3, number: "11999990000" });
+
+    // a coluna (kanban 1) não entra em `tags`
+    expect(lead.tags).toEqual(["ASSUNTO | Reparo", "FLUXO | Ag. Envio"]);
+    expect(lead.column).toBe("Qualificação");
   });
 
   it("card na raia padrão e aberto: column null, sem fechamento", async () => {

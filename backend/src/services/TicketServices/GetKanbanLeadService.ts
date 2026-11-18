@@ -33,6 +33,13 @@ export interface Lead {
   closeReason: { name: string; outcome: ResultadoDoMotivo } | null;
   /** quando o atendimento foi finalizado (último evento "closed") */
   closedAt: Date | null;
+  /**
+   * Etiquetas comuns (kanban 0) do atendimento, na ordem em que entraram
+   * (2026-11-18). O agente de IA as lê como CONTEXTO do caso — "FLUXO |
+   * Aprov. Enviado" diz em que pé o atendimento está, inclusive o que a equipe
+   * marcou à mão. Colunas (kanban 1) ficam de fora: já saem em `column`.
+   */
+  tags: string[];
 }
 
 /**
@@ -113,6 +120,20 @@ const GetKanbanLeadService = async ({
     closedAt = fechamento?.createdAt || ticket.updatedAt || null;
   }
 
+  // Etiquetas comuns na ordem em que entraram no atendimento.
+  const comuns = tagIds.length
+    ? await Tag.findAll({
+        where: { id: { [Op.in]: tagIds }, companyId, kanban: 0 },
+        attributes: ["id", "name"],
+        raw: true
+      })
+    : [];
+  const nomePorId = new Map(comuns.map(t => [Number(t.id), String(t.name)]));
+  const tags = [...ticketTags]
+    .sort((a, b) => new Date(a.createdAt as any).getTime() - new Date(b.createdAt as any).getTime())
+    .map(tt => nomePorId.get(Number(tt.tagId)))
+    .filter((n): n is string => !!n);
+
   const valorBruto = (ticket as any).value;
   const value =
     valorBruto === null || valorBruto === undefined || valorBruto === ""
@@ -130,7 +151,8 @@ const GetKanbanLeadService = async ({
     status: ticket.status,
     value: Number.isFinite(value as number) ? (value as number) : null,
     closeReason,
-    closedAt
+    closedAt,
+    tags
   };
 };
 

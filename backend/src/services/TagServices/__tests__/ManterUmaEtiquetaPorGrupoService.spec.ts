@@ -55,6 +55,13 @@ describe("regras puras", () => {
     expect(etiquetasParaTirar([ETIQUETAS[3]], ETIQUETAS, r)).toEqual([]);
   });
 
+  it("etiqueta que trava o agente não sai pela troca do grupo (RC Tech 18/11, Diverso)", () => {
+    const r = porPrefixo("ASSUNTO");
+    const diverso = { id: 9, name: "ASSUNTO | Diverso", fixa: true };
+    expect(etiquetasParaTirar([ETIQUETAS[2]], [diverso, ETIQUETAS[2]], r)).toEqual([]);
+    expect(etiquetasParaTirar([ETIQUETAS[2]], [{ ...diverso, fixa: false }, ETIQUETAS[2]], r)).toEqual([9]);
+  });
+
   it("duas do mesmo grupo de uma vez: a ÚLTIMA vence", () => {
     const r = porPrefixo("FLUXO");
     expect(etiquetasParaTirar([ETIQUETAS[0], ETIQUETAS[1]], ETIQUETAS, r)).toEqual([1]);

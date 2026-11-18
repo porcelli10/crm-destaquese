@@ -142,7 +142,7 @@ export const montarResolverDeGrupo = (
  */
 export const etiquetasParaTirar = (
   adicionadas: { id: number; name: string }[],
-  atuais: { id: number; name: string }[],
+  atuais: { id: number; name: string; fixa?: boolean }[],
   resolver: ResolverDeGrupo
 ): number[] => {
   const vencedora = new Map<string, number>();
@@ -153,6 +153,11 @@ export const etiquetasParaTirar = (
   if (!vencedora.size) return [];
   return atuais
     .filter(t => {
+      // Etiqueta que trava o agente (`manterAgentePausado`) só sai pela mão de
+      // alguém: trocada por outra do grupo, ela retomaria a IA sozinha no meio do
+      // atendimento humano (RC Tech 18/11, "ASSUNTO | Diverso" posta à mão e o
+      // classificador marcando outro ASSUNTO pela fala da equipe).
+      if (t.fixa) return false;
       const g = resolver(t.name);
       return !!g && vencedora.has(g) && vencedora.get(g) !== Number(t.id);
     })
@@ -182,10 +187,15 @@ const ManterUmaEtiquetaPorGrupo = async ({ ticketId, companyId, adicionadas }: R
     const ids = Array.from(new Set([...postas, ...vinculos.map(v => Number(v.tagId))]));
     const tags = await Tag.findAll({
       where: { id: { [Op.in]: ids }, companyId, kanban: 0 },
-      attributes: ["id", "name"],
+      attributes: ["id", "name", "manterAgentePausado"],
       raw: true
     });
-    const porId = new Map(tags.map(t => [Number(t.id), { id: Number(t.id), name: String(t.name) }]));
+    const porId = new Map(
+      tags.map(t => [
+        Number(t.id),
+        { id: Number(t.id), name: String(t.name), fixa: !!(t as any).manterAgentePausado }
+      ])
+    );
 
     const novas = postas.map(id => porId.get(id)).filter(Boolean) as { id: number; name: string }[];
     const atuais = vinculos.map(v => porId.get(Number(v.tagId))).filter(Boolean) as { id: number; name: string }[];
