@@ -24,6 +24,12 @@ ticketRoutes.post(
   TicketController.marcarComoNaoLido
 );
 
+ticketRoutes.post(
+  "/tickets/:ticketId/read",
+  isAuth,
+  TicketController.marcarComoLida
+);
+
 ticketRoutes.get(
   "/tickets/:ticketId/events",
   isAuth,

@@ -15,7 +15,25 @@ const SetTicketMessagesAsRead = async (ticket: Ticket): Promise<void> => {
    * de `updatedAt` sem mensagem nova nem evento nas 4h anteriores terminavam
    * com o contador zerado.
    */
-  await ticket.update({ unreadMessages: 0 }, { silent: true });
+  /*
+   * `viewedAt`: abrir a conversa com o cliente esperando (a última mensagem é
+   * DELE) liga o relógio do "visualizou e não respondeu" — passado o prazo, o
+   * badge de não lida volta. Com a última fala nossa não há o que esperar.
+   *
+   * O relógio só LIGA quando o contador estava aceso: esta função roda também
+   * ao carregar a página 2 da conversa e a cada envio, e religar ali desfaria o
+   * "Marcar como lida" (que zera o contador e desliga o relógio).
+   */
+  const campos: Record<string, any> = { unreadMessages: 0 };
+  if (ticket.lastMessageFromMe !== false) {
+    campos.viewedAt = null;
+  } else if (Number(ticket.unreadMessages) > 0) {
+    campos.viewedAt = new Date();
+  }
+  await ticket.update(
+    campos,
+    { silent: true }
+  );
   // await cacheLayer.set(`contacts:${ticket.contactId}:unreads`, "0");
 
   /*

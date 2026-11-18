@@ -126,6 +126,20 @@ const TicketOptionsMenu = ({ ticket, menuOpen, handleClose, anchorEl }) => {
 		}
 	};
 
+	/*
+	 * "Marcar como lida": li e não preciso responder agora. Zera o contador
+	 * e desliga o relógio que faria o atendimento voltar a não lido sozinho.
+	 */
+	const handleMarcarComoLida = async () => {
+		try {
+			await api.post(`/tickets/${ticket.id}/read`);
+			handleClose();
+			toast.success("Marcada como lida.");
+		} catch (err) {
+			toastError(err);
+		}
+	};
+
 	const handleOpenExportarPdf = () => {
 		setExportarPdfOpen(true);
 		handleClose();
@@ -201,6 +215,13 @@ const TicketOptionsMenu = ({ ticket, menuOpen, handleClose, anchorEl }) => {
 				{ticket.status !== "closed" && (
 					<MenuItem onClick={handleMarcarComoNaoLido}>
 						{i18n.t("ticketOptionsMenu.markAsUnread")}
+					</MenuItem>
+				)}
+				{/* Só quando o cliente falou por último: é o caso em que o
+				    atendimento voltaria sozinho a não lido. */}
+				{ticket.status !== "closed" && ticket.lastMessageFromMe === false && (
+					<MenuItem onClick={handleMarcarComoLida}>
+						Marcar como lida
 					</MenuItem>
 				)}
 				{/*

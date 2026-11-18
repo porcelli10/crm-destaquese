@@ -61,6 +61,13 @@ class Ticket extends Model<Ticket> {
   @Column
   lastMessageFromMe: boolean;
 
+  /**
+   * Quando a conversa foi aberta com o cliente esperando resposta. Passado o
+   * prazo sem resposta, o badge de não lida volta (`ReacenderNaoLidaService`).
+   */
+  @Column(DataType.DATE)
+  viewedAt: Date | null;
+
   // Valor do negócio (R$) exibido no card do Kanban
   @Default(0)
   @Column(DataType.DECIMAL(12, 2))

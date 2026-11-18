@@ -37,9 +37,34 @@ it("zera o contador SEM mexer no updatedAt", async () => {
   await SetTicketMessagesAsRead(ticket);
 
   expect(ticket.update).toHaveBeenCalledWith(
-    { unreadMessages: 0 },
+    { unreadMessages: 0, viewedAt: null },
     { silent: true }
   );
+});
+
+/*
+ * "Visualizou e não respondeu": abrir com o cliente esperando (a última
+ * mensagem é dele) liga o relógio que acende o badge de novo depois do prazo.
+ * Com a última fala nossa, ou desconhecida (nulo), não liga.
+ */
+it("liga o relógio só quando a última mensagem é do cliente e havia não lida", async () => {
+  const esperando: any = { id: 1, companyId: 1, lastMessageFromMe: false, unreadMessages: 2, update: jest.fn() };
+  await SetTicketMessagesAsRead(esperando);
+  expect(esperando.update.mock.calls[0][0].viewedAt).toBeInstanceOf(Date);
+
+  const desconhecido: any = { id: 2, companyId: 1, lastMessageFromMe: null, unreadMessages: 2, update: jest.fn() };
+  await SetTicketMessagesAsRead(desconhecido);
+  expect(desconhecido.update.mock.calls[0][0].viewedAt).toBeNull();
+});
+
+/*
+ * Página 2 da conversa, ou reabrir depois de "Marcar como lida": o contador já
+ * estava zerado, e o relógio não pode ser religado nem desligado.
+ */
+it("contador já zerado não mexe no relógio", async () => {
+  const ticket: any = { id: 3, companyId: 1, lastMessageFromMe: false, unreadMessages: 0, update: jest.fn() };
+  await SetTicketMessagesAsRead(ticket);
+  expect(ticket.update.mock.calls[0][0]).toEqual({ unreadMessages: 0 });
 });
 
 /*

@@ -17,6 +17,7 @@ import TicketOrigin from "../models/TicketOrigin";
 import resumoDoAnuncio from "../helpers/resumoDoAnuncio";
 import GerarPdfDaConversaService from "../services/TicketServices/GerarPdfDaConversaService";
 import ListTicketEventsService from "../services/TicketEventServices/ListTicketEventsService";
+import MarcarComoLidaService from "../services/TicketServices/MarcarComoLidaService";
 import MarcarComoNaoLidoService from "../services/TicketServices/MarcarComoNaoLidoService";
 
 import CreateTicketService from "../services/TicketServices/CreateTicketService";
@@ -313,6 +314,14 @@ export const marcarComoNaoLido = async (
   const ticket = await MarcarComoNaoLidoService({ ticketId, companyId });
 
   return res.status(200).json({ unreadMessages: ticket.unreadMessages });
+};
+
+/** "Marcar como lida": zera o contador e não deixa o badge voltar sozinho. */
+export const marcarComoLida = async (req: Request, res: Response): Promise<Response> => {
+  const { ticketId } = req.params;
+  const { companyId } = req.user;
+  await MarcarComoLidaService({ ticketId, companyId });
+  return res.status(200).json({ unreadMessages: 0 });
 };
 
 /** A linha do tempo do atendimento: o que aconteceu com ele, além das mensagens. */
@@ -867,7 +876,10 @@ export const update = async (
    * no `ticketData` (que é despejado no `ticket.update`). Só os três botões
    * Aceitar do painel a mandam; ver a bandeira no `UpdateTicketService`.
    */
-  const { enviarSaudacao } = req.body as { enviarSaudacao?: boolean };
+  const { enviarSaudacao, moverParaFechamento } = req.body as {
+    enviarSaudacao?: boolean;
+    moverParaFechamento?: unknown;
+  };
 
   await ValidarDestinoDoTicketService({
     companyId,
@@ -893,7 +905,11 @@ export const update = async (
     ticketId,
     companyId,
     actionUserId: id,
-    saudacaoAoAceitar: enviarSaudacao === true
+    saudacaoAoAceitar: enviarSaudacao === true,
+    // A caixa do modal de finalizar. Só booleano conta; o resto vale como
+    // ausente (regra antiga: só o GANHO move).
+    moverParaFechamento:
+      typeof moverParaFechamento === "boolean" ? moverParaFechamento : undefined
   });
 
 

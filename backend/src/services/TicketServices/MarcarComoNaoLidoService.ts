@@ -20,6 +20,33 @@ interface Request {
  * O `companyId` entra na BUSCA, não numa conferência depois: sem ele um id
  * solto mexeria no atendimento de outro cliente do CRM.
  */
+/**
+ * Quantas mensagens do cliente chegaram depois da última resposta nossa — o
+ * número que o contador teria se ninguém tivesse aberto a conversa.
+ * Usada também pelo `ReacenderNaoLidaService`.
+ */
+export const contarNaoLidasDesdeNossaResposta = async (
+  ticket: Pick<Ticket, "id" | "companyId">
+): Promise<number> => {
+  // `companyId` no filtro: o índice de Messages é (companyId, ticketId).
+  const ultimaNossa = await Message.findOne({
+    where: { companyId: ticket.companyId, ticketId: ticket.id, fromMe: true },
+    order: [["createdAt", "DESC"]],
+    attributes: ["createdAt"]
+  });
+
+  return Message.count({
+    where: {
+      companyId: ticket.companyId,
+      ticketId: ticket.id,
+      fromMe: false,
+      ...(ultimaNossa
+        ? { createdAt: { [Op.gt]: ultimaNossa.createdAt } }
+        : {})
+    }
+  });
+};
+
 const MarcarComoNaoLidoService = async ({
   ticketId,
   companyId
@@ -40,21 +67,7 @@ const MarcarComoNaoLidoService = async ({
    * Recontar em vez de cravar 1: numa conversa em que o cliente mandou seis
    * mensagens seguidas, "1" faria o atendente achar que perdeu só a última.
    */
-  const ultimaNossa = await Message.findOne({
-    where: { ticketId: ticket.id, fromMe: true },
-    order: [["createdAt", "DESC"]],
-    attributes: ["createdAt"]
-  });
-
-  const naoLidas = await Message.count({
-    where: {
-      ticketId: ticket.id,
-      fromMe: false,
-      ...(ultimaNossa
-        ? { createdAt: { [Op.gt]: ultimaNossa.createdAt } }
-        : {})
-    }
-  });
+  const naoLidas = await contarNaoLidasDesdeNossaResposta(ticket);
 
   await ticket.update({
     // Pelo menos 1: a intenção de quem clicou é ver o atendimento marcado, e

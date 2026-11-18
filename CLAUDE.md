@@ -3895,6 +3895,32 @@ nosso, interno**.
 
 ---
 
+## Visualizou e não respondeu: o badge de não lida volta (2026-11-18)
+
+Pedido do Fabio. Abrir a conversa zera o contador como sempre; se o cliente
+falou por último e ninguém responde (pessoa ou agente de IA) em 10 minutos, o
+atendimento volta a não lido sozinho.
+
+- `Tickets.viewedAt` (migration `20261118150000`, nasce nulo — nada reacende no
+  deploy). Quem carimba é `SetTicketMessagesAsRead`, e **só quando o contador
+  estava aceso** e `lastMessageFromMe === false`: ela roda também na página 2
+  da conversa e a cada envio, e religar ali desfaria o "Marcar como lida".
+  Última fala nossa (ou desconhecida) apaga o relógio.
+- Job `ReacenderNaoLida` (fila `TarefaMonitor`, de minuto em minuto) →
+  `ReacenderNaoLidaService`: `open`/`pending`, fora de grupo, `unreadMessages =
+  0`, `lastMessageFromMe = false`, `viewedAt` vencido pelo prazo da empresa.
+  Recoloca a contagem desde a nossa última resposta (mín. 1,
+  `contarNaoLidasDesdeNossaResposta`, extraída do `MarcarComoNaoLidoService`),
+  zera `viewedAt` (acende uma vez por visualização), `silent` (o card não pula
+  de posição), gravação condicional e `EmitTicketUpdate`. Lote de 300.
+- Prazo por empresa: `Settings.unreadAfterViewMinutes` (Opções › "Visualizou e
+  não respondeu": desligado, 5, 10, 15, 30, 60). Ausente = 10; "0" desliga;
+  lixo = 10 (`helpers/naoLidaAposVisualizar`, a mesma régua no SQL, com CAST).
+- **Marcar como lida** no menu ⋮ (só com o cliente por último):
+  `POST /tickets/:id/read` → zera o contador e o relógio.
+
+10 testes em `ReacenderNaoLidaService.spec.ts` e `SetTicketMessagesAsRead.spec.ts`.
+
 ## A foto do atendente no atendimento (2026-08-19)
 
 Quem aceitou o atendimento aparece **com a cara** — no cabeçalho da conversa e

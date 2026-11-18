@@ -69,6 +69,7 @@ import formatBody from "./helpers/Mustache";
 import { ClosedAllOpenTickets } from "./services/WbotServices/wbotClosedTickets";
 import RunIdleAutomationsService from "./services/KanbanAutomationServices/RunIdleAutomationsService";
 import DespausarAgenteInativoService from "./services/TicketServices/DespausarAgenteInativoService";
+import ReacenderNaoLidaService from "./services/TicketServices/ReacenderNaoLidaService";
 import AvisarTarefasVencendoService from "./services/TaskServices/AvisarTarefasVencendoService";
 import AvisarSituacaoDaOsGestaoClickService from "./services/GestaoClickServices/AvisarSituacaoDaOsGestaoClickService";
 import { executarReguaDeTodasAsEmpresas as ExecutarReguaDeTodasAsEmpresas } from "./services/FinancialServices/ExecutarReguaDeCobrancaService";
@@ -1898,6 +1899,11 @@ async function handleAvisarSituacaoGestaoClick() {
   }
 }
 
+async function handleReacenderNaoLida() {
+  // Nunca lança: o serviço engole o próprio erro.
+  await ReacenderNaoLidaService();
+}
+
 async function handleAvisarTarefas() {
   try {
     await AvisarTarefasVencendoService();
@@ -2109,6 +2115,7 @@ export async function startQueueProcess() {
   agenteInativoMonitor.process("Despausar", handleDespausarAgenteInativo);
 
   tarefaMonitor.process("Avisar", handleAvisarTarefas);
+  tarefaMonitor.process("ReacenderNaoLida", handleReacenderNaoLida);
   gestaoClickAvisoMonitor.process("Avisar", handleAvisarSituacaoGestaoClick);
   voipMonitor.process("Verificar", handleVerificarLigacoes);
 
@@ -2316,6 +2323,16 @@ export async function startQueueProcess() {
     {},
     {
       repeat: { cron: "* * * * *", key: "avisar-tarefas" },
+      removeOnComplete: true
+    }
+  );
+
+  // "Visualizou e não respondeu": o badge de não lida volta depois do prazo.
+  tarefaMonitor.add(
+    "ReacenderNaoLida",
+    {},
+    {
+      repeat: { cron: "* * * * *", key: "reacender-nao-lida" },
       removeOnComplete: true
     }
   );

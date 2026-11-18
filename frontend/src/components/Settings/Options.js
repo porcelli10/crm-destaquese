@@ -286,6 +286,10 @@ export default function Options(props) {
    * desligado: onde o dono responde pelo celular, o eco da Coexistência conta
    * como resposta de pessoa e isto moveria a operação toda de uma vez.
    */
+  // "Visualizou e não respondeu": minutos até o badge de não lida voltar.
+  // Sem chave gravada = 10 (espelha o backend); "0" = desligado.
+  const [naoLidaMinutos, setNaoLidaMinutos] = useState("10");
+  const [loadingNaoLidaMinutos, setLoadingNaoLidaMinutos] = useState(false);
   const [assumirAoResponder, setAssumirAoResponder] = useState("enabled"); // 2026-10-17: ligado por padrão
   const [loadingAssumirAoResponder, setLoadingAssumirAoResponder] =
     useState(false);
@@ -335,6 +339,11 @@ export default function Options(props) {
       if (assinar) setAssinarAgente(assinar.value);
       const nomeDoAgente = settings.find((s) => s.key === "nomeDoAgente");
       if (nomeDoAgente) setNomeAgente(nomeDoAgente.value || "");
+
+      const naoLida = settings.find((s) => s.key === "unreadAfterViewMinutes");
+      if (naoLida && /^[0-9]{1,4}$/.test(String(naoLida.value))) {
+        setNaoLidaMinutos(String(Number(naoLida.value)));
+      }
 
       const assumir = settings.find((s) => s.key === "assumirAoResponder");
       // Sem chave gravada = ligado (padrão desde 2026-10-17, espelha o backend).
@@ -503,6 +512,14 @@ export default function Options(props) {
     esquecerEscolhaDeAtendente();
     toast.success(i18n.t("settings.options.toasts.success"));
     setLoadingEscolherAtendente(false);
+  }
+
+  async function handleChangeNaoLidaMinutos(value) {
+    setNaoLidaMinutos(value);
+    setLoadingNaoLidaMinutos(true);
+    await update({ key: "unreadAfterViewMinutes", value });
+    toast.success(i18n.t("settings.options.toasts.success"));
+    setLoadingNaoLidaMinutos(false);
   }
 
   async function handleChangeAssumirAoResponder(value) {
@@ -1133,6 +1150,31 @@ export default function Options(props) {
               {loadingAssumirAoResponder
                 ? i18n.t("settings.options.updating")
                 : "Ligado por padrão. Quem responde pelo painel um atendimento sem dono (na FixIA ou com o agente de IA atendendo) passa a ser o atendente dele: vai para a aba Equipe, com a foto no card, e o agente de IA é pausado naquele contato. Resposta pelo celular marca o card como Assumido no WA. Desligue só se não quiser que responder assuma."}
+            </FormHelperText>
+          </FormControl>
+        </Grid>
+
+        <Grid xs={12} sm={6} md={4} item>
+          <FormControl className={classes.selectContainer}>
+            <InputLabel id="nao-lida-minutos-label">
+              Visualizou e não respondeu
+            </InputLabel>
+            <Select
+              labelId="nao-lida-minutos-label"
+              value={naoLidaMinutos}
+              onChange={(e) => handleChangeNaoLidaMinutos(e.target.value)}
+            >
+              <MenuItem value={"0"}>Desligado</MenuItem>
+              <MenuItem value={"5"}>Volta a não lida em 5 minutos</MenuItem>
+              <MenuItem value={"10"}>Volta a não lida em 10 minutos</MenuItem>
+              <MenuItem value={"15"}>Volta a não lida em 15 minutos</MenuItem>
+              <MenuItem value={"30"}>Volta a não lida em 30 minutos</MenuItem>
+              <MenuItem value={"60"}>Volta a não lida em 1 hora</MenuItem>
+            </Select>
+            <FormHelperText>
+              {loadingNaoLidaMinutos
+                ? i18n.t("settings.options.updating")
+                : "Quem abre uma conversa em que o cliente falou por último e não responde (nem a pessoa nem o agente de IA) vê o atendimento voltar a não lido depois desse tempo. Para não voltar, use Marcar como lida no menu da conversa."}
             </FormHelperText>
           </FormControl>
         </Grid>
