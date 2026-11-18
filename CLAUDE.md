@@ -6172,7 +6172,10 @@ em `MessageFunnelServices/modeloReagendamento.ts`; quem instala é
   cliente responde. O `{{1}}` é o primeiro nome com reserva "tudo bem".
 - **Nasce com a conexão oficial** (`CreateWhatsAppService`, sem esperar) e com o
   modelo de Kanban "Assistência técnica" (`ApplyKanbanTemplateService`), que
-  deixou de criar a automação/template `follow_nao_compareceu_1`.
+  deixou de criar a automação/template `follow_nao_compareceu_1`. A coluna
+  "Não compareceu" FAZ PARTE desse modelo (`kanbanTemplates.ts`, entre
+  "Recuperar orçamento" e "Compareceu/Não fechou"): aplicar o modelo cria a
+  coluna, liga o funil a ela e cria os 3 templates na WABA da empresa.
 - Na coluna "Não compareceu" (nome exato, sem acento/maiúscula), a automação
   ANTIGA que só manda `follow_nao_compareceu*` é **desativada** (não apagada) e
   entra a de funil. Coluna que já tem ação de funil não é tocada.
