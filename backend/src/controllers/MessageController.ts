@@ -26,6 +26,10 @@ import ShowTicketService from "../services/TicketServices/ShowTicketService";
 import FindOrCreateTicketService from "../services/TicketServices/FindOrCreateTicketService";
 import UpdateTicketService from "../services/TicketServices/UpdateTicketService";
 import DeleteWhatsAppMessage from "../services/WbotServices/DeleteWhatsAppMessage";
+import {
+  apagarMensagemUazapi,
+  editarMensagemUazapi
+} from "../services/UazapiServices/ApagarOuEditarMensagemUazapi";
 import SendWhatsAppMedia from "../services/WbotServices/SendWhatsAppMedia";
 import SendWhatsAppMessage from "../services/WbotServices/SendWhatsAppMessage";
 import AssumirTicketAoResponderService from "../services/TicketServices/AssumirTicketAoResponderService";
@@ -305,7 +309,12 @@ export const remove = async (
   const { messageId } = req.params;
   const { companyId } = req.user;
 
-  const message = await DeleteWhatsAppMessage(messageId, companyId);
+  // uazapi apaga de verdade (para todos); o resto segue o caminho antigo, que
+  // só funciona no Baileys.
+  const daUazapi = await ehMensagemDaUazapi(messageId, companyId);
+  const message = daUazapi
+    ? await apagarMensagemUazapi(messageId, companyId)
+    : await DeleteWhatsAppMessage(messageId, companyId);
 
   const io = getIO();
   io.to(message.ticketId.toString()).emit(`company-${companyId}-appMessage`, {
@@ -314,6 +323,46 @@ export const remove = async (
   });
 
   return res.send();
+};
+
+/** PUT /messages/:messageId { body } — editar mensagem enviada (só uazapi). */
+export const editar = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  const { messageId } = req.params;
+  const { companyId } = req.user;
+  const { body } = req.body || {};
+
+  const message = await editarMensagemUazapi(messageId, companyId, body);
+
+  const io = getIO();
+  io.to(message.ticketId.toString()).emit(`company-${companyId}-appMessage`, {
+    action: "update",
+    message
+  });
+
+  return res.json(message);
+};
+
+/** A mensagem é de um atendimento cuja conexão é uazapi? */
+const ehMensagemDaUazapi = async (
+  messageId: string,
+  companyId: number
+): Promise<boolean> => {
+  const m = await Message.findOne({
+    where: { id: messageId, companyId },
+    attributes: ["id", "ticketId"],
+    include: [
+      {
+        model: Ticket,
+        as: "ticket",
+        attributes: ["id", "whatsappId"],
+        include: [{ model: Whatsapp, as: "whatsapp", attributes: ["channel"] }]
+      }
+    ]
+  });
+  return (m as any)?.ticket?.whatsapp?.channel === "uazapi";
 };
 
 export const send = async (req: Request, res: Response): Promise<Response> => {

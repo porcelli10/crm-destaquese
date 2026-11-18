@@ -16,6 +16,8 @@ messageRoutes.get("/messages/:ticketId/media-zip", isAuth, MessageController.bai
 messageRoutes.get("/messages/:ticketId", isAuth, MessageController.index);
 messageRoutes.post("/messages/:ticketId", isAuth, upload.array("medias"), MessageController.store);
 messageRoutes.delete("/messages/:messageId", isAuth, MessageController.remove);
+// Editar mensagem enviada — só no canal uazapi (a API oficial não permite).
+messageRoutes.put("/messages/:messageId", isAuth, MessageController.editar);
 messageRoutes.post("/api/messages/send", tokenAuth, upload.array("medias"), MessageController.send);
 
 // Transcrição do áudio, sob demanda. Vem DEPOIS de "/messages/:ticketId"

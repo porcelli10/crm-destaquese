@@ -193,3 +193,48 @@ export const sendMedia = async (
   });
   return data;
 };
+
+/**
+ * Procura uma mensagem na instância pelo id do WhatsApp (o `messageid`, que é
+ * o que o CRM grava em `Messages.id`). Devolve o registro da uazapi ou null.
+ * O `id` dele é `numero:messageid` — é esse que apagar/editar recebem.
+ */
+export const findMessage = async (
+  token: string,
+  messageId: string
+): Promise<any | null> => {
+  const { data } = await api().post(
+    "/message/find",
+    { id: messageId },
+    { headers: { token } }
+  );
+  const lista = Array.isArray(data?.messages) ? data.messages : [];
+  return (
+    lista.find((m: any) => m?.messageid === messageId || m?.id === messageId) ||
+    null
+  );
+};
+
+/** Apaga para todos (o WhatsApp mostra "mensagem apagada" no aparelho do cliente). */
+export const deleteMessage = async (token: string, id: string): Promise<any> => {
+  const { data } = await api().post(
+    "/message/delete",
+    { id },
+    { headers: { token } }
+  );
+  return data;
+};
+
+/** Edita o texto de uma mensagem enviada por nós. */
+export const editMessage = async (
+  token: string,
+  id: string,
+  text: string
+): Promise<any> => {
+  const { data } = await api().post(
+    "/message/edit",
+    { id, text },
+    { headers: { token } }
+  );
+  return data;
+};

@@ -1658,6 +1658,7 @@ const MessagesList = ({
     <div className={classes.messagesListWrapper}>
       <MessageOptionsMenu
         message={selectedMessage}
+        canal={ticket?.whatsapp?.channel}
         anchorEl={anchorEl}
         menuOpen={messageOptionsMenuOpen}
         handleClose={handleCloseMessageOptionsMenu}
