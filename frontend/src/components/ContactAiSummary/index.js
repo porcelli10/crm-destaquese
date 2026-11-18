@@ -202,7 +202,7 @@ const ContactAiSummary = ({ contactId, ticketId }) => {
 
   const renderAcoesDoItem = r => (
     <div>
-      <Tooltip title={disponivel ? "Regravar: refazer este resumo do zero" : "IA não configurada"}>
+      <Tooltip title={disponivel ? "Regravar: refazer este resumo do zero" : "Sem agente de IA ligado"}>
         <span>
           <IconButton
             size="small"
@@ -268,7 +268,7 @@ const ContactAiSummary = ({ contactId, ticketId }) => {
 
       {!disponivel && (
         <Typography className={classes.aviso}>
-          O resumo por IA não está configurado neste servidor.
+          Esta empresa não tem agente de IA ligado ao CRM, e é ele que gera o resumo.
         </Typography>
       )}
 

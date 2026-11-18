@@ -16,7 +16,7 @@ import {
   textoDaMensagem
 } from "../../helpers/resumoDaConversa";
 import { autorDaMensagem } from "../TicketServices/GerarPdfDaConversaService";
-import { gerarResumoComClaude, resumoDisponivel, MODELO_DO_RESUMO } from "./claudeResumo";
+import { gerarResumoPeloAgente, resumoDisponivel } from "./agenteResumo";
 
 /**
  * Resumo da conversa por IA, com histórico (uma linha por resumo).
@@ -67,6 +67,20 @@ const carregarResumo = async (id: number, companyId: number): Promise<ContactSum
  * devolvidas em ordem cronológica. `total` conta tudo no intervalo, para quem
  * chama saber quantas ficaram de fora.
  */
+/** Conexão do atendimento (para achar o agente certo quando a empresa tem dois). */
+const conexaoDoContato = async (
+  contactId: number,
+  companyId: number,
+  ticketId?: number | null
+): Promise<number | null> => {
+  const ticket = await Ticket.findOne({
+    where: ticketId ? { id: ticketId, contactId, companyId } : { contactId, companyId },
+    attributes: ["id", "whatsappId"],
+    order: [["updatedAt", "DESC"]]
+  });
+  return ticket?.whatsappId || null;
+};
+
 const lerConversa = async (args: {
   contactId: number;
   companyId: number;
@@ -131,8 +145,7 @@ export const listarResumos = async (contactId: number, companyId: number) => {
     limit: 50
   });
   return {
-    disponivel: resumoDisponivel(),
-    modelo: MODELO_DO_RESUMO,
+    disponivel: await resumoDisponivel(companyId),
     resumos: resumos.map(serializar)
   };
 };
@@ -204,7 +217,11 @@ export const gerarResumo = async (args: {
       cortadas: Math.max(0, total - mensagens.length)
     });
 
-    const { texto, modelo } = await gerarResumoComClaude(pedido);
+    const { texto, modelo } = await gerarResumoPeloAgente({
+      companyId: args.companyId,
+      whatsappId: await conexaoDoContato(contato.id, args.companyId, ticketId),
+      pedido
+    });
 
     const criado = await ContactSummary.create({
       companyId: args.companyId,
@@ -246,14 +263,16 @@ export const regravarResumo = async (args: { id: number; companyId: number; user
       throw new AppError("As mensagens que este resumo cobria não existem mais.", 400);
     }
 
-    const { texto, modelo } = await gerarResumoComClaude(
-      montarPedido({
+    const { texto, modelo } = await gerarResumoPeloAgente({
+      companyId: args.companyId,
+      whatsappId: await conexaoDoContato(contato.id, args.companyId, resumo.ticketId),
+      pedido: montarPedido({
         modo: "regravar",
         nomeDoContato: contato.name,
         transcricao: montarTranscricao(linhas),
         cortadas: Math.max(0, total - mensagens.length)
       })
-    );
+    });
 
     await resumo.update({
       summary: texto,

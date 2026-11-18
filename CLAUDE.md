@@ -17039,7 +17039,7 @@ são os de **id > 167896**.
 
 Gaveta **Dados do contato** do atendimento › **Resumo da conversa (IA)**
 (`components/ContactAiSummary`). Pedido de cliente: gerar, salvar e atualizar
-resumos. Escrito em 18/11, **não deployado nem testado contra a API real**.
+resumos.
 
 - Tabela `ContactSummaries`, **uma linha por resumo** (histórico), do CONTATO
   (todos os atendimentos dele na empresa). Migration `20261118120000`.
@@ -17052,19 +17052,22 @@ resumos. Escrito em 18/11, **não deployado nem testado contra a API real**.
 - Rotas: `GET|POST /contacts/:contactId/summaries`,
   `POST /contact-summaries/:id/regravar`, `PUT|DELETE /contact-summaries/:id`
   (isAuth, empresa do token).
-- **Chamada ao Claude num lugar só** (`ContactSummaryServices/claudeResumo.ts`,
-  `@anthropic-ai/sdk`): `claude-opus-5-5` (`ANTHROPIC_SUMMARY_MODEL` troca),
-  `effort: low`, `fallbacks: "default"` (beta `server-side-fallback-2026-07-01`)
-  para recusa de política. **Precisa de `ANTHROPIC_API_KEY` no stack file**;
-  sem ela os botões ficam desabilitados com o aviso, não quebra.
-- A conversa vai entre `<conversa>` e o prompt manda tratá-la como dado
-  (cliente pode escrever "ignore as instruções"). Áudio vai pela transcrição,
+- **Quem gera é o AGENTE de IA, com a chave OpenAI do cliente** (decisão do
+  Fabio, 18/11): `ContactSummaryServices/agenteResumo.ts` manda instruções +
+  conversa para `POST <agente>/api/crm/<cliente>/resumo` (repo do agente,
+  `lib/resumo-crm.ts`, `gpt-4.1-mini`, `obterChaveOpenAI`: a chave própria do
+  cliente, senão a geral). O endereço sai do webhook de eventos
+  (`.../evento?secret=` → `.../resumo`), preferindo o da conexão do atendimento
+  (a Ritech tem dois agentes). **Nenhuma chave de IA mora no CRM.** Empresa sem
+  agente ligado: botões desabilitados com o aviso. Sem crédito → 402 com a frase.
+- O prompt mora no CRM (`helpers/resumoDaConversa.ts`); a conversa vai entre
+  `<conversa>` e o prompt manda tratá-la como dado. Áudio vai pela transcrição,
   mídia vira rótulo, autor no vocabulário do PDF (`autorDaMensagem`).
 - Uma geração por contato por vez (trava em memória, 409).
-- Custo: conversa de ~300 mensagens ≈ 15 mil tokens de entrada → poucos
-  centavos de dólar por resumo no Opus 5.5 ($4/$20 por milhão).
 
-10 testes em `helpers/__tests__/resumoDaConversa.spec.ts`.
+14 testes no CRM (`helpers/__tests__/resumoDaConversa.spec.ts`,
+`ContactSummaryServices/__tests__/agenteResumo.spec.ts`) e 3 no agente
+(`tests/resumo-crm.test.ts`).
 
 ## Taxa de agendamento nos Relatórios (2026-08-20)
 
