@@ -864,6 +864,15 @@ entre três opções: cinco grupos por área, com cabeçalho clicável.
   grupo em `ROTAS_DO_GRUPO` — sem a segunda, o grupo não abre sozinho quando
   a tela está ativa.
 
+### A etiqueta de conexão tem cor por número (2026-11-18)
+
+No card da lista de atendimentos e no Painel Ao vivo, a etiqueta com o nome da
+conexão era verde fixo para todas — numa empresa com dois números (Ritech:
+Varejo e Atacado) as duas eram iguais. `helpers/corDaConexao.js`: 10 matizes,
+escolhidos por `id % 10` da conexão (ids vizinhos, criados em sequência na mesma
+empresa, sempre caem em cores diferentes; renomear não troca a cor). O
+contraste do texto continua com o `tagTones`. Commit `c4ac28e`.
+
 ### Etiquetas: `components/Tag` + `helpers/tagTones`
 
 Toda etiqueta colorida (tag de contato, fila, conexão, usuário) é
@@ -6230,8 +6239,44 @@ em `MessageFunnelServices/modeloReagendamento.ts`; quem instala é
   Notebook troca Câmeras/Face ID por Teclado, Trackpad e Portas, e o termo em
   PDF segue o tipo.
 - **Apagar/editar mensagem na API oficial: não existe.** A Meta só avisa quando
-  o próprio celular apaga/edita (Coexistência). Na conexão uazapi não foi
-  verificado.
+  o próprio celular apaga/edita (Coexistência).
+- **Apagar/editar na uazapi: feito** (commit `f5ac898`). Menu da mensagem →
+  "Editar" e "Apagar para todos", só com `ticket.whatsapp.channel === "uazapi"`
+  e só em mensagem `fromMe`. `UazapiServices/ApagarOuEditarMensagemUazapi`;
+  `DELETE /messages/:id` desvia para a uazapi quando o canal é uazapi (o resto
+  segue no caminho antigo, só Baileys); `PUT /messages/:id { body }` edita.
+  O id que a uazapi recebe é `numero:messageid` e vem do `POST /message/find`
+  (o CRM grava só o messageid) — nunca montado à mão. Editar: só texto
+  (`conversation`), até 15 min (regra do WhatsApp; recusamos antes), e a
+  assinatura `*Nome:*` do painel é recolocada. Rotas provadas na instância real
+  (id inventado = "Message not found"); **apagar/editar de verdade ainda não foi
+  testado com mensagem real**.
+- **IA mandar foto/vídeo/áudio pelo contexto: já existe no agente** — a
+  biblioteca de mídias por cliente (`lib/biblioteca.ts`, config
+  `midias:<cliente>`: apelido, URL, descrição de QUANDO enviar, legenda). O
+  modelo lê a lista em todo turno e decide. Falta só a Mac Fix mandar as
+  mídias e as descrições.
+
+### O que foi configurado na Mac Fix (18/11, por SQL, backup em `/root/backups/mf-*-20261118.csv`)
+
+| Coluna | Automação |
+|---|---|
+| Follow-Up (dia 1) | 362: dia seguinte 08:00 → mensagem do dia 1 + move para 2º Dia (a 367, que movia em 33 h, desativada) |
+| Follow-Up 2º Dia | 363: dia seguinte 08:00 → texto novo "passando aqui de novo…" + move para 3º Dia |
+| **Follow-Up 3º Dia** (coluna nova, posição 7) | 428: dia seguinte 08:00 → o encerramento "vou encerrar as tratativas" (era o do dia 2); 368: dois dias depois 08:00 → move para Perdido + Finalizar com o motivo 216 "Sem resposta do cliente" |
+| as três | "Cancelar Follow-Up" (`message_received`) → volta para "Em contato" (429 é a da coluna nova) |
+
+- `respectBusinessHours: false` (sai às 8h em ponto). `alertaValidoDesde = now()`:
+  os **33 cards que já estavam** nas colunas (20 + 13) não andam sozinhos.
+- Finalizar não manda nada ao cliente (as duas conexões estão sem mensagem de
+  encerramento e sem avaliação; pesquisa de satisfação desligada).
+- Settings: `despausarAgenteMinutos=10`, `despausarAgenteSoClienteEsperando=enabled`.
+  O repeatable antigo `*/10` do `AgenteInativoMonitor` foi removido no deploy.
+- Agente (Supabase, `config` id `agent:luiz-mac-fix`):
+  `esperarVendedorNovoLeadSeg=60`; o resto da config intacto.
+- **Os follow-ups são texto livre**: na conexão oficial (+55 31 9558-2802) a
+  Meta recusa depois de 24 h. Na uazapi (31 99632-7018, ~60% dos atendimentos)
+  saem normalmente.
 
 ## O agente consulta as O.S. do CRM: `GET /api/os` (2026-09-18)
 
