@@ -23,6 +23,7 @@ import {
   FORMAS_DE_PAGAMENTO,
   baixarTermo,
   enviarFotos,
+  rotuloDoIdentificador,
 } from "../../helpers/aparelhosUsados";
 import ContatoPicker from "../ContatoPicker";
 import UsedDevicePhotos from "../UsedDevicePhotos";
@@ -147,7 +148,7 @@ const UsedDeviceSellModal = ({ open, onClose, aparelho: inicial, onVendido }) =>
 
   const vender = async () => {
     if (!aparelho) {
-      toast.error("Escolha o aparelho pelo IMEI.");
+      toast.error("Escolha o aparelho pelo IMEI, número de série ou modelo.");
       return;
     }
     setSalvando(true);
@@ -206,14 +207,14 @@ const UsedDeviceSellModal = ({ open, onClose, aparelho: inicial, onVendido }) =>
         {inicial ? (
           <div>
             <strong>Nº {inicial.numero}</strong> · {inicial.rotulo}
-            <div className={classes.imei}>IMEI {inicial.imei1}</div>
+            <div className={classes.imei}>{rotuloDoIdentificador(inicial.deviceType)} {inicial.imei1}</div>
           </div>
         ) : (
           <Autocomplete
             options={opcoes}
             value={aparelho}
             filterOptions={(x) => x}
-            getOptionLabel={(a) => (a ? `${a.numero} · ${a.rotulo} · IMEI ${a.imei1 || "-"}` : "")}
+            getOptionLabel={(a) => (a ? `${a.numero} · ${a.rotulo} · ${rotuloDoIdentificador(a.deviceType)} ${a.imei1 || "-"}` : "")}
             getOptionSelected={(o, v) => o.id === v.id}
             onInputChange={(e, valor, motivo) => {
               if (motivo === "input") setBusca(valor);

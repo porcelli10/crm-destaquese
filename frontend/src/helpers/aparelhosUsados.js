@@ -25,6 +25,23 @@ export const FORMAS_DE_PAGAMENTO = [
   "Transferência",
 ];
 
+/*
+ * Tipo de aparelho (2026-11-18, Mac Fix): notebook não tem IMEI. O campo imei1
+ * guarda o NÚMERO DE SÉRIE nesses casos — a mesma régua do backend
+ * (helpers/aparelhoUsado.ts).
+ */
+export const TIPOS_DE_APARELHO = [
+  { chave: "celular", rotulo: "Celular" },
+  { chave: "tablet", rotulo: "Tablet" },
+  { chave: "notebook", rotulo: "Notebook / MacBook" },
+  { chave: "relogio", rotulo: "Relógio" },
+  { chave: "outro", rotulo: "Outro" },
+];
+
+export const usaImei = (tipo) => ["celular", "tablet", undefined, null, ""].includes(tipo);
+
+export const rotuloDoIdentificador = (tipo) => (usaImei(tipo) ? "IMEI" : "Nº de série");
+
 export const CONDICOES = [
   {
     campo: "marcasDeUso",
@@ -43,9 +60,26 @@ export const CONDICOES = [
       { chave: "trocada", rotulo: "Trocada" },
     ],
   },
-  { campo: "cameras", rotulo: "Câmeras", opcoes: [{ chave: "ok", rotulo: "OK" }] },
-  { campo: "biometria", rotulo: "Face/Touch ID", opcoes: [{ chave: "ok", rotulo: "OK" }] },
+  { campo: "cameras", rotulo: "Câmeras", opcoes: [{ chave: "ok", rotulo: "OK" }], semTipos: ["notebook"] },
+  { campo: "biometria", rotulo: "Face/Touch ID", opcoes: [{ chave: "ok", rotulo: "OK" }], semTipos: ["notebook"] },
+  ...["teclado", "trackpad", "portas"].map((campo) => ({
+    campo,
+    rotulo: { teclado: "Teclado", trackpad: "Trackpad", portas: "Portas" }[campo],
+    opcoes: [
+      { chave: "ok", rotulo: "OK" },
+      { chave: "defeito", rotulo: "Com defeito" },
+    ],
+    soTipos: ["notebook"],
+  })),
 ];
+
+/** As condições que valem para aquele tipo de aparelho. */
+export const condicoesDoTipo = (tipo) =>
+  CONDICOES.filter(
+    (c) =>
+      !(c.semTipos || []).includes(tipo) &&
+      (!c.soTipos || c.soTipos.includes(tipo))
+  );
 
 export const SITUACOES = {
   disponivel: { rotulo: "Em estoque", cor: "#16A34A" },

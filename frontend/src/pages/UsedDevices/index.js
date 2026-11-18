@@ -41,7 +41,7 @@ import toastError from "../../errors/toastError";
 import { AuthContext } from "../../context/Auth/AuthContext";
 import { SocketContext } from "../../context/Socket/SocketContext";
 import { formatMoney } from "../../helpers/finance";
-import { SITUACOES, baixarTermo, imeiValido } from "../../helpers/aparelhosUsados";
+import { SITUACOES, baixarTermo, imeiValido, rotuloDoIdentificador, usaImei } from "../../helpers/aparelhosUsados";
 
 const useStyles = makeStyles((theme) => ({
   mainPaper: {
@@ -193,7 +193,7 @@ const UsedDevices = () => {
         </Title>
         <MainHeaderButtonsWrapper>
           <TextField
-            placeholder="IMEI, modelo ou nome"
+            placeholder="IMEI, nº de série, modelo ou nome"
             variant="outlined"
             size="small"
             value={busca}
@@ -297,8 +297,8 @@ const UsedDevices = () => {
                   <TableCell>
                     {a.rotulo}
                     <div className={classes.imei}>
-                      IMEI {a.imei1 || "—"}
-                      {a.imei1 && !imeiValido(a.imei1) && (
+                      {rotuloDoIdentificador(a.deviceType)} {a.imei1 || "—"}
+                      {a.imei1 && usaImei(a.deviceType) && !imeiValido(a.imei1) && (
                         <Tooltip title="Não parece um IMEI válido — confira para a busca na venda achar o aparelho.">
                           <WarningOutlinedIcon style={{ fontSize: 12, marginLeft: 4, verticalAlign: "middle", color: "#B45309" }} />
                         </Tooltip>

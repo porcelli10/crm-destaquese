@@ -28,7 +28,7 @@ import { toast } from "react-toastify";
 import { AuthContext } from "../../context/Auth/AuthContext";
 import { valorEmReais } from "../../helpers/valorEmReais";
 import { formatMoney } from "../../helpers/finance";
-import { SITUACOES, baixarTermo } from "../../helpers/aparelhosUsados";
+import { SITUACOES, baixarTermo, usaImei } from "../../helpers/aparelhosUsados";
 import ProductPicker from "../ProductPicker";
 import ConfirmationModal from "../ConfirmationModal";
 import UsedDevicePhotos from "../UsedDevicePhotos";
@@ -208,9 +208,16 @@ const UsedDeviceDetail = ({ open, onClose, aparelho, onAtualizado, onEditar, onV
         <Grid container spacing={2}>
           <Grid item xs={12} sm={6}>
             <div className={classes.secao}>Aparelho</div>
-            {campo("IMEI 1", aparelho.imei1)}
-            {campo("IMEI 2", aparelho.imei2)}
+            {usaImei(aparelho.deviceType) ? (
+              <>
+                {campo("IMEI 1", aparelho.imei1)}
+                {campo("IMEI 2", aparelho.imei2)}
+              </>
+            ) : (
+              campo("Número de série", aparelho.imei1)
+            )}
             {campo("Bateria", aparelho.batteryHealth !== null ? `${aparelho.batteryHealth}%` : null)}
+            {campo("Ciclos de bateria", aparelho.batteryCycles ?? null)}
             {campo("Preço pretendido", aparelho.askingPrice ? formatMoney(aparelho.askingPrice) : null)}
             {campo("Observação técnica", aparelho.technicalNote)}
             {campo("Anotação interna", aparelho.notes)}

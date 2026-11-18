@@ -68,6 +68,14 @@ class UsedDevice extends Model<UsedDevice> {
   @Column(DataType.INTEGER)
   batteryHealth: number | null;
 
+  /** celular | tablet | notebook | relogio | outro (helpers/aparelhoUsado). */
+  @Column(DataType.STRING)
+  deviceType: string;
+
+  /** Ciclos de bateria (notebook). */
+  @Column(DataType.INTEGER)
+  batteryCycles: number | null;
+
   /** JSON: lista de chaves ("caixa", "carregador", "nota_fiscal"). */
   @Column(DataType.TEXT)
   accessories: string;

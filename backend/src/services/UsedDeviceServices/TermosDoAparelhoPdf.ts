@@ -5,6 +5,9 @@ import {
   ACESSORIOS_DA_COMPRA,
   ACESSORIOS_DA_VENDA,
   lerCondicoes,
+  TIPOS_DE_APARELHO,
+  tipoDeAparelho,
+  usaImei,
   listaDeChaves,
   numero
 } from "../../helpers/aparelhoUsado";
@@ -343,8 +346,25 @@ const marcar = (chaves: string[], lista: { chave: string; rotulo: string }[]) =>
 
 const capacidadeECor = (a: any) => [a.capacity, a.color].filter(Boolean).join(" / ");
 const marcaEModelo = (a: any) => [a.brand, a.model].filter(Boolean).join(" ");
-const bateria = (a: any) =>
-  a.batteryHealth === null || a.batteryHealth === undefined ? "—" : `${a.batteryHealth}%`;
+const bateria = (a: any) => {
+  const saude =
+    a.batteryHealth === null || a.batteryHealth === undefined ? "" : `${a.batteryHealth}%`;
+  const ciclos =
+    a.batteryCycles === null || a.batteryCycles === undefined ? "" : `${a.batteryCycles} ciclos`;
+  return [saude, ciclos].filter(Boolean).join(" · ") || "—";
+};
+
+/** IMEI 1 e 2 no celular/tablet; número de série no notebook e nos outros. */
+const identificacao = (a: any) =>
+  usaImei(a.deviceType)
+    ? [
+        { rotulo: "IMEI 1", valor: a.imei1 },
+        { rotulo: "IMEI 2", valor: a.imei2 }
+      ]
+    : [
+        { rotulo: "Tipo", valor: TIPOS_DE_APARELHO.find(x => x.chave === tipoDeAparelho(a.deviceType))?.rotulo },
+        { rotulo: "Número de Série", valor: a.imei1 }
+      ];
 
 /** Termo de responsabilidade — aquisição de aparelho usado. */
 export const termoDeCompra = (
@@ -386,10 +406,7 @@ export const termoDeCompra = (
         { rotulo: "Marca / Modelo", valor: marcaEModelo(aparelho), peso: 3 },
         { rotulo: "Capacidade / Cor", valor: capacidadeECor(aparelho), peso: 2 }
       ]);
-      t.linha([
-        { rotulo: "IMEI 1", valor: aparelho.imei1 },
-        { rotulo: "IMEI 2", valor: aparelho.imei2 }
-      ]);
+      t.linha(identificacao(aparelho));
       t.linha([
         { rotulo: "Saúde da Bateria", valor: bateria(aparelho) },
         { rotulo: "Valor Pago ao Vendedor", valor: dinheiroBr(aparelho.purchasePrice) }
@@ -426,8 +443,16 @@ export const termoDeCompra = (
             { texto: "Trocada", marcado: c.tela === "trocada" }
           ]
         },
-        { rotulo: "Câmeras", opcoes: [{ texto: "OK", marcado: c.cameras === "ok" }] },
-        { rotulo: "Face/Touch ID", opcoes: [{ texto: "OK", marcado: c.biometria === "ok" }] }
+        ...(tipoDeAparelho(aparelho.deviceType) === "notebook"
+          ? [
+              { rotulo: "Teclado", opcoes: [{ texto: "OK", marcado: c.teclado === "ok" }, { texto: "Com defeito", marcado: c.teclado === "defeito" }] },
+              { rotulo: "Trackpad", opcoes: [{ texto: "OK", marcado: c.trackpad === "ok" }, { texto: "Com defeito", marcado: c.trackpad === "defeito" }] },
+              { rotulo: "Portas", opcoes: [{ texto: "OK", marcado: c.portas === "ok" }, { texto: "Com defeito", marcado: c.portas === "defeito" }] }
+            ]
+          : [
+              { rotulo: "Câmeras", opcoes: [{ texto: "OK", marcado: c.cameras === "ok" }] },
+              { rotulo: "Face/Touch ID", opcoes: [{ texto: "OK", marcado: c.biometria === "ok" }] }
+            ])
       ]);
       t.linha([{ rotulo: "Observação Técnica", valor: aparelho.technicalNote }]);
 
@@ -500,10 +525,7 @@ export const termoDeVenda = (
         { rotulo: "Marca / Modelo", valor: marcaEModelo(aparelho), peso: 3 },
         { rotulo: "Capacidade / Cor", valor: capacidadeECor(aparelho), peso: 2 }
       ]);
-      t.linha([
-        { rotulo: "IMEI 1", valor: aparelho.imei1 },
-        { rotulo: "IMEI 2", valor: aparelho.imei2 }
-      ]);
+      t.linha(identificacao(aparelho));
       t.linha([
         { rotulo: "Saúde da Bateria", valor: bateria(aparelho) },
         { rotulo: "Valor da Venda", valor: dinheiroBr(aparelho.salePrice) }

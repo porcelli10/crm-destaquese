@@ -10,7 +10,15 @@ import Tag from "../../models/Tag";
 import RunEnterAutomationsService, { parseJson } from "./RunEnterAutomationsService";
 import ExecuteAutomationActionsService from "./ExecuteAutomationActionsService";
 import { adiarParaExpediente } from "./AdiarParaExpedienteService";
-import { janelaDoAlerta, prazoEmMinutos, prazoPorExtenso } from "./prazoDaColuna";
+import {
+  HorarioDoGatilho,
+  horarioDoGatilho,
+  horarioPorExtenso,
+  janelaDoAlerta,
+  janelaPorHorario,
+  prazoEmMinutos,
+  prazoPorExtenso
+} from "./prazoDaColuna";
 
 /**
  * Teto de cards por automação, por rodada.
@@ -64,10 +72,15 @@ const TETO_POR_RODADA = 50;
 const cardsQueEstouraram = async (
   tagId: number,
   companyId: number,
-  prazoMinutos: number,
+  prazo: number | HorarioDoGatilho,
   valeDesde: Date
 ): Promise<{ ticket: Ticket; entrouEm: Date }[]> => {
-  const { entrouAte, entrouDepoisDe } = janelaDoAlerta(prazoMinutos, valeDesde);
+  // Prazo em minutos ou horário fixo ("no dia seguinte às 08:00"): os dois
+  // viram uma janela de ENTRADA na coluna, e o resto é igual.
+  const { entrouAte, entrouDepoisDe } =
+    typeof prazo === "number"
+      ? janelaDoAlerta(prazo, valeDesde)
+      : janelaPorHorario(prazo, valeDesde);
 
   const linhas = await TicketTag.findAll({
     where: {
@@ -276,8 +289,17 @@ const RunIdleAutomationsService = async (): Promise<void> => {
         );
         if (!gatilho) continue;
 
-        const prazo = prazoEmMinutos(gatilho);
-        if (!prazo) {
+        // Horário fixo só existe no "Tempo na Coluna"; com ele, o prazo em
+        // minutos não é lido.
+        const horario =
+          gatilho.type === "idle_column" ? horarioDoGatilho(gatilho) : null;
+        const prazo = horario ? null : prazoEmMinutos(gatilho);
+        const prazoTexto = horario
+          ? horarioPorExtenso(horario)
+          : prazo
+          ? prazoPorExtenso(prazo)
+          : "";
+        if (!horario && !prazo) {
           logger.warn(
             `[kanban-tempo] automação ${auto.id} ("${auto.name}") tem prazo inválido; nada será disparado`
           );
@@ -309,7 +331,7 @@ const RunIdleAutomationsService = async (): Promise<void> => {
           const cards = await cardsQueEstouraram(
             auto.tagId,
             auto.companyId,
-            prazo,
+            (horario ?? prazo) as number | HorarioDoGatilho,
             valeDesde
           );
 
@@ -334,7 +356,7 @@ const RunIdleAutomationsService = async (): Promise<void> => {
               {
                 automacao: auto.name,
                 coluna: (auto as any).tag?.name ?? null,
-                prazo: prazoPorExtenso(prazo),
+                prazo: prazoTexto,
                 // Sem estes três a execução não entra na gaveta — e é lá que
                 // se responde "por que este cliente recebeu isso?". O caminho
                 // por tempo nunca os passou; ninguém notou porque ele nunca
@@ -348,7 +370,7 @@ const RunIdleAutomationsService = async (): Promise<void> => {
 
           if (cards.length) {
             logger.info(
-              `[kanban-tempo] automação ${auto.id} ("${auto.name}"): ${cards.length} card(s) passaram de ${prazoPorExtenso(prazo)} na coluna`
+              `[kanban-tempo] automação ${auto.id} ("${auto.name}"): ${cards.length} card(s) passaram de ${prazoTexto} na coluna`
             );
           }
           continue;
@@ -356,8 +378,8 @@ const RunIdleAutomationsService = async (): Promise<void> => {
 
         const raia = !auto.tagId;
         const parados = raia
-          ? await semInteracaoNaRaia(auto.pipelineId, auto.companyId, prazo)
-          : await semInteracaoNaColuna(auto.tagId, auto.companyId, prazo);
+          ? await semInteracaoNaRaia(auto.pipelineId, auto.companyId, prazo as number)
+          : await semInteracaoNaColuna(auto.tagId, auto.companyId, prazo as number);
         const nomeDaRaia = raia
           ? (await raiaDoFunil(auto.companyId, auto.pipelineId))?.nome ?? null
           : null;
@@ -383,7 +405,7 @@ const RunIdleAutomationsService = async (): Promise<void> => {
             {
               automacao: auto.name,
               coluna: (auto as any).tag?.name ?? nomeDaRaia,
-              prazo: prazoPorExtenso(prazo),
+              prazo: prazoTexto,
               automationId: auto.id,
               tagId: auto.tagId,
               event: "idle"
@@ -392,7 +414,7 @@ const RunIdleAutomationsService = async (): Promise<void> => {
         }
         if (parados.length) {
           logger.info(
-            `[kanban-tempo] automação ${auto.id} ("${auto.name}"): ${parados.length} atendimento(s) sem interação há ${prazoPorExtenso(prazo)}`
+            `[kanban-tempo] automação ${auto.id} ("${auto.name}"): ${parados.length} atendimento(s) sem interação há ${prazoTexto}`
           );
         }
         continue;

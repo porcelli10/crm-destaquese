@@ -6190,6 +6190,42 @@ em `MessageFunnelServices/modeloReagendamento.ts`; quem instala é
   por SQL no passo 133 (backup `funil45-passo133-antes-20261118.csv`).
 - Enquanto um template está PENDING, o passo falha e o funil segue.
 
+## Pedidos da Mac Fix (empresa 94, 2026-11-18)
+
+- **Follow-up num horário fixo.** O gatilho "Tempo na Coluna" ganhou o modo
+  "Num horário fixo": `atTime` ("HH:MM") + `afterDays` (1–30) no gatilho —
+  roda no N-ésimo dia de calendário depois da ENTRADA na coluna, naquela hora,
+  no fuso do Brasil (`prazoDaColuna.janelaPorHorario`, 6 testes com TZ=UTC).
+  Com `atTime`, os minutos não são lidos. A janela do `alertaValidoDesde` vale
+  igual: card cujo horário já passou antes de salvar não dispara. A Mac Fix já
+  tinha montado as colunas e automações de follow-up (Follow-Up, Follow-Up 2º
+  Dia, "Cancelar Follow-up" por `message_received`, Perdido); falta só trocar
+  os gatilhos para o horário fixo e pôr "Finalizar atendimento" com motivo no
+  último passo. **As mensagens dela são texto livre**: só funcionam na conexão
+  uazapi; na oficial, fora das 24h, precisam de template.
+- **Devolver ao agente em minutos.** `Settings.despausarAgenteMinutos` (5 a
+  10080) vence o `despausarAgenteHoras`; a tela tem número + unidade. O job
+  passou de `*/10` para `*/2` (**remover o repeatable antigo `*/10` depois do
+  deploy** — o Bull não substitui). `despausarAgenteSoClienteEsperando`: só
+  devolve quando o cliente falou por último (`lastMessageFromMe = false`) —
+  sem isso, com 10 min, o atendimento sairia do vendedor quando é o CLIENTE
+  que demora. O agente responde o pendente na devolução
+  (`responderPendenteNaDevolucao`, no repo do agente).
+- **Vendedor tem 1 min antes da IA** (repo do agente, `lib/esperar-vendedor.ts`,
+  commit `46d071d`): `esperarVendedorNovoLeadSeg` na config do agente (aba de
+  ritmo). Conversa sem nenhuma resposta ainda → a 1ª resposta da IA espera esse
+  tempo; se a equipe responder antes, o lead pausa e o job cai fora no worker.
+  Nasce 0 (desligado). Só com a fila QStash ligada.
+- **Aparelhos usados para MacBook.** `UsedDevices.deviceType` (celular, tablet,
+  notebook, relógio, outro; os antigos = celular) e `batteryCycles` (migration
+  `20261118190000`). Para notebook/relógio/outro, `imei1` guarda o **número de
+  série** — busca, trava de duplicidade e termo continuam usando a coluna.
+  Notebook troca Câmeras/Face ID por Teclado, Trackpad e Portas, e o termo em
+  PDF segue o tipo.
+- **Apagar/editar mensagem na API oficial: não existe.** A Meta só avisa quando
+  o próprio celular apaga/edita (Coexistência). Na conexão uazapi não foi
+  verificado.
+
 ## O agente consulta as O.S. do CRM: `GET /api/os` (2026-09-18)
 
 Pergunta do Fabio: *"quando o cliente perguntar como está a O.S. de número X,

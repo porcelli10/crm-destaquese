@@ -131,3 +131,73 @@ export const prazoPorExtenso = (minutos: number): string => {
   const resto = minutos % 60;
   return `${horas}h${String(resto).padStart(2, "0")}`;
 };
+
+/*
+ * ## Horário fixo: "no dia seguinte, às 08:00" (2026-11-18, Mac Fix)
+ *
+ * O follow-up de loja não é "24 horas depois": é "amanhã cedo". Com prazo em
+ * minutos, o card que entra às 23h receberia a mensagem às 23h do dia seguinte.
+ * O gatilho "Tempo na Coluna" aceita então `atTime` ("HH:MM") e `afterDays`
+ * (1 a 30): dispara no N-ésimo dia de calendário depois da ENTRADA na coluna,
+ * naquela hora. Dia e hora são os do BRASIL (-03:00 cravado, como no resto do
+ * sistema) — o container roda em UTC.
+ *
+ * A janela continua sendo de ENTRADA na coluna, como a do prazo em minutos, e
+ * por isso o resto do serviço (marcador por entrada, teto, janela do
+ * `alertaValidoDesde`) vale igual: o card dispara quando o seu instante devido
+ * (dia da entrada + N, às HH:MM) está entre `valeDesde` e agora.
+ */
+const DIA_MS = 24 * 60 * 60 * 1000;
+const FUSO_MS = 3 * 60 * 60 * 1000; // Brasil = UTC-3
+
+export interface HorarioDoGatilho {
+  dias: number;
+  hora: number;
+  minuto: number;
+}
+
+export const DIAS_MAXIMO_HORARIO = 30;
+
+export const horarioDoGatilho = (gatilho?: any): HorarioDoGatilho | null => {
+  const at = String(gatilho?.atTime ?? "").trim();
+  const casou = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(at);
+  if (!casou) return null;
+  const dias = Number(gatilho?.afterDays);
+  if (!Number.isInteger(dias) || dias < 1 || dias > DIAS_MAXIMO_HORARIO) {
+    return null;
+  }
+  return { dias, hora: Number(casou[1]), minuto: Number(casou[2]) };
+};
+
+/** Índice do dia civil do Brasil em que o instante cai. */
+const diaDoBrasil = (ms: number): number => Math.floor((ms - FUSO_MS) / DIA_MS);
+/** Meia-noite (Brasil) de um índice de dia, em ms UTC. */
+const meiaNoite = (dia: number): number => dia * DIA_MS + FUSO_MS;
+
+export const janelaPorHorario = (
+  h: HorarioDoGatilho,
+  valeDesde: Date,
+  agora: Date = new Date()
+): JanelaDoAlerta => {
+  const horaMs = (h.hora * 60 + h.minuto) * 60 * 1000;
+
+  // último dia de entrada cujo instante devido já passou
+  const ultimo = diaDoBrasil(agora.getTime() - horaMs) - h.dias;
+
+  // primeiro dia de entrada cujo instante devido é >= valeDesde
+  const x = valeDesde.getTime() - horaMs;
+  let teto = diaDoBrasil(x);
+  if (meiaNoite(teto) < x) teto += 1;
+  const primeiro = teto - h.dias;
+
+  return {
+    entrouDepoisDe: new Date(meiaNoite(primeiro)),
+    entrouAte: new Date(meiaNoite(ultimo + 1) - 1)
+  };
+};
+
+export const horarioPorExtenso = (h: HorarioDoGatilho): string => {
+  const hora = `${String(h.hora).padStart(2, "0")}:${String(h.minuto).padStart(2, "0")}`;
+  if (h.dias === 1) return `no dia seguinte às ${hora}`;
+  return `${h.dias} dias depois às ${hora}`;
+};

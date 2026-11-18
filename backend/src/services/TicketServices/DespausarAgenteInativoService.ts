@@ -28,6 +28,23 @@ export const CHAVE_HORAS = "despausarAgenteHoras";
  */
 export const CHAVE_PRESERVA_ATENDENTE = "despausarAgentePreservaAtendente";
 
+/**
+ * Prazo em MINUTOS (2026-11-18, pedido da Mac Fix: "se o humano ficar 10 min
+ * sem responder, a IA atende"). Quando existe e é válido, vence o
+ * `despausarAgenteHoras`. Piso de 5 min.
+ */
+export const CHAVE_MINUTOS = "despausarAgenteMinutos";
+export const MINUTOS_MINIMO = 5;
+export const MINUTOS_MAXIMO = 10080;
+
+/**
+ * "enabled" = só devolve quando o CLIENTE falou por último
+ * (`lastMessageFromMe = false`): é o cliente esperando a resposta de uma
+ * pessoa. Sem isto, com prazo de minutos, o atendimento sairia das mãos do
+ * vendedor sempre que o CLIENTE demorasse a responder.
+ */
+export const CHAVE_SO_CLIENTE_ESPERANDO = "despausarAgenteSoClienteEsperando";
+
 export const HORAS_PADRAO = 3;
 
 /*
@@ -149,12 +166,16 @@ const DespausarAgenteInativoService = async (
 
   if (ligado?.value !== "enabled") return { ...vazio, desligado: true };
 
-  const horas = await horasConfiguradas(companyId);
-  if (!horas) return { ...vazio, desligado: true };
+  const minutos = await minutosConfigurados(companyId);
+  if (!minutos) return { ...vazio, desligado: true };
 
   const preservaAtendente = await preservarAtendente(companyId);
+  const soClienteEsperando = await chaveLigada(
+    companyId,
+    CHAVE_SO_CLIENTE_ESPERANDO
+  );
 
-  const corte = new Date(Date.now() - horas * 60 * 60 * 1000);
+  const corte = new Date(Date.now() - minutos * 60 * 1000);
 
   /*
    * `open` apenas. `pending` já está com o agente retomado (foi um
@@ -176,7 +197,8 @@ const DespausarAgenteInativoService = async (
        * seguintes, porque os mesmos 200 viriam sempre na frente — a mesma
        * armadilha que `CANDIDATOS_POR_RODADA` existe para evitar.
        */
-      ...(preservaAtendente ? { userId: null } : {})
+      ...(preservaAtendente ? { userId: null } : {}),
+      ...(soClienteEsperando ? { lastMessageFromMe: false } : {})
     },
     // `unreadMessages` entra na leitura porque o `UpdateTicketService` o zera
     // — ver `restaurarNaoLidas` no fim do laço.
@@ -318,7 +340,7 @@ const DespausarAgenteInativoService = async (
   if (devolvidos || falhas) {
     logger.info(
       `[despausarAgente] empresa ${companyId}: ${devolvidos} devolvidos para a fila ` +
-        `(${horas}h sem interação${preservaAtendente ? ", só os sem vendedor" : ""}), ` +
+        `(${minutos} min sem interação${preservaAtendente ? ", só os sem vendedor" : ""}${soClienteEsperando ? ", só com o cliente esperando" : ""}), ` +
         `${resumo.comInteracaoRecente} com conversa recente, ` +
         `${resumo.travadosPelaColuna} em coluna que mantém o agente pausado, ` +
         `${resumo.adiados} adiados para a próxima rodada, ${falhas} falhas`
@@ -423,6 +445,45 @@ const preservarAtendente = async (companyId: number): Promise<boolean> => {
     key: CHAVE_PRESERVA_ATENDENTE
   });
   return guardado?.value === "enabled";
+};
+
+const chaveLigada = async (companyId: number, key: string): Promise<boolean> => {
+  const guardado = await ListSettingsServiceOne({ companyId, key });
+  return guardado?.value === "enabled";
+};
+
+/**
+ * O prazo em minutos: `despausarAgenteMinutos` quando existe e é válido; senão
+ * o `despausarAgenteHoras` de sempre, convertido. Minuto inválido é tratado
+ * como o de horas inválido — a empresa não é processada e fica o WARN.
+ */
+const minutosConfigurados = async (
+  companyId: number
+): Promise<number | null> => {
+  const guardado = await ListSettingsServiceOne({
+    companyId,
+    key: CHAVE_MINUTOS
+  });
+  const bruto = (guardado?.value ?? "").trim();
+
+  if (bruto) {
+    const minutos = Number(bruto);
+    if (
+      Number.isInteger(minutos) &&
+      minutos >= MINUTOS_MINIMO &&
+      minutos <= MINUTOS_MAXIMO
+    ) {
+      return minutos;
+    }
+    logger.warn(
+      `[despausarAgente] empresa ${companyId} com prazo em minutos inválido ("${bruto}"): ` +
+        `nada foi devolvido. O valor precisa ser um inteiro entre ${MINUTOS_MINIMO} e ${MINUTOS_MAXIMO}.`
+    );
+    return null;
+  }
+
+  const horas = await horasConfiguradas(companyId);
+  return horas ? horas * 60 : null;
 };
 
 export default DespausarAgenteInativoService;

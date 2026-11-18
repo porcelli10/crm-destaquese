@@ -388,6 +388,13 @@ const AutomationBuilderModal = ({
      */
     const prazoIncompleto = triggers.find((t) => {
       if (t.type !== "idle_column" && t.type !== "no_interaction") return false;
+      if (t.type === "idle_column" && t.atTime) {
+        const dias = Number(t.afterDays);
+        return (
+          !/^([01]\d|2[0-3]):[0-5]\d$/.test(String(t.atTime)) ||
+          !Number.isInteger(dias) || dias < 1 || dias > 30
+        );
+      }
       const min =
         t.minutes !== undefined && t.minutes !== null && t.minutes !== ""
           ? Number(t.minutes)
@@ -398,7 +405,7 @@ const AutomationBuilderModal = ({
     });
     if (prazoIncompleto) {
       toast.warn(
-        "Informe o tempo do gatilho: no mínimo 5 minutos."
+        "Informe o tempo do gatilho: no mínimo 5 minutos (ou, no horário fixo, de 1 a 30 dias e a hora)."
       );
       return;
     }
@@ -1256,6 +1263,7 @@ const AutomationBuilderModal = ({
                 gatilho={t}
                 tagId={tagId}
                 onChange={(minutos) => updateTrigger(i, { minutes: minutos, days: undefined })}
+                onChangeHorario={(patch) => updateTrigger(i, patch)}
               />
             )}
             {/*

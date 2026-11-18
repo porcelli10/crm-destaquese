@@ -43,6 +43,39 @@ export const normalizarImei = (valor: any): string | null => {
   return d.length >= 14 && d.length <= 16 ? d : t.toUpperCase();
 };
 
+/*
+ * Tipo de aparelho (2026-11-18, pedido da Mac Fix: MacBook). O módulo nasceu
+ * para celular; notebook não tem IMEI. O identificador continua morando em
+ * `imei1` — é ele que a busca, a trava de duplicidade e o termo usam —, mas
+ * para notebook/relógio/outro ele é o NÚMERO DE SÉRIE.
+ */
+export const TIPOS_DE_APARELHO = [
+  { chave: "celular", rotulo: "Celular" },
+  { chave: "tablet", rotulo: "Tablet" },
+  { chave: "notebook", rotulo: "Notebook / MacBook" },
+  { chave: "relogio", rotulo: "Relógio" },
+  { chave: "outro", rotulo: "Outro" }
+];
+
+export const tipoDeAparelho = (v: any): string => {
+  const t = texto(v).toLowerCase();
+  return TIPOS_DE_APARELHO.some(x => x.chave === t) ? t : "celular";
+};
+
+/** Celular e tablet têm IMEI; os outros, número de série. */
+export const usaImei = (tipo: any): boolean =>
+  ["celular", "tablet"].includes(tipoDeAparelho(tipo));
+
+export const rotuloDoIdentificador = (tipo: any): string =>
+  usaImei(tipo) ? "IMEI" : "Número de série";
+
+/** Ciclos de bateria (macOS mostra em Informações do Sistema). */
+export const ciclosDaBateria = (v: any): number | null => {
+  if (v === null || v === undefined || String(v).trim() === "") return null;
+  const n = Math.round(Number(v));
+  return Number.isFinite(n) && n >= 0 && n <= 100000 ? n : null;
+};
+
 export const ACESSORIOS_DA_COMPRA = [
   { chave: "caixa", rotulo: "Caixa" },
   { chave: "carregador", rotulo: "Carregador" },
@@ -84,7 +117,20 @@ export const CONDICOES = {
     { chave: "trocada", rotulo: "Trocada" }
   ],
   cameras: [{ chave: "ok", rotulo: "OK" }],
-  biometria: [{ chave: "ok", rotulo: "OK" }]
+  biometria: [{ chave: "ok", rotulo: "OK" }],
+  // notebook
+  teclado: [
+    { chave: "ok", rotulo: "OK" },
+    { chave: "defeito", rotulo: "Com defeito" }
+  ],
+  trackpad: [
+    { chave: "ok", rotulo: "OK" },
+    { chave: "defeito", rotulo: "Com defeito" }
+  ],
+  portas: [
+    { chave: "ok", rotulo: "OK" },
+    { chave: "defeito", rotulo: "Com defeito" }
+  ]
 };
 
 const lerJson = (bruto: any, padrao: any) => {
@@ -110,6 +156,9 @@ export interface Condicoes {
   tela: string | null;
   cameras: string | null;
   biometria: string | null;
+  teclado: string | null;
+  trackpad: string | null;
+  portas: string | null;
 }
 
 export const lerCondicoes = (bruto: any): Condicoes => {
@@ -122,7 +171,10 @@ export const lerCondicoes = (bruto: any): Condicoes => {
     marcasDeUso: pega("marcasDeUso"),
     tela: pega("tela"),
     cameras: pega("cameras"),
-    biometria: pega("biometria")
+    biometria: pega("biometria"),
+    teclado: pega("teclado"),
+    trackpad: pega("trackpad"),
+    portas: pega("portas")
   };
 };
 

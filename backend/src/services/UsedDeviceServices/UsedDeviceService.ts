@@ -21,6 +21,10 @@ import {
   documentoFormatado,
   formaDePagamento,
   imeiValido,
+  usaImei,
+  tipoDeAparelho,
+  rotuloDoIdentificador,
+  ciclosDaBateria,
   lerCondicoes,
   listaDeChaves,
   normalizarImei,
@@ -132,8 +136,11 @@ export const serializar = (a: UsedDevice, admin: boolean) => {
     color: a.color,
     imei1: a.imei1,
     imei2: a.imei2,
-    imeiValido: a.imei1 ? imeiValido(a.imei1) : null,
+    imeiValido: a.imei1 && usaImei(a.deviceType) ? imeiValido(a.imei1) : null,
+    deviceType: tipoDeAparelho(a.deviceType),
+    identificador: rotuloDoIdentificador(a.deviceType),
     batteryHealth: a.batteryHealth,
+    batteryCycles: a.batteryCycles ?? null,
     accessories: listaDeChaves(a.accessories, ACESSORIOS_DA_COMPRA),
     accessoriesOther: a.accessoriesOther,
     conditions: lerCondicoes(a.conditions),
@@ -349,7 +356,7 @@ const conferirImeiLivre = async (
   });
   if (outro) {
     throw new AppError(
-      `Este IMEI já está no estoque (aparelho nº ${numeroDoAparelho(outro.number)}).`
+      `Este IMEI / número de série já está no estoque (aparelho nº ${numeroDoAparelho(outro.number)}).`
     );
   }
 };
@@ -378,6 +385,8 @@ const camposDoAparelho = (d: Record<string, any>) => {
   if (d.imei2 !== undefined) campos.imei2 = normalizarImei(d.imei2);
   if (d.sellerDocument !== undefined) campos.sellerDocument = documentoFormatado(d.sellerDocument);
   if (d.batteryHealth !== undefined) campos.batteryHealth = saudeDaBateria(d.batteryHealth);
+  if (d.batteryCycles !== undefined) campos.batteryCycles = ciclosDaBateria(d.batteryCycles);
+  if (d.deviceType !== undefined) campos.deviceType = tipoDeAparelho(d.deviceType);
   if (d.accessories !== undefined) {
     campos.accessories = JSON.stringify(listaDeChaves(d.accessories, ACESSORIOS_DA_COMPRA));
   }
@@ -408,7 +417,13 @@ export const comprarAparelho = async ({ companyId, userId, dados }: Compra) => {
   const campos = camposDoAparelho(dados);
 
   if (!campos.model) throw new AppError("Informe a marca/modelo do aparelho.");
-  if (!campos.imei1) throw new AppError("Informe o IMEI 1 do aparelho.");
+  if (!campos.imei1) {
+    throw new AppError(
+      usaImei(campos.deviceType)
+        ? "Informe o IMEI 1 do aparelho."
+        : "Informe o número de série do aparelho."
+    );
+  }
   if (!campos.sellerName) throw new AppError("Informe o nome do vendedor.");
 
   const preco = dinheiro(dados.purchasePrice);
@@ -444,7 +459,9 @@ export const comprarAparelho = async ({ companyId, userId, dados }: Compra) => {
         continue;
       }
       if (err?.name === "SequelizeUniqueConstraintError" && indice.includes("imei")) {
-        throw new AppError("Este IMEI já está no estoque.");
+        throw new AppError(
+          `Este ${rotuloDoIdentificador(campos.deviceType)} já está no estoque.`
+        );
       }
       throw err;
     }
@@ -455,7 +472,7 @@ export const comprarAparelho = async ({ companyId, userId, dados }: Compra) => {
   const entrada = await FinancialEntry.create({
     companyId,
     type: "despesa",
-    description: `Compra do aparelho nº ${numeroDoAparelho(aparelho.number)} — ${rotuloDoAparelho(aparelho)} (IMEI ${aparelho.imei1})`,
+    description: `Compra do aparelho nº ${numeroDoAparelho(aparelho.number)} — ${rotuloDoAparelho(aparelho)} (${rotuloDoIdentificador(aparelho.deviceType)} ${aparelho.imei1})`,
     category: CATEGORIA_COMPRA,
     amount: preco,
     dueDate: hoje(),
@@ -487,7 +504,13 @@ export const atualizarAparelho = async (
   const campos = camposDoAparelho(dados);
 
   if (campos.model === null) throw new AppError("Informe a marca/modelo do aparelho.");
-  if (campos.imei1 === null) throw new AppError("Informe o IMEI 1 do aparelho.");
+  if (campos.imei1 === null) {
+    throw new AppError(
+      usaImei(campos.deviceType ?? aparelho.deviceType)
+        ? "Informe o IMEI 1 do aparelho."
+        : "Informe o número de série do aparelho."
+    );
+  }
   if (campos.sellerName === null) throw new AppError("Informe o nome do vendedor.");
 
   if (dados.sellerContactId !== undefined) {
@@ -743,7 +766,7 @@ export const venderAparelho = async ({ companyId, userId, deviceId, dados }: Ven
   const entrada = await FinancialEntry.create({
     companyId,
     type: "receita",
-    description: `Venda do aparelho nº ${numeroDoAparelho(aparelho.number)} — ${rotuloDoAparelho(aparelho)} (IMEI ${aparelho.imei1})`,
+    description: `Venda do aparelho nº ${numeroDoAparelho(aparelho.number)} — ${rotuloDoAparelho(aparelho)} (${rotuloDoIdentificador(aparelho.deviceType)} ${aparelho.imei1})`,
     category: CATEGORIA_VENDA,
     amount: preco,
     dueDate: hoje(),

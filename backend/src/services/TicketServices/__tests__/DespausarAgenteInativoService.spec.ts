@@ -40,6 +40,8 @@ import DespausarAgenteInativoService, {
   CHAVE_DESPAUSAR,
   CHAVE_HORAS,
   CHAVE_PRESERVA_ATENDENTE,
+  CHAVE_MINUTOS,
+  CHAVE_SO_CLIENTE_ESPERANDO,
   HORAS_PADRAO,
   MAX_POR_RODADA
 } from "../DespausarAgenteInativoService";
@@ -60,11 +62,15 @@ const buscarTravados = ticketsComAgenteTravado as unknown as jest.Mock;
 const configurar = ({
   ligado = "enabled",
   horas,
-  preservaAtendente
+  preservaAtendente,
+  minutos,
+  soCliente
 }: {
   ligado?: string | null;
   horas?: string;
   preservaAtendente?: string;
+  minutos?: string;
+  soCliente?: string;
 } = {}) => {
   lerSetting.mockImplementation(async ({ key }: any) => {
     if (key === CHAVE_DESPAUSAR) {
@@ -72,6 +78,12 @@ const configurar = ({
     }
     if (key === CHAVE_HORAS) {
       return horas === undefined ? undefined : { value: horas };
+    }
+    if (key === CHAVE_MINUTOS) {
+      return minutos === undefined ? undefined : { value: minutos };
+    }
+    if (key === CHAVE_SO_CLIENTE_ESPERANDO) {
+      return soCliente === undefined ? undefined : { value: soCliente };
     }
     if (key === CHAVE_PRESERVA_ATENDENTE) {
       return preservaAtendente === undefined
@@ -471,5 +483,48 @@ describe("DespausarAgenteInativoService", () => {
       expect(resumo.falhas).toBe(0);
       expect(resumo.adiados).toBe(2);
     });
+  });
+});
+
+describe("prazo em minutos e cliente esperando (Mac Fix, 2026-11-18)", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    buscarTickets.mockResolvedValue([]);
+    buscarMensagens.mockResolvedValue([]);
+    buscarTravados.mockResolvedValue(new Set());
+  });
+
+  it("os minutos vencem as horas", async () => {
+    configurar({ horas: "8", minutos: "10" });
+    const antes = Date.now();
+    await DespausarAgenteInativoService(94);
+    const corte: Date = buscarTickets.mock.calls[0][0].where.updatedAt[Op.lt];
+    const minutosAtras = (antes - corte.getTime()) / 60000;
+    expect(minutosAtras).toBeGreaterThanOrEqual(9.99);
+    expect(minutosAtras).toBeLessThan(10.1);
+  });
+
+  it.each(["0", "4", "2.5", "abc", "20000"])(
+    "minuto inválido (%s) deixa a empresa de fora, sem cair nas horas",
+    async valor => {
+      configurar({ horas: "3", minutos: valor });
+      const resumo = await DespausarAgenteInativoService(94);
+      expect(resumo.desligado).toBe(true);
+      expect(buscarTickets).not.toHaveBeenCalled();
+    }
+  );
+
+  it("com cliente esperando ligado, só entra quem o cliente falou por último", async () => {
+    configurar({ minutos: "10", soCliente: "enabled" });
+    await DespausarAgenteInativoService(94);
+    expect(buscarTickets.mock.calls[0][0].where.lastMessageFromMe).toBe(false);
+  });
+
+  it("desligado, não filtra por quem falou por último", async () => {
+    configurar({ minutos: "10" });
+    await DespausarAgenteInativoService(94);
+    expect(buscarTickets.mock.calls[0][0].where).not.toHaveProperty(
+      "lastMessageFromMe"
+    );
   });
 });

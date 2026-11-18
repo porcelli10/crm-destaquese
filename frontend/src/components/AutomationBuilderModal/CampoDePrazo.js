@@ -47,8 +47,11 @@ const unidadeDoPrazo = (minutos) => {
  * O tamanho do passivo é real: medido em 2026-09-25, **13.953 dos 15.090
  * cards** em coluna estão lá há mais de 24 horas, com mediana de 267h.
  */
-const CampoDePrazo = ({ gatilho, tagId, onChange }) => {
-  const minutos = minutosDoGatilho(gatilho);
+const CampoDePrazo = ({ gatilho, tagId, onChange, onChangeHorario }) => {
+  // "Tempo na Coluna" num HORÁRIO fixo (2026-11-18): "no dia seguinte às
+  // 08:00". Com atTime gravado, o servidor ignora os minutos.
+  const modoHorario = gatilho?.type === "idle_column" && !!gatilho?.atTime;
+  const minutos = modoHorario ? null : minutosDoGatilho(gatilho);
   const [unidade, setUnidade] = useState(() => unidadeDoPrazo(minutos));
   const [passivo, setPassivo] = useState(null);
 
@@ -100,9 +103,70 @@ const CampoDePrazo = ({ gatilho, tagId, onChange }) => {
     };
   }, [soTempoNaColuna, tagId, minutos]);
 
+  const seletorDeModo = soTempoNaColuna && onChangeHorario && (
+    <FormControl variant="outlined" margin="dense" style={{ width: 210 }}>
+      <InputLabel>Quando</InputLabel>
+      <Select
+        value={modoHorario ? "horario" : "tempo"}
+        label="Quando"
+        onChange={(e) => {
+          if (e.target.value === "horario") {
+            onChangeHorario({ atTime: "08:00", afterDays: 1, minutes: undefined, days: undefined });
+          } else {
+            onChangeHorario({ atTime: undefined, afterDays: undefined, minutes: 60 });
+          }
+        }}
+      >
+        <MenuItem value="tempo">Depois de um tempo</MenuItem>
+        <MenuItem value="horario">Num horário fixo</MenuItem>
+      </Select>
+    </FormControl>
+  );
+
+  if (modoHorario) {
+    const dias = Number(gatilho.afterDays) || "";
+    return (
+      <div style={{ marginTop: 4 }}>
+        <div style={{ display: "flex", gap: 8, alignItems: "flex-start", flexWrap: "wrap" }}>
+          {seletorDeModo}
+          <TextField
+            label="Dias depois"
+            type="number"
+            value={dias}
+            inputProps={{ min: 1, max: 30 }}
+            onChange={(e) => {
+              const n = Number(e.target.value);
+              onChangeHorario({ afterDays: Number.isInteger(n) && n > 0 ? n : "" });
+            }}
+            variant="outlined"
+            margin="dense"
+            style={{ width: 120 }}
+          />
+          <TextField
+            label="Às"
+            type="time"
+            value={gatilho.atTime || ""}
+            onChange={(e) => onChangeHorario({ atTime: e.target.value })}
+            variant="outlined"
+            margin="dense"
+            InputLabelProps={{ shrink: true }}
+            style={{ width: 130 }}
+          />
+        </div>
+        <Typography variant="caption" display="block" color="textSecondary">
+          {dias === 1
+            ? `Roda no dia seguinte ao que o card entrou nesta coluna, às ${gatilho.atTime || "--:--"} (horário de Brasília).`
+            : `Roda ${dias || "N"} dias depois do dia em que o card entrou nesta coluna, às ${gatilho.atTime || "--:--"} (horário de Brasília).`}
+          {" "}Cards que já estavam na coluna antes de salvar só rodam se o horário deles ainda não tiver passado.
+        </Typography>
+      </div>
+    );
+  }
+
   return (
     <div style={{ marginTop: 4 }}>
-      <div style={{ display: "flex", gap: 8, alignItems: "flex-start" }}>
+      <div style={{ display: "flex", gap: 8, alignItems: "flex-start", flexWrap: "wrap" }}>
+        {seletorDeModo}
         <TextField
           label="Tempo"
           type="number"

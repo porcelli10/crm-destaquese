@@ -21,8 +21,10 @@ import { AuthContext } from "../../context/Auth/AuthContext";
 import { valorEmReais } from "../../helpers/valorEmReais";
 import {
   ACESSORIOS_DA_COMPRA,
-  CONDICOES,
   FORMAS_DE_PAGAMENTO,
+  TIPOS_DE_APARELHO,
+  condicoesDoTipo,
+  usaImei,
   enviarFotos,
   imeiValido,
 } from "../../helpers/aparelhosUsados";
@@ -49,6 +51,7 @@ const VAZIO = {
   sellerRg: "",
   sellerPhone: "",
   sellerAddress: "",
+  deviceType: "celular",
   brand: "",
   model: "",
   capacity: "",
@@ -56,12 +59,13 @@ const VAZIO = {
   imei1: "",
   imei2: "",
   batteryHealth: "",
+  batteryCycles: "",
   purchasePrice: "",
   purchasePaymentMethod: "PIX",
   askingPrice: "",
   accessories: [],
   accessoriesOther: "",
-  conditions: { marcasDeUso: null, tela: null, cameras: null, biometria: null },
+  conditions: { marcasDeUso: null, tela: null, cameras: null, biometria: null, teclado: null, trackpad: null, portas: null },
   technicalNote: "",
   notes: "",
 };
@@ -99,6 +103,8 @@ const UsedDeviceModal = ({ open, onClose, aparelho, onSalvo }) => {
         Object.keys(VAZIO).map((k) => [k, aparelho[k] ?? VAZIO[k]])
       ),
       batteryHealth: aparelho.batteryHealth ?? "",
+      batteryCycles: aparelho.batteryCycles ?? "",
+      deviceType: aparelho.deviceType || "celular",
       purchasePrice: aparelho.purchasePrice ?? "",
       askingPrice: aparelho.askingPrice ?? "",
       conditions: { ...VAZIO.conditions, ...(aparelho.conditions || {}) },
@@ -170,7 +176,9 @@ const UsedDeviceModal = ({ open, onClose, aparelho, onSalvo }) => {
     }
   };
 
-  const imeiSuspeito = form.imei1 && !imeiValido(form.imei1);
+  const comImei = usaImei(form.deviceType);
+  const ehNotebook = form.deviceType === "notebook";
+  const imeiSuspeito = comImei && form.imei1 && !imeiValido(form.imei1);
 
   return (
     <Dialog open={open} onClose={onClose} maxWidth="md" fullWidth scroll="paper">
@@ -206,13 +214,21 @@ const UsedDeviceModal = ({ open, onClose, aparelho, onSalvo }) => {
         <div className={classes.secao}>2. Aparelho</div>
         <Grid container spacing={1}>
           <Grid item xs={12} sm={4}>
+            <TextField select label="Tipo" value={form.deviceType} onChange={muda("deviceType")} variant="outlined" margin="dense" fullWidth>
+              {TIPOS_DE_APARELHO.map((t) => (
+                <MenuItem key={t.chave} value={t.chave}>{t.rotulo}</MenuItem>
+              ))}
+            </TextField>
+          </Grid>
+          <Grid item xs={12} sm={8} />
+          <Grid item xs={12} sm={4}>
             <TextField label="Marca" value={form.brand} onChange={muda("brand")} variant="outlined" margin="dense" fullWidth placeholder="Apple" />
           </Grid>
           <Grid item xs={12} sm={8}>
-            <TextField label="Modelo" value={form.model} onChange={muda("model")} variant="outlined" margin="dense" fullWidth required placeholder="iPhone 11" />
+            <TextField label="Modelo" value={form.model} onChange={muda("model")} variant="outlined" margin="dense" fullWidth required placeholder={ehNotebook ? "MacBook Air M1 13\"" : "iPhone 11"} />
           </Grid>
           <Grid item xs={6} sm={4}>
-            <TextField label="Capacidade" value={form.capacity} onChange={muda("capacity")} variant="outlined" margin="dense" fullWidth placeholder="128 GB" />
+            <TextField label="Capacidade" value={form.capacity} onChange={muda("capacity")} variant="outlined" margin="dense" fullWidth placeholder={ehNotebook ? "8 GB / 256 GB" : "128 GB"} />
           </Grid>
           <Grid item xs={6} sm={4}>
             <TextField label="Cor" value={form.color} onChange={muda("color")} variant="outlined" margin="dense" fullWidth />
@@ -220,9 +236,14 @@ const UsedDeviceModal = ({ open, onClose, aparelho, onSalvo }) => {
           <Grid item xs={6} sm={4}>
             <TextField label="Saúde da bateria (%)" value={form.batteryHealth} onChange={muda("batteryHealth")} variant="outlined" margin="dense" fullWidth type="number" inputProps={{ min: 0, max: 100 }} />
           </Grid>
+          {ehNotebook && (
+            <Grid item xs={6} sm={4}>
+              <TextField label="Ciclos de bateria" value={form.batteryCycles} onChange={muda("batteryCycles")} variant="outlined" margin="dense" fullWidth type="number" inputProps={{ min: 0 }} helperText="Informações do Sistema › Energia" />
+            </Grid>
+          )}
           <Grid item xs={12} sm={6}>
             <TextField
-              label="IMEI 1"
+              label={comImei ? "IMEI 1" : "Número de série"}
               value={form.imei1}
               onChange={muda("imei1")}
               variant="outlined"
@@ -230,12 +251,22 @@ const UsedDeviceModal = ({ open, onClose, aparelho, onSalvo }) => {
               fullWidth
               required
               error={Boolean(imeiSuspeito)}
-              helperText={imeiSuspeito ? "Confira: não parece um IMEI válido (15 dígitos)." : "Disque *#06# no aparelho."}
+              helperText={
+                imeiSuspeito
+                  ? "Confira: não parece um IMEI válido (15 dígitos)."
+                  : comImei
+                  ? "Disque *#06# no aparelho."
+                  : ehNotebook
+                  ? "No Mac: menu Apple › Sobre Este Mac."
+                  : "Na etiqueta ou nas configurações do aparelho."
+              }
             />
           </Grid>
-          <Grid item xs={12} sm={6}>
-            <TextField label="IMEI 2" value={form.imei2} onChange={muda("imei2")} variant="outlined" margin="dense" fullWidth />
-          </Grid>
+          {comImei && (
+            <Grid item xs={12} sm={6}>
+              <TextField label="IMEI 2" value={form.imei2} onChange={muda("imei2")} variant="outlined" margin="dense" fullWidth />
+            </Grid>
+          )}
           {(!editando || admin) && (
             <>
               <Grid item xs={12} sm={4}>
@@ -289,7 +320,7 @@ const UsedDeviceModal = ({ open, onClose, aparelho, onSalvo }) => {
         </div>
 
         <div className={classes.secao}>3. Condições declaradas e verificadas</div>
-        {CONDICOES.map((c) => (
+        {condicoesDoTipo(form.deviceType).map((c) => (
           <div key={c.campo} className={classes.condicao}>
             <span className={classes.rotuloCondicao}>{c.rotulo}</span>
             {c.opcoes.map((o) => (

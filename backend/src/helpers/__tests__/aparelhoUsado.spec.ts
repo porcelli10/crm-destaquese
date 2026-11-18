@@ -4,6 +4,10 @@ import {
   formaDePagamento,
   imeiValido,
   lerCondicoes,
+  tipoDeAparelho,
+  usaImei,
+  rotuloDoIdentificador,
+  ciclosDaBateria,
   listaDeChaves,
   normalizarImei,
   resultadoDaVenda,
@@ -59,8 +63,27 @@ describe("aparelhoUsado", () => {
       marcasDeUso: null,
       tela: "trocada",
       cameras: null,
-      biometria: null
+      biometria: null,
+      teclado: null,
+      trackpad: null,
+      portas: null
     });
+  });
+
+  it("notebook: condições próprias, número de série e ciclos", () => {
+    expect(lerCondicoes({ teclado: "defeito", trackpad: "ok" })).toMatchObject({
+      teclado: "defeito",
+      trackpad: "ok",
+      portas: null
+    });
+    expect(tipoDeAparelho("NOTEBOOK")).toBe("notebook");
+    expect(tipoDeAparelho("geladeira")).toBe("celular");
+    expect(usaImei("notebook")).toBe(false);
+    expect(usaImei("tablet")).toBe(true);
+    expect(rotuloDoIdentificador("notebook")).toBe("Número de série");
+    expect(ciclosDaBateria("312")).toBe(312);
+    expect(ciclosDaBateria("-1")).toBeNull();
+    expect(ciclosDaBateria("")).toBeNull();
   });
 
   it("saúde da bateria entre 0 e 100", () => {

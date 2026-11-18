@@ -139,6 +139,11 @@ export default function Options(props) {
   const [despausarHoras, setDespausarHoras] = useState("3");
   const [loadingDespausarHoras, setLoadingDespausarHoras] = useState(false);
   const [erroDespausarHoras, setErroDespausarHoras] = useState("");
+  // 2026-11-18 (Mac Fix): o prazo pode ser em minutos, e a devolução pode
+  // valer só quando o CLIENTE falou por último.
+  const [despausarUnidade, setDespausarUnidade] = useState("horas");
+  const [despausarSoCliente, setDespausarSoCliente] = useState("disabled");
+  const [loadingDespausarSoCliente, setLoadingDespausarSoCliente] = useState(false);
 
   /*
    * Lembrete diário de "atualize o Kanban". **Ausente = DESLIGADO**: ele manda
@@ -375,6 +380,19 @@ export default function Options(props) {
       );
       if (despausarHoras && despausarHoras.value) {
         setDespausarHoras(despausarHoras.value);
+      }
+      const despausarMinutos = settings.find(
+        (s) => s.key === "despausarAgenteMinutos"
+      );
+      if (despausarMinutos && String(despausarMinutos.value || "").trim()) {
+        setDespausarHoras(String(despausarMinutos.value).trim());
+        setDespausarUnidade("minutos");
+      }
+      const soCliente = settings.find(
+        (s) => s.key === "despausarAgenteSoClienteEsperando"
+      );
+      if (soCliente) {
+        setDespausarSoCliente(soCliente.value);
       }
 
       const osAgendar = settings.find((s) => s.key === "serviceOrderOnSchedule");
@@ -617,23 +635,40 @@ export default function Options(props) {
    * descobrir isso só pelo log do container seria caro — a pessoa acharia que
    * o interruptor está ligado e nada acontece.
    */
-  async function handleChangeDespausarHoras() {
+  async function handleChangeDespausarHoras(unidade = despausarUnidade) {
     const bruto = String(despausarHoras).trim();
-    const horas = Number(bruto);
+    const n = Number(bruto);
 
-    if (!Number.isInteger(horas) || horas < 1 || horas > 168) {
+    if (unidade === "minutos") {
+      if (!Number.isInteger(n) || n < 5 || n > 10080) {
+        setErroDespausarHoras("Informe um número inteiro de minutos, entre 5 e 10080.");
+        return;
+      }
+    } else if (!Number.isInteger(n) || n < 1 || n > 168) {
       setErroDespausarHoras("Informe um número inteiro de horas, entre 1 e 168.");
       return;
     }
 
     setErroDespausarHoras("");
     setLoadingDespausarHoras(true);
-    await update({
-      key: "despausarAgenteHoras",
-      value: String(horas),
-    });
+    // Os minutos vencem as horas no servidor; voltar para horas LIMPA os
+    // minutos, senão o valor antigo continuaria valendo.
+    if (unidade === "minutos") {
+      await update({ key: "despausarAgenteMinutos", value: String(n) });
+    } else {
+      await update({ key: "despausarAgenteHoras", value: String(n) });
+      await update({ key: "despausarAgenteMinutos", value: "" });
+    }
     toast.success(i18n.t("settings.options.toasts.success"));
     setLoadingDespausarHoras(false);
+  }
+
+  async function handleChangeDespausarSoCliente(value) {
+    setDespausarSoCliente(value);
+    setLoadingDespausarSoCliente(true);
+    await update({ key: "despausarAgenteSoClienteEsperando", value });
+    toast.success(i18n.t("settings.options.toasts.success"));
+    setLoadingDespausarSoCliente(false);
   }
 
   async function handleChangeLembreteKanban(value) {
@@ -1352,32 +1387,77 @@ export default function Options(props) {
             <FormHelperText>
               {loadingDespausarAgente
                 ? i18n.t("settings.options.updating")
-                : "Atendimento em Equipe sem nenhuma mensagem pelo prazo abaixo volta para FixIA, e o agente de IA é retomado naquele contato — assim ele responde se o cliente escrever de novo. Nada é enviado ao cliente. Ao ligar, os atendimentos já parados voltam aos poucos, 50 a cada 10 minutos."}
+                : "Atendimento em Equipe sem nenhuma mensagem pelo prazo abaixo volta para FixIA, e o agente de IA é retomado naquele contato: se o cliente estava esperando resposta, o agente responde na hora. Nada é enviado ao cliente. Ao ligar, os atendimentos já parados voltam aos poucos, 50 a cada 2 minutos."}
             </FormHelperText>
           </FormControl>
         </Grid>
 
         <Grid xs={12} sm={6} md={4} item>
           <FormControl className={classes.selectContainer}>
-            <TextField
-              id="despausar-agente-horas"
-              label="Horas sem interação"
-              type="number"
-              value={despausarHoras}
-              disabled={despausarAgente !== "enabled"}
-              error={!!erroDespausarHoras}
-              inputProps={{ min: 1, max: 168 }}
-              onChange={(e) => {
-                setDespausarHoras(e.target.value);
-                setErroDespausarHoras("");
-              }}
-              onBlur={handleChangeDespausarHoras}
-            />
+            <div style={{ display: "flex", gap: 8 }}>
+              <TextField
+                id="despausar-agente-horas"
+                label="Tempo sem interação"
+                type="number"
+                value={despausarHoras}
+                disabled={despausarAgente !== "enabled"}
+                error={!!erroDespausarHoras}
+                inputProps={
+                  despausarUnidade === "minutos"
+                    ? { min: 5, max: 10080 }
+                    : { min: 1, max: 168 }
+                }
+                onChange={(e) => {
+                  setDespausarHoras(e.target.value);
+                  setErroDespausarHoras("");
+                }}
+                onBlur={() => handleChangeDespausarHoras()}
+                style={{ flex: 1 }}
+              />
+              <TextField
+                select
+                label="Unidade"
+                value={despausarUnidade}
+                disabled={despausarAgente !== "enabled"}
+                onChange={(e) => {
+                  setDespausarUnidade(e.target.value);
+                  setErroDespausarHoras("");
+                  handleChangeDespausarHoras(e.target.value);
+                }}
+                style={{ width: 110 }}
+              >
+                <MenuItem value="minutos">minutos</MenuItem>
+                <MenuItem value="horas">horas</MenuItem>
+              </TextField>
+            </div>
             <FormHelperText error={!!erroDespausarHoras}>
               {erroDespausarHoras ||
                 (loadingDespausarHoras
                   ? i18n.t("settings.options.updating")
-                  : "Conta a partir da última mensagem da conversa, de qualquer lado. Padrão 3 horas; a faixa vai de 1 a 168 (uma semana).")}
+                  : "Conta a partir da última mensagem da conversa. Padrão 3 horas; de 5 minutos a uma semana. A conferência roda a cada 2 minutos.")}
+            </FormHelperText>
+          </FormControl>
+        </Grid>
+
+        <Grid xs={12} sm={6} md={4} item>
+          <FormControl className={classes.selectContainer}>
+            <FormControlLabel
+                control={
+                  <Switch
+                    color="primary"
+                    checked={despausarSoCliente === "enabled"}
+                    disabled={despausarAgente !== "enabled"}
+                    onChange={(e) =>
+                      handleChangeDespausarSoCliente(e.target.checked ? "enabled" : "disabled")
+                    }
+                  />
+                }
+                label="Só quando o cliente está esperando resposta"
+              />
+            <FormHelperText>
+              {loadingDespausarSoCliente
+                ? i18n.t("settings.options.updating")
+                : "Ligado: só volta para a IA o atendimento em que o CLIENTE mandou a última mensagem e ninguém da equipe respondeu no prazo. Se foi a equipe que falou por último (o cliente é que está demorando), o atendimento fica com ela. Recomendado para prazos curtos, de minutos."}
             </FormHelperText>
           </FormControl>
         </Grid>

@@ -2294,7 +2294,7 @@ export async function startQueueProcess() {
     "Despausar",
     {},
     {
-      repeat: { cron: "*/10 * * * *", key: "despausar-agente-inativo" },
+      repeat: { cron: "*/2 * * * *", key: "despausar-agente-inativo" },
       removeOnComplete: true
     }
   );
