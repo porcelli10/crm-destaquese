@@ -264,6 +264,19 @@ APENAS por `Messages.mediaUrl` entrou (campanha, template, resposta rápida e
 Listas para desfazer: `/root/backups/dedup-midia-mapa-20261116.tsv` e
 `orfaos-midia-apagados-20261116.tsv`. 116 → 98 GB.
 
+> **A limpeza de 16/11 apagou 676 FOTOS DE O.S.** (descoberto em 18/11, queixa
+> de "foto da O.S. sumindo / arquivo corrompido"). A busca de "nenhuma coluna
+> os cita" não olhava `ServiceOrders.entryPhotos`, que guarda os nomes dentro
+> de um **JSON** — as fotos da entrada do aparelho (desde 08/10) viraram
+> "órfãs". Oficial TI 386, World Tech 271, Jacell 13, Leo Cell 6. **Todas
+> restauradas em 18/11** do snapshot `/root/backups/midia/20261116-060045`
+> (lista em `/root/backups/fotos-os-restauradas-20261118.txt`). Conferido no
+> mesmo dia: dos 28 mil apagados, só essas 676 eram citadas no banco (grep dos
+> nomes no dump inteiro). **Qualquer varredura de órfãos tem de incluir
+> `ServiceOrders.entryPhotos` (JSON), `UsedDevicePhotos.fileName` e as
+> configurações em `Settings` (logo da O.S.)** — e o jeito seguro é o grep dos
+> nomes no `pg_dump`, que não depende de listar coluna nenhuma.
+
 **Compressão noturna**: `/root/comprimir-videos.sh`, cron `30 3 * * *`
 (00:30 Brasil, para às 08:30 UTC ou 15 GB de originais por noite). Recomprime
 `.mp4` com +7 dias no perfil do envio (720p, CRF 30) e troca **no lugar** —
