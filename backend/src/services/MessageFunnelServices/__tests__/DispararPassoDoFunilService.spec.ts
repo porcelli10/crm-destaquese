@@ -277,6 +277,60 @@ describe("DispararPassoDoFunilService", () => {
       );
     });
 
+    // LordFix 18/11: orçamento → "Ok! Obrigada." e o funil morria no passo 0 com "o cliente respondeu".
+    it("o cliente só deu RECIBO (ok/obrigada) por último → conta o silêncio desde o recibo, sem parar", async () => {
+      const execucao = execucaoFalsa();
+      runFindByPk.mockResolvedValue(execucao);
+      stepFindByPk.mockResolvedValue(passoFalso({ delayMinutes: 60 }));
+      messageFindOne
+        .mockResolvedValueOnce({ id: 1 })
+        .mockResolvedValueOnce({ fromMe: false, createdAt: minutosAtras(20) });
+      messageFindAll
+        .mockResolvedValueOnce([{ body: "Ok! Obrigada." }])
+        .mockResolvedValueOnce([{ fromMe: false, body: "Ok! Obrigada." }, { fromMe: true, body: "Orçamento: R$ 3.550" }]);
+
+      await DispararPassoDoFunilService(JOB);
+
+      expect(mandarTexto).not.toHaveBeenCalled();
+      expect(execucao.update).not.toHaveBeenCalledWith(expect.objectContaining({ status: "parado" }));
+      expect(funilQueueAdd).toHaveBeenCalledTimes(1);
+      const [, , opcoes] = funilQueueAdd.mock.calls[0];
+      expect(opcoes.delay).toBeGreaterThan(39 * 60000);
+      expect(opcoes.delay).toBeLessThanOrEqual(40 * 60000);
+    });
+
+    it("recibo antigo (mais que o atraso) → o passo sai agora", async () => {
+      const execucao = execucaoFalsa();
+      runFindByPk.mockResolvedValue(execucao);
+      stepFindByPk.mockResolvedValue(passoFalso({ delayMinutes: 60 }));
+      messageFindOne
+        .mockResolvedValueOnce({ id: 1 })
+        .mockResolvedValueOnce({ fromMe: false, createdAt: minutosAtras(90) });
+      messageFindAll
+        .mockResolvedValueOnce([{ body: "Entendi" }])
+        .mockResolvedValueOnce([{ fromMe: false, body: "Entendi" }, { fromMe: true, body: "Orçamento" }]);
+
+      await DispararPassoDoFunilService(JOB);
+
+      expect(mandarTexto).toHaveBeenCalled();
+    });
+
+    it("recibo seguido de pergunta → o cliente espera a loja: para", async () => {
+      const execucao = execucaoFalsa();
+      runFindByPk.mockResolvedValue(execucao);
+      messageFindOne
+        .mockResolvedValueOnce({ id: 1 })
+        .mockResolvedValueOnce({ fromMe: false, createdAt: minutosAtras(5) });
+      messageFindAll
+        .mockResolvedValueOnce([{ body: "Ok" }, { body: "Fica pronto no mesmo dia" }])
+        .mockResolvedValueOnce([{ fromMe: false, body: "Fica pronto no mesmo dia" }, { fromMe: false, body: "Ok" }, { fromMe: true, body: "Orçamento" }]);
+
+      await DispararPassoDoFunilService(JOB);
+
+      expect(mandarTexto).not.toHaveBeenCalled();
+      expect(execucao.update).toHaveBeenCalledWith(expect.objectContaining({ status: "parado", stoppedReason: "o cliente respondeu" }));
+    });
+
     // Christian - Cellphone Shop 28/10: "Pode realizar o serviço." → a loja "pode sim, em até 3x" → 3 cobranças.
     it("o cliente ACEITOU depois do início → para, mesmo com a loja falando por último", async () => {
       const execucao = execucaoFalsa();

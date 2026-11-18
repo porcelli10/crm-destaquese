@@ -31,6 +31,7 @@ import {
 } from "../../helpers/janelaDeConversa";
 import { ehTelefoneBrasileiro } from "../../helpers/numeroBrasileiro";
 import { clienteDecidiu } from "../../helpers/decisaoDoCliente";
+import { respostaNeutra } from "../../helpers/respostaNeutra";
 import formatBody from "../../helpers/Mustache";
 import {
   MOTIVO_DE_PARADA,
@@ -257,7 +258,36 @@ const DispararPassoDoFunilService = async (
           attributes: ["fromMe", "createdAt"]
         });
 
+        /*
+         * ### "Ok, obrigada" não é o cliente esperando a loja (18/11)
+         *
+         * Se TUDO o que o cliente disse depois da última fala da loja é recibo
+         * ("Ok", "Obrigada!", "Entendi", "vou ver e te aviso" — `respostaNeutra`),
+         * ninguém deve resposta a ninguém: vale como silêncio, contado a partir
+         * desse recibo. LordFix 18/11: 4 orçamentos da equipe morreram no passo 0
+         * com "o cliente respondeu" depois de um "Entendi" ou "Ok! Obrigada.".
+         */
+        let soRecibo = false;
         if (!ultima?.fromMe) {
+          const recentes = await Message.findAll({
+            where: {
+              ticketId: execucao.ticketId,
+              isDeleted: false,
+              createdAt: { [Op.gt]: execucao.startedAt }
+            },
+            order: [["createdAt", "DESC"]],
+            attributes: ["fromMe", "body"],
+            limit: 20
+          });
+          const bloco: string[] = [];
+          for (const m of recentes || []) {
+            if (m.fromMe) break;
+            bloco.push(m.body);
+          }
+          soRecibo = bloco.length > 0 && bloco.every(b => respostaNeutra(b));
+        }
+
+        if (!ultima?.fromMe && !soRecibo) {
           await pararExecucao(
             execucao,
             MOTIVO_DE_PARADA.respondeu,
@@ -279,7 +309,11 @@ const DispararPassoDoFunilService = async (
           logger.info(
             `[funil] passo ${job.stepId} da execução ${job.runId} adiado ${Math.round(
               faltaMs / 60000
-            )} min: o cliente respondeu, a loja retomou e ele silenciou de novo — o silêncio conta da última fala da loja`
+            )} min: ${
+              soRecibo
+                ? "o cliente só confirmou o recebimento (ok/obrigado) — o silêncio conta desse recibo"
+                : "o cliente respondeu, a loja retomou e ele silenciou de novo — o silêncio conta da última fala da loja"
+            }`
           );
           return;
         }
