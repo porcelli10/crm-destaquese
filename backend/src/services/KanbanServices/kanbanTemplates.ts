@@ -121,11 +121,9 @@ const MODELOS: ModeloDeKanban[] = [
         name: "pronto_retirada",
         templateName: "pronto_retirada"
       },
-      {
-        coluna: "Não compareceu",
-        name: "follow_nao_compareceu_1",
-        templateName: "follow_nao_compareceu_1"
-      },
+      // "Não compareceu" não tem automação de template desde 2026-11-18: ela
+      // dispara o funil "Reagendamento" (3 templates), instalado pelo
+      // InstalarFunilDeReagendamentoService no fim do ApplyKanbanTemplate.
       {
         coluna: "Fechado",
         name: "avaliacao_google",
@@ -147,12 +145,6 @@ const MODELOS: ModeloDeKanban[] = [
         precisa: ["linkGoogle"],
         body: "Olá, 😊.\n\nSeu atendimento referente ao seu aparelho foi finalizado!\n\nPara concluirmos o registro interno de qualidade do serviço, você pode confirmar sua experiência pelo link abaixo:\n\n{{linkGoogle}}\n\nObrigado.",
         buttons: ["Conta comigo!"]
-      },
-      {
-        name: "follow_nao_compareceu_1",
-        category: "UTILITY",
-        body: "Olá, 👋\n\nPercebemos que você não conseguiu comparecer ao seu diagnóstico agendado.\n\nPodemos consultar um horário que fique melhor pra você?\n\nFicamos à disposição!",
-        buttons: ["Reagendar"]
       },
       {
         name: "confirmacao_agendamento",

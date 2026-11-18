@@ -2,6 +2,9 @@
 // O serviço passou a importar o EnviarParaSuporteService (2026-10-17), que puxa
 // UpdateTicketService → config/auth (lança sem JWT_SECRET). Mock só do módulo;
 // a função usada aqui é a `etiquetaDeSuporteDaEmpresa`.
+jest.mock("../../MessageFunnelServices/InstalarFunilDeReagendamentoService", () => ({
+  instalarReagendamentoSemEsperar: jest.fn()
+}));
 jest.mock("../../TicketServices/EnviarParaSuporteService", () => ({
   __esModule: true,
   default: jest.fn(),
@@ -443,7 +446,7 @@ describe("automações do modelo", () => {
   const gravadas = () =>
     mock(KanbanAutomation.create).mock.calls.map(c => c[0] as any);
 
-  it("cria as três automações do pipeline real, cada uma na coluna certa", async () => {
+  it("cria as duas automações de template do pipeline real, cada uma na coluna certa", async () => {
     mock(Tag.findAll).mockResolvedValue([]);
 
     const r = await ApplyKanbanTemplateService({
@@ -453,7 +456,6 @@ describe("automações do modelo", () => {
 
     expect(r.automacoesCriadas).toEqual([
       "pronto_retirada",
-      "follow_nao_compareceu_1",
       "avaliacao_google"
     ]);
 
@@ -467,7 +469,6 @@ describe("automações do modelo", () => {
 
     expect(porTemplate("avaliacao_google").tagId).toBe(109); // Fechado ("Suporte" não é coluna: ids deslocam 1)
     expect(porTemplate("pronto_retirada").tagId).toBe(108); // Serviço finalizado
-    expect(porTemplate("follow_nao_compareceu_1").tagId).toBe(104); // Não compareceu
     expect(idDa("Fechado")).toBeDefined();
   });
 
@@ -506,7 +507,7 @@ describe("automações do modelo", () => {
     });
 
     expect(r.automacoesPuladas).toEqual(["avaliacao_google"]);
-    expect(r.automacoesCriadas).toHaveLength(2);
+    expect(r.automacoesCriadas).toHaveLength(1);
   });
 
   it("automação diferente na mesma coluna é respeitada, e a do modelo entra", async () => {
@@ -520,7 +521,7 @@ describe("automações do modelo", () => {
       companyId: COMPANY
     });
 
-    expect(r.automacoesCriadas).toHaveLength(3);
+    expect(r.automacoesCriadas).toHaveLength(2);
   });
 
   it("modelo sem automações não grava nenhuma", async () => {
@@ -545,11 +546,10 @@ describe("templates da Meta do modelo", () => {
     mock(listOfficialTemplates).mockResolvedValue([]);
   });
 
-  it("o modelo leva os 5 templates do doc", () => {
+  it("o modelo leva os 4 templates do doc (o de não compareceu é do funil)", () => {
     expect(acharModelo(MODELO)?.metaTemplates?.map(t => t.name)).toEqual([
       "pronto_retirada",
       "avaliacao_google",
-      "follow_nao_compareceu_1",
       "confirmacao_agendamento",
       "follow1dia"
     ]);
@@ -563,10 +563,9 @@ describe("templates da Meta do modelo", () => {
     expect(perdido.papel).toBe("lost");
   });
 
-  it("sem dados da loja envia os 3 genéricos e deixa 2 pendentes com o motivo", async () => {
+  it("sem dados da loja envia os 2 genéricos e deixa 2 pendentes com o motivo", async () => {
     const r = await ApplyKanbanTemplateService({ templateId: MODELO, companyId: COMPANY });
     expect(r.templatesCriados).toEqual([
-      "follow_nao_compareceu_1",
       "confirmacao_agendamento",
       "follow1dia"
     ]);
@@ -574,13 +573,13 @@ describe("templates da Meta do modelo", () => {
     expect(r.templatesPendentes[0].motivo).toMatch(/nome da loja e endereço/);
   });
 
-  it("com os dados da loja envia os 5, sem placeholder no texto", async () => {
+  it("com os dados da loja envia os 4, sem placeholder no texto", async () => {
     const r = await ApplyKanbanTemplateService({
       templateId: MODELO,
       companyId: COMPANY,
       loja: { loja: "Loja X", endereco: "Rua A, 10", linkGoogle: "https://g.page/r/abc" }
     });
-    expect(r.templatesCriados).toHaveLength(5);
+    expect(r.templatesCriados).toHaveLength(4);
     expect(r.templatesPendentes).toEqual([]);
     const corpos = mock(CriarTemplateViaApi).mock.calls.map(c => c[0].body).join(" | ");
     expect(corpos).toContain("Loja X - Rua A, 10");
@@ -599,7 +598,7 @@ describe("templates da Meta do modelo", () => {
     const r = await ApplyKanbanTemplateService({ templateId: MODELO, companyId: COMPANY });
     expect(r.criadas.length).toBeGreaterThan(0);
     expect(r.templatesCriados).toEqual([]);
-    expect(r.templatesPendentes).toHaveLength(5);
+    expect(r.templatesPendentes).toHaveLength(4);
     expect(r.templatesPendentes[0].motivo).toMatch(/conexão oficial/);
   });
 

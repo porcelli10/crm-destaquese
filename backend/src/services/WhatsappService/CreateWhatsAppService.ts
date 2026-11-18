@@ -11,6 +11,7 @@ import {
   registrarOuFalhar
 } from "../TelegramServices/TelegramConnectService";
 import PedirDadosDoAppService from "../WABAServices/PedirDadosDoAppService";
+import { instalarReagendamentoSemEsperar } from "../MessageFunnelServices/InstalarFunilDeReagendamentoService";
 import { logger } from "../../utils/logger";
 
 interface Request {
@@ -325,6 +326,13 @@ const CreateWhatsAppService = async ({
     PedirDadosDoAppService(whatsapp).catch(err =>
       logger.error(`PedirDadosDoAppService error: ${err}`)
     );
+  }
+
+  // Modelo "Reagendamento" (2026-11-18): os três templates da coluna "Não
+  // compareceu" nascem com a conexão, e o funil é ligado à coluna. Sem esperar:
+  // a Meta leva segundos por template, e a criação não pode esperar por isso.
+  if (channel === "official" && !whatsapp.somentePonte) {
+    instalarReagendamentoSemEsperar(companyId, { whatsappId: whatsapp.id });
   }
 
   return { whatsapp, oldDefaultWhatsapp };

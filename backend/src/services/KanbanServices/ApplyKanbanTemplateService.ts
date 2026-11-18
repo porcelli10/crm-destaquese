@@ -1,3 +1,4 @@
+import { instalarReagendamentoSemEsperar } from "../MessageFunnelServices/InstalarFunilDeReagendamentoService";
 import AppError from "../../errors/AppError";
 import Tag from "../../models/Tag";
 import Pipeline from "../../models/Pipeline";
@@ -345,6 +346,12 @@ const ApplyKanbanTemplateService = async ({
 
   const { templatesCriados, templatesPulados, templatesPendentes } =
     await enviarTemplatesDaMeta(modelo, companyId, loja);
+
+  // "Não compareceu" dispara o funil Reagendamento (templates + funil +
+  // automação). Sem esperar: são chamadas à Meta, e o serviço nunca lança.
+  if (modelo.id === "assistencia-tecnica") {
+    instalarReagendamentoSemEsperar(companyId);
+  }
 
   return {
     template: { id: modelo.id, name: modelo.name },
