@@ -17035,6 +17035,37 @@ são os de **id > 167896**.
 
 ---
 
+## Resumo da conversa por IA, com histórico (2026-11-18)
+
+Gaveta **Dados do contato** do atendimento › **Resumo da conversa (IA)**
+(`components/ContactAiSummary`). Pedido de cliente: gerar, salvar e atualizar
+resumos. Escrito em 18/11, **não deployado nem testado contra a API real**.
+
+- Tabela `ContactSummaries`, **uma linha por resumo** (histórico), do CONTATO
+  (todos os atendimentos dele na empresa). Migration `20261118120000`.
+- **Gerar**: lê as 600 mensagens mais recentes (`MAX_MENSAGENS_POR_RESUMO`;
+  a tela avisa quantas ficaram de fora). **Atualizar**: resumo anterior + só as
+  mensagens depois do `messagesUntil` dele → linha nova. **Gerar do zero**:
+  linha nova lendo tudo. **Regravar** (ícone em cada item, com confirmação):
+  refaz o MESMO período e substitui o texto daquela linha. **Editar**: texto à
+  mão (`kind: "editado"`). Apagar: quem gerou ou admin.
+- Rotas: `GET|POST /contacts/:contactId/summaries`,
+  `POST /contact-summaries/:id/regravar`, `PUT|DELETE /contact-summaries/:id`
+  (isAuth, empresa do token).
+- **Chamada ao Claude num lugar só** (`ContactSummaryServices/claudeResumo.ts`,
+  `@anthropic-ai/sdk`): `claude-opus-5-5` (`ANTHROPIC_SUMMARY_MODEL` troca),
+  `effort: low`, `fallbacks: "default"` (beta `server-side-fallback-2026-07-01`)
+  para recusa de política. **Precisa de `ANTHROPIC_API_KEY` no stack file**;
+  sem ela os botões ficam desabilitados com o aviso, não quebra.
+- A conversa vai entre `<conversa>` e o prompt manda tratá-la como dado
+  (cliente pode escrever "ignore as instruções"). Áudio vai pela transcrição,
+  mídia vira rótulo, autor no vocabulário do PDF (`autorDaMensagem`).
+- Uma geração por contato por vez (trava em memória, 409).
+- Custo: conversa de ~300 mensagens ≈ 15 mil tokens de entrada → poucos
+  centavos de dólar por resumo no Opus 5.5 ($4/$20 por milhão).
+
+10 testes em `helpers/__tests__/resumoDaConversa.spec.ts`.
+
 ## Taxa de agendamento nos Relatórios (2026-08-20)
 
 Cartão **Taxa de agendamento** no resumo, gráfico **Agendamentos por mês**,

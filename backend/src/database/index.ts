@@ -99,6 +99,7 @@ import PurchaseItem from "../models/PurchaseItem";
 import UsedDevice from "../models/UsedDevice";
 import UsedDeviceCost from "../models/UsedDeviceCost";
 import UsedDevicePhoto from "../models/UsedDevicePhoto";
+import ContactSummary from "../models/ContactSummary";
 import Courier from "../models/Courier";
 import Delivery from "../models/Delivery";
 import CourierPosition from "../models/CourierPosition";
@@ -216,6 +217,7 @@ const models = [
   UsedDevice,
   UsedDeviceCost,
   UsedDevicePhoto,
+  ContactSummary,
   Courier,
   Delivery,
   CourierPosition,

@@ -22,6 +22,7 @@ import ContactModal from "../ContactModal";
 import { ContactNotes } from "../ContactNotes";
 import ContactServiceOrders from "../ContactServiceOrders";
 import ContactAgentFields from "../ContactAgentFields";
+import ContactAiSummary from "../ContactAiSummary";
 
 const drawerWidth = 320;
 
@@ -161,6 +162,12 @@ const ContactDrawer = ({ open, handleDrawerClose, contact, ticket, loading }) =>
 								{i18n.t("contactDrawer.buttons.edit")}
 							</Button>
 							{(contact.id && openForm) && <ContactForm initialContact={contact} onCancel={() => setOpenForm(false)} />}
+						</Paper>
+						<Paper square variant="outlined" className={classes.contactDetails}>
+							<Typography variant="subtitle1" style={{marginBottom: 6}}>
+								Resumo da conversa (IA)
+							</Typography>
+							<ContactAiSummary contactId={contact.id} ticketId={ticket?.id} />
 						</Paper>
 						<Paper square variant="outlined" className={classes.contactDetails}>
 							{/* A FICHA — a segunda memória, dividida com o agente de IA. Fica
