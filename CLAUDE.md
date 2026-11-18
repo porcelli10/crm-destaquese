@@ -6160,6 +6160,33 @@ execução com o `funnelName` guardado (SET NULL).
 
 ---
 
+## Modelo de funil "Reagendamento" na coluna Não compareceu (2026-11-18)
+
+Pedido do Fabio, a partir do funil que ele montou na IBTECH (funil 45). Regras
+em `MessageFunnelServices/modeloReagendamento.ts`; quem instala é
+`InstalarFunilDeReagendamentoService` (idempotente, nunca lança).
+
+- **3 templates** com botões Manhã/Tarde: `nao_compareceu`,
+  `follow_reagendamento_1` (UTILITY) e `follow_reagendamento_2` (MARKETING,
+  "Oi, {{1}}!"). Funil "Reagendamento": na hora, +1 h, +4 h, para quando o
+  cliente responde. O `{{1}}` é o primeiro nome com reserva "tudo bem".
+- **Nasce com a conexão oficial** (`CreateWhatsAppService`, sem esperar) e com o
+  modelo de Kanban "Assistência técnica" (`ApplyKanbanTemplateService`), que
+  deixou de criar a automação/template `follow_nao_compareceu_1`.
+- Na coluna "Não compareceu" (nome exato, sem acento/maiúscula), a automação
+  ANTIGA que só manda `follow_nao_compareceu*` é **desativada** (não apagada) e
+  entra a de funil. Coluna que já tem ação de funil não é tocada.
+- Backfill em 18/11: `node dist/scripts/instalarFunilDeReagendamento.js --todas
+  --pular=9,43` — 78 empresas, 216 templates, 55 automações, 45 desativadas.
+  Pulados: IBTECH (já tinha, com `folow_reagendamento_1` e o texto da "Bia") e
+  Clínica Vital Vet (o texto fala de aparelho). Onteck (49) sem templates: o
+  token não lê a WABA. Backup das automações em
+  `/root/backups/kanban-automations-antes-reagendamento-20261118.csv`.
+- **O 3º passo da IBTECH nunca tinha saído** (07–18/11, 3 envios contra 652 do
+  1º): o template tem `{{1}}` e o passo não tinha `templateVariables`. Corrigido
+  por SQL no passo 133 (backup `funil45-passo133-antes-20261118.csv`).
+- Enquanto um template está PENDING, o passo falha e o funil segue.
+
 ## O agente consulta as O.S. do CRM: `GET /api/os` (2026-09-18)
 
 Pergunta do Fabio: *"quando o cliente perguntar como está a O.S. de número X,
