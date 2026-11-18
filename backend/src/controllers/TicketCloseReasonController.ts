@@ -7,6 +7,7 @@ import UpdateTicketCloseReasonService from "../services/TicketCloseReasonService
 import DeleteTicketCloseReasonService from "../services/TicketCloseReasonServices/DeleteTicketCloseReasonService";
 import SeedTicketCloseReasonsService from "../services/TicketCloseReasonServices/SeedTicketCloseReasonsService";
 import TravaDaRaiaAoFinalizarService from "../services/TicketServices/TravaDaRaiaAoFinalizarService";
+import ColunaDeFechamentoAoFinalizarService from "../services/TicketServices/ColunaDeFechamentoAoFinalizarService";
 
 /**
  * Cadastrar motivo é configuração da empresa, então só admin escreve. LER é de
@@ -42,7 +43,16 @@ export const index = async (req: Request, res: Response): Promise<Response> => {
       })
     : null;
 
-  return res.status(200).json({ ...lista, raia });
+  // E para onde o card iria se fosse fechado: é o que a caixa "Mover para a
+  // coluna de fechamento" do modal oferece. Nulo = não há o que oferecer.
+  const fechamento = ticketId
+    ? await ColunaDeFechamentoAoFinalizarService({
+        companyId,
+        ticketId: String(ticketId)
+      })
+    : null;
+
+  return res.status(200).json({ ...lista, raia, fechamento });
 };
 
 export const store = async (req: Request, res: Response): Promise<Response> => {

@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from "react";
 
 import Button from "@material-ui/core/Button";
+import Checkbox from "@material-ui/core/Checkbox";
+import FormControlLabel from "@material-ui/core/FormControlLabel";
 import Dialog from "@material-ui/core/Dialog";
 import DialogActions from "@material-ui/core/DialogActions";
 import DialogContent from "@material-ui/core/DialogContent";
@@ -54,6 +56,16 @@ const useStyles = makeStyles((theme) => ({
  *
  * Enquanto a resposta não chega, `perguntar` é `null` e **nada é desenhado** —
  * um diálogo piscando antes de sumir leria como defeito.
+ *
+ * ## A caixa "Mover para a coluna de fechamento" (2026-11-18)
+ *
+ * Quando o card tem para onde ir (`fechamento` de `GET /ticket-close-reasons`:
+ * a coluna de fechamento do funil, e o card ainda não está em nenhuma), o
+ * diálogo aparece mesmo sem motivo a perguntar, com a caixa. Marcada, o card
+ * vai para a coluna; desmarcada, fica onde está. Nasce desmarcada, e se marca
+ * sozinha ao escolher um motivo GANHO (era a regra automática de 06/11) —
+ * até a pessoa mexer nela. Quem move é o servidor, no mesmo PUT da
+ * finalização (`moverParaFechamento`).
  */
 const TicketCloseModal = ({ open, onClose, onConfirm, loading, ticketId }) => {
   const classes = useStyles();
@@ -69,6 +81,11 @@ const TicketCloseModal = ({ open, onClose, onConfirm, loading, ticketId }) => {
   const [raia, setRaia] = useState(null);
   const [colunaId, setColunaId] = useState("");
   const [movendo, setMovendo] = useState(false);
+  // `{ tagId, nome }` da coluna de fechamento para onde o card iria, ou null.
+  const [fechamento, setFechamento] = useState(null);
+  const [moverFechamento, setMoverFechamento] = useState(false);
+  // A pessoa mexeu na caixa: o motivo escolhido deixa de marcá-la sozinho.
+  const caixaTocada = useRef(false);
 
   // O fechamento direto dispara de dentro de um efeito; sem esta trava, um
   // render a mais mandaria o mesmo PUT duas vezes.
@@ -97,6 +114,9 @@ const TicketCloseModal = ({ open, onClose, onConfirm, loading, ticketId }) => {
     setNaoCarregou(false);
     setRaia(null);
     setColunaId("");
+    setFechamento(null);
+    setMoverFechamento(false);
+    caixaTocada.current = false;
 
     let vivo = true;
     const carregar = async () => {
@@ -106,6 +126,7 @@ const TicketCloseModal = ({ open, onClose, onConfirm, loading, ticketId }) => {
         });
         if (!vivo) return;
         setRaia(data.raia || null);
+        setFechamento(data.fechamento || null);
         setReasons(data.reasons || []);
         setPerguntar(!!data.required);
       } catch (err) {
@@ -129,8 +150,17 @@ const TicketCloseModal = ({ open, onClose, onConfirm, loading, ticketId }) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
+  // Motivo GANHO marca a caixa (a venda vai para o fechamento), outro motivo
+  // desmarca — enquanto a pessoa não tiver decidido ela mesma.
   useEffect(() => {
-    if (!open || perguntar !== false || raia || jaFinalizou.current) return;
+    if (caixaTocada.current || !reasonId) return;
+    const motivo = reasons.find((r) => String(r.id) === String(reasonId));
+    setMoverFechamento(motivo?.outcome === "ganho");
+  }, [reasonId, reasons]);
+
+  useEffect(() => {
+    if (!open || perguntar !== false || raia || fechamento || jaFinalizou.current)
+      return;
 
     jaFinalizou.current = true;
     // `onClose` nos dois desfechos: sem diálogo na tela, deixar `open` em
@@ -144,7 +174,7 @@ const TicketCloseModal = ({ open, onClose, onConfirm, loading, ticketId }) => {
     // `onConfirm`/`onClose` são recriados a cada render de quem chama; incluí-los
     // faria o efeito rodar de novo, e a trava do ref é o que segura isso.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, perguntar, raia]);
+  }, [open, perguntar, raia, fechamento]);
 
   // Move o card pelo MESMO caminho do arrastar no Kanban (linha do tempo,
   // automações da coluna). Depois disso a trava some e o fluxo segue: pergunta
@@ -154,7 +184,21 @@ const TicketCloseModal = ({ open, onClose, onConfirm, loading, ticketId }) => {
     setMovendo(true);
     try {
       await api.put(`/kanban/tickets/${ticketId}/column`, { tagId: colunaId });
-      if (montado.current) setRaia(null);
+      // A coluna escolhida pode ser a de fechamento: pergunta de novo se
+      // ainda há para onde mover, antes de mostrar a caixa.
+      let novoFechamento = null;
+      try {
+        const { data } = await api.get("/ticket-close-reasons", {
+          params: { ticketId },
+        });
+        novoFechamento = data.fechamento || null;
+      } catch (err) {
+        novoFechamento = null;
+      }
+      if (montado.current) {
+        setFechamento(novoFechamento);
+        setRaia(null);
+      }
     } catch (err) {
       toastError(err);
     } finally {
@@ -164,9 +208,10 @@ const TicketCloseModal = ({ open, onClose, onConfirm, loading, ticketId }) => {
 
   // Enquanto a resposta não chega (`null`), e quando não há o que perguntar
   // (`false`), não existe diálogo.
-  const aberto = open && perguntar === true && !raia;
+  const aberto =
+    open && (perguntar === true || (perguntar === false && !!fechamento)) && !raia;
   const abertoRaia = open && perguntar !== null && !!raia;
-  const faltaEscolher = !naoCarregou && !reasonId;
+  const faltaEscolher = perguntar === true && !naoCarregou && !reasonId;
 
   if (abertoRaia) {
     return (
@@ -233,6 +278,8 @@ const TicketCloseModal = ({ open, onClose, onConfirm, loading, ticketId }) => {
         Finalizar atendimento
       </DialogTitle>
       <DialogContent dividers>
+        {perguntar === true && (
+        <>
         <TextField
           select
           fullWidth
@@ -281,6 +328,36 @@ const TicketCloseModal = ({ open, onClose, onConfirm, loading, ticketId }) => {
           onChange={(e) => setNote(e.target.value)}
           InputLabelProps={{ shrink: true }}
         />
+        </>
+        )}
+
+        {fechamento && (
+          <>
+            <FormControlLabel
+              className={classes.campo}
+              control={
+                <Checkbox
+                  color="primary"
+                  checked={moverFechamento}
+                  onChange={(e) => {
+                    caixaTocada.current = true;
+                    setMoverFechamento(e.target.checked);
+                  }}
+                />
+              }
+              label={
+                <span>
+                  Mover o card para a coluna <strong>{fechamento.nome}</strong>
+                </span>
+              }
+            />
+            <Typography className={classes.aviso} style={{ marginTop: 0 }}>
+              {moverFechamento
+                ? "O card vai para a coluna de fechamento e conta como venda fechada."
+                : "Desmarcado, o card fica na coluna em que está."}
+            </Typography>
+          </>
+        )}
       </DialogContent>
       <DialogActions>
         <Button onClick={onClose} color="default" disabled={loading}>
@@ -294,6 +371,8 @@ const TicketCloseModal = ({ open, onClose, onConfirm, loading, ticketId }) => {
             onConfirm({
               closeReasonId: reasonId || null,
               closeNote: note.trim() || null,
+              // Só vai quando a caixa existe: sem ela vale a regra do servidor.
+              ...(fechamento ? { moverParaFechamento: moverFechamento } : {}),
             })
           }
           // Botão travado sem explicação é o pior dos mundos: o `helperText` do

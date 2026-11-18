@@ -163,6 +163,13 @@ interface Request {
    * preço que foi passado.
    */
   devolucaoAoAgente?: { motivo: string; coluna?: string | null };
+  /**
+   * A caixa "Mover o card para a coluna de fechamento" do modal de finalizar
+   * (2026-11-18). `true` move, `false` deixa o card onde está; ausente (aba
+   * com bundle antigo, automação, fechamento por inatividade) vale a regra de
+   * 06/11: só o motivo GANHO move.
+   */
+  moverParaFechamento?: boolean;
 }
 
 interface Response {
@@ -182,7 +189,8 @@ const UpdateTicketService = async ({
   semMensagemDeEncerramento = false,
   avisoDeAtribuicao,
   saudacaoAoAceitar = false,
-  devolucaoAoAgente
+  devolucaoAoAgente,
+  moverParaFechamento
 }: Request): Promise<Response> => {
   /*
    * O motivo de finalização é resolvido AQUI, FORA do `try` — e isso é o ponto.
@@ -843,15 +851,23 @@ const UpdateTicketService = async ({
        * inatividade não tem motivo e não pode promover a venda um card que
        * carrega o "Ganho" de um atendimento anterior. Nunca lança.
        */
-      if (motivoDeFinalizacao?.closeReasonId) {
+      /*
+       * A caixa do modal (2026-11-18) decide quando veio: marcada move com
+       * qualquer motivo, desmarcada não move nem com GANHO.
+       */
+      if (
+        moverParaFechamento === true ||
+        (moverParaFechamento === undefined && motivoDeFinalizacao?.closeReasonId)
+      ) {
         await MoverParaFechamentoAoGanharService({
           ticket: {
             id: ticket.id,
             pipelineId: ticket.pipelineId ?? null,
-            closeReasonId: motivoDeFinalizacao.closeReasonId
+            closeReasonId: motivoDeFinalizacao?.closeReasonId ?? null
           },
           companyId,
-          actionUserId: Number(actionUserId) || null
+          actionUserId: Number(actionUserId) || null,
+          forcar: moverParaFechamento === true
         });
       }
 

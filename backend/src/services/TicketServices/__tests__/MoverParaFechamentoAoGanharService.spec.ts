@@ -104,6 +104,23 @@ describe("MoverParaFechamentoAoGanharService", () => {
     expect(r.movedToColumn).toBeNull();
   });
 
+  it.each(["perda", null])("forcar (caixa marcada) move com motivo %s, sem olhar o motivo", async outcome => {
+    m(TicketCloseReason.findOne).mockResolvedValue(outcome ? { id: 7, outcome } : null);
+
+    const r = await MoverParaFechamentoAoGanharService({
+      ticket: { id: 500, pipelineId: 4, closeReasonId: outcome ? 7 : null },
+      companyId: COMPANY,
+      actionUserId: 9,
+      forcar: true
+    });
+
+    expect(TicketCloseReason.findOne).not.toHaveBeenCalled();
+    expect(SetTicketKanbanColumnService).toHaveBeenCalledWith(
+      expect.objectContaining({ ticketId: 500, tagId: 68 })
+    );
+    expect(r.movedToColumn).toEqual({ id: 68, name: "5 - FINALIZADO" });
+  });
+
   it("o motivo é buscado DENTRO da empresa", async () => {
     await rodar();
 

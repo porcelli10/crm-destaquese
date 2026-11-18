@@ -12,6 +12,11 @@ interface Request {
   companyId: number;
   /** Quem finalizou. Vira o autor da troca de coluna — é o vendedor da venda. */
   actionUserId?: number | null;
+  /**
+   * Quem finalizou MARCOU "mover para a coluna de fechamento" (2026-11-18):
+   * move com qualquer motivo, ou sem motivo nenhum.
+   */
+  forcar?: boolean;
 }
 
 interface Response {
@@ -47,6 +52,34 @@ const primeiraColunaDeFechamento = async (
 };
 
 /**
+ * Para onde o card iria ao ser fechado: a coluna PRINCIPAL do funil
+ * (`Pipelines.closedTagId`) ou, sem ela, a primeira coluna de fechamento do
+ * quadro. `null` quando o funil não tem nenhuma. Usada também pelo modal de
+ * finalizar, para dizer o nome da coluna na caixa de marcar.
+ */
+export const colunaDeFechamentoDoCard = async (
+  companyId: number,
+  pipelineId?: number | null
+): Promise<Tag | null> => {
+  let destinoId = await getClosedTagId(companyId, { pipelineId } as any);
+  if (!destinoId) {
+    const funil = await pipelineDoTicket(companyId, pipelineId);
+    destinoId = funil ? await primeiraColunaDeFechamento(companyId, funil) : null;
+  }
+  if (!destinoId) return null;
+
+  // A coluna marcada pode ter sido apagada depois: o card fica onde está.
+  const tag = await Tag.findOne({ where: { id: destinoId, companyId, kanban: 1 } });
+  if (!tag) {
+    logger.warn(
+      `[kanban] coluna de fechamento ${destinoId} não existe mais (empresa ${companyId})`
+    );
+    return null;
+  }
+  return tag;
+};
+
+/**
  * Finalizar com motivo GANHO leva o card para a coluna de fechamento
  * (2026-11-06, decisão do Fábio).
  *
@@ -71,36 +104,26 @@ const primeiraColunaDeFechamento = async (
 const MoverParaFechamentoAoGanharService = async ({
   ticket,
   companyId,
-  actionUserId = null
+  actionUserId = null,
+  forcar = false
 }: Request): Promise<Response> => {
   const nada: Response = { movedToColumn: null };
   try {
-    const motivoId = Number(ticket.closeReasonId);
-    if (!(motivoId > 0)) return nada;
+    if (!forcar) {
+      const motivoId = Number(ticket.closeReasonId);
+      if (!(motivoId > 0)) return nada;
 
-    const motivo = await TicketCloseReason.findOne({
-      where: { id: motivoId, companyId },
-      attributes: ["id", "outcome"]
-    });
-    if (!motivo || motivo.outcome !== "ganho") return nada;
+      const motivo = await TicketCloseReason.findOne({
+        where: { id: motivoId, companyId },
+        attributes: ["id", "outcome"]
+      });
+      if (!motivo || motivo.outcome !== "ganho") return nada;
+    }
 
     if (await cardNaColunaDeFechamento(ticket.id, companyId)) return nada;
 
-    let destinoId = await getClosedTagId(companyId, ticket as any);
-    if (!destinoId) {
-      const funil = await pipelineDoTicket(companyId, ticket.pipelineId);
-      destinoId = funil ? await primeiraColunaDeFechamento(companyId, funil) : null;
-    }
-    if (!destinoId) return nada;
-
-    // A coluna marcada pode ter sido apagada depois: o card fica onde está.
-    const tag = await Tag.findOne({ where: { id: destinoId, companyId, kanban: 1 } });
-    if (!tag) {
-      logger.warn(
-        `[kanban] coluna de fechamento ${destinoId} não existe mais (empresa ${companyId})`
-      );
-      return nada;
-    }
+    const tag = await colunaDeFechamentoDoCard(companyId, ticket.pipelineId);
+    if (!tag) return nada;
 
     /*
      * Imports tardios, e é o ponto: o `SetTicketKanbanColumnService` importa o

@@ -186,8 +186,41 @@ describe("UpdateTicketService — motivo de finalização", () => {
     expect(moverAoGanhar).toHaveBeenCalledWith({
       ticket: { id: 77, pipelineId: null, closeReasonId: 7 },
       companyId: 1,
-      actionUserId: 40
+      actionUserId: 40,
+      forcar: false
     });
+  });
+
+  it("caixa MARCADA move com qualquer motivo (aqui, uma perda)", async () => {
+    mostrarTicket.mockResolvedValue(ticketAberto());
+    buscarMotivo.mockResolvedValue({ id: 8, companyId: 1, name: "Desistiu", active: true });
+
+    await UpdateTicketService({
+      ticketData: { status: "closed", closeReasonId: 8 },
+      ticketId: 77,
+      companyId: 1,
+      actionUserId: "40",
+      moverParaFechamento: true
+    });
+
+    expect(moverAoGanhar).toHaveBeenCalledWith(
+      expect.objectContaining({ forcar: true, actionUserId: 40 })
+    );
+  });
+
+  it("caixa DESMARCADA não move nem com motivo", async () => {
+    mostrarTicket.mockResolvedValue(ticketAberto());
+    buscarMotivo.mockResolvedValue({ id: 7, companyId: 1, name: "Venda", active: true });
+
+    await UpdateTicketService({
+      ticketData: { status: "closed", closeReasonId: 7 },
+      ticketId: 77,
+      companyId: 1,
+      actionUserId: "40",
+      moverParaFechamento: false
+    });
+
+    expect(moverAoGanhar).not.toHaveBeenCalled();
   });
 
   it("finalizar SEM motivo não tenta mover o card para o fechamento", async () => {

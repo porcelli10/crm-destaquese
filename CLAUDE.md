@@ -4183,6 +4183,23 @@ deixar os outros produz uma linha meio preenchida, que nenhuma tela sabe ler.
 `where: { id }` DEPOIS do ramo da reabertura, e sem esse mock o teste estoura
 lá, num ponto que não tem nada a ver com o que ele mede.
 
+### A caixa "Mover o card para a coluna de fechamento" (2026-11-18)
+
+No modal de Finalizar, quando o card tem coluna de fechamento no funil e
+ainda não está em nenhuma (`fechamento` em `GET /ticket-close-reasons`,
+`ColunaDeFechamentoAoFinalizarService`). Marcada, o card vai para a coluna;
+desmarcada, fica onde está. Por isso o diálogo passa a aparecer também em
+empresa sem motivo cadastrado, quando há para onde mover.
+
+- Nasce desmarcada e **se marca sozinha ao escolher motivo GANHO** (a regra
+  automática de 06/11), até a pessoa mexer nela.
+- Vai no mesmo `PUT /tickets/:id` como `moverParaFechamento` (fora do
+  `ticketData`, como o `enviarSaudacao`). `true` = `MoverParaFechamentoAoGanharService`
+  com `forcar`; `false` = não move nem com ganho; ausente (bundle antigo,
+  automação, fechamento por inatividade) = a regra antiga, só o ganho move.
+- O destino é o mesmo do ganho: a coluna principal do funil, senão a primeira
+  coluna de fechamento do quadro (`colunaDeFechamentoDoCard`).
+
 ### Não existe apagar motivo — só desativar
 
 Mesma régua de `Products`. Apagar zeraria o `closeReasonId` dos atendimentos já

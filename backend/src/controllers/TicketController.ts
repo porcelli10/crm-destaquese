@@ -876,7 +876,10 @@ export const update = async (
    * no `ticketData` (que é despejado no `ticket.update`). Só os três botões
    * Aceitar do painel a mandam; ver a bandeira no `UpdateTicketService`.
    */
-  const { enviarSaudacao } = req.body as { enviarSaudacao?: boolean };
+  const { enviarSaudacao, moverParaFechamento } = req.body as {
+    enviarSaudacao?: boolean;
+    moverParaFechamento?: unknown;
+  };
 
   await ValidarDestinoDoTicketService({
     companyId,
@@ -902,7 +905,11 @@ export const update = async (
     ticketId,
     companyId,
     actionUserId: id,
-    saudacaoAoAceitar: enviarSaudacao === true
+    saudacaoAoAceitar: enviarSaudacao === true,
+    // A caixa do modal de finalizar. Só booleano conta; o resto vale como
+    // ausente (regra antiga: só o GANHO move).
+    moverParaFechamento:
+      typeof moverParaFechamento === "boolean" ? moverParaFechamento : undefined
   });
 
 
