@@ -41,6 +41,7 @@ import TicketMessagesDialog from "../TicketMessagesDialog";
 import TicketCloseModal from "../TicketCloseModal";
 import ContactTag from "../ContactTag";
 import Tag from "../Tag";
+import corDaConexao from "../../helpers/corDaConexao";
 import UserAvatar from "../UserAvatar";
 import JanelaDaConversaDot from "../JanelaDaConversaDot";
 import IconeDoCanal from "../IconeDoCanal";
@@ -724,9 +725,9 @@ const destacarPalavras = (texto, termo) => {
               </Tooltip>
             )}
             {ticket?.whatsapp?.name && (
-              // green[800] e não [700]: no tom mais claro o cálculo de
-              // contraste escolhe texto preto, que fica sujo no verde.
-              <Tag color={green[800]}>{ticket.whatsapp.name}</Tag>
+              // Cor por conexão (helpers/corDaConexao): dois números da mesma
+              // empresa não podem ter a mesma etiqueta.
+              <Tag color={corDaConexao(ticket.whatsapp.id ?? ticket.whatsappId)}>{ticket.whatsapp.name}</Tag>
             )}
             {/*
               * Saíram daqui a etiqueta com o NOME do atendente e a da FILA

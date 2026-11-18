@@ -9,6 +9,7 @@ import { green } from "@material-ui/core/colors";
 import IconeDoCanal from "../IconeDoCanal";
 import MarkdownWrapper from "../MarkdownWrapper";
 import Tag from "../Tag";
+import corDaConexao from "../../helpers/corDaConexao";
 import { TiqueDoPainelContext } from "../../context/Painel/TiqueDoPainel";
 // `formatarSobra` NÃO vem do helper: o daqui mostra segundos ("3h 12m 40s"),
 // porque é a contagem que anda de segundo em segundo no painel. O do helper é
@@ -299,11 +300,9 @@ const PainelTicketCard = ({ ticket, agora, onAbrir }) => {
       </div>
 
       <div className={classes.faixa}>
-        {/* green[800] e não [700]: no tom mais claro o cálculo de contraste
-            escolhe texto preto, que fica sujo no verde. Mesma escolha do card
-            da lista de atendimentos. */}
+        {/* Cor por conexão (helpers/corDaConexao), a mesma do card da lista. */}
         {ticket.whatsapp?.name && (
-          <Tag color={green[800]}>{ticket.whatsapp.name}</Tag>
+          <Tag color={corDaConexao(ticket.whatsapp.id ?? ticket.whatsappId)}>{ticket.whatsapp.name}</Tag>
         )}
         {(ticket.tags || []).map(tag => (
           <Tag key={tag.id} color={tag.color}>
