@@ -94,6 +94,34 @@ it("monta colunas, raia, automações, execuções e fechamentos", async () => {
   expect(f.fechados).toEqual({ total: 3, ganho: 1, perda: 1, neutro: 0, semMotivo: 1 });
 });
 
+// 19/11/2026 (IBTECH, "322 serviços fechados"): entradas conta MOVIMENTO; o relatório semanal precisa de CARDS.
+it("cards distintos: o card que sai e volta, ou passa por duas colunas de fechamento, é um só", async () => {
+  m(KanbanListService).mockResolvedValue([
+    { id: 40, name: "Serviço finalizado", position: 1 },
+    { id: 41, name: "Fechado", position: 2, papel: "closed" },
+    { id: 42, name: "Pós-venda", position: 3, papel: "support" }
+  ]);
+  m(TicketEvent.findAll).mockImplementation(async (q: any) => {
+    if (q?.where?.type !== "column_changed") return [];
+    return [
+      { ticketId: 500, payload: { fromTagId: null, toTagId: 40 } },
+      { ticketId: 500, payload: { fromTagId: 40, toTagId: 42 } },
+      { ticketId: 500, payload: { fromTagId: 42, toTagId: 40 } }, // voltou do pós-venda
+      { ticketId: 500, payload: { fromTagId: 40, toTagId: 41 } }, // e foi para a outra coluna de fechamento
+      { ticketId: 501, payload: { fromTagId: null, toTagId: 41 } }
+    ];
+  });
+  const f = await ListarFunilViaApiService({ whatsappId: 3, dias: 7 });
+  const [, finalizado, fechado, posVenda] = f.columns;
+  expect(finalizado.entradas).toBe(2); // movimentos: continua como era
+  expect(finalizado.entradasCards).toBe(1);
+  expect(fechado.entradasCards).toBe(2);
+  expect(posVenda.fechamento).toBe(false);
+  expect(f.cardsEmFechamento).toBe(2); // 500 e 501, não 4
+  const consulta = m(TicketEvent.findAll).mock.calls.find((c: any) => c[0]?.where?.type === "column_changed")?.[0];
+  expect(consulta.attributes).toContain("ticketId");
+});
+
 it("janela tem piso 1 e teto 180 dias", async () => {
   expect((await ListarFunilViaApiService({ whatsappId: 3, dias: 0 })).dias).toBe(30);
   expect((await ListarFunilViaApiService({ whatsappId: 3, dias: 999 })).dias).toBe(180);

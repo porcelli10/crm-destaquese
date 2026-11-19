@@ -31,8 +31,10 @@ export interface ColunaDoFunil {
   paradoMedioDias: number | null;
   /** dias do card mais antigo da coluna */
   maisAntigoDias: number | null;
-  /** quantos cards ENTRARAM na coluna na janela (evento column_changed) */
+  /** quantos MOVIMENTOS de entrada na coluna na janela (evento column_changed) — o card que sai e volta conta de novo */
   entradas: number;
+  /** quantos cards DISTINTOS entraram na coluna na janela */
+  entradasCards: number;
   /** quantos cards SAÍRAM da coluna na janela */
   saidas: number;
   /** é coluna de fechamento (marcada no funil, papel "closed" ou nome de fechamento — pode haver várias) — conta venda e dispara a conversão */
@@ -62,6 +64,12 @@ export interface FunilDaApi {
   automations: AutomacaoDoFunil[];
   /** fechamentos na janela, por resultado do motivo */
   fechados: { total: number; ganho: number; perda: number; neutro: number; semMotivo: number };
+  /**
+   * Cards DISTINTOS que entraram em ALGUMA coluna de fechamento na janela. É o "serviços fechados" do relatório
+   * semanal: somar `entradas` contava movimento, e o card que ia ao pós-venda e voltava (ou passava por duas colunas
+   * de fechamento) entrava duas vezes — IBTECH, 13 a 19/11/2026: 307 movimentos em "5 - FINALIZADO" para 267 cards.
+   */
+  cardsEmFechamento: number;
 }
 
 const DIAS_PADRAO = 30;
@@ -126,14 +134,20 @@ const ListarFunilViaApiService = async ({ whatsappId, pipelineId, dias: diasPedi
   // Movimentos na janela (fotografia do evento: toTagId/fromTagId).
   const movimentos = await TicketEvent.findAll({
     where: { companyId, type: "column_changed", createdAt: { [Op.gte]: desde } },
-    attributes: ["payload"],
+    attributes: ["ticketId", "payload"],
     raw: true
   });
   const entradas = new Map<number, number>();
   const saidas = new Map<number, number>();
+  const cardsQueEntraram = new Map<number, Set<number>>(); // tagId → tickets distintos que entraram
   for (const m of movimentos) {
     const p = (m as any).payload || {};
     if (p.toTagId) entradas.set(p.toTagId, (entradas.get(p.toTagId) || 0) + 1);
+    if (p.toTagId && (m as any).ticketId) {
+      const cards = cardsQueEntraram.get(p.toTagId) || new Set<number>();
+      cards.add((m as any).ticketId);
+      cardsQueEntraram.set(p.toTagId, cards);
+    }
     if (p.fromTagId) saidas.set(p.fromTagId, (saidas.get(p.fromTagId) || 0) + 1);
   }
 
@@ -161,10 +175,17 @@ const ListarFunilViaApiService = async ({ whatsappId, pipelineId, dias: diasPedi
       paradoMedioDias: idades.length ? dias(idades.reduce((a, b) => a + b, 0) / idades.length) : null,
       maisAntigoDias: idades.length ? dias(Math.max(...idades)) : null,
       entradas: entradas.get(t.id) || 0,
+      entradasCards: (cardsQueEntraram.get(t.id) || new Set<number>()).size,
       fechamento: ehFechamento(t),
       saidas: saidas.get(t.id) || 0
     };
   });
+  // O mesmo card em duas colunas de fechamento ("Serviço finalizado" → "Fechado") é UM serviço fechado.
+  const fechadosNaJanela = new Set<number>();
+  for (const t of tags) {
+    if (!ehFechamento(t)) continue;
+    (cardsQueEntraram.get(t.id) || new Set<number>()).forEach(id => fechadosNaJanela.add(id));
+  }
   // Raia "Em aberto": cards abertos sem coluna.
   const semColuna = [...abertosIds].filter(id => !comColuna.has(id)).length;
   columns.unshift({
@@ -177,6 +198,7 @@ const ListarFunilViaApiService = async ({ whatsappId, pipelineId, dias: diasPedi
     paradoMedioDias: null,
     maisAntigoDias: null,
     entradas: 0,
+    entradasCards: 0,
     saidas: 0
   });
 
@@ -250,7 +272,7 @@ const ListarFunilViaApiService = async ({ whatsappId, pipelineId, dias: diasPedi
     }
   }
 
-  return { pipeline: funil ? { id: funil.id, name: funil.name, closedTagId: funil.closedTagId ?? null } : null, dias: janela, columns, automations, fechados };
+  return { pipeline: funil ? { id: funil.id, name: funil.name, closedTagId: funil.closedTagId ?? null } : null, dias: janela, columns, automations, fechados, cardsEmFechamento: fechadosNaJanela.size };
 };
 
 export default ListarFunilViaApiService;
