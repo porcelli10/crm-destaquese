@@ -56,6 +56,26 @@ serviceOrderRoutes.post(
   ServiceOrderController.criarTemplate
 );
 
+// Follow-up pós-venda (mensagem N dias após finalizar). Antes de
+// "/service-orders/:id", senão "followup-template" vira um id.
+serviceOrderRoutes.get(
+  "/service-orders/followup-template",
+  isAuth,
+  ServiceOrderController.followupTemplate
+);
+
+serviceOrderRoutes.put(
+  "/service-orders/followup-template",
+  isAuth,
+  ServiceOrderController.updateFollowupTemplate
+);
+
+serviceOrderRoutes.post(
+  "/service-orders/followup-template/create",
+  isAuth,
+  ServiceOrderController.criarFollowupTemplate
+);
+
 // Também antes de "/service-orders/:id", pelo mesmo motivo: senão "logo"
 // entraria como id e cairia no show/update/delete de uma O.S.
 serviceOrderRoutes.get(

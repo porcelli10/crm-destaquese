@@ -74,6 +74,7 @@ import AvisarTarefasVencendoService from "./services/TaskServices/AvisarTarefasV
 import AvisarSituacaoDaOsGestaoClickService from "./services/GestaoClickServices/AvisarSituacaoDaOsGestaoClickService";
 import { executarReguaDeTodasAsEmpresas as ExecutarReguaDeTodasAsEmpresas } from "./services/FinancialServices/ExecutarReguaDeCobrancaService";
 import { enviarAniversariosDeTodasAsEmpresas as EnviarAniversariosDeTodasAsEmpresas } from "./services/ContactServices/EnviarAniversarioService";
+import EnviarFollowupDaOsService from "./services/ServiceOrderServices/EnviarFollowupDaOsService";
 import { RenovarTokensInstagramService } from "./services/InstagramServices/InstagramConnectService";
 import VerificarTokensInstagramService from "./services/InstagramServices/VerificarTokensInstagramService";
 import ShowTicketService from "./services/TicketServices/ShowTicketService";
@@ -1954,6 +1955,21 @@ async function handleAniversarios() {
   }
 }
 
+/**
+ * Follow-up pós-venda: a mensagem N dias após a O.S. ser finalizada.
+ *
+ * Uma vez por dia (10:00 BR). O serviço vê quais empresas ligaram a opção e,
+ * em cada uma, as O.S. finalizadas no dia civil `hoje - dias` que ainda não
+ * foram avisadas. Nunca lança por empresa nem por O.S.
+ */
+async function handleFollowupOs() {
+  try {
+    await EnviarFollowupDaOsService();
+  } catch (e: any) {
+    logger.error(`FollowupOsMonitor error: ${e?.message || e}`);
+  }
+}
+
 /*
  * Quem sincroniza cada origem. A tabela é a fonte única: acrescentar uma
  * origem nova é uma linha aqui, e origem SEM sincronizador simplesmente não
@@ -2133,6 +2149,8 @@ export async function startQueueProcess() {
   cobrancaMonitor.process("ReguaDeCobranca", handleReguaDeCobranca);
 
   cobrancaMonitor.process("Aniversarios", handleAniversarios);
+
+  cobrancaMonitor.process("FollowupOs", handleFollowupOs);
 
   outrasUnidadesMonitor.process("Preencher", handleOutrasUnidades);
 
@@ -2383,6 +2401,17 @@ export async function startQueueProcess() {
     {},
     {
       repeat: { cron: "5 * * * *", key: "aniversarios" },
+      removeOnComplete: true
+    }
+  );
+
+  // Follow-up pós-venda da O.S.: uma vez por dia, 10:00 BR (o container roda em
+  // America/Sao_Paulo). Horário comercial, depois do movimento abrir.
+  cobrancaMonitor.add(
+    "FollowupOs",
+    {},
+    {
+      repeat: { cron: "0 10 * * *", key: "followup-os-posvenda" },
       removeOnComplete: true
     }
   );

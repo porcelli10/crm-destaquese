@@ -11,6 +11,7 @@ interface Request {
   contactId?: string | number;
   dateFrom?: string;
   dateTo?: string;
+  aguardandoPeca?: boolean | string;
 }
 
 export interface ColunaDoQuadro {
@@ -57,7 +58,8 @@ const ListServiceOrderBoardService = async ({
   searchParam,
   contactId,
   dateFrom,
-  dateTo
+  dateTo,
+  aguardandoPeca
 }: Request): Promise<Response> => {
   /*
    * O `status` NAO entra no filtro de propósito: o quadro mostra todas as
@@ -70,7 +72,8 @@ const ListServiceOrderBoardService = async ({
     searchParam,
     contactId,
     dateFrom,
-    dateTo
+    dateTo,
+    aguardandoPeca
   });
 
   const columns = await Promise.all(

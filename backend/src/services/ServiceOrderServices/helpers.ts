@@ -62,7 +62,9 @@ export const WRITABLE_FIELDS = [
   "checklist",
   "entryNotes",
   "entryPhotos",
-  "technicianId"
+  "technicianId",
+  "needsPart",
+  "partDescription"
 ];
 
 export const pickWritable = (data: any = {}): any => {

@@ -10,10 +10,13 @@ import Grid from "@material-ui/core/Grid";
 import IconButton from "@material-ui/core/IconButton";
 import Typography from "@material-ui/core/Typography";
 import MenuItem from "@material-ui/core/MenuItem";
+import Checkbox from "@material-ui/core/Checkbox";
+import FormControlLabel from "@material-ui/core/FormControlLabel";
 import CircularProgress from "@material-ui/core/CircularProgress";
 import DeleteOutlineIcon from "@material-ui/icons/DeleteOutline";
 import AddIcon from "@material-ui/icons/Add";
 import PictureAsPdfIcon from "@material-ui/icons/PictureAsPdf";
+import PrintOutlinedIcon from "@material-ui/icons/PrintOutlined";
 import SendIcon from "@material-ui/icons/Send";
 import { makeStyles } from "@material-ui/core/styles";
 
@@ -24,6 +27,7 @@ import LinkOutlinedIcon from "@material-ui/icons/LinkOutlined";
 import ProductPicker from "../ProductPicker";
 import StockPartPicker from "../StockPartPicker";
 import ServiceOrderSendResult from "../ServiceOrderSendResult";
+import ServiceOrderLabelModal from "../ServiceOrderLabelModal";
 import NfseDaOs from "../NfseDaOs";
 import {
   CHECKLIST_ITENS,
@@ -129,6 +133,8 @@ const emptyOrder = {
   condition: "",
   devicePassword: "",
   reportedIssue: "",
+  needsPart: false,
+  partDescription: "",
   diagnosis: "",
   solution: "",
   internalNotes: "",
@@ -240,6 +246,8 @@ const ServiceOrderModal = ({
   const [contatoVinculado, setContatoVinculado] = useState(null);
   // Quando o envio não deu: a frase e o link público, num diálogo.
   const [resultadoDoEnvio, setResultadoDoEnvio] = useState(null);
+  // O.S. cuja etiqueta está sendo impressa (null = diálogo fechado).
+  const [etiquetaOrder, setEtiquetaOrder] = useState(null);
 
   const [valorServico, setValorServico] = useState("");
 
@@ -702,6 +710,24 @@ const ServiceOrderModal = ({
       setSavedStatus(data.status);
       if (onSaved) onSaved(data);
       await openServiceOrderPdf(data.id, data.number);
+    } catch (err) {
+      toastError(err);
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  // Salva (como o PDF) para a etiqueta sair com o número e o token do banco —
+  // uma O.S. recém-criada ainda não tem número nem link antes do persist.
+  const handleEtiqueta = async () => {
+    setSaving(true);
+    try {
+      const data = await persist();
+      setSavedId(data.id);
+      setSavedNumber(data.number);
+      setSavedStatus(data.status);
+      if (onSaved) onSaved(data);
+      setEtiquetaOrder({ ...order, ...data });
     } catch (err) {
       toastError(err);
     } finally {
@@ -1245,6 +1271,33 @@ const ServiceOrderModal = ({
                   minRows: 2,
                 })}
               </Grid>
+              <Grid item xs={12} sm={order.needsPart ? 5 : 12}>
+                <FormControlLabel
+                  control={
+                    <Checkbox
+                      color="primary"
+                      checked={!!order.needsPart}
+                      onChange={(e) =>
+                        setOrder((prev) => ({
+                          ...prev,
+                          needsPart: e.target.checked,
+                          partDescription: e.target.checked
+                            ? prev.partDescription
+                            : "",
+                        }))
+                      }
+                    />
+                  }
+                  label="Aguardando peça (precisa pedir)"
+                />
+              </Grid>
+              {order.needsPart && (
+                <Grid item xs={12} sm={7}>
+                  {field("Qual peça", "partDescription", {
+                    placeholder: "Ex.: tela iPhone 11, bateria G22...",
+                  })}
+                </Grid>
+              )}
               <Grid item xs={12} sm={6}>
                 {field("Laudo técnico / avaliação", "diagnosis", {
                   multiline: true,
@@ -1441,6 +1494,13 @@ const ServiceOrderModal = ({
         >
           Gerar PDF
         </Button>
+        <Button
+          onClick={handleEtiqueta}
+          disabled={saving || sending || loading}
+          startIcon={<PrintOutlinedIcon />}
+        >
+          Imprimir etiqueta
+        </Button>
         {/*
           O link publico e o mesmo que vai na mensagem automatica ({{link}}).
           Copiar aqui serve para quem quer mandar a mao — por outro canal, ou
@@ -1481,6 +1541,11 @@ const ServiceOrderModal = ({
       <ServiceOrderSendResult
         resultado={resultadoDoEnvio}
         onClose={() => setResultadoDoEnvio(null)}
+      />
+
+      <ServiceOrderLabelModal
+        order={etiquetaOrder}
+        onClose={() => setEtiquetaOrder(null)}
       />
     </Dialog>
   );

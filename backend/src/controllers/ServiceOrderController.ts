@@ -19,6 +19,16 @@ import {
 import { NOMES_DAS_VARIAVEIS } from "../services/ServiceOrderServices/valoresDaOs";
 import CriarTemplateDaOsService from "../services/ServiceOrderServices/CriarTemplateDaOsService";
 import StatusDoTemplateDaOsService from "../services/ServiceOrderServices/StatusDoTemplateDaOsService";
+import CriarTemplateFollowupService from "../services/ServiceOrderServices/CriarTemplateFollowupService";
+import StatusDoTemplateFollowupService from "../services/ServiceOrderServices/StatusDoTemplateFollowupService";
+import {
+  ShowFollowupPosVendaService,
+  UpdateFollowupPosVendaService,
+  NOME_SUGERIDO_FOLLOWUP,
+  CORPO_PADRAO_FOLLOWUP,
+  VARIAVEIS_PADRAO_FOLLOWUP,
+  DIAS_PADRAO
+} from "../services/ServiceOrderServices/followupPosVenda";
 import {
   CORPO_PADRAO,
   NOME_SUGERIDO,
@@ -51,6 +61,7 @@ type IndexQuery = {
   dateFrom?: string;
   dateTo?: string;
   emAndamento?: string;
+  aguardandoPeca?: string;
   pageNumber?: string;
 };
 
@@ -70,14 +81,21 @@ const itemSchema = Yup.object().shape({
 // se comportarem diferente, e a diferenca seria silenciosa.
 export const board = async (req: Request, res: Response): Promise<Response> => {
   const { companyId } = req.user;
-  const { searchParam, contactId, dateFrom, dateTo } = req.query as IndexQuery;
+  const {
+    searchParam,
+    contactId,
+    dateFrom,
+    dateTo,
+    aguardandoPeca
+  } = req.query as IndexQuery;
 
   const resultado = await ListServiceOrderBoardService({
     companyId,
     searchParam,
     contactId,
     dateFrom,
-    dateTo
+    dateTo,
+    aguardandoPeca
   });
 
   return res.json(resultado);
@@ -93,6 +111,7 @@ export const index = async (req: Request, res: Response): Promise<Response> => {
     dateFrom,
     dateTo,
     emAndamento,
+    aguardandoPeca,
     pageNumber
   } = req.query as IndexQuery;
 
@@ -105,6 +124,7 @@ export const index = async (req: Request, res: Response): Promise<Response> => {
     dateFrom,
     dateTo,
     emAndamento,
+    aguardandoPeca,
     pageNumber
   });
 
@@ -314,6 +334,73 @@ export const criarTemplate = async (
     nome: nome || NOME_SUGERIDO,
     corpo: corpo || CORPO_PADRAO,
     variaveis: Array.isArray(variaveis) ? variaveis : VARIAVEIS_PADRAO
+  });
+
+  return res.json({ ...criado, variables: NOMES_DAS_VARIAVEIS });
+};
+
+// ---- Follow-up pós-venda (mensagem N dias após finalizar) ----
+
+export const followupTemplate = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  const { companyId } = req.user;
+
+  const config = await ShowFollowupPosVendaService(companyId);
+
+  // Em que pé o template está na Meta — só quando há nome, e nunca lança.
+  const statusNaMeta = config.name
+    ? await StatusDoTemplateFollowupService(companyId, config)
+    : null;
+
+  return res.json({
+    config,
+    statusNaMeta,
+    variables: NOMES_DAS_VARIAVEIS,
+    padroes: {
+      dias: DIAS_PADRAO,
+      nome: NOME_SUGERIDO_FOLLOWUP,
+      corpo: CORPO_PADRAO_FOLLOWUP,
+      variaveis: VARIAVEIS_PADRAO_FOLLOWUP
+    }
+  });
+};
+
+export const updateFollowupTemplate = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  const { companyId, profile } = req.user;
+
+  // Manda mensagem ao cliente da loja toda — mesma régua dos Avisos.
+  if (profile !== "admin") {
+    throw new AppError("ERR_NO_PERMISSION", 403);
+  }
+
+  const config = await UpdateFollowupPosVendaService(companyId, req.body?.config);
+
+  return res.json({ config, variables: NOMES_DAS_VARIAVEIS });
+};
+
+export const criarFollowupTemplate = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  const { companyId, profile } = req.user;
+
+  if (profile !== "admin") {
+    throw new AppError("ERR_NO_PERMISSION", 403);
+  }
+
+  const { nome, corpo, variaveis, dias } = req.body || {};
+
+  const criado = await CriarTemplateFollowupService({
+    companyId,
+    nome: nome || NOME_SUGERIDO_FOLLOWUP,
+    corpo: corpo || CORPO_PADRAO_FOLLOWUP,
+    variaveis: Array.isArray(variaveis) ? variaveis : VARIAVEIS_PADRAO_FOLLOWUP,
+    dias
   });
 
   return res.json({ ...criado, variables: NOMES_DAS_VARIAVEIS });

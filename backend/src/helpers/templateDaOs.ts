@@ -235,7 +235,11 @@ const temCabecalhoDeDocumento = (template: any): boolean =>
 export const situacaoDoTemplateNaMeta = (
   templates: any[],
   nome: string,
-  idioma: string
+  idioma: string,
+  // O template da O.S. carrega o PDF e PRECISA de header de documento; o do
+  // follow-up pós-venda é texto puro, e aprovado sem documento é "aprovado",
+  // não "sem_documento". Padrão true preserva o comportamento da O.S.
+  exigeDocumento = true
 ): StatusDoTemplateNaMeta => {
   const alvo = String(nome ?? "").trim().toLowerCase();
   const candidatos = (templates || []).filter(
@@ -265,7 +269,7 @@ export const situacaoDoTemplateNaMeta = (
   const status = String(noIdioma.status ?? "").toUpperCase();
 
   if (status === "APPROVED") {
-    return temCabecalhoDeDocumento(noIdioma)
+    return !exigeDocumento || temCabecalhoDeDocumento(noIdioma)
       ? { situacao: "aprovado", nome }
       : { situacao: "sem_documento", nome };
   }

@@ -16,6 +16,8 @@ export interface FiltroDeOs {
    * status no navegador.
    */
   emAndamento?: boolean | string;
+  /** Só as O.S. marcadas como "aguardando peça" (`needsPart`). */
+  aguardandoPeca?: boolean | string;
 }
 
 /**
@@ -36,7 +38,8 @@ export const buildServiceOrderWhere = ({
   ticketId,
   dateFrom,
   dateTo,
-  emAndamento
+  emAndamento,
+  aguardandoPeca
 }: FiltroDeOs): WhereOptions => {
   const where: any = { companyId };
 
@@ -44,6 +47,10 @@ export const buildServiceOrderWhere = ({
   // `Boolean("false")` é true.
   if (emAndamento === true || emAndamento === "true") {
     where.status = { [Op.notIn]: STATUS_QUE_ENCERRAM };
+  }
+
+  if (aguardandoPeca === true || aguardandoPeca === "true") {
+    where.needsPart = true;
   }
 
   if (status) {

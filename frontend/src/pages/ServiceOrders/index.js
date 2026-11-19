@@ -26,6 +26,7 @@ import SearchIcon from "@material-ui/icons/Search";
 import EditIcon from "@material-ui/icons/Edit";
 import DeleteOutlineIcon from "@material-ui/icons/DeleteOutline";
 import PictureAsPdfIcon from "@material-ui/icons/PictureAsPdf";
+import PrintOutlinedIcon from "@material-ui/icons/PrintOutlined";
 import SendIcon from "@material-ui/icons/Send";
 import NotificationsActiveIcon from "@material-ui/icons/NotificationsActive";
 import ImageOutlinedIcon from "@material-ui/icons/ImageOutlined";
@@ -50,6 +51,7 @@ import { useLocation } from "react-router-dom";
 import ServiceOrderSendResult from "../../components/ServiceOrderSendResult";
 import ServiceOrderNotificationsModal from "../../components/ServiceOrderNotificationsModal";
 import ServiceOrderLogoModal from "../../components/ServiceOrderLogoModal";
+import ServiceOrderLabelModal from "../../components/ServiceOrderLabelModal";
 import ServiceOrderTermsModal from "../../components/ServiceOrderTermsModal";
 import MaposIntegrationModal from "../../components/MaposIntegrationModal";
 
@@ -148,6 +150,10 @@ const ServiceOrders = () => {
   const [hasMore, setHasMore] = useState(false);
   const [searchParam, setSearchParam] = useState("");
   const [statusFilter, setStatusFilter] = useState("");
+  // Só as O.S. marcadas como "aguardando peça". Vale na lista e no quadro.
+  const [aguardandoPeca, setAguardandoPeca] = useState(false);
+  // O.S. cuja etiqueta está sendo impressa (null = diálogo fechado).
+  const [etiquetaOrder, setEtiquetaOrder] = useState(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [selectedOrderId, setSelectedOrderId] = useState(null);
   const [deletingOrder, setDeletingOrder] = useState(null);
@@ -177,7 +183,12 @@ const ServiceOrders = () => {
   const fetchOrders = useCallback(async () => {
     try {
       const { data } = await api.get("/service-orders", {
-        params: { searchParam, status: statusFilter, pageNumber },
+        params: {
+          searchParam,
+          status: statusFilter,
+          pageNumber,
+          ...(aguardandoPeca ? { aguardandoPeca: true } : {}),
+        },
       });
       dispatch({ type: "LOAD_ORDERS", payload: data.serviceOrders });
       setHasMore(data.hasMore);
@@ -186,12 +197,12 @@ const ServiceOrders = () => {
     } finally {
       setLoading(false);
     }
-  }, [searchParam, statusFilter, pageNumber]);
+  }, [searchParam, statusFilter, aguardandoPeca, pageNumber]);
 
   useEffect(() => {
     dispatch({ type: "RESET" });
     setPageNumber(1);
-  }, [searchParam, statusFilter]);
+  }, [searchParam, statusFilter, aguardandoPeca]);
 
   useEffect(() => {
     setLoading(true);
@@ -199,7 +210,7 @@ const ServiceOrders = () => {
       fetchOrders();
     }, 500);
     return () => clearTimeout(delayDebounceFn);
-  }, [searchParam, statusFilter, pageNumber, fetchOrders]);
+  }, [searchParam, statusFilter, aguardandoPeca, pageNumber, fetchOrders]);
 
   useEffect(() => {
     const socket = socketManager.getSocket(user.companyId);
@@ -343,6 +354,11 @@ const ServiceOrders = () => {
         open={logoOpen}
         onClose={() => setLogoOpen(false)}
       />
+      <ServiceOrderLabelModal
+        order={etiquetaOrder}
+        nomeDaLoja={user?.company?.name}
+        onClose={() => setEtiquetaOrder(null)}
+      />
 
       <MainHeader>
         <Title>Ordens de Serviço</Title>
@@ -383,6 +399,13 @@ const ServiceOrders = () => {
               ))}
             </TextField>
           )}
+          <Chip
+            label="Aguardando peça"
+            clickable
+            variant={aguardandoPeca ? "default" : "outlined"}
+            color={aguardandoPeca ? "primary" : "default"}
+            onClick={() => setAguardandoPeca((v) => !v)}
+          />
 
           <ToggleButtonGroup
             size="small"
@@ -469,6 +492,7 @@ const ServiceOrders = () => {
         <div className={classes.quadroPaper}>
           <ServiceOrderBoard
             searchParam={searchParam}
+            aguardandoPeca={aguardandoPeca}
             onOpenOrder={(id) => handleOpenModal(id)}
             recarregarRef={recarregarQuadro}
           />
@@ -511,6 +535,24 @@ const ServiceOrders = () => {
                   {[order.equipmentType, order.brand, order.model, order.color]
                     .filter(Boolean)
                     .join(" · ") || "-"}
+                  {order.needsPart && (
+                    <Chip
+                      size="small"
+                      label={
+                        order.partDescription
+                          ? `Aguardando peça: ${order.partDescription}`
+                          : "Aguardando peça"
+                      }
+                      style={{
+                        display: "block",
+                        marginTop: 4,
+                        width: "fit-content",
+                        background: "#FFE9C7",
+                        color: "#8A4B00",
+                        fontWeight: 700,
+                      }}
+                    />
+                  )}
                 </TableCell>
                 <TableCell align="center">
                   <Chip
@@ -556,6 +598,15 @@ const ServiceOrders = () => {
                   <Tooltip title="Gerar PDF">
                     <IconButton aria-label="Gerar PDF" size="small" onClick={() => handlePdf(order)}>
                       <PictureAsPdfIcon fontSize="small" />
+                    </IconButton>
+                  </Tooltip>
+                  <Tooltip title="Imprimir etiqueta">
+                    <IconButton
+                      aria-label="Imprimir etiqueta da O.S."
+                      size="small"
+                      onClick={() => setEtiquetaOrder(order)}
+                    >
+                      <PrintOutlinedIcon fontSize="small" />
                     </IconButton>
                   </Tooltip>
                   <Tooltip title="Enviar ao cliente">

@@ -64,7 +64,12 @@ const formatarData = (valor) => {
  * cliente; uma segunda implementação da troca de status faria as duas telas se
  * comportarem diferente, e em silêncio.
  */
-const ServiceOrderBoard = ({ searchParam, onOpenOrder, recarregarRef }) => {
+const ServiceOrderBoard = ({
+  searchParam,
+  aguardandoPeca,
+  onOpenOrder,
+  recarregarRef,
+}) => {
   const classes = useStyles();
   useEstiloDoQuadro();
   const theme = useTheme();
@@ -83,11 +88,16 @@ const ServiceOrderBoard = ({ searchParam, onOpenOrder, recarregarRef }) => {
   // precisar saber disso.
   const buscarRef = useRef(searchParam);
   buscarRef.current = searchParam;
+  const pecaRef = useRef(aguardandoPeca);
+  pecaRef.current = aguardandoPeca;
 
   const carregar = useCallback(async () => {
     try {
       const { data } = await api.get("/service-orders/board", {
-        params: { searchParam: buscarRef.current || undefined },
+        params: {
+          searchParam: buscarRef.current || undefined,
+          ...(pecaRef.current ? { aguardandoPeca: true } : {}),
+        },
       });
       setColunas(data.columns || []);
     } catch (err) {
@@ -100,7 +110,7 @@ const ServiceOrderBoard = ({ searchParam, onOpenOrder, recarregarRef }) => {
   useEffect(() => {
     const t = setTimeout(carregar, 400);
     return () => clearTimeout(t);
-  }, [searchParam, carregar]);
+  }, [searchParam, aguardandoPeca, carregar]);
 
   // O pai (a página) recarrega o quadro quando o socket avisa ou quando uma
   // O.S. é salva no modal.
@@ -306,6 +316,30 @@ const ServiceOrderBoard = ({ searchParam, onOpenOrder, recarregarRef }) => {
                 }}
               >
                 {equipamento}
+              </span>
+            </div>
+          )}
+
+          {order.needsPart && (
+            <div style={{ marginTop: 4 }}>
+              <span
+                title={
+                  order.partDescription
+                    ? `Peça: ${order.partDescription}`
+                    : "Aguardando peça"
+                }
+                style={{
+                  display: "inline-block",
+                  background: "#FFE9C7",
+                  color: "#8A4B00",
+                  fontWeight: 700,
+                  fontSize: "0.7rem",
+                  borderRadius: 4,
+                  padding: "1px 6px",
+                }}
+              >
+                Aguardando peça
+                {order.partDescription ? `: ${order.partDescription}` : ""}
               </span>
             </div>
           )}

@@ -205,6 +205,19 @@ class ServiceOrder extends Model<ServiceOrder> {
   @BelongsTo(() => User, "technicianId")
   technician: User;
 
+  /** Precisa pedir peça para concluir o conserto (sinal visual + filtro). */
+  @Default(false)
+  @Column(DataType.BOOLEAN)
+  needsPart: boolean;
+
+  /** Qual peça precisa ser pedida (texto livre). */
+  @Column(DataType.STRING)
+  partDescription: string;
+
+  /** Carimbo do envio do follow-up pós-venda (7 dias após finalizar). Nulo = não saiu. */
+  @Column(DataType.DATE)
+  followupEnviadoAt: Date;
+
   @HasMany(() => ServiceOrderItem)
   items: ServiceOrderItem[];
 

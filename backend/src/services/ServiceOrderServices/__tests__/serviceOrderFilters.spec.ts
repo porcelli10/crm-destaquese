@@ -42,3 +42,30 @@ describe("buildServiceOrderWhere — emAndamento", () => {
     expect(where.status).toEqual({ [Op.in]: ["concluido"] });
   });
 });
+
+describe("buildServiceOrderWhere — aguardandoPeca", () => {
+  it("sem o parâmetro, não filtra needsPart", () => {
+    const where: any = buildServiceOrderWhere({ companyId: 1 });
+
+    expect(where.needsPart).toBeUndefined();
+  });
+
+  it("`aguardandoPeca` filtra needsPart = true", () => {
+    const where: any = buildServiceOrderWhere({
+      companyId: 1,
+      aguardandoPeca: "true"
+    });
+
+    expect(where.needsPart).toBe(true);
+  });
+
+  // Mesmo cuidado do emAndamento: `Boolean("false")` é true.
+  it("só o \"true\" dito com todas as letras liga o filtro", () => {
+    const where: any = buildServiceOrderWhere({
+      companyId: 1,
+      aguardandoPeca: "false"
+    });
+
+    expect(where.needsPart).toBeUndefined();
+  });
+});

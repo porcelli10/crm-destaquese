@@ -18,6 +18,7 @@ import { toast } from "react-toastify";
 import api from "../../services/api";
 import toastError from "../../errors/toastError";
 import ServiceOrderTemplateSection from "../ServiceOrderTemplateSection";
+import FollowupPosVendaSection from "../FollowupPosVendaSection";
 import {
   SERVICE_ORDER_STATUSES,
   statusLabel,
@@ -58,21 +59,30 @@ const ServiceOrderNotificationsModal = ({ open, onClose }) => {
   const [template, setTemplate] = useState(null);
   const [variaveisDoTemplate, setVariaveisDoTemplate] = useState([]);
   const [statusNaMeta, setStatusNaMeta] = useState(null);
+  const [followup, setFollowup] = useState(null);
+  const [followupVars, setFollowupVars] = useState([]);
+  const [followupStatus, setFollowupStatus] = useState(null);
+  const [followupPadroes, setFollowupPadroes] = useState(null);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const fetchConfig = useCallback(async () => {
     setLoading(true);
     try {
-      const [avisos, tpl] = await Promise.all([
+      const [avisos, tpl, fup] = await Promise.all([
         api.get("/service-orders/notifications"),
         api.get("/service-orders/template"),
+        api.get("/service-orders/followup-template"),
       ]);
       setNotifications(avisos.data.notifications || {});
       setVariables(avisos.data.variables || []);
       setTemplate(tpl.data.template || null);
       setVariaveisDoTemplate(tpl.data.variables || []);
       setStatusNaMeta(tpl.data.statusNaMeta || null);
+      setFollowup(fup.data.config || null);
+      setFollowupVars(fup.data.variables || []);
+      setFollowupStatus(fup.data.statusNaMeta || null);
+      setFollowupPadroes(fup.data.padroes || null);
     } catch (err) {
       toastError(err);
     } finally {
@@ -124,6 +134,13 @@ const ServiceOrderNotificationsModal = ({ open, onClose }) => {
         setTemplate(tpl.template || null);
       }
 
+      if (followup) {
+        const { data: fup } = await api.put("/service-orders/followup-template", {
+          config: followup,
+        });
+        setFollowup(fup.config || null);
+      }
+
       toast.success("Configuração salva.");
       onClose();
     } catch (err) {
@@ -154,6 +171,20 @@ const ServiceOrderNotificationsModal = ({ open, onClose }) => {
                 variables={variaveisDoTemplate}
                 statusNaMeta={statusNaMeta}
                 onChange={setTemplate}
+              />
+            )}
+
+            <Typography className={classes.secao}>
+              Pós-venda (mensagem dias após finalizar)
+            </Typography>
+
+            {followup && (
+              <FollowupPosVendaSection
+                config={followup}
+                variables={followupVars}
+                statusNaMeta={followupStatus}
+                padroes={followupPadroes}
+                onChange={setFollowup}
               />
             )}
 
