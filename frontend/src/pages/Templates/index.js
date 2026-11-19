@@ -124,6 +124,17 @@ const useStyles = makeStyles((theme) => ({
     fontWeight: 600,
     fontFamily: "monospace",
     fontSize: "0.8125rem",
+    // Nome de template é um token longo e sem espaço (`follow_reagendamento_1`).
+    // Sem quebrar, ele força a tabela mais larga que o container e empurra a
+    // coluna Ações (os ícones de editar/ver) para fora da tela — quem tinha um
+    // nome grande ficava sem conseguir editar nem ver. `anywhere` reduz a
+    // largura mínima da coluna, então ela encolhe e quebra em vez de alargar.
+    overflowWrap: "anywhere",
+    wordBreak: "break-word",
+  },
+  // Os dois ícones ficam juntos, nunca empilhados nem cortados.
+  acoes: {
+    whiteSpace: "nowrap",
   },
   // O corpo é a mensagem inteira. Sem o corte, uma linha de tabela viraria
   // quatro e a lista deixaria de ser varrível de relance.
@@ -801,7 +812,7 @@ const Templates = () => {
                           "—"
                         )}
                       </TableCell>
-                      <TableCell align="right">
+                      <TableCell align="right" className={classes.acoes}>
                         {podeEditar && (
                           <Tooltip title="Editar template">
                             <IconButton
