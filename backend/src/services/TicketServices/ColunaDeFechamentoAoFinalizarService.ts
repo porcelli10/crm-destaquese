@@ -1,12 +1,34 @@
 import Ticket from "../../models/Ticket";
 import { cardNaColunaDeFechamento } from "../../helpers/colunaDoCard";
 import { colunaDeFechamentoDoCard } from "./MoverParaFechamentoAoGanharService";
+import ListSettingsServiceOne from "../SettingServices/ListSettingsServiceOne";
 import { logger } from "../../utils/logger";
 
 export interface ColunaDeFechamento {
   tagId: number;
   nome: string;
 }
+
+/**
+ * A caixa "mover para a coluna de fechamento" é por empresa e NASCE DESLIGADA
+ * (2026-11-19, decisão do Fábio). Ligada só onde o lojista quer escolher no
+ * modal (hoje só a CB iPhones, empresa 42); desligada, a empresa volta ao
+ * comportamento de antes da caixa (06/11): finalizar com motivo GANHO move o
+ * card sozinho, sem caixa nenhuma — e a regra que a IBTECH depende continua
+ * valendo. Esta mesma chave decide os dois lados: se a caixa aparece no modal
+ * e se o `moverParaFechamento` que o cliente manda é honrado.
+ */
+export const CHAVE_DA_CAIXA_DE_FECHAMENTO = "caixaMoverFechamentoAoFinalizar";
+
+export const caixaDeFechamentoAtiva = async (
+  companyId: number
+): Promise<boolean> => {
+  const setting = await ListSettingsServiceOne({
+    companyId,
+    key: CHAVE_DA_CAIXA_DE_FECHAMENTO
+  });
+  return setting?.value === "enabled";
+};
 
 interface Request {
   companyId: number;
@@ -30,6 +52,11 @@ const ColunaDeFechamentoAoFinalizarService = async ({
   ticketId
 }: Request): Promise<ColunaDeFechamento | null> => {
   try {
+    // Caixa desligada na empresa: nem oferece (o modal não a mostra, e a
+    // empresa segue no comportamento pré-caixa). Primeiro, pra não pagar as
+    // consultas de ticket/coluna à toa onde a opção está off.
+    if (!(await caixaDeFechamentoAtiva(companyId))) return null;
+
     const ticket = await Ticket.findOne({
       where: { id: ticketId, companyId },
       attributes: ["id", "status", "isGroup", "pipelineId"]

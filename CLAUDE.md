@@ -4209,6 +4209,18 @@ empresa sem motivo cadastrado, quando há para onde mover.
 - O destino é o mesmo do ganho: a coluna principal do funil, senão a primeira
   coluna de fechamento do quadro (`colunaDeFechamentoDoCard`).
 
+> **A caixa virou POR EMPRESA e NASCE DESLIGADA (2026-11-19).**
+> `Settings.caixaMoverFechamentoAoFinalizar` (`enabled`/`disabled`), em
+> Configurações › Opções. A mesma chave manda nos dois lados, por
+> `caixaDeFechamentoAtiva(companyId)` em `ColunaDeFechamentoAoFinalizarService`:
+> se a caixa aparece no modal (desligada → `fechamento` nulo → o modal não a
+> mostra) e se o `moverParaFechamento` que o cliente manda é honrado
+> (`UpdateTicketService` o IGNORA quando off — defesa contra bundle antigo e
+> chamada direta à API). **Desligada = o comportamento de antes da caixa:**
+> finalizar com motivo GANHO ainda move o card sozinho (a regra de 06/11, da
+> qual a IBTECH depende). Decisão do Fábio: off em todas, ligada só na **CB
+> iPhones (empresa 42)**.
+
 ### Não existe apagar motivo — só desativar
 
 Mesma régua de `Products`. Apagar zeraria o `closeReasonId` dos atendimentos já

@@ -17,6 +17,7 @@ import DispatchTicketAcceptedWebhook from "./DispatchTicketAcceptedWebhook";
 import DispatchAutomationWebhook from "./DispatchAutomationWebhook";
 import RemoverEtiquetaDeSuporteService from "./RemoverEtiquetaDeSuporteService";
 import MoverParaFechamentoAoGanharService from "./MoverParaFechamentoAoGanharService";
+import { caixaDeFechamentoAtiva } from "./ColunaDeFechamentoAoFinalizarService";
 import ResolverMotivoDeFinalizacaoService from "../TicketCloseReasonServices/ResolverMotivoDeFinalizacaoService";
 import RegistrarEventoDoTicketService from "../TicketEventServices/RegistrarEventoDoTicketService";
 import NotificarAtribuicaoService from "./NotificarAtribuicaoService";
@@ -854,10 +855,18 @@ const UpdateTicketService = async ({
       /*
        * A caixa do modal (2026-11-18) decide quando veio: marcada move com
        * qualquer motivo, desmarcada não move nem com GANHO.
+       *
+       * A caixa é por empresa e NASCE DESLIGADA (2026-11-19). Onde está off, o
+       * que o cliente mandou é IGNORADO (`moverEfetivo = undefined`) e a empresa
+       * volta ao comportamento de antes dela: só o GANHO move o card. Gatear no
+       * servidor, e não só esconder a caixa, protege contra bundle antigo e
+       * chamada direta à API mandando `moverParaFechamento` numa empresa off.
        */
+      const caixaAtiva = await caixaDeFechamentoAtiva(companyId);
+      const moverEfetivo = caixaAtiva ? moverParaFechamento : undefined;
       if (
-        moverParaFechamento === true ||
-        (moverParaFechamento === undefined && motivoDeFinalizacao?.closeReasonId)
+        moverEfetivo === true ||
+        (moverEfetivo === undefined && motivoDeFinalizacao?.closeReasonId)
       ) {
         await MoverParaFechamentoAoGanharService({
           ticket: {
@@ -867,7 +876,7 @@ const UpdateTicketService = async ({
           },
           companyId,
           actionUserId: Number(actionUserId) || null,
-          forcar: moverParaFechamento === true
+          forcar: moverEfetivo === true
         });
       }
 

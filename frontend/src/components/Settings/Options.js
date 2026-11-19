@@ -285,6 +285,10 @@ export default function Options(props) {
   const [loadingTravaRaia, setLoadingTravaRaia] = useState(false);
   const [loadingEscolherAtendente, setLoadingEscolherAtendente] =
     useState(false);
+  // Caixa "mover o card para a coluna de fechamento" no modal Finalizar.
+  // Nasce desligada; desligada, finalizar com Ganho ainda move o card sozinho.
+  const [caixaFechamento, setCaixaFechamento] = useState("disabled");
+  const [loadingCaixaFechamento, setLoadingCaixaFechamento] = useState(false);
 
   /*
    * Quem responde pelo painel assume o atendimento (FixIA -> Equipe). Nasce
@@ -339,6 +343,11 @@ export default function Options(props) {
         (s) => s.key === "bloquearFinalizarEmAberto"
       );
       if (travaDaRaia) setTravaRaia(travaDaRaia.value);
+
+      const caixaFech = settings.find(
+        (s) => s.key === "caixaMoverFechamentoAoFinalizar"
+      );
+      if (caixaFech) setCaixaFechamento(caixaFech.value);
 
       const assinar = settings.find((s) => s.key === "assinarMensagensDoAgente");
       if (assinar) setAssinarAgente(assinar.value);
@@ -519,6 +528,14 @@ export default function Options(props) {
     await update({ key: "bloquearFinalizarEmAberto", value });
     toast.success(i18n.t("settings.options.toasts.success"));
     setLoadingTravaRaia(false);
+  }
+
+  async function handleChangeCaixaFechamento(value) {
+    setCaixaFechamento(value);
+    setLoadingCaixaFechamento(true);
+    await update({ key: "caixaMoverFechamentoAoFinalizar", value });
+    toast.success(i18n.t("settings.options.toasts.success"));
+    setLoadingCaixaFechamento(false);
   }
 
   async function handleChangeEscolherAtendente(value) {
@@ -1141,6 +1158,28 @@ export default function Options(props) {
               {loadingEscolherAtendente
                 ? i18n.t("settings.options.updating")
                 : "Para a loja com um computador só. Ao clicar em Aceitar, abre a lista de usuários para escolher quem vai atender; o atendimento fica no nome dessa pessoa e as respostas daquela conversa saem assinadas por ela. Ligado, a aba Equipe passa a mostrar os atendimentos de todos — o computador do balcão responde por qualquer pessoa."}
+            </FormHelperText>
+          </FormControl>
+        </Grid>
+
+        <Grid xs={12} sm={6} md={4} item>
+          <FormControl className={classes.selectContainer}>
+            <FormControlLabel
+                control={
+                  <Switch
+                    color="primary"
+                    checked={caixaFechamento === "enabled"}
+                    onChange={(e) =>
+                      handleChangeCaixaFechamento(e.target.checked ? "enabled" : "disabled")
+                    }
+                  />
+                }
+                label="Caixa 'mover o card para a coluna de fechamento' ao finalizar"
+              />
+            <FormHelperText>
+              {loadingCaixaFechamento
+                ? i18n.t("settings.options.updating")
+                : "No modal de Finalizar, mostra uma caixa para mandar o card à coluna de fechamento do funil. DESLIGADO (padrão): a caixa não aparece e finalizar com o motivo 'Ganho' já move o card sozinho. Ligue só onde a equipe quer decidir isso na hora de finalizar."}
             </FormHelperText>
           </FormControl>
         </Grid>

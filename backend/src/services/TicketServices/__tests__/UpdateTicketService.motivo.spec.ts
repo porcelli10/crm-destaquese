@@ -132,15 +132,14 @@ const ticketAberto = () => {
 };
 
 // A configuração de transferência é lida no meio do serviço; só a da exigência
-// interessa aqui.
-const settings = (exigencia?: string) =>
-  lerSetting.mockImplementation(async ({ key }: any) =>
-    key === "closeReasonRequired"
-      ? exigencia === undefined
-        ? undefined
-        : { value: exigencia }
-      : { value: "disabled" }
-  );
+// e a da caixa de fechamento interessam aqui. A caixa nasce DESLIGADA.
+const settings = (exigencia?: string, caixa = "disabled") =>
+  lerSetting.mockImplementation(async ({ key }: any) => {
+    if (key === "closeReasonRequired")
+      return exigencia === undefined ? undefined : { value: exigencia };
+    if (key === "caixaMoverFechamentoAoFinalizar") return { value: caixa };
+    return { value: "disabled" };
+  });
 
 const erroDe = (promessa: Promise<any>) => promessa.catch(e => e);
 
@@ -191,7 +190,8 @@ describe("UpdateTicketService — motivo de finalização", () => {
     });
   });
 
-  it("caixa MARCADA move com qualquer motivo (aqui, uma perda)", async () => {
+  it("caixa LIGADA e MARCADA move com qualquer motivo (aqui, uma perda)", async () => {
+    settings(undefined, "enabled");
     mostrarTicket.mockResolvedValue(ticketAberto());
     buscarMotivo.mockResolvedValue({ id: 8, companyId: 1, name: "Desistiu", active: true });
 
@@ -208,7 +208,8 @@ describe("UpdateTicketService — motivo de finalização", () => {
     );
   });
 
-  it("caixa DESMARCADA não move nem com motivo", async () => {
+  it("caixa LIGADA e DESMARCADA não move nem com motivo", async () => {
+    settings(undefined, "enabled");
     mostrarTicket.mockResolvedValue(ticketAberto());
     buscarMotivo.mockResolvedValue({ id: 7, companyId: 1, name: "Venda", active: true });
 
@@ -221,6 +222,42 @@ describe("UpdateTicketService — motivo de finalização", () => {
     });
 
     expect(moverAoGanhar).not.toHaveBeenCalled();
+  });
+
+  it("caixa DESLIGADA ignora a marcação e volta ao pré-caixa: o GANHO move, com forcar false", async () => {
+    // A caixa nasce off (o beforeEach já põe disabled). Mesmo o cliente mandando
+    // moverParaFechamento:true, o servidor ignora e cai na regra de 06/11.
+    mostrarTicket.mockResolvedValue(ticketAberto());
+    buscarMotivo.mockResolvedValue({ id: 7, companyId: 1, name: "Venda", active: true });
+
+    await UpdateTicketService({
+      ticketData: { status: "closed", closeReasonId: 7 },
+      ticketId: 77,
+      companyId: 1,
+      actionUserId: "40",
+      moverParaFechamento: true
+    });
+
+    expect(moverAoGanhar).toHaveBeenCalledWith(
+      expect.objectContaining({ forcar: false, actionUserId: 40 })
+    );
+  });
+
+  it("caixa DESLIGADA ignora o desmarcar: o GANHO continua movendo (a IBTECH depende disso)", async () => {
+    mostrarTicket.mockResolvedValue(ticketAberto());
+    buscarMotivo.mockResolvedValue({ id: 7, companyId: 1, name: "Venda", active: true });
+
+    await UpdateTicketService({
+      ticketData: { status: "closed", closeReasonId: 7 },
+      ticketId: 77,
+      companyId: 1,
+      actionUserId: "40",
+      moverParaFechamento: false
+    });
+
+    expect(moverAoGanhar).toHaveBeenCalledWith(
+      expect.objectContaining({ forcar: false })
+    );
   });
 
   it("finalizar SEM motivo não tenta mover o card para o fechamento", async () => {
