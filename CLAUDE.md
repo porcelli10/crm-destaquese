@@ -18423,6 +18423,83 @@ envio em homologação com certificado real.
 
 ---
 
+## Três pedidos da assistência técnica na O.S. (2026-11-19)
+
+Pedido do Fabio, três coisas no módulo de O.S.: follow-up pós-venda, etiqueta
+para o aparelho, e marcar que precisa pedir peça.
+
+### Follow-up pós-venda, N dias após finalizar
+
+Job diário (`cobrancaMonitor`, processador `FollowupOs`, cron
+`0 10 * * *` — 10h BR, o container roda em America/Sao_Paulo) manda uma
+mensagem de relacionamento alguns dias (padrão **7**) depois de a O.S. virar
+`concluido`. `EnviarFollowupDaOsService`.
+
+- **Só por template, só no canal oficial.** 7 dias depois a janela de 24h está
+  SEMPRE fechada, então a mensagem só sai por template aprovado
+  (`EnviarTemplatePeloCanal`, texto puro — sem header de documento, ao
+  contrário do template da O.S.). Sem template aprovado, loga e pula, como a
+  cobrança. É a mesma regra da Cloud API da O.S./NFS-e.
+- **Por empresa, NASCE DESLIGADO.** `Settings.osFollowupPosVenda` (JSON:
+  `enabled`, `dias`, `name`, `languageCode`, `variables`), em
+  `followupPosVenda.ts`. Ligado por padrão, o deploy cobraria conversa de
+  dezenas de empresas apontando para um template inexistente.
+- **A janela é UM dia civil** (`hoje - dias`, fuso BR por `diaCivil`/
+  `inicioDoDia`/`fimDoDia`), com `ServiceOrders.followupEnviadoAt` nulo e teto
+  de 50 por rodada. O corte de um dia só é o cuidado "só daqui pra frente": ao
+  LIGAR a opção não estoura o histórico, pega no máximo um dia de O.S. já
+  concluídas. O carimbo sobe **só no sucesso** — template pendente/recusado
+  deixa a O.S. sem carimbo para a próxima rodada do dia.
+- **Variável vazia PULA a O.S.** (`variaveisDoTemplate`, reusado da O.S.):
+  parâmetro em branco faz a Meta recusar a mensagem inteira. Resolve o destino
+  por `ResolverDestinoDaOsService({ criarContato: false })` — não cria contato.
+- **Criar/ver o template**: `POST /service-orders/followup-template/create`
+  (`CriarTemplateFollowupService`, texto UTILITY sem documento) e
+  `GET/PUT /service-orders/followup-template`. O status na Meta vem de
+  `StatusDoTemplateFollowupService`, que chama `situacaoDoTemplateNaMeta` com
+  **`exigeDocumento = false`** (parâmetro novo, padrão `true`): template de
+  texto aprovado é "aprovado", não "sem_documento". Tela: seção **Pós-venda**
+  no modal de Avisos (`FollowupPosVendaSection`), com o corpo sugerido
+  ancorado no serviço concluído (tende a passar como UTILITY, não MARKETING).
+- O corpo do template é posicional (`{{1}}`, `{{2}}`…), como o da O.S.; os
+  nomes (`cliente`, `equipamento`, `numero`) dizem o que cada posição vale.
+- Best-effort: uma O.S. que falha não derruba as outras, e uma empresa não
+  derruba as demais. 12 testes (`followupPosVenda.spec.ts`,
+  `EnviarFollowupDaOsService.spec.ts`).
+
+> **O cron `followup-os-posvenda` é KEY NOVA** — não cai na armadilha do Bull
+> (que só vale ao TROCAR o cron de um repeatable existente). Nada a limpar.
+
+### Etiqueta térmica da O.S. (frontend, sem backend)
+
+`components/ServiceOrderLabelModal`: imprime uma etiqueta pequena para colar no
+aparelho, por **janela HTML** isolada (padrão do `RouletteQrModal`) — sai só a
+etiqueta, sem sidebar, e cabe em impressora térmica de balcão (`@page size:
+58mm`). Conteúdo: nº da O.S. grande, data de entrada, cliente, telefone,
+aparelho, defeito e um **QR do link público** `/os/<publicToken>`
+(`react-qr-code`, que já estava no projeto — sem dependência nova).
+
+- Botão **Imprimir etiqueta** no `ServiceOrderModal` (chama `persist()` antes,
+  como o PDF, para a etiqueta sair com número e token do banco) e um ícone na
+  linha da lista de O.S. (`pages/ServiceOrders`).
+- Sem teste automatizado — é layout no navegador.
+
+### "Aguardando peça" ao criar a O.S.
+
+`ServiceOrders.needsPart` (BOOLEAN, default false) + `partDescription`
+(STRING). Caixa **"Aguardando peça (precisa pedir)"** + campo "qual peça" no
+`ServiceOrderModal`. Decisão do Fabio: **só sinal visual + filtro** — não
+notifica ninguém nem vira etapa do quadro.
+
+- **Badge laranja** no card do quadro (`ServiceOrderBoard`) e na linha da lista.
+- **Filtro "Aguardando peça"** (Chip) na tela, valendo na lista E no quadro —
+  pela mesma régua (`serviceOrderFilters.buildServiceOrderWhere`, campo
+  `aguardandoPeca`, só o `"true"` literal liga). Os campos entram pelo
+  `WRITABLE_FIELDS` (`helpers.ts`), então create e update os aceitam.
+- Testes do filtro em `serviceOrderFilters.spec.ts`.
+
+---
+
 ## Extensão do Chrome: o CRM ao lado do WhatsApp Web (2026-11-06)
 
 Pasta `chrome-extension/` (Manifest V3, **Side Panel** do Chrome). O ícone abre
