@@ -2387,16 +2387,30 @@ export async function startQueueProcess() {
     }
   );
 
-  // 2h da manhã: catálogo inteiro (criados + preços + nomes se a flag deixar +
-  // saldos) de toda empresa integrada, ANTES do preenchimento das 3h — assim o
-  // job das outras unidades já roda em cima do catálogo do dia. Antes disto a
-  // sincronização era só o botão do painel, e ficou 8 dias sem ninguém apertar
-  // (caso Tigre 27/08: peça com 3 em estoque respondida como "sem estoque").
+  // Catálogo inteiro (criados + preços + nomes se a flag deixar + saldos) de
+  // toda empresa integrada: às 2h (varredura completa, ANTES do preenchimento
+  // das 3h, pra o job das outras unidades rodar em cima do catálogo do dia) E
+  // a cada 2h das 8h às 20h. Antes disto a sincronização automática era só às
+  // 2h, e peça que chegava de manhã — a bateria recém-reposta que estava em
+  // falta — só aparecia para a IA na madrugada seguinte, respondida como "sem
+  // estoque" o dia todo. A varredura é barata (MLC/SmartPOS/GestãoClick são
+  // HTTP; o Nex abre um Chromium, ~30s), e o saldo entra como AJUSTE: rodada
+  // que não muda nada não vira linha no razão, então repetir não polui o
+  // extrato.
+  //
+  // O 03:00–05:30 fica de fora de propósito: é a janela do "Preencher" (outras
+  // unidades), que divide o MESMO token do Minha Loja Conectada e leva ~2h30 na
+  // Tupã. A primeira rodada do dia é às 8h, com folga do fim daquele job.
+  //
+  // ATENÇÃO ao mexer neste cron: o Bull identifica o repeatable pelo cron, não
+  // pela key. Trocar o cron NÃO apaga o antigo do Redis — os dois disparam.
+  // Depois do deploy, remova o repeatable antigo com o cron ANTERIOR
+  // (ver a seção "Mudar o cron NÃO substitui o job repetível do Bull").
   outrasUnidadesMonitor.add(
     "SincronizarCatalogos",
     {},
     {
-      repeat: { cron: "0 2 * * *", key: "sincronizar-catalogos" },
+      repeat: { cron: "0 2,8,10,12,14,16,18,20 * * *", key: "sincronizar-catalogos" },
       removeOnComplete: true
     }
   );

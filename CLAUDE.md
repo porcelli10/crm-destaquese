@@ -13319,10 +13319,23 @@ veio do mesmo cadastro.
 
 ### A rodada noturna sincroniza UMA origem por empresa (2026-08-28)
 
-`handleSincronizarCatalogos` no `queues.ts`, cron `0 2 * * *`. Ele existe
-porque a sincronização só acontecia pelo botão do painel e ficou 8 dias sem
-ninguém apertar (Tigre, 27/08): 41 produtos nunca entraram e a IA respondeu
-"sem estoque" para peça com 3 na prateleira.
+`handleSincronizarCatalogos` no `queues.ts`, cron
+`0 2,8,10,12,14,16,18,20 * * *`. Ele existe porque a sincronização só
+acontecia pelo botão do painel e ficou 8 dias sem ninguém apertar (Tigre,
+27/08): 41 produtos nunca entraram e a IA respondeu "sem estoque" para peça
+com 3 na prateleira.
+
+> **Passou a rodar também DURANTE O DIA (2026-11-19).** Era só às 2h, e o
+> saldo que a IA lê (`Products.stock`) ficava um dia inteiro parado: a bateria
+> reposta de manhã, que estava em falta, só aparecia na madrugada seguinte —
+> respondida como "sem estoque" o dia todo. Agora há a varredura completa das
+> 2h mais uma a cada 2h das 8h às 20h. A varredura é barata (MLC/SmartPOS/
+> GestãoClick são HTTP; o Nex abre um Chromium, ~30s) e o saldo entra como
+> **ajuste**, então rodada que não muda nada não vira linha no razão —
+> repetir não polui o extrato. O **03:00–05:30 fica de fora de propósito**: é
+> a janela do `Preencher` (outras unidades), que divide o mesmo token do MLC.
+> Para apertar ou afrouxar a cadência, é uma linha no cron — mas lembre da
+> armadilha do Bull abaixo: trocar o cron exige remover o repeatable antigo.
 
 **Ele nasceu chamando o serviço do Minha Loja Conectada para TODA integração
 ativa**, fosse ela qual fosse. Medido no log das 02:00 de 2026-08-28, a
