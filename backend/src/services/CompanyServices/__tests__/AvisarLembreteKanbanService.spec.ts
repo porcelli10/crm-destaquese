@@ -10,8 +10,13 @@ jest.mock("../../../libs/socket", () => ({
   __esModule: true,
   getIO: jest.fn()
 }));
+jest.mock("../LembreteDeCardsService", () => ({
+  __esModule: true,
+  default: jest.fn()
+}));
 
 import AvisarLembreteKanbanService from "../AvisarLembreteKanbanService";
+import AvisosDeCardsDaEmpresaService from "../LembreteDeCardsService";
 import Setting from "../../../models/Setting";
 import { getIO } from "../../../libs/socket";
 import ColunasParadasDoKanbanService from "../ColunasParadasDoKanbanService";
@@ -239,6 +244,82 @@ describe("AvisarLembreteKanbanService", () => {
         central: true,
         mensagem: TEXTO_PADRAO
       });
+    });
+  });
+
+  describe("modo em cards (lembreteKanbanCards)", () => {
+    const aviso = (ticketId: number) => ({
+      tipo: "lembreteKanban",
+      central: true,
+      modo: "cards",
+      cards: [{ ticketId }]
+    });
+
+    it("cada pessoa recebe o aviso DELA na sala user-<id>, e o canal da empresa fica calado", async () => {
+      comSettings(
+        [{ companyId: 21 }],
+        linhaAtiva(21, {
+          lembreteKanbanCards: "enabled",
+          lembreteKanbanDiasParado: "10",
+          lembreteKanbanColunasIgnoradas: "[40]"
+        })
+      );
+      mock(AvisosDeCardsDaEmpresaService).mockResolvedValue(
+        new Map([
+          [10, aviso(1)],
+          [12, aviso(2)]
+        ])
+      );
+      const agora = segunda("17:02");
+
+      await AvisarLembreteKanbanService(agora);
+
+      expect(AvisosDeCardsDaEmpresaService).toHaveBeenCalledWith({
+        companyId: 21,
+        limiarBruto: "10",
+        ignoradasBruto: "[40]",
+        agora
+      });
+      expect(to.mock.calls.map(c => c[0])).toEqual(["user-10", "user-12"]);
+      expect(emit.mock.calls.map(c => c[0])).toEqual([
+        "company-21-kanbanReminder",
+        "company-21-kanbanReminder"
+      ]);
+      expect(emit.mock.calls[0][1]).toEqual(aviso(1));
+      expect(ColunasParadasDoKanbanService).not.toHaveBeenCalled();
+      expect(Setting.findOrCreate).toHaveBeenCalled();
+    });
+
+    it("ninguém com card parado: não emite nada", async () => {
+      comSettings([{ companyId: 21 }], linhaAtiva(21, { lembreteKanbanCards: "enabled" }));
+      mock(AvisosDeCardsDaEmpresaService).mockResolvedValue(new Map());
+
+      await AvisarLembreteKanbanService(segunda("17:02"));
+
+      expect(emit).not.toHaveBeenCalled();
+    });
+
+    it("a montagem falhando cai no resumo de sempre, no canal da empresa", async () => {
+      comSettings([{ companyId: 21 }], linhaAtiva(21, { lembreteKanbanCards: "enabled" }));
+      mock(AvisosDeCardsDaEmpresaService).mockRejectedValue(new Error("db"));
+
+      await AvisarLembreteKanbanService(segunda("17:02"));
+
+      expect(to).toHaveBeenCalledWith("company-21-mainchannel");
+      expect(emit.mock.calls[0][1]).toEqual({
+        tipo: "lembreteKanban",
+        central: true,
+        mensagem: TEXTO_PADRAO
+      });
+    });
+
+    it("empresa sem o modo ligado não consulta os cards", async () => {
+      comSettings([{ companyId: 21 }], linhaAtiva(21));
+
+      await AvisarLembreteKanbanService(segunda("17:02"));
+
+      expect(AvisosDeCardsDaEmpresaService).not.toHaveBeenCalled();
+      expect(to).toHaveBeenCalledWith("company-21-mainchannel");
     });
   });
 });

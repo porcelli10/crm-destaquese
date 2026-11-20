@@ -100,6 +100,7 @@ import UsedDevice from "../models/UsedDevice";
 import UsedDeviceCost from "../models/UsedDeviceCost";
 import UsedDevicePhoto from "../models/UsedDevicePhoto";
 import ContactSummary from "../models/ContactSummary";
+import KanbanReminderEvent from "../models/KanbanReminderEvent";
 import Courier from "../models/Courier";
 import Delivery from "../models/Delivery";
 import CourierPosition from "../models/CourierPosition";
@@ -218,6 +219,7 @@ const models = [
   UsedDeviceCost,
   UsedDevicePhoto,
   ContactSummary,
+  KanbanReminderEvent,
   Courier,
   Delivery,
   CourierPosition,

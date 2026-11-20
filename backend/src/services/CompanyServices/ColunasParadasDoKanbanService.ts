@@ -9,7 +9,7 @@ import { ColunaParada } from "../../helpers/lembreteDoKanban";
  * popup e pela lista de cards que o Kanban destaca. Duas réguas diriam
  * "16 parados" no aviso e destacariam 14 no quadro.
  */
-const filtroDosParados = (ignoradas: number[]): string => `      WHERE tg."companyId" = :companyId
+export const filtroDosParados = (ignoradas: number[]): string => `      WHERE tg."companyId" = :companyId
         AND tg."kanban" = 1
         AND t."companyId" = :companyId
         AND tt."createdAt" <= :limite

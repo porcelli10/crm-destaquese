@@ -9,9 +9,11 @@ import {
   lerLimiarDeDias,
   lerColunasIgnoradas,
   linhaDoItem,
+  lerModoCards,
   ValoresDoLembrete
 } from "../../helpers/lembreteDoKanban";
 import ColunasParadasDoKanbanService from "./ColunasParadasDoKanbanService";
+import AvisosDeCardsDaEmpresaService from "./LembreteDeCardsService";
 
 const CHAVE_ULTIMO_ENVIO = "lembreteKanbanUltimoEnvio";
 
@@ -111,6 +113,14 @@ export const montarAvisoDoLembrete = async ({
  *   passada fica comparável com o da anterior.
  * - **NUNCA lança**: uma empresa com configuração estranha não derruba o aviso
  *   das outras.
+ *
+ * ## O modo em cards (2026-11-20)
+ *
+ * Com `lembreteKanbanCards` ligado, a empresa deixa de receber o resumo por
+ * coluna: cada pessoa recebe os cards DELA, na sala `user-<id>`, com botões
+ * que movem o card. Continua UMA consulta por empresa (ver
+ * `LembreteDeCardsService`), e quem não tem card parado não recebe nada. Se a
+ * montagem falhar, cai no resumo de sempre — o lembrete não se cala.
  */
 const AvisarLembreteKanbanService = async (
   agora: number = Date.now()
@@ -136,6 +146,7 @@ const AvisarLembreteKanbanService = async (
           "lembreteKanbanTexto",
           "lembreteKanbanDiasParado",
           "lembreteKanbanColunasIgnoradas",
+          "lembreteKanbanCards",
           CHAVE_ULTIMO_ENVIO
         ]
       }
@@ -146,6 +157,7 @@ const AvisarLembreteKanbanService = async (
   const limiarPorEmpresa = new Map<number, string>();
   const ultimoEnvioPorEmpresa = new Map<number, string>();
   const ignoradasPorEmpresa = new Map<number, string>();
+  const cardsPorEmpresa = new Map<number, string>();
   demais.forEach(s => {
     const atual = porEmpresa.get(s.companyId) || {};
     if (s.key === "lembreteKanbanAtivo") atual.ativo = s.value;
@@ -157,6 +169,9 @@ const AvisarLembreteKanbanService = async (
     }
     if (s.key === "lembreteKanbanColunasIgnoradas") {
       ignoradasPorEmpresa.set(s.companyId, s.value);
+    }
+    if (s.key === "lembreteKanbanCards") {
+      cardsPorEmpresa.set(s.companyId, s.value);
     }
     if (s.key === CHAVE_ULTIMO_ENVIO) {
       ultimoEnvioPorEmpresa.set(s.companyId, s.value);
@@ -177,6 +192,45 @@ const AvisarLembreteKanbanService = async (
         weekdays: config.weekdays
       };
       if (!estaNaHora(gatilho, agora)) continue;
+
+      if (lerModoCards(cardsPorEmpresa.get(companyId))) {
+        try {
+          const avisos = await AvisosDeCardsDaEmpresaService({
+            companyId,
+            limiarBruto: limiarPorEmpresa.get(companyId),
+            ignoradasBruto: ignoradasPorEmpresa.get(companyId),
+            agora
+          });
+          avisos.forEach((aviso, userId) => {
+            io.to(`user-${userId}`).emit(
+              `company-${companyId}-kanbanReminder`,
+              aviso
+            );
+          });
+          try {
+            await gravarUltimoEnvio(companyId, agora);
+          } catch (err: any) {
+            logger.warn(
+              `[lembreteKanban] não gravou o último envio da empresa ${companyId}: ${err?.message || err}`
+            );
+          }
+          const totalDeCards = Array.from(avisos.values()).reduce(
+            (n, a) => n + a.cards.length,
+            0
+          );
+          logger.info(
+            `[lembreteKanban] aviso em cards (empresa ${companyId}, ${config.time}): ` +
+              (avisos.size
+                ? `${avisos.size} pessoa(s), ${totalDeCards} card(s)`
+                : "ninguém com card parado")
+          );
+          continue;
+        } catch (err: any) {
+          logger.warn(
+            `[lembreteKanban] cards falharam na empresa ${companyId}, vai o resumo: ${err?.message || err}`
+          );
+        }
+      }
 
       const { payload, resumo } = await montarAvisoDoLembrete({
         companyId,

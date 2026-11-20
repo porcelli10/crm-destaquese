@@ -21,6 +21,8 @@ import LinkOffOutlinedIcon from "@material-ui/icons/LinkOffOutlined";
 import WarningOutlinedIcon from "@material-ui/icons/ReportProblemOutlined";
 
 import { prazoCurto } from "../../helpers/tarefas";
+import api from "../../services/api";
+import LembreteDeCards, { registrarNoLembrete } from "./LembreteDeCards";
 
 import alertSound from "../../assets/sound.mp3";
 import { AuthContext } from "../../context/Auth/AuthContext";
@@ -60,6 +62,22 @@ import { SocketContext } from "../../context/Socket/SocketContext";
  * que ela existe para evitar, e ele fica pior no centro da tela.
  */
 const TEMPO_NA_TELA = 12000;
+
+/*
+ * O lembrete do Kanban chega por DOIS caminhos desde 2026-11-20: o socket, no
+ * horário, e o `GET /kanban-reminder/pending`, para quem abriu o painel depois.
+ * Quem abre às 17h02 pode receber o pendente e, na passada do monitor, o do
+ * socket. Dentro desta janela o segundo é ignorado. (A simulação do
+ * super-admin passa sempre.)
+ */
+const JANELA_DO_LEMBRETE_REPETIDO = 10 * 60 * 1000;
+const LEMBRAR_DEPOIS_EM = 30 * 60 * 1000 + 5000;
+
+/** O lembrete leva ao quadro com os parados destacados quando há o que destacar. */
+const rotaDoLembrete = (aviso) =>
+  (Array.isArray(aviso?.itens) && aviso.itens.length) || aviso?.modo === "cards"
+    ? "/kanban?parados=1"
+    : "/kanban";
 
 /**
  * O título do aviso, numa implementação só.
@@ -252,11 +270,55 @@ const TicketAssignedAlert = ({ volume }) => {
   // KanbanChatDrawer, na Agenda e no botão Aceitar.
   const usuarioAtual = user?.id;
 
+  // Quando o último lembrete do Kanban apareceu, e o timer do "lembrar depois".
+  const ultimoLembreteRef = useRef(0);
+  const lembrarDepoisRef = useRef(null);
+  const buscarPendenteRef = useRef(() => {});
+
   useEffect(() => {
     if ("Notification" in window && Notification.permission === "default") {
       Notification.requestPermission();
     }
   }, []);
+
+  /*
+   * O aviso de hoje para quem abriu o painel DEPOIS do horário. O servidor
+   * devolve `null` quase sempre (desligado, antes do horário, já viu, nada
+   * parado); só enfileira quando há o que mostrar. Falhar aqui é silencioso:
+   * é um lembrete, não pode virar erro na tela de quem acabou de entrar.
+   */
+  useEffect(() => {
+    if (!usuarioAtual) return undefined;
+    let vivo = true;
+
+    const buscar = async () => {
+      try {
+        const { data } = await api.get("/kanban-reminder/pending");
+        if (!vivo || !data?.aviso) return;
+        const aviso = { ...data.aviso, tipo: "lembreteKanban" };
+        setFila((anterior) =>
+          anterior.some((a) => a.tipo === "lembreteKanban")
+            ? anterior
+            : [...anterior, aviso]
+        );
+        try {
+          somRef.current();
+        } catch (e) {
+          /* som é cortesia */
+        }
+      } catch (e) {
+        /* sem aviso pendente */
+      }
+    };
+
+    buscarPendenteRef.current = buscar;
+    buscar();
+
+    return () => {
+      vivo = false;
+      clearTimeout(lembrarDepoisRef.current);
+    };
+  }, [usuarioAtual]);
 
   useEffect(() => {
     const companyId = localStorage.getItem("companyId");
@@ -283,6 +345,15 @@ const TicketAssignedAlert = ({ volume }) => {
       )
         return;
       if (tipo === "tarefa" && !data?.taskId) return;
+
+      // O mesmo lembrete pelos dois caminhos (ver JANELA_DO_LEMBRETE_REPETIDO).
+      if (
+        tipo === "lembreteKanban" &&
+        !data?.simulado &&
+        Date.now() - ultimoLembreteRef.current < JANELA_DO_LEMBRETE_REPETIDO
+      ) {
+        return;
+      }
 
       /*
        * Ninguem e avisado do clique que acabou de dar.
@@ -351,7 +422,7 @@ const TicketAssignedAlert = ({ volume }) => {
           if (data.uuid) history.push(`/tickets/${data.uuid}`);
           else if (tipo === "conexao") history.push("/connections");
           else if (tipo === "tarefa") history.push("/todolist");
-          else if (tipo === "lembreteKanban") history.push(Array.isArray(data.itens) && data.itens.length ? "/kanban?parados=1" : "/kanban");
+          else if (tipo === "lembreteKanban") history.push(rotaDoLembrete(data));
           notificacao.close();
         };
       }
@@ -382,17 +453,76 @@ const TicketAssignedAlert = ({ volume }) => {
     // `history` é estável no react-router v5; entra na lista só para o lint.
   }, [socketManager, usuarioAtual, history]);
 
+  /*
+   * O lembrete do Kanban que acabou de ir para a tela: marca a hora (para o
+   * repetido ser ignorado) e registra que a pessoa VIU — é o que faz o
+   * `pending` não devolver o mesmo aviso de novo hoje, e o que permite medir.
+   * A chave do lembrete é fixa, então o efeito roda uma vez por aviso.
+   */
+  const ehLembreteNaTela = atual?.tipo === "lembreteKanban";
+  useEffect(() => {
+    if (!ehLembreteNaTela) return;
+    ultimoLembreteRef.current = Date.now();
+    if (atual.simulado) return;
+    registrarNoLembrete("shown", {
+      modo: atual.modo === "cards" ? "cards" : "resumo",
+      cards: Array.isArray(atual.cards) ? atual.cards.length : undefined,
+    });
+    // `atual` muda de identidade a cada render da fila; o que importa é o
+    // lembrete ENTRAR na tela.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ehLembreteNaTela]);
+
   const fechar = () => setFila((anterior) => anterior.slice(1));
+
+  /** Registra o que a pessoa fez com o lembrete; a simulação não deixa rastro. */
+  const registrarDoLembrete = (type) => {
+    if (atual?.tipo !== "lembreteKanban" || atual.simulado) return;
+    registrarNoLembrete(type, {
+      modo: atual.modo === "cards" ? "cards" : "resumo",
+    });
+  };
+
+  const fecharLembrete = () => {
+    registrarDoLembrete("dismissed");
+    fechar();
+  };
+
+  /** "Lembrar em 30 min": fecha agora e pergunta de novo ao servidor depois. */
+  const lembrarDepois = () => {
+    registrarDoLembrete("later");
+    fechar();
+    clearTimeout(lembrarDepoisRef.current);
+    lembrarDepoisRef.current = setTimeout(
+      () => buscarPendenteRef.current(),
+      LEMBRAR_DEPOIS_EM
+    );
+  };
 
   const abrir = () => {
     if (atual?.uuid) history.push(`/tickets/${atual.uuid}`);
     else if (atual?.tipo === "conexao") history.push("/connections");
     else if (atual?.tipo === "tarefa") history.push("/todolist");
-    else if (atual?.tipo === "lembreteKanban") history.push(Array.isArray(atual?.itens) && atual.itens.length ? "/kanban?parados=1" : "/kanban");
+    else if (atual?.tipo === "lembreteKanban") {
+      registrarDoLembrete("opened_kanban");
+      history.push(rotaDoLembrete(atual));
+    }
     fechar();
   };
 
   if (!atual) return null;
+
+  // O lembrete em cards tem diálogo próprio: lista, botões por card e rodapé.
+  if (atual.tipo === "lembreteKanban" && atual.modo === "cards") {
+    return (
+      <LembreteDeCards
+        aviso={atual}
+        onDepois={lembrarDepois}
+        onFechar={fecharLembrete}
+        onIrParaOKanban={abrir}
+      />
+    );
+  }
 
   const linhaDoContato =
     atual.tipo === "conexao"
@@ -482,7 +612,10 @@ const TicketAssignedAlert = ({ volume }) => {
           </div>
         </DialogContent>
         <DialogActions>
-          <Button onClick={fechar} color="default">
+          <Button
+            onClick={atual.tipo === "lembreteKanban" ? fecharLembrete : fechar}
+            color="default"
+          >
             Depois
           </Button>
           <Button onClick={abrir} color="primary" variant="contained">

@@ -5,6 +5,7 @@ import User from "../../models/User";
 import AppError from "../../errors/AppError";
 import { montarConfigDoLembrete } from "../../helpers/lembreteDoKanban";
 import { montarAvisoDoLembrete } from "./AvisarLembreteKanbanService";
+import AvisosDeCardsDaEmpresaService from "./LembreteDeCardsService";
 
 /**
  * Manda o lembrete do Kanban, com os números de AGORA, só para UM usuário —
@@ -18,7 +19,8 @@ import { montarAvisoDoLembrete } from "./AvisarLembreteKanbanService";
  */
 const SimularLembreteKanbanService = async (
   email: string,
-  agora: number = Date.now()
+  agora: number = Date.now(),
+  emCards: boolean = false
 ) => {
   const alvo = await User.findOne({
     where: condicao(fn("lower", col("email")), String(email || "").trim().toLowerCase()),
@@ -32,6 +34,34 @@ const SimularLembreteKanbanService = async (
   });
   const valor = (k: string) => linhas.find(l => l.key === k)?.value;
 
+  // O aviso em cards (2026-11-20): só os cards DESTA pessoa. Sem card parado
+  // não há o que mostrar — `semCards` diz isso a quem simulou.
+  if (emCards) {
+    const avisos = await AvisosDeCardsDaEmpresaService({
+      companyId: alvo.companyId,
+      limiarBruto: valor("lembreteKanbanDiasParado"),
+      ignoradasBruto: valor("lembreteKanbanColunasIgnoradas"),
+      agora
+    });
+    const aviso = avisos.get(alvo.id) || null;
+    if (aviso) {
+      getIO()
+        .to(`user-${alvo.id}`)
+        // `simulado`: a tela não registra nada nem aplica a trava do repetido.
+        .emit(`company-${alvo.companyId}-kanbanReminder`, {
+          ...aviso,
+          simulado: true
+        });
+    }
+    return {
+      userId: alvo.id,
+      companyId: alvo.companyId,
+      payload: aviso,
+      temResumo: false,
+      semCards: !aviso
+    };
+  }
+
   const config = montarConfigDoLembrete({ texto: valor("lembreteKanbanTexto") });
   const { payload, resumo } = await montarAvisoDoLembrete({
     companyId: alvo.companyId,
@@ -44,7 +74,10 @@ const SimularLembreteKanbanService = async (
 
   getIO()
     .to(`user-${alvo.id}`)
-    .emit(`company-${alvo.companyId}-kanbanReminder`, payload);
+    .emit(`company-${alvo.companyId}-kanbanReminder`, {
+      ...payload,
+      simulado: true
+    });
 
   return { userId: alvo.id, companyId: alvo.companyId, payload, temResumo: !!resumo };
 };

@@ -7247,6 +7247,39 @@ real: 1,96 ms.
 
 ---
 
+## Lembrete do Kanban em cards, por atendente (2026-11-20)
+
+O lembrete diário ("Atualize o Kanban", `helpers/lembreteDoKanban`, job `VerifyKanbanReminder`) tem dois modos por
+empresa. O padrão segue sendo o **resumo por coluna** para todo mundo. Com `Settings.lembreteKanbanCards = enabled`
+(interruptor em Configurações → Lembrete do Kanban) vale o **modo em cards**: cada pessoa recebe até 5 cards parados
+DELA, com botões que movem o card sem ir ao quadro.
+
+**Por quê (medido em 20/11, 78 empresas com o lembrete ligado desde 07/11):** movimentos de card por pessoas na hora
+das 17h foram de 61/dia para 150 na 1ª semana e 85 na 2ª — o aviso por coluna perde força. Ele dá um número da empresa
+inteira ("39 cards em Em aberto"), que não é tarefa de ninguém, e resolver exige ir arrastar.
+
+- **Uma consulta por empresa, não por pessoa** (`LembreteDeCardsService`): a janela devolve os 5 mais antigos de cada
+  dono e o total; o job emite o aviso pronto em `user-<id>`. Ninguém consulta o banco às 17h. Medido em produção: 9–13 ms.
+- **A régua é a do resumo** (`filtroDosParados`, exportado): limiar, colunas ignoradas, fechamento e perda de fora. Só
+  o "ainda negociando" (`snoozed` vigente) é exclusivo deste modo.
+- **Mover é a rota do quadro** (`PUT /kanban/tickets/:id/column`): conversão Meta/Google, O.S., comissão e automações da
+  coluna rodam igual. Por isso "Fechou" pede confirmação, o botão mostra a coluna de destino (menu quando o funil tem
+  mais de uma no papel — LordFix tem 2 de agendado e 2 de fechamento) e **não existe botão** quando o funil do card não
+  tem coluna com aquele papel (`DestinosDoFunilService`: papel declarado, depois o nome, as mesmas expressões dos relatórios).
+- **Card sem atendente** (só a IA atendeu) vai para os admins, que também veem a contagem por atendente.
+- **Quem não tem card parado não recebe nada.** Falha na montagem cai no resumo de sempre.
+- **Quem abre o painel depois do horário** recebe o aviso do dia nos DOIS modos (`GET /kanban-reminder/pending`,
+  `AvisoPendenteDoLembreteService`): só depois do horário de hoje, só se ainda não viu, e nunca o texto genérico.
+- **`KanbanReminderEvents`** (migration `20261120120000`): `shown`, `later`, `dismissed`, `opened_kanban`, `moved`
+  (`POST /kanban-reminder/events`) e `snoozed` com `until` (`POST /kanban-reminder/snooze`, 3 dias). É o que responde
+  "já viu hoje?" e o que permite medir o lembrete sem adivinhar pelo horário dos movimentos.
+- **Ver antes de ligar:** `POST /kanban-reminder/simulate { email, cards: true }` (super-admin) manda o aviso em cards
+  só para aquela pessoa; `simulado` não registra evento nem conta como "já viu".
+- Tela: `components/TicketAssignedAlert/LembreteDeCards.js`. Testes: `lembreteDoKanbanCards.spec`,
+  `LembreteDeCardsService.spec`, `AvisoPendenteDoLembreteService.spec`, `AvisarLembreteKanbanService.spec`.
+
+Medir o efeito: `SELECT type, count(*) FROM "KanbanReminderEvents" WHERE "createdAt" >= now() - interval '7 days' GROUP BY 1`.
+
 ## Execuções de automação: o raio na coluna (2026-08-31)
 
 Um raio no cabeçalho de cada coluna do Kanban que tem automação, com a dica

@@ -152,6 +152,9 @@ export default function Options(props) {
    */
   const [lembreteKanban, setLembreteKanban] = useState("disabled");
   const [loadingLembreteKanban, setLoadingLembreteKanban] = useState(false);
+  // 2026-11-20: o aviso em CARDS, por pessoa. Ausente = o resumo por coluna.
+  const [lembreteCards, setLembreteCards] = useState("disabled");
+  const [loadingLembreteCards, setLoadingLembreteCards] = useState(false);
   const [lembreteHorario, setLembreteHorario] = useState("17:00");
   const [loadingLembreteHorario, setLoadingLembreteHorario] = useState(false);
   const [erroLembreteHorario, setErroLembreteHorario] = useState("");
@@ -412,6 +415,10 @@ export default function Options(props) {
       const lembAtivo = settings.find((s) => s.key === "lembreteKanbanAtivo");
       if (lembAtivo) {
         setLembreteKanban(lembAtivo.value);
+      }
+      const lembCards = settings.find((s) => s.key === "lembreteKanbanCards");
+      if (lembCards) {
+        setLembreteCards(lembCards.value);
       }
 
       const lembHorario = settings.find(
@@ -694,6 +701,14 @@ export default function Options(props) {
     await update({ key: "lembreteKanbanAtivo", value });
     toast.success(i18n.t("settings.options.toasts.success"));
     setLoadingLembreteKanban(false);
+  }
+
+  async function handleChangeLembreteCards(value) {
+    setLembreteCards(value);
+    setLoadingLembreteCards(true);
+    await update({ key: "lembreteKanbanCards", value });
+    toast.success(i18n.t("settings.options.toasts.success"));
+    setLoadingLembreteCards(false);
   }
 
   /*
@@ -1585,6 +1600,31 @@ export default function Options(props) {
               {loadingLembreteKanban
                 ? i18n.t("settings.options.updating")
                 : "Nos dias e no horário abaixo, todo mundo com o painel aberto recebe um aviso no meio da tela com as colunas que têm cards parados (quantos, há quanto tempo o mais antigo está lá, e se já apareciam no aviso anterior). Colunas de fechamento e de perda ficam de fora. O aviso exige ser fechado. Nasce desligado."}
+            </FormHelperText>
+          </FormControl>
+        </Grid>
+
+        <Grid xs={12} sm={6} md={4} item>
+          <FormControl className={classes.selectContainer}>
+            <FormControlLabel
+              control={
+                <Switch
+                  color="primary"
+                  checked={lembreteCards === "enabled"}
+                  disabled={lembreteKanban !== "enabled"}
+                  onChange={(e) =>
+                    handleChangeLembreteCards(
+                      e.target.checked ? "enabled" : "disabled"
+                    )
+                  }
+                />
+              }
+              label="Mostrar os cards de cada atendente, com botões"
+            />
+            <FormHelperText>
+              {loadingLembreteCards
+                ? i18n.t("settings.options.updating")
+                : "Em vez do resumo por coluna, cada pessoa recebe até 5 cards parados DELA, com botões para dizer o que aconteceu (agendou, fechou, não fechou, ainda negociando) sem ir ao quadro. Mover pelo aviso vale como arrastar o card: conversões, O.S. e automações da coluna rodam igual. Card sem atendente vai para os administradores, que também veem a contagem por atendente. Quem não tem card parado não recebe aviso."}
             </FormHelperText>
           </FormControl>
         </Grid>
