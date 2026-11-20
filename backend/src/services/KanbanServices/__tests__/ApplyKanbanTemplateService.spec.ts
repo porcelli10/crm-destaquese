@@ -63,7 +63,7 @@ jest.mock("../../WABAServices/whatsappOfficialApi", () => ({
   listOfficialTemplates: jest.fn(async () => [])
 }));
 
-import ApplyKanbanTemplateService from "../ApplyKanbanTemplateService";
+import ApplyKanbanTemplateService, { juntarEnvios } from "../ApplyKanbanTemplateService";
 import Whatsapp from "../../../models/Whatsapp";
 import { CriarTemplateViaApi } from "../../TicketServices/ConfigurarFunilViaApiService";
 import { listOfficialTemplates } from "../../WABAServices/whatsappOfficialApi";
@@ -500,6 +500,80 @@ describe("automações do modelo", () => {
       mock(listOfficialTemplates).mockClear();
       await ApplyKanbanTemplateService({ templateId: MODELO, companyId: COMPANY });
       expect(listOfficialTemplates).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  /*
+   * 20/11/2026 (Top Phone): empresa com 2 números em contas diferentes da Meta. Só a primeira conexão recebia os
+   * templates; a outra ficava sem, e a automação (que é da empresa) não tinha o que enviar nos cards dela.
+   */
+  describe("empresa com duas contas da Meta (dois números)", () => {
+    const DUAS = [
+      { id: 154, name: "Vendas", channel: "official", officialWabaId: "wabaA" },
+      { id: 155, name: "Assistência", channel: "official", officialWabaId: "wabaB" }
+    ];
+    const enviados = () => mock(CriarTemplateViaApi).mock.calls.map(c => `${(c[0] as any).whatsappId}:${(c[0] as any).name}`);
+    const LOJA = { loja: "Top Phone", endereco: "Av. São Paulo, 1", linkGoogle: "https://g.page/r/x/review" };
+
+    it("cada conta recebe os templates que ainda não tem", async () => {
+      mock(Tag.findAll).mockResolvedValue([]);
+      mock(Whatsapp.findAll).mockResolvedValue(DUAS);
+      mock(CriarTemplateViaApi).mockClear();
+      mock(listOfficialTemplates).mockImplementation(async (c: any) =>
+        c.id === 155 ? [{ name: "pronto_retirada", status: "PENDING" }] : []
+      );
+
+      const r = await ApplyKanbanTemplateService({ templateId: MODELO, companyId: COMPANY, loja: LOJA });
+
+      expect(enviados()).toContain("154:pronto_retirada");
+      expect(enviados()).toContain("154:avaliacao_google");
+      expect(enviados()).toContain("155:avaliacao_google");
+      expect(enviados()).not.toContain("155:pronto_retirada"); // a 155 já tinha
+      expect(r.templatesCriados).toContain("pronto_retirada");
+      expect(r.templatesPulados).not.toContain("pronto_retirada"); // foi criado numa das contas: não é "já existia"
+    });
+
+    it("dois números na MESMA conta: envia uma vez só", async () => {
+      mock(Tag.findAll).mockResolvedValue([]);
+      mock(Whatsapp.findAll).mockResolvedValue([DUAS[0], { ...DUAS[1], officialWabaId: "wabaA" }]);
+      mock(CriarTemplateViaApi).mockClear();
+      mock(listOfficialTemplates).mockResolvedValue([]);
+
+      await ApplyKanbanTemplateService({ templateId: MODELO, companyId: COMPANY, loja: LOJA });
+
+      expect(enviados().filter(x => x.endsWith(":pronto_retirada"))).toEqual(["154:pronto_retirada"]);
+    });
+
+    it("automação só nasce ligada se o template está aprovado nas DUAS contas", async () => {
+      mock(Tag.findAll).mockResolvedValue([]);
+      mock(Whatsapp.findAll).mockResolvedValue(DUAS);
+      mock(listOfficialTemplates).mockImplementation(async (c: any) =>
+        c.id === 154
+          ? [{ name: "pronto_retirada", status: "APPROVED" }, { name: "avaliacao_google", status: "APPROVED" }]
+          : [{ name: "pronto_retirada", status: "APPROVED" }, { name: "avaliacao_google", status: "PENDING" }]
+      );
+
+      const r = await ApplyKanbanTemplateService({ templateId: MODELO, companyId: COMPANY, loja: LOJA });
+
+      expect(r.automacoesAguardandoTemplate).toEqual(["avaliacao_google"]);
+      expect(gravadas().find(g => g.name === "pronto_retirada").active).toBe(true);
+      expect(gravadas().find(g => g.name === "avaliacao_google").active).toBe(false);
+    });
+
+    it("pendência igual nas duas aparece uma vez; a de uma conta só diz qual", () => {
+      const r = juntarEnvios(
+        [{ rotulo: "Vendas" }, { rotulo: "Assistência" }],
+        [
+          { templatesCriados: ["a"], templatesPulados: ["b"], templatesPendentes: [{ name: "c", motivo: "falta link" }, { name: "d", motivo: "Meta recusou" }] },
+          { templatesCriados: [], templatesPulados: ["a", "b"], templatesPendentes: [{ name: "c", motivo: "falta link" }] }
+        ]
+      );
+      expect(r.templatesCriados).toEqual(["a"]);
+      expect(r.templatesPulados).toEqual(["b"]);
+      expect(r.templatesPendentes).toEqual([
+        { name: "c", motivo: "falta link" },
+        { name: "d", motivo: "Meta recusou (conexão Vendas)" }
+      ]);
     });
   });
 

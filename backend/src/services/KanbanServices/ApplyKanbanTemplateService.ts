@@ -65,16 +65,74 @@ const AJUSTES_DA_AUTOMACAO = JSON.stringify(AJUSTES);
  */
 const AJUSTES_AGUARDANDO_TEMPLATE = JSON.stringify({ ...AJUSTES, aguardandoTemplate: true });
 
-/** A conexão por onde os templates da empresa saem (oficial com WABA, ou iaSolution). */
-async function conexaoDeTemplates(companyId: number) {
+/**
+ * As conexões por onde os templates da empresa saem: UMA por conta da Meta (WABA) entre as oficiais, ou a iaSolution.
+ *
+ * 20/11/2026 (Top Phone, empresa com 2 números em contas diferentes): pegava-se só a PRIMEIRA conexão oficial. Os
+ * templates do modelo iam para uma conta e a outra ficava sem — e a automação é da empresa, dispara pelo número em
+ * que o card está. Card do número sem template não tinha o que enviar. Agora cada conta recebe os seus.
+ * A ordem de antes continua valendo para a primeira: se ela é iaSolution, é só ela (como era).
+ */
+async function conexoesDeTemplates(companyId: number): Promise<Whatsapp[]> {
   const conexoes = await Whatsapp.findAll({ where: { companyId } });
-  return (
-    conexoes.find(
-      c =>
-        (c.channel === "official" && (c as any).officialWabaId) ||
-        c.channel === "iasolution"
-    ) || null
+  const servem = conexoes.filter(
+    c =>
+      (c.channel === "official" && (c as any).officialWabaId) ||
+      c.channel === "iasolution"
   );
+  if (!servem.length) return [];
+  if (servem[0].channel !== "official") return [servem[0]];
+  const porWaba = new Map<string, Whatsapp>();
+  servem
+    .filter(c => c.channel === "official")
+    .forEach(c => {
+      const waba = String((c as any).officialWabaId);
+      if (!porWaba.has(waba)) porWaba.set(waba, c);
+    });
+  return Array.from(porWaba.values());
+}
+
+/** Nome que aparece no motivo quando a pendência é de UMA das conexões. */
+const rotuloDaConexao = (c: Whatsapp) => String((c as any).name || `#${c.id}`);
+
+/**
+ * Junta o resultado do envio em cada conta: criado em qualquer uma conta como criado; "já existia" só se não foi
+ * criado em nenhuma; pendência igual em todas aparece uma vez, e a que é de uma conta só diz qual.
+ */
+export function juntarEnvios(
+  conexoes: { rotulo: string }[],
+  envios: {
+    templatesCriados: string[];
+    templatesPulados: string[];
+    templatesPendentes: { name: string; motivo: string }[];
+  }[]
+) {
+  const criados: string[] = [];
+  const pulados: string[] = [];
+  const porChave = new Map<string, { name: string; motivo: string; rotulos: string[] }>();
+  envios.forEach((r, i) => {
+    r.templatesCriados.forEach(n => { if (!criados.includes(n)) criados.push(n); });
+    r.templatesPulados.forEach(n => { if (!pulados.includes(n)) pulados.push(n); });
+    r.templatesPendentes.forEach(p => {
+      const chave = `${p.name}|${p.motivo}`;
+      const item = porChave.get(chave) || { name: p.name, motivo: p.motivo, rotulos: [] };
+      item.rotulos.push(conexoes[i]?.rotulo || "");
+      porChave.set(chave, item);
+    });
+  });
+  const templatesPendentes: { name: string; motivo: string }[] = [];
+  porChave.forEach(p => {
+    const deTodas = envios.length <= 1 || p.rotulos.length === envios.length;
+    templatesPendentes.push({
+      name: p.name,
+      motivo: deTodas ? p.motivo : `${p.motivo} (conexão ${p.rotulos.join(", ")})`
+    });
+  });
+  return {
+    templatesCriados: criados,
+    templatesPulados: pulados.filter(n => !criados.includes(n)),
+    templatesPendentes
+  };
 }
 
 /**
@@ -331,14 +389,20 @@ const ApplyKanbanTemplateService = async ({
 
   // Uma leitura só da WABA serve às duas decisões: automação nasce ligada? template já existe?
   const temAlgoDaMeta = Boolean((modelo.automations || []).length || (modelo.metaTemplates || []).length);
-  const conexao = temAlgoDaMeta ? await conexaoDeTemplates(companyId) : null;
-  const daWaba = await templatesDaWaba(conexao);
+  const conexoes = temAlgoDaMeta ? await conexoesDeTemplates(companyId) : [];
+  const leituras = await Promise.all(conexoes.map(c => templatesDaWaba(c)));
   // Sem conexão de template nenhuma, nada está aprovado; com conexão que não dá para ler (`null`), não se sabe.
-  const aprovados: Set<string> | null = !conexao
-    ? new Set<string>()
-    : daWaba
-      ? new Set(daWaba.filter((t: any) => t.status === "APPROVED").map((t: any) => String(t.name)))
-      : null;
+  // Com mais de uma conta, "aprovado" é aprovado em TODAS: o card pode estar em qualquer um dos números.
+  const aprovadosDe = (lista: any[]) =>
+    new Set(lista.filter((t: any) => t.status === "APPROVED").map((t: any) => String(t.name)));
+  let aprovados: Set<string> | null = new Set<string>();
+  if (conexoes.length) {
+    if (leituras.some(l => l === null)) aprovados = null;
+    else {
+      const sets = (leituras as any[][]).map(aprovadosDe);
+      aprovados = new Set(Array.from(sets[0]).filter(n => sets.every(s => s.has(n))));
+    }
+  }
 
   for (const auto of modelo.automations || []) {
     const coluna = colunasPorNome.get(nomeComparavel(auto.coluna));
@@ -384,8 +448,17 @@ const ApplyKanbanTemplateService = async ({
     if (aguardando) automacoesAguardandoTemplate.push(auto.name);
   }
 
-  const { templatesCriados, templatesPulados, templatesPendentes } =
-    await enviarTemplatesDaMeta(modelo, conexao, daWaba, loja);
+  // Cada conta da Meta recebe os templates que ainda não tem (sem conexão: tudo volta pendente, com o motivo).
+  const envios = [];
+  if (!conexoes.length) envios.push(await enviarTemplatesDaMeta(modelo, null, null, loja));
+  for (let i = 0; i < conexoes.length; i += 1) {
+    // eslint-disable-next-line no-await-in-loop
+    envios.push(await enviarTemplatesDaMeta(modelo, conexoes[i], leituras[i], loja));
+  }
+  const { templatesCriados, templatesPulados, templatesPendentes } = juntarEnvios(
+    conexoes.map(c => ({ rotulo: rotuloDaConexao(c) })),
+    envios
+  );
 
   // "Não compareceu" dispara o funil Reagendamento (templates + funil +
   // automação). Sem esperar: são chamadas à Meta, e o serviço nunca lança.
