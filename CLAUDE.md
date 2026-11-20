@@ -7329,7 +7329,9 @@ inteira ("39 cards em Em aberto"), que não é tarefa de ninguém, e resolver ex
 - **Uma consulta por empresa, não por pessoa** (`LembreteDeCardsService`): a janela devolve os 5 mais antigos de cada
   dono e o total; o job emite o aviso pronto em `user-<id>`. Ninguém consulta o banco às 17h. Medido em produção: 9–13 ms.
 - **A régua é a do resumo** (`filtroDosParados`, exportado): limiar, colunas ignoradas, fechamento e perda de fora. Só
-  o "ainda negociando" (`snoozed` vigente) é exclusivo deste modo.
+  o "ainda negociando" (`snoozed` vigente) e o "não fazer nada" (`ignored`, `POST /kanban-reminder/ignore`) são
+  exclusivos deste modo. O `ignored` vale enquanto o card estiver na coluna em que foi marcado (evento mais novo que o
+  `TicketTags`); mudou de coluna e parou de novo, volta ao aviso.
 - **Mover é a rota do quadro** (`PUT /kanban/tickets/:id/column`): conversão Meta/Google, O.S., comissão e automações da
   coluna rodam igual. Por isso "Fechou" pede confirmação, o botão mostra a coluna de destino (menu quando o funil tem
   mais de uma no papel — LordFix tem 2 de agendado e 2 de fechamento) e **não existe botão** quando o funil do card não

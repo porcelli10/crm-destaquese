@@ -30,7 +30,10 @@ import {
  *
  * `filtroDosParados` é o mesmo do resumo por coluna e do destaque no quadro:
  * limiar da empresa, colunas ignoradas, fechamento e perda de fora. A única
- * diferença é o "ainda negociando" (`snoozed` vigente), que só vale aqui.
+ * diferença é o "ainda negociando" (`snoozed` vigente) e o "não fazer nada"
+ * (`ignored`), que só valem aqui. O `ignored` vale enquanto o card estiver na
+ * coluna em que foi marcado: mudou de coluna, o `TicketTags` é novo e o card
+ * volta a contar se parar de novo.
  *
  * Nenhum `::` no SQL: o Sequelize lê `:nome` como parâmetro.
  */
@@ -68,8 +71,10 @@ export const CardsParadosComDonoService = async (
             AND NOT EXISTS (
               SELECT 1 FROM "KanbanReminderEvents" e
                WHERE e."ticketId" = t."id"
-                 AND e."type" = 'snoozed'
-                 AND e."until" > :agora
+                 AND (
+                   (e."type" = 'snoozed' AND e."until" > :agora)
+                   OR (e."type" = 'ignored' AND e."createdAt" >= tt."createdAt")
+                 )
             )
        ) x
       WHERE x."ordem" <= :max

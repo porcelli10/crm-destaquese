@@ -94,30 +94,52 @@ kanbanReminderRoutes.post(
  * quadro não muda. Só o dono do atendimento ou um admin; card sem dono,
  * qualquer um da empresa que o recebeu no aviso.
  */
+const tirarDoAviso = async (
+  req: Request,
+  type: "snoozed" | "ignored",
+  until: Date | null
+) => {
+  const companyId = Number(req.user.companyId);
+  const userId = Number(req.user.id);
+  const ticket = await ticketDaEmpresa(req.body?.ticketId, companyId);
+  if (
+    ticket.userId &&
+    Number(ticket.userId) !== userId &&
+    req.user.profile !== "admin"
+  ) {
+    throw new AppError("ERR_NO_PERMISSION", 403);
+  }
+  await KanbanReminderEvent.create({
+    companyId,
+    userId,
+    ticketId: ticket.id,
+    type,
+    until,
+    payload: { modo: "cards" }
+  } as any);
+};
+
 kanbanReminderRoutes.post(
   "/kanban-reminder/snooze",
   isAuth,
   async (req: Request, res: Response): Promise<Response> => {
-    const companyId = Number(req.user.companyId);
-    const userId = Number(req.user.id);
-    const ticket = await ticketDaEmpresa(req.body?.ticketId, companyId);
-    if (
-      ticket.userId &&
-      Number(ticket.userId) !== userId &&
-      req.user.profile !== "admin"
-    ) {
-      throw new AppError("ERR_NO_PERMISSION", 403);
-    }
     const until = new Date(Date.now() + DIAS_DO_ADIAMENTO * 24 * 60 * 60 * 1000);
-    await KanbanReminderEvent.create({
-      companyId,
-      userId,
-      ticketId: ticket.id,
-      type: "snoozed",
-      until,
-      payload: { modo: "cards" }
-    } as any);
+    await tirarDoAviso(req, "snoozed", until);
     return res.status(201).json({ until });
+  }
+);
+
+/**
+ * "Não fazer nada": o card não volta ao aviso enquanto estiver na coluna em
+ * que está (a consulta compara o `createdAt` do evento com o do `TicketTags`).
+ * O quadro não muda. Mesma permissão do "ainda negociando".
+ */
+kanbanReminderRoutes.post(
+  "/kanban-reminder/ignore",
+  isAuth,
+  async (req: Request, res: Response): Promise<Response> => {
+    await tirarDoAviso(req, "ignored", null);
+    return res.status(201).json({ ok: true });
   }
 );
 

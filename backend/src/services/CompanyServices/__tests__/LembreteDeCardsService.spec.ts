@@ -52,6 +52,15 @@ describe("CardsParadosComDonoService (a string que chega ao driver)", () => {
     expect(opts.replacements.max).toBe(MAX_CARDS_NO_AVISO);
     expect(opts.replacements.agora.getTime()).toBe(AGORA);
   });
+
+  it("tira o card marcado 'não fazer nada' enquanto ele estiver na mesma coluna", async () => {
+    await CardsParadosComDonoService(9, 7, AGORA);
+    const [sql] = query.mock.calls[0];
+    // Vale só o `ignored` gravado DEPOIS de o card entrar na coluna atual:
+    // mudou de coluna, o TicketTags é novo e o card volta a contar.
+    expect(sql).toContain(`e."type" = 'ignored' AND e."createdAt" >= tt."createdAt"`);
+    expect(sql).not.toMatch(/::/);
+  });
 });
 
 describe("DestinosDoFunilService", () => {

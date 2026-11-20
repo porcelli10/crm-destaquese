@@ -44,6 +44,8 @@ import SaleChannelDialog from "../SaleChannelDialog";
  *   a coluna seria pior do que mandar a pessoa ao quadro.
  *
  * "Ainda negociando" não mexe no quadro: tira o card do aviso por alguns dias.
+ * "Não fazer nada" também não mexe: o card não volta ao aviso enquanto estiver
+ * na coluna em que está.
  *
  * `simulado` (rota de simulação do super-admin) não registra nada.
  */
@@ -225,6 +227,19 @@ const LembreteDeCards = ({ aviso, onDepois, onFechar, onIrParaOKanban }) => {
     }
   };
 
+  const naoFazerNada = async (card) => {
+    setOcupado(card.ticketId);
+    try {
+      await api.post("/kanban-reminder/ignore", { ticketId: card.ticketId });
+      toast.info(`${card.nome} não aparece mais no aviso`);
+      tirar(card.ticketId);
+    } catch (err) {
+      toastError(err);
+    } finally {
+      setOcupado(null);
+    }
+  };
+
   const resolveuTudo = tinhaCards && cards.length === 0;
 
   return (
@@ -350,6 +365,17 @@ const LembreteDeCards = ({ aviso, onDepois, onFechar, onIrParaOKanban }) => {
                                 onClick={() => adiar(card)}
                               >
                                 Ainda negociando
+                              </Button>
+                            </span>
+                          </Tooltip>
+                          <Tooltip title="Não muda o Kanban; este card não volta ao aviso enquanto estiver nesta coluna">
+                            <span>
+                              <Button
+                                size="small"
+                                disabled={Boolean(ocupado)}
+                                onClick={() => naoFazerNada(card)}
+                              >
+                                Não fazer nada
                               </Button>
                             </span>
                           </Tooltip>

@@ -240,6 +240,8 @@ export const lerColunasIgnoradas = (valor: unknown): number[] => {
  *   quando o funil do card tem coluna com aquele papel.
  * - **"Ainda negociando"** tira o card do aviso por `DIAS_DO_ADIAMENTO` dias
  *   (evento `snoozed` em `KanbanReminderEvents`); o quadro não muda.
+ * - **"Não fazer nada"** (evento `ignored`) tira o card do aviso enquanto ele
+ *   estiver naquela coluna; se mudar de coluna e parar de novo, volta.
  * ----------------------------------------------------------------------- */
 
 export const lerModoCards = (valor: unknown): boolean =>
