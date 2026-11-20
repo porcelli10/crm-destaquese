@@ -410,6 +410,7 @@ export const applyTemplateViaApi = async (req: Request, res: Response): Promise<
     puladas: r.puladas,
     automacoesCriadas: r.automacoesCriadas,
     automacoesPuladas: r.automacoesPuladas,
+    automacoesAguardandoTemplate: r.automacoesAguardandoTemplate || [],
     templatesCriados: r.templatesCriados,
     templatesPulados: r.templatesPulados,
     templatesPendentes: r.templatesPendentes

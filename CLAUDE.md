@@ -18507,3 +18507,22 @@ tem o link instala, e as atualizações chegam sozinhas.
 captura 1280×800 com contato de teste, um login de demonstração para o revisor
 do Google, e o envio. Para testar sem a loja: `chrome://extensions` → Modo do
 desenvolvedor → Carregar sem compactação → a pasta `chrome-extension`.
+
+## Funil pela API: empresa nova ganha o funil padrão, e automação espera o template (2026-11-20)
+
+Caso de origem: Norte Cell (empresa 97, 19/11). O Rafael aplicou o modelo de pipeline do cliente novo pela API
+(`POST /api/kanban/templates/apply`) e recebeu **404 "Funil não encontrado"**: a empresa não tinha funil nenhum, e
+só o painel criava o "Principal" (`garantirPipelinePadrao`). O funil voltou a ser montado à mão.
+
+- **`funilDaEmpresa(…, criarSeFaltar)`** (`ConfigurarFunilViaApiService.ts`): aplicar modelo e criar coluna pela
+  API criam o funil padrão quando a empresa não tem nenhum. `pipelineId` explícito que não é da empresa continua
+  404; criar automação e excluir coluna **não** inventam funil.
+- **Automação do modelo nasce DESLIGADA quando o template não está aprovado** (`ApplyKanbanTemplateService.ts`),
+  com `settings.aguardandoTemplate: true`. Antes nascia ligada e falhava em silêncio a cada card — para sempre,
+  quando o template nem era enviado (loja sem link do Google não tem `avaliacao_google`). A resposta do apply traz
+  `automacoesAguardandoTemplate`. Sem conexão oficial = nenhuma nasce ligada; conexão que não dá para ler
+  (iaSolution, Meta fora do ar) = nasce ligada como antes.
+- **Quem liga depois:** o Rafael (repo do agente, `scripts/rafael/revisar-projeto.mjs`), por
+  `POST /api/kanban/automations/active`, quando o `GET /api/kanban/templates` mostra o template APPROVED — ou a
+  loja, no painel. A marca separa "esperando template" de "a loja desligou de propósito": só a marcada é ligada.
+- A WABA é lida **uma vez** por aplicação (serve à decisão da automação e ao "template já existe").

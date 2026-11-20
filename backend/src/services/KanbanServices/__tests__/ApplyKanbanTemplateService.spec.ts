@@ -441,10 +441,67 @@ describe("automações do modelo", () => {
       id: proximoId++
     }));
     mock(KanbanAutomation.findAll).mockResolvedValue([]);
+    // Conexão oficial com os dois templates do modelo já aprovados: é o caso em que a automação nasce ligada.
+    mock(Whatsapp.findAll).mockResolvedValue([{ id: 5, channel: "official", officialWabaId: "waba1" }]);
+    mock(listOfficialTemplates).mockResolvedValue([
+      { name: "pronto_retirada", status: "APPROVED" },
+      { name: "avaliacao_google", status: "APPROVED" }
+    ]);
   });
 
   const gravadas = () =>
     mock(KanbanAutomation.create).mock.calls.map(c => c[0] as any);
+
+  /*
+   * 20/11/2026 (Norte Cell): a automação nascia ligada com o template ainda em análise — ou nem enviado, por falta
+   * do link do Google — e falhava em silêncio a cada card que entrava na coluna.
+   */
+  describe("template ainda não aprovado", () => {
+    it("nasce DESLIGADA e marcada; a aprovada nasce ligada", async () => {
+      mock(Tag.findAll).mockResolvedValue([]);
+      mock(listOfficialTemplates).mockResolvedValue([
+        { name: "pronto_retirada", status: "APPROVED" },
+        { name: "avaliacao_google", status: "PENDING" }
+      ]);
+
+      const r = await ApplyKanbanTemplateService({ templateId: MODELO, companyId: COMPANY });
+
+      expect(r.automacoesCriadas).toEqual(["pronto_retirada", "avaliacao_google"]);
+      expect(r.automacoesAguardandoTemplate).toEqual(["avaliacao_google"]);
+      const por = (t: string) => gravadas().find(g => g.name === t);
+      expect(por("pronto_retirada").active).toBe(true);
+      expect(JSON.parse(por("pronto_retirada").settings).aguardandoTemplate).toBeUndefined();
+      expect(por("avaliacao_google").active).toBe(false);
+      expect(JSON.parse(por("avaliacao_google").settings)).toMatchObject({ aguardandoTemplate: true, respectBusinessHours: true });
+    });
+
+    it("empresa sem conexão oficial: nenhuma nasce ligada (não há por onde o template sair)", async () => {
+      mock(Tag.findAll).mockResolvedValue([]);
+      mock(Whatsapp.findAll).mockResolvedValue([]);
+
+      const r = await ApplyKanbanTemplateService({ templateId: MODELO, companyId: COMPANY });
+
+      expect(r.automacoesAguardandoTemplate).toEqual(["pronto_retirada", "avaliacao_google"]);
+      gravadas().forEach(g => expect(g.active).toBe(false));
+    });
+
+    it("a Meta não respondeu a listagem: não dá para saber, nasce ligada como antes", async () => {
+      mock(Tag.findAll).mockResolvedValue([]);
+      mock(listOfficialTemplates).mockRejectedValue(new Error("timeout"));
+
+      const r = await ApplyKanbanTemplateService({ templateId: MODELO, companyId: COMPANY });
+
+      expect(r.automacoesAguardandoTemplate).toEqual([]);
+      gravadas().forEach(g => expect(g.active).toBe(true));
+    });
+
+    it("a WABA é lida uma vez só para automações e templates", async () => {
+      mock(Tag.findAll).mockResolvedValue([]);
+      mock(listOfficialTemplates).mockClear();
+      await ApplyKanbanTemplateService({ templateId: MODELO, companyId: COMPANY });
+      expect(listOfficialTemplates).toHaveBeenCalledTimes(1);
+    });
+  });
 
   it("cria as duas automações de template do pipeline real, cada uma na coluna certa", async () => {
     mock(Tag.findAll).mockResolvedValue([]);

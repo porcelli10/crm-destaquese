@@ -33,6 +33,8 @@ export interface ResultadoDaAplicacao {
   puladas: string[];
   automacoesCriadas: string[];
   automacoesPuladas: string[];
+  /** Das criadas agora, as que nasceram DESLIGADAS porque o template ainda não está aprovado na Meta. */
+  automacoesAguardandoTemplate: string[];
   /** Templates da Meta enviados para aprovação agora. */
   templatesCriados: string[];
   /** Já existiam na WABA. */
@@ -46,13 +48,52 @@ export interface ResultadoDaAplicacao {
  * desde 26/10/2026 nasce LIGADO. Card movido à noite mandava template de madrugada pro cliente final; a conferência
  * do Rafael (21/10) já apontava isso como erro em todo funil montado à mão.
  */
-const AJUSTES_DA_AUTOMACAO = JSON.stringify({
+const AJUSTES = {
   retroactive: false,
   intervalActive: true,
   intervalValue: 30,
   intervalUnit: "segundos",
   respectBusinessHours: true
-});
+};
+const AJUSTES_DA_AUTOMACAO = JSON.stringify(AJUSTES);
+/*
+ * 20/11/2026: automação cujo template ainda NÃO está aprovado nasce DESLIGADA, com esta marca. Antes nascia ligada
+ * e falhava em silêncio a cada card (o cliente final não recebia o "pronto para retirada" e o motivo só aparecia
+ * na gaveta de execuções) — e ficava assim para sempre quando o template nem era enviado (loja sem link do Google).
+ * Quem liga depois: a revisão final do Rafael (POST /api/kanban/automations/active) quando a Meta aprova, ou a
+ * loja, no painel. A marca separa "esperando template" de "a loja desligou de propósito".
+ */
+const AJUSTES_AGUARDANDO_TEMPLATE = JSON.stringify({ ...AJUSTES, aguardandoTemplate: true });
+
+/** A conexão por onde os templates da empresa saem (oficial com WABA, ou iaSolution). */
+async function conexaoDeTemplates(companyId: number) {
+  const conexoes = await Whatsapp.findAll({ where: { companyId } });
+  return (
+    conexoes.find(
+      c =>
+        (c.channel === "official" && (c as any).officialWabaId) ||
+        c.channel === "iasolution"
+    ) || null
+  );
+}
+
+/**
+ * Templates que a WABA da empresa tem (qualquer status). `null` = não dá para saber (iaSolution, ou a Meta não
+ * respondeu) — aí nada muda em relação a antes: envia-se tudo e a automação nasce ligada.
+ */
+async function templatesDaWaba(conexao: Whatsapp | null): Promise<any[] | null> {
+  if (!conexao || conexao.channel !== "official") return null;
+  try {
+    return await listOfficialTemplates(conexao);
+  } catch (e) {
+    logger.warn(
+      `[kanban-modelo] não consegui listar os templates da WABA: ${
+        e instanceof Error ? e.message : e
+      }`
+    );
+    return null;
+  }
+}
 
 const DADO_ROTULO: Record<string, string> = {
   loja: "nome da loja",
@@ -69,7 +110,8 @@ const DADO_ROTULO: Record<string, string> = {
  */
 async function enviarTemplatesDaMeta(
   modelo: ModeloDeKanban,
-  companyId: number,
+  conexao: Whatsapp | null,
+  daWaba: any[] | null,
   loja?: DadosDaLoja
 ) {
   const templatesCriados: string[] = [];
@@ -80,12 +122,6 @@ async function enviarTemplatesDaMeta(
     return { templatesCriados, templatesPulados, templatesPendentes };
   }
 
-  const conexoes = await Whatsapp.findAll({ where: { companyId } });
-  const conexao = conexoes.find(
-    c =>
-      (c.channel === "official" && (c as any).officialWabaId) ||
-      c.channel === "iasolution"
-  );
   if (!conexao) {
     lista.forEach(t =>
       templatesPendentes.push({
@@ -97,20 +133,9 @@ async function enviarTemplatesDaMeta(
   }
 
   // Quem a WABA já tem (qualquer status) não é enviado de novo.
-  let existentes: Set<string> | null = null;
-  if (conexao.channel === "official") {
-    try {
-      existentes = new Set(
-        (await listOfficialTemplates(conexao)).map((t: any) => String(t.name))
-      );
-    } catch (e) {
-      logger.warn(
-        `[kanban-modelo] não consegui listar os templates da WABA: ${
-          e instanceof Error ? e.message : e
-        }`
-      );
-    }
-  }
+  const existentes: Set<string> | null = daWaba
+    ? new Set(daWaba.map((t: any) => String(t.name)))
+    : null;
 
   for (const t of lista) {
     if (existentes?.has(t.name)) {
@@ -302,6 +327,18 @@ const ApplyKanbanTemplateService = async ({
    */
   const automacoesCriadas: string[] = [];
   const automacoesPuladas: string[] = [];
+  const automacoesAguardandoTemplate: string[] = [];
+
+  // Uma leitura só da WABA serve às duas decisões: automação nasce ligada? template já existe?
+  const temAlgoDaMeta = Boolean((modelo.automations || []).length || (modelo.metaTemplates || []).length);
+  const conexao = temAlgoDaMeta ? await conexaoDeTemplates(companyId) : null;
+  const daWaba = await templatesDaWaba(conexao);
+  // Sem conexão de template nenhuma, nada está aprovado; com conexão que não dá para ler (`null`), não se sabe.
+  const aprovados: Set<string> | null = !conexao
+    ? new Set<string>()
+    : daWaba
+      ? new Set(daWaba.filter((t: any) => t.status === "APPROVED").map((t: any) => String(t.name)))
+      : null;
 
   for (const auto of modelo.automations || []) {
     const coluna = colunasPorNome.get(nomeComparavel(auto.coluna));
@@ -327,6 +364,8 @@ const ApplyKanbanTemplateService = async ({
       continue;
     }
 
+    const aguardando = aprovados !== null && !aprovados.has(auto.templateName);
+
     // eslint-disable-next-line no-await-in-loop
     await KanbanAutomation.create({
       companyId,
@@ -336,16 +375,17 @@ const ApplyKanbanTemplateService = async ({
       actions: JSON.stringify([
         { type: "template", body: "", templateName: auto.templateName }
       ]),
-      settings: AJUSTES_DA_AUTOMACAO,
-      active: true,
+      settings: aguardando ? AJUSTES_AGUARDANDO_TEMPLATE : AJUSTES_DA_AUTOMACAO,
+      active: !aguardando,
       alertaValidoDesde: new Date()
     } as any);
 
     automacoesCriadas.push(auto.name);
+    if (aguardando) automacoesAguardandoTemplate.push(auto.name);
   }
 
   const { templatesCriados, templatesPulados, templatesPendentes } =
-    await enviarTemplatesDaMeta(modelo, companyId, loja);
+    await enviarTemplatesDaMeta(modelo, conexao, daWaba, loja);
 
   // "Não compareceu" dispara o funil Reagendamento (templates + funil +
   // automação). Sem esperar: são chamadas à Meta, e o serviço nunca lança.
@@ -359,6 +399,7 @@ const ApplyKanbanTemplateService = async ({
     puladas,
     automacoesCriadas,
     automacoesPuladas,
+    automacoesAguardandoTemplate,
     templatesCriados,
     templatesPulados,
     templatesPendentes
