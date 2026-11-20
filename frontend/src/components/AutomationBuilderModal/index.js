@@ -41,6 +41,7 @@ const TRIGGER_TYPES = [
   { value: "message_received", label: "Mensagem Recebida" },
   { value: "no_interaction", label: "Sem Interação" },
   { value: "client_waiting", label: "Cliente sem resposta da equipe" },
+  { value: "funnel_completed_no_reply", label: "Funil de mensagem concluído sem resposta" },
 ];
 
 const ACTION_TYPES = [
@@ -1307,6 +1308,16 @@ const AutomationBuilderModal = ({
                 coluna. Como dispara a cada mensagem, prefira ações como mover de
                 coluna, avisar no painel ou pausar o agente — um template/mensagem
                 sairia a cada resposta do cliente.
+              </Typography>
+            )}
+            {t.type === "funnel_completed_no_reply" && (
+              <Typography variant="caption" color="textSecondary" component="div" style={{ marginTop: 6 }}>
+                Roda quando o funil de mensagem enviado por esta coluna termina
+                todos os passos e o cliente NUNCA respondeu. Se ele respondeu
+                qualquer coisa durante o funil, não dispara. Use com a ação
+                &quot;Mudar de Coluna&quot; para mandar o card para algo como
+                &quot;Sem retorno&quot;. Precisa de uma automação de funil nesta
+                mesma coluna.
               </Typography>
             )}
             {t.type === "recurring" && (

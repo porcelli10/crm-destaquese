@@ -39,6 +39,7 @@ import {
 } from "../../helpers/statusDoFunil";
 import { logger } from "../../utils/logger";
 import { PassoNaFila } from "./AgendarFunilService";
+import DispararAutomacaoDeFunilConcluidoService from "./DispararAutomacaoDeFunilConcluidoService";
 
 /**
  * Para a execução inteira, com o motivo escrito.
@@ -449,6 +450,13 @@ const concluirSeFoiOUltimo = async (
   logger.info(
     `[funil] execução ${execucao.id} ("${execucao.funnelName}") concluída`
   );
+
+  /*
+   * O funil terminou todos os passos. Se o lead NUNCA respondeu, dispara as
+   * automações de coluna com o gatilho "funil concluído sem resposta" (ex:
+   * mover o card para "Sem retorno"). Best-effort, nunca lança — ver o serviço.
+   */
+  await DispararAutomacaoDeFunilConcluidoService(execucao);
 };
 
 /**

@@ -40,6 +40,18 @@ jest.mock("../../../libs/funilQueue", () => ({
   default: { add: (...a: any[]) => funilQueueAdd(...a) }
 }));
 
+/*
+ * Mockado pelo mesmo motivo dos outros specs: o serviço novo importa
+ * RunEnterAutomationsService, que arrasta EmitTicketUpdate -> libs/socket ->
+ * config/auth, e config/auth LANÇA sem JWT_SECRET no load do módulo. Sem o
+ * mock, a suíte nem carrega. A conclusão do funil só precisa saber que ele é
+ * chamado — o comportamento dele tem spec próprio.
+ */
+jest.mock("../DispararAutomacaoDeFunilConcluidoService", () => ({
+  __esModule: true,
+  default: jest.fn().mockResolvedValue(undefined)
+}));
+
 jest.mock("../../../models/MessageFunnelRun", () => ({
   __esModule: true,
   default: { findByPk: (...a: any[]) => runFindByPk(...a) }
