@@ -474,7 +474,21 @@ describe("as vendas", () => {
         LEFT JOIN "Pipelines" p`);
     expect(sql).toContain(`AS "salesCount"`);
     expect(sql).toContain(`AS "salesValue"`);
+    expect(sql).toContain(`AS "cohortSalesCount"`);
     expect(sql).toContain(`AS "valueOutsideClosing"`);
+  });
+
+  it("o dinheiro corta pela data da VENDA, sobre os atendimentos do recorte SEM as datas", async () => {
+    await rodar();
+    const sql = sqlDaChamada(0);
+    // Uma vírgula entre a CTE da coorte e as do período: sem ela o relatório
+    // cai para todas as empresas de uma vez.
+    expect(sql).toMatch(/\) fc ON TRUE\s*\)\s*,\s*fechamento AS \(/);
+    expect(sql).toContain(`vendas_periodo AS (`);
+    expect(sql).toContain(`WHERE v."id" IN (SELECT tk."id" FROM filaAgora tk)`);
+    expect(sql).toContain(`v."vendeuEm" >= '2026-08-01 00:00:00-03:00'`);
+    expect(sql).toContain(`v."vendeuEm" <= '2026-08-19 23:59:59.999-03:00'`);
+    expect(sql).toContain(`(SELECT count(*) FROM vendas_periodo) AS "salesCount"`);
   });
 
   it("o funil padrão é o da EMPRESA do filtro", async () => {
@@ -488,6 +502,7 @@ describe("as vendas", () => {
       total: "40",
       salesCount: "2",
       salesValue: "7000",
+      cohortSalesCount: "1",
       valueOutsideClosing: "1"
     } as any);
     const r: any = await rodar();
@@ -495,7 +510,9 @@ describe("as vendas", () => {
       count: 2,
       value: 7000,
       averageTicket: 3500,
-      conversionRate: 5,
+      // 1 dos 40 abertos no período virou venda — e não 2 ÷ 40.
+      cohortCount: 1,
+      conversionRate: 2.5,
       valueOutsideClosing: 1,
       commission: 0,
       salesWithoutCommission: 0,

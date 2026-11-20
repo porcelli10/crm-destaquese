@@ -76,7 +76,7 @@ import {
   toFiltroDeResultado
 } from "./fechamentoPorOrigem";
 import periodoAnterior from "../../helpers/periodoAnterior";
-import { resumirVendas, vendasCte, vendasSelect } from "./vendas";
+import { resumirVendas, vendasCte, vendasNoPeriodoCte, vendasSelect } from "./vendas";
 import { funilCte, funilSelect, resumirFunil, FunilDoPeriodo } from "./funilDoPeriodo";
 import { EH_COLUNA_DE_AGENDAMENTO_TAG, EH_COLUNA_DE_FALTA_TAG } from "./agendamento";
 import {
@@ -513,7 +513,8 @@ const aggregate = async (params: TicketsReportRequest) => {
     ${equipamentoCte(Number(params.companyId))},
     ${origemCte("filtered", Number(params.companyId))},
     ${funilCte("filtered", Number(params.companyId), isDate(params.dateFrom) ? params.dateFrom : undefined, isDate(params.dateTo) ? params.dateTo : undefined)},
-    ${vendasCte("filtered", Number(params.companyId))}
+    ${vendasCte("filtered", Number(params.companyId))},
+    ${vendasNoPeriodoCte("filaAgora", Number(params.companyId), isDate(params.dateFrom) ? params.dateFrom : undefined, isDate(params.dateTo) ? params.dateTo : undefined)}
     SELECT
       (SELECT count(*) FROM filtered) AS "total",
       -- Quantas colunas do funil têm cada papel (marcado OU reconhecido pelo
@@ -530,7 +531,8 @@ const aggregate = async (params: TicketsReportRequest) => {
       -- e fecharam — qualquer data. Ver funilDoPeriodo.ts.
       ${funilSelect()},
       -- Vendas: valor lançado no card que está na coluna de fechamento do
-      -- funil — a MESMA condição que dispara o Purchase para a Meta.
+      -- funil — a MESMA condição que dispara o Purchase para a Meta. Desde
+      -- 2026-11-20 o dinheiro corta pela data da VENDA; só a taxa é coorte.
       ${vendasSelect()},
       -- Atendimentos com conversa no período, contra os que começaram nele.
       ${movimentoSelect(params, whereSemData)},
@@ -755,8 +757,8 @@ ${fechamentoSelect(Number(params.companyId))};
       returningByPlatform: resumirVoltaram(row?.returningByPlatform),
       lastLeadByPlatform: resumirUltimoLead(row?.lastLeadByPlatform),
       closedWithReason: toNumber(row?.closedWithReason),
-      // Vendas, valor, ticket médio e taxa de conversão — sobre os mesmos
-      // atendimentos do período que o resto do resumo conta.
+      // Vendas, valor e ticket médio pela data da VENDA; a taxa de conversão
+      // sobre os atendimentos abertos no período (ver vendas.ts, 2026-11-20).
       sales: resumirVendas(row, toNumber(row?.total)),
       // O cruzamento origem x desfecho, por plataforma, com a taxa já pronta.
       originOutcome: resumirFechamento(row?.originOutcome),

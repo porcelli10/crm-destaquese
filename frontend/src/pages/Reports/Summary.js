@@ -574,9 +574,11 @@ const dicaDeAgendamento = (data, total) => {
 const dicaDeVendas = (vendas) => {
   const fora = vendas.valueOutsideClosing || 0;
   if (fora > 0) {
-    return `mais ${fora} com valor lançado fora da coluna de fechamento`;
+    return `pela data da venda · mais ${fora} com valor lançado fora da coluna de fechamento`;
   }
-  return "valor lançado, na coluna de fechamento do funil";
+  // 2026-11-20: o cartão conta a venda pela DATA DA VENDA, e não pela abertura
+  // do atendimento — a venda para lead antigo ou cliente que volta sumia.
+  return "pela data da venda, na coluna de fechamento do funil";
 };
 
 /**
@@ -723,7 +725,12 @@ const Summary = ({ summary }) => {
     : data.humanHandled ?? 0;
   const vendas = data.sales || {};
   // Sem valor lançado em card nenhum, os cartões de venda só mostram zero e R$ 0 — escondidos (07/10).
-  const temVendas = (vendas.count || 0) > 0 || (vendas.valueOutsideClosing || 0) > 0;
+  const temVendas =
+    (vendas.count || 0) > 0 || (vendas.cohortCount || 0) > 0 || (vendas.valueOutsideClosing || 0) > 0;
+  // A TAXA é da coorte: dos atendimentos ABERTOS no período, quantos viraram
+  // venda. `cohortCount` chegou em 2026-11-20; resposta em cache de antes só
+  // tem `count`, que naquela versão era o mesmo número.
+  const vendasDaCoorte = vendas.cohortCount ?? vendas.count ?? 0;
   // Comissão só quando existe (venda com % gravado ou % faltando em alguma venda).
   const temComissao = temVendas && ((vendas.commission || 0) > 0 || (vendas.salesWithoutCommission || 0) > 0);
   // Campanha só quando algum lead do período tem origem conhecida.
@@ -893,7 +900,7 @@ const Summary = ({ summary }) => {
           value={formatarTaxa(vendas.conversionRate)}
           hint={
             total
-              ? `${vendas.count ?? 0} venda${vendas.count === 1 ? "" : "s"} com valor em ${total} atendimento${total === 1 ? "" : "s"}`
+              ? `dos ${total} atendimento${total === 1 ? "" : "s"} aberto${total === 1 ? "" : "s"} no período, ${vendasDaCoorte} ${vendasDaCoorte === 1 ? "virou" : "viraram"} venda com valor`
               : "sem atendimento no período"
           }
           icon={<ReceiptOutlinedIcon />}

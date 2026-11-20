@@ -100,7 +100,27 @@ export const fechadasCte = `
              t."userId"
            ) AS "vendedor",
            (SELECT min(tt."createdAt") FROM "TicketTags" tt
-             WHERE tt."ticketId" = t."id" AND tt."tagId" IN (SELECT fc."id" FROM fechamento fc)) AS "fechouEm"
+             WHERE tt."ticketId" = t."id" AND tt."tagId" IN (SELECT fc."id" FROM fechamento fc)) AS "fechouEm",
+           -- A data da VENDA, para o Resumo dos Relatórios (2026-11-20): a que
+           -- quem lançou o valor informou ("Data da venda", Tickets.valueAt) —
+           -- a mesma que o Caixa usa. "fechouEm" não serve para isso: a linha
+           -- de TicketTags é recriada quando o card sai e volta, e a venda
+           -- mudava de mês (Infolan, 05/11/2026: ~93 cards reorganizados numa
+           -- noite viraram "venda de novembro"). Card anterior a 2026-10-09 não
+           -- tem valueAt: vale a PRIMEIRA entrada numa coluna de fechamento,
+           -- pela linha do tempo ou pelo vínculo atual, a mais antiga.
+           CASE WHEN t."valueAt" IS NOT NULL THEN t."valueAt"
+                ELSE LEAST(
+                  (SELECT min(e."createdAt") FROM "TicketEvents" e
+                    WHERE e."ticketId" = t."id"
+                      AND e."companyId" = t."companyId"
+                      AND e."type" = 'column_changed'
+                      AND e."payload"->>'toTagId' IN (SELECT CAST(fc."id" AS text) FROM fechamento fc)),
+                  (SELECT min(tt."createdAt") FROM "TicketTags" tt
+                    WHERE tt."ticketId" = t."id" AND tt."tagId" IN (SELECT fc."id" FROM fechamento fc)))
+           END AS "vendeuEm",
+           t."commissionAmount",
+           t."commissionUserId"
       FROM "Tickets" t
      WHERE t."companyId" = :companyId
        AND coalesce(t."value", 0) > 0
@@ -125,15 +145,27 @@ export const fechadasCte = `
     SELECT b."id",
            GREATEST(b."value" - coalesce(
              (SELECT sum(a."value") FROM adicionais a WHERE a."ticketId" = b."id"), 0), 0) AS "value",
-           b."saleChannel", b."vendedor", b."fechouEm"
+           b."saleChannel", b."vendedor", b."fechouEm", b."vendeuEm"
       FROM fechadas_base b
     UNION ALL
     SELECT a."ticketId", a."value", b."saleChannel",
-           coalesce(a."userId", b."vendedor"), a."valueDate"
+           coalesce(a."userId", b."vendedor"), a."valueDate", a."valueDate"
       FROM adicionais a
       JOIN fechadas_base b ON b."id" = a."ticketId"
      WHERE a."value" > 0
   )`;
+
+/**
+ * A mesma `fechadasCte`, com a empresa já escrita no SQL — para a consulta de
+ * agregados do Resumo, que é SQL cru sem `replacements` (ela usa `::json`, e
+ * o Sequelize leria os dois-pontos). O id é conferido aqui porque entra cru.
+ */
+export const fechadasCteDaEmpresa = (companyId: number): string => {
+  if (!Number.isInteger(companyId) || companyId <= 0) {
+    throw new Error(`companyId inválido para a CTE de fechadas: ${companyId}`);
+  }
+  return fechadasCte.replace(/:companyId/g, String(companyId));
+};
 
 /** O dia civil do Brasil de uma coluna de data, como 'AAAA-MM-DD'. */
 export const diaNoBrasil = (coluna: string): string =>

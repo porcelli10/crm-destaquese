@@ -2497,6 +2497,55 @@ Ritech 0 vendas e **1 fora da coluna**; IBTECH 8.597 atendimentos em 24 ms.
 11 testes em `__tests__/vendas.spec.ts` e 3 no
 `TicketsReportService.sql.spec.ts`.
 
+#### O dinheiro corta pela DATA DA VENDA; só a taxa é coorte (2026-11-20)
+
+O Fabio viu "Vendas R$ 3.000 · 1 venda" na Empresa 1 com sete vendas no mês. Não
+era dado faltando: Vendas, Valor, Ticket médio e Comissões saíam da CTE
+`filtered` (atendimentos ABERTOS no período — o "corte é o da tela" acima), e o
+atendimento é um por contato e só reabre. Toda venda para lead antigo ou
+cliente que volta caía fora. Medido de 01 a 20/11/2026:
+
+| Empresa | Vendido no período | O cartão mostrava |
+|---|---|---|
+| Empresa 1 | 7 · R$ 19.832 | 1 · R$ 3.000 |
+| Infolan (60) | 121 · R$ 94.282 | 59 |
+| IBTECH (9) | 101 · R$ 89.765 | 75 |
+| Buenos Marmo (75) | 8 · R$ 141.022 | 3 |
+| Motocell (85) | 35 · R$ 20.730 | 23 |
+
+- **Duas CTEs, uma por pergunta** (`vendas.ts`): `vendas` (coorte) ficou só com
+  o numerador da taxa (`cohortSalesCount` → `sales.cohortCount`) e o
+  `valueOutsideClosing`; `vendas_periodo` / `vendas_periodo_base`
+  (`vendasNoPeriodoCte`) dão quantidade, valor, ticket médio e comissão.
+- **O QUE é venda** continua sendo a `fechadasCte` (valor > 0 na coluna de
+  fechamento; venda nova como linha própria). **A DATA** é a coluna nova
+  `vendeuEm` dela: `Tickets.valueAt` (a "Data da venda" de quem lançou — a
+  mesma do Caixa); a venda nova, no `valueDate` dela; card sem `valueAt`
+  (anterior a 2026-10-09), a primeira entrada numa coluna de fechamento
+  (`TicketEvents` ou `TicketTags`, a mais antiga).
+- **Não é a `fechouEm` das Metas**, e isso foi medido: `TicketTags.createdAt` é
+  recriado quando o card sai e volta à coluna. Na Infolan, ~93 cards
+  reorganizados na noite de 05/11 viraram "venda de novembro" — 234 vendas
+  pela `fechouEm`, 121 pela data lançada. **As Metas e o relatório de
+  Vendedores continuam na `fechouEm`** (têm esse defeito e NÃO foram mexidos:
+  muda a meta do vendedor, decisão do Fabio). Por isso o Resumo e as Metas
+  podem divergir no mesmo mês.
+- O receio com `valueAt` era "Corrigir o valor" mudar a venda de mês: na base
+  inteira, de 85 correções, 78 foram no mesmo dia e nenhuma passou de 30 dias.
+- **Os outros filtros da tela valem** (conexão, fila, atendente, etiqueta): a
+  venda só entra se o atendimento passa neles (`filaAgora`); só a data sai do
+  atendimento e vai para a venda.
+- **Conversão de negócios não mudou**: `cohortCount ÷ total`. Com as vendas do
+  período no numerador ela deixaria de ser uma fração (7 vendas ÷ 216 abertos).
+- **API externa** (`/api/reports/summary`, `sales`): `count`, `value`,
+  `averageTicket`, `commission*` passam a ser do período pela data da venda;
+  `conversionRate` segue coorte; `cohortCount` é novo. O agente gestor lê
+  `count`/`value` como faturamento do período — agora é isso mesmo.
+- Não resolve o card que SAI da coluna de fechamento (Empresa 1 leva para
+  "Clientes ativos"): deixa de ser venda aqui. Para isso existe **Fechamentos**.
+- Custo medido: ~150 ms a mais na consulta de agregados da Infolan (1,5 s no
+  total). 7 testes novos no `vendas.spec.ts`, 1 no `TicketsReportService.sql.spec.ts`.
+
 ### Comissão sobre a venda (2026-09-18, mesmo dia)
 
 Quinto cartão, **Valor de comissões**, ao lado dos quatro de vendas. Regras
@@ -2765,9 +2814,10 @@ com `TicketValueHistories.isAdditionalSale` (valor desta venda =
 - `FechamentosDoMesService`: `vendasNovasDoMesSql` acrescenta as vendas novas
   no mês da data delas (`novaVenda: true`), para card que já passou por coluna
   de fechamento; o fechamento original desconta as novas.
-- Relatórios (`vendas.ts`): a venda nova soma na CONTAGEM; o valor já estava no
-  total. Esta tela corta pela abertura do atendimento, então a venda nova cai no
-  período da abertura, não no da venda.
+- Relatórios (`vendas.ts`): desde 2026-11-20 o cartão de Vendas corta pela
+  data da venda, e a venda nova é uma linha própria na data DELA (ver "O
+  dinheiro corta pela DATA DA VENDA"). Só a taxa de conversão continua na
+  coorte, onde a venda nova soma na contagem do atendimento aberto no período.
 - Num card sem valor, `novaVenda` é o lançamento comum (inclusive move o card).
 
 **O.S. concluída.** `LancarVendaDaOsService`, chamado pelo
