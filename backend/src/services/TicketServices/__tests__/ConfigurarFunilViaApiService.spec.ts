@@ -20,7 +20,7 @@ jest.mock("../../../models/MessageFunnel", () => ({ __esModule: true, default: {
 jest.mock("../../MessageFunnelServices/SalvarFunilService", () => ({ __esModule: true, default: jest.fn() }));
 jest.mock("../../TagServices/CreateService", () => ({ __esModule: true, default: jest.fn() }));
 jest.mock("../../KanbanAutomationServices/ExecutarRetroativamenteService", () => ({ __esModule: true, default: jest.fn(async () => ({})) }));
-jest.mock("../../PipelineServices/ResolverPipelineService", () => ({ __esModule: true, pipelineDaConexao: jest.fn(async () => 7) }));
+jest.mock("../../PipelineServices/ResolverPipelineService", () => ({ __esModule: true, pipelineDaConexao: jest.fn(async () => 7), garantirPipelinePadrao: jest.fn(async () => ({ id: 88, name: "Principal" })) }));
 jest.mock("../../WABAServices/whatsappOfficialApi", () => ({ __esModule: true, createOfficialTemplate: jest.fn(), listOfficialTemplates: jest.fn() }));
 jest.mock("../../IaSolutionServices/iaSolutionApi", () => ({ __esModule: true, createIaSolutionTemplate: jest.fn() }));
 jest.mock("../../KanbanServices/posicionarColuna", () => ({ __esModule: true, posicionarColunaDepois: jest.fn(async () => 3) }));
@@ -40,6 +40,7 @@ import CreateService from "../../TagServices/CreateService";
 import ExecutarRetroativamenteService from "../../KanbanAutomationServices/ExecutarRetroativamenteService";
 import { createOfficialTemplate, listOfficialTemplates } from "../../WABAServices/whatsappOfficialApi";
 import { posicionarColunaDepois } from "../../KanbanServices/posicionarColuna";
+import { pipelineDaConexao, garantirPipelinePadrao } from "../../PipelineServices/ResolverPipelineService";
 
 const m = (x: unknown) => x as unknown as jest.Mock;
 
@@ -216,5 +217,34 @@ describe("modelo de pipeline pela API (26/10)", () => {
     await expect(AplicarModeloViaApi({ whatsappId: 3, templateId: "funil-de-vendas", pipelineId: 99 })).rejects.toMatchObject({ message: "Funil não encontrado" });
     m(Whatsapp.findByPk).mockResolvedValueOnce(null);
     await expect(AplicarModeloViaApi({ whatsappId: 404 })).rejects.toMatchObject({ statusCode: 404 });
+  });
+
+  // 20/11: Norte Cell (empresa 97) — cliente novo sem funil nenhum; o Rafael recebia 404 e o funil voltava a ser manual.
+  describe("empresa nova, sem funil nenhum", () => {
+    beforeEach(() => {
+      m(pipelineDaConexao).mockResolvedValueOnce(null);
+      m(Pipeline.findOne).mockReset().mockResolvedValue(null);
+      m(garantirPipelinePadrao).mockClear();
+      m(ApplyKanbanTemplateService).mockClear();
+    });
+
+    it("aplicar o modelo cria o funil padrão e aplica nele", async () => {
+      await AplicarModeloViaApi({ whatsappId: 3 });
+      expect(garantirPipelinePadrao).toHaveBeenCalledWith(21);
+      expect(m(ApplyKanbanTemplateService)).toHaveBeenCalledWith(expect.objectContaining({ companyId: 21, pipelineId: 88 }));
+    });
+
+    it("criar coluna também cria o funil padrão", async () => {
+      m(Tag.findOne).mockReset().mockResolvedValue(null);
+      m(CreateService).mockResolvedValue({ id: 70, name: "Fechado", update: jest.fn() });
+      m(Tag.findAll).mockResolvedValue([{ id: 70, position: 0 }]);
+      await CriarColunaViaApi({ whatsappId: 3, name: "Fechado" });
+      expect(m(CreateService)).toHaveBeenLastCalledWith(expect.objectContaining({ companyId: 21, pipelineId: 88 }));
+    });
+
+    it("automação NÃO inventa funil: continua 404", async () => {
+      await expect(CriarAutomacaoViaApi({ whatsappId: 3, name: "aviso", triggers: [{ type: "on_enter" }], actions: [{ type: "agent_resume" }] })).rejects.toMatchObject({ message: "Funil não encontrado" });
+      expect(garantirPipelinePadrao).not.toHaveBeenCalled();
+    });
   });
 });

@@ -10,7 +10,7 @@ import CreateService from "../TagServices/CreateService";
 import { ehEtiquetaDeSuporte } from "../../helpers/etiquetaDeSuporte";
 import { etiquetaDeSuporteDaEmpresa } from "./EnviarParaSuporteService";
 import ExecutarRetroativamenteService from "../KanbanAutomationServices/ExecutarRetroativamenteService";
-import { pipelineDaConexao } from "../PipelineServices/ResolverPipelineService";
+import { pipelineDaConexao, garantirPipelinePadrao } from "../PipelineServices/ResolverPipelineService";
 import { createOfficialTemplate, listOfficialTemplates } from "../WABAServices/whatsappOfficialApi";
 import { createIaSolutionTemplate } from "../IaSolutionServices/iaSolutionApi";
 import { posicionarColunaDepois } from "../KanbanServices/posicionarColuna";
@@ -32,11 +32,23 @@ export async function empresaDaConexao(whatsappId: number) {
   return whatsapp;
 }
 
-export async function funilDaEmpresa(companyId: number, whatsappId: number, pipelineId?: number) {
+/*
+ * `criarSeFaltar` (20/11/2026): empresa NOVA não tem funil nenhum — o "Principal" só nascia no painel (Aplicar
+ * modelo / criar coluna chamam `garantirPipelinePadrao`). Pela API, o Rafael aplicava o modelo no cliente novo e
+ * recebia 404 "Funil não encontrado" (Norte Cell, empresa 97, 19/11), e a montagem do funil voltava a ser manual.
+ * Só quem MONTA funil (coluna e modelo) passa `true`, e só quando ninguém escolheu funil: `pipelineId` explícito
+ * que não é da empresa continua 404, e excluir coluna/criar automação não inventam funil.
+ */
+export async function funilDaEmpresa(companyId: number, whatsappId: number, pipelineId?: number, criarSeFaltar = false) {
   const alvo = pipelineId ? Number(pipelineId) : await pipelineDaConexao(companyId, whatsappId);
   const funil = alvo ? await Pipeline.findOne({ where: { id: alvo, companyId } }) : null;
-  if (!funil) throw new AppError("Funil não encontrado", 404);
-  return funil;
+  if (funil) return funil;
+  if (criarSeFaltar && !pipelineId && !alvo) {
+    const criado = await garantirPipelinePadrao(companyId);
+    logger.info(`[kanban-api] empresa ${companyId} não tinha funil: criado o padrão "${criado.name}" (${criado.id}) pela conexão ${whatsappId}`);
+    return criado;
+  }
+  throw new AppError("Funil não encontrado", 404);
 }
 
 export async function colunaPorNome(companyId: number, pipelineId: number, nome: string) {
@@ -71,7 +83,7 @@ export async function CriarColunaViaApi({ whatsappId, name, color, holdsAgent, p
     logger.info(`[kanban-api] conexão ${whatsappId} pediu a coluna "Suporte": devolvida a etiqueta ${tag.id} (empresa ${companyId})`);
     return { tag, jaExistia: true, afterEncontrada: after ? false : undefined };
   }
-  const funil = await funilDaEmpresa(companyId, whatsappId, pipelineId);
+  const funil = await funilDaEmpresa(companyId, whatsappId, pipelineId, true);
   const depoisDe = after && String(after).trim() ? await colunaPorNome(companyId, funil.id, String(after)) : null;
   const avisarReordem = () => {
     try {
@@ -416,7 +428,7 @@ export interface AplicarModeloRequest {
 export async function AplicarModeloViaApi({ whatsappId, templateId, pipelineId, loja }: AplicarModeloRequest): Promise<ResultadoDaAplicacao & { companyId: number }> {
   const whatsapp = await empresaDaConexao(whatsappId);
   const { companyId } = whatsapp;
-  const funil = await funilDaEmpresa(companyId, whatsappId, pipelineId);
+  const funil = await funilDaEmpresa(companyId, whatsappId, pipelineId, true);
   const resultado = await ApplyKanbanTemplateService({
     templateId: String(templateId || "assistencia-tecnica").trim(),
     companyId,
