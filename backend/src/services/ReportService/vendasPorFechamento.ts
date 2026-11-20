@@ -8,7 +8,9 @@ import { EH_COLUNA_DE_FECHAMENTO } from "./fechamentoPorOrigem";
  *
  * Venda = valor > 0 E o card na coluna de fechamento do funil dele (o do
  * ticket, ou o padrão da empresa) — a mesma condição de `vendas.ts` e da
- * conversão que vai para a Meta.
+ * conversão que vai para a Meta. Desde 2026-11-20 também é venda o card que
+ * JÁ fechou e foi levado para outro funil (ver
+ * `FECHOU_E_ESTA_EM_OUTRO_FUNIL_SQL`).
  *
  * ## A data é a que quem lançou o valor informou (`vendeuEm`, 2026-11-20)
  *
@@ -77,6 +79,53 @@ export const colunasDeFechamentoSql = `
      AND tg."kanban" = 1
      AND COALESCE(${EH_COLUNA_DE_FECHAMENTO("tg", "p")}, false)`;
 
+/**
+ * O card FECHOU e hoje está em OUTRO funil (2026-11-20, pedido do Fabio).
+ *
+ * A venda só contava enquanto o card ESTAVA na coluna de fechamento. Na
+ * Destaque-se o card fechado em "Fechado" (funil Aquisição) é levado em seguida
+ * para o funil de clientes ativos — e a venda sumia do Resumo, das Metas e do
+ * relatório de Vendedores no instante em que ele saía. Era a razão de existir a
+ * tela Fechamentos; agora as outras três contam também.
+ *
+ * A regra: existe na linha do tempo uma entrada do card numa coluna de
+ * fechamento, e HOJE ele está no quadro, em nenhuma coluna do funil em que
+ * fechou. É o "passou de fase" — pós-venda, clientes ativos, recuperação.
+ *
+ * O que NÃO conta, de propósito:
+ * - Voltou para uma coluna anterior do MESMO funil: é venda desfeita (arrasto
+ *   errado, negócio que caiu). Continua valendo o "só conta se está na coluna".
+ * - Saiu do quadro (sem coluna nenhuma): não se sabe o que houve.
+ * - Fechou numa coluna de um funil e segue nesse funil em outra coluna — é o
+ *   caso da "Expansão fechada (WIN)" da Destaque-se, que o sync da carteira
+ *   devolve para "Ativo" no dia seguinte. Esse continua só em Fechamentos, que
+ *   conta a primeira entrada por funil e o valor fixado no evento.
+ *
+ * Medido com a consulta real, nas 130 primeiras empresas, em 20/11/2026: só a
+ * Empresa 1 tinha card nessa situação (19 cards, R$ 31.665) — nenhuma outra
+ * muda de número. Outubro/2026 dela: 9 vendas, R$ 18.091 = os 7 clientes de
+ * Aquisição da tela Fechamentos (R$ 10.891) + 2 que seguem em "Fechado".
+ *
+ * `t` é o alias de "Tickets"; depende da CTE `fechamento`. O JOIN é pelo texto
+ * do payload (`CAST(fc."id" AS text)`), e não o contrário: um `toTagId` que
+ * não seja número derrubaria a consulta num CAST para inteiro.
+ */
+export const FECHOU_E_ESTA_EM_OUTRO_FUNIL_SQL = (t: string): string => `EXISTS (
+         SELECT 1
+           FROM "TicketEvents" ev
+           JOIN fechamento fcx ON CAST(fcx."id" AS text) = ev."payload"->>'toTagId'
+           JOIN "Tags" tf ON tf."id" = fcx."id"
+          WHERE ev."ticketId" = ${t}."id"
+            AND ev."companyId" = ${t}."companyId"
+            AND ev."type" = 'column_changed'
+            AND EXISTS (SELECT 1 FROM "TicketTags" tta
+                          JOIN "Tags" ta ON ta."id" = tta."tagId" AND ta."kanban" = 1
+                         WHERE tta."ticketId" = ${t}."id")
+            AND NOT EXISTS (SELECT 1 FROM "TicketTags" tta
+                              JOIN "Tags" ta ON ta."id" = tta."tagId" AND ta."kanban" = 1
+                             WHERE tta."ticketId" = ${t}."id"
+                               AND ta."pipelineId" IS NOT DISTINCT FROM tf."pipelineId"))`;
+
 export const fechadasCte = `
   fechamento AS (${colunasDeFechamentoSql}),
   fechadas_base AS (
@@ -133,9 +182,11 @@ export const fechadasCte = `
       FROM "Tickets" t
      WHERE t."companyId" = :companyId
        AND coalesce(t."value", 0) > 0
-       AND EXISTS (SELECT 1 FROM "TicketTags" tt
-                    WHERE tt."ticketId" = t."id"
-                      AND tt."tagId" IN (SELECT fc."id" FROM fechamento fc))
+       -- está na coluna de fechamento, OU já fechou e passou para outro funil
+       AND (EXISTS (SELECT 1 FROM "TicketTags" tt
+                     WHERE tt."ticketId" = t."id"
+                       AND tt."tagId" IN (SELECT fc."id" FROM fechamento fc))
+            OR ${FECHOU_E_ESTA_EM_OUTRO_FUNIL_SQL("t")})
   ),
   -- Vendas NOVAS no mesmo card (2026-11-03): o cliente voltou e a venda foi
   -- somada ao total. Cada uma conta na data e no nome de quem a lançou; a

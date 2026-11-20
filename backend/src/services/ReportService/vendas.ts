@@ -98,7 +98,13 @@ export const vendasCte = (origem: string, companyId: number): string => {
              coalesce(f."value", 0) AS "value",
              f."commissionAmount",
              f."commissionUserId",
-             (fc."ticketId" IS NOT NULL) AS "naColunaDeFechamento",
+             -- Na coluna de fechamento, OU venda pela régua comum: o card que
+             -- já fechou e foi levado para OUTRO funil (2026-11-20). Sem o
+             -- segundo, o lead que fechou e foi para "Clientes ativos" não
+             -- contava na taxa e aparecia como "valor fora da coluna".
+             -- Depende da CTE fechadas_base (vendasNoPeriodoCte), declarada ANTES.
+             (fc."ticketId" IS NOT NULL
+               OR EXISTS (SELECT 1 FROM fechadas_base fb WHERE fb."id" = f."id")) AS "naColunaDeFechamento",
              -- Vendas NOVAS somadas ao card (o cliente voltou, 2026-11-03):
              -- o valor já está no total; aqui entram na CONTAGEM.
              (SELECT count(*) FROM "TicketValueHistories" h

@@ -132,6 +132,40 @@ describe("o SQL", () => {
   });
 });
 
+describe("o card que fechou e foi para outro funil continua sendo venda (2026-11-20)", () => {
+  const sql = vendasNoPeriodoCte("filaAgora", 1, "2026-11-01", "2026-11-20");
+
+  it("é venda quem ESTÁ na coluna de fechamento OU já fechou e passou de funil", () => {
+    expect(sql).toMatch(
+      /AND \(EXISTS \(SELECT 1 FROM "TicketTags" tt[\s\S]*?FROM fechamento fc\)\)\s*OR EXISTS \(\s*SELECT 1\s*FROM "TicketEvents" ev/
+    );
+  });
+
+  it("'já fechou' vem da linha do tempo: uma entrada numa coluna de fechamento", () => {
+    expect(sql).toContain(`JOIN fechamento fcx ON CAST(fcx."id" AS text) = ev."payload"->>'toTagId'`);
+    expect(sql).toContain(`AND ev."type" = 'column_changed'`);
+    // o CAST é do id para texto: um toTagId que não é número não derruba a consulta
+    expect(sql).not.toContain(`CAST(ev."payload"->>'toTagId' AS integer)`);
+  });
+
+  it("só conta em OUTRO funil: voltar para uma coluna do mesmo funil é venda desfeita", () => {
+    expect(sql).toContain(`AND ta."pipelineId" IS NOT DISTINCT FROM tf."pipelineId"))`);
+    expect(sql).toMatch(/AND NOT EXISTS \(SELECT 1 FROM "TicketTags" tta[\s\S]*?IS NOT DISTINCT FROM tf\."pipelineId"/);
+  });
+
+  it("card que saiu do quadro (sem coluna nenhuma) não conta", () => {
+    expect(sql).toMatch(
+      /AND EXISTS \(SELECT 1 FROM "TicketTags" tta\s*JOIN "Tags" ta ON ta\."id" = tta\."tagId" AND ta\."kanban" = 1\s*WHERE tta\."ticketId" = t\."id"\)/
+    );
+  });
+
+  it("a taxa de conversão usa a mesma régua: o lead que fechou e mudou de funil converteu", () => {
+    expect(vendasCte("filtered", 1)).toContain(
+      `OR EXISTS (SELECT 1 FROM fechadas_base fb WHERE fb."id" = f."id")) AS "naColunaDeFechamento"`
+    );
+  });
+});
+
 describe("as vendas pela data da venda", () => {
   it("corta pela data da VENDA (vendeuEm), com as mesmas pontas -03:00 da tela", () => {
     const sql = vendasNoPeriodoCte("filaAgora", 1, "2026-11-01", "2026-11-20");

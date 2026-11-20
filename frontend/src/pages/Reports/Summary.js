@@ -578,7 +578,8 @@ const dicaDeVendas = (vendas) => {
   }
   // 2026-11-20: o cartão conta a venda pela DATA DA VENDA, e não pela abertura
   // do atendimento — a venda para lead antigo ou cliente que volta sumia.
-  return "pela data da venda, na coluna de fechamento do funil";
+  // Conta também o card que fechou e já foi levado para outro funil.
+  return "pela data da venda · conta o card que fechou, mesmo já em outro funil";
 };
 
 /**

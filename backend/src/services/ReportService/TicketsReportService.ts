@@ -513,8 +513,8 @@ const aggregate = async (params: TicketsReportRequest) => {
     ${equipamentoCte(Number(params.companyId))},
     ${origemCte("filtered", Number(params.companyId))},
     ${funilCte("filtered", Number(params.companyId), isDate(params.dateFrom) ? params.dateFrom : undefined, isDate(params.dateTo) ? params.dateTo : undefined)},
-    ${vendasCte("filtered", Number(params.companyId))},
-    ${vendasNoPeriodoCte("filaAgora", Number(params.companyId), isDate(params.dateFrom) ? params.dateFrom : undefined, isDate(params.dateTo) ? params.dateTo : undefined)}
+    ${vendasNoPeriodoCte("filaAgora", Number(params.companyId), isDate(params.dateFrom) ? params.dateFrom : undefined, isDate(params.dateTo) ? params.dateTo : undefined)},
+    ${vendasCte("filtered", Number(params.companyId))}
     SELECT
       (SELECT count(*) FROM filtered) AS "total",
       -- Quantas colunas do funil têm cada papel (marcado OU reconhecido pelo

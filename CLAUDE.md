@@ -2545,8 +2545,22 @@ cliente que volta caía fora. Medido de 01 a 20/11/2026:
   `averageTicket`, `commission*` passam a ser do período pela data da venda;
   `conversionRate` segue coorte; `cohortCount` é novo. O agente gestor lê
   `count`/`value` como faturamento do período — agora é isso mesmo.
-- Não resolve o card que SAI da coluna de fechamento (Empresa 1 leva para
-  "Clientes ativos"): deixa de ser venda aqui. Para isso existe **Fechamentos**.
+- **O card que fechou e foi para OUTRO funil continua sendo venda** (mesmo
+  dia, Fabio: "venda continuar contando quando o card vai de Fechado para outro
+  funil"). `FECHOU_E_ESTA_EM_OUTRO_FUNIL_SQL` em `vendasPorFechamento.ts`,
+  dentro da `fechadas_base` — vale para Resumo, Metas, Vendedores e para a taxa
+  de conversão (a CTE `vendas` consulta `fechadas_base`, por isso as CTEs do
+  período vêm ANTES dela na consulta). Regra: há na linha do tempo uma entrada
+  numa coluna de fechamento e HOJE o card está no quadro, em nenhuma coluna do
+  funil em que fechou. **Não conta**: voltou para coluna anterior do MESMO
+  funil (venda desfeita), saiu do quadro, ou fechou e segue no mesmo funil — o
+  caso da "Expansão fechada (WIN)", que o sync da carteira devolve para
+  "Ativo"; esse continua só em **Fechamentos**. Data: `valueAt` ou, sem ele, a
+  primeira entrada (o `/api/kanban/card/update` do sync da carteira grava o
+  valor SEM mexer em `valueAt`). Valor: o do card hoje, como em Fechamentos.
+  Medido nas 130 primeiras empresas: só a Empresa 1 muda (19 cards,
+  R$ 31.665); outubro/2026 dela = 9 vendas, R$ 18.091 (os 7 de Aquisição de
+  Fechamentos, R$ 10.891, + 2 ainda em "Fechado"). 5 testes no `vendas.spec.ts`.
 - Custo medido: ~150 ms a mais na consulta de agregados da Infolan (1,5 s no
   total). 7 testes novos no `vendas.spec.ts`, 1 no `TicketsReportService.sql.spec.ts`.
 

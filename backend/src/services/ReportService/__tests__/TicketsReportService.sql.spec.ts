@@ -481,9 +481,12 @@ describe("as vendas", () => {
   it("o dinheiro corta pela data da VENDA, sobre os atendimentos do recorte SEM as datas", async () => {
     await rodar();
     const sql = sqlDaChamada(0);
-    // Uma vírgula entre a CTE da coorte e as do período: sem ela o relatório
-    // cai para todas as empresas de uma vez.
-    expect(sql).toMatch(/\) fc ON TRUE\s*\)\s*,\s*fechamento AS \(/);
+    // As CTEs do período vêm ANTES da coorte (que consulta `fechadas_base`), e
+    // há uma vírgula entre elas: sem ela, ou na ordem inversa, o relatório cai
+    // para todas as empresas de uma vez.
+    expect(sql).toMatch(/vendas_periodo_base AS \([\s\S]*?\)\s*,\s*vendas AS \(/);
+    expect(sql.indexOf("fechadas_base AS (")).toBeLessThan(sql.indexOf("vendas AS ("));
+    expect(sql).toContain(`OR EXISTS (SELECT 1 FROM fechadas_base fb WHERE fb."id" = f."id")) AS "naColunaDeFechamento"`);
     expect(sql).toContain(`vendas_periodo AS (`);
     expect(sql).toContain(`WHERE v."id" IN (SELECT tk."id" FROM filaAgora tk)`);
     expect(sql).toContain(`v."vendeuEm" >= '2026-08-01 00:00:00-03:00'`);
