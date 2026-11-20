@@ -1,15 +1,27 @@
 import { EH_COLUNA_DE_FECHAMENTO } from "./fechamentoPorOrigem";
 
 /*
- * As vendas contadas pela data em que FECHARAM — a régua das Metas e do
- * relatório de vendedores (2026-09-24). Uma implementação só: duas cópias
- * fariam o painel de metas e o relatório dizerem números diferentes para o
- * mesmo vendedor no mesmo mês.
+ * As vendas contadas pela DATA DA VENDA — a régua das Metas, do relatório de
+ * vendedores (2026-09-24) e, desde 2026-11-20, do cartão de Vendas do Resumo.
+ * Uma implementação só: duas cópias fariam o painel de metas e o relatório
+ * dizerem números diferentes para o mesmo vendedor no mesmo mês.
  *
  * Venda = valor > 0 E o card na coluna de fechamento do funil dele (o do
  * ticket, ou o padrão da empresa) — a mesma condição de `vendas.ts` e da
- * conversão que vai para a Meta. A data é a ENTRADA na coluna de fechamento
- * (`TicketTags.createdAt`, `min()` porque a tabela não tem índice único).
+ * conversão que vai para a Meta.
+ *
+ * ## A data é a que quem lançou o valor informou (`vendeuEm`, 2026-11-20)
+ *
+ * Até 2026-11-20 a data era a ENTRADA na coluna de fechamento
+ * (`min(TicketTags.createdAt)`). Essa linha é RECRIADA quando o card sai e
+ * volta à coluna, e a venda mudava de mês junto: na Infolan, ~93 cards
+ * reorganizados na noite de 05/11/2026 viraram "venda de novembro" — o
+ * Alessandro aparecia com 142 vendas (R$ 122.900) no mês e tinha 52
+ * (R$ 44.183). Agora vale `Tickets.valueAt`, a "Data da venda" do lançamento
+ * (a mesma que o Caixa usa); a venda nova no mesmo card, o `valueDate` dela;
+ * e o card sem `valueAt` (anterior a 2026-10-09), a PRIMEIRA entrada numa
+ * coluna de fechamento — pela linha do tempo ou pelo vínculo atual, a mais
+ * antiga. Decisão do Fabio, com o antes e depois por vendedor medido.
  *
  * ## O vendedor é QUEM FECHOU, e isso foi corrigido em 2026-09-25
  *
@@ -38,7 +50,7 @@ import { EH_COLUNA_DE_FECHAMENTO } from "./fechamentoPorOrigem";
  *
  * **O mais RECENTE, e não o primeiro.** Card que sai e volta à coluna de
  * fechamento foi fechado de novo — e a venda é de quem a fechou desta vez.
- * (A DATA continua sendo a primeira entrada: ver o `min()` acima.)
+ * (A DATA não acompanha: é a da venda — ver `vendeuEm` acima.)
  *
  * Venda que nenhuma pessoa fechou — a API externa e as automações movem card
  * sem autor — continua sem vendedor, e o relatório a mostra numa linha à
@@ -99,16 +111,13 @@ export const fechadasCte = `
                LIMIT 1),
              t."userId"
            ) AS "vendedor",
-           (SELECT min(tt."createdAt") FROM "TicketTags" tt
-             WHERE tt."ticketId" = t."id" AND tt."tagId" IN (SELECT fc."id" FROM fechamento fc)) AS "fechouEm",
-           -- A data da VENDA, para o Resumo dos Relatórios (2026-11-20): a que
-           -- quem lançou o valor informou ("Data da venda", Tickets.valueAt) —
-           -- a mesma que o Caixa usa. "fechouEm" não serve para isso: a linha
-           -- de TicketTags é recriada quando o card sai e volta, e a venda
-           -- mudava de mês (Infolan, 05/11/2026: ~93 cards reorganizados numa
-           -- noite viraram "venda de novembro"). Card anterior a 2026-10-09 não
-           -- tem valueAt: vale a PRIMEIRA entrada numa coluna de fechamento,
-           -- pela linha do tempo ou pelo vínculo atual, a mais antiga.
+           -- A data da VENDA (2026-11-20): a que quem lançou o valor informou
+           -- ("Data da venda", Tickets.valueAt) — a mesma que o Caixa usa. A
+           -- entrada na coluna (TicketTags.createdAt) não serve sozinha: a
+           -- linha é recriada quando o card sai e volta, e a venda mudava de
+           -- mês. Card anterior a 2026-10-09 não tem valueAt: vale a PRIMEIRA
+           -- entrada numa coluna de fechamento, pela linha do tempo ou pelo
+           -- vínculo atual, a mais antiga.
            CASE WHEN t."valueAt" IS NOT NULL THEN t."valueAt"
                 ELSE LEAST(
                   (SELECT min(e."createdAt") FROM "TicketEvents" e
@@ -145,11 +154,11 @@ export const fechadasCte = `
     SELECT b."id",
            GREATEST(b."value" - coalesce(
              (SELECT sum(a."value") FROM adicionais a WHERE a."ticketId" = b."id"), 0), 0) AS "value",
-           b."saleChannel", b."vendedor", b."fechouEm", b."vendeuEm"
+           b."saleChannel", b."vendedor", b."vendeuEm"
       FROM fechadas_base b
     UNION ALL
     SELECT a."ticketId", a."value", b."saleChannel",
-           coalesce(a."userId", b."vendedor"), a."valueDate", a."valueDate"
+           coalesce(a."userId", b."vendedor"), a."valueDate"
       FROM adicionais a
       JOIN fechadas_base b ON b."id" = a."ticketId"
      WHERE a."value" > 0

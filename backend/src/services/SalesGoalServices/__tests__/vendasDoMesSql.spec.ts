@@ -5,10 +5,13 @@ jest.mock("../../../models/SalesGoal", () => ({}));
 import { vendasDoMesSql, ligacoesDoMesSql } from "../PainelDeMetasService";
 
 describe("vendasDoMesSql", () => {
-  it("usa a régua de venda dos Relatórios e corta pela entrada na coluna de fechamento", () => {
+  it("usa a régua de venda dos Relatórios e corta pela DATA DA VENDA, não pela entrada na coluna", () => {
     expect(vendasDoMesSql).toContain(`coalesce(t."value", 0) > 0`);
     expect(vendasDoMesSql).toContain(`tt."tagId" IN (SELECT fc."id" FROM fechamento fc)`);
-    expect(vendasDoMesSql).toContain(`"fechouEm" >= :inicio AND "fechouEm" < :fim`);
+    expect(vendasDoMesSql).toContain(`"vendeuEm" >= :inicio AND "vendeuEm" < :fim`);
+    // a data lançada vence; a entrada na coluna só vale para o card sem ela
+    expect(vendasDoMesSql).toContain(`CASE WHEN t."valueAt" IS NOT NULL THEN t."valueAt"`);
+    expect(vendasDoMesSql).not.toContain(`"fechouEm"`);
   });
 
   /*

@@ -171,7 +171,8 @@ describe("as vendas pela data da venda", () => {
 
   it("a venda nova no mesmo card conta na data DELA", () => {
     const sql = vendasNoPeriodoCte("filaAgora", 1, "2026-11-01", "2026-11-20");
-    expect(sql).toContain(`coalesce(a."userId", b."vendedor"), a."valueDate", a."valueDate"`);
+    expect(sql).toContain(`coalesce(a."userId", b."vendedor"), a."valueDate"
+      FROM adicionais a`);
   });
 });
 

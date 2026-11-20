@@ -16,12 +16,15 @@ import { NOME_DA_ETIQUETA_DE_AGENDAMENTO } from "../ReportService/agendamento";
  * que vai para a Meta. Uma terceira régua faria o painel dizer "você vendeu
  * R$ 8 mil" e o relatório dizer outra coisa.
  *
- * ## O mês é o da ENTRADA na coluna de fechamento
+ * ## O mês é o da DATA DA VENDA
  *
- * Aqui o corte é diferente do relatório, de propósito: a pergunta é "quanto
- * fechei ESTE mês", não "dos atendimentos abertos este mês, quantos viraram
- * venda". A data é `TicketTags.createdAt` da coluna de fechamento — o instante
- * em que o negócio fechou. `min()` porque a tabela não tem índice único.
+ * A pergunta é "quanto vendi ESTE mês", não "dos atendimentos abertos este
+ * mês, quantos viraram venda". A data é a `vendeuEm` da `fechadasCte`: a "Data
+ * da venda" que quem lançou o valor informou (`Tickets.valueAt`). Até
+ * 2026-11-20 era a entrada do card na coluna de fechamento
+ * (`TicketTags.createdAt`), que é recriada quando o card sai e volta — um
+ * Kanban reorganizado jogava vendas antigas na meta do mês. Ver o cabeçalho
+ * de `vendasPorFechamento.ts`.
  *
  * ## De quem é a venda
  *
@@ -72,7 +75,7 @@ export const vendasDoMesSql = `
          count(*) AS "count",
          coalesce(sum("value"), 0) AS "value"
     FROM fechadas
-   WHERE "fechouEm" >= :inicio AND "fechouEm" < :fim
+   WHERE "vendeuEm" >= :inicio AND "vendeuEm" < :fim
    GROUP BY "vendedor"`;
 
 /*

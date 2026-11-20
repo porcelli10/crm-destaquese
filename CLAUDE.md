@@ -2523,13 +2523,17 @@ cliente que volta caía fora. Medido de 01 a 20/11/2026:
   mesma do Caixa); a venda nova, no `valueDate` dela; card sem `valueAt`
   (anterior a 2026-10-09), a primeira entrada numa coluna de fechamento
   (`TicketEvents` ou `TicketTags`, a mais antiga).
-- **Não é a `fechouEm` das Metas**, e isso foi medido: `TicketTags.createdAt` é
-  recriado quando o card sai e volta à coluna. Na Infolan, ~93 cards
-  reorganizados na noite de 05/11 viraram "venda de novembro" — 234 vendas
-  pela `fechouEm`, 121 pela data lançada. **As Metas e o relatório de
-  Vendedores continuam na `fechouEm`** (têm esse defeito e NÃO foram mexidos:
-  muda a meta do vendedor, decisão do Fabio). Por isso o Resumo e as Metas
-  podem divergir no mesmo mês.
+- **Não é a entrada na coluna** (a antiga `fechouEm` das Metas), e isso foi
+  medido: `TicketTags.createdAt` é recriado quando o card sai e volta. Na
+  Infolan, ~93 cards reorganizados na noite de 05/11 viraram "venda de
+  novembro" — 234 vendas pela entrada, 121 pela data lançada.
+- **Metas e relatório de Vendedores foram junto, no mesmo dia** (Fabio: "meta
+  do vendedor corrija"): `vendasDoMesSql` e `vendasSql` cortam por `vendeuEm`,
+  e a coluna `fechouEm` saiu da `fechadasCte`. As três telas dão o mesmo
+  número. Novembro inteiro, antes → depois: Infolan Alessandro 142 (R$ 122.900)
+  → 52 (R$ 44.183), Laura 90 → 68; IBTECH Nathalye 89 → 76, Ana Lins 15 → 7.
+  Só as empresas 75 e 94 tinham meta cadastrada em novembro, e a 75 não mudou
+  (Aline, 8 · R$ 141.022).
 - O receio com `valueAt` era "Corrigir o valor" mudar a venda de mês: na base
   inteira, de 85 correções, 78 foram no mesmo dia e nenhuma passou de 30 dias.
 - **Os outros filtros da tela valem** (conexão, fila, atendente, etiqueta): a

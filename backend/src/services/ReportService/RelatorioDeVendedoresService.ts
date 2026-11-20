@@ -130,14 +130,14 @@ export const eventosSql = `
 export const vendasSql = `
   WITH ${fechadasCte}
   SELECT "vendedor" AS "userId",
-         ${diaNoBrasil('"fechouEm"')} AS "dia",
+         ${diaNoBrasil('"vendeuEm"')} AS "dia",
          count(*) AS "vendas",
          coalesce(sum("value"), 0) AS "valor",
          count(*) FILTER (WHERE "saleChannel" = 'ligacao') AS "vendasDeLigacao",
          coalesce(sum("value") FILTER (WHERE "saleChannel" = 'ligacao'), 0) AS "valorDeLigacao",
          count(*) FILTER (WHERE "saleChannel" IS NULL) AS "vendasSemOrigem"
     FROM fechadas
-   WHERE "fechouEm" >= :inicio AND "fechouEm" < :fim
+   WHERE "vendeuEm" >= :inicio AND "vendeuEm" < :fim
    GROUP BY 1, 2`;
 
 /*

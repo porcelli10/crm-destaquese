@@ -59,17 +59,16 @@ import { fechadasCteDaEmpresa } from "./vendasPorFechamento";
  *   lançou o valor informou (`Tickets.valueAt`, a mesma do Caixa); a venda
  *   nova, na data dela.
  *
- * A data NÃO é a `fechouEm` das Metas, e isso foi medido antes de escolher:
- * ela é a entrada do card na coluna (`TicketTags.createdAt`), e essa linha é
+ * A data NÃO é a entrada do card na coluna (`TicketTags.createdAt`, a antiga
+ * `fechouEm` das Metas), e isso foi medido antes de escolher: essa linha é
  * recriada quando o card sai e volta. Na Infolan, ~93 cards reorganizados na
  * noite de 05/11/2026 viraram "venda de novembro" (234 vendas até o dia 20,
  * contra 121 pela data lançada). O receio com o `valueAt` era "Corrigir o valor"
  * mudar a venda de mês; na base inteira, das 85 correções, 78 foram no mesmo
  * dia do lançamento e nenhuma passou de 30 dias.
  *
- * Por isso o Resumo e o painel de Metas ainda podem divergir no mesmo mês
- * quando cards foram reorganizados. Levar a `vendeuEm` para as Metas é outra
- * decisão (mexe na meta do vendedor) e não foi tomada aqui.
+ * No mesmo dia o Fabio mandou levar a `vendeuEm` para as Metas e para o
+ * relatório de Vendedores: as três telas contam a venda na mesma data.
  *
  * Os DEMAIS filtros da tela continuam valendo (conexão, fila, atendente,
  * etiqueta…): a venda só entra se o atendimento passa neles. Só a data sai do
