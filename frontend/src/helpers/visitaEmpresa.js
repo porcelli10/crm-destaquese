@@ -22,6 +22,9 @@ export const entrarNaEmpresa = async (empresa) => {
     JSON.stringify({
       id: empresa.id,
       name: empresa.name,
+      // E-mail com que o cliente entra no CRM (o do usuário admin dele); o do
+      // cadastro da empresa só entra se o servidor não mandar.
+      email: data.emailLogin ?? empresa.email ?? null,
       origem: data.empresaOrigem ?? origem
     })
   );

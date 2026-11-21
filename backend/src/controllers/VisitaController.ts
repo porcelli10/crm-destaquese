@@ -45,9 +45,16 @@ export const entrar = async (req: Request, res: Response): Promise<Response> => 
     throw new AppError("ERR_NO_COMPANY_FOUND", 404);
   }
 
-  const [empresa, super_] = await Promise.all([
-    Company.findByPk(empresaId, { attributes: ["id", "name"] }),
-    User.findByPk(req.user.id)
+  const [empresa, super_, adminDaEmpresa] = await Promise.all([
+    Company.findByPk(empresaId, { attributes: ["id", "name", "email"] }),
+    User.findByPk(req.user.id),
+    // O login do cliente é o e-mail do USUÁRIO admin, não o do cadastro da
+    // empresa: os dois nascem iguais, mas editar a empresa não mexe no usuário.
+    User.findOne({
+      where: { companyId: empresaId, profile: "admin" },
+      attributes: ["email"],
+      order: [["id", "ASC"]]
+    })
   ]);
 
   if (!empresa) throw new AppError("ERR_NO_COMPANY_FOUND", 404);
@@ -59,7 +66,8 @@ export const entrar = async (req: Request, res: Response): Promise<Response> => 
   return res.json({
     token: createVisitToken(super_, empresa.id),
     user: await usuarioNaVisita(super_.id, empresa.id),
-    empresaOrigem: super_.companyId
+    empresaOrigem: super_.companyId,
+    emailLogin: adminDaEmpresa?.email || empresa.email || null
   });
 };
 

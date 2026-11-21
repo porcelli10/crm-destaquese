@@ -137,8 +137,8 @@ let renovacaoEmVoo = null;
 /**
  * Visita de super-admin a outra empresa (somente leitura).
  *
- * Guardada no `localStorage`: `{ id, name, origem }`, onde `origem` é a empresa
- * do próprio super. Durante a visita o token NÃO se renova — o
+ * Guardada no `localStorage`: `{ id, name, email, origem }`, onde `email` é o
+ * login do cliente (mostrado na faixa) e `origem` é a empresa do próprio super. Durante a visita o token NÃO se renova — o
  * `/auth/refresh_token` devolveria o token da empresa de origem e a pessoa
  * sairia da visita sem perceber, com a faixa ainda dizendo o contrário.
  */

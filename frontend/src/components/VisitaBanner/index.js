@@ -55,8 +55,14 @@ const VisitaBanner = () => {
     <Paper elevation={6} className={classes.faixa} role="status">
       <VisibilityOutlinedIcon fontSize="small" />
       <Typography variant="body2" noWrap>
-        Visitando <strong>{visita.name}</strong> (empresa {visita.id}) — somente
-        leitura
+        Visitando <strong>{visita.name}</strong> (empresa {visita.id})
+        {visita.email ? (
+          <>
+            {" "}
+            · login <strong>{visita.email}</strong>
+          </>
+        ) : null}{" "}
+        — somente leitura
       </Typography>
       <Button
         size="small"
