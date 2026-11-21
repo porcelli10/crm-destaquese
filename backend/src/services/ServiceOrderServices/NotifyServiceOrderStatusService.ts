@@ -1,7 +1,9 @@
 import { AUTOR_SISTEMA } from "../../helpers/autorDaMensagem";
 import { canalTemJanela, janelaAberta } from "../../helpers/janelaDeConversa";
 import * as Sentry from "@sentry/node";
+import { Op } from "sequelize";
 import { logger } from "../../utils/logger";
+import KanbanAutomation from "../../models/KanbanAutomation";
 import ServiceOrder from "../../models/ServiceOrder";
 import { ultimaEntradaDoTicket } from "../MessageServices/UltimaEntradaDoTicketService";
 import EnviarTemplatePeloCanal, {
@@ -18,6 +20,43 @@ interface Request {
   companyId: number;
   status: string;
 }
+
+/**
+ * A loja já manda ESTE template por uma automação do Kanban?
+ *
+ * O funil "Assistência técnica" traz a automação `pronto_retirada` na coluna
+ * "Serviço finalizado". Loja que usa os dois caminhos conclui a O.S. e arrasta
+ * o card em seguida — medido na Oficial TI em 30 dias: 11 de 53 O.S., com a
+ * coluna disparando de 0 a 4 min depois. Se o aviso da O.S. também saísse pelo
+ * template, o cliente receberia a mesma mensagem duas vezes.
+ *
+ * Por isso a automação ATIVA com o mesmo template vence: nessa loja o aviso da
+ * O.S. continua texto livre, e quem quiser o template pela O.S. desliga a
+ * automação da coluna. Um caminho só por loja, nunca os dois.
+ *
+ * Na dúvida (falha de banco) responde que SIM: mandar em dobro é pior do que
+ * cair no texto livre de sempre.
+ */
+export const colunaJaMandaOTemplate = async (
+  companyId: number,
+  templateName: string
+): Promise<boolean> => {
+  try {
+    const total = await KanbanAutomation.count({
+      where: {
+        companyId,
+        active: true,
+        actions: { [Op.like]: `%"templateName":"${templateName}"%` }
+      }
+    });
+    return total > 0;
+  } catch (err) {
+    logger.warn(
+      `[O.S.] não consegui conferir se a coluna já manda o template "${templateName}" (empresa ${companyId}): ${err}`
+    );
+    return true;
+  }
+};
 
 /**
  * Avisa o cliente por WhatsApp quando a O.S. muda de status, se a empresa tiver
@@ -41,6 +80,9 @@ interface Request {
  * está aprovado ou pede variável é recusado pela Meta na hora: o serviço
  * registra e cai no texto livre de antes, que é o comportamento de quem não
  * tem template nenhum.
+ *
+ * Loja com automação ATIVA do Kanban mandando o mesmo template fica de fora
+ * (`colunaJaMandaOTemplate`): um caminho só por loja, para não sair em dobro.
  */
 const NotifyServiceOrderStatusService = async ({
   serviceOrder,
@@ -95,7 +137,10 @@ const NotifyServiceOrderStatusService = async ({
     ) {
       const ultimaEntrada = await ultimaEntradaDoTicket(ticket.id, companyId);
 
-      if (!janelaAberta(ultimaEntrada)) {
+      if (
+        !janelaAberta(ultimaEntrada) &&
+        !(await colunaJaMandaOTemplate(companyId, templateName))
+      ) {
         try {
           await EnviarTemplatePeloCanal({
             ticket,

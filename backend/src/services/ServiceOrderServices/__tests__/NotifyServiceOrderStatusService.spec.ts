@@ -1,5 +1,9 @@
 jest.mock("@sentry/node", () => ({ captureException: jest.fn() }));
 jest.mock("../../../models/ServiceOrder", () => ({ __esModule: true, default: {} }));
+jest.mock("../../../models/KanbanAutomation", () => ({
+  __esModule: true,
+  default: { count: jest.fn() }
+}));
 jest.mock("../ServiceOrderNotificationSettings", () => ({
   ShowServiceOrderNotificationsService: jest.fn()
 }));
@@ -34,7 +38,10 @@ import SendWhatsAppMessage from "../../WbotServices/SendWhatsAppMessage";
 import EnviarTemplatePeloCanal from "../../TemplateServices/EnviarTemplatePeloCanal";
 import { ultimaEntradaDoTicket } from "../../MessageServices/UltimaEntradaDoTicketService";
 import { logger } from "../../../utils/logger";
+import KanbanAutomation from "../../../models/KanbanAutomation";
 import NotifyServiceOrderStatusService from "../NotifyServiceOrderStatusService";
+
+const automacoesDaColuna = KanbanAutomation.count as jest.Mock;
 
 const avisos = ShowServiceOrderNotificationsService as unknown as jest.Mock;
 const resolver = ResolverDestinoDaOsService as unknown as jest.Mock;
@@ -69,6 +76,40 @@ describe("NotifyServiceOrderStatusService", () => {
     showTicket.mockResolvedValue({ id: 262099, whatsapp: { channel: "official" } });
     texto.mockResolvedValue(undefined);
     template.mockResolvedValue(undefined);
+    automacoesDaColuna.mockResolvedValue(0);
+  });
+
+  it("loja com automação ATIVA do Kanban mandando o mesmo template: O.S. fica no texto livre (não sai em dobro)", async () => {
+    ultimaEntrada.mockResolvedValue(null);
+    automacoesDaColuna.mockResolvedValue(1);
+
+    await avisar();
+
+    expect(automacoesDaColuna).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ companyId: 23, active: true })
+      })
+    );
+    expect(template).not.toHaveBeenCalled();
+    expect(texto).toHaveBeenCalledTimes(1);
+  });
+
+  it("não conseguiu conferir a automação da coluna: não arrisca o dobro, vai de texto livre", async () => {
+    ultimaEntrada.mockResolvedValue(null);
+    automacoesDaColuna.mockRejectedValue(new Error("banco fora"));
+
+    await avisar();
+
+    expect(template).not.toHaveBeenCalled();
+    expect(texto).toHaveBeenCalledTimes(1);
+  });
+
+  it("janela ABERTA nem consulta a automação da coluna", async () => {
+    ultimaEntrada.mockResolvedValue(HA_UMA_HORA());
+
+    await avisar();
+
+    expect(automacoesDaColuna).not.toHaveBeenCalled();
   });
 
   it("janela ABERTA: sai o texto livre, sem template", async () => {

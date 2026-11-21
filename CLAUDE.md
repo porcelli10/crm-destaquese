@@ -14006,10 +14006,15 @@ Doc completa: `docs/CHANGELOG-2026-07-27.md`.
     janela fechada + template → `EnviarTemplatePeloCanal`; se a Meta recusar
     (não existe, não aprovado, pede variável), loga WARN e cai no texto livre
     de antes. A tela de Avisos ainda não edita o campo: gravado vale o
-    gravado (`""` desliga), nunca gravado vale o padrão. Cuidado: quem também
-    arrasta o card para "Serviço finalizado" (automação `pronto_retirada` da
-    coluna) manda o mesmo template duas vezes. 8 testes em
-    `NotifyServiceOrderStatusService.spec.ts`.
+    gravado (`""` desliga), nunca gravado vale o padrão.
+  - **Um caminho só por loja (`colunaJaMandaOTemplate`).** Empresa com
+    automação ATIVA do Kanban mandando o MESMO template (a `pronto_retirada`
+    da coluna "Serviço finalizado") fica de fora: o aviso da O.S. continua
+    texto livre. Sem isso sairia em dobro — na Oficial TI, 11 de 53 O.S. em
+    30 dias tiveram o card arrastado de 0 a 4 min depois de concluir a O.S.
+    Quem quer o template pela O.S. desliga a automação da coluna (World Tech,
+    21/11). Falha na consulta conta como "já manda" (não arrisca o dobro).
+    11 testes em `NotifyServiceOrderStatusService.spec.ts`.
   - Só a **alteração** avisa. Criar uma O.S. já num status ligado não dispara
     nada.
 - Frontend: página `/service-orders`, item na sidebar, "Gerar ordem de serviço"
