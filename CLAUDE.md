@@ -15989,6 +15989,106 @@ As senhas NÃO ficam neste arquivo — ele vai para o git.
   `Hostname/IP does not match certificate's altnames`: o certificado HTTPS é
   do nome `sip1.digitalvoxtelecom.com.br`, não do IP. Em branco vale o padrão.
 
+## Ligação pelo WhatsApp (Calling API, modo SIP) — teste IBTECH (2026-11-21)
+
+Pedido do Fabio: chamadas de voz do WhatsApp entrando pelo CRM, para a IBTECH
+(empresa 9). O caminho escolhido é a **WhatsApp Business Calling API em modo
+SIP, com Asterisk próprio na VPS** — sem Digital Vox e sem operadora: a chamada
+é VoIP dentro do WhatsApp, não passa por linha telefônica. **Nada foi habilitado
+na Meta ainda**; o que está no ar é o servidor SIP de teste.
+
+### O que a verificação na Meta revelou (antes de escrever qualquer coisa)
+
+- **A conexão 19 da IBTECH NÃO é Coexistência**, apesar de o banco dizer que
+  era. A Graph respondeu `is_on_biz_app: false` e `platform_type: CLOUD_API`
+  com throughput STANDARD (coexistência é capada). O `officialCoexistence =
+  true` era marca velha do onboarding — a régua documentada é "na dúvida,
+  assume coexistência". **Corrigido no banco em 2026-11-21** (backup em
+  `/root/backups/whatsapp19-coexistencia-antes-*.csv`; desfazer é um UPDATE).
+  Isso importa porque **a Calling API exige número exclusivo da Cloud API** —
+  o pré-requisito que parecia exigir derrubar o app do celular já estava
+  atendido.
+- **A IBTECH usa app próprio da Meta** ("Ibtech - app", id `2225189087978645`),
+  não o Coex Destaque-se: o token da conexão é system user DESSE app, sem
+  expiração, com `whatsapp_business_messaging`. Consequência: o field `calls`
+  do webhook se assina no painel **do app dela** (e vale a regra de sempre:
+  nunca por `POST /subscriptions`, que substitui a lista inteira).
+- Calling nunca habilitado (`status: NOT_SET` no `GET /{phone}/settings`);
+  qualidade do número **YELLOW** (não bloqueia, vigiar); WABA `1434468544755824`
+  (o CRM guarda em `Whatsapps.officialWabaId`).
+- **O `messaging_limit_tier` não sai pela API com esse token** (omitido em
+  v21 e v23, no número e na WABA). O requisito da Calling API é limite de
+  **≥ 2.000 destinatários únicos/dia** — conferir no WhatsApp Manager do Igor.
+- Medido antes de decidir: **zero respostas pelo app do celular em 30 dias**
+  na conexão de WhatsApp (as 640 `origin: phone` da empresa são todas do
+  Instagram, conexão 108). O aparelho não é usado para responder.
+
+### Como o modo SIP funciona (doc da Meta, lida em 2026-11-21)
+
+- **A Meta INICIA a conexão TLS para o nosso servidor** (porta 5061, INVITE em
+  `sip:+5592...@<hostname>;transport=tls`). Exige **hostname com certificado
+  de CA pública** — IP puro não serve. O certificado da Meta como cliente é
+  `client.sip.fbclientcerts.com`; o servidor dela é `wa.meta.vc`.
+- Habilitar: `POST /{phone-number-id}/settings` com `calling.sip.status =
+  ENABLED`, `servers: [{hostname, port}]` e `webhook_delivery: ENABLED` (é o
+  que manda `call_created`/`call_terminate` para o webhook — é por aí que o
+  CRM vai saber das chamadas). SRTP: `srtp_key_exchange_protocol: SDES`
+  dispensa ICE/DTLS e é o que o Asterisk faz de fábrica.
+- Headers úteis no INVITE: `x-wa-meta-wacid` (id da chamada, correlaciona com
+  o webhook), `x-wa-meta-phone-number-id`, `x-wa-meta-username`.
+- Codecs: Opus 48 kHz (+ `telephone-event`); PCMA/PCMU desde março/2026.
+- **Business-initiated** (CRM liga para o cliente): nosso servidor envia o
+  INVITE para `sip:+{cliente}@wa.meta.vc`, responde o 407 com Digest (senha em
+  `GET /{phone}/settings?include_sip_credentials=true`) — e **exige permissão
+  prévia do cliente** por mensagem interativa de pedido de permissão. Fica
+  para depois do recebimento funcionar.
+
+### O que está no ar na VPS (2026-11-21)
+
+Container **`crm-destaquese-sip`** — standalone (`docker run`, FORA do stack
+Swarm, de propósito: rede host para SIP/RTP, e `docker rm -f crm-destaquese-sip`
+desfaz tudo sem tocar no CRM). Asterisk 20.6 (Ubuntu 24.04 — **o Debian 12
+removeu o pacote asterisk**, foi o primeiro build quebrado). Imagem
+`crm-destaquese-sip:teste`; configs em **`/opt/crm-destaquese-sip/`** (fora do
+git, como o stack file): `Dockerfile`, `etc/` montado em `/etc/asterisk`.
+
+- **TLS 5061** (entrada da Meta) e **UDP 5060** (só o ramal do atendente);
+  RTP **20000–20199/udp** (faixa conferida livre antes).
+- Endpoint `anonymous` → contexto `entrada-whatsapp`, SRTP SDES, Opus/alaw/
+  ulaw. **A guarda anti-scanner é o dialplan**: INVITE sem o header
+  `x-wa-meta-wacid` é derrubado antes de tocar qualquer ramal — sem isso, um
+  SIPVicious na 5060 tocaria o MicroSIP do atendente de madrugada.
+- Ramal de teste **1001** (senha em `/opt/crm-destaquese-sip/ramal1001.senha`,
+  chmod 600); hoje qualquer número discado dele toca `hello-world` — é só
+  prova de mídia.
+- `res_srtp` rodando e handshake TLS 1.2 conferidos no dia.
+- **O certificado é AUTO-ASSINADO (CN `sip.destaqueseagora.com.br`) e NÃO
+  SERVE para a Meta** — existe só para o transporte subir. Trocar por Let's
+  Encrypt quando o DNS existir.
+
+### O que falta, na ordem
+
+1. **Fabio: DNS** — registro A `sip.destaqueseagora.com.br → 2.24.81.12`.
+   Sem ele não há certificado de CA pública, e sem o certificado a Meta não
+   conecta.
+2. **Fabio: confirmar o limite de envio** no WhatsApp Manager do Igor
+   (≥ 2.000 destinatários únicos/dia).
+3. Emitir o certificado Let's Encrypt e trocar o auto-assinado (o Traefik do
+   easypanel é dono das portas 80/443 — o caminho provável é um router dummy
+   em `/etc/easypanel/traefik/config/` para o ACME emitir, e extrair do
+   `acme.json` para `/opt/crm-destaquese-sip/etc/keys`, com renovação por
+   cron).
+4. Habilitar o calling no número em modo SIP (`POST /{phone}/settings`) e
+   assinar o field **`calls`** no painel do app "Ibtech - app".
+5. **Teste de fogo**: MicroSIP registrado no 1001, ligar pelo WhatsApp para o
+   +55 92 8121-4305 e o softphone tocar.
+6. Só então o código no CRM: handler dos webhooks `call_created`/
+   `call_terminate` (correlacionar pelo wacid), registro na tabela `Calls`
+   (provider novo) e `call_placed`/`call_ended` na linha do tempo — a
+   estrutura da Digital Vox serve de molde.
+7. Depois, se quiserem ligar PARA o cliente: o fluxo de pedido de permissão +
+   o INVITE business-initiated com Digest.
+
 ## Webhook de automação: os eventos que pausam e retomam o agente de IA
 
 Configurado em `Settings.automationWebhookUrl` (por empresa). Quem envia é
