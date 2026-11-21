@@ -13996,6 +13996,20 @@ Doc completa: `docs/CHANGELOG-2026-07-27.md`.
     `/service-orders/:id`, senão "notifications" vira um id.
   - Envio best-effort: falha (sem ticket, conexão fora, janela de 24h fechada
     no canal oficial) não derruba a atualização do status, só loga.
+  - **Janela fechada → template do status (2026-11-21).** O aviso é texto
+    livre, que a Meta recusa fora das 24h; cliente de balcão nunca escreveu,
+    então a mensagem ficava no histórico e não chegava (30 dias: 52 de 127
+    avisos "concluído" não entregues — World Tech 26/74, Oficial TI 20/35,
+    Jacell 6/12). Agora cada status aceita `templateName` no mesmo JSON
+    (template aprovado e SEM variáveis); o padrão de `concluido` é
+    **`pronto_retirada`** (o do funil "Assistência técnica"). Canal oficial +
+    janela fechada + template → `EnviarTemplatePeloCanal`; se a Meta recusar
+    (não existe, não aprovado, pede variável), loga WARN e cai no texto livre
+    de antes. A tela de Avisos ainda não edita o campo: gravado vale o
+    gravado (`""` desliga), nunca gravado vale o padrão. Cuidado: quem também
+    arrasta o card para "Serviço finalizado" (automação `pronto_retirada` da
+    coluna) manda o mesmo template duas vezes. 8 testes em
+    `NotifyServiceOrderStatusService.spec.ts`.
   - Só a **alteração** avisa. Criar uma O.S. já num status ligado não dispara
     nada.
 - Frontend: página `/service-orders`, item na sidebar, "Gerar ordem de serviço"

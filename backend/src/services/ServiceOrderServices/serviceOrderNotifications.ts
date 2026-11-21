@@ -13,6 +13,12 @@ export const SERVICE_ORDER_NOTIFICATIONS_KEY = "serviceOrderNotifications";
 export interface StatusNotification {
   enabled: boolean;
   message: string;
+  /**
+   * Template APROVADO (sem variáveis) que leva o aviso quando a janela de 24h
+   * está fechada — ver `NotifyServiceOrderStatusService`. Vazio = o status não
+   * tem template e o aviso segue só como texto livre.
+   */
+  templateName?: string;
 }
 
 export type ServiceOrderNotificationConfig = Record<string, StatusNotification>;
@@ -62,7 +68,11 @@ export const DEFAULT_NOTIFICATIONS: ServiceOrderNotificationConfig = {
   concluido: {
     enabled: true,
     message:
-      "Olá! Passando para informar o status da sua ordem de serviço nº {{numero}}: o serviço foi finalizado, você já pode vir fazer a retirada."
+      "Olá! Passando para informar o status da sua ordem de serviço nº {{numero}}: o serviço foi finalizado, você já pode vir fazer a retirada.",
+    // O template padrão do funil "Assistência técnica" (coluna "Serviço
+    // finalizado"). É o mesmo recado — aparelho pronto para retirada — e é o
+    // único dos avisos que já tem modelo aprovado nas contas (2026-11-21).
+    templateName: "pronto_retirada"
   },
   garantia: {
     enabled: false,
@@ -94,13 +104,21 @@ export const parseNotificationConfig = (
     const fallback = DEFAULT_NOTIFICATIONS[status];
     const entry = stored[status] || {};
 
+    // Gravado (mesmo vazio) vale o gravado; nunca gravado vale o padrão — a
+    // tela de Avisos ainda não edita este campo e salva sem ele.
+    const templateName =
+      typeof entry.templateName === "string"
+        ? entry.templateName.trim()
+        : fallback.templateName || "";
+
     config[status] = {
       enabled:
         typeof entry.enabled === "boolean" ? entry.enabled : fallback.enabled,
       message:
         typeof entry.message === "string" && entry.message.trim()
           ? entry.message
-          : fallback.message
+          : fallback.message,
+      ...(templateName ? { templateName } : {})
     };
   });
 
