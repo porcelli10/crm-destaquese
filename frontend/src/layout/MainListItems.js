@@ -63,6 +63,7 @@ import {
   LuUsers,
   LuUserCheck,
   LuCheckCircle,
+  LuFileClock,
   LuWallet,
   LuWorkflow,
   LuWrench,
@@ -450,7 +451,7 @@ const reducer = (state, action) => {
 const ROTAS_DO_GRUPO = {
   atendimento: ["/tickets", "/kanban", "/contacts", "/schedules", "/quick-messages", "/todolist", "/metas", "/tags", "/chats"],
   loja: ["/service-orders", "/products", "/purchases", "/aparelhos-usados", "/entregas", "/finance", "/cobrancas", "/notas-fiscais"],
-  indicadores: ["/reports", "/", "/painel", "/vendedores", "/fechamentos", "/margin", "/dre"],
+  indicadores: ["/reports", "/", "/painel", "/vendedores", "/orcamentos", "/fechamentos", "/margin", "/dre"],
   marketing: ["/campaigns", "/contact-lists", "/campaigns-config", "/funnels", "/roulettes", "/meta-ads", "/lead-origins", "/sms"],
   administracao: ["/connections", "/templates", "/users", "/queues", "/phrase-lists", "/flowbuilders", "/queue-integration", "/files", "/messages-api", "/settings"],
 };
@@ -844,6 +845,8 @@ const MainListItems = (props) => {
             <ListItemLink to="/vendedores" primary="Vendedores" icon={<LuUserCheck />} />
             {/* Fechamentos do mês: a primeira entrada do card na coluna de
                 fechamento, com valor — sobrevive ao card mudar de funil (26/10/2026). */}
+            {/* Orçamentos enviados pelo Kanban e o retorno de cada um (23/11/2026). */}
+            <ListItemLink to="/orcamentos" primary="Orçamentos" icon={<LuFileClock />} />
             <ListItemLink to="/fechamentos" primary="Fechamentos" icon={<LuCheckCircle />} />
             <ListItemLink to="/margin" primary="Margem" icon={<LuTrendingUp />} />
             <ListItemLink to="/dre" primary="DRE" icon={<LuGauge />} />

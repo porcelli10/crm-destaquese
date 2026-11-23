@@ -26,6 +26,7 @@ const PAPEIS = [
   ["", "Nada em especial (o relatório olha o nome)"],
   ["scheduled", "Agendado — o cliente marcou horário/visita"],
   ["no_show", "Não compareceu — faltou ao agendamento"],
+  ["quote", "Orçamento enviado — aguardando o cliente aprovar"],
   ["closed", "Fechamento — serviço/venda aprovado"],
   ["lost", "Perdido — não vai fechar"],
   ["other", "Outra coisa — ignorar o nome (não é nenhum dos acima)"],

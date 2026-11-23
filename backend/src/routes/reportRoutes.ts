@@ -27,6 +27,9 @@ reportRoutes.get("/reports/sellers", isAuth, ReportController.sellers);
 // com valor e tipo — o número que sobrevive ao card mudar de funil (26/10/2026).
 reportRoutes.get("/reports/closings", isAuth, ReportController.closings);
 
+// Orçamentos enviados pelo Kanban e o retorno de cada um (23/11/2026).
+reportRoutes.get("/reports/budgets", isAuth, ReportController.budgets);
+
 /*
  * API externa: o resumo dos relatorios, para o agente de IA / n8n / BI.
  *

@@ -10,6 +10,8 @@ import RelatorioDeVendedoresService from "../services/ReportService/RelatorioDeV
 import RelatorioDeSatisfacaoService from "../services/SatisfactionSurveyServices/RelatorioDeSatisfacaoService";
 import LeadsDeTrafegoViaApiService from "../services/ReportService/LeadsDeTrafegoViaApiService";
 import FechamentosDoMesService, { MES_VALIDO } from "../services/ReportService/FechamentosDoMesService";
+import OrcamentosEnviadosService from "../services/ReportService/OrcamentosEnviadosService";
+import { resolverPeriodo, inicioDoDia, fimDoDia } from "../helpers/periodoDoRelatorio";
 import Whatsapp from "../models/Whatsapp";
 
 export const tickets = async (
@@ -306,4 +308,33 @@ export const leadsDeTrafegoViaApi = async (
     desde: desde ? String(desde) : undefined
   });
   return res.status(200).json(dados);
+};
+
+/**
+ * GET /reports/budgets?periodo=30d | dateFrom&dateTo — os orçamentos enviados
+ * pelo Kanban no período e o retorno de cada um (2026-11-23). Admin, a régua
+ * dos Relatórios.
+ */
+export const budgets = async (req: Request, res: Response): Promise<Response> => {
+  const { companyId, profile } = req.user;
+  if (profile !== "admin") {
+    throw new AppError("ERR_NO_PERMISSION", 403);
+  }
+  let periodo;
+  try {
+    periodo = resolverPeriodo(req.query as any);
+  } catch (err) {
+    throw new AppError(err.message, 400);
+  }
+  const de = periodo.dateFrom || null;
+  const ate = periodo.dateTo || null;
+  return res.status(200).json(
+    await OrcamentosEnviadosService({
+      companyId,
+      inicio: de ? inicioDoDia(de) : null,
+      fim: ate ? fimDoDia(ate) : null,
+      de,
+      ate
+    })
+  );
 };

@@ -2755,6 +2755,33 @@ Passaram para a régua comum:
   descartada no mesmo dia por duplicar o papel. Ficou no branch local
   `backup/closing-tag-ids`.
 
+### Painel de Orçamentos: enviados e sem retorno (2026-11-23)
+
+Tela `/orcamentos` (grupo Indicadores, admin) → `GET /reports/budgets?periodo=`
+→ `ReportService/OrcamentosEnviadosService`; regras puras em
+`helpers/orcamentoEnviado.ts` (14 testes). Pedido do Fabio: os orçamentos
+enviados que não tiveram retorno de aprovação ou recusa. Decisão dele: a fonte é
+o **Kanban**, não as O.S. (1.404 cards em "Orçamento enviado" em 30 empresas,
+contra 104 O.S. em status orçamento).
+
+- **Orçamento = entrada numa coluna de orçamento**: a linha do tempo
+  (`column_changed`) + `TicketTags`, como em Fechamentos. Coluna pelo NOME
+  (contém "orçamento", menos "aguardando/avaliação/lixeira/perdido") ou pelo
+  papel novo **`quote`** ("Esta coluna significa: Orçamento enviado"; a
+  IBTECH precisa marcar "3 - AGUARDANDO CLIENTE"). Entrada a menos de 30 dias
+  de outra entrada de orçamento é o MESMO orçamento ("Recuperar orçamento").
+- **Retorno só DEPOIS do envio**, nesta ordem de confiança: coluna de
+  fechamento ou de nome "aprovado" × coluna de perda (papel `lost` ou nome
+  perdido/lixeira/recusado/não fechou) — vale a mais recente; motivo de
+  finalização ganho/perda (só se finalizou depois do envio); a conversa, com o
+  MESMO regex da guarda do funil (`decisaoDoCliente`), última frase vence.
+  Mensagem do cliente sem decisão = "respondeu"; nenhuma = "sem retorno".
+- Cartões clicáveis filtram a lista; sem retorno por faixa (1, 3, 7 dias);
+  linha abre a conversa. Lista ordenada: sem retorno do mais antigo primeiro.
+  Teto de 1.000 linhas.
+- Medido na produção: RC Tech 515 enviados em 30 dias (74 sem retorno, 351 ms),
+  Jacell 287 (69 sem retorno), IBTECH 90 só em "ORÇAMENTO PÓS VISITA".
+
 ### Fechamentos do mês: a venda que sumia quando o card mudava de funil (2026-10-26)
 
 Pedido do Fabio, para a própria Destaque-se: *"quando fecho um cliente levo ele
