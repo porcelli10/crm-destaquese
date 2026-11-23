@@ -104,6 +104,26 @@ describe("instalação", () => {
     expect(r.erros).toEqual([]);
   });
 
+  it("na conexão nova vai também o pronto_retirada; no backfill não", async () => {
+    await Instalar(5, { comProntoRetirada: true });
+    const nomes = mock(createOfficialTemplate).mock.calls.map(c => c[0].name);
+    expect(nomes).toContain("pronto_retirada");
+    const pr = mock(createOfficialTemplate).mock.calls.find(c => c[0].name === "pronto_retirada")[0];
+    expect(pr.category).toBe("UTILITY");
+    // sem variável: serve ao aviso da O.S. e à automação sem configurar nada
+    expect(JSON.stringify(pr.components)).not.toContain("{{");
+
+    mock(createOfficialTemplate).mockClear();
+    await Instalar(5);
+    expect(mock(createOfficialTemplate).mock.calls.map(c => c[0].name)).not.toContain("pronto_retirada");
+  });
+
+  it("conta que já tem pronto_retirada (com endereço) não ganha outro", async () => {
+    mock(listOfficialTemplates).mockResolvedValue([{ name: "pronto_retirada", language: "pt_BR" }]);
+    const r = await Instalar(5, { comProntoRetirada: true });
+    expect(r.templates[0].jaExistiam).toContain("pronto_retirada");
+  });
+
   it("template que a conta já tem não é criado de novo", async () => {
     mock(listOfficialTemplates).mockResolvedValue([
       { name: "nao_compareceu", language: "pt_BR" }

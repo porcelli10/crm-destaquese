@@ -13,11 +13,13 @@ import {
   NOME_DO_FUNIL,
   PASSOS_DO_REAGENDAMENTO,
   TEMPLATES_DO_REAGENDAMENTO,
+  TemplateDoModelo,
   chaveDeNome,
   ehAutomacaoAntigaDeNaoCompareceu,
   ehColunaGatilho,
   temAcaoDeFunil
 } from "./modeloReagendamento";
+import { TEMPLATE_PRONTO_RETIRADA } from "./templateProntoRetirada";
 
 /**
  * Instala o modelo "Reagendamento" (ver modeloReagendamento.ts).
@@ -55,6 +57,12 @@ interface Opcoes {
   whatsappId?: number;
   /** Pular os templates (o Kanban, por exemplo, não precisa refazê-los). */
   semTemplates?: boolean;
+  /**
+   * Criar também o `pronto_retirada` (sem endereço). Só a criação da conexão
+   * pede: o backfill do Reagendamento e o modelo de Kanban não — o modelo cria
+   * o dele, com o endereço que a pessoa digitou.
+   */
+  comProntoRetirada?: boolean;
 }
 
 const motivoDaMeta = (err: any): string =>
@@ -65,7 +73,8 @@ const motivoDaMeta = (err: any): string =>
 
 export const criarTemplatesNaConexao = async (
   whatsapp: Whatsapp,
-  simular = false
+  simular = false,
+  extras: TemplateDoModelo[] = []
 ): Promise<{ criados: string[]; jaExistiam: string[]; falhas: string[] }> => {
   const resultado = { criados: [] as string[], jaExistiam: [] as string[], falhas: [] as string[] };
 
@@ -83,7 +92,7 @@ export const criarTemplatesNaConexao = async (
       .map(t => String(t?.name || ""))
   );
 
-  for (const t of TEMPLATES_DO_REAGENDAMENTO) {
+  for (const t of [...TEMPLATES_DO_REAGENDAMENTO, ...extras]) {
     if (nomes.has(t.name)) {
       resultado.jaExistiam.push(t.name);
       continue;
@@ -140,7 +149,11 @@ const InstalarFunilDeReagendamentoService = async (
         if (!w.officialWabaId || !w.officialAccessToken) continue;
         if (wabasFeitas.has(w.officialWabaId)) continue;
         wabasFeitas.add(w.officialWabaId);
-        const t = await criarTemplatesNaConexao(w, simular);
+        const t = await criarTemplatesNaConexao(
+          w,
+          simular,
+          opcoes.comProntoRetirada ? [TEMPLATE_PRONTO_RETIRADA] : []
+        );
         r.templates.push({ whatsappId: w.id, ...t });
       }
     }

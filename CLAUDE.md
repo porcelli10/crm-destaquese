@@ -6285,6 +6285,13 @@ em `MessageFunnelServices/modeloReagendamento.ts`; quem instala é
   1º): o template tem `{{1}}` e o passo não tinha `templateVariables`. Corrigido
   por SQL no passo 133 (backup `funil45-passo133-antes-20261118.csv`).
 - Enquanto um template está PENDING, o passo falha e o funil segue.
+- **A conexão nova cria também o `pronto_retirada`** (2026-11-23,
+  `templateProntoRetirada.ts`, opção `comProntoRetirada`, só no
+  `CreateWhatsAppService`): SEM nome nem endereço da loja (decisão do Fabio:
+  na criação da conexão o CRM não tem o endereço), sem variável, botão
+  "Confirmado!". É o que o aviso de "Concluído" da O.S. usa fora da janela.
+  Conta que já tem um `pronto_retirada` (o do modelo de Kanban, com endereço)
+  é pulada. O backfill do Reagendamento e o modelo de Kanban não o criam.
 
 ## Pedidos da Mac Fix (empresa 94, 2026-11-18)
 

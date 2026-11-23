@@ -332,7 +332,11 @@ const CreateWhatsAppService = async ({
   // compareceu" nascem com a conexão, e o funil é ligado à coluna. Sem esperar:
   // a Meta leva segundos por template, e a criação não pode esperar por isso.
   if (channel === "official" && !whatsapp.somentePonte) {
-    instalarReagendamentoSemEsperar(companyId, { whatsappId: whatsapp.id });
+    // Junto vai o `pronto_retirada` (sem endereço), o aviso de O.S. pronta.
+    instalarReagendamentoSemEsperar(companyId, {
+      whatsappId: whatsapp.id,
+      comProntoRetirada: true
+    });
   }
 
   return { whatsapp, oldDefaultWhatsapp };
