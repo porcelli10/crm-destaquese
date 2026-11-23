@@ -13,6 +13,11 @@ import { i18n } from "../translate/i18n";
  * decide o que dizer, em vez de receber um texto inventado aqui.
  */
 const mensagemDoErro = (err) => {
+  // Servidor fora do ar: o interceptador do `api.js` já pôs a mensagem em
+  // português no `err.message`. Sem isto o toast não mostrava nada (não há
+  // motivo do backend) e quem lia `err.message` mostrava o texto em inglês.
+  if (err?.servidorIndisponivel) return err.message;
+
   const motivo = err?.response?.data?.error;
 
   if (!motivo) return null;

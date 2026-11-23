@@ -7,6 +7,9 @@ import {
   tokenUtilizavel
 } from "../../helpers/tokenDaSessao";
 
+/** Teto do atraso aleatório da recarga depois de reconectar — ver `onReconnect`. */
+const ATRASO_MAXIMO_DA_RECARGA_MS = 15000;
+
 class ManagedSocket {
   constructor(socketManager) {
     this.socketManager = socketManager;
@@ -76,7 +79,15 @@ class ManagedSocket {
         jaConectou = true;
         return;
       }
-      callback();
+      /*
+       * A recarga espera um tempo ALEATÓRIO (até 15s), e isso não é enfeite
+       * (23/11/2026). Depois de um deploy, todas as abas abertas do sistema
+       * reconectam no mesmo segundo e pediam listas, conversa e o quadro do
+       * Kanban inteiro juntas: ~55 navegadores travaram o backend por 21s, o
+       * /health não respondeu e o Swarm derrubou o container novo — duas vezes
+       * seguidas, com o sistema fora do ar. Espalhadas, as recargas cabem.
+       */
+      setTimeout(callback, Math.floor(Math.random() * ATRASO_MAXIMO_DA_RECARGA_MS));
     };
     this.reconexoes.push(aoConectar);
     this.rawSocket.on("connect", aoConectar);
