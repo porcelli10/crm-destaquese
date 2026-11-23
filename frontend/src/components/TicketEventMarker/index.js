@@ -13,6 +13,7 @@ import SmartphoneOutlined from "@material-ui/icons/SmartphoneOutlined";
 import AndroidOutlined from "@material-ui/icons/AndroidOutlined";
 import PhoneForwardedOutlined from "@material-ui/icons/PhoneForwardedOutlined";
 import CallEndOutlined from "@material-ui/icons/CallEndOutlined";
+import ReceiptOutlined from "@material-ui/icons/ReceiptOutlined";
 import DetalheDaLigacao from "./DetalheDaLigacao";
 import { AUTORIA, autoriaDoEvento } from "../../helpers/autoriaDoEvento";
 
@@ -85,6 +86,7 @@ const ICONES = {
   call_requested: PhoneOutlined,
   call_placed: PhoneForwardedOutlined,
   call_ended: CallEndOutlined,
+  quote_decision: ReceiptOutlined,
 };
 
 /**
@@ -249,6 +251,18 @@ export const frase = (evento) => {
       return evento.payload?.atendida
         ? [t("Ligação encerrada")]
         : [t("Ligação não atendida")];
+
+    case "quote_decision": {
+      const nome = autor(evento, "userName");
+      const d = evento.payload?.decisao;
+      const acao =
+        d === "aprovado"
+          ? "marcou o orçamento como aprovado"
+          : d === "recusado"
+          ? "marcou o orçamento como recusado"
+          : "desfez a marcação do orçamento";
+      return nome ? [n(nome), t(` ${acao}`)] : [t(acao.charAt(0).toUpperCase() + acao.slice(1))];
+    }
 
     default:
       return null;

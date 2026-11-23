@@ -59,6 +59,8 @@ export interface OrcamentoEnviado {
   motivo: string | null;
   /** só para sem retorno */
   faixa: FaixaDeEspera | null;
+  /** quem marcou à mão, quando a fonte é "manual" */
+  marcadoPor: string | null;
 }
 
 export interface PainelDeOrcamentos {
@@ -215,6 +217,7 @@ const OrcamentosEnviadosService = async ({
              WHERE e."companyId" = :companyId AND e."ticketId" = o."ticketId"
                AND e."type" = 'closed' AND e."createdAt" >= o."enviadoEm") AS "finalizadoEm",
            cr."outcome" AS "motivoResultado",
+           dm."decisao" AS "decisaoManual", dm."createdAt" AS "decisaoManualEm", dm."autor" AS "decisaoManualPor",
            (SELECT count(*) FROM "Messages" m
              WHERE m."companyId" = :companyId AND m."ticketId" = o."ticketId"
                AND m."fromMe" = false AND NOT m."importedHistory"
@@ -229,6 +232,17 @@ const OrcamentosEnviadosService = async ({
       LEFT JOIN "Users" u ON u."id" = t."userId"
       LEFT JOIN "Tags" tg ON tg."id" = o."tagId"
       LEFT JOIN "TicketCloseReasons" cr ON cr."id" = t."closeReasonId"
+      -- a marcação mais recente do painel, feita DEPOIS do envio; "limpar"
+      -- grava decisao nula e devolve o orçamento à dedução automática
+      LEFT JOIN LATERAL (
+        SELECT e."payload"->>'decisao' AS "decisao", e."createdAt",
+               coalesce(ue."name", e."payload"->>'userName') AS "autor"
+          FROM "TicketEvents" e
+          LEFT JOIN "Users" ue ON ue."id" = e."userId"
+         WHERE e."companyId" = :companyId AND e."ticketId" = o."ticketId"
+           AND e."type" = 'quote_decision' AND e."createdAt" >= o."enviadoEm"
+         ORDER BY e."createdAt" DESC LIMIT 1
+      ) dm ON true
      ORDER BY o."enviadoEm" DESC
     `,
     {
@@ -252,6 +266,7 @@ const OrcamentosEnviadosService = async ({
   const precisamDaConversa = linhas.filter(
     l =>
       Number(l.respostas) > 0 &&
+      !l.decisaoManual &&
       !l.aprovadoEm &&
       !l.perdidoEm &&
       !(l.finalizadoEm && (l.motivoResultado === "ganho" || l.motivoResultado === "perda"))
@@ -294,6 +309,8 @@ const OrcamentosEnviadosService = async ({
     const nRespostas = Number(l.respostas) || 0;
     const r = classificarOrcamento({
       enviadoEm: l.enviadoEm,
+      decisaoManual: l.decisaoManual,
+      decisaoManualEm: l.decisaoManualEm,
       aprovadoEm: l.aprovadoEm,
       perdidoEm: l.perdidoEm,
       motivoResultado: motivoValido,
@@ -349,7 +366,8 @@ const OrcamentosEnviadosService = async ({
       respostas: nRespostas,
       finalizado: !!l.finalizadoEm,
       motivo: l.finalizadoEm ? l.closeReason || null : null,
-      faixa
+      faixa,
+      marcadoPor: r.fonte === "manual" ? l.decisaoManualPor || null : null
     };
   });
 

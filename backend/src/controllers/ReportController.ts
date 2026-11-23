@@ -11,6 +11,7 @@ import RelatorioDeSatisfacaoService from "../services/SatisfactionSurveyServices
 import LeadsDeTrafegoViaApiService from "../services/ReportService/LeadsDeTrafegoViaApiService";
 import FechamentosDoMesService, { MES_VALIDO } from "../services/ReportService/FechamentosDoMesService";
 import OrcamentosEnviadosService from "../services/ReportService/OrcamentosEnviadosService";
+import MarcarDecisaoDoOrcamentoService from "../services/ReportService/MarcarDecisaoDoOrcamentoService";
 import { resolverPeriodo, inicioDoDia, fimDoDia } from "../helpers/periodoDoRelatorio";
 import Whatsapp from "../models/Whatsapp";
 
@@ -336,5 +337,25 @@ export const budgets = async (req: Request, res: Response): Promise<Response> =>
       de,
       ate
     })
+  );
+};
+
+/**
+ * POST /reports/budgets/:ticketId/decision { decisao: "aprovado" | "recusado" | null }
+ * — o botão da linha do painel de Orçamentos. Admin, como o painel.
+ */
+export const budgetDecision = async (req: Request, res: Response): Promise<Response> => {
+  const { companyId, profile, id } = req.user;
+  if (profile !== "admin") {
+    throw new AppError("ERR_NO_PERMISSION", 403);
+  }
+  const ticketId = Number(req.params.ticketId);
+  if (!Number.isInteger(ticketId) || ticketId <= 0) {
+    throw new AppError("Atendimento inválido.", 400);
+  }
+  const bruto = (req.body || {}).decisao;
+  const decisao = bruto === undefined || bruto === "" ? null : bruto;
+  return res.status(200).json(
+    await MarcarDecisaoDoOrcamentoService({ ticketId, companyId, userId: Number(id), decisao })
   );
 };

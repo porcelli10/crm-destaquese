@@ -65,10 +65,13 @@ export const ehColunaDeAprovacao = (nome: unknown, papel?: string | null): boole
 };
 
 export type SituacaoDoOrcamento = "aprovado" | "recusado" | "respondeu" | "sem_retorno";
-export type FonteDaDecisao = "coluna" | "motivo" | "conversa";
+export type FonteDaDecisao = "manual" | "coluna" | "motivo" | "conversa";
 
 export interface SinaisDoOrcamento {
   enviadoEm: Date;
+  /** marcado à mão no painel (botão Aprovado/Recusado) DEPOIS do envio */
+  decisaoManual?: "aprovado" | "recusado" | null;
+  decisaoManualEm?: Date | null;
   /** primeira entrada numa coluna de fechamento DEPOIS do envio */
   aprovadoEm?: Date | null;
   /** primeira entrada numa coluna de perda DEPOIS do envio */
@@ -97,6 +100,14 @@ export interface ResultadoDoOrcamento {
  * como "respondeu", nunca vira aprovação inventada.
  */
 export const classificarOrcamento = (s: SinaisDoOrcamento): ResultadoDoOrcamento => {
+  // Uma pessoa disse com todas as letras: vence qualquer dedução.
+  if (s.decisaoManual === "aprovado" || s.decisaoManual === "recusado") {
+    return {
+      situacao: s.decisaoManual,
+      fonte: "manual",
+      decididoEm: s.decisaoManualEm ? new Date(s.decisaoManualEm) : null
+    };
+  }
   const ap = s.aprovadoEm ? new Date(s.aprovadoEm) : null;
   const pe = s.perdidoEm ? new Date(s.perdidoEm) : null;
   if (ap || pe) {

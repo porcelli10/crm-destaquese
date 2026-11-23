@@ -3,6 +3,7 @@ import { useHistory } from "react-router-dom";
 
 import Chip from "@material-ui/core/Chip";
 import Grid from "@material-ui/core/Grid";
+import IconButton from "@material-ui/core/IconButton";
 import MenuItem from "@material-ui/core/MenuItem";
 import Paper from "@material-ui/core/Paper";
 import Table from "@material-ui/core/Table";
@@ -14,6 +15,9 @@ import TextField from "@material-ui/core/TextField";
 import Tooltip from "@material-ui/core/Tooltip";
 import Typography from "@material-ui/core/Typography";
 import { makeStyles } from "@material-ui/core/styles";
+import ThumbUpAltOutlined from "@material-ui/icons/ThumbUpAltOutlined";
+import ThumbDownAltOutlined from "@material-ui/icons/ThumbDownAltOutlined";
+import UndoOutlined from "@material-ui/icons/UndoOutlined";
 
 import MainContainer from "../../components/MainContainer";
 import MainHeader from "../../components/MainHeader";
@@ -76,6 +80,7 @@ const useStyles = makeStyles((theme) => ({
     "& th, & td": { paddingLeft: 10, paddingRight: 10, whiteSpace: "nowrap" },
   },
   linhaClicavel: { cursor: "pointer" },
+  acoes: { whiteSpace: "nowrap", "& .MuiIconButton-root": { padding: 5 } },
   esperaLonga: { color: "#C53030", fontWeight: 600 },
   fraco: { color: theme.palette.text.secondary, fontSize: 12 },
   nota: {
@@ -93,7 +98,7 @@ const SITUACOES = {
   recusado: { rotulo: "Recusado", cor: "#718096" },
 };
 
-const FONTES = { coluna: "pela coluna do Kanban", motivo: "pelo motivo da finalização", conversa: "pela conversa" };
+const FONTES = { manual: "marcado à mão", coluna: "pela coluna do Kanban", motivo: "pelo motivo da finalização", conversa: "pela conversa" };
 
 const FAIXAS = [
   ["ate1d", "Até 1 dia"],
@@ -169,6 +174,24 @@ const BudgetsReport = () => {
     );
   }, [dados, filtro, faixa]);
 
+  const [salvando, setSalvando] = useState(null);
+
+  /*
+   * Marca à mão (ou limpa) e recarrega: os cartões e a lista saem do servidor,
+   * e recalcular aqui seria uma segunda régua. A marcação não move o card.
+   */
+  const marcar = async (o, decisao) => {
+    setSalvando(o.ticketId);
+    try {
+      await api.post(`/reports/budgets/${o.ticketId}/decision`, { decisao });
+      await carregar();
+    } catch (err) {
+      toastError(err);
+    } finally {
+      setSalvando(null);
+    }
+  };
+
   const escolher = (s) => {
     setFiltro(s);
     setFaixa(null);
@@ -192,7 +215,7 @@ const BudgetsReport = () => {
     </div>
   );
 
-  const colunasTabela = 7;
+  const colunasTabela = 8;
 
   return (
     <MainContainer>
@@ -325,6 +348,7 @@ const BudgetsReport = () => {
                   </Tooltip>
                 </TableCell>
                 <TableCell align="right">Valor</TableCell>
+                <TableCell align="center">Marcar</TableCell>
               </TableRow>
             </TableHead>
             <TableBody>
@@ -356,7 +380,11 @@ const BudgetsReport = () => {
                       </TableCell>
                       <TableCell>
                         <span style={{ color: sit.cor, fontWeight: 600 }}>{sit.rotulo}</span>
-                        {o.fonte && <div className={classes.fraco}>{FONTES[o.fonte]}</div>}
+                        {o.fonte && (
+                          <div className={classes.fraco}>
+                            {o.fonte === "manual" && o.marcadoPor ? `marcado por ${o.marcadoPor}` : FONTES[o.fonte]}
+                          </div>
+                        )}
                         {o.finalizado && o.situacao !== "aprovado" && o.situacao !== "recusado" && (
                           <div className={classes.fraco}>
                             atendimento finalizado{o.motivo ? ` · ${o.motivo}` : ""}
@@ -376,6 +404,52 @@ const BudgetsReport = () => {
                       <TableCell>{o.colunaAtual || "—"}</TableCell>
                       <TableCell align="right" className={classes.num}>
                         {o.value > 0 ? formatBRL(o.value) : "—"}
+                      </TableCell>
+                      <TableCell align="center" className={classes.acoes} onClick={(e) => e.stopPropagation()}>
+                        {o.situacao !== "aprovado" || o.fonte !== "manual" ? (
+                          <Tooltip title="Marcar como aprovado">
+                            <span>
+                              <IconButton
+                                size="small"
+                                aria-label="Marcar como aprovado"
+                                disabled={salvando === o.ticketId}
+                                onClick={() => marcar(o, "aprovado")}
+                                style={{ color: SITUACOES.aprovado.cor }}
+                              >
+                                <ThumbUpAltOutlined fontSize="small" />
+                              </IconButton>
+                            </span>
+                          </Tooltip>
+                        ) : null}
+                        {o.situacao !== "recusado" || o.fonte !== "manual" ? (
+                          <Tooltip title="Marcar como recusado">
+                            <span>
+                              <IconButton
+                                size="small"
+                                aria-label="Marcar como recusado"
+                                disabled={salvando === o.ticketId}
+                                onClick={() => marcar(o, "recusado")}
+                                style={{ color: SITUACOES.sem_retorno.cor }}
+                              >
+                                <ThumbDownAltOutlined fontSize="small" />
+                              </IconButton>
+                            </span>
+                          </Tooltip>
+                        ) : null}
+                        {o.fonte === "manual" && (
+                          <Tooltip title="Desfazer a marcação (volta à leitura automática)">
+                            <span>
+                              <IconButton
+                                size="small"
+                                aria-label="Desfazer a marcação"
+                                disabled={salvando === o.ticketId}
+                                onClick={() => marcar(o, null)}
+                              >
+                                <UndoOutlined fontSize="small" />
+                              </IconButton>
+                            </span>
+                          </Tooltip>
+                        )}
                       </TableCell>
                     </TableRow>
                   );
@@ -399,7 +473,9 @@ const BudgetsReport = () => {
           aprovado, o motivo de ganho ao finalizar, ou o cliente dizer na conversa que aprova
           ("pode fazer", "manda o pix"); recusado é coluna de perda, motivo de perda ou o cliente
           dizer que não quer. Para incluir uma coluna com outro nome, marque-a em Editar coluna ›
-          "Esta coluna significa: Orçamento enviado". Clique na linha para abrir a conversa.
+          "Esta coluna significa: Orçamento enviado". Clique na linha para abrir a conversa. Os
+          botões de Marcar registram a decisão no atendimento (vence a leitura automática) e não
+          movem o card nem disparam automação.
         </Typography>
       </Paper>
     </MainContainer>

@@ -123,3 +123,19 @@ describe("papel 'quote' e coluna de aprovação", () => {
     expect(ehColunaDeAprovacao("Qualquer", "closed")).toBe(true);
   });
 });
+
+describe("decisão marcada à mão", () => {
+  it("vence coluna e conversa", () => {
+    const r = classificarOrcamento({
+      enviadoEm,
+      decisaoManual: "recusado",
+      decisaoManualEm: depois(4),
+      aprovadoEm: depois(2),
+      respostas: [{ body: "pode fazer", createdAt: depois(1) }]
+    });
+    expect(r).toMatchObject({ situacao: "recusado", fonte: "manual" });
+  });
+  it("nula (limpar) devolve à dedução", () => {
+    expect(classificarOrcamento({ enviadoEm, decisaoManual: null, respostas: [] }).situacao).toBe("sem_retorno");
+  });
+});

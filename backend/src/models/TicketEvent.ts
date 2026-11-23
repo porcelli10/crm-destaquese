@@ -27,7 +27,9 @@ export type TipoDeEventoDoTicket =
   /** Ligou pelo CRM: a ligação foi aceita pelo provedor de telefonia. */
   | "call_placed"
   /** A ligação feita pelo CRM terminou — atendida ou não, com a duração. */
-  | "call_ended";
+  | "call_ended"
+  /** Alguém marcou no painel de Orçamentos se o cliente aprovou ou recusou (23/11/2026). */
+  | "quote_decision";
 
 /**
  * O que aconteceu com o atendimento, além das mensagens.

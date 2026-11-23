@@ -2779,6 +2779,13 @@ contra 104 O.S. em status orçamento).
 - Cartões clicáveis filtram a lista; sem retorno por faixa (1, 3, 7 dias);
   linha abre a conversa. Lista ordenada: sem retorno do mais antigo primeiro.
   Teto de 1.000 linhas.
+- **Botões Aprovado / Recusado / Desfazer na linha** (`POST
+  /reports/budgets/:ticketId/decision`, `MarcarDecisaoDoOrcamentoService`):
+  gravam um evento `quote_decision` na linha do tempo e mais nada — não movem
+  o card, não finalizam, não disparam automação nem conversão (a RaphaTech nem
+  tem coluna de perda). A marcação mais recente feita depois do envio vence
+  qualquer dedução (fonte "manual"); `decisao: null` volta à leitura
+  automática. Aparece na conversa como marcador.
 - Medido na produção: RC Tech 515 enviados em 30 dias (74 sem retorno, 351 ms),
   Jacell 287 (69 sem retorno), IBTECH 90 só em "ORÇAMENTO PÓS VISITA".
 
