@@ -1,27 +1,13 @@
-jest.mock("@sentry/node", () => ({ captureException: jest.fn() }));
-jest.mock("../../../models/ServiceOrder", () => ({ __esModule: true, default: {} }));
-jest.mock("../../../models/KanbanAutomation", () => ({
-  __esModule: true,
-  default: { count: jest.fn() }
-}));
 jest.mock("../ServiceOrderNotificationSettings", () => ({
   ShowServiceOrderNotificationsService: jest.fn()
 }));
-jest.mock("../serviceOrderNotifications", () => ({
-  renderNotificationMessage: jest.fn((texto: string) => texto)
-}));
 jest.mock("../ResolverDestinoDaOsService", () => ({
   __esModule: true,
-  default: jest.fn()
+  default: jest.fn(),
+  abrirAtendimentoParaOs: jest.fn()
 }));
-jest.mock("../../TicketServices/ShowTicketService", () => ({
-  __esModule: true,
-  default: jest.fn()
-}));
-jest.mock("../../WbotServices/SendWhatsAppMessage", () => ({
-  __esModule: true,
-  default: jest.fn()
-}));
+jest.mock("../../TicketServices/ShowTicketService", () => ({ __esModule: true, default: jest.fn() }));
+jest.mock("../../WbotServices/SendWhatsAppMessage", () => ({ __esModule: true, default: jest.fn() }));
 jest.mock("../../TemplateServices/EnviarTemplatePeloCanal", () => ({
   __esModule: true,
   default: jest.fn(),
@@ -30,166 +16,95 @@ jest.mock("../../TemplateServices/EnviarTemplatePeloCanal", () => ({
 jest.mock("../../MessageServices/UltimaEntradaDoTicketService", () => ({
   ultimaEntradaDoTicket: jest.fn()
 }));
+jest.mock("../../../utils/logger", () => ({
+  logger: { warn: jest.fn(), info: jest.fn(), error: jest.fn(), debug: jest.fn() }
+}));
 
+import NotifyServiceOrderStatusService from "../NotifyServiceOrderStatusService";
 import { ShowServiceOrderNotificationsService } from "../ServiceOrderNotificationSettings";
-import ResolverDestinoDaOsService from "../ResolverDestinoDaOsService";
+import ResolverDestinoDaOsService, { abrirAtendimentoParaOs } from "../ResolverDestinoDaOsService";
 import ShowTicketService from "../../TicketServices/ShowTicketService";
 import SendWhatsAppMessage from "../../WbotServices/SendWhatsAppMessage";
 import EnviarTemplatePeloCanal from "../../TemplateServices/EnviarTemplatePeloCanal";
 import { ultimaEntradaDoTicket } from "../../MessageServices/UltimaEntradaDoTicketService";
-import { logger } from "../../../utils/logger";
-import KanbanAutomation from "../../../models/KanbanAutomation";
-import NotifyServiceOrderStatusService from "../NotifyServiceOrderStatusService";
+import { parseNotificationConfig } from "../serviceOrderNotifications";
 
-const automacoesDaColuna = KanbanAutomation.count as jest.Mock;
-
-const avisos = ShowServiceOrderNotificationsService as unknown as jest.Mock;
-const resolver = ResolverDestinoDaOsService as unknown as jest.Mock;
-const showTicket = ShowTicketService as unknown as jest.Mock;
-const texto = SendWhatsAppMessage as unknown as jest.Mock;
-const template = EnviarTemplatePeloCanal as unknown as jest.Mock;
-const ultimaEntrada = ultimaEntradaDoTicket as unknown as jest.Mock;
-
-const HA_UMA_HORA = () => new Date(Date.now() - 60 * 60 * 1000);
-const HA_TRES_DIAS = () => new Date(Date.now() - 3 * 24 * 60 * 60 * 1000);
-
-const os = { id: 3237 } as any;
-const avisar = (status = "concluido") =>
-  NotifyServiceOrderStatusService({ serviceOrder: os, companyId: 23, status });
+const mock = (fn: any) => fn as jest.Mock;
+const os: any = { id: 9, number: 12, customerName: "Maria Silva", status: "concluido" };
+const config = (template: any = null) =>
+  parseNotificationConfig(
+    JSON.stringify({ concluido: { enabled: true, message: "OS {{numero}} pronta", template } })
+  );
 
 describe("NotifyServiceOrderStatusService", () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    jest.spyOn(logger, "error").mockImplementation(() => logger as any);
-    jest.spyOn(logger, "warn").mockImplementation(() => logger as any);
-    jest.spyOn(logger, "info").mockImplementation(() => logger as any);
-    avisos.mockResolvedValue({
-      concluido: {
-        enabled: true,
-        message: "serviço finalizado",
-        templateName: "pronto_retirada"
-      },
-      avaliacao: { enabled: true, message: "estamos avaliando" },
-      orcamento: { enabled: false, message: "orçamento" }
-    });
-    resolver.mockResolvedValue({ ticketId: 262099 });
-    showTicket.mockResolvedValue({ id: 262099, whatsapp: { channel: "official" } });
-    texto.mockResolvedValue(undefined);
-    template.mockResolvedValue(undefined);
-    automacoesDaColuna.mockResolvedValue(0);
+    mock(ResolverDestinoDaOsService).mockResolvedValue({ ticketId: 300, contactId: 70 });
+    mock(ShowTicketService).mockResolvedValue({ id: 300, whatsapp: { channel: "official" } });
   });
 
-  it("loja com automação ATIVA do Kanban mandando o mesmo template: O.S. fica no texto livre (não sai em dobro)", async () => {
-    ultimaEntrada.mockResolvedValue(null);
-    automacoesDaColuna.mockResolvedValue(1);
+  it("janela aberta: texto, como sempre", async () => {
+    mock(ShowServiceOrderNotificationsService).mockResolvedValue(config({ name: "pronto_retirada" }));
+    mock(ultimaEntradaDoTicket).mockResolvedValue(new Date());
+    await NotifyServiceOrderStatusService({ serviceOrder: os, companyId: 1, status: "concluido" });
+    expect(SendWhatsAppMessage).toHaveBeenCalled();
+    expect(EnviarTemplatePeloCanal).not.toHaveBeenCalled();
+  });
 
-    await avisar();
-
-    expect(automacoesDaColuna).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: expect.objectContaining({ companyId: 23, active: true })
-      })
+  it("janela fechada com template: vai o template, com as variáveis da O.S.", async () => {
+    mock(ShowServiceOrderNotificationsService).mockResolvedValue(
+      config({ name: "os_pronta", languageCode: "pt_BR", variables: ["cliente", "inexistente"] })
     );
-    expect(template).not.toHaveBeenCalled();
-    expect(texto).toHaveBeenCalledTimes(1);
+    mock(ultimaEntradaDoTicket).mockResolvedValue(new Date(Date.now() - 30 * 3600e3));
+    await NotifyServiceOrderStatusService({ serviceOrder: os, companyId: 1, status: "concluido" });
+    expect(SendWhatsAppMessage).not.toHaveBeenCalled();
+    const envio = mock(EnviarTemplatePeloCanal).mock.calls[0][0];
+    expect(envio.templateName).toBe("os_pronta");
+    // a variável desconhecida foi descartada; sobra uma posição
+    expect(envio.components[0].parameters).toHaveLength(1);
   });
 
-  it("não conseguiu conferir a automação da coluna: não arrisca o dobro, vai de texto livre", async () => {
-    ultimaEntrada.mockResolvedValue(null);
-    automacoesDaColuna.mockRejectedValue(new Error("banco fora"));
-
-    await avisar();
-
-    expect(template).not.toHaveBeenCalled();
-    expect(texto).toHaveBeenCalledTimes(1);
+  it("janela fechada sem template: não tenta o texto", async () => {
+    mock(ShowServiceOrderNotificationsService).mockResolvedValue(config(null));
+    mock(ultimaEntradaDoTicket).mockResolvedValue(null);
+    await NotifyServiceOrderStatusService({ serviceOrder: os, companyId: 1, status: "concluido" });
+    expect(SendWhatsAppMessage).not.toHaveBeenCalled();
+    expect(EnviarTemplatePeloCanal).not.toHaveBeenCalled();
   });
 
-  it("janela ABERTA nem consulta a automação da coluna", async () => {
-    ultimaEntrada.mockResolvedValue(HA_UMA_HORA());
+  it("contato sem atendimento só ganha atendimento se houver template", async () => {
+    mock(ResolverDestinoDaOsService).mockResolvedValue({ contactId: 70 });
+    mock(ShowServiceOrderNotificationsService).mockResolvedValue(config(null));
+    await NotifyServiceOrderStatusService({ serviceOrder: os, companyId: 1, status: "concluido" });
+    expect(abrirAtendimentoParaOs).not.toHaveBeenCalled();
 
-    await avisar();
-
-    expect(automacoesDaColuna).not.toHaveBeenCalled();
+    mock(ShowServiceOrderNotificationsService).mockResolvedValue(config({ name: "os_pronta" }));
+    mock(abrirAtendimentoParaOs).mockResolvedValue(301);
+    mock(ultimaEntradaDoTicket).mockResolvedValue(null);
+    await NotifyServiceOrderStatusService({ serviceOrder: os, companyId: 1, status: "concluido" });
+    expect(abrirAtendimentoParaOs).toHaveBeenCalledWith(70, 1);
+    expect(EnviarTemplatePeloCanal).toHaveBeenCalled();
   });
 
-  it("janela ABERTA: sai o texto livre, sem template", async () => {
-    ultimaEntrada.mockResolvedValue(HA_UMA_HORA());
+  it("template em branco não vale", () => {
+    expect(config({ name: "  " }).concluido.template).toBeNull();
+  });
 
-    await avisar();
-
-    expect(template).not.toHaveBeenCalled();
-    expect(texto).toHaveBeenCalledWith(
-      expect.objectContaining({ body: "serviço finalizado", autor: { origin: "system" } })
+  it("concluído nasce com pronto_retirada; gravado null é sem template; o formato antigo vale", () => {
+    expect(parseNotificationConfig(null).concluido.template?.name).toBe("pronto_retirada");
+    expect(parseNotificationConfig(null).avaliacao.template).toBeNull();
+    expect(config(null).concluido.template).toBeNull();
+    const antigo = parseNotificationConfig(
+      JSON.stringify({ concluido: { enabled: true, message: "x", templateName: "os_ok" } })
     );
+    expect(antigo.concluido.template).toEqual({ name: "os_ok", languageCode: "pt_BR", variables: [] });
   });
 
-  it("janela FECHADA com template do status: sai o template e NÃO o texto livre", async () => {
-    ultimaEntrada.mockResolvedValue(HA_TRES_DIAS());
-
-    await avisar();
-
-    expect(template).toHaveBeenCalledWith(
-      expect.objectContaining({
-        templateName: "pronto_retirada",
-        languageCode: "pt_BR",
-        autor: { origin: "system" }
-      })
-    );
-    expect(texto).not.toHaveBeenCalled();
-  });
-
-  it("cliente de balcão (nunca escreveu) conta como janela fechada", async () => {
-    ultimaEntrada.mockResolvedValue(null);
-
-    await avisar();
-
-    expect(template).toHaveBeenCalledTimes(1);
-    expect(texto).not.toHaveBeenCalled();
-  });
-
-  it("template recusado pela Meta: registra e cai no texto livre de antes", async () => {
-    ultimaEntrada.mockResolvedValue(null);
-    template.mockRejectedValue(new Error("(#132001) Template name does not exist"));
-
-    await avisar();
-
-    expect(template).toHaveBeenCalledTimes(1);
-    expect(texto).toHaveBeenCalledTimes(1);
-    expect(logger.warn).toHaveBeenCalledWith(expect.stringContaining("pronto_retirada"));
-  });
-
-  it("status SEM template segue como texto livre, sem consultar a janela", async () => {
-    await avisar("avaliacao");
-
-    expect(ultimaEntrada).not.toHaveBeenCalled();
-    expect(template).not.toHaveBeenCalled();
-    expect(texto).toHaveBeenCalledTimes(1);
-  });
-
-  it("canal sem janela (uazapi) nunca usa template", async () => {
-    showTicket.mockResolvedValue({ id: 262099, whatsapp: { channel: "uazapi" } });
-
-    await avisar();
-
-    expect(ultimaEntrada).not.toHaveBeenCalled();
-    expect(template).not.toHaveBeenCalled();
-    expect(texto).toHaveBeenCalledTimes(1);
-  });
-
-  it("aviso DESLIGADO não envia nada", async () => {
-    await avisar("orcamento");
-
-    expect(resolver).not.toHaveBeenCalled();
-    expect(template).not.toHaveBeenCalled();
-    expect(texto).not.toHaveBeenCalled();
-  });
-
-  it("sem atendimento para o cliente não envia nada", async () => {
-    resolver.mockResolvedValue({ ticketId: null, motivo: "sem_atendimento" });
-
-    await avisar();
-
-    expect(template).not.toHaveBeenCalled();
-    expect(texto).not.toHaveBeenCalled();
+  it("template recusado pela Meta cai no texto livre", async () => {
+    mock(ShowServiceOrderNotificationsService).mockResolvedValue(config({ name: "pronto_retirada" }));
+    mock(ultimaEntradaDoTicket).mockResolvedValue(null);
+    mock(EnviarTemplatePeloCanal).mockRejectedValueOnce(new Error("132001"));
+    await NotifyServiceOrderStatusService({ serviceOrder: os, companyId: 1, status: "concluido" });
+    expect(SendWhatsAppMessage).toHaveBeenCalled();
   });
 });

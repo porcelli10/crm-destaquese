@@ -1,6 +1,6 @@
 import ServiceOrder from "../../models/ServiceOrder";
 import { SERVICE_ORDER_STATUSES } from "./serviceOrderStatus";
-import { VARIAVEIS_DA_OS, valoresDaOs } from "./valoresDaOs";
+import { NOMES_DAS_VARIAVEIS, VARIAVEIS_DA_OS, valoresDaOs } from "./valoresDaOs";
 
 // Avisos automáticos ao cliente quando o status da O.S. muda.
 //
@@ -10,16 +10,48 @@ import { VARIAVEIS_DA_OS, valoresDaOs } from "./valoresDaOs";
 
 export const SERVICE_ORDER_NOTIFICATIONS_KEY = "serviceOrderNotifications";
 
+/**
+ * O template do aviso, para quando a janela de 24h está fechada (2026-11-23).
+ *
+ * O aviso era só texto livre, e texto livre não chega a cliente de balcão: em
+ * 30 dias, 52 de 127 avisos de "serviço finalizado" não foram entregues (World
+ * Tech 26 de 74, Oficial TI 20 de 35, Jacell 6 de 12).
+ *
+ * Escolhido POR STATUS em Avisos. "Concluído" nasce com o `pronto_retirada`
+ * do funil "Assistência técnica" (2026-11-21, o único com modelo aprovado nas
+ * contas); os outros, sem template. Gravado `null` = sem template. `variables` guarda o NOME da variável da O.S. para cada posição
+ * `{{1}}`, `{{2}}`… — a mesma régua do template que leva o PDF.
+ */
+export interface AvisoPorTemplate {
+  name: string;
+  languageCode: string;
+  variables: string[];
+}
+
 export interface StatusNotification {
   enabled: boolean;
   message: string;
-  /**
-   * Template APROVADO (sem variáveis) que leva o aviso quando a janela de 24h
-   * está fechada — ver `NotifyServiceOrderStatusService`. Vazio = o status não
-   * tem template e o aviso segue só como texto livre.
-   */
-  templateName?: string;
+  template: AvisoPorTemplate | null;
 }
+
+/** Template em branco ou sem nome vira `null`: nada de meio-configurado. */
+export const parseAvisoPorTemplate = (raw: any): AvisoPorTemplate | null => {
+  if (!raw || typeof raw !== "object") return null;
+  const name = typeof raw.name === "string" ? raw.name.trim() : "";
+  if (!name) return null;
+  const languageCode =
+    typeof raw.languageCode === "string" && raw.languageCode.trim()
+      ? raw.languageCode.trim()
+      : "pt_BR";
+  // Variável desconhecida sairia VAZIA, e parâmetro vazio faz a Meta recusar
+  // a mensagem inteira. Descartada aqui, a falta aparece no log com o nome.
+  const variables = Array.isArray(raw.variables)
+    ? raw.variables
+        .map((v: unknown) => String(v ?? "").trim())
+        .filter((v: string) => NOMES_DAS_VARIAVEIS.includes(v))
+    : [];
+  return { name, languageCode, variables };
+};
 
 export type ServiceOrderNotificationConfig = Record<string, StatusNotification>;
 
@@ -34,7 +66,10 @@ export type ServiceOrderNotificationConfig = Record<string, StatusNotification>;
  */
 export const NOTIFICATION_VARIABLES = VARIAVEIS_DA_OS;
 
-export const DEFAULT_NOTIFICATIONS: ServiceOrderNotificationConfig = {
+export const DEFAULT_NOTIFICATIONS: Record<
+  string,
+  { enabled: boolean; message: string; templateName?: string }
+> = {
   aberto: {
     enabled: false,
     message:
@@ -104,12 +139,22 @@ export const parseNotificationConfig = (
     const fallback = DEFAULT_NOTIFICATIONS[status];
     const entry = stored[status] || {};
 
-    // Gravado (mesmo vazio) vale o gravado; nunca gravado vale o padrão — a
-    // tela de Avisos ainda não edita este campo e salva sem ele.
-    const templateName =
-      typeof entry.templateName === "string"
-        ? entry.templateName.trim()
-        : fallback.templateName || "";
+    /*
+     * O template, em três formas, nesta ordem:
+     * - `template` gravado (a tela de Avisos, desde 23/11) vale como veio —
+     *   inclusive `null`, que é "sem template";
+     * - `templateName` (o formato de 21/11, só nome, sem variáveis);
+     * - nunca gravado: o padrão do status.
+     */
+    const template =
+      "template" in entry
+        ? parseAvisoPorTemplate(entry.template)
+        : parseAvisoPorTemplate({
+            name:
+              typeof entry.templateName === "string"
+                ? entry.templateName
+                : fallback?.templateName || ""
+          });
 
     config[status] = {
       enabled:
@@ -118,7 +163,7 @@ export const parseNotificationConfig = (
         typeof entry.message === "string" && entry.message.trim()
           ? entry.message
           : fallback.message,
-      ...(templateName ? { templateName } : {})
+      template
     };
   });
 

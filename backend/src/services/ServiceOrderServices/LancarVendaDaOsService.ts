@@ -20,12 +20,44 @@ export const STATUS_QUE_VIRA_VENDA = "concluido";
  */
 export const VENDA_DA_OS_DESDE = new Date("2026-11-03T13:30:00Z");
 
+/**
+ * O card da O.S.: o atendimento dela; sem ele, o mais recente do contato (o
+ * card é por atendimento, e o cliente que volta cai no mesmo). A MESMA busca
+ * para lançar a venda e para mover o card — com duas, o valor iria para um
+ * card e a coluna para outro.
+ */
+export const cardDaOs = async (
+  serviceOrder: Pick<ServiceOrder, "ticketId" | "contactId">,
+  companyId: number
+): Promise<Ticket | null> => {
+  let ticket: Ticket | null = null;
+  if (serviceOrder.ticketId) {
+    ticket = await Ticket.findOne({
+      where: { id: serviceOrder.ticketId, companyId }
+    });
+  }
+  if (!ticket && serviceOrder.contactId) {
+    ticket = await Ticket.findOne({
+      where: { contactId: serviceOrder.contactId, companyId, isGroup: { [Op.not]: true } },
+      order: [["updatedAt", "DESC"]]
+    });
+  }
+  return ticket;
+};
+
 interface Request {
   serviceOrder: ServiceOrder;
   companyId: number;
   status: string;
   /** quem concluiu: é o vendedor da venda */
   userId?: number | null;
+  /**
+   * Falso quando a O.S. vai levar o card para "Serviço finalizado" logo depois
+   * (`MoverCardDaOsConcluidaService`): o valor é lançado, mas quem escolhe a
+   * coluna é a O.S. — e "Serviço finalizado" já conta como venda pela régua
+   * comum, então a venda não se perde.
+   */
+  moverParaFechamento?: boolean;
 }
 
 export type ResultadoDaVendaDaOs =
@@ -62,7 +94,8 @@ const LancarVendaDaOsService = async ({
   serviceOrder,
   companyId,
   status,
-  userId = null
+  userId = null,
+  moverParaFechamento = true
 }: Request): Promise<ResultadoDaVendaDaOs> => {
   try {
     if (status !== STATUS_QUE_VIRA_VENDA) {
@@ -81,20 +114,7 @@ const LancarVendaDaOsService = async ({
       return { lancada: false, motivo: "ja_lancada" };
     }
 
-    // O atendimento da O.S.; sem ele, o mais recente do contato (o card é
-    // por atendimento, e o cliente que volta cai no mesmo).
-    let ticket: Ticket | null = null;
-    if (serviceOrder.ticketId) {
-      ticket = await Ticket.findOne({
-        where: { id: serviceOrder.ticketId, companyId }
-      });
-    }
-    if (!ticket && serviceOrder.contactId) {
-      ticket = await Ticket.findOne({
-        where: { contactId: serviceOrder.contactId, companyId, isGroup: { [Op.not]: true } },
-        order: [["updatedAt", "DESC"]]
-      });
-    }
+    const ticket = await cardDaOs(serviceOrder, companyId);
     if (!ticket) {
       logger.info(
         `[os-venda] O.S. ${serviceOrder.id} concluída sem atendimento: nenhum card para lançar o valor`
@@ -112,7 +132,7 @@ const LancarVendaDaOsService = async ({
       value: total,
       novaVenda: jaEhVenda,
       forcarFechamento: !jaEhVenda,
-      moverParaFechamento: true,
+      moverParaFechamento,
       // sempre com data: é o que garante a linha do histórico (a trava)
       valueDate: new Date().toISOString(),
       serviceOrderId: serviceOrder.id,

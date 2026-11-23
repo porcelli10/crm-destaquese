@@ -19,6 +19,8 @@ import api from "../../services/api";
 import toastError from "../../errors/toastError";
 import ServiceOrderTemplateSection from "../ServiceOrderTemplateSection";
 import FollowupPosVendaSection from "../FollowupPosVendaSection";
+import TemplatePicker from "../TemplatePicker";
+import MenuItem from "@material-ui/core/MenuItem";
 import {
   SERVICE_ORDER_STATUSES,
   statusLabel,
@@ -50,6 +52,18 @@ const useStyles = makeStyles((theme) => ({
     marginBottom: theme.spacing(1),
   },
 }));
+
+/** Quantas posições {{n}} o corpo do template aprovado tem. */
+const posicoesDoModelo = (modelo) => {
+  const corpo = (modelo?.components || []).find(
+    (c) => String(c?.type || "").toUpperCase() === "BODY"
+  );
+  const numeros = String(corpo?.text || "").match(/\{\{\s*(\d+)\s*\}\}/g) || [];
+  return numeros.reduce(
+    (max, m) => Math.max(max, Number(m.replace(/\D/g, "")) || 0),
+    0
+  );
+};
 
 const ServiceOrderNotificationsModal = ({ open, onClose }) => {
   const classes = useStyles();
@@ -108,6 +122,45 @@ const ServiceOrderNotificationsModal = ({ open, onClose }) => {
       ...prev,
       [status]: { ...prev[status], message: value },
     }));
+  };
+
+  /*
+   * O template do aviso, por status. Escolher um modelo ajusta o número de
+   * variáveis ao que ele tem; limpar o nome tira o template (o servidor grava
+   * `null`).
+   */
+  const handleTemplate = (status) => ({ name, language, template: modelo }) => {
+    setNotifications((prev) => {
+      const atual = prev[status]?.template || {};
+      if (!name) return { ...prev, [status]: { ...prev[status], template: null } };
+      const posicoes = modelo ? posicoesDoModelo(modelo) : (atual.variables || []).length;
+      const variables = Array.from(
+        { length: posicoes },
+        (_, i) => (atual.variables || [])[i] || ""
+      );
+      return {
+        ...prev,
+        [status]: {
+          ...prev[status],
+          template: {
+            name,
+            languageCode: language || atual.languageCode || "pt_BR",
+            variables,
+          },
+        },
+      };
+    });
+  };
+
+  const handleVariavel = (status, indice) => (event) => {
+    const { value } = event.target;
+    setNotifications((prev) => {
+      const tpl = prev[status]?.template;
+      if (!tpl) return prev;
+      const variables = [...(tpl.variables || [])];
+      variables[indice] = value;
+      return { ...prev, [status]: { ...prev[status], template: { ...tpl, variables } } };
+    });
   };
 
   const handleSave = async () => {
@@ -195,7 +248,9 @@ const ServiceOrderNotificationsModal = ({ open, onClose }) => {
             <DialogContentText variant="body2">
               Quando a O.S. muda para um status ligado abaixo, o cliente recebe
               a mensagem no WhatsApp pelo mesmo atendimento que originou a
-              ordem. Use as variáveis:
+              ordem. Fora da janela de 24h a Meta só entrega template: escolha
+              um em cada status para alcançar o cliente de balcão. Use as
+              variáveis:
             </DialogContentText>
 
             <div className={classes.variables}>
@@ -241,6 +296,38 @@ const ServiceOrderNotificationsModal = ({ open, onClose }) => {
                         : undefined
                     }
                   />
+                  <TemplatePicker
+                    value={entry.template?.name || ""}
+                    language={entry.template?.languageCode}
+                    onChange={handleTemplate(status)}
+                    label="Template fora da janela de 24h (opcional)"
+                    helperText={
+                      entry.template?.name
+                        ? "Se o cliente não escreveu nas últimas 24h, o aviso sai por este template."
+                        : "Sem template, o aviso só chega a quem escreveu nas últimas 24h."
+                    }
+                  />
+                  {(entry.template?.variables || []).map((valor, indice) => (
+                    <TextField
+                      key={indice}
+                      select
+                      label={`{{${indice + 1}}}`}
+                      value={valor || ""}
+                      onChange={handleVariavel(status, indice)}
+                      variant="outlined"
+                      margin="dense"
+                      size="small"
+                      fullWidth
+                      error={!valor}
+                      helperText={!valor ? "Escolha o dado da O.S. para esta posição." : undefined}
+                    >
+                      {variables.map((v) => (
+                        <MenuItem key={v.key} value={String(v.key).replace(/[{}]/g, "")}>
+                          {v.label || v.key}
+                        </MenuItem>
+                      ))}
+                    </TextField>
+                  ))}
                 </div>
               );
             })}

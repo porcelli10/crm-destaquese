@@ -8,7 +8,13 @@ import { aplicarTomador, comoObjeto, guardarTomadorNoContato } from "./tomadorDa
 import ContatoDaOsPeloTelefoneService from "./ContatoDaOsPeloTelefoneService";
 import ConsumeServiceOrderStockService from "../StockServices/ConsumeServiceOrderStockService";
 import CreateReceivableFromServiceOrderService from "../FinancialServices/CreateReceivableFromServiceOrderService";
-import LancarVendaDaOsService, { AjustarVendaDaOsService } from "./LancarVendaDaOsService";
+import LancarVendaDaOsService, {
+  AjustarVendaDaOsService,
+  STATUS_QUE_VIRA_VENDA
+} from "./LancarVendaDaOsService";
+import MoverCardDaOsConcluidaService, {
+  planejarCardDaOsConcluida
+} from "./MoverCardDaOsConcluidaService";
 import {
   ServiceOrderItemData,
   WRITABLE_FIELDS,
@@ -193,14 +199,44 @@ const UpdateServiceOrderService = async ({
       userId
     });
 
-    // O.S. concluída vira venda no card do lead (valor + coluna de
-    // fechamento). Idem: nunca lança.
+    /*
+     * O.S. concluída leva o card para "Serviço finalizado" (2026-11-23) e vira
+     * venda nele.
+     *
+     * O plano é calculado ANTES de lançar a venda, e a ordem é o ponto: a
+     * venda decide entre SOMAR e SUBSTITUIR o valor olhando se o card já está
+     * numa coluna de fechamento — e "Serviço finalizado" é uma. Movido antes,
+     * o orçamento lançado no card seria somado ao total da O.S.
+     *
+     * Com plano, a venda NÃO move para "Fechado": o card fica em "Serviço
+     * finalizado", que já conta como venda pela régua comum. Sem plano (funil
+     * sem a coluna, card já em "Fechado"), tudo segue como antes.
+     */
+    const plano =
+      payload.status === STATUS_QUE_VIRA_VENDA
+        ? await planejarCardDaOsConcluida(updated, companyId).catch(() => null)
+        : null;
+
+    // Valor no card. Idem: nunca lança.
     await LancarVendaDaOsService({
       serviceOrder: updated,
       companyId,
       status: payload.status,
-      userId
+      userId,
+      moverParaFechamento: !plano
     });
+
+    // A coluna, sem disparar a automação "ao entrar" dela: quem avisa o
+    // cliente é o aviso de status da própria O.S. (acima).
+    if (plano) {
+      await MoverCardDaOsConcluidaService({
+        serviceOrder: updated,
+        companyId,
+        status: payload.status,
+        userId,
+        plano
+      });
+    }
   }
 
   // O.S. já concluída teve o total mudado: o card do lead acompanha. (Quem

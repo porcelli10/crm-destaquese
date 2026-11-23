@@ -13996,25 +13996,15 @@ Doc completa: `docs/CHANGELOG-2026-07-27.md`.
     `/service-orders/:id`, senão "notifications" vira um id.
   - Envio best-effort: falha (sem ticket, conexão fora, janela de 24h fechada
     no canal oficial) não derruba a atualização do status, só loga.
-  - **Janela fechada → template do status (2026-11-21).** O aviso é texto
-    livre, que a Meta recusa fora das 24h; cliente de balcão nunca escreveu,
-    então a mensagem ficava no histórico e não chegava (30 dias: 52 de 127
-    avisos "concluído" não entregues — World Tech 26/74, Oficial TI 20/35,
-    Jacell 6/12). Agora cada status aceita `templateName` no mesmo JSON
-    (template aprovado e SEM variáveis); o padrão de `concluido` é
-    **`pronto_retirada`** (o do funil "Assistência técnica"). Canal oficial +
-    janela fechada + template → `EnviarTemplatePeloCanal`; se a Meta recusar
-    (não existe, não aprovado, pede variável), loga WARN e cai no texto livre
-    de antes. A tela de Avisos ainda não edita o campo: gravado vale o
-    gravado (`""` desliga), nunca gravado vale o padrão.
-  - **Um caminho só por loja (`colunaJaMandaOTemplate`).** Empresa com
-    automação ATIVA do Kanban mandando o MESMO template (a `pronto_retirada`
-    da coluna "Serviço finalizado") fica de fora: o aviso da O.S. continua
-    texto livre. Sem isso sairia em dobro — na Oficial TI, 11 de 53 O.S. em
-    30 dias tiveram o card arrastado de 0 a 4 min depois de concluir a O.S.
-    Quem quer o template pela O.S. desliga a automação da coluna (World Tech,
-    21/11). Falha na consulta conta como "já manda" (não arrisca o dobro).
-    11 testes em `NotifyServiceOrderStatusService.spec.ts`.
+  - **Janela fechada → template do status (2026-11-21, refeito 23/11).** O
+    aviso é texto livre, que a Meta recusa fora das 24h. Cada status tem um
+    template opcional em Avisos (`template: {name, languageCode, variables}`
+    no mesmo JSON; o formato antigo `templateName` ainda é lido). O padrão de
+    `concluido` é **`pronto_retirada`**; gravado `null` = sem template. Ver a
+    seção "O.S. concluída leva o card para Serviço finalizado".
+  - A trava `colunaJaMandaOTemplate` (21/11) **saiu em 23/11**: a O.S. passou a
+    mover o card sem disparar a automação da coluna, então com a trava a loja
+    com automação ficaria sem aviso nenhum.
   - Só a **alteração** avisa. Criar uma O.S. já num status ligado não dispara
     nada.
 - Frontend: página `/service-orders`, item na sidebar, "Gerar ordem de serviço"
@@ -14399,6 +14389,49 @@ o faturamento. Responder dentro das 24h continua funcionando sem isso. Ver a
 memória `template-131042-sem-pagamento`.
 
 3 testes a mais em `SendServiceOrderPdfService.spec.ts`.
+
+### O.S. concluída leva o card para "Serviço finalizado" (2026-11-23)
+
+Pedido do Fabio. Concluir a O.S. leva o card do cliente para a coluna "Serviço
+finalizado" do funil DELE (`MoverCardDaOsConcluidaService`, régua do nome em
+`helpers/colunaDeServicoFinalizado`: nome exato sem acento; senão UMA coluna
+com "finalizad", fora "compra" e papel lost; duas = ambíguo, não move).
+**A automação "ao entrar" da coluna NÃO dispara** nesse movimento: quem avisa
+o cliente é o aviso de status da O.S. Card arrastado à mão continua disparando.
+
+- Medido antes: World Tech 73 O.S. concluídas em 30 dias e 0 cards na coluna;
+  Oficial TI concluía e arrastava 0–4 min depois (o cliente receberia o
+  `pronto_retirada` duas vezes).
+- **Ordem no `UpdateServiceOrderService`**: planeja a coluna → lança a venda
+  com `moverParaFechamento: !plano` → move. Planejar antes importa: a venda
+  decide somar × substituir olhando se o card já está em coluna de
+  fechamento, e "Serviço finalizado" É uma (régua `NOME_DE_FECHAMENTO_RE`).
+  Por isso a venda continua contando nas empresas com `closedTagId` em
+  "Fechado" (25, 79, 85): o card fica em "Serviço finalizado" e já é venda.
+- **Vai SEMPRE, menos de "Fechado"** (decisão do Fabio): card em "Fechado"
+  (a coluna marcada no funil, ou nome com "fechad" sem negação) permanece lá
+  — `cardFicaEmFechado`. Outras colunas de venda (papel 'closed' com outro
+  nome) não seguram. Também não move sem atendimento ou com o funil sem a
+  coluna (ou com duas candidatas); nesses casos vale o antigo (venda move
+  para Fechado).
+- `cardDaOs` (em `LancarVendaDaOsService`) é a busca única do card.
+
+**Aviso de status por template fora da janela.** Era só texto livre: 52 de
+127 avisos "serviço finalizado" não entregues em 30 dias (World Tech 26/74,
+Oficial TI 20/35, Jacell 6/12). Agora cada status em Avisos tem um template
+opcional (`template: {name, languageCode, variables}` dentro de
+`Settings.serviceOrderNotifications`; variáveis = nomes de `valoresDaOs`, por
+posição). Janela aberta → texto, como antes. Fechada → o template; sem
+template para o status, não tenta (só log); template recusado pela Meta → cai
+no texto livre. Contato sem atendimento só ganha atendimento se houver
+template. Variável vazia → não envia, WARN. "Concluído" nasce com
+`pronto_retirada` (o de 21/11, decisão do Fabio em 23/11 manter); os outros
+status só com o que for escolhido em Avisos. Não cai no template da automação
+da coluna.
+
+Testes: `helpers/__tests__/colunaDeServicoFinalizado.spec.ts`,
+`ServiceOrderServices/__tests__/MoverCardDaOsConcluidaService.spec.ts` e
+`NotifyServiceOrderStatusService.spec.ts`.
 
 ### A O.S. do cliente à vista no atendimento (2026-09-18)
 

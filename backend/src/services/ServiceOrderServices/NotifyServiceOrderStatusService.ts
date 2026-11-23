@@ -1,9 +1,7 @@
 import { AUTOR_SISTEMA } from "../../helpers/autorDaMensagem";
 import { canalTemJanela, janelaAberta } from "../../helpers/janelaDeConversa";
 import * as Sentry from "@sentry/node";
-import { Op } from "sequelize";
 import { logger } from "../../utils/logger";
-import KanbanAutomation from "../../models/KanbanAutomation";
 import ServiceOrder from "../../models/ServiceOrder";
 import { ultimaEntradaDoTicket } from "../MessageServices/UltimaEntradaDoTicketService";
 import EnviarTemplatePeloCanal, {
@@ -11,8 +9,10 @@ import EnviarTemplatePeloCanal, {
 } from "../TemplateServices/EnviarTemplatePeloCanal";
 import ShowTicketService from "../TicketServices/ShowTicketService";
 import SendWhatsAppMessage from "../WbotServices/SendWhatsAppMessage";
-import ResolverDestinoDaOsService from "./ResolverDestinoDaOsService";
+import ResolverDestinoDaOsService, { abrirAtendimentoParaOs } from "./ResolverDestinoDaOsService";
 import { renderNotificationMessage } from "./serviceOrderNotifications";
+import { variaveisDoTemplate } from "./serviceOrderTemplate";
+import { montarComponentes } from "../../helpers/variaveisDeTemplate";
 import { ShowServiceOrderNotificationsService } from "./ServiceOrderNotificationSettings";
 
 interface Request {
@@ -20,43 +20,6 @@ interface Request {
   companyId: number;
   status: string;
 }
-
-/**
- * A loja já manda ESTE template por uma automação do Kanban?
- *
- * O funil "Assistência técnica" traz a automação `pronto_retirada` na coluna
- * "Serviço finalizado". Loja que usa os dois caminhos conclui a O.S. e arrasta
- * o card em seguida — medido na Oficial TI em 30 dias: 11 de 53 O.S., com a
- * coluna disparando de 0 a 4 min depois. Se o aviso da O.S. também saísse pelo
- * template, o cliente receberia a mesma mensagem duas vezes.
- *
- * Por isso a automação ATIVA com o mesmo template vence: nessa loja o aviso da
- * O.S. continua texto livre, e quem quiser o template pela O.S. desliga a
- * automação da coluna. Um caminho só por loja, nunca os dois.
- *
- * Na dúvida (falha de banco) responde que SIM: mandar em dobro é pior do que
- * cair no texto livre de sempre.
- */
-export const colunaJaMandaOTemplate = async (
-  companyId: number,
-  templateName: string
-): Promise<boolean> => {
-  try {
-    const total = await KanbanAutomation.count({
-      where: {
-        companyId,
-        active: true,
-        actions: { [Op.like]: `%"templateName":"${templateName}"%` }
-      }
-    });
-    return total > 0;
-  } catch (err) {
-    logger.warn(
-      `[O.S.] não consegui conferir se a coluna já manda o template "${templateName}" (empresa ${companyId}): ${err}`
-    );
-    return true;
-  }
-};
 
 /**
  * Avisa o cliente por WhatsApp quando a O.S. muda de status, se a empresa tiver
@@ -74,15 +37,15 @@ export const colunaJaMandaOTemplate = async (
  * não chegava. Medido em 30 dias: 52 de 127 avisos "serviço finalizado" não
  * entregues (World Tech 26 de 74, Oficial TI 20 de 35, Jacell 6 de 12).
  *
- * Com a janela fechada e um template configurado para o status
- * (`templateName`; o padrão de "concluído" é o `pronto_retirada` do funil
- * "Assistência técnica"), o aviso sai por ele. Template que não existe, não
- * está aprovado ou pede variável é recusado pela Meta na hora: o serviço
- * registra e cai no texto livre de antes, que é o comportamento de quem não
- * tem template nenhum.
+ * Com a janela fechada e um template para o status (Avisos; o padrão de
+ * "concluído" é o `pronto_retirada` do funil "Assistência técnica"), o aviso
+ * sai por ele, com as variáveis da O.S. por posição. Recusado pela Meta, cai
+ * no texto livre de antes.
  *
- * Loja com automação ATIVA do Kanban mandando o mesmo template fica de fora
- * (`colunaJaMandaOTemplate`): um caminho só por loja, para não sair em dobro.
+ * Não há mais trava para "a automação da coluna já manda o mesmo template"
+ * (21/11): desde 23/11 a O.S. concluída leva o card para "Serviço finalizado"
+ * SEM disparar a automação da coluna — então quem avisa é só a O.S. Com a
+ * trava, a loja com a automação ficaria sem aviso nenhum.
  */
 const NotifyServiceOrderStatusService = async ({
   serviceOrder,
@@ -117,6 +80,18 @@ const NotifyServiceOrderStatusService = async ({
       criarContato: false
     });
 
+    const template = notification.template;
+
+    /*
+     * Contato que já existe mas nunca teve atendimento: a janela está fechada
+     * por construção. Só com template vale abrir o atendimento — sem ele o
+     * texto não sairia, e o card nasceria na fila FixIA para nada. Mesma
+     * régua do envio do PDF.
+     */
+    if (!destino.ticketId && destino.contactId && template) {
+      destino.ticketId = await abrirAtendimentoParaOs(destino.contactId, companyId);
+    }
+
     if (!destino.ticketId) {
       logger.info(
         `[O.S. ${serviceOrder.id}] status "${status}" sem atendimento para avisar o cliente (${destino.motivo})`
@@ -125,46 +100,68 @@ const NotifyServiceOrderStatusService = async ({
     }
 
     const ticket = await ShowTicketService(destino.ticketId, companyId);
-
     const canal = ticket.whatsapp?.channel;
-    const templateName = (notification.templateName || "").trim();
 
-    // Mesma régua do envio do PDF: só o canal com janela pergunta por ela.
-    if (
-      templateName &&
-      canalTemJanela(canal) &&
-      CANAIS_COM_TEMPLATE.includes(canal)
-    ) {
-      const ultimaEntrada = await ultimaEntradaDoTicket(ticket.id, companyId);
+    const dentroDaJanela =
+      !canalTemJanela(canal) ||
+      janelaAberta(await ultimaEntradaDoTicket(ticket.id, companyId));
 
-      if (
-        !janelaAberta(ultimaEntrada) &&
-        !(await colunaJaMandaOTemplate(companyId, templateName))
-      ) {
-        try {
-          await EnviarTemplatePeloCanal({
-            ticket,
-            templateName,
-            languageCode: "pt_BR",
-            autor: AUTOR_SISTEMA
-          });
+    if (dentroDaJanela) {
+      await SendWhatsAppMessage({ body, ticket, autor: AUTOR_SISTEMA });
 
-          logger.info(
-            `[O.S. ${serviceOrder.id}] aviso de status "${status}": janela fechada, enviado pelo template "${templateName}" no ticket ${destino.ticketId}`
-          );
-          return;
-        } catch (err) {
-          logger.warn(
-            `[O.S. ${serviceOrder.id}] aviso de status "${status}": janela fechada e o template "${templateName}" não saiu (${err}); tentando o texto livre`
-          );
-        }
-      }
+      logger.info(
+        `[O.S. ${serviceOrder.id}] aviso de status "${status}" enviado no ticket ${destino.ticketId}`
+      );
+      return;
     }
 
-    await SendWhatsAppMessage({ body, ticket, autor: AUTOR_SISTEMA });
+    /*
+     * Janela fechada: texto livre a Meta recusa. Sem template escolhido para
+     * este status, nem tenta — a recusa só encheria o log e a conversa de um
+     * balão vermelho que ninguém pediu.
+     */
+    if (!template || !CANAIS_COM_TEMPLATE.includes(canal)) {
+      logger.info(
+        `[O.S. ${serviceOrder.id}] status "${status}": janela de 24h fechada no ticket ${destino.ticketId} e sem template para o status em Avisos — cliente não avisado`
+      );
+      return;
+    }
+
+    const { variaveis, vazias } = variaveisDoTemplate(
+      { enabled: true, ...template },
+      serviceOrder
+    );
+    if (vazias.length) {
+      logger.warn(
+        `[O.S. ${serviceOrder.id}] status "${status}": template "${template.name}" usa ${vazias
+          .map(v => `{{${v}}}`)
+          .join(", ")}, e a O.S. está sem esse dado — cliente não avisado`
+      );
+      return;
+    }
+
+    // O cabeçalho de mídia, se o template tiver, vem do TemplateMedia gravado
+    // na criação — o sender o preenche sozinho.
+    try {
+      await EnviarTemplatePeloCanal({
+        ticket,
+        templateName: template.name,
+        languageCode: template.languageCode,
+        components: montarComponentes({ manualVariables: variaveis }),
+        autor: AUTOR_SISTEMA
+      });
+    } catch (err) {
+      // Template inexistente na conta, não aprovado ou com variável a mais:
+      // cai no texto livre, o comportamento de quem não tem template.
+      logger.warn(
+        `[O.S. ${serviceOrder.id}] aviso de status "${status}": template "${template.name}" não saiu (${err}); tentando o texto livre`
+      );
+      await SendWhatsAppMessage({ body, ticket, autor: AUTOR_SISTEMA });
+      return;
+    }
 
     logger.info(
-      `[O.S. ${serviceOrder.id}] aviso de status "${status}" enviado no ticket ${destino.ticketId}`
+      `[O.S. ${serviceOrder.id}] aviso de status "${status}" enviado pelo template "${template.name}" no ticket ${destino.ticketId}`
     );
   } catch (err) {
     Sentry.captureException(err);
