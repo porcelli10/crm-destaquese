@@ -24,8 +24,15 @@ jest.mock("../AgenteTravadoPelaColunaService", () => ({
 jest.mock("../../../utils/logger", () => ({
   logger: { info: jest.fn(), warn: jest.fn(), error: jest.fn() }
 }));
+jest.mock("../CardEmColunaDeFechamentoService", () => ({
+  __esModule: true,
+  casoFechadoDoTicket: jest.fn(async () => null)
+}));
+// eslint-disable-next-line import/first
+import { casoFechadoDoTicket } from "../CardEmColunaDeFechamentoService";
 
 const post = axios.post as jest.Mock;
+const casoFechado = casoFechadoDoTicket as jest.Mock;
 const destinos = webhooksParaAConexao as jest.Mock;
 const travado = agenteTravadoPelaColuna as jest.Mock;
 
@@ -40,6 +47,63 @@ beforeEach(() => {
   travado.mockReset();
   post.mockResolvedValue({ status: 200 });
   travado.mockResolvedValue(false);
+  casoFechado.mockReset();
+  casoFechado.mockResolvedValue(null);
+});
+
+/*
+ * Card em coluna de fechamento quando o agente é solto (Fábio, 2026-11-23):
+ * o caso pode ter sido resolvido na bancada, sem conversa no WhatsApp. O agente
+ * volta, mas não fala sozinho e trata a próxima mensagem como assunto novo.
+ */
+describe("DispatchAutomationWebhook — caso fechado", () => {
+  beforeEach(() => destinos.mockResolvedValue([{ url: AGENTE_VAREJO, whatsappId: 33 }]));
+
+  it("devolução com o card em Fechado leva casoFechado, a coluna e se o cliente voltou", async () => {
+    casoFechado.mockResolvedValue({ coluna: "Fechado", clienteVoltou: false });
+
+    await DispatchAutomationWebhook(85, { event: "ticket.returned", ticketId: 263913 }, 33);
+
+    expect(casoFechado).toHaveBeenCalledWith(85, 263913);
+    expect(post.mock.calls[0][1]).toEqual({
+      event: "ticket.returned",
+      ticketId: 263913,
+      casoFechado: true,
+      colunaDeFechamento: "Fechado",
+      clienteVoltouAposFechar: false
+    });
+  });
+
+  it("vale também para finalizar e reabrir", async () => {
+    casoFechado.mockResolvedValue({ coluna: "Serviço finalizado", clienteVoltou: true });
+
+    await DispatchAutomationWebhook(85, { event: "ticket.closed", ticketId: 1 }, 33);
+    await DispatchAutomationWebhook(85, { event: "ticket.reopened", ticketId: 1 }, 33);
+
+    expect(post.mock.calls.map(c => c[1].casoFechado)).toEqual([true, true]);
+  });
+
+  it("card fora do fechamento: o evento segue igual", async () => {
+    await DispatchAutomationWebhook(85, { event: "ticket.returned", ticketId: 7 }, 33);
+
+    expect(post.mock.calls[0][1]).toEqual({ event: "ticket.returned", ticketId: 7 });
+  });
+
+  it("pausar e mensagem não pagam a consulta", async () => {
+    await DispatchAutomationWebhook(85, { event: "ticket.accepted", ticketId: 7 }, 33);
+    await DispatchAutomationWebhook(85, { event: "message.received", ticketId: 7 }, 33);
+
+    expect(casoFechado).not.toHaveBeenCalled();
+  });
+
+  it("erro ao conferir não segura o evento", async () => {
+    casoFechado.mockRejectedValue(new Error("banco fora"));
+
+    await DispatchAutomationWebhook(85, { event: "ticket.closed", ticketId: 7 }, 33);
+
+    expect(post).toHaveBeenCalledTimes(1);
+    expect(post.mock.calls[0][1]).toEqual({ event: "ticket.closed", ticketId: 7 });
+  });
 });
 
 describe("DispatchAutomationWebhook", () => {

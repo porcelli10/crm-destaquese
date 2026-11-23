@@ -9,6 +9,14 @@ import {
   EVENTOS_QUE_RETOMAM_O_AGENTE,
   agenteTravadoPelaColuna
 } from "./AgenteTravadoPelaColunaService";
+import { casoFechadoDoTicket } from "./CardEmColunaDeFechamentoService";
+
+/** Eventos que soltam o agente e por isso levam a marca de caso fechado. */
+export const EVENTOS_DE_CASO_FECHADO = new Set([
+  "ticket.returned",
+  "ticket.closed",
+  "ticket.reopened"
+]);
 
 /**
  * Envia (best-effort) um evento para os "Webhooks de automação (IA)" da
@@ -102,6 +110,33 @@ const DispatchAutomationWebhook = async (
             `ticket ${ticketId}): o card está numa coluna que mantém o agente pausado`
         );
         return { despachado: false, bloqueadoPelaColuna: true };
+      }
+    }
+
+    /*
+     * CASO FECHADO (2026-11-23): o card está em "Fechado"/"Serviço finalizado"
+     * quando o atendimento é devolvido, finalizado ou reaberto. O caso pode ter
+     * sido resolvido na bancada, sem conversa no WhatsApp. O agente volta, mas
+     * com `casoFechado` ele não fala sozinho (pergunta antiga, follow-up) e
+     * trata a próxima mensagem do cliente como assunto novo. Best-effort: sem
+     * a marca o evento segue como antes.
+     */
+    if (EVENTOS_DE_CASO_FECHADO.has(payload?.event) && ticketId) {
+      try {
+        const caso = await casoFechadoDoTicket(companyId, ticketId);
+        if (caso) {
+          payload = {
+            ...payload,
+            casoFechado: true,
+            colunaDeFechamento: caso.coluna,
+            clienteVoltouAposFechar: caso.clienteVoltou
+          };
+        }
+      } catch (erro: any) {
+        logger.warn(
+          `Automation webhook (${payload?.event}, company ${companyId}, ticket ${ticketId}): ` +
+            `não conferi o caso fechado: ${erro?.message || erro}`
+        );
       }
     }
 
