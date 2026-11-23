@@ -1,4 +1,5 @@
 import { instalarReagendamentoSemEsperar } from "../MessageFunnelServices/InstalarFunilDeReagendamentoService";
+import { papelPadraoPeloNome } from "../../helpers/papelDaColuna";
 import AppError from "../../errors/AppError";
 import Tag from "../../models/Tag";
 import Pipeline from "../../models/Pipeline";
@@ -352,7 +353,9 @@ const ApplyKanbanTemplateService = async ({
       companyId,
       pipelineId: funil,
       position: maiorPosicao + criadas.length + 1,
-      ...(coluna.papel ? { papel: coluna.papel } : {}),
+      ...((coluna.papel || papelPadraoPeloNome(coluna.name))
+        ? { papel: coluna.papel || papelPadraoPeloNome(coluna.name) }
+        : {}),
       ...(coluna.holdsAgent ? { manterAgentePausado: true } : {})
     } as any);
 

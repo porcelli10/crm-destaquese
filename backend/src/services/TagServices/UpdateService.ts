@@ -2,7 +2,7 @@ import * as Yup from "yup";
 
 import AppError from "../../errors/AppError";
 import { ehEtiquetaDeSuporte } from "../../helpers/etiquetaDeSuporte";
-import { toPapelDeColuna } from "../../helpers/papelDaColuna";
+import { toPapelDeColuna, papelPadraoPeloNome } from "../../helpers/papelDaColuna";
 import Tag from "../../models/Tag";
 import ShowService from "./ShowService";
 
@@ -87,7 +87,16 @@ const UpdateUserService = async ({
       ? {}
       : { manterAgentePausado: ehVerdadeiro(manterAgentePausado) }),
     // `undefined` não mexe (telas antigas); "" ou null limpa.
-    ...(papel === undefined ? {} : { papel: toPapelDeColuna(papel) })
+    ...(papel === undefined ? {} : { papel: toPapelDeColuna(papel) }),
+    // Renomear para "Fechado"/"Serviço finalizado" uma coluna SEM papel dá a
+    // ela o papel de fechamento (23/11/2026). Papel já escolhido não é tocado,
+    // e quem mandou `papel` explicitamente decide sozinho.
+    ...(papel === undefined &&
+    !(tag as any).papel &&
+    Number(kanban ?? tag.kanban) === 1 &&
+    papelPadraoPeloNome(name ?? tag.name)
+      ? { papel: papelPadraoPeloNome(name ?? tag.name) }
+      : {})
   } as any);
 
   await tag.reload();

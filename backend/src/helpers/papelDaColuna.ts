@@ -30,3 +30,29 @@ export const TEM_PAPEL_SQL = (tagAlias: string, papel: PapelDeColuna): string =>
  */
 export const TO_TAG_ID_SQL = (eventAlias: string): string =>
   `NULLIF(${eventAlias}."payload"->>'toTagId', '')::int`;
+
+/**
+ * Colunas que NASCEM com o papel 'closed' (23/11/2026, decisão do Fabio).
+ *
+ * "Fechado" e "Serviço finalizado" são coluna de fechamento na base inteira.
+ * A régua do relatório já as reconhecia pelo nome, mas só enquanto o papel
+ * estava vazio, e a tela do Kanban as mostrava como "não definido". Gravando o
+ * papel, a escolha fica à vista em "Esta coluna significa" e não depende mais
+ * do regex.
+ *
+ * Nome EXATO (sem maiúscula, acento nem espaço sobrando): "Fechado sem
+ * sucesso" e "Serviço finalizado - Jupi" não entram aqui, e o regex continua
+ * cuidando delas.
+ */
+const NOMES_QUE_NASCEM_FECHAMENTO = new Set(["fechado", "servico finalizado"]);
+
+const nomeNormalizado = (nome: unknown): string =>
+  String(nome ?? "")
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim();
+
+export const papelPadraoPeloNome = (nome: unknown): PapelDeColuna | null =>
+  NOMES_QUE_NASCEM_FECHAMENTO.has(nomeNormalizado(nome)) ? "closed" : null;

@@ -4,6 +4,7 @@ import AppError from "../../errors/AppError";
 import Tag from "../../models/Tag";
 import { garantirPipelinePadrao } from "../PipelineServices/ResolverPipelineService";
 import { ehEtiquetaDeSuporte } from "../../helpers/etiquetaDeSuporte";
+import { papelPadraoPeloNome } from "../../helpers/papelDaColuna";
 
 interface Request {
   name: string;
@@ -71,7 +72,15 @@ const CreateService = async ({
    */
   const [tag] = await Tag.findOrCreate({
     where: { name, color, companyId, kanban, pipelineId: funil },
-    defaults: { name, color, companyId, kanban, pipelineId: funil } as any
+    defaults: {
+      name,
+      color,
+      companyId,
+      kanban,
+      pipelineId: funil,
+      // "Fechado" e "Serviço finalizado" nascem como coluna de fechamento.
+      ...(Number(kanban) === 1 && papelPadraoPeloNome(name) ? { papel: papelPadraoPeloNome(name) } : {})
+    } as any
   });
 
   const pausa =
