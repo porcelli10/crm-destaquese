@@ -21,6 +21,10 @@ import CampaignChannel from "./models/CampaignChannel";
 import funilQueue from "./libs/funilQueue";
 import DispararPassoDoFunilService from "./services/MessageFunnelServices/DispararPassoDoFunilService";
 import automacaoAdiadaQueue from "./libs/automacaoAdiadaQueue";
+import {
+  conferirFunilConcluido,
+  JOB_FUNIL_CONCLUIDO
+} from "./services/MessageFunnelServices/DispararAutomacaoDeFunilConcluidoService";
 import RunRecurringAutomationsService from "./services/KanbanAutomationServices/RunRecurringAutomationsService";
 import RunClientWaitingAutomationsService from "./services/KanbanAutomationServices/RunClientWaitingAutomationsService";
 import AvisarLembreteKanbanService from "./services/CompanyServices/AvisarLembreteKanbanService";
@@ -2145,6 +2149,8 @@ export async function startQueueProcess() {
   funilQueue.process("PassoDoFunil", handlePassoDoFunil);
 
   automacaoAdiadaQueue.process(JOB_ADIADO, handleAutomacaoAdiada);
+  // "Funil concluído sem resposta": a conferência roda 4h depois do último passo.
+  automacaoAdiadaQueue.process(JOB_FUNIL_CONCLUIDO, (job) => conferirFunilConcluido(job.data));
 
   cobrancaMonitor.process("ReguaDeCobranca", handleReguaDeCobranca);
 

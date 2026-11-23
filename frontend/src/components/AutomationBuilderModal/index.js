@@ -1312,8 +1312,10 @@ const AutomationBuilderModal = ({
             )}
             {t.type === "funnel_completed_no_reply" && (
               <Typography variant="caption" color="textSecondary" component="div" style={{ marginTop: 6 }}>
-                Roda quando o funil de mensagem enviado por esta coluna termina
-                todos os passos e o cliente NUNCA respondeu. Se ele respondeu
+                Roda 4 horas depois que o funil de mensagem enviado por esta coluna
+                termina o último passo, se o cliente NUNCA respondeu e o card ainda
+                está nesta coluna. A espera dá tempo de o cliente responder à
+                última mensagem. Se ele respondeu
                 qualquer coisa durante o funil, não dispara. Use com a ação
                 &quot;Mudar de Coluna&quot; para mandar o card para algo como
                 &quot;Sem retorno&quot;. Precisa de uma automação de funil nesta
