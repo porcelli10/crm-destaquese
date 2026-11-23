@@ -106,7 +106,10 @@ const MODELOS: ModeloDeKanban[] = [
       // de ligado lá (interruptor na aba CRM + scripts/kanban-orcamento.mjs, que
       // cria templates, funil e automações). Os nomes são os que o script procura.
       { name: "Orçamento enviado", color: "#F59E0B" },
-      { name: "Recuperar orçamento", color: "#EF4444", holdsAgent: true },
+      // 23/11/2026: deixou de segurar o agente. O card entra, a IA volta a responder e o funil "Recuperação de
+      // orçamento" (rollout de orçamento do agente) manda os templates de recuperação. Pausada, a coluna virava
+      // depósito: 2.597 cards em 28 empresas e a loja falou em só 14% deles.
+      { name: "Recuperar orçamento", color: "#EF4444" },
       { name: "Não compareceu", color: "#DC2626" },
       // 13/10/2026 (Fábio): do comparecimento ao orçamento e à O.S.
       { name: "Compareceu/Não fechou", color: "#CA8A04" },
