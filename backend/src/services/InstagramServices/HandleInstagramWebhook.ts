@@ -51,13 +51,35 @@ const resolveMediaType = (attachmentType: string): string => {
 };
 
 /**
+ * O tipo declarado pela Meta não diz se o anexo é foto ou vídeo ("story_mention"
+ * e "share" podem ser os dois). Depois do download vale o mimetype do arquivo:
+ * vídeo gravado como "image" aparecia quebrado no painel e, no agente de IA, a
+ * leitura de imagem falhava (400 Invalid MIME type).
+ */
+export const mediaTypeDoArquivo = (declarado: string, mimeType?: string): string => {
+  const mime = String(mimeType || "").toLowerCase();
+  if (mime.startsWith("video/")) return "video";
+  if (mime.startsWith("image/")) return "image";
+  if (mime.startsWith("audio/")) return "audio";
+  return declarado;
+};
+
+/**
+ * Corpo de uma menção em story SEM texto. É o mesmo marcador que o agente de IA
+ * já ignora (não é pedido do cliente). Sem ele, a menção ia como mídia sem texto
+ * e o agente respondia "Estou com um probleminha para ver o seu vídeo…" a quem só
+ * repostou o story da loja (Py Play e HQZ, 24/11: sorteio no Instagram).
+ */
+export const CORPO_MENCAO_STORY = "Menção em story";
+
+/**
  * Extrai corpo e anexo de uma mensagem recebida.
  *
  * Uma resposta a story chega com o texto em `text` e a story original em
  * `reply_to.story` — sem a menção, o atendente lê "amei!" sem saber a que se
  * refere, que é a reclamação clássica de quem atende Instagram.
  */
-const parseIncomingMessage = (
+export const parseIncomingMessage = (
   msg: any
 ): { body: string; media?: MediaInfo } => {
   const text: string = msg?.text || "";
@@ -69,8 +91,9 @@ const parseIncomingMessage = (
   const prefix = storyUrl ? `[resposta ao story] ` : "";
 
   if (attachment && attachmentUrl) {
+    const corpo = `${prefix}${text}`;
     return {
-      body: `${prefix}${text}`,
+      body: !corpo.trim() && attachment.type === "story_mention" ? CORPO_MENCAO_STORY : corpo,
       media: {
         mediaType: resolveMediaType(attachment.type),
         url: attachmentUrl
@@ -212,7 +235,7 @@ const gravarEcoDoApp = async ({
       const stored = await downloadAndStoreMedia(media.url);
       if (stored) {
         mediaUrl = stored.fileName;
-        mediaType = media.mediaType;
+        mediaType = mediaTypeDoArquivo(media.mediaType, stored.mimeType);
       }
     }
 
@@ -353,7 +376,7 @@ const HandleInstagramWebhook = async (entry: any): Promise<void> => {
         const stored = await downloadAndStoreMedia(media.url);
         if (stored) {
           mediaUrl = stored.fileName;
-          mediaType = media.mediaType;
+          mediaType = mediaTypeDoArquivo(media.mediaType, stored.mimeType);
         }
       }
 
