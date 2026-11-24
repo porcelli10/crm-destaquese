@@ -36,6 +36,11 @@ jest.mock("../../../models/TicketEvent", () => ({
   __esModule: true,
   default: { findOne: jest.fn() }
 }));
+const camposDoCard = jest.fn(async (..._a: any[]) => [] as any[]);
+jest.mock("../../../models/TicketCustomField", () => ({
+  __esModule: true,
+  default: { findAll: (...a: any[]) => camposDoCard(...a) }
+}));
 jest.mock("../../../models/Message", () => ({
   __esModule: true,
   default: { findAndCountAll: jest.fn() }
@@ -93,6 +98,23 @@ beforeEach(() => {
 });
 
 describe("GetKanbanLeadService (lead enriquecido)", () => {
+  it("devolve os campos personalizados com valor (o agente lê antes de ligar, 24/11)", async () => {
+    acharTicket.mockResolvedValueOnce({ id: 503, status: "open", pipelineId: 7 });
+    vinculos.mockResolvedValue([]);
+    camposDoCard.mockResolvedValueOnce([
+      { name: "Resumo da conversa", value: "Quer trocar a tela do iPhone 13; achou caro." },
+      { name: "Modelo", value: "  " },
+      { name: "Data de agendamento", value: "25/11 14:30" }
+    ]);
+
+    const lead = await GetKanbanLeadService({ whatsappId: 3, number: "11999990000" });
+
+    expect(lead.fields).toEqual({
+      "Resumo da conversa": "Quer trocar a tela do iPhone 13; achou caro.",
+      "Data de agendamento": "25/11 14:30"
+    });
+  });
+
   it("mantém id/column/number/name e acrescenta etapa, valor e resultado", async () => {
     acharTicket.mockResolvedValueOnce({
       id: 500,

@@ -4,6 +4,7 @@ import TicketTag from "../../models/TicketTag";
 import Pipeline from "../../models/Pipeline";
 import TicketCloseReason from "../../models/TicketCloseReason";
 import TicketEvent from "../../models/TicketEvent";
+import TicketCustomField from "../../models/TicketCustomField";
 import LocalizarCardViaApiService from "./LocalizarCardViaApiService";
 import { pipelineDoTicket } from "../PipelineServices/ResolverPipelineService";
 import { ResultadoDoMotivo } from "../../helpers/resultadoDoMotivo";
@@ -40,6 +41,11 @@ export interface Lead {
    * marcou à mão. Colunas (kanban 1) ficam de fora: já saem em `column`.
    */
   tags: string[];
+  /**
+   * Campos personalizados do card com valor ({ "Resumo da conversa": "…" }) — 2026-11-24, o agente de IA lê antes
+   * de ligar pro lead para saber o que já foi tratado.
+   */
+  fields: Record<string, string>;
 }
 
 /**
@@ -134,6 +140,20 @@ const GetKanbanLeadService = async ({
     .map(tt => nomePorId.get(Number(tt.tagId)))
     .filter((n): n is string => !!n);
 
+  // Campos personalizados do card ("Resumo da conversa", "Data de agendamento", "Modelo"…): o agente de IA lê
+  // antes de LIGAR pro lead, pra saber o que já foi tratado (2026-11-24). Vazio não vai.
+  const camposDoCard = await TicketCustomField.findAll({
+    where: { ticketId: ticket.id, companyId },
+    attributes: ["name", "value"],
+    order: [["id", "ASC"]],
+    raw: true
+  });
+  const fields: Record<string, string> = {};
+  for (const c of camposDoCard as any[]) {
+    const valor = String(c.value ?? "").trim();
+    if (c.name && valor) fields[String(c.name)] = valor;
+  }
+
   const valorBruto = (ticket as any).value;
   const value =
     valorBruto === null || valorBruto === undefined || valorBruto === ""
@@ -152,7 +172,8 @@ const GetKanbanLeadService = async ({
     value: Number.isFinite(value as number) ? (value as number) : null,
     closeReason,
     closedAt,
-    tags
+    tags,
+    fields
   };
 };
 
