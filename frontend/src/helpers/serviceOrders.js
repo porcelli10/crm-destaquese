@@ -130,3 +130,23 @@ export const textoDaGarantia = (g) => {
   if (g.dias === 0) return `Garantia: vence hoje (${ate})`;
   return `Garantia vencida há ${-g.dias} ${-g.dias === 1 ? "dia" : "dias"} (${ate})`;
 };
+
+/**
+ * Quem abriu a O.S. O usuário que criou (`user`, vem nas listagens) e, sem
+ * ele, o nome do primeiro registro do histórico — é onde ficam as O.S. abertas
+ * pela automação ("Automação «Agendamento»") e as importadas do InforOS.
+ * Uma régua só para a lista, o quadro e o modal.
+ */
+export const quemAbriuAOs = (order) => {
+  if (order?.user?.name) return order.user.name;
+  try {
+    const historico =
+      typeof order?.statusHistory === "string"
+        ? JSON.parse(order.statusHistory)
+        : order?.statusHistory;
+    const nome = Array.isArray(historico) ? historico[0]?.userName : null;
+    return nome ? String(nome) : null;
+  } catch (err) {
+    return null;
+  }
+};

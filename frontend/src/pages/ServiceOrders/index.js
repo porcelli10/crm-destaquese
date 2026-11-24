@@ -68,6 +68,7 @@ import {
   openServiceOrderPdf,
   enviarOrdemDeServico,
   garantiaRestante,
+  quemAbriuAOs,
 } from "../../helpers/serviceOrders";
 
 const reducer = (state, action) => {
@@ -514,6 +515,7 @@ const ServiceOrders = () => {
               <TableCell align="center">Situação</TableCell>
               <TableCell align="right">Valor</TableCell>
               <TableCell align="center">Aberta em</TableCell>
+              <TableCell>Aberta por</TableCell>
               <TableCell align="center">Ações</TableCell>
             </TableRow>
           </TableHead>
@@ -586,6 +588,7 @@ const ServiceOrders = () => {
                     ? new Date(order.createdAt).toLocaleDateString("pt-BR")
                     : "-"}
                 </TableCell>
+                <TableCell>{quemAbriuAOs(order) || "-"}</TableCell>
                 <TableCell align="center">
                   <Tooltip title="Editar">
                     <IconButton aria-label="Editar ordem de serviço"
@@ -630,10 +633,10 @@ const ServiceOrders = () => {
                 </TableCell>
               </TableRow>
             ))}
-            {loading && <TableRowSkeleton columns={7} />}
+            {loading && <TableRowSkeleton columns={8} />}
             {!loading && orders.length === 0 && (
               <EmptyState
-                colSpan={7}
+                colSpan={8}
                 icon={searchParam || statusFilter ? <SearchOutlinedIcon /> : <DescriptionOutlinedIcon />}
                 title={
                   searchParam || statusFilter

@@ -28,6 +28,7 @@ import {
   formatMoney,
   formatOrderNumber,
   fetchNotifiedStatuses,
+  quemAbriuAOs,
 } from "../../helpers/serviceOrders";
 
 const useStyles = makeStyles((theme) => ({
@@ -283,6 +284,19 @@ const ServiceOrderBoard = ({
               }}
             >
               {order.customerPhone || order.contact?.number}
+            </div>
+          )}
+
+          {quemAbriuAOs(order) && (
+            <div
+              style={{
+                color: tom.medio,
+                overflow: "hidden",
+                textOverflow: "ellipsis",
+                whiteSpace: "nowrap",
+              }}
+            >
+              Aberta por {quemAbriuAOs(order)}
             </div>
           )}
 

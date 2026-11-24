@@ -51,6 +51,7 @@ import {
   enviarOrdemDeServico,
   garantiaRestante,
   textoDaGarantia,
+  quemAbriuAOs,
 } from "../../helpers/serviceOrders";
 import { comDdiDoBrasil } from "../../helpers/numeroBrasileiro";
 
@@ -850,6 +851,18 @@ const ServiceOrderModal = ({
         {savedNumber
           ? `Ordem de Serviço nº ${String(savedNumber).padStart(4, "0")}`
           : "Nova Ordem de Serviço"}
+        {savedNumber && (quemAbriuAOs(order) || order.createdAt) && (
+          <Typography variant="body2" color="textSecondary" component="div">
+            Aberta
+            {quemAbriuAOs(order) ? ` por ${quemAbriuAOs(order)}` : ""}
+            {order.createdAt
+              ? ` em ${new Date(order.createdAt).toLocaleString("pt-BR", {
+                  dateStyle: "short",
+                  timeStyle: "short",
+                })}`
+              : ""}
+          </Typography>
+        )}
       </DialogTitle>
 
       <DialogContent dividers>
