@@ -15618,6 +15618,12 @@ Canal `ligacao` (`helpers/canalDeLigacao.ts`): o passo não manda mensagem, mand
 - Passo de ligação como ÚLTIMO passo conclui a execução logo no disparo; o resultado que chega depois só registra.
 - Lado do agente: `lib/ligacao-servidor.ts` / spec `docs/superpowers/specs/2026-11-21-followup-ligacao-ia-design.md`.
 - No ar em 24/11 (`8799a64`, rollback `rollback-20261124-175426`).
+- **`Settings.ligacaoIa` ligado nas 85 empresas** por SQL em 24/11 (INSERT onde não existia). Empresa criada depois
+  NÃO ganha sozinha — o ajuste "ligado por padrão" está pendente (pedir ok ao Fábio).
+- **O agente lê o card antes de ligar:** `GET /api/kanban/lead` devolve `fields` (campos personalizados com valor —
+  "Resumo da conversa", "Data de agendamento"…; `5d86636`, rollback `rollback-20261124-201953`). Campo com nome
+  começando por `_` é interno (`_kbauto_<id>` da automação) e o agente ignora.
+- Detalhes do lado do agente (tronco SIP, prompt, tentativas, desfechos): CLAUDE.md do agente, seção 📞.
 
 ## A coluna que mantém o agente pausado (2026-09-04)
 
