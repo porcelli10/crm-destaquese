@@ -204,6 +204,11 @@ export const enviarWhatsappDaCampanha = async ({
       ...(carrossel
         ? { previewBody: carrossel.previewBody, dataJson: carrossel.dataJson }
         : {}),
+      // O arquivo do cabeçalho vai para o histórico: sem isto a conversa
+      // mostrava só o texto de um template que chegou com a imagem.
+      ...(cabecalho?.arquivo
+        ? { midiaDoHistorico: { mediaType: cabecalho.tipo, fileName: cabecalho.arquivo } }
+        : {}),
       autor: AUTOR_SISTEMA
     });
 

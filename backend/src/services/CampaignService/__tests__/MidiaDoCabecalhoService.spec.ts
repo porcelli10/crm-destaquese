@@ -93,7 +93,7 @@ describe("obterMidiaDoCabecalho", () => {
 
     const r = await obterMidiaDoCabecalho(c, { id: 2 } as any, 9);
 
-    expect(r).toEqual({ tipo: "image", mediaId: "META-1", filename: "promo.jpg" });
+    expect(r).toEqual({ tipo: "image", mediaId: "META-1", filename: "promo.jpg", arquivo: "abc123.jpg" });
     expect(upload).toHaveBeenCalledTimes(1);
     expect(c.update).toHaveBeenCalledWith(
       expect.objectContaining({ headerMetaMediaId: "META-1" })

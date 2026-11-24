@@ -36,6 +36,12 @@ export interface CabecalhoPronto {
   tipo: TipoDeCabecalho;
   mediaId: string;
   filename?: string;
+  /**
+   * O nome do arquivo em `public/`, para o HISTÓRICO da conversa. Sem ele o
+   * template saía com a imagem e o CRM gravava só o texto (Clube do Bronze,
+   * 24/11): quem olhava o atendimento concluía que a imagem não tinha ido.
+   */
+  arquivo?: string;
 }
 
 /**
@@ -63,9 +69,10 @@ export const obterMidiaDoCabecalho = async (
 
   const tipo = asset.mediaType as TipoDeCabecalho;
   const filename = asset.name || undefined;
+  const arquivo = path.basename(String(asset.getDataValue("fileName") || "")) || undefined;
 
   if (cacheDaMidiaValido(canal.headerMetaMediaId, canal.headerMetaMediaAt)) {
-    return { tipo, mediaId: canal.headerMetaMediaId as string, filename };
+    return { tipo, mediaId: canal.headerMetaMediaId as string, filename, arquivo };
   }
 
   const pendente = emVoo.get(canal.id);
@@ -98,7 +105,7 @@ export const obterMidiaDoCabecalho = async (
       `[campanha ${canal.campaignId}] mídia do cabeçalho subida à Meta (${asset.mediaType}, ${asset.name})`
     );
 
-    return { tipo, mediaId, filename };
+    return { tipo, mediaId, filename, arquivo };
   })();
 
   emVoo.set(canal.id, subida);
