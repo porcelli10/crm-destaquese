@@ -81,13 +81,16 @@ import { logger } from "../../utils/logger";
  * etapas, intervalos e textos são os da aba Follow-up do painel do agente, e o
  * follow-up desligado lá faz o agente ignorar o evento (fica no log dele).
  */
-export type AcaoDoAgente = "pausar" | "retomar" | "followup";
+export type AcaoDoAgente = "pausar" | "retomar" | "followup" | "ligar";
 
 /** Os nomes que o `acaoPorEvento` do agente reconhece. */
 export const EVENTO_POR_ACAO: Record<AcaoDoAgente, string> = {
   pausar: "agent.pause",
   retomar: "agent.resume",
-  followup: "agent.followup"
+  followup: "agent.followup",
+  // Passo "📞 Ligação (IA)" de um funil (2026-11-24): o agente telefona UMA vez e devolve o resultado em
+  // POST /api/funnel-runs/resultado-ligacao. NÃO é retomada (não entra em EVENTOS_QUE_RETOMAM_O_AGENTE).
+  ligar: "agent.call"
 };
 
 interface Request {
@@ -103,6 +106,11 @@ interface Request {
    * a pausa como a de coluna — nem a retomada de orçamento dele (30 min) nem o fechamento a soltam.
    */
   etiqueta?: string | null;
+  /**
+   * Campos a mais no evento (o `agent.call` leva `objetivo`, `funnelRunId`, `stepId`). Vão DEPOIS do `numero`:
+   * o agente pega o primeiro campo com cara de telefone, então nada aqui pode ter esse nome.
+   */
+  extra?: Record<string, string | number | null>;
 }
 
 interface Resultado {
@@ -118,7 +126,8 @@ const ControlarAgenteDeIaService = async ({
   acao,
   automacao = null,
   coluna = null,
-  etiqueta = null
+  etiqueta = null,
+  extra = {}
 }: Request): Promise<Resultado> => {
   const origem = `automação "${automacao ?? "?"}"${
     coluna ? ` (coluna ${coluna})` : ""
@@ -187,7 +196,8 @@ const ControlarAgenteDeIaService = async ({
         ...(etiqueta ? { etiqueta } : {}),
         ticketId: ticket.id,
         uuid: ticket.uuid,
-        companyId
+        companyId,
+        ...extra
       },
       ticket.whatsappId
     );

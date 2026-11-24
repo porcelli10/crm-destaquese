@@ -39,6 +39,7 @@ const ROTULO_DO_CANAL = {
   whatsapp: "WhatsApp",
   sms: "SMS",
   email: "E-mail",
+  ligacao: "📞 Ligação (IA)",
 };
 
 const ROTULO_DO_STATUS = {

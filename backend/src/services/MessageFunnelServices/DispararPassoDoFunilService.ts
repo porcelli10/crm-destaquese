@@ -40,6 +40,7 @@ import {
 import { logger } from "../../utils/logger";
 import { PassoNaFila } from "./AgendarFunilService";
 import DispararAutomacaoDeFunilConcluidoService from "./DispararAutomacaoDeFunilConcluidoService";
+import { CANAL_LIGACAO } from "../../helpers/canalDeLigacao";
 
 /**
  * Para a execução inteira, com o motivo escrito.
@@ -49,7 +50,7 @@ import DispararAutomacaoDeFunilConcluidoService from "./DispararAutomacaoDeFunil
  * desistem sozinhos. Cancelar job do Bull seria frágil (id, retentativa, fila
  * reiniciada) e deixaria o estado só no Redis, que é onde ele não deve morar.
  */
-const pararExecucao = async (
+export const pararExecucao = async (
   execucao: MessageFunnelRun,
   motivo: string,
   posicao?: number | null
@@ -500,6 +501,28 @@ const enviarPasso = async (
   const contato = ticket.contact;
   const origem = `funil:${execucao.funnelName || execucao.funnelId}`;
   const texto = formatBody(passo.body || "", contato);
+
+  /*
+   * "📞 Ligação (IA)": não manda mensagem — pede ao agente que telefone (`agent.call`). O resultado volta por
+   * POST /api/funnel-runs/resultado-ligacao e, se atendeu, para a execução. Import tardio: o
+   * ControlarAgenteDeIaService puxa o DispatchAutomationWebhook, que tem ciclo de import conhecido.
+   */
+  if (passo.channel === CANAL_LIGACAO) {
+    const { default: ControlarAgenteDeIaService } = await import("../TicketServices/ControlarAgenteDeIaService");
+    const r = await ControlarAgenteDeIaService({
+      ticketId: ticket.id,
+      companyId: execucao.companyId,
+      acao: "ligar",
+      automacao: origem,
+      extra: { objetivo: texto, funnelRunId: execucao.id, stepId: passo.id }
+    });
+    logger.info(
+      `[funil] ligação do passo ${passo.position} no ticket ${ticket.id}: ${
+        r.despachado ? "pedida ao agente" : `NÃO pedida — ${r.motivo}`
+      }`
+    );
+    return;
+  }
 
   if (passo.channel === "sms") {
     const numero = contato?.number || "";

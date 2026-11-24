@@ -720,3 +720,56 @@ describe("DispararPassoDoFunilService", () => {
     await expect(DispararPassoDoFunilService(JOB)).resolves.toBeUndefined();
   });
 });
+
+/* ── "📞 Ligação (IA)" (2026-11-24) ─────────────────────────────────────────── */
+const controlarAgente = jest.fn();
+jest.mock("../../TicketServices/ControlarAgenteDeIaService", () => ({
+  __esModule: true,
+  default: (...args: any[]) => controlarAgente(...args)
+}));
+
+describe("passo de ligação (IA)", () => {
+  beforeEach(() => {
+    jest.clearAllMocks();
+    messageFindOne.mockReset();
+    companyFindByPk.mockResolvedValue({ id: 21, schedules: SEMPRE_ABERTO });
+    ticketTagFindOne.mockResolvedValue({ id: 1 });
+    messageFindOne.mockResolvedValue(null);
+    messageFindAll.mockResolvedValue([]);
+    funnelFindByPk.mockResolvedValue({ id: 4, stopOnReply: true });
+    stepCount.mockResolvedValue(1); // ainda há passos depois
+    controlarAgente.mockResolvedValue({ despachado: true });
+  });
+
+  it("pede a ligação ao agente com objetivo, execução e passo — e não manda mensagem", async () => {
+    runFindByPk.mockResolvedValue(execucaoFalsa());
+    stepFindByPk.mockResolvedValue(passoFalso({ channel: "ligacao", body: "remarcar o horário de {{name}}" }));
+    mostrarTicket.mockResolvedValue({ id: 99, contact: { name: "Ana", number: "5511999998888" }, whatsapp: { channel: "uazapi" } });
+
+    await DispararPassoDoFunilService(JOB);
+
+    expect(controlarAgente).toHaveBeenCalledWith(
+      expect.objectContaining({
+        ticketId: 99,
+        companyId: 21,
+        acao: "ligar",
+        extra: { objetivo: "remarcar o horário de Ana", funnelRunId: 7, stepId: 3 }
+      })
+    );
+    expect(mandarTexto).not.toHaveBeenCalled();
+    expect(mandarTemplate).not.toHaveBeenCalled();
+  });
+
+  it("a janela de 24h do WhatsApp não barra a ligação", async () => {
+    const execucao = execucaoFalsa();
+    runFindByPk.mockResolvedValue(execucao);
+    stepFindByPk.mockResolvedValue(passoFalso({ channel: "ligacao", body: "remarcar" }));
+    mostrarTicket.mockResolvedValue({ id: 99, contact: { name: "Ana", number: "5511999998888" }, whatsapp: { channel: "official" } });
+    messageFindOne.mockResolvedValueOnce(null).mockResolvedValueOnce({ createdAt: new Date(Date.now() - 30 * 60 * 60 * 1000) });
+
+    await DispararPassoDoFunilService(JOB);
+
+    expect(controlarAgente).toHaveBeenCalled();
+    expect(execucao.update).not.toHaveBeenCalledWith(expect.objectContaining({ stoppedReason: "a janela de 24h fechou" }));
+  });
+});

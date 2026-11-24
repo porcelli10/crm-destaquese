@@ -63,6 +63,10 @@ const CANAIS = [
   { key: "email", label: "E-mail" },
 ];
 
+// "📞 Ligação (IA)": o agente de IA telefona para o contato (evento agent.call). Só aparece para empresa com
+// a configuração `ligacaoIa` = "true" — o servidor (SalvarFunilService) é quem trava de verdade.
+const CANAL_LIGACAO = { key: "ligacao", label: "📞 Ligação (IA)" };
+
 /**
  * Unidade em que o tempo do passo é DIGITADO. O que vai ao servidor continua
  * sendo minutos (`delayMinutes`); a unidade é só da tela, e por isso sai do
@@ -116,6 +120,15 @@ const MessageFunnelModal = ({ open, onClose, funnel, onSaved }) => {
   const [stopOnReply, setStopOnReply] = useState(true);
   const [passos, setPassos] = useState([passoNovo(0)]);
   const [salvando, setSalvando] = useState(false);
+  const [ligacaoIa, setLigacaoIa] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    api
+      .get("/settings")
+      .then(({ data }) => setLigacaoIa(String((data || []).find((s) => s.key === "ligacaoIa")?.value) === "true"))
+      .catch(() => setLigacaoIa(false));
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -315,7 +328,7 @@ const MessageFunnelModal = ({ open, onClose, funnel, onSaved }) => {
                       })
                     }
                   >
-                    {CANAIS.map((c) => (
+                    {(ligacaoIa || p.channel === CANAL_LIGACAO.key ? [...CANAIS, CANAL_LIGACAO] : CANAIS).map((c) => (
                       <MenuItem key={c.key} value={c.key}>
                         {c.label}
                       </MenuItem>
@@ -434,12 +447,22 @@ const MessageFunnelModal = ({ open, onClose, funnel, onSaved }) => {
                 fullWidth
                 size="small"
                 variant="outlined"
-                label={p.channel === "whatsapp" ? "Mensagem" : "Texto do e-mail"}
+                label={
+                  p.channel === "whatsapp"
+                    ? "Mensagem"
+                    : p.channel === CANAL_LIGACAO.key
+                    ? "Objetivo da ligação"
+                    : "Texto do e-mail"
+                }
                 multiline
                 minRows={2}
                 value={p.body}
                 onChange={(e) => mudarPasso(i, { body: e.target.value })}
-                helperText="Use {{name}} para o nome do contato."
+                helperText={
+                  p.channel === CANAL_LIGACAO.key
+                    ? "A assistente liga uma vez neste passo. Ex.: remarcar o horário perdido. Atendeu → o funil para; não atendeu → segue."
+                    : "Use {{name}} para o nome do contato."
+                }
               />
             )}
 

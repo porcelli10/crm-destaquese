@@ -108,8 +108,27 @@ describe("ControlarAgenteDeIaService", () => {
     expect(EVENTO_POR_ACAO).toEqual({
       pausar: "agent.pause",
       retomar: "agent.resume",
-      followup: "agent.followup"
+      followup: "agent.followup",
+      ligar: "agent.call"
     });
+  });
+
+  /* Passo "📞 Ligação (IA)" do funil: agent.call com o número PRIMEIRO e os dados da execução depois. */
+  it("ligar despacha agent.call com objetivo, execução e passo (número continua o primeiro campo)", async () => {
+    mock(Ticket.findOne).mockResolvedValue({ ...ticketPadrao, status: "open" });
+
+    const r = await ControlarAgenteDeIaService({
+      ticketId: 42,
+      companyId: EMPRESA,
+      acao: "ligar",
+      extra: { objetivo: "remarcar", funnelRunId: 7, stepId: 3 }
+    });
+
+    expect(r.despachado).toBe(true);
+    const payload = mock(DispatchAutomationWebhook).mock.calls[0][1];
+    expect(payload.event).toBe("agent.call");
+    expect(Object.keys(payload)[1]).toBe("numero");
+    expect(payload).toEqual(expect.objectContaining({ objetivo: "remarcar", funnelRunId: 7, stepId: 3 }));
   });
 
   /*

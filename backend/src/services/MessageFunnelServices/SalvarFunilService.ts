@@ -10,6 +10,8 @@ import {
   serializarVariaveis
 } from "../../helpers/canaisDaCampanha";
 import { conferirVariaveis } from "../../helpers/variaveisDaCampanha";
+import { CANAIS_DO_FUNIL, CANAL_LIGACAO } from "../../helpers/canalDeLigacao";
+import { ligacaoIaLigada } from "./ligacaoIa";
 
 export interface PassoRecebido {
   channel?: string;
@@ -82,7 +84,7 @@ export const conferirPassos = async (
   passos.forEach((passo, i) => {
     const n = i + 1;
 
-    if (!CANAIS_DA_CAMPANHA.includes(String(passo.channel) as any)) {
+    if (!CANAIS_DO_FUNIL.includes(String(passo.channel))) {
       erros.push(`Passo ${n}: escolha o canal.`);
     }
 
@@ -124,6 +126,10 @@ export const conferirPassos = async (
       );
     }
 
+    if (passo.channel === CANAL_LIGACAO && !temTexto) {
+      erros.push(`Passo ${n}: escreva o objetivo da ligação (ex.: remarcar o horário perdido).`);
+    }
+
     if (passo.channel === "email" && !String(passo.subject || "").trim()) {
       erros.push(`Passo ${n}: o e-mail precisa de assunto.`);
     }
@@ -132,6 +138,12 @@ export const conferirPassos = async (
       erros.push(`Passo ${n}: o anexo escolhido não existe na sua biblioteca.`);
     }
   });
+
+  // "📞 Ligação (IA)" só para empresa com a ligação ligada: o custo da voz é da agência, e sem o agente
+  // configurado o passo viraria um evento que ninguém atende.
+  if (passos.some(p => p.channel === CANAL_LIGACAO) && !(await ligacaoIaLigada(companyId))) {
+    erros.push("A ligação da IA não está ligada para esta empresa — fale com o suporte para ativar.");
+  }
 
   return erros;
 };
