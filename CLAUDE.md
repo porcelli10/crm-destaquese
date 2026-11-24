@@ -15602,6 +15602,23 @@ o despacho com atendimento aceito em `ControlarAgenteDeIaService.spec.ts`; a
 lista de eventos em `AgenteTravadoPelaColunaService.spec.ts`. **Ainda não foi
 provado com card real** (no ar desde 30/10, CRM `5a9e57f`).
 
+## Passo "📞 Ligação (IA)" nos Funis de mensagem (2026-11-24)
+
+Canal `ligacao` (`helpers/canalDeLigacao.ts`): o passo não manda mensagem, manda `agent.call` ao agente
+(`ControlarAgenteDeIaService`, ação `ligar`, com `objetivo` = texto do passo, `funnelRunId`, `stepId` DEPOIS do
+`numero`). O agente liga UMA vez (GPT-Live, voz bossa) e devolve em `POST /api/funnel-runs/resultado-ligacao`
+(`FunnelRunApiController`, tokenAuth da conexão, id da execução no CORPO): `atendeu: true` → `pararExecucao` com
+"ligação: <desfecho>"; `false` → nada muda e o próximo passo sai na hora dele.
+
+- Só para empresa com `Settings.ligacaoIa = "true"` (`SalvarFunilService` recusa; a tela só mostra o canal assim).
+  O custo da voz é da agência — ligar junto com a config `ligacao:<cliente>` no painel do agente.
+- Fora de `CANAIS_DA_CAMPANHA` (campanha não liga). A guarda da janela de 24 h não vale; card saiu da coluna,
+  stopOnReply e horário de envio valem.
+- `agent.call` NÃO entra em `EVENTOS_QUE_RETOMAM_O_AGENTE`.
+- Passo de ligação como ÚLTIMO passo conclui a execução logo no disparo; o resultado que chega depois só registra.
+- Lado do agente: `lib/ligacao-servidor.ts` / spec `docs/superpowers/specs/2026-11-21-followup-ligacao-ia-design.md`.
+- No ar em 24/11 (`8799a64`, rollback `rollback-20261124-175426`).
+
 ## A coluna que mantém o agente pausado (2026-09-04)
 
 Interruptor **"Manter o agente de IA pausado nesta coluna"** em Configurações
