@@ -93,6 +93,7 @@ import StockMovement from "../models/StockMovement";
 import StockIntegration from "../models/StockIntegration";
 import FinancialEntry from "../models/FinancialEntry";
 import CashClosing from "../models/CashClosing";
+import TechnicianCommissionClosing from "../models/TechnicianCommissionClosing";
 import Supplier from "../models/Supplier";
 import Purchase from "../models/Purchase";
 import PurchaseItem from "../models/PurchaseItem";
@@ -212,6 +213,7 @@ const models = [
   StockIntegration,
   FinancialEntry,
   CashClosing,
+  TechnicianCommissionClosing,
   Supplier,
   Purchase,
   PurchaseItem,

@@ -115,6 +115,9 @@ const UserModal = ({ open, onClose, userId }) => {
 		// "" = usa o % padrão da empresa. O campo é controlado, e um null vindo
 		// do servidor faria o React reclamar de input sem valor.
 		commissionRate: "",
+		// Comissão do TÉCNICO na O.S.: "" = usa o padrão da empresa.
+		technicianCommissionRate: "",
+		technicianCommissionBase: "",
 		// Idem: "" = usa o texto padrão da empresa.
 		acceptGreeting: "",
 		// "" = sem ramal/celular para ligar pelo CRM.
@@ -144,6 +147,8 @@ const UserModal = ({ open, onClose, userId }) => {
 						...prevState,
 						...data,
 						commissionRate: data.commissionRate === null || data.commissionRate === undefined ? "" : String(data.commissionRate),
+						technicianCommissionRate: data.technicianCommissionRate === null || data.technicianCommissionRate === undefined ? "" : String(data.technicianCommissionRate),
+						technicianCommissionBase: data.technicianCommissionBase || "",
 						acceptGreeting: data.acceptGreeting || "",
 						voipPhone: data.voipPhone || "",
 						verTodasConversas: data.verTodasConversas === true
@@ -486,6 +491,38 @@ const UserModal = ({ open, onClose, userId }) => {
 												helperText="Em branco usa o % padrão da empresa. Vale só para vendas fechadas daqui em diante."
 												className={classes.maxWidth}
 											/>
+											{/* A comissão deste usuário como TÉCNICO da O.S. (é outra que a
+											    do vendedor, acima). Vale quando a O.S. em que ele é o técnico
+											    é concluída; o % fica gravado na O.S. naquele instante. */}
+											<div style={{ display: "flex", gap: 8 }} className={classes.maxWidth}>
+												<Field
+													as={TextField}
+													label="Comissão como técnico (%)"
+													name="technicianCommissionRate"
+													type="number"
+													variant="outlined"
+													margin="dense"
+													style={{ flex: 1 }}
+													inputProps={{ min: 0, max: 100, step: "0.01" }}
+												/>
+												<FormControl variant="outlined" margin="dense" style={{ flex: 1 }}>
+													<InputLabel id="tech-base-label">Sobre</InputLabel>
+													<Field
+														as={Select}
+														label="Sobre"
+														name="technicianCommissionBase"
+														labelId="tech-base-label"
+														displayEmpty
+													>
+														<MenuItem value="">Padrão da empresa</MenuItem>
+														<MenuItem value="servico">Mão de obra</MenuItem>
+														<MenuItem value="total">Total da O.S.</MenuItem>
+													</Field>
+												</FormControl>
+											</div>
+											<Typography variant="caption" color="textSecondary" component="div" className={classes.maxWidth} style={{ marginBottom: 4 }}>
+												Calculada quando a O.S. em que ele é o técnico é concluída. Em branco usa o padrão da empresa (tela Comissão dos técnicos).
+											</Typography>
 											{/* A apresentação deste atendente ao aceitar um atendimento.
 											    Em branco usa o texto padrão da empresa (Configurações ›
 											    Opções › SAUDAÇÃO AO ACEITAR); preenchido, vence o padrão.

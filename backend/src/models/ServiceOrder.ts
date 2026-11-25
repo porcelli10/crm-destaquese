@@ -205,6 +205,39 @@ class ServiceOrder extends Model<ServiceOrder> {
   @BelongsTo(() => User, "technicianId")
   technician: User;
 
+  /*
+   * Comissão do técnico (2026-11-25): FOTOGRAFIA gravada quando a O.S. é
+   * concluída (`ComissaoDoTecnicoService`). Paga = não muda mais.
+   */
+  @ForeignKey(() => User)
+  @Column
+  commissionUserId: number | null;
+
+  @BelongsTo(() => User, "commissionUserId")
+  commissionUser: User;
+
+  @Column(DataType.DECIMAL(5, 2))
+  commissionRate: number | null;
+
+  /** "servico" (mão de obra) | "total" */
+  @Column(DataType.STRING)
+  commissionBase: string | null;
+
+  @Column(DataType.DECIMAL(12, 2))
+  commissionBaseValue: number | null;
+
+  @Column(DataType.DECIMAL(12, 2))
+  commissionAmount: number | null;
+
+  @Column(DataType.DATE)
+  commissionAt: Date | null;
+
+  @Column(DataType.DATE)
+  commissionPaidAt: Date | null;
+
+  @Column
+  commissionClosingId: number | null;
+
   /** Precisa pedir peça para concluir o conserto (sinal visual + filtro). */
   @Default(false)
   @Column(DataType.BOOLEAN)

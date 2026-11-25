@@ -52,6 +52,8 @@ export const store = async (req: Request, res: Response): Promise<Response> => {
     whatsappId,
 	allTicket,
     commissionRate,
+    technicianCommissionRate,
+    technicianCommissionBase,
     voipPhone,
     verTodasConversas
   } = req.body;
@@ -87,6 +89,8 @@ export const store = async (req: Request, res: Response): Promise<Response> => {
     whatsappId,
 	allTicket,
     commissionRate,
+    technicianCommissionRate,
+    technicianCommissionBase,
     voipPhone,
     verTodasConversas: verTodasConversas === true,
     criadoPorSuper: Boolean(requestUser?.super)

@@ -3,6 +3,7 @@ import { aparelhoDoAtendente } from "../../helpers/ligacaoPeloCrm";
 
 import AppError from "../../errors/AppError";
 import { percentualAceitavel, percentualValido } from "../../helpers/comissaoDaVenda";
+import { baseValida } from "../../helpers/comissaoDoTecnico";
 import { nasceSuperAdmin } from "../../helpers/empresaDaPlataforma";
 import { SerializeUser } from "../../helpers/SerializeUser";
 import User from "../../models/User";
@@ -17,6 +18,9 @@ interface Request {
   whatsappId?: number;
   allTicket?:string;
   commissionRate?: number | string | null;
+  /** % e base da comissão do técnico na O.S.; vazio = usa o padrão da empresa */
+  technicianCommissionRate?: number | string | null;
+  technicianCommissionBase?: string | null;
   /** ramal ou celular para ligar pelo CRM; vazio = não liga */
   voipPhone?: string | null;
   /** vê os atendimentos da empresa inteira (só faz diferença no perfil user) */
@@ -46,11 +50,13 @@ const CreateUserService = async ({
   whatsappId,
   allTicket,
   commissionRate,
+  technicianCommissionRate,
+  technicianCommissionBase,
   voipPhone,
   verTodasConversas = false,
   criadoPorSuper = false
 }: Request): Promise<Response> => {
-  if (!percentualAceitavel(commissionRate)) {
+  if (!percentualAceitavel(commissionRate) || !percentualAceitavel(technicianCommissionRate)) {
     throw new AppError("A comissão deve ser um percentual entre 0 e 100.", 400);
   }
 
@@ -110,6 +116,8 @@ const CreateUserService = async ({
       whatsappId: whatsappId || null,
 	  allTicket,
       commissionRate: percentualValido(commissionRate),
+      technicianCommissionRate: percentualValido(technicianCommissionRate),
+      technicianCommissionBase: baseValida(technicianCommissionBase),
       voipPhone: celular || null,
       verTodasConversas: verTodasConversas === true
     },

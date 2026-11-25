@@ -5,6 +5,7 @@ import ShowUserService from "./ShowUserService";
 import Company from "../../models/Company";
 import User from "../../models/User";
 import { percentualAceitavel, percentualValido } from "../../helpers/comissaoDaVenda";
+import { baseValida } from "../../helpers/comissaoDoTecnico";
 import {
   LIMITE_DE_CARACTERES,
   saudacaoAceitavel,
@@ -23,6 +24,9 @@ interface UserData {
   allTicket?: string;
   /** % de comissão sobre vendas; vazio/nulo = usa o padrão da empresa */
   commissionRate?: number | string | null;
+  /** % e base da comissão do técnico na O.S.; vazio = usa o padrão da empresa */
+  technicianCommissionRate?: number | string | null;
+  technicianCommissionBase?: string | null;
   /** saudação própria ao aceitar; vazio/nulo = usa o texto padrão da empresa */
   acceptGreeting?: string | null;
   /** ramal ou celular para ligar pelo CRM; vazio = não liga */
@@ -45,6 +49,8 @@ interface Response {
   profile: string;
   profilePicUrl?: string | null;
   commissionRate?: number | null;
+  technicianCommissionRate?: number | null;
+  technicianCommissionBase?: string | null;
   acceptGreeting?: string | null;
   voipPhone?: string | null;
   verTodasConversas?: boolean;
@@ -87,6 +93,8 @@ const UpdateUserService = async ({
     whatsappId,
     allTicket,
     commissionRate,
+    technicianCommissionRate,
+    technicianCommissionBase,
     acceptGreeting,
     voipPhone,
     verTodasConversas
@@ -101,7 +109,7 @@ const UpdateUserService = async ({
   // Fora de 0–100 é recusado com o motivo; em branco volta a "usa o padrão da
   // empresa". `undefined` não mexe no que está gravado — a tela de Perfil e o
   // seletor de foto também salvam por aqui e não conhecem o campo.
-  if (!percentualAceitavel(commissionRate)) {
+  if (!percentualAceitavel(commissionRate) || !percentualAceitavel(technicianCommissionRate)) {
     throw new AppError("A comissão deve ser um percentual entre 0 e 100.", 400);
   }
 
@@ -137,6 +145,14 @@ const UpdateUserService = async ({
     ...(commissionRate === undefined
       ? {}
       : { commissionRate: percentualValido(commissionRate) }),
+    // A comissão do TÉCNICO: o % congela na O.S. quando ela é concluída, então
+    // mudar aqui vale só para as próximas. `undefined` não mexe no gravado.
+    ...(technicianCommissionRate === undefined
+      ? {}
+      : { technicianCommissionRate: percentualValido(technicianCommissionRate) }),
+    ...(technicianCommissionBase === undefined
+      ? {}
+      : { technicianCommissionBase: baseValida(technicianCommissionBase) }),
     ...(acceptGreeting === undefined
       ? {}
       : { acceptGreeting: saudacaoValida(acceptGreeting) }),
@@ -167,6 +183,8 @@ const UpdateUserService = async ({
     // foto sumir da tabela de quem estivesse com ela aberta.
     profilePicUrl: user.profilePicUrl,
     commissionRate: user.commissionRate,
+    technicianCommissionRate: user.technicianCommissionRate,
+    technicianCommissionBase: user.technicianCommissionBase,
     acceptGreeting: user.acceptGreeting,
     voipPhone: user.voipPhone,
     verTodasConversas: user.verTodasConversas

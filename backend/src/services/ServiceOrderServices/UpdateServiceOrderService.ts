@@ -15,6 +15,7 @@ import LancarVendaDaOsService, {
 import MoverCardDaOsConcluidaService, {
   planejarCardDaOsConcluida
 } from "./MoverCardDaOsConcluidaService";
+import { RegistrarComissaoDoTecnicoService } from "./ComissaoDoTecnicoService";
 import {
   ServiceOrderItemData,
   WRITABLE_FIELDS,
@@ -247,6 +248,16 @@ const UpdateServiceOrderService = async ({
     Number(updated.totalValue || 0) !== totalAntes
   ) {
     await AjustarVendaDaOsService({ serviceOrder: updated, companyId, userId });
+  }
+
+  /*
+   * Comissão do técnico (2026-11-25): grava na conclusão, acompanha o total e
+   * o técnico enquanto não for paga, e sai se a O.S. for reaberta. Nunca lança.
+   * Roda também quando o status não mudou: trocar o técnico ou corrigir um
+   * item de uma O.S. já concluída refaz a conta.
+   */
+  if (statusChanged || updated.status === "concluido") {
+    await RegistrarComissaoDoTecnicoService(updated.id, companyId);
   }
 
   return updated;

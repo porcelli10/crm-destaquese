@@ -18,6 +18,8 @@ const ShowUserService = async (
       "tokenVersion",
       "whatsappId",
       "commissionRate",
+      "technicianCommissionRate",
+      "technicianCommissionBase",
       // A saudação própria ao aceitar. Sem ela aqui, o modal de Usuários abre
       // o campo VAZIO e o "Salvar" apagaria o texto que a pessoa escreveu —
       // o formulário manda o que tem na tela.

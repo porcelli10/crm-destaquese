@@ -53,6 +53,7 @@ import kanbanReminderRoutes from "./kanbanReminderRoutes";
 import kanbanCustomFieldRoutes from "./kanbanCustomFieldRoutes";
 import kanbanTemplateRoutes from "./kanbanTemplateRoutes";
 import serviceOrderRoutes from "./serviceOrderRoutes";
+import technicianCommissionRoutes from "./technicianCommissionRoutes";
 import publicServiceOrderRoutes from "./publicServiceOrderRoutes";
 import healthRoutes from "./healthRoutes";
 import publicLeadOriginRoutes from "./publicLeadOriginRoutes";
@@ -169,6 +170,7 @@ routes.use(kanbanCustomFieldRoutes);
 
 // Ordens de Serviço (O.S.)
 routes.use(serviceOrderRoutes);
+routes.use(technicianCommissionRoutes);
 
 // Acompanhamento da O.S. pelo cliente — PÚBLICO, sem isAuth (ver o arquivo)
 routes.use(publicServiceOrderRoutes);

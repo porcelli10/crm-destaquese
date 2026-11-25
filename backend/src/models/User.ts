@@ -47,6 +47,14 @@ class User extends Model<User> {
   @Column(DataType.BOOLEAN)
   verTodasConversas: boolean;
 
+  /** % de comissão do TÉCNICO sobre a O.S. concluída; nulo = usa o da empresa */
+  @Column(DataType.DECIMAL(5, 2))
+  technicianCommissionRate: number | null;
+
+  /** Base da comissão do técnico: "servico" (mão de obra) | "total"; nulo = empresa */
+  @Column(DataType.STRING)
+  technicianCommissionBase: string | null;
+
   /** % de comissão sobre as vendas deste atendente; nulo = usa o da empresa */
   @Column(DataType.DECIMAL(5, 2))
   commissionRate: number | null;

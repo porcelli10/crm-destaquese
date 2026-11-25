@@ -18886,6 +18886,42 @@ escuro. Pedido de cliente.
 - A TV consulta a cada 20 s (não há socket sem sessão), mantém o último
   retrato se a rede cair e gira as páginas a cada 15 s quando não cabe.
 
+## Comissão dos técnicos (2026-11-25)
+
+Tela **Comissão dos técnicos** (`/comissoes-tecnicos`, grupo Loja, admin).
+Pedido de cliente: % por técnico, calculado quando a O.S. é concluída, sobre
+a mão de obra ou o total, com fechamento semanal exportável.
+
+- Regras puras em `helpers/comissaoDoTecnico.ts`; serviço
+  `ServiceOrderServices/ComissaoDoTecnicoService.ts`; PDF em
+  `PdfDasComissoesService.ts`; rotas `/technician-commissions*` (admin, inclusive
+  para ler). Migration `20261125150000`.
+- **É outra comissão, não a do vendedor** (`Users.commissionRate`, sobre a venda
+  do card): `Users.technicianCommissionRate` / `technicianCommissionBase` (campo
+  "Comissão como técnico" no cadastro do usuário) e o padrão da empresa em
+  `Settings.technicianCommissionRate` / `technicianCommissionBase` (na própria
+  tela). O % do técnico vence o da empresa; 0 é um percentual; sem % em lugar
+  nenhum, nada é gravado e a tela conta à parte. Base padrão: mão de obra.
+- **Mão de obra** = itens `servico` menos a parte do desconto que cabe a eles
+  (`descontoDoServico`, a régua da NFS-e). **Total** = `totalValue`.
+- **Fotografia na O.S.** (`ServiceOrders.commission*`), gravada por
+  `RegistrarComissaoDoTecnicoService`, chamado no fim do
+  `UpdateServiceOrderService` (status mudou ou O.S. concluída). O % e a base
+  congelam na conclusão; o valor acompanha o total e trocar o técnico refaz
+  com o % do novo, **enquanto não paga**. Reabrir a O.S. tira a comissão. Paga,
+  nada muda. Nunca lança. `commissionAt` = `closedAt`, e o período da tela é
+  por ele (dia civil do Brasil). O.S. concluídas antes do deploy não têm comissão.
+- **Fechar semana** (`POST /technician-commissions/close {de, ate}`): uma linha
+  em `TechnicianCommissionClosings` por técnico e as O.S. marcadas pagas
+  (`commissionPaidAt`, condicional a nulo, com lock). **Não lança no Caixa**
+  (escolha padrão; não foi pedido). Desfazer: `DELETE
+  /technician-commissions/closings/:id` solta as O.S.
+- Excel no navegador (`xlsx`, abas Resumo e O.S.); PDF no servidor (PDFKit,
+  transmitido, nada em `public/`).
+
+22 testes em `helpers/__tests__/comissaoDoTecnico.spec.ts`,
+`ComissaoDoTecnicoService.spec.ts` e `PdfDasComissoesService.spec.ts`.
+
 ## Extensão do Chrome: o CRM ao lado do WhatsApp Web (2026-11-06)
 
 Pasta `chrome-extension/` (Manifest V3, **Side Panel** do Chrome). O ícone abre

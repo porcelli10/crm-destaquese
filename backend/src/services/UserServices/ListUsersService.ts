@@ -49,6 +49,8 @@ const ListUsersService = async ({
       "companyId",
       "profile",
       "commissionRate",
+      "technicianCommissionRate",
+      "technicianCommissionBase",
       "createdAt",
       "profilePicUrl"
     ],

@@ -67,7 +67,8 @@ import {
   LuWallet,
   LuWorkflow,
   LuWrench,
-  LuZap
+  LuZap,
+  LuCoins
 } from "react-icons/lu";
 
 import { i18n } from "../translate/i18n";
@@ -450,7 +451,7 @@ const reducer = (state, action) => {
  */
 const ROTAS_DO_GRUPO = {
   atendimento: ["/tickets", "/kanban", "/contacts", "/schedules", "/quick-messages", "/todolist", "/metas", "/tags", "/chats"],
-  loja: ["/service-orders", "/products", "/purchases", "/aparelhos-usados", "/entregas", "/finance", "/cobrancas", "/notas-fiscais"],
+  loja: ["/service-orders", "/products", "/purchases", "/aparelhos-usados", "/entregas", "/comissoes-tecnicos", "/finance", "/cobrancas", "/notas-fiscais"],
   indicadores: ["/reports", "/", "/painel", "/vendedores", "/orcamentos", "/fechamentos", "/margin", "/dre"],
   marketing: ["/campaigns", "/contact-lists", "/campaigns-config", "/funnels", "/roulettes", "/meta-ads", "/lead-origins", "/sms"],
   administracao: ["/connections", "/templates", "/users", "/queues", "/phrase-lists", "/flowbuilders", "/queue-integration", "/files", "/messages-api", "/settings"],
@@ -806,6 +807,14 @@ const MainListItems = (props) => {
         <ListItemLink to="/aparelhos-usados" primary="Aparelhos usados" icon={<LuSmartphoneCharging />} />
         <ListItemLink to="/entregas" primary="Entregas" icon={<LuBike />} />
         <ListItemLink to="/finance" primary="Caixa" icon={<LuWallet />} />
+        {/* Admin: é quanto a loja paga a cada técnico. O backend recusa os demais. */}
+        <Can
+          role={user.profile}
+          perform="dashboard:view"
+          yes={() => (
+            <ListItemLink to="/comissoes-tecnicos" primary="Comissão dos técnicos" icon={<LuCoins />} />
+          )}
+        />
         {/* Admin, pela mesma régua do Dashboard: mostra o que foi cobrado de
             TODOS os clientes e decide quanto a loja gasta com isso. O backend
             recusa quem não é admin; isto só evita desenhar um item que sempre
