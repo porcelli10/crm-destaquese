@@ -8,6 +8,7 @@ import { ShowServiceOrderLogoService } from "./ServiceOrderLogoService";
 import { statusLabel, isValidStatus } from "./serviceOrderStatus";
 import { termoDeGarantia } from "./serviceOrderChecklist";
 import { fotosDaEntrada } from "./GenerateServiceOrderPdfService";
+import { apresentacaoParaPaginaPublica } from "./ApresentacaoDaLojaService";
 import { appendStatusHistory, reloadServiceOrder, emitServiceOrder } from "./helpers";
 
 export const gerarToken = (): string => randomUUID().replace(/-/g, "");
@@ -121,7 +122,10 @@ const montarVisaoPublica = async (
     company: company
       ? { name: company.name, logoUrl: urlDaLogo(logoFileName) }
       : null,
-    warrantyTerms: termo
+    warrantyTerms: termo,
+    // Fachada, foto do responsável e o texto da loja — as mesmas do PDF. Só
+    // URLs e textos que a própria loja escreveu para o cliente ler.
+    storeIntro: await apresentacaoParaPaginaPublica(serviceOrder.companyId)
   };
 };
 

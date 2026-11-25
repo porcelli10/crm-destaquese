@@ -14,6 +14,8 @@ import ImageOutlinedIcon from "@material-ui/icons/ImageOutlined";
 import PublishOutlinedIcon from "@material-ui/icons/PublishOutlined";
 import DeleteOutlineIcon from "@material-ui/icons/DeleteOutline";
 
+import Divider from "@material-ui/core/Divider";
+import ServiceOrderBrandingSection from "../ServiceOrderBrandingSection";
 import api from "../../services/api";
 import toastError from "../../errors/toastError";
 
@@ -238,8 +240,8 @@ const ServiceOrderLogoModal = ({ open, onClose }) => {
     : null;
 
   return (
-    <Dialog open={open} onClose={onClose} maxWidth="xs" fullWidth>
-      <DialogTitle>Logo e cor da O.S.</DialogTitle>
+    <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth>
+      <DialogTitle>Personalizar a O.S.</DialogTitle>
       <DialogContent>
         <div className={classes.preview}>
           {loading ? (
@@ -357,6 +359,8 @@ const ServiceOrderLogoModal = ({ open, onClose }) => {
           clara funciona: o texto da faixa fica escuro e os títulos são
           escurecidos no mesmo tom para continuarem legíveis no papel branco.
         </Typography>
+        <Divider style={{ margin: "20px 0 16px" }} />
+        <ServiceOrderBrandingSection open={open} />
       </DialogContent>
       <DialogActions>
         <Button onClick={onClose} color="primary" variant="contained">

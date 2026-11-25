@@ -19,6 +19,10 @@ import {
   termoDeGarantia
 } from "./serviceOrderChecklist";
 import { logger } from "../../utils/logger";
+import {
+  ApresentacaoParaPdf,
+  resolverApresentacaoParaPdf
+} from "./ApresentacaoDaLojaService";
 
 // PDFKit (JS puro) em vez do puppeteer que já existe no projeto: a imagem do
 // backend é node:20-alpine e não tem Chromium — o puppeteer só é usado num
@@ -173,13 +177,108 @@ const desenharFotosDaEntrada = (
   doc.moveDown(0.5);
 };
 
+// A seção "apresentação da loja". Separada para o render ficar legível.
+const desenharApresentacao = (
+  doc: PDFKit.PDFDocument,
+  a: ApresentacaoParaPdf,
+  opcoes: { left: number; pageWidth: number; corDoTitulo: string; corDoFilete: string }
+): void => {
+  const { left, pageWidth, corDoTitulo, corDoFilete } = opcoes;
+  const ALTURA_DA_FACHADA = 130;
+
+  // Sem espaço para a faixa inteira, ela começa na página seguinte em vez de
+  // ser partida ao meio.
+  if (doc.y > doc.page.height - (ALTURA_DA_FACHADA + 90)) doc.addPage();
+
+  doc.moveDown(0.8);
+  const topo = doc.y;
+  doc.rect(left, topo, pageWidth, 2).fill(corDoFilete);
+
+  const y0 = topo + 12;
+  const larguraDaFoto = a.facadePath ? Math.round(pageWidth * 0.42) : 0;
+  const respiro = a.facadePath ? 16 : 0;
+  const xTexto = left + larguraDaFoto + respiro;
+  const larguraDoTexto = pageWidth - larguraDaFoto - respiro;
+  let fundoDaFoto = y0;
+
+  if (a.facadePath) {
+    try {
+      doc.image(a.facadePath, left, y0, {
+        fit: [larguraDaFoto, ALTURA_DA_FACHADA],
+        align: "center",
+        valign: "center"
+      });
+      fundoDaFoto = y0 + ALTURA_DA_FACHADA;
+    } catch (err) {
+      logger.warn(`O.S.: não foi possível desenhar a fachada (${a.facadePath}): ${err}`);
+    }
+  }
+
+  doc.y = y0;
+  if (a.title) {
+    doc
+      .font("Helvetica-Bold")
+      .fontSize(13)
+      .fillColor(corDoTitulo)
+      .text(a.title, xTexto, doc.y, { width: larguraDoTexto });
+    doc.moveDown(0.3);
+  }
+  if (a.text) {
+    doc
+      .font("Helvetica")
+      .fontSize(9)
+      .fillColor("#1A1A1A")
+      .text(a.text, xTexto, doc.y, { width: larguraDoTexto, lineGap: 1.5 });
+    doc.moveDown(0.6);
+  }
+
+  if (a.ownerPath || a.ownerName) {
+    const yDono = doc.y;
+    const TAM = 52;
+    let xNome = xTexto;
+    if (a.ownerPath) {
+      try {
+        doc.save();
+        doc.circle(xTexto + TAM / 2, yDono + TAM / 2, TAM / 2).clip();
+        doc.image(a.ownerPath, xTexto, yDono, { cover: [TAM, TAM], align: "center", valign: "center" });
+        doc.restore();
+        xNome = xTexto + TAM + 10;
+      } catch (err) {
+        doc.restore();
+        logger.warn(`O.S.: não foi possível desenhar a foto do responsável (${a.ownerPath}): ${err}`);
+      }
+    }
+    const larguraDoNome = larguraDoTexto - (xNome - xTexto);
+    const yNome = a.ownerPath ? yDono + TAM / 2 - (a.ownerRole ? 11 : 6) : yDono;
+    if (a.ownerName) {
+      doc
+        .font("Helvetica-Bold")
+        .fontSize(10)
+        .fillColor("#1A1A1A")
+        .text(a.ownerName, xNome, yNome, { width: larguraDoNome });
+    }
+    if (a.ownerRole) {
+      doc
+        .font("Helvetica")
+        .fontSize(8.5)
+        .fillColor(GRAY)
+        .text(a.ownerRole, xNome, doc.y, { width: larguraDoNome });
+    }
+    doc.y = Math.max(doc.y, a.ownerPath ? yDono + TAM : doc.y);
+  }
+
+  doc.y = Math.max(doc.y, fundoDaFoto) + 8;
+  doc.x = left;
+};
+
 // Separado do service para poder ser exercitado sem banco.
 export const renderServiceOrderPdf = async (
   serviceOrder: any,
   companyName: string,
   logoPath?: string | null,
   termo?: string,
-  corDaMarca?: string | null
+  corDaMarca?: string | null,
+  apresentacao?: ApresentacaoParaPdf | null
 ): Promise<Response> => {
   const company = { name: companyName };
 
@@ -583,6 +682,21 @@ export const renderServiceOrderPdf = async (
     sectionTitle
   });
 
+  // ---------- Apresentação da loja ----------
+  //
+  // Foto da fachada, texto de venda e quem responde pela loja. Vem DEPOIS do
+  // conteúdo da O.S. e antes do termo: o documento continua sendo o registro
+  // do conserto, e a apresentação é o fechamento dele. Sem nada configurado,
+  // a seção não existe.
+  if (apresentacao) {
+    desenharApresentacao(doc, apresentacao, {
+      left,
+      pageWidth,
+      corDoTitulo: TEXTO_MARCA,
+      corDoFilete: MARCA
+    });
+  }
+
   // ---------- Termo de garantia ----------
   if (termo) {
     if (doc.y > doc.page.height - 200) doc.addPage();
@@ -655,13 +769,15 @@ const GenerateServiceOrderPdfService = async (
 
   const termo = await termoDeGarantia(Number(companyId));
   const cor = await resolveServiceOrderColor(companyId);
+  const apresentacao = await resolverApresentacaoParaPdf(Number(companyId));
 
   return renderServiceOrderPdf(
     serviceOrder,
     company?.name || "",
     logoPath,
     termo,
-    cor
+    cor,
+    apresentacao
   );
 };
 

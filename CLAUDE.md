@@ -18841,6 +18841,27 @@ notifica ninguém nem vira etapa do quadro.
 
 ---
 
+## Apresentação da loja na O.S. (2026-11-25)
+
+Botão **Personalizar O.S.** (era "Logo e cor") na tela de O.S.: além de logo e
+cor, foto da **fachada**, foto do **responsável**, **título** e **texto de
+apresentação**, e nome/cargo do responsável. Pedido de cliente que queria a
+O.S. "vendendo" a loja.
+
+- Um JSON por empresa em `Settings.serviceOrderBranding`; regras puras em
+  `helpers/apresentacaoDaLoja.ts` (tetos: título 80, texto 600, nome e cargo
+  60 — o texto entra numa faixa do PDF). Serviço
+  `ServiceOrderServices/ApresentacaoDaLojaService.ts`. Rotas
+  `GET|PUT /service-orders/branding`, `POST|DELETE /service-orders/branding/:tipo`
+  (`facade` | `owner`); gravar é admin, ler é de qualquer logado.
+- Fotos como a logo: PNG/JPEG (o PDFKit não desenha outro), até 700 KB, nome
+  `os-<tipo>-<empresa>-<ts>`, a antiga só é apagada depois de gravar a nova. A
+  tela reduz no navegador (`reduzirFoto`, 1600px JPEG).
+- No PDF a seção vem depois do conteúdo e antes do termo de garantia
+  (`desenharApresentacao`); sem nada configurado, não existe. Na página pública
+  (`/os/<token>`) sai em `storeIntro`, só URLs e os textos da loja.
+- Foto que sumiu do disco não derruba o PDF (testado).
+
 ## Modo TV das O.S. (2026-11-25)
 
 Botão **Modo TV** na tela de O.S. (só admin) gera um link `/os-tv/<token>` para

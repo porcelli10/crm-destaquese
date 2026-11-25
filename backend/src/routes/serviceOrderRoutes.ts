@@ -76,6 +76,22 @@ serviceOrderRoutes.post(
   ServiceOrderController.criarFollowupTemplate
 );
 
+// Apresentação da loja na O.S. (fachada, responsável, texto). Antes de
+// "/service-orders/:id", senão "branding" vira um id.
+serviceOrderRoutes.get("/service-orders/branding", isAuth, ServiceOrderController.apresentacao);
+serviceOrderRoutes.put("/service-orders/branding", isAuth, ServiceOrderController.salvarApresentacao);
+serviceOrderRoutes.post(
+  "/service-orders/branding/:tipo",
+  isAuth,
+  upload.single("file"),
+  ServiceOrderController.salvarFotoDaApresentacao
+);
+serviceOrderRoutes.delete(
+  "/service-orders/branding/:tipo",
+  isAuth,
+  ServiceOrderController.removerFotoDaApresentacao
+);
+
 // Link do Modo TV. Antes de "/service-orders/:id", senão "tv-link" vira um id.
 serviceOrderRoutes.get("/service-orders/tv-link", isAuth, ServiceOrderController.tvLink);
 serviceOrderRoutes.post("/service-orders/tv-link", isAuth, ServiceOrderController.gerarTvLink);

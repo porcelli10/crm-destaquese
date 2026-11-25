@@ -368,6 +368,44 @@ const PublicServiceOrder = () => {
           </div>
         )}
 
+        {/* Apresentação da loja: a mesma do PDF, escrita pela loja. */}
+        {os.storeIntro && (
+          <div className={classes.bloco}>
+            {os.storeIntro.facadeUrl && (
+              <img
+                src={os.storeIntro.facadeUrl}
+                alt={`Fachada de ${os.company?.name || "a loja"}`}
+                loading="lazy"
+                style={{ width: "100%", maxHeight: 260, objectFit: "cover", borderRadius: 10, display: "block", marginBottom: 12 }}
+              />
+            )}
+            {os.storeIntro.title && (
+              <div style={{ fontSize: 18, fontWeight: 700, marginBottom: 6 }}>{os.storeIntro.title}</div>
+            )}
+            {os.storeIntro.text && (
+              <div className={classes.texto} style={{ whiteSpace: "pre-line" }}>{os.storeIntro.text}</div>
+            )}
+            {(os.storeIntro.ownerUrl || os.storeIntro.ownerName) && (
+              <div style={{ display: "flex", alignItems: "center", gap: 12, marginTop: 12 }}>
+                {os.storeIntro.ownerUrl && (
+                  <img
+                    src={os.storeIntro.ownerUrl}
+                    alt={os.storeIntro.ownerName || "Responsável pela loja"}
+                    loading="lazy"
+                    style={{ width: 56, height: 56, borderRadius: "50%", objectFit: "cover" }}
+                  />
+                )}
+                <div>
+                  {os.storeIntro.ownerName && <div style={{ fontWeight: 700 }}>{os.storeIntro.ownerName}</div>}
+                  {os.storeIntro.ownerRole && (
+                    <div style={{ fontSize: 13, opacity: 0.7 }}>{os.storeIntro.ownerRole}</div>
+                  )}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
         {os.warrantyTerms && (
           <div className={classes.termo}>{os.warrantyTerms}</div>
         )}

@@ -49,6 +49,12 @@ import {
 } from "../services/ServiceOrderServices/ServiceOrderLogoService";
 import { COR_PADRAO_DA_OS } from "../helpers/corDaOs";
 import {
+  RemoverFotoDaApresentacaoService,
+  SalvarFotoDaApresentacaoService,
+  SalvarTextosDaApresentacaoService,
+  ShowApresentacaoService
+} from "../services/ServiceOrderServices/ApresentacaoDaLojaService";
+import {
   GerarTokenDaTvService,
   ObterTokenDaTvService,
   RevogarTokenDaTvService
@@ -620,4 +626,55 @@ export const revogarTvLink = async (
   exigirAdmin(profile);
   await RevogarTokenDaTvService(companyId);
   return res.json({ token: null });
+};
+
+/*
+ * Apresentação da loja na O.S. (fachada, foto do responsável e texto). Ler é
+ * de qualquer logado (a tela mostra a prévia); gravar é de admin, a mesma
+ * régua da logo.
+ */
+export const apresentacao = async (req: Request, res: Response): Promise<Response> => {
+  const { companyId } = req.user;
+  return res.json(await ShowApresentacaoService(companyId));
+};
+
+export const salvarApresentacao = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  const { companyId, profile } = req.user;
+  exigirAdmin(profile);
+  return res.json(await SalvarTextosDaApresentacaoService(companyId, req.body));
+};
+
+export const salvarFotoDaApresentacao = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  const { companyId, profile } = req.user;
+  if (profile !== "admin") {
+    // O multer já gravou o arquivo: sem isso a recusa o deixaria largado.
+    try {
+      if (req.file?.path && fs.existsSync(req.file.path)) fs.unlinkSync(req.file.path);
+    } catch (e) {
+      /* nada */
+    }
+    throw new AppError("ERR_NO_PERMISSION", 403);
+  }
+  return res.json(
+    await SalvarFotoDaApresentacaoService(
+      companyId,
+      req.params.tipo,
+      req.file as Express.Multer.File
+    )
+  );
+};
+
+export const removerFotoDaApresentacao = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  const { companyId, profile } = req.user;
+  exigirAdmin(profile);
+  return res.json(await RemoverFotoDaApresentacaoService(companyId, req.params.tipo));
 };
