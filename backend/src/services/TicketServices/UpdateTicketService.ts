@@ -3,6 +3,7 @@ import moment from "moment";
 import * as Sentry from "@sentry/node";
 import CheckContactOpenTickets from "../../helpers/CheckContactOpenTickets";
 import SetTicketMessagesAsRead from "../../helpers/SetTicketMessagesAsRead";
+import { lidaSoPeloVendedor } from "../../helpers/lidaSoPeloVendedor";
 import { getIO } from "../../libs/socket";
 import Ticket from "../../models/Ticket";
 import Queue from "../../models/Queue";
@@ -263,7 +264,11 @@ const UpdateTicketService = async ({
       status = "open";
     }
 
-    await SetTicketMessagesAsRead(ticket);
+    // Com "só marcar como lida quando o vendedor responder", aceitar ou
+    // transferir não zera o contador — só a resposta ou o botão.
+    if (!(await lidaSoPeloVendedor(companyId))) {
+      await SetTicketMessagesAsRead(ticket);
+    }
 
     const oldStatus = ticket.status;
     const oldUserId = ticket.user?.id;

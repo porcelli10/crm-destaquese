@@ -25,6 +25,13 @@ interface TicketData {
  */
 export const SOMAR_UMA_NAO_LIDA = -1;
 
+/**
+ * Mensagem que SAIU sem ter sido digitada por uma pessoa (resposta do agente
+ * de IA, automação): o contador fica como está. Responder só marca a conversa
+ * como lida quando é gente que responde (2026-11-25).
+ */
+export const MANTER_NAO_LIDAS = -2;
+
 const FindOrCreateTicketService = async (
   contact: Contact,
   whatsappId: number,
@@ -48,7 +55,13 @@ const FindOrCreateTicketService = async (
   const naoLidas = (atual?: number | null): number =>
     unreadMessages === SOMAR_UMA_NAO_LIDA
       ? (Number(atual) || 0) + 1
-      : unreadMessages;
+      : unreadMessages === MANTER_NAO_LIDAS
+        ? Number(atual) || 0
+        : unreadMessages;
+
+  // "Chegou mensagem do cliente": é o que decide avisar o agente na reabertura.
+  const doCliente =
+    unreadMessages === SOMAR_UMA_NAO_LIDA || unreadMessages > 0;
 
   let ticket = await Ticket.findOne({
     where: {
@@ -111,7 +124,7 @@ const FindOrCreateTicketService = async (
     // entram. Sem await: o aviso ao agente é HTTP (até 15 s) e não pode segurar a
     // gravação da mensagem; o serviço nunca rejeita. Ver
     // SuporteAoReabrirComAgenteCaladoService (RC Tech 09–10/11, iBtech 07/11).
-    if (unreadMessages !== 0 && !groupContact) {
+    if (doCliente && !groupContact) {
       void SuporteAoReabrirComAgenteCaladoService(companyId, ticket.id);
     }
   }

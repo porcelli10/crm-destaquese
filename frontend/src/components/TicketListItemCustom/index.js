@@ -30,6 +30,7 @@ import { v4 as uuidv4 } from "uuid";
 
 import AndroidIcon from "@material-ui/icons/Android";
 import VisibilityIcon from "@material-ui/icons/Visibility";
+import DoneAllIcon from "@material-ui/icons/DoneAll";
 import DescriptionOutlinedIcon from "@material-ui/icons/DescriptionOutlined";
 import {
   statusColor,
@@ -649,6 +650,26 @@ const destacarPalavras = (texto, termo) => {
                       : format(quando, "dd/MM/yyyy");
                   })()}
                 </span>
+              )}
+              {ticket.unreadMessages > 0 && (
+                <Tooltip title="Marcar como lida">
+                  <DoneAllIcon
+                    aria-label="Marcar como lida"
+                    onClick={async (e) => {
+                      // O card inteiro abre a conversa: sem isto, marcar
+                      // como lida abriria junto (e abrir já zera, salvo com
+                      // "só o vendedor marca como lida" ligado).
+                      e.stopPropagation();
+                      try {
+                        await api.post(`/tickets/${ticket.id}/read`);
+                      } catch (err) {
+                        toastError(err);
+                      }
+                    }}
+                    fontSize="small"
+                    style={{ color: grey[500], cursor: "pointer", marginLeft: 4 }}
+                  />
+                </Tooltip>
               )}
               {ticket.unreadMessages > 0 && (
                 <Badge

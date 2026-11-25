@@ -303,6 +303,8 @@ export default function Options(props) {
   const [naoLidaMinutos, setNaoLidaMinutos] = useState("10");
   const [loadingNaoLidaMinutos, setLoadingNaoLidaMinutos] = useState(false);
   const [assumirAoResponder, setAssumirAoResponder] = useState("enabled"); // 2026-10-17: ligado por padrão
+  const [lidaSoPeloVendedor, setLidaSoPeloVendedor] = useState("disabled");
+  const [loadingLidaSoPeloVendedor, setLoadingLidaSoPeloVendedor] = useState(false);
   const [loadingAssumirAoResponder, setLoadingAssumirAoResponder] =
     useState(false);
 
@@ -362,6 +364,8 @@ export default function Options(props) {
         setNaoLidaMinutos(String(Number(naoLida.value)));
       }
 
+      const lidaVendedor = settings.find((s) => s.key === "lidaSoPeloVendedor");
+      setLidaSoPeloVendedor(lidaVendedor?.value === "enabled" ? "enabled" : "disabled");
       const assumir = settings.find((s) => s.key === "assumirAoResponder");
       // Sem chave gravada = ligado (padrão desde 2026-10-17, espelha o backend).
       if (assumir) {
@@ -562,6 +566,14 @@ export default function Options(props) {
     await update({ key: "unreadAfterViewMinutes", value });
     toast.success(i18n.t("settings.options.toasts.success"));
     setLoadingNaoLidaMinutos(false);
+  }
+
+  async function handleChangeLidaSoPeloVendedor(value) {
+    setLidaSoPeloVendedor(value);
+    setLoadingLidaSoPeloVendedor(true);
+    await update({ key: "lidaSoPeloVendedor", value });
+    toast.success(i18n.t("settings.options.toasts.success"));
+    setLoadingLidaSoPeloVendedor(false);
   }
 
   async function handleChangeAssumirAoResponder(value) {
@@ -1239,6 +1251,28 @@ export default function Options(props) {
               {loadingAssumirAoResponder
                 ? i18n.t("settings.options.updating")
                 : "Ligado por padrão. Quem responde pelo painel um atendimento sem dono (na FixIA ou com o agente de IA atendendo) passa a ser o atendente dele: vai para a aba Equipe, com a foto no card, e o agente de IA é pausado naquele contato. Resposta pelo celular marca o card como Assumido no WA. Desligue só se não quiser que responder assuma."}
+            </FormHelperText>
+          </FormControl>
+        </Grid>
+
+        <Grid xs={12} sm={6} md={4} item>
+          <FormControl className={classes.selectContainer}>
+            <FormControlLabel
+              control={
+                <Switch
+                  color="primary"
+                  checked={lidaSoPeloVendedor === "enabled"}
+                  onChange={(e) =>
+                    handleChangeLidaSoPeloVendedor(e.target.checked ? "enabled" : "disabled")
+                  }
+                />
+              }
+              label="Só marcar como lida quando o vendedor responder"
+            />
+            <FormHelperText>
+              {loadingLidaSoPeloVendedor
+                ? i18n.t("settings.options.updating")
+                : "Ligado, abrir, aceitar ou transferir a conversa não tira o contador de não lidas: ele só some quando uma pessoa responde (pelo painel ou pelo celular) ou alguém clica em Marcar como lida (no card ou no menu da conversa). Resposta do agente de IA nunca marca como lida."}
             </FormHelperText>
           </FormControl>
         </Grid>

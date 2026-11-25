@@ -12,7 +12,8 @@ import ShowTicketService from "../TicketServices/ShowTicketService";
 import Contact from "../../models/Contact";
 import CreateOrUpdateContactService from "../ContactServices/CreateOrUpdateContactService";
 import FindOrCreateTicketService, {
-  SOMAR_UMA_NAO_LIDA
+  SOMAR_UMA_NAO_LIDA,
+  MANTER_NAO_LIDAS
 } from "../TicketServices/FindOrCreateTicketService";
 import AcceptTicketFromPhoneReply from "../TicketServices/AcceptTicketFromPhoneReply";
 import { envioUazapiEmCurso, esperarGravacaoDoEco } from "../../helpers/envioUazapiEmCurso";
@@ -22,6 +23,8 @@ import isSafePublicUrl from "../../helpers/isSafePublicUrl";
 import { stopUazapiPoller } from "./StartUazapiSession";
 import { getGroupInfo, downloadMessageMedia } from "./uazapiApi";
 import DispatchUazapiIntegration from "./DispatchUazapiIntegration";
+import FotoDePerfilUazapi from "./FotoDePerfilUazapi";
+import { brazilianNumberVariants } from "../../helpers/numeroBrasileiro";
 import { deveAplicarAck } from "../../helpers/ackDaMensagem";
 import DetectarOrigemDoLeadService from "../LeadOriginServices/DetectarOrigemDoLeadService";
 import RunMessageReceivedAutomationsService from "../KanbanAutomationServices/RunMessageReceivedAutomationsService";
@@ -185,7 +188,8 @@ const resolveGroupName = async (
 
 const handleIncomingMessage = async (
   whatsapp: Whatsapp,
-  raw: any
+  raw: any,
+  chat?: any
 ): Promise<void> => {
   const messages = Array.isArray(raw) ? raw : [raw];
 
@@ -273,12 +277,29 @@ const handleIncomingMessage = async (
       contactName = fromMe ? number : message?.senderName || number;
     }
 
+    // Foto de perfil (cópia local, renovada a cada 7 dias). `undefined` não
+    // mexe no que está gravado — ver FotoDePerfilUazapi.
+    let profilePicUrl: string | undefined;
+    if (!isGroup) {
+      const existente = await Contact.findOne({
+        where: { number: brazilianNumberVariants(number), companyId },
+        attributes: ["profilePicUrl"]
+      });
+      profilePicUrl = await FotoDePerfilUazapi({
+        whatsapp,
+        number,
+        atual: existente?.profilePicUrl,
+        chat
+      });
+    }
+
     const contact = await CreateOrUpdateContactService({
       name: contactName,
       number,
       isGroup,
       companyId,
-      whatsappId: whatsapp.id
+      whatsappId: whatsapp.id,
+      profilePicUrl
     });
 
     // Para grupos, passamos o contato do grupo como `groupContact` (5º arg) para
@@ -304,7 +325,13 @@ const handleIncomingMessage = async (
       whatsapp.id,
       // Recebida soma 1; o eco do que saiu daqui (fromMe) zera — quem
       // respondeu, leu. Passava `1` fixo nos dois casos.
-      fromMe ? 0 : SOMAR_UMA_NAO_LIDA,
+      // Enviada PELA API (`wasSentByApi`: o agente de IA ou automação mandando
+      // direto pela uazapi) não é gente respondendo: o contador fica.
+      fromMe
+        ? message?.wasSentByApi === true
+          ? MANTER_NAO_LIDAS
+          : 0
+        : SOMAR_UMA_NAO_LIDA,
       companyId,
       isGroup ? contact : undefined
     );
@@ -475,7 +502,11 @@ const HandleUazapiWebhook = async (
     }
 
     if (eventType === "messages" || eventType === "message") {
-      await handleIncomingMessage(whatsapp, getMessage(payload));
+      await handleIncomingMessage(
+        whatsapp,
+        getMessage(payload),
+        payload?.chat || payload?.data?.chat
+      );
       return;
     }
   } catch (err) {

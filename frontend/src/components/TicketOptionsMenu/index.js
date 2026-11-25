@@ -217,9 +217,10 @@ const TicketOptionsMenu = ({ ticket, menuOpen, handleClose, anchorEl }) => {
 						{i18n.t("ticketOptionsMenu.markAsUnread")}
 					</MenuItem>
 				)}
-				{/* Só quando o cliente falou por último: é o caso em que o
-				    atendimento voltaria sozinho a não lido. */}
-				{ticket.status !== "closed" && ticket.lastMessageFromMe === false && (
+				{/* Com o contador aceso, ou com o cliente falando por último
+				    (caso em que o atendimento voltaria sozinho a não lido). */}
+				{ticket.status !== "closed" &&
+					(ticket.lastMessageFromMe === false || ticket.unreadMessages > 0) && (
 					<MenuItem onClick={handleMarcarComoLida}>
 						Marcar como lida
 					</MenuItem>

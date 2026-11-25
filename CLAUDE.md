@@ -4006,6 +4006,28 @@ nosso, interno**.
 
 ---
 
+## Não lida: só o vendedor marca, botão de marcar e foto no uazapi (2026-11-25)
+
+- **`Settings.lidaSoPeloVendedor`** (`enabled`, nasce desligado; Opções, ao lado
+  de "Visualizou e não respondeu"; `helpers/lidaSoPeloVendedor`). Ligado, abrir a
+  conversa (`MessageController.index`) e aceitar/transferir
+  (`UpdateTicketService`) NÃO chamam `SetTicketMessagesAsRead`: o contador só
+  zera com resposta de pessoa (painel ou celular) ou com "Marcar como lida".
+- **Resposta da IA nunca zera, em todas as empresas**: `MANTER_NAO_LIDAS` (-2)
+  no `FindOrCreateTicketService` — usado no `/api/messages/send` sem `ticketId`
+  (passava `0`) e no eco uazapi com `message.wasSentByApi === true` (campo NÃO
+  conferido num payload real; se não vier, segue zerando como antes). A
+  reabertura avisa o agente só quando a mensagem é do cliente (`doCliente`).
+- **Botão ✓✓ "Marcar como lida"** no card da lista (com não lidas) e o item do
+  menu ⋮ passou a aparecer também com o contador aceso.
+- **Foto de perfil no uazapi** (`UazapiServices/FotoDePerfilUazapi`): o webhook
+  nunca passava foto. Vem do objeto `chat` do webhook (`imagePreview`/`image`)
+  ou de `POST /chat/details`; cópia LOCAL `public/uazapi-foto-<ts>.jpg`
+  (a URL do CDN expira), renovada a cada 7 dias pela data do nome, cópia antiga
+  apagada; contato sem foto só é perguntado de novo depois de 6 h (memória).
+  Nomes dos campos não conferidos num payload real. Só conversa privada.
+- Editar/apagar no uazapi já existia (2026-11-18); continua sem teste real.
+
 ## Visualizou e não respondeu: o badge de não lida volta (2026-11-18)
 
 Pedido do Fabio. Abrir a conversa zera o contador como sempre; se o cliente

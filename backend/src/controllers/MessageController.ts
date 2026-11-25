@@ -6,6 +6,7 @@ import { limparMidiaDoEnvioFalho } from "../helpers/apagarUploadNaoEnviado";
 import { prepararMidiaParaEnvio } from "../helpers/prepararMidiaParaEnvio";
 
 import SetTicketMessagesAsRead from "../helpers/SetTicketMessagesAsRead";
+import { lidaSoPeloVendedor } from "../helpers/lidaSoPeloVendedor";
 import { getIO } from "../libs/socket";
 import TranscreverAudioService, {
   transcricaoDisponivel
@@ -23,7 +24,9 @@ import ListMessagesService from "../services/MessageServices/ListMessagesService
 import SearchMessagesService from "../services/MessageServices/SearchMessagesService";
 import MidiasDaConversaService from "../services/MessageServices/MidiasDaConversaService";
 import ShowTicketService from "../services/TicketServices/ShowTicketService";
-import FindOrCreateTicketService from "../services/TicketServices/FindOrCreateTicketService";
+import FindOrCreateTicketService, {
+  MANTER_NAO_LIDAS
+} from "../services/TicketServices/FindOrCreateTicketService";
 import UpdateTicketService from "../services/TicketServices/UpdateTicketService";
 import DeleteWhatsAppMessage from "../services/WbotServices/DeleteWhatsAppMessage";
 import {
@@ -157,7 +160,9 @@ export const index = async (req: Request, res: Response): Promise<Response> => {
   const espiando =
     String(req.query.espiar) === "true" || Boolean(req.user.somenteLeitura);
 
-  if (!espiando) {
+  // Com "só marcar como lida quando o vendedor responder", abrir a conversa
+  // não zera o contador: quem zera é a resposta ou o botão Marcar como lida.
+  if (!espiando && !(await lidaSoPeloVendedor(companyId))) {
     SetTicketMessagesAsRead(ticket);
   }
 
@@ -465,7 +470,10 @@ export const send = async (req: Request, res: Response): Promise<Response> => {
         });
       }
 
-      ticket = await FindOrCreateTicketService(contact, conexao.id!, 0, companyId);
+      // MANTER_NAO_LIDAS: quem entra por aqui é o agente de IA (ou o n8n) —
+      // resposta de robô não marca a conversa como lida. Passava `0`, que
+      // zerava o contador a cada resposta da IA sem `ticketId`.
+      ticket = await FindOrCreateTicketService(contact, conexao.id!, MANTER_NAO_LIDAS, companyId);
     }
 
     // Conexão do token ≠ conexão usada é o sinal de token colado errado (ou

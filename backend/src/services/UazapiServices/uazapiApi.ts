@@ -238,3 +238,20 @@ export const editMessage = async (
   );
   return data;
 };
+
+/**
+ * Detalhes de um chat — inclui a foto de perfil (`image` e `imagePreview`,
+ * URLs do CDN do WhatsApp que expiram em alguns dias). `preview: true` pede a
+ * versão pequena, que é a que o avatar do card usa.
+ */
+export const getChatDetails = async (
+  token: string,
+  number: string
+): Promise<any> => {
+  const { data } = await api().post(
+    "/chat/details",
+    { number, preview: true },
+    { headers: { token } }
+  );
+  return Array.isArray(data) ? data[0] : data;
+};
