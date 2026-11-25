@@ -18841,6 +18841,30 @@ notifica ninguém nem vira etapa do quadro.
 
 ---
 
+## Modo TV das O.S. (2026-11-25)
+
+Botão **Modo TV** na tela de O.S. (só admin) gera um link `/os-tv/<token>` para
+deixar numa TV da bancada: O.S. em andamento (fora `STATUS_QUE_ENCERRAM`) com
+nº, equipamento, situação, prazo e primeiro nome do técnico, letra grande, fundo
+escuro. Pedido de cliente.
+
+- Token por EMPRESA em `Settings.serviceOrderTvToken` (32 hex, `gerarToken` da
+  O.S. pública). Gerar de novo invalida o anterior; Revogar apaga.
+  `GET|POST|DELETE /service-orders/tv-link` (admin) e
+  `GET /public/os-tv/:token` (sem login, `PainelTvDaOsService`).
+- **Sem dado de cliente**: a resposta é montada por inclusão — nada de nome,
+  telefone, valor, senha ou observação. Quem está no balcão lê a TV.
+- Token fora do formato e token de ninguém: o mesmo 404. Empresa pausada:
+  403 **`ERR_TV_PAUSED`**, não `ERR_COMPANY_PAUSED` (esse faz o `useAuth`
+  mandar o navegador ao login).
+- Destaque (`helpers/painelTvDaOs.ts`, testado): vencido > urgente > vence
+  hoje/amanhã > aguardando peça. O prazo é DIA civil do Brasil contra o dia
+  gravado (a previsão é meia-noite UTC do `<input type=date>`).
+- Coluna nova **`ServiceOrders.urgent`** (migration `20261125120000`, nasce
+  false): caixa "Urgente" no modal, etiqueta no quadro e na lista.
+- A TV consulta a cada 20 s (não há socket sem sessão), mantém o último
+  retrato se a rede cair e gira as páginas a cada 15 s quando não cabe.
+
 ## Extensão do Chrome: o CRM ao lado do WhatsApp Web (2026-11-06)
 
 Pasta `chrome-extension/` (Manifest V3, **Side Panel** do Chrome). O ícone abre

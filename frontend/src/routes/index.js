@@ -30,6 +30,7 @@ import Login from "../pages/Login/";
  */
 const ForgetPassword = lazy(() => import("../pages/ForgetPassWord/"));
 const PublicServiceOrder = lazy(() => import("../pages/PublicServiceOrder"));
+const ServiceOrdersTv = lazy(() => import("../pages/ServiceOrdersTv"));
 const PublicRoulette = lazy(() => import("../pages/PublicRoulette"));
 
 const Dashboard = lazy(() => import("../pages/Dashboard/"));
@@ -126,6 +127,8 @@ const Routes = () => {
                 `routes/Route.js`.
               */}
               <Route exact path="/os/:token" component={PublicServiceOrder} isPublic />
+              {/* Modo TV das O.S.: link por empresa, com token, sem login. */}
+              <Route exact path="/os-tv/:token" component={ServiceOrdersTv} isPublic />
               <Route exact path="/entrega/:token" component={PublicDelivery} isPublic />
               {/*
                 A roleta premiada, aberta pelo cliente da loja depois de escanear o

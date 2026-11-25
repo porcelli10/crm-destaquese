@@ -334,6 +334,24 @@ const ServiceOrderBoard = ({
             </div>
           )}
 
+          {order.urgent && (
+            <div style={{ marginTop: 4 }}>
+              <span
+                style={{
+                  display: "inline-block",
+                  background: "#FFD6D6",
+                  color: "#9A0A0A",
+                  fontWeight: 700,
+                  fontSize: "0.7rem",
+                  padding: "1px 6px",
+                  borderRadius: 4,
+                }}
+              >
+                Urgente
+              </span>
+            </div>
+          )}
+
           {order.needsPart && (
             <div style={{ marginTop: 4 }}>
               <span

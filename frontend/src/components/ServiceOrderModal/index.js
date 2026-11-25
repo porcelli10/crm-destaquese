@@ -136,6 +136,7 @@ const emptyOrder = {
   reportedIssue: "",
   needsPart: false,
   partDescription: "",
+  urgent: false,
   diagnosis: "",
   solution: "",
   internalNotes: "",
@@ -1283,6 +1284,20 @@ const ServiceOrderModal = ({
                   multiline: true,
                   minRows: 2,
                 })}
+              </Grid>
+              <Grid item xs={12}>
+                <FormControlLabel
+                  control={
+                    <Checkbox
+                      color="primary"
+                      checked={!!order.urgent}
+                      onChange={(e) =>
+                        setOrder((prev) => ({ ...prev, urgent: e.target.checked }))
+                      }
+                    />
+                  }
+                  label="Urgente (destaca no quadro e no Modo TV)"
+                />
               </Grid>
               <Grid item xs={12} sm={order.needsPart ? 5 : 12}>
                 <FormControlLabel

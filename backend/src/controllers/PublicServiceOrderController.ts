@@ -4,6 +4,7 @@ import {
   showByToken,
   decideByToken
 } from "../services/ServiceOrderServices/PublicServiceOrderService";
+import { PainelTvPorTokenService } from "../services/ServiceOrderServices/PainelTvDaOsService";
 
 /*
  * Rotas SEM autenticação: quem chega aqui é o cliente da loja, pelo link que
@@ -26,4 +27,11 @@ export const decide = async (
   const { decision } = req.body;
 
   return res.json(await decideByToken(req.params.token, decision));
+};
+
+// GET /public/os-tv/:token — o painel do Modo TV. Sem login: o token é da
+// empresa, e a resposta não traz dado de cliente (ver PainelTvDaOsService).
+export const tv = async (req: Request, res: Response): Promise<Response> => {
+  res.set("Cache-Control", "no-store");
+  return res.json(await PainelTvPorTokenService(req.params.token));
 };

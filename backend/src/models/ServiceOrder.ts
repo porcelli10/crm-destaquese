@@ -210,6 +210,11 @@ class ServiceOrder extends Model<ServiceOrder> {
   @Column(DataType.BOOLEAN)
   needsPart: boolean;
 
+  /** Marcado pela equipe: destaca no quadro, na lista e no Modo TV. */
+  @Default(false)
+  @Column(DataType.BOOLEAN)
+  urgent: boolean;
+
   /** Qual peça precisa ser pedida (texto livre). */
   @Column(DataType.STRING)
   partDescription: string;

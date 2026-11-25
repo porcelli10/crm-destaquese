@@ -49,6 +49,11 @@ import {
 } from "../services/ServiceOrderServices/ServiceOrderLogoService";
 import { COR_PADRAO_DA_OS } from "../helpers/corDaOs";
 import {
+  GerarTokenDaTvService,
+  ObterTokenDaTvService,
+  RevogarTokenDaTvService
+} from "../services/ServiceOrderServices/PainelTvDaOsService";
+import {
   termoParaTela,
   salvarTermoDeGarantia
 } from "../services/ServiceOrderServices/serviceOrderChecklist";
@@ -581,4 +586,38 @@ export const saveTerms = async (
   return res
     .status(200)
     .json(await salvarTermoDeGarantia(companyId, { texto, imprimir }));
+};
+
+/*
+ * Link do Modo TV (painel das O.S. para a TV da bancada). Ver, gerar e revogar
+ * são de ADMIN: o link dá acesso sem login à lista de O.S. em andamento, e quem
+ * o tem pode deixá-lo aberto em qualquer tela.
+ */
+const exigirAdmin = (profile: string) => {
+  if (profile !== "admin") throw new AppError("ERR_NO_PERMISSION", 403);
+};
+
+export const tvLink = async (req: Request, res: Response): Promise<Response> => {
+  const { companyId, profile } = req.user;
+  exigirAdmin(profile);
+  return res.json({ token: await ObterTokenDaTvService(companyId) });
+};
+
+export const gerarTvLink = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  const { companyId, profile } = req.user;
+  exigirAdmin(profile);
+  return res.json({ token: await GerarTokenDaTvService(companyId) });
+};
+
+export const revogarTvLink = async (
+  req: Request,
+  res: Response
+): Promise<Response> => {
+  const { companyId, profile } = req.user;
+  exigirAdmin(profile);
+  await RevogarTokenDaTvService(companyId);
+  return res.json({ token: null });
 };

@@ -51,6 +51,8 @@ import { useLocation } from "react-router-dom";
 import ServiceOrderSendResult from "../../components/ServiceOrderSendResult";
 import ServiceOrderNotificationsModal from "../../components/ServiceOrderNotificationsModal";
 import ServiceOrderLogoModal from "../../components/ServiceOrderLogoModal";
+import ServiceOrderTvModal from "../../components/ServiceOrderTvModal";
+import TvOutlinedIcon from "@material-ui/icons/TvOutlined";
 import ServiceOrderLabelModal from "../../components/ServiceOrderLabelModal";
 import ServiceOrderTermsModal from "../../components/ServiceOrderTermsModal";
 import MaposIntegrationModal from "../../components/MaposIntegrationModal";
@@ -161,6 +163,7 @@ const ServiceOrders = () => {
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [notificationsOpen, setNotificationsOpen] = useState(false);
   const [logoOpen, setLogoOpen] = useState(false);
+  const [tvOpen, setTvOpen] = useState(false);
   const [termsOpen, setTermsOpen] = useState(false);
   const [inforosOpen, setInforosOpen] = useState(false);
   // Quando o envio não deu: a frase e o link público, num diálogo.
@@ -351,6 +354,7 @@ const ServiceOrders = () => {
         open={termsOpen}
         onClose={() => setTermsOpen(false)}
       />
+      <ServiceOrderTvModal open={tvOpen} onClose={() => setTvOpen(false)} />
       <ServiceOrderLogoModal
         open={logoOpen}
         onClose={() => setLogoOpen(false)}
@@ -436,6 +440,19 @@ const ServiceOrders = () => {
                 onClick={() => setNotificationsOpen(true)}
               >
                 Avisos
+              </Button>
+            </Tooltip>
+          )}
+          {/* O link da TV abre a lista sem login: so admin gera e revoga. */}
+          {user.profile === "admin" && (
+            <Tooltip title="Painel das O.S. em andamento para deixar numa TV da bancada, atualizado sozinho">
+              <Button
+                variant="outlined"
+                color="primary"
+                startIcon={<TvOutlinedIcon />}
+                onClick={() => setTvOpen(true)}
+              >
+                Modo TV
               </Button>
             </Tooltip>
           )}
@@ -537,6 +554,20 @@ const ServiceOrders = () => {
                   {[order.equipmentType, order.brand, order.model, order.color]
                     .filter(Boolean)
                     .join(" · ") || "-"}
+                  {order.urgent && (
+                    <Chip
+                      size="small"
+                      label="Urgente"
+                      style={{
+                        display: "block",
+                        marginTop: 4,
+                        width: "fit-content",
+                        background: "#FFD6D6",
+                        color: "#9A0A0A",
+                        fontWeight: 700,
+                      }}
+                    />
+                  )}
                   {order.needsPart && (
                     <Chip
                       size="small"

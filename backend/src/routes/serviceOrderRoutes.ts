@@ -76,6 +76,11 @@ serviceOrderRoutes.post(
   ServiceOrderController.criarFollowupTemplate
 );
 
+// Link do Modo TV. Antes de "/service-orders/:id", senão "tv-link" vira um id.
+serviceOrderRoutes.get("/service-orders/tv-link", isAuth, ServiceOrderController.tvLink);
+serviceOrderRoutes.post("/service-orders/tv-link", isAuth, ServiceOrderController.gerarTvLink);
+serviceOrderRoutes.delete("/service-orders/tv-link", isAuth, ServiceOrderController.revogarTvLink);
+
 // Também antes de "/service-orders/:id", pelo mesmo motivo: senão "logo"
 // entraria como id e cairia no show/update/delete de uma O.S.
 serviceOrderRoutes.get(

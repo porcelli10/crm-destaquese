@@ -22,4 +22,7 @@ publicServiceOrderRoutes.post(
   PublicServiceOrderController.decide
 );
 
+// Modo TV: painel das O.S. em andamento para a TV da bancada.
+publicServiceOrderRoutes.get("/public/os-tv/:token", PublicServiceOrderController.tv);
+
 export default publicServiceOrderRoutes;
