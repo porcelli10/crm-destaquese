@@ -3,6 +3,10 @@ import { useHistory } from "react-router-dom";
 
 import { makeStyles } from "@material-ui/core/styles";
 import FilterListIcon from "@material-ui/icons/FilterList";
+import UnfoldLessIcon from "@material-ui/icons/UnfoldLess";
+import UnfoldMoreIcon from "@material-ui/icons/UnfoldMore";
+import IconButton from "@material-ui/core/IconButton";
+import Tooltip from "@material-ui/core/Tooltip";
 import Paper from "@material-ui/core/Paper";
 import SearchIcon from "@material-ui/icons/Search";
 import InputBase from "@material-ui/core/InputBase";
@@ -125,6 +129,25 @@ const useStyles = makeStyles(theme => ({
 	//
 	// Lado a lado, e não empilhados: a lista de atendimentos é uma coluna alta e
 	// estreita, e cada faixa a mais rouba altura de quem se quer ver.
+	/*
+	 * "Recolher" (2026-11-25): esconde busca, abas de cima, botões e filtros,
+	 * deixando só FixIA · Suporte · Equipe e a lista. Por CSS, nunca
+	 * desmontando — cada filtro guarda a própria seleção e zera ao montar, e
+	 * desmontar apagaria um filtro que continua valendo na lista.
+	 */
+	escondido: {
+		display: "none !important",
+	},
+	linhaDasAbasDoAtendimento: {
+		display: "flex",
+		alignItems: "center",
+		"& > :first-child": { flex: 1, minWidth: 0 },
+	},
+	botaoRecolher: {
+		padding: 6,
+		flexShrink: 0,
+	},
+
 	faixaDeFiltros: {
 		background: theme.palette.optionsBackground,
 		padding: theme.spacing(0, 0, 1),
@@ -269,6 +292,23 @@ const TicketsManagerTabs = () => {
 
   const [searchParam, setSearchParam] = useState("");
   const [tab, setTab] = useState("open");
+  // Cabeçalho recolhido: lembrado por navegador. Só vale na aba de
+  // atendimentos abertos — é nela que mora o botão de abrir de novo.
+  const [cabecalhoRecolhido, setCabecalhoRecolhido] = useState(() => {
+    try {
+      return localStorage.getItem("atendimentosCabecalhoRecolhido") === "1";
+    } catch (e) {
+      return false;
+    }
+  });
+  const alternarCabecalho = () =>
+    setCabecalhoRecolhido((v) => {
+      try {
+        localStorage.setItem("atendimentosCabecalhoRecolhido", v ? "0" : "1");
+      } catch (e) {}
+      return !v;
+    });
+  const recolher = cabecalhoRecolhido && tab === "open";
   const [tabOpen, setTabOpen] = useState("open");
   const [newTicketModalOpen, setNewTicketModalOpen] = useState(false);
   const [sendTemplateOpen, setSendTemplateOpen] = useState(false);
@@ -522,7 +562,7 @@ const TicketsManagerTabs = () => {
           if (resultado?.uuid) history.push(`/tickets/${resultado.uuid}`);
         }}
       />
-      <Paper elevation={0} square className={classes.searchBox}>
+      <Paper elevation={0} square className={clsx(classes.searchBox, { [classes.escondido]: recolher })}>
         <div className={classes.serachInputWrapper}>
           <SearchIcon className={classes.searchIcon} />
           <InputBase
@@ -534,7 +574,7 @@ const TicketsManagerTabs = () => {
           />
         </div>
       </Paper>
-      <Paper elevation={0} square className={classes.tabsHeader}>
+      <Paper elevation={0} square className={clsx(classes.tabsHeader, { [classes.escondido]: recolher })}>
         <Tabs
           value={tab === "search" ? false : tab}
           onChange={handleChangeTab}
@@ -563,7 +603,7 @@ const TicketsManagerTabs = () => {
           />
         </Tabs>
       </Paper>
-      <Paper square elevation={0} className={classes.ticketOptionsBox}>
+      <Paper square elevation={0} className={clsx(classes.ticketOptionsBox, { [classes.escondido]: recolher })}>
         <div className={classes.botoesDeInicio}>
           <Button
             variant="outlined"
@@ -659,6 +699,7 @@ const TicketsManagerTabs = () => {
         elevation={0}
         className={clsx(classes.faixaDeFiltros, {
           [classes.filtrosRecolhidos]: !filtrosAbertos,
+          [classes.escondido]: recolher,
         })}
       >
         <div className={classes.pilulas} role="tablist" aria-label="Recorte da lista">
@@ -696,6 +737,7 @@ const TicketsManagerTabs = () => {
       </Paper>
 
       <TabPanel value={tab} name="open" className={classes.ticketsWrapper}>
+        <div className={classes.linhaDasAbasDoAtendimento}>
         <Tabs
           value={tabOpen}
           onChange={handleChangeTabOpen}
@@ -754,6 +796,30 @@ const TicketsManagerTabs = () => {
             value={"open"}
           />
         </Tabs>
+        <Tooltip title={cabecalhoRecolhido ? "Mostrar busca e filtros" : "Recolher busca e filtros"}>
+          <IconButton
+            size="small"
+            className={classes.botaoRecolher}
+            aria-label={cabecalhoRecolhido ? "Mostrar busca e filtros" : "Recolher busca e filtros"}
+            aria-expanded={!cabecalhoRecolhido}
+            onClick={alternarCabecalho}
+          >
+            {/* Filtro valendo escondido: o ponto avisa, senão a lista
+                recolhida parece estar faltando atendimento. */}
+            <Badge
+              color="primary"
+              variant="dot"
+              invisible={!(cabecalhoRecolhido && (filtrosAtivos > 0 || recorte !== "todas"))}
+            >
+              {cabecalhoRecolhido ? (
+                <UnfoldMoreIcon fontSize="small" />
+              ) : (
+                <UnfoldLessIcon fontSize="small" />
+              )}
+            </Badge>
+          </IconButton>
+        </Tooltip>
+        </div>
         <Paper className={classes.ticketsWrapper}>
           <TicketsList
             status="open"
