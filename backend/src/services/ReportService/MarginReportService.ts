@@ -6,6 +6,7 @@ import Product from "../../models/Product";
 import User from "../../models/User";
 import UsedDevice from "../../models/UsedDevice";
 import UsedDeviceCost from "../../models/UsedDeviceCost";
+import { STATUS_COM_SERVICO_ENTREGUE } from "../ServiceOrderServices/serviceOrderStatus";
 import {
   numeroDoAparelho,
   resultadoDaVenda,
@@ -105,7 +106,12 @@ const MarginReportService = async ({
   dateTo,
   technicianId
 }: Request) => {
-  const where: any = { companyId, status: "concluido" };
+  /*
+   * `garantia` entra: ela vem DEPOIS de concluído — o serviço foi feito e
+   * cobrado (a receita está no Caixa). Antes, mover a O.S. para garantia a
+   * tirava da Margem (Oficial TI, 2 O.S. / R$ 900 em nov/2026).
+   */
+  const where: any = { companyId, status: { [Op.in]: STATUS_COM_SERVICO_ENTREGUE } };
 
   if (technicianId) where.technicianId = technicianId;
 
@@ -184,6 +190,23 @@ const MarginReportService = async ({
 
   const aparelhos = await margemDosAparelhos(companyId, faixa);
 
+  /*
+   * Rede: O.S. entregue SEM data de saída não cai em período nenhum. O
+   * UpdateServiceOrderService passou a carimbar a data (2026-11-25), mas se
+   * outro caminho deixar de preenchê-la, a tela diz quantas ficaram de fora
+   * em vez de mostrar uma receita menor calada.
+   */
+  const semDataDeSaida = faixa
+    ? await ServiceOrder.count({
+        where: {
+          companyId,
+          status: { [Op.in]: STATUS_COM_SERVICO_ENTREGUE },
+          closedAt: null,
+          ...(technicianId ? { technicianId } : {})
+        }
+      })
+    : 0;
+
   return {
     linhas,
     aparelhos,
@@ -201,7 +224,8 @@ const MarginReportService = async ({
         linhas.length > 0
           ? Math.round(((linhas.length - comLacuna) / linhas.length) * 10000) / 100
           : null,
-      ordensComItemSemCusto: comLacuna
+      ordensComItemSemCusto: comLacuna,
+      ordensSemDataDeSaida: semDataDeSaida
     }
   };
 };

@@ -52,6 +52,16 @@ export const STATUS_QUE_ENCERRAM: string[] = ["concluido", "reprovado", "sem_rep
 export const osEstaEmAndamento = (status: string): boolean =>
   !STATUS_QUE_ENCERRAM.includes(status);
 
+/*
+ * Status em que o serviço foi entregue e a data de saída (`closedAt`) tem de
+ * existir: é por ela que a Margem e a comissão do técnico cortam o período.
+ * `garantia` vem depois de concluído — o serviço foi feito e cobrado.
+ */
+export const STATUS_COM_SERVICO_ENTREGUE: string[] = ["concluido", "garantia"];
+
+export const osTemDataDeSaidaObrigatoria = (status: string): boolean =>
+  STATUS_COM_SERVICO_ENTREGUE.includes(status);
+
 export const isValidStatus = (status: string): boolean =>
   SERVICE_ORDER_STATUSES.includes(status as ServiceOrderStatus);
 

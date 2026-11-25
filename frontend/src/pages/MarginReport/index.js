@@ -164,6 +164,17 @@ const MarginReport = () => {
           </div>
         )}
 
+        {totais && totais.ordensSemDataDeSaida > 0 && (
+          <div className={classes.alerta}>
+            <WarningOutlinedIcon style={{ fontSize: 16 }} />
+            <span>
+              {totais.ordensSemDataDeSaida} O.S. concluída(s) sem data de saída
+              ficaram <strong>fora</strong> deste relatório. Abra cada uma e
+              preencha a "Data de saída" para ela entrar no período certo.
+            </span>
+          </div>
+        )}
+
         {totais && (
           <Grid container spacing={1} className={classes.resumo}>
             {cartao("Receita", formatMoney(totais.receita), undefined, `${totais.ordens} O.S.`)}

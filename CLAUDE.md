@@ -18922,6 +18922,27 @@ a mão de obra ou o total, com fechamento semanal exportável.
 22 testes em `helpers/__tests__/comissaoDoTecnico.spec.ts`,
 `ComissaoDoTecnicoService.spec.ts` e `PdfDasComissoesService.spec.ts`.
 
+## Margem: O.S. concluída sem data de saída sumia (2026-11-25)
+
+Queixa da Oficial TI (empresa 74): o Caixa somava mais que a Margem em novembro
+(R$ 7.370 × R$ 5.310). A Margem corta por `closedAt`, e o formulário da O.S.
+manda `closedAt: null` com a "Data de saída" vazia — o `UpdateServiceOrderService`
+só carimbava com `payload.closedAt === undefined`, então quem concluía pelo
+formulário gravava a O.S. SEM data (só arrastar no quadro carimbava). Mais as
+O.S. em `garantia`, que saíam da Margem por não serem `concluido`.
+
+- `osTemDataDeSaidaObrigatoria` (`serviceOrderStatus.ts`, `concluido` e
+  `garantia`): status final assim sem data → carimba agora; apagar a data de uma
+  O.S. já concluída mantém a que estava. Vale na criação também.
+- A Margem lê `concluido` + `garantia` e devolve `ordensSemDataDeSaida`; a tela
+  avisa quantas ficaram de fora.
+- Acerto do passado em 25/11: `closedAt` = último `concluido` do `statusHistory`
+  (backup em `/root/backups/os-sem-data-de-saida-*.csv`). As que não têm
+  conclusão no histórico (Leo Cell 318, RaphaTech 7, World Tech 2 — importadas)
+  ficaram sem data.
+
+5 testes em `ServiceOrderServices/__tests__/UpdateServiceOrderService.dataDeSaida.spec.ts`.
+
 ## Extensão do Chrome: o CRM ao lado do WhatsApp Web (2026-11-06)
 
 Pasta `chrome-extension/` (Manifest V3, **Side Panel** do Chrome). O ícone abre

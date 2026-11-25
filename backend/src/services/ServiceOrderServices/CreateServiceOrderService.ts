@@ -4,7 +4,7 @@ import ServiceOrderItem from "../../models/ServiceOrderItem";
 import Contact from "../../models/Contact";
 import Ticket from "../../models/Ticket";
 import User from "../../models/User";
-import { isValidStatus } from "./serviceOrderStatus";
+import { isValidStatus, osTemDataDeSaidaObrigatoria } from "./serviceOrderStatus";
 import { gerarToken } from "./PublicServiceOrderService";
 import ContatoDaOsPeloTelefoneService from "./ContatoDaOsPeloTelefoneService";
 import {
@@ -175,7 +175,7 @@ const CreateServiceOrderService = async ({
         approvedAt: status === "aprovado" ? new Date() : null,
         // Data de saída (entrega ao cliente): aceita o que foi digitado; sem ela,
         // carimba sozinha quando a O.S. já nasce concluída.
-        closedAt: toDateOrNull(data.closedAt) || (status === "concluido" ? new Date() : null),
+        closedAt: toDateOrNull(data.closedAt) || (osTemDataDeSaidaObrigatoria(status) ? new Date() : null),
         statusHistory: appendStatusHistory(null, {
           status,
           userId,

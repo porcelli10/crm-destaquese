@@ -2,7 +2,7 @@ import AppError from "../../errors/AppError";
 import ServiceOrder from "../../models/ServiceOrder";
 import ServiceOrderItem from "../../models/ServiceOrderItem";
 import User from "../../models/User";
-import { isValidStatus } from "./serviceOrderStatus";
+import { isValidStatus, osTemDataDeSaidaObrigatoria } from "./serviceOrderStatus";
 import NotifyServiceOrderStatusService from "./NotifyServiceOrderStatusService";
 import { aplicarTomador, comoObjeto, guardarTomadorNoContato } from "./tomadorDaOs";
 import ContatoDaOsPeloTelefoneService from "./ContatoDaOsPeloTelefoneService";
@@ -100,14 +100,21 @@ const UpdateServiceOrderService = async ({
     if (payload.status === "aprovado" && !serviceOrder.approvedAt) {
       payload.approvedAt = new Date();
     }
-    // Só carimba sozinha se ninguém informou a data de saída no mesmo salvamento.
-    if (
-      payload.status === "concluido" &&
-      !serviceOrder.closedAt &&
-      payload.closedAt === undefined
-    ) {
-      payload.closedAt = new Date();
-    }
+  }
+
+  /*
+   * O.S. concluída (ou em garantia, que vem depois) NUNCA fica sem data de
+   * saída. O formulário manda `closedAt: null` com o campo vazio, e a régua
+   * antiga (`payload.closedAt === undefined`) lia isso como "informaram a
+   * data": a O.S. ficava sem data e sumia da Margem, que corta por `closedAt`
+   * (Oficial TI, 8 O.S. / R$ 1.970 em nov/2026). Apagar o campo de uma O.S.
+   * já concluída também não apaga mais a data: mantém a que estava.
+   */
+  const statusFinal = payload.status !== undefined ? payload.status : serviceOrder.status;
+  const dataDeSaidaFinal =
+    payload.closedAt !== undefined ? payload.closedAt : serviceOrder.closedAt;
+  if (osTemDataDeSaidaObrigatoria(statusFinal) && !dataDeSaidaFinal) {
+    payload.closedAt = serviceOrder.closedAt || new Date();
   }
 
   // Itens só são tocados quando vêm no payload: um PATCH de status não pode
