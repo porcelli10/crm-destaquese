@@ -6,6 +6,8 @@ import Tag from "../../models/Tag";
 import KanbanAutomation from "../../models/KanbanAutomation";
 import MessageFunnel from "../../models/MessageFunnel";
 import SalvarFunilService from "../MessageFunnelServices/SalvarFunilService";
+import ListarFunisService from "../MessageFunnelServices/ListarFunisService";
+import { lerMapaDeVariaveis } from "../../helpers/canaisDaCampanha";
 import CreateService from "../TagServices/CreateService";
 import { ehEtiquetaDeSuporte } from "../../helpers/etiquetaDeSuporte";
 import { etiquetaDeSuporteDaEmpresa } from "./EnviarParaSuporteService";
@@ -356,8 +358,12 @@ export interface CriarFunilMensagensRequest {
   description?: string;
   /** para a sequência quando o lead responde (padrão: sim) */
   stopOnReply?: boolean;
-  /** passos: { channel:"whatsapp", delayMinutes, body? | templateName? } */
-  steps: Array<{ channel?: string; delayMinutes: number | string; body?: string; templateName?: string; templateLanguage?: string }>;
+  /**
+   * passos: { channel:"whatsapp", delayMinutes, body? | templateName?, templateVariables? }
+   * `templateVariables` = o mesmo mapa do painel: { "1": { origem:"contato", campo:"primeiroNome", padrao:"tudo bem" } }.
+   * Sem ele, template com {{1}} sai sem parâmetro e a Meta recusa (132000) — em silêncio, dias depois (25/11/2026).
+   */
+  steps: Array<{ channel?: string; delayMinutes: number | string; body?: string; templateName?: string; templateLanguage?: string; templateVariables?: unknown }>;
 }
 
 /**
@@ -400,11 +406,41 @@ export async function CriarFunilMensagensViaApi(r: CriarFunilMensagensRequest) {
       delayMinutes: s?.delayMinutes,
       body: s?.body ?? null,
       templateName: s?.templateName ?? null,
-      templateLanguage: s?.templateName ? s?.templateLanguage || "pt_BR" : null
+      templateLanguage: s?.templateName ? s?.templateLanguage || "pt_BR" : null,
+      // O SalvarFunilService confere o mapa (conferirVariaveis) e grava como texto; passo sem template não guarda mapa.
+      templateVariables: s?.templateName ? s?.templateVariables ?? null : null
     }))
   });
   logger.info(`[kanban-api] conexão ${r.whatsappId} criou o funil de mensagens "${nome}" (${funil.id}) com ${steps.length} passo(s)`);
   return { funnel: funil, jaExistia: false };
+}
+
+/**
+ * LEITURA dos funis de mensagem da empresa da conexão, com os passos (25/11/2026). O /api/kanban/funnel diz que a
+ * coluna tem a ação "funnel", mas não o que a sequência manda; sem isto, quem configura pela API não confere o que
+ * criou nem vê se outra coluna já dispara o mesmo template. Só leitura; desligados vêm junto (`active`).
+ */
+export async function ListarFunisMensagensViaApi(whatsappId: number) {
+  const whatsapp = await empresaDaConexao(whatsappId);
+  const funis = await ListarFunisService({ companyId: whatsapp.companyId, all: true });
+  return funis.map((f: any) => ({
+    id: f.id,
+    name: f.name,
+    description: f.description ?? null,
+    active: Boolean(f.active),
+    stopOnReply: Boolean(f.stopOnReply),
+    steps: (f.steps || []).map((p: any) => ({
+      position: p.position,
+      channel: p.channel,
+      delayMinutes: p.delayMinutes,
+      active: Boolean(p.active),
+      templateName: p.templateName ?? null,
+      templateLanguage: p.templateLanguage ?? null,
+      templateVariables: lerMapaDeVariaveis(p.templateVariables),
+      body: p.body ?? null,
+      media: p.media ? { id: p.media.id, name: p.media.name, mediaType: p.media.mediaType } : null
+    }))
+  }));
 }
 
 // ── 5. modelo de pipeline inteiro (26/10/2026) ────────────────────────────────

@@ -80,6 +80,8 @@ kanbanCustomFieldRoutes.delete("/api/kanban/columns", tokenAuth, KanbanMoveContr
 kanbanCustomFieldRoutes.post("/api/kanban/automations", tokenAuth, KanbanMoveController.createAutomationViaApi);
 kanbanCustomFieldRoutes.post("/api/kanban/templates", tokenAuth, KanbanMoveController.createTemplateViaApi);
 kanbanCustomFieldRoutes.post("/api/kanban/funnels", tokenAuth, KanbanMoveController.createMessageFunnelViaApi);
+// 25/11/2026: leitura dos funis de mensagem (passos, template e variáveis) — conferir o que a coluna manda.
+kanbanCustomFieldRoutes.get("/api/kanban/funnels", tokenAuth, KanbanMoveController.listMessageFunnelsViaApi);
 // 26/10/2026: o modelo de pipeline inteiro (colunas + automações + templates da Meta) — o Rafael monta o funil padrão
 // do cliente novo; é o "Aplicar modelo" do painel pela API.
 kanbanCustomFieldRoutes.post("/api/kanban/templates/apply", tokenAuth, KanbanMoveController.applyTemplateViaApi);

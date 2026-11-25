@@ -8,7 +8,7 @@ import DefinirPapelDaColunaViaApiService from "../services/TagServices/DefinirPa
 import ListarMensagensViaApiService from "../services/TicketServices/ListarMensagensViaApiService";
 import ListarFunilViaApiService from "../services/TicketServices/ListarFunilViaApiService";
 import { ListarCardsDoFunilViaApi, DefinirEtiquetasDoCardViaApi } from "../services/TicketServices/CarteiraViaApiService";
-import { CriarColunaViaApi, CriarAutomacaoViaApi, CriarTemplateViaApi, CriarFunilMensagensViaApi, AplicarModeloViaApi } from "../services/TicketServices/ConfigurarFunilViaApiService";
+import { CriarColunaViaApi, CriarAutomacaoViaApi, CriarTemplateViaApi, CriarFunilMensagensViaApi, ListarFunisMensagensViaApi, AplicarModeloViaApi } from "../services/TicketServices/ConfigurarFunilViaApiService";
 import { ExcluirColunaViaApi } from "../services/TicketServices/ExcluirColunaViaApiService";
 import { getIO } from "../libs/socket";
 import { InfoDaConexaoViaApi, ListarTemplatesViaApi, AtivarAutomacaoViaApi } from "../services/TicketServices/ConexaoViaApiService";
@@ -297,6 +297,12 @@ export const createMessageFunnelViaApi = async (req: Request, res: Response): Pr
     jaExistia: r.jaExistia,
     funnel: { id: r.funnel.id, name: r.funnel.name }
   });
+};
+
+/** GET /api/kanban/funnels — os funis de mensagem da empresa da conexão, com os passos (só leitura) */
+export const listMessageFunnelsViaApi = async (req: Request, res: Response): Promise<Response> => {
+  const { whatsappId } = req.params as unknown as { whatsappId: number };
+  return res.status(200).json({ funnels: await ListarFunisMensagensViaApi(whatsappId) });
 };
 
 // ── Botão "Recuperação de orçamento" do sistema de agentes (16/10/2026) ──────

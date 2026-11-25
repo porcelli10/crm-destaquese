@@ -18,6 +18,7 @@ jest.mock("../../../models/Tag", () => ({ __esModule: true, default: { findOne: 
 jest.mock("../../../models/KanbanAutomation", () => ({ __esModule: true, default: { create: jest.fn() } }));
 jest.mock("../../../models/MessageFunnel", () => ({ __esModule: true, default: { findOne: jest.fn() } }));
 jest.mock("../../MessageFunnelServices/SalvarFunilService", () => ({ __esModule: true, default: jest.fn() }));
+jest.mock("../../MessageFunnelServices/ListarFunisService", () => ({ __esModule: true, default: jest.fn() }));
 jest.mock("../../TagServices/CreateService", () => ({ __esModule: true, default: jest.fn() }));
 jest.mock("../../KanbanAutomationServices/ExecutarRetroativamenteService", () => ({ __esModule: true, default: jest.fn(async () => ({})) }));
 jest.mock("../../PipelineServices/ResolverPipelineService", () => ({ __esModule: true, pipelineDaConexao: jest.fn(async () => 7), garantirPipelinePadrao: jest.fn(async () => ({ id: 88, name: "Principal" })) }));
@@ -28,7 +29,8 @@ jest.mock("../../KanbanServices/ApplyKanbanTemplateService", () => ({ __esModule
 jest.mock("../../../libs/socket", () => ({ __esModule: true, getIO: () => ({ to: () => ({ emit: jest.fn() }) }) }));
 jest.mock("../../../utils/logger", () => ({ logger: { info: jest.fn(), warn: jest.fn(), error: jest.fn() } }));
 
-import { CriarColunaViaApi, CriarAutomacaoViaApi, CriarTemplateViaApi, CriarFunilMensagensViaApi, AplicarModeloViaApi, montarComponentes, nomeDeTemplate } from "../ConfigurarFunilViaApiService";
+import { CriarColunaViaApi, CriarAutomacaoViaApi, CriarTemplateViaApi, CriarFunilMensagensViaApi, ListarFunisMensagensViaApi, AplicarModeloViaApi, montarComponentes, nomeDeTemplate } from "../ConfigurarFunilViaApiService";
+import ListarFunisService from "../../MessageFunnelServices/ListarFunisService";
 import ApplyKanbanTemplateService from "../../KanbanServices/ApplyKanbanTemplateService";
 import MessageFunnel from "../../../models/MessageFunnel";
 import SalvarFunilService from "../../MessageFunnelServices/SalvarFunilService";
@@ -191,6 +193,31 @@ describe("funil de mensagens", () => {
     expect(arg.companyId).toBe(21);
     expect(arg.stopOnReply).toBe(true);
     expect(arg.passos[1]).toMatchObject({ templateName: "orcamento_followup_1", templateLanguage: "pt_BR", channel: "whatsapp" });
+  });
+
+  // 25/11: sem o mapa, template com {{1}} saía sem parâmetro e a Meta recusava (132000) dias depois, sem aviso.
+  it("leva as variáveis do template para o passo; passo de texto não guarda mapa", async () => {
+    m(MessageFunnel.findOne).mockResolvedValue(null);
+    m(listOfficialTemplates).mockResolvedValue([{ name: "orcamento_followup_1", status: "APPROVED" }]);
+    m(SalvarFunilService).mockResolvedValue({ id: 12, name: "Reagendar" });
+    const mapa = { "1": { origem: "contato", campo: "primeiroNome", padrao: "tudo bem" } };
+    await CriarFunilMensagensViaApi({ whatsappId: 3, name: "Reagendar", steps: [
+      { delayMinutes: 0, body: "Oi", templateVariables: mapa },
+      { delayMinutes: 1440, templateName: "orcamento_followup_1", templateVariables: mapa }
+    ] });
+    const arg = m(SalvarFunilService).mock.calls[0][0];
+    expect(arg.passos[0].templateVariables).toBeNull();
+    expect(arg.passos[1].templateVariables).toEqual(mapa);
+  });
+
+  it("lista os funis da empresa da conexão com os passos e as variáveis lidas", async () => {
+    m(ListarFunisService).mockResolvedValue([{ id: 11, name: "Reagendar", description: null, active: true, stopOnReply: true, steps: [
+      { position: 0, channel: "whatsapp", delayMinutes: 0, active: true, templateName: "t1", templateLanguage: "pt_BR", templateVariables: '{"1":{"origem":"contato","campo":"primeiroNome","padrao":"tudo bem"}}', body: null, media: null }
+    ] }]);
+    const r = await ListarFunisMensagensViaApi(3);
+    expect(ListarFunisService).toHaveBeenCalledWith({ companyId: 21, all: true });
+    expect(r[0]).toMatchObject({ id: 11, name: "Reagendar", stopOnReply: true });
+    expect(r[0].steps[0]).toMatchObject({ templateName: "t1", delayMinutes: 0, templateVariables: { "1": { campo: "primeiroNome" } } });
   });
 
   it("a automação resolve a ação funnel por nome dentro da empresa", async () => {
