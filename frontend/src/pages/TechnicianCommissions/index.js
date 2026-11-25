@@ -65,6 +65,26 @@ const useStyles = makeStyles((theme) => ({
     gap: theme.spacing(1),
     marginBottom: theme.spacing(1.5),
   },
+  // As setas e as duas datas são uma peça só: quebrar no meio deixava a seta
+  // da semana anterior sozinha numa linha.
+  periodo: {
+    display: "flex",
+    alignItems: "center",
+    gap: theme.spacing(0.5),
+    flexWrap: "nowrap",
+    maxWidth: "100%",
+    [theme.breakpoints.down("xs")]: { width: "100%" },
+  },
+  data: {
+    width: 160,
+    [theme.breakpoints.down("xs")]: {
+      width: "auto",
+      flex: "1 1 0",
+      minWidth: 0,
+      "& input": { paddingLeft: 8, paddingRight: 4, fontSize: 14 },
+    },
+  },
+  rolagem: { overflowX: "auto", width: "100%" },
   cartao: {
     padding: theme.spacing(1.5),
     borderRadius: 12,
@@ -380,6 +400,7 @@ const TechnicianCommissions = () => {
       </MainHeader>
       <Paper className={classes.mainPaper} variant="outlined">
         <div className={classes.barra}>
+          <div className={classes.periodo}>
           <Tooltip title="Semana anterior">
             <IconButton size="small" aria-label="Semana anterior" onClick={() => andarSemana(-1)}>
               <ChevronLeftIcon />
@@ -391,6 +412,7 @@ const TechnicianCommissions = () => {
             size="small"
             variant="outlined"
             value={periodo.de}
+            className={classes.data}
             InputLabelProps={{ shrink: true }}
             inputProps={{ max: periodo.ate }}
             onChange={(e) => e.target.value && setPeriodo((p) => ({ ...p, de: e.target.value }))}
@@ -401,6 +423,7 @@ const TechnicianCommissions = () => {
             size="small"
             variant="outlined"
             value={periodo.ate}
+            className={classes.data}
             InputLabelProps={{ shrink: true }}
             inputProps={{ min: periodo.de }}
             onChange={(e) => e.target.value && setPeriodo((p) => ({ ...p, ate: e.target.value }))}
@@ -410,6 +433,7 @@ const TechnicianCommissions = () => {
               <ChevronRightIcon />
             </IconButton>
           </Tooltip>
+          </div>
           <Button size="small" onClick={() => setPeriodo(semanaDe(hojeNoBrasil()))}>
             Esta semana
           </Button>
@@ -481,7 +505,9 @@ const TechnicianCommissions = () => {
           </div>
         )}
 
-        <Table size="small">
+        <div className={classes.rolagem}>
+        <Table size="small" style={{ minWidth: semNada ? 0 : 560 }}>
+          {!semNada && (
           <TableHead>
             <TableRow>
               <TableCell padding="checkbox" aria-label="Abrir" />
@@ -493,6 +519,7 @@ const TechnicianCommissions = () => {
               <TableCell align="right">Em aberto</TableCell>
             </TableRow>
           </TableHead>
+          )}
           <TableBody>
             {loading && !dados && <TableRowSkeleton columns={7} />}
             {dados && dados.tecnicos.map((t) => <LinhaDoTecnico key={t.userId ?? "sem"} tecnico={t} />)}
@@ -505,13 +532,15 @@ const TechnicianCommissions = () => {
             )}
           </TableBody>
         </Table>
+        </div>
 
         {dados && dados.fechamentos.length > 0 && (
           <>
             <Typography variant="subtitle2" className={classes.secao}>
               Fechamentos neste período
             </Typography>
-            <Table size="small">
+            <div className={classes.rolagem}>
+            <Table size="small" style={{ minWidth: 560 }}>
               <TableHead>
                 <TableRow>
                   <TableCell>Técnico</TableCell>
@@ -545,6 +574,7 @@ const TechnicianCommissions = () => {
                 ))}
               </TableBody>
             </Table>
+            </div>
           </>
         )}
       </Paper>

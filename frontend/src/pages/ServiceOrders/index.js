@@ -20,6 +20,11 @@ import IconButton from "@material-ui/core/IconButton";
 import TextField from "@material-ui/core/TextField";
 import InputAdornment from "@material-ui/core/InputAdornment";
 import MenuItem from "@material-ui/core/MenuItem";
+import Menu from "@material-ui/core/Menu";
+import ListItemIcon from "@material-ui/core/ListItemIcon";
+import ListItemText from "@material-ui/core/ListItemText";
+import SettingsOutlinedIcon from "@material-ui/icons/SettingsOutlined";
+import ArrowDropDownIcon from "@material-ui/icons/ArrowDropDown";
 import Chip from "@material-ui/core/Chip";
 import Tooltip from "@material-ui/core/Tooltip";
 import SearchIcon from "@material-ui/icons/Search";
@@ -166,6 +171,7 @@ const ServiceOrders = () => {
   const [tvOpen, setTvOpen] = useState(false);
   const [termsOpen, setTermsOpen] = useState(false);
   const [inforosOpen, setInforosOpen] = useState(false);
+  const [menuConfig, setMenuConfig] = useState(null);
   // Quando o envio não deu: a frase e o link público, num diálogo.
   const [resultadoDoEnvio, setResultadoDoEnvio] = useState(null);
 
@@ -430,71 +436,58 @@ const ServiceOrders = () => {
               </Tooltip>
             </ToggleButton>
           </ToggleButtonGroup>
-          {/* A configuração vale para a empresa toda; o PUT exige admin. */}
+          {/*
+            As configurações da O.S. (avisos, Modo TV, aparência do PDF, termos,
+            consulta pelo agente) valem para a empresa toda e só o admin grava.
+            Ficam num menu só: cinco botões lado a lado empurravam o "Nova O.S."
+            para fora da tela no desktop.
+          */}
           {user.profile === "admin" && (
-            <Tooltip title="Avisos automáticos ao cliente e o template que leva a O.S. fora da janela de 24h">
+            <>
               <Button
                 variant="outlined"
                 color="primary"
-                startIcon={<NotificationsActiveIcon />}
-                onClick={() => setNotificationsOpen(true)}
+                startIcon={<SettingsOutlinedIcon />}
+                endIcon={<ArrowDropDownIcon />}
+                aria-haspopup="true"
+                aria-controls="menu-config-os"
+                onClick={(e) => setMenuConfig(e.currentTarget)}
               >
-                Avisos
+                Configurar
               </Button>
-            </Tooltip>
-          )}
-          {/* O link da TV abre a lista sem login: so admin gera e revoga. */}
-          {user.profile === "admin" && (
-            <Tooltip title="Painel das O.S. em andamento para deixar numa TV da bancada, atualizado sozinho">
-              <Button
-                variant="outlined"
-                color="primary"
-                startIcon={<TvOutlinedIcon />}
-                onClick={() => setTvOpen(true)}
+              <Menu
+                id="menu-config-os"
+                anchorEl={menuConfig}
+                keepMounted
+                open={Boolean(menuConfig)}
+                onClose={() => setMenuConfig(null)}
+                getContentAnchorEl={null}
+                anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
+                transformOrigin={{ vertical: "top", horizontal: "right" }}
               >
-                Modo TV
-              </Button>
-            </Tooltip>
-          )}
-          {/* A logo vale para a empresa toda; o upload exige admin. */}
-          {user.profile === "admin" && (
-            <Tooltip title="Logo, cor, foto da fachada, foto do responsável e texto de apresentação no PDF e na página do cliente">
-              <Button
-                variant="outlined"
-                color="primary"
-                startIcon={<ImageOutlinedIcon />}
-                onClick={() => setLogoOpen(true)}
-              >
-                Personalizar O.S.
-              </Button>
-            </Tooltip>
-          )}
-          {/* O termo vale para a empresa toda; gravar exige admin. */}
-          {user.profile === "admin" && (
-            <Tooltip title="Texto dos termos de garantia impresso no PDF da O.S.">
-              <Button
-                variant="outlined"
-                color="primary"
-                startIcon={<DescriptionOutlinedIcon />}
-                onClick={() => setTermsOpen(true)}
-              >
-                Termos
-              </Button>
-            </Tooltip>
-          )}
-          {/* A conexao vale para a empresa toda e guarda a senha do sistema
-              da loja: so admin. Mesma regua de Avisos e Logo. */}
-          {user.profile === "admin" && (
-            <Tooltip title="Onde o agente de IA procura a O.S. quando o cliente informa o número: as O.S. do CRM ou o InforOS da loja">
-              <Button
-                variant="outlined"
-                color="primary"
-                startIcon={<LinkOutlinedIcon />}
-                onClick={() => setInforosOpen(true)}
-              >
-                Consulta pelo agente
-              </Button>
-            </Tooltip>
+                {[
+                  [NotificationsActiveIcon, "Avisos ao cliente", "Mensagens automáticas por situação e o template fora da janela de 24h", setNotificationsOpen],
+                  [TvOutlinedIcon, "Modo TV", "Painel das O.S. em andamento para a TV da bancada", setTvOpen],
+                  [ImageOutlinedIcon, "Personalizar O.S.", "Logo, cor, fachada, responsável e texto de apresentação", setLogoOpen],
+                  [DescriptionOutlinedIcon, "Termos de garantia", "Texto impresso no PDF da O.S.", setTermsOpen],
+                  [LinkOutlinedIcon, "Consulta pelo agente", "Onde o agente de IA procura a O.S.: CRM ou InforOS", setInforosOpen],
+                ].map(([Icone, titulo, descricao, abrir]) => (
+                  <MenuItem
+                    key={titulo}
+                    onClick={() => {
+                      setMenuConfig(null);
+                      abrir(true);
+                    }}
+                    style={{ whiteSpace: "normal", maxWidth: 360 }}
+                  >
+                    <ListItemIcon style={{ minWidth: 36 }}>
+                      <Icone fontSize="small" color="primary" />
+                    </ListItemIcon>
+                    <ListItemText primary={titulo} secondary={descricao} />
+                  </MenuItem>
+                ))}
+              </Menu>
+            </>
           )}
           <Button
             variant="contained"
