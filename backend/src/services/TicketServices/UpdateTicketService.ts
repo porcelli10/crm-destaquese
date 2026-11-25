@@ -264,9 +264,21 @@ const UpdateTicketService = async ({
       status = "open";
     }
 
-    // Com "só marcar como lida quando o vendedor responder", aceitar ou
-    // transferir não zera o contador — só a resposta ou o botão.
-    if (!(await lidaSoPeloVendedor(companyId))) {
+    /*
+     * Com "só marcar como lida quando o vendedor responder", transferir não
+     * zera o contador — só a resposta, o botão "Marcar como lida" ou o ACEITE
+     * (pedido do Fabio em 2026-11-25: quem clica em Aceitar assumiu a conversa
+     * e já a está lendo). Aceite = uma pessoa tirando o atendimento da espera;
+     * o rateio automático (`naoPausarAgente`, origem "system") dá dono na
+     * primeira mensagem sem ninguém ter lido nada, e fica de fora.
+     */
+    const aceiteDePessoa =
+      ticket.status === "pending" &&
+      status === "open" &&
+      !isNil(actionUserId) &&
+      actionOrigin !== "system" &&
+      !naoPausarAgente;
+    if (aceiteDePessoa || !(await lidaSoPeloVendedor(companyId))) {
       await SetTicketMessagesAsRead(ticket);
     }
 

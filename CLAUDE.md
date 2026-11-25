@@ -4012,7 +4012,9 @@ nosso, interno**.
   de "Visualizou e não respondeu"; `helpers/lidaSoPeloVendedor`). Ligado, abrir a
   conversa (`MessageController.index`) e aceitar/transferir
   (`UpdateTicketService`) NÃO chamam `SetTicketMessagesAsRead`: o contador só
-  zera com resposta de pessoa (painel ou celular) ou com "Marcar como lida".
+  zera com resposta de pessoa (painel ou celular), com "Marcar como lida" ou
+  com o **ACEITE** (desde 2026-11-25, pedido do Fabio: pessoa tirando da espera,
+  `pending -> open` com `actionUserId`; transferir e o rateio automático não marcam).
 - **Resposta da IA nunca zera, em todas as empresas**: `MANTER_NAO_LIDAS` (-2)
   no `FindOrCreateTicketService` — usado no `/api/messages/send` sem `ticketId`
   (passava `0`) e no eco uazapi com `message.wasSentByApi === true` (campo NÃO
