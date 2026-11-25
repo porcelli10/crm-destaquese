@@ -29,7 +29,7 @@ const os = (extra: any = {}) => ({
   ...extra
 });
 
-const hoje = () => new Date().toISOString().slice(0, 10);
+const hoje = () => new Date(Date.now() - 3 * 60 * 60 * 1000).toISOString().slice(0, 10);
 
 beforeEach(() => {
   jest.clearAllMocks();
@@ -223,5 +223,28 @@ describe("isolamento entre empresas", () => {
       companyId: COMPANY,
       serviceOrderId: 30
     });
+  });
+});
+
+describe("dia do recebimento (2026-11-25)", () => {
+  it("usa a data de saída da O.S., no calendário do Brasil", async () => {
+    // 11/11 às 21:51 no Brasil = 12/11 00:51 em UTC: tem de ficar no dia 11.
+    await CreateReceivableFromServiceOrderService({
+      serviceOrder: os({ closedAt: "2026-11-12T00:51:00Z" }) as any,
+      companyId: COMPANY,
+      status: "concluido"
+    });
+    const criado = mock(FinancialEntry.create).mock.calls[0][0];
+    expect(criado.paidAt).toBe("2026-11-11");
+    expect(criado.dueDate).toBe("2026-11-11");
+  });
+
+  it("sem data de saída, vale hoje", async () => {
+    await CreateReceivableFromServiceOrderService({
+      serviceOrder: os({ closedAt: null }) as any,
+      companyId: COMPANY,
+      status: "concluido"
+    });
+    expect(mock(FinancialEntry.create).mock.calls[0][0].paidAt).toBe(hoje());
   });
 });

@@ -18943,6 +18943,17 @@ O.S. em `garantia`, que saíam da Margem por não serem `concluido`.
 
 5 testes em `ServiceOrderServices/__tests__/UpdateServiceOrderService.dataDeSaida.spec.ts`.
 
+**O.S. que nasce concluída entra no Caixa (mesmo dia).** O lançamento só saía na
+MUDANÇA de status (`UpdateServiceOrderService`); o balcão que cria a O.S. direto
+como "concluído" ficava fora do Caixa (Oficial TI nº 74, 75, 77, 78, 99). Agora o
+`CreateServiceOrderService` chama o `CreateReceivableFromServiceOrderService` com
+o status inicial — só o Caixa: baixa de peças, venda no card e comissão continuam
+só na mudança de status. O dia do lançamento é a data de saída no calendário do
+Brasil (`diaDoRecebimento`; antes era o dia em UTC). As 61 antigas (Jacell 32,
+World Tech 7, Leo Cell 14, Oficial TI 6, Infotec 2; R$ 20.836) foram lançadas em
+25/11 como recebidas na data de saída; desfazer = apagar os `FinancialEntries`
+listados em `/root/backups/caixa-os-nascidas-concluidas-*.csv`.
+
 ## Extensão do Chrome: o CRM ao lado do WhatsApp Web (2026-11-06)
 
 Pasta `chrome-extension/` (Manifest V3, **Side Panel** do Chrome). O ícone abre

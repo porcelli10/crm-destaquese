@@ -2,6 +2,19 @@ import ServiceOrder from "../../models/ServiceOrder";
 import FinancialEntry from "../../models/FinancialEntry";
 import Setting from "../../models/Setting";
 import { logger } from "../../utils/logger";
+import { diaCivil } from "../../helpers/periodoDoRelatorio";
+
+/**
+ * O dia do recebimento é o da DATA DE SAÍDA da O.S. (a entrega, quando o
+ * cliente paga), no calendário do Brasil. Sem ela, hoje. Antes era sempre
+ * `new Date().toISOString()` — o dia em UTC: O.S. concluída depois das 21h
+ * caía no dia seguinte, e a que nasce concluída com a data de saída digitada
+ * (balcão registrando serviço já entregue) entrava no dia do cadastro.
+ */
+export const diaDoRecebimento = (closedAt?: Date | string | null): string => {
+  const instante = closedAt ? new Date(closedAt).getTime() : NaN;
+  return diaCivil(Number.isFinite(instante) ? instante : Date.now());
+};
 
 /**
  * Chave em `Settings` com o status da O.S. que gera a conta a receber.
@@ -91,7 +104,7 @@ const CreateReceivableFromServiceOrderService = async ({
        */
       if (!jaExiste.paidAt) {
         await jaExiste.update({
-          paidAt: new Date().toISOString().slice(0, 10),
+          paidAt: diaCivil(Date.now()),
           ...(jaExiste.paymentMethod
             ? {}
             : { paymentMethod: serviceOrder.paymentMethod || null })
@@ -111,7 +124,7 @@ const CreateReceivableFromServiceOrderService = async ({
       return;
     }
 
-    const hoje = new Date().toISOString().slice(0, 10);
+    const hoje = diaDoRecebimento(serviceOrder.closedAt);
 
     await FinancialEntry.create({
       companyId,

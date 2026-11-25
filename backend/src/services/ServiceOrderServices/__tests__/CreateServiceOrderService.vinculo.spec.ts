@@ -38,7 +38,14 @@ jest.mock("../ContatoDaOsPeloTelefoneService", () => ({
   default: jest.fn()
 }));
 
+jest.mock("../../FinancialServices/CreateReceivableFromServiceOrderService", () => ({
+  __esModule: true,
+  default: jest.fn()
+}));
+
 import CreateServiceOrderService from "../CreateServiceOrderService";
+import CreateReceivableFromServiceOrderService from "../../FinancialServices/CreateReceivableFromServiceOrderService";
+import { reloadServiceOrder } from "../helpers";
 import ServiceOrder from "../../../models/ServiceOrder";
 import Ticket from "../../../models/Ticket";
 import Contact from "../../../models/Contact";
@@ -114,5 +121,22 @@ describe("a O.S. do balcão nasce amarrada ao contato pelo telefone", () => {
     expect(ContatoDaOsPeloTelefoneService).not.toHaveBeenCalled();
     expect(gravado().contactId).toBe(77);
     expect(gravado().ticketId).toBe(42);
+  });
+});
+
+describe("O.S. que nasce concluída entra no Caixa (2026-11-25)", () => {
+  it("chama o lançamento com o status com que a O.S. nasceu", async () => {
+    mock(reloadServiceOrder).mockResolvedValueOnce({ id: 116, status: "concluido", totalValue: 280 });
+
+    await CreateServiceOrderService({
+      companyId: EMPRESA,
+      userId: 276,
+      status: "concluido",
+      customerName: "Maria"
+    } as any);
+
+    expect(CreateReceivableFromServiceOrderService).toHaveBeenCalledWith(
+      expect.objectContaining({ companyId: EMPRESA, status: "concluido", userId: 276 })
+    );
   });
 });

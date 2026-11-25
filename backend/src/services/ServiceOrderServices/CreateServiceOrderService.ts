@@ -7,6 +7,7 @@ import User from "../../models/User";
 import { isValidStatus, osTemDataDeSaidaObrigatoria } from "./serviceOrderStatus";
 import { gerarToken } from "./PublicServiceOrderService";
 import ContatoDaOsPeloTelefoneService from "./ContatoDaOsPeloTelefoneService";
+import CreateReceivableFromServiceOrderService from "../FinancialServices/CreateReceivableFromServiceOrderService";
 import {
   aplicarTomador,
   comoObjeto,
@@ -214,6 +215,21 @@ const CreateServiceOrderService = async ({
   await guardarTomadorNoContato(created.contactId, companyId, comoObjeto(created));
 
   emitServiceOrder(companyId, "create", created);
+
+  /*
+   * O.S. que JÁ NASCE no status que gera a conta a receber (o balcão
+   * registrando um serviço já feito e entregue, direto como "concluído")
+   * também entra no Caixa. Antes só a MUDANÇA de status lançava, no
+   * UpdateServiceOrderService, e a O.S. criada concluída ficava fora do
+   * Caixa (Oficial TI nº 74, 75, 77, 78, 99; Jacell 32 O.S.). O serviço
+   * confere o status configurado e o valor zero, e nunca lança.
+   */
+  await CreateReceivableFromServiceOrderService({
+    serviceOrder: created,
+    companyId,
+    status: created.status,
+    userId
+  });
 
   return created;
 };
