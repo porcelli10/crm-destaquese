@@ -6,7 +6,6 @@ import Contact from "../../models/Contact";
 import Message from "../../models/Message";
 import Queue from "../../models/Queue";
 import User from "../../models/User";
-import ShowUserService from "../UserServices/ShowUserService";
 import Tag from "../../models/Tag";
 import TicketTag from "../../models/TicketTag";
 import Whatsapp from "../../models/Whatsapp";
@@ -106,8 +105,8 @@ const ListTicketsService = async ({
    */
   let whatsappIdDoAtendente: number | null = null;
   if (showAll !== "true" && !filtrandoPorAtendente) {
-    const usuarioLogado = await ShowUserService(userId);
-    if (usuarioLogado.whatsappId) {
+    const usuarioLogado = await User.findByPk(userId, { attributes: ["whatsappId"] });
+    if (usuarioLogado?.whatsappId) {
       whatsappIdDoAtendente = Number(usuarioLogado.whatsappId);
     }
   }
@@ -228,12 +227,9 @@ const ListTicketsService = async ({
   }
 
   if (withUnreadMessages === "true") {
-    const user = await ShowUserService(userId);
-    const userQueueIds = user.queues.map(queue => queue.id);
-
     whereCondition = {
       ...recorteBase,
-      queueId: { [Op.or]: [userQueueIds, null] },
+      queueId: { [Op.or]: [queueIds, null] },
       unreadMessages: { [Op.gt]: 0 }
     };
   }
