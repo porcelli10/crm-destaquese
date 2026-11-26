@@ -98,6 +98,20 @@ const ListTicketsService = async ({
       ? {}
       : recorteDoAtendente(userId);
 
+  /*
+   * Conexão padrão do atendente. Quando está configurada e o atendente não
+   * tem "ver todas", só os tickets daquela conexão aparecem — pending e sem
+   * dono de outras conexões ficam invisíveis. Buscamos antes de qualquer
+   * bloco para poder reusar no bloco "só não lidos" que reconstrói o where.
+   */
+  let whatsappIdDoAtendente: number | null = null;
+  if (showAll !== "true" && !filtrandoPorAtendente) {
+    const usuarioLogado = await ShowUserService(userId);
+    if (usuarioLogado.whatsappId) {
+      whatsappIdDoAtendente = Number(usuarioLogado.whatsappId);
+    }
+  }
+
   let whereCondition: Filterable["where"] = {
     ...recorteBase,
     queueId: { [Op.or]: [queueIds, null] }
@@ -221,6 +235,18 @@ const ListTicketsService = async ({
       ...recorteBase,
       queueId: { [Op.or]: [userQueueIds, null] },
       unreadMessages: { [Op.gt]: 0 }
+    };
+  }
+
+  // Aplica o filtro de conexão do atendente depois de qualquer bloco que
+  // reconstrua o whereCondition (withUnreadMessages acima).
+  if (whatsappIdDoAtendente) {
+    whereCondition = {
+      ...whereCondition,
+      [Op.and]: [
+        ...((whereCondition as any)[Op.and] || []),
+        { whatsappId: whatsappIdDoAtendente }
+      ]
     };
   }
 

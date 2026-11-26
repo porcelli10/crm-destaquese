@@ -157,12 +157,24 @@ const ListTicketsServiceKanban = async ({
   ];
 
   if (showAll === "true") {
-    whereCondition = {}; 
+    whereCondition = {};
   } else {
     whereCondition = {
       ...whereCondition,
       queueId: { [Op.or]: [queueIds, null] }
     };
+
+    // Atendente com conexão padrão vê só os tickets daquela conexão.
+    const usuarioLogado = await ShowUserService(userId);
+    if (usuarioLogado.whatsappId) {
+      whereCondition = {
+        ...whereCondition,
+        [Op.and]: [
+          ...((whereCondition as any)[Op.and] || []),
+          { whatsappId: Number(usuarioLogado.whatsappId) }
+        ]
+      };
+    }
   }
 
   // Inclui os atendimentos FINALIZADOS ("closed") no board: encerrar o
