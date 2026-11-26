@@ -104,6 +104,22 @@ describe("automação", () => {
     expect(ExecutarRetroativamenteService).toHaveBeenCalledWith({ automationId: 99, companyId: 21, actionUserId: null });
   });
 
+  // 26/11: a API guardava só nome e idioma; a automação criada por ela com template de {{1}} era recusada pela Meta (132000).
+  it("leva as variáveis do template para a ação (objeto ou texto) e recusa mapa malformado", async () => {
+    const base = { whatsappId: 3, name: "Confirmação", column: "Agendado", triggers: [{ type: "on_enter" }] };
+    const mapa = { "1": { origem: "contato", campo: "primeiroNome", padrao: "tudo bem" }, "2": { origem: "card", campo: "Data de agendamento" } };
+    const r = await CriarAutomacaoViaApi({ ...base, actions: [{ type: "template", templateName: "lembrete_24h", templateVariables: mapa }] });
+    expect(r.actions).toEqual([{ type: "template", templateName: "lembrete_24h", languageCode: "pt_BR", templateVariables: mapa }]);
+    expect(JSON.parse(m(KanbanAutomation.create).mock.calls[0][0].actions)[0].templateVariables).toEqual(mapa);
+    const texto = await CriarAutomacaoViaApi({ ...base, actions: [{ type: "template", templateName: "lembrete_24h", templateVariables: JSON.stringify(mapa) }] });
+    expect(texto.actions[0].templateVariables).toEqual(mapa);
+    const acao = (templateVariables: unknown) => CriarAutomacaoViaApi({ ...base, actions: [{ type: "template", templateName: "lembrete_24h", templateVariables }] });
+    await expect(acao({ nome: { origem: "fixo", valor: "x" } })).rejects.toMatchObject({ message: expect.stringMatching(/número da variável/) });
+    await expect(acao({ "1": { origem: "planilha", campo: "x" } })).rejects.toMatchObject({ message: expect.stringMatching(/fixo, contato ou card/) });
+    await expect(acao({ "1": { origem: "card" } })).rejects.toMatchObject({ message: expect.stringMatching(/precisa de "campo"/) });
+    await expect(acao({ "1": { origem: "fixo", valor: " " } })).rejects.toMatchObject({ message: expect.stringMatching(/precisa de "valor"/) });
+  });
+
   it("recusa template não aprovado, coluna inexistente, gatilho/ação desconhecidos e idle sem minutos", async () => {
     const base = { whatsappId: 3, name: "x y z", column: "Agendado" };
     await expect(CriarAutomacaoViaApi({ ...base, triggers: [{ type: "on_enter" }], actions: [{ type: "template", templateName: "rascunho" }] })).rejects.toMatchObject({ message: expect.stringMatching(/não está APROVADO/) });

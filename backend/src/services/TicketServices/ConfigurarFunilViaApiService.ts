@@ -214,7 +214,21 @@ export async function CriarAutomacaoViaApi(r: CriarAutomacaoRequest) {
         }
         if (aprovados && !aprovados.has(templateName)) throw new AppError(`Template "${templateName}" não está APROVADO nesta conexão`, 400);
       }
-      actions.push({ type, templateName, languageCode: String(a.languageCode || "pt_BR") });
+      /*
+       * As variáveis `{{n}}` — o mesmo mapa que o painel grava na ação:
+       * { "1": { origem:"contato", campo:"primeiroNome", padrao:"tudo bem" }, "2": { origem:"card", campo:"Data de agendamento" } }.
+       * Até 26/11/2026 a API guardava só nome e idioma: a automação criada por ela com um template de {{1}} saía
+       * sem parâmetro e a Meta recusava (132000) em todo card. O funil de mensagens já levava o mapa (2ab31c5).
+       */
+      const mapa = lerMapaDeVariaveis(a.templateVariables);
+      for (const [chave, cfg] of Object.entries(mapa)) {
+        const origem = String((cfg as any)?.origem || "");
+        if (!/^\d+$/.test(chave)) throw new AppError(`templateVariables: a chave "${chave}" precisa ser o número da variável ("1", "2"…)`, 400);
+        if (!["fixo", "contato", "card"].includes(origem)) throw new AppError(`templateVariables["${chave}"]: origem precisa ser fixo, contato ou card`, 400);
+        if (origem !== "fixo" && !String((cfg as any)?.campo || "").trim()) throw new AppError(`templateVariables["${chave}"]: origem ${origem} precisa de "campo"`, 400);
+        if (origem === "fixo" && !String((cfg as any)?.valor || "").trim()) throw new AppError(`templateVariables["${chave}"]: origem fixo precisa de "valor"`, 400);
+      }
+      actions.push({ type, templateName, languageCode: String(a.languageCode || "pt_BR"), ...(Object.keys(mapa).length ? { templateVariables: mapa } : {}) });
     } else if (type === "message" || type === "sms") {
       if (!String(a.body || "").trim()) throw new AppError(`ação ${type} precisa de body`, 400);
       actions.push({ type, body: String(a.body) });
