@@ -65,6 +65,7 @@ import gestaoClickRoutes from "./gestaoClickRoutes";
 import osApiRoutes from "./osApiRoutes";
 import financialRoutes from "./financialRoutes";
 import purchaseRoutes from "./purchaseRoutes";
+import saleRoutes from "./saleRoutes";
 import usedDeviceRoutes from "./usedDeviceRoutes";
 import deliveryRoutes from "./deliveryRoutes";
 import reportRoutes from "./reportRoutes";
@@ -189,6 +190,7 @@ routes.use(osApiRoutes);
 
 // Compras e fornecedores (entrada de mercadoria + custo médio)
 routes.use(purchaseRoutes);
+routes.use(saleRoutes);
 routes.use(usedDeviceRoutes);
 routes.use(deliveryRoutes);
 

@@ -85,6 +85,10 @@ class FinancialEntry extends Model<FinancialEntry> {
   @BelongsTo(() => User)
   user: User;
 
+  /** Venda do PDV que originou este lançamento. */
+  @Column
+  pdvSaleId: number | null;
+
   /**
    * Quando este lançamento foi cobrado pela última vez (WhatsApp ou SMS).
    *

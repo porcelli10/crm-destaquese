@@ -66,6 +66,7 @@ const FlowBuilder = lazy(() => import("../pages/FlowBuilder"));
 const ServiceOrders = lazy(() => import("../pages/ServiceOrders"));
 const Products = lazy(() => import("../pages/Products"));
 const Purchases = lazy(() => import("../pages/Purchases"));
+const PDV = lazy(() => import("../pages/PDV"));
 const UsedDevices = lazy(() => import("../pages/UsedDevices"));
 const Deliveries = lazy(() => import("../pages/Deliveries"));
 const PublicDelivery = lazy(() => import("../pages/PublicDelivery"));
@@ -226,6 +227,7 @@ const Routes = () => {
                     component={Purchases}
                     isPrivate
                   />
+                  <Route exact path="/pdv" component={PDV} isPrivate />
                   <Route exact path="/finance" component={Finance} isPrivate />
                   <Route exact path="/aparelhos-usados" component={UsedDevices} isPrivate />
                   <Route exact path="/entregas" component={Deliveries} isPrivate />

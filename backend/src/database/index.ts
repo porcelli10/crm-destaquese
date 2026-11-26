@@ -97,6 +97,9 @@ import TechnicianCommissionClosing from "../models/TechnicianCommissionClosing";
 import Supplier from "../models/Supplier";
 import Purchase from "../models/Purchase";
 import PurchaseItem from "../models/PurchaseItem";
+import Sale from "../models/Sale";
+import SaleItem from "../models/SaleItem";
+import SalePayment from "../models/SalePayment";
 import UsedDevice from "../models/UsedDevice";
 import UsedDeviceCost from "../models/UsedDeviceCost";
 import UsedDevicePhoto from "../models/UsedDevicePhoto";
@@ -217,6 +220,9 @@ const models = [
   Supplier,
   Purchase,
   PurchaseItem,
+  Sale,
+  SaleItem,
+  SalePayment,
   UsedDevice,
   UsedDeviceCost,
   UsedDevicePhoto,

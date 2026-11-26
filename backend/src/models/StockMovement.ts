@@ -16,6 +16,7 @@ import Product from "./Product";
 import User from "./User";
 import ServiceOrder from "./ServiceOrder";
 import Purchase from "./Purchase";
+import Sale from "./Sale";
 
 /**
  * Uma linha do razão do estoque. Ver a migration para o desenho.
@@ -80,6 +81,13 @@ class StockMovement extends Model<StockMovement> {
 
   @BelongsTo(() => Purchase)
   purchase: Purchase;
+
+  @ForeignKey(() => Sale)
+  @Column
+  saleId: number;
+
+  @BelongsTo(() => Sale)
+  sale: Sale;
 
   @CreatedAt
   createdAt: Date;
