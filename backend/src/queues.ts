@@ -965,9 +965,24 @@ async function handleProcessCampaign(job) {
       tamanhoDoLote: batchSize
     });
 
+    /*
+     * Restart manual pelo usuário: recomeça do zero.
+     *
+     * Na recuperação de crash o offset fica em `enviosJaCriados - lote` para
+     * cobrir a janela entre "preparado" e "disparado". No restart manual isso
+     * está errado: o CancelService removeu os jobs dos contatos já preparados
+     * (posições 0 a offset-1), então eles teriam CampaignShipping sem dispatch
+     * e nunca seriam enviados. Com offset 0, PrepareContact re-processa todos
+     * os contatos — entregues são ignorados por `deliveredAt`, e os que têm
+     * job ativo (nenhum após cancel) são ignorados por `jobAindaVaiRodar`.
+     */
+    if (plano.retomada && (job.data as any).fromUserRestart) {
+      plano.offset = 0;
+    }
+
     if (plano.retomada) {
       logger.warn(
-        `[campanha ${id}] RETOMADA: ${enviosJaCriados} envios já existem; o público NÃO será refeito e o enfileiramento recomeça da posição ${plano.offset} (tentativa ${job.attemptsMade + 1} do job)`
+        `[campanha ${id}] RETOMADA${(job.data as any).fromUserRestart ? " (restart manual)" : ""}: ${enviosJaCriados} envios já existem; o público NÃO será refeito e o enfileiramento recomeça da posição ${plano.offset} (tentativa ${job.attemptsMade + 1} do job)`
       );
     }
 
