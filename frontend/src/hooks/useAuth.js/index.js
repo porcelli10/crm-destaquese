@@ -43,9 +43,12 @@ const useAuth = () => {
 
   api.interceptors.request.use(
     (config) => {
-      const token = localStorage.getItem("token");
+      // `lerTokenGuardado`, nunca `JSON.parse` cru: com a chave envenenada
+      // ("undefined", 2026-11-26) o parse lançava AQUI e toda requisição
+      // morria antes de sair — login incluído, sem erro visível na tela.
+      const token = lerTokenGuardado();
       if (token) {
-        config.headers["Authorization"] = `Bearer ${JSON.parse(token)}`;
+        config.headers["Authorization"] = `Bearer ${token}`;
         setIsAuth(true);
       }
       return config;
@@ -125,7 +128,7 @@ const useAuth = () => {
         try {
           const { data } = await api.post("/auth/refresh_token");
 
-          if (data) {
+          if (data?.token) {
             guardarToken(data.token);
 
             failedRequestsQueue.forEach((request) => {
@@ -176,7 +179,7 @@ const useAuth = () => {
   const socketManager = useContext(SocketContext);
 
   useEffect(() => {
-    const token = localStorage.getItem("token");
+    const token = lerTokenGuardado();
     (async () => {
       if (token && emVisita()) {
         // Recarregou durante uma visita: o `/auth/refresh_token` devolveria a

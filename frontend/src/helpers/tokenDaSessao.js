@@ -11,6 +11,26 @@ import api from "../services/api";
  * tempo real sem nada dizendo por quê.
  */
 
+/*
+ * Autolimpeza do lixo de 2026-11-26: um bundle que foi ao ar sem o
+ * REACT_APP_BACKEND_URL postava em URL relativa, o `serve -s` respondia 200
+ * com o index.html, e o `guardarToken(data.token)` gravava a STRING
+ * "undefined" no localStorage. Depois do conserto, o interceptor fazia
+ * `JSON.parse("undefined")` e TODA requisição morria antes de sair — login
+ * incluído, sem toast nenhum. Quem abriu o painel naquela janela ficou com a
+ * chave envenenada; isto a remove no primeiro carregamento do bundle são.
+ */
+const VALOR_ENVENENADO = new Set(["undefined", "null", ""]);
+["token", "companyId", "userId", "empresaVisitada"].forEach((chave) => {
+  try {
+    if (VALOR_ENVENENADO.has(localStorage.getItem(chave))) {
+      localStorage.removeItem(chave);
+    }
+  } catch (e) {
+    // localStorage indisponível (modo privado antigo): nada a limpar.
+  }
+});
+
 /**
  * O token guardado, lido AGORA.
  *
@@ -22,7 +42,8 @@ import api from "../services/api";
  */
 export const lerTokenGuardado = () => {
   try {
-    return JSON.parse(localStorage.getItem("token"));
+    const token = JSON.parse(localStorage.getItem("token"));
+    return typeof token === "string" && token ? token : null;
   } catch (e) {
     return null;
   }
@@ -38,6 +59,10 @@ export const lerTokenGuardado = () => {
  * cabeçalho com o valor guardado.
  */
 export const guardarToken = (token) => {
+  // Nunca gravar lixo: `JSON.stringify(undefined)` vira a STRING "undefined"
+  // no setItem, e foi isso que envenenou o localStorage em 2026-11-26. Sem um
+  // token de verdade, o guardado (que pode ainda ser válido) fica como está.
+  if (typeof token !== "string" || !token) return;
   localStorage.setItem("token", JSON.stringify(token));
   api.defaults.headers.Authorization = `Bearer ${token}`;
 };

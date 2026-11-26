@@ -128,6 +128,32 @@ describe("guardarToken", () => {
     localStorage.setItem("token", "{ isto nao e json");
     expect(lerTokenGuardado()).toBeNull();
   });
+
+  /*
+   * O veneno de 2026-11-26: um bundle sem REACT_APP_BACKEND_URL recebia o
+   * index.html como resposta de login, chamava guardarToken(undefined), e o
+   * setItem gravava a STRING "undefined". A partir daí JSON.parse lançava no
+   * interceptor e NENHUMA requisição saía — login incluído, sem erro na tela.
+   */
+  it("guardarToken(undefined) NÃO grava nada e preserva o token que estava lá", () => {
+    guardarToken("valido");
+    guardarToken(undefined);
+    expect(lerTokenGuardado()).toBe("valido");
+    guardarToken(null);
+    expect(lerTokenGuardado()).toBe("valido");
+  });
+
+  it('a string "undefined" guardada lê como null, nunca lança', () => {
+    localStorage.setItem("token", "undefined");
+    expect(lerTokenGuardado()).toBeNull();
+  });
+
+  it("valor JSON que não é string (número, objeto) lê como null", () => {
+    localStorage.setItem("token", "123");
+    expect(lerTokenGuardado()).toBeNull();
+    localStorage.setItem("token", '{"a":1}');
+    expect(lerTokenGuardado()).toBeNull();
+  });
 });
 
 describe("renovarToken", () => {
