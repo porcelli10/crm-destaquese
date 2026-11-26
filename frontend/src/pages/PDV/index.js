@@ -22,6 +22,7 @@ import TableRow from "@material-ui/core/TableRow";
 import Chip from "@material-ui/core/Chip";
 import InputAdornment from "@material-ui/core/InputAdornment";
 import CircularProgress from "@material-ui/core/CircularProgress";
+import Tooltip from "@material-ui/core/Tooltip";
 
 import DeleteOutlineIcon from "@material-ui/icons/DeleteOutline";
 import AddIcon from "@material-ui/icons/Add";
@@ -30,6 +31,8 @@ import SearchIcon from "@material-ui/icons/Search";
 import ShoppingCartIcon from "@material-ui/icons/ShoppingCart";
 import CheckIcon from "@material-ui/icons/Check";
 import HistoryIcon from "@material-ui/icons/History";
+import CancelIcon from "@material-ui/icons/Cancel";
+import PersonIcon from "@material-ui/icons/Person";
 
 import MainContainer from "../../components/MainContainer";
 import MainHeader from "../../components/MainHeader";
@@ -37,6 +40,8 @@ import MainHeaderButtonsWrapper from "../../components/MainHeaderButtonsWrapper"
 import Title from "../../components/Title";
 import EmptyState from "../../components/EmptyState";
 import TableRowSkeleton from "../../components/TableRowSkeleton";
+import ConfirmationModal from "../../components/ConfirmationModal";
+import ContatoPicker from "../../components/ContatoPicker";
 
 import api from "../../services/api";
 import toastError from "../../errors/toastError";
@@ -59,6 +64,31 @@ const useStyles = makeStyles((theme) => ({
     height: "calc(100vh - 64px)",
     overflow: "hidden",
   },
+  resumoDia: {
+    display: "flex",
+    gap: theme.spacing(1.5),
+    padding: theme.spacing(1, 0, 0.5),
+    flexWrap: "wrap",
+  },
+  resumoCard: {
+    background: theme.palette.background.paper,
+    border: `1px solid ${theme.palette.divider}`,
+    borderRadius: 8,
+    padding: theme.spacing(0.75, 1.5),
+    minWidth: 110,
+  },
+  resumoLabel: {
+    fontSize: "0.6875rem",
+    color: theme.palette.text.secondary,
+    textTransform: "uppercase",
+    letterSpacing: 0.8,
+  },
+  resumoValor: {
+    fontSize: "1rem",
+    fontWeight: 700,
+    color: theme.palette.primary.main,
+    fontVariantNumeric: "tabular-nums",
+  },
   grid: {
     flex: 1,
     overflow: "hidden",
@@ -71,7 +101,10 @@ const useStyles = makeStyles((theme) => ({
     padding: theme.spacing(1.5),
   },
   busca: {
-    marginBottom: theme.spacing(1),
+    marginBottom: theme.spacing(0.75),
+  },
+  clienteRow: {
+    marginBottom: theme.spacing(0.75),
   },
   listaProdutos: {
     flex: 1,
@@ -202,12 +235,13 @@ const useStyles = makeStyles((theme) => ({
     color: theme.palette.error.main,
     fontWeight: 700,
   },
-  historicoTable: {
-    marginTop: theme.spacing(1),
-  },
   chipStatus: {
     fontSize: "0.6875rem",
     height: 20,
+  },
+  clienteChip: {
+    maxWidth: "100%",
+    marginBottom: theme.spacing(0.5),
   },
 }));
 
@@ -227,20 +261,26 @@ const PDV = () => {
   const [produtos, setProdutos] = useState([]);
   const [buscando, setBuscando] = useState(false);
   const buscaTimer = useRef(null);
+  const buscaRef = useRef(null);
 
   // ── Carrinho ──
   const [itens, setItens] = useState([]);
   const [desconto, setDesconto] = useState("");
   const [pagamentos, setPagamentos] = useState([{ method: "dinheiro", amount: "" }]);
+  const [contato, setContato] = useState(null);
 
   // ── Modais ──
   const [pagamentoOpen, setPagamentoOpen] = useState(false);
   const [confirmando, setConfirmando] = useState(false);
   const [historicoOpen, setHistoricoOpen] = useState(false);
+  const [estornando, setEstornando] = useState(null);
 
   // ── Histórico ──
   const [vendas, setVendas] = useState([]);
   const [loadingHistorico, setLoadingHistorico] = useState(false);
+
+  // ── Relatório do dia ──
+  const [resumoDia, setResumoDia] = useState(null);
 
   // ── Busca de produtos ──
   const buscarProdutos = useCallback(async (termo) => {
@@ -263,9 +303,72 @@ const PDV = () => {
 
   useEffect(() => {
     clearTimeout(buscaTimer.current);
-    buscaTimer.current = setTimeout(() => buscarProdutos(busca), 350);
+    buscaTimer.current = setTimeout(() => buscarProdutos(busca), 300);
     return () => clearTimeout(buscaTimer.current);
   }, [busca, buscarProdutos]);
+
+  // ── Relatório do dia — carrega ao abrir ──
+  const carregarResumoDia = useCallback(async () => {
+    try {
+      const hoje = new Date().toISOString().slice(0, 10);
+      const { data } = await api.get("/sales", {
+        params: { status: "fechada", dataInicio: hoje, dataFim: hoje },
+      });
+      const vendasHoje = (data.sales || []).filter((v) => {
+        const d = (v.closedAt || v.createdAt || "").slice(0, 10);
+        return d === hoje;
+      });
+      const total = vendasHoje.reduce((s, v) => s + toNumber(v.totalValue), 0);
+      const porMetodo = {};
+      vendasHoje.forEach((v) => {
+        (v.payments || []).forEach((p) => {
+          porMetodo[p.method] = (porMetodo[p.method] || 0) + toNumber(p.amount);
+        });
+      });
+      setResumoDia({ total, quantidade: vendasHoje.length, porMetodo });
+    } catch {
+      // silencioso — o resumo é informativo
+    }
+  }, []);
+
+  useEffect(() => {
+    carregarResumoDia();
+  }, [carregarResumoDia]);
+
+  // ── Enter no campo de busca: adiciona produto se houver apenas um ──
+  const handleBuscaKeyDown = (e) => {
+    if (e.key !== "Enter") return;
+    e.preventDefault();
+    clearTimeout(buscaTimer.current);
+
+    // Busca exata por código de barras/SKU primeiro
+    const exato = produtos.find(
+      (p) =>
+        p.barcode === busca.trim() ||
+        p.sku === busca.trim()
+    );
+    const alvo = exato || (produtos.length === 1 ? produtos[0] : null);
+
+    if (!alvo) {
+      // Disparar a busca imediatamente se ainda não chegou
+      buscarProdutos(busca);
+      return;
+    }
+
+    const semEstoque =
+      alvo.type !== "servico" &&
+      alvo.tracksStock !== false &&
+      toNumber(alvo.stock) <= 0;
+
+    if (semEstoque) {
+      toast.warning(`"${alvo.name}" sem estoque.`);
+      return;
+    }
+
+    adicionarItem(alvo);
+    setBusca("");
+    setProdutos([]);
+  };
 
   // ── Manipulação do carrinho ──
   const adicionarItem = (produto) => {
@@ -358,23 +461,15 @@ const PDV = () => {
 
   // ── Confirmar venda ──
   const confirmarVenda = async () => {
-    if (!itens.length) {
-      toast.warning("Adicione pelo menos um item ao carrinho.");
-      return;
-    }
+    if (!itens.length) { toast.warning("Adicione pelo menos um item ao carrinho."); return; }
     const pagsValidos = pagamentos.filter((p) => p.method && toNumber(p.amount) > 0);
-    if (!pagsValidos.length) {
-      toast.warning("Informe pelo menos uma forma de pagamento.");
-      return;
-    }
-    if (troco < -0.005) {
-      toast.warning("O valor pago é menor que o total da venda.");
-      return;
-    }
+    if (!pagsValidos.length) { toast.warning("Informe pelo menos uma forma de pagamento."); return; }
+    if (troco < -0.005) { toast.warning("O valor pago é menor que o total da venda."); return; }
 
     setConfirmando(true);
     try {
       const { data: venda } = await api.post("/sales", {
+        contactId: contato?.id || null,
         items: itens.map((i) => ({
           productId: i.productId,
           quantity: toNumber(i.quantity),
@@ -392,6 +487,7 @@ const PDV = () => {
 
       toast.success("Venda registrada com sucesso!");
       limparCarrinho();
+      carregarResumoDia();
     } catch (err) {
       toastError(err);
     } finally {
@@ -406,6 +502,8 @@ const PDV = () => {
     setPagamentos([{ method: "dinheiro", amount: "" }]);
     setBusca("");
     setProdutos([]);
+    setContato(null);
+    if (buscaRef.current) buscaRef.current.focus();
   };
 
   // ── Histórico ──
@@ -413,7 +511,7 @@ const PDV = () => {
     setHistoricoOpen(true);
     setLoadingHistorico(true);
     try {
-      const { data } = await api.get("/sales", { params: { status: "fechada" } });
+      const { data } = await api.get("/sales");
       setVendas(data.sales || []);
     } catch (err) {
       toastError(err);
@@ -423,13 +521,24 @@ const PDV = () => {
   };
 
   const abrirPagamento = () => {
-    if (!itens.length) {
-      toast.warning("Adicione pelo menos um item ao carrinho.");
-      return;
-    }
-    // Pré-preenche o primeiro campo com o total
+    if (!itens.length) { toast.warning("Adicione pelo menos um item ao carrinho."); return; }
     setPagamentos([{ method: "dinheiro", amount: totalFinal.toFixed(2) }]);
     setPagamentoOpen(true);
+  };
+
+  // ── Estorno ──
+  const confirmarEstorno = async (venda) => {
+    try {
+      await api.post(`/sales/${venda.id}/cancel`);
+      toast.success(`Venda #${venda.id} estornada. Estoque devolvido.`);
+      setVendas((prev) =>
+        prev.map((v) => (v.id === venda.id ? { ...v, status: "cancelada" } : v))
+      );
+      carregarResumoDia();
+    } catch (err) {
+      toastError(err);
+    }
+    setEstornando(null);
   };
 
   const statusChip = (status) => {
@@ -439,14 +548,7 @@ const PDV = () => {
       cancelada: { label: "Cancelada", color: "secondary" },
     };
     const cfg = map[status] || { label: status, color: "default" };
-    return (
-      <Chip
-        size="small"
-        label={cfg.label}
-        color={cfg.color}
-        className={classes.chipStatus}
-      />
-    );
+    return <Chip size="small" label={cfg.label} color={cfg.color} className={classes.chipStatus} />;
   };
 
   return (
@@ -454,12 +556,7 @@ const PDV = () => {
       <MainHeader>
         <Title>PDV — Ponto de Venda</Title>
         <MainHeaderButtonsWrapper>
-          <Button
-            variant="outlined"
-            size="small"
-            startIcon={<HistoryIcon />}
-            onClick={abrirHistorico}
-          >
+          <Button variant="outlined" size="small" startIcon={<HistoryIcon />} onClick={abrirHistorico}>
             Histórico
           </Button>
           <Button
@@ -467,15 +564,38 @@ const PDV = () => {
             size="small"
             color="secondary"
             onClick={limparCarrinho}
-            disabled={!itens.length && !busca}
+            disabled={!itens.length && !busca && !contato}
           >
             Limpar
           </Button>
         </MainHeaderButtonsWrapper>
       </MainHeader>
 
+      {/* ── Resumo do dia ── */}
+      {resumoDia && (
+        <div className={classes.resumoDia}>
+          <div className={classes.resumoCard}>
+            <div className={classes.resumoLabel}>Vendas hoje</div>
+            <div className={classes.resumoValor}>{resumoDia.quantidade}</div>
+          </div>
+          <div className={classes.resumoCard}>
+            <div className={classes.resumoLabel}>Total do dia</div>
+            <div className={classes.resumoValor}>{formatMoney(resumoDia.total)}</div>
+          </div>
+          {Object.entries(resumoDia.porMetodo).map(([method, valor]) => (
+            <div key={method} className={classes.resumoCard}>
+              <div className={classes.resumoLabel}>
+                {METODOS.find((m) => m.value === method)?.label || method}
+              </div>
+              <div className={classes.resumoValor}>{formatMoney(valor)}</div>
+            </div>
+          ))}
+        </div>
+      )}
+
       <div className={classes.root}>
         <Grid container className={classes.grid} spacing={1} style={{ margin: 0, width: "100%" }}>
+
           {/* ── Painel esquerdo: busca + lista de produtos ── */}
           <Grid item xs={12} md={7} style={{ height: "100%" }}>
             <Paper className={classes.painel} variant="outlined">
@@ -485,33 +605,24 @@ const PDV = () => {
                 className={classes.busca}
                 variant="outlined"
                 size="small"
-                placeholder="Buscar por nome ou código..."
+                placeholder="Buscar por nome, SKU ou código de barras… (Enter adiciona)"
                 value={busca}
                 onChange={(e) => setBusca(e.target.value)}
+                onKeyDown={handleBuscaKeyDown}
                 autoFocus
+                inputRef={buscaRef}
                 InputProps={{
                   startAdornment: (
                     <InputAdornment position="start">
-                      {buscando ? (
-                        <CircularProgress size={16} />
-                      ) : (
-                        <SearchIcon fontSize="small" />
-                      )}
+                      {buscando ? <CircularProgress size={16} /> : <SearchIcon fontSize="small" />}
                     </InputAdornment>
                   ),
                 }}
               />
 
               <div className={classes.listaProdutos}>
-                {!busca && (
-                  <EmptyState
-                    icon={<SearchIcon />}
-                    title="Digite para buscar produtos"
-                  />
-                )}
-                {busca && !buscando && !produtos.length && (
-                  <EmptyState title="Nenhum produto encontrado" />
-                )}
+                {!busca && <EmptyState icon={<SearchIcon />} title="Digite para buscar produtos" />}
+                {busca && !buscando && !produtos.length && <EmptyState title="Nenhum produto encontrado" />}
                 {produtos.map((produto) => {
                   const semEstoque =
                     produto.type !== "servico" &&
@@ -532,9 +643,7 @@ const PDV = () => {
                             : "Serviço"}
                         </div>
                       </div>
-                      <div className={classes.produtoPreco}>
-                        {formatMoney(produto.salePrice)}
-                      </div>
+                      <div className={classes.produtoPreco}>{formatMoney(produto.salePrice)}</div>
                     </div>
                   );
                 })}
@@ -549,11 +658,23 @@ const PDV = () => {
                 Carrinho {itens.length > 0 && `(${itens.length})`}
               </Typography>
 
+              {/* ── Cliente ── */}
+              <div className={classes.clienteRow}>
+                {contato ? (
+                  <Chip
+                    icon={<PersonIcon />}
+                    label={`${contato.name} · ${contato.number}`}
+                    onDelete={() => setContato(null)}
+                    size="small"
+                    className={classes.clienteChip}
+                  />
+                ) : (
+                  <ContatoPicker label="Cliente (opcional)" onPick={setContato} />
+                )}
+              </div>
+
               {!itens.length ? (
-                <EmptyState
-                  icon={<ShoppingCartIcon />}
-                  title="Nenhum item no carrinho"
-                />
+                <EmptyState icon={<ShoppingCartIcon />} title="Nenhum item no carrinho" />
               ) : (
                 <div className={classes.carrinho}>
                   {itens.map((item, idx) => (
@@ -569,11 +690,7 @@ const PDV = () => {
                             onChange={(e) => alterarPreco(idx, e.target.value)}
                             style={{ width: 90 }}
                             inputProps={{ min: 0, step: 0.01 }}
-                            InputProps={{
-                              startAdornment: (
-                                <InputAdornment position="start">R$</InputAdornment>
-                              ),
-                            }}
+                            InputProps={{ startAdornment: <InputAdornment position="start">R$</InputAdornment> }}
                           />
                           <TextField
                             size="small"
@@ -583,26 +700,16 @@ const PDV = () => {
                             onChange={(e) => alterarDescItem(idx, e.target.value)}
                             style={{ width: 90 }}
                             inputProps={{ min: 0, step: 0.01 }}
-                            InputProps={{
-                              startAdornment: (
-                                <InputAdornment position="start">R$</InputAdornment>
-                              ),
-                            }}
+                            InputProps={{ startAdornment: <InputAdornment position="start">R$</InputAdornment> }}
                           />
                         </div>
                       </div>
                       <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 2 }}>
                         <div className={classes.itemControles}>
-                          <IconButton size="small" onClick={() => alterarQtd(idx, -1)}>
-                            <RemoveIcon fontSize="small" />
-                          </IconButton>
+                          <IconButton size="small" onClick={() => alterarQtd(idx, -1)}><RemoveIcon fontSize="small" /></IconButton>
                           <span className={classes.qtdDisplay}>{item.quantity}</span>
-                          <IconButton size="small" onClick={() => alterarQtd(idx, 1)}>
-                            <AddIcon fontSize="small" />
-                          </IconButton>
-                          <IconButton size="small" onClick={() => removerItem(idx)}>
-                            <DeleteOutlineIcon fontSize="small" />
-                          </IconButton>
+                          <IconButton size="small" onClick={() => alterarQtd(idx, 1)}><AddIcon fontSize="small" /></IconButton>
+                          <IconButton size="small" onClick={() => removerItem(idx)}><DeleteOutlineIcon fontSize="small" /></IconButton>
                         </div>
                         <div className={classes.itemPreco}>{formatMoney(itemTotal(item))}</div>
                       </div>
@@ -627,11 +734,7 @@ const PDV = () => {
                     onChange={(e) => setDesconto(e.target.value)}
                     style={{ width: 110 }}
                     inputProps={{ min: 0, step: 0.01 }}
-                    InputProps={{
-                      startAdornment: (
-                        <InputAdornment position="start">R$</InputAdornment>
-                      ),
-                    }}
+                    InputProps={{ startAdornment: <InputAdornment position="start">R$</InputAdornment> }}
                   />
                 </div>
                 <Divider style={{ margin: "6px 0" }} />
@@ -658,12 +761,7 @@ const PDV = () => {
       </div>
 
       {/* ── Modal de pagamento ── */}
-      <Dialog
-        open={pagamentoOpen}
-        onClose={() => !confirmando && setPagamentoOpen(false)}
-        maxWidth="sm"
-        fullWidth
-      >
+      <Dialog open={pagamentoOpen} onClose={() => !confirmando && setPagamentoOpen(false)} maxWidth="sm" fullWidth>
         <DialogTitle>Finalizar venda</DialogTitle>
         <DialogContent>
           <Typography className={classes.secao}>Formas de pagamento</Typography>
@@ -679,9 +777,7 @@ const PDV = () => {
                 style={{ minWidth: 160 }}
               >
                 {METODOS.map((m) => (
-                  <MenuItem key={m.value} value={m.value}>
-                    {m.label}
-                  </MenuItem>
+                  <MenuItem key={m.value} value={m.value}>{m.label}</MenuItem>
                 ))}
               </TextField>
               <TextField
@@ -693,11 +789,7 @@ const PDV = () => {
                 onFocus={() => !toNumber(pag.amount) && preencherTotalPendente(idx)}
                 style={{ flex: 1 }}
                 inputProps={{ min: 0, step: 0.01 }}
-                InputProps={{
-                  startAdornment: (
-                    <InputAdornment position="start">R$</InputAdornment>
-                  ),
-                }}
+                InputProps={{ startAdornment: <InputAdornment position="start">R$</InputAdornment> }}
               />
               {pagamentos.length > 1 && (
                 <IconButton size="small" onClick={() => removePagamento(idx)}>
@@ -707,12 +799,7 @@ const PDV = () => {
             </div>
           ))}
 
-          <Button
-            size="small"
-            startIcon={<AddIcon />}
-            onClick={addPagamento}
-            style={{ marginTop: 4 }}
-          >
+          <Button size="small" startIcon={<AddIcon />} onClick={addPagamento} style={{ marginTop: 4 }}>
             Adicionar forma de pagamento
           </Button>
 
@@ -727,9 +814,7 @@ const PDV = () => {
             </div>
             {totalPago > 0 && (
               <div
-                className={`${classes.totalLinha} ${
-                  troco >= 0 ? classes.troco : classes.trocoNeg
-                }`}
+                className={`${classes.totalLinha} ${troco >= 0 ? classes.troco : classes.trocoNeg}`}
                 style={{ justifyContent: "flex-end", gap: 24 }}
               >
                 <span>{troco >= 0 ? "Troco:" : "Faltando:"}</span>
@@ -739,9 +824,7 @@ const PDV = () => {
           </div>
         </DialogContent>
         <DialogActions>
-          <Button onClick={() => setPagamentoOpen(false)} disabled={confirmando}>
-            Cancelar
-          </Button>
+          <Button onClick={() => setPagamentoOpen(false)} disabled={confirmando}>Cancelar</Button>
           <Button
             variant="contained"
             color="primary"
@@ -755,54 +838,54 @@ const PDV = () => {
       </Dialog>
 
       {/* ── Modal histórico ── */}
-      <Dialog
-        open={historicoOpen}
-        onClose={() => setHistoricoOpen(false)}
-        maxWidth="md"
-        fullWidth
-      >
+      <Dialog open={historicoOpen} onClose={() => setHistoricoOpen(false)} maxWidth="md" fullWidth>
         <DialogTitle>Histórico de vendas</DialogTitle>
         <DialogContent>
-          <Table size="small" className={classes.historicoTable}>
+          <Table size="small">
             <TableHead>
               <TableRow>
                 <TableCell>#</TableCell>
                 <TableCell>Data</TableCell>
+                <TableCell>Cliente</TableCell>
                 <TableCell>Itens</TableCell>
                 <TableCell>Total</TableCell>
                 <TableCell>Pagamentos</TableCell>
                 <TableCell>Status</TableCell>
+                <TableCell />
               </TableRow>
             </TableHead>
             <TableBody>
               {loadingHistorico ? (
-                <TableRowSkeleton columns={6} />
+                <TableRowSkeleton columns={8} />
               ) : !vendas.length ? (
                 <TableRow>
-                  <TableCell colSpan={6} align="center">
-                    Nenhuma venda registrada
-                  </TableCell>
+                  <TableCell colSpan={8} align="center">Nenhuma venda registrada</TableCell>
                 </TableRow>
               ) : (
                 vendas.map((venda) => (
                   <TableRow key={venda.id} hover>
                     <TableCell>{venda.id}</TableCell>
                     <TableCell>
-                      {venda.closedAt
-                        ? new Date(venda.closedAt).toLocaleString("pt-BR")
-                        : new Date(venda.createdAt).toLocaleString("pt-BR")}
+                      {new Date(venda.closedAt || venda.createdAt).toLocaleString("pt-BR")}
                     </TableCell>
+                    <TableCell>{venda.contact?.name || "—"}</TableCell>
                     <TableCell>{(venda.items || []).length} item(s)</TableCell>
                     <TableCell>{formatMoney(venda.totalValue)}</TableCell>
                     <TableCell>
                       {(venda.payments || [])
-                        .map(
-                          (p) =>
-                            `${METODOS.find((m) => m.value === p.method)?.label || p.method}: ${formatMoney(p.amount)}`
-                        )
+                        .map((p) => `${METODOS.find((m) => m.value === p.method)?.label || p.method}: ${formatMoney(p.amount)}`)
                         .join(" | ")}
                     </TableCell>
                     <TableCell>{statusChip(venda.status)}</TableCell>
+                    <TableCell padding="none">
+                      {venda.status === "fechada" && (
+                        <Tooltip title="Estornar venda">
+                          <IconButton size="small" onClick={() => setEstornando(venda)}>
+                            <CancelIcon fontSize="small" />
+                          </IconButton>
+                        </Tooltip>
+                      )}
+                    </TableCell>
                   </TableRow>
                 ))
               )}
@@ -813,6 +896,16 @@ const PDV = () => {
           <Button onClick={() => setHistoricoOpen(false)}>Fechar</Button>
         </DialogActions>
       </Dialog>
+
+      {/* ── Confirmação de estorno ── */}
+      <ConfirmationModal
+        title={`Estornar venda #${estornando?.id}?`}
+        open={!!estornando}
+        onClose={() => setEstornando(null)}
+        onConfirm={() => confirmarEstorno(estornando)}
+      >
+        O estoque será devolvido e os lançamentos financeiros em aberto serão removidos. Esta ação não pode ser desfeita.
+      </ConfirmationModal>
     </MainContainer>
   );
 };
