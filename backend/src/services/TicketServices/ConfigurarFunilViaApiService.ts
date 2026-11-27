@@ -377,7 +377,7 @@ export interface CriarFunilMensagensRequest {
    * `templateVariables` = o mesmo mapa do painel: { "1": { origem:"contato", campo:"primeiroNome", padrao:"tudo bem" } }.
    * Sem ele, template com {{1}} sai sem parâmetro e a Meta recusa (132000) — em silêncio, dias depois (25/11/2026).
    */
-  steps: Array<{ channel?: string; delayMinutes: number | string; body?: string; templateName?: string; templateLanguage?: string; templateVariables?: unknown }>;
+  steps: Array<{ channel?: string; delayMinutes: number | string; body?: string; /** e-mail: assunto; ligação: nome do roteiro do agente */ subject?: string; templateName?: string; templateLanguage?: string; templateVariables?: unknown }>;
 }
 
 /**
@@ -419,6 +419,7 @@ export async function CriarFunilMensagensViaApi(r: CriarFunilMensagensRequest) {
       channel: s?.channel || "whatsapp",
       delayMinutes: s?.delayMinutes,
       body: s?.body ?? null,
+      subject: s?.subject ?? null,
       templateName: s?.templateName ?? null,
       templateLanguage: s?.templateName ? s?.templateLanguage || "pt_BR" : null,
       // O SalvarFunilService confere o mapa (conferirVariaveis) e grava como texto; passo sem template não guarda mapa.
