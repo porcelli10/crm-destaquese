@@ -17336,6 +17336,10 @@ porque os mesmos 50 viriam sempre na frente. O job travaria em silêncio.
   (`SEM_ETIQUETA_IA_DESLIGADA_SQL`). **Não confundir com "IA Pausada"** (o
   agente põe a cada pausa: 22.003 dos 32.919 `open`). Medido no dia: nenhum
   atendimento foi devolvido COM a etiqueta; ela era posta depois da devolução.
+- **Nem com a etiqueta (ou coluna) "Suporte"** (mesmo dia): aceitar não tira
+  do Suporte desde 17/10, havia 3.094 `open` com ela, e devolver tirava a
+  etiqueta e acordava o agente (~10 mil devoluções em 30 dias). Filtro único
+  `SEM_ETIQUETA_QUE_SEGURA_SQL`.
 - **Só `open`, e não-grupo.** `pending` e `closed` já estão com o agente
   retomado: devolvê-los seria mais um evento para o agente sem nada ter mudado.
 - **Fila de job própria**, não uma carona no `userMonitor` (que roda de minuto

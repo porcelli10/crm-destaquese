@@ -44,7 +44,7 @@ import DespausarAgenteInativoService, {
   CHAVE_SO_CLIENTE_ESPERANDO,
   HORAS_PADRAO,
   MAX_POR_RODADA,
-  SEM_ETIQUETA_IA_DESLIGADA_SQL
+  SEM_ETIQUETA_QUE_SEGURA_SQL
 } from "../DespausarAgenteInativoService";
 import UpdateTicketService from "../UpdateTicketService";
 import ListSettingsServiceOne from "../../SettingServices/ListSettingsServiceOne";
@@ -529,7 +529,7 @@ describe("prazo em minutos e cliente esperando (Mac Fix, 2026-11-18)", () => {
     );
   });
 
-  it("nunca devolve atendimento com a etiqueta IA Desligada (filtro no where)", async () => {
+  it("nunca devolve atendimento com a etiqueta IA Desligada nem Suporte (filtro no where)", async () => {
     configurar();
     buscarTickets.mockResolvedValue([]);
 
@@ -537,9 +537,11 @@ describe("prazo em minutos e cliente esperando (Mac Fix, 2026-11-18)", () => {
 
     const where = buscarTickets.mock.calls[0][0].where;
     const sql = where[Op.and].map((l: any) => l.val).join(" ");
-    expect(sql).toBe(SEM_ETIQUETA_IA_DESLIGADA_SQL);
+    expect(sql).toBe(SEM_ETIQUETA_QUE_SEGURA_SQL);
     expect(sql).toContain("NOT EXISTS");
     expect(sql).toContain("'ia desligada'");
+    expect(sql).toContain("'suporte'");
+    expect(sql).not.toContain("'ia pausada'");
     expect(sql).toContain('tt."ticketId" = "Ticket"."id"');
   });
 });

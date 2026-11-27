@@ -6,6 +6,7 @@ import UpdateTicketService from "./UpdateTicketService";
 import EmitTicketUpdate from "./EmitTicketUpdate";
 import { ticketsComAgenteTravado } from "./AgenteTravadoPelaColunaService";
 import { logger } from "../../utils/logger";
+import { NOME_DA_ETIQUETA_DE_SUPORTE } from "../../helpers/etiquetaDeSuporte";
 
 /** Interruptor por empresa. Diferente de "enabled" = desligado. */
 export const CHAVE_DESPAUSAR = "despausarAgenteInativo";
@@ -64,11 +65,24 @@ export const HORAS_PADRAO = 3;
  */
 export const NOME_ETIQUETA_IA_DESLIGADA = "ia desligada";
 
-export const SEM_ETIQUETA_IA_DESLIGADA_SQL = `NOT EXISTS (
+/*
+ * Atendimento com a etiqueta (ou coluna) "Suporte" também não é devolvido
+ * (2026-11-27, pedido do Fabio). Desde 17/10 aceitar não tira do Suporte, e
+ * havia 3.094 atendimentos `open` com a etiqueta: devolvê-los tirava a
+ * etiqueta (regra do Retornar), jogava na FixIA e acordava o agente — ~10 mil
+ * devoluções assim em 30 dias. Quem está no Suporte fica com quem atende até
+ * alguém finalizar ou devolver à mão. Mesma régua de nome da aba Suporte.
+ */
+export const ETIQUETAS_QUE_SEGURAM_A_DEVOLUCAO = [
+  NOME_ETIQUETA_IA_DESLIGADA,
+  NOME_DA_ETIQUETA_DE_SUPORTE
+];
+
+export const SEM_ETIQUETA_QUE_SEGURA_SQL = `NOT EXISTS (
   SELECT 1 FROM "TicketTags" tt
   JOIN "Tags" tg ON tg."id" = tt."tagId"
   WHERE tt."ticketId" = "Ticket"."id"
-    AND lower(trim(tg."name")) = '${NOME_ETIQUETA_IA_DESLIGADA}'
+    AND lower(trim(tg."name")) IN (${ETIQUETAS_QUE_SEGURAM_A_DEVOLUCAO.map(n => `'${n}'`).join(", ")})
 )`;
 
 /*
@@ -224,7 +238,7 @@ const DespausarAgenteInativoService = async (
       ...(preservaAtendente ? { userId: null } : {}),
       ...(soClienteEsperando ? { lastMessageFromMe: false } : {}),
       // No `where` pelo mesmo motivo do filtro de vendedor acima.
-      [Op.and]: [literal(SEM_ETIQUETA_IA_DESLIGADA_SQL)]
+      [Op.and]: [literal(SEM_ETIQUETA_QUE_SEGURA_SQL)]
     },
     // `unreadMessages` entra na leitura porque o `UpdateTicketService` o zera
     // — ver `restaurarNaoLidas` no fim do laço.
