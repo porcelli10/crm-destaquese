@@ -26,6 +26,7 @@ import Wordmark from "../components/Wordmark";
 import NotificationsPopOver from "../components/NotificationsPopOver";
 import NotificationsVolume from "../components/NotificationsVolume";
 import TicketAssignedAlert from "../components/TicketAssignedAlert";
+import ComunicadosDoSistema from "../components/SystemAnnouncement";
 import VisitaBanner from "../components/VisitaBanner";
 import UserModal from "../components/UserModal";
 import { AuthContext } from "../context/Auth/AuthContext";
@@ -547,7 +548,7 @@ const LoggedInLayout = ({ children, themeToggle }) => {
 
           {user.id && <NotificationsPopOver volume={volume} />}
 
-          <AnnouncementsPopover />
+          {user.id && <AnnouncementsPopover />}
 
           <ChatPopover />
 
@@ -630,6 +631,7 @@ const LoggedInLayout = ({ children, themeToggle }) => {
           muda onde ele aparece — mas dentro do conteúdo ele seria
           desmontado a cada troca de tela, junto do Suspense. */}
       {user.id && <TicketAssignedAlert volume={volume} />}
+      {user.id && <ComunicadosDoSistema />}
 
       <main className={classes.content}>
         <div className={classes.appBarSpacer} />

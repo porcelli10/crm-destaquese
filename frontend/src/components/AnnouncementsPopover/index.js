@@ -1,327 +1,153 @@
-import React, { useEffect, useReducer, useState, useContext } from "react";
+import React, { useCallback, useContext, useEffect, useState } from "react";
+import { useHistory } from "react-router-dom";
 import { makeStyles } from "@material-ui/core/styles";
-import toastError from "../../errors/toastError";
 import Popover from "@material-ui/core/Popover";
-import AnnouncementIcon from "@material-ui/icons/Announcement";
-import Notifications from "@material-ui/icons/Notifications"
-
-import {
-  Avatar,
-  Badge,
-  IconButton,
-  List,
-  ListItem,
-  ListItemAvatar,
-  ListItemText,
-  Dialog,
-  Paper,
-  Typography,
-  DialogTitle,
-  DialogContent,
-  DialogActions,
-  Button,
-  DialogContentText,
-} from "@material-ui/core";
-import api from "../../services/api";
-import { isArray } from "lodash";
+import { Badge, IconButton, List, ListItem, ListItemText, Tooltip, Typography } from "@material-ui/core";
+import { LuSparkles } from "react-icons/lu";
 import moment from "moment";
+import api from "../../services/api";
 import { SocketContext } from "../../context/Socket/SocketContext";
+import JanelaDoComunicado from "../SystemAnnouncement/JanelaDoComunicado";
+
+/*
+ * O sininho de novidades: todos os comunicados aprovados para este usuário,
+ * para reler o que já apareceu na janela de abertura. O ponto acende quando
+ * há comunicado mais novo que a última vez que o sininho foi aberto.
+ */
+
+const CHAVE_VISTO = "comunicadosSininhoAbertoEm";
 
 const useStyles = makeStyles((theme) => ({
-  mainPaper: {
-    flex: 1,
-    maxHeight: 3000,
-    maxWidth: 5000,
-    padding: theme.spacing(1),
-    overflowY: "auto",
-    ...theme.scrollbarStyles,
+  lista: { minWidth: 320, maxWidth: 380, maxHeight: 420, overflowY: "auto", ...theme.scrollbarStyles },
+  item: {
+    borderBottom: `1px solid ${theme.palette.borda || theme.palette.divider}`,
+    alignItems: "flex-start",
   },
+  data: { fontSize: 12, color: theme.palette.tintaFraca || theme.palette.text.secondary },
+  vazio: { padding: theme.spacing(2), color: theme.palette.tintaSuave || theme.palette.text.secondary },
 }));
 
-function AnnouncementDialog({ announcement, open, handleClose }) {
-  const getMediaPath = (filename) => {
-    return `${process.env.REACT_APP_BACKEND_URL}/public/${filename}`;
-  };
-  return (
-    <Dialog
-      open={open}
-      onClose={() => handleClose()}
-      aria-labelledby="alert-dialog-title"
-      aria-describedby="alert-dialog-description"
-    >
-      <DialogTitle id="alert-dialog-title">{announcement.title}</DialogTitle>
-      <DialogContent>
-        {announcement.mediaPath && (
-          <div
-            style={{
-              border: "1px solid #f1f1f1",
-              margin: "0 auto 20px",
-              textAlign: "center",
-              width: "400px",
-              height: 300,
-              backgroundImage: `url(${getMediaPath(announcement.mediaPath)})`,
-              backgroundRepeat: "no-repeat",
-              backgroundSize: "contain",
-              backgroundPosition: "center",
-            }}
-          ></div>
-        )}
-        <DialogContentText id="alert-dialog-description">
-          {announcement.text}
-        </DialogContentText>
-      </DialogContent>
-      <DialogActions>
-        <Button onClick={() => handleClose()} color="primary" autoFocus>
-          Fechar
-        </Button>
-      </DialogActions>
-    </Dialog>
-  );
-}
-
-const reducer = (state, action) => {
-  if (action.type === "LOAD_ANNOUNCEMENTS") {
-    const announcements = action.payload;
-    const newAnnouncements = [];
-
-    if (isArray(announcements)) {
-      announcements.forEach((announcement) => {
-        const announcementIndex = state.findIndex(
-          (u) => u.id === announcement.id
-        );
-        if (announcementIndex !== -1) {
-          state[announcementIndex] = announcement;
-        } else {
-          newAnnouncements.push(announcement);
-        }
-      });
-    }
-
-    return [...state, ...newAnnouncements];
-  }
-
-  if (action.type === "UPDATE_ANNOUNCEMENTS") {
-    const announcement = action.payload;
-    const announcementIndex = state.findIndex((u) => u.id === announcement.id);
-
-    if (announcementIndex !== -1) {
-      state[announcementIndex] = announcement;
-      return [...state];
-    } else {
-      return [announcement, ...state];
-    }
-  }
-
-  if (action.type === "DELETE_ANNOUNCEMENT") {
-    const announcementId = action.payload;
-
-    const announcementIndex = state.findIndex((u) => u.id === announcementId);
-    if (announcementIndex !== -1) {
-      state.splice(announcementIndex, 1);
-    }
-    return [...state];
-  }
-
-  if (action.type === "RESET") {
-    return [];
-  }
+const resumo = (texto) => {
+  const limpo = String(texto || "").replace(/\*\*/g, "").replace(/\s+/g, " ").trim();
+  return limpo.length > 110 ? `${limpo.slice(0, 110)}…` : limpo;
 };
 
 export default function AnnouncementsPopover() {
   const classes = useStyles();
-
-  const [loading, setLoading] = useState(false);
-  const [anchorEl, setAnchorEl] = useState(null);
-  const [pageNumber, setPageNumber] = useState(1);
-  const [hasMore, setHasMore] = useState(false);
-  const [searchParam] = useState("");
-  const [announcements, dispatch] = useReducer(reducer, []);
-  const [invisible, setInvisible] = useState(false);
-  const [announcement, setAnnouncement] = useState({});
-  const [showAnnouncementDialog, setShowAnnouncementDialog] = useState(false);
-
+  const history = useHistory();
   const socketManager = useContext(SocketContext);
+  const [anchorEl, setAnchorEl] = useState(null);
+  const [itens, setItens] = useState([]);
+  const [aberto, setAberto] = useState(null);
+  const [abertoEm, setAbertoEm] = useState(() => {
+    try {
+      return Number(localStorage.getItem(CHAVE_VISTO) || 0);
+    } catch {
+      return 0;
+    }
+  });
+
+  const carregar = useCallback(async () => {
+    try {
+      const { data } = await api.get("/announcements/history");
+      setItens(Array.isArray(data) ? data : []);
+    } catch {
+      /* sininho é cortesia */
+    }
+  }, []);
 
   useEffect(() => {
-    dispatch({ type: "RESET" });
-    setPageNumber(1);
-  }, [searchParam]);
-
-  useEffect(() => {
-    setLoading(true);
-    const delayDebounceFn = setTimeout(() => {
-      fetchAnnouncements();
-    }, 500);
-    return () => clearTimeout(delayDebounceFn);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchParam, pageNumber]);
+    carregar();
+  }, [carregar]);
 
   useEffect(() => {
     const companyId = localStorage.getItem("companyId");
     const socket = socketManager.getSocket(companyId);
-    
-    if (!socket) {
-      return () => {}; 
-    }
+    if (!socket) return undefined;
+    const aoMudar = () => carregar();
+    socket.on("system-announcement", aoMudar);
+    return () => socket.off("system-announcement", aoMudar);
+  }, [socketManager, carregar]);
 
-    socket.on(`company-announcement`, (data) => {
-      if (data.action === "update" || data.action === "create") {
-        dispatch({ type: "UPDATE_ANNOUNCEMENTS", payload: data.record });
-        setInvisible(false);
-      }
-      if (data.action === "delete") {
-        dispatch({ type: "DELETE_ANNOUNCEMENT", payload: +data.id });
-      }
-    });
-    return () => {
-      socket.disconnect();
-    };
-  }, [socketManager]);
+  const temNovo = itens.some(
+    (i) => new Date(i.publishedAt || i.createdAt).getTime() > abertoEm
+  );
 
-  const fetchAnnouncements = async () => {
+  const abrir = (e) => {
+    setAnchorEl(e.currentTarget);
+    const agora = Date.now();
+    setAbertoEm(agora);
     try {
-      const { data } = await api.get("/announcements/", {
-        params: { searchParam, pageNumber },
-      });
-      dispatch({ type: "LOAD_ANNOUNCEMENTS", payload: data.records });
-      setHasMore(data.hasMore);
-      setLoading(false);
-    } catch (err) {
-      toastError(err);
+      localStorage.setItem(CHAVE_VISTO, String(agora));
+    } catch {
+      /* ok */
     }
   };
 
-  const loadMore = () => {
-    setPageNumber((prevState) => prevState + 1);
+  const botao = () => {
+    const url = aberto?.ctaUrl;
+    if (aberto) api.post(`/announcements/${aberto.id}/seen`, { clickedCta: true }).catch(() => undefined);
+    setAberto(null);
+    if (!url) return;
+    if (url.startsWith("/")) history.push(url);
+    else window.open(url, "_blank", "noopener,noreferrer");
   };
-
-  const handleScroll = (e) => {
-    if (!hasMore || loading) return;
-    const { scrollTop, scrollHeight, clientHeight } = e.currentTarget;
-    if (scrollHeight - (scrollTop + 100) < clientHeight) {
-      loadMore();
-    }
-  };
-
-  const handleClick = (event) => {
-    setAnchorEl(event.currentTarget);
-    setInvisible(true);
-  };
-
-  const handleClose = () => {
-    setAnchorEl(null);
-  };
-
-  const borderPriority = (priority) => {
-    if (priority === 1) {
-      return "4px solid #b81111";
-    }
-    if (priority === 2) {
-      return "4px solid orange";
-    }
-    if (priority === 3) {
-      return "4px solid grey";
-    }
-  };
-
-  const getMediaPath = (filename) => {
-    return `${process.env.REACT_APP_BACKEND_URL}/public/${filename}`;
-  };
-
-  const handleShowAnnouncementDialog = (record) => {
-    setAnnouncement(record);
-    setShowAnnouncementDialog(true);
-    setAnchorEl(null);
-  };
-
-  const open = Boolean(anchorEl);
-  const id = open ? "simple-popover" : undefined;
 
   return (
     <div>
-      <AnnouncementDialog
-        announcement={announcement}
-        open={showAnnouncementDialog}
-        handleClose={() => setShowAnnouncementDialog(false)}
+      <JanelaDoComunicado
+        comunicado={aberto}
+        open={Boolean(aberto)}
+        onFechar={() => setAberto(null)}
+        onEntendi={() => setAberto(null)}
+        onBotao={botao}
+        textoEntendi="Fechar"
       />
-      <IconButton aria-label="Informativos"
-        variant="contained"
-        aria-describedby={id}
-        onClick={handleClick}
-      >
-        <Badge
-          color="secondary"
-          variant="dot"
-          invisible={invisible || announcements.length < 1}
-        >
-          <Notifications />
-        </Badge>
-      </IconButton>
+      <Tooltip title="Novidades do CRM">
+        <IconButton aria-label="Novidades do CRM" onClick={abrir} color="inherit">
+          <Badge color="secondary" variant="dot" invisible={!temNovo}>
+            <LuSparkles size={20} />
+          </Badge>
+        </IconButton>
+      </Tooltip>
       <Popover
-        id={id}
-        open={open}
+        open={Boolean(anchorEl)}
         anchorEl={anchorEl}
-        onClose={handleClose}
-        anchorOrigin={{
-          vertical: "bottom",
-          horizontal: "center",
-        }}
-        transformOrigin={{
-          vertical: "top",
-          horizontal: "center",
-        }}
+        onClose={() => setAnchorEl(null)}
+        anchorOrigin={{ vertical: "bottom", horizontal: "center" }}
+        transformOrigin={{ vertical: "top", horizontal: "center" }}
       >
-        <Paper
-          variant="outlined"
-          onScroll={handleScroll}
-          className={classes.mainPaper}
-        >
-          <List
-            component="nav"
-            aria-label="main mailbox folders"
-            style={{ minWidth: 300 }}
-          >
-            {isArray(announcements) &&
-              announcements.map((item, key) => (
-                <ListItem
-                  key={key}
-                  style={{
-                    //background: key % 2 === 0 ? "#ededed" : "white",
-                    border: "1px solid #eee",
-                    borderLeft: borderPriority(item.priority),
-                    cursor: "pointer",
-                  }}
-                  onClick={() => handleShowAnnouncementDialog(item)}
-                >
-                  {item.mediaPath && (
-                    <ListItemAvatar>
-                      <Avatar
-                        alt={item.mediaName}
-                        src={getMediaPath(item.mediaPath)}
-                      />
-                    </ListItemAvatar>
-                  )}
-                  <ListItemText
-                    primary={item.title}
-                    secondary={
-                      <>
-                        <Typography component="span" style={{ fontSize: 12 }}>
-                          {moment(item.createdAt).format("DD/MM/YYYY")}
-                        </Typography>
-                        <span style={{ marginTop: 5, display: "block" }}></span>
-                        <Typography component="span" variant="body2">
-                          {item.text}
-                        </Typography>
-                      </>
-                    }
-                  />
-                </ListItem>
-              ))}
-            {isArray(announcements) && announcements.length === 0 && (
-              <ListItemText primary="Nenhum registro" />
-            )}
-          </List>
-        </Paper>
+        <List className={classes.lista} disablePadding>
+          {itens.map((item) => (
+            <ListItem
+              key={item.id}
+              button
+              className={classes.item}
+              onClick={() => {
+                setAberto(item);
+                setAnchorEl(null);
+              }}
+            >
+              <ListItemText
+                primary={<strong>{item.title}</strong>}
+                secondary={
+                  <>
+                    <Typography component="span" className={classes.data}>
+                      {moment(item.publishedAt || item.createdAt).format("DD/MM/YYYY")}
+                    </Typography>
+                    <br />
+                    <Typography component="span" variant="body2">
+                      {resumo(item.text)}
+                    </Typography>
+                  </>
+                }
+              />
+            </ListItem>
+          ))}
+          {itens.length === 0 && (
+            <div className={classes.vazio}>Nenhuma novidade por enquanto.</div>
+          )}
+        </List>
       </Popover>
     </div>
   );

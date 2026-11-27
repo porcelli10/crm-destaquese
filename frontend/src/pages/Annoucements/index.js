@@ -1,386 +1,331 @@
-import React, { useState, useEffect, useReducer, useContext } from "react";
-import { toast } from "react-toastify";
+import React, { useCallback, useContext, useEffect, useState } from "react";
 import { useHistory } from "react-router-dom";
-
+import { toast } from "react-toastify";
 import { makeStyles } from "@material-ui/core/styles";
-import Paper from "@material-ui/core/Paper";
-import Button from "@material-ui/core/Button";
-import Table from "@material-ui/core/Table";
-import TableBody from "@material-ui/core/TableBody";
-import TableCell from "@material-ui/core/TableCell";
-import TableHead from "@material-ui/core/TableHead";
-import TableRow from "@material-ui/core/TableRow";
-import IconButton from "@material-ui/core/IconButton";
-import SearchIcon from "@material-ui/icons/Search";
-import TextField from "@material-ui/core/TextField";
-import InputAdornment from "@material-ui/core/InputAdornment";
+import {
+  Button,
+  Chip,
+  IconButton,
+  Paper,
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableRow,
+  Tooltip,
+} from "@material-ui/core";
+import { LuEye, LuPencil, LuCheck, LuX, LuArchive, LuTrash2, LuSparkles } from "react-icons/lu";
+import moment from "moment";
 
-import DeleteOutlineIcon from "@material-ui/icons/DeleteOutline";
-import EditIcon from "@material-ui/icons/Edit";
-import Tooltip from "@material-ui/core/Tooltip";
-
-import AnnouncementOutlinedIcon from "@material-ui/icons/AnnouncementOutlined";
-import EmptyState from "../../components/EmptyState";
 import MainContainer from "../../components/MainContainer";
 import MainHeader from "../../components/MainHeader";
+import MainHeaderButtonsWrapper from "../../components/MainHeaderButtonsWrapper";
 import Title from "../../components/Title";
-
-import api from "../../services/api";
-import { i18n } from "../../translate/i18n";
+import EmptyState from "../../components/EmptyState";
 import TableRowSkeleton from "../../components/TableRowSkeleton";
-import AnnouncementModal from "../../components/AnnouncementModal";
 import ConfirmationModal from "../../components/ConfirmationModal";
+import EditorDoComunicado from "../../components/SystemAnnouncement/EditorDoComunicado";
+import JanelaDoComunicado from "../../components/SystemAnnouncement/JanelaDoComunicado";
+import api from "../../services/api";
 import toastError from "../../errors/toastError";
-import { Grid } from "@material-ui/core";
-import { isArray } from "lodash";
-import { SocketContext } from "../../context/Socket/SocketContext";
 import { AuthContext } from "../../context/Auth/AuthContext";
 
-const reducer = (state, action) => {
-  if (action.type === "LOAD_ANNOUNCEMENTS") {
-    const announcements = action.payload;
-    const newAnnouncements = [];
+/*
+ * Comunicados do sistema (Empresa 1). Cada novidade do CRM nasce aqui como
+ * "Aguardando aprovação"; só depois de "Aprovar e publicar" ela aparece para
+ * os clientes, numa janela ao abrir o painel.
+ */
 
-    if (isArray(announcements)) {
-      announcements.forEach((announcement) => {
-        const announcementIndex = state.findIndex(
-          (u) => u.id === announcement.id
-        );
-        if (announcementIndex !== -1) {
-          state[announcementIndex] = announcement;
-        } else {
-          newAnnouncements.push(announcement);
-        }
-      });
-    }
+export const podeGerenciarComunicados = (user) =>
+  Boolean(user?.super) || (Number(user?.companyId) === 1 && user?.profile === "admin");
 
-    return [...state, ...newAnnouncements];
-  }
+const ABAS = [
+  { id: "pendente", rotulo: "Aguardando aprovação" },
+  { id: "aprovado", rotulo: "Publicados" },
+  { id: "recusado", rotulo: "Recusados" },
+  { id: "arquivado", rotulo: "Arquivados" },
+];
 
-  if (action.type === "UPDATE_ANNOUNCEMENTS") {
-    const announcement = action.payload;
-    const announcementIndex = state.findIndex((u) => u.id === announcement.id);
-
-    if (announcementIndex !== -1) {
-      state[announcementIndex] = announcement;
-      return [...state];
-    } else {
-      return [announcement, ...state];
-    }
-  }
-
-  if (action.type === "DELETE_ANNOUNCEMENT") {
-    const announcementId = action.payload;
-
-    const announcementIndex = state.findIndex((u) => u.id === announcementId);
-    if (announcementIndex !== -1) {
-      state.splice(announcementIndex, 1);
-    }
-    return [...state];
-  }
-
-  if (action.type === "RESET") {
-    return [];
-  }
+const COR_SITUACAO = {
+  pendente: "#B45309",
+  aprovado: "#15803D",
+  recusado: "#B91C1C",
+  arquivado: "#6B6B6B",
 };
 
 const useStyles = makeStyles((theme) => ({
-  mainPaper: {
-    flex: 1,
-    // padding: theme.spacing(1),
-    padding: theme.padding,
-    overflowY: "auto",
-    ...theme.scrollbarStyles,
-  },
+  papel: { flex: 1, padding: theme.padding, overflowY: "auto", ...theme.scrollbarStyles },
+  abas: { display: "flex", gap: 8, flexWrap: "wrap", marginBottom: theme.spacing(1.5) },
+  titulo: { fontWeight: 600, color: theme.palette.tinta || theme.palette.text.primary },
+  sub: { fontSize: 12, color: theme.palette.tintaFraca || theme.palette.text.secondary },
 }));
 
-const Announcements = () => {
+const Comunicados = () => {
   const classes = useStyles();
   const history = useHistory();
-
   const { user } = useContext(AuthContext);
+  const [aba, setAba] = useState("pendente");
+  const [registros, setRegistros] = useState([]);
+  const [contagem, setContagem] = useState({});
+  const [loading, setLoading] = useState(true);
+  const [editando, setEditando] = useState(null);
+  const [editorAberto, setEditorAberto] = useState(false);
+  const [previa, setPrevia] = useState(null);
+  const [confirmar, setConfirmar] = useState(null);
 
-  const [loading, setLoading] = useState(false);
-  const [pageNumber, setPageNumber] = useState(1);
-  const [hasMore, setHasMore] = useState(false);
-  const [selectedAnnouncement, setSelectedAnnouncement] = useState(null);
-  const [deletingAnnouncement, setDeletingAnnouncement] = useState(null);
-  const [announcementModalOpen, setAnnouncementModalOpen] = useState(false);
-  const [confirmModalOpen, setConfirmModalOpen] = useState(false);
-  const [searchParam, setSearchParam] = useState("");
-  const [announcements, dispatch] = useReducer(reducer, []);
+  const permitido = podeGerenciarComunicados(user);
 
-  const socketManager = useContext(SocketContext);
-
-  // trava para nao acessar pagina que não pode  
   useEffect(() => {
-    async function fetchData() {
-      if (!user.super) {
-        toast.error(i18n.t("announcements.toasts.info"));
-        setTimeout(() => {
-          history.push(`/`)
-        }, 1000);
-      }
+    if (user?.id && !permitido) {
+      toast.error("Só a Empresa 1 gerencia os comunicados.");
+      history.push("/");
     }
-    fetchData();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [user, permitido, history]);
 
-  useEffect(() => {
-    dispatch({ type: "RESET" });
-    setPageNumber(1);
-  }, [searchParam]);
-
-  useEffect(() => {
+  const carregar = useCallback(async () => {
     setLoading(true);
-    const delayDebounceFn = setTimeout(() => {
-      fetchAnnouncements();
-    }, 500);
-    return () => clearTimeout(delayDebounceFn);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [searchParam, pageNumber]);
+    try {
+      const { data } = await api.get("/announcements", { params: { situacao: aba } });
+      setRegistros(data.records || []);
+      setContagem(data.counts || {});
+    } catch (err) {
+      toastError(err);
+    } finally {
+      setLoading(false);
+    }
+  }, [aba]);
 
   useEffect(() => {
-    const companyId = user.companyId;
-    const socket = socketManager.getSocket(companyId);
+    if (permitido) carregar();
+  }, [carregar, permitido]);
 
-    socket.on(`company-announcement`, (data) => {
-      if (data.action === "update" || data.action === "create") {
-        dispatch({ type: "UPDATE_ANNOUNCEMENTS", payload: data.record });
-      }
-      if (data.action === "delete") {
-        dispatch({ type: "DELETE_ANNOUNCEMENT", payload: +data.id });
-      }
-    });
-    return () => {
-      socket.disconnect();
-    };
-  }, [socketManager, user.companyId]);
-
-  const fetchAnnouncements = async () => {
+  const acao = async (registro, verbo, mensagem) => {
     try {
-      const { data } = await api.get("/announcements/", {
-        params: { searchParam, pageNumber },
-      });
-      dispatch({ type: "LOAD_ANNOUNCEMENTS", payload: data.records });
-      setHasMore(data.hasMore);
-      setLoading(false);
+      await api.post(`/announcements/${registro.id}/${verbo}`);
+      toast.success(mensagem);
+      carregar();
     } catch (err) {
       toastError(err);
     }
   };
 
-  const handleOpenAnnouncementModal = () => {
-    setSelectedAnnouncement(null);
-    setAnnouncementModalOpen(true);
-  };
-
-  const handleCloseAnnouncementModal = () => {
-    setSelectedAnnouncement(null);
-    setAnnouncementModalOpen(false);
-  };
-
-  const handleSearch = (event) => {
-    setSearchParam(event.target.value.toLowerCase());
-  };
-
-  const handleEditAnnouncement = (announcement) => {
-    setSelectedAnnouncement(announcement);
-    setAnnouncementModalOpen(true);
-  };
-
-  const handleDeleteAnnouncement = async (announcement) => {
+  const apagar = async (registro) => {
     try {
-      if (announcement.mediaName)
-      await api.delete(`/announcements/${announcement.id}/media-upload`);
-
-      await api.delete(`/announcements/${announcement.id}`);
-      
-      toast.success(i18n.t("announcements.toasts.deleted"));
+      await api.delete(`/announcements/${registro.id}`);
+      toast.success("Comunicado excluído.");
+      carregar();
     } catch (err) {
       toastError(err);
     }
-    setDeletingAnnouncement(null);
-    setSearchParam("");
-    setPageNumber(1);
   };
 
-  const loadMore = () => {
-    setPageNumber((prevState) => prevState + 1);
+  const executarConfirmado = () => {
+    if (!confirmar) return;
+    const { registro, tipo } = confirmar;
+    if (tipo === "aprovar") acao(registro, "approve", "Publicado — os clientes verão ao abrir o painel.");
+    if (tipo === "arquivar") acao(registro, "archive", "Comunicado arquivado.");
+    if (tipo === "excluir") apagar(registro);
+    setConfirmar(null);
   };
 
-  const handleScroll = (e) => {
-    if (!hasMore || loading) return;
-    const { scrollTop, scrollHeight, clientHeight } = e.currentTarget;
-    if (scrollHeight - (scrollTop + 100) < clientHeight) {
-      loadMore();
-    }
+  const textoConfirmacao = {
+    aprovar: {
+      titulo: "Aprovar e publicar?",
+      corpo: "O comunicado aparece agora, numa janela, para todos os usuários do público escolhido.",
+    },
+    arquivar: {
+      titulo: "Arquivar o comunicado?",
+      corpo: "Ele deixa de aparecer na janela e no sininho dos clientes.",
+    },
+    excluir: { titulo: "Excluir o comunicado?", corpo: "Não dá para desfazer." },
   };
 
-  const translatePriority = (val) => {
-    if (val === 1) {
-      return i18n.t("announcements.high");
-    }
-    if (val === 2) {
-      return i18n.t("announcements.medium");
-    }
-    if (val === 3) {
-      return i18n.t("announcements.low");
-    }
+  const publico = (r) => {
+    const partes = [r.companyIds?.length ? `${r.companyIds.length} empresa(s)` : "Todas as empresas"];
+    if (r.onlyAdmins) partes.push("só admins");
+    return partes.join(" · ");
   };
 
   return (
-    <MainContainer >
+    <MainContainer>
       <ConfirmationModal
-        title={
-          deletingAnnouncement &&
-          `${i18n.t("announcements.confirmationModal.deleteTitle")} ${deletingAnnouncement.name
-          }?`
-        }
-        open={confirmModalOpen}
-        onClose={setConfirmModalOpen}
-        onConfirm={() => handleDeleteAnnouncement(deletingAnnouncement)}
+        title={confirmar ? textoConfirmacao[confirmar.tipo].titulo : ""}
+        open={Boolean(confirmar)}
+        onClose={() => setConfirmar(null)}
+        onConfirm={executarConfirmado}
       >
-        {i18n.t("announcements.confirmationModal.deleteMessage")}
+        {confirmar ? textoConfirmacao[confirmar.tipo].corpo : ""}
       </ConfirmationModal>
-      <AnnouncementModal
-        resetPagination={() => {
-          setPageNumber(1);
-          fetchAnnouncements();
-        }}
-        open={announcementModalOpen}
-        onClose={handleCloseAnnouncementModal}
-        aria-labelledby="form-dialog-title"
-        announcementId={selectedAnnouncement && selectedAnnouncement.id}
+      <EditorDoComunicado
+        open={editorAberto}
+        comunicado={editando}
+        onClose={() => setEditorAberto(false)}
+        onSalvo={carregar}
+      />
+      <JanelaDoComunicado
+        open={Boolean(previa)}
+        comunicado={previa}
+        onFechar={() => setPrevia(null)}
+        onEntendi={() => setPrevia(null)}
+        onBotao={() => previa && toast.info(`O botão abriria: ${previa.ctaUrl}`)}
+        rotuloDoSelo="Pré-visualização"
+        textoFechar="Lembrar depois"
       />
       <MainHeader>
-        <Grid style={{ width: "99.6%" }} container>
-          <Grid xs={12} sm={8} item>
-            <Title>{i18n.t("announcements.title")} ({announcements.length})</Title>
-          </Grid>
-          <Grid xs={12} sm={4} item>
-            <Grid spacing={2} container>
-              <Grid xs={6} sm={6} item>
-                <TextField
-                  variant="outlined"
-                  size="small"
-                  fullWidth
-                  placeholder={i18n.t("announcements.searchPlaceholder")}
-                  type="search"
-                  value={searchParam}
-                  onChange={handleSearch}
-                  InputProps={{
-                    startAdornment: (
-                      <InputAdornment position="start">
-                        <SearchIcon fontSize="small" color="disabled" />
-                      </InputAdornment>
-                    ),
-                  }}
-                />
-              </Grid>
-              <Grid xs={6} sm={6} item>
-                <Button
-                  fullWidth
-                  variant="contained"
-                  onClick={handleOpenAnnouncementModal}
-                  color="primary"
-                >
-                  {i18n.t("announcements.buttons.add")}
-                </Button>
-              </Grid>
-            </Grid>
-          </Grid>
-        </Grid>
+        <Title subtitle="Novidades do CRM que os clientes veem ao abrir o painel. Nada sai sem aprovação.">
+          Comunicados
+        </Title>
+        <MainHeaderButtonsWrapper>
+          <Button
+            variant="contained"
+            color="primary"
+            onClick={() => {
+              setEditando(null);
+              setEditorAberto(true);
+            }}
+          >
+            Novo comunicado
+          </Button>
+        </MainHeaderButtonsWrapper>
       </MainHeader>
-      <Paper
-        className={classes.mainPaper}
-        variant="outlined"
-        onScroll={handleScroll}
-      >
+      <Paper className={classes.papel} variant="outlined">
+        <div className={classes.abas}>
+          {ABAS.map((a) => (
+            <Chip
+              key={a.id}
+              label={`${a.rotulo} (${contagem[a.id] || 0})`}
+              color={aba === a.id ? "primary" : "default"}
+              variant={aba === a.id ? "default" : "outlined"}
+              onClick={() => setAba(a.id)}
+              clickable
+            />
+          ))}
+        </div>
         <Table size="small">
           <TableHead>
             <TableRow>
-              <TableCell align="center">
-                {i18n.t("announcements.table.title")}
-              </TableCell>
-              <TableCell align="center">
-                {i18n.t("announcements.table.priority")}
-              </TableCell>
-              <TableCell align="center">
-                {i18n.t("announcements.table.mediaName")}
-              </TableCell>
-              <TableCell align="center">
-                {i18n.t("announcements.table.status")}
-              </TableCell>
-              <TableCell align="center">
-                {i18n.t("announcements.table.actions")}
-              </TableCell>
+              <TableCell>Comunicado</TableCell>
+              <TableCell>Situação</TableCell>
+              <TableCell>Público</TableCell>
+              <TableCell>Alcance</TableCell>
+              <TableCell align="right">Ações</TableCell>
             </TableRow>
           </TableHead>
           <TableBody>
-            <>
-              {announcements.map((announcement) => (
-                <TableRow key={announcement.id}>
-                  <TableCell align="center">{announcement.title}</TableCell>
-                  <TableCell align="center">
-                    {translatePriority(announcement.priority)}
+            {loading && <TableRowSkeleton columns={5} />}
+            {!loading &&
+              registros.map((r) => (
+                <TableRow key={r.id}>
+                  <TableCell>
+                    <div className={classes.titulo}>{r.title}</div>
+                    <div className={classes.sub}>
+                      Criado em {moment(r.createdAt).format("DD/MM/YYYY HH:mm")}
+                      {r.publishedAt &&
+                        ` · publicado em ${moment(r.publishedAt).format("DD/MM/YYYY HH:mm")}`}
+                      {r.approvedByName && ` por ${r.approvedByName}`}
+                    </div>
                   </TableCell>
-                  <TableCell align="center">
-                    {announcement.mediaName ?? i18n.t("quickMessages.noAttachment")}
+                  <TableCell>
+                    <span style={{ color: COR_SITUACAO[r.approvalStatus], fontWeight: 600 }}>
+                      {ABAS.find((a) => a.id === r.approvalStatus)?.rotulo || r.approvalStatus}
+                    </span>
                   </TableCell>
-                  <TableCell align="center">
-                    {announcement.status ? i18n.t("announcements.active") : i18n.t("announcements.inactive")}
+                  <TableCell>{publico(r)}</TableCell>
+                  <TableCell>
+                    {r.approvalStatus === "aprovado" || r.views
+                      ? `${r.views} viram${r.ctaLabel ? ` · ${r.clicks} clicaram` : ""}`
+                      : "—"}
                   </TableCell>
-                  <TableCell align="center">
-                    <Tooltip title="Editar informativo">
-                      <IconButton
-                        size="small"
-                        aria-label={`Editar ${announcement.title}`}
-                        onClick={() => handleEditAnnouncement(announcement)}
-                      >
-                        <EditIcon />
+                  <TableCell align="right" style={{ whiteSpace: "nowrap" }}>
+                    <Tooltip title="Pré-visualizar">
+                      <IconButton size="small" aria-label="Pré-visualizar" onClick={() => setPrevia(r)}>
+                        <LuEye size={18} />
                       </IconButton>
                     </Tooltip>
-
-                    <Tooltip title="Excluir informativo">
-                      <IconButton
-                        size="small"
-                        aria-label={`Excluir ${announcement.title}`}
-                        onClick={(e) => {
-                          setConfirmModalOpen(true);
-                          setDeletingAnnouncement(announcement);
-                        }}
-                      >
-                        <DeleteOutlineIcon />
-                      </IconButton>
-                    </Tooltip>
+                    {r.approvalStatus !== "arquivado" && (
+                      <Tooltip title="Editar">
+                        <IconButton
+                          size="small"
+                          aria-label="Editar"
+                          onClick={() => {
+                            setEditando(r);
+                            setEditorAberto(true);
+                          }}
+                        >
+                          <LuPencil size={18} />
+                        </IconButton>
+                      </Tooltip>
+                    )}
+                    {r.approvalStatus !== "aprovado" && (
+                      <Tooltip title="Aprovar e publicar">
+                        <IconButton
+                          size="small"
+                          aria-label="Aprovar e publicar"
+                          onClick={() => setConfirmar({ registro: r, tipo: "aprovar" })}
+                          style={{ color: COR_SITUACAO.aprovado }}
+                        >
+                          <LuCheck size={18} />
+                        </IconButton>
+                      </Tooltip>
+                    )}
+                    {r.approvalStatus === "pendente" && (
+                      <Tooltip title="Recusar (não sai)">
+                        <IconButton
+                          size="small"
+                          aria-label="Recusar"
+                          onClick={() => acao(r, "reject", "Comunicado recusado — não vai para os clientes.")}
+                          style={{ color: COR_SITUACAO.recusado }}
+                        >
+                          <LuX size={18} />
+                        </IconButton>
+                      </Tooltip>
+                    )}
+                    {r.approvalStatus !== "arquivado" && r.approvalStatus !== "pendente" && (
+                      <Tooltip title="Arquivar">
+                        <IconButton
+                          size="small"
+                          aria-label="Arquivar"
+                          onClick={() => setConfirmar({ registro: r, tipo: "arquivar" })}
+                        >
+                          <LuArchive size={18} />
+                        </IconButton>
+                      </Tooltip>
+                    )}
+                    {r.approvalStatus !== "aprovado" && (
+                      <Tooltip title="Excluir">
+                        <IconButton
+                          size="small"
+                          aria-label="Excluir"
+                          onClick={() => setConfirmar({ registro: r, tipo: "excluir" })}
+                        >
+                          <LuTrash2 size={18} />
+                        </IconButton>
+                      </Tooltip>
+                    )}
                   </TableCell>
                 </TableRow>
               ))}
-              {loading && <TableRowSkeleton columns={5} />}
-              {!loading && announcements.length === 0 && (
-                <EmptyState
-                  colSpan={5}
-                  icon={<AnnouncementOutlinedIcon />}
-                  title="Nenhum informativo publicado"
-                  description="Informativos aparecem como aviso para os usuários do painel."
-                  action={
-                    <Button
-                      variant="contained"
-                      color="primary"
-                      onClick={handleOpenAnnouncementModal}
-                    >
-                      {i18n.t("announcements.buttons.add")}
-                    </Button>
-                  }
-                />
-              )}
-            </>
+            {!loading && registros.length === 0 && (
+              <EmptyState
+                colSpan={5}
+                icon={<LuSparkles />}
+                title={
+                  aba === "pendente"
+                    ? "Nenhum comunicado aguardando aprovação"
+                    : "Nada por aqui"
+                }
+                description={
+                  aba === "pendente"
+                    ? "Cada novidade do CRM chega aqui como rascunho. Crie um agora ou espere o próximo deploy."
+                    : "Os comunicados desta situação aparecem aqui."
+                }
+              />
+            )}
           </TableBody>
         </Table>
       </Paper>
-    </MainContainer >
-  )
+    </MainContainer>
+  );
 };
 
-export default Announcements;
+export default Comunicados;

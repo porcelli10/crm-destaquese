@@ -780,6 +780,22 @@ docker exec $(docker ps -q -f name=crm-destaquese_postgres) \
 
 `404` na raiz de `api2` é **normal** — a API não tem rota em `/`. Significa que está viva.
 
+### 6. Comunicado da novidade (rascunho na Empresa 1)
+
+Funcionalidade que o CLIENTE precisa entender (nova tela, novo direcionamento)
+ganha um comunicado **pendente** — nunca publicado direto. Alguém da Empresa 1
+aprova ou recusa em Administração › Comunicados.
+
+```bash
+# JSON: {"title","text","ctaLabel","ctaUrl","onlyAdmins","companyIds"}
+docker cp comunicado.json $(docker ps -q -f name=crm-destaquese_backend):/tmp/c.json
+docker exec $(docker ps -q -f name=crm-destaquese_backend) node dist/scripts/criarComunicado.js /tmp/c.json
+```
+
+Texto persuasivo: abre pelo ganho do cliente ("seu cliente não fica mais sem
+resposta…"), depois "como usar" em lista curta, fecha com o próximo passo. Ver
+"Comunicados do sistema".
+
 ## Comandos úteis na VPS
 
 ```bash
@@ -14667,6 +14683,45 @@ o `Companies.status`, que existia desde o atendechat e **nada lia**.
 - A visita somente leitura do super-admin continua entrando na empresa pausada.
 - `isAuth` guarda a situação por 30 s por empresa; pausar pelo painel esquece
   na hora. Só mudança feita direto no banco leva até 30 s.
+
+## Comunicados do sistema: novidades na abertura do painel (2026-11-27)
+
+Pedido de cliente, via Fabio: toda atualização pertinente aparece para o
+cliente numa janela ao abrir o CRM, com texto persuasivo. **Nada sai sem a
+aprovação da Empresa 1.**
+
+- Reaproveita a tabela `Announcements` (os "Informativos" do atendechat,
+  vazia em produção) + `AnnouncementViews` (uma linha por usuário que viu).
+  Migration `20261127180000`. Regras puras em `helpers/comunicado.ts`;
+  serviço `AnnouncementService/ComunicadoService.ts` (os serviços antigos
+  saíram); script `scripts/criarComunicado.ts`.
+- `approvalStatus`: **pendente** (nasce assim, sempre) → aprovado | recusado;
+  aprovado → arquivado. `status` (boolean antigo) espelha "aprovado".
+- **Quem gerencia/aprova**: super-admin ou admin da Empresa 1
+  (`podeGerenciarComunicados`), conferido no controller — não basta o menu.
+  Tela Administração › **Comunicados** (`/announcements`): abas por situação,
+  pré-visualização (a MESMA janela do cliente), aprovar, recusar, arquivar,
+  alcance (vistos · cliques no botão).
+- **Cliente**: `GET /announcements/pending` = aprovados nos últimos 30 dias,
+  do público dele, ainda não vistos (máx. 5). `components/SystemAnnouncement`
+  no layout abre 1,2 s depois do login, um de cada vez. "Entendi" grava o
+  visto; "Lembrar depois" só adia na sessão do navegador; o botão grava visto +
+  clique e abre o link (rota do painel ou https). Aprovar emite
+  `system-announcement` para todos e a janela abre na hora.
+- **Sininho** (`AnnouncementsPopover`, ícone de brilho): `GET
+  /announcements/history`, para reler; ponto aceso = comunicado mais novo que a
+  última abertura (localStorage).
+- Público: todas as empresas ou uma lista (`companyIds` JSON; o seletor usa
+  `/companies/list`, que é só super — admin não-super da Empresa 1 só escolhe
+  "todas"), e "só administradores".
+- Texto: parágrafo por linha em branco, `- ` vira lista, `**negrito**`;
+  renderizado como elemento React, nunca HTML. Link do botão: `/rota` ou
+  http(s) (javascript:/data:/`//` recusados no servidor).
+- Imagem: upload na raiz de `public/` (sem `typeArch`), PNG/JPG/WEBP/GIF.
+- Publicado não se apaga (arquiva); editar publicado vale na hora, sem
+  reabrir a janela de quem já viu.
+
+6 testes em `helpers/__tests__/comunicado.spec.ts`.
 
 ## Excluir empresa estourava: FK sem índice (2026-10-14)
 

@@ -38,8 +38,35 @@ class Announcement extends Model<Announcement> {
   @Column
   companyId: number;
 
+  // Espelha approvalStatus === "aprovado" (o sininho antigo lê isto).
   @Column
   status: boolean;
+
+  // pendente | aprovado | recusado | arquivado — ver helpers/comunicado.ts
+  @Column
+  approvalStatus: string;
+
+  @Column
+  ctaLabel: string;
+
+  @Column(DataType.TEXT)
+  ctaUrl: string;
+
+  // JSON com ids de empresa; nulo = todas.
+  @Column(DataType.TEXT)
+  companyIds: string;
+
+  @Column
+  onlyAdmins: boolean;
+
+  @Column
+  publishedAt: Date;
+
+  @Column
+  approvedById: number;
+
+  @Column
+  approvedByName: string;
 
   @CreatedAt
   createdAt: Date;

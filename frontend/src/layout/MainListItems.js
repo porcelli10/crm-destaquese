@@ -68,7 +68,8 @@ import {
   LuWorkflow,
   LuWrench,
   LuZap,
-  LuCoins
+  LuCoins,
+  LuSparkles
 } from "react-icons/lu";
 
 import { i18n } from "../translate/i18n";
@@ -454,7 +455,7 @@ const ROTAS_DO_GRUPO = {
   loja: ["/service-orders", "/products", "/purchases", "/pdv", "/aparelhos-usados", "/entregas", "/comissoes-tecnicos", "/finance", "/cobrancas", "/notas-fiscais"],
   indicadores: ["/reports", "/", "/painel", "/vendedores", "/orcamentos", "/fechamentos", "/margin", "/dre"],
   marketing: ["/campaigns", "/contact-lists", "/campaigns-config", "/funnels", "/roulettes", "/meta-ads", "/lead-origins", "/sms"],
-  administracao: ["/connections", "/templates", "/users", "/queues", "/phrase-lists", "/flowbuilders", "/queue-integration", "/files", "/messages-api", "/settings"],
+  administracao: ["/connections", "/templates", "/users", "/queues", "/phrase-lists", "/flowbuilders", "/queue-integration", "/files", "/messages-api", "/settings", "/announcements"],
 };
 
 /*
@@ -931,6 +932,10 @@ const MainListItems = (props) => {
               <ListItemLink to="/files" primary={i18n.t("mainDrawer.listItems.files")} icon={<LuFolder />} />
               <ListItemLink to="/messages-api" primary={i18n.t("mainDrawer.listItems.messagesAPI")} icon={<LuCode />} />
               <ListItemLink to="/settings" primary={i18n.t("mainDrawer.listItems.settings")} icon={<LuSettings />} />
+              {/* Comunicados do sistema: nascem e são aprovados SÓ na Empresa 1. */}
+              {(user.super || (Number(user.companyId) === 1 && user.profile === "admin")) && (
+                <ListItemLink to="/announcements" primary="Comunicados" icon={<LuSparkles />} />
+              )}
             </Grupo>
 
             {!collapsed && (

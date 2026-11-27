@@ -33,6 +33,7 @@ import CampaignChannel from "../models/CampaignChannel";
 import MaposIntegration from "../models/MaposIntegration";
 import GestaoClickIntegration from "../models/GestaoClickIntegration";
 import Announcement from "../models/Announcement";
+import AnnouncementView from "../models/AnnouncementView";
 import Chat from "../models/Chat";
 import ChatUser from "../models/ChatUser";
 import ChatMessage from "../models/ChatMessage";
@@ -155,6 +156,7 @@ const models = [
   MaposIntegration,
   GestaoClickIntegration,
   Announcement,
+  AnnouncementView,
   Chat,
   ChatUser,
   ChatMessage,
