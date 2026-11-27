@@ -51,7 +51,8 @@ jest.mock("../../services/TicketServices/ShowTicketService", () => ({
 }));
 jest.mock("../../services/TicketServices/FindOrCreateTicketService", () => ({
   __esModule: true,
-  default: jest.fn()
+  default: jest.fn(),
+  MANTER_NAO_LIDAS: -2
 }));
 jest.mock("../../services/TicketServices/UpdateTicketService", () => ({
   __esModule: true,
@@ -100,6 +101,13 @@ jest.mock("../../services/ContactServices/CreateOrUpdateContactService", () => (
 jest.mock("../../services/MessageServices/ConexaoDeRespostaService", () => ({
   __esModule: true,
   default: jest.fn()
+}));
+
+// Puxava o banco inteiro pela cadeia ControlarAgenteDeIa -> DispatchAutomationWebhook
+// -> CardEmColunaDeFechamento -> database/index, e a suíte nem carregava.
+jest.mock("../../services/TicketServices/ComandoEncerrarService", () => ({
+  __esModule: true,
+  default: jest.fn().mockResolvedValue(null)
 }));
 
 import { send } from "../MessageController";
@@ -236,7 +244,7 @@ describe("resposta a contato de Instagram sai pela conexão de Instagram", () =>
     expect(FindOrCreateTicketService).toHaveBeenCalledWith(
       contatoDoInstagram,
       74,
-      0,
+      -2, // MANTER_NAO_LIDAS: resposta do agente não zera a não lida
       38
     );
     expect(SendWhatsAppMessage).toHaveBeenCalledWith(
@@ -400,7 +408,7 @@ describe("fixarConexao: fica no número do token, sem o desvio para o outro núm
 
     await send(req as any, res);
 
-    expect(FindOrCreateTicketService).toHaveBeenCalledWith(expect.anything(), 49, 0, 38);
+    expect(FindOrCreateTicketService).toHaveBeenCalledWith(expect.anything(), 49, -2, 38);
     expect(res.send).toHaveBeenCalledWith(expect.objectContaining({ whatsappId: 49 }));
   });
 
@@ -411,7 +419,7 @@ describe("fixarConexao: fica no número do token, sem o desvio para o outro núm
 
     await send(req as any, res);
 
-    expect(FindOrCreateTicketService).toHaveBeenCalledWith(expect.anything(), 70, 0, 38);
+    expect(FindOrCreateTicketService).toHaveBeenCalledWith(expect.anything(), 70, -2, 38);
   });
 
   it("contato de Instagram segue indo pelo Instagram mesmo com a flag (troca de canal não é desvio de número)", async () => {
@@ -425,7 +433,7 @@ describe("fixarConexao: fica no número do token, sem o desvio para o outro núm
 
     await send(req as any, res);
 
-    expect(FindOrCreateTicketService).toHaveBeenCalledWith(contatoIg, 74, 0, 38);
+    expect(FindOrCreateTicketService).toHaveBeenCalledWith(contatoIg, 74, -2, 38);
     expect(CheckContactNumber).not.toHaveBeenCalled();
   });
 });
@@ -462,6 +470,50 @@ describe("botoes — a pergunta de escolha do agente", () => {
 
     expect(SendWhatsAppMessage).toHaveBeenCalledWith(
       expect.objectContaining({ opcoes: [] })
+    );
+  });
+});
+
+describe("várias mídias com legenda: a legenda vai só no 1º anexo", () => {
+  /*
+   * i9 Informática 16/11: produto com 2 fotos chegava com a descrição inteira
+   * embaixo de cada foto. O body é a legenda do ENVIO, não de cada arquivo.
+   */
+  const foto = (n: number) => ({
+    path: `/app/public/f${n}.jpg`,
+    originalname: `f${n}.jpg`,
+    mimetype: "image/jpeg"
+  });
+
+  it("canal oficial: 1º anexo com o body, os outros sem legenda", async () => {
+    const res = resposta();
+    const req = pedido([foto(1), foto(2), foto(3)]);
+    req.body.body = "Notebook ASUS Vivobook - R$ 3.499";
+
+    await send(req as any, res);
+
+    const chamadas = mock(SendWhatsAppMedia).mock.calls.map(c => c[0]);
+    expect(chamadas).toHaveLength(3);
+    const porArquivo = Object.fromEntries(
+      chamadas.map((c: any) => [c.media.originalname, c.body])
+    );
+    expect(porArquivo).toEqual({
+      "f1.jpg": "Notebook ASUS Vivobook - R$ 3.499",
+      "f2.jpg": "",
+      "f3.jpg": ""
+    });
+    expect(res.send).toHaveBeenCalledWith(
+      expect.objectContaining({ mensagem: "Mensagem enviada" })
+    );
+  });
+
+  it("uma mídia só continua com a legenda", async () => {
+    const res = resposta();
+
+    await send(pedido([foto(1)]) as any, res);
+
+    expect(SendWhatsAppMedia).toHaveBeenCalledWith(
+      expect.objectContaining({ body: "oi" })
     );
   });
 });
