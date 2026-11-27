@@ -18,6 +18,10 @@ import {
   textoDaPergunta,
   textoOuPadrao
 } from "../../helpers/pesquisaDeSatisfacao";
+import {
+  BLOQUEIO_DA_PESQUISA_AO_FINALIZAR_DIAS,
+  ORIGEM_COLUNA
+} from "../../helpers/pesquisaPorColuna";
 import ultimaEntradaDoTicket from "../MessageServices/UltimaEntradaDoTicketService";
 import CreateMessageService from "../MessageServices/CreateMessageService";
 import { sendOfficialList } from "../WABAServices/whatsappOfficialApi";
@@ -39,6 +43,7 @@ export type MotivoSemPesquisa =
   | "grupo"
   | "canal"
   | "janela_fechada"
+  | "pesquisa_da_coluna"
   | "falhou";
 
 interface Resultado {
@@ -114,6 +119,26 @@ const EnviarPesquisaDeSatisfacaoService = async ({
       ticket.contact ||
       (await Contact.findOne({ where: { id: ticket.contactId, companyId } }));
     if (!contact) return { enviada: false, motivo: "falhou" };
+
+    /*
+     * Quem recebeu a pesquisa da COLUNA (a da entrega, antes do Google) há
+     * poucos dias não recebe esta também: duas pesquisas para o mesmo cliente
+     * é o que a troca de modelo quis evitar.
+     */
+    const recente = await SatisfactionSurvey.count({
+      where: {
+        companyId,
+        contactId: contact.id,
+        origem: ORIGEM_COLUNA,
+        sentAt: {
+          [Op.gte]: new Date(
+            Date.now() -
+              BLOQUEIO_DA_PESQUISA_AO_FINALIZAR_DIAS * 24 * 60 * 60 * 1000
+          )
+        }
+      }
+    });
+    if (recente) return { enviada: false, motivo: "pesquisa_da_coluna" };
 
     const pergunta = formatBody(
       textoOuPadrao(valor(CHAVE_PERGUNTA), PERGUNTA_PADRAO),

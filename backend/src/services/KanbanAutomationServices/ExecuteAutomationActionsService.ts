@@ -623,6 +623,31 @@ const ExecuteAutomationActionsService = async (
           break;
         }
 
+        case "satisfaction_survey": {
+          /*
+           * Pesquisa de satisfação antes do pedido de avaliação no Google
+           * (2026-11-27): template com Excelente / Boa / Pode melhorar. Quem
+           * responde ao toque é o CRM (link do Google, ou Suporte no "Pode
+           * melhorar") — ver ResponderPesquisaDeSatisfacaoService.
+           */
+          // Import tardio, como o do Suporte: o serviço puxa models e o envio de
+          // template, e as suítes desta fila mockam serviço a serviço.
+          const EnviarPesquisaPorColunaService = (
+            await import("../SatisfactionSurveyServices/EnviarPesquisaPorColunaService")
+          ).default;
+          const r = await EnviarPesquisaPorColunaService({
+            ticket,
+            companyId,
+            acao: a,
+            automationId: origem.automationId ?? null
+          });
+          if (!r.enviada) {
+            acaoOk = false;
+            acaoMotivo = r.motivo;
+          }
+          break;
+        }
+
         case "agent_followup": {
           /*
            * Liga a cadência de follow-up do agente de IA naquele contato

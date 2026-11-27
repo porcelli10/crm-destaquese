@@ -7,7 +7,8 @@ import {
   PrimaryKey,
   AutoIncrement,
   ForeignKey,
-  BelongsTo
+  BelongsTo,
+  DataType
 } from "sequelize-typescript";
 
 import Company from "./Company";
@@ -80,6 +81,24 @@ class SatisfactionSurvey extends Model<SatisfactionSurvey> {
 
   @Column
   answeredAt: Date;
+
+  /** "finalizar" (ao finalizar o atendimento) ou "coluna" (automação do Kanban). */
+  @Column
+  origem: string;
+
+  /** "1a5" ou "3" (Excelente 3, Boa 2, Pode melhorar 1). */
+  @Column
+  escala: string;
+
+  /** Fotografia da ação no envio (JSON) — ver helpers/pesquisaPorColuna. */
+  @Column(DataType.TEXT)
+  config: string;
+
+  @Column
+  googleLinkSentAt: Date;
+
+  @Column
+  automationId: number;
 
   @CreatedAt
   createdAt: Date;

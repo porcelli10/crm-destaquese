@@ -22,6 +22,7 @@ import Divider from "@material-ui/core/Divider";
 import DeleteOutlineIcon from "@material-ui/icons/DeleteOutline";
 import FormGroup from "@material-ui/core/FormGroup";
 import CampoDeSms from "./CampoDeSms";
+import CampoDaPesquisa from "./CampoDaPesquisa";
 
 import { toast } from "react-toastify";
 import api from "../../services/api";
@@ -58,6 +59,7 @@ const ACTION_TYPES = [
   { value: "agent_followup", label: "Iniciar follow-up do agente de IA" },
   { value: "return_to_agent", label: "Devolver ao agente de IA" },
   { value: "send_to_support", label: "Enviar para o Suporte" },
+  { value: "satisfaction_survey", label: "Pesquisa de satisfação (antes do Google)" },
   { value: "create_activity", label: "Criar Atividade" },
   { value: "create_service_order", label: "Criar ordem de serviço" },
   { value: "close_ticket", label: "Finalizar atendimento" },
@@ -355,6 +357,18 @@ const AutomationBuilderModal = ({
       .flatMap((a) => conferirVariaveisDoTemplate(a.templateVariables));
     if (errosDeVariavel.length) {
       toast.warn(`Template: ${errosDeVariavel[0]}`);
+      return;
+    }
+    // A pesquisa sem template ou sem link falharia em todo card, calada na gaveta.
+    const pesquisaIncompleta = actions.find(
+      (a) =>
+        a.type === "satisfaction_survey" &&
+        (!String(a.templateName || "").trim() || !String(a.googleUrl || "").trim())
+    );
+    if (pesquisaIncompleta) {
+      toast.warn(
+        "Pesquisa de satisfação: escolha o template e informe o link de avaliação do Google."
+      );
       return;
     }
     const eventoInvalido = actions.find(
@@ -782,6 +796,13 @@ const AutomationBuilderModal = ({
                   "no Gerenciador de Públicos da Meta; aqui você só escolhe."}
             </Typography>
           </>
+        );
+      case "satisfaction_survey":
+        return (
+          <CampoDaPesquisa
+            acao={a}
+            onChange={(patch) => updateAction(i, patch)}
+          />
         );
       case "send_to_support":
         return (

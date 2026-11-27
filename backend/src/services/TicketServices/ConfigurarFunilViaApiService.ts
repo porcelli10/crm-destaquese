@@ -20,6 +20,7 @@ import ApplyKanbanTemplateService, { ResultadoDaAplicacao } from "../KanbanServi
 import { DadosDaLoja } from "../KanbanServices/kanbanTemplates";
 import { getIO } from "../../libs/socket";
 import { logger } from "../../utils/logger";
+import { configDaAcao as configDaPesquisa } from "../../helpers/pesquisaPorColuna";
 
 /*
  * ESCRITA no funil pela API externa (token da conexão) — bloco 3 do pedido do Fábio (07/10/2026): o Rafael cria
@@ -130,7 +131,7 @@ export async function CriarColunaViaApi({ whatsappId, name, color, holdsAgent, p
 
 // ── 2. automação ──────────────────────────────────────────────────────────────
 const GATILHOS = new Set(["on_enter", "on_leave", "idle_column", "no_interaction", "recurring", "client_waiting"]);
-const ACOES = new Set(["message", "template", "sms", "webhook", "add_tag", "remove_tag", "move_column", "assign_user", "delay", "create_activity", "notify", "agent_pause", "agent_resume", "agent_followup", "return_to_agent", "send_to_support", "close_ticket", "funnel"]);
+const ACOES = new Set(["message", "template", "sms", "webhook", "add_tag", "remove_tag", "move_column", "assign_user", "delay", "create_activity", "notify", "agent_pause", "agent_resume", "agent_followup", "return_to_agent", "send_to_support", "close_ticket", "funnel", "satisfaction_survey"]);
 const DIAS_EN = new Set(["monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"]);
 
 export interface CriarAutomacaoRequest {
@@ -245,6 +246,22 @@ export async function CriarAutomacaoViaApi(r: CriarAutomacaoRequest) {
       const seconds = Number(a.seconds);
       if (!(seconds > 0 && seconds <= 86400)) throw new AppError("delay precisa de seconds (1–86400)", 400);
       actions.push({ type, seconds: Math.round(seconds) });
+    } else if (type === "satisfaction_survey") {
+      // Pesquisa antes do Google: template com Excelente/Boa/Pode melhorar + o link.
+      const templateName = String(a.templateName || "").trim();
+      if (!templateName) throw new AppError("satisfaction_survey precisa de templateName", 400);
+      const cfg = configDaPesquisa(a);
+      if (!cfg.googleUrl) throw new AppError("satisfaction_survey precisa de googleUrl (link de avaliação do Google)", 400);
+      actions.push({
+        type,
+        templateName,
+        languageCode: String(a.languageCode || "pt_BR"),
+        googleUrl: cfg.googleUrl,
+        linkParaTodos: cfg.linkParaTodos,
+        naoRepetirDias: cfg.naoRepetirDias,
+        ...(a.textoPositivo ? { textoPositivo: String(a.textoPositivo) } : {}),
+        ...(a.textoNegativo ? { textoNegativo: String(a.textoNegativo) } : {})
+      });
     } else if (type === "close_ticket") {
       actions.push({ type, ...(a.closeReasonId ? { closeReasonId: Number(a.closeReasonId) } : {}), ...(a.closeNote ? { closeNote: String(a.closeNote) } : {}) });
     } else if (type === "funnel") {

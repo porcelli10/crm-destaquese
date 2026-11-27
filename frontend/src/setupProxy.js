@@ -63,6 +63,7 @@ const API_PREFIXES = [
   "/queueIntegration",
   "/quick-messages",
   "/reports",
+  "/satisfaction-surveys",
   "/schedules",
   "/service-orders",
   "/settings",

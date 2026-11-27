@@ -48,6 +48,7 @@ import messengerRoutes from "./messengerRoutes";
 import hubWebhookRoutes from "./hubWebhookRoutes";
 import iasolutionWebhookRoutes from "./iasolutionWebhookRoutes";
 import uazapiWebhookRoutes from "./uazapiWebhookRoutes";
+import satisfactionSurveyRoutes from "./satisfactionSurveyRoutes";
 import kanbanAutomationRoutes from "./kanbanAutomationRoutes";
 import kanbanReminderRoutes from "./kanbanReminderRoutes";
 import kanbanCustomFieldRoutes from "./kanbanCustomFieldRoutes";
@@ -161,6 +162,7 @@ routes.use("/uazapi-webhook", uazapiWebhookRoutes);
 
 // Automações do Kanban (por coluna)
 routes.use(kanbanAutomationRoutes);
+routes.use(satisfactionSurveyRoutes);
 routes.use(kanbanReminderRoutes);
 
 // Modelos de pipeline (cria as colunas do quadro de uma vez)

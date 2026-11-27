@@ -86,11 +86,14 @@ export default function Satisfaction({ dateFrom, dateTo }) {
     };
   }, [dateFrom, dateTo]);
 
-  if (!dados || !dados.enviadas) return null;
+  const entrega = dados?.entrega;
+  if (!dados || (!dados.enviadas && !entrega?.enviadas)) return null;
 
   const maior = Math.max(1, ...Object.values(dados.distribuicao || {}));
 
   return (
+    <>
+    {dados.enviadas > 0 && (
     <Paper className={classes.paper} elevation={0}>
       <Typography className={classes.titulo} component="h2">
         <SentimentSatisfiedOutlinedIcon fontSize="small" color="primary" />
@@ -162,6 +165,71 @@ export default function Satisfaction({ dateFrom, dateTo }) {
           </TableBody>
         </Table>
       )}
+    </Paper>
+    )}
+    {entrega?.enviadas > 0 && <PesquisaDaEntrega entrega={entrega} classes={classes} />}
+    </>
+  );
+}
+
+/**
+ * A pesquisa da ENTREGA (coluna do Kanban, antes do pedido de avaliação no
+ * Google). Escala própria — Excelente / Boa / Pode melhorar —, por isso fora
+ * da média de 1 a 5 do bloco de cima.
+ */
+function PesquisaDaEntrega({ entrega, classes }) {
+  const linhas = [
+    { rotulo: "Excelente", valor: entrega.excelente },
+    { rotulo: "Boa", valor: entrega.boa },
+    { rotulo: "Pode melhorar", valor: entrega.podeMelhorar },
+  ];
+  const maior = Math.max(1, ...linhas.map((l) => l.valor));
+
+  return (
+    <Paper className={classes.paper} elevation={0}>
+      <Typography className={classes.titulo} component="h2">
+        <SentimentSatisfiedOutlinedIcon fontSize="small" color="primary" />
+        Pesquisa da entrega (antes do Google)
+      </Typography>
+      <Typography className={classes.subtitulo}>
+        Enviada pela automação da coluna no período. "Pode melhorar" vai para o
+        Suporte.
+      </Typography>
+
+      <div className={classes.numeros}>
+        <div>
+          <div className={classes.valor}>
+            {entrega.respondidas} de {entrega.enviadas}
+          </div>
+          <div className={classes.rotulo}>
+            Responderam
+            {entrega.taxaDeResposta !== null &&
+              ` (${virgula(entrega.taxaDeResposta)}%)`}
+          </div>
+        </div>
+        <div>
+          <div className={classes.valor}>{entrega.linksDoGoogle}</div>
+          <div className={classes.rotulo}>Receberam o link do Google</div>
+        </div>
+        <div>
+          <div className={classes.valor}>{entrega.podeMelhorar}</div>
+          <div className={classes.rotulo}>Foram para o Suporte</div>
+        </div>
+      </div>
+
+      {entrega.respondidas > 0 &&
+        linhas.map((l) => (
+          <div key={l.rotulo} className={classes.barraLinha}>
+            <span style={{ width: 110 }}>{l.rotulo}</span>
+            <div className={classes.barraFundo}>
+              <div
+                className={classes.barra}
+                style={{ width: `${(l.valor / maior) * 100}%` }}
+              />
+            </div>
+            <span style={{ width: 32, textAlign: "right" }}>{l.valor}</span>
+          </div>
+        ))}
     </Paper>
   );
 }

@@ -13,6 +13,14 @@ import {
   textoOuPadrao
 } from "../../helpers/pesquisaDeSatisfacao";
 import CreateMessageService from "../MessageServices/CreateMessageService";
+import {
+  ESCALA_3,
+  ehPositiva,
+  lerConfigGravada,
+  lerOpcao,
+  respostaParaOpcao,
+  rotuloDaOpcao
+} from "../../helpers/pesquisaPorColuna";
 import { sendOfficialText } from "../WABAServices/whatsappOfficialApi";
 import { logger } from "../../utils/logger";
 
@@ -83,15 +91,36 @@ const ResponderPesquisaDeSatisfacaoService = async ({
     });
     if (!pesquisa) return SEGUE_O_CAMINHO_NORMAL;
 
+    /*
+     * `msg.button` é o botão de resposta rápida de TEMPLATE (a pesquisa da
+     * coluna); `interactive` é a lista e o botão de mensagem de sessão.
+     */
     const corpo =
       msg?.text?.body ||
       msg?.interactive?.list_reply?.title ||
       msg?.interactive?.button_reply?.title ||
+      msg?.button?.text ||
       "";
-    const nota = lerNota(
-      corpo,
-      msg?.interactive?.list_reply?.id || msg?.interactive?.button_reply?.id
-    );
+    const idDaResposta =
+      msg?.interactive?.list_reply?.id ||
+      msg?.interactive?.button_reply?.id ||
+      msg?.button?.payload ||
+      null;
+
+    if (pesquisa.escala === ESCALA_3) {
+      return await responderEscala3({
+        pesquisa,
+        companyId,
+        whatsapp,
+        contact,
+        msg,
+        corpo,
+        idDaResposta,
+        agora
+      });
+    }
+
+    const nota = lerNota(corpo, idDaResposta);
 
     if (nota === null) {
       await pesquisa.update({ expiresAt: agora });
@@ -184,6 +213,195 @@ const agradecer = async ({
       `[pesquisa] nao mandei o agradecimento ao contato ${contact.id}: ${
         err?.response?.data?.error?.message || err?.message
       }`
+    );
+  }
+};
+
+/**
+ * A resposta da pesquisa da COLUNA (Excelente / Boa / Pode melhorar).
+ *
+ * - Excelente e Boa: agradece e manda o link do Google.
+ * - Pode melhorar: pede desculpas, manda o link junto quando a ação tem
+ *   `linkParaTodos` (o padrão — ver helpers/pesquisaPorColuna), põe o
+ *   atendimento no Suporte e pausa o agente de IA, para a reclamação que vem
+ *   a seguir ser lida por uma pessoa.
+ *
+ * Nada disso depende do agente: é o CRM que responde. É o que fecha o buraco
+ * da pesquisa pelo prompt, em que a nota ficava sem resposta quando o agente
+ * estava pausado ou o atendimento estava com a equipe.
+ *
+ * Mensagem que não é um dos três botões encerra a pesquisa e segue o caminho
+ * normal — sem `reabrirPara`: esta pesquisa não avalia um atendente.
+ */
+const responderEscala3 = async ({
+  pesquisa,
+  companyId,
+  whatsapp,
+  contact,
+  msg,
+  corpo,
+  idDaResposta,
+  agora
+}: {
+  pesquisa: SatisfactionSurvey;
+  companyId: number;
+  whatsapp: Whatsapp;
+  contact: Contact;
+  msg: any;
+  corpo: string;
+  idDaResposta: string | null;
+  agora: Date;
+}): Promise<RespostaDaPesquisa> => {
+  const opcao = lerOpcao(corpo, idDaResposta);
+
+  if (opcao === null) {
+    await pesquisa.update({ expiresAt: agora });
+    return SEGUE_O_CAMINHO_NORMAL;
+  }
+
+  const [gravadas] = await SatisfactionSurvey.update(
+    { rate: opcao, answeredAt: agora },
+    { where: { id: pesquisa.id, answeredAt: null } }
+  );
+  if (!gravadas) return SEGUE_O_CAMINHO_NORMAL;
+
+  await CreateMessageService({
+    messageData: {
+      id: msg.id,
+      ticketId: pesquisa.ticketId,
+      contactId: contact.id,
+      body: rotuloDaOpcao(opcao),
+      fromMe: false,
+      read: true,
+      mediaType: "conversation"
+    },
+    companyId
+  });
+
+  const config = lerConfigGravada(pesquisa.config);
+  const { texto, comLink } = respostaParaOpcao(opcao, config);
+
+  try {
+    const wamid = await sendOfficialText({
+      whatsapp,
+      to: contact.number,
+      body: texto
+    });
+    if (wamid) {
+      await CreateMessageService({
+        messageData: {
+          id: wamid,
+          ticketId: pesquisa.ticketId,
+          body: texto,
+          fromMe: true,
+          read: true,
+          mediaType: "conversation",
+          ack: 1,
+          ...camposDoAutor(AUTOR_SISTEMA)
+        } as any,
+        companyId
+      });
+      if (comLink) {
+        await SatisfactionSurvey.update(
+          { googleLinkSentAt: new Date() },
+          { where: { id: pesquisa.id } }
+        );
+      }
+    }
+  } catch (err: any) {
+    logger.warn(
+      `[pesquisa-coluna] nao mandei a resposta ao contato ${contact.id}: ${
+        err?.response?.data?.error?.message || err?.message
+      }`
+    );
+  }
+
+  if (!ehPositiva(opcao)) {
+    await encaminharAoSuporte(pesquisa.ticketId, companyId);
+  }
+
+  logger.info(
+    `[pesquisa-coluna] ticket ${pesquisa.ticketId}: "${rotuloDaOpcao(
+      opcao
+    )}"${comLink ? " + link do Google" : ""} (empresa ${companyId})`
+  );
+  return { consumida: true };
+};
+
+/**
+ * "Pode melhorar": o atendimento vai para o Suporte e o agente de IA pausa.
+ *
+ * Atendimento FECHADO volta para a fila primeiro — a aba Suporte é `pending`
+ * com a etiqueta, e uma etiqueta num atendimento encerrado não aparece em
+ * lugar nenhum. Atendimento ACEITO fica com quem aceitou, e essa pessoa é
+ * avisada no meio da tela: foi assim que um "Pode melhorar" da MapCell ficou
+ * 8 dias sem resposta.
+ *
+ * Imports tardios: estes serviços puxam o UpdateTicketService, e este arquivo
+ * é carregado pelo webhook (ciclo de carga).
+ */
+const encaminharAoSuporte = async (
+  ticketId: number,
+  companyId: number
+): Promise<void> => {
+  try {
+    const Ticket = (await import("../../models/Ticket")).default;
+    const ticket = await Ticket.findOne({
+      where: { id: ticketId, companyId },
+      attributes: ["id", "status", "userId"]
+    });
+    if (!ticket) return;
+
+    if (ticket.status === "closed") {
+      const UpdateTicketService = (
+        await import("../TicketServices/UpdateTicketService")
+      ).default;
+      await UpdateTicketService({
+        ticketData: { status: "pending", userId: null },
+        ticketId,
+        companyId,
+        actionUserId: null,
+        actionOrigin: "system",
+        paraFilaDeSuporte: true
+      } as any);
+    }
+
+    const EnviarParaSuporteService = (
+      await import("../TicketServices/EnviarParaSuporteService")
+    ).default;
+    const r = await EnviarParaSuporteService({
+      ticketId,
+      companyId,
+      manterAceito: true
+    });
+
+    if (r.mantidoComAEquipe && ticket.userId) {
+      const AvisarNoPainelService = (
+        await import("../TicketServices/AvisarNoPainelService")
+      ).default;
+      await AvisarNoPainelService({
+        ticketId,
+        companyId,
+        userIds: [ticket.userId],
+        mensagem:
+          "O cliente respondeu \"Pode melhorar\" na pesquisa de satisfação. Veja o que aconteceu.",
+        automacao: "Pesquisa de satisfação",
+        central: true
+      });
+    }
+
+    const ControlarAgenteDeIaService = (
+      await import("../TicketServices/ControlarAgenteDeIaService")
+    ).default;
+    await ControlarAgenteDeIaService({
+      ticketId,
+      companyId,
+      acao: "pausar",
+      automacao: "Pesquisa de satisfação"
+    });
+  } catch (err: any) {
+    logger.warn(
+      `[pesquisa-coluna] "Pode melhorar" no ticket ${ticketId} nao foi para o Suporte: ${err?.message}`
     );
   }
 };

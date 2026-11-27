@@ -29,6 +29,23 @@ export interface RelatorioDeSatisfacao {
   /** Quantas notas de cada valor, de 1 a 5. */
   distribuicao: Record<1 | 2 | 3 | 4 | 5, number>;
   porAtendente: LinhaPorAtendente[];
+  /**
+   * A pesquisa da ENTREGA (coluna do Kanban, antes do Google), à parte: a
+   * escala é outra (Excelente / Boa / Pode melhorar) e misturar numa média
+   * de 1 a 5 faria um "Boa" valer 2.
+   */
+  entrega: RelatorioDaEntrega;
+}
+
+export interface RelatorioDaEntrega {
+  enviadas: number;
+  respondidas: number;
+  taxaDeResposta: number | null;
+  excelente: number;
+  boa: number;
+  podeMelhorar: number;
+  /** Respostas que receberam o link do Google. */
+  linksDoGoogle: number;
 }
 
 const umaCasa = (n: number): number => Math.round(n * 10) / 10;
@@ -71,6 +88,7 @@ const RelatorioDeSatisfacaoService = async ({
        LEFT JOIN "Users" u ON u.id = s."userId"
       WHERE s."companyId" = :companyId
         AND s."sentAt" BETWEEN :de AND :ate
+        AND s.escala = '1a5'
       GROUP BY s."userId", u."name"`,
     { replacements, type: QueryTypes.SELECT }
   );
@@ -96,6 +114,31 @@ const RelatorioDeSatisfacaoService = async ({
     };
   });
 
+  const [e]: any[] = await sequelize.query(
+    `SELECT count(*)::int AS enviadas,
+            count(s.rate)::int AS respondidas,
+            count(*) FILTER (WHERE s.rate = 3)::int AS excelente,
+            count(*) FILTER (WHERE s.rate = 2)::int AS boa,
+            count(*) FILTER (WHERE s.rate = 1)::int AS "podeMelhorar",
+            count(s."googleLinkSentAt")::int AS "linksDoGoogle"
+       FROM "SatisfactionSurveys" s
+      WHERE s."companyId" = :companyId
+        AND s."sentAt" BETWEEN :de AND :ate
+        AND s.escala = '3'`,
+    { replacements, type: QueryTypes.SELECT }
+  );
+  const entrega: RelatorioDaEntrega = {
+    enviadas: e?.enviadas || 0,
+    respondidas: e?.respondidas || 0,
+    taxaDeResposta: e?.enviadas
+      ? umaCasa((e.respondidas / e.enviadas) * 100)
+      : null,
+    excelente: e?.excelente || 0,
+    boa: e?.boa || 0,
+    podeMelhorar: e?.podeMelhorar || 0,
+    linksDoGoogle: e?.linksDoGoogle || 0
+  };
+
   porAtendente.sort(
     (a, b) => b.respondidas - a.respondidas || b.enviadas - a.enviadas
   );
@@ -109,7 +152,8 @@ const RelatorioDeSatisfacaoService = async ({
       ? umaCasa(((distribuicao[4] + distribuicao[5]) / respondidas) * 100)
       : null,
     distribuicao,
-    porAtendente
+    porAtendente,
+    entrega
   };
 };
 
