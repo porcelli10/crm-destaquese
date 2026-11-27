@@ -114,13 +114,51 @@ const cardsQueEstouraram = async (
  * conversa encerrada não tem interação a esperar. Ele também não tem janela —
  * incluir fechados faria a primeira rodada alcançar os 1.580 cards parados de
  * uma vez.
+ *
+ * ## "Incluir atendimentos finalizados" (2026-11-27) — opção do gatilho, desligada por padrão
+ *
+ * Coluna de cadência (funil de mensagem que recomeça) perde o lead que
+ * RESPONDE e depois tem o atendimento finalizado: o funil para ("fechado depois
+ * da resposta"), este gatilho ignorava o fechado, e o card ficava na coluna
+ * sem cadência nenhuma. Medido em 60 dias: 531 execuções de funil paradas por
+ * resposta/fechamento com o card ainda na mesma coluna 14+ dias depois, em 13
+ * empresas. Com `includeClosed` no gatilho, o finalizado entra — mas só o que
+ * COMPLETA o prazo depois de a regra valer (`valeDesde`, o mesmo
+ * `alertaValidoDesde` do "Tempo na Coluna"): o passivo, que já estava parado
+ * além do prazo quando a opção foi ligada, continua quieto.
  */
 const semInteracaoNaColuna = async (
   tagId: number,
   companyId: number,
-  prazoMinutos: number
+  prazoMinutos: number,
+  finalizados: { valeDesde: Date } | null = null
 ): Promise<Ticket[]> => {
   const corte = new Date(Date.now() - prazoMinutos * 60 * 1000);
+
+  if (finalizados) {
+    // finalizado só entra se o prazo dele vence DEPOIS de a regra valer
+    const piso = new Date(finalizados.valeDesde.getTime() - prazoMinutos * 60 * 1000);
+    const linhas = await TicketTag.findAll({
+      where: { tagId },
+      include: [
+        {
+          model: Ticket,
+          as: "ticket",
+          required: true,
+          where: {
+            companyId,
+            isGroup: false,
+            [Op.or]: [
+              { status: { [Op.or]: ["open", "pending"] }, updatedAt: { [Op.lt]: corte } },
+              { status: "closed", updatedAt: { [Op.lt]: corte, [Op.gte]: piso } }
+            ]
+          } as any
+        }
+      ],
+      limit: TETO_POR_RODADA
+    });
+    return linhas.filter(l => l.ticket).map(l => l.ticket);
+  }
 
   const linhas = await TicketTag.findAll({
     where: { tagId },
@@ -379,7 +417,18 @@ const RunIdleAutomationsService = async (): Promise<void> => {
         const raia = !auto.tagId;
         const parados = raia
           ? await semInteracaoNaRaia(auto.pipelineId, auto.companyId, prazo as number)
-          : await semInteracaoNaColuna(auto.tagId, auto.companyId, prazo as number);
+          : await semInteracaoNaColuna(
+              auto.tagId,
+              auto.companyId,
+              prazo as number,
+              gatilho.includeClosed === true
+                ? {
+                    valeDesde: auto.alertaValidoDesde
+                      ? new Date(auto.alertaValidoDesde)
+                      : new Date(auto.updatedAt)
+                  }
+                : null
+            );
         const nomeDaRaia = raia
           ? (await raiaDoFunil(auto.companyId, auto.pipelineId))?.nome ?? null
           : null;

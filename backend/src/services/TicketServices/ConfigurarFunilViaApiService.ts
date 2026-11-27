@@ -176,7 +176,8 @@ export async function CriarAutomacaoViaApi(r: CriarAutomacaoRequest) {
       const minutes = Number(t.minutes ?? (t.days ? Number(t.days) * 1440 : NaN));
       if (!(minutes >= 5 && minutes <= 525600)) throw new AppError(`${type} precisa de "minutes" entre 5 e 525600`, 400);
       if (!tag) throw new AppError(`${type} só vale em coluna, não na raia`, 400);
-      return { type, minutes: Math.round(minutes) };
+      // "Sem Interação" pode incluir atendimento finalizado (includeClosed) — ver RunIdleAutomationsService.
+      return { type, minutes: Math.round(minutes), ...(type === "no_interaction" && t.includeClosed === true ? { includeClosed: true } : {}) };
     }
     if (type === "client_waiting") {
       const minutes = Number(t.minutes);

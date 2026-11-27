@@ -164,6 +164,77 @@ describe("o recorte da consulta", () => {
      */
     expect(consultas[0].include[0].where.status).toBeDefined();
   });
+
+  /*
+   * "Incluir atendimentos finalizados" (2026-11-27): coluna de cadência perdia
+   * o lead que respondeu e teve a conversa finalizada. Com a opção, o fechado
+   * entra — mas só o que completa o prazo DEPOIS de a regra valer, senão a
+   * primeira rodada alcançaria o passivo inteiro.
+   */
+  it("includeClosed: o finalizado entra, com piso na janela da regra", async () => {
+    const valeDesde = new Date("2026-11-27T20:00:00.000Z");
+    mock(KanbanAutomation.findAll).mockResolvedValue([
+      automacao({
+        alertaValidoDesde: valeDesde,
+        triggers: [{ type: "no_interaction", minutes: 50400, includeClosed: true }]
+      })
+    ]);
+
+    await RunIdleAutomationsService();
+
+    const where = consultas[0].include[0].where;
+    expect(where.status).toBeUndefined(); // o status agora mora em cada ramo
+    expect(where.isGroup).toBe(false);
+    const ramos = where[Object.getOwnPropertySymbols(where).find(sim => String(sim) === "Symbol(or)") as symbol];
+    expect(ramos).toHaveLength(2);
+    const [andando, fechado] = ramos;
+    expect(andando.status).toBeDefined();
+    expect(fechado.status).toBe("closed");
+    const pontas = Object.getOwnPropertySymbols(fechado.updatedAt).map(String);
+    expect(pontas).toEqual(expect.arrayContaining(["Symbol(lt)", "Symbol(gte)"]));
+    const piso = fechado.updatedAt[Object.getOwnPropertySymbols(fechado.updatedAt).find(sim => String(sim) === "Symbol(gte)") as symbol];
+    // prazo de 35 dias: só entra o fechado cuja última interação é de até 35 dias ANTES de a regra valer
+    expect(new Date(piso).toISOString()).toBe(new Date(valeDesde.getTime() - 50400 * 60000).toISOString());
+    // quem está em andamento não ganha piso: continua como sempre
+    expect(Object.getOwnPropertySymbols(andando.updatedAt).map(String)).toEqual(["Symbol(lt)"]);
+  });
+
+  it("includeClosed só com true explícito; sem ele a consulta é a de sempre", async () => {
+    mock(KanbanAutomation.findAll).mockResolvedValue([
+      automacao({ triggers: [{ type: "no_interaction", minutes: 120, includeClosed: "true" }] })
+    ]);
+
+    await RunIdleAutomationsService();
+
+    const where = consultas[0].include[0].where;
+    expect(where.status).toBeDefined();
+    expect(Object.getOwnPropertySymbols(where).map(String)).not.toContain("Symbol(or)");
+  });
+
+  it("includeClosed: o finalizado parado dispara a ação, uma vez por período de inatividade", async () => {
+    mock(KanbanAutomation.findAll).mockResolvedValue([
+      automacao({ triggers: [{ type: "no_interaction", minutes: 120, includeClosed: true }] })
+    ]);
+    mock(TicketTag.findAll).mockImplementation(async (opcoes: any) => {
+      consultas.push(opcoes);
+      return [{ ticket: { id: 55, companyId: 21, status: "closed", updatedAt: new Date("2026-11-01T00:00:00.000Z") } }];
+    });
+
+    await RunIdleAutomationsService();
+
+    expect(mock(ExecuteAutomationActionsService)).toHaveBeenCalledWith(
+      expect.any(Array),
+      55,
+      21,
+      expect.objectContaining({ event: "idle" })
+    );
+
+    // já marcado DEPOIS da última interação: não repete enquanto o atendimento não tiver movimento novo
+    mock(ExecuteAutomationActionsService).mockClear();
+    mock(TicketCustomField.findOne).mockResolvedValue({ value: "2026-11-20T00:00:00.000Z", update: jest.fn() });
+    await RunIdleAutomationsService();
+    expect(mock(ExecuteAutomationActionsService)).not.toHaveBeenCalled();
+  });
 });
 
 describe("o que NÃO dispara", () => {

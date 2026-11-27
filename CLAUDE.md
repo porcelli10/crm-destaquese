@@ -15744,6 +15744,12 @@ Canal `ligacao` (`helpers/canalDeLigacao.ts`): o passo não manda mensagem, mand
   roteiro cadastrado no painel do agente (Ligação da IA › Roteiros por etapa: retomada, oferta…). Fica no `subject` do
   passo (campo que só o e-mail usava: sem migration) e vai no `agent.call` como `roteiro`. Vazio = reagendamento, como
   antes. Nome que não existe no agente = o agente não liga e devolve "não discada" (o funil segue).
+- **"Sem Interação" pode incluir atendimento finalizado (2026-11-27):** opção `includeClosed` do gatilho
+  `no_interaction` (caixinha "Incluir atendimentos finalizados" no construtor; aceita também em
+  `POST /api/kanban/automations`). Desligada por padrão: sem ela nada muda. Com ela, o finalizado entra só se
+  COMPLETAR o prazo depois de a regra valer (`alertaValidoDesde`) — o passivo fica quieto. Só em coluna; na raia
+  é ignorada. Motivo: coluna de cadência perdia o lead que respondeu e teve a conversa finalizada (531 execuções de
+  funil paradas assim em 60 dias, 13 empresas). `RunIdleAutomationsService` (`semInteracaoNaColuna`).
 - **Funil que se repete, sem código:** funil de até 30 dias + automação da coluna com gatilho "funil concluído sem
   resposta" e ação "Enviar funil" (o mesmo). Só recomeça se o card continua na coluna e o cliente não escreveu nada
   desde o início da execução; quem respondeu no WhatsApp sai do laço.

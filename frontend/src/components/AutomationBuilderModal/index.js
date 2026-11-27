@@ -1289,6 +1289,32 @@ const AutomationBuilderModal = ({
               />
             )}
             {/*
+              "Sem Interação" ignora atendimento finalizado por padrão. Numa
+              coluna de cadência isso deixa parado o lead que respondeu e teve
+              a conversa finalizada; com a opção, ele volta a contar. Só vale
+              em coluna (na raia "Em aberto" o servidor ignora).
+            */}
+            {t.type === "no_interaction" && !!tagId && (
+              <FormControlLabel
+                style={{ marginTop: 4 }}
+                control={
+                  <Checkbox
+                    color="primary"
+                    checked={t.includeClosed === true}
+                    onChange={(e) => updateTrigger(i, { includeClosed: e.target.checked || undefined })}
+                  />
+                }
+                label={
+                  <Typography variant="body2">
+                    Incluir atendimentos finalizados{" "}
+                    <Typography component="span" variant="caption" color="textSecondary">
+                      (vale para quem completar o prazo a partir de agora; quem já estava parado há mais tempo não dispara)
+                    </Typography>
+                  </Typography>
+                }
+              />
+            )}
+            {/*
               Execução recorrente: nos dias marcados, no horário, a automação
               roda em TODOS os cards que estão na coluna naquele momento (só
               os em andamento, teto de 500). "Todo sábado às 9h" é marcar
