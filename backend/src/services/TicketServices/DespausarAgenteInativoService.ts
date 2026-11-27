@@ -1,4 +1,4 @@
-import { Op, fn, col } from "sequelize";
+import { Op, fn, col, literal } from "sequelize";
 import Ticket from "../../models/Ticket";
 import Message from "../../models/Message";
 import ListSettingsServiceOne from "../SettingServices/ListSettingsServiceOne";
@@ -46,6 +46,23 @@ export const MINUTOS_MAXIMO = 10080;
 export const CHAVE_SO_CLIENTE_ESPERANDO = "despausarAgenteSoClienteEsperando";
 
 export const HORAS_PADRAO = 3;
+
+/*
+ * Atendimento com a etiqueta "IA Pausada" NUNCA é devolvido (2026-11-27,
+ * pedido do Fabio). A etiqueta diz que o agente foi pausado naquele contato
+ * de propósito; devolver por inatividade o acordaria por cima dessa decisão.
+ * Mesma régua de nome do `SuporteAoReabrirComAgenteCaladoService`: minúsculas,
+ * sem espaço nas pontas. O valor é constante (não vem do usuário), então
+ * entra no SQL cru sem replacement — e sem `:` que o Sequelize trocaria.
+ */
+export const NOME_ETIQUETA_IA_PAUSADA = "ia pausada";
+
+export const SEM_ETIQUETA_IA_PAUSADA_SQL = `NOT EXISTS (
+  SELECT 1 FROM "TicketTags" tt
+  JOIN "Tags" tg ON tg."id" = tt."tagId"
+  WHERE tt."ticketId" = "Ticket"."id"
+    AND lower(trim(tg."name")) = '${NOME_ETIQUETA_IA_PAUSADA}'
+)`;
 
 /*
  * Piso e teto do prazo. Menos de 1h devolveria conversa em curso — o atendente
@@ -198,7 +215,9 @@ const DespausarAgenteInativoService = async (
        * armadilha que `CANDIDATOS_POR_RODADA` existe para evitar.
        */
       ...(preservaAtendente ? { userId: null } : {}),
-      ...(soClienteEsperando ? { lastMessageFromMe: false } : {})
+      ...(soClienteEsperando ? { lastMessageFromMe: false } : {}),
+      // No `where` pelo mesmo motivo do filtro de vendedor acima.
+      [Op.and]: [literal(SEM_ETIQUETA_IA_PAUSADA_SQL)]
     },
     // `unreadMessages` entra na leitura porque o `UpdateTicketService` o zera
     // — ver `restaurarNaoLidas` no fim do laço.

@@ -17330,6 +17330,11 @@ porque os mesmos 50 viriam sempre na frente. O job travaria em silêncio.
 - **Mensagem `importedHistory` não conta como interação.** Ela é gravada com a
   data ORIGINAL — nunca seria "recente" e, quando fosse (uma importação rodando
   hoje), afirmaria conversa onde ninguém falou.
+- **Atendimento com a etiqueta "IA Pausada" nunca é devolvido** (2026-11-27,
+  pedido do Fabio): a pausa foi decisão de alguém. Filtro no `where`
+  (`SEM_ETIQUETA_IA_PAUSADA_SQL`, NOT EXISTS por nome em minúsculas). Medido
+  no dia: 22.003 dos 32.919 `open` têm a etiqueta — a maioria dos aceitos
+  esquecidos deixa de voltar à fila.
 - **Só `open`, e não-grupo.** `pending` e `closed` já estão com o agente
   retomado: devolvê-los seria mais um evento para o agente sem nada ter mudado.
 - **Fila de job própria**, não uma carona no `userMonitor` (que roda de minuto

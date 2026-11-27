@@ -43,7 +43,8 @@ import DespausarAgenteInativoService, {
   CHAVE_MINUTOS,
   CHAVE_SO_CLIENTE_ESPERANDO,
   HORAS_PADRAO,
-  MAX_POR_RODADA
+  MAX_POR_RODADA,
+  SEM_ETIQUETA_IA_PAUSADA_SQL
 } from "../DespausarAgenteInativoService";
 import UpdateTicketService from "../UpdateTicketService";
 import ListSettingsServiceOne from "../../SettingServices/ListSettingsServiceOne";
@@ -526,5 +527,19 @@ describe("prazo em minutos e cliente esperando (Mac Fix, 2026-11-18)", () => {
     expect(buscarTickets.mock.calls[0][0].where).not.toHaveProperty(
       "lastMessageFromMe"
     );
+  });
+
+  it("nunca devolve atendimento com a etiqueta IA Pausada (filtro no where)", async () => {
+    configurar();
+    buscarTickets.mockResolvedValue([]);
+
+    await DespausarAgenteInativoService(9);
+
+    const where = buscarTickets.mock.calls[0][0].where;
+    const sql = where[Op.and].map((l: any) => l.val).join(" ");
+    expect(sql).toBe(SEM_ETIQUETA_IA_PAUSADA_SQL);
+    expect(sql).toContain("NOT EXISTS");
+    expect(sql).toContain("'ia pausada'");
+    expect(sql).toContain('tt."ticketId" = "Ticket"."id"');
   });
 });
