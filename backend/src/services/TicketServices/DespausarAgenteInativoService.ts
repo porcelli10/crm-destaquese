@@ -48,20 +48,27 @@ export const CHAVE_SO_CLIENTE_ESPERANDO = "despausarAgenteSoClienteEsperando";
 export const HORAS_PADRAO = 3;
 
 /*
- * Atendimento com a etiqueta "IA Pausada" NUNCA é devolvido (2026-11-27,
- * pedido do Fabio). A etiqueta diz que o agente foi pausado naquele contato
- * de propósito; devolver por inatividade o acordaria por cima dessa decisão.
- * Mesma régua de nome do `SuporteAoReabrirComAgenteCaladoService`: minúsculas,
- * sem espaço nas pontas. O valor é constante (não vem do usuário), então
- * entra no SQL cru sem replacement — e sem `:` que o Sequelize trocaria.
+ * Atendimento com a etiqueta "IA Desligada" NUNCA é devolvido (2026-11-27,
+ * pedido do Fabio). É a etiqueta que desliga o agente num contato
+ * (`EtiquetaQuePausaAgenteService.NOME_ETIQUETA_DE_PAUSA`). Ela já tem
+ * `manterAgentePausado = true` e era pulada pela conferência de
+ * `ticketsComAgenteTravado` — mas só DEPOIS de ler os candidatos, então uma
+ * fila em que os 200 mais parados fossem todos "IA Desligada" travaria o job.
+ * No `where` o problema não existe.
+ *
+ * NÃO é a "IA Pausada": essa o próprio agente põe a cada pausa (aceite etc.),
+ * e excluí-la tiraria do job 22.003 dos 32.919 `open` (medido no dia).
+ *
+ * Nome em minúsculas, sem espaço nas pontas. Valor constante, sem `:`, então
+ * entra no SQL cru sem replacement.
  */
-export const NOME_ETIQUETA_IA_PAUSADA = "ia pausada";
+export const NOME_ETIQUETA_IA_DESLIGADA = "ia desligada";
 
-export const SEM_ETIQUETA_IA_PAUSADA_SQL = `NOT EXISTS (
+export const SEM_ETIQUETA_IA_DESLIGADA_SQL = `NOT EXISTS (
   SELECT 1 FROM "TicketTags" tt
   JOIN "Tags" tg ON tg."id" = tt."tagId"
   WHERE tt."ticketId" = "Ticket"."id"
-    AND lower(trim(tg."name")) = '${NOME_ETIQUETA_IA_PAUSADA}'
+    AND lower(trim(tg."name")) = '${NOME_ETIQUETA_IA_DESLIGADA}'
 )`;
 
 /*
@@ -217,7 +224,7 @@ const DespausarAgenteInativoService = async (
       ...(preservaAtendente ? { userId: null } : {}),
       ...(soClienteEsperando ? { lastMessageFromMe: false } : {}),
       // No `where` pelo mesmo motivo do filtro de vendedor acima.
-      [Op.and]: [literal(SEM_ETIQUETA_IA_PAUSADA_SQL)]
+      [Op.and]: [literal(SEM_ETIQUETA_IA_DESLIGADA_SQL)]
     },
     // `unreadMessages` entra na leitura porque o `UpdateTicketService` o zera
     // — ver `restaurarNaoLidas` no fim do laço.
