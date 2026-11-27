@@ -3909,6 +3909,43 @@ do `UpdateTicketService`; o `handleRating` do Baileys ficou (nunca dispara:
 19 testes em `helpers/__tests__/pesquisaDeSatisfacao.spec.ts`,
 `SatisfactionSurveyServices/__tests__/` e no `UpdateTicketService.eventos.spec.ts`.
 
+### Pesquisa da entrega, antes do pedido no Google (2026-11-27)
+
+Ação **"Pesquisa de satisfação (antes do Google)"** nas automações de coluna
+(`satisfaction_survey`, `EnviarPesquisaPorColunaService`; regras em
+`helpers/pesquisaPorColuna.ts`). Pedido do Fabio a partir da medição de 21/11:
+na MapCell a pesquisa vivia no PROMPT (seção 9.1), e a nota ficava sem
+resposta quando o agente estava pausado ou o atendimento com a equipe.
+
+- **Template** (a janela quase sempre fechou na coluna "Retirado"/"Entregue")
+  com botões **Excelente / Boa / Pode melhorar** — escala `"3"` (3, 2, 1) na
+  mesma `SatisfactionSurveys`, `origem = "coluna"`, e a ação inteira copiada
+  em `config` (a resposta lê dali, não da automação atual).
+- **Quem responde é o CRM**, no `ResponderPesquisaDeSatisfacaoService`, antes
+  do agente e antes de reabrir o atendimento. O toque no botão de TEMPLATE
+  chega como `type: "button"` (`button.text`/`button.payload`), que até aqui
+  não era lido. Excelente/Boa: agradece + link do Google. Pode melhorar:
+  desculpas, Suporte (`EnviarParaSuporteService` com `manterAceito`; fechado
+  volta para `pending` antes; aceito fica com quem aceitou e essa pessoa leva
+  o alerta central) e `agent.pause`.
+- **O link vai para TODOS que respondem por padrão** (`linkParaTodos`): o
+  Google proíbe pedir avaliação só de quem ficou satisfeito. Desligar é da
+  ação, e a tela escreve o risco em vermelho.
+- Mensagem que não é um dos três botões encerra a pesquisa e segue o caminho
+  normal (sem `reabrirPara`). Validade de 7 dias.
+- Não repete para o mesmo contato por 30 dias (`naoRepetirDias`, 0 = sem
+  limite); a pesquisa ao finalizar fica bloqueada por 7 dias depois dela
+  (`pesquisa_da_coluna`).
+- `POST /satisfaction-surveys/template` (admin, `CriarTemplateDaPesquisaService`)
+  cria na WABA o Texto 2 (`tipo: "pesquisa"`, botão "Criar template" na ação)
+  ou o Texto 1 (`tipo: "pedido"`, link fixo + "Já avaliei", sem botão na tela
+  ainda), como UTILITY, sem variável (loja e link fixos no texto).
+- Relatório: o bloco antigo filtra `escala = '1a5'`; o novo "Pesquisa da
+  entrega" conta respondidas, links do Google (`googleLinkSentAt`) e Suporte.
+- API de funil aceita `satisfaction_survey` (templateName + googleUrl).
+- Migration `20261127150000`. 16 testes (`pesquisaPorColuna.spec.ts`,
+  `ResponderPesquisaDaColuna.spec.ts`).
+
 ---
 
 ## Escolher o atendente ao aceitar — a loja de um computador só (2026-09-28)
