@@ -413,6 +413,22 @@ const MessageFunnelModal = ({ open, onClose, funnel, onSaved }) => {
                 </Grid>
               )}
 
+              {p.channel === CANAL_LIGACAO.key && (
+                <Grid item xs={12} sm={4}>
+                  <TextField
+                    fullWidth
+                    size="small"
+                    variant="outlined"
+                    label="Roteiro da ligação (opcional)"
+                    placeholder="Ex.: Retomada"
+                    value={p.subject}
+                    onChange={(e) => mudarPasso(i, { subject: e.target.value })}
+                    inputProps={{ maxLength: 60 }}
+                    helperText="Nome do roteiro cadastrado na Ligação da IA do agente. Vazio = ligação de reagendamento."
+                  />
+                </Grid>
+              )}
+
               {p.channel === "email" && (
                 <Grid item xs={12} sm={4}>
                   <TextField

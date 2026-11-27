@@ -15648,6 +15648,13 @@ Canal `ligacao` (`helpers/canalDeLigacao.ts`): o passo não manda mensagem, mand
   "Resumo da conversa", "Data de agendamento"…; `5d86636`, rollback `rollback-20261124-201953`). Campo com nome
   começando por `_` é interno (`_kbauto_<id>` da automação) e o agente ignora.
 - Detalhes do lado do agente (tronco SIP, prompt, tentativas, desfechos): CLAUDE.md do agente, seção 📞.
+- **Roteiro da ligação (2026-11-27):** o passo de ligação tem o campo "Roteiro da ligação (opcional)" — o NOME de um
+  roteiro cadastrado no painel do agente (Ligação da IA › Roteiros por etapa: retomada, oferta…). Fica no `subject` do
+  passo (campo que só o e-mail usava: sem migration) e vai no `agent.call` como `roteiro`. Vazio = reagendamento, como
+  antes. Nome que não existe no agente = o agente não liga e devolve "não discada" (o funil segue).
+- **Funil que se repete, sem código:** funil de até 30 dias + automação da coluna com gatilho "funil concluído sem
+  resposta" e ação "Enviar funil" (o mesmo). Só recomeça se o card continua na coluna e o cliente não escreveu nada
+  desde o início da execução; quem respondeu no WhatsApp sai do laço.
 
 ## A coluna que mantém o agente pausado (2026-09-04)
 

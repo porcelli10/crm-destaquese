@@ -760,6 +760,21 @@ describe("passo de ligação (IA)", () => {
     expect(mandarTemplate).not.toHaveBeenCalled();
   });
 
+  it("passo com roteiro: o nome vai no evento; sem roteiro, o campo nem aparece", async () => {
+    runFindByPk.mockResolvedValue(execucaoFalsa());
+    stepFindByPk.mockResolvedValue(passoFalso({ channel: "ligacao", body: "retomar o contato", subject: "  Retomada  " }));
+    mostrarTicket.mockResolvedValue({ id: 99, contact: { name: "Ana", number: "5511999998888" }, whatsapp: { channel: "uazapi" } });
+
+    await DispararPassoDoFunilService(JOB);
+
+    expect(controlarAgente).toHaveBeenCalledWith(
+      expect.objectContaining({
+        acao: "ligar",
+        extra: { objetivo: "retomar o contato", funnelRunId: 7, stepId: 3, roteiro: "Retomada" }
+      })
+    );
+  });
+
   it("a janela de 24h do WhatsApp não barra a ligação", async () => {
     const execucao = execucaoFalsa();
     runFindByPk.mockResolvedValue(execucao);

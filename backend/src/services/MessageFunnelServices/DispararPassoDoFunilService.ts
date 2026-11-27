@@ -514,7 +514,17 @@ const enviarPasso = async (
       companyId: execucao.companyId,
       acao: "ligar",
       automacao: origem,
-      extra: { objetivo: texto, funnelRunId: execucao.id, stepId: passo.id }
+      /*
+       * `roteiro` (2026-11-27): o nome do roteiro de ligação cadastrado no painel do agente (retomada, oferta…),
+       * guardado no `subject` do passo — campo que só o e-mail usava, por isso sem migration. Sem ele o agente
+       * faz a ligação de reagendamento de sempre.
+       */
+      extra: {
+        objetivo: texto,
+        funnelRunId: execucao.id,
+        stepId: passo.id,
+        ...(String(passo.subject || "").trim() ? { roteiro: String(passo.subject).trim().slice(0, 60) } : {})
+      }
     });
     logger.info(
       `[funil] ligação do passo ${passo.position} no ticket ${ticket.id}: ${
