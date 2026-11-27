@@ -54,6 +54,7 @@ import EnviarLocalizacaoService from "../services/MessageServices/EnviarLocaliza
 import EncaminharMensagemService from "../services/MessageServices/EncaminharMensagemService";
 import ConexaoDeRespostaService from "../services/MessageServices/ConexaoDeRespostaService";
 import { lerOpcoes } from "../helpers/escolhaInterativa";
+import { legendaDoAnexo } from "../helpers/legendaDoAnexo";
 type IndexQuery = {
   pageNumber: string;
   ate?: string;
@@ -490,17 +491,20 @@ export const send = async (req: Request, res: Response): Promise<Response> => {
 
     if (temMidiaNoEnvio(medias)) {
       await Promise.all(
-        medias.map(async (media: Express.Multer.File) => {
+        medias.map(async (media: Express.Multer.File, indice: number) => {
           // Mesma preparação do painel — inclusive no ramo Baileys abaixo, que
           // entrega o caminho para a fila: o arquivo já vai preparado.
           await prepararMidiaParaEnvio(media);
+
+          // O `body` é a legenda do envio, não de cada arquivo: só o 1º anexo leva.
+          const legenda = legendaDoAnexo(indice, body);
 
           // Canais sem sessão Baileys (official/hub/iasolution): a fila usa um
           // helper Baileys-only (helpers/SendMessage), então enviamos direto
           // pelo sender que trata o canal correto.
           if (conexao.channel !== "baileys") {
             try {
-              await SendWhatsAppMedia({ media, ticket, body, autor: AUTOR_IA });
+              await SendWhatsAppMedia({ media, ticket, body: legenda, autor: AUTOR_IA });
             } catch (err: any) {
               // Mesma limpeza do painel. Aqui ela pesa ainda mais: quem chama
               // é uma automação, que reenvia sozinha — e cada tentativa
@@ -522,7 +526,11 @@ export const send = async (req: Request, res: Response): Promise<Response> => {
               whatsappId: conexao.id,
               data: {
                 number: contact.number,
-                body: body ? formatBody(body, contact) : media.originalname,
+                body: legenda
+                  ? formatBody(legenda, contact)
+                  : indice === 0
+                    ? media.originalname
+                    : "",
                 mediaPath: media.path,
                 fileName: media.originalname
               }
