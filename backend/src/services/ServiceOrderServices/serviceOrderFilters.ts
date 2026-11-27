@@ -1,5 +1,6 @@
 import { Op, WhereOptions } from "sequelize";
 import { STATUS_QUE_ENCERRAM } from "./serviceOrderStatus";
+import { ehTipoDeOs } from "./tipoDaOs";
 
 export interface FiltroDeOs {
   companyId: number;
@@ -18,6 +19,8 @@ export interface FiltroDeOs {
   emAndamento?: boolean | string;
   /** Só as O.S. marcadas como "aguardando peça" (`needsPart`). */
   aguardandoPeca?: boolean | string;
+  /** "assistencia" | "pelicula". Vazio ou desconhecido = os dois tipos. */
+  tipo?: string;
 }
 
 /**
@@ -39,7 +42,8 @@ export const buildServiceOrderWhere = ({
   dateFrom,
   dateTo,
   emAndamento,
-  aguardandoPeca
+  aguardandoPeca,
+  tipo
 }: FiltroDeOs): WhereOptions => {
   const where: any = { companyId };
 
@@ -51,6 +55,11 @@ export const buildServiceOrderWhere = ({
 
   if (aguardandoPeca === true || aguardandoPeca === "true") {
     where.needsPart = true;
+  }
+
+  // Só valor conhecido entra: um "tipo=lixo" não pode virar lista vazia calada.
+  if (ehTipoDeOs(tipo)) {
+    where.kind = tipo;
   }
 
   if (status) {

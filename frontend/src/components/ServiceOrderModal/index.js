@@ -137,6 +137,11 @@ const emptyOrder = {
   needsPart: false,
   partDescription: "",
   urgent: false,
+  // Tipo da O.S. (2026-11-27): "assistencia" | "pelicula". Na de assistência,
+  // filmApplied diz se a película foi aplicada junto.
+  kind: "assistencia",
+  filmApplied: false,
+  filmType: "",
   diagnosis: "",
   solution: "",
   internalNotes: "",
@@ -158,6 +163,15 @@ const TIPOS_DE_EQUIPAMENTO = [
   "Notebook",
   "Apple Watch",
   "Fone",
+];
+// Sugestões do tipo de película (freeSolo: dá para digitar outro).
+const TIPOS_DE_PELICULA = [
+  "Vidro",
+  "Vidro 3D",
+  "Privacidade",
+  "Hidrogel",
+  "Cerâmica",
+  "Fosca",
 ];
 const FORMAS_DE_PAGAMENTO = ["Dinheiro", "PIX", "Débito", "Crédito"];
 // Parcelas do crédito (1x a 18x). Só aparece quando "Crédito" está escolhido.
@@ -252,6 +266,36 @@ const ServiceOrderModal = ({
   const [etiquetaOrder, setEtiquetaOrder] = useState(null);
 
   const [valorServico, setValorServico] = useState("");
+
+  // O.S. só de película: esconde o que é de conserto (senha, defeito, laudo,
+  // checklist e fotos de entrada). O que já estava gravado nesses campos não é
+  // apagado — só não aparece.
+  const ehPelicula = order.kind === "pelicula";
+
+  const campoTipoDePelicula = () => (
+    <Autocomplete
+      freeSolo
+      fullWidth
+      options={TIPOS_DE_PELICULA}
+      inputValue={order.filmType || ""}
+      onInputChange={(e, valor, motivo) => {
+        if (motivo === "input") {
+          setOrder((prev) => ({ ...prev, filmType: valor }));
+        }
+      }}
+      onChange={(e, valor) => {
+        setOrder((prev) => ({ ...prev, filmType: valor || "" }));
+      }}
+      renderInput={(params) => (
+        <TextField
+          {...params}
+          label="Tipo de película"
+          variant="outlined"
+          margin="dense"
+        />
+      )}
+    />
+  );
 
   const fetchOrder = useCallback(async () => {
     setLoading(true);
@@ -850,8 +894,10 @@ const ServiceOrderModal = ({
     <Dialog open={open} onClose={onClose} maxWidth="md" fullWidth scroll="paper">
       <DialogTitle>
         {savedNumber
-          ? `Ordem de Serviço nº ${String(savedNumber).padStart(4, "0")}`
-          : "Nova Ordem de Serviço"}
+          ? `${ehPelicula ? "O.S. de película" : "Ordem de Serviço"} nº ${String(savedNumber).padStart(4, "0")}`
+          : ehPelicula
+            ? "Nova O.S. de película"
+            : "Nova Ordem de Serviço"}
         {savedNumber && (quemAbriuAOs(order) || order.createdAt) && (
           <Typography variant="body2" color="textSecondary" component="div">
             Aberta
@@ -894,6 +940,26 @@ const ServiceOrderModal = ({
                 })}
               </Grid>
             </Grid>
+
+            <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 8, flexWrap: "wrap" }}>
+              <Typography variant="body2" color="textSecondary">
+                Tipo da O.S.:
+              </Typography>
+              {[
+                ["assistencia", "Assistência técnica"],
+                ["pelicula", "Película"],
+              ].map(([valor, rotulo]) => (
+                <Chip
+                  key={valor}
+                  label={rotulo}
+                  clickable
+                  size="small"
+                  variant={order.kind === valor ? "default" : "outlined"}
+                  color={order.kind === valor ? "primary" : "default"}
+                  onClick={() => setOrder((prev) => ({ ...prev, kind: valor }))}
+                />
+              ))}
+            </div>
 
             <Typography className={classes.sectionTitle}>Cliente</Typography>
             <Grid container spacing={1}>
@@ -1141,26 +1207,36 @@ const ServiceOrderModal = ({
               <Grid item xs={12} sm={4}>
                 {field("Cor", "color")}
               </Grid>
-              <Grid item xs={12} sm={4}>
-                {field("Nº de série / IMEI", "serialNumber")}
-              </Grid>
-              <Grid item xs={12} sm={4}>
-                {field("Senha do aparelho", "devicePassword")}
-              </Grid>
-              <Grid item xs={12} sm={6}>
-                {field("Acessórios entregues", "accessories", {
-                  multiline: true,
-                  minRows: 2,
-                })}
-              </Grid>
-              <Grid item xs={12} sm={6}>
-                {field("Estado de conservação", "condition", {
-                  multiline: true,
-                  minRows: 2,
-                })}
-              </Grid>
+              {ehPelicula ? (
+                <Grid item xs={12} sm={8}>
+                  {campoTipoDePelicula()}
+                </Grid>
+              ) : (
+                <>
+                  <Grid item xs={12} sm={4}>
+                    {field("Nº de série / IMEI", "serialNumber")}
+                  </Grid>
+                  <Grid item xs={12} sm={4}>
+                    {field("Senha do aparelho", "devicePassword")}
+                  </Grid>
+                  <Grid item xs={12} sm={6}>
+                    {field("Acessórios entregues", "accessories", {
+                      multiline: true,
+                      minRows: 2,
+                    })}
+                  </Grid>
+                  <Grid item xs={12} sm={6}>
+                    {field("Estado de conservação", "condition", {
+                      multiline: true,
+                      minRows: 2,
+                    })}
+                  </Grid>
+                </>
+              )}
             </Grid>
 
+            {!ehPelicula && (
+            <>
             {/*
               Checklist de entrada: texto livre descreve o que o atendente
               lembrou de escrever; passar item a item obriga a conferir. É o
@@ -1256,6 +1332,9 @@ const ServiceOrderModal = ({
               </Grid>
             </Grid>
 
+            </>
+            )}
+
             <Typography className={classes.sectionTitle}>Serviço</Typography>
             <Grid container spacing={1}>
               <Grid item xs={12} sm={6}>
@@ -1279,12 +1358,38 @@ const ServiceOrderModal = ({
               </Grid>
             </Grid>
             <Grid container spacing={1}>
-              <Grid item xs={12}>
-                {field("Problema relatado pelo cliente", "reportedIssue", {
-                  multiline: true,
-                  minRows: 2,
-                })}
-              </Grid>
+              {!ehPelicula && (
+                <Grid item xs={12}>
+                  {field("Problema relatado pelo cliente", "reportedIssue", {
+                    multiline: true,
+                    minRows: 2,
+                  })}
+                </Grid>
+              )}
+              {!ehPelicula && (
+                <Grid item xs={12} sm={order.filmApplied ? 5 : 12}>
+                  <FormControlLabel
+                    control={
+                      <Checkbox
+                        color="primary"
+                        checked={!!order.filmApplied}
+                        onChange={(e) =>
+                          setOrder((prev) => ({
+                            ...prev,
+                            filmApplied: e.target.checked,
+                          }))
+                        }
+                      />
+                    }
+                    label="Película aplicada"
+                  />
+                </Grid>
+              )}
+              {!ehPelicula && order.filmApplied && (
+                <Grid item xs={12} sm={7}>
+                  {campoTipoDePelicula()}
+                </Grid>
+              )}
               <Grid item xs={12}>
                 <FormControlLabel
                   control={
@@ -1299,6 +1404,7 @@ const ServiceOrderModal = ({
                   label="Urgente (destaca no quadro e no Modo TV)"
                 />
               </Grid>
+              {!ehPelicula && (
               <Grid item xs={12} sm={order.needsPart ? 5 : 12}>
                 <FormControlLabel
                   control={
@@ -1319,25 +1425,30 @@ const ServiceOrderModal = ({
                   label="Aguardando peça (precisa pedir)"
                 />
               </Grid>
-              {order.needsPart && (
+              )}
+              {!ehPelicula && order.needsPart && (
                 <Grid item xs={12} sm={7}>
                   {field("Qual peça", "partDescription", {
                     placeholder: "Ex.: tela iPhone 11, bateria G22...",
                   })}
                 </Grid>
               )}
-              <Grid item xs={12} sm={6}>
-                {field("Laudo técnico / avaliação", "diagnosis", {
-                  multiline: true,
-                  minRows: 2,
-                })}
-              </Grid>
-              <Grid item xs={12} sm={6}>
-                {field("Serviço executado", "solution", {
-                  multiline: true,
-                  minRows: 2,
-                })}
-              </Grid>
+              {!ehPelicula && (
+                <>
+                  <Grid item xs={12} sm={6}>
+                    {field("Laudo técnico / avaliação", "diagnosis", {
+                      multiline: true,
+                      minRows: 2,
+                    })}
+                  </Grid>
+                  <Grid item xs={12} sm={6}>
+                    {field("Serviço executado", "solution", {
+                      multiline: true,
+                      minRows: 2,
+                    })}
+                  </Grid>
+                </>
+              )}
               <Grid item xs={12}>
                 {field("Observações internas (não saem no PDF)", "internalNotes", {
                   multiline: true,

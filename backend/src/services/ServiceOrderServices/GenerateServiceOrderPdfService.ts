@@ -5,6 +5,7 @@ import { format } from "date-fns";
 import ServiceOrder from "../../models/ServiceOrder";
 import Company from "../../models/Company";
 import { statusLabel } from "./serviceOrderStatus";
+import { normalizarTipoDeOs } from "./tipoDaOs";
 import { toNumber } from "./helpers";
 import ShowServiceOrderService from "./ShowServiceOrderService";
 import {
@@ -295,6 +296,12 @@ export const renderServiceOrderPdf = async (
   }
 
   const orderNumber = String(serviceOrder.number).padStart(4, "0");
+  // O.S. de película: o documento esconde o que é de conserto (checklist,
+  // fotos, acessórios, defeito) — a numeração é a mesma das de assistência.
+  const ehPelicula = normalizarTipoDeOs(serviceOrder.kind) === "pelicula";
+  const tituloDoNumero = ehPelicula
+    ? `Película Nº ${orderNumber}`
+    : `O.S. Nº ${orderNumber}`;
   const fileName = `OS-${orderNumber}-${Date.now()}.pdf`;
   const filePath = path.resolve(pdfFolder, fileName);
 
@@ -344,7 +351,7 @@ export const renderServiceOrderPdf = async (
       .fillColor("#1A1A1A")
       .fontSize(22)
       .font("Helvetica-Bold")
-      .text(`O.S. Nº ${orderNumber}`, left, 26, {
+      .text(tituloDoNumero, left, 26, {
         width: pageWidth,
         align: "right"
       });
@@ -457,18 +464,41 @@ export const renderServiceOrderPdf = async (
   ]);
 
   sectionTitle("Equipamento");
-  fieldRow([
-    { label: "Tipo", value: serviceOrder.equipmentType, full: true },
-    { label: "Marca", value: serviceOrder.brand, full: true },
-    { label: "Modelo", value: serviceOrder.model, full: true },
-    { label: "Cor", value: serviceOrder.color, full: true },
-    { label: "Nº de série / IMEI", value: serviceOrder.serialNumber, full: true },
-    { label: "Acessórios entregues", value: serviceOrder.accessories, full: true },
-    { label: "Estado de conservação", value: serviceOrder.condition, full: true }
-  ]);
+  fieldRow(
+    ehPelicula
+      ? [
+          { label: "Tipo", value: serviceOrder.equipmentType, full: true },
+          { label: "Marca", value: serviceOrder.brand, full: true },
+          { label: "Modelo", value: serviceOrder.model, full: true },
+          { label: "Cor", value: serviceOrder.color, full: true }
+        ]
+      : [
+          { label: "Tipo", value: serviceOrder.equipmentType, full: true },
+          { label: "Marca", value: serviceOrder.brand, full: true },
+          { label: "Modelo", value: serviceOrder.model, full: true },
+          { label: "Cor", value: serviceOrder.color, full: true },
+          { label: "Nº de série / IMEI", value: serviceOrder.serialNumber, full: true },
+          { label: "Acessórios entregues", value: serviceOrder.accessories, full: true },
+          { label: "Estado de conservação", value: serviceOrder.condition, full: true }
+        ]
+  );
 
-  sectionTitle("Problema relatado");
-  fieldRow([{ label: "Descrição", value: serviceOrder.reportedIssue, full: true }]);
+  if (ehPelicula) {
+    sectionTitle("Película");
+    fieldRow([{ label: "Tipo de película", value: serviceOrder.filmType, full: true }]);
+  } else {
+    sectionTitle("Problema relatado");
+    fieldRow([
+      { label: "Descrição", value: serviceOrder.reportedIssue, full: true },
+      {
+        label: "Película aplicada",
+        value: serviceOrder.filmApplied
+          ? `Sim${serviceOrder.filmType ? ` (${serviceOrder.filmType})` : ""}`
+          : "Não",
+        full: true
+      }
+    ]);
+  }
 
   if (serviceOrder.diagnosis) {
     sectionTitle("Laudo técnico");
@@ -615,7 +645,10 @@ export const renderServiceOrderPdf = async (
   // O.S. em que ninguém abriu o checklist não protege a loja de nada e ainda
   // ocupa meia página.
   const checklist = parseChecklist(serviceOrder.checklist);
-  const preenchidos = CHECKLIST_PADRAO.filter(item => checklist[item.key]);
+  // Película não tem checklist de entrada: a tela nem o mostra.
+  const preenchidos = ehPelicula
+    ? []
+    : CHECKLIST_PADRAO.filter(item => checklist[item.key]);
 
   if (preenchidos.length) {
     sectionTitle("Estado do aparelho na entrada");
@@ -655,7 +688,9 @@ export const renderServiceOrderPdf = async (
   }
 
   // Observações da entrada.
-  const observacoesDaEntrada = (serviceOrder.entryNotes || "").trim();
+  const observacoesDaEntrada = ehPelicula
+    ? ""
+    : (serviceOrder.entryNotes || "").trim();
   if (observacoesDaEntrada) {
     if (doc.y > doc.page.height - 160) doc.addPage();
 
@@ -676,7 +711,7 @@ export const renderServiceOrderPdf = async (
   // tela já reduz cada foto no navegador (1280px, JPEG 0,8 — de 70 a 280 KB
   // medidos em produção), então cinco fotos somam pouco mais de 1 MB. E a foto
   // é justamente o registro do estado do aparelho que o termo assinado cobre.
-  desenharFotosDaEntrada(doc, serviceOrder.entryPhotos, {
+  desenharFotosDaEntrada(doc, ehPelicula ? null : serviceOrder.entryPhotos, {
     left,
     pageWidth,
     sectionTitle

@@ -59,3 +59,26 @@ describe("UpdateServiceOrderService — data de saída da O.S. entregue", () => 
     expect(update.mock.calls[0][0].closedAt).toBeNull();
   });
 });
+
+describe("UpdateServiceOrderService — tipo e película", () => {
+  beforeEach(() => jest.clearAllMocks());
+
+  it("sem kind no corpo (PUT de status do quadro) não mexe no tipo", async () => {
+    const update = osGravada({ kind: "pelicula" });
+    await UpdateServiceOrderService({ id: 1, companyId: 74, status: "orcamento" });
+    expect(update.mock.calls[0][0]).not.toHaveProperty("kind");
+    expect(update.mock.calls[0][0]).not.toHaveProperty("filmApplied");
+  });
+
+  it("kind desconhecido vira assistencia; filmApplied em texto vira booleano", async () => {
+    const update = osGravada();
+    await UpdateServiceOrderService({ id: 1, companyId: 74, kind: "lixo", filmApplied: "true" });
+    expect(update.mock.calls[0][0]).toMatchObject({ kind: "assistencia", filmApplied: true });
+  });
+
+  it("muda para película e grava o tipo de película", async () => {
+    const update = osGravada();
+    await UpdateServiceOrderService({ id: 1, companyId: 74, kind: "pelicula", filmType: "Privacidade" });
+    expect(update.mock.calls[0][0]).toMatchObject({ kind: "pelicula", filmType: "Privacidade" });
+  });
+});

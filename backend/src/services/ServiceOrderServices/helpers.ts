@@ -65,7 +65,10 @@ export const WRITABLE_FIELDS = [
   "technicianId",
   "needsPart",
   "partDescription",
-  "urgent"
+  "urgent",
+  "kind",
+  "filmApplied",
+  "filmType"
 ];
 
 export const pickWritable = (data: any = {}): any => {

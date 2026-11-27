@@ -238,6 +238,20 @@ class ServiceOrder extends Model<ServiceOrder> {
   @Column
   commissionClosingId: number | null;
 
+  /** "assistencia" | "pelicula" (tipoDaOs.ts). */
+  @Default("assistencia")
+  @Column(DataType.STRING)
+  kind: string;
+
+  /** Na O.S. de assistência: a película foi aplicada? */
+  @Default(false)
+  @Column(DataType.BOOLEAN)
+  filmApplied: boolean;
+
+  /** Tipo da película (vidro, 3D, privacidade, hidrogel...). Texto livre. */
+  @Column(DataType.STRING)
+  filmType: string;
+
   /** Precisa pedir peça para concluir o conserto (sinal visual + filtro). */
   @Default(false)
   @Column(DataType.BOOLEAN)

@@ -7,6 +7,7 @@ import User from "../../models/User";
 import { isValidStatus, osTemDataDeSaidaObrigatoria } from "./serviceOrderStatus";
 import { gerarToken } from "./PublicServiceOrderService";
 import ContatoDaOsPeloTelefoneService from "./ContatoDaOsPeloTelefoneService";
+import { normalizarTipoDeOs, paraBooleano } from "./tipoDaOs";
 import CreateReceivableFromServiceOrderService from "../FinancialServices/CreateReceivableFromServiceOrderService";
 import {
   aplicarTomador,
@@ -54,6 +55,10 @@ interface Request {
   deliveryForecast?: string | Date;
   closedAt?: string | Date;
   items?: ServiceOrderItemData[];
+  /** "assistencia" (padrão) | "pelicula". Valor desconhecido vira "assistencia". */
+  kind?: string;
+  filmApplied?: boolean | string;
+  filmType?: string;
   /**
    * Quem abriu, quando não é um usuário — a automação do Kanban. Vai para o
    * histórico de status no lugar do nome da pessoa; sem isto a primeira
@@ -145,6 +150,9 @@ const CreateServiceOrderService = async ({
   }
   preencherDoContato(data as any, contatoDoTomador);
   aplicarTomador(data as any);
+
+  data.kind = normalizarTipoDeOs(data.kind);
+  data.filmApplied = paraBooleano(data.filmApplied);
 
   const user = userId ? await User.findByPk(userId) : null;
   const status = data.status || "aberto";

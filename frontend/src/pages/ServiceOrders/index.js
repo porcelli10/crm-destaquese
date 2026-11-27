@@ -160,6 +160,11 @@ const ServiceOrders = () => {
   const [statusFilter, setStatusFilter] = useState("");
   // Só as O.S. marcadas como "aguardando peça". Vale na lista e no quadro.
   const [aguardandoPeca, setAguardandoPeca] = useState(false);
+  // Tipo da O.S.: "" = todas, "assistencia" ou "pelicula". Vale na lista e no quadro.
+  const [tipoFiltro, setTipoFiltro] = useState("");
+  // Tipo da O.S. nova escolhida no menu do botão "Nova O.S.".
+  const [novoTipo, setNovoTipo] = useState("assistencia");
+  const [menuNova, setMenuNova] = useState(null);
   // O.S. cuja etiqueta está sendo impressa (null = diálogo fechado).
   const [etiquetaOrder, setEtiquetaOrder] = useState(null);
   const [modalOpen, setModalOpen] = useState(false);
@@ -198,6 +203,7 @@ const ServiceOrders = () => {
           status: statusFilter,
           pageNumber,
           ...(aguardandoPeca ? { aguardandoPeca: true } : {}),
+          ...(tipoFiltro ? { tipo: tipoFiltro } : {}),
         },
       });
       dispatch({ type: "LOAD_ORDERS", payload: data.serviceOrders });
@@ -207,12 +213,12 @@ const ServiceOrders = () => {
     } finally {
       setLoading(false);
     }
-  }, [searchParam, statusFilter, aguardandoPeca, pageNumber]);
+  }, [searchParam, statusFilter, aguardandoPeca, tipoFiltro, pageNumber]);
 
   useEffect(() => {
     dispatch({ type: "RESET" });
     setPageNumber(1);
-  }, [searchParam, statusFilter, aguardandoPeca]);
+  }, [searchParam, statusFilter, aguardandoPeca, tipoFiltro]);
 
   useEffect(() => {
     setLoading(true);
@@ -220,7 +226,7 @@ const ServiceOrders = () => {
       fetchOrders();
     }, 500);
     return () => clearTimeout(delayDebounceFn);
-  }, [searchParam, statusFilter, aguardandoPeca, pageNumber, fetchOrders]);
+  }, [searchParam, statusFilter, aguardandoPeca, tipoFiltro, pageNumber, fetchOrders]);
 
   useEffect(() => {
     const socket = socketManager.getSocket(user.companyId);
@@ -252,7 +258,8 @@ const ServiceOrders = () => {
     }
   }, [location.search]);
 
-  const handleOpenModal = (orderId = null) => {
+  const handleOpenModal = (orderId = null, tipo = "assistencia") => {
+    setNovoTipo(tipo);
     setSelectedOrderId(orderId);
     setModalOpen(true);
   };
@@ -340,6 +347,7 @@ const ServiceOrders = () => {
         open={modalOpen}
         onClose={handleCloseModal}
         serviceOrderId={selectedOrderId}
+        initialData={selectedOrderId ? undefined : { kind: novoTipo }}
         onSaved={(order) => {
           dispatch({ type: "UPDATE_ORDER", payload: order });
           if (recarregarQuadro.current) recarregarQuadro.current();
@@ -410,6 +418,19 @@ const ServiceOrders = () => {
               ))}
             </TextField>
           )}
+          <TextField
+            select
+            variant="outlined"
+            size="small"
+            label="Tipo"
+            value={tipoFiltro}
+            onChange={(e) => setTipoFiltro(e.target.value)}
+            className={classes.filter}
+          >
+            <MenuItem value="">Todos</MenuItem>
+            <MenuItem value="assistencia">Assistência técnica</MenuItem>
+            <MenuItem value="pelicula">Película</MenuItem>
+          </TextField>
           <Chip
             label="Aguardando peça"
             clickable
@@ -492,10 +513,46 @@ const ServiceOrders = () => {
           <Button
             variant="contained"
             color="primary"
-            onClick={() => handleOpenModal(null)}
+            endIcon={<ArrowDropDownIcon />}
+            aria-haspopup="true"
+            aria-controls="menu-nova-os"
+            onClick={(e) => setMenuNova(e.currentTarget)}
           >
             Nova O.S.
           </Button>
+          <Menu
+            id="menu-nova-os"
+            anchorEl={menuNova}
+            keepMounted
+            open={Boolean(menuNova)}
+            onClose={() => setMenuNova(null)}
+            getContentAnchorEl={null}
+            anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
+            transformOrigin={{ vertical: "top", horizontal: "right" }}
+          >
+            <MenuItem
+              onClick={() => {
+                setMenuNova(null);
+                handleOpenModal(null, "assistencia");
+              }}
+            >
+              <ListItemText
+                primary="Assistência técnica"
+                secondary="Conserto, com checklist e laudo"
+              />
+            </MenuItem>
+            <MenuItem
+              onClick={() => {
+                setMenuNova(null);
+                handleOpenModal(null, "pelicula");
+              }}
+            >
+              <ListItemText
+                primary="Película"
+                secondary="Só aplicação de película"
+              />
+            </MenuItem>
+          </Menu>
         </MainHeaderButtonsWrapper>
       </MainHeader>
 
@@ -504,6 +561,7 @@ const ServiceOrders = () => {
           <ServiceOrderBoard
             searchParam={searchParam}
             aguardandoPeca={aguardandoPeca}
+            tipo={tipoFiltro}
             onOpenOrder={(id) => handleOpenModal(id)}
             recarregarRef={recarregarQuadro}
           />
@@ -547,6 +605,24 @@ const ServiceOrders = () => {
                   {[order.equipmentType, order.brand, order.model, order.color]
                     .filter(Boolean)
                     .join(" · ") || "-"}
+                  {(order.kind === "pelicula" || order.filmApplied) && (
+                    <Chip
+                      size="small"
+                      label={
+                        order.kind === "pelicula"
+                          ? `Película${order.filmType ? `: ${order.filmType}` : ""}`
+                          : "Película aplicada"
+                      }
+                      style={{
+                        display: "block",
+                        marginTop: 4,
+                        width: "fit-content",
+                        background: "#D6E8FF",
+                        color: "#0B3D91",
+                        fontWeight: 700,
+                      }}
+                    />
+                  )}
                   {order.urgent && (
                     <Chip
                       size="small"

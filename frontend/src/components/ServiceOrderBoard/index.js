@@ -68,6 +68,7 @@ const formatarData = (valor) => {
 const ServiceOrderBoard = ({
   searchParam,
   aguardandoPeca,
+  tipo,
   onOpenOrder,
   recarregarRef,
 }) => {
@@ -91,6 +92,8 @@ const ServiceOrderBoard = ({
   buscarRef.current = searchParam;
   const pecaRef = useRef(aguardandoPeca);
   pecaRef.current = aguardandoPeca;
+  const tipoRef = useRef(tipo);
+  tipoRef.current = tipo;
 
   const carregar = useCallback(async () => {
     try {
@@ -98,6 +101,7 @@ const ServiceOrderBoard = ({
         params: {
           searchParam: buscarRef.current || undefined,
           ...(pecaRef.current ? { aguardandoPeca: true } : {}),
+          ...(tipoRef.current ? { tipo: tipoRef.current } : {}),
         },
       });
       setColunas(data.columns || []);
@@ -111,7 +115,7 @@ const ServiceOrderBoard = ({
   useEffect(() => {
     const t = setTimeout(carregar, 400);
     return () => clearTimeout(t);
-  }, [searchParam, aguardandoPeca, carregar]);
+  }, [searchParam, aguardandoPeca, tipo, carregar]);
 
   // O pai (a página) recarrega o quadro quando o socket avisa ou quando uma
   // O.S. é salva no modal.
@@ -330,6 +334,26 @@ const ServiceOrderBoard = ({
                 }}
               >
                 {equipamento}
+              </span>
+            </div>
+          )}
+
+          {(order.kind === "pelicula" || order.filmApplied) && (
+            <div style={{ marginTop: 4 }}>
+              <span
+                style={{
+                  display: "inline-block",
+                  background: "#D6E8FF",
+                  color: "#0B3D91",
+                  fontWeight: 700,
+                  fontSize: "0.7rem",
+                  padding: "1px 6px",
+                  borderRadius: 4,
+                }}
+              >
+                {order.kind === "pelicula"
+                  ? `Película${order.filmType ? `: ${order.filmType}` : ""}`
+                  : "Película aplicada"}
               </span>
             </div>
           )}

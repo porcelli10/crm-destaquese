@@ -6,6 +6,7 @@ import { isValidStatus, osTemDataDeSaidaObrigatoria } from "./serviceOrderStatus
 import NotifyServiceOrderStatusService from "./NotifyServiceOrderStatusService";
 import { aplicarTomador, comoObjeto, guardarTomadorNoContato } from "./tomadorDaOs";
 import ContatoDaOsPeloTelefoneService from "./ContatoDaOsPeloTelefoneService";
+import { normalizarTipoDeOs, paraBooleano } from "./tipoDaOs";
 import ConsumeServiceOrderStockService from "../StockServices/ConsumeServiceOrderStockService";
 import CreateReceivableFromServiceOrderService from "../FinancialServices/CreateReceivableFromServiceOrderService";
 import LancarVendaDaOsService, {
@@ -82,6 +83,13 @@ const UpdateServiceOrderService = async ({
   }
   if (payload.closedAt !== undefined) {
     payload.closedAt = toDateOrNull(payload.closedAt);
+  }
+  // Ausente não mexe no gravado (o PUT de status do quadro não manda o tipo).
+  if (payload.kind !== undefined) {
+    payload.kind = normalizarTipoDeOs(payload.kind);
+  }
+  if (payload.filmApplied !== undefined) {
+    payload.filmApplied = paraBooleano(payload.filmApplied);
   }
 
   const statusChanged =
