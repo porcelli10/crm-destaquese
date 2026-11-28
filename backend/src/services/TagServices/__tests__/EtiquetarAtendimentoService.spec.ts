@@ -58,4 +58,13 @@ describe("EtiquetarAtendimentoService", () => {
     tag.findOne.mockRejectedValue(new Error("deadlock"));
     await expect(EtiquetarAtendimentoService({ ticketId: 9, companyId: 87, nome: "Pós Venda" })).resolves.toBe(false);
   });
+
+  it("procura só etiqueta comum: a coluna de mesmo nome não é usada (28/11)", async () => {
+    tag.findOne.mockResolvedValue(null);
+    tag.create.mockResolvedValue({ id: 51 });
+    tt.findOne.mockResolvedValue(null);
+    await EtiquetarAtendimentoService({ ticketId: 9, companyId: 87, nome: "Vai sem agendar" });
+    expect(tag.findOne).toHaveBeenCalledWith({ where: { name: "Vai sem agendar", companyId: 87, kanban: 0 } });
+    expect(tag.create).toHaveBeenCalledWith(expect.objectContaining({ name: "Vai sem agendar", kanban: 0 }));
+  });
 });

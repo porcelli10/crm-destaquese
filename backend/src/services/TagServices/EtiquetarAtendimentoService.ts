@@ -32,7 +32,8 @@ const EtiquetarAtendimentoService = async ({
   const nomeLimpo = String(nome ?? "").trim();
   if (!nomeLimpo || !ticketId) return false;
   try {
-    let tag = await Tag.findOne({ where: { name: nomeLimpo, companyId } });
+    // só etiqueta comum, nunca a coluna de mesmo nome (28/11/2026, ver AddTagToContactService)
+    let tag = await Tag.findOne({ where: { name: nomeLimpo, companyId, kanban: 0 } });
     if (!tag) {
       tag = await Tag.create({
         name: nomeLimpo,

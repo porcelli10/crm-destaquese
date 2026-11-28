@@ -89,8 +89,11 @@ const AddTagToContactService = async ({
 
   const tagName = String(tag).trim();
 
+  // Só etiqueta COMUM (kanban 0), nunca a coluna de mesmo nome (28/11/2026): o agente põe a etiqueta "Vai sem
+  // agendar" e, nas 34 empresas em que esse nome só existia como coluna, o card entrava na coluna sem evento
+  // (column_changed) — o relatório não via o 🚶 e o "mover card" logo depois achava o card já lá e não registrava nada.
   let tagRecord = await Tag.findOne({
-    where: { name: tagName, companyId }
+    where: { name: tagName, companyId, kanban: 0 }
   });
 
   if (!tagRecord) {

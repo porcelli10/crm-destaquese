@@ -62,8 +62,9 @@ const RemoveTagFromContactService = async ({
     throw new AppError("Nenhum atendimento encontrado para este contato", 404);
   }
 
+  // Só etiqueta comum: tirar a etiqueta "X" não pode tirar o card da COLUNA "X" (28/11/2026).
   const tagRecord = await Tag.findOne({
-    where: { name: String(tag).trim(), companyId }
+    where: { name: String(tag).trim(), companyId, kanban: 0 }
   });
 
   let removed = false;
