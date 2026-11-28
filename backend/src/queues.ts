@@ -27,6 +27,7 @@ import {
 } from "./services/MessageFunnelServices/DispararAutomacaoDeFunilConcluidoService";
 import RunRecurringAutomationsService from "./services/KanbanAutomationServices/RunRecurringAutomationsService";
 import RunClientWaitingAutomationsService from "./services/KanbanAutomationServices/RunClientWaitingAutomationsService";
+import AvisarSuporteEsperandoService from "./services/TicketServices/AvisarSuporteEsperandoService";
 import AvisarLembreteKanbanService from "./services/CompanyServices/AvisarLembreteKanbanService";
 import { INTERVALO_DO_MONITOR_MIN } from "./services/KanbanAutomationServices/recorrencia";
 import ExecutarAutomacaoAdiadaService, {
@@ -2094,6 +2095,12 @@ async function handleKanbanClientWaitingAutomations() {
     await RunClientWaitingAutomationsService();
   } catch (e: any) {
     logger.error(`KanbanAutomationMonitor (cliente esperando) error: ${e?.message || e}`);
+  }
+  // Cliente na aba Suporte sem resposta da equipe (2026-11-28): aviso do sistema, todas as empresas.
+  try {
+    await AvisarSuporteEsperandoService();
+  } catch (e: any) {
+    logger.error(`Aviso de Suporte esperando error: ${e?.message || e}`);
   }
 }
 
