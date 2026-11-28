@@ -80,6 +80,21 @@ export const funilCte = (
                  WHERE vs."ticketId" = f."id" AND vs."companyId" = ${Number(companyId)}
                    AND vs."type" = 'column_changed'
                    AND (${EH_EVENTO_DE_VAI_SEM_AGENDAR("vs")})) AS "vaiSemAgendar",
+             -- VAI SEM AGENDAR PELA EQUIPE (28/11/2026, Fábio): uma PESSOA moveu o card para a
+             -- coluna e o agente nunca moveu (nenhuma entrada via API). O /resultados do agente soma
+             -- isto ao 🚶 que a IA registra na conversa: sem a condição da API o mesmo lead contaria
+             -- duas vezes (a IA registra E move o card). Automação (sem usuário) fica de fora.
+             (EXISTS (
+                SELECT 1 FROM "TicketEvents" vh
+                 WHERE vh."ticketId" = f."id" AND vh."companyId" = ${Number(companyId)}
+                   AND vh."type" = 'column_changed' AND vh."userId" IS NOT NULL
+                   AND vh."payload"->>'via' IS DISTINCT FROM 'api'
+                   AND (${EH_EVENTO_DE_VAI_SEM_AGENDAR("vh")}))
+              AND NOT EXISTS (
+                SELECT 1 FROM "TicketEvents" va
+                 WHERE va."ticketId" = f."id" AND va."companyId" = ${Number(companyId)}
+                   AND va."type" = 'column_changed' AND va."payload"->>'via' = 'api'
+                   AND (${EH_EVENTO_DE_VAI_SEM_AGENDAR("va")}))) AS "vaiSemAgendarEquipe",
              -- INTENÇÃO DE COMPRA (13/10/2026): o agente marca a etiqueta "Venda"
              -- (tool registrar_venda) em quem quer COMPRAR (acessório/aparelho),
              -- por oposição a consertar. A etiqueta é do ticket (TicketTags).
@@ -154,6 +169,7 @@ export const funilSelect = (): string => `
          'lost',         count(*) FILTER (WHERE a.motivo = 'perda'),
          'walkIn',       count(*) FILTER (WHERE a."vaiSemAgendar" AND NOT a.agendou),
          'walkInWon',    count(*) FILTER (WHERE a."vaiSemAgendar" AND NOT a.agendou AND ${FECHOU_SQL("a")}),
+         'walkInByTeam', count(*) FILTER (WHERE a."vaiSemAgendarEquipe" AND NOT a.agendou),
          'buyIntent',    count(*) FILTER (WHERE a."intencaoCompra"),
          'buyIntentWon', count(*) FILTER (WHERE a."intencaoCompra" AND ${FECHOU_SQL("a")}),
          'qualified',          count(*) FILTER (WHERE a."qualificado"),
@@ -193,6 +209,8 @@ export interface FunilDoPeriodo {
   walkIn: number;
   /** desses, quantos fecharam */
   walkInWon: number;
+  /** dos walkIn, os que uma PESSOA moveu para a coluna e o agente nunca moveu (28/11/2026) */
+  walkInByTeam: number;
   /** walkIn ÷ arrived, em %, ou null */
   walkInRate: number | null;
   /** dos que chegaram, ganharam a etiqueta "Venda" (quiseram COMPRAR) */
@@ -246,6 +264,7 @@ export const resumirFunil = (raw: any): FunilDoPeriodo | null => {
     lost: n(raw.lost),
     walkIn: n(raw.walkIn),
     walkInWon: n(raw.walkInWon),
+    walkInByTeam: n(raw.walkInByTeam),
     walkInRate: taxaDeAgendamento(n(raw.walkIn), arrived),
     buyIntent: n(raw.buyIntent),
     buyIntentWon: n(raw.buyIntentWon),
