@@ -272,3 +272,14 @@ describe("variáveis da O.S. no lembrete (valoresDaOs)", () => {
     expect(v.retirada_ate).toBe("28/02/2027");
   });
 });
+
+describe("formatarDiaGravado (previsão gravada à meia-noite UTC)", () => {
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const { formatarDiaGravado, valoresDaOs } = require("../valoresDaOs");
+  it("meia-noite UTC é o dia do calendário, não o dia anterior no Brasil", () => {
+    expect(formatarDiaGravado(new Date("2026-12-03T00:00:00.000Z"))).toBe("03/12/2026");
+    expect(formatarDiaGravado("2026-12-03T00:00:00.000Z")).toBe("03/12/2026");
+    expect(formatarDiaGravado(null)).toBeNull();
+    expect(valoresDaOs({ deliveryForecast: new Date("2026-12-03T00:00:00Z") } as any).previsao).toBe("03/12/2026");
+  });
+});

@@ -308,7 +308,9 @@ const PublicServiceOrder = () => {
           <div className={classes.bloco}>
             <div className={classes.rotulo}>Previsão de entrega</div>
             <div className={classes.texto}>
-              {new Date(os.deliveryForecast).toLocaleDateString("pt-BR")}
+              {/* A previsão é um dia gravado à meia-noite UTC: lido pelas
+                  partes da data, senão o fuso do Brasil mostra o dia anterior. */}
+              {String(os.deliveryForecast).slice(0, 10).split("-").reverse().join("/")}
             </div>
           </div>
         )}

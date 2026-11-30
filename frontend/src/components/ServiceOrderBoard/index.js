@@ -45,12 +45,6 @@ const useStyles = makeStyles((theme) => ({
   ...botoesDoCard(theme),
 }));
 
-const formatarData = (valor) => {
-  if (!valor) return "";
-  const d = new Date(valor);
-  if (Number.isNaN(d.getTime())) return "";
-  return d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" });
-};
 
 /**
  * Quadro das O.S. por status — com o MESMO componente (react-trello) e o
@@ -428,7 +422,7 @@ const ServiceOrderBoard = ({
               title="Previsão de entrega"
             >
               <EventOutlinedIcon style={{ fontSize: 15 }} />
-              Previsão {formatarData(order.deliveryForecast)}
+              Previsão {String(order.deliveryForecast).slice(8, 10)}/{String(order.deliveryForecast).slice(5, 7)}
             </div>
           )}
 

@@ -63,11 +63,31 @@ const formatMoney = (value: any): string => {
   return number.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 };
 
-const formatDate = (value: any): string => {
-  if (!value) return "a combinar";
+/*
+ * A previsão de entrega é um DIA: vem de <input type="date"> e é gravada à
+ * meia-noite UTC. Formatada no fuso do servidor (Brasil, UTC−3) virava o dia
+ * ANTERIOR — o PDF e o aviso diziam 02/12 para uma entrega combinada em 03/12
+ * (achado em 2026-11-30, teste local da Rapha Tech; valia para toda a base).
+ * Meia-noite UTC exata = dia do calendário, lido pelas partes UTC; qualquer
+ * outro instante segue no fuso local, como sempre.
+ */
+export const formatarDiaGravado = (value: any): string | null => {
+  if (!value) return null;
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? "a combinar" : format(date, "dd/MM/yyyy");
+  if (Number.isNaN(date.getTime())) return null;
+  const meiaNoiteUtc =
+    date.getUTCHours() === 0 &&
+    date.getUTCMinutes() === 0 &&
+    date.getUTCSeconds() === 0 &&
+    date.getUTCMilliseconds() === 0;
+  if (meiaNoiteUtc) {
+    const [a, m, d] = date.toISOString().slice(0, 10).split("-");
+    return `${d}/${m}/${a}`;
+  }
+  return format(date, "dd/MM/yyyy");
 };
+
+const formatDate = (value: any): string => formatarDiaGravado(value) || "a combinar";
 
 /**
  * O link público de acompanhamento.

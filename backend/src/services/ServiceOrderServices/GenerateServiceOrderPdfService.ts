@@ -30,6 +30,7 @@ import {
   diasDoAbandonoParaPdf,
   folhaUnicaLigada
 } from "./pdfDaOsOpcoes";
+import { formatarDiaGravado } from "./valoresDaOs";
 
 // PDFKit (JS puro) em vez do puppeteer que já existe no projeto: a imagem do
 // backend é node:20-alpine e não tem Chromium — o puppeteer só é usado num
@@ -566,7 +567,7 @@ const desenharFolhaUnica = (
     /cr[ée]dito/i.test(forma) && so.installments ? `${forma} — ${so.installments}x` : forma;
   linha(
     "Previsão de entrega",
-    so.deliveryForecast ? formatDate(so.deliveryForecast, false) : "-",
+    so.deliveryForecast ? formatarDiaGravado(so.deliveryForecast) || "-" : "-",
     M,
     y,
     terco
@@ -1070,7 +1071,7 @@ export const renderServiceOrderPdf = async (
     {
       label: "Previsão de entrega",
       value: serviceOrder.deliveryForecast
-        ? formatDate(serviceOrder.deliveryForecast, false)
+        ? formatarDiaGravado(serviceOrder.deliveryForecast) || "-"
         : "-",
       full: true
     },

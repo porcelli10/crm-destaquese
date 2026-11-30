@@ -247,7 +247,10 @@ const TicketServiceOrderPanel = ({ contact, ticket, onVerHistorico, onCarregou }
 
   const equipamento = descricaoDoEquipamento(os);
   const entrada = dataCurta(os.createdAt);
-  const previsao = dataCurta(os.deliveryForecast);
+  // Dia gravado à meia-noite UTC: pelas partes da data (o fuso daria o dia anterior).
+  const previsao = os.deliveryForecast
+    ? String(os.deliveryForecast).slice(0, 10).split("-").reverse().join("/")
+    : null;
   const outras = (os.emAndamento || 1) - 1;
 
   return (
