@@ -205,6 +205,17 @@ describe("DespausarAgenteInativoService", () => {
     );
   });
 
+  it("manda o motivo 'inatividade', para o agente só soltar a pausa e esperar o cliente chamar", async () => {
+    configurar();
+    buscarTickets.mockResolvedValue(tickets(101));
+
+    await DespausarAgenteInativoService(9);
+
+    expect(atualizar).toHaveBeenCalledWith(
+      expect.objectContaining({ devolucaoAoAgente: { motivo: "inatividade" } })
+    );
+  });
+
   it("não faz NADA quando o interruptor da empresa está desligado", async () => {
     configurar({ ligado: "disabled" });
 

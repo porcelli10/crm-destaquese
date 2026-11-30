@@ -48,6 +48,9 @@ export const CHAVE_SO_CLIENTE_ESPERANDO = "despausarAgenteSoClienteEsperando";
 
 export const HORAS_PADRAO = 3;
 
+/** Motivo da devolução por este job: linha do tempo e `ticket.returned.motivoDevolucao`. */
+export const MOTIVO_DEVOLUCAO_INATIVIDADE = "inatividade";
+
 /*
  * Atendimento com a etiqueta "IA Desligada" NUNCA é devolvido (2026-11-27,
  * pedido do Fabio). É a etiqueta que desliga o agente num contato
@@ -341,7 +344,16 @@ const DespausarAgenteInativoService = async (
          * nada. Sem isto ela escreveria "Fulano devolveu o atendimento para a
          * fila" — e o Fulano estava dormindo; quem devolveu foi este job.
          */
-        actionOrigin: "system"
+        actionOrigin: "system",
+        /*
+         * O motivo vai no `ticket.returned` (`motivoDevolucao`) e é por ele que
+         * o agente só SOLTA a pausa e espera o cliente chamar de novo, sem
+         * responder a pergunta antiga nem puxar conversa (Fabio, 2026-11-30:
+         * "quando despausa por essa função ele deve esperar o cliente chamar
+         * novamente, não iniciar a conversa"). O botão Devolver e a ação de
+         * automação continuam respondendo o que ficou pendente.
+         */
+        devolucaoAoAgente: { motivo: MOTIVO_DEVOLUCAO_INATIVIDADE }
       });
 
       /*

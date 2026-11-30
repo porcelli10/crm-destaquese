@@ -819,7 +819,10 @@ const UpdateTicketService = async ({
           previousUserId: oldUserId ?? null,
           whatsappId: ticket.whatsappId,
           companyId,
-          ...(devolucaoAoAgente?.coluna ? { toStep: devolucaoAoAgente.coluna } : {})
+          ...(devolucaoAoAgente?.coluna ? { toStep: devolucaoAoAgente.coluna } : {}),
+          // "inatividade" = job de despausa: o agente solta a pausa e espera o
+          // cliente chamar, sem puxar conversa (2026-11-30).
+          ...(devolucaoAoAgente?.motivo ? { motivoDevolucao: devolucaoAoAgente.motivo } : {})
         }, ticket.whatsappId);
       }
     }
