@@ -59,6 +59,8 @@ import ServiceOrderLogoModal from "../../components/ServiceOrderLogoModal";
 import ServiceOrderTvModal from "../../components/ServiceOrderTvModal";
 import TvOutlinedIcon from "@material-ui/icons/TvOutlined";
 import ServiceOrderLabelModal from "../../components/ServiceOrderLabelModal";
+import ServiceOrderScanDialog from "../../components/ServiceOrderScanDialog";
+import ViewWeekOutlinedIcon from "@material-ui/icons/ViewWeekOutlined";
 import ServiceOrderTermsModal from "../../components/ServiceOrderTermsModal";
 import MaposIntegrationModal from "../../components/MaposIntegrationModal";
 
@@ -192,6 +194,11 @@ const ServiceOrders = () => {
   const [menuNova, setMenuNova] = useState(null);
   // O.S. cuja etiqueta está sendo impressa (null = diálogo fechado).
   const [etiquetaOrder, setEtiquetaOrder] = useState(null);
+  // Campo "Bipar": o leitor de código de barras digita o número e dá Enter.
+  const [bipado, setBipado] = useState("");
+  const [bipando, setBipando] = useState(false);
+  const [scanOrder, setScanOrder] = useState(null);
+  const biparRef = useRef(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [selectedOrderId, setSelectedOrderId] = useState(null);
   const [deletingOrder, setDeletingOrder] = useState(null);
@@ -349,6 +356,53 @@ const ServiceOrders = () => {
     }
   };
 
+  // Devolve o foco ao campo depois de tratar a bipagem, para a próxima leitura
+  // cair nele sem ninguém clicar. O atraso deixa o diálogo terminar de fechar.
+  const focarBipar = () => {
+    setTimeout(() => biparRef.current && biparRef.current.focus(), 150);
+  };
+
+  /*
+   * Bipagem da etiqueta (2026-11-30). O código de barras guarda só os dígitos
+   * do número. A busca da lista já casa uma palavra só de dígitos com o número
+   * EXATO da O.S. — mas também acha o mesmo trecho em telefone, série etc.,
+   * então a O.S. certa pode não estar na 1ª página. Como a lista vem por
+   * número decrescente, dá para parar assim que a página passa do número.
+   */
+  const handleBipar = async () => {
+    const digitos = bipado.replace(/\D/g, "");
+    setBipado("");
+    if (!digitos || bipando) return;
+    const numero = Number(digitos);
+    if (!numero) return;
+
+    setBipando(true);
+    try {
+      let achada = null;
+      for (let pagina = 1; pagina <= 10 && !achada; pagina += 1) {
+        const { data } = await api.get("/service-orders", {
+          params: { searchParam: String(numero), pageNumber: pagina },
+        });
+        const lista = data.serviceOrders || [];
+        achada = lista.find((o) => Number(o.number) === numero) || null;
+        const ultima = lista[lista.length - 1];
+        if (!data.hasMore || !ultima || Number(ultima.number) < numero) break;
+      }
+
+      if (achada) {
+        setScanOrder(achada);
+      } else {
+        toast.warn(`O.S. ${numero} não encontrada`);
+        focarBipar();
+      }
+    } catch (err) {
+      toastError(err);
+      focarBipar();
+    } finally {
+      setBipando(false);
+    }
+  };
+
   const handleScroll = (e) => {
     if (!hasMore || loading) return;
     const { scrollTop, scrollHeight, clientHeight } = e.currentTarget;
@@ -412,10 +466,55 @@ const ServiceOrders = () => {
         nomeDaLoja={user?.company?.name}
         onClose={() => setEtiquetaOrder(null)}
       />
+      <ServiceOrderScanDialog
+        order={scanOrder}
+        onClose={() => {
+          setScanOrder(null);
+          focarBipar();
+        }}
+        onOpenOrder={(order) => {
+          setScanOrder(null);
+          handleOpenModal(order.id);
+        }}
+        onPrintLabel={(order) => {
+          setScanOrder(null);
+          setEtiquetaOrder(order);
+        }}
+      />
 
       <MainHeader>
         <Title>Ordens de Serviço</Title>
         <MainHeaderButtonsWrapper>
+          {/* O leitor de código de barras "digita" o número e dá Enter. No
+              celular/tablet abre o teclado numérico para digitar à mão. */}
+          <TextField
+            variant="outlined"
+            size="small"
+            style={{ width: 170 }}
+            placeholder="Bipar / nº da O.S."
+            value={bipado}
+            onChange={(e) => setBipado(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                handleBipar();
+              }
+            }}
+            inputRef={biparRef}
+            inputProps={{
+              inputMode: "numeric",
+              enterKeyHint: "search",
+              autoComplete: "off",
+              "aria-label": "Bipar código de barras ou digitar o número da O.S.",
+            }}
+            InputProps={{
+              startAdornment: (
+                <InputAdornment position="start">
+                  <ViewWeekOutlinedIcon fontSize="small" color="disabled" />
+                </InputAdornment>
+              ),
+            }}
+          />
           <TextField
             variant="outlined"
             size="small"
