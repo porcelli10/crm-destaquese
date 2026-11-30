@@ -11,6 +11,35 @@ const erroDaMeta = (error: any, status = 400) => ({
 });
 
 describe("motivoDaFalhaNoEnvio", () => {
+  describe("131000 no envio é INCERTO (InovaTec 30/11: a Meta recusou e entregou)", () => {
+    const sww = erroDaMeta({
+      code: 131000,
+      message: "(#131000) Something went wrong",
+      error_data: { details: "Something went wrong" }
+    });
+
+    it("não diz que não foi enviada: avisa que pode ter chegado e pede para conferir", () => {
+      const motivo = motivoDaFalhaNoEnvio(sww);
+      expect(motivo).not.toContain("não foi enviada");
+      expect(motivo).toContain("PODE ter chegado");
+      expect(motivo).toContain("em dobro");
+    });
+
+    it("o código continua indo para a máquina (o agente decide por ele)", () => {
+      expect(codigoDoErroDaMeta(sww)).toEqual({ metaCode: 131000 });
+    });
+
+    it("no webhook de status (failed) o 131000 segue como não entregue", () => {
+      expect(motivoDoErroDaMeta({ code: 131000, title: "Something went wrong" })).toContain(
+        "não foi enviada"
+      );
+    });
+
+    it("Instagram/Messenger não mudam", () => {
+      expect(motivoDaFalhaNoEnvio(sww, "instagram")).toContain("não foi enviada");
+    });
+  });
+
   describe("janela de 24h", () => {
     it("explica o 131047 sem mandar olhar a conexão", () => {
       const motivo = motivoDaFalhaNoEnvio(

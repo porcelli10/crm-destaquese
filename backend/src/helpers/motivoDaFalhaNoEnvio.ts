@@ -216,6 +216,20 @@ export const motivoDoErroDaMeta = (
 };
 
 /**
+ * 131000 ("Something went wrong") na RESPOSTA do envio: a Meta às vezes entrega
+ * mesmo assim. InovaTec (30/11): a tela disse "não foi enviada", a atendente
+ * tentou de novo, e a cliente respondeu ao conteúdo da mensagem "recusada".
+ * Dizer "não foi enviada" leva a reenviar e o cliente recebe em dobro; reenviar
+ * sozinho é proibido pelo mesmo motivo (ver deveReenviarSemPrevia).
+ *
+ * Só no caminho do envio: no webhook de status (`motivoDoErroDaMeta` direto) o
+ * 131000 vem num `failed` da Meta e a mensagem não chegou mesmo.
+ */
+const ENVIO_INCERTO =
+  "A Meta devolveu um erro genérico (#131000) e a mensagem PODE ter chegado ao " +
+  "cliente mesmo assim. Antes de reenviar, confira com ele, para não chegar em dobro.";
+
+/**
  * Devolve a frase a ser mostrada na tela. Nunca lança: é chamada de dentro de
  * um `catch`.
  */
@@ -223,6 +237,9 @@ export const motivoDaFalhaNoEnvio = (
   err: any,
   canal: CanalDoEnvio = "whatsapp"
 ): string => {
+  if (canal === "whatsapp" && Number(err?.response?.data?.error?.code) === 131000) {
+    return ENVIO_INCERTO;
+  }
   const motivo = motivoDoErroDaMeta(err?.response?.data?.error, canal);
   if (motivo) return motivo;
 
