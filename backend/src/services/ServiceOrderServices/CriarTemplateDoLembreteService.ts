@@ -19,14 +19,14 @@ export const SUGESTOES: Record<RegraComTemplate, { nome: string; corpo: string; 
     corpo:
       "Olá, {{1}}! O orçamento da sua O.S. {{2}} ({{3}}) ficou em {{4}} e está aguardando a sua aprovação. " +
       "Podemos seguir com o serviço? É só responder esta mensagem.",
-    variaveis: ["cliente", "numero", "equipamento", "total"]
+    variaveis: ["primeiro_nome", "numero", "equipamento", "total"]
   },
   retirada: {
     nome: "lembrete_retirada_os",
     corpo:
       "Olá, {{1}}! Seu {{2}} (O.S. {{3}}) está pronto e aguardando retirada. " +
       "Prazo para retirar: {{4}}. Qualquer dúvida, é só responder esta mensagem.",
-    variaveis: ["cliente", "equipamento", "numero", "retirada_ate"]
+    variaveis: ["primeiro_nome", "equipamento", "numero", "retirada_ate"]
   }
 };
 
@@ -34,6 +34,7 @@ export const SUGESTOES: Record<RegraComTemplate, { nome: string; corpo: string; 
 const EXEMPLOS: Record<string, string> = {
   numero: "0123",
   cliente: "Maria Souza",
+  primeiro_nome: "Maria",
   status: "Orçamento enviado",
   equipamento: "Câmera Canon EOS R6",
   marca: "Canon",

@@ -93,11 +93,11 @@ export interface LembretesConfig {
 }
 
 export const TEXTO_PADRAO_ORCAMENTO =
-  "Olá, {{cliente}}! O orçamento da sua O.S. {{numero}} ({{equipamento}}) ficou em {{total}} e está aguardando a sua aprovação. " +
+  "Olá, {{primeiro_nome}}! O orçamento da sua O.S. {{numero}} ({{equipamento}}) ficou em {{total}} e está aguardando a sua aprovação. " +
   "Podemos seguir com o serviço? Se preferir, é só responder por aqui.";
 
 export const TEXTO_PADRAO_RETIRADA =
-  "Olá, {{cliente}}! Seu {{equipamento}} (O.S. {{numero}}) está pronto e aguardando retirada. " +
+  "Olá, {{primeiro_nome}}! Seu {{equipamento}} (O.S. {{numero}}) está pronto e aguardando retirada. " +
   "Prazo para retirar: {{retirada_ate}}. Qualquer dúvida, é só responder por aqui.";
 
 export const LEMBRETES_PADRAO: LembretesConfig = {
@@ -383,6 +383,7 @@ export interface OsParaLembrete {
   retiradoEm?: Date | string | null;
   abandonadoEm?: Date | string | null;
   lembretesEnviados?: number | null;
+  totalValue?: number | string | null;
 }
 
 /**
@@ -398,6 +399,8 @@ export const decidirLembrete = (os: OsParaLembrete, config: LembretesConfig, ago
     const entrada = entradaNoStatus(os.statusHistory, "orcamento");
     if (!entrada) return { acao: "nada", motivo: "sem data de entrada no orçamento" };
     if (entrada.getTime() < ativado) return { acao: "nada", motivo: "orçamento anterior à régua" };
+    // Sem valor lançado o lembrete diria "ficou em R$ 0,00": espera o valor.
+    if (!(Number(os.totalValue) > 0)) return { acao: "nada", motivo: "orçamento sem valor" };
     const dias = diasCorridos(entrada, agora) as number;
     const casas = casasDoOrcamento(dias, config.orcamento);
     return casas > enviados ? { acao: "lembrar", casas, dias } : { acao: "nada", motivo: "nenhuma casa nova" };

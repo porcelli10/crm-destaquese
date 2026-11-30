@@ -20,6 +20,7 @@ import { statusLabel } from "./serviceOrderStatus";
 export const VARIAVEIS_DA_OS = [
   { key: "{{numero}}", label: "Número da O.S. (0001)" },
   { key: "{{cliente}}", label: "Nome do cliente" },
+  { key: "{{primeiro_nome}}", label: "Primeiro nome do cliente (Maria)" },
   { key: "{{status}}", label: "Situação atual (Em avaliação, Concluído...)" },
   { key: "{{equipamento}}", label: "Equipamento, marca e modelo" },
   { key: "{{marca}}", label: "Marca" },
@@ -34,6 +35,27 @@ export const VARIAVEIS_DA_OS = [
 export const NOMES_DAS_VARIAVEIS = VARIAVEIS_DA_OS.map(v =>
   v.key.replace(/[{}]/g, "")
 );
+
+/*
+ * Texto gravado TODO em maiúsculas (cadastro de sistema antigo: "CAMERA NIKON
+ * D750", "RAPHAEL NEGRI MORDENTE") vira "Camera Nikon D750" na mensagem ao
+ * cliente. Só mexe quando não há NENHUMA minúscula: "iPhone 13" ou "Galaxy
+ * A03" ficam como a loja escreveu. Palavra com dígito (D750, A03, 5D) fica.
+ */
+export const suavizarMaiusculas = (texto: string): string => {
+  const t = String(texto || "");
+  if (!/[A-ZÀ-Ý]/.test(t) || /[a-zà-ÿ]/.test(t)) return t;
+  return t
+    .split(/(\s+)/)
+    .map(p => (/\d/.test(p) || !p.trim() ? p : p.charAt(0) + p.slice(1).toLowerCase()))
+    .join("");
+};
+
+/** Primeiro nome, com só a inicial maiúscula: "RAPHAEL NEGRI" → "Raphael". */
+export const primeiroNome = (nome: string): string => {
+  const p = String(nome || "").trim().split(/\s+/)[0] || "";
+  return p ? p.charAt(0).toUpperCase() + p.slice(1).toLowerCase() : "";
+};
 
 const formatMoney = (value: any): string => {
   const parsed = parseFloat(value);
@@ -71,15 +93,18 @@ export const valoresDaOs = (
     serviceOrder.model
   ]
     .filter(part => part && String(part).trim())
+    .map(part => suavizarMaiusculas(String(part)))
     .join(" ");
+  const nomeDoCliente = serviceOrder.customerName || serviceOrder.contact?.name || "";
 
   return {
     numero: String(serviceOrder.number || 0).padStart(4, "0"),
-    cliente: serviceOrder.customerName || serviceOrder.contact?.name || "",
+    cliente: suavizarMaiusculas(nomeDoCliente),
+    primeiro_nome: primeiroNome(nomeDoCliente),
     status: statusLabel(serviceOrder.status),
     equipamento: equipment || "seu equipamento",
-    marca: serviceOrder.brand || "",
-    modelo: serviceOrder.model || "",
+    marca: suavizarMaiusculas(serviceOrder.brand || ""),
+    modelo: suavizarMaiusculas(serviceOrder.model || ""),
     previsao: formatDate(serviceOrder.deliveryForecast),
     total: formatMoney(serviceOrder.totalValue),
     link: linkPublicoDaOs(serviceOrder),

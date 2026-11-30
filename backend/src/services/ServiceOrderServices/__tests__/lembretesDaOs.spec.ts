@@ -104,12 +104,12 @@ describe("decidirLembrete", () => {
   });
 
   it("orçamento enviado há 7 dias: 1º lembrete", () => {
-    const d = decidirLembrete({ status: "orcamento", statusHistory: historico("orcamento", "2026-11-30T13:00:00Z"), lembretesEnviados: 0 }, ligada(), SEG);
+    const d = decidirLembrete({ status: "orcamento", statusHistory: historico("orcamento", "2026-11-30T13:00:00Z"), lembretesEnviados: 0, totalValue: 420 }, ligada(), SEG);
     expect(d).toEqual({ acao: "lembrar", casas: 1, dias: 7 });
   });
 
   it("a mesma casa não sai duas vezes", () => {
-    const d = decidirLembrete({ status: "orcamento", statusHistory: historico("orcamento", "2026-11-30T13:00:00Z"), lembretesEnviados: 1 }, ligada(), SEG);
+    const d = decidirLembrete({ status: "orcamento", statusHistory: historico("orcamento", "2026-11-30T13:00:00Z"), lembretesEnviados: 1, totalValue: 420 }, ligada(), SEG);
     expect(d.acao).toBe("nada");
   });
 
@@ -120,7 +120,7 @@ describe("decidirLembrete", () => {
 
   it("job parado: atraso vira UM lembrete e pula para a casa atual", () => {
     const d = decidirLembrete(
-      { status: "orcamento", statusHistory: historico("orcamento", "2026-12-01T13:00:00Z"), lembretesEnviados: 0 },
+      { status: "orcamento", statusHistory: historico("orcamento", "2026-12-01T13:00:00Z"), lembretesEnviados: 0, totalValue: "420.00" },
       ligada(),
       SEG + 22 * UM_DIA
     );
@@ -210,5 +210,51 @@ describe("faltasNaEntrada", () => {
   it("fotos vazias ou lixo contam como falta", () => {
     expect(faltasNaEntrada({ customerPhone: "31999991234", brand: "Canon", reportedIssue: "x", entryPhotos: "[]" })).toEqual(["fotos de entrada"]);
     expect(faltasNaEntrada({ customerPhone: "31999991234", brand: "Canon", reportedIssue: "x", entryPhotos: "{" })).toEqual(["fotos de entrada"]);
+  });
+});
+
+describe("orçamento sem valor", () => {
+  it("total zero ou vazio: não lembra (diria R$ 0,00)", () => {
+    const base = { status: "orcamento", statusHistory: historico("orcamento", "2026-11-30T13:00:00Z"), lembretesEnviados: 0 };
+    expect(decidirLembrete({ ...base, totalValue: 0 }, ligada(), SEG)).toEqual({ acao: "nada", motivo: "orçamento sem valor" });
+    expect(decidirLembrete({ ...base, totalValue: null }, ligada(), SEG).acao).toBe("nada");
+    expect(decidirLembrete({ ...base, totalValue: "0.00" }, ligada(), SEG).acao).toBe("nada");
+  });
+});
+
+describe("variáveis da O.S. no lembrete (valoresDaOs)", () => {
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const { valoresDaOs, suavizarMaiusculas, primeiroNome } = require("../valoresDaOs");
+
+  it("maiúsculas de sistema antigo viram texto normal; misto fica como está", () => {
+    expect(suavizarMaiusculas("CAMERA NIKON D750")).toBe("Camera Nikon D750");
+    expect(suavizarMaiusculas("iPhone 13")).toBe("iPhone 13");
+    expect(suavizarMaiusculas("canon 6d")).toBe("canon 6d");
+    expect(suavizarMaiusculas("")).toBe("");
+  });
+
+  it("primeiro nome com inicial maiúscula", () => {
+    expect(primeiroNome("RAPHAEL NEGRI MORDENTE")).toBe("Raphael");
+    expect(primeiroNome("  maria souza")).toBe("Maria");
+    expect(primeiroNome("")).toBe("");
+  });
+
+  it("O.S. real da Rapha Tech (1079)", () => {
+    const v = valoresDaOs({
+      number: 1079,
+      customerName: "RAPHAEL NEGRI MORDENTE",
+      equipmentType: "CAMERA",
+      brand: "NIKON",
+      model: "D750",
+      totalValue: "420.00",
+      status: "orcamento",
+      closedAt: new Date("2026-11-30T15:00:00Z")
+    } as any);
+    expect(v.primeiro_nome).toBe("Raphael");
+    expect(v.cliente).toBe("Raphael Negri Mordente");
+    expect(v.equipamento).toBe("Camera Nikon D750");
+    expect(v.numero).toBe("1079");
+    expect(v.total.replace(/\s/g, " ")).toBe("R$ 420,00");
+    expect(v.retirada_ate).toBe("28/02/2027");
   });
 });
