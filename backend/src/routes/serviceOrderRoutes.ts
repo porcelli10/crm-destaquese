@@ -136,6 +136,20 @@ serviceOrderRoutes.put(
   ServiceOrderController.saveTerms
 );
 
+// Opções do PDF (folha única A4) — antes de "/service-orders/:id", senão
+// "pdf-options" vira um id.
+serviceOrderRoutes.get(
+  "/service-orders/pdf-options",
+  isAuth,
+  ServiceOrderController.pdfOptions
+);
+
+serviceOrderRoutes.put(
+  "/service-orders/pdf-options",
+  isAuth,
+  ServiceOrderController.savePdfOptions
+);
+
 // A cor da marca no PDF — antes de "/service-orders/:id", pelo mesmo motivo.
 serviceOrderRoutes.get(
   "/service-orders/color",

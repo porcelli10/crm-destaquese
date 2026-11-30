@@ -19231,3 +19231,10 @@ Pedidos da Rapha Tech (empresa 10, grupo 23–29/11 + documento do fluxo), feito
   depois). Roda depois de salvar, em segundo plano, fila por O.S., nunca lança. Sem agenda (ou só leitura): nada, um
   log por empresa. Não há backfill: entra a O.S. salva depois de ligar. `tokenValido` saiu do `GoogleCalendarService`
   para `tokenDoGoogle.ts` (o service importa `config/auth`, que derrubaria a carga dos serviços de O.S. nos testes).
+- **PDF em folha única A4** (item A16; `Settings.osPdfFolhaUnica` = "true", **desligado por padrão**; chave na tela
+  Termos da O.S., `GET/PUT /service-orders/pdf-options`, `pdfDaOsOpcoes.ts`): documento de entrada para assinar no
+  balcão, sempre UMA página (tudo posicionado à mão, texto livre com teto de linhas e "…", sem fotos; orçamento até 6
+  itens e laudo só se couber; o termo ocupa o que sobra e, no teto de 5.000, termina em "…"). Code 128 do número no
+  cabeçalho (`helpers/code128.ts`, porte do da etiqueta) e quadro "Conferido por (retirada)" no rodapé (preenche nome/
+  data se `conferidoPor`/`conferidoEm` vierem). Antes, uma O.S. típica (defeito longo, 6 itens, 5 fotos) dava 3 páginas.
+- **Cláusula de retirada** no PDF (completo e folha única) só quando a régua tem `abandono.enabled`, com os `dias` dela.

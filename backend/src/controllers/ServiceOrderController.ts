@@ -72,6 +72,10 @@ import {
   termoParaTela,
   salvarTermoDeGarantia
 } from "../services/ServiceOrderServices/serviceOrderChecklist";
+import {
+  opcoesDoPdfDaOs,
+  salvarOpcoesDoPdfDaOs
+} from "../services/ServiceOrderServices/pdfDaOsOpcoes";
 
 type IndexQuery = {
   searchParam?: string;
@@ -678,6 +682,24 @@ export const saveTerms = async (
   return res
     .status(200)
     .json(await salvarTermoDeGarantia(companyId, { texto, imprimir }));
+};
+
+/*
+ * Opções do PDF da O.S. (hoje: folha única A4). Ler é livre para quem vê as
+ * O.S.; mudar vale para a empresa toda, então é de admin — mesma régua do termo.
+ */
+export const pdfOptions = async (req: Request, res: Response): Promise<Response> => {
+  const { companyId } = req.user;
+  return res.status(200).json(await opcoesDoPdfDaOs(companyId));
+};
+
+export const savePdfOptions = async (req: Request, res: Response): Promise<Response> => {
+  const { companyId, profile } = req.user;
+  if (profile !== "admin") {
+    throw new AppError("ERR_NO_PERMISSION", 403);
+  }
+  const { folhaUnica } = req.body || {};
+  return res.status(200).json(await salvarOpcoesDoPdfDaOs(companyId, { folhaUnica }));
 };
 
 /*

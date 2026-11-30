@@ -24,6 +24,12 @@ import {
   ApresentacaoParaPdf,
   resolverApresentacaoParaPdf
 } from "./ApresentacaoDaLojaService";
+import { barrasCode128 } from "../../helpers/code128";
+import {
+  clausulaDeAbandono,
+  diasDoAbandonoParaPdf,
+  folhaUnicaLigada
+} from "./pdfDaOsOpcoes";
 
 // PDFKit (JS puro) em vez do puppeteer que já existe no projeto: a imagem do
 // backend é node:20-alpine e não tem Chromium — o puppeteer só é usado num
@@ -74,6 +80,14 @@ export const nomeDaLojaParaAssinatura = (nome?: string | null): string => {
 interface Response {
   filePath: string;
   fileName: string;
+}
+
+/** Opções por empresa do PDF (ver `pdfDaOsOpcoes.ts`). Tudo desligado = PDF de sempre. */
+export interface OpcoesDoRender {
+  /** Folha única A4 (documento de entrada para assinar no balcão). */
+  folhaUnica?: boolean;
+  /** Dias do abandono quando a régua o tem ligado: imprime a cláusula de retirada. */
+  abandonoDias?: number | null;
 }
 
 /** Os nomes de `entryPhotos` (JSON), sem quebrar com lixo. */
@@ -272,6 +286,427 @@ const desenharApresentacao = (
   doc.x = left;
 };
 
+/**
+ * Desenha o Code 128 de `texto` com o canto superior direito em (`direita`,
+ * `topo`). Fundo branco por baixo (a zona de silêncio precisa ser clara para o
+ * leitor). Devolve a largura usada, ou 0 quando o texto não cabe no Code 128.
+ */
+const desenharCodigoDeBarras = (
+  doc: PDFKit.PDFDocument,
+  texto: string,
+  { direita, topo, altura, modulo }: { direita: number; topo: number; altura: number; modulo: number }
+): number => {
+  const codigo = barrasCode128(texto);
+  if (!codigo) return 0;
+  const largura = codigo.largura * modulo;
+  const x0 = direita - largura;
+  doc.rect(x0, topo, largura, altura).fill("#FFFFFF");
+  codigo.barras.forEach(b => {
+    doc.rect(x0 + b.x * modulo, topo, b.w * modulo, altura).fill("#000000");
+  });
+  return largura;
+};
+
+interface ContextoDaFolhaUnica {
+  companyName: string;
+  logoPath?: string | null;
+  termo?: string;
+  cores: ReturnType<typeof coresDaOs>;
+  orderNumber: string;
+  tituloDoNumero: string;
+  ehPelicula: boolean;
+  clausula: string;
+}
+
+/**
+ * FOLHA ÚNICA A4 (2026-11-30, Rapha Tech item A16, opção `osPdfFolhaUnica`).
+ *
+ * O documento de entrada que o cliente assina no balcão, que precisa caber
+ * SEMPRE numa página. Por isso tudo aqui é posicionado à mão e cada texto
+ * livre tem teto de linhas (passou, termina em "…") — nada chama a quebra de
+ * página automática do PDFKit:
+ *
+ * - **Rodapé fixo** no pé da folha: assinatura do cliente, a da loja e o
+ *   quadro "Conferido por" (nome, data, rubrica/carimbo) de quem confere o
+ *   aparelho na retirada.
+ * - **Termos** ocupam o que sobra entre o corpo e o rodapé. A cláusula de
+ *   retirada (abandono) vem antes e inteira; o termo da loja, se não couber,
+ *   termina em "…".
+ * - **Sem fotos**: elas já vão ao cliente separadas e, em miniatura, não
+ *   provariam nada; com elas a folha única deixaria de ser única.
+ * - **Orçamento e laudo** só entram se houver espaço, e a tabela mostra até
+ *   6 itens ("… e mais N item(ns)") com o total.
+ *
+ * O PDF completo (com fotos, checklist em tabela e apresentação da loja)
+ * continua sendo o padrão de quem não liga a opção.
+ */
+const desenharFolhaUnica = (
+  doc: PDFKit.PDFDocument,
+  so: any,
+  ctx: ContextoDaFolhaUnica
+): void => {
+  const { cores, ehPelicula } = ctx;
+  const MARCA = cores.marca;
+  const TEXTO_MARCA = cores.texto;
+  const M = doc.page.margins.left;
+  const W = doc.page.width - M * 2;
+  const FUNDO = doc.page.height - doc.page.margins.bottom;
+
+  // Texto de UMA linha que termina em "…". `lineBreak: false` sozinho não
+  // basta: com `width` o PDFKit quebra assim mesmo (o nome comprido do cliente
+  // descia sobre o rodapé e empurrava o resto para uma 2ª página). A altura de
+  // uma linha é o que de fato corta. Lê o tamanho da fonte já escolhida.
+  const umaLinha = () => ({
+    lineBreak: false,
+    ellipsis: true,
+    height: doc.currentLineHeight(true) + 0.5
+  });
+
+  // ---------- Cabeçalho: marca à esquerda, número e código de barras à direita ----------
+  //
+  // Sempre branco (com o filete da marca): o código de barras precisa de fundo
+  // claro para o leitor, e a faixa colorida do PDF completo o engoliria.
+  const ALTURA_CAB = 72;
+  const LARGURA_DIREITA = 210;
+  doc.rect(0, ALTURA_CAB - 3, doc.page.width, 3).fill(MARCA);
+
+  let desenhouLogo = false;
+  if (ctx.logoPath) {
+    try {
+      doc.image(ctx.logoPath, M, 14, { fit: [180, 38], valign: "center" });
+      desenhouLogo = true;
+    } catch (err) {
+      logger.warn(`O.S.: não foi possível desenhar a logo (${ctx.logoPath}): ${err}`);
+    }
+  }
+  if (!desenhouLogo) {
+    doc
+      .font("Helvetica-Bold")
+      .fontSize(15)
+      .fillColor(TEXTO_MARCA)
+      .text(ctx.companyName || "Ordem de Serviço", M, 22, {
+        width: W - LARGURA_DIREITA - 10,
+        ellipsis: true,
+        ...umaLinha()
+      });
+  }
+  doc
+    .font("Helvetica")
+    .fontSize(7.5)
+    .fillColor(GRAY)
+    .text(
+      `Aberta em ${formatDate(so.openedAt || so.createdAt)}   ·   Situação: ${statusLabel(so.status)}`,
+      M,
+      56,
+      { width: W - LARGURA_DIREITA - 10, ...umaLinha() }
+    );
+
+  doc
+    .font("Helvetica-Bold")
+    .fontSize(16)
+    .fillColor("#1A1A1A")
+    .text(ctx.tituloDoNumero, M + W - LARGURA_DIREITA, 12, {
+      width: LARGURA_DIREITA,
+      align: "right",
+      ...umaLinha()
+    });
+  // O número sem os zeros da esquerda: é o que o campo Bipar procura (a
+  // etiqueta 40×25 mm faz igual).
+  desenharCodigoDeBarras(doc, String(Number(so.number) || ctx.orderNumber), {
+    direita: M + W,
+    topo: 34,
+    altura: 26,
+    modulo: 1.1
+  });
+
+  // ---------- Peças do layout ----------
+  const titulo = (texto: string, x: number, y: number, largura: number): number => {
+    doc
+      .font("Helvetica-Bold")
+      .fontSize(7.5)
+      .fillColor(TEXTO_MARCA)
+      .text(texto.toUpperCase(), x, y, { width: largura, characterSpacing: 0.6, ...umaLinha() });
+    doc
+      .moveTo(x, y + 10)
+      .lineTo(x + largura, y + 10)
+      .lineWidth(0.6)
+      .strokeColor(MARCA)
+      .stroke();
+    return y + 14;
+  };
+
+  // "RÓTULO valor" numa linha (ou até `linhas`), o valor terminando em "…".
+  const TAM = 8.5;
+  const linha = (
+    rotulo: string,
+    valor: any,
+    x: number,
+    y: number,
+    largura: number,
+    linhas = 1
+  ): number => {
+    doc.font("Helvetica-Bold").fontSize(6.5).fillColor(GRAY);
+    const r = `${rotulo.toUpperCase()}  `;
+    const wr = doc.widthOfString(r);
+    doc.text(r, x, y + 1.5, { ...umaLinha() });
+    doc.font("Helvetica").fontSize(TAM).fillColor("#000000");
+    const texto = sanitize(valor);
+    const larguraValor = Math.max(20, largura - wr);
+    if (linhas <= 1) {
+      doc.text(texto, x + wr, y, { width: larguraValor, ...umaLinha(), height: 11 });
+      return y + 11.5;
+    }
+    const alturaLinha = doc.currentLineHeight(true);
+    const teto = alturaLinha * linhas + 1;
+    const real = Math.min(doc.heightOfString(texto, { width: larguraValor }), teto);
+    doc.text(texto, x + wr, y, { width: larguraValor, height: teto, ellipsis: true });
+    return y + Math.max(real, 11) + 0.5;
+  };
+
+  // Texto corrido com teto de linhas.
+  const bloco = (
+    texto: string,
+    x: number,
+    y: number,
+    largura: number,
+    linhas: number,
+    tam = TAM,
+    fonte = "Helvetica"
+  ): number => {
+    doc.font(fonte).fontSize(tam).fillColor("#000000");
+    const alturaLinha = doc.currentLineHeight(true);
+    const teto = alturaLinha * linhas + 1;
+    const real = Math.min(doc.heightOfString(texto, { width: largura }), teto);
+    doc.text(texto, x, y, { width: largura, height: teto, ellipsis: true });
+    return y + real + 1;
+  };
+
+  // ---------- Rodapé fixo (calculado antes: o corpo para acima dele) ----------
+  const ALTURA_RODAPE = 78;
+  const topoRodape = FUNDO - ALTURA_RODAPE;
+  // O corpo deixa ao menos isto para a cláusula/termos.
+  const limiteDoCorpo = topoRodape - 44;
+
+  // ---------- Corpo ----------
+  const GAP = 14;
+  const meia = (W - GAP) / 2;
+  let y = ALTURA_CAB + 10;
+
+  // Cliente | Equipamento
+  let yE = titulo("Cliente", M, y, meia);
+  yE = linha("Nome", so.customerName, M, yE, meia);
+  yE = linha("Telefone", so.customerPhone, M, yE, meia);
+  yE = linha("CPF/CNPJ", so.customerDocument, M, yE, meia);
+  if (so.customerEmail) yE = linha("E-mail", so.customerEmail, M, yE, meia);
+  yE = linha("Endereço", so.address, M, yE, meia, 2);
+
+  const xD = M + meia + GAP;
+  let yD = titulo("Equipamento", xD, y, meia);
+  yD = linha("Tipo", so.equipmentType, xD, yD, meia);
+  yD = linha("Marca", so.brand, xD, yD, meia);
+  yD = linha("Modelo", so.model, xD, yD, meia);
+  yD = linha("Cor", so.color, xD, yD, meia);
+  yD = ehPelicula
+    ? linha("Película", so.filmType, xD, yD, meia)
+    : linha("Nº de série / IMEI", so.serialNumber, xD, yD, meia);
+
+  y = Math.max(yE, yD) + 6;
+
+  if (!ehPelicula) {
+    // Acessórios
+    y = titulo("Acessórios entregues", M, y, W);
+    y = bloco(sanitize(so.accessories), M, y, W, 2) + 5;
+
+    // Estado na entrada: conservação, checklist preenchido e observações.
+    y = titulo("Estado do aparelho na entrada", M, y, W);
+    const checklist = parseChecklist(so.checklist);
+    const preenchidos = CHECKLIST_PADRAO.filter(item => checklist[item.key]);
+    const notas = (so.entryNotes || "").trim();
+    if (so.condition) y = linha("Conservação", so.condition, M, y, W, 2);
+    if (preenchidos.length) {
+      // Três colunas: em quatro, "Alto-falante e microfone" e "Sinais de reparo
+      // anterior" terminavam em "…".
+      const COLS = 3;
+      const larguraCel = W / COLS;
+      preenchidos.forEach((item, i) => {
+        const x = M + (i % COLS) * larguraCel;
+        const yl = y + Math.floor(i / COLS) * 10;
+        doc
+          .font("Helvetica")
+          .fontSize(7)
+          .fillColor(GRAY)
+          .text(item.label, x, yl, { width: larguraCel - 62, ...umaLinha() });
+        doc
+          .font("Helvetica-Bold")
+          .fontSize(7)
+          .fillColor("#000000")
+          // 54 pt: "Não testado" cabe numa linha só.
+          .text(rotuloDoEstado(checklist[item.key]), x + larguraCel - 62, yl, {
+            width: 54,
+            align: "right",
+            ...umaLinha()
+          });
+      });
+      y += Math.ceil(preenchidos.length / COLS) * 10 + 2;
+    }
+    if (notas) y = linha("Observações", notas, M, y, W, 3);
+    if (!so.condition && !preenchidos.length && !notas) y = bloco("-", M, y, W, 1);
+    y += 5;
+
+    // Defeito
+    y = titulo("Defeito relatado", M, y, W);
+    y = bloco(sanitize(so.reportedIssue), M, y, W, 6) + 5;
+  }
+
+  // Prazos e condições: uma linha, três colunas.
+  y = titulo("Prazos e condições", M, y, W);
+  const terco = (W - GAP * 2) / 3;
+  const forma = so.paymentMethod || "-";
+  const pagamento =
+    /cr[ée]dito/i.test(forma) && so.installments ? `${forma} — ${so.installments}x` : forma;
+  linha(
+    "Previsão de entrega",
+    so.deliveryForecast ? formatDate(so.deliveryForecast, false) : "-",
+    M,
+    y,
+    terco
+  );
+  linha("Garantia", so.warrantyDays ? `${so.warrantyDays} dias da entrega` : "-", M + terco + GAP, y, terco);
+  y = linha("Pagamento", pagamento, M + (terco + GAP) * 2, y, terco) + 5;
+
+  // Laudo e serviço (lado a lado quando os dois existem), se couber.
+  const laudos = [
+    so.diagnosis ? { t: "Laudo técnico", v: String(so.diagnosis) } : null,
+    so.solution ? { t: "Serviço executado", v: String(so.solution) } : null
+  ].filter(Boolean) as { t: string; v: string }[];
+  if (laudos.length && y + 40 < limiteDoCorpo) {
+    const largura = laudos.length === 2 ? meia : W;
+    let fundo = y;
+    laudos.forEach((l, i) => {
+      const x = M + i * (meia + GAP);
+      const yt = titulo(l.t, x, y, largura);
+      fundo = Math.max(fundo, bloco(l.v, x, yt, largura, 3));
+    });
+    y = fundo + 5;
+  }
+
+  // Orçamento compacto, se couber (até 6 itens + linha do total).
+  const items = so.items || [];
+  if (items.length && y + 48 < limiteDoCorpo) {
+    y = titulo("Orçamento", M, y, W);
+    const cabem = Math.max(1, Math.min(6, Math.floor((limiteDoCorpo - y - 24) / 10)));
+    const mostrar = items.length > cabem ? items.slice(0, cabem - 1) : items;
+    const xQtd = M + W - 170;
+    const xUnit = M + W - 115;
+    const xTot = M + W - 55;
+    let subtotal = 0;
+    items.forEach((item: any) => {
+      subtotal += toNumber(item.quantity) * toNumber(item.unitPrice);
+    });
+    doc.font("Helvetica").fontSize(7.5).fillColor("#000000");
+    mostrar.forEach((item: any) => {
+      const qtd = toNumber(item.quantity);
+      const unit = toNumber(item.unitPrice);
+      const rotulo = item.type === "peca" ? `${item.description} (peça)` : item.description;
+      doc.text(sanitize(rotulo), M, y, { width: xQtd - M - 8, ...umaLinha() });
+      doc.text(`${String(qtd).replace(".", ",")}x`, xQtd, y, { width: 45, align: "right", ...umaLinha() });
+      doc.text(formatMoney(unit), xUnit, y, { width: 55, align: "right", ...umaLinha() });
+      doc.text(formatMoney(qtd * unit), xTot, y, { width: 55, align: "right", ...umaLinha() });
+      y += 10;
+    });
+    if (items.length > mostrar.length) {
+      const resto = items.length - mostrar.length;
+      doc
+        .fillColor(GRAY)
+        .text(`… e mais ${resto} item(ns)`, M, y, { width: W, ...umaLinha() });
+      y += 10;
+    }
+    const partes = [`Subtotal ${formatMoney(subtotal)}`];
+    if (toNumber(so.discount) > 0) partes.push(`Desconto - ${formatMoney(so.discount)}`);
+    doc
+      .font("Helvetica-Bold")
+      .fontSize(8.5)
+      .fillColor(TEXTO_MARCA)
+      .text(`${partes.join("   ·   ")}   ·   TOTAL ${formatMoney(so.totalValue)}`, M, y + 1, {
+        width: W,
+        align: "right",
+        ...umaLinha()
+      });
+    y += 16;
+  }
+
+  // ---------- Termos: o que sobra até o rodapé ----------
+  const termo = (ctx.termo || "").trim();
+  if (termo || ctx.clausula) {
+    y = titulo(termo ? "Termos e condições" : "Retirada", M, y, W);
+    // A cláusula de retirada vem primeiro e em negrito: é a regra que o
+    // cliente precisa ver, e não pode ser a parte cortada pelo "…".
+    if (ctx.clausula) y = bloco(ctx.clausula, M, y, W, 2, 7, "Helvetica-Bold") + 2;
+    if (termo) {
+      doc.font("Helvetica").fontSize(6.5).fillColor(GRAY);
+      const espaco = topoRodape - 8 - y;
+      if (espaco >= 8) {
+        doc.text(termo, M, y, { width: W, height: espaco, ellipsis: true, align: "justify" });
+      } else {
+        logger.warn(`O.S. ${ctx.orderNumber}: folha única sem espaço para o termo de garantia`);
+      }
+    }
+  }
+
+  // ---------- Rodapé: assinaturas e "Conferido por" ----------
+  const COL = (W - 24) / 3;
+  const ySign = topoRodape + 46;
+  const assinatura = (x: number, linha1: string, linha2: string) => {
+    doc.moveTo(x, ySign).lineTo(x + COL, ySign).lineWidth(0.5).strokeColor("#000000").stroke();
+    doc
+      .font("Helvetica")
+      .fontSize(7.5)
+      .fillColor(GRAY)
+      .text(linha1, x, ySign + 4, { width: COL, align: "center", ...umaLinha() })
+      .text(linha2, x, ySign + 14, { width: COL, align: "center", ...umaLinha() });
+  };
+  assinatura(M, "Assinatura do cliente", so.customerName || "");
+  assinatura(M + COL + 12, nomeDaLojaParaAssinatura(ctx.companyName), "Representante");
+
+  // Quadro de quem confere o aparelho na RETIRADA (carimbo/rubrica).
+  const xBox = M + (COL + 12) * 2;
+  doc.roundedRect(xBox, topoRodape, COL, ALTURA_RODAPE - 2, 4).lineWidth(0.8).strokeColor(MARCA).stroke();
+  doc
+    .font("Helvetica-Bold")
+    .fontSize(7.5)
+    .fillColor(TEXTO_MARCA)
+    .text("CONFERIDO POR (RETIRADA)", xBox + 8, topoRodape + 6, {
+      width: COL - 16,
+      characterSpacing: 0.4,
+      ...umaLinha()
+    });
+  const campoDoQuadro = (rotulo: string, yl: number, valor?: string) => {
+    doc
+      .font("Helvetica")
+      .fontSize(7.5)
+      .fillColor(GRAY)
+      .text(rotulo, xBox + 8, yl - 8, { ...umaLinha() });
+    const xl = xBox + 8 + doc.widthOfString(rotulo) + 4;
+    doc.moveTo(xl, yl).lineTo(xBox + COL - 8, yl).lineWidth(0.5).strokeColor("#999999").stroke();
+    if (valor) {
+      doc
+        .font("Helvetica")
+        .fontSize(7.5)
+        .fillColor("#000000")
+        .text(valor, xl + 2, yl - 8.5, { width: xBox + COL - 10 - xl, ...umaLinha() });
+    }
+  };
+  // Já conferida no sistema: o quadro sai preenchido (a rubrica continua à mão).
+  const conferente = so.conferidoPor?.name || "";
+  campoDoQuadro("Nome:", topoRodape + 32, conferente);
+  campoDoQuadro(
+    "Data:",
+    topoRodape + 50,
+    so.conferidoEm ? formatDate(so.conferidoEm, false) : "      /      /"
+  );
+  campoDoQuadro("Rubrica / carimbo:", topoRodape + 68);
+};
+
 // Separado do service para poder ser exercitado sem banco.
 export const renderServiceOrderPdf = async (
   serviceOrder: any,
@@ -279,9 +714,11 @@ export const renderServiceOrderPdf = async (
   logoPath?: string | null,
   termo?: string,
   corDaMarca?: string | null,
-  apresentacao?: ApresentacaoParaPdf | null
+  apresentacao?: ApresentacaoParaPdf | null,
+  opcoes: OpcoesDoRender = {}
 ): Promise<Response> => {
   const company = { name: companyName };
+  const clausula = clausulaDeAbandono(opcoes.abandonoDias);
 
   // A cor da empresa (padrão: o roxo). `MARCA` pinta a faixa e o filete;
   // `TEXTO_MARCA` é a mesma cor escurecida para ler sobre papel branco, e
@@ -305,9 +742,33 @@ export const renderServiceOrderPdf = async (
   const fileName = `OS-${orderNumber}-${Date.now()}.pdf`;
   const filePath = path.resolve(pdfFolder, fileName);
 
-  const doc = new PDFDocument({ size: "A4", margin: 40 });
+  // A folha única usa margem menor (28 pt ≈ 1 cm) para caber numa página.
+  const doc = new PDFDocument({ size: "A4", margin: opcoes.folhaUnica ? 28 : 40 });
   const stream = fs.createWriteStream(filePath);
   doc.pipe(stream);
+
+  const fechar = async (): Promise<Response> => {
+    doc.end();
+    await new Promise<void>((resolve, reject) => {
+      stream.on("finish", () => resolve());
+      stream.on("error", reject);
+    });
+    return { filePath, fileName };
+  };
+
+  if (opcoes.folhaUnica) {
+    desenharFolhaUnica(doc, serviceOrder, {
+      companyName,
+      logoPath,
+      termo,
+      cores,
+      orderNumber,
+      tituloDoNumero,
+      ehPelicula,
+      clausula
+    });
+    return fechar();
+  }
 
   const pageWidth =
     doc.page.width - doc.page.margins.left - doc.page.margins.right;
@@ -733,16 +1194,30 @@ export const renderServiceOrderPdf = async (
   }
 
   // ---------- Termo de garantia ----------
-  if (termo) {
+  //
+  // A cláusula de retirada (abandono) só existe quando a régua de lembretes
+  // tem o abandono ligado — sem isso, este bloco é o mesmo de sempre.
+  if (termo || clausula) {
     if (doc.y > doc.page.height - 200) doc.addPage();
 
-    sectionTitle("Termo de garantia");
+    sectionTitle(termo ? "Termo de garantia" : "Retirada");
 
-    doc
-      .font("Helvetica")
-      .fontSize(7.5)
-      .fillColor(GRAY)
-      .text(termo, left, doc.y, { width: pageWidth, align: "justify" });
+    if (clausula) {
+      doc
+        .font("Helvetica-Bold")
+        .fontSize(7.5)
+        .fillColor("#1A1A1A")
+        .text(clausula, left, doc.y, { width: pageWidth, align: "justify" });
+      if (termo) doc.moveDown(0.3);
+    }
+
+    if (termo) {
+      doc
+        .font("Helvetica")
+        .fontSize(7.5)
+        .fillColor(GRAY)
+        .text(termo, left, doc.y, { width: pageWidth, align: "justify" });
+    }
 
     doc.moveDown(0.5);
   }
@@ -784,14 +1259,7 @@ export const renderServiceOrderPdf = async (
       align: "center"
     });
 
-  doc.end();
-
-  await new Promise<void>((resolve, reject) => {
-    stream.on("finish", () => resolve());
-    stream.on("error", reject);
-  });
-
-  return { filePath, fileName };
+  return fechar();
 };
 
 const GenerateServiceOrderPdfService = async (
@@ -806,13 +1274,25 @@ const GenerateServiceOrderPdfService = async (
   const cor = await resolveServiceOrderColor(companyId);
   const apresentacao = await resolverApresentacaoParaPdf(Number(companyId));
 
+  // Opções da empresa. Uma leitura que falhe não pode impedir a O.S. de sair:
+  // cai no PDF de sempre, sem a cláusula.
+  const folhaUnica = await folhaUnicaLigada(Number(companyId)).catch(err => {
+    logger.warn(`O.S.: não foi possível ler a opção de folha única (empresa ${companyId}): ${err}`);
+    return false;
+  });
+  const abandonoDias = await diasDoAbandonoParaPdf(Number(companyId)).catch(err => {
+    logger.warn(`O.S.: não foi possível ler o abandono da régua (empresa ${companyId}): ${err}`);
+    return null;
+  });
+
   return renderServiceOrderPdf(
     serviceOrder,
     company?.name || "",
     logoPath,
     termo,
     cor,
-    apresentacao
+    apresentacao,
+    { folhaUnica, abandonoDias }
   );
 };
 

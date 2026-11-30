@@ -59,18 +59,26 @@ const ServiceOrderTermsModal = ({ open, onClose }) => {
   const [texto, setTexto] = useState("");
   const [imprimir, setImprimir] = useState(true);
   const [padrao, setPadrao] = useState("");
+  // Folha única A4 (`osPdfFolhaUnica`): desligada por padrão. `abandonoDias`
+  // vem da régua de lembretes (Avisos) e só é mostrado aqui.
+  const [folhaUnica, setFolhaUnica] = useState(false);
+  const [abandonoDias, setAbandonoDias] = useState(null);
 
   useEffect(() => {
     if (!open) return undefined;
     let vivo = true;
     setCarregando(true);
-    api
-      .get("/service-orders/terms")
-      .then(({ data }) => {
+    Promise.all([
+      api.get("/service-orders/terms"),
+      api.get("/service-orders/pdf-options"),
+    ])
+      .then(([{ data }, { data: opcoes }]) => {
         if (!vivo) return;
         setTexto(data.texto || "");
         setPadrao(data.padrao || "");
         setImprimir(!data.desligado);
+        setFolhaUnica(Boolean(opcoes.folhaUnica));
+        setAbandonoDias(opcoes.abandonoDias || null);
       })
       .catch((err) => vivo && toastError(err))
       .finally(() => vivo && setCarregando(false));
@@ -85,6 +93,7 @@ const ServiceOrderTermsModal = ({ open, onClose }) => {
     setSalvando(true);
     try {
       await api.put("/service-orders/terms", { texto, imprimir });
+      await api.put("/service-orders/pdf-options", { folhaUnica });
       toast.success("Termos da O.S. salvos.");
       onClose();
     } catch (err) {
@@ -96,7 +105,7 @@ const ServiceOrderTermsModal = ({ open, onClose }) => {
 
   return (
     <Dialog open={open} onClose={onClose} maxWidth="md" fullWidth>
-      <DialogTitle>Termos da Ordem de Serviço</DialogTitle>
+      <DialogTitle>Termos e impressão da Ordem de Serviço</DialogTitle>
       <DialogContent dividers>
         {carregando ? (
           <div className={classes.carregando}>
@@ -140,6 +149,29 @@ const ServiceOrderTermsModal = ({ open, onClose }) => {
               className={`${classes.contador} ${excedeu ? classes.excedeu : ""}`}
             >
               {texto.length} / {LIMITE} caracteres
+            </Typography>
+
+            <FormControlLabel
+              style={{ marginTop: 16 }}
+              control={
+                <Switch
+                  color="primary"
+                  checked={folhaUnica}
+                  onChange={(e) => setFolhaUnica(e.target.checked)}
+                />
+              }
+              label="PDF em folha única A4"
+            />
+            <Typography className={classes.ajuda}>
+              O PDF da O.S. sai numa página só, para imprimir e o cliente
+              assinar no balcão: dados do cliente e do aparelho, acessórios,
+              estado na entrada, defeito, prazos, termos, código de barras do
+              número e o quadro "Conferido por" da retirada. As fotos ficam de
+              fora (vão ao cliente separadas) e textos muito longos terminam em
+              "…". Desligado, o PDF completo continua como sempre.
+              {abandonoDias
+                ? ` A cláusula de retirada (abandono em ${abandonoDias} dias, da régua de lembretes) sai junto com os termos.`
+                : " A cláusula de abandono só sai quando o abandono estiver ligado na régua de lembretes (Avisos)."}
             </Typography>
           </>
         )}
