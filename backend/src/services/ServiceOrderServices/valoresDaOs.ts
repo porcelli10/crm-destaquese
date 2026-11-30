@@ -26,7 +26,8 @@ export const VARIAVEIS_DA_OS = [
   { key: "{{modelo}}", label: "Modelo" },
   { key: "{{previsao}}", label: "Previsão de entrega" },
   { key: "{{total}}", label: "Valor total" },
-  { key: "{{link}}", label: "Link para o cliente acompanhar a O.S." }
+  { key: "{{link}}", label: "Link para o cliente acompanhar a O.S." },
+  { key: "{{retirada_ate}}", label: "Data limite para retirar (90 dias depois de pronta)" }
 ];
 
 /** Só os nomes, sem as chaves — é o que o seletor de variável do template usa. */
@@ -81,7 +82,12 @@ export const valoresDaOs = (
     modelo: serviceOrder.model || "",
     previsao: formatDate(serviceOrder.deliveryForecast),
     total: formatMoney(serviceOrder.totalValue),
-    link: linkPublicoDaOs(serviceOrder)
+    link: linkPublicoDaOs(serviceOrder),
+    // 90 dias corridos depois de pronta (concluída): o prazo de abandono da
+    // régua de lembretes. Sem data de conclusão, vazio.
+    retirada_ate: serviceOrder.closedAt
+      ? formatDate(new Date(new Date(serviceOrder.closedAt).getTime() + 90 * 24 * 60 * 60 * 1000))
+      : ""
   };
 };
 

@@ -80,6 +80,7 @@ import AvisarSituacaoDaOsGestaoClickService from "./services/GestaoClickServices
 import { executarReguaDeTodasAsEmpresas as ExecutarReguaDeTodasAsEmpresas } from "./services/FinancialServices/ExecutarReguaDeCobrancaService";
 import { enviarAniversariosDeTodasAsEmpresas as EnviarAniversariosDeTodasAsEmpresas } from "./services/ContactServices/EnviarAniversarioService";
 import EnviarFollowupDaOsService from "./services/ServiceOrderServices/EnviarFollowupDaOsService";
+import EnviarLembretesDaOsService from "./services/ServiceOrderServices/EnviarLembretesDaOsService";
 import { RenovarTokensInstagramService } from "./services/InstagramServices/InstagramConnectService";
 import VerificarTokensInstagramService from "./services/InstagramServices/VerificarTokensInstagramService";
 import ShowTicketService from "./services/TicketServices/ShowTicketService";
@@ -1990,6 +1991,19 @@ async function handleFollowupOs() {
   }
 }
 
+/**
+ * Régua de lembretes da O.S. (orçamento sem resposta, pronto sem retirada,
+ * abandono). Uma vez por dia, 10:30 BR; o serviço só age em dia útil e só nas
+ * empresas que ligaram alguma regra. Nunca lança por empresa nem por O.S.
+ */
+async function handleLembretesOs() {
+  try {
+    await EnviarLembretesDaOsService();
+  } catch (e: any) {
+    logger.error(`LembretesOsMonitor error: ${e?.message || e}`);
+  }
+}
+
 /*
  * Quem sincroniza cada origem. A tabela é a fonte única: acrescentar uma
  * origem nova é uma linha aqui, e origem SEM sincronizador simplesmente não
@@ -2179,6 +2193,7 @@ export async function startQueueProcess() {
   cobrancaMonitor.process("Aniversarios", handleAniversarios);
 
   cobrancaMonitor.process("FollowupOs", handleFollowupOs);
+  cobrancaMonitor.process("LembretesOs", handleLembretesOs);
 
   outrasUnidadesMonitor.process("Preencher", handleOutrasUnidades);
 
@@ -2440,6 +2455,17 @@ export async function startQueueProcess() {
     {},
     {
       repeat: { cron: "0 10 * * *", key: "followup-os-posvenda" },
+      removeOnComplete: true
+    }
+  );
+
+  // Régua de lembretes da O.S.: 10:30 BR, meia hora depois do pós-venda para
+  // as duas rodadas não disputarem o envio. O serviço pula sábado e domingo.
+  cobrancaMonitor.add(
+    "LembretesOs",
+    {},
+    {
+      repeat: { cron: "30 10 * * *", key: "lembretes-os" },
       removeOnComplete: true
     }
   );

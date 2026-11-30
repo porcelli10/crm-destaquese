@@ -84,6 +84,9 @@ const UpdateServiceOrderService = async ({
   if (payload.closedAt !== undefined) {
     payload.closedAt = toDateOrNull(payload.closedAt);
   }
+  if (payload.retiradoEm !== undefined) {
+    payload.retiradoEm = toDateOrNull(payload.retiradoEm);
+  }
   // Ausente não mexe no gravado (o PUT de status do quadro não manda o tipo).
   if (payload.kind !== undefined) {
     payload.kind = normalizarTipoDeOs(payload.kind);
@@ -103,6 +106,12 @@ const UpdateServiceOrderService = async ({
       userId,
       userName: user?.name
     });
+
+    // A régua de lembretes conta as casas DO STATUS: mudou, recomeça do zero
+    // (e quem saiu de "concluído" deixa de estar abandonado).
+    payload.lembretesEnviados = 0;
+    payload.ultimoLembreteEm = null;
+    if (serviceOrder.status === "concluido") payload.abandonadoEm = null;
 
     // Carimba as datas do fluxo na primeira vez que o status é atingido.
     if (payload.status === "aprovado" && !serviceOrder.approvedAt) {

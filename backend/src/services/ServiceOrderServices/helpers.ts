@@ -68,7 +68,8 @@ export const WRITABLE_FIELDS = [
   "urgent",
   "kind",
   "filmApplied",
-  "filmType"
+  "filmType",
+  "retiradoEm"
 ];
 
 export const pickWritable = (data: any = {}): any => {

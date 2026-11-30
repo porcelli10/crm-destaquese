@@ -20,6 +20,13 @@ import { NOMES_DAS_VARIAVEIS } from "../services/ServiceOrderServices/valoresDaO
 import CriarTemplateDaOsService from "../services/ServiceOrderServices/CriarTemplateDaOsService";
 import StatusDoTemplateDaOsService from "../services/ServiceOrderServices/StatusDoTemplateDaOsService";
 import CriarTemplateFollowupService from "../services/ServiceOrderServices/CriarTemplateFollowupService";
+import CriarTemplateDoLembreteService, {
+  SUGESTOES as SUGESTOES_DE_LEMBRETE
+} from "../services/ServiceOrderServices/CriarTemplateDoLembreteService";
+import {
+  ShowLembretesService,
+  UpdateLembretesService
+} from "../services/ServiceOrderServices/lembretesDaOs";
 import StatusDoTemplateFollowupService from "../services/ServiceOrderServices/StatusDoTemplateFollowupService";
 import {
   ShowFollowupPosVendaService,
@@ -363,6 +370,44 @@ export const criarTemplate = async (
   });
 
   return res.json({ ...criado, variables: NOMES_DAS_VARIAVEIS });
+};
+
+// ---- Régua de lembretes (orçamento, retirada, abandono) ----
+
+export const lembretes = async (req: Request, res: Response): Promise<Response> => {
+  const { companyId } = req.user;
+  const config = await ShowLembretesService(companyId);
+
+  // Em que pé cada template está na Meta — só quando há nome, e nunca lança.
+  const situacao = async (t: { name: string; languageCode: string } | null) =>
+    t?.name ? StatusDoTemplateFollowupService(companyId, t as any) : null;
+  const [orcamento, retirada] = await Promise.all([
+    situacao(config.orcamento.template),
+    situacao(config.retirada.template)
+  ]);
+
+  return res.json({
+    config,
+    statusNaMeta: { orcamento, retirada },
+    variables: NOMES_DAS_VARIAVEIS,
+    sugestoes: SUGESTOES_DE_LEMBRETE
+  });
+};
+
+export const updateLembretes = async (req: Request, res: Response): Promise<Response> => {
+  const { companyId, profile } = req.user;
+  // Manda mensagem ao cliente da loja toda — mesma régua dos Avisos.
+  if (profile !== "admin") throw new AppError("ERR_NO_PERMISSION", 403);
+  const config = await UpdateLembretesService(companyId, req.body?.config);
+  return res.json({ config });
+};
+
+export const criarTemplateDoLembrete = async (req: Request, res: Response): Promise<Response> => {
+  const { companyId, profile } = req.user;
+  if (profile !== "admin") throw new AppError("ERR_NO_PERMISSION", 403);
+  const { regra, nome, corpo, variaveis } = req.body || {};
+  const criado = await CriarTemplateDoLembreteService({ companyId, regra, nome, corpo, variaveis });
+  return res.json(criado);
 };
 
 // ---- Follow-up pós-venda (mensagem N dias após finalizar) ----

@@ -56,6 +56,16 @@ serviceOrderRoutes.post(
   ServiceOrderController.criarTemplate
 );
 
+// Régua de lembretes (orçamento sem resposta, pronto sem retirada, abandono).
+// Antes de "/service-orders/:id", senão "lembretes" vira um id.
+serviceOrderRoutes.get("/service-orders/lembretes", isAuth, ServiceOrderController.lembretes);
+serviceOrderRoutes.put("/service-orders/lembretes", isAuth, ServiceOrderController.updateLembretes);
+serviceOrderRoutes.post(
+  "/service-orders/lembretes/template",
+  isAuth,
+  ServiceOrderController.criarTemplateDoLembrete
+);
+
 // Follow-up pós-venda (mensagem N dias após finalizar). Antes de
 // "/service-orders/:id", senão "followup-template" vira um id.
 serviceOrderRoutes.get(

@@ -1,0 +1,299 @@
+import Setting from "../../models/Setting";
+import { diaCivil } from "../../helpers/periodoDoRelatorio";
+import { NOMES_DAS_VARIAVEIS } from "./valoresDaOs";
+
+/**
+ * Régua de lembretes da O.S. (2026-11-30, pedido da Rapha Tech: "a gente envia
+ * o orçamento, passa meses e eles não retiram o equipamento e não dão retorno").
+ *
+ * Três regras, todas DESLIGADAS por padrão e ligadas por empresa:
+ *
+ * - **Orçamento sem resposta:** a O.S. está em "Orçamento enviado" há N dias
+ *   corridos (padrão 7 e 15) e depois a cada X dias (padrão 7), até mudar de
+ *   status. Mudou de status, a contagem zera.
+ * - **Pronto sem retirada:** a O.S. está "Concluída" (pronta) e o cliente não
+ *   retirou (`retiradoEm` vazio): um lembrete a cada X dias (padrão 7), com a
+ *   data limite.
+ * - **Abandono:** N dias (padrão 90) pronta sem retirada → marca `abandonadoEm`
+ *   e cria uma tarefa para a oficina. Os lembretes de retirada param aí.
+ *
+ * ## Só daqui pra frente (`ativadoEm`)
+ *
+ * Ligar a régua não pode disparar mensagem para o passivo inteiro: a Rapha Tech
+ * tem 100 O.S. migradas do InforOS em "Orçamento" e 513 "Concluídas" com dados
+ * de outro sistema. Só entra a O.S. que chegou ao status DEPOIS de a régua ser
+ * ligada (carimbo gravado na primeira vez que alguma regra é ligada).
+ *
+ * ## A contagem não "recupera" atraso
+ *
+ * `lembretesEnviados` guarda quantas casas da régua já passaram. Se o job ficou
+ * parado e duas casas venceram, sai UM lembrete e a contagem pula para a casa
+ * atual — o cliente não recebe dois no mesmo dia.
+ */
+export const LEMBRETES_OS_KEY = "osLembretes";
+
+export interface TemplateDoLembrete {
+  name: string;
+  languageCode: string;
+  /** Nomes das variáveis da O.S., na ordem das posições {{1}}, {{2}}… */
+  variables: string[];
+}
+
+export interface RegraDoOrcamento {
+  enabled: boolean;
+  /** Dias corridos desde a entrada em "Orçamento enviado" (ex.: [7, 15]). */
+  dias: number[];
+  /** Depois da última casa, repete a cada X dias. 0 = não repete. */
+  repetirCadaDias: number;
+  /** Texto livre, para quando a janela de 24h está aberta. */
+  texto: string;
+  /** Template aprovado, para a janela fechada. Sem ele, só sai com janela aberta. */
+  template: TemplateDoLembrete | null;
+}
+
+export interface RegraDaRetirada {
+  enabled: boolean;
+  cadaDias: number;
+  texto: string;
+  template: TemplateDoLembrete | null;
+}
+
+export interface RegraDoAbandono {
+  enabled: boolean;
+  dias: number;
+}
+
+export interface LembretesConfig {
+  orcamento: RegraDoOrcamento;
+  retirada: RegraDaRetirada;
+  abandono: RegraDoAbandono;
+  /** ISO. Gravado na primeira vez que alguma regra é ligada. */
+  ativadoEm: string | null;
+}
+
+export const TEXTO_PADRAO_ORCAMENTO =
+  "Olá, {{cliente}}! O orçamento da sua O.S. {{numero}} ({{equipamento}}) ficou em {{total}} e está aguardando a sua aprovação. " +
+  "Podemos seguir com o serviço? Se preferir, é só responder por aqui.";
+
+export const TEXTO_PADRAO_RETIRADA =
+  "Olá, {{cliente}}! Seu {{equipamento}} (O.S. {{numero}}) está pronto e aguardando retirada. " +
+  "Prazo para retirar: {{retirada_ate}}. Qualquer dúvida, é só responder por aqui.";
+
+export const LEMBRETES_PADRAO: LembretesConfig = {
+  orcamento: {
+    enabled: false,
+    dias: [7, 15],
+    repetirCadaDias: 7,
+    texto: TEXTO_PADRAO_ORCAMENTO,
+    template: null
+  },
+  retirada: {
+    enabled: false,
+    cadaDias: 7,
+    texto: TEXTO_PADRAO_RETIRADA,
+    template: null
+  },
+  abandono: { enabled: false, dias: 90 },
+  ativadoEm: null
+};
+
+const DIA_MAX = 365;
+
+const inteiroEntre = (valor: unknown, min: number, max: number, padrao: number): number => {
+  const n = Number(valor);
+  return Number.isFinite(n) && n >= min && n <= max ? Math.floor(n) : padrao;
+};
+
+const textoOu = (valor: unknown, padrao: string): string =>
+  typeof valor === "string" && valor.trim() ? valor : padrao;
+
+export const parseTemplateDoLembrete = (raw: any): TemplateDoLembrete | null => {
+  if (!raw || typeof raw !== "object") return null;
+  const name = typeof raw.name === "string" ? raw.name.trim() : "";
+  if (!name) return null;
+  const languageCode =
+    typeof raw.languageCode === "string" && raw.languageCode.trim()
+      ? raw.languageCode.trim()
+      : "pt_BR";
+  // Variável desconhecida sairia vazia, e parâmetro vazio faz a Meta recusar.
+  const variables = Array.isArray(raw.variables)
+    ? raw.variables
+        .map((v: unknown) => String(v ?? "").trim())
+        .filter((v: string) => NOMES_DAS_VARIAVEIS.includes(v))
+    : [];
+  return { name, languageCode, variables };
+};
+
+/** Sempre devolve a config completa: o gravado por cima do padrão, normalizado. */
+export const parseLembretesConfig = (raw?: string | null): LembretesConfig => {
+  let s: any = {};
+  try {
+    const parsed = raw ? JSON.parse(raw) : {};
+    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) s = parsed;
+  } catch {
+    s = {};
+  }
+  const o = s.orcamento && typeof s.orcamento === "object" ? s.orcamento : {};
+  const r = s.retirada && typeof s.retirada === "object" ? s.retirada : {};
+  const a = s.abandono && typeof s.abandono === "object" ? s.abandono : {};
+  const P = LEMBRETES_PADRAO;
+
+  const diasBrutos: number[] = Array.isArray(o.dias)
+    ? o.dias.map(Number).filter((d: number) => Number.isFinite(d) && d >= 1 && d <= DIA_MAX)
+    : P.orcamento.dias;
+  const dias = Array.from(new Set(diasBrutos.map(d => Math.floor(d)))).sort((x, y) => x - y).slice(0, 6);
+
+  const ativadoEm =
+    typeof s.ativadoEm === "string" && !Number.isNaN(Date.parse(s.ativadoEm)) ? s.ativadoEm : null;
+
+  return {
+    orcamento: {
+      enabled: o.enabled === true && dias.length > 0,
+      dias: dias.length ? dias : P.orcamento.dias,
+      repetirCadaDias: inteiroEntre(o.repetirCadaDias, 0, 60, P.orcamento.repetirCadaDias),
+      texto: textoOu(o.texto, P.orcamento.texto),
+      template: parseTemplateDoLembrete(o.template)
+    },
+    retirada: {
+      enabled: r.enabled === true,
+      cadaDias: inteiroEntre(r.cadaDias, 1, 60, P.retirada.cadaDias),
+      texto: textoOu(r.texto, P.retirada.texto),
+      template: parseTemplateDoLembrete(r.template)
+    },
+    abandono: {
+      enabled: a.enabled === true,
+      dias: inteiroEntre(a.dias, 15, DIA_MAX, P.abandono.dias)
+    },
+    ativadoEm
+  };
+};
+
+export const algumaRegraLigada = (c: LembretesConfig): boolean =>
+  c.orcamento.enabled || c.retirada.enabled || c.abandono.enabled;
+
+const UM_DIA = 24 * 60 * 60 * 1000;
+
+/** Dias corridos (civis, fuso do Brasil) entre um instante e agora. */
+export const diasCorridos = (desde: Date | string | null | undefined, agora: number): number | null => {
+  if (!desde) return null;
+  const t = new Date(desde).getTime();
+  if (Number.isNaN(t)) return null;
+  const a = Date.parse(`${diaCivil(t)}T00:00:00Z`);
+  const b = Date.parse(`${diaCivil(agora)}T00:00:00Z`);
+  return Math.round((b - a) / UM_DIA);
+};
+
+/**
+ * Quantas casas da régua do orçamento já venceram com `dias` corridos.
+ * [7, 15] repetindo a cada 7: dia 6 → 0, dia 7 → 1, dia 15 → 2, dia 22 → 3…
+ */
+export const casasDoOrcamento = (dias: number, regra: Pick<RegraDoOrcamento, "dias" | "repetirCadaDias">): number => {
+  const fixas = regra.dias.filter(d => d <= dias).length;
+  const ultima = regra.dias[regra.dias.length - 1];
+  if (!regra.repetirCadaDias || ultima === undefined || dias <= ultima) return fixas;
+  return fixas + Math.floor((dias - ultima) / regra.repetirCadaDias);
+};
+
+/**
+ * Quantas casas da régua de retirada já venceram: uma a cada `cadaDias`, só
+ * ANTES do abandono (no dia do abandono a O.S. sai da régua).
+ */
+export const casasDaRetirada = (dias: number, cadaDias: number, abandonoDias: number | null): number => {
+  const limite = abandonoDias ? Math.min(dias, abandonoDias - 1) : dias;
+  return limite > 0 ? Math.floor(limite / cadaDias) : 0;
+};
+
+/** Quando a O.S. entrou (pela última vez) num status, pelo histórico. */
+export const entradaNoStatus = (statusHistory: string | null | undefined, status: string): Date | null => {
+  let hist: any[] = [];
+  try {
+    hist = statusHistory ? JSON.parse(statusHistory) : [];
+  } catch {
+    hist = [];
+  }
+  if (!Array.isArray(hist)) return null;
+  for (let i = hist.length - 1; i >= 0; i -= 1) {
+    if (hist[i]?.status === status && hist[i]?.at) {
+      const d = new Date(hist[i].at);
+      return Number.isNaN(d.getTime()) ? null : d;
+    }
+  }
+  return null;
+};
+
+/** Dia útil (seg–sex) no fuso do Brasil. Os lembretes ao cliente só saem nele. */
+export const ehDiaUtil = (agora: number): boolean => {
+  const dia = new Date(`${diaCivil(agora)}T12:00:00Z`).getUTCDay();
+  return dia >= 1 && dia <= 5;
+};
+
+export type Decisao =
+  | { acao: "lembrar"; casas: number; dias: number }
+  | { acao: "abandonar"; dias: number }
+  | { acao: "nada"; motivo: string };
+
+export interface OsParaLembrete {
+  status: string;
+  statusHistory?: string | null;
+  closedAt?: Date | string | null;
+  retiradoEm?: Date | string | null;
+  abandonadoEm?: Date | string | null;
+  lembretesEnviados?: number | null;
+}
+
+/**
+ * O que fazer com UMA O.S. hoje. Pura: o serviço só executa.
+ */
+export const decidirLembrete = (os: OsParaLembrete, config: LembretesConfig, agora: number): Decisao => {
+  const ativado = config.ativadoEm ? Date.parse(config.ativadoEm) : null;
+  if (!ativado) return { acao: "nada", motivo: "régua nunca ligada" };
+  const enviados = Number(os.lembretesEnviados) || 0;
+
+  if (os.status === "orcamento") {
+    if (!config.orcamento.enabled) return { acao: "nada", motivo: "orçamento desligado" };
+    const entrada = entradaNoStatus(os.statusHistory, "orcamento");
+    if (!entrada) return { acao: "nada", motivo: "sem data de entrada no orçamento" };
+    if (entrada.getTime() < ativado) return { acao: "nada", motivo: "orçamento anterior à régua" };
+    const dias = diasCorridos(entrada, agora) as number;
+    const casas = casasDoOrcamento(dias, config.orcamento);
+    return casas > enviados ? { acao: "lembrar", casas, dias } : { acao: "nada", motivo: "nenhuma casa nova" };
+  }
+
+  if (os.status === "concluido") {
+    if (os.retiradoEm) return { acao: "nada", motivo: "já retirado" };
+    if (os.abandonadoEm) return { acao: "nada", motivo: "já abandonado" };
+    if (!os.closedAt) return { acao: "nada", motivo: "sem data de conclusão" };
+    if (new Date(os.closedAt).getTime() < ativado) return { acao: "nada", motivo: "concluída antes da régua" };
+    const dias = diasCorridos(os.closedAt, agora) as number;
+    if (config.abandono.enabled && dias >= config.abandono.dias) return { acao: "abandonar", dias };
+    if (!config.retirada.enabled) return { acao: "nada", motivo: "retirada desligada" };
+    const casas = casasDaRetirada(
+      dias,
+      config.retirada.cadaDias,
+      config.abandono.enabled ? config.abandono.dias : null
+    );
+    return casas > enviados ? { acao: "lembrar", casas, dias } : { acao: "nada", motivo: "nenhuma casa nova" };
+  }
+
+  return { acao: "nada", motivo: `status ${os.status} fora da régua` };
+};
+
+export const ShowLembretesService = async (companyId: number): Promise<LembretesConfig> => {
+  const setting = await Setting.findOne({ where: { companyId, key: LEMBRETES_OS_KEY } });
+  return parseLembretesConfig(setting?.value);
+};
+
+export const UpdateLembretesService = async (companyId: number, input: any): Promise<LembretesConfig> => {
+  const atual = await ShowLembretesService(companyId);
+  const config = parseLembretesConfig(JSON.stringify({ ...(input || {}), ativadoEm: atual.ativadoEm }));
+  // O carimbo nasce na primeira vez que alguma regra é ligada e não muda mais:
+  // desligar e religar não pode reabrir o passivo.
+  if (!config.ativadoEm && algumaRegraLigada(config)) config.ativadoEm = new Date().toISOString();
+  const value = JSON.stringify(config);
+  const [setting] = await Setting.findOrCreate({
+    where: { companyId, key: LEMBRETES_OS_KEY },
+    defaults: { companyId, key: LEMBRETES_OS_KEY, value } as any
+  });
+  await setting.update({ value });
+  return config;
+};

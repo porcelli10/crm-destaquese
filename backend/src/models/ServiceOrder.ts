@@ -270,6 +270,25 @@ class ServiceOrder extends Model<ServiceOrder> {
   @Column(DataType.DATE)
   followupEnviadoAt: Date;
 
+  /*
+   * Régua de lembretes (2026-11-30, `lembretesDaOs`). `retiradoEm`: o cliente
+   * levou o aparelho — para os lembretes de retirada. `abandonadoEm`: passou do
+   * prazo pronto sem retirada. `lembretesEnviados`: quantas casas da régua do
+   * status atual já saíram (zera quando o status muda).
+   */
+  @Column(DataType.DATE)
+  retiradoEm: Date | null;
+
+  @Column(DataType.DATE)
+  abandonadoEm: Date | null;
+
+  @Default(0)
+  @Column(DataType.INTEGER)
+  lembretesEnviados: number;
+
+  @Column(DataType.DATE)
+  ultimoLembreteEm: Date | null;
+
   @HasMany(() => ServiceOrderItem)
   items: ServiceOrderItem[];
 
