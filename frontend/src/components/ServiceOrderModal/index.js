@@ -1617,7 +1617,7 @@ const ServiceOrderModal = ({
                   type: "datetime-local",
                   InputLabelProps: { shrink: true },
                   helperText:
-                    "Quando o cliente retirou. Preenche sozinho ao concluir a O.S.; a garantia conta a partir daqui.",
+                    "Preenche sozinho ao concluir a O.S.; a garantia conta a partir daqui.",
                 })}
               </Grid>
               {/*

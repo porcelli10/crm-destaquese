@@ -132,7 +132,7 @@ const useStyles = makeStyles((theme) => ({
     ...theme.scrollbarStyles,
   },
   filter: {
-    width: 180,
+    width: 150,
   },
   // O quadro rola na horizontal por conta própria; a Paper só o emoldura. Sem
   // `minHeight: 0` a coluna não consegue encolher abaixo do próprio conteúdo e
@@ -484,7 +484,7 @@ const ServiceOrders = () => {
 
       <MainHeader>
         <Title>Ordens de Serviço</Title>
-        <MainHeaderButtonsWrapper>
+        <MainHeaderButtonsWrapper quebrar>
           {/* O leitor de código de barras "digita" o número e dá Enter. No
               celular/tablet abre o teclado numérico para digitar à mão. */}
           <TextField

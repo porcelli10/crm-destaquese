@@ -32,12 +32,23 @@ const useStyles = makeStyles(theme => ({
 			},
 		},
 	},
+	// Tela com muitos filtros (O.S., 2026-11-30): o grupo ocupa o espaço que
+	// sobra ao lado do título e QUEBRA linha também no computador — com
+	// `flex: none` os filtros passavam da borda e os botões sumiam da tela.
+	quebrar: {
+		flex: "1 1 0",
+		minWidth: 0,
+	},
 }));
 
-const MainHeaderButtonsWrapper = ({ children }) => {
+const MainHeaderButtonsWrapper = ({ children, quebrar = false }) => {
 	const classes = useStyles();
 
-	return <div className={classes.MainHeaderButtonsWrapper}>{children}</div>;
+	return (
+		<div className={`${classes.MainHeaderButtonsWrapper} ${quebrar ? classes.quebrar : ""}`}>
+			{children}
+		</div>
+	);
 };
 
 export default MainHeaderButtonsWrapper;

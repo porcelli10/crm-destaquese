@@ -210,7 +210,11 @@ const CartaoDaSemana = ({ os, dia, atrasada }) => {
         </span>
         {atrasada || outroDia ? (
           <span style={{ fontSize: 17, fontWeight: 700, color: cor.texto, whiteSpace: "nowrap" }}>
-            {atrasada ? textoDoPrazo(os.prazo, os.diasParaPrazo) : `Prazo ${rotuloCurto(os.prazo)}`}
+            {atrasada
+              ? os.diasParaPrazo < 0
+                ? `há ${-os.diasParaPrazo}d`
+                : textoDoPrazo(os.prazo, os.diasParaPrazo)
+              : `Prazo ${rotuloCurto(os.prazo)}`}
           </span>
         ) : (
           extra && (
@@ -281,12 +285,21 @@ const ColunaDaSemana = ({ titulo, ordens, dia, destaque, atrasada, cabem }) => {
         overflow: "hidden",
       }}
     >
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", minHeight: 40 }}>
-        <span style={{ fontSize: 28, fontWeight: 800, color: corTitulo, whiteSpace: "nowrap" }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 10, minHeight: 40 }}>
+        <span
+          style={{
+            fontSize: 24,
+            fontWeight: 800,
+            color: corTitulo,
+            whiteSpace: "nowrap",
+            overflow: "hidden",
+            textOverflow: "ellipsis",
+            minWidth: 0,
+          }}
+        >
           {titulo}
-          {destaque && <span style={{ fontSize: 18, color: "#B0B0FF", marginLeft: 8 }}>HOJE</span>}
         </span>
-        <span style={{ fontSize: 26, fontWeight: 800, color: "#A2A2B2" }}>{ordens.length}</span>
+        <span style={{ fontSize: 26, fontWeight: 800, color: "#A2A2B2", flexShrink: 0 }}>{ordens.length}</span>
       </div>
       {visiveis.map((os) => (
         <CartaoDaSemana key={os.id} os={os} dia={dia} atrasada={atrasada} />
