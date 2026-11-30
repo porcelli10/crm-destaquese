@@ -69,6 +69,8 @@ const ServiceOrderBoard = ({
   searchParam,
   aguardandoPeca,
   tipo,
+  tecnicoId,
+  prazo,
   onOpenOrder,
   recarregarRef,
 }) => {
@@ -94,6 +96,10 @@ const ServiceOrderBoard = ({
   pecaRef.current = aguardandoPeca;
   const tipoRef = useRef(tipo);
   tipoRef.current = tipo;
+  const tecnicoRef = useRef(tecnicoId);
+  tecnicoRef.current = tecnicoId;
+  const prazoRef = useRef(prazo);
+  prazoRef.current = prazo;
 
   const carregar = useCallback(async () => {
     try {
@@ -102,6 +108,8 @@ const ServiceOrderBoard = ({
           searchParam: buscarRef.current || undefined,
           ...(pecaRef.current ? { aguardandoPeca: true } : {}),
           ...(tipoRef.current ? { tipo: tipoRef.current } : {}),
+          ...(tecnicoRef.current ? { tecnicoId: tecnicoRef.current } : {}),
+          ...(prazoRef.current ? { prazo: prazoRef.current } : {}),
         },
       });
       setColunas(data.columns || []);
@@ -115,7 +123,7 @@ const ServiceOrderBoard = ({
   useEffect(() => {
     const t = setTimeout(carregar, 400);
     return () => clearTimeout(t);
-  }, [searchParam, aguardandoPeca, tipo, carregar]);
+  }, [searchParam, aguardandoPeca, tipo, tecnicoId, prazo, carregar]);
 
   // O pai (a página) recarrega o quadro quando o socket avisa ou quando uma
   // O.S. é salva no modal.

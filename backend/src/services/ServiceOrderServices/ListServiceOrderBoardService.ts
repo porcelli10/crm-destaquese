@@ -2,8 +2,12 @@ import ServiceOrder from "../../models/ServiceOrder";
 import ServiceOrderItem from "../../models/ServiceOrderItem";
 import Contact from "../../models/Contact";
 import User from "../../models/User";
-import { SERVICE_ORDER_STATUSES, statusLabel } from "./serviceOrderStatus";
-import { buildServiceOrderWhere } from "./serviceOrderFilters";
+import {
+  SERVICE_ORDER_STATUSES,
+  STATUS_QUE_ENCERRAM,
+  statusLabel
+} from "./serviceOrderStatus";
+import { buildServiceOrderWhere, PRAZOS } from "./serviceOrderFilters";
 
 interface Request {
   companyId: number;
@@ -13,6 +17,8 @@ interface Request {
   dateTo?: string;
   aguardandoPeca?: boolean | string;
   tipo?: string;
+  tecnicoId?: string | number;
+  prazo?: string;
 }
 
 export interface ColunaDoQuadro {
@@ -61,7 +67,9 @@ const ListServiceOrderBoardService = async ({
   dateFrom,
   dateTo,
   aguardandoPeca,
-  tipo
+  tipo,
+  tecnicoId,
+  prazo
 }: Request): Promise<Response> => {
   /*
    * O `status` NAO entra no filtro de propósito: o quadro mostra todas as
@@ -76,11 +84,18 @@ const ListServiceOrderBoardService = async ({
     dateFrom,
     dateTo,
     aguardandoPeca,
-    tipo
+    tipo,
+    tecnicoId,
+    prazo
   });
 
   const columns = await Promise.all(
     SERVICE_ORDER_STATUSES.map(async status => {
+      // Com filtro de prazo, a O.S. encerrada não conta: uma entregue com a
+      // previsão no passado não está "vencida". A coluna aparece vazia.
+      if (prazo && PRAZOS.includes(prazo as any) && STATUS_QUE_ENCERRAM.includes(status)) {
+        return { status, label: statusLabel(status), total: 0, valorTotal: 0, orders: [] };
+      }
       const where = { ...(base as any), status };
       const [{ count, rows }, soma] = await Promise.all([
         ServiceOrder.findAndCountAll({

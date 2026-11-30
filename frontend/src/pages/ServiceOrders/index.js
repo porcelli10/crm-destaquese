@@ -147,6 +147,27 @@ const useStyles = makeStyles((theme) => ({
   },
 }));
 
+/*
+ * O prazo da entrega na linha da lista: a previsão é um DIA (input date,
+ * gravado como meia-noite UTC), então compara a parte de data com o dia de
+ * hoje no navegador. Só para O.S. que ainda está na loja.
+ */
+const ENCERRADAS = ["concluido", "reprovado", "sem_reparo"];
+const prazoDaOs = (order, agora = new Date()) => {
+  if (!order?.deliveryForecast || ENCERRADAS.includes(order.status)) return null;
+  const dia = String(order.deliveryForecast).slice(0, 10);
+  const [a, m, d] = dia.split("-").map(Number);
+  if (!a || !m || !d) return null;
+  const alvo = Date.UTC(a, m - 1, d);
+  const hoje = Date.UTC(agora.getFullYear(), agora.getMonth(), agora.getDate());
+  const dias = Math.round((alvo - hoje) / 86400000);
+  const data = `${String(d).padStart(2, "0")}/${String(m).padStart(2, "0")}`;
+  if (dias < 0) return { texto: `prazo ${data} · atrasada ${-dias}d`, cor: "#B91C1C" };
+  if (dias === 0) return { texto: `prazo ${data} · vence hoje`, cor: "#B45309" };
+  if (dias === 1) return { texto: `prazo ${data} · vence amanhã`, cor: "#B45309" };
+  return { texto: `prazo ${data}` };
+};
+
 const ServiceOrders = () => {
   const classes = useStyles();
   const { user } = useContext(AuthContext);
@@ -162,6 +183,10 @@ const ServiceOrders = () => {
   const [aguardandoPeca, setAguardandoPeca] = useState(false);
   // Tipo da O.S.: "" = todas, "assistencia" ou "pelicula". Vale na lista e no quadro.
   const [tipoFiltro, setTipoFiltro] = useState("");
+  // Técnico da bancada ("" = todos, "nenhum" = sem técnico) e prazo da entrega.
+  const [tecnicoFiltro, setTecnicoFiltro] = useState("");
+  const [prazoFiltro, setPrazoFiltro] = useState("");
+  const [tecnicos, setTecnicos] = useState([]);
   // Tipo da O.S. nova escolhida no menu do botão "Nova O.S.".
   const [novoTipo, setNovoTipo] = useState("assistencia");
   const [menuNova, setMenuNova] = useState(null);
@@ -204,6 +229,8 @@ const ServiceOrders = () => {
           pageNumber,
           ...(aguardandoPeca ? { aguardandoPeca: true } : {}),
           ...(tipoFiltro ? { tipo: tipoFiltro } : {}),
+          ...(tecnicoFiltro ? { tecnicoId: tecnicoFiltro } : {}),
+          ...(prazoFiltro ? { prazo: prazoFiltro } : {}),
         },
       });
       dispatch({ type: "LOAD_ORDERS", payload: data.serviceOrders });
@@ -213,12 +240,19 @@ const ServiceOrders = () => {
     } finally {
       setLoading(false);
     }
-  }, [searchParam, statusFilter, aguardandoPeca, tipoFiltro, pageNumber]);
+  }, [searchParam, statusFilter, aguardandoPeca, tipoFiltro, tecnicoFiltro, prazoFiltro, pageNumber]);
 
   useEffect(() => {
     dispatch({ type: "RESET" });
     setPageNumber(1);
-  }, [searchParam, statusFilter, aguardandoPeca, tipoFiltro]);
+  }, [searchParam, statusFilter, aguardandoPeca, tipoFiltro, tecnicoFiltro, prazoFiltro]);
+
+  useEffect(() => {
+    api
+      .get("/users", { params: { pageNumber: 1 } })
+      .then(({ data }) => setTecnicos(data.users || []))
+      .catch(() => setTecnicos([]));
+  }, []);
 
   useEffect(() => {
     setLoading(true);
@@ -226,7 +260,7 @@ const ServiceOrders = () => {
       fetchOrders();
     }, 500);
     return () => clearTimeout(delayDebounceFn);
-  }, [searchParam, statusFilter, aguardandoPeca, tipoFiltro, pageNumber, fetchOrders]);
+  }, [searchParam, statusFilter, aguardandoPeca, tipoFiltro, tecnicoFiltro, prazoFiltro, pageNumber, fetchOrders]);
 
   useEffect(() => {
     const socket = socketManager.getSocket(user.companyId);
@@ -386,7 +420,7 @@ const ServiceOrders = () => {
             variant="outlined"
             size="small"
             style={{ minWidth: 260 }}
-            placeholder="Buscar por nº, cliente, marca..."
+            placeholder="Buscar: nº, cliente, marca, modelo, série..."
             type="search"
             value={searchParam}
             onChange={(e) => setSearchParam(e.target.value)}
@@ -430,6 +464,39 @@ const ServiceOrders = () => {
             <MenuItem value="">Todos</MenuItem>
             <MenuItem value="assistencia">Assistência técnica</MenuItem>
             <MenuItem value="pelicula">Película</MenuItem>
+          </TextField>
+          <TextField
+            select
+            variant="outlined"
+            size="small"
+            label="Técnico"
+            value={tecnicoFiltro}
+            onChange={(e) => setTecnicoFiltro(e.target.value)}
+            className={classes.filter}
+          >
+            <MenuItem value="">Todos</MenuItem>
+            <MenuItem value="nenhum">Sem técnico</MenuItem>
+            {tecnicos.map((t) => (
+              <MenuItem key={t.id} value={String(t.id)}>
+                {t.name}
+              </MenuItem>
+            ))}
+          </TextField>
+          <TextField
+            select
+            variant="outlined"
+            size="small"
+            label="Prazo"
+            value={prazoFiltro}
+            onChange={(e) => setPrazoFiltro(e.target.value)}
+            className={classes.filter}
+          >
+            <MenuItem value="">Qualquer</MenuItem>
+            <MenuItem value="vencido">Vencido</MenuItem>
+            <MenuItem value="hoje">Vence hoje</MenuItem>
+            <MenuItem value="amanha">Vence amanhã</MenuItem>
+            <MenuItem value="semana">Próximos 7 dias</MenuItem>
+            <MenuItem value="sem_prazo">Sem previsão</MenuItem>
           </TextField>
           <Chip
             label="Aguardando peça"
@@ -562,6 +629,8 @@ const ServiceOrders = () => {
             searchParam={searchParam}
             aguardandoPeca={aguardandoPeca}
             tipo={tipoFiltro}
+            tecnicoId={tecnicoFiltro}
+            prazo={prazoFiltro}
             onOpenOrder={(id) => handleOpenModal(id)}
             recarregarRef={recarregarQuadro}
           />
@@ -665,6 +734,20 @@ const ServiceOrders = () => {
                       color: "#fff",
                     }}
                   />
+                  {(() => {
+                    const p = prazoDaOs(order);
+                    if (!p) return null;
+                    return (
+                      <div style={{ fontSize: 11, marginTop: 4, fontWeight: p.cor ? 700 : 400, color: p.cor }}>
+                        {p.texto}
+                      </div>
+                    );
+                  })()}
+                  {order.technician?.name && (
+                    <div style={{ fontSize: 11, marginTop: 2 }}>
+                      🔧 {order.technician.name}
+                    </div>
+                  )}
                   {/* Quanto falta da garantia, só depois de concluída. */}
                   {(() => {
                     const g = garantiaRestante(order.closedAt, order.warrantyDays);

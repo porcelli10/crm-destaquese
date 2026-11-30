@@ -74,6 +74,8 @@ type IndexQuery = {
   emAndamento?: string;
   aguardandoPeca?: string;
   tipo?: string;
+  tecnicoId?: string;
+  prazo?: string;
   pageNumber?: string;
 };
 
@@ -99,7 +101,9 @@ export const board = async (req: Request, res: Response): Promise<Response> => {
     dateFrom,
     dateTo,
     aguardandoPeca,
-    tipo
+    tipo,
+    tecnicoId,
+    prazo
   } = req.query as IndexQuery;
 
   const resultado = await ListServiceOrderBoardService({
@@ -109,7 +113,9 @@ export const board = async (req: Request, res: Response): Promise<Response> => {
     dateFrom,
     dateTo,
     aguardandoPeca,
-    tipo
+    tipo,
+    tecnicoId,
+    prazo
   });
 
   return res.json(resultado);
@@ -127,6 +133,8 @@ export const index = async (req: Request, res: Response): Promise<Response> => {
     emAndamento,
     aguardandoPeca,
     tipo,
+    tecnicoId,
+    prazo,
     pageNumber
   } = req.query as IndexQuery;
 
@@ -141,6 +149,8 @@ export const index = async (req: Request, res: Response): Promise<Response> => {
     emAndamento,
     aguardandoPeca,
     tipo,
+    tecnicoId,
+    prazo,
     pageNumber
   });
 

@@ -55,6 +55,21 @@ import {
 } from "../../helpers/serviceOrders";
 import { comDdiDoBrasil } from "../../helpers/numeroBrasileiro";
 
+/*
+ * Campos do CLIENTE sem o preenchimento automático do aparelho (2026-11-30,
+ * Rapha Tech: "ao abrir nova O.S., procurando cliente no CRM, abriu a procura
+ * na minha agenda pessoal"). O tablet reconhece "Nome"/"Telefone" e sobrepõe
+ * os contatos do aparelho à lista do CRM. `autoComplete="off"` sozinho o
+ * Chrome e o Safari ignoram nesses campos; um valor que não é de nenhum tipo
+ * conhecido, mais um `name` sem "name"/"tel", tira o campo da heurística.
+ */
+const semAutofill = (nome) => ({
+  autoComplete: "nope-crm",
+  name: `crm-os-${nome}`,
+  "data-lpignore": "true",
+  "data-form-type": "other",
+});
+
 const useStyles = makeStyles((theme) => ({
   sectionTitle: {
     fontSize: 11,
@@ -1020,6 +1035,7 @@ const ServiceOrderModal = ({
                         label="Contato do CRM (opcional)"
                         variant="outlined"
                         margin="dense"
+                        inputProps={{ ...params.inputProps, ...semAutofill("busca") }}
                         helperText="Escolha para preencher nome e telefone e poder enviar a O.S. pelo WhatsApp. Sem contato, o envio usa o telefone digitado abaixo."
                         InputProps={{
                           ...params.InputProps,
@@ -1073,9 +1089,10 @@ const ServiceOrderModal = ({
                   renderInput={(params) => (
                     <TextField
                       {...params}
-                      label="Nome *"
+                      label="Cliente *"
                       variant="outlined"
                       margin="dense"
+                      inputProps={{ ...params.inputProps, ...semAutofill("cliente") }}
                       helperText={
                         contatoVinculado
                           ? "Cliente do CRM vinculado."
@@ -1098,6 +1115,7 @@ const ServiceOrderModal = ({
               </Grid>
               <Grid item xs={12} sm={6}>
                 {field("Telefone", "customerPhone", {
+                  inputProps: semAutofill("fone"),
                   helperText: telefoneParaEnvio,
                 })}
               </Grid>
