@@ -296,6 +296,34 @@ class ServiceOrder extends Model<ServiceOrder> {
   @Column(DataType.DATE)
   alertaOrcamentoEm: Date | null;
 
+  /** Dupla conferência na entrega: quem conferiu (2ª pessoa) e quando. */
+  @ForeignKey(() => User)
+  @Column
+  conferidoPorId: number | null;
+
+  @BelongsTo(() => User, "conferidoPorId")
+  conferidoPor: User;
+
+  @Column(DataType.DATE)
+  conferidoEm: Date | null;
+
+  /** JSON do checklist de acessórios marcado na entrega. */
+  @Column(DataType.TEXT)
+  entregaAcessorios: string | null;
+
+  /** JSON [{ arquivo, status, em }]: fotos do reparo, mandadas com o aviso do status. */
+  @Column(DataType.TEXT)
+  fotosManutencao: string | null;
+
+  /** Aviso de "pronto" guardado até o último equipamento do cliente ficar pronto. */
+  @Default(false)
+  @Column(DataType.BOOLEAN)
+  avisoProntoAdiado: boolean;
+
+  /** Compromisso da previsão de entrega na agenda Google. */
+  @Column(DataType.STRING)
+  agendaEventoId: string | null;
+
   @HasMany(() => ServiceOrderItem)
   items: ServiceOrderItem[];
 
