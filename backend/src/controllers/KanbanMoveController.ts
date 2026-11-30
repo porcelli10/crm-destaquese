@@ -8,7 +8,7 @@ import DefinirPapelDaColunaViaApiService from "../services/TagServices/DefinirPa
 import ListarMensagensViaApiService from "../services/TicketServices/ListarMensagensViaApiService";
 import ListarFunilViaApiService from "../services/TicketServices/ListarFunilViaApiService";
 import { ListarCardsDoFunilViaApi, DefinirEtiquetasDoCardViaApi } from "../services/TicketServices/CarteiraViaApiService";
-import { CriarColunaViaApi, CriarAutomacaoViaApi, CriarTemplateViaApi, CriarFunilMensagensViaApi, ListarFunisMensagensViaApi, AplicarModeloViaApi } from "../services/TicketServices/ConfigurarFunilViaApiService";
+import { CriarColunaViaApi, CriarAutomacaoViaApi, CriarTemplateViaApi, CriarFunilMensagensViaApi, ListarFunisMensagensViaApi, TrocarTemplateDoFunilViaApi, AplicarModeloViaApi } from "../services/TicketServices/ConfigurarFunilViaApiService";
 import { ExcluirColunaViaApi } from "../services/TicketServices/ExcluirColunaViaApiService";
 import { getIO } from "../libs/socket";
 import { InfoDaConexaoViaApi, ListarTemplatesViaApi, AtivarAutomacaoViaApi } from "../services/TicketServices/ConexaoViaApiService";
@@ -303,6 +303,13 @@ export const createMessageFunnelViaApi = async (req: Request, res: Response): Pr
 export const listMessageFunnelsViaApi = async (req: Request, res: Response): Promise<Response> => {
   const { whatsappId } = req.params as unknown as { whatsappId: number };
   return res.status(200).json({ funnels: await ListarFunisMensagensViaApi(whatsappId) });
+};
+
+/** POST /api/kanban/funnels/template  body: { funnelId, from, to } — troca o template dos passos (só por APROVADO) */
+export const swapFunnelTemplateViaApi = async (req: Request, res: Response): Promise<Response> => {
+  const { whatsappId } = req.params as unknown as { whatsappId: number };
+  const b = req.body || {};
+  return res.status(200).json(await TrocarTemplateDoFunilViaApi({ whatsappId, funnelId: b.funnelId, from: b.from, to: b.to }));
 };
 
 // ── Botão "Recuperação de orçamento" do sistema de agentes (16/10/2026) ──────

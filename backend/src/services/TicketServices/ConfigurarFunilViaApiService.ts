@@ -5,6 +5,8 @@ import Pipeline from "../../models/Pipeline";
 import Tag from "../../models/Tag";
 import KanbanAutomation from "../../models/KanbanAutomation";
 import MessageFunnel from "../../models/MessageFunnel";
+import MessageFunnelStep from "../../models/MessageFunnelStep";
+import { ListarTemplatesViaApi } from "./ConexaoViaApiService";
 import SalvarFunilService from "../MessageFunnelServices/SalvarFunilService";
 import ListarFunisService from "../MessageFunnelServices/ListarFunisService";
 import { lerMapaDeVariaveis } from "../../helpers/canaisDaCampanha";
@@ -474,6 +476,51 @@ export async function ListarFunisMensagensViaApi(whatsappId: number) {
       media: p.media ? { id: p.media.id, name: p.media.name, mediaType: p.media.mediaType } : null
     }))
   }));
+}
+
+/**
+ * TROCA do template nos passos de UM funil de mensagens (30/11/2026, Fábio: "API do CRM" em vez de acesso ao servidor).
+ * Caso de origem: CB iPhones (empresa 42, 28/11) — templates de assistência numa loja que vende iPhone; os novos ficaram
+ * PENDING na Meta e a troca nos funis só saiu com SQL rodado de dentro do servidor. Travas: funil da EMPRESA da conexão;
+ * o novo tem de estar APROVADO na conexão (se a lista da Meta não vier, recusa — escrita não adivinha); só os passos que
+ * usam exatamente `from` mudam. O idioma passa a ser o do template novo.
+ */
+export interface TrocarTemplateDoFunilRequest {
+  whatsappId: number;
+  funnelId: number;
+  from: string;
+  to: string;
+}
+
+export async function TrocarTemplateDoFunilViaApi(r: TrocarTemplateDoFunilRequest) {
+  const whatsapp = await empresaDaConexao(r.whatsappId);
+  const funnelId = Number(r.funnelId);
+  const de = String(r.from || "").trim();
+  const para = String(r.to || "").trim();
+  if (!Number.isInteger(funnelId) || funnelId <= 0) throw new AppError("Informe funnelId", 400);
+  if (!de || !para) throw new AppError("Informe from e to (nomes dos templates)", 400);
+  if (de === para) throw new AppError("from e to são o mesmo template", 400);
+
+  const funil = await MessageFunnel.findOne({ where: { id: funnelId, companyId: whatsapp.companyId } });
+  if (!funil) throw new AppError("Funil não encontrado nesta empresa", 404);
+
+  let lista: Awaited<ReturnType<typeof ListarTemplatesViaApi>>;
+  try {
+    lista = await ListarTemplatesViaApi(r.whatsappId);
+  } catch (e) {
+    if (e instanceof AppError) throw e;
+    throw new AppError("Não consegui conferir o template na Meta agora — tente de novo", 502);
+  }
+  const tpl = lista.find(t => t.name === para);
+  if (!tpl) throw new AppError(`Template ${para} não existe nesta conexão`, 404);
+  if (tpl.status !== "APPROVED") throw new AppError(`Template ${para} está ${tpl.status || "sem status"} na Meta — só troca por APROVADO`, 400);
+
+  const [trocados] = await MessageFunnelStep.update(
+    { templateName: para, templateLanguage: tpl.language || "pt_BR" },
+    { where: { funnelId, templateName: de } }
+  );
+  logger.info(`[kanban-api] conexão ${r.whatsappId} trocou ${de} → ${para} (${tpl.category ?? "?"}) no funil "${funil.name}" (${funnelId}): ${trocados} passo(s)`);
+  return { funnel: { id: funil.id, name: funil.name }, from: de, to: para, category: tpl.category, language: tpl.language, trocados };
 }
 
 // ── 5. modelo de pipeline inteiro (26/10/2026) ────────────────────────────────
