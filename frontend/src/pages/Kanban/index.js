@@ -605,6 +605,39 @@ const useStyles = makeStyles((theme) => ({
         : "rgba(167,139,250,0.10)",
     fontSize: "0.85rem",
   },
+  // A tarja de filtro ativo: âmbar e com borda à esquerda, para não ser
+  // confundida com as faixas roxas (seleção, cards parados). As cores são
+  // fixas nos dois modos porque o fundo é sempre o mesmo âmbar claro/escuro.
+  tarjaDeFiltro: {
+    display: "flex",
+    alignItems: "center",
+    flexWrap: "wrap",
+    gap: 8,
+    padding: theme.spacing(1, 2),
+    borderBottom: `1px solid ${theme.palette.borda}`,
+    borderLeft: "4px solid #D97706",
+    backgroundColor: theme.palette.type === "light" ? "#FEF3C7" : "rgba(217,119,6,0.18)",
+    color: theme.palette.type === "light" ? "#78350F" : "#FCD34D",
+    fontSize: "0.85rem",
+  },
+  tarjaIcone: { color: "inherit" },
+  tarjaTitulo: {
+    fontWeight: 800,
+    textTransform: "uppercase",
+    letterSpacing: 0.6,
+  },
+  tarjaTexto: { fontWeight: 500 },
+  tarjaFicha: {
+    backgroundColor: theme.palette.type === "light" ? "#FFFFFF" : "rgba(0,0,0,0.25)",
+    color: "inherit",
+    border: "1px solid rgba(217,119,6,0.45)",
+    maxWidth: 360,
+  },
+  tarjaBotao: {
+    color: "inherit",
+    borderColor: "currentColor",
+    fontWeight: 700,
+  },
   // A faixa da seleção múltipla: tingida da primária para dizer "você está
   // num modo", e não mais uma linha branca igual à de cima.
   faixaDeSelecao: {
@@ -823,6 +856,21 @@ const Kanban = () => {
   const passaNasEtiquetas = (ticket) =>
     !temEtiquetas ||
     (ticket.tags || []).some((t) => etiquetasAtivas.includes(t.id));
+  // Busca de lead: nome ou número do contato. Vazio = mostra tudo. Uma régua
+  // só, usada pelo quadro e pela tarja de filtro (o número dela tem de bater
+  // com o que está na tela).
+  const termoDaBusca = buscaAplicada.trim().toLowerCase();
+  const passaNaBusca = (t) => {
+    if (!termoDaBusca) return true;
+    // "(11) 98888-7777" tem de achar 5511988887777.
+    const digitos = termoDaBusca.replace(/\D/g, "");
+    return (
+      (t.nomeDoLead || "").toLowerCase().includes(termoDaBusca) ||
+      (t.contact?.name || "").toLowerCase().includes(termoDaBusca) ||
+      (t.contact?.number || "").includes(termoDaBusca) ||
+      (digitos.length >= 3 && (t.contact?.number || "").includes(digitos))
+    );
+  };
   const socketManager = useContext(SocketContext);
   const refreshTimer = useRef(null);
   /*
@@ -1908,22 +1956,10 @@ const Kanban = () => {
     // (não-kanban) sumia do board. Agora consideramos só as tags de coluna.
     const kanbanTagIds = tags.map((t) => t.id);
 
-    // Busca de lead: filtra por nome ou número do contato (aplicada a todas as
-    // colunas). Vazio = mostra tudo.
-    const term = buscaAplicada.trim().toLowerCase();
-    // "(11) 98888-7777" tem de achar 5511988887777.
-    const termDigitos = term.replace(/\D/g, "");
-    const daEtiqueta = tickets.filter(passaNasEtiquetas);
-    const visibleTickets = term
-      ? daEtiqueta.filter(
-          (t) =>
-            (t.nomeDoLead || "").toLowerCase().includes(term) ||
-            (t.contact?.name || "").toLowerCase().includes(term) ||
-            (t.contact?.number || "").includes(term) ||
-            (termDigitos.length >= 3 &&
-              (t.contact?.number || "").includes(termDigitos))
-        )
-      : daEtiqueta;
+    // Etiquetas e busca (aplicadas a todas as colunas).
+    const visibleTickets = tickets.filter(
+      (t) => passaNasEtiquetas(t) && passaNaBusca(t)
+    );
 
     const filteredTickets = visibleTickets.filter(
       (ticket) =>
@@ -2988,55 +3024,83 @@ const Kanban = () => {
         </div>
       )}
 
-      {temPeriodo && (
-        <div className={classes.faixaDePeriodo} role="region" aria-label="Filtro de período">
-          <FilterListOutlinedIcon fontSize="small" />
-          <span style={{ fontWeight: 700 }}>
-            {campoDeData === "movimentacao"
-              ? "Mostrando só os leads movimentados"
-              : "Mostrando só os leads que entraram"}
-            {periodoNoAr?.de && periodoNoAr?.ate
-              ? ` de ${formatarDia(periodoNoAr.de)} a ${formatarDia(periodoNoAr.ate)}`
-              : periodoNoAr?.de
-              ? ` a partir de ${formatarDia(periodoNoAr.de)}`
-              : periodoNoAr?.ate
-              ? ` até ${formatarDia(periodoNoAr.ate)}`
-              : ""}
+      {/*
+        A TARJA DE FILTRO (2026-11-30, pedido de cliente). Uma só, para
+        qualquer filtro ligado — período, etiquetas ou busca —, em âmbar e com
+        o aviso escrito: as duas faixas antigas (período e etiquetas) eram um
+        roxo de 7% que passava despercebido, e a busca não tinha faixa
+        nenhuma. O filtro FICA GUARDADO entre visitas, então "meus leads
+        sumiram" quase sempre é um filtro que ninguém lembra de ter ligado.
+        Cada filtro vira uma ficha com o próprio ×; "Limpar filtros" tira tudo.
+      */}
+      {(temPeriodo || temEtiquetas || Boolean(termoDaBusca)) && (
+        <div className={classes.tarjaDeFiltro} role="alert" aria-label="Filtro ativo">
+          <FilterListOutlinedIcon fontSize="small" className={classes.tarjaIcone} />
+          <span className={classes.tarjaTitulo}>Filtro ativo</span>
+          <span className={classes.tarjaTexto}>
+            mostrando {tickets.filter((t) => passaNasEtiquetas(t) && passaNaBusca(t)).length} card
+            {tickets.filter((t) => passaNasEtiquetas(t) && passaNaBusca(t)).length === 1 ? "" : "s"}
+            {" "}— o quadro não está completo
           </span>
-          <span style={{ color: tom.fraco }}>
-            — {tickets.length} card{tickets.length === 1 ? "" : "s"} no recorte
-          </span>
+          {temPeriodo && (
+            <Chip
+              size="small"
+              className={classes.tarjaFicha}
+              label={
+                (campoDeData === "movimentacao" ? "Movimentados" : "Entraram") +
+                (periodoNoAr?.de && periodoNoAr?.ate
+                  ? ` de ${formatarDia(periodoNoAr.de)} a ${formatarDia(periodoNoAr.ate)}`
+                  : periodoNoAr?.de
+                  ? ` a partir de ${formatarDia(periodoNoAr.de)}`
+                  : periodoNoAr?.ate
+                  ? ` até ${formatarDia(periodoNoAr.ate)}`
+                  : " no período escolhido")
+              }
+              onDelete={() => aplicarFiltros({ atalho: "tudo", de: "", ate: "", campoDeData })}
+            />
+          )}
+          {temEtiquetas && (
+            <Chip
+              size="small"
+              className={classes.tarjaFicha}
+              label={
+                `Etiqueta${etiquetasAtivas.length === 1 ? "" : "s"}: ` +
+                etiquetasAtivas
+                  .map((id) => (opcoesDeEtiqueta || []).find((o) => o.id === id)?.name || `#${id}`)
+                  .join(" ou ")
+              }
+              onDelete={() => aplicarEtiquetas([])}
+            />
+          )}
+          {Boolean(termoDaBusca) && (
+            <Chip
+              size="small"
+              className={classes.tarjaFicha}
+              label={`Busca: "${buscaAplicada.trim()}"`}
+              onDelete={() => {
+                setSearch("");
+                setBuscaAplicada("");
+              }}
+            />
+          )}
           <div style={{ flex: 1 }} />
-          <Button size="small" color="primary" onClick={(e) => abrirFiltros(e.currentTarget)}>
-            Alterar
-          </Button>
-          <Button size="small" onClick={() => aplicarFiltros({ atalho: "tudo", de: "", ate: "", campoDeData })}>
-            Limpar
-          </Button>
-        </div>
-      )}
-
-      {/* A faixa do filtro de etiquetas — pelo mesmo motivo da do período. */}
-      {temEtiquetas && (
-        <div className={classes.faixaDePeriodo} role="region" aria-label="Filtro de etiquetas">
-          <FilterListOutlinedIcon fontSize="small" />
-          <span style={{ fontWeight: 700 }}>
-            Mostrando só os cards com a{etiquetasAtivas.length === 1 ? "" : "s"} etiqueta
-            {etiquetasAtivas.length === 1 ? "" : "s"}{" "}
-            {etiquetasAtivas
-              .map((id) => (opcoesDeEtiqueta || []).find((o) => o.id === id)?.name || `#${id}`)
-              .join(" ou ")}
-          </span>
-          <span style={{ color: tom.fraco }}>
-            — {tickets.filter(passaNasEtiquetas).length} card
-            {tickets.filter(passaNasEtiquetas).length === 1 ? "" : "s"}
-          </span>
-          <div style={{ flex: 1 }} />
-          <Button size="small" color="primary" onClick={(e) => abrirFiltros(e.currentTarget)}>
-            Alterar
-          </Button>
-          <Button size="small" onClick={() => aplicarEtiquetas([])}>
-            Limpar
+          {(temPeriodo || temEtiquetas) && (
+            <Button size="small" onClick={(e) => abrirFiltros(e.currentTarget)}>
+              Alterar
+            </Button>
+          )}
+          <Button
+            size="small"
+            variant="outlined"
+            className={classes.tarjaBotao}
+            onClick={() => {
+              if (temPeriodo) aplicarFiltros({ atalho: "tudo", de: "", ate: "", campoDeData });
+              if (temEtiquetas) aplicarEtiquetas([]);
+              setSearch("");
+              setBuscaAplicada("");
+            }}
+          >
+            Limpar filtros
           </Button>
         </div>
       )}

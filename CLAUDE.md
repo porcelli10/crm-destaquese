@@ -6810,6 +6810,16 @@ por ela é o mesmo que olhar a coluna.
 - Etiqueta guardada que foi apagada (ou virou coluna) sai do filtro sozinha —
   senão o quadro ficaria vazio sem dizer por quê.
 
+## Kanban — tarja de filtro ativo (2026-11-30)
+
+Pedido de cliente: aviso claro quando o quadro está filtrado. As faixas
+separadas de período e de etiquetas (roxo de 7%, fácil de não ver) viraram UMA
+tarja âmbar com borda à esquerda, "FILTRO ATIVO — mostrando N cards", que
+aparece com qualquer filtro: período, etiquetas **ou busca** (a busca não
+tinha aviso). Cada filtro é uma ficha com × própria; "Limpar filtros" tira
+todos. O número sai de `passaNasEtiquetas` + `passaNaBusca`, as mesmas
+funções que montam o quadro. Filtro novo no Kanban entra nesta tarja.
+
 ## Kanban — notas dentro do card (2026-09-18)
 
 Pedido de um cliente, via Fabio: *"um campo de anotações dentro do card, com
