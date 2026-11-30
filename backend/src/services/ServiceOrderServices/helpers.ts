@@ -69,7 +69,8 @@ export const WRITABLE_FIELDS = [
   "kind",
   "filmApplied",
   "filmType",
-  "retiradoEm"
+  "retiradoEm",
+  "fotosManutencao"
 ];
 
 export const pickWritable = (data: any = {}): any => {
@@ -126,6 +127,12 @@ export const serviceOrderIncludes = [
   {
     model: User,
     as: "user",
+    attributes: ["id", "name"]
+  },
+  // Quem fez a 2ª conferência na entrega (2026-11-30).
+  {
+    model: User,
+    as: "conferidoPor",
     attributes: ["id", "name"]
   }
 ];

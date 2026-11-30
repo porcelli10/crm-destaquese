@@ -12,6 +12,7 @@ import PrintOutlinedIcon from "@material-ui/icons/PrintOutlined";
 import { makeStyles } from "@material-ui/core/styles";
 
 import api from "../../services/api";
+import ServiceOrderEntregaDialog from "../ServiceOrderEntregaDialog";
 import toastError from "../../errors/toastError";
 import {
   statusLabel,
@@ -116,8 +117,12 @@ const Linha = ({ rotulo, children }) => {
 const ServiceOrderScanDialog = ({ order, onClose, onOpenOrder, onPrintLabel }) => {
   const classes = useStyles();
   const [outras, setOutras] = useState(null);
+  // Entrega pelo balcão: bipou a O.S. pronta → "Registrar entrega".
+  const [entregando, setEntregando] = useState(null);
+  const [entregue, setEntregue] = useState(false);
 
   useEffect(() => {
+    setEntregue(false);
     setOutras(null);
     if (!order?.contactId) return undefined;
 
@@ -229,6 +234,11 @@ const ServiceOrderScanDialog = ({ order, onClose, onOpenOrder, onPrintLabel }) =
 
       <DialogActions>
         <Button onClick={onClose}>Fechar</Button>
+        {["concluido", "garantia", "reprovado", "sem_reparo"].includes(order.status) && !order.retiradoEm && !entregue && (
+          <Button color="primary" variant="outlined" onClick={() => setEntregando(order)}>
+            Registrar entrega
+          </Button>
+        )}
         <Button
           startIcon={<PrintOutlinedIcon />}
           onClick={() => onPrintLabel(order)}
@@ -244,6 +254,11 @@ const ServiceOrderScanDialog = ({ order, onClose, onOpenOrder, onPrintLabel }) =
           Abrir O.S.
         </Button>
       </DialogActions>
+      <ServiceOrderEntregaDialog
+        order={entregando}
+        onClose={() => setEntregando(null)}
+        onEntregue={() => setEntregue(true)}
+      />
     </Dialog>
   );
 };

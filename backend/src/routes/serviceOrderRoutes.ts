@@ -166,6 +166,9 @@ serviceOrderRoutes.post(
 
 serviceOrderRoutes.get("/service-orders", isAuth, ServiceOrderController.index);
 
+// Entrega ao cliente com checklist de acessórios e 2ª conferência.
+serviceOrderRoutes.post("/service-orders/:id/entrega", isAuth, ServiceOrderController.registrarEntrega);
+
 serviceOrderRoutes.post("/service-orders", isAuth, ServiceOrderController.store);
 
 serviceOrderRoutes.get(

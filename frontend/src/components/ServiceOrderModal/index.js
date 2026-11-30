@@ -39,6 +39,7 @@ import api from "../../services/api";
 import { buscarCep, digitosDoCep, formatarCep } from "../../helpers/cep";
 import { lerDocumento } from "../../helpers/documento";
 import redimensionarFoto from "../../helpers/redimensionarFoto";
+import ServiceOrderEntregaDialog from "../ServiceOrderEntregaDialog";
 import AddAPhotoOutlinedIcon from "@material-ui/icons/AddAPhotoOutlined";
 import CloseIcon from "@material-ui/icons/Close";
 import toastError from "../../errors/toastError";
@@ -214,6 +215,15 @@ const lerFotos = (bruto) => {
   }
 };
 
+const lerFotosReparo = (bruto) => {
+  try {
+    const lista = typeof bruto === "string" ? JSON.parse(bruto) : bruto;
+    return Array.isArray(lista) ? lista.filter((f) => f && typeof f.arquivo === "string") : [];
+  } catch {
+    return [];
+  }
+};
+
 const urlDaFoto = (nome) =>
   `${process.env.REACT_APP_BACKEND_URL}/public/${encodeURIComponent(nome)}`;
 
@@ -259,6 +269,10 @@ const ServiceOrderModal = ({
   const [order, setOrder] = useState(emptyOrder);
   const [checklist, setChecklist] = useState({});
   const [fotos, setFotos] = useState([]);
+  // Fotos do reparo: [{ arquivo, status, em, enviada }] (2026-11-30).
+  const [fotosReparo, setFotosReparo] = useState([]);
+  const [enviandoFotoReparo, setEnviandoFotoReparo] = useState(false);
+  const [entregando, setEntregando] = useState(null);
   const [enviandoFoto, setEnviandoFoto] = useState(false);
   const [tecnicos, setTecnicos] = useState([]);
   const [items, setItems] = useState([]);
@@ -332,6 +346,7 @@ const ServiceOrderModal = ({
       });
       setChecklist(parseChecklist(data.checklist));
       setFotos(lerFotos(data.entryPhotos));
+      setFotosReparo(lerFotosReparo(data.fotosManutencao));
       const itensDaOs = (data.items || []).map((item) => ({
         productId: item.productId || null,
         description: item.description,
@@ -387,6 +402,7 @@ const ServiceOrderModal = ({
     setOrder({ ...emptyOrder, ...(initialData || {}) });
     setChecklist({});
     setFotos([]);
+    setFotosReparo([]);
     setItems([]);
     setValorServico("");
     setSavedId(null);
@@ -658,6 +674,7 @@ const ServiceOrderModal = ({
     checklist: serializeChecklist(checklist),
     entryNotes: order.entryNotes || "",
     entryPhotos: JSON.stringify(fotos),
+    fotosManutencao: JSON.stringify(fotosReparo),
     technicianId: order.technicianId || null,
     discount: toNumber(order.discount),
     warrantyDays: parseInt(order.warrantyDays, 10) || 0,
@@ -712,6 +729,29 @@ const ServiceOrderModal = ({
       toastError(err);
     } finally {
       setEnviandoFoto(false);
+    }
+  };
+
+  const handleFotosReparo = async (e) => {
+    const arquivos = Array.from(e.target.files || []);
+    e.target.value = "";
+    if (!arquivos.length) return;
+    setEnviandoFotoReparo(true);
+    try {
+      for (const arquivo of arquivos) {
+        const reduzida = await redimensionarFoto(arquivo);
+        const form = new FormData();
+        form.append("file", reduzida, "foto-reparo.jpg");
+        const { data } = await api.post("/service-orders/photo", form);
+        setFotosReparo((atual) => [
+          ...atual,
+          { arquivo: data.fileName, status: order.status, em: new Date().toISOString() },
+        ]);
+      }
+    } catch (err) {
+      toastError(err);
+    } finally {
+      setEnviandoFotoReparo(false);
     }
   };
 
@@ -1478,6 +1518,49 @@ const ServiceOrderModal = ({
               </Grid>
             </Grid>
 
+            {savedId && (
+              <>
+                <Typography className={classes.sectionTitle}>Fotos do reparo</Typography>
+                <Typography variant="caption" color="textSecondary">
+                  Fotos tiradas durante o serviço. Se a loja ligou "fotos no aviso", elas vão ao cliente junto com o próximo
+                  aviso de situação (com a janela de 24h aberta).
+                </Typography>
+                <div style={{ display: "flex", flexWrap: "wrap", gap: 8, margin: "6px 0 12px" }}>
+                  {fotosReparo.map((f) => (
+                    <div key={f.arquivo} style={{ position: "relative" }}>
+                      <a href={urlDaFoto(f.arquivo)} target="_blank" rel="noopener noreferrer">
+                        <img
+                          src={urlDaFoto(f.arquivo)}
+                          alt="Foto do reparo"
+                          style={{ width: 88, height: 88, objectFit: "cover", borderRadius: 6, opacity: f.enviada ? 0.6 : 1 }}
+                        />
+                      </a>
+                      <div style={{ fontSize: 10, textAlign: "center" }}>{f.enviada ? "enviada" : "a enviar"}</div>
+                      {!f.enviada && (
+                        <IconButton
+                          size="small"
+                          aria-label="Remover foto do reparo"
+                          onClick={() => setFotosReparo((atual) => atual.filter((x) => x.arquivo !== f.arquivo))}
+                          style={{ position: "absolute", top: -6, right: -6, background: "#fff" }}
+                        >
+                          <CloseIcon fontSize="small" />
+                        </IconButton>
+                      )}
+                    </div>
+                  ))}
+                  <Button
+                    variant="outlined"
+                    component="label"
+                    disabled={enviandoFotoReparo}
+                    startIcon={enviandoFotoReparo ? <CircularProgress size={16} /> : <AddAPhotoOutlinedIcon />}
+                  >
+                    Foto do reparo
+                    <input type="file" accept="image/*" multiple hidden onChange={handleFotosReparo} />
+                  </Button>
+                </div>
+              </>
+            )}
+
             <Typography className={classes.sectionTitle}>Orçamento</Typography>
 
             <Grid container spacing={1}>
@@ -1633,7 +1716,7 @@ const ServiceOrderModal = ({
                     helperText: order.retiradoEm
                       ? "Retirado: os lembretes de retirada param."
                       : "Vazio = aguardando retirada (recebe os lembretes, se ligados).",
-                    InputProps: order.retiradoEm
+                    InputProps: order.retiradoEm || !savedId
                       ? undefined
                       : {
                           endAdornment: (
@@ -1641,18 +1724,21 @@ const ServiceOrderModal = ({
                               size="small"
                               color="primary"
                               style={{ whiteSpace: "nowrap" }}
-                              onClick={() =>
-                                setOrder((prev) => ({
-                                  ...prev,
-                                  retiradoEm: paraInputDataHora(new Date()),
-                                }))
-                              }
+                              onClick={() => setEntregando({ ...order, id: savedId, number: savedNumber || order.number })}
                             >
-                              Retirou agora
+                              Registrar entrega
                             </Button>
                           ),
                         },
                   })}
+                </Grid>
+              )}
+              {order.retiradoEm && order.conferidoPor?.name && (
+                <Grid item xs={12}>
+                  <Typography variant="body2" color="textSecondary">
+                    Conferido na entrega por {order.conferidoPor.name}
+                    {order.conferidoEm ? ` em ${new Date(order.conferidoEm).toLocaleString("pt-BR")}` : ""}.
+                  </Typography>
                 </Grid>
               )}
               {order.abandonadoEm && !order.retiradoEm && (
@@ -1748,6 +1834,19 @@ const ServiceOrderModal = ({
       <ServiceOrderLabelModal
         order={etiquetaOrder}
         onClose={() => setEtiquetaOrder(null)}
+      />
+      <ServiceOrderEntregaDialog
+        order={entregando}
+        onClose={() => setEntregando(null)}
+        onEntregue={(data) => {
+          setOrder((prev) => ({
+            ...prev,
+            retiradoEm: paraInputDataHora(data.retiradoEm),
+            conferidoPor: data.conferidoPor || null,
+            conferidoEm: data.conferidoEm || null,
+          }));
+          if (onSaved) onSaved(data);
+        }}
       />
     </Dialog>
   );

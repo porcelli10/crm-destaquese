@@ -26,7 +26,10 @@ export const STATUS_LABELS: Record<string, string> = {
   reprovado: "Reprovado",
   sem_reparo: "Sem reparo",
   concluido: "Concluído",
-  garantia: "Em garantia"
+  garantia: "Em garantia",
+  // Não é status (não está em SERVICE_ORDER_STATUSES): é a linha do histórico
+  // gravada pelo "Registrar entrega" (2026-11-30).
+  entregue: "Entregue ao cliente"
 };
 
 /*

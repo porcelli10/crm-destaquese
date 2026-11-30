@@ -14,6 +14,86 @@ import { renderNotificationMessage } from "./serviceOrderNotifications";
 import { variaveisDoTemplate } from "./serviceOrderTemplate";
 import { montarComponentes } from "../../helpers/variaveisDeTemplate";
 import { ShowServiceOrderNotificationsService } from "./ServiceOrderNotificationSettings";
+import path from "path";
+import fs from "fs";
+import { Op } from "sequelize";
+import uploadConfig from "../../config/upload";
+import SendWhatsAppMedia from "../WbotServices/SendWhatsAppMedia";
+import { ShowLembretesService } from "./lembretesDaOs";
+import { fotosPendentes, lerFotosDoReparo } from "./entregaDaOs";
+import { STATUS_QUE_ENCERRAM } from "./serviceOrderStatus";
+// Local, e não de `./helpers`: aquele importa o socket, e o aviso roda (e é
+// testado) sem ele.
+const formatServiceOrderNumber = (n: number | string): string => String(n || 0).padStart(4, "0");
+
+/*
+ * "Pronto" quando o cliente tem outro equipamento em serviço (opção
+ * `avisarProntoQuandoTodos`, 2026-11-30): o aviso fica guardado
+ * (`avisoProntoAdiado`) até o último ficar pronto — aí sai UM aviso, que cita
+ * os outros já prontos. Sem contato vinculado não dá para saber quem é o mesmo
+ * cliente: segue como sempre.
+ */
+const decidirAvisoDePronto = async (
+  serviceOrder: ServiceOrder,
+  companyId: number
+): Promise<{ adiar: boolean; outrosProntos: ServiceOrder[] }> => {
+  if (!serviceOrder.contactId) return { adiar: false, outrosProntos: [] };
+  const emServico = await ServiceOrder.count({
+    where: {
+      companyId,
+      contactId: serviceOrder.contactId,
+      id: { [Op.ne]: serviceOrder.id },
+      status: { [Op.notIn]: STATUS_QUE_ENCERRAM }
+    } as any
+  });
+  if (emServico > 0) return { adiar: true, outrosProntos: [] };
+  const outrosProntos = await ServiceOrder.findAll({
+    where: {
+      companyId,
+      contactId: serviceOrder.contactId,
+      id: { [Op.ne]: serviceOrder.id },
+      status: "concluido",
+      avisoProntoAdiado: true,
+      retiradoEm: null
+    } as any,
+    attributes: ["id", "number"]
+  });
+  return { adiar: false, outrosProntos };
+};
+
+/*
+ * Fotos do reparo ainda não mandadas (opção `fotosNoAviso`): vão logo depois
+ * do aviso, SÓ com a janela de 24h aberta — fora dela a Meta recusa mídia
+ * solta, e as fotos esperam o próximo aviso. Marca `enviada` foto a foto.
+ */
+const mandarFotosDoReparo = async (serviceOrder: ServiceOrder, ticket: any): Promise<void> => {
+  const fotos = lerFotosDoReparo(serviceOrder.fotosManutencao);
+  const pendentes = fotosPendentes(fotos);
+  if (!pendentes.length) return;
+  const enviadas = new Set<string>();
+  for (const foto of pendentes) {
+    const arquivo = path.resolve(uploadConfig.directory, foto.arquivo);
+    if (!fs.existsSync(arquivo)) continue;
+    try {
+      // eslint-disable-next-line no-await-in-loop
+      await SendWhatsAppMedia({
+        media: { path: arquivo, originalname: foto.arquivo, filename: foto.arquivo, mimetype: "image/jpeg" } as any,
+        ticket,
+        body: enviadas.size ? "" : `Fotos do serviço da O.S. ${formatServiceOrderNumber(serviceOrder.number)}`,
+        autor: AUTOR_SISTEMA
+      } as any);
+      enviadas.add(foto.arquivo);
+    } catch (err) {
+      logger.warn(`[O.S. ${serviceOrder.id}] foto do reparo ${foto.arquivo} não saiu: ${err}`);
+      break;
+    }
+  }
+  if (enviadas.size) {
+    await serviceOrder.update({
+      fotosManutencao: JSON.stringify(fotos.map(f => (enviadas.has(f.arquivo) ? { ...f, enviada: true } : f)))
+    });
+  }
+};
 
 interface Request {
   serviceOrder: ServiceOrder;
@@ -58,9 +138,38 @@ const NotifyServiceOrderStatusService = async ({
 
     if (!notification?.enabled) return;
 
-    const body = renderNotificationMessage(notification.message, serviceOrder);
+    const { equipe } = await ShowLembretesService(companyId);
+    let complemento = "";
+    let outrosProntos: ServiceOrder[] = [];
+    if (status === "concluido" && equipe.avisarProntoQuandoTodos) {
+      const decisao = await decidirAvisoDePronto(serviceOrder, companyId);
+      if (decisao.adiar) {
+        await serviceOrder.update({ avisoProntoAdiado: true });
+        logger.info(
+          `[O.S. ${serviceOrder.id}] "pronto" adiado: o cliente tem outro equipamento em serviço`
+        );
+        return;
+      }
+      outrosProntos = decisao.outrosProntos;
+      if (outrosProntos.length) {
+        complemento = `\n\nTambém ${outrosProntos.length > 1 ? "estão prontas" : "está pronta"}: O.S. ${outrosProntos
+          .map(o => formatServiceOrderNumber(o.number))
+          .join(", ")}.`;
+      }
+    }
 
-    if (!body) return;
+    const texto = renderNotificationMessage(notification.message, serviceOrder);
+
+    if (!texto) return;
+    const body = texto + complemento;
+    const limparAdiados = async () => {
+      if (outrosProntos.length) {
+        await ServiceOrder.update(
+          { avisoProntoAdiado: false },
+          { where: { id: outrosProntos.map(o => o.id) } as any }
+        );
+      }
+    };
 
     /*
      * `criarContato` fica FALSO aqui, e essa é a diferença que importa em
@@ -108,6 +217,8 @@ const NotifyServiceOrderStatusService = async ({
 
     if (dentroDaJanela) {
       await SendWhatsAppMessage({ body, ticket, autor: AUTOR_SISTEMA });
+      await limparAdiados();
+      if (equipe.fotosNoAviso) await mandarFotosDoReparo(serviceOrder, ticket);
 
       logger.info(
         `[O.S. ${serviceOrder.id}] aviso de status "${status}" enviado no ticket ${destino.ticketId}`
@@ -160,6 +271,7 @@ const NotifyServiceOrderStatusService = async ({
       return;
     }
 
+    await limparAdiados();
     logger.info(
       `[O.S. ${serviceOrder.id}] aviso de status "${status}" enviado pelo template "${template.name}" no ticket ${destino.ticketId}`
     );

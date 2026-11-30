@@ -310,6 +310,36 @@ const LembretesDaOsSection = ({ config, statusNaMeta, sugestoes, onChange }) => 
           control={
             <Switch
               color="primary"
+              checked={!!config.equipe?.exigirConferenciaNaEntrega}
+              onChange={(e) => onChange({ ...config, equipe: { ...config.equipe, exigirConferenciaNaEntrega: e.target.checked } })}
+            />
+          }
+          label="Entregar só com todos os acessórios conferidos e a 2ª conferência de outra pessoa"
+        />
+        <FormControlLabel
+          control={
+            <Switch
+              color="primary"
+              checked={!!config.equipe?.fotosNoAviso}
+              onChange={(e) => onChange({ ...config, equipe: { ...config.equipe, fotosNoAviso: e.target.checked } })}
+            />
+          }
+          label="Mandar as fotos do reparo junto com o aviso de situação ao cliente"
+        />
+        <FormControlLabel
+          control={
+            <Switch
+              color="primary"
+              checked={!!config.equipe?.avisarProntoQuandoTodos}
+              onChange={(e) => onChange({ ...config, equipe: { ...config.equipe, avisarProntoQuandoTodos: e.target.checked } })}
+            />
+          }
+          label="Cliente com outro equipamento em serviço: avisar “pronto” só quando todos ficarem prontos"
+        />
+        <FormControlLabel
+          control={
+            <Switch
+              color="primary"
               checked={!!config.equipe?.alertaVespera}
               onChange={(e) => onChange({ ...config, equipe: { ...config.equipe, alertaVespera: e.target.checked } })}
             />

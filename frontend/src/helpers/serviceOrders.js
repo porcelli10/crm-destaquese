@@ -21,6 +21,7 @@ const STATUS_LABELS = {
   sem_reparo: "Sem reparo",
   concluido: "Concluído",
   garantia: "Em garantia",
+  entregue: "Entregue ao cliente",
 };
 
 const STATUS_COLORS = {

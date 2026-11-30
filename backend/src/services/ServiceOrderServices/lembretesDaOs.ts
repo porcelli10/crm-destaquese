@@ -81,6 +81,12 @@ export interface RegrasDaEquipe {
    * pelo agente ou pela automação não passa por aqui.
    */
   exigirEntradaCompleta: boolean;
+  /** Entrega só com todos os acessórios conferidos e uma 2ª pessoa (`entregaDaOs`). */
+  exigirConferenciaNaEntrega: boolean;
+  /** O aviso de status ao cliente leva as fotos do reparo ainda não mandadas. */
+  fotosNoAviso: boolean;
+  /** Cliente com outro equipamento em serviço: o "pronto" espera o último ficar pronto. */
+  avisarProntoQuandoTodos: boolean;
 }
 
 export interface LembretesConfig {
@@ -120,7 +126,10 @@ export const LEMBRETES_PADRAO: LembretesConfig = {
     alertaVespera: false,
     alertaOrcamentoAtrasado: false,
     diasUteisOrcamento: 2,
-    exigirEntradaCompleta: false
+    exigirEntradaCompleta: false,
+    exigirConferenciaNaEntrega: false,
+    fotosNoAviso: false,
+    avisarProntoQuandoTodos: false
   },
   ativadoEm: null
 };
@@ -198,7 +207,10 @@ export const parseLembretesConfig = (raw?: string | null): LembretesConfig => {
       alertaVespera: eq.alertaVespera === true,
       alertaOrcamentoAtrasado: eq.alertaOrcamentoAtrasado === true,
       diasUteisOrcamento: inteiroEntre(eq.diasUteisOrcamento, 1, 30, P.equipe.diasUteisOrcamento),
-      exigirEntradaCompleta: eq.exigirEntradaCompleta === true
+      exigirEntradaCompleta: eq.exigirEntradaCompleta === true,
+      exigirConferenciaNaEntrega: eq.exigirConferenciaNaEntrega === true,
+      fotosNoAviso: eq.fotosNoAviso === true,
+      avisarProntoQuandoTodos: eq.avisarProntoQuandoTodos === true
     },
     ativadoEm
   };

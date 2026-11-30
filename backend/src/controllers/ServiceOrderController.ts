@@ -20,6 +20,7 @@ import { NOMES_DAS_VARIAVEIS } from "../services/ServiceOrderServices/valoresDaO
 import CriarTemplateDaOsService from "../services/ServiceOrderServices/CriarTemplateDaOsService";
 import StatusDoTemplateDaOsService from "../services/ServiceOrderServices/StatusDoTemplateDaOsService";
 import CriarTemplateFollowupService from "../services/ServiceOrderServices/CriarTemplateFollowupService";
+import RegistrarEntregaService from "../services/ServiceOrderServices/RegistrarEntregaService";
 import CriarTemplateDoLembreteService, {
   SUGESTOES as SUGESTOES_DE_LEMBRETE
 } from "../services/ServiceOrderServices/CriarTemplateDoLembreteService";
@@ -380,6 +381,21 @@ export const criarTemplate = async (
   });
 
   return res.json({ ...criado, variables: NOMES_DAS_VARIAVEIS });
+};
+
+// ---- Entrega ao cliente (checklist de acessórios + 2ª conferência) ----
+
+export const registrarEntrega = async (req: Request, res: Response): Promise<Response> => {
+  const { companyId, id: userId } = req.user;
+  const { acessorios, conferidoPorId } = req.body || {};
+  const os = await RegistrarEntregaService({
+    id: req.params.id,
+    companyId,
+    userId: Number(userId),
+    acessorios,
+    conferidoPorId
+  });
+  return res.json(os);
 };
 
 // ---- Régua de lembretes (orçamento, retirada, abandono) ----

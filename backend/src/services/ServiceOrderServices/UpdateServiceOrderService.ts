@@ -5,6 +5,7 @@ import User from "../../models/User";
 import { isValidStatus, osTemDataDeSaidaObrigatoria } from "./serviceOrderStatus";
 import NotifyServiceOrderStatusService from "./NotifyServiceOrderStatusService";
 import { ShowLembretesService, diaDaPrevisao, ehDiaUtilCivil } from "./lembretesDaOs";
+import { lerFotosDoReparo, mesclarFotosDoReparo } from "./entregaDaOs";
 import { aplicarTomador, comoObjeto, guardarTomadorNoContato } from "./tomadorDaOs";
 import ContatoDaOsPeloTelefoneService from "./ContatoDaOsPeloTelefoneService";
 import { normalizarTipoDeOs, paraBooleano } from "./tipoDaOs";
@@ -87,6 +88,23 @@ const UpdateServiceOrderService = async ({
   }
   if (payload.retiradoEm !== undefined) {
     payload.retiradoEm = toDateOrNull(payload.retiradoEm);
+    // Entrega conferida: com a opção ligada, marcar a retirada só pelo
+    // "Registrar entrega" (que confere acessórios e a 2ª pessoa). Igual ao que
+    // já está gravado não conta — o modal reenvia o campo a cada salvar.
+    const mesmo =
+      (payload.retiradoEm?.getTime?.() ?? null) ===
+      (serviceOrder.retiradoEm ? new Date(serviceOrder.retiradoEm).getTime() : null);
+    if (!mesmo && payload.retiradoEm && !serviceOrder.retiradoEm) {
+      const { equipe } = await ShowLembretesService(companyId);
+      if (equipe.exigirConferenciaNaEntrega) {
+        throw new AppError("Use \"Registrar entrega\" para entregar: a loja exige a conferência dos acessórios.", 400);
+      }
+    }
+  }
+  if (payload.fotosManutencao !== undefined) {
+    payload.fotosManutencao = JSON.stringify(
+      mesclarFotosDoReparo(lerFotosDoReparo(serviceOrder.fotosManutencao), lerFotosDoReparo(payload.fotosManutencao))
+    );
   }
   // Ausente não mexe no gravado (o PUT de status do quadro não manda o tipo).
   if (payload.kind !== undefined) {
