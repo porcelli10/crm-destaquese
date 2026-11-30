@@ -19199,3 +19199,27 @@ só o painel criava o "Principal" (`garantirPipelinePadrao`). O funil voltou a s
   `POST /api/kanban/automations/active`, quando o `GET /api/kanban/templates` mostra o template APPROVED — ou a
   loja, no painel. A marca separa "esperando template" de "a loja desligou de propósito": só a marcada é ligada.
 - A WABA é lida **uma vez** por aplicação (serve à decisão da automação e ao "template já existe").
+
+## O.S.: régua de lembretes, alertas da equipe, etiqueta com código de barras e TV da semana (2026-11-30)
+
+Pedidos da Rapha Tech (empresa 10, grupo 23–29/11 + documento do fluxo), feitos genéricos e **desligados por padrão**.
+
+- **Busca das O.S.** (`serviceOrderFilters`): cada PALAVRA tem de aparecer em algum campo (E entre palavras, OU entre
+  campos), sem acento/caixa (`translate(lower(...))`). Palavra só de dígitos também casa o `number`. Filtros `tecnicoId`
+  ("nenhum" = sem técnico) e `prazo` (vencido/hoje/amanha/semana/sem_prazo, só em andamento).
+- **Régua de lembretes** (`lembretesDaOs.ts` puro + `EnviarLembretesDaOsService`, job `LembretesOs` 10:30, só seg–sex;
+  config `Settings.osLembretes`, tela em Avisos): orçamento sem resposta (7, 15 e a cada 7 dias; total zero não lembra),
+  pronto sem retirada (a cada 7 dias, até `retiradoEm` — botão "Cliente retirou"), abandono aos 90 dias (`abandonadoEm` +
+  tarefa). **Só O.S. que chega ao status depois de `ativadoEm`** (o passivo não vira mensagem). Conversa nas últimas 48 h
+  adia (não duplica com o funil do Kanban). Janela aberta = texto livre; fechada = template (`lembrete_orcamento_os`,
+  `lembrete_retirada_os`, UTILITY, criados pela tela). Atraso de job vira UM lembrete (a contagem pula a casa).
+- **Alertas da equipe** (mesma config, `equipe`): exigir previsão de entrega num dia útil para aprovar; véspera do prazo
+  e orçamento parado há N dias úteis viram TAREFA do técnico; opção de só abrir O.S. pela TELA com telefone,
+  equipamento, defeito e fotos (O.S. do agente/automação não passa pelo controller).
+- **Variáveis novas:** `{{primeiro_nome}}`, `{{retirada_ate}}` (pronta + 90 dias). Texto gravado TODO em maiúsculas
+  (InforOS) sai "Camera Nikon D750" (`suavizarMaiusculas`); texto com minúscula fica como a loja escreveu.
+- **Etiqueta 40×25 mm** com Code 128 próprio (`frontend/src/helpers/code128.js`, sem dependência) + campo **Bipar** na
+  tela de O.S. (abre a O.S., fotos, acessórios e o alerta "cliente tem outro equipamento em serviço").
+- **Modo TV `?modo=semana`** (`helpers/painelTvSemana.ts`): colunas seg–sex pelo prazo, "Atrasadas" e alertas do dia.
+  Prontas sem retirada só aparecem depois de `ativadoEm`.
+- Migration `20261130120000-add-lembretes-to-service-orders` (6 colunas, só `addColumn`; testada up/down/up).
