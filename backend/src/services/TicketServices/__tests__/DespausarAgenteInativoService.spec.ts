@@ -44,7 +44,9 @@ import DespausarAgenteInativoService, {
   CHAVE_SO_CLIENTE_ESPERANDO,
   HORAS_PADRAO,
   MAX_POR_RODADA,
-  SEM_ETIQUETA_QUE_SEGURA_SQL
+  SEM_ETIQUETA_QUE_SEGURA_SQL,
+  IA_JA_ATENDEU_SQL,
+  DIAS_CONVERSA_RECENTE
 } from "../DespausarAgenteInativoService";
 import UpdateTicketService from "../UpdateTicketService";
 import ListSettingsServiceOne from "../../SettingServices/ListSettingsServiceOne";
@@ -548,11 +550,39 @@ describe("prazo em minutos e cliente esperando (Mac Fix, 2026-11-18)", () => {
 
     const where = buscarTickets.mock.calls[0][0].where;
     const sql = where[Op.and].map((l: any) => l.val).join(" ");
-    expect(sql).toBe(SEM_ETIQUETA_QUE_SEGURA_SQL);
+    expect(where[Op.and][0].val).toBe(SEM_ETIQUETA_QUE_SEGURA_SQL);
     expect(sql).toContain("NOT EXISTS");
     expect(sql).toContain("'ia desligada'");
     expect(sql).toContain("'suporte'");
     expect(sql).not.toContain("'ia pausada'");
     expect(sql).toContain('tt."ticketId" = "Ticket"."id"');
+  });
+
+  it("só devolve contato que a IA já atendeu (família, fornecedor e equipe ficam com a loja)", async () => {
+    configurar();
+    buscarTickets.mockResolvedValue([]);
+
+    await DespausarAgenteInativoService(9);
+
+    const sqls = buscarTickets.mock.calls[0][0].where[Op.and].map((l: any) => l.val);
+    expect(sqls).toContain(IA_JA_ATENDEU_SQL);
+    expect(IA_JA_ATENDEU_SQL).toContain(`m."origin" = 'ai'`);
+    expect(IA_JA_ATENDEU_SQL).toContain('t2."contactId" = "Ticket"."contactId"');
+  });
+
+  it("só devolve conversa com mensagem nos últimos dias (ligar a opção não acorda o passivo)", async () => {
+    configurar();
+    buscarTickets.mockResolvedValue([]);
+    const antes = Date.now();
+
+    await DespausarAgenteInativoService(9);
+
+    const sql = buscarTickets.mock.calls[0][0].where[Op.and].map((l: any) => l.val).join(" ");
+    const m = sql.match(/mr."createdAt" >= '([^']+)'/);
+    expect(m).not.toBeNull();
+    const desde = Date.parse(m![1]);
+    const esperado = antes - DIAS_CONVERSA_RECENTE * 24 * 60 * 60 * 1000;
+    expect(Math.abs(desde - esperado)).toBeLessThan(60 * 1000);
+    expect(sql).toContain('mr."importedHistory" = false');
   });
 });

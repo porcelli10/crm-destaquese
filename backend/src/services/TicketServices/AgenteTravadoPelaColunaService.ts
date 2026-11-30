@@ -123,6 +123,46 @@ export const agenteTravadoPelaColuna = async (
   }
 };
 
+/**
+ * Nome da etiqueta/coluna que mantém o agente pausado neste atendimento, ou `null`.
+ *
+ * Vai em TODA mensagem do cliente encaminhada ao agente (`agenteTravado`,
+ * 2026-11-30): a trava não pode depender só do `agent.pause` disparado quando a
+ * etiqueta entrou — perdido esse aviso, a IA falava por cima de "IA Desligada"
+ * (11 atendimentos em 3 dias: PyPlay, Tupa, Oficial TI, Mac Fix…). Com o nome em
+ * cada mensagem, o agente se repausa sozinho e não responde.
+ *
+ * **Nunca lança**: falha de banco devolve `null` e a mensagem segue como antes.
+ */
+export const etiquetaQueTravaOAgente = async (
+  companyId: number | null | undefined,
+  ticketId: number | null | undefined
+): Promise<string | null> => {
+  if (!companyId || !ticketId) return null;
+  try {
+    const linha: any = await TicketTag.findOne({
+      where: { ticketId },
+      attributes: ["ticketId"],
+      include: [
+        {
+          model: Tag,
+          attributes: ["name"],
+          required: true,
+          where: { companyId, manterAgentePausado: true }
+        }
+      ]
+    });
+    const nome = linha?.tag?.name ?? linha?.Tag?.name ?? null;
+    return linha ? String(nome || "etiqueta que mantém o agente pausado") : null;
+  } catch (erro: any) {
+    logger.warn(
+      `[travaDoAgente] não consegui conferir a trava do ticket ${ticketId} ` +
+        `(empresa ${companyId}): ${erro?.message || erro}`
+    );
+    return null;
+  }
+};
+
 interface SaidaRequest {
   ticketId: number;
   companyId: number;

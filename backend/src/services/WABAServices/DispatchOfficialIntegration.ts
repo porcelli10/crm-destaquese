@@ -7,6 +7,7 @@ import Ticket from "../../models/Ticket";
 import Contact from "../../models/Contact";
 import Whatsapp from "../../models/Whatsapp";
 import { logger } from "../../utils/logger";
+import { etiquetaQueTravaOAgente } from "../TicketServices/AgenteTravadoPelaColunaService";
 
 interface DispatchMessage {
   id?: string;
@@ -120,6 +121,12 @@ const DispatchOfficialIntegration = async ({
         : `${process.env.BACKEND_URL}/public/${message.mediaUrl}`
       : undefined;
 
+    // Etiqueta/coluna que mantém o agente pausado: vai em toda mensagem do CLIENTE para o
+    // agente se repausar mesmo se o agent.pause se perdeu (2026-11-30).
+    const agenteTravado = message.fromMe
+      ? null
+      : await etiquetaQueTravaOAgente(whatsapp?.companyId, ticket?.id);
+
     const payload = {
       channel,
       companyId: whatsapp.companyId,
@@ -143,6 +150,7 @@ const DispatchOfficialIntegration = async ({
           }
         : undefined,
       ...(quoted ? { quoted: { body: quoted.body, fromMe: quoted.fromMe } } : {}),
+      ...(agenteTravado ? { agenteTravado } : {}),
       raw
     };
 

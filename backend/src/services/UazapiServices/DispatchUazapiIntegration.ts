@@ -6,6 +6,7 @@ import QueueIntegrations from "../../models/QueueIntegrations";
 import Whatsapp from "../../models/Whatsapp";
 import Ticket from "../../models/Ticket";
 import { logger } from "../../utils/logger";
+import { etiquetaQueTravaOAgente } from "../TicketServices/AgenteTravadoPelaColunaService";
 
 interface Params {
   whatsapp: Whatsapp;
@@ -57,6 +58,12 @@ const DispatchUazapiIntegration = async ({
       ? `${process.env.BACKEND_URL}/public/${message.fileName}`
       : undefined;
 
+    // Etiqueta/coluna que mantém o agente pausado: vai em toda mensagem do CLIENTE para o
+    // agente se repausar mesmo se o agent.pause se perdeu (2026-11-30).
+    const agenteTravado = message.fromMe
+      ? null
+      : await etiquetaQueTravaOAgente(whatsapp?.companyId, ticket?.id);
+
     const payload = {
       channel: "uazapi",
       companyId: whatsapp.companyId,
@@ -71,6 +78,7 @@ const DispatchUazapiIntegration = async ({
       messageId: message.id,
       mediaUrl,
       contact: { name: contact.name, number: contact.number },
+      ...(agenteTravado ? { agenteTravado } : {}),
       raw
     };
 

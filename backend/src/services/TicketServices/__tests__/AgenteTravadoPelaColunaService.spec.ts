@@ -14,7 +14,7 @@ jest.mock("../ControlarAgenteDeIaService", () => ({
 }));
 jest.mock("../../../models/TicketTag", () => ({
   __esModule: true,
-  default: { findAll: jest.fn() }
+  default: { findAll: jest.fn(), findOne: jest.fn() }
 }));
 jest.mock("../../../models/Tag", () => ({ __esModule: true, default: {} }));
 jest.mock("../../../utils/logger", () => ({
@@ -26,7 +26,8 @@ import {
   EVENTOS_QUE_RETOMAM_O_AGENTE,
   ticketsComAgenteTravado,
   agenteTravadoPelaColuna,
-  retomarAgenteAoSairDaColuna
+  retomarAgenteAoSairDaColuna,
+  etiquetaQueTravaOAgente
 } from "../AgenteTravadoPelaColunaService";
 import ControlarAgenteDeIaService from "../ControlarAgenteDeIaService";
 import TicketTag from "../../../models/TicketTag";
@@ -218,5 +219,34 @@ describe("retomarAgenteAoSairDaColuna", () => {
     });
 
     expect(controlar).not.toHaveBeenCalled();
+  });
+});
+
+describe("etiquetaQueTravaOAgente", () => {
+  const buscarUm = TicketTag.findOne as unknown as jest.Mock;
+  beforeEach(() => buscarUm.mockReset());
+
+  it("devolve o nome da etiqueta que trava", async () => {
+    buscarUm.mockResolvedValue({ ticketId: 5, tag: { name: "IA Desligada" } });
+    await expect(etiquetaQueTravaOAgente(EMPRESA, 5)).resolves.toBe("IA Desligada");
+    expect(buscarUm.mock.calls[0][0].include[0].where).toEqual({
+      companyId: EMPRESA,
+      manterAgentePausado: true
+    });
+  });
+
+  it("sem etiqueta que trava devolve null", async () => {
+    buscarUm.mockResolvedValue(null);
+    await expect(etiquetaQueTravaOAgente(EMPRESA, 5)).resolves.toBeNull();
+  });
+
+  it("erro de banco devolve null (a mensagem segue)", async () => {
+    buscarUm.mockRejectedValue(new Error("banco fora"));
+    await expect(etiquetaQueTravaOAgente(EMPRESA, 5)).resolves.toBeNull();
+  });
+
+  it("sem ticket nem consulta", async () => {
+    await expect(etiquetaQueTravaOAgente(EMPRESA, null)).resolves.toBeNull();
+    expect(buscarUm).not.toHaveBeenCalled();
   });
 });

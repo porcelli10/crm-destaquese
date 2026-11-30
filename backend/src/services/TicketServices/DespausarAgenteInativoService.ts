@@ -89,6 +89,39 @@ export const SEM_ETIQUETA_QUE_SEGURA_SQL = `NOT EXISTS (
 )`;
 
 /*
+ * Só contato que a IA JÁ ATENDEU (2026-11-30, Fabio). Família, fornecedor,
+ * funcionário e cliente antigo da loja nunca falaram com o agente: devolvê-los
+ * punha a IA respondendo o pai do dono e o fornecedor (iC Store, Rei do
+ * Celular, 27/11). Medido 27–30/11: 2.300 das 9.717 devoluções eram de
+ * contatos sem nenhuma fala da IA. `origin = 'ai'` em qualquer atendimento do
+ * contato. No `where`, pelo mesmo motivo da etiqueta que segura.
+ */
+export const IA_JA_ATENDEU_SQL = `EXISTS (
+  SELECT 1 FROM "Tickets" t2
+  JOIN "Messages" m ON m."ticketId" = t2."id"
+  WHERE t2."contactId" = "Ticket"."contactId"
+    AND t2."companyId" = "Ticket"."companyId"
+    AND m."origin" = 'ai'
+)`;
+
+/*
+ * Só conversa RECENTE (2026-11-30, Fabio): precisa de mensagem nos últimos
+ * `DIAS_CONVERSA_RECENTE` dias. Ligar a opção numa empresa devolvia de uma vez
+ * as conversas paradas há meses — 8.305 devoluções em 27/11, ~7 mil delas com
+ * mais de 7 dias. Conversa mais velha que isso fica com a equipe (e o
+ * fechamento automático por inatividade cuida dela).
+ */
+export const DIAS_CONVERSA_RECENTE = 3;
+
+/** SQL da conversa recente. `desde` é uma data gerada aqui (ISO), nunca entrada de usuário. */
+export const conversaRecenteSql = (desde: Date): string => `EXISTS (
+  SELECT 1 FROM "Messages" mr
+  WHERE mr."ticketId" = "Ticket"."id"
+    AND mr."importedHistory" = false
+    AND mr."createdAt" >= '${desde.toISOString()}'
+)`;
+
+/*
  * Piso e teto do prazo. Menos de 1h devolveria conversa em curso — o atendente
  * que sai para almoçar perderia o atendimento e o robô responderia por cima
  * dele. Mais de uma semana não é "esfriou", é abandono, e para isso existe o
@@ -241,7 +274,15 @@ const DespausarAgenteInativoService = async (
       ...(preservaAtendente ? { userId: null } : {}),
       ...(soClienteEsperando ? { lastMessageFromMe: false } : {}),
       // No `where` pelo mesmo motivo do filtro de vendedor acima.
-      [Op.and]: [literal(SEM_ETIQUETA_QUE_SEGURA_SQL)]
+      [Op.and]: [
+        literal(SEM_ETIQUETA_QUE_SEGURA_SQL),
+        literal(IA_JA_ATENDEU_SQL),
+        literal(
+          conversaRecenteSql(
+            new Date(Date.now() - DIAS_CONVERSA_RECENTE * 24 * 60 * 60 * 1000)
+          )
+        )
+      ]
     },
     // `unreadMessages` entra na leitura porque o `UpdateTicketService` o zera
     // — ver `restaurarNaoLidas` no fim do laço.
