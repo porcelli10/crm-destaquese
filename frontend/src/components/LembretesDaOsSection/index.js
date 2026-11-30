@@ -277,6 +277,62 @@ const LembretesDaOsSection = ({ config, statusNaMeta, sugestoes, onChange }) => 
           </Grid>
         )}
       </div>
+
+      <Typography variant="subtitle2" style={{ marginTop: 8 }}>
+        Alertas para a equipe
+      </Typography>
+      <Typography variant="caption" className={classes.explicacao}>
+        Não vão para o cliente: viram tarefa no CRM para o técnico da O.S. (ou para a equipe, se não houver técnico) e
+        avisam na hora.
+      </Typography>
+      <div className={classes.regra}>
+        <FormControlLabel
+          control={
+            <Switch
+              color="primary"
+              checked={!!config.equipe?.exigirPrazoAoAprovar}
+              onChange={(e) => onChange({ ...config, equipe: { ...config.equipe, exigirPrazoAoAprovar: e.target.checked } })}
+            />
+          }
+          label="Exigir previsão de entrega (dia útil) para aprovar a O.S."
+        />
+        <FormControlLabel
+          control={
+            <Switch
+              color="primary"
+              checked={!!config.equipe?.alertaVespera}
+              onChange={(e) => onChange({ ...config, equipe: { ...config.equipe, alertaVespera: e.target.checked } })}
+            />
+          }
+          label="Avisar o técnico no dia útil anterior ao prazo, se a O.S. não estiver pronta"
+        />
+        <FormControlLabel
+          control={
+            <Switch
+              color="primary"
+              checked={!!config.equipe?.alertaOrcamentoAtrasado}
+              onChange={(e) => onChange({ ...config, equipe: { ...config.equipe, alertaOrcamentoAtrasado: e.target.checked } })}
+            />
+          }
+          label="Avisar quando a O.S. ficar sem orçamento por mais de"
+        />
+        {config.equipe?.alertaOrcamentoAtrasado && (
+          <Grid container spacing={1}>
+            <Grid item xs={6} sm={4}>
+              <TextField
+                label="Dias úteis"
+                type="number"
+                value={config.equipe.diasUteisOrcamento ?? 2}
+                onChange={(e) => onChange({ ...config, equipe: { ...config.equipe, diasUteisOrcamento: Number(e.target.value) } })}
+                variant="outlined"
+                margin="dense"
+                fullWidth
+                inputProps={{ min: 1, max: 30 }}
+              />
+            </Grid>
+          </Grid>
+        )}
+      </div>
     </>
   );
 };

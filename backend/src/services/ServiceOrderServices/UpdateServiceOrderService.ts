@@ -4,6 +4,7 @@ import ServiceOrderItem from "../../models/ServiceOrderItem";
 import User from "../../models/User";
 import { isValidStatus, osTemDataDeSaidaObrigatoria } from "./serviceOrderStatus";
 import NotifyServiceOrderStatusService from "./NotifyServiceOrderStatusService";
+import { ShowLembretesService, diaDaPrevisao, ehDiaUtilCivil } from "./lembretesDaOs";
 import { aplicarTomador, comoObjeto, guardarTomadorNoContato } from "./tomadorDaOs";
 import ContatoDaOsPeloTelefoneService from "./ContatoDaOsPeloTelefoneService";
 import { normalizarTipoDeOs, paraBooleano } from "./tipoDaOs";
@@ -97,6 +98,26 @@ const UpdateServiceOrderService = async ({
 
   const statusChanged =
     payload.status !== undefined && payload.status !== serviceOrder.status;
+
+  /*
+   * Prazo obrigatório ao aprovar (régua da O.S., "Alertas da equipe"): a data
+   * marcada na agenda de serviços vira o prazo, e o alerta de véspera depende
+   * dela. Desligado por padrão; só pesa na TROCA para "aprovado".
+   */
+  if (statusChanged && payload.status === "aprovado") {
+    const { equipe } = await ShowLembretesService(companyId);
+    if (equipe.exigirPrazoAoAprovar) {
+      const previsao =
+        payload.deliveryForecast !== undefined ? payload.deliveryForecast : serviceOrder.deliveryForecast;
+      const dia = diaDaPrevisao(previsao);
+      if (!dia) {
+        throw new AppError("Para aprovar, informe a previsão de entrega (o dia combinado com o cliente).", 400);
+      }
+      if (!ehDiaUtilCivil(dia)) {
+        throw new AppError("A previsão de entrega cai no fim de semana. Escolha um dia útil (segunda a sexta).", 400);
+      }
+    }
+  }
 
   if (statusChanged) {
     const user = userId ? await User.findByPk(userId) : null;

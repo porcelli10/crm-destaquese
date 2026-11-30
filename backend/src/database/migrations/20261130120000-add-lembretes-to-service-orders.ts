@@ -9,6 +9,9 @@ import { QueryInterface, DataTypes } from "sequelize";
  * - `abandonadoEm`: passou do prazo pronta sem retirada.
  * - `lembretesEnviados` / `ultimoLembreteEm`: quantas casas da régua do status
  *   atual já saíram; zeram quando o status muda.
+ * - `alertaPrazoPara`: o prazo ("YYYY-MM-DD") que já gerou o alerta de véspera
+ *   para a equipe (prazo remarcado alerta de novo).
+ * - `alertaOrcamentoEm`: quando a equipe foi avisada do orçamento atrasado.
  */
 module.exports = {
   up: async (queryInterface: QueryInterface) => {
@@ -29,9 +32,19 @@ module.exports = {
       type: DataTypes.DATE,
       allowNull: true
     });
+    await queryInterface.addColumn("ServiceOrders", "alertaPrazoPara", {
+      type: DataTypes.STRING(10),
+      allowNull: true
+    });
+    await queryInterface.addColumn("ServiceOrders", "alertaOrcamentoEm", {
+      type: DataTypes.DATE,
+      allowNull: true
+    });
   },
 
   down: async (queryInterface: QueryInterface) => {
+    await queryInterface.removeColumn("ServiceOrders", "alertaOrcamentoEm");
+    await queryInterface.removeColumn("ServiceOrders", "alertaPrazoPara");
     await queryInterface.removeColumn("ServiceOrders", "ultimoLembreteEm");
     await queryInterface.removeColumn("ServiceOrders", "lembretesEnviados");
     await queryInterface.removeColumn("ServiceOrders", "abandonadoEm");

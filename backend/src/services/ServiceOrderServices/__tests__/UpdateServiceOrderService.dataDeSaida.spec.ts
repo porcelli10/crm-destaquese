@@ -12,6 +12,11 @@ jest.mock("../../FinancialServices/CreateReceivableFromServiceOrderService", () 
 jest.mock("../LancarVendaDaOsService", () => ({ __esModule: true, default: jest.fn(), AjustarVendaDaOsService: jest.fn(), STATUS_QUE_VIRA_VENDA: "concluido" }));
 jest.mock("../MoverCardDaOsConcluidaService", () => ({ __esModule: true, default: jest.fn(), planejarCardDaOsConcluida: jest.fn().mockResolvedValue(null) }));
 jest.mock("../ComissaoDoTecnicoService", () => ({ RegistrarComissaoDoTecnicoService: jest.fn() }));
+const mockLembretes = jest.fn();
+jest.mock("../lembretesDaOs", () => ({
+  ...jest.requireActual("../lembretesDaOs"),
+  ShowLembretesService: (...a: any[]) => mockLembretes(...a)
+}));
 jest.mock("../helpers", () => {
   const real = jest.requireActual("../helpers");
   return { ...real, reloadServiceOrder: jest.fn(async () => ({ id: 1, status: "concluido", totalValue: 100 })), emitServiceOrder: jest.fn() };
@@ -57,6 +62,53 @@ describe("UpdateServiceOrderService — data de saída da O.S. entregue", () => 
     const update = osGravada();
     await UpdateServiceOrderService({ id: 1, companyId: 74, status: "orcamento", closedAt: null });
     expect(update.mock.calls[0][0].closedAt).toBeNull();
+  });
+});
+
+describe("UpdateServiceOrderService — prazo obrigatório ao aprovar (régua da O.S.)", () => {
+  const { LEMBRETES_PADRAO } = jest.requireActual("../lembretesDaOs");
+  const comExigencia = (ligado: boolean) =>
+    mockLembretes.mockResolvedValue({ ...LEMBRETES_PADRAO, equipe: { ...LEMBRETES_PADRAO.equipe, exigirPrazoAoAprovar: ligado } });
+
+  beforeEach(() => jest.clearAllMocks());
+
+  it("desligado: aprova sem previsão, como sempre", async () => {
+    comExigencia(false);
+    const update = osGravada({ status: "orcamento", deliveryForecast: null });
+    await UpdateServiceOrderService({ id: 1, companyId: 74, status: "aprovado" });
+    expect(update).toHaveBeenCalled();
+  });
+
+  it("ligado: sem previsão não aprova", async () => {
+    comExigencia(true);
+    const update = osGravada({ status: "orcamento", deliveryForecast: null });
+    await expect(UpdateServiceOrderService({ id: 1, companyId: 74, status: "aprovado" })).rejects.toMatchObject({ statusCode: 400 });
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it("ligado: previsão no sábado não aprova; num dia útil aprova", async () => {
+    comExigencia(true);
+    osGravada({ status: "orcamento" });
+    await expect(
+      UpdateServiceOrderService({ id: 1, companyId: 74, status: "aprovado", deliveryForecast: "2026-12-05" })
+    ).rejects.toMatchObject({ statusCode: 400 });
+    const update = osGravada({ status: "orcamento" });
+    await UpdateServiceOrderService({ id: 1, companyId: 74, status: "aprovado", deliveryForecast: "2026-12-04" });
+    expect(update).toHaveBeenCalled();
+  });
+
+  it("ligado: a previsão já gravada vale", async () => {
+    comExigencia(true);
+    const update = osGravada({ status: "orcamento", deliveryForecast: new Date("2026-12-07T00:00:00Z") });
+    await UpdateServiceOrderService({ id: 1, companyId: 74, status: "aprovado" });
+    expect(update).toHaveBeenCalled();
+  });
+
+  it("troca de status zera a contagem dos lembretes", async () => {
+    comExigencia(false);
+    const update = osGravada({ status: "orcamento", lembretesEnviados: 2 });
+    await UpdateServiceOrderService({ id: 1, companyId: 74, status: "aprovado" });
+    expect(update.mock.calls[0][0]).toMatchObject({ lembretesEnviados: 0, ultimoLembreteEm: null });
   });
 });
 

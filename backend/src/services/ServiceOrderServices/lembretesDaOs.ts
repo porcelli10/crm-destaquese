@@ -63,10 +63,25 @@ export interface RegraDoAbandono {
   dias: number;
 }
 
+/**
+ * Alertas para a EQUIPE (não para o cliente). Viram tarefa no CRM, que avisa o
+ * responsável ao vivo e fica na aba Tarefas.
+ */
+export interface RegrasDaEquipe {
+  /** Aprovar a O.S. exige previsão de entrega num dia útil (a data vira o prazo). */
+  exigirPrazoAoAprovar: boolean;
+  /** No dia útil anterior ao prazo, O.S. ainda não concluída vira tarefa do técnico. */
+  alertaVespera: boolean;
+  /** O.S. aberta/em avaliação há mais de N dias úteis sem orçamento vira tarefa. */
+  alertaOrcamentoAtrasado: boolean;
+  diasUteisOrcamento: number;
+}
+
 export interface LembretesConfig {
   orcamento: RegraDoOrcamento;
   retirada: RegraDaRetirada;
   abandono: RegraDoAbandono;
+  equipe: RegrasDaEquipe;
   /** ISO. Gravado na primeira vez que alguma regra é ligada. */
   ativadoEm: string | null;
 }
@@ -94,6 +109,12 @@ export const LEMBRETES_PADRAO: LembretesConfig = {
     template: null
   },
   abandono: { enabled: false, dias: 90 },
+  equipe: {
+    exigirPrazoAoAprovar: false,
+    alertaVespera: false,
+    alertaOrcamentoAtrasado: false,
+    diasUteisOrcamento: 2
+  },
   ativadoEm: null
 };
 
@@ -136,6 +157,7 @@ export const parseLembretesConfig = (raw?: string | null): LembretesConfig => {
   const o = s.orcamento && typeof s.orcamento === "object" ? s.orcamento : {};
   const r = s.retirada && typeof s.retirada === "object" ? s.retirada : {};
   const a = s.abandono && typeof s.abandono === "object" ? s.abandono : {};
+  const eq = s.equipe && typeof s.equipe === "object" ? s.equipe : {};
   const P = LEMBRETES_PADRAO;
 
   const diasBrutos: number[] = Array.isArray(o.dias)
@@ -164,12 +186,23 @@ export const parseLembretesConfig = (raw?: string | null): LembretesConfig => {
       enabled: a.enabled === true,
       dias: inteiroEntre(a.dias, 15, DIA_MAX, P.abandono.dias)
     },
+    equipe: {
+      exigirPrazoAoAprovar: eq.exigirPrazoAoAprovar === true,
+      alertaVespera: eq.alertaVespera === true,
+      alertaOrcamentoAtrasado: eq.alertaOrcamentoAtrasado === true,
+      diasUteisOrcamento: inteiroEntre(eq.diasUteisOrcamento, 1, 30, P.equipe.diasUteisOrcamento)
+    },
     ativadoEm
   };
 };
 
 export const algumaRegraLigada = (c: LembretesConfig): boolean =>
-  c.orcamento.enabled || c.retirada.enabled || c.abandono.enabled;
+  c.orcamento.enabled ||
+  c.retirada.enabled ||
+  c.abandono.enabled ||
+  c.equipe.alertaVespera ||
+  c.equipe.alertaOrcamentoAtrasado ||
+  c.equipe.exigirPrazoAoAprovar;
 
 const UM_DIA = 24 * 60 * 60 * 1000;
 
@@ -225,6 +258,92 @@ export const entradaNoStatus = (statusHistory: string | null | undefined, status
 export const ehDiaUtil = (agora: number): boolean => {
   const dia = new Date(`${diaCivil(agora)}T12:00:00Z`).getUTCDay();
   return dia >= 1 && dia <= 5;
+};
+
+const diaDaSemana = (dia: string): number => new Date(`${dia}T12:00:00Z`).getUTCDay();
+
+const somarDia = (dia: string, n: number): string => {
+  const d = new Date(`${dia}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+};
+
+/** O próximo dia útil DEPOIS de hoje (sexta → segunda), em "YYYY-MM-DD". */
+export const proximoDiaUtil = (agora: number): string => {
+  let dia = somarDia(diaCivil(agora), 1);
+  while ([0, 6].includes(diaDaSemana(dia))) dia = somarDia(dia, 1);
+  return dia;
+};
+
+/**
+ * Dias úteis INTEIROS desde um instante: de segunda a sexta, sem contar o dia
+ * de início. Aberta na segunda, na quarta conta 2.
+ */
+export const diasUteisDesde = (desde: Date | string | null | undefined, agora: number): number | null => {
+  if (!desde) return null;
+  const t = new Date(desde).getTime();
+  if (Number.isNaN(t)) return null;
+  let dia = diaCivil(t);
+  const hoje = diaCivil(agora);
+  let n = 0;
+  // Teto de segurança: O.S. de anos atrás não pode virar laço comprido.
+  for (let i = 0; i < 400 && dia < hoje; i += 1) {
+    dia = somarDia(dia, 1);
+    if (![0, 6].includes(diaDaSemana(dia))) n += 1;
+  }
+  return n;
+};
+
+/** A previsão (DATE gravado à meia-noite UTC) como "YYYY-MM-DD". */
+export const diaDaPrevisao = (previsao: Date | string | null | undefined): string | null => {
+  if (!previsao) return null;
+  const d = new Date(previsao);
+  return Number.isNaN(d.getTime()) ? null : d.toISOString().slice(0, 10);
+};
+
+export const ehDiaUtilCivil = (dia: string): boolean => ![0, 6].includes(diaDaSemana(dia));
+
+export interface OsParaAlerta {
+  status: string;
+  deliveryForecast?: Date | string | null;
+  openedAt?: Date | string | null;
+  createdAt?: Date | string | null;
+  alertaPrazoPara?: string | null;
+  alertaOrcamentoEm?: Date | string | null;
+}
+
+export type AlertaDaEquipe = { tipo: "vespera"; prazo: string } | { tipo: "orcamento_atrasado"; diasUteis: number };
+
+/**
+ * Que alertas de equipe uma O.S. dispara hoje. Pura.
+ *
+ * - Véspera: O.S. em andamento (nem concluída nem encerrada) com prazo no
+ *   PRÓXIMO dia útil, ainda sem alerta para esse prazo (prazo remarcado alerta
+ *   de novo).
+ * - Orçamento atrasado: aberta/em avaliação há mais de N dias úteis, uma vez só.
+ *   Só O.S. aberta depois de a régua ser ligada (o passivo não vira tarefa).
+ */
+export const alertasDaEquipe = (os: OsParaAlerta, config: LembretesConfig, agora: number): AlertaDaEquipe[] => {
+  const alertas: AlertaDaEquipe[] = [];
+  const ativado = config.ativadoEm ? Date.parse(config.ativadoEm) : null;
+  if (!ativado) return alertas;
+  const encerrada = ["concluido", "reprovado", "sem_reparo"].includes(os.status);
+
+  if (config.equipe.alertaVespera && !encerrada) {
+    const prazo = diaDaPrevisao(os.deliveryForecast);
+    if (prazo && prazo === proximoDiaUtil(agora) && os.alertaPrazoPara !== prazo) {
+      alertas.push({ tipo: "vespera", prazo });
+    }
+  }
+
+  if (config.equipe.alertaOrcamentoAtrasado && ["aberto", "avaliacao"].includes(os.status) && !os.alertaOrcamentoEm) {
+    const entrada = os.openedAt || os.createdAt;
+    if (entrada && new Date(entrada).getTime() >= ativado) {
+      const uteis = diasUteisDesde(entrada, agora) as number;
+      if (uteis > config.equipe.diasUteisOrcamento) alertas.push({ tipo: "orcamento_atrasado", diasUteis: uteis });
+    }
+  }
+  return alertas;
 };
 
 export type Decisao =

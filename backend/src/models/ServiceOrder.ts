@@ -289,6 +289,13 @@ class ServiceOrder extends Model<ServiceOrder> {
   @Column(DataType.DATE)
   ultimoLembreteEm: Date | null;
 
+  /** Alertas da equipe: prazo que já teve alerta de véspera; orçamento atrasado avisado. */
+  @Column(DataType.STRING(10))
+  alertaPrazoPara: string | null;
+
+  @Column(DataType.DATE)
+  alertaOrcamentoEm: Date | null;
+
   @HasMany(() => ServiceOrderItem)
   items: ServiceOrderItem[];
 

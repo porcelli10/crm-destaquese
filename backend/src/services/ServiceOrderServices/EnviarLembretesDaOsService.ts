@@ -20,15 +20,20 @@ import ResolverDestinoDaOsService, { abrirAtendimentoParaOs } from "./ResolverDe
 import { renderNotificationMessage } from "./serviceOrderNotifications";
 import { variaveisDoTemplate } from "./serviceOrderTemplate";
 import { emitServiceOrder, formatServiceOrderNumber, reloadServiceOrder } from "./helpers";
+import User from "../../models/User";
 import {
+  AlertaDaEquipe,
   LEMBRETES_OS_KEY,
   LembretesConfig,
   TemplateDoLembrete,
+  alertasDaEquipe,
   algumaRegraLigada,
   decidirLembrete,
   ehDiaUtil,
-  parseLembretesConfig
+  parseLembretesConfig,
+  proximoDiaUtil
 } from "./lembretesDaOs";
+import { STATUS_QUE_ENCERRAM } from "./serviceOrderStatus";
 
 // Teto por empresa e por rodada: ligar a régua não pode virar enxurrada de
 // conversas iniciadas (cada template é cobrado). Mesma régua do follow-up.
@@ -67,6 +72,113 @@ const EnviarLembretesDaOsService = async (agora: number = Date.now()): Promise<v
     } catch (err: any) {
       Sentry.captureException(err);
       logger.error(`[O.S. lembretes] falha na empresa ${companyId}: ${err?.message || err}`);
+    }
+    try {
+      // eslint-disable-next-line no-await-in-loop
+      await alertasDaEmpresa(companyId, config, agora);
+    } catch (err: any) {
+      Sentry.captureException(err);
+      logger.error(`[O.S. alertas] falha na empresa ${companyId}: ${err?.message || err}`);
+    }
+  }
+};
+
+/*
+ * Quem "assina" a tarefa criada pelo sistema: o técnico, quem abriu a O.S. ou,
+ * na falta dos dois, o primeiro admin da empresa (a tarefa exige um autor).
+ */
+const autorDaTarefa = async (companyId: number, os: ServiceOrder): Promise<number | null> => {
+  if (os.technicianId) return os.technicianId;
+  if (os.userId) return os.userId;
+  const admin = await User.findOne({ where: { companyId, profile: "admin" }, attributes: ["id"], order: [["id", "ASC"]] });
+  return admin?.id || null;
+};
+
+const tarefaPara = async (
+  companyId: number,
+  os: ServiceOrder,
+  title: string,
+  description: string
+): Promise<boolean> => {
+  const autor = await autorDaTarefa(companyId, os);
+  if (!autor) return false;
+  // Prazo em 2 min e lembrete 0: o aviso ao vivo sai na rodada seguinte do
+  // job de tarefas, para o técnico (ou para todos, quando a O.S. não tem um).
+  await CriarTarefaService({
+    companyId,
+    actorId: autor,
+    userId: os.technicianId || null,
+    contactId: os.contactId || null,
+    title,
+    description,
+    dueAt: new Date(Date.now() + 2 * 60 * 1000).toISOString(),
+    remindMinutesBefore: 0
+  });
+  return true;
+};
+
+/**
+ * Alertas para a EQUIPE (não ao cliente): véspera do prazo e orçamento
+ * atrasado. Viram tarefa. Regras puras em `alertasDaEquipe`.
+ */
+const alertasDaEmpresa = async (companyId: number, config: LembretesConfig, agora: number): Promise<void> => {
+  const { equipe } = config;
+  if (!equipe.alertaVespera && !equipe.alertaOrcamentoAtrasado) return;
+
+  const ou: any[] = [];
+  if (equipe.alertaVespera) {
+    const amanha = proximoDiaUtil(agora);
+    ou.push({
+      status: { [Op.notIn]: STATUS_QUE_ENCERRAM },
+      deliveryForecast: {
+        [Op.gte]: new Date(`${amanha}T00:00:00.000Z`),
+        [Op.lt]: new Date(new Date(`${amanha}T00:00:00.000Z`).getTime() + 24 * 60 * 60 * 1000)
+      }
+    });
+  }
+  if (equipe.alertaOrcamentoAtrasado) {
+    ou.push({
+      status: { [Op.in]: ["aberto", "avaliacao"] },
+      alertaOrcamentoEm: null,
+      createdAt: { [Op.gte]: new Date(config.ativadoEm as string) }
+    });
+  }
+
+  const where: any = { companyId, [Op.or]: ou };
+  const ordens = await ServiceOrder.findAll({ where, order: [["number", "ASC"]], limit: 200 });
+
+  for (const os of ordens) {
+    const alertas: AlertaDaEquipe[] = alertasDaEquipe(os, config, agora);
+    const numero = formatServiceOrderNumber(os.number);
+    const equipamento = [os.equipmentType, os.brand, os.model].filter(Boolean).join(" ") || "equipamento";
+    for (const alerta of alertas) {
+      try {
+        if (alerta.tipo === "vespera") {
+          const [a, m, d] = alerta.prazo.split("-");
+          // eslint-disable-next-line no-await-in-loop
+          const ok = await tarefaPara(
+            companyId,
+            os,
+            `Prazo vencendo: O.S. ${numero} entrega ${d}/${m}`,
+            `${equipamento} de ${os.customerName || "cliente"}. Prazo combinado com o cliente: ${d}/${m}/${a}. ` +
+              "Se não der, avise o cliente antes."
+          );
+          // eslint-disable-next-line no-await-in-loop
+          if (ok) await os.update({ alertaPrazoPara: alerta.prazo });
+        } else {
+          // eslint-disable-next-line no-await-in-loop
+          const ok = await tarefaPara(
+            companyId,
+            os,
+            `Orçamento atrasado: O.S. ${numero} (${alerta.diasUteis} dias úteis)`,
+            `${equipamento} de ${os.customerName || "cliente"} está sem orçamento há ${alerta.diasUteis} dias úteis.`
+          );
+          // eslint-disable-next-line no-await-in-loop
+          if (ok) await os.update({ alertaOrcamentoEm: new Date() });
+        }
+      } catch (err: any) {
+        logger.warn(`[O.S. alertas] O.S. ${os.id}: tarefa de ${alerta.tipo} não criada (${err?.message || err})`);
+      }
     }
   }
 };

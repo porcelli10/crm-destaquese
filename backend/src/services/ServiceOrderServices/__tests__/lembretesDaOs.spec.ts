@@ -1,4 +1,7 @@
 import {
+  alertasDaEquipe,
+  diasUteisDesde,
+  proximoDiaUtil,
   LEMBRETES_PADRAO,
   LembretesConfig,
   casasDaRetirada,
@@ -149,5 +152,47 @@ describe("decidirLembrete", () => {
     const c = ligada({ orcamento: { ...LEMBRETES_PADRAO.orcamento, enabled: false } });
     expect(decidirLembrete({ status: "orcamento", statusHistory: historico("orcamento", "2026-11-30T13:00:00Z") }, c, SEG).acao).toBe("nada");
     expect(decidirLembrete({ status: "aprovado" }, ligada(), SEG).acao).toBe("nada");
+  });
+});
+
+describe("alertas da equipe", () => {
+  const SEX = Date.parse("2026-12-04T15:00:00Z"); // sexta 12:00 BR
+  const comEquipe = (eq: any = {}): LembretesConfig => ({
+    ...LEMBRETES_PADRAO,
+    equipe: { ...LEMBRETES_PADRAO.equipe, alertaVespera: true, alertaOrcamentoAtrasado: true, ...eq },
+    ativadoEm: ATIVADO
+  });
+
+  it("próximo dia útil: sexta → segunda", () => {
+    expect(proximoDiaUtil(SEX)).toBe("2026-12-07");
+    expect(proximoDiaUtil(SEG)).toBe("2026-12-08");
+  });
+
+  it("dias úteis desde: aberta na segunda, na quarta conta 2; fim de semana não conta", () => {
+    expect(diasUteisDesde("2026-11-30T13:00:00Z", Date.parse("2026-12-02T15:00:00Z"))).toBe(2);
+    expect(diasUteisDesde("2026-12-04T13:00:00Z", SEG)).toBe(1);
+  });
+
+  it("véspera: prazo no próximo dia útil e O.S. em andamento", () => {
+    const os = { status: "aprovado", deliveryForecast: new Date("2026-12-07T00:00:00Z") };
+    expect(alertasDaEquipe(os, comEquipe(), SEX)).toEqual([{ tipo: "vespera", prazo: "2026-12-07" }]);
+  });
+
+  it("véspera: já alertado para esse prazo, ou concluída, não repete", () => {
+    expect(alertasDaEquipe({ status: "aprovado", deliveryForecast: "2026-12-07T00:00:00Z", alertaPrazoPara: "2026-12-07" }, comEquipe(), SEX)).toEqual([]);
+    expect(alertasDaEquipe({ status: "concluido", deliveryForecast: "2026-12-07T00:00:00Z" }, comEquipe(), SEX)).toEqual([]);
+  });
+
+  it("orçamento atrasado: mais de 2 dias úteis em aberto/avaliação, depois da régua, uma vez", () => {
+    const os = { status: "avaliacao", openedAt: "2026-12-01T13:00:00Z" };
+    expect(alertasDaEquipe(os, comEquipe(), SEX)).toEqual([{ tipo: "orcamento_atrasado", diasUteis: 3 }]);
+    expect(alertasDaEquipe({ ...os, alertaOrcamentoEm: "2026-12-04T10:00:00Z" }, comEquipe(), SEX)).toEqual([]);
+    expect(alertasDaEquipe({ status: "avaliacao", openedAt: "2026-11-02T13:00:00Z" }, comEquipe(), SEX)).toEqual([]);
+    expect(alertasDaEquipe({ status: "avaliacao", openedAt: "2026-12-02T13:00:00Z" }, comEquipe(), SEX)).toEqual([]);
+  });
+
+  it("desligados: nada", () => {
+    const c = comEquipe({ alertaVespera: false, alertaOrcamentoAtrasado: false });
+    expect(alertasDaEquipe({ status: "avaliacao", openedAt: "2026-12-01T13:00:00Z", deliveryForecast: "2026-12-07T00:00:00Z" }, c, SEX)).toEqual([]);
   });
 });
