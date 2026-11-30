@@ -9,7 +9,11 @@ jest.mock("../../../models/TicketTag", () => ({
 jest.mock("../../../models/Contact", () => ({ __esModule: true, default: {} }));
 jest.mock("../../../models/Message", () => ({ __esModule: true, default: {} }));
 jest.mock("../../../models/Queue", () => ({ __esModule: true, default: {} }));
-jest.mock("../../../models/User", () => ({ __esModule: true, default: {} }));
+// Sem conexão padrão: o recorte por conexão do atendente não entra.
+jest.mock("../../../models/User", () => ({
+  __esModule: true,
+  default: { findByPk: jest.fn().mockResolvedValue(null) }
+}));
 jest.mock("../../../models/Tag", () => ({ __esModule: true, default: {} }));
 jest.mock("../../../models/Whatsapp", () => ({ __esModule: true, default: {} }));
 jest.mock("../../UserServices/ShowUserService", () => ({
@@ -22,6 +26,7 @@ import { Op } from "sequelize";
 import ListTicketsService from "../ListTicketsService";
 import Ticket from "../../../models/Ticket";
 import TicketTag from "../../../models/TicketTag";
+import User from "../../../models/User";
 
 const mock = (fn: any) => fn as jest.Mock;
 
@@ -117,5 +122,36 @@ describe("filtro por conexão", () => {
     await listar({ whatsapps: [VAREJO, ATACADO] });
 
     expect(mock(Ticket.findAll)).not.toHaveBeenCalled();
+  });
+});
+
+/*
+ * A visita do super (2026-11-30): ele mora na empresa 1 e tem conexão padrão
+ * lá. Aplicada à empresa visitada, essa conexão esvaziava a FixIA do cliente
+ * (Lidia - CB iPhones, empresa 42). A conexão padrão só vale para usuário DA
+ * empresa que está sendo listada.
+ */
+describe("conexão padrão do atendente", () => {
+  const condicaoDoAtendente = () =>
+    condicoesE().find(c => c && c.whatsappId !== undefined);
+
+  it("usuário da empresa com conexão padrão vê só aquela conexão", async () => {
+    mock(User.findByPk).mockResolvedValueOnce({
+      whatsappId: VAREJO,
+      companyId: EMPRESA
+    });
+
+    await listar();
+
+    expect(JSON.stringify(condicoesE())).toContain(String(VAREJO));
+  });
+
+  it("na visita, a conexão padrão de OUTRA empresa não recorta nada", async () => {
+    mock(User.findByPk).mockResolvedValueOnce({ whatsappId: 36, companyId: 1 });
+
+    await listar();
+
+    expect(condicaoDoAtendente()).toBeUndefined();
+    expect(JSON.stringify(condicoesE())).not.toContain("36");
   });
 });

@@ -9,7 +9,11 @@ jest.mock("../../../models/TicketTag", () => ({
 jest.mock("../../../models/Contact", () => ({ __esModule: true, default: {} }));
 jest.mock("../../../models/Message", () => ({ __esModule: true, default: {} }));
 jest.mock("../../../models/Queue", () => ({ __esModule: true, default: {} }));
-jest.mock("../../../models/User", () => ({ __esModule: true, default: {} }));
+// Sem conexão padrão: o recorte por conexão do atendente não entra.
+jest.mock("../../../models/User", () => ({
+  __esModule: true,
+  default: { findByPk: jest.fn().mockResolvedValue(null) }
+}));
 jest.mock("../../../models/Tag", () => ({ __esModule: true, default: {} }));
 jest.mock("../../../models/Whatsapp", () => ({ __esModule: true, default: {} }));
 jest.mock("../../UserServices/ShowUserService", () => ({
