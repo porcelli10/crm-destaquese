@@ -61,15 +61,11 @@ else
     # Não sai com erro, apenas registra o aviso
 fi
 
-# Executa seeds (não para a aplicação em caso de erro)
-echo -e "${YELLOW}🌱 Executando seeds do banco de dados...${NC}"
-if npx sequelize db:seed:all; then
-    echo -e "${GREEN}✅ Seeds executados com sucesso${NC}"
-else
-    echo -e "${YELLOW}⚠️  Aviso: Erro ao executar seeds (pode ser normal se já foram executados)${NC}"
-    echo -e "${YELLOW}💡 A aplicação continuará funcionando${NC}"
-    # Não sai com erro, apenas registra o aviso
-fi
+# Seeds NAO rodam no boot (2026-11-30). Nao ha registro de seed executado:
+# a cada inicializacao o primeiro seed tentava recriar "Plano 1"/"Empresa 1",
+# falhava pelo nome unico e era desfeito. Se esses nomes (e o e-mail do admin)
+# mudassem, um deploy criaria um super-admin novo com a senha 123456.
+# Instalacao nova: rode UMA vez, a mao: npx sequelize db:seed:all
 
 # Inicia a aplicação
 echo -e "${YELLOW}🚀 Iniciando aplicação...${NC}"

@@ -805,16 +805,16 @@ docker service logs crm-destaquese_frontend --tail 50
 docker ps | grep crm-destaquese
 ```
 
-### Erro conhecido e inofensivo no boot
+### Seeds não rodam mais no boot (2026-11-30)
 
-No start do backend aparece:
-
-```
-== 20200904070005-create-default-company: migrating =======
-ERROR: Validation error
-```
-
-É o seeder da empresa padrão falhando porque ela já existe. **Não é fatal** — o backend sobe e opera normalmente depois disso.
+O `docker-entrypoint.sh` rodava `db:seed:all` a cada start, e o log mostrava
+`20200904070005-create-default-company ... ERROR: Validation error`. Não há
+registro de seed executado (sem tabela `SequelizeData`): o primeiro seed
+tentava recriar "Plano 1" e "Empresa 1" (nomes únicos), falhava, era desfeito
+e os outros não rodavam. O risco: renomeando os dois **e** o e-mail
+`admin@admin.com`, o deploy seguinte criaria um super-admin novo com a senha
+`123456`. Hoje só as migrations rodam no boot. Instalação nova: rode
+`npx sequelize db:seed:all` uma vez, à mão, dentro do container.
 
 ---
 
