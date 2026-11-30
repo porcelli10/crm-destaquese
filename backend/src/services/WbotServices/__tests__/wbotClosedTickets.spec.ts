@@ -6,7 +6,8 @@
  * fila entupindo de novo. O que este arquivo trava:
  *
  * - o prazo é em MINUTOS (a tela promete isso; o comentário antigo dizia horas);
- * - `pending` entra na varredura, senão a aba FixIA nunca se limpa;
+ * - só `pending` entra na varredura: limpa a aba FixIA e não fecha o que
+ *   está em Equipe (`open`, com dono) — a loja finaliza o que assumiu;
  * - o encerramento passa pelo `UpdateTicketService`, que é quem dispara o
  *   `ticket.closed` e retoma o agente de IA;
  * - sem conexão com prazo, o job nem toca na tabela de atendimentos.
@@ -88,12 +89,11 @@ describe("ClosedAllOpenTickets", () => {
     expect(fechar).not.toHaveBeenCalled();
   });
 
-  it("varre PENDING além de OPEN — é o que limpa a aba FixIA", async () => {
+  it("varre só PENDING (aba FixIA) — Equipe (open) não fecha", async () => {
     await ClosedAllOpenTickets(9);
 
     const where = buscarTickets.mock.calls[0][0].where;
-    const status = where.status[Object.getOwnPropertySymbols(where.status)[0]];
-    expect(status).toEqual(expect.arrayContaining(["open", "pending"]));
+    expect(where.status).toBe("pending");
   });
 
   it("encerra o atendimento parado além do prazo", async () => {

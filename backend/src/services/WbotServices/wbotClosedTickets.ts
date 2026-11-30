@@ -18,7 +18,7 @@ import { logger } from "../../utils/logger";
  * antigo aqui dizia "tempo em horas" enquanto o código fazia `setMinutes`; quem
  * fosse configurar pela doc erraria por 60x. Zero (o padrão) mantém desligado.
  *
- * ## Varre `pending` também (2026-08-19)
+ * ## Varre `pending` (2026-08-19) — e, desde 2026-11-30, SÓ `pending` (ver o `where`)
  *
  * Antes olhava só `open`, e por isso a aba **FixIA** nunca se limpava: o que
  * caía nela ficava para sempre, até alguém fechar à mão. Medido na IBTECH,
@@ -73,7 +73,17 @@ export const ClosedAllOpenTickets = async (companyId: number): Promise<void> => 
     const tickets = await Ticket.findAll({
       where: {
         companyId,
-        status: { [Op.in]: ["open", "pending"] },
+        /*
+         * ## Só a aba FixIA (`pending`) — Equipe (`open`) não fecha (2026-11-30)
+         *
+         * Atendimento em Equipe tem DONO: a loja assumiu e às vezes deixa
+         * aberto de propósito para acompanhar (aguardando pagamento, peça,
+         * retorno do cliente). Na RC Tech o job fechava essas conversas no fim
+         * de semana e a aba Equipe amanhecia zerada na segunda — a equipe
+         * perdia a marcação do que precisava de retorno (Gabriel, 30/11). O job
+         * existe para limpar a fila da IA; o que a equipe pegou, ela finaliza.
+         */
+        status: "pending",
         isGroup: false,
         whatsappId: { [Op.in]: [...prazoPorConexao.keys()] }
       },
