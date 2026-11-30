@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import { useParams } from "react-router-dom";
+import { useLocation, useParams } from "react-router-dom";
 
 import api from "../../services/api";
 import { formatOrderNumber } from "../../helpers/serviceOrders";
@@ -16,6 +16,12 @@ import { formatOrderNumber } from "../../helpers/serviceOrders";
  *   Uma TV em branco por causa de um Wi-Fi instável lê como sistema quebrado.
  * - Cabe o que cabe: quando há mais cartões do que a tela comporta, as páginas
  *   giram sozinhas a cada 15 s, porque ninguém vai rolar uma TV.
+ *
+ * Painel da semana (2026-11-30, `?modo=semana`, pedido da Rapha Tech): o mesmo
+ * link, outra pergunta. Em vez de "o que está na bancada", "o que sai em cada
+ * dia útil" — 5 colunas (seg–sex), as atrasadas à parte e os alertas ao lado
+ * (regras em `painelTvSemana` no backend). Também não rola nem pagina: coluna
+ * que não cabe mostra "+N" no pé.
  */
 
 const ATUALIZAR_MS = 20 * 1000;
@@ -136,6 +142,284 @@ const Cartao = ({ os }) => {
   );
 };
 
+/* ---------------------------- Painel da semana ---------------------------- */
+
+const ALERTAS = [
+  { chave: "orcamentoAtrasado", titulo: "Orçamento atrasado", cor: "#FB8C00", util: true },
+  { chave: "aguardandoAprovacao", titulo: "Aguardando aprovação", cor: "#42A5F5" },
+  { chave: "entregasHojeAmanha", titulo: "Entrega hoje / amanhã", cor: "#FFB74D", prazo: true },
+  { chave: "prontasSemRetirada", titulo: "Pronta sem retirada", cor: "#66BB6A" },
+  { chave: "perto90", titulo: "Perto dos 90 dias", cor: "#E53935" },
+];
+
+// "Orçamento atrasado" conta dias ÚTEIS (o backend não pesa o fim de semana);
+// os outros, dias corridos.
+const textoDosDias = (dias, grupo) => {
+  if (grupo.prazo) return dias === 0 ? "hoje" : "amanhã";
+  const n = `${dias} ${dias === 1 ? "dia" : "dias"}`;
+  if (!grupo.util) return n;
+  return `${n} ${dias === 1 ? "útil" : "úteis"}`;
+};
+
+/** O dia de hoje (YYYY-MM-DD) pelo relógio da TV, que está na loja. */
+const hojeLocal = () => {
+  const d = new Date();
+  const p = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+};
+
+const NOMES_DOS_DIAS = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
+
+const rotuloCurto = (dia) => {
+  const [a, m, d] = dia.split("-").map(Number);
+  const semana = NOMES_DOS_DIAS[new Date(Date.UTC(a, m - 1, d, 12)).getUTCDay()];
+  return `${semana} ${String(d).padStart(2, "0")}/${String(m).padStart(2, "0")}`;
+};
+
+// Altura de um cartão compacto e o espaço entre eles: é a régua do "+N".
+const ALTURA_CARTAO_SEMANA = 112;
+const ESPACO_CARTAO_SEMANA = 10;
+
+const CartaoDaSemana = ({ os, dia, atrasada }) => {
+  const marcas = os.marcas || [];
+  const principal = marcas[0] || "normal";
+  const cor = CORES[principal] || CORES.normal;
+  // Prazo num sábado/domingo cai na coluna do próximo dia útil: diz qual é.
+  const outroDia = !atrasada && dia && os.prazo && os.prazo !== dia;
+  const extra = marcas.find((m) => m === "urgente" || m === "aguardando_peca");
+
+  return (
+    <div
+      style={{
+        background: cor.fundo,
+        borderLeft: `8px solid ${cor.fio}`,
+        borderRadius: 10,
+        padding: "8px 12px",
+        height: ALTURA_CARTAO_SEMANA,
+        boxSizing: "border-box",
+        display: "flex",
+        flexDirection: "column",
+        justifyContent: "space-between",
+        overflow: "hidden",
+        flexShrink: 0,
+      }}
+    >
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8 }}>
+        <span style={{ fontSize: 34, fontWeight: 800, color: "#FFFFFF", lineHeight: 1 }}>
+          {formatOrderNumber(os.numero)}
+        </span>
+        {atrasada || outroDia ? (
+          <span style={{ fontSize: 17, fontWeight: 700, color: cor.texto, whiteSpace: "nowrap" }}>
+            {atrasada ? textoDoPrazo(os.prazo, os.diasParaPrazo) : `Prazo ${rotuloCurto(os.prazo)}`}
+          </span>
+        ) : (
+          extra && (
+            <span
+              style={{
+                fontSize: 16,
+                fontWeight: 700,
+                color: "#FFFFFF",
+                background: CORES[extra].fio,
+                borderRadius: 6,
+                padding: "1px 8px",
+                whiteSpace: "nowrap",
+              }}
+            >
+              {CORES[extra].rotulo}
+            </span>
+          )
+        )}
+      </div>
+      <div
+        style={{
+          fontSize: 21,
+          fontWeight: 600,
+          color: "#ECECF2",
+          whiteSpace: "nowrap",
+          overflow: "hidden",
+          textOverflow: "ellipsis",
+        }}
+      >
+        {os.equipamento || "Equipamento não informado"}
+      </div>
+      <div
+        style={{
+          fontSize: 17,
+          color: "#A2A2B2",
+          whiteSpace: "nowrap",
+          overflow: "hidden",
+          textOverflow: "ellipsis",
+        }}
+      >
+        <b style={{ color: "#ECECF2" }}>{os.situacao}</b>
+        {os.tecnico ? ` · ${os.tecnico}` : ""}
+      </div>
+    </div>
+  );
+};
+
+const ColunaDaSemana = ({ titulo, ordens, dia, destaque, atrasada, cabem }) => {
+  // Não cabe tudo: o último lugar vira o "+N".
+  const sobra = ordens.length > cabem ? ordens.length - (cabem - 1) : 0;
+  const visiveis = sobra ? ordens.slice(0, Math.max(0, cabem - 1)) : ordens;
+  const corTitulo = atrasada ? CORES.vencido.fio : "#FFFFFF";
+  const borda = destaque ? "#7C7CFF" : atrasada ? CORES.vencido.fio : "transparent";
+
+  return (
+    <div
+      style={{
+        flex: 1,
+        minWidth: 0,
+        display: "flex",
+        flexDirection: "column",
+        gap: ESPACO_CARTAO_SEMANA,
+        background: destaque ? "#262640" : atrasada ? "#24151A" : "#1A1A26",
+        border: `3px solid ${borda}`,
+        borderRadius: 14,
+        padding: 10,
+        boxSizing: "border-box",
+        overflow: "hidden",
+      }}
+    >
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", minHeight: 40 }}>
+        <span style={{ fontSize: 28, fontWeight: 800, color: corTitulo, whiteSpace: "nowrap" }}>
+          {titulo}
+          {destaque && <span style={{ fontSize: 18, color: "#B0B0FF", marginLeft: 8 }}>HOJE</span>}
+        </span>
+        <span style={{ fontSize: 26, fontWeight: 800, color: "#A2A2B2" }}>{ordens.length}</span>
+      </div>
+      {visiveis.map((os) => (
+        <CartaoDaSemana key={os.id} os={os} dia={dia} atrasada={atrasada} />
+      ))}
+      {sobra > 0 && (
+        <div
+          style={{
+            height: ALTURA_CARTAO_SEMANA,
+            flexShrink: 0,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            fontSize: 34,
+            fontWeight: 800,
+            color: "#A2A2B2",
+            border: "2px dashed #3C3C4E",
+            borderRadius: 10,
+            boxSizing: "border-box",
+          }}
+        >
+          +{sobra}
+        </div>
+      )}
+      {ordens.length === 0 && (
+        <div style={{ fontSize: 20, color: "#5C5C70", textAlign: "center", marginTop: 12 }}>
+          Nada para este dia
+        </div>
+      )}
+    </div>
+  );
+};
+
+const PainelDosAlertas = ({ alertas, altura }) => {
+  // Cada grupo: título (~52px) + linhas de 30px. A altura é dividida entre os
+  // 5 grupos; o que não cabe vira "e mais N".
+  const porGrupo = Math.max(1, Math.min(5, Math.floor((altura / ALERTAS.length - 52) / 30)));
+
+  return (
+    <div
+      style={{
+        width: "26%",
+        minWidth: 360,
+        maxWidth: 520,
+        display: "flex",
+        flexDirection: "column",
+        gap: 10,
+        overflow: "hidden",
+      }}
+    >
+      {ALERTAS.map((g) => {
+        const a = (alertas && alertas[g.chave]) || { total: 0, itens: [] };
+        const mostrados = a.itens.slice(0, porGrupo);
+        return (
+          <div
+            key={g.chave}
+            style={{
+              flex: 1,
+              minHeight: 0,
+              background: "#1A1A26",
+              borderLeft: `8px solid ${g.cor}`,
+              borderRadius: 12,
+              padding: "8px 14px",
+              overflow: "hidden",
+              opacity: a.total ? 1 : 0.55,
+            }}
+          >
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", gap: 8 }}>
+              <span style={{ fontSize: 22, fontWeight: 800, color: g.cor }}>{g.titulo}</span>
+              <span style={{ fontSize: 32, fontWeight: 800, color: "#FFFFFF", lineHeight: 1 }}>{a.total}</span>
+            </div>
+            {mostrados.map((i, idx) => (
+              <div
+                key={`${i.numero}-${idx}`}
+                style={{
+                  fontSize: 20,
+                  color: "#ECECF2",
+                  whiteSpace: "nowrap",
+                  overflow: "hidden",
+                  textOverflow: "ellipsis",
+                  lineHeight: "30px",
+                }}
+              >
+                <b>{formatOrderNumber(i.numero)}</b>
+                {` · ${i.equipamento || "Equipamento"} · `}
+                <b style={{ color: g.cor }}>{textoDosDias(i.dias, g)}</b>
+              </div>
+            ))}
+            {a.total > mostrados.length && (
+              <div style={{ fontSize: 16, color: "#8E8EA0" }}>e mais {a.total - mostrados.length}</div>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+};
+
+const PainelDaSemana = ({ painel, h }) => {
+  const semana = painel.semana || [];
+  const atrasadas = painel.atrasadas || [];
+  const hoje = hojeLocal();
+  // Altura das colunas: a tela menos o cabeçalho (~100px) e os respiros.
+  const alturaColunas = h - 16 * 3 - 100;
+  // Quantos cartões cabem abaixo do título da coluna (~70px com padding).
+  const cabem = Math.max(
+    1,
+    Math.floor(
+      (alturaColunas - 70 + ESPACO_CARTAO_SEMANA) / (ALTURA_CARTAO_SEMANA + ESPACO_CARTAO_SEMANA)
+    )
+  );
+
+  return (
+    <div style={{ flex: 1, minHeight: 0, display: "flex", gap: 12 }}>
+      <div style={{ flex: 1, minWidth: 0, display: "flex", gap: 10 }}>
+        {atrasadas.length > 0 && (
+          <ColunaDaSemana titulo="Atrasadas" ordens={atrasadas} atrasada cabem={cabem} />
+        )}
+        {semana.map((d) => (
+          <ColunaDaSemana
+            key={d.dia}
+            titulo={d.rotulo}
+            dia={d.dia}
+            ordens={d.ordens || []}
+            destaque={d.dia === hoje}
+            cabem={cabem}
+          />
+        ))}
+      </div>
+      <PainelDosAlertas alertas={painel.alertas} altura={alturaColunas} />
+    </div>
+  );
+};
+
 const Mensagem = ({ titulo, texto }) => (
   <div
     style={{
@@ -158,6 +442,8 @@ const Mensagem = ({ titulo, texto }) => (
 
 const ServiceOrdersTv = () => {
   const { token } = useParams();
+  const location = useLocation();
+  const modoSemana = new URLSearchParams(location.search).get("modo") === "semana";
   const [painel, setPainel] = useState(null);
   const [erro, setErro] = useState(null);
   const [semConexao, setSemConexao] = useState(false);
@@ -210,14 +496,15 @@ const ServiceOrdersTv = () => {
 
   useEffect(() => {
     setPagina((p) => (p >= paginas ? 0 : p));
-    if (paginas <= 1) return undefined;
+    // O painel da semana não pagina: o que não cabe vira "+N".
+    if (paginas <= 1 || modoSemana) return undefined;
     const t = setInterval(() => setPagina((p) => (p + 1) % paginas), GIRAR_PAGINA_MS);
     return () => clearInterval(t);
-  }, [paginas]);
+  }, [paginas, modoSemana]);
 
   useEffect(() => {
-    document.title = "Modo TV · Ordens de serviço";
-  }, []);
+    document.title = modoSemana ? "Modo TV · Semana das O.S." : "Modo TV · Ordens de serviço";
+  }, [modoSemana]);
 
   if (erro === "invalido") {
     return (
@@ -278,6 +565,8 @@ const ServiceOrdersTv = () => {
           <div style={{ fontSize: 15, color: semConexao ? "#FF8A80" : "#8E8EA0" }}>
             {semConexao
               ? "Sem conexão — mostrando a última atualização"
+              : modoSemana
+              ? "Semana · atualiza sozinho"
               : paginas > 1
               ? `Página ${pagina + 1} de ${paginas}`
               : "Atualiza sozinho"}
@@ -285,7 +574,9 @@ const ServiceOrdersTv = () => {
         </div>
       </div>
 
-      {ordens.length === 0 ? (
+      {modoSemana ? (
+        <PainelDaSemana painel={painel} h={h} />
+      ) : ordens.length === 0 ? (
         <div style={{ flex: 1, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 40, fontWeight: 800 }}>
           Nenhuma O.S. em andamento
         </div>

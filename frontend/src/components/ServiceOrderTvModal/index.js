@@ -44,6 +44,9 @@ const ServiceOrderTvModal = ({ open, onClose }) => {
   }, [open, carregar]);
 
   const link = token ? `${window.location.origin}/os-tv/${token}` : "";
+  // Painel da semana (2026-11-30): o MESMO link, com `?modo=semana`. Mesmo
+  // token, então gerar outro ou revogar vale para os dois.
+  const linkSemana = link ? `${link}?modo=semana` : "";
 
   const gerar = async () => {
     if (
@@ -80,8 +83,8 @@ const ServiceOrderTvModal = ({ open, onClose }) => {
     setSaving(false);
   };
 
-  const copiar = async () => {
-    if (await copiarTexto(link)) toast.success("Link copiado.");
+  const copiar = async (texto = link) => {
+    if (await copiarTexto(texto)) toast.success("Link copiado.");
     else toast.error("Não consegui copiar. Selecione o link e copie à mão.");
   };
 
@@ -110,14 +113,51 @@ const ServiceOrderTvModal = ({ open, onClose }) => {
         {loading ? (
           <CircularProgress size={24} />
         ) : token ? (
-          <TextField
-            value={link}
-            variant="outlined"
-            size="small"
-            fullWidth
-            InputProps={{ readOnly: true }}
-            onFocus={(e) => e.target.select()}
-          />
+          <>
+            <TextField
+              value={link}
+              variant="outlined"
+              size="small"
+              fullWidth
+              InputProps={{ readOnly: true }}
+              onFocus={(e) => e.target.select()}
+            />
+            <Typography variant="subtitle2" style={{ marginTop: 20 }}>
+              Painel da semana
+            </Typography>
+            <Typography variant="body2" color="textSecondary" paragraph>
+              Os próximos 5 dias úteis em colunas, com as O.S. pelo prazo de
+              entrega, as atrasadas à parte e, ao lado, os alertas: orçamento
+              atrasado, aguardando aprovação, entregas de hoje e amanhã, prontas
+              sem retirada e perto dos 90 dias. Usa o mesmo link, com outro modo.
+            </Typography>
+            <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+              <TextField
+                value={linkSemana}
+                variant="outlined"
+                size="small"
+                fullWidth
+                InputProps={{ readOnly: true }}
+                onFocus={(e) => e.target.select()}
+              />
+              <Button
+                size="small"
+                onClick={() => copiar(linkSemana)}
+                startIcon={<FileCopyOutlinedIcon />}
+                disabled={saving}
+              >
+                Copiar
+              </Button>
+              <Button
+                size="small"
+                startIcon={<OpenInNewIcon />}
+                onClick={() => window.open(linkSemana, "_blank", "noopener")}
+                disabled={saving}
+              >
+                Abrir
+              </Button>
+            </div>
+          </>
         ) : (
           <Typography variant="body2" color="textSecondary">
             Nenhum link gerado ainda.
@@ -131,7 +171,7 @@ const ServiceOrderTvModal = ({ open, onClose }) => {
           </Button>
         )}
         {token && (
-          <Button onClick={copiar} startIcon={<FileCopyOutlinedIcon />} disabled={saving}>
+          <Button onClick={() => copiar(link)} startIcon={<FileCopyOutlinedIcon />} disabled={saving}>
             Copiar
           </Button>
         )}

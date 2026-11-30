@@ -13,12 +13,14 @@ import {
   ordenarParaTv,
   resumoParaTv
 } from "../../helpers/painelTvDaOs";
+import { alertasDaTv, montarSemana } from "../../helpers/painelTvSemana";
 import { gerarToken } from "./PublicServiceOrderService";
 import {
   ShowServiceOrderColorService,
   ShowServiceOrderLogoService
 } from "./ServiceOrderLogoService";
 import { STATUS_QUE_ENCERRAM, statusLabel } from "./serviceOrderStatus";
+import { entradaNoStatus, ShowLembretesService } from "./lembretesDaOs";
 
 /**
  * Modo TV das O.S. (2026-11-25): a tela que fica ligada na bancada.
@@ -43,6 +45,9 @@ export const SERVICE_ORDER_TV_TOKEN_KEY = "serviceOrderTvToken";
 
 /** Teto de cartões: uma TV não rola, e 200 já não cabem em tela nenhuma. */
 export const LIMITE_DA_TV = 200;
+
+/** Teto das prontas sem retirada lidas para os alertas do painel da semana. */
+export const LIMITE_DE_PRONTAS = 1000;
 
 const settingDoToken = (companyId: number) =>
   Setting.findOne({ where: { companyId, key: SERVICE_ORDER_TV_TOKEN_KEY } });
@@ -115,7 +120,7 @@ export const PainelTvPorTokenService = async (
     throw new AppError("ERR_TV_PAUSED", 403);
   }
 
-  const [company, logo, cor, ordens] = await Promise.all([
+  const [company, logo, cor, ordens, lembretes] = await Promise.all([
     Company.findByPk(companyId, { attributes: ["id", "name"] }),
     ShowServiceOrderLogoService(companyId),
     ShowServiceOrderColorService(companyId),
@@ -133,17 +138,92 @@ export const PainelTvPorTokenService = async (
         "needsPart",
         "partDescription",
         "openedAt",
-        "createdAt"
+        "createdAt",
+        // Só para os alertas do painel da semana (entrada no orçamento); não
+        // saem na resposta.
+        "statusHistory",
+        "updatedAt"
       ],
       include: [{ model: User, as: "technician", attributes: ["id", "name"] }],
       order: [["number", "ASC"]],
       // Lê um pouco além do teto: a ordenação por destaque é feita aqui, e
       // cortar no banco pelo número esconderia uma O.S. vencida recente.
       limit: LIMITE_DA_TV * 3
-    })
+    }),
+    ShowLembretesService(companyId)
   ]);
 
   const ordenadas = ordenarParaTv(ordens, agora);
+  const cartoes = ordenadas.map(os => ({
+    id: os.id,
+    numero: os.number,
+    status: os.status,
+    situacao: statusLabel(os.status),
+    equipamento: equipamentoDaOs(os),
+    prazo: diaDaPrevisao(os.deliveryForecast),
+    diasParaPrazo: diasAtePrevisao(os.deliveryForecast, agora),
+    marcas: marcasDaOs(os, agora),
+    peca: os.needsPart ? os.partDescription || null : null,
+    tecnico: primeiroNome(os.technician?.name),
+    entradaEm: os.openedAt || os.createdAt
+  }));
+
+  /*
+   * Painel da semana (2026-11-30). As prontas sem retirada vêm numa consulta
+   * à parte e SÓ da régua de lembretes em diante (`ativadoEm`): antes dela
+   * ninguém marcava a retirada, e o passivo concluído apareceria para sempre.
+   * Régua nunca ligada = nem consulta.
+   */
+  const ativadoEm = lembretes.ativadoEm;
+  const prontas = ativadoEm
+    ? await ServiceOrder.findAll({
+        where: {
+          companyId,
+          status: "concluido",
+          retiradoEm: null,
+          abandonadoEm: null,
+          closedAt: { [Op.gte]: new Date(ativadoEm) }
+        },
+        attributes: [
+          "id",
+          "number",
+          "status",
+          "equipmentType",
+          "brand",
+          "model",
+          "closedAt",
+          "retiradoEm",
+          "abandonadoEm"
+        ],
+        order: [["closedAt", "ASC"]],
+        limit: LIMITE_DE_PRONTAS
+      })
+    : [];
+
+  const { semana, atrasadas } = montarSemana(cartoes, agora);
+  const alertas = alertasDaTv(
+    ordens.map(os => ({
+      numero: os.number,
+      equipamento: equipamentoDaOs(os),
+      status: os.status,
+      abertaEm: os.openedAt || os.createdAt,
+      entradaNoOrcamento:
+        os.status === "orcamento"
+          ? entradaNoStatus(os.statusHistory, "orcamento") || os.updatedAt
+          : null,
+      deliveryForecast: os.deliveryForecast
+    })),
+    prontas.map(os => ({
+      numero: os.number,
+      equipamento: equipamentoDaOs(os),
+      status: os.status,
+      closedAt: os.closedAt,
+      retiradoEm: os.retiradoEm,
+      abandonadoEm: os.abandonadoEm
+    })),
+    ativadoEm,
+    agora
+  );
 
   return {
     company: {
@@ -154,18 +234,11 @@ export const PainelTvPorTokenService = async (
     atualizadoEm: new Date(agora).toISOString(),
     resumo: resumoParaTv(ordens, agora),
     total: ordens.length,
-    ordens: ordenadas.slice(0, LIMITE_DA_TV).map(os => ({
-      id: os.id,
-      numero: os.number,
-      status: os.status,
-      situacao: statusLabel(os.status),
-      equipamento: equipamentoDaOs(os),
-      prazo: diaDaPrevisao(os.deliveryForecast),
-      diasParaPrazo: diasAtePrevisao(os.deliveryForecast, agora),
-      marcas: marcasDaOs(os, agora),
-      peca: os.needsPart ? os.partDescription || null : null,
-      tecnico: primeiroNome(os.technician?.name),
-      entradaEm: os.openedAt || os.createdAt
-    }))
+    ordens: cartoes.slice(0, LIMITE_DA_TV),
+    // Painel da semana (`?modo=semana` na TV). Campos novos: quem lê só
+    // `ordens` continua igual.
+    semana,
+    atrasadas,
+    alertas
   };
 };
