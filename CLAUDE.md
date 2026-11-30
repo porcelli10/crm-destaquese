@@ -19259,3 +19259,13 @@ Pedidos da Rapha Tech (empresa 10, grupo 23–29/11 + documento do fluxo), feito
   cabeçalho (`helpers/code128.ts`, porte do da etiqueta) e quadro "Conferido por (retirada)" no rodapé (preenche nome/
   data se `conferidoPor`/`conferidoEm` vierem). Antes, uma O.S. típica (defeito longo, 6 itens, 5 fotos) dava 3 páginas.
 - **Cláusula de retirada** no PDF (completo e folha única) só quando a régua tem `abandono.enabled`, com os `dias` dela.
+
+## 🔁 Trocar template de funil pela API — `POST /api/kanban/funnels/template` (30/11/2026)
+
+Token da conexão; corpo `{ funnelId, from, to }`. Troca o template dos passos de UM funil de mensagens que usam `from`
+(idioma passa a ser o do novo). Travas: funil da empresa da conexão (senão 404); `to` APROVADO na conexão (pendente/
+reprovado → 400, inexistente → 404); lista da Meta fora do ar → 502, nada grava. Decisão do Fábio: em vez de dar
+acesso ao servidor para o Rafael, abrir na API o que faltar, uma rota por necessidade. Caso de origem: CB iPhones
+(empresa 42, 28/11), a troca nos funis só saiu com SQL de dentro do servidor. Código: `TrocarTemplateDoFunilViaApi`
+(`ConfigurarFunilViaApiService.ts`), teste `TrocarTemplateDoFunilViaApi.spec.ts`. No ar em 30/11 (`899894f`, rollback
+`crm-destaquese-backend:rollback-20261130-212726`).
