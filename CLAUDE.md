@@ -19231,6 +19231,17 @@ Pedidos da Rapha Tech (empresa 10, grupo 23–29/11 + documento do fluxo), feito
   depois). Roda depois de salvar, em segundo plano, fila por O.S., nunca lança. Sem agenda (ou só leitura): nada, um
   log por empresa. Não há backfill: entra a O.S. salva depois de ligar. `tokenValido` saiu do `GoogleCalendarService`
   para `tokenDoGoogle.ts` (o service importa `config/auth`, que derrubaria a carga dos serviços de O.S. nos testes).
+- **Entrega conferida** (`entregaDaOs.ts` puro, `RegistrarEntregaService`, `POST /service-orders/:id/entrega`, diálogo
+  `ServiceOrderEntregaDialog` na O.S. e no Bipar): fotos de entrada, checklist dos acessórios (`acessoriosDaOs` quebra o
+  texto por vírgula/";"/" e "), 2ª conferência (`conferidoPorId`/`conferidoEm`); grava `retiradoEm` e a linha
+  "entregue" no histórico (NÃO é status: a O.S. segue `concluido`). `equipe.exigirConferenciaNaEntrega` trava sem tudo
+  marcado ou com conferente = quem registra, e bloqueia a data de retirada pela tela.
+- **Fotos do reparo** (`fotosManutencao` [{arquivo,status,em,enviada}], seção na O.S.): com `equipe.fotosNoAviso` vão
+  logo depois do aviso de situação, SÓ com a janela de 24h aberta (mídia solta fora dela a Meta recusa); a tela não
+  desmarca `enviada` (`mesclarFotosDoReparo`).
+- **"Pronto" quando todos** (`equipe.avisarProntoQuandoTodos`, no `NotifyServiceOrderStatusService`): cliente (mesmo
+  `contactId`) com outra O.S. em andamento → aviso guardado (`avisoProntoAdiado`); o último a ficar pronto sai com
+  "Também está pronta: O.S. …". Sem contato vinculado, avisa como sempre.
 - **PDF em folha única A4** (item A16; `Settings.osPdfFolhaUnica` = "true", **desligado por padrão**; chave na tela
   Termos da O.S., `GET/PUT /service-orders/pdf-options`, `pdfDaOsOpcoes.ts`): documento de entrada para assinar no
   balcão, sempre UMA página (tudo posicionado à mão, texto livre com teto de linhas e "…", sem fotos; orçamento até 6
