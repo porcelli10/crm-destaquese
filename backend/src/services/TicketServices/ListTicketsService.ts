@@ -105,8 +105,15 @@ const ListTicketsService = async ({
    */
   let whatsappIdDoAtendente: number | null = null;
   if (showAll !== "true" && !filtrandoPorAtendente) {
-    const usuarioLogado = await User.findByPk(userId, { attributes: ["whatsappId"] });
-    if (usuarioLogado?.whatsappId) {
+    // Só vale para usuário DA empresa: na visita, o super traz a conexão da
+    // empresa dele, e ela esvaziava a lista do cliente visitado.
+    const usuarioLogado = await User.findByPk(userId, {
+      attributes: ["whatsappId", "companyId"]
+    });
+    if (
+      usuarioLogado?.whatsappId &&
+      Number(usuarioLogado.companyId) === Number(companyId)
+    ) {
       whatsappIdDoAtendente = Number(usuarioLogado.whatsappId);
     }
   }

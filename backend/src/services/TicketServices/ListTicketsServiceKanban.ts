@@ -165,8 +165,15 @@ const ListTicketsServiceKanban = async ({
     };
 
     // Atendente com conexão padrão vê só os tickets daquela conexão.
-    const usuarioLogado = await User.findByPk(userId, { attributes: ["whatsappId"] });
-    if (usuarioLogado?.whatsappId) {
+    // Só vale para usuário DA empresa: na visita, o super traz a conexão da
+    // empresa dele, e ela esvaziava a lista do cliente visitado.
+    const usuarioLogado = await User.findByPk(userId, {
+      attributes: ["whatsappId", "companyId"]
+    });
+    if (
+      usuarioLogado?.whatsappId &&
+      Number(usuarioLogado.companyId) === Number(companyId)
+    ) {
       whereCondition = {
         ...whereCondition,
         [Op.and]: [
