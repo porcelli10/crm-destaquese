@@ -24,9 +24,9 @@ export const SUGESTOES: Record<RegraComTemplate, { nome: string; corpo: string; 
   retirada: {
     nome: "lembrete_retirada_os",
     corpo:
-      "Olá, {{1}}! Seu {{2}} (O.S. {{3}}) está pronto e aguardando retirada. " +
+      "Olá, {{1}}! O equipamento da sua O.S. {{2}} ({{3}}) está pronto e aguardando retirada. " +
       "Prazo para retirar: {{4}}. Qualquer dúvida, é só responder esta mensagem.",
-    variaveis: ["primeiro_nome", "equipamento", "numero", "retirada_ate"]
+    variaveis: ["primeiro_nome", "numero", "equipamento", "retirada_ate"]
   }
 };
 

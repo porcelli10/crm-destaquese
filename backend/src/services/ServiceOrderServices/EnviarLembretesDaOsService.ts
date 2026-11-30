@@ -255,7 +255,13 @@ const abandonar = async (companyId: number, os: ServiceOrder, dias: number): Pro
     }
   }
 
-  emitServiceOrder(companyId, "update", await reloadServiceOrder(os.id));
+  // O aviso de tela é cortesia: sem socket (ou com falha nele) o abandono já
+  // está gravado e a tarefa criada.
+  try {
+    emitServiceOrder(companyId, "update", await reloadServiceOrder(os.id));
+  } catch (err: any) {
+    logger.warn(`[O.S. lembretes] O.S. ${os.id}: abandono gravado, aviso de tela falhou (${err?.message || err})`);
+  }
   logger.info(`[O.S. lembretes] O.S. ${os.id} (empresa ${companyId}) marcada como abandonada após ${dias} dias`);
 };
 

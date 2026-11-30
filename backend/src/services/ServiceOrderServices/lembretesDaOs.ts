@@ -97,7 +97,7 @@ export const TEXTO_PADRAO_ORCAMENTO =
   "Podemos seguir com o serviço? Se preferir, é só responder por aqui.";
 
 export const TEXTO_PADRAO_RETIRADA =
-  "Olá, {{primeiro_nome}}! Seu {{equipamento}} (O.S. {{numero}}) está pronto e aguardando retirada. " +
+  "Olá, {{primeiro_nome}}! O equipamento da sua O.S. {{numero}} ({{equipamento}}) está pronto e aguardando retirada. " +
   "Prazo para retirar: {{retirada_ate}}. Qualquer dúvida, é só responder por aqui.";
 
 export const LEMBRETES_PADRAO: LembretesConfig = {
