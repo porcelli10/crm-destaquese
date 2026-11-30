@@ -94,6 +94,8 @@ export interface RegrasDaEquipe {
    * não faz nada. Ver `agendaDaPrevisao.ts`.
    */
   agendaDaPrevisao: boolean;
+  /** Início do compromisso de 1 hora no dia da previsão ("HH:MM", fuso da agenda). */
+  agendaHora: string;
 }
 
 export interface LembretesConfig {
@@ -137,7 +139,8 @@ export const LEMBRETES_PADRAO: LembretesConfig = {
     exigirConferenciaNaEntrega: false,
     fotosNoAviso: false,
     avisarProntoQuandoTodos: false,
-    agendaDaPrevisao: false
+    agendaDaPrevisao: false,
+    agendaHora: "09:00"
   },
   ativadoEm: null
 };
@@ -147,6 +150,16 @@ const DIA_MAX = 365;
 const inteiroEntre = (valor: unknown, min: number, max: number, padrao: number): number => {
   const n = Number(valor);
   return Number.isFinite(n) && n >= min && n <= max ? Math.floor(n) : padrao;
+};
+
+/** "9:5" / "09:05" → "09:05"; fora de 00:00–22:59 (o fim, +1h, passaria do dia) → null. */
+export const horaValida = (valor: unknown): string | null => {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(String(valor ?? "").trim());
+  if (!m) return null;
+  const h = Number(m[1]);
+  const min = Number(m[2]);
+  if (h > 22 || min > 59) return null;
+  return `${String(h).padStart(2, "0")}:${String(min).padStart(2, "0")}`;
 };
 
 const textoOu = (valor: unknown, padrao: string): string =>
@@ -219,7 +232,8 @@ export const parseLembretesConfig = (raw?: string | null): LembretesConfig => {
       exigirConferenciaNaEntrega: eq.exigirConferenciaNaEntrega === true,
       fotosNoAviso: eq.fotosNoAviso === true,
       avisarProntoQuandoTodos: eq.avisarProntoQuandoTodos === true,
-      agendaDaPrevisao: eq.agendaDaPrevisao === true
+      agendaDaPrevisao: eq.agendaDaPrevisao === true,
+      agendaHora: horaValida(eq.agendaHora) || P.equipe.agendaHora
     },
     ativadoEm
   };

@@ -1,7 +1,7 @@
 import { osEstaEmAndamento, statusLabel } from "./serviceOrderStatus";
 import { diaDaPrevisao } from "./lembretesDaOs";
 import { primeiroNome, suavizarMaiusculas } from "./valoresDaOs";
-import { EventoDeDiaInteiro } from "../../helpers/compromissoDoGoogle";
+import { EventoDoGoogle } from "../../helpers/compromissoDoGoogle";
 
 /**
  * Previsão de entrega da O.S. na agenda Google (2026-11-30, pergunta da Rapha
@@ -19,11 +19,13 @@ import { EventoDeDiaInteiro } from "../../helpers/compromissoDoGoogle";
  * evento, sem banco nem rede, para dar para testar de verdade. Quem fala com o
  * Google é o `AgendaDaPrevisaoService`.
  *
- * ## Por que dia inteiro
+ * ## Compromisso de 1 hora (decisão do Fábio, 2026-11-30)
  *
- * A previsão é um DIA ("entrego quinta"), não um horário. Um compromisso das
- * 9h às 10h inventaria uma hora que ninguém combinou, e o técnico olhando a
- * agenda no celular leria como horário marcado com o cliente.
+ * A previsão é um DIA ("entrego quinta"); o compromisso vai para a hora da
+ * config (`equipe.agendaHora`, padrão 09:00) e dura 1 hora, no fuso DA AGENDA
+ * (`calendarTimeZone`, como os compromissos da tela de Agendamentos). O valor
+ * viaja sem fuso e o `timeZone` vai ao lado — converter para `Date` traria o
+ * fuso do servidor.
  *
  * ## Sem telefone e sem valor na descrição
  *
@@ -51,12 +53,6 @@ export type DecisaoDaAgenda =
   | { acao: "atualizar"; dia: string; eventoId: string }
   | { acao: "apagar"; eventoId: string }
   | { acao: "nada"; motivo: string };
-
-const somarUmDia = (dia: string): string => {
-  const d = new Date(`${dia}T12:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + 1);
-  return d.toISOString().slice(0, 10);
-};
 
 /** "Canon EOS R6": marca + modelo; sem eles, o tipo do equipamento. */
 export const equipamentoDaAgenda = (os: OsParaAgenda): string => {
@@ -97,24 +93,32 @@ export const descricaoDoEvento = (
   return linhas.join("\n");
 };
 
+/** "09:00" + 1 hora → "10:00". A hora já vem validada (no máximo 22:59). */
+export const umaHoraDepois = (hora: string): string => {
+  const [h, m] = hora.split(":").map(Number);
+  return `${String(h + 1).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
+};
+
 /**
- * O evento como o Google quer para DIA INTEIRO: `start.date` / `end.date`, e o
- * fim é EXCLUSIVO (o dia seguinte). Com o fim no mesmo dia o Google recusa; com
- * dois dias, o compromisso ocuparia dois quadradinhos.
- *
- * O dia sai do DATE gravado à meia-noite UTC (`diaDaPrevisao`): passar pela
- * hora local do servidor ou do Brasil (UTC-3) jogaria a entrega para a véspera.
+ * O evento de 1 hora no dia da previsão. O dia sai do DATE gravado à
+ * meia-noite UTC (`diaDaPrevisao`): passar pela hora local do servidor ou do
+ * Brasil (UTC-3) jogaria a entrega para a véspera.
  */
 export const montarEventoDaPrevisao = (
   os: OsParaAgenda,
   dia: string,
-  extras: { tecnico?: string | null; linkDoCrm?: string | null }
-): EventoDeDiaInteiro => ({
-  summary: tituloDoEvento(os),
-  description: descricaoDoEvento(os, extras),
-  start: { date: dia },
-  end: { date: somarUmDia(dia) }
-});
+  extras: { tecnico?: string | null; linkDoCrm?: string | null },
+  horario: { hora?: string; fuso?: string | null } = {}
+): EventoDoGoogle => {
+  const hora = horario.hora || "09:00";
+  const fuso = horario.fuso || "America/Sao_Paulo";
+  return {
+    summary: tituloDoEvento(os),
+    description: descricaoDoEvento(os, extras),
+    start: { dateTime: `${dia}T${hora}:00`, timeZone: fuso },
+    end: { dateTime: `${dia}T${umaHoraDepois(hora)}:00`, timeZone: fuso }
+  };
+};
 
 /**
  * O que, na O.S., aparece no evento. Igual antes e depois de salvar = o evento

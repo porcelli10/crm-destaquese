@@ -77,7 +77,7 @@ const ligar = (on = true) =>
 
 beforeEach(() => {
   ligar(true);
-  mock(AgendaParaEscritaService).mockResolvedValue({ ok: true, accessToken: "at", calendarId: "cal@group" });
+  mock(AgendaParaEscritaService).mockResolvedValue({ ok: true, accessToken: "at", calendarId: "cal@group", fuso: "America/Sao_Paulo" });
   mock(User.findByPk).mockResolvedValue({ name: "Bruno" });
   mock(criarEvento).mockResolvedValue({ id: "novo-ev" });
   mock(atualizarEvento).mockResolvedValue({ id: "ev1" });
@@ -97,8 +97,8 @@ describe("SincronizarAgendaDaPrevisaoService", () => {
     expect(token).toBe("at");
     expect(agenda).toBe("cal@group");
     expect(evento.summary).toBe("Entrega O.S. 1083 · Canon EOS R6");
-    expect(evento.start).toEqual({ date: "2026-12-05" });
-    expect(evento.end).toEqual({ date: "2026-12-06" });
+    expect(evento.start).toEqual({ dateTime: "2026-12-05T09:00:00", timeZone: "America/Sao_Paulo" });
+    expect(evento.end).toEqual({ dateTime: "2026-12-05T10:00:00", timeZone: "America/Sao_Paulo" });
     expect(evento.description).toContain("Técnico: Bruno");
     expect(evento.description).toContain("https://atende.exemplo.com/service-orders?os=42");
     expect(ServiceOrder.update).toHaveBeenCalledWith(
@@ -141,7 +141,10 @@ describe("SincronizarAgendaDaPrevisaoService", () => {
       "at",
       "cal@group",
       "ev1",
-      expect.objectContaining({ start: { date: "2026-12-09" }, end: { date: "2026-12-10" } })
+      expect.objectContaining({
+        start: { dateTime: "2026-12-09T09:00:00", timeZone: "America/Sao_Paulo" },
+        end: { dateTime: "2026-12-09T10:00:00", timeZone: "America/Sao_Paulo" }
+      })
     );
     expect(criarEvento).not.toHaveBeenCalled();
   });

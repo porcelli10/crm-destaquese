@@ -127,7 +127,7 @@ export const SincronizarAgendaDaPrevisaoService = async ({
     return;
   }
 
-  const { accessToken, calendarId } = agenda;
+  const { accessToken, calendarId, fuso } = agenda;
 
   if (decisao.acao === "apagar") {
     // 404/410 (já apagado na agenda) o `apagarEvento` trata como sucesso.
@@ -137,10 +137,12 @@ export const SincronizarAgendaDaPrevisaoService = async ({
     return;
   }
 
-  const evento = montarEventoDaPrevisao(os, decisao.dia, {
-    tecnico: await nomeDoTecnico(os.technicianId),
-    linkDoCrm: linkDaOsNoCrm(os.id)
-  });
+  const evento = montarEventoDaPrevisao(
+    os,
+    decisao.dia,
+    { tecnico: await nomeDoTecnico(os.technicianId), linkDoCrm: linkDaOsNoCrm(os.id) },
+    { hora: equipe.agendaHora, fuso }
+  );
 
   if (decisao.acao === "atualizar") {
     try {

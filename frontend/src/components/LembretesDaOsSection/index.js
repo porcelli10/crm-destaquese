@@ -380,8 +380,25 @@ const LembretesDaOsSection = ({ config, statusNaMeta, sugestoes, onChange }) => 
               onChange={(e) => onChange({ ...config, equipe: { ...config.equipe, agendaDaPrevisao: e.target.checked } })}
             />
           }
-          label="Colocar a previsão de entrega na agenda Google (compromisso do dia)"
+          label="Colocar a previsão de entrega na agenda Google (compromisso de 1 hora)"
         />
+        {config.equipe?.agendaDaPrevisao && (
+          <Grid container spacing={1}>
+            <Grid item xs={6} sm={4}>
+              <TextField
+                label="Horário do compromisso"
+                type="time"
+                value={config.equipe.agendaHora || "09:00"}
+                onChange={(e) => onChange({ ...config, equipe: { ...config.equipe, agendaHora: e.target.value } })}
+                variant="outlined"
+                margin="dense"
+                fullWidth
+                InputLabelProps={{ shrink: true }}
+                helperText="Dura 1 hora, no dia da previsão"
+              />
+            </Grid>
+          </Grid>
+        )}
         {config.equipe?.agendaDaPrevisao && (
           <Typography variant="caption" className={classes.explicacao}>
             Vai para a agenda conectada em Agendamentos (é preciso conectar com permissão para marcar compromissos).

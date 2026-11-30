@@ -153,16 +153,17 @@ describe("texto do evento", () => {
     expect(texto).toContain("Status: Aprovado");
   });
 
-  it("evento de dia inteiro com fim exclusivo no dia seguinte", () => {
-    const evento = montarEventoDaPrevisao(os(), "2026-12-05", {});
-    expect(evento.start).toEqual({ date: "2026-12-05" });
-    expect(evento.end).toEqual({ date: "2026-12-06" });
+  it("compromisso de 1 hora no dia da previsão, no fuso da agenda", () => {
+    const evento = montarEventoDaPrevisao(os(), "2026-12-05", {}, { hora: "14:30", fuso: "America/Manaus" });
+    expect(evento.start).toEqual({ dateTime: "2026-12-05T14:30:00", timeZone: "America/Manaus" });
+    expect(evento.end).toEqual({ dateTime: "2026-12-05T15:30:00", timeZone: "America/Manaus" });
     expect(evento.summary).toBe("Entrega O.S. 1083 · Canon EOS R6");
   });
 
-  it("virada de mês e de ano", () => {
-    expect(montarEventoDaPrevisao(os(), "2026-11-30", {}).end).toEqual({ date: "2026-12-01" });
-    expect(montarEventoDaPrevisao(os(), "2026-12-31", {}).end).toEqual({ date: "2027-01-01" });
+  it("sem hora nem fuso: 09:00–10:00 em São Paulo", () => {
+    const evento = montarEventoDaPrevisao(os(), "2026-12-31", {});
+    expect(evento.start).toEqual({ dateTime: "2026-12-31T09:00:00", timeZone: "America/Sao_Paulo" });
+    expect(evento.end).toEqual({ dateTime: "2026-12-31T10:00:00", timeZone: "America/Sao_Paulo" });
   });
 
   it("assinatura ignora o formato da data (Date x string do mesmo dia)", () => {

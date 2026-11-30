@@ -283,3 +283,19 @@ describe("formatarDiaGravado (previsão gravada à meia-noite UTC)", () => {
     expect(valoresDaOs({ deliveryForecast: new Date("2026-12-03T00:00:00Z") } as any).previsao).toBe("03/12/2026");
   });
 });
+
+describe("horário do compromisso da agenda", () => {
+  // eslint-disable-next-line @typescript-eslint/no-var-requires
+  const { horaValida, parseLembretesConfig: parse } = require("../lembretesDaOs");
+  it("normaliza e recusa o que passaria do dia", () => {
+    expect(horaValida("9:05")).toBe("09:05");
+    expect(horaValida("22:59")).toBe("22:59");
+    expect(horaValida("23:00")).toBeNull();
+    expect(horaValida("lixo")).toBeNull();
+  });
+  it("padrão 09:00; inválido volta ao padrão", () => {
+    expect(parse("{}").equipe.agendaHora).toBe("09:00");
+    expect(parse(JSON.stringify({ equipe: { agendaHora: "14:30" } })).equipe.agendaHora).toBe("14:30");
+    expect(parse(JSON.stringify({ equipe: { agendaHora: "25:00" } })).equipe.agendaHora).toBe("09:00");
+  });
+});

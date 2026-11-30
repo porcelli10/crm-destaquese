@@ -48,7 +48,7 @@ export const tokenValido = async (credential: GoogleCredential): Promise<string>
  * ---------------------------------------------------------------------- */
 
 export type AgendaParaEscrita =
-  | { ok: true; accessToken: string; calendarId: string }
+  | { ok: true; accessToken: string; calendarId: string; fuso: string | null }
   | { ok: false; motivo: string };
 
 /**
@@ -76,6 +76,8 @@ export const AgendaParaEscritaService = async (
   return {
     ok: true,
     accessToken,
-    calendarId: credential.calendarId || "primary"
+    calendarId: credential.calendarId || "primary",
+    // O fuso DA AGENDA (gravado ao escolher a agenda em Agendamentos).
+    fuso: credential.calendarTimeZone || null
   };
 };
