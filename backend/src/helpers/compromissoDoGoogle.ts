@@ -177,6 +177,17 @@ export interface EventoDoGoogle {
   end: { dateTime: string; timeZone: string };
 }
 
+/**
+ * Compromisso de DIA INTEIRO (previsão de entrega da O.S.): `date` sem hora,
+ * e o `end` é EXCLUSIVO — o dia seguinte.
+ */
+export interface EventoDeDiaInteiro {
+  summary: string;
+  description: string;
+  start: { date: string };
+  end: { date: string };
+}
+
 const LIMITE_TITULO = 200;
 const LIMITE_DESCRICAO = 4000;
 const LIMITE_LOCAL = 300;

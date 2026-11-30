@@ -9,6 +9,7 @@ import { gerarToken } from "./PublicServiceOrderService";
 import ContatoDaOsPeloTelefoneService from "./ContatoDaOsPeloTelefoneService";
 import { normalizarTipoDeOs, paraBooleano } from "./tipoDaOs";
 import CreateReceivableFromServiceOrderService from "../FinancialServices/CreateReceivableFromServiceOrderService";
+import agendarAgendaDaPrevisao from "./AgendaDaPrevisaoService";
 import {
   aplicarTomador,
   comoObjeto,
@@ -223,6 +224,10 @@ const CreateServiceOrderService = async ({
   await guardarTomadorNoContato(created.contactId, companyId, comoObjeto(created));
 
   emitServiceOrder(companyId, "create", created);
+
+  // Previsão de entrega na agenda Google (opcional por empresa). Sem await:
+  // segundo plano, nunca lança. Ver AgendaDaPrevisaoService.
+  void agendarAgendaDaPrevisao({ companyId, serviceOrderId: created.id });
 
   /*
    * O.S. que JÁ NASCE no status que gera a conta a receber (o balcão

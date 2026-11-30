@@ -4,6 +4,7 @@ import ServiceOrderItem from "../../models/ServiceOrderItem";
 import User from "../../models/User";
 import { isValidStatus, osTemDataDeSaidaObrigatoria } from "./serviceOrderStatus";
 import NotifyServiceOrderStatusService from "./NotifyServiceOrderStatusService";
+import agendarAgendaDaPrevisao, { retratoDaOs } from "./AgendaDaPrevisaoService";
 import { ShowLembretesService, diaDaPrevisao, ehDiaUtilCivil } from "./lembretesDaOs";
 import { lerFotosDoReparo, mesclarFotosDoReparo } from "./entregaDaOs";
 import { aplicarTomador, comoObjeto, guardarTomadorNoContato } from "./tomadorDaOs";
@@ -229,6 +230,8 @@ const UpdateServiceOrderService = async ({
   aplicarTomador(payload, comoObjeto(serviceOrder));
 
   const totalAntes = Number(serviceOrder.totalValue) || 0;
+  // Retrato ANTES do update: o `update` muda a própria instância.
+  const antesDaAgenda = retratoDaOs(serviceOrder);
   await serviceOrder.update(payload);
 
   const updated = await reloadServiceOrder(serviceOrder.id);
@@ -236,6 +239,17 @@ const UpdateServiceOrderService = async ({
   await guardarTomadorNoContato(updated.contactId, companyId, comoObjeto(updated));
 
   emitServiceOrder(companyId, "update", updated);
+
+  /*
+   * Previsão de entrega na agenda Google (opcional por empresa). SEM await de
+   * propósito: roda em segundo plano, não segura a resposta e nunca lança —
+   * Google fora do ar não pode impedir de salvar a O.S.
+   */
+  void agendarAgendaDaPrevisao({
+    companyId,
+    serviceOrderId: updated.id,
+    antes: antesDaAgenda
+  });
 
   // Aviso automático ao cliente (o serviço decide se aquele status avisa).
   // Depois do emit para o painel não ficar esperando o WhatsApp responder.

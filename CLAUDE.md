@@ -19223,3 +19223,11 @@ Pedidos da Rapha Tech (empresa 10, grupo 23–29/11 + documento do fluxo), feito
 - **Modo TV `?modo=semana`** (`helpers/painelTvSemana.ts`): colunas seg–sex pelo prazo, "Atrasadas" e alertas do dia.
   Prontas sem retirada só aparecem depois de `ativadoEm`.
 - Migration `20261130120000-add-lembretes-to-service-orders` (6 colunas, só `addColumn`; testada up/down/up).
+- **Previsão de entrega na agenda Google** (`equipe.agendaDaPrevisao`, desligado por padrão; regras puras em
+  `agendaDaPrevisao.ts`, IO em `AgendaDaPrevisaoService.ts`): O.S. em andamento com previsão vira compromisso de DIA
+  INTEIRO ("Entrega O.S. 1083 · Canon EOS R6"; descrição com primeiro nome, técnico, status e link `?os=` do CRM — sem
+  telefone nem valor) na MESMA agenda dos Agendamentos. Id em `ServiceOrder.agendaEventoId`; o CRM só mexe nesse
+  evento. Data nova → PATCH; encerrada/sem previsão/excluída → apaga (a faxina vale mesmo com a opção desligada
+  depois). Roda depois de salvar, em segundo plano, fila por O.S., nunca lança. Sem agenda (ou só leitura): nada, um
+  log por empresa. Não há backfill: entra a O.S. salva depois de ligar. `tokenValido` saiu do `GoogleCalendarService`
+  para `tokenDoGoogle.ts` (o service importa `config/auth`, que derrubaria a carga dos serviços de O.S. nos testes).

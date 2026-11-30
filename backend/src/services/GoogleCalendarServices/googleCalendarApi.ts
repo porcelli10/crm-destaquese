@@ -2,9 +2,17 @@ import axios from "axios";
 import AppError from "../../errors/AppError";
 import { logger } from "../../utils/logger";
 import {
+  EventoDeDiaInteiro,
   EventoDoGoogle,
   papelPermiteEscrever
 } from "../../helpers/compromissoDoGoogle";
+
+/**
+ * O corpo que criar/editar aceita: o compromisso com horário (painel) ou o de
+ * DIA INTEIRO (`start.date`/`end.date`, fim exclusivo) que a previsão de
+ * entrega da O.S. usa.
+ */
+type CorpoDoEvento = EventoDoGoogle | EventoDeDiaInteiro;
 
 const AUTH_URL = "https://accounts.google.com/o/oauth2/v2/auth";
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
@@ -139,6 +147,15 @@ const exigirCredenciais = () => {
  * senha, ou o app está em modo de teste e passou dos 7 dias). O único caminho é
  * reconectar — dizer isso evita o chamado "parou de funcionar sozinho".
  */
+// As duas frases do "esse evento não existe mais" (404 e 410). Exportadas para
+// quem precisa distinguir "sumiu da agenda" (recriar) de "falhou" (tentar depois).
+const MSG_NAO_ENCONTRADO = "Agenda ou compromisso não encontrado na conta conectada.";
+const MSG_JA_NAO_EXISTE = "Esse compromisso já não existe na agenda.";
+
+export const eventoSumiuDaAgenda = (err: any): boolean =>
+  err instanceof AppError &&
+  (err.message === MSG_NAO_ENCONTRADO || err.message === MSG_JA_NAO_EXISTE);
+
 const traduzErro = (err: any): AppError => {
   const dados = err?.response?.data;
   const motivo = dados?.error;
@@ -196,13 +213,13 @@ const traduzErro = (err: any): AppError => {
     );
   }
   if (status === 404) {
-    return new AppError("Agenda ou compromisso não encontrado na conta conectada.", 400);
+    return new AppError(MSG_NAO_ENCONTRADO, 400);
   }
   // O Google responde 410 para evento que já foi apagado. Tratar como erro
   // genérico faria o painel dizer "tente de novo" para uma tentativa que nunca
   // vai dar certo.
   if (status === 410) {
-    return new AppError("Esse compromisso já não existe na agenda.", 400);
+    return new AppError(MSG_JA_NAO_EXISTE, 400);
   }
 
   logger.error(
@@ -460,7 +477,7 @@ export const listarEventos = async (
 export const criarEvento = async (
   accessToken: string,
   calendarId: string,
-  evento: EventoDoGoogle
+  evento: CorpoDoEvento
 ): Promise<GoogleEvent> => {
   try {
     const { data } = await axios.post(
@@ -491,7 +508,7 @@ export const atualizarEvento = async (
   accessToken: string,
   calendarId: string,
   eventId: string,
-  evento: EventoDoGoogle
+  evento: CorpoDoEvento
 ): Promise<GoogleEvent> => {
   try {
     const { data } = await axios.patch(

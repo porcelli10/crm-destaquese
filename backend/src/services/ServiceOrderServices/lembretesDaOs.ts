@@ -87,6 +87,13 @@ export interface RegrasDaEquipe {
   fotosNoAviso: boolean;
   /** Cliente com outro equipamento em serviço: o "pronto" espera o último ficar pronto. */
   avisarProntoQuandoTodos: boolean;
+  /**
+   * A previsão de entrega vira compromisso de DIA INTEIRO na agenda Google da
+   * empresa (a mesma da tela de Agendamentos), e acompanha a O.S.: data nova
+   * move o evento, O.S. encerrada ou sem previsão apaga. Sem agenda conectada,
+   * não faz nada. Ver `agendaDaPrevisao.ts`.
+   */
+  agendaDaPrevisao: boolean;
 }
 
 export interface LembretesConfig {
@@ -129,7 +136,8 @@ export const LEMBRETES_PADRAO: LembretesConfig = {
     exigirEntradaCompleta: false,
     exigirConferenciaNaEntrega: false,
     fotosNoAviso: false,
-    avisarProntoQuandoTodos: false
+    avisarProntoQuandoTodos: false,
+    agendaDaPrevisao: false
   },
   ativadoEm: null
 };
@@ -210,7 +218,8 @@ export const parseLembretesConfig = (raw?: string | null): LembretesConfig => {
       exigirEntradaCompleta: eq.exigirEntradaCompleta === true,
       exigirConferenciaNaEntrega: eq.exigirConferenciaNaEntrega === true,
       fotosNoAviso: eq.fotosNoAviso === true,
-      avisarProntoQuandoTodos: eq.avisarProntoQuandoTodos === true
+      avisarProntoQuandoTodos: eq.avisarProntoQuandoTodos === true,
+      agendaDaPrevisao: eq.agendaDaPrevisao === true
     },
     ativadoEm
   };

@@ -15,9 +15,9 @@ import {
   listarAgendas,
   listarEventos,
   montarUrlDeConsentimento,
-  renovarAccessToken,
   trocarCodigoPorTokens
 } from "./googleCalendarApi";
+import { tokenValido } from "./tokenDoGoogle";
 import {
   DadosDoCompromisso,
   montarEventoDoGoogle,
@@ -162,36 +162,7 @@ export const DesconectarGoogleCalendarService = async (
   await GoogleCredential.destroy({ where: { companyId } });
 };
 
-/**
- * Devolve um token de acesso válido, renovando se preciso.
- *
- * A margem de 60s evita o token que passa na checagem e vence no meio da
- * chamada seguinte.
- */
-const tokenValido = async (credential: GoogleCredential): Promise<string> => {
-  const margem = 60 * 1000;
-  const vencido =
-    !credential.accessToken ||
-    !credential.expiresAt ||
-    new Date(credential.expiresAt).getTime() - margem <= Date.now();
-
-  if (!vencido) return credential.accessToken;
-
-  const { accessToken, expiresAt, scopes } = await renovarAccessToken(
-    credential.refreshToken
-  );
-
-  // A renovação também traz o `scope`. É por aqui que as conexões gravadas
-  // antes desta coluna existir se declaram sozinhas — sem backfill, sem
-  // palpite: na primeira renovação elas passam a dizer que são de leitura.
-  await credential.update({
-    accessToken,
-    expiresAt,
-    ...(scopes ? { scopes } : {})
-  });
-
-  return accessToken;
-};
+// `tokenValido` mora em `tokenDoGoogle.ts` (módulo sem `config/auth`).
 
 /**
  * Eventos da agenda conectada, na janela que a tela está mostrando.

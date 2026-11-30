@@ -372,6 +372,23 @@ const LembretesDaOsSection = ({ config, statusNaMeta, sugestoes, onChange }) => 
             </Grid>
           </Grid>
         )}
+        <FormControlLabel
+          control={
+            <Switch
+              color="primary"
+              checked={!!config.equipe?.agendaDaPrevisao}
+              onChange={(e) => onChange({ ...config, equipe: { ...config.equipe, agendaDaPrevisao: e.target.checked } })}
+            />
+          }
+          label="Colocar a previsão de entrega na agenda Google (compromisso do dia)"
+        />
+        {config.equipe?.agendaDaPrevisao && (
+          <Typography variant="caption" className={classes.explicacao}>
+            Vai para a agenda conectada em Agendamentos (é preciso conectar com permissão para marcar compromissos).
+            Mudou a data, o compromisso muda junto; O.S. concluída, reprovada, sem reparo ou excluída sai da agenda. Vale
+            para as O.S. salvas depois de ligar.
+          </Typography>
+        )}
       </div>
     </>
   );

@@ -56,6 +56,20 @@ describe("parseLembretesConfig", () => {
   it("abandono não aceita prazo curto demais", () => {
     expect(parseLembretesConfig(JSON.stringify({ abandono: { dias: 3 } })).abandono.dias).toBe(90);
   });
+
+  it("previsão na agenda Google: desligada por padrão, só `true` liga", () => {
+    expect(LEMBRETES_PADRAO.equipe.agendaDaPrevisao).toBe(false);
+    expect(parseLembretesConfig(null).equipe.agendaDaPrevisao).toBe(false);
+    expect(parseLembretesConfig(JSON.stringify({ equipe: { agendaDaPrevisao: "sim" } })).equipe.agendaDaPrevisao).toBe(false);
+    expect(parseLembretesConfig(JSON.stringify({ equipe: { agendaDaPrevisao: true } })).equipe.agendaDaPrevisao).toBe(true);
+  });
+
+  it("ligar a agenda não mexe nas outras regras da equipe", () => {
+    const c = parseLembretesConfig(JSON.stringify({ equipe: { agendaDaPrevisao: true } }));
+    expect(c.equipe.alertaVespera).toBe(false);
+    expect(c.equipe.exigirPrazoAoAprovar).toBe(false);
+    expect(c.equipe.diasUteisOrcamento).toBe(2);
+  });
 });
 
 describe("contagem de dias e casas", () => {
