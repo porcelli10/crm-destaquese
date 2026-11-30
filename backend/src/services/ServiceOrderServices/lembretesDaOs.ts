@@ -75,6 +75,12 @@ export interface RegrasDaEquipe {
   /** O.S. aberta/em avaliação há mais de N dias úteis sem orçamento vira tarefa. */
   alertaOrcamentoAtrasado: boolean;
   diasUteisOrcamento: number;
+  /**
+   * O.S. nova pela TELA só salva com telefone, equipamento, defeito e ao menos
+   * uma foto de entrada (o registro de como o aparelho chegou). A O.S. aberta
+   * pelo agente ou pela automação não passa por aqui.
+   */
+  exigirEntradaCompleta: boolean;
 }
 
 export interface LembretesConfig {
@@ -113,7 +119,8 @@ export const LEMBRETES_PADRAO: LembretesConfig = {
     exigirPrazoAoAprovar: false,
     alertaVespera: false,
     alertaOrcamentoAtrasado: false,
-    diasUteisOrcamento: 2
+    diasUteisOrcamento: 2,
+    exigirEntradaCompleta: false
   },
   ativadoEm: null
 };
@@ -190,7 +197,8 @@ export const parseLembretesConfig = (raw?: string | null): LembretesConfig => {
       exigirPrazoAoAprovar: eq.exigirPrazoAoAprovar === true,
       alertaVespera: eq.alertaVespera === true,
       alertaOrcamentoAtrasado: eq.alertaOrcamentoAtrasado === true,
-      diasUteisOrcamento: inteiroEntre(eq.diasUteisOrcamento, 1, 30, P.equipe.diasUteisOrcamento)
+      diasUteisOrcamento: inteiroEntre(eq.diasUteisOrcamento, 1, 30, P.equipe.diasUteisOrcamento),
+      exigirEntradaCompleta: eq.exigirEntradaCompleta === true
     },
     ativadoEm
   };
@@ -344,6 +352,23 @@ export const alertasDaEquipe = (os: OsParaAlerta, config: LembretesConfig, agora
     }
   }
   return alertas;
+};
+
+/** O que falta para a entrada da O.S. estar completa (vazio = completa). Pura. */
+export const faltasNaEntrada = (dados: any): string[] => {
+  const faltas: string[] = [];
+  const texto = (v: any) => String(v ?? "").trim();
+  if (texto(dados?.customerPhone).replace(/\D/g, "").length < 10) faltas.push("telefone do cliente");
+  if (!texto(dados?.brand) && !texto(dados?.model)) faltas.push("marca ou modelo do equipamento");
+  if (!texto(dados?.reportedIssue)) faltas.push("defeito relatado");
+  let fotos: any[] = [];
+  try {
+    fotos = typeof dados?.entryPhotos === "string" ? JSON.parse(dados.entryPhotos) : dados?.entryPhotos || [];
+  } catch {
+    fotos = [];
+  }
+  if (!Array.isArray(fotos) || !fotos.length) faltas.push("fotos de entrada");
+  return faltas;
 };
 
 export type Decisao =

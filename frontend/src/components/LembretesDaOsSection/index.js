@@ -300,6 +300,16 @@ const LembretesDaOsSection = ({ config, statusNaMeta, sugestoes, onChange }) => 
           control={
             <Switch
               color="primary"
+              checked={!!config.equipe?.exigirEntradaCompleta}
+              onChange={(e) => onChange({ ...config, equipe: { ...config.equipe, exigirEntradaCompleta: e.target.checked } })}
+            />
+          }
+          label="Só abrir O.S. com telefone, equipamento, defeito e fotos de entrada"
+        />
+        <FormControlLabel
+          control={
+            <Switch
+              color="primary"
               checked={!!config.equipe?.alertaVespera}
               onChange={(e) => onChange({ ...config, equipe: { ...config.equipe, alertaVespera: e.target.checked } })}
             />

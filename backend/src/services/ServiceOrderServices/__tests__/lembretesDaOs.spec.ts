@@ -1,4 +1,5 @@
 import {
+  faltasNaEntrada,
   alertasDaEquipe,
   diasUteisDesde,
   proximoDiaUtil,
@@ -194,5 +195,20 @@ describe("alertas da equipe", () => {
   it("desligados: nada", () => {
     const c = comEquipe({ alertaVespera: false, alertaOrcamentoAtrasado: false });
     expect(alertasDaEquipe({ status: "avaliacao", openedAt: "2026-12-01T13:00:00Z", deliveryForecast: "2026-12-07T00:00:00Z" }, c, SEX)).toEqual([]);
+  });
+});
+
+describe("faltasNaEntrada", () => {
+  it("lista o que falta", () => {
+    expect(faltasNaEntrada({})).toEqual(["telefone do cliente", "marca ou modelo do equipamento", "defeito relatado", "fotos de entrada"]);
+  });
+  it("completa: nada falta (fotos como texto JSON, como o modal manda)", () => {
+    expect(
+      faltasNaEntrada({ customerPhone: "(31) 99999-1234", model: "R6", reportedIssue: "não liga", entryPhotos: JSON.stringify(["a.jpg"]) })
+    ).toEqual([]);
+  });
+  it("fotos vazias ou lixo contam como falta", () => {
+    expect(faltasNaEntrada({ customerPhone: "31999991234", brand: "Canon", reportedIssue: "x", entryPhotos: "[]" })).toEqual(["fotos de entrada"]);
+    expect(faltasNaEntrada({ customerPhone: "31999991234", brand: "Canon", reportedIssue: "x", entryPhotos: "{" })).toEqual(["fotos de entrada"]);
   });
 });

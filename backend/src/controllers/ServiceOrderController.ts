@@ -25,7 +25,8 @@ import CriarTemplateDoLembreteService, {
 } from "../services/ServiceOrderServices/CriarTemplateDoLembreteService";
 import {
   ShowLembretesService,
-  UpdateLembretesService
+  UpdateLembretesService,
+  faltasNaEntrada
 } from "../services/ServiceOrderServices/lembretesDaOs";
 import StatusDoTemplateFollowupService from "../services/ServiceOrderServices/StatusDoTemplateFollowupService";
 import {
@@ -220,6 +221,15 @@ export const store = async (req: Request, res: Response): Promise<Response> => {
     await schema.validate(req.body);
   } catch (err) {
     throw new AppError(err.message);
+  }
+
+  // Entrada completa (opção da empresa): só a O.S. criada pela tela.
+  const { equipe } = await ShowLembretesService(companyId);
+  if (equipe.exigirEntradaCompleta) {
+    const faltas = faltasNaEntrada(req.body);
+    if (faltas.length) {
+      throw new AppError(`Para abrir a O.S., preencha: ${faltas.join(", ")}.`, 400);
+    }
   }
 
   const serviceOrder = await CreateServiceOrderService({
