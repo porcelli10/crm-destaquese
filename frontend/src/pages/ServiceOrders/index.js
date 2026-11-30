@@ -842,9 +842,14 @@ const ServiceOrders = () => {
                       </div>
                     );
                   })()}
+                  {order.abandonadoEm && !order.retiradoEm && (
+                    <div style={{ fontSize: 11, marginTop: 4, fontWeight: 700, color: "#B91C1C" }}>
+                      abandonada (não retirada)
+                    </div>
+                  )}
                   {order.technician?.name && (
                     <div style={{ fontSize: 11, marginTop: 2 }}>
-                      🔧 {order.technician.name}
+                      Técnico: {order.technician.name}
                     </div>
                   )}
                   {/* Quanto falta da garantia, só depois de concluída. */}

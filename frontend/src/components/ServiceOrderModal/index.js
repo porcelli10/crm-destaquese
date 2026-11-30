@@ -167,6 +167,7 @@ const emptyOrder = {
   warrantyDays: 0,
   deliveryForecast: "",
   closedAt: "",
+  retiradoEm: "",
 };
 
 // Sugestões do seletor de tipo de equipamento. É Autocomplete freeSolo: abre a
@@ -326,6 +327,7 @@ const ServiceOrderModal = ({
           ? String(data.deliveryForecast).slice(0, 10)
           : "",
         closedAt: paraInputDataHora(data.closedAt),
+        retiradoEm: paraInputDataHora(data.retiradoEm),
         addressZip: formatarCep(data.addressZip || ""),
       });
       setChecklist(parseChecklist(data.checklist));
@@ -667,6 +669,7 @@ const ServiceOrderModal = ({
     deliveryForecast: order.deliveryForecast || null,
     // Horário local digitado → ISO absoluto, sem ambiguidade de fuso no servidor.
     closedAt: order.closedAt ? new Date(order.closedAt).toISOString() : null,
+    retiradoEm: order.retiradoEm ? new Date(order.retiradoEm).toISOString() : null,
     items: [
       ...(toNumber(valorServico) > 0
         ? [
@@ -1617,6 +1620,48 @@ const ServiceOrderModal = ({
                     "Quando o cliente retirou. Preenche sozinho ao concluir a O.S.; a garantia conta a partir daqui.",
                 })}
               </Grid>
+              {/*
+                Retirada (2026-11-30): a data de saída nasce sozinha ao concluir,
+                então ela não diz se o cliente JÁ levou o aparelho. "Cliente
+                retirou" é o que para os lembretes de retirada da régua.
+              */}
+              {["concluido", "garantia", "reprovado", "sem_reparo"].includes(order.status) && (
+                <Grid item xs={12} sm={6}>
+                  {field("Cliente retirou em", "retiradoEm", {
+                    type: "datetime-local",
+                    InputLabelProps: { shrink: true },
+                    helperText: order.retiradoEm
+                      ? "Retirado: os lembretes de retirada param."
+                      : "Vazio = aguardando retirada (recebe os lembretes, se ligados).",
+                    InputProps: order.retiradoEm
+                      ? undefined
+                      : {
+                          endAdornment: (
+                            <Button
+                              size="small"
+                              color="primary"
+                              style={{ whiteSpace: "nowrap" }}
+                              onClick={() =>
+                                setOrder((prev) => ({
+                                  ...prev,
+                                  retiradoEm: paraInputDataHora(new Date()),
+                                }))
+                              }
+                            >
+                              Retirou agora
+                            </Button>
+                          ),
+                        },
+                  })}
+                </Grid>
+              )}
+              {order.abandonadoEm && !order.retiradoEm && (
+                <Grid item xs={12}>
+                  <Typography variant="body2" style={{ color: "#B91C1C", fontWeight: 700 }}>
+                    Abandonada em {new Date(order.abandonadoEm).toLocaleDateString("pt-BR")}: pronta e não retirada no prazo.
+                  </Typography>
+                </Grid>
+              )}
             </Grid>
 
             <div className={classes.totals}>

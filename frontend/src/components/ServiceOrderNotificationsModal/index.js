@@ -19,6 +19,7 @@ import api from "../../services/api";
 import toastError from "../../errors/toastError";
 import ServiceOrderTemplateSection from "../ServiceOrderTemplateSection";
 import FollowupPosVendaSection from "../FollowupPosVendaSection";
+import LembretesDaOsSection from "../LembretesDaOsSection";
 import TemplatePicker from "../TemplatePicker";
 import MenuItem from "@material-ui/core/MenuItem";
 import {
@@ -77,17 +78,26 @@ const ServiceOrderNotificationsModal = ({ open, onClose }) => {
   const [followupVars, setFollowupVars] = useState([]);
   const [followupStatus, setFollowupStatus] = useState(null);
   const [followupPadroes, setFollowupPadroes] = useState(null);
+  // Régua de lembretes (orçamento sem resposta, pronto sem retirada, abandono).
+  const [lembretes, setLembretes] = useState(null);
+  const [lembretesStatus, setLembretesStatus] = useState(null);
+  const [lembretesSugestoes, setLembretesSugestoes] = useState(null);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
 
   const fetchConfig = useCallback(async () => {
     setLoading(true);
     try {
-      const [avisos, tpl, fup] = await Promise.all([
+      const [avisos, tpl, fup, lem] = await Promise.all([
         api.get("/service-orders/notifications"),
         api.get("/service-orders/template"),
         api.get("/service-orders/followup-template"),
+        // Servidor sem a rota (deploy antigo) não derruba a tela.
+        api.get("/service-orders/lembretes").catch(() => ({ data: {} })),
       ]);
+      setLembretes(lem.data.config || null);
+      setLembretesStatus(lem.data.statusNaMeta || null);
+      setLembretesSugestoes(lem.data.sugestoes || null);
       setNotifications(avisos.data.notifications || {});
       setVariables(avisos.data.variables || []);
       setTemplate(tpl.data.template || null);
@@ -194,6 +204,13 @@ const ServiceOrderNotificationsModal = ({ open, onClose }) => {
         setFollowup(fup.config || null);
       }
 
+      if (lembretes) {
+        const { data: lem } = await api.put("/service-orders/lembretes", {
+          config: lembretes,
+        });
+        setLembretes(lem.config || null);
+      }
+
       toast.success("Configuração salva.");
       onClose();
     } catch (err) {
@@ -238,6 +255,19 @@ const ServiceOrderNotificationsModal = ({ open, onClose }) => {
                 statusNaMeta={followupStatus}
                 padroes={followupPadroes}
                 onChange={setFollowup}
+              />
+            )}
+
+            <Typography className={classes.secao}>
+              Lembretes: orçamento sem resposta e aparelho não retirado
+            </Typography>
+
+            {lembretes && (
+              <LembretesDaOsSection
+                config={lembretes}
+                statusNaMeta={lembretesStatus}
+                sugestoes={lembretesSugestoes}
+                onChange={setLembretes}
               />
             )}
 
