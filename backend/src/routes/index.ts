@@ -52,6 +52,7 @@ import satisfactionSurveyRoutes from "./satisfactionSurveyRoutes";
 import kanbanAutomationRoutes from "./kanbanAutomationRoutes";
 import kanbanReminderRoutes from "./kanbanReminderRoutes";
 import kanbanCustomFieldRoutes from "./kanbanCustomFieldRoutes";
+import configCrmApiRoutes from "./configCrmApiRoutes";
 import kanbanTemplateRoutes from "./kanbanTemplateRoutes";
 import serviceOrderRoutes from "./serviceOrderRoutes";
 import technicianCommissionRoutes from "./technicianCommissionRoutes";
@@ -170,6 +171,8 @@ routes.use(kanbanTemplateRoutes);
 
 // Campos personalizados do card (API externa)
 routes.use(kanbanCustomFieldRoutes);
+// Configuração do CRM pela API externa (01/12/2026)
+routes.use(configCrmApiRoutes);
 
 // Ordens de Serviço (O.S.)
 routes.use(serviceOrderRoutes);
