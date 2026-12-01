@@ -248,6 +248,37 @@ const chaveDaOs = (companyId: number, telefone: string, tipo: TipoDaOs) =>
 /** Um item que o agente cotou na conversa (tela, bateria), com o valor dito ao cliente. */
 export type ItemDaOs = { produtoId: string; valor?: number | string };
 
+/**
+ * Busca o texto dos "Termos de Garantia" de uma OS criada manualmente (via
+ * painel do GestãoClick), onde o campo é preenchido automaticamente pelos
+ * "Textos padrão" da empresa. Quando o agente cria via API, o GestãoClick
+ * não aplica esses padrões sozinho — precisamos passar o texto explicitamente.
+ *
+ * Estratégia: lê as OSes mais recentes e usa o texto da primeira que tiver
+ * `termos_garantia` preenchido. Falha silenciosa — a OS é criada mesmo sem o termo.
+ */
+const buscarTermosGarantia = async (
+  integracao: GestaoClickIntegration,
+  companyId: number
+): Promise<string | null> => {
+  try {
+    const r = await chamarGestaoClick(integracao, "get", "ordens_servicos", {
+      params: { limite: 10, ordenacao: "id", direcao: "desc" }
+    });
+    const lista = Array.isArray(r?.data) ? r.data : [];
+    for (const os of lista) {
+      const equipamentos = Array.isArray(os?.equipamentos) ? os.equipamentos : [];
+      const termo = equipamentos
+        .map((e: any) => String(e?.equipamento?.termos_garantia ?? "").trim())
+        .find((t: string) => t);
+      if (termo) return termo;
+    }
+  } catch (err: any) {
+    logger.warn(`[gestaoclick] empresa ${companyId}: busca de termos de garantia falhou: ${err?.message}`);
+  }
+  return null;
+};
+
 export const abrirOsNoGestaoClick = async ({
   companyId,
   telefone,
@@ -330,6 +361,23 @@ export const abrirOsNoGestaoClick = async ({
     const centroCustoId = regras.centrosCusto?.[origem];
     const produtos = produtosDaOs(itens, delivery, regras.produtoDeliveryId);
 
+    // Termo de garantia: usa o cache em osRegras; se não tiver, busca de uma OS manual recente.
+    // Só busca se osRegras estiver configurado — integrações antigas (osRegras null) ficam como antes.
+    let termoGarantia = regras.termoGarantia ?? null;
+    if (!termoGarantia && integracao.osRegras != null) {
+      termoGarantia = await buscarTermosGarantia(integracao, companyId);
+      if (termoGarantia) {
+        try {
+          await GestaoClickIntegration.update(
+            { osRegras: { ...regras, termoGarantia } } as any,
+            { where: { companyId } }
+          );
+        } catch {
+          /* cache de termos falhou: não impede a O.S. */
+        }
+      }
+    }
+
     const r = await chamarGestaoClick(integracao, "post", "ordens_servicos", {
       body: {
         cliente_id: cliente.clienteId,
@@ -349,7 +397,8 @@ export const abrirOsNoGestaoClick = async ({
               serie: "",
               condicoes: texto(condicoes, 1000),
               defeitos: defeitoFinal,
-              acessorios: texto(acessorios, 500)
+              acessorios: texto(acessorios, 500),
+              ...(termoGarantia ? { termos_garantia: termoGarantia } : {})
             }
           }
         ]
@@ -359,6 +408,16 @@ export const abrirOsNoGestaoClick = async ({
     const os = r?.data || {};
     const numero = os.codigo ? String(os.codigo) : os.id ? String(os.id) : null;
     if (!numero) return recusa("falhou", "O GestãoClick não devolveu o número da O.S.");
+
+    // POST não retorna hash — busca o registro completo para gerar o link do PDF.
+    if (!os.hash && os.id) {
+      try {
+        const rGet = await chamarGestaoClick(integracao, "get", `ordens_servicos/${os.id}`);
+        if (rGet?.data?.hash) os.hash = rGet.data.hash;
+      } catch {
+        /* falha no GET não impede a O.S. já criada */
+      }
+    }
 
     // As fotos da conversa: falha num anexo não desfaz a O.S.
     let anexos = 0;

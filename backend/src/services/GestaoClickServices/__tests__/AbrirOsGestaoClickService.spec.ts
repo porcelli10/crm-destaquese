@@ -55,6 +55,24 @@ describe("abrirOsNoGestaoClick", () => {
     expect(body.data_entrada).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   });
 
+  it("POST sem hash faz GET para buscar o link do PDF", async () => {
+    chamar
+      .mockResolvedValueOnce({ data: { id: "406857999", codigo: "19850", nome_situacao: "Em aberto" } })
+      .mockResolvedValueOnce({ data: { id: "406857999", codigo: "19850", hash: "AbCdEfG" } });
+    const r = await abrirOsNoGestaoClick(PEDIDO);
+    expect(r).toMatchObject({ ok: true, numero: "19850", link: "https://gestaoclick.com/os/AbCdEfG" });
+    const getCall = chamar.mock.calls[1];
+    expect([getCall[1], getCall[2]]).toEqual(["get", "ordens_servicos/406857999"]);
+  });
+
+  it("GET do hash falha: O.S. fica criada, link null", async () => {
+    chamar
+      .mockResolvedValueOnce({ data: { id: "406857999", codigo: "19850", nome_situacao: "Em aberto" } })
+      .mockRejectedValueOnce(new Error("timeout"));
+    const r = await abrirOsNoGestaoClick(PEDIDO);
+    expect(r).toMatchObject({ ok: true, numero: "19850", link: null });
+  });
+
   it("desligado na integração não escreve nada", async () => {
     ativa.mockResolvedValue({ ...INTEG, abrirOs: false });
     const r = await abrirOsNoGestaoClick(PEDIDO);
@@ -136,7 +154,8 @@ describe("abrirOsNoGestaoClick com osRegras", () => {
   it("cliente que vem à loja: situação da loja, canal Internet, centro de custo WHATSAPP e o link do PDF", async () => {
     chamar.mockResolvedValue({ data: { id: "407750050", codigo: "19871", hash: "2WYgOO0", nome_situacao: "BIA - Aguardando cliente na Loja", valor_total: "0.00" } });
     const r = await abrirOsNoGestaoClick({ ...PEDIDO, tipo: "loja" });
-    const { body } = chamar.mock.calls[0][3];
+    const postCall = chamar.mock.calls.find(c => c[1] === "post" && c[2] === "ordens_servicos");
+    const { body } = postCall[3];
     expect(body).toMatchObject({ situacao_id: "9597051", canal_venda_id: "779031", centro_custo_id: "423108" });
     expect(body.produtos).toBeUndefined();
     expect(r).toMatchObject({ ok: true, numero: "19871", link: "https://gestaoclick.com/os/2WYgOO0" });
@@ -151,7 +170,7 @@ describe("abrirOsNoGestaoClick com osRegras", () => {
       endereco: { cep: "08673200", logradouro: "Rua das Acácias", numero: "120", bairro: "Jardim Imperador", cidade: "Suzano" }
     });
     // Com endereço, antes vem a leitura do cadastro (para completar o que estiver vazio).
-    const { body } = chamar.mock.calls.find(c => c[2] === "ordens_servicos")[3];
+    const { body } = chamar.mock.calls.find(c => c[1] === "post" && c[2] === "ordens_servicos")[3];
     expect(body).toMatchObject({ situacao_id: "9597052", centro_custo_id: "684456" });
     expect(body.produtos).toEqual([{ produto: { produto_id: "53188604", quantidade: "1", valor_venda: "0.00" } }]);
     expect(body.observacoes).toContain("Motoboy: Rua das Acácias, 120, Jardim Imperador, Suzano, 08673-200");
@@ -162,12 +181,14 @@ describe("abrirOsNoGestaoClick com osRegras", () => {
       k.endsWith(":garantia") ? null : JSON.stringify({ numero: "19850" })
     );
     await abrirOsNoGestaoClick({ ...PEDIDO, tipo: "garantia" });
-    expect(chamar.mock.calls[0][3].body.situacao_id).toBe("9597108");
+    const postCall = chamar.mock.calls.find(c => c[1] === "post" && c[2] === "ordens_servicos");
+    expect(postCall[3].body.situacao_id).toBe("9597108");
   });
 
   it("os itens cotados entram com o valor dito ao cliente; id inválido fica de fora", async () => {
     await abrirOsNoGestaoClick({ ...PEDIDO, itens: [{ produtoId: "46511532", valor: "280" }, { produtoId: "abc" }] });
-    expect(chamar.mock.calls[0][3].body.produtos).toEqual([
+    const postCall = chamar.mock.calls.find(c => c[1] === "post" && c[2] === "ordens_servicos");
+    expect(postCall[3].body.produtos).toEqual([
       { produto: { produto_id: "46511532", quantidade: "1", valor_venda: "280.00" } }
     ]);
   });
@@ -182,6 +203,42 @@ describe("abrirOsNoGestaoClick com osRegras", () => {
     expect(anexarNaOs).toHaveBeenCalledTimes(2);
     expect((anexarNaOs as jest.Mock).mock.calls[0][1]).toBe("406857999");
     expect(r).toMatchObject({ ok: true, anexos: 1 });
+  });
+
+  it("termoGarantia em cache (osRegras) vai dentro de equipamentos no POST, sem GET extra", async () => {
+    ativa.mockResolvedValue({ ...INTEG, osRegras: { ...REGRAS, termoGarantia: "Garantia de 90 dias." } });
+    chamar.mockResolvedValue({ data: { id: "407750050", codigo: "19871", hash: "2WYgOO0", nome_situacao: "Em aberto" } });
+    await abrirOsNoGestaoClick({ ...PEDIDO, tipo: "loja" });
+    const postCall = chamar.mock.calls.find(c => c[1] === "post" && c[2] === "ordens_servicos");
+    expect(postCall[3].body.equipamentos[0].equipamento.termos_garantia).toBe("Garantia de 90 dias.");
+    // Não buscou lista de OSes para achar o termo
+    expect(chamar.mock.calls.filter(c => c[1] === "get" && c[2] === "ordens_servicos")).toHaveLength(0);
+  });
+
+  it("sem cache: busca de OS recente, encontra o termo e usa dentro de equipamentos", async () => {
+    ativa.mockResolvedValue({ ...INTEG, osRegras: { ...REGRAS } });
+    chamar
+      // GET lista de OSes recentes — termos_garantia está dentro de equipamentos[].equipamento
+      .mockResolvedValueOnce({ data: [
+        { id: "1", codigo: "100", equipamentos: [{ equipamento: { termos_garantia: "Garantia legal 90 dias." } }] },
+        { id: "2", codigo: "101", equipamentos: [{ equipamento: { termos_garantia: "" } }] }
+      ]})
+      // POST da OS nova
+      .mockResolvedValueOnce({ data: { id: "407750050", codigo: "19871", hash: "2WYgOO0", nome_situacao: "Em aberto" } });
+    const r = await abrirOsNoGestaoClick({ ...PEDIDO, tipo: "loja" });
+    expect(r).toMatchObject({ ok: true, numero: "19871" });
+    const postCall = chamar.mock.calls.find(c => c[1] === "post" && c[2] === "ordens_servicos");
+    expect(postCall[3].body.equipamentos[0].equipamento.termos_garantia).toBe("Garantia legal 90 dias.");
+  });
+
+  it("sem cache e nenhuma OS com termo: cria a OS sem termos_garantia no equipamento", async () => {
+    ativa.mockResolvedValue({ ...INTEG, osRegras: { ...REGRAS } });
+    chamar
+      .mockResolvedValueOnce({ data: [{ id: "1", codigo: "100", equipamentos: [{ equipamento: { termos_garantia: "" } }] }] })
+      .mockResolvedValueOnce({ data: { id: "407750050", codigo: "19871", hash: "2WYgOO0", nome_situacao: "Em aberto" } });
+    await abrirOsNoGestaoClick({ ...PEDIDO, tipo: "loja" });
+    const postCall = chamar.mock.calls.find(c => c[1] === "post" && c[2] === "ordens_servicos");
+    expect(postCall[3].body.equipamentos[0].equipamento.termos_garantia).toBeUndefined();
   });
 
   it("sem osRegras: nada de canal, centro de custo nem anexo (as outras lojas seguem iguais)", async () => {

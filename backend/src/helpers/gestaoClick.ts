@@ -132,6 +132,8 @@ export interface RegrasDaOs {
   produtoDeliveryId?: string;
   anexarImagens?: boolean;
   precos?: boolean;
+  /** texto do Termo de Garantia impresso na O.S. (campo `termos_garantia` do GestãoClick) */
+  termoGarantia?: string;
   /** avisar o cliente quando a O.S. entra numa situação (ver `avisoDeSituacaoGestaoClick`) */
   avisos?: import("./avisoDeSituacaoGestaoClick").AvisoDeSituacao[];
 }
