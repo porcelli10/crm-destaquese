@@ -14733,6 +14733,11 @@ aprovação da Empresa 1.**
 
 6 testes em `helpers/__tests__/comunicado.spec.ts`.
 
+**API para o Rafael (01/12/2026):** `GET /api/comunicados?desde=<ISO>` (`tokenAuth`, em `configCrmApiRoutes.ts`,
+controller `ComunicadosApiController.ts`) lista os APROVADOS com público (`empresas` com nome, null = todas) — só com
+token de conexão da **Empresa 1** (outra empresa → 403). O agente (`scripts/rafael/novidades-crm.mjs`) transforma cada um
+numa task do Fellipe com o texto e as perguntas prováveis. Só leitura.
+
 ## Excluir empresa estourava: FK sem índice (2026-10-14)
 
 `DELETE /companies/:id` (só super) não concluía para a Thiago - Dtudo1pouco (id
