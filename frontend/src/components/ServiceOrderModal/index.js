@@ -19,7 +19,8 @@ import PictureAsPdfIcon from "@material-ui/icons/PictureAsPdf";
 import PrintOutlinedIcon from "@material-ui/icons/PrintOutlined";
 import SendIcon from "@material-ui/icons/Send";
 import ServiceOrderChecklist from "../ServiceOrderChecklist";
-import { makeStyles } from "@material-ui/core/styles";
+import { makeStyles, useTheme } from "@material-ui/core/styles";
+import useMediaQuery from "@material-ui/core/useMediaQuery";
 
 import { toast } from "react-toastify";
 import Autocomplete from "@material-ui/lab/Autocomplete";
@@ -104,7 +105,43 @@ const useStyles = makeStyles((theme) => ({
     alignItems: "flex-start",
     gap: 8,
     marginBottom: 8,
+    // No celular a linha somava 450px fixos (tipo, qtd, valor, total,
+    // lixeira) numa tela de ~340: a descrição encolhia a zero e a linha
+    // estourava. Lá a descrição ocupa a linha de cima e o resto divide a de
+    // baixo; um fio separa um item do outro.
+    [theme.breakpoints.down("xs")]: {
+      flexWrap: "wrap",
+      columnGap: 6,
+      rowGap: 0,
+      paddingBottom: 8,
+      borderBottom: `1px solid ${theme.palette.bordaSuave}`,
+      // Tipo, Qtd e Valor dividem o que sobra (o valor pede mais que a
+      // quantidade); o total fica do tamanho do número.
+      // A lixeira sobe para a linha da descrição (order), liberando a de
+      // baixo para Tipo, Qtd e Valor — senão "Serviço" virava "S...".
+      "& > *": { order: 2 },
+      "& > .MuiIconButton-root": { order: 1, marginTop: "14px !important" },
+      "& > .MuiFormControl-root": { flex: "1 1 0", minWidth: 56 },
+      "& > .MuiFormControl-root:nth-of-type(2)": { flexGrow: 1.4 },
+      "& > .MuiFormControl-root:nth-of-type(3)": { flexGrow: 0.6 },
+      "& > .MuiFormControl-root:nth-of-type(4)": { flexGrow: 1.1 },
+      "& .MuiSelect-outlined": { paddingLeft: 10, paddingRight: 26 },
+      "& .MuiInputLabel-root": { whiteSpace: "nowrap" },
+      "& > $itemTotal": { flex: "none", width: "auto !important" },
+    },
   },
+  // Fora do celular divide a linha com os campos; no celular fica sozinha na
+  // linha de cima. Era `style={{ flex: 1 }}` no elemento, que vencia a regra
+  // do celular e deixava a descrição espremida a zero.
+  itemDescricao: {
+    flex: 1,
+    minWidth: 0,
+    [theme.breakpoints.down("xs")]: {
+      flex: "1 1 calc(100% - 40px)",
+      order: "0 !important",
+    },
+  },
+  itemTotal: {},
   totals: {
     textAlign: "right",
     marginTop: theme.spacing(1),
@@ -281,6 +318,11 @@ const ServiceOrderModal = ({
   onSaved,
 }) => {
   const classes = useStyles();
+  // Linha de ajuda vazia (" ") só serve para alinhar campos lado a lado no
+  // computador; no celular, com um campo por linha, ela virava um buraco
+  // embaixo de CPF, CEP, Rua e Número.
+  const celular = useMediaQuery(useTheme().breakpoints.down("xs"));
+  const alinhar = celular ? undefined : " ";
 
   const [order, setOrder] = useState(emptyOrder);
   const [checklist, setChecklist] = useState({});
@@ -1181,7 +1223,7 @@ const ServiceOrderModal = ({
               <Grid item xs={12} sm={4}>
                 {field("CPF / CNPJ", "customerDocument", {
                   error: Boolean(erroDoDocumento),
-                  helperText: erroDoDocumento || " ",
+                  helperText: erroDoDocumento || alinhar,
                 })}
               </Grid>
               <Grid item xs={12} sm={5}>
@@ -1201,7 +1243,7 @@ const ServiceOrderModal = ({
               {/* CEP preenche rua, bairro, cidade, UF e o código IBGE (ViaCEP);
                   o atendente completa número e complemento. Cada parte vai para
                   um campo próprio, que é o que a nota fiscal exige. */}
-              <Grid item xs={6} sm={3}>
+              <Grid item xs={12} sm={3}>
                 <TextField
                   label="CEP"
                   value={order.addressZip || ""}
@@ -1211,16 +1253,16 @@ const ServiceOrderModal = ({
                   fullWidth
                   inputProps={{ inputMode: "numeric" }}
                   error={Boolean(erroDoCep)}
-                  helperText={buscandoCep ? "Buscando..." : erroDoCep || " "}
+                  helperText={buscandoCep ? "Buscando..." : erroDoCep || alinhar}
                 />
               </Grid>
               <Grid item xs={12} sm={6}>
-                {field("Rua", "addressStreet", { helperText: " " })}
+                {field("Rua", "addressStreet", { helperText: alinhar })}
               </Grid>
-              <Grid item xs={6} sm={3}>
-                {field("Número", "addressNumber", { helperText: " " })}
+              <Grid item xs={4} sm={3}>
+                {field("Número", "addressNumber", { helperText: alinhar })}
               </Grid>
-              <Grid item xs={12} sm={4}>
+              <Grid item xs={8} sm={4}>
                 {field("Complemento", "addressComplement")}
               </Grid>
               <Grid item xs={12} sm={4}>
@@ -1580,7 +1622,7 @@ const ServiceOrderModal = ({
             {items.map((item, index) => (
               // eslint-disable-next-line react/no-array-index-key
               <div className={classes.itemRow} key={index}>
-                <div style={{ flex: 1, minWidth: 0 }}>
+                <div className={classes.itemDescricao}>
                   <ProductPicker
                     value={item.productId}
                     description={item.description}
@@ -1630,7 +1672,7 @@ const ServiceOrderModal = ({
                   margin="dense"
                   style={{ width: 120 }}
                 />
-                <div style={{ width: 110, paddingTop: 16, textAlign: "right" }}>
+                <div className={classes.itemTotal} style={{ width: 110, paddingTop: 16, textAlign: "right" }}>
                   {formatMoney(
                     toNumber(item.quantity) * toNumber(item.unitPrice)
                   )}
