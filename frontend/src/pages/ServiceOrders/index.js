@@ -129,6 +129,11 @@ const reducer = (state, action) => {
   return state;
 };
 
+// O mesmo corte nas duas pontas: cartões e filtros recolhidos abaixo de
+// 1100px, tabela e filtros à vista a partir dele.
+const COMPACTO = "(max-width:1099.95px)";
+const LARGO = "@media (min-width:1100px)";
+
 const useStyles = makeStyles((theme) => ({
   mainPaper: {
     flex: 1,
@@ -144,13 +149,13 @@ const useStyles = makeStyles((theme) => ({
   escondido: {
     display: "none !important",
   },
-  // O ícone de filtros só existe no celular: no computador os filtros cabem
-  // ao lado do título e não há o que recolher.
+  // O ícone de filtros só existe abaixo de 1100px (celular e tablet, iPad
+  // deitado incluso): no computador os filtros cabem e não há o que recolher.
   botaoFiltros: {
     flex: "none !important",
     minWidth: 0,
     padding: "5px 10px",
-    [theme.breakpoints.up("sm")]: {
+    [LARGO]: {
       display: "none",
     },
   },
@@ -192,9 +197,11 @@ const prazoDaOs = (order, agora = new Date()) => {
 
 const ServiceOrders = () => {
   const classes = useStyles();
-  // No celular a lista vira cartões (ServiceOrderCards); a tabela de oito
-  // colunas mostrava três e escondia situação, prazo, valor e ações.
-  const celular = useMediaQuery(useTheme().breakpoints.down("xs"));
+  // Abaixo de 1100px (celular e tablet, iPad deitado incluso) a lista vira
+  // cartões (ServiceOrderCards): a tabela de oito colunas mostrava três no
+  // celular e, no tablet, espremia cliente e situação em três linhas por O.S.
+  // e cortava a coluna de ações.
+  const compacto = useMediaQuery(COMPACTO);
   // No celular os filtros (situação, tipo, técnico, prazo, aguardando peça,
   // lista/quadro e Configurar) ocupavam a tela inteira antes da primeira O.S.
   // Ficam atrás de um ícone; visíveis só busca, Bipar e "Nova O.S.".
@@ -445,7 +452,7 @@ const ServiceOrders = () => {
     prazoFiltro,
     aguardandoPeca,
   ].filter(Boolean).length;
-  const esconder = celular && !filtrosAbertos ? classes.escondido : "";
+  const esconder = compacto && !filtrosAbertos ? classes.escondido : "";
 
   return (
     <MainContainer maxWidth={visao === "quadro" ? false : undefined}>
@@ -799,7 +806,7 @@ const ServiceOrders = () => {
         variant="outlined"
         onScroll={handleScroll}
       >
-        {celular ? (
+        {compacto ? (
           <>
             <ServiceOrderCards
               orders={orders}

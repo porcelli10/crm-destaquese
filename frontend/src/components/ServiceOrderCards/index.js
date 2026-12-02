@@ -23,10 +23,15 @@ import {
 } from "../../helpers/serviceOrders";
 
 const useStyles = makeStyles((theme) => ({
+  // Uma coluna no celular; duas no tablet, que tem largura para isso.
   lista: {
-    display: "flex",
-    flexDirection: "column",
+    display: "grid",
+    gridTemplateColumns: "minmax(0, 1fr)",
     gap: theme.spacing(1),
+    alignItems: "start",
+    [theme.breakpoints.up("sm")]: {
+      gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
+    },
   },
   cartao: {
     position: "relative",
