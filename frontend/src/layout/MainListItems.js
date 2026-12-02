@@ -35,15 +35,12 @@ import {
   LuContact,
   LuDices,
   LuFileText,
-  LuFolder,
   LuGauge,
   LuKanbanSquare,
-  LuLayers,
   LuLayoutDashboard,
   LuList,
   LuMegaphone,
   LuMessageCircle,
-  LuMessageSquare,
   LuMessagesSquare,
   LuPackage,
   LuReceipt,
@@ -65,7 +62,6 @@ import {
   LuCheckCircle,
   LuFileClock,
   LuWallet,
-  LuWorkflow,
   LuWrench,
   LuZap,
   LuCoins,
@@ -80,7 +76,7 @@ import { SocketContext } from "../context/Socket/SocketContext";
 import { isArray } from "lodash";
 import api from "../services/api";
 import toastError from "../errors/toastError";
-import { makeStyles } from "@material-ui/core/styles";
+import { makeStyles, useTheme } from "@material-ui/core/styles";
 import Typography from "@material-ui/core/Typography";
 
 /*
@@ -124,7 +120,9 @@ const useStyles = makeStyles((theme) => ({
   menuWrapper: {
     "& .MuiListItemIcon-root": {
       minWidth: 40,
-      color: theme.palette.tintaSuave,
+      // A cor vem do grupo (`--cor-do-grupo`, posta pelo Grupo); fora de
+      // grupo, a tinta de sempre.
+      color: `var(--cor-do-grupo, ${theme.palette.tintaSuave})`,
     },
     "& .MuiListItemIcon-root svg": {
       fontSize: 21,
@@ -203,7 +201,7 @@ const useStyles = makeStyles((theme) => ({
     transition: "background 0.15s ease",
     "& .MuiListItemIcon-root": {
       minWidth: 40,
-      color: theme.palette.tintaSuave,
+      color: `var(--cor-do-grupo, ${theme.palette.tintaSuave})`,
     },
     "& .MuiListItemIcon-root svg": {
       fontSize: 21,
@@ -455,7 +453,7 @@ const ROTAS_DO_GRUPO = {
   loja: ["/service-orders", "/products", "/purchases", "/pdv", "/aparelhos-usados", "/entregas", "/comissoes-tecnicos", "/finance", "/cobrancas", "/notas-fiscais"],
   indicadores: ["/reports", "/", "/painel", "/vendedores", "/orcamentos", "/fechamentos", "/margin", "/dre"],
   marketing: ["/campaigns", "/contact-lists", "/campaigns-config", "/funnels", "/roulettes", "/meta-ads", "/lead-origins", "/sms"],
-  administracao: ["/connections", "/templates", "/users", "/queues", "/phrase-lists", "/flowbuilders", "/queue-integration", "/files", "/messages-api", "/settings", "/announcements"],
+  administracao: ["/connections", "/templates", "/users", "/queue-integration", "/messages-api", "/settings", "/announcements"],
 };
 
 /*
@@ -505,6 +503,10 @@ const rotaAtiva = (pathname, rotas) =>
  */
 function Grupo({ id, titulo, rotas, collapsed, children }) {
   const classes = useStyles();
+  const theme = useTheme();
+  // Uma cor por grupo, da paleta do tema (App.js). O item ATIVO continua
+  // roxo: a regra `.Mui-selected` do listItem vence esta variável.
+  const corDoGrupo = { "--cor-do-grupo": theme.palette.iconesDoMenu?.[id] };
   const location = useLocation();
   const [escolha, setEscolha] = useState(() => lerGruposAbertos()[id]);
 
@@ -526,7 +528,7 @@ function Grupo({ id, titulo, rotas, collapsed, children }) {
     return (
       <>
         <Divider className={classes.fioDoGrupo} />
-        {children}
+        <div style={corDoGrupo}>{children}</div>
       </>
     );
   }
@@ -544,7 +546,7 @@ function Grupo({ id, titulo, rotas, collapsed, children }) {
         {aberto ? <LuChevronDown /> : <LuChevronRight />}
       </button>
       <Collapse in={aberto} timeout="auto" unmountOnExit>
-        <List component="div" disablePadding id={`grupo-${id}`}>
+        <List component="div" disablePadding id={`grupo-${id}`} style={corDoGrupo}>
           {children}
         </List>
       </Collapse>
@@ -913,23 +915,13 @@ const MainListItems = (props) => {
                   não apareceu" tem resposta. */}
               <ListItemLink to="/templates" primary="Templates" icon={<LuFileText />} />
               <ListItemLink to="/users" primary={i18n.t("mainDrawer.listItems.users")} icon={<LuUser />} />
-              <ListItemLink to="/queues" primary={i18n.t("mainDrawer.listItems.queues")} icon={<LuLayers />} />
-              <Submenu
-                id="fluxos"
-                icon={<LuWorkflow />}
-                primary={i18n.t("mainDrawer.listItems.flows")}
-                rotas={["/phrase-lists", "/flowbuilders"]}
-                collapsed={collapsed}
-              >
-                <ListItemLink to="/phrase-lists" primary="Campanha" icon={<LuMegaphone />} subitem />
-                <ListItemLink to="/flowbuilders" primary="Conversa" icon={<LuMessageSquare />} subitem />
-              </Submenu>
+              {/* Filas & Chatbot e Fluxos saíram do menu em 02/12/2026 (pedido
+                  do Fabio): as rotas continuam existindo, só não são oferecidas. */}
               <ListItemLink
                 to="/queue-integration"
                 primary={i18n.t("mainDrawer.listItems.queueIntegration")}
                 icon={<LuShare2 />}
               />
-              <ListItemLink to="/files" primary={i18n.t("mainDrawer.listItems.files")} icon={<LuFolder />} />
               <ListItemLink to="/messages-api" primary={i18n.t("mainDrawer.listItems.messagesAPI")} icon={<LuCode />} />
               <ListItemLink to="/settings" primary={i18n.t("mainDrawer.listItems.settings")} icon={<LuSettings />} />
               {/* Comunicados do sistema: nascem e são aprovados SÓ na Empresa 1. */}

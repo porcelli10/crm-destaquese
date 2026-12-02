@@ -63,6 +63,19 @@ const PALETAS = {
 
         trilho: "#C4BDDB",      // polegar da barra de rolagem
         trilhoSuave: "#DDD9D0",
+
+        /*
+         * Cor dos ícones do menu, uma por grupo (pedido do Fabio, 02/12/2026).
+         * Nenhuma é roxa: o roxo continua sendo só do item ATIVO. Todas passam
+         * de 3:1 sobre a sidebar, o mínimo para elemento de interface.
+         */
+        iconesDoMenu: {
+            atendimento: "#2563EB",
+            loja: "#C2410C",
+            indicadores: "#15803D",
+            marketing: "#DB2777",
+            administracao: "#0F766E",
+        },
     },
     dark: {
         /*
@@ -107,6 +120,15 @@ const PALETAS = {
 
         trilho: "#3C3C4E",
         trilhoSuave: "#2F2F3E",
+
+        // Os mesmos matizes, claros: os escuros somem na sidebar escura.
+        iconesDoMenu: {
+            atendimento: "#60A5FA",
+            loja: "#FB923C",
+            indicadores: "#4ADE80",
+            marketing: "#F472B6",
+            administracao: "#2DD4BF",
+        },
     },
 };
 
@@ -405,6 +427,7 @@ const App = () => {
                 tintaFraca: c.tintaFraca,
                 marcaSuave: c.marcaSuave,
                 marcaSuaveForte: c.marcaSuaveForte,
+                iconesDoMenu: c.iconesDoMenu,
 
                 textPrimary: c.marca,
                 borderPrimary: c.marca,
