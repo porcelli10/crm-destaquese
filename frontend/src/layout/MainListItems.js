@@ -75,6 +75,12 @@ import { Can } from "../components/Can";
 import { SocketContext } from "../context/Socket/SocketContext";
 import { isArray } from "lodash";
 import api from "../services/api";
+import {
+  ROTAS_DO_GRUPO,
+  CHAVE_MENU_OCULTO,
+  lerMenuOculto,
+  todasOcultas,
+} from "../helpers/itensDoMenu";
 import toastError from "../errors/toastError";
 import { makeStyles, useTheme } from "@material-ui/core/styles";
 import Typography from "@material-ui/core/Typography";
@@ -340,11 +346,17 @@ const useComprimentoDosTracos = (ref) => {
 // todos os ~18 pontos onde ListItemLink é usado.
 const MenuRecolhidoContext = React.createContext(false);
 
+// Rotas que a empresa escondeu em Configurações › Menu (Settings
+// `menuItensOcultos`). Vale para todos os usuários dela; só tira do menu — a
+// tela continua abrindo por link direto.
+const MenuOcultoContext = React.createContext(new Set());
+
 function ListItemLink(props) {
   const { icon, primary, to, className, exact, subitem } = props;
   const classes = useStyles();
   const location = useLocation();
   const recolhido = useContext(MenuRecolhidoContext);
+  const ocultos = useContext(MenuOcultoContext);
   // `exact` existe por causa de /campaigns × /campaigns-config: por prefixo os
   // dois acenderiam juntos.
   const isActive =
@@ -373,6 +385,8 @@ function ListItemLink(props) {
       <ListItemText primary={primary} />
     </ListItem>
   );
+
+  if (ocultos.has(to)) return null;
 
   return (
     <li>
@@ -448,13 +462,8 @@ const reducer = (state, action) => {
  * sozinho — quem chega por link direto em /reports não pode cair num menu com
  * Indicadores fechado e o item ativo invisível.
  */
-const ROTAS_DO_GRUPO = {
-  atendimento: ["/tickets", "/kanban", "/contacts", "/schedules", "/quick-messages", "/todolist", "/metas", "/tags", "/chats"],
-  loja: ["/service-orders", "/products", "/purchases", "/pdv", "/aparelhos-usados", "/entregas", "/comissoes-tecnicos", "/finance", "/cobrancas", "/notas-fiscais"],
-  indicadores: ["/reports", "/", "/painel", "/vendedores", "/orcamentos", "/fechamentos", "/margin", "/dre"],
-  marketing: ["/campaigns", "/contact-lists", "/campaigns-config", "/funnels", "/roulettes", "/meta-ads", "/lead-origins", "/sms"],
-  administracao: ["/connections", "/templates", "/users", "/queue-integration", "/messages-api", "/settings", "/announcements"],
-};
+// As rotas de cada grupo vêm de helpers/itensDoMenu (ROTAS_DO_GRUPO), a mesma
+// lista que Configurações › Menu usa para a empresa esconder o que não usa.
 
 /*
  * Grupos que nascem FECHADOS. Atendimento, Loja e Indicadores são o dia a
@@ -515,6 +524,7 @@ function Grupo({ id, titulo, rotas, collapsed, children }) {
     contemAtiva ||
     (escolha === undefined ? !FECHADOS_POR_PADRAO.includes(id) : Boolean(escolha));
 
+  const ocultos = useContext(MenuOcultoContext);
   const alternar = (e) => {
     // O `onClick={drawerClose}` do menu inteiro fecharia a gaveta no celular
     // ao abrir um grupo — e a pessoa nem veria os itens que acabou de pedir.
@@ -523,6 +533,9 @@ function Grupo({ id, titulo, rotas, collapsed, children }) {
     setEscolha(!aberto);
     guardarGrupoAberto(id, !aberto);
   };
+
+  // Nada do grupo sobrou no menu desta empresa: some o cabeçalho também.
+  if (todasOcultas(rotas, ocultos)) return null;
 
   if (collapsed) {
     return (
@@ -564,7 +577,9 @@ function Submenu({ id, icon, primary, rotas, collapsed, children }) {
   const location = useLocation();
   const contemAtiva = rotaAtiva(location.pathname, rotas);
   const [aberto, setAberto] = useState(contemAtiva);
+  const ocultos = useContext(MenuOcultoContext);
 
+  if (todasOcultas(rotas, ocultos)) return null;
   if (collapsed) return <>{children}</>;
 
   return (
@@ -657,6 +672,37 @@ const MainListItems = (props) => {
    * com o relógio, sem evento nenhum.
    */
   const [tarefasVencidas, setTarefasVencidas] = useState(0);
+  /*
+   * O que a empresa escondeu em Configurações › Menu. Lido de GET /settings
+   * (aberto a qualquer usuário logado) e atualizado pelo socket de settings,
+   * para o menu mudar na hora em que o admin salva, sem F5. Falha de leitura
+   * mostra o menu inteiro: esconder tela por erro de rede seria pior.
+   */
+  const [menuOculto, setMenuOculto] = useState(() => new Set());
+  useEffect(() => {
+    let vivo = true;
+    api
+      .get("/settings")
+      .then(({ data }) => {
+        if (!vivo || !Array.isArray(data)) return;
+        const linha = data.find((st) => st.key === CHAVE_MENU_OCULTO);
+        setMenuOculto(lerMenuOculto(linha?.value));
+      })
+      .catch(() => {});
+    const companyId = localStorage.getItem("companyId");
+    const socket = socketManager.getSocket(companyId);
+    const aoMudar = (data) => {
+      if (data?.setting?.key === CHAVE_MENU_OCULTO) {
+        setMenuOculto(lerMenuOculto(data.setting.value));
+      }
+    };
+    socket.on(`company-${companyId}-settings`, aoMudar);
+    return () => {
+      vivo = false;
+      socket.off(`company-${companyId}-settings`, aoMudar);
+    };
+  }, [socketManager]);
+
   useEffect(() => {
     let vivo = true;
     const ler = () =>
@@ -738,6 +784,7 @@ const MainListItems = (props) => {
 
   return (
     <MenuRecolhidoContext.Provider value={!!collapsed}>
+    <MenuOcultoContext.Provider value={menuOculto}>
     <div ref={menuRef} className={classes.menuWrapper} onClick={drawerClose}>
       {/*
         ATENDIMENTO — o dia a dia de quem atende. É o primeiro grupo porque é
@@ -942,6 +989,7 @@ const MainListItems = (props) => {
         )}
       />
     </div>
+    </MenuOcultoContext.Provider>
     </MenuRecolhidoContext.Provider>
   );
 };
