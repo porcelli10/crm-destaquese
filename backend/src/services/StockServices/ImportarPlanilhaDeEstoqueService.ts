@@ -87,7 +87,9 @@ const ImportarPlanilhaDeEstoqueService = async ({
   atualizarNomes = false,
   criarNovos = true,
   simular = false
-}: Request): Promise<ResumoDaSincronizacao & { colunas: string[] }> => {
+}: Request): Promise<
+  ResumoDaSincronizacao & { colunas: string[]; semPreco: number }
+> => {
   if (!file?.path) {
     throw new AppError("Nenhum arquivo enviado.");
   }
@@ -108,6 +110,12 @@ const ImportarPlanilhaDeEstoqueService = async ({
     const item = normalizarProdutoExterno(linha);
     return { ...item, nome: nomeComVariacoes(linha, item.nome) };
   });
+
+  /*
+   * Linhas sem preço de venda reconhecido. Todas sem preço = a coluna de preço
+   * não foi achada: a tela avisa em vez de mostrar "0 atualizados" calado.
+   */
+  const semPreco = itens.filter(item => item.precoVenda === null).length;
 
   const resumo = await SincronizarEstoqueService({
     companyId,
@@ -132,7 +140,7 @@ const ImportarPlanilhaDeEstoqueService = async ({
     logger.warn(`[estoque:planilha] não apaguei ${file.path}: ${err.message}`);
   }
 
-  return { ...resumo, colunas };
+  return { ...resumo, colunas, semPreco };
 };
 
 export default ImportarPlanilhaDeEstoqueService;

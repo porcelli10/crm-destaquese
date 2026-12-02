@@ -169,6 +169,24 @@ const Resumo = ({ resumo, classes }) => {
           </div>
         )}
 
+      {resumo.total > 0 && resumo.semPreco === resumo.total && (
+        <div className={classes.erro}>
+          Nenhum preço foi lido: não reconheci a coluna de preço (use Preço,
+          Valor, Preço venda, Valor Pix ou Preço à vista). Os preços daqui não
+          foram tocados e produtos novos entram sem preço.
+          {resumo.colunas?.length > 0 &&
+            ` Colunas encontradas: ${resumo.colunas.join(", ")}.`}
+        </div>
+      )}
+
+      {resumo.nomesDiferentes > 0 && (
+        <div className={classes.aviso}>
+          {resumo.nomesDiferentes} produto(s) têm na planilha um nome diferente
+          do daqui e mantiveram o nome antigo. Para trocar, importe de novo com
+          "Atualizar o nome dos que já existem" ligado.
+        </div>
+      )}
+
       {resumo.removidos > 0 && (
         <div className={classes.aviso}>
           {resumo.removidos} produto(s) saíram do catálogo por não virem nesta

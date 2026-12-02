@@ -244,11 +244,23 @@ export const paraNumero = (valor: any): number | null => {
   let texto = String(valor).trim();
   if (!texto) return null;
 
+  const temReais = /R\$/i.test(texto);
   texto = texto.replace(/[^\d,.-]/g, "");
   if (!texto || texto === "-") return null;
 
   if (texto.includes(",")) {
     texto = texto.replace(/\./g, "").replace(",", ".");
+  } else if (
+    /^-?\d{1,3}(\.\d{3}){2,}$/.test(texto) ||
+    (temReais && /^-?\d{1,3}(\.\d{3})+$/.test(texto))
+  ) {
+    /*
+     * Ponto de milhar SEM centavos: "R$ 1.100" é mil e cem. Sem isto virava
+     * R$ 1,10 — 20 telas da Km Multi (102) gravadas assim em 2026-12-01.
+     * Só com "R$" (ou com dois grupos, "1.234.567"): "1.500" puro de uma API
+     * em inglês continua 1,5.
+     */
+    texto = texto.replace(/\./g, "");
   }
 
   const n = Number(texto);
@@ -320,6 +332,26 @@ const achar = (mapa: Record<string, any>, nomes: string[]): any => {
 };
 
 /*
+ * Preço de venda com complemento no nome da coluna: "Valor Pix", "Preço à
+ * vista", "Valor final". Só entra quando nenhum nome exato casou. A Km Multi
+ * (102) importou "VALOR PIX" em 2026-12-02: a coluna foi ignorada calada
+ * ("0 atualizados") e 119 produtos recriados ficaram com preço zero. Lista
+ * fechada de complementos: "valor_frete" ou "valor_desconto" não são preço.
+ */
+const PRECO_COM_COMPLEMENTO =
+  /^(preco|valor)_(de_)?(venda_)?(pix|a_vista|avista|vista|final|unitario|unit|varejo|loja|dinheiro|cartao|cliente)$/;
+
+const colunaDePrecoComComplemento = (
+  mapa: Record<string, any>
+): string | undefined =>
+  Object.keys(mapa).find(
+    chave =>
+      PRECO_COM_COMPLEMENTO.test(chave) &&
+      mapa[chave] !== "" &&
+      mapa[chave] !== null
+  );
+
+/*
  * Colunas que DISTINGUEM a mesma peça em linhas diferentes da planilha. Na
  * Oficial TI (74) o "Apple iPhone – X" vem três vezes — JK, sem qualidade e
  * OLED, com preços diferentes —, e sem isto os três entravam com o mesmo nome:
@@ -352,7 +384,12 @@ export const normalizarProdutoExterno = (bruto: any): ProdutoExterno => {
   const mapa = indexar(bruto);
   const achado = (campo: keyof ProdutoExterno) => {
     const alias = ALIASES.find(a => a.campo === campo);
-    return alias ? achar(mapa, alias.nomes) : undefined;
+    const valor = alias ? achar(mapa, alias.nomes) : undefined;
+    if (valor === undefined && campo === "precoVenda") {
+      const coluna = colunaDePrecoComComplemento(mapa);
+      return coluna ? mapa[coluna] : undefined;
+    }
+    return valor;
   };
 
   return {
@@ -456,7 +493,10 @@ export const camposReconhecidos = (
     const encontrado = nomes.find(
       nome => nome in mapa && mapa[nome] !== "" && mapa[nome] !== null
     );
-    resultado[campo] = encontrado || null;
+    resultado[campo] =
+      encontrado ||
+      (campo === "precoVenda" ? colunaDePrecoComComplemento(mapa) : null) ||
+      null;
   });
 
   return resultado;

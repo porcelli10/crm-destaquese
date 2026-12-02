@@ -74,6 +74,51 @@ describe("paraNumero", () => {
     expect(paraNumero(0)).toBe(0);
     expect(paraNumero("0")).toBe(0);
   });
+
+  it("lê milhar sem centavos quando vem com R$ (Km Multi, 2026-12-01)", () => {
+    expect(paraNumero("R$ 1.100")).toBe(1100);
+    expect(paraNumero("R$ 3.000")).toBe(3000);
+    expect(paraNumero("R$ 389")).toBe(389);
+    expect(paraNumero("1.234.567")).toBe(1234567);
+  });
+
+  it("sem R$, um ponto só continua decimal (API em inglês)", () => {
+    expect(paraNumero("1.500")).toBe(1.5);
+    expect(paraNumero("29.90")).toBe(29.9);
+  });
+});
+
+describe("coluna de preço com complemento (Km Multi, 2026-12-02)", () => {
+  it("lê VALOR PIX como preço de venda", () => {
+    const item = normalizarProdutoExterno({
+      "CÓDIGO": "158",
+      PRODUTO: "TELA Galaxy A54 5G",
+      "VALOR PIX": "R$ 549"
+    });
+    expect(item.codigo).toBe("158");
+    expect(item.nome).toBe("TELA Galaxy A54 5G");
+    expect(item.precoVenda).toBe(549);
+    expect(camposReconhecidos({ PRODUTO: "x", "VALOR PIX": "1" }).precoVenda).toBe(
+      "valor_pix"
+    );
+  });
+
+  it("lê Preço à vista e Valor final", () => {
+    expect(normalizarProdutoExterno({ "Preço à vista": "10" }).precoVenda).toBe(10);
+    expect(normalizarProdutoExterno({ "Valor final": "R$ 1.200" }).precoVenda).toBe(1200);
+  });
+
+  it("nome exato vence o complemento", () => {
+    expect(
+      normalizarProdutoExterno({ "Valor Pix": "90", "Preço": "100" }).precoVenda
+    ).toBe(100);
+  });
+
+  it("frete, desconto e custo não são preço de venda", () => {
+    expect(normalizarProdutoExterno({ "Valor frete": "15" }).precoVenda).toBeNull();
+    expect(normalizarProdutoExterno({ "Valor desconto": "5" }).precoVenda).toBeNull();
+    expect(normalizarProdutoExterno({ "Valor custo": "50" }).precoVenda).toBeNull();
+  });
 });
 
 /*

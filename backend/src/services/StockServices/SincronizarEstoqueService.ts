@@ -66,6 +66,12 @@ export interface ResumoDaSincronizacao {
   semNome: number;
   /** A origem não informou quantidade — o saldo daqui não foi tocado. */
   semQuantidade: number;
+  /**
+   * Nome diferente da origem num produto que já existe, com "atualizar nomes"
+   * desligado: o nome daqui ficou. Sem o número, "0 atualizados" parece que a
+   * planilha não tinha nada de novo (Km Multi, 2026-12-02: 247 nomes trocados).
+   */
+  nomesDiferentes: number;
   /** Existe aqui e não veio na origem — ou seja, saiu do catálogo de lá. */
   naoVieram: number;
   /** Quantos desses foram REMOVIDOS do catálogo daqui. */
@@ -180,6 +186,7 @@ const SincronizarEstoqueService = async ({
     semCodigo: 0,
     semNome: 0,
     semQuantidade: 0,
+    nomesDiferentes: 0,
     naoVieram: 0,
     removidos: 0,
     remocaoBloqueada: null,
@@ -302,6 +309,9 @@ const SincronizarEstoqueService = async ({
           if (item.precoCusto !== null && !iguais(alvo.costPrice, item.precoCusto)) {
             mudou.costPrice = item.precoCusto;
           }
+        }
+        if (!atualizarNomes && item.nome && item.nome !== alvo.name) {
+          resumo.nomesDiferentes += 1;
         }
         if (atualizarNomes && item.nome && item.nome !== alvo.name) {
           mudou.name = item.nome;
