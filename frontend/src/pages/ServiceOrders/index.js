@@ -8,7 +8,10 @@ import React, {
 } from "react";
 import { toast } from "react-toastify";
 
-import { makeStyles } from "@material-ui/core/styles";
+import { makeStyles, useTheme } from "@material-ui/core/styles";
+import useMediaQuery from "@material-ui/core/useMediaQuery";
+import CircularProgress from "@material-ui/core/CircularProgress";
+import ServiceOrderCards from "../../components/ServiceOrderCards";
 import Paper from "@material-ui/core/Paper";
 import Button from "@material-ui/core/Button";
 import Table from "@material-ui/core/Table";
@@ -24,6 +27,8 @@ import Menu from "@material-ui/core/Menu";
 import ListItemIcon from "@material-ui/core/ListItemIcon";
 import ListItemText from "@material-ui/core/ListItemText";
 import SettingsOutlinedIcon from "@material-ui/icons/SettingsOutlined";
+import FilterListIcon from "@material-ui/icons/FilterList";
+import Badge from "@material-ui/core/Badge";
 import ArrowDropDownIcon from "@material-ui/icons/ArrowDropDown";
 import Chip from "@material-ui/core/Chip";
 import Tooltip from "@material-ui/core/Tooltip";
@@ -134,6 +139,21 @@ const useStyles = makeStyles((theme) => ({
   filter: {
     width: 150,
   },
+  // Celular com os filtros recolhidos: sai da tela, continua montado (o
+  // estado dos filtros mora na página e segue valendo na lista).
+  escondido: {
+    display: "none !important",
+  },
+  // O ícone de filtros só existe no celular: no computador os filtros cabem
+  // ao lado do título e não há o que recolher.
+  botaoFiltros: {
+    flex: "none !important",
+    minWidth: 0,
+    padding: "5px 10px",
+    [theme.breakpoints.up("sm")]: {
+      display: "none",
+    },
+  },
   // O quadro rola na horizontal por conta própria; a Paper só o emoldura. Sem
   // `minHeight: 0` a coluna não consegue encolher abaixo do próprio conteúdo e
   // a rolagem vertical dela vaza para a página — a mesma armadilha de flexbox
@@ -172,6 +192,13 @@ const prazoDaOs = (order, agora = new Date()) => {
 
 const ServiceOrders = () => {
   const classes = useStyles();
+  // No celular a lista vira cartões (ServiceOrderCards); a tabela de oito
+  // colunas mostrava três e escondia situação, prazo, valor e ações.
+  const celular = useMediaQuery(useTheme().breakpoints.down("xs"));
+  // No celular os filtros (situação, tipo, técnico, prazo, aguardando peça,
+  // lista/quadro e Configurar) ocupavam a tela inteira antes da primeira O.S.
+  // Ficam atrás de um ícone; visíveis só busca, Bipar e "Nova O.S.".
+  const [filtrosAbertos, setFiltrosAbertos] = useState(false);
   const { user } = useContext(AuthContext);
   const socketManager = useContext(SocketContext);
 
@@ -411,6 +438,15 @@ const ServiceOrders = () => {
     }
   };
 
+  const filtrosAtivos = [
+    visao === "lista" && statusFilter,
+    tipoFiltro,
+    tecnicoFiltro,
+    prazoFiltro,
+    aguardandoPeca,
+  ].filter(Boolean).length;
+  const esconder = celular && !filtrosAbertos ? classes.escondido : "";
+
   return (
     <MainContainer maxWidth={visao === "quadro" ? false : undefined}>
       <ConfirmationModal
@@ -541,7 +577,7 @@ const ServiceOrders = () => {
               label="Situação"
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
-              className={classes.filter}
+              className={`${classes.filter} ${esconder}`}
             >
               <MenuItem value="">Todas</MenuItem>
               {SERVICE_ORDER_STATUSES.map((status) => (
@@ -558,7 +594,7 @@ const ServiceOrders = () => {
             label="Tipo"
             value={tipoFiltro}
             onChange={(e) => setTipoFiltro(e.target.value)}
-            className={classes.filter}
+            className={`${classes.filter} ${esconder}`}
           >
             <MenuItem value="">Todos</MenuItem>
             <MenuItem value="assistencia">Assistência técnica</MenuItem>
@@ -571,7 +607,7 @@ const ServiceOrders = () => {
             label="Técnico"
             value={tecnicoFiltro}
             onChange={(e) => setTecnicoFiltro(e.target.value)}
-            className={classes.filter}
+            className={`${classes.filter} ${esconder}`}
           >
             <MenuItem value="">Todos</MenuItem>
             <MenuItem value="nenhum">Sem técnico</MenuItem>
@@ -588,7 +624,7 @@ const ServiceOrders = () => {
             label="Prazo"
             value={prazoFiltro}
             onChange={(e) => setPrazoFiltro(e.target.value)}
-            className={classes.filter}
+            className={`${classes.filter} ${esconder}`}
           >
             <MenuItem value="">Qualquer</MenuItem>
             <MenuItem value="vencido">Vencido</MenuItem>
@@ -598,6 +634,7 @@ const ServiceOrders = () => {
             <MenuItem value="sem_prazo">Sem previsão</MenuItem>
           </TextField>
           <Chip
+            className={esconder}
             label="Aguardando peça"
             clickable
             variant={aguardandoPeca ? "default" : "outlined"}
@@ -606,6 +643,7 @@ const ServiceOrders = () => {
           />
 
           <ToggleButtonGroup
+            className={esconder}
             size="small"
             exclusive
             value={visao}
@@ -632,6 +670,7 @@ const ServiceOrders = () => {
           {user.profile === "admin" && (
             <>
               <Button
+                className={esconder}
                 variant="outlined"
                 color="primary"
                 startIcon={<SettingsOutlinedIcon />}
@@ -676,6 +715,24 @@ const ServiceOrders = () => {
               </Menu>
             </>
           )}
+          <Tooltip title={filtrosAbertos ? "Recolher filtros" : "Mostrar filtros"}>
+            <Button
+              className={classes.botaoFiltros}
+              variant={filtrosAbertos ? "contained" : "outlined"}
+              color="primary"
+              aria-expanded={filtrosAbertos}
+              aria-label={
+                filtrosAbertos
+                  ? "Recolher filtros"
+                  : `Mostrar filtros${filtrosAtivos ? ` (${filtrosAtivos} ativos)` : ""}`
+              }
+              onClick={() => setFiltrosAbertos((v) => !v)}
+            >
+              <Badge badgeContent={filtrosAtivos} color="secondary" overlap="rectangular">
+                <FilterListIcon fontSize="small" />
+              </Badge>
+            </Button>
+          </Tooltip>
           <Button
             variant="contained"
             color="primary"
@@ -742,6 +799,46 @@ const ServiceOrders = () => {
         variant="outlined"
         onScroll={handleScroll}
       >
+        {celular ? (
+          <>
+            <ServiceOrderCards
+              orders={orders}
+              prazoDaOs={prazoDaOs}
+              onOpen={handleOpenModal}
+              onPdf={handlePdf}
+              onEtiqueta={setEtiquetaOrder}
+              onSend={handleSend}
+              onDelete={
+                user.profile === "admin"
+                  ? (order) => {
+                      setDeletingOrder(order);
+                      setConfirmOpen(true);
+                    }
+                  : undefined
+              }
+            />
+            {loading && (
+              <div style={{ display: "flex", justifyContent: "center", padding: 16 }}>
+                <CircularProgress size={24} />
+              </div>
+            )}
+            {!loading && orders.length === 0 && (
+              <EmptyState
+                icon={searchParam || statusFilter ? <SearchOutlinedIcon /> : <DescriptionOutlinedIcon />}
+                title={
+                  searchParam || statusFilter
+                    ? "Nenhuma ordem de serviço encontrada"
+                    : "Nenhuma ordem de serviço ainda"
+                }
+                description={
+                  searchParam || statusFilter
+                    ? "Ajuste a busca ou troque a situação para “Todas”."
+                    : "Abra uma O.S. por aqui ou direto do atendimento, pelo menu do ticket."
+                }
+              />
+            )}
+          </>
+        ) : (
         <Table size="small">
           <TableHead>
             <TableRow>
@@ -951,6 +1048,7 @@ const ServiceOrders = () => {
             )}
           </TableBody>
         </Table>
+        )}
       </Paper>
       )}
     </MainContainer>
