@@ -12,6 +12,13 @@ const useStyles = makeStyles(theme => ({
 		flexWrap: "wrap",
 		gap: theme.spacing(1.5),
 		padding: theme.spacing(0, 0.5, 2, 0.5),
+		// Muitas telas montam o cabeçalho com um Grid sem espaçamento (título
+		// de um lado, filtros do outro). Quando ele empilha, no celular e no
+		// tablet, a linha de baixo encostava no subtítulo e o rótulo do campo
+		// ("Mês", "Período") ficava escrito por cima dele.
+		"& > .MuiGrid-container": {
+			rowGap: theme.spacing(1.5),
+		},
 	},
 }));
 

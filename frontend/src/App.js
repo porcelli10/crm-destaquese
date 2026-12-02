@@ -258,8 +258,16 @@ const App = () => {
                 },
                 MuiDialogActions: {
                     root: {
+                        // Diálogo com muitas ações (O.S.: PDF, etiqueta, link,
+                        // enviar, cancelar, salvar) espremia os rótulos em
+                        // duas linhas cortadas já no tablet. Quebra a fileira
+                        // em qualquer largura, nunca o rótulo de um botão.
+                        flexWrap: "wrap",
+                        rowGap: 4,
+                        "& .MuiButton-root": {
+                            whiteSpace: "nowrap",
+                        },
                         [CELULAR]: {
-                            flexWrap: "wrap",
                             padding: "8px 14px 12px",
                         },
                     },
@@ -320,6 +328,14 @@ const App = () => {
                     sizeSmall: {
                         [CELULAR]: {
                             padding: "6px 8px",
+                        },
+                    },
+                    // A tabela já rola de lado no celular; sem isto o título
+                    // da coluna quebrava palavra a palavra ("Lista / de /
+                    // Contatos") e o cabeçalho ficava mais alto que as linhas.
+                    head: {
+                        [CELULAR]: {
+                            whiteSpace: "nowrap",
                         },
                     },
                 },

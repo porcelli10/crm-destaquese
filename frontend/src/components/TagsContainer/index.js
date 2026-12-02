@@ -110,6 +110,11 @@ export function TagsContainer({ ticket }) {
             <Autocomplete
                 multiple
                 size="small"
+                // No celular, com o campo fechado, mostra duas etiquetas e um
+                // "+N": seis etiquetas viravam três linhas (~100px) roubadas da
+                // conversa. Ao tocar no campo todas aparecem para editar.
+                limitTags={window.innerWidth < 600 ? 2 : -1}
+                getLimitTagsText={(mais) => `+${mais}`}
                 options={tags}
                 value={selecteds}
                 freeSolo

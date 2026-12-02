@@ -17,7 +17,13 @@ const useStyles = makeStyles((theme) => ({
   mainPaper: {
     flex: 1,
     padding: theme.spacing(2),
-    paddingBottom: 100
+    paddingBottom: 100,
+    // Endereços da API são uma palavra só de 50+ caracteres: sem quebrar,
+    // vazavam da tela do celular e a página inteira rolava de lado.
+    overflowWrap: "anywhere",
+    [theme.breakpoints.down("xs")]: {
+      padding: theme.spacing(1.5),
+    },
   },
   mainHeader: {
     marginTop: theme.spacing(1),

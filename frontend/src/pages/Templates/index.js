@@ -131,6 +131,12 @@ const useStyles = makeStyles((theme) => ({
     // largura mínima da coluna, então ela encolhe e quebra em vez de alargar.
     overflowWrap: "anywhere",
     wordBreak: "break-word",
+    // No celular a tabela já rola de lado; sem um piso a coluna encolhia até
+    // uma letra por linha e o nome virava uma tira vertical ilegível.
+    [theme.breakpoints.down("xs")]: {
+      display: "inline-block",
+      minWidth: 150,
+    },
   },
   // Os dois ícones ficam juntos, nunca empilhados nem cortados.
   acoes: {

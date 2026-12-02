@@ -19,11 +19,20 @@ const useStyles = makeStyles((theme) => ({
   wrapper: {
     display: "flex",
     alignItems: "center",
+    flexWrap: "wrap",
     gap: 8,
+    minWidth: 0,
+    maxWidth: "100%",
+    // No celular o seletor de agenda e o "Desconectar" ocupam uma linha
+    // própria; sem isto eles empurravam o "Novo agendamento" para fora da tela.
+    [theme.breakpoints.down("xs")]: {
+      flex: "1 1 100%",
+      "& > *": { flex: "1 1 auto" },
+    },
   },
   conta: {
     fontSize: 12,
-    color: "#6B6B72",
+    color: theme.palette.tintaSuave,
     maxWidth: 220,
     overflow: "hidden",
     textOverflow: "ellipsis",
@@ -31,6 +40,10 @@ const useStyles = makeStyles((theme) => ({
   },
   seletor: {
     minWidth: 260,
+    [theme.breakpoints.down("xs")]: {
+      minWidth: 0,
+      width: "100%",
+    },
   },
 }));
 

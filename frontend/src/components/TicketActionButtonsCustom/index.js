@@ -48,6 +48,12 @@ const useStyles = makeStyles(theme => ({
 			"& > *": {
 				margin: 0,
 			},
+			// 48px por ícone (quatro deles) deixavam 77px para a etapa do
+			// funil, que aparecia como "5..". Com 8px de respiro o toque
+			// continua confortável (40px) e a etapa ganha o espaço.
+			"& .MuiIconButton-root": {
+				padding: 8,
+			},
 		},
 	},
 }));

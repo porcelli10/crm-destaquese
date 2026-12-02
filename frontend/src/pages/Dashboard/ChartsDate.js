@@ -99,7 +99,7 @@ export const ChartsDate = () => {
                 {i18n.t("dashboard.charts.date.title")} ({ticketsData?.count})
             </Typography>
 
-            <Stack direction={'row'} spacing={2} alignItems={'center'} sx={{ my: 2, }} >
+            <Stack direction={'row'} spacing={2} alignItems={'center'} sx={{ my: 2, flexWrap: 'wrap', rowGap: 2 }} >
 
                 <LocalizationProvider dateAdapter={AdapterDateFns} adapterLocale={brLocale}>
                     <DatePicker

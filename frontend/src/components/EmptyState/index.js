@@ -42,6 +42,21 @@ const useStyles = makeStyles((theme) => ({
 	},
 	cell: {
 		borderBottom: "none",
+		padding: 0,
+	},
+	// Dentro de uma tabela mais larga que a tela (celular, tablet) a célula
+	// ocupa a largura da TABELA, e o aviso ficava centrado num ponto fora da
+	// vista, cortado ao meio. Grudado à esquerda e do tamanho da área visível,
+	// ele fica onde a pessoa está olhando.
+	naTabela: {
+		position: "sticky",
+		left: 0,
+		[theme.breakpoints.down("xs")]: {
+			maxWidth: "calc(100vw - 48px)",
+		},
+		[theme.breakpoints.only("sm")]: {
+			maxWidth: "calc(100vw - 120px)",
+		},
 	},
 }));
 
@@ -56,7 +71,7 @@ const EmptyState = ({ icon, title, description, action, colSpan }) => {
 	const classes = useStyles();
 
 	const content = (
-		<div className={classes.root}>
+		<div className={colSpan ? `${classes.root} ${classes.naTabela}` : classes.root}>
 			<span className={classes.icon} aria-hidden="true">
 				{icon || <InboxOutlinedIcon />}
 			</span>

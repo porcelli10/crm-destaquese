@@ -27,14 +27,18 @@ const useStyles = makeStyles(theme => ({
     // Finalizar e o ⋮ para fora da tela. Aqui ele encolhe e corta o nome.
     [theme.breakpoints.down("xs")]: {
       maxWidth: "100%",
+      width: "100%",
+      justifyContent: "flex-start",
       "& .MuiButton-label": { minWidth: 0, overflow: "hidden" },
     },
   },
   // O item da linha de botões é o <span> do Tooltip, não o botão: é ele que
   // precisa poder encolher.
   envoltorio: {
+    // Fica com o espaço que sobra na linha: só encolhendo, ele cedia tudo aos
+    // vizinhos e a etapa aparecia como "5..", sem dar para saber qual era.
     [theme.breakpoints.down("xs")]: {
-      flex: "0 1 auto",
+      flex: "1 1 auto",
       minWidth: 0,
       display: "inline-flex",
     },

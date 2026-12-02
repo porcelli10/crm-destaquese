@@ -223,10 +223,10 @@ const ContactLists = () => {
       />
       <MainHeader>
         <Grid style={{ width: "99.6%" }} container>
-          <Grid xs={12} sm={8} item>
+          <Grid xs={12} md={8} item>
             <Title>{i18n.t("contactLists.title")}</Title>
           </Grid>
-          <Grid xs={12} sm={4} item>
+          <Grid xs={12} md={4} item>
             <Grid spacing={2} container>
               <Grid xs={7} sm={6} item>
                 <TextField

@@ -267,10 +267,10 @@ const SalesGoals = () => {
     <MainContainer>
       <MainHeader>
         <Grid style={{ width: "99.6%" }} container alignItems="center">
-          <Grid xs={12} sm={6} item>
+          <Grid xs={12} md={6} item>
             <Title subtitle={subtitulo}>Metas</Title>
           </Grid>
-          <Grid xs={12} sm={6} item>
+          <Grid xs={12} md={6} item>
             <div className={classes.acoes}>
               <TextField
                 type="month"

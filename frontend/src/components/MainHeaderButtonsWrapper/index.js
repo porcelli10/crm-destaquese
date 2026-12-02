@@ -4,7 +4,13 @@ import { makeStyles } from "@material-ui/core/styles";
 
 const useStyles = makeStyles(theme => ({
 	MainHeaderButtonsWrapper: {
-		flex: "none",
+		// Encolhe até a largura do cabeçalho e quebra linha por dentro. Com
+		// `flex: none` puro o grupo media o conteúdo e, no tablet, passava da
+		// borda: em Contatos, Agendamentos e Listas os últimos botões ficavam
+		// fora da tela, numa faixa que rolava de lado sem ninguém perceber.
+		flex: "0 1 auto",
+		minWidth: 0,
+		maxWidth: "100%",
 		marginLeft: "auto",
 		display: "flex",
 		alignItems: "center",
@@ -38,6 +44,12 @@ const useStyles = makeStyles(theme => ({
 	quebrar: {
 		flex: "1 1 0",
 		minWidth: 0,
+		// No celular o grupo vai para a linha de baixo, inteiro. Sem isto esta
+		// regra vencia a do celular e os filtros das O.S. viravam uma coluna
+		// de 160px espremida ao lado do título.
+		[theme.breakpoints.down("xs")]: {
+			flex: "1 1 100%",
+		},
 	},
 }));
 

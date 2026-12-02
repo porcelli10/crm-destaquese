@@ -37,6 +37,28 @@ const useStyles = makeStyles((theme) => ({
     height: `calc(100% - 48px)`,
     overflowY: "hidden",
     border: `1px solid ${theme.palette.divider}`,
+    [theme.breakpoints.down("xs")]: {
+      padding: theme.spacing(1),
+    },
+  },
+  // Celular e tablet: abas em cima e o conteúdo ocupando o resto da altura.
+  // Os itens não tinham `xs`, então mediam o próprio conteúdo: a lista ficava
+  // uma faixa estreita no canto e o resto da tela, um cinza vazio.
+  tabContainer: {
+    flex: 1,
+    height: "100%",
+    display: "flex",
+    flexDirection: "column",
+    flexWrap: "nowrap",
+    border: `1px solid ${theme.palette.divider}`,
+  },
+  tabConteudo: {
+    flex: 1,
+    minHeight: 0,
+    width: "100%",
+    display: "flex",
+    flexDirection: "column",
+    overflow: "hidden",
   },
   gridContainer: {
     flex: 1,
@@ -380,9 +402,10 @@ function Chat(props) {
 
   const renderTab = () => {
     return (
-      <Grid className={classes.gridContainer} container>
-        <Grid md={12} item>
+      <Grid className={classes.tabContainer} container>
+        <Grid xs={12} item style={{ flex: "none" }}>
           <Tabs
+            variant="fullWidth"
             value={tab}
             indicatorColor="primary"
             textColor="primary"
@@ -394,7 +417,7 @@ function Chat(props) {
           </Tabs>
         </Grid>
         {tab === 0 && (
-          <Grid className={classes.gridItemTab} md={12} item>
+          <Grid className={classes.tabConteudo} xs={12} item>
             <div className={classes.btnContainer}>
               <Button
                 onClick={() => setShowDialog(true)}
@@ -414,7 +437,7 @@ function Chat(props) {
           </Grid>
         )}
         {tab === 1 && (
-          <Grid className={classes.gridItemTab} md={12} item>
+          <Grid className={classes.tabConteudo} xs={12} item>
             {isObject(currentChat) && has(currentChat, "id") && (
               <ChatMessages
                 scrollToBottomRef={scrollToBottomRef}

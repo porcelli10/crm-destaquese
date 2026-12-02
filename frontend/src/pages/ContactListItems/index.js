@@ -287,10 +287,10 @@ const ContactListItems = () => {
       </ConfirmationModal>
       <MainHeader>
         <Grid style={{ width: "99.6%" }} container>
-          <Grid xs={12} sm={5} item>
+          <Grid xs={12} md={5} item>
             <Title>{contactList.name}</Title>
           </Grid>
-          <Grid xs={12} sm={7} item>
+          <Grid xs={12} md={7} item>
             <Grid spacing={2} container>
               <Grid xs={12} sm={6} item>
                 <TextField

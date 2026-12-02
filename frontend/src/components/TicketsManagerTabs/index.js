@@ -40,6 +40,11 @@ import { ConnectionsFilter } from "../ConnectionsFilter";
 import { WhatsAppsContext } from "../../context/WhatsApp/WhatsAppsContext";
 import { escolhaDeAtendenteLigada } from "../../hooks/useEscolhaDeAtendente";
 
+// Celular em pé OU tela baixa (celular deitado, 844x390): nos dois a altura
+// é que falta. Deitado, a regra só por largura deixava cabeçalho, abas e os
+// quatro filtros ocupando a tela inteira, sem nenhum atendimento visível.
+const COMPACTO = "@media (max-width:599.95px), (max-height:500px)";
+
 const useStyles = makeStyles(theme => ({
 	ticketsWrapper: {
 		position: "relative",
@@ -63,7 +68,7 @@ const useStyles = makeStyles(theme => ({
 		backgroundColor: theme.palette.tabHeaderBackground,
 		// No celular o ícone em cima do rótulo dobrava a altura da aba (72px),
 		// e a lista de atendimentos começava abaixo da metade da tela.
-		[theme.breakpoints.down("xs")]: {
+		[COMPACTO]: {
 			"& .MuiTab-root": { minHeight: 44 },
 			"& .MuiTab-wrapper > .MuiSvgIcon-root": { display: "none" },
 		},
@@ -167,13 +172,13 @@ const useStyles = makeStyles(theme => ({
 	 * e desmontá-lo apagaria um filtro que continua valendo na lista.
 	 */
 	filtrosRecolhidos: {
-		[theme.breakpoints.down("xs")]: {
+		[COMPACTO]: {
 			"& $filtro": { display: "none" },
 		},
 	},
 	botaoFiltros: {
 		display: "none",
-		[theme.breakpoints.down("xs")]: {
+		[COMPACTO]: {
 			display: "inline-flex",
 		},
 	},
