@@ -548,13 +548,14 @@ const CustomInput = (props) => {
     handleInputPaste,
     disableOption,
     handleQuickAnswersClick,
+    respostasAbertas,
+    setRespostasAbertas,
   } = props;
   const classes = useStyles();
   const [quickMessages, setQuickMessages] = useState([]);
   const [options, setOptions] = useState([]);
   const [agrupar, setAgrupar] = useState(false);
   const [popupOpen, setPopupOpen] = useState(false);
-  const [respostasAbertas, setRespostasAbertas] = useState(false);
 
   const { list: listQuickMessages } = useQuickMessages();
 
@@ -680,6 +681,20 @@ const CustomInput = (props) => {
 
   return (
     <div className={classes.messageInputWrapper}>
+      <QuickMessagePicker
+        open={!!respostasAbertas}
+        onClose={() => setRespostasAbertas(false)}
+        options={quickMessages}
+        onEscolher={(opt) => {
+          setRespostasAbertas(false);
+          handleQuickAnswersClick(opt);
+          setTimeout(() => {
+            if (!inputRef.current) return;
+            inputRef.current.focus();
+            inputRef.current.scrollTop = inputRef.current.scrollHeight;
+          }, 200);
+        }}
+      />
       <Autocomplete
         freeSolo
         open={popupOpen}
@@ -754,6 +769,7 @@ const MessageInputCustom = (props) => {
   const [loading, setLoading] = useState(false);
   const [recording, setRecording] = useState(false);
   const [templateModalOpen, setTemplateModalOpen] = useState(false);
+  const [respostasAbertas, setRespostasAbertas] = useState(false);
   const [scheduleModalOpen, setScheduleModalOpen] = useState(false);
   const [scheduleBody, setScheduleBody] = useState("");
   /*
@@ -1323,8 +1339,9 @@ const MessageInputCustom = (props) => {
           {/*
             O botão abre a lista COM CAMPO DE BUSCA (atalho, texto e
             categoria). O "/" no campo continua valendo para quem sabe o
-            atalho. Escolher passa pelo mesmo `handleQuickAnswersClick` do
-            "/", então inserir texto e subir mídia têm um caminho só.
+            atalho. A janela é desenhada dentro do CustomInput, que é quem
+            tem a lista carregada; escolher passa pelo mesmo
+            `handleQuickAnswersClick` do "/".
           */}
           <IconButton
             aria-label="Respostas rápidas"
@@ -1335,21 +1352,6 @@ const MessageInputCustom = (props) => {
           >
             <FlashOnOutlinedIcon className={classes.sendMessageIcons} />
           </IconButton>
-
-          <QuickMessagePicker
-            open={respostasAbertas}
-            onClose={() => setRespostasAbertas(false)}
-            options={quickMessages}
-            onEscolher={(opt) => {
-              setRespostasAbertas(false);
-              handleQuickAnswersClick(opt);
-              setTimeout(() => {
-                if (!inputRef.current) return;
-                inputRef.current.focus();
-                inputRef.current.scrollTop = inputRef.current.scrollHeight;
-              }, 200);
-            }}
-          />
 
           <IconButton
             aria-label="send-template"
@@ -1415,6 +1417,8 @@ const MessageInputCustom = (props) => {
             handleInputPaste={handleInputPaste}
             disableOption={disableOption}
             handleQuickAnswersClick={handleQuickAnswersClick}
+            respostasAbertas={respostasAbertas}
+            setRespostasAbertas={setRespostasAbertas}
           />
 
           <ActionButtons
