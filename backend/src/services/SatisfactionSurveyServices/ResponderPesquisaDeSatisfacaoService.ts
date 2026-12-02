@@ -15,7 +15,7 @@ import {
 import CreateMessageService from "../MessageServices/CreateMessageService";
 import {
   ESCALA_3,
-  ehPositiva,
+  vaiParaSuporte,
   lerConfigGravada,
   lerOpcao,
   respostaParaOpcao,
@@ -316,7 +316,7 @@ const responderEscala3 = async ({
     );
   }
 
-  if (!ehPositiva(opcao)) {
+  if (vaiParaSuporte(opcao, config)) {
     await encaminharAoSuporte(pesquisa.ticketId, companyId);
   }
 

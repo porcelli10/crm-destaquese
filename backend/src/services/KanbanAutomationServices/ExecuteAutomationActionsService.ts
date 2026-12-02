@@ -639,9 +639,15 @@ const ExecuteAutomationActionsService = async (
             ticket,
             companyId,
             acao: a,
-            automationId: origem.automationId ?? null
+            automationId: origem.automationId ?? null,
+            // "Ao SAIR": o card já não está na coluna — a agendada não confere.
+            tagId: origem.event === "on_leave" ? null : origem.tagId ?? null
           });
-          if (!r.enviada) {
+          if (r.agendadaPara) {
+            // "N dias depois": agendar É o sucesso desta ação.
+            const { rotuloDoMomento } = await import("../../helpers/pesquisaPorColuna");
+            acaoMotivo = `agendada para ${rotuloDoMomento(r.agendadaPara)}`;
+          } else if (!r.enviada) {
             acaoOk = false;
             acaoMotivo = r.motivo;
           }

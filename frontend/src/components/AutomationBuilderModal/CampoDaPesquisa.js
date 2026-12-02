@@ -1,8 +1,7 @@
 import React, { useState } from "react";
 import TextField from "@material-ui/core/TextField";
 import Typography from "@material-ui/core/Typography";
-import Switch from "@material-ui/core/Switch";
-import FormControlLabel from "@material-ui/core/FormControlLabel";
+import MenuItem from "@material-ui/core/MenuItem";
 import Button from "@material-ui/core/Button";
 import Paper from "@material-ui/core/Paper";
 import { toast } from "react-toastify";
@@ -18,6 +17,40 @@ const POSITIVO_PADRAO =
   "Que bom saber disso, muito obrigado! 😊\nSe puder, deixe sua avaliação no Google. Leva 1 minuto e ajuda outras pessoas a nos encontrarem:\n{{link}}";
 const NEGATIVO_PADRAO =
   "Poxa, sentimos muito por isso. 😕 Pode nos contar o que aconteceu? Já avisamos a equipe e vamos resolver.";
+const BOA_PADRAO =
+  "Obrigado pelo retorno! 😊 O que faltou para a sua experiência ser excelente? Já avisamos a equipe e vamos falar com você.";
+
+// Quem recebe o link do Google (backend: helpers/pesquisaPorColuna, `linkPara`).
+const OPCOES_DO_LINK = [
+  { value: "todos", label: "Todos que responderem (recomendado)" },
+  { value: "positivas", label: "Só Excelente e Boa" },
+  { value: "excelente", label: "Só Excelente" },
+];
+
+const AVISO_DO_LINK = {
+  todos:
+    "Recomendado. O Google proíbe pedir avaliação só de quem ficou satisfeito: “Pode melhorar” recebe o pedido de desculpas, vai para o Suporte e também recebe o link.",
+  positivas:
+    "“Pode melhorar” não recebe o link e vai para o Suporte. O Google proíbe pedir avaliação só de clientes satisfeitos, e a loja pode ter avaliações removidas ou o perfil penalizado.",
+  excelente:
+    "Só “Excelente” recebe o link; “Boa” e “Pode melhorar” vão para o Suporte, sem link. O Google proíbe pedir avaliação só de clientes satisfeitos, e a loja pode ter avaliações removidas ou o perfil penalizado.",
+};
+
+const OPCOES_DO_ATRASO = [
+  { value: 0, label: "Na hora em que o card entra na coluna" },
+  { value: 1, label: "No dia seguinte" },
+  { value: 2, label: "2 dias depois" },
+  { value: 3, label: "3 dias depois" },
+  { value: 7, label: "7 dias depois" },
+];
+
+// A ação salva antes de `linkPara` só tinha o interruptor `linkParaTodos`.
+const linkParaDaAcao = (acao) =>
+  ["todos", "positivas", "excelente"].includes(acao.linkPara)
+    ? acao.linkPara
+    : acao.linkParaTodos === false
+      ? "positivas"
+      : "todos";
 
 /**
  * Configuração da ação "Pesquisa de satisfação (antes do Google)".
@@ -31,7 +64,8 @@ const CampoDaPesquisa = ({ acao, onChange }) => {
   const [criando, setCriando] = useState(false);
   const [criado, setCriado] = useState(null);
 
-  const linkParaTodos = acao.linkParaTodos !== false;
+  const linkPara = linkParaDaAcao(acao);
+  const atrasoDias = Number(acao.atrasoDias) || 0;
 
   const criarTemplate = async () => {
     if (!loja.trim()) {
@@ -121,28 +155,73 @@ const CampoDaPesquisa = ({ acao, onChange }) => {
         helperText="No Perfil da Empresa no Google: Pedir avaliações › copiar o link."
       />
 
-      <FormControlLabel
-        control={
-          <Switch
-            checked={linkParaTodos}
-            onChange={(e) => onChange({ linkParaTodos: e.target.checked })}
-            color="primary"
-          />
+      <TextField
+        select
+        label="Quando enviar"
+        value={atrasoDias}
+        onChange={(e) => onChange({ atrasoDias: Number(e.target.value) })}
+        variant="outlined"
+        margin="dense"
+        fullWidth
+        helperText={
+          atrasoDias > 0
+            ? "A pesquisa fica agendada e sai no horário abaixo (de Brasília); domingo passa para segunda. Se o card sair da coluna ou a automação for desligada antes, ela não sai."
+            : "Sai assim que o card entra na coluna. Para o cliente testar o aparelho antes de responder, escolha “No dia seguinte”."
         }
-        label="Mandar o link do Google também para quem responder “Pode melhorar”"
-      />
+      >
+        {OPCOES_DO_ATRASO.map((o) => (
+          <MenuItem key={o.value} value={o.value}>
+            {o.label}
+          </MenuItem>
+        ))}
+      </TextField>
+      {atrasoDias > 0 && (
+        <TextField
+          label="Horário do envio"
+          type="time"
+          value={acao.horarioEnvio || "10:00"}
+          onChange={(e) => onChange({ horarioEnvio: e.target.value })}
+          variant="outlined"
+          margin="dense"
+          InputLabelProps={{ shrink: true }}
+          inputProps={{ step: 300 }}
+        />
+      )}
+
+      <TextField
+        select
+        label="Quem recebe o link do Google"
+        value={linkPara}
+        onChange={(e) =>
+          onChange({
+            linkPara: e.target.value,
+            linkParaTodos: e.target.value === "todos",
+          })
+        }
+        variant="outlined"
+        margin="dense"
+        fullWidth
+      >
+        {OPCOES_DO_LINK.map((o) => (
+          <MenuItem key={o.value} value={o.value}>
+            {o.label}
+          </MenuItem>
+        ))}
+      </TextField>
       <Typography
         variant="caption"
         display="block"
-        color={linkParaTodos ? "textSecondary" : "error"}
+        color={linkPara === "todos" ? "textSecondary" : "error"}
       >
-        {linkParaTodos
-          ? "Recomendado. O Google proíbe pedir avaliação só de quem ficou satisfeito: “Pode melhorar” recebe o pedido de desculpas, vai para o Suporte e também recebe o link."
-          : "Desligado, só Excelente e Boa recebem o link. O Google proíbe pedir avaliação só de clientes satisfeitos, e a loja pode ter avaliações removidas ou o perfil penalizado."}
+        {AVISO_DO_LINK[linkPara]}
       </Typography>
 
       <TextField
-        label="Resposta para Excelente / Boa"
+        label={
+          linkPara === "excelente"
+            ? "Resposta para Excelente"
+            : "Resposta para Excelente / Boa"
+        }
         value={acao.textoPositivo || ""}
         onChange={(e) => onChange({ textoPositivo: e.target.value })}
         variant="outlined"
@@ -153,6 +232,20 @@ const CampoDaPesquisa = ({ acao, onChange }) => {
         placeholder={POSITIVO_PADRAO}
         helperText="Em branco, usa o texto de exemplo. {{link}} vira o link do Google; sem ele, o link vai no fim."
       />
+      {linkPara === "excelente" && (
+        <TextField
+          label="Resposta para Boa"
+          value={acao.textoBoa || ""}
+          onChange={(e) => onChange({ textoBoa: e.target.value })}
+          variant="outlined"
+          margin="dense"
+          fullWidth
+          multiline
+          minRows={2}
+          placeholder={BOA_PADRAO}
+          helperText="Sem link. O atendimento vai para o Suporte e o agente de IA pausa, como no Pode melhorar."
+        />
+      )}
       <TextField
         label="Resposta para Pode melhorar"
         value={acao.textoNegativo || ""}

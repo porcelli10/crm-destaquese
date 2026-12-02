@@ -14,6 +14,21 @@
  * loja. Por isso `linkParaTodos` nasce LIGADO — "Pode melhorar" também recebe
  * o link, depois do pedido de desculpas e com o atendimento indo para o
  * Suporte. Desligar é escolha de quem configura, e a tela diz o que implica.
+ *
+ * ## Quem recebe o link: `linkPara` (2026-12-02)
+ *
+ * Três escolhas, do recomendado ao mais restrito: `todos` (o padrão),
+ * `positivas` (Excelente e Boa; era o `linkParaTodos: false`) e `excelente`
+ * (pedido da Infolan: só a nota máxima recebe o link, e "Boa" vai para o
+ * Suporte com um texto próprio, como o "Pode melhorar"). As duas últimas são
+ * o "review gating" acima, e a tela escreve o risco em vermelho.
+ *
+ * ## Enviar dias depois: `atrasoDias` + `horarioEnvio` (2026-12-02)
+ *
+ * A pesquisa que sai no instante em que o card entra em "Fechado" pergunta
+ * antes de o cliente testar o aparelho (Infolan e Rei do Celular pediram "no
+ * dia seguinte à retirada"). Com `atrasoDias` ≥ 1 a ação só AGENDA: o envio
+ * sai N dias depois, no horário escolhido, e domingo passa para segunda.
  */
 import { semAcento } from "./buscaSemAcento";
 import { normalizarUrlDeAvaliacao } from "./avaliacaoDoGoogle";
@@ -62,14 +77,33 @@ export const TEXTO_NEGATIVO_PADRAO =
 export const SUFIXO_DO_LINK_NEGATIVO =
   "\n\nQuando resolvermos, sua opinião no Google também nos ajuda muito:\n{{link}}";
 
+/** O "Boa" quando só "Excelente" recebe o link: vai para o Suporte, sem link. */
+export const TEXTO_BOA_PADRAO =
+  "Obrigado pelo retorno! 😊 O que faltou para a sua experiência ser excelente? Já avisamos a equipe e vamos falar com você.";
+
 export const LIMITE_DO_TEXTO = 800;
+
+/** Quem recebe o link do Google. Ver o cabeçalho. */
+export type LinkPara = "todos" | "positivas" | "excelente";
+export const LINK_PARA: LinkPara[] = ["todos", "positivas", "excelente"];
+
+export const ATRASO_MAXIMO_DIAS = 30;
+export const HORARIO_ENVIO_PADRAO = "10:00";
+const HORARIO_VALIDO = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 export interface ConfigDaPesquisa {
   googleUrl: string | null;
+  linkPara: LinkPara;
+  /** `linkPara === "todos"` — mantido para quem ainda lê o campo antigo. */
   linkParaTodos: boolean;
   textoPositivo: string;
   textoNegativo: string;
+  textoBoa: string;
   naoRepetirDias: number;
+  /** 0 = na hora; N = agenda para N dias depois, em `horarioEnvio`. */
+  atrasoDias: number;
+  /** "HH:MM", horário de Brasília. */
+  horarioEnvio: string;
 }
 
 const texto = (valor: unknown, padrao: string): string => {
@@ -84,16 +118,78 @@ const texto = (valor: unknown, padrao: string): string => {
  */
 export const configDaAcao = (acao: any): ConfigDaPesquisa => {
   const dias = Number(acao?.naoRepetirDias);
+  const atraso = Number(acao?.atrasoDias ?? 0);
+  const horario = String(acao?.horarioEnvio ?? "").trim();
+  // `linkPara` vence; sem ele, o campo antigo (false = só as positivas).
+  const linkPara: LinkPara = LINK_PARA.includes(acao?.linkPara)
+    ? acao.linkPara
+    : acao?.linkParaTodos === false
+      ? "positivas"
+      : "todos";
   return {
     googleUrl: normalizarUrlDeAvaliacao(acao?.googleUrl),
-    linkParaTodos: acao?.linkParaTodos !== false,
+    linkPara,
+    linkParaTodos: linkPara === "todos",
     textoPositivo: texto(acao?.textoPositivo, TEXTO_POSITIVO_PADRAO),
     textoNegativo: texto(acao?.textoNegativo, TEXTO_NEGATIVO_PADRAO),
+    textoBoa: texto(acao?.textoBoa, TEXTO_BOA_PADRAO),
     naoRepetirDias:
       Number.isInteger(dias) && dias >= 0 && dias <= 365
         ? dias
-        : NAO_REPETIR_DIAS_PADRAO
+        : NAO_REPETIR_DIAS_PADRAO,
+    atrasoDias:
+      Number.isInteger(atraso) && atraso >= 0 && atraso <= ATRASO_MAXIMO_DIAS
+        ? atraso
+        : 0,
+    horarioEnvio: HORARIO_VALIDO.test(horario) ? horario : HORARIO_ENVIO_PADRAO
   };
+};
+
+/**
+ * A resposta vai para o Suporte? "Pode melhorar" sempre; "Boa" quando só
+ * "Excelente" recebe o link — é o "9 ou menos, me encaminha" da Infolan.
+ */
+export const vaiParaSuporte = (valor: number, config: ConfigDaPesquisa): boolean =>
+  valor <= 1 || (valor === 2 && config.linkPara === "excelente");
+
+const HORA_MS = 60 * 60 * 1000;
+/** Brasília sem horário de verão desde 2019: UTC−3 o ano inteiro. */
+const FUSO_BRASILIA_HORAS = 3;
+
+/**
+ * Quando a pesquisa agendada sai, em ms, ou `null` para "agora".
+ *
+ * O dia é contado no calendário de Brasília (o card que fecha às 23h50 de
+ * segunda, com 1 dia, sai terça no horário), e domingo passa para segunda:
+ * pesquisa de loja no domingo de manhã é a que o cliente ignora.
+ */
+export const momentoDoEnvio = (
+  agoraMs: number,
+  config: Pick<ConfigDaPesquisa, "atrasoDias" | "horarioEnvio">
+): number | null => {
+  if (!config.atrasoDias || config.atrasoDias < 1) return null;
+  const local = new Date(agoraMs - FUSO_BRASILIA_HORAS * HORA_MS);
+  const [hh, mm] = config.horarioEnvio.split(":").map(Number);
+  let dia = local.getUTCDate() + config.atrasoDias;
+  const ehDomingo = (d: number) =>
+    new Date(Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), d)).getUTCDay() === 0;
+  if (ehDomingo(dia)) dia += 1;
+  return Date.UTC(
+    local.getUTCFullYear(),
+    local.getUTCMonth(),
+    dia,
+    hh + FUSO_BRASILIA_HORAS,
+    mm
+  );
+};
+
+/** "03/12 às 10:00", para a gaveta de execuções e o log. */
+export const rotuloDoMomento = (ms: number): string => {
+  const local = new Date(ms - FUSO_BRASILIA_HORAS * HORA_MS);
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${p(local.getUTCDate())}/${p(local.getUTCMonth() + 1)} às ${p(
+    local.getUTCHours()
+  )}:${p(local.getUTCMinutes())}`;
 };
 
 /** A fotografia gravada na linha, de volta. JSON ruim vira a config padrão. */
@@ -139,18 +235,25 @@ export const lerOpcao = (
 /**
  * O texto que o cliente recebe depois de tocar no botão.
  *
- * `comLink` diz se o link do Google vai junto: sempre nas positivas (com link
- * configurado) e, nas negativas, só com `linkParaTodos`. Sem link configurado,
- * a marca `{{link}}` sai do texto em vez de ir crua para o cliente.
+ * `comLink` diz se o link do Google vai junto, conforme `linkPara`: `todos`
+ * manda para as três; `positivas`, para Excelente e Boa; `excelente`, só para
+ * Excelente — e aí "Boa" leva o `textoBoa`. Sem link configurado, a marca
+ * `{{link}}` sai do texto em vez de ir crua para o cliente.
  */
 export const respostaParaOpcao = (
   valor: number,
   config: ConfigDaPesquisa
 ): { texto: string; comLink: boolean } => {
-  const positiva = ehPositiva(valor);
-  const querLink = Boolean(config.googleUrl) && (positiva || config.linkParaTodos);
+  const boaSemLink = valor === 2 && config.linkPara === "excelente";
+  const positiva = ehPositiva(valor) && !boaSemLink;
+  const querLink =
+    Boolean(config.googleUrl) && (positiva || config.linkPara === "todos");
 
-  let corpo = positiva ? config.textoPositivo : config.textoNegativo;
+  let corpo = positiva
+    ? config.textoPositivo
+    : boaSemLink
+      ? config.textoBoa
+      : config.textoNegativo;
 
   if (querLink) {
     if (!corpo.includes("{{link}}")) {

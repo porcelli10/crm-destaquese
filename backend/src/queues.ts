@@ -21,6 +21,8 @@ import CampaignChannel from "./models/CampaignChannel";
 import funilQueue from "./libs/funilQueue";
 import DispararPassoDoFunilService from "./services/MessageFunnelServices/DispararPassoDoFunilService";
 import automacaoAdiadaQueue from "./libs/automacaoAdiadaQueue";
+import EnviarPesquisaAgendadaService from "./services/SatisfactionSurveyServices/EnviarPesquisaAgendadaService";
+import { JOB_PESQUISA_AGENDADA } from "./services/SatisfactionSurveyServices/EnviarPesquisaPorColunaService";
 import {
   conferirFunilConcluido,
   JOB_FUNIL_CONCLUIDO
@@ -2197,6 +2199,8 @@ export async function startQueueProcess() {
   funilQueue.process("PassoDoFunil", handlePassoDoFunil);
 
   automacaoAdiadaQueue.process(JOB_ADIADO, handleAutomacaoAdiada);
+  // Pesquisa da coluna com "enviar N dias depois" (2026-12-02). O serviço não lança.
+  automacaoAdiadaQueue.process(JOB_PESQUISA_AGENDADA, (job) => EnviarPesquisaAgendadaService(job.data));
   // "Funil concluído sem resposta": a conferência roda 4h depois do último passo.
   automacaoAdiadaQueue.process(JOB_FUNIL_CONCLUIDO, (job) => conferirFunilConcluido(job.data));
 

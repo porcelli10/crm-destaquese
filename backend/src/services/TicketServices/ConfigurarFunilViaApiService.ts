@@ -260,10 +260,14 @@ export async function CriarAutomacaoViaApi(r: CriarAutomacaoRequest) {
         templateName,
         languageCode: String(a.languageCode || "pt_BR"),
         googleUrl: cfg.googleUrl,
+        linkPara: cfg.linkPara,
         linkParaTodos: cfg.linkParaTodos,
         naoRepetirDias: cfg.naoRepetirDias,
+        atrasoDias: cfg.atrasoDias,
+        horarioEnvio: cfg.horarioEnvio,
         ...(a.textoPositivo ? { textoPositivo: String(a.textoPositivo) } : {}),
-        ...(a.textoNegativo ? { textoNegativo: String(a.textoNegativo) } : {})
+        ...(a.textoNegativo ? { textoNegativo: String(a.textoNegativo) } : {}),
+        ...(a.textoBoa ? { textoBoa: String(a.textoBoa) } : {})
       });
     } else if (type === "close_ticket") {
       actions.push({ type, ...(a.closeReasonId ? { closeReasonId: Number(a.closeReasonId) } : {}), ...(a.closeNote ? { closeNote: String(a.closeNote) } : {}) });

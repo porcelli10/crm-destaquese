@@ -3981,6 +3981,24 @@ resposta quando o agente estava pausado ou o atendimento com a equipe.
 - Migration `20261127150000`. 16 testes (`pesquisaPorColuna.spec.ts`,
   `ResponderPesquisaDaColuna.spec.ts`).
 
+#### Dias depois e "quem recebe o link" (2026-12-02)
+
+Pedido da Infolan (empresa 60): a pesquisa no dia seguinte à retirada e o link
+só para "Excelente" (o Rei do Celular pediu o mesmo "1 dia depois" em 04/11).
+- **`atrasoDias` (0–30) + `horarioEnvio` ("HH:MM", Brasília)** na ação: com
+  atraso, a ação só AGENDA — job `PesquisaAgendada` na fila de adiadas
+  (`automacaoAdiadaQueue`, jobId `pesquisa:<empresa>:<ticket>:<automação>`, um
+  por card) — e a gaveta mostra "agendada para 03/12 às 10:00". Domingo passa
+  para segunda (`momentoDoEnvio`, puro). As guardas do envio rodam ao agendar
+  E na hora (`EnviarPesquisaAgendadaService`): automação apagada/desligada ou
+  card fora da coluna que disparou → não sai, com log. A ação enviada é a
+  fotografia de quando agendou.
+- **`linkPara`**: `todos` (padrão) · `positivas` (era `linkParaTodos: false`,
+  que segue lido) · `excelente`. Em `excelente`, "Boa" recebe `textoBoa`, sem
+  link, e vai para o Suporte como o "Pode melhorar" (`vaiParaSuporte`). As
+  duas restritas são "review gating": a tela escreve o risco em vermelho.
+- Testes em `pesquisaPorColuna.spec.ts` e `ResponderPesquisaDaColuna.spec.ts`.
+
 ---
 
 ## Escolher o atendente ao aceitar — a loja de um computador só (2026-09-28)

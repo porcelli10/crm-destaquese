@@ -6,8 +6,11 @@ import {
   ESCALA_3,
   ORIGEM_COLUNA,
   VALIDADE_MS,
-  configDaAcao
+  configDaAcao,
+  momentoDoEnvio,
+  rotuloDoMomento
 } from "../../helpers/pesquisaPorColuna";
+import automacaoAdiadaQueue from "../../libs/automacaoAdiadaQueue";
 import EnviarTemplatePeloCanal from "../TemplateServices/EnviarTemplatePeloCanal";
 import { logger } from "../../utils/logger";
 
@@ -18,13 +21,41 @@ interface Request {
   /** A ação da automação: templateName, languageCode, googleUrl, textos... */
   acao: any;
   automationId?: number | null;
+  /** A coluna que disparou: o envio agendado confere se o card continua nela. */
+  tagId?: number | null;
+  /**
+   * Chamado pelo job da pesquisa agendada: envia agora, mesmo com
+   * `atrasoDias` na ação (senão agendaria de novo, para sempre).
+   */
+  daFila?: boolean;
 }
 
 interface Resultado {
   enviada: boolean;
   /** Por que não saiu — vai para a gaveta de execuções. */
   motivo?: string;
+  /** Não saiu porque foi AGENDADA para este instante (ms). Não é falha. */
+  agendadaPara?: number;
 }
+
+export const JOB_PESQUISA_AGENDADA = "PesquisaAgendada";
+
+/** O que vai para a fila: a ação inteira, como estava ao agendar. */
+export interface PesquisaAgendada {
+  companyId: number;
+  ticketId: number;
+  tagId: number | null;
+  automationId: number | null;
+  acao: any;
+  agendadaEm: number;
+}
+
+/** Um agendamento por card e automação: entrar e sair da coluna não duplica. */
+export const idDoJobDaPesquisa = (
+  companyId: number,
+  ticketId: number,
+  automationId: number | null
+): string => `pesquisa:${companyId}:${ticketId}:${automationId || 0}`;
 
 const dataCurta = (d: Date): string =>
   d.toLocaleDateString("pt-BR", { timeZone: "America/Sao_Paulo" });
@@ -52,7 +83,9 @@ const EnviarPesquisaPorColunaService = async ({
   ticket,
   companyId,
   acao,
-  automationId = null
+  automationId = null,
+  tagId = null,
+  daFila = false
 }: Request): Promise<Resultado> => {
   try {
     if (!acao?.templateName) {
@@ -107,6 +140,46 @@ const EnviarPesquisaPorColunaService = async ({
           )} (não repetir por ${config.naoRepetirDias} dias)`
         };
       }
+    }
+
+    /*
+     * Dias depois (2026-12-02): as guardas acima rodam JÁ, para a ação
+     * incompleta aparecer na gaveta na hora, e rodam DE NOVO na hora do envio
+     * (o job chama este serviço com `daFila`).
+     */
+    const momento = daFila ? null : momentoDoEnvio(agora.getTime(), config);
+    if (momento !== null) {
+      const jobId = idDoJobDaPesquisa(companyId, ticket.id, automationId);
+      const existente = await automacaoAdiadaQueue.getJob(jobId);
+      if (existente) {
+        return {
+          enviada: false,
+          motivo: "a pesquisa deste card já estava agendada"
+        };
+      }
+      await automacaoAdiadaQueue.add(
+        JOB_PESQUISA_AGENDADA,
+        {
+          companyId,
+          ticketId: ticket.id,
+          tagId: tagId ?? null,
+          automationId: automationId || null,
+          acao,
+          agendadaEm: agora.getTime()
+        } as PesquisaAgendada,
+        {
+          jobId,
+          delay: Math.max(0, momento - agora.getTime()),
+          removeOnComplete: true,
+          removeOnFail: 500
+        }
+      );
+      logger.info(
+        `[pesquisa-coluna] ticket ${ticket.id}: pesquisa agendada para ${rotuloDoMomento(
+          momento
+        )} (empresa ${companyId})`
+      );
+      return { enviada: false, agendadaPara: momento };
     }
 
     await EnviarTemplatePeloCanal({

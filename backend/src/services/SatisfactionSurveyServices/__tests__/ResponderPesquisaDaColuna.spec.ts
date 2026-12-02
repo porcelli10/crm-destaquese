@@ -129,6 +129,24 @@ describe("pesquisa da coluna (Excelente / Boa / Pode melhorar)", () => {
     expect(mock(sendOfficialText).mock.calls[0][0].body).not.toContain(LINK);
   });
 
+  it("só Excelente recebe o link: Boa leva o texto próprio, sem link, e vai ao Suporte", async () => {
+    pesquisaDaColuna({ googleUrl: LINK, linkPara: "excelente" });
+
+    expect(await responder(botao("Boa"))).toEqual({ consumida: true });
+    expect(mock(sendOfficialText).mock.calls[0][0].body).not.toContain(LINK);
+    expect(EnviarParaSuporteService).toHaveBeenCalledWith(
+      expect.objectContaining({ ticketId: 900, companyId: EMPRESA })
+    );
+  });
+
+  it("link para as positivas: Boa leva o link e não vai ao Suporte", async () => {
+    pesquisaDaColuna({ googleUrl: LINK, linkPara: "positivas" });
+
+    await responder(botao("Boa"));
+    expect(mock(sendOfficialText).mock.calls[0][0].body).toContain(LINK);
+    expect(EnviarParaSuporteService).not.toHaveBeenCalled();
+  });
+
   it("atendimento FECHADO volta para a fila antes de ir ao Suporte", async () => {
     pesquisaDaColuna();
     mock(Ticket.findOne).mockResolvedValue({ id: 900, status: "closed", userId: null });
