@@ -1,0 +1,249 @@
+import { Op } from "sequelize";
+import AppError from "../../errors/AppError";
+import Setting from "../../models/Setting";
+import Tag from "../../models/Tag";
+import TicketCustomField from "../../models/TicketCustomField";
+import TicketEvent from "../../models/TicketEvent";
+import User from "../../models/User";
+import { logger } from "../../utils/logger";
+import {
+  CHAVE_PRESENCA,
+  CHAVE_PRESENCA_DESDE,
+  CHAVE_PRESENCA_MINUTOS,
+  MARCADOR_AVISO,
+  acaoDaPresenca,
+  ehColunaDeFalta,
+  horaDoBrasil,
+  limiteDaPresenca,
+  toleranciaEmMinutos
+} from "../../helpers/presencaNoAgendamento";
+import RegistrarEventoDoTicketService from "../TicketEventServices/RegistrarEventoDoTicketService";
+import EmitTicketUpdate from "../TicketServices/EmitTicketUpdate";
+import SetTicketStageService from "../TicketServices/SetTicketStageService";
+import AvisarNoPainelService from "../TicketServices/AvisarNoPainelService";
+import {
+  CardEmAgendamento,
+  PresencaRegistrada,
+  cardsEmAgendamento,
+  lerSetting,
+  presencasDosCards
+} from "./PresencaNoAgendamentoLeitura";
+
+export { presencaDosCards } from "./PresencaNoAgendamentoLeitura";
+
+/**
+ * Presença no agendamento (2026-12-02). A régua mora em
+ * `helpers/presencaNoAgendamento`; aqui o que fala com o banco.
+ *
+ * - `registrarPresenca`: o botão do card. Grava um evento
+ *   `attendance_confirmed` na linha do tempo — sem tabela nova — e NÃO move o
+ *   card (decisão do Fabio).
+ * - `presencaDosCards`: o que o quadro precisa para desenhar o botão.
+ * - `VerificarPresencaNoAgendamento`: o job de 5 em 5 minutos — avisa 30 min
+ *   antes e, vencido o prazo, move o card para a coluna de falta pelo
+ *   `SetTicketStageService` (a mesma troca do arrastar, com linha do tempo e
+ *   automação "ao entrar" — que é o funil Reagendamento).
+ *
+ * ## O que conta como presença
+ *
+ * 1. o evento `attendance_confirmed` registrado depois de o card entrar na
+ *    coluna e depois da última gravação do campo "Data de agendamento" (um
+ *    reagendamento pede presença nova);
+ * 2. uma O.S. do contato aberta POR UMA PESSOA a partir de 3 horas antes do
+ *    horário. O.S. criada pela automação ("criar a O.S. ao agendar") tem
+ *    `userId` nulo e não conta — ela nasce no agendamento, não na chegada.
+ *
+ * Card que já saiu da coluna de agendamento não é tocado: movê-lo já resolveu.
+ */
+
+const TETO_POR_RODADA = 50;
+
+/** O botão "Registrar presença". Idempotente: a segunda vez devolve a primeira. */
+export const registrarPresenca = async ({
+  ticketId,
+  companyId,
+  userId
+}: {
+  ticketId: number;
+  companyId: number;
+  userId: number;
+}): Promise<PresencaRegistrada> => {
+  const [card] = await cardsEmAgendamento(companyId, [ticketId]);
+  if (!card) throw new AppError("ERR_PRESENCA_FORA_DO_AGENDAMENTO", 400);
+
+  const jaTem = (await presencasDosCards([card])).get(ticketId);
+  if (jaTem?.via === "botao") return jaTem;
+
+  const evento = await RegistrarEventoDoTicketService({
+    ticketId,
+    companyId,
+    type: "attendance_confirmed",
+    userId,
+    payload: {
+      horario: card.textoDoHorario,
+      coluna: card.tag.name
+    }
+  });
+  if (!evento) throw new AppError("ERR_PRESENCA_NAO_GRAVADA", 500);
+
+  await EmitTicketUpdate(ticketId, companyId);
+  return { em: evento.createdAt, por: (evento as any).user?.name ?? null, via: "botao" };
+};
+
+/** A coluna de falta do MESMO funil da coluna de agendamento do card. */
+const colunaDeFalta = async (companyId: number, origem: Tag): Promise<Tag | null> => {
+  const colunas = (await Tag.findAll({
+    where: { companyId, kanban: 1, pipelineId: origem.pipelineId ?? null },
+    attributes: ["id", "name", "papel", "pipelineId"],
+    order: [["id", "ASC"]]
+  })).filter(ehColunaDeFalta);
+  return colunas.find(c => c.papel === "no_show") || colunas[0] || null;
+};
+
+/** Quem recebe o aviso: o dono do atendimento, senão os admins da empresa. */
+const destinatariosDoAviso = async (card: CardEmAgendamento): Promise<number[]> => {
+  if (card.userId) return [card.userId];
+  const admins = await User.findAll({
+    where: { companyId: card.companyId, profile: "admin" },
+    attributes: ["id"]
+  });
+  return admins.map(u => u.id);
+};
+
+const gravarMarcadorDeAviso = async (card: CardEmAgendamento, valor: string) => {
+  const existente = await TicketCustomField.findOne({
+    where: { ticketId: card.ticketId, name: MARCADOR_AVISO }
+  });
+  if (existente) await existente.update({ value: valor });
+  else
+    await TicketCustomField.create({
+      ticketId: card.ticketId,
+      companyId: card.companyId,
+      name: MARCADOR_AVISO,
+      value: valor
+    } as any);
+};
+
+const semDestinoAvisado = new Set<string>();
+
+const verificarEmpresa = async (companyId: number, agora: Date): Promise<void> => {
+  const desdeTexto = await lerSetting(companyId, CHAVE_PRESENCA_DESDE);
+  const desde = desdeTexto ? new Date(desdeTexto) : null;
+  if (!desde || Number.isNaN(desde.getTime())) {
+    // Ligada sem a data (não deveria acontecer): começa a contar agora, nunca
+    // no passado — senão o passivo inteiro seria movido.
+    const [s, criada] = await Setting.findOrCreate({
+      where: { companyId, key: CHAVE_PRESENCA_DESDE },
+      defaults: { companyId, key: CHAVE_PRESENCA_DESDE, value: agora.toISOString() } as any
+    });
+    if (!criada) await s.update({ value: agora.toISOString() });
+    return;
+  }
+  const tolerancia = toleranciaEmMinutos(await lerSetting(companyId, CHAVE_PRESENCA_MINUTOS));
+
+  const cards = (await cardsEmAgendamento(companyId, undefined, agora)).filter(c => c.horario);
+  if (!cards.length) return;
+  const presencas = await presencasDosCards(cards);
+
+  const marcadores = await TicketCustomField.findAll({
+    where: { ticketId: { [Op.in]: cards.map(c => c.ticketId) }, name: MARCADOR_AVISO },
+    attributes: ["ticketId", "value"]
+  });
+  const avisoPorTicket = new Map(marcadores.map(m => [m.ticketId, m.value]));
+
+  let feitos = 0;
+  for (const card of cards) {
+    if (feitos >= TETO_POR_RODADA) break;
+    const horario = card.horario as Date;
+    const acao = acaoDaPresenca({
+      horario,
+      toleranciaMin: tolerancia,
+      desde,
+      agora,
+      temPresenca: presencas.has(card.ticketId)
+    });
+    if (acao === "nada") continue;
+
+    const limite = limiteDaPresenca(horario, tolerancia);
+    const destino = await colunaDeFalta(companyId, card.tag);
+    if (!destino) {
+      const chave = `${companyId}:${card.tag.id}`;
+      if (!semDestinoAvisado.has(chave)) {
+        semDestinoAvisado.add(chave);
+        logger.warn(
+          `[presenca] empresa ${companyId}: a coluna "${card.tag.name}" não tem coluna de falta ("Não compareceu" ou papel no_show) no mesmo funil — nada é movido`
+        );
+      }
+      continue;
+    }
+
+    if (acao === "avisar") {
+      const chaveDoAviso = horario.toISOString();
+      if (avisoPorTicket.get(card.ticketId) === chaveDoAviso) continue;
+      await gravarMarcadorDeAviso(card, chaveDoAviso);
+      await AvisarNoPainelService({
+        ticketId: card.ticketId,
+        companyId,
+        userIds: await destinatariosDoAviso(card),
+        coluna: card.tag.name,
+        automacao: "Registro de presença",
+        mensagem: `Horário às ${horaDoBrasil(horario)} sem presença registrada. Às ${horaDoBrasil(
+          limite
+        )} o card vai para "${destino.name}". Se o cliente veio, clique em Registrar presença no card.`
+      });
+      feitos += 1;
+      continue;
+    }
+
+    // mover — confere a presença de novo: alguém pode ter apertado agora.
+    const [fresco] = await cardsEmAgendamento(companyId, [card.ticketId], agora);
+    if (!fresco || fresco.horario?.getTime() !== horario.getTime()) continue;
+    if ((await presencasDosCards([fresco])).has(card.ticketId)) continue;
+
+    try {
+      await SetTicketStageService({
+        ticketId: card.ticketId,
+        tagId: destino.id,
+        companyId,
+        via: "automation"
+      });
+      await RegistrarEventoDoTicketService({
+        ticketId: card.ticketId,
+        companyId,
+        type: "attendance_missed",
+        payload: {
+          horario: card.textoDoHorario,
+          limite: horaDoBrasil(limite),
+          deColuna: card.tag.name,
+          paraColuna: destino.name
+        }
+      });
+      logger.info(
+        `[presenca] empresa ${companyId}: ticket ${card.ticketId} sem presença (horário ${card.textoDoHorario}) → "${destino.name}"`
+      );
+    } catch (err: any) {
+      logger.warn(`[presenca] ticket ${card.ticketId} não foi movido: ${err?.message}`);
+    }
+    feitos += 1;
+  }
+};
+
+/** O job: empresas com a opção ligada, em série e por id. Nunca lança. */
+export const VerificarPresencaNoAgendamento = async (agora: Date = new Date()): Promise<void> => {
+  try {
+    const ligadas = await Setting.findAll({
+      where: { key: CHAVE_PRESENCA, value: "enabled" },
+      attributes: ["companyId"],
+      order: [["companyId", "ASC"]]
+    });
+    for (const s of ligadas) {
+      try {
+        await verificarEmpresa(s.companyId, agora);
+      } catch (err: any) {
+        logger.warn(`[presenca] empresa ${s.companyId}: ${err?.message}`);
+      }
+    }
+  } catch (err: any) {
+    logger.error(`[presenca] job falhou: ${err?.message}`);
+  }
+};

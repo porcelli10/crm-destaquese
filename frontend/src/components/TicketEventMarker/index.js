@@ -14,6 +14,8 @@ import AndroidOutlined from "@material-ui/icons/AndroidOutlined";
 import PhoneForwardedOutlined from "@material-ui/icons/PhoneForwardedOutlined";
 import CallEndOutlined from "@material-ui/icons/CallEndOutlined";
 import ReceiptOutlined from "@material-ui/icons/ReceiptOutlined";
+import HowToRegOutlined from "@material-ui/icons/HowToRegOutlined";
+import EventBusyOutlined from "@material-ui/icons/EventBusyOutlined";
 import DetalheDaLigacao from "./DetalheDaLigacao";
 import { AUTORIA, autoriaDoEvento } from "../../helpers/autoriaDoEvento";
 
@@ -87,6 +89,8 @@ const ICONES = {
   call_placed: PhoneForwardedOutlined,
   call_ended: CallEndOutlined,
   quote_decision: ReceiptOutlined,
+  attendance_confirmed: HowToRegOutlined,
+  attendance_missed: EventBusyOutlined,
 };
 
 /**
@@ -263,6 +267,22 @@ export const frase = (evento) => {
           : "desfez a marcação do orçamento";
       return nome ? [n(nome), t(` ${acao}`)] : [t(acao.charAt(0).toUpperCase() + acao.slice(1))];
     }
+
+    case "attendance_confirmed": {
+      const nome = autor(evento, "userName");
+      return nome
+        ? [n(nome), t(" registrou a presença do cliente")]
+        : [t("Presença do cliente registrada")];
+    }
+
+    case "attendance_missed":
+      return [
+        t(
+          `Sem presença registrada até ${p.limite || "o horário"} — card movido para ${
+            p.paraColuna || "Não compareceu"
+          }`
+        )
+      ];
 
     default:
       return null;

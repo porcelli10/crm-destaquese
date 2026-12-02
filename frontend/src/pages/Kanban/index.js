@@ -32,6 +32,7 @@ import { toast } from "react-toastify";
 import PhoneOutlinedIcon from "@material-ui/icons/PhoneOutlined";
 import NotesOutlinedIcon from "@material-ui/icons/NotesOutlined";
 import AssignmentTurnedInOutlinedIcon from "@material-ui/icons/AssignmentTurnedInOutlined";
+import HowToRegOutlinedIcon from "@material-ui/icons/HowToRegOutlined";
 import { i18n } from "../../translate/i18n";
 import { useHistory, useLocation } from "react-router-dom";
 import ReportProblemOutlinedIcon from "@material-ui/icons/ReportProblemOutlined";
@@ -946,6 +947,20 @@ const Kanban = () => {
    * por card redesenharia o quadro a cada clique. A chamada é de milissegundos
    * e o toast já diz o que aconteceu.
    */
+  /*
+   * Botão "Registrar presença" do card em agendamento (02/12/2026). Só
+   * registra — não move o card. O quadro se atualiza pelo socket
+   * (EmitTicketUpdate no servidor), que traz o `ticket.presenca` novo.
+   */
+  const registrarPresenca = async (ticketId) => {
+    try {
+      await api.post(`/kanban/tickets/${ticketId}/presence`);
+      toast.success("Presença registrada");
+    } catch (err) {
+      toastError(err);
+    }
+  };
+
   const avisarLigacao = async (ticketId) => {
     try {
       const { data } = await api.post(`/tickets/${ticketId}/ntfy`);
@@ -2362,6 +2377,58 @@ const Kanban = () => {
                     +{ticket.tarefas.total - 1}
                   </span>
                 )}
+              </div>
+            );
+          })()}
+
+          {/*
+            Presença no agendamento (02/12/2026). `ticket.presenca` só vem
+            para card em coluna de agendamento e com a opção ligada na
+            empresa. Sem presença até o limite (horário + tolerância), o card
+            vai sozinho para "Não compareceu"; registrada, fica onde está.
+          */}
+          {ticket.presenca && (() => {
+            const p = ticket.presenca;
+            const quando = (iso) => {
+              const d = new Date(iso);
+              const hoje = new Date();
+              const hora = d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+              return d.toDateString() === hoje.toDateString()
+                ? hora
+                : `${d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })} ${hora}`;
+            };
+            if (p.registradaEm) {
+              return (
+                <div
+                  style={{ marginTop: 6, display: "flex", gap: 4, alignItems: "center", color: "#15803D", fontSize: "0.78rem" }}
+                  title={p.via === "os" ? "Uma O.S. foi aberta para o cliente perto do horário" : undefined}
+                >
+                  <HowToRegOutlinedIcon style={{ fontSize: 15 }} />
+                  <span>
+                    {p.via === "os" ? "O.S. aberta" : "Presença registrada"} às {quando(p.registradaEm)}
+                    {p.registradaPor ? ` · ${p.registradaPor}` : ""}
+                  </span>
+                </div>
+              );
+            }
+            return (
+              <div style={{ marginTop: 6 }}>
+                <button
+                  className={classes.buttonSecundario}
+                  style={{ display: "inline-flex", alignItems: "center", gap: 4 }}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    registrarPresenca(ticket.id);
+                  }}
+                >
+                  <HowToRegOutlinedIcon style={{ fontSize: 15 }} />
+                  Registrar presença
+                </button>
+                <div style={{ marginTop: 3, color: tom.fraco, fontSize: "0.72rem" }}>
+                  {p.limite
+                    ? `Horário ${quando(p.horario)} · sem presença, vai para Não compareceu às ${quando(p.limite)}`
+                    : "Sem horário no card: não é movido sozinho"}
+                </div>
               </div>
             );
           })()}

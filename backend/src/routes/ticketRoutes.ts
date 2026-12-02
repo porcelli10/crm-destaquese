@@ -3,6 +3,7 @@ import isAuth from "../middleware/isAuth";
 
 import * as TicketController from "../controllers/TicketController";
 import * as ReiniciarTesteController from "../controllers/ReiniciarTesteController";
+import * as PresencaController from "../controllers/PresencaController";
 
 const ticketRoutes = express.Router();
 
@@ -55,6 +56,8 @@ ticketRoutes.get("/kanban/tickets/:ticketId/value-history", isAuth, TicketContro
 ticketRoutes.put("/kanban/tickets/:ticketId/value", isAuth, TicketController.setKanbanValue);
 
 ticketRoutes.put("/kanban/tickets/:ticketId/column", isAuth, TicketController.setKanbanColumn);
+// Botão "Registrar presença" do card em agendamento (02/12/2026).
+ticketRoutes.post("/kanban/tickets/:ticketId/presence", isAuth, PresencaController.registrar);
 ticketRoutes.put("/kanban/tickets/:ticketId/sale-channel", isAuth, TicketController.setSaleChannel);
 // Mensalidade × pagamento único — só onde a empresa ligou (Settings.salesValueKind).
 ticketRoutes.put("/kanban/tickets/:ticketId/value-kind", isAuth, TicketController.setValueKind);

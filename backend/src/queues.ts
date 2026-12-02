@@ -73,6 +73,7 @@ import { addSeconds, differenceInSeconds } from "date-fns";
 import formatBody from "./helpers/Mustache";
 import { ClosedAllOpenTickets } from "./services/WbotServices/wbotClosedTickets";
 import RunIdleAutomationsService from "./services/KanbanAutomationServices/RunIdleAutomationsService";
+import { VerificarPresencaNoAgendamento } from "./services/KanbanServices/PresencaNoAgendamentoService";
 import DespausarAgenteInativoService from "./services/TicketServices/DespausarAgenteInativoService";
 import ReacenderNaoLidaService from "./services/TicketServices/ReacenderNaoLidaService";
 import AvisarTarefasVencendoService from "./services/TaskServices/AvisarTarefasVencendoService";
@@ -1865,6 +1866,16 @@ handleCloseTicketsAutomatic()
  * histórico.
  */
 
+/*
+ * Presença no agendamento (02/12/2026): aviso 30 min antes e, vencido o
+ * horário + tolerância sem presença, o card vai para "Não compareceu". A
+ * régua e o teto por rodada moram no serviço. Key NOVA: não há repeatable
+ * antigo a remover.
+ */
+async function handlePresencaNoAgendamento() {
+  await VerificarPresencaNoAgendamento();
+}
+
 async function handleKanbanIdleAutomations() {
   try {
     await RunIdleAutomationsService();
@@ -2165,6 +2176,7 @@ export async function startQueueProcess() {
   kanbanAutomationMonitor.process("VerifyRecurring", handleKanbanRecurringAutomations);
   kanbanAutomationMonitor.process("VerifyClientWaiting", handleKanbanClientWaitingAutomations);
   kanbanAutomationMonitor.process("VerifyKanbanReminder", handleLembreteKanban);
+  kanbanAutomationMonitor.process("VerifyPresenca", handlePresencaNoAgendamento);
 
   instagramTokenMonitor.process("RefreshTokens", handleInstagramTokenRefresh);
 
@@ -2284,6 +2296,15 @@ export async function startQueueProcess() {
    * BANCO e quase sempre devolve zero linhas, em vez de trazer os 15.090
    * cards em coluna para dentro do Node a cada rodada.
    */
+  kanbanAutomationMonitor.add(
+    "VerifyPresenca",
+    {},
+    {
+      repeat: { cron: "*/5 * * * *", key: "verify-presenca-agendamento" },
+      removeOnComplete: true
+    }
+  );
+
   kanbanAutomationMonitor.add(
     "VerifyIdle",
     {},

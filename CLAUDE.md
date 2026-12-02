@@ -7443,6 +7443,50 @@ real: 1,96 ms.
 
 ---
 
+## Presença no agendamento: o card cai sozinho em "Não compareceu" (2026-12-02)
+
+Configurações › Opções › **Registrar presença no agendamento**
+(`Settings.presencaAgendamento` = `enabled`, **nasce desligado**) e a
+**tolerância** (`presencaAgendamentoMinutos`, 30 a 1440, padrão 60). Decisões do
+Fabio: tolerância ajustável, "de manhã" vence às 12:00 e "à tarde" às 18:00, o
+botão **só registra** (não move o card), e há **aviso antes** de mover.
+
+- Card na coluna de agendamento (papel `scheduled`, ou sem papel e nome
+  "Agendado") ganha **Registrar presença** (`POST /kanban/tickets/:id/presence`).
+  Grava o evento `attendance_confirmed` na linha do tempo, sem tabela nova.
+- Job `VerifyPresenca` (`kanbanAutomationMonitor`, `*/5`, key nova
+  `verify-presenca-agendamento`): horário + tolerância passou sem presença →
+  `SetTicketStageService` para a coluna de falta do MESMO funil (papel `no_show`,
+  ou sem papel e nome "Não compareceu"), com `via: "automation"` — a automação
+  "ao entrar" roda (é o funil Reagendamento) — e o evento `attendance_missed`.
+  30 min antes, aviso no painel (`AvisarNoPainelService`, faixa) para o dono do
+  atendimento, senão os admins; uma vez por horário (marcador interno
+  `_presenca_aviso` em `TicketCustomFields`). Teto de 50 por empresa por rodada.
+- **O horário é o campo "Data de agendamento"**, lido por
+  `helpers/presencaNoAgendamento.horarioDoAgendamento`, com **-03:00 explícito**
+  (o `dataAgendada` da O.S. usa o fuso do processo, UTC em produção, e erraria
+  3 h). Só data, sem hora nem período, ou card sem o campo = não é movido.
+- **Presença** = o evento depois da entrada na coluna e depois da última
+  gravação do campo (reagendou, pede presença nova), OU uma O.S. do contato
+  aberta por PESSOA (`userId` não nulo) a partir de 3 h antes do horário. A O.S.
+  da automação "criar a O.S. ao agendar" (userId nulo) não conta.
+- **A janela é o que segura o passivo.** Ligar grava `presencaAgendamentoDesde`
+  (`UpdateSettingService`); só se move agendamento cujo limite vence depois
+  disso. Medido em 02/12/2026: 3.068 cards em "Agendado" e 2.197 parados há +7
+  dias — sem a janela iriam todos de uma vez, cada um com template do
+  Reagendamento.
+- Card que saiu da coluna de agendamento não é tocado. Antes de mover, a
+  presença é conferida de novo (o botão apertado no último segundo vale).
+- Leitura separada em `KanbanServices/PresencaNoAgendamentoLeitura.ts` (a
+  listagem do Kanban a usa; o serviço puxa `SetTicketStageService` → `config/auth`).
+  O quadro recebe `ticket.presenca = {horario, limite, registradaEm, registradaPor, via}`
+  só com a opção ligada.
+- Medido antes: ~2.050 movimentos manuais de "Agendado" para "Não compareceu"
+  em 30 dias (IBTECH 1.782).
+
+23 testes em `helpers/__tests__/presencaNoAgendamento.spec.ts` (14) e
+`KanbanServices/__tests__/PresencaNoAgendamentoService.spec.ts` (9).
+
 ## Lembrete do Kanban em cards, por atendente (2026-11-20)
 
 O lembrete diário ("Atualize o Kanban", `helpers/lembreteDoKanban`, job `VerifyKanbanReminder`) tem dois modos por

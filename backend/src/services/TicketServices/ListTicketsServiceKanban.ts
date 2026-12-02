@@ -17,6 +17,7 @@ import ContactAgentField from "../../models/ContactAgentField";
 import { ehNomeDeVerdade } from "../../helpers/variaveisDaCampanha";
 import TicketNote from "../../models/TicketNote";
 import TarefasPendentesPorContatoService from "../TaskServices/TarefasPendentesPorContatoService";
+import { presencaDosCards } from "../KanbanServices/PresencaNoAgendamentoLeitura";
 import TicketReferral from "../../models/TicketReferral";
 import TicketOrigin from "../../models/TicketOrigin";
 import resumoDoAnuncio from "../../helpers/resumoDoAnuncio";
@@ -669,6 +670,15 @@ const ListTicketsServiceKanban = async ({
         tarefasPorContato[Number(t.contactId)] || { total: 0, proxima: null }
       )
     );
+
+    /*
+     * Presença no agendamento (02/12/2026): só os cards em coluna de
+     * agendamento, e só com a opção ligada na empresa. O card desenha o botão
+     * "Registrar presença" (ou quando foi registrada) e o limite em que vai
+     * para "Não compareceu".
+     */
+    const presencas = await presencaDosCards(Number(companyId), ticketIds);
+    tickets.forEach(t => t.setDataValue("presenca" as any, presencas[t.id] || null));
 
     /*
      * De qual anúncio o lead veio, para aparecer no card.

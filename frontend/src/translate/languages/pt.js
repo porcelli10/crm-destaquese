@@ -1667,6 +1667,8 @@ const messages = {
             "A criação do usuário foi desabilitada pelo administrador.",
         ERR_NO_PERMISSION: "Você não tem permissão para acessar este recurso.",
         ERR_SUPPORT_TAG_LOCKED: "A etiqueta Suporte é a fila de suporte: não pode ser renomeada, apagada nem virar coluna.",
+        ERR_PRESENCA_FORA_DO_AGENDAMENTO: "Este card não está mais na coluna de agendamento: a presença só é registrada lá.",
+        ERR_PRESENCA_NAO_GRAVADA: "Não foi possível registrar a presença. Tente de novo.",
         ERR_MESSAGE_TOO_OLD:
             "Essa mensagem é antiga demais para ir direto até ela. Role a conversa para cima.",
         ERR_NO_MESSAGE_FOUND: "Mensagem não encontrada nesta conversa.",

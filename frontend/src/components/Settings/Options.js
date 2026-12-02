@@ -290,6 +290,10 @@ export default function Options(props) {
     useState(false);
   // Caixa "mover o card para a coluna de fechamento" no modal Finalizar.
   // Nasce desligada; desligada, finalizar com Ganho ainda move o card sozinho.
+  // Presença no agendamento (02/12/2026): nasce desligado; tolerância 60 min.
+  const [presenca, setPresenca] = useState("disabled");
+  const [presencaMinutos, setPresencaMinutos] = useState("60");
+  const [loadingPresenca, setLoadingPresenca] = useState(false);
   const [caixaFechamento, setCaixaFechamento] = useState("disabled");
   const [loadingCaixaFechamento, setLoadingCaixaFechamento] = useState(false);
 
@@ -348,6 +352,13 @@ export default function Options(props) {
         (s) => s.key === "bloquearFinalizarEmAberto"
       );
       if (travaDaRaia) setTravaRaia(travaDaRaia.value);
+
+      const presencaSet = settings.find((s) => s.key === "presencaAgendamento");
+      setPresenca(presencaSet?.value === "enabled" ? "enabled" : "disabled");
+      const presencaMin = settings.find((s) => s.key === "presencaAgendamentoMinutos");
+      if (presencaMin && /^[0-9]{2,4}$/.test(String(presencaMin.value))) {
+        setPresencaMinutos(String(Number(presencaMin.value)));
+      }
 
       const caixaFech = settings.find(
         (s) => s.key === "caixaMoverFechamentoAoFinalizar"
@@ -539,6 +550,22 @@ export default function Options(props) {
     await update({ key: "bloquearFinalizarEmAberto", value });
     toast.success(i18n.t("settings.options.toasts.success"));
     setLoadingTravaRaia(false);
+  }
+
+  async function handleChangePresenca(value) {
+    setPresenca(value);
+    setLoadingPresenca(true);
+    await update({ key: "presencaAgendamento", value });
+    toast.success(i18n.t("settings.options.toasts.success"));
+    setLoadingPresenca(false);
+  }
+
+  async function handleChangePresencaMinutos(value) {
+    setPresencaMinutos(value);
+    setLoadingPresenca(true);
+    await update({ key: "presencaAgendamentoMinutos", value });
+    toast.success(i18n.t("settings.options.toasts.success"));
+    setLoadingPresenca(false);
   }
 
   async function handleChangeCaixaFechamento(value) {
@@ -1188,6 +1215,53 @@ export default function Options(props) {
             </FormHelperText>
           </FormControl>
         </Grid>
+
+        <Grid xs={12} sm={6} md={4} item>
+          <FormControl className={classes.selectContainer}>
+            <FormControlLabel
+                control={
+                  <Switch
+                    color="primary"
+                    checked={presenca === "enabled"}
+                    onChange={(e) =>
+                      handleChangePresenca(e.target.checked ? "enabled" : "disabled")
+                    }
+                  />
+                }
+                label="Registrar presença no agendamento"
+              />
+            <FormHelperText>
+              {loadingPresenca
+                ? i18n.t("settings.options.updating")
+                : "O card na coluna Agendado ganha o botão Registrar presença. Se a hora marcada passa, mais a tolerância, sem presença registrada (nem O.S. aberta para o cliente), o card vai sozinho para Não compareceu — e a automação dessa coluna roda. 30 minutos antes, quem cuida do atendimento recebe um aviso. 'De manhã' vence às 12:00 e 'à tarde' às 18:00; card sem horário não é movido. Vale só para horários que vencem depois de ligar."}
+            </FormHelperText>
+          </FormControl>
+        </Grid>
+
+        {presenca === "enabled" && (
+          <Grid xs={12} sm={6} md={4} item>
+            <FormControl className={classes.selectContainer}>
+              <InputLabel id="presenca-minutos-label">
+                Tolerância para registrar presença
+              </InputLabel>
+              <Select
+                labelId="presenca-minutos-label"
+                value={presencaMinutos}
+                onChange={(e) => handleChangePresencaMinutos(e.target.value)}
+              >
+                <MenuItem value={"30"}>30 minutos depois do horário</MenuItem>
+                <MenuItem value={"60"}>1 hora depois do horário</MenuItem>
+                <MenuItem value={"90"}>1 hora e meia depois do horário</MenuItem>
+                <MenuItem value={"120"}>2 horas depois do horário</MenuItem>
+                <MenuItem value={"180"}>3 horas depois do horário</MenuItem>
+                <MenuItem value={"240"}>4 horas depois do horário</MenuItem>
+              </Select>
+              <FormHelperText>
+                Quanto tempo depois da hora marcada o card ainda espera a presença antes de ir para Não compareceu.
+              </FormHelperText>
+            </FormControl>
+          </Grid>
+        )}
 
         <Grid xs={12} sm={6} md={4} item>
           <FormControl className={classes.selectContainer}>

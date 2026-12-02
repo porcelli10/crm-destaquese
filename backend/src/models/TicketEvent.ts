@@ -29,7 +29,11 @@ export type TipoDeEventoDoTicket =
   /** A ligação feita pelo CRM terminou — atendida ou não, com a duração. */
   | "call_ended"
   /** Alguém marcou no painel de Orçamentos se o cliente aprovou ou recusou (23/11/2026). */
-  | "quote_decision";
+  | "quote_decision"
+  /** Botão "Registrar presença" no card em agendamento (02/12/2026). */
+  | "attendance_confirmed"
+  /** Horário + tolerância passou sem presença: o card foi para a coluna de falta. */
+  | "attendance_missed";
 
 /**
  * O que aconteceu com o atendimento, além das mensagens.

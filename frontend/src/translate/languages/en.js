@@ -1627,6 +1627,8 @@ const messages = {
 				ERR_USER_CREATION_DISABLED: "User creation has been disabled by the administrator.",
 				ERR_NO_PERMISSION: "You don't have permission to access this resource.",
 				ERR_SUPPORT_TAG_LOCKED: "A etiqueta Suporte é a fila de suporte: não pode ser renomeada, apagada nem virar coluna.",
+				ERR_PRESENCA_FORA_DO_AGENDAMENTO: "Este card não está mais na coluna de agendamento: a presença só é registrada lá.",
+				ERR_PRESENCA_NAO_GRAVADA: "Não foi possível registrar a presença. Tente de novo.",
 				ERR_MESSAGE_TOO_OLD: "That message is too old to jump to directly. Scroll the conversation up.",
 				ERR_NO_MESSAGE_FOUND: "Message not found in this conversation.",
 				ERR_VISITA_SOMENTE_LEITURA: "You are visiting another company in read-only mode. Go back to your own to make changes.",
