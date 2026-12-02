@@ -25,6 +25,7 @@ import TextField from "@material-ui/core/TextField";
 import Tooltip from "@material-ui/core/Tooltip";
 import Typography from "@material-ui/core/Typography";
 import SearchIcon from "@material-ui/icons/Search";
+import { casaComBusca } from "../../helpers/buscaNaLista";
 import RefreshOutlinedIcon from "@material-ui/icons/RefreshOutlined";
 import VisibilityOutlinedIcon from "@material-ui/icons/VisibilityOutlined";
 import EditOutlinedIcon from "@material-ui/icons/EditOutlined";
@@ -468,15 +469,11 @@ const Templates = () => {
   }, [templates]);
 
   const visiveis = useMemo(() => {
-    const termo = busca.trim().toLowerCase();
     return templates
       .filter((t) => recorte === "todos" || situacaoDe(t.status).grupo === recorte)
-      .filter(
-        (t) =>
-          !termo ||
-          String(t.name || "").toLowerCase().includes(termo) ||
-          corpoDoTemplate(t).toLowerCase().includes(termo)
-      )
+      // Mesma régua do seletor dentro do ticket (helpers/buscaNaLista):
+      // palavra a palavra, sem acento.
+      .filter((t) => casaComBusca(busca, [t.name, t.category, corpoDoTemplate(t)]))
       .slice()
       .sort((a, b) => String(a.name).localeCompare(String(b.name)));
   }, [templates, recorte, busca]);

@@ -49,6 +49,7 @@ import InsertDriveFileOutlinedIcon from "@material-ui/icons/InsertDriveFileOutli
 import mensagemDoErro from "../../errors/mensagemDoErro";
 
 import useQuickMessages from "../../hooks/useQuickMessages";
+import QuickMessagePicker from "../QuickMessagePicker";
 import LocationModal from "../LocationModal";
 import { enterEnvia, ehAparelhoDeToque } from "../../helpers/enterEnvia";
 
@@ -553,6 +554,7 @@ const CustomInput = (props) => {
   const [options, setOptions] = useState([]);
   const [agrupar, setAgrupar] = useState(false);
   const [popupOpen, setPopupOpen] = useState(false);
+  const [respostasAbertas, setRespostasAbertas] = useState(false);
 
   const { list: listQuickMessages } = useQuickMessages();
 
@@ -1319,20 +1321,35 @@ const MessageInputCustom = (props) => {
           />
 
           {/*
-            O atalho é a barra, mas ninguém descobre uma tecla sozinho: o
-            recurso existia e passava por inexistente. O botão só escreve "/"
-            no campo — quem abre a lista continua sendo o mesmo efeito, então
-            não há um segundo caminho para manter.
+            O botão abre a lista COM CAMPO DE BUSCA (atalho, texto e
+            categoria). O "/" no campo continua valendo para quem sabe o
+            atalho. Escolher passa pelo mesmo `handleQuickAnswersClick` do
+            "/", então inserir texto e subir mídia têm um caminho só.
           */}
           <IconButton
             aria-label="Respostas rápidas"
             component="span"
             disabled={disableOption()}
-            onClick={() => setInputMessage("/")}
+            onClick={() => setRespostasAbertas(true)}
             title="Respostas rápidas (ou digite / no campo)"
           >
             <FlashOnOutlinedIcon className={classes.sendMessageIcons} />
           </IconButton>
+
+          <QuickMessagePicker
+            open={respostasAbertas}
+            onClose={() => setRespostasAbertas(false)}
+            options={quickMessages}
+            onEscolher={(opt) => {
+              setRespostasAbertas(false);
+              handleQuickAnswersClick(opt);
+              setTimeout(() => {
+                if (!inputRef.current) return;
+                inputRef.current.focus();
+                inputRef.current.scrollTop = inputRef.current.scrollHeight;
+              }, 200);
+            }}
+          />
 
           <IconButton
             aria-label="send-template"

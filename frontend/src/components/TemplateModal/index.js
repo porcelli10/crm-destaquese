@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useMemo } from "react";
 
 import Dialog from "@material-ui/core/Dialog";
 import DialogTitle from "@material-ui/core/DialogTitle";
@@ -9,6 +9,9 @@ import Typography from "@material-ui/core/Typography";
 import CircularProgress from "@material-ui/core/CircularProgress";
 import Paper from "@material-ui/core/Paper";
 import Chip from "@material-ui/core/Chip";
+import TextField from "@material-ui/core/TextField";
+import InputAdornment from "@material-ui/core/InputAdornment";
+import SearchIcon from "@material-ui/icons/Search";
 import { makeStyles } from "@material-ui/core/styles";
 
 import { toast } from "react-toastify";
@@ -24,6 +27,7 @@ import {
   variaveisEmBranco,
 } from "../../helpers/variaveisDoTemplate";
 import CarrosselDoEnvio from "../CarrosselDoEnvio";
+import { casaComBusca } from "../../helpers/buscaNaLista";
 import {
   ehCarrossel,
   cardsDoEnvioVazios,
@@ -55,6 +59,9 @@ const useStyles = makeStyles((theme) => ({
     textAlign: "center",
     color: theme.palette.text.secondary,
   },
+  busca: {
+    marginBottom: theme.spacing(1.5),
+  },
   loadingBox: {
     display: "flex",
     justifyContent: "center",
@@ -85,6 +92,22 @@ const TemplateModal = ({ open, onClose, ticketId }) => {
   const [preenchendo, setPreenchendo] = useState(null);
   const [variaveis, setVariaveis] = useState({});
   const [cardsDoEnvio, setCardsDoEnvio] = useState([]);
+  const [busca, setBusca] = useState("");
+
+  // Uma conexão chega a ter dezenas de modelos: rolar procurando o nome não é
+  // usável. Casa por nome, cabeçalho, corpo e categoria, palavra a palavra.
+  const visiveis = useMemo(
+    () =>
+      templates.filter((t) =>
+        casaComBusca(busca, [
+          t.name,
+          t.category,
+          getComponentText(t, "HEADER"),
+          getComponentText(t, "BODY"),
+        ])
+      ),
+    [templates, busca]
+  );
 
   useEffect(() => {
     if (!open || !ticketId) return;
@@ -96,6 +119,7 @@ const TemplateModal = ({ open, onClose, ticketId }) => {
       setWhatsappId(null);
       setPreenchendo(null);
       setVariaveis({});
+      setBusca("");
       try {
         // descobre a conexão do ticket
         const { data: ticket } = await api.get(`/tickets/${ticketId}`);
@@ -222,7 +246,30 @@ const TemplateModal = ({ open, onClose, ticketId }) => {
             Nenhum template aprovado encontrado para esta conexão.
           </Typography>
         ) : (
-          templates.map((template) => (
+          <>
+          <TextField
+            className={classes.busca}
+            variant="outlined"
+            size="small"
+            fullWidth
+            autoFocus
+            placeholder="Buscar por nome ou texto"
+            value={busca}
+            onChange={(e) => setBusca(e.target.value)}
+            InputProps={{
+              startAdornment: (
+                <InputAdornment position="start">
+                  <SearchIcon fontSize="small" color="disabled" />
+                </InputAdornment>
+              ),
+            }}
+          />
+          {visiveis.length === 0 && (
+            <Typography className={classes.empty}>
+              Nenhum template com "{busca.trim()}".
+            </Typography>
+          )}
+          {visiveis.map((template) => (
             <Paper
               key={`${template.name}_${template.language}`}
               variant="outlined"
@@ -264,7 +311,8 @@ const TemplateModal = ({ open, onClose, ticketId }) => {
                 {getComponentText(template, "BODY")}
               </Typography>
             </Paper>
-          ))
+          ))}
+          </>
         )}
       </DialogContent>
       <DialogActions>
