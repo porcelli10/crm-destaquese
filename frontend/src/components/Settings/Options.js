@@ -1,25 +1,17 @@
 import React, { useEffect, useState } from "react";
 
-import Grid from "@material-ui/core/Grid";
 import MenuItem from "@material-ui/core/MenuItem";
-import FormControl from "@material-ui/core/FormControl";
-import InputLabel from "@material-ui/core/InputLabel";
-import Select from "@material-ui/core/Select";
 import Switch from "@material-ui/core/Switch";
-import FormControlLabel from "@material-ui/core/FormControlLabel";
-import FormHelperText from "@material-ui/core/FormHelperText";
 import TextField from "@material-ui/core/TextField";
 import api from "../../services/api";
 import useSettings from "../../hooks/useSettings";
 import { CHAVE_TIPO_DO_VALOR, atualizarCacheDoTipoDoValor } from "../../hooks/useTipoDoValor";
 import { toast } from 'react-toastify';
-import { makeStyles } from "@material-ui/core/styles";
-import { grey, blue } from "@material-ui/core/colors";
-import { Tabs, Tab } from "@material-ui/core";
 import { i18n } from "../../translate/i18n";
 import AutomationWebhooks from "./AutomationWebhooks";
 import DistribuicaoAutomatica from "./DistribuicaoAutomatica";
 import PesquisaDeSatisfacao from "./PesquisaDeSatisfacao";
+import { PainelDeOpcoes, Secao, Opcao, Bloco } from "./LayoutDeOpcoes";
 import NtfyIntegrationCard from "./NtfyIntegrationCard";
 import VoipIntegrationCard from "./VoipIntegrationCard";
 import { esquecerEscolhaDeAtendente } from "../../hooks/useEscolhaDeAtendente";
@@ -49,65 +41,6 @@ const DIAS_DO_LEMBRETE = [
   { valor: "sunday", rotulo: "Domingo" },
 ];
 
-const useStyles = makeStyles((theme) => ({
-  container: {
-    paddingTop: theme.spacing(4),
-    paddingBottom: theme.spacing(4),
-  },
-  fixedHeightPaper: {
-    padding: theme.spacing(2),
-    display: "flex",
-    overflow: "auto",
-    flexDirection: "column",
-    height: 240,
-  },
-  tab: {
-    backgroundColor: theme.palette.options,  //DARK MODE PLW DESIGN//
-    borderRadius: 4,
-    width: "100%",
-    "& .MuiTab-wrapper": {
-      color: theme.palette.fontecor,
-    },   //DARK MODE PLW DESIGN//
-    "& .MuiTabs-flexContainer": {
-      justifyContent: "center"
-    }
-
-
-  },
-  paper: {
-    padding: theme.spacing(2),
-    display: "flex",
-    alignItems: "center",
-    marginBottom: 12,
-    width: "100%",
-  },
-  cardAvatar: {
-    fontSize: "55px",
-    color: grey[500],
-    backgroundColor: theme.palette.superficie2,
-    width: theme.spacing(7),
-    height: theme.spacing(7),
-  },
-  cardTitle: {
-    fontSize: "18px",
-    color: blue[700],
-  },
-  cardSubtitle: {
-    color: grey[600],
-    fontSize: "14px",
-  },
-  alignRight: {
-    textAlign: "right",
-  },
-  fullWidth: {
-    width: "100%",
-  },
-  selectContainer: {
-    width: "100%",
-    textAlign: "left",
-  },
-}));
-
 export default function Options(props) {
   /*
    * `scheduleTypeChanged` saiu junto com o seletor "Gerenciamento de
@@ -116,7 +49,6 @@ export default function Options(props) {
    * o que avisar.
    */
   const { settings } = props;
-  const classes = useStyles();
   /*
    * Aviso de atribuição. **Ausente = ligado**: o popup só existe para quem
    * RECEBEU o atendimento, então o padrão útil é avisar. O `useEffect`
@@ -903,463 +835,108 @@ export default function Options(props) {
     setLoadingTarifa(false);
   }
 
+  // Interruptor padrão das linhas: liga = "enabled", desliga = "disabled".
+  const interruptor = (valor, aoMudar, titulo, desabilitado = false) => (
+    <Switch
+      color="primary"
+      checked={valor === "enabled"}
+      disabled={desabilitado}
+      inputProps={{ "aria-label": titulo }}
+      onChange={(e) => aoMudar(e.target.checked ? "enabled" : "disabled")}
+    />
+  );
+
+  const SECOES = [
+    { id: "atendimento", titulo: "Atendimento" },
+    { id: "ia", titulo: "Agente de IA" },
+    { id: "distribuicao", titulo: "Distribuição automática" },
+    { id: "kanban", titulo: "Kanban" },
+    { id: "vendas", titulo: "Vendas e comissão" },
+    { id: "os", titulo: "Ordem de serviço" },
+    { id: "pesquisa", titulo: "Pesquisa de satisfação" },
+    { id: "campanhas", titulo: "Campanhas" },
+    { id: "telefonia", titulo: "Telefonia" },
+  ];
+
   return (
-    <>
-      {/*-----------------ORDEM DE SERVIÇO-----------------*/}
-      <Grid spacing={3} container style={{ marginBottom: 10 }}>
-        <Tabs
-          indicatorColor="primary"
-          textColor="primary"
-          scrollButtons="on"
-          variant="scrollable"
-          className={classes.tab}
+    <PainelDeOpcoes secoes={SECOES}>
+      {/*---------------- ATENDIMENTO ----------------*/}
+      <Secao id="atendimento" titulo="Atendimento" descricao="Como os atendimentos chegam, são aceitos e lidos pela equipe.">
+        <Opcao
+          titulo="Avisar quem recebe o atendimento"
+          descricao="Popup no painel do atendente quando um atendimento passa a ser dele — por transferência ou por automação do Kanban. Nunca avisa quem fez a ação."
+          salvando={loadingAssignmentAlert}
+          controle={interruptor(assignmentAlert, handleChangeAssignmentAlert, "Avisar quem recebe o atendimento")}
+        />
+        <Opcao
+          titulo="Escolher o atendente ao aceitar"
+          descricao="Para a loja com um computador só. Ao clicar em Aceitar, abre a lista de usuários para escolher quem vai atender; o atendimento fica no nome dessa pessoa e as respostas daquela conversa saem assinadas por ela. Ligado, a aba Equipe passa a mostrar os atendimentos de todos — o computador do balcão responde por qualquer pessoa."
+          salvando={loadingEscolherAtendente}
+          controle={interruptor(escolherAtendente, handleChangeEscolherAtendente, "Escolher o atendente ao aceitar")}
+        />
+        <Opcao
+          titulo="Responder assume o atendimento"
+          descricao="Ligado por padrão. Quem responde pelo painel um atendimento sem dono (na FixIA ou com o agente de IA atendendo) passa a ser o atendente dele: vai para a aba Equipe, com a foto no card, e o agente de IA é pausado naquele contato. Resposta pelo celular marca o card como Assumido no WA. Desligue só se não quiser que responder assuma."
+          salvando={loadingAssumirAoResponder}
+          controle={interruptor(assumirAoResponder, handleChangeAssumirAoResponder, "Responder assume o atendimento")}
+        />
+        <Opcao
+          titulo="Enviar saudação ao aceitar"
+          descricao="Quando o atendente clica em Aceitar, o cliente recebe a apresentação dele. Não vale para o aceite pelo celular nem para a distribuição automática — ali ninguém clicou. Fora da janela de 24h a mensagem não sai, e o aceite acontece do mesmo jeito."
+          termos="texto padrão da saudação"
+          salvando={loadingSaudacaoAceitar}
+          controle={interruptor(saudacaoAceitar, handleChangeSaudacaoAceitar, "Enviar saudação ao aceitar")}
         >
-          <Tab label="ORDEM DE SERVIÇO" />
-        </Tabs>
-        <Grid xs={12} sm={6} md={4} item>
-          <FormControl className={classes.selectContainer}>
-            <FormControlLabel
-                control={
-                  <Switch
-                    color="primary"
-                    checked={osAoAgendar === "enabled"}
-                    onChange={(e) =>
-                      handleChangeOsAoAgendar(e.target.checked ? "enabled" : "disabled")
-                    }
-                  />
-                }
-                label="Criar a O.S. ao agendar"
-              />
-            <FormHelperText>
-              {loadingOsAoAgendar
-                ? i18n.t("settings.options.updating")
-                : "Quando o cliente agenda — o agente preenche a Data de agendamento ou o card entra na coluna Agendado — a O.S. nasce sozinha, amarrada ao atendimento e ao contato, com aparelho e interesse da ficha e a data agendada como previsão. Uma por atendimento em andamento."}
-            </FormHelperText>
-          </FormControl>
-        </Grid>
-      </Grid>
-
-      {/*-----------------COMISSÃO SOBRE VENDAS-----------------*/}
-      <Grid spacing={3} container style={{ marginBottom: 10 }}>
-        <Tabs
-          indicatorColor="primary"
-          textColor="primary"
-          scrollButtons="on"
-          variant="scrollable"
-          className={classes.tab}
-        >
-          <Tab label="COMISSÃO SOBRE VENDAS" />
-        </Tabs>
-        <Grid xs={12} sm={6} md={4} item>
-          <FormControl className={classes.selectContainer}>
+          <Opcao
+            aninhada
+            titulo="Texto padrão da saudação"
+            descricao="Variáveis: {{ms}} (Bom dia/Boa tarde/Boa noite), {{firstName}} e {{name}} (o cliente), {{atendente}} e {{primeiroNomeAtendente}} (quem aceitou). Quem quiser um texto próprio escreve no cadastro dele, em Usuários — o do atendente vence este."
+            salvando={loadingSaudacaoTexto}
+            erro={erroSaudacaoTexto}
+            aviso={
+              saudacaoAceitar === "enabled" && !String(saudacaoTexto).trim()
+                ? "Sem texto padrão, só os atendentes que tiverem saudação própria no cadastro (Usuários) vão mandar alguma coisa."
+                : null
+            }
+          />
+          <TextField
+            id="saudacao-texto"
+            fullWidth
+            variant="outlined"
+            size="small"
+            multiline
+            minRows={3}
+            value={saudacaoTexto}
+            error={!!erroSaudacaoTexto}
+            onChange={(e) => {
+              setSaudacaoTexto(e.target.value);
+              setErroSaudacaoTexto("");
+            }}
+            onBlur={handleChangeSaudacaoTexto}
+            placeholder="{{ms}} {{firstName}}! Meu nome é {{atendente}} e vou prosseguir com seu atendimento."
+            style={{ marginTop: 8 }}
+          />
+        </Opcao>
+        <Opcao
+          titulo="Só marcar como lida quando o vendedor responder"
+          descricao="Ligado, abrir, aceitar ou transferir a conversa não tira o contador de não lidas: ele só some quando uma pessoa responde (pelo painel ou pelo celular) ou alguém clica em Marcar como lida (no card ou no menu da conversa). Resposta do agente de IA nunca marca como lida."
+          salvando={loadingLidaSoPeloVendedor}
+          controle={interruptor(lidaSoPeloVendedor, handleChangeLidaSoPeloVendedor, "Só marcar como lida quando o vendedor responder")}
+        />
+        <Opcao
+          titulo="Visualizou e não respondeu"
+          descricao="Quem abre uma conversa em que o cliente falou por último e não responde (nem a pessoa nem o agente de IA) vê o atendimento voltar a não lido depois desse tempo. Para não voltar, use Marcar como lida no menu da conversa."
+          termos="não lida"
+          salvando={loadingNaoLidaMinutos}
+          controle={
             <TextField
-              id="comissao-padrao"
-              label="Comissão padrão sobre vendas (%)"
-              type="number"
-              value={comissaoPadrao}
-              error={!!erroComissaoPadrao}
-              inputProps={{ min: 0, max: 100, step: "0.01" }}
-              onChange={(e) => {
-                setComissaoPadrao(e.target.value);
-                setErroComissaoPadrao("");
-              }}
-              onBlur={handleChangeComissaoPadrao}
-            />
-            <FormHelperText error={!!erroComissaoPadrao}>
-              {erroComissaoPadrao ||
-                (loadingComissaoPadrao
-                  ? i18n.t("settings.options.updating")
-                  : "Vale para o atendente sem % próprio no cadastro (Usuários). A venda fecha quando o card entra na coluna de fechamento com valor; o % é congelado nesse instante.")}
-            </FormHelperText>
-          </FormControl>
-        </Grid>
-        <Grid xs={12} sm={6} md={4} item>
-          <FormControl className={classes.selectContainer}>
-            <FormControlLabel
-              control={
-                <Switch
-                  color="primary"
-                  checked={tipoDoValor === "enabled"}
-                  onChange={(e) =>
-                    handleChangeTipoDoValor(e.target.checked ? "enabled" : "disabled")
-                  }
-                />
-              }
-              label="Separar mensalidade de pagamento único"
-            />
-            <FormHelperText>
-              {loadingTipoDoValor
-                ? i18n.t("settings.options.updating")
-                : "Ao lançar o valor do negócio, pergunta se é mensalidade ou pagamento único. O relatório de Fechamentos soma os dois separados. Deixe desligado se a empresa não vende assinatura."}
-            </FormHelperText>
-          </FormControl>
-        </Grid>
-      </Grid>
-
-      {/*-----------------CUSTO DE CAMPANHA (META)-----------------*/}
-      <Grid spacing={3} container style={{ marginBottom: 10 }}>
-        <Tabs
-          indicatorColor="primary"
-          textColor="primary"
-          scrollButtons="on"
-          variant="scrollable"
-          className={classes.tab}
-        >
-          <Tab label="CUSTO DE CAMPANHA (META)" />
-        </Tabs>
-        <Grid xs={12} item>
-          <FormHelperText>
-            {tarifaEditavel
-              ? "Tarifa por mensagem (R$) usada no custo das campanhas de TODAS as empresas. Só a Empresa 1 altera."
-              : "Tarifa por mensagem (R$) definida pela plataforma. É a que aparece no custo estimado das campanhas e não pode ser alterada aqui."}
-          </FormHelperText>
-        </Grid>
-        <Grid xs={12} sm={6} md={4} item>
-          <FormControl className={classes.selectContainer}>
-            <TextField
-              id="tarifa-marketing"
-              label="Marketing (R$/msg)"
-              type="number"
-              value={tarifaMarketing}
-              error={!!erroTarifa}
-              disabled={!tarifaEditavel}
-              inputProps={{ min: 0, step: "0.0001" }}
-              onChange={(e) => {
-                setTarifaMarketing(e.target.value);
-                setErroTarifa("");
-              }}
-              onBlur={() =>
-                tarifaEditavel &&
-                handleChangeTarifa("campaignRateMarketing", tarifaMarketing)
-              }
-            />
-          </FormControl>
-        </Grid>
-        <Grid xs={12} sm={6} md={4} item>
-          <FormControl className={classes.selectContainer}>
-            <TextField
-              id="tarifa-utility"
-              label="Utilidade (R$/msg)"
-              type="number"
-              value={tarifaUtility}
-              error={!!erroTarifa}
-              disabled={!tarifaEditavel}
-              inputProps={{ min: 0, step: "0.0001" }}
-              onChange={(e) => {
-                setTarifaUtility(e.target.value);
-                setErroTarifa("");
-              }}
-              onBlur={() =>
-                tarifaEditavel &&
-                handleChangeTarifa("campaignRateUtility", tarifaUtility)
-              }
-            />
-          </FormControl>
-        </Grid>
-        <Grid xs={12} sm={6} md={4} item>
-          <FormControl className={classes.selectContainer}>
-            <TextField
-              id="tarifa-auth"
-              label="Autenticação (R$/msg)"
-              type="number"
-              value={tarifaAuth}
-              error={!!erroTarifa}
-              disabled={!tarifaEditavel}
-              inputProps={{ min: 0, step: "0.0001" }}
-              onChange={(e) => {
-                setTarifaAuth(e.target.value);
-                setErroTarifa("");
-              }}
-              onBlur={() =>
-                tarifaEditavel &&
-                handleChangeTarifa("campaignRateAuthentication", tarifaAuth)
-              }
-            />
-          </FormControl>
-        </Grid>
-        <Grid xs={12} item>
-          <FormHelperText error={!!erroTarifa}>
-            {erroTarifa ||
-              (loadingTarifa ? i18n.t("settings.options.updating") : "")}
-          </FormHelperText>
-        </Grid>
-      </Grid>
-
-      {/*-----------------SAUDAÇÃO AO ACEITAR-----------------*/}
-      <Grid spacing={3} container style={{ marginBottom: 10 }}>
-        <Tabs
-          indicatorColor="primary"
-          textColor="primary"
-          scrollButtons="on"
-          variant="scrollable"
-          className={classes.tab}
-        >
-          <Tab label="SAUDAÇÃO AO ACEITAR" />
-        </Tabs>
-        <Grid xs={12} sm={6} md={4} item>
-          <FormControl className={classes.selectContainer}>
-            <FormControlLabel
-                control={
-                  <Switch
-                    color="primary"
-                    checked={saudacaoAceitar === "enabled"}
-                    onChange={(e) =>
-                      handleChangeSaudacaoAceitar(e.target.checked ? "enabled" : "disabled")
-                    }
-                  />
-                }
-                label="Enviar saudação ao aceitar"
-              />
-            <FormHelperText>
-              {loadingSaudacaoAceitar
-                ? i18n.t("settings.options.updating")
-                : "Quando o atendente clica em Aceitar, o cliente recebe a apresentação dele. Não vale para o aceite pelo celular nem para a distribuição automática — ali ninguém clicou. Fora da janela de 24h a mensagem não sai, e o aceite acontece do mesmo jeito."}
-            </FormHelperText>
-          </FormControl>
-        </Grid>
-        <Grid xs={12} sm={12} md={8} item>
-          <FormControl className={classes.selectContainer}>
-            <TextField
-              id="saudacao-texto"
-              label="Texto padrão da saudação"
-              multiline
-              minRows={3}
-              value={saudacaoTexto}
-              error={!!erroSaudacaoTexto}
-              onChange={(e) => {
-                setSaudacaoTexto(e.target.value);
-                setErroSaudacaoTexto("");
-              }}
-              onBlur={handleChangeSaudacaoTexto}
-              placeholder="{{ms}} {{firstName}}! Meu nome é {{atendente}} e vou prosseguir com seu atendimento."
-            />
-            <FormHelperText error={!!erroSaudacaoTexto}>
-              {erroSaudacaoTexto ||
-                (loadingSaudacaoTexto
-                  ? i18n.t("settings.options.updating")
-                  : "Variáveis: {{ms}} (Bom dia/Boa tarde/Boa noite), {{firstName}} e {{name}} (o cliente), {{atendente}} e {{primeiroNomeAtendente}} (quem aceitou). Quem quiser um texto próprio escreve no cadastro dele, em Usuários — o do atendente vence este.")}
-            </FormHelperText>
-            {/* Ligado e em branco é um estado que NÃO dá erro e não manda
-                nada. Ele é legítimo — a empresa pode ter posto a saudação no
-                cadastro de cada atendente —, e por isso a tela avisa em vez de
-                recusar. Sem esta linha, o admin ligaria o interruptor, não
-                veria mensagem nenhuma sair e procuraria defeito no envio. */}
-            {saudacaoAceitar === "enabled" && !String(saudacaoTexto).trim() && (
-              <FormHelperText style={{ color: "#B26A00" }}>
-                Sem texto padrão, só os atendentes que tiverem saudação própria
-                no cadastro (Usuários) vão mandar alguma coisa.
-              </FormHelperText>
-            )}
-          </FormControl>
-        </Grid>
-      </Grid>
-
-      {/*-----------------PESQUISA DE SATISFAÇÃO-----------------*/}
-      <PesquisaDeSatisfacao
-        settings={settings}
-        tabClassName={classes.tab}
-        selectClassName={classes.selectContainer}
-      />
-
-      {/*-----------------ATRIBUIÇÃO DE ATENDIMENTO-----------------*/}
-      <Grid spacing={3} container style={{ marginBottom: 10 }}>
-        <Tabs
-          indicatorColor="primary"
-          textColor="primary"
-          scrollButtons="on"
-          variant="scrollable"
-          className={classes.tab}
-        >
-          <Tab label="ATRIBUIÇÃO DE ATENDIMENTO" />
-        </Tabs>
-        <Grid xs={12} sm={6} md={4} item>
-          <FormControl className={classes.selectContainer}>
-            <FormControlLabel
-                control={
-                  <Switch
-                    color="primary"
-                    checked={assignmentAlert === "enabled"}
-                    onChange={(e) =>
-                      handleChangeAssignmentAlert(e.target.checked ? "enabled" : "disabled")
-                    }
-                  />
-                }
-                label="Avisar quem recebe o atendimento"
-              />
-            <FormHelperText>
-              {loadingAssignmentAlert
-                ? i18n.t("settings.options.updating")
-                : "Popup no painel do atendente quando um atendimento passa a ser dele — por transferência ou por automação do Kanban. Nunca avisa quem fez a ação."}
-            </FormHelperText>
-          </FormControl>
-        </Grid>
-
-        <Grid xs={12} sm={6} md={4} item>
-          <FormControl className={classes.selectContainer}>
-            <FormControlLabel
-                control={
-                  <Switch
-                    color="primary"
-                    checked={escolherAtendente === "enabled"}
-                    onChange={(e) =>
-                      handleChangeEscolherAtendente(e.target.checked ? "enabled" : "disabled")
-                    }
-                  />
-                }
-                label="Escolher o atendente ao aceitar"
-              />
-            <FormHelperText>
-              {loadingEscolherAtendente
-                ? i18n.t("settings.options.updating")
-                : "Para a loja com um computador só. Ao clicar em Aceitar, abre a lista de usuários para escolher quem vai atender; o atendimento fica no nome dessa pessoa e as respostas daquela conversa saem assinadas por ela. Ligado, a aba Equipe passa a mostrar os atendimentos de todos — o computador do balcão responde por qualquer pessoa."}
-            </FormHelperText>
-          </FormControl>
-        </Grid>
-
-        <Grid xs={12} sm={6} md={4} item>
-          <FormControl className={classes.selectContainer}>
-            <FormControlLabel
-                control={
-                  <Switch
-                    color="primary"
-                    checked={presenca === "enabled"}
-                    onChange={(e) =>
-                      handleChangePresenca(e.target.checked ? "enabled" : "disabled")
-                    }
-                  />
-                }
-                label="Registrar presença no agendamento"
-              />
-            <FormHelperText>
-              {loadingPresenca
-                ? i18n.t("settings.options.updating")
-                : "O card na coluna Agendado ganha o botão Registrar presença. Se a hora marcada passa, mais a tolerância, sem presença registrada (nem O.S. aberta para o cliente), o card vai sozinho para Não compareceu — e a automação dessa coluna roda. 30 minutos antes, quem cuida do atendimento recebe um aviso. 'De manhã' vence às 12:00 e 'à tarde' às 18:00; card sem horário não é movido. Vale só para horários que vencem depois de ligar."}
-            </FormHelperText>
-          </FormControl>
-        </Grid>
-
-        {presenca === "enabled" && (
-          <Grid xs={12} sm={6} md={4} item>
-            <FormControl className={classes.selectContainer}>
-              <InputLabel id="presenca-minutos-label">
-                Tolerância para registrar presença
-              </InputLabel>
-              <Select
-                labelId="presenca-minutos-label"
-                value={presencaMinutos}
-                onChange={(e) => handleChangePresencaMinutos(e.target.value)}
-              >
-                <MenuItem value={"30"}>30 minutos depois do horário</MenuItem>
-                <MenuItem value={"60"}>1 hora depois do horário</MenuItem>
-                <MenuItem value={"90"}>1 hora e meia depois do horário</MenuItem>
-                <MenuItem value={"120"}>2 horas depois do horário</MenuItem>
-                <MenuItem value={"180"}>3 horas depois do horário</MenuItem>
-                <MenuItem value={"240"}>4 horas depois do horário</MenuItem>
-              </Select>
-              <FormHelperText>
-                Quanto tempo depois da hora marcada o card ainda espera a presença antes de ir para Não compareceu.
-              </FormHelperText>
-            </FormControl>
-          </Grid>
-        )}
-
-        <Grid xs={12} sm={6} md={4} item>
-          <FormControl className={classes.selectContainer}>
-            <FormControlLabel
-                control={
-                  <Switch
-                    color="primary"
-                    checked={caixaFechamento === "enabled"}
-                    onChange={(e) =>
-                      handleChangeCaixaFechamento(e.target.checked ? "enabled" : "disabled")
-                    }
-                  />
-                }
-                label="Caixa 'mover o card para a coluna de fechamento' ao finalizar"
-              />
-            <FormHelperText>
-              {loadingCaixaFechamento
-                ? i18n.t("settings.options.updating")
-                : "No modal de Finalizar, mostra uma caixa para mandar o card à coluna de fechamento do funil. DESLIGADO (padrão): a caixa não aparece e finalizar com o motivo 'Ganho' já move o card sozinho. Ligue só onde a equipe quer decidir isso na hora de finalizar."}
-            </FormHelperText>
-          </FormControl>
-        </Grid>
-
-        <Grid xs={12} sm={6} md={4} item>
-          <FormControl className={classes.selectContainer}>
-            <FormControlLabel
-                control={
-                  <Switch
-                    color="primary"
-                    checked={travaRaia === "enabled"}
-                    onChange={(e) =>
-                      handleChangeTravaRaia(e.target.checked ? "enabled" : "disabled")
-                    }
-                  />
-                }
-                label="Não finalizar com o card em Em aberto"
-              />
-            <FormHelperText>
-              {loadingTravaRaia
-                ? i18n.t("settings.options.updating")
-                : "A coluna Em aberto do Kanban conta como uma etapa. Ligado, quem tenta finalizar um atendimento cujo card ainda está nela vê um aviso pedindo para mover o card para outra coluna antes — e pode mover ali mesmo. O fechamento automático e as automações não são afetados."}
-            </FormHelperText>
-          </FormControl>
-        </Grid>
-
-        <Grid xs={12} sm={6} md={4} item>
-          <FormControl className={classes.selectContainer}>
-            <FormControlLabel
-                control={
-                  <Switch
-                    color="primary"
-                    checked={assumirAoResponder === "enabled"}
-                    onChange={(e) =>
-                      handleChangeAssumirAoResponder(e.target.checked ? "enabled" : "disabled")
-                    }
-                  />
-                }
-                label="Responder assume o atendimento"
-              />
-            <FormHelperText>
-              {loadingAssumirAoResponder
-                ? i18n.t("settings.options.updating")
-                : "Ligado por padrão. Quem responde pelo painel um atendimento sem dono (na FixIA ou com o agente de IA atendendo) passa a ser o atendente dele: vai para a aba Equipe, com a foto no card, e o agente de IA é pausado naquele contato. Resposta pelo celular marca o card como Assumido no WA. Desligue só se não quiser que responder assuma."}
-            </FormHelperText>
-          </FormControl>
-        </Grid>
-
-        <Grid xs={12} sm={6} md={4} item>
-          <FormControl className={classes.selectContainer}>
-            <FormControlLabel
-              control={
-                <Switch
-                  color="primary"
-                  checked={lidaSoPeloVendedor === "enabled"}
-                  onChange={(e) =>
-                    handleChangeLidaSoPeloVendedor(e.target.checked ? "enabled" : "disabled")
-                  }
-                />
-              }
-              label="Só marcar como lida quando o vendedor responder"
-            />
-            <FormHelperText>
-              {loadingLidaSoPeloVendedor
-                ? i18n.t("settings.options.updating")
-                : "Ligado, abrir, aceitar ou transferir a conversa não tira o contador de não lidas: ele só some quando uma pessoa responde (pelo painel ou pelo celular) ou alguém clica em Marcar como lida (no card ou no menu da conversa). Resposta do agente de IA nunca marca como lida."}
-            </FormHelperText>
-          </FormControl>
-        </Grid>
-
-        <Grid xs={12} sm={6} md={4} item>
-          <FormControl className={classes.selectContainer}>
-            <InputLabel id="nao-lida-minutos-label">
-              Visualizou e não respondeu
-            </InputLabel>
-            <Select
-              labelId="nao-lida-minutos-label"
+              select
+              variant="outlined"
+              size="small"
               value={naoLidaMinutos}
               onChange={(e) => handleChangeNaoLidaMinutos(e.target.value)}
+              style={{ width: 240 }}
+              inputProps={{ "aria-label": "Visualizou e não respondeu" }}
             >
               <MenuItem value={"0"}>Desligado</MenuItem>
               <MenuItem value={"5"}>Volta a não lida em 5 minutos</MenuItem>
@@ -1367,535 +944,465 @@ export default function Options(props) {
               <MenuItem value={"15"}>Volta a não lida em 15 minutos</MenuItem>
               <MenuItem value={"30"}>Volta a não lida em 30 minutos</MenuItem>
               <MenuItem value={"60"}>Volta a não lida em 1 hora</MenuItem>
-            </Select>
-            <FormHelperText>
-              {loadingNaoLidaMinutos
-                ? i18n.t("settings.options.updating")
-                : "Quem abre uma conversa em que o cliente falou por último e não responde (nem a pessoa nem o agente de IA) vê o atendimento voltar a não lido depois desse tempo. Para não voltar, use Marcar como lida no menu da conversa."}
-            </FormHelperText>
-          </FormControl>
-        </Grid>
+            </TextField>
+          }
+        />
+        <Opcao
+          titulo="Avisar a equipe quando um atendimento vai para o Suporte"
+          descricao="Popup para TODOS os usuários da empresa quando um card entra na coluna Suporte — a fila de handoff do agente de IA. Ninguém é dono ainda, por isso o aviso é para todos; quem pegar clica em Aceitar. Não avisa quem moveu o card."
+          salvando={loadingSupportAlert}
+          controle={interruptor(supportAlert, handleChangeSupportAlert, "Avisar a equipe quando um atendimento vai para o Suporte")}
+        />
+      </Secao>
 
-        <Grid xs={12} sm={6} md={4} item>
-          <FormControl className={classes.selectContainer}>
-            <FormControlLabel
-              control={
-                <Switch
-                  color="primary"
-                  checked={assinarAgente === "enabled"}
-                  onChange={(e) =>
-                    handleChangeAssinarAgente(e.target.checked ? "enabled" : "disabled")
-                  }
-                />
-              }
-              label="Assinar as mensagens do agente de IA"
-            />
-            <TextField
-              size="small"
-              variant="outlined"
-              margin="dense"
-              label="Nome do agente"
-              placeholder="Ex.: Lia"
-              value={nomeAgente}
-              onChange={(e) => setNomeAgente(e.target.value)}
-              onBlur={salvarNomeDoAgente}
-              disabled={assinarAgente !== "enabled"}
-              inputProps={{ maxLength: 40 }}
-            />
-            <FormHelperText>
-              {loadingAssinarAgente
-                ? i18n.t("settings.options.updating")
-                : "Ligado, o que o agente responde sai com o nome dele em negrito na primeira linha, como a assinatura do atendente. Sem nome preenchido, não assina."}
-            </FormHelperText>
-          </FormControl>
-        </Grid>
-
-        <Grid xs={12} sm={6} md={4} item>
-          <FormControl className={classes.selectContainer}>
-            <FormControlLabel
-                control={
-                  <Switch
-                    color="primary"
-                    checked={supportAlert === "enabled"}
-                    onChange={(e) =>
-                      handleChangeSupportAlert(e.target.checked ? "enabled" : "disabled")
-                    }
-                  />
-                }
-                label="Avisar a equipe quando um atendimento vai para o Suporte"
-              />
-            <FormHelperText>
-              {loadingSupportAlert
-                ? i18n.t("settings.options.updating")
-                : "Popup para TODOS os usuários da empresa quando um card entra na coluna Suporte — a fila de handoff do agente de IA. Ninguém é dono ainda, por isso o aviso é para todos; quem pegar clica em Aceitar. Não avisa quem moveu o card."}
-            </FormHelperText>
-          </FormControl>
-        </Grid>
-      </Grid>
-
-      {/*-----------------DISTRIBUIÇÃO AUTOMÁTICA-----------------*/}
-      <Grid spacing={3} container style={{ marginBottom: 10 }}>
-        <Tabs
-          indicatorColor="primary"
-          textColor="primary"
-          scrollButtons="on"
-          variant="scrollable"
-          className={classes.tab}
+      {/*---------------- AGENTE DE IA ----------------*/}
+      <Secao id="ia" titulo="Agente de IA" descricao="Quando o agente volta a responder, como ele assina e para onde vão os eventos.">
+        <Opcao
+          titulo="Devolver para a fila e despausar a IA"
+          descricao="Atendimento em Equipe sem nenhuma mensagem pelo prazo abaixo volta para FixIA, e o agente de IA é retomado naquele contato: se o cliente estava esperando resposta, o agente responde na hora. Nada é enviado ao cliente. Ao ligar, os atendimentos já parados voltam aos poucos, 50 a cada 2 minutos."
+          termos="tempo sem interação cliente esperando vendedor atribuído"
+          salvando={loadingDespausarAgente}
+          controle={interruptor(despausarAgente, handleChangeDespausarAgente, "Devolver para a fila e despausar a IA")}
         >
-          <Tab label="DISTRIBUIÇÃO AUTOMÁTICA" />
-        </Tabs>
-
-        <Grid xs={12} sm={6} md={4} item>
-          <FormControl className={classes.selectContainer}>
-            <FormControlLabel
-                control={
-                  <Switch
-                    color="primary"
-                    checked={distribuicao === "enabled"}
-                    onChange={(e) =>
-                      handleChangeDistribuicao(e.target.checked ? "enabled" : "disabled")
-                    }
-                  />
-                }
-                label="Distribuir os atendimentos novos"
-              />
-            <FormHelperText>
-              {loadingDistribuicao
-                ? i18n.t("settings.options.updating")
-                : "Na PRIMEIRA mensagem de um contato novo, o atendimento já nasce com dono, na proporção configurada abaixo. Conversa reaberta não é redistribuída — quem volta a escrever continua com quem já o atendia."}
-            </FormHelperText>
-          </FormControl>
-        </Grid>
-
-        <Grid xs={12} sm={6} md={4} item>
-          <FormControl className={classes.selectContainer}>
-            <FormControlLabel
-                control={
-                  <Switch
-                    color="primary"
-                    checked={distribuicaoPausa === "enabled"}
-                  disabled={distribuicao !== "enabled"}
-                    onChange={(e) =>
-                      handleChangeDistribuicaoPausa(e.target.checked ? "enabled" : "disabled")
-                    }
-                  />
-                }
-                label="Ao distribuir, pausar o agente de IA"
-              />
-            <FormHelperText>
-              {loadingDistribuicaoPausa
-                ? i18n.t("settings.options.updating")
-                : "Pausando, a IA não responde nenhum lead novo — a pessoa atende desde a primeira mensagem. Só ligue se a equipe atende de verdade; onde o agente atende primeiro, isso o cala em todas as conversas."}
-            </FormHelperText>
-          </FormControl>
-        </Grid>
-
-        <Grid xs={12} sm={6} md={4} item>
-          <FormControl className={classes.selectContainer}>
-            <InputLabel id="distribuicao-status-label">
-              Em que aba o atendimento nasce
-            </InputLabel>
-            <Select
-              labelId="distribuicao-status-label"
-              value={distribuicaoStatus}
-              disabled={distribuicao !== "enabled"}
-              onChange={async (e) => {
-                handleChangeDistribuicaoStatus(e.target.value);
-              }}
-            >
-              <MenuItem value={"pending"}>FixIA, já com dono</MenuItem>
-              <MenuItem value={"open"}>Equipe, do atendente</MenuItem>
-            </Select>
-            <FormHelperText>
-              {loadingDistribuicaoStatus
-                ? i18n.t("settings.options.updating")
-                : "Em FixIA o card fica na fila de todos, com o nome de quem vai pegar. Em Equipe ele vai direto para o atendente — e a aba Equipe mostra a cada um só o que é dele, então um lead que a pessoa não olhar fica invisível para o resto."}
-            </FormHelperText>
-          </FormControl>
-        </Grid>
-
-        <Grid xs={12} sm={12} md={12} item>
-          <DistribuicaoAutomatica />
-        </Grid>
-      </Grid>
-
-      {/*-----------------WEBHOOK DE AUTOMAÇÃO (IA)-----------------*/}
-      <Grid spacing={3} container
-        style={{ marginBottom: 10 }}>
-        <Tabs
-          indicatorColor="primary"
-          textColor="primary"
-          scrollButtons="on"
-          variant="scrollable"
-          className={classes.tab}
-        >
-          <Tab label="AUTOMAÇÃO (IA)" />
-        </Tabs>
-
-        <Grid xs={12} sm={6} md={4} item>
-          <FormControl className={classes.selectContainer}>
-            <FormControlLabel
-                control={
-                  <Switch
-                    color="primary"
-                    checked={despausarAgente === "enabled"}
-                    onChange={(e) =>
-                      handleChangeDespausarAgente(e.target.checked ? "enabled" : "disabled")
-                    }
-                  />
-                }
-                label="Devolver para a fila e despausar a IA"
-              />
-            <FormHelperText>
-              {loadingDespausarAgente
-                ? i18n.t("settings.options.updating")
-                : "Atendimento em Equipe sem nenhuma mensagem pelo prazo abaixo volta para FixIA, e o agente de IA é retomado naquele contato: se o cliente estava esperando resposta, o agente responde na hora. Nada é enviado ao cliente. Ao ligar, os atendimentos já parados voltam aos poucos, 50 a cada 2 minutos."}
-            </FormHelperText>
-          </FormControl>
-        </Grid>
-
-        <Grid xs={12} sm={6} md={4} item>
-          <FormControl className={classes.selectContainer}>
-            <div style={{ display: "flex", gap: 8 }}>
-              <TextField
-                id="despausar-agente-horas"
-                label="Tempo sem interação"
-                type="number"
-                value={despausarHoras}
-                disabled={despausarAgente !== "enabled"}
-                error={!!erroDespausarHoras}
-                inputProps={
-                  despausarUnidade === "minutos"
-                    ? { min: 5, max: 10080 }
-                    : { min: 1, max: 168 }
-                }
-                onChange={(e) => {
-                  setDespausarHoras(e.target.value);
-                  setErroDespausarHoras("");
-                }}
-                onBlur={() => handleChangeDespausarHoras()}
-                style={{ flex: 1 }}
-              />
-              <TextField
-                select
-                label="Unidade"
-                value={despausarUnidade}
-                disabled={despausarAgente !== "enabled"}
-                onChange={(e) => {
-                  setDespausarUnidade(e.target.value);
-                  setErroDespausarHoras("");
-                  handleChangeDespausarHoras(e.target.value);
-                }}
-                style={{ width: 110 }}
-              >
-                <MenuItem value="minutos">minutos</MenuItem>
-                <MenuItem value="horas">horas</MenuItem>
-              </TextField>
-            </div>
-            <FormHelperText error={!!erroDespausarHoras}>
-              {erroDespausarHoras ||
-                (loadingDespausarHoras
-                  ? i18n.t("settings.options.updating")
-                  : "Conta a partir da última mensagem da conversa. Padrão 3 horas; de 5 minutos a uma semana. A conferência roda a cada 2 minutos.")}
-            </FormHelperText>
-          </FormControl>
-        </Grid>
-
-        <Grid xs={12} sm={6} md={4} item>
-          <FormControl className={classes.selectContainer}>
-            <FormControlLabel
-                control={
-                  <Switch
-                    color="primary"
-                    checked={despausarSoCliente === "enabled"}
-                    disabled={despausarAgente !== "enabled"}
-                    onChange={(e) =>
-                      handleChangeDespausarSoCliente(e.target.checked ? "enabled" : "disabled")
-                    }
-                  />
-                }
-                label="Só quando o cliente está esperando resposta"
-              />
-            <FormHelperText>
-              {loadingDespausarSoCliente
-                ? i18n.t("settings.options.updating")
-                : "Ligado: só volta para a IA o atendimento em que o CLIENTE mandou a última mensagem e ninguém da equipe respondeu no prazo. Se foi a equipe que falou por último (o cliente é que está demorando), o atendimento fica com ela. Recomendado para prazos curtos, de minutos."}
-            </FormHelperText>
-          </FormControl>
-        </Grid>
-
-        <Grid xs={12} sm={6} md={4} item>
-          <FormControl className={classes.selectContainer}>
-            <FormControlLabel
-                control={
-                  <Switch
-                    color="primary"
-                    checked={despausarPreserva === "enabled"}
+          <Opcao
+            aninhada
+            titulo="Tempo sem interação"
+            descricao="Conta a partir da última mensagem da conversa. Padrão 3 horas; de 5 minutos a uma semana. A conferência roda a cada 2 minutos."
+            salvando={loadingDespausarHoras}
+            erro={erroDespausarHoras}
+            controle={
+              <div style={{ display: "flex", gap: 8 }}>
+                <TextField
+                  id="despausar-agente-horas"
+                  type="number"
+                  variant="outlined"
+                  size="small"
+                  value={despausarHoras}
                   disabled={despausarAgente !== "enabled"}
-                    onChange={(e) =>
-                      handleChangeDespausarPreserva(e.target.checked ? "enabled" : "disabled")
-                    }
-                  />
-                }
-                label="Manter com o vendedor atribuído (a IA continua pausada)"
+                  error={!!erroDespausarHoras}
+                  inputProps={{
+                    "aria-label": "Tempo sem interação",
+                    ...(despausarUnidade === "minutos" ? { min: 5, max: 10080 } : { min: 1, max: 168 }),
+                  }}
+                  onChange={(e) => {
+                    setDespausarHoras(e.target.value);
+                    setErroDespausarHoras("");
+                  }}
+                  onBlur={() => handleChangeDespausarHoras()}
+                  style={{ width: 90 }}
+                />
+                <TextField
+                  select
+                  variant="outlined"
+                  size="small"
+                  value={despausarUnidade}
+                  disabled={despausarAgente !== "enabled"}
+                  onChange={(e) => {
+                    setDespausarUnidade(e.target.value);
+                    setErroDespausarHoras("");
+                    handleChangeDespausarHoras(e.target.value);
+                  }}
+                  style={{ width: 120 }}
+                  inputProps={{ "aria-label": "Unidade" }}
+                >
+                  <MenuItem value="minutos">minutos</MenuItem>
+                  <MenuItem value="horas">horas</MenuItem>
+                </TextField>
+              </div>
+            }
+          />
+          <Opcao
+            aninhada
+            titulo="Só quando o cliente está esperando resposta"
+            descricao="Ligado: só volta para a IA o atendimento em que o CLIENTE mandou a última mensagem e ninguém da equipe respondeu no prazo. Se foi a equipe que falou por último (o cliente é que está demorando), o atendimento fica com ela. Recomendado para prazos curtos, de minutos."
+            salvando={loadingDespausarSoCliente}
+            controle={interruptor(despausarSoCliente, handleChangeDespausarSoCliente, "Só quando o cliente está esperando resposta", despausarAgente !== "enabled")}
+          />
+          <Opcao
+            aninhada
+            titulo="Manter com o vendedor atribuído (a IA continua pausada)"
+            descricao={'Vale para o atendimento que tem alguém da equipe como responsável. Com "Manter", ele fica em Equipe no nome dessa pessoa e o agente não é retomado; só os atendimentos sem responsável voltam para a fila. Atendimento aceito pelo celular não tem responsável e continua voltando.'}
+            salvando={loadingDespausarPreserva}
+            controle={interruptor(despausarPreserva, handleChangeDespausarPreserva, "Manter com o vendedor atribuído", despausarAgente !== "enabled")}
+          />
+        </Opcao>
+        <Opcao
+          titulo="Comando /encerrar devolve para a IA"
+          descricao="Ativado: quem digitar só /encerrar na conversa devolve o atendimento para a aba FixIA (como o botão Devolver para a fila) e o agente de IA volta a responder aquele contato. A mensagem NÃO é enviada ao cliente e o atendimento não é finalizado. Desativado: /encerrar é enviado ao cliente como texto comum."
+          salvando={loadingComandoEncerrar}
+          controle={interruptor(comandoEncerrar, handleChangeComandoEncerrar, "Comando /encerrar devolve para a IA")}
+        />
+        <Opcao
+          titulo="Assinar as mensagens do agente de IA"
+          descricao="Ligado, o que o agente responde sai com o nome dele em negrito na primeira linha, como a assinatura do atendente. Sem nome preenchido, não assina."
+          termos="nome do agente"
+          salvando={loadingAssinarAgente}
+          controle={interruptor(assinarAgente, handleChangeAssinarAgente, "Assinar as mensagens do agente de IA")}
+        >
+          <Opcao
+            aninhada
+            titulo="Nome do agente"
+            controle={
+              <TextField
+                size="small"
+                variant="outlined"
+                placeholder="Ex.: Lia"
+                value={nomeAgente}
+                onChange={(e) => setNomeAgente(e.target.value)}
+                onBlur={salvarNomeDoAgente}
+                disabled={assinarAgente !== "enabled"}
+                inputProps={{ maxLength: 40, "aria-label": "Nome do agente" }}
+                style={{ width: 240 }}
               />
-            <FormHelperText>
-              {loadingDespausarPreserva
-                ? i18n.t("settings.options.updating")
-                : "Vale para o atendimento que tem alguém da equipe como responsável. Com \"Manter\", ele fica em Equipe no nome dessa pessoa e o agente não é retomado; só os atendimentos sem responsável voltam para a fila. Atendimento aceito pelo celular não tem responsável e continua voltando."}
-            </FormHelperText>
-          </FormControl>
-        </Grid>
-
-        <Grid xs={12} sm={6} md={4} item>
-          <FormControl className={classes.selectContainer}>
-            <FormControlLabel
-                control={
-                  <Switch
-                    color="primary"
-                    checked={comandoEncerrar === "enabled"}
-                    onChange={(e) =>
-                      handleChangeComandoEncerrar(e.target.checked ? "enabled" : "disabled")
-                    }
-                  />
-                }
-                label="Comando /encerrar devolve para a IA"
-              />
-            <FormHelperText>
-              {loadingComandoEncerrar
-                ? i18n.t("settings.options.updating")
-                : "Ativado: quem digitar só /encerrar na conversa devolve o atendimento para a aba FixIA (como o botão Devolver para a fila) e o agente de IA volta a responder aquele contato. A mensagem NÃO é enviada ao cliente e o atendimento não é finalizado. Desativado: /encerrar é enviado ao cliente como texto comum."}
-            </FormHelperText>
-          </FormControl>
-        </Grid>
-
-        <Grid xs={12} sm={12} md={12} item>
+            }
+          />
+        </Opcao>
+        <Bloco termos="webhook automação eventos agente conexão">
           {/* Era um campo de texto único. Virou lista com "Adicionar" porque
               cada conexão pode ter o webhook dela — ver o componente. */}
           <AutomationWebhooks />
-        </Grid>
-      </Grid>
+        </Bloco>
+      </Secao>
 
-      {/*-----------------LEMBRETE DO KANBAN-----------------*/}
-      <Grid spacing={3} container style={{ marginBottom: 10 }}>
-        <Tabs
-          indicatorColor="primary"
-          textColor="primary"
-          scrollButtons="on"
-          variant="scrollable"
-          className={classes.tab}
+      {/*---------------- DISTRIBUIÇÃO ----------------*/}
+      <Secao id="distribuicao" titulo="Distribuição automática" descricao="Dividir os atendimentos novos entre a equipe, na proporção que você definir.">
+        <Opcao
+          titulo="Distribuir os atendimentos novos"
+          descricao="Na PRIMEIRA mensagem de um contato novo, o atendimento já nasce com dono, na proporção configurada abaixo. Conversa reaberta não é redistribuída — quem volta a escrever continua com quem já o atendia."
+          termos="pausar agente aba proporção rateio"
+          salvando={loadingDistribuicao}
+          controle={interruptor(distribuicao, handleChangeDistribuicao, "Distribuir os atendimentos novos")}
         >
-          <Tab label="LEMBRETE DO KANBAN" />
-        </Tabs>
+          <Opcao
+            aninhada
+            titulo="Ao distribuir, pausar o agente de IA"
+            descricao="Pausando, a IA não responde nenhum lead novo — a pessoa atende desde a primeira mensagem. Só ligue se a equipe atende de verdade; onde o agente atende primeiro, isso o cala em todas as conversas."
+            salvando={loadingDistribuicaoPausa}
+            controle={interruptor(distribuicaoPausa, handleChangeDistribuicaoPausa, "Ao distribuir, pausar o agente de IA", distribuicao !== "enabled")}
+          />
+          <Opcao
+            aninhada
+            titulo="Em que aba o atendimento nasce"
+            descricao="Em FixIA o card fica na fila de todos, com o nome de quem vai pegar. Em Equipe ele vai direto para o atendente — e a aba Equipe mostra a cada um só o que é dele, então um lead que a pessoa não olhar fica invisível para o resto."
+            salvando={loadingDistribuicaoStatus}
+            controle={
+              <TextField
+                select
+                variant="outlined"
+                size="small"
+                value={distribuicaoStatus}
+                disabled={distribuicao !== "enabled"}
+                onChange={(e) => handleChangeDistribuicaoStatus(e.target.value)}
+                style={{ width: 240 }}
+                inputProps={{ "aria-label": "Em que aba o atendimento nasce" }}
+              >
+                <MenuItem value={"pending"}>FixIA, já com dono</MenuItem>
+                <MenuItem value={"open"}>Equipe, do atendente</MenuItem>
+              </TextField>
+            }
+          />
+        </Opcao>
+        <Bloco termos="distribuição proporção peso atendentes rateio">
+          <DistribuicaoAutomatica />
+        </Bloco>
+      </Secao>
 
-        <Grid xs={12} sm={6} md={4} item>
-          <FormControl className={classes.selectContainer}>
-            <FormControlLabel
-              control={
-                <Switch
-                  color="primary"
-                  checked={lembreteKanban === "enabled"}
-                  onChange={(e) =>
-                    handleChangeLembreteKanban(
-                      e.target.checked ? "enabled" : "disabled"
-                    )
-                  }
-                />
+      {/*---------------- KANBAN ----------------*/}
+      <Secao id="kanban" titulo="Kanban" descricao="Regras do quadro, presença no agendamento e o lembrete de atualizar os cards.">
+        <Opcao
+          titulo="Registrar presença no agendamento"
+          descricao="O card na coluna Agendado ganha o botão Registrar presença. Se a hora marcada passa, mais a tolerância, sem presença registrada (nem O.S. aberta para o cliente), o card vai sozinho para Não compareceu — e a automação dessa coluna roda. 30 minutos antes, quem cuida do atendimento recebe um aviso. 'De manhã' vence às 12:00 e 'à tarde' às 18:00; card sem horário não é movido. Vale só para horários que vencem depois de ligar."
+          termos="tolerância não compareceu falta agendado"
+          salvando={loadingPresenca}
+          controle={interruptor(presenca, handleChangePresenca, "Registrar presença no agendamento")}
+        >
+          {presenca === "enabled" && (
+            <Opcao
+              aninhada
+              titulo="Tolerância"
+              descricao="Quanto tempo depois da hora marcada o card ainda espera a presença antes de ir para Não compareceu."
+              controle={
+                <TextField
+                  select
+                  variant="outlined"
+                  size="small"
+                  value={presencaMinutos}
+                  onChange={(e) => handleChangePresencaMinutos(e.target.value)}
+                  style={{ width: 240 }}
+                  inputProps={{ "aria-label": "Tolerância para registrar presença" }}
+                >
+                  <MenuItem value={"30"}>30 minutos depois do horário</MenuItem>
+                  <MenuItem value={"60"}>1 hora depois do horário</MenuItem>
+                  <MenuItem value={"90"}>1 hora e meia depois do horário</MenuItem>
+                  <MenuItem value={"120"}>2 horas depois do horário</MenuItem>
+                  <MenuItem value={"180"}>3 horas depois do horário</MenuItem>
+                  <MenuItem value={"240"}>4 horas depois do horário</MenuItem>
+                </TextField>
               }
-              label="Lembrar de atualizar o Kanban"
             />
-            <FormHelperText>
-              {loadingLembreteKanban
-                ? i18n.t("settings.options.updating")
-                : "Nos dias e no horário abaixo, todo mundo com o painel aberto recebe um aviso no meio da tela com as colunas que têm cards parados (quantos, há quanto tempo o mais antigo está lá, e se já apareciam no aviso anterior). Colunas de fechamento e de perda ficam de fora. O aviso exige ser fechado. Nasce desligado."}
-            </FormHelperText>
-          </FormControl>
-        </Grid>
+          )}
+        </Opcao>
+        <Opcao
+          titulo="Não finalizar com o card em Em aberto"
+          descricao="A coluna Em aberto do Kanban conta como uma etapa. Ligado, quem tenta finalizar um atendimento cujo card ainda está nela vê um aviso pedindo para mover o card para outra coluna antes — e pode mover ali mesmo. O fechamento automático e as automações não são afetados."
+          salvando={loadingTravaRaia}
+          controle={interruptor(travaRaia, handleChangeTravaRaia, "Não finalizar com o card em Em aberto")}
+        />
+        <Opcao
+          titulo="Caixa 'mover o card para a coluna de fechamento' ao finalizar"
+          descricao="No modal de Finalizar, mostra uma caixa para mandar o card à coluna de fechamento do funil. DESLIGADO (padrão): a caixa não aparece e finalizar com o motivo 'Ganho' já move o card sozinho. Ligue só onde a equipe quer decidir isso na hora de finalizar."
+          salvando={loadingCaixaFechamento}
+          controle={interruptor(caixaFechamento, handleChangeCaixaFechamento, "Caixa mover o card para a coluna de fechamento ao finalizar")}
+        />
+        <Opcao
+          titulo="Lembrar de atualizar o Kanban"
+          descricao="Nos dias e no horário abaixo, todo mundo com o painel aberto recebe um aviso no meio da tela com as colunas que têm cards parados (quantos, há quanto tempo o mais antigo está lá, e se já apareciam no aviso anterior). Colunas de fechamento e de perda ficam de fora. O aviso exige ser fechado. Nasce desligado."
+          termos="lembrete cards parados horário dias colunas fora texto do aviso atendente botões"
+          salvando={loadingLembreteKanban}
+          controle={interruptor(lembreteKanban, handleChangeLembreteKanban, "Lembrar de atualizar o Kanban")}
+        >
+          <Opcao
+            aninhada
+            titulo="Mostrar os cards de cada atendente, com botões"
+            descricao="Em vez do resumo por coluna, cada pessoa recebe até 5 cards parados DELA, com botões para dizer o que aconteceu (agendou, fechou, não fechou, ainda negociando) sem ir ao quadro. Mover pelo aviso vale como arrastar o card: conversões, O.S. e automações da coluna rodam igual. Card sem atendente vai para os administradores, que também veem a contagem por atendente. Quem não tem card parado não recebe aviso."
+            salvando={loadingLembreteCards}
+            controle={interruptor(lembreteCards, handleChangeLembreteCards, "Mostrar os cards de cada atendente", lembreteKanban !== "enabled")}
+          />
+          <Opcao
+            aninhada
+            titulo="Horário"
+            descricao="No fuso de Brasília. Ex.: 17:00, um pouco antes do fim do expediente."
+            salvando={loadingLembreteHorario}
+            erro={erroLembreteHorario}
+            controle={
+              <TextField
+                id="lembrete-kanban-horario"
+                type="time"
+                variant="outlined"
+                size="small"
+                value={lembreteHorario}
+                disabled={lembreteKanban !== "enabled"}
+                error={!!erroLembreteHorario}
+                inputProps={{ step: 60, "aria-label": "Horário do lembrete" }}
+                onChange={(e) => {
+                  setLembreteHorario(e.target.value);
+                  setErroLembreteHorario("");
+                }}
+                onBlur={handleChangeLembreteHorario}
+                style={{ width: 140 }}
+              />
+            }
+          />
+          <Opcao
+            aninhada
+            titulo="Dias"
+            descricao="Padrão: de segunda a sexta."
+            salvando={loadingLembreteDias}
+            controle={
+              <TextField
+                select
+                variant="outlined"
+                size="small"
+                SelectProps={{
+                  multiple: true,
+                  renderValue: (sel) =>
+                    DIAS_DO_LEMBRETE.filter((d) => sel.includes(d.valor))
+                      .map((d) => d.rotulo)
+                      .join(", "),
+                }}
+                value={lembreteDias}
+                disabled={lembreteKanban !== "enabled"}
+                onChange={(e) => handleChangeLembreteDias(e.target.value)}
+                style={{ width: 240 }}
+                inputProps={{ "aria-label": "Dias do lembrete" }}
+              >
+                {DIAS_DO_LEMBRETE.map((d) => (
+                  <MenuItem key={d.valor} value={d.valor}>
+                    {d.rotulo}
+                  </MenuItem>
+                ))}
+              </TextField>
+            }
+          />
+          <Opcao
+            aninhada
+            titulo="Card parado há mais de (dias)"
+            descricao="Conta o tempo na coluna. Padrão: 7 dias."
+            salvando={loadingLembreteDiasParado}
+            erro={erroLembreteDiasParado}
+            controle={
+              <TextField
+                id="lembrete-kanban-dias-parado"
+                type="number"
+                variant="outlined"
+                size="small"
+                value={lembreteDiasParado}
+                disabled={lembreteKanban !== "enabled"}
+                error={!!erroLembreteDiasParado}
+                inputProps={{ min: 1, max: 365, step: 1, "aria-label": "Card parado há mais de (dias)" }}
+                onChange={(e) => {
+                  setLembreteDiasParado(e.target.value);
+                  setErroLembreteDiasParado("");
+                }}
+                onBlur={handleChangeLembreteDiasParado}
+                style={{ width: 100 }}
+              />
+            }
+          />
+          <Opcao
+            aninhada
+            titulo="Colunas fora do aviso"
+            descricao="Colunas em que o card fica parado de propósito (ex.: Ativo, Inativo). Fechamento e perda já ficam de fora."
+            salvando={loadingLembreteIgnoradas}
+            controle={
+              <TextField
+                select
+                variant="outlined"
+                size="small"
+                SelectProps={{
+                  multiple: true,
+                  renderValue: (sel) =>
+                    colunasDoKanban
+                      .filter((c) => sel.includes(c.id))
+                      .map((c) => c.rotulo)
+                      .join(", "),
+                }}
+                value={lembreteIgnoradas}
+                disabled={lembreteKanban !== "enabled"}
+                onChange={(e) => handleChangeLembreteIgnoradas(e.target.value)}
+                style={{ width: 240 }}
+                inputProps={{ "aria-label": "Colunas fora do aviso" }}
+              >
+                {colunasDoKanban.map((c) => (
+                  <MenuItem key={c.id} value={c.id}>
+                    {c.rotulo}
+                  </MenuItem>
+                ))}
+              </TextField>
+            }
+          />
+          <Opcao
+            aninhada
+            titulo="Texto do aviso (opcional)"
+            descricao="Vai quando não há nenhum card parado. Em branco, usa o texto padrão."
+            salvando={loadingLembreteTexto}
+          />
+          <TextField
+            id="lembrete-kanban-texto"
+            fullWidth
+            variant="outlined"
+            size="small"
+            multiline
+            rows={2}
+            value={lembreteTexto}
+            disabled={lembreteKanban !== "enabled"}
+            placeholder="O Kanban precisa ser atualizado antes do fim do expediente. Mova os cards para a etapa em que cada atendimento realmente está."
+            onChange={(e) => setLembreteTexto(e.target.value)}
+            onBlur={handleChangeLembreteTexto}
+            style={{ marginTop: 8 }}
+          />
+        </Opcao>
+      </Secao>
 
-        <Grid xs={12} sm={6} md={4} item>
-          <FormControl className={classes.selectContainer}>
-            <FormControlLabel
-              control={
-                <Switch
-                  color="primary"
-                  checked={lembreteCards === "enabled"}
-                  disabled={lembreteKanban !== "enabled"}
-                  onChange={(e) =>
-                    handleChangeLembreteCards(
-                      e.target.checked ? "enabled" : "disabled"
-                    )
-                  }
-                />
-              }
-              label="Mostrar os cards de cada atendente, com botões"
-            />
-            <FormHelperText>
-              {loadingLembreteCards
-                ? i18n.t("settings.options.updating")
-                : "Em vez do resumo por coluna, cada pessoa recebe até 5 cards parados DELA, com botões para dizer o que aconteceu (agendou, fechou, não fechou, ainda negociando) sem ir ao quadro. Mover pelo aviso vale como arrastar o card: conversões, O.S. e automações da coluna rodam igual. Card sem atendente vai para os administradores, que também veem a contagem por atendente. Quem não tem card parado não recebe aviso."}
-            </FormHelperText>
-          </FormControl>
-        </Grid>
-
-        <Grid xs={12} sm={6} md={4} item>
-          <FormControl className={classes.selectContainer}>
+      {/*---------------- VENDAS ----------------*/}
+      <Secao id="vendas" titulo="Vendas e comissão">
+        <Opcao
+          titulo="Comissão padrão sobre vendas (%)"
+          descricao="Vale para o atendente sem % próprio no cadastro (Usuários). A venda fecha quando o card entra na coluna de fechamento com valor; o % é congelado nesse instante."
+          salvando={loadingComissaoPadrao}
+          erro={erroComissaoPadrao}
+          controle={
             <TextField
-              id="lembrete-kanban-horario"
-              label="Horário"
-              type="time"
-              value={lembreteHorario}
-              disabled={lembreteKanban !== "enabled"}
-              error={!!erroLembreteHorario}
-              inputProps={{ step: 60 }}
-              InputLabelProps={{ shrink: true }}
-              onChange={(e) => {
-                setLembreteHorario(e.target.value);
-                setErroLembreteHorario("");
-              }}
-              onBlur={handleChangeLembreteHorario}
-            />
-            <FormHelperText error={!!erroLembreteHorario}>
-              {erroLembreteHorario ||
-                (loadingLembreteHorario
-                  ? i18n.t("settings.options.updating")
-                  : "No fuso de Brasília. Ex.: 17:00, um pouco antes do fim do expediente.")}
-            </FormHelperText>
-          </FormControl>
-        </Grid>
-
-        <Grid xs={12} sm={6} md={4} item>
-          <FormControl className={classes.selectContainer}>
-            <InputLabel id="lembrete-kanban-dias">Dias</InputLabel>
-            <Select
-              labelId="lembrete-kanban-dias"
-              multiple
-              value={lembreteDias}
-              disabled={lembreteKanban !== "enabled"}
-              onChange={(e) => handleChangeLembreteDias(e.target.value)}
-              renderValue={(sel) =>
-                DIAS_DO_LEMBRETE.filter((d) => sel.includes(d.valor))
-                  .map((d) => d.rotulo)
-                  .join(", ")
-              }
-            >
-              {DIAS_DO_LEMBRETE.map((d) => (
-                <MenuItem key={d.valor} value={d.valor}>
-                  {d.rotulo}
-                </MenuItem>
-              ))}
-            </Select>
-            <FormHelperText>
-              {loadingLembreteDias
-                ? i18n.t("settings.options.updating")
-                : "Padrão: de segunda a sexta."}
-            </FormHelperText>
-          </FormControl>
-        </Grid>
-
-        <Grid xs={12} sm={6} md={4} item>
-          <FormControl className={classes.selectContainer}>
-            <TextField
-              id="lembrete-kanban-dias-parado"
-              label="Card parado há mais de (dias)"
+              id="comissao-padrao"
               type="number"
-              value={lembreteDiasParado}
-              disabled={lembreteKanban !== "enabled"}
-              error={!!erroLembreteDiasParado}
-              inputProps={{ min: 1, max: 365, step: 1 }}
+              variant="outlined"
+              size="small"
+              value={comissaoPadrao}
+              error={!!erroComissaoPadrao}
+              inputProps={{ min: 0, max: 100, step: "0.01", "aria-label": "Comissão padrão sobre vendas (%)" }}
               onChange={(e) => {
-                setLembreteDiasParado(e.target.value);
-                setErroLembreteDiasParado("");
+                setComissaoPadrao(e.target.value);
+                setErroComissaoPadrao("");
               }}
-              onBlur={handleChangeLembreteDiasParado}
+              onBlur={handleChangeComissaoPadrao}
+              style={{ width: 120 }}
             />
-            <FormHelperText error={!!erroLembreteDiasParado}>
-              {erroLembreteDiasParado ||
-                (loadingLembreteDiasParado
-                  ? i18n.t("settings.options.updating")
-                  : "Conta o tempo na coluna. Padrão: 7 dias.")}
-            </FormHelperText>
-          </FormControl>
-        </Grid>
+          }
+        />
+        <Opcao
+          titulo="Separar mensalidade de pagamento único"
+          descricao="Ao lançar o valor do negócio, pergunta se é mensalidade ou pagamento único. O relatório de Fechamentos soma os dois separados. Deixe desligado se a empresa não vende assinatura."
+          salvando={loadingTipoDoValor}
+          controle={interruptor(tipoDoValor, handleChangeTipoDoValor, "Separar mensalidade de pagamento único")}
+        />
+      </Secao>
 
-        <Grid xs={12} sm={12} md={8} item>
-          <FormControl className={classes.selectContainer}>
-            <InputLabel id="lembrete-kanban-ignoradas">
-              Colunas fora do aviso
-            </InputLabel>
-            <Select
-              labelId="lembrete-kanban-ignoradas"
-              multiple
-              value={lembreteIgnoradas}
-              disabled={lembreteKanban !== "enabled"}
-              onChange={(e) => handleChangeLembreteIgnoradas(e.target.value)}
-              renderValue={(sel) =>
-                colunasDoKanban
-                  .filter((c) => sel.includes(c.id))
-                  .map((c) => c.rotulo)
-                  .join(", ")
-              }
-            >
-              {colunasDoKanban.map((c) => (
-                <MenuItem key={c.id} value={c.id}>
-                  {c.rotulo}
-                </MenuItem>
-              ))}
-            </Select>
-            <FormHelperText>
-              {loadingLembreteIgnoradas
-                ? i18n.t("settings.options.updating")
-                : "Colunas em que o card fica parado de propósito (ex.: Ativo, Inativo). Fechamento e perda já ficam de fora."}
-            </FormHelperText>
-          </FormControl>
-        </Grid>
+      {/*---------------- ORDEM DE SERVIÇO ----------------*/}
+      <Secao id="os" titulo="Ordem de serviço">
+        <Opcao
+          titulo="Criar a O.S. ao agendar"
+          descricao="Quando o cliente agenda — o agente preenche a Data de agendamento ou o card entra na coluna Agendado — a O.S. nasce sozinha, amarrada ao atendimento e ao contato, com aparelho e interesse da ficha e a data agendada como previsão. Uma por atendimento em andamento."
+          salvando={loadingOsAoAgendar}
+          controle={interruptor(osAoAgendar, handleChangeOsAoAgendar, "Criar a O.S. ao agendar")}
+        />
+      </Secao>
 
-        <Grid xs={12} sm={12} md={12} item>
-          <FormControl className={classes.selectContainer}>
-            <TextField
-              id="lembrete-kanban-texto"
-              label="Texto do aviso (opcional)"
-              multiline
-              rows={2}
-              value={lembreteTexto}
-              disabled={lembreteKanban !== "enabled"}
-              placeholder="O Kanban precisa ser atualizado antes do fim do expediente. Mova os cards para a etapa em que cada atendimento realmente está."
-              onChange={(e) => setLembreteTexto(e.target.value)}
-              onBlur={handleChangeLembreteTexto}
-            />
-            <FormHelperText>
-              {loadingLembreteTexto
-                ? i18n.t("settings.options.updating")
-                : "Vai quando não há nenhum card parado. Em branco, usa o texto padrão."}
-            </FormHelperText>
-          </FormControl>
-        </Grid>
-      </Grid>
+      {/*---------------- PESQUISA DE SATISFAÇÃO ----------------*/}
+      <PesquisaDeSatisfacao settings={settings} />
 
-      {/*-----------------LIGAR PELO CELULAR (ntfy)-----------------*/}
-      <Grid spacing={3} container style={{ marginBottom: 10 }}>
-        <Tabs
-          indicatorColor="primary"
-          textColor="primary"
-          scrollButtons="on"
-          variant="scrollable"
-          className={classes.tab}
+      {/*---------------- CAMPANHAS ----------------*/}
+      <Secao id="campanhas" titulo="Campanhas">
+        <Opcao
+          titulo="Custo por mensagem na Meta (R$)"
+          descricao={
+            tarifaEditavel
+              ? "Tarifa por mensagem (R$) usada no custo das campanhas de TODAS as empresas. Só a Empresa 1 altera."
+              : "Tarifa por mensagem (R$) definida pela plataforma. É a que aparece no custo estimado das campanhas e não pode ser alterada aqui."
+          }
+          termos="tarifa marketing utilidade autenticação custo de campanha"
+          salvando={loadingTarifa}
+          erro={erroTarifa}
         >
-          <Tab label="LIGAR PELO CELULAR (ntfy)" />
-        </Tabs>
+          <div style={{ display: "flex", flexWrap: "wrap", gap: 12, paddingTop: 4 }}>
+            {[
+              ["tarifa-marketing", "Marketing", tarifaMarketing, setTarifaMarketing, "campaignRateMarketing"],
+              ["tarifa-utility", "Utilidade", tarifaUtility, setTarifaUtility, "campaignRateUtility"],
+              ["tarifa-auth", "Autenticação", tarifaAuth, setTarifaAuth, "campaignRateAuthentication"],
+            ].map(([id, rotulo, valor, setValor, chave]) => (
+              <TextField
+                key={id}
+                id={id}
+                label={rotulo}
+                type="number"
+                variant="outlined"
+                size="small"
+                value={valor}
+                error={!!erroTarifa}
+                disabled={!tarifaEditavel}
+                inputProps={{ min: 0, step: "0.0001" }}
+                onChange={(e) => {
+                  setValor(e.target.value);
+                  setErroTarifa("");
+                }}
+                onBlur={() => tarifaEditavel && handleChangeTarifa(chave, valor)}
+                style={{ width: 160 }}
+              />
+            ))}
+          </div>
+        </Opcao>
+      </Secao>
 
-        <Grid xs={12} sm={12} md={12} item>
+      {/*---------------- TELEFONIA ----------------*/}
+      <Secao id="telefonia" titulo="Telefonia" descricao="Ligar para o lead pelo celular (ntfy) ou pela conta de telefonia da loja.">
+        <Bloco termos="ligar celular ntfy número discar">
           <NtfyIntegrationCard />
-        </Grid>
-      </Grid>
-
-      {/*-----------------TELEFONIA-----------------
-          O cartão desenha o próprio título e some inteiro enquanto não houver
-          provedor de telefonia disponível no servidor. */}
-      <Grid spacing={3} container style={{ marginBottom: 10 }}>
-        <Grid xs={12} sm={12} md={12} item>
+        </Bloco>
+        {/* O cartão some inteiro enquanto não houver provedor de telefonia
+            disponível no servidor. */}
+        <Bloco termos="telefonia ligar digital vox voip ramal">
           <VoipIntegrationCard />
-        </Grid>
-      </Grid>
-    </>
+        </Bloco>
+      </Secao>
+    </PainelDeOpcoes>
   );
 }

@@ -880,6 +880,25 @@ entre três opções: cinco grupos por área, com cabeçalho clicável.
   grupo em `ROTAS_DO_GRUPO` — sem a segunda, o grupo não abre sozinho quando
   a tela está ativa.
 
+### Configurações › Opções: índice + busca + linhas (2026-12-02)
+
+`components/Settings/LayoutDeOpcoes.js` (`PainelDeOpcoes`, `Secao`, `Opcao`,
+`Bloco`). Era uma grade de 3 colunas com 31 opções, títulos feitos de abas
+falsas e uma seção ("Atribuição de atendimento") com 12 assuntos; a opção de
+presença sumiu ali no primeiro dia. Hoje: índice das áreas à esquerda (vira
+fileira no celular), busca sem acento no topo, e cada opção uma LINHA —
+título e explicação (recolhida em 2 linhas, "Ver mais") à esquerda, controle
+à direita, dependentes recuadas embaixo. 9 áreas: Atendimento, Agente de IA,
+Distribuição, Kanban, Vendas, O.S., Pesquisa de satisfação, Campanhas,
+Telefonia.
+
+- **Opção nova entra como `<Opcao>` na área certa.** Opção filha: `aninhada`
+  dentro da mãe, e o título dela em `termos` da mãe (senão buscar pela filha
+  esconde a mãe). Componente pronto (lista, cartão) vai em `<Bloco termos>`.
+- Só apresentação: os handlers continuam no `Options.js`.
+- 8 testes em `components/Settings/__tests__/` (o CRA 3 não tem
+  `MutationObserver`: não use `waitFor`).
+
 ### A etiqueta de conexão tem cor por número (2026-11-18)
 
 No card da lista de atendimentos e no Painel Ao vivo, a etiqueta com o nome da
