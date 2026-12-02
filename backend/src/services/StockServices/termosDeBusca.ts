@@ -55,7 +55,14 @@ export const SINONIMOS_DE_BUSCA: string[][] = [
     "dock",
     "doc",
     "c-c",
-    "c/c"
+    "c/c",
+    /*
+     * "CONECTOR <modelo>", sem "de carga": é como a Km Multi (102, 314 itens)
+     * e o Rei do Celular (87) cadastram. Sem a forma curta, "conector de
+     * carga a54" exigia "conector de carga" no nome e achava zero (2026-12-02).
+     * O `exactPart` já tratava "CONECTOR" como CARGA.
+     */
+    "conector"
   ],
   /*
    * O cadastro ABREVIA, e a forma curta é substring da longa — então a busca

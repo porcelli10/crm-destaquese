@@ -67,6 +67,13 @@ describe("termosDeBusca", () => {
       expect(termosDeBusca("c-c a25")).toEqual([CONECTOR, ["a25"]]);
     });
 
+    it('alcança o cadastro "CONECTOR <modelo>" sem "de carga" (Km Multi 2026-12-02)', () => {
+      expect(CONECTOR).toEqual(expect.arrayContaining(["conector"]));
+      expect(termosDeBusca("conector de carga a54")).toEqual([CONECTOR, ["a54"]]);
+      expect(termosDeBusca("dock de carga a54")).toEqual([CONECTOR, ["a54"]]);
+      expect(termosDeBusca("conector a54")).toEqual([CONECTOR, ["a54"]]);
+    });
+
     it('"de carga" sozinho NÃO é sinônimo — só a frase inteira', () => {
       // "de" solto é palavra de ligação e sai; "carga" não entra de carona.
       expect(termosDeBusca("flex de tela")).toEqual([["flex"], ["tela"]]);
