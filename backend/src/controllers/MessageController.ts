@@ -54,6 +54,8 @@ import EnviarLocalizacaoService from "../services/MessageServices/EnviarLocaliza
 import EncaminharMensagemService from "../services/MessageServices/EncaminharMensagemService";
 import ConexaoDeRespostaService from "../services/MessageServices/ConexaoDeRespostaService";
 import { lerOpcoes } from "../helpers/escolhaInterativa";
+import { lerCartaoDeContato } from "../helpers/cartaoDeContato";
+import SendContactCardService from "../services/MessageServices/SendContactCardService";
 import { legendaDoAnexo } from "../helpers/legendaDoAnexo";
 type IndexQuery = {
   pageNumber: string;
@@ -120,6 +122,14 @@ type MessageData = {
    * JSON ou string JSON no multipart. Ver helpers/escolhaInterativa.
    */
   botoes?: string[] | string;
+  /**
+   * Cartão de contato `{ nome, telefone }` (o agente passando o contato de uma
+   * unidade). Oficial, uazapi e Baileys mandam o cartão; os outros canais, o
+   * texto "Nome: +55…". O `body` é ignorado quando o cartão é válido (o agente
+   * manda o texto nele para CRM antigo, que não conhece o campo). Objeto no
+   * JSON ou string JSON no multipart. Ver helpers/cartaoDeContato.
+   */
+  contato?: { nome?: string; telefone?: string } | string;
 };
 
 export const index = async (req: Request, res: Response): Promise<Response> => {
@@ -539,6 +549,12 @@ export const send = async (req: Request, res: Response): Promise<Response> => {
           );
         })
       );
+    } else if (lerCartaoDeContato(messageData.contato)) {
+      await SendContactCardService({
+        cartao: lerCartaoDeContato(messageData.contato)!,
+        ticket,
+        autor: AUTOR_IA
+      });
     } else {
       // Esta rota é autenticada pelo TOKEN DA CONEXÃO, não por sessão de
       // usuário: quem entra por aqui é o agente de IA. É o que separa, na

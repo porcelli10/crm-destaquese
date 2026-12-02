@@ -585,6 +585,30 @@ interface SendLocationParams {
  * inofensivo, mas string vazia faz a Meta gravar um nome vazio no card do
  * cliente — e aí ele vê um card sem título em vez de um card com o endereço.
  */
+/**
+ * Cartão de contato (`type: "contacts"`). Retorna o wamid. O `contacts` vem
+ * pronto de helpers/cartaoDeContato (contatosDaCloudApi).
+ */
+export const sendOfficialContacts = async ({
+  whatsapp,
+  to,
+  contacts
+}: {
+  whatsapp: Whatsapp;
+  to: string;
+  contacts: any[];
+}): Promise<string> => {
+  const client = buildClient(whatsapp);
+  const { data } = await client.post(`/${whatsapp.officialPhoneNumberId}/messages`, {
+    messaging_product: "whatsapp",
+    recipient_type: "individual",
+    to,
+    type: "contacts",
+    contacts
+  });
+  return data?.messages?.[0]?.id;
+};
+
 export const sendOfficialLocation = async ({
   whatsapp,
   to,

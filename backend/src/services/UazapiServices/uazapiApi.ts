@@ -174,6 +174,21 @@ export const sendText = async (
   return data;
 };
 
+/** Envia um cartão de contato (POST /send/contact). `phoneNumber` só dígitos. */
+export const sendContact = async (
+  token: string,
+  number: string,
+  fullName: string,
+  phoneNumber: string
+): Promise<any> => {
+  const { data } = await api().post(
+    "/send/contact",
+    { number, fullName, phoneNumber },
+    { headers: { token } }
+  );
+  return data;
+};
+
 /**
  * Envia mídia. `type` = image|video|audio|ptt|document|sticker.
  * `file` é uma URL pública (ou base64). `docName` só para document.
